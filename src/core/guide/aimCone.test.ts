@@ -28,7 +28,15 @@ const from = (a: Vec3, b: Vec3): Vec3 => ({ x: b.x - a.x, y: b.y - a.y, z: b.z -
  * A foe of `role` hunting a quarry that keeps `d` m down the boulevard from it,
  * over `seconds`. Its rounds at a building (the boss's siege) are not counted.
  */
-function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number, seconds = 14) {
+function hunt(
+	role: Role,
+	d: number,
+	afoot: boolean,
+	sway: number,
+	seed: number,
+	seconds = 14,
+	high = 9
+) {
 	const at = { x: 200, y: role === 'boss' ? 48 : REGULT.stand, z: boulevard };
 	let l: Lead = startRoam(
 		{
@@ -53,7 +61,7 @@ function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number,
 	for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
 		// Across the street and back, at up to `sway` m/s.
 		const z = boulevard + 10 * Math.sin((k * STEP_MS * sway) / 10000);
-		const position = { x: l.position.x - d, y: afoot ? 0 : 9, z };
+		const position = { x: l.position.x - d, y: afoot ? 0 : high, z };
 		const quarry: Quarry = {
 			position,
 			afoot,
@@ -86,6 +94,7 @@ describe('a foe faces you through its shot (#3018)', () => {
 		{ d: 9, afoot: true },
 		{ d: 14, afoot: true },
 		{ d: 25, afoot: false },
+		{ d: 40, afoot: false },
 		{ d: 60, afoot: false },
 		{ d: 110, afoot: false },
 		{ d: 170, afoot: false }
@@ -104,9 +113,17 @@ describe('a foe faces you through its shot (#3018)', () => {
 						expect(out.wide).toBeLessThan(d < 20 ? 10 : 17);
 					}
 					expect(rounds).toBeGreaterThan(5);
-					// Still a fair fight: it misses, but for a machine too close to miss.
-					if (afoot || d >= 60) expect(misses).toBeGreaterThan(0);
+					// Still a fair fight, at any range: it can miss.
+					expect(misses).toBeGreaterThan(0);
 				});
+
+	for (const role of ['tactical', 'officer'] as const)
+		it(`${role} opens wide of a machine high over it, and still faces it`, () => {
+			const out = hunt(role, 15, false, 0, 0, 14, 100);
+			expect(out.rounds).toBeGreaterThan(5);
+			expect(out.rounds - out.hits).toBeGreaterThan(out.rounds * 0.2);
+			expect(out.turned).toBeLessThan(18);
+		});
 });
 
 describe('the cone a foe aims in (#3018)', () => {
