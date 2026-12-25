@@ -216,6 +216,11 @@ export function createBoomView(scene: Scene, booms: Booms, wisps = 0): BoomView 
 			}
 			if (count === 0) {
 				if (shown > 0) {
+					// Wipe the last frame's puffs, or the next boom's idle loop stops short of them (#3103).
+					colors.fill(0, 0, shown * 16);
+					params.fill(0, 0, shown * 16);
+					mesh.updateVerticesData('params', params, false, false);
+					mesh.updateVerticesData(VertexBuffer.ColorKind, colors, false, false);
 					mesh.setEnabled(false);
 					shown = 0;
 				}
