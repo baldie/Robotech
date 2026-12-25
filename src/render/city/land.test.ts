@@ -65,6 +65,20 @@ describe('the land, drawn (#2891)', () => {
 		}
 	});
 
+	it('draws no lump of rubble a step over what is solid under it', () => {
+		const heaps = town.land!.filter((m) => m.kind === 'heap' || m.kind === 'plinth');
+		const alone = { ...town, land: heaps, buildings: [], props: [] };
+		for (const g of buildCity(alone, { lowPower: false }).tiles)
+			for (let i = 0; i < g.positions.length; i += 3) {
+				const [x, y, z] = [g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!];
+				// A solid's own corner lies on its very edge: ask a centimetre round it.
+				const under = [-0.01, 0, 0.01].flatMap((u) =>
+					[-0.01, 0, 0.01].map((v) => landTop(alone, x + u, z + v))
+				);
+				expect(y - Math.max(...under)).toBeLessThan(0.45);
+			}
+	});
+
 	it('casts the rubble and never the dunes', () => {
 		const tris = (l: typeof town) => shadowHulls(l).reduce((n, t) => n + t.indices.length / 3, 0);
 		const dunes = { ...town, land: town.land!.filter((m) => m.kind === 'dune') };

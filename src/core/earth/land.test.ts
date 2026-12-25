@@ -139,7 +139,7 @@ describe('on foot on uneven ground (#2891)', () => {
 					let pressed = false;
 					for (let t = 0; t < 170; t++) {
 						const was = run.foot!.position;
-						const jump = !pressed && Math.hypot(was.x - x, was.z - z) < out;
+						const jump: boolean = !pressed && Math.hypot(was.x - x, was.z - z) < out;
 						pressed ||= jump;
 						run = stepRun(
 							run,

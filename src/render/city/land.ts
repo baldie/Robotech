@@ -233,6 +233,10 @@ function stones(layout: CityLayout, tile: (x: number, z: number) => Geo, n: numb
 	}
 }
 
+/** How far a loose lump may stand over the solid it lies on, and how deep it is bedded in it (m). */
+export const LUMP = 0.25;
+const BEDDED = 0.12;
+
 /** The broken lumps a heap is made of, thickest low down: drawn only, bedded in the solid they lie on. */
 function lumps(layout: CityLayout, m: Mound, g: Geo, n: number) {
 	const rnd = seeded(Math.floor(m.seed * 2 ** 31) + 1);
@@ -248,18 +252,33 @@ function lumps(layout: CityLayout, m: Mound, g: Geo, n: number) {
 		const [x, z] = [c.x + at.x, c.z + at.z];
 		const size = 0.25 + 0.75 * rnd() ** 2;
 		const [long, flat, slant] = [0.5 + 0.5 * rnd(), 0.25 + 0.35 * rnd(), 0.05 + 0.25 * rnd()];
+		// Never over the solid by a step (LUMP): a foot goes up it, and nothing drawn here stands taller.
+		const tall = Math.min(flat + slant, (LUMP + BEDDED) / size);
 		const tone = scaleRGB(CONCRETE.color, 0.78 + 0.36 * rnd());
 		const style: FaceStyle = { ...CONCRETE, color: tone, seed: m.seed, ink: size > 0.4 };
-		g.place = { x, y: landTop(layout, x, z) - 0.12, z, yaw: rnd() * Math.PI, size };
+		const yaw = rnd() * Math.PI;
+		// On a slope, by its lowest corner: its downhill end never hangs over the ground.
+		let y = Infinity;
+		for (const u of [-long, long])
+			for (const v of [-0.5, 0.5])
+				y = Math.min(
+					y,
+					landTop(
+						layout,
+						x + (Math.cos(yaw) * u + Math.sin(yaw) * v) * size,
+						z + (Math.cos(yaw) * v - Math.sin(yaw) * u) * size
+					)
+				);
+		g.place = { x, y: y - BEDDED, z, yaw, size };
 		g.wedge(
 			-long,
 			long,
 			0,
-			flat + slant,
+			tall,
 			-0.5,
 			0.5,
 			rnd() < 0.5 ? 'x0' : 'z1',
-			slant,
+			Math.min(slant, tall * 0.8),
 			style,
 			style
 		);

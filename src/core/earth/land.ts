@@ -133,7 +133,7 @@ function duneAt(at: { x: number; z: number }, rnd: Rnd): Mound {
 	const yaw = rnd() * Math.PI;
 	return {
 		kind: 'dune',
-		box: solid(at, yaw, a * 1.06, b * 1.06, tall, planes),
+		box: { ...solid(at, yaw, a * 1.06, b * 1.06, tall, planes), gentle: true },
 		seed: rnd()
 	};
 }

@@ -191,3 +191,63 @@ export function cutTop(b: Box, x: number, z: number): number | null {
 	}
 	return top >= bottom ? top : null;
 }
+
+/**
+ * A circle at box-local (x, z) pushed clear of a cut box on plan, where the
+ * box stands at box-local height `y` (#2891): out to `radius` from the edge the
+ * cuts leave it there, by the shortest way, never to the side of the whole
+ * box. Null where it is clear already, or the box is not that tall.
+ */
+export function outOfCut(
+	b: Box,
+	x: number,
+	y: number,
+	z: number,
+	radius: number
+): { readonly x: number; readonly z: number } | null {
+	const { half } = b;
+	if (y >= half.y || y <= -half.y) return null;
+	let ring: Vec3[] = [
+		{ x: -half.x, y: 0, z: -half.z },
+		{ x: half.x, y: 0, z: -half.z },
+		{ x: half.x, y: 0, z: half.z },
+		{ x: -half.x, y: 0, z: half.z }
+	];
+	for (const { normal: n, offset } of b.cuts ?? []) {
+		// The cut's own line at this height; a level one is all in or all out.
+		const l = Math.hypot(n.x, n.z);
+		const rest = offset - n.y * y;
+		if (l < 1e-9) {
+			if (rest < 0) return null;
+			continue;
+		}
+		ring = clip(ring, { normal: { x: n.x / l, y: 0, z: n.z / l }, offset: rest / l });
+		if (ring.length < 3) return null;
+	}
+	let inside = true;
+	let least = Infinity;
+	let at = { x, z };
+	let out = { x: 1, z: 0 };
+	for (let i = 0; i < ring.length; i++) {
+		const p = ring[i]!,
+			q = ring[(i + 1) % ring.length]!;
+		const ex = q.x - p.x,
+			ez = q.z - p.z;
+		const l = Math.hypot(ex, ez);
+		if (l < 1e-9) continue;
+		// The ring runs so that its outside is this way.
+		const side = ((x - p.x) * ez - (z - p.z) * ex) / l;
+		if (side > 0) inside = false;
+		const t = Math.max(0, Math.min(1, ((x - p.x) * ex + (z - p.z) * ez) / (l * l)));
+		const near = { x: p.x + ex * t, z: p.z + ez * t };
+		const d = Math.hypot(x - near.x, z - near.z);
+		if (d < least) {
+			least = d;
+			at = near;
+			out = { x: ez / l, z: -ex / l };
+		}
+	}
+	if (least === Infinity || (!inside && least >= radius - 1e-9)) return null;
+	if (!inside && least > 1e-9) out = { x: (x - at.x) / least, z: (z - at.z) / least };
+	return { x: at.x + out.x * radius, z: at.z + out.z * radius };
+}

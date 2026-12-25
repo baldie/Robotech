@@ -23,7 +23,7 @@
  * The feel is standard since #1082 (David kept it). At speed the move is cut into substeps no longer than half the radius, so a fast pilot
  * never skips through a thin wall (`pushClear` is an overlap test).
  */
-import { cutTop } from '../collision/cuts';
+import { outOfCut } from '../collision/cuts';
 import { localTop, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
@@ -643,10 +643,15 @@ export function pushClear(
 			const local = rotateVector(inv, { x: p.x - b.center.x, y: 0, z: p.z - b.center.z });
 			// A slanted roof (#793): its top where the pilot meets it, not its box's.
 			if (b.slope && b.center.y + localTop(b, local.x, local.z) <= above) continue;
-			// A cut solid (#2891, a dune or a heap of rubble): the same, and nothing where it is cut away.
+			// A cut solid (#2891, a heap of rubble): out of what its cuts leave at that height. A dune is ground, never a wall.
 			if (b.cuts) {
-				const top = cutTop(b, local.x, local.z);
-				if (top === null || b.center.y + top <= above) continue;
+				const out = b.gentle ? null : outOfCut(b, local.x, above - b.center.y, local.z, radius);
+				if (!out) continue;
+				const world = rotateVector(b.orientation, { x: out.x, y: 0, z: out.z });
+				p.x = b.center.x + world.x;
+				p.z = b.center.z + world.z;
+				moved = true;
+				continue;
 			}
 			const cx = clamp(local.x, -b.half.x, b.half.x);
 			const cz = clamp(local.z, -b.half.z, b.half.z);
