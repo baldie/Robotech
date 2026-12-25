@@ -46,5 +46,7 @@ constitution §6, both of which [#2734](https://github.com/baldie/Robotech/issue
 - **Not a precedent on Earth.** There, protoculture can be fuel: David, on
   the same call, "in this one it's basically fuel". Don't cite this record
   against that. Which machines burn it, beyond the Cyclone, isn't settled.
-- **Still open on #2734:** whether the Cyclone runs dry in town. This amendment
-  doesn't bring a meter back or decide that one is coming.
+- **The Cyclone runs dry in town** ([#2746](https://github.com/baldie/Robotech/issues/2746),
+  settled on the same call; built in [#2897](https://github.com/baldie/Robotech/issues/2897)).
+  Its tank has a bar on Earth, which reads Protoculture. Run dry, its rider is
+  back on foot, and never out of the game for it: there is always more to find.

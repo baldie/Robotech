@@ -238,6 +238,15 @@ nav button:focus-visible::before,
 #instruments #meters .meter.empty .label {
 	color: var(--ui-amber);
 }
+/* The Cyclone's tank refused a cell, being full, or a rider, being empty
+   (#2897, a ui guess): one ring round its ticks for a moment. No words. */
+#meters .meter[data-refused] .ticks {
+	outline: 2px solid var(--ui-paper);
+	outline-offset: 2px;
+}
+#meters .meter[data-refused='empty'] .ticks {
+	outline-color: var(--ui-amber);
+}
 /* Hull then shield in one row (#1823, a ui guess: Taste.md). The hull's ticks
    are solid phosphor, the shield's solid in its blue, so the part that comes
    back never reads as more of the part that does not. Each empties from its

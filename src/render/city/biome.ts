@@ -867,7 +867,7 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 			// The tape on its shelf and the stereo are the cassette's own targets; a dropped tape is loot (#1247).
 			forRadar = now.filter(
 				(p) =>
-					p.kind !== 'protoculture' &&
+					(p.kind !== 'protoculture' || !!p.dark) &&
 					!p.id.startsWith('cassette.') &&
 					(marked || ALWAYS_SHOWN[p.kind])
 			);
@@ -876,6 +876,12 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower, sharpBeam)) : null)
 	};
 }
+
+/** The dolls of a place with none (#2897, the Earth town), for its radar. */
+const NO_DOLLS: Pick<Protoculture, 'known' | 'collected'> = {
+	known: () => [],
+	collected: new Set<string>()
+};
 
 /** The spare's bays and their doors (#451): nothing is worked out until a run asks. */
 function spareKit(scene: Scene, bays: () => readonly Vec3[], look: CityLook): CityBiome['spare'] {
@@ -1047,7 +1053,7 @@ function footKit(
 	// The pilot's model (#421), fetched with the city so it is in before anyone gets out.
 	const pilot = pickPilotModel(search);
 	preloadPilot(scene, pilot);
-	// Minmei's dolls are the ship's (#2889): none on Earth, whose cells come later (#2897), so no radar either.
+	// Minmei's dolls are the ship's (#2889): none on Earth, whose cells (#2897) are the run's own and reach the radar as loot.
 	const protoculture =
 		localeOf(layout).shell && pickProtoculture(search)
 			? createProtoculture(world, {
@@ -1062,11 +1068,11 @@ function footKit(
 		world,
 		protoculture,
 		radar: () =>
-			protoculture
+			protoculture || !localeOf(layout).shell
 				? createRadar(
-						protoculture,
+						protoculture ?? NO_DOLLS,
 						world,
-						(id) => pickupGuess(layout, id),
+						protoculture ? (id) => pickupGuess(layout, id) : () => [],
 						cassette,
 						loot,
 						// The enlarged radar's map (#1236); `?radarmap=off` takes it away.

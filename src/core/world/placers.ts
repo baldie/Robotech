@@ -919,6 +919,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	// over; a light lying down is held clear of everything else there.
 	'earth/leftStreets.ts#leftCar': 'earth/leftStreets.test.ts',
 	'earth/leftStreets.ts#leftStreets': 'earth/leftStreets.test.ts',
+	// The town's cells (#2897): against the houses and in the yards, clear of all that stands there.
+	'earth/cells.ts#cellSpots': 'earth/cells.test.ts',
 	// The Cyclone (#2894), beside wherever the pilot starts: held clear of all that stands there.
 	'earth/town.ts#cycloneSpot': 'earth/cyclone.test.ts',
 	// The space chase's kit dressing (#1023): drawn only, in space, the torn hull round the breach, and
