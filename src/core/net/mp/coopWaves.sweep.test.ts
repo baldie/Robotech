@@ -8,6 +8,7 @@ import { stepGuardian } from '../../guardian/guardian';
 import { gunAim } from '../../guardian/view';
 import { STEP_MS } from '../../loop';
 import * as foot from '../../onfoot';
+import type { ToldEvent } from '../../players/events';
 import { createWorld, joinWorld, stepWorld, type World } from '../../players/world';
 import type { RunRules } from '../../run';
 import { buildCityRules } from '../cityRules';
@@ -95,5 +96,44 @@ describe('the waves of a shared world in the real city (#3030)', () => {
 			expect(p.run!.lead!.id).toBe(h.inside.world!.lead!.id);
 			expect(p.client.drift!.desyncs).toBe(0);
 		}
+	});
+
+	it('a beacon one player plants holds nobody: the other flies on, and the strike lands', () => {
+		// Not SEED's city: the pose stands over an opening in that roof.
+		const rules = { ...hostedRules(7, code, true), death: null };
+		// On a roof, the beacon back in hand: Use plants it, as in play.
+		const posed = startRun(rules, {
+			from: 'chase',
+			speed: 150,
+			stages: [{ kind: 'beacon', pose: 'strike', fireIn: 1200, shot: 'hatch' }]
+		});
+		const carrying = {
+			...posed,
+			beacon: { ...posed.beacon!, phase: 'carried' as const, planted: null, strike: null }
+		};
+		let world = joinWorld(createWorld(carrying, 'ada'), 'ben', startRun(rules, WAVES_START));
+		const ben = () => Object.values(world.machines).find((m) => m.owner === 'ben')!.craft.position;
+		let planted = false;
+		let landed = false;
+		let still = 0;
+		for (let t = 0; t < 1800 && !landed; t++) {
+			const was = ben();
+			const ada = {
+				...hands,
+				foot: () => foot.STAND_STILL,
+				exit: () => t === 5,
+				exitDown: () => t >= 5 && t < 40
+			};
+			const out = stepWorld(world, { ada, ben: hands }, rules);
+			world = out.world;
+			planted ||= world.beacon?.phase === 'planted';
+			landed = out.events.some(
+				(e) => e.kind === 'beacon' && !!(e as Extract<ToldEvent, { kind: 'beacon' }>).said.landed
+			);
+			if (Math.hypot(ben().x - was.x, ben().y - was.y, ben().z - was.z) === 0) still++;
+		}
+		expect(planted).toBe(true);
+		expect(still).toBe(0);
+		expect(landed).toBe(true);
 	});
 });

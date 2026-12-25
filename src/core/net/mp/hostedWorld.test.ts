@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isRulesData } from '../rules';
 import { WAVES } from '../../waves/waves';
+import type { RunRules } from '../../run';
 import { OPEN_AIR } from '../predict.checks';
 import { coopRules, worldCitySearch, worldData } from './hostedWorld';
 
@@ -44,5 +45,11 @@ describe('what a shared world is made of (#2434)', () => {
 		expect(coop).toMatchObject({ cutScenes: false, waves: { victoryMs: Infinity } });
 		expect({ ...coop.waves, victoryMs: WAVES.victoryMs }).toEqual(WAVES);
 		expect(coopRules(OPEN_AIR)).toBe(OPEN_AIR);
+	});
+
+	it('the beacon’s strike is no cut scene in it either, which would hold everybody (#3030)', () => {
+		const beacon = { cut: {} } as unknown as NonNullable<RunRules['beacon']>;
+		const coop = coopRules({ ...OPEN_AIR, waves: WAVES, beacon });
+		expect(coop.beacon).toEqual({ cut: null });
 	});
 });

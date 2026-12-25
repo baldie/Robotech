@@ -165,4 +165,21 @@ describe('nothing stops a shared world (#3030, #1553, #1599)', () => {
 		expect(h.pages[0]!.run!.death.mia).toBeNull();
 		expect(h.inside.world!.waves!.over).toBeUndefined();
 	});
+
+	it('everybody lost and gone, a newcomer finds the wave going on, not a run that is over', () => {
+		const inside = createRoomWorld({
+			rules: SMALL,
+			start: () => {
+				const run = gunner(0);
+				const mia = { atMs: 0, afoot: false, at: run.craft.position, from: null };
+				return { ...run, death: { ...run.death, mia } };
+			}
+		});
+		inside.enter(1, 'ada', PLAIN_SCREEN);
+		inside.step(1, new Map([[1, null]]));
+		expect(inside.world!.waves!.over).toBe('mia');
+		inside.leave(1);
+		inside.enter(2, 'ben', PLAIN_SCREEN);
+		expect(inside.world!.waves!.over).toBeUndefined();
+	});
 });
