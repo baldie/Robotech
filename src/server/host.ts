@@ -189,6 +189,18 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		return entry;
 	};
 
+	/** Which world each socket that asked for one is in. */
+	const peers = new WeakMap<WebSocket, ManagedWorld>();
+	/**
+	 * World `w` is over, and so is every socket still on it (#3023): a player away
+	 * too long keeps theirs, and would come back into a room nothing steps. The
+	 * page starts over at the title when its socket closes.
+	 */
+	const endWorld = (w: ManagedWorld, code: number, why: string) => {
+		managed.delete(w.id);
+		for (const ws of sockets) if (peers.get(ws) === w) ws.close(code, why);
+	};
+
 	const reconcile = (now: number = Date.now()) => {
 		const list: DirectoryWorld[] = [];
 		for (const w of managed.values()) {
@@ -201,7 +213,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				w.emptySince = null;
 			}
 			if (w.shared) {
-				if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs) managed.delete(w.id);
+				if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs)
+					endWorld(w, 1001, 'the world closed');
 				continue;
 			}
 			list.push({
@@ -433,16 +446,13 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		beats.set(ws, link.heard);
 	}
 
-	/** Which world each seated socket is in. */
-	const peers = new WeakMap<WebSocket, ManagedWorld>();
 	/** `act` on world `w`. One that throws ends that world alone, never the process every other room is in. */
 	function safely(w: ManagedWorld, act: () => void) {
 		try {
 			act();
 		} catch (error) {
 			console.error(`${w.id} stopped`, error);
-			managed.delete(w.id);
-			for (const ws of sockets) if (peers.get(ws) === w) ws.close(1011, 'the world stopped');
+			endWorld(w, 1011, 'the world stopped');
 		}
 	}
 

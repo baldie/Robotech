@@ -212,7 +212,7 @@ export function refusalNotice(why: Refusal): RefusalNotice {
 			return { message: 'That world has closed. Go back to pick another.' };
 		case 'busy':
 			return {
-				message: 'The server is full. Try again in a minute.',
+				message: "The server can't open that world right now. Try again in a minute.",
 				retry: true,
 				singlePlayer: true
 			};
