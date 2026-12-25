@@ -13,7 +13,7 @@ export default {
 			{ frame: 118, up: ['KeyA'] },
 			{ frame: 119, down: ['KeyD'] }
 		],
-		frame: 127,
+		frame: 136,
 		hud: true
 	}
 } satisfies Record<string, Scenario>;
