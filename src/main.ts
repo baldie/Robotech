@@ -118,6 +118,9 @@ import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { ScoutView } from './render/city/scoutView';
+import type { StormView } from './render/sky/storm';
+import { pickStorm, stormDepth, stormHides, stormWind } from './core/earth/storm';
+import type { WindAudio } from './ui/windAudio';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
@@ -1087,6 +1090,13 @@ const warmCityFoes = () => {
 	if (biome !== 'earth') game.mission.warmFoes();
 };
 if (city) warmCityFoes();
+/** The sandstorm round the Earth town (#2899), on the horizon from the first frame; null anywhere else. */
+const stormView: StormView | null =
+	onEarth && pickStorm(search)
+		? await import('./render/sky/storm')
+				.then(({ createStormView }) => createStormView(game.scene, isLowPower()))
+				.catch((error: unknown) => failLoad('The storm could not load. Reload to retry.', error))
+		: null;
 // Every shader not yet compiled starts compiling under the load screen (#795).
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
@@ -2608,6 +2618,18 @@ const airRushOn = pickAirRush(search);
 let airRush: AirRush | null = null;
 let airRushAudio: AirRushAudio | null = null;
 let airRushAsked = false;
+/** The storm's wind (#2899, ui/windAudio), fetched the first time it is near enough to hear. */
+let windAudio: WindAudio | null = null;
+let windAudioAsked = false;
+function windFrame(wind: number): void {
+	if (wind > 0 && !windAudioAsked) {
+		windAudioAsked = true;
+		void import('./ui/windAudio')
+			.then(({ createWindAudio }) => (windAudio = createWindAudio(engineSound)))
+			.catch((error: unknown) => console.error('The wind could not load', error));
+	}
+	windAudio?.frame(wind);
+}
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
@@ -4324,6 +4346,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The sandstorm turned them round (#2899): what they ride was there a step ago too, as they were.
+		if (step.storm) driveBefore = run.drive;
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
@@ -6170,6 +6194,15 @@ engine.runRenderLoop(() => {
 			!glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
 		);
 		game.tiltBattle(skyTilt);
+		// The sandstorm (#2899) round the eye that draws, and its wind.
+		if (stormView) {
+			stormView.frame(drawn.eye, frozen || paused ? 0 : fxDt);
+			// The radar is lost in the thick of it (style.css).
+			const thick = stormDepth(drawn.eye.x, drawn.eye.z) > 0.5 ? 'thick' : '';
+			if ((document.body.dataset['storm'] ?? '') !== thick) document.body.dataset['storm'] = thick;
+			const quiet = frozen || paused || ended !== null;
+			windFrame(quiet ? 0 : stormWind(drawn.eye.x, drawn.eye.z));
+		}
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn =
 			seen === cutEye ||
@@ -6419,11 +6452,13 @@ engine.runRenderLoop(() => {
 			glyph,
 			at: overHead(foe.before, foe.position, 13)
 		})),
-		// ...and over the Earth town's Scout (#2895), just clear of its back.
-		...scoutMarks(run.scouts).map(({ scout, glyph }) => ({
-			glyph,
-			at: overHead(scout.before.position, scout.position, 3.4)
-		}))
+		// ...and over the Earth town's Scout (#2895), just clear of its back, unless dust hides it (#2899).
+		...scoutMarks(run.scouts, (s) => !!rules.storm && stormHides(s.position, eyeNow)).map(
+			({ scout, glyph }) => ({
+				glyph,
+				at: overHead(scout.before.position, scout.position, 3.4)
+			})
+		)
 	]);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =

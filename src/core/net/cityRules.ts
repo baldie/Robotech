@@ -28,6 +28,7 @@ import { pickDrive, pickFoot, pickLifts, pickProtoculture, pickTramRide } from '
 import { pickUseKey } from '../input/bindings';
 import * as driveCode from '../drive';
 import type { ParkedCar } from '../drive';
+import { pickStorm } from '../earth/storm';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
@@ -317,7 +318,8 @@ export function buildCityRules(
 				...ON_EARTH,
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
 				windows: housePanes(sim),
-				scouts: scoutRules(sim, search)
+				scouts: scoutRules(sim, search),
+				storm: pickStorm(search)
 			}
 		: rules;
 }

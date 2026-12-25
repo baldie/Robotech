@@ -42,8 +42,8 @@ function town() {
 		(m as unknown as { _vectors3: Record<string, Vector3> })._vectors3['hazeRange']!;
 	const door = cityHaze(new StandardMaterial('a door', scene));
 	const plugin = () =>
-		(door.pluginManager!.getPlugin('CityHaze') as unknown as { air: Pick<CityLook, 'hazeRange'> })
-			.air;
+		(door.pluginManager!.getPlugin('CityHaze') as unknown as { look: Pick<CityLook, 'hazeRange'> })
+			.look;
 	return { engine, scene, look, hazed, range, plugin };
 }
 

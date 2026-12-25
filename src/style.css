@@ -975,6 +975,11 @@ body[data-scene='raid']
 	pointer-events: none;
 	z-index: 1;
 }
+/* Lost in the thick of the sandstorm (#2899): it would show the turn nothing else does. */
+body[data-storm='thick'] #radar {
+	opacity: 0;
+	transition: opacity 0.4s;
+}
 #radar[hidden] {
 	display: none;
 }

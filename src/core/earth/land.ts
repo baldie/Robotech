@@ -273,7 +273,8 @@ export function townLand(
 			const at = { x: x + sea() * every, z: z + sea() * every };
 			const dune = duneAt(at, sea);
 			const { x: rx, z: rz } = reachOf(dune.box);
-			if (outwards(at.x, at.z) < DUNES.from + dune.box.half.x) continue;
+			const [far, half] = [outwards(at.x, at.z), dune.box.half.x];
+			if (far < DUNES.from + half || far > DUNES.to - half) continue;
 			if (at.x - rx < ground.x0 || at.x + rx > ground.x1) continue;
 			if (at.z - rz < ground.z0 || at.z + rz > ground.z1) continue;
 			out.push(dune);

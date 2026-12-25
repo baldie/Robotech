@@ -26,15 +26,20 @@ import {
 import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
-import { COVER, greenAt, townLand } from './land';
+import { COVER, greenAt, RINGS, townLand } from './land';
 import { LEFT } from './leftStreets';
+import { STORM } from './storm';
 
-/** The ground reaches this far from the town's middle each way (m); the town keeps to the middle third. */
-const REACH = 600;
+/** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
+const PAST = 40;
+const REACH = STORM.wall + PAST;
+/** All that is built, felled or planted stands inside this, each way from the middle (m). */
+const BUILT = 600;
 
-/** The town's place: flat ground with nothing round it or over it. */
+/** The town's place: flat ground with nothing over it, and a sandstorm round it (./storm). */
 export const EARTH_TOWN: Locale = {
-	ground: { x0: -REACH, x1: REACH, z0: -REACH, z1: REACH },
+	ground: { x0: -REACH - RINGS.spine, x1: REACH + RINGS.spine, z0: -REACH, z1: REACH },
+	built: { x0: -BUILT, x1: BUILT, z0: -BUILT, z1: BUILT },
 	wallBands: [],
 	esplanade: 0,
 	windowDepth: 0,
