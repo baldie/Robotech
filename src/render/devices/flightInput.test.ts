@@ -2143,3 +2143,57 @@ describe('split-screen touch controls (#2054)', () => {
 		expect(input.reticle).toEqual({ x: 1, y: -1 });
 	});
 });
+
+describe('the hand blaster’s press on foot (#2896)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		input.setFoot(true);
+		input.setBlaster(true);
+	});
+	const rightClick = () => emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 2 });
+
+	it('fires once a press of the right button, Z, the pad’s RB or Fire on touch', () => {
+		rightClick();
+		expect([input.consumeShoot(), input.consumeShoot()]).toEqual([true, false]);
+		emit(canvas, 'keydown', { code: 'KeyZ' });
+		emit(canvas, 'keydown', { code: 'KeyZ', repeat: true });
+		expect([input.consumeShoot(), input.consumeShoot()]).toEqual([true, false]);
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[5] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.pollFrame();
+		expect([input.consumeShoot(), input.consumeShoot()]).toEqual([true, false]);
+		input.pressFire(true);
+		input.pressFire(false);
+		expect([input.consumeShoot(), input.consumeShoot()]).toEqual([true, false]);
+	});
+
+	it('leaves the suit’s radar button on the left button, Q and the right trigger', () => {
+		rightClick();
+		expect(input.consumeShoot()).toBe(true);
+		expect(input.sampleFoot(16).radar).toBe(false);
+		emit(canvas, 'keydown', { code: 'KeyQ' });
+		expect(input.sampleFoot(16).radar).toBe(true);
+		expect(input.consumeShoot()).toBe(false);
+	});
+
+	it('is nothing without the blaster, in the machine, or left over from before', () => {
+		rightClick();
+		expect(input.consumeShoot()).toBe(true);
+		input.setBlaster(false);
+		rightClick();
+		expect(input.consumeShoot()).toBe(false);
+		input.setBlaster(true);
+		rightClick();
+		input.setFoot(false);
+		expect(input.consumeShoot()).toBe(false);
+		rightClick();
+		expect(input.consumeShoot()).toBe(false);
+	});
+});

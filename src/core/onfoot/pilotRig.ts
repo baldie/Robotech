@@ -166,6 +166,13 @@ export interface PilotBodyInput {
 	 */
 	readonly press?: number;
 	/**
+	 * The hand blaster held out (#2896, `BLASTER_POSE`): `k` 0 .. 1 into it, the
+	 * look's `pitch` (radians, up positive) the arm points along, and which arm:
+	 * the right, or the left with the right hand full. An upper-body layer, as
+	 * the radar button's. Absent reads as none.
+	 */
+	readonly aim?: { readonly k: number; readonly pitch: number; readonly side: 'L' | 'R' };
+	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
 	 * passenger's on the knees. The whole pose, whatever else the input says;
 	 * the hips rest at `SEATED.hips` over the model's floor, the soles on it.
@@ -389,6 +396,39 @@ function buttonArms(): Partial<Record<PilotJoint, Quat>> {
 		fingers_2_R: about('z', curl.R * 1.2),
 		thumb_R: about('y', curl.R * 0.6)
 	};
+}
+
+/**
+ * The hand blaster held out (#2896), a silhouettes guess (Taste.md), not yet
+ * seen by David: from the hip rather than the eye, so the forearm lies along
+ * the look and the elbow hangs `elbow` rad under it; the fist closed on the
+ * grip, the thumb up. The chest's own lean and twist are taken back out, so
+ * the arm points the same whatever the body is doing.
+ */
+export const BLASTER_POSE = { elbow: 0.75, curl: 1.25 } as const;
+
+/** The blaster arm's joints (#2896), over a body whose chest is turned `chest` in the model's frame. */
+function blasterArm(
+	pitch: number,
+	side: 'L' | 'R',
+	chest: Quat
+): Partial<Record<PilotJoint, Quat>> {
+	const s = side === 'R' ? 1 : -1;
+	/** From the T-pose to straight ahead, thumb up, tipped up by `p`. */
+	const ahead = (p: number) =>
+		multiply(about('x', -p), multiply(about('y', (s * Math.PI) / 2), about('x', -Math.PI / 2)));
+	const back = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
+	const upper = ahead(pitch - BLASTER_POSE.elbow);
+	const { curl } = BLASTER_POSE;
+	const arm = {
+		[`upper_arm_${side}`]: multiply(back(chest), upper),
+		[`lower_arm_${side}`]: multiply(back(upper), ahead(pitch)),
+		[`hand_${side}`]: IDENTITY,
+		[`fingers_1_${side}`]: about('z', s * curl),
+		[`fingers_2_${side}`]: about('z', s * curl * 1.2),
+		[`thumb_${side}`]: about('y', s * curl * 0.5)
+	};
+	return arm as Partial<Record<PilotJoint, Quat>>;
 }
 
 /**
@@ -1251,6 +1291,17 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		on('chest', about('x', b.hunch));
 		on('neck', multiply(about('y', b.look / 2), about('x', b.nod / 2 - b.hunch)));
 		on('head', multiply(about('y', b.look / 2), about('x', b.nod / 2)));
+	}
+	// The hand blaster (#2896), under the radar button and the guard, which want the arms.
+	const aim = input.aim;
+	const held = aim ? clamp(aim.k, 0, 1) * (1 - guard) * (1 - press) : 0;
+	if (aim && held > 0) {
+		const { turn } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
+		for (const [name, q] of Object.entries(blasterArm(aim.pitch, aim.side, turn.chest)) as [
+			PilotJoint,
+			Quat
+		][])
+			joints[name] = held >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, held);
 	}
 	const lowest = Math.min(...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y));
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.

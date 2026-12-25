@@ -49,7 +49,9 @@ export const PRESSES = [
 	'buyCapacity',
 	'buyDamage',
 	'buyArmour',
-	'ready'
+	'ready',
+	// The pilot's hand blaster (#2896), on foot on Earth: one press, one shot.
+	'shoot'
 ] as const;
 export type Press = (typeof PRESSES)[number];
 
