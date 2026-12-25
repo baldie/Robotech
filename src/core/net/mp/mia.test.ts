@@ -102,6 +102,24 @@ describe('one player goes down (#3032)', () => {
 		expect(h.pages.map((p) => p.client.entries)).toEqual([1, 1, 1]);
 	});
 
+	it('lost in the last wave, they are back once the boss is down: nothing ends there', () => {
+		let seated = 0;
+		const last = (): Run => {
+			const run = gunner(seated);
+			const waves = { ...run.waves!, index: 2 };
+			const own = seated++ ? lost(run) : run;
+			const { mia } = own.death;
+			return { ...own, waves, death: { ...own.death, mia: mia && { ...mia, wave: 2 } } };
+		};
+		const h = room(2, [], 30, { world: { start: last } });
+		h.run(20);
+		expect(h.mia(1)).not.toBeNull();
+		h.run(300);
+		expect(h.inside.world!.waves).toMatchObject({ index: 2, phase: 'won' });
+		expect(h.mia(1)).toBeNull();
+		expect(h.pages[1]!.run!.death.mia).toBeNull();
+	});
+
 	it('their Veritech is gone with them: the others see it no more', () => {
 		const h = room(2, [1], 1e9, { pipe: { delay: 50 } });
 		h.run(60);
