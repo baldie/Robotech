@@ -72,13 +72,18 @@ export type Item =
 	| { readonly kind: 'tape' }
 	/** The targeting beacon (#927): carried to a rooftop and planted there. */
 	| { readonly kind: 'beacon' }
+	/**
+	 * A cell of Protoculture (#2897, core/earth/cells), on Earth. `spot`: still where
+	 * the town laid it, by its place in the rules' spots; absent once the pilot has had it.
+	 */
+	| { readonly kind: 'cell'; readonly spot?: number }
 	/** A proximity mine (#2901, core/earth/mines), on Earth, not planted. */
 	| { readonly kind: 'mine' };
 
 /** Anything a hand may hold. */
 export type HeldKind = Item['kind'];
-/** ...and what is in the city, which every pilot of a shared world may (#3037): not Earth's mines. */
-export type ItemKind = Exclude<HeldKind, 'mine'>;
+/** ...and what is in the city, which every pilot of a shared world may (#3037): not Earth's cells and mines. */
+export type ItemKind = Exclude<HeldKind, 'cell' | 'mine'>;
 
 /** An item lying in the world: where it settled, which way it lies. */
 export interface Dropped {
@@ -128,7 +133,7 @@ export function heldOf(
 		| undefined,
 	cassette: Parameters<typeof carriedHere>[0],
 	beacon?: Parameters<typeof carriedHere>[0]
-): Exclude<Item, { kind: 'mine' }> | null {
+): Exclude<Item, { kind: 'cell' | 'mine' }> | null {
 	if (repair?.toolkit) return { kind: 'kit', heldMs: repair.heldMs, rack: repair.rack ?? null };
 	if (carriedHere(cassette)) return { kind: 'tape' };
 	if (carriedHere(beacon)) return { kind: 'beacon' };

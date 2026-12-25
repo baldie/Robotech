@@ -29,6 +29,8 @@ function begin(r = rules): Run {
 	expect(run.mines, 'the town has mines').toBeDefined();
 	return { ...run, scouts: [] };
 }
+/** The mines lying about unset: the town's cells (#2897) lie there too. */
+const lyingIn = (run: Run) => run.hand!.dropped.filter((d) => d.item.kind === 'mine');
 const STAND = hands();
 const HOLD = hands({ exitHeld: () => true });
 const DROP = hands({ drop: () => true });
@@ -76,7 +78,7 @@ describe('a mine in the hand (#2901)', () => {
 			const { sim } = townOf(seed);
 			const r = buildCityRules(dataOf(seed), code, { sim });
 			const run = begin(r);
-			const lying = run.hand!.dropped.filter((d) => d.item.kind === 'mine');
+			const lying = lyingIn(run);
 			expect(lying.map((d) => d.at)).toEqual(mineSpots(townSpawn()));
 			for (const { at } of lying) {
 				expect(apart(at, run.foot!.position)).toBeLessThan(6);
@@ -89,25 +91,25 @@ describe('a mine in the hand (#2901)', () => {
 				expect(apart(at, { x, z })).toBeGreaterThan(2);
 			}
 			// Left lying, they are there for good.
-			expect(after(run, 1000, STAND, r).hand!.dropped).toEqual(run.hand!.dropped);
+			expect(lyingIn(after(run, 1000, STAND, r))).toEqual(lying);
 		}
 	});
 
 	it('is picked up with the Use, one at a time: a second swaps, and G puts it down unset', () => {
 		const run = begin();
-		const [first, second] = run.hand!.dropped;
+		const [first, second] = lyingIn(run);
 		const beside = (r: Run, p: Vec3) => placePilot(r, rules, { ...p, z: p.z - 0.6 }, 0);
 		const one = after(beside(run, first!.at), STEP_MS, use);
 		expect(heldBy(one, rules)).toEqual({ kind: 'mine' });
-		expect(one.hand!.dropped).toEqual([second]);
+		expect(lyingIn(one)).toEqual([second]);
 		const two = after(beside(one, second!.at), STEP_MS, use);
 		expect(two.mines).toMatchObject({ held: true, set: [] });
-		expect(two.hand!.dropped).toHaveLength(1);
+		expect(lyingIn(two)).toHaveLength(1);
 		const down = after(two, STEP_MS, DROP);
 		expect(down.mines).toEqual({ held: false, set: [], next: 0 });
-		expect(down.hand!.dropped).toHaveLength(2);
+		expect(lyingIn(down)).toHaveLength(2);
 		// Not set: an Invid walks right over it.
-		const lies = down.hand!.dropped[1]!.at;
+		const lies = lyingIn(down)[1]!.at;
 		const over: Run = { ...away(down), scouts: [scoutAt(world, lies, 0)] };
 		expect(blew(play(over, 2000))).toEqual([]);
 	});
@@ -143,7 +145,7 @@ describe('a mine in the hand (#2901)', () => {
 		const beside = holding(bike.x, bike.z - 0.9);
 		expect(useOffer(beside, rules)).toBeNull();
 		expect(after(beside, STEP_MS, use).drive?.cls).toBe('cyclone');
-		const [lying] = run.hand!.dropped;
+		const [lying] = lyingIn(run);
 		expect(useOffer(holding(lying!.at.x, lying!.at.z - 0.6), rules)).toBe('pick');
 	});
 
@@ -354,6 +356,10 @@ describe('the rest of the game without mines (#2901)', () => {
 		const none = startRun({ ...rules, mines: null }, { from: 'deck', speed: 0, stages: [] });
 		expect(run.scouts).toEqual(startScouts(world, sim.spawn.position));
 		expect({ ...run, mines: undefined, hand: none.hand }).toEqual({ ...none, mines: undefined });
+		// The cells lie just where they would, drawn from the same place.
+		const cells = (r: Run) => r.hand!.dropped.filter((d) => d.item.kind === 'cell');
+		expect(cells(run)).toEqual(cells(none));
+		expect(cells(run).length).toBeGreaterThan(0);
 		const busy = planted(run, [at(-60, 0)]);
 		expect(JSON.parse(JSON.stringify(busy.mines))).toEqual(busy.mines);
 	});

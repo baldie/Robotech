@@ -117,6 +117,7 @@ import { tramEvent, type TramState } from './core/city/trams';
 import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
+import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { mineArmed } from './core/earth/mines';
@@ -3424,6 +3425,8 @@ if (onEarth)
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
+/** Who carries what Earth's pilot holds, if `held`: nobody from the saddle. */
+const inFist = (held: boolean) => (run.drive ? null : carrierNow(run.foot, held));
 /** The Earth town's mines (#2901): lying, planted, and the one in the pilot's fist. */
 let mineView: MineView | null = null;
 if (onEarth)
@@ -3441,12 +3444,28 @@ function mineFrame(eye: Vec3) {
 			lit: mineArmed(mine, run.clock, rules.mines?.tuning)
 		}))
 	];
-	const carrier = run.drive ? null : carrierNow(run.foot, m.held);
+	const carrier = inFist(m.held);
 	if (carrier) mines.push(mineView.carried(carrier));
 	mineView.frame(mines, eye);
 	// What is in hand and what is planted, for a headless check.
 	const said = `${m.held ? 'held' : ''}:${m.set.length}`;
 	if (document.body.dataset['mines'] !== said) document.body.dataset['mines'] = said;
+}
+/** The Earth town's cells of Protoculture (#2897): lying about, and the one in the pilot's fist. */
+let cellView: CellView | null = null;
+if (onEarth)
+	void import('./render/city/cellView')
+		.then(({ createCellView }) => (cellView = createCellView(game.scene)))
+		.catch((error: unknown) => console.error('The cells could not be drawn', error));
+function cellFrame(eye: Vec3) {
+	if (!cellView || !run.cells) return;
+	const cells: CellShown[] = lyingOf('cell');
+	const carrier = inFist(run.cells.held);
+	if (carrier) cells.push(cellView.carried(carrier));
+	cellView.frame(cells, eye);
+	// The tank, and whether a cell is in hand, for a headless check.
+	const said = `${run.tank?.level.toFixed(1)}:${run.cells.held ? 'held' : ''}`;
+	if (document.body.dataset['tank'] !== said) document.body.dataset['tank'] = said;
 }
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
@@ -4414,6 +4433,16 @@ engine.runRenderLoop(() => {
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
+		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no; the engine dying.
+		if (step.hand?.picked === 'cell' || step.cells?.filled) shieldSound.chime();
+		if (step.cells?.refused) {
+			// Full, a dull knock; empty, a starter that never catches.
+			if (step.cells.refused === 'full') shieldSound.dry();
+			else
+				driveAudio?.step({ in: { runs: false, bike: true } }, Math.round(run.clock / STEP_MS), 0);
+			meterHud.refuse(step.cells.refused);
+		}
+		if (step.cells?.dry) driveAudio?.sputter(Math.round(step.run.clock / STEP_MS));
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -6079,6 +6108,7 @@ engine.runRenderLoop(() => {
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha);
 		mineFrame(seen?.eye ?? view.eye);
+		cellFrame(seen?.eye ?? view.eye);
 		if (run.scouts) {
 			// Where each Scout is and what it knows, for a headless check.
 			const said = run.scouts
@@ -6550,7 +6580,9 @@ engine.runRenderLoop(() => {
 					// The gun's capacity is the pilot's (#1981): the wallet's ticks on the machine's bar.
 					podTicks(run.wallet, rules.economy)
 				)
-			: null
+			: null,
+		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
+		(ended === null && down === null && run.tank) || null
 	);
 	if (run.meters) {
 		const { missiles: bay, gun } = run.meters;

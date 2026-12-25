@@ -72,7 +72,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// Parked down in the hall (#1490): a tap gets out, a hold rides back up.
 	raise: 'Get out · Hold: Raise lift',
 	// A mine in hand (#2901): the beacon's short hold.
-	mine: 'Hold: Plant mine'
+	mine: 'Hold: Plant mine',
+	// The Cyclone's tank (#2897), a cell in hand.
+	fill: 'Fill tank'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */

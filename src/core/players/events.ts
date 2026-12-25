@@ -167,6 +167,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	},
 	repair: theirs(),
 	hand: theirs(),
+	cells: theirs(),
 	// Taking and planting it is the player's; the Destroid and its strike are the world's.
 	beacon: ({ taken, planted, ...strike }, run) => [
 		...(taken || planted

@@ -6,7 +6,7 @@
 import { applyHit, lyingWorld, occludersOf, type Run, type RunRules, type RunStep } from '../run';
 import type { FallenBox } from '../worldStep';
 import { fromPress, stepHold, type Hold } from '../hold/hold';
-import { createHand, drop, dropSpot, HAND, settled, type Hand } from '../hand/hand';
+import { drop, dropSpot, HAND, settled, type Hand } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { bodyTarget, exposure, pilotTarget } from '../world/occlusion';
@@ -24,7 +24,7 @@ import {
 import { SCOUT, scoutUp, type Scout } from './scout';
 
 /** The mines as a run starts: none planted, and the town's own lying at `spots`. */
-export function minesAtStart(spots: readonly Vec3[], hand: Hand = createHand()) {
+export function minesAtStart(spots: readonly Vec3[], hand: Hand) {
 	return {
 		mines: NO_MINES,
 		hand: spots.reduce((h, at) => drop(h, { kind: 'mine' }, at, 0), hand)

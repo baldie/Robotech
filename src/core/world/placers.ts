@@ -920,6 +920,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'earth/crates.ts#leftCrates': 'earth/crates.test.ts',
 	'earth/leftStreets.ts#leftCar': 'earth/leftStreets.test.ts',
 	'earth/leftStreets.ts#leftStreets': 'earth/leftStreets.test.ts',
+	// The town's cells (#2897): against the houses and in the yards, clear of all that stands there.
+	'earth/cells.ts#cellSpots': 'earth/cells.test.ts',
 	// The Cyclone (#2894), beside wherever the pilot starts: held clear of all that stands there.
 	'earth/town.ts#cycloneSpot': 'earth/cyclone.test.ts',
 	// ...and the two mines a run starts with (#2901), the same.
