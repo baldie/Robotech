@@ -59,11 +59,13 @@ const mends: Hands = (tick) => {
 };
 const still: Hands = (tick) => record(tick, { foot: STAND_STILL });
 
-/** One frame of a watcher's: the holder's pose as drawn, and what they held either side of its moment. */
+/** One frame of a watcher's: the holder's pose as drawn, and what they held from its moment to `EARLY` on. */
 interface Frame {
 	readonly pose: Pose;
-	readonly own: readonly [ItemKind | undefined, ItemKind | undefined];
+	readonly own: readonly (ItemKind | undefined)[];
 }
+/** Ticks before its time a change may show: a drawn pose between two has the newer one's item, as its stance (#2348). */
+const EARLY = 6;
 interface Played {
 	/** The one there all along, and one who comes in with the item already in the hand. */
 	readonly watcher: readonly Frame[];
@@ -91,8 +93,10 @@ function played(room: Room, { run: first, hands, ticks, seat, pipe }: Play): Pla
 	const draw = (mp: MpClient, id: number | null | undefined, nowMs: number, into: Frame[]) => {
 		const pose = mp.remotes(nowMs).find((r) => r.id === id)?.pose;
 		if (!pose) return;
-		const [a, b] = [Math.floor(pose.tick), Math.ceil(pose.tick)];
-		if (own.has(a) && own.has(b)) into.push({ pose, own: [own.get(a), own.get(b)] });
+		const from = Math.floor(pose.tick);
+		const ticks = Array.from({ length: Math.ceil(pose.tick) + EARLY - from }, (_, k) => from + k);
+		if (own.has(from))
+			into.push({ pose, own: ticks.filter((t) => own.has(t)).map((t) => own.get(t)) });
 	};
 	if (room === 'relay') {
 		const clock = createManualClock();
@@ -189,7 +193,7 @@ describe.each(ROOMS)("another pilot's hand, %s on %s (#3037)", (room, _, pipe) =
 		it('is in it from the first frame of a player who joins mid-carry', () => {
 			const held = during(seen.joiner, kind);
 			expect(held.length).toBeGreaterThan(5);
-			expect(seen.joiner[0]!.own).toEqual([kind, kind]);
+			expect(new Set(seen.joiner[0]!.own)).toEqual(new Set([kind]));
 			expect(heldIn(held)).toEqual([kind]);
 			expect(heldIn(during(seen.joiner, undefined))).toEqual([undefined]);
 		});
