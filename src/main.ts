@@ -3820,6 +3820,7 @@ function reset(again = false) {
 		clearBooms(bigBoom.small);
 	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
+	mpTabs?.clearSmoke();
 	sparkMs = 0;
 	marks.reset();
 	footStage?.frame(null, 0);
@@ -6111,7 +6112,9 @@ engine.runRenderLoop(() => {
 			{ world: rules.places, mine: run.places?.[SOLO_PILOT] },
 			drawn.eye,
 			// Their landing gear (#2501), by the height over what this page's own is measured from.
-			gearSurface && ((p) => heightAbove(gearSurface, p))
+			gearSurface && ((p) => heightAbove(gearSurface, p)),
+			// Their damaged hulls smoke (#3038) by the clocks this page's own does.
+			{ clock: run.clock, fxClock, live: !run.death.mia && !paused && !frozen }
 		);
 		// The chat log, "Slow down", the phone's button and a pad's way out of the field (#2239).
 		mpChat?.frame(performance.now());

@@ -15,8 +15,8 @@
  * per-socket message rate cap, and a heartbeat that drops a dead socket. A bad
  * message is dropped and counted; a socket that keeps sending them is closed.
  *
- * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 16 since
- * #3037), bundled in: a page refuses a relay on another version, so a bump
+ * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 17 since
+ * #3038), bundled in: a page refuses a relay on another version, so a bump
  * there has to redeploy this server (the relay deploy fires on `src/server`).
  */
 import { randomUUID } from 'node:crypto';

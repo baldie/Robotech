@@ -19,6 +19,7 @@
 import type { Arrival } from '../arrival/arrival';
 import type { ShieldState } from '../collision/shield';
 import type { CarSeat } from '../drive/drive';
+import { hullSmokes } from '../death/death';
 import type { FlightState } from '../flight/model';
 import { armsSeen, type ArmsSeen } from '../guardian/arms';
 import type { Form } from '../guardian/mode';
@@ -79,6 +80,8 @@ export interface MachineView {
 	/** The gear: 0 stowed, 1 down. */
 	readonly gear: number;
 	readonly shield: ShieldState;
+	/** Its hull is damaged enough to smoke (#3038), flown or not. Absent: it is not. */
+	readonly smokes?: true;
 	/** What its arms are doing (#3006), its player in it: a Fighter's nothing, a Guardian's only the rounds fired (#3007). */
 	readonly arms?: ArmsSeen;
 }
@@ -154,7 +157,15 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 	};
 }
 
-function machineSeen({ owner, reservedFor, craft, mode, gear, shield }: Machine): MachineView {
+function machineSeen({
+	owner,
+	reservedFor,
+	craft,
+	mode,
+	gear,
+	shield,
+	hull
+}: Machine): MachineView {
 	return {
 		owner,
 		reservedFor,
@@ -164,7 +175,8 @@ function machineSeen({ owner, reservedFor, craft, mode, gear, shield }: Machine)
 		stand: mode?.stand ?? 0,
 		park: mode?.park ?? 0,
 		gear: gear?.extension ?? 0,
-		shield
+		shield,
+		...(hullSmokes(hull) ? { smokes: true } : {})
 	};
 }
 

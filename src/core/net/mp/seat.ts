@@ -5,6 +5,7 @@
  * in the seat, the craft's, in its form and partway through a transform as
  * core has it (#1644).
  */
+import { hullSmokes, type DeathState } from '../../death/death';
 import type { FlightState } from '../../flight/model';
 import { armsSeen } from '../../guardian/arms';
 import type { ModeState } from '../../guardian/mode';
@@ -33,6 +34,8 @@ export interface SeatSource {
 	readonly repair?: Parameters<typeof heldOf>[0];
 	readonly cassette?: Parameters<typeof heldOf>[1];
 	readonly beacon?: Parameters<typeof heldOf>[2];
+	/** The hull's hits (#3038): whether its Veritech smokes. */
+	readonly death?: Pick<DeathState, 'hits'>;
 }
 
 /**
@@ -56,6 +59,8 @@ export function seatPose(
 	const m = seat.mode;
 	// The legs' planted stance too (#2244): the feet the other page draws on the street.
 	const form = m ? { form: m.form, progress: m.progress, stand: m.stand, park: m.park } : AT_REST;
+	/** Its hull's smoke (#3038), whoever is in it. */
+	const smoke = seat.death && hullSmokes(seat.death) ? ({ smokes: true } as const) : {};
 	if (foot) {
 		// The soles, and the body's heading as a turn about up (render/city/pilotView draws it so).
 		const { x, y, z } = foot.position;
@@ -72,7 +77,7 @@ export function seatPose(
 			qy: Math.sin(half),
 			qz: 0,
 			qw: Math.cos(half),
-			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w },
+			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, ...smoke },
 			...(held && { held }),
 			// Sat in a car (#2489), the car's is the whole of it.
 			...(car ? { car } : stanceOf(foot))
@@ -90,6 +95,7 @@ export function seatPose(
 		qy: q.y,
 		qz: q.z,
 		qw: q.w,
+		...smoke,
 		...(arms && { arms })
 	};
 }

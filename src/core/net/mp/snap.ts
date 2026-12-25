@@ -7,7 +7,8 @@
  * crouched, 4 more in the air, so a crouch or a jump costs no number; and 8
  * more in a car (#2489), whose numbers come next; and 16 more a Battloid whose
  * arms are said (#3006), theirs last. Over those bits, what the pilot holds
- * (#3037): 32 times its place in `HELD`, so it costs no number either.
+ * (#3037): 32 times its place in `HELD`, so it costs no number either; and 128
+ * more a Veritech whose damaged hull smokes (#3038), the one they fly or left.
  */
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
@@ -33,6 +34,8 @@ const FLAGS = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, ARMS] as const;
 /** What a pilot holds (#3037), by its index here times `HELD_STEP`, over the flag's bits: an empty hand is 0. */
 const HELD: readonly (ItemKind | undefined)[] = [undefined, 'kit', 'tape', 'beacon'];
 const HELD_STEP = 32;
+/** Over all of those (#3038): the Veritech smokes, flown or, for a pilot out of it, parked. */
+const SMOKES = HELD.length * HELD_STEP;
 /** Numbers a car adds (#2489): its key, the seat, pitch, roll, lift, health, and its state's bits. */
 const PER_CAR = 7;
 const SEATS: readonly CarRide['seat'][] = ['driver', 'passenger'];
@@ -62,7 +65,8 @@ export function encodeSnap(snap: Snap): number[] {
 				(p.stance ? STANCE_BITS[p.stance] : 0) +
 				(p.car ? CAR : 0) +
 				(p.arms ? ARMS : 0) +
-				HELD.indexOf(p.held) * HELD_STEP
+				HELD.indexOf(p.held) * HELD_STEP +
+				((p.body === 'craft' ? p.smokes : p.parked?.smokes) ? SMOKES : 0)
 		);
 		const k = p.parked;
 		if (k)
@@ -104,7 +108,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 	let at = 2;
 	for (let i = 0; i < count; i++) {
 		if (at + PER_SEAT > data.length) return null;
-		const [id, t, b, f, progress, stand, park, x, y, z, qx, qy, qz, qw, flag] = data.slice(
+		const [id, t, b, f, progress, stand, park, x, y, z, qx, qy, qz, qw, flags] = data.slice(
 			at,
 			at + PER_SEAT
 		) as number[];
@@ -112,13 +116,17 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const body = BODIES[b!];
 		const form = FORMS[f!];
 		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
-		const held = HELD[Math.floor(flag! / HELD_STEP)];
-		if (flag! >= HELD.length * HELD_STEP) return null;
-		if (!(FLAGS as readonly number[]).includes(flag! % HELD_STEP)) return null;
+		if (flags! < 0 || flags! >= 2 * SMOKES) return null;
+		const smokes = flags! >= SMOKES;
+		const flag = flags! % SMOKES;
+		// Of the craft they fly, or the one parked: with neither, of nothing.
+		if (smokes && body !== 'craft' && !(flag & PARKED)) return null;
+		const held = HELD[Math.floor(flag / HELD_STEP)];
+		if (!(FLAGS as readonly number[]).includes(flag % HELD_STEP)) return null;
 		const stance: PilotStance | undefined =
-			flag! & STANCE_BITS.crouch ? 'crouch' : flag! & STANCE_BITS.air ? 'air' : undefined;
+			flag & STANCE_BITS.crouch ? 'crouch' : flag & STANCE_BITS.air ? 'air' : undefined;
 		let parked: ParkedCraft | undefined;
-		if (flag! & PARKED) {
+		if (flag & PARKED) {
 			if (at + PER_PARKED > data.length) return null;
 			const [kf, kp, ks, kk, kx, ky, kz, kqx, kqy, kqz, kqw] = data.slice(
 				at,
@@ -138,11 +146,12 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				qx: kqx!,
 				qy: kqy!,
 				qz: kqz!,
-				qw: kqw!
+				qw: kqw!,
+				...(smokes && body === 'pilot' && { smokes })
 			};
 		}
 		let car: CarRide | undefined;
-		if (flag! & CAR) {
+		if (flag & CAR) {
 			if (at + PER_CAR > data.length) return null;
 			const [key, s, pitch, roll, lift, health, state] = data.slice(at, at + PER_CAR) as number[];
 			at += PER_CAR;
@@ -160,8 +169,8 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				blown: !!(state! & BLOWN)
 			};
 		}
-		const said = flag! & ARMS ? decodeArms(data, at) : null;
-		if (flag! & ARMS) {
+		const said = flag & ARMS ? decodeArms(data, at) : null;
+		if (flag & ARMS) {
 			if (!said) return null;
 			at = said.end;
 		}
@@ -182,6 +191,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				qz: qz!,
 				qw: qw!,
 				...(parked && { parked }),
+				...(smokes && body === 'craft' && { smokes }),
 				...(stance && { stance }),
 				...(held && { held }),
 				...(car && { car }),
