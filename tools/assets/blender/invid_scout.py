@@ -7,7 +7,7 @@
 #     --python tools/assets/blender/invid_scout.py -- <invid-print-parts-v2.stl> <out dir>
 #
 # What it does:
-#  - **Takes the pieces off the plate.** Every rafts-and-struts lump is loose
+#  - **Takes the pieces off the plate.** Every raft and strut is loose
 #    from the pieces, so only the pieces named in PIECES are read. The two guns
 #    are pieces of their own and are not among them.
 #  - **Closes them.** Each piece is hollow with holes to drain it. The holes, the
@@ -36,24 +36,24 @@ SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 NAME = 'InvidScout'
 # Its height (Canon.md, official).
 HEIGHT = 2.5
-TRIANGLES = 8800
+TRIANGLES = 9800
 
 # ---- the pieces, by their triangles in the file and which side of the plate ----
 # name: (triangles, side of x = 0, share of the budget per area)
 PIECES = {
-	'shell': (121920, 0, 1.9),
-	'body': (150405, 0, .8),
+	'shell': (121920, 0, 2.0),
+	'body': (150405, 0, 0.55),
 	'eye': (20432, 0, 1.6),
-	'engine': (16246, 0, .8),
-	'arm': (40752, 1, 1),
-	'claw': (64892, 1, 1.15),
-	'pad': (10874, 1, .8),
-	'thumb': (18036, 1, .9),
+	'engine': (16246, 0, 0.5),
+	'arm': (40752, 1, 1.15),
+	'claw': (64892, 1, 1.7),
+	'pad': (10874, 1, 1.5),
+	'thumb': (18036, 1, 0.7),
 	'thigh': (3552, 1, .9),
 	'link': (878, 1, .8),
 	'shin': (43978, 1, 1),
-	'plate': (23340, 1, .7),
-	'thruster': (31670, 1, .8),
+	'plate': (23340, 1, 0.5),
+	'thruster': (31670, 1, 0.55),
 	'foot': (38456, 1, 1),
 }
 # Holes to plug: (a point on the hole's axis, the axis, radius, how far along it), print units.
@@ -260,7 +260,6 @@ def closed(name, v, f):
 		d = mid - np.array(p)
 		along = d @ unit(axis)
 		gone |= (np.linalg.norm(d - along[:, None] * unit(axis), axis=1) < radius) & (abs(along) < depth)
-	seen = np.zeros(len(f), bool)
 	n, _ = flat(v, f)
 	tree = BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True)
 	seen = clear(tree, mid, n, sphere(64), 200) > .045
@@ -503,7 +502,7 @@ sheet[..., 3] = 1
 open_sky = np.clip(((ROWS - 1 - np.arange(ROWS)) - 1) / (ROWS - 3), 0, 1)
 shade = .42 + .58 * np.clip(open_sky / .62, 0, 1) ** .8
 for i, c in enumerate(COLORS):
-	sheet[:, i * SWATCH:(i + 1) * SWATCH, :3] = np.array(c) / 255 * (shade if i != LENS else np.ones(ROWS))[:, None, None]
+	sheet[:, i * SWATCH:(i + 1) * SWATCH, :3] = np.array(c) / 255 * shade[:, None, None]
 img = bpy.data.images.new('sheet', sheet.shape[1], ROWS, alpha=False)
 img.colorspace_settings.name = 'Non-Color'
 # Rows run from the top in a glTF and from the bottom in Blender.

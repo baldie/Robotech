@@ -5,7 +5,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ import { loadInBabylon } from '../../../tools/assets/babylon';
 import { SCOUT } from '../../core/earth/scout';
 import { isCraftCel } from '../craftCel';
 import { auditShadows } from '../shadowPolicy';
+import { hazePluginOf, isCityHazed } from './hazePlugin';
 import {
 	createScoutModel,
 	loadScout,
@@ -83,6 +84,12 @@ describe('the Invid Scout, drawn (#3119)', () => {
 			expect(mesh.skeleton!.bones).toHaveLength(SCOUT_JOINTS.length);
 		}
 		expect(isCraftCel(shell().material)).toBe(true);
+		for (const mesh of model.meshes) expect(isCityHazed(mesh.material!)).toBe(true);
+		// The haze by the name each paint's shader gives its finished colour.
+		const hazes = (mesh: AbstractMesh) =>
+			hazePluginOf(mesh.material!)!.getCustomCode('fragment')!['CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR'];
+		expect(hazes(shell())).toContain('finalColor.rgb = mix(finalColor.rgb');
+		expect(hazes(model.eye)).toContain('\tcolor.rgb = mix(color.rgb');
 		expect(auditShadows(scene)).toEqual([]);
 	});
 
@@ -205,7 +212,7 @@ describe('the Invid Scout, drawn (#3119)', () => {
 
 	it('lights each eye by itself, and shares the shell’s paint', () => {
 		const other = createScoutModel(scene, file);
-		const light = (m: ScoutModel) => (m.eye.material as PBRMaterial).albedoColor.r;
+		const light = (m: ScoutModel) => (m.eye.material as StandardMaterial).emissiveColor.r;
 		model.glow(0);
 		other.glow(1);
 		expect(light(model)).toBeLessThan(0.3);

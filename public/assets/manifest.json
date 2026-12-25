@@ -94,19 +94,19 @@
 		"id": "invid-scout",
 		"variant": "slice",
 		"source": "assets/source/invid-scout/scout.glb",
-		"sourceHash": "31326d128cd543c9",
+		"sourceHash": "294c4b8ed942def9",
 		"outputs": [
 			"license.txt",
 			"scout.glb"
 		],
-		"bytes": 57578,
-		"sourceTriangles": 8779,
-		"triangles": 8779,
+		"bytes": 60222,
+		"sourceTriangles": 9780,
+		"triangles": 9780,
 		"primitives": 2,
 		"images": 1,
 		"settings": {
 			"targetTriangles": null,
-			"maxTriangles": 9000,
+			"maxTriangles": 10500,
 			"pivot": "source",
 			"maxTextureSize": 2048,
 			"keepMaps": [

@@ -7,7 +7,9 @@
 // does with them, and when, is the caller's (#2909).
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
-import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -80,16 +82,11 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 	castShadow(scene, shell);
 	// Sunk in its ring, the eye's shadow lies inside the shell's.
 	casting([eye]);
-	const shared = eye.material as PBRMaterial;
-	const sheet = shared.albedoTexture;
-	// A clone of Babylon's own would load the sheet again. Nor may the shared
-	// paint be hazed: a plugin of ours cannot be cloned.
-	shared.albedoTexture = null;
-	const lens = shared.clone(`${shared.name}, its own`);
-	shared.albedoTexture = sheet;
-	lens.albedoTexture = sheet;
-	lens.unlit = true;
-	cityHaze(lens);
+	// Its own light, whatever falls on it: the file's sheet, as bright as `glow` says.
+	const lens = cityHaze(new StandardMaterial('Invid Scout eye', scene));
+	lens.disableLighting = true;
+	lens.diffuseTexture = (eye.material as PBRMaterial).albedoTexture;
+	lens.specularColor = Color3.Black();
 	eye.material = lens;
 
 	const nodes = new Map(root.getChildTransformNodes(false).map((n) => [n.name, n]));
@@ -107,7 +104,7 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 	const turned = new Quaternion();
 	const glow = (k: number) => {
 		const lit = EYE_DARK + (1 - EYE_DARK) * Math.min(1, Math.max(0, k));
-		lens.albedoColor.set(lit, lit, lit);
+		lens.emissiveColor.set(lit, lit, lit);
 	};
 	glow(1);
 	return {

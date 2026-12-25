@@ -2,7 +2,8 @@
 // walls, doors, raid holes and plates fade with distance exactly as the
 // city's own shaders do (haze.ts), instead of standing crisp on top of the
 // hazed picture. Mixed in last, after Babylon's image processing, so the far
-// end reaches the same pale colour the city's walls do.
+// end reaches the same pale colour the city's walls do. A PBR paint takes it
+// too (the Invid Scout, #3119): its shader calls the finished colour another name.
 import type { Material } from '@babylonjs/core/Materials/material';
 import { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
@@ -59,11 +60,12 @@ export class CityHazePlugin extends MaterialPluginBase {
 
 	override getCustomCode(shaderType: string): { [point: string]: string } | null {
 		if (shaderType !== 'fragment') return null;
+		const color = this._material.getClassName().startsWith('PBR') ? 'finalColor' : 'color';
 		return {
 			// haze.ts's cityHaze, on the standard material's names.
 			CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: /* glsl */ `
 #ifdef CITYHAZE
-	color.rgb = mix(color.rgb, cityHaze, smoothstep(cityHazeRange.x, cityHazeRange.y, length(vPositionW - vEyePosition.xyz)) * cityHazeRange.z);
+	${color}.rgb = mix(${color}.rgb, cityHaze, smoothstep(cityHazeRange.x, cityHazeRange.y, length(vPositionW - vEyePosition.xyz)) * cityHazeRange.z);
 #endif
 `
 		};
