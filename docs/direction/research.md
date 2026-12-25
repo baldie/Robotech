@@ -105,3 +105,17 @@ Add to this each run; do not redo it. Link sources.
 - **The cost to watch:** the craft is drawn merged only while a bucket holds still (`render/craftSnapshot.ts`). A part that moves often must be kept out of the merge, like the head (`keepHeadLive`).
 - The launch is a 4 s deck camera move, then about 5.5 s of stroke (`core/intro/launch.ts`). The shudder, the strobes and the deck hardware are the only things that react to it.
 - **Pictures for cards:** a throwaway URL word in a local build plus `npm run shot -- <scenario> --query` gives a true before and after. Run at most two or three shots at once.
+
+## Sound (2026-12-25)
+- **Source limits this run:** pcgamer.com and theconversation.com do not resolve from the cloud, so every line below is from search extracts. Recheck before building on a detail.
+- **Near misses:** in PUBG a round passing very close cracks and whizzes, one further off only whizzes. https://pcgamer.com/how-gunshot-sounds-work-in-playerunknowns-battlegrounds (#3130)
+- **A room heard in a gunshot:** Gears of War 4 worked out reverb from the level, so a shotgun rings differently in a cathedral than in an entryway. https://www.engadget.com/2016-10-25-gears-of-war-4-microsoft-research-triton.html (#3129)
+- **Hit sounds** tell hits from misses without a visual marker. https://exputer.com/features/what-makes-combat-hits-feel-heavy-action-games/ (#3128)
+- **Crickets** stop when people approach, because they feel the footsteps (a Smithsonian entomologist). https://theconversation.com/why-dont-female-crickets-chirp-224822 (#3131)
+- **No source found** for how the SDF-1's hold sounds, or for insects in an Invid-held town. Both invented.
+
+## What the code already has (2026-12-25)
+- The player's rounds sound on walls, streets and trees (`showHits` in `main.ts`), but not on a foe; `step.gun.shots` says `lands: 'target'`.
+- Enemy rounds carry start, end and flight time (`RoamShot`, `core/guide/roam.ts`). Nothing sounds as one passes the player.
+- The hold: ceiling 440 m, side walls 700 m and end walls 1,200 m from the middle (`CITY`, `core/city/layout.ts`). Only the boulevard tunnel and Minmei's song have an echo.
+- The Earth town has no background sound but the storm's wind, heard from 380 m out (`STORM.wind`, `core/earth/storm.ts`). The battle bed is switched off there.

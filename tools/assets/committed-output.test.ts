@@ -46,14 +46,15 @@ async function skinJointCounts(entry: ManifestEntry): Promise<number[]> {
  * bone matrices in a texture by default (`useTextureToStoreBoneMatrices`), but
  * the reason the defect is **dormant** rather than live is that the game loads
  * `slice` variants and the only skinned ones are the pilot's (#421, and David's
- * TRELLIS pilot that replaces it, #649), at 23 joints.
+ * TRELLIS pilot that replaces it, #649), at 23 joints, and the Cyclone's and
+ * its rider's (#3068), at 58 and 22.
  *
  * That is an assumption, not a law, so it is pinned here. What must not happen
  * is that a big skinned `slice` goes by unnoticed, because it moves a dormant
  * adverse-condition defect onto the critical path.
  */
 describe('the committed slice variants', () => {
-	it('carry no skin big enough to wake it: only the pilots, at 23 joints (#421, #649)', async () => {
+	it('carry no skin big enough to wake it: the pilots at 23 joints, the Cyclone inside the limit (#421, #649, #3068)', async () => {
 		// The pilot on foot is skinned on purpose: its joints are posed from the
 		// run cycle. 23 joints is about 92 uniform vectors, well inside the 256
 		// WebGL2 guarantees, and Babylon keeps them in a texture by default.
@@ -62,13 +63,23 @@ describe('the committed slice variants', () => {
 		const skinned: Record<string, number[]> = {};
 		for (const entry of slices) {
 			const counts = await skinJointCounts(entry);
-			for (const n of counts) expect(n, `${entry.id}/slice`).toBeLessThanOrEqual(32);
+			for (const n of counts)
+				expect(n, `${entry.id}/slice`).toBeLessThanOrEqual(entry.id === 'cyclone' ? 60 : 32);
 			if (counts.length) skinned[`${entry.id}/slice`] = counts;
 		}
-		expect(skinned).toEqual({ 'pilot/slice': [23], 'pilot-trellis/slice': [23] });
+		// The Cyclone's rigid parts are a joint each, so that it is one draw and
+		// not 58 (#3068). As uniforms that is 236 of the 256 vectors, so it is
+		// loaded only where Babylon keeps them in a texture, which every WebGL2
+		// device can read (cycloneModel.ts asks for the texture by name).
+		expect(skinned).toEqual({
+			'pilot/slice': [23],
+			'pilot-trellis/slice': [23],
+			'cyclone/slice': [58],
+			'cyclone-rider/slice': [22]
+		});
 	});
 
-	it('are not the only variants, and the skins are the pilots’ and vermillion/rig', async () => {
+	it('are not the only variants, and the skins are the pilots’, the Cyclone’s and vermillion/rig', async () => {
 		// The other half of the claim. Without it, the test above would also pass
 		// on a day when nothing is skinned because nothing is rigged any more, and
 		// this guard would be watching nothing.
@@ -77,7 +88,13 @@ describe('the committed slice variants', () => {
 		for (const entry of entries) {
 			if ((await skinJointCounts(entry)).length > 0) skinned.push(`${entry.id}/${entry.variant}`);
 		}
-		expect(skinned.sort()).toEqual(['pilot-trellis/slice', 'pilot/slice', 'vermillion/rig']);
+		expect(skinned.sort()).toEqual([
+			'cyclone-rider/slice',
+			'cyclone/slice',
+			'pilot-trellis/slice',
+			'pilot/slice',
+			'vermillion/rig'
+		]);
 	});
 
 	it('are what the game loads, so no skinned model reaches a player (issue #6)', async () => {

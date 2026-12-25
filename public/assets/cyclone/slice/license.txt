@@ -1,0 +1,14 @@
+Model Information:
+* title:	Robotech Veritech Cyclone VR-052 Battler - Real Time 3D Model
+* source:	https://superhivemarket.com/products/robotech-veritech-cyclone-vr-052-battler--real-time-3d-model
+* author:	danyelon
+
+Model License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+Changes:
+* Converted and slimmed down for Robocross: City Adrift by tools/assets/blender/cyclone.py in this repository (#3068): fewer triangles, one texture atlas, one skeleton, no morphs, scaled to 2.4 m; the rider's head is left out and the visor painted dark.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Robotech Veritech Cyclone VR-052 Battler - Real Time 3D Model" (https://superhivemarket.com/products/robotech-veritech-cyclone-vr-052-battler--real-time-3d-model) by danyelon licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)

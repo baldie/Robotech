@@ -34,6 +34,9 @@ export const PILOT_MODELS: Readonly<Record<PilotModel, string>> = {
 };
 /** Its file: the pipeline keeps the source's name, a .glb. */
 export const PILOT_FILE = 'pilot.glb';
+/** The Cyclone and its rider (#3068), skinned, loaded by render/city/cycloneModel on Earth only. */
+export const CYCLONE_MODEL = 'cyclone';
+export const CYCLONE_RIDER_MODEL = 'cyclone-rider';
 /** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */
 export const BATTLOID_VARIANT = 'battloid';
 /** What a low-power device loads instead of a model's slice, where the model has one (#212). */
