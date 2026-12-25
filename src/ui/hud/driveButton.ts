@@ -18,8 +18,9 @@ import { bindExitPresses, type ExitPresses } from './exitButton';
 
 export type DriveOffer = 'in' | 'dead' | 'out' | 'slow' | null;
 
-/** The button's words for an offer: never "Drive" (#1383). */
-export function driveLabel(offer: Exclude<DriveOffer, null | 'slow'>): string {
+/** The button's words for an offer: never "Drive" (#1383). A bike (#2894) is got on and off. */
+export function driveLabel(offer: Exclude<DriveOffer, null | 'slow'>, bike = false): string {
+	if (bike) return offer === 'out' ? 'Get off' : 'Get on';
 	return offer === 'out' ? 'Get out' : 'Get in';
 }
 
@@ -27,13 +28,15 @@ export function bindDriveButton(button: HTMLElement | null, input: ExitPresses) 
 	if (!button) return { show() {} };
 	const presses = bindExitPresses(button, input);
 	let shown: DriveOffer = null;
+	let shownBike = false;
 	return {
 		/** Shows what the Use does for the car now, or hides it with nothing to do. */
-		show(offer: DriveOffer) {
-			if (offer === shown) return;
+		show(offer: DriveOffer, bike = false) {
+			if (offer === shown && bike === shownBike) return;
 			shown = offer;
+			shownBike = bike;
 			// Too fast to get out (#1473): nothing to say, nothing to press.
-			const label = offer && offer !== 'slow' ? driveLabel(offer) : null;
+			const label = offer && offer !== 'slow' ? driveLabel(offer, bike) : null;
 			button.hidden = !label;
 			if (label) button.textContent = label;
 			else presses.release();

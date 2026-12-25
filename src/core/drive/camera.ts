@@ -12,7 +12,18 @@ import { approach } from '../math';
 import { boomClear, type FootView } from '../onfoot/camera';
 import type { Pilot } from '../onfoot/pilot';
 
-export const DRIVE_CAMERA = {
+export interface DriveCamera {
+	readonly back: number;
+	readonly up: number;
+	readonly root: number;
+	readonly aim: number;
+	readonly aimUp: number;
+	readonly lag: number;
+	readonly clear: number;
+	readonly tilt: { readonly down: number; readonly up: number };
+}
+
+export const DRIVE_CAMERA: DriveCamera = {
 	/** Metres behind the car's middle along the look. */
 	back: 7,
 	/** Metres over the street the eye sits. */
@@ -33,16 +44,19 @@ export const DRIVE_CAMERA = {
 	 * range does something.
 	 */
 	tilt: { down: 1.2, up: -0.3 }
-} as const;
+};
+
+/** Behind the Cyclone (#2894): closer and lower, as it is a quarter of a car's size and the ground should rush. */
+export const BIKE_CAMERA: DriveCamera = { ...DRIVE_CAMERA, back: 4.6, up: 2.1 };
 
 /** The camera this frame: `pilot` sits in the car where it is between steps. */
 export function driveCamera(
 	pilot: Pilot,
 	previous: FootView | null,
 	dtMs: number,
-	boxes: readonly Box[]
+	boxes: readonly Box[],
+	c: DriveCamera = DRIVE_CAMERA
 ): FootView {
-	const c = DRIVE_CAMERA;
 	const { x, z } = pilot.position;
 	const floor = previous
 		? approach(previous.floor, pilot.position.y, dtMs, c.lag)

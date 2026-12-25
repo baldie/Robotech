@@ -63,7 +63,8 @@ describe('drivable cars (#810)', () => {
 		expect(van.top).toBeLessThan(quick.top);
 		expect(van.health).toBeGreaterThan(quick.health);
 		// Much slower than the Veritech in any mode (Guardian walks at 26 m/s), quicker than running.
-		for (const k of Object.values(DRIVE.classes)) {
+		// The Cyclone is quicker than any (#2894, core/earth/cyclone.test).
+		for (const k of Object.values(DRIVE.classes).filter((c) => !c.bike)) {
 			expect(k.top).toBeLessThan(26);
 			expect(k.top).toBeGreaterThan(PILOT.sprint);
 		}
@@ -282,7 +283,7 @@ describe('drivable cars (#810)', () => {
 	});
 
 	it('tops out 20% faster in every class and retains the roof car’s 25% advantage (#2199)', () => {
-		const expected = { car: 24, sedan: 21.6, van: 16.8 } as const;
+		const expected = { car: 24, sedan: 21.6, van: 16.8, cyclone: 34 } as const;
 		const longRoad: FootSurroundings = {
 			near: () => [box({ x: 0, y: -1, z: 0 }, { x: 4000, y: 1, z: 4000 })]
 		};

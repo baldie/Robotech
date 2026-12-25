@@ -32,12 +32,13 @@ import {
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
+import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
 
 export { parkCar, withMoved } from './left';
 
-/** The three ways a car drives (core/city/kits RIVER_CARS's shapes). */
-export type CarClass = 'car' | 'sedan' | 'van';
+/** The ways a car drives: the kits' three shapes (core/city/kits RIVER_CARS), and the Cyclone (drive/cyclone). */
+export type CarClass = 'car' | 'sedan' | 'van' | 'cyclone';
 
 /** One car's handling. Speeds m/s, rates per second. */
 export interface CarHandling {
@@ -69,6 +70,16 @@ export interface CarHandling {
 	 * heavier gives way less, so a van shoves a small car further than the reverse.
 	 */
 	readonly mass: number;
+	/**
+	 * Ridden, not sat in (#2894, the Cyclone): one saddle, two wheels in line,
+	 * nothing round the rider to take a hit for them. What it takes to destroy
+	 * it is #2902's: until then nothing hurts it. Absent: a car.
+	 */
+	readonly bike?: true;
+	/** Its top speed's multiple when floored. Absent: every car's (DriveTuning `boost`). */
+	readonly boostTop?: number;
+	/** The share of its steering gone at its top speed (0..1). Absent: a car's, TURN_LOSS. */
+	readonly turnLoss?: number;
 }
 
 /**
@@ -178,7 +189,8 @@ export const DRIVE: DriveTuning = {
 			health: 7,
 			lean: { roll: 0.04, pitch: 0.016, rate: 3.5 },
 			mass: 2.4
-		}
+		},
+		cyclone: CYCLONE_HANDLING
 	},
 	kerb: 0.45,
 	crash: 9,
@@ -204,7 +216,8 @@ export const DRIVE: DriveTuning = {
 /** A car the city parks, as the rules hold it: plain data, by id. */
 export interface ParkedCar {
 	readonly id: number;
-	readonly item: ItemRef;
+	/** The kit item it is drawn as. Absent: none, the Cyclone's stand-in (#2894, render/city/cycloneView). */
+	readonly item?: ItemRef;
 	readonly cls: CarClass;
 	readonly x: number;
 	readonly y: number;
@@ -433,6 +446,14 @@ export interface Drive extends MovedCar {
 	readonly boost: number;
 }
 
+/** The share of its steering a car loses at its top speed (`CarHandling.turnLoss`). */
+export const TURN_LOSS = 0.35;
+
+/** Whether a hit wears a class's health down: the Cyclone's never, until #2902 says what does. */
+export function takesHarm(cls: CarClass, t: DriveTuning = DRIVE): boolean {
+	return !t.classes[cls].bike;
+}
+
 /** The boost one fixed step on (#1393): toward 1 while `on`, toward 0 when not, at the tuning's rates. */
 export function boostStep(boost: number, on: boolean, dt: number, t: DriveTuning = DRIVE): number {
 	return on ? Math.min(1, boost + t.boost.rise * dt) : Math.max(0, boost - t.boost.fall * dt);
@@ -440,12 +461,12 @@ export function boostStep(boost: number, on: boolean, dt: number, t: DriveTuning
 
 /** A class's top speed and pull at boost `b` (#1393): its own at 0, the tuning's multiples at 1. */
 export function boosted(
-	k: Pick<CarHandling, 'top' | 'accel'>,
+	k: Pick<CarHandling, 'top' | 'accel' | 'boostTop'>,
 	b: number,
 	t: DriveTuning = DRIVE
 ): { top: number; accel: number } {
 	return {
-		top: k.top * (1 + (t.boost.top - 1) * b),
+		top: k.top * (1 + ((k.boostTop ?? t.boost.top) - 1) * b),
 		accel: k.accel * (1 + (t.boost.accel - 1) * b)
 	};
 }
@@ -617,14 +638,20 @@ export const SEAT_SPOT = { across: 0.3, floor: 0.15, back: 0.08 } as const;
  * (`CABINS`).
  */
 export function seatSpot(
-	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'> & { readonly item?: ItemRef },
+	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'> & Partial<Pick<ParkedCar, 'item' | 'cls'>>,
 	seat: CarSeat
 ): {
 	right: number;
 	up: number;
 	ahead: number;
 	wheel?: { readonly up: number; readonly ahead: number };
+	/** In a saddle (#2894), the hips this far over the road (m): the pose is the rider's, its floor the road. */
+	astride?: number;
 } {
+	if (car.cls === 'cyclone') {
+		const { hips, ahead, bars } = CYCLONE_SADDLE;
+		return { right: 0, up: 0, ahead, wheel: bars, astride: hips };
+	}
 	const side = seat === 'driver' ? DRIVER_SIDE : -DRIVER_SIDE;
 	const cabin = car.item && CABINS[shut(car.item)];
 	if (!cabin)
@@ -761,7 +788,8 @@ export function carOffer(
 			car: parked,
 			runs: whole && !parked.seized,
 			...(whole && parked.seized ? { seized: true as const } : {}),
-			seat: car.seatFree ?? seatSide(car, x, z)
+			// A bike's one saddle is the driver's, from either side (#2894).
+			seat: car.seatFree ?? (t.classes[car.cls].bike ? 'driver' : seatSide(car, x, z))
 		};
 	}
 	return best;
@@ -959,12 +987,15 @@ function bodyCircles(x: number, z: number, heading: number, hw: number, hd: numb
 }
 
 /**
- * One fixed step of the car (#810). The on-foot stick drives it: forward and
- * back are the throttle and the brake (reverse once stopped), left and right
- * the wheel. Walls and anything taller than a kerb push it aside along their
- * face, and slow it by the speed it had into them; a hard one hurts it. A dead
- * car takes no throttle and coasts to a stop; from the passenger's seat
- * (#1333) nobody is at the wheel, so it takes neither and rolls to rest.
+ * The furthest the Cyclone goes between two looks at what is in its way (m,
+ * #2894): at 200 km/h a fixed step is 0.9 m, further than a post is thick.
+ */
+const RIDE_STRIDE = 0.25;
+
+/**
+ * One fixed step of the driven car or the Cyclone. A car's is one move
+ * (`stepOnce`); the Cyclone's is as many short ones as its speed asks for,
+ * told as one: nothing it meets is ever stepped over.
  */
 export function stepDrive(
 	d: Drive,
@@ -974,18 +1005,103 @@ export function stepDrive(
 	dtMs: number,
 	t: DriveTuning = DRIVE,
 	fence: FootSurroundings | null = null,
-	street: {
-		/** The breakable props by their boxes in `world` (#1343). */
-		readonly props?: ReadonlyMap<Box, StreetProp> | null;
-		/** The ones broken already: no longer in the way. */
-		readonly smashed?: ReadonlySet<number> | null;
-		/**
-		 * The solid bodies in its way (#1510): the parked Veritech's fitted
-		 * solids, the intruders' bodies. Walls to it, never shoved, each
-		 * strike reported by its key.
-		 */
-		readonly bodies?: readonly SolidBody[] | null;
-	} = {}
+	street: DriveStreet = {}
+): { drive: Drive; event: DriveEvent } {
+	const far = (Math.hypot(d.vx, d.vz) * dtMs) / 1000;
+	const n = t.classes[d.cls].bike ? Math.max(1, Math.ceil(far / RIDE_STRIDE)) : 1;
+	let out = stepOnce(d, car, intent, world, dtMs / n, t, fence, street);
+	for (let i = 1; i < n; i++) {
+		const smashed = new Set([
+			...(street.smashed ?? []),
+			...(out.event.smashed ?? []).map((s) => s.id)
+		]);
+		const next = stepOnce(out.drive, car, intent, world, dtMs / n, t, fence, {
+			...street,
+			smashed
+		});
+		out = { drive: next.drive, event: bothEvents(out.event, next.event) };
+	}
+	return out;
+}
+
+/** Two short moves' events as one step's: the hardest of each, and everything either broke or struck. */
+function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
+	const bump = Math.max(a.bump ?? 0, b.bump ?? 0);
+	const brake = Math.max(a.brake ?? 0, b.brake ?? 0);
+	const smashed = [...(a.smashed ?? []), ...(b.smashed ?? [])];
+	const ram = (b.ram?.speed ?? 0) > (a.ram?.speed ?? 0) ? b.ram : a.ram;
+	const scrape = b.scrape ?? a.scrape;
+	// One blow a body, the first: the rest of the step only leans on it.
+	const struck = [...(a.struck ?? [])];
+	for (const s of b.struck ?? []) if (!struck.some((o) => o.key === s.key)) struck.push(s);
+	return {
+		slide: Math.max(a.slide, b.slide),
+		...(bump ? { bump } : {}),
+		...(a.died || b.died ? { died: true } : {}),
+		...(brake ? { brake } : {}),
+		...(a.rev || b.rev ? { rev: true } : {}),
+		...(smashed.length ? { smashed } : {}),
+		...(ram ? { ram } : {}),
+		...(struck.length ? { struck } : {}),
+		...(scrape ? { scrape } : {})
+	};
+}
+
+/** How many looks at the ground `climbed` takes from the middle out to a wheel, under 0.25 m apart. */
+const CLIMB_LOOKS = 4;
+
+/** The floor under `to`, reached along the ground from `from`, no step of the way higher than `kerb` (#2894). */
+function climbed(
+	boxes: readonly Box[],
+	from: Vec3,
+	to: { readonly x: number; readonly z: number },
+	kerb: number
+): number {
+	let y = from.y;
+	for (let i = 1; i <= CLIMB_LOOKS; i++) {
+		const k = i / CLIMB_LOOKS;
+		const floor = floorBelow(
+			boxes,
+			from.x + (to.x - from.x) * k,
+			y + kerb,
+			from.z + (to.z - from.z) * k
+		);
+		if (Number.isFinite(floor)) y = floor;
+	}
+	return y;
+}
+
+/** What of the street a driven car meets beside its walls (`stepDrive`). */
+export interface DriveStreet {
+	/** The breakable props by their boxes in `world` (#1343). */
+	readonly props?: ReadonlyMap<Box, StreetProp> | null;
+	/** The ones broken already: no longer in the way. */
+	readonly smashed?: ReadonlySet<number> | null;
+	/**
+	 * The solid bodies in its way (#1510): the parked Veritech's fitted
+	 * solids, the intruders' bodies. Walls to it, never shoved, each
+	 * strike reported by its key.
+	 */
+	readonly bodies?: readonly SolidBody[] | null;
+}
+
+/**
+ * One move of the car (#810). The on-foot stick drives it: forward and
+ * back are the throttle and the brake (reverse once stopped), left and right
+ * the wheel. Walls and anything taller than a kerb push it aside along their
+ * face, and slow it by the speed it had into them; a hard one hurts it. A dead
+ * car takes no throttle and coasts to a stop; from the passenger's seat
+ * (#1333) nobody is at the wheel, so it takes neither and rolls to rest.
+ */
+function stepOnce(
+	d: Drive,
+	car: Pick<ParkedCar, 'hw' | 'hd' | 'h' | 'topScale'>,
+	intent: FootIntent,
+	world: FootSurroundings,
+	dtMs: number,
+	t: DriveTuning,
+	fence: FootSurroundings | null,
+	street: DriveStreet
 ): { drive: Drive; event: DriveEvent } {
 	const dt = dtMs / 1000;
 	const k = t.classes[d.cls];
@@ -996,7 +1112,7 @@ export function stepDrive(
 	// Flooring it (#1393): the sprint input held, the throttle forward, the engine running.
 	const boost = boostStep(d.boost, intent.sprint && throttle > 0.05, dt, t);
 	// The roof car (#1857) runs faster than its class: its top, boosted or not, by its scale.
-	const { top, accel } = boosted({ top: k.top * (car.topScale ?? 1), accel: k.accel }, boost, t);
+	const { top, accel } = boosted({ ...k, top: k.top * (car.topScale ?? 1) }, boost, t);
 	const sin = Math.sin(d.heading),
 		cos = Math.cos(d.heading);
 	// Along the nose, and across it to the right (cos, -sin).
@@ -1029,7 +1145,8 @@ export function stepDrive(
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
 	vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
-	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - 0.35 * clamp(Math.abs(vf) / k.top, 0, 1));
+	const lost = (k.turnLoss ?? TURN_LOSS) * clamp(Math.abs(vf) / k.top, 0, 1);
+	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - lost);
 	const yawRate = steer * k.turn * roll * Math.sign(vf);
 	let heading = d.heading + yawRate * dt;
 	// The springs (#1342): read from the turn and the throttle, never the walls' shove.
@@ -1102,7 +1219,10 @@ export function stepDrive(
 		// A kerb over each end's own floor (#2410): up a 1:6 ramp a long car's nose
 		// meets the slope more than a kerb over the floor under its middle, which
 		// read as a wall at every few metres and wrecked it. Never under the middle's.
-		const own = floorBelow(walls, c.x, d.y + t.kerb, c.z);
+		// The Cyclone's is climbed to a step at a time (#2894): up a steep heap of rubble.
+		const own = k.bike
+			? climbed(walls, { x, y: d.y, z }, c, t.kerb)
+			: floorBelow(walls, c.x, d.y + t.kerb, c.z);
 		pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
 			wz = c.z - was.z;
@@ -1142,7 +1262,7 @@ export function stepDrive(
 				vx *= kept;
 				vz *= kept;
 				bump = into;
-				if (into > t.crash) health -= (into - t.crash) / t.crash;
+				if (into > t.crash && !k.bike) health -= (into - t.crash) / t.crash;
 				// Hard into a wall (#1343): the shop window it meets breaks, a pane or two.
 				// A body it struck (#1510) is no shop window.
 				if (touch && into >= t.impacts.glass && !struck.length)
@@ -1195,7 +1315,8 @@ export function stepDrive(
 	const under = groundTilt(
 		(wx, wy, wz) => floorBelow(walls, wx, wy, wz),
 		{ x, y, z, heading },
-		car,
+		// Two wheels in line (#2894) stand on no slope across them.
+		k.bike ? { hw: 0, hd: car.hd } : car,
 		t.kerb
 	);
 	// Its middle off the ground for a stair or a kerb, its wheels are not (#2676).
@@ -1269,7 +1390,7 @@ function intoBox(
  * pilot. Another player's car (#2490) takes none here: their own page counts it.
  */
 export function hitCar(d: Drive, hits = 1): { drive: Drive; died: boolean } {
-	if (d.drivenBy !== undefined) return { drive: d, died: false };
+	if (d.drivenBy !== undefined || !takesHarm(d.cls)) return { drive: d, died: false };
 	const health = Math.max(0, d.health - hits);
 	const died = !d.dead && health <= 0;
 	return { drive: { ...d, health, dead: d.dead || died }, died };

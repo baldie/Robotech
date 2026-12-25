@@ -141,20 +141,24 @@ describe('a car left for years (#2893)', () => {
 		);
 	};
 
-	it.each(cars.map((c) => c.id))('takes the pilot in and never starts, car %i', (id) => {
-		const start = play(beside(id), 1, IDLE);
-		expect(driveOffer(start, rules)).toBe('dead');
-		const boarded = stepRun(start, use, rules);
-		const seat = boarded.run.drive!;
-		expect(seat.id).toBe(id);
-		expect(seat.seat).toBe('driver');
-		expect(drive.engineOn(seat)).toBe(false);
-		const after = play(boarded.run, 120, GAS).drive!;
-		expect(Math.hypot(after.x - seat.x, after.z - seat.z)).toBeLessThan(0.05);
-		// No wreck: whole, and it still breaks as any car.
-		expect(after.dead).toBe(false);
-		expect(drive.hitCar(after, 100).died).toBe(true);
-	});
+	// The Cyclone (#2894) is the one thing in town that starts.
+	it.each(cars.filter((c) => c.cls !== 'cyclone').map((c) => c.id))(
+		'takes the pilot in and never starts, car %i',
+		(id) => {
+			const start = play(beside(id), 1, IDLE);
+			expect(driveOffer(start, rules)).toBe('dead');
+			const boarded = stepRun(start, use, rules);
+			const seat = boarded.run.drive!;
+			expect(seat.id).toBe(id);
+			expect(seat.seat).toBe('driver');
+			expect(drive.engineOn(seat)).toBe(false);
+			const after = play(boarded.run, 120, GAS).drive!;
+			expect(Math.hypot(after.x - seat.x, after.z - seat.z)).toBeLessThan(0.05);
+			// No wreck: whole, and it still breaks as any car.
+			expect(after.dead).toBe(false);
+			expect(drive.hitCar(after, 100).died).toBe(true);
+		}
+	);
 
 	it('will not start the second time either', () => {
 		const inside = stepRun(play(beside(0), 1, IDLE), use, rules).run;

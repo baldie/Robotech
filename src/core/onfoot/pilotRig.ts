@@ -185,6 +185,12 @@ export interface PilotBodyInput {
 	 * (`wheelArms`). Absent: held out before the chest (`SEATED.wheel`).
 	 */
 	readonly wheel?: WheelSpot;
+	/**
+	 * In a saddle (#2894, `ASTRIDE`), with `seat`: the hips this far over the
+	 * model's floor (m), a knee either side, the boots on the pegs, the fists on
+	 * the bars at `wheel`. Absent: in a car's seat.
+	 */
+	readonly astride?: number;
 }
 
 /** A steering wheel's centre (#2461): m over the seated pose's floor, and ahead of its hips. */
@@ -874,6 +880,34 @@ export const SEATED = {
 	lap: { drop: 1.5, swing: 0.3, elbow: 0.9, curl: 0.5 }
 } as const;
 
+/**
+ * Astride a bike (#2894), the plain rider's crouch: leant forward over it, each
+ * ankle `ankle` from its hip joint (m: out, down and ahead of it), the head up.
+ */
+export const ASTRIDE = {
+	lean: 0.5,
+	nod: -0.35,
+	ankle: { out: 0.1, down: 0.37, ahead: 0 }
+} as const;
+
+function astrideAngles(): Angles {
+	const { lean, nod, ankle } = ASTRIDE;
+	const leg = reach(ankle.out, ankle.down, ankle.ahead);
+	return {
+		...seatedAngles('driver'),
+		lean,
+		nod,
+		thighL: leg.thigh,
+		thighR: leg.thigh,
+		splayL: leg.splay,
+		splayR: -leg.splay,
+		kneeL: leg.knee,
+		kneeR: leg.knee,
+		ankleL: leg.ankle,
+		ankleR: leg.ankle
+	};
+}
+
 /** The seated angles (#1333) for a seat: the driver's hands on the wheel, the passenger's in the lap. */
 function seatedAngles(seat: 'driver' | 'passenger'): Angles {
 	const S = SEATED;
@@ -966,11 +1000,15 @@ export function wheelGrip(wheel: WheelSpot): Vec3 {
  * hanging down and out. Two bones reaching a point, turned so the elbow's own
  * fold (about the arm's y, `rotations`) lies in the plane the elbow hangs in.
  */
-function wheelArms(wheel: WheelSpot): Partial<Record<PilotJoint, Quat>> {
-	const lean = about('x', SEATED.lean);
+function wheelArms(
+	wheel: WheelSpot,
+	/** How the body sits: the hips over the floor (m), and the chest's lean. */
+	sat: { readonly hips: number; readonly lean: number } = SEATED
+): Partial<Record<PilotJoint, Quat>> {
+	const lean = about('x', sat.lean);
 	// The chest, up the leant spine from the hips.
 	const spine = PILOT_REST.spine.at.y;
-	const rise = rotateVector(about('x', SEATED.lean * 0.6), {
+	const rise = rotateVector(about('x', sat.lean * 0.6), {
 		x: 0,
 		y: PILOT_REST.chest.at.y,
 		z: 0
@@ -980,7 +1018,7 @@ function wheelArms(wheel: WheelSpot): Partial<Record<PilotJoint, Quat>> {
 	const back = { ...lean, x: -lean.x };
 	const inChest = rotateVector(back, {
 		x: grip.x,
-		y: grip.y - SEATED.hips - spine - rise.y,
+		y: grip.y - sat.hips - spine - rise.y,
 		z: grip.z - rise.z
 	});
 	const to = sub(inChest, ARM.shoulder);
@@ -1192,6 +1230,15 @@ export function contactPoints(pose: PilotBodyPose): Vec3[] {
  * in the air the hips keep their height and the legs tuck under them.
  */
 export function pilotBody(input: PilotBodyInput): PilotBodyPose {
+	// On a bike (#2894): the whole pose, the hips on its saddle.
+	if (input.seat && input.astride !== undefined)
+		return {
+			joints: {
+				...rotations(astrideAngles()),
+				...(input.wheel ? wheelArms(input.wheel, { hips: input.astride, lean: ASTRIDE.lean }) : {})
+			},
+			lift: { x: 0, y: input.astride - PILOT_REST.hips.at.y, z: 0 }
+		};
 	// In a car (#1333): the whole pose, the hips on the seat over the floor.
 	if (input.seat)
 		return {
