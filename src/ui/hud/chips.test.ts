@@ -46,6 +46,8 @@ describe('the centre’s chips: what you can press right now (#1480)', () => {
 
 	it('a press is one chip, its glyph the device’s: F, the pad’s B, a bare cap on touch', () => {
 		expect(brief(useChips('kit', null, 'mouse', false, 0))).toEqual(['F Take repair kit']);
+		// A bike (#2894) is got on.
+		expect(brief(useChips(null, 'in', 'mouse', false, 0, null, true))).toEqual(['F Get on']);
 		expect(brief(useChips('kit', null, 'gamepad', false, 0))).toEqual(['B Take repair kit']);
 		expect(brief(useChips('kit', null, 'touch', false, 0))).toEqual(['_ Take repair kit']);
 	});

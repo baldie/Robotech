@@ -2,6 +2,7 @@
  * Drivable cars (#810), as the run reaches them (core/run `rules.drive.code`):
  * loaded with the city's rules, never on the space boot.
  */
+export * from './cyclone';
 export * from './drive';
 export * from './fence';
 export * from './fire';

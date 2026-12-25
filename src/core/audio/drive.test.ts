@@ -16,6 +16,11 @@ describe('the driven car heard (#810)', () => {
 		const fail = driveCues({ in: { runs: false } }, 1).cues;
 		expect(fail.map((c) => c.clip)).toEqual(['car_door_slam', 'car_ignition_fail_2']);
 		expect(driveCues({ out: true }, 0).cues.map((c) => c.clip)).toEqual(['car_door_slam']);
+		// The Cyclone (#2894) has no doors and no squeal: its engine catches, and that is all.
+		const on = driveCues({ in: { runs: true, bike: true } }, 0).cues.map((c) => c.clip);
+		expect(on).toEqual(['car_ignition_1']);
+		expect(driveCues({ out: true, bike: true }, 0).cues).toEqual([]);
+		expect(driveCues({ step: { slide: 9, brake: 30 }, bike: true }, 0).cues).toEqual([]);
 	});
 
 	it('picks every take in turn, by the step', () => {

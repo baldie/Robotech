@@ -24,6 +24,7 @@ import {
 	carsWorld,
 	groundTilt,
 	DRIVE,
+	takesHarm,
 	type CarCondition,
 	type CarShove,
 	type Drive,
@@ -275,8 +276,8 @@ export function shoveCars(
 			bump = Math.max(bump ?? 0, into);
 			if (into > t.crash) {
 				const harm = (into - t.crash) / t.crash;
-				health -= (harm * 2 * m2) / (m1 + m2);
-				hurt = Math.max(0, hurt - (harm * 2 * m1) / (m1 + m2));
+				if (takesHarm(d.cls, t)) health -= (harm * 2 * m2) / (m1 + m2);
+				if (takesHarm(other.cls, t)) hurt = Math.max(0, hurt - (harm * 2 * m1) / (m1 + m2));
 				died = !at.dead && hurt <= 0;
 			}
 			if (into >= k.smash)

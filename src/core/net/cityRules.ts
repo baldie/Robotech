@@ -27,6 +27,8 @@ import { clearLine, songRunEnabled } from '../cassette/songRun';
 import { pickDrive, pickFoot, pickLifts, pickProtoculture, pickTramRide } from '../city/pick';
 import { pickUseKey } from '../input/bindings';
 import * as driveCode from '../drive';
+import type { ParkedCar } from '../drive';
+import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
@@ -433,6 +435,8 @@ function footRules(
 	const shops = cassetteSites(sim.layout);
 	const tops = simTops(sim);
 	const racks = depotsOf(sim.layout);
+	const cars = driveCode.drivableCars(drivingStock(sim));
+	const bike = cycloneOf(sim, search);
 	return {
 		foot: {
 			// The feel (#1008, standard since #1082): Quake III's.
@@ -473,12 +477,16 @@ function footRules(
 		// Drivable cars (#810, standard since #1385, `?drive=off`): the street's cars and the jams', by id.
 		drive: pickDrive(search)
 			? {
-					cars: driveCode.drivableCars(drivingStock(sim)),
+					cars: bike ? [...cars, bike] : cars,
+					...(bike ? { standing: [driveCode.standing(bike)] } : {}),
 					// With `?breakables=off` a parked car is a box nothing takes off the street.
 					condition: street?.condition ?? (() => 'gone'),
 					...(street ? { fuse: street.fuse } : {}),
-					// Streets and sidewalks only: off the lawns, the stairs and the buildings.
-					fence: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
+					// Streets and sidewalks only: off the lawns, the stairs and the buildings. The
+					// Cyclone goes anywhere outdoors (#2894), and over what is left of a fallen house.
+					fence: bike
+						? driveCode.fenceWorld(driveCode.rideFence(sim.layout), ruins?.fallen)
+						: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
 					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
 					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
 					tuning: driveCode.DRIVE,
@@ -491,6 +499,13 @@ function footRules(
 /** The placements drivable cars are drawn from (#810), in the order their ids count: the dressing, then the jams. */
 export function drivingStock(sim: CitySim) {
 	return [...sim.dressing, ...sim.evacuation.cars];
+}
+
+/** The Earth town's Cyclone (#2894), where it stands as a run starts, its id after every street car's. Null elsewhere. */
+export function cycloneOf(sim: CitySim, search: string): ParkedCar | null {
+	if (pickBiome(search) !== 'earth') return null;
+	const { heading, ...at } = cycloneSpot(sim.spawn);
+	return driveCode.cycloneAt(driveCode.drivableCars(drivingStock(sim)).length, at, heading);
 }
 
 const streets = new WeakMap<CitySim, Map<string, StreetSim | null>>();

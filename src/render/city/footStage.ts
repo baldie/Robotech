@@ -8,7 +8,7 @@
 // in it, seen through their eyes (#634), and a near clip at human scale.
 // The insides are streamed round the pilot (core/city/stream) and laid out a
 // slice at a time inside FRAME_MS, so walking down a street never hitches.
-import { driveCamera } from '../../core/drive/camera';
+import { BIKE_CAMERA, DRIVE_CAMERA, driveCamera } from '../../core/drive/camera';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
@@ -706,7 +706,8 @@ export function createFootStage(
 			// In a car (#810), the chase seat behind it: its own boom, its own walls.
 			if (inCar) {
 				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
-				camera = driveCamera(pilot, camera, dtMs, near);
+				const seat = carSeat?.astride !== undefined ? BIKE_CAMERA : DRIVE_CAMERA;
+				camera = driveCamera(pilot, camera, dtMs, near, seat);
 				bounds = null;
 			} else camera = footCamera(pilot, rideY !== null ? null : camera, dtMs, tuning, boxes);
 			const k = swing * swing * (3 - 2 * swing);
