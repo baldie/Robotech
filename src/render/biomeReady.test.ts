@@ -16,7 +16,7 @@ function fakeScene() {
 		isReady() {
 			return this.ready;
 		},
-		whenReadyAsync: () => Promise.resolve(),
+		incrementRenderId: () => {},
 		onAfterRenderObservable: new Observable<Scene>() as Scene['onAfterRenderObservable'],
 		/** Hook run before each frame draws: what a draw can add (a late mesh, a shader asked for). */
 		onDraw: () => {},
@@ -151,7 +151,7 @@ describe('biomeReady (#1756, #2021)', () => {
 
 	it('answers false at the cap, and keeps culling as it was', async () => {
 		const { scene } = fakeScene();
-		scene.whenReadyAsync = () => new Promise(() => {});
+		scene.ready = false;
 		const answer = biomeReady(scene as ReadyScene, {
 			city: false,
 			precompile: false,
