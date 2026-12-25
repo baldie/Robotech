@@ -91,6 +91,7 @@ export function struck(blows: readonly Blow[]): RunRules {
 			fallen: (id) => ruins.fallen(id),
 			open: (world, feet) => ruins.open(world, feet),
 			softens: (feet, who) => ruins.softens(feet, who),
+			beaconOn: (run) => ruins.beaconOn(run),
 			step(was, step, r) {
 				if (was.clock > clock) {
 					clock = was.clock;

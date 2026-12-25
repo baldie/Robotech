@@ -14,6 +14,8 @@
  *   `thrownOn`). Neither moves on a tick the server holds the world still
  *   (MIA, a cut): the cars by the server's own rule (#2870, core/run
  *   `worldHeld`), the foes once its word shows them stopped.
+ * - **A planted beacon** rides its falling roof down at the page's own clock,
+ *   which is what the fall is drawn by (#3169, `RunRules.ruins.beaconOn`).
  * - **The log** holds each record, act and clear the server has not spoken for,
  *   with the state predicted after it.
  * - **A truth** (`take`) speaks for the log up to one entry. Where the state
@@ -191,8 +193,9 @@ function claimed(was: Run, next: Run): boolean {
 
 /**
  * The world of `told` with the player of `mine` in it, on `mine`'s clock, and
- * the cars and foes they threw flown on to it. `since` is the player's own line
- * from `told` to `mine`, a state after each entry of the log.
+ * the cars and foes they threw flown on to it, a planted beacon on its roof.
+ * `since` is the player's own line from `told` to `mine`, a state after each
+ * entry of the log.
  */
 function under(
 	told: View,
@@ -214,8 +217,11 @@ function under(
 	const late = Math.round((mine.clock - told.clock) / STEP_MS);
 	const run = out as unknown as Run;
 	const flown = run.hurled ? late - heldTicks(run, told, since, rules) : late;
-	return thrownOn(hurledOn(run, me, flown, rules), me, late, rules) as View;
+	return onRoof(thrownOn(hurledOn(run, me, flown, rules), me, late, rules), rules);
 }
+
+/** `run` with a planted beacon where its roof is at the run's clock (#3169). */
+const onRoof = (run: Run, rules: RunRules): View => (rules.ruins?.beaconOn(run) ?? run) as View;
 
 /** Of the ticks from `told` along `since`, those the world of `run` stood still on (#2870): the player's own hold as it was on each. */
 function heldTicks(run: Run, told: View, since: readonly View[], rules: RunRules): number {
@@ -325,13 +331,14 @@ export function createPredictor(me: PlayerId = SOLO, hands: HandsOf = handsOnly)
 		const step = stepPlayer(from.run, replayInput(own, hands(record, from.run, rules)), rules);
 		const after = predicted(from.run, step.run);
 		// Those in the air before the step: one it hurled itself leaves the hand on it. Their
-		// flight is no claim on the world, only the room's own ahead of its word.
+		// flight, and a beacon's ride down, are no claim on the world, only the room's own
+		// ahead of its word.
 		const flying = from.run.hurled && new Set(from.run.hurled.map((h) => h.car));
 		let run = after;
 		if (after.clock !== from.run.clock) {
 			if (flying && !worldHeld(from.run, rules))
 				run = hurledOn(run as Run, me, 1, rules, flying) as View;
-			run = thrownOn(run as Run, me, 1, rules, thrownBy(from.run, me)) as View;
+			run = onRoof(thrownOn(run as Run, me, 1, rules, thrownBy(from.run, me)), rules);
 		}
 		return {
 			step,
