@@ -11,9 +11,15 @@ const prod: Deployment = {
 	readyState: 'READY',
 	sha: 'aaa'
 };
+const never = () => {
+	throw new Error('must not be asked');
+};
+/** Only a build older than main's head needs these (release.test.ts). */
+const unasked = { liveCommit: never, contains: never, productionDeployments: never };
 const deps = (d: Deployment, head = 'aaa') => ({
 	getDeployment: async () => d,
-	mainHead: () => head
+	mainHead: () => head,
+	...unasked
 });
 
 describe('planFromStatus', () => {
@@ -31,10 +37,6 @@ describe('planFromStatus', () => {
 		);
 		expect(r).toEqual({ check: false, reason: 'skip:not-production' });
 	});
-	it('skips a late status for an older main commit', async () => {
-		const r = await planFromStatus({ targetUrl: INSPECTOR, sha: 'aaa' }, deps(prod, 'bbb'));
-		expect(r).toEqual({ check: false, reason: 'skip:not-main-head' });
-	});
 	it('skips a status whose link is not a Vercel inspector page, without calling Vercel', async () => {
 		let called = false;
 		const r = await planFromStatus(
@@ -44,7 +46,8 @@ describe('planFromStatus', () => {
 					called = true;
 					return prod;
 				},
-				mainHead: () => 'aaa'
+				mainHead: () => 'aaa',
+				...unasked
 			}
 		);
 		expect(r).toEqual({ check: false, reason: 'skip:no-deployment-id' });

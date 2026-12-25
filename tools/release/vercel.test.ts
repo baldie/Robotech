@@ -48,6 +48,14 @@ describe('vercelClient', () => {
 		});
 	});
 
+	it('getDeployment says which project it is in, when Vercel does', async () => {
+		const f = fakeFetch(200, { id: 'dpl_1', url: 'x', readyState: 'READY', projectId: 'prj_1' });
+		const d = await vercelClient({ token: 't', teamId: 't', fetch: f.fetch }).getDeployment(
+			'dpl_1'
+		);
+		expect(d.projectId).toBe('prj_1');
+	});
+
 	it('errors carry the status, never the token', async () => {
 		const f = fakeFetch(403, { error: { message: 'Not authorized' } });
 		const err = await vercelClient({ token: 'tok-secret', teamId: 't', fetch: f.fetch })

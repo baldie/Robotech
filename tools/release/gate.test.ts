@@ -16,7 +16,9 @@ describe('planRelease', () => {
 		[{ target: null }, 'aaa', 'skip:not-production'],
 		[{ readyState: 'ERROR' }, 'aaa', 'skip:not-ready'],
 		[{ sha: 'zzz' }, 'aaa', 'skip:sha-mismatch'],
-		[{}, 'bbb', 'skip:not-main-head']
+		[{ target: null }, 'bbb', 'skip:not-production'],
+		// Main has moved on: plan.ts asks whether it is still newer than the live one.
+		[{}, 'bbb', 'older-than-main']
 	] as const)('%j with main at %s → %s', (patch, mainHead, expected) => {
 		expect(
 			planRelease({ deployment: { ...deployment, ...patch }, statusSha: 'aaa', mainHead })
@@ -26,16 +28,23 @@ describe('planRelease', () => {
 
 describe('afterCheck', () => {
 	it.each([
-		[true, 'aaa', true, 'promote'],
-		[true, 'aaa', false, 'check-only'],
-		[true, 'bbb', true, 'skip:superseded'],
-		[false, 'aaa', true, 'report'],
-		// A stale failure must not file an issue against a build that will never ship.
-		[false, 'bbb', true, 'skip:superseded']
+		[true, 'aaa', 'forward', true, 'promote'],
+		[true, 'aaa', 'forward', false, 'check-only'],
+		// Main moved on: still newer than the live build, so it goes live (#3066).
+		[true, 'bbb', 'forward', true, 'promote'],
+		// Never backwards, and never on a guess, main's head included.
+		[true, 'aaa', 'backward', true, 'skip:not-newer-than-live'],
+		[true, 'bbb', 'backward', true, 'skip:not-newer-than-live'],
+		[true, 'aaa', 'unknown', true, 'skip:live-unknown'],
+		[true, 'bbb', 'unknown', true, 'skip:live-unknown'],
+		[false, 'aaa', 'forward', true, 'report'],
+		[false, 'aaa', 'unknown', true, 'report'],
+		// A stale failure files nothing: the next build of main answers for itself.
+		[false, 'bbb', 'forward', true, 'skip:superseded']
 	] as const)(
-		'ok=%s, main now %s, promote=%s → %s',
-		(ok, mainHeadNow, promoteEnabled, expected) => {
-			expect(afterCheck({ ok, sha: 'aaa', mainHeadNow, promoteEnabled })).toBe(expected);
+		'ok=%s, main now %s, a move %s, promote=%s → %s',
+		(ok, mainHeadNow, move, promoteEnabled, expected) => {
+			expect(afterCheck({ ok, sha: 'aaa', mainHeadNow, move, promoteEnabled })).toBe(expected);
 		}
 	);
 });

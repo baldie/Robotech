@@ -5,13 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-	liveCommit,
-	planRelay,
-	relayChanged,
-	RELAY_PATHS,
-	type RelayDeps
-} from './relay-deploy.ts';
+import { planRelay, relayChanged, RELAY_PATHS, type RelayDeps } from './relay-deploy.ts';
+import { liveCommit } from './vercel.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 
