@@ -35,6 +35,7 @@ import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/ci
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
+import { CREEPER_DEFINE, LAND_DEFINE } from './land';
 import { OLD_ROAD_SIZE, oldRoadDefine, oldRoadTexels, oldStreets } from './oldRoad';
 import { createBeacons } from './beacons';
 import type { Beacon } from './build';
@@ -246,7 +247,8 @@ export function cityMaterial(
 		shaded = false,
 		see = null,
 		day = null,
-		old = null
+		old = null,
+		creepers = false
 	}: {
 		hole?: boolean;
 		cuts?: number;
@@ -256,6 +258,8 @@ export function cityMaterial(
 		day?: DayMap | null;
 		/** The ground of a place left for years (#2893): its streets, broken (oldRoad.ts). */
 		old?: CityLayout | null;
+		/** Creepers up its walls (#2891, land.ts): an overgrown town's. */
+		creepers?: boolean;
 	} = {}
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
@@ -293,6 +297,8 @@ export function cityMaterial(
 			defines: [
 				...cover.defines,
 				...(old ? [oldRoadDefine(old.streets.length)] : []),
+				...(old?.land ? [LAND_DEFINE] : []),
+				...(creepers ? [CREEPER_DEFINE] : []),
 				...(lowSun ? ['#define LOW_SUN'] : []),
 				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
@@ -469,7 +475,8 @@ export function createCity(
 		endDoors
 	});
 	const see = seeOn ? seePlan(scene, layout) : null;
-	const material = cityMaterial(scene, 'City', look, { shaded: true, see });
+	const creepers = !!layout.land;
+	const material = cityMaterial(scene, 'City', look, { shaded: true, see, creepers });
 	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
 	coplanar(paint, 'lanePaint');
@@ -497,7 +504,12 @@ export function createCity(
 	});
 	// The door cut (#222): made with the city and compiled behind the card, not at the
 	// first door, where a browser that links as it is asked stood still for it (#3026).
-	const holed = cityMaterial(scene, 'City, a door open', look, { hole: true, shaded: true, see });
+	const holed = cityMaterial(scene, 'City, a door open', look, {
+		hole: true,
+		shaded: true,
+		see,
+		creepers
+	});
 	warmShader(scene, holed, { kinds: CITY_KINDS });
 	let cut = false;
 	const holeData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);

@@ -26,6 +26,7 @@ import {
 import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
+import { COVER, greenAt, townLand } from './land';
 import { LEFT } from './leftStreets';
 
 /** The ground reaches this far from the town's middle each way (m); the town keeps to the middle third. */
@@ -218,7 +219,7 @@ function propsOf(
 		for (let n = s === streets[0] ? LEFT.mainCars : 1; n > 0 && cars.length; n--)
 			out.push(...cars.splice(Math.floor(kept() * cars.length), 1));
 	}
-	for (let k = 0; k < 60; k++) {
+	for (let k = 0; k < COVER.trees; k++) {
 		const p = {
 			x: range(rnd, -TOWN.mainReach, TOWN.mainReach),
 			z: range(rnd, -TOWN.sideReach, TOWN.sideReach)
@@ -226,6 +227,20 @@ function propsOf(
 		const size = range(rnd, 0.8, 1.2);
 		const yaw = rnd() * Math.PI * 2;
 		if (clear(p, null, 4)) out.push({ kind: 'tree', ...p, y: 0, yaw, size, height: 9, color: 10 });
+	}
+	// Bushy young trees gone wild in the yards (#2891), thinning out from the middle, on a stream of their own.
+	const wild = seeded((seed ^ 0x28910c) >>> 0);
+	for (let k = 0, left = COVER.saplings; left > 0 && k < 600; k++) {
+		const p = {
+			x: range(wild, -TOWN.mainReach, TOWN.mainReach),
+			z: range(wild, -TOWN.sideReach, TOWN.sideReach)
+		};
+		const size = range(wild, 0.32, 0.5);
+		const yaw = wild() * Math.PI * 2;
+		if (wild() > greenAt(p.x, p.z) || !clear(p, null, 1.6)) continue;
+		if (out.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 3)) continue;
+		out.push({ kind: 'tree', ...p, y: 0, yaw, size, height: 9 * size, color: 10 });
+		left--;
 	}
 	return out;
 }
@@ -239,12 +254,20 @@ export function townLayout(seed: number): CityLayout {
 	const roofs = buildings
 		.flatMap((b, i) => roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length))
 		.filter((p) => ROOF_KINDS.has(p.kind));
+	const left = propsOf(seed, rnd, streets, buildings);
 	return {
 		seed,
 		streets,
 		buildings,
 		open: [],
-		props: [...roofs, ...propsOf(seed, rnd, streets, buildings)],
+		props: [...roofs, ...left],
+		land: townLand(
+			seed,
+			EARTH_TOWN.ground,
+			streets.map(roadOf),
+			buildings.map((b) => b.lot),
+			left
+		),
 		bridges: [],
 		signs: [],
 		// The type wants one; the locale says there is none, and nothing draws it.

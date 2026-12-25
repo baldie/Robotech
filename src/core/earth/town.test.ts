@@ -75,10 +75,10 @@ describe('the Earth town (#2889)', () => {
 		expect([layout.gantries, layout.bridges, layout.signs]).toEqual([[], [], []]);
 		for (const b of layout.buildings)
 			expect(b.depot ?? b.prefab ?? b.whiteDragon, 'depot, pre-built or landmark').toBeUndefined();
-		// No wall, ceiling or dressing of a hold: one floor.
+		// No wall, ceiling or dressing of a hold: one floor, and what rises from it (land.test.ts).
 		expect(world.biome).toBe('earth');
 		expect(view(world, LAYER.STRUCTURE | LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);
-		expect(view(world, LAYER.HOLD)).toHaveLength(1);
+		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);
 		// Nobody fled it, guards it or breaks into it.
 		expect(sim.evacuation).toEqual({ smokes: [], cars: [], things: [], debris: [] });
 		expect([sim.checkpoints, sim.stores]).toEqual([[], []]);

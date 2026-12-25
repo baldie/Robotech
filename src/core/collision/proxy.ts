@@ -34,6 +34,8 @@ export interface Box {
 	 * made (collision/cuts keeps its faces), and never with a slope or chamfer.
 	 */
 	readonly cuts?: readonly Cut[];
+	/** Its cuts are only easy slopes (#2891, a dune): ground to walk and drive over, never a wall (onfoot/pilot pushClear). */
+	readonly gentle?: true;
 }
 
 /**

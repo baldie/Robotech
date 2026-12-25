@@ -15,6 +15,7 @@ import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, type XZ } from './ways';
 import { hullPaving } from './hull';
 import { bunkerPavingHoles, bunkerPits, minusRects } from './bunker';
+import { landTop } from '../earth/land';
 import { localeOf } from '../world/locale';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
@@ -471,7 +472,8 @@ export function groundTop(layout: CityLayout, x: number, z: number): number {
 	const base = groundAt(layout, x, z);
 	let boxes = footGrounds.get(layout);
 	if (!boxes) footGrounds.set(layout, (boxes = footGround(layout)));
-	let top = base;
+	// An open place's dunes and rubble (#2891): none in the city.
+	let top = Math.max(base, landTop(layout, x, z));
 	for (const g of near(boxes, x, z)) {
 		const t = topOver(g, x, z);
 		if (t !== null && t > top && t - base <= AVENUE_MEDIAN_TOP + 1e-6) top = t;

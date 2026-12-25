@@ -240,6 +240,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	const pieces = dug([floor!], layout).sort(
 		(p, q) => q.half.x * q.half.y * q.half.z - p.half.x * p.half.y * p.half.z
 	);
+	// An open place's dunes and old rubble (#2891): part of its floor, so before the slab.
+	for (const m of layout.land ?? []) out.push({ box: m.box, layers: LAYER.HOLD });
 	for (const b of pieces.slice(1)) out.push({ box: b, layers: LAYER.HOLD });
 	for (const b of [pieces[0]!, ...rest]) out.push({ box: b, layers: LAYER.HOLD });
 	for (const [b, placement] of postsByBox(placements))
