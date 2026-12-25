@@ -10,6 +10,7 @@
 // box can see.
 import type { CityLayout, Part, Rect } from '../../core/city/layout';
 import { localeOf } from '../../core/world/locale';
+import { facesOver } from './land';
 import { levelsOf } from '../../core/city/levels';
 import { depotsOf } from '../../core/depot/depots';
 import { depotMast, mastRing } from '../../core/depot/mast';
@@ -66,6 +67,13 @@ class Soup {
 		for (let k = 1; k + 1 < n; k++) {
 			this.tri(hi[0]!, hi[k]!, hi[k + 1]!);
 			this.tri(lo[0]!, lo[k + 1]!, lo[k]!);
+		}
+	}
+	/** A convex solid by its faces, sunk `by` m so the drawn one never shadows itself. */
+	faces(rings: readonly (readonly (readonly [number, number, number])[])[], by: number) {
+		for (const ring of rings) {
+			const at = ring.map(([x, y, z]) => this.vertex(x, y - by, z));
+			for (let k = 1; k + 1 < at.length; k++) this.tri(at[0]!, at[k]!, at[k + 1]!);
 		}
 	}
 	tile(): HullTile | null {
@@ -182,5 +190,9 @@ export function shadowHulls(layout: CityLayout, masts = true): HullTile[] {
 	}
 	for (const t of levelsOf(layout).terraces)
 		if (t.kind === 'district') mid(t).prism(rectRing(t.x0, t.x1, t.z0, t.z1), 0, t.y - INSET);
+	// An open place's old rubble (#2891). Its dunes are too low to throw a shadow at any sun it has.
+	for (const m of layout.land ?? [])
+		if (m.kind === 'heap' || m.kind === 'chunk')
+			at(m.box.center.x, m.box.center.z).faces(facesOver(m.box), INSET);
 	return tiles.flatMap((t) => t.tile() ?? []);
 }

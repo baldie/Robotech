@@ -69,6 +69,7 @@ import { glassCede } from '../../core/city/glassSim';
 import { streetProps, type StreetSim } from '../../core/city/street';
 import { alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
+import { createGrassView } from './grassView';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
@@ -489,6 +490,8 @@ export function loadCityBiome(
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});
+	// The town's long grass (#2891): only a place with land of its own has any.
+	const grass = createGrassView(scene, layout, look, lowPower);
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = sim.evacuation;
 	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
@@ -718,6 +721,7 @@ export function loadCityBiome(
 		meshes: [
 			...(shafts ? [shafts.mesh] : []),
 			...shell.meshes,
+			...(grass?.meshes ?? []),
 			props.root,
 			...signs.meshes,
 			...(billboard?.meshes ?? []),
