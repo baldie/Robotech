@@ -45,9 +45,18 @@ export const ROOF_BAY = { top: 6.7, x0: -5.96, x1: -0.98, z: -2.8, nose: -1 } as
  * The roof car in `layout` (#1857), or null with no parking garage. One per
  * city, on the first garage's roof, even if a layout ever held two. Its model
  * from the city's seed on a stream of its own, so the same city parks the
- * same car and nothing else the seed draws moves.
+ * same car and nothing else the seed draws moves. The same object to every
+ * caller, as `parkedCars`' are (#3126).
  */
 export function roofCar(layout: CityLayout): Placement | null {
+	let car = parkedOn.get(layout);
+	if (car === undefined) parkedOn.set(layout, (car = parkOnRoof(layout)));
+	return car;
+}
+
+const parkedOn = new WeakMap<CityLayout, Placement | null>();
+
+function parkOnRoof(layout: CityLayout): Placement | null {
 	const garage = layout.buildings.find((b) => b.prefab?.id === 'parking_garage')?.prefab;
 	if (!garage) return null;
 	const rnd = seeded(layout.seed * 23 + 1857);
