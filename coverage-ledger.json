@@ -174,6 +174,12 @@
 			"sha": "0df713d60ac674942891b810ed6433408bb3c146",
 			"result": "4 filed (#3076, #3077, #3078, out-of-area #3079), 1 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"camera": {
+			"at": "2026-12-25T08:14:04.033Z",
+			"sha": "5d17598e7f136ef84170f3c6d8a24073c943a898",
+			"result": "3 filed (#3088, #3089, #3090), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
