@@ -8027,10 +8027,11 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 /** Whether what `driveOffer` speaks of is a bike (#2894): got on and off, not in and out of. */
 export function offersBike(run: Run, rules: RunRules): boolean {
 	const kit = rules.drive;
-	if (!kit || !run.foot) return false;
+	const { foot: pilot } = run;
+	if (!kit || !pilot) return false;
 	const cls =
 		run.drive?.cls ??
-		kit.code.carOffer(kit.cars, run.cars, kit.condition, run.foot, kit.tuning)?.car.cls;
+		kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning)?.car.cls;
 	return !!cls && !!kit.tuning.classes[cls].bike;
 }
 
