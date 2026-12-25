@@ -13,6 +13,7 @@
  * Engine-free. Taste call (materials): every colour a guess, not yet seen by David.
  */
 import { seeded } from '../../core/breach/random';
+import { GLAZED } from '../../core/city/facade';
 import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
@@ -95,10 +96,15 @@ export const CREEPER_READ = /* glsl */ `
 	vec2 ivySmall = texture2D(asphalt, ivyAt / 9.0 + vec2(faceSeed, 0.21)).rg;
 #endif`;
 
+/** The walls creepers climb: a plain one, and every facade with windows, so a new one is never left bare. */
+export const CLIMBED = [P.plain, ...GLAZED.map((k) => P[k])]
+	.map((n) => `abs(pattern - ${n}.0) < 0.5`)
+	.join(' || ');
+
 /** Lays creepers over a wall, up from its foot, never over its glass: thick in the middle of town, none by the ruins. */
 export const CREEPER_SHADE = /* glsl */ `
 #ifdef CREEPER
-	if (wall && pattern < 6.5 && glass < 0.5) {
+	if (wall && glass < 0.5 && (${CLIMBED})) {
 		float lush = 1.0 - smoothstep(${f(RINGS.green[0])}, ${f(RINGS.green[1])}, ${OUTWARDS});
 		// How high they have climbed here: up to the eaves on some stretches, nothing on most.
 		float climbed = 8.5 * lush * smoothstep(0.4, 0.66, ivyBig + 0.1 * (faceSeed - 0.5));

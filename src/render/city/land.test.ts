@@ -3,7 +3,8 @@ import { macrossCity } from '../../core/city/levels';
 import { greenAt, landTop, RINGS } from '../../core/earth/land';
 import { townLayout } from '../../core/earth/town';
 import { buildCity } from './build';
-import { facesOver, wildGrass } from './land';
+import { P } from './geometry';
+import { CLIMBED, facesOver, wildGrass } from './land';
 import { cityFragment } from './shader';
 import { shadowHulls } from './shadowHull';
 
@@ -34,6 +35,12 @@ describe('the land, drawn (#2891)', () => {
 			expect(without(without(source, 'LAND'), 'OLD_ROAD')).not.toMatch(/land(Matt|Dust)/);
 			expect(without(source, 'CREEPER')).not.toMatch(/ivy|creeper/i);
 		}
+	});
+
+	it('has creepers up every facade the houses here have', () => {
+		for (const b of town.buildings)
+			for (const p of b.parts)
+				expect(CLIMBED, p.facade).toContain(`abs(pattern - ${P[p.facade]}.0) < 0.5`);
 	});
 
 	it('is drawn where it stands: every corner of its solids on the height the feet find', () => {
