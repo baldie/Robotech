@@ -23,6 +23,17 @@ describe('the driven car heard (#810)', () => {
 		expect(driveCues({ step: { slide: 9, brake: 30 }, bike: true }, 0).cues).toEqual([]);
 	});
 
+	it("leaves the Cyclone's engine to its own hum, and still scrapes and crunches (#2904)", () => {
+		const step = { slide: 0, rev: true, died: true, bump: 12 } as const;
+		const clips = (heard: Parameters<typeof driveCues>[0]) =>
+			driveCues(heard, 0).cues.map((c) => c.clip);
+		expect(clips({ in: { runs: true, bike: true }, hum: true })).toEqual([]);
+		expect(clips({ step, bike: true, hum: true })).toEqual(['car_scrape_1']);
+		expect(driveCues({ step, bike: true, hum: true }, 0).crunch).toBe(true);
+		// A car keeps its own.
+		expect(clips({ in: { runs: true }, hum: true })).toEqual(['car_door_slam', 'car_ignition_1']);
+	});
+
 	it('picks every take in turn, by the step', () => {
 		const takes = new Set(
 			[0, 1, 2, 3].map((n) => driveCues({ in: { runs: true } }, n).cues[1]!.clip)

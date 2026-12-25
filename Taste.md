@@ -451,6 +451,8 @@ The constitution §2 says how a category is earned and lost.
 
 ## audio
 
+- **[#2904](https://github.com/baldie/Robotech/issues/2904) The Cyclone's engine: three hums, all guesses, none yet heard by David.** His card is the ticket. Options > Experimental > Cyclone engine: Throb (a thick, dark 64 Hz engine in slow swells), Glass (a high, clean note like a wet finger round a glass) and Live wire (an electric buzz chopped 11 times a second); the default is still the cars' engine. Each starts, idles, rises with speed and dies with the tank in its own time. All three are matched at -20 LUFS standing and -17 at the top, 7 LU over a car's idle, so none is picked for being louder. On foot, the one picked plays at up to -32 LUFS while an Invid notices you (Scout's idea, not settled; `?noticedhum=off`). `src/core/audio/cycloneHum.ts`.
+
 - **[#2477](https://github.com/baldie/Robotech/issues/2477) The spare bay's lift sound: heard and kept by David on 2026-12-21.** The hydraulic groan, latch release and stop thud (#2228) were an Experimental toggle; David kept them ("decisions: keep [...] hangar lift sound", in chat with Tower, matching his A on the decision card). They now play by default as the spare Veritech's street bay moves; `?liftdeckaudio=off` is a `view` kill switch. The U.N. Spacy hangar lift keeps his own recording (#2419), so no lift plays both.
   *Rule (agent inference):* a synthesised stand-in David has heard and kept can ship as the default; a lift plays one sound, his recording where he supplied one.
 
