@@ -117,6 +117,8 @@ export const HUM = {
 	stopS: 0.45,
 	/** With nothing in the tank it comes this far up, in so many seconds, and falls back. */
 	fail: { to: 0.4, upS: 0.25, downS: 0.5 },
+	/** A cracked cell's (#2900), heard from where it lies: the engine's own level this near (m), less with distance, none past `far`. */
+	loose: { near: 5, far: 140 },
 	/** Seconds the noticed hum takes to come in, and to go. */
 	noticeS: { in: 1.2, out: 2 }
 } as const;
@@ -169,6 +171,13 @@ export function noticing(scouts: readonly Scout[] | undefined): number {
 		most = Math.max(most, state === 'spotted' ? 1 : state === 'heard' ? 0.6 : sees ? 0.3 : 0);
 	}
 	return most;
+}
+
+/** How much of the engine's level a cracked cell (#2900) has `d` m off, 0..1. */
+export function looseShare(d: number): number {
+	const { near, far } = HUM.loose;
+	if (d >= far) return 0;
+	return (Math.min(1, near / Math.max(d, near)) * (far - d)) / (far - Math.min(d, near));
 }
 
 /** How far up the engine is, 0 (silent) to 1 (running). */

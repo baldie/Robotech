@@ -51,6 +51,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	raise: 'Hold: raise lift',
 	// A mine in hand (#2901).
 	mine: 'Hold: plant mine',
+	// The side box is `?usekey=old`'s, where nothing is thrown (#2900).
+	throw: 'Hold: throw',
+	pickThrow: 'Hold: throw',
 	// The Cyclone's tank (#2897).
 	fill: 'Fill tank'
 };
