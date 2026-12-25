@@ -358,6 +358,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { MesaRules, MesaRun } from './earth/mesaStep';
 import { FEEL, type Pulse } from './earth/feel';
 import type { StormCode, StormTurn } from './earth/storm';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
@@ -630,6 +631,8 @@ export interface RunRules {
 	 * is, so only a run on Earth loads it. Absent or null: none.
 	 */
 	readonly storm?: StormCode | null;
+	/** The mesa on the way into the Earth town (#2905, earth/mesaStep). Absent or null: none. */
+	readonly mesa?: MesaRules | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
 	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
@@ -1391,6 +1394,8 @@ export interface Run {
 	readonly ruins?: Ruined;
 	/** The Earth town's garages (#2902, earth/garage): spares left, and those open. Absent without their rules. */
 	readonly garages?: Garages;
+	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
+	readonly mesa?: MesaRun;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
@@ -1842,6 +1847,8 @@ export interface RunStep {
 	 * where to, and by how much. They could see nothing, and are told nothing.
 	 */
 	readonly storm?: StormTurn;
+	/** The rocks came loose over the way into the Earth town this step (#2905, earth/mesaStep): where. */
+	readonly rocks?: Vec3;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */
@@ -2059,6 +2066,8 @@ export function createRun(
 			: {}),
 		// Every garage shut, the spare in one (#2902), a retry too.
 		...(rules.garages ? { garages: rules.garages.code.shutGarages(rules.garages.tuning) } : {}),
+		// The way in open again if a run starts beyond it (#2905), a retry too.
+		...(rules.mesa ? { mesa: rules.mesa.code.mesaAtStart(rules.mesa) } : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
 		...(rules.beacon ? { beacon: createBeacon() } : {}),
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
@@ -2204,6 +2213,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	rules.street?.stand(run.street, run.clock);
 	rules.ruins?.stand(run.ruins, run.clock);
 	rules.garages?.stand(run.garages, run.clock);
+	rules.mesa?.stand(run.mesa);
 	// The buttons that tap and hold (#2430): no time passes for them on the deck's rails.
 	const dtMs = stepReads(run, rules).stick ? STEP_MS : 0;
 	const timed = timedInput(run.presses, input, dtMs, !!rules.useAtOnce);
@@ -2369,7 +2379,9 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	);
 	// The Earth town's Scouts (#2895), once everything that could hurt them has.
 	// ...and the sandstorm (#2899) has turned round whoever went right into it.
-	const weathered = rules.storm ? stormed(fought, rules.storm) : fought;
+	const turned = rules.storm ? stormed(fought, rules.storm) : fought;
+	// ...and whoever is in the mesa's bend (#2905) is through it, and the way shut behind them.
+	const weathered = rules.mesa?.code.mesaStep(turned, rules) ?? turned;
 	// The Scouts walk, and set off the mines they come to (#2901).
 	const stalked = moveWorld ? minesGo(scouted(weathered, rules), rules) : weathered;
 	// Every foe reports what it did (#971 S4), before the waves move on.

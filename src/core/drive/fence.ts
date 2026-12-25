@@ -79,6 +79,9 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 		}
 	});
 	out.push(...edgeStrips(layout));
+	// The yard's fence, before the way into the Earth town (#2905).
+	for (const r of layout.mesa?.keeps ?? [])
+		out.push({ kind: 'edge', ...r, y0: -FENCE_RISE, y1: layout.mesa!.keepTall });
 	return out;
 }
 

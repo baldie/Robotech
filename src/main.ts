@@ -3156,6 +3156,16 @@ function collapseShakeFrame(kit: RuinKit, eye: Vec3) {
 	);
 	if (amp > 0) graze.jolt(worldJolt(run, 'collapse', amp));
 }
+/** The rocks come loose over the way into the Earth town (#2905): their dust, their roar, and the ground under it. */
+function rocksDown(at: Vec3) {
+	const ear = heardFrom()?.eye ?? at;
+	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+	// Low, to either side of the mouth: the rocks are seen coming down between.
+	for (const side of [-1, 1])
+		boom({ x: at.x + 2, y: 0.8, z: at.z + 6 * side }, { size: BOOM_SIZE.collapse * 0.09, dust: 1 });
+	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, heardFrom()).pan }]);
+	graze.jolt(worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150)));
+}
 /**
  * A hurt building shaking (#1632): felt by anyone inside it or on its roof
  * (never sat in a car, #1498), as the impact shake is, with dust off its
@@ -4400,6 +4410,8 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		// The sandstorm turned them round (#2899): what they ride was there a step ago too, as they were.
 		if (step.storm) driveBefore = run.drive;
+		if (step.rocks) rocksDown(step.rocks);
+		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
@@ -6195,6 +6207,8 @@ engine.runRenderLoop(() => {
 	// The Earth town's garages (#2902), and the last to open, heard as the bay is.
 	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
+	// The mesa on the way into the Earth town (#2905), and its rocks.
+	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = cityHere()?.spare ?? null;
