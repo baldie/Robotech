@@ -87,7 +87,10 @@ export interface Told<R extends Run = View> {
 /** A step as one player's page hears it: their own events, the world's, and every foe's in `events`. */
 export type Heard<R extends Run = View> = Omit<RunStep, 'run'> & {
 	readonly run: R;
-} & Partial<Facts>;
+} & Partial<Facts> & {
+		/** Where another player's Veritech went down with them this step (#3032). */
+		readonly fallen?: readonly Vec3[];
+	};
 
 type Tell<K extends Field> = (
 	said: NonNullable<RunStep[K]>,
@@ -264,7 +267,11 @@ export function stepEvents(
 	if (controlHandedOver(was, run)) fact('controls', true);
 	if (run.mode && formChanged(was.mode, run.mode))
 		fact('form', { to: run.mode.form, tookOff: tookOff(was.mode, run.mode) });
-	if (alarmDue(was, run)) fact('siren', true);
+	// Coming in by the doors, it is the city's alarm: everybody in the world hears it (#3032).
+	if (alarmDue(was, run)) {
+		const coming = !!was.others && was.arrival?.ms === 0;
+		out.push({ kind: 'siren', who: coming ? null : you, at: bodyAt(run), said: true });
+	}
 	if (step.collected?.length) fact('gains', maxGains(was, run, rules.shield));
 	if (!was.others?.worldMoved && breachTorn(was, run))
 		out.push({ kind: 'breach', who: null, at: run.mission.ship.breach.center, said: true });
@@ -291,12 +298,16 @@ const elsewhere = (e: BodyEvent, me: PlayerId): boolean =>
 export function heardBy<R extends Run>(me: PlayerId, told: Told<R>): Heard<R> {
 	const out: Record<string, unknown> = {};
 	const bodies: BodyEvent[] = [];
+	const fallen: Vec3[] = [];
 	for (const e of told.events) {
 		if (foes(e)) {
 			if (!elsewhere(e, me)) bodies.push(e);
 			continue;
 		}
-		if (e.who && e.who.player !== me) continue;
+		if (e.who && e.who.player !== me) {
+			if (e.kind === 'death' && e.said.hull && e.said.mia && e.at) fallen.push(e.at);
+			continue;
+		}
 		const field = e.kind === 'shield' ? 'hit' : e.kind;
 		out[field] = field in out ? joined(out[field], e.said) : e.said;
 	}
@@ -306,6 +317,7 @@ export function heardBy<R extends Run>(me: PlayerId, told: Told<R>): Heard<R> {
 		hit: null,
 		...(told.held ? { held: told.held } : {}),
 		...(bodies.length ? { events: bodies } : {}),
+		...(fallen.length ? { fallen } : {}),
 		...out
 	};
 }

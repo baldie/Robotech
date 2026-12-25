@@ -6,8 +6,9 @@
  * else is drawn from them, 100 ms back, as any other seat is.
  *
  * The world is the server's: `start` asks for no run of the page's making. It
- * gives the view the room sent, or, for a player who is missing in action, goes
- * in again for a new craft. Of the acts only `suspend` is the page's to say.
+ * gives the view the room sent, or, for a player who is missing in action in a
+ * world without waves, goes in again for a new craft; with them, the room brings
+ * them back once the wave is over (#3032). Of the acts only `suspend` is the page's to say.
  */
 import { heardBy, type ToldEvent } from '../../players/events';
 import { playerIdOf } from '../../players/world';
@@ -150,7 +151,7 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 			return entries;
 		},
 		start() {
-			const over = !!last?.death.mia && !arrived;
+			const over = !rules.waves && !!last?.death.mia && !arrived;
 			arrive();
 			if (!last) throw new Error('shared client: a start before the world has come');
 			if (over) mp.reenter();

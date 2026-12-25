@@ -395,6 +395,7 @@ function othersOf(
 	const onFoot: Vec3[] = [];
 	const spared: number[] = [];
 	const racks: number[] = [];
+	const bays: Vec3[] = [];
 	const hurt: HurtMachine[] = [];
 	const me = world.players[id]!;
 	// Asked of the others' only by one with a kit in hand, on foot and up on the street.
@@ -410,9 +411,9 @@ function othersOf(
 			onFoot.push(p.foot.position);
 		}
 		if (p.repair?.toolkit && p.repair.rack != null) racks.push(p.repair.rack);
-		const m =
-			mends && (!p.mia || p.foot) && !machineBelow(p.spacy) ? machineOf(world, other) : null;
-		if (m?.mode && m.hull.hits > 0) {
+		const m = machineOf(world, other);
+		if (m.bay && m.reservedFor !== null) bays.push(m.bay.at);
+		if (mends && (!p.mia || p.foot) && !machineBelow(p.spacy) && m.mode && m.hull.hits > 0) {
 			const { form, progress, stand, park } = m.mode;
 			hurt.push({
 				id: other,
@@ -427,7 +428,8 @@ function othersOf(
 		racks,
 		...(hurt.length ? { hurt } : {}),
 		...(spared.length ? { spared } : {}),
-		...(up ? { up } : {})
+		...(up ? { up } : {}),
+		...(bays.length ? { bays } : {})
 	};
 }
 

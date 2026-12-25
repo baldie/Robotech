@@ -1,12 +1,33 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { miaPrompt, miaScreenShown } from './mia';
+import { miaPrompt, miaScreenShown, miaWaitLine } from './mia';
 
 describe('the MIA prompt (#441)', () => {
 	it('names the press for the device in hand', () => {
 		expect(miaPrompt('touch')).toBe('Tap to fly again');
 		expect(miaPrompt('mouse')).toBe('Press R to fly again');
 		expect(miaPrompt('gamepad')).toMatch(/^Press \S+ to fly again$/);
+	});
+});
+
+describe('the MIA screen of a world of several (#3032)', () => {
+	const wait = { lostAt: null, watching: null, many: false, cleared: false } as const;
+
+	it('says when they are back, whom they watch, and the press for the next one', () => {
+		expect(miaWaitLine(wait, 'touch')).toBe('Back in when the wave is cleared');
+		expect(miaWaitLine({ ...wait, cleared: true }, 'touch')).toBe('Coming back in');
+		const watching = { ...wait, watching: 'Ben' };
+		expect(miaWaitLine(watching, 'touch')).toBe('Watching Ben · back in when the wave is cleared');
+		const many = { ...watching, many: true };
+		expect(miaWaitLine(many, 'touch')).toMatch(/ · tap for the next$/);
+		expect(miaWaitLine(many, 'mouse')).toMatch(/ · R for the next$/);
+		expect(miaWaitLine(many, 'gamepad')).toMatch(/ · \S+ for the next$/);
+	});
+
+	it('says the world is lost, and at which wave, over all else', () => {
+		expect(miaWaitLine({ ...wait, watching: 'Ben', lostAt: 3 }, 'touch')).toBe(
+			'World lost at wave 3'
+		);
 	});
 });
 

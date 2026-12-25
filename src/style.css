@@ -293,6 +293,14 @@ body.ended #target {
 #mia.on {
 	display: flex;
 }
+/* Watching a teammate (#3032): the caption alone, low, clear of them and of a phone's MENU. */
+#mia.watching {
+	justify-content: flex-end;
+	padding: 0 0 calc(var(--ui-space-5) + env(safe-area-inset-bottom, 0px));
+}
+#mia.watching .stamp {
+	display: none;
+}
 #mia p {
 	margin: 0;
 	text-align: center;

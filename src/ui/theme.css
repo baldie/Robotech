@@ -1137,6 +1137,9 @@ body.impact #scene {
 	background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(20 14 8 / 0.55) 100%);
 	animation: mia-close 1s ease-out both;
 }
+#mia.watching {
+	background: none;
+}
 #mia .panel {
 	opacity: 0;
 	border: var(--mia-border) solid var(--mia-ink);
@@ -1181,6 +1184,9 @@ body.impact #scene {
 	background: var(--mia-paper);
 	border: 3px solid var(--mia-ink);
 	box-shadow: 4px 4px 0 var(--mia-ink);
+}
+#mia.watching .prompt {
+	font-size: var(--ui-step-0);
 }
 #mia .prompt:not(:empty)::after {
 	content: '';

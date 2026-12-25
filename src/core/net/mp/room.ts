@@ -73,6 +73,10 @@ export interface Room {
 	readonly seed: number | null;
 	/** Shared wall doors openness (0 shut .. 1 open), stepped on the 60 Hz tick (#2215). */
 	readonly doorsOpen: number;
+	/** Everybody in its shared world is down at once (#3032): the world is over, and nobody new is seated. */
+	readonly lost: boolean;
+	/** ...and has been for `lostTicks`: every page has said so, and whoever has the room closes it. */
+	readonly ended: boolean;
 }
 
 export interface RoomOptions {
@@ -107,6 +111,8 @@ export interface RoomOptions {
 	readonly breach?: CeilingBreach;
 	/** The world the room steps (#2434, ./roomWorld); absent, the room is a relay. */
 	readonly world?: RoomWorld;
+	/** Ticks a lost world stays up for its pages to say so (`LOST_TICKS`, #3032). */
+	readonly lostTicks?: number;
 	/** Makes a seat's reconnect token; absent, one a stranger could guess (tests, the tabs). */
 	readonly token?: () => string;
 }
@@ -149,6 +155,8 @@ const UNHEARD_TICKS = 120;
 export const HOLD_TICKS = 1800;
 /** 120 s at 60 Hz: dropped seat held when page went hidden (`suspend`) first (#2216). */
 export const HIDDEN_HOLD_TICKS = 7200;
+/** 6 s at 60 Hz (#3032): the last one's MIA stamp lands within two, and there is time to read what is under it. */
+export const LOST_TICKS = 360;
 /** 2:30 at 60 Hz: idle warning threshold (#2216). */
 export const IDLE_WARN_TICKS = 9000;
 /** 3:00 at 60 Hz: idle kick threshold (#2216). */
@@ -275,6 +283,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 	/** Each seat's parked craft as its poses last carried it: they carry it only when it changes (#1758). */
 	const parkedUp = createParkedMemory<SeatId>();
 	let ticks = 0;
+	const lostTicks = options.lostTicks ?? LOST_TICKS;
+	/** The tick its shared world was found lost (#3032). */
+	let lostAt: number | null = null;
 	let nextId = 1;
 	let seed: number | null = options.seed ?? null;
 	const breach = options.breach ?? null;
@@ -554,12 +565,21 @@ export function createRoom(options: RoomOptions = {}): Room {
 						];
 					}
 				}
+				// 'busy' and not 'gone', which has a page that was seated ask again at once (#3032).
+				if (world?.lost) return [{ to: conn, message: { kind: 'refused', why: 'busy' } }];
 				if (seatsById.size >= most)
 					return [{ to: conn, message: { kind: 'refused', why: 'full' } }];
 				const takenColours = [...seatsById.values()].map((s) => s.colour);
 				const takenNames = [...seatsById.values()].map((s) => s.name);
 				const id = nextId++;
-				const seatToken = options.token?.() ?? `s${id}-${seed ?? 0}-${ticks}`;
+				// Missing in action when they left, and back in the same wave (#3032): still who they were.
+				const known =
+					message.token !== undefined &&
+					world?.remembers(message.token) &&
+					![...seatsById.values()].some((s) => s.token === message.token);
+				const seatToken = known
+					? message.token!
+					: (options.token?.() ?? `s${id}-${seed ?? 0}-${ticks}`);
 				const created: Seat = {
 					id,
 					conn,
@@ -741,6 +761,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			}
 			if (turned) out.push(...tellOthers(null));
 			world?.step(ticks, hands, late);
+			if (world?.lost) lostAt ??= ticks;
 			if (breach) {
 				const poses = new Map<SeatId, Pose>();
 				for (const seat of seatsById.values()) if (seat.pose) poses.set(seat.id, seat.pose);
@@ -807,6 +828,12 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get doorsOpen() {
 			return doorsOpen;
+		},
+		get lost() {
+			return !!world?.lost;
+		},
+		get ended() {
+			return lostAt !== null && ticks - lostAt >= lostTicks;
 		},
 		queued: (id) => seatsById.get(id)?.queue.length ?? 0,
 		acked: (id) => seatsById.get(id)?.ack ?? null

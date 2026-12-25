@@ -40,6 +40,8 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 		return { tick, body: 'craft', ...NO_CRAFT, ...at };
 	}
 	const m = Object.values(view.machines ?? {}).find((x) => x.owner === id || x.reservedFor === id);
+	// Missing in action (#3032): lost with their Veritech, nothing is left to draw; lost out of it, it is.
+	if (p.mia) return p.foot && m ? { tick, body: 'craft', ...craftOf(m) } : null;
 	if (!p.foot) {
 		if (!m) return null;
 		const arms = packArms(m.arms, (car) => carName(rules.drive?.cars ?? [], car));

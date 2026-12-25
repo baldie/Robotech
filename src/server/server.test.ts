@@ -9,13 +9,13 @@ import { walked, walking, wireBytes } from '../core/net/mp/bytes';
 import { CARS_UP } from '../core/net/mp/cars';
 import { createMpClient } from '../core/net/mp/client';
 import { MP_VERSION, type RoomDown, type RoomUp } from '../core/net/mp/messages';
-import type { RunRules } from '../core/run';
+import type { Run, RunRules } from '../core/run';
 import { PLAIN_SCREEN } from '../core/net/mp/roomSight';
-import { flight } from '../core/net/mp/script.checks';
+import { flight, record } from '../core/net/mp/script.checks';
 import { OPEN_AIR } from '../core/net/predict.checks';
 import { socketLink, type SocketLike } from '../core/net/mp/socketLink';
 import { isRoomDown, isRoomUp, RECORDS_MAX, toWire } from '../core/net/mp/wire';
-import { SMALL } from '../core/net/mp/coop.checks';
+import { gunner, SMALL } from '../core/net/mp/coop.checks';
 import { pickMpCoop, pickMpWorld } from '../core/net/mpWorld';
 import { fetchWorlds } from '../core/net/mp/worlds';
 import { addressOf, createAddressCap, FORWARDED_HEADER } from './address';
@@ -674,6 +674,38 @@ describe('a shared world on the server (#2434)', () => {
 		// Each still lists its own kind alone, and a friend with the switch finds the first.
 		expect((await joins('?mpcoop=on')).ids).toEqual(coop.ids);
 		expect((await joins('')).ids).toEqual(plain.ids);
+	});
+
+	it('a world everybody is lost in is offered to nobody, and in a moment lets go of whoever is on it (#3032)', async () => {
+		const start = (): Run => {
+			const run = gunner(0);
+			const mia = { atMs: run.clock, afoot: false, at: run.craft.position, from: null, wave: 0 };
+			return { ...run, death: { ...run.death, mia } };
+		};
+		const server = await serve({ worldRules: () => SMALL, start, lostMs: 400 });
+		const ids = async () =>
+			(await list(server.port, '?shared=1&waves=1')).map((w) => w.id).join(' ');
+		const page = await dial(server.port);
+		page.send({ ...hello(), world: 'coop-1' });
+		await waitFor(kindOf(page, 'welcome'), 5000);
+		expect(await ids()).toBe('coop-1');
+		page.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
+		// Told of it first: the socket is still open.
+		await waitFor(kindOf(page, 'world'), 5000);
+		page.send({
+			kind: 'input',
+			records: [toWire(record(0))],
+			pose: null,
+			world: { entry: 1, snap: null }
+		});
+		const until = Date.now() + 300;
+		while ((await ids()) === 'coop-1' && Date.now() < until) await sleep(20);
+		expect(await ids(), 'a friend is offered a fresh one').toBe('coop-2');
+		const late = await dial(server.port);
+		late.send({ ...hello(), world: 'coop-1' });
+		expect(await waitFor(kindOf(late, 'refused'), 5000)).toEqual({ kind: 'refused', why: 'gone' });
+		await waitFor(() => page.ws.readyState === page.ws.CLOSED, 5000);
+		expect(page.ws.readyState).toBe(page.ws.CLOSED);
 	});
 
 	it('a page with no world to name joins a relay, never a shared one', async () => {

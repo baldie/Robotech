@@ -228,6 +228,8 @@ describe('what a stall is worth (#3011)', () => {
 		const world = {
 			playerOf: (token: string) => token,
 			enter: (seat: number) => void seats.add(seat),
+			remembers: () => false,
+			lost: false,
 			has: (seat: number) => seats.has(seat),
 			holds: () => true,
 			leave: (seat: number) => void seats.delete(seat),
@@ -277,6 +279,8 @@ function counted() {
 	const world: RoomWorld = {
 		playerOf: (token) => token,
 		enter: () => void (inside = true),
+		remembers: () => false,
+		lost: false,
 		has: () => inside,
 		holds: () => can,
 		leave: () => void (inside = false),

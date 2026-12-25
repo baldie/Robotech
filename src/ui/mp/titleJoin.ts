@@ -6,7 +6,6 @@
  */
 import './mp.css';
 import {
-	clearSessionToken,
 	createMpClient,
 	loadSessionToken,
 	saveSessionToken,
@@ -507,9 +506,12 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	return { destroy };
 }
 
-/** Leaves the active multiplayer world and returns to the title screen (#2213). */
+/**
+ * Leaves the active multiplayer world and returns to the title screen (#2213).
+ * The token stays in this tab: with the seat given up it gets nothing back but
+ * who was missing in action, in the wave they were lost in (#3032).
+ */
 export function leaveWorld(client: MpClient | null, returnToTitle: () => void): void {
-	clearSessionToken(globalThis.sessionStorage);
 	client?.close();
 	returnToTitle();
 }

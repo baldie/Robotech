@@ -137,6 +137,28 @@ describe('what the page worked out from two runs is told, with whose it is (#242
 		]);
 	});
 
+	it('somebody coming in by the doors sounds the alarm for everybody in the world (#3032)', () => {
+		const at = (ms: number) => ({ arrival: { ...run.arrival!, ms } });
+		const others = { onFoot: [], racks: [], up: true as const };
+		expect(from(at(0), at(16))).toMatchObject([{ kind: 'siren', who: ada }]);
+		const among = from({ ...at(0), others }, { ...at(16), others });
+		expect(among).toMatchObject([{ kind: 'siren', who: null }]);
+		expect(heardBy('ben', { run, events: among }).siren).toBe(true);
+	});
+
+	it('a Veritech lost is heard by the others: where it was, and nothing else of it (#3032)', () => {
+		const lost = told({ death: { hull: true, mia: true } });
+		expect(heardBy('ben', { run, events: lost }).fallen).toEqual([run.craft.position]);
+		expect(heardBy('ben', { run, events: lost }).death).toBeUndefined();
+		expect(heardBy('ada', { run, events: lost }).fallen).toBeUndefined();
+		// A hit is no loss, and a pilot shot on foot leaves their Veritech standing.
+		for (const death of [
+			{ hull: true, mia: false },
+			{ hull: false, mia: true }
+		])
+			expect(heardBy('ben', { run, events: told({ death }) }).fallen).toBeUndefined();
+	});
+
 	it('a change of form, and a takeoff', () => {
 		const mode = (form: string) => ({ mode: { ...run.mode!, form } }) as Partial<Run>;
 		expect(from(mode('fighter'), mode('guardian'))).toMatchObject([

@@ -1238,6 +1238,7 @@ if (overlay) {
 									netClient.close();
 									netClient = world.client;
 									sharedWorld = true;
+									if (rules.waves) downed = sharedMod?.createDowned(joined.client) ?? null;
 									sharedMod?.worldMenu(joined.client);
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
 									joined.link.onClose(() => location.reload());
@@ -1769,6 +1770,8 @@ const runInput: RunInput = hushInput(
 let netClient = createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
 /** The page plays in a shared world (#2434): its run is the server's. */
 let sharedWorld = false;
+/** In one with waves, whom the player watches while they are down, until the wave is over (#3032); else null. */
+let downed: import('./ui/mp/sharedWorld').Downed | null = null;
 /** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
 const useHeld = () => pressFill(run.presses?.exit, rules.useAtOnce) >= 1;
 /**
@@ -1887,7 +1890,10 @@ const bigBoom = pickBigBoom(search)
  * blow, the city stepping at full rate) shows at once and plays slowly with the
  * rest, rather than waiting on a birth the screen's clock never reaches.
  */
-const fxNow = (): number => miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());
+const fxNow = (): number =>
+	downed?.watching
+		? run.clock
+		: miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());
 /** An explosion at `at` (#1303), the intruder's boom at its size: a small one on the hits' ring. */
 function boom(at: Vec3, kind: BoomKind & { size: number }) {
 	if (!bigBoom) return;
@@ -2185,6 +2191,8 @@ function shotCamView(
 function retryDue(): boolean {
 	// The high score's name entry (#1589) holds the retry until it is saved or skipped.
 	if (menu.open || nameEntry.open) return false;
+	// Where the end of the wave brings them back (#3032), no press does.
+	if (downed) return false;
 	// After the boss (#447): the victory stamp, then one press goes again.
 	if (canGoAgain(run.waves, rules.waves)) return true;
 	return !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays());
@@ -2193,7 +2201,8 @@ function retryDue(): boolean {
 const inkPanel = createInkPanel(game.scene);
 const frameClock = createFrameClock(engine, game.scene);
 const miaScreen = createMia(hud, () => {
-	if (retryDue()) reset(true);
+	if (downed) downed.next();
+	else if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
 // The shared high-score board (#1589): on the multiplayer relay (core/net/host), `?scores=off` none.
@@ -2330,6 +2339,18 @@ let camera: ChaseView | null = null;
 let boomReach: number | null = null;
 /** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
 let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
+/** `of`'s, made once a city. */
+function cityCast(of: CityBiome): BoomCast {
+	if (boomCast?.solid !== of.solid)
+		boomCast = {
+			solid: of.solid,
+			// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
+			cast: nearestCast(boxCaster(of.solid), hullCast(holdOf(of), HOLD_CLEARANCE.craft))
+		};
+	return boomCast.cast;
+}
+/** The player's Veritech is not drawn: it went with them, and they watch a teammate (#3032). */
+let craftGone = false;
 /** The SDF-1's hold as a volume (#954), for a city that hands over none; a place hands over its own (#2807). */
 const holdShape: HullVolume = holdVolume(cityHold());
 /** The hold the camera keeps inside: the city's own, with its tunnel's air (#671) when it has one. */
@@ -3031,11 +3052,13 @@ const carBlasts: Vec3[] = [];
 const ruinEvents: RuinEvent[] = [];
 /** What the buildings did under MIA's freeze (#460): shown once the world runs on, if it does. */
 let ruinsHeld: RuinStep[] = [];
+/** How long the MIA screen has run on the blow, ms, or null (core/death). */
+const miaScreenMs = (): number | null => msIntoMia(run.death, run.clock, collapseShotPlays());
 /**
- * How long the MIA screen has run on the blow, ms, or null (core/death): what
- * the effects and the city's picture both slow and hold by (`miaFxScale`).
+ * ...as the effects and the city's picture both slow and hold by it
+ * (`miaFxScale`): null too while a teammate is watched (#3032), whose fight runs on.
  */
-const miaMs = (): number | null => msIntoMia(run.death, run.clock, collapseShotPlays());
+const miaMs = (): number | null => (downed?.watching ? null : miaScreenMs());
 /**
  * One fixed step of the destructible city shown (#813): its glass, the street
  * and the buildings as core stepped them (#2425). Nothing on frame time. The
@@ -3973,9 +3996,10 @@ function replayStart(back: boolean): RunStart {
  * the ceiling breach of the city it died in, at base bars, with no launch and
  * no space chase. Lost in the chase itself (#2611), it goes again from the deck.
  */
-function reset(again = false) {
-	// A shared world starts again for nobody but whoever is MIA in it (#1597, #2434).
-	if (sharedWorld && !run.death.mia) return;
+function reset(again = false, inWorld = false) {
+	// A shared world starts again for nobody but whoever is MIA in it (#1597, #2434);
+	// with waves for nobody: the end of the wave does it, the run then theirs already (`inWorld`, #3032).
+	if (!inWorld && sharedWorld && (downed || !run.death.mia)) return;
 	// Continued to (#2907): the mark is spent, so the page's own link says where a new run starts.
 	if (continued) return location.reload();
 	flightLog?.select();
@@ -3983,21 +4007,22 @@ function reset(again = false) {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
 	// A card raised for an arrival is done with: a retry's arrival has its own black (#2006).
-	run = begin(replayStart(back));
+	if (!inWorld) run = begin(replayStart(back));
+	if (!inWorld) accumulator = createAccumulator();
+	if (!inWorld) netClient.clear();
 	delete document.body.dataset['runOver'];
 	scorePending = null;
 	scoreAsk++;
 	nameEntry.close();
+	input.reset();
+	input.setFoot(false);
 	thud = createShake();
 	camera = null;
 	holdAt = null;
 	lean = 0;
-	accumulator = createAccumulator();
 	hitStop = createHitStop();
 	heldEye = null;
 	notice = quietNotice();
-	input.reset();
-	netClient.clear();
 	graze.reset();
 	shield?.reset();
 	foeShieldView?.reset();
@@ -4037,9 +4062,8 @@ function reset(again = false) {
 	footStage?.frame(null, 0);
 	// A shared world's city stays as everybody has left it (#2434).
 	if (!sharedWorld) wholeCity();
-	input.setFoot(false);
 	contact = false;
-	discardDelta = true;
+	if (!inWorld) discardDelta = true;
 }
 /** The city's picture as a new run finds it: nothing broken, nothing taken. */
 function wholeCity() {
@@ -4267,6 +4291,7 @@ window.addEventListener('keydown', (event) => {
 	if (nameEntry.open) return;
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
 	else if (replay && !event.repeat && !menu.open && retryDue()) reset(true);
+	else if (replay && !event.repeat && !menu.open) downed?.next();
 });
 canvas.focus({ preventScroll: true });
 /**
@@ -4467,6 +4492,7 @@ engine.runRenderLoop(() => {
 	mpChat?.pollPads(pads);
 	if (padRestart && !menu.up && canReplay(run)) reset();
 	else if (padRestart && !menu.up && retryDue()) reset(true);
+	else if (padRestart && !menu.up) downed?.next();
 	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
@@ -4509,6 +4535,15 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		// The sandstorm turned them round (#2899): what they ride was there a step ago too, as they were.
 		if (step.storm) driveBefore = run.drive;
+		// Back in through the doors after the wave (#3032): the picture starts over, as on a retry.
+		if (downed && prev.death.mia && !run.death.mia) {
+			reset(true, true);
+		}
+		// Another player's Veritech lost with them in it (#3032).
+		for (const at of step.fallen ?? []) {
+			boom(at, { size: BOOM_SIZE.kill });
+			engineSound.film.kill();
+		}
 		if (step.rocks) rocksDown(step.rocks);
 		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
@@ -5131,15 +5166,29 @@ engine.runRenderLoop(() => {
 		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
 		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
 	}
+	// Down in a shared world (#3032): a teammate's fight, from behind them, until the wave is over.
+	const watchEye =
+		downed?.frame(
+			run,
+			miaScreenMs(),
+			performance.now(),
+			dt,
+			camClipOn && joinedCity ? cityCast(joinedCity) : null
+		) ?? null;
+	// Lost with their Veritech, there is none hanging where it went.
+	const wreckGone = !!watchEye && !run.death.mia?.afoot;
+	if (wreckGone !== craftGone) game.showCraft(!(craftGone = wreckGone));
 	// Into the MIA screen (#460), after a collapse's shot of the building coming down (#1518).
-	const down = miaMs();
+	const down = miaScreenMs();
+	/** ...as the picture and the sound hold by it. */
+	const fxDown = miaMs();
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
-	const hushed = miaHushed(miaHushOn, down);
+	const hushed = miaHushed(miaHushOn, fxDown);
 	engineSound.hush(hushed);
 	shieldSound.hush(hushed);
-	const fxDt = dt * miaFxScale(down);
+	const fxDt = dt * miaFxScale(fxDown);
 	const fxClock = fxNow();
-	inkPanel.set(miaInk(down));
+	inkPanel.set(miaInk(fxDown));
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
 	const handoff = arrivalFlow.frame(run, paused);
@@ -5248,7 +5297,7 @@ engine.runRenderLoop(() => {
 	);
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
-	if (cityNow && down === null)
+	if (cityNow && fxDown === null)
 		cityNow.view.tramAt?.((run.clock - STEP_MS + alpha * STEP_MS) / 1000, run.tramHolds);
 	// The trams' cars (#1016) are walls to the camera too, where they are drawn.
 	if (footStage && pilotNow && rules.foot?.tram && rules.foot.tramRide !== 'classic') {
@@ -5296,7 +5345,7 @@ engine.runRenderLoop(() => {
 	// whichever chase rig the consumer reads, `camera` or the clipped `view`.
 	const observe = <V extends ChaseView>(chase: V): V | NonNullable<typeof footView> =>
 		caps.observer === 'shoulder' && seat === null && footView ? footView : chase;
-	observerView = observe(camera);
+	observerView = watchEye ?? observe(camera);
 	// Drivable cars (#810): the car driven, where the pilot sits between steps, and every car moved.
 	const ownCar =
 		run.drive && pilotNow
@@ -5717,7 +5766,7 @@ engine.runRenderLoop(() => {
 	const thrust = runThrust(run, input.throttle, wake);
 	// The spare waiting for its pilot is dark and silent (#730, `?sparethrust=on` lets it idle).
 	const enginesLit = engineLit(run, spareTuning);
-	engineSound.update(thrust, dt, enginesLit);
+	engineSound.update(thrust, dt, enginesLit && !craftGone);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
 	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
@@ -5836,7 +5885,7 @@ engine.runRenderLoop(() => {
 		device: input.device,
 		depth: !!worldReticle
 	});
-	const reticleShown = reticleHow === 'world' && reticleVisible();
+	const reticleShown = reticleHow === 'world' && !watchEye && reticleVisible();
 	if (reticleShown) placeReticle(reticleAt);
 	else worldReticle?.hide();
 	engineSound.film.gun(armed && input.firing && !run.meters?.gunLocked);
@@ -5951,7 +6000,7 @@ engine.runRenderLoop(() => {
 			inCity: rules !== spaceRules && !!cityHere(),
 			arrival: run.arrival,
 			ended: ended !== null,
-			mia: down !== null
+			mia: fxDown !== null
 		}),
 		frozen || paused ? 0 : fxDt
 	);
@@ -5963,13 +6012,7 @@ engine.runRenderLoop(() => {
 	// every form; not on the arrival's way down through the ceiling, nor on foot.
 	let view = shaken;
 	if (camClipOn && cityNow && arrivalOver(run.arrival) && !run.intro && caps.observer === 'chase') {
-		if (boomCast?.solid !== cityNow.solid)
-			boomCast = {
-				solid: cityNow.solid,
-				// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
-				cast: nearestCast(boxCaster(cityNow.solid), hullCast(holdOf(cityNow), HOLD_CLEARANCE.craft))
-			};
-		const clip = clipBoom(shaken, pose.position, boomCast.cast, boomReach, fxDt);
+		const clip = clipBoom(shaken, pose.position, cityCast(cityNow), boomReach, fxDt);
 		// And never out of the hold (#954), whatever the boom's nearest reach or a seat asked.
 		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
 		boomReach = clip.reach;
@@ -5984,7 +6027,7 @@ engine.runRenderLoop(() => {
 			camClipOn && cityNow ? keepInHull(lifted, holdOf(cityNow), HOLD_CLEARANCE.craft) : lifted;
 	}
 	// Tracers, stars, booms, missiles and pickups face and size for the eye that draws (#966 §2.3).
-	const eyeNow = observe(view).eye;
+	const eyeNow = (watchEye ?? observe(view)).eye;
 	// The damage upgrade's rounds (#1822): a colour a level.
 	if (rules.economy) {
 		const t = DAMAGE_TRACERS[levelOf(run.wallet, 'damage')] ?? DAMAGE_TRACERS[0]!;
@@ -6367,7 +6410,7 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['hangar'] !== said) document.body.dataset['hangar'] = said;
 	}
 	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
-	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
+	const miaProgress = miaTurnOn ? miaTurnProgress(fxDown, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
 	const miaHold =
 		camClipOn && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
@@ -6394,7 +6437,7 @@ engine.runRenderLoop(() => {
 		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
 	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
-	frameClock.scaled(miaFxScale(down), () => {
+	frameClock.scaled(miaFxScale(fxDown), () => {
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
 		// On foot (#222), the shoulder camera.
 		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
@@ -6403,7 +6446,12 @@ engine.runRenderLoop(() => {
 			seat === null && !tapeShot ? shipShiver(footView && graze.shake(footView), shipHitS) : null;
 		const freeEye = city?.interior?.view(dt) ?? city?.kitViewer?.view(dt) ?? null;
 		const seen =
-			freeEye ?? collapseEye ?? cutEye ?? (seat === null ? (tapeShot ?? footDrawn) : null) ?? view;
+			freeEye ??
+			watchEye ??
+			collapseEye ??
+			cutEye ??
+			(seat === null ? (tapeShot ?? footDrawn) : null) ??
+			view;
 		// The last gate (#1401): whatever eye draws the game, chase, orbit, look-back,
 		// foot, car, a transform's blend or a cut, keeps the lens's clearance inside the
 		// hold, pulled in toward what it frames. Each camera's own clip above eases it
@@ -6464,6 +6512,7 @@ engine.runRenderLoop(() => {
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn =
 			seen === cutEye ||
+			(watchEye !== null && seen === watchEye) ||
 			(collapseEye !== null && seen === collapseEye) ||
 			(tapeShot !== null && seen === tapeShot);
 		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);
@@ -6483,7 +6532,7 @@ engine.runRenderLoop(() => {
 			// Their landing gear (#2501), by the height over what this page's own is measured from.
 			gearSurface && ((p) => heightAbove(gearSurface, p)),
 			// Their damaged hulls smoke (#3038) by the clocks this page's own does.
-			{ clock: run.clock, fxClock, live: !run.death.mia && !paused && !frozen }
+			{ clock: run.clock, fxClock, live: (!run.death.mia || !!watchEye) && !paused && !frozen }
 		);
 		// The chat log, "Slow down", the phone's button and a pad's way out of the field (#2239).
 		mpChat?.frame(performance.now());
@@ -6775,7 +6824,7 @@ engine.runRenderLoop(() => {
 		nameEntry.show(scorePending);
 		scorePending = null;
 	}
-	miaScreen.update(down, input.device, retryDue());
+	miaScreen.update(down, input.device, retryDue(), downed?.wait(run) ?? null);
 	// Restart pass (#1597): David's devices only, never in a shared world; a locked
 	// device shows it only while the ending prompt says to tap it.
 	const restart = restartShown({

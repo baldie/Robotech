@@ -14,6 +14,7 @@ import { buildSpaceRules, type CityRulesData, type GuardianCode } from '../../co
 import type { RunRules } from '../../core/run';
 
 export { worldCitySearch } from '../../core/net/mp/hostedWorld';
+export { createDowned, type Downed } from './downed';
 export { worldMenu } from './worldMenu';
 
 /** Says the page is here, and what it has, while it steps nothing: a hidden tab, a load. */

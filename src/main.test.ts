@@ -156,7 +156,7 @@ describe('engine sound (#92)', () => {
 		);
 		const loop = source.slice(source.indexOf('const thrust ='));
 		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
-			'engineSound.update(thrust, dt, enginesLit);'
+			'engineSound.update(thrust, dt, enginesLit && !craftGone);'
 		);
 	});
 
@@ -265,7 +265,8 @@ describe('MIA slow motion on the screen only (#1604)', () => {
 
 	it('stamps every boom on the effects’ clock, so one born in the slow blow shows (#1604 review)', () => {
 		expect(source).toContain(
-			'const fxNow = (): number => miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());'
+			// (Watching a teammate while down, #3032, the picture runs on the run's own clock.)
+			'const fxNow = (): number =>\n\tdowned?.watching\n\t\t? run.clock\n\t\t: miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());'
 		);
 		expect(source).toContain(
 			'startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);'
