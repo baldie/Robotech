@@ -45,7 +45,7 @@
 | Interior furniture kits load on the first approach to a building (#3095) → on Earth, load the kits and their shader behind the card; everywhere, make an office set's meshes as a floor first places them | 1 | kept (PR #3138, #3095): frame at the house `41-55 -> 17-20 ms`, late fetches `4 -> 0` | E26 |
 | Trend draws `324 -> 329` at `6de29d42` is a culling leak | 0 | closed, by its own count and not bisected: wings sweep on boost became standard (#3106), which states 6 draws a frame | E26 |
 | Trend draws `315 -> 324` at `90211643` is a culling leak | 0 | closed: nozzle steering on by default (#3074) keeps four nozzles out of the merged craft, +10 / +7 draws on alternate frames | E25 |
-| A house's furniture is planned, fitted and meshed in the first frame after its walls (#3162) → plan and make it in slices inside the insides' budget, before the inside shows | 1 | kept once its PR merges (#3165): longest frame at three houses `21.9/21.2/23.4 -> 19.3/12.9/11.4 ms`, furniture 1 to 11 frames later | E27 |
+| A house's furniture is planned, fitted and meshed in the first frame after its walls (#3162) → plan and make it in slices inside the insides' budget, before the inside shows | 1 | kept (PR #3165, #3162): longest frame at three houses `21.9/21.2/23.4 -> 19.3/12.9/11.4 ms`, furniture 1 to 11 frames later | E27 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 
 ## Experiments
@@ -724,3 +724,9 @@
 - **Not measured:** any real device; Macross City, same code.
 - **Rollback:** revert the PR.
 - **Next action:** confirm the merge; then the Scouts' first-sight frame, and the Scout hunting.
+
+### E27 update — kept, merged
+
+- PR #3165 merged as `04d52857` (2026-12-25T22:52:33Z); every `ci` and `visual` check green with no baseline change, full `ci:fast` green locally, independent review passed.
+- **Review follow-up, debugging only, no known trigger:** `prepare()` in `officeView.ts` swallows a planning error, and a shop plan that threw stays in `begun` (`shopFit.ts`), so `shopFitOf` then returns `undefined` and the guard logs an unrelated TypeError. Fix: log in the catch, drop the plan when it throws. `makeNext` (`kitView.ts`) also takes an item off its list before making it.
+- **Watch:** a building's whole inside now waits for up to three floors of planning. If David notices empty or painted windows as he rides, plan only the eye's floor before it shows.

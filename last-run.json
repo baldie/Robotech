@@ -3,5 +3,5 @@
   "started": "2026-12-25T21:51:39.413Z",
   "ended": "2026-12-25T22:12:14Z",
   "commit": "3975f13a",
-  "outcome": "E27: a house's furniture is planned and made in slices before its inside shows. Longest frame at three houses on the Cyclone ride 21.9/21.2/23.4 -> 19.3/12.9/11.4 ms, pixels identical. PR #3165 open. E26 kept (#3138 merged)."
+  "outcome": "E27: a house's furniture is planned and made in slices before its inside shows. Longest frame at three houses on the Cyclone ride 21.9/21.2/23.4 -> 19.3/12.9/11.4 ms, pixels identical. PR #3165 merged. E26 kept (#3138 merged)."
 }
