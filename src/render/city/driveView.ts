@@ -68,6 +68,7 @@ import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
 import { carSmokeSources, createCarSmoke } from '../../core/smoke/carSmoke';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import type { Vec3 } from '../../core/math';
+import { playerFocus } from '../casters';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
 import type { CarFireView } from './carFireView';
 import type { Tunnel } from '../../core/city/tunnel';
