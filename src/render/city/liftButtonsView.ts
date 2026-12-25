@@ -72,7 +72,12 @@ export function createLiftButtonsView(scene: Scene): LiftButtonsView {
 		typeof document === 'undefined' && typeof OffscreenCanvas === 'undefined'
 			? null
 			: new DynamicTexture('Lift buttons', { width: CANVAS.w, height: CANVAS.h }, scene, true);
-	if (canvas) material.diffuseTexture = canvas;
+	if (canvas) {
+		// Blank until a lift is ridden, but uploaded now: a canvas texture never uploaded is
+		// never ready, and the loading card waited its whole cap on this one (#3094).
+		canvas.update(true);
+		material.diffuseTexture = canvas;
+	}
 	let painted = '';
 
 	/** Paints the buttons; returns the share of the canvas used, across and down. */
