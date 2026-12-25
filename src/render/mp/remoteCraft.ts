@@ -19,6 +19,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { gearPose, type GearPose, type GearState } from '../../core/gear/gear';
 import type { Pod } from '../../core/gun/casings';
+import type { Vec3 } from '../../core/math';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import type { ParkedCraft, Pose, SeatBody } from '../../core/net/mp/messages';
 import {
@@ -50,6 +51,8 @@ export interface CraftCopy {
 	gear?(pose: GearPose): void;
 	/** Its gun pod as it is posed now (#3007). Absent on a copy whose model has no gun. */
 	pod?(): Pod;
+	/** The right fist's centre as last posed (#3037), or null; absent on a copy with no hand. */
+	grip?(): Vec3 | null;
 	dispose(): void;
 }
 
@@ -94,6 +97,8 @@ export interface RemoteCraft {
 	update(remotes: readonly RemotePlayer[], height?: HeightOver | null): void;
 	/** Seat `id`'s gun pod as last drawn (#3007); null while its Veritech is not drawn with one. */
 	pod(id: number): Pod | null;
+	/** Seat `id`'s right fist as last drawn (#3037); null while no pilot of theirs is. */
+	grip(id: number): Vec3 | null;
 	readonly count: number;
 	dispose(): void;
 }
@@ -238,6 +243,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 			for (const id of [...parkedCopies.keys()]) if (!seen.has(id)) dropParked(id);
 		},
 		pod: (id) => copies.get(id)?.copy.pod?.() ?? null,
+		grip: (id) => copies.get(id)?.copy.grip?.() ?? null,
 		get count() {
 			return copies.size;
 		},

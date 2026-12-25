@@ -6,9 +6,11 @@
  * one list of numbers. The flag also carries a pilot's stance (#2348): 2 more
  * crouched, 4 more in the air, so a crouch or a jump costs no number; and 8
  * more in a car (#2489), whose numbers come next; and 16 more a Battloid whose
- * arms are said (#3006), theirs last.
+ * arms are said (#3006), theirs last. Over those bits, what the pilot holds
+ * (#3037): 32 times its place in `HELD`, so it costs no number either.
  */
 import type { Form } from '../../guardian/mode';
+import type { ItemKind } from '../../hand/hand';
 import { decodeArms, encodeArms } from './arms';
 import type { CarRide, ParkedCraft, PilotStance, SeatBody, Snap } from './messages';
 
@@ -28,6 +30,9 @@ const CAR = 8;
 const ARMS = 16;
 /** The flags a seat can have: parked or not, standing, crouched or in the air (never both), in a car or not; or a Battloid's arms, with none of those. */
 const FLAGS = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, ARMS] as const;
+/** What a pilot holds (#3037), by its index here times `HELD_STEP`, over the flag's bits: an empty hand is 0. */
+const HELD: readonly (ItemKind | undefined)[] = [undefined, 'kit', 'tape', 'beacon'];
+const HELD_STEP = 32;
 /** Numbers a car adds (#2489): its key, the seat, pitch, roll, lift, health, and its state's bits. */
 const PER_CAR = 7;
 const SEATS: readonly CarRide['seat'][] = ['driver', 'passenger'];
@@ -56,7 +61,8 @@ export function encodeSnap(snap: Snap): number[] {
 			(p.parked ? PARKED : 0) +
 				(p.stance ? STANCE_BITS[p.stance] : 0) +
 				(p.car ? CAR : 0) +
-				(p.arms ? ARMS : 0)
+				(p.arms ? ARMS : 0) +
+				HELD.indexOf(p.held) * HELD_STEP
 		);
 		const k = p.parked;
 		if (k)
@@ -106,7 +112,9 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const body = BODIES[b!];
 		const form = FORMS[f!];
 		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
-		if (!(FLAGS as readonly number[]).includes(flag!)) return null;
+		const held = HELD[Math.floor(flag! / HELD_STEP)];
+		if (flag! >= HELD.length * HELD_STEP) return null;
+		if (!(FLAGS as readonly number[]).includes(flag! % HELD_STEP)) return null;
 		const stance: PilotStance | undefined =
 			flag! & STANCE_BITS.crouch ? 'crouch' : flag! & STANCE_BITS.air ? 'air' : undefined;
 		let parked: ParkedCraft | undefined;
@@ -175,6 +183,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				qw: qw!,
 				...(parked && { parked }),
 				...(stance && { stance }),
+				...(held && { held }),
 				...(car && { car }),
 				...(said && { arms: said.arms })
 			}

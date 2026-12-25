@@ -8,6 +8,7 @@
  * where it goes, and a test fails on a field neither names.
  */
 import type { InputIntent } from '../../input/intent';
+import type { ItemKind } from '../../hand/hand';
 import type { FootIntent } from '../../onfoot';
 import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
@@ -243,6 +244,9 @@ const isArms = shaped(
 		threw: ms
 	}
 );
+/** What a pilot can hold (#3037): every kind of item there is. */
+const HELD: Readonly<Record<ItemKind, true>> = { kit: true, tape: true, beacon: true };
+const isHeld = (x: unknown) => typeof x === 'string' && Object.hasOwn(HELD, x);
 export const isPose = shaped(
 	{
 		tick,
@@ -259,7 +263,13 @@ export const isPose = shaped(
 		qz: num,
 		qw: num
 	},
-	{ parked: isParked, stance: (x) => x === 'crouch' || x === 'air', car: isRide, arms: isArms }
+	{
+		parked: isParked,
+		stance: (x) => x === 'crouch' || x === 'air',
+		held: isHeld,
+		car: isRide,
+		arms: isArms
+	}
 ) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 

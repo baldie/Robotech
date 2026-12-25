@@ -65,6 +65,7 @@ import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
 import { fetchRemoteCraft, remoteCraftCopy, type RemoteCraftModel } from './remoteCraftModel';
+import { createRemoteHeld, heldShown } from './remoteHeld';
 import { createRemotePilot, type SeatOf } from './remotePilot';
 
 /** Where the player's name is kept between visits. */
@@ -423,6 +424,8 @@ export function startMpTabs(
 		};
 	}
 	const view = createRemoteSeats(makers);
+	/** What their pilots hold (#3037). */
+	const inHands = createRemoteHeld(scene);
 	const tags = createNameTags(hud);
 	const bubbles = createBubbles();
 	/** The others' guns (#3007): what they fired as of the last draw, and the brass on the street. */
@@ -482,6 +485,10 @@ export function startMpTabs(
 			const all = host?.link.open === false ? [] : remotesAt(nowMs);
 			const remotes = seenRemotes(sight, all);
 			view.update(remotes, height);
+			inHands.frame(
+				heldShown(remotes, (id) => view.grip(id)),
+				eye
+			);
 			spent = rounds.step(remotes).flatMap((r) => {
 				const pod = view.pod(r.id);
 				return pod ? [{ ...r, pod }] : [];

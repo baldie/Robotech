@@ -60,6 +60,7 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 		qz: 0,
 		qw: Math.cos(half),
 		...(m ? { parked: craftOf(m) } : {}),
+		...(p.held ? { held: p.held } : {}),
 		...(car ? { car } : stance === 'stand' ? {} : { stance })
 	};
 }
