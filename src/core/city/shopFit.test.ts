@@ -9,7 +9,16 @@ import {
 	shelfBehind
 } from './shopFit.checks';
 import { itemSize } from './kits';
-import { CUP_SHELF, fitOf, LONG_FIXTURES, SHOP_FITS, shopFitOf, shopFitSeed } from './shopFit';
+import {
+	CUP_SHELF,
+	fitOf,
+	LONG_FIXTURES,
+	planShopFitWithin,
+	SHOP_FITS,
+	shopFitOf,
+	shopFitSeed
+} from './shopFit';
+import { townLayout } from '../earth/town';
 
 const layout = macrossCity(1);
 /** A small, seeded sample: the first shop floors of the city. */
@@ -76,5 +85,41 @@ describe('shop floor fixtures by shop kind (#1218)', () => {
 		const again = interiorFor(layout, inside.id);
 		expect(shopFitOf(again, 0)).toEqual(shopFitOf(inside, 0));
 		expect(shopFitSeed(inside.seed, 0)).not.toBe(shopFitSeed(inside.seed, 1));
+	});
+});
+
+describe('a shop floor laid out a slice at a time (#3162)', () => {
+	const town = townLayout(5);
+	/** A furnished shop of the city, and one of the Earth town, picked over (#2892). */
+	const looted = town.buildings
+		.map((_, id) => interiorFor(town, id))
+		.find((s) => s.abandoned && shopFitOf(s, 0).length > 0)!;
+	const cases = [
+		{ at: layout, inside: shops.find((s) => shopFitOf(s, 0).length > 2)! },
+		{ at: town, inside: looted }
+	];
+
+	it('is the layout made at once, whether it finishes in slices or is finished at once', () => {
+		for (const { at, inside } of cases) {
+			const once = shopFitOf(inside, 0);
+			// One slice a call: a clock that has always run out.
+			const sliced = interiorFor(at, inside.id);
+			let calls = 1;
+			while (!planShopFitWithin(sliced, 0, 0, () => 1)) calls++;
+			expect(calls).toBeGreaterThan(2);
+			expect(shopFitOf(sliced, 0)).toEqual(once);
+
+			// Begun in slices, then asked for whole.
+			const begun = interiorFor(at, inside.id);
+			expect(planShopFitWithin(begun, 0, 0, () => 1)).toBe(false);
+			expect(shopFitOf(begun, 0)).toEqual(once);
+			expect(planShopFitWithin(begun, 0, 0, () => 1)).toBe(true);
+		}
+	});
+
+	it('is done at once on a floor with no shop', () => {
+		const inside = shops[0]!;
+		expect(planShopFitWithin(inside, 1, 0, () => 1)).toBe(true);
+		expect(shopFitOf(inside, 1)).toEqual([]);
 	});
 });

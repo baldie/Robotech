@@ -218,6 +218,18 @@ describe('InstanceSet made again and again (#675)', () => {
 		const eager = new InstanceSet(scene, sources, catalogue, options);
 		eager.replace(floor);
 		eager.updateFixed(eye);
+		// Made one item a call ahead of `replace` (#3162): the same, and `replace` makes nothing.
+		const ahead = new InstanceSet(scene, sources, catalogue, { ...options, lazy: true });
+		const before = scene.meshes.length;
+		expect(ahead.makeNext(floor)).toBe(true);
+		expect(scene.meshes.length).toBe(before + 1);
+		expect(ahead.makeNext(floor)).toBe(true);
+		expect(ahead.makeNext(floor)).toBe(false);
+		expect(drawn(ahead)).toEqual([]);
+		ahead.replace(floor);
+		expect(scene.meshes.length).toBe(before + 2);
+		ahead.updateFixed(eye);
+		expect(drawn(ahead)).toEqual(drawn(eager));
 		// The same pieces, in the same order, in the same places.
 		expect(drawn(lazy)).toEqual(drawn(eager));
 		expect(drawn(lazy)).toHaveLength(2);

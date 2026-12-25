@@ -353,6 +353,14 @@ function* interiorSteps(
 	const offices = furnish && !!options.offices && !dress.length;
 	const pieces =
 		!furnish || offices ? [] : dress.length ? dress : yield* furnishInteriorSteps(inside);
+	// The offices of the floor the eye is on, planned and made in slices too (#3162).
+	const office = offices
+		? officeView(scene, inside, look, options.wrecked, options.standing, day)
+		: null;
+	if (office) {
+		made.push(office);
+		yield* office.prepare();
+	}
 	// The last slice, all at once from here: what is made below is let go of by the view itself.
 	const eye = new Vector3();
 	// The lights' panels as last drawn (#626): rewritten in place when the harm changes them.
@@ -406,9 +414,6 @@ function* interiorSteps(
 			}
 		)
 	);
-	const office = offices
-		? officeView(scene, inside, look, options.wrecked, options.standing, day)
-		: null;
 	const furniture = furnish
 		? (office ?? furnishView(scene, pieces, look, day))
 		: { ready: Promise.resolve(), dispose() {} };
