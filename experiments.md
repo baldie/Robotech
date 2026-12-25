@@ -40,7 +40,7 @@
 | Pools with no instances yet (brass, holes, smoke, some props) are precompiled as plain meshes, so their instanced shaders compile mid-play → ask for the instanced shader | 1 | kept (PR #2957, #2954): compiles after ready `6 -> 2` and `7 -> 2`, cloud time gain small | E22 |
 | A building's room and glass shaders compile on the first building approached (#2955) → compile them behind the biome card | 1 | kept (a builder's PR #2989, checked by Mach): compiles after ready `2 -> 0`, 3 loads | E23 |
 | `stepGuardian` (Guardian, Battloid, and the parked craft while on foot or driving) scans every city box four times a step → plan-only grid | 1 | kept (PR #3000, #2999): step `5.8 -> 2.3 ms` parked, `4.7 -> 1.3 ms` walking | E23 |
-| The craft's merged copies link 8 shaders on the first form change after a city join (#3027): same shader, defines listed in another order because the city's light joined meshes already drawn → list them afresh as the light comes on | 2 | fix in PR #3054 (#3027): links after the key `8 -> 0`, longest frame `239-265 -> 54-102 ms` | E24 |
+| The craft's merged copies link 8 shaders on the first form change after a city join (#3027): same shader, defines listed in another order because the city's light joined meshes already drawn → list them afresh as the light comes on | 2 | kept (PR #3054, #3027): links after the key `8 -> 0`, longest frame `239-265 -> 54-102 ms` | E24 |
 
 ## Experiments
 
@@ -645,3 +645,8 @@
 - **Not measured:** Firefox, any real GPU, a second player in the world.
 - **Rollback:** revert #3054.
 - **Next action:** confirm the merge, then the join's first 5 s (the lead above).
+
+### E24 update — kept, merged
+
+- PR #3054 merged as `3f1f1b5a` (2026-12-25T01:04:53Z); every `ci` and `visual` check green with no baseline change.
+- **Still open:** David's own retest in Firefox (#3027).
