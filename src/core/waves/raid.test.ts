@@ -83,6 +83,14 @@ describe('raids (#834): where a wave lands', () => {
 		}
 	});
 
+	it('keeps that far from every player, not the first alone (#3031)', () => {
+		const all = [player, { x: 700, y: 0, z: 200 }, { x: -600, y: 0, z: -150 }];
+		for (let seed = 1; seed <= 30; seed++) {
+			const [lead] = pickLanding(world, hole.hole, all, [], seed, 1, 3, 200);
+			for (const p of all) expect(flat(lead!, p)).toBeGreaterThanOrEqual(RAID.player);
+		}
+	});
+
 	it('moves from run to run', () => {
 		const spots = new Set(
 			Array.from({ length: 12 }, (_, s) => {

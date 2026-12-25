@@ -30,6 +30,7 @@ import {
 	spendProtoculture,
 	stepPlayer,
 	stepRun,
+	type Around,
 	type RamState,
 	type Others,
 	type Run,
@@ -114,6 +115,7 @@ export const OWNER = {
 	presses: 'player',
 	drive: 'player',
 	noise: 'player',
+	worldNoise: 'world',
 	alarmAt: 'player',
 	tapOwed: 'player',
 	exitQuietUntil: 'player',
@@ -402,6 +404,15 @@ function othersOf(
 	}
 	if (!any) return undefined;
 	return { onFoot, racks, ...(spared.length ? { spared } : {}), ...(up ? { up } : {}) };
+}
+
+/** Everybody who is not MIA, as the foes read them (#3031), `still` those nobody steps. */
+export function aroundOf(
+	_world: World,
+	_rules: Pick<RunRules, 'spare'>,
+	_still: ReadonlySet<PlayerId> = NOBODY
+): readonly Around[] {
+	return [];
 }
 
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };

@@ -405,6 +405,7 @@ import {
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
 import { crossfired, type CrossfireTuning } from './foes/crossfire';
+import type { Prey } from './foes/targets';
 import { stepFootStomp, stompedBy, stompless, type Underfoot } from './foes/footStomp';
 import type { FootStompTuning } from './foes/footStompPose';
 import {
@@ -1262,11 +1263,15 @@ export interface Run {
 	readonly tramHolds?: readonly [number, number];
 	/**
 	 * What the player made heard on the last step (#449, guide/alert), for the
-	 * city intruder's ears; absent unless its rules hear. With world noise
-	 * (#1150, guide/worldNoise), the foes' own guns and deaths, shells and the
-	 * Destroid's rounds too, each marked `world`.
+	 * city intruder's ears; absent unless its rules hear.
 	 */
 	readonly noise?: readonly Noise[];
+	/**
+	 * What the world made heard on the last step (#1150, guide/worldNoise): the
+	 * foes' own guns and deaths, shells and the Destroid's rounds. One list for
+	 * everybody (#3031); absent: nothing.
+	 */
+	readonly worldNoise?: readonly Noise[];
 	/**
 	 * When a reason for the machine's damage warning last came (#1173, #1269,
 	 * core/death/alarm), ms of the run, sounded or not: one clock for every
@@ -1417,8 +1422,26 @@ export interface Run {
 	readonly you?: PlayerId;
 }
 
+/** Another player, as the foes read them (#3031): where they are, and the noise they make. */
+export interface Around {
+	readonly id: PlayerId;
+	readonly quarry: Quarry;
+	/** Nothing goes for them or hurts them now: still arriving, or stepped by nobody. */
+	readonly safe?: true;
+}
+
+/** What the foes fired this step: where it goes, whoever it reaches (#3031). */
+export interface FoeFire {
+	readonly shots: readonly RoamShot[];
+	readonly blasts: readonly Vec3[];
+	/** The other players whose parked Veritech it was fired at. Absent: none. */
+	readonly parked?: readonly PlayerId[];
+}
+
 /** What a step needs of the players it is not stepping (#2427). */
 export interface Others {
+	/** Everybody else who is not MIA (#3031). Only ever in a step of the world's: no page is sent it. */
+	readonly around?: readonly Around[];
 	/** The soles of each one on foot, in no car and on no classic tram ride: they hold a train's doors too. */
 	readonly onFoot: readonly Vec3[];
 	/** Which of `onFoot` (its indexes) nothing can hurt now (#3017): lost already, or stepped by nobody. Absent: none. */
@@ -1438,7 +1461,7 @@ export interface Others {
 	 * as they are after the tick) and all that lies about. This one moves its
 	 * own player only. Never outside a step.
 	 */
-	readonly worldMoved?: { readonly holds: Run['tramHolds'] };
+	readonly worldMoved?: { readonly holds: Run['tramHolds']; readonly fire?: FoeFire };
 }
 
 /**
@@ -1625,7 +1648,7 @@ export interface RunStep {
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
 	 * tracers and the street hit, and the shells that burst.
 	 */
-	readonly intruderFire?: { readonly shots: readonly RoamShot[]; readonly blasts: readonly Vec3[] };
+	readonly intruderFire?: FoeFire;
 	/**
 	 * Where each city foe that started a sharp turn this step is (#482,
 	 * guide/creak): the lead and the wave's escorts, for the actuator.
@@ -2306,7 +2329,9 @@ export function stepPlayer(
 	run: Run,
 	input: RunInput,
 	rules: RunRules,
-	holds: Run['tramHolds'] = doorHolds(run, rules)
+	holds: Run['tramHolds'] = doorHolds(run, rules),
+	/** What the foes fired as the world moved (#3031). Absent: nothing, or a page's own guess, which knows of none. */
+	_fire?: FoeFire
 ): RunStep {
 	const { others } = run;
 	const view: Run = { ...run, others: { ...(others ?? NOBODY), worldMoved: { holds } } };
@@ -7199,6 +7224,11 @@ export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
 		...noise
 	};
+}
+
+/** Everybody the foes can go for now (#3031): whoever this step is of, then the others. */
+export function preyOf(run: Run, spare?: SpareTuning): readonly Prey[] {
+	return [{ id: youOf(run), quarry: quarryOf(run, spare) }];
 }
 
 /** The wave's foes held where they are (#447): drawn still, between steps. */

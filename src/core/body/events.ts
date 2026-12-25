@@ -67,6 +67,8 @@ export interface DownEvent extends Base {
 export interface AlertEvent extends Base {
 	readonly kind: 'alert';
 	readonly level: Exclude<Awareness, 'unaware'>;
+	/** The player it heard or spotted (#3031). Absent: the one there is. */
+	readonly player?: PlayerId;
 }
 
 /**
@@ -87,6 +89,8 @@ export interface LockEvent extends Base {
 	readonly kind: 'lock';
 	/** Where its target was as it locked. */
 	readonly on: Vec3;
+	/** The player it locked on to (#3031). Absent: the one there is. */
+	readonly player?: PlayerId;
 }
 
 /** The boss's swarm salvo left this step (#1395): it backs away and up as it ripples out. */
