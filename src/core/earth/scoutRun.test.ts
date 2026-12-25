@@ -123,8 +123,11 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 	// The mesa's front corners are cut off (#3120): bare sand, which a pilot can stand on.
 	it.each([
 		{ x: -708, z: -56, from: { x: -672, z: -76 } },
-		{ x: -708, z: 47, from: { x: -672, z: 65 } }
-	])('reaches a pilot stood by the mesa’s corner at ($x, $z)', ({ x, z, from }) => {
+		{ x: -708, z: 47, from: { x: -672, z: 65 } },
+		// ...and in the notch where a rib meets the rock, on the front and on the side.
+		{ x: -698, z: 16, from: { x: -672, z: 16 } },
+		{ x: -741, z: -55, from: { x: -741, z: -85 } }
+	])('reaches a pilot stood by the mesa at ($x, $z)', ({ x, z, from }) => {
 		const placed = placePilot(begin(), rules, { x, y: 0, z }, 0);
 		const heading = Math.atan2(x - from.x, z - from.z);
 		const run: Run = { ...placed, scouts: [scoutAt(world, from, heading)] };

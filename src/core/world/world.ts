@@ -29,6 +29,12 @@ export interface WorldBox {
 	readonly garage?: number;
 	/** One of the rocks that shut the way into the Earth town (#2905, core/earth/mesa). */
 	readonly rock?: true;
+	/**
+	 * What of the ground it takes up, anticlockwise from above (z up the page),
+	 * where that is not its rect (#3120, core/earth/openGround): the pieces of one
+	 * rock share one.
+	 */
+	readonly plan?: readonly { readonly x: number; readonly z: number }[];
 }
 
 export interface World {
