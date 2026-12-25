@@ -111,6 +111,29 @@ with `-I`), then cut it down in Blender, never running the file's own scripts:
 `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/torrak.py -- assets/private/orange_mecha assets/private/orange_mecha/torrak.glb`,
 then `npx tsx tools/assets/bake-one-kit.ts torrak`.
 
+## The Cyclone and its rider (#3068)
+
+**CC-BY-4.0** (danyelon, Superhive; credited in `CREDITS.md`). The download is
+big (about 400 MB unpacked), so it stays here and in the backup; the slimmed-down
+`assets/source/cyclone/cyclone.glb` and `assets/source/cyclone-rider/rider.glb`
+are committed and are what `npm run assets` bakes.
+
+| Models | Folder | Zip | Source |
+|---|---|---|---|
+| `cyclone`, `cyclone-rider` | `assets/private/cyclone_vr052/` | `Robotech Veritech Cyclone VR-052 PBR.zip` | https://superhivemarket.com/products/robotech-veritech-cyclone-vr-052-battler--real-time-3d-model |
+
+To make the two GLBs again:
+
+1. Unzip a copy into the folder (Python `zipfile`, run with `-I`).
+2. Copy `Anim/transform.fbx` and its textures into an empty folder and convert
+   it with FBX2glTF (npm `fbx2gltf@0.9.7-p1`):
+   `FBX2glTF --binary --long-indices auto --compute-normals never --input transform.fbx --output anim`.
+   Blender's own FBX importers crash on it or lose the rider's scale.
+3. With Blender 5.3, never running a file's own scripts:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/cyclone.py -- <anim.glb> <textures folder> <out folder>`,
+   then copy `cyclone.glb` and `rider.glb` into their source folders.
+4. `npm run assets`, then `npm run assets:verify`.
+
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
 | Model | Folder | Source |
