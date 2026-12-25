@@ -362,6 +362,21 @@ export function clear(o: Occluders, from: Vec3, to: Vec3, use: Use, options?: Ra
 }
 
 /**
+ * Whether `p` is inside something `use` stops on (a street-height point under
+ * a building, say): nothing outside that box can see it, wherever it looks from. On its surface,
+ * or in the air of a cut corner (#2111), is not inside: that can be seen.
+ */
+export function inside(o: Occluders, p: Vec3, use: Use): boolean {
+	const mask = o.masks[use];
+	const within = (k: number) => {
+		const e = o.world.boxes[k]!;
+		if (!stops(mask, e.layers) || isGone(o.world, e)) return false;
+		return pushOut([e.box], p, 0) !== null;
+	};
+	return o.wide.some(within) || (o.grid.get(key(cellOf(p.x), cellOf(p.z)))?.some(within) ?? false);
+}
+
+/**
  * The cells the plan line from `from` along `dir` for `max` crosses, in order
  * (Amanatides & Woo); `visit` gets each with the distances it enters and leaves
  * it at, and stops the walk by returning false.
