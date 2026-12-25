@@ -36,6 +36,12 @@ export interface Locale {
 	 * never a downtown or a shopping street (core/city/streets, core/city/roadMarks). Absent: no.
 	 */
 	readonly smallTown?: true;
+	/**
+	 * Left for years (#2893): its cars are dead where they stopped, most of its
+	 * street things are down or gone (core/earth/leftStreets), its road is
+	 * broken and its paint worn away (render/city/oldRoad). Absent: no.
+	 */
+	readonly abandoned?: true;
 }
 
 /** The SDF-1's hold: every city's place unless its layout names another. */

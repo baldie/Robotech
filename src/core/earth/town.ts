@@ -26,6 +26,7 @@ import {
 import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
+import { LEFT } from './leftStreets';
 
 /** The ground reaches this far from the town's middle each way (m); the town keeps to the middle third. */
 const REACH = 600;
@@ -40,7 +41,8 @@ export const EARTH_TOWN: Locale = {
 	// Over a three-storey roof and the tank on it.
 	castTop: 30,
 	shell: false,
-	smallTown: true
+	smallTown: true,
+	abandoned: true
 };
 
 export const TOWN = {
@@ -163,7 +165,14 @@ function housesOf(rnd: Rnd, streets: readonly [Street, ...Street[]]): Building[]
 }
 
 /** What was left in the streets and yards: a dead lamp here and there, a few cars, some trees. */
-function propsOf(rnd: Rnd, streets: readonly Street[], houses: readonly Building[]): Prop[] {
+function propsOf(
+	seed: number,
+	rnd: Rnd,
+	streets: readonly Street[],
+	houses: readonly Building[]
+): Prop[] {
+	// Which cars are still there (#2893): a stream of its own, so nothing else moves.
+	const kept = seeded((seed ^ 0x28930c) >>> 0);
 	const out: Prop[] = [];
 	const roads = streets.map(roadOf);
 	const on = (s: Street, along: number, across: number) =>
@@ -192,6 +201,7 @@ function propsOf(rnd: Rnd, streets: readonly Street[], houses: readonly Building
 					color: 9
 				});
 		}
+		const cars: Prop[] = [];
 		for (let a = s.from + range(rnd, 15, 60); a < s.to - 12; a += range(rnd, 60, 130)) {
 			const lane = side();
 			const p = on(s, a, lane * (s.width / 4));
@@ -200,8 +210,10 @@ function propsOf(rnd: Rnd, streets: readonly Street[], houses: readonly Building
 			// Left askew, facing the way its lane runs.
 			const yaw = along + (lane > 0 ? 0 : Math.PI) + range(rnd, -0.2, 0.2);
 			if (clear(p, s, 3))
-				out.push({ kind, ...p, y: 0, yaw, size: 1, height: 2, color: pick(rnd, COLOURS) });
+				cars.push({ kind, ...p, y: 0, yaw, size: 1, height: 2, color: pick(rnd, COLOURS) });
 		}
+		for (let n = s === streets[0] ? LEFT.mainCars : 1; n > 0 && cars.length; n--)
+			out.push(...cars.splice(Math.floor(kept() * cars.length), 1));
 	}
 	for (let k = 0; k < 60; k++) {
 		const p = {
@@ -229,7 +241,7 @@ export function townLayout(seed: number): CityLayout {
 		streets,
 		buildings,
 		open: [],
-		props: [...roofs, ...propsOf(rnd, streets, buildings)],
+		props: [...roofs, ...propsOf(seed, rnd, streets, buildings)],
 		bridges: [],
 		signs: [],
 		// The type wants one; the locale says there is none, and nothing draws it.

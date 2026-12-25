@@ -34,6 +34,7 @@ import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 import { WARM_GLSL, WARM_HAZE, WARM_WINDOWS } from './cityLights';
+import { OLD_ROAD_DECL, OLD_ROAD_READ, OLD_ROAD_SHADE } from './oldRoad';
 import { ROUGH_DECL, ROUGH_READ, ROUGH_SHADE } from './roughness';
 
 /** GLSL float literal. */
@@ -408,6 +409,12 @@ ${STOP_WORD_GLSL}
 			albedo = mix(road, vColor, ink);
 		}`;
 
+/** Where no map says what the sun reaches (the rooms, #2890): its warmth on the faces turned to it, half its shade's cool on the rest. */
+const LOW_SUN = /* glsl */ `
+#ifdef LOW_SUN
+		color *= mix(sunShade, sunTone, 0.5 + 0.5 * clamp(k, 0.0, 1.0));
+#endif`;
+
 /** The shopfronts' pale sea-glass, shared with the panes seen from the street (#650, interiorView). */
 export const SHOP_GLASS = [0.42, 0.62, 0.66] as const;
 
@@ -444,7 +451,7 @@ uniform float clock;
 uniform vec4 shipHit;
 ${ATMOS_DECL}
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
-uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
+uniform sampler2D asphalt;${OLD_ROAD_DECL}${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
 #ifdef SEE
 // Every building inside (#629): the plan of the lots whose insides are drawn
 // (core/city/seeMask), its corner (x, z) and 1 / its size in metres. A window
@@ -453,6 +460,15 @@ uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full'
 uniform sampler2D seeMask;
 uniform vec4 seeRect;
 #endif
+${
+	mode === 'full'
+		? ''
+		: `
+#ifdef LOW_SUN
+uniform vec3 sunTone;
+uniform vec3 sunShade;
+#endif`
+}
 #ifdef HOLE
 // Open street doors (#222, #410), cut out of the facade near the pilot, up to
 // HOLES of them: xyz a door's centre, w its hf width (0, an unused slot);
@@ -545,6 +561,7 @@ void main() {
 	float wear = texture2D(asphalt, vPos.xz / ${f(ASPHALT_WEAR)} + vec2(0.37, 0.61)).g;
 	float broad = texture2D(asphalt, vPos.xz / ${f(ASPHALT_BROAD)} + vec2(0.71, 0.13)).b;
 ${ROUGH_READ}
+${OLD_ROAD_READ}
 
 	// A double-height lobby's two storeys (#633): its own tall panes, not the facade's windows.
 	bool lobbyGlass = wall && tallLobby && !shops && ${lobbyGate()};
@@ -619,6 +636,7 @@ ${ROUGH_READ}
 	if (pattern > 8.5 && pattern < 9.5) {
 		// Plain asphalt (#331): the flat grey, a few percent of grain, wear and broad drift.
 		albedo *= 1.0 + 0.16 * (grain - 0.5) + 0.5 * (wear - 0.5) + 0.5 * (broad - 0.5);
+${OLD_ROAD_SHADE}
 	} else if (pattern > 9.5 && pattern < 10.5) {
 		float lines = max(pulse(vPos.x, 0.0, 0.08, 2.0, fwidth(vPos.x)), pulse(vPos.z, 0.0, 0.08, 2.0, fwidth(vPos.z)));
 		albedo *= 1.0 - 0.12 * lines;
@@ -705,7 +723,7 @@ ${
 		if (cov > 0.5) lit = coverLit(n);
 #endif
 		color *= lit;`
-}
+}${mode === 'full' ? '' : LOW_SUN}
 	}
 ${ROUGH_SHADE}
 #ifdef GLINTS

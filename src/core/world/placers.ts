@@ -915,6 +915,10 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	// The Earth town's streets (#2893): the city's own placements, most taken away and the rest tipped
+	// over; a light lying down is held clear of everything else there.
+	'earth/leftStreets.ts#leftCar': 'earth/leftStreets.test.ts',
+	'earth/leftStreets.ts#leftStreets': 'earth/leftStreets.test.ts',
 	// The space chase's kit dressing (#1023): drawn only, in space, the torn hull round the breach, and
 	// the hardware on the Prometheus's deck (#2457), clear of the launch lane; each held by its own test.
 	'deckGear.ts#deckGear': 'deckGear.test.ts',

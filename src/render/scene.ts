@@ -55,6 +55,8 @@ import { pickFilmPass } from '../core/city/pick';
 import { createFilmPass } from './city/filmPass';
 import { pickCityLights } from './city/cityLights';
 import { cityLookOf, setCityAir } from './city/haze';
+import { TOWN_LIGHT } from './city/townLight';
+import { createDaySky } from './sky/daySky';
 import { pickBurner } from '../core/exhaust/plume';
 import type { Jet } from '../core/exhaust/scorch';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
@@ -342,7 +344,9 @@ export async function createScene(
 	// The city's air (#2441; `?cityair=off` for none): its haze, before anything takes it; its film below.
 	const cityAir = pickCityAir(search, lowPower);
 	// Nobody lives in the Earth town (#2889): no window, lamp or shop is lit.
-	setCityAir(scene, cityAir, biome === 'earth' ? null : pickCityLights(search, lowPower));
+	// It has a sun and an air of its own (#2890).
+	if (biome === 'earth') setCityAir(scene, cityAir, null, TOWN_LIGHT);
+	else setCityAir(scene, cityAir, pickCityLights(search, lowPower));
 	// Every Veritech in cel bands (#2839), other players' too; `?craftcel=off` for the smooth paint.
 	setCraftCel(scene, pickCraftCel(search));
 	const fighter = new TransformNode('Flight pivot', scene);
@@ -428,11 +432,14 @@ export async function createScene(
 			})
 		: null;
 	// Bake the sky while the models download: it is synchronous main-thread work.
-	// Over Earth (#2889) there is no space: no stars, battle or planet, and a plain sky in the
-	// haze's own colour until it has one (#2890).
+	// Over Earth (#2889) there is no space: no stars, battle or planet, but a
+	// sky with a low sun (#2890), cleared to the haze it meets the ground in.
 	const outside = biome === 'earth';
-	if (outside) scene.clearColor = new Color4(...cityLookOf(scene).haze, 1);
-	else createStars(scene);
+	if (outside) {
+		const { key, haze } = cityLookOf(scene);
+		scene.clearColor = new Color4(...haze, 1);
+		createDaySky(scene, key, haze);
+	} else createStars(scene);
 	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
 	// swap in when the flagship arrives. The first frame never waits for them.
 	const battle = outside
