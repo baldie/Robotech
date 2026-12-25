@@ -651,7 +651,9 @@ export function stepLate(
  * `world` with its countdown ended if every player has said Ready in it
  * (#1688), as one press ends it for a player alone. A `still` one, whose page
  * is gone, holds nobody up. One who is MIA does: between waves they are back
- * within seconds, and the store is theirs to use too.
+ * within seconds, and the store is theirs to use too. So does one who waits
+ * (#3042): from here a stall of a tick and a frozen page look alike, the room
+ * frees a silent seat in 30 s, and the countdown runs out by itself meanwhile.
  */
 function allReady(world: World, rules: RunRules, still: ReadonlySet<PlayerId>): World {
 	const { waves } = world;
