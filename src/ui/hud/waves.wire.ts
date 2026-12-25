@@ -28,6 +28,10 @@ export interface WavesWireDeps {
 	readonly device: () => InputDevice;
 	readonly retryDue: () => boolean;
 	readonly again: () => void;
+	/** The next biome's name (#2907), or null: its button stays hidden. */
+	readonly nextBiome: () => string | null;
+	/** On to it. */
+	readonly onward: () => void;
 	readonly act: (act: RunAct) => void;
 	readonly refocus: () => void;
 	readonly input: {

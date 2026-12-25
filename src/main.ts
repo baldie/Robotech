@@ -2248,6 +2248,8 @@ const waves = wireWaves({
 	device: hudDevice,
 	retryDue,
 	again: () => reset(true),
+	nextBiome: () => null,
+	onward: () => {},
 	act: actOn,
 	refocus: () => canvas.focus({ preventScroll: true }),
 	input

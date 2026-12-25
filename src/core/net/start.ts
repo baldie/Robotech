@@ -17,6 +17,7 @@ import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
 import { CUT_SHOTS, type CutShot } from '../beacon/cutscene';
 import { tramPose, type TramPoseKind } from '../city/tramPose';
 import { placeFoes, SHOT_GRAB_MAX } from '../body/placeFoes';
+import type { Carried } from '../continue/continue';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
 import { heightAbove } from '../gear/gear';
@@ -240,6 +241,8 @@ export interface RunStart {
 	readonly draw?: number;
 	/** The ammo carried in from the run before (#2611, `handoffStart`). Absent: the base bars. */
 	readonly meters?: Meters;
+	/** The score carried on from the level before (#2907, core/continue). Absent: none. */
+	readonly carried?: Carried;
 }
 
 /**
