@@ -678,7 +678,7 @@ const bossZoom = pickBossZoom(search);
 const useScheme = pickUseKey(search);
 setUseKeyScheme(useScheme);
 document.body.dataset['usekey'] = useScheme;
-// The meters panel's background (#2844); `?meterbg=translucent|invisible`, `view`.
+// The meters panel's background (#2844): see-through; `?meterbg=black`, `view`.
 document.body.dataset['meterbg'] = pickMeterBg(search);
 // Input prompts (#1480, #1593 C): every press a round chip with its word on a plate, on
 // keyboard, pad and touch. `?usekey=old` keeps its own old look.
@@ -947,11 +947,11 @@ const game = await createScene(engine, overlay?.progress, {
 // chunk. The Multiplayer tracer toggle that also used it was deleted (#1880 A, #1898).
 let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
 /**
- * The chat field and log (#2239, `mpchat`), once a world is joined; null in
+ * The chat field and log (#2239), once a world is joined; null in
  * single player. While its field is open the page's hands are hushed.
  */
 let mpChat: import('./ui/mp/chat').ChatPanel | null = null;
-/** The roster in the pause menu (#2241, `mpchat`): everyone in the world, and Mute. Null in single player. */
+/** The roster in the pause menu (#2241): everyone in the world, and Mute. Null in single player. */
 let mpRoster: import('./ui/mp/roster').RosterPanel | null = null;
 /** The pause menu's roster section (index.html), hidden until a world mounts it. */
 const rosterSection = () => document.querySelector<HTMLElement>('#mp-roster');
@@ -4112,9 +4112,9 @@ let armFired = false;
 const headLookOn = pickHeadLook(search);
 /** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with the toggle off. */
 let wingSweep: number | null = pickWingSweep(search) ? 0 : null;
-/** The crouch before the catapult (#2980): `view`, off by default. */
+/** The crouch before the catapult (#2980; `?crouch=off`): `view`. */
 const catapultCrouch = pickCatapultCrouch(search);
-/** The feet as the stick has them (#2979), as drawn; null with the toggle off. */
+/** The feet as the stick has them (#2979), as drawn; null with `?feetsteer=off`. */
 let feetSteer = pickFeetSteer(search) ? FEET_LEVEL : null;
 /**
  * The point under the reticle at `at` (-1..1, y down), in the world (#2603):

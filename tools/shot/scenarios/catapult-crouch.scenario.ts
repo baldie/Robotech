@@ -8,11 +8,11 @@ export const order = 1510;
 const GO: Step[] = [{ frame: 5, press: ['Space'] }];
 const SIDE = 'craft,17,~90,1,-0.6';
 
-/** The crouch before the catapult (#2980, Options > Experimental). */
+/** The crouch before the catapult (#2980, standard since #3020; `?crouch=off`). */
 export default {
 	'crouch-off': {
-		about: 'Catapult crouch (#2980) off, as today: the Fighter level just before the throw',
-		query: '',
+		about: 'Catapult crouch (#2980) off (`?crouch=off`): the Fighter level just before the throw',
+		query: 'crouch=off',
 		steps: GO,
 		frameMs: 48,
 		frame: 85,
@@ -21,7 +21,7 @@ export default {
 	'crouch-held': {
 		about:
 			'Catapult crouch (#2980): the nose down just before the throw, all three tyres on the deck',
-		query: 'crouch=on',
+		query: '',
 		steps: GO,
 		frameMs: 48,
 		frame: 85,
@@ -29,7 +29,7 @@ export default {
 	},
 	'crouch-spring': {
 		about: 'Catapult crouch (#2980): the nose past level for a moment as the catapult fires',
-		query: 'crouch=on',
+		query: '',
 		steps: GO,
 		frameMs: 48,
 		frame: 91,
@@ -39,8 +39,8 @@ export default {
 	},
 	'crouch-seat-off': {
 		about:
-			'Catapult crouch (#2980) off, as today, from the game’s own eye, 3.2 s into the deck move',
-		query: '',
+			'Catapult crouch (#2980) off (`?crouch=off`), from the game’s own eye, 3.2 s into the deck move',
+		query: 'crouch=off',
 		steps: GO,
 		frameMs: 48,
 		frame: 72
@@ -48,7 +48,7 @@ export default {
 	'crouch-seat': {
 		about:
 			'Catapult crouch (#2980), the nose down, from the game’s own eye, 3.2 s into the deck move',
-		query: 'crouch=on',
+		query: '',
 		steps: GO,
 		frameMs: 48,
 		frame: 72
