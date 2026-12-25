@@ -61,6 +61,7 @@ import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
 import { roofCar } from './roofCar';
 import { leftCrates } from '../earth/crates';
+import { yardStores } from '../earth/mesa';
 import { leftCar, leftStreets } from '../earth/leftStreets';
 
 export interface Placement {
@@ -612,7 +613,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	if (!localeOf(layout).abandoned) return lifted;
 	const left = leftStreets(layout, lifted);
 	// The crates by the houses (#2896): last, so nothing above moves.
-	return [...left, ...leftCrates(layout, left)];
+	// ...and what stands in the yard before the way in (#2905).
+	return [...left, ...leftCrates(layout, left), ...(layout.mesa?.yard ? yardStores() : [])];
 }
 
 /**

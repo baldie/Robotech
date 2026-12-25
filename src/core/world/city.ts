@@ -21,6 +21,7 @@ import {
 	carveBoxes
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
+import { mesaBoxes, yardEdges } from '../earth/mesaWorld';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
 	passageAir,
@@ -234,6 +235,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// Each depot's comms mast (#1699): built, so the craft, the rounds and the pilot all meet
 	// it; its depot's, so it goes when the depot falls (core/city/fittings, ruin sinkBoxes).
 	if (masts) for (const e of mastEntries(layout)) out.push(e);
+	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
+	if (layout.mesa) out.push(...mesaBoxes(layout.mesa));
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
 	// its largest piece stays the floor, so the slabs stay last (core/city/biome colliderOver).
 	const [floor, ...rest] = placeSlabs(layout);
@@ -257,6 +260,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
 	for (const b of openEdges(layout)) out.push({ box: b, layers: LAYER.DRESSING });
+	if (layout.mesa?.yard) out.push(...yardEdges());
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
 	return {

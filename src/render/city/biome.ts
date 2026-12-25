@@ -18,6 +18,7 @@ import {
 } from '../../core/net/cityRules';
 import { drivablePlacements } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
+import { createMesaView, type MesaView } from './mesaView';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -279,6 +280,8 @@ export interface CityBiome {
 	 * `?breakables=off` (a parked car is then a box nothing takes off the street).
 	 */
 	readonly drive: DriveView | null;
+	/** The mesa on the way into the Earth town (#2905); null elsewhere. */
+	readonly mesa: MesaView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
@@ -714,6 +717,7 @@ export function loadCityBiome(
 					cyclone
 				})
 			: null;
+	const mesa = createMesaView(scene, layout.mesa, look);
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
 	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
@@ -738,6 +742,7 @@ export function loadCityBiome(
 			...(carFires?.meshes ?? []),
 			// The driven car's tailpipe (#1334).
 			...(drive?.meshes ?? []),
+			...(mesa?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
 			...(ruinInside?.meshes ?? []),
@@ -816,6 +821,7 @@ export function loadCityBiome(
 		ruinInside,
 		acUnits,
 		drive,
+		mesa,
 		relief,
 		roofPlant: plantView,
 		ceilingDust,

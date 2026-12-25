@@ -26,6 +26,7 @@ import { localeOf } from '../world/locale';
 import { view } from '../world/world';
 import { checkTown } from './town.checks';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
+import { mesaBoxes } from './mesaWorld';
 
 const SEARCH = '?biome=earth&cityseed=5';
 const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false });
@@ -78,7 +79,9 @@ describe('the Earth town (#2889)', () => {
 			expect(b.depot ?? b.prefab ?? b.whiteDragon, 'depot, pre-built or landmark').toBeUndefined();
 		// No wall, ceiling or dressing of a hold: one floor, and what rises from it (land.test.ts).
 		expect(world.biome).toBe('earth');
-		expect(view(world, LAYER.STRUCTURE | LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);
+		// Nothing built but the mesa on the way in, and the rocks that shut it (#2905).
+		const built = view(world, LAYER.STRUCTURE | LAYER.HOLD_DRESS | LAYER.DECK);
+		expect(built).toEqual(mesaBoxes({ yard: false }).map((e) => e.box));
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);
 		// Nobody fled it, guards it or breaks into it.
 		expect(sim.evacuation).toEqual({ smokes: [], cars: [], things: [], debris: [] });

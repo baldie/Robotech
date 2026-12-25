@@ -24,6 +24,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { RINGS } from '../../core/earth/land';
+import { atYard, YARD, YARD_MIDDLE } from '../../core/earth/mesa';
 import { pickStorm, STORM, stormDepth, stormWind } from '../../core/earth/storm';
 import { cityLookOf } from '../city/haze';
 import { hazePluginOf } from '../city/hazePlugin';
@@ -263,6 +264,22 @@ export function createStormView(scene: Scene, lowPower: boolean, search = ''): S
 	noShadow([veil], 'vfx');
 	veil.setEnabled(false);
 
+	/** Stood round the yard beyond the mesa (#2905) for an eye that is there: the same ring, smaller and nearer. */
+	let round: 'town' | 'yard' = 'town';
+	const stand = (where: typeof round) => {
+		if (where === round) return;
+		round = where;
+		const k = where === 'yard' ? YARD.storm / STORM.wall : 1;
+		wall.unfreezeWorldMatrix();
+		wall.scaling.set(k, where === 'yard' ? 0.42 : 1, k);
+		wall.position.set(
+			where === 'yard' ? YARD_MIDDLE.x : 0,
+			0,
+			where === 'yard' ? YARD_MIDDLE.z : 0
+		);
+		wall.freezeWorldMatrix();
+	};
+
 	const haze = new Vector3(...look.haze);
 	const range = new Vector3(...look.hazeRange);
 	const sky = new Vector4(...DUST.thick, 0);
@@ -299,6 +316,7 @@ export function createStormView(scene: Scene, lowPower: boolean, search = ''): S
 			seconds += Math.min(dtMs, 250) / 1000;
 			wallMat.setFloat('clock', seconds);
 			const camera = scene.activeCamera;
+			stand(atYard(eye.x, eye.z) ? 'yard' : 'town');
 			at.set(eye.x, camera ? camera.globalPosition.y : 0, eye.z);
 			wallMat.setVector3('eye', at);
 			const now = stormAir(eye.x, eye.z, look.hazeRange);

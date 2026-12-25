@@ -25,6 +25,8 @@ export interface WorldBox {
 	readonly placement?: Placement;
 	/** A car of the evacuation's jams (#336), not the layout's own. */
 	readonly jam?: boolean;
+	/** One of the rocks that shut the way into the Earth town (#2905, core/earth/mesa). */
+	readonly rock?: true;
 }
 
 export interface World {

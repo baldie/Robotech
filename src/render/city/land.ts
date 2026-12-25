@@ -18,6 +18,7 @@ import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
+import { YARD, YARD_MIDDLE } from '../../core/earth/mesa';
 import { STORM } from '../../core/earth/storm';
 import { rotateVector, type Vec3 } from '../../core/math';
 import { DUST } from '../sky/stormAir';
@@ -93,7 +94,12 @@ export const LAND_SHADE = /* glsl */ `
 /** The sandstorm's foot (#2899, sky/storm): the sand runs into its dust, over all else, with no line. */
 export const STORM_FOOT = /* glsl */ `
 #ifdef LAND
-	color = mix(color, ${vec3Of(DUST.thick)}, smoothstep(${f(STORM.from + 40)}, ${f(STORM.wall - 10)}, ${OUTWARDS}));
+	float dusty = smoothstep(${f(STORM.from + 40)}, ${f(STORM.wall - 10)}, ${OUTWARDS});
+	// From the yard beyond the mesa (#2905), which has the storm all round it, by how far off that is.
+	vec2 yard = vec2(${f(YARD_MIDDLE.x)}, ${f(YARD_MIDDLE.z)});
+	if (distance(eye.xz, yard) < 140.0)
+		dusty = smoothstep(${f(YARD.storm * 0.55)}, ${f(YARD.storm - 6)}, distance(vPos.xz, yard));
+	color = mix(color, ${vec3Of(DUST.thick)}, dusty);
 #endif`;
 
 /** Read outside any branch, for its derivatives: the wall's metres, along it and up. */

@@ -30,6 +30,7 @@ import * as driveCode from '../drive';
 import type { ParkedCar } from '../drive';
 import { pickStorm, STORM_CODE } from '../earth/storm';
 import { CELLS, cellSpots } from '../earth/cells';
+import { MESA_CODE, standRocks } from '../earth/mesaStep';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf, standBoxes } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
@@ -321,6 +322,12 @@ export function buildCityRules(
 				windows: housePanes(sim),
 				scouts: scoutRules(sim, search),
 				storm: pickStorm(search) ? STORM_CODE : null,
+				// The way in (#2905): open for a run that starts beyond it, else shut long ago.
+				mesa: {
+					code: MESA_CODE,
+					open: !!sim.layout.mesa?.yard,
+					stand: standRocks(sim.world.boxes)
+				},
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,

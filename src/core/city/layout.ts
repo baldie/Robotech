@@ -6,6 +6,7 @@ import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
 import type { Mound } from '../earth/land';
+import type { Mesa } from '../earth/mesa';
 import type { Locale } from '../world/locale';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
@@ -593,6 +594,8 @@ export interface CityLayout {
 	 * under it, in building order. Absent or empty with `?unhangar=off`.
 	 */
 	readonly spacyHangars?: readonly SpacyHangar[];
+	/** The mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
+	readonly mesa?: Mesa;
 	/**
 	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
 	 * no back or side doors. Absent in the standard city.

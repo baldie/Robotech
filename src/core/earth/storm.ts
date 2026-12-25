@@ -22,6 +22,7 @@
 import type { Drive } from '../drive';
 import type { Pilot } from '../onfoot/pilot';
 import { outwards, RINGS } from './land';
+import { atYard, tunnelAt } from './mesa';
 
 export const STORM = {
 	/** Where the dust begins (m, land `outwards`): the town is barely visible from here. */
@@ -59,9 +60,18 @@ interface Spot {
 const share = (v: number, a: number, b: number) => Math.min(Math.max((v - a) / (b - a), 0), 1);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/**
+ * How far into the weather (x, z) is, by how far out: the yard (#2905) stands in
+ * a clear of its own, and no dust gets into the mesa's tunnel. Both are as the
+ * open sand short of the storm, so nothing changes in the tunnel's bend.
+ */
+const CLEAR = 560;
+export const weather = (x: number, z: number): number =>
+	atYard(x, z) || tunnelAt(x, z) ? CLEAR : outwards(x, z);
+
 /** 0-1: how thick the dust is at (x, z), 1 from where nothing is seen. */
 export const stormDepth = (x: number, z: number): number =>
-	share(outwards(x, z), STORM.from, STORM.blind);
+	share(weather(x, z), STORM.from, STORM.blind);
 
 /** How far one sees from (x, z), m: `Infinity` in clear air. */
 export function stormSight(x: number, z: number): number {
@@ -78,13 +88,13 @@ export function stormHides(a: Spot, b: Spot): boolean {
 
 /** 0-1: how hard the wind blows at (x, z), none in town. */
 export function stormWind(x: number, z: number): number {
-	return share(outwards(x, z), ...STORM.wind) ** 1.5;
+	return share(weather(x, z), ...STORM.wind) ** 1.5;
 }
 
 /** What the storm does with someone at `at` facing `facing`: null short of its heart. */
 export function stormTurn(at: Spot, facing: number): StormTurn | null {
 	const out = outwards(at.x, at.z);
-	if (out <= STORM.turn) return null;
+	if (out <= STORM.turn || atYard(at.x, at.z)) return null;
 	// Straight in from where they are, to `r` out, and how far round the town is from there.
 	const spine = Math.min(Math.max(at.x, -RINGS.spine), RINGS.spine);
 	const set = (r: number) => {

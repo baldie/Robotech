@@ -303,7 +303,7 @@ const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 		'DRESSING'
 	],
 	// The town (#2889): its houses and cars, its ground and what ends it. Nothing of the ship's.
-	earth: ['BUILDING', 'GLASS', 'CAR', 'HOLD', 'DRESSING']
+	earth: ['BUILDING', 'GLASS', 'STRUCTURE', 'CAR', 'HOLD', 'DRESSING']
 };
 
 describe.each(BIOMES)('every biome: the %s world', (biome) => {
