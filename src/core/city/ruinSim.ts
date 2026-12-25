@@ -281,11 +281,13 @@ export class RuinSim {
 	 * A planted beacon whose building has come down (#3078) goes with it, as any
 	 * loose thing does (#2721): down on the sinking roof, then lying on the
 	 * rubble, its strike on its way or spent. Straight down, so the strike's plan
-	 * holds. Every other beacon stays exactly where it was set down.
+	 * holds. Every other beacon stays exactly where it was set down. It is the
+	 * world's: only the step that moves the world moves it (#3139), or a page's
+	 * own guess would count each tick of the fall as its player's doing.
 	 */
 	private beaconDown(run: Run): Run {
 		const b = run.beacon;
-		if (!b?.planted || !this.ruins.fallen(b.planted.building)) return run;
+		if (run.others?.worldMoved || !b?.planted || !this.ruins.fallen(b.planted.building)) return run;
 		const { at } = b.planted;
 		const y = roofOrGroundUnder(
 			this.sim.layout,
