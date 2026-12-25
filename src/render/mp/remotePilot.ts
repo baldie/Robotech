@@ -42,6 +42,7 @@ export function createRemotePilot(
 		meshes: [],
 		view,
 		grip: () => view.grip(),
+		fade: (k) => view.fade(k),
 		place(pose) {
 			// In a car (#2489), sat in the seat they took as the local pilot is (#1333), legs still.
 			const seat = pose.car && seatOf(pose.car);

@@ -33,8 +33,9 @@ import type { Snapshot } from '../snapshots';
  * 15 (#3006): a Battloid's pose may carry its arms, which a version 14 one does.
  * 16 (#3037): a pilot's pose may carry `held`, which a version 15 one refuses.
  * 17 (#3038): a Veritech, flown or parked, may say it `smokes`, which a version 16 one refuses.
+ * 18 (#3049): a roster may say who has `stalled`, which a version 17 page refuses.
  */
-export const MP_VERSION = 17;
+export const MP_VERSION = 18;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -328,8 +329,19 @@ export interface RosterEntry {
 	readonly colour: string;
 	/** True while the seat is held after a dropped connection (#2216): drawn faded and stopped. */
 	readonly held?: boolean;
+	/**
+	 * True while nothing has come from the seat's page for about a second in a
+	 * shared world (#3049): drawn faded as a held one is, but still in the
+	 * world, and still to be hit.
+	 */
+	readonly stalled?: boolean;
 	/** Whom they are in the room's shared world (#2434, core/players/world `playerIdOf`). */
 	readonly player?: string;
+}
+
+/** Whether a seat's body is drawn faded: its connection dropped (#2216), or its page stalled (#3049). */
+export function drawnFaded({ held, stalled }: Pick<RosterEntry, 'held' | 'stalled'>): boolean {
+	return !!held || !!stalled;
 }
 
 /** A snapshot: the latest pose of every seat that has sent one, at the room's tick. */

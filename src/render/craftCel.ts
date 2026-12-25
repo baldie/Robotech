@@ -4,7 +4,7 @@
  *
  * A plugin on the craft's own PBR paints, not a new material: its colours and
  * markings, the transform, the landing gear, the merged snapshot, the
- * close-camera fade and a dropped seat's see-through all go on as they were.
+ * close-camera fade and a dropped or stalled seat's all go on as they were.
  * Only the light on the paint changes: the smooth falloff, the reflections and
  * the sheen give way to flat steps of the sun with a hard edge, its cast
  * shadow in the darkest, over one flat ambient.

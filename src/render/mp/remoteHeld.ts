@@ -15,14 +15,18 @@ import type { ItemKind } from '../../core/hand/hand';
 import type { Vec3 } from '../../core/math';
 import { facing } from '../../core/net/mp/arms';
 import type { RemotePlayer } from '../../core/net/mp/client';
+import { drawnFaded } from '../../core/net/mp/messages';
 import { cityLookOf } from '../city/haze';
 import { heldMatrix, type HeldPose } from '../city/heldPose';
 import { InstanceSet, loadKit } from '../city/kitView';
+import { HELD_ALPHA } from '../heldAlpha';
 
 /** An item in a fist: its foot, and its turns (about its own y, then its own x, then the yaw). */
 export interface HeldShown extends HeldPose {
 	readonly item: ItemRef;
 	readonly scale: number;
+	/** Its holder is drawn faded (#3049): so is it. */
+	readonly faded?: boolean;
 }
 
 /** Each item's model. */
@@ -39,13 +43,15 @@ export function heldShown(
 	remotes: readonly RemotePlayer[],
 	gripOf: (seat: number) => Vec3 | null
 ): HeldShown[] {
-	return remotes.flatMap(({ id, pose }) => {
+	return remotes.flatMap((remote) => {
+		const { id, pose } = remote;
 		const grip = pose.held && gripOf(id);
 		if (!pose.held || !grip) return [];
 		const { x, y, z } = pose;
 		const at = PLACED[pose.held]({ x, y, z, facing: facing(pose), grip });
 		const scale = pose.held === 'tape' ? CARRY.tapeScale : 1;
-		return [{ item: MODELS[pose.held].item, scale, ...at }];
+		const faded = drawnFaded(remote) ? { faded: true } : {};
+		return [{ item: MODELS[pose.held].item, scale, ...at, ...faded }];
 	});
 }
 
@@ -76,8 +82,10 @@ export function createRemoteHeld(scene: Scene): RemoteHeld {
 					name: `Held by others: ${kind}`,
 					look: cityLookOf(scene),
 					parent: null,
-					reach: (i) => reachOf(i, false)
+					reach: (i) => reachOf(i, false),
+					charrable: () => true
 				});
+				set.setCharrer((p) => (drawn[p.prop]?.faded ? -HELD_ALPHA : 0));
 				// Turned about its own y first (the beacon): more than a placement says.
 				set.setPoser((p, out, n) => {
 					const held = drawn[p.prop];

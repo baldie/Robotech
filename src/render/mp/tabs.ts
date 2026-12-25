@@ -28,6 +28,7 @@ import {
 import {
 	carId,
 	drawnCars,
+	fadedCars,
 	seatedRemotes,
 	type CarWorld,
 	type OwnCar
@@ -43,7 +44,7 @@ import { createRoomHost } from '../../core/net/mp/host';
 import { tagFade, taggedRemotes } from '../../core/net/mp/tags';
 import type { Pose, RoomDown, RoomUp, SeatId } from '../../core/net/mp/messages';
 import { createHeldCars } from '../../core/net/mp/heldCars';
-import { ghostRemotes, parkedGhosts } from '../../core/net/mp/ghosts';
+import { firstStalled, ghostRemotes, parkedGhosts } from '../../core/net/mp/ghosts';
 import type { HeightOver } from '../../core/net/mp/remoteGear';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
@@ -74,6 +75,7 @@ import { createRemotePilot, type SeatOf } from './remotePilot';
 /** Where the player's name is kept between visits. */
 const NAME_KEY = 'robotech.mp.name';
 const CHANNEL = 'robotech-mptabs';
+const NO_CARS: ReadonlySet<number> = new Set();
 
 /** What the bubbles read (#2239): the page's chat lines and its own seat; and who is typing (#2240). */
 export interface ChatFeed {
@@ -122,6 +124,8 @@ export interface MpTabs {
 	 * One in another's hand, or thrown, is drawn with whoever has it (#3006).
 	 */
 	drawnCars(nowMs: number, cars: Cars['cars'], stock: Stock, own: OwnCar | null): Cars['cars'];
+	/** The cars, by id, `drawnCars` last found with nobody in them who has not stalled or dropped (#3049): drawn faded. */
+	readonly fadedCars: ReadonlySet<number>;
 	/**
 	 * Each frame: the other players drawn at render time `nowMs`, as `sight`
 	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
@@ -363,7 +367,9 @@ export function startMpTabs(
 	/** The scripted seats stand parked beside the player in their form (#2839, `?mpghostpark=on`, debug only). */
 	ghostPark = false,
 	/** The Veritech a join has already fetched and drawn once (#3010); null fetches it here. */
-	model: RemoteCraftModel | null = null
+	model: RemoteCraftModel | null = null,
+	/** The first scripted seat is drawn as one whose page has stalled (#3049, `?mpghoststall=on`, debug only). */
+	ghostStall = false
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -379,15 +385,19 @@ export function startMpTabs(
 	let parked: CarWorld['stock'] = [];
 	/** The car this page's own pilot sits in, as this frame draws it (#2490). */
 	let ownCar: OwnCar | null = null;
+	/** The cars drawn faded this frame (#3049). */
+	let faded = NO_CARS;
 	/** The cars other players' Battloids hold or have thrown (#3006). */
 	const heldCars = createHeldCars();
+	const scriptedSeats = (): readonly RemotePlayer[] => {
+		if (!ghostPark) return ghostRemotes(ghosts, player, player.tick);
+		return ownPose ? parkedGhosts(ghosts, ownPose) : [];
+	};
 	const remotesAt = (nowMs: number): readonly RemotePlayer[] =>
 		scripted
-			? ghostPark
-				? ownPose
-					? parkedGhosts(ghosts, ownPose)
-					: []
-				: ghostRemotes(ghosts, player, player.tick)
+			? ghostStall
+				? firstStalled(scriptedSeats())
+				: scriptedSeats()
 			: seatedRemotes(client?.remotes(nowMs) ?? [], ownCar, parked);
 	// The relay starts at once; each body draws once its model is in.
 	const makers: { craft: (() => CraftCopy) | null; pilot: (colour: string) => CraftCopy } = {
@@ -475,6 +485,7 @@ export function startMpTabs(
 		},
 		drawnCars(nowMs, cars, stock, own) {
 			ownCar = own;
+			faded = NO_CARS;
 			if (!stock || !cars?.length || host?.link.open === false) return cars;
 			// A scripted seat does as this page's own does: the car it lifts is drawn in that seat's hand.
 			if (scripted) {
@@ -485,7 +496,11 @@ export function startMpTabs(
 			if (!client) return cars;
 			const remotes = client.remotes(nowMs);
 			const held = heldCars.frame(cars, remotes, (id) => client.latest(id), stock);
+			faded = fadedCars(remotes, own, stock);
 			return drawnCars(held, remotes, stock);
+		},
+		get fadedCars() {
+			return faded;
 		},
 		clearSmoke: () => smokes.clear(),
 		draw(nowMs, project, sight, eye, height, smoke) {

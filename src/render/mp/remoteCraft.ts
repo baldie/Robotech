@@ -21,16 +21,18 @@ import { gearPose, type GearPose, type GearState } from '../../core/gear/gear';
 import type { Pod } from '../../core/gun/casings';
 import type { Vec3 } from '../../core/math';
 import type { RemotePlayer } from '../../core/net/mp/client';
-import type { ParkedCraft, Pose, SeatBody } from '../../core/net/mp/messages';
+import { drawnFaded, type ParkedCraft, type Pose, type SeatBody } from '../../core/net/mp/messages';
 import {
 	createRemoteGear,
 	parkedGear,
 	type HeightOver,
 	type RemoteGear
 } from '../../core/net/mp/remoteGear';
+import { BodyFadePlugin } from '../bodyFadePlugin';
 import { addRemoteCaster } from '../casters';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
+import { HELD_ALPHA } from '../heldAlpha';
 import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
@@ -53,6 +55,12 @@ export interface CraftCopy {
 	pod?(): Pod;
 	/** The right fist's centre as last posed (#3037), or null; absent on a copy with no hand. */
 	grip?(): Vec3 | null;
+	/**
+	 * Draws this much of it (#3049), 1 all .. 0 none, by a screen door in its own
+	 * materials. Never its meshes' `visibility`: the glTF's paints are said to be
+	 * opaque, and those draw whole whatever it is.
+	 */
+	fade?(k: number): void;
 	dispose(): void;
 }
 
@@ -77,8 +85,7 @@ export function tagLift(body: SeatBody): number {
  * at 55%, which drew the other player's Veritech darker in the sun.
  */
 export const TINT_STRENGTH = 0.35;
-/** Visibility for a held seat's craft/pilot after a dropped connection (#2216). */
-export const HELD_ALPHA = 0.35;
+export { HELD_ALPHA };
 
 /** The paint's tint for a seat colour (`#rrggbb`): the colour at full brightness, part of the way from white. */
 export function tintOf(colour: string): Color3 {
@@ -106,13 +113,15 @@ export interface RemoteCraft {
 /**
  * A copy in the world group, its paint tinted by the seat's colour (#2237):
  * its own clones of the paints it shares with every other copy, in the cel
- * bands every Veritech wears (#2839), and let go with it.
+ * bands every Veritech wears (#2839), with the screen door it fades by (#3049),
+ * there from the start so that a stall compiles nothing, and let go with it.
  */
 export function dressedCopy(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 	const copy = make(colour);
 	tagWorld(copy.meshes);
 	const tint = tintOf(colour);
 	const worn = new Map<Material, Material>();
+	const doors: BodyFadePlugin[] = [];
 	for (const mesh of copy.meshes) {
 		const paint = mesh.material;
 		if (!(paint instanceof PBRMaterial || paint instanceof StandardMaterial)) continue;
@@ -123,6 +132,7 @@ export function dressedCopy(make: (colour: string) => CraftCopy, colour: string)
 			else clone.diffuseColor.multiplyInPlace(tint);
 			own = clone;
 			worn.set(paint, own);
+			doors.push(new BodyFadePlugin(own));
 		}
 		mesh.material = own;
 	}
@@ -131,6 +141,10 @@ export function dressedCopy(make: (colour: string) => CraftCopy, colour: string)
 	if (!worn.size) return copy;
 	return {
 		...copy,
+		fade(k) {
+			for (const door of doors) door.fade = k;
+			copy.fade?.(k);
+		},
 		dispose() {
 			copy.dispose();
 			// The clones only: their textures are the shared paints'.
@@ -190,7 +204,8 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	return {
 		update(remotes, height = null) {
 			const seen = new Set<number>();
-			for (const { id, colour, pose, held: isHeld } of remotes) {
+			for (const remote of remotes) {
+				const { id, colour, pose } = remote;
 				seen.add(id);
 				let held = copies.get(id);
 				// Out of the craft or back in it: the other body's copy. A new colour: a new
@@ -199,7 +214,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					drop(id);
 					held = undefined;
 				}
-				const alpha = isHeld ? HELD_ALPHA : 1;
+				const alpha = drawnFaded(remote) ? HELD_ALPHA : 1;
 				// The parked Veritech (#1737), while on foot with one to draw.
 				const parked = pose.body === 'pilot' ? pose.parked : undefined;
 				let left = parkedCopies.get(id);
@@ -214,7 +229,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 				if (parked && left) {
 					const arms = parked.stand >= 1 ? AT_EASE : null;
 					poseCraft(left.copy, parked, height && parkedGear(parked), arms);
-					for (const m of left.copy.meshes) m.visibility = alpha;
+					left.copy.fade?.(alpha);
 				}
 				if (!held) {
 					const make = makers[pose.body];
@@ -228,7 +243,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					};
 					copies.set(id, held);
 				}
-				for (const m of held.copy.meshes) m.visibility = alpha;
+				held.copy.fade?.(alpha);
 				if (held.body === 'craft')
 					poseCraft(held.copy, pose, height && held.gear.step(pose, height), held.arms.step(pose));
 				else {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS } from '../experiments';
 import { SEAT_COLOURS } from '../livery/colours';
-import { ghostRemotes, parkedGhosts } from './mp/ghosts';
+import { firstStalled, ghostRemotes, parkedGhosts } from './mp/ghosts';
 import type { Pose } from './mp/messages';
-import { MAX_GHOSTS, pickGhostPark, pickMpGhosts } from './mpGhosts';
+import { MAX_GHOSTS, pickGhostPark, pickGhostStall, pickMpGhosts } from './mpGhosts';
 
 describe('the scripted remote seats switch (#1808)', () => {
 	it('reads ?mpghosts=N as a count from 0 to 7', () => {
@@ -94,5 +94,14 @@ describe('the scripted seats parked beside you (#2839, ?mpghostpark=on)', () => 
 		// The seats a room would name, as the flying ones are.
 		expect(right!.colour).toBe(ghostRemotes(1, own, 0)[0]!.colour);
 		expect(parkedGhosts(0, own)).toEqual([]);
+	});
+});
+
+describe('a scripted seat whose page has stalled (#3049, ?mpghoststall=on)', () => {
+	it('is the first one, and only when asked for', () => {
+		expect(pickGhostStall('?mpghosts=2')).toBe(false);
+		expect(pickGhostStall('?mpghosts=2&mpghoststall=on')).toBe(true);
+		const seats = ghostRemotes(3, { x: 0, y: 0, z: 0 }, 0);
+		expect(firstStalled(seats).map((s) => !!s.stalled)).toEqual([true, false, false]);
 	});
 });

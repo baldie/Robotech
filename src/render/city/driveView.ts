@@ -70,6 +70,7 @@ import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import type { Vec3 } from '../../core/math';
 import { playerFocus } from '../casters';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
+import { HELD_ALPHA } from '../heldAlpha';
 import type { CarFireView } from './carFireView';
 import type { Tunnel } from '../../core/city/tunnel';
 import { createHeadlights, type LitCar } from './headlights';
@@ -92,7 +93,9 @@ export interface DriveView {
 		pose: { position: Vec3; facing: number } | null,
 		eye: Vec3,
 		/** The run's clock (ms): a car that dies now squashes over the next few hundred ms of it. */
-		clock?: number
+		clock?: number,
+		/** The cars, by id, drawn faded (#3049): their driver's page has stalled, or dropped. */
+		faded?: ReadonlySet<number>
 	): void;
 	/**
 	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
@@ -115,6 +118,8 @@ export interface DriveView {
 	dispose(): void;
 }
 
+/** No car drawn faded (#3049). */
+const NONE: ReadonlySet<number> = new Set();
 /** What a car that rolls about its floor is moved by. */
 const NO_SHIFT: Vec3 = { x: 0, y: 0, z: 0 };
 
@@ -207,6 +212,8 @@ export function createDriveView(
 			dent: BrokenState | null;
 			/** The ground's tilt (#2331), the springs' lean (#1342) and a wreck's settle, as one. */
 			stance: CarTilt;
+			/** Whoever is in it has stalled or dropped (#3049). */
+			faded?: boolean;
 		}
 	>();
 	/** Each dead car's squash, by id: from when it was first seen dead. */
@@ -362,7 +369,7 @@ export function createDriveView(
 			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];
 			if (near?.at) near.view.fill(now);
 		},
-		frame(drive, cars, pose, at, clock = 0) {
+		frame(drive, cars, pose, at, clock = 0, faded = NONE) {
 			now = clock;
 			smokeFrame(drive, cars, pose, at, clock);
 			headlights?.frame(lit(drive, cars, pose));
@@ -394,7 +401,10 @@ export function createDriveView(
 				const mid = c.tilt?.mid;
 				const by = mid ? rollShift(c.heading, { ...stance, mid }) : NO_SHIFT;
 				const [x, y, z] = [c.x + by.x, c.y + by.y, c.z + by.z];
-				poses.set(p, { x, y, z, heading: c.heading, dent: dentOf(c), stance });
+				poses.set(p, {
+					...{ x, y, z, heading: c.heading, dent: dentOf(c), stance },
+					faded: faded.has(c.id)
+				});
 			}
 			if (drive) {
 				const p = drawnAs(drive.id, drive.doorOpen);
@@ -434,7 +444,11 @@ export function createDriveView(
 						// A dead car is the street's wreck (#1335): the char channel.
 						charrable: isCarItem
 					});
-					set.setCharrer((p) => wreckOf(poses.get(p)?.dent, now));
+					// A wreck is drawn as one, whoever sits in it; else a faded car goes below zero (#3049).
+					set.setCharrer((p) => {
+						const q = poses.get(p);
+						return wreckOf(q?.dent, now) || (q?.faded ? -HELD_ALPHA : 0);
+					});
 					set.setPoser(poseInto);
 				}
 			}

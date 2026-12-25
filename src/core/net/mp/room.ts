@@ -138,6 +138,11 @@ export const OWED_MOST = 300;
  * the server a player's step, and a stall must not slow the world for the rest.
  */
 export const LATE_A_TICK = 2;
+/**
+ * 1 s at 60 Hz: past this long with no record of theirs, a player in a shared
+ * world is said to have stalled, and drawn faded (#3049; David, #3040).
+ */
+export const STALL_TICKS = 60;
 /** A seat not heard from for this many ticks is sent one snapshot a second: they are whole by now (core/net/snapshots). */
 const UNHEARD_TICKS = 120;
 /** 30 s at 60 Hz: dropped seat held for reconnect (#2216). */
@@ -237,6 +242,10 @@ interface Seat {
 	begins: number | null;
 	/** Ticks since a record was read that nobody had before; one who cannot wait (`RoomWorld.holds`) is hands off past `dropCoastTicks`. */
 	dry: number;
+	/** In the shared world, ticks since a record of theirs was there to read (#3049); a let-go stick is none. */
+	quiet: number;
+	/** Nothing came for `STALL_TICKS` while connected (#3049): so until a record does, through a drop too. */
+	stalled: boolean;
 	/**
 	 * In the shared world, the ticks with no record of theirs, oldest first: true
 	 * for one its player waited through (#3011), which a late record is stepped
@@ -280,11 +289,12 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const roster = (): RosterEntry[] =>
 		[...seatsById.values()]
 			.sort((a, b) => a.id - b.id)
-			.map(({ id, name, colour, held, token }) => ({
+			.map(({ id, name, colour, held, stalled, token }) => ({
 				id,
 				name,
 				colour,
 				...(held ? { held: true } : {}),
+				...(stalled ? { stalled: true } : {}),
 				...(world ? { player: world.playerOf(token) } : {})
 			}));
 	/** Into the shared world (#2434): the page's records are numbered afresh from here. */
@@ -301,6 +311,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 		seat.letGoAt = null;
 		seat.begins = null;
 		seat.dry = 0;
+		seat.quiet = 0;
 		seat.missed = [];
 		seat.suspended = false;
 	};
@@ -317,7 +328,15 @@ export function createRoom(options: RoomOptions = {}): Room {
 			seat.dry = Infinity;
 		}
 		seat.dry = seat.queue.length ? 0 : seat.dry + 1;
+		seat.quiet = seat.queue.length ? 0 : seat.quiet + 1;
 		return true;
+	};
+	/** Whether `seat`, which `plays`, has just stalled or come back (#3049). A drop alone is no stall: it is `held` in 2 s. */
+	const stallTurned = (seat: Seat): boolean => {
+		const was = seat.stalled;
+		if (!seat.quiet) seat.stalled = false;
+		else if (seat.conn !== null && seat.quiet > STALL_TICKS) seat.stalled = true;
+		return seat.stalled !== was;
 	};
 	/** `record` read for `seat`, with every press waiting. */
 	const read = (seat: Seat, record: WireRecord): SeatRead => {
@@ -568,6 +587,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 					letGoAt: null,
 					begins: null,
 					dry: 0,
+					quiet: 0,
+					stalled: false,
 					missed: [],
 					sayBucket: sayBucket(ticks),
 					typing: false,
@@ -697,9 +718,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 			const hands = new Map<SeatId, SeatRead | null | 'held'>();
 			const late = new Map<SeatId, SeatRead>();
 			const behind = lateSeats();
+			let turned = false;
 			for (const seat of seatsById.values()) {
 				if (seat.held) continue;
 				if (world && !plays(seat)) continue;
+				if (world && stallTurned(seat)) turned = true;
 				if (world && !seat.queue.length && world.holds(seat.id)) {
 					miss(seat, true);
 					hands.set(seat.id, 'held');
@@ -716,6 +739,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 				reads.set(seat.id, now);
 				hands.set(seat.id, seat.dry > dropCoastTicks ? null : now);
 			}
+			if (turned) out.push(...tellOthers(null));
 			world?.step(ticks, hands, late);
 			if (breach) {
 				const poses = new Map<SeatId, Pose>();

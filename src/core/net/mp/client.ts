@@ -43,6 +43,8 @@ export interface RemotePlayer {
 	readonly pose: Pose;
 	/** True while the seat is held after a drop (#2216): drawn faded and stopped. */
 	readonly held?: boolean;
+	/** True while the seat's page has stalled (#3049): drawn faded, still to be hit. */
+	readonly stalled?: boolean;
 }
 
 /**
