@@ -1268,6 +1268,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/** The pilot has the hand blaster (#2896): its buttons fire it on foot. Without, they do nothing there. */
 		setBlaster(on: boolean) {
+			if (on === blaster) return;
 			blaster = on;
 			shootPending = false;
 		},
