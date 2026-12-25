@@ -17,7 +17,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Color3, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
+import { Color3, Matrix, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -42,7 +42,14 @@ import { castsAgain, noShadow } from '../shadowPolicy';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
-import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
+import { blasterPrimitives } from './blasterModel';
+import {
+	pilotParts,
+	toDisplay,
+	type PilotPart,
+	type PilotPrimitive,
+	type PilotSlot
+} from './pilotGeometry';
 import { PROP_BANDS } from './kitView';
 import { dayToneAt } from './daylightView';
 import { lampUniform, PILOT_LAMPS, PILOT_LIGHT_UNIFORMS, pilotFragment } from './pilotLight';
@@ -82,6 +89,11 @@ export interface PilotPose {
 	readonly guard?: number;
 	/** 0 .. 1 into the suit's radar button (#1158, pilotRig BUTTON_POSE): the hand on the cuff. Absent: none. */
 	readonly press?: number;
+	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
+	readonly blaster?: 'L' | 'R';
+	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
+	readonly aim?: number;
+	readonly aimPitch?: number;
 	/**
 	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
 	 * shadow lies on it (#935). Null or absent: none, the pilot off every floor.
@@ -131,7 +143,7 @@ export interface PilotView {
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
-	readonly materials: ReadonlyMap<PilotSlot, ShaderMaterial>;
+	readonly materials: ReadonlyMap<PilotSlot | 'blaster', ShaderMaterial>;
 	dispose(): void;
 }
 
@@ -358,10 +370,22 @@ export function createPilotView(
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
 	root.setEnabled(false);
-	const materials = new Map<PilotSlot, ShaderMaterial>();
+	const materials = new Map<PilotSlot | 'blaster', ShaderMaterial>();
 	const meshes: Mesh[] = [];
 	let container: AssetContainer | null = null;
 	let white: RawTexture | null = null;
+	const whiteMap = () =>
+		(white ??= RawTexture.CreateRGBATexture(
+			new Uint8Array([255, 255, 255, 255]),
+			1,
+			1,
+			scene,
+			false
+		));
+	/** The hand blaster in each hand (#2896), made the first time one is held. */
+	const blasters: { L?: Mesh; R?: Mesh } = {};
+	/** The rig its meshes hang on, once loaded. */
+	let rigged: Pick<Mesh, 'skeleton' | 'parent'> | null = null;
 	let joints: Partial<Record<PilotJoint, TransformNode>> = {};
 	let disposed = false;
 	let wanted: PilotPose | null = null;
@@ -383,44 +407,73 @@ export function createPilotView(
 	let poseStamp = 0;
 	let lastPose: PilotPose | null = null;
 
+	/** A mesh on the pilot's rig, drawn with `material`. */
+	function skinned(name: string, part: PilotPart, material: ShaderMaterial): Mesh {
+		const mesh = new Mesh(name, scene);
+		const data = new VertexData();
+		data.positions = part.positions;
+		data.normals = part.normals;
+		data.colors = part.colors;
+		data.uvs = part.uvs;
+		data.indices = part.indices;
+		data.applyToMesh(mesh, false);
+		mesh.setVerticesData('bary', part.bary, false, 3);
+		mesh.setVerticesData('matricesIndices', part.joints, false, 4);
+		mesh.setVerticesData('matricesWeights', part.weights, false, 4);
+		mesh.parent = rigged?.parent ?? null;
+		mesh.skeleton = rigged?.skeleton ?? null;
+		mesh.numBoneInfluencers = 4;
+		mesh.renderingGroupId = WORLD_GROUP;
+		mesh.isPickable = false;
+		// Skinned, its bounds are the bind pose's: never culled by them.
+		mesh.alwaysSelectAsActiveMesh = true;
+		material.setFloat('fade', faded);
+		mesh.material = material;
+		meshes.push(mesh);
+		return mesh;
+	}
+
+	/** The hand blaster drawn in `side`'s fist (#2896), or in neither. */
+	function holdBlaster(side: 'L' | 'R' | undefined) {
+		if (side && !blasters[side] && rigged?.skeleton) {
+			const bone = rigged.skeleton.bones.find((b) => b.name === `hand_${side}`);
+			if (bone) {
+				// Its joint in the skin, not its place in the loader's list: the two differ.
+				const out = side === 'R' ? -1 : 1;
+				const bind = Matrix.Invert(bone.getAbsoluteInverseBindMatrix());
+				const held = blasterPrimitives(
+					[-out * GRIP.x, GRIP.y, GRIP.z],
+					out,
+					bone.getIndex(),
+					(x, y, z) => {
+						const p = Vector3.TransformCoordinates(new Vector3(x, y, z), bind);
+						return [p.x, p.y, p.z];
+					}
+				);
+				const [part] = pilotParts(held);
+				let material = materials.get('blaster');
+				if (!material) {
+					material = pilotMaterial(scene, 'Pilot blaster', look, part!.tint, whiteMap(), livery);
+					materials.set('blaster', material);
+				}
+				blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
+			}
+		}
+		blasters.L?.setEnabled(side === 'L');
+		blasters.R?.setEnabled(side === 'R');
+	}
+
 	function build(loaded: AssetContainer) {
 		container = loaded;
 		const { prims, from, map } = primitives(loaded);
-		const texture =
-			map ??
-			(white = RawTexture.CreateRGBATexture(
-				new Uint8Array([255, 255, 255, 255]),
-				1,
-				1,
-				scene,
-				false
-			));
+		const texture = map ?? whiteMap();
 		const skeleton = from[0]?.skeleton ?? null;
 		const parent = from[0]?.parent ?? null;
+		rigged = { skeleton, parent };
 		for (const part of pilotParts(prims)) {
-			const mesh = new Mesh(`Pilot ${part.slot}`, scene);
-			const data = new VertexData();
-			data.positions = part.positions;
-			data.normals = part.normals;
-			data.colors = part.colors;
-			data.uvs = part.uvs;
-			data.indices = part.indices;
-			data.applyToMesh(mesh, false);
-			mesh.setVerticesData('bary', part.bary, false, 3);
-			mesh.setVerticesData('matricesIndices', part.joints, false, 4);
-			mesh.setVerticesData('matricesWeights', part.weights, false, 4);
-			mesh.parent = parent;
-			mesh.skeleton = skeleton;
-			mesh.numBoneInfluencers = 4;
-			mesh.renderingGroupId = WORLD_GROUP;
-			mesh.isPickable = false;
-			// Skinned, its bounds are the bind pose's: never culled by them.
-			mesh.alwaysSelectAsActiveMesh = true;
 			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture, livery);
-			material.setFloat('fade', faded);
-			mesh.material = material;
 			materials.set(part.slot, material);
-			meshes.push(mesh);
+			skinned(`Pilot ${part.slot}`, part, material);
 		}
 		remoteCaster?.add(meshes);
 		// The loader's own meshes and their PBR materials are not drawn.
@@ -534,6 +587,7 @@ export function createPilotView(
 	function apply(pose: PilotPose | null) {
 		root.setEnabled(!!pose && meshes.length > 0);
 		fist = null;
+		if (pose && meshes.length) holdBlaster(pose.blaster);
 		shade(pose);
 		if (!pose || !meshes.length) return;
 		lightAt(pose);
@@ -554,6 +608,9 @@ export function createPilotView(
 			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
+			...(pose.blaster && pose.aim
+				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
+				: {}),
 			...(pose.seat ? { seat: pose.seat } : {}),
 			...(pose.wheel ? { wheel: pose.wheel } : {}),
 			...(pose.astride !== undefined ? { astride: pose.astride } : {})

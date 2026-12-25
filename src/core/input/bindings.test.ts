@@ -81,6 +81,16 @@ describe('controlRows (#128)', () => {
 		expect(rows.find((r) => r.action === 'Guardian / Battloid: strafe')!.keys).toBe('A / D');
 		expect(rows.find((r) => r.action === 'Guardian / Battloid: turn')!.keys).toMatch(/^← →/);
 	});
+	it('says how the hand blaster fires only where the pilot has one (#2896)', () => {
+		const rows = (blaster: boolean) =>
+			controlRows('drag', false, true, true, false, false, true, false, false, blaster).filter(
+				(r) => r.action === 'On foot: hand blaster'
+			);
+		expect(rows(true)).toEqual([
+			{ action: 'On foot: hand blaster', keys: 'Right click · Z', pad: 'RB', touch: 'Fire button' }
+		]);
+		expect(rows(false)).toEqual([]);
+	});
 	it('follows the invert toggle and the touch scheme', () => {
 		expect(controlRows('drag', true)[1]!.keys).toBe('S / W');
 		expect(controlRows('drag', false)[1]!.pad).toBe('Left stick forward / back');

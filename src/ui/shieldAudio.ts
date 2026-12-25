@@ -22,6 +22,7 @@ import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
 import { playBarrierCrackle } from './barrierAudio';
+import { playBlaster } from './blasterAudio';
 import { playSting } from './sting';
 
 /** The shield's hit sound (#190), driven by the same launch press and mute as the engine. */
@@ -46,6 +47,8 @@ export interface ShieldAudio extends Sfx {
 	overheat(): void;
 	/** The trigger pulled while the pod cools (#799): David's trigger_pulled_but_not_cooled, once. */
 	dry(): void;
+	/** The pilot's hand blaster fires (#2896): synthesised (ui/blasterAudio). */
+	blaster(): void;
 	/** A missile press with the bay empty (#989): David's empty_missiles, once. */
 	emptyMissiles(): void;
 	/** The suit's radar button pressed on foot (#1158): David's suit_button, once. */
@@ -149,6 +152,7 @@ const silent: ShieldAudio = {
 	blip() {},
 	overheat() {},
 	dry() {},
+	blaster() {},
 	emptyMissiles() {},
 	suitButton() {},
 	sting() {},
@@ -438,6 +442,10 @@ export function createShieldAudio(
 			// Synthesised: no decode; muted, it is not started at all.
 			if (!ctx || !master || muted || hushed) return;
 			playSting(ctx, master, ctx.currentTime);
+		},
+		blaster() {
+			if (!ctx || !master || muted || hushed) return;
+			playBlaster(ctx, master, ctx.currentTime);
 		},
 		barrierHit(distance) {
 			// Synthesised (#2141): no decode; muted, hushed, or out of range starts nothing.
