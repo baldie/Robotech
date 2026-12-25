@@ -1,6 +1,6 @@
 /**
- * The Veritech crouches on its nose wheel before the catapult throws it (#2980,
- * `?crouch=on`). View only: main.ts reads the opening's phase and clock, tips
+ * The Veritech crouches on its nose wheel before the catapult throws it (#2980).
+ * View only: main.ts reads the opening's phase and clock, tips
  * the drawn craft nose down about its rear wheels, and render/gear.ts runs the
  * nose leg up into the body so its tyre stays on the deck. The launch path
  * (core/intro/launch.ts) and its times stay as they are.
@@ -29,10 +29,13 @@ export const CROUCH = {
  */
 export const WHEELS = { y: -TAKEOFF.rideHeight, rear: -4.48, nose: 2.84 } as const;
 
-/** `?crouch=on` (#2980, Options > Experimental): `view`, off by default. */
+/**
+ * `?crouch=off` (#2980, standard since #3020): `view`, the kill switch. The word
+ * is Battloid's crouch's too (core/guardian/cover pickCrouch): it turns off both.
+ */
 export function pickCatapultCrouch(search: string): boolean {
 	const raw = new URLSearchParams(search).get('crouch')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

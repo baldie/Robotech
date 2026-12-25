@@ -782,7 +782,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **Playable:** type to each other; see who is typing; tap a quick phrase on a phone.
 
-**Switch:** `mpchat`, "Multiplayer: chat".
+**Switch:** `mpchat`, "Multiplayer: chat". Standard since 2026-12-24 ([#3020](https://github.com/baldie/Robotech/issues/3020)); `?mpchat=off` is the kill switch.
 
 **In it:** the chat field, Enter and the touch button, the typing marker, bubbles, the log, quick phrases, the rate limit, the filter, mute, name tags' final behaviour (distance, through walls, zones).
 

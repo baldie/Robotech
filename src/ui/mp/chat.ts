@@ -1,7 +1,8 @@
 /**
  * The chat field, the log and the phone's chat button (multiplayer phase 3,
  * slice 1, #2239; spec section 7.3). Mounted only once a world is joined with
- * `mpchat` on, so single player never sees it and Enter there is as it was.
+ * chat on (unless `?mpchat=off`), so single player never sees it and Enter there
+ * is as it was.
  *
  * Enter (or the button) opens a one-line field at the bottom; while it is
  * open the page's hands are hushed (core/net/hush) and the keys are the
