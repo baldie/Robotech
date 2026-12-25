@@ -16,8 +16,7 @@
  * neither list and must never be; whatever is not shown is counted.
  */
 import { experimentState, type Experiment, type StoredExperiments } from '../core/experiments';
-import { START_BIOMES, startBiomeLink } from '../core/startBiome';
-import type { Biome } from '../core/city/pick';
+import { START_BIOMES, startBiomeLink, type StartPlace } from '../core/startBiome';
 import { GRAPHICS, graphicsRows, type GraphicsOff } from '../render/graphics';
 
 /** What the header says with nothing switched: never empty, so it differs from a capture made before #2817. */
@@ -35,7 +34,7 @@ export interface BootedOptions {
 		readonly lowPower: boolean;
 		readonly off: GraphicsOff;
 	};
-	readonly startBiome: Biome;
+	readonly startBiome: StartPlace;
 }
 
 const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));

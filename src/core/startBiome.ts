@@ -22,9 +22,12 @@ export const START_BIOME_KEY = 'robotech.startbiome';
 /** Legacy flag from #2024 (`'1'` meant Macross City); migrated on read and cleared on save. */
 export const LEGACY_START_CITY_KEY = 'robotech.startcity';
 
+/** A row of the picker: a biome, or somewhere else in one that a run may start. */
+export type StartPlace = Biome | 'yard';
+
 export interface StartBiomeOption {
 	/** Stored value in localStorage and identifier for this choice. */
-	readonly id: Biome;
+	readonly id: StartPlace;
 	/** Label shown in the menu's Start in row. */
 	readonly label: string;
 	/** Link words applied at boot when this option is picked (empty for the default). */
@@ -50,10 +53,16 @@ export const START_BIOMES: readonly StartBiomeOption[] = [
 		id: 'earth',
 		label: 'Earth',
 		words: { biome: 'earth' }
+	},
+	{
+		// Beyond the mesa on the way into town (#2905).
+		id: 'yard',
+		label: 'Earth (yard)',
+		words: { biome: 'earth', at: 'yard' }
 	}
 ];
 
-export const DEFAULT_START_BIOME: Biome = START_BIOMES[0]!.id;
+export const DEFAULT_START_BIOME: StartPlace = START_BIOMES[0]!.id;
 
 const LINK_PARAMS: readonly string[] = ['biome', 'at'];
 
@@ -75,7 +84,7 @@ export function startBiomeShown(unlocked: boolean): boolean {
  * `robotech.startcity = '1'` to `'city'`. A missing, blocked, or unknown store
  * value reads as the default.
  */
-export function loadStartBiome(store: Reads | null | undefined, unlocked: boolean): Biome {
+export function loadStartBiome(store: Reads | null | undefined, unlocked: boolean): StartPlace {
 	if (!unlocked) return DEFAULT_START_BIOME;
 	try {
 		const raw = store?.getItem(START_BIOME_KEY);
@@ -92,7 +101,7 @@ export function loadStartBiome(store: Reads | null | undefined, unlocked: boolea
 }
 
 /** Never throws: a store that refuses just forgets, and the change holds for this visit. */
-export function saveStartBiome(store: Writes | null | undefined, biome: Biome): void {
+export function saveStartBiome(store: Writes | null | undefined, biome: StartPlace): void {
 	try {
 		store?.removeItem(LEGACY_START_CITY_KEY);
 		if (biome === DEFAULT_START_BIOME) store?.removeItem(START_BIOME_KEY);
@@ -103,7 +112,7 @@ export function saveStartBiome(store: Writes | null | undefined, biome: Biome): 
 }
 
 /** Advance to the next biome in `START_BIOMES`, wrapping around. */
-export function stepStartBiome(current: Biome): Biome {
+export function stepStartBiome(current: StartPlace): StartPlace {
 	const index = START_BIOMES.findIndex((b) => b.id === current);
 	const next = index < 0 ? 0 : (index + 1) % START_BIOMES.length;
 	return START_BIOMES[next]!.id;
@@ -120,13 +129,20 @@ export function startBiomeLink(search: string): string | null {
 }
 
 /** The query the game boots with: the link, plus the chosen biome's words when the link says no start of its own. */
-export function startBiomeSearch(search: string, biome: Biome): string {
+export function startBiomeSearch(search: string, biome: StartPlace): string {
 	const option = findStartBiome(biome);
 	const entries = Object.entries(option.words);
 	if (entries.length === 0 || startBiomeLink(search) !== null) return search;
 	const params = new URLSearchParams(search);
 	for (const [param, value] of entries) params.set(param, value);
 	return `?${params.toString()}`;
+}
+
+/** The row a link's own words start in. */
+function linked(search: string): StartBiomeOption {
+	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
+	const biome = pickBiome(search);
+	return findStartBiome(biome === 'earth' && at === 'yard' ? 'yard' : biome);
 }
 
 /** What the menu's Start in row shows. */
@@ -141,9 +157,13 @@ export interface StartBiomeRow {
 }
 
 /** `search` is the link as typed; `booted` the pick at load (what is running), `stored` the pick now. */
-export function startBiomeRow(search: string, booted: Biome, stored: Biome): StartBiomeRow {
+export function startBiomeRow(
+	search: string,
+	booted: StartPlace,
+	stored: StartPlace
+): StartBiomeRow {
 	const link = startBiomeLink(search);
-	const option = link ? findStartBiome(pickBiome(search)) : findStartBiome(stored);
+	const option = link ? linked(search) : findStartBiome(stored);
 	const words = ['Which biome the next run opens in', '#2160'];
 	if (link) words.push(`set by the link (${link})`);
 	else if (booted !== stored) words.push(`${option.label} after reload`);

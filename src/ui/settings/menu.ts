@@ -15,9 +15,13 @@ import { stepExperiment, type Experiment, type StoredExperiments } from '../../c
 import { experimentRows, focusAfterHide } from './experiments';
 import { graphicsRows, toggleGraphics, type GraphicsOff } from '../../render/graphics';
 import { experimentsShown } from '../../core/devDevice';
-import type { Biome } from '../../core/city/pick';
 import { perfCaptureRow } from '../../core/perf';
-import { startBiomeRow, startBiomeShown, stepStartBiome } from '../../core/startBiome';
+import {
+	startBiomeRow,
+	startBiomeShown,
+	stepStartBiome,
+	type StartPlace
+} from '../../core/startBiome';
 import { mountBuild } from './build';
 import { mountHiscores, type Fetch } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
@@ -94,8 +98,8 @@ export interface DevOptions {
 	/** The link as typed (`location.search`): `biome=`/`at=` locks Start in city; `perf=` locks Frame capture. */
 	search: string;
 	/** Start in biome as stored when the page loaded: what is running. */
-	booted: Biome;
-	save(biome: Biome): void;
+	booted: StartPlace;
+	save(biome: StartPlace): void;
 	/** Frame capture (#1993, #2122) as stored when the page loaded: what is running. */
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
