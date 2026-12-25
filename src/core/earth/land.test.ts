@@ -118,6 +118,42 @@ describe('on foot on uneven ground (#2891)', () => {
 		expect(climbed.length).toBeGreaterThan(of('heap').length / 4);
 	});
 
+	it('is never thrown aside by a heap it jumps at (review of #3067)', () => {
+		let worst = 0;
+		// The reviewer's own: a sprint at the heap by (248, 90) with one jump; then others, from two sides.
+		const heaps = of('heap').filter((_, i) => i % 3 === 0);
+		const near = of('heap').reduce((a, b) => {
+			const far = (m: typeof a) => Math.hypot(m.box.center.x - 247.9, m.box.center.z - 89.7);
+			return far(b) < far(a) ? b : a;
+		});
+		for (const m of [near, ...heaps])
+			for (const yaw of m === near
+				? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4)
+				: [0.8, 3.9])
+				for (const out of m === near ? [3, 4, 5, 6, 7] : [4.5, 6]) {
+					const { x, z } = m.box.center;
+					const [ux, uz] = [Math.sin(yaw), Math.cos(yaw)];
+					const from = { x: x - ux * 14, z: z - uz * 14 };
+					const y = landTop(layout, from.x, from.z);
+					let run = placePilot(begin(), rules, { ...from, y }, yaw);
+					let pressed = false;
+					for (let t = 0; t < 170; t++) {
+						const was = run.foot!.position;
+						const jump = !pressed && Math.hypot(was.x - x, was.z - z) < out;
+						pressed ||= jump;
+						run = stepRun(
+							run,
+							hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, jump }) }),
+							rules
+						).run;
+						const now = run.foot!.position;
+						worst = Math.max(worst, Math.hypot(now.x - was.x, now.z - was.z));
+					}
+				}
+		// A sprint's step and a push out of what it met: never metres.
+		expect(worst).toBeLessThan(0.6);
+	});
+
 	it('is stopped by a lump of wall taller than a step', () => {
 		const { box } = of('chunk').reduce((a, b) => (a.box.half.y > b.box.half.y ? a : b));
 		const boxes = [box];
@@ -128,6 +164,27 @@ describe('on foot on uneven ground (#2891)', () => {
 });
 
 describe('a car on the sand (#2891)', () => {
+	it('is stopped at a heap of rubble, not thrown across it (review of #3067)', () => {
+		const { cars, code: drive, tuning } = rules.drive!;
+		const seat = drive.boardCar({ car: cars[0]!, runs: true }, undefined, tuning);
+		let worst = 0;
+		for (const m of of('heap').filter((_, i) => i % 4 === 0)) {
+			const { x, z } = m.box.center;
+			const at = { x: x - 25, y: 0, z };
+			let run: Run = {
+				...placePilot(begin(), rules, at, 0),
+				drive: { ...seat, ...at, heading: Math.PI / 2 }
+			};
+			for (let t = 0; t < 200; t++) {
+				const was = run.drive!;
+				run = stepRun(run, going(true), rules).run;
+				if (!run.drive) break;
+				worst = Math.max(worst, Math.hypot(run.drive.x - was.x, run.drive.z - was.z));
+			}
+		}
+		expect(worst).toBeLessThan(1.2);
+	});
+
 	it('drives up and over the dunes, meeting nothing', () => {
 		const { cars, code: drive, tuning } = rules.drive!;
 		const seat = drive.boardCar({ car: cars[0]!, runs: true }, undefined, tuning);
