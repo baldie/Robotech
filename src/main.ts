@@ -502,7 +502,14 @@ import { buildLabel } from './core/build/builds';
 import { makesBoard } from './core/score/board';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';
-import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
+import {
+	boomReach as miaBoom,
+	clearTurn,
+	MIA_CLEAR,
+	miaTurnProgress,
+	turnToKiller,
+	wallReach
+} from './core/camera/miaTurn';
 import {
 	absoluteYaw,
 	facadePoint,
@@ -6364,8 +6371,24 @@ engine.runRenderLoop(() => {
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
 	const miaHold =
 		camClipOn && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
-	const miaView = <V extends ChaseView>(v: V): V => {
-		const turned = turnToKiller(v, run.death.mia, miaProgress);
+	// And out of the buildings (#3090): each seat's swing keeps clear of what its own boom does.
+	const miaView = <V extends ChaseView>(v: V, seat: 'craft' | 'foot' | null): V => {
+		const mia = run.death.mia;
+		const reach =
+			!miaHold || seat === null
+				? null
+				: seat === 'foot'
+					? footStage && wallReach(footStage.walls)
+					: caps.observer === 'chase' && boomCast && miaBoom(boomCast.cast);
+		const turned = reach
+			? clearTurn(
+					v,
+					mia,
+					miaProgress,
+					reach,
+					MIA_CLEAR[seat === 'foot' && run.drive ? 'car' : (seat ?? 'craft')]
+				)
+			: turnToKiller(v, mia, miaProgress);
 		if (!miaHold || turned === v) return turned;
 		const clearance = caps.observer === 'shoulder' ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft;
 		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
@@ -6386,14 +6409,15 @@ engine.runRenderLoop(() => {
 		// hold, pulled in toward what it frames. Each camera's own clip above eases it
 		// first, so here it is a no-op unless a camera missed one. Not the debug eyes
 		// (?interior=, ?kit=, ?shotcam=), nor the arrival and launch's composed shots.
+		const miaSeat = footDrawn && seen === footDrawn ? 'foot' : seen === view ? 'craft' : null;
 		const gated =
 			camClipOn && cityNow && freeEye === null && arrivalOver(run.arrival) && !run.intro
 				? keepInHull(
-						miaView(seen),
+						miaView(seen, miaSeat),
 						holdOf(cityNow),
 						footDrawn && seen === footDrawn ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft
 					)
-				: miaView(seen);
+				: miaView(seen, miaSeat);
 		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
 		const drawn = caughtUp(
 			shotCamView(alpha, pilotNow) ?? gated,
