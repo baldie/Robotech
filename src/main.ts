@@ -279,7 +279,7 @@ import { hangarLiftFalloff } from './core/audio/hangarLift';
 import { liftOverhead, liftOverheadWeight } from './core/camera/liftOverhead';
 import { isSmoking } from './core/combat/damage';
 import { dispatch, stings } from './core/body/events';
-import { allFoes, foeById } from './core/body/foes';
+import { allFoes, foeById, lockWarned } from './core/body/foes';
 import {
 	cockpitShake,
 	stompCracks,
@@ -384,7 +384,6 @@ import {
 	type PlayerMode
 } from './core/playerMode';
 import { createLockReticle } from './ui/hud/lockReticle';
-import { BOSS_MOVES } from './core/foes/bossMoves';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
@@ -2384,8 +2383,6 @@ const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) 
  * and is forgotten on a restart.
  */
 let contact = false;
-/** Ms the boss's lock warning still sounds (#1395): set by its `lock` event, ended by its `salvo`. */
-let bossLockMs = 0;
 let prevVoicedKey: number | 'lead' | 'intruder' | null = null;
 let prevVoicedDist: number | null = null;
 const ending = createEnding(hud);
@@ -4765,16 +4762,14 @@ engine.runRenderLoop(() => {
 						clip: chatterClip(e.who.model)
 					});
 			},
-			// The boss locked on (#1395): the lock warning sounds until its salvo leaves.
+			// The boss locked on (#1395): counted, for a headless check; the warning reads her bay (below).
 			lock: () => {
-				bossLockMs = BOSS_MOVES.lockMs;
 				document.body.dataset['bossLocks'] = String(
 					Number(document.body.dataset['bossLocks'] ?? 0) + 1
 				);
 			},
-			// Its swarm left (#1395): the warning stops; the missiles sound as its shells do.
+			// Its swarm left (#1395): counted too; the missiles sound as its shells do.
 			salvo: () => {
-				bossLockMs = 0;
 				document.body.dataset['bossSalvos'] = String(
 					Number(document.body.dataset['bossSalvos'] ?? 0) + 1
 				);
@@ -5925,8 +5920,7 @@ engine.runRenderLoop(() => {
 					: 'off';
 	engineSound.lockTone(lockState, dt);
 	// The boss's lock on the player (#1395): the seeker's locked pips, from its lock to its salvo.
-	bossLockMs = Math.max(0, bossLockMs - (paused ? 0 : dt));
-	engineSound.warnTone(bossLockMs > 0 && ended === null && down === null, dt);
+	engineSound.warnTone(lockWarned(run) && ended === null && down === null, dt);
 	// Salvos, missiles launched and on target, the lock, and the intruder's hits
 	// left, for a headless check or a bug report.
 	if (missiles) {

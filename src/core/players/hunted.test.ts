@@ -1,5 +1,6 @@
 /** The Intruders hunt and hurt every player of a world (#3031; multiplayer spec section 7.5). */
 import { describe, expect, it } from 'vitest';
+import { lockWarned } from '../body/foes';
 import { foeEvents } from '../body/report';
 import type { BodyEvent } from '../body/events';
 import { createBoss } from '../foes/bossMoves';
@@ -8,6 +9,7 @@ import { createAlert } from '../guide/alert';
 import { command, createTactic } from '../guide/tactics';
 import { gunner, SMALL } from '../net/mp/coop.checks';
 import { startRun } from '../net/start';
+import { viewOf } from '../net/view';
 import { spareUp, stepPlayer, stepRun, type Around, type Run } from '../run';
 import { RAID } from '../waves/raid';
 import { heardBy } from './events';
@@ -209,6 +211,15 @@ describe('a warning is for the player it is about (#3031)', () => {
 		const locks = foeEvents(was, { ...was, boss }, 0, null, 16).filter((e) => e.kind === 'lock');
 		expect(locks).toMatchObject([{ player: 'ben' }]);
 		expect([heard('ada', locks), heard('ben', locks)]).toEqual([[], ['lock']]);
+	});
+
+	it('and only that page sounds her warning while she holds it (#3105)', () => {
+		const was = hunting('ben', 'spotted');
+		const world = worldOf({ ada: gunner(0), ben: gunner(0) });
+		const lead = { ...was, boss: { ...was.boss, bay: 'lock' as const, locks: 1 } };
+		// As each page has it: the server's view of the world for that player.
+		const warned = (id: string) => lockWarned(viewOf({ ...world, lead }, id, rules));
+		expect([warned('ada'), warned('ben')]).toEqual([false, true]);
 	});
 });
 
