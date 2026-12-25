@@ -63,6 +63,18 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 		expect(steps.filter((s) => s.scouts?.spotted)).toHaveLength(1);
 	});
 
+	it('is drawn standing still once it has killed a pilot on the run, not between two steps', () => {
+		// Sprinting away down the street, so it is still moving as its claw lands.
+		const from = placePilot(met(8), rules, { x: -20, y: 0, z: 0 }, Math.PI / 2);
+		const last = play(from, 60 * 12, FORWARD).at(-1)!.run;
+		expect(last.death.mia).not.toBeNull();
+		const [killer] = last.scouts!;
+		expect(apart(killer!.before.position, killer!.position)).toBeGreaterThan(0.05);
+		const [held] = stepRun(last, STAND, rules).run.scouts!;
+		expect(held!.position).toEqual(killer!.position);
+		expect(held!.before).toEqual({ position: killer!.position, heading: killer!.heading });
+	});
+
 	it('is solid: a pilot runs up against it, not through it', () => {
 		const run = placePilot(begin(), rules, { x: -20, y: 0, z: 0 }, -Math.PI / 2);
 		const down: Scout = scoutAt(world, { x: -26, z: 0 }, -Math.PI / 2);
