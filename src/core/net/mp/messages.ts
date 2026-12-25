@@ -34,8 +34,10 @@ import type { Snapshot } from '../snapshots';
  * 16 (#3037): a pilot's pose may carry `held`, which a version 15 one refuses.
  * 17 (#3038): a Veritech, flown or parked, may say it `smokes`, which a version 16 one refuses.
  * 18 (#3049): a roster may say who has `stalled`, which a version 17 page refuses.
+ * 19 (#3033): a kit mends a teammate's Veritech, and a building says who brought it
+ * down: a version 18 page would predict neither as the room does.
  */
-export const MP_VERSION = 18;
+export const MP_VERSION = 19;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
