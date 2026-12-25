@@ -1,0 +1,38 @@
+import { EARTH, type Scenario } from './common.ts';
+
+export const order = 1590;
+
+/** The Invid Scout's own model (#3119), held at a moment: `at` is `?scoutat=`. */
+const show = (
+	at: string,
+	camera: string,
+	about: string,
+	more: Partial<Scenario> = {}
+): Scenario => ({
+	about,
+	query: `${EARTH}&scoutshow=on&scoutat=${at}`,
+	frame: 20,
+	camera,
+	...more
+});
+
+export default {
+	'scout-front': show('stand', '-175:1.35:1,6,0,-4', 'The Invid Scout (#3119) from the front'),
+	'scout-side': show('stand', '-175:1.35:1,6,90,-4', 'The Invid Scout (#3119) from its side'),
+	'scout-back': show('stand', '-175:1.35:1,6,180,-8', 'The Invid Scout (#3119) from behind'),
+	'scout-quarter': show('stand', '-175:1.35:1,6,40,-12', 'The Invid Scout (#3119), three-quarter'),
+	'scout-reach': show('reach', '-175:1.35:1,6.5,40,-8', 'The Invid Scout reaching (#3119)'),
+	'scout-walk': show('walk,0.42', '-175:1.35:1,6,60,-6', 'The Invid Scout in a step (#3119)'),
+	'scout-crowd': {
+		about: 'Twelve Invid Scouts (#3119), as you stand at the start',
+		query: `${EARTH}&scoutshow=on&scouts=12`,
+		frame: 20
+	},
+	'scout-model-phone': {
+		about: 'The Invid Scout on a phone (#3119), as you stand at the start',
+		query: `${EARTH}&scoutshow=on&scoutat=stand`,
+		frame: 20,
+		hud: true,
+		device: 'phone'
+	}
+} satisfies Record<string, Scenario>;

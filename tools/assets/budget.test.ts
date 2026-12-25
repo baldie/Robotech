@@ -158,7 +158,8 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 			'pilot-trellis',
 			'pilot-cvr3',
 			'cyclone',
-			'cyclone-rider'
+			'cyclone-rider',
+			'invid-scout'
 		]);
 		expect(meshoptSlices).toEqual([]);
 	});

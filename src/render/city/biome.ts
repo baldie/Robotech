@@ -21,6 +21,7 @@ import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
 import { createTruckView, type TruckView } from './truckView';
 import { createCycloneShow, pickCycloneShow, type CycloneShow } from './cycloneShow';
+import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
@@ -290,6 +291,8 @@ export interface CityBiome {
 	readonly trucks: TruckView | null;
 	/** The Cyclone's model on show at the Earth town's start (#3068, Experimental); null elsewhere. */
 	readonly cycloneShow: CycloneShow | null;
+	/** The Invid Scout's model on show there (#3119, Experimental); null elsewhere. */
+	readonly scoutShow: ScoutShow | null;
 	/** The mesa on the way into the Earth town (#2905); null elsewhere. */
 	readonly mesa: MesaView | null;
 	/**
@@ -740,6 +743,10 @@ export function loadCityBiome(
 		!aboard && pickCycloneShow(search)
 			? createCycloneShow(scene, { x: start.x, z: start.z, heading: Math.PI / 2 }, search)
 			: null;
+	const scoutShow =
+		!aboard && pickScoutShow(search)
+			? createScoutShow(scene, { x: start.x, z: start.z, heading: Math.PI / 2 }, search)
+			: null;
 	const mesa = createMesaView(scene, layout.mesa, look);
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
 	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
@@ -849,6 +856,7 @@ export function loadCityBiome(
 		garages,
 		trucks,
 		cycloneShow,
+		scoutShow,
 		mesa,
 		relief,
 		roofPlant: plantView,

@@ -532,6 +532,20 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Invid Scout (#3119): jaimezegpi's, a 3D printer's plate of 1,456,333
+		// triangles put together, closed, painted and slimmed by
+		// tools/assets/blender/invid_scout.py. The shell and its eye are a draw
+		// each, on one skeleton of 16 joints. 2.5 m high; its width is its longest
+		// side. Its origin is the ground under its middle, so its pivot stays.
+		id: 'invid-scout',
+		source: 'assets/source/invid-scout/scout.glb',
+		realWorldLength: 3.543,
+		longestAxis: 'x',
+		variants: {
+			slice: CYCLONE_SETTINGS(9_000)
+		}
+	},
+	{
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
 		realWorldLength: 14.23,
