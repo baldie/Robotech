@@ -22,18 +22,22 @@
  *   site in the band so blocked, the nearest clear one past `max`; with every
  *   site far enough blocked, the pick as if there were no foes.
  *
- * - **The cars on it** (`carsOnHatch`, #1129): every car of the city's,
- *   parked, jammed or any other, whose box reaches onto that footprint. The
- *   city takes them away, silently, once the hatch is picked (core/city/street
- *   `clearHatch`): almost every site has a kerbside car near it,
- *   so the sites keep them in and the pick clears them out.
+ * - **What stands on it** (`propsOnHatch`, #1129, #3077): every prop of the
+ *   street, a car, a tree, a pole, a crate, a shelter or a checkpoint's piece,
+ *   whose box reaches onto that footprint, over the opening or where its
+ *   doors slide to. The city takes them away, silently, once the hatch is
+ *   picked (core/city/street `clearHatch`): almost every site has a kerbside
+ *   prop near it, so the sites keep them in and the pick clears them out. A
+ *   planter is the shell's own geometry, which nothing takes away: no site
+ *   has one within `clear`.
  *
  * Engine-free. The hatch and its lift are invented (Canon.md), as the beacon is.
  */
 import type { Placement } from '../city/dressing';
-import { obbDistance } from '../city/evacuation';
-import { isCar, itemSize } from '../city/kits';
+import { obbDistance, obbOverlap } from '../city/evacuation';
+import { itemSize } from '../city/kits';
 import type { CityLayout, Rect } from '../city/layout';
+import { PLANTER } from '../city/solids';
 import { mouthRects } from '../city/tunnel';
 import type { Vec3 } from '../math';
 
@@ -54,6 +58,8 @@ export const HATCH = {
 	 * its centre) and a few strides of margin, so none stands on the rim.
 	 */
 	foeClear: 21,
+	/** A prop standing higher than this over the street (m) is on a deck overhead, not on the hatch: over any stack of crates. */
+	overhead: 4,
 	/**
 	 * The opening (#1030, drawn by render/city/strikeView): across and along
 	 * its street (m). Its lift's shaft (core/spacy/shaft, #1747) is this on plan.
@@ -96,6 +102,8 @@ export function hatchObstacles(layout: CityLayout): Rect[] {
 		for (const p of b.parts) out.push(p);
 	}
 	for (const o of layout.open) if (o.kind === 'park') out.push(o);
+	for (const p of layout.props)
+		if (p.kind === 'planter') out.push(strip(p.x, p.z, p.x, p.z, PLANTER.half * p.size));
 	out.push(...layout.bridges, ...layout.gantries);
 	const hw = layout.highway;
 	if (hw) {
@@ -223,19 +231,24 @@ export function pickHatch(
 }
 
 /**
- * Every car of `placements` whose box, turned to its heading, reaches onto
- * `site`'s footprint (#1129): within `clear` m of its centre on plan, as the
- * sites keep it clear of everything else. Anything not a car is left alone.
+ * Every prop of `placements` whose box, turned to its heading, reaches onto
+ * `site`'s footprint (#1129, #3077): within `clear` m of its centre on plan,
+ * as the sites keep it clear of everything else, or over the opening and its
+ * doors, which slide out along the street half its length past either end
+ * (render/city/strikeView). Whatever kind it is: nothing may stand over the
+ * shaft or through a door. Only what is on a deck `overhead` is left alone.
  */
-export function carsOnHatch<P extends Placement>(
+export function propsOnHatch<P extends Placement>(
 	placements: readonly P[],
 	site: HatchSite,
 	t: HatchTuning = HATCH
 ): P[] {
+	const { x, y, z } = site.at;
+	const doors = { x, z, yaw: site.yaw, hw: t.wide / 2, hd: t.long };
 	return placements.filter((p) => {
-		if (!isCar(p.item)) return false;
+		if (p.y > y + t.overhead) return false;
 		const [w, , d] = itemSize(p.item);
 		const box = { x: p.x, z: p.z, yaw: p.yaw, hw: (w * p.scale) / 2, hd: (d * p.scale) / 2 };
-		return obbDistance(box, site.at.x, site.at.z) < t.clear;
+		return obbDistance(box, x, z) < t.clear || obbOverlap(doors, box);
 	});
 }
