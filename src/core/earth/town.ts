@@ -29,6 +29,7 @@ import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
 import { LEFT } from './leftStreets';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
+import { layMesa } from './mesaWorld';
 import { STORM } from './storm';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
@@ -274,7 +275,7 @@ export function townLayout(seed: number, yard = false): CityLayout {
 			buildings.map((b) => b.lot),
 			left
 		).filter(({ kind, box: { center: c, half } }) => kind !== 'dune' || !atMesa(c.x, c.z, half.x)),
-		mesa: { yard },
+		mesa: layMesa(yard),
 		bridges: [],
 		signs: [],
 		// The type wants one; the locale says there is none, and nothing draws it.

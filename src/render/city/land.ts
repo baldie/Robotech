@@ -18,7 +18,7 @@ import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
-import { YARD, YARD_MIDDLE } from '../../core/earth/mesa';
+import { YARD, YARD_MIDDLE } from '../../core/earth/passage';
 import { STORM } from '../../core/earth/storm';
 import { rotateVector, type Vec3 } from '../../core/math';
 import { DUST } from '../sky/stormAir';

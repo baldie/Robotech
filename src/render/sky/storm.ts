@@ -24,7 +24,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { RINGS } from '../../core/earth/land';
-import { atYard, YARD, YARD_MIDDLE } from '../../core/earth/mesa';
+import { atYard, YARD, YARD_MIDDLE } from '../../core/earth/passage';
 import { pickStorm, STORM, stormDepth, stormWind } from '../../core/earth/storm';
 import { cityLookOf } from '../city/haze';
 import { hazePluginOf } from '../city/hazePlugin';

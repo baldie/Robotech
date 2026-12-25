@@ -22,7 +22,7 @@
 import type { Drive } from '../drive';
 import type { Pilot } from '../onfoot/pilot';
 import { outwards, RINGS } from './land';
-import { atYard, tunnelAt } from './mesa';
+import { atYard, tunnelAt } from './passage';
 
 export const STORM = {
 	/** Where the dust begins (m, land `outwards`): the town is barely visible from here. */

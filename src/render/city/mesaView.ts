@@ -27,7 +27,6 @@ import {
 	TUNNEL,
 	tunnelWall,
 	YARD,
-	type Mesa,
 	type Side
 } from '../../core/earth/mesa';
 import type { MesaRun } from '../../core/earth/mesaStep';
@@ -225,7 +224,7 @@ export function fenceGeometry(): Geometry {
 
 export function createMesaView(
 	scene: Scene,
-	mesa: Mesa | undefined,
+	mesa: { readonly yard: boolean } | undefined,
 	look: CityLook
 ): MesaView | null {
 	if (!mesa) return null;

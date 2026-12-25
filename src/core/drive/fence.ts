@@ -20,7 +20,6 @@ import { grassAreas } from '../city/grass';
 import { levelsOf, stairOf, TRAM_STAIR, type TramStairParts } from '../city/levels';
 import type { FootSurroundings } from '../onfoot/exit';
 import { localeOf } from '../world/locale';
-import { KEEP_TALL, YARD_KEEPS } from '../earth/mesa';
 
 /** What a fence keeps a car off. */
 export type FenceKind = 'lawn' | 'stairs' | 'building' | 'edge';
@@ -81,8 +80,8 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 	});
 	out.push(...edgeStrips(layout));
 	// The yard's fence, before the way into the Earth town (#2905).
-	if (layout.mesa?.yard)
-		for (const r of YARD_KEEPS) out.push({ kind: 'edge', ...r, y0: -FENCE_RISE, y1: KEEP_TALL });
+	for (const r of layout.mesa?.keeps ?? [])
+		out.push({ kind: 'edge', ...r, y0: -FENCE_RISE, y1: layout.mesa!.keepTall });
 	return out;
 }
 

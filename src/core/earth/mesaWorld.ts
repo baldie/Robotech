@@ -1,14 +1,15 @@
 /**
  * The mesa, its rocks and the yard's fence as the Earth town's box set has them
- * (#2905; the shapes are ./mesa's): core/world/city lays them with the rest.
+ * (#2905; the shapes are ./mesa's): the town's layout carries them, and
+ * core/world/city lays them with the rest.
  */
 import { box } from '../collision/proxy';
 import { LAYER } from '../world/layers';
 import type { WorldBox } from '../world/world';
-import { boulders, KEEP_TALL, mesaRocks, YARD_KEEPS, type Mesa } from './mesa';
+import { boulders, KEEP_TALL, mesaRocks, YARD_KEEPS, yardStores, type Mesa } from './mesa';
 
 /** Built, so whatever meets the street's solids meets them: the mesa by the town, its rocks, and the yard's own. */
-export function mesaBoxes({ yard }: Mesa): WorldBox[] {
+export function mesaBoxes(yard: boolean): WorldBox[] {
 	const rock = [...mesaRocks('town'), ...(yard ? mesaRocks('yard') : [])];
 	return [
 		...rock.map((r): WorldBox => ({ box: r.box, layers: LAYER.STRUCTURE })),
@@ -25,3 +26,13 @@ export const yardEdges = (): WorldBox[] =>
 		),
 		layers: LAYER.DRESSING
 	}));
+
+/** The mesa for a town, with the yard beyond it or without. */
+export const layMesa = (yard: boolean): Mesa => ({
+	yard,
+	built: mesaBoxes(yard),
+	edges: yard ? yardEdges() : [],
+	keeps: yard ? YARD_KEEPS : [],
+	keepTall: KEEP_TALL,
+	stores: yard ? yardStores() : []
+});

@@ -81,7 +81,7 @@ describe('the Earth town (#2889)', () => {
 		expect(world.biome).toBe('earth');
 		// Nothing built but the mesa on the way in, and the rocks that shut it (#2905).
 		const built = view(world, LAYER.STRUCTURE | LAYER.HOLD_DRESS | LAYER.DECK);
-		expect(built).toEqual(mesaBoxes({ yard: false }).map((e) => e.box));
+		expect(built).toEqual(mesaBoxes(false).map((e) => e.box));
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);
 		// Nobody fled it, guards it or breaks into it.
 		expect(sim.evacuation).toEqual({ smokes: [], cars: [], things: [], debris: [] });
