@@ -87,6 +87,7 @@ export const OWNER = {
 	street: 'world',
 	ruins: 'world',
 	scouts: 'world',
+	garages: 'world',
 	mesa: 'world',
 	mines: 'player',
 	cars: 'split',

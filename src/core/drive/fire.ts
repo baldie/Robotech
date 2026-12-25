@@ -19,7 +19,7 @@
 import { CAR_BLAST } from '../city/carBlast';
 import { rayBox } from '../collision/proxy';
 import { rotateVector, type Vec3 } from '../math';
-import { carBox, takesHarm, type MovedCar, type ParkedCar } from './drive';
+import { carBox, DRIVE, type MovedCar, type ParkedCar } from './drive';
 
 /** A round on its way (#810): from where, to where, how long it flies (ms), and its weight in a foe's rounds. */
 export interface CarRound {
@@ -34,8 +34,6 @@ export interface CarBurst {
 	readonly at: Vec3;
 	readonly reach: number;
 	readonly damage: number;
-	/** What it does to the Cyclone, which most fire does not harm yet (#2902). Absent: nothing. */
-	readonly cyclone?: number;
 }
 
 /** A hit booked on a moved car (#810), landing at `due` (ms of the run's clock) at `point`. */
@@ -100,6 +98,10 @@ export function distanceToCar(car: ParkedCar, at: MovedCar, p: Vec3): number {
 	return Math.hypot(dx, dy, dz);
 }
 
+/** What a hit takes off `car`: a Cyclone takes three of anything (#2902), so none counts for more than one. */
+const worn = (car: ParkedCar, damage: number): number =>
+	DRIVE.classes[car.cls].bike ? Math.min(1, damage) : damage;
+
 /**
  * This step's fire, booked on the moved cars it reaches: each round on the
  * first car on its line (as a parked car's `carOnLine`), landing that share of
@@ -141,8 +143,7 @@ export function aimAtCars(
 		out.push({
 			id: best.id,
 			due: clock + r.travelMs * t,
-			// It rings on the Cyclone and does it no harm (#2894).
-			damage: takesHarm(best.car.cls) ? r.damage : 0,
+			damage: worn(best.car, r.damage),
 			point: { x: r.from.x + dx * t, y: r.from.y + dy * t, z: r.from.z + dz * t }
 		});
 	}
@@ -153,7 +154,7 @@ export function aimAtCars(
 				out.push({
 					id: m.id,
 					due: clock,
-					damage: takesHarm(car.cls) ? b.damage : (b.cyclone ?? 0),
+					damage: worn(car, b.damage),
 					point: b.at
 				});
 	}

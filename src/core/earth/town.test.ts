@@ -25,6 +25,7 @@ import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { view } from '../world/world';
 import { checkTown } from './town.checks';
+import { garagePlan, within } from './garage';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
 import { mesaBoxes } from './mesaWorld';
 
@@ -79,9 +80,16 @@ describe('the Earth town (#2889)', () => {
 			expect(b.depot ?? b.prefab ?? b.whiteDragon, 'depot, pre-built or landmark').toBeUndefined();
 		// No wall, ceiling or dressing of a hold: one floor, and what rises from it (land.test.ts).
 		expect(world.biome).toBe('earth');
-		// Nothing built but the mesa on the way in, and the rocks that shut it (#2905).
-		const built = view(world, LAYER.STRUCTURE | LAYER.HOLD_DRESS | LAYER.DECK);
-		expect(built).toEqual(mesaBoxes(false).map((e) => e.box));
+		expect(view(world, LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);
+		// Nor anything built but its garages (#2902): four walls, a roof and a door each, on their own
+		// plans; then the mesa on the way in, and the rocks that shut it (#2905).
+		const mesa = mesaBoxes(false).map((e) => e.box);
+		const built = view(world, LAYER.STRUCTURE);
+		expect(built.slice(-mesa.length)).toEqual(mesa);
+		const garages = built.slice(0, -mesa.length);
+		expect(garages).toHaveLength(6 * layout.garages!.length);
+		for (const { center: c } of garages)
+			expect(layout.garages!.some((g) => within(garagePlan(g), c.x, c.z, 0))).toBe(true);
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);
 		// Nobody fled it, guards it or breaks into it.
 		expect(sim.evacuation).toEqual({ smokes: [], cars: [], things: [], debris: [] });

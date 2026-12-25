@@ -297,6 +297,8 @@ import {
 	type Item,
 	type HeldKind
 } from './hand/hand';
+import type { Garages } from './earth/garage';
+import type { GarageRules } from './earth/garageStep';
 import type { FallenBox } from './worldStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
@@ -610,6 +612,8 @@ export interface RunRules {
 		readonly spots: readonly CellSpot[];
 		readonly seed: (draw: number) => number;
 	} | null;
+	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
+	readonly garages?: GarageRules | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
 	/**
@@ -1392,6 +1396,8 @@ export interface Run {
 	 * shopfronts, and the protoculture out on the rubble. Absent: all whole.
 	 */
 	readonly ruins?: Ruined;
+	/** The Earth town's garages (#2902, earth/garage): spares left, and those open. Absent without their rules. */
+	readonly garages?: Garages;
 	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
 	readonly mesa?: MesaRun;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
@@ -2062,6 +2068,8 @@ export function createRun(
 		...(rules.mines && rules.hand
 			? minesAtStart(rules.mines.start, celled?.hand ?? createHand())
 			: {}),
+		// Every garage shut, the spare in one (#2902), a retry too.
+		...(rules.garages ? { garages: rules.garages.code.shutGarages(rules.garages.tuning) } : {}),
 		// The way in open again if a run starts beyond it (#2905), a retry too.
 		...(rules.mesa ? { mesa: rules.mesa.code.mesaAtStart(rules.mesa) } : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
@@ -2208,6 +2216,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// The city as this run left it (#2425): the boxes gone from it, the posts down.
 	rules.street?.stand(run.street, run.clock);
 	rules.ruins?.stand(run.ruins, run.clock);
+	rules.garages?.stand(run.garages, run.clock);
 	rules.mesa?.stand(run.mesa);
 	// The buttons that tap and hold (#2430): no time passes for them on the deck's rails.
 	const dtMs = stepReads(run, rules).stick ? STEP_MS : 0;
@@ -2222,7 +2231,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...then the blasts, the street's cars' with them (#2882).
 	const shot = blastsOnMoved(gunOnMoved(gunBroken(broken, rules), rules), rules);
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
-	const fallen = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
+	const felled = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
+	// ...on a Cyclone left against one, too (#2902).
+	const fallen = rules.garages?.code.cycloneCrushed(felled, rules) ?? felled;
 	// ...and last the glass, from all of it (#363).
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
@@ -2395,11 +2406,15 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			gearCued(
 				was,
 				gearStowed(
-					lostWithCar(
+					bikeLost(
 						was,
-						carFuses(
-							flewBy(
-								acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run),
+						lostWithCar(
+							was,
+							carFuses(
+								flewBy(
+									acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run),
+									rules
+								),
 								rules
 							),
 							rules
@@ -2413,6 +2428,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 }
+
+/** The Cyclone lost this step (#2902, earth/garageStep), with its rider or without; the same step where there are no garages. */
+const bikeLost = (was: Run, step: RunStep, rules: RunRules): RunStep =>
+	rules.garages?.code.cycloneLost(was, step, rules) ?? step;
 
 /**
  * The boost wake (#2403, city/boostWake): while the fighter is on the
@@ -2641,6 +2660,14 @@ export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 	for (const at of step.intruderFire?.blasts ?? [])
 		bursts.push({ at, reach: fire.burstReach, damage: fire.burstDamage });
 	const booked = aimedAtMoved(run, kit, rounds, bursts);
+	// The pilot's own stray bolt (#2902): a parked Cyclone feels it, where a car's steel does not.
+	const bolt = step.blaster?.shot;
+	if (bolt?.lands === 'world')
+		booked.push(
+			...aimedAtMoved(run, kit, [{ ...bolt, damage: fire.foeRound }], []).filter(
+				(s) => kit.tuning.classes[kit.cars[s.id]!.cls].bike
+			)
+		);
 	const all = booked.length ? [...(run.carStrikes ?? []), ...booked] : (run.carStrikes ?? []);
 	const landed = kit.code.landStrikes(run.cars, all, run.clock, run.drive?.id ?? null);
 	if (!booked.length && !landed.struck.length) return step;
@@ -2711,11 +2738,10 @@ export function blastsOnMoved(step: RunStep, rules: RunRules): RunStep {
 			damage: fire.dumbDamage
 		})),
 		...(step.carBlasts ?? []).map(({ at }) => blast({ x: at.x, y: at.y + 1, z: at.z })),
-		// A mine (#2901), the one thing yet that hurts the Cyclone.
+		// A mine (#2901), its reach its own.
 		...(step.mines?.blew ?? []).map((at) => ({
 			...blast(at),
-			reach: rules.mines!.tuning.vehicle,
-			cyclone: rules.mines!.tuning.cyclone
+			reach: rules.mines!.tuning.vehicle
 		})),
 		...(step.street?.blasts ?? []).map(({ at }) => blast(at))
 	];

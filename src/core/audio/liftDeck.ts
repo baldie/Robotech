@@ -38,6 +38,8 @@ export interface LiftDeckSample {
 	readonly at: Vec3;
 	/** 0..1 normalized travel progress (for subtle hydraulic pitch modulation). */
 	readonly progress: number;
+	/** Silent at this distance (m), where it carries further than a lift does (#2902). Absent: `LIFT_DECK_MAX`. */
+	readonly reach?: number;
 }
 
 export interface LiftDeckCue {
@@ -50,11 +52,11 @@ export interface LiftDeckCue {
 	readonly thud: boolean;
 }
 
-/** Distance-attenuated gain `distance` metres from the lift deck; 0 beyond `LIFT_DECK_MAX` or for invalid distances. */
-export function liftDeckGain(distance: number): number {
-	if (!Number.isFinite(distance) || distance < 0 || distance >= LIFT_DECK_MAX) return 0;
+/** Distance-attenuated gain `distance` metres from the lift deck; 0 beyond `reach` or for invalid distances. */
+export function liftDeckGain(distance: number, reach: number = LIFT_DECK_MAX): number {
+	if (!Number.isFinite(distance) || distance < 0 || distance >= reach) return 0;
 	if (distance <= LIFT_DECK_NEAR) return LIFT_DECK_GAIN;
-	const t = (distance - LIFT_DECK_NEAR) / (LIFT_DECK_MAX - LIFT_DECK_NEAR);
+	const t = (distance - LIFT_DECK_NEAR) / (reach - LIFT_DECK_NEAR);
 	const falloff = 1 - t;
 	return LIFT_DECK_GAIN * falloff * falloff;
 }

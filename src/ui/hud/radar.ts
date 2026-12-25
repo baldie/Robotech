@@ -39,7 +39,12 @@
 //
 // In multiplayer, enlarged and on foot, each other player's name is over their
 // dot (#3004), drawn on the canvas as text, so a typed name is never markup.
-import { ALWAYS_SHOWN_KINDS, radarLook, type RadarKind } from '../../core/onfoot/loot';
+import {
+	ALWAYS_SHOWN_KINDS,
+	radarLook,
+	type LootShape,
+	type RadarKind
+} from '../../core/onfoot/loot';
 import {
 	RADAR,
 	type Contact,
@@ -175,9 +180,9 @@ function mark(
 	y: number,
 	s: number,
 	u: number,
-	colour: string
+	colour: string,
+	shape: LootShape = kind ? radarLook(kind).shape : 'dot'
 ) {
-	const shape = kind ? radarLook(kind).shape : 'dot';
 	g.beginPath();
 	if (shape === 'ring') {
 		g.arc(x, y, 3.2 * s, 0, Math.PI * 2);
@@ -217,6 +222,19 @@ function mark(
 		g.lineTo(x + a * 0.9, y + a * 0.75);
 		g.lineTo(x, y + a * 0.3);
 		g.lineTo(x - a * 0.9, y + a * 0.75);
+		g.closePath();
+	} else if (shape === 'garage') {
+		// A garage from the front (#2902): its roof, and its doorway open.
+		const a = 5 * s;
+		g.moveTo(x - a, y + a);
+		g.lineTo(x - a, y - a * 0.3);
+		g.lineTo(x, y - a);
+		g.lineTo(x + a, y - a * 0.3);
+		g.lineTo(x + a, y + a);
+		g.lineTo(x + a * 0.5, y + a);
+		g.lineTo(x + a * 0.5, y + a * 0.1);
+		g.lineTo(x - a * 0.5, y + a * 0.1);
+		g.lineTo(x - a * 0.5, y + a);
 		g.closePath();
 	} else if (shape === 'fighter') {
 		fighter(g, x, y, s);
@@ -561,7 +579,8 @@ export function drawRadar(
 					c + Math.sin(a) * (r - 17 * u),
 					u,
 					u,
-					colour
+					colour,
+					k.shape
 				);
 			g.globalAlpha = spare ? 1 : 0.7;
 			g.beginPath();
@@ -583,7 +602,7 @@ export function drawRadar(
 		const lit = Math.ceil(k.lit * 3) / 3;
 		g.globalAlpha = 0.5 + 0.5 * lit;
 		const s = (1 + 0.35 * lit) * u;
-		if (k.level === 0) mark(g, p, kinds || own(k) ? k.kind : null, x, y, s, u, colour);
+		if (k.level === 0) mark(g, p, kinds || own(k) ? k.kind : null, x, y, s, u, colour, k.shape);
 		else {
 			const d = k.level; // 1 up, -1 down
 			g.beginPath();
@@ -623,7 +642,7 @@ export interface RadarHud {
 		/** The enemies standing (#654); none with `?radarfoes=off`. */
 		foes?: readonly FoeAt[],
 		/** The spare Veritech until the pilot is in it (#676); null with `?spareradar=off`. */
-		spare?: FoeAt | null,
+		spare?: (FoeAt & { readonly shape?: LootShape }) | null,
 		/** The other players in multiplayer (#1592): a white ring each, their colour the dot. */
 		players?: readonly PlayerAt[],
 		/** Their names over their dots while the scope is enlarged (#3004): the pilot on foot, not in a car. */

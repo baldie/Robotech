@@ -5,6 +5,7 @@ import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
+import type { Garage } from '../earth/garage';
 import type { Mound } from '../earth/land';
 import type { Mesa } from '../earth/mesa';
 import type { Locale } from '../world/locale';
@@ -594,6 +595,8 @@ export interface CityLayout {
 	 * under it, in building order. Absent or empty with `?unhangar=off`.
 	 */
 	readonly spacyHangars?: readonly SpacyHangar[];
+	/** The Earth town's garages (#2902, core/earth/garage), one of which holds a spare Cyclone. Absent elsewhere. */
+	readonly garages?: readonly Garage[];
 	/** The mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
 	readonly mesa?: Mesa;
 	/**

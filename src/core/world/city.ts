@@ -21,6 +21,7 @@ import {
 	carveBoxes
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
+import { garageBoxes } from '../earth/garage';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
 	passageAir,
@@ -234,6 +235,12 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// Each depot's comms mast (#1699): built, so the craft, the rounds and the pilot all meet
 	// it; its depot's, so it goes when the depot falls (core/city/fittings, ruin sinkBoxes).
 	if (masts) for (const e of mastEntries(layout)) out.push(e);
+	// The Earth town's garages (#2902): built, so whatever meets the street's solids meets them, their doors shut.
+	(layout.garages ?? []).forEach((g, garage) => {
+		const { shell, door } = garageBoxes(g);
+		for (const b of shell) out.push({ box: b, layers: LAYER.STRUCTURE });
+		out.push({ box: door, layers: LAYER.STRUCTURE, garage });
+	});
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,

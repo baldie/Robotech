@@ -291,9 +291,11 @@ import {
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
+import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
+import { engineHeard, noticing, pickCycloneHum, pickNoticedHum } from './core/audio/cycloneHum';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
@@ -2001,7 +2003,11 @@ function chaseStages(): StartStage[] {
 		const asked = pickShotPilot(search);
 		const layout = cityHere()?.layout;
 		const spot = asked && layout ? shotPilotSpot(layout, asked) : null;
-		if (spot) return [{ kind: 'pilot', at: spot.at, yaw: spot.yaw }];
+		// `?shotgarage=on` (#2902, capture only; `sim`): the Cyclone blows as the run starts, and a garage opens.
+		const lost: StartStage[] =
+			new URLSearchParams(search).get('shotgarage') === 'on' ? [{ kind: 'garage' }] : [];
+		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
+		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
 		const riding = new URLSearchParams(search).get('shotdrive') === 'whole';
 		return riding ? [{ kind: 'drive', dying: false }] : [];
@@ -2565,6 +2571,21 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
+// The Cyclone's hum (#2904): `?cyclonehum=` picks one, and none is the cars' engine. `?noticedhum=off`
+// (`view`) is the kill switch of the same hum, very low, on foot while you are being noticed.
+const humName = pickCycloneHum(search);
+const noticedHumOn = pickNoticedHum(search);
+let cycloneHum: CycloneHumAudio | null = null;
+let cycloneHumAsked = false;
+function cycloneHumWanted(): void {
+	if (cycloneHumAsked || !humName) return;
+	cycloneHumAsked = true;
+	void import('./ui/cycloneHumAudio')
+		.then(({ createCycloneHumAudio }) => {
+			cycloneHum = createCycloneHumAudio(engineSound, humName);
+		})
+		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -4474,11 +4495,12 @@ engine.runRenderLoop(() => {
 		if (step.cells?.refused) {
 			// Full, a dull knock; empty, a starter that never catches.
 			if (step.cells.refused === 'full') shieldSound.dry();
+			else if (humName) cycloneHum?.fail();
 			else
 				driveAudio?.step({ in: { runs: false, bike: true } }, Math.round(run.clock / STEP_MS), 0);
 			meterHud.refuse(step.cells.refused);
 		}
-		if (step.cells?.dry) driveAudio?.sputter(Math.round(step.run.clock / STEP_MS));
+		if (step.cells?.dry && !humName) driveAudio?.sputter(Math.round(step.run.clock / STEP_MS));
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -4511,7 +4533,11 @@ engine.runRenderLoop(() => {
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
-			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
+			driveAudio?.step(
+				humName ? { ...step.drive, hum: true } : step.drive,
+				Math.round(step.run.clock / STEP_MS),
+				rules.drive.tuning.crash
+			);
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
@@ -5197,7 +5223,7 @@ engine.runRenderLoop(() => {
 	// it (#1393, the car record's boost); quiet paused, over or dead.
 	if (rules.drive && run.foot) driveAudioWanted();
 	driveAudio?.frame(
-		run.drive && rules.drive && !paused && ended === null
+		run.drive && rules.drive && !paused && ended === null && !(humName && run.tank)
 			? idleVoice(
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
@@ -5209,6 +5235,27 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
+	// The Cyclone's own hum in its place, on Earth (#2904), and the same one on foot as an Invid notices you.
+	if (humName && run.tank && rules.drive) {
+		cycloneHumWanted();
+		const d = ended === null ? run.drive : null;
+		cycloneHum?.frame(
+			paused
+				? null
+				: {
+						engine: engineHeard(
+							d,
+							!!d && rules.drive.code.engineOn(d),
+							rules.drive.tuning.classes.cyclone.top
+						),
+						noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
+					}
+		);
+		// Which of the two sounds, for a headless check.
+		const now = cycloneHum?.sounding;
+		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
+		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
 		const world = pilotNow && cityNow ? roamWorldOf(cityNow) : null;
@@ -5319,7 +5366,7 @@ engine.runRenderLoop(() => {
 			onFoot: !!pilotNow,
 			mia: !!run.death.mia,
 			craft: run.craft.position
-		}),
+		}) ?? (radarSpare && pilotNow ? (rules.garages?.code.waitingGarage(run, rules) ?? null) : null),
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
 		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : [],
 		// Their names on the enlarged map (#3004): on foot, never in a car.
@@ -6172,6 +6219,9 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
+	// The Earth town's garages (#2902), and the last to open, heard as the bay is.
+	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
+	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
@@ -6186,7 +6236,8 @@ engine.runRenderLoop(() => {
 	spacyView?.frame(run.spacy ?? null, eyeNow);
 	// #2228's synthesised groan, now for the spare's street bay alone: David's
 	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
-	if (liftDeckAudioOn && bay) {
+	// With neither, once more: a new run begun while one moves stops its groan.
+	if (liftDeckAudioOn && (bay || garageDoor || liftDeckAudio)) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
@@ -6195,7 +6246,10 @@ engine.runRenderLoop(() => {
 				})
 				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
-		const activeLift = pickActiveLiftDeck([spareBaySample(bay, bayRise)], eye?.eye ?? eyeNow);
+		const activeLift = pickActiveLiftDeck(
+			[spareBaySample(bay, bayRise), garageDoor],
+			eye?.eye ?? eyeNow
+		);
 		liftDeckAudio?.frame(activeLift, eye);
 	}
 	if (run.spacy) {
