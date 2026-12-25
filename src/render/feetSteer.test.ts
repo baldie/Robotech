@@ -42,10 +42,10 @@ const stick = (pitch: number, yaw: number, roll: number) => ({ pitch, yaw, roll 
 const pull = (s: Partial<FeetSteer>): FeetSteer => ({ ...FEET_LEVEL, ...s });
 
 describe('the feet steer (#2979)', () => {
-	it('is off unless asked for', () => {
-		expect(pickFeetSteer('')).toBe(false);
-		expect(pickFeetSteer('?feetsteer=off')).toBe(false);
+	it('ships standard, with ?feetsteer=off the kill switch', () => {
+		expect(pickFeetSteer('')).toBe(true);
 		expect(pickFeetSteer('?feetsteer=on')).toBe(true);
+		expect(pickFeetSteer('?feetsteer=off')).toBe(false);
 	});
 
 	it('follows the stick only while the player flies the Fighter', () => {

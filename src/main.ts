@@ -249,6 +249,7 @@ import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
+import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
@@ -677,7 +678,7 @@ const bossZoom = pickBossZoom(search);
 const useScheme = pickUseKey(search);
 setUseKeyScheme(useScheme);
 document.body.dataset['usekey'] = useScheme;
-// The meters panel's background (#2844); `?meterbg=translucent|invisible`, `view`.
+// The meters panel's background (#2844): see-through; `?meterbg=black`, `view`.
 document.body.dataset['meterbg'] = pickMeterBg(search);
 // Input prompts (#1480, #1593 C): every press a round chip with its word on a plate, on
 // keyboard, pad and touch. `?usekey=old` keeps its own old look.
@@ -946,11 +947,11 @@ const game = await createScene(engine, overlay?.progress, {
 // chunk. The Multiplayer tracer toggle that also used it was deleted (#1880 A, #1898).
 let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
 /**
- * The chat field and log (#2239, `mpchat`), once a world is joined; null in
+ * The chat field and log (#2239), once a world is joined; null in
  * single player. While its field is open the page's hands are hushed.
  */
 let mpChat: import('./ui/mp/chat').ChatPanel | null = null;
-/** The roster in the pause menu (#2241, `mpchat`): everyone in the world, and Mute. Null in single player. */
+/** The roster in the pause menu (#2241): everyone in the world, and Mute. Null in single player. */
 let mpRoster: import('./ui/mp/roster').RosterPanel | null = null;
 /** The pause menu's roster section (index.html), hidden until a world mounts it. */
 const rosterSection = () => document.querySelector<HTMLElement>('#mp-roster');
@@ -1694,6 +1695,7 @@ const runInput: RunInput = hushInput(
 		aim: () => sightNow(),
 		look: () => input.lookTilt,
 		missile: () => input.consumeMissile(),
+		shoot: () => input.consumeShoot(),
 		exit: () => input.consumeExit(),
 		exitDown: () => input.exitDown(),
 		drop: () => input.consumeDrop(),
@@ -1747,6 +1749,9 @@ function begin(start: RunStart): View {
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
 const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
 const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
+// The pilot's hand blaster (#2896): its code comes with the first rules that have one.
+let blasterView: ReturnType<typeof wireBlaster> | null = null;
+let blasterAsked = false;
 // The city intruder's guns (#411): its own tracers, in its own colours.
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
@@ -3816,6 +3821,7 @@ function reset(again = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	gunView.reset();
+	blasterView?.reset();
 	intruderGunView.reset();
 	missileView.reset();
 	wingtipTrails.reset();
@@ -3982,6 +3988,7 @@ const menu = createSettingsMenu({
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
 	slideRolls: () => input.slideRolls,
+	blaster: () => !!rules.blaster,
 	guardian: () => !!rules.guardian,
 	foot: () => !!rules.foot,
 	repair: () => !!rules.repair,
@@ -4095,9 +4102,9 @@ let armFired = false;
 const headLookOn = pickHeadLook(search);
 /** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with the toggle off. */
 let wingSweep: number | null = pickWingSweep(search) ? 0 : null;
-/** The crouch before the catapult (#2980): `view`, off by default. */
+/** The crouch before the catapult (#2980; `?crouch=off`): `view`. */
 const catapultCrouch = pickCatapultCrouch(search);
-/** The feet as the stick has them (#2979), as drawn; null with the toggle off. */
+/** The feet as the stick has them (#2979), as drawn; null with `?feetsteer=off`. */
 let feetSteer = pickFeetSteer(search) ? FEET_LEVEL : null;
 /**
  * The point under the reticle at `at` (-1..1, y down), in the world (#2603):
@@ -4655,6 +4662,8 @@ engine.runRenderLoop(() => {
 			if (step.gun.cue === 'overheat') shieldSound.overheat();
 			else if (step.gun.cue === 'dry') shieldSound.dry();
 		}
+		// The pilot's hand blaster (#2896).
+		blasterView?.step(step.blaster);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
@@ -5015,6 +5024,15 @@ engine.runRenderLoop(() => {
 		carryPose &&
 			!!run.foot &&
 			(!!run.repair?.toolkit || carriedHere(run.cassette) || carriedHere(run.beacon))
+	);
+	// The hand blaster (#2896), in the hand that is free: held out a moment after a shot.
+	footStage?.blaster(
+		playerMode === 'foot' && rules.blaster && rules.foot
+			? {
+					side: heldBy(run, rules) ? 'L' : 'R',
+					out: rules.foot.code.blasterOut(run.blaster, rules.blaster)
+				}
+			: null
 	);
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
@@ -5534,11 +5552,29 @@ engine.runRenderLoop(() => {
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
+	// The hand blaster (#2896), on foot on Earth: on touch the same button, a press a shot.
+	const handArmed =
+		!!rules.blaster &&
+		playerMode === 'foot' &&
+		!run.drive &&
+		!run.tramRide &&
+		!run.lift &&
+		ended === null &&
+		down === null &&
+		!paused;
+	input.setBlaster(handArmed);
+	if (rules.blaster && !blasterAsked) {
+		blasterAsked = true;
+		void import('./render/blaster.wire').then((m) => {
+			blasterView = m.wireBlaster({ scene: game.scene, gunFx, sound: shieldSound });
+		});
+	}
 	fire.show(
-		armed &&
-			modeShows(playerMode, 'fire') &&
-			((!!rules.guardian && (!rules.guardian.space || playerMode !== 'fighter')) ||
-				((isPhone() || input.device === 'touch') && contact))
+		(handArmed && thumbs) ||
+			(armed &&
+				modeShows(playerMode, 'fire') &&
+				((!!rules.guardian && (!rules.guardian.space || playerMode !== 'fighter')) ||
+					((isPhone() || input.device === 'touch') && contact)))
 	);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.
@@ -5706,6 +5742,14 @@ engine.runRenderLoop(() => {
 		gunView.tint(t.rim, t.core);
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	blasterView?.frame(
+		run,
+		rules.blaster,
+		handArmed && reticleVisible(),
+		frozen || paused ? 0 : fxDt,
+		eyeNow,
+		pixelAngle()
+	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
 	arrivalCity?.airRush?.frame(airRush, fxClock, eyeNow);
@@ -6490,6 +6534,7 @@ engine.runRenderLoop(() => {
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
 		slideRoll: input.slideRolls,
+		blaster: handArmed,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
 		guardian: !!rules.guardian,

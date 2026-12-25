@@ -52,13 +52,13 @@ export const LINK_SWITCHES = list(`
 	carblast carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
 	collapseshot contact corners crashtest crouch deadends deadradio death deckdetail depot
 	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthres
-	elevators enddoors enemy engine entry explosions facefire fallback fardoors fighterbox fightergun
+	elevators enddoors enemy engine entry explosions facefire fallback fardoors feetsteer fighterbox fightergun
 	fighterkeys film flank floor foeburn foeglass foepath foeshields foesound foot footjets footshake
 	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx
 	hand harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
 	insidesmoke interior interiors intro intruder jumpsfx kit kithud kitshow landing landmarks
-	lanterns lasers learned liftdeckaudio light lightsout lookaround looktilt lootbeam meters miahush
-	miaturn missiles mission motes mouseaim mousefire mouseturn mpchatdemo mpghosts mphost muffle
+	lanterns lasers learned liftdeckaudio light lightsout lookaround looktilt lootbeam meterbg meters miahush
+	miaturn missiles mission motes mouseaim mousefire mouseturn mpchat mpchatdemo mpghosts mphost muffle
 	newsfx occlusion office overheat panes perf pickupword pilot pilotlean pilotshadow pitch pods
 	podstep podwalk precompile prefabdoors protoculture radarfoes radarloot radarmap radarzoom
 	radioshow raidflight raids rau raurig reach regultai repair repairhud repairkit repairpose retell
@@ -74,7 +74,7 @@ export const LINK_SWITCHES = list(`
 
 /** The values a capture may show, beside plain numbers and the Experimental options' own words. */
 export const LINK_WORDS = list(`
-	a all always arrival b backtohull backtowall bay big blown box breach building bunker bunkerstair
+	a all always arrival b backtohull backtowall bay big black blown box breach building bunker bunkerstair
 	c cars carside ceiling chase checkpoint city classic clean close craft cut d dead deck deckin
 	depotair destroid doors drag dumbfire dying e endless evening false fighter fire flank flat foe
 	gen grid guardianstreet hangar high highway hit hold hullbulge hunt inside invert kanada keys

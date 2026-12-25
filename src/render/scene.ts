@@ -113,7 +113,7 @@ export interface GameScene {
 	readonly mission: MissionView;
 	/** A world point on the last rendered frame, in normalised device coordinates (y up) (#270). */
 	project(point: Vec3): { x: number; y: number; behind: boolean };
-	/** How the Fighter's feet are steered from the next `render` on (#2979, render/feetSteer); nothing with the toggle off. */
+	/** How the Fighter's feet are steered from the next `render` on (#2979, render/feetSteer); nothing with `?feetsteer=off`. */
 	steerFeet(steer: FeetSteer): void;
 	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
 	readonly motes: Pick<Motes, 'frame' | 'stretch'>;

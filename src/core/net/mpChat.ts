@@ -1,11 +1,11 @@
 /**
- * `view`: `?mpchat=on` turns on multiplayer chat (#2239, spec section 10,
- * phase 3), in a world joined from the title's world row (on for everyone
- * since #2258). Kept outside `core/net/mp/` so single player's boot chunk
+ * `view`: `?mpchat=off` is the kill switch for multiplayer chat (#2239, spec
+ * section 10, phase 3; standard since #3020) in a world joined from the title. Kept outside `core/net/mp/` so single player's boot chunk
  * never loads multiplayer code (#1559).
  */
 export function pickMpChat(search: string): boolean {
-	return new URLSearchParams(search).get('mpchat')?.trim().toLowerCase() === 'on';
+	const raw = new URLSearchParams(search).get('mpchat')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

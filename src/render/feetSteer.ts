@@ -1,5 +1,5 @@
 /**
- * The Fighter's feet steer (#2979, `?feetsteer=on`): the four tail nozzles tilt
+ * The Fighter's feet steer (#2979): the four tail nozzles tilt
  * up and down with the player's stick, never sideways (#3002), and the two main
  * flames lean with them. View only:
  * main.ts reads the step's input record, this turns the nozzles about their own
@@ -33,10 +33,10 @@ export interface FeetSteer {
 
 export const FEET_LEVEL: FeetSteer = { pitch: 0, roll: 0 };
 
-/** `?feetsteer=on` (#2979, Options > Experimental): `view`, off by default. */
+/** `?feetsteer=off` (#2979, standard since #3020): `view`, the kill switch: the nozzles stay level. */
 export function pickFeetSteer(search: string): boolean {
 	const raw = new URLSearchParams(search).get('feetsteer')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 const unit = (x: number) => Math.min(1, Math.max(-1, x));
