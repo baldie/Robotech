@@ -28,6 +28,7 @@ import type { Quarry, Roam } from '../guide/roam';
 import { createTactic } from '../guide/tactics';
 import { length, sub, type Vec3 } from '../math';
 import type { PlayerId } from '../players/id';
+import type { BossMoves } from './bossMoves';
 
 export const TARGETS = {
 	/** Players one foe keeps in mind at once, the one it is after among them. */
@@ -208,8 +209,10 @@ function choice(
 	const order = ranked(weighed, stay, t);
 	const best = order[0];
 	if (!best) return was?.after === null ? { ...foe, hunt: stay } : turned(foe, stay, null);
-	// Half the wave is on them: another it sees, if there is one.
-	const spare = full(best.id) ? order.find((k) => !full(k.id) && k.alert?.sees) : undefined;
+	// Half the wave is on them: another it sees, or was after and lost sight of this moment.
+	const spare = full(best.id)
+		? order.find((k) => !full(k.id) && hasOf(k, stay, t) === 2)
+		: undefined;
 	const to = (spare ?? best).id;
 	if (to === after) return { ...foe, hunt: stay };
 	// The first it is ever after is no turn: its mind goes on as it was.
@@ -218,6 +221,16 @@ function choice(
 		return { ...foe, hunt: { ...stay, after: to } };
 	}
 	return turned(foe, stay, to);
+}
+
+/**
+ * The boss's bay as she turns to somebody else, whoever she had locked on to
+ * being gone: a lock is taken again, with all of its warning, and of a swarm
+ * under way the missiles that have not left stay in the bay.
+ */
+function unlocked(boss: BossMoves): BossMoves {
+	if (boss.bay === 'lock') return { ...boss, bay: 'loaded', bayMs: 0 };
+	return boss.bay === 'away' ? { ...boss, queue: 0 } : boss;
 }
 
 /**
@@ -260,6 +273,7 @@ function turned(
 	return {
 		...foe,
 		roam,
+		...(foe.boss ? { boss: unlocked(foe.boss) } : {}),
 		hunt: {
 			after: to,
 			minds,

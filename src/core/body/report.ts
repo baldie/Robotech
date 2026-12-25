@@ -67,8 +67,7 @@ export function foeEvents(
 	const bay = now.boss,
 		then = was.boss;
 	if (bay && !isDown(now.health)) {
-		// Whoever it was locked on to gone, the next has the warning too (#3031).
-		if ((bay.locks > (then?.locks ?? 0) || (another && bay.bay === 'lock')) && bay.lockedAt)
+		if (bay.locks > (then?.locks ?? 0) && bay.lockedAt)
 			out.push({ kind: 'lock', who, at, on: bay.lockedAt, ...about });
 		if (bay.salvos > (then?.salvos ?? 0)) out.push({ kind: 'salvo', who, at });
 	}
