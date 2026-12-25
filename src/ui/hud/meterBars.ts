@@ -81,6 +81,11 @@ interface Row extends Ticks {
 /** The hull's part of the shield's row (#1823), and the row's words while it shows. */
 const HULL_ROW = { label: 'Hull', name: 'Hull and shield' } as const;
 
+/** The Cyclone's tank on Earth (#2897): a row of its own, there only with a tank. */
+const TANK_LABEL = 'Protoculture';
+/** How long the tank's row shows it refused a press (ms): a ui guess. */
+const REFUSED_MS = 450;
+
 /**
  * `?hullrow=off` (#1823): the shield's row without the hull's ticks, as
  * before. `view`: it only changes what the HUD draws.
@@ -110,7 +115,7 @@ export function createMeterBars(
 	hullTicks.hidden = true;
 	/** Until then (ms on `now`), no bar grows a tick (#488, `holdGrowth`). */
 	let heldUntil = -Infinity;
-	for (const { key, label, name: spoken } of METER_ROWS) {
+	function makeRow(key: string, label: string, spoken: string): Row {
 		const row = doc.createElement('div');
 		row.className = 'meter';
 		row.dataset['meter'] = key;
@@ -126,8 +131,12 @@ export function createMeterBars(
 		ticks.setAttribute('aria-hidden', 'true');
 		row.append(...(key === 'shield' ? [name, hullTicks, ticks] : [name, ticks]));
 		root.append(row);
-		rows.set(key, { row, label: name, ticks, spans: [], lit: -1, max: -1, state: '' });
+		return { row, label: name, ticks, spans: [], lit: -1, max: -1, state: '' };
 	}
+	for (const { key, label, name: spoken } of METER_ROWS) rows.set(key, makeRow(key, label, spoken));
+	/** The tank's (#2897), made with the first tank. */
+	let tankRow: Row | null = null;
+	let refusedUntil = -Infinity;
 	const shieldRow = rows.get('shield')!;
 	const hull: Ticks = { ticks: hullTicks, spans: [], lit: -1, max: -1 };
 	let hullSaid = '';
@@ -197,10 +206,17 @@ export function createMeterBars(
 	}
 
 	return {
-		/** The bars this frame, or null to hide them (meters off, the run over). */
-		update(bars: MeterBars | null) {
-			const hide = bars === null;
+		/** The bars this frame, or null to hide them (meters off, the run over); Earth's tank (#2897) in their place. */
+		update(bars: MeterBars | null, tank: Bar | null = null) {
+			const hide = bars === null && tank === null;
 			if (root.hidden !== hide) root.hidden = hide;
+			if (tank) {
+				tankRow ??= makeRow('tank', TANK_LABEL, TANK_LABEL);
+				draw(tankRow, tank, false);
+				if (now() >= refusedUntil && tankRow.row.dataset['refused'])
+					delete tankRow.row.dataset['refused'];
+			}
+			if (tankRow) for (const { row } of rows.values()) row.hidden = !bars;
 			if (!bars) return;
 			const held = now() < heldUntil;
 			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key], held);
@@ -212,6 +228,12 @@ export function createMeterBars(
 				bay.label.textContent = label;
 				bay.row.setAttribute('aria-label', name);
 			}
+		},
+		/** The tank took no cell, being full, or no rider, being empty (#2897): its row says so a moment, without words. */
+		refuse(why: 'full' | 'empty') {
+			if (!tankRow) return;
+			tankRow.row.dataset['refused'] = why;
+			refusedUntil = now() + REFUSED_MS;
 		},
 		/**
 		 * For `ms`, no bar grows past the ticks it shows or lights more of them:

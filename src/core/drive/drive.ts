@@ -415,6 +415,8 @@ export interface Drive extends MovedCar {
 	 * starts, though it is no wreck (`dead`) and still breaks and burns as any car.
 	 */
 	readonly seized?: true;
+	/** Its tank has run dry (#2897, the Cyclone): it rolls on, steered and braked, with no engine. */
+	readonly dry?: true;
 	/** Ground velocity, m/s. */
 	readonly vx: number;
 	readonly vz: number;
@@ -471,9 +473,9 @@ export function boosted(
 	};
 }
 
-/** Whether the driven car's engine runs (#1333): not dead nor seized (#2893), and somebody at the wheel, another player too (#2490). */
-export function engineOn(d: Pick<Drive, 'dead' | 'seized' | 'seat' | 'drivenBy'>): boolean {
-	return !d.dead && !d.seized && (d.seat === 'driver' || d.drivenBy !== undefined);
+/** Whether the driven car's engine runs (#1333): not dead, seized (#2893) nor dry (#2897), and somebody at the wheel, another player too (#2490). */
+export function engineOn(d: Pick<Drive, 'dead' | 'seized' | 'dry' | 'seat' | 'drivenBy'>): boolean {
+	return !d.dead && !d.seized && !d.dry && (d.seat === 'driver' || d.drivenBy !== undefined);
 }
 
 /** Faster than this (m/s) in one step is no ride but a jump (a stalled link caught up): read as standing. */
@@ -1106,8 +1108,10 @@ function stepOnce(
 	const dt = dtMs / 1000;
 	const k = t.classes[d.cls];
 	const off = !engineOn(d);
-	const throttle = off ? 0 : clamp(intent.forward, -1, 1);
-	const want = off ? 0 : clamp(intent.right, -1, 1);
+	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
+	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
+	const throttle = off && !braking ? 0 : clamp(intent.forward, -1, 1);
+	const want = off && !d.dry ? 0 : clamp(intent.right, -1, 1);
 	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
 	// Flooring it (#1393): the sprint input held, the throttle forward, the engine running.
 	const boost = boostStep(d.boost, intent.sprint && throttle > 0.05, dt, t);
