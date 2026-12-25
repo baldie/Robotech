@@ -35,8 +35,9 @@ export const REPAIR = {
 	 * Within this of the Veritech's middle on plan (m), the hold repairs it:
 	 * beside its feet, and from every spot the pilot could get back in from
 	 * (onfoot/exit BOARD_REACH round its box; checked in depot/run.test, #754).
+	 * The longest is the Fighter's on its wheels, 9.83 m off its nose and tail (#3116).
 	 */
-	craftReach: 9,
+	craftReach: 10,
 	/**
 	 * ...and this far over or under its feet (m, #2359): on its own floor, never
 	 * from the bunker room under the apron or a roof over the street. The same
