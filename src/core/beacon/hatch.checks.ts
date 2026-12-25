@@ -13,6 +13,7 @@ import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdWalls } from '../city/holdDress';
 import { CITY, type CityLayout } from '../city/layout';
 import { macrossCity } from '../city/levels';
+import { mouthRects } from '../city/tunnel';
 import { BEACON } from './beacon';
 import type { Box } from '../collision/proxy';
 import { rotateVector } from '../math';
@@ -71,6 +72,40 @@ function holdEdge(city: CityLayout): Parameters<typeof obbOverlap>[0][] {
 	return [...solid, ...doors];
 }
 
+/**
+ * What is built on the street of `city` (#3166), on plan: every box of its world that
+ * stands below `overhead`, whatever built it, and the tunnel's open mouths. Not the
+ * hold's slabs, the raised ground or the cars, which `propsOnHatch` takes away.
+ */
+function builtOnStreet(city: CityLayout) {
+	const boxes = cityWorld(city)
+		.boxes.filter(
+			({ box: b, layers }) =>
+				!(layers & (LAYER.HOLD | LAYER.GROUND | LAYER.CAR)) &&
+				b.center.y - b.half.y < HATCH.overhead &&
+				b.center.y + b.half.y > 0
+		)
+		.map(({ box: b }) => ({
+			x: b.center.x,
+			z: b.center.z,
+			yaw: 2 * Math.atan2(b.orientation.y, b.orientation.w),
+			hw: b.half.x,
+			hd: b.half.z
+		}));
+	const mouths = (city.tunnel ? mouthRects(city.tunnel) : []).map((r) => ({
+		x: (r.x0 + r.x1) / 2,
+		z: (r.z0 + r.z1) / 2,
+		yaw: 0,
+		hw: (r.x1 - r.x0) / 2,
+		hd: (r.z1 - r.z0) / 2
+	}));
+	// Among them, every gantry's posts: the bug's own.
+	for (const g of city.gantries)
+		for (const z of g.posts)
+			expect(boxes.some((b) => b.x === (g.x0 + g.x1) / 2 && Math.abs(b.z - z) < 1e-6)).toBe(true);
+	return [...boxes, ...mouths];
+}
+
 export function hatchChecks(seeds: readonly number[], tunnel: readonly boolean[] = [false]) {
 	for (const seed of seeds)
 		for (const t of tunnel) {
@@ -103,6 +138,11 @@ export function hatchChecks(seeds: readonly number[], tunnel: readonly boolean[]
 			it(`city ${seed}${t ? ' (tunnel)' : ''}: no opening or door in the hold's walls, end doors or hull (#3134)`, () => {
 				const edge = holdEdge(city);
 				const bad = sites.filter((s) => edge.some((b) => underDoors(s, b)));
+				expect(bad.map((s) => spot(s.at))).toEqual([]);
+			});
+			it(`city ${seed}${t ? ' (tunnel)' : ''}: nothing built on the street in an opening or a door's way (#3166)`, () => {
+				const built = builtOnStreet(city);
+				const bad = sites.filter((s) => built.some((b) => underDoors(s, b)));
 				expect(bad.map((s) => spot(s.at))).toEqual([]);
 			});
 			it(`city ${seed}${t ? ' (tunnel)' : ''}: the pick is far from the beacon, outside its marks`, () => {
