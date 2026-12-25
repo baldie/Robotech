@@ -16,6 +16,7 @@
  * Taste: every number here is a guess (pacing, colour-lighting), the feature
  * kept by David (Taste.md). If it nags, it should be rarer rather than gone.
  */
+import type { Arrival } from '../arrival/arrival';
 import { CITY } from './layout';
 
 export const SHIP_HITS = {
@@ -80,6 +81,22 @@ export function shipHitOver(s: number): boolean {
 	const r = SHIP_HITS.ripple;
 	const ripple = r.radius / r.speed + r.offS + r.onS + r.againS;
 	return s > Math.max(SHIP_HITS.shiver.seconds, ripple);
+}
+
+/** What main.ts knows of the moment, for `shipHitsArmed`. */
+export interface ShipHitMoment {
+	/** In the city, its biome up. */
+	readonly inCity: boolean;
+	readonly arrival: Arrival | null;
+	/** The run is over. */
+	readonly ended: boolean;
+	/** The MIA screen is up (#637). */
+	readonly mia: boolean;
+}
+
+/** Whether hits may count down: in the city, the arrival over, the run on and the pilot alive. */
+export function shipHitsArmed({ inCity, arrival, ended, mia }: ShipHitMoment): boolean {
+	return inCity && !arrival && !ended && !mia;
 }
 
 /**

@@ -508,6 +508,7 @@ import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
 import {
 	pickShipHits,
+	shipHitsArmed,
 	SHIP_HITS,
 	shiverAt,
 	startShipHits,
@@ -5726,7 +5727,12 @@ engine.runRenderLoop(() => {
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
 	const shipHitS = shipHitsFrame(
-		rules !== spaceRules && !!cityHere() && !run.arrival && ended === null && down === null,
+		shipHitsArmed({
+			inCity: rules !== spaceRules && !!cityHere(),
+			arrival: run.arrival,
+			ended: ended !== null,
+			mia: down !== null
+		}),
 		frozen || paused ? 0 : fxDt
 	);
 	const shaken = graze.frame(
