@@ -232,13 +232,16 @@ export function placeBay(
 	wreck: Vec3,
 	intruder: Vec3 | null,
 	rnd: () => number,
-	t: SpareTuning = SPARE
+	t: SpareTuning = SPARE,
+	/** Where the others are (#3031): it comes up under nobody. */
+	others: readonly Vec3[] = []
 ): Vec3 | null {
 	const lost = point(wreck.x, wreck.z);
 	const within = candidates.filter((c) => gap(point(c.x, c.z), lost) <= t.far);
 	const keepFrom = [
 		{ area: lost, distance: t.near },
-		...(intruder ? [{ area: point(intruder.x, intruder.z), distance: t.clearOfIntruder }] : [])
+		...(intruder ? [{ area: point(intruder.x, intruder.z), distance: t.clearOfIntruder }] : []),
+		...others.map((p) => ({ area: point(p.x, p.z), distance: t.clearOfIntruder }))
 	];
 	const [pick] = spread(within, (c) => point(c.x, c.z), rnd, { spacing: 0, max: 1, keepFrom });
 	if (pick) return pick;
@@ -267,7 +270,8 @@ export function bayWithRunway(
 	intruder: Vec3 | null,
 	rnd: () => number,
 	ground: readonly Box[],
-	tuning: SpareTuning = SPARE
+	tuning: SpareTuning = SPARE,
+	others: readonly Vec3[] = []
 ): Vec3 | null {
 	const runOf = new Map<Vec3, number>();
 	const runAt = (c: Vec3) => {
@@ -280,7 +284,7 @@ export function bayWithRunway(
 	};
 	let pool = bays;
 	for (;;) {
-		const pick = placeBay(pool, lost, intruder, rnd, tuning);
+		const pick = placeBay(pool, lost, intruder, rnd, tuning, others);
 		if (!pick) break;
 		if (runAt(pick) >= TAKEOFF.clearRun) return pick;
 		pool = pool.filter((c) => c !== pick);

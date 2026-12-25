@@ -1,9 +1,11 @@
 // What stepWorld.test.ts and stepWorld.sweep.test.ts share (#2713).
+import { mapFoes } from '../body/foes';
 import { citySim } from '../city/simCity';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
+import type { Lead } from '../guide/lead';
 import { startRun, type StartStage } from '../net/start';
 import * as onFoot from '../onfoot';
 import { type Run, type RunInput, type RunRules } from '../run';
@@ -66,6 +68,29 @@ export const named = (o: ReturnType<typeof own>) =>
 export function shared(world: World) {
 	const { players, machines, machineSerial, tramHolds = [0, 0], ...rest } = world;
 	return Object.keys(players).length && machines && machineSerial ? { ...rest, tramHolds } : null;
+}
+
+/** `shared`, but for what each foe knows of the players it is not after (#3031). */
+export function unhunted(world: World) {
+	return shared(
+		mapFoes(world, (f) => {
+			const out: { -readonly [K in keyof Lead]: Lead[K] } | null = f && { ...f };
+			delete out?.hunt;
+			return out;
+		})
+	);
+}
+
+/** `ben` stood, his Veritech beside him, at the crossing furthest from `ada`. */
+export function farFrom(ada: Run, ben: Run): Run {
+	const { xs, zs } = sim.roam;
+	const { x, z } = ada.craft.position;
+	const [cx, cz] = xs
+		.flatMap((cx) => zs.map((cz) => [cx, cz] as const))
+		.reduce((a, b) => (Math.hypot(b[0] - x, b[1] - z) > Math.hypot(a[0] - x, a[1] - z) ? b : a));
+	const foot = { ...ben.foot!, position: { x: cx, y: 0.2, z: cz } };
+	const craft = { ...ben.craft, position: { ...ben.craft.position, x: cx, z: cz - 6 } };
+	return { ...ben, foot, footBefore: foot, craft, craftBefore: craft };
 }
 
 /** On foot beside a parked Veritech, whole and empty-handed. */

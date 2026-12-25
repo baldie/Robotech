@@ -880,17 +880,19 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 *Slice 1 done* (#3030): with `mpcoop` on, the title lists shared worlds of their own kind (`/worlds?shared=1&waves=1`), which the server steps with single player's three waves in them. Everybody comes in by the doors; no cut scenes, and the third wave's fall leaves the world running with no Victory until slice 5 (#3034) goes on from it. Between two snapshots a page moves each foe on as it was going (`core/net/mp/foeGlide`).
 
-*Left here by `stepWorld`* (#2429): until this phase the foes hunt, and their fire and the barrage's rounds hurt, only the player who steps first in a tick; a building that comes down kills only the pilot whose step it falls in (`core/city/ruinSim`, `buildingDownAt`), whoever felled it. (A foe held by a Battloid whose pilot goes MIA is let go since #2424.)
+*Done in slice 2* (#3031): the foes choose among every player (`core/foes/targets`, 7.5), and their fire hurts whoever it reaches.
+
+*Left here by `stepWorld`* (#2429): until this phase the barrage's rounds hurt only the player who steps first in a tick; a building that comes down kills only the pilot whose step it falls in (`core/city/ruinSim`, `buildingDownAt`), whoever felled it. (A foe held by a Battloid whose pilot goes MIA is let go since #2424.)
 
 *Deferred here by the #1942 audit* (CMB-2, CMB-3, PRS-3, CMB-8, OWN-7, ECO-4, ECO-5, OWN-13, OWN-15, OWN-16, ECO-6, SIM-13):
-- The route lead's pacing reads `run.craft` (`stepLead`): a sixth "player" input beside `quarryOf`.
-- Split `run.noise` into a per-player racket and one world list, with `who` on player noises.
-- `AlertEvent` and `LockEvent` carry a target player id.
+- The route lead's pacing reads `run.craft` (`stepLead`): a sixth "player" input beside `quarryOf`. *Done (#3031): the nearest player's.*
+- Split `run.noise` into a per-player racket and one world list, with `who` on player noises. *Done (#3031): `Run.noise` is on its player's record, which says whose it is; `Run.worldNoise` is the world's.*
+- `AlertEvent` and `LockEvent` carry a target player id. *Done (#3031): `player`, and only their page hears it (`heardBy`).*
 - One barrage-harm path. `beacon/barrage` `caughtIn` and `fellHarms` have no caller, and the live path also drains machines. **Decided (#1976 A): the barrage also damages a teammate's Veritech in its zone**, so the live path's machine drain stays and is kept for players too; the single path covers people on foot and every Veritech, with the same warning (section 7.4).
 - The punch-in window cut holds nobody (today it freezes the whole world, `run.ts:1581`).
 - Ready is per player. *Done in core (#1688): `Run.ready` notes it, and `stepWorld` ends the countdown once everybody has said it. A held seat holds nobody up; a player still MIA does, for the seconds until they are back. So does one whose page is frozen or hidden with its connection open, until their seat is freed (30 s at most), and one in their menu: the countdown runs out by itself all the while, and a second's stall must not lose them their say (#3042).*
 - The MIA gates in `advanceWaves`, `countdownLeft`, `endlessRun` and `quitRun` read one `death.mia`; each becomes a per-player or all-players rule. *Done in core (#2424, `core/run` `runLost`): the run is lost only when everybody is MIA. The return is `core/players/comeBack`, done by `stepWorld` (`broughtBack`): once the wave they were lost in is over and the MIA screen has been seen, one at a time through the doors, `ARRIVAL_GAP_MS` apart. What they held drops on the tick they are lost (`downed`), and `afterDeath` is taken at the return, with the bay (`bayAfterDeath`, #1688). Still to come with the waves in a shared world: the arrival's alarm and doors for a return, and a room's `enter` that no longer gives an MIA player a new craft at once.*
-- A held seat's machines cannot be targeted, and a freed seat removes them.
+- A held seat's machines cannot be targeted, and a freed seat removes them. *The first half is done (#3031, `aroundOf`).*
 - At most one live machine per owner: an MIA return takes the waiting machine (#1774). *Done in core (#2424): up its hangar's lift if it waits below, else in through the doors in it, its hull and bars as they were but for bought missiles (#1688); a fresh one only if theirs was lost.*
 - The spare bay seed (`spare.seed ^ clock`) gets a player term.
 - **Decided (#1976 A): nobody chooses at a shared Victory; the waves go on** (#1548). In a shared world the wave 3 boss's fall leads straight to wave 4 from the endless generator, and `endless` and `quit` from a client are ignored there. Single player keeps its choice.

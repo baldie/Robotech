@@ -407,6 +407,7 @@ import {
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
 import { crossfired, type CrossfireTuning } from './foes/crossfire';
+import { chosen, harmedBy, type Prey } from './foes/targets';
 import { stepFootStomp, stompedBy, stompless, type Underfoot } from './foes/footStomp';
 import type { FootStompTuning } from './foes/footStompPose';
 import {
@@ -417,6 +418,7 @@ import {
 	type DollStareTuning
 } from './foes/dollStare';
 import {
+	awareOf,
 	buildingsNear,
 	startRoam,
 	stepRoam,
@@ -1266,11 +1268,15 @@ export interface Run {
 	readonly tramHolds?: readonly [number, number];
 	/**
 	 * What the player made heard on the last step (#449, guide/alert), for the
-	 * city intruder's ears; absent unless its rules hear. With world noise
-	 * (#1150, guide/worldNoise), the foes' own guns and deaths, shells and the
-	 * Destroid's rounds too, each marked `world`.
+	 * city intruder's ears; absent unless its rules hear.
 	 */
 	readonly noise?: readonly Noise[];
+	/**
+	 * What the world made heard on the last step (#1150, guide/worldNoise): the
+	 * foes' own guns and deaths, shells and the Destroid's rounds. One list for
+	 * everybody (#3031); absent: nothing.
+	 */
+	readonly worldNoise?: readonly Noise[];
 	/**
 	 * When a reason for the machine's damage warning last came (#1173, #1269,
 	 * core/death/alarm), ms of the run, sounded or not: one clock for every
@@ -1421,8 +1427,26 @@ export interface Run {
 	readonly you?: PlayerId;
 }
 
+/** Another player, as the foes read them (#3031): where they are, and the noise they make. */
+export interface Around {
+	readonly id: PlayerId;
+	readonly quarry: Quarry;
+	/** Nothing goes for them or hurts them now: still arriving, or stepped by nobody. */
+	readonly safe?: true;
+}
+
+/** What the foes fired this step: where it goes, whoever it reaches (#3031). */
+export interface FoeFire {
+	readonly shots: readonly RoamShot[];
+	readonly blasts: readonly Vec3[];
+	/** The other players whose parked Veritech it was fired at. Absent: none. */
+	readonly parked?: readonly PlayerId[];
+}
+
 /** What a step needs of the players it is not stepping (#2427). */
 export interface Others {
+	/** Everybody else who is not MIA (#3031). Only ever in a step of the world's: no page is sent it. */
+	readonly around?: readonly Around[];
 	/** The soles of each one on foot, in no car and on no classic tram ride: they hold a train's doors too. */
 	readonly onFoot: readonly Vec3[];
 	/** Which of `onFoot` (its indexes) nothing can hurt now (#3017): lost already, or stepped by nobody. Absent: none. */
@@ -1442,7 +1466,7 @@ export interface Others {
 	 * as they are after the tick) and all that lies about. This one moves its
 	 * own player only. Never outside a step.
 	 */
-	readonly worldMoved?: { readonly holds: Run['tramHolds'] };
+	readonly worldMoved?: { readonly holds: Run['tramHolds']; readonly fire?: FoeFire };
 }
 
 /**
@@ -1629,7 +1653,7 @@ export interface RunStep {
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
 	 * tracers and the street hit, and the shells that burst.
 	 */
-	readonly intruderFire?: { readonly shots: readonly RoamShot[]; readonly blasts: readonly Vec3[] };
+	readonly intruderFire?: FoeFire;
 	/**
 	 * Where each city foe that started a sharp turn this step is (#482,
 	 * guide/creak): the lead and the wave's escorts, for the actuator.
@@ -2314,10 +2338,13 @@ export function stepPlayer(
 	run: Run,
 	input: RunInput,
 	rules: RunRules,
-	holds: Run['tramHolds'] = doorHolds(run, rules)
+	holds: Run['tramHolds'] = doorHolds(run, rules),
+	/** What the foes fired as the world moved (#3031). Absent: nothing, or a page's own guess, which knows of none. */
+	fire?: FoeFire
 ): RunStep {
 	const { others } = run;
-	const view: Run = { ...run, others: { ...(others ?? NOBODY), worldMoved: { holds } } };
+	const worldMoved = { holds, ...(fire ? { fire } : {}) };
+	const view: Run = { ...run, others: { ...(others ?? NOBODY), worldMoved } };
 	const step = stepRun(view, input, rules);
 	const after: { -readonly [K in keyof Run]: Run[K] } = { ...step.run };
 	delete after.others;
@@ -2362,11 +2389,12 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// The foes see the run's broken glass (#1391): their rounds fly in through it.
 	const glazed = glassRules(body.run, rules);
 	// In a shared world they move in one player's step a tick (#2429): in the rest they stand as they are.
+	const hunting = moveWorld ? hunted(body, rules) : body;
 	const led =
-		moveWorld && body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
+		moveWorld && body.run.lead && rules.lead ? stepIntruder(hunting, rules.lead, glazed) : hunting;
 	const ordered = moveWorld
 		? talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules)
-		: body;
+		: firedOnParked(body, !!theirFire(run)?.parked?.includes(youOf(run)));
 	// Every body has moved: one contact step (#971 S3), before anything fires.
 	// ...and the green Rau's body and limbs follow its thrust (#2045), drawn only.
 	// ...and the foes a Battloid has hold of are held, fly or come down (#2313).
@@ -2417,9 +2445,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	);
 	const calmed = steady(done, rules);
 	const sung = rules.cassette ? song(calmed, rules.cassette) : calmed;
-	const heard = rules.roam?.alert
-		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
-		: sung;
+	const heard = rules.roam?.alert ? { ...sung, run: sounded(sung, rules) } : sung;
 	// What the dropped items lay on may have moved off (#1681): they rest on what is under them now.
 	// The boost wake (#2403) last: the fighter's whole move this step is known.
 	return wakeBehind(
@@ -4134,19 +4160,26 @@ function useRepair(
 }
 
 /**
- * What was heard this step (#449): the pilot, or the machine and its weapons;
- * and, with world noise (#1150, guide/worldNoise), what the foes and the
- * Destroid did.
+ * The run with what was heard this step (#449): the pilot, or the machine and
+ * its weapons, the player's own; and, with world noise (#1150,
+ * guide/worldNoise), what the foes and the Destroid did, the world's one list
+ * (#3031), to which each player's step adds what it set off.
  */
-function racket(step: RunStep, rules: RunRules): Noise[] {
-	const yours = playerRacket(step, rules);
+function sounded(step: RunStep, rules: RunRules): Run {
+	const { worldNoise: before, ...run } = step.run;
 	const t = rules.roam!.worldNoise;
-	if (!t) return yours;
-	const world = worldNoises(
-		{ events: step.events, blasts: step.intruderFire?.blasts, strikes: step.beacon?.landed },
-		t
-	);
-	return world.length ? [...yours, ...world] : yours;
+	const world = t
+		? worldNoises(
+				{ events: step.events, blasts: step.intruderFire?.blasts, strikes: step.beacon?.landed },
+				t
+			)
+		: [];
+	const all = worldDone(step.run) && before ? [...before, ...world] : world;
+	return {
+		...run,
+		noise: playerRacket(step, rules),
+		...(all.length ? { worldNoise: all } : {})
+	};
 }
 
 /** A foe's quarry with its own sounds left out (#1150): `foe` is its id (#1540, `idOf`). */
@@ -4191,20 +4224,21 @@ function playerRacket(step: RunStep, rules: RunRules): Noise[] {
 function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.waves?.escorts.length || !rules.waves) return step;
-	const quarry = quarryOf(run, rules.spare?.tuning);
+	const quarry = quarries(run, rules);
 	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
 	const jumps: Vec3[] = [...(step.foeJumps ?? [])];
 	const fired: BodyEvent[] = [];
 	const dolls = dollsOut(run, rules);
+	const parked = new Set(step.intruderFire?.parked);
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(
 			run,
 			foe,
 			rules,
-			earsOf(quarry, idOf(foe, k + 1)),
+			earsOf(quarry(foe), idOf(foe, k + 1)),
 			saltOf(foe, k + 1),
 			allFoes(run),
 			run.raid ?? null,
@@ -4216,14 +4250,18 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			fired.push(fireEvent(moved.lead, k + 1, rules.pods));
 		if (moved.creaked) turns.push(moved.lead.position);
 		if (moved.jumped) jumps.push(moved.lead.position);
-		onParked ||= !!moved.onParked;
+		const whose = moved.onParked ? parkedOf(run, foe) : null;
+		if (whose) parked.add(whose);
+		else onParked ||= !!moved.onParked;
 		return moved.lead;
 	});
 	return firedOnParked(
 		{
 			...withEvents(step, fired),
 			run: { ...run, waves: { ...run.waves, escorts } },
-			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {}),
+			...(shots.length || blasts.length
+				? { intruderFire: { shots, blasts, ...(parked.size ? { parked: [...parked] } : {}) } }
+				: {}),
 			...(turns.length ? { foeTurns: turns } : {}),
 			...(jumps.length ? { foeJumps: jumps } : {})
 		},
@@ -4243,15 +4281,40 @@ function commanded(step: RunStep, rules: RunRules): RunStep {
 	if ((!tactics && !flanks && !spacings) || !run.waves?.escorts.length) return step;
 	const world = rules.roam!.world;
 	const ordered = tactics ? command(allFoes(run), world, tactics) : allFoes(run);
-	const quarry = flanks || spacings ? quarryOf(run, rules.spare?.tuning) : null;
-	// The flank (#1150, guide/flank): the second foe down a street goes round.
-	const flanked = flanks ? flankOrders(ordered, world, quarry!, flanks) : ordered;
-	// Spacing (#1150, guide/spacing): the column left takes both sides of the street.
-	const [lead, ...escorts] = spacings ? spacingOrders(flanked, world, quarry!, spacings) : flanked;
+	const quarry = quarries(run, rules);
+	const orders = (foes: readonly (Lead | null)[], after: Quarry) => {
+		// The flank (#1150, guide/flank): the second foe down a street goes round.
+		const flanked = flanks ? flankOrders(foes, world, after, flanks) : foes;
+		// Spacing (#1150, guide/spacing): the column left takes both sides of the street.
+		return spacings ? spacingOrders(flanked, world, after, spacings) : flanked;
+	};
+	const [lead, ...escorts] = byTarget(ordered, (foes, one) => orders(foes, quarry(one)));
 	return {
 		...step,
 		run: { ...run, lead: lead ?? null, waves: { ...run.waves, escorts: escorts as Lead[] } }
 	};
+}
+
+/**
+ * `orders` given to each set of `foes` after the same player (#3031), the rest
+ * of them left out: foes after two players are no column, and neither goes
+ * round for the other. A player alone's are one set.
+ */
+function byTarget(
+	foes: readonly (Lead | null)[],
+	orders: (some: readonly (Lead | null)[], one: Lead | null) => readonly (Lead | null)[]
+): readonly (Lead | null)[] {
+	const after = (f: Lead | null) => f?.hunt?.after ?? null;
+	const sets = new Set(foes.map(after));
+	if (sets.size <= 1) return orders(foes, foes.find((f) => f) ?? null);
+	const out = [...foes];
+	for (const who of sets) {
+		const some = foes.map((f) => (after(f) === who ? f : null));
+		orders(some, some.find((f) => f) ?? null).forEach((f, k) => {
+			if (f) out[k] = f;
+		});
+	}
+	return out;
 }
 
 /**
@@ -4456,21 +4519,19 @@ function stepFoe(
 	return gazed(bossed, foe, rules, salt, others, dolls);
 }
 
-/** Every pilot on foot a foe can stomp (#3017): this run's, whom the foes hunt, and the world's others. */
-function underfoot(run: Run): readonly Underfoot[] {
+/** Every pilot on foot a foe after `quarry` can stomp (#3017): the one it hunts, and any other. */
+function underfoot(run: Run, { position: q }: Quarry): readonly Underfoot[] {
 	const { foot, others } = run;
-	const mine: Underfoot[] =
-		foot && !run.drive && !run.tramRide ? [{ at: foot.position, hunted: true }] : [];
-	if (!others?.onFoot.length) return mine;
-	const theirs = others.onFoot.filter((_, k) => !others.spared?.includes(k));
-	return [...mine, ...theirs.map((at) => ({ at, hunted: false }))];
+	const theirs = others?.onFoot.filter((_, k) => !others.spared?.includes(k)) ?? [];
+	const all = foot && !run.drive && !run.tramRide ? [foot.position, ...theirs] : theirs;
+	return all.map((at) => ({ at, hunted: at.x === q.x && at.y === q.y && at.z === q.z }));
 }
 
 /** A foe's stomp on whoever is at its feet (#3017) this step, in place of its roam; null for none. */
 function stomping(foe: Lead, run: Run, rules: RunRules, quarry: Quarry): RoamStep | null {
 	const t = rules.footStomp;
 	if (!t || !rules.roam || !foe.roam) return null;
-	const pilots = underfoot(run);
+	const pilots = underfoot(run, quarry);
 	return stepFootStomp(foe, pilots, quarry, rules.roam, rules.pods, run.clock, STEP_MS, t);
 }
 
@@ -5069,6 +5130,9 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	};
 }
 
+/** Where everybody else in the world is (#3031), the arriving and the held too. */
+const othersAt = (run: Run): Vec3[] => (run.others?.around ?? []).map((a) => a.quarry.position);
+
 /**
  * A raid's step (#834, core/waves/raid): the cutscene on a step, and the
  * break-in for stepWaves should the rumble end now: a new hole, and where
@@ -5081,7 +5145,7 @@ function raidStep(run: Run, rules: RunRules) {
 	let blasted: Raid | null = null;
 	const next = (index: number, count: number) => {
 		const hole = pickHole(rules.raid!.hall, rules.arrival!, raid.holes, raid.seed, index, t);
-		const player = bodyAt(run);
+		const player = [bodyAt(run), ...othersAt(run)];
 		const avoid = [...(rules.repair?.racks.map((r) => r.at) ?? []), ...(rules.spare?.bays ?? [])];
 		const settle = rules.waves!.settle;
 		// Touching down (#1033): clear street under every spot, from a kerb up past its way down.
@@ -5280,13 +5344,15 @@ function lamed(was: Lead, foe: Lead, hit: Hit, salt: number, rules?: RunRules): 
 function shotAt(foe: Lead, hit: Hit, hits: number, rules?: RunRules): Lead {
 	if (!hit.shooter || hits <= 0 || !rules?.roam?.alert || !foe.roam || !leadAlive(foe)) return foe;
 	const was = foe.roam.alert ?? createAlert();
-	const alert = shotFrom(was, hit.shooter);
+	// Somebody else's shot (#3031) says nothing of the one it is after: `grudged` has it.
+	const theirs = !!foe.hunt && hit.by !== undefined && hit.by !== foe.hunt.after;
+	const alert = theirs ? was : shotFrom(was, hit.shooter);
 	// A held pose skips the entire roam step, including the learned choice (#2113).
 	// Drop the distraction before the next tick. A crouching pod still rises
 	// before moving, and a burst never starts a new pause.
 	const m = foe.mien;
 	const awake =
-		rules.mien && m && (m.hold !== 'beat' || alert.shot)
+		rules.mien && m && (m.hold !== 'beat' || alert.shot || theirs)
 			? {
 					...foe,
 					mien: {
@@ -5302,6 +5368,12 @@ function shotAt(foe: Lead, hit: Hit, hits: number, rules?: RunRules): Lead {
 				}
 			: foe;
 	return alert === was ? awake : { ...awake, roam: { ...foe.roam, alert } };
+}
+
+/** `foe` with a hit by a player it is not after remembered (#3031, core/foes/targets): it may turn on them. */
+function grudged(foe: Lead, hit: Hit, hits: number, clock: number): Lead {
+	if (hit.by === undefined || hits <= 0 || !(hit.damage > 0) || !leadAlive(foe)) return foe;
+	return harmedBy(foe, hit.by, hit.damage * hits, clock, hit.shooter);
 }
 
 /**
@@ -5343,7 +5415,8 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
 			const hitFoe = hits > 0 && leadAlive(foe) ? interruptTalk(shot.lead) : shot.lead;
-			const met = shotAt(lamed(foe, hitFoe, hit, saltOf(foe, slot), rules), hit, hits, rules);
+			const lame = lamed(foe, hitFoe, hit, saltOf(foe, slot), rules);
+			const met = grudged(shotAt(lame, hit, hits, rules), hit, hits, run.clock);
 			// The last player to hurt it (#2428); a blow on the wreck changes nothing.
 			const credit = hit.by !== undefined && hits > 0 && hit.damage > 0 && leadAlive(foe);
 			const lead = credit && met.hitBy !== hit.by ? { ...met, hitBy: hit.by } : met;
@@ -5549,12 +5622,17 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	// A ram's (#903) did already, in the contact step.
 	if (hit?.down && !step.ram)
 		run = applyHit(run, { victim: { kind: 'machine' }, damage: 0, source: null }, rules).run;
-	let shots = step.intruderFire?.shots ?? [];
+	// The foes' fire, whichever player's step moved them (#3031); none while still on the way in.
+	const safe = safeNow(run);
+	const theirs = theirFire(run);
+	const fire = theirs ?? step.intruderFire;
+	let shots = safe ? [] : (fire?.shots ?? []);
 	// The Destroid's rounds (#927) land as the foes' shells do on whoever is under them.
-	let blasts: readonly Vec3[] = [
-		...(step.intruderFire?.blasts ?? []),
-		...(step.beacon?.landed ?? [])
-	];
+	let blasts: readonly Vec3[] = safe
+		? []
+		: [...(fire?.blasts ?? []), ...(step.beacon?.landed ?? [])];
+	// Another's step fired it before this player moved: it meets them where they stood then.
+	const body = theirs ? run.craftBefore.position : run.craft.position;
 	// A car held in front (#2356): what comes from ahead lands on it, until it is emptied.
 	let soaked: CarStruck[] = [];
 	if (run.mode?.carry && playerModeOf(run) === 'battloid') {
@@ -5576,7 +5654,13 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 				: null;
 		const killer = stomper
 			? { from: stomper.position }
-			: pilotKiller(shots, blasts, soles, tuning, occluders);
+			: pilotKiller(
+					shots,
+					blasts,
+					theirs && run.footBefore ? run.footBefore.position : soles,
+					tuning,
+					occluders
+				);
 		if (killer)
 			run = applyHit(
 				run,
@@ -5607,14 +5691,7 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 			}
 		}
 	} else if (shots.length || blasts.length) {
-		const blow = fireOnMachine(
-			shots,
-			blasts,
-			run.craft.position,
-			tuning,
-			kneeling(run, rules),
-			occluders
-		);
+		const blow = fireOnMachine(shots, blasts, body, tuning, kneeling(run, rules), occluders);
 		if (blow.damage > 0 && blow.from) {
 			const struck = applyHit(run, machineHit(run, { ...blow, from: blow.from }), rules);
 			run = struck.run;
@@ -5771,7 +5848,15 @@ export function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	if (deck !== null) return spareInHangar(run, deck, lost, rules);
 	const rnd = seeded((spare.seed ^ Math.floor(run.clock)) >>> 0);
 	const intruder = leadAlive(run.lead) ? run.lead.position : null;
-	const at = bayWithRunway(spare.bays, lost, intruder, rnd, guardian.ground, spare.tuning);
+	const at = bayWithRunway(
+		spare.bays,
+		lost,
+		intruder,
+		rnd,
+		guardian.ground,
+		spare.tuning,
+		othersAt(run)
+	);
 	if (!at) return null;
 	// The street's top under the bay: a step up from below finds it.
 	const probe = { x: at.x, y: at.y + 3, z: at.z };
@@ -7196,7 +7281,8 @@ export function runInCover(run: Run): boolean {
  * spare nobody has climbed into yet (#674).
  */
 export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
-	const noise = run.noise ? { noise: run.noise } : {};
+	const heard = run.worldNoise ? [...(run.noise ?? []), ...run.worldNoise] : run.noise;
+	const noise = heard ? { noise: heard } : {};
 	if (run.foot) {
 		const c = run.craft.position;
 		// Not the spare before the pilot has first climbed in (#674): it is not in their world.
@@ -7218,10 +7304,101 @@ export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 	};
 }
 
+/** Whether a player is on their way in still (#3031): on rails, or the stick not yet all theirs. */
+export function arriving({ arrival, intro }: Pick<Run, 'arrival' | 'intro'>): boolean {
+	return (!!arrival && arrival.phase !== 'flight') || (!!intro && intro.phase !== 'flight');
+}
+
+/** Whether nothing the foes do reaches this step's player (#3031): they are arriving, in a world of several. */
+const safeNow = (run: Run): boolean => run.you !== undefined && arriving(run);
+
+/** What the foes fired in the step that moved the world, in another player's (#3031). */
+const theirFire = (run: Run): FoeFire | undefined => run.others?.worldMoved?.fire;
+
+/** Everybody the foes can go for now (#3031): whoever this step is of, then the others. */
+export function preyOf(run: Run, spare?: SpareTuning): readonly Prey[] {
+	const mine =
+		run.death.mia || safeNow(run) ? [] : [{ id: youOf(run), quarry: quarryOf(run, spare) }];
+	return [...mine, ...(run.others?.around ?? []).filter((a) => !a.safe)];
+}
+
+/**
+ * Whose each foe's quarry is (#3031): the player it is after, or nobody, of
+ * whom it is told only where the prowl drifts and what the world sounds like.
+ * With a player alone it is them, as ever.
+ */
+function quarries(run: Run, rules: RunRules): (foe: Lead | null) => Quarry {
+	const spare = rules.spare?.tuning;
+	const own = quarryOf(run, spare);
+	if (run.you === undefined) return () => own;
+	const prey = new Map(preyOf(run, spare).map((p) => [p.id, p.quarry]));
+	const { worldNoise } = run;
+	const nobody: Quarry = {
+		position: own.position,
+		afoot: own.afoot,
+		forward: null,
+		nobody: true,
+		...(worldNoise ? { noise: worldNoise } : {})
+	};
+	return (foe) => prey.get(foe?.hunt?.after ?? '') ?? nobody;
+}
+
+/** The other player whose parked Veritech `foe` fires on (#3031); null: this step's own. */
+function parkedOf(run: Run, foe: Lead): PlayerId | null {
+	const after = foe.hunt?.after;
+	return after && after !== youOf(run) ? after : null;
+}
+
+/**
+ * The foes choose whom they are after (#3031, core/foes/targets), once the
+ * player has moved and before any of them does: a world that names its players
+ * only, so a player alone is hunted as ever.
+ */
+function hunted(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const { roam } = rules;
+	if (run.you === undefined || !roam) return step;
+	const foes = allFoes(run);
+	const out = chosen(foes, {
+		prey: preyOf(run, rules.spare?.tuning),
+		clock: run.clock,
+		dtMs: STEP_MS,
+		rests: (foe) => !!foe.grappled || spellbound(foe),
+		sense: (foe, slot, quarry, was) => {
+			const asked = { ...foe, roam: { ...foe.roam!, alert: was } };
+			return awareOf(asked, roam, earsOf(quarry, idOf(foe, slot)), STEP_MS, (t) => t)?.alert ?? was;
+		}
+	});
+	return { ...step, run: withFoes(run, out) };
+}
+
 /** The wave's foes held where they are (#447): drawn still, between steps. */
 function heldWaves(waves: Waves | null): Waves | null {
 	if (!waves?.escorts.length) return waves;
 	return { ...waves, escorts: waves.escorts.map((e) => ({ ...e, before: e.position })) };
+}
+
+/** What `foe` fired this step, naming whose parked Veritech it was at, if another player's (#3031). */
+function firedBy(run: Run, foe: Lead, out: RoamStep): FoeFire {
+	const parked = out.onParked ? parkedOf(run, foe) : null;
+	return { shots: out.shots, blasts: out.blasts, ...(parked ? { parked: [parked] } : {}) };
+}
+
+/**
+ * Whom the lead on its route goes ahead of (#3031): the nearest player there is
+ * to follow it, or while all are still on their way in, this step's own arrival.
+ */
+function ledFor(
+	run: Run,
+	lead: Lead,
+	rules: RunRules
+): [Pick<Run['craft'], 'position'>, Run['arrival']] {
+	const others = run.others ? preyOf(run, rules.spare?.tuning) : [];
+	let best: Vec3 | null = null;
+	for (const { quarry } of others)
+		if (!best || length(sub(quarry.position, lead.position)) < length(sub(best, lead.position)))
+			best = quarry.position;
+	return best ? [{ position: best }, null] : [run.craft, run.arrival];
 }
 
 /** The city's intruder, after the player has moved: on its route, or loose (#411). */
@@ -7231,7 +7408,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const roam = rules.roam;
 	// Minmei's song has it (#450): held where the music is, guns quiet.
 	if (spellbound(lead) && rules.cassette && leadAlive(lead)) {
-		const out = held(stompless(lead), rules, quarryOf(run, rules.spare?.tuning));
+		const out = held(stompless(lead), rules, quarries(run, rules)(lead));
 		// Running to it (#892), its feet land on the street like any pod's (core/body/gait `gaitStep`).
 		return { ...body, run: { ...run, lead: out } };
 	}
@@ -7244,7 +7421,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			run,
 			lead,
 			rules,
-			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
+			earsOf(quarries(run, rules)(lead), idOf(lead, 0)),
 			saltOf(lead, 0),
 			allFoes(run),
 			run.raid ?? null,
@@ -7255,20 +7432,20 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			{
 				...withEvents(body, fired ? [fireEvent(out.lead, 0, rules.pods)] : []),
 				run: { ...run, lead: out.lead },
-				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
+				...(fired ? { intruderFire: firedBy(run, lead, out) } : {}),
 				...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
 				...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 			},
-			out.onParked
+			out.onParked && !parkedOf(run, lead)
 		);
 	}
 	if (!roam || !leadAlive(lead) || (!lead.roam && !leadInOver(run, path))) {
 		return {
 			...body,
-			run: { ...run, lead: stepLead(lead, path, run.craft, run.arrival, STEP_MS) }
+			run: { ...run, lead: stepLead(lead, path, ...ledFor(run, lead, rules), STEP_MS) }
 		};
 	}
-	const quarry = earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0));
+	const quarry = earsOf(quarries(run, rules)(lead), idOf(lead, 0));
 	const out = gazed(
 		stomping(lead, run, rules, quarry) ??
 			roamed(
@@ -7291,11 +7468,11 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		{
 			...withEvents(body, fired ? [fireEvent(out.lead, 0, rules.pods)] : []),
 			run: { ...run, lead: out.lead },
-			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
+			...(fired ? { intruderFire: firedBy(run, lead, out) } : {}),
 			...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
 			...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 		},
-		out.onParked
+		out.onParked && !parkedOf(run, lead)
 	);
 }
 

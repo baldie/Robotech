@@ -40,6 +40,8 @@ export interface SharedOptions {
 	readonly slow?: number;
 	/** Pages that go into the world only after so many ticks of play, by page (#3037). */
 	readonly late?: Readonly<Record<number, number>>;
+	/** Pages whose connection is lost after so many ticks of play, by page: the room holds their seats (#3031). */
+	readonly lost?: Readonly<Record<number, number>>;
 	/** Hears every snapshot the room sends page `i`. */
 	readonly sent?: (page: number, snap: Snapshot) => void;
 }
@@ -80,6 +82,7 @@ export function createSharedRoom(options: SharedOptions) {
 			...options.pipe,
 			// Counted from when play begins, below.
 			stalls: (options.pipe?.stalls ?? []).map((s) => ({ ...s, at: s.at + 1000 })),
+			...(options.lost?.[i] ? { disconnectAt: 1000 + (options.lost[i] * 1000) / 60 } : {}),
 			seed: 7919 + i * 104729
 		});
 		const count = { keyframes: 0, snaps: 0, wrong: 0 };
