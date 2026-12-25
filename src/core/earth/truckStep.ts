@@ -49,7 +49,7 @@ function waitsAt(run: Run, rules: RunRules, t: Truck): boolean {
 	return !!run.cars?.some((c) => !c.dead && !c.blown && there(c));
 }
 
-/** As the city's stores are: shut while a wave is on. Until Earth has waves (#2906), always open. */
+/** As the city's stores are: shut while a wave is on. A visit with no waves (#2906) finds them always open. */
 const between = (run: Run, rules: RunRules): boolean =>
 	!rules.waves || run.waves?.phase === 'quiet';
 

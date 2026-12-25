@@ -19,7 +19,10 @@ export function placePilot(run: Run, rules: RunRules, at: Vec3, yaw: number): Ru
 	if (!g || !foot) return run;
 	if (run.noMachine) {
 		const pilot = foot.code.createPilot(at, yaw);
-		return { ...run, foot: pilot, footBefore: pilot };
+		// Off the Cyclone, if the run opened riding (#2906): it stands where it was.
+		const out: { -readonly [K in keyof Run]: Run[K] } = { ...run, foot: pilot, footBefore: pilot };
+		delete out.drive;
+		return out;
 	}
 	const { x, z } = run.craft.position;
 	const drop = heightAbove(g.ground, { x, y: run.craft.position.y, z });

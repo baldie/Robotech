@@ -160,6 +160,15 @@ describe("this device's own lines (#1589)", () => {
 });
 
 describe('where the page finds the board (#1589)', () => {
+	it("asks for Earth's own list there, and nowhere when the board is off (#2906)", () => {
+		const relay = 'wss://relay.example';
+		expect(pickScoresUrl('', relay, 'earth')).toBe('https://relay.example/scores/earth');
+		expect(pickScoresUrl('?scores=http://localhost:4188/scores', relay, 'earth')).toBe(
+			'http://localhost:4188/scores/earth'
+		);
+		expect(pickScoresUrl('?scores=off', relay, 'earth')).toBeNull();
+	});
+
 	it("is the relay's /scores; ?scores=off turns it off and ?scores=<http url> points it elsewhere", () => {
 		const relay = 'wss://robotech-relay-820747493571.us-central1.run.app';
 		expect(pickScoresUrl('', relay)).toBe(

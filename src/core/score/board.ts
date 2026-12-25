@@ -5,8 +5,12 @@
  * (src/server/scores) and the page (ui/settings/hiscores) run the same code.
  */
 import { TIERS } from '../combat/damage';
+import { invidCount } from '../earth/waveCounts';
 import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
+
+/** The boards there are: Macross City's, and Earth's (#2906), whose waves are others and never compare. */
+export type BoardList = 'city' | 'earth';
 
 /** How many the relay keeps, how many the menu shows, a build label's most characters. */
 export const BOARD = { keep: 100, show: 10, buildMost: 40 } as const;
@@ -118,21 +122,23 @@ const COUNTED: Waves = {
 
 /**
  * The most foes the waves spawn through wave `wave` (1 the first): each
- * wave's count (core/waves `waveFoes`, up to the cap). Every kill is one of them.
+ * wave's count (core/waves `waveFoes`, up to the cap; on Earth, earth/waveCounts).
+ * Every kill is one of them.
  */
-export function killsMost(wave: number): number {
+export function killsMost(wave: number, list: BoardList = 'city'): number {
 	const n = Math.max(0, Math.floor(wave));
 	let most = 0;
-	for (let i = 0; i < n; i++) most += waveFoes(WAVES, i, COUNTED).length;
+	for (let i = 0; i < n; i++)
+		most += list === 'earth' ? invidCount(i) : waveFoes(WAVES, i, COUNTED).length;
 	return most;
 }
 
 /** Why the relay won't keep a post, or null: the name first, then a run the game cannot make. */
-export function postRefusal(post: ScorePost): PostRefusal | null {
+export function postRefusal(post: ScorePost, list: BoardList = 'city'): PostRefusal | null {
 	const name = nameRefusal(tidyName(post.name));
 	if (name) return name;
 	if (post.wave > CHECKS.waveMost) return 'wave';
-	if (post.kills > killsMost(post.wave)) return 'kills';
+	if (post.kills > killsMost(post.wave, list)) return 'kills';
 	if (!(post.ms > 0) || post.ms < post.kills * CHECKS.msPerKill) return 'pace';
 	if (post.worth < post.kills * TIERS.grunt) return 'worth';
 	return null;
@@ -173,3 +179,10 @@ export function makesBoard(score: number, view: BoardView | null): boolean {
 export function scoresUrl(ws: string): string {
 	return `${ws.replace(/^ws/i, 'http').replace(/\/+$/, '')}/scores`;
 }
+
+/**
+ * Where on the relay each board is, under /scores (#2906). A path of its own, not
+ * a field in the post: a relay from before it answers 404, and never puts an
+ * Earth run on the city's board.
+ */
+export const listPath = (list: BoardList): string => (list === 'city' ? '' : `/${list}`);

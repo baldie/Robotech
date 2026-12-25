@@ -5,7 +5,13 @@ import { spaceRulesData, type GuardianCode } from '../../core/net';
 import { stood } from '../../core/net/useElsewhere.checks';
 import { buildSpaceRules } from '../../core/net/rules';
 import type { StartStage } from '../../core/net/start';
-import { storeNow, type Run, type RunRules } from '../../core/run';
+import { countdownLeft, stepRun, storeNow, type Run, type RunRules } from '../../core/run';
+import { citySim } from '../../core/city/simCity';
+import { INVID_WAVES } from '../../core/earth/invidWaves';
+import { cityRulesData } from '../../core/net';
+import { buildCityRules } from '../../core/net/cityRules';
+import { startRun } from '../../core/net/start';
+import { code, hands } from '../../core/players/stepWorld.checks';
 import { wireWaves } from './waves.wire';
 
 /** As much of an element as the waves' HUD uses. */
@@ -68,6 +74,14 @@ function openedInSpace() {
 		},
 		/** The Ready button. */
 		ready: () => hud.all((e) => e.className === 'chip' && !e.dataset['item'])[0]!,
+		/** The countdown's clock, when it is on screen. */
+		clock() {
+			const root = hud.all((e) => e.id === 'economy')[0]!;
+			const box = root.all((e) => e.className === 'countdown')[0]!;
+			return root.hidden || box.hidden
+				? null
+				: box.all((e) => e.className === 'clock')[0]!.textContent;
+		},
 		/** The store's list, when it is on screen. */
 		store() {
 			const root = hud.all((e) => e.id === 'economy')[0];
@@ -131,5 +145,34 @@ describe('the depot’s store on a page that opened in space (#3035)', () => {
 		page.ready().on.get('click')!();
 		expect(page.pressReady).toHaveBeenCalledTimes(1);
 		expect(page.refocus).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('the lull between waves on Earth (#2906)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('shows its countdown and Ready with no truck by, and none of it in a fight', () => {
+		const page = openedInSpace();
+		const rulesOf = (words: string) => {
+			const search = `?biome=earth&cityseed=5&at=chase${words}`;
+			const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+			const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+			return buildCityRules(data, code, { sim });
+		};
+		const lull = rulesOf('&wave=lull');
+		const start = startRun(lull, { from: 'deck', speed: 0, stages: [] });
+		const run = stepRun(start, hands(), lull).run;
+		expect(countdownLeft(run, lull)).toBe(INVID_WAVES.quietMs / 1000);
+		page.show(run, lull);
+		expect(page.clock()).toContain('1:15');
+		expect(page.store()).toBeNull();
+		page.ready().on.get('click')!();
+		expect(page.pressReady).toHaveBeenCalledTimes(1);
+		const third = rulesOf('&wave=3');
+		const fight = startRun(third, { from: 'deck', speed: 0, stages: [] });
+		expect(fight.waves).toMatchObject({ index: 2, phase: 'fighting' });
+		expect(fight.scouts).toHaveLength(4);
+		page.show(fight, third);
+		expect(page.clock()).toBeNull();
 	});
 });

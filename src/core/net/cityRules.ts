@@ -15,6 +15,14 @@
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
 import { MINE, mineSpots, pickShotMines } from '../earth/mines';
+import {
+	INVID_WAVE_CODE,
+	INVID_WAVES,
+	pickOpening,
+	wavesOnEarth,
+	type InvidWaveRules
+} from '../earth/invidWaves';
+import { outwards, RINGS } from '../earth/land';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
@@ -329,6 +337,7 @@ export function buildCityRules(
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
 				windows: housePanes(sim),
 				scouts: scoutRules(sim, search),
+				...invidRules(search, draw),
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
 				// Where what is in its tank is spent (#2903): none with no Cyclone to pull up on.
@@ -366,7 +375,7 @@ export function buildCityRules(
 /**
  * The Earth town's rules are the city's less these (#2889): no Veritech, so
  * nothing that arms, mends, parks or replaces one, and none of the city's foes,
- * waves, store, dolls, discs or beacon. Its own foe is `scoutRules`'.
+ * waves, store, dolls, discs or beacon. Its own foe is `scoutRules`', and its waves `invidRules`'.
  */
 const ON_EARTH = {
 	noMachine: true,
@@ -411,8 +420,33 @@ function housePanes(sim: CitySim): PaneIndex {
 /** The Earth town's one Invid Scout (#2895), away from where the pilot starts; null with `?scout=off`. */
 function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts']> | null {
 	if (!pickScout(search)) return null;
-	const world = scoutWorld(sim.layout, sim.world, sim.roam);
+	const world = scoutWorld(
+		sim.layout,
+		sim.world,
+		sim.roam,
+		(p) => outwards(p.x, p.z) > RINGS.sand[1]
+	);
 	return { world, start: startScouts(world, sim.spawn.position) };
+}
+
+/** The Invid's waves (#2906) with the city's tuning, whose record, score and end screens they use; none on a visit, or with none to come. */
+function invidRules(
+	search: string,
+	seed: InvidWaveRules['seed']
+): Pick<RunRules, 'waves' | 'invid'> {
+	const waves = pickWaves(search);
+	if (!waves || !pickScout(search) || !wavesOnEarth(search)) return { waves: null, invid: null };
+	const chase = new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'chase';
+	return {
+		waves,
+		invid: {
+			tuning: INVID_WAVES,
+			code: INVID_WAVE_CODE,
+			chase,
+			opening: pickOpening(search),
+			seed
+		}
+	};
 }
 
 /** The town's garages (#2902), the spares the drive's rules count among their cars; null with no Cyclone to lose. */
