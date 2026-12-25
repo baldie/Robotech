@@ -36,6 +36,7 @@ import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 import { WARM_GLSL, WARM_HAZE, WARM_WINDOWS } from './cityLights';
 import { OLD_ROAD_DECL, OLD_ROAD_READ, OLD_ROAD_SHADE } from './oldRoad';
+import { CREEPER_READ, CREEPER_SHADE, LAND_SHADE } from './land';
 import { ROUGH_DECL, ROUGH_READ, ROUGH_SHADE } from './roughness';
 
 /** GLSL float literal. */
@@ -563,6 +564,7 @@ void main() {
 	float broad = texture2D(asphalt, vPos.xz / ${f(ASPHALT_BROAD)} + vec2(0.71, 0.13)).b;
 ${ROUGH_READ}
 ${OLD_ROAD_READ}
+${CREEPER_READ}
 
 	// A double-height lobby's two storeys (#633): its own tall panes, not the facade's windows.
 	bool lobbyGlass = wall && tallLobby && !shops && ${lobbyGate()};
@@ -642,9 +644,11 @@ ${OLD_ROAD_READ}
 		vec3 g = mix(glassColor, vec3(0.92, 0.97, 1.0), 0.55 * glint);
 		albedo = mix(albedo, g, glass);
 	}
+${CREEPER_SHADE}
 	if (pattern > 8.5 && pattern < 9.5) {
 		// Plain asphalt (#331): the flat grey, a few percent of grain, wear and broad drift.
 		albedo *= 1.0 + 0.16 * (grain - 0.5) + 0.5 * (wear - 0.5) + 0.5 * (broad - 0.5);
+${LAND_SHADE}
 ${OLD_ROAD_SHADE}
 	} else if (pattern > 9.5 && pattern < 10.5) {
 		float lines = max(pulse(vPos.x, 0.0, 0.08, 2.0, fwidth(vPos.x)), pulse(vPos.z, 0.0, 0.08, 2.0, fwidth(vPos.z)));

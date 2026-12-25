@@ -324,6 +324,7 @@ import {
 } from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
+import { scoutBodiesNear, scoutHeld, stepScout, type Scout, type ScoutWorld } from './earth/scout';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -565,6 +566,8 @@ import { passageDoorBoxes } from './spacy/passage';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
+	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
+	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
 	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
@@ -1325,6 +1328,8 @@ export interface Run {
 	 * shopfronts, and the protoculture out on the rubble. Absent: all whole.
 	 */
 	readonly ruins?: Ruined;
+	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
+	readonly scouts?: readonly Scout[];
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
 	readonly others?: Others;
 	/** Whose run this is (#2428, core/players), for what they do to be theirs (`youOf`); absent: a player alone. */
@@ -1744,6 +1749,15 @@ export interface RunStep {
 	readonly ruins?: RuinStep;
 	/** The panes of the city's glass this step broke (#2425, core/city/glassSim); absent for none. */
 	readonly glass?: GlassStep;
+	/**
+	 * What the Invid Scouts did this step (#2895): where feet came down, how many
+	 * of them just found their quarry, and where any went down. Absent: nothing.
+	 */
+	readonly scouts?: {
+		readonly steps?: readonly Vec3[];
+		readonly spotted?: number;
+		readonly down?: readonly Vec3[];
+	};
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */
@@ -1931,6 +1945,7 @@ export function createRun(
 		footBefore: afoot,
 		...(afoot ? { noMachine: true as const } : {}),
 		...(rules.brokenPanes?.length ? { broken: rules.brokenPanes } : {}),
+		...(rules.scouts?.start.length ? { scouts: rules.scouts.start } : {}),
 		// The Cyclone where it stands (#2894), a retry too.
 		...(rules.drive?.standing?.length ? { cars: rules.drive.standing } : {}),
 		death: createDeath(),
@@ -2252,9 +2267,11 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		),
 		rules
 	);
+	// The Earth town's Scouts (#2895), once everything that could hurt them has.
+	const stalked = moveWorld ? scouted(fought, rules) : fought;
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
-		shop(advanceWaves(reported(body.run, fought, rules), rules), input, rules),
+		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
 		rules
 	);
 	const calmed = steady(done, rules);
@@ -4876,6 +4893,8 @@ export type Victim =
 	/** By its id (#1540, `idOf`), never its slot; `foeVictim` names the one in a slot. */
 	| { readonly kind: 'foe'; readonly id: number }
 	| { readonly kind: 'intruder' }
+	/** An Invid Scout (#2895), by its id. */
+	| { readonly kind: 'scout'; readonly id: number }
 	| { readonly kind: 'machine' }
 	| { readonly kind: 'pilot' };
 
@@ -4987,6 +5006,7 @@ function shotAt(foe: Lead, hit: Hit, hits: number, rules?: RunRules): Lead {
  * - A foe: its shield first (#796, `foeShields`), then its health; a hit
  *   wakes the one hit from Minmei's song (#450; open question 3, a guess).
  * - The space intruder: its health, never below 1 (#390).
+ * - An Invid Scout (#2895): its health, and it turns to where the shot came from.
  * - The machine, flown or parked: its shield (when the run has one), and the
  *   hull when the shield is down or the hit goes `through`; the hull only
  *   with death on (#441).
@@ -5039,6 +5059,23 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				events: worn.events,
 				at: run.mission.intruder?.position ?? run.craft.position,
 				hull: false,
+				shield: null
+			};
+		}
+		case 'scout': {
+			const scout = run.scouts?.find((s) => s.id === v.id);
+			if (!scout)
+				return { run, events: [], at: hit.at ?? run.craft.position, hull: false, shield: null };
+			const worn = hitMany(scout.health, hits, hit.damage);
+			// Shot from out of sight, it goes to see where that came from (#1486), as any foe.
+			const alert =
+				hit.shooter && worn.events.length ? shotFrom(scout.alert, hit.shooter) : scout.alert;
+			const after: Scout = { ...scout, health: worn.health, alert };
+			return {
+				run: { ...run, scouts: run.scouts!.map((s) => (s === scout ? after : s)) },
+				events: worn.events,
+				at: scout.position,
+				hull: worn.events.length > 0,
 				shield: null
 			};
 		}
@@ -5152,6 +5189,7 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		...still,
 		missionBefore: run.mission,
 		lead,
+		...(run.scouts ? { scouts: run.scouts.map(scoutHeld) } : {}),
 		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
 		// a death in the won window cancels the win, so the run ends one way only.
 		// End run's (#1590) runs on too, for its prompt.
@@ -5291,6 +5329,44 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 		...cars,
 		...(hull || mia ? { death: { hull, mia } } : {}),
 		...(parked ? { parked } : {})
+	};
+}
+
+/**
+ * The Invid Scouts' step (#2895, core/earth/scout): each after the
+ * player's body in the world, which is handed to it. A claw that lands is a hit on the pilot,
+ * by the one damage path.
+ */
+function scouted(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
+	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
+	const { world } = rules.scouts;
+	const went = run.scouts.map((s) => stepScout(s, quarry, world, STEP_MS, rules.ruins?.fallen));
+	let next: Run = { ...run, scouts: went.map((w) => w.scout) };
+	const killer = went.find((w) => w.struck);
+	if (killer)
+		next = applyHit(
+			next,
+			{ victim: { kind: 'pilot' }, damage: 1, source: killer.scout.position },
+			rules
+		).run;
+	const steps = went.flatMap((w) => w.step ?? []);
+	const down = went.flatMap((w) => w.down ?? []);
+	const spotted = went.filter((w) => w.raised === 'spotted').length;
+	return {
+		...step,
+		run: next,
+		...(steps.length || down.length || spotted
+			? {
+					scouts: {
+						...(steps.length ? { steps } : {}),
+						...(spotted ? { spotted } : {}),
+						...(down.length ? { down } : {})
+					}
+				}
+			: {}),
+		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {})
 	};
 }
 
@@ -8180,6 +8256,8 @@ function foot(
 		...solids,
 		// The passages' doors not open for this player (#1773): a shut leaf is a wall.
 		...(rules.spacy ? passageDoorBoxes(rules.spacy.hangars, run.spacy, at, reach) : []),
+		// An Invid Scout is as solid as a car (#2895).
+		...scoutBodiesNear(run.scouts, at.x, at.z, reach),
 		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
 		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach),
 		...(trains

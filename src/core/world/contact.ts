@@ -3,6 +3,7 @@ import { mouthFootprints, overTunnel, TUNNEL, type Tunnel } from '../city/tunnel
 import { collideCraft, RAM } from '../collision/ram';
 import { FIGHTER_SHAPE } from '../collision/fighterShape';
 import type { Box } from '../collision/proxy';
+import { cutTop } from '../collision/cuts';
 import { box, localTop } from '../collision/proxy';
 import { FOE_BODIES, type BodyPart } from '../foes/bodies';
 import type { FoeModelId } from '../foes/pods';
@@ -996,6 +997,11 @@ function topOver(b: Box, x: number, z: number): number | null {
 		}
 	);
 	if (Math.abs(l.x) > b.half.x || Math.abs(l.z) > b.half.z) return null;
+	if (b.cuts) {
+		// A cut solid (#2891, a dune or a heap of rubble): where its cuts leave it.
+		const top = cutTop(b, l.x, l.z);
+		return top === null ? null : b.center.y + top;
+	}
 	return b.center.y + localTop(b, l.x, l.z);
 }
 

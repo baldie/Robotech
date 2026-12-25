@@ -57,6 +57,7 @@ import { drawRoadMarks, zebraQuad } from './roadPaint';
 import { gardenRoof, grassSlab } from '../../core/city/grass';
 import { drawTunnel } from './tunnelBuild';
 import { segments, wayLength } from '../../core/city/ways';
+import { drawLand } from './land';
 import { hullFaces } from '../../core/city/hull';
 import { PLANTER } from '../../core/city/solids';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
@@ -253,7 +254,7 @@ export function buildCity(
 	};
 	const NONE: number[] = [];
 
-	ground(layout, tile, hold);
+	ground(layout, tile, hold, lowPower);
 	const shared = sharedCornices(layout.buildings);
 	layout.buildings.forEach((b, i) =>
 		owned((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2, [i], (g) =>
@@ -462,7 +463,12 @@ function post(g: Geo, p: Prop) {
 }
 
 /** The street plate, the raised sidewalks round every block, parks, the median, the esplanade. */
-function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: Geo) {
+function ground(
+	layout: CityLayout,
+	tile: (x: number, z: number) => Geo,
+	hold: Geo,
+	lowPower: boolean
+) {
 	const { x0, x1, z0, z1 } = localeOf(layout).ground;
 	const road = face(C.road, P.road, { ink: false });
 	// With the tunnel (#671), open over its mouths: the plate in pieces round them.
@@ -484,6 +490,8 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 			],
 			[x1 - x0, z1 - z0]
 		);
+	// An open place's dunes, old foundations and rubble (#2891): none in the city.
+	drawLand(layout, tile, hold, road, lowPower);
 	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on
 	// them too; core/city/grass says which are grass, for the footsteps too). Open under a
 	// pre-built building's own floor (#1500), level with it.

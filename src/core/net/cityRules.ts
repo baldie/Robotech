@@ -14,6 +14,7 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
+import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { barrageWarn } from '../beacon/barrage';
@@ -315,15 +316,16 @@ export function buildCityRules(
 				...rules,
 				...ON_EARTH,
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
-				windows: housePanes(sim)
+				windows: housePanes(sim),
+				scouts: scoutRules(sim, search)
 			}
 		: rules;
 }
 
 /**
  * The Earth town's rules are the city's less these (#2889): no Veritech, so
- * nothing that arms, mends, parks or replaces one, and no foes, waves, store,
- * dolls, discs or beacon.
+ * nothing that arms, mends, parks or replaces one, and none of the city's foes,
+ * waves, store, dolls, discs or beacon. Its own foe is `scoutRules`'.
  */
 const ON_EARTH = {
 	noMachine: true,
@@ -363,6 +365,13 @@ function housePanes(sim: CitySim): PaneIndex {
 		);
 	}
 	return index;
+}
+
+/** The Earth town's one Invid Scout (#2895), away from where the pilot starts; null with `?scout=off`. */
+function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts']> | null {
+	if (!pickScout(search)) return null;
+	const world = scoutWorld(sim.layout, sim.world, sim.roam);
+	return { world, start: startScouts(world, sim.spawn.position) };
 }
 
 type CityReach = NonNullable<RunRules['reach']> | null;

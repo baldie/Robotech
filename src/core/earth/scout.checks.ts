@@ -1,0 +1,46 @@
+// What the Scout's tests share (#2895): a town to put it in, and a way to run it.
+import { citySim } from '../city/simCity';
+import { STEP_MS } from '../loop';
+import type { Vec3 } from '../math';
+import { cityRulesData } from '../net';
+import { openGroundOf, type Spot } from './openGround';
+import { scoutWorld, stepScout, type Scout, type ScoutStep, type ScoutWorld } from './scout';
+
+export const dataOf = (seed: number, more = '') =>
+	cityRulesData(`?biome=earth&cityseed=${seed}${more}`, { seed, lowPower: false, arrival: false });
+
+const towns = new Map<number, ReturnType<typeof make>>();
+const make = (seed: number) => {
+	const data = dataOf(seed);
+	const sim = citySim(data.search, seed, { lowPower: false, graze: data.graze });
+	const world = scoutWorld(sim.layout, sim.world, sim.roam);
+	return { sim, world, ground: openGroundOf(sim.layout, sim.world) };
+};
+/** The town of `seed` and what a Scout knows of it: made once. */
+export function townOf(seed: number) {
+	let t = towns.get(seed);
+	if (!t) towns.set(seed, (t = make(seed)));
+	return t;
+}
+
+export const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+export const at = (x: number, z: number, y = 0): Vec3 => ({ x, y, z });
+
+/** `scout` for `seconds`, its quarry where `where` says (by the second; null: nobody), until `until`. */
+export function hunt(
+	scout: Scout,
+	world: ScoutWorld,
+	seconds: number,
+	where: Vec3 | null | ((t: number, s: Scout) => Vec3 | null),
+	until: (s: ScoutStep) => boolean = () => false
+): { scout: Scout; steps: ScoutStep[] } {
+	const steps: ScoutStep[] = [];
+	for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
+		const position = typeof where === 'function' ? where((k * STEP_MS) / 1000, scout) : where;
+		const step = stepScout(scout, position && { position, afoot: true }, world, STEP_MS);
+		steps.push(step);
+		scout = step.scout;
+		if (until(step)) break;
+	}
+	return { scout, steps };
+}
