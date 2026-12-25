@@ -1404,3 +1404,29 @@ describe('tunnel acoustics (#2225)', () => {
 		expect(tunnelProbe(probe())).toBe(true);
 	});
 });
+
+describe('the other players’ engines (#3034)', () => {
+	it('each has a loop of its own, panned to where it is, let go when it is out of earshot', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		const before = ctx().sources.length;
+		audio.mates([
+			{ id: 3, gain: 0.2, pan: 0.5, rate: 1.1 },
+			{ id: 5, gain: 0.1, pan: -0.5, rate: 0.9 }
+		]);
+		const theirs = ctx().sources.slice(before);
+		expect(theirs.map((s) => s.loop)).toEqual([true, true]);
+		expect(
+			ctx()
+				.panners.slice(-2)
+				.map((p) => p.pan.target ?? p.pan.value)
+		).toEqual([0.5, -0.5]);
+		audio.mates([{ id: 3, gain: 0.3, pan: 0.4, rate: 1.2 }]);
+		// The same loop goes on for one, and the other's ends.
+		expect(ctx().sources.length).toBe(before + 2);
+		expect(theirs[0]!.stoppedAt).toBeNull();
+		expect(theirs[0]!.playbackRate.target).toBe(1.2);
+		expect(theirs[1]!.stoppedAt).not.toBeNull();
+	});
+});

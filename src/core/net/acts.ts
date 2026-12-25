@@ -92,10 +92,11 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return suspendRun(run);
 		case 'strand':
 			return strandRun(run);
+		// Where the waves go on by themselves (#3034), neither is anybody's to say.
 		case 'endless':
-			return endlessRun(run);
+			return rules.waves?.onward ? run : endlessRun(run);
 		case 'quit':
-			return quitRun(run);
+			return rules.waves?.onward ? run : quitRun(run);
 		case 'cars':
 			return sharedCars(run, rules, act.cars);
 		case 'shieldProbe':

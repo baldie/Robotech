@@ -7,6 +7,9 @@ import {
 	shipHitOver,
 	startShipHits,
 	stepShipHits,
+	stepWorldHits,
+	worldHits,
+	type ShipHit,
 	type ShipHitState
 } from './shipHits';
 import { CITY } from './layout';
@@ -160,3 +163,61 @@ function firstOut(dist: number, pick: number): number | null {
 	for (let i = 0; i < 400; i++) if (blinkOut(i / 100, dist, pick)) return i / 100;
 	return null;
 }
+
+describe('a shared world’s ship hits (#3034)', () => {
+	/** The clocks, ms, a page asking every `dt` hears one at, from `from` on. */
+	const heard = (seed: number, dt: number, from = 0, to = 1_800_000) => {
+		const due = worldHits(seed);
+		const out: { at: number; hit: ShipHit }[] = [];
+		for (let ms = from; ms < to; ms += dt) {
+			const hit = due(ms);
+			if (hit) out.push({ at: ms - hit.s * 1000, hit: { ...hit, s: 0 } });
+		}
+		return out;
+	};
+
+	it('are the same for every page, whatever its frame rate, and whenever it came in', () => {
+		const all = heard(5, 1000 / 60);
+		expect(all.length).toBeGreaterThan(6);
+		const slow = heard(5, 1000 / 24);
+		expect(slow.map((h) => h.hit)).toEqual(all.map((h) => h.hit));
+		slow.forEach((h, i) => expect(h.at).toBeCloseTo(all[i]!.at, 3));
+		// One who comes in later hears those still to come, and none of the ones gone by.
+		const late = heard(5, 1000 / 60, 600_000);
+		expect(late.map((h) => h.hit)).toEqual(all.filter((h) => h.at > 600_000).map((h) => h.hit));
+		expect(heard(6, 1000 / 60)[0]!.at).not.toBeCloseTo(all[0]!.at, 0);
+	});
+
+	it('keep the pace of a run alone, and land over the hold', () => {
+		for (const seed of [1, 2, 3, 4]) {
+			const all = heard(seed, 1000 / 60);
+			expect(all.length).toBeGreaterThan(6);
+			const [lo, hi] = SHIP_HITS.gapS;
+			expect(all[0]!.at / 1000).toBeGreaterThanOrEqual(SHIP_HITS.firstS[0]);
+			expect(all[0]!.at / 1000).toBeLessThanOrEqual(SHIP_HITS.firstS[1]);
+			for (let i = 1; i < all.length; i++) {
+				const gap = (all[i]!.at - all[i - 1]!.at) / 1000;
+				expect(gap).toBeGreaterThanOrEqual(lo - 0.01);
+				expect(gap).toBeLessThanOrEqual(hi + 0.01);
+			}
+			for (const { hit } of all) expect(hit.x > CITY.x0 && hit.x < CITY.x1).toBe(true);
+		}
+	});
+
+	it('one that lands while a page is held from it is missed there, not put off', () => {
+		const hit: ShipHit = { x: 1, z: 2, seed: 0.5, s: 0 };
+		const on = { armed: true, blocked: false };
+		const fresh = startShipHits(() => 0);
+		const landed = stepWorldHits(fresh, 0.1, on, hit);
+		expect(landed.fired).toEqual(hit);
+		expect(stepWorldHits(landed.state, 0.1, on, null).state.hit!.s).toBeCloseTo(0.1);
+		for (const held of [
+			{ armed: false, blocked: false },
+			{ armed: true, blocked: true }
+		]) {
+			const out = stepWorldHits(fresh, 0.1, held, hit);
+			expect(out.fired).toBeNull();
+			expect(stepWorldHits(out.state, 600, on, null).fired).toBeNull();
+		}
+	});
+});

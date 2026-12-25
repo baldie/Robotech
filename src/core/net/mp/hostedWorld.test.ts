@@ -42,8 +42,8 @@ describe('what a shared world is made of (#2434)', () => {
 	it('its rules play no cut scene and never freeze on a win; the waves are single player’s (#3030)', () => {
 		const rules = { ...OPEN_AIR, waves: WAVES };
 		const coop = coopRules(rules);
-		expect(coop).toMatchObject({ cutScenes: false, waves: { victoryMs: Infinity } });
-		expect({ ...coop.waves, victoryMs: WAVES.victoryMs }).toEqual(WAVES);
+		expect(coop).toMatchObject({ cutScenes: false, waves: { onward: true } });
+		expect(coop.waves).toEqual({ ...WAVES, onward: true });
 		expect(coopRules(OPEN_AIR)).toBe(OPEN_AIR);
 	});
 

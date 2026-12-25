@@ -137,7 +137,6 @@ const DEFAULT_MAX_SHARED = 1;
 interface ManagedWorld {
 	readonly id: string;
 	readonly biome: string;
-	wave: number;
 	readonly seats: number;
 	readonly createdAt: number;
 	emptySince: number | null;
@@ -205,7 +204,6 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		const entry: ManagedWorld = {
 			id,
 			biome: 'City',
-			wave: 1,
 			seats,
 			createdAt: now,
 			emptySince: now,
@@ -251,7 +249,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			list.push({
 				id: w.id,
 				biome: w.biome,
-				wave: w.wave,
+				wave: w.room.wave,
 				playing,
 				held,
 				seats: w.seats,
@@ -274,7 +272,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			return {
 				id: w.id,
 				biome: w.biome,
-				wave: w.wave,
+				wave: w.room.wave,
 				playing: roster.length,
 				seats: w.seats,
 				taken: roster.map((r) => r.colour),
@@ -450,7 +448,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 							.filter((w) => !w.shared)
 							.map((w) => ({
 								id: w.id,
-								wave: w.wave,
+								wave: w.room.wave,
 								playing: w.room.roster.length,
 								createdAt: w.createdAt,
 								w

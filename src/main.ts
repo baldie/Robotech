@@ -304,6 +304,7 @@ import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
+import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import {
 	buildingParts,
@@ -523,6 +524,8 @@ import { tunnelOf } from './core/city/tunnel';
 import {
 	pickShipHits,
 	shipHitsArmed,
+	stepWorldHits,
+	worldHits,
 	SHIP_HITS,
 	shiverAt,
 	startShipHits,
@@ -1237,6 +1240,7 @@ if (overlay) {
 									netClient.close();
 									netClient = world.client;
 									sharedWorld = true;
+									hullHits = worldHits(seed);
 									if (rules.waves) downed = sharedMod?.createDowned(joined.client) ?? null;
 									sharedMod?.worldMenu(joined.client);
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
@@ -1769,6 +1773,8 @@ const runInput: RunInput = hushInput(
 let netClient = createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
 /** The page plays in a shared world (#2434): its run is the server's. */
 let sharedWorld = false;
+/** ...and its hits on the ship's hull are the world's (#3034): the same for everybody in it. */
+let hullHits: ReturnType<typeof worldHits> | null = null;
 /** In one with waves, whom the player watches while they are down, until the wave is over (#3032); else null. */
 let downed: import('./ui/mp/sharedWorld').Downed | null = null;
 /** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
@@ -2747,13 +2753,18 @@ const GLASS_UNDERFOOT_M = 0.6;
  * A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing.
  * On metal (#1257) in a lift car or `aboard` a tram car, indoors on a building's floors.
  */
-function pilotStep(at: Vec3, landed?: number, aboard = false) {
+function pilotStep(
+	at: Vec3,
+	landed?: number,
+	aboard = false,
+	from?: { gain: number; pan: number }
+) {
 	const kit = cityHere();
 	if (!stepAudio || !kit) return;
 	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
 		? 'glass'
 		: footSurface(kit.layout, at, aboard || (footStage?.inCar ?? -1) >= 0);
-	stepAudio.step(surface, landed);
+	stepAudio.step(surface, landed, from);
 }
 /**
  * A landing's speed as the footstep reads it (#1008): scaled so the feel's
@@ -2884,6 +2895,10 @@ function soundAlert(): void {
 const SCOUT_STEP_LOUD = 0.3;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
+/** The other players' guns and feet since the last frame, and their engines (#3034, core/audio/mates). */
+const mateHeard: MateHeard[] = [];
+let mateSound = MATES_IDLE;
+const mateEngines = createMateEngines();
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
 /** Fly-bys heard this page (#1382), for a headless check: body data-flyby. */
 let flybys = 0;
@@ -3122,7 +3137,10 @@ function shipHitsFrame(armed: boolean, dtMs: number): number | null {
 			.catch((error: unknown) => console.error('The ship hit sound could not load', error));
 	}
 	const blocked = cityClock - shipCollapseAt < SHIP_HITS.collapseQuietS * 1000;
-	const step = stepShipHits(shipHits, dtMs / 1000, { armed, blocked }, Math.random);
+	const when = { armed, blocked };
+	const step = hullHits
+		? stepWorldHits(shipHits, dtMs / 1000, when, hullHits(run.clock))
+		: stepShipHits(shipHits, dtMs / 1000, when, Math.random);
 	shipHits = step.state;
 	if (step.fired && shipHitForcedAt) {
 		shipHits = { ...shipHits, hit: { ...step.fired, ...shipHitForcedAt } };
@@ -4213,7 +4231,13 @@ const menu = createSettingsMenu({
 	hiscores: { url: scoresUrl, fetch: pageFetch },
 	// End run (#1590): in an endless run not yet over.
 	endRun: {
-		shown: () => !!run.waves?.endless && !run.waves.over && !run.waves.quit && !run.death.mia,
+		shown: () =>
+			!!run.waves?.endless &&
+			// Nobody's to end in a shared world (#3034).
+			!rules.waves?.onward &&
+			!run.waves.over &&
+			!run.waves.quit &&
+			!run.death.mia,
 		end: () => actOn({ kind: 'quit' })
 	},
 	graphics: {
@@ -4541,6 +4565,7 @@ engine.runRenderLoop(() => {
 			boom(at, { size: BOOM_SIZE.kill });
 			engineSound.film.kill();
 		}
+		if (step.mates) mateHeard.push(...step.mates);
 		if (step.rocks) rocksDown(step.rocks);
 		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
@@ -5987,6 +6012,16 @@ engine.runRenderLoop(() => {
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 	}
+	// The other players' (#3034), each from where they are.
+	if (sharedWorld) {
+		const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
+		mateSound = heard.state;
+		mateHeard.length = 0;
+		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+		for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
+		const theirs = mpTabs?.drawn ?? [];
+		engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+	}
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
 	const shipHitS = shipHitsFrame(
@@ -6106,7 +6141,8 @@ engine.runRenderLoop(() => {
 			})
 			.catch((error: unknown) => console.error('Gun pod brass sounds could not load', error));
 	}
-	if (run.foot && !stepAudioAsked) {
+	// ...or another player's, who may be out while this one flies (#3034).
+	if ((run.foot || sharedWorld) && !stepAudioAsked) {
 		stepAudioAsked = true;
 		void import('./ui/stepAudio')
 			.then(({ createStepAudio }) => {
