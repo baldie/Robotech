@@ -118,6 +118,8 @@ import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { ScoutView } from './render/city/scoutView';
+import type { MineShown, MineView } from './render/city/mineView';
+import { mineArmed } from './core/earth/mines';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
@@ -243,7 +245,7 @@ import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
-import { carriedHere, shownAt } from './core/hand/hand';
+import { carriedHere, shownAt, type HeldKind } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
 import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
@@ -3355,7 +3357,7 @@ function depotFrame(eye: Vec3, live: boolean) {
  * The items of `kind` put down in the street this run (#918, core/hand): where
  * each lies. In its last 10 s before it goes home it blinks (#924): off-beats are left out.
  */
-function lyingOf(kind: 'kit' | 'tape' | 'beacon') {
+function lyingOf(kind: HeldKind) {
 	return (run.hand?.dropped ?? [])
 		.filter(
 			(d) =>
@@ -3422,6 +3424,30 @@ if (onEarth)
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
+/** The Earth town's mines (#2901): lying, planted, and the one in the pilot's fist. */
+let mineView: MineView | null = null;
+if (onEarth)
+	void import('./render/city/mineView')
+		.then(({ createMineView }) => (mineView = createMineView(game.scene)))
+		.catch((error: unknown) => console.error('The mines could not be drawn', error));
+function mineFrame(eye: Vec3) {
+	const m = run.mines;
+	if (!mineView || !m) return;
+	const mines: MineShown[] = [
+		...lyingOf('mine'),
+		...m.set.map((mine) => ({
+			...mine.at,
+			yaw: mine.yaw,
+			lit: mineArmed(mine, run.clock, rules.mines?.tuning)
+		}))
+	];
+	const carrier = run.drive ? null : carrierNow(run.foot, m.held);
+	if (carrier) mines.push(mineView.carried(carrier));
+	mineView.frame(mines, eye);
+	// What is in hand and what is planted, for a headless check.
+	const said = `${m.held ? 'held' : ''}:${m.set.length}`;
+	if (document.body.dataset['mines'] !== said) document.body.dataset['mines'] = said;
+}
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
 const CUT_TRACER = { size: 3, beads: 6, everyMs: 45 } as const;
@@ -4448,6 +4474,13 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
+		// A mine in hand (#2901), and one going off: seen, heard and scorched as a car's blast is.
+		if (step.hand?.picked === 'mine') shieldSound.chime();
+		for (const at of step.mines?.blew ?? []) {
+			cityHit()?.('missile', at);
+			carBlasts.push(at);
+			marks.carsDown.push(at);
+		}
 		// A round that struck a standing tree (#480) landed on it: core's word, `shot.tree`.
 		const treeShots = step.gun?.shots ?? [];
 		// Air conditioners (#1124): a round that strikes one stops on it, and wears it down.
@@ -4575,7 +4608,7 @@ engine.runRenderLoop(() => {
 				run.foot.position,
 				{
 					hits: (fire?.shots ?? []).filter((s) => s.lands === 'world').map((s) => s.to),
-					blasts: fire?.blasts ?? [],
+					blasts: [...(fire?.blasts ?? []), ...(step.mines?.blew ?? [])],
 					steps: [],
 					// The Destroid's feet (#927), felt blocks away.
 					giants: step.beacon?.footfall ? [step.beacon.footfall] : []
@@ -5019,12 +5052,8 @@ engine.runRenderLoop(() => {
 		run.foot && run.footBefore
 			? easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)
 			: null;
-	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
-	footStage?.carry(
-		carryPose &&
-			!!run.foot &&
-			(!!run.repair?.toolkit || carriedHere(run.cassette) || carriedHere(run.beacon))
-	);
+	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
+	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
 	// The hand blaster (#2896), in the hand that is free: held out a moment after a shot.
 	footStage?.blaster(
 		playerMode === 'foot' && rules.blaster && rules.foot
@@ -6049,6 +6078,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha);
+		mineFrame(seen?.eye ?? view.eye);
 		if (run.scouts) {
 			// Where each Scout is and what it knows, for a headless check.
 			const said = run.scouts

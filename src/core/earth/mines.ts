@@ -1,4 +1,24 @@
-/** Proximity mines on Earth (#2901): their shape and numbers. Nothing lays, plants or sets one off yet. */
+/**
+ * Proximity mines on Earth (#2901; the design is #2746): put one down on foot,
+ * get out of the way, and let an Invid walk onto it.
+ *
+ * David: "we've got proximity mines, we've got decoys, we've got collection of
+ * protoculture, and bringing them back on foot."
+ *
+ * A mine is something the pilot holds (core/hand): one at a time, planted with
+ * the targeting beacon's short hold of the Use, or put down with the drop press,
+ * unset and harmless. Planted, it takes a moment to arm. Then an Invid that comes
+ * near with nothing solid between sets it off, and so does a blast or a house
+ * coming down beside it, armed or not. Neither the pilot nor the Cyclone does,
+ * though the blast spares neither.
+ *
+ * The blast is a step event (`RunStep.mines`), and the street, the buildings and
+ * the glass take it as a missile's. The Invid know nothing of mines (Decision
+ * 0021): they walk where they were going. What it does to a run is ./mineStep's.
+ *
+ * Engine-free, nothing random. Every number is Scout's pick or the builder's
+ * guess (taste:pacing), not yet seen by David.
+ */
 import type { Vec3 } from '../math';
 import type { SpawnPose } from '../sdf1';
 
@@ -63,4 +83,53 @@ export interface Mines {
 	readonly next: number;
 }
 
-export const mineSpots: (spawn: SpawnPose) => Vec3[] = () => [];
+export const NO_MINES: Mines = { held: false, set: [], next: 0 };
+
+export const mineArmed = (m: Mine, clock: number, t: MineTuning = MINE): boolean =>
+	clock - m.setAt >= t.armMs;
+
+/** Where its blast is centred. */
+export const mineBlast = (m: Mine, t: MineTuning = MINE): Vec3 => ({ ...m.at, y: m.at.y + t.up });
+
+/** Whether an Invid with its feet at `feet` is close enough to set `m` off, walls aside. */
+export const mineFeels = (m: Mine, feet: Vec3, t: MineTuning = MINE): boolean =>
+	Math.hypot(feet.x - m.at.x, feet.z - m.at.z) <= t.near && Math.abs(feet.y - m.at.y) <= t.level;
+
+/** What a blast `d` m off does to an Invid, in the open. */
+export const mineDamage = (d: number, t: MineTuning = MINE): number =>
+	t.damage * Math.min(1, Math.max(0, (t.reach - d) / (t.reach - t.full)));
+
+/** The one in hand planted at `at`. */
+export function plantMine(m: Mines, at: Vec3, yaw: number, clock: number): Mines {
+	if (!m.held) return m;
+	return { held: false, set: [...m.set, { id: m.next, at, yaw, setAt: clock }], next: m.next + 1 };
+}
+
+/** `m` with those `struck` picks going off at `goesAt`, or when they already were if that is sooner. */
+export function setGoing(m: Mines, struck: (mine: Mine) => boolean, goesAt: number): Mines {
+	let any = false;
+	const set = m.set.map((mine) => {
+		if ((mine.goesAt ?? Infinity) <= goesAt || !struck(mine)) return mine;
+		any = true;
+		return { ...mine, goesAt };
+	});
+	return any ? { ...m, set } : m;
+}
+
+/** From where the pilot starts (m): this far ahead and to their left, the Cyclone being to the right. */
+const START_SPOTS = [
+	{ ahead: 3.2, left: 1.9 },
+	{ ahead: 4, left: 2.3 }
+] as const;
+
+/** Where the two mines a run starts with lie, until the trucks sell them (#2903): in the pilot's view from `spawn`. */
+export function mineSpots(spawn: SpawnPose): Vec3[] {
+	const { x, y, z } = spawn.position;
+	const { y: s, w: c } = spawn.orientation;
+	const heading = 2 * Math.atan2(s, c);
+	return START_SPOTS.map(({ ahead, left }) => ({
+		x: x + Math.sin(heading) * ahead - Math.cos(heading) * left,
+		y,
+		z: z + Math.cos(heading) * ahead + Math.sin(heading) * left
+	}));
+}

@@ -299,6 +299,15 @@ import {
 } from './hand/hand';
 import type { FallenBox } from './worldStep';
 import { type Mines, type MineTuning } from './earth/mines';
+import {
+	mineHold,
+	mineHoldNow,
+	minesAtStart,
+	minesGo,
+	minesShaken,
+	setMine,
+	settingMine
+} from './earth/mineStep';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
 import type { GlassStep } from './city/glassSim';
@@ -1990,6 +1999,8 @@ export function createRun(
 		...(rules.repair ? { repair: createRepair() } : {}),
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
 		...(rules.hand ? { hand: createHand() } : {}),
+		// The mines lying where they start (#2901), a retry too.
+		...(rules.mines && rules.hand ? minesAtStart(rules.mines.start) : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
 		...(rules.beacon ? { beacon: createBeacon() } : {}),
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
@@ -2149,7 +2160,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
 	const fallen = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...and last the glass, from all of it (#363).
-	return downed(run, rules.glass ? rules.glass.step(run, fallen, rules) : fallen, rules);
+	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
+	// What all of that sets off next (#2901).
+	return downed(run, minesShaken(shattered, rules), rules);
 }
 
 /**
@@ -2294,7 +2307,8 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 	// The Earth town's Scouts (#2895), once everything that could hurt them has.
-	const stalked = moveWorld ? scouted(fought, rules) : fought;
+	// ...and the mines they walk onto (#2901).
+	const stalked = moveWorld ? minesGo(scouted(fought, rules), rules) : fought;
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -2629,6 +2643,12 @@ export function blastsOnMoved(step: RunStep, rules: RunRules): RunStep {
 			damage: fire.dumbDamage
 		})),
 		...(step.carBlasts ?? []).map(({ at }) => blast({ x: at.x, y: at.y + 1, z: at.z })),
+		// A mine (#2901), the one thing yet that hurts the Cyclone.
+		...(step.mines?.blew ?? []).map((at) => ({
+			...blast(at),
+			reach: rules.mines!.tuning.vehicle,
+			cyclone: rules.mines!.tuning.cyclone
+		})),
 		...(step.street?.blasts ?? []).map(({ at }) => blast(at))
 	];
 	if (!bursts.length) return step;
@@ -3455,7 +3475,7 @@ export type UseOffer =
  * ring from: the repair's beside the damaged Veritech with a kit; else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
  * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
- * roof and not let go; else null.
+ * roof and not let go; else a mine's (#2901), the same; else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
@@ -3465,6 +3485,7 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	// The beacon's plant (#1868): pressed on the roof and still down, timed from that press.
 	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
 		return plantHold();
+	if (run.mines?.pressed && mineNow(run, rules)) return mineHoldNow();
 	return null;
 }
 
@@ -3586,7 +3607,9 @@ function itemsGoHome(run: Run, rules: RunRules): Run {
 
 /** What the pilot holds now (#918); null with the hand empty, or without its rules. */
 export function heldBy(run: Run, rules: RunRules): Item | null {
-	return rules.hand ? heldOf(run.repair, run.cassette, run.beacon) : null;
+	if (!rules.hand) return null;
+	if (run.mines?.held) return { kind: 'mine' };
+	return heldOf(run.repair, run.cassette, run.beacon);
 }
 
 /**
@@ -3619,8 +3642,19 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	return lying ? 'pick' : null;
 }
 
-/** Whether the mine in hand (#2901) can be planted now: not yet. */
-export const mineNow: (run: Run, rules: RunRules) => boolean = () => false;
+/**
+ * Whether the mine in hand (#2901) can be planted now: anywhere the pilot
+ * stands, but where the press has something nearer to do, a thing to pick up
+ * or the Cyclone to get on.
+ */
+export function mineNow(run: Run, rules: RunRules): boolean {
+	const { foot: pilot } = run;
+	if (!rules.mines || !run.mines?.held || !pilot?.grounded) return false;
+	if (run.drive || run.tramRide || run.lift || run.death.mia) return false;
+	if (handNow(run, rules)) return false;
+	const kit = rules.drive;
+	return !kit?.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning)?.runs;
+}
 
 /**
  * What the Use key does with the tram now (#932): `board` on a platform beside
@@ -3672,6 +3706,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 		const signal = beaconNow(run, rules);
 		if (signal === 'take') return 'beacon';
 		if (signal === 'plant') return 'plant';
+		if (mineNow(run, rules)) return 'mine';
 		if (boardable(run, rules)) return 'in';
 		return signal;
 	}
@@ -3731,6 +3766,7 @@ function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	}
 	if (held.kind === 'beacon' && run.beacon)
 		next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
+	if (held.kind === 'mine' && run.mines) next = { ...next, mines: { ...run.mines, held: false } };
 	return { ...step, run: next, hand: { dropped: held.kind } };
 }
 
@@ -3829,6 +3865,12 @@ function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
 			...step,
 			run: { ...run, hand, beacon: { ...run.beacon, phase: 'carried' } },
 			hand: { ...step.hand, picked: 'beacon' }
+		};
+	if (item.kind === 'mine' && run.mines)
+		return {
+			...step,
+			run: { ...run, hand, mines: { ...run.mines, held: true } },
+			hand: { ...step.hand, picked: 'mine' }
 		};
 	return step;
 }
@@ -7194,6 +7236,10 @@ function stepBody(
 	// hold from that press plants it, a tap plants nothing and does nothing else.
 	const beaconHeld = beaconHold(run, watching ? null : signal, pressed, holding, tap);
 	run = beaconHeld.run;
+	// A mine in hand (#2901), the same short hold, when the press has nothing else to do.
+	const mining = !watching && !offer && !fix && !signal && mineNow(run, rules);
+	const mineHeld = mineHold(run, mining, pressed, holding, tap);
+	run = mineHeld.run;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	// The grapple (#2313): a foe in front within arm's reach takes the press before a pickup does;
@@ -7241,6 +7287,7 @@ function stepBody(
 				!fix &&
 				!handPress &&
 				!signalling &&
+				!mining &&
 				!reach &&
 				!reaching &&
 				!grappling &&
@@ -7542,6 +7589,7 @@ function stepBody(
 			onFoot.pilot && !watching && !onFoot.event?.boarded
 				? useHand(fixed, grab, pressed, dropping, riding, rules)
 				: fixed;
+		if (mineHeld.plants && onFoot.pilot && !riding) return setMine(handed2, rules);
 		const beaconUse = signal === 'plant' ? beaconHeld.plants : pressed && signal === 'take';
 		return beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
 			? useBeacon(handed2, signal, rules)
@@ -8271,7 +8319,9 @@ function foot(
 	const start = onTram && lifted.jumpBuffer !== undefined ? withoutBuffer(lifted) : lifted;
 	const kept = onTram && intent?.jump ? { ...intent, jump: false } : intent;
 	// Setting the beacon down (#1255): crouched, the crouch's own pose, for a beat after the plant.
-	const footIntent = planting(run, rules) ? { ...(kept ?? code.STAND_STILL), crouch: true } : kept;
+	// ...and a mine (#2901).
+	const down = planting(run, rules) || settingMine(run, rules);
+	const footIntent = down ? { ...(kept ?? code.STAND_STILL), crouch: true } : kept;
 	const { position: at, vx, vz } = start;
 	const solids = standingSolids(run, craft, mode, rules);
 	// Out as far as a step can carry it: a strafe-jump chain has no top speed (#1008).

@@ -922,6 +922,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'earth/leftStreets.ts#leftStreets': 'earth/leftStreets.test.ts',
 	// The Cyclone (#2894), beside wherever the pilot starts: held clear of all that stands there.
 	'earth/town.ts#cycloneSpot': 'earth/cyclone.test.ts',
+	// ...and the two mines a run starts with (#2901), the same.
+	'earth/mines.ts#mineSpots': 'earth/mines.test.ts',
 	// The space chase's kit dressing (#1023): drawn only, in space, the torn hull round the breach, and
 	// the hardware on the Prometheus's deck (#2457), clear of the launch lane; each held by its own test.
 	'deckGear.ts#deckGear': 'deckGear.test.ts',

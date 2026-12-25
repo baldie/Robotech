@@ -7,7 +7,7 @@
  * - **What breaks it** (`takeHits`): a window doll's punch, a driven car's ram,
  *   a car's blast, the boost wake, a slam or a scrape, the burner, a thrown
  *   foe, the player's and the foes' rounds and shells, the pilot's hand blaster
- *   (#2896), the missiles, a foe's landing, the Destroid's rounds, the machine's own feet, and a building
+ *   (#2896), the missiles, a foe's landing, the Destroid's rounds, a mine (#2901), the machine's own feet, and a building
  *   badly hurt.
  * - **The rules** of what a hit breaks, how far and in what order, stay in
  *   city/glass.
@@ -108,6 +108,7 @@ export class GlassSim {
 			if (shot.kind === 'pulse') hit('round', shot.to, 1, shot.travelMs);
 		for (const at of step.intruderFire?.blasts ?? []) hit('missile', at);
 		for (const at of step.beacon?.landed ?? []) hit('dumbfire', at);
+		for (const at of step.mines?.blew ?? []) hit('missile', at);
 		const feet = ownFeet(step, rules);
 		if (feet) hit(feet.cause, feet.at, feet.strength);
 	}
