@@ -25,6 +25,7 @@ import { unit, type Nozzle } from '../exhaust/nozzles';
 import type { Lead, Walker } from '../guide/lead';
 import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
+import { stompAt } from './footStompPose';
 import { gazeAt } from './lookAround';
 import { mienAt } from './mien';
 import { RAU_MOTION, rauLook, type RauLook } from './rauRig';
@@ -40,6 +41,7 @@ import {
 	strideAt,
 	TORRAK_RIG,
 	TORRAK_WALK,
+	type LegMien,
 	type PodPose,
 	type PodRig,
 	type PodWalk
@@ -410,6 +412,14 @@ export function foeLook(
 	return foe.ace ? { ...look, ace: true } : look;
 }
 
+/** What its mien and its stomp (#3017) ask of its legs this frame; null, nothing. */
+function legsAsked(foe: Lead, alpha: number): LegMien | null {
+	const stomp = stompAt(foe.stomp, alpha);
+	const mien = foe.mien ? mienAt(foe.mien, alpha) : null;
+	return stomp ? { ...(mien ?? NO_MIEN), stomp } : mien;
+}
+const NO_MIEN: LegMien = { crouch: 0, prod: 0, limp: null };
+
 function poseLook(
 	foe: Lead,
 	pods: PodTuning | null | undefined,
@@ -430,7 +440,7 @@ function poseLook(
 			v ? Math.hypot(v.x, v.z) : 0,
 			GAIT.stride,
 			createPodPose(),
-			mien,
+			legsAsked(foe, alpha),
 			clearOf(foe, foe.walker.stand + (foe.walker.ground ?? 0), alpha)
 		);
 		const gaze = gazeAt(foe.gaze, alpha);
@@ -465,7 +475,7 @@ function poseLook(
 					: 0,
 			BOSS_GAIT.stride,
 			createPodPose(),
-			null,
+			legsAsked(foe, alpha),
 			// The street under it is at 0 (core/foes/bossMoves): its soles `stand` under its body.
 			clearOf(foe, BOSS_GAIT.stand, alpha)
 		);

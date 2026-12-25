@@ -567,7 +567,12 @@ export function facing(foe: Lead, others: readonly (Lead | null)[]): Vec3 | null
  * `toward`, no faster than `face` rad/s; a flyer holds its height. Its guns,
  * its eyes and its plans wait out the hold.
  */
-export function holdStep(foe: Lead, toward: Vec3 | null, dtMs: number, t: MienTuning): Lead {
+export function holdStep(
+	foe: Lead,
+	toward: Vec3 | null,
+	dtMs: number,
+	t: Pick<MienTuning, 'face' | 'brake'>
+): Lead {
 	const roam = foe.roam!;
 	const dt = dtMs / 1000;
 	const v = roam.velocity;

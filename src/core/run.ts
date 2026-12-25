@@ -363,6 +363,8 @@ import {
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
 import { crossfired, type CrossfireTuning } from './foes/crossfire';
+import { stepFootStomp, stompedBy, stompless, type Underfoot } from './foes/footStomp';
+import type { FootStompTuning } from './foes/footStompPose';
 import {
 	dollSense,
 	raptAlert,
@@ -853,6 +855,12 @@ export interface RunRules {
 	 */
 	readonly crossfire?: CrossfireTuning | null;
 	/**
+	 * An Intruder stomps the pilot on foot at its feet (#3017, `?footstomp=off`;
+	 * core/foes/footStomp), in place of firing over their head. Null or absent:
+	 * it only ever fires.
+	 */
+	readonly footStomp?: FootStompTuning | null;
+	/**
 	 * Battle pods stop and stare at window dolls (#2582, standard,
 	 * `?dollstare=off`; core/foes/dollStare). `sim`: it
 	 * holds a pod that is not fighting. Absent or null: they walk by.
@@ -1312,6 +1320,8 @@ export interface Run {
 export interface Others {
 	/** The soles of each one on foot, in no car and on no classic tram ride: they hold a train's doors too. */
 	readonly onFoot: readonly Vec3[];
+	/** Which of `onFoot` (its indexes) nothing can hurt now (#3017): lost already, or stepped by nobody. Absent: none. */
+	readonly spared?: readonly number[];
 	/** The racks (by building) whose kit is in one of their hands (#925). */
 	readonly racks: readonly number[];
 	/** One of them is not MIA (#2429): this one's death neither ends the run nor freezes it. */
@@ -3837,6 +3847,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(
+			run,
 			foe,
 			rules,
 			earsOf(quarry, idOf(foe, k + 1)),
@@ -4049,6 +4060,7 @@ function amid(
 
 /** One wave foe's step: its fall through the ceiling, then loose in the city (`salt` sets it apart). */
 function stepFoe(
+	run: Run,
 	foe: Lead,
 	rules: RunRules,
 	quarry: Quarry,
@@ -4072,20 +4084,40 @@ function stepFoe(
 		return { lead: dropStep(foe, rules, salt, hold), shots: [], blasts: [] };
 	}
 	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
-		const lead = held(foe, rules, quarry);
+		const lead = held(stompless(foe), rules, quarry);
 		return { lead, shots: [], blasts: [] };
 	}
 	// A Battloid has hold of it (#2313): held, thrown or stunned, its mind and guns rest.
 	if (foe.grappled && leadAlive(foe)) return { lead: grappledRest(foe), shots: [], blasts: [] };
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	const out = roamed(foe, foe, rules.roam, rules, quarry, others, salt);
+	const stomp = stomping(foe, run, rules, quarry);
+	if (stomp) return gazed(stomp, foe, rules, salt, others, dolls);
+	const out = roamed(stompless(foe), foe, rules.roam, rules, quarry, others, salt);
 	// The boss's feet and swarm (#1395, core/foes/bossMoves), its target the quarry.
 	const bossed =
 		rules.bossMoves && foe.role === 'boss'
 			? stepBoss(foe, out, quarry, rules.roam.world, rules.bossMoves, STEP_MS, salt)
 			: out;
 	return gazed(bossed, foe, rules, salt, others, dolls);
+}
+
+/** Every pilot on foot a foe can stomp (#3017): this run's, whom the foes hunt, and the world's others. */
+function underfoot(run: Run): readonly Underfoot[] {
+	const { foot, others } = run;
+	const mine: Underfoot[] =
+		foot && !run.drive && !run.tramRide ? [{ at: foot.position, hunted: true }] : [];
+	if (!others?.onFoot.length) return mine;
+	const theirs = others.onFoot.filter((_, k) => !others.spared?.includes(k));
+	return [...mine, ...theirs.map((at) => ({ at, hunted: false }))];
+}
+
+/** A foe's stomp on whoever is at its feet (#3017) this step, in place of its roam; null for none. */
+function stomping(foe: Lead, run: Run, rules: RunRules, quarry: Quarry): RoamStep | null {
+	const t = rules.footStomp;
+	if (!t || !rules.roam || !foe.roam) return null;
+	const pilots = underfoot(run);
+	return stepFootStomp(foe, pilots, quarry, rules.roam, rules.pods, run.clock, STEP_MS, t);
 }
 
 /**
@@ -5120,8 +5152,8 @@ function owing(run: Run, owed: boolean): Run {
  * What hurt the player this step (#441), once everything has moved: a graze
  * with the shield down, and the city intruder's fire. On the machine its fire
  * drains the shield first, and only a hit with it down reaches the hull; on
- * foot one hit is MIA. Out of the machine, the parked one takes nothing yet
- * (#451).
+ * foot one hit is MIA, and so is a foe's foot come down on them (#3017). Out
+ * of the machine, the parked one takes nothing yet (#451).
  */
 function reckon(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.death;
@@ -5152,7 +5184,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	const pilot = capsOf(run).damage === 'one-hit' ? run.foot : null;
 	if (pilot) {
 		const soles = pilot.position;
-		const killer = pilotKiller(shots, blasts, soles, tuning, occluders);
+		// The foot that came down on them this step (#3017), whichever player's step moved it.
+		const stomper =
+			rules.footStomp && !run.drive && !run.tramRide
+				? stompedBy(allFoes(run), run.clock, soles, rules.footStomp, occluders)
+				: null;
+		const killer = stomper
+			? { from: stomper.position }
+			: pilotKiller(shots, blasts, soles, tuning, occluders);
 		if (killer)
 			run = applyHit(
 				run,
@@ -6300,7 +6339,7 @@ const inHands = (foe: Lead): boolean => foe.grappled?.phase === 'held';
 
 /** A foe a Battloid has hold of (#2313), in its own step: its mind and guns rest (`grappledFoes` moves it). */
 function grappledRest(foe: Lead): Lead {
-	return { ...foe, before: foe.position, moving: false };
+	return { ...stompless(foe), before: foe.position, moving: false };
 }
 
 /**
@@ -6716,7 +6755,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const roam = rules.roam;
 	// Minmei's song has it (#450): held where the music is, guns quiet.
 	if (spellbound(lead) && rules.cassette && leadAlive(lead)) {
-		const out = held(lead, rules, quarryOf(run, rules.spare?.tuning));
+		const out = held(stompless(lead), rules, quarryOf(run, rules.spare?.tuning));
 		// Running to it (#892), its feet land on the street like any pod's (core/body/gait `gaitStep`).
 		return { ...body, run: { ...run, lead: out } };
 	}
@@ -6726,6 +6765,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
 		const out = stepFoe(
+			run,
 			lead,
 			rules,
 			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
@@ -6752,16 +6792,18 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			run: { ...run, lead: stepLead(lead, path, run.craft, run.arrival, STEP_MS) }
 		};
 	}
+	const quarry = earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0));
 	const out = gazed(
-		roamed(
-			lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
-			lead,
-			roam,
-			rules,
-			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
-			allFoes(run),
-			saltOf(lead, 0)
-		),
+		stomping(lead, run, rules, quarry) ??
+			roamed(
+				lead.roam ? stompless(lead) : asWalker(startRoam(lead, roam), rules.pods),
+				lead,
+				roam,
+				rules,
+				quarry,
+				allFoes(run),
+				saltOf(lead, 0)
+			),
 		lead,
 		rules,
 		saltOf(lead, 0),

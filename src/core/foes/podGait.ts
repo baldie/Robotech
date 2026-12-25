@@ -566,6 +566,13 @@ export interface LegMien {
 	readonly crouch: number;
 	readonly prod: number;
 	readonly limp: 0 | 1 | null;
+	/** A foot up to stomp (#3017, core/foes/footStompPose), its body dropping into the blow. */
+	readonly stomp?: {
+		readonly side: 0 | 1;
+		readonly up: number;
+		readonly out: number;
+		readonly crouch: number;
+	} | null;
 }
 
 /**
@@ -644,7 +651,8 @@ export function podPose(
 		out.lift -= w * LIMP.dip * bear;
 		out.roll += w * LIMP.roll * bear * (limp === 0 ? -1 : 1);
 	}
-	if (mien) out.lift -= mien.crouch;
+	const stomp = mien?.stomp ?? null;
+	if (mien) out.lift -= mien.crouch + (stomp?.crouch ?? 0);
 	// A prod, standing (its gait eased out).
 	const prod = mien ? mien.prod * (1 - w) : 0;
 	for (let s = 0; s < 2; s++) {
@@ -656,13 +664,16 @@ export function podPose(
 			if (foot.dy > 0) foot.pitch = LIMP.toe;
 		}
 		const tap = side === 0 ? prod : 0;
+		// The foot it stomps with, up and out over the street.
+		const up = stomp?.side === side ? stomp.up : 0;
+		const ahead = stomp?.side === side ? stomp.out : 0;
 		const soleY = leg.soleY ?? 0;
 		const solePitch = leg.solePitch ?? 0;
 		// The street is fixed; the body moved by `lift`, so the target moves against it.
 		solveLeg(
 			leg,
-			leg.ankle.y + w * foot.dy + tap * PROD.up - (out.lift + soleY),
-			leg.ankle.z + w * foot.dz + tap * PROD.reach,
+			leg.ankle.y + w * foot.dy + tap * PROD.up + up - (out.lift + soleY),
+			leg.ankle.z + w * foot.dz + tap * PROD.reach + ahead,
 			solePitch + w * foot.pitch + tap * PROD.toe,
 			out.turns,
 			side * 3

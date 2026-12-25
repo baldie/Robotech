@@ -11,6 +11,7 @@
 import type { Lead, Walker } from '../guide/lead';
 import { BOSS_GAIT } from '../foes/bossGait';
 import type { BossMoves } from '../foes/bossMoves';
+import { FOOT_STOMP } from '../foes/footStompPose';
 import { GAIT } from '../foes/pods';
 
 /** A foot down: a whole stride crossed on its feet, or its soles back on the ground (`speed` m/s down). */
@@ -48,13 +49,17 @@ export function bossFall(
 /**
  * `was` to `now`, a fixed step of `stepMs` apart: its footfall, with how fast
  * a landing came down (its fall's speed the step before, else its drop over
- * the step); null for none, or for a foe that does not walk.
+ * the step); null for none, or for a foe that does not walk. The foot it
+ * stomps with (#3017, core/foes/footStomp) comes down as a landing does.
  */
 export function gaitStep(
 	was: Lead | null | undefined,
 	now: Lead | null | undefined,
 	stepMs: number
 ): Footfall | null {
+	const stomped = now?.stomp?.landedAt;
+	if (stomped !== undefined && was?.stomp?.landedAt !== stomped)
+		return { kind: 'land', speed: FOOT_STOMP.thud };
 	const fall = strideFall(was?.walker, now?.walker) ?? bossFall(was?.boss, now?.boss);
 	if (!fall || !was || !now) return null;
 	if (fall === 'step') return { kind: 'step' };

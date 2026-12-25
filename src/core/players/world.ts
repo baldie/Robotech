@@ -370,9 +370,16 @@ export function leaveWorld(world: World, id: PlayerId, rules: RunRules): World {
 	};
 }
 
-/** What a step for `id` needs of everybody else; undefined alone. */
-function othersOf(world: World, id: PlayerId): Others | undefined {
+const NOBODY: ReadonlySet<PlayerId> = new Set();
+
+/** What a step for `id` needs of everybody else, `still` those nobody steps; undefined alone. */
+function othersOf(
+	world: World,
+	id: PlayerId,
+	still: ReadonlySet<PlayerId> = NOBODY
+): Others | undefined {
 	const onFoot: Vec3[] = [];
+	const spared: number[] = [];
 	const racks: number[] = [];
 	let any = false;
 	let up = false;
@@ -380,10 +387,14 @@ function othersOf(world: World, id: PlayerId): Others | undefined {
 		if (other === id) continue;
 		any = true;
 		if (!p.mia) up = true;
-		if (p.foot && !p.drive && !p.tramRide) onFoot.push(p.foot.position);
+		if (p.foot && !p.drive && !p.tramRide) {
+			if (p.mia || still.has(other)) spared.push(onFoot.length);
+			onFoot.push(p.foot.position);
+		}
 		if (p.repair?.toolkit && p.repair.rack != null) racks.push(p.repair.rack);
 	}
-	return any ? { onFoot, racks, ...(up ? { up } : {}) } : undefined;
+	if (!any) return undefined;
+	return { onFoot, racks, ...(spared.length ? { spared } : {}), ...(up ? { up } : {}) };
 }
 
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
@@ -395,12 +406,12 @@ function ramFor(world: World, { bounce }: Player): RamState | undefined {
 }
 
 /** The world as `id` finds it: what their step runs on, and their page draws. */
-export function seatOf(world: World, id: PlayerId): Run {
+export function seatOf(world: World, id: PlayerId, still?: ReadonlySet<PlayerId>): Run {
 	const player = world.players[id];
 	if (!player) throw new Error(`world: no player ${id}`);
 	const m = machineOf(world, id);
 	const cars = carsFor(world, id);
-	const others = othersOf(world, id);
+	const others = othersOf(world, id, still);
 	const ram = ramFor(world, player);
 	const spare = m.bay !== null || m.deck !== undefined;
 	return {
@@ -462,9 +473,10 @@ export function stepSeat(
 	world: World,
 	id: PlayerId,
 	input: RunInput,
-	rules: RunRules
+	rules: RunRules,
+	still?: ReadonlySet<PlayerId>
 ): { readonly world: World; readonly step: RunStep; readonly events: readonly WorldEvent[] } {
-	const was = seatOf(world, id);
+	const was = seatOf(world, id, still);
 	const step = stepRun(was, input, rules);
 	return {
 		world: handsAfter(world, withSeat(world, id, step.run), id, rules),
@@ -499,8 +511,6 @@ const HANDS_OFF: RunInput = {
 	launch: () => false,
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
 };
-
-const NOBODY: ReadonlySet<PlayerId> = new Set();
 
 /**
  * Who goes when in a tick. The first moves the world, so it is somebody whose
@@ -575,8 +585,8 @@ export function stepWorld(
 	const [first, ...rest] = turnsOf(world).filter((id) => !still.has(id));
 	if (first === undefined) return { world, steps, events };
 	const led = waiting.has(first)
-		? stepWaiting(world, first, rules)
-		: stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules);
+		? stepWaiting(world, first, rules, still)
+		: stepSeat(world, first, inputs[first] ?? HANDS_OFF, rules, still);
 	steps[first] = led.step;
 	events.push(...led.events);
 	let next = led.world;
@@ -600,8 +610,13 @@ export function stepWorld(
 const waited = (was: Run, step: RunStep): RunStep => ({ ...step, run: heldAt(was, step.run) });
 
 /** `stepSeat` for a player who waits (#3011): the world moves on, their body does not. */
-function stepWaiting(world: World, id: PlayerId, rules: RunRules): ReturnType<typeof stepSeat> {
-	const was = seatOf(world, id);
+function stepWaiting(
+	world: World,
+	id: PlayerId,
+	rules: RunRules,
+	still: ReadonlySet<PlayerId>
+): ReturnType<typeof stepSeat> {
+	const was = seatOf(world, id, still);
 	const step = waited(was, stepRun(atRest(was), HANDS_OFF, heldRules(rules)));
 	return {
 		world: handsAfter(world, withSeat(world, id, step.run), id, rules),
