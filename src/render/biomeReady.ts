@@ -1,7 +1,7 @@
 /**
  * When the biome is ready to be seen (#1756), for the biome card: every
  * decorative load in (settle.ts's flags: the backdrop, the city's prop kits),
- * every shader compiled and texture uploaded (Babylon's `whenReadyAsync`, after
+ * every shader compiled and texture uploaded (the scene's `isReady`, after
  * a precompile pass for what those loads added), then everything drawn once
  * behind the black, so nothing compiles, uploads or pops on a visible frame.
  *
@@ -19,6 +19,10 @@
  * sim-time cap (core/biomeCard) is the second guard. A multiplayer join, where
  * the world does not wait, hands it `progress` instead (#3010): the cap then
  * counts only while nothing comes in, so a slow city is never flown half built.
+ *
+ * A wait that gives up takes everything of its own off the scene (#3028). Asking a
+ * scene whether it is ready compiles whatever is missing, on the spot: asked on
+ * after the card had gone, it froze the game under a player already flying.
  */
 import type { Scene } from '@babylonjs/core/scene';
 import {
@@ -43,24 +47,60 @@ export interface ReadyScene {
 	materials: readonly unknown[];
 	textures: readonly unknown[];
 	skipFrustumClipping: boolean;
-	isReady(): boolean;
-	whenReadyAsync(): Promise<void>;
+	isReady(checkRenderTargets?: boolean): boolean;
+	incrementRenderId(): void;
 	onAfterRenderObservable: Scene['onAfterRenderObservable'];
 }
 
+/** Resolves once `frames` frames have drawn with `until` true, or as `stop` aborts: then off the scene at once. */
 function afterFrames(
 	scene: ReadyScene,
 	frames: number,
-	until: () => boolean = () => true
+	until: () => boolean = () => true,
+	stop?: AbortSignal
 ): Promise<void> {
 	return new Promise((resolve) => {
+		if (stop?.aborted) return resolve();
 		let drawn = 0;
-		const watch = scene.onAfterRenderObservable.add(() => {
-			if (!until()) return;
-			if (++drawn < frames) return;
+		const end = () => {
 			scene.onAfterRenderObservable.remove(watch);
+			stop?.removeEventListener('abort', end);
 			resolve();
+		};
+		const watch = scene.onAfterRenderObservable.add(() => {
+			if (stop?.aborted || !until()) return;
+			if (++drawn >= frames) end();
 		});
+		stop?.addEventListener('abort', end);
+	});
+}
+
+/** How often `sceneReady` asks: Babylon's own pace. */
+const ASK_MS = 100;
+
+/**
+ * Babylon's `whenReadyAsync`, but one that can be stopped (#3028): its own asks every
+ * 100 ms until the answer is yes, with no way to call it off.
+ */
+function sceneReady(scene: ReadyScene, stop: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const end = () => {
+			clearTimeout(timer);
+			stop.removeEventListener('abort', end);
+			resolve();
+		};
+		const ask = () => {
+			// Without the render targets, as `whenReadyAsync` asks.
+			if (stop.aborted || scene.isReady(false)) return end();
+			timer = setTimeout(() => {
+				// As Babylon does: a material answers once per render id, and would repeat itself.
+				scene.incrementRenderId();
+				ask();
+			}, ASK_MS);
+		};
+		stop.addEventListener('abort', end);
+		ask();
 	});
 }
 
@@ -68,12 +108,12 @@ function afterFrames(
 const warming = new WeakMap<ReadyScene, { count: number; culled: boolean }>();
 
 /** Draws `frames` frames with frustum culling off, then puts it back as it was. */
-async function warmDraw(scene: ReadyScene, frames: number): Promise<void> {
+async function warmDraw(scene: ReadyScene, frames: number, stop: AbortSignal): Promise<void> {
 	const held = warming.get(scene) ?? { count: 0, culled: scene.skipFrustumClipping };
 	if (held.count++ === 0) scene.skipFrustumClipping = true;
 	warming.set(scene, held);
 	try {
-		await afterFrames(scene, frames);
+		await afterFrames(scene, frames, undefined, stop);
 	} finally {
 		if (--held.count === 0) {
 			scene.skipFrustumClipping = held.culled;
@@ -97,10 +137,12 @@ export async function firstFrames(
 	scene: ReadyScene,
 	capMs: number = FIRST_FRAMES_CAP_MS
 ): Promise<void> {
+	const giveUp = new AbortController();
 	await settleWithin(
-		afterFrames(scene, READY_FRAMES, () => scene.isReady()),
+		afterFrames(scene, READY_FRAMES, () => scene.isReady(), giveUp.signal),
 		capMs
 	);
+	giveUp.abort();
 	await afterFrames(scene, 1);
 }
 
@@ -130,22 +172,25 @@ export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boole
 	if (!loaded) void Promise.allSettled(opts.loads!).then(() => (loaded = true));
 	const settled = () =>
 		loaded && !!target[BACKDROP_SETTLED] && (!opts.city || !!target[CITY_PROPS_SETTLED]);
-	let gaveUp = false;
+	const giveUp = new AbortController();
+	const stop = giveUp.signal;
 	/** The warm passes begun: each is progress too. */
 	let passes = 0;
 	const ready = (async () => {
-		await afterFrames(scene, 1, settled);
+		await afterFrames(scene, 1, settled, stop);
+		if (stop.aborted) return;
 		await opts.arm?.();
-		for (let pass = 0; pass < MAX_PASSES && !gaveUp; pass++) {
+		for (let pass = 0; pass < MAX_PASSES && !stop.aborted; pass++) {
 			passes++;
 			const before = shape(scene);
 			if (opts.precompile) precompile(scene as unknown as Scene);
-			await scene.whenReadyAsync();
-			if (gaveUp) break;
-			await warmDraw(scene, WARM_FRAMES);
+			await sceneReady(scene, stop);
+			if (stop.aborted) return;
+			await warmDraw(scene, WARM_FRAMES, stop);
+			if (stop.aborted) return;
 			if (shape(scene) === before && scene.isReady()) break;
 		}
-		await afterFrames(scene, READY_FRAMES);
+		await afterFrames(scene, READY_FRAMES, undefined, stop);
 	})();
 	const { progress } = opts;
 	const waited = progress
@@ -153,7 +198,7 @@ export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boole
 		: settleWithin(ready, opts.capMs);
 	return waited.then(async (inTime) => {
 		if (!inTime) {
-			gaveUp = true;
+			giveUp.abort();
 			return false;
 		}
 		// A failed load counts as settled (settle.ts); a ready check that threw does not.
