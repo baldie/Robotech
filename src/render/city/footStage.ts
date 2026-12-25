@@ -232,6 +232,8 @@ export interface FootStage {
 	 * the trams' cars, which the camera keeps inside as it does the walls.
 	 */
 	movers(boxes: readonly Box[]): void;
+	/** What this frame's camera kept clear of: the walls, doors' leaves and trams round the pilot (#3090). */
+	readonly walls: readonly Box[];
 	/**
 	 * The eye drawn this frame, after the hold and the shake (#1090), or null
 	 * with another eye drawing: the pilot fades as it comes close and is gone
@@ -310,6 +312,7 @@ export function createFootStage(
 	let carSeat: CarSeatPose | null = null;
 	/** The trams' cars near the pilot (#1016), for the camera. */
 	let moverBoxes: readonly Box[] = [];
+	let walls: readonly Box[] = [];
 	/** The floor under the feet (#935, core/onfoot/shadow floorUnder): where the contact shadow lies. */
 	let floor: number | null = null;
 
@@ -493,6 +496,9 @@ export function createFootStage(
 		},
 		downed(on) {
 			isDowned = on;
+		},
+		get walls() {
+			return walls;
 		},
 		get shown() {
 			return shown ?? 1;
@@ -722,10 +728,12 @@ export function createFootStage(
 			}
 			const met = open?.(world, { x, y, z }) ?? world;
 			const boxes = [...met.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
+			walls = boxes;
 			// Riding (#634), the eye keeps to the car's floor at once, never eased behind it.
 			// In a car (#810), the chase seat behind it: its own boom, its own walls.
 			if (inCar) {
 				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
+				walls = near;
 				const seat = carSeat?.astride !== undefined ? BIKE_CAMERA : DRIVE_CAMERA;
 				camera = driveCamera(pilot, camera, dtMs, near, seat);
 				bounds = null;
