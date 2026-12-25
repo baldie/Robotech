@@ -60,7 +60,7 @@ import type { WorldBounds } from '../world/bounds';
  * `hullbulge` low beside a hull bulge with the chase seat swung at its face (#1401), and
  * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), `alley` a Guardian stood behind a building toward its dumpster and bags (#1216), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `landing` a fighter low and slow down `street`'s lane, its gear down, to land (#1513), and `landingroof` the same just over a helipad roof's edge (#1630 review). `slant` off a slanted
- * roof's low side, level with the air over it (#793). `shoplane` low down the
+ * roof's low side, level with the air over it (#793). `slantroof` a Guardian let go over one, to land on it (#3079). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
  * wear the most facade relief (#1051), and `towers` the street whose towers
  * wear the most of theirs (#1052). `roofplant` a Guardian stood on the roof that
@@ -202,6 +202,29 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 					z: edge.z + out.z * from
 				},
 				orientation: aim(Math.atan2(-out.x, -out.z), 0.04)
+			};
+		}
+	}
+	if (at === 'slantroof') {
+		// Capture pose (#3079): a Guardian let go 10 m over the slanted roof with the most
+		// drop, 60% of the way down its slant, facing down it, to land on it.
+		const p = layout.buildings
+			.map((b) => b.parts.at(-1)!)
+			.filter((q) => q.shape === 'wedge' && q.slope && q.y1 <= 80)
+			.sort((a, b) => b.slope!.drop - a.slope!.drop)[0];
+		if (p) {
+			const { side, drop } = p.slope!;
+			const k = side === 'x1' || side === 'z1' ? 0.6 : 0.4;
+			const alongX = side === 'x0' || side === 'x1';
+			const out = (side === 'x1' || side === 'z1' ? 1 : -1) as number;
+			return {
+				position: {
+					x: p.x0 + (p.x1 - p.x0) * (alongX ? k : 0.5),
+					y: p.y1 - drop * 0.6 + 6.47 + 10,
+					z: p.z0 + (p.z1 - p.z0) * (alongX ? 0.5 : k)
+				},
+				orientation: aim(alongX ? Math.atan2(out, 0) : Math.atan2(0, out), 0),
+				stood: 'guardian'
 			};
 		}
 	}
