@@ -81,6 +81,8 @@ export interface RoomWorld {
 	truth(seat: SeatId): View | null;
 	/** The Intruders come in it (#3030): every page is told, and builds its rules to match. */
 	readonly waves?: boolean;
+	/** The wave it is on, 1 the first (#3034); 1 before anybody has entered, and with none to come. */
+	readonly wave: number;
 	/** Everybody in it is down at once (#3032, #1549): it is over, and nothing starts it again. */
 	readonly lost: boolean;
 	/** Null until somebody has entered. */
@@ -204,6 +206,9 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			return inside && world ? viewOf(world, inside.player, rules, { still }) : null;
 		},
 		waves: !!rules.waves,
+		get wave() {
+			return (world?.waves?.index ?? 0) + 1;
+		},
 		get lost() {
 			return world?.waves?.over === 'mia';
 		},

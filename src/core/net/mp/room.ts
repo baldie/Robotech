@@ -73,6 +73,8 @@ export interface Room {
 	readonly seed: number | null;
 	/** Shared wall doors openness (0 shut .. 1 open), stepped on the 60 Hz tick (#2215). */
 	readonly doorsOpen: number;
+	/** The wave its shared world is on, 1 the first (#3034): the title's list says it. */
+	readonly wave: number;
 	/** Everybody in its shared world is down at once (#3032): the world is over, and nobody new is seated. */
 	readonly lost: boolean;
 	/** ...and has been for `lostTicks`: every page has said so, and whoever has the room closes it. */
@@ -828,6 +830,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get doorsOpen() {
 			return doorsOpen;
+		},
+		get wave() {
+			return world?.wave ?? 1;
 		},
 		get lost() {
 			return !!world?.lost;

@@ -887,6 +887,8 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 *Done in slice 4* (#3033): whoever strikes the blow that finishes a building brings it down (`core/city/ruin` `Hurt.by`); under a player's, only they are hurt, and a teammate inside falls with it unharmed; under a foe's or the barrage's, everybody is. The barrage's rounds reach every player on the tick they land, on foot or in a Veritech (`core/players/world` `reaching`). A repair kit mends any damaged Veritech its holder stands by (`core/run` `mateToMend`), and both players hear it.
 
+*Done in slice 5* (#3034): a wave's price grows by half for each player past the first (`core/waves/crowd`), counted as it breaks in, a held seat not among them; what more it buys is more of the wave's own mix. Past 6 foes at once (10 for five players or more, never fewer than single player's wave has) the rest wait outside (`Waves.reserve`) and one comes in, by the wave's own hole, for each that falls. The waves are endless from the first (`WaveTuning.onward`), so the HUD counts them ("WAVE 12"), the wave 3 boss's fall starts the countdown to wave 4, and `endless` and `quit` change nothing. The world list says the room's wave. The others' guns, feet and engines are heard from where they are (`core/audio/mates`), and the hull hits come from the world's seed and clock (`core/city/shipHits` `worldHits`).
+
 *Left here by `stepWorld`* (#2429), *and done since* (#3033): until this phase the barrage's rounds hurt only the player who steps first in a tick; a building that comes down kills only the pilot whose step it falls in (`core/city/ruinSim`, `buildingDownAt`), whoever felled it. (A foe held by a Battloid whose pilot goes MIA is let go since #2424.)
 
 *Deferred here by the #1942 audit* (CMB-2, CMB-3, PRS-3, CMB-8, OWN-7, ECO-4, ECO-5, OWN-13, OWN-15, OWN-16, ECO-6, SIM-13):
@@ -901,7 +903,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - At most one live machine per owner: an MIA return takes the waiting machine (#1774). *Done in core (#2424): up its hangar's lift if it waits below, else in through the doors in it, its hull and bars as they were but for bought missiles (#1688); a fresh one only if theirs was lost.*
 - The spare bay seed (`spare.seed ^ clock`) gets a player term. *Done (#3032), and no spare comes up at a bay where another's still waits.*
 - **Decided (#1976 A): nobody chooses at a shared Victory; the waves go on** (#1548). In a shared world the wave 3 boss's fall leads straight to wave 4 from the endless generator, and `endless` and `quit` from a client are ignored there. Single player keeps its choice.
-- Ship-hit ambience (the SDF-1 hull hits, on `Math.random` and the page clock today) comes from the world's seed and clock.
+- Ship-hit ambience (the SDF-1 hull hits, on `Math.random` and the page clock before) comes from the world's seed and clock. *Done (#3034).*
 - **Decided (#1976 A): a player may use their repair kit on anyone's Veritech**, not only their own. *Done (#3033).*
 
 **Tests, written first**

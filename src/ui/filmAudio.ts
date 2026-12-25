@@ -61,6 +61,7 @@ import zentradiChatterAac from '../../assets/audio/sfx/zentradi_chatter_low.m4a?
 import miriyaVoiceBOgg from '../../assets/audio/sfx/zentradi_chatter_miriya_b.ogg?url';
 import miriyaVoiceBAac from '../../assets/audio/sfx/zentradi_chatter_miriya_b.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
+import { MATES, type MatePlay, type MateSoundKind } from '../core/audio/mates';
 import {
 	FOE_SOUND,
 	FOE_USE,
@@ -244,7 +245,7 @@ export interface FilmControls {
 	 * The city foes' guns and joints (#482, core/audio/foes hearFoes), at most
 	 * FOE_SOUND's voices of each at once: a louder one lets the quietest go.
 	 */
-	foes(plays: readonly FoePlay[], lowPower: boolean): void;
+	foes(plays: readonly (FoePlay | MatePlay)[], lowPower: boolean): void;
 	/** A restart: whatever still sounds falls away. */
 	stop(): void;
 }
@@ -276,6 +277,16 @@ export interface FilmAudio extends FilmControls {
  * over is 4 s.
  */
 const ALARM_LATE_S = 2;
+
+/** Voices each kind placed in the city has at once, the foes' and the other players' (#3034), and the film use it plays. */
+const VOICES = {
+	...(Object.fromEntries(Object.entries(FOE_SOUND).map(([k, s]) => [k, s.voices])) as {
+		[K in FoeSoundKind]: (typeof FOE_SOUND)[K]['voices'];
+	}),
+	mateGun: MATES.gun.voices,
+	mateStep: MATES.step.voices
+};
+const USE = { ...FOE_USE, mateGun: 'playerGun', mateStep: 'footfall' } as const;
 
 interface Voice {
 	readonly source: AudioBufferSourceNode;
@@ -327,7 +338,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let gunNext: number | null = null;
 	let gunTurn = 0;
 	/** The foes' voices sounding (#482), each with its kind and gain, for the caps. */
-	const foeVoices = new Map<Voice, { kind: FoeSoundKind; gain: number }>();
+	const foeVoices = new Map<Voice, { kind: FoeSoundKind | MateSoundKind; gain: number }>();
 	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
 	let footstepsWanted = options.footsteps;
 	/**
@@ -667,10 +678,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		},
 		foes(plays, lowPower) {
 			// A pod's footfall (#448) asks for its footstep, as the Veritech's own feet do.
-			for (const p of plays) if (p.kind === 'step') wantFootsteps(p.clip);
+			for (const p of plays) if (p.kind === 'step' || p.kind === 'mateStep') wantFootsteps(p.clip);
 			for (const play of plays) {
 				const mine = [...foeVoices].filter(([, v]) => v.kind === play.kind);
-				const cap = FOE_SOUND[play.kind].voices[lowPower ? 'lowPower' : 'desktop'];
+				const cap = VOICES[play.kind][lowPower ? 'lowPower' : 'desktop'];
 				const letGo = admitVoice(
 					mine.map(([, v]) => v.gain),
 					play.gain,
@@ -682,7 +693,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 					foeVoices.delete(quietest);
 					fade(quietest, 0.04);
 				}
-				const voice = playUse(FOE_USE[play.kind], {
+				const voice = playUse(USE[play.kind], {
 					clip: play.clip,
 					gain: play.gain,
 					pan: play.pan,

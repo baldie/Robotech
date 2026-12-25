@@ -401,10 +401,12 @@ function othersOf(
 	// Asked of the others' only by one with a kit in hand, on foot and up on the street.
 	const mends = !!me.repair?.toolkit && !!me.foot && spacyInstance(me.spacy) === null;
 	let any = false;
+	let playing = 0;
 	let up = false;
 	for (const [other, p] of Object.entries(world.players)) {
 		if (other === id) continue;
 		any = true;
+		if (!still.has(other)) playing++;
 		if (!p.mia) up = true;
 		if (p.foot && !p.drive && !p.tramRide) {
 			if (p.mia || still.has(other)) spared.push(onFoot.length);
@@ -426,6 +428,7 @@ function othersOf(
 	return {
 		onFoot,
 		racks,
+		playing,
 		...(hurt.length ? { hurt } : {}),
 		...(spared.length ? { spared } : {}),
 		...(up ? { up } : {}),

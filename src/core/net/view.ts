@@ -39,7 +39,7 @@ import {
 	type PlayerId,
 	type World
 } from '../players/world';
-import type { Run, RunRules } from '../run';
+import type { Others, Run, RunRules } from '../run';
 import { spacyInstance } from '../spacy/lift';
 
 /** The run's fields only the server steps by: the last foe id given, the fire on its way to a car, and what the foes hear of the world. */
@@ -214,6 +214,13 @@ function othersSeen(
 	return { players, machines };
 }
 
+/** `others` without how many play (#3034): only a step sizes a wave by it. */
+function toldOthers(others: Others): Others {
+	const out: { -readonly [K in keyof Others]: Others[K] } = { ...others };
+	delete out.playing;
+	return out;
+}
+
 /** What `id` is sent of `world`, under `rules` (where its hangars are). */
 export function viewOf(
 	world: World,
@@ -226,6 +233,7 @@ export function viewOf(
 	// Where everybody else is MIA too, `up` has said it already.
 	const till = seen.others?.up && stillTill(world, id, still);
 	if (till !== undefined) seen.others = { ...seen.others!, stillTill: till };
+	if (seen.others) seen.others = toldOthers(seen.others);
 	if (seen.missiles) seen.missiles = missilesSeen(seen.missiles);
 	if (seen.arrival) seen.arrival = arrivalSeen(seen.arrival);
 	if (!minds) {

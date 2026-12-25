@@ -547,7 +547,8 @@ describe('a shared world on the server (#2434)', () => {
 		const res = await fetch(`http://127.0.0.1:${port}/worlds${query}`, {
 			headers: { origin: GAME }
 		});
-		return ((await res.json()) as { worlds: { id: string; playing: number }[] }).worlds;
+		return ((await res.json()) as { worlds: { id: string; playing: number; wave: number }[] })
+			.worlds;
 	};
 
 	it('is listed apart, built when somebody first joins, and steps them', async () => {
@@ -674,6 +675,22 @@ describe('a shared world on the server (#2434)', () => {
 		// Each still lists its own kind alone, and a friend with the switch finds the first.
 		expect((await joins('?mpcoop=on')).ids).toEqual(coop.ids);
 		expect((await joins('')).ids).toEqual(plain.ids);
+	});
+
+	it('the list says the wave a world is on (#3034)', async () => {
+		const start = (): Run => {
+			const run = gunner(0);
+			return { ...run, waves: { ...run.waves!, index: 11 } };
+		};
+		const server = await serve({ worldRules: () => SMALL, start });
+		const waves = async () => (await list(server.port, '?shared=1&waves=1')).map((w) => w.wave);
+		expect(await waves(), 'nobody in it yet').toEqual([1]);
+		const page = await dial(server.port);
+		page.send({ ...hello(), world: 'coop-1' });
+		await waitFor(kindOf(page, 'welcome'), 5000);
+		page.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
+		await waitFor(kindOf(page, 'world'), 5000);
+		expect(await waves()).toEqual([12]);
 	});
 
 	it('a world everybody is lost in is offered to nobody, and in a moment lets go of whoever is on it (#3032)', async () => {

@@ -93,6 +93,33 @@ describe('raids in a run (#834)', () => {
 		expect(after.craft.position).not.toEqual(held);
 	});
 
+	it('for eight players it is a bigger wave, the rest of it in through the same hole as the first fall (#3034)', () => {
+		const r = { ...rules(11), cutScenes: false };
+		const others = { onFoot: [], racks: [], playing: 7, up: true as const };
+		let run: Run = { ...createRun(r, 'chase', 150), others };
+		run = { ...run, lead: down(run.lead!) };
+		run = until(run, r, (now) => now.waves!.index === 1);
+		const foes = (now: Run) => [now.lead!, ...now.waves!.escorts];
+		const first = foes(run);
+		expect(first).toHaveLength(10);
+		// Every one of them its own spot to come down at.
+		expect(new Set(first.map((f) => `${f.drop!.to.x},${f.drop!.to.z}`)).size).toBe(10);
+		const waiting = run.waves!.reserve!.slots.length;
+		expect(waiting).toBeGreaterThan(0);
+		const [fallen, ...standing] = run.waves!.escorts;
+		run = { ...run, waves: { ...run.waves!, escorts: [down(fallen!), ...standing] } };
+		// While the wave is still coming in, nobody follows it: its foes stand till the last is down.
+		for (; run.raid!.scene; run = stepRun(run, pilot, r).run)
+			expect(run.waves!.reserve!.slots).toHaveLength(waiting);
+		const next = foes(run).find((f) => f.drop);
+		expect(next!.drop).toMatchObject({ hole: 0 });
+		expect(run.raid!.holes).toHaveLength(1);
+		expect(run.waves!.reserve?.slots.length ?? 0).toBe(waiting - 1);
+		expect(first.map((f) => f.id)).not.toContain(next!.id);
+		run = until(run, r, (now) => !foes(now).some((f) => f.drop), 60 * 30);
+		expect(foes(run).filter((f) => f.roam && f.health.left > 0)).toHaveLength(10);
+	});
+
 	it('picks a new hole and landing every run', () => {
 		const holes = new Set<string>();
 		for (const seed of [1, 2, 3, 4, 5]) {

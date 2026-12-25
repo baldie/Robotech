@@ -16,6 +16,7 @@
  * whose run it was.
  */
 import { alarmDue, breachTorn, formChanged, tookOff } from '../audio/film';
+import type { MateHeard } from '../audio/mates';
 import type { BodyEvent } from '../body/events';
 import type { ModeState } from '../guardian/mode';
 import type { Vec3 } from '../math';
@@ -30,6 +31,7 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import { spacyInstance } from '../spacy/lift';
 import type { PlayerId } from './id';
 
 /** A player's own doing. A foe's is its `FoeRef`. */
@@ -90,6 +92,8 @@ export type Heard<R extends Run = View> = Omit<RunStep, 'run'> & {
 } & Partial<Facts> & {
 		/** Where another player's Veritech went down with them this step (#3032). */
 		readonly fallen?: readonly Vec3[];
+		/** The other players' guns and feet this step (#3034), for this page to hear from where they are. */
+		readonly mates?: readonly MateHeard[];
 	};
 
 type Tell<K extends Field> = (
@@ -287,6 +291,29 @@ function joined(a: unknown, b: unknown): unknown {
 	return out;
 }
 
+/** What of `e`, another player's own, is heard from where they are (#3034); null for the rest. */
+function mateHeard(e: ToldEvent, who: PlayerId): MateHeard | null {
+	if (!e.at) return null;
+	const said = (kind: MateHeard['kind']): MateHeard => ({ kind, who, at: e.at! });
+	switch (e.kind) {
+		case 'gun':
+			return e.said.shots.length ? said('gun') : null;
+		case 'guardian':
+			if (e.said.landed !== null) return said('landed');
+			return e.said.footfall ? said('step') : null;
+		case 'foot':
+			return e.said.footfall || e.said.landed ? said('foot') : null;
+		default:
+			return null;
+	}
+}
+
+/** Whether `me`'s page and the player `who` are on the one street: neither down in a hangar (spec section 4.6). */
+function together(run: Run & Pick<View, 'players'>, who: PlayerId): boolean {
+	const p = run.players?.[who];
+	return spacyInstance(run.spacy) === null && !(p && 'hangar' in p);
+}
+
 /** Whether `e` is a foe's own, by its body. */
 const foes = (e: WorldEvent): e is BodyEvent => !!e.who && 'foe' in e.who;
 
@@ -299,6 +326,7 @@ export function heardBy<R extends Run>(me: PlayerId, told: Told<R>): Heard<R> {
 	const out: Record<string, unknown> = {};
 	const bodies: BodyEvent[] = [];
 	const fallen: Vec3[] = [];
+	const mates: MateHeard[] = [];
 	for (const e of told.events) {
 		if (foes(e)) {
 			if (!elsewhere(e, me)) bodies.push(e);
@@ -306,6 +334,8 @@ export function heardBy<R extends Run>(me: PlayerId, told: Told<R>): Heard<R> {
 		}
 		if (e.who && e.who.player !== me) {
 			if (e.kind === 'death' && e.said.hull && e.said.mia && e.at) fallen.push(e.at);
+			const heard = mateHeard(e, e.who.player);
+			if (heard && together(told.run, heard.who)) mates.push(heard);
 			continue;
 		}
 		const field = e.kind === 'shield' ? 'hit' : e.kind;
@@ -318,6 +348,7 @@ export function heardBy<R extends Run>(me: PlayerId, told: Told<R>): Heard<R> {
 		...(told.held ? { held: told.held } : {}),
 		...(bodies.length ? { events: bodies } : {}),
 		...(fallen.length ? { fallen } : {}),
+		...(mates.length ? { mates } : {}),
 		...out
 	};
 }

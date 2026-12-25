@@ -6,7 +6,8 @@
  * on in a ripple out from where it hit (render/city/shader.ts `SHIP_DIP`).
  *
  * Standard since David kept it (#919, 2026-12-11); `?shiphits=off` is the kill
- * switch. Engine-free: main.ts steps it on the city's own clock.
+ * switch. Engine-free: main.ts steps it on the city's own clock; a shared world's
+ * hits are its own, by its seed and its clock (#3034, `worldHits`).
  *
  * Never in the first 30 s after arriving, never while a building is rumbling
  * or coming down (#581, whose rumble is a tell David chose), never while the
@@ -16,6 +17,7 @@
  * Taste: every number here is a guess (pacing, colour-lighting), the feature
  * kept by David (Taste.md). If it nags, it should be rarer rather than gone.
  */
+import { seeded } from '../breach/random';
 import { arrivalOver, type Arrival } from '../arrival/arrival';
 import { CITY } from './layout';
 
@@ -69,11 +71,32 @@ export interface ShipHitState {
 	readonly hit: ShipHit | null;
 }
 
+/** A page that asks later than this, s, has missed the hit: it stood still, or has just come in. */
+const HIT_LATE_S = 0.5;
+
 const within = (range: readonly [number, number], random: () => number) =>
 	range[0] + (range[1] - range[0]) * random();
 
 export function startShipHits(random: () => number): ShipHitState {
 	return { armedS: 0, nextS: within(SHIP_HITS.firstS, random), quietS: Infinity, hit: null };
+}
+
+/** A hit as it lands: where over the hold, and which bays it picks. */
+function landing(random: () => number): ShipHit {
+	const { inset } = SHIP_HITS;
+	return {
+		x: CITY.x0 + inset + (CITY.x1 - CITY.x0 - 2 * inset) * random(),
+		z: CITY.z0 + inset + (CITY.z1 - CITY.z0 - 2 * inset) * random(),
+		// Never 0, which the shader reads as no hit.
+		seed: 1 - random() * 0.999,
+		s: 0
+	};
+}
+
+/** `hit` `dtS` on, null once it is done with. */
+function aged(hit: ShipHit | null, dtS: number): ShipHit | null {
+	const now = hit && { ...hit, s: hit.s + dtS };
+	return now && shipHitOver(now.s) ? null : now;
 }
 
 /** Whether a hit `s` seconds old is done with: its shiver and its ripple over. */
@@ -120,22 +143,46 @@ export function stepShipHits(
 	}
 	const armedS = state.armedS + dtS;
 	const quietS = blocked ? 0 : state.quietS + dtS;
-	let hit = state.hit && { ...state.hit, s: state.hit.s + dtS };
-	if (hit && shipHitOver(hit.s)) hit = null;
+	const hit = aged(state.hit, dtS);
 	if (blocked || armedS < state.nextS || quietS < SHIP_HITS.afterBlockS)
 		return { state: { ...state, armedS, quietS, hit }, fired: null };
-	const { inset } = SHIP_HITS;
-	const fired: ShipHit = {
-		x: CITY.x0 + inset + (CITY.x1 - CITY.x0 - 2 * inset) * random(),
-		z: CITY.z0 + inset + (CITY.z1 - CITY.z0 - 2 * inset) * random(),
-		// Never 0, which the shader reads as no hit.
-		seed: 1 - random() * 0.999,
-		s: 0
-	};
+	const fired = landing(random);
 	return {
 		state: { armedS, nextS: armedS + within(SHIP_HITS.gapS, random), quietS, hit: fired },
 		fired
 	};
+}
+
+/**
+ * A shared world's hits (#3034), from its seed and its clock: every page hears
+ * the same ones at the same moment. Asked with the clock now, it says the hit
+ * that has just landed, once.
+ */
+export function worldHits(seed: number): (clockMs: number) => ShipHit | null {
+	const random = seeded((seed ^ 0x5d_f1_30_34) >>> 0);
+	let atMs = within(SHIP_HITS.firstS, random) * 1000;
+	return (clockMs) => {
+		let heard: ShipHit | null = null;
+		// Each in turn, so all of them are drawn alike by a page that came in late.
+		while (clockMs >= atMs) {
+			const s = (clockMs - atMs) / 1000;
+			const hit = landing(random);
+			heard = s <= HIT_LATE_S ? { ...hit, s } : null;
+			atMs += within(SHIP_HITS.gapS, random) * 1000;
+		}
+		return heard;
+	};
+}
+
+/** `stepShipHits` in a shared world (#3034): `due` is its own (`worldHits`). A page it is held from misses it. */
+export function stepWorldHits(
+	state: ShipHitState,
+	dtS: number,
+	{ armed, blocked }: { armed: boolean; blocked: boolean },
+	due: ShipHit | null
+): { state: ShipHitState; fired: ShipHit | null } {
+	const fired = armed && !blocked ? due : null;
+	return { state: { ...state, hit: fired ?? (armed ? aged(state.hit, dtS) : null) }, fired };
 }
 
 /** Radians of aim the view shivers by, `s` seconds after the hit. */
