@@ -27,6 +27,8 @@ export type FenceKind = 'lawn' | 'stairs' | 'building' | 'edge';
 /** One rectangle a car keeps off, on plan, from `y0` to `y1`. */
 export interface FenceRect {
 	readonly kind: FenceKind;
+	/** Which building it keeps a car out of (its index in the layout), for a `building`. */
+	readonly building?: number;
 	readonly x0: number;
 	readonly x1: number;
 	readonly z0: number;
@@ -68,14 +70,25 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 	}
 	if (levels.tram)
 		for (const s of levels.tram.stations) out.push(tramStairFence(stairOf(levels.tram, s)));
-	for (const b of layout.buildings)
+	layout.buildings.forEach((b, building) => {
 		for (const p of b.parts) {
 			// A pre-built building's ramp (#1406, the parking garage's): driven up, as a road's.
 			if (b.prefab && p.shape === 'wedge') continue;
-			out.push({ kind: 'building', x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
+			const { x0, x1, z0, z1, y0, y1 } = p;
+			out.push({ kind: 'building', building, x0, x1, z0, z1, y0, y1 });
 		}
+	});
 	out.push(...edgeStrips(layout));
 	return out;
+}
+
+/**
+ * What the Cyclone keeps off (#2894): the insides of buildings (you leave it outside
+ * and run in) and the edge of the map. Streets, yards and open sand
+ * are all its own.
+ */
+export function rideFence(layout: CityLayout): FenceRect[] {
+	return driveFence(layout).filter((f) => f.kind === 'building' || f.kind === 'edge');
 }
 
 /** How deep the strip past an open place's ground is (m): further than a car goes in a step. */
@@ -139,9 +152,14 @@ export function fencedAt(
 /**
  * The fence as boxes near a point (#810), the shape the car's step asks the
  * walls in (onfoot/exit FootSurroundings), so the same push keeps it off both.
+ * A building `fallen` says is down keeps nothing off its rubble (#2894).
  */
-export function fenceWorld(fence: readonly FenceRect[]): FootSurroundings {
+export function fenceWorld(
+	fence: readonly FenceRect[],
+	fallen: (building: number) => boolean = () => false
+): FootSurroundings {
 	const cells = new Map<number, Box[]>();
+	const buildings = new Map<Box, number>();
 	const key = (i: number, j: number) => i * 65536 + j;
 	const boxes = fence.map((f) =>
 		box(
@@ -150,6 +168,7 @@ export function fenceWorld(fence: readonly FenceRect[]): FootSurroundings {
 		)
 	);
 	fence.forEach((f, n) => {
+		if (f.building !== undefined) buildings.set(boxes[n]!, f.building);
 		for (let i = Math.floor(f.x0 / CELL); i <= Math.floor(f.x1 / CELL); i++)
 			for (let j = Math.floor(f.z0 / CELL); j <= Math.floor(f.z1 / CELL); j++) {
 				const k = key(i, j);
@@ -166,6 +185,8 @@ export function fenceWorld(fence: readonly FenceRect[]): FootSurroundings {
 				for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++)
 					for (const b of cells.get(key(i, j)) ?? []) {
 						if (out.includes(b)) continue;
+						const home = buildings.get(b);
+						if (home !== undefined && fallen(home)) continue;
 						if (b.center.y + b.half.y < y0 || b.center.y - b.half.y > y1) continue;
 						if (Math.abs(b.center.x - x) > reach + b.half.x) continue;
 						if (Math.abs(b.center.z - z) > reach + b.half.z) continue;

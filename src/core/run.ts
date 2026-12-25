@@ -734,6 +734,8 @@ export interface RunRules {
 	 */
 	readonly drive?: {
 		readonly cars: readonly ParkedCar[];
+		/** What stands about from a run's first step, by its own record (#2894, the Earth town's Cyclone). Absent: nothing. */
+		readonly standing?: readonly MovedCar[];
 		readonly condition: (id: number) => CarCondition;
 		/** The fuse a parked car burns on (#2880), which a ram hands to its moved record. Absent: none is known. */
 		readonly fuse?: (id: number) => Fuse | undefined;
@@ -1543,8 +1545,12 @@ export interface RunStep {
 			readonly runs: boolean;
 			readonly seat?: CarSeat;
 			readonly shut?: true;
+			/** Onto a bike (#2894): no door. */
+			readonly bike?: true;
 		};
 		readonly out?: true;
+		/** What got out of or rolled this step is a bike (#2894): no door shuts, no tyre squeals. */
+		readonly bike?: true;
 		readonly step?: DriveEvent;
 		/** It took a hit this step. */
 		readonly hit?: true;
@@ -1901,6 +1907,8 @@ export function createRun(
 		footBefore: afoot,
 		...(afoot ? { noMachine: true as const } : {}),
 		...(rules.brokenPanes?.length ? { broken: rules.brokenPanes } : {}),
+		// The Cyclone where it stands (#2894), a retry too.
+		...(rules.drive?.standing?.length ? { cars: rules.drive.standing } : {}),
 		death: createDeath(),
 		// Every run starts at the base bars (#442), a retry too (#441); on from the chase, with what it left (#2611).
 		meters: rules.meters ? (carried ?? baseMeters(rules.meters)) : null,
@@ -5039,8 +5047,10 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const at = bodyAt(run);
 			// In a car (#810), the car takes it: a few and it dies, and the pilot with it
 			// (#1404, `lostWithCar`). A wreck shields nobody: a hit on one reaches the pilot.
-			if (run.drive && rules?.drive && !hit.through && !(rules.death && wrecked(run.drive))) {
-				const struck = rules.drive.code.hitCar(run.drive, 1);
+			// Nor does a bike (#2894): its rider sits in the open, hit as on foot.
+			const car = run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike ? null : run.drive;
+			if (car && rules?.drive && !hit.through && !(rules.death && wrecked(car))) {
+				const struck = rules.drive.code.hitCar(car, 1);
 				return { run: { ...run, drive: struck.drive }, events: [], at, hull: false, shield: null };
 			}
 			const out = rules?.death
@@ -7731,6 +7741,7 @@ function drive(
 		const car = kit.cars[d.id]!;
 		// Off the street where it was parked; every car moved before it solid where it was left.
 		const world = code.carsWorld(foot.world, kit.cars, run.cars, d.id);
+		const bike = tuning.classes[d.cls].bike ? { bike: true as const } : {};
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
 		if (press && code.slowEnoughToLeave(d)) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
@@ -7741,7 +7752,7 @@ function drive(
 					before: out,
 					drive: null,
 					cars: code.withMoved(run.cars, parked),
-					event: { out: true }
+					event: { out: true, ...bike }
 				};
 			}
 		}
@@ -7790,7 +7801,7 @@ function drive(
 			before: pilot,
 			drive: now,
 			cars,
-			event: { step },
+			event: { step, ...bike },
 			...(smashed ? { smashed } : {})
 		};
 	}
@@ -7809,7 +7820,8 @@ function drive(
 		in: {
 			runs: offer.runs,
 			seat: boarded.seat,
-			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {})
+			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {}),
+			...(tuning.classes[boarded.cls].bike ? { bike: true as const } : {})
 		}
 	};
 	// Theirs to place from here on: no old parked record is left behind it for anyone to get into (#2427).
@@ -8010,6 +8022,17 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (other && other !== 'roof') return null;
 	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
+}
+
+/** Whether what `driveOffer` speaks of is a bike (#2894): got on and off, not in and out of. */
+export function offersBike(run: Run, rules: RunRules): boolean {
+	const kit = rules.drive;
+	const { foot: pilot } = run;
+	if (!kit || !pilot) return false;
+	const cls =
+		run.drive?.cls ??
+		kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning)?.car.cls;
+	return !!cls && !!kit.tuning.classes[cls].bike;
 }
 
 /** The parked machine's stick (#222): nobody at it. */

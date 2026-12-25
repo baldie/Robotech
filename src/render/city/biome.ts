@@ -10,6 +10,7 @@ import { citySim, type CitySim } from '../../core/city/simCity';
 import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
 import {
 	buildCityRules,
+	cycloneOf,
 	drivingStock,
 	ruinsOf,
 	standingCity,
@@ -696,15 +697,18 @@ export function loadCityBiome(
 	// Drivable cars (#810, standard since #1385; `?drive=off` the kill switch): by id, as the
 	// rules count them; each one's state is the street's.
 	const drivable = pickDrive(search) && street ? drivablePlacements(drivingStock(sim)) : [];
-	const drive = drivable.length
-		? createDriveView(scene, look, drivable, {
-				lowPower,
-				// A street car a hit crushed smokes as a dead one (#1497).
-				wrecked: (id) => ['dented', 'burning'].includes(street!.condition(id)),
-				fires: carFires,
-				tunnel: layout.tunnel ?? null
-			})
-		: null;
+	const cyclone = pickDrive(search) ? cycloneOf(sim, search) : null;
+	const drive =
+		drivable.length || cyclone
+			? createDriveView(scene, look, drivable, {
+					lowPower,
+					// A street car a hit crushed smokes as a dead one (#1497).
+					wrecked: (id) => ['dented', 'burning'].includes(street!.condition(id)),
+					fires: carFires,
+					tunnel: layout.tunnel ?? null,
+					cyclone
+				})
+			: null;
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
 	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {

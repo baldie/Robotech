@@ -15,6 +15,8 @@ export interface CarSeatPose {
 	readonly ahead: number;
 	/** The steering wheel's centre from there (#2461): where the driver's hands go. */
 	readonly wheel?: WheelSpot;
+	/** In a saddle (#2894): the hips this far over the pose's floor, the road (pilotRig ASTRIDE). Absent: in a car. */
+	readonly astride?: number;
 	/** How the car's body stands as drawn, a wreck's too (#2461, #2568, driveView `stance`): the pilot tips with it. Absent: level. */
 	readonly tilt?: CarTilt | undefined;
 }
@@ -48,6 +50,7 @@ export function seatedPose(
 		stride: 0,
 		gait: 0,
 		seat: seat.seat,
-		...(seat.wheel ? { wheel: seat.wheel } : {})
+		...(seat.wheel ? { wheel: seat.wheel } : {}),
+		...(seat.astride !== undefined ? { astride: seat.astride } : {})
 	};
 }
