@@ -14,6 +14,7 @@
  */
 import { add, cross, dot, length, scale, sub, type Vec3 } from '../math';
 import type { Mia } from '../death/death';
+import type { BoomCast } from './chase';
 
 /** A look: where the eye is, what it looks at, and which way is up. */
 export interface TurnView {
@@ -84,4 +85,26 @@ export function turnToKiller<V extends TurnView>(view: V, mia: Mia | null, progr
 function unitOf(v: Vec3): Vec3 {
 	const n = length(v);
 	return n > 1e-9 ? scale(v, 1 / n) : { x: 0, y: 1, z: 0 };
+}
+
+/** How far (m) the eye may stand from `from` on its way out to `to`, short of whatever is solid between them. */
+export type Reach = (from: Vec3, to: Vec3) => number;
+
+/** `turnToKiller` kept out of the walls (#3090). Stub: the swing is not yet checked. */
+export function clearTurn<V extends TurnView & { pivot?: Vec3 }>(
+	view: V,
+	mia: Mia | null,
+	progress: number,
+	_reach: Reach,
+	_tuning: { readonly nearest: number }
+): V {
+	return turnToKiller(view, mia, progress);
+}
+
+/** The nearest the eye comes to the wreck, metres, by what died. */
+export const MIA_CLEAR = { craft: { nearest: 0 }, foot: { nearest: 0 } } as const;
+
+/** The reach along a boom's cast (the machine's). Stub. */
+export function boomReach(_cast: BoomCast): Reach {
+	return () => Infinity;
 }
