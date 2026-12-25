@@ -105,8 +105,8 @@ export interface DriveView {
 	 * burn-out, in the fire that burnt on it.
 	 */
 	blew(id: number, at: Vec3): void;
-	/** A cell went in the tank of the Cyclone nearest `at` (#2897, #2910). */
-	filled(at: Vec3): void;
+	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
+	filled(): void;
 	/** Whether car `id` is drawn with a rider of its own (#2910, a Cyclone's), so the pilot is not drawn in it. */
 	rides(id: number): boolean;
 	/** Settles once the Cyclones' model is in, or has failed to be (#2910); null without any. */
@@ -350,14 +350,12 @@ export function createDriveView(
 		});
 	};
 	return {
-		meshes: [
-			smoke.mesh,
-			damageSmoke.mesh,
-			...(headlights ? [headlights.mesh] : [])
-		],
+		meshes: [smoke.mesh, damageSmoke.mesh, ...(headlights ? [headlights.mesh] : [])],
 		ready: cycloneFiles?.catch(() => null) ?? null,
 		rides: (id) => !!bikes.find((b) => b.cyclone.id === id)?.view.rides,
-		filled(by) {
+		filled() {
+			const by = playerFocus(scene);
+			if (!by) return;
 			const away = ({ at }: (typeof bikes)[number]) =>
 				at ? Math.hypot(at.x - by.x, at.z - by.z) : Infinity;
 			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];

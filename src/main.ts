@@ -4518,7 +4518,7 @@ engine.runRenderLoop(() => {
 		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no; the engine dying.
 		if (step.hand?.picked === 'cell' || step.cells?.filled) shieldSound.chime();
 		// ...seen going in, under the lid (#2910).
-		if (step.cells?.filled && run.foot) cityHere()?.drive?.filled(run.foot.position);
+		if (step.cells?.filled) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
 			// Full, a dull knock; empty, a starter that never catches.
 			if (step.cells.refused === 'full') shieldSound.dry();

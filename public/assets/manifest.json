@@ -3,12 +3,12 @@
 		"id": "cyclone",
 		"variant": "slice",
 		"source": "assets/source/cyclone/cyclone.glb",
-		"sourceHash": "a113b8c6553ef8c5",
+		"sourceHash": "bb0eb5d7f4361b0a",
 		"outputs": [
 			"cyclone.glb",
 			"license.txt"
 		],
-		"bytes": 443683,
+		"bytes": 455043,
 		"sourceTriangles": 29959,
 		"triangles": 29959,
 		"primitives": 1,

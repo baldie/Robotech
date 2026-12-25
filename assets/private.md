@@ -131,7 +131,8 @@ To make the two GLBs again:
    Blender's own FBX importers crash on it or lose the rider's scale.
 3. With Blender 5.3, never running a file's own scripts:
    `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/cyclone.py -- <anim.glb> <textures folder> <out folder>`,
-   then copy `cyclone.glb` and `rider.glb` into their source folders.
+   then copy `cyclone.glb` and `rider.glb` into their source folders. The bike's
+   smooth paint is the full model's own, carried over to the slim one (#2910).
 4. `npm run assets`, then `npm run assets:verify`.
 
 ## The CGTrader SDF-1 (#280): sealed, never readable

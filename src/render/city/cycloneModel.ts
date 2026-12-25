@@ -32,7 +32,7 @@ import { riderHold, type JointAt } from './cycloneRider';
 /** The clip both files carry, and how long it runs (s). */
 export const CHANGE_CLIP = 'Change';
 export const CHANGE_SECONDS = 2.875;
-/** The front wheel's turn at full lock (radians), as the stand-in's (cycloneView). */
+/** The front wheel's turn at full lock (radians), the stand-in's too (cycloneStandIn). */
 export const LOCK = 0.35;
 /** The wheels' radius as made (m): how far a turn of one takes the bike. */
 export const WHEEL_RADIUS = 0.37;

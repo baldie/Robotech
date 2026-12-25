@@ -12,13 +12,13 @@ const parked = (camera: string, about: string): Scenario => ({
 	frame: 6,
 	camera
 });
-const ridden = (camera: string, about: string, turn?: 'KeyA' | 'KeyD'): Scenario => ({
+const ridden = (camera: string | undefined, about: string, turn?: 'KeyA' | 'KeyD'): Scenario => ({
 	about,
 	query: `${EARTH}&scout=off&shotdrive=whole`,
-	steps: [{ frame: 2, down: ['KeyW'] }, ...(turn ? [{ frame: 6, down: [turn] as const }] : [])],
+	steps: [{ frame: 2, down: ['KeyW'] }, ...(turn ? [{ frame: 6, down: [turn] }] : [])],
 	frame: 11,
 	frameMs: 100,
-	camera
+	...(camera ? { camera } : {})
 });
 
 export default {
@@ -52,7 +52,7 @@ export default {
 		"The Cyclone's rider's hands (#2910) on its grips, turning left",
 		'KeyA'
 	),
-	'cyclone-ridden-behind': ridden('game', 'The Cyclone (#2910) from its own chase seat'),
+	'cyclone-ridden-behind': ridden(undefined, 'The Cyclone (#2910) from its own chase seat'),
 	'cyclone-cell': {
 		...fill,
 		about: 'A cell of Protoculture going into the tank of the Cyclone (#2910), under its lid',
