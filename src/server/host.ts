@@ -7,7 +7,9 @@
  * A shared world (#2434) is a room that steps one world (core/net/mp/roomWorld)
  * in place of relaying, and what the title lists (#3023). They are listed apart
  * (`GET /worlds?shared=1`): a page from before that, or one on `?mpworld=off`,
- * asks for the plain list and never sees one. Each is built when somebody first joins it: a city takes a few seconds, and every room
+ * asks for the plain list and never sees one. Those the waves come in (#3030)
+ * are listed apart again (`?shared=1&waves=1`), for a page on `?mpcoop=on`, so
+ * no other page is ever offered one. Each is built when somebody first joins it: a city takes a few seconds, and every room
  * waits for it, so only a join costs it.
  *
  * At the door: an `Origin` check on upgrade, a per-address cap counted on the
@@ -74,10 +76,10 @@ export interface MpServerOptions {
 	readonly maxRooms?: number;
 	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */
 	readonly emptyCloseMs?: number;
-	/** Shared worlds open at once (#2434): each steps every player in it. */
+	/** Shared worlds open at once (#2434), of those with waves (#3030) and of those without: each steps every player in it. */
 	readonly maxShared?: number;
 	/** Makes a shared world's rules from its seed; `hostedRules` unless a test says. */
-	readonly worldRules?: (seed: number) => RunRules;
+	readonly worldRules?: (seed: number, waves: boolean) => RunRules;
 }
 
 export interface MpServerStats {
@@ -118,7 +120,8 @@ const BAD_MOST = 50;
 /** Default room cap per server process (#2214). */
 const DEFAULT_MAX_ROOMS = 32;
 /**
- * Shared worlds at once: a full one wants most of a core (`npm run budget:world`),
+ * Shared worlds at once, of each kind (#3030: a co-op world open takes the quiet
+ * one from nobody): a full one wants most of a core (`npm run budget:world`),
  * and the relay has one, with 512 MB.
  */
 const DEFAULT_MAX_SHARED = 1;
@@ -134,6 +137,8 @@ interface ManagedWorld {
 	readonly host: RoomHost;
 	/** It steps one world for everybody in it (#2434). */
 	readonly shared: boolean;
+	/** The Intruders come in it (#3030): listed only for a page that asks for those. */
+	readonly waves: boolean;
 }
 
 export async function startMpServer(options: MpServerOptions): Promise<MpServer> {
@@ -142,7 +147,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
 	const worldRules =
 		options.worldRules ??
-		((seed: number) => hostedRules(seed, { core: { stepGuardian }, view: { gunAim }, foot }));
+		((seed: number, waves: boolean) =>
+			hostedRules(seed, { core: { stepGuardian }, view: { gunAim }, foot }, waves));
 	const maxShared = options.maxShared ?? DEFAULT_MAX_SHARED;
 	const emptyCloseMs = options.emptyCloseMs ?? EMPTY_CLOSE_MS;
 	const allowed = (origin: string | undefined) => originAllowed(origin, options.origins ?? []);
@@ -151,23 +157,26 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const sockets = new Set<WebSocket>();
 
 	let nextWorldSeq = 1;
-	let nextSharedSeq = 1;
+	/** The next shared world's number, of the quiet ones and of those with waves (#3030). */
+	const nextSharedSeq = { quiet: 1, waves: 1 };
 	const managed = new Map<string, ManagedWorld>();
 
-	const sharedWorlds = () => [...managed.values()].filter((w) => w.shared);
+	const sharedWorlds = (waves: boolean) =>
+		[...managed.values()].filter((w) => w.shared && w.waves === waves);
 	/** The shared world the next join would open: its name is on the list before it is there. */
-	const nextShared = () => `shared-${nextSharedSeq}`;
-	const openWorld = (now: number, shared = false): ManagedWorld | null => {
+	const nextShared = (waves: boolean) =>
+		waves ? `coop-${nextSharedSeq.waves}` : `shared-${nextSharedSeq.quiet}`;
+	const openWorld = (now: number, shared = false, waves = false): ManagedWorld | null => {
 		if (managed.size >= maxRooms) return null;
-		if (shared && sharedWorlds().length >= maxShared) return null;
-		const id = shared ? nextShared() : `world-${nextWorldSeq}`;
-		const seq = shared ? nextSharedSeq++ : nextWorldSeq++;
+		if (shared && sharedWorlds(waves).length >= maxShared) return null;
+		const id = shared ? nextShared(waves) : `world-${nextWorldSeq}`;
+		const seq = shared ? nextSharedSeq[waves ? 'waves' : 'quiet']++ : nextWorldSeq++;
 		// First world uses options.seed if pinned (#1753); subsequent worlds roll their own.
 		const seed =
 			seq === 1 && options.seed !== undefined ? options.seed : Math.floor(Math.random() * 1e6);
 		let inside: RoomWorld | undefined;
 		try {
-			if (shared) inside = createRoomWorld({ rules: worldRules(seed) });
+			if (shared) inside = createRoomWorld({ rules: worldRules(seed, waves) });
 		} catch (error) {
 			console.error(`${id} could not be built`, error);
 			return null;
@@ -183,7 +192,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			emptySince: now,
 			room,
 			host,
-			shared
+			shared,
+			waves
 		};
 		managed.set(id, entry);
 		return entry;
@@ -236,8 +246,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	// Ensure at least one fresh world exists at startup.
 	reconcile(Date.now());
 
-	const worlds = (shared = false): WorldsList => {
-		const listed = [...managed.values()].filter((w) => w.shared === shared);
+	const worlds = (shared = false, waves = false): WorldsList => {
+		const listed = shared ? sharedWorlds(waves) : [...managed.values()].filter((w) => !w.shared);
 		const raw = listed.map((w) => {
 			const roster = w.room.roster;
 			return {
@@ -253,7 +263,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		const full = raw.every((w) => w.playing >= w.seats);
 		if (shared && full && raw.length < maxShared)
 			raw.push({
-				id: nextShared(),
+				id: nextShared(waves),
 				biome: 'City',
 				wave: 1,
 				playing: 0,
@@ -279,13 +289,14 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const http = createServer((req, res) => {
 		const [path = '/', query = ''] = (req.url ?? '/').split('?');
 		if (path === '/scores') return void scoresRoute(req, res);
+		const asked = new URLSearchParams(query);
 		const answer = answerHttp(
 			{
 				method: req.method ?? 'GET',
 				path,
 				origin: req.headers.origin
 			},
-			worlds(new URLSearchParams(query).get('shared') === '1'),
+			worlds(asked.get('shared') === '1', asked.get('waves') === '1'),
 			allowed
 		);
 		res.writeHead(answer.status, answer.headers).end(answer.body);
@@ -396,8 +407,9 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				let target: ManagedWorld | undefined;
 				if (message.world !== undefined) {
 					target = managed.get(message.world);
-					const wanted = message.world === nextShared();
-					if (!target && wanted) target = openWorld(Date.now(), true) ?? undefined;
+					const waves = message.world === nextShared(true);
+					const wanted = waves || message.world === nextShared(false);
+					if (!target && wanted) target = openWorld(Date.now(), true, waves) ?? undefined;
 					if (!target) {
 						sendDown({ kind: 'refused', why: wanted ? 'busy' : 'gone' });
 						return;

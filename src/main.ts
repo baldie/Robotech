@@ -135,7 +135,7 @@ import {
 } from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, arrivalOver, throughWall } from './core/arrival/arrival';
-import { doorsWanted } from './core/arrival/doors';
+import { doorsWanted, outside } from './core/arrival/doors';
 import { openHoles, RAID, raidCut, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
@@ -632,7 +632,7 @@ import {
 } from './core/devDevice';
 import { pickGhostPark, pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
-import { pickMpWorld } from './core/net/mpWorld';
+import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
@@ -1128,6 +1128,7 @@ if (overlay) {
 					serverUrl,
 					introRoot,
 					shared: pickMpWorld(search),
+					waves: pickMpCoop(search),
 					onPlaySinglePlayer: () => {
 						overlay.launch();
 					},
@@ -1139,10 +1140,14 @@ if (overlay) {
 						input.calibrate();
 						const seed = joined.seed ?? 0;
 						const joinedSearch = (shared: typeof import('./ui/mp/sharedWorld') | null) =>
-							shared ? shared.worldCitySearch(search, seed) : joinSearch(search, joined.seed);
+							shared
+								? shared.worldCitySearch(search, seed, joined.client.waves)
+								: joinSearch(search, joined.seed);
 						// The other players' Veritech (#3010): asked for with the city's code, drawn once behind the cover.
 						let others: import('./render/mp/remoteCraftModel').RemoteCraftModel | null = null;
 						const arrivals = countArrivals();
+						// Where the waves come in (#3030): the doors, the raids' holes, and the way in by them.
+						let wayIn: ArrivalCity | null = null;
 						void enterBehind(joined, joinCover, {
 							load: () =>
 								Promise.all([
@@ -1153,16 +1158,21 @@ if (overlay) {
 									import('./render/mp/remoteCraftModel').then(
 										({ loadRemoteCraft }) =>
 											(others = loadRemoteCraft(game.scene, game.shade, game.standIn))
-									)
+									),
+									joined.client.waves ? import('./render/arrival') : null
 								]),
 							// A shared world's city is the world's own (#2434): one for every link and device.
-							build: ([cityMod, guardian, , sharedMod]) => {
+							build: ([cityMod, guardian, , sharedMod, , arrivalMod]) => {
 								sharedMod?.stayHere(joined.client);
-								const built = cityMod.loadCityBiome(
-									game.scene,
-									joinedSearch(sharedMod),
-									sharedMod ? { ...cityOptions, lowPower: false } : cityOptions
-								);
+								const options = sharedMod ? { ...cityOptions, lowPower: false } : cityOptions;
+								if (arrivalMod) {
+									wayIn = arrivalMod.loadArrivalCity(game.scene, joinedSearch(sharedMod), options);
+									wayIn.show(true);
+									game.mission.warmFoes();
+								}
+								const built =
+									wayIn?.city ??
+									cityMod.loadCityBiome(game.scene, joinedSearch(sharedMod), options);
 								// The picture as it will be, before it is drawn once (#3010): the own
 								// Veritech that transforms, and no space. The rules move over in `enter`.
 								if (guardian && !guardianCode) guardian.swap();
@@ -1197,6 +1207,7 @@ if (overlay) {
 								city = builtCity;
 								watchProtoculture(builtCity.foot?.protoculture ?? null);
 								joinedCity = builtCity;
+								if (wayIn) arrivalCity = wayIn;
 								if (guardian && !guardianCode) {
 									guardianCode = guardian.code;
 									guardianTuning = pickGuardian(joinedSearch(sharedMod), 'city');
@@ -4420,7 +4431,8 @@ engine.runRenderLoop(() => {
 		if (step.over) {
 			document.body.dataset['runOver'] =
 				`${step.over.why}:${step.over.kills}:${step.over.ms}:${step.over.score}`;
-			if (step.over.score > 0) offerScore(step.over);
+			// A shared world's score is nobody's own: its board comes with phase 6 (#3030).
+			if (step.over.score > 0 && !sharedWorld) offerScore(step.over);
 		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
@@ -5413,7 +5425,10 @@ engine.runRenderLoop(() => {
 	// through, shut behind it; open at once under the arrival's black.
 	if (arrivalCity && rules.arrival) {
 		const foes = allFoes(run);
-		const want = doorsWanted(rules.arrival, run.arrival, run.craft.position, foes);
+		// ...another player of a shared world among them (#3030).
+		const crafts = Object.values(run.machines ?? {}).map((m) => m.craft.position);
+		const others = outside(rules.arrival, crafts);
+		const want = doorsWanted(rules.arrival, run.arrival, run.craft.position, foes, others);
 		const open = arrivalCity.doors(want, dt, !!run.arrival && arrivalCover(run.arrival) >= 1);
 		// David's blast doors (#658): heard from the doorway as they open, on the engine's bus.
 		if (open !== null && blastDoorsOn) {

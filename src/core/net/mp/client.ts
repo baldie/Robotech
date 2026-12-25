@@ -150,6 +150,8 @@ export interface MpClient {
 	mute(id: SeatId, on: boolean): void;
 	/** The room steps one world (#2434): the page plays in it through ./sharedClient. */
 	readonly shared: boolean;
+	/** The Intruders come in that world (#3030). */
+	readonly waves: boolean;
 	/** Into the shared world (#2434), its snapshots to `end`; again by itself whenever the room seats this page anew. */
 	enter(end: WorldEnd): void;
 	/** Into it again, for a new craft after MIA. */
@@ -225,6 +227,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	 * has gone in, and whether the last is still to be answered.
 	 */
 	let steps = false;
+	/** The Intruders come in it (#3030). */
+	let waves = false;
 	let end: WorldEnd | null = null;
 	let entry = 0;
 	let awaiting = false;
@@ -337,6 +341,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				seed = m.seed;
 				arriveDelayMs = m.arriveDelayMs ?? 0;
 				steps = !!m.shared;
+				waves = !!m.waves;
 				// A new seat in a shared world has a new craft: what was flown before it is over.
 				if (reseat && !steps) resend();
 				reseat = false;
@@ -524,6 +529,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		get shared() {
 			return steps;
+		},
+		get waves() {
+			return waves;
 		},
 		enter(to) {
 			end = to;

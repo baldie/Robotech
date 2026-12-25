@@ -4,7 +4,7 @@
  * (core/net/mp/sharedClient). Its own chunk, fetched only on joining one.
  */
 import type { MpClient } from '../../core/net/mp/client';
-import { worldData } from '../../core/net/mp/hostedWorld';
+import { coopRules, worldData } from '../../core/net/mp/hostedWorld';
 import {
 	createSharedClient,
 	type SharedClient,
@@ -48,8 +48,11 @@ export async function openSharedWorld(
 	page: Pick<SharedClientOptions, 'screen' | 'entered'>
 ): Promise<SharedWorld> {
 	if (!code) throw new Error('a shared world needs Guardian');
-	const data = worldData(seed);
-	const rules = city.rules(data, code, buildSpaceRules({ ...data, world: 'space' }, code));
+	// With the waves or without, as the room's welcome said (#3030).
+	const data = worldData(seed, mp.waves);
+	const rules = coopRules(
+		city.rules(data, code, buildSpaceRules({ ...data, world: 'space' }, code))
+	);
 	const client = createSharedClient(mp, { rules, ...page });
 	let beats = 0;
 	let beat: ReturnType<typeof setInterval> | undefined;

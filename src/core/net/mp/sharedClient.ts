@@ -22,6 +22,7 @@ import type { View } from '../view';
 import type { MpClient } from './client';
 import type { Screen } from './messages';
 import { cleanScreen, fromWire, withSight } from './roomSight';
+import { glided } from './foeGlide';
 import { othersIn } from './sharedPoses';
 import { toWire } from './wire';
 
@@ -79,12 +80,18 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 	let isReady: () => void = () => {};
 	const ready = new Promise<void>((done) => (isReady = done));
 
+	/** The page's own ticks since the room's last word of the foes. */
+	let since = 0;
+	/** The predicted run as the page has it: its Intruders gone on meanwhile (./foeGlide). */
+	const shown = () => (last = glided(own.predictor.run, since));
+
 	/** The page moves over to the world it has come into. */
 	const arrive = () => {
 		if (!arrived) return;
 		own.began = own.predictor.begin(arrived, rules);
 		arrived = null;
-		last = own.predictor.run;
+		since = 0;
+		shown();
 	};
 	mp.enter({
 		screen: options.screen,
@@ -123,6 +130,8 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 	});
 
 	const takeIn = () => {
+		since++;
+		if (words.length) since = 0;
 		arrive();
 		for (const { read, view, hash } of words)
 			own.predictor.take({
@@ -152,7 +161,7 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 			sync(run);
 			own.predictor.act(act, by);
 			mp.letGo();
-			return (last = own.predictor.run);
+			return shown();
 		},
 		step(run, input, by) {
 			sync(run);
@@ -171,9 +180,9 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 			hearing.given(tick, fresh);
 			mp.hands(wire);
 			tick++;
-			last = predictor.run;
-			if (step.held) return heardBy(me, { run: last, held: step.held, events: [] });
-			return heardBy(me, { run: last, events: [...hearing.take(), ...fresh] });
+			const now = shown();
+			if (step.held) return heardBy(me, { run: now, held: step.held, events: [] });
+			return heardBy(me, { run: now, events: [...hearing.take(), ...fresh] });
 		},
 		clear() {
 			own.predictor.clear();

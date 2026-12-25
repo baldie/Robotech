@@ -56,6 +56,11 @@ export function doorsWanted(
 	);
 }
 
+/** Of `crafts`, those still behind the wall (#3030): other players on their way in, for `doorsWanted`. */
+export function outside(breach: CeilingBreach, crafts: readonly Vec3[]): Vec3[] {
+	return crafts.filter((p) => into(breach, p) < 0);
+}
+
 /** The doors `dtMs` on, from `open` (0 shut, 1 open) toward what is wanted. */
 export function stepDoors(open: number, want: boolean, dtMs: number): number {
 	return want ? Math.min(1, open + dtMs / DOORS.openMs) : Math.max(0, open - dtMs / DOORS.closeMs);
