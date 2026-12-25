@@ -164,6 +164,34 @@ describe('the wave spreads out (#3031)', () => {
 	});
 });
 
+describe('found by the review of #3143', () => {
+	it('one of two foes spread on to the further player stays on them while they blink out of sight', () => {
+		const two = people({ ada: 60, ben: 300 });
+		let foes = go([foe(1), foe(2)], two, sees);
+		const was = after(foes);
+		expect([...was].sort()).toEqual(['ada', 'ben']);
+		// Ben is hidden for 0.2 s of every 2 s.
+		for (let t = 30; t < 600; t++) {
+			const hidden = t % 120 < 12;
+			foes = go(foes, two, (id) => (id === 'ben' && hidden ? lost : seen), 1, t * STEP_MS);
+			expect(after(foes), `tick ${t}`).toEqual(was);
+		}
+	});
+
+	it('a boss whose target is gone gives the next one a lock of their own, and none of the last one’s swarm', () => {
+		const two = people({ ada: 100, ben: 300 });
+		const [was] = go([foe(1, { role: 'boss' })], two, sees);
+		expect(after([was!])).toEqual(['ada']);
+		const turnedWith = (over: object) =>
+			go([{ ...was!, boss: { ...createBoss(1), ...over } }], people({ ben: 300 }), sees, 1)[0]!;
+		const locking = turnedWith({ bay: 'lock', bayMs: 50, locks: 1, lockedAt: AT });
+		expect(locking.hunt!.after).toBe('ben');
+		expect(locking.boss).toMatchObject({ bay: 'loaded', bayMs: 0, locks: 1 });
+		const leaving = turnedWith({ bay: 'away', bayMs: 400, queue: 7, locks: 1, lockedAt: AT });
+		expect(leaving.boss).toMatchObject({ bay: 'away', queue: 0 });
+	});
+});
+
 describe('shot by somebody else (#3031)', () => {
 	const two = people({ ada: 100, ben: 300 });
 	const from = two[1]!.quarry.position;
