@@ -29,6 +29,8 @@ export interface Pulse {
 	readonly reach: number;
 	/** It goes on and on: an engine, not a shot. */
 	readonly runs?: true;
+	/** Raw, out of a cracked cell (#2900): there is no rider to look for at it. */
+	readonly loose?: true;
 }
 
 const gap = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
