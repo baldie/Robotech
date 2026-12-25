@@ -160,6 +160,38 @@ export function overlap(a: Rect, b: Rect): { nx: number; nz: number; depth: numb
 	return best;
 }
 
+/** How far (m) two bodies left touching may already overlap and still count as apart, for `cameInto`. */
+const TOUCHING = 0.05;
+
+/**
+ * As `overlap`, for a body that came to `a` from `was` this step (#3071):
+ * pushed back out of the face it came in by, the last one it crossed, not the
+ * nearest. Fast and off the middle the nearest is a side it never came
+ * through. The nearest still, when it was in `b` already.
+ */
+function cameInto(was: Rect, a: Rect, b: Rect): ReturnType<typeof overlap> {
+	const nearest = overlap(a, b);
+	if (!nearest) return null;
+	let best = nearest;
+	let last = -Infinity;
+	for (const ax of [a.r, a.f, b.r, b.f]) {
+		const from = (was.x - b.x) * ax.x + (was.z - b.z) * ax.z;
+		const sign = from >= 0 ? 1 : -1;
+		const other = extent(b, ax.x, ax.z);
+		const gap = Math.abs(from) - extent(was, ax.x, ax.z) - other;
+		if (gap < -TOUCHING) continue;
+		const to = ((a.x - b.x) * ax.x + (a.z - b.z) * ax.z) * sign;
+		const depth = extent(a, ax.x, ax.z) + other - to;
+		// When in the step it crossed this face, 0 to 1; one it only slides along, never.
+		const when = depth + gap > 1e-9 ? gap / (depth + gap) : -Infinity;
+		if (when > last) {
+			last = when;
+			best = { nx: ax.x * sign, nz: ax.z * sign, depth };
+		}
+	}
+	return best;
+}
+
 function corners(a: Rect): { x: number; z: number }[] {
 	const out: { x: number; z: number }[] = [];
 	for (const [i, j] of [
@@ -209,14 +241,17 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
  * velocity and a turn from where it was hit (a little), and skids
  * (`slideCars`); pushed slower than `budge` it stays put, and the driven car
  * stops against it as against a wall. Past the crash speed both are dented,
- * the lighter more. Returns the driven car, the struck cars as moved cars,
- * and what happened, for the ear and the eye.
+ * the lighter more. The Cyclone, fast and narrow, is pushed back the way it
+ * came in from `was`, where it stood before the step (#3071). Returns the
+ * driven car, the struck cars as moved cars, and what happened, for the ear
+ * and the eye.
  */
 export function shoveCars(
 	d: Drive,
 	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'>,
 	others: readonly NearCar[],
-	t: DriveTuning = DRIVE
+	t: DriveTuning = DRIVE,
+	was: Pick<Drive, 'x' | 'z' | 'heading'> | null = null
 ): { drive: Drive; struck: MovedCar[]; shoved: CarShove[]; bump?: number; died?: true } {
 	const k = t.impacts;
 	let { x, z, vx, vz, health } = d;
@@ -224,10 +259,12 @@ export function shoveCars(
 	const shoved: CarShove[] = [];
 	let bump: number | undefined;
 	const m1 = t.classes[d.cls].mass;
+	const from =
+		was && t.classes[d.cls].bike ? rectOf(was.x, was.z, was.heading, car.hw, car.hd) : null;
 	for (const { car: other, at } of others) {
 		const a = rectOf(x, z, d.heading, car.hw, car.hd);
 		const b = rectOf(at.x, at.z, at.heading, other.hw, other.hd);
-		const o = overlap(a, b);
+		const o = from ? cameInto(from, a, b) : overlap(a, b);
 		if (!o) continue;
 		const m2 = t.classes[other.cls].mass;
 		const { nx, nz } = o;
