@@ -324,7 +324,7 @@ import {
 } from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
-import type { Scout, ScoutWorld } from './earth/scout';
+import { scoutBodiesNear, stepScout, type Scout, type ScoutWorld } from './earth/scout';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -2229,9 +2229,11 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		backblast(reckon(launch(fire(crossed, armed, rules, sight), armed, rules), rules), rules),
 		rules
 	);
+	// The Earth town's Scouts (#2895), once everything that could hurt them has.
+	const stalked = moveWorld ? scouted(fought, rules) : fought;
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
-		shop(advanceWaves(reported(body.run, fought, rules), rules), input, rules),
+		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
 		rules
 	);
 	const calmed = steady(done, rules);
@@ -5023,8 +5025,21 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			};
 		}
 		case 'scout': {
-			// Stub (#2895).
-			return { run, events: [], at: hit.at ?? run.craft.position, hull: false, shield: null };
+			const scout = run.scouts?.find((s) => s.id === v.id);
+			if (!scout)
+				return { run, events: [], at: hit.at ?? run.craft.position, hull: false, shield: null };
+			const worn = hitMany(scout.health, hits, hit.damage);
+			// Shot from out of sight, it goes to see where that came from (#1486), as any foe.
+			const alert =
+				hit.shooter && worn.events.length ? shotFrom(scout.alert, hit.shooter) : scout.alert;
+			const after: Scout = { ...scout, health: worn.health, alert };
+			return {
+				run: { ...run, scouts: run.scouts!.map((s) => (s === scout ? after : s)) },
+				events: worn.events,
+				at: scout.position,
+				hull: worn.events.length > 0,
+				shield: null
+			};
 		}
 		case 'machine': {
 			let out = run;
@@ -5272,6 +5287,44 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 		...cars,
 		...(hull || mia ? { death: { hull, mia } } : {}),
 		...(parked ? { parked } : {})
+	};
+}
+
+/**
+ * The Invid Scouts' step (#2895, core/earth/scout): each after the pilot on foot
+ * (or in a car), who is handed to it. A claw that lands is a hit on the pilot,
+ * by the one damage path.
+ */
+function scouted(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
+	const quarry = run.foot && { position: run.foot.position, afoot: true };
+	const { world } = rules.scouts;
+	const went = run.scouts.map((s) => stepScout(s, quarry, world, STEP_MS, rules.ruins?.fallen));
+	let next: Run = { ...run, scouts: went.map((w) => w.scout) };
+	const killer = went.find((w) => w.struck);
+	if (killer)
+		next = applyHit(
+			next,
+			{ victim: { kind: 'pilot' }, damage: 1, source: killer.scout.position },
+			rules
+		).run;
+	const steps = went.flatMap((w) => w.step ?? []);
+	const down = went.flatMap((w) => w.down ?? []);
+	const spotted = went.filter((w) => w.raised === 'spotted').length;
+	return {
+		...step,
+		run: next,
+		...(steps.length || down.length || spotted
+			? {
+					scouts: {
+						...(steps.length ? { steps } : {}),
+						...(spotted ? { spotted } : {}),
+						...(down.length ? { down } : {})
+					}
+				}
+			: {}),
+		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {})
 	};
 }
 
@@ -8146,6 +8199,8 @@ function foot(
 		...solids,
 		// The passages' doors not open for this player (#1773): a shut leaf is a wall.
 		...(rules.spacy ? passageDoorBoxes(rules.spacy.hangars, run.spacy, at, reach) : []),
+		// An Invid Scout is as solid as a car (#2895).
+		...scoutBodiesNear(run.scouts, at.x, at.z, reach),
 		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
 		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach),
 		...(trains

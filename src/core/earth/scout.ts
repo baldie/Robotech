@@ -223,14 +223,16 @@ export const scoutUp = (s: Scout): boolean => !isDown(s.health);
 
 /** How far up its claw is, 0 to 1: up over the raise, down in the swipe. */
 export function clawLift(claw: Claw | null): number {
-	// Stub (#2895).
-	return claw ? 0 : 0;
+	if (!claw || claw.phase === 'rest') return 0;
+	if (claw.phase === 'raise') return Math.min(1, claw.ms / SCOUT.claw.raiseMs);
+	return Math.max(0, 1 - claw.ms / SCOUT.claw.swipeMs);
 }
 
 /** The one box round its body, where it stands: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
-	// Stub (#2895).
-	return box(s.position, { x: 0.1, y: 0.1, z: 0.1 }, upright(s.heading));
+	const { x, y, z } = SCOUT.size;
+	const c = { x: s.position.x, y: s.position.y + y / 2, z: s.position.z };
+	return box(c, { x: x / 2, y: y / 2, z: z / 2 }, upright(s.heading));
 }
 
 /** The bodies of those of `scouts` still up within `reach` of (x, z). */
@@ -268,9 +270,46 @@ const PLACES = {
 
 /** The places in a town a Scout has business at. */
 export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces {
-	// Stub (#2895).
-	void [layout, ground];
-	return { rounds: [], hiding: [] };
+	// A place something stands on is no place.
+	const stands = (p: Place) => apart(ground.free(p), p) < 1e-6;
+	const big = (r: Standing) => Math.min(r.x1 - r.x0, r.z1 - r.z0) >= PLACES.wide;
+	const hiding = ground.standing.filter(big).flatMap((r) => sidesOf(r, PLACES.off).filter(stands));
+
+	const { streets, buildings } = layout;
+	const main = streets.filter((s) => s.axis === 'x');
+	const side = streets.filter((s) => s.axis === 'z');
+	const ahead = (x: number, z: number, dx: number, dz: number): Place => ({
+		x,
+		z,
+		look: { x: x + dx, z: z + dz }
+	});
+	const rounds: Place[] = [
+		// Every street's ends, looking back down it, and where they cross.
+		...main.flatMap((s) => [ahead(s.from, s.at, 9, 0), ahead(s.to, s.at, -9, 0)]),
+		...side.flatMap((s) => [ahead(s.at, s.from, 0, 9), ahead(s.at, s.to, 0, -9)]),
+		...main.flatMap((m) => side.map((s) => ahead(s.at, m.at, 9, 0))),
+		// Each house's yard: whichever side of it is furthest from a street.
+		...buildings.flatMap((b) => {
+			const off = (p: Place) =>
+				Math.min(
+					...streets.map((s) => {
+						const [along, across] = s.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
+						return Math.hypot(Math.max(s.from - along, 0, along - s.to), across - s.at);
+					})
+				);
+			const sides = sidesOf(b.lot, PLACES.off).filter(stands);
+			return sides.sort((a, c) => off(c) - off(a)).slice(0, 1);
+		})
+	];
+	// ...and a ring round it all, out on the open ground, looking in.
+	const xs = [...streets.flatMap((s) => (s.axis === 'x' ? [s.from, s.to] : [s.at]))];
+	const zs = [...streets.flatMap((s) => (s.axis === 'z' ? [s.from, s.to] : [s.at]))];
+	const reach = (v: readonly number[]) => Math.max(...v.map(Math.abs)) + PLACES.out;
+	for (let k = 0; k < PLACES.round; k++) {
+		const a = (k / PLACES.round) * 2 * Math.PI;
+		rounds.push({ x: Math.sin(a) * reach(xs), z: Math.cos(a) * reach(zs), look: { x: 0, z: 0 } });
+	}
+	return { rounds: rounds.filter(stands), hiding };
 }
 
 /** The world a Scout walks in: `layout`'s, with `world`'s boxes in it. */
@@ -311,9 +350,12 @@ export function scoutAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Sco
 
 /** The Scouts a town starts with: one, on its rounds, a good way from `from` and out of sight of it. */
 export function startScouts(w: ScoutWorld, from: Vec3): Scout[] {
-	// Stub (#2895).
-	void [w, from];
-	return [];
+	const { rounds } = w.places;
+	const eye = { ...from, y: from.y + SCOUT.eye };
+	const hidden = rounds.filter((p) => !clearLine(w.sight, eye, { x: p.x, y: SCOUT.eye, z: p.z }));
+	const off = (p: Spot) => Math.abs(apart(p, from) - SCOUT.startOff);
+	const [at] = [...(hidden.length ? hidden : rounds)].sort((a, b) => off(a) - off(b));
+	return at ? [scoutAt(w, at, toward(at, at.look))] : [];
 }
 
 /** The place on its rounds most worth going to: left the longest, less the walk there. */
@@ -399,9 +441,170 @@ export function stepScout(
 	dtMs: number,
 	fallen?: (building: number) => boolean
 ): ScoutStep {
-	// Stub (#2895).
-	void [quarry, w, dtMs, fallen];
-	return { scout: was };
+	const before = { position: was.position, heading: was.heading };
+	if (!scoutUp(was))
+		return was.fell
+			? { scout: was }
+			: { scout: { ...was, before, speed: 0, claw: null, fell: true }, down: was.position };
+	const dt = dtMs / 1000;
+	const ground = openGroundOf(w.layout, w.world, fallen);
+	const here = was.position;
+
+	// What it sees.
+	const eye = { x: here.x, y: here.y + SCOUT.eye, z: here.z };
+	const looked = stepAlert(
+		was.alert,
+		w.sight,
+		eye,
+		upright(was.heading),
+		quarry ? { position: quarry.position, afoot: quarry.afoot } : NOBODY,
+		dtMs,
+		EYES
+	);
+	let { alert } = looked;
+	let mind: ScoutMind = { ...was.mind, ms: was.mind.ms + dtMs, thinkMs: was.mind.thinkMs - dtMs };
+	const has = alert.state === 'spotted' && alert.sees;
+	// Something is there, and it has not made out what: it stops and looks at it.
+	const glimpsed = alert.sees && !has && quarry ? quarry.position : null;
+
+	// Which way its quarry goes, off two looks running.
+	if (has && was.alert.sees && was.alert.state === 'spotted' && was.alert.at && alert.at) {
+		const dx = alert.at.x - was.alert.at.x;
+		const dz = alert.at.z - was.alert.at.z;
+		mind = { ...mind, fled: Math.hypot(dx, dz) / dt > 1 ? { x: dx / dt, z: dz / dt } : null };
+	}
+
+	// What it is after now, and whether it has got there and looked.
+	const goalOf = (m: ScoutMind): { at: Spot; look: Spot | null } => {
+		if (glimpsed) return { at: here, look: glimpsed };
+		if (alert.state === 'spotted' && alert.at) return { at: alert.at, look: has ? alert.at : null };
+		if (alert.state === 'heard') {
+			const place = m.place === null ? null : w.places.hiding[m.place]!;
+			const at = place ?? searchGoal(m.search) ?? alert.at;
+			if (at) return { at, look: place?.look ?? null };
+		}
+		const round = w.places.rounds[m.next];
+		return { at: round ?? here, look: round?.look ?? null };
+	};
+	let goal = goalOf(mind);
+	const arrived = !glimpsed && apart(ground.free(goal.at), here) < SCOUT.there;
+	mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
+
+	if (alert.state === 'spotted') {
+		if (mind.search) mind = unsearched(mind);
+	} else if (alert.state === 'heard') {
+		// It lost its quarry, or was shot from out of sight: either way it goes and looks,
+		// and a new lead starts the looking over.
+		if (mind.search && alert.at && apart(alert.at, mind.search.from) > 1) mind = unsearched(mind);
+		let picked = mind.place;
+		const search = stepSearch(mind.search, {
+			searcher: SCOUT_SEARCH,
+			was: mind.search ? was.alert.state : 'spotted',
+			now: alert.state,
+			at: alert.at,
+			world: false,
+			there: arrived && mind.dwellMs >= SCOUT.dwellMs.search,
+			next: () => {
+				picked = likeliest(w, mind.search!.from, here, mind);
+				const p = picked === null ? null : w.places.hiding[picked]!;
+				return p && { x: p.x, y: 0, z: p.z };
+			},
+			dtMs,
+			r: () => 0
+		});
+		if (search) {
+			const moved = picked !== mind.place;
+			mind = {
+				...mind,
+				search,
+				...(moved && picked !== null
+					? { place: picked, looked: [...mind.looked, picked], dwellMs: 0, thinkMs: 0 }
+					: {})
+			};
+		} else {
+			// It has looked everywhere it can think of: back to its rounds.
+			alert = createAlert();
+			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here);
+			mind = { ...unsearched(mind), fled: null, next, dwellMs: 0, thinkMs: 0 };
+		}
+	} else if (arrived && mind.dwellMs >= SCOUT.dwellMs.rounds) {
+		const been = mind.been.map((t, k) => (k === mind.next ? mind.ms : t));
+		mind = {
+			...mind,
+			been,
+			next: longestLeft(w.places.rounds, been, mind.ms, here),
+			dwellMs: 0,
+			thinkMs: 0
+		};
+	}
+	if (alert.state !== was.alert.state) mind = { ...mind, dwellMs: 0, thinkMs: 0 };
+	goal = goalOf(mind);
+
+	// The way there.
+	if (glimpsed) mind = { ...mind, way: [], thinkMs: 0 };
+	else if (mind.thinkMs <= 0)
+		mind = { ...mind, way: ground.way(here, goal.at), thinkMs: SCOUT.thinkMs };
+	let { way } = mind;
+	while (way.length > 1 && apart(way[0]!, here) < 0.6) way = way.slice(1);
+	if (way !== mind.way) mind = { ...mind, way };
+
+	// Its body: turned the way it goes, or at what it looks at once it is there.
+	const to = way[0] ?? here;
+	const left = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : here), 0);
+	// It never climbs onto its quarry: close enough to reach is close enough.
+	const near = has ? apart(here, alert.at!) : Infinity;
+	const { fled } = mind;
+	const going = near > SCOUT.stand && left > (has ? 0.05 : SCOUT.there * 0.5);
+	const facing =
+		going && (near > SCOUT.claw.reach || way.length > 1)
+			? toward(here, to)
+			: goal.look && apart(goal.look, here) > 0.3
+				? toward(here, goal.look) + (has ? 0 : sweeping(mind.dwellMs))
+				: fled
+					? Math.atan2(fled.x, fled.z) + sweeping(mind.dwellMs)
+					: was.heading + (sweeping(mind.dwellMs) - sweeping(Math.max(0, mind.dwellMs - dtMs)));
+	const off = wrap(facing - was.heading);
+	const committed = !!was.claw && was.claw.phase !== 'rest';
+	const turn = SCOUT.turn * (committed ? SCOUT.claw.turn : 1) * dt;
+	const heading = wrap(was.heading + clamp(off, -turn, turn));
+	const pace = alert.state === 'spotted' ? 'chase' : alert.state === 'heard' ? 'search' : 'rounds';
+	const room = has ? Math.max(0, near - SCOUT.stand) : left;
+	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
+	const pull =
+		has && fled ? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading)) : 0;
+	const wish = going
+		? Math.min(SCOUT.speed[pace], pull + Math.sqrt(2 * SCOUT.brake * room)) *
+			Math.max(SCOUT.about, Math.cos(wrap(toward(here, to) - heading)))
+		: 0;
+	const speed = eased(was.speed, wish, (wish > was.speed ? SCOUT.accel : SCOUT.brake) * dt);
+	const gone = Math.min(speed * dt, going ? left : 0);
+	const spot = ground.out({
+		x: here.x + Math.sin(heading) * gone,
+		z: here.z + Math.cos(heading) * gone
+	});
+	const y = eased(here.y, ground.height(spot.x, spot.z), SCOUT.climb * dt);
+	const position = { x: spot.x, y, z: spot.z };
+	const walked = was.walked + apart(position, here);
+	const steps = Math.floor(walked / SCOUT.stride) > Math.floor(was.walked / SCOUT.stride);
+
+	// Its claw, at what it sees in reach.
+	const moved: Scout = { ...was, position, heading, before, speed, walked, alert, mind };
+	let claw = was.claw && { ...was.claw, ms: was.claw.ms + dtMs };
+	let struck = false;
+	if (!claw && has && quarry && inReach(moved, quarry, w, 0)) claw = { phase: 'raise', ms: 0 };
+	else if (claw?.phase === 'raise' && claw.ms >= SCOUT.claw.raiseMs)
+		claw = { phase: 'swipe', ms: 0 };
+	else if (claw?.phase === 'swipe' && claw.ms >= SCOUT.claw.swipeMs) {
+		struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack);
+		claw = { phase: 'rest', ms: 0 };
+	} else if (claw?.phase === 'rest' && claw.ms >= SCOUT.claw.restMs) claw = null;
+
+	return {
+		scout: { ...moved, claw },
+		...(steps ? { step: position } : {}),
+		...(looked.raised ? { raised: looked.raised } : {}),
+		...(struck ? { struck: true as const } : {})
+	};
 }
 
 /** `mind` with its search over, whatever it had looked in forgotten. */

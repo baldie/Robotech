@@ -144,15 +144,143 @@ export function openGround(
 	boxes: readonly WorldBox[],
 	fallen: readonly number[] = []
 ): OpenGround {
-	// Stub (#2895).
-	void [layout, boxes, fallen];
+	const { ground } = localeOf(layout);
+	const bounds = grown(ground, -OPEN_GROUND.edge);
+	const standing: Standing[] = [];
+	const low: Standing[] = [];
+	for (const { box, layers, building } of boxes) {
+		if (!(layers & STANDS)) continue;
+		if (building !== undefined && fallen.includes(building)) continue;
+		const r = reachOf(box);
+		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) continue;
+		const { center: c } = box;
+		const top = c.y + r.y;
+		const it: Standing = {
+			x0: c.x - r.x,
+			x1: c.x + r.x,
+			z0: c.z - r.z,
+			z1: c.z + r.z,
+			top,
+			...(building !== undefined ? { building } : {})
+		};
+		// Over its head: it walks under.
+		if (c.y - r.y > OPEN_GROUND.climb + 1) continue;
+		if (top - groundTop(layout, c.x, c.z) > OPEN_GROUND.climb) standing.push(it);
+		else low.push(it);
+	}
+	const hard = standing.map((r) => grown(r, OPEN_GROUND.body));
+	const wide = standing.map((r) => grown(r, OPEN_GROUND.body + OPEN_GROUND.clear));
+	const lumps = lumpsOf(wide);
+	const corners: Corner[] = wide.flatMap((r, k) =>
+		[
+			{ x: r.x0, z: r.z0 },
+			{ x: r.x0, z: r.z1 },
+			{ x: r.x1, z: r.z0 },
+			{ x: r.x1, z: r.z1 }
+		]
+			.filter((c) => inside(bounds, c) && !wide.some((o) => inside(o, c)))
+			.map((c) => ({ ...c, lump: lumps[k]! }))
+	);
+	const byLump = new Map<number, number[]>();
+	corners.forEach((c, k) => {
+		const list = byLump.get(c.lump);
+		if (list) list.push(k);
+		else byLump.set(c.lump, [k]);
+	});
+	const piles: RubbleShape[] = fallen.map((id) => rubbleShape(layout, id));
+
+	/** The lump the line a→b first runs into; null when it is clear. */
+	const blocker = (a: Spot, b: Spot): number | null => {
+		let best = Infinity;
+		let hit: number | null = null;
+		for (let k = 0; k < wide.length; k++) {
+			const t = enters(wide[k]!, a, b);
+			if (t !== null && t < best) {
+				best = t;
+				hit = lumps[k]!;
+			}
+		}
+		return hit;
+	};
+	const within = (p: Spot): Spot => ({
+		x: Math.min(Math.max(p.x, bounds.x0), bounds.x1),
+		z: Math.min(Math.max(p.z, bounds.z0), bounds.z1)
+	});
+	const free = (p: Spot) => pushed(wide, within(p), 1e-3);
+
+	const way = (from: Spot, to: Spot): Spot[] => {
+		const a = free(from);
+		const b = free(to);
+		const lead = a.x === from.x && a.z === from.z ? [] : [a];
+		if (blocker(a, b) === null) return [...lead, b];
+		// A* over the corners, each one's neighbours found as it is reached: the goal, or
+		// the corners in sight of the lumps in the way to it.
+		const g = new Map<number, number>();
+		const back = new Map<number, number>();
+		const open = new Set<number>();
+		const done = new Set<number>();
+		const START = -1;
+		const GOAL = -2;
+		const at = (k: number): Spot => (k === START ? a : k === GOAL ? b : corners[k]!);
+		g.set(START, 0);
+		open.add(START);
+		let nearest = START;
+		for (let n = 0; open.size && n < OPEN_GROUND.most; n++) {
+			let best = START;
+			let least = Infinity;
+			for (const k of open) {
+				const f = g.get(k)! + apart(at(k), b);
+				if (f < least) {
+					least = f;
+					best = k;
+				}
+			}
+			if (best === GOAL) break;
+			open.delete(best);
+			done.add(best);
+			const here = at(best);
+			if (apart(here, b) < apart(at(nearest), b)) nearest = best;
+			const reach = (k: number) => {
+				if (done.has(k)) return;
+				const cost = g.get(best)! + apart(here, at(k));
+				if (cost < (g.get(k) ?? Infinity) - 1e-9) {
+					g.set(k, cost);
+					back.set(k, best);
+					open.add(k);
+				}
+			};
+			const first = blocker(here, b);
+			if (first === null) {
+				reach(GOAL);
+				continue;
+			}
+			const lumpsMet = [first];
+			for (let i = 0; i < lumpsMet.length; i++)
+				for (const k of byLump.get(lumpsMet[i]!) ?? []) {
+					if (k === best) continue;
+					const other = blocker(here, corners[k]!);
+					if (other === null) reach(k);
+					else if (!lumpsMet.includes(other)) lumpsMet.push(other);
+				}
+		}
+		const out: Spot[] = [];
+		for (let k: number | undefined = g.has(GOAL) ? GOAL : nearest; k !== undefined && k !== START;)
+			(out.unshift({ x: at(k).x, z: at(k).z }), (k = back.get(k)));
+		return [...lead, ...out];
+	};
+
 	return {
-		standing: [],
-		free: (p) => p,
-		way: () => [],
-		straight: () => true,
-		out: (p) => p,
-		height: () => 0
+		standing,
+		free,
+		way,
+		straight: (a, b) => blocker(a, b) === null,
+		out: (p) => pushed(hard, within(p), 0),
+		height(x, z) {
+			let y = groundTop(layout, x, z);
+			for (const r of low) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) y = Math.max(y, r.top);
+			for (const p of piles) y = Math.max(y, pileLieAt(p, x, z) ?? y);
+			return y;
+		}
 	};
 }
 

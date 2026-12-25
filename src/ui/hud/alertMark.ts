@@ -11,7 +11,7 @@
  * so a bare stroke still reads at range.
  */
 import { allFoes, type FoeHolder } from '../../core/body/foes';
-import type { Scout } from '../../core/earth/scout';
+import { scoutUp, type Scout } from '../../core/earth/scout';
 import type { Awareness } from '../../core/guide/alert';
 import { leadAlive, tellOf, type Lead } from '../../core/guide/lead';
 import type { Projected } from './targetMarker';
@@ -53,9 +53,10 @@ export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[]
 export function scoutMarks(
 	scouts: readonly Scout[] | undefined
 ): { readonly scout: Scout; readonly glyph: '?' | '!' }[] {
-	// Stub (#2895).
-	void scouts;
-	return [];
+	return (scouts ?? []).flatMap((scout) => {
+		const glyph = scoutUp(scout) ? alertGlyph(scout.alert.state, scout.alert.ms) : null;
+		return glyph ? [{ scout, glyph }] : [];
+	});
 }
 
 /** On screen: in front of the camera and inside the view. */
