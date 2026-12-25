@@ -78,6 +78,23 @@ function rideTo(run: Run, spots: readonly { x: number; z: number }[], r: RunRule
 		}
 	return { run, steps };
 }
+/** Walks `run` straight to each of `spots` in turn (the mesa's own frame, whichever it is in). */
+function walkTo(run: Run, spots: readonly { x: number; z: number }[], r: RunRules) {
+	const steps: RunStep[] = [];
+	for (const spot of spots) {
+		let far = Infinity;
+		for (let t = 0; t < 1500 && far > 0.5; t++) {
+			const { x, z } = run.foot!.position;
+			const own = inMesa(atYard(x, z) ? 'yard' : 'town', x, z);
+			far = Math.hypot(spot.x - own.x, spot.z - own.z);
+			const yaw = Math.atan2(spot.x - own.x, spot.z - own.z);
+			steps.push(stepRun({ ...run, foot: { ...run.foot!, yaw, facing: yaw } }, stick(1), r));
+			run = steps.at(-1)!.run;
+		}
+		expect(far, `walked to ${spot.x}, ${spot.z}`).toBeLessThanOrEqual(0.5);
+	}
+	return { run, steps };
+}
 const OUT = { x: 60, z: 0 };
 
 describe('the mesa on the way into the Earth town (#2905)', () => {
@@ -161,6 +178,67 @@ describe('the mesa on the way into the Earth town (#2905)', () => {
 		for (let x = TUNNEL.swap - 8; x <= TUNNEL.swap; x += 1) expect(seen(x, townEnd, -0.1)).toBe(0);
 		// ...and on its way in, never the yard's.
 		for (let x = TUNNEL.swap; x <= TUNNEL.swap + 8; x += 1) expect(seen(x, yardEnd, 0.1)).toBe(0);
+	});
+
+	it('has the Cyclone beside whoever gets off it, wherever in the bend, and Use gets them back on (#3122)', () => {
+		const base = mounted(yard);
+		const { id } = base.drive!;
+		const lost: string[] = [];
+		let across = 0;
+		for (const side of ['yard', 'town'] as const)
+			for (const off of [0.05, 0.3, 0.5, 1, 3, 8])
+				for (const heading of [0.54, 0.54 + Math.PI, 0.54 + Math.PI / 2, 0.54 - Math.PI / 2]) {
+					// On the tunnel's middle line, `off` short of where the one gives way to the other.
+					const x = TUNNEL.swap + (side === 'yard' ? -off : off);
+					const p = fromMesa(side, x, -20 + ((x - TUNNEL.swap) * 40) / 24);
+					const still = { ...base.drive!, ...p, heading, vx: 0, vz: 0 };
+					const what = `${side} ${off} m short, heading ${heading.toFixed(2)}`;
+					const step = stepRun({ ...base, drive: still }, use, yard);
+					expect(step.run.drive, `off it: ${what}`).toBeFalsy();
+					if (step.storm) across++;
+					const { x: px, z: pz } = step.run.foot!.position;
+					const bike = step.run.cars!.find((c) => c.id === id)!;
+					const beside = Math.hypot(bike.x - px, bike.z - pz) < 2.5;
+					const settled = stepRun(step.run, hands(), yard).run;
+					if (!beside || stepRun(settled, use, yard).run.drive?.id !== id) lost.push(what);
+				}
+		expect(across, 'some were set down past the line').toBeGreaterThan(0);
+		expect(lost, 'the Cyclone left in the other tunnel').toEqual([]);
+	});
+
+	it('swaps a walker once each way past a Cyclone parked in the bend, which stays where it was to them (#3122)', () => {
+		const base = mounted(yard);
+		const { id } = base.drive!;
+		const parkedAt = (x: number, more: object = {}): Run => {
+			const p = fromMesa('yard', x, -20 + ((x - TUNNEL.swap) * 40) / 24);
+			const off = stepRun({ ...base, drive: { ...base.drive!, ...p, vx: 0, vz: 0 } }, use, yard);
+			const cars = off.run.cars!.map((c) => (c.id === id ? { ...c, ...more } : c));
+			return { ...off.run, cars };
+		};
+		const bikeOf = (r: Run) => r.cars!.find((c) => c.id === id)!;
+		const tunnelOf = (r: Run) => tunnelAt(bikeOf(r).x, bikeOf(r).z);
+		const start = parkedAt(TUNNEL.swap - 2);
+		const own = inMesa('yard', bikeOf(start).x, bikeOf(start).z);
+		// Past the Cyclone, 2.2 m to the side of it, and out of the bend.
+		const past = { x: -51.9, z: -22.2 };
+		const there = walkTo(start, [past, { x: -42, z: -10 }, { x: -20, z: 0 }], yard);
+		expect(there.steps.filter((s) => s.storm)).toHaveLength(1);
+		expect(tunnelOf(there.run)).toBe('town');
+		const now = inMesa('town', bikeOf(there.run).x, bikeOf(there.run).z);
+		expect(Math.hypot(now.x - own.x, now.z - own.z)).toBeLessThan(1e-6);
+		const back = walkTo(there.run, [{ x: -42, z: -10 }, past, { x: -70, z: -40 }], yard);
+		expect(back.steps.filter((s) => s.storm)).toHaveLength(1);
+		expect(tunnelOf(back.run)).toBe('yard');
+		// One short of the bend stays, and so does one somebody else is on.
+		for (const run of [
+			parkedAt(TUNNEL.swap - 2, fromMesa('yard', -70, -40)),
+			parkedAt(TUNNEL.swap - 2, { drivenBy: 'ben' })
+		]) {
+			const p = fromMesa('yard', TUNNEL.swap + 0.1, -20);
+			const step = stepRun(placePilot(run, yard, { ...p, y: 0 }, 0), hands(), yard);
+			expect(step.storm).toBeTruthy();
+			expect(tunnelOf(step.run)).toBe('yard');
+		}
 	});
 
 	it('waits for the Cyclone: walk out without it, and the way stays open', () => {
