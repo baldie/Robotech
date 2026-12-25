@@ -5291,14 +5291,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 }
 
 /**
- * The Invid Scouts' step (#2895, core/earth/scout): each after the pilot on foot
- * (or in a car), who is handed to it. A claw that lands is a hit on the pilot,
+ * The Invid Scouts' step (#2895, core/earth/scout): each after the
+ * player's body in the world, which is handed to it. A claw that lands is a hit on the pilot,
  * by the one damage path.
  */
 function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
-	const quarry = run.foot && { position: run.foot.position, afoot: true };
+	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
 	const { world } = rules.scouts;
 	const went = run.scouts.map((s) => stepScout(s, quarry, world, STEP_MS, rules.ruins?.fallen));
 	let next: Run = { ...run, scouts: went.map((w) => w.scout) };

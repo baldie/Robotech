@@ -264,8 +264,11 @@ export function openGround(
 				}
 		}
 		const out: Spot[] = [];
-		for (let k: number | undefined = g.has(GOAL) ? GOAL : nearest; k !== undefined && k !== START;)
-			(out.unshift({ x: at(k).x, z: at(k).z }), (k = back.get(k)));
+		let k: number | undefined = g.has(GOAL) ? GOAL : nearest;
+		while (k !== undefined && k !== START) {
+			out.unshift({ x: at(k).x, z: at(k).z });
+			k = back.get(k);
+		}
 		return [...lead, ...out];
 	};
 
