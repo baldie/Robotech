@@ -24,6 +24,7 @@ import { armsSeen, type ArmsSeen } from '../guardian/arms';
 import type { Form } from '../guardian/mode';
 import type { GunState } from '../gun/gun';
 import { tellOf, type Lead } from '../guide/lead';
+import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
 import { placeAt } from '../place/place';
@@ -54,6 +55,8 @@ export interface PlayerView {
 	} | null;
 	/** The car they are in, by its id in the world's `cars`; null for none. */
 	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
+	/** The item in their right hand, on foot (#3037). Absent: an empty one. */
+	readonly held?: ItemKind;
 	readonly boost: boolean;
 	readonly mia: boolean;
 }

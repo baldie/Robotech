@@ -37,6 +37,8 @@ export interface SharedOptions {
 	readonly alive?: boolean;
 	/** Ticks the pages take over their cities, saying nothing. */
 	readonly slow?: number;
+	/** Pages that go into the world only after so many ticks of play, by page (#3037). */
+	readonly late?: Readonly<Record<number, number>>;
 }
 
 export interface SharedPage {
@@ -96,7 +98,7 @@ export function createSharedRoom(options: SharedOptions) {
 	// Everybody is seated before anybody goes in.
 	clock.advance(1000);
 	for (let t = 0; t < (options.slow ?? 0); t++) host.tick();
-	const clients = pages.map((p) => {
+	const enter = (p: (typeof pages)[number]) => {
 		const client = createSharedClient(p.mp, {
 			rules,
 			screen: () => PLAIN_SCREEN,
@@ -106,12 +108,15 @@ export function createSharedRoom(options: SharedOptions) {
 		});
 		expect(client, 'a client of the shared world').not.toBeNull();
 		return client!;
-	});
+	};
+	const late = options.late ?? {};
+	const clients: (SharedClient | null)[] = pages.map((p, i) => (late[i] ? null : enter(p)));
 	let frame = 0;
 	const step = () => {
 		pages.forEach((p, i) => {
-			const client = clients[i]!;
-			if (!client.entries) {
+			if (frame === late[i]) clients[i] = enter(p);
+			const client = clients[i];
+			if (!client?.entries) {
 				if (frame % 10 === 0) p.mp.keepAlive();
 				return;
 			}
@@ -138,7 +143,9 @@ export function createSharedRoom(options: SharedOptions) {
 		clock,
 		pages: pages.map((p, i): SharedPage => ({
 			mp: p.mp,
-			client: clients[i]!,
+			get client() {
+				return clients[i]!;
+			},
 			get run() {
 				return p.run;
 			},

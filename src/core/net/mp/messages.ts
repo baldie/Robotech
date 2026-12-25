@@ -11,6 +11,7 @@
  * for real) and its craft's pose.
  */
 import type { Form } from '../../guardian/mode';
+import type { ItemKind } from '../../hand/hand';
 import type { Press } from '../messages';
 import type { Snapshot } from '../snapshots';
 
@@ -145,6 +146,8 @@ export interface Pose {
 	 * (render/mp/remoteGait), never from animation frames on the wire.
 	 */
 	readonly stance?: PilotStance;
+	/** On foot only (#3037): the item in their right hand. Absent, an empty one. */
+	readonly held?: ItemKind;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
