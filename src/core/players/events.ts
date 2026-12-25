@@ -216,7 +216,8 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	],
 	ruins: worlds(),
 	glass: worlds(),
-	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0])
+	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0]),
+	storm: theirs()
 };
 
 const FIELDS = Object.keys(TOLD) as Field[];

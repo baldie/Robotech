@@ -2,6 +2,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { EARTH_TOWN, TOWN } from '../../core/earth/town';
+import { builtOf } from '../../core/world/locale';
 import { BACKDROP_GROUP } from '../groups';
 import { shadowOptOut } from '../shadowPolicy';
 import { createDaySky } from '../sky/daySky';
@@ -50,7 +51,8 @@ describe("the Earth town's light (#2890)", () => {
 	});
 
 	it('holds the whole place, up to its tallest roof, in the far shadow map', () => {
-		const { ground, castTop } = EARTH_TOWN;
+		const { castTop } = EARTH_TOWN;
+		const ground = builtOf(EARTH_TOWN);
 		for (const lowPower of [false, true]) {
 			const far = farMapFor(EARTH_TOWN, TOWN_SUN, lowPower, true)!;
 			const m = lightMatrix(new Float32Array(16), TOWN_SUN, far.center, far);

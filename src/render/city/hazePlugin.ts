@@ -21,7 +21,8 @@ class CityHazeDefines extends MaterialDefines {
 export class CityHazePlugin extends MaterialPluginBase {
 	constructor(
 		material: Material,
-		private readonly look: Pick<CityLook, 'haze' | 'hazeRange'> = cityLookOf(material.getScene())
+		/** What it hazes to: its scene's look, or the sandstorm's (#2899, sky/storm). */
+		public look: Pick<CityLook, 'haze' | 'hazeRange'> = cityLookOf(material.getScene())
 	) {
 		super(material, NAME, 330, { CITYHAZE: false });
 		this._enable(true);
@@ -68,6 +69,10 @@ export class CityHazePlugin extends MaterialPluginBase {
 		};
 	}
 }
+
+/** `material`'s own haze plugin, if it has one. */
+export const hazePluginOf = (material: Material): CityHazePlugin | null =>
+	(material.pluginManager?.getPlugin(NAME) as CityHazePlugin | null | undefined) ?? null;
 
 /** Hazes `material` with the city: once, however often it is asked. */
 export function cityHaze<M extends Material>(material: M): M {

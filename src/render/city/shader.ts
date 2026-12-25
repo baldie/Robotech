@@ -36,7 +36,7 @@ import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 import { WARM_GLSL, WARM_HAZE, WARM_WINDOWS } from './cityLights';
 import { OLD_ROAD_DECL, OLD_ROAD_READ, OLD_ROAD_SHADE } from './oldRoad';
-import { CREEPER_READ, CREEPER_SHADE, LAND_SHADE } from './land';
+import { CREEPER_READ, CREEPER_SHADE, LAND_SHADE, STORM_FOOT } from './land';
 import { ROUGH_DECL, ROUGH_READ, ROUGH_SHADE } from './roughness';
 
 /** GLSL float literal. */
@@ -770,7 +770,9 @@ ${WARM_WINDOWS}
 	color = mix(color, LAMP_BURN, atmos.z * glow);
 ${WARM_HAZE}
 ${COVER_HAZE}
-	gl_FragColor = vec4(mix(color, hz, h), 1.0);
+	color = mix(color, hz, h);
+${STORM_FOOT}
+	gl_FragColor = vec4(color, 1.0);
 }`;
 
 export const CITY_FRAGMENT = cityFragment('off');

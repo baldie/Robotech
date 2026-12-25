@@ -49,12 +49,14 @@ export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[]
 	return marks;
 }
 
-/** The same over each Invid Scout (#2895) that has its quarry, or is looking for it. */
+/** The same over each Invid Scout (#2895) that has its quarry, or is looking for it, less those `hidden`. */
 export function scoutMarks(
-	scouts: readonly Scout[] | undefined
+	scouts: readonly Scout[] | undefined,
+	hidden: (scout: Scout) => boolean = () => false
 ): { readonly scout: Scout; readonly glyph: '?' | '!' }[] {
 	return (scouts ?? []).flatMap((scout) => {
-		const glyph = scoutUp(scout) ? alertGlyph(scout.alert.state, scout.alert.ms) : null;
+		const glyph =
+			scoutUp(scout) && !hidden(scout) ? alertGlyph(scout.alert.state, scout.alert.ms) : null;
 		return glyph ? [{ scout, glyph }] : [];
 	});
 }
