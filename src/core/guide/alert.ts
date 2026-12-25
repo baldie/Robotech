@@ -89,8 +89,10 @@ export const ALERT = {
 /** ALERT, its skill levers (#909, guide/skill) widened to numbers. */
 export type AlertTuning = Omit<
 	typeof ALERT,
-	'spotMs' | 'sight' | 'cone' | 'near' | 'lostMs' | 'heardMs' | 'ear'
+	'spotMs' | 'sight' | 'cone' | 'near' | 'lookMs' | 'lostMs' | 'heardMs' | 'ear'
 > & {
+	/** 0: every step, so it never goes on knowing where you are for a moment after it stopped seeing you (#2895). */
+	readonly lookMs: number;
 	readonly spotMs: number;
 	readonly sight: { readonly foot: number; readonly machine: number };
 	readonly cone: number;
