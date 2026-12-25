@@ -6143,7 +6143,8 @@ engine.runRenderLoop(() => {
 	spacyView?.frame(run.spacy ?? null, eyeNow);
 	// #2228's synthesised groan, now for the spare's street bay alone: David's
 	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
-	if (liftDeckAudioOn && (bay || garageDoor)) {
+	// With neither, once more: a new run begun while one moves stops its groan.
+	if (liftDeckAudioOn && (bay || garageDoor || liftDeckAudio)) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
