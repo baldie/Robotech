@@ -14,7 +14,10 @@
  *   It walks the streets to it (along its own street, then along the cross
  *   street), never over a lot or a run a superblock built over; it holds there
  *   facing the target, then takes off again and the roam has it back. Its
- *   guns keep firing as the roam fires them throughout.
+ *   guns keep firing as the roam fires them throughout. She never comes down
+ *   through a deck nor climbs into one (#3104): with something over the street
+ *   under her she looks for a landing elsewhere, and with something over her
+ *   head she first walks out from under it (`clear`).
  * - **Its swarm.** At or under `threshold` of its health it carries one salvo
  *   (a bay of 1). With its target spotted and in range it locks on, which the
  *   player hears (the `lock` body event), and after `lockMs` it springs back
@@ -51,8 +54,10 @@ import {
 } from '../guide/roam';
 import { edgeKey } from '../city/ways';
 import { healthFraction, isDown } from '../combat/damage';
-import { rotateVector, type Quat, type Vec3 } from '../math';
+import { rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
+import { clearAt, thrownTo } from '../world/contact';
 import { BOSS_GAIT } from './bossGait';
+import { onStreet } from './unstick';
 
 export { bossGait } from './bossGait';
 
@@ -91,6 +96,8 @@ export const BOSS_MOVES = {
 	sense: 900,
 	/** M it keeps inside a street's edge as it lands and walks. */
 	kerb: 4,
+	/** Its search for open sky from under a deck (#3104): rings this far apart, out to `reach`, m. */
+	wayOut: { ring: 3, reach: 60 },
 	// --- Its swarm ---
 	/** Its health share at or under which it carries the salvo. */
 	threshold: 0.5,
@@ -133,10 +140,10 @@ export interface BossMoves {
 	readonly feet: BossFeet;
 	/** In the air, ms to its next thought of landing; on its feet, ms it may stay. */
 	readonly feetMs: number;
-	/** Where it walks to, and why. Null in the air. */
+	/** Where it walks to, and why (`clear`: out from under a deck, to take off). Null in the air. */
 	readonly goal: Vec3 | null;
-	readonly why: 'close' | 'flank' | null;
-	/** Ms it has held at its goal. */
+	readonly why: 'close' | 'flank' | 'clear' | null;
+	/** Ms it has held at its goal; walking `clear`, ms since it chose the way. */
 	readonly heldMs: number;
 	/** M walked, for its footfalls and its gait. */
 	readonly stride: number;
@@ -338,6 +345,53 @@ export function pickGoal(
 	return { goal: { x: best.x, y: 0, z: best.z }, why: flank ? 'flank' : 'close' };
 }
 
+/** Whether nothing the contact step would throw her out of (#3104) is in her way straight up or down. */
+const openTo = (w: RoamWorld, at: { x: number; z: number }, from: number, to: number) =>
+	!thrownTo(w.occluders, 'miriya', at, from, to);
+
+/** `from` a tick on toward the height `y`: straight there, or with something in her way (#3104), level and out from it at a walk. */
+function upOrDown(w: RoamWorld, from: Vec3, y: number, t: BossTuning, dt: number): Vec3 {
+	const past = thrownTo(w.occluders, 'miriya', from, from.y, y);
+	if (!past) return { x: from.x, y, z: from.z };
+	const dx = past.x - from.x,
+		dz = past.z - from.z;
+	const k = Math.min(1, (t.walkSpeed * dt) / Math.hypot(dx, dz));
+	return { x: from.x + dx * k, y: from.y, z: from.z + dz * k };
+}
+
+/** Whether she can come straight down on the street from `at`: nothing over it, and room to stand on it (#3104). */
+const landsAt = (w: RoamWorld, at: Vec3, t: BossTuning) =>
+	openTo(w, at, at.y, t.stand) &&
+	clearAt(w.occluders, 'miriya', { x: at.x, y: t.stand, z: at.z }, t.stand);
+
+/**
+ * The nearest spot on the street she can walk straight to and take off from
+ * (#3104), searched outward in rings from `p`; null for none in reach.
+ */
+export function wayOut(
+	w: RoamWorld,
+	p: { x: number; z: number },
+	t: BossTuning = BOSS_MOVES
+): Vec3 | null {
+	const { ring, reach } = t.wayOut;
+	const stands = (x: number, z: number) =>
+		clearAt(w.occluders, 'miriya', { x, y: t.stand, z }, t.stand);
+	for (let r = ring; r <= reach; r += ring) {
+		const n = Math.max(8, Math.ceil((2 * Math.PI * r) / ring));
+		for (let a = 0; a < n; a++) {
+			const ux = Math.sin((a / n) * 2 * Math.PI),
+				uz = Math.cos((a / n) * 2 * Math.PI);
+			const at = { x: p.x + ux * r, y: 0, z: p.z + uz * r };
+			if (!onStreet(w, at.x, at.z, 0) || overLot(w, at)) continue;
+			if (!openTo(w, at, t.stand, t.liftTo)) continue;
+			let walks = true;
+			for (let d = ring; walks && d <= r; d += ring) walks = stands(p.x + ux * d, p.z + uz * d);
+			if (walks) return at;
+		}
+	}
+	return null;
+}
+
 /**
  * The boss's own step (#1395), after its roam: `was` before the step, `out`
  * what the roam made of it, `target` what it fights (passed in: never "the
@@ -421,12 +475,14 @@ export function stepBoss(
 	}
 	if (bay === 'away' && retreat) {
 		driven = true;
-		position = {
-			x: from.x + retreat.x * dt,
-			y: Math.min(t.ceiling, from.y + retreat.y * dt),
-			z: from.z + retreat.z * dt
-		};
-		velocity = retreat;
+		const back = { x: from.x + retreat.x * dt, z: from.z + retreat.z * dt };
+		// Under a deck she backs out level, and climbs once she is clear of it (#3104).
+		const up = Math.min(t.ceiling, from.y + retreat.y * dt);
+		// Where she stands too: backing into a wall, she stays there.
+		const open = openTo(w, back, from.y, up) && openTo(w, from, from.y, up);
+		const y = open ? up : from.y;
+		position = { ...back, y };
+		velocity = y === from.y ? { ...retreat, y: 0 } : retreat;
 		moving = true;
 		orientation = yawQuat(goal.x - position.x, goal.z - position.z, orientation);
 		// Its feet leave the street: the salvo takes it up.
@@ -451,6 +507,9 @@ export function stepBoss(
 			bay = 'reload';
 			bayMs = t.reloadMs;
 			retreat = null;
+			// Still under a deck (#3104): down on her feet, to walk out before the roam climbs with her.
+			if (!openTo(w, position, position.y, Math.max(position.y, t.liftTo)))
+				b = { ...b, feet: 'landing' };
 		}
 	} else if (bay === 'reload') {
 		bayMs -= dtMs;
@@ -475,7 +534,9 @@ export function stepBoss(
 				const drifts = off > (target.afoot ? ROAM.prowl : ROAM.prowlArmed);
 				const toward = had ?? (drifts ? target.position : null);
 				const picked =
-					!toward || overLot(w, from) ? null : pickGoal(w, from, toward, flank, side, t);
+					!toward || overLot(w, from) || !landsAt(w, from, t)
+						? null
+						: pickGoal(w, from, toward, flank, side, t);
 				if (picked) {
 					feet = 'landing';
 					walkTo = picked.goal;
@@ -486,21 +547,22 @@ export function stepBoss(
 		}
 		if (feet === 'landing') {
 			driven = true;
-			const y = Math.max(ground, from.y - t.descend * dt);
-			position = { x: from.x, y, z: from.z };
-			velocity = { x: 0, y: (y - from.y) / dt, z: 0 };
+			position = upOrDown(w, from, Math.max(ground, from.y - t.descend * dt), t, dt);
+			velocity = scale(sub(position, from), 1 / dt);
 			moving = true;
 			if (walkTo) orientation = yawQuat(walkTo.x - from.x, walkTo.z - from.z, orientation);
-			if (y <= ground + 1e-6) {
+			if (position.y <= ground + 1e-6) {
 				feet = 'afoot';
 				feetMs = t.walkMs[0] + r() * (t.walkMs[1] - t.walkMs[0]);
 			}
 		} else if (feet === 'afoot') {
 			driven = true;
 			feetMs -= dtMs;
-			const legs = walkTo
-				? streetWalk(w, from, { i: nearest(w.xs, walkTo.x), j: nearest(w.zs, walkTo.z) }, t.kerb)
-				: null;
+			const legs = !walkTo
+				? null
+				: why === 'clear'
+					? [walkTo]
+					: streetWalk(w, from, { i: nearest(w.xs, walkTo.x), j: nearest(w.zs, walkTo.z) }, t.kerb);
 			let p = { x: from.x, z: from.z };
 			let step = t.walkSpeed * dt;
 			let walked = 0;
@@ -524,15 +586,24 @@ export function stepBoss(
 			if (moving) orientation = yawQuat(p.x - from.x, p.z - from.z, orientation);
 			else orientation = yawQuat(goal.x - p.x, goal.z - p.z, orientation);
 			const there = !legs || (walkTo && Math.hypot(walkTo.x - p.x, walkTo.z - p.z) < 0.5);
-			if (there) heldMs += dtMs;
-			if (feetMs <= 0 || heldMs >= t.holdMs) feet = 'lifting';
+			if (there || why === 'clear') heldMs += dtMs;
+			if (why === 'clear' || feetMs <= 0 || heldMs >= t.holdMs) {
+				// Something over her head (#3104): out from under it first, choosing her way again if it takes long.
+				if (openTo(w, p, ground, t.liftTo)) feet = 'lifting';
+				else if (why !== 'clear' || heldMs >= t.holdMs) {
+					walkTo = wayOut(w, p, t);
+					why = walkTo ? 'clear' : null;
+					heldMs = 0;
+					// No way out near: she stands a while, and looks again.
+					if (!walkTo) feetMs = t.retryMs;
+				}
+			}
 		} else if (feet === 'lifting') {
 			driven = true;
-			const y = from.y + t.ascend * dt;
-			position = { x: from.x, y, z: from.z };
-			velocity = { x: 0, y: t.ascend, z: 0 };
+			position = upOrDown(w, from, from.y + t.ascend * dt, t, dt);
+			velocity = scale(sub(position, from), 1 / dt);
 			moving = true;
-			if (y >= t.liftTo) {
+			if (position.y >= t.liftTo) {
 				feet = 'air';
 				feetMs = t.airMs[0] + r() * (t.airMs[1] - t.airMs[0]);
 				walkTo = null;

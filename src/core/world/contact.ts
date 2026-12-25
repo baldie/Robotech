@@ -985,6 +985,34 @@ export function clearAt(
 	return true;
 }
 
+/**
+ * Where the contact step would throw a `kind` body at `at` (plan) that goes
+ * straight up or down from its base at `from` to `to` (#3104): out, sideways
+ * and in one tick, of whatever it does not already touch, a deck over it or a
+ * roof under it. Null with nothing in its way. The boxes too wide for the grid
+ * (the tram's beams) count too, though the contact step leaves them out.
+ */
+export function thrownTo(
+	world: Occluders,
+	kind: BodyKind,
+	at: { readonly x: number; readonly z: number },
+	from: number,
+	to: number,
+	t: ContactTable = CONTACT
+): { x: number; z: number } | null {
+	const { radius: r, from: lo, to: hi } = BODY_KINDS[kind].wall;
+	const p = { x: at.x, y: 0, z: at.z };
+	const bottom = Math.min(from, to) + lo;
+	const top = Math.max(from, to) + hi;
+	const met = boxesNear(world, at.x, at.z, r + 2, wallsOf(kind, t), { wide: STANDS })
+		.map((e) => e.box)
+		.filter((b) => walled([b], p, bottom, top, r) && !walled([b], p, from + lo, from + hi, r));
+	if (!met.length) return null;
+	const q = { x: at.x, z: at.z };
+	pushClear(met, q, bottom, top, r);
+	return q;
+}
+
 /** The top of `b` over world (x, z), if (x, z) is on its footprint. */
 function topOver(b: Box, x: number, z: number): number | null {
 	const q = b.orientation;
