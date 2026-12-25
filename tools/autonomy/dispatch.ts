@@ -851,6 +851,12 @@ export interface Plan {
 	 * ones Keel and Mach opened for themselves. Empty starts the silence timer.
 	 */
 	backlog: number[];
+	/**
+	 * Non-bug tickets under a live claim, without Keel's and Mach's own, and
+	 * when each claim began (null if unknown). A claim made between two silence
+	 * ticks never shows in `backlog`, so the timer reads this too (#3149).
+	 */
+	claimed: { number: number; since: string | null }[];
 	cap: number;
 	localCap: number;
 	reviewCap: number;
@@ -1051,6 +1057,16 @@ export function plan(input: {
 		.filter((i) => !i.labels.includes('bug') && !isCrewOwn(i.body))
 		.map((i) => i.number)
 		.sort((a, b) => a - b);
+	const claimed = input.issues
+		.filter(
+			(i) =>
+				claims.has(i.number) &&
+				TRUSTED_AUTHORS.includes(i.author) &&
+				!i.labels.includes('bug') &&
+				!isCrewOwn(i.body)
+		)
+		.map((i) => ({ number: i.number, since: viewOf(i).claimAt }))
+		.sort((a, b) => a.number - b.number);
 	fresh.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.number - b.number);
 
 	const reviewers = inFlight.filter((s) => s.review).length;
@@ -1124,6 +1140,7 @@ export function plan(input: {
 		inFlight,
 		...(input.stop ? { stop: input.stop } : {}),
 		backlog,
+		claimed,
 		free: input.stop ? 0 : free,
 		next,
 		queue: input.stop ? [] : queue,

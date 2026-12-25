@@ -379,6 +379,7 @@ describe('the shutdown', () => {
 		const r = await runFactory('shutdown', [], {
 			api: w.api,
 			backlog: () => Promise.reject(new Error('dispatch failed')),
+			claimed: async () => [],
 			now: w.now
 		});
 		expect(r.code).toBe(1);
