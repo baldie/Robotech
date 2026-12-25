@@ -2235,7 +2235,13 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			? unarmed(input)
 			: input;
 	const fought = scavenge(
-		backblast(reckon(launch(fire(crossed, armed, rules, sight), armed, rules), rules), rules),
+		backblast(
+			reckon(
+				launch(handShot(fire(crossed, armed, rules, sight), armed, rules), armed, rules),
+				rules
+			),
+			rules
+		),
 		rules
 	);
 	// Every foe reports what it did (#971 S4), before the waves move on.
@@ -5111,6 +5117,7 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	input.fire?.();
 	input.aim?.();
 	input.missile?.();
+	input.shoot?.();
 	const exit = (input.exit?.() ?? false) || used;
 	input.foot?.();
 	input.drop?.();
@@ -6697,6 +6704,7 @@ function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 		fire: () => press(input.fire?.()),
 		aim: () => input.aim?.() ?? null,
 		missile: () => press(input.missile?.()),
+		shoot: () => press(input.shoot?.()),
 		exit: () => press(input.exit?.()),
 		exitHeld: () => input.exitHeld?.() ?? false,
 		drop: () => press(input.drop?.()),
@@ -8138,7 +8146,8 @@ function foot(
 	const reach = 2.5 + (Math.hypot(vx, vz) * STEP_MS) / 1000;
 	const boxes = [
 		// A building sinking round them has no shell to them (#2425): they drop onto its pile.
-		...(rules.ruins?.open(world, at) ?? world).near(
+		// ...and a window it has broken is a way in (#2896).
+		...windowed(rules.ruins?.open(world, at) ?? world, run, rules).near(
 			at.x,
 			at.z,
 			reach,
@@ -8207,6 +8216,66 @@ function streetWorld(run: Run, rules: RunRules): FootSurroundings {
 	return rules.drive && run.cars?.length
 		? rules.drive.code.carsWorld(kit.world, rules.drive.cars, run.cars)
 		: kit.world;
+}
+
+/** `world` with the run's broken windows open to go through (#2896), where the rules have it so. */
+function windowed(world: FootSurroundings, run: Run, rules: RunRules): FootSurroundings {
+	if (!rules.windows || !rules.foot || !run.broken?.length) return world;
+	return rules.foot.code.openWindows(world, rules.windows, brokenSet(run.broken));
+}
+
+/**
+ * The pilot's hand blaster (#2896, onfoot/blaster), once they stand where this
+ * step leaves them. Its press is read every step, so none banks up. No hand for
+ * it: in a car, a lift or the tram, lost, or with the suit's radar button held.
+ */
+function handShot(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const press = input.shoot?.() ?? false;
+	const { run } = step;
+	const kit = rules.foot;
+	const pilot = run.foot;
+	if (!rules.blaster || !kit || !pilot || (!press && !run.blaster)) return step;
+	const { code, tuning } = kit;
+	const ready =
+		!run.drive &&
+		!run.tramRide &&
+		!run.lift &&
+		!run.death.mia &&
+		!pilot.radar?.on &&
+		flying(run.mission) &&
+		canShootNow(run.places);
+	const { blaster, fires, cue } = code.stepBlaster(
+		run.blaster ?? code.createBlaster(rules.blaster),
+		press,
+		ready,
+		STEP_MS,
+		rules.blaster
+	);
+	const foot =
+		ready && code.blasterOut(blaster, rules.blaster)
+			? code.squareUp(pilot, tuning, STEP_MS)
+			: pilot;
+	const next = { ...run, blaster, foot };
+	if (!fires && !cue) return { ...step, run: next };
+	const shot = fires
+		? code.traceBlaster(
+				pilot,
+				tuning,
+				streetWorld(run, rules),
+				rules.windows ?? null,
+				run.broken?.length ? brokenSet(run.broken) : null,
+				heldBy(run, rules) ? -1 : 1,
+				rules.blaster
+			)
+		: null;
+	return {
+		...step,
+		run: next,
+		blaster: {
+			...(shot ? { shot, ping: { at: pilot.position, reach: rules.blaster.ping } } : {}),
+			...(cue ? { cue } : {})
+		}
+	};
 }
 
 /**

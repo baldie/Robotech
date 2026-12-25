@@ -9,6 +9,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { BLASTER } from '../onfoot/blaster';
+import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
 import { afoot, calm, code, hands } from '../players/stepWorld.checks';
 import { stepEvents } from '../players/events';
@@ -40,9 +41,14 @@ const shootOnce = (run: Run, ticks: number, r?: RunRules) =>
 /** The pilot `off` metres before `pane`, looking at its middle. */
 function before(run: Run, pane: Pick<Pane, 'x' | 'y' | 'z' | 'out'>, off: number): Run {
 	const [ox, oz] = pane.out;
-	const at = { x: pane.x + ox * off, y: 0, z: pane.z + oz * off };
+	// The reticle is over the right shoulder: that far to the left, it is on the middle.
+	const at = {
+		x: pane.x + ox * off + oz * SHOULDER.right,
+		y: 0,
+		z: pane.z + oz * off - ox * SHOULDER.right
+	};
 	const placed = placePilot(run, rules, at, Math.atan2(-ox, -oz));
-	const pitch = Math.atan2(pane.y - 1.6, off);
+	const pitch = Math.atan2(pane.y - (onFoot.PILOT.height - 0.12 + SHOULDER.up), off);
 	return { ...placed, foot: { ...placed.foot!, pitch } };
 }
 
