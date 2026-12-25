@@ -9,6 +9,8 @@ export interface Deployment {
 	target: string | null;
 	readyState: string;
 	sha: string | null;
+	/** The project it belongs to, when Vercel says. */
+	projectId?: string;
 }
 
 const API = 'https://api.vercel.com';
@@ -182,6 +184,7 @@ export function vercelClient(opts: {
 				url: string;
 				target?: string | null;
 				readyState: string;
+				projectId?: string;
 				meta?: { githubCommitSha?: string };
 			};
 			return {
@@ -189,7 +192,8 @@ export function vercelClient(opts: {
 				url: `https://${d.url}`,
 				target: d.target ?? null,
 				readyState: d.readyState,
-				sha: d.meta?.githubCommitSha ?? null
+				sha: d.meta?.githubCommitSha ?? null,
+				...(d.projectId ? { projectId: d.projectId } : {})
 			};
 		},
 		getProject,
@@ -296,4 +300,16 @@ export function vercelClient(opts: {
 			}
 		}
 	};
+}
+
+/** The commit the live page was built from. Throws rather than guess. */
+export async function liveCommit(
+	vercel: Pick<ReturnType<typeof vercelClient>, 'getProject' | 'getDeployment'>,
+	projectId: string
+): Promise<string> {
+	const id = (await vercel.getProject(projectId)).productionDeploymentId;
+	if (!id) throw new Error('Vercel does not say which deployment is live');
+	const { sha } = await vercel.getDeployment(id);
+	if (!sha) throw new Error(`Vercel does not say which commit ${id} was built from`);
+	return sha;
 }
