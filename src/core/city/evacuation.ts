@@ -194,10 +194,24 @@ const axes = (yaw: number) => {
 	] as const;
 };
 
+/** How far a turned rectangle's corners reach from its centre, a hair over, so rounding never leaves one out. */
+const corner = (o: Obb) => Math.sqrt(o.hw * o.hw + o.hd * o.hd) + 1e-6;
+
+/** Is (x, z) farther than `r` from a turned rectangle for certain, by its centre alone (#3113)? False says nothing. */
+function wellOff(o: Obb, x: number, z: number, r: number): boolean {
+	const dx = x - o.x,
+		dz = z - o.z,
+		far = corner(o) + r;
+	return dx * dx + dz * dz > far * far;
+}
+
 /** Whether two turned rectangles, each grown by `margin`, overlap (separating axes). */
 export function obbOverlap(a: Obb, b: Obb, margin = 0): boolean {
 	const dx = b.x - a.x,
 		dz = b.z - a.z;
+	// Centres this far apart are at least 1/√2 of it apart along one of a's own two axes (#3113).
+	const far = corner(a) + corner(b) + margin;
+	if (dx * dx + dz * dz > 2 * far * far) return false;
 	for (const [ux, uz] of [...axes(a.yaw), ...axes(b.yaw)]) {
 		const ra =
 			a.hw * Math.abs(ux * axes(a.yaw)[0][0] + uz * axes(a.yaw)[0][1]) +
@@ -288,7 +302,7 @@ class Obstacles {
 		if (x < CITY.x0 + 12 || x > CITY.x1 - 140 || z < CITY.z0 + 12 || z > CITY.z1 - 12) return false;
 		if (groundAt(this.layout, x, z) !== 0) return false;
 		for (const c of this.circles) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return false;
-		for (const c of this.cars) if (obbDistance(c, x, z) < r) return false;
+		for (const c of this.cars) if (!wellOff(c, x, z, r) && obbDistance(c, x, z) < r) return false;
 		for (const q of this.rects)
 			if (x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) return false;
 		for (const q of this.aprons)
@@ -308,17 +322,19 @@ class Obstacles {
 			[0, -c.hd]
 		] as const;
 		const [[cx, cz], [sx, sz]] = axes(c.yaw);
+		// The few circles any of it could meet, not all the city's at every corner (#3113).
+		const near = this.circles.filter((q) => !wellOff(c, q.x, q.z, q.r + 0.2));
 		for (const [u, v] of corners) {
 			const x = c.x + u * cx + v * sx,
 				z = c.z + u * cz + v * sz;
 			// Open ground at the corner (a lamp post, a tree, a building, a ramp's foot).
-			for (const q of this.circles) if (Math.hypot(q.x - x, q.z - z) < q.r + 0.2) return false;
+			for (const q of near) if (Math.hypot(q.x - x, q.z - z) < q.r + 0.2) return false;
 			for (const q of this.rects)
 				if (x > q.x0 - 0.3 && x < q.x1 + 0.3 && z > q.z0 - 0.3 && z < q.z1 + 0.3) return false;
 			for (const q of this.aprons) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return false;
 			if (!openRoad(this.layout, x, z, 0.3)) return false;
 		}
-		for (const q of this.circles) if (obbDistance(c, q.x, q.z) < q.r) return false;
+		for (const q of near) if (obbDistance(c, q.x, q.z) < q.r) return false;
 		return true;
 	}
 	addCar(p: Placement) {

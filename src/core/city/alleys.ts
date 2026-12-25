@@ -49,7 +49,7 @@ import { seeded } from '../breach/random';
 import type { CityWorld } from '../world/city';
 import { localeOf } from '../world/locale';
 import { FOOT, LAYER } from '../world/layers';
-import { near, overlapDepth } from '../world/placement';
+import { near, overlapsBy } from '../world/placement';
 import { view } from '../world/world';
 import { keepOuts } from './acUnits';
 import { doorwayAt } from './doorways';
@@ -516,15 +516,15 @@ export function alleys(
 			if (!stain && panes.near({ x, y: y + h / 2, z }, Math.max(w, h) / 2 + 0.15).length)
 				return null;
 			const pb = pieceBox(q.item, x, y, z, yaw);
-			if (!wall && near(blocked, x, z, r, r).some((o) => overlapDepth(pb, o) > TOUCH)) return null;
+			if (!wall && near(blocked, x, z, r, r).some((o) => overlapsBy(pb, o, TOUCH))) return null;
 			// A wall piece sits on its wall: the building's own box is behind it, nothing else may be.
 			if (
 				wall &&
-				near(blocked, x, z, r, r).some((o) => overlapDepth(pb, o) > TOUCH && !onWall(o, f, x, z))
+				near(blocked, x, z, r, r).some((o) => overlapsBy(pb, o, TOUCH) && !onWall(o, f, x, z))
 			)
 				return null;
-			if (boxes.some((o) => overlapDepth(pb, o) > TOUCH)) return null;
-			if (mine.some((o) => overlapDepth(pb, o) > TOUCH)) return null;
+			if (boxes.some((o) => overlapsBy(pb, o, TOUCH))) return null;
+			if (mine.some((o) => overlapsBy(pb, o, TOUCH))) return null;
 			const still = q.item === CAN_ITEM ? { still: true as const } : {};
 			return { at: { item: q.item, x, y, z, yaw, scale: 1, prop: -1, ...still }, box: pb };
 		};
@@ -588,10 +588,10 @@ export function alleys(
 				wallRun,
 				clear: (pb, x, z, reach) =>
 					!near(blocked, x, z, reach, reach).some(
-						(o) => overlapDepth(pb, o) > TOUCH && !onWall(o, f, x, z)
+						(o) => overlapsBy(pb, o, TOUCH) && !onWall(o, f, x, z)
 					) &&
-					!boxes.some((o) => overlapDepth(pb, o) > TOUCH) &&
-					!mine.some((o) => overlapDepth(pb, o) > TOUCH),
+					!boxes.some((o) => overlapsBy(pb, o, TOUCH)) &&
+					!mine.some((o) => overlapsBy(pb, o, TOUCH)),
 				free: (x, z, y0, y1) =>
 					!avoid.some(
 						(e) => x > e.x0 && x < e.x1 && z > e.z0 && z < e.z1 && y0 < e.y1 && y1 > e.y0

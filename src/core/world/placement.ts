@@ -168,6 +168,24 @@ export function overlapDepth(a: Box, b: Box): number {
 	return least;
 }
 
+/** How far a box's corners reach from its centre. */
+const span = (b: Box) => Math.sqrt(b.half.x * b.half.x + b.half.y * b.half.y + b.half.z * b.half.z);
+
+/**
+ * Do two boxes go more than `by` (0 or more) metres into each other: `overlapDepth(a, b) > by`,
+ * with boxes well apart told by their distance alone (#3113: a city's alleys ask it of
+ * every piece laid so far).
+ */
+export function overlapsBy(a: Box, b: Box, by: number): boolean {
+	const dx = b.center.x - a.center.x,
+		dy = b.center.y - a.center.y,
+		dz = b.center.z - a.center.z;
+	// A hair wide, so rounding never calls apart what overlapDepth would not.
+	const r = span(a) + span(b) + 1e-6;
+	if (dx * dx + dy * dy + dz * dz > r * r) return false;
+	return overlapDepth(a, b) > by;
+}
+
 /** The box's eight corners. */
 export function corners(b: Box): Vec3[] {
 	const out: Vec3[] = [];

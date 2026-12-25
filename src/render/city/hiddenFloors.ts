@@ -28,6 +28,9 @@ export const HIDDEN_FLOOR = {
 	sliver: 1e-6
 } as const;
 
+/** `up` squared, less a hair for rounding: under this share of a normal is up, and the face is no floor. */
+const STEEP = HIDDEN_FLOOR.up ** 2 - 1e-6;
+
 /** Per-vertex attributes carried through the cut: `size` floats a vertex. */
 export interface VertexAttribute {
 	readonly data: ArrayLike<number>;
@@ -59,29 +62,34 @@ export function cutHiddenFloors(
 	// Again on what is left, until nothing is: a curved panel's pieces can meet a
 	// face its first plane missed (their normals round into one bucket).
 	let g = cutOnce(positions, indices, attributes);
+	if (!g)
+		return {
+			positions: copyFloats(positions),
+			indices: new Uint32Array(indices),
+			attributes: attributes.map((a) => copyFloats(a?.data ?? [])),
+			cut: 0
+		};
 	let cut = g.cut;
-	for (let pass = 0; g.cut && pass < 3; pass++) {
-		g = cutOnce(
-			g.positions,
-			g.indices,
-			attributes.map((a, j) => (a ? { data: g.attributes[j]!, size: a.size } : null))
+	for (let pass = 0; pass < 3; pass++) {
+		const from: CutGeometry = g;
+		const next = cutOnce(
+			from.positions,
+			from.indices,
+			attributes.map((a, j) => (a ? { data: from.attributes[j]!, size: a.size } : null))
 		);
+		if (!next) break;
+		g = next;
 		cut += g.cut;
 	}
 	return { ...g, cut };
 }
 
+/** One pass of the cut; null when no floor face of it is hidden (#3113: nothing copied to say so). */
 function cutOnce(
 	positions: ArrayLike<number>,
 	indices: ArrayLike<number>,
 	attributes: readonly (VertexAttribute | null)[]
-): CutGeometry {
-	const keep = (): CutGeometry => ({
-		positions: copyFloats(positions),
-		indices: new Uint32Array(indices),
-		attributes: attributes.map((a) => copyFloats(a?.data ?? [])),
-		cut: 0
-	});
+): CutGeometry | null {
 	// The floor faces, as their own soup, each with its normal.
 	const floorTris: number[] = [];
 	const normals: [number, number, number][] = [];
@@ -105,6 +113,8 @@ function cutOnce(
 		const nx = uy * wz - uz * wy;
 		const ny = uz * wx - ux * wz;
 		const nz = ux * wy - uy * wx;
+		// Well off level, as most faces are: told without the root (#3113).
+		if (ny <= 0 || ny * ny < STEEP * (nx * nx + ny * ny + nz * nz)) continue;
 		const len = Math.hypot(nx, ny, nz);
 		if (len < 1e-9 || ny / len < HIDDEN_FLOOR.up) continue;
 		floorTris.push(t / 3);
@@ -123,14 +133,14 @@ function cutOnce(
 		);
 		soupIdx.push(base, base + 1, base + 2);
 	}
-	if (floorTris.length < 2) return keep();
+	if (floorTris.length < 2) return null;
 	const pairs = coplanarOverlaps(soupPos, soupIdx, {
 		gap: HIDDEN_FLOOR.gap,
 		minArea: HIDDEN_FLOOR.sliver,
 		limit: Infinity,
 		pad: HIDDEN_FLOOR.gap
 	});
-	if (!pairs.length) return keep();
+	if (!pairs.length) return null;
 	// Which face is over which: the one further along their normal; in one plane, the earlier.
 	const over = new Map<number, number[]>();
 	for (const o of pairs) {
