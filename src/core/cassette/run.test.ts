@@ -42,6 +42,7 @@ import {
 	stereoStands,
 	takeDisc
 } from './cassette';
+import { lockWarned } from '../body/foes';
 import { BOSS_MOVES, createBoss } from '../foes/bossMoves';
 import { PODS } from '../foes/pods';
 import { createWaves, WAVES } from '../waves/waves';
@@ -363,29 +364,27 @@ describe("Minmei's cassette in a run (#450)", () => {
 				}
 			}
 		};
-		// Played half way through her lock: `main.ts`'s own countdown, a step a frame.
+		// Played half way through her lock.
 		const input = press([Math.round(BOSS_MOVES.lockMs / 2 / STEP_MS)]);
 		const said: { kind: string; clock: number }[] = [];
-		let left = 0;
 		let reeled = false;
 		for (let i = 0; i < 600 && said.at(-1)?.kind !== 'salvo'; i++) {
 			const s = stepRun(run, input, rules);
 			run = s.run;
-			for (const e of s.events ?? []) {
-				if (e.kind === 'lock') left = BOSS_MOVES.lockMs;
-				if (e.kind === 'salvo') left = 0;
+			for (const e of s.events ?? [])
 				if (e.kind === 'lock' || e.kind === 'salvo') said.push({ kind: e.kind, clock: run.clock });
-			}
 			reeled ||= run.lead!.transfix?.state === 'reeling';
-			if (said.at(-1)?.kind === 'lock')
-				expect(left > 0, `warned ${Math.round(run.clock - said[0]!.clock)} ms into her lock`).toBe(
-					true
-				);
-			left = Math.max(0, left - STEP_MS);
+			// From the step she locks on to the one her swarm leaves, and no other.
+			expect(lockWarned(run), `step ${i}`).toBe(said.at(-1)?.kind === 'lock');
 		}
 		expect(reeled).toBe(true);
 		expect(said.map((e) => e.kind)).toEqual(['lock', 'salvo']);
 		expect(said[1]!.clock - said[0]!.clock).toBeGreaterThan(CASSETTE.staggerMs);
+		// An escort's lock warns as the lead's does; one shot down mid-lock does not.
+		const locked = { ...run.lead!, boss: { ...run.lead!.boss!, bay: 'lock' as const } };
+		const downed = { ...locked, health: { ...locked.health, left: 0 } };
+		expect(lockWarned({ lead: null, waves: { escorts: [locked] } })).toBe(true);
+		expect(lockWarned({ lead: downed })).toBe(false);
 	});
 
 	it('wakes a held Zentraedi where it stands when it is shot, its learned mind too (#749)', async () => {

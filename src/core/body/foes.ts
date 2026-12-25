@@ -110,6 +110,15 @@ export function foeSpots(run: FoeHolder): Vec3[] {
 		.map((f) => f.position);
 }
 
+/**
+ * Whether a boss has her swarm locked on (#1395, foes/bossMoves): the player
+ * hears the warning for as long as she does, held mid-lock by the song or a
+ * cutscene too (#3105).
+ */
+export function lockWarned(run: FoeHolder): boolean {
+	return allFoes(run).some((f) => leadAlive(f) && f.boss?.bay === 'lock');
+}
+
 /** `run` with the foe at `index` (0 the lead) replaced by `foe`. */
 export function withFoe<R extends FoeHolder>(run: R, index: number, foe: Lead): R {
 	if (index === 0) return { ...run, lead: foe };
