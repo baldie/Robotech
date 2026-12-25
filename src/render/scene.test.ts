@@ -24,14 +24,19 @@ import { BACKDROP_SETTLED, BREACH_SETTLED, type SettledTarget } from './settle';
 vi.mock('./cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
 /** Set by a test to stand in for the glTF loader's file requests. */
 const loader = vi.hoisted(() => ({
-	files: undefined as ((scene: Scene, url: string) => Promise<void>) | undefined,
+	files: undefined as
+		((scene: Scene, url: string, onParsed?: (data: object) => void) => Promise<void>) | undefined,
 	/** Set by a test to fill the containers it loads (the hero's variants, #332). */
 	fill: undefined as ((container: AssetContainer, scene: Scene) => void) | undefined
 }));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),
-	ImportMeshAsync: async (url: string, scene: Scene) => {
-		await loader.files?.(scene, url);
+	ImportMeshAsync: async (
+		url: string,
+		scene: Scene,
+		options?: { pluginOptions?: { gltf?: { onParsed?: (data: object) => void } } }
+	) => {
+		await loader.files?.(scene, url, options?.pluginOptions?.gltf?.onParsed);
 		return { meshes: [new Mesh(url, scene)], transformNodes: [] };
 	},
 	// The battle's flagship (#155): an empty container unless a test holds it back.
@@ -323,6 +328,29 @@ describe('the city biome (#244)', () => {
 });
 
 describe('the battle hulls (#155 review)', () => {
+	it('asks for the battle hulls after the craft has asked for its own files, not after they are in (#3101)', async () => {
+		const asked: string[] = [];
+		let parsed: () => void = () => {};
+		let craftIn: () => void = () => {};
+		loader.files = (_scene, url, onParsed) => {
+			asked.push(url);
+			if (!url.includes('vermillion')) return Promise.resolve();
+			parsed = () => onParsed?.({});
+			return new Promise((resolve) => (craftIn = resolve));
+		};
+		const hulls = () => asked.filter((url) => /flagship|nupetiet/.test(url));
+		const building = createScene(engine);
+		const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+		await settle();
+		expect(asked.some((url) => url.includes('vermillion'))).toBe(true);
+		expect(hulls()).toEqual([]);
+		parsed();
+		await settle();
+		expect(hulls()).toHaveLength(2);
+		craftIn();
+		(await building).scene.dispose();
+	});
+
 	it('does not hold the first frame for the 3D hulls: the silhouettes stand in', async () => {
 		// A stalled flagship request must not freeze boot. Earlier tests' scenes
 		// may still raise the capture's flag as they settle: let them, then clear it.

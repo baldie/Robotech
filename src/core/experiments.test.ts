@@ -401,6 +401,13 @@ describe('stored experiments', () => {
 		expect(experimentSearch('', { gunfx: 'clean' }, EXPERIMENTS)).toBe('');
 		expect(EXPERIMENTS.some((e) => e.param === 'gunfx')).toBe(false);
 	});
+	it('ignores a stored Wings sweep on boost pick: standard now (#3021)', () => {
+		const old = { wingsweep: 'on' };
+		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
+		expect(EXPERIMENTS.some((e) => e.param === 'wingsweep')).toBe(false);
+	});
+
 	it('ignores a stored Chat, Catapult crouch, Meter background or Feet steer pick: standard now (#3020)', () => {
 		const old = { mpchat: 'on', crouch: 'on', meterbg: 'invisible', feetsteer: 'on' };
 		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});

@@ -1,6 +1,6 @@
 /**
- * The Veritech's wings sweep back on boost (#2978, `?wingsweep=on`), in Fighter
- * in the city. View only: main.ts reads the run, render/transform turns the
+ * The Veritech's wings sweep back on boost (#2978, standard since #3021), in
+ * Fighter in the city. View only: main.ts reads the run, render/transform turns the
  * wings and what hangs under them about their hinges, and the wingtip ribbons
  * follow the tips. Flight, the hit shape and where missiles leave from stay as
  * they are.
@@ -21,10 +21,10 @@ export const WING_SWEEP = {
  */
 export const WING_HINGE = { x: 1.54, z: -0.28 } as const;
 
-/** `?wingsweep=on` (#2978, Options > Experimental): `view`, off by default. */
+/** `?wingsweep=off` (#2978, standard since #3021): `view`, the kill switch: the wings stay spread. */
 export function pickWingSweep(search: string): boolean {
 	const raw = new URLSearchParams(search).get('wingsweep')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** What decides whether the wings are back. */

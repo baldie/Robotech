@@ -2,9 +2,9 @@ import { SHOT_CITY, type Scenario } from './common.ts';
 
 export const order = 1505;
 
-const CITY = `${SHOT_CITY}&at=chase&death=off&wingsweep=on`;
+const CITY = `${SHOT_CITY}&at=chase&death=off`;
 
-/** The wings back on boost (#2978, Options > Experimental), from the game's own chase seat. */
+/** The wings back on boost (#2978, standard since #3021), from the game's own chase seat. */
 export default {
 	'wings-spread': {
 		about: 'Wings sweep on boost (#2978) with no boost held: the wings spread, as today',

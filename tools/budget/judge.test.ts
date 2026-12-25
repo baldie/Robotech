@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { BUDGET_PATH, PROFILE, readBudget } from './budget.ts';
-import { formatReport, judge, makeBudget, stableName, summarize, type Fetch } from './judge.ts';
+import {
+	formatReport,
+	judge,
+	makeBudget,
+	middleRun,
+	stableName,
+	summarize,
+	type Fetch
+} from './judge.ts';
 
 const fetches: Fetch[] = [
 	{ path: '/', bytes: 5_000, endMs: 600 },
@@ -91,6 +99,19 @@ describe('judge', () => {
 		expect(formatReport({ ...today, flyMs: 70_000 }, budget).join('\n')).toMatch(
 			/No single asset grew/
 		);
+	});
+});
+
+describe('middleRun', () => {
+	const run = (flyMs: number) => summarize(fetches, { firstFrameMs: 10_000, flyMs });
+	it('takes the whole run with the middle time to fly, whatever order they came in (#3101)', () => {
+		const middle = run(71_000);
+		expect(middleRun([run(73_500), run(70_000), middle])).toBe(middle);
+	});
+	it('still fails a build that is over on two runs of three', () => {
+		const b = makeBudget(run(60_000), 'test');
+		expect(judge(middleRun([run(66_100), run(60_000), run(66_200)]), b).ok).toBe(false);
+		expect(judge(middleRun([run(66_100), run(60_000), run(60_100)]), b).ok).toBe(true);
 	});
 });
 

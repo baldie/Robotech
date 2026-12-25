@@ -7,7 +7,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { setCraftMeshes, shadowOnly } from '../casters';
-import { keepHeadLive, POSE_SETTLE_FRAMES } from '../craftPose';
+import { keepHeadLive, letWingsSweep, POSE_SETTLE_FRAMES } from '../craftPose';
 import { auditShadows } from '../shadowPolicy';
 import { createCityCraftCaster, type CityCraftCaster } from './craftCaster';
 import { inSquareOf } from './foeCasters';
@@ -26,6 +26,50 @@ function settle(scene: Scene, caster: CityCraftCaster, frames = POSE_SETTLE_FRAM
 }
 
 describe('createCityCraftCaster (#2207, #2230)', () => {
+	it('casts each sweeping wing as one piece that turns on its hinge, never baked again (#3021)', () => {
+		const scene = new Scene(new NullEngine());
+		const paint = new StandardMaterial('City shadow hull', scene);
+		const pivot = new TransformNode('Aircraft alignment', scene);
+		const box = (name: string, x: number, parent: TransformNode) => {
+			const m = CreateBox(name, { size: 1 }, scene);
+			m.position.x = x;
+			m.parent = parent;
+			m.material = paint;
+			return m;
+		};
+		const wing = (side: 'L' | 'R', x: number) => {
+			const hinge = new TransformNode(`Transform:Bone.Wing.${side}.Broid_1`, scene);
+			hinge.parent = pivot;
+			hinge.position.x = x;
+			return { hinge, parts: [box('wing', x, hinge), box('missile', x * 2, hinge)] };
+		};
+		const wings = [wing('L', -2), wing('R', 2)];
+		const body = [box('hull', 0, pivot), box('nose', 1, pivot)];
+		const parts = [...body, ...wings.flatMap((w) => w.parts)];
+		letWingsSweep(parts);
+		let bakes = 0;
+		const caster = createCityCraftCaster(
+			scene,
+			pivot,
+			parts,
+			paint,
+			() => true,
+			() => bakes++
+		);
+		settle(scene, caster, POSE_SETTLE_FRAMES + 1);
+		const drawn = caster.meshes();
+		expect(drawn).toHaveLength(3);
+		expect(drawn.slice(1).map((m) => m.parent)).toEqual(wings.map((w) => w.hinge));
+		expect(bakes).toBe(3);
+		for (const turn of [0.1, 0.2, 0.3]) {
+			for (const { hinge } of wings) hinge.rotation.y = turn;
+			advanceFrame(scene);
+			expect(caster.meshes()).toEqual(drawn);
+		}
+		expect(bakes).toBe(3);
+		caster.dispose();
+	});
+
 	it('merges settled craft parts without sub-step thrashing and falls back live while a part moves', () => {
 		const scene = new Scene(new NullEngine());
 		const hullMat = new StandardMaterial('City shadow hull', scene);

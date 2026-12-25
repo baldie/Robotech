@@ -14,6 +14,7 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
+import { MINE, mineSpots } from '../earth/mines';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
@@ -70,6 +71,7 @@ import { citySim, type CitySim } from '../city/simCity';
 import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
 import { Panes } from '../city/glass';
+import { fallenBox } from '../worldStep';
 import { cityGlass, type GlassSim } from '../city/glassSim';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
@@ -333,6 +335,11 @@ export function buildCityRules(
 					tuning: CELLS,
 					spots: cellSpots(sim.layout, standBoxes(sim.world)),
 					seed: draw
+				},
+				mines: {
+					tuning: MINE,
+					start: mineSpots(sim.spawn),
+					house: (id: number) => fallenBox(sim.layout, id)
 				}
 			}
 		: rules;
