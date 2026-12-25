@@ -18,9 +18,9 @@ import {
 	planOfficeWithin
 } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
-import { shopFitOf } from '../../core/city/shopFit';
+import { planShopFitWithin, shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
-import { InstanceSet, loadKit, proceduralSource } from './kitView';
+import { InstanceSet, loadedKit, loadKit, proceduralSource, type KitItems } from './kitView';
 import { furnishView } from './furnishView';
 import { unlitDay, type DayMap } from './daylightView';
 import type { CityLook } from './looks';
@@ -102,6 +102,12 @@ export interface OfficeView {
 	readonly ready: Promise<void>;
 	/** Triangles drawn this frame, for the budget check. */
 	stats(): { drawCalls: number; triangles: number };
+	/**
+	 * The eye's floor and its neighbours, planned and their meshes made, a slice a
+	 * `next()` (#3162), for a building not shown yet: nothing of it draws until it is
+	 * done or given up on. Kits still loading, there is nothing to make ahead.
+	 */
+	prepare(): Generator<void, void, void>;
 	dispose(): void;
 }
 
@@ -159,6 +165,7 @@ export function officeView(
 		return {
 			ready: Promise.resolve(),
 			stats: () => ({ drawCalls: 0, triangles: 0 }),
+			*prepare() {},
 			dispose() {}
 		};
 	let set: InstanceSet | null = null;
@@ -185,162 +192,192 @@ export function officeView(
 		}
 		return floors.get(k)!;
 	};
-	const ready = Promise.all(
-		officeKits(inside).map((id) =>
-			id === 'shopfit' || id === 'rooms' || id === 'venue' || id === 'jsprops'
-				? // The shop fixtures (#1218), the flats' furniture (#1290), the shops' and
-					// lobbies' (#1313) and the White Dragon's lanterns (#1318): if they do not
-					// load, the rest is drawn without them.
-					loadKit(scene, id).catch((error: unknown) => {
-						console.warn(`The ${id} kit did not load: drawn without it.`, error);
-						return new Map() as Awaited<ReturnType<typeof loadKit>>;
-					})
-				: loadKit(scene, id)
-		)
-	)
-		.then((loaded) => {
-			if (disposed) return;
-			if (tvs) {
-				screens = createTvView(scene);
-				if (wreck) screens?.kill(false);
-			}
-			/** What the frame draws: the pieces, and the screens of the TVs among them. */
-			const show = (list: readonly Placement[]) => {
-				set?.replace(list);
-				screens?.show(list);
-			};
-			const sources = new Map(loaded.flatMap((k) => [...k]));
-			// The White Dragon's lantern cords (#1318): built in code, not a kit's.
-			if (inside.dragon) sources.set(CORD_ITEM, proceduralSource(scene, CORD_ITEM, cordGeometry()));
-			// Every item the kits have may be drawn; its group is made with the first floor that has it.
-			const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
-				item,
-				x: 0,
-				y: 0,
-				z: 0,
-				yaw: 0,
-				scale: 1,
-				prop: -1
-			}));
-			set = new InstanceSet(scene, sources, catalogue, {
-				name: 'Offices',
-				lazy: true,
-				// Indoors, where the sun never reaches (#1650).
-				shadow: 'interior-only',
-				look,
-				parent: null,
-				// Twice the detail reach (#1861): the far side of a room is furnished as the pilot looks.
-				reach: officeDrawReach,
-				slack: OFFICE_SLACK,
-				// Scorched in a wreck (#531): only where a building can be hurt.
-				// ...and in a house with no power (#2892), whose lamps are dead bulbs.
-				...(wrecked || day ? { charrable: () => true } : {}),
-				day
+	/** Held while `prepare` makes the first floor ready. */
+	let held = false;
+	const start = (loaded: readonly KitItems[]) => {
+		if (tvs) {
+			screens = createTvView(scene);
+			if (wreck) screens?.kill(false);
+		}
+		/** What the frame draws: the pieces, and the screens of the TVs among them. */
+		const show = (list: readonly Placement[]) => {
+			set?.replace(list);
+			screens?.show(list);
+		};
+		const sources = new Map(loaded.flatMap((k) => [...k]));
+		// The White Dragon's lantern cords (#1318): built in code, not a kit's.
+		if (inside.dragon) sources.set(CORD_ITEM, proceduralSource(scene, CORD_ITEM, cordGeometry()));
+		// Every item the kits have may be drawn; its group is made with the first floor that has it.
+		const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
+			item,
+			x: 0,
+			y: 0,
+			z: 0,
+			yaw: 0,
+			scale: 1,
+			prop: -1
+		}));
+		set = new InstanceSet(scene, sources, catalogue, {
+			name: 'Offices',
+			lazy: true,
+			// Indoors, where the sun never reaches (#1650).
+			shadow: 'interior-only',
+			look,
+			parent: null,
+			// Twice the detail reach (#1861): the far side of a room is furnished as the pilot looks.
+			reach: officeDrawReach,
+			slack: OFFICE_SLACK,
+			// Scorched in a wreck (#531): only where a building can be hurt.
+			// ...and in a house with no power (#2892), whose lamps are dead bulbs.
+			...(wrecked || day ? { charrable: () => true } : {}),
+			day
+		});
+		if (wrecked || day) set.setCharrer((p) => p.char ?? 0);
+		// The White Dragon's paper lanterns (#1318): swung by the city's shakes, as the street's (#1056).
+		// Each swings from the ceiling over it, its cord with it, in a tall room.
+		const hung = inside.dragon ? hungOf(shopFitOf(inside, 0)) : [];
+		if (hung.length) {
+			const index = new Map<Placement, number>();
+			hung.forEach((h, i) => {
+				index.set(h.lantern, i);
+				if (h.cord) index.set(h.cord, i);
 			});
-			if (wrecked || day) set.setCharrer((p) => p.char ?? 0);
-			// The White Dragon's paper lanterns (#1318): swung by the city's shakes, as the street's (#1056).
-			// Each swings from the ceiling over it, its cord with it, in a tall room.
-			const hung = inside.dragon ? hungOf(shopFitOf(inside, 0)) : [];
-			if (hung.length) {
-				const index = new Map<Placement, number>();
-				hung.forEach((h, i) => {
-					index.set(h.lantern, i);
-					if (h.cord) index.set(h.cord, i);
-				});
-				swing = new LanternSwing(
-					hung.map((h) => h.lantern),
-					inside.seed,
-					pickLanterns(globalThis.location?.search ?? '', prefersReducedMotion())
-				);
-				const s = swing;
-				letGo = roomLanterns.adopt(s);
-				set.setPoser((p, out, at) => {
-					const i = index.get(p);
-					if (i === undefined || !s.swinging().has(i)) return false;
-					const h = hung[i]!;
-					const [tx, tz] = s.tilt(i);
-					// The cord's own length is its scale: a metre unscaled.
-					swungMatrix(out, at, p, h.hook, p === h.cord ? 1 : h.drop, tx, tz);
-					return true;
-				});
-			}
-			set.replace([]);
-			const eye = new Vector3();
-			let shown = -1;
-			const gathered = new Vector3();
-			// Neighbouring floors are furnished ahead of the eye, one a frame.
-			const ahead: number[] = [];
-			// One building's offices never stop the game (#1380): a throw drops them, logged once.
-			const frame = guardFrame(
-				`Building ${inside.id}'s offices`,
-				() => {
-					const camera = scene.activeCamera;
-					if (!camera || !set) return;
-					eye.copyFrom(camera.globalPosition);
-					set.setEye(eye);
-					const k = floorAt(inside, standing?.() ?? eye.y);
-					// Badly hurt while it is drawn (#531): every floor again, wrecked.
-					if (wrecked && wrecked() !== wreck) {
-						wreck = !wreck;
-						// The power dies with it (#1059): the TVs roll, show static and go dark.
-						if (wreck) screens?.kill(true);
-						else screens?.revive();
-						floors.clear();
-						shown = -1;
-					}
-					if (k !== shown) {
-						furnish(k);
-						shown = k;
+			swing = new LanternSwing(
+				hung.map((h) => h.lantern),
+				inside.seed,
+				pickLanterns(globalThis.location?.search ?? '', prefersReducedMotion())
+			);
+			const s = swing;
+			letGo = roomLanterns.adopt(s);
+			set.setPoser((p, out, at) => {
+				const i = index.get(p);
+				if (i === undefined || !s.swinging().has(i)) return false;
+				const h = hung[i]!;
+				const [tx, tz] = s.tilt(i);
+				// The cord's own length is its scale: a metre unscaled.
+				swungMatrix(out, at, p, h.hook, p === h.cord ? 1 : h.drop, tx, tz);
+				return true;
+			});
+		}
+		set.replace([]);
+		const eye = new Vector3();
+		let shown = -1;
+		const gathered = new Vector3();
+		// Neighbouring floors are furnished ahead of the eye, one a frame.
+		const ahead: number[] = [];
+		// One building's offices never stop the game (#1380): a throw drops them, logged once.
+		const frame = guardFrame(
+			`Building ${inside.id}'s offices`,
+			() => {
+				const camera = scene.activeCamera;
+				if (!camera || !set || held) return;
+				eye.copyFrom(camera.globalPosition);
+				set.setEye(eye);
+				const k = floorAt(inside, standing?.() ?? eye.y);
+				// Badly hurt while it is drawn (#531): every floor again, wrecked.
+				if (wrecked && wrecked() !== wreck) {
+					wreck = !wreck;
+					// The power dies with it (#1059): the TVs roll, show static and go dark.
+					if (wreck) screens?.kill(true);
+					else screens?.revive();
+					floors.clear();
+					shown = -1;
+				}
+				if (k !== shown) {
+					furnish(k);
+					shown = k;
+					show(visiblePlacements(inside, k, floorOf));
+					set.updateFixed(eye);
+					gathered.copyFrom(eye);
+					ahead.length = 0;
+					for (const j of [k + 1, k - 1, k + 2, k - 2])
+						if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
+					return;
+				}
+				if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
+					set.updateFixed(eye);
+					gathered.copyFrom(eye);
+				} else if (swing) {
+					// The lanterns written again while any swings, and once more as the last comes to rest.
+					const moving = swing.swinging().size > 0;
+					if (moving || swung) set.updateFixed(gathered, LANTERNS_ONLY);
+					swung = moving;
+				}
+				const next = ahead[0];
+				// Two floors off, out of sight through the stair hole: planned a slice at a
+				// time (#795), so a floor's plan never takes a frame. One off, at once.
+				const sliced = next !== undefined && Math.abs(next - k) > 1;
+				if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
+				if (next !== undefined) {
+					ahead.shift();
+					furnish(next);
+					// A neighbour shows through the stair hole: redraw with it.
+					if (Math.abs(next - k) === 1) {
 						show(visiblePlacements(inside, k, floorOf));
 						set.updateFixed(eye);
-						gathered.copyFrom(eye);
-						ahead.length = 0;
-						for (const j of [k + 1, k - 1, k + 2, k - 2])
-							if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
-						return;
 					}
-					if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
-						set.updateFixed(eye);
-						gathered.copyFrom(eye);
-					} else if (swing) {
-						// The lanterns written again while any swings, and once more as the last comes to rest.
-						const moving = swing.swinging().size > 0;
-						if (moving || swung) set.updateFixed(gathered, LANTERNS_ONLY);
-						swung = moving;
-					}
-					const next = ahead[0];
-					// Two floors off, out of sight through the stair hole: planned a slice at a
-					// time (#795), so a floor's plan never takes a frame. One off, at once.
-					const sliced = next !== undefined && Math.abs(next - k) > 1;
-					if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
-					if (next !== undefined) {
-						ahead.shift();
-						furnish(next);
-						// A neighbour shows through the stair hole: redraw with it.
-						if (Math.abs(next - k) === 1) {
-							show(visiblePlacements(inside, k, floorOf));
-							set.updateFixed(eye);
-						}
-					}
-				},
-				() => {
-					if (observer) scene.onBeforeRenderObservable.remove(observer);
-					observer = null;
-					set?.replace([]);
-					screens?.show([]);
 				}
-			);
-			observer = scene.onBeforeRenderObservable.add(frame);
-		})
-		.catch((error: unknown) => {
-			if (disposed) return;
-			console.warn('The office kit did not load: the building is furnished as before.', error);
-			fallback = furnishView(scene, furnishInterior(inside), look, day);
-			return fallback.ready;
-		});
+			},
+			() => {
+				if (observer) scene.onBeforeRenderObservable.remove(observer);
+				observer = null;
+				set?.replace([]);
+				screens?.show([]);
+			}
+		);
+		observer = scene.onBeforeRenderObservable.add(frame);
+	};
+	const ids = officeKits(inside);
+	const load = (id: (typeof ids)[number]) =>
+		id === 'shopfit' || id === 'rooms' || id === 'venue' || id === 'jsprops'
+			? // The shop fixtures (#1218), the flats' furniture (#1290), the shops' and
+				// lobbies' (#1313) and the White Dragon's lanterns (#1318): if they do not
+				// load, the rest is drawn without them.
+				loadKit(scene, id).catch((error: unknown): KitItems => {
+					console.warn(`The ${id} kit did not load: drawn without it.`, error);
+					return new Map();
+				})
+			: loadKit(scene, id);
+	// All in already (#3162): made there and then, so `prepare` has a set to fill.
+	const have = ids.map((id) => loadedKit(scene, id));
+	const kits = have.every((k) => k !== null)
+		? new Promise<void>((done) => {
+				start(have);
+				done();
+			})
+		: Promise.all(ids.map(load)).then((loaded) => {
+				if (!disposed) start(loaded);
+			});
+	const ready = kits.catch((error: unknown) => {
+		if (disposed) return;
+		console.warn('The office kit did not load: the building is furnished as before.', error);
+		fallback = furnishView(scene, furnishInterior(inside), look, day);
+		return fallback.ready;
+	});
 	return {
 		ready,
 		stats: () => set?.stats() ?? { drawCalls: 0, triangles: 0 },
+		*prepare() {
+			const camera = scene.activeCamera;
+			if (!set || !camera) return;
+			held = true;
+			try {
+				const k = floorAt(inside, standing?.() ?? camera.globalPosition.y);
+				for (const j of [k, k + 1, k - 1]) {
+					if (j < 0 || j >= inside.floors.length) continue;
+					while (!planOfficeWithin(inside, j, -Infinity)) yield;
+					while (!planShopFitWithin(inside, j, -Infinity)) yield;
+					furnish(j);
+					yield;
+				}
+				const list = visiblePlacements(inside, k, floorOf);
+				while (set.makeNext(list)) yield;
+			} catch {
+				// Left to the guarded frame above, which meets it again, logs it and drops the offices (#1380).
+			} finally {
+				held = false;
+			}
+		},
 		dispose() {
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);

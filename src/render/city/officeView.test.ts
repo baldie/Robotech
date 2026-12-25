@@ -7,12 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInteriors, sealedInterior } from '../../core/city/interior';
 import { macrossCity } from '../../core/city/levels';
 import { cityLayout } from '../../core/city/simCity';
-import { furnishOfficeFloor, officeKits } from '../../core/city/office';
+import { furnishOfficeFloor, officeKits, officePlanned } from '../../core/city/office';
 import { TOWN, townLayout } from '../../core/earth/town';
 import { withDepots } from '../../core/depot/depots';
 import { footCamera } from '../../core/onfoot/camera';
 import { createPilot, lookFrom, PILOT } from '../../core/onfoot/pilot';
 import { CITY_LOOK } from './looks';
+import { createInteriorSteps } from './interiorView';
+import { loadKit } from './kitView';
 import { floorAt, officeView, TOWN_KITS, visiblePlacements } from './officeView';
 
 const loader = vi.hoisted(() => ({ urls: [] as string[], fail: new Set<string>() }));
@@ -23,6 +25,11 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 		if ([...loader.fail].some((f) => url.includes(f))) throw new Error(`404 ${url}`);
 		return new AssetContainer(scene);
 	}
+}));
+
+vi.mock('../sealedModel', async (original) => ({
+	...(await original<object>()),
+	openSealedModel: async () => new Uint8Array()
 }));
 
 const floorAsked = vi.hoisted(() => ({ ks: [] as number[] }));
@@ -136,6 +143,50 @@ describe('officeView without the office kit', () => {
 		scene.render();
 		expect(floorAsked.ks[0]).toBe(1);
 		view.dispose();
+	});
+
+	it('plans the floor and its neighbours before a building shows, a slice at a time (#3162)', async () => {
+		// Its own copy: no floor of it is planned yet.
+		const fresh = createInteriors(city).interiorFor(361);
+		await Promise.all(officeKits(fresh).map((id) => loadKit(scene, id)));
+		scene.activeCamera!.position.set(0, fresh.floors[1]!.y + 1.65, 0);
+		floorAsked.ks.length = 0;
+		const steps = createInteriorSteps(scene, fresh, city.buildings[361]!, CITY_LOOK, {
+			offices: true
+		});
+		let slices = 0;
+		let planning = 0;
+		let step = steps.next();
+		for (; !step.done; step = steps.next(), slices++) {
+			const had = floorAsked.ks.length;
+			// A frame goes by between slices: it plans nothing itself.
+			scene.render();
+			expect(floorAsked.ks.length).toBe(had);
+			if (!officePlanned(fresh, 1)) planning++;
+		}
+		expect(planning).toBeGreaterThan(3);
+		expect([0, 1, 2].map((k) => officePlanned(fresh, k))).toEqual([true, true, true]);
+		expect(floorAsked.ks).toEqual([1, 2, 0]);
+		// Shown: the first frame finds it all planned.
+		scene.render();
+		expect(floorAsked.ks).toEqual([1, 2, 0]);
+		step.value.dispose();
+	});
+
+	it('lets go of the offices with a building given up on half made (#3162)', async () => {
+		const fresh = createInteriors(city).interiorFor(361);
+		await Promise.all(officeKits(fresh).map((id) => loadKit(scene, id)));
+		scene.activeCamera!.position.set(0, fresh.floors[1]!.y + 1.65, 0);
+		const watching = scene.onBeforeRenderObservable.observers.length;
+		const steps = createInteriorSteps(scene, fresh, city.buildings[361]!, CITY_LOOK, {
+			offices: true
+		});
+		while (!officePlanned(fresh, 1)) expect(steps.next().done).toBe(false);
+		expect(scene.onBeforeRenderObservable.observers.length).toBe(watching + 1);
+		steps.return(undefined as never);
+		// Babylon takes an observer off on the next task.
+		await new Promise((r) => setTimeout(r));
+		expect(scene.onBeforeRenderObservable.observers.length).toBe(watching);
 	});
 
 	it('draws nothing for a sealed building, wrecked, and asks for no floor (#1380)', async () => {
