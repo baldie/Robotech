@@ -17,9 +17,9 @@ const show = (
 });
 
 export default {
-	'scout-front': show('stand', '-175:1.35:1,6,0,-4', 'The Invid Scout (#3119) from the front'),
-	'scout-side': show('stand', '-175:1.35:1,6,90,-4', 'The Invid Scout (#3119) from its side'),
-	'scout-back': show('stand', '-175:1.35:1,6,180,-8', 'The Invid Scout (#3119) from behind'),
+	'scout-front': show('stand', '-175:1.35:1,6,90,-4', 'The Invid Scout (#3119) from the front'),
+	'scout-side': show('stand', '-175:1.35:1,6,0,-4', 'The Invid Scout (#3119) from its side'),
+	'scout-back': show('stand', '-175:1.35:1,6,-90,-8', 'The Invid Scout (#3119) from behind'),
 	'scout-quarter': show('stand', '-175:1.35:1,6,40,-12', 'The Invid Scout (#3119), three-quarter'),
 	'scout-reach': show('reach', '-175:1.35:1,6.5,40,-8', 'The Invid Scout reaching (#3119)'),
 	'scout-walk': show('walk,0.42', '-175:1.35:1,6,60,-6', 'The Invid Scout in a step (#3119)'),
