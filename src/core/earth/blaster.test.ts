@@ -154,7 +154,7 @@ describe('the hand blaster in the Earth town (#2896)', () => {
 	it('is one shot a press: the trigger held fires nothing', () => {
 		const held = play(begin(), 60, () => hands({ fire: () => true }));
 		expect(held.some((s) => s.blaster)).toBe(false);
-		// And none from a car, nor with the hand on the suit's radar.
+		// And none with the hand on the suit's radar.
 		const radar = hands({ shoot: () => true, foot: () => ({ ...still, radar: true }) });
 		expect(play(begin(), 30, () => radar).some((s) => s.blaster?.shot)).toBe(false);
 		expect(stepRun(begin(), press, rules).blaster?.shot).toBeDefined();

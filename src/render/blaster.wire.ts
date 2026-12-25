@@ -20,7 +20,8 @@ export const HAND_LOOK: GunLook = {
 	tracerWidth: 0.045,
 	flashRadius: 0.2,
 	flashMs: 50,
-	impactRadius: 0.28
+	impactRadius: 0.28,
+	hitRadius: 0.45
 };
 
 export interface BlasterWireDeps {

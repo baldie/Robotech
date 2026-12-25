@@ -46,6 +46,11 @@ export const BLASTER = {
 	},
 	/** Ms between two shots, however fast the button is pressed. */
 	gapMs: 220,
+	/**
+	 * What a shot takes off a foe (core/combat/damage: a battle pod or a Scout has
+	 * 6): under the gun pod's round, so ten whole charges to bring one down.
+	 */
+	damage: 0.1,
 	/** Metres: past this a round is spent. */
 	range: 80,
 	/** Metres a second its bolt flies. */
@@ -81,6 +86,8 @@ export interface BlasterShot {
 	readonly lands: 'target' | 'world' | 'none';
 	/** The intact pane it breaks. Absent: something else, or nothing. */
 	readonly pane?: string;
+	/** The foe it struck, by its place in the bodies `traceBlaster` was given. Absent: none. */
+	readonly body?: number;
 }
 
 export function createBlaster(t: BlasterTuning = BLASTER): Blaster {
@@ -134,8 +141,9 @@ function firstHit(boxes: readonly Box[], from: Vec3, dir: Vec3, max: number): nu
 
 interface Met {
 	readonly at: Vec3;
-	readonly lands: 'world' | 'none';
+	readonly lands: BlasterShot['lands'];
 	readonly pane?: string;
+	readonly body?: number;
 }
 
 /** Where a round from `from` along `dir` ends within `max` metres, through whatever windows are gone. */
@@ -144,6 +152,7 @@ function flight(
 	dir: Vec3,
 	max: number,
 	world: FootSurroundings,
+	bodies: readonly Box[],
 	crossed: readonly { readonly pane: Pane; readonly t: number; readonly open: boolean }[]
 ): Met {
 	const open = crossed.filter((c) => c.open).map((c) => c.pane);
@@ -158,6 +167,12 @@ function flight(
 			0
 		);
 		const d = firstHit(boxes, o, dir, max - gone);
+		// A foe in the way of it, before whatever is behind them.
+		const struck = firstHit(bodies, o, dir, d ?? max - gone);
+		if (struck !== null) {
+			const body = bodies.findIndex((b) => rayBox(b, o, dir, struck) === struck);
+			return { at: add(from, scale(dir, gone + struck)), lands: 'target', body };
+		}
 		if (d === null) return { at: end, lands: 'none' };
 		const t = gone + d;
 		const at = add(from, scale(dir, t));
@@ -179,7 +194,7 @@ function flight(
  * The round `pilot` fires now, through `world` and its windows, `broken` ones
  * open. Its line is the middle of the shoulder camera's view (./camera), from
  * the pilot on; the round goes from the hand to what stands there, or to
- * whatever it meets first. `side`: the hand it is in, 1 the right, -1 the left.
+ * whatever it meets first, the foes' `bodies` among it. `side`: the hand it is in, 1 the right, -1 the left.
  */
 export function traceBlaster(
 	pilot: Pilot,
@@ -187,6 +202,7 @@ export function traceBlaster(
 	world: FootSurroundings,
 	windows: PaneIndex | null,
 	broken: ReadonlySet<string> | null,
+	bodies: readonly Box[] = [],
 	side: 1 | -1 = 1,
 	t: BlasterTuning = BLASTER
 ): BlasterShot {
@@ -211,13 +227,13 @@ export function traceBlaster(
 	const near = world.near(p.x, p.z, 5, p.y - 1, p.y + tuning.height + 4);
 	const { eye } = footCamera(pilot, null, 0, tuning, near);
 	const start = add(eye, scale(dir, Math.max(0, dot(sub(head, eye), dir))));
-	const aimed = flight(start, dir, t.range, world, crossing(start, dir));
+	const aimed = flight(start, dir, t.range, world, bodies, crossing(start, dir));
 	// ...and the round's own way there from the hand, a hair past it so it lands on it.
 	const way = sub(aimed.at, hand);
 	const far = length(way);
 	if (far < 1e-3) return { from, to: aimed.at, travelMs: 0, lands: 'world' };
 	const line = scale(way, 1 / far);
 	const reach = aimed.lands === 'none' ? far : far + 0.5;
-	const { at: to, ...met } = flight(hand, line, reach, world, crossing(hand, line));
+	const { at: to, ...met } = flight(hand, line, reach, world, bodies, crossing(hand, line));
 	return { from, to, travelMs: (length(sub(to, from)) / t.speed) * 1000, ...met };
 }

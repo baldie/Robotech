@@ -324,7 +324,15 @@ import {
 } from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
-import { scoutBodiesNear, scoutHeld, stepScout, type Scout, type ScoutWorld } from './earth/scout';
+import {
+	scoutBodiesNear,
+	scoutBody,
+	scoutHeld,
+	scoutUp,
+	stepScout,
+	type Scout,
+	type ScoutWorld
+} from './earth/scout';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -8358,6 +8366,7 @@ function handShot(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			: pilot;
 	const next = { ...run, blaster, foot };
 	if (!fires && !cue) return { ...step, run: next };
+	const scouts = (run.scouts ?? []).filter(scoutUp);
 	const shot = fires
 		? code.traceBlaster(
 				pilot,
@@ -8365,13 +8374,27 @@ function handShot(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 				streetWorld(run, rules),
 				rules.windows ?? null,
 				run.broken?.length ? brokenSet(run.broken) : null,
+				scouts.map(scoutBody),
 				heldBy(run, rules) ? -1 : 1,
 				rules.blaster
 			)
 		: null;
+	// It stings (#2896), and tells whoever it struck where it came from. At this range the bolt is there at once.
+	const struck = shot?.body === undefined ? undefined : scouts[shot.body];
+	const stung = struck
+		? applyHit(
+				next,
+				{
+					victim: { kind: 'scout', id: struck.id },
+					damage: rules.blaster.damage,
+					shooter: pilot.position
+				},
+				rules
+			).run
+		: next;
 	return {
 		...step,
-		run: next,
+		run: stung,
 		blaster: {
 			...(shot ? { shot, ping: { at: pilot.position, reach: rules.blaster.ping } } : {}),
 			...(cue ? { cue } : {})
