@@ -92,28 +92,48 @@ export interface WayPlace {
 
 /** The nearest place on the way's centre line to (x, z). */
 export function locate(way: Way, x: number, z: number): WayPlace | null {
-	let best: WayPlace | null = null;
-	let bestD = Infinity;
 	const list = segments(way);
-	list.forEach((s, i) => {
+	const last = list.length - 1;
+	// Scalar, one place made at the end (#3113): a city's build asks this tens of thousands of times.
+	let best = -1;
+	let bestD = Infinity;
+	for (let i = 0; i <= last; i++) {
+		const s = list[i]!;
 		const dx = x - s.ax,
 			dz = z - s.az;
-		const t = dx * s.ux + dz * s.uz;
 		const across = dx * s.uz - dz * s.ux;
-		const first = i === 0,
-			last = i === list.length - 1;
-		const tc = Math.max(first ? -Infinity : 0, Math.min(last ? Infinity : s.length, t));
-		const beyond = (first && t < 0) || (last && t > s.length);
+		// Its distance is never less than this, so it is no nearer.
+		if (Math.abs(across) >= bestD) continue;
+		const t = dx * s.ux + dz * s.uz;
 		// Past an end the distance is to the end's line across, so a way's end is square.
-		const d = Math.hypot(t - Math.max(0, Math.min(s.length, t)), across);
-		const key = beyond ? d : Math.hypot(t - tc, across);
-		if (key < bestD) {
-			bestD = key;
-			best = { along: s.start + tc, across, segment: s, beyond };
+		const off = pastEnd(t, s.length, i, last)
+			? t - Math.max(0, Math.min(s.length, t))
+			: t - onPiece(t, s.length, i, last);
+		const d = Math.hypot(off, across);
+		if (d < bestD) {
+			bestD = d;
+			best = i;
 		}
-	});
-	return best;
+	}
+	const s = list[best];
+	if (!s) return null;
+	const dx = x - s.ax,
+		dz = z - s.az;
+	const t = dx * s.ux + dz * s.uz;
+	return {
+		along: s.start + onPiece(t, s.length, best, last),
+		across: dx * s.uz - dz * s.ux,
+		segment: s,
+		beyond: pastEnd(t, s.length, best, last)
+	};
 }
+
+/** Is `t` along piece `i` of a way past the way's own start or end? */
+const pastEnd = (t: number, length: number, i: number, last: number) =>
+	(i === 0 && t < 0) || (i === last && t > length);
+/** `t` kept on piece `i`, but free to run past the way's own ends. */
+const onPiece = (t: number, length: number, i: number, last: number) =>
+	Math.max(i === 0 ? -Infinity : 0, Math.min(i === last ? Infinity : length, t));
 
 /** The point `along` metres down the way, `across` out to its local +x, and the heading there. */
 export function pointAt(

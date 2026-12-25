@@ -2291,11 +2291,24 @@ export function sealedInterior(b: Building, id: number): Interior {
 	};
 }
 
+/** streetDoorsOf once per building of a layout (#3113). */
+const doorsMade = new WeakMap<CityLayout, Map<number, readonly StreetDoor[]>>();
+
 /**
  * A building's street doors (#410, #420), without building the rest of its
  * inside: only its ground floor is planned. The same doors `interiorFor` gives.
+ * Planned once per layout (#3113): the dressing, the alleys and the glass each
+ * ask for every building's as a city is built.
  */
 export function streetDoorsOf(layout: CityLayout, id: number): readonly StreetDoor[] {
+	let made = doorsMade.get(layout);
+	if (!made) doorsMade.set(layout, (made = new Map()));
+	let doors = made.get(id);
+	if (!doors) made.set(id, (doors = planStreetDoors(layout, id)));
+	return doors;
+}
+
+function planStreetDoors(layout: CityLayout, id: number): readonly StreetDoor[] {
 	const steps = interiorBuild(layout, id);
 	for (;;) {
 		const r = steps.next();

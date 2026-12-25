@@ -40,13 +40,12 @@ export interface CoplanarOptions {
 	readonly pad?: number;
 }
 
+type V3 = readonly [number, number, number];
+
+/** One triangle's unit normal and corners, as `overlapArea` takes them. */
 interface Tri {
-	readonly i: number;
-	readonly n: [number, number, number];
-	readonly d: number;
-	readonly p: [number, number, number][];
-	readonly lo: [number, number, number];
-	readonly hi: [number, number, number];
+	readonly n: V3;
+	readonly p: readonly V3[];
 }
 
 /**
@@ -59,91 +58,124 @@ export function coplanarOverlaps(
 	indices: ArrayLike<number>,
 	{ gap = FIGHT_GAP, minArea = 0.01, limit = 50, pad = gap }: CoplanarOptions = {}
 ): Overlap[] {
-	const buckets = new Map<string, Tri[]>();
-	const tris: Tri[] = [];
+	// Flat arrays, nothing allocated a triangle or a pair (#3113): a kit's every floor
+	// face comes through here as the city loads, a tenth of its build when each was objects.
+	const count = Math.floor(indices.length / 3);
+	const corners = new Float64Array(count * 9);
+	const normals = new Float64Array(count * 3);
+	const lo = new Float64Array(count * 3);
+	const hi = new Float64Array(count * 3);
+	const buckets = new Map<number, number[]>();
 	// Wide buckets: n · p carries the normal's rounding times the distance from the origin.
 	const step = 0.25;
-	for (let t = 0; t < indices.length; t += 3) {
-		const p = [0, 1, 2].map((k) => {
-			const v = indices[t + k]! * 3;
-			return [positions[v]!, positions[v + 1]!, positions[v + 2]!] as [number, number, number];
-		});
-		const [a, b, c] = p as [
-			[number, number, number],
-			[number, number, number],
-			[number, number, number]
-		];
-		const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-		const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-		const n: [number, number, number] = [
-			u[1]! * w[2]! - u[2]! * w[1]!,
-			u[2]! * w[0]! - u[0]! * w[2]!,
-			u[0]! * w[1]! - u[1]! * w[0]!
-		];
-		const len = Math.hypot(...n);
+	for (let t = 0; t < count; t++) {
+		const at = t * 9;
+		for (let k = 0; k < 3; k++) {
+			const v = indices[t * 3 + k]! * 3;
+			for (let c = 0; c < 3; c++) corners[at + k * 3 + c] = positions[v + c]!;
+		}
+		const ax = corners[at]!,
+			ay = corners[at + 1]!,
+			az = corners[at + 2]!;
+		const ux = corners[at + 3]! - ax,
+			uy = corners[at + 4]! - ay,
+			uz = corners[at + 5]! - az;
+		const wx = corners[at + 6]! - ax,
+			wy = corners[at + 7]! - ay,
+			wz = corners[at + 8]! - az;
+		let nx = uy * wz - uz * wy,
+			ny = uz * wx - ux * wz,
+			nz = ux * wy - uy * wx;
+		const len = Math.hypot(nx, ny, nz);
 		// Twice the area: skip degenerate triangles.
 		if (len < 2e-4) continue;
-		n[0] /= len;
-		n[1] /= len;
-		n[2] /= len;
-		const d = n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
-		const lo: [number, number, number] = [0, 1, 2].map((k) => Math.min(a[k]!, b[k]!, c[k]!)) as [
-			number,
-			number,
-			number
-		];
-		const hi: [number, number, number] = [0, 1, 2].map((k) => Math.max(a[k]!, b[k]!, c[k]!)) as [
-			number,
-			number,
-			number
-		];
-		const tri: Tri = { i: t / 3, n, d, p, lo, hi };
-		tris.push(tri);
-		const key = `${n.map((x) => Math.round(x * 200)).join(',')}|${Math.floor(d / step)}`;
-		let list = buckets.get(key);
-		if (!list) buckets.set(key, (list = []));
-		list.push(tri);
+		nx /= len;
+		ny /= len;
+		nz /= len;
+		normals[t * 3] = nx;
+		normals[t * 3 + 1] = ny;
+		normals[t * 3 + 2] = nz;
+		for (let c = 0; c < 3; c++) {
+			lo[t * 3 + c] = Math.min(corners[at + c]!, corners[at + 3 + c]!, corners[at + 6 + c]!);
+			hi[t * 3 + c] = Math.max(corners[at + c]!, corners[at + 3 + c]!, corners[at + 6 + c]!);
+		}
+		const key = bucketOf(nx, ny, nz, Math.floor((nx * ax + ny * ay + nz * az) / step));
+		const list = buckets.get(key);
+		if (list) list.push(t);
+		else buckets.set(key, [t]);
 	}
+	const corner = (t: number, k: number): V3 => [
+		corners[t * 9 + k * 3]!,
+		corners[t * 9 + k * 3 + 1]!,
+		corners[t * 9 + k * 3 + 2]!
+	];
+	const triOf = (t: number): Tri => ({
+		n: [normals[t * 3]!, normals[t * 3 + 1]!, normals[t * 3 + 2]!],
+		p: [corner(t, 0), corner(t, 1), corner(t, 2)]
+	});
 	const out: Overlap[] = [];
-	const seen = new Set<string>();
+	const seen = new Set<number>();
 	for (const [key, list] of buckets) {
 		// This bucket and the next plane up, so a pair astride a bucket edge is still met.
-		const [nk, dk] = key.split('|') as [string, string];
-		const up = buckets.get(`${nk}|${Number(dk) + 1}`) ?? [];
-		const all = [...list, ...up];
-		all.sort((x, y) => x.lo[0] - y.lo[0]);
+		const up = buckets.get(key + 1);
+		if (!up && list.length < 2) continue;
+		const all = up ? [...list, ...up] : [...list];
+		all.sort((x, y) => lo[x * 3]! - lo[y * 3]!);
 		for (let i = 0; i < all.length; i++) {
 			const x = all[i]!;
+			const x3 = x * 3;
+			const reach = hi[x3]! + pad;
+			const nx = normals[x3]!,
+				ny = normals[x3 + 1]!,
+				nz = normals[x3 + 2]!;
+			const ax = corners[x * 9]!,
+				ay = corners[x * 9 + 1]!,
+				az = corners[x * 9 + 2]!;
 			for (let j = i + 1; j < all.length; j++) {
 				const y = all[j]!;
-				if (y.lo[0] > x.hi[0] + pad) break;
-				if (y.lo[1] > x.hi[1] + pad || x.lo[1] > y.hi[1] + pad) continue;
-				if (y.lo[2] > x.hi[2] + pad || x.lo[2] > y.hi[2] + pad) continue;
-				if (x.n[0] * y.n[0] + x.n[1] * y.n[1] + x.n[2] * y.n[2] < 0.9999) continue;
+				const y3 = y * 3;
+				if (lo[y3]! > reach) break;
+				if (lo[y3 + 1]! > hi[x3 + 1]! + pad || lo[x3 + 1]! > hi[y3 + 1]! + pad) continue;
+				if (lo[y3 + 2]! > hi[x3 + 2]! + pad || lo[x3 + 2]! > hi[y3 + 2]! + pad) continue;
+				if (nx * normals[y3]! + ny * normals[y3 + 1]! + nz * normals[y3 + 2]! < 0.9999) continue;
 				// Each of y's corners off x's plane, measured from x's own corner: n · p is
 				// a kilometre or more out here, and its rounding alone would be centimetres.
-				const a = x.p[0]!;
-				const off = y.p.map((q) => dot(x.n, [q[0] - a[0], q[1] - a[1], q[2] - a[2]]));
-				if (off.some((o) => Math.abs(o) > gap)) continue;
-				const pair = x.i < y.i ? `${x.i}:${y.i}` : `${y.i}:${x.i}`;
+				let apart = 0;
+				for (let q = y * 9; q < y * 9 + 9; q += 3) {
+					const off =
+						nx * (corners[q]! - ax) + ny * (corners[q + 1]! - ay) + nz * (corners[q + 2]! - az);
+					apart = Math.max(apart, Math.abs(off));
+				}
+				if (apart > gap) continue;
+				const pair = x < y ? x * count + y : y * count + x;
 				if (seen.has(pair)) continue;
 				seen.add(pair);
-				const area = overlapArea(x, y);
+				const a = triOf(x);
+				const area = overlapArea(a, triOf(y));
 				if (area < minArea) continue;
 				out.push({
-					a: x.i,
-					b: y.i,
-					normal: x.n,
-					offset: x.d,
+					a: x,
+					b: y,
+					normal: a.n,
+					offset: nx * ax + ny * ay + nz * az,
 					area,
-					at: x.p[0]!,
-					apart: Math.max(...off.map(Math.abs))
+					at: a.p[0]!,
+					apart
 				});
 				if (out.length >= limit) return out;
 			}
 		}
 	}
 	return out;
+}
+
+/** Planes to a normal's bucket: enough for 131 km either side of the origin. */
+const PLANES = 2 ** 20;
+
+/** A bucket's number: its normal to a two-hundredth, then its plane, so the next plane up is the next number. */
+function bucketOf(nx: number, ny: number, nz: number, plane: number): number {
+	const n = (x: number) => Math.round(x * 200) + 200;
+	return ((n(nx) * 401 + n(ny)) * 401 + n(nz)) * PLANES + plane + PLANES / 2;
 }
 
 /** Area (m²) two coplanar triangles share: both projected on the plane, one clipped by the other. */
