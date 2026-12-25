@@ -1,6 +1,6 @@
 {
-  "changed_at": "2026-12-24T22:20:00Z",
-  "reason": "Refresh, values unchanged: 7d burn ~0.39%/h under CAP 3 (45% at 22:15Z, resets 2026-12-27T21:00Z); keep Mach 1/3, Lark 2/3, bug loop 1/2.",
+  "changed_at": "2026-12-25T19:20:00Z",
+  "reason": "Refresh, values unchanged: 7d burn ~0.41%/h under CAP 3 (55% at 19:15Z, resets 2026-12-27T21:00Z); keep Mach 1/3, Lark 2/3, bug loop 1/2.",
   "agents": {
     "mach": {
       "day_hours": 1,
