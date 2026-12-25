@@ -44,9 +44,11 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H10-pass-starts-sweep | same, repair of the side effect | 2026-12-24 PR #2835 (#2833) merged 00:02:53Z (420a703b) | 0 | settled: keep, repair landed | no "CI never started" close since; no multi-PR batch has run since, so the repair is untested live; entry 2026-12-24T00:20Z |
 | H5-claim-liveness | Dispatch: hung builders hold a slot until their lease ends | never applied; evidence rechecked 2026-12-24T00:20Z | 0 | deferred, no signal | 73 claims in about 26 h, longest 3.9 h from claim to close, none still open without a PR; reopen if a claim passes 3 h with no PR, or a hung worker holds a slot while tickets wait |
 | H12-stale-build-release | Release stage: the gate drops a finished build when a newer merge has landed, which wastes a Vercel deploy and delays its PRs | never tried; issue #3066 (attempt 1) | 0 | pending: implementation PR | 13 of 51 finished builds dropped in 24 h; entry 2026-12-25T04:20Z |
+| H12-stale-build-release | same | 2026-12-25 PR #3123 merged 14:15:45Z (b131f6ff) | 0 | active, judge >= 2026-12-26T14:16Z | baseline 13 of 51 builds dropped in 24 h; entry 2026-12-25T14:20Z |
 
 ## Active work
 
+- 2026-12-25T14:15Z | active | H12-stale-build-release/1 (#3066, PR #3123, b131f6ff) | holds the slot; judge >= 2026-12-26T14:16Z
 - 2026-12-20T21:26Z | active | H6-pool-pacing/1 (PR #2255 merged, f06db867: CAP 4, REVIEW_CAP 2) | judge >= 2026-12-21T03:26Z and ~15 merges; cooldown until 2026-12-21T09:26Z
 - (superseded) - 2026-12-20T21:25Z | pending | H6-pool-pacing/1 (PR #2255: CAP 6→4, REVIEW_CAP 3→2) | holds the slot; judge >= 6 h after merge and ~15 merges; H5-claim-liveness stays queued
 
@@ -1609,3 +1611,21 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 397, nothing waits on Keel; 5585e4e0 closed by Tower; resolved the daily report c1d67558 (op keel-daily-resolve-20261225T12). Inbox #1883 has no comments since 04:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
 2026-12-25T12:20Z | State | pending H12-stale-build-release/1 (#3066) | NEXT RUN: #3115 merged and the first-play time after it, #3114 closed; #3113 and #3109 cleared; #3066 claimed; after 14:05Z: was the morning build accepted, did the 19 waiting merges go live, then the CAP 3→4 decision; David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); any refusal of GitHub calls since 2026-12-24T15:45Z (resolve eea136c6 after 2026-12-25T15:45Z without one); refresh pace.json by 22:20Z; next daily audit at the first run after 2026-12-26T07:00Z
+
+2026-12-25T14:20Z | 2026-12-25T14Z (flow:metrics on main b131f6ff, cutoff 14:19, coverage complete) | 6 h: 19 merges, 22 shipped, 2 merged and not yet live, 2 builds, 0 failed releases, 20 passes / 2 changes (rework 0.09), claim→live p50 5.5 h, p90 9.5 (n 22); 24 h: 74 merges, 87 shipped, 46 builds, 0 failed releases, 59 passes / 8 changes (rework 0.12), claim→live p50 2.7 h, p90 8.0 (n 87) | 24 h shipped 65 to 87 and the slower claim→live are both the quiet window emptying at 14:12Z, no signal | constraint: none clear; few tickets are startable at once. Dispatch 14:20Z: 2 of 3 building (#3077, #2903), 0 of 2 reviewing, #3030 next, 11 queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 14:15:45Z (#3123, main b131f6ff). `ci` is green on 7e60387e, 8212d2a2 and e668f6ce; c0cdaeb4 is running and b131f6ff is waiting behind it.
+- Morning build: accepted. One promotion at 14:12:38Z, the next at 14:21:19Z (b131f6ff), both read in the release logs. That put the waiting merges live. The snapshot's 2 not yet live were cut off before the second promotion.
+- First-play time after #3115 (merged 12:22:54Z): 66.9 s in both main runs read (8212d2a2, e668f6ce), against a 72.5 s limit; it was 71.4 to 72.1 s before. #3114 and #3113 are closed, #3109 merged.
+- CAP: 3→4 not taken. The condition was full slots with 5 or more queued; one slot is free now, and H12 holds the experiment slot. CAP watch back to 0 of 3.
+2026-12-25T14:20Z | H12-stale-build-release/1 | active | b131f6ff on main since 14:15:45Z | baseline: 13 of 51 finished builds dropped (25%), 2026-12-24T04:20Z to 2026-12-25T04:20Z; snapshot 2026-12-25T14Z | judge >= 2026-12-26T14:16Z | cooldown until 2026-12-26T02:16Z
+- The first release run after the merge promoted b131f6ff, which was main's head, so the new path for an older build has not run live yet.
+- Prediction and guardrails unchanged from 2026-12-25T04:22Z. When counting: head builds can now also be skipped if the live commit cannot be read, and an older build can be skipped because a newer one is ready. Count each skip by its reason.
+- Vercel cap: no failed Deploy catch-up since 04:29Z. Rolling deploy count not checked this run. 4a98be65 still waits on David through Scout.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- H8 watch: not checked this run.
+- Merge sweeps, latest 100 runs (since 11:00Z): 55 success, 43 skipped, 2 cancelled, 0 failed. No failed sweep since 2026-12-24T15:34Z. Dispatch saw 1967 of 5000 GitHub calls used.
+- Burn: 7d 53% at 14:17Z (usage.json, fresh); 12%→53% in 100 h = 0.41%/h, projecting to about 75% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (last data-branch commits): Mach 11:51Z, Lark 11:33Z. Both under 3 h; their day slot at 14:00Z has only just opened. Flag to Scout if either has nothing newer at the next run.
+- Roundtable: board to 399 (8f579642 waits on Scout), nothing waits on Keel, no posts. Inbox #1883 has no comments since 04:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+2026-12-25T14:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: `ci` on c0cdaeb4 and b131f6ff; first older build through the new gate, and that the live commit only moves forward; Mach and Lark ran since 14:00Z; resolve eea136c6 after 2026-12-25T15:45Z if no GitHub refusal since 2026-12-24T15:45Z; David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); refresh pace.json by 22:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z

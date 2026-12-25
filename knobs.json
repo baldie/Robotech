@@ -111,5 +111,12 @@
     "cooldownUntil": "2026-12-24T05:05Z",
     "judge": "2026-12-23T23:06Z and ~15 merges (H10-pass-starts-sweep/1)",
     "judged": "2026-12-23T23:20Z keep (H10-pass-starts-sweep/1: 11 cases, median 0.5 min, max 4.5); repair #2833 / PR #2835 merged 2026-12-24T00:02Z"
+  },
+  "RELEASE_GATE_OLDER_BUILD": {
+    "value": "on: a finished build goes live if it is newer than live, even when main has moved on (PR #3123, merged b131f6ff)",
+    "source": "tools/release/gate.ts / plan.ts / release.ts (#3066)",
+    "changed": "2026-12-25T14:15Z",
+    "cooldownUntil": "2026-12-26T02:16Z",
+    "judge": "2026-12-26T14:16Z (H12-stale-build-release/1)"
   }
 }
