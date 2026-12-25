@@ -55,7 +55,9 @@ export const DUNES = {
 	/** None nearer the town than this (m, `outwards`), nor over the ground's edge. */
 	from: 268,
 	/** ...nor any part of one further out: the storm's heart (./storm) stands on flat sand. */
-	to: 730
+	to: 730,
+	/** Past this (m, `outwards`) every other square has none: the sand goes on a long way, and its triangles are counted. */
+	sparse: 440
 } as const;
 
 /** An old foundation's top (m): under the pilot's step-up. */
@@ -275,6 +277,7 @@ export function townLand(
 			const { x: rx, z: rz } = reachOf(dune.box);
 			const [far, half] = [outwards(at.x, at.z), dune.box.half.x];
 			if (far < DUNES.from + half || far > DUNES.to - half) continue;
+			if (far > DUNES.sparse && Math.round((x + z - ground.x0 - ground.z0) / every) % 2) continue;
 			if (at.x - rx < ground.x0 || at.x + rx > ground.x1) continue;
 			if (at.z - rz < ground.z0 || at.z + rz > ground.z1) continue;
 			out.push(dune);
