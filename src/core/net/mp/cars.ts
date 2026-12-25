@@ -33,7 +33,15 @@ import type { CarSeat, Drive, MovedCar, ParkedCar } from '../../drive';
 import type { RunAct } from '../acts';
 import type { RemotePlayer } from './client';
 import { createPoseTrack, type PoseTrack } from './interp';
-import type { CarDown, CarRide, CarUp, Pose, SeatId, SharedCar } from './messages';
+import {
+	drawnFaded,
+	type CarDown,
+	type CarRide,
+	type CarUp,
+	type Pose,
+	type SeatId,
+	type SharedCar
+} from './messages';
 
 /** What of a page's run and rules its cars are read from. */
 export interface CarWorld {
@@ -672,11 +680,22 @@ export function drawnCars(
  * themselves (`drawnFaded`), and this page's own pilot is not in it (`own`).
  */
 export function fadedCars(
-	_remotes: readonly RemotePlayer[],
-	_own: OwnCar | null,
-	_stock: readonly ParkedCar[]
+	remotes: readonly RemotePlayer[],
+	own: OwnCar | null,
+	stock: readonly ParkedCar[]
 ): ReadonlySet<number> {
-	return new Set();
+	const faded = new Set<number>();
+	if (!remotes.some((r) => r.pose.car && drawnFaded(r))) return faded;
+	const { ids } = namesOf(stock);
+	const here = new Set<number | undefined>(own ? [own.id] : []);
+	for (const r of remotes) {
+		const id = r.pose.car && ids.get(r.pose.car.key);
+		if (id === undefined) continue;
+		if (drawnFaded(r)) faded.add(id);
+		else here.add(id);
+	}
+	for (const id of faded) if (here.has(id)) faded.delete(id);
+	return faded;
 }
 
 /** The car this page's own pilot sits in, where it is drawn this frame (#2490). */

@@ -9,6 +9,8 @@
 // baked slot its kit tints (core/city/slots).
 // A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black; a
 // street lamp takes -1 in it once its power is cut (#1055): its lit parts go dull.
+// Between -0.5 and 0 it is how much of the instance draws (#3049): 0.35 of a
+// stalled teammate's car, or of what they hold, for -0.35.
 // A car's lamps (paint -1, core/city/carPaint paintTags) blink amber while
 // its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
 // See-through glass (#1081, GLASS): shaded as any part, then drawn at
@@ -96,6 +98,8 @@ void main() {
 #endif
 #ifdef CHAR
 	vChar = burnt;
+	// A stalled teammate's car: this much of it, by the same screen door.
+	if (burnt < 0.0 && burnt > -0.5) vFade.x = min(vFade.x, -burnt);
 	vLocal = position;
 	vLocalN = normal;
 #endif

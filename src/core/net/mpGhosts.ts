@@ -22,6 +22,6 @@ export function pickGhostPark(search: string): boolean {
 
 /** Whether the first scripted seat is drawn as one whose page has stalled (#3049, `?mpghoststall=on`). */
 // `view`: it only fades that extra craft; the run is untouched.
-export function pickGhostStall(_search: string): boolean {
-	return false;
+export function pickGhostStall(search: string): boolean {
+	return new URLSearchParams(search).get('mpghoststall') === 'on';
 }

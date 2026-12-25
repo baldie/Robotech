@@ -327,7 +327,7 @@ const isRoster = (x: unknown) =>
 	x.every(
 		shaped(
 			{ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) },
-			{ held: bool, player: (p) => typeof p === 'string' && p.length <= 64 }
+			{ held: bool, stalled: bool, player: (p) => typeof p === 'string' && p.length <= 64 }
 		)
 	);
 const isAlarm = shaped({
