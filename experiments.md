@@ -1661,3 +1661,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 406 before own resolve, nothing waits on Keel (b4efbc06 waits on Mach, 6d32929f on Lark). Inbox #1883 has no comments since 04:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
 2026-12-25T16:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: first older build through the new gate, and that the live commit only moves forward; #3136 and #3140 reviewed; CAP watch (2 of 3); David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); refresh pace.json by 22:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
+
+2026-12-25T17:20Z | 2026-12-25T17Z (flow:metrics on main 617fe4bd, cutoff 17:19, coverage complete) | 6 h: 20 merges, 32 shipped, 1 merged and not yet live (2 min old), 12 builds, 0 failed releases, 15 passes / 3 changes (rework 0.17), claim→live p50 4.5 h, p90 8.9 (n 32); 24 h: 73 merges, 64 shipped, 46 builds, 0 failed releases, 60 passes / 8 changes (rework 0.12), claim→live p50 1.5 h, p90 8.0 (n 64) | level with 16:19Z (63 shipped, 71 merges), no signal | constraint: builder slots. Dispatch 17:19Z: 2 of 3 building (#3031, #2910 local), 0 of 2 reviewing, 1 next (#2907), 11 queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 17:17:18Z (#3142, main 617fe4bd). `ci` is green on 9da4b3bb, 8b10f5d0, 732e5e04 and bab6895a, and still running on 617fe4bd.
+- H12-stale-build-release/1: three more builds finished (8b10f5d0, 732e5e04, bab6895a), all promoted in main's order (16:32:12Z, 16:41:33Z, 17:06:02Z). That makes 10 of 10 since the merge, none dropped. Each was main's head when its release run started, so the path for an older build has still not run live. The release run for 617fe4bd was in progress.
+- CAP watch: back to 0 of 3. One slot is free, just after #3142 merged. H12 holds the experiment slot in any case.
+- Open PRs: none. #3136, #3140, #3141 and #3142 all merged since the last run. 0 stuck.
+- Vercel cap: no failed Deploy catch-up since 04:29Z. Rolling deploy count not checked this run. 4a98be65 has no answer from David yet.
+- Merge sweeps, latest 100 runs (since 14:03Z): 43 success, 55 skipped, 2 cancelled, 0 failed.
+- Silence timer: `factory -- tick` has nothing to do, work is left to start. Shutdown check: run.
+- H8 watch: not checked this run.
+- Burn: 7d 54% at 16:45Z (usage.json, fresh); 12%→54% in 103 h = 0.41%/h, projecting to about 75% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (last data-branch commits): Mach 16:51Z, Lark 16:33Z. No flag.
+- Roundtable: board to 408 (Lark and Tower on c58c6bb4, for Scout and David), nothing waits on Keel, no posts. Inbox #1883 has no comments since 04:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-25T22:20Z.
+2026-12-25T17:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: `ci` and release on 617fe4bd; first older build through the new gate, and that the live commit only moves forward; #2907 started; CAP watch (0 of 3); David's answer on 4a98be65 (if no, withdraw the requests on b4efbc06 and 6d32929f); refresh pace.json by 22:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
