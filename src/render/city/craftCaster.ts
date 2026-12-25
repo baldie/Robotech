@@ -20,7 +20,14 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { takeBakeTurn, uploadVertices } from '../bakeTurns';
 import { shadowOnly } from '../casters';
-import { applyBounds, isKeptLive, isLegPart, placeUnder, POSE_SETTLE_FRAMES } from '../craftPose';
+import {
+	applyBounds,
+	isKeptLive,
+	isLegPart,
+	placeUnder,
+	POSE_SETTLE_FRAMES,
+	splitWings
+} from '../craftPose';
 import { joinIndices, ownVertices } from '../craftVertices';
 import { WORLD_GROUP } from '../groups';
 
@@ -284,7 +291,29 @@ export function createCityCraftCaster(
 		const caster = createCityCraftCaster(scene, root, rest, material, ready, onBake, settleFrames);
 		return { meshes: () => [...caster.meshes(), ...live], dispose: () => caster.dispose() };
 	}
-	const selected = all;
+	// Each wing that can sweep casts merged on its own hinge (#3021): it turns whole.
+	const { rest: selected, wings } = splitWings(all);
+	if (root && wings.size) {
+		const casters = [
+			createCityCraftCaster(scene, root, selected, material, ready, onBake, settleFrames),
+			...[...wings].map(([hinge, parts]) =>
+				createBucketCaster(
+					scene,
+					hinge,
+					'City shadow craft wing stand-in',
+					parts,
+					material,
+					ready,
+					onBake,
+					settleFrames
+				)
+			)
+		];
+		return {
+			meshes: () => casters.flatMap((c) => c.meshes()),
+			dispose: () => casters.forEach((c) => c.dispose())
+		};
+	}
 	if (!root || selected.length < 2) {
 		return {
 			meshes: () => selected,

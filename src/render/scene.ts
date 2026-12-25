@@ -72,7 +72,7 @@ import { createReticleView, markCraft, type ReticleView } from './reticle';
 import { hasStencil } from './stencil';
 import { createGearView, type DrawnGear, type GearView } from './gear';
 import { pickHeadLook, type HeadLook, type HeadTurn } from './headLook';
-import { keepHeadLive, keepNoseLegLive, keepNozzlesLive, keepWingsLive } from './craftPose';
+import { keepHeadLive, keepNoseLegLive, keepNozzlesLive, letWingsSweep } from './craftPose';
 import { pickCatapultCrouch } from './catapultCrouch';
 import {
 	createFeetView,
@@ -567,7 +567,7 @@ export async function createScene(
 		meshes[0]!.parent = aircraftHeading;
 		setCraftMeshes(scene, meshes, aircraftHeading);
 		if (headLook) keepHeadLive(meshes);
-		if (wingSweep) keepWingsLive(meshes);
+		if (wingSweep) letWingsSweep(meshes);
 		if (catapultCrouch) keepNoseLegLive(meshes);
 		if (feetSteer) keepNozzlesLive(meshes);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).

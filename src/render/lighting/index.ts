@@ -9,7 +9,7 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { isKeptLive, isLegPart } from '../craftPose';
+import { isKeptLive, isLegPart, splitWings } from '../craftPose';
 import { bakeCube } from '../cube';
 import { cascadesSampled } from './cascadeCull';
 import { createCasterStandIn, type CasterStandIn } from './standIn';
@@ -191,14 +191,18 @@ export function createLighting(
 		},
 		standIn(meshes, root, splitLegs = true) {
 			heroStandIn?.dispose();
-			const body = meshes.filter((m) => !isKeptLive(m) && (!splitLegs || !isLegPart(m, root)));
-			const legs = splitLegs ? meshes.filter((m) => isLegPart(m, root)) : [];
+			// Each wing that can sweep casts by a stand-in of its own, hung on its hinge (#3021).
+			const { rest, wings } = splitWings(meshes);
+			const body = rest.filter((m) => !isKeptLive(m) && (!splitLegs || !isLegPart(m, root)));
+			const legs = splitLegs ? rest.filter((m) => isLegPart(m, root)) : [];
 			const bodyHeld = addStandIn(body, root);
 			const legsHeld = legs.length >= 2 ? addStandIn(legs, root) : null;
+			const wingsHeld = [...wings].map(([hinge, parts]) => addStandIn(parts, hinge));
 			heroStandIn = {
 				dispose() {
 					bodyHeld.dispose();
 					legsHeld?.dispose();
+					for (const held of wingsHeld) held.dispose();
 				}
 			};
 		},

@@ -15,6 +15,11 @@
  * settled bucket bakes a few parts a frame (bakeTurns.ts, #2703), and stands in
  * once the last is in.
  *
+ * Wings that can sweep (#3021) go last in each mesh, watched apart: while they
+ * turn, the mesh draws only up to them and they draw live, and once they hold
+ * still, at either end, only their own vertices are baked again. A wing has one
+ * part a material, so a merge of its own would save no draws here.
+ *
  * Left live: blended parts (drawn back to front), parts with a skeleton,
  * morphs or instances, and a material's only part in its bucket.
  */
@@ -34,6 +39,7 @@ import {
 	POSE_SETTLE_FRAMES,
 	shows,
 	watchPose,
+	wingHinge,
 	type PoseWatch
 } from './craftPose';
 import { joinIndices, ownVertices } from './craftVertices';
@@ -61,36 +67,55 @@ interface Part {
 
 interface Group {
 	readonly mesh: Mesh;
+	/** Its parts, those on a sweeping wing last (#3021). */
 	readonly parts: Part[];
+	/** How many of them are not on a sweeping wing, and their indices: what draws while the wings turn. */
+	readonly fixed: number;
+	readonly fixedIndices: number;
+	readonly indices: number;
+	/** What the last bake of each section covers. */
+	readonly box: Record<'body' | 'wings', Box>;
 	readonly kinds: string[];
 	readonly out: Map<string, Float32Array>;
 	/** Bytes a vertex takes over all its kinds. */
 	readonly vertexBytes: number;
 }
 
-/** How far a bucket's bake has got (#2703). */
+interface Box {
+	readonly min: [number, number, number];
+	readonly max: [number, number, number];
+}
+
+/** How far a section's bake has got (#2703). */
 interface Progress {
 	/** The pose it bakes; a pose that moved on starts it over. */
 	version: number;
 	group: number;
 	part: number;
-	/** The group's bounds so far, and where its hidden parts collapse to. */
-	readonly min: [number, number, number];
-	readonly max: [number, number, number];
+	/** Where the group's hidden parts collapse to. */
 	readonly anchor: [number, number, number];
 }
 
-interface Bucket {
-	readonly groups: Group[];
+/** The parts of a bucket that hold a pose together: all but the sweeping wings, or those (#3021). */
+interface Section {
+	readonly of: 'body' | 'wings';
 	readonly merged: Mesh[];
 	readonly pose: PoseWatch;
 	baked: number;
 	readonly progress: Progress;
+}
+
+interface Bucket {
+	readonly groups: Group[];
+	readonly body: Section;
+	readonly wings: Section | null;
 	standing: boolean;
+	/** Whether it stands in for its sweeping wings too: only while they hold still. */
+	wingsIn: boolean;
 }
 
 export interface CraftSnapshot {
-	/** Whether every bucket of the snapshot stands in for its parts this frame. */
+	/** Whether every bucket of the snapshot stands in for its parts this frame, but for wings that are turning (#3021). */
 	readonly standing: boolean;
 	/** The snapshot's meshes (for the debug and the tests). */
 	readonly meshes: readonly Mesh[];
@@ -103,6 +128,13 @@ export interface CraftSnapshot {
 	 */
 	retire(): void;
 	dispose(): void;
+}
+
+const emptyBox = (): Box => ({ min: [0, 0, 0], max: [0, 0, 0] });
+
+/** The parts of `g` in a section: the sweeping wings' are its last (#3021). */
+function partsOf(g: Group, of: Section['of']): readonly Part[] {
+	return of === 'body' ? g.parts.slice(0, g.fixed) : g.parts.slice(g.fixed);
 }
 
 function mergeable(mesh: AbstractMesh): mesh is Mesh {
@@ -166,6 +198,7 @@ export function createCraftSnapshot(
 	const allGroups: Group[] = [];
 	for (const { limb, list } of byKey.values()) {
 		if (list.length < 2) continue;
+		list.sort((a, b) => Number(!!wingHinge(a)) - Number(!!wingHinge(b)));
 		const first = list[0]!;
 		const kinds = first.getVerticesDataKinds();
 		const parts: Part[] = [];
@@ -207,7 +240,20 @@ export function createCraftSnapshot(
 		let floats = 0;
 		for (const buffer of out.values()) floats += buffer.length / vertices;
 		const vertexBytes = floats * Float32Array.BYTES_PER_ELEMENT;
-		const group: Group = { mesh, parts, kinds, out, vertexBytes };
+		const still = parts.filter((p) => !wingHinge(p.mesh));
+		const indicesOf = (of: readonly Part[]) =>
+			of.reduce((n, p) => n + p.mesh.getIndices()!.length, 0);
+		const group: Group = {
+			mesh,
+			parts,
+			fixed: still.length,
+			fixedIndices: indicesOf(still),
+			indices: indicesOf(parts),
+			box: { body: emptyBox(), wings: emptyBox() },
+			kinds,
+			out,
+			vertexBytes
+		};
 		byLimb[limb].push(group);
 		allGroups.push(group);
 	}
@@ -224,21 +270,23 @@ export function createCraftSnapshot(
 	for (const limb of ['body', 'leg'] as const) {
 		const groups = byLimb[limb];
 		if (!groups.length) continue;
-		const merged = groups.flatMap((g) => g.parts.map((p) => p.mesh));
+		const section = (of: Section['of']): Section => {
+			const merged = groups.flatMap((g) => partsOf(g, of).map((p) => p.mesh));
+			return {
+				of,
+				merged,
+				pose: watchPose(scene, pivot, merged),
+				baked: -1,
+				progress: { version: -1, group: 0, part: 0, anchor: [0, 0, 0] }
+			};
+		};
+		const sweeps = groups.some((g) => g.fixed < g.parts.length);
 		buckets.push({
 			groups,
-			merged,
-			pose: watchPose(scene, pivot, merged),
-			baked: -1,
-			progress: {
-				version: -1,
-				group: 0,
-				part: 0,
-				min: [0, 0, 0],
-				max: [0, 0, 0],
-				anchor: [0, 0, 0]
-			},
-			standing: false
+			body: section('body'),
+			wings: sweeps ? section('wings') : null,
+			standing: false,
+			wingsIn: false
 		});
 	}
 	// A part part-faded draws blended: the snapshot cannot stand in for it.
@@ -247,12 +295,12 @@ export function createCraftSnapshot(
 	const normal = new Matrix();
 
 	/** Clears the group's bounds and finds where its hidden parts collapse to: its first shown vertex. */
-	const startGroup = (g: Group, at: Progress) => {
+	const startGroup = (g: Group, of: Section['of'], at: Progress) => {
 		at.part = 0;
-		at.min.fill(Infinity);
-		at.max.fill(-Infinity);
+		g.box[of].min.fill(Infinity);
+		g.box[of].max.fill(-Infinity);
 		at.anchor.fill(0);
-		for (const p of g.parts) {
+		for (const p of partsOf(g, of)) {
 			if (!shows(p.mesh)) continue;
 			const src = p.data.get(VertexBuffer.PositionKind)!;
 			if (!src.length) continue;
@@ -268,8 +316,7 @@ export function createCraftSnapshot(
 		}
 	};
 
-	const bakePart = (g: Group, p: Part, at: Progress) => {
-		const { min, max } = at;
+	const bakePart = (g: Group, p: Part, { min, max }: Box, at: Progress) => {
 		placeUnder(p.mesh, root, place);
 		const m = place.m;
 		const on = shows(p.mesh);
@@ -341,67 +388,72 @@ export function createCraftSnapshot(
 		}
 	};
 
-	/** Bakes the parts this frame's turn allows; true once the whole bucket is in. */
-	const bakeSome = (bucket: Bucket): boolean => {
-		const at = bucket.progress;
-		if (at.version !== bucket.pose.version) {
-			at.version = bucket.pose.version;
+	/** Bakes the parts this frame's turn allows; true once the whole section is in. */
+	const bakeSome = (groups: readonly Group[], section: Section): boolean => {
+		const { of, pose, progress: at } = section;
+		if (at.version !== pose.version) {
+			at.version = pose.version;
 			at.group = 0;
-			startGroup(bucket.groups[0]!, at);
+			startGroup(groups[0]!, of, at);
 		}
-		while (at.group < bucket.groups.length) {
-			const g = bucket.groups[at.group]!;
+		while (at.group < groups.length) {
+			const g = groups[at.group]!;
+			const parts = partsOf(g, of);
 			const first = at.part;
-			while (at.part < g.parts.length) {
-				const p = g.parts[at.part]!;
+			while (at.part < parts.length) {
+				const p = parts[at.part]!;
 				if (!takeBakeTurn(scene, p.count * g.vertexBytes)) break;
-				bakePart(g, p, at);
+				bakePart(g, p, g.box[of], at);
 				at.part++;
 			}
 			if (at.part > first) {
-				const last = g.parts[at.part - 1]!;
-				const from = g.parts[first]!.offset;
+				const last = parts[at.part - 1]!;
+				const from = parts[first]!.offset;
 				for (const k of g.kinds)
 					uploadVertices(g.mesh, k, g.out.get(k)!, from, last.offset + last.count);
 			}
-			if (at.part < g.parts.length) return false;
-			applyBounds(g.mesh, ...at.min, ...at.max);
+			if (at.part < parts.length) return false;
 			at.group++;
-			if (at.group < bucket.groups.length) startGroup(bucket.groups[at.group]!, at);
+			if (at.group < groups.length) startGroup(groups[at.group]!, of, at);
 		}
+		section.baked = pose.version;
 		return true;
 	};
 
 	let stood = false;
-	const showBucket = (bucket: Bucket, on: boolean) => {
-		if (on === bucket.standing) return;
+	const showBucket = (bucket: Bucket, on: boolean, wingsIn = false) => {
+		if (on === bucket.standing && wingsIn === bucket.wingsIn) return;
 		bucket.standing = on;
+		bucket.wingsIn = wingsIn;
 		if (on) stood = true;
 		for (const g of bucket.groups) {
-			g.mesh.setEnabled(on);
-			for (const p of g.parts) p.mesh.layerMask = on ? HIDDEN_FROM_CAMERAS : p.layerMask;
+			g.mesh.setEnabled(on && (wingsIn || g.fixed > 0));
+			g.parts.forEach((p, i) => {
+				p.mesh.layerMask = on && (wingsIn || i < g.fixed) ? HIDDEN_FROM_CAMERAS : p.layerMask;
+			});
+			if (!on) continue;
+			// The wings' triangles are the last: drawn only while they are in (#3021).
+			for (const sub of g.mesh.subMeshes) sub.indexCount = wingsIn ? g.indices : g.fixedIndices;
+			const { body, wings } = g.box;
+			const low = (k: 0 | 1 | 2) => (wingsIn ? Math.min(body.min[k], wings.min[k]) : body.min[k]);
+			const high = (k: 0 | 1 | 2) => (wingsIn ? Math.max(body.max[k], wings.max[k]) : body.max[k]);
+			applyBounds(g.mesh, low(0), low(1), low(2), high(0), high(1), high(2));
 		}
+	};
+	/** Whether a section's parts have settled and are all baked as they are; bakes what this frame allows. */
+	const settled = (groups: readonly Group[], section: Section): boolean => {
+		const { pose, merged } = section;
+		if (pose.held < settleFrames || !pose.placeable || merged.some(fading)) return false;
+		return section.baked === pose.version || bakeSome(groups, section);
 	};
 
 	// After each bucket watch's own observer: it has looked at this frame's pose.
 	const observer = scene.onBeforeRenderObservable.add(() => {
 		for (const bucket of buckets) {
-			if (bucket.pose.held < settleFrames || !bucket.pose.placeable || bucket.merged.some(fading)) {
-				showBucket(bucket, false);
-				continue;
-			}
-			if (bucket.baked !== bucket.pose.version) {
-				if (!bakeSome(bucket)) {
-					showBucket(bucket, false);
-					continue;
-				}
-				bucket.baked = bucket.pose.version;
-			}
+			const { groups, body, wings } = bucket;
 			// Not until every snapshot mesh in the bucket can draw: a frame without the craft is wrong.
-			showBucket(
-				bucket,
-				bucket.groups.every((g) => g.mesh.isReady(true))
-			);
+			const on = settled(groups, body) && groups.every((g) => g.mesh.isReady(true));
+			showBucket(bucket, on, on && !!wings && settled(groups, wings));
 		}
 	});
 	let retired = false;
@@ -411,7 +463,8 @@ export function createCraftSnapshot(
 		scene.onBeforeRenderObservable.remove(observer);
 		for (const bucket of buckets) {
 			showBucket(bucket, false);
-			bucket.pose.dispose();
+			bucket.body.pose.dispose();
+			bucket.wings?.pose.dispose();
 		}
 		for (const g of allGroups) {
 			craftStandIns(scene).delete(g.mesh);
