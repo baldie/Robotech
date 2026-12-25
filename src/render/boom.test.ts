@@ -6,7 +6,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { BOOM, boomPuffs, createBooms, startBoom } from '../core/boom/boom';
+import { BOOM, boomPuffs, clearBooms, createBooms, startBoom } from '../core/boom/boom';
 import { NEAR_FADE, createBoomView, nearFade } from './boom';
 import { WORLD_GROUP } from './groups';
 
@@ -54,6 +54,22 @@ it('draws its puffs far to near, so the cels lay over each other the right way r
 		Math.hypot(pos[k * 12]! - eye.x, pos[k * 12 + 1]! - eye.y, pos[k * 12 + 2]! - eye.z);
 	expect(view.drawn).toBeGreaterThan(10);
 	for (let k = 1; k < view.drawn; k++) expect(dist(k)).toBeLessThanOrEqual(dist(k - 1) + 1e-3);
+});
+
+it('shows no puff of a cleared boom when the next one goes up after a retry (#3103)', () => {
+	const booms = createBooms(BOOM);
+	const view = createBoomView(scene, booms);
+	startBoom(booms, { x: 1000, y: 0, z: 0 }, 0);
+	view.frame(700, eye);
+	clearBooms(booms);
+	view.frame(701, eye);
+	startBoom(booms, { x: 0, y: 0, z: 0 }, 701);
+	view.frame(900, eye);
+	const params = view.mesh.getVerticesData('params')!;
+	const colors = view.mesh.getVerticesData(VertexBuffer.ColorKind)!;
+	for (let k = view.drawn; k < params.length / 16; k++) {
+		expect(params[k * 16]! > 0 && colors[k * 16 + 3]! > 0).toBe(false);
+	}
 });
 
 it('never draws more than its pool, however many booms go up', () => {
