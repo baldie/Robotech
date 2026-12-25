@@ -344,6 +344,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { Garages } from './earth/garage';
 import type { StormCode, StormTurn } from './earth/storm';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
@@ -597,6 +598,8 @@ export interface RunRules {
 		readonly spots: readonly CellSpot[];
 		readonly seed: (draw: number) => number;
 	} | null;
+	/** The Earth town's garages (#2902). Absent or null: none. */
+	readonly garages?: object | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
 	/**
@@ -1368,6 +1371,8 @@ export interface Run {
 	 * shopfronts, and the protoculture out on the rubble. Absent: all whole.
 	 */
 	readonly ruins?: Ruined;
+	/** The Earth town's garages (#2902, earth/garage): spares left, and those open. Absent without their rules. */
+	readonly garages?: Garages;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */

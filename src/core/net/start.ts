@@ -96,6 +96,8 @@ export type StartStage =
 			readonly hurt?: 'one' | 'last';
 			readonly ahead?: number;
 	  }
+	/** `?shotgarage=on` (#2902): the Earth town's Cyclone about to blow where it stands, so a garage opens. */
+	| { readonly kind: 'garage' }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -285,6 +287,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			const seated = seatInCar(r, rules, stage.dying, stage.hurt);
 			return stage.ahead !== undefined ? parkAcross(seated, rules, stage.ahead) : seated;
 		}
+		case 'garage':
+			return r;
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
