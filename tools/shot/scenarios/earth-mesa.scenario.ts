@@ -23,32 +23,6 @@ export default {
 		query: `${EARTH}&at=yard&shotpilot=-664:0:-655:31`,
 		frame: 30
 	},
-	'earth-mouth': {
-		about: "Out of the dark (#2905): the town's mouth from inside the tunnel",
-		query: `${EARTH}&at=mouth&scout=off`,
-		frame: 30
-	},
-	'earth-mouth-ride': {
-		about: 'The first view of the town (#2905), riding out of the tunnel',
-		query: `${EARTH}&at=mouth&scout=off&shotdrive=whole`,
-		steps: [{ frame: 5, down: ['KeyW'] }],
-		frame: 150
-	},
-	'earth-mouth-phone': {
-		about: 'The first view of the town (#2905) on a phone held sideways',
-		query: `${EARTH}&at=mouth&scout=off&shotdrive=whole`,
-		steps: [{ frame: 5, down: ['KeyW'] }],
-		frame: 150,
-		device: 'phone-landscape'
-	},
-	'earth-rocks': {
-		about: 'The rocks shutting the way in behind the player (#2905)',
-		query: `${EARTH}&at=mouth&scout=off&shotdrive=whole`,
-		steps: [{ frame: 5, down: ['KeyW'] }],
-		frame: 112,
-		frameMs: 48,
-		camera: '-699:3:0,30,250,-8'
-	},
 	'earth-mesa': {
 		about: 'The mesa from the town side, shut, with the storm behind it (#2905)',
 		query: `${EARTH}&shotpilot=-560:0:-70:290`,

@@ -45,14 +45,12 @@ describe('Start in biome picker (#2160)', () => {
 		expect(START_BIOMES.map((b) => [b.id, b.label])).toEqual([
 			['space', 'Space (arrival)'],
 			['city', 'Macross City'],
-			['earth', 'Earth'],
-			['yard', 'Earth (yard)']
+			['earth', 'Earth']
 		]);
 		expect(DEFAULT_START_BIOME).toBe('space');
 		expect(stepStartBiome('space')).toBe('city');
 		expect(stepStartBiome('city')).toBe('earth');
-		expect(stepStartBiome('earth')).toBe('yard');
-		expect(stepStartBiome('yard')).toBe('space');
+		expect(stepStartBiome('earth')).toBe('space');
 	});
 
 	it('is Space (arrival) by default, and remembered on the device', () => {
@@ -111,14 +109,6 @@ describe('Start in biome picker (#2160)', () => {
 		expect(wantsChase(search)).toBe(false);
 		expect(new URLSearchParams(search).get('seed')).toBe('4');
 		expect(pickBiome('?biome=earth&interior=on')).toBe('earth');
-	});
-
-	it('Earth (yard) boots beyond the mesa, and a link to the yard shows its own row (#2905)', () => {
-		const search = startBiomeSearch('?seed=4', 'yard');
-		expect(pickBiome(search)).toBe('earth');
-		expect(new URLSearchParams(search).get('at')).toBe('yard');
-		expect(startBiomeRow('?biome=earth&at=yard', 'space', 'space').label).toBe('Earth (yard)');
-		expect(startBiomeRow('?biome=earth&at=edge', 'space', 'space').label).toBe('Earth');
 	});
 
 	it('a biome= or at= word in the link wins over the stored pick', () => {

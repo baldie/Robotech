@@ -264,7 +264,9 @@ export function createMesaView(
 			mat.setVector3('eye', eyeAt);
 			const there = atYard(eye.x, eye.z);
 			for (const m of yard) if (m.isEnabled() !== there) m.setEnabled(there);
-			const since = run && run.shutAt !== null ? clock - run.shutAt : 0;
+			// A run that keeps no way in finds it as its solids lie: shut.
+			const shutAt = run ? run.shutAt : -Infinity;
+			const since = shutAt === null ? 0 : clock - shutAt;
 			falls.forEach((b, k) => (rocks[k]!.position.y = boulderUp(b, since)));
 		},
 		dispose() {

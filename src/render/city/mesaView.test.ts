@@ -42,4 +42,13 @@ describe('the mesa, drawn (#2905)', () => {
 		view.dispose();
 		expect(createMesaView(scene, undefined, look)).toBeNull();
 	});
+
+	it('has the rocks down, as their solids are, for a run that keeps no way in', () => {
+		const view = createMesaView(new Scene(new NullEngine()), { yard: false }, look)!;
+		view.frame(undefined, 0, { ...fromMesa('town', 40, 0), y: 2 });
+		const rocks = view.meshes.filter((m) => m.name.startsWith('Mesa rock'));
+		expect(rocks.length).toBeGreaterThan(0);
+		for (const m of rocks) expect(m.position.y).toBe(0);
+		view.dispose();
+	});
 });

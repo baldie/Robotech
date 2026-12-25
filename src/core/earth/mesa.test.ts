@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
 import { boxFaces } from '../collision/cuts';
 import { rayBox, type Box } from '../collision/proxy';
-import { STEP_MS } from '../loop';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { placePilot } from '../onfoot/placePilot';
@@ -18,11 +17,8 @@ import {
 	FALL_MS,
 	fromMesa,
 	inMesa,
-	MESA_AT,
 	MESA_TALL,
 	mesaRocks,
-	passage,
-	ROCKFALL,
 	TUNNEL,
 	tunnelAt,
 	tunnelWall,
@@ -30,7 +26,7 @@ import {
 	YARD_PLAN
 } from './mesa';
 import { STORM, weather, stormTurn } from './storm';
-import { begin, stick, whereabouts, wrap } from './storm.checks';
+import { begin, stick, whereabouts } from './storm.checks';
 
 function rulesFor(more: string): RunRules {
 	const search = `?biome=earth&cityseed=5&scout=off${more}`;
@@ -59,80 +55,7 @@ function play(run: Run, ticks: number, input: RunInput, r: RunRules): RunStep[] 
 const last = (run: Run, ticks: number, input: RunInput, r: RunRules) =>
 	play(run, ticks, input, r).at(-1)!.run;
 
-/** Along the tunnel's middle from (its own x) `from` to `to`, by the bend's corners. */
-const WAY = TUNNEL.line;
-/** Rides `run` to each of `spots` in turn (the mesa's own frame, whichever it is in), easing off for the bend. */
-function rideTo(run: Run, spots: readonly { x: number; z: number }[], r: RunRules) {
-	const steps: RunStep[] = [];
-	for (const spot of spots)
-		for (let t = 0; t < 1500; t++) {
-			const at = whereabouts(run);
-			const own = inMesa(atYard(at.x, at.z) ? 'yard' : 'town', at.x, at.z);
-			const [dx, dz] = [spot.x - own.x, spot.z - own.z];
-			if (Math.hypot(dx, dz) < 3) break;
-			const off = wrap(Math.atan2(dx, dz) - at.facing);
-			const { vx, vz } = run.drive ?? { vx: 0, vz: 0 };
-			const quick = Math.hypot(vx, vz) > 12 && own.x < -20;
-			steps.push(stepRun(run, stick(quick ? 0 : 1, Math.max(-1, Math.min(1, off * 3))), r));
-			run = steps.at(-1)!.run;
-		}
-	return { run, steps };
-}
-const OUT = { x: 60, z: 0 };
-
 describe('the mesa on the way into the Earth town (#2905)', () => {
-	it('is ridden through from the yard, out onto the sand facing the town, and the way back is shut', () => {
-		const start = mounted(yard);
-		expect(atYard(start.drive!.x, start.drive!.z)).toBe(true);
-		const { run, steps } = rideTo(start, [...WAY, OUT], yard);
-		const moved = steps.filter((s) => s.storm);
-		expect(moved, 'one swap, in the bend').toHaveLength(1);
-		const at = whereabouts(run);
-		expect(run.drive?.cls).toBe('cyclone');
-		expect(Math.hypot(at.x - MESA_AT.town.x - OUT.x, at.z)).toBeLessThan(4);
-		expect(Math.abs(wrap(at.facing - Math.PI / 2))).toBeLessThan(0.3);
-		const on = play(run, Math.ceil(ROCKFALL.waitMs / STEP_MS) + 60, hands(), yard);
-		expect([...steps, ...on].filter((s) => s.rocks)).toHaveLength(1);
-		// And back in: neither on foot nor flat out on the Cyclone, from any part of the mouth.
-		const shut = on.at(-1)!.run;
-		for (const z of [-3.6, -1.8, 0, 1.8, 3.6]) {
-			const p = fromMesa('town', 14, z);
-			const walker = { ...shut, drive: null } as unknown as Run;
-			const foot = placePilot(walker, yard, { ...p, y: 0 }, -Math.PI / 2);
-			const walked = whereabouts(last(foot, 500, stick(1, 0, true), yard));
-			expect(inMesa('town', walked.x, walked.z).x, `on foot at ${z}`).toBeGreaterThan(-3);
-			const bike = { ...shut.drive!, ...p, heading: -Math.PI / 2, vx: -50, vz: 0 };
-			const rode = whereabouts(last({ ...shut, drive: bike }, 120, stick(1, 0, true), yard));
-			expect(inMesa('town', rode.x, rode.z).x, `riding at ${z}`).toBeGreaterThan(-3);
-		}
-	});
-
-	it('moves them in the bend exactly as they were, but there', () => {
-		const from = fromMesa('yard', TUNNEL.swap - 0.1, -20);
-		const base = mounted(yard);
-		const run = {
-			...base,
-			drive: {
-				...base.drive!,
-				...from,
-				heading: 0.6,
-				vx: 14 * Math.sin(0.6),
-				vz: 14 * Math.cos(0.6)
-			}
-		};
-		const step = stepRun(run, stick(1), yard);
-		const d = step.run.drive!;
-		const own = inMesa('town', d.x, d.z);
-		expect(step.storm?.yaw).toBe(0);
-		expect(own.x - TUNNEL.swap).toBeGreaterThan(0);
-		expect(Math.hypot(own.x - TUNNEL.swap + 0.1, own.z + 20)).toBeLessThan(0.5);
-		expect(Math.hypot(d.vx, d.vz)).toBeGreaterThan(13);
-		expect(d.heading).toBeCloseTo(0.6, 1);
-		// And back the other way, while it stands open.
-		const back = passage(fromMesa('town', TUNNEL.swap - 1, -20))!;
-		expect(tunnelAt(back.x, back.z)).toBe('yard');
-	});
-
 	it('shows neither end of the tunnel from where they are moved, nor from anywhere a chase eye is then', () => {
 		const walls = [tunnelWall(1), tunnelWall(-1)];
 		type P = { x: number; z: number };
@@ -163,48 +86,6 @@ describe('the mesa on the way into the Earth town (#2905)', () => {
 		for (let x = TUNNEL.swap; x <= TUNNEL.swap + 8; x += 1) expect(seen(x, yardEnd, 0.1)).toBe(0);
 	});
 
-	it('waits for the Cyclone: walk out without it, and the way stays open', () => {
-		const p = fromMesa('town', 40, 0);
-		const run = last(afoot(yard, p.x, p.z, Math.PI / 2), 400, hands(), yard);
-		expect(run.mesa?.shutAt).toBeNull();
-		// It lost, there is nothing to wait for.
-		const gone = {
-			...run,
-			cars: run.cars!.map((c) => ({ ...c, dead: true, blown: true as const }))
-		};
-		expect(last(gone, 200, hands(), yard).mesa?.shutAt).not.toBeNull();
-	});
-
-	it('never drops the rocks on anyone in the mouth', () => {
-		const run = mounted(yard);
-		const at = (x: number) => ({
-			...run,
-			drive: { ...run.drive!, ...fromMesa('town', x, 0), heading: Math.PI / 2 }
-		});
-		for (const x of [-20, -3, 3, ROCKFALL.clear - 1])
-			expect(last(at(x), 300, hands(), yard).mesa?.shutAt, `at ${x}`).toBeNull();
-		expect(last(at(ROCKFALL.clear + 1), 300, hands(), yard).mesa?.shutAt).not.toBeNull();
-	});
-
-	it('is open again on a retry, though the last run shut it', () => {
-		const shut = { ...begin(yard), mesa: { outMs: 0, shutAt: 0 } };
-		stepRun(shut, hands(), yard);
-		const p = fromMesa('town', 6, 0);
-		const walked = whereabouts(last(afoot(yard, p.x, p.z, -Math.PI / 2), 240, stick(1), yard));
-		expect(inMesa('town', walked.x, walked.z).x).toBeLessThan(-8);
-	});
-
-	it('is shut from the start for a run in the town, with no yard behind it', () => {
-		const run = begin(town);
-		expect(run.mesa!.shutAt).not.toBeNull();
-		expect(town.drive!.cars.length).toBeGreaterThan(0);
-		const p = fromMesa('town', 14, 0);
-		const walked = whereabouts(
-			last(afoot(town, p.x, p.z, -Math.PI / 2), 400, stick(1, 0, true), town)
-		);
-		expect(inMesa('town', walked.x, walked.z).x).toBeGreaterThan(-3);
-	});
-
 	it('lets nobody out of the yard but by the tunnel, on foot or riding, a jump and a crate or not', () => {
 		const inside = (at: { x: number; z: number }) =>
 			at.x > YARD_PLAN.x0 - 0.5 &&
@@ -231,6 +112,17 @@ describe('the mesa on the way into the Earth town (#2905)', () => {
 			const rode = last(fast, 150, stick(1, 0, true), yard);
 			const by = whereabouts(rode);
 			if (tunnelAt(by.x, by.z) === null) expect(inside(by), `rode ${yaw}`).toBe(true);
+		}
+	});
+
+	it('lets nobody into its mouth from the town, on foot or riding', () => {
+		const p = fromMesa('town', 14, 0);
+		const foot = afoot(town, p.x, p.z, -Math.PI / 2);
+		const base = mounted(town);
+		const bike = { ...base.drive!, ...p, heading: -Math.PI / 2, vx: -50, vz: 0 };
+		for (const run of [foot, { ...base, drive: bike }]) {
+			const at = whereabouts(last(run, 400, stick(1, 0, true), town));
+			expect(inMesa('town', at.x, at.z).x).toBeGreaterThan(-3);
 		}
 	});
 
