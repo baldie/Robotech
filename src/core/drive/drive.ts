@@ -32,12 +32,13 @@ import {
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
+import { CYCLONE_HANDLING } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
 
 export { parkCar, withMoved } from './left';
 
-/** The three ways a car drives (core/city/kits RIVER_CARS's shapes). */
-export type CarClass = 'car' | 'sedan' | 'van';
+/** The ways a car drives: the kits' three shapes (core/city/kits RIVER_CARS), and the Cyclone (drive/cyclone). */
+export type CarClass = 'car' | 'sedan' | 'van' | 'cyclone';
 
 /** One car's handling. Speeds m/s, rates per second. */
 export interface CarHandling {
@@ -69,6 +70,12 @@ export interface CarHandling {
 	 * heavier gives way less, so a van shoves a small car further than the reverse.
 	 */
 	readonly mass: number;
+	/**
+	 * Ridden, not sat in (#2894, the Cyclone): one saddle, two wheels in line,
+	 * nothing round the rider to take a hit for them. What it takes to destroy
+	 * it is #2902's: until then nothing hurts it. Absent: a car.
+	 */
+	readonly bike?: true;
 }
 
 /**
@@ -178,7 +185,8 @@ export const DRIVE: DriveTuning = {
 			health: 7,
 			lean: { roll: 0.04, pitch: 0.016, rate: 3.5 },
 			mass: 2.4
-		}
+		},
+		cyclone: CYCLONE_HANDLING
 	},
 	kerb: 0.45,
 	crash: 9,
@@ -204,7 +212,8 @@ export const DRIVE: DriveTuning = {
 /** A car the city parks, as the rules hold it: plain data, by id. */
 export interface ParkedCar {
 	readonly id: number;
-	readonly item: ItemRef;
+	/** The kit item it is drawn as. Absent: none, the Cyclone's stand-in (#2894, render/city/cycloneView). */
+	readonly item?: ItemRef;
 	readonly cls: CarClass;
 	readonly x: number;
 	readonly y: number;

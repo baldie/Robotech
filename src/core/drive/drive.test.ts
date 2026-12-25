@@ -282,7 +282,7 @@ describe('drivable cars (#810)', () => {
 	});
 
 	it('tops out 20% faster in every class and retains the roof car’s 25% advantage (#2199)', () => {
-		const expected = { car: 24, sedan: 21.6, van: 16.8 } as const;
+		const expected = { car: 24, sedan: 21.6, van: 16.8, cyclone: 34 } as const;
 		const longRoad: FootSurroundings = {
 			near: () => [box({ x: 0, y: -1, z: 0 }, { x: 4000, y: 1, z: 4000 })]
 		};
