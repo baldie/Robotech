@@ -33,10 +33,10 @@ const at = (phase: Parameters<typeof crouchAngle>[0], ms: number, calm = false) 
 const launch = (calm: boolean) => Array.from({ length: 1000 }, (_, ms) => at('launch', ms, calm));
 
 describe('the crouch before the catapult (#2980)', () => {
-	it('is off unless asked for', () => {
-		expect(pickCatapultCrouch('')).toBe(false);
-		expect(pickCatapultCrouch('?crouch=off')).toBe(false);
+	it('ships standard, with ?crouch=off the kill switch', () => {
+		expect(pickCatapultCrouch('')).toBe(true);
 		expect(pickCatapultCrouch('?crouch=on')).toBe(true);
+		expect(pickCatapultCrouch('?crouch=off')).toBe(false);
 	});
 
 	it('is level at the title, early in the deck move and in flight', () => {

@@ -2,23 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS } from '../experiments';
 import { pickChatDemo, pickMpChat } from './mpChat';
 
-describe('the mpchat switch (#2239, spec section 10)', () => {
-	it('is in Experimental as "Multiplayer: chat", off by default', () => {
-		const exp = EXPERIMENTS.find((e) => e.param === 'mpchat');
-		expect(exp, 'an mpchat entry').toBeDefined();
-		expect(exp?.label).toBe('Multiplayer: chat');
-		expect(exp?.issue).toBe(2239);
-		expect(exp?.options[0]).toEqual({ value: null, label: 'Off' });
-		expect(exp?.options.some((o) => o.value === 'on')).toBe(true);
-		// The world list it used to stack on ships for everyone now (#2258): no switch to name.
-		expect(exp?.about).not.toMatch(/Needs Multiplayer/i);
+describe('multiplayer chat, standard (#2239, #3020)', () => {
+	it('is on in a world with no word, and mpchat=off is the kill switch', () => {
+		expect(pickMpChat('')).toBe(true);
+		expect(pickMpChat('?mpworld=on')).toBe(true);
+		expect(pickMpChat('?mpchat=on')).toBe(true);
+		expect(pickMpChat('?mpchat=off')).toBe(false);
+		expect(pickMpChat('?mpchat=OFF')).toBe(false);
 	});
 
-	it('is on with mpchat=on alone, now the world list is on for everyone (#2258)', () => {
-		expect(pickMpChat('')).toBe(false);
-		expect(pickMpChat('?mpchat=off')).toBe(false);
-		expect(pickMpChat('?mpchat=on')).toBe(true);
-		expect(pickMpChat('?mpchat=ON')).toBe(true);
+	it('is no longer in Experimental', () => {
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('mpchat');
 	});
 });
 

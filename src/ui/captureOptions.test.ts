@@ -89,6 +89,15 @@ describe('the options a capture ran with (#2817)', () => {
 	});
 });
 
+describe('the switches of decided toggles (#3020)', () => {
+	it('still names each kill switch in the link, off the Experimental list', () => {
+		const link = '?mpchat=off&crouch=off&feetsteer=off&meterbg=black';
+		expect(line({ link, registry: EXPERIMENTS })).toBe(
+			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black'
+		);
+	});
+});
+
 describe('what must never reach a public paste (#2817)', () => {
 	const PHRASE = 'open-sesame';
 	const SERVERS = [

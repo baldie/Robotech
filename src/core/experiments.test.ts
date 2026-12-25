@@ -401,6 +401,13 @@ describe('stored experiments', () => {
 		expect(experimentSearch('', { gunfx: 'clean' }, EXPERIMENTS)).toBe('');
 		expect(EXPERIMENTS.some((e) => e.param === 'gunfx')).toBe(false);
 	});
+	it('ignores a stored Chat, Catapult crouch, Meter background or Feet steer pick: standard now (#3020)', () => {
+		const old = { mpchat: 'on', crouch: 'on', meterbg: 'invisible', feetsteer: 'on' };
+		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
+		for (const param of Object.keys(old))
+			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
+	});
 	it("ignores a stored Minmei's cassette switch: standard now (#623)", () => {
 		const old = { cassette: 'on' };
 		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
