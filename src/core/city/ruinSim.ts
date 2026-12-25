@@ -67,6 +67,7 @@ import { ruinPickups, scatterPickups } from './ruinContents';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint, type ShotRuin } from './ruinPose';
 import type { CitySim } from './simCity';
 import type { InteriorStream } from './stream';
+import { roofOrGroundUnder } from './surface';
 
 /** The buildings this run (#2425): plain data by building id, serialisable. */
 export interface Ruined {
@@ -241,6 +242,7 @@ export class RuinSim {
 			if (kind === 'fall') run = buildingDownAt(run, rules, building, this.shapeOf(building).box);
 			else if (kind === 'settle') this.scatter(building, run, rules);
 		this.place();
+		run = this.beaconDown(run);
 		const ruined = this.state;
 		if (ruined !== WHOLE && ruined !== was.ruins) run = { ...run, ruins: ruined };
 		const said: RuinStep = {
@@ -249,6 +251,25 @@ export class RuinSim {
 		};
 		if (run === step.run && !events.length && !torn.length) return step;
 		return { ...step, run, ...(events.length || torn.length ? { ruins: said } : {}) };
+	}
+
+	/**
+	 * A planted beacon whose building has come down (#3078) goes with it, as any
+	 * loose thing does (#2721): down on the sinking roof, then lying on the
+	 * rubble, its strike on its way or spent. Straight down, so the strike's plan
+	 * holds. Every other beacon stays exactly where it was set down.
+	 */
+	private beaconDown(run: Run): Run {
+		const b = run.beacon;
+		if (!b?.planted || !this.ruins.fallen(b.planted.building)) return run;
+		const { at } = b.planted;
+		const y = roofOrGroundUnder(
+			this.sim.layout,
+			at,
+			(id) => this.ruins.collapseClock(id, this.now).fallT
+		);
+		if (y >= at.y) return run;
+		return { ...run, beacon: { ...b, planted: { ...b.planted, at: { ...at, y } } } };
 	}
 
 	/** A hit on the city at the step's start: on the buildings it reaches, and any shopfront. */
