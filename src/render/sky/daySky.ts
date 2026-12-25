@@ -12,7 +12,7 @@ import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { BACKDROP_GROUP } from '../groups';
+import { BACKDROP_GROUP, DAY_SKY } from '../groups';
 import { noShadow } from '../shadowPolicy';
 
 type V3 = readonly [number, number, number];
@@ -93,9 +93,6 @@ void main() {
 	float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
 	gl_FragColor = vec4(c + (n - 0.5) / 255.0, 1.0);
 }`;
-
-/** Its mesh's name: the sandstorm (./storm) closes over it. */
-export const DAY_SKY = 'day sky';
 
 /** `sun` is the unit vector toward it, `horizon` the haze's colour there. */
 export function createDaySky(scene: Scene, sun: V3, horizon: V3): Mesh {

@@ -200,7 +200,7 @@ describe('the storm (#2899)', () => {
 	});
 
 	it('is the Earth town’s alone, and `?sandstorm=off` takes it away', () => {
-		expect(rules.storm).toBe(true);
+		expect(rules.storm).toBeTruthy();
 		expect(stormRules('&sandstorm=off').storm).toBeFalsy();
 		expect(rulesOf('city', '').storm).toBeFalsy();
 	});

@@ -127,3 +127,7 @@ export const turnedDrive = (d: Drive, { x, z, yaw }: StormTurn): Drive => ({
 export function pickStorm(search: string): boolean {
 	return new URLSearchParams(search).get('sandstorm')?.trim().toLowerCase() !== 'off';
 }
+
+/** What a run needs of it, handed over with the Earth town's rules (`RunRules.storm`). */
+export const STORM_CODE = { stormTurn, stormHides, turnedPilot, turnedDrive } as const;
+export type StormCode = typeof STORM_CODE;

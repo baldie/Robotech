@@ -120,7 +120,6 @@ import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { StormView } from './render/sky/storm';
-import { pickStorm, stormDepth, stormHides, stormWind } from './core/earth/storm';
 import type { WindAudio } from './ui/windAudio';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
@@ -1092,12 +1091,11 @@ const warmCityFoes = () => {
 };
 if (city) warmCityFoes();
 /** The sandstorm round the Earth town (#2899), on the horizon from the first frame; null anywhere else. */
-const stormView: StormView | null =
-	onEarth && pickStorm(search)
-		? await import('./render/sky/storm')
-				.then(({ createStormView }) => createStormView(game.scene, isLowPower()))
-				.catch((error: unknown) => failLoad('The storm could not load. Reload to retry.', error))
-		: null;
+const stormView: StormView | null = onEarth
+	? await import('./render/sky/storm')
+			.then(({ createStormView }) => createStormView(game.scene, isLowPower(), search))
+			.catch((error: unknown) => failLoad('The storm could not load. Reload to retry.', error))
+	: null;
 // Every shader not yet compiled starts compiling under the load screen (#795).
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
@@ -6222,10 +6220,10 @@ engine.runRenderLoop(() => {
 		if (stormView) {
 			stormView.frame(drawn.eye, frozen || paused ? 0 : fxDt);
 			// The radar is lost in the thick of it (style.css).
-			const thick = stormDepth(drawn.eye.x, drawn.eye.z) > 0.5 ? 'thick' : '';
+			const thick = stormView.thick ? 'thick' : '';
 			if ((document.body.dataset['storm'] ?? '') !== thick) document.body.dataset['storm'] = thick;
 			const quiet = frozen || paused || ended !== null;
-			windFrame(quiet ? 0 : stormWind(drawn.eye.x, drawn.eye.z));
+			windFrame(quiet ? 0 : stormView.wind);
 		}
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn =
@@ -6477,7 +6475,7 @@ engine.runRenderLoop(() => {
 			at: overHead(foe.before, foe.position, 13)
 		})),
 		// ...and over the Earth town's Scout (#2895), just clear of its back, unless dust hides it (#2899).
-		...scoutMarks(run.scouts, (s) => !!rules.storm && stormHides(s.position, eyeNow)).map(
+		...scoutMarks(run.scouts, (s) => !!rules.storm?.stormHides(s.position, eyeNow)).map(
 			({ scout, glyph }) => ({
 				glyph,
 				at: overHead(scout.before.position, scout.position, 3.4)

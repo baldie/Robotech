@@ -24,12 +24,11 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { RINGS } from '../../core/earth/land';
-import { STORM } from '../../core/earth/storm';
+import { pickStorm, STORM, stormDepth, stormWind } from '../../core/earth/storm';
 import { cityLookOf } from '../city/haze';
 import { hazePluginOf } from '../city/hazePlugin';
-import { BACKDROP_GROUP, CAR_GROUP } from '../groups';
+import { BACKDROP_GROUP, CAR_GROUP, DAY_SKY } from '../groups';
 import { noShadow } from '../shadowPolicy';
-import { DAY_SKY } from './daySky';
 import { DUST, STORM_TALL, stormAir, type V3 } from './stormAir';
 
 const v3 = (c: V3) => `vec3(${c.map((n) => n.toFixed(3)).join(', ')})`;
@@ -157,6 +156,9 @@ void main() {
 export interface StormView {
 	readonly wall: Mesh | null;
 	readonly veil: Mesh | null;
+	/** Whether the eye is in the thick of it, and how hard the wind blows there, 0-1. */
+	readonly thick: boolean;
+	readonly wind: number;
 	/** Every frame, before it is drawn: the eye that draws it, and how long since the last. */
 	frame(eye: { readonly x: number; readonly z: number }, dtMs: number): void;
 }
@@ -202,7 +204,11 @@ function wallMesh(scene: Scene, arcs: number): Mesh {
 	return mesh;
 }
 
-export function createStormView(scene: Scene, lowPower: boolean): StormView {
+/** Null with `?sandstorm=off`. */
+export function createStormView(scene: Scene, lowPower: boolean): StormView;
+export function createStormView(scene: Scene, lowPower: boolean, search: string): StormView | null;
+export function createStormView(scene: Scene, lowPower: boolean, search = ''): StormView | null {
+	if (!pickStorm(search)) return null;
 	const look = cityLookOf(scene);
 	const defines = lowPower ? ['#define PLAIN', '#define BANKS 2'] : ['#define BANKS 3'];
 	const airNames = ['haze', 'hazeRange', 'dust'];
@@ -279,9 +285,16 @@ export function createStormView(scene: Scene, lowPower: boolean): StormView {
 	}
 	const skyMat = () => scene.getMeshByName(DAY_SKY)?.material as ShaderMaterial | undefined;
 
+	let [thick, wind] = [false, 0];
 	const view: StormView = {
 		wall,
 		veil,
+		get thick() {
+			return thick;
+		},
+		get wind() {
+			return wind;
+		},
 		frame(eye, dtMs) {
 			seconds += Math.min(dtMs, 250) / 1000;
 			wallMat.setFloat('clock', seconds);
@@ -289,6 +302,8 @@ export function createStormView(scene: Scene, lowPower: boolean): StormView {
 			at.set(eye.x, camera ? camera.globalPosition.y : 0, eye.z);
 			wallMat.setVector3('eye', at);
 			const now = stormAir(eye.x, eye.z, look.hazeRange);
+			thick = stormDepth(eye.x, eye.z) > 0.5;
+			wind = stormWind(eye.x, eye.z);
 			const was = inside;
 			inside = now.dust > 0;
 			// Out in the clear, and the last frame too: nothing to change.

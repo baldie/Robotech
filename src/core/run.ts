@@ -344,7 +344,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
-import { stormHides, stormTurn, turnedDrive, turnedPilot, type StormTurn } from './earth/storm';
+import type { StormCode, StormTurn } from './earth/storm';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -599,8 +599,11 @@ export interface RunRules {
 	} | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
-	/** The sandstorm that ends the world (#2899, core/earth/storm). Absent or false: none. */
-	readonly storm?: boolean;
+	/**
+	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
+	 * is, so only a run on Earth loads it. Absent or null: none.
+	 */
+	readonly storm?: StormCode | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
 	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
@@ -2323,7 +2326,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	);
 	// The Earth town's Scouts (#2895), once everything that could hurt them has.
 	// ...and the sandstorm (#2899) has turned round whoever went right into it.
-	const weathered = rules.storm ? stormed(fought) : fought;
+	const weathered = rules.storm ? stormed(fought, rules.storm) : fought;
 	const stalked = moveWorld ? scouted(weathered, rules) : weathered;
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
@@ -5492,12 +5495,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
  * foot or riding, is turned to face the town where they stand. They were there
  * a step ago too, so nothing draws them swinging round.
  */
-function stormed(step: RunStep): RunStep {
+function stormed(step: RunStep, storm: StormCode): RunStep {
 	const { foot, drive } = step.run;
 	if (!foot || step.run.death.mia) return step;
-	const turn = drive ? stormTurn(drive, drive.heading) : stormTurn(foot.position, foot.yaw);
+	const turn = drive
+		? storm.stormTurn(drive, drive.heading)
+		: storm.stormTurn(foot.position, foot.yaw);
 	if (!turn) return step;
-	const pilot = turnedPilot(foot, turn);
+	const pilot = storm.turnedPilot(foot, turn);
 	return {
 		...step,
 		storm: turn,
@@ -5505,7 +5510,7 @@ function stormed(step: RunStep): RunStep {
 			...step.run,
 			foot: pilot,
 			footBefore: pilot,
-			...(drive ? { drive: turnedDrive(drive, turn) } : {})
+			...(drive ? { drive: storm.turnedDrive(drive, turn) } : {})
 		}
 	};
 }
@@ -5522,7 +5527,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { world } = rules.scouts;
 	const went = run.scouts.map((s) => {
 		// The dust (#2899) hides the player from it as it hides it from them.
-		const lost = !!rules.storm && stormHides(s.position, quarry.position);
+		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
 		return stepScout(s, lost ? null : quarry, world, STEP_MS, rules.ruins?.fallen);
 	});
 	let next: Run = { ...run, scouts: went.map((w) => w.scout) };
