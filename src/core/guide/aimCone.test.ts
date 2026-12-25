@@ -9,7 +9,7 @@ import { rotateVector, type Vec3 } from '../math';
 import { REGULT } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
 import type { Role } from '../waves/waves';
-import { AIM_CONE, coneAt, inCone, missScale } from './aimCone';
+import { AIM_CONE, aimedOver, coneAt, inCone, missScale } from './aimCone';
 import { cityRoam } from './cityRoam';
 import type { Lead } from './lead';
 import { roamWorld, startRoam, stepRoam, type Quarry } from './roam';
@@ -171,6 +171,22 @@ describe('the cone a foe aims in (#3018)', () => {
 		const p = inCone({ x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: 5 }, eye);
 		expect(p.z).toBeCloseTo(9);
 		expect(missScale(2)).toBe(missScale(AIM_CONE.near));
+	});
+
+	it('clears a machine by the same metres across the line of fire, however steep (#3062)', () => {
+		for (const y of [-60, -30, -4, 0, 20, 40, 90])
+			for (const d of [15, 25, 40])
+				for (const share of [0.65, 1, 1.4]) {
+					const aim = aimedOver(eye, { x: 0, y: eye.y + y, z: d }, d * share, 10) - eye.y;
+					// How far the quarry lies off the line from the gun through the point aimed at.
+					const clear = Math.abs(aim * d - y * d * share) / Math.hypot(d * share, aim);
+					expect(clear).toBeCloseTo(10);
+				}
+		// One at its muzzles: nothing clears it, and the line stays a line.
+		for (const y of [-6, 0, 6]) {
+			const aim = aimedOver(eye, { x: 0, y: eye.y + y, z: 3 }, 3, 10) - eye.y;
+			expect(Math.abs(aim)).toBeLessThanOrEqual(3 * Math.tan(AIM_CONE.steep) + 1e-9);
+		}
 	});
 
 	it('leaves a line inside it alone, and keeps out of `nearest`', () => {
