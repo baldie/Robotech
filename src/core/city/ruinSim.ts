@@ -285,6 +285,7 @@ export class RuinSim {
 		// The roof the beacon stands on never takes it (#927): the player's roof is safe.
 		const roof = run.beacon?.planted?.building ?? -1;
 		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at, 1, 0, 1, roof);
+		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
 		for (const { at } of step.street?.blasts ?? [])
 			this.hit('missile', at, CAR_BLAST.knockStrength);
 	}

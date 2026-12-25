@@ -116,6 +116,8 @@ export function useChips(
 	}
 	// The beacon on a roof (#1868): a short hold from the press plants it; a tap does nothing.
 	if (offer === 'plant') return [chip('Plant beacon', 'pressHold', { fill, held })];
+	// A mine in hand (#2901), the same.
+	if (offer === 'mine') return [chip('Plant mine', 'pressHold', { fill, held })];
 	const split = SPLIT[offer];
 	if (split) {
 		const [tap, hold] = split;

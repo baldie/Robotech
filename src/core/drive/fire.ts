@@ -34,6 +34,8 @@ export interface CarBurst {
 	readonly at: Vec3;
 	readonly reach: number;
 	readonly damage: number;
+	/** What it does to the Cyclone, which most fire does not harm yet (#2902). Absent: nothing. */
+	readonly cyclone?: number;
 }
 
 /** A hit booked on a moved car (#810), landing at `due` (ms of the run's clock) at `point`. */
@@ -151,7 +153,7 @@ export function aimAtCars(
 				out.push({
 					id: m.id,
 					due: clock,
-					damage: takesHarm(car.cls) ? b.damage : 0,
+					damage: takesHarm(car.cls) ? b.damage : (b.cyclone ?? 0),
 					point: b.at
 				});
 	}

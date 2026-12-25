@@ -9,7 +9,7 @@ import { HOLDS, holdMs, holdProgress, stepHold, type Hold } from './hold';
 
 describe('the shared hold (#1764)', () => {
 	it("keeps today's times, unchanged: a table, not new tuning", () => {
-		expect(HOLDS).toEqual({ press: 350, repair: 5000, lift: 350, beacon: 350 });
+		expect(HOLDS).toEqual({ press: 350, repair: 5000, lift: 350, beacon: 350, mine: 350 });
 		expect(holdMs('repair')).toBe(5000);
 		// The lift's is Battloid to Fighter's, from the press (#1842): tied to the press threshold.
 		expect(holdMs('lift')).toBe(HOLDS.press);
