@@ -9,6 +9,7 @@ import { rotateVector, type Vec3 } from '../math';
 import { REGULT } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
 import type { Role } from '../waves/waves';
+import { AIM_CONE, coneAt, inCone, missScale } from './aimCone';
 import { cityRoam } from './cityRoam';
 import type { Lead } from './lead';
 import { roamWorld, startRoam, stepRoam, type Quarry } from './roam';
@@ -23,7 +24,10 @@ const between = (a: Vec3, b: Vec3) =>
 	Math.abs(Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)) / DEG;
 const from = (a: Vec3, b: Vec3): Vec3 => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
 
-/** A foe of `role` hunting a quarry that starts `d` m down the boulevard, over `seconds`. */
+/**
+ * A foe of `role` hunting a quarry that keeps `d` m down the boulevard from it,
+ * over `seconds`. Its rounds at a building (the boss's siege) are not counted.
+ */
 function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number, seconds = 14) {
 	const at = { x: 200, y: role === 'boss' ? 48 : REGULT.stand, z: boulevard };
 	let l: Lead = startRoam(
@@ -49,7 +53,7 @@ function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number,
 	for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
 		// Across the street and back, at up to `sway` m/s.
 		const z = boulevard + 10 * Math.sin((k * STEP_MS * sway) / 10000);
-		const position = { x: at.x - d, y: afoot ? 0 : 9, z };
+		const position = { x: l.position.x - d, y: afoot ? 0 : 9, z };
 		const quarry: Quarry = {
 			position,
 			afoot,
@@ -59,12 +63,13 @@ function hunt(role: Role, d: number, afoot: boolean, sway: number, seed: number,
 		const step = stepRoam(l, live, quarry, STEP_MS);
 		l = step.lead;
 		const pulses = step.shots.filter((s) => s.kind === 'pulse');
-		if (l.roam!.brain.action !== 'hunt' || !pulses.length) continue;
+		if (l.roam!.target >= 0 || !pulses.length) continue;
 		const facing = rotateVector(l.orientation, { x: 0, y: 0, z: 1 });
 		turned = Math.max(turned, between(facing, from(l.position, position)));
 		for (const s of pulses) {
 			rounds++;
-			wide = Math.max(wide, between(from(l.position, s.to), from(l.position, position)));
+			// From the gun: 5 m ahead of its middle, so a few degrees more up close.
+			wide = Math.max(wide, between(from(s.from, s.to), from(s.from, position)));
 			if (
 				afoot
 					? fireKillsPilot([s], [], position, DEATH)
@@ -95,10 +100,46 @@ describe('a foe faces you through its shot (#3018)', () => {
 						rounds += out.rounds;
 						misses += out.rounds - out.hits;
 						expect(out.turned).toBeLessThan(d < 40 ? 18 : 21);
-						expect(out.wide).toBeLessThan(d < 40 ? 14 : 17);
+						expect(out.wide).toBeLessThan(d < 20 ? 20 : 17);
 					}
 					expect(rounds).toBeGreaterThan(5);
 					// Still a fair fight: it misses, but for a machine too close to miss.
 					if (afoot || d >= 60) expect(misses).toBeGreaterThan(0);
 				});
+});
+
+describe('the cone a foe aims in (#3018)', () => {
+	const eye = { x: 0, y: 13, z: 0 };
+	const off = (p: Vec3) => between({ x: 0, y: 0, z: 1 }, p) * DEG;
+
+	it('narrows as the range closes, and its misses shrink with it', () => {
+		expect(coneAt(10)).toBeCloseTo(AIM_CONE.narrow);
+		expect(coneAt(60)).toBeGreaterThan(coneAt(30));
+		expect(coneAt(400)).toBeCloseTo(AIM_CONE.wide);
+		expect(missScale(15)).toBeCloseTo(0.25);
+		expect(missScale(200)).toBe(1);
+	});
+
+	it('brings in a line beside or behind the foe, on the side it was thrown to', () => {
+		for (const d of [9, 14, 40, 110])
+			for (const x of [-40, -5, 5, 40])
+				for (const z of [-20, 0, d]) {
+					const p = inCone({ x, y: 2, z }, { x: 0, y: 0, z: d }, eye);
+					expect(off(p)).toBeLessThanOrEqual(coneAt(d) + 1e-9);
+					expect(Math.sign(p.x)).toBe(Math.sign(x));
+					expect(p.z).toBeGreaterThan(0);
+					expect(p.y).toBe(2);
+				}
+	});
+
+	it('leaves a line inside it alone, and keeps out of `nearest`', () => {
+		const line = { x: 4, y: 2, z: 95 };
+		const quarry = { x: 0, y: 0, z: 100 };
+		expect(inCone(line, quarry, eye)).toBe(line);
+		for (const d of [5, 9, 14, 40]) {
+			const p = inCone({ x: 0.5, y: 0, z: d }, { x: 0, y: 0, z: d }, eye, 3.5);
+			expect(Math.hypot(p.x, p.z - d)).toBeCloseTo(3.5);
+			expect(off(p)).toBeLessThanOrEqual(coneAt(d));
+		}
+	});
 });
