@@ -77,7 +77,7 @@ export interface MpServerOptions {
 	/** Shared worlds open at once (#2434): each steps every player in it. */
 	readonly maxShared?: number;
 	/** Makes a shared world's rules from its seed; `hostedRules` unless a test says. */
-	readonly worldRules?: (seed: number) => RunRules;
+	readonly worldRules?: (seed: number, waves: boolean) => RunRules;
 }
 
 export interface MpServerStats {
@@ -167,7 +167,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			seq === 1 && options.seed !== undefined ? options.seed : Math.floor(Math.random() * 1e6);
 		let inside: RoomWorld | undefined;
 		try {
-			if (shared) inside = createRoomWorld({ rules: worldRules(seed) });
+			if (shared) inside = createRoomWorld({ rules: worldRules(seed, false) });
 		} catch (error) {
 			console.error(`${id} could not be built`, error);
 			return null;

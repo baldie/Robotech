@@ -73,6 +73,8 @@ export interface RoomWorld {
 	snap(seat: SeatId, tick: number): { readonly snap: Snapshot; readonly hash?: string } | null;
 	/** `seat`'s view of the world now. */
 	truth(seat: SeatId): View | null;
+	/** The Intruders come in it (#3030): every page is told, and builds its rules to match. */
+	readonly waves?: boolean;
 	/** Null until somebody has entered. */
 	readonly world: World | null;
 }
@@ -171,6 +173,7 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			const inside = seats.get(seat);
 			return inside && world ? viewOf(world, inside.player, rules, { still }) : null;
 		},
+		waves: false,
 		get world() {
 			return world;
 		}

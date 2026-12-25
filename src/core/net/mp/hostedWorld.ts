@@ -15,7 +15,8 @@ export const WORLD_SEARCH = '?biome=city&waves=off';
 /** How everybody starts in it: the room's word, never a page's. */
 export const WORLD_START: RunStart = { from: 'deck', speed: 0, stages: [] };
 
-export function worldData(seed: number): CityRulesData {
+/** `waves` (#3030): the Intruders come in it, for everybody (`?mpcoop=on`). */
+export function worldData(seed: number, _waves = false): CityRulesData {
 	return cityRulesData(WORLD_SEARCH, {
 		seed,
 		// One city for a phone and a desktop: the full pavement's.
@@ -32,7 +33,7 @@ export function worldData(seed: number): CityRulesData {
 const GRAPHICS = ['cityink', 'glints'] as const;
 
 /** The query a page builds the world's city from: the world's own, and the page's words in GRAPHICS. */
-export function worldCitySearch(search: string, seed: number): string {
+export function worldCitySearch(search: string, seed: number, _waves = false): string {
 	const page = new URLSearchParams(search);
 	const out = new URLSearchParams(WORLD_SEARCH);
 	out.set('cityseed', String(seed));
@@ -43,7 +44,12 @@ export function worldCitySearch(search: string, seed: number): string {
 	return `?${out}`;
 }
 
+/** The rules of a shared world, on both sides, from its city's: what waves in it change. */
+export function coopRules(rules: RunRules): RunRules {
+	return rules;
+}
+
 /** The server's rules of it. */
-export function hostedRules(seed: number, code: GuardianCode): RunRules {
-	return buildCityRules(worldData(seed), code);
+export function hostedRules(seed: number, code: GuardianCode, waves = false): RunRules {
+	return coopRules(buildCityRules(worldData(seed, waves), code));
 }

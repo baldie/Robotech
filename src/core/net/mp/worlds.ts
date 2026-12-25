@@ -234,6 +234,8 @@ export interface FetchWorldsOptions {
 	readonly timeoutMs?: number;
 	/** The shared worlds (#2434) in place of the relay's. */
 	readonly shared?: boolean;
+	/** Of the shared worlds, those the Intruders come in (#3030). */
+	readonly waves?: boolean;
 	readonly fetchImpl?: typeof fetch;
 	readonly now?: () => number;
 }

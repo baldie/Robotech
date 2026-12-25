@@ -150,6 +150,8 @@ export interface MpClient {
 	mute(id: SeatId, on: boolean): void;
 	/** The room steps one world (#2434): the page plays in it through ./sharedClient. */
 	readonly shared: boolean;
+	/** The Intruders come in that world (#3030). */
+	readonly waves: boolean;
 	/** Into the shared world (#2434), its snapshots to `end`; again by itself whenever the room seats this page anew. */
 	enter(end: WorldEnd): void;
 	/** Into it again, for a new craft after MIA. */
@@ -524,6 +526,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		get shared() {
 			return steps;
+		},
+		get waves() {
+			return false;
 		},
 		enter(to) {
 			end = to;

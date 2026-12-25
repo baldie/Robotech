@@ -9,3 +9,7 @@
 export function pickMpWorld(search: string): boolean {
 	return new URLSearchParams(search).get('mpworld')?.trim().toLowerCase() !== 'off';
 }
+
+export function pickMpCoop(_search: string): boolean {
+	return false;
+}
