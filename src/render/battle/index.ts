@@ -351,6 +351,8 @@ export interface BattleOptions {
 	readonly explosions?: boolean;
 	/** Laser volleys that appear at full length and fade (#2236, `?lasers=off` for none); on when omitted. */
 	readonly lasers?: boolean;
+	/** The 3D hulls' files are asked for only once this settles (#3101); at once when omitted. */
+	readonly hullsAfter?: Promise<unknown>;
 }
 
 /**
@@ -478,7 +480,9 @@ export function loadBattle(
 	if (!hulls.model || plan.ships.length === 0) return { hulls: Promise.resolve(false), tilt: set };
 	const lowPower = options.lowPower ?? false;
 	return {
-		hulls: loadHulls(scene, plan, hulls, lowPower, (ships) => tilt.addHulls(ships)),
+		hulls: Promise.allSettled([options.hullsAfter]).then(() =>
+			loadHulls(scene, plan, hulls, lowPower, (ships) => tilt.addHulls(ships))
+		),
 		tilt: set
 	};
 }
