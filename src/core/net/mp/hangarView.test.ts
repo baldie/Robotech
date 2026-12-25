@@ -134,8 +134,8 @@ describe('each player’s own hangar, in the relay phases (#1771)', () => {
 		const b = seat(3, craft({ ...street, y: street.y + lift }));
 		const rings = remotesOnRadar(world, [a, b]);
 		expect(rings).toEqual([
-			{ id: 2, colour: '#fff', x: h.at.x, y: h.ground, z: h.at.z },
-			{ id: 3, colour: '#fff', x: street.x, y: street.y + lift, z: street.z }
+			{ id: 2, name: 'P2', colour: '#fff', x: h.at.x, y: h.ground, z: h.at.z },
+			{ id: 3, name: 'P3', colour: '#fff', x: street.x, y: street.y + lift, z: street.z }
 		]);
 	});
 
@@ -148,7 +148,7 @@ describe('each player’s own hangar, in the relay phases (#1771)', () => {
 		const a = seat(2, pilot(floor2));
 		expect(seenRemotes(atStreet, [a])).toEqual([]);
 		expect(remotesOnRadar(world, [a])).toEqual([
-			{ id: 2, colour: '#fff', x: h2.at.x, y: h2.ground, z: h2.at.z }
+			{ id: 2, name: 'P2', colour: '#fff', x: h2.at.x, y: h2.ground, z: h2.at.z }
 		]);
 	});
 });

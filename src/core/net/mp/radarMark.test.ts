@@ -46,23 +46,28 @@ describe('where teammates sit on the scope (#1592)', () => {
 			at,
 			0,
 			[
-				{ id: 2, colour: BLUE, x: 10, y: 0, z: 50 },
-				{ id: 3, colour: RED, x: 40, y: 0, z: 20 }
+				{ id: 2, name: 'P2', colour: BLUE, x: 10, y: 0, z: 50 },
+				{ id: 3, name: 'P3', colour: RED, x: 40, y: 0, z: 20 }
 			],
 			60
 		);
 		expect(got).toHaveLength(2);
 		const [ahead, right] = got;
-		expect(ahead).toMatchObject({ id: 2, colour: BLUE, rim: false });
+		expect(ahead).toMatchObject({ id: 2, name: 'P2', colour: BLUE, rim: false });
 		expect(ahead!.right).toBeCloseTo(0);
 		expect(ahead!.ahead).toBeCloseTo(0.5);
-		expect(right).toMatchObject({ id: 3, colour: RED, rim: false });
+		expect(right).toMatchObject({ id: 3, name: 'P3', colour: RED, rim: false });
 		expect(right!.right).toBeCloseTo(0.5);
 		expect(right!.ahead).toBeCloseTo(0);
 	});
 
 	it('turns with the pilot: facing +x, a teammate at +x is straight ahead', () => {
-		const got = playersOnRadar(at, Math.PI / 2, [{ id: 2, colour: BLUE, x: 40, y: 0, z: 20 }], 60);
+		const got = playersOnRadar(
+			at,
+			Math.PI / 2,
+			[{ id: 2, name: 'P2', colour: BLUE, x: 40, y: 0, z: 20 }],
+			60
+		);
 		expect(got).toHaveLength(1);
 		const [p] = got;
 		expect(p!.right).toBeCloseTo(0);
@@ -70,11 +75,48 @@ describe('where teammates sit on the scope (#1592)', () => {
 	});
 
 	it('holds a far teammate on the edge in their direction, at any distance', () => {
-		const got = playersOnRadar(at, 0, [{ id: 2, colour: BLUE, x: 10, y: 0, z: 2020 }], 60);
+		const got = playersOnRadar(
+			at,
+			0,
+			[{ id: 2, name: 'P2', colour: BLUE, x: 10, y: 0, z: 2020 }],
+			60
+		);
 		expect(got).toHaveLength(1);
 		const [p] = got;
 		expect(p!.rim).toBe(true);
 		expect(p!.right).toBeCloseTo(0);
 		expect(p!.ahead).toBeCloseTo(1);
+	});
+});
+
+describe('a teammate on the scope brings their name (#3004)', () => {
+	it('keeps each name with its own player as several move, however they are listed', () => {
+		const at = { x: 0, z: 0 };
+		const names = ['Rick', 'Lisa', 'Max', 'Roy'];
+		// Each walks its own circle; the list's order turns every step.
+		const where = (i: number, step: number) => ({
+			x: (20 + 15 * i) * Math.cos(i + step * 0.3),
+			z: (20 + 15 * i) * Math.sin(i + step * 0.3)
+		});
+		for (let step = 0; step < 24; step++) {
+			const list = names.map((name, i) => ({
+				id: i + 1,
+				name,
+				colour: SEAT_COLOURS[i]!.hex,
+				y: 0,
+				...where(i, step)
+			}));
+			const turned = [...list.slice(step % 4), ...list.slice(0, step % 4)];
+			const got = playersOnRadar(at, 0, turned, 200);
+			expect(got).toHaveLength(4);
+			for (const [i, name] of names.entries()) {
+				const mark = got.find((m) => m.name === name);
+				expect(mark, `${name} at step ${step}`).toBeDefined();
+				const p = where(i, step);
+				expect(mark!.id).toBe(i + 1);
+				expect(mark!.right).toBeCloseTo(p.x / 200);
+				expect(mark!.ahead).toBeCloseTo(p.z / 200);
+			}
+		}
 	});
 });
