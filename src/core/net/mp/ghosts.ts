@@ -67,11 +67,13 @@ export function parkedGhosts(n: number, own: Pose): RemotePlayer[] {
 	const right = rotateVector(facing, { x: 1, y: 0, z: 0 });
 	return seats(n, (i) => {
 		const off = BESIDE * (Math.floor(i / 2) + 1) * (i % 2 ? -1 : 1);
-		return {
-			...own,
-			x: own.x + right.x * off,
-			y: own.y + right.y * off,
-			z: own.z + right.z * off
-		};
+		const beside = (at: Vec3) => ({
+			x: at.x + right.x * off,
+			y: at.y + right.y * off,
+			z: at.z + right.z * off
+		});
+		// The Veritech they left stands as far from yours (#3038).
+		const parked = own.parked && { ...own.parked, ...beside(own.parked) };
+		return { ...own, ...beside(own), ...(parked && { parked }) };
 	});
 }

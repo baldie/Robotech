@@ -108,6 +108,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(b.stance && { stance: b.stance }),
 		// What they hold (#3037): the newer pose's.
 		...(b.held && { held: b.held }),
+		// Its hull's smoke (#3038): the newer pose's.
+		...(b.smokes && { smokes: b.smokes }),
 		// What a Battloid's arms are doing (#3006), at this moment.
 		...(arms && { arms }),
 		// The car they sit in (#2489): its lean eased, its state the newer pose's.

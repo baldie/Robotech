@@ -56,7 +56,8 @@ function pose(random: Random): Pose {
 					qx: 0,
 					qy: Math.sin(h),
 					qz: 0,
-					qw: Math.cos(h)
+					qw: Math.cos(h),
+					...(chance(random, 0.3) && { smokes: true as const })
 				}
 			: null;
 	return {
@@ -74,6 +75,8 @@ function pose(random: Random): Pose {
 		qz: 0,
 		qw: Math.cos(h),
 		...(parked && { parked }),
+		// Its hull damaged (#3038), now and then.
+		...(body === 'craft' && chance(random, 0.3) && { smokes: true as const }),
 		// Something in the hand (#3037), now and then.
 		...(body === 'pilot' &&
 			chance(random, 0.4) && { held: pick(random, ['kit', 'tape', 'beacon'] as const) }),
@@ -259,8 +262,19 @@ function places(root: { value: unknown }): Node[] {
 /** Names no message has, among them the object prototype's own. */
 const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'];
 
-/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft, car and arms (#3006), a car's roll height (#2992). */
-const OPTIONAL = ['cars', 'parked', 'car', 'mid', 'arms', 'carry', 'from', 'throwMs', 'threw'];
+/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft, smoke (#3038), car and arms (#3006), a car's roll height (#2992). */
+const OPTIONAL = [
+	'cars',
+	'parked',
+	'smokes',
+	'car',
+	'mid',
+	'arms',
+	'carry',
+	'from',
+	'throwMs',
+	'threw'
+];
 const optional = (o: Record<string, unknown>): readonly string[] =>
 	o['kind'] === 'hello' ? ['seed'] : OPTIONAL;
 

@@ -29,7 +29,8 @@ export function sameParked(a: ParkedCraft | null | undefined, b: ParkedCraft | n
 		a.qx === b.qx &&
 		a.qy === b.qy &&
 		a.qz === b.qz &&
-		a.qw === b.qw
+		a.qw === b.qw &&
+		a.smokes === b.smokes
 	);
 }
 
@@ -67,7 +68,8 @@ export function packParked(k: ParkedCraft): ParkedCraft {
 		qx: tenk(k.qx),
 		qy: tenk(k.qy),
 		qz: tenk(k.qz),
-		qw: tenk(k.qw)
+		qw: tenk(k.qw),
+		...(k.smokes && { smokes: k.smokes })
 	};
 }
 

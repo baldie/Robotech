@@ -57,8 +57,10 @@ import {
 } from '../../core/net/mp/socketLink';
 import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPipe';
 import { isRoomDown } from '../../core/net/mp/wire';
+import { HULL_SMOKE, HULL_SMOKE_LOW_POWER } from '../../core/smoke/puffs';
 import type { Port } from '../../core/net/port';
 import type { Projected } from '../../ui/hud/targetMarker';
+import { isLowPower } from '../devices/phone';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
@@ -66,6 +68,7 @@ import { pickPipe } from './pipe';
 import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
 import { fetchRemoteCraft, remoteCraftCopy, type RemoteCraftModel } from './remoteCraftModel';
 import { createRemoteHeld, heldShown } from './remoteHeld';
+import { createRemoteSmoke } from './remoteSmoke';
 import { createRemotePilot, type SeatOf } from './remotePilot';
 
 /** Where the player's name is kept between visits. */
@@ -98,6 +101,13 @@ export interface BrassFall {
 	readonly eye: Vec3;
 }
 
+/** The clocks this page's own hull smokes by (#3038): puffs laid at `clock` while it is `live`, all drawn at `fxClock`. */
+export interface SmokeClock {
+	readonly clock: number;
+	readonly fxClock: number;
+	readonly live: boolean;
+}
+
 export interface MpTabs {
 	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
 	step(record: InputRecord | null, seat: SeatSource & Cars, tick: number, stock: Stock): void;
@@ -118,15 +128,19 @@ export interface MpTabs {
 	 * allows (#1771: nobody below in a hangar, and nobody at all from below).
 	 * Their tags fade by distance from `eye`, the camera (#2241). `height` is the
 	 * clearance over what this page's gear is measured from, for their landing
-	 * gear (#2501); null leaves it as modelled (`?gear=off`).
+	 * gear (#2501); null leaves it as modelled (`?gear=off`). `smoke` is what
+	 * their damaged Veritechs smoke by (#3038); without it, none does.
 	 */
 	draw(
 		nowMs: number,
 		project: (p: Vec3) => Projected,
 		sight: HangarSight,
 		eye: Vec3,
-		height: HeightOver | null
+		height: HeightOver | null,
+		smoke?: SmokeClock
 	): void;
+	/** A new run on this page: its clock may start again, so nobody's smoke is left hanging (#3038). */
+	clearSmoke(): void;
 	/**
 	 * The other players at render time `nowMs`, for the radar (#1592): where each
 	 * body is, and their colour; one below in a hangar at its lift (#1771).
@@ -426,6 +440,8 @@ export function startMpTabs(
 	const view = createRemoteSeats(makers);
 	/** What their pilots hold (#3037). */
 	const inHands = createRemoteHeld(scene);
+	/** Their damaged Veritechs' smoke (#3038), as this page's own is. */
+	const smokes = createRemoteSmoke(scene, isLowPower() ? HULL_SMOKE_LOW_POWER : HULL_SMOKE);
 	const tags = createNameTags(hud);
 	const bubbles = createBubbles();
 	/** The others' guns (#3007): what they fired as of the last draw, and the brass on the street. */
@@ -472,7 +488,8 @@ export function startMpTabs(
 			const held = heldCars.frame(cars, remotes, (id) => client.latest(id), stock);
 			return drawnCars(held, remotes, stock);
 		},
-		draw(nowMs, project, sight, eye, height) {
+		clearSmoke: () => smokes.clear(),
+		draw(nowMs, project, sight, eye, height, smoke) {
 			if (!client && !scripted) return;
 			// The scripted seats are there from frame one, before the scene has drawn once
 			// and has a transform matrix to project a tag with: they start on the second.
@@ -489,6 +506,7 @@ export function startMpTabs(
 				heldShown(remotes, (id) => view.grip(id)),
 				eye
 			);
+			if (smoke) smokes.frame(remotes, smoke.clock, smoke.fxClock, smoke.live);
 			spent = rounds.step(remotes).flatMap((r) => {
 				const pod = view.pod(r.id);
 				return pod ? [{ ...r, pod }] : [];

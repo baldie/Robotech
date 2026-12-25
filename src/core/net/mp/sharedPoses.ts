@@ -13,10 +13,10 @@ import { carName, packRide } from './cars';
 import type { CarRide, ParkedCraft, Pose, SeatId } from './messages';
 
 /** `m` where it stands and in what form. */
-const craftOf = ({ craft, form, progress, stand, park }: MachineView): ParkedCraft => {
+const craftOf = ({ craft, form, progress, stand, park, smokes }: MachineView): ParkedCraft => {
 	const { position: p, orientation: q } = craft;
 	const at = { x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
-	return { form, progress, stand, park, ...at };
+	return { form, progress, stand, park, ...at, ...(smokes && { smokes }) };
 };
 const NO_CRAFT = { form: 'fighter', progress: 0, stand: 0, park: 0 } as const;
 

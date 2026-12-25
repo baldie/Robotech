@@ -32,8 +32,9 @@ import type { Snapshot } from '../snapshots';
  * rolls about, which a version 13 room or page refuses at the door.
  * 15 (#3006): a Battloid's pose may carry its arms, which a version 14 one does.
  * 16 (#3037): a pilot's pose may carry `held`, which a version 15 one refuses.
+ * 17 (#3038): a Veritech, flown or parked, may say it `smokes`, which a version 16 one refuses.
  */
-export const MP_VERSION = 16;
+export const MP_VERSION = 17;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;

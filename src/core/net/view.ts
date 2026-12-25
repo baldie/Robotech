@@ -19,6 +19,7 @@
 import type { Arrival } from '../arrival/arrival';
 import type { ShieldState } from '../collision/shield';
 import type { CarSeat } from '../drive/drive';
+import { hullSmokes } from '../death/death';
 import type { FlightState } from '../flight/model';
 import { armsSeen, type ArmsSeen } from '../guardian/arms';
 import type { Form } from '../guardian/mode';
@@ -156,7 +157,15 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 	};
 }
 
-function machineSeen({ owner, reservedFor, craft, mode, gear, shield }: Machine): MachineView {
+function machineSeen({
+	owner,
+	reservedFor,
+	craft,
+	mode,
+	gear,
+	shield,
+	hull
+}: Machine): MachineView {
 	return {
 		owner,
 		reservedFor,
@@ -166,7 +175,8 @@ function machineSeen({ owner, reservedFor, craft, mode, gear, shield }: Machine)
 		stand: mode?.stand ?? 0,
 		park: mode?.park ?? 0,
 		gear: gear?.extension ?? 0,
-		shield
+		shield,
+		...(hullSmokes(hull) ? { smokes: true } : {})
 	};
 }
 

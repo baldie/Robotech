@@ -198,20 +198,25 @@ export const isWireRecord = shaped({
 	})
 }) as (x: unknown) => x is WireRecord;
 const form = (x: unknown) => x === 'fighter' || x === 'guardian' || x === 'battloid';
+/** A damaged hull's smoke (#3038): said, or not there. */
+const smokes = (x: unknown) => x === true;
 /** The craft a pilot on foot left parked (#1737). */
-const isParked = shaped({
-	form,
-	progress: unit,
-	stand: unit,
-	park: unit,
-	x: num,
-	y: num,
-	z: num,
-	qx: num,
-	qy: num,
-	qz: num,
-	qw: num
-});
+const isParked = shaped(
+	{
+		form,
+		progress: unit,
+		stand: unit,
+		park: unit,
+		x: num,
+		y: num,
+		z: num,
+		qx: num,
+		qy: num,
+		qz: num,
+		qw: num
+	},
+	{ smokes }
+);
 /** A car's name (#2489, core/net/mp/cars `carKey`). */
 const carName = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
 const carState: Shape = {
@@ -267,6 +272,7 @@ export const isPose = shaped(
 		parked: isParked,
 		stance: (x) => x === 'crouch' || x === 'air',
 		held: isHeld,
+		smokes,
 		car: isRide,
 		arms: isArms
 	}

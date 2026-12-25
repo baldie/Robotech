@@ -427,12 +427,15 @@ function toward(at: Vec3, source: Vec3): Vec3 {
 	return n > 1e-9 ? { x: d.x / n, y: d.y / n, z: d.z / n } : { x: 0, y: 0, z: 1 };
 }
 
+/** Whether a Veritech with these `hits` on its hull smokes: on its own page, and on every other (#3038). */
+export const hullSmokes = (hull: Pick<DeathState, 'hits'>): boolean => hull.hits > 0;
+
 /**
  * How loud the warning is: 0 a sound hull, 1 damaged (smoke), 2 one hit from
  * MIA (heavy smoke, sparks and the alarm).
  */
 export function hullWarning(death: DeathState, tuning: DeathTuning): 0 | 1 | 2 {
-	if (death.hits <= 0) return 0;
+	if (!hullSmokes(death)) return 0;
 	return death.hits >= hullMax(death, tuning) - 1 ? 2 : 1;
 }
 
