@@ -205,7 +205,8 @@ export function createShadowRig(
 	const meshes: Mesh[] = [];
 	const eye = new Vector3();
 	const focus = new Vector3();
-	const tone = new Vector4(...shadowTone(look.bands[1]));
+	const tone = new Vector4(...shadowTone(look.bands[1], look.sun));
+	const sunTone = new Vector3(...(look.sun?.lit ?? [1, 1, 1]));
 
 	// Per cascade: the map, its matrix and info as the shaders read them.
 	const maps: RenderTargetTexture[] = [];
@@ -444,7 +445,7 @@ export function createShadowRig(
 	// The pilot on foot (#935): a small map of the pilot alone, square on the
 	// light round their middle. Its own, so a walking pilot redraws a few
 	// thousand triangles into 256² texels, and the cascades not at all.
-	const pilotFixed = cascades.length ? pilotMapFor(lowPower) : null;
+	const pilotFixed = cascades.length ? pilotMapFor(lowPower, !!look.sun) : null;
 	const pilotMatrix = Matrix.Identity();
 	const pilotRaw = new Float32Array(16);
 	const pilotInfo = new Vector4(1, 1, 0, 0);
@@ -694,6 +695,7 @@ export function createShadowRig(
 		meshes,
 		receive(material, kind) {
 			material.setVector4('shadowTone', tone);
+			material.setVector3('sunTone', sunTone);
 			if (kind === 'city') {
 				material.setTexture('contact', contact);
 				material.setVector4('contactBox', contactBox);

@@ -47,6 +47,16 @@ export interface CityLook {
 	readonly lights?: CityLights;
 	/** Rough and smooth patches on the street's asphalt and concrete (#2444, roughness.ts). Absent: flat, turned off (#2445). */
 	readonly rough?: CityRough;
+	/** An open place's sun (#2890, townLight.ts): its colour, and its shade's. Absent: the ceiling's white daylight. */
+	readonly sun?: SunLight;
+}
+
+/** What a low sun does to a colour: multiplied in. */
+export interface SunLight {
+	readonly lit: V3;
+	readonly shade: V3;
+	/** The most light a shadowed face keeps, 0-1. */
+	readonly keep: number;
 }
 
 /** The hold's air (#2248): shader.ts ATMOS_DECL reads it as the `atmos` uniform. */

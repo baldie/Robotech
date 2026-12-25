@@ -408,6 +408,12 @@ ${STOP_WORD_GLSL}
 			albedo = mix(road, vColor, ink);
 		}`;
 
+/** Where no map says what the sun reaches (the rooms, #2890): its warmth on the faces turned to it, half its shade's cool on the rest. */
+const LOW_SUN = /* glsl */ `
+#ifdef LOW_SUN
+		color *= mix(sunShade, sunTone, 0.5 + 0.5 * clamp(k, 0.0, 1.0));
+#endif`;
+
 /** The shopfronts' pale sea-glass, shared with the panes seen from the street (#650, interiorView). */
 export const SHOP_GLASS = [0.42, 0.62, 0.66] as const;
 
@@ -453,6 +459,15 @@ uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full'
 uniform sampler2D seeMask;
 uniform vec4 seeRect;
 #endif
+${
+	mode === 'full'
+		? ''
+		: `
+#ifdef LOW_SUN
+uniform vec3 sunTone;
+uniform vec3 sunShade;
+#endif`
+}
 #ifdef HOLE
 // Open street doors (#222, #410), cut out of the facade near the pilot, up to
 // HOLES of them: xyz a door's centre, w its hf width (0, an unused slot);
@@ -705,7 +720,7 @@ ${
 		if (cov > 0.5) lit = coverLit(n);
 #endif
 		color *= lit;`
-}
+}${mode === 'full' ? '' : LOW_SUN}
 	}
 ${ROUGH_SHADE}
 #ifdef GLINTS
