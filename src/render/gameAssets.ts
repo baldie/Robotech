@@ -30,7 +30,9 @@ export const GAME_VARIANT = 'slice';
  */
 export const PILOT_MODELS: Readonly<Record<PilotModel, string>> = {
 	trellis: 'pilot-trellis',
-	old: 'pilot'
+	old: 'pilot',
+	// On Earth, in CVR-3 armour (#2911).
+	cvr3: 'pilot-cvr3'
 };
 /** Its file: the pipeline keeps the source's name, a .glb. */
 export const PILOT_FILE = 'pilot.glb';

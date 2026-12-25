@@ -42,6 +42,18 @@ export const HELMET_STRIPE: AtlasRegion = {
 	v1: 0.14
 };
 
+/**
+ * The CVR-3 helmet's sheet on the Earth pilot's atlas (assets/source/pilot-cvr3,
+ * #2911; tools/pilot/cvr3.ts prints it): its shell is the red in it.
+ */
+export const CVR3_SHELL: AtlasRegion = {
+	name: 'CVR-3 helmet shell',
+	u0: 0.0039,
+	v0: 0.0039,
+	u1: 0.3232,
+	v1: 0.5605
+};
+
 /** A stripe texel's least chroma (max - min): the visor's slate and the white are under it. */
 export const STRIPE_CHROMA = 0.2;
 /** A stripe texel's hue is at most this far from red (degrees). */
@@ -127,9 +139,8 @@ export function recolour(rgb: Rgb, livery: Livery): Rgb {
 	return fromHsl([h + shift, s, l]);
 }
 
-/** Whether a texel of the pilot's atlas is the stripe: in the region, and red. */
-export function onStripe(u: number, v: number, rgb: Rgb): boolean {
-	const r = HELMET_STRIPE;
+/** Whether a texel of a pilot's atlas takes the player's colour: in the region `r`, and red. */
+export function onStripe(u: number, v: number, rgb: Rgb, r: AtlasRegion = HELMET_STRIPE): boolean {
 	if (u < r.u0 || u > r.u1 || v < r.v0 || v > r.v1) return false;
 	if (Math.max(...rgb) - Math.min(...rgb) < STRIPE_CHROMA) return false;
 	const [h] = toHsl(rgb);

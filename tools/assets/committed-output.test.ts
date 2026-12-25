@@ -74,6 +74,7 @@ describe('the committed slice variants', () => {
 		expect(skinned).toEqual({
 			'pilot/slice': [23],
 			'pilot-trellis/slice': [23],
+			'pilot-cvr3/slice': [23],
 			'cyclone/slice': [58],
 			'cyclone-rider/slice': [22]
 		});
@@ -91,6 +92,7 @@ describe('the committed slice variants', () => {
 		expect(skinned.sort()).toEqual([
 			'cyclone-rider/slice',
 			'cyclone/slice',
+			'pilot-cvr3/slice',
 			'pilot-trellis/slice',
 			'pilot/slice',
 			'vermillion/rig'

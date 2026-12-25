@@ -210,7 +210,7 @@ export interface Placement {
 	readonly h: number;
 }
 
-interface Swatch {
+export interface Swatch {
 	readonly material: string;
 	readonly width: number;
 	readonly height: number;
@@ -282,11 +282,10 @@ function pack(list: readonly Swatch[], k: number, size: number) {
 	return at;
 }
 
-/** The atlas (PNG) and each material's place in it. */
+/** The atlas (PNG) and each swatch's place in it, by its material. */
 export async function atlas(
-	materials: Map<string, Primitive>
+	list: readonly Swatch[]
 ): Promise<{ png: Uint8Array; places: Map<string, Placement> }> {
-	const list = await swatches(materials);
 	let k = 1;
 	let at = pack(list, k, ATLAS_SIZE);
 	while (!at) {
@@ -446,7 +445,7 @@ export async function rig(source: Uint8Array): Promise<Document> {
 	const ratio = TARGET_TRIANGLES / total;
 	const parts = raw.map((p) => simplify(p, ratio));
 
-	const { png, places } = await atlas(materials);
+	const { png, places } = await atlas(await swatches(materials));
 
 	const count = parts.reduce((s, p) => s + p.positions.length / 3, 0);
 	const positions = new Float32Array(count * 3);
@@ -481,6 +480,43 @@ export async function rig(source: Uint8Array): Promise<Document> {
 		base += n;
 	}
 
+	return skinnedDocument({
+		name: 'pilot',
+		generator: 'tools/pilot/rig.ts (#649)',
+		positions,
+		normals,
+		uvs,
+		joints,
+		weights,
+		indices,
+		png,
+		rest,
+		bind
+	});
+}
+
+/** One skinned pilot: what `skinnedDocument` writes. */
+export interface SkinnedPilot {
+	readonly name: string;
+	readonly generator: string;
+	readonly positions: Float32Array<ArrayBuffer>;
+	readonly normals: Float32Array<ArrayBuffer>;
+	readonly uvs: Float32Array<ArrayBuffer>;
+	/** Four a vertex, into PILOT_JOINTS. */
+	readonly joints: Uint8Array<ArrayBuffer>;
+	readonly weights: Float32Array<ArrayBuffer>;
+	readonly indices: readonly number[];
+	/** The atlas. */
+	readonly png: Uint8Array<ArrayBufferLike>;
+	readonly rest: ReturnType<typeof modelRest>;
+	/** Every joint where the mesh has it. */
+	readonly bind: ReturnType<typeof forward>;
+}
+
+/** A pilot on the on-foot rig's joints as a glTF document: one primitive, one atlas, one skin, no clips. */
+export function skinnedDocument(pilot: SkinnedPilot): Document {
+	const { name, positions, normals, uvs, joints, weights, indices, png, rest, bind } = pilot;
+	const count = positions.length / 3;
 	const doc = new Document();
 	const buffer = doc.createBuffer();
 	const accessor = (
@@ -492,9 +528,9 @@ export async function rig(source: Uint8Array): Promise<Document> {
 			| Uint16Array<ArrayBuffer>
 			| Uint32Array<ArrayBuffer>
 	) => doc.createAccessor(name).setType(type).setArray(array).setBuffer(buffer);
-	const texture = doc.createTexture('pilot atlas').setImage(png).setMimeType('image/png');
+	const texture = doc.createTexture(`${name} atlas`).setImage(png).setMimeType('image/png');
 	const material = doc
-		.createMaterial('pilot')
+		.createMaterial(name)
 		.setBaseColorTexture(texture)
 		.setMetallicFactor(0)
 		.setRoughnessFactor(1)
@@ -514,7 +550,7 @@ export async function rig(source: Uint8Array): Promise<Document> {
 		.setAttribute('TEXCOORD_0', accessor('uv', 'VEC2', uvs))
 		.setAttribute('JOINTS_0', accessor('joints', 'VEC4', joints))
 		.setAttribute('WEIGHTS_0', accessor('weights', 'VEC4', weights));
-	const mesh = doc.createMesh('pilot').addPrimitive(prim);
+	const mesh = doc.createMesh(name).addPrimitive(prim);
 
 	const nodes = new Map<PilotJoint, ReturnType<Document['createNode']>>();
 	for (const j of PILOT_JOINTS) {
@@ -526,14 +562,14 @@ export async function rig(source: Uint8Array): Promise<Document> {
 	const ibm = new Float32Array(PILOT_JOINTS.length * 16);
 	PILOT_JOINTS.forEach((j, k) => ibm.set(inverseBind(bind[j].at, bind[j].turn), k * 16));
 	const skin = doc
-		.createSkin('pilot')
+		.createSkin(name)
 		.setSkeleton(nodes.get('hips')!)
 		.setInverseBindMatrices(accessor('inverseBind', 'MAT4', ibm));
 	for (const j of PILOT_JOINTS) skin.addJoint(nodes.get(j)!);
-	const body = doc.createNode('pilot').setMesh(mesh).setSkin(skin);
-	doc.createScene('pilot').addChild(nodes.get('hips')!).addChild(body);
+	const body = doc.createNode(name).setMesh(mesh).setSkin(skin);
+	doc.createScene(name).addChild(nodes.get('hips')!).addChild(body);
 	doc.getRoot().setDefaultScene(doc.getRoot().listScenes()[0]!);
-	doc.getRoot().getAsset().generator = 'tools/pilot/rig.ts (#649)';
+	doc.getRoot().getAsset().generator = pilot.generator;
 	return doc;
 }
 

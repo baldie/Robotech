@@ -74,6 +74,11 @@ down: fewer triangles, one texture atlas, one skeleton each and no morphs,
 scaled to the bike's true length, the rider's head left out and the visor
 painted dark.
 
+`assets/source/pilot-cvr3` — CC-BY-4.0, the same work by danyelon: the pilot on
+foot on Earth (#2911) is a **modified version** of that rider, fitted to the
+game's own skeleton so it can walk, the blue of its helmet painted red and of
+its knees green (`tools/pilot/cvr3.ts`).
+
 ### Zentraedi flagship (battle backdrop, the large ships)
 
 `assets/source/Nupetitet` — CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)

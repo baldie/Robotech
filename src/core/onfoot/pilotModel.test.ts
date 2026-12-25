@@ -12,4 +12,13 @@ describe('which pilot is drawn on foot (#649)', () => {
 		expect(pickPilotModel('?pilot=old')).toBe('old');
 		expect(pickPilotModel('?at=street&pilot=OLD')).toBe('old');
 	});
+
+	it('wears CVR-3 on Earth only (#2911), unless ?pilot= says otherwise', () => {
+		expect(pickPilotModel('', false)).toBe('cvr3');
+		expect(pickPilotModel('?biome=earth', false)).toBe('cvr3');
+		expect(pickPilotModel('?pilot=trellis', false)).toBe('trellis');
+		expect(pickPilotModel('?pilot=old', false)).toBe('old');
+		// No word puts the armour on in Macross City.
+		expect(pickPilotModel('?pilot=cvr3', true)).toBe('trellis');
+	});
 });
