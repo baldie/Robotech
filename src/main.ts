@@ -117,8 +117,9 @@ import { tramEvent, type TramState } from './core/city/trams';
 import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
+import type { ScoutView } from './render/city/scoutView';
 import type { ShopBoard } from './core/cassette/boards';
-import { alertMarks, createAlertMarks } from './ui/hud/alertMark';
+import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
 	createSongMarks,
 	pickSongNote,
@@ -2741,6 +2742,8 @@ function soundAlert(): void {
 	if (alertBy === 'clip') engineSound.film.alert();
 	else shieldSound.sting();
 }
+/** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
+const SCOUT_STEP_LOUD = 0.3;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
@@ -3408,6 +3411,12 @@ function tramSoundFrame(ear: Ear | null, live: boolean) {
 	});
 	tramHeard = states;
 }
+/** The Earth town's Scouts drawn (#2895), once their view is in. */
+let scoutView: ScoutView | null = null;
+if (onEarth)
+	void import('./render/city/scoutView')
+		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
+		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
 const CUT_TRACER = { size: 3, beads: 6, everyMs: 45 } as const;
@@ -4524,6 +4533,14 @@ engine.runRenderLoop(() => {
 				);
 			}
 		});
+		// The Earth town's Scout (#2895): its feet, light and quick, the sting as it finds you,
+		// and the kill's burst where it went down.
+		if (step.scouts) {
+			for (const at of step.scouts.steps ?? [])
+				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
+			if (step.scouts.spotted) soundAlert();
+			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
+		}
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
 		if (lanterns) for (const e of stomps) lanterns.kick('step', e.at, stompScale(e));
@@ -5987,6 +6004,14 @@ engine.runRenderLoop(() => {
 			camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
+		scoutView?.frame(run.scouts ?? [], alpha);
+		if (run.scouts) {
+			// Where each Scout is and what it knows, for a headless check.
+			const said = run.scouts
+				.map(({ alert, position: p }) => `${alert.state}:${p.x.toFixed(1)},${p.z.toFixed(1)}`)
+				.join('|');
+			if (document.body.dataset['scouts'] !== said) document.body.dataset['scouts'] = said;
+		}
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
 		barrage.frame(seen, inCity && ended === null && !paused);
 		tramSoundFrame(seen, inCity && ended === null && !paused);
@@ -6339,16 +6364,23 @@ engine.runRenderLoop(() => {
 		document.body.dataset['songCounts'] = countsSaid;
 	// The ? or ! over its head (#449), while it is on screen; the note instead while the song holds it.
 	// Over the lead and each escort that noticed you (#2086).
-	alertMarkEls.update(
-		alertMarks(run, noted).map(({ foe, glyph }) => ({
+	const overHead = (was: Vec3, now: Vec3, up: number) =>
+		game.project({
+			x: was.x + (now.x - was.x) * alpha,
+			y: was.y + (now.y - was.y) * alpha + up,
+			z: was.z + (now.z - was.z) * alpha
+		});
+	alertMarkEls.update([
+		...alertMarks(run, noted).map(({ foe, glyph }) => ({
 			glyph,
-			at: game.project({
-				x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
-				y: foe.before.y + (foe.position.y - foe.before.y) * alpha + 13,
-				z: foe.before.z + (foe.position.z - foe.before.z) * alpha
-			})
+			at: overHead(foe.before, foe.position, 13)
+		})),
+		// ...and over the Earth town's Scout (#2895), just clear of its back.
+		...scoutMarks(run.scouts).map(({ scout, glyph }) => ({
+			glyph,
+			at: overHead(scout.before.position, scout.position, 3.4)
 		}))
-	);
+	]);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =
 		run.hangar && spareTuning && !run.death.mia

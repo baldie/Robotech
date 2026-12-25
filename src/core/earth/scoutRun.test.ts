@@ -1,0 +1,122 @@
+// The Scout in a run of the Earth town (#2895): one there, it can kill, and be killed.
+import { describe, expect, it } from 'vitest';
+import { DAMAGE } from '../combat/damage';
+import { stepEvents } from '../players/events';
+import { code, hands } from '../players/stepWorld.checks';
+import { buildCityRules } from '../net/cityRules';
+import { startRun } from '../net/start';
+import * as onFoot from '../onfoot';
+import { placePilot } from '../onfoot/placePilot';
+import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { scoutAt, type Scout } from './scout';
+import { apart, dataOf, townOf } from './scout.checks';
+
+const { sim, world } = townOf(5);
+const rulesFor = (more = ''): RunRules => buildCityRules(dataOf(5, more), code, { sim });
+const rules = rulesFor();
+const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
+const STAND = hands();
+const FORWARD = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true }) });
+
+function play(run: Run, ticks: number, input: RunInput, r = rules): RunStep[] {
+	const steps: RunStep[] = [];
+	for (let t = 0; t < ticks; t++) {
+		const step = stepRun(run, input, r);
+		steps.push(step);
+		run = step.run;
+		if (run.death.mia) break;
+	}
+	return steps;
+}
+/** The pilot on the main street with the Scout down it, looking at them. */
+function met(off = 35): Run {
+	const run = placePilot(begin(), rules, { x: -20, y: 0, z: 0 }, 0);
+	return { ...run, scouts: [scoutAt(world, { x: -20 - off, z: 0 }, Math.PI / 2)] };
+}
+const hitFor = (id: number, damage: number, more = {}) => ({
+	victim: { kind: 'scout' as const, id },
+	damage,
+	...more
+});
+
+describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
+	it('has one, on its feet and on the move; `?scout=off` has none', () => {
+		const run = begin();
+		expect(run.scouts).toHaveLength(1);
+		const after = play(run, 120, STAND).at(-1)!.run.scouts![0]!;
+		expect(after.walked).toBeGreaterThan(5);
+		expect(begin(rulesFor('&scout=off')).scouts).toBeUndefined();
+	});
+
+	it('ends the run with one claw, and the camera has its killer to turn to', () => {
+		const steps = play(met(), 60 * 15, STAND);
+		const end = steps.at(-1)!;
+		expect(end.death?.mia).toBe(true);
+		const { mia } = end.run.death;
+		expect(mia?.afoot).toBe(true);
+		expect(mia?.from).toEqual(end.run.scouts![0]!.position);
+		// Everybody hears it find them, once, and its feet all the way.
+		const told = steps.flatMap((s, k) =>
+			stepEvents('solo', k ? steps[k - 1]!.run : met(), s, rules).filter((e) => e.kind === 'scouts')
+		);
+		expect(told.length).toBeGreaterThan(5);
+		expect(steps.filter((s) => s.scouts?.spotted)).toHaveLength(1);
+	});
+
+	it('is drawn standing still once it has killed a pilot on the run, not between two steps', () => {
+		// Sprinting away down the street, so it is still moving as its claw lands.
+		const from = placePilot(met(8), rules, { x: -20, y: 0, z: 0 }, Math.PI / 2);
+		const last = play(from, 60 * 12, FORWARD).at(-1)!.run;
+		expect(last.death.mia).not.toBeNull();
+		const [killer] = last.scouts!;
+		expect(apart(killer!.before.position, killer!.position)).toBeGreaterThan(0.05);
+		const [held] = stepRun(last, STAND, rules).run.scouts!;
+		expect(held!.position).toEqual(killer!.position);
+		expect(held!.before).toEqual({ position: killer!.position, heading: killer!.heading });
+	});
+
+	it('is solid: a pilot runs up against it, not through it', () => {
+		const run = placePilot(begin(), rules, { x: -20, y: 0, z: 0 }, -Math.PI / 2);
+		const down: Scout = scoutAt(world, { x: -26, z: 0 }, -Math.PI / 2);
+		// Held where it stands, its back to them.
+		let now: Run = { ...run, scouts: [down] };
+		for (let t = 0; t < 120; t++) now = { ...stepRun(now, FORWARD, rules).run, scouts: [down] };
+		expect(now.foot!.position.x).toBeGreaterThan(-26 + 1.6);
+		expect(now.foot!.position.x).toBeLessThan(-22);
+	});
+
+	it('is hurt by a hit, and killed by enough of them: it stops, and is in nobody’s way', () => {
+		const run = met();
+		const { id, health } = run.scouts![0]!;
+		const once = applyHit(run, hitFor(id, DAMAGE.round), rules);
+		expect(once.events).toEqual(['hit']);
+		expect(once.run.scouts![0]!.health.left).toBeCloseTo(health.max - DAMAGE.round);
+		expect(run.scouts![0]!.health.left).toBe(health.max);
+		const dead = applyHit(once.run, hitFor(id, health.max), rules);
+		expect(dead.events).toEqual(['killed']);
+		const steps = play(dead.run, 60 * 6, STAND);
+		expect(
+			steps.filter((s) => s.scouts?.down),
+			'said once'
+		).toHaveLength(1);
+		const end = steps.at(-1)!.run;
+		expect(end.death.mia).toBeNull();
+		expect(apart(end.scouts![0]!.position, run.scouts![0]!.position)).toBe(0);
+		// Nobody there by that name: nothing is hit.
+		expect(applyHit(run, hitFor(99, 5), rules).run).toBe(run);
+	});
+
+	it('shot from out of its sight, goes to where the shot came from', () => {
+		const shooter = { x: 90, y: 0, z: 0 };
+		const run: Run = {
+			...placePilot(begin(), rules, { x: 180, y: 0, z: 100 }, 0),
+			scouts: [scoutAt(world, { x: 20, z: 0 }, -Math.PI / 2)]
+		};
+		const struck = applyHit(run, hitFor(1, DAMAGE.round, { shooter }), rules).run;
+		expect(struck.scouts![0]!.alert).toMatchObject({ state: 'heard', at: shooter });
+		const near = play(struck, 60 * 14, STAND).map((s) =>
+			apart(s.run.scouts![0]!.position, shooter)
+		);
+		expect(Math.min(...near)).toBeLessThan(2);
+	});
+});
