@@ -42,8 +42,20 @@ export interface MiaWait {
 	readonly cleared: boolean;
 }
 
-export function miaWaitLine(_wait: MiaWait, _device: InputDevice): string {
-	return '';
+/** The caption while a player waits to come back, or once the world is lost (#3032). */
+export function miaWaitLine(
+	{ lostAt, watching, many, cleared }: MiaWait,
+	device: InputDevice
+): string {
+	if (lostAt !== null) return `World lost at wave ${lostAt}`;
+	if (watching === null) return cleared ? 'Coming back in' : 'Back in when the wave is cleared';
+	const press =
+		device === 'touch' ? 'tap' : device === 'gamepad' ? padOf('replay') : keyOf('replay');
+	return [
+		`Watching ${watching}`,
+		cleared ? 'coming back in' : 'back in when the wave is cleared',
+		...(many ? [`${press} for the next`] : [])
+	].join(' · ');
 }
 
 /**
@@ -127,18 +139,28 @@ export function createMia(parent: HTMLElement, onRetry: () => void) {
 	return {
 		/**
 		 * `ms` since the killing blow, null while the run goes on; `canRetry`
-		 * once a press goes again.
+		 * once a press goes again. In a world of several (#3032) `wait` says what
+		 * they wait on instead, and with a teammate to watch the panel is lifted
+		 * off the picture: only the caption stays, and the press is the next one's.
 		 */
-		update(ms: number | null, device: InputDevice, canRetry: boolean) {
-			ready = ms !== null && canRetry;
+		update(ms: number | null, device: InputDevice, canRetry: boolean, wait: MiaWait | null = null) {
 			const phase = miaPhase(ms);
-			const text = ready ? miaPrompt(device) : '';
-			const next = `${phase ?? ''}|${text}|${device}`;
+			const watching = phase !== null && !!wait && wait.watching !== null;
+			ready = ms !== null && (watching ? wait.many : canRetry);
+			const text = wait
+				? phase === 'stamped'
+					? miaWaitLine(wait, device)
+					: ''
+				: ready
+					? miaPrompt(device)
+					: '';
+			const next = `${phase ?? ''}|${watching}|${text}|${device}`;
 			if (next === state) return;
 			state = next;
 			screen.classList.toggle('on', phase !== null);
-			screen.classList.toggle('panel', phase === 'panel' || phase === 'stamped');
-			screen.classList.toggle('stamped', phase === 'stamped');
+			screen.classList.toggle('panel', !watching && (phase === 'panel' || phase === 'stamped'));
+			screen.classList.toggle('stamped', !watching && phase === 'stamped');
+			screen.classList.toggle('watching', watching);
 			document.body.classList.toggle('mia', phase !== null);
 			const shown = miaScreenShown(phase);
 			document.body.classList.toggle('mia-screen', shown);

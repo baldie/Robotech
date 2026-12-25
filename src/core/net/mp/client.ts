@@ -61,7 +61,7 @@ export interface ChatLine {
 /** `sessionStorage` key for the per-tab reconnect token (#2216). */
 export const TOKEN_STORAGE_KEY = 'robotech.mp.token';
 
-type TokenStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type TokenStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 export function loadSessionToken(store: TokenStore | null | undefined): string | null {
 	try {
@@ -77,14 +77,6 @@ export function saveSessionToken(store: TokenStore | null | undefined, token: st
 		store?.setItem(TOKEN_STORAGE_KEY, token);
 	} catch {
 		// Private mode or blocked storage: ignore.
-	}
-}
-
-export function clearSessionToken(store: TokenStore | null | undefined): void {
-	try {
-		store?.removeItem(TOKEN_STORAGE_KEY);
-	} catch {
-		// Ignore.
 	}
 }
 
@@ -160,7 +152,7 @@ export interface MpClient {
 	hands(record: WireRecord): void;
 	/** The stick let go, after every record so far. */
 	letGo(): void;
-	/** The other players as a shared world's snapshot has them. */
+	/** The other players as a shared world's snapshot has them, all of them: whoever is not there is drawn no more (#3032). */
 	others(players: readonly { readonly id: SeatId; readonly pose: Pose }[]): void;
 	/** Leaves the room. */
 	close(): void;
@@ -556,6 +548,11 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		others(players) {
 			for (const { id, pose } of players) if (id !== you) heardPose(id, pose);
+			for (const id of [...tracks.keys()])
+				if (!players.some((p) => p.id === id)) {
+					tracks.delete(id);
+					latest.delete(id);
+				}
 		},
 		close() {
 			send({ kind: 'bye' });

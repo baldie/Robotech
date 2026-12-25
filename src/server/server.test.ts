@@ -11,7 +11,7 @@ import { createMpClient } from '../core/net/mp/client';
 import { MP_VERSION, type RoomDown, type RoomUp } from '../core/net/mp/messages';
 import type { Run, RunRules } from '../core/run';
 import { PLAIN_SCREEN } from '../core/net/mp/roomSight';
-import { flight } from '../core/net/mp/script.checks';
+import { flight, record } from '../core/net/mp/script.checks';
 import { OPEN_AIR } from '../core/net/predict.checks';
 import { socketLink, type SocketLike } from '../core/net/mp/socketLink';
 import { isRoomDown, isRoomUp, RECORDS_MAX, toWire } from '../core/net/mp/wire';
@@ -692,6 +692,12 @@ describe('a shared world on the server (#2434)', () => {
 		page.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
 		// Told of it first: the socket is still open.
 		await waitFor(kindOf(page, 'world'), 5000);
+		page.send({
+			kind: 'input',
+			records: [toWire(record(0))],
+			pose: null,
+			world: { entry: 1, snap: null }
+		});
 		const until = Date.now() + 300;
 		while ((await ids()) === 'coop-1' && Date.now() < until) await sleep(20);
 		expect(await ids(), 'a friend is offered a fresh one').toBe('coop-2');

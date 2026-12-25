@@ -24,6 +24,7 @@
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
+import { fnv } from './world/fingerprint';
 import { alarmCause, alarmDue } from './death/alarm';
 import { cardHolds, stepRunCard, type BiomeCard } from './biomeCard/card';
 import {
@@ -1453,6 +1454,8 @@ export interface Others {
 	readonly spared?: readonly number[];
 	/** The racks (by building) whose kit is in one of their hands (#925). */
 	readonly racks: readonly number[];
+	/** The street bays a spare of theirs still waits at (#3032): no other comes up there. Absent: none. */
+	readonly bays?: readonly Vec3[];
 	/** One of them is not MIA (#2429): this one's death neither ends the run nor freezes it. */
 	readonly up?: true;
 	/**
@@ -5846,10 +5849,14 @@ export function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	const hangars = spare.tuning.hangar ? (rules.spacy?.hangars ?? []) : [];
 	const deck = furthestHangar(hangars, lost);
 	if (deck !== null) return spareInHangar(run, deck, lost, rules);
-	const rnd = seeded((spare.seed ^ Math.floor(run.clock)) >>> 0);
+	// Each player's own pick (#3032): two lost in one moment are not sent to one bay.
+	const whose = run.you === undefined ? 0 : parseInt(fnv(run.you), 16);
+	const rnd = seeded((spare.seed ^ Math.floor(run.clock) ^ whose) >>> 0);
+	const theirs = run.others?.bays ?? [];
+	const free = spare.bays.filter((b) => !theirs.some((t) => Math.hypot(t.x - b.x, t.z - b.z) < 1));
 	const intruder = leadAlive(run.lead) ? run.lead.position : null;
 	const at = bayWithRunway(
-		spare.bays,
+		free.length ? free : spare.bays,
 		lost,
 		intruder,
 		rnd,

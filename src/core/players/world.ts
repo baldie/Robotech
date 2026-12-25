@@ -392,6 +392,7 @@ function othersOf(
 	const onFoot: Vec3[] = [];
 	const spared: number[] = [];
 	const racks: number[] = [];
+	const bays: Vec3[] = [];
 	let any = false;
 	let up = false;
 	for (const [other, p] of Object.entries(world.players)) {
@@ -403,9 +404,17 @@ function othersOf(
 			onFoot.push(p.foot.position);
 		}
 		if (p.repair?.toolkit && p.repair.rack != null) racks.push(p.repair.rack);
+		const m = machineOf(world, other);
+		if (m.bay && m.reservedFor !== null) bays.push(m.bay.at);
 	}
 	if (!any) return undefined;
-	return { onFoot, racks, ...(spared.length ? { spared } : {}), ...(up ? { up } : {}) };
+	return {
+		onFoot,
+		racks,
+		...(spared.length ? { spared } : {}),
+		...(up ? { up } : {}),
+		...(bays.length ? { bays } : {})
+	};
 }
 
 /** Everybody who is not MIA, as the foes read them (#3031), `still` those nobody steps. */

@@ -42,7 +42,7 @@ import {
 	type DirectoryWorld
 } from '../core/net/mp/worlds';
 import * as foot from '../core/onfoot';
-import type { RunRules } from '../core/run';
+import type { Run, RunRules } from '../core/run';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { listPath } from '../core/score/board';
 import { answerHttp, type WorldsList } from './http';
@@ -84,6 +84,10 @@ export interface MpServerOptions {
 	readonly maxShared?: number;
 	/** Makes a shared world's rules from its seed; `hostedRules` unless a test says. */
 	readonly worldRules?: (seed: number, waves: boolean) => RunRules;
+	/** How a player starts in one (core/net/mp/roomWorld): a test's. */
+	readonly start?: (rules: RunRules) => Run;
+	/** Milliseconds a lost shared world stays up for its pages to say so (#3032): core's unless a test says. */
+	readonly lostMs?: number;
 }
 
 export interface MpServerStats {
@@ -165,8 +169,9 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	const nextSharedSeq = { quiet: 1, waves: 1 };
 	const managed = new Map<string, ManagedWorld>();
 
+	/** Those anybody can still play in: one that is lost (#3032) is on its way out. */
 	const sharedWorlds = (waves: boolean) =>
-		[...managed.values()].filter((w) => w.shared && w.waves === waves);
+		[...managed.values()].filter((w) => w.shared && w.waves === waves && !w.room.lost);
 	/** The shared world the next join would open: its name is on the list before it is there. */
 	const nextShared = (waves: boolean) =>
 		waves ? `coop-${nextSharedSeq.waves}` : `shared-${nextSharedSeq.quiet}`;
@@ -180,12 +185,22 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			seq === 1 && options.seed !== undefined ? options.seed : Math.floor(Math.random() * 1e6);
 		let inside: RoomWorld | undefined;
 		try {
-			if (shared) inside = createRoomWorld({ rules: worldRules(seed, waves) });
+			if (shared) {
+				const { start } = options;
+				inside = createRoomWorld({ rules: worldRules(seed, waves), ...(start && { start }) });
+			}
 		} catch (error) {
 			console.error(`${id} could not be built`, error);
 			return null;
 		}
-		const room = createRoom({ seats, seed, token: randomUUID, ...(inside && { world: inside }) });
+		const { lostMs } = options;
+		const room = createRoom({
+			seats,
+			seed,
+			token: randomUUID,
+			...(inside && { world: inside }),
+			...(lostMs !== undefined && { lostTicks: Math.round(lostMs / STEP_MS) })
+		});
 		const host = createRoomHost(room);
 		const entry: ManagedWorld = {
 			id,
@@ -227,7 +242,9 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				w.emptySince = null;
 			}
 			if (w.shared) {
-				if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs)
+				// Everybody in it is down (#3032): their pages have said so, and go back to the title.
+				if (w.room.ended) endWorld(w, 1000, 'the world was lost');
+				else if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs)
 					endWorld(w, 1001, 'the world closed');
 				continue;
 			}
@@ -418,7 +435,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			if (!attached && message.kind === 'hello') {
 				let target: ManagedWorld | undefined;
 				if (message.world !== undefined) {
-					target = managed.get(message.world);
+					const named = managed.get(message.world);
+					target = named?.room.lost ? undefined : named;
 					const waves = message.world === nextShared(true);
 					const wanted = waves || message.world === nextShared(false);
 					if (!target && wanted) target = openWorld(Date.now(), true, waves) ?? undefined;

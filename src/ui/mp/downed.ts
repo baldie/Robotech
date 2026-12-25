@@ -1,0 +1,54 @@
+/**
+ * The page of a player who is down in a shared world with waves (#3032;
+ * multiplayer spec section 8.2): whom they watch until they are back, and what
+ * the MIA screen says meanwhile. Part of the shared world's chunk.
+ */
+import type { BoomCast, ChaseView } from '../../core/camera/chase';
+import type { MpClient } from '../../core/net/mp/client';
+import { createWatch, upIn } from '../../core/net/mp/watch';
+import type { View } from '../../core/net/view';
+import type { MiaWait } from '../hud/mia';
+
+export interface Downed {
+	/**
+	 * Each frame: the eye behind whom they watch, or null (alive, under the
+	 * stamp, or nobody is up). `ms` is how long the MIA screen has run.
+	 */
+	frame(
+		run: View,
+		ms: number | null,
+		nowMs: number,
+		dtMs: number,
+		cast: BoomCast | null
+	): ChaseView | null;
+	/** The last frame watched somebody: the picture runs on, where the MIA screen holds it. */
+	readonly watching: boolean;
+	/** A press, or a tap: on to the next of them. */
+	next(): void;
+	/** What the MIA screen says for `run`. */
+	wait(run: View): MiaWait;
+}
+
+export function createDowned(mp: Pick<MpClient, 'remotes' | 'roster'>): Downed {
+	const watch = createWatch();
+	return {
+		frame: (run, ms, nowMs, dtMs, cast) =>
+			watch.frame({
+				ms,
+				others: ms === null ? [] : mp.remotes(nowMs),
+				up: upIn(run.players, mp.roster),
+				dtMs,
+				cast
+			}),
+		get watching() {
+			return watch.who !== null;
+		},
+		next: () => watch.next(),
+		wait: ({ waves }) => ({
+			lostAt: waves?.over === 'mia' ? waves.index + 1 : null,
+			watching: watch.who?.name ?? null,
+			many: watch.many,
+			cleared: !!waves && waves.phase !== 'fighting'
+		})
+	};
+}

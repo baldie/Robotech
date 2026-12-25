@@ -46,8 +46,14 @@ export interface RoomWorldOptions {
 export interface RoomWorld {
 	/** Whom a seat's token stands for: told to everybody, where the token never is. */
 	playerOf(token: string): PlayerId;
-	/** `seat` into the world: a new craft, or the one it has unless that player is MIA. All of it is sent anew. */
+	/**
+	 * `seat` into the world: a new craft, or the one it has. All of it is sent
+	 * anew. One who is MIA is so still where the waves bring them back (#3032),
+	 * their seat freed meanwhile or not; in a world without, they get a new craft.
+	 */
 	enter(seat: SeatId, token: string, screen: Screen): void;
+	/** Whether `token` was of a player who left while MIA, in a wave still fought (#3032): they are to have it back. */
+	remembers(token: string): boolean;
 	has(seat: SeatId): boolean;
 	/** The seat is freed: its player goes (core/players/world `leaveWorld`). */
 	leave(seat: SeatId): void;
@@ -75,22 +81,17 @@ export interface RoomWorld {
 	truth(seat: SeatId): View | null;
 	/** The Intruders come in it (#3030): every page is told, and builds its rules to match. */
 	readonly waves?: boolean;
+	/** Everybody in it is down at once (#3032, #1549): it is over, and nothing starts it again. */
+	readonly lost: boolean;
 	/** Null until somebody has entered. */
 	readonly world: World | null;
 }
 
 interface Inside {
 	readonly player: PlayerId;
+	readonly token: string;
 	screen: Screen;
 	sender: SnapSender;
-}
-
-/** `world` with somebody coming into it, back or new, after everybody was lost (#3030): its run is not over. */
-function goesOn(world: World): World {
-	if (!world.waves?.over) return world;
-	const waves = { ...world.waves };
-	delete (waves as { over?: unknown }).over;
-	return { ...world, waves };
 }
 
 export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
@@ -100,6 +101,17 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 	const seats = new Map<SeatId, Inside>();
 	const latches = createLatches();
 	let world: World | null = null;
+	/**
+	 * Who left while MIA, by their token, as they were (#3032, spec section 8.2):
+	 * no way out of it, for one who comes back into the wave they were lost in.
+	 */
+	const fallen = new Map<string, Run>();
+	/** Those whose wave is over are forgotten: back, they come as anybody new does. */
+	const forget = () => {
+		const w = world?.waves;
+		for (const [token, { death }] of fallen)
+			if (w?.phase !== 'fighting' || death.mia?.wave !== w.index) fallen.delete(token);
+	};
 	/** Whom the last tick did not step: each page is told, for its own throws (#2939). */
 	let still: ReadonlySet<PlayerId> = new Set();
 	const sender = () => createSnapSender({ lossy: !!options.lossy });
@@ -113,19 +125,27 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 		playerOf: playerIdOf,
 		enter(seat, token, screen) {
 			const player = playerIdOf(token);
-			if (world?.players[player]?.mia) world = leaveWorld(world, player, rules);
+			if (!rules.waves && world?.players[player]?.mia) world = leaveWorld(world, player, rules);
 			if (!world) world = createWorld(start(rules), player);
-			else if (!world.players[player]) world = joinWorld(goesOn(world), player, start(rules));
+			else if (!world.players[player])
+				world = joinWorld(world, player, fallen.get(token) ?? start(rules));
+			fallen.delete(token);
 			latches.clear(player);
-			seats.set(seat, { player, screen: cleanScreen(screen), sender: sender() });
+			seats.set(seat, { player, token, screen: cleanScreen(screen), sender: sender() });
 		},
+		remembers: (token) => fallen.has(token),
 		has: (seat) => seats.has(seat),
 		leave(seat) {
 			const inside = seats.get(seat);
 			if (!inside || !world) return;
 			seats.delete(seat);
 			latches.clear(inside.player);
-			world = leaveWorld(world, inside.player, rules);
+			const { player, token } = inside;
+			// What they had about them stays in the world: the car, and what they held.
+			if (rules.waves && world.players[player]?.mia)
+				fallen.set(token, { ...seatOf(world, player), drive: null });
+			world = leaveWorld(world, player, rules);
+			forget();
 		},
 		letGo(seat) {
 			const inside = seats.get(seat);
@@ -165,6 +185,7 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			still = idle;
 			const out = stepWorld(world, inputs, rules, still, waiting);
 			world = out.world;
+			if (fallen.size) forget();
 			events.push(...out.events);
 			for (const { sender: to } of seats.values()) to.happened(tick, events);
 		},
@@ -183,6 +204,9 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			return inside && world ? viewOf(world, inside.player, rules, { still }) : null;
 		},
 		waves: !!rules.waves,
+		get lost() {
+			return world?.waves?.over === 'mia';
+		},
 		get world() {
 			return world;
 		}
