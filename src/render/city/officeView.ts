@@ -22,7 +22,7 @@ import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit, proceduralSource } from './kitView';
 import { furnishView } from './furnishView';
-import type { DayMap } from './daylightView';
+import { unlitDay, type DayMap } from './daylightView';
 import type { CityLook } from './looks';
 import { tvsIn } from '../../core/city/tvs';
 import { createTvView, type TvView } from './tvView';
@@ -105,6 +105,35 @@ export interface OfficeView {
 	dispose(): void;
 }
 
+/** The kits every house in the Earth town draws from: all homes, some with a shop front, no TVs. */
+export const TOWN_KITS = officeKits({ home: true, shop: '', tvs: false });
+
+/**
+ * The furniture in the Earth town's houses, ahead (#3095). They stand a few steps from
+ * the start, so their kits come in with the town, behind the biome card, not mid-run as
+ * the pilot first nears a door. And their shader: one piece that never draws, for the
+ * readiness pass to compile and to keep compiled, as `warmInteriorShaders` does the rooms'.
+ */
+export async function warmTownFurniture(scene: Scene, look: CityLook): Promise<void> {
+	const kits = await Promise.all(TOWN_KITS.map((id) => loadKit(scene, id)));
+	const [item, source] = [...kits[0]!].find(([, s]) => s.parts.every((part) => !part.glass))!;
+	new InstanceSet(
+		scene,
+		new Map([[item, source]]),
+		[{ item, x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 }],
+		{
+			name: 'Office shader, warm',
+			shadow: 'interior-only',
+			look,
+			parent: null,
+			reach: officeDrawReach,
+			charrable: () => true,
+			ownGeometry: true,
+			day: unlitDay(scene)
+		}
+	);
+}
+
 export function officeView(
 	scene: Scene,
 	inside: Interior,
@@ -183,7 +212,7 @@ export function officeView(
 			const sources = new Map(loaded.flatMap((k) => [...k]));
 			// The White Dragon's lantern cords (#1318): built in code, not a kit's.
 			if (inside.dragon) sources.set(CORD_ITEM, proceduralSource(scene, CORD_ITEM, cordGeometry()));
-			// One instance group per item the kits have, filled per floor.
+			// Every item the kits have may be drawn; its group is made with the first floor that has it.
 			const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
 				item,
 				x: 0,
@@ -195,6 +224,7 @@ export function officeView(
 			}));
 			set = new InstanceSet(scene, sources, catalogue, {
 				name: 'Offices',
+				lazy: true,
 				// Indoors, where the sun never reaches (#1650).
 				shadow: 'interior-only',
 				look,

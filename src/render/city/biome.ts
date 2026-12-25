@@ -78,6 +78,7 @@ import { createGrassView } from './grassView';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
+import { warmTownFurniture } from './officeView';
 import { createCityProps } from './props';
 import { pickSignalsRunning } from '../../core/city/signals';
 import { createShadowRig } from './shadowRig';
@@ -571,6 +572,10 @@ export function loadCityBiome(
 		? createPrefabView(scene, layout, look, { lowPower })
 		: null;
 	if (prefabs) props.holdSettle?.(prefabs.ready);
+	// The furniture in the Earth town's houses (#3095), behind the biome card, not mid-run.
+	// Macross City's still loads as the first building is neared.
+	if (localeOf(layout).abandoned && pickInteriors(search) && pickOffices(search))
+		props.holdSettle?.(warmTownFurniture(scene, playerLook(scene, search)));
 	// The hold's wall base and end doors plated, vented and piped (#1217, the city upgrade's N8):
 	// standard since David's verdict (#1385). Nothing of it is solid. Round #670's
 	// dressing as the shell drew it, so nothing stands in it.

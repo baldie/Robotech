@@ -166,6 +166,72 @@ describe('InstanceSet made again and again (#675)', () => {
 		expect((drawn[0] as Mesh).thinInstanceCount).toBe(1);
 	});
 
+	it('filled lazily, makes an item’s meshes when it is first placed, and draws the same (#3095)', () => {
+		const { scene, box } = setup();
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const items = ['office/desk', 'office/chair', 'office/lamp'] as ItemRef[];
+		const sources: KitItems = new Map(
+			items.map((item) => {
+				const mesh = box.clone(item);
+				mesh.makeGeometryUnique();
+				return [item, { parts: [{ mesh, map }], triangles: 12 }] as const;
+			})
+		);
+		const at = (item: ItemRef, x: number) => ({
+			item,
+			x,
+			y: 0,
+			z: 2,
+			yaw: 0,
+			scale: 1,
+			prop: -1
+		});
+		const catalogue = items.map((item) => at(item, 0));
+		const options = {
+			name: 'Test',
+			look: CITY_LOOK,
+			parent: null,
+			reach: () => 100,
+			shadow: 'interior-only'
+		} as const;
+		const own = scene.meshes.length;
+		const lazy = new InstanceSet(scene, sources, catalogue, { ...options, lazy: true });
+		expect(scene.meshes.length).toBe(own);
+		// Nothing placed, nothing made.
+		lazy.replace([]);
+		expect(scene.meshes.length).toBe(own);
+		const eye = new Vector3(3, 1, 0);
+		lazy.setEye(eye);
+		const floor = [at(items[2]!, 1), at(items[0]!, 2), at(items[0]!, 3)];
+		lazy.replace(floor);
+		lazy.updateFixed(eye);
+		expect(scene.meshes.length).toBe(own + 2);
+		const drawn = (set: InstanceSet) =>
+			set
+				.meshes()
+				.filter((m) => m.isEnabled())
+				.map((m) => [
+					m.name,
+					m.thinInstanceCount,
+					m.thinInstanceGetWorldMatrices().map((w) => [...w.m])
+				]);
+		const eager = new InstanceSet(scene, sources, catalogue, options);
+		eager.replace(floor);
+		eager.updateFixed(eye);
+		// The same pieces, in the same order, in the same places.
+		expect(drawn(lazy)).toEqual(drawn(eager));
+		expect(drawn(lazy)).toHaveLength(2);
+		// The next floor brings the rest; coming back makes nothing more.
+		lazy.replace([at(items[1]!, 4)]);
+		lazy.updateFixed(eye);
+		expect(drawn(lazy).map(([name]) => name)).toEqual(['Test office/chair 0']);
+		const made = scene.meshes.length;
+		lazy.replace(floor);
+		lazy.updateFixed(eye);
+		expect(scene.meshes.length).toBe(made);
+		expect(drawn(lazy)).toEqual(drawn(eager));
+	});
+
 	it('a stand-in two items share gets its own buffers in each (#1044)', () => {
 		const { scene, box } = setup();
 		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
