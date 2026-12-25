@@ -11,8 +11,9 @@
  *
  * Engine-free.
  */
-import { leadAlive, type Lead } from '../guide/lead';
+import { leadAlive, tellOf, type Lead } from '../guide/lead';
 import type { Vec3 } from '../math';
+import { SOLO, type PlayerId } from '../players/id';
 
 /** What holds the foes: a run. */
 export interface FoeHolder {
@@ -111,12 +112,17 @@ export function foeSpots(run: FoeHolder): Vec3[] {
 }
 
 /**
- * Whether a boss has her swarm locked on (#1395, foes/bossMoves): the player
- * hears the warning for as long as she does, held mid-lock by the song or a
- * cutscene too (#3105).
+ * Whether a boss has her swarm locked on to `run`'s player (#1395,
+ * foes/bossMoves): they hear the warning for as long as she does, held
+ * mid-lock by the song or a cutscene too (#3105). One after a teammate is
+ * theirs to hear (#3031), as her `lock` event is (players/events `heardBy`).
  */
-export function lockWarned(run: FoeHolder): boolean {
-	return allFoes(run).some((f) => leadAlive(f) && f.boss?.bay === 'lock');
+export function lockWarned(run: FoeHolder & { readonly you?: PlayerId }): boolean {
+	return allFoes(run).some((f) => {
+		if (!leadAlive(f) || f.boss?.bay !== 'lock') return false;
+		const after = tellOf(f)?.after;
+		return after === undefined || after === (run.you ?? SOLO);
+	});
 }
 
 /** `run` with the foe at `index` (0 the lead) replaced by `foe`. */
