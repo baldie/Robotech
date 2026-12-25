@@ -16,8 +16,13 @@
  * - A landing needs head-room for the machine's whole height (`roofOver`).
  * - A machine found inside (`insideAny`), or landed without head-room, is
  *   put on the nearest open ground outside (`openSpot`): the street, as a rule.
+ *
+ * A box is solid only up to its real top over a point (`topAt`), as the ground
+ * query has it (collision/floor): a slanted roof (#3079) is ground at its
+ * slant, never a ceiling over the machine standing on it.
  */
-import type { Box } from '../collision/proxy';
+import { cutTop } from '../collision/cuts';
+import { localTop, type Box } from '../collision/proxy';
 import { heightAbove } from '../gear/gear';
 import { rotateVector, type Vec3 } from '../math';
 
@@ -31,7 +36,10 @@ interface Plan {
 	readonly hx: number;
 	readonly hz: number;
 	readonly y0: number;
+	/** Its highest top anywhere: over one point, ask `topAt`. */
 	readonly y1: number;
+	/** Its top over an offset `local` gave, slant and cuts and all; null where its cuts leave nothing. */
+	top(l: { x: number; z: number }): number | null;
 }
 
 function plan(b: Box): Plan {
@@ -49,7 +57,11 @@ function plan(b: Box): Plan {
 			hx: b.half.x,
 			hz: b.half.z,
 			y0: b.center.y - b.half.y,
-			y1: b.center.y + b.half.y
+			y1: b.center.y + b.half.y,
+			top: (l) => {
+				const t = b.cuts ? cutTop(b, l.x, l.z) : localTop(b, l.x, l.z);
+				return t === null ? null : b.center.y + t;
+			}
 		};
 	}
 	// Any other tilt: its world-aligned extent, generous (as heightAbove).
@@ -66,7 +78,8 @@ function plan(b: Box): Plan {
 		hx: ax.x + ay.x + az.x,
 		hz: ax.z + ay.z + az.z,
 		y0: b.center.y - ry,
-		y1: b.center.y + ry
+		y1: b.center.y + ry,
+		top: () => b.center.y + ry
 	};
 }
 
@@ -74,6 +87,11 @@ function plan(b: Box): Plan {
 function over(p: Plan, x: number, z: number, grow: number): boolean {
 	const l = p.local(x, z);
 	return Math.abs(l.x) < p.hx + grow && Math.abs(l.z) < p.hz + grow;
+}
+
+/** The box's top over `(x, z)`, its footprint grown by `grow` m; null off it. */
+function topAt(p: Plan, x: number, z: number, grow = 0): number | null {
+	return over(p, x, z, grow) ? p.top(p.local(x, z)) : null;
 }
 
 /**
@@ -102,7 +120,9 @@ export function roofOver(
 	let low: number | null = null;
 	for (const b of boxes) {
 		const p = plan(b);
-		if (p.y1 <= from || p.y0 >= to || !over(p, x, z, 0)) continue;
+		if (p.y1 <= from || p.y0 >= to) continue;
+		const top = topAt(p, x, z);
+		if (top === null || top <= from) continue;
 		if (low === null || p.y0 < low) low = p.y0;
 	}
 	return low;
@@ -116,7 +136,8 @@ export function insideAny(boxes: readonly Box[], p: Vec3): boolean {
 	for (const b of boxes) {
 		const q = plan(b);
 		if (p.y <= q.y0 || p.y >= q.y1) continue;
-		if (over(q, p.x, p.z, -INSIDE)) return true;
+		const top = topAt(q, p.x, p.z, -INSIDE);
+		if (top !== null && p.y < top) return true;
 	}
 	return false;
 }
@@ -150,7 +171,11 @@ export function openSpot(
 		if (!Number.isFinite(g)) return null;
 		for (const p of near) {
 			if (p.y1 <= g + step || p.y0 >= g + height) continue;
-			if (over(p, cx, cz, reach)) return null;
+			if (!over(p, cx, cz, reach)) continue;
+			// Over its own slant (#3079) it is what the spot stands on, or under it.
+			const top = topAt(p, cx, cz);
+			if (top !== null && top <= g + step) continue;
+			return null;
 		}
 		return g;
 	};
