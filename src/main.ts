@@ -16,6 +16,7 @@ import {
 	type ChaseView
 } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
+import { craftFades } from './core/camera/bodyFade';
 import { keepCutInHull } from './core/camera/cut';
 import {
 	cityHold,
@@ -6389,7 +6390,7 @@ engine.runRenderLoop(() => {
 					},
 				enginesLit,
 				// Not on the launch's deck move nor the way down into the city: their shots are composed.
-				seen === view && !run.intro && !run.arrival
+				craftFades(seen === view, run)
 			);
 		// How much of the pilot and of the machine drew (#1090), for a headless check.
 		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;

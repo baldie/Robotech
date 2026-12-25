@@ -15,6 +15,8 @@
  *
  * Engine-free. The bands are taste guesses (pacing, ship-and-log).
  */
+import { arrivalOver } from '../arrival/arrival';
+import type { Run } from '../run';
 import { approach, type Vec3 } from '../math';
 import { lensClearance } from './hull';
 
@@ -102,4 +104,15 @@ export function easeFade(
 	if (held === null || want <= held) return want;
 	const next = approach(held, want, dtMs, t.returnSeconds);
 	return want - next < 0.002 ? want : next;
+}
+
+/**
+ * Whether the eye drawn follows the machine, so walls that bring it close fade
+ * the craft (#1090): the chase view drawing (`chase`), and not the launch's
+ * deck move nor the way down into the city, whose shots are composed.
+ * A run that came in keeps its arrival in `'flight'` to the end, so this asks
+ * `arrivalOver`, as the camera clip does (#1478, #3088).
+ */
+export function craftFades(chase: boolean, run: Pick<Run, 'intro' | 'arrival'>): boolean {
+	return chase && !run.intro && arrivalOver(run.arrival);
 }
