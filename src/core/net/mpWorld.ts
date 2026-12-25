@@ -1,9 +1,11 @@
 /**
- * `sim`: `?mpworld=on` lists the shared worlds on the title (#2434, multiplayer
- * spec phase 4b): the server steps one world for everybody in it, instead of
- * passing on what each page says of itself. Outside `core/net/mp/`, so single
- * player's boot chunk never loads multiplayer code (#1559).
+ * `sim`: `?mpworld=off` lists the relay's worlds on the title, where the
+ * server only passes on what each page says of itself. Without it the title
+ * lists the shared worlds (#2434, multiplayer spec phase 4b; standard since
+ * #3023, kept by David): the server steps one world for everybody in it.
+ * Outside `core/net/mp/`, so single player's boot chunk never loads
+ * multiplayer code (#1559).
  */
 export function pickMpWorld(search: string): boolean {
-	return new URLSearchParams(search).get('mpworld')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('mpworld')?.trim().toLowerCase() !== 'off';
 }

@@ -1732,7 +1732,7 @@ const runInput: RunInput = hushInput(
 // step goes as an input record through a server on this thread, as multiplayer will.
 // A `let`: a shared world (#2434) is stepped by the server's, joined after boot.
 let netClient = createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
-/** The page plays in a shared world (#2434, `mpworld`): its run is the server's. */
+/** The page plays in a shared world (#2434): its run is the server's. */
 let sharedWorld = false;
 /** The Use is held past a tap (#2430): the run's own word, as the step reads it. */
 const useHeld = () => pressFill(run.presses?.exit, rules.useAtOnce) >= 1;

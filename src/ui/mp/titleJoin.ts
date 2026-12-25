@@ -22,6 +22,7 @@ import {
 	loadSavedName,
 	medianPing,
 	pickWorldParam,
+	refusalNotice,
 	rowStateFrom,
 	saveName,
 	worldsRowView,
@@ -48,7 +49,7 @@ export interface TitleJoinOptions {
 	readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
 	/** Optional `?world=<id>` override (defaults to `location.search`, #2214). */
 	readonly initialWorld?: string | null;
-	/** Lists the shared worlds (#2434, `mpworld`) in place of the relay's. */
+	/** Lists the shared worlds (#2434) in place of the relay's (`?mpworld=off`). */
 	readonly shared?: boolean;
 }
 
@@ -385,7 +386,6 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 				return;
 			}
 			if (client.refused === 'full') {
-				clearInterval(checkRefused);
 				// Lock the world's row immediately on the title (#2214).
 				if (lastReadyState) {
 					const lockedWorlds = lastReadyState.worlds.map((w) =>
@@ -393,13 +393,11 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 					);
 					renderRow({ ...lastReadyState, worlds: lockedWorlds });
 				}
-				finishFail('That world just filled.', {});
-			} else if (client.refused === 'version') {
+			}
+			if (client.refused) {
 				clearInterval(checkRefused);
-				finishFail('A new version is out.', { reload: true });
-			} else if (client.refused) {
-				clearInterval(checkRefused);
-				finishFail("Can't reach the server.", { retry: true, singlePlayer: true });
+				const { message, ...ways } = refusalNotice(client.refused);
+				finishFail(message, ways);
 			}
 		}, 100);
 
@@ -438,7 +436,6 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			btn.className = 'mp-world-btn';
 			btn.textContent = b.label;
 			btn.disabled = b.full;
-			if (b.full) btn.setAttribute('aria-label', `${b.label} (full)`);
 			btn.addEventListener('click', () => openDialog(b.world, btn));
 			list.append(btn);
 			buttonsById.set(b.world.id, btn);

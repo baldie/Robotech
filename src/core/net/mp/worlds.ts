@@ -4,6 +4,7 @@
  * `robotech.name` storage, and colour-fallback wording.
  */
 import { SEAT_COLOURS } from './colour';
+import type { Refusal } from './messages';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
@@ -161,10 +162,10 @@ export interface WorldsRowView {
 	readonly buttons: readonly WorldButtonView[];
 }
 
-/** Formats one world button: biome, wave, players `n/8`, and ping (or lock if full). */
+/** Formats one world button: biome, wave, players `n/8`, and ping (or `full` and a lock). */
 export function formatWorldButton(world: WorldInfo, pingMs: number | null): string {
 	const base = `${world.biome} · wave ${world.wave} · ${world.playing}/${world.seats}`;
-	if (world.playing >= world.seats) return `${base} 🔒`;
+	if (world.playing >= world.seats) return `${base} · full 🔒`;
 	return pingMs === null ? base : `${base} · ${Math.round(pingMs)} ms`;
 }
 
@@ -198,9 +199,26 @@ export interface RefusalNotice {
 	readonly reload?: boolean;
 }
 
-export function refusalNotice(why: string): RefusalNotice {
-	void why;
-	return { message: '' };
+/**
+ * The server answered, so none of these says it cannot be reached (#3023). A
+ * world is `gone` when the last player left it a minute ago (`EMPTY_CLOSE_MS`)
+ * with this window still open; the title behind it lists the next one.
+ */
+export function refusalNotice(why: Refusal): RefusalNotice {
+	switch (why) {
+		case 'full':
+			return { message: 'That world just filled.' };
+		case 'gone':
+			return { message: 'That world has closed. Go back to pick another.' };
+		case 'busy':
+			return {
+				message: 'The server is full. Try again in a minute.',
+				retry: true,
+				singlePlayer: true
+			};
+		case 'version':
+			return { message: 'A new version is out.', reload: true };
+	}
 }
 
 /** Converts a `ws://` or `wss://` server URL to its `http://` or `https://` origin. */

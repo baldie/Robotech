@@ -5,9 +5,9 @@
  * and nothing from render, ui or Babylon.
  *
  * A shared world (#2434) is a room that steps one world (core/net/mp/roomWorld)
- * in place of relaying. They are listed apart (`GET /worlds?shared=1`), for the
- * pages whose player turned on "Multiplayer: shared world", and each is built
- * when somebody first joins it: a city takes a few seconds, and every room
+ * in place of relaying, and what the title lists (#3023). They are listed apart
+ * (`GET /worlds?shared=1`): a page from before that, or one on `?mpworld=off`,
+ * asks for the plain list and never sees one. Each is built when somebody first joins it: a city takes a few seconds, and every room
  * waits for it, so only a join costs it.
  *
  * At the door: an `Origin` check on upgrade, a per-address cap counted on the
