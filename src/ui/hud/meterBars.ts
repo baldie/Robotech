@@ -197,8 +197,11 @@ export function createMeterBars(
 	}
 
 	return {
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- a stub (#2897)
+		refuse(_why: 'full' | 'empty') {},
 		/** The bars this frame, or null to hide them (meters off, the run over). */
-		update(bars: MeterBars | null) {
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- a stub (#2897)
+		update(bars: MeterBars | null, _tank: Bar | null = null) {
 			const hide = bars === null;
 			if (root.hidden !== hide) root.hidden = hide;
 			if (!bars) return;

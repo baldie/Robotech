@@ -415,6 +415,8 @@ export interface Drive extends MovedCar {
 	 * starts, though it is no wreck (`dead`) and still breaks and burns as any car.
 	 */
 	readonly seized?: true;
+	/** Its tank has run dry (#2897). */
+	readonly dry?: true;
 	/** Ground velocity, m/s. */
 	readonly vx: number;
 	readonly vz: number;

@@ -78,6 +78,8 @@ export const OWNER = {
 	draw: 'world',
 	cassette: 'split',
 	beacon: 'split',
+	tank: 'world',
+	cells: 'player',
 	hand: 'world',
 	broken: 'world',
 	dolls: 'world',

@@ -295,7 +295,7 @@ import {
 	type HandOffer,
 	type HandTuning,
 	type Item,
-	type ItemKind
+	type HeldKind
 } from './hand/hand';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
@@ -426,6 +426,8 @@ import {
 	type MeterTuning
 } from './meters/meters';
 import { type Supply, type SupplyTuning } from './meters/supplies';
+import type { Cells, CellSpot, CellTuning } from './earth/cells';
+import type { Bar } from './meters/meters';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
@@ -564,6 +566,12 @@ import { passageDoorBoxes } from './spacy/passage';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
+	/** The Earth town's Protoculture (#2897). */
+	readonly cells?: {
+		readonly tuning: CellTuning;
+		readonly spots: readonly CellSpot[];
+		readonly seed: (draw: number) => number;
+	} | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
@@ -1256,6 +1264,10 @@ export interface Run {
 	readonly repair?: Repair | null;
 	/** What the pilot has put down this run (#918); absent or null without the hand's rules. */
 	readonly hand?: Hand | null;
+	/** What is in the Cyclone's tank (#2897). */
+	readonly tank?: Bar;
+	/** The Earth town's cells (#2897). */
+	readonly cells?: Cells;
 	/** The targeting beacon and its strike this run (#927); absent or null without its rules. */
 	readonly beacon?: Beacon | null;
 	/** The U.N. Spacy hangar's lift this run (#1258); absent without its rules. */
@@ -1643,7 +1655,13 @@ export interface RunStep {
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
 	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
 	/** The pilot's hand this step (#918): what was put down, or picked up off the ground. */
-	readonly hand?: { readonly dropped?: ItemKind; readonly picked?: ItemKind };
+	readonly hand?: { readonly dropped?: HeldKind; readonly picked?: HeldKind };
+	/** The Cyclone's tank this step (#2897). */
+	readonly cells?: {
+		readonly filled?: true;
+		readonly refused?: 'full' | 'empty';
+		readonly dry?: true;
+	};
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -3390,6 +3408,7 @@ export type UseOffer =
 	// it down; green in the hall, a hold rides it up.
 	| 'lower'
 	| 'raise'
+	| 'fill'
 	| null;
 
 /**

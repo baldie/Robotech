@@ -267,3 +267,41 @@ describe('pickHullRow (#1823)', () => {
 		expect(pickHullRow('?hullrow=0')).toBe(false);
 	});
 });
+
+describe("the Cyclone's tank on Earth (#2897)", () => {
+	const TANK = { level: 3.5, max: 10 };
+	const shown = (root: Fake) =>
+		root.children.filter((r) => !r.hidden).map((r) => r.dataset['meter']);
+
+	it('reads Protoculture, alone, and low at about a third', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(null, TANK);
+		expect(root.hidden).toBe(false);
+		expect(shown(root)).toEqual(['tank']);
+		const { row, total, lit } = ticksOf(root, 'tank');
+		expect(row.children[0]!.textContent).toBe('Protoculture');
+		expect({ total, lit, look: row.className }).toEqual({ total: 10, lit: 4, look: 'meter' });
+		hud.update(null, { level: 3, max: 10 });
+		expect(row.className).toBe('meter low');
+		hud.update(null, { level: 0, max: 10 });
+		expect(row.className).toBe('meter empty');
+	});
+
+	it('shows for a moment, without words, that it took no cell', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		let t = 0;
+		const hud = createMeterBars(doc, root as unknown as HTMLElement, { now: () => t });
+		hud.update(null, { level: 10, max: 10 });
+		hud.refuse('full');
+		hud.update(null, { level: 10, max: 10 });
+		const row = root.children.find((r) => r.dataset['meter'] === 'tank');
+		expect(row?.dataset['refused']).toBe('full');
+		expect(row?.children[0]?.textContent).toBe('Protoculture');
+		t = 1000;
+		hud.update(null, { level: 10, max: 10 });
+		expect(row?.dataset['refused']).toBeUndefined();
+	});
+});

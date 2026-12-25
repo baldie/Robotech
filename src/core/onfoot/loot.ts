@@ -249,14 +249,16 @@ export interface LootPoint {
 	 * shop. It stays a target, but no beam stands on it: a beam says "pick me up".
 	 */
 	readonly inPlace?: boolean;
+	/** On the radar, with no beam over it: the Earth town's cells (#2897). */
+	readonly dark?: true;
 }
 
 /**
  * Whether a beam stands on it (#896, David: "remove loot beam for boombox -
  * the player cannot pick the boombox up, so it sends the wrong signal"):
- * every pickup, never what is used in place.
+ * every pickup, never what is used in place, nor Earth's cells (#2897).
  */
-export const takesBeam = (p: LootPoint): boolean => !p.inPlace;
+export const takesBeam = (p: LootPoint): boolean => !p.inPlace && !p.dark;
 
 /**
  * Minmei's errand as loot (#556, #690): the tape, a pickup, or the stereo it
