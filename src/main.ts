@@ -6363,6 +6363,8 @@ engine.runRenderLoop(() => {
 	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
+	// ...and the Invid Scout's (#3119, Experimental).
+	cityHere()?.scoutShow?.frame(fxClock);
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// ...and its trucks (#2903), their tailgates heard the same way, near by.
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);

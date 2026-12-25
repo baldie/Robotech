@@ -137,6 +137,26 @@ To make the two GLBs again:
    (`assets/source/pilot-cvr3/pilot.glb`, #2911) from `rider.glb`, not the download.
 5. `npm run assets`, then `npm run assets:verify`.
 
+## The Invid Scout (#3119)
+
+**CC-BY-4.0** (jaimezegpi, Thingiverse; credited in `CREDITS.md`). The download
+is one 73 MB STL, so it stays here; the slimmed-down
+`assets/source/invid-scout/scout.glb` is committed and is what `npm run assets`
+bakes.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `invid-scout` | `assets/private/invid_scout/` | `invid-print-parts-v2.stl` | https://www.thingiverse.com/thing:6605113 |
+
+To make the GLB again:
+
+1. Copy the STL into the folder.
+2. With Blender 5.3:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/invid_scout.py -- <invid-print-parts-v2.stl> <out folder>`
+   (about a minute), then copy `scout.glb` into its source folder.
+3. If its width changed, the script prints it: put it in `tools/assets/config.ts`.
+4. `npm run assets`, then `npm run assets:verify`.
+
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
 | Model | Folder | Source |
