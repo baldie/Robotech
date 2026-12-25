@@ -59,10 +59,17 @@ export function worldCitySearch(search: string, seed: number, waves = false): st
  * on from there (#3034).
  */
 export function coopRules(rules: RunRules): RunRules {
-	const { waves } = rules;
+	const { waves, beacon } = rules;
 	if (!waves) return rules;
-	// WAVES types its times as their own numbers.
-	return { ...rules, cutScenes: false, waves: { ...waves, victoryMs: Infinity } as WaveTuning };
+	return {
+		...rules,
+		cutScenes: false,
+		// Its strike asks nobody whether cut scenes play (core/run `strikeCutOn`): the
+		// Destroid walks out to fire instead (#927), and holds nobody.
+		...(beacon ? { beacon: { ...beacon, cut: null } } : {}),
+		// WAVES types its times as their own numbers.
+		waves: { ...waves, victoryMs: Infinity } as WaveTuning
+	};
 }
 
 /** The server's rules of it. */

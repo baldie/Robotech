@@ -85,7 +85,7 @@ interface Inside {
 	sender: SnapSender;
 }
 
-/** `world` with somebody coming back into it after everybody was lost (#3030): its run is not over. */
+/** `world` with somebody coming into it, back or new, after everybody was lost (#3030): its run is not over. */
 function goesOn(world: World): World {
 	if (!world.waves?.over) return world;
 	const waves = { ...world.waves };
@@ -113,9 +113,9 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 		playerOf: playerIdOf,
 		enter(seat, token, screen) {
 			const player = playerIdOf(token);
-			if (world?.players[player]?.mia) world = goesOn(leaveWorld(world, player, rules));
+			if (world?.players[player]?.mia) world = leaveWorld(world, player, rules);
 			if (!world) world = createWorld(start(rules), player);
-			else if (!world.players[player]) world = joinWorld(world, player, start(rules));
+			else if (!world.players[player]) world = joinWorld(goesOn(world), player, start(rules));
 			latches.clear(player);
 			seats.set(seat, { player, screen: cleanScreen(screen), sender: sender() });
 		},
