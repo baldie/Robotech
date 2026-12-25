@@ -1,113 +1,80 @@
 import { describe, expect, it } from 'vitest';
-import { actSeat, createWorld, joinWorld, seatOf } from '../players/world';
-import type { RunInput } from '../run';
-import { applyAct, isRunAct, type RunAct } from './acts';
-import { createRoom } from './mp/room';
-import { PLAIN_SCREEN } from './mp/roomSight';
-import { createRoomWorld } from './mp/roomWorld';
-import { createSharedRoom, deck } from './mp/sharedRoom.checks';
-import { isRoomUp } from './mp/wire';
-import { OPEN_AIR, wander } from './predict.checks';
-import { startRun } from './start';
-import { createLoopback, createNetClient, type NetClient } from './transport';
+import type { InputRecord } from './messages';
+import { ACTS, isRunAct } from './acts';
+import { createLatch, latch, replayInput } from './input';
+import { record } from './mp/script.checks';
+import { createSharedRoom } from './mp/sharedRoom.checks';
+import { OPEN_AIR } from './predict.checks';
+import type { View } from './view';
+import { createLoopback, createNetClient } from './transport';
 
 /**
- * The player's gravity slider (#2848) on its way to the sim: an act between
- * ticks, so the same seed and inputs give the same run; and never a word in a
- * world somebody else is in.
+ * Gravity fixed at 2.0x (#3022) wherever the run is stepped: a page playing
+ * alone, a page in a shared world and the server that world is on. No act
+ * changes it any more.
  */
-const START = { from: 'deck', speed: 120, stages: [] } as const;
-const heavy: RunAct = { kind: 'gravity', scale: 2 };
+const EARTH = 9.81;
 
-/** A Guardian at once, then hands off: it falls. */
-const hands = (t: number): RunInput => ({
-	launch: () => false,
-	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
-	transform: () => t === 0
-});
+/** To Guardian at once, then hands off: it falls. */
+const letGo = (tick: number): InputRecord =>
+	record(tick, { presses: tick === 0 ? ['transform'] : [] });
 
-function fall(client: NetClient, acts: Record<number, RunAct>, ticks = 120) {
-	let run = client.start(START, OPEN_AIR);
+type Body = Pick<View, 'craft' | 'mode'>;
+/** A height for each tick it fell as a whole Guardian, off its feet. */
+const watch = () => {
 	const heights: number[] = [];
-	for (let t = 0; t < ticks; t++) {
-		const act = acts[t];
-		if (act) run = client.act(run, act, OPEN_AIR);
-		run = client.step(run, hands(t), OPEN_AIR).run;
-		heights.push(run.craft.position.y);
-	}
-	return { run, heights };
-}
-const loop = () => createNetClient(createLoopback());
+	return {
+		see(run: Body) {
+			if (run.mode?.form === 'guardian' && run.mode.progress >= 1 && !run.mode.grounded)
+				heights.push(run.craft.position.y);
+		},
+		/** How hard it was pulled down (m/s^2), over the fall's last three ticks. */
+		get pull() {
+			expect(heights.length, 'ticks of falling').toBeGreaterThan(10);
+			const [a, b, c] = heights.slice(-3) as [number, number, number];
+			return -(c - 2 * b + a) * 60 * 60;
+		}
+	};
+};
 
-describe('the gravity act (#2848)', () => {
-	it('reaches the sim live: from the tick it is sent on, the mech falls faster', () => {
-		const plain = fall(loop(), {});
-		const scaled = fall(loop(), { 60: heavy });
-		expect(scaled.heights.slice(0, 60)).toEqual(plain.heights.slice(0, 60));
-		expect(scaled.heights.at(-1)!).toBeLessThan(plain.heights.at(-1)! - 1);
+describe('one gravity for everybody (#3022)', () => {
+	it('a page playing alone falls at 2.0x', () => {
+		const client = createNetClient(createLoopback());
+		let run = client.start({ from: 'deck', speed: 120, stages: [] }, OPEN_AIR);
+		const fall = watch();
+		for (let t = 0; t < 120; t++) {
+			const device = createLatch();
+			const hands = letGo(t);
+			latch(device, hands);
+			run = client.step(run, replayInput(device, hands), OPEN_AIR).run;
+			fall.see(run);
+		}
+		expect(fall.pull).toBeCloseTo(2 * EARTH, 1);
 	});
 
-	it('the same seed, inputs and slider give the same run', () => {
-		const acts = { 30: heavy, 80: { kind: 'gravity', scale: 0.5 } } as const;
-		const once = fall(loop(), acts);
-		expect(fall(loop(), acts)).toEqual(once);
-		// The slider did something, so the comparison means something.
-		expect(once.heights).not.toEqual(fall(loop(), {}).heights);
-	});
-
-	it('at 1.0x leaves the run as it is with no slider at all, field for field', () => {
-		const heavier = applyAct(startRun(OPEN_AIR, START), OPEN_AIR, heavy);
-		expect(heavier.gravityScale).toBe(2);
-		expect(applyAct(heavier, OPEN_AIR, { kind: 'gravity', scale: 1 })).not.toHaveProperty(
-			'gravityScale'
-		);
-		expect(fall(loop(), { 0: { kind: 'gravity', scale: 1 } })).toEqual(fall(loop(), {}));
-	});
-
-	it('is checked off the wire: a number, and one the slider can show', () => {
-		for (const scale of [0.5, 1, 3]) expect(isRunAct({ kind: 'gravity', scale })).toBe(true);
-		for (const scale of [0, -1, 0.4, 3.1, 1e9, NaN, Infinity, '2', null, undefined])
-			expect(isRunAct({ kind: 'gravity', scale })).toBe(false);
-	});
-});
-
-describe('one player’s slider never changes a shared world (#2848)', () => {
-	it('alone it is theirs; with somebody else in the world it changes nothing', () => {
-		const run = startRun(OPEN_AIR, START);
-		const alone = actSeat(createWorld(run, 'ada'), 'ada', heavy, OPEN_AIR);
-		expect(seatOf(alone, 'ada').gravityScale).toBe(2);
-		const world = joinWorld(createWorld(run, 'ada'), 'ben', run);
-		expect(actSeat(world, 'ada', heavy, OPEN_AIR)).toEqual(world);
-	});
-
-	it('a page in a hosted world that asks for it plays on at 1.0x, and so does everybody', () => {
-		const h = createSharedRoom({ script: wander, world: { hashEvery: 30 } });
-		h.run(30);
-		// The act that takes hold for a page playing alone...
-		expect(fall(loop(), { 0: heavy }, 1).run.gravityScale).toBe(2);
-		// ...is nothing here.
-		const [ada] = h.pages;
-		expect(ada!.client.act(ada!.run!, heavy, h.rules)).toBe(ada!.run);
-		h.run(120);
+	it('so do both players of a shared world, on their pages and on its server alike', () => {
+		const h = createSharedRoom({ script: (_, t) => letGo(t), world: { hashEvery: 30 } });
+		const seen = h.pages.map(() => ({ page: watch(), server: watch() }));
+		for (let t = 0; t < 120; t++) {
+			h.run(1);
+			h.pages.forEach((p, i) => {
+				if (p.run) seen[i]!.page.see(p.run);
+				if (p.run) seen[i]!.server.see(h.inside.truth(p.mp.you!) as Body);
+			});
+		}
+		expect(seen).toHaveLength(2);
+		for (const { page, server } of seen) {
+			expect(server.pull).toBeCloseTo(2 * EARTH, 1);
+			expect(page.pull).toBeCloseTo(2 * EARTH, 1);
+		}
 		for (const p of h.pages) {
-			expect(h.inside.truth(p.mp.you!)).not.toHaveProperty('gravityScale');
-			expect(p.run).not.toHaveProperty('gravityScale');
 			expect(p.client.drift!.desyncs).toBe(0);
 			expect(p.client.drift!.hashMisses).toBe(0);
 		}
 	});
 
-	it('the room refuses it off the wire', () => {
-		const inside = createRoomWorld({ rules: OPEN_AIR, start: deck });
-		const room = createRoom({ seed: 1, world: inside });
-		room.receive(1, { kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
-		const before = inside.world;
-		// Well formed: it is refused for being an act, not for its shape.
-		expect(isRunAct(heavy)).toBe(true);
-		for (const m of [{ kind: 'act', act: heavy }, heavy]) {
-			expect(isRoomUp(m)).toBe(false);
-			expect(room.receive(1, m)).toEqual([]);
-		}
-		expect(inside.world).toBe(before);
+	it('there is no act to change it: the server knows none', () => {
+		expect(ACTS).not.toContain('gravity');
+		for (const scale of [0.5, 1, 2, 3]) expect(isRunAct({ kind: 'gravity', scale })).toBe(false);
 	});
 });

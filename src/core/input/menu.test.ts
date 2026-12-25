@@ -34,6 +34,10 @@ describe('createPadMenu (#99)', () => {
 		expect(menu.poll([pad([], 0)])).toEqual([]);
 		expect(menu.poll([pad([], 0.9)])).toEqual(['down']);
 	});
+	it('has nothing to say to the d-pad’s left and right: the menu has no slider (#3022)', () => {
+		const menu = createPadMenu();
+		for (const button of [14, 15]) expect(menu.poll([pad([button])])).toEqual([]);
+	});
 	it('ignores missing and non-standard pads', () => {
 		const menu = createPadMenu();
 		expect(menu.poll([null, { ...pad([0]), mapping: '' }])).toEqual([]);

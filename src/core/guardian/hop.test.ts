@@ -83,12 +83,11 @@ describe('the thruster hop (#705)', () => {
 		expect(pickGuardian('?hop=off', 'city')?.hop).toBeNull();
 	});
 
-	it('rises about 20 m, at the top in about 1.07 s (the high hop, #2354, standard since #2414)', () => {
+	it('rises about 14.6 m, at the top in about 0.69 s (the high hop, #2354, at 2.0x gravity, #3022)', () => {
 		expect(pickHopTuning('?hop=high')).toBe(defaultHopTuning);
 		const peak = hopPeak(defaultHopTuning, G);
-		expect(peak).toBeGreaterThan(18);
-		expect(peak).toBeLessThan(22);
-		expect(hopRise(defaultHopTuning, G)).toBeCloseTo(1.07, 1);
+		expect(peak).toBeCloseTo(14.6, 1);
+		expect(hopRise(defaultHopTuning, G)).toBeCloseTo(0.69, 2);
 		const { soles } = fly(battloid(), at(0), jump, still, 3);
 		expect(Math.max(...soles)).toBeCloseTo(peak, 0);
 		const top = soles.indexOf(Math.max(...soles));

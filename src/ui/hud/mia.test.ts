@@ -34,8 +34,6 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 						'music',
 						'sound',
 						'experiments-reload',
-						// The gravity slider's Reset (#2848), in the menu too.
-						'gravity-reset',
 						// The Graphics section's (#2445), in the menu too.
 						'graphics-reload',
 						'experiments-lock',
