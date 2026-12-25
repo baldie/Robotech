@@ -4,6 +4,7 @@ import { box, type Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import type { InputIntent } from '../input/intent';
 import { STEP_MS } from '../loop';
+import { rotateVector } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { cityProxies, createCityGraze } from '../city/biome';
 import { cityLayout } from '../city/layout';
@@ -149,6 +150,107 @@ describe('room for the whole machine (#865)', () => {
 	});
 });
 
+/**
+ * A slanted roof (#3079): 40 m on a side, its ridge 20 m up at -x and its low
+ * edge 12 m up at +x, so its top is 16 - x / 5.
+ */
+const slanted: Box = {
+	...box({ x: 0, y: 10, z: 0 }, { x: 20, y: 10, z: 20 }),
+	slope: { axis: 'x', sign: 1, drop: 8 }
+};
+const slantAt = (x: number) => 16 - x / 5;
+/** `slanted` turned a quarter about +y: the same roof, its slant falling along world z. */
+const turned: Box = {
+	...slanted,
+	orientation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
+};
+
+describe('a slanted roof is solid only up to its slant (#3079)', () => {
+	const h = bodyHeight(footHeight);
+
+	it('is no ceiling over the machine standing on it, and still one from under it', () => {
+		for (const x of [-15, -5, 0, 5, 15]) {
+			const top = slantAt(x);
+			expect(roofOver([street, slanted], x, 0, top + stepUp, top + h), `x ${x}`).toBeNull();
+		}
+		expect(roofOver([street, slanted], 15, 0, stepUp, h)).toBeCloseTo(0, 6);
+		// A slab over the low side is a ceiling, slant or no slant.
+		const over: Box = box({ x: 15, y: 18, z: 0 }, { x: 4, y: 0.5, z: 4 });
+		expect(roofOver([street, slanted, over], 15, 0, 13 + stepUp, 13 + h)).toBeCloseTo(17.5, 6);
+	});
+
+	it('has the machine inside it only under its slant, whichever way it is turned', () => {
+		expect(insideAny([slanted], { x: 15, y: 13.5, z: 0 })).toBe(false);
+		expect(insideAny([slanted], { x: 15, y: 12.5, z: 0 })).toBe(true);
+		expect(insideAny([slanted], { x: -15, y: 18.5, z: 0 })).toBe(true);
+		const low = rotateVector(turned.orientation, { x: 15, y: 0, z: 0 });
+		expect(insideAny([turned], { ...low, y: 13.5 })).toBe(false);
+		expect(insideAny([turned], { ...low, y: 12.5 })).toBe(true);
+		expect(insideAny([turned], { x: -low.x, y: 18.5, z: -low.z })).toBe(true);
+	});
+
+	it('is open ground to put a machine on', () => {
+		const spot = openSpot([street, slanted], 10, 0, slantAt(10), stepUp, h, FOOT_RADIUS)!;
+		expect(spot.x).toBeCloseTo(10, 6);
+		expect(spot.z).toBeCloseTo(0, 6);
+		expect(spot.ground).toBeCloseTo(slantAt(10), 6);
+		// Never where the legs would reach into a wall standing on it.
+		const wall: Box = box({ x: 12, y: 20, z: 0 }, { x: 1, y: 10, z: 20 });
+		const clear = openSpot([street, slanted, wall], 10, 0, slantAt(10), stepUp, h, FOOT_RADIUS)!;
+		expect(Math.abs(clear.x - 12)).toBeGreaterThanOrEqual(1 + FOOT_RADIUS);
+	});
+
+	it('counts a box with cuts only where they leave it, as the ground query does', () => {
+		// The same slant as a cut plane (collision/cuts): x / 5 + y <= 6, box-local.
+		const l = Math.hypot(0.2, 1);
+		const cut: Box = {
+			...box({ x: 0, y: 10, z: 0 }, { x: 20, y: 10, z: 20 }),
+			cuts: [{ normal: { x: 0.2 / l, y: 1 / l, z: 0 }, offset: 6 / l }]
+		};
+		expect(roofOver([street, cut], 15, 0, 13 + stepUp, 13 + h)).toBeNull();
+		expect(insideAny([cut], { x: 15, y: 13.5, z: 0 })).toBe(false);
+		expect(insideAny([cut], { x: 15, y: 12.5, z: 0 })).toBe(true);
+	});
+
+	it('is landed on and stood on where the machine comes down, in both forms', () => {
+		for (const form of ['guardian', 'battloid'] as const)
+			for (const x of [-10, 0, 8, 15]) {
+				const label = `${form} at x ${x}`;
+				const air: ModeState = {
+					...settled(),
+					grounded: false,
+					...(form === 'battloid' ? { form, stand: 1 } : {})
+				};
+				let mode = air;
+				let craft = at(x, 40, 0);
+				const world = worldOf([street, slanted]);
+				for (let s = 0; s < 60 * 5; s++) {
+					const was = craft.position;
+					({ mode, craft } = stepGuardian(mode, craft, still, STEP_MS, tuning, world));
+					const moved = Math.hypot(craft.position.x - was.x, craft.position.z - was.z);
+					expect(moved, `${label}, step ${s}`).toBeLessThan(1);
+				}
+				expect(mode.grounded, label).toBe(true);
+				expect(soles(mode, craft), label).toBeCloseTo(slantAt(craft.position.x), 3);
+			}
+	});
+
+	it('is walked down from the ridge with no jump', () => {
+		const world = worldOf([street, slanted]);
+		let mode = settled();
+		let craft = at(-15, slantAt(-15) + footHeight, 0);
+		for (let s = 0; s < 60 * 20 && craft.position.x < 14; s++) {
+			const was = craft.position;
+			({ mode, craft } = stepGuardian(mode, craft, forward, STEP_MS, tuning, world));
+			const moved = Math.hypot(craft.position.x - was.x, craft.position.z - was.z);
+			expect(moved, `step ${s} at x ${was.x}`).toBeLessThan(1);
+			expect(soles(mode, craft), `step ${s}`).toBeGreaterThan(slantAt(craft.position.x) - 0.01);
+		}
+		expect(craft.position.x).toBeGreaterThanOrEqual(14);
+		expect(craft.position.z).toBeCloseTo(0, 6);
+	});
+});
+
 describe("Macross City's buildings (#865)", () => {
 	const layout = cityLayout(7);
 	const ground = cityProxies(layout, [], { cars: false });
@@ -195,5 +297,38 @@ describe("Macross City's buildings (#865)", () => {
 		);
 		expect(mode.grounded).toBe(true);
 		expect(soles(mode, craft)).toBeCloseTo(top.y1, 3);
+	});
+});
+
+describe("Macross City's slanted roofs (#3079)", () => {
+	it('stands on the slant 30% and 70% down from the ridge, where it came down', () => {
+		const layout = cityLayout(5);
+		const world: GuardianWorld = {
+			graze: createCityGraze(layout, defaultGrazeTuning, [], { cars: false }),
+			grazeRadius: defaultGrazeTuning.radius,
+			ground: cityProxies(layout, [], { cars: false }),
+			minSpeed: 40
+		};
+		// The issue's building among them: seed 5, building 2.
+		const roofs = layout.buildings
+			.map((b, id) => ({ id, p: b.parts.at(-1)! }))
+			.filter(({ p }) => p.shape === 'wedge' && p.slope && p.slope.drop >= 6)
+			.slice(0, 4);
+		expect(roofs.map((r) => r.id)).toContain(2);
+		for (const { id, p } of roofs)
+			for (const down of [0.3, 0.7]) {
+				const { side, drop } = p.slope!;
+				const k = side === 'x1' || side === 'z1' ? down : 1 - down;
+				const alongX = side === 'x0' || side === 'x1';
+				const x = p.x0 + (p.x1 - p.x0) * (alongX ? k : 0.5);
+				const z = p.z0 + (p.z1 - p.z0) * (alongX ? 0.5 : k);
+				const roof = p.y1 - drop * down;
+				const air: ModeState = { ...settled(), grounded: false };
+				const { mode, craft } = run(air, at(x, roof + 15, z), world, 4);
+				const label = `building ${id}, ${down} down`;
+				expect(mode.grounded, label).toBe(true);
+				expect(Math.hypot(craft.position.x - x, craft.position.z - z), label).toBeLessThan(1);
+				expect(soles(mode, craft), label).toBeCloseTo(roof, 1);
+			}
 	});
 });
