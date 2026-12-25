@@ -292,6 +292,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { DecoyHumAudio } from './ui/decoyHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
@@ -3496,15 +3497,38 @@ if (onEarth)
 	void import('./render/city/cellView')
 		.then(({ createCellView }) => (cellView = createCellView(game.scene)))
 		.catch((error: unknown) => console.error('The cells could not be drawn', error));
-function cellFrame(eye: Vec3) {
+function cellFrame(eye: Vec3, alpha: number) {
 	if (!cellView || !run.cells) return;
-	const cells: CellShown[] = lyingOf('cell');
+	const { thrown } = cellView;
+	// Those thrown (#2900): flying, calling or spent.
+	const loose = (run.cells.thrown ?? []).map((c) => thrown(c, run.clock, alpha));
+	const cells: CellShown[] = [...lyingOf('cell'), ...loose];
 	const carrier = inFist(run.cells.held);
 	if (carrier) cells.push(cellView.carried(carrier));
 	cellView.frame(cells, eye);
 	// The tank, and whether a cell is in hand, for a headless check.
 	const said = `${run.tank?.level.toFixed(1)}:${run.cells.held ? 'held' : ''}`;
+	// ...and what each one thrown is at.
+	const decoys = loose.map(({ lit }) => (lit === undefined ? 'flying' : lit ? 'calling' : 'spent'));
+	if (decoys.length || document.body.dataset['decoy'])
+		document.body.dataset['decoy'] = decoys.join(' ');
 	if (document.body.dataset['tank'] !== said) document.body.dataset['tank'] = said;
+}
+/** A cracked cell's hum (#2900): the Cyclone's own, picked or not (#2904), from where it lies. */
+let decoyHum: DecoyHumAudio | null = null;
+let decoyHumAsked = false;
+function decoyHumFrame(ear: Ear | null, live: boolean) {
+	const calling = rules.decoy?.code.loosePulses(run, rules) ?? [];
+	if (calling.length && !decoyHumAsked) {
+		decoyHumAsked = true;
+		void import('./ui/decoyHumAudio')
+			.then(
+				({ createDecoyHumAudio }) =>
+					(decoyHum = createDecoyHumAudio(engineSound, humName ?? 'throb'))
+			)
+			.catch((error: unknown) => console.warn('The decoy hum is unavailable:', error));
+	}
+	decoyHum?.frame(live ? calling.map((p) => p.at) : null, ear);
 }
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
@@ -6169,7 +6193,7 @@ engine.runRenderLoop(() => {
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha);
 		mineFrame(seen?.eye ?? view.eye);
-		cellFrame(seen?.eye ?? view.eye);
+		cellFrame(seen?.eye ?? view.eye, alpha);
 		if (run.scouts) {
 			// Where each Scout is and what it knows, for a headless check.
 			const said = run.scouts
@@ -6180,6 +6204,7 @@ engine.runRenderLoop(() => {
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
 		barrage.frame(seen, inCity && ended === null && !paused);
 		tramSoundFrame(seen, inCity && ended === null && !paused);
+		decoyHumFrame(seen, inCity && ended === null && !paused);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.

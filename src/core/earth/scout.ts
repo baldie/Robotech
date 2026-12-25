@@ -7,11 +7,12 @@
  *
  * - **What it senses.** Its eyes (guide/alert `stepAlert`, the city's own, with
  *   guide/skill `INVID_SCOUT`), a look a step. Protoculture at work (#2898,
- *   ./feel): a running engine, a shot. A blow tells it where it came from.
+ *   ./feel): a running engine, a cracked cell, a shot. A blow tells it where it came from.
  * - **What it knows.** Where it last saw or felt its quarry and which way that was
  *   heading, which places it has looked in since, and how long ago it was last
  *   at each place on its rounds. Never where a quarry it cannot see is.
- * - **What it cares about,** the first of these there is: the quarry; where it
+ * - **What it cares about,** the first of these there is: a quarry close by; a cell
+ *   cracked open (#2900); a quarry further off; where it
  *   lost it, then the places near there it has not looked in yet
  *   (guide/search); the place on its rounds it has left the longest.
  * - **What it can do.** Walk anywhere on the ground, round what stands there
@@ -102,6 +103,8 @@ export const SCOUT = {
 		arc: 0.8,
 		turn: 0.2
 	},
+	/** A quarry in sight nearer than this (m) it is after, whatever it feels; past it, a cracked cell is worth more to it (#2900). */
+	sure: 12,
 	/** It comes no nearer than this to what it is after, middle to middle (m). */
 	stand: 2.35,
 	/** It starts at a place on its rounds about this far from where the quarry starts, out of sight of it (m). */
@@ -490,6 +493,9 @@ export function stepScout(
 	const eye = { x: here.x, y: here.y + SCOUT.eye, z: here.z };
 	const pulse = feltFrom(eye, pulses);
 	const engine = pulse?.runs ? pulse : null;
+	// Raw protoculture (#2900) is what it is out here for: it has eyes for nobody but one right on top of it.
+	const drawn = !!pulse?.loose && !!quarry && apart(here, quarry.position) > SCOUT.sure;
+	if (drawn) quarry = null;
 	const looked = stepAlert(
 		was.alert,
 		w.sight,

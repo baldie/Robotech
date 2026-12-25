@@ -35,12 +35,12 @@ export interface CycloneHumAudio {
 	readonly sounding: { readonly engine: boolean; readonly noticed: boolean };
 }
 
-interface Voice {
+export interface Voice {
 	set(mix: HumMix, share: number): void;
 	stop(): void;
 }
 
-function voice(ctx: BaseAudioContext, out: AudioNode, hum: Hum, first: HumMix): Voice {
+export function voice(ctx: BaseAudioContext, out: AudioNode, hum: Hum, first: HumMix): Voice {
 	const t0 = ctx.currentTime;
 	const oscillators: OscillatorNode[] = [];
 	const nodes: AudioNode[] = [];

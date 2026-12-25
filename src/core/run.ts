@@ -300,6 +300,7 @@ import {
 } from './hand/hand';
 import type { Garages } from './earth/garage';
 import type { GarageRules } from './earth/garageStep';
+import type { DecoyRules } from './earth/decoyStep';
 import type { FallenBox } from './worldStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
@@ -612,6 +613,8 @@ export interface RunRules {
 		readonly spots: readonly CellSpot[];
 		readonly seed: (draw: number) => number;
 	} | null;
+	/** Throwing one of those cells to draw the Invid (#2900, earth/decoyStep). Absent or null: none can be. */
+	readonly decoy?: DecoyRules | null;
 	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
 	readonly garages?: GarageRules | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
@@ -1735,12 +1738,15 @@ export interface RunStep {
 	readonly hand?: { readonly dropped?: HeldKind; readonly picked?: HeldKind };
 	/**
 	 * The Cyclone's tank this step (#2897, earth/cells): a cell poured in; refused
-	 * one, `full`, or a rider, `empty`; run dry under its rider. Absent: none of it.
+	 * one, `full`, or a rider, `empty`; run dry under its rider. And a cell thrown
+	 * (#2900), or cracked where it struck. Absent: none of it.
 	 */
 	readonly cells?: {
 		readonly filled?: true;
 		readonly refused?: 'full' | 'empty';
 		readonly dry?: true;
+		readonly thrown?: true;
+		readonly cracked?: readonly Vec3[];
 	};
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
@@ -2370,8 +2376,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// The Earth town's Scouts (#2895), once everything that could hurt them has.
 	// ...and the sandstorm (#2899) has turned round whoever went right into it.
 	const weathered = rules.storm ? stormed(fought, rules.storm) : fought;
+	// A cell thrown (#2900) flies, before the Scouts feel it.
+	const flown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
 	// The Scouts walk, and set off the mines they come to (#2901).
-	const stalked = moveWorld ? minesGo(scouted(weathered, rules), rules) : weathered;
+	const stalked = moveWorld ? minesGo(scouted(flown, rules), rules) : flown;
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -3546,6 +3554,9 @@ export type UseOffer =
 	| 'raise'
 	// A mine in hand (#2901): a short hold plants it.
 	| 'mine'
+	// A cell in hand (#2900): a short hold throws it, with something at the pilot's feet for a tap or not.
+	| 'throw'
+	| 'pickThrow'
 	// The Cyclone's tank (#2897): the cell in hand goes in.
 	| 'fill'
 	| null;
@@ -3555,7 +3566,7 @@ export type UseOffer =
  * ring from: the repair's beside the damaged Veritech with a kit; else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
  * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
- * roof and not let go; else a mine's (#2901), the same; else null.
+ * roof and not let go; else a mine's (#2901) or a throw's (#2900), the same; else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
@@ -3566,7 +3577,7 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
 		return plantHold();
 	if (run.mines?.pressed && mineNow(run, rules)) return mineHoldNow();
-	return null;
+	return rules.decoy?.code.throwHold(run, rules) ?? null;
 }
 
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
@@ -3727,12 +3738,13 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	return lying ? 'pick' : null;
 }
 
-/** Whether the pilot on foot stands beside the Cyclone, as getting on it asks (#2897). */
-function besideBike(run: Run, rules: RunRules): boolean {
+/** Whether the pilot on foot stands beside the Cyclone, as getting on it asks (#2897), or within `reach` m of it. */
+export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
 	const kit = rules.drive;
 	const { foot: pilot } = run;
 	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.death.mia) return false;
-	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
+	const tuning = reach === undefined ? kit.tuning : { ...kit.tuning, reach };
+	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
 	return !!offer?.runs && !!kit.tuning.classes[offer.car.cls].bike;
 }
 
@@ -3867,6 +3879,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (fix) return fix;
 	if (playerModeOf(run) === 'foot') {
 		// The hand (#918): pick up what lies here, full hand or empty (#1254: it swaps).
+		const thrown = rules.decoy?.code.throwOffer(run, rules);
+		if (thrown) return thrown;
 		const grab = handNow(run, rules);
 		if (grab === 'pick') return grab;
 		// The targeting beacon (#927): taken from its shelf, or planted on a roof, before Get in.
@@ -5583,7 +5597,7 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * The protoculture at work this step (#2898, core/earth/feel), all the Invid
- * feel: the Cyclone's engine while it runs, and the hand blaster as it fires.
+ * feel: the Cyclone's engine while it runs, a cracked cell (#2900), and the hand blaster as it fires.
  */
 function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 	const kit = rules.drive;
@@ -5593,6 +5607,7 @@ function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 		...(engine
 			? [{ at: { x: d.x, y: d.y, z: d.z }, reach: FEEL.engine, runs: true } as const]
 			: []),
+		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
 		...(blaster?.ping ? [blaster.ping] : [])
 	];
 }
@@ -7462,6 +7477,10 @@ function stepBody(
 	const mining = !watching && !offer && !fix && !signal && mineNow(run, rules);
 	const mineHeld = mineHold(run, mining, pressed, holding, tap);
 	run = mineHeld.run;
+	// A cell in hand (#2900), the same: held, the Use throws it, so what a press would pick up waits for the tap.
+	const throwing = rules.decoy?.code.holdThrow(run, rules, pressed && !watching, holding, tap);
+	if (throwing) run = throwing.run;
+	const picks = throwing?.offered ? throwing.taps : pressed;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	// The grapple (#2313): a foe in front within arm's reach takes the press before a pickup does;
@@ -7510,6 +7529,7 @@ function stepBody(
 				!handPress &&
 				!signalling &&
 				!mining &&
+				!throwing?.offered &&
 				!reach &&
 				!reaching &&
 				!grappling &&
@@ -7810,9 +7830,11 @@ function stepBody(
 				: taped;
 		const handed2 =
 			onFoot.pilot && !watching && !onFoot.event?.boarded
-				? useHand(fixed, grab, pressed, dropping, riding, rules)
+				? useHand(fixed, grab, picks, dropping, riding, rules)
 				: fixed;
 		if (mineHeld.plants && onFoot.pilot && !riding) return setMine(handed2, rules);
+		if (throwing?.throws && onFoot.pilot && !riding)
+			return rules.decoy!.code.throwCell(handed2, rules);
 		const beaconUse = signal === 'plant' ? beaconHeld.plants : pressed && signal === 'take';
 		const placed =
 			beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
@@ -8630,7 +8652,7 @@ function streetWorld(run: Run, rules: RunRules): FootSurroundings {
 }
 
 /** `world` with the run's broken windows open to go through (#2896), where the rules have it so. */
-function windowed(world: FootSurroundings, run: Run, rules: RunRules): FootSurroundings {
+export function windowed(world: FootSurroundings, run: Run, rules: RunRules): FootSurroundings {
 	if (!rules.windows || !rules.foot || !run.broken?.length) return world;
 	return rules.foot.code.openWindows(world, rules.windows, brokenSet(run.broken));
 }

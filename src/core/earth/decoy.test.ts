@@ -1,6 +1,7 @@
 // The decoy (#2900), played through `stepRun`: a cell in the pilot's own hands,
 // the Use held to throw it, and the Invid that feel it.
 import { describe, expect, it } from 'vitest';
+import { carDistance } from '../drive/drive';
 import { HOLDS } from '../hold/hold';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -95,7 +96,9 @@ describe('throwing a cell (#2900)', () => {
 		expect(filled.tank!.level).toBeGreaterThan(beside.tank!.level);
 		expect(thrownIn(after(filled, 1000, HOLD))).toEqual([]);
 		for (const yaw of [0, EAST, Math.PI]) {
-			const short = held(holding(bike.x, bike.z - bike.hd - 2.4, yaw));
+			const spot = { x: bike.x, z: bike.z - 3 };
+			expect(carDistance(bike, spot.x, spot.z)).toBeGreaterThan(rules.drive!.tuning.reach);
+			const short = held(holding(spot.x, spot.z, yaw));
 			expect([heldBy(short, rules), thrownIn(short)]).toEqual([{ kind: 'cell' }, []]);
 		}
 		// With no room in the tank, the press gets on, as ever.
@@ -148,7 +151,7 @@ describe('throwing a cell (#2900)', () => {
 		const up = flies(EAST, 0.4);
 		expect(up.x).toBeGreaterThan(level.x);
 		expect(up.x).toBeLessThan(35);
-		expect(flies(EAST, -0.9).x).toBeLessThan(6);
+		expect(flies(EAST, -0.9).x).toBeLessThan(level.x / 2);
 	});
 
 	it('stops at a house’s wall, and goes in or out by a window that is broken', () => {
@@ -237,8 +240,11 @@ describe('a cracked cell (#2900)', () => {
 
 	it('does not fool one on top of the pilot, looking right at them', () => {
 		const on = (gap: number) => {
-			const chaser = scoutAt(world, { x: STREET.x + gap, z: 0 }, -EAST);
-			const run = baited(STREET.x, STREET.z, at(STREET.x + gap + 20, 0), [chaser]);
+			// It has them, and is `gap` off as the cell cracks open behind it.
+			const seen = scoutAt(world, { x: STREET.x + gap, z: 0 }, -EAST);
+			const { alert } = after({ ...holding(STREET.x, STREET.z), scouts: [seen] }, 500).scouts![0]!;
+			expect(alert.state).toBe('spotted');
+			const run = baited(STREET.x, STREET.z, at(STREET.x + gap + 20, 0), [{ ...seen, alert }]);
 			return after(run, 5000);
 		};
 		expect(on(8).death.mia).not.toBeNull();
