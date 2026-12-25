@@ -126,7 +126,8 @@ describe('an Intruder stomps the pilot at its feet (#3017)', () => {
 			const [a, b] = [0, 1].map((side) => Math.max(...ankles.map((y) => y[side]!)));
 			expect(Math.max(a!, b!), 'the foot it stomps with').toBeGreaterThan(2);
 			expect(Math.min(a!, b!), 'the foot it stands on').toBeLessThan(0.5);
-			for (const y of ankles.at(-1)!) expect(Math.abs(y), 'both down').toBeLessThan(0.6);
+			// Its body low over the blow, both feet on the street (#3019).
+			for (const y of ankles.at(-1)!) expect(Math.abs(y), 'both down').toBeLessThan(0.02);
 			expect(seen.lostAt).not.toBeNull();
 		}
 	});

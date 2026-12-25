@@ -30,6 +30,7 @@ import { cityLookOf } from './city/haze';
 import type { CityLook } from './city/looks';
 import { propFragment, propVertex } from './city/propShader';
 import { BONES } from '../core/foes/podGait';
+import { bindOwnBones } from './ownBones';
 import { warmShader } from './warmShader';
 
 /**
@@ -180,6 +181,8 @@ export function foeCelMaterial(
 			samplers: ['map']
 		}
 	);
+	// One paint for every foe on legs of its own (#3019).
+	bindOwnBones(m);
 	coverMaterial(scene, m, CEL_BANDS[1] / look.bands[2]);
 	m.setTexture(
 		'map',

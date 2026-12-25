@@ -39,6 +39,7 @@ import { carCaster, craftMeshes, pilotCaster, playerFocus, remoteCasters } from 
 import { carSquare } from './carSquare';
 import { pilotGroup } from './pilotGroup';
 import { WORLD_GROUP } from '../groups';
+import { bindOwnBones } from '../ownBones';
 import {
 	buildingFeet,
 	contactField,
@@ -475,6 +476,8 @@ export function createShadowRig(
 		{ attributes: ['position'], uniforms: ['world', 'shadowM'] }
 	);
 	skinCaster.backFaceCulling = false;
+	// Every foe's and pilot's shadow is cast in this one material (#3019).
+	bindOwnBones(skinCaster);
 	casterMaterials.push(skinCaster);
 	const fineMaterial = (mesh: AbstractMesh) => (mesh.skeleton ? skinCaster : hullMaterial);
 	const fineMap = (name: string, size: number, passed: () => void): RenderTargetTexture => {
