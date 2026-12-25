@@ -53,7 +53,9 @@ export const DUNES = {
 	broad: [0.42, 0.75],
 	tall: [0.55, 1.35],
 	/** None nearer the town than this (m, `outwards`), nor over the ground's edge. */
-	from: 268
+	from: 268,
+	/** ...nor any part of one further out: the storm's heart (./storm) stands on flat sand. */
+	to: 730
 } as const;
 
 /** An old foundation's top (m): under the pilot's step-up. */

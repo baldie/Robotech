@@ -31,19 +31,20 @@ const SEARCH = '?biome=earth&cityseed=5';
 const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false });
 const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
 const rules = buildCityRules(data, code, { sim });
-const begin = (): Run => startRun(rules, { from: 'deck', speed: 0, stages: [] });
+const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
 const SPRINT = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true }) });
 
-function play(run: Run, ticks: number, input: RunInput): RunStep[] {
+function play(run: Run, ticks: number, input: RunInput, r = rules): RunStep[] {
 	const steps: RunStep[] = [];
 	for (let t = 0; t < ticks; t++) {
-		const step = stepRun(run, input, rules);
+		const step = stepRun(run, input, r);
 		steps.push(step);
 		run = step.run;
 	}
 	return steps;
 }
-const after = (run: Run, ticks: number, input: RunInput) => play(run, ticks, input).at(-1)!.run;
+const after = (run: Run, ticks: number, input: RunInput, r = rules) =>
+	play(run, ticks, input, r).at(-1)!.run;
 
 describe('the Earth town (#2889)', () => {
 	it.each([1, 5, 42])('is small, low, spread out, and every house opens (seed %i)', checkTown);
@@ -222,16 +223,22 @@ describe('a run with no Veritech (#2889)', () => {
 	});
 
 	it('never leaves the ground at its edge, on foot or driving (its real edge is #2899)', () => {
+		// The fence behind the storm (#2899, storm.test.ts): met only with no storm.
+		const calm = buildCityRules(
+			cityRulesData(`${SEARCH}&sandstorm=off`, { seed: 5, lowPower: false, arrival: false }),
+			code,
+			{ sim }
+		);
 		const { x1 } = EARTH_TOWN.ground;
-		const near = placePilot(begin(), rules, { x: x1 - 6, y: 0, z: 40 }, Math.PI / 2);
-		const walked = after(near, 300, SPRINT).foot!.position;
+		const near = placePilot(begin(calm), calm, { x: x1 - 6, y: 0, z: 40 }, Math.PI / 2);
+		const walked = after(near, 300, SPRINT, calm).foot!.position;
 		expect(walked.x).toBeGreaterThan(x1 - 2);
 		expect(walked.x).toBeLessThanOrEqual(x1 + 1);
 		expect(walked.y).toBeCloseTo(0);
-		const { cars, code: drive, tuning } = rules.drive!;
+		const { cars, code: drive, tuning } = calm.drive!;
 		const seat = drive.boardCar({ car: cars[0]!, runs: true }, undefined, tuning);
 		const driven = { ...seat, x: x1 - 60, y: 0, z: 40, heading: Math.PI / 2 };
-		const end = after({ ...near, drive: driven }, 600, SPRINT).drive!;
+		const end = after({ ...near, drive: driven }, 600, SPRINT, calm).drive!;
 		expect(end.x).toBeGreaterThan(x1 - 20);
 		expect(end.x).toBeLessThanOrEqual(x1);
 		expect(end.y).toBeCloseTo(0, 1);

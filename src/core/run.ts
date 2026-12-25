@@ -333,6 +333,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { StormTurn } from './earth/storm';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -576,6 +577,8 @@ export { beaconNow, planting } from './beacon/step';
 export interface RunRules {
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: { readonly world: ScoutWorld; readonly start: readonly Scout[] } | null;
+	/** The sandstorm that ends the world (#2899, core/earth/storm). Absent or false: none. */
+	readonly storm?: boolean;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
 	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
@@ -1766,6 +1769,11 @@ export interface RunStep {
 		readonly spotted?: number;
 		readonly down?: readonly Vec3[];
 	};
+	/**
+	 * The sandstorm turned the player round this step (#2899, core/earth/storm):
+	 * where to, and by how much. They could see nothing, and are told nothing.
+	 */
+	readonly storm?: StormTurn;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */
