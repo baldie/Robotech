@@ -1,0 +1,512 @@
+# Turning a print file into a game model (#3246): what every 3D printer's model
+# needs, whoever made it, for a script in this folder to import. A piece is a
+# pair of arrays, corners and triangles, turned outwards. shock_trooper.py uses all of it.
+import json
+import math
+import os
+import struct
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+
+
+# ---- turning and placing ----
+def turn(axis, degrees):
+	"""About 'X', 'Y', 'Z' or any direction."""
+	return np.array(Matrix.Rotation(math.radians(degrees), 4, axis if isinstance(axis, str) else Vector(axis)), 'd')
+
+
+def move(p):
+	m = np.eye(4)
+	m[:3, 3] = p
+	return m
+
+
+def on(rot, own, there):
+	"""Turned by `rot`, its own point `own` landing on `there`."""
+	return move(there) @ rot @ move(-np.array(own, 'd'))
+
+
+def at(v, m):
+	return np.asarray(v, 'd') @ m[:3, :3].T + m[:3, 3]
+
+
+def unit(v):
+	v = np.array(v, 'd')
+	return v / np.linalg.norm(v)
+
+
+def aim(a, b, to_a, to_b):
+	"""The turn that takes direction `a` to `to_a`, and `b` as near `to_b` as it goes."""
+	def basis(x, y):
+		x = unit(x)
+		y = unit(np.array(y) - np.dot(y, x) * x)
+		return np.stack([x, y, np.cross(x, y)], 1)
+	m = np.eye(4)
+	m[:3, :3] = basis(to_a, to_b) @ basis(a, b).T
+	return m
+
+
+# ---- meshes ----
+def stl(path):
+	"""A binary STL, its corners joined."""
+	raw = np.fromfile(path, np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')]), offset=84)['v']
+	corner, index = np.unique(raw.reshape(-1, 3), axis=0, return_inverse=True)
+	return tidy(corner.astype('d'), index.reshape(-1, 3))
+
+
+def tidy(v, f):
+	"""Without triangles that have no area, nor corners nothing uses."""
+	f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+	u, i = np.unique(f, return_inverse=True)
+	return v[u], i.reshape(-1, 3)
+
+
+def mesh_of(v, f):
+	me = bpy.data.meshes.new('m')
+	me.from_pydata(np.asarray(v).tolist(), [], np.asarray(f).tolist())
+	return me
+
+
+def arrays(me):
+	me.calc_loop_triangles()
+	v = np.empty(len(me.vertices) * 3, 'f')
+	me.vertices.foreach_get('co', v)
+	t = np.empty(len(me.loop_triangles) * 3, 'i')
+	me.loop_triangles.foreach_get('vertices', t)
+	return v.reshape(-1, 3).astype('d'), t.reshape(-1, 3)
+
+
+def decimated(v, f, count):
+	"""Slimmed to `count` triangles."""
+	if len(f) <= count:
+		return v, f
+	ob = bpy.data.objects.new('dec', mesh_of(v, f))
+	bpy.context.scene.collection.objects.link(ob)
+	mod = ob.modifiers.new('d', 'DECIMATE')
+	mod.ratio = count / len(f)
+	mod.use_collapse_triangulate = True
+	out = arrays(bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())))
+	bpy.data.objects.remove(ob)
+	return tidy(*out)
+
+
+def reskinned(v, f, size):
+	"""
+	One clean skin round a piece whose own is tangled (shells run through each other, as
+	print files have them), in cells `size` wide: what cannot be slimmed as it is, then can.
+	"""
+	ob = bpy.data.objects.new('skin', mesh_of(v, f))
+	bpy.context.scene.collection.objects.link(ob)
+	mod = ob.modifiers.new('r', 'REMESH')
+	mod.mode, mod.voxel_size = 'VOXEL', size
+	v, f = arrays(bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())))
+	bpy.data.objects.remove(ob)
+	# Its outside alone, not the walls of any hollow within.
+	label = np.arange(len(v))
+	while True:
+		low = label[f].min(1)
+		fresh = label.copy()
+		for k in range(3):
+			np.minimum.at(fresh, f[:, k], low)
+		fresh = fresh[fresh]
+		if (fresh == label).all():
+			break
+		label = fresh
+	names, counts = np.unique(label[f[:, 0]], return_counts=True)
+	return tidy(v, f[label[f[:, 0]] == names[counts.argmax()]])
+
+
+def flat(v, f):
+	"""Each triangle's normal and area."""
+	n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+	size = np.linalg.norm(n, axis=1)
+	return n / np.maximum(size, 1e-12)[:, None], size / 2
+
+
+def edges(f):
+	"""Every edge two triangles share: its corners, and the two triangles."""
+	e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+	face = np.tile(np.arange(len(f)), 3)
+	key = np.sort(e, 1)
+	order = np.lexsort((key[:, 1], key[:, 0]))
+	same = (key[order[1:]] == key[order[:-1]]).all(1)
+	a, b = order[:-1][same], order[1:][same]
+	return key[a], np.stack([face[a], face[b]], 1)
+
+
+def bends(v, f):
+	"""Every shared edge, its triangles, and its bend in degrees: above 0 a ridge, below 0 a crease."""
+	e, pair = edges(f)
+	n, _ = flat(v, f)
+	a, b = n[pair[:, 0]], n[pair[:, 1]]
+	angle = np.degrees(np.arccos(np.clip((a * b).sum(1), -1, 1)))
+	mid = v[f].mean(1)
+	out = ((mid[pair[:, 1]] - mid[pair[:, 0]]) * a).sum(1) < 0
+	return e, pair, np.where(out, angle, -angle)
+
+
+def cut_free(v, f, seed, crease=25, within=None):
+	"""
+	The triangles reached from the one nearest `seed` without crossing a crease
+	sharper than `crease` degrees, nor leaving `within` (a test on their middles):
+	a claw out of the hand it grows from.
+	"""
+	_, pair, bend = bends(v, f)
+	pair = pair[bend > -crease]
+	mid = v[f].mean(1)
+	ok = np.ones(len(f), bool) if within is None else within(mid)
+	near = [[] for _ in range(len(f))]
+	for a, b in pair.tolist():
+		if ok[a] and ok[b]:
+			near[a].append(b)
+			near[b].append(a)
+	took = np.zeros(len(f), bool)
+	stack = [int(np.argmin(np.linalg.norm(mid - np.array(seed), axis=1) + 1e6 * ~ok))]
+	took[stack[0]] = True
+	while stack:
+		for o in near[stack.pop()]:
+			if not took[o]:
+				took[o] = True
+				stack.append(o)
+	return took
+
+
+def rims(f):
+	"""The loops round every hole, each the way round its own triangles have it."""
+	e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+	there = {tuple(x) for x in e.tolist()}
+	following = {}
+	for a, b in e.tolist():
+		if (b, a) not in there:
+			following.setdefault(a, []).append(b)
+	loops = []
+	while following:
+		first = next(iter(following))
+		loop, here = [first], first
+		while here in following:
+			after = following[here].pop()
+			if not following[here]:
+				del following[here]
+			if after == first:
+				loops.append(loop)
+				break
+			loop.append(after)
+			here = after
+	return [x for x in loops if len(x) > 2]
+
+
+def ragged(f):
+	"""Without the triangles that hang on by one side only, so a rim is one clean loop."""
+	for _ in range(6):
+		e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+		there = {tuple(x) for x in e.tolist()}
+		hangs = np.array([sum((t[(k + 1) % 3], t[k]) not in there for k in range(3)) > 1 for t in f.tolist()])
+		if not hangs.any():
+			break
+		f = f[~hangs]
+	return f
+
+
+def capped(v, f, sink=(0, 0, 0), deep=None):
+	"""
+	Every hole closed with a fan from its middle, moved by `sink`. With `deep` (a
+	list of (how far along `sink`, how wide)), the rim is first drawn in ring by ring:
+	a root that stays in its socket as the piece turns.
+	"""
+	v, f = tidy(v, f)
+	for loop in rims(f):
+		if len(loop) > 8 and deep:
+			for along, wide in deep:
+				ring = v[loop]
+				middle = ring.mean(0)
+				fresh = middle + (ring - middle) * wide + np.array(sink) * along
+				start = len(v)
+				v = np.concatenate([v, fresh])
+				new = list(range(start, start + len(loop)))
+				quads = []
+				for k in range(len(loop)):
+					n = (k + 1) % len(loop)
+					quads += [(loop[n], loop[k], new[k]), (loop[n], new[k], new[n])]
+				f = np.concatenate([f, np.array(quads)])
+				loop = new
+		middle = v[loop].mean(0) + (0 if deep else np.array(sink))
+		v = np.concatenate([v, [middle]])
+		f = np.concatenate([f, [(b, a, len(v) - 1) for a, b in zip(loop, loop[1:] + loop[:1])]])
+	return v, f
+
+
+# ---- normals ----
+def corner_normals(v, f, angle=38):
+	me = mesh_of(v, f)
+	me.polygons.foreach_set('use_smooth', np.ones(len(f), bool))
+	me.set_sharp_from_angle(angle=math.radians(angle))
+	n = np.empty(len(me.loops) * 3, 'f')
+	me.corner_normals.foreach_get('vector', n)
+	return n.reshape(-1, 3, 3).astype('d')
+
+
+def weights(p, a, b, c):
+	w = np.array([np.linalg.norm(np.cross(c - b, p - b)), np.linalg.norm(np.cross(a - c, p - c)), np.linalg.norm(np.cross(b - a, p - a))])
+	return w / max(1e-12, w.sum())
+
+
+def smooth_from(v, f, fine_v, fine_f):
+	"""Each corner's normal off the full piece, on the side its own face looks: slimming leaves no facets."""
+	source = corner_normals(fine_v, fine_f)
+	tree = BVHTree.FromPolygons(fine_v.tolist(), fine_f.tolist(), all_triangles=True)
+	own, (faces, _) = corner_normals(v, f), flat(v, f)
+	for i, tri in enumerate(f):
+		# Asked a little in from the corner, so a hard edge keeps to its own side.
+		mid = v[tri].mean(0)
+		for k in range(3):
+			p = v[tri[k]] * .94 + mid * .06
+			best, score = None, .55
+			near = tree.find_nearest(Vector(p))
+			for co, n, j, d in tree.find_nearest_range(Vector(p), near[3] + .15):
+				s = n.dot(Vector(faces[i])) - 1.5 * (d - near[3])
+				if s > score:
+					best, score = (co, j), s
+			if best is None:
+				continue
+			n = weights(np.array(best[0]), *fine_v[fine_f[best[1]]]) @ source[best[1]]
+			if np.linalg.norm(n) > 1e-9:
+				own[i, k] = unit(n)
+	# Corners of one vertex that come out nearly alike share one: no facet, no needless split.
+	kinds = {}
+	for i, tri in enumerate(f.tolist()):
+		for k, vertex in enumerate(tri):
+			for kind in kinds.setdefault(vertex, []):
+				if unit(kind[0]) @ own[i, k] > .8:
+					kind[0] = kind[0] + own[i, k]
+					kind[1].append((i, k))
+					break
+			else:
+				kinds[vertex].append([own[i, k].copy(), [(i, k)]])
+	for all_of in kinds.values():
+		for total, who in all_of:
+			for i, k in who:
+				own[i, k] = unit(total)
+	return own
+
+
+# ---- light and paint ----
+def sphere(n):
+	k = np.arange(n) + .5
+	phi, th = np.arccos(1 - 2 * k / n), math.pi * (1 + 5 ** .5) * k
+	return np.stack([np.cos(th) * np.sin(phi), np.sin(th) * np.sin(phi), np.cos(phi)], 1)
+
+
+def clear(tree, points, normals, rays, reach):
+	"""For each point, the share of the rays leaving its face that get `reach` away."""
+	out = np.zeros(len(points))
+	for i, (p, n) in enumerate(zip(points, normals)):
+		up = rays[rays @ n > .05]
+		o = Vector(p + n * .1)
+		out[i] = sum(tree.ray_cast(o, Vector(d), reach)[0] is None for d in up) / max(1, len(up))
+	return out
+
+
+def ridges(v, f, least=30):
+	"""A tree of points along every ridge sharper than `least` degrees: where paint wears to its edge colour."""
+	e, _, bend = bends(v, f)
+	e = e[bend > least]
+	points = np.concatenate([v[e[:, 0]], v[e].mean(1), v[e[:, 1]]]) if len(e) else np.array([[1e9] * 3])
+	tree = KDTree(len(points))
+	for i, p in enumerate(points):
+		tree.insert(p, i)
+	tree.balance()
+	return tree
+
+
+def unwrapped(pieces, size, margin=3):
+	"""One sheet for all of `pieces` ({name: (v, f)}): {name: each triangle's three (u, v)}."""
+	obs = []
+	for name, (v, f) in pieces.items():
+		ob = bpy.data.objects.new(name, mesh_of(v, f))
+		bpy.context.scene.collection.objects.link(ob)
+		ob.data.uv_layers.new(name='uv')
+		ob.select_set(True)
+		obs.append(ob)
+	bpy.context.view_layer.objects.active = obs[0]
+	bpy.ops.object.mode_set(mode='EDIT')
+	bpy.ops.mesh.select_all(action='SELECT')
+	bpy.ops.uv.smart_project(angle_limit=math.radians(74), island_margin=0, area_weight=.6)
+	bpy.ops.uv.select_all(action='SELECT')
+	bpy.ops.uv.average_islands_scale()
+	bpy.ops.uv.pack_islands(margin_method='FRACTION', margin=margin / size, rotate=True)
+	bpy.ops.object.mode_set(mode='OBJECT')
+	out = {}
+	for ob in obs:
+		uv = np.empty(len(ob.data.loops) * 2, 'f')
+		ob.data.uv_layers['uv'].data.foreach_get('uv', uv)
+		out[ob.name] = uv.reshape(-1, 3, 2).astype('d')
+		bpy.data.objects.remove(ob)
+	return out
+
+
+def painted(sheet, done, uv, v, f, fine_v, fine_f, colour):
+	"""
+	Paints a slim piece's texels on `sheet` (rows from the top) with what
+	`colour(points, triangles, weights)` says of the full piece just under them.
+	"""
+	size = len(sheet)
+	tree = BVHTree.FromPolygons(fine_v.tolist(), fine_f.tolist(), all_triangles=True)
+	texel, points, sides, own = [], [], [], []
+	normal, _ = flat(v, f)
+	for t, tri in enumerate(uv * size):
+		lo, hi = np.floor(tri.min(0) - 1).astype(int), np.ceil(tri.max(0) + 1).astype(int)
+		gx, gy = np.meshgrid(np.arange(max(0, lo[0]), min(size, hi[0] + 1)), np.arange(max(0, lo[1]), min(size, hi[1] + 1)))
+		p = np.stack([gx.ravel() + .5, gy.ravel() + .5], 1)
+		(a, b, c) = tri
+		det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+		if abs(det) < 1e-9:
+			continue
+		w1 = ((p[:, 0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[:, 1] - a[1])) / det
+		w2 = ((b[0] - a[0]) * (p[:, 1] - a[1]) - (p[:, 0] - a[0]) * (b[1] - a[1])) / det
+		w = np.stack([1 - w1 - w2, w1, w2], 1)
+		# A texel whose middle is just outside still shows at the edge.
+		far = np.array([np.linalg.norm(c - b), np.linalg.norm(a - c), np.linalg.norm(b - a)])
+		inside = (w * abs(det) / far).min(1) > -1
+		if inside.any():
+			texel.append(p[inside].astype(int))
+			points.append(np.clip(w[inside], 0, 1) @ v[f[t]])
+			sides.append(np.repeat(normal[t][None], inside.sum(), 0))
+			own.append(w[inside].min(1) >= 0)
+	texel, points, sides, own = map(np.concatenate, (texel, points, sides, own))
+	hit, who = np.empty_like(points), np.empty(len(points), int)
+	for i, (p, n) in enumerate(zip(points, sides)):
+		co, m, j, d = tree.find_nearest(Vector(p))
+		if m.dot(Vector(n)) < .2:
+			# Thin or folded there: the nearest that looks the same way.
+			for o, om, oj, od in sorted(tree.find_nearest_range(Vector(p), d + 1.2), key=lambda x: x[3]):
+				if om.dot(Vector(n)) > .2:
+					co, j = o, oj
+					break
+		hit[i], who[i] = co, j
+	a, b, c = (fine_v[fine_f[who, k]] for k in range(3))
+	share = np.stack([np.linalg.norm(np.cross(q - p, hit - p), axis=1) for p, q in ((b, c), (c, a), (a, b))], 1)
+	share /= np.maximum(share.sum(1), 1e-12)[:, None]
+	rows, columns, paint = size - 1 - texel[:, 1], texel[:, 0], colour(hit, who, share)
+	# An edge's texels never go over what lies inside another triangle: `done` is 2 there.
+	for mark, those in ((1, ~own & (done[rows, columns] < 2)), (2, own)):
+		sheet[rows[those], columns[those]] = paint[those]
+		done[rows[those], columns[those]] = mark
+
+
+def bled(sheet, done, by=6):
+	"""The paint run out past every island's edge, so a smaller copy of the sheet does not pick up black."""
+	done = done > 0
+	for _ in range(by):
+		total, count = np.zeros_like(sheet), np.zeros(done.shape)
+		for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+			there = np.roll(done, (dy, dx), (0, 1))
+			total += np.roll(sheet, (dy, dx), (0, 1)) * there[..., None]
+			count += there
+		fresh = ~done & (count > 0)
+		sheet[fresh] = total[fresh] / count[fresh][:, None]
+		done = done | fresh
+	return sheet
+
+
+def png(sheet, out):
+	"""`sheet` (sRGB 0 to 1, rows from the top) as a PNG's bytes."""
+	img = bpy.data.images.new('sheet', sheet.shape[1], sheet.shape[0], alpha=False)
+	img.colorspace_settings.name = 'Non-Color'
+	full = np.ones((*sheet.shape[:2], 4), 'f')
+	full[..., :3] = sheet
+	img.pixels.foreach_set(full[::-1].ravel())
+	img.filepath_raw = os.path.join(out, 'sheet.png')
+	img.file_format = 'PNG'
+	img.save()
+	with open(img.filepath_raw, 'rb') as file:
+		data = file.read()
+	os.remove(img.filepath_raw)
+	return data
+
+
+# ---- the file ----
+def quat(m):
+	q = Matrix(m[:3, :3].tolist()).to_quaternion().normalized()
+	return [q.x, q.y, q.z, q.w]
+
+
+def write_glb(path, name, generator, joints, meshes, sheet_png):
+	"""
+	One skinned glTF. `joints`: [(name, parent or None, its frame in the model's)], parents
+	first. `meshes`: [(name, material, positions, normals, uvs from the top, joint numbers)],
+	three corners a triangle, each corner held by one joint. All share one sheet.
+	"""
+	blob, views, accessors = bytearray(), [], []
+
+	def pad():
+		while len(blob) % 4:
+			blob.append(0)
+
+	def add(a, kind, comp, target=None, bounds=False):
+		pad()
+		view = {'buffer': 0, 'byteOffset': len(blob), 'byteLength': a.nbytes}
+		if target:
+			view['target'] = target
+		blob.extend(a.tobytes())
+		views.append(view)
+		acc = {'bufferView': len(views) - 1, 'componentType': comp, 'count': len(a), 'type': kind}
+		if bounds:
+			acc['min'], acc['max'] = a.min(0).tolist(), a.max(0).tolist()
+		accessors.append(acc)
+		return len(accessors) - 1
+
+	materials = list(dict.fromkeys(m[1] for m in meshes))
+	first_joint = 1 + len(meshes)
+	ids = {j[0]: i + first_joint for i, j in enumerate(joints)}
+	nodes = [{'name': name, 'children': [*range(1, first_joint), *(ids[j[0]] for j in joints if j[1] is None)]}]
+	out = []
+	for i, (label, material, pos, nrm, uv, ji) in enumerate(meshes):
+		rows = np.concatenate([np.round(pos, 5), np.round(nrm, 2), np.round(uv, 5), ji[:, None]], 1)
+		_, first, index = np.unique(rows, axis=0, return_index=True, return_inverse=True)
+		tri = index.reshape(-1, 3)
+		tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+		weight, bone = np.zeros((len(first), 4), '<f4'), np.zeros((len(first), 4), 'u1')
+		weight[:, 0], bone[:, 0] = 1, ji[first]
+		print('model: %s %d triangles, %d corners' % (label, len(tri), len(first)))
+		out.append({'name': label, 'primitives': [{'material': materials.index(material), 'indices': add(tri.ravel().astype('<u2'), 'SCALAR', 5123, 34963), 'attributes': {
+			'POSITION': add(pos[first].astype('<f4'), 'VEC3', 5126, 34962, True),
+			'NORMAL': add(nrm[first].astype('<f4'), 'VEC3', 5126, 34962),
+			'TEXCOORD_0': add(uv[first].astype('<f4'), 'VEC2', 5126, 34962),
+			'JOINTS_0': add(bone, 'VEC4', 5121, 34962),
+			'WEIGHTS_0': add(weight, 'VEC4', 5126, 34962)}}]})
+		nodes.append({'name': label, 'mesh': i, 'skin': 0})
+	rest = {j[0]: j[2] for j in joints}
+	for n, parent, world in joints:
+		local = np.linalg.inv(rest[parent]) @ world if parent else world
+		node = {'name': n, 'translation': np.round(local[:3, 3], 6).tolist(), 'rotation': np.round(quat(local), 7).tolist()}
+		kids = [ids[j[0]] for j in joints if j[1] == n]
+		if kids:
+			node['children'] = kids
+		nodes.append(node)
+	binds = np.stack([np.linalg.inv(j[2]).T for j in joints]).astype('<f4').reshape(-1, 16)
+	skin = {'joints': [ids[j[0]] for j in joints], 'inverseBindMatrices': add(binds, 'MAT4', 5126)}
+	pad()
+	views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(sheet_png)})
+	blob.extend(sheet_png)
+	pad()
+	doc = {
+		'asset': {'version': '2.0', 'generator': generator},
+		'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': nodes, 'skins': [skin], 'meshes': out,
+		'materials': [{'name': m, 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': .55}} for m in materials],
+		'textures': [{'source': 0, 'sampler': 0}],
+		'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],
+		'images': [{'bufferView': len(views) - 1, 'mimeType': 'image/png', 'name': name}],
+		'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}],
+	}
+	head = json.dumps(doc, separators=(',', ':')).encode()
+	head += b' ' * (-len(head) % 4)
+	with open(path, 'wb') as file:
+		file.write(struct.pack('<4sII', b'glTF', 2, 28 + len(head) + len(blob)))
+		file.write(struct.pack('<I4s', len(head), b'JSON') + head)
+		file.write(struct.pack('<I4s', len(blob), b'BIN\0') + bytes(blob))
+	print('model: %d joints, %d bytes' % (len(joints), os.path.getsize(path)))
