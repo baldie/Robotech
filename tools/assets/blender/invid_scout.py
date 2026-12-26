@@ -103,7 +103,11 @@ POSE = {
 	# down and in from it, its pad out ahead and its thumb facing the other's.
 	'arm': ((.97, .22, .14), (-.20, -.12, 1)),
 	'claw': ((-.45, -.80, .40), (.69, -.12, .69)),
-	'splay': 36, 'thigh': 48, 'link': 14, 'shin': -20, 'foot': 29,
+	# Folded like a Z on flat feet (#3186): the thigh back and down to the knee, the shin
+	# lying forward from it, the toe's tip and the whole heel on the ground. `yaw` and `splay`
+	# turn the thigh out at its ball. The shin's sole and the foot stay level and point out
+	# by `toes`; the knee's pin has the slack for that.
+	'yaw': 12, 'splay': 18, 'toes': 15, 'thigh': -3, 'link': 0, 'shin': -30, 'foot': -4.66,
 	# The shell tips up at the back, about its front edge, and sits this far off the
 	# body (print units), clear of the knees.
 	'tilt': 12, 'lift': 1.7,
@@ -112,10 +116,10 @@ SHELL_FRONT = (0, -5.6, 45.47)
 
 RED, DEEP, SALMON, GREY, JOINT, DARK, LENS, SILVER = range(8)
 # sRGB. The first is the shell's cherry red (Canon.md). Salmon claws are David's word
-# (#3176), painted brighter than it looks: the game's bands deepen it. Grey feet and silver thumbs are the listing's.
+# (#3176), painted brighter than it looks: the game's bands deepen it. Grey feet, heel and toe (#3186), and silver thumbs are the listing's.
 COLORS = [(184, 20, 38), (122, 14, 28), (255, 166, 130), (132, 136, 144), (70, 72, 80), (44, 42, 50), (255, 52, 40), (178, 182, 190)]
 PAINT = {'shell': RED, 'body': DEEP, 'eye': LENS, 'engine': DEEP, 'arm': RED, 'claw': RED, 'pad': SALMON, 'thumb': SILVER,
-	'thigh': RED, 'link': JOINT, 'shin': RED, 'plate': DEEP, 'thruster': DEEP, 'foot': GREY}
+	'thigh': RED, 'link': JOINT, 'shin': RED, 'plate': DEEP, 'thruster': GREY, 'foot': GREY}
 SWATCH, ROWS = 32, 64
 
 
@@ -388,10 +392,11 @@ place['arm'] = on(aim(reach, (0, -1, 0), *POSE['arm']), SHOULDER, at(SOCKET_ARM,
 place['claw'] = on(aim((0, 0, -1), (0, -1, 0), *POSE['claw']), ELBOW_CLAW, at(ELBOW_ARM, place['arm']))
 place['pad'] = place['claw'] @ fit('pad')
 place['thumb'] = place['claw'] @ fit('thumb')
-splay = turn('Z', POSE['splay'])
-place['thigh'] = on(splay @ turn('X', POSE['thigh']) @ PRINT, HIP, at(SOCKET_LEG, body))
-place['link'] = on(splay @ turn('X', POSE['link']) @ PRINT, LINK_TOP, at(HIP_PIN, place['thigh']))
-place['shin'] = on(splay @ turn('X', POSE['shin']) @ PRINT, KNEE, at(LINK_FOOT, place['link']))
+leg = turn('Y', POSE['yaw']) @ turn('Z', POSE['splay'])
+sole = turn('Y', POSE['toes'])
+place['thigh'] = on(leg @ turn('X', POSE['thigh']) @ PRINT, HIP, at(SOCKET_LEG, body))
+place['link'] = on(leg @ turn('X', POSE['link']) @ PRINT, LINK_TOP, at(HIP_PIN, place['thigh']))
+place['shin'] = on(sole @ turn('X', POSE['shin']) @ PRINT, KNEE, at(LINK_FOOT, place['link']))
 place['plate'] = place['shin'] @ fit('plate')
 place['thruster'] = place['plate'] @ fit('thruster')
 place['foot'] = place['shin'] @ on(turn('X', POSE['foot']), ANKLE, ANKLE) @ fit('foot')

@@ -98,10 +98,11 @@ describe('the Invid Scout, drawn (#3119)', () => {
 		const { lo, hi } = box(model.meshes.flatMap((m) => corners(m).at));
 		expect(lo.y).toBeCloseTo(0, 2);
 		expect(hi.y).toBeCloseTo(SCOUT.size.y, 2);
-		expect(hi.x - lo.x).toBeGreaterThan(SCOUT.size.x * 0.9);
+		// Taller on its legs since it stands on flat feet (#3186), so at one height it is narrower.
+		expect(hi.x - lo.x).toBeGreaterThan(SCOUT.size.x * 0.85);
 		expect(hi.x - lo.x).toBeLessThanOrEqual(SCOUT.size.x);
-		// Its claws folded in before it, not reaching (#3176), it is a little shorter.
-		expect(hi.z - lo.z).toBeGreaterThan(SCOUT.size.z * 0.8);
+		// ...and its claws folded in before it, not reaching (#3176), shorter too.
+		expect(hi.z - lo.z).toBeGreaterThan(SCOUT.size.z * 0.78);
 		expect(hi.z - lo.z).toBeLessThanOrEqual(SCOUT.size.z);
 		expect(lo.x).toBeCloseTo(-hi.x, 2);
 	});
@@ -125,6 +126,18 @@ describe('the Invid Scout, drawn (#3119)', () => {
 		const gap = Math.min(...of('Thumb.L').map((p) => Math.abs(p.x)));
 		expect(gap).toBeGreaterThan(0.02);
 		expect(gap).toBeLessThan(0.2);
+	});
+
+	it('has a heel on the ground in the same grey as its toe, under a red shin (#3186)', () => {
+		still();
+		const { at, joint } = corners(shell());
+		const uv = shell().getVerticesData(VertexBuffer.UVKind)!;
+		const paints = (name: ScoutJoint, where: (p: Vector3) => boolean) =>
+			new Set(at.flatMap((p, i) => (joint[i] === name && where(p) ? [uv[i * 2]!.toFixed(2)] : [])));
+		const toe = paints('Foot.L', () => true);
+		expect(toe.size).toBe(1);
+		expect(paints('Shin.L', (p) => p.y < 0.03)).toEqual(toe);
+		expect(paints('Shin.L', (p) => p.y > 0.9)).not.toEqual(toe);
 	});
 
 	it('has one eye, in the middle of its front', () => {

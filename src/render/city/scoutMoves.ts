@@ -4,7 +4,7 @@
 // pacing, silhouettes), not yet seen by David.
 import { isSmoking } from '../../core/combat/damage';
 import { clawLift, SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
-import type { BodyMove, ScoutLegs } from './scoutLegs';
+import type { BodyMove, LegTurns, ScoutLegs } from './scoutLegs';
 import type { ScoutModel } from './scoutModel';
 
 /** What it is at: on its rounds, stopped short at something, looking for it, or after you. */
@@ -40,6 +40,8 @@ interface Arm {
 /** How it carries itself in a mood. Radians and metres, from how the model stands. */
 interface Carriage extends Arm {
 	readonly up: number;
+	/** Its body over its feet: ahead of where it stands, or sat back (below 0). */
+	readonly over: number;
 	readonly pitch: number;
 	/** The eye: how far it sweeps either side, and its light at the middle and the ends of that. */
 	readonly sweep: number;
@@ -50,11 +52,12 @@ interface Carriage extends Arm {
 const CARRIAGE: Record<Mood, Carriage> = {
 	// Easy, claws folded in before it, the eye idling.
 	rounds: {
-		up: 0.08,
+		up: 0.04,
+		over: 0,
 		pitch: 0,
 		ahead: -0.16,
-		raise: 0.14,
-		claw: 0,
+		raise: 0.32,
+		claw: -0.3,
 		roll: 0,
 		tip: -0.12,
 		thumb: 0,
@@ -64,7 +67,8 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	},
 	// Reared up, its pincers high and wide open, dead still, the eye full on what it noticed.
 	notice: {
-		up: 0.2,
+		up: 0.1,
+		over: -0.22,
 		pitch: -0.36,
 		ahead: -0.1,
 		raise: 0.5,
@@ -78,8 +82,9 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	},
 	// Down low, nose to the ground, claws in under it, the eye going from side to side.
 	search: {
-		up: -0.16,
-		pitch: 0.22,
+		up: -0.06,
+		over: 0,
+		pitch: 0.18,
 		ahead: -0.2,
 		raise: 0.5,
 		claw: -0.3,
@@ -92,7 +97,8 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	},
 	// Leant into it, both pincers out ahead and about to close.
 	chase: {
-		up: 0.06,
+		up: 0.04,
+		over: 0,
 		pitch: 0.12,
 		ahead: -0.25,
 		raise: 0.3,
@@ -109,9 +115,16 @@ const CARRIAGE: Record<Mood, Carriage> = {
 const RAISED: Arm = { ahead: -0.35, raise: 0.9, claw: -1.45, roll: 0, tip: -0.2, thumb: -0.8 };
 const STRUCK: Arm = { ahead: -0.6, raise: 0.25, claw: -0.8, roll: 0.04, tip: -0.25, thumb: 0 };
 /** The other arm the while: held back, out of its way. */
-const GUARD: Arm = { ahead: -0.4, raise: 0.68, claw: -0.3, roll: 0.1, tip: -0.1, thumb: 0 };
-/** Both once it is down: fallen open on the ground. */
-const FALLEN: Arm = { ahead: -0.1, raise: 0.28, claw: -1, roll: -0.4, tip: -0.54, thumb: 0 };
+const GUARD: Arm = { ahead: -0.4, raise: 0.81, claw: -0.8, roll: 0.1, tip: -0.1, thumb: 0 };
+/** Both once it is down: fallen on the ground, a little open. */
+const FALLEN: Arm = {
+	ahead: -0.08,
+	raise: 0.14,
+	claw: -0.63,
+	roll: 0.13,
+	tip: -0.63,
+	thumb: -0.56
+};
 /** One sweep of the eye, side to side and back, ms. */
 const SWEEP_MS = 1800;
 
@@ -169,12 +182,16 @@ export function followScout(m: Motion, s: Scout, ms: number): void {
 	m.pivot += (Math.min(1, Math.abs(turned(s)) / FLAT_OUT) - m.pivot) * by(EASE.stride);
 }
 
-/** A foot's way round one stride: down for this share of it. */
-const DOWN = 0.36;
-/** The furthest a foot goes ahead of or behind where it stands (m), and how high, walking and flat out. */
-const STEP = { long: [0.3, 0.5], high: [0.18, 0.34] } as const;
-/** ...about this far behind where it stands (m): its claws are folded over the ground ahead. */
-const TRAIL = 0.18;
+/** The furthest a foot goes ahead of or behind the middle of its step (m), and how high, walking and flat out. */
+const STEP = { long: 0.55, high: [0.14, 0.2] } as const;
+/** A foot's way round one stride: down for this share of it, as long as the body takes to pass over it (#3186). */
+export const DOWN = (2 * STEP.long) / (2 * SCOUT.stride);
+/** The middle of a step is this far ahead of where the foot stands (m): the knee stands well behind the hip. */
+const LEAD = 0.12;
+/** However low it is, a foot clears the ground by this (m). */
+const LEAST = 0.05;
+/** In the air, how far the heel comes up and the toe drops, radians. */
+const TILT = { heel: 0.28, toe: 0.2 } as const;
 /** Turning on the spot it treads this many times in a full circle, this high (m). */
 const TREAD = { times: 6, high: 0.22 } as const;
 
@@ -216,23 +233,37 @@ export function moveScout(
 	if (m.fallen >= FALL.goneMs) return false;
 	const held = (key: keyof Carriage) =>
 		MOODS.reduce((sum, mood) => sum + CARRIAGE[mood][key] * m.mood[mood], 0);
-	const c = { up: held('up'), pitch: held('pitch') };
+	const c = { up: held('up'), over: held('over'), pitch: held('pitch') };
 
 	// Its feet, by the ground it has covered: one comes down every `stride`, as it is heard to.
 	const { position: a } = s.before;
 	const back = Math.hypot(s.position.x - a.x, s.position.z - a.z) * (1 - alpha);
 	const round = (s.walked - back) / (2 * SCOUT.stride);
 	const walks = Math.min(1, m.run * 6);
-	const long = mix(...STEP.long, m.run) * walks;
+	const long = STEP.long * walks;
 	const hurt = isSmoking(s.health) ? 1 : 0;
-	const high = mix(...STEP.high, m.run) * walks * (1 - 0.5 * hurt);
+	const out = clawOut(s);
+	const lift = clawLift(s.claw);
+	// Low over its feet it lifts them less: its knees are close under its shell.
+	const low = Math.min(0, c.up) - 0.08 * hurt - 0.12 * (out + lift);
+	const high = Math.max(LEAST, mix(...STEP.high, m.run) + low) * walks;
 	// Turning where it stands, it treads round.
 	const treads = m.pivot * (1 - walks);
 	const tread = (s.heading / TURN) * TREAD.times;
 	const foot = (side: number) => {
 		const step = footAt(round + side / 2, long, high);
 		const lift = Math.max(0, Math.sin(TURN * (tread + side / 2)));
-		return { ahead: step.ahead - TRAIL * walks, up: step.up + TREAD.high * treads * lift };
+		const tilt = step.up / STEP.high[1];
+		return {
+			ahead: mix(step.ahead + LEAD * walks, SPRAWL.ahead, fall),
+			// ...drawn up off the ground on its way over.
+			up: mix(step.up + TREAD.high * treads * lift, SPRAWL.up, fall) + 0.3 * fall * (1 - fall),
+			out: SPRAWL.out * dropped,
+			heel: TILT.heel * tilt * up,
+			toe: TILT.toe * tilt * up,
+			turn: SPRAWL.turn * fall * dropped,
+			topple: SPRAWL.topple * fall * dropped
+		};
 	};
 	/** Lowest with a foot under it, up between. */
 	const bob = -Math.cos(2 * TURN * (round - DOWN / 2)) * mix(0.03, 0.08, m.run) * walks;
@@ -247,21 +278,19 @@ export function moveScout(
 	const flinch = Math.min(1, Math.max(0, (m.health - s.health.left) / 2));
 	const flicker = hurt * (Math.sin(s.mind.ms / 37) * Math.sin(s.mind.ms / 91) > 0.35 ? 0.7 : 0);
 
-	// Down: its legs go, it drops on its belly and rolls to one side, and its light goes out.
+	// Down: its legs go, it drops on its belly between them, and its light goes out.
 	const dropped = Math.min(1, m.fallen / FALL.dropMs);
 	const fall = dropped * dropped;
 	const sunk = Math.max(0, (m.fallen - FALL.lieMs) / (FALL.goneMs - FALL.lieMs));
 	const up = 1 - fall;
 	const side = strikesWith(s) === 'L' ? 1 : -1;
 
-	const out = clawOut(s);
-	const lift = clawLift(s.claw);
 	const move: BodyMove = {
-		up: (c.up + bob - 0.04 * hurt - 0.1 * flinch - 0.06 * out) * up - BELLY * fall,
-		ahead: (0.35 * out - 0.3 * flinch - 0.15 * lift) * up,
-		pitch: (c.pitch - 0.35 * flinch - 0.2 * lift + 0.2 * out) * up + 0.12 * fall,
-		yaw: (0.25 * eye + side * (0.2 * lift - 0.3 * out)) * up,
-		roll: (0.05 * sway + 0.14 * hurt * side) * up + 0.12 * side * fall
+		up: (mix(c.up, 0.01, out) + bob - 0.07 * hurt - 0.1 * flinch) * up - BELLY * fall,
+		ahead: (c.over * (1 - out - lift) + 0.02 * out - 0.3 * flinch - 0.08 * lift) * up,
+		pitch: (c.pitch - 0.35 * flinch - 0.12 * lift + 0.14 * out) * up + 0.07 * fall,
+		yaw: (0.25 * eye + side * (0.2 * lift - 0.08 * out)) * up,
+		roll: (0.05 * sway + 0.14 * hurt * side) * up
 	};
 	model.shift(0, move.up, move.ahead);
 	model.root.position.y -= 1.5 * sunk;
@@ -273,12 +302,7 @@ export function moveScout(
 		['L', 0],
 		['R', 1]
 	] as const) {
-		const { ahead, up: high } = foot(late);
-		const t = legs.reach(leg, move, ahead * up, high * up);
-		model.turn(`Thigh.${leg}`, t.thigh, 0, t.out);
-		model.turn(`Knee.${leg}`, t.knee);
-		model.turn(`Shin.${leg}`, t.shin);
-		model.turn(`Foot.${leg}`, t.foot);
+		stand(model, leg, legs.reach(leg, move, foot(late)));
 		// The arm on that side: with the stride, up to strike, and down across its front.
 		const strikes = strikesWith(s) === leg;
 		const swing = 0.12 * sway * (leg === 'L' ? 1 : -1);
@@ -294,5 +318,15 @@ export function moveScout(
 	return true;
 }
 
-/** How far down its body goes to lie on the ground, m: its legs fold out to its sides as it does. */
-const BELLY = 1.05;
+/** Turns the joints of a leg as `reach` has them. */
+export function stand(model: ScoutModel, leg: 'L' | 'R', t: LegTurns): void {
+	model.turn(`Thigh.${leg}`, ...t.thigh);
+	model.turn(`Knee.${leg}`, ...t.knee);
+	model.turn(`Shin.${leg}`, ...t.shin);
+	model.turn(`Foot.${leg}`, ...t.foot);
+}
+
+/** How far down its body goes to lie on the ground, m... */
+const BELLY = 0.94;
+/** ...and each leg the while: slid out from under it, turned to its side and fallen over. */
+const SPRAWL = { ahead: -0.56, up: 0.06, out: 0.94, turn: 1.44, topple: 1.43 } as const;

@@ -1,7 +1,9 @@
-// Whether an Invid Scout's pieces pass through each other as it moves (#3176):
-// its skinned triangles, piece against piece, wherever its joints have put them.
+// Whether an Invid Scout's pieces pass through each other as it moves (#3176),
+// and whether it stands on its feet (#3186): its skinned triangles, wherever its
+// joints have put them.
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import type { ScoutModel } from './scoutModel';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { ScoutJoint, ScoutModel } from './scoutModel';
 
 /** Pieces jointed to each other sit in each other's sockets. */
 const JOINTED = [
@@ -117,4 +119,52 @@ export function clashes(model: ScoutModel): string[] {
 		}
 	});
 	return out;
+}
+
+/** The two ends of a foot on the ground: where each now is, and how far its whole piece is off the ground (m). */
+export interface Sole {
+	readonly toe: Vector3;
+	readonly heel: Vector3;
+	readonly toeOff: number;
+	readonly heelOff: number;
+}
+
+/** Reads `model`'s soles, by the corners that touch the ground as it stands: call it standing. */
+export function solesOf(model: ScoutModel): (side: 'L' | 'R') => Sole {
+	const mesh = model.meshes.find((m) => m !== model.eye)!;
+	const drawn = () => {
+		model.root.computeWorldMatrix(true);
+		for (const n of model.root.getChildTransformNodes(false)) n.computeWorldMatrix(true);
+		mesh.computeWorldMatrix(true);
+		mesh.skeleton!.prepare(true);
+		const p = mesh.getPositionData(true)!;
+		const to = mesh.getWorldMatrix();
+		return (i: number) => Vector3.TransformCoordinates(Vector3.FromArray(p, i * 3), to);
+	};
+	const by = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
+	const held = (joint: string) => {
+		const bone = mesh.skeleton!.bones.findIndex((b) => b.name === joint);
+		return [...Array(by.length / 4).keys()].filter((i) => by[i * 4] === bone);
+	};
+	const stood = drawn();
+	const ends = (side: 'L' | 'R') =>
+		(['Foot', 'Shin'] as const).map((piece) => {
+			const all = held(`${piece}.${side}`);
+			const low = all.reduce((a, b) => (stood(b).y < stood(a).y ? b : a));
+			return { all, low };
+		});
+	const feet = { L: ends('L'), R: ends('R') };
+	return (side) => {
+		const at = drawn();
+		const [toe, heel] = feet[side].map(({ all, low }) => ({
+			at: at(low),
+			off: Math.min(...all.map((i) => at(i).y))
+		}));
+		return { toe: toe!.at, heel: heel!.at, toeOff: toe!.off, heelOff: heel!.off };
+	};
+}
+
+/** How far off the ground the lowest of what `joint` holds is drawn (m). */
+export function lowestOf(model: ScoutModel, joint: ScoutJoint): number {
+	return partsOf(model).get(joint)!.box[1];
 }
