@@ -94,6 +94,7 @@ import {
 	type FilmSet,
 	type FilmUseName
 } from '../core/audio/film';
+import type { HullEcho } from '../core/audio/hullEcho';
 
 /** Each clip's built URLs: the .ogg master and its AAC copy (tools/audio/sfx-loops SFX_FILM). */
 export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readonly aac: string }>> =
@@ -246,6 +247,8 @@ export interface FilmControls {
 	 * FOE_SOUND's voices of each at once: a louder one lets the quietest go.
 	 */
 	foes(plays: readonly (FoePlay | MatePlay)[], lowPower: boolean): void;
+	/** A big blast coming back off the SDF-1's hull (#3129, core/audio/hullEcho): the blast's own clip again, dulled. */
+	hullEcho(echo: HullEcho): void;
 	/** A restart: whatever still sounds falls away. */
 	stop(): void;
 }
@@ -704,6 +707,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 				});
 				if (voice) foeVoices.set(voice, { kind: play.kind, gain: play.gain });
 			}
+		},
+		hullEcho({ of, level: share, pan, cutoffHz, rate }) {
+			const [clip] = set.uses[of].clips;
+			if (clip) playUse('hullEcho', { clip, scale: share, pan, lowpass: cutoffHz, rate });
 		},
 		stop() {
 			pendingAlarm = null;

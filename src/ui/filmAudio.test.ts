@@ -495,6 +495,35 @@ describe('createFilmAudio (#310)', () => {
 			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
 		});
 
+		it('brings a blast back off the hull as its own clip, dulled, on its side, and the blast itself is as it was (#3129)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			class Filter extends Node {
+				type = '';
+				frequency = new Param();
+				Q = new Param();
+			}
+			Object.assign(ctx, { createBiquadFilter: () => new Filter() });
+			film.kill();
+			film.hullEcho({ of: 'kill', level: 0.5, pan: -0.4, cutoffHz: 440, rate: 0.85 });
+			film.hullEcho({ of: 'buildingBlast', level: 1, pan: 0, cutoffHz: 700, rate: 0.85 });
+			film.kill();
+			expect(played()).toEqual(['explosion', 'explosion', 'building_explosion', 'explosion']);
+			expect(film.plays()).toMatchObject({ kill: 2, hullEcho: 2, buildingBlast: 0 });
+			const filter = ctx.sources[1]!.connected[0] as Filter;
+			expect([filter.type, filter.frequency.value]).toEqual(['lowpass', 440]);
+			const env = filter.connected[0] as Gain;
+			const peak = (g: Gain) => g.gain.events[1]![1];
+			expect(peak(env)).toBeCloseTo(filmGain('explosion', FILM_USES.hullEcho.lufs) * 0.5, 9);
+			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
+			// Neither kill goes through the filter, and both are as loud as ever.
+			for (const i of [0, 3])
+				expect(peak(ctx.sources[i]!.connected[0] as Gain)).toBeCloseTo(
+					filmGain('explosion', FILM_USES.kill.lufs),
+					9
+				);
+		});
+
 		it('clicks Minmei’s disc into the boombox once, by its distance and side, and not with ?newsfx=off (#881)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();

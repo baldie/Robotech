@@ -308,6 +308,7 @@ import type { HitRingAudio } from './ui/hitRingAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
+import { HULL_ECHO_IDLE, pickHullEcho, stepHullEcho, type Bang } from './core/audio/hullEcho';
 import { HIT_RING_IDLE, pickHitRing, stepHitRing } from './core/audio/hitRing';
 import { crackVoice, NEAR_MISS_IDLE, pickNearMiss, stepNearMiss } from './core/audio/nearMiss';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
@@ -630,6 +631,7 @@ import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
 import { rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
+import { localeOf } from './core/world/locale';
 import { menuMayOpen } from './ui/settings/controller';
 import {
 	deviceExperiments,
@@ -1918,6 +1920,7 @@ let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0)
 function intruderDown(at: Vec3) {
 	gunView.kill(at);
 	engineSound.film.kill();
+	hullBangs.push({ of: 'kill', at });
 	// Intruders down so far, for a headless check.
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
@@ -2926,6 +2929,11 @@ if (hitRingOn)
 			hitRingAudio = createHitRingAudio(engineSound);
 		})
 		.catch((error: unknown) => console.warn('The hit sound is unavailable:', error));
+// The big blasts coming back off the SDF-1's hull (#3129): `?hullecho=on`. Those since the last tick, and the echoes to come.
+const hullEchoOn = pickHullEcho(search);
+const hullBangs: Bang[] = [];
+let hullEcho = HULL_ECHO_IDLE;
+let hullEchoes = 0;
 /** Fly-bys heard this page (#1382), for a headless check: body data-flyby. */
 let flybys = 0;
 /** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
@@ -3253,6 +3261,7 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 			{ size: BOOM_SIZE.collapse * 0.45, dust: 0.85 }
 		);
 	engineSound.film.buildingBlast(blastFalloff(d), 0);
+	hullBangs.push({ of: 'buildingBlast', at });
 	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, heardFrom()).pan }]);
 	const jolt = worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	graze.jolt(jolt);
@@ -4080,6 +4089,8 @@ function reset(again = false, inWorld = false) {
 	intruderGunView.reset();
 	nearMiss = NEAR_MISS_IDLE;
 	hitRing = HIT_RING_IDLE;
+	hullEcho = HULL_ECHO_IDLE;
+	hullBangs.length = 0;
 	missileView.reset();
 	wingtipTrails.reset();
 	if (wingSweep !== null) wingSweep = 0;
@@ -4999,6 +5010,7 @@ engine.runRenderLoop(() => {
 				boom(burst.at, { size: BOOM_SIZE.dumbfire });
 				for (const at of blastPoints(burst.at).slice(1)) boom(at, { size: BOOM_SIZE.missile });
 				engineSound.film.kill();
+				hullBangs.push({ of: 'kill', at: burst.at });
 				const ear = bodyAt(run);
 				const d = Math.hypot(burst.at.x - ear.x, burst.at.y - ear.y, burst.at.z - ear.z);
 				graze.jolt(shieldTuning.downShake * Math.max(0.2, 1.5 - d / 120));
@@ -5008,6 +5020,18 @@ engine.runRenderLoop(() => {
 			}
 			for (const at of step.missiles.hull ?? []) hullBoom(at, step.run.clock, true);
 		}
+		// The hull's echo (#3129, core/audio/hullEcho), counted down on the tick. Counted for a headless check.
+		if (hullEchoOn) {
+			const hold = rules === spaceRules ? null : cityHere();
+			const inHold = !!hold && localeOf(hold.layout).shell;
+			const back = stepHullEcho(hullEcho, hullBangs, inHold, heardFrom(), STEP_MS);
+			hullEcho = back.state;
+			for (const echo of back.echoes) {
+				engineSound.film.hullEcho(echo);
+				document.body.dataset['hullEcho'] = String(++hullEchoes);
+			}
+		}
+		hullBangs.length = 0;
 		// The targeting beacon (#927): taken, the pickup chime; the Destroid's feet heard
 		// where they come down; its volley leaving; each round a dumbfire's blast that
 		// wrecks the street round it; and the wrecks of what it killed.

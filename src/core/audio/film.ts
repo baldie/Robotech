@@ -286,7 +286,13 @@ export const FILM_USES = {
 	 * CHATTER_TAKES), at the foe, a shade under its guns (foeGun -18), falling
 	 * off with distance as the city's sounds do. Taste call (taste:audio).
 	 */
-	foeChatter: { clips: ['zentradi_chatter_low', 'zentradi_chatter_miriya_b'], lufs: -20 }
+	foeChatter: { clips: ['zentradi_chatter_low', 'zentradi_chatter_miriya_b'], lufs: -20 },
+	/**
+	 * A big blast coming back off the SDF-1's hull (#3129, core/audio/hullEcho,
+	 * Experimental): the clip that blast played, before the low-pass, which takes
+	 * 3 to 4 LU more. The nearest return so lands about 10 LU under the kill.
+	 */
+	hullEcho: { clips: ['explosion', 'building_explosion'], lufs: -26 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -338,7 +344,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	hangarLift: FILM_USES.hangarLift,
 	alert: { clips: [], lufs: -18 },
 	// Not one of #728's: the chatter plays with either set.
-	foeChatter: FILM_USES.foeChatter
+	foeChatter: FILM_USES.foeChatter,
+	hullEcho: { clips: ['big_explosion', 'big_explosion2'], lufs: -26 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */
