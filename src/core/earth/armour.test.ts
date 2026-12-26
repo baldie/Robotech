@@ -8,6 +8,7 @@ import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
+import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, rules as macross, start, use } from '../players/stepWorld.checks';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
@@ -223,6 +224,31 @@ describe('its guns (#2915)', () => {
 		const steps = play(armoured(0), 60, FIRE);
 		const shot = steps.find((s) => s.armour?.shot)?.armour?.shot;
 		expect(shot?.lands).toBe('world');
+	});
+
+	it('breaks the glass its rounds and missiles reach', () => {
+		const run = armoured();
+		const gone = new Set(run.broken);
+		const pane = rules.windows!.all.find((p) => p.y < 3 && !p.shop && !gone.has(p.id))!;
+		// Stood so that the middle of the view, over its shoulder, is on the glass.
+		const [ox, oz] = pane.out;
+		const yaw = Math.atan2(-ox, -oz);
+		const at = {
+			x: pane.x + ox * 6 + oz * SHOULDER.right,
+			y: 0,
+			z: pane.z + oz * 6 - ox * SHOULDER.right
+		};
+		const pitch = Math.atan2(pane.y - (ARMOUR.legs.height - 0.12 + SHOULDER.up), 6);
+		const before: Run = {
+			...run,
+			drive: { ...run.drive!, x: at.x, z: at.z, heading: yaw },
+			foot: { ...run.foot!, position: at, yaw, facing: yaw, pitch }
+		};
+		for (const hands of [FIRE, MISSILES]) {
+			const steps = play(before, 60, hands);
+			expect(steps.some((s) => s.glass)).toBe(true);
+			expect(steps.at(-1)!.run.broken).toContain(pane.id);
+		}
 	});
 
 	it('fires nothing from the saddle, nor part way through the change', () => {

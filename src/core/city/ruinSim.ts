@@ -338,6 +338,12 @@ export class RuinSim {
 		const blew = { strength: CAR_BLAST.knockStrength };
 		for (const { at } of step.carBlasts ?? [])
 			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, blew);
+		// The Cyclone's guns, in armour (#2915): the Veritech's weights, from a smaller machine.
+		const { shot, bursts } = step.armour ?? {};
+		if (shot?.lands === 'world')
+			this.hit('round', shot.to, { delayMs: shot.travelMs, weight: VERITECH.round, ...mine });
+		for (const b of bursts ?? [])
+			if (!b.onTarget) this.hit('missile', b.at, { weight: VERITECH.missile, ...mine });
 		if (!run.foot) {
 			if (step.contact) {
 				const { cause, strength } = slamOf(step.contact.impactSpeed);
