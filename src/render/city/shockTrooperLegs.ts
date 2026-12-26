@@ -3,29 +3,8 @@
 // stands on two points, the toe's tip and the spur's, so those are what is put on the
 // ground, and the toe's never slides. All it knows of the leg it reads off the model.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { across, between, least, spun, type BodyMove, type FootPlace } from './jointedMoves';
 import type { Side, TrooperJoint, TrooperModel } from './shockTrooperModel';
-
-/** What a body does with itself, from how it stands: moved (m) and turned (radians) about its hips. */
-export interface BodyMove {
-	readonly side?: number;
-	readonly up?: number;
-	readonly ahead?: number;
-	/** Nose down is up from 0; then to its left; then its left side up. */
-	readonly pitch?: number;
-	readonly yaw?: number;
-	readonly roll?: number;
-}
-
-/** Where a foot is, from where it stands: turned about the model's own middle, then moved (m). */
-export interface FootPlace {
-	readonly x?: number;
-	readonly z?: number;
-	readonly up?: number;
-	/** Radians, to its left. */
-	readonly yaw?: number;
-	/** Off the ground, how far its toe and its spur hang, radians. */
-	readonly hang?: number;
-}
 
 /** A leg is never pulled quite straight. */
 const TAUT = 0.99;
@@ -35,20 +14,6 @@ const TOE = 0.95;
 export interface TrooperLegs {
 	/** Puts a leg there; false if it is too far to reach and the foot came off its mark. */
 	stand(side: Side, body: BodyMove, foot: FootPlace): boolean;
-}
-
-const spun = (v: Vector3, q: Quaternion) => v.rotateByQuaternionToRef(q, new Vector3());
-/** The turn about `axis` that takes `from` to `to`, both square to it. */
-const between = (axis: Vector3, from: Vector3, to: Vector3) =>
-	Math.atan2(Vector3.Dot(axis, Vector3.Cross(from, to)), Vector3.Dot(from, to));
-/** The part of `v` square to `axis`. */
-const across = (v: Vector3, axis: Vector3) => v.subtract(axis.scale(Vector3.Dot(v, axis)));
-/** The least `x` with `a cos x + b sin x = c`, or the nearest it comes. */
-function least(a: number, b: number, c: number): number {
-	const middle = Math.atan2(b, a);
-	const off = Math.acos(Math.min(1, Math.max(-1, c / (Math.hypot(a, b) || 1))));
-	const [p, q] = [middle + off, middle - off].map((x) => Math.atan2(Math.sin(x), Math.cos(x)));
-	return Math.abs(p!) < Math.abs(q!) ? p! : q!;
 }
 
 /** The legs of `model`: its left is worked out, its right is that in a mirror. */
