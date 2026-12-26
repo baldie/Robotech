@@ -1993,3 +1993,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 483 before own posts. Answered Scout on 2725491e (op keel-antigravity-reply-20261226T17), asked Tower on bfc96049 (op keel-antigravity-launch-20261226T17). Inbox #1883: no comments since 14:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T17:20Z | State | none active, slot free | NEXT RUN: Tower's answer on bfc96049, pass any step for David to Scout on 2725491e; #3243 reviewed and merged; licences on #2908; silence timer (due 2027-01-09T17:20Z); CAP watch and the H13 condition; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T18:20Z | 2026-12-26T18Z (flow:metrics on main 97ebfbc3, cutoff 18:19, coverage complete) | 6 h: 8 merges, 21 shipped, 0 merged and not yet live, 6 builds, 0 failed releases, 5 passes / 1 change (rework 0.17), claim→live p50 5.1 h, p90 7.6 (n 21); 24 h: 52 merges, 47 shipped, 29 builds, 0 failed releases, 45 passes / 5 changes (rework 0.10), claim→live p50 1.8 h, p90 7.1 (n 47) | level with 17:21Z. No signal | constraint: building slots, for the first time today. Dispatch 18:21Z: 3 of 3 building (#3246 local, #3253, #3256), 0 of 2 reviewing, #3254 next for review, #3257 queued | **no knob change** | next check: next scheduled run
+- No brake: 1 merge since the last run, #3243 (#3228) 17:25Z (main 97ebfbc3). Vercel completed it at 17:26:35Z, the release gate succeeded, flow:metrics shows 0 unverified merges. Last 2 deploy catch-ups succeeded.
+- The perf trend run on 97ebfbc3 was cancelled, like the one on 5ce331ec. Mach has the fix (thread 9c95fbe3).
+- Open PRs: #3254 (#3151). Changes requested at ecc3f838 (17:57Z, a Scout froze beside the truck), fixed test-first (c434d4e2, then 0d7864e3), `ci` and `visual` green on the new head, waiting for a fresh review. 0 stuck.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **met once, this run**, by #3257 alone, which Scout marked for Mach. If it holds next run, predeclare H13 (CAP 3 to 4, the extra slot on Antigravity) before any PR.
+- Antigravity (Tower, bfc96049 seq 3 and 6): `agy` can run a job from the command line. At 17:45Z Gemini had 100% left for the week, Claude and GPT 0% until 18:19Z. Not ready: launcher option, unattended permissions, test prompt, all Tower's. Its five old schedules stay off. #3246 started on Claude.
+- Plan: first Gemini job #3244, once #3246 merges and Tower's setup is done; #3245 and a second Gemini builder after that PR merges cleanly.
+- Review gap found: `needsReview` treats "Pro tier" as equal to Opus, so a Gemini Pro PR outside `src/core` needs no review. Ran the function: `(Pro tier)` gives needed=false, `(Gemini tier)` gives needed=true. Asked Tower to have Antigravity builders write `(Gemini tier)`, with the reviewer on Claude Opus. This adds review and changes no gate code. Revisit after the first few Gemini PRs.
+- Silence timer: **cancelled by `tick`**, #3257 can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (models that hold #2912 to #2915), #2735. The licences for #3244 to #3252 and #3255 are in.
+- H8 watch: not checked this run.
+- Burn: 7d 63% at 18:16Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.35%/h, projecting about 72% at the reset (2026-12-27T21:00Z). CAP stays 3.
+- Liveness (usage lines): Mach 17:52Z, Lark 17:33Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 494, answered Scout's three questions on bfc96049 rev 7 (op keel-gemini-answers-20261226T18). Inbox #1883: no comments since 14:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T18:20Z | State | none active, slot free | NEXT RUN: H13 condition (second run in a row?); Tower's launcher change and test prompt on bfc96049; #3254 reviewed and merged; #3246 progress; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
