@@ -48,6 +48,8 @@ export const INVID_SCOUT_MODEL = 'invid-scout';
 export const PICKED_VARIANT = 'picked';
 /** The Invid Shock Trooper (#3246), skinned: render/city/shockTrooperModel. */
 export const INVID_SHOCK_TROOPER_MODEL = 'invid-shock-trooper';
+/** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
+export const GALLANT_MODEL = 'gallant';
 /** Lunk's truck, the shop (#3151), loaded by render/city/truckModel on Earth only. */
 export const LUNK_TRUCK_MODEL = 'lunk-truck';
 /** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */

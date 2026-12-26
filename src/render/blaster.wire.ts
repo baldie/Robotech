@@ -8,7 +8,7 @@
  */
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../core/math';
-import { createBlaster, type BlasterTuning } from '../core/onfoot/blaster';
+import { createBlaster, type BlasterShot, type BlasterTuning } from '../core/onfoot/blaster';
 import type { Run, RunStep } from '../core/run';
 import { createBlasterSight, type BlasterSight } from '../ui/hud/blasterSight';
 import { createGunView, GUN_LOOK, type GunLook, type GunView, type GunViewOptions } from './gun';
@@ -32,26 +32,32 @@ export interface BlasterWireDeps {
 
 export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 	let made: { readonly bolts: GunView; readonly sight: BlasterSight } | null = null;
+	/** Shots since the last frame: each leaves the gun where that frame draws it (#3245). */
+	const shots: BlasterShot[] = [];
 	return {
 		/** What the step's shot looks and sounds like. */
 		step(blaster: RunStep['blaster']) {
 			if (!blaster) return;
 			const { shot, cue } = blaster;
 			if (shot) {
-				made?.bolts.fire([shot], shot.from);
+				shots.push(shot);
 				sound.blaster();
 			}
 			if (cue === 'overheat') sound.overheat();
 			else if (cue === 'dry') sound.dry();
 		},
-		/** Each frame: `sighted` while the pilot could fire, `eye` the one that draws. */
+		/**
+		 * Each frame, the pilot drawn: `sighted` while they could fire, `eye` the one that
+		 * draws, `muzzle` the gun's as drawn, or null for where core has it.
+		 */
 		frame(
 			run: Pick<Run, 'blaster'>,
 			tuning: BlasterTuning | null | undefined,
 			sighted: boolean,
 			dtMs: number,
 			eye: Vec3,
-			pixel: number
+			pixel: number,
+			muzzle: Vec3 | null
 		) {
 			if (tuning)
 				made ??= {
@@ -64,6 +70,7 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 			if (!made) return;
 			const now = run.blaster ?? (tuning ? createBlaster(tuning) : null);
 			made.sight.update(sighted ? now : null);
+			for (const shot of shots.splice(0)) made.bolts.fire([shot], muzzle ?? shot.from);
 			made.bolts.frame(dtMs, eye, pixel);
 			const said = now
 				? `${now.fired}:${now.gun.level.toFixed(1)}:${now.gunLocked ? 'hot' : 'ok'}`
@@ -72,6 +79,7 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 				document.body.dataset['blaster'] = said;
 		},
 		reset() {
+			shots.length = 0;
 			made?.bolts.reset();
 		}
 	};
