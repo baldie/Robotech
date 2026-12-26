@@ -49,6 +49,7 @@
 | The run's first step falls in the frame the loading card lifts and compiles its code there (#3180) → take four steps behind the black and drop them | 1 | kept (PR #3181, #3180): first frame, city `39.3 -> 19.4 ms`, Earth `32.4 -> 19.3 ms` | E28 |
 | The Invid Scouts' thinking (all of a wave plan on one tick) costs frame time | 0 | closed in Node: 12 Scouts, whole step p99 `1.1 ms`, max `2.2 ms` | E28 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
+| A join makes the city's views (depots, shops, hangar, beacon, marks, window dolls) only once the player is in the world, about 3 s behind the black card (#3221) → ask for them as the join builds its city | 2 | passes its rule, open until merged (PR #3225): in the world behind the card `3.36 -> 1.46 s`, longest frame in flight `76 -> 28 ms` | E29 |
 
 ## Experiments
 
@@ -760,3 +761,26 @@
 
 - PR #3181 merged as `c4389d08` (2026-12-26T04:41:33Z); `ci` and `visual` green with no baseline change; independent review passed with no findings.
 - The review also rehearsed through the local server's view of the run, as the page does (the PR's test uses a whole run): 20 cases, nothing thrown or changed, the next 400 steps identical.
+
+### Trend note, 2026-12-26
+
+- Reviewed through `09f99940`: draws 329 and meshes 186, flat since E26. `p95Ms` flags at `66065fd3`, `a1ffaf34` and `e43cfcd6` (4.5 to 4.9 s) sit between runs of 3.2 to 3.4 s: the slow runner level (E16), nothing reproduced.
+
+### E29 — A joined city's views, asked for before the world is entered
+
+- **Status:** attempt 2 passes its rule; kept once PR #3225 merges
+- **Commit:** before `ecfd86f0`, after branch `issue-3221` · **PR:** #3225 · **Ticket:** #3221
+- **Device / profile:** cloud headless Chromium, 960x540, desktop profile, real clock, GPU draws skipped
+- **Scenario:** `harness/joinRun.ts <dist> <out> relay`, now marking when the card goes down; before and after side by side, 4 loads each, plus one with `&mpcoop=on`
+- **Prior attempts:** none on this. Closes E24's lead: the 250 to 510 ms frame after "ready" is behind the card, which comes down 2.9 to 3.5 s after it.
+- **Hypothesis:** the wait covers the city, but the page only makes its views once `enter` sets the city and its rules, so they come in with the player already in the world.
+- **Rule, set in #3221 before measuring a change:** ready to card down at least 40% shorter; join to card down at most 5% longer; no more shaders, and no longer frame, between the card and the first form change; picture unchanged.
+- **Attempt 1, failed the rule:** views asked for in `build`, all of them in by the end of the wait. Ready to down `3.4 -> 0.75 s`, shaders in flight 0, but the longest frame in flight was 61 to 127 ms against 26 to 84. The profile shows no single function: about 15 frames of cold code the old wait had hidden.
+- **Attempt 2, passes:** the same, with 20 more frames under the card, 1 s at most. Ready to down `3.36 (3.36-3.40) -> 1.46 s (1.33-1.60)`; join to down `17.9 -> 17.3 s`; shaders in flight `0-3 -> 0`; longest frame `76 (62-90) -> 28 ms (23-33)`. Waves on, one load each: `3.40 -> 1.56 s`, `116 -> 30 ms`.
+- **On the way:** the glass's four synthesised stand-ins cost over 100 ms in the first city frame with sound, in single player too; now made only for a break heard before the files.
+- **Wider suite:** `ci:fast` green (12 min on a cold cloud box), build green.
+- **Visual evidence:** one picture of each build looked at; the page's counters for shops, beacon and supplies equal. No pixel comparison: real clock.
+- **Harness traps:** an unminified build is refused by the boot-chunk guard, so profile the normal one and map it with `harness/profGap.mjs`. A profile stopped mid-run adds a frame of over 100 ms.
+- **Not measured:** any real device, Firefox, a slow network (where `firstFrames`' 3 s cap could end first).
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge. Then #2670's 176 ms street frame with a car exploding.
