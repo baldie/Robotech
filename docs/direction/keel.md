@@ -24,6 +24,7 @@ _(none yet)_
 | 2026-12-23 | 0 vulnerabilities | minor and patch only (same list as 2026-12-22) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-24 | 0 vulnerabilities | minor and patch only (same packages as 2026-12-22; vite now 8.4.1 → 8.4.6) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-25 | 0 vulnerabilities | minor and patch only (same list as 2026-12-24) | nothing (no vulnerability, no major-version lag) | none |
+| 2026-12-26 | 0 vulnerabilities | minor and patch only (same list as 2026-12-25) | nothing (no vulnerability, no major-version lag) | none |
 
 ## Watching
 
