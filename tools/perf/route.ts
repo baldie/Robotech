@@ -18,16 +18,19 @@ import { CITY_PROPS_SETTLED } from '../../src/render/settle.ts';
 import { PHONE } from '../release/devices.ts';
 import { noCard } from '../visual/noCard.ts';
 
-/** Bumped whenever the route or the way it is timed changes: runs only compare within one. */
-export const ROUTE_VERSION = 1;
+/**
+ * Bumped whenever the route or the way it is timed changes: runs only compare
+ * within one. 2 (#3260): the same 30 s in 300 frames of 100 ms, not 600 of 50.
+ */
+export const ROUTE_VERSION = 2;
 
 export const ROUTE_QUERY = 'biome=city&cityseed=5&intro=0&perf=on';
 
 /**
  * The route's id in the store (#1808). The standard route (desktop, no remote
- * craft) keeps ROUTE_VERSION, so its history is untouched; each phone or
- * remote-craft variant has an id of its own, so a run only ever compares with
- * the same variant: 1000 + 100 for the phone + the number of remote craft.
+ * craft) is ROUTE_VERSION; each phone or remote-craft variant has an id of its
+ * own, so a run only ever compares with the same variant: 1000 + 100 for the
+ * phone + the number of remote craft.
  */
 export function routeId(o: Pick<RouteOptions, 'phone' | 'ghosts'>): number {
 	const ghosts = o.ghosts ?? 0;
@@ -55,9 +58,13 @@ export interface RouteOptions {
 	capture?: boolean;
 }
 
+/**
+ * 300 frames, not more: a slow GitHub runner takes about 4 s a frame, so 600
+ * overran the `Perf trend` job's 40 minutes and recorded nothing (#3260).
+ */
 export const DEFAULT_ROUTE: RouteOptions = {
 	seconds: 30,
-	frameMs: 50,
+	frameMs: 100,
 	warmup: 10,
 	viewport: { width: 1280, height: 720 }
 };
