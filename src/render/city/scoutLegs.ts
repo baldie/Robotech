@@ -1,7 +1,9 @@
 // Where an Invid Scout's legs go (#2909): given a place for a foot, how its
-// thigh, shin and foot turn to put it there and keep the sole as it stood. All
-// it knows of the leg it reads off the model's own joints, so another bake of
-// it, with other lengths or another stance, walks as it is.
+// thigh, shin and foot turn to put it there. The foot is the grey toe and the
+// grey heel under the shin (#3186), so the shin lies as the ground has it and
+// the thigh and the knee's link do the rest. All it knows of the leg it reads
+// off the model's own joints, so another bake of it, with other lengths or
+// another stance, walks as it is.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { ScoutModel } from './scoutModel';
 
@@ -15,38 +17,40 @@ export interface BodyMove {
 	readonly roll: number;
 }
 
-/** A leg's turns, for `ScoutModel.turn`. */
-export interface LegTurns {
-	readonly thigh: number;
-	readonly out: number;
-	readonly knee: number;
-	readonly shin: number;
-	readonly foot: number;
+/** Where a foot is, from where it stands, on ground that does not move with the body. */
+export interface FootPlace {
+	/** m. `up` is its lowest point's, whichever way it tilts. */
+	readonly ahead: number;
+	readonly up: number;
+	/** Out to its own side, m. */
+	readonly out?: number;
+	/** Radians: the heel raised about the ankle, and the toe dropped. */
+	readonly heel?: number;
+	readonly toe?: number;
+	/** Radians, the whole foot: its toe turned further out, and toppled over outwards. `up` leaves this last out. */
+	readonly turn?: number;
+	readonly topple?: number;
 }
 
-/** The furthest a joint turns from how it stands, radians: thigh, out, knee and shin. */
-const MOST = [1.5, 0.9, 0.9, 1.5] as const;
-const ROUNDS = 16;
-/** The furthest a joint goes in one of them, radians: a leg folds the way it bends, never past it. */
-const LEAP = 0.25;
-/** Settles a leg asked for more than it has. */
-const DAMP = 0.02;
-/** How much each of those would sooner stay as it stands: the knee's link the most. */
-const STIFF = [0.004, 0.008, 0.02, 0.004] as const;
-/** How much a knee minds rising towards the shell over it, against a toe out of its place. */
-const UNDER = 0.65;
-/** The shell over the knees: it rises this much a metre outwards, and they keep this far clear of how high they stand (m). */
-const ROOF = { out: 1, clear: 0.14 } as const;
-/** Crouched, its feet go out to the sides by this much of the drop: a leg only folds so far. */
-const SPLAY = 1.2;
-const NUDGE = 1e-3;
+/** A leg's turns, for `ScoutModel.turn`: x, y and z. */
+export type Turns = readonly [x: number, y: number, z: number];
+export interface LegTurns {
+	readonly thigh: Turns;
+	readonly knee: Turns;
+	readonly shin: Turns;
+	readonly foot: Turns;
+	/** How far the heel is off the ground, radians about the ankle: more than was asked if the leg would not reach. */
+	readonly heel: number;
+}
+
+/** A leg is never pulled quite straight. */
+const TAUT = 0.995;
+/** The heel comes up in steps this small (radians) until the leg reaches, and no further than this. */
+const PEEL = { step: 0.02, most: 1.2 } as const;
 
 export interface ScoutLegs {
-	/**
-	 * `side`'s turns with its foot `ahead` of and `up` from where it stands (m),
-	 * on ground that does not move with the body.
-	 */
-	reach(side: 'L' | 'R', body: BodyMove, ahead: number, up: number): LegTurns;
+	/** `side`'s turns with its foot at `foot`, flat unless told, its heel up only if the leg is too short. */
+	reach(side: 'L' | 'R', body: BodyMove, foot: FootPlace): LegTurns;
 }
 
 /** The legs of `model`: its left is worked out, its right is that in a mirror. */
@@ -56,104 +60,149 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 	const knee = model.rest('Knee.L');
 	const shin = model.rest('Shin.L');
 	const foot = model.rest('Foot.L');
-	const turn = new Quaternion();
-	const way = new Quaternion();
-	const along = new Vector3();
+
+	// How each stands, as the ground has it.
+	const stands = { thigh: body.turned.multiply(thigh.turned) } as Record<string, Quaternion>;
+	stands.knee = stands.thigh!.multiply(knee.turned);
+	stands.shin = stands.knee.multiply(shin.turned);
+	stands.foot = stands.shin.multiply(foot.turned);
+	const turnedBy = (v: Vector3, q: Quaternion) => v.rotateByQuaternionToRef(q, new Vector3());
+	const ankle = body.at
+		.add(turnedBy(thigh.at, body.turned))
+		.addInPlace(turnedBy(knee.at, stands.thigh!))
+		.addInPlace(turnedBy(shin.at, stands.knee))
+		.addInPlace(turnedBy(foot.at, stands.shin));
+	/** From the ankle up to the knee, in the shin's own frame. */
+	const shank = foot.at.negate();
+	/** The way the foot points, out from straight ahead. */
+	const side = turnedBy(new Vector3(1, 0, 0), stands.shin);
+	const points = Math.atan2(-side.z, side.x);
+	const toeUnder = turnedBy(model.toe, stands.foot).y;
+
+	// The thigh and the link turn in one plane, this far out from the ball of the hip...
+	const beside = knee.at.x + shin.at.x;
+	// ...which stands turned out by this much. In it, each is a length and an angle of its own.
+	const own = turnedBy(new Vector3(1, 0, 0), stands.thigh!);
+	const yaw = Math.atan2(-own.z, own.x);
+	const upper = Math.hypot(knee.at.y, knee.at.z);
+	const upperAt = Math.atan2(knee.at.z, knee.at.y);
+	const lower = Math.hypot(shin.at.y, shin.at.z);
+	const lowerAt = Math.atan2(shin.at.z, shin.at.y);
+	const longest = TAUT * (upper + lower);
+	const facing = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
+	const unfacing = facing.conjugate();
+
+	const hip = new Vector3();
 	const at = new Vector3();
-	/** How high each end of the knee's link stands under the shell. */
-	const under = [-9, -9];
-	const roof = (p: Vector3) => p.y - ROOF.out * p.x;
-	/**
-	 * With its joints at `t` (thigh, out, knee, shin) and the body `nose` down: how far
-	 * the toe is from `goal`, then how far each end of the knee is over where it stands.
-	 * The foot keeps its pitch to the ground.
-	 */
-	const miss = (t: readonly number[], nose: number, goal: Vector3, out: number[]) => {
-		const [x, z, k, s] = t as [number, number, number, number];
-		at.copyFrom(thigh.at);
-		Quaternion.RotationYawPitchRollToRef(0, x, z, turn);
-		thigh.turned.multiplyToRef(turn, way);
-		at.addInPlace(knee.at.rotateByQuaternionToRef(way, along));
-		out[3] = UNDER * Math.max(0, roof(at) - under[0]!);
-		Quaternion.RotationYawPitchRollToRef(0, k, 0, turn);
-		way.multiplyInPlace(knee.turned).multiplyInPlace(turn);
-		at.addInPlace(shin.at.rotateByQuaternionToRef(way, along));
-		out[4] = UNDER * Math.max(0, roof(at) - under[1]!);
-		Quaternion.RotationYawPitchRollToRef(0, s, 0, turn);
-		way.multiplyInPlace(shin.turned).multiplyInPlace(turn);
-		at.addInPlace(foot.at.rotateByQuaternionToRef(way, along));
-		Quaternion.RotationYawPitchRollToRef(0, -(x + k + s + nose), 0, turn);
-		way.multiplyInPlace(foot.turned).multiplyInPlace(turn);
-		at.addInPlace(model.toe.rotateByQuaternionToRef(way, along));
-		out[0] = at.x - goal.x;
-		out[1] = at.y - goal.y;
-		out[2] = at.z - goal.z;
-	};
-	const goal = new Vector3();
-	const off = [0, 0, 0, 0, 0];
-	miss([0, 0, 0, 0], 0, goal, off);
-	const stands = at.clone();
-	under[0] = -9 + off[3]! / UNDER - ROOF.clear;
-	under[1] = -9 + off[4]! / UNDER - ROOF.clear;
-	const by = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0]);
-	const sums = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0]);
+	const to = new Vector3();
 	const lean = new Quaternion();
+	const held = new Quaternion();
+	const shinTo = new Quaternion();
+	const pitch = new Quaternion();
+	/** The whole foot, turned about the ankle from how it lies standing. */
+	const laid = Quaternion.Identity();
+	/** `q` pitched `by` more about the ground's own side-to-side as that piece faces: its own x. */
+	const pitched = (q: Quaternion, by: number, out: Quaternion) =>
+		q.multiplyToRef(Quaternion.RotationYawPitchRollToRef(0, by, 0, pitch), out);
+	/** The knee as the hip sees it, in the thigh's plane turned to the front, with the heel up by `heel`. */
+	const kneeFrom = (heel: number) => {
+		laid.multiplyToRef(pitched(stands.shin!, heel, shinTo), shinTo);
+		shank.rotateByQuaternionToRef(shinTo, to).addInPlace(at).subtractInPlace(hip);
+		return to.rotateByQuaternionToRef(unfacing, to);
+	};
+	const far = (v: Vector3) => {
+		const flat = v.x * v.x + v.y * v.y - beside * beside;
+		return Math.hypot(Math.sqrt(Math.max(0, flat)), v.z);
+	};
+	// Which way the knee bends: as it does standing.
+	at.copyFrom(ankle);
+	body.at.addToRef(turnedBy(thigh.at, body.turned), hip);
+	const rest = kneeFrom(0);
+	const bends = Math.sign(
+		wrap(
+			pitchOf(stands.thigh!, facing) +
+				upperAt -
+				Math.atan2(rest.z, -Math.sqrt(Math.max(0, rest.x ** 2 + rest.y ** 2 - beside ** 2)))
+		)
+	);
+
+	const turns = (from: Quaternion, stood: Quaternion, now: Quaternion): Turns => {
+		const { x, y, z } = stood
+			.conjugate()
+			.multiplyInPlace(from.conjugate())
+			.multiplyInPlace(now)
+			.toEulerAngles();
+		return [x, y, z];
+	};
 	return {
-		reach(side, move, ahead, up) {
+		reach(side, move, { ahead, up, out = 0, heel: asked = 0, toe = 0, turn = 0, topple = 0 }) {
 			const mirror = side === 'R' ? -1 : 1;
-			// Where the toe is to be, as the body that has moved sees it.
-			stands.rotateByQuaternionToRef(body.turned, goal);
-			goal.y += up - move.up;
-			goal.z += ahead - move.ahead;
-			// In the file its left is +x.
-			goal.x += SPLAY * Math.max(0, up - move.up);
 			Quaternion.RotationYawPitchRollToRef(move.yaw * mirror, move.pitch, move.roll * mirror, lean);
-			body.turned.multiplyToRef(lean, way).conjugateInPlace();
-			goal.rotateByQuaternionToRef(way, goal);
-			const t = [0, 0, 0, 0];
-			for (let round = 0; round < ROUNDS; round++) {
-				miss(t, move.pitch, goal, off);
-				// How all that goes with each joint, then the step that closes most of the gap.
-				t.forEach((v, j) => {
-					t[j] = v + NUDGE;
-					miss(t, move.pitch, goal, by[j]!);
-					t[j] = v;
-					for (let i = 0; i < 5; i++) by[j]![i] = (by[j]![i]! - off[i]!) / NUDGE;
-				});
-				for (let i = 0; i < 4; i++) {
-					for (let j = 0; j < 4; j++) sums[i]![j] = dot(by[i]!, by[j]!);
-					sums[i]![i]! += DAMP + STIFF[i]!;
-					sums[i]![4] = -dot(by[i]!, off) - STIFF[i]! * t[i]!;
+			body.turned.multiplyToRef(lean, held);
+			thigh.at.rotateByQuaternionToRef(held, hip).addInPlace(body.at);
+			hip.y += move.up;
+			hip.z += move.ahead;
+			// Toppled about the way it points, so its outer side comes down on the ground.
+			Quaternion.RotationYawPitchRollToRef(points + turn, 0, -topple, laid);
+			laid.multiplyInPlace(Quaternion.RotationYawPitchRollToRef(-points, 0, 0, pitch));
+			const footTo = pitched(stands.foot!, toe, new Quaternion());
+			// Its left is +x in the file.
+			at.copyFrom(ankle).addInPlaceFromFloats(out, up, ahead);
+			at.y += Math.max(0, toeUnder - turnedBy(model.toe, footTo).y);
+			laid.multiplyToRef(footTo, footTo);
+
+			let heel = asked;
+			let near = heel;
+			for (let h = heel, least = Infinity; h <= PEEL.most; h += PEEL.step) {
+				const d = far(kneeFrom(h));
+				if (d < least) [least, near] = [d, h];
+				if (d > longest) continue;
+				// Just as far as it has to, so the heel leaves the ground without a jump.
+				for (let low = h - PEEL.step, k = 0; h > asked && k < 6; k++) {
+					const middle = (low + near) / 2;
+					if (far(kneeFrom(middle)) > longest) low = middle;
+					else near = middle;
 				}
-				const step = solve(sums);
-				const most = Math.max(...step.map(Math.abs));
-				const part = Math.min(1, LEAP / most);
-				for (let i = 0; i < 4; i++)
-					t[i] = Math.min(MOST[i]!, Math.max(-MOST[i]!, t[i]! + step[i]! * part));
-				if (most < 1e-3) break;
+				break;
 			}
-			const [x, z, k, s] = t as [number, number, number, number];
-			return { thigh: x, out: z, knee: k, shin: s, foot: -(x + k + s + move.pitch) };
+			heel = near;
+			const { x, y, z } = kneeFrom(heel);
+			const down = -Math.sqrt(Math.max(0, x * x + y * y - beside * beside));
+			const splay = Math.atan2(y, x) - Math.atan2(down, beside);
+			const span = Math.min(longest, Math.max(Math.abs(upper - lower) * 1.01, Math.hypot(down, z)));
+			const line = Math.atan2(z, down);
+			const bend = Math.acos(
+				Math.min(1, (upper * upper + span * span - lower * lower) / (2 * upper * span))
+			);
+			const first = line + bends * bend;
+			const second = Math.atan2(
+				span * Math.sin(line) - upper * Math.sin(first),
+				span * Math.cos(line) - upper * Math.cos(first)
+			);
+			const plane = facing.multiply(Quaternion.RotationYawPitchRoll(0, 0, splay));
+			const thighTo = pitched(plane, first - upperAt, new Quaternion());
+			const kneeTo = pitched(plane, second - lowerAt, new Quaternion());
+			return {
+				thigh: turns(held, thigh.turned, thighTo),
+				knee: turns(thighTo, knee.turned, kneeTo),
+				shin: turns(kneeTo, shin.turned, shinTo),
+				foot: turns(shinTo, foot.turned, footTo),
+				heel
+			};
 		}
 	};
 }
 
-const dot = (a: readonly number[], b: readonly number[]) =>
-	a.reduce((sum, v, i) => sum + v * b[i]!, 0);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** `m` as rows of a symmetric positive set of equations, each with its right side last: their answer. */
-function solve(m: number[][]): number[] {
-	const n = m.length;
-	for (let i = 0; i < n; i++)
-		for (let r = i + 1; r < n; r++) {
-			const by = m[r]![i]! / m[i]![i]!;
-			for (let c = i; c <= n; c++) m[r]![c]! -= by * m[i]![c]!;
-		}
-	const out = new Array<number>(n).fill(0);
-	for (let i = n - 1; i >= 0; i--) {
-		let v = m[i]![n]!;
-		for (let c = i + 1; c < n; c++) v -= m[i]![c]! * out[c]!;
-		out[i] = v / m[i]![i]!;
-	}
-	return out;
+/** How far `q` is pitched about its own side-to-side, past being turned to face `facing` and tipped sideways. */
+function pitchOf(q: Quaternion, facing: Quaternion): number {
+	const own = facing.conjugate().multiply(q);
+	const side = new Vector3(1, 0, 0).rotateByQuaternionToRef(own, new Vector3());
+	const plane = Quaternion.RotationYawPitchRoll(0, 0, Math.atan2(side.y, side.x));
+	const front = new Vector3(0, 0, 1).rotateByQuaternionToRef(
+		plane.conjugate().multiply(own),
+		new Vector3()
+	);
+	return Math.atan2(-front.y, front.z);
 }

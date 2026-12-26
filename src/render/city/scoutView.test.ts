@@ -18,13 +18,15 @@ import {
 	type ScoutJoint,
 	type ScoutModel
 } from './scoutModel';
-import { FALL, footAt, MOODS, moodOf, moveScout } from './scoutMoves';
-import { clashes } from './scoutParts.checks';
+import { DOWN, FALL, footAt, MOODS, moodOf, moveScout, stand } from './scoutMoves';
+import { clashes, lowestOf, solesOf } from './scoutParts.checks';
 import { ACTS, BODIES, poseAt, scoutIn, strike, type Act, type BodyState } from './scoutShow';
 import { createScoutView } from './scoutView';
 
 const FILE = `public${SCOUT_URL}`;
 const data = `data:;base64,${readFileSync(FILE).toString('base64')}`;
+/** Past this share of its step behind it, a foot is pushing off: its heel may be up. */
+const PUSH = -0.4;
 const { world } = townOf(5);
 const stood = scoutAt(world, { x: 0, z: 0 }, 0);
 
@@ -46,18 +48,14 @@ describe('an Invid Scout’s body (#2909)', () => {
 		model.root.position.setAll(0);
 		return moveScout(model, createScoutLegs(model), scout, motion, 1);
 	};
-	/** The tip of a foot, where it meets the ground. */
-	const toe = (side: 'L' | 'R'): Vector3 => {
-		at(`Foot.${side}`);
-		const node = model.root.getChildTransformNodes(false).find((n) => n.name === `Foot.${side}`)!;
-		const { x, y, z } = model.toe;
-		return Vector3.TransformCoordinates(
-			new Vector3(side === 'L' ? x : -x, y, z),
-			node.getWorldMatrix()
-		);
-	};
+	let sole: ReturnType<typeof solesOf>;
 	const rest: Partial<Record<ScoutJoint, Vector3>> = {};
-	const stood = { L: new Vector3(), R: new Vector3() };
+	const FEET = ['L', 'R'] as const;
+	/** Whether a foot is meant to be carrying weight, `k` of the way round a stride. */
+	const carries = (state: BodyState, k: number, side: 'L' | 'R') => {
+		const { speed } = scoutIn(state, k).scout;
+		return speed === 0 || footAt(k + (side === 'R' ? 0.5 : 0), 1, 1).up === 0;
+	};
 
 	beforeAll(async () => {
 		await loadInBabylon(FILE);
@@ -65,60 +63,100 @@ describe('an Invid Scout’s body (#2909)', () => {
 		model = createScoutModel(scene, file);
 		for (const j of ['Foot.L', 'Foot.R', 'Claw.L', 'Claw.R', 'Thumb.L', 'Body'] as const)
 			rest[j] = at(j);
-		for (const side of ['L', 'R'] as const) stood[side].copyFrom(toe(side));
+		sole = solesOf(model);
 	});
 
-	it('keeps its feet where they stand while its body moves over them', () => {
+	it('stands with toe and heel both on the ground (#3186)', () => {
+		strike(model, poseAt('stand', 0));
+		for (const side of FEET) {
+			const { toe, heel, toeOff, heelOff } = sole(side);
+			expect(toeOff).toBeCloseTo(0, 2);
+			expect(heelOff).toBeCloseTo(0, 2);
+			// A long foot, the toe ahead of the heel and a little further out.
+			expect(toe.z - heel.z).toBeGreaterThan(1.2);
+			expect(Math.abs(toe.x)).toBeGreaterThan(Math.abs(heel.x) + 0.1);
+		}
+	});
+
+	it('keeps its feet flat where they stand while its body moves over them', () => {
 		const legs = createScoutLegs(model);
+		strike(model, poseAt('stand', 0));
+		const stood = { L: sole('L'), R: sole('R') };
 		const moves: BodyMove[] = [
 			{ up: -0.3, ahead: 0, pitch: 0.25, yaw: 0, roll: 0 },
-			{ up: 0.1, ahead: -0.2, pitch: -0.4, yaw: 0.2, roll: 0.1 }
+			{ up: 0.05, ahead: -0.2, pitch: -0.4, yaw: 0.2, roll: 0.1 }
 		];
 		for (const move of moves) {
 			model.shift(0, move.up, move.ahead);
 			model.turn('Body', move.pitch, move.yaw, move.roll);
-			for (const side of ['L', 'R'] as const) {
-				const t = legs.reach(side, move, 0.2, 0);
-				model.turn(`Thigh.${side}`, t.thigh, 0, t.out);
-				model.turn(`Knee.${side}`, t.knee);
-				model.turn(`Shin.${side}`, t.shin);
-				model.turn(`Foot.${side}`, t.foot);
-				const want = stood[side].add(new Vector3(0, 0, 0.2));
-				const foot = toe(side);
-				expect(Math.hypot(foot.y - want.y, foot.z - want.z), JSON.stringify(move)).toBeLessThan(
-					0.04
-				);
-				// Out to its side as it crouches, never in under it.
-				const out = (foot.x - want.x) * (side === 'L' ? -1 : 1);
-				expect(out).toBeGreaterThan(-0.05);
-				expect(out).toBeLessThan(0.45);
+			for (const side of FEET) {
+				stand(model, side, legs.reach(side, move, { ahead: 0.2, up: 0 }));
+				const now = sole(side);
+				for (const end of ['toe', 'heel'] as const) {
+					const want = stood[side][end].add(new Vector3(0, 0, 0.2));
+					expect(Vector3.Distance(now[end], want), `${end} ${JSON.stringify(move)}`).toBeLessThan(
+						0.01
+					);
+				}
 			}
+		}
+	});
+
+	it('has whichever foot carries it flat on the ground, whatever it is doing (#3186)', () => {
+		const off: string[] = [];
+		for (const state of BODIES.filter((b) => b !== 'down'))
+			for (let k = 0; k < 1; k += 0.05)
+				for (const side of FEET) {
+					if (!carries(state, k, side)) continue;
+					pose(state, k);
+					const { toeOff, heelOff } = sole(side);
+					// The heel peels as the foot pushes off.
+					const end = footAt(k + (side === 'R' ? 0.5 : 0), 1, 1).ahead < PUSH;
+					const most = scoutIn(state, k).scout.speed > 0 && end ? 0.3 : 0.02;
+					if (Math.abs(toeOff) > 0.02 || Math.abs(heelOff) > most)
+						off.push(
+							`${state} ${k.toFixed(2)} ${side}: ${toeOff.toFixed(3)} ${heelOff.toFixed(3)}`
+						);
+				}
+		expect(off).toEqual([]);
+	});
+
+	it('holds a planted foot still on the ground as it walks over it (#3186)', () => {
+		for (const state of ['rounds', 'search', 'chase', 'hurt'] as const) {
+			const toes: number[] = [];
+			for (let k = 0.001; k < DOWN; k += 0.02) {
+				pose(state, k);
+				toes.push(sole('L').toe.z + k * 2 * SCOUT.stride);
+			}
+			expect(toes.length).toBeGreaterThan(8);
+			expect(Math.max(...toes) - Math.min(...toes), state).toBeLessThan(0.02);
 		}
 	});
 
 	it('puts a foot down each time core says one falls, the left and right in turn', () => {
 		expect(footAt(0, 0.5, 0.3)).toEqual({ ahead: 0.5, up: 0 });
-		expect(footAt(0.18, 0.5, 0.3).ahead).toBeCloseTo(0, 6);
-		expect(footAt(0.18, 0.5, 0.3).up).toBe(0);
-		expect(footAt(0.68, 0.5, 0.3).up).toBeCloseTo(0.3, 2);
+		expect(footAt(DOWN / 2, 0.5, 0.3).ahead).toBeCloseTo(0, 6);
+		expect(footAt(DOWN / 2, 0.5, 0.3).up).toBe(0);
+		expect(footAt((1 + DOWN) / 2, 0.5, 0.3).up).toBeCloseTo(0.3, 2);
 		expect(footAt(0.9999, 0.5, 0.3).ahead).toBeCloseTo(0.5, 2);
 		// A stride and a half of core's own: one is down as it lands, then the other.
 		pose('chase', 0);
-		const l = toe('L').y;
-		expect(l).toBeCloseTo(0, 1);
+		expect(sole('L').toeOff).toBeCloseTo(0, 1);
 		pose('chase', 0.5);
-		expect(toe('R').y).toBeCloseTo(l, 1);
-		// ...and between two of them, the one in the air is well up.
-		pose('chase', 0.2);
-		expect(toe('R').y).toBeGreaterThan(toe('L').y + 0.2);
+		expect(sole('R').toeOff).toBeCloseTo(0, 1);
+		// ...and while the left carries it, the right is well up.
+		pose('chase', DOWN / 2);
+		expect(sole('R').toeOff).toBeGreaterThan(sole('L').toeOff + 0.12);
 	});
 
-	it('never puts a foot through the ground, whatever it is doing', () => {
+	it('never puts a foot into the ground, whatever it is doing', () => {
 		for (const state of BODIES)
 			for (let k = 0; k <= 1; k += 0.1) {
 				pose(state, k);
-				for (const side of ['L', 'R'] as const)
-					expect(toe(side).y, `${state} ${k}`).toBeGreaterThan(-0.15);
+				for (const side of FEET) {
+					const { toeOff, heelOff } = sole(side);
+					expect(Math.min(toeOff, heelOff), `${state} ${k}`).toBeGreaterThan(-0.02);
+				}
 			}
 	});
 
@@ -147,6 +185,18 @@ describe('an Invid Scout’s body (#2909)', () => {
 				moveScout(model, legs, { ...scout, claw }, motion, 1);
 				note(`${mood}, its claw coming back ${share}`);
 			}
+		// A blow struck on the run.
+		for (const mood of ['search', 'chase'] as const)
+			for (const k of [0, 0.25, 0.5, 0.75])
+				for (const claw of [
+					{ phase: 'raise', ms: SCOUT.claw.raiseMs / 2 },
+					{ phase: 'raise', ms: SCOUT.claw.raiseMs },
+					{ phase: 'swipe', ms: SCOUT.claw.swipeMs / 2 }
+				] as const) {
+					const { scout, motion } = scoutIn(mood, k);
+					moveScout(model, legs, { ...scout, claw }, motion, 1);
+					note(`${mood} ${k}, its claw in a ${claw.phase} ${claw.ms}`);
+				}
 		for (const act of Object.keys(ACTS) as Act[])
 			for (const k of [0.1, 0.4, 0.5]) {
 				strike(model, poseAt(act, k));
@@ -197,7 +247,9 @@ describe('an Invid Scout’s body (#2909)', () => {
 		pose('flinch');
 		expect(at('Body').z).toBeLessThan(well.z - 0.1);
 		expect(pose('down', 1)).toBe(true);
-		expect(at('Body').y).toBeLessThan(well.y - 1);
+		expect(at('Body').y).toBeLessThan(well.y - 0.9);
+		// On its belly, or near enough that the grass hides it.
+		expect(lowestOf(model, 'Body')).toBeLessThan(0.4);
 		for (const side of ['L', 'R'] as const) expect(at(`Foot.${side}`).y).toBeGreaterThan(0);
 	});
 });
