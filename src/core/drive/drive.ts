@@ -131,6 +131,8 @@ export interface DriveTuning {
 	readonly impacts: CarImpacts;
 	/** Flooring it on the sprint input (#1393). */
 	readonly boost: CarBoost;
+	/** A car climbing a slope leaves the ground where the slope ends, if its speed carries it (#3267, `?carair=off`). */
+	readonly air: boolean;
 }
 
 /**
@@ -210,7 +212,8 @@ export const DRIVE: DriveTuning = {
 		// #1510's starting guesses (taste:pacing, not yet seen by David): a tenth at the small car's top.
 		body: { from: 8, at: 20, share: 0.1 }
 	},
-	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 }
+	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 },
+	air: true
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -446,6 +449,8 @@ export interface Drive extends MovedCar {
 	 * and the engine's loop climbs into the red by it (core/audio/drive).
 	 */
 	readonly boost: number;
+	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
+	readonly air?: true;
 }
 
 /** The share of its steering a car loses at its top speed (`CarHandling.turnLoss`). */
