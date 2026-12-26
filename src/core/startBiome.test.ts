@@ -53,8 +53,8 @@ describe('Start in biome picker (#2160)', () => {
 		expect(stepStartBiome('space')).toBe('city');
 		expect(stepStartBiome('city')).toBe('earth');
 		expect(stepStartBiome('earth')).toBe('yard');
-		expect(stepStartBiome('yard' as never)).toBe('opening');
-		expect(stepStartBiome('opening' as never)).toBe('space');
+		expect(stepStartBiome('yard')).toBe('opening');
+		expect(stepStartBiome('opening')).toBe('space');
 	});
 
 	it('is Space (arrival) by default, and remembered on the device', () => {

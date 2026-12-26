@@ -417,8 +417,8 @@ export function atMesa(x: number, z: number, r: number): boolean {
 	return rock || (p.x + r > 0 && p.x - r < 46 && Math.abs(p.z) - r < 12);
 }
 
-/** `?at=yard`: a run that starts in the yard. `?at=mouth` (capture only): just inside the tunnel's end, on the way out. */
-export function pickMesaStart(search: string): 'yard' | 'mouth' | null {
+/** `?at=yard`: a run that starts in the yard. `?at=opening` (#2913): with the opening there. `?at=mouth` (capture only): just inside the tunnel's end, on the way out. */
+export function pickMesaStart(search: string): 'yard' | 'mouth' | 'opening' | null {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
-	return at === 'yard' || at === 'mouth' ? at : null;
+	return at === 'yard' || at === 'mouth' || at === 'opening' ? at : null;
 }

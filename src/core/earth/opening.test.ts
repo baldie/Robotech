@@ -80,7 +80,7 @@ describe('the opening on Earth (#2913)', () => {
 		const run = begin(rules);
 		expect(openingOf(run).phase).toBe('land');
 		const steps = until(run, (r) => phase(r) === 'yard', ticks(OPENING.landMs) + 2, rules);
-		const down = steps.findIndex((s) => (s as { opening?: { landed?: unknown } }).opening?.landed);
+		const down = steps.findIndex((s) => s.opening?.landed);
 		expect(down).toBeGreaterThan(30);
 		const pilot = run.foot!.position;
 		const lander = steps.map((s) => s.run.scouts![0]!);
@@ -196,7 +196,7 @@ describe('the opening on Earth (#2913)', () => {
 
 	it('is as the chase starts once it is over, however long the player took', () => {
 		const chase = begin(rulesAt('chase'));
-		const run = begin(rules, { opened: true } as never);
+		const run = begin(rules, { opened: true });
 		expect(isOpening(run)).toBe(false);
 		expect(run.drive).toMatchObject({ x: chase.drive!.x, z: chase.drive!.z, vx: chase.drive!.vx });
 		expect(run.tank).toEqual(chase.tank);

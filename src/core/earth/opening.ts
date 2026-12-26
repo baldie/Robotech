@@ -1,51 +1,311 @@
 /**
- * The opening on Earth (#2913; the design is #2734, beats 1 to 5): what stands
- * and walks where, when, and from where it is seen. Stubs: the tests come first.
+ * The opening on Earth (#2913; the design is #2734, beats 1 to 5): hidden
+ * behind crates in the yard beyond the mesa while the Invid patrol past its
+ * fence, the player finds an empty Cyclone, finds it Protoculture, and starts
+ * it. Then every one of them turns, at the same moment. Nobody says why.
+ *
+ * David: "The player can have a lot of time." So the yard is safe for as long
+ * as they like: the patrol walks set rounds (`posesAt`) and finds nobody, and
+ * the turn is the player's own doing. The lesson is the town's rule (./feel).
+ *
+ * What is here is where everyone stands at each moment and where it is seen
+ * from, all of it a function of the opening's own record; ./openingStep plays
+ * it. Of the four parts, all but the yard hold the player:
+ *
+ * - `land`: a shadow passes over, one lands just past the crates, its eye goes
+ *   over them, stops, and moves on (Scout's addition).
+ * - `yard`: the player's, till the engine catches.
+ * - `start`: close on the engine, running.
+ * - `turn`: the Invid, walking, and then not. A cut, so they are where the
+ *   picture wants them (`MARKS`).
+ *
+ * Engine-free, nothing random. Every number is the builder's guess
+ * (taste:pacing), not yet seen by David.
  */
+import type { Placement } from '../city/dressing';
 import type { Carried } from '../continue/continue';
-import type { Vec3 } from '../math';
-import type { Spot } from './passage';
+import { clamp, type Vec3 } from '../math';
+import { YARD_MOUTH, type Spot } from './passage';
 
 export type OpeningPhase = 'land' | 'yard' | 'start' | 'turn';
 
+/** Where a run has got to in it (`Run.opening`): gone once it is over. */
 export interface Opening {
 	readonly phase: OpeningPhase;
+	/** Ms into the phase. */
 	readonly ms: number;
+	/** The patrol's own time, ms: from the start of it to the turn. */
 	readonly walkMs: number;
+	/** The seed the waves in town begin with, once there. */
 	readonly seed: number;
+	/** The score brought from the level before (#2907), for the waves in town to count on from. */
 	readonly carried?: Carried;
 }
 
+/** One of the Invid at a moment. */
 export interface Pose extends Spot {
+	/** Over the ground, m: in the air as it comes in to land. */
 	readonly y: number;
 	readonly heading: number;
+	/** m/s along it, and metres gone, for its feet. */
 	readonly speed: number;
 	readonly walked: number;
+	/** Reared up, staring: at the crates, or at the engine. */
 	readonly sees: boolean;
 }
 
 export const OPENING = {
+	/** How long each part that holds the player lasts, ms. */
 	landMs: 6400,
 	startMs: 2000,
 	turnMs: 2800,
+	/** A press this soon into the landing was meant for what came before it, ms: it skips nothing. */
 	deafMs: 600,
+	/** Into the turn, ms: they walk on this long, then all come round in so long. */
 	beatMs: 500,
 	aboutMs: 420,
+	/** How many there are. */
 	patrol: 5
 } as const;
 
-export const openingStart = (): Spot & { heading: number } => ({ x: 0, z: 0, heading: 0 });
-export const openingBike = (): Vec3 & { heading: number } => ({ x: 0, y: 0, z: 0, heading: 0 });
-export const openingCell = (): Vec3 => ({ x: 0, y: 0, z: 0 });
-export function posesAt(_o: Pick<Opening, 'phase' | 'ms' | 'walkMs'>): readonly Pose[] {
-	return [];
+/** A spot in the yard or round it: so far west of its mouth, so far north. */
+const yardAt = (west: number, north: number): Spot => ({
+	x: YARD_MOUTH.x - west,
+	z: YARD_MOUTH.z + north
+});
+const WEST = -Math.PI / 2;
+const EAST = Math.PI / 2;
+const SOUTH = Math.PI;
+const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
+const ease = (k: number) => k * k * (3 - 2 * k);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Where the player hides, looking out at the fence. */
+export const openingStart = (): Spot & { heading: number } => ({
+	...yardAt(46.6, 16.9),
+	heading: WEST
+});
+/** Where the Cyclone was left, facing the tunnel. */
+export const openingBike = (): Vec3 & { heading: number } => ({
+	...yardAt(27, -8.5),
+	y: 0,
+	heading: EAST
+});
+/** The one cell, in a nook of the crates across the yard from it. */
+export const openingCell = (): Vec3 => ({ ...yardAt(22.9, 15), y: 0 });
+
+/** The crates the player hides behind, two high with a gap to look through: how far west, north and up. */
+const HIDE: readonly (readonly [number, number, number])[] = [
+	...[14.7, 15.8, 16.9, 18, 19.1].map((n) => [48, n, 0] as const),
+	...[15.2, 18.6].map((n) => [48, n, 1.012] as const)
+];
+export const openingStores = (): Placement[] =>
+	HIDE.map(([west, north, y], k) => ({
+		item: 'breakprops/crate-large',
+		...yardAt(west, north),
+		y,
+		yaw: 0.05 * Math.sin(k * 2.3),
+		scale: 1,
+		prop: -1
+	}));
+
+// ---- The patrol ----
+
+/** A round: two straights `half` long either way of its middle, joined by half circles, walked clockwise. */
+interface Round {
+	readonly mid: Spot;
+	readonly heading: number;
+	readonly half: number;
+	readonly r: number;
 }
+/** How it is walked: m/s, stops a lap, how long each is (s), and seconds to get up to speed and to pull up. */
+const WALK = { speed: 4, stops: 4, stopS: 2.4, rampS: 0.7 } as const;
+
+const NEAR: Round = { mid: yardAt(65, 0), heading: SOUTH, half: 18, r: 8 };
+const NORTH: Round = { mid: yardAt(36, 43), heading: EAST, half: 16, r: 5.5 };
+const FAR_SOUTH: Round = { mid: yardAt(36, -43), heading: WEST, half: 16, r: 5.5 };
+const FAR: Round = { mid: yardAt(98, 4), heading: SOUTH, half: 26, r: 9 };
+
+const lapOf = ({ half, r }: Round) => 4 * half + 2 * Math.PI * r;
+
+/** Where a walker `s` metres round `loop` is, and which way it goes. */
+function round({ mid, heading, half, r }: Round, s: number): Spot & { heading: number } {
+	const bend = Math.PI * r;
+	const lap = 4 * half + 2 * bend;
+	let d = s % lap;
+	// The second half is the first, turned about the middle.
+	const back = d >= lap / 2;
+	if (back) d -= lap / 2;
+	const turn = Math.max(0, d - 2 * half) / r;
+	const [u, v] = d < 2 * half ? [d - half, -r] : [half + r * Math.sin(turn), -r * Math.cos(turn)];
+	const h = heading + (back ? Math.PI : 0);
+	const [sin, cos] = [Math.sin(h), Math.cos(h)];
+	return {
+		x: mid.x + sin * u + cos * v,
+		z: mid.z + cos * u - sin * v,
+		heading: wrap(h + turn)
+	};
+}
+
+/** Seconds from one stop of a round to the next, the stop with it. */
+const legS = (loop: Round) => lapOf(loop) / WALK.stops / WALK.speed + WALK.rampS + WALK.stopS;
+
+/** One `s` seconds into walking `loop` from `from` metres round it. */
+function walking(loop: Round, from: number, s: number): Pose {
+	const { speed, rampS, stopS, stops } = WALK;
+	const leg = lapOf(loop) / stops;
+	const legs = Math.floor(s / legS(loop));
+	const t = s - legs * legS(loop);
+	const long = legS(loop) - stopS;
+	// Up to speed, along, and pulled up: as far from the end as from the start.
+	const gone = (at: number) =>
+		at < rampS ? (speed * at * at) / (2 * rampS) : speed * (at - rampS / 2);
+	const on = t < long / 2 ? gone(t) : leg - gone(Math.max(0, long - t));
+	const now = speed * clamp(Math.min(t, long - t) / rampS, 0, 1);
+	const walked = legs * leg + on;
+	return { ...round(loop, from + walked), y: 0, speed: now, walked, sees: false };
+}
+
+/** The others' rounds, each begun so many legs in. The first shares the lander's, half a lap from it. */
+const OTHERS: readonly { readonly loop: Round; readonly from: number; readonly legs: number }[] = [
+	{ loop: NEAR, from: 1, legs: 6 },
+	{ loop: NORTH, from: 0, legs: 1.4 },
+	{ loop: FAR_SOUTH, from: 9, legs: 1.8 },
+	{ loop: FAR, from: 20, legs: 1.1 }
+];
+
+// ---- The one that lands ----
+
+/** Where it comes down: just past the fence from the player, on its round. */
+const LANDS = round(NEAR, 1);
+/** Toward the sun, by the metre up (render/city/townLight): it comes down the light, so its shadow comes over the yard. */
+export const DOWN_SUN = { x: -2.014, z: 2.578 } as const;
+/** Down at so many ms, from so high (m), its shadow from here. */
+const LANDING = { downMs: 2100, up: 22, shade: yardAt(24, 17) } as const;
+/** Which way it faces from then on: over the crates, a little past, back onto them, and off along its round. Ms and radians. */
+const LOOKS: readonly (readonly [number, number])[] = [
+	[2500, 2.95],
+	[3900, 1.1],
+	[4150, 1.1],
+	[4400, toward(LANDS, openingStart())],
+	[5300, toward(LANDS, openingStart())],
+	[6100, SOUTH]
+];
+/** While its eye is lit on the crates, and while it stares, ms. */
+const LIT = [2600, 5500] as const;
+const STARES = [4350, 5300] as const;
+
+function looksAt(ms: number): number {
+	const next = LOOKS.findIndex(([at]) => at > ms);
+	if (next === 0) return LOOKS[0]![1];
+	if (next < 0) return LOOKS.at(-1)![1];
+	const [[a, from], [b, to]] = [LOOKS[next - 1]!, LOOKS[next]!];
+	return from + (to - from) * ease((ms - a) / (b - a));
+}
+
+function landing(ms: number): Pose {
+	const k = clamp(ms / LANDING.downMs, 0, 1);
+	const up = LANDING.up * (1 - k) ** 1.6;
+	const { shade } = LANDING;
+	return {
+		x: shade.x + (LANDS.x - shade.x) * k + DOWN_SUN.x * up,
+		y: up,
+		z: shade.z + (LANDS.z - shade.z) * k + DOWN_SUN.z * up,
+		heading: looksAt(ms),
+		speed: 0,
+		walked: 0,
+		sees: ms >= STARES[0] && ms < STARES[1]
+	};
+}
+
+/** Whether it touches down between two moments of the landing. */
+export const touchesDown = (from: number, to: number): boolean =>
+	from < LANDING.downMs && to >= LANDING.downMs;
+
+// ---- The turn ----
+
+/** Where each is as the picture cuts to them, and which way it was going: none of them the engine's. */
+const MARKS: readonly (readonly [west: number, north: number, heading: number])[] = [
+	[57.5, -2.5, SOUTH],
+	[61, 3, 0.2],
+	[64, -11.5, WEST - 0.3],
+	[72, 8, WEST + 0.4],
+	[76, -4, SOUTH]
+];
+const STRIDES = { speed: 3, stopS: 0.15 } as const;
+
+function turning([west, north, heading]: (typeof MARKS)[number], ms: number): Pose {
+	const { speed, stopS } = STRIDES;
+	const [t, stop] = [ms / 1000, OPENING.beatMs / 1000];
+	const left = Math.max(0, stop - t);
+	const now = speed * Math.min(1, left / stopS);
+	const slow = Math.max(0, stopS - left);
+	const walked = speed * (Math.min(t, stop) - (slow * slow) / (2 * stopS));
+	const from = yardAt(west, north);
+	const at = { x: from.x + Math.sin(heading) * walked, z: from.z + Math.cos(heading) * walked };
+	const by = wrap(toward(at, openingBike()) - heading);
+	const k = clamp((ms - OPENING.beatMs) / OPENING.aboutMs, 0, 1);
+	return {
+		...at,
+		y: 0,
+		heading: wrap(heading + by * ease(k)),
+		speed: now,
+		walked,
+		sees: ms >= OPENING.beatMs
+	};
+}
+
+/** Every one of them at a moment, the one that lands first. */
+export function posesAt({ phase, ms, walkMs }: Pick<Opening, 'phase' | 'ms' | 'walkMs'>): Pose[] {
+	if (phase === 'turn') return MARKS.map((m) => turning(m, ms));
+	const s = (walkMs - OPENING.landMs) / 1000;
+	return [
+		s < 0 ? landing(walkMs) : walking(NEAR, 1, s),
+		...OTHERS.map(({ loop, from, legs }) => walking(loop, from, s + legs * legS(loop)))
+	];
+}
+
+// ---- Where it is seen from ----
+
+/** The eye and what it looks at while it holds the player; `near` a lens for close work (m). Null in the yard: it is theirs. */
 export function openingView(
-	_o: Opening | undefined,
-	_alpha: number
+	o: Opening | undefined,
+	/** Ms past the record's own. */
+	past: number
 ): { eye: Vec3; target: Vec3; near: number | null } | null {
-	return null;
+	if (!o || o.phase === 'yard') return null;
+	const ms = o.ms + past;
+	const at = (west: number, north: number, y: number): Vec3 => ({ ...yardAt(west, north), y });
+	if (o.phase === 'land') {
+		// Over the player's shoulder: up at the shadow's maker, then down with it.
+		const k = ease(clamp(ms / LANDING.downMs, 0, 1));
+		return { eye: at(42.3, 15.2, 1.95), target: at(57, 19 - 1.8 * k, 5 - 3.4 * k), near: null };
+	}
+	if (o.phase === 'start') {
+		const bike = openingBike();
+		const off = 1.75 - 0.25 * (ms / OPENING.startMs);
+		return {
+			// A few millimetres of shake: it runs.
+			eye: { x: bike.x + 0.1, y: 0.72 + 0.004 * Math.sin(ms * 0.13), z: bike.z + off },
+			target: { x: bike.x - 0.02, y: 0.52, z: bike.z },
+			near: 0.1
+		};
+	}
+	// From behind the fence, low, creeping in once they have turned.
+	const on = 0.8 * ease(clamp((ms - OPENING.beatMs) / (OPENING.turnMs - OPENING.beatMs), 0, 1));
+	return { eye: at(47.5 + on, -4.5, 1.5), target: at(70, -3, 1.7), near: null };
 }
-export function gazeAt(_o: Opening | undefined, _alpha: number): { from: Vec3; to: Vec3 } | null {
-	return null;
+
+/** The light of the lander's eye: from where, to where. Null while it is not looking for anyone. */
+export function gazeAt(o: Opening | undefined, past: number): { from: Vec3; to: Vec3 } | null {
+	if (o?.phase !== 'land') return null;
+	const ms = o.ms + past;
+	if (ms < LIT[0] || ms >= LIT[1]) return null;
+	const p = landing(ms);
+	const along = (d: number, y: number): Vec3 => ({
+		x: p.x + Math.sin(p.heading) * d,
+		y,
+		z: p.z + Math.cos(p.heading) * d
+	});
+	return { from: along(1.3, 1.7), to: along(11, 0.6) };
 }

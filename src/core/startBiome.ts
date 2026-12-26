@@ -23,7 +23,7 @@ export const START_BIOME_KEY = 'robotech.startbiome';
 export const LEGACY_START_CITY_KEY = 'robotech.startcity';
 
 /** A row of the picker: a biome, or somewhere else in one that a run may start. */
-export type StartPlace = Biome | 'yard';
+export type StartPlace = Biome | 'yard' | 'opening';
 
 export interface StartBiomeOption {
 	/** Stored value in localStorage and identifier for this choice. */
@@ -60,6 +60,12 @@ export const START_BIOMES: readonly StartBiomeOption[] = [
 		id: 'yard',
 		label: 'Earth (yard)',
 		words: { biome: 'earth', at: 'yard' }
+	},
+	{
+		// ...and the opening there (#2913): where Continue to next level goes too.
+		id: 'opening',
+		label: 'Earth (opening)',
+		words: { biome: 'earth', at: 'opening' }
 	}
 ];
 
@@ -143,7 +149,7 @@ export function startBiomeSearch(search: string, biome: StartPlace): string {
 function linked(search: string): StartBiomeOption {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
 	const biome = pickBiome(search);
-	return findStartBiome(biome === 'earth' && at === 'yard' ? 'yard' : biome);
+	return findStartBiome(biome === 'earth' && (at === 'yard' || at === 'opening') ? at : biome);
 }
 
 /** What the menu's Start in row shows. */

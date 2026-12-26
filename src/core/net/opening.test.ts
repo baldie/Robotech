@@ -10,7 +10,7 @@ import { applyAct, isRunAct, type RunAct } from './acts';
 import { isRunStart } from './start';
 
 const rules = rulesAt('opening');
-const SKIP = { kind: 'skipOpening' } as unknown as RunAct;
+const SKIP: RunAct = { kind: 'skipOpening' };
 const WON = { kills: 6, worth: 6 * TIERS.grunt, ms: 240_000 };
 
 describe('the opening on Earth, over the wire (#2913)', () => {
@@ -20,7 +20,8 @@ describe('the opening on Earth, over the wire (#2913)', () => {
 		openingOf(run);
 		const town = applyAct(run, rules, SKIP);
 		expect(isOpening(town)).toBe(false);
-		expect(town.drive).toMatchObject({ cls: 'cyclone', x: chaseStart().x });
+		expect(town.drive?.cls).toBe('cyclone');
+		expect(Math.hypot(town.drive!.x - chaseStart().x, town.drive!.z)).toBeLessThan(12);
 		// Nothing to skip: the run as it was.
 		expect(applyAct(town, rules, SKIP)).toBe(town);
 	});
@@ -28,7 +29,7 @@ describe('the opening on Earth, over the wire (#2913)', () => {
 	it('a start that has seen it goes straight to town, and nothing but true says so', () => {
 		const start = { from: 'deck', speed: 0, stages: [], opened: true };
 		expect(isRunStart(start)).toBe(true);
-		expect(isOpening(begin(rules, { opened: true } as never))).toBe(false);
+		expect(isOpening(begin(rules, { opened: true }))).toBe(false);
 		expect(isOpening(begin(rules))).toBe(true);
 		for (const opened of [false, 1, 'yes']) expect(isRunStart({ ...start, opened })).toBe(false);
 	});

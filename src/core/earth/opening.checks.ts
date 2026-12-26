@@ -23,11 +23,10 @@ export const begin = (r: RunRules, more: Partial<RunStart> = {}): Run =>
 
 /** The run's opening, which must be on. */
 export function openingOf(run: Run): Opening {
-	const { opening } = run as { opening?: Opening };
-	expect(opening, 'the opening is on').toBeDefined();
-	return opening!;
+	expect(run.opening, 'the opening is on').toBeDefined();
+	return run.opening!;
 }
-export const isOpening = (run: Run) => !!(run as { opening?: Opening }).opening;
+export const isOpening = (run: Run) => !!run.opening;
 
 export function play(run: Run, ticks: number, input: RunInput, r: RunRules): RunStep[] {
 	const steps: RunStep[] = [];
