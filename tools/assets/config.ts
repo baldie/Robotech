@@ -539,7 +539,7 @@ export const MODELS: ModelConfig[] = [
 		// side. Its origin is the ground under its middle, so its pivot stays.
 		id: 'invid-scout',
 		source: 'assets/source/invid-scout/scout.glb',
-		realWorldLength: 3.271,
+		realWorldLength: 3.464,
 		longestAxis: 'x',
 		variants: {
 			slice: CYCLONE_SETTINGS(10_500)
