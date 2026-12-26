@@ -3439,6 +3439,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		.map((f) => f!.transfix!.hold);
 	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
+		// In a Battloid's hands, thrown or stunned (#3203): it hears the song once it is up again.
+		if (foe.grappled) return foe;
 		// This boombox caught it once already (#1969): it is immune to it.
 		if (caughtBefore(foe, on)) return foe;
 		if (!hearsSong(foe.position, playing, tuning)) return foe;
@@ -6548,7 +6550,8 @@ function gripStep(
 		return { run: hushed(run), mode, craft: shove(), event: { kind: 'shoved', at: foe.position } };
 	return {
 		run: withFoe(run, grab.slot, {
-			...foe,
+			// Grabbed, it shakes the song off as from a hit (#3203): its run would go on in the hands.
+			...wake(foe),
 			grappled: { phase: 'held', ...(run.you === undefined ? {} : { by: run.you }) }
 		}),
 		mode: {
