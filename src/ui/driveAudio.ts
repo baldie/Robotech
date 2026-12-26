@@ -50,8 +50,6 @@ export interface DriveAudio {
 	warm(): void;
 	/** One step's drive event; `pick` (the run's step count) chooses the takes. */
 	step(heard: DriveHeard, pick: number, crash: number): void;
-	/** The engine dying of an empty tank (#2897). */
-	sputter(pick: number): void;
 	/** Every frame: the idle loop the driven car wants (core/audio/drive idleVoice), or null for none. */
 	frame(voice: { clip: IdleClip; gain: number; rate: number } | null): void;
 	/** Which idle loop sounds now, for the checks; null for none. */
@@ -152,13 +150,6 @@ export function createDriveAudio(engine: Pick<EngineAudio, 'bus'>): DriveAudio {
 				const clip = CRUNCH[((pick % CRUNCH.length) + CRUNCH.length) % CRUNCH.length]!;
 				play(ctx, out, clip, 10 ** ((CRUNCH_LUFS - CITY_CLIPS[clip].lufs) / 20));
 			}
-		},
-		sputter(pick) {
-			const bus = engine.bus();
-			if (!bus || bus.ctx.state !== 'running') return;
-			load(bus.ctx);
-			for (const c of driveCues({ step: { slide: 0, died: true } }, pick).cues)
-				play(bus.ctx, bus.out, c.clip, c.gain, c.delayS);
 		},
 		frame(voice) {
 			const bus = engine.bus();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENGINE_OFF, HUMS, type EngineHeard, type HumName } from '../core/audio/cycloneHum';
+import { ENGINE_OFF, LIVE_WIRE, type EngineHeard } from '../core/audio/cycloneHum';
 import { createCycloneHumAudio } from './cycloneHumAudio';
 
 class FakeParam {
@@ -53,10 +53,10 @@ function fakeBus() {
 }
 const ON: EngineHeard = { engine: 'on', speed: 0, boost: 0 };
 
-describe.each(Object.keys(HUMS) as HumName[])('the %s hum played (#2904)', (name) => {
+describe("the Cyclone's hum played (#2904)", () => {
 	const ride = () => {
 		const fake = fakeBus();
-		const audio = createCycloneHumAudio(fake, name);
+		const audio = createCycloneHumAudio(fake);
 		const run = (seconds: number, heard: Parameters<typeof audio.frame>[0]) => {
 			for (let i = 0; i < seconds * 60; i++) {
 				fake.ctx.currentTime += 1 / 60;
@@ -91,7 +91,7 @@ describe.each(Object.keys(HUMS) as HumName[])('the %s hum played (#2904)', (name
 		expect(audio.sounding.engine).toBe(true);
 		run(0.02, { engine: { ...ON, engine: 'dying' }, noticed: 0 });
 		expect(fake.loud()).toBeCloseTo(dying, 1);
-		run(HUMS[name].dieS, { engine: { ...ON, engine: 'dying' }, noticed: 0 });
+		run(LIVE_WIRE.dieS, { engine: { ...ON, engine: 'dying' }, noticed: 0 });
 		expect(audio.sounding.engine).toBe(false);
 	});
 
