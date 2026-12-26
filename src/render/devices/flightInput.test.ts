@@ -1859,6 +1859,23 @@ describe('the drop press on foot (#918)', () => {
 		expect(input.consumeDrop()).toBe(false);
 	});
 
+	it('on the Cyclone the pad’s Y transforms and drops nothing, getting off with it held too (#2915)', () => {
+		input.setFoot(true);
+		input.setChanges(true);
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.transformDown).toBe(true);
+		input.setChanges(false);
+		input.pollFrame();
+		expect(input.consumeDrop()).toBe(false);
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransformUp()).toBe(true);
+	});
+
 	it('the on-screen Drop button drops; a reset or getting in forgets a press', () => {
 		input.setFoot(true);
 		input.pressDrop();

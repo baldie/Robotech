@@ -12,7 +12,9 @@ export const ARMOUR_FELT = {
 	/** Its footfall against a Battloid's: a man and a motorcycle. */
 	step: 0.22,
 	/** A blow it takes for its rider: the shake (m). */
-	blow: 0.35
+	blow: 0.35,
+	/** One of its missiles' blasts against the Veritech's: they burst metres off, not a block away. */
+	boom: 0.45
 } as const;
 
 export interface ArmourWireDeps {
@@ -20,7 +22,7 @@ export interface ArmourWireDeps {
 	readonly footfall: (strength: number) => void;
 	readonly launch: () => void;
 	/** One bursting, `struck` on an Invid or on the street. */
-	readonly burst: (at: Vec3, struck: boolean) => void;
+	readonly burst: (at: Vec3, size: number, struck: boolean) => void;
 	readonly blow: (shake: number) => void;
 	/** The gun's bolt, flash and heat: the hand blaster's (blaster.wire). */
 	readonly gun: (blaster: NonNullable<RunStep['blaster']>) => void;
@@ -37,5 +39,5 @@ export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): 
 			...(event.cue ? { cue: event.cue } : {})
 		});
 	if (event.salvo) to.launch();
-	for (const { at, foe } of event.bursts ?? []) to.burst(at, foe !== undefined);
+	for (const { at, foe } of event.bursts ?? []) to.burst(at, ARMOUR_FELT.boom, foe !== undefined);
 }

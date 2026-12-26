@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { controlRows } from '../../core/input/bindings';
-import { controlsHint, footHint, takeoffHint } from './controls';
+import { armourHint, controlsHint, footHint, takeoffHint } from './controls';
 
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
@@ -136,5 +136,16 @@ describe('tilt: slide to roll (#2845)', () => {
 		expect(controlsHint('touch', 'drag', false, true, true, true)).toBe(
 			controlsHint('touch', 'drag', false, true)
 		);
+	});
+});
+
+describe('the hint in armour (#2915)', () => {
+	it('names the guns and the way back to a motorcycle, and no jump: it has none', () => {
+		expect(armourHint('mouse')).toBe(
+			'WASD run · Mouse look · Click or Q gun · Right click or Z missiles · Shift sprint · X ride'
+		);
+		expect(armourHint('gamepad')).toContain('RT gun · X missiles');
+		expect(armourHint('gamepad')).not.toMatch(/jump/);
+		expect(armourHint('touch')).toBe('Left thumb run · right thumb look');
 	});
 });

@@ -3000,8 +3000,8 @@ const armourWire: ArmourWireDeps = {
 	change: () => engineSound.film.transform(),
 	footfall: (strength) => engineSound.film.footfall(strength, false),
 	launch: () => engineSound.missileLaunch(),
-	burst: (at, struck) => {
-		boom(at, { size: BOOM_SIZE.missile });
+	burst: (at, size, struck) => {
+		boom(at, { size: BOOM_SIZE.missile * size });
 		engineSound.film.missileBurst();
 		if (!struck) cityHit()?.('missile', at);
 	},
@@ -7122,6 +7122,7 @@ engine.runRenderLoop(() => {
 		tiltUnavailable: input.tiltUnavailable,
 		slideRoll: input.slideRolls,
 		blaster: handArmed,
+		armour: armoured,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
 		guardian: !!rules.guardian,

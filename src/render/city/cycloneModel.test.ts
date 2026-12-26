@@ -22,6 +22,7 @@ import {
 	type CycloneModel,
 	type CycloneModels
 } from './cycloneModel';
+import { STANDING, type StancePose } from './cycloneStance';
 import { pickCycloneShow, pickShowPose, SHOW, showAt } from './cycloneShow';
 
 const file = (url: string) => `public${url}`;
@@ -163,6 +164,84 @@ describe('the Cyclone, drawn (#3068)', () => {
 			expect(Vector3.Distance(node(name).getAbsolutePosition(), at)).toBeLessThan(1e-6);
 		}
 		model.roll(0);
+	});
+
+	describe('in armour, on its feet (#2915)', () => {
+		const at = (name: string) => node(name).getAbsolutePosition().clone();
+		const bones = () => [
+			Vector3.Distance(at('upper_leg_L'), at('lower_leg_L')),
+			Vector3.Distance(at('lower_leg_R'), at('foot_R')),
+			Vector3.Distance(at('upper_arm_R'), at('lower_arm_R')),
+			Vector3.Distance(at('hand_R'), at('Part.Arma002'))
+		];
+		const walk = (stride: number, more: Partial<StancePose> = {}) =>
+			model.stand({ ...STANDING, stride, pace: 1.9, ahead: 7, ...more });
+
+		it('goes from the change into its stance without a jump', () => {
+			model.change(1);
+			const names = ['head', 'foot_L', 'hand_R', 'Part.Arma002', 'Wheel.Front', 'Part.COSTIZ004'];
+			const before = names.map(at);
+			model.stand({ ...STANDING, settle: 0 });
+			names.forEach((n, i) => expect(Vector3.Distance(at(n), before[i]!), n).toBeLessThan(0.03));
+		});
+
+		it('keeps every limb its length and the gun in its hand, whatever it does', () => {
+			model.stand(STANDING);
+			const whole = bones();
+			for (let i = 0; i < 16; i++) {
+				walk(i / 8, { aim: (i % 4) / 3, pitch: (i - 8) / 10, hurt: (i % 3) / 2 });
+				bones().forEach((b, k) => expect(b).toBeCloseTo(whole[k]!, 3));
+			}
+		});
+
+		it('leaves a planted foot where it is as the ground goes by', () => {
+			const [pace, steps] = [1.9, 200];
+			for (const side of ['L', 'R']) {
+				let still = 0;
+				let last: Vector3 | null = null;
+				for (let i = 0; i <= steps; i++) {
+					const stride = (2 * i) / steps;
+					walk(stride, { pace });
+					const foot = at(`foot_${side}`);
+					foot.z += stride * pace;
+					if (last && Vector3.Distance(foot, last) < 1e-3) still++;
+					last = foot;
+					expect(foot.y).toBeGreaterThan(0.1);
+				}
+				// Two strides are one turn of a leg: down for as far as it reaches.
+				expect(still / steps, side).toBeGreaterThan(0.15);
+			}
+		});
+
+		it('points its gun along the look, up and down', () => {
+			// Its barrel as the change leaves it (measured: down the forearm, the player's right +x).
+			model.change(1);
+			const barrel = Vector3.TransformNormal(
+				new Vector3(0.41, -0.73, 0.54),
+				node('Part.Arma002').computeWorldMatrix(true).clone().invert()
+			);
+			for (const pitch of [-0.5, 0, 0.5]) {
+				model.stand({ ...STANDING, aim: 1, pitch });
+				const points = way('Part.Arma002', barrel);
+				expect(points.x).toBeCloseTo(0, 1);
+				expect(Math.asin(points.y)).toBeCloseTo(pitch, 1);
+				expect(points.z).toBeGreaterThan(0.8);
+				expect(at('lower_arm_R').x).toBeGreaterThan(0.1);
+			}
+		});
+
+		it('folds back into the very same motorcycle', () => {
+			model.change(0);
+			const names = files.cyclone.transformNodes
+				.map((n) => n.name)
+				.filter((n) => /^(Part|Steer|Hub)/.test(n));
+			expect(names.length).toBeGreaterThan(40);
+			const before = names.map(at);
+			model.change(1);
+			walk(0.4, { aim: 1, launch: 1, hurt: 1 });
+			model.change(0);
+			names.forEach((n, i) => expect(Vector3.Distance(at(n), before[i]!), n).toBeLessThan(1e-3));
+		});
 	});
 
 	it('stands the rider alone on their soles, untouched by the clip', () => {
