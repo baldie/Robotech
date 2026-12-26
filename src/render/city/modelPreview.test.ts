@@ -1,0 +1,83 @@
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Scene } from '@babylonjs/core/scene';
+import { describe, expect, it } from 'vitest';
+import entry from './modelPreview.experiment';
+import {
+	createModelPreview,
+	pickPreview,
+	pickPreviewAt,
+	pickPreviews,
+	showing
+} from './modelPreview';
+import { PREVIEWS, type Preview } from './modelPreviews';
+
+describe('Model preview (#3246)', () => {
+	it('is one switch, off by default, with a choice for each model', () => {
+		expect(entry.param).toBe('preview');
+		expect(entry.options[0]).toEqual({ value: null, label: 'Off' });
+		expect(entry.options.slice(1).map((o) => o.value)).toEqual(PREVIEWS.map((p) => p.word));
+		expect(new Set(PREVIEWS.map((p) => p.word)).size).toBe(PREVIEWS.length);
+		expect(pickPreview('')).toBeNull();
+		expect(pickPreview('?preview=off')).toBeNull();
+		for (const p of PREVIEWS) expect(pickPreview(`?preview=${p.word}`)).toBe(p);
+	});
+
+	it('reads the capture words, and falls back on nonsense', () => {
+		expect(pickPreviewAt('?previewat=walk,0.25')).toEqual({ act: 'walk', k: 0.25 });
+		expect(pickPreviewAt('')).toBeNull();
+		expect(pickPreviewAt('?previewat=walk,x')).toBeNull();
+		expect(['', '?previews=6', '?previews=999', '?previews=a'].map(pickPreviews)).toEqual([
+			1, 6, 24, 1
+		]);
+	});
+
+	it('plays each act in turn, for as long as you watch', () => {
+		const acts = { stand: 1, walk: 3 };
+		expect(showing(acts, 0.5)).toEqual({ act: 'stand', k: 0.5 });
+		expect(showing(acts, 2.5)).toEqual({ act: 'walk', k: 0.5 });
+		expect(showing(acts, 4.5)).toEqual({ act: 'stand', k: 0.5 });
+		expect(showing(acts, -0.5)).toMatchObject({ act: 'walk' });
+	});
+
+	it('stands ahead of the start, facing it, walks toward it, and leaves nothing behind', async () => {
+		const scene = new Scene(new NullEngine());
+		const before = scene.getNodes().length;
+		const said: string[] = [];
+		const fake: Preview = {
+			word: 'x',
+			label: 'X',
+			load: async () => ({
+				acts: { stand: 1, walk: 1 },
+				poses: [],
+				make() {
+					const root = new TransformNode('x', scene);
+					return {
+						root,
+						meshes: [],
+						pose(act, k) {
+							said.push(act);
+							return { ahead: act === 'walk' ? 5 * k : 0, turned: 0 };
+						},
+						dispose: () => root.dispose()
+					};
+				},
+				dispose: () => undefined
+			})
+		};
+		const show = createModelPreview(scene, fake, { x: 10, z: 20, heading: Math.PI / 2 }, '');
+		show.frame(0);
+		await show.ready;
+		const root = scene.getTransformNodeByName('x')!;
+		show.frame(0);
+		const far = root.position.x - 10;
+		expect(far).toBeGreaterThan(8);
+		expect(root.position.z).toBeCloseTo(20);
+		expect(Math.sin(root.rotation.y)).toBeCloseTo(-1);
+		show.frame(1999);
+		expect(root.position.x - 10).toBeCloseTo(far - 5, 1);
+		expect(said).toEqual(['stand', 'walk']);
+		show.dispose();
+		expect(scene.getNodes()).toHaveLength(before);
+	});
+});

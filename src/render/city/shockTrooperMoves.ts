@@ -41,9 +41,9 @@ export interface TrooperPose {
 export const ACTS = {
 	stand: 4,
 	notice: 2.8,
-	walk: 6.4,
+	walk: 7.4,
 	turn: 3.6,
-	run: 2.6,
+	run: 3.2,
 	back: 3.6,
 	claw: 2.6,
 	fire: 3.4,
@@ -157,8 +157,8 @@ const pace = (k: number, ease: number) => {
 export const FAR = 5;
 const GAITS = {
 	walk: {
-		go: (k: number) => ({ ahead: FAR * pace(k, 0.14), turned: 0 }),
-		steps: 9,
+		go: (k: number) => ({ ahead: FAR * pace(k, 0.3), turned: 0 }),
+		steps: 11,
 		air: 0.8,
 		high: 0.34
 	},
@@ -169,8 +169,8 @@ const GAITS = {
 		high: 0.3
 	},
 	run: {
-		go: (k: number) => ({ ahead: FAR * (1 - pace(k, 0.26)), turned: Math.PI }),
-		steps: 7,
+		go: (k: number) => ({ ahead: FAR * (1 - pace(k, 0.3)), turned: Math.PI }),
+		steps: 9,
 		air: 0.92,
 		high: 0.36
 	},
@@ -429,10 +429,27 @@ interface Fallen extends TrooperPose {
 	readonly stood: BodyMove;
 }
 
+/** The furthest its body comes down to keep its feet on the ground, m. */
+const DIP = 0.6;
+/** `pose`'s body, let down just as far as both legs need to reach their feet. */
+function within(legs: TrooperLegs, { body, feet }: TrooperPose): BodyMove {
+	const at = (dip: number): BodyMove => ({ ...body, up: (body.up ?? 0) - dip });
+	const reach = (dip: number) =>
+		(['L', 'R'] as const).every((side) => legs.stand(side, at(dip), feet[side]));
+	if (reach(0)) return body;
+	let [short, far] = [0, DIP];
+	for (let n = 0; n < 9; n++) {
+		const dip = (short + far) / 2;
+		if (reach(dip)) far = dip;
+		else short = dip;
+	}
+	return at(far);
+}
+
 /** Puts `model` as `pose` has it. Its place on the ground (`ahead`, `turned`) is the caller's. */
 export function strike(model: TrooperModel, pose: TrooperPose, legs: TrooperLegs): void {
-	const { body } = pose;
-	const { fallen: fall = 0, stood = body } = pose as Partial<Fallen>;
+	const { fallen: fall = 0, stood = within(legs, pose) } = pose as Partial<Fallen>;
+	const body = fall > 0 ? pose.body : stood;
 	model.shift(body.side ?? 0, body.up ?? 0, body.ahead ?? 0);
 	model.turn('Body', body.pitch ?? 0, body.yaw ?? 0, body.roll ?? 0);
 	model.turn('Eye', 0, pose.look);

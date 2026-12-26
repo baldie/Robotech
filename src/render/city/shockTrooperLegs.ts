@@ -28,7 +28,7 @@ export interface FootPlace {
 }
 
 /** A leg is never pulled quite straight. */
-const TAUT = 0.998;
+const TAUT = 0.99;
 /** The furthest a toe or a spur turns from how it stands (radians): past it, its root would show. */
 const TOE = 0.95;
 
@@ -97,7 +97,7 @@ export function createTrooperLegs(model: TrooperModel): TrooperLegs {
 			const toes = [0, 0];
 			let axis = pin1;
 			// Each time round, the ankle moves by what the toe's tip is off its mark.
-			for (let round = 0; round < 8; round++) {
+			for (let round = 0; round < 16; round++) {
 				const to = aim.subtract(from);
 				// The knee's pin tips sideways until the foot is as far beside the hip as the leg has it.
 				const along = front.scale(Vector3.Dot(pin1, front));
@@ -141,7 +141,9 @@ export function createTrooperLegs(model: TrooperModel): TrooperLegs {
 					const tip = root.add(spun(arm, Quaternion.RotationAxis(axis, toes[n]!)));
 					if (n === 0) off = marks[0]!.subtract(tip);
 				});
-				if (Math.hypot(off.x, off.z) < 1e-4) break;
+				const slip = Math.hypot(off.x, off.z);
+				reached &&= slip < 2e-3;
+				if (slip < 1e-4) break;
 				aim.addInPlaceFromFloats(off.x, 0, off.z);
 			}
 
