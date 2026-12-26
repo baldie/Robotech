@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261226T1151Z",
-  "started": "2026-12-26T11:51:44.827Z",
-  "ended": "2026-12-26T12:38:28Z",
-  "commit": "ecfd86f0",
-  "outcome": "E29: a multiplayer join made its city's views only once the player was in the world. Asked for before that: time in the world behind the black card 3.36 -> 1.46 s, longest frame in flight 76 -> 28 ms (cloud). PR #3225 merged. E24's long-frame lead closed: behind the card."
+  "run": "mach-20261226T1851Z",
+  "started": "2026-12-26T18:51:44.300Z",
+  "ended": "2026-12-26T19:22:17Z",
+  "commit": "255bd980",
+  "outcome": "E30: the Perf trend job was slow (4.1 s a frame on some runners), not hung. Same 30 s in 300 frames instead of 600: draws 329 both, p50 and p95 within 1%, half the time. PR #3262 open, not merged yet; the 22 min on slow runners is not yet seen."
 }

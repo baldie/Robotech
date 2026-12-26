@@ -793,7 +793,7 @@
 ### E30 — The Perf trend flight at 100 ms a frame instead of 50
 
 - **Status:** open
-- **Commit:** 255bd980 · **PR:** #3260 (ticket)
+- **Commit:** 255bd980 · **PR:** #3262 (#3260)
 - **Device / profile:** cloud-swiftshader, 1280x720
 - **Scenario:** `npm run perf`, the standard 30 s route, seed 5, ghosts 0
 - **Prior attempts:** never tried (E1 and #1994 changed the alarm rule, not the flight)
