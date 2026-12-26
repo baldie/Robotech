@@ -71,14 +71,14 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	},
 	// Reared up, its pincers high and wide open, dead still, the eye full on what it noticed.
 	notice: {
-		up: 0.1,
+		up: 0.07,
 		back: 0.18,
 		pitch: -0.3,
 		ahead: 0,
 		raise: 0.5,
 		over: 0.4,
 		swing: 1.2,
-		open: 0.5,
+		open: 0.42,
 		thumb: -0.4,
 		sweep: 0,
 		lit: 1,
@@ -101,7 +101,7 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	},
 	// Leant into it, both pincers out ahead and about to close.
 	chase: {
-		up: 0.04,
+		up: 0.02,
 		back: 0,
 		pitch: 0.12,
 		ahead: -0.35,
@@ -187,11 +187,13 @@ export function followScout(m: Motion, s: Scout, ms: number): void {
 }
 
 /** The furthest a foot goes ahead of or behind the middle of its step (m), and how high, walking and flat out. */
-const STEP = { long: 0.5, high: [0.1, 0.15] } as const;
+const STEP = { long: 0.5, high: [0.1, 0.18] } as const;
 /** A foot's way round one stride: down for this share of it, as long as the body takes to pass over it (#3186). */
 export const DOWN = (2 * STEP.long) / (2 * SCOUT.stride);
 /** The middle of a step is this far ahead of where the foot stands (m): the knee stands well behind the hip. */
 const LEAD = 0.1;
+/** Flat out it rides this much higher (m), or its knees have no room under its shell to lift its feet (#3226). */
+const RIDE = 0.05;
 /** However low it is, a foot clears the ground by this (m). */
 const LEAST = 0.05;
 /** In the air, how far the heel comes up and the toe drops, radians. */
@@ -292,7 +294,9 @@ export function moveScout(
 	const side = strikesWith(s) === 'L' ? 1 : -1;
 
 	const move: BodyMove = {
-		up: (mix(c.up, 0.05, out) + bob - 0.07 * hurt - 0.1 * flinch) * up - BELLY * fall,
+		up:
+			(mix(c.up + RIDE * m.run * (1 - lift), 0.01, out) + bob - 0.07 * hurt - 0.1 * flinch) * up -
+			BELLY * fall,
 		ahead: (-c.back * (1 - out - lift) + 0.02 * out - 0.2 * flinch - 0.08 * lift) * up,
 		pitch: (c.pitch - 0.24 * flinch - 0.12 * lift + 0.14 * out) * up + 0.07 * fall,
 		yaw: (0.25 * eye + side * (0.2 * lift - 0.08 * out)) * up,

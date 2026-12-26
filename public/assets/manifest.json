@@ -94,14 +94,14 @@
 		"id": "invid-scout",
 		"variant": "slice",
 		"source": "assets/source/invid-scout/scout.glb",
-		"sourceHash": "601759467896752c",
+		"sourceHash": "2645b3d1df27970c",
 		"outputs": [
 			"license.txt",
 			"scout.glb"
 		],
-		"bytes": 61258,
-		"sourceTriangles": 9760,
-		"triangles": 9760,
+		"bytes": 61614,
+		"sourceTriangles": 9741,
+		"triangles": 9741,
 		"primitives": 2,
 		"images": 1,
 		"settings": {

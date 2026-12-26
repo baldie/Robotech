@@ -19,7 +19,7 @@ import {
 	type ScoutModel
 } from './scoutModel';
 import { DOWN, FALL, footAt, MOODS, moodOf, moveScout, stand } from './scoutMoves';
-import { clashes, lowestOf, solesOf } from './scoutParts.checks';
+import { clashes, gaps, lowestOf, seated, solesOf } from './scoutParts.checks';
 import { ACTS, BODIES, poseAt, scoutIn, strike, type Act, type BodyState } from './scoutShow';
 import { createScoutView } from './scoutView';
 
@@ -160,17 +160,23 @@ describe('an Invid Scout’s body (#2909)', () => {
 			}
 	});
 
-	it('never passes one piece of itself through another, in any state or between two (#3176)', () => {
+	it('never passes one piece through another or comes apart, in any state or between two (#3176, #3226)', () => {
 		const legs = createScoutLegs(model);
 		const seen: string[] = [];
 		const note = (what: string) => {
-			for (const pair of clashes(model)) seen.push(`${what}: ${pair}`);
+			for (const pair of clashes(model)) seen.push(`${what}: ${pair} pass through`);
+			for (const pair of gaps(model)) seen.push(`${what}: ${pair} come apart`);
 		};
 		for (const state of BODIES)
 			for (const k of [0, 0.25, 0.5, 0.75, 1]) {
 				pose(state, k);
 				note(`${state} ${k}`);
 			}
+		// The whole of its fall: the shell comes down after the knees are out from under it.
+		for (let k = 0.05; k < 1; k += 0.1) {
+			pose('down', k);
+			note(`down ${k.toFixed(2)}`);
+		}
 		for (const a of MOODS)
 			for (const b of MOODS.slice(MOODS.indexOf(a) + 1)) {
 				const { scout, motion } = scoutIn(a, 0.25);
@@ -203,6 +209,27 @@ describe('an Invid Scout’s body (#2909)', () => {
 				note(`${act} ${k}`);
 			}
 		expect(seen).toEqual([]);
+	});
+
+	it('has its shell lying on its body from side to side and front to back, not tipped up (#3226)', () => {
+		for (const state of BODIES) {
+			pose(state, 0.5);
+			const { across, along } = seated(model, 'Shell', 'Body');
+			expect(across, state).toBeGreaterThan(0.9);
+			expect(along, state).toBeGreaterThan(0.8);
+		}
+	});
+
+	it('says so when a piece comes off another (#3226)', () => {
+		strike(model, poseAt('stand', 0));
+		expect(gaps(model)).toEqual([]);
+		const thumb = model.root.getChildTransformNodes(false).find((n) => n.name === 'Thumb.L')!;
+		const { x } = thumb.position;
+		thumb.position.x = x + 3;
+		thumb.computeWorldMatrix(true);
+		expect(gaps(model)).toEqual(['Thumb.L Claw']);
+		thumb.position.x = x;
+		thumb.computeWorldMatrix(true);
 	});
 
 	it('keeps its pincers curved in, whatever it is at (#3176)', () => {
@@ -248,8 +275,10 @@ describe('an Invid Scout’s body (#2909)', () => {
 		expect(at('Body').z).toBeLessThan(well.z - 0.1);
 		expect(pose('down', 1)).toBe(true);
 		expect(at('Body').y).toBeLessThan(well.y - 0.9);
-		// On its belly, or near enough that the grass hides it.
-		expect(lowestOf(model, 'Body')).toBeLessThan(0.4);
+		// Slumped on its claws and its folded legs, all on the ground: no lower, or they are through its shell (#3226).
+		expect(lowestOf(model, 'Body')).toBeLessThan(0.7);
+		expect(lowestOf(model, 'Claw.L')).toBeLessThan(0.05);
+		expect(lowestOf(model, 'Shin.L')).toBeLessThan(0.15);
 		for (const side of ['L', 'R'] as const) expect(at(`Foot.${side}`).y).toBeGreaterThan(0);
 	});
 });
