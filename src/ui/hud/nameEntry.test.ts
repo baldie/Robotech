@@ -79,6 +79,14 @@ describe('name entry pre-fill (#3224)', () => {
 		expect(store.getItem(NAME_STORAGE_KEY)).toBe('Rick');
 	});
 
+	it('the entry reads the same key the join window writes', () => {
+		const store = fakeStorage({});
+		saveName(store, 'Rick');
+		expect(NAME_STORAGE_KEY).toBe('robotech.name');
+		expect(store.getItem(NAME_STORAGE_KEY)).toBe('Rick');
+		expect(openWith({ [NAME_STORAGE_KEY]: 'Rick' })).toBe('Rick');
+	});
+
 	it('opens on the name stored only by the title join window', () => {
 		expect(openWith({ [NAME_STORAGE_KEY]: 'Rick' })).toBe('Rick');
 	});
