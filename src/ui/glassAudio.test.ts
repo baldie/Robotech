@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createGlassAudio, glassFiles, PLACEHOLDERS, synthShatter } from './glassAudio';
 
 describe('the glass sounds (#363)', () => {
@@ -34,5 +34,41 @@ describe('the glass sounds (#363)', () => {
 	it('stays silent, and asks for nothing, until the engine’s bus exists', () => {
 		const audio = createGlassAudio({ bus: () => null }, { lowPower: false });
 		expect(() => audio.frame(0, [{ distance: 5, shop: true }])).not.toThrow();
+	});
+
+	it('makes its placeholders for the first break heard with no file in, not before (#3221)', () => {
+		let made = 0;
+		const node = () => ({
+			connect: (to: unknown) => to,
+			gain: {},
+			playbackRate: {},
+			start() {},
+			stop() {}
+		});
+		const ctx = {
+			sampleRate: 8000,
+			currentTime: 0,
+			createBuffer: () => (made++, { copyToChannel() {} }),
+			createBufferSource: node,
+			createGain: node
+		};
+		const bus = { ctx, out: {}, outside: {} };
+		// The files never come: a page that cannot fetch them, or has not yet.
+		vi.stubGlobal(
+			'Audio',
+			class {
+				canPlayType = () => 'probably';
+			}
+		);
+		vi.stubGlobal('fetch', () => new Promise(() => {}));
+		const audio = createGlassAudio({ bus: () => bus as never }, { lowPower: false });
+		audio.frame(0, []);
+		audio.frame(16, []);
+		expect(made).toBe(0);
+		audio.frame(5000, [{ distance: 5, shop: true }]);
+		expect(made).toBe(PLACEHOLDERS);
+		audio.frame(9000, [{ distance: 5, shop: true }]);
+		expect(made).toBe(PLACEHOLDERS);
+		vi.unstubAllGlobals();
 	});
 });

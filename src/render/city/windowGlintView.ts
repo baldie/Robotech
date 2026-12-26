@@ -70,6 +70,8 @@ void main() {
 }`;
 
 export interface WindowGlintView {
+	/** Makes the dolls' view before one is near (#3221), so its shaders and model come in with the load. */
+	warm(): void;
 	/**
 	 * This frame: the glints to draw (core `glintsNow`), the window dolls to
 	 * draw in their rooms (none on foot), the one in the Battloid's fist if it
@@ -131,6 +133,9 @@ export function createWindowGlintView(
 	let time = 0;
 	let disposed = false;
 	return {
+		warm() {
+			dolls ??= createPickupView(scene, look, scaleOf);
+		},
 		frame(glints, shown, held, dtMs, eye, right, up, pixel) {
 			if (disposed) return;
 			time += dtMs;

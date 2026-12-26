@@ -213,7 +213,7 @@ import { standOf } from './core/foes/bodies';
 import { gearActuated, pickFilmSet, pickFilmLevel, alertSound } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
-import { biomeReady, firstFrames } from './render/biomeReady';
+import { biomeReady, firstFrames, WORLD_FRAMES } from './render/biomeReady';
 import { countArrivals } from './render/arrivals';
 import {
 	biomeName,
@@ -1177,6 +1177,8 @@ if (overlay) {
 						// The other players' Veritech (#3010): asked for with the city's code, drawn once behind the cover.
 						let others: import('./render/mp/remoteCraftModel').RemoteCraftModel | null = null;
 						const arrivals = countArrivals();
+						/** The city's marks and window glints (#3221), part of the wait. */
+						let viewsIn: Promise<unknown>[] = [];
 						// Where the waves come in (#3030): the doors, the raids' holes, and the way in by them.
 						let wayIn: ArrivalCity | null = null;
 						void enterBehind(joined, joinCover, {
@@ -1190,10 +1192,12 @@ if (overlay) {
 										({ loadRemoteCraft }) =>
 											(others = loadRemoteCraft(game.scene, game.shade, game.standIn))
 									),
-									joined.client.waves ? import('./render/arrival') : null
+									joined.client.waves ? import('./render/arrival') : null,
+									joined.client.shared ? import('./render/city/joinViews') : null,
+									joined.client.shared ? askStrikeView() : null
 								]),
 							// A shared world's city is the world's own (#2434): one for every link and device.
-							build: ([cityMod, guardian, , sharedMod, , arrivalMod]) => {
+							build: ([cityMod, guardian, , sharedMod, , arrivalMod, viewsMod]) => {
 								sharedMod?.stayHere(joined.client);
 								const options = sharedMod ? { ...cityOptions, lowPower: false } : cityOptions;
 								if (arrivalMod) {
@@ -1208,12 +1212,18 @@ if (overlay) {
 								// Veritech that transforms, and no space. The rules move over in `enter`.
 								if (guardian && !guardianCode) guardian.swap();
 								game.showSpace(false);
+								// The views the world's run will ask for, under the wait below, not after it (#3221).
+								if (viewsMod) {
+									viewsMod.askCityViews(built, run.craft.position);
+									strikeView ??= createStrikeViewNow();
+									viewsIn = [marks.ask(built), windowGlint.ask()];
+								}
 								return built;
 							},
 							// Before the world is entered: nobody flies in it unseen.
 							ready: async () => {
 								await awaitBiome(true, {
-									loads: [others?.warmed],
+									loads: [others?.warmed, ...viewsIn],
 									progress: arrivals.count
 								});
 								others?.rest();
@@ -1313,7 +1323,8 @@ if (overlay) {
 									);
 								}
 							},
-							drawn: () => firstFrames(game.scene),
+							drawn: () =>
+								firstFrames(game.scene, undefined, joined.client.shared ? WORLD_FRAMES : 0),
 							reload: () => location.reload()
 						}).catch((error: unknown) => {
 							console.error('Could not enter multiplayer city', error);
@@ -3437,7 +3448,7 @@ function windowShot(alpha: number) {
 /** The near plane the punch-in cut set (#1483), or null: the lens's own. */
 let windowNear: number | null = null;
 // Window dolls (#1483): their glints and the doll in the fist, each frame (render/city/windowGlint.wire).
-const windowGlintFrame = wireWindowGlint({
+const windowGlint = wireWindowGlint({
 	scene: game.scene,
 	run: () => run,
 	rules: () => rules,
@@ -3802,18 +3813,19 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 /** The strike's view (#927), in the scene the city draws in. */
 function createStrikeViewNow(): StrikeView | null {
 	if (!strikeViewMod) {
-		if (!strikeViewAsked) {
-			strikeViewAsked = true;
-			void import('./render/city/strikeView')
-				.then((m) => (strikeViewMod = m))
-				.catch((error: unknown) => console.error('The strike view could not load', error));
-		}
+		void askStrikeView();
 		return null;
 	}
 	return strikeViewMod.createStrikeView(game.scene);
 }
+/** Its code, asked for once; a join waits for it (#3221). Never rejects. */
+function askStrikeView(): Promise<void> {
+	return (strikeViewAsked ??= import('./render/city/strikeView')
+		.then((m) => void (strikeViewMod = m))
+		.catch((error: unknown) => console.error('The strike view could not load', error)));
+}
 let strikeViewMod: typeof import('./render/city/strikeView') | null = null;
-let strikeViewAsked = false;
+let strikeViewAsked: Promise<void> | null = null;
 let cassetteView: CassetteView | null = null;
 /**
  * Where the targeting beacon's mark sits while flying (#998): a little over
@@ -6602,7 +6614,7 @@ engine.runRenderLoop(() => {
 			holdFrame
 		);
 		// Window dolls (#1483): their glints and the dolls, faced to the eye that draws.
-		windowGlintFrame(drawn, frozen || paused ? 0 : fxDt, inCity);
+		windowGlint.frame(drawn, frozen || paused ? 0 : fxDt, inCity);
 		// The battle over the skyline (#1013): in the city, tipped up over the roofs
 		// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the
 		// horizon. It sits at infinity (#1234): it holds its tilt through the bob and

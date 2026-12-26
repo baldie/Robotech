@@ -82,17 +82,22 @@ export function wireWindowGlint(deps: WindowGlintWireDeps) {
 			.map((p) => ({ ...p, kind: 'roof' as const, floor: -1 }));
 	}
 	let windowGlintView: WindowGlintView | null = null;
-	let windowGlintAsked = false;
+	let windowGlintAsked: Promise<void> | null = null;
+	const askGlint = () =>
+		(windowGlintAsked ??= import('./windowGlintView')
+			.then((m) => {
+				// With the Endless economy (#1822) a doll's size shows its worth: asked as each is placed.
+				windowGlintView = m.createWindowGlintView(scene, undefined, (p) =>
+					rules().economy ? dollScale(p.id, true) : 1
+				);
+			})
+			.catch((error: unknown) => console.error('The window glint could not load', error)));
 	/**
 	 * Window dolls (#1483), each frame from the eye that draws: the glints core
 	 * says show (`glintsNow`), the dolls in their rooms while in the Veritech,
 	 * and the one in Battloid's fist once the hand has closed on it.
 	 */
-	return function windowGlintFrame(
-		drawn: { eye: Vec3; target: Vec3 },
-		dtMs: number,
-		inCity: boolean
-	) {
+	function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCity: boolean) {
 		// Placed ahead of need (#1619): a slice a frame from the city's start, never all
 		// at once in the first frame that asks; nothing drawn until they are.
 		const placed =
@@ -107,20 +112,7 @@ export function wireWindowGlint(deps: WindowGlintWireDeps) {
 			return;
 		}
 		if (!windowGlintView) {
-			if (!windowGlintAsked) {
-				windowGlintAsked = true;
-				void import('./windowGlintView')
-					.then(
-						(m) =>
-							(windowGlintView = m.createWindowGlintView(
-								scene,
-								undefined,
-								// With the Endless economy (#1822) a doll's size shows its worth.
-								rules().economy ? (p) => dollScale(p.id, true) : null
-							))
-					)
-					.catch((error: unknown) => console.error('The window glint could not load', error));
-			}
+			void askGlint();
 			return;
 		}
 		const glints = dollGlints(windows ? glintsNow(run(), rules(), dollOpen(run())) : [], drawn.eye);
@@ -170,5 +162,10 @@ export function wireWindowGlint(deps: WindowGlintWireDeps) {
 		const said = String(glints.length);
 		if (document.body.dataset['windowGlints'] !== said)
 			document.body.dataset['windowGlints'] = said;
+	}
+	return {
+		frame: windowGlintFrame,
+		/** The glint's view and the dolls', now, not the first frame that shows one: a join waits for them (#3221). */
+		ask: () => askGlint().then(() => windowGlintView?.warm())
 	};
 }

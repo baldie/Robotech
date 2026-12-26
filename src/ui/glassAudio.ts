@@ -138,7 +138,7 @@ export function createGlassAudio(
 	function load(ctx: AudioContext) {
 		if (made === ctx || loading) return;
 		made = ctx;
-		buffers = placeholders(ctx);
+		buffers = null;
 		if (!files.length) return;
 		// David's files, when there are: they replace the placeholders once all decode.
 		loading = true;
@@ -163,6 +163,8 @@ export function createGlassAudio(
 			const bus = engine.bus();
 			if (!bus) return;
 			load(bus.ctx);
+			// Made in code only for a break heard with no file in yet: four take over 100 ms (#3221).
+			if (!buffers && heard.length) buffers = placeholders(bus.ctx);
 			const sounds = buffers;
 			if (!sounds?.length) return;
 			const step = stepShatter(state, now, heard, sounds.length, random);
