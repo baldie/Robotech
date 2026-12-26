@@ -106,12 +106,16 @@ describe('the idle clock with the menu open (#3029, #2216)', () => {
 		expect(s.h.pages[0]!.client.drift!.cuts).toBe(0);
 	});
 
+	/** Hands on the stick: at rest they are no input either (#3216). */
+	const steering = (t: number) =>
+		record(t, { intent: { pitch: 0, yaw: 0.2, roll: 0, throttle: 0.5, boost: false } });
+
 	/** The first page in its menu from tick `FROM`, every control worked; the second playing on. */
 	function menuIdle() {
 		const h = createSharedRoom({
 			pipe: DELAY,
 			room,
-			script: (i, t) => (i === 0 && t >= FROM ? busy(t) : easy(t))
+			script: (i, t) => (i === 0 ? (t >= FROM ? busy(t) : easy(t)) : steering(t))
 		});
 		const { client, mp } = h.pages[0]!;
 		while (h.pages[0]!.heard.length < FROM) h.run(1);
