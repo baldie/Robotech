@@ -100,6 +100,15 @@ const AIR_EASE = 0.08;
 const CARRY_EASE = 0.06;
 /** The hand blaster (#2896) comes up over about three of these (s), and back down: a snap up, a slow lower. */
 const AIM_EASE = { up: 0.018, down: 0.09 } as const;
+/**
+ * The hand blaster's kick (#3245): how far a shot tips the arm up (radians), and when it
+ * is at its most (ms), gone by about seven of these. A look guess (taste:pacing), not
+ * yet seen by David.
+ */
+const KICK = { up: 0.13, peakMs: 35 } as const;
+/** How far the arm is tipped `ms` after a shot: nothing on the shot itself, so the round leaves straight. */
+const kickAt = (ms: number): number =>
+	(KICK.up * ms * Math.exp(1 - ms / KICK.peakMs)) / KICK.peakMs;
 
 /**
  * Milliseconds a frame the insides may take to stream in (#410): the stream's
@@ -206,9 +215,13 @@ export interface FootStage {
 	/**
 	 * The hand blaster (#2896): which hand holds it, and whether it is held
 	 * `out` along the look or hangs at the side, eased from the next frame.
-	 * Null: the pilot has none.
+	 * Each shot more in `fired` kicks it (#3245). Null: the pilot has none.
 	 */
-	blaster(held: { readonly side: 'L' | 'R'; readonly out: boolean } | null): void;
+	blaster(
+		held: { readonly side: 'L' | 'R'; readonly out: boolean; readonly fired: number } | null
+	): void;
+	/** The hand blaster's muzzle in the scene (m) as this frame drew it (#3245). Null with none drawn. */
+	readonly muzzle: Vec3 | null;
 	/**
 	 * Downed on foot, the MIA screen up (#1102): the pilot blends into the
 	 * guard (pilotRig GUARD) and then holds dead still, no breath, from the
@@ -307,6 +320,8 @@ export function createFootStage(
 	/** The hand blaster (#2896), and 0 at the side .. 1 held out, eased. */
 	let armed: Parameters<FootStage['blaster']>[0] = null;
 	let aimK = 0;
+	/** Ms since it last fired (#3245). */
+	let sinceShot = Infinity;
 	let inTram = false;
 	let inCar = false;
 	let carSeat: CarSeatPose | null = null;
@@ -492,6 +507,11 @@ export function createFootStage(
 			carrying = on;
 		},
 		blaster(held) {
+			// A shot leaves a gun already up.
+			if (held && armed && held.fired > armed.fired) {
+				sinceShot = 0;
+				aimK = 1;
+			}
 			armed = held;
 		},
 		downed(on) {
@@ -508,6 +528,9 @@ export function createFootStage(
 				eye && bounds ? bodyFade(cylinderGap(eye, bounds), NEAR, CAMERA_FOV, BODY_FADE.pilot) : 1;
 			shown = eye && bounds ? easeFade(shown, want, dtMs, BODY_FADE.pilot) : null;
 			pilotView?.fade(shown ?? 1);
+		},
+		get muzzle() {
+			return pilotView?.muzzle() ?? null;
 		},
 		get grip() {
 			return pilotView?.grip() ?? null;
@@ -536,6 +559,8 @@ export function createFootStage(
 			floor = floorUnder(floor, y, pilot.grounded || rideY !== null);
 			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
 			aimK = approach(aimK, armed?.out ? 1 : 0, dtMs, armed?.out ? AIM_EASE.up : AIM_EASE.down);
+			const kick = sinceShot < 1000 ? kickAt(sinceShot) : 0;
+			sinceShot += dtMs;
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
 			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
@@ -714,7 +739,7 @@ export function createFootStage(
 								...(press > 0 ? { press } : {}),
 								// Its hand is on the suit's cuff while the radar's button is pressed.
 								...(armed && press < 0.2 ? { blaster: armed.side } : {}),
-								...(armed && aimK > 0.01 ? { aim: aimK, aimPitch: pilot.pitch } : {}),
+								...(armed && aimK > 0.01 ? { aim: aimK, aimPitch: pilot.pitch + kick } : {}),
 								floor
 							}
 			);
@@ -735,7 +760,17 @@ export function createFootStage(
 				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
 				walls = near;
 				const seat = carSeat?.astride !== undefined ? BIKE_CAMERA : DRIVE_CAMERA;
-				camera = driveCamera(pilot, camera, dtMs, near, seat);
+				const before = camera;
+				camera = driveCamera(pilot, before, dtMs, near, seat);
+				// In armour (#2915), the pilot's own shoulder camera at its size: what it fires is traced through that.
+				const armour = carSeat?.armour;
+				if (armour) {
+					const over = footCamera(pilot, before, dtMs, armour.legs, near);
+					camera =
+						armour.k >= 1
+							? over
+							: { ...blendViews(camera, over, smoothstep(0, 1, armour.k)), floor: over.floor };
+				}
 				bounds = null;
 			} else camera = footCamera(pilot, rideY !== null ? null : camera, dtMs, tuning, boxes);
 			const k = swing * swing * (3 - 2 * swing);

@@ -1,0 +1,330 @@
+// The Cyclone in armour, on its feet (#2915): how it stands, walks, aims, kicks
+// and takes a blow. Its maker gave it one movement, the change, so the rest is
+// made here, on where the change's last moment leaves it: the rider's own
+// skeleton is posed, and every rigid part of the machine goes with the limb it
+// ends up on.
+//
+// Feet are put where the ground is and the legs bend to reach them, so nothing
+// slides: a foot is down for as much of the stride as it takes the ground to pass
+// under it. The arms point the gun and the launchers along the look.
+//
+// Plain maths on the joints' own places in the file's frame (glTF: the front +z,
+// the rider's left +x), so a test runs it without a scene. Every number is a guess
+// (Taste.md), not yet seen by David.
+import { clamp, smoothstep } from '../../core/math';
+import { add, cross, dot, length, multiply, rotateVector, scale, sub } from '../../core/math';
+import type { Quat, Vec3 } from '../../core/math';
+import { back, carry, turnAbout, unit, within, type JointAt } from './cycloneRider';
+
+export const STANCE = {
+	/** How far (m) it stands down on its knees, and how much further at a run. */
+	sink: 0.045,
+	crouch: 0.045,
+	/** The furthest a foot goes ahead of where it stands, and behind (m). */
+	step: 0.4,
+	/** How high a foot is lifted: at a walk, and more at a run (m). */
+	lift: { walk: 0.09, run: 0.15 },
+	/** The body's rise and fall, and its turn about its middle, each stride (m, radians). */
+	bob: 0.03,
+	sway: 0.07,
+	/** It leans this far into the way it goes at a run (radians). */
+	lean: 0.14,
+	/** The back bends this share of the look's tilt; the arms do the rest. */
+	bend: 0.3,
+	/** How far up the arms are while nothing is fired: 0 hanging .. 1 on the look. */
+	ready: 0.55,
+	/** A round's kick back along the arm (m); a blow's jolt through the back (radians). */
+	kick: 0.035,
+	jolt: 0.4
+} as const;
+
+/** What it is doing, all of it read off the run. */
+export interface StancePose {
+	/** Footfalls so far, fractional: a foot comes down at each whole one. */
+	readonly stride: number;
+	/** How far apart they are now (m). */
+	readonly pace: number;
+	/** Its speed ahead and to its right (m/s), and the speed of its jog. */
+	readonly ahead: number;
+	readonly right: number;
+	readonly jog: number;
+	/** The look's tilt, + up (radians). */
+	readonly pitch: number;
+	/** The gun on the look: 0 .. 1; and its kick, 1 as it fires .. 0. */
+	readonly aim: number;
+	readonly kick: number;
+	/** The launchers on the look: 0 .. 1. */
+	readonly launch: number;
+	/** A blow just landed: 1 .. 0. */
+	readonly hurt: number;
+	/** Seconds, for its breathing. */
+	readonly time: number;
+	/** Out of the change's last moment and into its own stance: 0 .. 1. */
+	readonly settle: number;
+}
+export const STANDING: StancePose = {
+	stride: 0,
+	pace: 1,
+	ahead: 0,
+	right: 0,
+	jog: 7,
+	pitch: 0,
+	aim: 0,
+	kick: 0,
+	launch: 0,
+	hurt: 0,
+	time: 0,
+	settle: 1
+};
+
+/** A joint of either skeleton as the change leaves it. */
+export interface StanceJoint extends JointAt {
+	readonly name: string;
+	/** Its parent's name; null for one that hangs on the model itself. */
+	readonly parent: string | null;
+}
+
+/** Which limb each part of the machine is on once it stands; the rest is on its chest. */
+const ON: Readonly<Record<string, readonly string[]>> = {
+	upper_arm: [
+		...['Part.Cylinder089', 'Part.Cylinder090', 'Part.suspencion_Der002', 'Part.suspencion_Der003'],
+		...[
+			'Part.suspension_izq002',
+			'Part.suspension_izq003',
+			'Part.HombLuces004',
+			'Part.HombLuces005'
+		]
+	],
+	lower_arm: ['Part.Gengon008', 'Part.Gengon009', 'Part.Arma002'],
+	upper_leg: ['Part.COSTIZ004', 'Part.COSTIZ005'],
+	hips: [
+		...['Part.entrepierna002', 'Part.flap_pelvis004', 'Part.flap_pelvis005', 'Part.C-Ext011'],
+		...['Part.Hose019', 'Part.Hose020', 'Part.Hose021', 'Part.Hose022', 'Part.Hose023'],
+		'Part.Hose024'
+	]
+};
+const SIDED = new Set(['upper_arm', 'lower_arm', 'upper_leg']);
+/** The way the gun and the launchers point along the right forearm as it hangs, in the file's frame; the left's is its mirror. */
+const BARREL = unit({ x: -0.41, y: -0.73, z: 0.54 });
+/** The upper arm, up: the elbow forward of the side it hangs on. */
+const ELBOW = unit({ x: -0.42, y: -0.72, z: 0.55 });
+
+const X = { x: 1, y: 0, z: 0 };
+const Y = { x: 0, y: 1, z: 0 };
+const NONE: Quat = { x: 0, y: 0, z: 0, w: 1 };
+const flip = ({ x, y, z }: Vec3): Vec3 => ({ x: -x, y, z });
+
+/** The way from one place to another: turned, then moved. */
+interface Move {
+	readonly turn: Quat;
+	readonly by: Vec3;
+}
+const STAY: Move = { turn: NONE, by: { x: 0, y: 0, z: 0 } };
+const moved = (m: Move, p: Vec3): Vec3 => add(m.by, rotateVector(m.turn, p));
+/** Turned by `q` about where `p` has got to, on top of `m`. */
+const about = (m: Move, p: Vec3, q: Quat): Move => {
+	const at = moved(m, p);
+	const turn = multiply(q, m.turn);
+	return { turn, by: sub(at, rotateVector(turn, p)) };
+};
+
+/** `k` of the way from no turn at all to `q`. */
+function part(q: Quat, k: number): Quat {
+	const s = q.w < 0 ? -1 : 1;
+	const n = Math.hypot(q.x, q.y, q.z);
+	if (n < 1e-9) return NONE;
+	return turnAbout(scale({ x: q.x, y: q.y, z: q.z }, s / n), 2 * Math.atan2(n, q.w * s) * k);
+}
+/** The least turn that takes `a` to `b`, both unit. */
+function least(a: Vec3, b: Vec3): Quat {
+	const c = cross(a, b);
+	return length(c) < 1e-6 ? NONE : carry(a, unit(c), b, unit(c));
+}
+
+export interface Stance {
+	/** Every joint of both skeletons in its parent, posed. */
+	at(pose: StancePose): ReadonlyMap<string, JointAt>;
+	/** Where a joint is then, in the model's frame: for a test, and the muzzle. */
+	place(name: string, pose: StancePose): Vec3;
+	/** The limb a part is on. */
+	readonly limb: (name: string) => string;
+}
+
+/** Its stances, from both skeletons at the end of the change; null where a file lacks a joint it needs. */
+export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
+	const byName = new Map(joints.map((j) => [j.name, j]));
+	const rest = new Map<string, JointAt>();
+	const restOf = (name: string): JointAt | null => {
+		const known = rest.get(name);
+		if (known) return known;
+		const j = byName.get(name);
+		if (!j) return null;
+		const over = j.parent === null ? null : restOf(j.parent);
+		const at = over ? within(over, j) : { at: j.at, turn: j.turn };
+		rest.set(name, at);
+		return at;
+	};
+	for (const j of joints) restOf(j.name);
+	const needed = ['hips', 'spine', 'chest', 'head'].concat(
+		['L', 'R'].flatMap((s) =>
+			['upper_arm', 'lower_arm', 'hand', 'upper_leg', 'lower_leg', 'foot'].map((n) => `${n}_${s}`)
+		)
+	);
+	if (needed.some((n) => !rest.has(n))) return null;
+	const place = (name: string) => rest.get(name)!.at;
+	const limbOf = new Map<string, string>();
+	for (const j of joints) {
+		if (!j.name.startsWith('Part.') && !/^(Steer|Hub|Wheel)/.test(j.name)) continue;
+		const on = Object.keys(ON).find((limb) => ON[limb]!.includes(j.name)) ?? 'chest';
+		limbOf.set(j.name, SIDED.has(on) ? `${on}_${place(j.name).x > 0 ? 'L' : 'R'}` : on);
+	}
+
+	/** How each joint of the rider's has moved from where the change left it. */
+	const moves = (p: StancePose): Map<string, Move> => {
+		const out = new Map<string, Move>();
+		const speed = Math.hypot(p.ahead, p.right);
+		const going = smoothstep(0.2, 1.4, speed);
+		const run = clamp(speed / p.jog, 0, 1);
+		const way = speed > 1e-3 ? { x: -p.right / speed, z: p.ahead / speed } : { x: 0, z: 1 };
+		// A foot is down while the ground goes by from as far ahead as it reaches to as far behind.
+		const reach = Math.min(STANCE.step, p.pace * 0.6);
+		const down = clamp(reach / p.pace, 0.15, 0.6);
+		const breath = Math.sin(p.time * 1.7) * 0.006 * (1 - going);
+		const bob = -STANCE.bob * going * Math.cos(2 * Math.PI * (p.stride - down));
+		const hips = place('hips');
+		const lean = STANCE.lean * run;
+		const jolt = STANCE.jolt * p.hurt * p.hurt;
+		const sway = STANCE.sway * going * Math.sin(Math.PI * p.stride);
+		const sink: Move = {
+			turn: NONE,
+			by: {
+				x: 0,
+				y: bob + breath - STANCE.sink * p.settle - STANCE.crouch * run - 0.06 * p.hurt,
+				z: -jolt * 0.2
+			}
+		};
+		const tilt = multiply(turnAbout(X, lean * way.z * 0.4), turnAbout(Y, sway));
+		const hip = about(sink, hips, tilt);
+		out.set('hips', hip);
+		const bend = lean * way.z * 0.6 - p.pitch * STANCE.bend - jolt;
+		const twist = multiply(
+			turnAbout(Y, -2 * sway),
+			multiply(turnAbout(X, bend), turnAbout({ x: 0, y: 0, z: 1 }, -lean * way.x * 0.6))
+		);
+		const chest = about(hip, place('spine'), twist);
+		for (const n of ['spine', 'ribs', 'chest', 'shoulder_L', 'shoulder_R', 'neck'])
+			out.set(n, chest);
+		// The head stays on the look.
+		out.set(
+			'head',
+			about(chest, place('head'), multiply(turnAbout(X, -p.pitch), back(chest.turn)))
+		);
+
+		for (const side of ['L', 'R'] as const) {
+			// ---- a leg: the foot where the ground is, the hip where the body is, the knee between ----
+			const [thigh, knee, ankle] = [`upper_leg_${side}`, `lower_leg_${side}`, `foot_${side}`].map(
+				place
+			) as [Vec3, Vec3, Vec3];
+			const turnOfIt = p.stride / 2 + (side === 'L' ? 0 : 0.5);
+			const phase = turnOfIt - Math.floor(turnOfIt);
+			const swing = phase < down ? 0 : (phase - down) / (1 - down);
+			const along = phase < down ? 1 - (2 * phase) / down : -1 + 2 * smoothstep(0, 1, swing);
+			const high = Math.sin(Math.PI * swing) * (STANCE.lift.walk + STANCE.lift.run * run);
+			const to = {
+				x: ankle.x + way.x * along * reach * going,
+				y: ankle.y + high * going,
+				z: ankle.z + way.z * along * reach * going
+			};
+			const from = moved(hip, thigh);
+			const [la, lb] = [length(sub(knee, thigh)), length(sub(ankle, knee))];
+			const span = sub(to, from);
+			const far = clamp(length(span), Math.abs(la - lb) + 1e-3, la + lb - 1e-3);
+			const u = unit(span);
+			// The knee goes the way the body faces, and a little out.
+			const pole = { x: side === 'L' ? 0.25 : -0.25, y: 0, z: 1 };
+			const out0 = unit(sub(pole, scale(u, dot(pole, u))));
+			const near = (la * la - lb * lb + far * far) / (2 * far);
+			const bent = add(scale(u, near), scale(out0, Math.sqrt(Math.max(0, la * la - near * near))));
+			const upper = about(
+				{ turn: hip.turn, by: hip.by },
+				thigh,
+				least(unit(rotateVector(hip.turn, sub(knee, thigh))), unit(bent))
+			);
+			const shin = sub(add(from, scale(u, far)), add(from, bent));
+			const lower = about(
+				upper,
+				knee,
+				least(unit(rotateVector(upper.turn, sub(ankle, knee))), unit(shin))
+			);
+			out.set(`upper_leg_${side}`, upper);
+			out.set(`lower_leg_${side}`, lower);
+			// Flat on the road; toes down as it is picked up, up as it comes down.
+			const toe = going * (swing > 0 ? 0.5 * Math.cos(Math.PI * swing) : 0) * (0.4 + run * 0.6);
+			const flat = multiply(turnAbout(X, toe * Math.sign(way.z || 1)), back(lower.turn));
+			const foot = about(lower, ankle, flat);
+			out.set(`foot_${side}`, foot);
+			out.set(`toe_${side}`, foot);
+
+			// ---- an arm: up and along the look, as far as what it holds is wanted ----
+			const [shoulder, elbow] = [`upper_arm_${side}`, `lower_arm_${side}`].map(place) as [
+				Vec3,
+				Vec3
+			];
+			const mine = side === 'R' ? Math.max(p.aim, p.launch) : p.launch;
+			const held = STANCE.ready * (side === 'R' ? 1 : 0.7) * p.settle;
+			const up = held + (1 - held) * mine;
+			const idle =
+				(1 - mine) * going * 0.35 * Math.sin(Math.PI * p.stride) * (side === 'L' ? -1 : 1);
+			const [arm, barrel] = side === 'R' ? [ELBOW, BARREL] : [flip(ELBOW), flip(BARREL)];
+			const raised = least(unit(sub(elbow, shoulder)), arm);
+			const upArm = about(chest, shoulder, multiply(turnAbout(X, idle), part(raised, up)));
+			const look = { x: 0, y: Math.sin(p.pitch), z: Math.cos(p.pitch) };
+			// Not quite up, it points at the ground ahead.
+			const low = unit({ x: 0, y: -0.75, z: 0.66 });
+			const point = unit(add(scale(look, mine), scale(low, 1 - mine)));
+			const turn = least(barrel, point);
+			const fore = about(
+				upArm,
+				elbow,
+				multiply(part(turn, Math.max(0.75 * p.settle, mine)), back(upArm.turn))
+			);
+			const kick = side === 'R' ? p.kick * STANCE.kick : 0;
+			const lowerArm = { turn: fore.turn, by: add(fore.by, scale(point, -kick)) };
+			out.set(`upper_arm_${side}`, upArm);
+			out.set(`lower_arm_${side}`, lowerArm);
+			out.set(`hand_${side}`, lowerArm);
+		}
+		return out;
+	};
+
+	/** Where every joint is then, in the model's frame. */
+	const placed = (p: StancePose): Map<string, JointAt> => {
+		const by = moves(p);
+		const out = new Map<string, JointAt>();
+		for (const j of joints) {
+			const was = rest.get(j.name)!;
+			const m = by.get(limbOf.get(j.name) ?? j.name) ?? STAY;
+			out.set(j.name, { at: moved(m, was.at), turn: multiply(m.turn, was.turn) });
+		}
+		return out;
+	};
+	return {
+		at(p) {
+			const all = placed(p);
+			const out = new Map<string, JointAt>();
+			for (const j of joints) {
+				const { at, turn } = all.get(j.name)!;
+				const over = j.parent === null ? null : all.get(j.parent);
+				if (!over) {
+					out.set(j.name, { at, turn });
+					continue;
+				}
+				const off = back(over.turn);
+				out.set(j.name, { at: rotateVector(off, sub(at, over.at)), turn: multiply(off, turn) });
+			}
+			return out;
+		},
+		place: (name, p) => placed(p).get(name)?.at ?? { x: 0, y: 0, z: 0 },
+		limb: (name) => limbOf.get(name) ?? name
+	};
+}

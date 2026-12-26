@@ -12,7 +12,7 @@ export interface SheetModel {
 	readonly draws: number;
 }
 export interface SheetView {
-	/** Toward the eye from the model, any length: +z its front, +x its left. */
+	/** Toward the eye from the model, any length: +z its front, -x its left. */
 	readonly from: readonly [number, number, number];
 	readonly pose?: readonly [act: string, k: number];
 	/** What the picture is centred on, and how much of the world is across it, m. */

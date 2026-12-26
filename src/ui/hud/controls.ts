@@ -31,6 +31,14 @@ export function footHint(
 	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look${blaster ? ` · Right click or ${keyOf('missile')} shoot` : ''} · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} ${use}`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
 }
 
+/** The Cyclone in armour (#2915): what it walks and fights with, and the way back to a motorcycle. */
+export function armourHint(device: InputDevice): string {
+	if (device === 'gamepad')
+		return `Left stick run · Right stick look · ${padOf('fire')} gun · ${padOf('missile')} missiles · ${padOf('boost')} sprint · ${padOf('transform')} ride`;
+	if (device === 'touch') return 'Left thumb run · right thumb look';
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · Click or ${keyOf('fire')} gun · Right click or ${keyOf('missile')} missiles · ${keyOf('boost')} sprint · ${keyOf('transform')} ride`;
+}
+
 /**
  * The one-line controls reminder under the instruments, for the device in use.
  * Keys and buttons come from the binding table (#99); the full list is in the

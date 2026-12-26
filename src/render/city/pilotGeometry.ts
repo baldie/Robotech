@@ -39,6 +39,10 @@ export interface PilotPrimitive {
 	readonly weights: ArrayLike<number>;
 	/** Two a vertex, into the material's texture (#649); absent on a flat-coloured model. */
 	readonly uvs?: ArrayLike<number> | null;
+	/** Three a vertex: smooth shading (#3245). Absent, every face is flat. */
+	readonly normals?: ArrayLike<number>;
+	/** A light (#3245): drawn at its full colour, out of the shader's bands. */
+	readonly lit?: boolean;
 }
 
 /** One slot's mesh, ready for Babylon. */
@@ -69,7 +73,7 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			const count = p.positions.length / 3;
 			const colors = new Float32Array(count * 4);
 			const c = slot === 'body' ? p.color : ([1, 1, 1] as const);
-			for (let v = 0; v < count; v++) colors.set([c[0], c[1], c[2], 1], v * 4);
+			for (let v = 0; v < count; v++) colors.set([c[0], c[1], c[2], p.lit ? 0 : 1], v * 4);
 			const g = inkGeometry(
 				{ positions: p.positions, indices: p.indices, colors, uvs: p.uvs ?? null },
 				CREASE
@@ -80,6 +84,7 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			const weights = new Float32Array(n * 4);
 			for (let k = 0; k < n; k++) {
 				const src = p.indices[k]!;
+				if (p.normals) for (let j = 0; j < 3; j++) g.normals[k * 3 + j] = p.normals[src * 3 + j]!;
 				for (let j = 0; j < 4; j++) {
 					joints[k * 4 + j] = p.joints[src * 4 + j]!;
 					weights[k * 4 + j] = p.weights[src * 4 + j]!;

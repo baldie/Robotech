@@ -20,8 +20,10 @@ export interface PreviewBody {
 export interface PreviewFile {
 	/** Each act and how long it lasts (s), in the order the show plays them; one that never moves has one. */
 	readonly acts: Readonly<Record<string, number>>;
-	/** The poses on its check sheet: what to call each, its act and how far through it. */
-	readonly poses: readonly (readonly [label: string, act: string, k: number])[];
+	/** The poses on its check sheet: what to call each, its act, how far through it, and how far ahead (m) its middle has gone. */
+	readonly poses: readonly (readonly [label: string, act: string, k: number, ahead?: number])[];
+	/** How far from the start it stands, m, if the usual few steps are too near. */
+	readonly ahead?: number;
 	make(): PreviewBody;
 	dispose(): void;
 }
@@ -45,5 +47,15 @@ export const PREVIEWS: readonly Preview[] = [
 		word: 'trooper',
 		label: 'Trooper (no guns)',
 		load: async (scene) => (await import('./shockTrooperPreview')).default(false)(scene)
+	},
+	{
+		word: 'cyclone',
+		label: 'Cyclone in armour',
+		load: async (scene) => (await import('./cyclonePreview')).default(scene)
+	},
+	{
+		word: 'enforcer',
+		label: 'Enforcer',
+		load: async (scene) => (await import('./enforcerPreview')).default(scene)
 	}
 ];

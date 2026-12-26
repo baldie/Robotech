@@ -81,7 +81,7 @@ describe('the committed slice variants', () => {
 		});
 	});
 
-	it('are not the only variants, and the skins are the pilots’, the Cyclone’s, the Invid Scout’s and Shock Trooper’s, and vermillion/rig', async () => {
+	it('are not the only variants, and the skins are the pilots’, the Cyclone’s, the Invid Scout’s, Shock Trooper’s and Enforcer’s, and vermillion/rig', async () => {
 		// The other half of the claim. Without it, the test above would also pass
 		// on a day when nothing is skinned because nothing is rigged any more, and
 		// this guard would be watching nothing.
@@ -93,6 +93,7 @@ describe('the committed slice variants', () => {
 		expect(skinned.sort()).toEqual([
 			'cyclone-rider/slice',
 			'cyclone/slice',
+			'invid-enforcer/picked',
 			'invid-scout/slice',
 			'invid-shock-trooper/picked',
 			'pilot-cvr3/slice',

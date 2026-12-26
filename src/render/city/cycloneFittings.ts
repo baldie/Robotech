@@ -197,6 +197,8 @@ export interface CycloneFittings {
 	readonly meshes: readonly Mesh[];
 	/** The engine running: the lamps lit. */
 	lights(on: boolean): void;
+	/** Whether light shows round them as they burn: only where a motorcycle's are (#2915). */
+	halo(on: boolean): void;
 	/** Its stand down. */
 	stand(down: boolean): void;
 	/** A cell going in, `s` seconds since it was put to the tank; past the end, or NaN, nothing. */
@@ -312,6 +314,7 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 
 	const meshes = [lamps, halo, stand, seat, cell];
 	let lit = false;
+	let round = true;
 	let filling = false;
 	const spot = new Vector3();
 	const ahead = new Vector3();
@@ -357,7 +360,12 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 			if (on === lit) return;
 			lit = on;
 			lamps.updateVerticesData('color', on ? bright : dark);
-			halo.setEnabled(on);
+			halo.setEnabled(on && round);
+		},
+		halo(on) {
+			if (on === round) return;
+			round = on;
+			halo.setEnabled(lit && on);
 		},
 		stand: (down) => stand.setEnabled(down),
 		fill(s) {

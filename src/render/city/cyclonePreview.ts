@@ -1,0 +1,72 @@
+// The Cyclone in armour (#2915), for "Model preview" and the check sheet
+// (./modelPreviews): the change, and what is made here for it to do once it stands.
+import type { PreviewLoad } from './modelPreviews';
+import { ARMOUR } from '../../core/drive/armour';
+import { createCycloneModel, loadCyclone } from './cycloneModel';
+import { STANDING, type StancePose } from './cycloneStance';
+
+const { jog, sprint, strideLength, walkStrideLength } = ARMOUR.legs;
+/** Two strides of it at `speed`, `pace` m apart. */
+const going = (speed: number, pace: number, right = 0) => ({
+	seconds: (2 * pace) / Math.hypot(speed, right),
+	at: (k: number): Partial<StancePose> => ({ stride: 2 * k, pace, ahead: speed, right, jog })
+});
+const MOVES: Readonly<
+	Record<string, { readonly seconds: number; at(k: number): Partial<StancePose> }>
+> = {
+	stand: { seconds: 3.7, at: (k) => ({ time: k * 3.7 }) },
+	walk: going(2, walkStrideLength),
+	run: going(jog, strideLength),
+	sprint: going(sprint, strideLength),
+	sidestep: going(0, walkStrideLength, 2),
+	aim: { seconds: 2, at: (k) => ({ aim: 1, pitch: 0.5 * Math.sin(2 * Math.PI * k) }) },
+	fire: { seconds: 0.4, at: (k) => ({ aim: 1, kick: 1 - ((k * 4) % 1) }) },
+	launch: { seconds: 1, at: (k) => ({ aim: 1, launch: Math.min(1, 4 * Math.min(k, 1 - k)) }) },
+	hit: { seconds: 0.5, at: (k) => ({ hurt: 1 - k }) }
+};
+const POSES: readonly (readonly [string, string, number])[] = [
+	['The motorcycle', 'change', 0],
+	['Folding', 'change', 0.5],
+	['Folded', 'change', 1],
+	['Stands', 'stand', 0],
+	['Walks', 'walk', 0],
+	['Walks, passing', 'walk', 0.3],
+	['Runs', 'run', 0],
+	['Runs, passing', 'run', 0.3],
+	['Sidesteps', 'sidestep', 0.05],
+	['Aims', 'aim', 0],
+	['Aims up', 'aim', 0.25],
+	['Aims down', 'aim', 0.75],
+	['Launches', 'launch', 0.5],
+	['Hit', 'hit', 0]
+];
+
+const load: PreviewLoad = async (scene) => {
+	const files = await loadCyclone(scene);
+	return {
+		acts: {
+			change: ARMOUR.changeMs / 1000,
+			...Object.fromEntries(Object.entries(MOVES).map(([act, { seconds }]) => [act, seconds]))
+		},
+		poses: POSES,
+		make() {
+			const model = createCycloneModel(scene, files);
+			return {
+				root: model.root,
+				meshes: model.meshes,
+				pose(act, k) {
+					const move = MOVES[act];
+					if (!move) model.change(k);
+					else model.stand({ ...STANDING, ...move.at(k) });
+					return { ahead: 0, turned: 0 };
+				},
+				dispose: () => model.dispose()
+			};
+		},
+		dispose() {
+			files.cyclone.dispose();
+			files.rider.dispose();
+		}
+	};
+};
+export default load;

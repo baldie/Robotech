@@ -7,6 +7,7 @@ import {
 	createModelPreview,
 	pickPreview,
 	pickPreviewAt,
+	pickPreviewOn,
 	pickPreviews,
 	showing
 } from './modelPreview';
@@ -27,6 +28,9 @@ describe('Model preview (#3246)', () => {
 		expect(pickPreviewAt('?previewat=walk,0.25')).toEqual({ act: 'walk', k: 0.25 });
 		expect(pickPreviewAt('')).toBeNull();
 		expect(pickPreviewAt('?previewat=walk,x')).toBeNull();
+		expect(pickPreviewOn('?previewon=11,-3')).toEqual({ ahead: 11, right: -3 });
+		expect(pickPreviewOn('?previewon=11')).toEqual({ ahead: 11, right: 0 });
+		expect(['', '?previewon=x,1'].map(pickPreviewOn)).toEqual([null, null]);
 		expect(['', '?previews=6', '?previews=999', '?previews=a'].map(pickPreviews)).toEqual([
 			1, 6, 24, 1
 		]);

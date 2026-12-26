@@ -44,12 +44,16 @@ export interface JointedModel<J extends string> {
 	turn(joint: J, x: number, y?: number, z?: number): void;
 	/** Turns a joint to `to`, as the joint that carries it has it. */
 	set(joint: J, to: Quaternion): void;
+	/** Slides a joint in its seat, from where it stands (m), as the joint that carries it has it. */
+	slide(joint: J, by: Vector3): void;
 	/** How a joint is turned now, as the joint that carries it has it. */
 	joint(joint: J): Quaternion;
 	/** How a joint stands in the model's own frame: where (m), and how it is turned. */
 	stands(joint: J): { readonly at: Vector3; readonly turned: Quaternion };
 	/** The lowest corner a joint holds as it stands, in the model's own frame. */
 	lowest(joint: J): Vector3;
+	/** Every corner a joint holds as it stands, in the model's own frame. */
+	corners(joint: J): Vector3[];
 	/** Moves the body, and all of it with it, from where it stands (m). */
 	shift(x: number, y: number, z: number): void;
 	/** One of its lights: 0 out .. 1 lit. Each model has its own. */
@@ -118,18 +122,22 @@ export function createJointedModel<J extends string>(
 			turned: by.turned.multiply(rest)
 		};
 	};
-	const lowest = (joint: J) => {
-		const least = new Vector3(0, Infinity, 0);
+	const corners = (joint: J) => {
+		const all: Vector3[] = [];
 		for (const mesh of meshes) {
 			const bone = mesh.skeleton!.bones.findIndex((b) => b.name === joint);
 			const at = mesh.getVerticesData(VertexBuffer.PositionKind)!;
 			const by = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
 			for (let i = 0; i < at.length / 3; i++)
-				if (by[i * 4] === bone && at[i * 3 + 1]! < least.y)
-					Vector3.FromArrayToRef(at, i * 3, least);
+				if (by[i * 4] === bone) all.push(Vector3.FromArray(at, i * 3));
 		}
-		return least;
+		return all;
 	};
+	const lowest = (joint: J) =>
+		corners(joint).reduce(
+			(least, at) => (at.y < least.y ? at : least),
+			new Vector3(0, Infinity, 0)
+		);
 	const body = joints.get(bodyName)!;
 	const turned = new Quaternion();
 	const glow = (light: string, k: number) => {
@@ -150,9 +158,14 @@ export function createJointedModel<J extends string>(
 			rest.multiplyToRef(turned, node.rotationQuaternion!);
 		},
 		set: (joint, to) => void joints.get(joint)!.node.rotationQuaternion!.copyFrom(to),
+		slide(joint, by) {
+			const { node, at } = joints.get(joint)!;
+			at.addToRef(by, node.position);
+		},
 		joint: (joint) => joints.get(joint)!.node.rotationQuaternion!,
 		stands,
 		lowest,
+		corners,
 		shift: (x, y, z) =>
 			void body.node.position.copyFromFloats(body.at.x + x, body.at.y + y, body.at.z + z),
 		glow,

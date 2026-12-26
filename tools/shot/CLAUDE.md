@@ -13,7 +13,7 @@ kitchen, the bunker stair, …); a raw query works too.
 `npm run sheet -- <model>`: one picture of a model from eight places (front, back,
 both sides, front and back three-quarter, straight above and below), all at one
 scale with no perspective, its height, width and depth in metres, triangles and
-draws on top, a 1 m bar in each and a line a metre on the ground. No build
+draws on top, a 1 m bar in each (10 cm under a metre) and a line a metre on the ground. No build
 needed; about 5 s. `<model>` is a "Model preview" word (`--list`), which adds
 every pose under the eight; a model id in `public/assets/manifest.json`; or a
 path to any GLB in the repo. Writes `test-results/sheet/<model>.png`; `--upload`

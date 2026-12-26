@@ -1,0 +1,302 @@
+/**
+ * The Cyclone in armour (#2915; the design is #2734 and #2746): one press of
+ * Transform and it folds round its rider into a small Battloid, on its own
+ * feet, with a gun and forearm missiles. It is how you fight the Invid, and it
+ * drinks Protoculture the whole time. Another press and it is a motorcycle again.
+ *
+ * It is a state of the ridden Cyclone (`Drive.armour`), not a thing of its
+ * own, so its tank, its rider, losing it and what the Invid feel of it are the
+ * bike's. Here is what armour is: the change, the legs, the guns and the blows it
+ * takes. ./armourStep has its part of `stepRun`.
+ *
+ * Engine-free, on the run's fixed steps, loaded with the driving. Every number
+ * is Scout's pick or the builder's guess (taste:pacing), to change by playing it.
+ */
+import type { FlightState } from '../flight/model';
+import { add, clamp, scale, sub, type Quat, type Vec3 } from '../math';
+import { createMissiles, MISSILE, type MissileState, type MissileTuning } from '../missile/missile';
+import {
+	BLASTER,
+	createBlaster,
+	squareUp,
+	type Blaster,
+	type BlasterTuning
+} from '../onfoot/blaster';
+import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '../onfoot/pilot';
+import type { Drive } from './drive';
+
+/** `T` with its numbers and switches free to change: another weapon's table. */
+type Loose<T> = {
+	readonly [K in keyof T]: T[K] extends number
+		? number
+		: T[K] extends boolean
+			? boolean
+			: T[K] extends readonly number[]
+				? readonly number[]
+				: Loose<T[K]>;
+};
+
+export const ARMOUR = {
+	/** Ms from motorcycle to armour, and back. The model's own change is twice as long. */
+	changeMs: 1500,
+	/** It starts to stand up once it rolls no faster than this (m/s): it brakes down to it first. */
+	standUnder: 8,
+	/** What it burns, against riding: the tank goes this many times as fast. */
+	burn: 2.5,
+	/** And how much further off the Invid feel it (../earth/feel): never louder than now. */
+	felt: 1.4,
+	/** From this far into the change (0..1) it takes the blows for its rider. */
+	guards: 0.5,
+	/** Ms after a blow when nothing more lands, and how hard (m/s) it is knocked back. */
+	grace: 700,
+	knock: 6,
+	/**
+	 * Its legs: the pilot's own walk (../onfoot/pilot) at its size. As tall as its
+	 * model stands (2.0 m; Canon.md has 2.5, and David has settled neither).
+	 */
+	legs: {
+		...PILOT,
+		height: 2,
+		headroom: 1.9,
+		radius: 0.45,
+		jog: 7,
+		sprint: 10.5,
+		turnRate: 9,
+		strideLength: 1.9,
+		walkStrideLength: 0.8
+	} as PilotTuning,
+	/** The gun on its right forearm (canon's EP-40), held down for steady fire. It heats, and locks when it is run out. */
+	gun: {
+		...BLASTER,
+		gun: { base: 7, roundsPerTick: 8, refillDelayMs: 500, refillPerSecond: 3, locks: true },
+		gapMs: 100,
+		/** A Scout has 6 (../combat/damage): about four seconds of it. */
+		damage: 0.14,
+		range: 120,
+		speed: 260,
+		ping: 0,
+		outMs: 900,
+		muzzle: { right: 0.42, down: 0.45, ahead: 0.75 }
+	} as Loose<BlasterTuning>,
+	/** Its missiles: the GR-97's, two on each forearm (Canon.md). They home on the Invid nearest the middle of the view. */
+	missiles: {
+		...MISSILE,
+		salvo: 4,
+		rippleMs: 70,
+		reloadMs: 5000,
+		lockRange: 110,
+		// It has picked its target by then (`cone`), so these never turn one down.
+		lockConeDeg: 60,
+		holdConeDeg: 90,
+		// At once: whatever is under the reticle as it is pressed.
+		lockMs: 1,
+		launchSpeed: 22,
+		dropMs: 90,
+		fan: 0.35,
+		topSpeed: 75,
+		accel: 160,
+		turnDeg: 420,
+		weave: 0.1,
+		weaveNear: 25,
+		// Gone before it could be a bike again, so none is ever left in the air behind it.
+		lifeMs: 1450,
+		fuse: 1.7,
+		hardpoints: [
+			{ x: -0.48, y: -0.1, z: 0.45 },
+			{ x: 0.48, y: -0.1, z: 0.45 },
+			{ x: -0.6, y: -0.1, z: 0.45 },
+			{ x: 0.6, y: -0.1, z: 0.45 }
+		]
+	} as Loose<MissileTuning>,
+	/** How far off the middle of the view one may be to be gone for (degrees), and how far up they leave when they go for one (radians): over the road, not into it. With nothing to go for, `level`: what they drop off the rail, made up. */
+	cone: 14,
+	loft: 0.12,
+	level: 0.04,
+	/** What one takes off a Scout: a whole salvo leaves it a third. */
+	missileDamage: 1,
+	/** Where they leave from, over its feet (m). */
+	shoulder: 1.45
+} as const;
+
+export type ArmourTuning = typeof ARMOUR;
+
+/** Slots for the missiles in the air: one salvo is gone before the next is loaded. */
+export const ARMOUR_SLOTS = ARMOUR.missiles.salvo * 2;
+
+/** What the armour of the ridden Cyclone is doing. Absent until first asked for. */
+export interface Armour {
+	/** 0 a motorcycle .. 1 on its feet. */
+	readonly k: number;
+	/** Where it is going: on its feet, or back. */
+	readonly up: boolean;
+	/** Ms until another blow can land. */
+	readonly graceMs: number;
+	/** The gun's heat, and its rounds fired. */
+	readonly gun: Blaster;
+	readonly missiles: MissileState;
+}
+
+/** Any of it is armour: neither a bike nor to be got off. */
+export const inArmour = (d: Pick<Drive, 'armour'> | null | undefined): boolean =>
+	!!d?.armour && (d.armour.k > 0 || d.armour.up);
+
+/** How far off the Invid feel its engine, against riding: `ARMOUR.felt` from the first of the change to the last. */
+export const feltAs = (d: Pick<Drive, 'armour'>, t: ArmourTuning | undefined): number =>
+	t && inArmour(d) ? t.felt : 1;
+
+/** On its feet, all the way: it walks and fires. */
+export const standsArmoured = (d: Pick<Drive, 'armour'> | null | undefined): boolean =>
+	!!d?.armour && d.armour.up && d.armour.k >= 1;
+
+/** The ridden Cyclone's armour with nothing fired yet, still a motorcycle. */
+export function createArmour(t: ArmourTuning = ARMOUR): Armour {
+	return {
+		k: 0,
+		up: false,
+		graceMs: 0,
+		gun: createBlaster(t.gun as BlasterTuning),
+		missiles: createMissiles(ARMOUR_SLOTS)
+	};
+}
+
+/**
+ * The change one step on. `press`: Transform was pressed. It goes the other way
+ * at once, from wherever it had got to; run dry it only ever goes back. It does
+ * not start to stand up until it has braked (`speed`, m/s).
+ */
+export function stepChange(
+	a: Armour | undefined,
+	press: boolean,
+	dry: boolean,
+	speed: number,
+	dtMs: number,
+	t: ArmourTuning = ARMOUR
+): { readonly armour: Armour | undefined; readonly change?: 'up' | 'down' } {
+	const up = !dry && (press ? !a?.up : !!a?.up);
+	if (!a && !up) return { armour: undefined };
+	const was = a ?? createArmour(t);
+	const waits = up && was.k === 0 && speed > t.standUnder;
+	const by = dtMs / t.changeMs;
+	const k = waits ? 0 : clamp(was.k + (up ? by : -by), 0, 1);
+	const graceMs = Math.max(0, was.graceMs - dtMs);
+	const same = up === was.up && k === was.k && graceMs === was.graceMs;
+	return {
+		armour: same && a ? a : { ...was, up, k, graceMs },
+		...(up === was.up ? {} : { change: up ? 'up' : 'down' })
+	};
+}
+
+/**
+ * What the wheels are told while it changes: standing up, it brakes to a stop;
+ * folding, the throttle is its rider's again once it is more bike than not, so
+ * running for it starts early.
+ */
+export function changingIntent(a: Armour, intent: FootIntent, forwardSpeed: number): FootIntent {
+	if (!a.up && a.k < 0.5) return intent;
+	const forward = Math.abs(forwardSpeed) < 0.5 ? 0 : -Math.sign(forwardSpeed);
+	return { ...intent, forward, sprint: false };
+}
+
+/** The walk's stick: no jump, crouch or suit's radar in armour. */
+export const walkingIntent = ({ forward, right, turn, tilt, sprint }: FootIntent): FootIntent => ({
+	forward,
+	right,
+	turn,
+	tilt,
+	sprint
+});
+
+/** The rider as its walk starts from: where it stands and how it is moving, looking where they look. */
+export const walkerOf = (pilot: Pilot, d: Drive): Pilot => ({
+	...pilot,
+	position: { x: d.x, y: d.y, z: d.z },
+	facing: d.heading,
+	vx: d.vx,
+	vz: d.vz,
+	vy: d.vy
+});
+
+/** The Cyclone where its walk took it, squared up to where its rider looks. */
+export function walkedTo(
+	d: Drive,
+	walked: Pilot,
+	dtMs: number,
+	t: ArmourTuning = ARMOUR
+): { readonly drive: Drive; readonly pilot: Pilot } {
+	const pilot = squareUp(walked, t.legs, dtMs);
+	const { position, facing, vx, vz, vy } = pilot;
+	const drive = {
+		...d,
+		...{ x: position.x, y: position.y, z: position.z },
+		...{ heading: facing, vx, vz, vy, steer: 0, roll: 0, pitch: 0, gas: 0, boost: 0 }
+	};
+	delete (drive as { tilt?: unknown }).tilt;
+	return { drive, pilot };
+}
+
+/**
+ * The Cyclone after a blow meant for its rider, from `source`: a share of it
+ * gone, knocked back. Null: it is not theirs to shrug off, for the armour is not
+ * round them, or this is the one that finishes it.
+ */
+export function armourHit(
+	d: Drive | null | undefined,
+	source: Vec3 | null | undefined,
+	t: ArmourTuning = ARMOUR
+): Drive | null {
+	const a = d?.armour;
+	if (!d || !a || a.k < t.guards) return null;
+	if (a.graceMs > 0) return d;
+	if (d.health <= 1) return null;
+	const [x, z] = source ? [d.x - source.x, d.z - source.z] : [0, 0];
+	const off = Math.hypot(x, z);
+	const knock = off > 1e-3 ? t.knock / off : 0;
+	return {
+		...d,
+		health: d.health - 1,
+		vx: d.vx + x * knock,
+		vz: d.vz + z * knock,
+		armour: { ...a, graceMs: t.grace }
+	};
+}
+
+/** The missiles' "craft": the forearms, pointed from its shoulders at `aim`. */
+export function launcherAt(
+	pilot: Pilot,
+	aim: Vec3,
+	t: ArmourTuning = ARMOUR,
+	loft = 0
+): FlightState {
+	const { x, y, z } = pilot.position;
+	const position = { x, y: y + t.shoulder, z };
+	const way = sub(aim, position);
+	const flat = Math.hypot(way.x, way.z);
+	const near = Math.hypot(flat, way.y) < 1;
+	const yaw = near ? pilot.yaw : Math.atan2(way.x, way.z);
+	const pitch = near ? pilot.pitch : Math.atan2(way.y, flat);
+	return { position, orientation: pointed(yaw, pitch + loft), speed: 0 };
+}
+
+/** Turned to `yaw` (0 is +z, toward +x), its nose up by `pitch`. */
+function pointed(yaw: number, pitch: number): Quat {
+	const [sy, cy] = [Math.sin(yaw / 2), Math.cos(yaw / 2)];
+	const [sx, cx] = [Math.sin(-pitch / 2), Math.cos(pitch / 2)];
+	return { x: cy * sx, y: sy * cx, z: -sy * sx, w: cy * cx };
+}
+
+/** Where its rider is looking, `far` metres off. */
+export function lookAhead(pilot: Pilot, far: number, t: ArmourTuning = ARMOUR): Vec3 {
+	const { head, dir } = lookFrom(pilot, t.legs);
+	return add(head, scale(dir, far));
+}
+
+/** Whether anything of it still has to run: heat to lose, a reload, missiles in the air. */
+export const armourBusy = ({ gun, missiles, up, k }: Armour): boolean =>
+	up ||
+	k > 0 ||
+	gun.gun.level < gun.gun.max ||
+	gun.waitMs > 0 ||
+	!!gun.gunLocked ||
+	missiles.reloadMs > 0 ||
+	missiles.queued > 0 ||
+	missiles.slots.some((m) => m.live);

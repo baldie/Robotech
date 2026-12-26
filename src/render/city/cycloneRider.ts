@@ -30,12 +30,12 @@ const LEAN = 0.6;
 export const RIDER_HEAD = { up: 0.22, into: 0.3 } as const;
 
 /** Turned by `b`, then `a`, as a parent and its child. */
-const within = (a: JointAt, b: JointAt): JointAt => ({
+export const within = (a: JointAt, b: JointAt): JointAt => ({
 	at: add(a.at, rotateVector(a.turn, b.at)),
 	turn: multiply(a.turn, b.turn)
 });
-const back = ({ x, y, z, w }: Quat): Quat => ({ x: -x, y: -y, z: -z, w });
-const unit = (v: Vec3): Vec3 => scale(v, 1 / Math.max(length(v), 1e-9));
+export const back = ({ x, y, z, w }: Quat): Quat => ({ x: -x, y: -y, z: -z, w });
+export const unit = (v: Vec3): Vec3 => scale(v, 1 / Math.max(length(v), 1e-9));
 /** The same across the bike's middle. */
 const mirrored = ({ at, turn }: JointAt): JointAt => ({
 	at: { x: -at.x, y: at.y, z: at.z },
@@ -48,7 +48,7 @@ export function turnAbout(axis: Vec3, angle: number): Quat {
 }
 
 /** The turn taking the unit vector `a` to `b`, and `u` (square to `a`) to `v` (square to `b`). */
-function carry(a: Vec3, u: Vec3, b: Vec3, v: Vec3): Quat {
+export function carry(a: Vec3, u: Vec3, b: Vec3, v: Vec3): Quat {
 	const half = (p: Vec3, q: Vec3, spare: Vec3): Quat => {
 		const w = 1 + dot(p, q);
 		// Dead opposite: half a turn about anything square to it.

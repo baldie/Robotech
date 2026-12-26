@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ArmourEvent } from '../core/drive/armourStep';
+import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './armour.wire';
+
+const deps = () => ({
+	change: vi.fn(),
+	footfall: vi.fn(),
+	launch: vi.fn(),
+	burst: vi.fn(),
+	blow: vi.fn(),
+	gun: vi.fn()
+});
+const seen = (event?: ArmourEvent) => {
+	const to = deps();
+	armourSeen(event, to satisfies ArmourWireDeps);
+	return Object.fromEntries(
+		Object.entries(to).flatMap(([k, f]) => (f.mock.calls.length ? [[k, f.mock.calls]] : []))
+	);
+};
+
+describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
+	it('is nothing in a step where it did nothing', () => {
+		expect(seen()).toEqual({});
+	});
+	it('says each thing once', () => {
+		expect(seen({ change: 'up' })).toEqual({ change: [[]] });
+		expect(seen({ footfall: true })).toEqual({ footfall: [[ARMOUR_FELT.step]] });
+		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
+		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });
+		expect(seen({ salvo: true, launched: 1 })).toEqual({ launch: [[]] });
+	});
+	it('bursts each missile where core says, on an Invid or on the street', () => {
+		const at = { x: 1, y: 2, z: 3 };
+		const burst = (more: object) => ({ at, ...more }) as NonNullable<ArmourEvent['bursts']>[number];
+		expect(seen({ bursts: [burst({ foe: 4 }), burst({})] })).toEqual({
+			burst: [
+				[at, ARMOUR_FELT.boom, true],
+				[at, ARMOUR_FELT.boom, false]
+			]
+		});
+	});
+});

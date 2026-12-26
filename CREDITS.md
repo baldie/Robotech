@@ -7,11 +7,12 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Three are not. The large Zentraedi warships are
+must be credited. Four are not. The large Zentraedi warships are
 **CC-BY-NC-SA**: credited, never used commercially, and changed copies shared
 under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
-copies shared under the same licence. The Invid Shock Trooper is **MIT**: its
-copyright line and licence text, both below, travel with every copy.
+copies shared under the same licence. The Invid Shock Trooper and the Invid
+Enforcer are **MIT**: their copyright line and licence text, both below, travel
+with every copy.
 
 This file ships with the game: the build emits it as `credits.txt` and
 `index.html` links to it, so it is one click from the game. That is enforced -
@@ -123,6 +124,49 @@ slimmed down, painted and made to move.
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+### Invid Enforcer (#3247)
+
+`assets/source/invid-enforcer` — MIT (https://cults3d.com/en/licenses/#mit)
+
+> "Invid Enforcer, articulated (Robotech)" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com)
+
+The files here and in the game are a **modified version** of that 3D-printing
+file: turned from a printer's kit of 16 parts into a game model, put together,
+its pegs and holes taken off, its guns, claws, feet and eye cut free, slimmed
+down, painted and made to move.
+
+> MIT License
+>
+> Copyright (c) BrunoJavierLorenzaLE3
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+### Gallant H-90, the pilot's hand blaster on Earth (#3245)
+
+`assets/source/gallant` — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "MARS GALLANT H90 2" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+The files here and in the game are a **modified version** of that 3D-printing
+file: turned into a game model, slimmed down, painted, the name engraved on its
+side filled in, and its left side's slashes redone to match the right.
+
 ### Lunk's truck, the shop on Earth (#3151)
 
 `assets/source/lunk-truck` — CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
