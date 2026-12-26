@@ -312,6 +312,7 @@ const silentFilm: FilmControls = {
 	alert() {},
 	gun() {},
 	foes() {},
+	hullEcho() {},
 	stop() {}
 };
 
