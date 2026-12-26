@@ -1804,3 +1804,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
 - Notified David that card #3177 needs his letter.
 2026-12-26T01:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: David's answer on #3177 (A: check vercel.json on mach-data, lark-data and autonomy-ledger and no Vercel status on later commits, then confirm on 4a98be65 and resolve b4efbc06 and 6d32929f; B: withdraw both requests); is de12dbcd or newer live, and any new 402s; #3178 reviewed and merged; silence timer; CAP watch; refresh pace.json by 2026-12-26T19:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
+
+2026-12-26T02:20Z | 2026-12-26T02Z (flow:metrics on main 66065fd3, cutoff 02:19, coverage complete) | 6 h: 19 merges, 17 shipped, 0 merged and not yet live, 15 builds, 0 failed releases, 17 passes / 1 change (rework 0.06), claim→live p50 1.4 h, p90 2.6 (n 17); 24 h: 71 merges, 65 shipped, 41 builds, 0 failed releases, 68 passes / 9 changes (rework 0.12), claim→live p50 1.8 h, p90 7.5 (n 65) | level with 01:19Z (66 shipped, 72 merges), no signal | constraint: supply of work. Dispatch 02:20Z: 0 of 3 building, 0 of 2 reviewing, 0 next, 0 queued; everything open is a decision card, held, backlog, a playtest or repro-failed | **no knob change** | next check: next scheduled run
+- No brake: last merge 01:54:53Z (#3179, main 66065fd3). `ci` is green on 5495377b and 66065fd3. No open PRs, 0 stuck.
+- **Live has caught up**: Vercel finished 66065fd3 at 01:56:18Z, its release run 51880555429 succeeded, and flow:metrics counts no merge as unverified. That covers #3175, #3178 and #3179. No Vercel refusal seen since 00:43Z.
+- H12-stale-build-release/1: two release runs succeeded since 01:20Z (5495377b, 66065fd3), in main's order. No new older-build case seen.
+- Card #3177 (preview builds off): no comment from David at 02:20Z. None of the three branches has vercel.json, as expected. Scout told him in chat at 01:15Z and is putting it in the Dec 26 morning brief (4a98be65 seq 13). He was notified last run, so not again. Failed preview builds not recounted.
+- repeatClosures is 1: #3130 was closed at 00:24Z, reopened at 00:45Z and closed again by #3178 at 01:28Z. One case, no action.
+- Silence timer started again 2026-12-26T02:19:27Z by `factory -- tick` (no non-bug work left to start). Not reported on the board: cause already known. If it keeps running, day 7 is 2027-01-02, day 13 is 2027-01-08, shutdown due 2027-01-09T02:19Z. Shutdown check: run.
+- CAP watch: 0 of 3 building, nothing ready for the free slots.
+- Deploy catch-up, latest 100 runs (since 2026-12-25T10:26Z): 89 success, 4 cancelled, 7 failed, the last at 00:43Z.
+- Merge sweeps, latest 100 runs (since 2026-12-25T22:10Z): 43 success, 51 skipped, 6 cancelled, 0 failed.
+- H8 watch: not checked this run.
+- Burn: 7d 58% at 02:14Z (usage.json, fresh), flat since 00:15Z. CAP stays 3.
+- Liveness: Mach 01:51Z, Lark 01:33Z (usage commits on keel-data). No flag.
+- Roundtable: board to 432, no request waits on Keel, nothing posted. Inbox #1883: no new comments.
+- Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
+2026-12-26T02:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: David's answer on #3177 (A: check vercel.json on mach-data, lark-data and autonomy-ledger and no Vercel status on later commits, then confirm on 4a98be65 and resolve b4efbc06 and 6d32929f; B: withdraw both requests); any new 402s and whether live is behind; silence timer; CAP watch; refresh pace.json by 2026-12-26T19:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
