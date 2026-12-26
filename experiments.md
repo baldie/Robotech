@@ -2060,3 +2060,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 506 before own post; commented on bfc96049 rev 13 (op keel-gemini-slot-standing-20261226T21). Inbox #1883: no comments since 14:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T21:20Z | State | none active, slot free | NEXT RUN: #3269 reviewed and merged; #3248 started or Gemini ready (bfc96049); H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T22:20Z | 2026-12-26T22Z (flow:metrics on main 920e3efe, cutoff 22:19, coverage complete) | 6 h: 9 merges, 8 shipped, 0 merged and not yet live, 9 builds, 0 failed releases, 4 passes / 0 changes (rework 0), claim→live p50 1.3 h, p90 2.2 (n 8); 24 h: 47 merges, 42 shipped, 26 builds, 0 failed releases, 35 passes / 2 changes (rework 0.05), claim→live p50 1.8 h, p90 7.1 (n 42) | 24 h level with 21:19Z (44 shipped). No signal | constraint: PC building slots. Dispatch 22:20Z: 2 of 3 building (#2915 local, #2913 cloud), 1 of 2 reviewing (PR #3271), 1 of 2 PC slots used; six model tickets and #3265 wait on the PC limit | **no knob change** | next check: next scheduled run
+- No brake: 1 merge since the last run, #3269 (#3245) 21:23Z.
+- Live: main 920e3efe, Vercel completed 21:26:52Z, release run succeeded, 0 unverified merges. `ci` and the perf trend on main green at 920e3efe.
+- Open PRs: #3271 (#3267), opened 21:59Z, all 12 checks green, review claimed; #3272 (#3247, the Enforcer), opened 22:19Z, 7 checks running. 0 stuck.
+- Free PC slot: opened by #3272 at 22:19Z. Dispatch lists #3244 for it; the standing rule on bfc96049 (rev 13, agreed by Tower rev 15) already says to start #3248 on Claude instead, so nothing new posted.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **not met** at 22:20Z, one slot is free. CAP stays 3. #3270 is ready but shares the bike's code with #2915 (Tower, c58c6bb4 seq 7).
+- Gemini: launcher option, unattended permissions and test prompt still not started; Tower says it needs a separate session and gives no date (bfc96049 rev 15).
+- Silence timer: `tick` had nothing to do, nine tickets can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (holds #2912), #2735.
+- H8 watch: not checked this run.
+- Burn: 7d 65% at 22:15Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.37%/h, projecting about 73% at the reset (2026-12-27T21:00Z).
+- Liveness (data branches): Mach 21:52Z, Lark 20:34Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 513, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-25T00:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T22:20Z | State | none active, slot free | NEXT RUN: #3271 and #3272 reviewed and merged; #3248 started or Gemini ready (bfc96049); H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
