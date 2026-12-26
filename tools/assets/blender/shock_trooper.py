@@ -78,8 +78,8 @@ TOE_TIP, HEEL_TIP = (26.4, 1.5, 33), (26.4, 1.5, -41)
 HUNCH, THIGH_AHEAD, THIGH_IN, GUNS_UP = 5, 30, 7, 19
 
 # ---- paint: sRGB ----
-VIOLET, DEEP, DARK = (92, 66, 158), (62, 46, 112), (36, 29, 62)
-LILAC, EDGE = (178, 162, 216), (158, 138, 212)
+VIOLET, DEEP, DARK = (108, 72, 162), (74, 50, 116), (42, 32, 66)
+LILAC, EDGE = (196, 178, 226), (174, 150, 220)
 GREY, TEAL, JOINT, STEEL = (150, 152, 176), (112, 146, 146), (72, 68, 94), (104, 102, 130)
 RED, SPARK = (255, 44, 34), (255, 150, 120)
 PAINT = {'body': VIOLET, 'arm': VIOLET, 'fore': VIOLET, 'thigh': VIOLET, 'shin': VIOLET, 'gun': VIOLET, 'mount': JOINT, 'cap': VIOLET,

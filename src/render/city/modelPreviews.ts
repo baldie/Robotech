@@ -1,0 +1,49 @@
+// The models "Model preview" (Experimental, #3246) can stand in the Earth town, and the
+// check sheet (`npm run sheet -- <word>`, tools/shot/CLAUDE.md) can draw in every pose.
+//
+// To add one: a `<name>Preview.ts` beside its model, whose default export makes a
+// `PreviewLoad` (./shockTrooperPreview is the pattern), and a line here. Its code and its
+// file are fetched only by someone who picks it. The menu reads this list at boot, so
+// nothing here may import Babylon other than as a type.
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+
+/** One of a model: its feet on its root's own ground, its front +z. */
+export interface PreviewBody {
+	readonly root: TransformNode;
+	readonly meshes: readonly AbstractMesh[];
+	/** Holds it `k` (0 to 1) of the way through `act`; says where that has taken it: m ahead, and radians to its left. */
+	pose(act: string, k: number): { readonly ahead: number; readonly turned: number };
+	dispose(): void;
+}
+export interface PreviewFile {
+	/** Each act and how long it lasts (s), in the order the show plays them; one that never moves has one. */
+	readonly acts: Readonly<Record<string, number>>;
+	/** The poses on its check sheet: what to call each, its act and how far through it. */
+	readonly poses: readonly (readonly [label: string, act: string, k: number])[];
+	make(): PreviewBody;
+	dispose(): void;
+}
+export type PreviewLoad = (scene: Scene) => Promise<PreviewFile>;
+
+export interface Preview {
+	/** Its word in the link: `?preview=<word>`. */
+	readonly word: string;
+	/** What the menu calls it. */
+	readonly label: string;
+	readonly load: PreviewLoad;
+}
+
+export const PREVIEWS: readonly Preview[] = [
+	{
+		word: 'shocktrooper',
+		label: 'Shock Trooper',
+		load: async (scene) => (await import('./shockTrooperPreview')).default(true)(scene)
+	},
+	{
+		word: 'trooper',
+		label: 'Trooper (no guns)',
+		load: async (scene) => (await import('./shockTrooperPreview')).default(false)(scene)
+	}
+];

@@ -55,6 +55,9 @@ export const ACTS = {
 } as const;
 export type TrooperAct = keyof typeof ACTS;
 export const TROOPER_ACTS = Object.keys(ACTS) as TrooperAct[];
+/** What it does with its guns on or, without them, the rest. */
+export const actsOf = (guns: boolean): readonly TrooperAct[] =>
+	TROOPER_ACTS.filter((act) => guns || act !== 'fire');
 
 const TURN = 2 * Math.PI;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;

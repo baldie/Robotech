@@ -122,12 +122,12 @@
 		"id": "invid-shock-trooper",
 		"variant": "picked",
 		"source": "assets/source/invid-shock-trooper/trooper.glb",
-		"sourceHash": "81affcab35c96e19",
+		"sourceHash": "a7e7776856247893",
 		"outputs": [
 			"license.txt",
 			"trooper.glb"
 		],
-		"bytes": 298718,
+		"bytes": 306246,
 		"sourceTriangles": 15964,
 		"triangles": 15964,
 		"primitives": 5,
