@@ -31,6 +31,7 @@ import { holdProgress, pressHold } from './core/hold/hold';
 import {
 	activeHold,
 	canReplay,
+	clockHeld,
 	countdownLeft,
 	racksOut,
 	repairNow,
@@ -5327,7 +5328,10 @@ engine.runRenderLoop(() => {
 		const cardSaid = card?.phase ?? 'armed';
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
-	const alpha = accumulator.carry / STEP_MS;
+	// Under the victory stamp (#3204) the clock holds, so its last step is drawn whole:
+	// between steps, whatever is placed by it (the trams) would shake back and forth.
+	const stampDown = clockHeld(run, rules);
+	const alpha = stampDown ? 1 : accumulator.carry / STEP_MS;
 	/** One moment for every look at the other players this frame: a car in a hand is drawn with it (#3006). */
 	const othersAt = performance.now();
 	// What is left of the server's last correction (#2432); none in single player.
