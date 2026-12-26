@@ -14,8 +14,10 @@ const CRACK = {
 	toHz: 900,
 	q: 2.5,
 	whizz: 1.1,
-	/** Seconds to its loudest: just long enough not to click. */
-	attackS: 0.002
+	/** Seconds to its loudest, as the round is level with the ear, then to a tail that still has its far side in it. */
+	peakS: 0.04,
+	tailS: 0.11,
+	tail: 0.2
 } as const;
 
 export interface NearMissAudio {
@@ -77,8 +79,9 @@ export function createNearMissAudio(engine: {
 			band.frequency.exponentialRampToValueAtTime(CRACK.toHz, end);
 			const whizz = ctx.createGain();
 			whizz.gain.setValueAtTime(0, t);
-			whizz.gain.linearRampToValueAtTime(CRACK.whizz, t + CRACK.attackS);
-			whizz.gain.exponentialRampToValueAtTime(0.001, end);
+			whizz.gain.linearRampToValueAtTime(CRACK.whizz, t + CRACK.peakS);
+			whizz.gain.exponentialRampToValueAtTime(CRACK.whizz * CRACK.tail, t + CRACK.tailS);
+			whizz.gain.linearRampToValueAtTime(0, end);
 			source.connect(band).connect(whizz).connect(level);
 
 			sounding++;

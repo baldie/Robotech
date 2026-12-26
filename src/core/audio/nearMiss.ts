@@ -60,7 +60,7 @@ export const NEAR_MISS_IDLE: NearMissState = { rounds: [], sinceMs: null };
 
 /** One round going by. */
 export interface NearMiss {
-	/** From the player to where it passed closest, metres. */
+	/** From the player to where it came closest, metres. */
 	readonly offset: Vec3;
 	/** The way it was flying, unit length. */
 	readonly along: Vec3;
@@ -71,8 +71,10 @@ export interface NearMiss {
 /**
  * One fixed step of `dtMs`: `fired` the foes' rounds of this step, `who` the
  * player where the step left them (null: nobody to hear it, so what flies is
- * forgotten). A round that hits, or that stops before it is level with the
- * player, never cracks. Of several passing in one step, the closest does.
+ * forgotten). A round is heard where its flight comes closest to them, which
+ * may be where it lands: a pod fires down from 13 m up, so what just misses a
+ * pilot mostly strikes the street a few metres off. One that hits never
+ * cracks. Of several in one step, the closest does.
  */
 export function stepNearMiss(
 	state: NearMissState,
@@ -104,14 +106,13 @@ export function stepNearMiss(
 		if (whole < 1e-9) continue;
 		const ageMs = round.ageMs + dtMs;
 		const flown = Math.min(1, ageMs / round.travelMs);
-		// Where along its flight it is level with the player: 0 at the gun, 1 where it stops.
-		const level = dot(sub(ear, round.from), line) / whole;
+		// Where along its flight it is closest to the player: 0 at the gun, 1 where it stops.
+		const level = Math.min(1, dot(sub(ear, round.from), line) / whole);
 		if (level <= 0) continue;
 		if (level > flown) {
-			if (flown < 1) rounds.push({ ...round, ageMs });
+			rounds.push({ ...round, ageMs });
 			continue;
 		}
-		if (level >= 1) continue;
 		const offset = sub(add(round.from, scale(line, level)), ear);
 		const close = 1 - length(offset) / reach;
 		if (close > 0 && (!best || close > best.close))

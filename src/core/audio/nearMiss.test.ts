@@ -68,8 +68,15 @@ describe('a round going by (#3130)', () => {
 		expect(play({ 0: [by(DEATH.craftRadius - 1)] }, () => MACHINE).heard).toEqual([]);
 	});
 
-	it('is silent when it stops short, or was fired from past them', () => {
-		const short = shot({ x: 3, y: 1.6, z: 110 }, { x: 3, y: 1.6, z: 2 }, { lands: 'world' });
+	it('cracks as it strikes the street beside them: a pod fires down from its height', () => {
+		const down = shot({ x: 0, y: 13, z: 20 }, { x: 0, y: 0, z: 3 }, { lands: 'world' });
+		const { heard } = play({ 0: [down] });
+		expect(heard).toHaveLength(1);
+		expect(heard[0]!.miss.offset.z).toBeCloseTo(3);
+	});
+
+	it('is silent when it stops well short, or was fired from past them', () => {
+		const short = shot({ x: 3, y: 1.6, z: 110 }, { x: 3, y: 1.6, z: 6 }, { lands: 'world' });
 		const away = shot({ x: 3, y: 1.6, z: -2 }, { x: 3, y: 1.6, z: -110 });
 		expect(play({ 0: [short, away] }).heard).toEqual([]);
 	});
