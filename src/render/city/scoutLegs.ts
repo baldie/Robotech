@@ -35,6 +35,7 @@ const DAMP = 0.02;
 const STIFF = [0.004, 0.008, 0.02, 0.004] as const;
 /** How much a knee minds rising towards the shell over it, against a toe out of its place. */
 const UNDER = 0.65;
+/** The shell over the knees: it rises this much a metre outwards, and they keep this far clear of how high they stand (m). */
 const ROOF = { out: 1, clear: 0.14 } as const;
 /** Crouched, its feet go out to the sides by this much of the drop: a leg only folds so far. */
 const SPLAY = 1.2;

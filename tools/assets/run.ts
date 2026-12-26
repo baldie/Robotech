@@ -113,8 +113,8 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *   - `public/assets/manifest.json` - 18,940 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 9,154,520 budgeted is 9,424,449 bytes (9.42 MB) actually fetched, or
- * 9,686,060 (9.69 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 9,155,104 budgeted is 9,425,033 bytes (9.42 MB) actually fetched, or
+ * 9,686,644 (9.69 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were

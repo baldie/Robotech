@@ -112,8 +112,8 @@ SHELL_FRONT = (0, -5.6, 45.47)
 
 RED, DEEP, SALMON, GREY, JOINT, DARK, LENS, SILVER = range(8)
 # sRGB. The first is the shell's cherry red (Canon.md). Salmon claws are David's word
-# (#3176); grey feet and silver thumbs are the listing's.
-COLORS = [(184, 20, 38), (122, 14, 28), (224, 138, 98), (132, 136, 144), (70, 72, 80), (44, 42, 50), (255, 52, 40), (178, 182, 190)]
+# (#3176), painted brighter than it looks: the game's bands deepen it. Grey feet and silver thumbs are the listing's.
+COLORS = [(184, 20, 38), (122, 14, 28), (255, 166, 130), (132, 136, 144), (70, 72, 80), (44, 42, 50), (255, 52, 40), (178, 182, 190)]
 PAINT = {'shell': RED, 'body': DEEP, 'eye': LENS, 'engine': DEEP, 'arm': RED, 'claw': RED, 'pad': SALMON, 'thumb': SILVER,
 	'thigh': RED, 'link': JOINT, 'shin': RED, 'plate': DEEP, 'thruster': DEEP, 'foot': GREY}
 SWATCH, ROWS = 32, 64
@@ -514,7 +514,9 @@ sheet[..., 3] = 1
 open_sky = np.clip(((ROWS - 1 - np.arange(ROWS)) - 1) / (ROWS - 3), 0, 1)
 shade = .42 + .58 * np.clip(open_sky / .62, 0, 1) ** .8
 for i, c in enumerate(COLORS):
-	sheet[:, i * SWATCH:(i + 1) * SWATCH, :3] = np.array(c) / 255 * shade[:, None, None]
+	# Salmon in a deep crease would sink into the red round it.
+	dark = np.maximum(shade, .9) if i == SALMON else shade
+	sheet[:, i * SWATCH:(i + 1) * SWATCH, :3] = np.array(c) / 255 * dark[:, None, None]
 img = bpy.data.images.new('sheet', sheet.shape[1], ROWS, alpha=False)
 img.colorspace_settings.name = 'Non-Color'
 # Rows run from the top in a glTF and from the bottom in Blender.
