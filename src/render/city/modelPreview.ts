@@ -15,7 +15,8 @@ export const pickPreview = (search: string): Preview | null =>
 
 /**
  * `?previewat=<act>,<k>` (capture only; `view`) holds it at one moment, on its own spot, and
- * `?previews=<n>` stands that many of them in rows, to measure a crowd.
+ * `?previews=<n>` stands that many of them in rows, to measure a crowd, and
+ * `?previewon=<ahead>,<right>` stands it there from the start (m), beside something else.
  */
 export function pickPreviewAt(search: string): { act: string; k: number } | null {
 	const [act = '', k = '0.5'] = word(search, 'previewat').split(',');
@@ -24,6 +25,13 @@ export function pickPreviewAt(search: string): { act: string; k: number } | null
 export function pickPreviews(search: string): number {
 	const n = Number(word(search, 'previews') || 1);
 	return Number.isInteger(n) ? Math.min(24, Math.max(1, n)) : 1;
+}
+
+export function pickPreviewOn(search: string): { ahead: number; right: number } | null {
+	const [ahead, right = 0] = word(search, 'previewon').split(',').map(Number);
+	return word(search, 'previewon') && Number.isFinite(ahead) && Number.isFinite(right)
+		? { ahead: ahead!, right }
+		: null;
 }
 
 /** Which act the show is in, `seconds` into it. */
@@ -58,6 +66,7 @@ export function createModelPreview(
 ): ModelPreview {
 	const held = pickPreviewAt(search);
 	const count = pickPreviews(search);
+	const on = pickPreviewOn(search);
 	const bodies: { body: PreviewBody; x: number; z: number }[] = [];
 	const facing = start.heading + Math.PI;
 	let file: PreviewFile | null = null;
@@ -70,8 +79,10 @@ export function createModelPreview(
 			const [s, c] = [Math.sin(start.heading), Math.cos(start.heading)];
 			for (let n = 0; n < count; n++) {
 				const inRow = Math.min(count, PLACE.row);
-				const ahead = PLACE.ahead + PLACE.apart * Math.floor(n / PLACE.row);
-				const right = PLACE.right + PLACE.apart * ((n % PLACE.row) - (inRow - 1) / 2);
+				const ahead =
+					(on?.ahead ?? loaded.ahead ?? PLACE.ahead) + PLACE.apart * Math.floor(n / PLACE.row);
+				const right =
+					(on?.right ?? PLACE.right) + PLACE.apart * ((n % PLACE.row) - (inRow - 1) / 2);
 				bodies.push({
 					body: loaded.make(),
 					x: start.x + s * ahead + c * right,

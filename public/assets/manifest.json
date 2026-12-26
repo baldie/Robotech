@@ -91,6 +91,34 @@
 		}
 	},
 	{
+		"id": "invid-enforcer",
+		"variant": "picked",
+		"source": "assets/source/invid-enforcer/enforcer.glb",
+		"sourceHash": "5bd4dce1bf6cda1c",
+		"outputs": [
+			"enforcer.glb",
+			"license.txt"
+		],
+		"bytes": 596060,
+		"sourceTriangles": 25962,
+		"triangles": 25962,
+		"primitives": 6,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 26500,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "invid-scout",
 		"variant": "slice",
 		"source": "assets/source/invid-scout/scout.glb",

@@ -26,5 +26,17 @@ export default {
 		trooper,
 		'Six Shock Troopers, to see what a crowd costs (#3246)',
 		'&previews=6'
+	),
+	'preview-enforcer': show('enforcer', 'The Enforcer in the Earth town (#3247)', '', { hud: true }),
+	'preview-enforcer-phone': show(
+		'enforcer',
+		'The Enforcer in the Earth town on a phone (#3247)',
+		'',
+		{ hud: true, device: 'phone' }
+	),
+	'preview-enforcer-down': show(
+		'enforcer',
+		'The Enforcer lying wrecked in the street (#3247)',
+		'&previewat=wreck,0.5'
 	)
 } satisfies Record<string, Scenario>;
