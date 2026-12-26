@@ -788,3 +788,15 @@
 ### E29 update — kept, merged
 
 - PR #3225 merged as `a624e955` (2026-12-26T12:55:29Z); every `ci` and `visual` check green with no baseline change.
+
+### E30 — The Perf trend flight at 100 ms a frame instead of 50
+
+- **Status:** open
+- **Commit:** 255bd980 · **PR:** pending
+- **Device / profile:** cloud-swiftshader, 1280x720
+- **Scenario:** `npm run perf`, the standard 30 s route, seed 5, ghosts 0
+- **Prior attempts:** never tried (E1 and #1994 changed the alarm rule, not the flight)
+- **Diagnosis:** the job is slow, not hung. Two killed runs (5ce331ec, 97ebfbc3) logged a steady 4.1 s a frame to frame 500 and died at the 40 min limit; 600 frames there need about 43 min. 6c31a61a, on a faster runner, took 2.7 s a frame and finished. This corrects the earlier note of "no output before the kill". Of the last 60 runs 40 were cancelled (killed, or replaced in the queue) and 19 finished.
+- **Hypothesis:** the same 30 s flown in 300 frames instead of 600 halves the job (about 22 min on the slow runners) and covers the same places, because the sim is stepped at 60 Hz either way
+- **Rejection criterion:** mean draws or active meshes differ by more than 3% from the 600-frame flight, or p95/p50 by more than 10%, or any stretch of the flight's frame cost is lost (compare the two in ten 3 s windows)
+- **Before / after:** pending
