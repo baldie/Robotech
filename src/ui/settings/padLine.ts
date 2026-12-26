@@ -7,7 +7,8 @@ export interface PadId {
 
 /**
  * The menu's line on the gamepads the browser reports (#3048), one a line, ''
- * with none. The game reads only a pad with the browser's standard mapping: any
+ * with none. The game reads only a pad with the browser's standard mapping, or one
+ * put into it because its layout is known (core/input/padLayouts, #3256): any
  * other has its buttons and sticks in an order nobody knows, and was passed over
  * without a word, which looked like a pad the game never saw.
  */
