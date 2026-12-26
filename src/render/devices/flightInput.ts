@@ -13,6 +13,7 @@ import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import { keyYawRoll } from '../../core/input/fighterKeys';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { STORE_ITEMS, type Goods } from '../../core/economy/economy';
+import { gamepads } from './gamepads';
 import { isPhone } from './phone';
 import { addGround, keyGround, padGround, type GroundSteer } from '../../core/input/strafe';
 import {
@@ -746,13 +747,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 
 	function pollFrame() {
 		if (!flightFocused()) return;
-		let pads: (Gamepad | null)[];
-		try {
-			pads = navigator.getGamepads?.() ?? [];
-		} catch {
-			// Embedded previews can disable the Gamepad API via Permissions Policy.
-			pads = [];
-		}
+		const pads = gamepads();
 		const connected = new Map<number, Commands>();
 		padMachineCrouch = false;
 		for (const pad of pads) {
