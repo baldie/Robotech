@@ -223,11 +223,10 @@ describe('the settings menu pause (#128)', () => {
 	});
 	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
 		expect(source).toContain(
-			"canOpen: (via) =>\n\t\tmenuMayOpen(\n\t\t\tdocument.body.dataset['intro'],\n\t\t\tmsSinceEnd(run) !== null,\n\t\t\tvia,\n\t\t\tnameEntry.open || entryWasUp\n\t\t)"
+			"canOpen: (via) =>\n\t\tmenuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up())"
 		);
 		// Start that closes the entry is that frame's, so the menu is fed the pad as it was (#3222).
-		expect(source).toContain('entryWasUp = nameEntry.open;');
-		expect(source).toContain('menu.pollPads(pads);');
+		expect(source).toContain('entryGate.frame(pads, menu);');
 		expect(source).not.toContain('menu.pollPads(nameEntry.open ? [] : pads);');
 	});
 });

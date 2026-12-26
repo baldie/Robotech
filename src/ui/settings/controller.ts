@@ -29,6 +29,29 @@ export function menuMayOpen(
 	return !(ended && via === 'pad');
 }
 
+/**
+ * The name entry's hold on the menu (#3222). `up()` is true while the entry is
+ * open and on the frame it closed; `frame` polls the entry first, then gives the
+ * menu the real pads, so Start that closed the entry is nobody's press after it.
+ */
+export function createEntryGate(entry: {
+	readonly open: boolean;
+	pollPads(p: readonly (Gamepad | null)[]): void;
+}) {
+	let wasUp = false;
+	return {
+		up: () => entry.open || wasUp,
+		frame(
+			pads: readonly (Gamepad | null)[],
+			menu: { pollPads(p: readonly (Gamepad | null)[]): void }
+		) {
+			wasUp = entry.open;
+			entry.pollPads(pads);
+			menu.pollPads(pads);
+		}
+	};
+}
+
 /** A <dialog> as far as the controller needs one. */
 export interface DialogLike extends EventTarget {
 	readonly open: boolean;
