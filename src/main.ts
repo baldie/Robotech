@@ -1720,6 +1720,8 @@ const arrivalFlow = createArrivalFlow({
 		footStage = null;
 		// Every building inside (#629): none drawn over the deck.
 		built.city.city.foot?.around?.clear();
+		// `show(false)` dropped the views the city built on use (#3194); forget ours.
+		depotView = cassetteView = spacyView = null;
 		rules = spaceRules;
 		offerGuardian(!!spaceRules.guardian);
 		built.city.show(false);

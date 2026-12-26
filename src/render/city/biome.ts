@@ -355,7 +355,7 @@ export interface CityBiome {
 	 * its door, lamps, lift and hall, built the first time a run asks. Null
 	 * without it.
 	 */
-	readonly spacy: { view(): SpacyHangarView } | null;
+	readonly spacy: { view(): SpacyHangarView; release(): void } | null;
 	/**
 	 * Minmei's cassette (#450, standard since #623, `?cassette=off`):
 	 * where the record stores and the radio shops are (#1482), the roof height at
@@ -376,6 +376,8 @@ export interface CityBiome {
 		boards(): readonly ShopBoard[];
 		/** What draws them, built the first time it is asked for. */
 		boardView(): ShopBoardsView | null;
+		/** Drops the shops' and the billboards' views, meshes and all (#3194): the next `view()` builds them again. */
+		release(): void;
 	};
 	/**
 	 * The UN Spacy depots (#446, standard since #605 A): each
@@ -386,6 +388,8 @@ export interface CityBiome {
 	readonly depots: {
 		readonly list: readonly Depot[];
 		view(): DepotView | null;
+		/** Drops the depots' view, meshes and all (#3194): the next `view()` builds it again. */
+		release(): void;
 	};
 	/**
 	 * Every pickup still to take (#556), handed in by the run each frame
@@ -887,7 +891,12 @@ function spacyKit(
 	if (!hangars.length) return null;
 	let view: SpacyHangarView | null = null;
 	return {
-		view: () => (view ??= createSpacyHangarsView(scene, hangars, look, { lowPower, layout }))
+		view: () => (view ??= createSpacyHangarsView(scene, hangars, look, { lowPower, layout })),
+		// Back in space (#3194): its door, lamps and hall would hang there.
+		release() {
+			view?.dispose();
+			view = null;
+		}
 	};
 }
 
@@ -955,7 +964,12 @@ function depotKit(
 		view: () =>
 			view === undefined
 				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook, masts) : null)
-				: view
+				: view,
+		// Back in space (#3194): its masts and racks would hang there.
+		release() {
+			if (view) view.dispose();
+			view = undefined;
+		}
 	};
 }
 
@@ -1038,6 +1052,13 @@ function cassetteKit(
 		boardView() {
 			if (boardView === undefined) boardView = createShopBoards(scene, standing(), look);
 			return boardView;
+		},
+		// Back in space (#3194): the desks, signs and billboards would hang there.
+		release() {
+			view?.dispose();
+			view = undefined;
+			boardView?.dispose();
+			boardView = undefined;
 		}
 	};
 }
