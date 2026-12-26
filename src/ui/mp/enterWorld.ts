@@ -29,8 +29,10 @@ export interface JoinSteps<L, C> {
 
 /**
  * Rejects when the join came to nothing and the title can come back: the caller
- * shows it, then lowers the cover. A server gone once the city stands starts
- * the page over instead, still black: the deck would have a city standing in it.
+ * shows it, then lowers the cover. A server gone once the city stands, or a world
+ * that will not have the page (#3196: its seat freed for idling, the socket still
+ * open), starts the page over instead, still black: the deck would have a city
+ * standing in it.
  */
 export async function enterBehind<L, C>(
 	joined: {
@@ -55,8 +57,12 @@ export async function enterBehind<L, C>(
 		if (lost || loaded === null) throw new Error(LOST_WORLD);
 		const city = steps.build(loaded);
 		const entered = steps.ready().then(() => (lost ? undefined : steps.enter(loaded, city)));
-		await Promise.race([entered, gone]);
-		if (lost) {
+		let failed = false;
+		await Promise.race([entered, gone]).catch((error: unknown) => {
+			failed = true;
+			console.error('Could not enter the world: starting over', error);
+		});
+		if (lost || failed) {
 			// Its end is the page's: nobody waits on it now.
 			entered.catch(() => {});
 			steps.reload();
