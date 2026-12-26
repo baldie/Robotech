@@ -46,10 +46,9 @@ export interface MesaRules {
 
 /** Long down already, where a run starts in the town. */
 const LONG_AGO = -FALL_MS;
-const mesaAtStart = ({ open }: MesaRules): MesaRun => ({
-	outMs: 0,
-	shutAt: open ? null : LONG_AGO
-});
+const mesaShut = (): MesaRun => ({ outMs: 0, shutAt: LONG_AGO });
+const mesaAtStart = ({ open }: MesaRules): MesaRun =>
+	open ? { outMs: 0, shutAt: null } : mesaShut();
 
 /** Whether (x, z) is out of the tunnel, by the town, and clear of the rocks. */
 function isOut({ x, z }: { readonly x: number; readonly z: number }): boolean {
@@ -139,4 +138,4 @@ export function standRocks(boxes: readonly WorldBox[]): MesaRules['stand'] {
 }
 
 /** What `RunRules.mesa` brings with it, for `stepRun`. */
-export const MESA_CODE = { mesaAtStart, mesaStep } as const;
+export const MESA_CODE = { mesaAtStart, mesaShut, mesaStep } as const;

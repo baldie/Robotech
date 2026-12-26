@@ -6,6 +6,7 @@
 import { box } from '../collision/proxy';
 import { LAYER } from '../world/layers';
 import type { WorldBox } from '../world/world';
+import { openingStores } from './opening';
 import { boulders, KEEP_TALL, mesaRocks, YARD_KEEPS, yardStores, type Mesa } from './mesa';
 
 /** Built, so whatever meets the street's solids meets them: the mesa by the town, its rocks, and the yard's own. */
@@ -31,12 +32,12 @@ export const yardEdges = (): WorldBox[] =>
 		layers: LAYER.DRESSING
 	}));
 
-/** The mesa for a town, with the yard beyond it or without. */
-export const layMesa = (yard: boolean): Mesa => ({
+/** The mesa for a town, with the yard beyond it or without; `hide`: with the opening's crates in it (#2913). */
+export const layMesa = (yard: boolean, hide = false): Mesa => ({
 	yard,
 	built: mesaBoxes(yard),
 	edges: yard ? yardEdges() : [],
 	keeps: yard ? YARD_KEEPS : [],
 	keepTall: KEEP_TALL,
-	stores: yard ? yardStores() : []
+	stores: [...(yard ? yardStores() : []), ...(hide ? openingStores() : [])]
 });

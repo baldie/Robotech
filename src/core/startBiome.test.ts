@@ -46,13 +46,15 @@ describe('Start in biome picker (#2160)', () => {
 			['space', 'Space (arrival)'],
 			['city', 'Macross City'],
 			['earth', 'Earth'],
-			['yard', 'Earth (yard)']
+			['yard', 'Earth (yard)'],
+			['opening', 'Earth (opening)']
 		]);
 		expect(DEFAULT_START_BIOME).toBe('space');
 		expect(stepStartBiome('space')).toBe('city');
 		expect(stepStartBiome('city')).toBe('earth');
 		expect(stepStartBiome('earth')).toBe('yard');
-		expect(stepStartBiome('yard')).toBe('space');
+		expect(stepStartBiome('yard')).toBe('opening');
+		expect(stepStartBiome('opening')).toBe('space');
 	});
 
 	it('is Space (arrival) by default, and remembered on the device', () => {
