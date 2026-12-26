@@ -57,25 +57,24 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 	 * `?scorch=off` (debug). Its clock is seconds of play.
 	 */
 	let scorch: ScorchKit | null = null;
-	let scorchAsked = false;
+	let scorchAsked: Promise<void> | null = null;
 	let scorchClock = 0;
 	const scorchOn = pickScorch(deps.search);
+	const askScorch = (kit: CityBiome) =>
+		(scorchAsked ??= import('./scorchKit')
+			.then(({ createScorchKit }) => {
+				// kit.proxies is the world's SOLID view, in order (#2388): a car whose prop is gone casts no scorch.
+				const solids = entries(kit.world, SOLID);
+				scorch = createScorchKit(deps.scene, kit.proxies, { lowPower: isLowPower() }, (i) =>
+					isGone(kit.world, solids[i]!)
+				);
+			})
+			.catch((error: unknown) => console.error('Scorch marks could not load', error)));
 	function scorchFrame(inCity: boolean, dtMs: number) {
 		const run = deps.run();
 		const kit = deps.city();
 		if (!scorchOn || !kit) return;
-		if (!scorchAsked && inCity) {
-			scorchAsked = true;
-			void import('./scorchKit')
-				.then(({ createScorchKit }) => {
-					// kit.proxies is the world's SOLID view, in order (#2388): a car whose prop is gone casts no scorch.
-					const solids = entries(kit.world, SOLID);
-					scorch = createScorchKit(deps.scene, kit.proxies, { lowPower: isLowPower() }, (i) =>
-						isGone(kit.world, solids[i]!)
-					);
-				})
-				.catch((error: unknown) => console.error('Scorch marks could not load', error));
-		}
+		if (inCity) void askScorch(kit);
 		if (!scorch) return;
 		scorchClock += dtMs / 1000;
 		const jets: Jet[] = [];
@@ -93,7 +92,13 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 	 * the scorch's clock. `wrecksDown` is where this frame's kills were.
 	 */
 	let wreckScorch: WreckScorchKit | null = null;
-	let wreckScorchAsked = false;
+	let wreckScorchAsked: Promise<void> | null = null;
+	const askWreckScorch = (kit: CityBiome) =>
+		(wreckScorchAsked ??= import('./wreckScorchKit')
+			.then(({ createWreckScorchKit }) => {
+				wreckScorch = createWreckScorchKit(deps.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Wreck scorch could not load', error)));
 	const wrecksDown: Vec3[] = [];
 	/** River City's cars blown to rubble since the last frame (#1044): each leaves a car-sized scorch. */
 	const carsDown: Vec3[] = [];
@@ -104,14 +109,7 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 			carsDown.length = 0;
 			return;
 		}
-		if (!wreckScorchAsked && inCity) {
-			wreckScorchAsked = true;
-			void import('./wreckScorchKit')
-				.then(({ createWreckScorchKit }) => {
-					wreckScorch = createWreckScorchKit(deps.scene, kit.layout, { lowPower: isLowPower() });
-				})
-				.catch((error: unknown) => console.error('Wreck scorch could not load', error));
-		}
+		if (inCity) void askWreckScorch(kit);
 		if (wreckScorch && wrecksDown.length && !deps.inSpace()) {
 			// None on a building coming down or down (#581): its roof is not there to mark.
 			const down = deps.ruins()?.ruins.fallenIds() ?? [];
@@ -148,20 +146,19 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 	 * seconds of play.
 	 */
 	let holes: HoleKit | null = null;
-	let holesAsked = false;
+	let holesAsked: Promise<void> | null = null;
 	let holesClock = 0;
 	const holesOn = pickBulletHoles(deps.search);
+	const askHoles = (kit: CityBiome) =>
+		(holesAsked ??= import('./holeKit')
+			.then(({ createHoleKit }) => {
+				holes = createHoleKit(deps.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Bullet holes could not load', error)));
 	function holesFrame(inCity: boolean, dtMs: number) {
 		const kit = deps.city();
 		if (!holesOn || !kit) return;
-		if (!holesAsked && inCity) {
-			holesAsked = true;
-			void import('./holeKit')
-				.then(({ createHoleKit }) => {
-					holes = createHoleKit(deps.scene, kit.layout, { lowPower: isLowPower() });
-				})
-				.catch((error: unknown) => console.error('Bullet holes could not load', error));
-		}
+		if (inCity) void askHoles(kit);
 		if (!holes) return;
 		holesClock += dtMs / 1000;
 		holes.frame(holesClock);
@@ -177,22 +174,21 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 	 * Its clock is seconds of play.
 	 */
 	let cracks: CrackKit | null = null;
-	let cracksAsked = false;
+	let cracksAsked: Promise<void> | null = null;
 	let cracksClock = 0;
 	let hopAloft = false;
 	// A `view` switch: `?hopcracks=off` (core/guardian/hopCracks pickHopCracks) draws no cracks.
 	const cracksOn = pickHopCracks(deps.search);
+	const askCracks = (kit: CityBiome) =>
+		(cracksAsked ??= import('./crackKit')
+			.then(({ createCrackKit }) => {
+				cracks = createCrackKit(deps.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Hop cracks could not load', error)));
 	function cracksFrame(inCity: boolean, dtMs: number) {
 		const kit = deps.city();
 		if (!cracksOn || !kit) return;
-		if (!cracksAsked && inCity) {
-			cracksAsked = true;
-			void import('./crackKit')
-				.then(({ createCrackKit }) => {
-					cracks = createCrackKit(deps.scene, kit.layout, { lowPower: isLowPower() });
-				})
-				.catch((error: unknown) => console.error('Hop cracks could not load', error));
-		}
+		if (inCity) void askCracks(kit);
 		if (!cracks) return;
 		cracksClock += dtMs / 1000;
 		cracks.frame(cracksClock);
@@ -293,6 +289,14 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 	}
 	return {
 		cracksOn,
+		/** Every kind's kit now, for `kit`, not the first frame in it: a join waits for them (#3221). */
+		ask: (kit: CityBiome): Promise<unknown> =>
+			Promise.all([
+				scorchOn ? askScorch(kit) : null,
+				scorchOn ? askWreckScorch(kit) : null,
+				holesOn ? askHoles(kit) : null,
+				cracksOn ? askCracks(kit) : null
+			]),
 		/** Where this frame's kills came down (#788), laid at the frame's wreck scorch. */
 		wrecksDown,
 		/** River City's cars blown to rubble since the last frame (#1044). */

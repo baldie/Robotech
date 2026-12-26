@@ -129,13 +129,23 @@ const shape = (scene: ReadyScene) =>
 const FIRST_FRAMES_CAP_MS = 3000;
 
 /**
+ * Frames a joined world plays under its cover once ready (#3221): a page's first frames in
+ * a new world run code for the first time, each of them long. Counted in frames, as that
+ * is what wears it off; a slow machine stops at the cap, so nobody is long in a world unseen.
+ */
+export const WORLD_FRAMES = 20;
+const WORLD_FRAMES_CAP_MS = 1000;
+
+/**
  * The first frames of a scene just changed, under a cover (#2876): `READY_FRAMES`
  * with all of it ready, or what there is after the cap. Always one drawn frame at
  * the least: a hidden page draws none, and would come back to the old picture.
+ * `more` are drawn after those, without asking again whether the scene is ready.
  */
 export async function firstFrames(
 	scene: ReadyScene,
-	capMs: number = FIRST_FRAMES_CAP_MS
+	capMs: number = FIRST_FRAMES_CAP_MS,
+	more = 0
 ): Promise<void> {
 	const giveUp = new AbortController();
 	await settleWithin(
@@ -143,6 +153,11 @@ export async function firstFrames(
 		capMs
 	);
 	giveUp.abort();
+	if (more > 0) {
+		const enough = new AbortController();
+		await settleWithin(afterFrames(scene, more, undefined, enough.signal), WORLD_FRAMES_CAP_MS);
+		enough.abort();
+	}
 	await afterFrames(scene, 1);
 }
 
