@@ -13,6 +13,7 @@ import { isCar, isTreeItem, itemSize, type ItemRef } from '../city/kits';
 import type { CityLayout } from '../city/layout';
 import { isLampItem } from '../city/streetProps';
 import { atGarage } from './garage';
+import { atFlowers } from './flowers';
 import { atTruck } from './trucks';
 
 export const LEFT = {
@@ -126,10 +127,14 @@ export function leftStreets(layout: CityLayout, dressing: readonly Placement[]):
 		else if (p.item === 'jsprops/plants')
 			out.push(onItsSide(p, 'street/aboard', rnd() * Math.PI * 2));
 	}
-	// Nothing left in the way of a garage's door (#2902), nor behind a truck (#2903).
+	// Nothing left in the way of a garage's door (#2902), nor behind a truck (#2903), nor among the Flowers of Life (#3227).
 	return out.filter(
 		(p) =>
 			isCar(p.item) ||
-			!(atGarage(layout.garages, p.x, p.z, 1) || atTruck(layout.trucks, p.x, p.z, 1))
+			!(
+				atGarage(layout.garages, p.x, p.z, 1) ||
+				atTruck(layout.trucks, p.x, p.z, 1) ||
+				atFlowers(layout.flowers, p.x, p.z, 1)
+			)
 	);
 }

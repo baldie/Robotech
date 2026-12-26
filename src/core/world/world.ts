@@ -27,6 +27,8 @@ export interface WorldBox {
 	readonly jam?: boolean;
 	/** The door of one of the Earth town's garages (#2902, core/earth/garage), by its place among them. */
 	readonly garage?: number;
+	/** A stalk of one of the Earth town's Flowers of Life (#3227, core/earth/flowers): the Invid push in among them. */
+	readonly vines?: true;
 	/** One of the rocks that shut the way into the Earth town (#2905, core/earth/mesa). */
 	readonly rock?: true;
 	/**

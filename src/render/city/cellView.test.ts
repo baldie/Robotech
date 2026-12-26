@@ -45,3 +45,27 @@ it('lights a cracked cell while it calls, and puts its band out once it is spent
 	expect(drawn()).toMatchObject({ Cells: 2, 'Cells: bands': 1, 'Cells: light': 0 });
 	expect(auditShadows(scene)).toEqual([]);
 });
+
+it('draws a pod off a Flower of Life in a canister’s place, hot only while it calls (#3227)', () => {
+	const scene = new Scene(new NullEngine());
+	const view = createCellView(scene);
+	const at = { x: 0, y: 0, z: 0 };
+	const count = (name: string) => {
+		const m = scene.getMeshByName(name) as Mesh;
+		return m.isEnabled(false) ? m.thinInstanceCount : 0;
+	};
+	const thrown: ThrownCell = { id: 0, at, before: at, yaw: 0, thrownAt: 0, crackedAt: 0, pod: 2 };
+	const show = (clock: number) =>
+		view.frame([{ ...at, yaw: 0, pod: true }, view.thrown(thrown, clock, 1)], {
+			x: 0,
+			y: 1,
+			z: -4
+		});
+	show(DECOY.callMs * 1.5);
+	expect([count('Pods'), count('Pods: calling'), count('Cells: light')]).toEqual([1, 1, 1]);
+	show(DECOY.callMs * 2);
+	expect([count('Pods'), count('Pods: calling'), count('Cells'), count('Cells: bands')]).toEqual([
+		2, 0, 0, 0
+	]);
+	expect(auditShadows(scene)).toEqual([]);
+});

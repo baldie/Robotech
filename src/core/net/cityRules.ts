@@ -43,6 +43,8 @@ import { DECOY } from '../earth/decoy';
 import { DECOY_CODE } from '../earth/decoyStep';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
+import { atFlowers, FLOWERS } from '../earth/flowers';
+import { FLOWER_CODE } from '../earth/flowerStep';
 import { atTruck, TRUCK } from '../earth/trucks';
 import { TRUCK_CODE } from '../earth/truckStep';
 import { MESA_CODE, standRocks } from '../earth/mesaStep';
@@ -356,12 +358,19 @@ export function buildCityRules(
 					spots: cellSpots(
 						sim.layout,
 						standBoxes(sim.world),
-						(x, z) => atGarage(sim.layout.garages, x, z) || atTruck(sim.layout.trucks, x, z)
+						(x, z) =>
+							atGarage(sim.layout.garages, x, z) ||
+							atTruck(sim.layout.trucks, x, z) ||
+							atFlowers(sim.layout.flowers, x, z, 1)
 					),
 					seed: draw
 				},
 				// ...and thrown, to draw the Invid (#2900).
 				decoy: { tuning: DECOY, code: DECOY_CODE },
+				// ...and pulled off the Flowers of Life, which brings them all (#3227).
+				flowers: sim.layout.flowers?.length
+					? { tuning: FLOWERS, code: FLOWER_CODE, at: sim.layout.flowers }
+					: null,
 				mines: {
 					tuning: MINE,
 					// Bought at the trucks (#2903): only a capture's lie at the start.

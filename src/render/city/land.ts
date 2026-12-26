@@ -18,6 +18,7 @@ import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { atGarage, garagePlan, within } from '../../core/earth/garage';
+import { atFlowers } from '../../core/earth/flowers';
 import { atTruck, truckPlan } from '../../core/earth/trucks';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
 import { YARD, YARD_MIDDLE } from '../../core/earth/passage';
@@ -241,7 +242,8 @@ function stones(layout: CityLayout, tile: (x: number, z: number) => Geo, n: numb
 				(b) => x > b.lot.x0 - 1 && x < b.lot.x1 + 1 && z > b.lot.z0 - 1 && z < b.lot.z1 + 1
 			) ||
 			atGarage(layout.garages, x, z, 0.5) ||
-			atTruck(layout.trucks, x, z, 0.5)
+			atTruck(layout.trucks, x, z, 0.5) ||
+			atFlowers(layout.flowers, x, z, 0.3)
 		)
 			continue;
 		const g = tile(x, z);

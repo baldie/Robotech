@@ -19,6 +19,7 @@ import {
 import { drivablePlacements } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { createFlowerView, type FlowerView } from './flowerView';
 import { createTruckView, type TruckView } from './truckView';
 import { createCycloneShow, pickCycloneShow, type CycloneShow } from './cycloneShow';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
@@ -289,6 +290,8 @@ export interface CityBiome {
 	readonly garages: GarageView | null;
 	/** ...and its trucks (#2903). */
 	readonly trucks: TruckView | null;
+	/** ...and its Flowers of Life (#3227). */
+	readonly flowers: FlowerView | null;
 	/** The Cyclone's model on show at the Earth town's start (#3068, Experimental); null elsewhere. */
 	readonly cycloneShow: CycloneShow | null;
 	/** The Invid Scout's model on show there (#3119, Experimental); null elsewhere. */
@@ -742,6 +745,7 @@ export function loadCityBiome(
 	if (drive?.ready) props.holdSettle?.(drive.ready);
 	const garages = createGarageView(scene, layout.garages ?? [], look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
+	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
 	const start = sim.spawn.position;
 	const cycloneShow =
 		!aboard && pickCycloneShow(search)
@@ -778,6 +782,7 @@ export function loadCityBiome(
 			...(drive?.meshes ?? []),
 			...(garages?.meshes ?? []),
 			...(trucks?.meshes ?? []),
+			...(flowers?.meshes ?? []),
 			...(mesa?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
@@ -859,6 +864,7 @@ export function loadCityBiome(
 		drive,
 		garages,
 		trucks,
+		flowers,
 		cycloneShow,
 		scoutShow,
 		mesa,

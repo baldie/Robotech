@@ -234,6 +234,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	glass: worlds(),
 	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0]),
 	storm: theirs(),
+	flowers: worlds((f) => f.torn),
 	rocks: worlds((at) => at)
 };
 

@@ -123,6 +123,7 @@ import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { MineShown, MineView } from './render/city/mineView';
+import { pickShotFlower } from './core/earth/flowers';
 import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
@@ -2073,6 +2074,9 @@ function chaseStages(): StartStage[] {
 		// `?shottruck=N` (#2903, capture only; `sim`): stopped behind truck N with a full tank.
 		const truck = new URLSearchParams(search).get('shottruck');
 		if (truck !== null) lost.push({ kind: 'truck', truck: Number(truck) || 0 });
+		// `?shotflower=N:ripe|torn|bare|growing` (#3227, capture only; `sim`): beside Flower of Life N, as it stands then.
+		const flower = pickShotFlower(search);
+		if (flower) lost.push(flower);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -3575,7 +3579,14 @@ function lyingOf(kind: HeldKind) {
 				d.item.kind === kind &&
 				shownAt(d, run.clock, homeStands(run, rules, d.item), rules.hand?.tuning)
 		)
-		.map((d) => ({ x: d.at.x, y: d.at.y, z: d.at.z, yaw: d.yaw }));
+		.map((d) => ({
+			x: d.at.x,
+			y: d.at.y,
+			z: d.at.z,
+			yaw: d.yaw,
+			// A pod off a Flower of Life (#3227), among the cells.
+			...(d.item.kind === 'cell' && d.item.pod ? { pod: true } : {})
+		}));
 }
 /** Minmei's tape out of its shop (#918): in the pilot's fist, or where it was put down; else null. */
 function looseTape() {
@@ -3674,21 +3685,24 @@ function cellFrame(eye: Vec3, alpha: number) {
 	const loose = (run.cells.thrown ?? []).map((c) => thrown(c, run.clock, alpha));
 	const cells: CellShown[] = [...lyingOf('cell'), ...loose];
 	const carrier = inFist(run.cells.held);
-	if (carrier) cells.push(cellView.carried(carrier));
+	if (carrier) cells.push({ ...cellView.carried(carrier), pod: !!run.cells.pod });
 	cellView.frame(cells, eye);
 	// The tank, and whether a cell is in hand, for a headless check.
-	const said = `${run.tank?.level.toFixed(1)}:${run.cells.held ? 'held' : ''}`;
+	const said = `${run.tank?.level.toFixed(1)}:${run.cells.held ? (run.cells.pod ? 'pod' : 'held') : ''}`;
 	// ...and what each one thrown is at.
 	const decoys = loose.map(({ lit }) => (lit === undefined ? 'flying' : lit ? 'calling' : 'spent'));
 	if (decoys.length || document.body.dataset['decoy'])
 		document.body.dataset['decoy'] = decoys.join(' ');
 	if (document.body.dataset['tank'] !== said) document.body.dataset['tank'] = said;
 }
-/** A cracked cell's hum (#2900): the Cyclone's own (#2904), from where it lies. */
+/** A cracked cell's hum (#2900), and a torn Flower of Life's (#3227): the Cyclone's own (#2904), from where it is. */
 let decoyHum: DecoyHumAudio | null = null;
 let decoyHumAsked = false;
 function decoyHumFrame(ear: Ear | null, live: boolean) {
-	const calling = rules.decoy?.code.loosePulses(run, rules) ?? [];
+	const calling = [
+		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
+		...(rules.flowers?.code.tornPulses(run, rules) ?? [])
+	];
 	if (calling.length && !decoyHumAsked) {
 		decoyHumAsked = true;
 		void import('./ui/decoyHumAudio')
@@ -4689,7 +4703,8 @@ engine.runRenderLoop(() => {
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no.
-		if (step.hand?.picked === 'cell' || step.cells?.filled) shieldSound.chime();
+		// ...or a pod pulled (#3227).
+		if (step.hand?.picked === 'cell' || step.cells?.filled || step.flowers) shieldSound.chime();
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.filled) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
@@ -6514,6 +6529,8 @@ engine.runRenderLoop(() => {
 	// ...and its trucks (#2903), their tailgates heard the same way, near by.
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
 	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;
+	// ...and its Flowers of Life (#3227).
+	cityHere()?.flowers?.frame(run.flowers, run.cells?.pull, fxClock, eyeNow);
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.

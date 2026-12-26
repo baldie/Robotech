@@ -219,8 +219,9 @@ export function openGround(
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
 	const plans = new Set<WorldBox['plan']>();
-	for (const { box, layers, building, plan } of boxes) {
-		if (!(layers & STANDS)) continue;
+	for (const { box, layers, building, plan, vines } of boxes) {
+		// The Invid's own plants (#3227) give way to them: it pushes in among the vines.
+		if (!(layers & STANDS) || vines) continue;
 		if (building !== undefined && fallen.includes(building)) continue;
 		const r = reachOf(box);
 		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) continue;

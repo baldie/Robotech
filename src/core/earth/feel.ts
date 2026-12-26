@@ -31,6 +31,8 @@ export interface Pulse {
 	readonly runs?: true;
 	/** Raw, out of a cracked cell (#2900): there is no rider to look for at it. */
 	readonly loose?: true;
+	/** One of the Invid's own plants, torn (#3227): they know where it stands, and go all the way there. */
+	readonly rooted?: true;
 }
 
 const gap = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);

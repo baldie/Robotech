@@ -177,6 +177,8 @@ export interface Felt {
 	/** Ms it has been feeling it, and ms since it did: 0 while it does. */
 	readonly ms: number;
 	readonly quietMs: number;
+	/** Its own plant, torn (#3227): it goes all the way there before it gives up on it. */
+	readonly rooted?: true;
 }
 
 /** One Scout: everything there is to it. */
@@ -304,6 +306,9 @@ const PLACES = {
 	round: 8
 } as const;
 
+/** Where it looks round a torn plant: this many places, this far off it (m). A guess. */
+const ROUND_PLANT = { places: 7, off: 11 } as const;
+
 /** The places in a town a Scout has business at. */
 export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces {
 	// A place something stands on is no place.
@@ -345,6 +350,19 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 		const a = (k / PLACES.round) * 2 * Math.PI;
 		rounds.push({ x: Math.sin(a) * reach(xs), z: Math.cos(a) * reach(zs), look: { x: 0, z: 0 } });
 	}
+	// ...and all round each Flower of Life (#3227), looking out from it: whoever tore it is not far.
+	const { off: out, places } = ROUND_PLANT;
+	for (const p of layout.flowers ?? [])
+		for (let k = 0; k < places; k++) {
+			const a = ((k + p.seed) / places) * 2 * Math.PI;
+			const [x, z] = [Math.sin(a), Math.cos(a)];
+			const spot = {
+				x: p.x + x * out,
+				z: p.z + z * out,
+				look: { x: p.x + x * out * 2, z: p.z + z * out * 2 }
+			};
+			if (stands(spot)) hiding.push(spot);
+		}
 	return { rounds: rounds.filter(stands), hiding };
 }
 
@@ -467,7 +485,21 @@ function inReach(s: Scout, q: ScoutQuarry, w: ScoutWorld, slack: number): boolea
 function feltStep(was: Felt | undefined, engine: Pulse | null, dtMs: number): Felt | undefined {
 	if (!engine) return was && { ...was, quietMs: was.quietMs + dtMs };
 	const fresh = !was || was.quietMs >= SCOUT.startle.lullMs;
-	return { at: engine.at, ms: fresh ? 0 : was.ms + dtMs, quietMs: 0 };
+	return {
+		at: engine.at,
+		ms: fresh ? 0 : was.ms + dtMs,
+		quietMs: 0,
+		...(engine.rooted ? { rooted: true as const } : {})
+	};
+}
+
+/** How near a torn plant of theirs (#3227) it is there, m: until then no time of its search has gone. */
+const PLANT_THERE = 15;
+/** Whether it is still on its way to a torn plant it has felt. */
+function bound(alert: Alert, mind: ScoutMind, here: Spot): boolean {
+	const { felt, place } = mind;
+	if (!felt?.rooted || place !== null || alert.state !== 'heard' || !alert.at) return false;
+	return apart(alert.at, felt.at) < 0.01 && apart(felt.at, here) > PLANT_THERE;
 }
 
 /** Nobody to see: out past the end of any look. */
@@ -516,8 +548,10 @@ export function stepScout(
 	// Raw protoculture (#2900) is what it is out here for: it has eyes for nobody but one right on top of it.
 	const drawn = !!pulse?.loose && !!quarry && apart(here, quarry.position) > SCOUT.sure;
 	if (drawn) quarry = null;
+	// It knows where its own plant stands (#3227): however far that is, it is not forgotten on the way.
+	const onItsWay = bound(was.alert, was.mind, here);
 	const looked = stepAlert(
-		was.alert,
+		onItsWay ? { ...was.alert, ms: 0 } : was.alert,
 		w.sight,
 		eye,
 		upright(was.heading),
@@ -595,7 +629,7 @@ export function stepScout(
 				const p = picked === null ? null : w.places.hiding[picked]!;
 				return p && { x: p.x, y: 0, z: p.z };
 			},
-			dtMs,
+			dtMs: bound(alert, mind, here) ? 0 : dtMs,
 			r: () => 0
 		});
 		if (search) {
@@ -663,10 +697,10 @@ export function stepScout(
 			? chase
 			: engine
 				? search + (chase - search) * closeness(eye, engine)
-				: alert.state === 'heard'
-					? search
-					: w.bare?.(here)
-						? SCOUT.sand
+				: w.bare?.(here) && (alert.state === 'unaware' || bound(alert, mind, here))
+					? SCOUT.sand
+					: alert.state === 'heard'
+						? search
 						: rounds;
 	const room = near < Infinity ? Math.max(0, near - SCOUT.stand) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.

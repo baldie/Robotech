@@ -831,6 +831,40 @@ the episodes show was not checked.
 - **What it looks like** (colour, bands, caps, glow) and **the four-pack:**
   `not verified`. No opened page describes either.
 
+### The Flower of Life
+
+> **Not re-opened.** Scout opened these pages on 2026-12-26 for
+> [#3227](https://github.com/baldie/Robotech/issues/3227), and the lines below
+> are that ticket's. The builder's cloud session could not reach robotech.com or
+> the Reference Guide, so the wording has not been checked a second time.
+
+Official facts are from <https://robotech.com/roboverse/term/flower-of-life>
+unless another page is named. "The essay" is
+<https://www.robotech-reference-guide.org/Essay/protoculture.html> (fan), the
+reference David sent. Its own header calls it obsolete, so where the two differ
+use the official page.
+
+- **Where Protoculture comes from:** its seeds blossom into Protoculture
+  (official). The energy is in the **seed**; a fruit forms round it, then drops
+  or is picked (the essay, fan).
+- **What it looks like:** a mass of thin green vines, some capped by pink
+  flowers, in stalks at least 2 to 3 m tall (official). Blooms are pink and
+  white, and one bred variety grows them in threes (the essay, fan).
+- **It reacts to what is around it.** Touched, it pushes with its vines or pulls
+  its flowers away (official).
+- **On Earth:** after the Second Robotech War its spores made Earth a garden for
+  the Invid to cultivate (official). It takes hold in many soils and does well
+  here (the essay, fan).
+- **The Invid** "collectively protect, tend to, and harvest the plants" (the
+  essay, fan).
+- **Its spores** are golden and make people dizzy (official). In "Sandstorm"
+  (episode 73) they are hallucinogenic, and Rand has a strange dream.
+  <https://robotech.com/roboverse/episode/sandstorm> (official).
+
+**Invented for this game** (#3227): pouring a raw pod into a Cyclone, where the
+show refines it first; the Invid feeling a plant tear; a thrown pod calling them;
+and growing back in minutes, where the essay says a year to flower.
+
 ### CVR-3 armour
 
 From <http://www.robotech-reference-guide.org/ArmorWeapon/CVR-3.html> (fan)

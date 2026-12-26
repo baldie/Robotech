@@ -122,6 +122,11 @@ export function useChips(
 	const thrown = chip('Throw', 'pressHold', { fill, held });
 	if (offer === 'throw') return [thrown];
 	if (offer === 'pickThrow') return [chip('Pick up', 'tap'), thrown];
+	// A ripe Flower of Life (#3227): the same, held longer; with a car beside it, the tap still gets in.
+	const pulled = chip('Pull', 'pressHold', { fill, held });
+	if (offer === 'pull')
+		return drive === 'in' ? [chip(driveLabel(drive, bike), 'tap'), pulled] : [pulled];
+	if (offer === 'pickPull') return [chip('Pick up', 'tap'), pulled];
 	const split = SPLIT[offer];
 	if (split) {
 		const [tap, hold] = split;

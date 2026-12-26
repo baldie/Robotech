@@ -60,6 +60,10 @@ export interface CellSpot extends Vec3 {
 export interface Cells {
 	/** The pilot has one in hand. */
 	readonly held: boolean;
+	/** ...and it is a pod off a Flower of Life (#3227), not a canister. */
+	readonly pod?: true;
+	/** The Use went down to pull a pod (#3227), and is down still: which patch, and how long for (core/hold `pull`). */
+	readonly pull?: { readonly patch: number; readonly heldMs: number };
 	/** The Use went down to throw it (#2900), and has not been let go: its hold is running (core/hold `throw`). */
 	readonly pressed?: true;
 	/** Those thrown, calling or spent (#2900, ./decoy). Absent: none yet. */
@@ -81,9 +85,16 @@ export function burn(tank: Bar, dtMs: number, t: CellTuning = CELLS): Bar {
 	return { ...tank, level: Math.max(0, tank.level - (t.tank * dtMs) / t.rideMs) };
 }
 
-/** A cell poured in; what does not fit is lost. */
-export function pour(tank: Bar, t: CellTuning = CELLS): Bar {
-	return fillBar(tank, t.cell);
+/** A cell poured in, or whatever else holds `ticks`; what does not fit is lost. */
+export function pour(tank: Bar, t: CellTuning = CELLS, ticks = t.cell): Bar {
+	return fillBar(tank, ticks);
+}
+
+/** The hand with no cell in it, nor a pod. */
+export function emptied(cells: Cells): Cells {
+	const out: { -readonly [K in keyof Cells]: Cells[K] } = { ...cells, held: false };
+	delete out.pod;
+	return out;
 }
 
 /** Whether the tank is as full as its bar can show: it takes no more. */

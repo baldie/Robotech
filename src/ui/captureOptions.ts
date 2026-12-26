@@ -52,7 +52,7 @@ export const LINK_SWITCHES = list(`
 	collapseshot contact corners crashtest crouch deadends deadradio death deckdetail depot
 	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthres
 	elevators enddoors enemy engine entry explosions facefire fallback fardoors feetsteer fighterbox fightergun
-	fighterkeys film flank floor foeburn foeglass foepath foeshields foesound foot footjets footshake
+	fighterkeys film flank floor flowers foeburn foeglass foepath foeshields foesound foot footjets footshake
 	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx
 	hand harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
 	insidesmoke interior interiors intro intruder jumpsfx kit kithud kitshow landing landmarks
@@ -63,7 +63,7 @@ export const LINK_SWITCHES = list(`
 	radioshow raidflight raids rau raurig reach regultai repair repairhud repairkit repairpose retell
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
-	shopmark shotcam shotcarside shotcrush shotdrive shotfoes shotgarage shotgrab shotholes shothull shotkills
+	shopmark shotcam shotcarside shotcrush shotdrive shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
 	shotlift shotmastmarks shotmines shotpilot shotruin shotsparks shotstore shottruck shotwrecks shudder shutters siege
 	signals signband skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies tactics

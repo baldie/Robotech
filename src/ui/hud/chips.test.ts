@@ -133,6 +133,15 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		expect(hold).toEqual(alone);
 	});
 
+	it('the pull’s chip (#3227) is the throw’s, and leaves the tap to a pickup or a bike beside it', () => {
+		const [alone, ...rest] = useChips('pull', null, 'touch', false, 0.4);
+		expect(alone).toMatchObject({ word: 'Pull', hold: true, fill: 0.4, role: 'pressHold' });
+		expect(rest).toEqual([]);
+		const over = (...args: Parameters<typeof useChips>) => useChips(...args).map((c) => c.role);
+		expect(over('pickPull', null, 'gamepad', false, 0)).toEqual(['tap', 'pressHold']);
+		expect(over('pull', 'in', 'mouse', false, 0, null, true)).toEqual(['tap', 'pressHold']);
+	});
+
 	it('a tap chip fires the whole tap on release, never a hold however long it is kept down', () => {
 		expect(chipActions('tap', 'down')).toEqual([]);
 		expect(chipActions('tap', 'up')).toEqual(['press', 'holdOn', 'holdOff']);

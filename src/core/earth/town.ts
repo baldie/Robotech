@@ -33,6 +33,7 @@ import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { STORM } from './storm';
 import { layTrucks } from './trucks';
+import { layFlowers } from './flowers';
 import { chaseStart } from './invidWaves';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
@@ -255,8 +256,8 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. */
-export function townLayout(seed: number, yard = false): CityLayout {
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. `flowers` false: with none (#3227). */
+export function townLayout(seed: number, yard = false, flowers = true): CityLayout {
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const streets = streetsOf(rnd);
 	const buildings = housesOf(rnd, streets);
@@ -281,6 +282,7 @@ export function townLayout(seed: number, yard = false): CityLayout {
 		start: townSpawn().position
 	};
 	const garages = layGarages(town);
+	const trucks = layTrucks({ ...town, garages });
 	return {
 		seed,
 		streets,
@@ -288,9 +290,10 @@ export function townLayout(seed: number, yard = false): CityLayout {
 		open: [],
 		props: [...roofs, ...left],
 		land,
-		// Last, off all of it (#2902), and the trucks off those (#2903).
+		// Last, off all of it (#2902), the trucks off those (#2903), and the flowers off everything (#3227).
 		garages,
-		trucks: layTrucks({ ...town, garages }),
+		trucks,
+		...(flowers ? { flowers: layFlowers({ ...town, seed, garages, trucks }) } : {}),
 		mesa: layMesa(yard),
 		bridges: [],
 		signs: [],
