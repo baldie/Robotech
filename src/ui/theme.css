@@ -56,6 +56,14 @@
 	--ui-line: 2px; /* panel frame */
 	--ui-cut: 0.7rem; /* cut corner */
 	--ui-ink-width: 1.5px; /* ink outline on marks over the scene */
+	/* The same outline as shadows (#3253): they always paint behind the letter. A centred
+	   -webkit-text-stroke does too, but only where paint-order is honoured for HTML text;
+	   elsewhere it covers half of every stem, and small labels go solid black. */
+	--ui-ink-ring:
+		var(--ui-ink-width) 0 0 var(--ui-ink), calc(var(--ui-ink-width) * -1) 0 0 var(--ui-ink),
+		0 var(--ui-ink-width) 0 var(--ui-ink), 0 calc(var(--ui-ink-width) * -1) 0 var(--ui-ink),
+		1px 1px 0 var(--ui-ink), -1px 1px 0 var(--ui-ink), 1px -1px 0 var(--ui-ink),
+		-1px -1px 0 var(--ui-ink);
 
 	/* Motion: on twos */
 	--ui-dur: 120ms;
@@ -478,8 +486,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 	color: var(--ui-paper);
-	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
-	paint-order: stroke fill;
+	text-shadow: var(--ui-ink-ring);
 }
 :root:root
 	body[data-prompts]
