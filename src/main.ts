@@ -523,6 +523,7 @@ import {
 	shotView as shotCamEye
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
+import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
@@ -5417,7 +5418,13 @@ engine.runRenderLoop(() => {
 	// whichever chase rig the consumer reads, `camera` or the clipped `view`.
 	const observe = <V extends ChaseView>(chase: V): V | NonNullable<typeof footView> =>
 		caps.observer === 'shoulder' && seat === null && footView ? footView : chase;
-	observerView = watchEye ?? observe(camera);
+	// Down and watching a teammate (#3193), heard as them: their eye, and the walls round them.
+	const listener = listenerOf(watchEye, downed?.who ?? null, {
+		ear: observe(camera),
+		at: pilotNow?.position ?? run.craft.position,
+		soles: pilotNow?.position ?? null
+	});
+	observerView = listener.ear;
 	// Drivable cars (#810): the car driven, where the pilot sits between steps, and every car moved.
 	const ownCar =
 		run.drive && pilotNow
@@ -5475,8 +5482,8 @@ engine.runRenderLoop(() => {
 	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
-		const world = pilotNow && cityNow ? roamWorldOf(cityNow) : null;
-		const building = world && pilotNow ? shelterOf(world, pilotNow.position) : -1;
+		const world = listener.soles && cityNow ? roamWorldOf(cityNow) : null;
+		const building = world && listener.soles ? shelterOf(world, listener.soles) : -1;
 		muffleHome = world && building >= 0 ? { world, building } : null;
 		engineSound.muffle(!!muffleHome);
 		// The building the pilot hides in, or -1, for a headless check.
@@ -5486,7 +5493,7 @@ engine.runRenderLoop(() => {
 	// Boulevard tunnel acoustics (#2225): shift engine, gunfire, footsteps, and car audio inside the tunnel.
 	{
 		const tunnel = cityNow ? tunnelOf(cityNow.layout) : null;
-		const inside = !!(tunnel && inTunnel(tunnel, pilotNow?.position ?? run.craft.position));
+		const inside = !!(tunnel && inTunnel(tunnel, listener.at));
 		engineSound.tunnel(inside);
 		const said = inside ? '1' : '0';
 		if (document.body.dataset['tunnelAudio'] !== said) document.body.dataset['tunnelAudio'] = said;
@@ -5636,7 +5643,7 @@ engine.runRenderLoop(() => {
 					})
 					.catch((error: unknown) => console.error('Blast door sound could not load', error));
 			}
-			blastDoorAudio?.frame(open, rules.arrival.hole, eye);
+			blastDoorAudio?.frame(open, rules.arrival.hole, watchEye ?? eye);
 		}
 		// A raid's holes (#834): torn open, space through them, shutters shut behind each wave.
 		// The new one only once its explosion covers it (#1476): core's open time, read here.
@@ -6007,7 +6014,7 @@ engine.runRenderLoop(() => {
 	}
 	// Heard from the camera, where the player's eye is (#145).
 	// The nearest foe still up (#971 S4): the lead or any escort, as its model's voice says.
-	const hearer = observe(camera);
+	const hearer = listener.ear;
 	const voiced = nearestVoiced(run, alpha, hearer.eye);
 	const activeAt = voiced
 		? voiced.at
@@ -6048,7 +6055,7 @@ engine.runRenderLoop(() => {
 			Math.random,
 			podStep,
 			filmSet,
-			caps.observer === 'shoulder'
+			listener.soles !== null
 		);
 		foeSound = heard.state;
 		foeEvents.heard += foeHeard.length;
@@ -6414,6 +6421,7 @@ engine.runRenderLoop(() => {
 	{
 		const seen =
 			city?.interior?.view(0) ??
+			watchEye ??
 			collapseEye ??
 			cutEye ??
 			tapeShot ??
@@ -6483,9 +6491,9 @@ engine.runRenderLoop(() => {
 		}
 		const activeLift = pickActiveLiftDeck(
 			[spareBaySample(bay, bayRise), garageDoor, truckGate],
-			eye?.eye ?? eyeNow
+			(watchEye ?? eye)?.eye ?? eyeNow
 		);
-		liftDeckAudio?.frame(activeLift, eye);
+		liftDeckAudio?.frame(activeLift, watchEye ?? eye);
 	}
 	if (run.spacy) {
 		// For the capture and the checks: the lift's door, deck, light and ride.

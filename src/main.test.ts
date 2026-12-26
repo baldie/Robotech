@@ -361,3 +361,20 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 		);
 	});
 });
+
+describe('down and watching a teammate (#3193)', () => {
+	it('hears every sound from the eye that draws', () => {
+		expect(source).toContain('const listener = listenerOf(watchEye, downed?.who ?? null, {');
+		expect(source).toContain('const hearer = listener.ear;');
+		// The song, the trams, the siren and the beacon: the watched eye where the draw has it.
+		const heard = source.slice(source.indexOf('// From the eye that drew:'));
+		expect(heard.slice(0, heard.indexOf('cassetteFrame('))).toMatch(
+			/interior\?\.view\(0\) \?\?\s+watchEye \?\?\s+collapseEye/
+		);
+	});
+
+	it('goes dull and echoes by the walls round whoever is watched', () => {
+		expect(source).toContain('shelterOf(world, listener.soles)');
+		expect(source).toContain('inTunnel(tunnel, listener.at)');
+	});
+});
