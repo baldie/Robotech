@@ -119,3 +119,20 @@ Add to this each run; do not redo it. Link sources.
 - Enemy rounds carry start, end and flight time (`RoamShot`, `core/guide/roam.ts`). Nothing sounds as one passes the player.
 - The hold: ceiling 440 m, side walls 700 m and end walls 1,200 m from the middle (`CITY`, `core/city/layout.ts`). Only the boulevard tunnel and Minmei's song have an echo.
 - The Earth town has no background sound but the storm's wind, heard from 380 m out (`STORM.wind`, `core/earth/storm.ts`). The battle bed is switched off there.
+
+## The Earth town (2026-12-26)
+- **Source limits this run:** robotech.com, robotech-reference-guide.org, fandom.com and palladiumbooks.com do not resolve from the cloud, so every line below is from search extracts. Recheck before building on a detail.
+- **Invid bleed.** The Trooper's pilot sits in a bath of nutrient fluid like its own blood, and a direct hit usually makes both gush out: https://robotech.com/roboverse/mecha/invid-trooper (official, but that page is the Trooper's, not the Scout's). Green is from fans: a "green nurturance pool" (https://www.palladiumbooks.com/forums/viewtopic.php?p=2950426) and Mospeada's aliens' green blood (https://tvtropes.org/pmwiki/pmwiki.php/Main/AlienBlood). (#3236)
+- **The Scout's eye colour** is still `not verified`; the red glow is #2734's design. (#3237)
+- **No source found** for a Cyclone wheelie or for wildlife on Invid-held Earth. Both invented. (#3235, #3239)
+- **Startled birds as a tell:** *Warzone* players use them to find campers. https://mein-mmo.de/en/new-trick-in-cod-warzone-uses-birds-to-catch-campers,508237 (#3239)
+- **Dust gives a vehicle away** at long range, argued over by *Combat Mission* players. https://community.battlefront.com/topic/47149-dust-seen-beyond-visibility-limit/ (#3238)
+- **David on wildlife,** relayed by Scout: no animals in the SDF-1 city, save the pigeons for Earth. (#3239)
+
+## What the code already has (2026-12-26)
+- The Cyclone's body pitches at most 0.03 rad under throttle or brake (`CYCLONE_HANDLING.lean`, `core/drive/cyclone.ts`), worked out by `leanStep`; `cycloneView.ts` turns bike and rider as one, so a bigger lift needs only its pivot moved to a wheel (mocked, not committed).
+- A Scout badly hurt sags and flinches (`scoutMoves.ts`); a fallen one lies about 6 s and is gone by 8 (`FALL`). It leaves no mark.
+- Its eye already sweeps, by mood (`CARRIAGE`), and lights only itself.
+- Dim rooms are `dayTone` in `daylightView.ts`; a spot added there shows indoors only.
+- Smoke puffs (`render/smoke.ts`) take their colours from one shared look, so tan dust needs its own.
+- **Pictures for cards:** `npm run shot -- <scenario> --query "...&mock=x"` on a local throwaway build, pairs stacked with PIL, then `uploadShot` from `tools/shot/upload.ts` (works from the cloud by git).
