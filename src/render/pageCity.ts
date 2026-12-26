@@ -13,6 +13,13 @@ export interface PageCities<C> {
 	readonly boot: C | null;
 	readonly arrival: C | null;
 	readonly joined: C | null;
+	/**
+	 * Whether the arrival's city is the page's now (#3192): it is while a run is
+	 * arriving or plays on the city's rules, not after Restart pass has put the
+	 * page back in space with the (hidden) city still held for the next arrival.
+	 * Omitted: yes.
+	 */
+	readonly arrived?: boolean;
 }
 
 /**
@@ -21,7 +28,7 @@ export interface PageCities<C> {
  * left out, so no U.N. Spacy site in a world had its lift, only the hole).
  */
 export function pageCity<C>(c: PageCities<C>): C | null {
-	return c.joined ?? c.arrival ?? c.boot;
+	return c.joined ?? (c.arrived === false ? null : c.arrival) ?? c.boot;
 }
 
 /**

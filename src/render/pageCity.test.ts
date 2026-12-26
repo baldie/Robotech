@@ -76,6 +76,9 @@ describe('every U.N. Spacy site has its lift, however the page reached the city 
 		const city = { name: 'city' };
 		for (const way of WAYS) expect(pageCity(cities(way, city)), way).toBe(city);
 		expect(pageCity({ boot: null, arrival: null, joined: null })).toBeNull();
+		// Restart pass back in space (#3192): the arrival's hidden city is not the page's.
+		expect(pageCity({ boot: null, arrival: city, joined: null, arrived: false })).toBeNull();
+		expect(pageCity({ boot: null, arrival: city, joined: null, arrived: true })).toBe(city);
 		// A world joined from a page that booted in a city plays in the world's city.
 		const world = { name: 'world' };
 		expect(pageCity({ boot: city, arrival: null, joined: world })).toBe(world);

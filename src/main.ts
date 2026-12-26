@@ -5366,7 +5366,13 @@ engine.runRenderLoop(() => {
 		camera = heldView(camera, breach, holdAt, now);
 	}
 	// On foot (#222): the pilot, drawn between steps, and the shoulder camera.
-	const cityNow = pageCity({ boot: city, arrival: arrivalCity?.city ?? null, joined: joinedCity });
+	// Not the arrival's city once Restart pass is back in space (#3192).
+	const cityNow = pageCity({
+		boot: city,
+		arrival: arrivalCity?.city ?? null,
+		joined: joinedCity,
+		arrived: rules !== spaceRules || !!run.arrival
+	});
 	// What the player is (#971 S5): one mode, one row of MODE_CAPS, for every system below.
 	const playerMode = playerModeOf(run);
 	const caps = MODE_CAPS[playerMode];
@@ -5454,7 +5460,8 @@ engine.runRenderLoop(() => {
 		run.drive && pilotNow
 			? { id: run.drive.id, position: pilotNow.position, facing: pilotNow.facing }
 			: null;
-	cityNow?.drive?.frame(
+	// The ungated city: it also clears the driven cars when the page is back in space (#3192).
+	cityHere()?.drive?.frame(
 		driven,
 		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
 		mpTabs
