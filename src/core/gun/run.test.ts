@@ -180,6 +180,35 @@ describe('the gun pod in the run (#220)', () => {
 		expect(run.lead?.shield).toBeUndefined();
 	});
 
+	it('says what its rounds landed on: the shield, then the hull; bare metal with no shields; a miss nothing (#3128)', () => {
+		const heard = (foeShields: boolean, aside = 0) => {
+			const r = { ...rules(), ...(foeShields ? { foeShields: FOE_SHIELDS } : {}) };
+			const down = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
+			const lead = sighted(down.run, 'grunt');
+			const at = { ...lead.position, x: lead.position.x + aside };
+			let run: Run = { ...down.run, lead: { ...lead, position: at, before: at } };
+			const input = pilot({ fire: () => true });
+			const on: string[] = [];
+			let fired = 0;
+			for (let k = 0; k < 60 * 4; k++) {
+				const step = stepRun(run, input, r);
+				run = step.run;
+				fired += step.gun?.shots.length ?? 0;
+				for (const l of step.gun?.landed ?? []) {
+					expect(l.at).toEqual(at);
+					on.push(l.on);
+				}
+			}
+			expect(fired).toBeGreaterThan(48);
+			return on;
+		};
+		const bare = Array<string>(32).fill('hull');
+		// 48 rounds to the kill, and none after it: a wreck rings for nobody.
+		expect(heard(true)).toEqual([...Array<string>(16).fill('shield'), ...bare]);
+		expect(heard(false)).toEqual([...Array<string>(16).fill('hull'), ...bare]);
+		expect(heard(true, 60)).toEqual([]);
+	});
+
 	it('the same gun in Battloid', () => {
 		const r = rules(true);
 		const up = play(

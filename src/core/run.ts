@@ -438,6 +438,7 @@ import {
 	type Aim,
 	type GunState,
 	type GunTuning,
+	type RoundsLanded,
 	type Shot
 } from './gun/gun';
 import {
@@ -1635,6 +1636,8 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
+		/** Each foe the rounds that landed this step struck (#3128), for the ear. Absent: none. */
+		readonly landed?: readonly RoundsLanded[];
 		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
 		readonly cue?: 'overheat' | 'dry';
 	};
