@@ -285,8 +285,8 @@ describe('in the air (#3267)', () => {
 		for (let i = 1; i < all.length; i++) {
 			const [a, b] = [all[i - 1]!.tilt, all[i]!.tilt];
 			expect(Math.abs((b?.pitch ?? 0) - (a?.pitch ?? 0))).toBeLessThan(0.05);
-			// No faster than its own fall or climb: 30 m/s up 1:6 is 8 cm a step.
-			expect(Math.abs(drawn[i]! - drawn[i - 1]!), `step ${i}`).toBeLessThan(0.13);
+			// No faster than its own fall or climb: 30 m/s up 1:6 is 8 cm a step, and leaving it takes up the 5 its springs held.
+			expect(Math.abs(drawn[i]! - drawn[i - 1]!), `step ${i}`).toBeLessThan(0.14);
 		}
 		// At rest on the deck: level, its wheels on it, not a second bounce.
 		expect(all.slice(end + 2).every((d) => d.y === 3 && !d.air)).toBe(true);

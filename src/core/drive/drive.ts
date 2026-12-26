@@ -32,7 +32,7 @@ import {
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
-import { SLOPE_REACH, takeOff } from './air';
+import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
 
@@ -1183,7 +1183,7 @@ function stepOnce(
 	const circles = bodyCircles(x, z, heading, car.hw, car.hd);
 	// The street's light props (#1343): run into fast enough, broken and driven through.
 	const reach = Math.max(car.hd + 2, SLOPE_REACH);
-	const near = world.near(x, z, reach, d.y - 1, d.y + car.h + 1);
+	const near = world.near(x, z, reach, d.y - SLOPE_DROP, d.y + car.h + 1);
 	const smashed: CarSmash[] = [];
 	const boxes = street.props
 		? near.filter((b) => {
@@ -1327,15 +1327,7 @@ function stepOnce(
 	// A slope behind it throws it up where it ends (#3267), if its speed carries it clear of the ground.
 	const thrown =
 		t.air && !air && vy === 0
-			? takeOff(
-					{ x, y: held ? ground : y, z },
-					vx,
-					vz,
-					ground,
-					(fx, fy, fz) => floorBelow(walls, fx, fy, fz),
-					t.kerb,
-					t.gravity
-				)
+			? takeOff({ x, y: held ? ground : y, z }, vx, vz, ground, walls, t.kerb, t.gravity)
 			: null;
 	let flying = air;
 	if (thrown) {

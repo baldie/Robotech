@@ -15,16 +15,26 @@
  *
  * Engine-free, as the rest of core.
  */
+import { floorBelow } from '../collision/floor';
+import type { Box } from '../collision/proxy';
 
 /** How far apart the ground behind is read (m): under half a slice of a ramp's walk surface. */
 const LOOK = 0.125;
-/** The stretch a slope is read over (m behind the car): clear of its end, which the car passes within a step. */
+/** The stretch a slope is read over (m behind the car): clear of its end, which the car passes within a step, and longer than a car: a heap of rubble only tips it. */
 const NEAR = 8;
-const FAR = 28;
+const FAR = 48;
 /** How far behind (m) the ground is read, so what `floor` must know. */
 export const SLOPE_REACH = LOOK * FAR;
-/** The most of a slope's climb one look may take: a kerb takes it all, a ramp's slice an eighth. */
-const LUMP = 0.25;
+/** And how far under the car (m): the foot of the steepest slope over that. */
+export const SLOPE_DROP = 2.5;
+/** The most of a slope's climb one look may take: a kerb takes it all, a ramp's slice a twentieth. */
+const LUMP = 0.15;
+/** The steepest slope (rise over run) the wheels follow: no steeper than a body tilts to (drive `TILT_MAX`). */
+const STEEP = Math.tan(0.35);
+/** How far off one straight line (m) a slope's ground may lie: a slice of a ramp's walk surface. */
+const ROUGH = 0.04;
+/** The least it must clear the ground by (m): under this its springs keep the wheels down, over a dune's crest. */
+const SPRINGS = 0.06;
 
 /** A car leaving the ground: its height now, and how fast it still rises (m/s). */
 export interface TakeOff {
@@ -36,21 +46,22 @@ export interface TakeOff {
  * Whether a car on the ground at (x, y, z), going (vx, vz), leaves it here:
  * the arc the slope behind it threw it on, by now, or null when that is not
  * clear of the ground. `ground` is the floor under it (-Infinity for none),
- * `floor` the floor at or under a height, `gravity` its own.
+ * `boxes` all there is to stand on, `gravity` its own.
  */
 export function takeOff(
 	at: { readonly x: number; readonly y: number; readonly z: number },
 	vx: number,
 	vz: number,
 	ground: number,
-	floor: (x: number, y: number, z: number) => number,
+	boxes: readonly Box[],
 	kerb: number,
 	gravity: number
 ): TakeOff | null {
 	const speed = Math.hypot(vx, vz);
 	if (!(speed > 0)) return null;
-	const behind = (i: number, y: number) =>
-		floor(at.x - (vx / speed) * LOOK * i, y + kerb, at.z - (vz / speed) * LOOK * i);
+	const under = (on: readonly Box[], i: number, y: number) =>
+		floorBelow(on, at.x - (vx / speed) * LOOK * i, y, at.z - (vz / speed) * LOOK * i);
+	const behind = (i: number, y: number) => under(boxes, i, y + kerb);
 	// Level or downhill behind, as nearly always: nothing threw it up.
 	if (!(behind(FAR, at.y) < at.y - LOOK * 0.1)) return null;
 	// Back along the ground from the car: over a drop it has just passed, still at the height it left.
@@ -83,7 +94,10 @@ export function takeOff(
 		across += (mid - i) ** 2;
 	}
 	const grade = over / across / LOOK;
+	if (grade > STEEP) return null;
 	const line = (s: number) => mean + grade * (mid * LOOK - s);
+	// Rounded or broken ground is no slope to go on from: it lies on that line within a step of it.
+	for (let i = NEAR; i <= FAR; i++) if (Math.abs(h[i]! - line(i * LOOK)) > ROUGH) return null;
 	// Where it ended: where its line meets the ground here or, off a drop, the last of it behind.
 	let end = (line(0) - ground) / grade;
 	if (ground < line(0) - kerb) {
@@ -95,6 +109,10 @@ export function takeOff(
 	const time = end / speed;
 	const rising = grade * speed;
 	const y = line(end) + rising * time - (gravity * time * time) / 2;
-	// Not clear of it by more than the ground's own steps, it is still on them.
-	return y > ground + step ? { y, vy: rising - gravity * time } : null;
+	if (!(y > ground + Math.max(step, SPRINGS))) return null;
+	// Loose rubble throws nothing, however straight it lies.
+	const rubble = boxes.filter((b) => b.rubble);
+	if (rubble.length)
+		for (let i = 0; i <= FAR; i++) if (under(rubble, i, h[i]! + 1e-6) > h[i]! - 1e-6) return null;
+	return { y, vy: rising - gravity * time };
 }
