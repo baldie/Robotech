@@ -157,6 +157,12 @@ export interface Shot {
 	readonly tree?: true;
 }
 
+/** Rounds landing on one foe in one step (#3128): where it was, and whether any reached its hull or its shield took them all. */
+export interface RoundsLanded {
+	readonly at: Vec3;
+	readonly on: 'shield' | 'hull';
+}
+
 export interface GunWorld {
 	/** What stops a round (#971 S2: MASKS.playerRound): the city's boxes, the SDF-1's hull; null for nothing. */
 	readonly occluders: Occluders | null;
