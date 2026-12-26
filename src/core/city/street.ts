@@ -505,7 +505,9 @@ export class StreetSim {
 
 	/** One fixed step (`stepStreet`). */
 	step(was: Run, step: RunStep, rules: RunRules): RunStep {
-		this.stand(was.street, was.clock);
+		// As the step hands it on: a cutscene has put its cars' fuses back (#3202).
+		const before = step.run.street;
+		this.stand(before, was.clock);
 		// Off the street before anything hits it: a car moved this step is met where it stands now.
 		this.clearMoved(step.run);
 		this.left = this.standingLeft(step.run);
@@ -532,7 +534,7 @@ export class StreetSim {
 		};
 		this.clearWorld();
 		const street = this.state;
-		const same = street === was.street && run === step.run;
+		const same = street === before && run === step.run;
 		return {
 			...step,
 			run: same ? step.run : { ...run, street },

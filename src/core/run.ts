@@ -496,6 +496,7 @@ import type {
 	SolidBody,
 	StreetProp
 } from './drive';
+import { fuseDelayed, type CarFire } from './drive/fuse';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
 import {
@@ -5669,13 +5670,43 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 }
 
 /**
+ * Every burning car's fuse put back a step under a cutscene (#3202): the driven
+ * car's, the moved ones' and the street's own. The clock runs on for the trams,
+ * and a fuse that ran with it would blow the car on a pilot held in the seat.
+ */
+function fusesWait(run: Run): Run {
+	const wait = <C extends CarFire>(c: C): C =>
+		c.burning ? { ...c, burning: fuseDelayed(c.burning, STEP_MS) } : c;
+	const { drive, cars, street } = run;
+	const own = drive?.burning ? { ...run, drive: wait(drive) } : run;
+	// The world's cars once a tick, in the step that moves it (#2429).
+	if (worldDone(run)) return own;
+	const fuses = street?.damage.fuses;
+	return {
+		...own,
+		...(cars?.some((c) => c.burning) ? { cars: cars.map(wait) } : {}),
+		...(street && fuses?.length
+			? {
+					street: {
+						...street,
+						damage: {
+							...street.damage,
+							fuses: fuses.map((f) => ({ ...f, fuse: fuseDelayed(f.fuse, STEP_MS) }))
+						}
+					}
+				}
+			: {})
+	};
+}
+
+/**
  * `frozen` under a cutscene, with the trams running on (#2560): the pilot in a
  * car, and whatever lies in one, go with it as in play, so the scene never
  * leaves them behind on the beam; a pilot in a doorway holds its doors. The
  * classic ride (`tramRide`) finds its place again from the clock.
  */
 function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Run {
-	let still = frozen(run, input, used);
+	let still = fusesWait(frozen(run, input, used));
 	const kit = rules.foot;
 	if (!kit?.tram || kit.tramRide === 'classic') return still;
 	const holds = doorHolds(run, rules);

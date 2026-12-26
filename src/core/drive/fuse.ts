@@ -11,7 +11,8 @@
  * view draws it from `burning` (render/city/driveView, breakablesView).
  *
  * State in core (CLAUDE.md "Loop features"): stepped on the fixed tick, sim
- * time only, so the fuse pauses when the game does. Engine-free.
+ * time only, so the fuse pauses when the game does; a cutscene, which the clock
+ * runs on under, puts its `until` back a step at a time (#3202). Engine-free.
  */
 import type { Vec3 } from '../math';
 
@@ -40,6 +41,11 @@ export interface CarFire {
 /** The fuse the emptying hit at `clock` lights. */
 export function lightFuse(clock: number, ms: number = CAR_FUSE.ms): Fuse {
 	return { until: clock + ms };
+}
+
+/** `fuse` put back `ms` on the clock: a cutscene holds it as it holds the pilot (#3202). */
+export function fuseDelayed(fuse: Fuse, ms: number): Fuse {
+	return { until: fuse.until + ms };
 }
 
 /** Whether a lit fuse has burnt down at `clock`: the car blows on this step. */
