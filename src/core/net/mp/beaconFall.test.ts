@@ -1,17 +1,19 @@
 /**
  * A planted beacon coming down with its building in a shared world (#3139):
  * the step that moves the world moves it, for everybody. A page's own step
- * leaves it as it was told, so the fall is no change of that player's and costs
- * the page no step run again.
+ * is no change of that player's and costs the page no step run again, but has it
+ * on the roof as the page draws that, at its own clock (#3169).
  */
 import { describe, expect, it } from 'vitest';
 import { createBeacon } from '../../beacon/beacon';
 import { pileLieAt, RUIN, rubbleShape } from '../../city/ruin';
+import { roofOrGroundUnder } from '../../city/surface';
 import type { Vec3 } from '../../math';
 import { STAND_STILL } from '../../onfoot';
 import { BLOCK, BLOWS, outside, standing } from '../../players/felled.checks';
 import { calm, sim } from '../../players/stepWorld.checks';
 import type { Run, RunStep } from '../../run';
+import type { View } from '../view';
 import { record } from './script.checks';
 import { createWorldHarness } from './worldHarness';
 
@@ -23,8 +25,16 @@ const lies = pileLieAt(rubbleShape(sim.layout, BLOCK), spot.x, spot.z)!;
 /** Until it has settled, and the pages have heard so. */
 const TICKS = Math.ceil((RUIN.rumbleS + RUIN.sinkS + 1) * 60);
 
+/** The roof or the pile under `spot` where a page draws it: by the fall it has, at its own clock. */
+function roofOf({ ruins, clock }: View): number {
+	return roofOrGroundUnder(sim.layout, spot, (id) => {
+		const fallAt = ruins?.buildings.hurt[id]?.fallAt;
+		return fallAt === undefined ? null : clock / 1000 - fallAt;
+	});
+}
+
 /** Two players on the street, the block struck its last blow, a spent beacon on its roof or none. */
-function fall(beacon: boolean) {
+function fall(beacon: boolean, delay = 50) {
 	const street = standing(outside);
 	const planted = { clock: street.clock, building: BLOCK, at: spot };
 	const run = {
@@ -36,16 +46,20 @@ function fall(beacon: boolean) {
 	const blow = { contact: null, hit: null, ...BLOWS.foe, run } as RunStep;
 	const start = calm.ruins!.step(run, blow, calm).run;
 	const heights: number[][] = [[], []];
+	const roofs: number[][] = [[], []];
 	const h = createWorldHarness({
 		starts: [start, start],
 		rules: calm,
 		clock: 'host',
-		pipe: { delay: 50 },
+		pipe: { delay },
 		script: (_, tick) => record(tick, { foot: STAND_STILL }),
-		watch: (i, _, { run }) => heights[i]!.push(run.beacon?.planted?.at.y ?? NaN)
+		watch: (i, _, { run }) => {
+			heights[i]!.push(run.beacon?.planted?.at.y ?? NaN);
+			roofs[i]!.push(roofOf(run));
+		}
 	});
 	h.run(TICKS);
-	return { h, heights, replayed: h.clients.map((c) => c.drift.replayed) };
+	return { h, heights, roofs, replayed: h.clients.map((c) => c.drift.replayed) };
 }
 
 describe('a planted beacon comes down with its building in a shared world (#3139)', () => {
@@ -61,5 +75,14 @@ describe('a planted beacon comes down with its building in a shared world (#3139
 		}
 		// What the same fall costs with no beacon on the roof.
 		expect(replayed).toEqual(fall(false).replayed);
+	});
+
+	it.each([25, 100])('on the sinking roof as each page has it, every tick, %i ms away', (delay) => {
+		const { heights, roofs } = fall(true, delay);
+		heights.forEach((ys, i) => {
+			const under = roofs[i]!;
+			expect(under.filter((y) => y < spot.y - 1 && y > lies + 1).length).toBeGreaterThan(20);
+			expect(Math.max(...ys.map((y, k) => Math.abs(y - under[k]!)))).toBeLessThan(1e-6);
+		});
 	});
 });

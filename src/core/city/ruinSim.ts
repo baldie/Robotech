@@ -286,14 +286,28 @@ export class RuinSim {
 	 * own guess would count each tick of the fall as its player's doing.
 	 */
 	private beaconDown(run: Run): Run {
+		if (run.others?.worldMoved) return run;
+		return this.lowered(run, this.ruins.state, this.now);
+	}
+
+	/**
+	 * `run` with its planted beacon on its roof as far down as that is by the
+	 * run's own record and clock, for a player's own page (#3169): the room's
+	 * word of it is ticks old, and the page draws the fall at its own clock.
+	 */
+	beaconOn(run: Run): Run {
+		return run.ruins ? this.lowered(run, run.ruins.buildings, run.clock / 1000) : run;
+	}
+
+	/** `run` with its planted beacon where its building's fall has it at `now` (s). */
+	private lowered(run: Run, { hurt }: RuinState, now: number): Run {
 		const b = run.beacon;
-		if (run.others?.worldMoved || !b?.planted || !this.ruins.fallen(b.planted.building)) return run;
+		if (!b?.planted || hurt[b.planted.building]?.fallAt === undefined) return run;
 		const { at } = b.planted;
-		const y = roofOrGroundUnder(
-			this.sim.layout,
-			at,
-			(id) => this.ruins.collapseClock(id, this.now).fallT
-		);
+		const y = roofOrGroundUnder(this.sim.layout, at, (id) => {
+			const fallAt = hurt[id]?.fallAt;
+			return fallAt === undefined ? null : now - fallAt;
+		});
 		if (y >= at.y) return run;
 		return { ...run, beacon: { ...b, planted: { ...b.planted, at: { ...at, y } } } };
 	}

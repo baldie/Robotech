@@ -1156,6 +1156,8 @@ export interface RunRules {
 		readonly open: (world: FootSurroundings, feet: Vec3) => FootSurroundings;
 		/** Whether `who`, dropping at `at`, falls with a building a teammate brought down (#3033): it is no fatal fall. */
 		readonly softens: (at: Vec3, who: PlayerId | undefined) => boolean;
+		/** `run` with its planted beacon as far down as its falling roof is at the run's clock: a page's own, ahead of the room's word (#3169). */
+		readonly beaconOn: (run: Run) => Run;
 	} | null;
 	/**
 	 * The city's glass (#363, #2425, core/city/glassSim): `step` breaks what the
