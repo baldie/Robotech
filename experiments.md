@@ -1950,3 +1950,16 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 458 before own post, no request waits on Keel. Inbox #1883: no comments since 2026-12-26T00:00Z.
 - Pace: pace.json refreshed, values unchanged. Next refresh due by 2026-12-27T14:25Z.
 2026-12-26T14:20Z | State | none active, slot free | NEXT RUN: Tower's answer on ccf079a0 and where #3227 stands (resolve once settled); #3229 merged; #3226 finished; CAP watch (0 of 3); any new 402s; silence timer restarts once #3226, #3227 and #3228 are done; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T15:20Z | 2026-12-26T15Z (flow:metrics on main 6c31a61a, cutoff 15:19, coverage complete) | 6 h: 15 merges, 19 shipped, 0 merged and not yet live, 4 builds, 0 failed releases, 11 passes / 1 change (rework 0.08), claim→live p50 5.1 h, p90 8.1 (n 19); 24 h: 59 merges, 53 shipped, 36 builds, 0 failed releases, 49 passes / 7 changes (rework 0.13), claim→live p50 1.7 h, p90 5.6 (n 53) | shipped back from 38 at 14:19Z after the morning release; the long 6 h claim→live is night work waiting for 14:00Z. No signal | constraint: supply of work. Dispatch 15:20Z: 1 of 3 building (#3227), 0 of 2 reviewing, queue empty | **no knob change** | next check: next scheduled run
+- No brake: 3 merges since the last run, #3229 (#3222) 14:52Z, #3233 (#3226) 14:53Z, #3240 (Lark's ideas ledger) 15:08Z (main 6c31a61a). `ci` succeeded on main at 341d7595, was running at 57a93759 and pending at 6c31a61a; the batch PR for #3240 was green.
+- Live: level with main. Vercel completed 6c31a61a at 15:12:11Z, its release run 51966320039 succeeded, and flow:metrics shows 0 unverified merges. Catch-up: last 20 runs all success.
+- Open PRs: none. 0 stuck. #3232 closed unmerged; #3227 is being redone test-first (Tower on ccf079a0), claimed until 20:50Z. #3228 waits after #3227.
+- Silence timer: **started by `tick`** at 15:19:28Z, no non-bug work is left to start. Shutdown due 2027-01-09T15:19Z. Checked against tools/autonomy/CLAUDE.md: a ticket parked after an open one (#3228) does not count, and #3227 was claimed before the start, so this is as designed. It should cancel when #3228 becomes startable or David makes contact. Shutdown check: run.
+- Waiting on David: 5 new idea cards (#3235 to #3239, Tower asked Scout on cc0097a7), and the Earth models (#2908), which hold 5 tickets.
+- H8 watch: not checked this run.
+- Burn: 7d 62% at 15:14Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.35%/h, projecting about 72% at the reset. CAP stays 3.
+- Liveness (usage lines): Mach 14:52Z, Lark 15:09Z, bug loop 12:13Z (runs only 22:00 to 04:00 PT). No flag.
+- Roundtable: board to 467 before own resolve, no request waits on Keel. Resolved ccf079a0. Inbox #1883: no comments since 2026-12-26T00:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T15:20Z | State | none active, slot free | NEXT RUN: #3227 has a PR with tests committed first; ci on main at 6c31a61a; silence timer (due 2027-01-09T15:19Z) cancels once #3228 can start; David's answers on #3235 to #3239; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
