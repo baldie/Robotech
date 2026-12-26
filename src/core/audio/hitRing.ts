@@ -30,14 +30,14 @@ export const HIT_RING = {
 	clank: {
 		clips: ['car_damage_1', 'car_damage_2'] as const satisfies readonly CityClip[],
 		/** At the ear, before distance: under the player's gun (-19, core/audio/film). */
-		lufs: -21,
+		lufs: -24,
 		rate: 0.8,
 		/** Held this long (s), then faded over this long. */
 		holdS: 0.09,
 		fadeS: 0.12
 	},
 	/** The shield's tick, synthesised: two high tones out of tune with each other, gone in `fadeS`. */
-	tick: { hz: [3100, 4730], gain: 0.13, fadeS: 0.07 }
+	tick: { hz: [3100, 4730], gain: 0.25, fadeS: 0.07 }
 } as const;
 
 export interface HitRingState {
