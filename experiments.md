@@ -50,7 +50,7 @@
 | The Invid Scouts' thinking (all of a wave plan on one tick) costs frame time | 0 | closed in Node: 12 Scouts, whole step p99 `1.1 ms`, max `2.2 ms` | E28 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 | A join makes the city's views (depots, shops, hangar, beacon, marks, window dolls) only once the player is in the world, about 3 s behind the black card (#3221) → ask for them as the join builds its city | 2 | kept (PR #3225, #3221): in the world behind the card `3.36 -> 1.46 s`, longest frame in flight `76 -> 28 ms` | E29 |
-| The Perf trend job overruns its 40 min limit because slow runners take 4.1 s a frame, not a hang (#3260) → fly the same 30 s in 300 frames | 1 | open, passed its criteria, PR to merge | E30 |
+| The Perf trend job overruns its 40 min limit because slow runners take 4.1 s a frame, not a hang (#3260) → fly the same 30 s in 300 frames | 1 | merged (PR #3262), waits on a slow runner recording | E30 |
 
 ## Experiments
 
@@ -805,3 +805,7 @@
 - **Outcome:** passes; route version 2, a new history (nothing flagged until 3 runs are stored).
 - **Rollback:** revert the PR.
 - **Next action:** after the merge, check that a slow runner (4 s a frame) records a line with route 2.
+
+### E30 update — merged, one check left
+
+PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runner (about 4 s a frame) records a route 2 line on main; not seen yet.
