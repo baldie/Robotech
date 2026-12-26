@@ -1309,9 +1309,10 @@ export interface Run {
 	readonly raid?: Raid | null;
 	/**
 	 * A Use press a frozen step dropped (#1564: the press that skipped a
-	 * cutscene, or one under MIA), or the press that got in (#1490), has its release still to come, as a tap
-	 * (#920) on a later sample: true until that tap is read and spent with it,
-	 * or the press turns into a hold (no tap then). Absent or false: none owed.
+	 * cutscene, or one under MIA), or the press that got in (#1490), got out or
+	 * picked something up (#3201), has its release still to come, as a tap (#920)
+	 * on a later sample: true until that tap is read and spent with it, or the
+	 * press turns into a hold (no tap then). Absent or false: none owed.
 	 */
 	readonly tapOwed?: boolean;
 	/**
@@ -8057,7 +8058,11 @@ function stepBody(
 		let hangar = run.hangar;
 		// The press that got in (#1490) has its release still to come, as a tap: spent, so on
 		// the hangar's lift, where a tap gets out, climbing in never puts the pilot straight out.
-		if (onFoot.event?.boarded && !tap) run = owing(run, true);
+		// So is the release of one that got out, of it or a car, or picked something up (#3201): beside
+		// the damaged Veritech with a kit, where a tap gets in, it never puts them straight back in.
+		const { boarded, exited } = onFoot.event ?? {};
+		const picked = pressed && handPress && !watching;
+		if ((boarded || exited || driven?.event?.out || picked) && !tap) run = owing(run, true);
 		if (onFoot.event?.exited && wheels) {
 			wheels = wheels.taxi ? { ...wheels, throttle: null } : parkedWheels();
 		}
