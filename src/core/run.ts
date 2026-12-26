@@ -500,6 +500,7 @@ import type {
 	StreetProp
 } from './drive';
 import { fuseDelayed, type CarFire } from './drive/fuse';
+import type { ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
 import {
@@ -1672,6 +1673,8 @@ export interface RunStep {
 		readonly ping?: { readonly at: Vec3; readonly reach: number };
 		readonly cue?: 'overheat' | 'dry';
 	};
+	/** What the Cyclone's armour did this step (#2915, drive/armourStep). Absent: nothing. */
+	readonly armour?: ArmourEvent;
 	/**
 	 * The missiles this step (#221): how many left their rails, whether a
 	 * salvo started, where each that burst did, and what those on the
