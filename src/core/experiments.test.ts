@@ -548,3 +548,15 @@ describe('stored picks on a locked device (#1597)', () => {
 		expect(experimentState(city, '?biome=city', stored).index).toBe(1);
 	});
 });
+
+describe('removed model previews (#3184)', () => {
+	it('are not in the menu, and a pick saved on a device no longer reaches the link', () => {
+		for (const param of ['cycloneshow', 'scoutshow']) {
+			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
+		}
+		const saved = JSON.stringify({ cycloneshow: 'on', scoutshow: 'on' });
+		const stored = loadExperiments(memory(saved));
+		expect(stored).toEqual({});
+		expect(experimentSearch('?biome=earth', stored)).toBe('?biome=earth');
+	});
+});
