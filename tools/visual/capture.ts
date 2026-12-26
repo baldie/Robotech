@@ -18,6 +18,7 @@ import {
 import { readTouchControls, touchLayoutProblems } from './touchLayout.ts';
 import { noCard } from './noCard.ts';
 import { answerRelay } from '../release/relay.ts';
+import { HELD_LOCK } from './heldLock.ts';
 import { UNDRAWN } from './undrawn.ts';
 
 /** What the menu's build line reads in every shot (#936). */
@@ -278,6 +279,7 @@ export async function capture(
 		});
 		page.on('pageerror', (e) => errors.push(e.message));
 		if (!shot.locked) await page.addInitScript(UNLOCK_DEVICE);
+		await page.addInitScript(HELD_LOCK);
 		if (opts.undrawn) await page.addInitScript(UNDRAWN);
 		// The title's world list (#2258): a fixed relay answer, the same every run.
 		await answerRelay(page);
