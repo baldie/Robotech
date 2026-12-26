@@ -306,7 +306,7 @@ describe('what a truck is not (#2903)', () => {
 	});
 });
 
-/** The model's own size (#3151, m): what the baked file measures (render/city/truckModel.test.ts holds it to that). */
+/** The model's own size (#3151, m): what the baked file measures (render/city/truckView.test.ts holds TRUCK to that). */
 const REAL = { wide: 1.8, long: 4.37, tall: 1.6 };
 
 describe('the size of the real one (#3151)', () => {

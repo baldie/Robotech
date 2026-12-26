@@ -107,14 +107,14 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`,
  *     `sdf1/slice`, `flagship/slice`, `nupetiet/slice`, `pilot/slice`, `pilot-trellis/slice`,
  *     `pilot-cvr3/slice`,
- *     `cyclone/slice`, `cyclone-rider/slice` and `invid-scout/slice` are `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
+ *     `cyclone/slice`, `cyclone-rider/slice`, `invid-scout/slice` and `lunk-truck/slice` are `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 18,940 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 19,488 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 9,155,912 budgeted is 9,425,841 bytes (9.42 MB) actually fetched, or
- * 9,687,452 (9.69 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 9,369,493 budgeted is 9,639,970 bytes (9.63 MB) actually fetched, or
+ * 9,901,581 (9.90 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were

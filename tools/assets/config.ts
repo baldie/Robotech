@@ -546,6 +546,20 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
+		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
+		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:
+		// the tailgate is a node on its own hinge. Its origin is the ground under its
+		// middle, its tail +z, so its pivot stays.
+		id: 'lunk-truck',
+		source: 'assets/source/lunk-truck/truck.glb',
+		realWorldLength: 4.377,
+		longestAxis: 'z',
+		variants: {
+			slice: { ...CYCLONE_SETTINGS(15_000), maxTextureSize: 1024 }
+		}
+	},
+	{
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
 		realWorldLength: 14.23,

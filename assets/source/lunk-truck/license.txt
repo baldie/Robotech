@@ -1,0 +1,12 @@
+Model Information:
+* title:	ATT-30 Scout Utility
+* source:	https://www.thingiverse.com/thing:7367520
+* author:	RGriffin65 (https://www.thingiverse.com/RGriffin65)
+
+Model License:
+* license type:	CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+* requirements:	Author must be credited. Changed versions must be shared under the same licence.
+
+This is a modified version (#3151), shared under the same licence, CC-BY-SA-4.0:
+scaled, slimmed down, its tailgate cut free and hinged, its exhausts lowered,
+painted and weathered, and its bed loaded, by tools/assets/blender/lunk_truck.py.
