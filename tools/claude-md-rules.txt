@@ -18,6 +18,8 @@
 ## Merging
 ## Pause and resume
 ## Queue
+## The check sheet (#3246)
+**A new model**
 ## Shot scenarios and URL words
 ## The bug loop
 ## Where things live
