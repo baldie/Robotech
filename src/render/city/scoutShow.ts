@@ -67,11 +67,13 @@ export function poseAt(act: Act, k: number): ScoutPose {
 			] as const) {
 				const step = Math.max(0, Math.sin(6 * Math.PI * k + late));
 				const lift = step * step * Math.min(1, 4 * up);
-				turns[`Thigh.${side}`] = [-0.22 * lift];
+				turns[`Thigh.${side}`] = [-0.16 * lift];
 				turns[`Knee.${side}`] = [-0.3 * lift];
 				turns[`Shin.${side}`] = [0.15 * lift];
 				turns[`Foot.${side}`] = [0.3 * lift];
-				turns[`Arm.${side}`] = [0, 0, 0.1 * lift];
+				// Out of the way of the feet.
+				const clear = Math.min(1, 4 * up);
+				turns[`Arm.${side}`] = [0, -0.3 * clear, 0.25 * clear + 0.1 * lift];
 				turns[`Claw.${side}`] = [-0.12 * lift];
 			}
 			return { turns };
@@ -83,7 +85,7 @@ export function poseAt(act: Act, k: number): ScoutPose {
 					'Arm.L': [0, -0.55 * up, 0.12 * up],
 					'Claw.L': [-0.95 * up],
 					'Thumb.L': [-0.45 * up],
-					'Arm.R': [0, 0.12 * up],
+					'Arm.R': [0, -0.2 * up, 0.15 * up],
 					// The legs keep the feet where they were.
 					'Thigh.L': [-0.1 * up],
 					'Thigh.R': [-0.1 * up]

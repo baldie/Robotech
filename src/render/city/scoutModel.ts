@@ -8,6 +8,7 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -58,11 +59,31 @@ export interface ScoutModel {
 	turn(joint: ScoutJoint, x: number, y?: number, z?: number): void;
 	/** Where a joint sits on the one that carries it (m), and how it is turned there, standing. */
 	rest(joint: ScoutJoint): { readonly at: Vector3; readonly turned: Quaternion };
+	/** The tip of its left foot, as its `Foot.L` carries it (m): what it stands on. */
+	readonly toe: Vector3;
 	/** Moves the body, and all of it with it, from where it stands (m). */
 	shift(x: number, y: number, z: number): void;
 	/** The eye's light: 0 out .. 1 lit. Each Scout has its own. */
 	glow(k: number): void;
 	dispose(): void;
+}
+
+/** The lowest corner `joint` holds, in its own frame. */
+function lowest(meshes: readonly AbstractMesh[], joint: TransformNode): Vector3 {
+	const least = new Vector3(0, Infinity, 0);
+	for (const mesh of meshes) {
+		const bones = mesh.skeleton!.bones;
+		const bone = bones.findIndex((b) => b.name === joint.name);
+		const at = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+		const by = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
+		const own = bones[bone]!.getAbsoluteInverseBindMatrix();
+		let low = -1;
+		for (let i = 0; i < at.length / 3; i++)
+			if (by[i * 4] === bone && (low < 0 || at[i * 3 + 1]! < at[low * 3 + 1]!)) low = i;
+		if (low < 0 || at[low * 3 + 1]! >= least.y) continue;
+		least.copyFrom(Vector3.TransformCoordinates(Vector3.FromArray(at, low * 3), own));
+	}
+	return least;
 }
 
 /** One Scout from the file. They share the shell's paint and geometry. */
@@ -104,6 +125,7 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 	const body = joints.get('Body')!.node;
 	const stands = body.position.clone();
 	const places = new Map([...joints].map(([name, { node }]) => [name, node.position.clone()]));
+	const toe = lowest(shell, joints.get('Foot.L')!.node);
 	const turned = new Quaternion();
 	const glow = (k: number) => {
 		const lit = EYE_DARK + (1 - EYE_DARK) * Math.min(1, Math.max(0, k));
@@ -121,6 +143,7 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 			rest.multiplyToRef(turned, node.rotationQuaternion!);
 		},
 		rest: (name) => ({ at: places.get(name)!, turned: joints.get(name)!.rest }),
+		toe,
 		shift: (x, y, z) => void body.position.copyFromFloats(stands.x + x, stands.y + y, stands.z + z),
 		glow,
 		dispose() {

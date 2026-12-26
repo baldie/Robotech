@@ -36,13 +36,13 @@ SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 NAME = 'InvidScout'
 # Its height (Canon.md, official).
 HEIGHT = 2.5
-TRIANGLES = 9800
+TRIANGLES = 9790
 
 # ---- the pieces, by their triangles in the file and which side of the plate ----
 # name: (triangles, side of x = 0, share of the budget per area)
 PIECES = {
 	'shell': (121920, 0, 2.0),
-	'body': (150405, 0, 0.55),
+	'body': (150405, 0, 0.9),
 	'eye': (20432, 0, 1.6),
 	'engine': (16246, 0, 0.5),
 	'arm': (40752, 1, 1.15),
@@ -68,6 +68,8 @@ PLUGS = {
 	'arm': [((29.15, -21, 19.26), (0, .8, .6), 1.1, 2), ((28.15, -24.9, 9.8), (0, -.6, -.8), 1.1, 2)],
 	'claw': [((49.1, -17.5, 39.85), (0, .94, .35), 1.1, 2)],
 }
+# The round housing the eye sits in: the body's faces this near it are silver, so it is seen in shade.
+HOUSING = 3.7
 # Balls: a corner this near the middle is joint grey, not shell red.
 BALLS = {'arm': ((25.16, -19.23, 27.28), 4.6), 'claw': ((43.72, -14.06, 44.95), 3.6), 'thigh': ((13.56, 6.69, 15.35), 4.05)}
 
@@ -97,15 +99,22 @@ THUMB_SEAT = (43.67, -9.3, 15.0)
 
 # ---- how it stands: the pose it is bound in (degrees) ----
 POSE = {
-	'arm': ((.96, .02, .26), (-.20, -.12, 1)),
-	'claw': ((.20, -.78, .58), (.42, .50, .75)),
-	'splay': 29, 'thigh': 40, 'link': 14, 'shin': -13, 'foot': 22,
+	# Like a crab's (#3176): each elbow high and out past the shell, the claw slanting
+	# down and in from it, its pad out ahead and its thumb facing the other's.
+	'arm': ((.97, .22, .14), (-.20, -.12, 1)),
+	'claw': ((-.45, -.80, .40), (.69, -.12, .69)),
+	'splay': 36, 'thigh': 48, 'link': 14, 'shin': -20, 'foot': 29,
+	# The shell tips up at the back, about its front edge, and sits this far off the
+	# body (print units), clear of the knees.
+	'tilt': 12, 'lift': 1.7,
 }
+SHELL_FRONT = (0, -5.6, 45.47)
 
-RED, DEEP, PALE, GREY, JOINT, DARK, LENS = range(7)
-# sRGB. The first is the shell's cherry red (Canon.md); pads pale and feet grey are the listing's.
-COLORS = [(184, 20, 38), (122, 14, 28), (222, 212, 194), (132, 136, 144), (70, 72, 80), (44, 42, 50), (255, 52, 40)]
-PAINT = {'shell': RED, 'body': DEEP, 'eye': LENS, 'engine': DEEP, 'arm': RED, 'claw': RED, 'pad': PALE, 'thumb': RED,
+RED, DEEP, SALMON, GREY, JOINT, DARK, LENS, SILVER = range(8)
+# sRGB. The first is the shell's cherry red (Canon.md). Salmon claws are David's word
+# (#3176); grey feet and silver thumbs are the listing's.
+COLORS = [(184, 20, 38), (122, 14, 28), (224, 138, 98), (132, 136, 144), (70, 72, 80), (44, 42, 50), (255, 52, 40), (178, 182, 190)]
+PAINT = {'shell': RED, 'body': DEEP, 'eye': LENS, 'engine': DEEP, 'arm': RED, 'claw': RED, 'pad': SALMON, 'thumb': SILVER,
 	'thigh': RED, 'link': JOINT, 'shin': RED, 'plate': DEEP, 'thruster': DEEP, 'foot': GREY}
 SWATCH, ROWS = 32, 64
 
@@ -372,7 +381,8 @@ del raw
 # ---- where every piece goes, in the shell's own frame (print units, y up, front +z) ----
 PRINT = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.]])
 body = move(BODY_AT) @ turn('X', BODY_TURN)
-place = {'shell': np.eye(4), 'body': body, 'eye': body @ fit('eye'), 'engine': fit('engine')}
+shell = move((0, POSE['lift'], 0)) @ on(turn('X', POSE['tilt']), SHELL_FRONT, SHELL_FRONT)
+place = {'shell': shell, 'body': body, 'eye': body @ fit('eye'), 'engine': shell @ fit('engine')}
 reach = np.array(ELBOW_ARM) - SHOULDER
 place['arm'] = on(aim(reach, (0, -1, 0), *POSE['arm']), SHOULDER, at(SOCKET_ARM, body))
 place['claw'] = on(aim((0, 0, -1), (0, -1, 0), *POSE['claw']), ELBOW_CLAW, at(ELBOW_ARM, place['arm']))
@@ -483,6 +493,8 @@ def dressed(names):
 		if n in BALLS:
 			c, r = BALLS[n]
 			paint[np.linalg.norm(v[f].mean(1) - at(c, place[n]), axis=1) < r] = JOINT
+		if n == 'body':
+			paint[np.linalg.norm(v[f].mean(1) - at(EYE, place['eye']), axis=1) < HOUSING] = SILVER
 		uv = np.stack([np.repeat((paint + .5) * SWATCH / (len(COLORS) * SWATCH), 3), 1 - (np.clip(sky[f.ravel()], 0, 1) * (ROWS - 3) + 1.5) / ROWS], 1)
 		for s in range(sides[n]):
 			p, q, w = v[f.ravel()], nr.reshape(-1, 3), uv

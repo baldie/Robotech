@@ -100,9 +100,31 @@ describe('the Invid Scout, drawn (#3119)', () => {
 		expect(hi.y).toBeCloseTo(SCOUT.size.y, 2);
 		expect(hi.x - lo.x).toBeGreaterThan(SCOUT.size.x * 0.9);
 		expect(hi.x - lo.x).toBeLessThanOrEqual(SCOUT.size.x);
-		expect(hi.z - lo.z).toBeGreaterThan(SCOUT.size.z * 0.9);
+		// Its claws folded in before it, not reaching (#3176), it is a little shorter.
+		expect(hi.z - lo.z).toBeGreaterThan(SCOUT.size.z * 0.8);
 		expect(hi.z - lo.z).toBeLessThanOrEqual(SCOUT.size.z);
 		expect(lo.x).toBeCloseTo(-hi.x, 2);
+	});
+
+	it('holds its claws like a crab’s: elbows high and wide, tips low and near the middle (#3176)', () => {
+		still();
+		const { at, joint } = corners(shell());
+		const of = (name: ScoutJoint) => at.filter((_, i) => joint[i] === name);
+		const claw = of('Claw.L').sort((a, b) => a.y - b.y);
+		const some = Math.ceil(claw.length / 20);
+		const middle = (points: readonly Vector3[]) => {
+			const { lo, hi } = box(points);
+			return Vector3.Center(lo, hi);
+		};
+		const [tip, elbow] = [middle(claw.slice(0, some)), middle(claw.slice(-some))];
+		expect(elbow.y).toBeGreaterThan(tip.y + 1.2);
+		expect(Math.abs(elbow.x)).toBeGreaterThan(Math.abs(tip.x) + 0.6);
+		expect(Math.abs(elbow.x)).toBeGreaterThan(box(of('Body')).hi.x);
+		expect(claw[0]!.y).toBeGreaterThan(0.2);
+		// A small gap between them, the thumbs on its two sides.
+		const gap = Math.min(...of('Thumb.L').map((p) => Math.abs(p.x)));
+		expect(gap).toBeGreaterThan(0.02);
+		expect(gap).toBeLessThan(0.2);
 	});
 
 	it('has one eye, in the middle of its front', () => {

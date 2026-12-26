@@ -19,17 +19,25 @@ export interface BodyMove {
 export interface LegTurns {
 	readonly thigh: number;
 	readonly out: number;
+	readonly knee: number;
 	readonly shin: number;
 	readonly foot: number;
 }
 
-/** The furthest a joint turns from how it stands, radians. */
-const MOST = { thigh: 1.5, out: 0.9, shin: 1.5 } as const;
-const ROUNDS = 8;
+/** The furthest a joint turns from how it stands, radians: thigh, out, knee and shin. */
+const MOST = [1.5, 0.9, 0.9, 1.5] as const;
+const ROUNDS = 16;
+/** The furthest a joint goes in one of them, radians: a leg folds the way it bends, never past it. */
+const LEAP = 0.25;
 /** Settles a leg asked for more than it has. */
 const DAMP = 0.02;
+/** How much each of those would sooner stay as it stands: the knee's link the most. */
+const STIFF = [0.004, 0.008, 0.02, 0.004] as const;
+/** How much a knee minds rising towards the shell over it, against a toe out of its place. */
+const UNDER = 0.65;
+const ROOF = { out: 1, clear: 0.14 } as const;
 /** Crouched, its feet go out to the sides by this much of the drop: a leg only folds so far. */
-const SPLAY = 0.5;
+const SPLAY = 1.2;
 const NUDGE = 1e-3;
 
 export interface ScoutLegs {
@@ -41,7 +49,7 @@ export interface ScoutLegs {
 }
 
 /** The legs of `model`: its left is worked out, its right is that in a mirror. */
-export function createScoutLegs(model: Pick<ScoutModel, 'rest'>): ScoutLegs {
+export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutLegs {
 	const body = model.rest('Body');
 	const thigh = model.rest('Thigh.L');
 	const knee = model.rest('Knee.L');
@@ -49,30 +57,50 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest'>): ScoutLegs {
 	const foot = model.rest('Foot.L');
 	const turn = new Quaternion();
 	const way = new Quaternion();
-	const link = new Vector3();
-	/** The ankle, as the body carries it, with the joints turned so. */
-	const ankle = (x: number, z: number, s: number, out: Vector3): Vector3 => {
-		out.copyFrom(thigh.at);
+	const along = new Vector3();
+	const at = new Vector3();
+	/** How high each end of the knee's link stands under the shell. */
+	const under = [-9, -9];
+	const roof = (p: Vector3) => p.y - ROOF.out * p.x;
+	/**
+	 * With its joints at `t` (thigh, out, knee, shin) and the body `nose` down: how far
+	 * the toe is from `goal`, then how far each end of the knee is over where it stands.
+	 * The foot keeps its pitch to the ground.
+	 */
+	const miss = (t: readonly number[], nose: number, goal: Vector3, out: number[]) => {
+		const [x, z, k, s] = t as [number, number, number, number];
+		at.copyFrom(thigh.at);
 		Quaternion.RotationYawPitchRollToRef(0, x, z, turn);
 		thigh.turned.multiplyToRef(turn, way);
-		out.addInPlace(knee.at.rotateByQuaternionToRef(way, link));
-		way.multiplyInPlace(knee.turned);
-		out.addInPlace(shin.at.rotateByQuaternionToRef(way, link));
+		at.addInPlace(knee.at.rotateByQuaternionToRef(way, along));
+		out[3] = UNDER * Math.max(0, roof(at) - under[0]!);
+		Quaternion.RotationYawPitchRollToRef(0, k, 0, turn);
+		way.multiplyInPlace(knee.turned).multiplyInPlace(turn);
+		at.addInPlace(shin.at.rotateByQuaternionToRef(way, along));
+		out[4] = UNDER * Math.max(0, roof(at) - under[1]!);
 		Quaternion.RotationYawPitchRollToRef(0, s, 0, turn);
 		way.multiplyInPlace(shin.turned).multiplyInPlace(turn);
-		return out.addInPlace(foot.at.rotateByQuaternionToRef(way, link));
+		at.addInPlace(foot.at.rotateByQuaternionToRef(way, along));
+		Quaternion.RotationYawPitchRollToRef(0, -(x + k + s + nose), 0, turn);
+		way.multiplyInPlace(foot.turned).multiplyInPlace(turn);
+		at.addInPlace(model.toe.rotateByQuaternionToRef(way, along));
+		out[0] = at.x - goal.x;
+		out[1] = at.y - goal.y;
+		out[2] = at.z - goal.z;
 	};
-	const stands = ankle(0, 0, 0, new Vector3());
 	const goal = new Vector3();
-	const at = new Vector3();
-	const by = [new Vector3(), new Vector3(), new Vector3()] as const;
-	const cross = new Vector3();
-	const off = new Vector3();
+	const off = [0, 0, 0, 0, 0];
+	miss([0, 0, 0, 0], 0, goal, off);
+	const stands = at.clone();
+	under[0] = -9 + off[3]! / UNDER - ROOF.clear;
+	under[1] = -9 + off[4]! / UNDER - ROOF.clear;
+	const by = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0]);
+	const sums = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0]);
 	const lean = new Quaternion();
 	return {
 		reach(side, move, ahead, up) {
 			const mirror = side === 'R' ? -1 : 1;
-			// Where the ankle is to be, as the body that has moved sees it.
+			// Where the toe is to be, as the body that has moved sees it.
 			stands.rotateByQuaternionToRef(body.turned, goal);
 			goal.y += up - move.up;
 			goal.z += ahead - move.ahead;
@@ -81,45 +109,50 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest'>): ScoutLegs {
 			Quaternion.RotationYawPitchRollToRef(move.yaw * mirror, move.pitch, move.roll * mirror, lean);
 			body.turned.multiplyToRef(lean, way).conjugateInPlace();
 			goal.rotateByQuaternionToRef(way, goal);
-			let [x, z, s] = [0, 0, 0];
-			const hold = (v: number, most: number) => Math.min(most, Math.max(-most, v));
-			for (let k = 0; k < ROUNDS; k++) {
-				ankle(x, z, s, at);
-				goal.subtractToRef(at, off);
-				if (off.lengthSquared() < 1e-8) break;
-				// How the ankle goes with each joint, then the step that closes most of the gap.
-				ankle(x + NUDGE, z, s, by[0])
-					.subtractInPlace(at)
-					.scaleInPlace(1 / NUDGE);
-				ankle(x, z + NUDGE, s, by[1])
-					.subtractInPlace(at)
-					.scaleInPlace(1 / NUDGE);
-				ankle(x, z, s + NUDGE, by[2])
-					.subtractInPlace(at)
-					.scaleInPlace(1 / NUDGE);
-				const [dx, dz, ds] = solve(by, off, cross);
-				x = hold(x + dx, MOST.thigh);
-				z = hold(z + dz, MOST.out);
-				s = hold(s + ds, MOST.shin);
+			const t = [0, 0, 0, 0];
+			for (let round = 0; round < ROUNDS; round++) {
+				miss(t, move.pitch, goal, off);
+				// How all that goes with each joint, then the step that closes most of the gap.
+				t.forEach((v, j) => {
+					t[j] = v + NUDGE;
+					miss(t, move.pitch, goal, by[j]!);
+					t[j] = v;
+					for (let i = 0; i < 5; i++) by[j]![i] = (by[j]![i]! - off[i]!) / NUDGE;
+				});
+				for (let i = 0; i < 4; i++) {
+					for (let j = 0; j < 4; j++) sums[i]![j] = dot(by[i]!, by[j]!);
+					sums[i]![i]! += DAMP + STIFF[i]!;
+					sums[i]![4] = -dot(by[i]!, off) - STIFF[i]! * t[i]!;
+				}
+				const step = solve(sums);
+				const most = Math.max(...step.map(Math.abs));
+				const part = Math.min(1, LEAP / most);
+				for (let i = 0; i < 4; i++)
+					t[i] = Math.min(MOST[i]!, Math.max(-MOST[i]!, t[i]! + step[i]! * part));
+				if (most < 1e-3) break;
 			}
-			return { thigh: x, out: z, shin: s, foot: -(x + s + move.pitch) };
+			const [x, z, k, s] = t as [number, number, number, number];
+			return { thigh: x, out: z, knee: k, shin: s, foot: -(x + k + s + move.pitch) };
 		}
 	};
 }
 
-/** The least `d` with J d = e, near enough: (JᵀJ + damping) d = Jᵀe, by Cramer's rule. */
-function solve(
-	j: readonly [Vector3, Vector3, Vector3],
-	e: Vector3,
-	cross: Vector3
-): [number, number, number] {
-	const dot = Vector3.Dot;
-	const [a, b, c] = j;
-	const r0 = new Vector3(dot(a, a) + DAMP, dot(a, b), dot(a, c));
-	const r1 = new Vector3(dot(a, b), dot(b, b) + DAMP, dot(b, c));
-	const r2 = new Vector3(dot(a, c), dot(b, c), dot(c, c) + DAMP);
-	const v = new Vector3(dot(a, e), dot(b, e), dot(c, e));
-	const det = (p: Vector3, q: Vector3, r: Vector3) => dot(p, Vector3.CrossToRef(q, r, cross));
-	const whole = det(r0, r1, r2);
-	return [det(v, r1, r2) / whole, det(r0, v, r2) / whole, det(r0, r1, v) / whole];
+const dot = (a: readonly number[], b: readonly number[]) =>
+	a.reduce((sum, v, i) => sum + v * b[i]!, 0);
+
+/** `m` as rows of a symmetric positive set of equations, each with its right side last: their answer. */
+function solve(m: number[][]): number[] {
+	const n = m.length;
+	for (let i = 0; i < n; i++)
+		for (let r = i + 1; r < n; r++) {
+			const by = m[r]![i]! / m[i]![i]!;
+			for (let c = i; c <= n; c++) m[r]![c]! -= by * m[i]![c]!;
+		}
+	const out = new Array<number>(n).fill(0);
+	for (let i = n - 1; i >= 0; i--) {
+		let v = m[i]![n]!;
+		for (let c = i + 1; c < n; c++) v -= m[i]![c]! * out[c]!;
+		out[i] = v / m[i]![i]!;
+	}
+	return out;
 }
