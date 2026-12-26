@@ -427,6 +427,14 @@ describe('stored experiments', () => {
 		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
 		expect(EXPERIMENTS.some((e) => e.param === 'repair')).toBe(false);
 	});
+	it('ignores a stored Cyclone engine pick, any of them: Live wire is standard now (#3183)', () => {
+		for (const pick of ['car', 'throb', 'glass', 'wire']) {
+			const old = { cyclonehum: pick };
+			expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
+			expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
+		}
+		expect(EXPERIMENTS.some((e) => e.param === 'cyclonehum')).toBe(false);
+	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {
 		expect(loadExperiments(memory('{nope'), registry)).toEqual({});
 		expect(loadExperiments(memory('"city"'), registry)).toEqual({});

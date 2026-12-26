@@ -110,12 +110,13 @@ export interface DriveHeard {
 		readonly bike?: true;
 	};
 	readonly out?: true;
-	/** It is a bike's (#2894): no door shuts, and its tyres do not squeal. */
+	/**
+	 * It is a bike's (#2894): no door shuts, its tyres do not squeal, and its engine is a hum of its
+	 * own (#2904, ./cycloneHum), with no key, revs or sputter of a car's.
+	 */
 	readonly bike?: true;
 	readonly step?: DriveEvent;
 	readonly hit?: true;
-	/** The bike has a hum of its own (#2904, ./cycloneHum): no key, revs or sputter of a car's. */
-	readonly hum?: true;
 }
 
 /** Which of `n` takes plays: `pick` is any whole number (the run's clock steps), so it never repeats in step. */
@@ -141,10 +142,9 @@ export function driveCues(
 ): { cues: DriveCue[]; crunch: boolean; squeal: boolean; scrape: boolean } {
 	const L = DRIVE_SOUND.lufs;
 	const cues: DriveCue[] = [];
-	const hums = !!heard.hum && !!(heard.bike || heard.in?.bike);
 	if (heard.in) {
 		if (!heard.in.bike) cues.push(cue('car_door_slam', L.door));
-		if (heard.in.seat !== 'passenger' && !hums)
+		if (heard.in.seat !== 'passenger' && !heard.in.bike)
 			cues.push(
 				heard.in.runs
 					? cue(
@@ -165,9 +165,9 @@ export function driveCues(
 	let scrape = false;
 	let crunch = !!heard.hit;
 	if (s) {
-		if (s.rev && !hums)
+		if (s.rev && !heard.bike)
 			cues.push(cue(take(['car_accelerate_1', 'car_accelerate_2'] as const, pick), L.rev));
-		if (s.died && !hums)
+		if (s.died && !heard.bike)
 			cues.push(
 				cue(take(['car_engine_sputtering_1', 'car_engine_sputtering_2'] as const, pick), L.sputter)
 			);

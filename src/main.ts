@@ -126,7 +126,7 @@ import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
 import type { ShopBoard } from './core/cassette/boards';
-import { alertMarks, createAlertMarks, pickScoutMarks, scoutMarks } from './ui/hud/alertMark';
+import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
 	createSongMarks,
 	pickSongNote,
@@ -297,7 +297,7 @@ import type { DecoyHumAudio } from './ui/decoyHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
-import { engineHeard, noticing, pickCycloneHum, pickNoticedHum } from './core/audio/cycloneHum';
+import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
@@ -2382,8 +2382,6 @@ const lockReticle = createLockReticle(hud);
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMarkEls = createAlertMarks(hud);
-/** The Invid's ? and ! (#2909, Experimental): off, only its body tells you what it knows. */
-const scoutMarksOn = pickScoutMarks(search);
 // The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
 const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
@@ -2671,18 +2669,17 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
-// The Cyclone's hum (#2904): `?cyclonehum=` picks one, and none is the cars' engine. `?noticedhum=off`
-// (`view`) is the kill switch of the same hum, very low, on foot while you are being noticed.
-const humName = pickCycloneHum(search);
+// The Cyclone's hum (#2904): Live wire. `?noticedhum=off` (`view`) is the kill switch of the same
+// hum, very low, on foot while you are being noticed.
 const noticedHumOn = pickNoticedHum(search);
 let cycloneHum: CycloneHumAudio | null = null;
 let cycloneHumAsked = false;
 function cycloneHumWanted(): void {
-	if (cycloneHumAsked || !humName) return;
+	if (cycloneHumAsked) return;
 	cycloneHumAsked = true;
 	void import('./ui/cycloneHumAudio')
 		.then(({ createCycloneHumAudio }) => {
-			cycloneHum = createCycloneHumAudio(engineSound, humName);
+			cycloneHum = createCycloneHumAudio(engineSound);
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
 }
@@ -3663,7 +3660,7 @@ function cellFrame(eye: Vec3, alpha: number) {
 		document.body.dataset['decoy'] = decoys.join(' ');
 	if (document.body.dataset['tank'] !== said) document.body.dataset['tank'] = said;
 }
-/** A cracked cell's hum (#2900): the Cyclone's own, picked or not (#2904), from where it lies. */
+/** A cracked cell's hum (#2900): the Cyclone's own (#2904), from where it lies. */
 let decoyHum: DecoyHumAudio | null = null;
 let decoyHumAsked = false;
 function decoyHumFrame(ear: Ear | null, live: boolean) {
@@ -3671,10 +3668,7 @@ function decoyHumFrame(ear: Ear | null, live: boolean) {
 	if (calling.length && !decoyHumAsked) {
 		decoyHumAsked = true;
 		void import('./ui/decoyHumAudio')
-			.then(
-				({ createDecoyHumAudio }) =>
-					(decoyHum = createDecoyHumAudio(engineSound, humName ?? 'throb'))
-			)
+			.then(({ createDecoyHumAudio }) => (decoyHum = createDecoyHumAudio(engineSound)))
 			.catch((error: unknown) => console.warn('The decoy hum is unavailable:', error));
 	}
 	decoyHum?.frame(live ? calling.map((p) => p.at) : null, ear);
@@ -4667,19 +4661,16 @@ engine.runRenderLoop(() => {
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no; the engine dying.
+		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no.
 		if (step.hand?.picked === 'cell' || step.cells?.filled) shieldSound.chime();
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.filled) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
 			// Full, a dull knock; empty, a starter that never catches.
 			if (step.cells.refused === 'full') shieldSound.dry();
-			else if (humName) cycloneHum?.fail();
-			else
-				driveAudio?.step({ in: { runs: false, bike: true } }, Math.round(run.clock / STEP_MS), 0);
+			else cycloneHum?.fail();
 			meterHud.refuse(step.cells.refused);
 		}
-		if (step.cells?.dry && !humName) driveAudio?.sputter(Math.round(step.run.clock / STEP_MS));
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -4712,11 +4703,7 @@ engine.runRenderLoop(() => {
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
-			driveAudio?.step(
-				humName ? { ...step.drive, hum: true } : step.drive,
-				Math.round(step.run.clock / STEP_MS),
-				rules.drive.tuning.crash
-			);
+			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
@@ -5453,7 +5440,7 @@ engine.runRenderLoop(() => {
 	// it (#1393, the car record's boost); quiet paused, over or dead.
 	if (rules.drive && run.foot) driveAudioWanted();
 	driveAudio?.frame(
-		run.drive && rules.drive && !paused && ended === null && !(humName && run.tank)
+		run.drive && rules.drive && !paused && ended === null && run.drive.cls !== 'cyclone'
 			? idleVoice(
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
@@ -5465,8 +5452,8 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
-	// The Cyclone's own hum in its place, on Earth (#2904), and the same one on foot as an Invid notices you.
-	if (humName && run.tank && rules.drive) {
+	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
+	if (run.tank && rules.drive) {
 		cycloneHumWanted();
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
@@ -6857,13 +6844,12 @@ engine.runRenderLoop(() => {
 			at: overHead(foe.before, foe.position, 13)
 		})),
 		// ...and over the Earth town's Scout (#2895), just clear of its back, unless dust hides it (#2899).
-		...scoutMarks(
-			scoutMarksOn ? run.scouts : undefined,
-			(s) => !!rules.storm?.stormHides(s.position, eyeNow)
-		).map(({ scout, glyph }) => ({
-			glyph,
-			at: overHead(scout.before.position, scout.position, 3.4)
-		}))
+		...scoutMarks(run.scouts, (s) => !!rules.storm?.stormHides(s.position, eyeNow)).map(
+			({ scout, glyph }) => ({
+				glyph,
+				at: overHead(scout.before.position, scout.position, 3.4)
+			})
+		)
 	]);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =

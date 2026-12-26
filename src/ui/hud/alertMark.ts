@@ -49,12 +49,6 @@ export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[]
 	return marks;
 }
 
-// `view`: it only hides the marks; they show unless asked otherwise.
-/** Whether an Invid Scout wears them (#2909, Experimental): `?scoutmarks=off` for its body alone. */
-export function pickScoutMarks(search: string): boolean {
-	return new URLSearchParams(search).get('scoutmarks')?.trim().toLowerCase() !== 'off';
-}
-
 /** The same over each Invid Scout (#2895) that has its quarry, or is looking for it, less those `hidden`. */
 export function scoutMarks(
 	scouts: readonly Scout[] | undefined,

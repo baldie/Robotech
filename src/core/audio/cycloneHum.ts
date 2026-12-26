@@ -1,15 +1,16 @@
 /**
  * What the Cyclone's engine sounds like (#2904; the design is #2734): a hum
  * with a pulse in it, protoculture and not petrol, a bit too loud because being
- * heard is the point. Three to choose from, made in code from oscillators: no
- * recording, and nothing taken from the show or a game.
+ * heard is the point. Made in code from oscillators: no recording, and nothing
+ * taken from the show or a game.
  *
  * This says what a hum is and how it follows the bike; ui/cycloneHumAudio plays
  * it. Render only reacts: it reads the run (`engineHeard`, `noticing`) and
  * decides nothing.
  *
- * Taste call (taste:audio): every number is a guess, not yet heard by David.
- * If he brings a recording of his own, it wins.
+ * Taste call (taste:audio): the sound is David's pick of three (#2904 C). The
+ * hum on foot while you are being noticed is still a guess, not settled. If he
+ * brings a recording of his own, it wins.
  */
 import { isDown } from '../combat/damage';
 import type { CarClass, Drive } from '../drive';
@@ -39,7 +40,7 @@ export interface Hum {
 		readonly depth: number;
 	};
 	/** A second tone shaking the note: its multiple of it, and how far it bends it, in notes. */
-	readonly buzz?: { readonly ratio: number; readonly bend: Climb };
+	readonly buzz: { readonly ratio: number; readonly bend: Climb };
 	/** Seconds to come up from nothing, and to die with the tank empty. */
 	readonly startS: number;
 	readonly dieS: number;
@@ -47,66 +48,31 @@ export interface Hum {
 	readonly gain: Climb;
 }
 
-export const HUMS = {
-	/** A big slow engine felt in the chest: thick, dark, one swell after another, faster as you ride. */
-	throb: {
-		hz: [64, 122],
-		partials: [
-			{ wave: 'sawtooth', ratio: 1, level: 0.5 },
-			{ wave: 'sawtooth', ratio: 1, cents: 9, level: 0.2 },
-			{ wave: 'sawtooth', ratio: 2, cents: 4, level: 0.4 },
-			// High enough for a phone's speaker, which has nothing to say below it.
-			{ wave: 'sawtooth', ratio: 4, cents: -3, level: 0.35 }
-		],
-		cutoff: [600, 1700],
-		q: 1.5,
-		pulse: { hz: [1.7, 5.5], wave: 'sine', depth: 0.8 },
-		startS: 1,
-		dieS: 2,
-		gain: [0.479, 0.606]
-	},
-	/** A wet finger round a glass: high, clean, almost a voice, its pulse the notes beating on each other. */
-	glass: {
-		hz: [294, 587],
-		partials: [
-			{ wave: 'sine', ratio: 1, cents: -5, level: 0.5 },
-			{ wave: 'sine', ratio: 1, cents: 5, level: 0.5 },
-			{ wave: 'sine', ratio: 1.5, cents: 3, level: 0.3 },
-			{ wave: 'triangle', ratio: 0.5, level: 0.35 },
-			{ wave: 'sine', ratio: 2.76, level: 0.1 },
-			{ wave: 'sine', ratio: 2.76, cents: 8, level: 0.1 }
-		],
-		cutoff: [3000, 6000],
-		q: 0.7,
-		pulse: { hz: [0.8, 2.4], wave: 'triangle', depth: 0.35 },
-		startS: 1.6,
-		dieS: 2.8,
-		gain: [0.222, 0.304]
-	},
-	/** Current in a cable about to go: a hard electric buzz chopped fast, on and off like a switch. */
-	wire: {
-		hz: [120, 200],
-		partials: [
-			{ wave: 'square', ratio: 1, level: 0.4 },
-			{ wave: 'sawtooth', ratio: 3, cents: 6, level: 0.45 },
-			{ wave: 'sine', ratio: 1, level: 0.1 }
-		],
-		cutoff: [1900, 4500],
-		q: 2.5,
-		pulse: { hz: [11, 27], wave: 'sawtooth', depth: 0.7 },
-		buzz: { ratio: 0.71, bend: [0.5, 1.1] },
-		startS: 0.3,
-		dieS: 1.3,
-		gain: [0.361, 0.492]
-	}
-} as const satisfies Record<string, Hum>;
-export type HumName = keyof typeof HUMS;
+/**
+ * Live wire (David's pick, #2904 C): current in a cable about to go, a hard
+ * electric buzz chopped fast, on and off like a switch.
+ */
+export const LIVE_WIRE: Hum = {
+	hz: [120, 200],
+	partials: [
+		{ wave: 'square', ratio: 1, level: 0.4 },
+		{ wave: 'sawtooth', ratio: 3, cents: 6, level: 0.45 },
+		{ wave: 'sine', ratio: 1, level: 0.1 }
+	],
+	cutoff: [1900, 4500],
+	q: 2.5,
+	pulse: { hz: [11, 27], wave: 'sawtooth', depth: 0.7 },
+	buzz: { ratio: 0.71, bend: [0.5, 1.1] },
+	startS: 0.3,
+	dieS: 1.3,
+	gain: [0.361, 0.492]
+};
 
 export const HUM = {
 	/**
-	 * Where every hum lands at the ear, LUFS, standing still and at the top, so
-	 * none is picked for being louder: 7 LU over a car's idle. ...and the most of
-	 * the hum that says you are being noticed, on foot: just over the desert's wind.
+	 * Where it lands at the ear, LUFS, standing still and at the top: 7 LU over
+	 * a car's idle. ...and the most of the hum that says you are being noticed, on
+	 * foot: just over the desert's wind.
 	 */
 	lufs: { still: -20, top: -17, noticed: -32 },
 	/** Flooring it, on top of the top: this much more note and pulse. */
@@ -122,12 +88,6 @@ export const HUM = {
 	/** Seconds the noticed hum takes to come in, and to go. */
 	noticeS: { in: 1.2, out: 2 }
 } as const;
-
-/** `?cyclonehum=throb|glass|wire`: `view`. Null, the default, is the cars' engine (core/audio/drive). */
-export function pickCycloneHum(search: string): HumName | null {
-	const raw = new URLSearchParams(search).get('cyclonehum')?.trim().toLowerCase();
-	return raw && Object.hasOwn(HUMS, raw) ? (raw as HumName) : null;
-}
 
 /** `?noticedhum=off` (or 0, false): `view`. No hum on foot while you are being noticed; the engine keeps its own. */
 export function pickNoticedHum(search: string): boolean {
@@ -195,26 +155,21 @@ export const STOPPED: Spool = { up: 0, was: 'off' };
 export const failStart = (s: Spool): Spool => (s.up > 0 ? s : { ...s, failing: 'up' });
 
 /** The spool `dt` seconds on. One dying goes on dying at its own pace after its rider has got off. */
-export function stepSpool(
-	s: Spool,
-	engine: EngineHeard['engine'],
-	dt: number,
-	hum: Pick<Hum, 'startS' | 'dieS'>
-): Spool {
-	if (engine === 'on') return { up: Math.min(1, s.up + dt / hum.startS), was: 'on' };
+export function stepSpool(s: Spool, engine: EngineHeard['engine'], dt: number): Spool {
+	if (engine === 'on') return { up: Math.min(1, s.up + dt / LIVE_WIRE.startS), was: 'on' };
 	const { to, upS, downS } = HUM.fail;
 	if (s.failing === 'up') {
 		const up = Math.min(to, s.up + (dt * to) / upS);
 		return { ...s, up, failing: up < to ? 'up' : 'down' };
 	}
 	const was = engine === 'off' && s.was === 'dying' ? 'dying' : engine;
-	const overS = s.failing ? downS / to : was === 'dying' ? hum.dieS : HUM.stopS;
+	const overS = s.failing ? downS / to : was === 'dying' ? LIVE_WIRE.dieS : HUM.stopS;
 	const up = Math.max(0, s.up - dt / overS);
 	if (up === 0) return { up, was: engine };
 	return s.failing ? { ...s, up } : { up, was };
 }
 
-/** What each part of a hum is set to. */
+/** What each part of the hum is set to. */
 export interface HumMix {
 	readonly hz: number;
 	readonly cutoff: number;
@@ -227,7 +182,8 @@ export interface HumMix {
 }
 
 /** The hum at a speed, `up` far up: coming up it climbs to its note, dying it slows, sinks and falters. */
-export function humMix(hum: Hum, heard: Pick<EngineHeard, 'speed' | 'boost'>, up: number): HumMix {
+export function humMix(heard: Pick<EngineHeard, 'speed' | 'boost'>, up: number): HumMix {
+	const hum = LIVE_WIRE;
 	const at = ([still, top]: Climb) => still + (top - still) * heard.speed;
 	const red = 1 + HUM.boost * heard.boost;
 	const wound = HUM.low + (1 - HUM.low) * up;
@@ -237,8 +193,8 @@ export function humMix(hum: Hum, heard: Pick<EngineHeard, 'speed' | 'boost'>, up
 		cutoff: at(hum.cutoff) * red * wound,
 		pulseHz: at(hum.pulse.hz) * red * wound,
 		pulseDepth: hum.pulse.depth + (1 - hum.pulse.depth) * (1 - up),
-		buzzHz: hz * (hum.buzz?.ratio ?? 0),
-		bendHz: hz * (hum.buzz ? at(hum.buzz.bend) : 0),
+		buzzHz: hz * hum.buzz.ratio,
+		bendHz: hz * at(hum.buzz.bend),
 		gain: at(hum.gain) * Math.sqrt(up)
 	};
 }
