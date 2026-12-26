@@ -44,7 +44,7 @@ describe('one Invid on its rounds (#3228)', () => {
 			expect(visits.filter((v) => v.patch === k).length, `patch ${k}`).toBeGreaterThan(1);
 		// It still walks the rest of the town between.
 		const { been } = steps.at(-1)![0]!.mind;
-		expect(been.filter((ms) => ms > 0).length).toBeGreaterThan(12);
+		expect(been.filter((ms) => ms > 0).length).toBeGreaterThan(8);
 	});
 
 	it('stays about eight seconds, bent over it and facing it', () => {
@@ -167,7 +167,7 @@ describe('several about (#3228)', () => {
 	});
 	let steps: (readonly Scout[])[];
 	beforeAll(() => {
-		steps = play(pack(), 150_000, STAND).map((s) => s.run.scouts!);
+		steps = play(pack(), 240_000, STAND).map((s) => s.run.scouts!);
 	}, 60_000);
 
 	it('never stand two at one patch, and none is left out', () => {

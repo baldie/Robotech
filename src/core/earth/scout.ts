@@ -14,7 +14,9 @@
  * - **What it cares about,** the first of these there is: a quarry close by; a cell
  *   cracked open (#2900); a quarry further off; where it
  *   lost it, then the places near there it has not looked in yet
- *   (guide/search); the place on its rounds it has left the longest.
+ *   (guide/search); the place on its rounds it has left the longest, a Flower of
+ *   Life (#3228) mattering more than any other. It bends over one with its eyes on
+ *   the plant, and leaves it be while another is seeing to it.
  * - **What it can do.** Walk anywhere on the ground, round what stands there
  *   (./openGround), and swipe with a claw at what is in reach.
  *
@@ -118,7 +120,7 @@ export const SCOUT = {
 	 * only looks about, for `bareMs`. Bent over it, its eyes are on the plant: this
 	 * far either side (degrees), and nothing behind it however near.
 	 */
-	tend: { care: 5, off: 2.5, ms: 8000, bareMs: 3000, cone: 32 },
+	tend: { care: 3.5, off: 2.5, ms: 8000, bareMs: 3000, cone: 32 },
 	/** It starts at a place on its rounds about this far from where the quarry starts, out of sight of it (m). */
 	startOff: 170
 } as const;
@@ -146,6 +148,8 @@ const ROUNDS = { metresASecond: 5, most: 1200, first: 240 } as const;
 
 /** Its eyes: guide/alert's tuning with its senses. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SCOUT, lookMs: 0 };
+/** ...bent over a plant of its own (#3228). */
+const EYES_DOWN: AlertTuning = { ...EYES, cone: SCOUT.tend.cone, near: 0 };
 
 /** Its claw going up, coming down, or on its way back. */
 export interface Claw {
@@ -372,13 +376,16 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 	}
 	// ...and one round each Flower of Life (#3227), looking out from it: whoever tore it is not far off.
 	const { round, off } = PLACES.plant;
-	const plants = (layout.flowers ?? []).flatMap((p) =>
+	const flowers = layout.flowers ?? [];
+	const plants = flowers.flatMap((p) =>
 		Array.from({ length: round }, (_, k) => {
 			const a = ((k + p.seed) / round) * 2 * Math.PI;
 			const [dx, dz] = [Math.sin(a) * off, Math.cos(a) * off];
 			return ahead(p.x + dx, p.z + dz, dx, dz);
 		})
 	);
+	// Each is a place on its rounds as well (#3228). Last, so the others are left up to as long as they ever were.
+	flowers.forEach(({ x, z }, plant) => rounds.push({ x, z, look: { x, z }, plant }));
 	return { rounds: rounds.filter(stands), hiding: [...hiding, ...plants.filter(stands)] };
 }
 
@@ -426,7 +433,7 @@ export function scoutAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Sco
 
 /** The Scouts a town starts with: one, on its rounds, a good way from `from` and out of sight of it. */
 export function startScouts(w: ScoutWorld, from: Vec3): Scout[] {
-	const { rounds } = w.places;
+	const rounds = w.places.rounds.filter((p) => p.plant === undefined);
 	const eye = { ...from, y: from.y + SCOUT.eye };
 	const hidden = rounds.filter((p) => !clearLine(w.sight, eye, { x: p.x, y: SCOUT.eye, z: p.z }));
 	const off = (p: Spot) => Math.abs(apart(p, from) - SCOUT.startOff);
@@ -434,7 +441,7 @@ export function startScouts(w: ScoutWorld, from: Vec3): Scout[] {
 	return at ? [scoutAt(w, at, toward(at, at.look))] : [];
 }
 
-/** The place on its rounds most worth going to: left the longest, less the walk there. */
+/** The place on its rounds most worth going to: left the longest, a plant of its own counting for more (#3228), less the walk there. */
 function longestLeft(
 	rounds: readonly Place[],
 	been: readonly number[],
@@ -445,7 +452,8 @@ function longestLeft(
 	let most = -Infinity;
 	rounds.forEach((p, k) => {
 		const left = Math.min((ms - been[k]!) / 1000, ROUNDS.most);
-		const worth = left - apart(p, from) / ROUNDS.metresASecond;
+		const worth =
+			left * (p.plant === undefined ? 1 : SCOUT.tend.care) - apart(p, from) / ROUNDS.metresASecond;
 		if (worth > most) {
 			most = worth;
 			best = k;
@@ -539,6 +547,7 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * which buildings are down: it walks over those. `pulses` is all the
  * protoculture at work this step, whoever's: what is in its reach, it feels.
  * `taken` are the places the others are looking in (#2906): it looks elsewhere.
+ * `plants` is what it knows of its own plants (#3228).
  */
 export function stepScout(
 	was: Scout,
@@ -548,7 +557,7 @@ export function stepScout(
 	fallen?: (building: number) => boolean,
 	pulses: readonly Pulse[] = [],
 	taken: readonly number[] = [],
-	_plants: Plants = NO_PLANTS
+	plants: Plants = NO_PLANTS
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was))
@@ -573,10 +582,15 @@ export function stepScout(
 		upright(was.heading),
 		{ ...(quarry ?? NOBODY), ...(pulse ? { noise: [pulse] } : {}) },
 		dtMs,
-		EYES
+		was.mind.tends ? EYES_DOWN : EYES
 	);
 	let { alert } = looked;
-	let mind: ScoutMind = { ...was.mind, ms: was.mind.ms + dtMs, thinkMs: was.mind.thinkMs - dtMs };
+	let mind: ScoutMind = {
+		...untending(was.mind),
+		ms: was.mind.ms + dtMs,
+		thinkMs: was.mind.thinkMs - dtMs
+	};
+	if (plants.minded.length) mind = minding(w.places.rounds, mind, plants.minded, here);
 	const has = alert.state === 'spotted' && alert.sees;
 	const lastFelt = mind.felt;
 	const felt = feltStep(lastFelt, engine, dtMs);
@@ -619,11 +633,20 @@ export function stepScout(
 		return { at: round ?? here, look: round?.look ?? null };
 	};
 	let goal = goalOf(mind);
+	/** The plant of its own it is on its rounds to, or at (#3228). */
+	const plantOf = (m: ScoutMind) =>
+		alert.state === 'unaware' && !glimpsed ? w.places.rounds[m.next]?.plant : undefined;
+	const plant = plantOf(mind);
+	const { tend } = SCOUT;
 	const arrived =
 		!glimpsed &&
 		(apart(ground.free(goal.at), here) < SCOUT.there ||
-			(atEngine(goal.at) && apart(goal.at, here) < SCOUT.stand + 0.1));
+			(atEngine(goal.at) && apart(goal.at, here) < SCOUT.stand + 0.1) ||
+			// Bent over it, a shove from another in passing does not have it start again.
+			(plant !== undefined && apart(goal.at, here) < tend.off + (was.mind.tends ? 0.6 : 0.1)));
 	mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
+	const bare = plant !== undefined && plants.bare.includes(plant);
+	const dwells = plant === undefined ? SCOUT.dwellMs.rounds : bare ? tend.bareMs : tend.ms;
 
 	// Nothing to search for while it has it, or feels it running.
 	if (alert.state === 'spotted' || engine) {
@@ -663,7 +686,7 @@ export function stepScout(
 			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here);
 			mind = { ...unfelt(unsearched(mind)), fled: null, next, dwellMs: 0, thinkMs: 0 };
 		}
-	} else if (arrived && mind.dwellMs >= SCOUT.dwellMs.rounds) {
+	} else if (arrived && mind.dwellMs >= dwells) {
 		const been = mind.been.map((t, k) => (k === mind.next ? mind.ms : t));
 		mind = {
 			...mind,
@@ -675,6 +698,8 @@ export function stepScout(
 	}
 	if (alert.state !== was.alert.state) mind = { ...mind, dwellMs: 0, thinkMs: 0 };
 	goal = goalOf(mind);
+	const atPlant = plantOf(mind) !== undefined;
+	if (atPlant && !bare && mind.dwellMs > 0) mind = { ...mind, tends: true };
 
 	// The way there.
 	if (glimpsed) mind = { ...mind, way: [], thinkMs: 0 };
@@ -690,16 +715,17 @@ export function stepScout(
 	// It never climbs onto its quarry: close enough to reach is close enough.
 	const near = has
 		? apart(here, alert.at!)
-		: !glimpsed && atEngine(goal.at)
+		: atPlant || (!glimpsed && atEngine(goal.at))
 			? apart(here, goal.at)
 			: Infinity;
+	const short = atPlant ? tend.off : SCOUT.stand;
 	const { fled } = mind;
-	const going = near > SCOUT.stand && left > (has ? 0.05 : SCOUT.there * 0.5);
+	const going = near > short && left > (has ? 0.05 : SCOUT.there * 0.5);
 	const facing =
 		going && (near > SCOUT.claw.reach || way.length > 1)
 			? toward(here, to)
 			: goal.look && apart(goal.look, here) > 0.3
-				? toward(here, goal.look) + (has ? 0 : sweeping(mind.dwellMs))
+				? toward(here, goal.look) + (has || mind.tends ? 0 : sweeping(mind.dwellMs))
 				: fled
 					? Math.atan2(fled.x, fled.z) + sweeping(mind.dwellMs)
 					: was.heading + (sweeping(mind.dwellMs) - sweeping(Math.max(0, mind.dwellMs - dtMs)));
@@ -721,7 +747,7 @@ export function stepScout(
 					: alert.state === 'heard'
 						? search
 						: rounds;
-	const room = near < Infinity ? Math.max(0, near - SCOUT.stand) : left;
+	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
 		has && fled ? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading)) : 0;
@@ -802,6 +828,51 @@ export function scoutsApart(
 		const spot = ground.out({ x: s.position.x + x * f, z: s.position.z + z * f });
 		return { ...s, position: { ...spot, y: s.position.y } };
 	});
+}
+
+/**
+ * `mind` with the plants others are `minded` with as good as seen to by itself (#3228):
+ * it has no call to go to one, and if it was on its way it goes elsewhere.
+ */
+function minding(
+	rounds: readonly Place[],
+	mind: ScoutMind,
+	minded: readonly number[],
+	here: Spot
+): ScoutMind {
+	const seen = (k: number) => minded.includes(rounds[k]?.plant ?? -1);
+	const been = mind.been.map((t, k) => (seen(k) ? mind.ms : t));
+	return seen(mind.next)
+		? { ...mind, been, next: longestLeft(rounds, been, mind.ms, here), dwellMs: 0, thinkMs: 0 }
+		: { ...mind, been };
+}
+
+/**
+ * The plants of `places` that others of `scouts` are seeing to, as number `k` has
+ * it (#3228): each one another is at or on its way to, unless it is nearer to it itself.
+ */
+export function mindedBy(scouts: readonly Scout[], k: number, places: ScoutPlaces): number[] {
+	const bound = (s: Scout) =>
+		scoutUp(s) && s.alert.state === 'unaware' ? places.rounds[s.mind.next] : undefined;
+	const me = scouts[k]!;
+	const mine = bound(me);
+	return scouts.flatMap((s, i) => {
+		const p = i === k ? undefined : bound(s);
+		if (p?.plant === undefined) return [];
+		if (p !== mine) return [p.plant];
+		const by = apart(s.position, p) - apart(me.position, p);
+		// One bent over it already stays; else the nearer goes, and of two as near, the first.
+		const theirs = !!s.mind.tends || (!me.mind.tends && (by < 0 || (by === 0 && i < k)));
+		return theirs ? [p.plant] : [];
+	});
+}
+
+/** `mind` with its eyes up off the plant. */
+function untending(mind: ScoutMind): ScoutMind {
+	if (!mind.tends) return mind;
+	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = { ...mind };
+	delete out.tends;
+	return out;
 }
 
 /** `mind` with its search over, whatever it had looked in forgotten. */

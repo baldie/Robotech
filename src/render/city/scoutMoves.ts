@@ -7,8 +7,8 @@ import { clawLift, SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { BodyMove, LegTurns, ScoutLegs } from './scoutLegs';
 import type { ScoutModel } from './scoutModel';
 
-/** What it is at: on its rounds, stopped short at something, looking for it, or after you. */
-export const MOODS = ['rounds', 'notice', 'search', 'chase'] as const;
+/** What it is at: on its rounds, stopped short at something, looking for it, after you, or bent over a Flower of Life (#3228). */
+export const MOODS = ['rounds', 'notice', 'search', 'chase', 'tend'] as const;
 export type Mood = (typeof MOODS)[number];
 
 /** Its mood, by what it knows (core/earth/scout `stepScout`, where the same things stop it and send it). */
@@ -18,7 +18,8 @@ export function moodOf({ alert, mind }: Scout): Mood {
 	const engine = mind.felt?.quietMs === 0 ? mind.felt : null;
 	if (engine ? alert.state === 'heard' && engine.ms < SCOUT.startle.ms : alert.sees)
 		return 'notice';
-	return alert.state === 'heard' ? 'search' : 'rounds';
+	if (alert.state === 'heard') return 'search';
+	return mind.tends ? 'tend' : 'rounds';
 }
 
 /**
@@ -113,8 +114,25 @@ const CARRIAGE: Record<Mood, Carriage> = {
 		sweep: 0,
 		lit: 1,
 		dim: 1
+	},
+	// Bowed right down over the plant, both claws in among its vines, the eye soft and on it (#3228).
+	tend: {
+		up: -0.2,
+		back: -0.15,
+		pitch: 0.28,
+		ahead: -0.38,
+		raise: 0.1,
+		over: 0.4,
+		swing: 1.1,
+		open: 0.72,
+		thumb: -0.2,
+		sweep: 0.08,
+		lit: 0.75,
+		dim: 0.6
 	}
 };
+/** Its claws at work among the vines: how far they open and shut (radians), and how often (ms). */
+const WORK = { by: 0.07, everyMs: 2600 } as const;
 /** The arm that strikes: up where it can be seen coming, then down on what is in front. */
 const RAISED: Arm = {
 	ahead: -0.3,
@@ -147,7 +165,7 @@ export interface Motion {
 
 /** `s` as it is, with nothing to come out of. One already down when first seen is long gone. */
 export function settledOn(s: Scout): Motion {
-	const mood = { rounds: 0, notice: 0, search: 0, chase: 0 };
+	const mood = { rounds: 0, notice: 0, search: 0, chase: 0, tend: 0 };
 	mood[moodOf(s)] = 1;
 	return {
 		mood,
@@ -158,8 +176,8 @@ export function settledOn(s: Scout): Motion {
 	};
 }
 
-/** How soon it takes on a mood, gets over a hit, and gets into its stride, ms. */
-const EASE = { mood: 110, hit: 160, stride: 90 } as const;
+/** How soon it takes on a mood, bows over a plant, gets over a hit, and gets into its stride, ms. */
+const EASE = { mood: 110, tend: 340, hit: 160, stride: 90 } as const;
 /** Down: how long it takes to fall, then lies, then sinks into the ground, ms. */
 export const FALL = { dropMs: 650, lieMs: 6000, goneMs: 8000 } as const;
 
@@ -180,7 +198,9 @@ export function followScout(m: Motion, s: Scout, ms: number): void {
 	}
 	const by = (tau: number) => 1 - Math.exp(-ms / tau);
 	const now = moodOf(s);
-	for (const mood of MOODS) m.mood[mood] += ((mood === now ? 1 : 0) - m.mood[mood]) * by(EASE.mood);
+	for (const mood of MOODS)
+		m.mood[mood] +=
+			((mood === now ? 1 : 0) - m.mood[mood]) * by(now === 'tend' ? EASE.tend : EASE.mood);
 	m.health += (s.health.left - m.health) * by(EASE.hit);
 	m.run += (Math.min(1, s.speed / SCOUT.speed.chase) - m.run) * by(EASE.stride);
 	m.pivot += (Math.min(1, Math.abs(turned(s)) / FLAT_OUT) - m.pivot) * by(EASE.stride);
@@ -317,12 +337,14 @@ export function moveScout(
 		const strikes = strikesWith(s) === leg;
 		const swing = 0.12 * sway * (leg === 'L' ? 1 : -1);
 		const free = Math.max(0, 1 - lift - out);
+		// One claw, then the other.
+		const work = WORK.by * m.mood.tend * Math.sin((s.mind.ms / WORK.everyMs + late / 2) * TURN);
 		const arm = (key: keyof Arm, add = 0) => {
 			const blow = strikes ? RAISED[key] * lift + STRUCK[key] * out : GUARD[key] * (lift + out);
 			return mix((held(key) + add) * free + blow, FALLEN[key], fall);
 		};
 		model.turn(`Arm.${leg}`, arm('over'), arm('ahead', swing), arm('raise'));
-		model.turn(`Claw.${leg}`, 0, arm('open', 0.45 * flinch), -arm('swing', 0.6 * flinch));
+		model.turn(`Claw.${leg}`, 0, arm('open', 0.45 * flinch + work), -arm('swing', 0.6 * flinch));
 		model.turn(`Thumb.${leg}`, arm('thumb', -0.5 * flinch));
 	}
 	return true;

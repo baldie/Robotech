@@ -13,6 +13,7 @@ import { facesPlace, handNow, heldBy, type Run, type RunRules, type RunStep } fr
 import type { Cells } from './cells';
 import type { Pulse } from './feel';
 import { crying, grown, PATCH, ripeFlowers, type FlowerTuning, type Patch } from './flowers';
+import { mindedBy, NO_PLANTS, type Plants, type Scout } from './scout';
 
 /** The flowers' rules, on Earth alone. */
 export interface FlowerRules {
@@ -139,6 +140,17 @@ function tornPulses(run: Run, rules: RunRules): Pulse[] {
 		}));
 }
 
+/** What Scout `k` of `scouts` knows of the plants (#3228): which are bare, and which another is seeing to. */
+function plantsNow(run: Run, rules: RunRules, scouts: readonly Scout[], k: number): Plants {
+	const kit = rules.flowers;
+	if (!kit || !rules.scouts) return NO_PLANTS;
+	const back = (i: number) => grown(run.flowers, i, run.clock, kit.tuning);
+	return {
+		bare: kit.at.flatMap((_, i) => (back(i) < 1 ? [i] : [])),
+		minded: mindedBy(scouts, k, rules.scouts.world.places)
+	};
+}
+
 /** What `RunRules.flowers` brings with it, for `stepRun` and the page. */
 export const FLOWER_CODE = {
 	ripeFlowers,
@@ -146,5 +158,6 @@ export const FLOWER_CODE = {
 	pullHold,
 	holdPull,
 	tear,
-	tornPulses
+	tornPulses,
+	plantsNow
 } as const;

@@ -259,7 +259,7 @@ describe('an Invid Scout’s body (#2909)', () => {
 	it('goes low over a Flower of Life, its claws down and out ahead among the vines (#3228)', () => {
 		pose('rounds', 0);
 		const [body, claw] = [at('Body'), at('Claw.L')];
-		pose('tend' as BodyState, 0);
+		pose('tend', 0);
 		expect(at('Body').y).toBeLessThan(body.y - 0.06);
 		expect(lowestOf(model, 'Claw.L')).toBeLessThan(0.75);
 		expect(at('Claw.L').z).toBeGreaterThan(claw.z);

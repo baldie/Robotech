@@ -5950,7 +5950,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
 		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
-		const out = stepScout(s, lost ? null : quarry, world, STEP_MS, fallen, pulses, taken);
+		const plants = rules.flowers?.code.plantsNow(run, rules, now, k);
+		const out = stepScout(s, lost ? null : quarry, world, STEP_MS, fallen, pulses, taken, plants);
 		now[k] = out.scout;
 		return out;
 	});
