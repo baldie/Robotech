@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stepGuardian } from '../../core/guardian/guardian';
 import { gunAim } from '../../core/guardian/view';
-import { createMpClient } from '../../core/net/mp/client';
+import { createMpClient, TOKEN_STORAGE_KEY } from '../../core/net/mp/client';
 import { createManualClock } from '../../core/net/mp/clock';
 import { createRoomHost } from '../../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
@@ -78,7 +78,10 @@ class FakeSocket {
 	addEventListener(type: string, l: (e: unknown) => void) {
 		this.listeners.set(type, [...(this.listeners.get(type) ?? []), l]);
 	}
-	send() {}
+	sent: { kind: string; token?: string }[] = [];
+	send(text: string) {
+		this.sent.push(JSON.parse(text));
+	}
 	close() {}
 	emit(type: string, data?: unknown) {
 		for (const l of this.listeners.get(type) ?? []) l({ data: JSON.stringify(data) });
@@ -105,6 +108,11 @@ describe('the Join click shows the loading at once (#2876)', () => {
 		vi.stubGlobal('WebSocket', FakeSocket);
 		vi.stubGlobal('requestIdleCallback', undefined);
 		vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ worlds: [WORLD] }) }));
+		await openTitle();
+	});
+	/** The title mounted, with the join window open on the world. */
+	const openTitle = async () => {
+		body.children = [];
 		mountTitleJoin({
 			serverUrl: 'ws://localhost:1',
 			introRoot: intro as never,
@@ -117,7 +125,7 @@ describe('the Join click shows the loading at once (#2876)', () => {
 		await vi.advanceTimersByTimeAsync(10);
 		expect(body.children[0]!.open).toBe(true);
 		FakeSocket.made = [];
-	});
+	};
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
@@ -145,6 +153,28 @@ describe('the Join click shows the loading at once (#2876)', () => {
 		});
 		expect(joins).toHaveLength(1);
 		expect(said).toEqual([true]);
+	});
+
+	it('a page seated again rejoins with its new token, not the first one (#3217)', async () => {
+		const kept = new Map<string, string>();
+		vi.stubGlobal('sessionStorage', {
+			getItem: (k: string) => kept.get(k) ?? null,
+			setItem: (k: string, v: string) => void kept.set(k, v)
+		});
+		const welcome = { kind: 'welcome', v: 1, tick: 0, roster: [], seed: 5 };
+		press('Join');
+		socket().emit('open');
+		socket().emit('message', { ...welcome, you: 1, token: 'first-seat' });
+		expect(kept.get(TOKEN_STORAGE_KEY)).toBe('first-seat');
+		// Freed for idling, then seated afresh on the same socket.
+		socket().emit('message', { ...welcome, you: 2, token: 'second-seat' });
+		expect(joins).toHaveLength(1);
+		expect(kept.get(TOKEN_STORAGE_KEY)).toBe('second-seat');
+		// The connection drops and the page reloads.
+		await openTitle();
+		press('Join');
+		socket().emit('open');
+		expect(socket().sent.find((m) => m.kind === 'hello')?.token).toBe('second-seat');
 	});
 
 	it.each(['full', 'version'])('a join refused as %s takes it down', async (why) => {

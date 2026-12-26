@@ -365,10 +365,11 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			...(wanted ? { colour: wanted } : {}),
 			...(savedToken ? { token: savedToken } : {}),
 			welcomed(seed) {
+				// Every welcome, not just the first: a page seated again after idling out has a new token (#3217).
+				if (client.token) saveSessionToken(globalThis.sessionStorage, client.token);
 				if (settled) return;
 				settled = true;
 				clearTimeout(wakeTimer);
-				if (client.token) saveSessionToken(globalThis.sessionStorage, client.token);
 				const me = client.roster.find((r) => r.id === client.you);
 				const notice = me ? colourNotice(wanted, me.colour) : null;
 				if (notice) statusEl.textContent = notice;
