@@ -122,14 +122,14 @@
 		"id": "invid-enforcer",
 		"variant": "picked",
 		"source": "assets/source/invid-enforcer/enforcer.glb",
-		"sourceHash": "5bd4dce1bf6cda1c",
+		"sourceHash": "d39ce595336b9947",
 		"outputs": [
 			"enforcer.glb",
 			"license.txt"
 		],
-		"bytes": 596060,
-		"sourceTriangles": 25962,
-		"triangles": 25962,
+		"bytes": 611320,
+		"sourceTriangles": 25964,
+		"triangles": 25964,
 		"primitives": 6,
 		"images": 1,
 		"settings": {

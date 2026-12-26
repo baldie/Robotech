@@ -208,7 +208,7 @@ export function poseAt(act: EnforcerAct, k: number): EnforcerPose {
 			const flash = k < fired ? 0 : 1 - step(k, fired + 0.02, fired + 0.1);
 			const port = (n: number) =>
 				k < fired
-					? step(k, 0.22 + 0.11 * n, 0.28 + 0.11 * n) * mix(0.6, 1, step(k, 0.52, fired))
+					? step(k, 0.22 + 0.11 * n, 0.28 + 0.11 * n) * mix(0.85, 1, step(k, 0.52, fired))
 					: flash;
 			const gun: Aim = [AIM.down * aim - 0.28 * kick, AIM.out * aim];
 			const brace = armMix(EASY, BACK, aim);

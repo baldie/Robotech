@@ -79,10 +79,10 @@ CLAWS = (((.92, 1.99, 1.68), (1.01, 1.8, 1.84)), ((1.33, 1.88, 1.73), (1.11, 1.7
 HAND = (1.13, 1.86, 1.52)
 
 # ---- paint: sRGB ----
-NAVY, NAVY_EDGE, INK = (47, 60, 104), (92, 114, 168), (17, 20, 36)
+NAVY, NAVY_EDGE, INK = (64, 79, 130), (108, 130, 184), (17, 20, 36)
 ICE, ICE_EDGE, CLAW = (172, 206, 220), (222, 240, 246), (146, 184, 204)
 JOINT, HOLLOW = (40, 46, 70), (24, 27, 44)
-RED, SPARK, PINK, AMBER = (255, 40, 30), (255, 150, 120), (255, 120, 196), (255, 206, 70)
+RED, SPARK, PINK, AMBER = (255, 40, 30), (255, 150, 120), (255, 172, 226), (255, 206, 70)
 PAINT = {'arch': NAVY, 'gun': NAVY, 'head': NAVY, 'keel': ICE, 'hip': ICE, 'arm': NAVY, 'fore': NAVY, 'thigh': NAVY, 'shin': NAVY,
 	'toe': ICE, 'side1': ICE, 'side2': ICE, 'heel': ICE, 'axle': JOINT, 'claw1': CLAW, 'claw2': CLAW, 'claw3': CLAW,
 	'eye': RED, 'port1': PINK, 'port2': PINK, 'port3': PINK, 'chin': AMBER}
@@ -251,7 +251,7 @@ def cap_of(middle, r, way, least):
 
 
 for i, port in enumerate(PORTS):
-	fine['port%d' % (i + 1)] = cap_of(port, PORT_R + .006, MOUTH_WAY, .15)
+	fine['port%d' % (i + 1)] = cap_of(port, PORT_R + .014, MOUTH_WAY, .15)
 fine['chin'] = cap_of(CHIN, CHIN_R + .003, (0, -.3, 1), 0)
 fine.update(raw)
 del raw
