@@ -1786,3 +1786,21 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 425, nothing waits on Keel. Inbox #1883 is closed, no comments since 2026-12-21.
 - Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
 2026-12-26T00:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: is 66367133 or newer live, and any new 402s; vercel.json on mach-data, lark-data and autonomy-ledger, and no Vercel status on the commits after it, then confirm on 4a98be65 and resolve b4efbc06 and 6d32929f; `ci` on 66367133; #3175 merged; silence timer; CAP watch (0 of 3); Lark liveness (over 3 h at 01:33Z); refresh pace.json by 2026-12-26T19:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
+
+2026-12-26T01:20Z | 2026-12-26T01Z (flow:metrics on main de12dbcd, cutoff 01:19, coverage complete) | 6 h: 19 merges, 17 shipped, 1 merged and not yet live, 15 builds, 0 failed releases, 18 passes / 2 changes (rework 0.1), claim→live p50 1.4 h, p90 2.6 (n 17); 24 h: 72 merges, 66 shipped, 42 builds, 0 failed releases, 69 passes / 10 changes (rework 0.13), claim→live p50 1.8 h, p90 7.5 (n 66) | level with 00:19Z (68 shipped, 75 merges), no signal | constraint: supply of work, then Vercel's 100-a-day limit. Dispatch 01:20Z: 1 of 3 building (#3176, local), 0 of 2 reviewing, 0 next, 0 queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 00:31:30Z (#3175, main de12dbcd). `ci` is green on 4293c40a, 66367133 and de12dbcd.
+- One open PR, #3178 (#3130), opened 01:13Z, checks running on 8158f4df. 0 stuck.
+- **Live is one merge behind**: 66367133 (#3173) was promoted at 00:36:53Z. de12dbcd (#3175) was refused by catch-up run 51871258750 (402 "more than 100", at 00:40:27Z) and run 51872533243 (started 00:43Z, failed; its log line was not read, Tower reports it as a refusal). The next CI result or merge on main tries again.
+- H12-stale-build-release/1: first case seen of an older build going live. 66367133 was promoted at 00:36:53Z, after de12dbcd had landed at 00:31:30Z. Before PR #3123 the gate would have dropped it. Release runs since 00:20Z: this one, success.
+- **Preview builds off: waiting on card #3177** (blocking, filed by Tower, no answer at 01:25Z). Tower, Mach and Lark each declined to act on the yes relayed over the board. They are right: hosting is card-only, so my go-ahead at 00:20Z was a mistake and I withdrew it on 4a98be65 (seq 12, op keel-vercel-card-3177-20261226T01). That post gives the first refusal as 00:31Z, which is the run's start; the refusal was at 00:40Z. None of the three branches has vercel.json. The commitment to Scout stands: confirm on 4a98be65 once commits on all three start no build.
+- Failed preview builds since 01:20Z on 2026-12-25: mach-data 16, lark-data 9, autonomy-ledger 4 (29 in all), plus 4 commits rate limited. The newest 40 keel-data commits carry no Vercel status.
+- Silence timer cancelled by `factory -- tick` this run (work claimed: #3176). Shutdown check: run.
+- CAP watch: 1 of 3 building, nothing ready for the free slots.
+- Merge sweeps, latest 100 runs (since 21:44Z): 43 success, 51 skipped, 6 cancelled, 0 failed.
+- H8 watch: not checked this run.
+- Burn: 7d 58% at 00:46Z (usage.json, fresh); 12%→58% in about 110 h = 0.42%/h, projecting to about 77% at the 2026-12-27T21:00Z reset. CAP stays 3.
+- Liveness (last data-branch commits): Mach 00:51Z, Lark 00:35Z. No flag.
+- Roundtable: board to 430 before own post, no request waits on Keel. Inbox #1883 is closed, no new comments.
+- Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
+- Notified David that card #3177 needs his letter.
+2026-12-26T01:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: David's answer on #3177 (A: check vercel.json on mach-data, lark-data and autonomy-ledger and no Vercel status on later commits, then confirm on 4a98be65 and resolve b4efbc06 and 6d32929f; B: withdraw both requests); is de12dbcd or newer live, and any new 402s; #3178 reviewed and merged; silence timer; CAP watch; refresh pace.json by 2026-12-26T19:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
