@@ -24,15 +24,19 @@ export function moodOf({ alert, mind }: Scout): Mood {
 /**
  * How it holds an arm, radians from how the model stands: a crab's pincers, the
  * elbow high and out, the claw slanting in (#3176). Either arm: its turns mirror.
+ * The upper arm lies close under the shell, so it rises only as it rolls over (#3226).
  */
 interface Arm {
-	/** Swung ahead (below 0), and raised at the shoulder. */
+	/** Swung ahead (below 0), raised at the shoulder, and rolled over forwards. */
 	readonly ahead: number;
 	readonly raise: number;
-	/** The claw: tipped up and out ahead (below 0), rolled about its length, and its tip swung in (below 0). */
-	readonly claw: number;
-	readonly roll: number;
-	readonly tip: number;
+	readonly over: number;
+	/**
+	 * The claw swung ahead and up about its pad (above 0), so the pad stays outside and
+	 * the thumb inside however high it goes; then opened, its tip out from the other's.
+	 */
+	readonly swing: number;
+	readonly open: number;
 	/** The thumb, opened (below 0). */
 	readonly thumb: number;
 }
@@ -40,8 +44,8 @@ interface Arm {
 /** How it carries itself in a mood. Radians and metres, from how the model stands. */
 interface Carriage extends Arm {
 	readonly up: number;
-	/** Its body over its feet: ahead of where it stands, or sat back (below 0). */
-	readonly over: number;
+	/** Its body over its feet: sat back from where it stands. */
+	readonly back: number;
 	readonly pitch: number;
 	/** The eye: how far it sweeps either side, and its light at the middle and the ends of that. */
 	readonly sweep: number;
@@ -53,13 +57,13 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	// Easy, claws folded in before it, the eye idling.
 	rounds: {
 		up: 0.04,
-		over: 0,
+		back: 0,
 		pitch: 0,
-		ahead: -0.16,
-		raise: 0.32,
-		claw: -0.3,
-		roll: 0,
-		tip: -0.12,
+		ahead: -0.2,
+		raise: 0.3,
+		over: 0.3,
+		swing: 0.6,
+		open: 0.45,
 		thumb: 0,
 		sweep: 0.3,
 		lit: 0.6,
@@ -68,13 +72,13 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	// Reared up, its pincers high and wide open, dead still, the eye full on what it noticed.
 	notice: {
 		up: 0.1,
-		over: -0.22,
-		pitch: -0.36,
-		ahead: -0.1,
+		back: 0.18,
+		pitch: -0.3,
+		ahead: 0,
 		raise: 0.5,
-		claw: -0.1,
-		roll: 0.35,
-		tip: -0.45,
+		over: 0.4,
+		swing: 1.2,
+		open: 0.5,
 		thumb: -0.4,
 		sweep: 0,
 		lit: 1,
@@ -83,13 +87,13 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	// Down low, nose to the ground, claws in under it, the eye going from side to side.
 	search: {
 		up: -0.06,
-		over: 0,
+		back: 0,
 		pitch: 0.18,
-		ahead: -0.2,
-		raise: 0.5,
-		claw: -0.3,
-		roll: 0.05,
-		tip: -0.55,
+		ahead: -0.3,
+		raise: 0.25,
+		over: 0.4,
+		swing: 0.95,
+		open: 0.66,
 		thumb: -0.15,
 		sweep: 0.6,
 		lit: 1,
@@ -98,13 +102,13 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	// Leant into it, both pincers out ahead and about to close.
 	chase: {
 		up: 0.04,
-		over: 0,
+		back: 0,
 		pitch: 0.12,
-		ahead: -0.25,
+		ahead: -0.35,
 		raise: 0.3,
-		claw: -0.6,
-		roll: 0.1,
-		tip: -0.5,
+		over: 0.3,
+		swing: 0.95,
+		open: 0.65,
 		thumb: -0.5,
 		sweep: 0,
 		lit: 1,
@@ -112,19 +116,19 @@ const CARRIAGE: Record<Mood, Carriage> = {
 	}
 };
 /** The arm that strikes: up where it can be seen coming, then down on what is in front. */
-const RAISED: Arm = { ahead: -0.35, raise: 0.9, claw: -1.45, roll: 0, tip: -0.2, thumb: -0.8 };
-const STRUCK: Arm = { ahead: -0.6, raise: 0.25, claw: -0.8, roll: 0.04, tip: -0.25, thumb: 0 };
-/** The other arm the while: held back, out of its way. */
-const GUARD: Arm = { ahead: -0.4, raise: 0.81, claw: -0.8, roll: 0.1, tip: -0.1, thumb: 0 };
-/** Both once it is down: fallen on the ground, a little open. */
-const FALLEN: Arm = {
-	ahead: -0.08,
-	raise: 0.14,
-	claw: -0.63,
-	roll: 0.13,
-	tip: -0.63,
-	thumb: -0.56
+const RAISED: Arm = {
+	ahead: -0.3,
+	raise: 0.45,
+	over: 0.28,
+	swing: 2.1,
+	open: 0,
+	thumb: -0.7
 };
+const STRUCK: Arm = { ahead: -0.38, raise: 0, over: 0.2, swing: 1.15, open: 0.35, thumb: 0 };
+/** The other arm the while: held back, out of its way. */
+const GUARD: Arm = { ahead: -0.2, raise: 0.3, over: 0.4, swing: 1.2, open: 0.7, thumb: 0 };
+/** Both once it is down: fallen on the ground, a little open. */
+const FALLEN: Arm = { ahead: -0.17, raise: 0, over: 0.2, swing: 0.9, open: 0.67, thumb: -0.5 };
 /** One sweep of the eye, side to side and back, ms. */
 const SWEEP_MS = 1800;
 
@@ -183,15 +187,15 @@ export function followScout(m: Motion, s: Scout, ms: number): void {
 }
 
 /** The furthest a foot goes ahead of or behind the middle of its step (m), and how high, walking and flat out. */
-const STEP = { long: 0.55, high: [0.14, 0.2] } as const;
+const STEP = { long: 0.5, high: [0.1, 0.15] } as const;
 /** A foot's way round one stride: down for this share of it, as long as the body takes to pass over it (#3186). */
 export const DOWN = (2 * STEP.long) / (2 * SCOUT.stride);
 /** The middle of a step is this far ahead of where the foot stands (m): the knee stands well behind the hip. */
-const LEAD = 0.12;
+const LEAD = 0.1;
 /** However low it is, a foot clears the ground by this (m). */
 const LEAST = 0.05;
 /** In the air, how far the heel comes up and the toe drops, radians. */
-const TILT = { heel: 0.28, toe: 0.2 } as const;
+const TILT = { heel: 0.1, toe: 0.2 } as const;
 /** Turning on the spot it treads this many times in a full circle, this high (m). */
 const TREAD = { times: 6, high: 0.22 } as const;
 
@@ -233,7 +237,7 @@ export function moveScout(
 	if (m.fallen >= FALL.goneMs) return false;
 	const held = (key: keyof Carriage) =>
 		MOODS.reduce((sum, mood) => sum + CARRIAGE[mood][key] * m.mood[mood], 0);
-	const c = { up: held('up'), over: held('over'), pitch: held('pitch') };
+	const c = { up: held('up'), back: held('back'), pitch: held('pitch') };
 
 	// Its feet, by the ground it has covered: one comes down every `stride`, as it is heard to.
 	const { position: a } = s.before;
@@ -255,14 +259,15 @@ export function moveScout(
 		const lift = Math.max(0, Math.sin(TURN * (tread + side / 2)));
 		const tilt = step.up / STEP.high[1];
 		return {
-			ahead: mix(step.ahead + LEAD * walks, SPRAWL.ahead, fall),
+			ahead: mix(step.ahead + LEAD * walks, SPRAWL.ahead, by(WHEN.ahead)),
 			// ...drawn up off the ground on its way over.
-			up: mix(step.up + TREAD.high * treads * lift, SPRAWL.up, fall) + 0.3 * fall * (1 - fall),
-			out: SPRAWL.out * dropped,
+			up:
+				mix(step.up + TREAD.high * treads * lift, SPRAWL.up, fall) + 0.62 * dropped * (1 - dropped),
+			out: SPRAWL.out * by(WHEN.out),
 			heel: TILT.heel * tilt * up,
 			toe: TILT.toe * tilt * up,
-			turn: SPRAWL.turn * fall * dropped,
-			topple: SPRAWL.topple * fall * dropped
+			turn: SPRAWL.turn * by(WHEN.turn),
+			topple: SPRAWL.topple * by(WHEN.topple)
 		};
 	};
 	/** Lowest with a foot under it, up between. */
@@ -280,15 +285,16 @@ export function moveScout(
 
 	// Down: its legs go, it drops on its belly between them, and its light goes out.
 	const dropped = Math.min(1, m.fallen / FALL.dropMs);
-	const fall = dropped * dropped;
+	const by = (late: number) => dropped ** late;
+	const fall = by(WHEN.body);
 	const sunk = Math.max(0, (m.fallen - FALL.lieMs) / (FALL.goneMs - FALL.lieMs));
 	const up = 1 - fall;
 	const side = strikesWith(s) === 'L' ? 1 : -1;
 
 	const move: BodyMove = {
-		up: (mix(c.up, 0.01, out) + bob - 0.07 * hurt - 0.1 * flinch) * up - BELLY * fall,
-		ahead: (c.over * (1 - out - lift) + 0.02 * out - 0.3 * flinch - 0.08 * lift) * up,
-		pitch: (c.pitch - 0.35 * flinch - 0.12 * lift + 0.14 * out) * up + 0.07 * fall,
+		up: (mix(c.up, 0.05, out) + bob - 0.07 * hurt - 0.1 * flinch) * up - BELLY * fall,
+		ahead: (-c.back * (1 - out - lift) + 0.02 * out - 0.2 * flinch - 0.08 * lift) * up,
+		pitch: (c.pitch - 0.24 * flinch - 0.12 * lift + 0.14 * out) * up + 0.07 * fall,
 		yaw: (0.25 * eye + side * (0.2 * lift - 0.08 * out)) * up,
 		roll: (0.05 * sway + 0.14 * hurt * side) * up
 	};
@@ -311,8 +317,8 @@ export function moveScout(
 			const blow = strikes ? RAISED[key] * lift + STRUCK[key] * out : GUARD[key] * (lift + out);
 			return mix((held(key) + add) * free + blow, FALLEN[key], fall);
 		};
-		model.turn(`Arm.${leg}`, 0, arm('ahead', swing), arm('raise'));
-		model.turn(`Claw.${leg}`, arm('claw', -0.4 * flinch), arm('roll'), arm('tip', -0.2 * flinch));
+		model.turn(`Arm.${leg}`, arm('over'), arm('ahead', swing), arm('raise'));
+		model.turn(`Claw.${leg}`, 0, arm('open', 0.45 * flinch), -arm('swing', 0.6 * flinch));
 		model.turn(`Thumb.${leg}`, arm('thumb', -0.5 * flinch));
 	}
 	return true;
@@ -329,4 +335,9 @@ export function stand(model: ScoutModel, leg: 'L' | 'R', t: LegTurns): void {
 /** How far down its body goes to lie on the ground, m... */
 const BELLY = 0.94;
 /** ...and each leg the while: slid out from under it, turned to its side and fallen over. */
-const SPRAWL = { ahead: -0.56, up: 0.06, out: 0.94, turn: 1.44, topple: 1.43 } as const;
+const SPRAWL = { ahead: -0.71, up: 0.05, out: 0.94, turn: 1.52, topple: 1.39 } as const;
+/**
+ * How late each part of a fall comes, as a power of how far through it is: its legs go out
+ * first, so its knees are from under its shell before that comes down on them (#3226).
+ */
+const WHEN = { out: 0.27, turn: 0.51, ahead: 1.44, topple: 1.18, body: 2.92 } as const;

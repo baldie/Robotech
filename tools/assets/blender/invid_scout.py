@@ -36,15 +36,15 @@ SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 NAME = 'InvidScout'
 # Its height (Canon.md, official).
 HEIGHT = 2.5
-TRIANGLES = 9790
+TRIANGLES = 9770
 
 # ---- the pieces, by their triangles in the file and which side of the plate ----
 # name: (triangles, side of x = 0, share of the budget per area)
 PIECES = {
 	'shell': (121920, 0, 2.0),
-	'body': (150405, 0, 0.9),
+	'body': (150405, 0, 2.1),
 	'eye': (20432, 0, 1.6),
-	'engine': (16246, 0, 0.5),
+	'engine': (16246, 0, 0.8),
 	'arm': (40752, 1, 1.15),
 	'claw': (64892, 1, 1.7),
 	'pad': (10874, 1, 1.5),
@@ -70,6 +70,8 @@ PLUGS = {
 }
 # The round housing the eye sits in: the body's faces this near it are silver, so it is seen in shade.
 HOUSING = 3.7
+# What it is slimmed to by itself, in triangles, so it stays round (#3226).
+HOUSING_TRIANGLES = 440
 # Balls: a corner this near the middle is joint grey, not shell red.
 BALLS = {'arm': ((25.16, -19.23, 27.28), 4.6), 'claw': ((43.72, -14.06, 44.95), 3.6), 'thigh': ((13.56, 6.69, 15.35), 4.05)}
 
@@ -100,19 +102,15 @@ THUMB_SEAT = (43.67, -9.3, 15.0)
 # ---- how it stands: the pose it is bound in (degrees) ----
 POSE = {
 	# Like a crab's (#3176): each elbow high and out past the shell, the claw slanting
-	# down and in from it, its pad out ahead and its thumb facing the other's.
+	# down and in from it, its pad out ahead and to the side, so its thumb points at the other's (#3226).
 	'arm': ((.97, .22, .14), (-.20, -.12, 1)),
-	'claw': ((-.45, -.80, .40), (.69, -.12, .69)),
+	'claw': ((-.40, -.83, .40), (.90, -.15, .42)),
 	# Folded like a Z on flat feet (#3186): the thigh back and down to the knee, the shin
-	# lying forward from it, the toe's tip and the whole heel on the ground. `yaw` and `splay`
-	# turn the thigh out at its ball. The shin's sole and the foot stay level and point out
-	# by `toes`; the knee's pin has the slack for that.
-	'yaw': 12, 'splay': 18, 'toes': 15, 'thigh': -3, 'link': 0, 'shin': -30, 'foot': -4.66,
-	# The shell tips up at the back, about its front edge, and sits this far off the
-	# body (print units), clear of the knees.
-	'tilt': 12, 'lift': 1.7,
+	# lying forward from it, the toe's tip and the whole heel on the ground. The hips let the
+	# thigh turn out by `yaw` but not tip sideways: its top lies flat under the shell (#3226).
+	# The shin and the foot point out by `toes`, the same, so the knee's pins sit true.
+	'yaw': 15, 'toes': 15, 'thigh': -25, 'link': 0, 'shin': -30, 'foot': -4.66,
 }
-SHELL_FRONT = (0, -5.6, 45.47)
 
 RED, DEEP, SALMON, GREY, JOINT, DARK, LENS, SILVER = range(8)
 # sRGB. The first is the shell's cherry red (Canon.md). Salmon claws are David's word
@@ -181,7 +179,8 @@ def arrays(me):
 	return v.reshape(-1, 3).astype('d'), t.reshape(-1, 3)
 
 
-def decimated(v, f, count):
+def decimated(v, f, count, held=None):
+	"""Slimmed to `count` triangles, all of them off the corners `held` does not mark."""
 	if len(f) <= count:
 		return v, f
 	ob = bpy.data.objects.new('dec', mesh_of(v, f))
@@ -189,6 +188,9 @@ def decimated(v, f, count):
 	mod = ob.modifiers.new('d', 'DECIMATE')
 	mod.ratio = count / len(f)
 	mod.use_collapse_triangulate = True
+	if held is not None:
+		ob.vertex_groups.new(name='held').add(np.flatnonzero(held).tolist(), 1, 'REPLACE')
+		mod.vertex_group, mod.invert_vertex_group, mod.vertex_group_factor = 'held', True, 1
 	out = arrays(bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())))
 	bpy.data.objects.remove(ob)
 	return out
@@ -385,14 +387,14 @@ del raw
 # ---- where every piece goes, in the shell's own frame (print units, y up, front +z) ----
 PRINT = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.]])
 body = move(BODY_AT) @ turn('X', BODY_TURN)
-shell = move((0, POSE['lift'], 0)) @ on(turn('X', POSE['tilt']), SHELL_FRONT, SHELL_FRONT)
-place = {'shell': shell, 'body': body, 'eye': body @ fit('eye'), 'engine': shell @ fit('engine')}
+# The shell sits right down on the body, its rim on the body's own flat top (#3226): BODY_AT is that fit.
+place = {'shell': np.eye(4), 'body': body, 'eye': body @ fit('eye'), 'engine': fit('engine')}
 reach = np.array(ELBOW_ARM) - SHOULDER
 place['arm'] = on(aim(reach, (0, -1, 0), *POSE['arm']), SHOULDER, at(SOCKET_ARM, body))
 place['claw'] = on(aim((0, 0, -1), (0, -1, 0), *POSE['claw']), ELBOW_CLAW, at(ELBOW_ARM, place['arm']))
 place['pad'] = place['claw'] @ fit('pad')
 place['thumb'] = place['claw'] @ fit('thumb')
-leg = turn('Y', POSE['yaw']) @ turn('Z', POSE['splay'])
+leg = turn('Y', POSE['yaw'])
 sole = turn('Y', POSE['toes'])
 place['thigh'] = on(leg @ turn('X', POSE['thigh']) @ PRINT, HIP, at(SOCKET_LEG, body))
 place['link'] = on(leg @ turn('X', POSE['link']) @ PRINT, LINK_TOP, at(HIP_PIN, place['thigh']))
@@ -446,7 +448,23 @@ area = {n: flat(*shown[n])[1].sum() for n in shown}
 sides = {n: 1 if PIECES[n][1] == 0 else 2 for n in shown}
 want = {n: PIECES[n][2] * area[n] ** .6 for n in shown}
 k = TRIANGLES / sum(want[n] * sides[n] for n in shown)
-slim = {n: decimated(*shown[n], int(want[n] * k)) for n in shown}
+
+
+def by_the_eye(v):
+	return np.linalg.norm(v - at(EYE, place['eye']), axis=1) < HOUSING
+
+
+def slimmed(name, v, f):
+	count = int(want[name] * k)
+	if name != 'body':
+		return decimated(v, f, count)
+	# The housing first, then the rest with it held.
+	near = by_the_eye(v)
+	v, f = decimated(v, f, len(f) - near[f].any(1).sum() + HOUSING_TRIANGLES, ~near)
+	return decimated(v, f, count, by_the_eye(v))
+
+
+slim = {n: slimmed(n, *shown[n]) for n in shown}
 print('scout:', {n: (len(shown[n][1]), len(slim[n][1])) for n in slim})
 
 # ---- the whole thing, both sides ----
