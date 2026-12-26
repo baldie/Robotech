@@ -500,9 +500,10 @@ function inReach(s: Scout, q: ScoutQuarry, w: ScoutWorld, slack: number): boolea
 	const { position: b } = q;
 	if (apart(a, b) > claw.reach + slack || Math.abs(b.y - a.y) > claw.high) return false;
 	if (Math.abs(wrap(toward(a, b) - s.heading)) > claw.arc) return false;
-	// All the way to them, so a wall they stand just inside of still keeps it off.
-	const lift = (p: Vec3) => ({ x: p.x, y: p.y + 1.2, z: p.z });
-	return !solidBetween(w, lift(a), lift(b));
+	// Straight across, or down from as high as it stands, over what is low: a truck, its load
+	// (#3151). All the way to them, so a wall they stand just inside of still keeps it off.
+	const up = (p: Vec3, by: number) => ({ x: p.x, y: p.y + by, z: p.z });
+	return [1.2, SCOUT.size.y].some((from) => !solidBetween(w, up(a, from), up(b, 1.2)));
 }
 
 /** `was` one step on, the engine it feels now `engine` (null: none). */
