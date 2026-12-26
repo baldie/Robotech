@@ -70,7 +70,11 @@ export default tseslint.config(
 	},
 	{
 		// The input module itself: it is what reads the keys and the pads.
-		files: ['src/render/devices/flightInput.ts', 'src/core/input/**/*.ts'],
+		files: [
+			'src/render/devices/flightInput.ts',
+			'src/render/devices/gamepads.ts',
+			'src/core/input/**/*.ts'
+		],
 		rules: { 'robotech/input-through-presses': 'off' }
 	},
 	{

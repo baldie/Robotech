@@ -62,6 +62,7 @@ import { rehearse } from './core/rehearse';
 import { levelOf, podTicks } from './core/economy/economy';
 import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
+import { gamepads } from './render/devices/gamepads';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { setPlayerFocus, setShadowFocus } from './render/casters';
 import { onGround, pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
@@ -4595,8 +4596,7 @@ engine.runRenderLoop(() => {
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
 	showBattloidButton();
 	// Polled every frame so a held button never counts as a fresh press.
-	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
-	const pads = navigator.getGamepads?.() ?? [];
+	const pads = gamepads();
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
 	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
 	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry.open;
