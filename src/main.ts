@@ -634,7 +634,7 @@ import { applyPrefs } from './ui/settings/applyPrefs';
 import { rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
 import { localeOf } from './core/world/locale';
-import { menuMayOpen } from './ui/settings/controller';
+import { createEntryGate, menuMayOpen } from './ui/settings/controller';
 import {
 	deviceExperiments,
 	EXPERIMENTS,
@@ -2247,6 +2247,8 @@ const nameEntry = createNameEntry(hud, {
 	saved: (name) => saveScore(name),
 	skipped: () => canvas.focus({ preventScroll: true })
 });
+/** The name entry holds the menu shut, and the frame its Start closed it (#3222). */
+const entryGate = createEntryGate(nameEntry);
 /** The run over the name entry is for (#1589): what its Save posts. */
 let scoreFor: RunOver | null = null;
 /** Each run over asks the board afresh; a late answer for an earlier one is dropped. */
@@ -4278,7 +4280,8 @@ const menu = createSettingsMenu({
 	hand: () => !!rules.hand,
 	fighterKeys,
 	drive: () => !!rules.drive,
-	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
+	canOpen: (via) =>
+		menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up()),
 	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
 	hiscores: { url: scoresUrl, fetch: pageFetch },
 	// End run (#1590): in an endless run not yet over.
@@ -4557,9 +4560,9 @@ engine.runRenderLoop(() => {
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
 	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
 	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry.open;
-	nameEntry.pollPads(pads);
+	// The entry polls first, the menu gets the real pads: Start that closed it is not the menu's (#3222).
+	entryGate.frame(pads, menu);
 	waves.victoryScreen.pollPads(nameEntry.open ? [] : pads);
-	menu.pollPads(nameEntry.open ? [] : pads);
 	overlay?.pollPads(pads);
 	// A pad can never be stuck in the chat field (#2239): any new press closes it.
 	mpChat?.pollPads(pads);

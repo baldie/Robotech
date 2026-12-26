@@ -17,10 +17,39 @@ export const ONE_PRESS_MS = 250;
  * Whether the menu may open now. Never on the title, the deck or the launch:
  * the first ten seconds stay as they were (#128). At the end of a run a pad's
  * Start is the replay, so only the keyboard and the button open it there.
+ * Never while the high-score name entry is up, nor on the frame it closed (#3222).
  */
-export function menuMayOpen(intro: string | undefined, ended: boolean, via: MenuVia): boolean {
-	if (intro !== undefined && intro !== 'flight') return false;
+export function menuMayOpen(
+	intro: string | undefined,
+	ended: boolean,
+	via: MenuVia,
+	entry = false
+): boolean {
+	if (entry || (intro !== undefined && intro !== 'flight')) return false;
 	return !(ended && via === 'pad');
+}
+
+/**
+ * The name entry's hold on the menu (#3222). `up()` is true while the entry is
+ * open and on the frame it closed; `frame` polls the entry first, then gives the
+ * menu the real pads, so Start that closed the entry is nobody's press after it.
+ */
+export function createEntryGate(entry: {
+	readonly open: boolean;
+	pollPads(p: readonly (Gamepad | null)[]): void;
+}) {
+	let wasUp = false;
+	return {
+		up: () => entry.open || wasUp,
+		frame(
+			pads: readonly (Gamepad | null)[],
+			menu: { pollPads(p: readonly (Gamepad | null)[]): void }
+		) {
+			wasUp = entry.open;
+			entry.pollPads(pads);
+			menu.pollPads(pads);
+		}
+	};
 }
 
 /** A <dialog> as far as the controller needs one. */
