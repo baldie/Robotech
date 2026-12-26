@@ -6,9 +6,11 @@ third-party rights remain with their respective owners. Rights holders:
 contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
-The 3D models here are **CC Attribution (CC-BY)**: free to use, author must be
-credited. One, the large Zentraedi warships, is **CC-BY-NC-SA**: credited, never
-used commercially, and changed copies shared under the same licence.
+Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
+must be credited. Two are not. The large Zentraedi warships are **CC-BY-NC-SA**:
+credited, never used commercially, and changed copies shared under the same
+licence. Lunk's truck is **CC-BY-SA**: credited, and changed copies shared under
+the same licence.
 
 This file ships with the game: the build emits it as `credits.txt` and
 `index.html` links to it, so it is one click from the game. That is enforced -
@@ -22,7 +24,7 @@ uncredited CC-BY asset is a licence breach, and the breach is silent.
 
 ## 3D models
 
-CC-BY-4.0 and CC-BY-NC-SA-4.0 require the credit be reproduced wherever the
+CC-BY-4.0, CC-BY-SA-4.0 and CC-BY-NC-SA-4.0 require the credit be reproduced wherever the
 work is shared. These are the attribution lines the authors supplied, verbatim.
 
 ### Veritech fighter (hero)
@@ -88,6 +90,20 @@ its knees green (`tools/pilot/cvr3.ts`).
 The files here and in the game are a **modified version** of that 3D-printing
 file: put together, its two guns removed, painted, slimmed down and made to
 move.
+
+### Lunk's truck, the shop on Earth (#3151)
+
+`assets/source/lunk-truck` — CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+
+> This work is based on "ATT-30 Scout Utility" (https://www.thingiverse.com/thing:7367520) by RGriffin65 (https://www.thingiverse.com/RGriffin65) licensed under CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+
+The files here and in the game (`public/assets/lunk-truck/`) are a **modified
+version** of the open-bed file, `ATT-30_Truck.stl`, a solid for a 3D printer:
+scaled to 1.8 m wide, slimmed from 656,732 triangles to about 14,000, its
+tailgate cut free and hinged, its exhausts lowered 8 cm, painted and weathered,
+and crates, jerrycans and canisters of our own put in its bed. That modified
+version is shared under the same licence, **CC-BY-SA-4.0** (ShareAlike). This
+covers the truck model, not the game's code.
 
 ### Zentraedi flagship (battle backdrop, the large ships)
 

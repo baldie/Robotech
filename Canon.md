@@ -891,29 +891,35 @@ unless another page is named. No official page was opened for it.
 
 ### Lunk's truck
 
-Which vehicle David remembers is still open; #2908 asks him for a picture. The
-official [bio of Lunk](https://robotech.com/roboverse/bio/lunk) names no ground
-vehicle.
+**It is the ATT-30, by David's pick** (2026-12-25, #3151): he sent RGriffin65's
+model of it as "Lunk's truck". By the fan sources that is Lunk's usual
+four-wheeler, below, and not the six-wheeler. The official
+[bio of Lunk](https://robotech.com/roboverse/bio/lunk) names no ground vehicle.
+
+- **Colour: dark olive green,** by a night-time frame of the show
+  (<http://www.robotech-reference-guide.org/images/jeepfs.jpg>, on the fan jeep
+  page below). The same frame shows an open bed, a roll frame, a low flat nose
+  and two round lamps. Its shade by day: `not verified`.
 
 - **His usual vehicle is a jeep,** four wheels, seen through most of the
   series. <http://www.robotech-reference-guide.org/Vehicle/vehicle_notes.html>
   (fan). In "Dark Finale" four missiles fire from its rear, and the page reads
   the barrel in front of the passenger as a laser cannon.
-- **There is also a six-wheeler, a good match for David's memory.** In Lunk's
+- **There is also a six-wheeler.** In Lunk's
   flashback in "Paper Hero" (episode 67) the vehicle has six wheels, a
   larger engine compartment and what looks like a larger missile rack (same
   page, fan).
 - **The official "Paper Hero" page says "truck" both times:** in the flashback
-  and when Lunk and Rand "run for the truck" in the present. So the usual
-  four-wheeler may be the one David calls a truck.
+  and when Lunk and Rand "run for the truck" in the present. So a
+  truck can be the usual four-wheeler too.
   <https://robotech.com/roboverse/episode/paper-hero> (official).
 - **The six-wheeler's shape:** a longer three-axle version of the jeep, with an open
   cab, a cargo box behind it and a canopy over the back. About **5.2 m long**
   (the jeep is 4.1 m), 1.8 m wide, 1.5 m high at the cab and 2.2 m with the
   canopy. <http://www.robotech-reference-guide.org/VehicleAux/REFJeep.html>
   (fan, a rough draft; the same site calls its entry speculation).
-- **Colour, tailgate and what makes it "unique":** `not verified`. Get a still
-  before anyone models one.
+- **The six-wheeler's colour, and whether either has a tailgate:** `not verified`.
+  The game's tailgate is cut into the model and is ours.
 - **Another truck he may mean:** in "Curtain Call" (episode 65) the team
   hijacks a truck to fetch protoculture.
   <https://robotech.com/roboverse/episode/curtain-call> (official). The Temple
