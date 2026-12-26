@@ -288,7 +288,7 @@ are `factory.ts`. All of it is recorded on #43.
    when no non-bug ticket is left to start. Tickets Keel or Mach signed do not
    count, nor do parked ones: held, a decision card, marked backlog or
    don't-start, or after an open ticket. Bug fixes and Keel's and Mach's own
-   work go on. New non-bug work cancels the timer.
+   work go on. New non-bug work cancels the timer, and so does a non-bug ticket claimed after the timer started, which a tick between would otherwise miss (#3149).
 2. **Contact.** Anything David writes on GitHub starts the 14 days over: a
    comment, a verdict, a ticket, or a playtest. Agents posting as his login do
    not count (#1064). Chat is invisible to GitHub, so the agent he talks to runs

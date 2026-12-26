@@ -285,6 +285,8 @@ export function legacyMarks(text: string): LegacyMark[] {
 export interface TicketView {
 	/** The last claim, live or not; check `until` against the time. */
 	claim: Lease | null;
+	/** When that claim began (a renewal keeps it), or null when unknown. */
+	claimAt: string | null;
 	/** The last follow-up lease on a PR, live or not. */
 	followUp: Lease | null;
 	/** The hold on it now, when it was put on, its card and the tickets it waits on. */
@@ -315,6 +317,7 @@ export function ticketView(
 ): TicketView {
 	const v: TicketView = {
 		claim: null,
+		claimAt: null,
 		followUp: null,
 		hold: null,
 		waiting: null,
@@ -328,6 +331,7 @@ export function ticketView(
 		switch (mark.kind) {
 			case 'claim':
 				v.claim = mark.lease;
+				v.claimAt = at;
 				v.waiting = null;
 				v.everClaimed = true;
 				break;
@@ -411,6 +415,7 @@ function applyStatus(v: TicketView, rec: StatusRecord): void {
 	v.status = rec;
 	v.state = rec.state;
 	v.claim = rec.state === 'claimed' ? lease : null;
+	v.claimAt = rec.state === 'claimed' ? at : null;
 	v.followUp = rec.state === 'follow-up' ? lease : null;
 	v.hold =
 		rec.state === 'held'

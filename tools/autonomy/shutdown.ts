@@ -191,16 +191,32 @@ export function decide(input: {
 	timer: Timer;
 	/** Non-bug tickets an agent could start now, without Keel's and Mach's own. */
 	backlog: readonly number[];
+	/**
+	 * Non-bug tickets under a live claim, without Keel's and Mach's own, and
+	 * when each claim began. One begun after the timer did cancels it: it was
+	 * freed and claimed between two ticks, so `backlog` never showed it (#3149).
+	 */
+	claimed?: readonly { number: number; since: string | null }[];
 	/** David's newest contact, from GitHub or recorded from chat. */
 	contactAt: string | null;
 	now: Date;
 }): Decision {
 	const { stop, timer, backlog, contactAt, now } = input;
+	const claimed = input.claimed ?? [];
 	if (stop?.kind === 'shutdown') return { act: 'none', why: shutdownLine(stop) };
 	const start = timer.startedAt;
 	if (backlog.length > 0) {
 		const why = `work is left to start: ${backlog.map((n) => `#${n}`).join(', ')}`;
 		return start === null ? { act: 'none', why } : { act: 'cancel', why };
+	}
+	const since = (c: { since: string | null }) =>
+		start !== null && c.since !== null && Date.parse(c.since) > Date.parse(start);
+	const taken = claimed.filter(since);
+	if (taken.length > 0) {
+		return {
+			act: 'cancel',
+			why: `work was claimed since the timer started: ${taken.map((c) => `#${c.number}`).join(', ')}`
+		};
 	}
 	if (start === null) {
 		return { act: 'start', at: now.toISOString(), why: 'no non-bug work is left to start' };

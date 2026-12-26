@@ -70,6 +70,8 @@ export interface FactoryDeps {
 	api: RestApi;
 	/** Non-bug tickets left to start, without Keel's and Mach's own. */
 	backlog: () => Promise<number[]>;
+	/** Non-bug tickets under a live claim and when each began, without Keel's and Mach's own. */
+	claimed: () => Promise<{ number: number; since: string | null }[]>;
 	now: Date;
 	/** The #1064 footer, in a cloud session. */
 	footer?: string;
@@ -144,7 +146,14 @@ export async function runFactory(
 		const contactAt = timer.startedAt
 			? latest([recordedContact(control), await githubContact(d.api, timer.startedAt)])
 			: null;
-		step = decide({ stop, timer, backlog: await d.backlog(), contactAt, now: d.now });
+		step = decide({
+			stop,
+			timer,
+			backlog: await d.backlog(),
+			claimed: await d.claimed(),
+			contactAt,
+			now: d.now
+		});
 	} catch (e) {
 		lines.push(
 			`UNREADABLE: ${(e as Error).message}`,
@@ -220,9 +229,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		const [verb = '', ...args] = process.argv.slice(2);
 		const now = new Date();
 		const { token } = await mintInstallationToken();
+		// One read of the queue serves both the backlog and the claims.
+		let read: ReturnType<typeof readGithub> | undefined;
+		const queue = () => (read ??= readGithub(APP.repo, token, now));
 		const { lines, code } = await runFactory(verb, args, {
 			api: restApi(APP.repo, token),
-			backlog: async () => (await readGithub(APP.repo, token, now)).backlog,
+			backlog: async () => (await queue()).backlog,
+			claimed: async () => (await queue()).claimed,
 			now,
 			...(process.env['CLAUDE_CODE_REMOTE'] ? { footer: CLOUD_FOOTER } : {})
 		});
