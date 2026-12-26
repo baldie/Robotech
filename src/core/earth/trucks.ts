@@ -35,14 +35,20 @@ import {
 export const TRUCK = {
 	/** How many stand in the town. */
 	count: 3,
-	/** A plain box truck (m): across, end to end, its cab's length and height, and its box's top. */
-	wide: 2.4,
-	long: 6.6,
-	cab: 1.9,
-	cabTall: 2.4,
-	tall: 3.2,
-	/** Its bed is this high: the tailgate hangs from its edge. */
-	bed: 1,
+	/**
+	 * Lunk's own (#3151), as its model measures (render/city/truckModel, m): across,
+	 * end to end with its exhausts, its nose's length and height, its cab's to the
+	 * roll bar, and how high the load stands in its bed.
+	 */
+	wide: 1.8,
+	long: 4.37,
+	nose: 0.8,
+	noseTall: 1.3,
+	cab: 1.46,
+	cabTall: 1.6,
+	tall: 1.35,
+	/** Its bed's floor is this high: the tailgate turns there. */
+	bed: 0.75,
 	/** The blue pole: how tall, half its width, how far off the truck's side, and in from its tail (m). */
 	pole: { tall: 16, half: 0.12, off: 0.7, in: 0.5 },
 	/** It stands this far back from the pavement (m), with this much kept clear behind it, and this wide. */
@@ -193,9 +199,10 @@ export function layTrucks(town: TruckTown): Truck[] {
 	return kept;
 }
 
-/** A truck's cab and box, solid to the ground and right through, and its pole. */
+/** A truck's nose, cab and loaded bed, solid to the ground and right through though it is open, and its pole. */
 export function truckBoxes(t: Truck): { body: Box[]; pole: Box } {
-	const { cab, cabTall, tall, pole } = TRUCK;
+	const { nose, noseTall, cab, cabTall, tall, pole } = TRUCK;
+	const front = -HALF.long;
 	const made = (out: readonly [number, number], top: number): Box => {
 		const r = rectFrom(t, [-HALF.wide, HALF.wide], out);
 		return box(
@@ -204,7 +211,11 @@ export function truckBoxes(t: Truck): { body: Box[]; pole: Box } {
 		);
 	};
 	return {
-		body: [made([-HALF.long, cab - HALF.long], cabTall), made([cab - HALF.long, HALF.long], tall)],
+		body: [
+			made([front, front + nose], noseTall),
+			made([front + nose, front + nose + cab], cabTall),
+			made([front + nose + cab, HALF.long], tall)
+		],
 		pole: box(
 			{ x: t.pole.x, y: pole.tall / 2, z: t.pole.z },
 			{ x: pole.half, y: pole.tall / 2, z: pole.half }

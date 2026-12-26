@@ -5,6 +5,7 @@ import { clearLine } from '../guide/alert';
 import { OPEN_GROUND } from './openGround';
 import { SCOUT, scoutAt, scoutBody, startScouts, type Scout } from './scout';
 import { apart, at, hunt, townOf } from './scout.checks';
+import { TRUCK, truckTail } from './trucks';
 
 const EAST = Math.PI / 2;
 const SPRINT = 8.5;
@@ -184,6 +185,42 @@ describe('the Invid Scout after its quarry (#2895)', () => {
 		expect(steps.some((s) => s.scout.position !== scout.position)).toBe(true);
 		for (const { scout: s } of steps)
 			expect(apart(ground.out(s.position), s.position)).toBeLessThan(0.01);
+	});
+});
+
+describe('the Invid Scout and a pilot at a truck (#3151)', () => {
+	const beside = -(TRUCK.wide / 2 + 0.45);
+	it.each([
+		['at its tail', 0.45, 0, 0],
+		['a step back from its tail', 0.8, 0.8, 0],
+		['at its side', -2.2, beside, 0],
+		['at its nose', -TRUCK.long - 0.45, 0, 0],
+		['up on its load', -0.6, 0, TRUCK.tall]
+	])('claws one standing %s, whichever way it comes', (_, off, right, y) => {
+		const { sim, world } = townOf(5);
+		const stuck: string[] = [];
+		let seen = 0;
+		sim.layout.trucks!.forEach((truck, k) => {
+			const pilot = { ...truckTail(truck, off, right), y };
+			for (let b = 0; b < 12; b++) {
+				const way = (b / 12) * 2 * Math.PI;
+				const from = { x: pilot.x + Math.sin(way) * 14, z: pilot.z + Math.cos(way) * 14 };
+				const { scout, steps } = hunt(
+					scoutAt(world, from, way + Math.PI),
+					world,
+					20,
+					pilot,
+					(s) => !!s.struck
+				);
+				// Put down behind a house, it may never have seen them.
+				if (!steps.some((s) => s.raised === 'spotted')) continue;
+				seen++;
+				if (!steps.at(-1)!.struck)
+					stuck.push(`truck ${k}, ${b * 30}°: ${apart(scout.position, pilot).toFixed(2)} m off`);
+			}
+		});
+		expect(seen).toBeGreaterThan(24);
+		expect(stuck).toEqual([]);
 	});
 });
 

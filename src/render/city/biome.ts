@@ -748,6 +748,7 @@ export function loadCityBiome(
 	if (drive?.ready) props.holdSettle?.(drive.ready);
 	const garages = createGarageView(scene, layout.garages ?? [], look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
+	if (trucks) props.holdSettle?.(trucks.ready);
 	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
 	const start = sim.spawn.position;
 	const cycloneShow =

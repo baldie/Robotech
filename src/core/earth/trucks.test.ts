@@ -306,6 +306,91 @@ describe('what a truck is not (#2903)', () => {
 	});
 });
 
+/** The model's own size (#3151, m): what the baked file measures (render/city/truckView.test.ts holds TRUCK to that). */
+const REAL = { wide: 1.8, long: 4.37, tall: 1.6 };
+
+describe('the size of the real one (#3151)', () => {
+	const t = trucks[0]!;
+	/** (across, along) of a spot, off the truck's middle: along to its tail. */
+	const own = (p: { x: number; z: number }) => {
+		const [dx, dz] = [p.x - t.x, p.z - t.z];
+		const [s, c] = [Math.sin(t.yaw), Math.cos(t.yaw)];
+		return { across: dx * c - dz * s, along: dx * s + dz * c };
+	};
+	const at = (along: number, across = 0) => truckTail(t, along - TRUCK.long / 2, across);
+	/** Where a pilot goes, making for `aim` from `from`, walking or jumping all the way. */
+	const going = (from: { x: number; z: number }, aim: { x: number; z: number }, jump: boolean) => {
+		const facing = Math.atan2(aim.x - from.x, aim.z - from.z);
+		const run = placePilot(open(), rules, { ...from, y: 0 }, facing);
+		// The Cyclone out of the way, so it is the truck that stops them.
+		const alone = { ...run, cars: run.cars!.map((c) => ({ ...c, ...truckTail(t, 30) })) };
+		const on = hands({
+			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, jump })
+		});
+		return play(alone, 150, on).map((s) => s.run.foot!);
+	};
+
+	it('stops whoever walks up at its own side and tail, and no further out', () => {
+		const side = going(at(0.4, 4), at(0.4), false);
+		const nearest = Math.min(...side.map((p) => Math.abs(own(p.position).across)));
+		expect(nearest).toBeGreaterThan(REAL.wide / 2);
+		expect(nearest).toBeLessThan(REAL.wide / 2 + 0.55);
+		const tail = going(at(REAL.long / 2 + 4), t, false);
+		const close = Math.min(...tail.map((p) => own(p.position).along));
+		expect(close).toBeGreaterThan(REAL.long / 2 - 0.05);
+		expect(close).toBeLessThan(REAL.long / 2 + 0.55);
+	});
+
+	it('is no taller than its roll bar, and lower than that at both ends', () => {
+		const { body } = truckBoxes(t);
+		const tops = body.map((b) => b.center.y + reachOf(b).y);
+		expect(Math.max(...tops)).toBeCloseTo(REAL.tall, 1);
+		const topAt = (along: number) => {
+			const p = at(along);
+			return Math.max(
+				0,
+				...body
+					.filter((b) => {
+						const r = reachOf(b);
+						return Math.abs(p.x - b.center.x) <= r.x && Math.abs(p.z - b.center.z) <= r.z;
+					})
+					.map((b) => b.center.y + reachOf(b).y)
+			);
+		};
+		expect(topAt(-2)).toBeLessThan(1.4);
+		expect(topAt(-0.7)).toBeCloseTo(REAL.tall, 1);
+		expect(topAt(1.5)).toBeLessThan(1.4);
+		// The load stands over the bed's sides, and is as solid.
+		expect(topAt(1.5)).toBeGreaterThan(1.1);
+	});
+
+	it('lets nobody into its open cab or bed, over any side', () => {
+		const spots = [-1.6, -0.7, 0.8, 1.7].flatMap((along) =>
+			[-3.5, 3.5].map((across) => ({ along, across, to: along }))
+		);
+		for (const { along, across, to } of [
+			...spots,
+			{ along: -6, across: 0, to: 0 },
+			{ along: 6, across: 0.4, to: 0 }
+		]) {
+			// Low enough to hop onto; but on top is in plain sight, and nobody gets down among the seats or the load.
+			for (const p of going(at(along, across), at(to), true)) {
+				const spot = own(p.position);
+				// On its way up over the edge is not in.
+				const within =
+					p.grounded &&
+					Math.abs(spot.across) < REAL.wide / 2 - 0.2 &&
+					Math.abs(spot.along) < REAL.long / 2 - 0.2 &&
+					p.position.y < 1.25;
+				expect(
+					within,
+					`from ${along}, ${across}: ${JSON.stringify({ ...spot, y: p.position.y })}`
+				).toBe(false);
+			}
+		}
+	}, 30_000);
+});
+
 describe('a buy at a truck, as a press (#2903)', () => {
 	it('crosses the wire like a depot’s, once', () => {
 		const source = buying('tank', 'mines');

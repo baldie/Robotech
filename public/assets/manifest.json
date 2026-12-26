@@ -147,6 +147,34 @@
 		}
 	},
 	{
+		"id": "lunk-truck",
+		"variant": "slice",
+		"source": "assets/source/lunk-truck/truck.glb",
+		"sourceHash": "13e4890ba59c1658",
+		"outputs": [
+			"license.txt",
+			"truck.glb"
+		],
+		"bytes": 213581,
+		"sourceTriangles": 13874,
+		"triangles": 13874,
+		"primitives": 2,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 15000,
+			"pivot": "source",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "meltrandi",
 		"variant": "slice",
 		"source": "assets/source/meltrandi/scene.gltf",

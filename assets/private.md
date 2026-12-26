@@ -183,6 +183,27 @@ To make the GLB again:
 model: reading and turning its parts, slimming, cutting pieces free, joints,
 paint and the GLB.
 
+## Lunk's truck (#3151)
+
+**CC-BY-SA-4.0** (RGriffin65, Thingiverse; credited in `CREDITS.md`), so the
+finished truck is shared under the same licence and never sealed. The print file
+is 33 MB, so it stays here; the slimmed-down `assets/source/lunk-truck/truck.glb`
+is committed and is what `npm run assets` bakes.
+
+| Model | Folder | Zip | Source |
+|---|---|---|---|
+| `lunk-truck` | `assets/private/att30/` | `ATT-30 Scout Utility - 7367520.zip`, only `files/ATT-30_Truck.stl` and `LICENSE.txt` | https://www.thingiverse.com/thing:7367520 |
+
+To make the GLB again:
+
+1. Unzip those two files into the folder (Python `zipfile`, run with `-I`).
+2. With Blender 5.3:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/lunk_truck.py -- <ATT-30_Truck.stl> <out folder>`
+   (about half a minute), then copy `truck.glb` into its source folder.
+3. It prints where the tailgate's hinge is and the truck's size: `TRUCK` in
+   `src/core/earth/trucks.ts` is the same size, and `src/render/city/truckView.test.ts` holds the two together.
+4. `npm run assets`, then `npm run assets:verify`.
+
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
 | Model | Folder | Source |
