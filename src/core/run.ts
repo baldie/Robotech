@@ -5913,10 +5913,10 @@ function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 	const kit = rules.drive;
 	const d = run.drive;
 	const engine = !!kit && !!d && !!kit.tuning.classes[d.cls].bike && kit.code.engineOn(d);
+	// From further off in armour (#2915).
+	const reach = engine ? FEEL.engine * kit.code.feltAs(d, kit.tuning.classes[d.cls].armour) : 0;
 	return [
-		...(engine
-			? [{ at: { x: d.x, y: d.y, z: d.z }, reach: FEEL.engine, runs: true } as const]
-			: []),
+		...(engine ? [{ at: { x: d.x, y: d.y, z: d.z }, reach, runs: true } as const] : []),
 		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
 		...(rules.flowers?.code.tornPulses(run, rules) ?? []),
 		...(blaster?.ping ? [blaster.ping] : [])

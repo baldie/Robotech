@@ -12,6 +12,7 @@ import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, rules as macross, start, use } from '../players/stepWorld.checks';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
+import { FEEL } from './feel';
 import { scoutAt } from './scout';
 import { townOf } from './scout.checks';
 
@@ -273,6 +274,13 @@ describe('its guns (#2915)', () => {
 		}
 		const up = play(after(riding(), 1, change), 40, both);
 		expect(up.some((s) => s.armour?.shot || s.armour?.launched)).toBe(false);
+	});
+
+	it('is felt from further off than riding is: the loudest it ever gets', () => {
+		const off = FEEL.engine * 1.2;
+		const felt = (run: Run) => !!after(facing(run, off), 30, stick(1)).scouts![0]!.mind.felt;
+		expect(felt(riding(10))).toBe(false);
+		expect(felt(armoured())).toBe(true);
 	});
 
 	it('firing calls no more Invid than the engine does', () => {

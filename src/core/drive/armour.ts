@@ -43,6 +43,8 @@ export const ARMOUR = {
 	standUnder: 8,
 	/** What it burns, against riding: the tank goes this many times as fast. */
 	burn: 2.5,
+	/** And how much further off the Invid feel it (../earth/feel): never louder than now. */
+	felt: 1.4,
 	/** From this far into the change (0..1) it takes the blows for its rider. */
 	guards: 0.5,
 	/** Ms after a blow when nothing more lands, and how hard (m/s) it is knocked back. */
@@ -137,6 +139,10 @@ export interface Armour {
 /** Any of it is armour: neither a bike nor to be got off. */
 export const inArmour = (d: Pick<Drive, 'armour'> | null | undefined): boolean =>
 	!!d?.armour && (d.armour.k > 0 || d.armour.up);
+
+/** How far off the Invid feel its engine, against riding: `ARMOUR.felt` from the first of the change to the last. */
+export const feltAs = (d: Pick<Drive, 'armour'>, t: ArmourTuning | undefined): number =>
+	t && inArmour(d) ? t.felt : 1;
 
 /** On its feet, all the way: it walks and fires. */
 export const standsArmoured = (d: Pick<Drive, 'armour'> | null | undefined): boolean =>
