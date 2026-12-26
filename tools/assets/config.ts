@@ -583,6 +583,20 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Gallant H-90 (#3245), the pilot's hand blaster on Earth:
+		// BrunoJavierLorenzaLE3's, a solid for a 3D printer of 40,834 triangles, its
+		// name filled in, set level, painted and slimmed by
+		// tools/assets/blender/gallant.py. 28 cm long. Its origin is the middle of what
+		// the hand closes round, its barrel +z, so its pivot stays.
+		id: 'gallant',
+		source: 'assets/source/gallant/gallant.glb',
+		realWorldLength: 0.28,
+		longestAxis: 'z',
+		variants: {
+			slice: { ...CYCLONE_SETTINGS(2_700), maxTextureSize: 256 }
+		}
+	},
+	{
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
 		realWorldLength: 14.23,

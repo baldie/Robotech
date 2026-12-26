@@ -1,0 +1,172 @@
+// The Gallant (#3245) in the hand, from the files the game loads.
+import { readFileSync } from 'node:fs';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Scene } from '@babylonjs/core/scene';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadInBabylon } from '../../../tools/assets/babylon';
+import { GALLANT_MUZZLE, GALLANT_URL, loadGallant, type GunFile } from './blasterModel';
+import { CITY_LOOK } from './looks';
+import { createPilotView, type PilotPose, type PilotView } from './pilotView';
+
+vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => {
+	const real = await original<typeof import('@babylonjs/core/Loading/sceneLoader')>();
+	return {
+		...real,
+		LoadAssetContainerAsync: (url: string, scene: Scene, options: object) =>
+			real.LoadAssetContainerAsync(
+				`data:;base64,${readFileSync(`public${url}`).toString('base64')}`,
+				scene,
+				{ ...options, pluginExtension: '.glb' }
+			)
+	};
+});
+
+let scene: Scene;
+let gun: GunFile;
+let view: PilotView;
+beforeAll(async () => {
+	// The pipeline's loader sets the decoders to the local ones: no network.
+	await loadInBabylon(`public${GALLANT_URL}`);
+	scene = new Scene(new NullEngine());
+	new FreeCamera('eye', new Vector3(0, 2, -5), scene);
+	gun = await loadGallant(scene);
+	view = createPilotView(scene, CITY_LOOK, 'cvr3');
+	await view.ready;
+	// Asked for the first time it is held.
+	held('R');
+	await vi.waitFor(() => expect(drawn('Pilot blaster R')).toBeDefined());
+});
+afterAll(() => {
+	view.dispose();
+	scene.getEngine().dispose();
+});
+
+/** Every corner of the gun in its own frame. */
+const corners = () =>
+	gun.prims.flatMap(({ positions: p }) =>
+		Array.from({ length: p.length / 3 }, (_, i) => [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!])
+	);
+const held = (side: 'L' | 'R', more: Partial<PilotPose> = {}) =>
+	view.show({ x: 0, y: 0, z: 0, facing: 0, stride: 0, gait: 0, blaster: side, aim: 1, ...more });
+const drawn = (name: string) => scene.meshes.find((m) => m.name === name)!;
+
+/** `mesh`'s triangles in the bind pose, where the hand and what it holds are one still thing. */
+function triangles(mesh: AbstractMesh): Vector3[][] {
+	const at = mesh.getVerticesData('position')!;
+	return Array.from({ length: at.length / 9 }, (_, t) =>
+		[0, 3, 6].map((k) => Vector3.FromArray(at, t * 9 + k))
+	);
+}
+
+/** Whether `p` is inside the closed `solid`: a line out of it crosses an odd number of faces. */
+function within(solid: Vector3[][], p: Vector3): boolean {
+	const d = new Vector3(0.317, 0.893, 0.32).normalize();
+	let odd = false;
+	for (const [a, b, c] of solid) {
+		const e1 = b!.subtract(a!);
+		const e2 = c!.subtract(a!);
+		const h = d.cross(e2);
+		const det = e1.dot(h);
+		if (Math.abs(det) < 1e-14) continue;
+		const s = p.subtract(a!);
+		const u = s.dot(h) / det;
+		const q = s.cross(e1);
+		const v = d.dot(q) / det;
+		if (u >= 0 && v >= 0 && u + v <= 1 && e2.dot(q) / det > 0) odd = !odd;
+	}
+	return odd;
+}
+
+describe('the Gallant (#3245)', () => {
+	it('is 28 cm long, its muzzle at the front of it, and one small part of it lit', () => {
+		const all = corners();
+		const z = all.map((p) => p[2]!);
+		expect(Math.max(...z) - Math.min(...z)).toBeCloseTo(0.28, 3);
+		const front = all.filter((p) => p[2]! > Math.max(...z) - 0.004);
+		for (const axis of [0, 1, 2]) {
+			const own = front.map((p) => p[axis]!);
+			expect((Math.min(...own) + Math.max(...own)) / 2).toBeCloseTo(GALLANT_MUZZLE[axis]!, 2);
+		}
+		const lit = gun.prims.filter((p) => p.lit);
+		expect(lit).toHaveLength(1);
+		expect(lit[0]!.indices.length).toBeLessThan(60);
+	});
+
+	it.each(['L', 'R'] as const)('is one draw in the %s hand, smooth, its lamp a light', (side) => {
+		held(side);
+		const mesh = drawn(`Pilot blaster ${side}`);
+		expect(mesh.isEnabled()).toBe(true);
+		expect(mesh.subMeshes).toHaveLength(1);
+		expect(scene.meshes.filter((m) => /blaster/.test(m.name) && m.isEnabled())).toEqual([mesh]);
+		const alpha = mesh.getVerticesData('color')!.filter((_, i) => i % 4 === 3);
+		const lamp = gun.prims.find((p) => p.lit)!.indices.length;
+		expect(alpha.filter((a) => a === 0)).toHaveLength(lamp);
+		const n = mesh.getVerticesData('normal')!;
+		let bent = 0;
+		for (let i = 0; i < n.length; i += 9) if (n[i] !== n[i + 3] || n[i] !== n[i + 6]) bent++;
+		expect(bent).toBeGreaterThan(200);
+	});
+
+	it.each(['L', 'R'] as const)(
+		'points along the look from the %s hand, its muzzle ahead',
+		(side) => {
+			const s = side === 'R' ? 1 : -1;
+			for (const pitch of [-0.5, 0, 0.5]) {
+				held(side, { aimPitch: pitch });
+				const mesh = drawn(`Pilot blaster ${side}`);
+				mesh.skeleton!.prepare(true);
+				const at = mesh.getPositionData(true)!;
+				const world = mesh.computeWorldMatrix(true);
+				const look = new Vector3(0, Math.sin(pitch), Math.cos(pitch));
+				const muzzle = view.muzzle()!;
+				const m = new Vector3(muzzle.x, muzzle.y, muzzle.z);
+				let furthest = -Infinity;
+				for (let i = 0; i < at.length; i += 3)
+					furthest = Math.max(
+						furthest,
+						Vector3.TransformCoordinates(Vector3.FromArray(at, i), world).dot(look)
+					);
+				// Nothing of the gun is further along the look than its muzzle.
+				expect(furthest).toBeCloseTo(m.dot(look), 2);
+				expect(muzzle.x * s).toBeGreaterThan(0.1);
+				expect(muzzle.z).toBeGreaterThan(0.4);
+			}
+			view.show({ x: 0, y: 0, z: 0, facing: 0, stride: 0, gait: 0 });
+			expect(view.muzzle()).toBeNull();
+		}
+	);
+
+	it.each(['L', 'R'] as const)(
+		'has the %s glove’s fingers through its frame, none through it',
+		(side) => {
+			const out = side === 'R' ? -1 : 1;
+			const body = drawn('Pilot body');
+			const hand = body.skeleton!.bones.find((b) => b.name === `hand_${side}`)!;
+			/** The fingers' corners past what the palm closes on, and which are inside the gun. */
+			const fingers = () => {
+				const solid = triangles(drawn(`Pilot blaster ${side}`));
+				const at = body.getVerticesData('position')!;
+				const by = body.getVerticesData('matricesIndices')!;
+				const tips: Vector3[] = [];
+				for (let v = 0; v < at.length / 3; v++) {
+					if (by[v * 4] !== hand.getIndex()) continue;
+					const p = Vector3.FromArray(at, v * 3);
+					const own = Vector3.TransformCoordinates(p, hand.getAbsoluteInverseBindMatrix());
+					// Past the bar it holds, short of the trigger's post.
+					if (own.x * out > 0.13 && own.x * out < 0.16) tips.push(p);
+				}
+				return { all: tips.length, stuck: tips.filter((p) => within(solid, p)).length };
+			};
+			held(side);
+			const closed = fingers();
+			expect(closed.all).toBeGreaterThan(100);
+			expect(closed.stuck / closed.all).toBeLessThan(0.02);
+			// Put away, the glove opens again; it would not go through the frame as it is.
+			view.show({ x: 0, y: 0, z: 0, facing: 0, stride: 0, gait: 0 });
+			expect(fingers().stuck / closed.all).toBeGreaterThan(0.04);
+		}
+	);
+});

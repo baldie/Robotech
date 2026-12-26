@@ -896,6 +896,30 @@ unless another page is named. No official page was opened for it.
   Whether the shut visor hides the face completely: `not verified`.
 - **Colours:** `not verified`.
 
+### The Gallant (H-90)
+
+From <https://www.robotech-reference-guide.org/ArmorWeapon/Gallant.html> (fan),
+opened on 2026-12-26 with its pictures. No official page was opened for it.
+
+- **Name:** the Mars Gallant H-90 particle beam gun; everyone calls it the
+  **Gallant**. If the game ever names it, that is the word.
+- **As a pistol: 28 cm long, 0.7 kg**, without stock or barrel. **As a rifle:**
+  120 cm and 3.2 kg, with both.
+- **Semi-automatic.** The pistol fires from eight small capacitors and uses no
+  Protoculture, so Invid sensors cannot find it; the rifle's stock holds a flat
+  Protoculture cell and is easily found. In the game each shot is felt from
+  30 m all the same (#2898).
+- **Who carries it:** Expeditionary Force officers, Cyclone riders above all, and
+  many in the Resistance on Earth. Introduced in 2030.
+- **Shape:** a squat wedge the hand goes into, a closed frame with the trigger
+  post inside it, a scalloped finger grip under the front, three slashes on each
+  side, a small sight that flips up at the back.
+- **Colours** (the page's stills): a pale casing, dark round the opening and
+  under the front. The line drawing has lettering on its left side; no still
+  shows any.
+- **In the game:** `gallant` (#3245), the pilot's hand blaster on Earth, the pistol
+  alone: 28 cm long, 22 cm high, 3.7 cm wide. The page gives no height or width.
+
 ### Lunk's truck
 
 **It is the ATT-30, by David's pick** (2026-12-25, #3151): he sent RGriffin65's

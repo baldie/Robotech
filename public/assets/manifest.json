@@ -91,6 +91,34 @@
 		}
 	},
 	{
+		"id": "gallant",
+		"variant": "slice",
+		"source": "assets/source/gallant/gallant.glb",
+		"sourceHash": "395a9b1a773337bf",
+		"outputs": [
+			"gallant.glb",
+			"license.txt"
+		],
+		"bytes": 41307,
+		"sourceTriangles": 2600,
+		"triangles": 2600,
+		"primitives": 2,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 2700,
+			"pivot": "source",
+			"maxTextureSize": 256,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "invid-scout",
 		"variant": "slice",
 		"source": "assets/source/invid-scout/scout.glb",
