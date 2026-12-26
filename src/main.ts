@@ -127,6 +127,7 @@ import { pickShotFlower } from './core/earth/flowers';
 import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
+import type { RustleAudio } from './ui/rustleAudio';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
@@ -3713,6 +3714,31 @@ function decoyHumFrame(ear: Ear | null, live: boolean) {
 	}
 	decoyHum?.frame(live ? calling.map((p) => p.at) : null, ear);
 }
+/** The Flowers of Life's rustle as they turn (#3228, ui/rustleAudio), fetched the first time some do. */
+let rustleAudio: RustleAudio | null = null;
+let rustleShare: (d: number) => number = () => 0;
+let rustleAsked = false;
+/** The Earth town's Flowers of Life (#3227), each leaning to the nearest pilot or Invid by it (#3228), and heard as they turn. */
+function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
+	const flowers = cityHere()?.flowers;
+	if (!flowers) return;
+	const invid = (run.scouts ?? []).filter((s) => s.health.left > 0);
+	const warm = [bodyAt(run), ...invid.map((s) => s.position)];
+	flowers.frame(run.flowers, run.cells?.pull, clock, eye, warm);
+	const turning = live && ear ? flowers.turning() : null;
+	if (turning && !rustleAsked) {
+		rustleAsked = true;
+		void import('./ui/rustleAudio')
+			.then((loaded) => {
+				rustleShare = loaded.rustleShare;
+				rustleAudio = loaded.createRustleAudio(engineSound);
+			})
+			.catch((error: unknown) => console.warn('The rustle is unavailable:', error));
+	}
+	const off = turning && ear ? Math.hypot(turning.at.x - ear.eye.x, turning.at.z - ear.eye.z) : 0;
+	const level = turning ? turning.share * rustleShare(off) : 0;
+	rustleAudio?.frame(level, turning ? tramChimePan(turning.at, ear) : 0);
+}
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
 const CUT_TRACER = { size: 3, beads: 6, everyMs: 45 } as const;
@@ -6510,6 +6536,7 @@ engine.runRenderLoop(() => {
 		barrage.frame(seen, inCity && ended === null && !paused);
 		tramSoundFrame(seen, inCity && ended === null && !paused);
 		decoyHumFrame(seen, inCity && ended === null && !paused);
+		flowerFrame(eyeNow, seen, inCity && ended === null && !paused, fxClock);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
@@ -6531,8 +6558,6 @@ engine.runRenderLoop(() => {
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// ...and its trucks (#2903), their tailgates heard the same way, near by.
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
-	// ...and its Flowers of Life (#3227).
-	cityHere()?.flowers?.frame(run.flowers, run.cells?.pull, fxClock, eyeNow);
 	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);

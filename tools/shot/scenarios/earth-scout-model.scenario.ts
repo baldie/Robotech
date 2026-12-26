@@ -28,6 +28,11 @@ export default {
 	),
 	'scout-body-search': show('search,0.2', BODY, 'An Invid Scout searching (#2909)'),
 	'scout-body-chase': show('chase,0.2', BODY, 'An Invid Scout coming for you (#2909)'),
+	'scout-body-tend': show(
+		'tend,0.2',
+		BODY,
+		'An Invid Scout bent over a Flower of Life, as one tends it (#3228)'
+	),
 	'scout-body-raise': show('raise,1', BODY, 'An Invid Scout, claw up to strike (#2909)'),
 	'scout-body-strike': show('strike,1', BODY, 'An Invid Scout, claw down (#2909)'),
 	'scout-body-flinch': show('flinch', BODY, 'An Invid Scout as it is hit (#2909)'),

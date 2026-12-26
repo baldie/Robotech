@@ -4,7 +4,15 @@ import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { cityRulesData } from '../net';
 import { openGroundOf, type Spot } from './openGround';
-import { scoutWorld, stepScout, type Scout, type ScoutStep, type ScoutWorld } from './scout';
+import {
+	NO_PLANTS,
+	scoutWorld,
+	stepScout,
+	type Plants,
+	type Scout,
+	type ScoutStep,
+	type ScoutWorld
+} from './scout';
 
 export const dataOf = (seed: number, more = '') =>
 	cityRulesData(`?biome=earth&cityseed=${seed}${more}`, { seed, lowPower: false, arrival: false });
@@ -32,12 +40,14 @@ export function hunt(
 	world: ScoutWorld,
 	seconds: number,
 	where: Vec3 | null | ((t: number, s: Scout) => Vec3 | null),
-	until: (s: ScoutStep) => boolean = () => false
+	until: (s: ScoutStep) => boolean = () => false,
+	plants: Plants = NO_PLANTS
 ): { scout: Scout; steps: ScoutStep[] } {
 	const steps: ScoutStep[] = [];
 	for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
 		const position = typeof where === 'function' ? where((k * STEP_MS) / 1000, scout) : where;
-		const step = stepScout(scout, position && { position, afoot: true }, world, STEP_MS);
+		const quarry = position && { position, afoot: true };
+		const step = stepScout(scout, quarry, world, STEP_MS, undefined, [], [], plants);
 		steps.push(step);
 		scout = step.scout;
 		if (until(step)) break;

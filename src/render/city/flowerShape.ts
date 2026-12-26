@@ -8,6 +8,7 @@
 // Taste call (silhouettes, colour-lighting): a guess, not yet seen by David.
 import { seeded } from '../../core/breach/random';
 import { PATCH, type Patch, type Stalk } from '../../core/earth/flowers';
+import { LEAN, UPRIGHT, type Lean } from './flowerLean';
 import { rgb, type RGB } from './geometry';
 import { geometry, type Geometry } from './supplyView';
 
@@ -61,6 +62,8 @@ function squareTo(d: P): [P, P] {
 /** `r` from `c` at `a` round it, in the plane of `u` and `v`. */
 const round = (c: P, [u, v]: readonly [P, P], a: number, r: number): P =>
 	plus(plus(c, u, Math.cos(a) * r), v, Math.sin(a) * r);
+/** How far a flower stands off its stem (m): it turns about its foot. */
+const STEM = 0.14;
 const NO_INK = [false, false, false] as const;
 
 /** A vine along `path`, `thick` at its foot (m) and thinning to its tip. */
@@ -106,7 +109,7 @@ function sprig(rnd: Rnd, at: P, a: number, up: number, size: number): Bloom[] {
 	return (three ? [-1, 0, 1] : [0]).map((k) => {
 		const out = unit(outward(a + k * 0.75, up + (three && !k ? 0.5 : 0)));
 		return {
-			at: plus(at, out, 0.14),
+			at: plus(at, out, STEM),
 			out,
 			size: size * (three ? 0.8 : 1),
 			petals: rnd() < 0.5 ? 5 : 6,
@@ -203,8 +206,41 @@ export interface BloomState {
 	readonly flare: number;
 }
 
+/** `v` turned `by` radians about `axis` (a unit). */
+const turned = (v: P, axis: P, by: number): P => {
+	const [c, s] = [Math.cos(by), Math.sin(by)];
+	const along = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+	const side = cross(axis, v);
+	return [0, 1, 2].map(
+		(i) => v[i]! * c + side[i]! * s + axis[i]! * along * (1 - c)
+	) as unknown as P;
+};
+
+/**
+ * How a flower facing `out` turns to face the way its patch leans (#3228): most
+ * of the way, or as far as its stem lets it. The whole flower turns
+ * together, so its petals never spin.
+ */
+function facing(out: P, lean: Lean): (v: P) => P {
+	const far = Math.hypot(lean.x, lean.z);
+	if (far < 1e-6) return (v) => v;
+	const to = unit([lean.x, 0.12 * far, lean.z]);
+	const axis = cross(out, to);
+	const sin = Math.hypot(...axis);
+	// One facing dead away turns about its own upright.
+	const about: P = sin > 1e-3 ? unit(axis) : [0, 1, 0];
+	const off = Math.atan2(sin, out[0] * to[0] + out[1] * to[1] + out[2] * to[2]);
+	// Eased off toward dead away, where which way round it goes flips over.
+	const most = LEAN.turn * Math.min(1, (Math.PI - off) / 0.7);
+	const by = Math.min(off * LEAN.round, most) * Math.min(1, far);
+	return (v) => turned(v, about, by);
+}
 /** `blooms` as they are: always the same faces in the same order, so a mesh is written over in place. */
-export function bloomShape(blooms: readonly Bloom[], { open, dull, flare }: BloomState): Geometry {
+export function bloomShape(
+	blooms: readonly Bloom[],
+	{ open, dull, flare }: BloomState,
+	lean: Lean = UPRIGHT
+): Geometry {
 	const g = geometry();
 	const L = FLOWER_LOOK;
 	const lift = L.lift[0] + (L.lift[1] - L.lift[0]) * dull;
@@ -214,8 +250,11 @@ export function bloomShape(blooms: readonly Bloom[], { open, dull, flare }: Bloo
 	}) as [RGB, RGB, RGB];
 	// A petal's angle off the way its flower faces: along it when shut, out past flat when open.
 	const wide = 0.16 + 1.34 * open;
-	for (const { at, out, size, petals, turn } of blooms) {
-		const plane = squareTo(out);
+	for (const { at: stood, out: faced, size, petals, turn } of blooms) {
+		const to = facing(faced, lean);
+		const out = to(faced);
+		const at = plus(plus(stood, faced, -STEM), out, STEM);
+		const plane = squareTo(faced).map(to) as [P, P];
 		for (let k = 0; k < petals; k++) {
 			const across = round([0, 0, 0], plane, turn + (k / petals) * TURN, 1);
 			const side = cross(out, across);
