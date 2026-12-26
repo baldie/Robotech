@@ -46,7 +46,7 @@ export function createDowned(mp: Pick<MpClient, 'remotes' | 'roster'>): Downed {
 			return watch.who !== null;
 		},
 		get who() {
-			return null;
+			return watch.who;
 		},
 		next: () => watch.next(),
 		wait: ({ waves }) => ({

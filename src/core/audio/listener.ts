@@ -22,7 +22,8 @@ export function listenerOf<E extends Ear | null>(
 	watched: { readonly pose: Pose } | null,
 	own: Listener<E>
 ): Listener<E> {
-	void watchEye;
-	void watched;
-	return own;
+	if (!watchEye || !watched) return own;
+	const { pose } = watched;
+	const at = { x: pose.x, y: pose.y, z: pose.z };
+	return { ear: watchEye, at, soles: pose.body === 'pilot' ? at : null };
 }
