@@ -74,7 +74,7 @@ export interface InvidWaveRules {
 
 /** Whether a run has waves: one that is played, from the menu's Start in, and not a capture's visit. `?waves=off` for none, `?scout=off` too. */
 export function wavesOnEarth(search: string): boolean {
-	return ['chase', 'yard'].includes(startWord(search) ?? '');
+	return ['chase', 'yard', 'opening'].includes(startWord(search) ?? '');
 }
 const startWord = (search: string) =>
 	new URLSearchParams(search).get('at')?.trim().toLowerCase() ?? null;
@@ -90,9 +90,9 @@ export function pickOpening(search: string): InvidWaveRules['opening'] {
 	return { index: n >= 2 && n <= 99 ? n - 1 : 0, lull: false };
 }
 
-/** `run` as it starts, its waves begun: with the chase, on the Cyclone and hunted. */
-function begun(run: Run, rules: RunRules, seed: number): Run {
-	const { opening, chase, tuning } = rules.invid!;
+/** `run` as it starts, its waves begun: with the chase, on the Cyclone and hunted. `chase`: as the opening leaves it (#2913), too. */
+function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.chase): Run {
+	const { opening, tuning } = rules.invid!;
 	const waves: Waves = {
 		index: opening.index,
 		phase: opening.lull ? 'quiet' : 'fighting',
@@ -114,7 +114,7 @@ function saddled(run: Run, rules: RunRules, { chase }: InvidWaveTuning): Run {
 	const kit = rules.drive;
 	const car = kit?.cars.find((c) => c.id === kit.standing?.[0]?.id);
 	if (!kit || !car || !run.foot || !rules.foot) return run;
-	const { heading } = car;
+	const heading = run.cars?.find((c) => c.id === car.id)?.heading ?? car.heading;
 	const drive = {
 		...kit.code.boardCar({ car, runs: true }, run.cars, kit.tuning),
 		vx: Math.sin(heading) * chase.speed,

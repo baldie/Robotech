@@ -186,6 +186,13 @@ describe('the saddle gun (#3270)', () => {
 		expect(stepRun(dry, SHOOT, rules).blaster?.shot).toBeUndefined();
 	});
 
+	it('is put away in the opening, as the hand blaster is (#2913)', () => {
+		const run = before(lying()[0]!, 25);
+		const opening = { phase: 'yard' as const, ms: 0, walkMs: 0, seed: 1 };
+		expect(stepRun(run, SHOOT, rules).blaster?.shot).toBeDefined();
+		expect(stepRun({ ...run, opening }, SHOOT, rules).blaster).toBeUndefined();
+	});
+
 	it('brings down no dead car, tree, lamp or house', () => {
 		const run = before(lying()[0]!, 25, 0, Math.PI);
 		const things = sim.dressing.filter((p) => !p.barricade && !p.item.startsWith('breakprops/'));

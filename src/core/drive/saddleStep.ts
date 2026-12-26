@@ -21,6 +21,8 @@ export function saddled(run: Run, rules: RunRules): boolean {
 		d.drivenBy === undefined &&
 		!inArmour(d) &&
 		engineOn(d) &&
+		// Put away in the opening, as the hand blaster is (#2913).
+		!run.opening &&
 		!run.death.mia &&
 		flying(run.mission) &&
 		canShootNow(run.places)

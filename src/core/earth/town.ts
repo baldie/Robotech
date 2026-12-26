@@ -32,6 +32,7 @@ import { LEFT } from './leftStreets';
 import { layFlowers } from './flowers';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
+import { openingStart } from './opening';
 import { STORM } from './storm';
 import { layTrucks } from './trucks';
 import { chaseStart } from './invidWaves';
@@ -256,10 +257,10 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). */
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there, or with the `opening` (#2913). `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). */
 export function townLayout(
 	seed: number,
-	yard = false,
+	yard: boolean | 'opening' = false,
 	flowers = true,
 	barricades = true
 ): CityLayout {
@@ -300,7 +301,7 @@ export function townLayout(
 		trucks,
 		...(flowers ? { flowers: layFlowers({ ...town, seed, garages, trucks }) } : {}),
 		...(barricades ? { barricades: true as const } : {}),
-		mesa: layMesa(yard),
+		mesa: layMesa(!!yard, yard === 'opening'),
 		bridges: [],
 		signs: [],
 		// The type wants one; the locale says there is none, and nothing draws it.
@@ -346,12 +347,17 @@ const standing = (x: number, z: number, yaw: number): SpawnPose => ({
  * at the east end facing out over the longest open ground, `outside` on the
  * open ground to the west, looking back at the town, `mouth` just inside the
  * mesa's tunnel, looking out. `?at=chase` (#2906, `sim`) is the menu's start: riding in
- * from just outside the ruins, hunted (./invidWaves). `?at=yard` (#2905, `sim`) is the yard beyond the mesa.
+ * from just outside the ruins, hunted (./invidWaves). `?at=yard` (#2905, `sim`) is the yard beyond the mesa,
+ * `?at=opening` (#2913, `sim`) the opening there.
  */
 export function townSpawn(search = ''): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
 	const mesa = pickMesaStart(search);
 	if (mesa === 'yard') return standing(YARD_START.x, YARD_START.z, Math.PI / 2);
+	if (mesa === 'opening') {
+		const { x, z, heading } = openingStart();
+		return standing(x, z, heading);
+	}
 	if (mesa === 'mouth') {
 		const { x, z } = fromMesa('town', -22, 0);
 		return standing(x, z, Math.PI / 2);

@@ -245,6 +245,8 @@ export interface RunStart {
 	readonly meters?: Meters;
 	/** The score carried on from the level before (#2907, core/continue). Absent: none. */
 	readonly carried?: Carried;
+	/** The opening on Earth has been played this visit (#2913): the run starts where it ends. Absent: it plays, where there is one. */
+	readonly opened?: true;
 }
 
 /**
@@ -269,6 +271,9 @@ export function startRun(rules: RunRules, start: RunStart): Run {
 		const { kills, worth, ms } = carried;
 		run = { ...run, waves: { ...run.waves, kills, worth, beforeMs: ms } };
 	}
+	// The opening (#2913) keeps it for the waves in town.
+	if (carried && run.opening) run = { ...run, opening: { ...run.opening, carried } };
+	if (start.opened) run = rules.opening?.code.skipped(run, rules) ?? run;
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
 }
@@ -666,6 +671,7 @@ export function isRunStart(x: unknown): x is RunStart {
 		(x['draw'] === undefined || (Number.isInteger(x['draw']) && (x['draw'] as number) >= 0)) &&
 		(x['meters'] === undefined || isMeters(x['meters'])) &&
 		(x['carried'] === undefined || isCarried(x['carried'])) &&
+		(x['opened'] === undefined || x['opened'] === true) &&
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);

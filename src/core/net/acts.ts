@@ -39,6 +39,8 @@ export type RunAct =
 	| { readonly kind: 'endless' }
 	/** The ESC menu's End run in an endless run (#1590): the run over, its score to keep. */
 	| { readonly kind: 'quit' }
+	/** The menu's Skip opening (#2913, earth/openingStep): straight to the Earth town, wherever it had got to. */
+	| { readonly kind: 'skipOpening' }
 	/**
 	 * Cars other players moved or are driving (#2489, core/net/mp/cars), as the
 	 * room has them: the run's own moved cars from now on.
@@ -61,6 +63,7 @@ export const ACTS = [
 	'strand',
 	'endless',
 	'quit',
+	'skipOpening',
 	'cars',
 	'shieldProbe',
 	'ramCourse',
@@ -97,6 +100,8 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return rules.waves?.onward ? run : endlessRun(run);
 		case 'quit':
 			return rules.waves?.onward ? run : quitRun(run);
+		case 'skipOpening':
+			return rules.opening?.code.skipped(run, rules) ?? run;
 		case 'cars':
 			return sharedCars(run, rules, act.cars);
 		case 'shieldProbe':
@@ -153,6 +158,7 @@ export function isRunAct(x: unknown): x is RunAct {
 		case 'strand':
 		case 'endless':
 		case 'quit':
+		case 'skipOpening':
 			return true;
 		case 'shieldProbe':
 			return isCount(x['hits']);
