@@ -189,7 +189,11 @@ describe('jump and crouch on foot (#416)', () => {
 		const row = controlRows('drag', false, true, true).find(
 			(r) => r.action === 'On foot: jump / crouch'
 		);
-		expect(row).toMatchObject({ keys: 'Space / hold C', pad: 'X / hold LB' });
+		expect(row).toMatchObject({
+			keys: 'Space / hold C',
+			pad: 'X / hold LB',
+			touch: 'Jump button / hold the Crouch button'
+		});
 		expect(controlRows('drag', false, true, false).map((r) => r.action)).not.toContain(
 			'On foot: jump / crouch'
 		);
@@ -210,6 +214,19 @@ describe('on foot in the controls list (#222)', () => {
 				touch: 'Tap the prompt in the centre'
 			}
 		);
+	});
+});
+
+describe('the lift in the controls list (#3223)', () => {
+	it('names the aim and the press that ride it (#577), not the old panel’s digits and D-pad', () => {
+		expect(
+			controlRows('drag', false, true, true).find((r) => r.action === 'On foot: lift')
+		).toEqual({
+			action: 'On foot: lift',
+			keys: 'Aim at a floor button · Click or Q',
+			pad: 'Aim at a floor button · RT',
+			touch: 'Look at a floor button, then tap'
+		});
 	});
 });
 
