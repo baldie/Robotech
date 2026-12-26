@@ -302,9 +302,11 @@ import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
+import type { NearMissAudio } from './ui/nearMissAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
+import { crackVoice, NEAR_MISS_IDLE, pickNearMiss, stepNearMiss } from './core/audio/nearMiss';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import {
 	buildingParts,
@@ -2902,6 +2904,17 @@ const mateHeard: MateHeard[] = [];
 let mateSound = MATES_IDLE;
 const mateEngines = createMateEngines();
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
+// A round that just misses cracks past the ear (#3130): `?nearmiss=on`, its sound fetched with it.
+const nearMissOn = pickNearMiss(search);
+let nearMiss = NEAR_MISS_IDLE;
+let nearMisses = 0;
+let nearMissAudio: NearMissAudio | null = null;
+if (nearMissOn)
+	void import('./ui/nearMissAudio')
+		.then(({ createNearMissAudio }) => {
+			nearMissAudio = createNearMissAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The near-miss sound is unavailable:', error));
 /** Fly-bys heard this page (#1382), for a headless check: body data-flyby. */
 let flybys = 0;
 /** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
@@ -4057,6 +4070,7 @@ function reset(again = false, inWorld = false) {
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
+	nearMiss = NEAR_MISS_IDLE;
 	missileView.reset();
 	wingtipTrails.reset();
 	if (wingSweep !== null) wingSweep = 0;
@@ -4913,6 +4927,26 @@ engine.runRenderLoop(() => {
 				for (const at of blasts) boom(at, { size: BOOM_SIZE.missile });
 				engineSound.film.missileBurst();
 				for (const at of blasts) streetHit?.('missile', at);
+			}
+		}
+		// The rounds going by (#3130, core/audio/nearMiss), followed on the tick; the crack only
+		// answers. Counted, with the side it passed, for a headless check.
+		if (nearMissOn && rules.death) {
+			const body = capsOf(run).body === 'pilot' ? 'pilot' : 'machine';
+			const who = run.death.mia ? null : ({ body, at: bodyAt(run) } as const);
+			const passed = stepNearMiss(
+				nearMiss,
+				step.intruderFire?.shots ?? [],
+				who,
+				rules.death,
+				STEP_MS
+			);
+			nearMiss = passed.state;
+			const ear = passed.miss && heardFrom();
+			if (passed.miss && ear) {
+				const voice = crackVoice(passed.miss, ear);
+				nearMissAudio?.crack(voice);
+				document.body.dataset['nearMiss'] = `${++nearMisses}:${voice.pans[4]!.toFixed(2)}`;
 			}
 		}
 		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
