@@ -57,6 +57,7 @@ import {
 	type RunRules
 } from './core/run';
 import type { Heard } from './core/players/events';
+import { rehearse } from './core/rehearse';
 import { levelOf, podTicks } from './core/economy/economy';
 import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
@@ -4537,8 +4538,12 @@ engine.runRenderLoop(() => {
 		// Before the other players' word on it below: `footBefore` is from then too (#2676).
 		driveBefore = run.drive;
 		// The renderer's word that the biome is in (#1756) goes to the run's card once (#2426).
-		if (biomeIn && run.card?.phase === 'black' && !run.card.shown)
+		if (biomeIn && run.card?.phase === 'black' && !run.card.shown) {
+			// Its first steps compile here, in the black, not as the cover lifts (#3180). A shared
+			// world does not wait behind the card, so there is nothing of it to rehearse.
+			if (!sharedWorld) rehearse(run, rules);
 			run = netClient.act(run, { kind: 'shown' }, rules);
+		}
 		// The cars the other players moved or drive (#2489): this run's from now on.
 		const others = mpTabs?.cars(run, rules.drive?.cars);
 		if (others) run = netClient.act(run, others, rules);
