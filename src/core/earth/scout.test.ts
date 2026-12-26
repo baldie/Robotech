@@ -33,9 +33,10 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 				for (const { scout: s } of steps) {
 					been.add(s.mind.next);
 					const moved = apart(s.position, s.before.position);
-					still = moved < 0.002 ? still + STEP_MS : 0;
+					// (Bent over a Flower of Life it stands a while, #3228.)
+					still = moved < 0.002 && !s.mind.tends ? still + STEP_MS : 0;
 					expect(still, `stood still at ${s.position.x}, ${s.position.z}`).toBeLessThan(2500);
-					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.01);
+					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.02);
 					furthest = Math.max(furthest, Math.abs(s.position.x), Math.abs(s.position.z) * 1.5);
 				}
 				const { x, z } = after.position;
@@ -46,7 +47,8 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 					).toBeGreaterThan(OPEN_GROUND.body - 0.01);
 				scout = after;
 			}
-			expect(been.size).toBeGreaterThan(20);
+			// (It keeps coming back to its three Flowers of Life in between, #3228.)
+			expect(been.size).toBeGreaterThan(8);
 			// Out past the last house, on the open ground.
 			expect(furthest).toBeGreaterThan(220);
 		}

@@ -174,7 +174,9 @@ describe('one wave after another (#2906)', () => {
 		run = play(run, 420, STILL, ({ run: now, waves }) => {
 			if (waves?.cleared != null) ended.push(waves.cleared);
 			for (const s of up(now)) {
-				const still = apart(s.position, s.before.position) < 1e-4 ? (idle.get(s.id) ?? 0) + 1 : 0;
+				// (One bent over a Flower of Life stands there a while, #3228: ./flowerTend.test has how long.)
+				const stands = !s.mind.tends && apart(s.position, s.before.position) < 1e-4;
+				const still = stands ? (idle.get(s.id) ?? 0) + 1 : 0;
 				idle.set(s.id, still);
 				expect(still, `${s.id} stands at ${JSON.stringify(s.position)}`).toBeLessThan(60 * 6);
 				if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);

@@ -865,6 +865,13 @@ use the official page.
 refines it first), the Invid feeling a plant tear, a thrown pod calling them, and
 growing back in minutes (the essay says a year to flower).
 
+- **Its stamens reach toward any warm body that comes near** (the essay, fan):
+  where the flowers' leaning comes from (#3228, which quotes it; not opened again).
+- **Tending is the Workers' job** (the essay, fan). **Invented for this game**
+  (#3228): a Scout doing it, bowed over a patch with its claws in the vines,
+  since the Scout is the only Invid the game has; and each Invid knowing when
+  another is seeing to a patch.
+
 ### CVR-3 armour
 
 From <http://www.robotech-reference-guide.org/ArmorWeapon/CVR-3.html> (fan)

@@ -11,6 +11,7 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL, feltFrom } from './feel';
+import { FLOWER_CODE } from './flowerStep';
 import { SCOUT, scoutAt, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 
@@ -62,6 +63,16 @@ function feels(
 		out.push(scout);
 	}
 	return out;
+}
+
+/** `scouts` a step on with nobody about, knowing of their own plants (#3228) what those of `run` do. */
+function unwatched(scouts: readonly Scout[], run: Run): readonly Scout[] {
+	const now = [...scouts];
+	scouts.forEach((s, k) => {
+		const plants = FLOWER_CODE.plantsNow(run, rules, now, k);
+		now[k] = stepScout(s, null, world, STEP_MS, undefined, [], [], plants).scout;
+	});
+	return now;
 }
 
 describe('the Invid feel a running engine (#2898)', () => {
@@ -118,10 +129,7 @@ describe('the Invid feel a running engine (#2898)', () => {
 		expect(offIt.drive).toBeNull();
 		// Nobody there to see at all.
 		let blind = offIt.scouts!;
-		const alone = Array.from(
-			{ length: 30 * 60 },
-			() => (blind = blind.map((s) => stepScout(s, null, world, STEP_MS).scout))
-		);
+		const alone = Array.from({ length: 30 * 60 }, () => (blind = unwatched(blind, offIt)));
 		// On the run a street away, and holding still behind something close to where it stopped.
 		const close = world.places.hiding
 			.filter((p) => apart(p, bike) > 15 && apart(p, bike) < 55)
@@ -155,7 +163,7 @@ describe('the Invid feel a running engine (#2898)', () => {
 		let compared = 0;
 		const walked = play(run, 6, moving(0.3, 1));
 		for (const { run: r } of walked) {
-			alone = alone.map((s) => stepScout(s, null, world, STEP_MS).scout);
+			alone = unwatched(alone, r);
 			if (r.scouts!.some((s) => s.alert.sees)) break;
 			expect(r.scouts).toEqual(alone);
 			compared++;
