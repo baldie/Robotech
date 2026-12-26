@@ -1,6 +1,6 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-26T04:15:40.058Z",
+  "updated_at": "2026-12-26T04:47:00.157Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 58,
@@ -12,14 +12,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-25T04:15:42.860Z",
+      "since": "2026-12-25T04:47:02.795Z",
       "by_agent": {
         "tower": {
-          "input": 1163,
-          "output": 346419,
-          "cache_write": 4232983,
-          "cache_read": 57904567,
-          "messages": 526
+          "input": 1201,
+          "output": 357026,
+          "cache_write": 4301305,
+          "cache_read": 60232416,
+          "messages": 542
         }
       }
     },
@@ -28,11 +28,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 7850,
-          "output": 2167940,
-          "cache_write": 24884670,
-          "cache_read": 452702466,
-          "messages": 3464
+          "input": 7888,
+          "output": 2178547,
+          "cache_write": 24952992,
+          "cache_read": 455030315,
+          "messages": 3480
         },
         "builders": {
           "input": 460,
