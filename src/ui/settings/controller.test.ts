@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createMenuController, createMenuFocus, menuMayOpen, type MenuVia } from './controller';
+import {
+	createEntryGate,
+	createMenuController,
+	createMenuFocus,
+	menuMayOpen,
+	type MenuVia
+} from './controller';
 
 /** A <dialog> as far as the controller sees one: open, showModal, close → 'close'. */
 class FakeDialog extends EventTarget {
@@ -212,6 +218,10 @@ describe('menuMayOpen (#128: the first ten seconds stay as they were)', () => {
 		expect(menuMayOpen('flight', true, 'button')).toBe(true);
 		expect(menuMayOpen('flight', true, 'pad')).toBe(false);
 	});
+	it('stays shut while the high-score name entry is up, by any way (#3222)', () => {
+		for (const via of ['key', 'pad', 'button'] as const)
+			expect(menuMayOpen('flight', false, via, true)).toBe(false);
+	});
 });
 
 describe('createMenuFocus', () => {
@@ -253,5 +263,57 @@ describe('createMenuFocus', () => {
 		active = list[1];
 		focus.trapTab({ shiftKey: false, preventDefault: () => log.push('prevented') });
 		expect(log).toEqual(['focus a', 'focus c', 'prevented', 'focus c', 'prevented', 'focus a']);
+	});
+});
+
+describe('the name entry holds the menu shut (#3222)', () => {
+	/** A name entry that closes on Start (button 9), as `nameEntry.pollPads` does. */
+	function entryOf() {
+		const entry = {
+			open: true,
+			pollPads(pads: readonly (Gamepad | null)[]) {
+				if (entry.open && pads.some((p) => p?.buttons[9]?.pressed)) entry.open = false;
+			}
+		};
+		return entry;
+	}
+	function build(entry: { open: boolean; pollPads(p: readonly (Gamepad | null)[]): void }) {
+		const gate = createEntryGate(entry);
+		const w = new EventTarget();
+		const d = new FakeDialog();
+		const m = createMenuController({
+			dialog: d,
+			win: w,
+			now: () => clock,
+			canOpen: (via) => menuMayOpen('flight', false, via, gate.up()),
+			onOpen: () => {},
+			onClose: () => {},
+			focus: { first() {}, move() {}, activate() {}, trapTab() {} }
+		});
+		return { gate, w, d, m };
+	}
+	it('Esc on a button while the entry is up does not open the menu', () => {
+		const { w, d } = build(entryOf());
+		clock += 1000;
+		const esc = key('Escape');
+		Object.defineProperty(esc, 'target', { value: { closest: () => null } });
+		w.dispatchEvent(esc);
+		expect(d.open).toBe(false);
+	});
+	it('Start that closes the entry does not open the menu, that frame or while held', () => {
+		const entry = entryOf();
+		const { gate, d, m } = build(entry);
+		clock += 1000;
+		gate.frame([pad([9])], m);
+		expect(entry.open).toBe(false);
+		expect(d.open).toBe(false);
+		clock += 16;
+		gate.frame([pad([9])], m);
+		expect(d.open).toBe(false);
+		// Let go, then a fresh press opens it.
+		gate.frame([pad()], m);
+		clock += 1000;
+		gate.frame([pad([9])], m);
+		expect(d.open).toBe(true);
 	});
 });
