@@ -114,7 +114,7 @@ export function moveArmour(
 		boxes
 	);
 	return {
-		...walkedTo(drive, step.pilot, STEP_MS, t),
+		...walkedTo(drive, step.pilot, STEP_MS, rules.drive!.tuning.air, t),
 		intent: null,
 		event: { ...event, ...(step.footfall ? { footfall: true as const } : {}) }
 	};

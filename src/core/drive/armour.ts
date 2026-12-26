@@ -206,31 +206,39 @@ export const walkingIntent = ({ forward, right, turn, tilt, sprint }: FootIntent
 	sprint
 });
 
-/** The rider as its walk starts from: where it stands and how it is moving, looking where they look. */
+/** The rider as its walk starts from: where it stands and how it is moving, looking where they look. Off the ground (#3267), so are its feet. */
 export const walkerOf = (pilot: Pilot, d: Drive): Pilot => ({
 	...pilot,
 	position: { x: d.x, y: d.y, z: d.z },
 	facing: d.heading,
 	vx: d.vx,
 	vz: d.vz,
-	vy: d.vy
+	vy: d.vy,
+	...(d.air ? { grounded: false } : {})
 });
 
-/** The Cyclone where its walk took it, squared up to where its rider looks. */
+/**
+ * The Cyclone where its walk took it, squared up to where its rider looks.
+ * `air` (`DriveTuning.air`): off its feet it is in the air (#3267), so folding
+ * there leaves its wheels nothing to grip till they are down.
+ */
 export function walkedTo(
 	d: Drive,
 	walked: Pilot,
 	dtMs: number,
+	air: boolean,
 	t: ArmourTuning = ARMOUR
 ): { readonly drive: Drive; readonly pilot: Pilot } {
 	const pilot = squareUp(walked, t.legs, dtMs);
 	const { position, facing, vx, vz, vy } = pilot;
-	const drive = {
+	const drive: { -readonly [K in keyof Drive]: Drive[K] } = {
 		...d,
 		...{ x: position.x, y: position.y, z: position.z },
 		...{ heading: facing, vx, vz, vy, steer: 0, roll: 0, pitch: 0, gas: 0, boost: 0 }
 	};
-	delete (drive as { tilt?: unknown }).tilt;
+	delete drive.tilt;
+	if (air && !pilot.grounded) drive.air = true;
+	else delete drive.air;
 	return { drive, pilot };
 }
 
