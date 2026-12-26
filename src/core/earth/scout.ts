@@ -111,6 +111,14 @@ export const SCOUT = {
 	sure: 12,
 	/** It comes no nearer than this to what it is after, middle to middle (m). */
 	stand: 2.35,
+	/**
+	 * At a Flower of Life of its own (#3228): one is this many times what another
+	 * place on its rounds is to it, so it comes by more often. It stands this far
+	 * from the middle (m), its claws in among the vines, for `ms`; a torn one it
+	 * only looks about, for `bareMs`. Bent over it, its eyes are on the plant: this
+	 * far either side (degrees), and nothing behind it however near.
+	 */
+	tend: { care: 5, off: 2.5, ms: 8000, bareMs: 3000, cone: 32 },
 	/** It starts at a place on its rounds about this far from where the quarry starts, out of sight of it (m). */
 	startOff: 170
 } as const;
@@ -166,6 +174,8 @@ export interface ScoutMind {
 	/** The spots left to walk through, and ms until it works them out again. */
 	readonly way: readonly Spot[];
 	readonly thinkMs: number;
+	/** Bent over a Flower of Life (#3228), its eyes on it. */
+	readonly tends?: true;
 	/** The engine it feels, or last felt (#2898); gone once it has given up looking. */
 	readonly felt?: Felt;
 }
@@ -211,7 +221,18 @@ export interface ScoutQuarry {
 /** Somewhere to stand, and what to look at from there. */
 export interface Place extends Spot {
 	readonly look: Spot;
+	/** It is the middle of a Flower of Life (#3228), this one of the town's: it stands short of it. */
+	readonly plant?: number;
 }
+
+/** What it knows of its own plants (#3228), by their place among the town's. */
+export interface Plants {
+	/** Torn, and not grown back. */
+	readonly bare: readonly number[];
+	/** Those another Invid is seeing to: as good as seen to by itself. */
+	readonly minded: readonly number[];
+}
+export const NO_PLANTS: Plants = { bare: [], minded: [] };
 
 export interface ScoutPlaces {
 	/** All it walks between when it has nothing to look for. */
@@ -526,7 +547,8 @@ export function stepScout(
 	dtMs: number,
 	fallen?: (building: number) => boolean,
 	pulses: readonly Pulse[] = [],
-	taken: readonly number[] = []
+	taken: readonly number[] = [],
+	_plants: Plants = NO_PLANTS
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was))

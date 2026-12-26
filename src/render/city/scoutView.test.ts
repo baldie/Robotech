@@ -256,6 +256,15 @@ describe('an Invid Scout’s body (#2909)', () => {
 		);
 	});
 
+	it('goes low over a Flower of Life, its claws down and out ahead among the vines (#3228)', () => {
+		pose('rounds', 0);
+		const [body, claw] = [at('Body'), at('Claw.L')];
+		pose('tend' as BodyState, 0);
+		expect(at('Body').y).toBeLessThan(body.y - 0.06);
+		expect(lowestOf(model, 'Claw.L')).toBeLessThan(0.75);
+		expect(at('Claw.L').z).toBeGreaterThan(claw.z);
+	});
+
 	it('lifts a claw high to strike and brings it down out in front', () => {
 		pose('raise', 1);
 		const up = at('Thumb.L');
@@ -284,6 +293,13 @@ describe('an Invid Scout’s body (#2909)', () => {
 });
 
 describe('its mood (#2909)', () => {
+	it('is tending while core has it bent over a Flower of Life (#3228)', () => {
+		const at: Scout = { ...stood, mind: { ...stood.mind, tends: true } };
+		expect(moodOf(at)).toBe('tend');
+		expect(moodOf({ ...at, alert: { ...at.alert, state: 'spotted' } })).toBe('chase');
+		expect(BODIES).toContain('tend');
+	});
+
 	it('is what core has it doing: on its rounds, stopped at what it sees, after it, then looking', () => {
 		const spot = { x: 0, y: 0, z: 25 };
 		const seen: string[] = [];

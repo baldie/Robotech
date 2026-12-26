@@ -110,8 +110,11 @@ export interface FlowerView {
 		flowers: Flowers | undefined,
 		pull: { readonly patch: number; readonly heldMs: number } | undefined,
 		clock: number,
-		eye: Vec3
+		eye: Vec3,
+		warm?: readonly Vec3[]
 	): void;
+	/** The nearest patch to the last eye whose flowers are turning now (#3228), and how fast, 0 to 1; null for none. */
+	turning(): { readonly at: Vec3; readonly share: number } | null;
 	dispose(): void;
 }
 
@@ -222,6 +225,7 @@ export function createFlowerView(
 				faceEye(d.light.position, eye, d.light.rotationQuaternion!);
 			});
 		},
+		turning: () => null,
 		dispose() {
 			for (const m of solid) m.dispose();
 			for (const m of lights) m.dispose(false, true);

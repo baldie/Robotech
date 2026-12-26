@@ -8,6 +8,7 @@
 // Taste call (silhouettes, colour-lighting): a guess, not yet seen by David.
 import { seeded } from '../../core/breach/random';
 import { PATCH, type Patch, type Stalk } from '../../core/earth/flowers';
+import { UPRIGHT, type Lean } from './flowerLean';
 import { rgb, type RGB } from './geometry';
 import { geometry, type Geometry } from './supplyView';
 
@@ -204,7 +205,11 @@ export interface BloomState {
 }
 
 /** `blooms` as they are: always the same faces in the same order, so a mesh is written over in place. */
-export function bloomShape(blooms: readonly Bloom[], { open, dull, flare }: BloomState): Geometry {
+export function bloomShape(
+	blooms: readonly Bloom[],
+	{ open, dull, flare }: BloomState,
+	_lean: Lean = UPRIGHT
+): Geometry {
 	const g = geometry();
 	const L = FLOWER_LOOK;
 	const lift = L.lift[0] + (L.lift[1] - L.lift[0]) * dull;
