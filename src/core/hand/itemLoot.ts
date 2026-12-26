@@ -15,8 +15,9 @@
  * - **Minmei's tape** (#450, #690): lying where it was dropped. Its shelf and
  *   the stereo are the cassette's own targets (render/city/biome cassetteKit),
  *   which already mark the tape on its shelf and drop it once it is taken.
- * - **A cell of Protoculture** (#2897, Earth): wherever it lies, on the radar
- *   only. It has no beam: the pilot spots it, or the radar does.
+ * - **A cell of Protoculture** (#2897, Earth): wherever it lies, with a beam
+ *   (#3185). Beside or in a house that came down too: it lies clear of the pile
+ *   or on it, and can still be taken. One thrown (#2900) is no longer an item.
  *
  * Read only off the run's core records (#813): the repair's, the beacon's and
  * the hand's (core/hand: one item at most, `dropped` what lies in the world).
@@ -74,8 +75,7 @@ export function itemLoot(run: ItemState, homes: ItemHomes): LootPoint[] {
 		points.push({
 			id: `dropped.${d.id}`,
 			kind: ITEM_LOOT[d.item.kind],
-			...d.at,
-			...(d.item.kind === 'cell' ? { dark: true as const } : {})
+			...d.at
 		});
 	}
 	return points;

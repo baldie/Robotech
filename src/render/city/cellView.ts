@@ -1,6 +1,6 @@
 // The Earth town's cells of Protoculture (#2897): a small dull cylinder with
-// one faint glowing band, plain on purpose and at its own size. No beam stands
-// over one: the pilot spots it, or their radar does.
+// one faint glowing band, plain on purpose and at its own size. A loot beam
+// stands over each one lying about (#3185, ./lootBeams).
 //
 // Render only reads: where each lies, and whether one is in the pilot's hand,
 // are the run's (core/hand, core/earth/cells). Two draw calls however many.

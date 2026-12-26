@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { RuinSim } from '../city/ruinSim';
 import { reachOf } from '../collision/reach';
 import { itemLoot } from '../hand/itemLoot';
+import { HOLDS } from '../hold/hold';
+import { STEP_MS } from '../loop';
 import { startRun } from '../net/start';
 import { buildCityRules } from '../net/cityRules';
 import * as onFoot from '../onfoot';
@@ -278,12 +280,74 @@ describe('Protoculture on Earth (#2897)', () => {
 		expect(at(begin(1))).not.toEqual(at(begin()));
 	});
 
-	it('is on the radar where it lies, with no beam over it', () => {
+	it('is on the radar where it lies, with a beam over it (#3185)', () => {
 		const run = begin();
 		const marks = itemLoot(run, {});
 		expect(marks.map((m) => m.kind)).toEqual(Array(CELLS.out).fill('protoculture'));
-		expect(marks.some(takesBeam)).toBe(false);
+		expect(marks.every(takesBeam)).toBe(true);
 	});
+
+	it('loses its beam once taken, has it back put down, and none thrown (#3185)', () => {
+		const beams = (run: Run) =>
+			itemLoot(run, {})
+				.filter(takesBeam)
+				.map(({ x, y, z }) => ({ x, y, z }));
+		const [first] = lying(begin());
+		const { x, y, z } = first!.at;
+		// Clear of the bike, facing it.
+		const run = placePilot(begin(), rules, { x, y, z: z - 1 }, 0);
+		expect(beams(run)).toContainEqual(first!.at);
+		const held = after(run, 1, use);
+		expect(heldBy(held, rules)).toEqual({ kind: 'cell' });
+		expect(beams(held)).toHaveLength(CELLS.out - 1);
+		expect(beams(held)).not.toContainEqual(first!.at);
+		const down = after(held, 1, hands({ drop: () => true }));
+		expect(beams(down)).toHaveLength(CELLS.out);
+		expect(beams(down)).toContainEqual(lying(down).at(-1)!.at);
+		// In the air, calling or spent, it is no pickup.
+		const open = placePilot(held, rules, { x: -60, y: 0, z: 0 }, Math.PI / 2);
+		let gone = after(open, 1, use);
+		gone = after(gone, HOLDS.press / STEP_MS, hands({ exitHeld: () => true }));
+		for (const ticks of [1, 120, 60 * 15]) {
+			gone = after(gone, ticks, STILL);
+			expect(gone.cells!.thrown).toHaveLength(1);
+			const at = gone.cells!.thrown![0]!.at;
+			expect(beams(gone).filter((b) => apart(b, at) < 1)).toEqual([]);
+		}
+	});
+
+	it('beside a house that has come down, can still be taken, so keeps its beam (#3185)', () => {
+		const { spots } = rules.cells!;
+		const houses = [...new Set(spots.flatMap((s) => s.building ?? []))].slice(0, 5);
+		for (const house of houses) {
+			const spot = spots.findIndex((s) => s.building === house);
+			const at = spots[spot]!;
+			const part = sim.layout.buildings[house]!.parts[0]!;
+			const to = { x: part.x0 + 0.3, y: part.y0 + 1, z: (part.z0 + part.z1) / 2 };
+			const shot = { kind: 'pulse', from: { x: 0, y: 300, z: 0 }, to, travelMs: 0, lands: 'world' };
+			const begun = begin();
+			const laid: Run = {
+				...begun,
+				hand: { ...begun.hand!, dropped: [{ id: 99, item: { kind: 'cell', spot }, at, yaw: 0 }] }
+			};
+			const shots = Array(3000).fill(shot) as never;
+			let run = rules.ruins!.step(
+				laid,
+				{ contact: null, hit: null, intruderFire: { shots, blasts: [] }, run: laid },
+				rules
+			).run;
+			run = after(run, 60 * 25, STILL);
+			expect(rules.ruins!.fallen(house), `house ${house}`).toBe(true);
+			expect(itemLoot(run, {}).filter(takesBeam)).toContainEqual(expect.objectContaining(at));
+			// From the side away from the pile.
+			const out = (lo: number, hi: number, v: number) => (v < lo ? -1 : v > hi ? 1 : 0);
+			const { lot } = sim.layout.buildings[house]!;
+			const [dx, dz] = [out(lot.x0, lot.x1, at.x), out(lot.z0, lot.z1, at.z)];
+			const feet = { x: at.x + dx, y: at.y, z: at.z + dz };
+			run = after(placePilot(run, rules, feet, Math.atan2(-dx, -dz)), 1, use);
+			expect(heldBy(run, rules), `house ${house}`).toEqual({ kind: 'cell' });
+		}
+	}, 30_000);
 
 	it('is Earth’s alone: the city has no tank and no cells', () => {
 		expect(rules.cells).toBeTruthy();
