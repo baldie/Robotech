@@ -32,6 +32,14 @@ describe('the check sheet (#3246)', () => {
 		expect(cells.slice(8).map((c) => c.view.middle[2])).toEqual([7.5, 7.5]);
 	});
 
+	it('measures what is under a metre in centimetres (#3245)', () => {
+		const { title, words } = layout('gun', { ...MODEL, box: [0, 0, 0, 0.037, 0.222, 0.28] });
+		expect(title).toContain('0.222 m high, 0.037 wide, 0.280 deep');
+		expect(words).toContain('>10 cm<');
+		expect(words).not.toContain('>1 m<');
+		expect(layout('x', MODEL).words).toContain('>1 m<');
+	});
+
 	it('finds a preview’s word, a model id and a file, and nothing outside the repo', () => {
 		const manifest = [{ id: 'cyclone', variant: 'slice', outputs: ['license.txt', 'c.glb'] }];
 		const find = (named: string, file: string | null = null) =>

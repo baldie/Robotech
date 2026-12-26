@@ -43,7 +43,14 @@ import { castsAgain, noShadow } from '../shadowPolicy';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
-import { blasterPrimitives } from './blasterModel';
+import {
+	blasterPrimitives,
+	closed,
+	GALLANT_MUZZLE,
+	inHand,
+	loadGallant,
+	type GunFile
+} from './blasterModel';
 import {
 	pilotParts,
 	toDisplay,
@@ -136,6 +143,8 @@ export interface PilotView {
 	 * carried kit hangs. Null with the pilot hidden or not yet loaded.
 	 */
 	grip(): Vec3 | null;
+	/** The hand blaster's muzzle in the scene (m) as last shown (#3245). Null with none drawn. */
+	muzzle(): Vec3 | null;
 	/**
 	 * How much of the model draws (#1090), 1 all .. 0 none, dissolved by the
 	 * screen door: the camera pulled in to it. The cast and contact shadows stay.
@@ -363,6 +372,8 @@ const loadPilot = (scene: Scene, model: PilotModel) =>
  */
 export function preloadPilot(scene: Scene, model: PilotModel = 'trellis'): void {
 	if (preloads.has(scene)) return;
+	// On Earth they are armed (#3245): the gun comes with them. A failure is reported where it is held.
+	if (model === 'cvr3') loadGallant(scene).catch(() => undefined);
 	const load = loadPilot(scene, model);
 	// Nobody may ever take it: a failure is reported when it is taken.
 	load.catch(() => undefined);
@@ -373,6 +384,16 @@ export function preloadPilot(scene: Scene, model: PilotModel = 'trellis'): void 
 const FIST = { x: -0.05, y: -0.025, z: 0.01 } as const;
 /** The CVR-3 glove's (#2911), a longer hand: in the curl of its fingers. */
 const CVR3_FIST = { x: -0.112, y: -0.042, z: 0.01 } as const;
+/** Where the hand blaster's own middle goes in the glove (#3245, ./blasterModel): the fingers through its frame, the thumb along its side. */
+const CVR3_GUN = { x: -0.092, y: -0.034, z: 0.002 } as const;
+
+type Triple = [number, number, number];
+/** Corner `v` of `at`, three a corner. */
+const triple = (at: ArrayLike<number>, v: number): Triple => [
+	at[v * 3]!,
+	at[v * 3 + 1]!,
+	at[v * 3 + 2]!
+];
 
 export function createPilotView(
 	scene: Scene,
@@ -385,6 +406,7 @@ export function createPilotView(
 	root.setEnabled(false);
 	const helmet = model === 'cvr3' ? CVR3_SHELL : HELMET_STRIPE;
 	const GRIP = model === 'cvr3' ? CVR3_FIST : FIST;
+	const GUN = model === 'cvr3' ? CVR3_GUN : FIST;
 	const materials = new Map<PilotSlot | 'blaster', ShaderMaterial>();
 	const meshes: Mesh[] = [];
 	let container: AssetContainer | null = null;
@@ -399,12 +421,18 @@ export function createPilotView(
 		));
 	/** The hand blaster in each hand (#2896), made the first time one is held. */
 	const blasters: { L?: Mesh; R?: Mesh } = {};
+	let gun: GunFile | null = null;
+	let gunAsked = false;
+	/** The hand whose glove is closed round it (#3245), and the body's corners with neither closed. */
+	let closedOn: 'L' | 'R' | undefined;
+	let open: { readonly mesh: Mesh; readonly part: PilotPart } | null = null;
 	/** The rig its meshes hang on, once loaded. */
 	let rigged: Pick<Mesh, 'skeleton' | 'parent'> | null = null;
 	let joints: Partial<Record<PilotJoint, TransformNode>> = {};
 	let disposed = false;
 	let wanted: PilotPose | null = null;
 	let fist: Vec3 | null = null;
+	let muzzle: Vec3 | null = null;
 	/** How much of the model draws (#1090): materials made later take it too. */
 	let faded = 1;
 	const gripAt = new Vector3();
@@ -423,7 +451,12 @@ export function createPilotView(
 	let lastPose: PilotPose | null = null;
 
 	/** A mesh on the pilot's rig, drawn with `material`. */
-	function skinned(name: string, part: PilotPart, material: ShaderMaterial): Mesh {
+	function skinned(
+		name: string,
+		part: PilotPart,
+		material: ShaderMaterial,
+		updatable = false
+	): Mesh {
 		const mesh = new Mesh(name, scene);
 		const data = new VertexData();
 		data.positions = part.positions;
@@ -431,7 +464,7 @@ export function createPilotView(
 		data.colors = part.colors;
 		data.uvs = part.uvs;
 		data.indices = part.indices;
-		data.applyToMesh(mesh, false);
+		data.applyToMesh(mesh, updatable);
 		mesh.setVerticesData('bary', part.bary, false, 3);
 		mesh.setVerticesData('matricesIndices', part.joints, false, 4);
 		mesh.setVerticesData('matricesWeights', part.weights, false, 4);
@@ -448,42 +481,69 @@ export function createPilotView(
 		return mesh;
 	}
 
+	/** `side`'s hand in the skin: its joint there, not its place in the loader's list (the two differ), and its frame in the bind pose. */
+	function handOf(side: 'L' | 'R') {
+		const bone = rigged?.skeleton?.bones.find((b) => b.name === `hand_${side}`);
+		if (!bone) return null;
+		const toHand = bone.getAbsoluteInverseBindMatrix();
+		return { joint: bone.getIndex(), toHand, toBind: Matrix.Invert(toHand) };
+	}
+
+	/** The glove closed round the gun in `side`'s hand (#3245), and the other open; neither for none. */
+	function closeGlove(side: 'L' | 'R' | undefined) {
+		if (!open || closedOn === side) return;
+		closedOn = side;
+		const { mesh, part } = open;
+		const hand = side && handOf(side);
+		if (!hand) return void mesh.updateVerticesData('position', part.positions);
+		const at = part.positions.slice();
+		const p = new Vector3();
+		for (let v = 0; v < at.length / 3; v++) {
+			// The glove is stiff: every corner of it is all the hand's.
+			if (part.joints[v * 4] !== hand.joint || part.weights[v * 4]! < 0.99) continue;
+			Vector3.TransformCoordinatesFromFloatsToRef(...triple(at, v), hand.toHand, p);
+			const [x, y, z] = closed(side === 'R' ? -1 : 1, [p.x, p.y, p.z]);
+			Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, hand.toBind, p);
+			p.toArray(at, v * 3);
+		}
+		mesh.updateVerticesData('position', at);
+	}
+
 	/** The hand blaster drawn in `side`'s fist (#2896), or in neither. */
 	function holdBlaster(side: 'L' | 'R' | undefined) {
-		if (side && !blasters[side] && rigged?.skeleton) {
-			const bone = rigged.skeleton.bones.find((b) => b.name === `hand_${side}`);
-			if (bone) {
-				// Its joint in the skin, not its place in the loader's list: the two differ.
-				const out = side === 'R' ? -1 : 1;
-				const bind = Matrix.Invert(bone.getAbsoluteInverseBindMatrix());
-				const held = blasterPrimitives(
-					[-out * GRIP.x, GRIP.y, GRIP.z],
+		if (side && !gunAsked) {
+			gunAsked = true;
+			loadGallant(scene)
+				.then((file) => {
+					gun = file;
+					if (!disposed) apply(wanted);
+				})
+				.catch((error: unknown) => console.error('The hand blaster could not load', error));
+		}
+		const hand = side && gun && !blasters[side] ? handOf(side) : null;
+		if (side && gun && hand) {
+			const out = side === 'R' ? -1 : 1;
+			const [part] = pilotParts(
+				blasterPrimitives(
+					gun,
+					[-out * GUN.x, GUN.y, GUN.z],
 					out,
-					bone.getIndex(),
-					(x, y, z) => {
-						const p = Vector3.TransformCoordinates(new Vector3(x, y, z), bind);
-						return [p.x, p.y, p.z];
-					}
-				);
-				const [part] = pilotParts(held);
-				let material = materials.get('blaster');
-				if (!material) {
-					material = pilotMaterial(
-						scene,
-						'Pilot blaster',
-						look,
-						part!.tint,
-						whiteMap(),
-						livery,
-						helmet
-					);
-					materials.set('blaster', material);
-				}
-				blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
+					hand.joint,
+					(p) => Vector3.TransformCoordinates(new Vector3(...p), hand.toBind).asArray() as Triple,
+					(d) => Vector3.TransformNormal(new Vector3(...d), hand.toBind).asArray() as Triple
+				)
+			);
+			let material = materials.get('blaster');
+			if (!material) {
+				// No livery on it: the red it would look for is the pilot's own.
+				material = pilotMaterial(scene, 'Pilot blaster', look, part!.tint, gun.map, 'red', helmet);
+				materials.set('blaster', material);
 			}
+			blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
 		}
 		blasters.L?.setEnabled(side === 'L');
 		blasters.R?.setEnabled(side === 'R');
+		closeGlove(side && blasters[side] ? side : undefined);
 	}
 
 	function build(loaded: AssetContainer) {
@@ -504,7 +564,10 @@ export function createPilotView(
 				helmet
 			);
 			materials.set(part.slot, material);
-			skinned(`Pilot ${part.slot}`, part, material);
+			// The glove's fingers close round the gun (#3245), so its corners may move.
+			const glove = model === 'cvr3' && part.slot === 'body';
+			const mesh = skinned(`Pilot ${part.slot}`, part, material, glove);
+			if (glove) open = { mesh, part };
 		}
 		remoteCaster?.add(meshes);
 		// The loader's own meshes and their PBR materials are not drawn.
@@ -545,14 +608,18 @@ export function createPilotView(
 		for (const m of materials.values()) m.setVector3('eye', camera.globalPosition);
 	});
 
-	/** The right fist in the scene, the rig's chain worked down from the pilot's root. */
+	/** The right fist in the scene. */
 	function findGrip(): Vec3 | null {
-		const hand = joints.hand_R;
+		return inScene(joints.hand_R, gripLocal);
+	}
+
+	/** A point `local` of `hand`'s frame, in the scene, the rig's chain worked down from the pilot's root. */
+	function inScene(hand: TransformNode | undefined, local: Vector3): Vec3 | null {
 		if (!hand) return null;
 		const chain: TransformNode[] = [];
 		for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) chain.push(n);
 		for (let i = chain.length - 1; i >= 0; i--) chain[i]!.computeWorldMatrix(true);
-		Vector3.TransformCoordinatesToRef(gripLocal, hand.getWorldMatrix(), gripAt);
+		Vector3.TransformCoordinatesToRef(local, hand.getWorldMatrix(), gripAt);
 		return { x: gripAt.x, y: gripAt.y, z: gripAt.z };
 	}
 
@@ -618,6 +685,7 @@ export function createPilotView(
 	function apply(pose: PilotPose | null) {
 		root.setEnabled(!!pose && meshes.length > 0);
 		fist = null;
+		muzzle = null;
 		if (pose && meshes.length) holdBlaster(pose.blaster);
 		shade(pose);
 		if (!pose || !meshes.length) return;
@@ -659,6 +727,12 @@ export function createPilotView(
 			hips.position.set(rest.x + body.lift.x, rest.y + body.lift.y, rest.z + body.lift.z);
 		}
 		fist = findGrip();
+		const side = pose.blaster;
+		if (side && blasters[side]) {
+			const out = side === 'R' ? -1 : 1;
+			const at = inHand([-out * GUN.x, GUN.y, GUN.z], out, GALLANT_MUZZLE);
+			muzzle = inScene(joints[`hand_${side}`], new Vector3(...at));
+		}
 	}
 
 	return {
@@ -669,6 +743,7 @@ export function createPilotView(
 			apply(pose);
 		},
 		grip: () => fist,
+		muzzle: () => muzzle,
 		fade(k) {
 			if (k === faded) return;
 			faded = k;

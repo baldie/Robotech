@@ -199,6 +199,27 @@ To make the GLB again, as the Shock Trooper's above with
 `enforcer.glb` (about two minutes; `draft` under one), then
 `npx tsx tools/assets/bake-one-model.ts invid-enforcer`.
 
+## The Gallant H-90 (#3245)
+
+**CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The
+download is one 2 MB STL, which the game never needs, so it stays here; the
+slimmed-down `assets/source/gallant/gallant.glb` is committed and is what
+`npm run assets` bakes.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `gallant` | `assets/private/gallant_h90/raw/` | `MARS GALLANT H90 2.stl` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again:
+
+1. Copy the STL into the folder.
+2. With Blender 5.3:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/gallant.py -- <the STL> <out folder>`
+   (under a minute), then copy `gallant.glb` into its source folder.
+3. It prints where the muzzle is: `GALLANT_MUZZLE` in
+   `src/render/city/blasterModel.ts`, which `blasterModel.test.ts` holds to the file.
+4. `npx tsx tools/assets/bake-one-model.ts gallant`, then `npm run assets:verify`.
+
 ## Lunk's truck (#3151)
 
 **CC-BY-SA-4.0** (RGriffin65, Thingiverse; credited in `CREDITS.md`), so the

@@ -5456,7 +5456,8 @@ engine.runRenderLoop(() => {
 		playerMode === 'foot' && rules.blaster && rules.foot
 			? {
 					side: heldBy(run, rules) ? 'L' : 'R',
-					out: rules.foot.code.blasterOut(run.blaster, rules.blaster)
+					out: rules.foot.code.blasterOut(run.blaster, rules.blaster),
+					fired: run.blaster?.fired ?? 0
 				}
 			: null
 	);
@@ -6221,7 +6222,8 @@ engine.runRenderLoop(() => {
 		handArmed && reticleVisible(),
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
-		pixelAngle()
+		pixelAngle(),
+		footStage?.muzzle ?? null
 	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);

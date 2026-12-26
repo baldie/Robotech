@@ -157,6 +157,15 @@ down, painted and made to move.
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+### Gallant H-90, the pilot's hand blaster on Earth (#3245)
+
+`assets/source/gallant` — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "MARS GALLANT H90 2" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+The files here and in the game are a **modified version** of that 3D-printing
+file: turned into a game model, slimmed down, painted, the name engraved on its
+side filled in, and its left side's slashes redone to match the right.
 
 ### Lunk's truck, the shop on Earth (#3151)
 

@@ -1,0 +1,12 @@
+Model Information:
+* title:	MARS GALLANT H90 2
+* source:	Cults (https://cults3d.com); the maker's page is not known
+* author:	BrunoJavierLorenzaLE3
+
+Model License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+This is a modified version (#3245): turned from a 3D-printing file into a game
+model, slimmed down, painted, the name engraved on its side filled in, and its
+left side's slashes redone to match the right, by tools/assets/blender/gallant.py.

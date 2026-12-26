@@ -122,7 +122,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(20_059);
+		expect(size('public/assets/manifest.json')).toBe(21_163);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {
@@ -165,7 +165,8 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 			'cyclone',
 			'cyclone-rider',
 			'invid-scout',
-			'lunk-truck'
+			'lunk-truck',
+			'gallant'
 		]);
 		expect(meshoptSlices).toEqual([]);
 	});
