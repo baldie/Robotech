@@ -40,6 +40,8 @@ function throwNow(run: Run, rules: RunRules): boolean {
 	const pilot = run.foot;
 	if (!kit || !run.cells?.held || !pilot?.grounded || rules.useAtOnce) return false;
 	if (run.drive || run.tramRide || run.lift || run.death.mia) return false;
+	// The opening (#2913) has one, and it is for the Cyclone.
+	if (run.opening) return false;
 	return !besideBike(run, rules, kit.tuning.bike);
 }
 

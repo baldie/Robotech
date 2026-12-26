@@ -3667,6 +3667,13 @@ function tramSoundFrame(ear: Ear | null, live: boolean) {
 	});
 	tramHeard = states;
 }
+/** The opening on Earth (#2913): its camera, and the light of an Invid's eye. With the rules' first frame, so it is in before the card lifts. */
+const openingWire =
+	onEarth && rules.opening
+		? await import('./render/opening.wire')
+				.then(({ wireOpening }) => wireOpening(game.scene))
+				.catch((error: unknown) => failLoad('The opening could not load. Reload to retry.', error))
+		: null;
 /** The Earth town's Scouts drawn (#2895), once their view is in. */
 let scoutView: ScoutView | null = null;
 if (onEarth)
@@ -4117,10 +4124,12 @@ function exitOffer(): ExitOffer {
 function replayStart(back: boolean): RunStart {
 	// It draws on from where the run before it stopped (#1980): new supplies, as every retry.
 	const draw = run.draw ?? 0;
+	// Earth's opening (#2913) once a visit: past it, a new run starts where it left off.
+	const opened = rules.opening && !run.opening ? { opened: true as const } : {};
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
 	if (startArriving)
 		return { ...arrivalStart([...chaseStages(), ...spareStage(), ...grabStage()]), draw };
-	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw };
+	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw, ...opened };
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
@@ -4360,6 +4369,11 @@ const menu = createSettingsMenu({
 			!run.waves.quit &&
 			!run.death.mia,
 		end: () => actOn({ kind: 'quit' })
+	},
+	// Skip opening (#2913): for whoever has seen Earth's before.
+	skipOpening: {
+		shown: () => !!run.opening,
+		skip: () => actOn({ kind: 'skipOpening' })
 	},
 	graphics: {
 		link: location.search,
@@ -4932,6 +4946,11 @@ engine.runRenderLoop(() => {
 			if (step.scouts.spotted) soundAlert();
 			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
 		}
+		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
+		if (step.opening?.landed) {
+			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
+			touchdownDust(step.opening.landed);
+		}
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
 		if (lanterns) for (const e of stomps) lanterns.kick('step', e.at, stompScale(e));
@@ -5479,7 +5498,7 @@ engine.runRenderLoop(() => {
 	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
 	// The hand blaster (#2896), in the hand that is free: held out a moment after a shot.
 	footStage?.blaster(
-		playerMode === 'foot' && rules.blaster && rules.foot
+		playerMode === 'foot' && rules.blaster && rules.foot && !run.opening
 			? {
 					side: heldBy(run, rules) ? 'L' : 'R',
 					out: rules.foot.code.blasterOut(run.blaster, rules.blaster),
@@ -5636,7 +5655,9 @@ engine.runRenderLoop(() => {
 	const raidEye = inHold(raidShot(alpha));
 	// The Destroid's cutscene (#1030) under the same letterbox.
 	const windowEye = raidEye ? null : inHold(windowShot(alpha));
-	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye;
+	// The opening on Earth (#2913), while it holds the player.
+	const openingEye = openingWire?.view(run, alpha) ?? null;
+	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye ?? openingEye?.shot ?? null;
 	// MIA under a collapsing building (#1518): the eye out on the street, watching it come down,
 	// held there under the MIA screen. Reads only the MIA's building (view).
 	const fallenOn = rules.death && collapseShotPlays() ? (run.death.mia?.building ?? null) : null;
@@ -5657,7 +5678,8 @@ engine.runRenderLoop(() => {
 			document.body.dataset['collapseShot'] = said;
 	}
 	// The punch-in cut (#1483) is shot in a room: a near plane to suit, the lens's own after.
-	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : null;
+	// ...as is the opening's look at the engine (#2913).
+	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
 	if (wantNear !== windowNear) {
 		const cam = game.scene.activeCamera;
 		if (cam) cam.minZ = wantNear ?? CAMERA_NEAR;
@@ -6058,6 +6080,8 @@ engine.runRenderLoop(() => {
 	// The hand blaster (#2896), on foot on Earth: on touch the same button, a press a shot.
 	const handArmed =
 		!!rules.blaster &&
+		// Put away in the opening (#2913).
+		!run.opening &&
 		playerMode === 'foot' &&
 		!run.drive &&
 		!run.tramRide &&
@@ -6569,6 +6593,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha, fxClock);
+		openingWire?.frame(run, alpha);
 		mineFrame(seen?.eye ?? view.eye);
 		cellFrame(seen?.eye ?? view.eye, alpha);
 		if (run.scouts) {
@@ -6701,7 +6726,13 @@ engine.runRenderLoop(() => {
 		// (?interior=, ?kit=, ?shotcam=), nor the arrival and launch's composed shots.
 		const miaSeat = footDrawn && seen === footDrawn ? 'foot' : seen === view ? 'craft' : null;
 		const gated =
-			camClipOn && cityNow && freeEye === null && arrivalOver(run.arrival) && !run.intro
+			camClipOn &&
+			cityNow &&
+			freeEye === null &&
+			arrivalOver(run.arrival) &&
+			!run.intro &&
+			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
+			seen !== openingEye?.shot
 				? keepInHull(
 						miaView(seen, miaSeat),
 						holdOf(cityNow),

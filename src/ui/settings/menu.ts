@@ -86,6 +86,8 @@ export interface SettingsMenuOptions {
 	 * menu and ends the run, its score kept for the high scores (#1589).
 	 */
 	endRun?: { shown(): boolean; end(): void };
+	/** Skip opening (#2913), while Earth's plays: straight to the town. */
+	skipOpening?: { shown(): boolean; skip(): void };
 	/** The shared high-score board (#1589, ui/settings/hiscores): its address, null with `?scores=off`. */
 	hiscores?: { url: string | null; fetch: Fetch };
 	/** The Dev section (#2024, #2160): Start in biome picker, on David's unlocked devices only. */
@@ -147,6 +149,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const opener = document.querySelector<HTMLButtonElement>('#menu')!;
 	const resume = dialog.querySelector<HTMLButtonElement>('#resume')!;
 	const endRun = dialog.querySelector<HTMLButtonElement>('#end-run');
+	const skipOpening = dialog.querySelector<HTMLButtonElement>('#skip-opening');
 	const table = dialog.querySelector<HTMLTableElement>('#controls-list')!;
 	const padsSaid = dialog.querySelector<HTMLElement>('#pad-line')!;
 	const toggles: Record<PrefKey, HTMLButtonElement> = {
@@ -193,6 +196,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		experiments.render();
 		crash.render();
 		if (endRun) endRun.hidden = !options.endRun?.shown();
+		if (skipOpening) skipOpening.hidden = !options.skipOpening?.shown();
 		renderControls(
 			table,
 			controlRows(
@@ -251,6 +255,10 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	endRun?.addEventListener('click', () => {
 		controller.hide();
 		options.endRun?.end();
+	});
+	skipOpening?.addEventListener('click', () => {
+		controller.hide();
+		options.skipOpening?.skip();
 	});
 	// A click on the backdrop (outside the panel) resumes, as Esc does.
 	dialog.addEventListener('click', (event) => {

@@ -108,14 +108,13 @@ export function consumeContinue(store: Store | null | undefined): Carried | null
 const STAGED = /^(wave|interior|shot.*)$/;
 
 /**
- * The query the next level boots with: Earth's played start (core/startBiome's
- * row, core/earth/invidWaves), riding in and hunted. When the opening is built
- * (#2913) it takes that spot.
+ * The query the next level boots with: Earth's opening (#2913, core/earth/opening),
+ * which ends riding into town, hunted.
  */
 export function continueSearch(search: string): string {
 	const params = new URLSearchParams(search);
 	for (const word of [...params.keys()]) if (STAGED.test(word)) params.delete(word);
 	params.set('biome', 'earth');
-	params.set('at', 'chase');
+	params.set('at', 'opening');
 	return `?${params.toString()}`;
 }

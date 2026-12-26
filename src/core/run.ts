@@ -370,6 +370,8 @@ import {
 } from './earth/scout';
 import type { InvidWaveRules } from './earth/invidWaves';
 import type { MesaRules, MesaRun } from './earth/mesaStep';
+import type { Opening } from './earth/opening';
+import type { OpeningRules, OpeningStep } from './earth/openingStep';
 import { FEEL, type Pulse } from './earth/feel';
 import type { StormCode, StormTurn } from './earth/storm';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
@@ -661,6 +663,8 @@ export interface RunRules {
 	readonly invid?: InvidWaveRules | null;
 	/** The mesa on the way into the Earth town (#2905, earth/mesaStep). Absent or null: none. */
 	readonly mesa?: MesaRules | null;
+	/** The opening behind that mesa (#2913, earth/openingStep), for a run that starts with it. Absent or null: none. */
+	readonly opening?: OpeningRules | null;
 	/** The run has no Veritech (#2889, the Earth town): the pilot starts on foot at `spawn` (`Run.noMachine`). */
 	readonly noMachine?: true;
 	/** The pilot's hand blaster (#2896, onfoot/blaster), on Earth. Absent or null: on foot they are unarmed. */
@@ -1437,6 +1441,8 @@ export interface Run {
 	readonly flowers?: Flowers;
 	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
 	readonly mesa?: MesaRun;
+	/** Where a run on Earth has got to in its opening (#2913, earth/opening). Absent: it is over, or never was. */
+	readonly opening?: Opening;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
@@ -1942,6 +1948,8 @@ export interface RunStep {
 	 * where to, and by how much. They could see nothing, and are told nothing.
 	 */
 	readonly storm?: StormTurn;
+	/** What the opening on Earth did this step (#2913, earth/openingStep). */
+	readonly opening?: OpeningStep;
 	/** The rocks came loose over the way into the Earth town this step (#2905, earth/mesaStep): where. */
 	readonly rocks?: Vec3;
 }
@@ -2178,6 +2186,8 @@ export function createRun(
 		// A third of the city's dolls out (#1822), the rest to come with the waves, a retry too.
 		...(rules.economy && rules.dolls ? { dolls: { ...startDolls(rules.dolls), taken: [] } } : {})
 	});
+	// The opening on Earth (#2913): its waves wait for the town.
+	if (rules.opening) return rules.opening.code.begun(run, rules, invidSeed);
 	// Earth's waves begun (#2906), a retry too.
 	return rules.invid?.code.begun(run, rules, invidSeed) ?? run;
 }
@@ -2301,6 +2311,9 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 		return { stick: true, skip: true };
 	// The punch-in cut (#1483): held as the others, any press skips it.
 	if (windowCutOn(run.windowCut, run.clock)) return { stick: true, skip: true };
+	// ...and the opening on Earth (#2913), but for the yard.
+	if (rules.opening && run.opening && run.opening.phase !== 'yard')
+		return { stick: true, skip: true };
 	// Driving (#810) reads the on-foot stick as the pilot's own step does, its sprint the
 	// boost (#1393, held, in the stick's sample), and gets in and out on the Use (#1383):
 	// no branch of its own, so the stick off the rails as ever.
@@ -2435,6 +2448,9 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (strikeCutOn(run, rules)) return watchCut(run, input, rules);
 	// The punch-in cut (#1483): the world held, the reach playing out, any press skips.
 	if (windowCutOn(run.windowCut, run.clock)) return watchWindowCut(run, input, rules);
+	// The opening on Earth (#2913): the player held for the landing, the engine and the turn.
+	const opening = rules.opening?.code.cutStep(run, input, rules);
+	if (opening) return opening;
 	// Where the pilot is (#1763), and what that place allows: no weapon fires where it says not (#1731).
 	if (rules.places) ({ run, input } = placed(run, input, rules));
 	const was = run;
@@ -2497,11 +2513,17 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and the sandstorm (#2899) has turned round whoever went right into it.
 	const turned = rules.storm ? stormed(fought, rules.storm) : fought;
 	// ...and whoever is in the mesa's bend (#2905) is through it, and the way shut behind them.
-	const weathered = rules.mesa?.code.mesaStep(turned, rules) ?? turned;
+	// (Not in the opening, #2913: on foot the tunnel goes nowhere.)
+	const weathered = (!turned.run.opening && rules.mesa?.code.mesaStep(turned, rules)) || turned;
 	// A cell thrown (#2900) flies, before the Scouts feel it.
 	const flown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
 	// The Scouts walk, and set off the mines they come to (#2901).
-	const stalked = moveWorld ? minesGo(scouted(flown, rules), rules) : flown;
+	// In the opening (#2913) they walk its rounds.
+	const stalked = !moveWorld
+		? flown
+		: rules.opening && flown.run.opening
+			? rules.opening.code.yardStep(flown, rules)
+			: minesGo(scouted(flown, rules), rules);
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -5775,7 +5797,7 @@ function fusesWait(run: Run): Run {
  * leaves them behind on the beam; a pilot in a doorway holds its doors. The
  * classic ride (`tramRide`) finds its place again from the clock.
  */
-function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Run {
+export function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Run {
 	let still = fusesWait(frozen(run, input, used));
 	const kit = rules.foot;
 	if (!kit?.tram || kit.tramRide === 'classic') return still;
@@ -7408,19 +7430,15 @@ function windowReach(was: Run, step: RunStep, rules: RunRules): RunStep {
 const RESTING: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 
 /**
- * A step under the punch-in cut (#1483): the world held as under the other
- * cuts (`frozen`), the reach playing on (its punch and its grab as ever). Any
- * press (a tap on the scene, a button, the trigger) skips it: the reach is
- * finished there and then, the glass broken and the doll taken, and control
- * comes back. Over on its own after `WINDOW_CUT.ms`.
+ * `input` for a cut that any press skips, each read once as `frozen` reads it:
+ * `any` is whether a press was among what has been read. The stick is not one.
  */
-function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
+export function pressesOf(input: RunInput): { input: RunInput; any: () => boolean } {
 	let any = false;
 	const press = (v: boolean | undefined): boolean => {
 		if (v) any = true;
 		return !!v;
 	};
-	// Every input read once, as `frozen` reads it; the edges counted as presses.
 	// The Use's release (`exitTap`) is the reach's own press letting go, not a new one.
 	const seen: RunInput = {
 		launch: () => press(input.launch()),
@@ -7442,7 +7460,20 @@ function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 		ready: () => press(input.ready?.()),
 		...(input.foot ? { foot: () => input.foot!() } : {})
 	};
+	return { input: seen, any: () => any };
+}
+
+/**
+ * A step under the punch-in cut (#1483): the world held as under the other
+ * cuts (`frozen`), the reach playing on (its punch and its grab as ever). Any
+ * press (a tap on the scene, a button, the trigger) skips it: the reach is
+ * finished there and then, the glass broken and the doll taken, and control
+ * comes back. Over on its own after `WINDOW_CUT.ms`.
+ */
+function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
+	const { input: seen, any: pressed } = pressesOf(input);
 	const still = heldInCut(run, seen, rules);
+	const any = pressed();
 	const g = rules.guardian;
 	const tuning = g?.tuning.reach;
 	let mode = still.mode;
@@ -9130,7 +9161,8 @@ function handShot(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const { run } = step;
 	const kit = rules.foot;
 	const pilot = run.foot;
-	if (!rules.blaster || !kit || !pilot || (!press && !run.blaster)) return step;
+	// In the opening (#2913) it is put away.
+	if (!rules.blaster || !kit || !pilot || run.opening || (!press && !run.blaster)) return step;
 	const { code, tuning } = kit;
 	const ready =
 		!run.drive &&

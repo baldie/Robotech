@@ -47,7 +47,10 @@ import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
 import { atTruck, TRUCK } from '../earth/trucks';
 import { TRUCK_CODE } from '../earth/truckStep';
+import { pickMesaStart } from '../earth/mesa';
 import { MESA_CODE, standRocks } from '../earth/mesaStep';
+import { openingBike } from '../earth/opening';
+import { OPENING_CODE } from '../earth/openingStep';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf, standBoxes } from '../world/city';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
@@ -332,6 +335,7 @@ export function buildCityRules(
 				}
 			: null
 	};
+	const invid = invidRules(search, draw);
 	return pickBiome(search) === 'earth'
 		? {
 				...rules,
@@ -339,7 +343,7 @@ export function buildCityRules(
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
 				windows: housePanes(sim),
 				scouts: scoutRules(sim, search),
-				...invidRules(search, draw),
+				...invid,
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
 				// Where what is in its tank is spent (#2903): none with no Cyclone to pull up on.
@@ -352,6 +356,11 @@ export function buildCityRules(
 					open: !!sim.layout.mesa?.yard,
 					stand: standRocks(sim.world.boxes)
 				},
+				// The opening there (#2913): none with no Cyclone to start, or nobody to hear it.
+				opening:
+					pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
+						? { code: OPENING_CODE }
+						: null,
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,
@@ -631,7 +640,8 @@ export function drivingStock(sim: CitySim) {
  */
 export function cyclonesOf(sim: CitySim, search: string): ParkedCar[] {
 	if (pickBiome(search) !== 'earth') return [];
-	const { heading, ...at } = cycloneSpot(sim.spawn);
+	const { heading, ...at } =
+		pickMesaStart(search) === 'opening' ? openingBike() : cycloneSpot(sim.spawn);
 	const first = driveCode.drivableCars(drivingStock(sim)).length;
 	return Array.from({ length: 1 + GARAGE.spares }, (_, k) =>
 		driveCode.cycloneAt(first + k, at, heading)

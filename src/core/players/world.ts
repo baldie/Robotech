@@ -97,6 +97,7 @@ export const OWNER = {
 	trucks: 'world',
 	flowers: 'world',
 	mesa: 'world',
+	opening: 'world',
 	mines: 'player',
 	cars: 'split',
 	intro: 'player',
