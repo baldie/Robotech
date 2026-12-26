@@ -20,6 +20,7 @@ import type { Pilot } from '../../onfoot/pilot';
 import { flightIn, walkSurface } from '../../world/flight';
 import { buildCityRules } from '../cityRules';
 import { cityRulesData } from '../index';
+import { drawnCars } from './cars';
 import { createHarness } from './harness';
 import { line, record } from './script.checks';
 import { seatPose, type SeatSource } from './seat';
@@ -103,13 +104,14 @@ function seenBy(steps: readonly Drive[], passenger: boolean): Seen[] {
 	let cars: readonly MovedCar[] = [];
 	for (let tick = 0; tick < REST + steps.length; tick++) {
 		h.run(STEP_MS);
-		client.remotes(h.clock.now);
+		const remotes = client.remotes(h.clock.now);
 		const act = client.carsAct({ drive, cars, stock });
 		if (act?.kind === 'cars') {
 			if (drive) drive = rideNow(drive, act.cars[0]!, STEP_MS) ?? drive;
 			else cars = act.cars;
 		}
-		const car = drive ?? cars[0];
+		// Watched, where its driver's track draws it.
+		const car = drive ?? drawnCars(cars, remotes, stock)?.[0];
 		if (car && tick >= REST) seen.push(bodyOf(car));
 	}
 	return seen;
