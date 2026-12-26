@@ -23,6 +23,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { celCraft } from '../craftCel';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { Vec3 } from '../../core/math';
 import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
@@ -38,6 +39,9 @@ export const CHANGE_SECONDS = 2.875;
 export const LOCK = 0.35;
 /** The wheels' radius as made (m): how far a turn of one takes the bike. */
 export const WHEEL_RADIUS = 0.37;
+
+/** The gun on its right forearm, and its tip once it has changed (m, measured: the player's right +x). */
+const GUN = { part: 'Part.Arma002', tip: [0.7, 0.79, 0.76] } as const;
 
 /** Room for every pose of the change (m, the bike's frame): the skin leaves the mesh's own box. */
 const REACH = { lo: [-1.5, 0, -1.4], hi: [1.5, 2.6, 2.1] } as const;
@@ -87,6 +91,8 @@ export interface CycloneModel {
 	change(k: number): void;
 	/** On its feet, all the way changed (cycloneStance.ts), until `change` is called again. */
 	stand(pose: StancePose): void;
+	/** The tip of its gun in the world as it stands; null until it does. */
+	muzzle(): Vec3 | null;
 	/** The bars: -1 left .. 1 right, the front wheel with them. */
 	steer(k: number): void;
 	/** How far (m) the bike has rolled ahead. */
@@ -257,9 +263,19 @@ export function createCycloneModel(
 	};
 	/** Where the change leaves every joint: put back as it starts to fold, for the clip moves only some of them. */
 	let folded: readonly (readonly [string, JointAt])[] = [];
+	/** The gun's tip in the gun's own joint, found as the change leaves it. */
+	let tip: Vector3 | null = null;
+	const gun = joints.get(GUN.part);
 	const stand = (pose: StancePose) => {
 		if (stance === undefined) {
 			clips.forEach((clip) => scrub(clip, 1));
+			if (gun) {
+				const over = root.computeWorldMatrix(true);
+				const [x, y, z] = GUN.tip;
+				const at = Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, over, new Vector3());
+				for (const n of joints.values()) n.computeWorldMatrix(true);
+				tip = Vector3.TransformCoordinates(at, gun.computeWorldMatrix(true).clone().invert());
+			}
 			const all = stanceJoints(joints);
 			folded = all.map((j) => [j.name, j]);
 			stance = cycloneStance(all);
@@ -285,6 +301,15 @@ export function createCycloneModel(
 			grip();
 		},
 		stand,
+		muzzle() {
+			if (!stood || !gun || !tip) return null;
+			// Moved since it was last drawn: every joint over it first.
+			const chain: TransformNode[] = [];
+			for (let n = gun as typeof gun | null; n; n = n.parent as typeof gun | null) chain.push(n);
+			for (const n of chain.reverse()) n.computeWorldMatrix(true);
+			const { x, y, z } = Vector3.TransformCoordinates(tip, gun.getWorldMatrix());
+			return { x, y, z };
+		},
 		// The file's left is +x: a turn to the right is a negative one about up.
 		steer(k) {
 			bars(-k * LOCK);

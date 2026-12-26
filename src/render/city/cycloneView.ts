@@ -75,6 +75,8 @@ export interface CycloneBody {
 	/** It has a rider of its own to draw. */
 	readonly rides: boolean;
 	frame(pose: BodyPose, eye: Vec3): void;
+	/** The tip of its gun in the world, in armour. */
+	muzzle?(): Vec3 | null;
 	dispose(): void;
 }
 
@@ -87,6 +89,8 @@ export interface CycloneView {
 	show(on: boolean): void;
 	/** A cell put in its tank (#2897) at `clock` (ms). */
 	fill(clock: number): void;
+	/** The tip of its gun in the world, in armour (#2915), as last drawn; null for a motorcycle. */
+	muzzle(): Vec3 | null;
 	/** Whether it draws its own rider, so no one else should. */
 	readonly rides: boolean;
 	dispose(): void;
@@ -133,6 +137,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		meshes: [...model.meshes, ...fittings.meshes, coarse],
 		fallen: WRECK.fallen,
 		rides: true,
+		muzzle: () => model.muzzle(),
 		frame({ at, steer, rolled, ridden, running, wreck: blown, filled, armour }) {
 			if (blown !== burnt) {
 				wreck(blown);
@@ -220,6 +225,7 @@ export function createCycloneView(
 		get rides() {
 			return body?.rides ?? false;
 		},
+		muzzle: () => body?.muzzle?.() ?? null,
 		show(on) {
 			root.setEnabled(on);
 		},

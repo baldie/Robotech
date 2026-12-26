@@ -14,7 +14,9 @@ export const ARMOUR_FELT = {
 	/** A blow it takes for its rider: the shake (m). */
 	blow: 0.35,
 	/** One of its missiles' blasts against the Veritech's: they burst metres off, not a block away. */
-	boom: 0.45
+	boom: 0.45,
+	/** And its flare and trail. */
+	missile: 0.35
 } as const;
 
 export interface ArmourWireDeps {

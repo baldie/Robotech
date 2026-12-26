@@ -230,6 +230,17 @@ describe('the Cyclone, drawn (#3068)', () => {
 			}
 		});
 
+		it('has its muzzle at the tip of the gun, out ahead of the hand along the look', () => {
+			model.stand({ ...STANDING, aim: 1 });
+			const tip = model.muzzle()!;
+			const hand = at('hand_R');
+			expect(tip.z - hand.z).toBeGreaterThan(0.3);
+			expect(Math.abs(tip.y - hand.y)).toBeLessThan(0.35);
+			expect(tip.x).toBeGreaterThan(0);
+			model.change(0.5);
+			expect(model.muzzle()).toBeNull();
+		});
+
 		it('folds back into the very same motorcycle', () => {
 			model.change(0);
 			const names = files.cyclone.transformNodes

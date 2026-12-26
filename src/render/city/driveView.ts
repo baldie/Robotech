@@ -114,6 +114,8 @@ export interface DriveView {
 	blew(id: number, at: Vec3): void;
 	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
 	filled(): void;
+	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
+	muzzle(): Vec3 | null;
 	/** Whether car `id` is drawn with a rider of its own (#2910, a Cyclone's), so the pilot is not drawn in it. */
 	rides(id: number): boolean;
 	/** Settles once the Cyclones' model is in, or has failed to be (#2910); null without any. */
@@ -376,6 +378,13 @@ export function createDriveView(
 		meshes: [smoke.mesh, damageSmoke.mesh, ...(headlights ? [headlights.mesh] : [])],
 		ready: cycloneFiles?.catch(() => null) ?? null,
 		rides: (id) => !!bikes.find((b) => b.cyclone.id === id)?.view.rides,
+		muzzle() {
+			for (const { view } of bikes) {
+				const at = view.muzzle();
+				if (at) return at;
+			}
+			return null;
+		},
 		filled() {
 			const by = playerFocus(scene);
 			if (!by) return;

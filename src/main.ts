@@ -297,7 +297,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
-import { armourSeen, type ArmourWireDeps } from './render/armour.wire';
+import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
 import type { GearAudio } from './ui/gearAudio';
@@ -6267,7 +6267,7 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		armoured ? null : (footStage?.muzzle ?? null)
+		armoured ? (cityHere()?.drive?.muzzle() ?? null) : (footStage?.muzzle ?? null)
 	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
@@ -6584,12 +6584,14 @@ engine.runRenderLoop(() => {
 		decoyHumFrame(seen, inCity && ended === null && !paused);
 		flowerFrame(eyeNow, seen, inCity && ended === null && !paused, fxClock);
 	}
+	const smallOnes = run.drive?.armour?.missiles;
 	missileView.frame(
-		run.drive?.armour?.missiles ?? run.missiles,
+		smallOnes ?? run.missiles,
 		alpha,
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
-		pixelAngle()
+		pixelAngle(),
+		smallOnes ? ARMOUR_FELT.missile : 1
 	);
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = cityHere()?.supplies ?? null;

@@ -47,8 +47,8 @@ export default {
 		about: 'The Cyclone in armour, firing its gun as it runs (#2915)',
 		query: ride,
 		steps: [...fold, { frame: 105, down: ['KeyW'] }, { frame: 125, down: ['KeyQ'] }],
-		frame: 160,
-		camera: 'pilot,3.6,140,-4'
+		frame: 141,
+		camera: 'pilot,3.6,-50,-4'
 	},
 	'cyclone-armour-missiles': {
 		about: 'The Cyclone in armour, its missiles away (#2915)',
