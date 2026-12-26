@@ -4,7 +4,7 @@
  * the MIA screen says meanwhile. Part of the shared world's chunk.
  */
 import type { BoomCast, ChaseView } from '../../core/camera/chase';
-import type { MpClient } from '../../core/net/mp/client';
+import type { MpClient, RemotePlayer } from '../../core/net/mp/client';
 import { createWatch, upIn } from '../../core/net/mp/watch';
 import type { View } from '../../core/net/view';
 import type { MiaWait } from '../hud/mia';
@@ -23,6 +23,8 @@ export interface Downed {
 	): ChaseView | null;
 	/** The last frame watched somebody: the picture runs on, where the MIA screen holds it. */
 	readonly watching: boolean;
+	/** Whom the last frame watched. */
+	readonly who: RemotePlayer | null;
 	/** A press, or a tap: on to the next of them. */
 	next(): void;
 	/** What the MIA screen says for `run`. */
@@ -42,6 +44,9 @@ export function createDowned(mp: Pick<MpClient, 'remotes' | 'roster'>): Downed {
 			}),
 		get watching() {
 			return watch.who !== null;
+		},
+		get who() {
+			return null;
 		},
 		next: () => watch.next(),
 		wait: ({ waves }) => ({
