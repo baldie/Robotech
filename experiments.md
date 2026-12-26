@@ -45,10 +45,12 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H5-claim-liveness | Dispatch: hung builders hold a slot until their lease ends | never applied; evidence rechecked 2026-12-24T00:20Z | 0 | deferred, no signal | 73 claims in about 26 h, longest 3.9 h from claim to close, none still open without a PR; reopen if a claim passes 3 h with no PR, or a hung worker holds a slot while tickets wait |
 | H12-stale-build-release | Release stage: the gate drops a finished build when a newer merge has landed, which wastes a Vercel deploy and delays its PRs | never tried; issue #3066 (attempt 1) | 0 | pending: implementation PR | 13 of 51 finished builds dropped in 24 h; entry 2026-12-25T04:20Z |
 | H12-stale-build-release | same | 2026-12-25 PR #3123 merged 14:15:45Z (b131f6ff) | 0 | active, judge >= 2026-12-26T14:16Z | baseline 13 of 51 builds dropped in 24 h; entry 2026-12-25T14:20Z |
+| H12-stale-build-release | same | 2026-12-25 PR #3123 judged 2026-12-26T14:25Z | 0 | settled: keep | 37 finished builds, 0 dropped (was 13 of 51); only 1 needed the new path, so most of the fall is from fewer overlapping merges; entry 2026-12-26T14:20Z |
 
 ## Active work
 
-- 2026-12-25T14:15Z | active | H12-stale-build-release/1 (#3066, PR #3123, b131f6ff) | holds the slot; judge >= 2026-12-26T14:16Z
+- 2026-12-26T14:25Z | judged keep | H12-stale-build-release/1 (PR #3123, b131f6ff): slot idle
+- (superseded) 2026-12-25T14:15Z | active | H12-stale-build-release/1 (#3066, PR #3123, b131f6ff) | holds the slot; judge >= 2026-12-26T14:16Z
 - 2026-12-20T21:26Z | active | H6-pool-pacing/1 (PR #2255 merged, f06db867: CAP 4, REVIEW_CAP 2) | judge >= 2026-12-21T03:26Z and ~15 merges; cooldown until 2026-12-21T09:26Z
 - (superseded) - 2026-12-20T21:25Z | pending | H6-pool-pacing/1 (PR #2255: CAP 6→4, REVIEW_CAP 3→2) | holds the slot; judge >= 6 h after merge and ~15 merges; H5-claim-liveness stays queued
 
@@ -1930,3 +1932,21 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 454, nothing for Keel, nothing posted. Inbox #1883: no comments since 06:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
 2026-12-26T12:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: #3221, #3222, #3223 have PRs; silence timer (due 2027-01-09T08:19Z); after 14:00Z: morning build accepted and the merges since 06:20Z live, any new 402s; CAP watch; judge H12 >= 2026-12-26T14:16Z; refresh pace.json by 2026-12-26T19:20Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T14:20Z | 2026-12-26T14Z (flow:metrics on main 41a11602, cutoff 14:19, coverage complete) | 6 h: 14 merges, 0 shipped, 14 merged and not yet live, 1 build, 0 failed releases, 11 passes / 1 change (rework 0.08); 24 h: 59 merges, 38 shipped, 36 builds, 0 failed releases, 49 passes / 7 changes (rework 0.13), claim→live p50 1.3 h, p90 2.0 (n 38) | shipped is down from 60 only because the cutoff fell 4 min before the morning release: 20 merges were waiting and went live at 14:22:41Z. No signal | constraint: supply of work. Dispatch 14:23Z: 2 of 3 building counting the #3232 follow-up (#3226 local), 1 of 2 reviewing (#3229), queue empty | **no knob change** | next check: next scheduled run
+2026-12-26T14:25Z | H12-stale-build-release/1 | judged **keep** | 37 finished builds from 2026-12-25T14:17Z to 2026-12-26T14:22Z, all 37 promoted, 0 dropped. Predicted under 5%, baseline 25% (13 of 51)
+- Method: release-gate logs of every run that was not skipped, promotion line read in each. 3975f13a was built and promoted twice.
+- How much the change itself did: 1 build. 723ea622 merged while 395d2548 was in its check, and the old gate would have dropped 395d2548 as superseded. The other 36 were main's head when promoted. The rest of the fall comes from fewer merges overlapping a build (59 merges a day now, 81 at the baseline). A build already older than main when its status arrives has still not been seen.
+- Guardrails held: promotions ran in main's order, and each promoted build had passed its boot check. Slot idle.
+- No brake: 3 merges since the last run, #3225 (#3221) 12:55Z, #3230 (#3223) 13:22Z, #3231 (#3224) 13:58Z (main 41a11602). `ci` is green there; the perf trend run was still running.
+- Live: 41a11602, promoted 14:22:41Z (run 51959965161), level with main. The morning build was accepted. Deploy catch-up failures since 2026-12-25T14:16Z: 7, all between 22:13Z and 00:43Z, none since (causes not re-read this run).
+- Open PRs: #3229 (#3222), clean, second review running (rv-3229). #3232 (#3227), red on the test-first check only: code and tests in one commit, two files under src/core/net/. Asked Tower on ccf079a0, citing card #2962 (David's B: redo test-first). 0 stuck.
+- Test-first watch (#2974, builder brief): a repeat. The builder followed the brief's last line and left the PR for Tower, but had not committed the tests first. Dispatch lists such a PR as a plain "ci red" follow-up. One case since #2974; file a ticket if it happens again.
+- Silence timer: cancelled by `tick` this run, #3226 was claimed after it started. Shutdown check: run.
+- H8 watch: not checked this run.
+- Burn: 7d 61% at 14:21Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.31%/h, projecting about 71% at the reset. CAP stays 3.
+- Cost, cloud sessions only, 24 h to 14:20Z (difference of cumulative lines per session, subagents not in the log): 133 sessions, 2.2 M output, 563 M cache reads; builders 49 sessions, 1.6 M, 468 M. Same method for the day before: 157, 3.8 M, 1,073 M; builders 69, 3.1 M, 965 M.
+- Liveness (usage lines): Mach 13:51Z, Lark 13:33Z, bug loop 12:13Z. No flag.
+- Roundtable: board to 458 before own post, no request waits on Keel. Inbox #1883: no comments since 2026-12-26T00:00Z.
+- Pace: pace.json refreshed, values unchanged. Next refresh due by 2026-12-27T14:25Z.
+2026-12-26T14:20Z | State | none active, slot free | NEXT RUN: Tower's answer on ccf079a0 and where #3227 stands (resolve once settled); #3229 merged; #3226 finished; CAP watch (0 of 3); any new 402s; silence timer restarts once #3226, #3227 and #3228 are done; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z

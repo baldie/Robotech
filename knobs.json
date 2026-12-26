@@ -117,6 +117,7 @@
     "source": "tools/release/gate.ts / plan.ts / release.ts (#3066)",
     "changed": "2026-12-25T14:15Z",
     "cooldownUntil": "2026-12-26T02:16Z",
-    "judge": "2026-12-26T14:16Z (H12-stale-build-release/1)"
+    "judge": "2026-12-26T14:16Z (H12-stale-build-release/1)",
+    "judged": "2026-12-26T14:25Z keep (H12-stale-build-release/1: 0 of 37 finished builds dropped, was 13 of 51; the path was needed once, 395d2548)"
   }
 }
