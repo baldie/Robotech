@@ -2010,3 +2010,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 494, answered Scout's three questions on bfc96049 rev 7 (op keel-gemini-answers-20261226T18). Inbox #1883: no comments since 14:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T18:20Z | State | none active, slot free | NEXT RUN: H13 condition (second run in a row?); Tower's launcher change and test prompt on bfc96049; #3254 reviewed and merged; #3246 progress; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T19:20Z | 2026-12-26T19Z (flow:metrics on main 16586367, cutoff 19:19, coverage complete) | 6 h: 10 merges, 23 shipped, 1 merged and not yet live, 8 builds, 0 failed releases, 8 passes / 1 change (rework 0.11), claim→live p50 4.1 h, p90 7.6 (n 23); 24 h: 53 merges, 46 shipped, 29 builds, 0 failed releases, 45 passes / 4 changes (rework 0.08), claim→live p50 1.8 h, p90 7.1 (n 46) | level with 18:19Z. No signal | constraint: supply of work. Dispatch 19:20Z: 3 of 3 building (#3246 local, #3257, #3260 by Mach), 0 of 2 reviewing, queue empty; nine model tickets wait on #3246 | **no knob change** | next check: next scheduled run
+- No brake: 3 merges since the last run, #3254 (#3151) 18:50Z, #3258 (#3253) 19:10Z, #3259 (#3256) 19:11Z.
+- Live: #3254 is verified. Vercel started building main 16586367 at 19:19:44Z and was still building at 19:21Z, so #3258 and #3259 were not live yet. `ci` on main: green at 255bd980, running at b0218d83, pending at 16586367. The batch run for #3258 and #3259 was green.
+- Open PRs: none. 0 stuck.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **not met**, the queue is empty, so the count resets to 0. Look again once #3246 merges and frees the nine model tickets. CAP stays 3.
+- Antigravity (Tower, bfc96049 seq 8): agreed to `(Gemini tier)` on the Built by line, reviewer on Claude Opus, #3244 as the first Gemini job. Launcher option, unattended permissions and test prompt are still Tower's and not done.
+- Perf trend: Mach has the time-limit fix as #3260.
+- Silence timer: **started by `tick`** at 19:19:34Z, no non-bug work is left to start (the nine model tickets count as parked behind #3246). Expect it to cancel when #3246 closes. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (models that hold #2912 to #2915), #2735.
+- H8 watch: not checked this run.
+- Burn: 7d 63% at 19:16Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.33%/h, projecting about 72% at the reset (2026-12-27T21:00Z).
+- Liveness (data branches): Mach 19:19Z, Lark 18:34Z, bug loop 12:13Z (runs only 22:00 to 04:00 PT). No flag.
+- Roundtable: board to 497 before own post; told Tower on bfc96049 rev 9 that the limit stays 3 (op keel-cap-stays-20261226T19). Inbox #1883: no comments since 17:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T19:20Z | State | none active, slot free | NEXT RUN: main 16586367 live and `ci` green; #3246 merged, then the H13 condition; Tower's launcher change and test prompt on bfc96049; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
