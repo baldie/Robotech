@@ -404,12 +404,12 @@ export function controlRows(
 						pad: 'Right stick',
 						touch: 'Drag on the right half'
 					},
-					// Jump and crouch (#416). Touch has no button for them yet.
+					// Jump and crouch (#416); on touch, the thumb column's buttons (#971 S5).
 					{
 						action: 'On foot: jump / crouch',
 						keys: `${keyOf('jump')} / hold ${keyOf('crouch')}`,
 						pad: `${padOf('jump')} / hold ${padOf('crouch')}`,
-						touch: '—'
+						touch: 'Jump button / hold the Crouch button'
 					},
 					// Repair (#446, #754): the same button, held beside the damaged Veritech with a kit.
 					...(repair
@@ -451,12 +451,12 @@ export function controlRows(
 								}
 							]
 						: []),
-					// The lift's panel (#465), on a pad too (#517).
+					// The lift (#577): the use press on the floor button under the reticle, as footHint says.
 					{
 						action: 'On foot: lift',
-						keys: 'Click a floor · its number, 0 the roof',
-						pad: `D-pad, then ${padOf('confirm')} rides · ${padOf('exit')} puts it away`,
-						touch: 'Tap a floor'
+						keys: `Aim at a floor button · Click or ${keyOf('fire')}`,
+						pad: `Aim at a floor button · ${padOf('fire')}`,
+						touch: 'Look at a floor button, then tap'
 					},
 					// The suit's radar button (#1158): the same press, where no lift's button takes it,
 					// held to keep the radar enlarged (#1236); on touch, a finger on the radar (#1477).
