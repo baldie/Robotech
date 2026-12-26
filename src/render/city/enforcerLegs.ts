@@ -35,11 +35,21 @@ export function createEnforcerLegs(model: EnforcerModel): EnforcerLegs {
 	};
 	const pin = spun(new Vector3(1, 0, 0), held.shin);
 	const flat = across(pin, Vector3.Up()).normalize();
-	// The corners the front of the foot can come down on.
-	const tips = model
+	// The corners the front of the foot can come down on: the lowest at each turn it may have,
+	// a few dozen of its thousands, as this is worked out every frame.
+	const sole = model
 		.corners('Toe.L')
 		.filter((p) => p.y < 0.45)
 		.map((p) => p.subtract(toe));
+	const tips = [
+		...new Set(
+			Array.from({ length: 61 }, (_, n) => {
+				const q = Quaternion.RotationAxis(flat, TOE * (n / 30 - 1));
+				const high = sole.map((p) => spun(p, q).y);
+				return sole[high.indexOf(Math.min(...high))]!;
+			})
+		)
+	];
 	/** The lowest of them, and where it is from the heel, level. */
 	const tip = tips.reduce((a, b) => (b.y < a.y ? b : a));
 	const mark = toe.add(tip).subtractInPlace(heel).multiplyByFloats(1, 0, 1);
@@ -97,10 +107,10 @@ export function createEnforcerLegs(model: EnforcerModel): EnforcerLegs {
 			// The front of the foot, level across, turned until its lowest corner is on the ground.
 			const seat = from.add(spun(upper, thigh)).addInPlace(spun(toe.subtract(knee), shin));
 			const root = seat.y;
-			const sole = place.up ?? 0;
+			const ground = place.up ?? 0;
 			const low = (by: number) => {
 				const q = Quaternion.RotationAxis(flat, by);
-				return Math.min(...tips.map((p) => spun(p, q).y)) + root - sole;
+				return Math.min(...tips.map((p) => spun(p, q).y)) + root - ground;
 			};
 			let [up, down] = [-TOE, TOE];
 			for (let n = 0; n < 14; n++) {
