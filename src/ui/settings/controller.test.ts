@@ -212,6 +212,10 @@ describe('menuMayOpen (#128: the first ten seconds stay as they were)', () => {
 		expect(menuMayOpen('flight', true, 'button')).toBe(true);
 		expect(menuMayOpen('flight', true, 'pad')).toBe(false);
 	});
+	it('stays shut while the high-score name entry is up, by any way (#3222)', () => {
+		for (const via of ['key', 'pad', 'button'] as const)
+			expect(menuMayOpen('flight', false, via, true)).toBe(false);
+	});
 });
 
 describe('createMenuFocus', () => {

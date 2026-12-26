@@ -2232,6 +2232,8 @@ const scoresUrl = pickScoresUrl(
 const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // The high score's name entry (#1589): at a run's end, when the score makes the board's
 // top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
+/** The name entry was up at the start of this frame's pad poll, so its Start is not the menu's (#3222). */
+let entryWasUp = false;
 const nameEntry = createNameEntry(hud, {
 	saved: (name) => saveScore(name),
 	skipped: () => canvas.focus({ preventScroll: true })
@@ -4266,7 +4268,13 @@ const menu = createSettingsMenu({
 	hand: () => !!rules.hand,
 	fighterKeys,
 	drive: () => !!rules.drive,
-	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
+	canOpen: (via) =>
+		menuMayOpen(
+			document.body.dataset['intro'],
+			msSinceEnd(run) !== null,
+			via,
+			nameEntry.open || entryWasUp
+		),
 	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
 	hiscores: { url: scoresUrl, fetch: pageFetch },
 	// End run (#1590): in an endless run not yet over.
@@ -4545,9 +4553,10 @@ engine.runRenderLoop(() => {
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
 	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
 	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry.open;
+	entryWasUp = nameEntry.open;
 	nameEntry.pollPads(pads);
 	waves.victoryScreen.pollPads(nameEntry.open ? [] : pads);
-	menu.pollPads(nameEntry.open ? [] : pads);
+	menu.pollPads(pads);
 	overlay?.pollPads(pads);
 	// A pad can never be stuck in the chat field (#2239): any new press closes it.
 	mpChat?.pollPads(pads);

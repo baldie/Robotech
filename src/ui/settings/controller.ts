@@ -17,9 +17,15 @@ export const ONE_PRESS_MS = 250;
  * Whether the menu may open now. Never on the title, the deck or the launch:
  * the first ten seconds stay as they were (#128). At the end of a run a pad's
  * Start is the replay, so only the keyboard and the button open it there.
+ * Never while the high-score name entry is up, nor on the frame it closed (#3222).
  */
-export function menuMayOpen(intro: string | undefined, ended: boolean, via: MenuVia): boolean {
-	if (intro !== undefined && intro !== 'flight') return false;
+export function menuMayOpen(
+	intro: string | undefined,
+	ended: boolean,
+	via: MenuVia,
+	entry = false
+): boolean {
+	if (entry || (intro !== undefined && intro !== 'flight')) return false;
 	return !(ended && via === 'pad');
 }
 
