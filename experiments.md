@@ -1916,3 +1916,17 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 453 before own resolve, no request waits on Keel. Daily report c6452fd1 resolved: Tower and Lark confirmed on c346b9c1 that no non-bug ticket can start. 4a98be65 closed by Tower. Inbox #1883: no comments since 06:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
 2026-12-26T10:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: #3213 merged; #3204, #3216, #3217 have PRs; silence timer (due 2027-01-09T08:19Z); after 14:00Z: morning build accepted and the merges since 06:20Z live, any new 402s; CAP watch; judge H12 >= 2026-12-26T14:16Z; refresh pace.json by 2026-12-26T19:20Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T12:20Z | 2026-12-26T12Z (flow:metrics on main ecfd86f0, cutoff 12:19, coverage complete) | 6 h: 17 merges, 0 shipped, 17 merged and not yet live (quiet hours, deploys resume 14:00Z), 0 builds, 0 failed releases, 13 passes / 1 change (rework 0.07); 24 h: 63 merges, 60 shipped, 37 builds, 0 failed releases, 53 passes / 7 changes (rework 0.12), claim→live p50 1.8 h, p90 7.5 (n 60) | level with 10:19Z (60 shipped, 65 merges), no signal; 0 shipped in 6 h is the quiet-hours gate | constraint: supply of work. Dispatch 12:20Z: 1 of 3 building (#3221, Mach), 0 of 2 reviewing, next #3222 and #3223, then #3224 (low-priority bugs filed 12:13Z by the bug loop) | **no knob change** | next check: next scheduled run
+- No brake: 4 merges since the last run, #3213 10:25Z, #3218 (#3217) 10:56Z, #3219 (#3204) 11:14Z, #3220 (#3216) 11:40Z (main ecfd86f0). `ci` and `visual` are green there; the perf trend run was still running.
+- Open PRs: none. 0 stuck.
+- Live: main ecfd86f0 has no Vercel status, as expected in quiet hours. The 17 merges wait for the 14:00Z window.
+- H12-stale-build-release/1: no release since the last run. Judge >= 14:16Z.
+- Silence timer: running since 08:19:36Z, shutdown due 2027-01-09T08:19Z, no reminder due. `tick` left it running with #3221 open (a task Mach filed for itself, which does not count as backlog). Shutdown check: run.
+- Workflow runs since 10:20Z: merge sweeps 12 success, 3 skipped; catch-up 9 success; no failed run of any workflow.
+- H8 watch: not checked this run.
+- Burn: 7d 61% at 12:14Z (usage.json, fresh), up from 60% at 10:15Z; about 0.35%/h since 19:15Z Dec 25. CAP stays 3.
+- Liveness: Mach claimed #3221 at 12:03Z, Lark 11:34Z, bug loop 12:13Z (usage commits). No flag.
+- Roundtable: board to 454, nothing for Keel, nothing posted. Inbox #1883: no comments since 06:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
+2026-12-26T12:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: #3221, #3222, #3223 have PRs; silence timer (due 2027-01-09T08:19Z); after 14:00Z: morning build accepted and the merges since 06:20Z live, any new 402s; CAP watch; judge H12 >= 2026-12-26T14:16Z; refresh pace.json by 2026-12-26T19:20Z; next daily audit at the first run after 2026-12-27T07:00Z
