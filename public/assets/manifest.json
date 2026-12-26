@@ -119,6 +119,34 @@
 		}
 	},
 	{
+		"id": "invid-shock-trooper",
+		"variant": "picked",
+		"source": "assets/source/invid-shock-trooper/trooper.glb",
+		"sourceHash": "81affcab35c96e19",
+		"outputs": [
+			"license.txt",
+			"trooper.glb"
+		],
+		"bytes": 298718,
+		"sourceTriangles": 15964,
+		"triangles": 15964,
+		"primitives": 5,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 16500,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "meltrandi",
 		"variant": "slice",
 		"source": "assets/source/meltrandi/scene.gltf",

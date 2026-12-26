@@ -730,7 +730,14 @@ two triple claws and **two plasma cannon pods** on its sides, 96 km/h on foot
 and 480 km/h flying.
 <https://robotech.com/roboverse/mecha/invid-shocktrooper> (official; the
 official [size chart](https://robotech.com/roboverse/mecha-size-comparison/fighters)
-says 5.4 m).
+says 5.4 m). 3.6 m wide and 3.6 m deep; first seen in episode 62.
+
+**Without the pods it is the plain Trooper**: 4.4 m tall, 3.2 m wide, 3.6 m deep,
+10 t, claws only, first seen in episode 61.
+<https://robotech.com/roboverse/mecha/invid-trooper> (official). Both are deep
+violet with darker panels, a pale lilac face, grey-green claws and one round red
+eye (the official drawings on those pages). In the game: `invid-shock-trooper`
+(#3246), 4.80 m tall, 3.31 wide and 3.25 deep with its guns, 4.40 m without.
 
 ### How the Invid sense protoculture
 

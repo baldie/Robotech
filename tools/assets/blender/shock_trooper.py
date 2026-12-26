@@ -32,7 +32,7 @@ SRC, OUT, *DRAFT = sys.argv[sys.argv.index('--') + 1:]
 NAME = 'InvidShockTrooper'
 # With no guns, to the top of its shell (Canon.md, official); with them GUNS_UP makes it 4.8 m.
 HEIGHT = 4.4
-TRIANGLES = 14000
+TRIANGLES = 16000
 # A third word on the command line paints a quarter as much, for a quick look.
 SHEET = 512 if DRAFT else 1024
 
@@ -48,8 +48,8 @@ PIECES = {
 	'cap': ('TAPA INVID CUERPO LADO -IZQ-', 8000, .6),
 }
 # Cut out of the piece they are printed with.
-CUT = {'claw1': 'fore', 'claw2': 'fore', 'claw3': 'fore', 'toe': 'shin', 'heel': 'shin', 'eye': 'body'}
-SHARE = {'claw1': .8, 'claw2': .8, 'claw3': .8, 'toe': .9, 'heel': .8, 'eye': 1.5}
+CUT = {'muzzle': 'gun', 'claw1': 'fore', 'claw2': 'fore', 'claw3': 'fore', 'toe': 'shin', 'heel': 'shin', 'eye': 'body'}
+SHARE = {'claw1': .8, 'claw2': .8, 'claw3': .8, 'toe': .9, 'heel': .8, 'eye': 1.5, 'muzzle': .2}
 
 # Print shells that run through each other, and how fine a new skin each needs (print units).
 TANGLED = {'body': .4, 'gun': .3}
@@ -75,7 +75,7 @@ TOE_TIP, HEEL_TIP = (26.4, 1.5, 33), (26.4, 1.5, -41)
 # ---- how it stands: the pose it is bound in (degrees) ----
 # Bent well forward at the hips; the thighs forward and a little in, so the shins, which the
 # knees hold square to them, come down wide apart but not splayed; the guns up over its shoulders.
-HUNCH, THIGH_AHEAD, THIGH_IN, GUNS_UP = 5, 30, 7, 15
+HUNCH, THIGH_AHEAD, THIGH_IN, GUNS_UP = 5, 30, 7, 19
 
 # ---- paint: sRGB ----
 VIOLET, DEEP, DARK = (92, 66, 158), (62, 46, 112), (36, 29, 62)
@@ -83,7 +83,7 @@ LILAC, EDGE = (178, 162, 216), (158, 138, 212)
 GREY, TEAL, JOINT, STEEL = (150, 152, 176), (112, 146, 146), (72, 68, 94), (104, 102, 130)
 RED, SPARK = (255, 44, 34), (255, 150, 120)
 PAINT = {'body': VIOLET, 'arm': VIOLET, 'fore': VIOLET, 'thigh': VIOLET, 'shin': VIOLET, 'gun': VIOLET, 'mount': JOINT, 'cap': VIOLET,
-	'claw1': TEAL, 'claw2': TEAL, 'claw3': TEAL, 'toe': GREY, 'heel': GREY, 'eye': RED}
+	'claw1': TEAL, 'claw2': TEAL, 'claw3': TEAL, 'toe': GREY, 'heel': GREY, 'eye': RED, 'muzzle': SPARK}
 # Balls and pegs, by where they are: (piece, middle, radius).
 BALLS = [('arm', SHOULDER, 4.6), ('arm', ELBOW, 4.6), ('thigh', HIP, 4), ('thigh', RING, 6.9), ('shin', PEG, 6.6), ('fore', ELBOW, 5.9)]
 # Engraved panels, each an outline drawn on a view of its piece: (piece, looking from,
@@ -168,6 +168,12 @@ bm.to_mesh(ball)
 bv, bf = arrays(ball)
 fine['eye'] = np.concatenate([front[0], bv + EYE]), np.concatenate([front[1], bf + len(front[0])])
 pivot['eye'] = np.array(EYE)
+# The light in each gun's mouth, seen only as it fires: a disc just clear of the muzzle.
+mouth = raw['gun'][0][raw['gun'][0][:, 2] > raw['gun'][0][:, 2].max() - .05]
+middle, half = (mouth.max(0) + mouth.min(0)) / 2 + [0, 0, .25], (mouth.max(0) - mouth.min(0)) / 2
+turns_round = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+rim = middle + np.stack([np.cos(turns_round) * half[0], np.sin(turns_round) * half[1], 0 * turns_round], 1) * .8
+fine['muzzle'] = np.concatenate([[middle + [0, 0, .8]], rim]), np.array([(0, 1 + k, 1 + (k + 1) % 24) for k in range(24)])
 fine.update(raw)
 del raw
 for name, (v, f) in fine.items():
@@ -199,11 +205,12 @@ fine = {n: (at(v, place[n]), f) for n, (v, f) in fine.items()}
 
 MIRROR = np.diag([-1., 1, 1, 1])
 sides = {n: 1 if n in ('body', 'eye') else 2 for n in fine}
-EXTRA = ('gun', 'mount', 'cap')
-plain = np.concatenate([v for n, (v, _) in fine.items() if n not in ('gun', 'mount')])
+EXTRA_GUNS = ('gun', 'mount', 'muzzle')
+EXTRA = ('gun', 'mount', 'cap', 'muzzle')
+plain = np.concatenate([v for n, (v, _) in fine.items() if n not in EXTRA_GUNS])
 scale = HEIGHT / (plain[:, 1].max() - plain[:, 1].min())
 frame = np.diag([scale, scale, scale, 1.]) @ move((0, -plain[:, 1].min(), -at(HIP, place['thigh'])[2]))
-for label, without in (('with its guns', ('cap',)), ('without', ('gun', 'mount'))):
+for label, without in (('with its guns', ('cap', 'muzzle')), ('without', EXTRA_GUNS)):
 	all_v = np.concatenate([v for n, (v, _) in fine.items() if n not in without])
 	hi, lo = all_v.max(0), all_v.min(0)
 	print('trooper: %s %.3f m high, %.3f wide, %.3f deep' % (label, (hi[1] - lo[1]) * scale, 2 * hi[0] * scale, (hi[2] - lo[2]) * scale))
@@ -228,7 +235,7 @@ def tree_of(names):
 	return BVHTree.FromPolygons(np.concatenate(vs).tolist(), np.concatenate(fs).tolist(), all_triangles=True)
 
 
-trees = {False: tree_of([n for n in fine if n not in ('gun', 'mount')]), True: tree_of([n for n in fine if n != 'cap'])}
+trees = {False: tree_of([n for n in fine if n not in EXTRA_GUNS]), True: tree_of([n for n in fine if n not in ('cap', 'muzzle')])}
 rays = sphere(48)
 
 
@@ -275,6 +282,8 @@ def colours(name):
 		for piece, middle, r in BALLS:
 			if piece == name:
 				c[np.linalg.norm(own - middle, axis=1) < r] = JOINT
+		if name == 'muzzle':
+			return c / 255
 		if name == 'eye':
 			slot = (abs(own[:, 0] - EYE[0]) < 1.1) & (own[:, 2] > EYE[2] + 2)
 			c[slot] = SPARK
@@ -315,7 +324,7 @@ JOINTS = {
 	'Eye': ('Body', there('eye', pivot['eye']), None, ('eye',)),
 	'Arm': ('Body', there('arm', SHOULDER), None, ('arm',)),
 	'Fore': ('Arm', there('fore', ELBOW), None, ('fore',)),
-	'Gun': ('Body', there('mount', MOUNT_TIP), along('mount', MOUNT_AXIS), ('gun',)),
+	'Gun': ('Body', there('mount', MOUNT_TIP), along('mount', MOUNT_AXIS), ('gun', 'muzzle')),
 	'Thigh': ('Body', there('thigh', HIP), None, ('thigh',)),
 	'Shin': ('Thigh', knee + [-MIDDLE, 0, 0], hinge, ('shin',)),
 	'Toe': ('Shin', there('toe', pivot['toe']), hinge, ('toe',)),
@@ -362,4 +371,5 @@ write_glb(os.path.join(OUT, 'trooper.glb'), NAME, 'tools/assets/blender/shock_tr
 	(NAME + ' eye', NAME + 'Eye', *dressed(['eye'])),
 	(NAME + ' guns', NAME, *dressed(['gun', 'mount'])),
 	(NAME + ' caps', NAME, *dressed(['cap'])),
+	(NAME + ' muzzles', NAME + 'Muzzle', *dressed(['muzzle'])),
 ], png(sheet, OUT))

@@ -4,6 +4,7 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { boxOf, meet, near, pierces, type Box, type Part } from './modelParts.checks';
 import type { ScoutJoint, ScoutModel } from './scoutModel';
 
 /** Pieces jointed to each other sit in each other's sockets. The shell is none of them: a leg stays out of it. */
@@ -18,33 +19,6 @@ const JOINTED = [
 	'Knee Thigh',
 	'Shin Thigh'
 ];
-
-type Box = readonly [number, number, number, number, number, number];
-interface Part {
-	/** Nine numbers a triangle. */
-	readonly at: number[];
-	readonly boxes: Box[];
-	readonly box: Box;
-}
-
-function boxOf(at: ArrayLike<number>, from: number, to: number): Box {
-	const box: [number, number, number, number, number, number] = [
-		Infinity,
-		Infinity,
-		Infinity,
-		-Infinity,
-		-Infinity,
-		-Infinity
-	];
-	for (let i = from; i < to; i++) {
-		const a = (i - from) % 3;
-		box[a] = Math.min(box[a]!, at[i]!);
-		box[a + 3] = Math.max(box[a + 3]!, at[i]!);
-	}
-	return box;
-}
-const meet = (a: Box, b: Box) =>
-	a[0] <= b[3] && b[0] <= a[3] && a[1] <= b[4] && b[1] <= a[4] && a[2] <= b[5] && b[2] <= a[5];
 
 /** Printed pieces glued to the one a joint is named for, and that joint. */
 const GLUED: Readonly<Record<string, string>> = {
@@ -127,32 +101,6 @@ function partsOf(model: ScoutModel): Map<string, Part> {
 	);
 }
 
-/** Whether an edge of triangle `s` goes through triangle `t`. */
-function pierces(p: readonly number[], s: number, q: readonly number[], t: number): boolean {
-	const e1 = [0, 1, 2].map((a) => q[t + 3 + a]! - q[t + a]!) as [number, number, number];
-	const e2 = [0, 1, 2].map((a) => q[t + 6 + a]! - q[t + a]!) as [number, number, number];
-	for (let k = 0; k < 3; k++) {
-		const [i, j] = [s + 3 * k, s + 3 * ((k + 1) % 3)];
-		const [dx, dy, dz] = [p[j]! - p[i]!, p[j + 1]! - p[i + 1]!, p[j + 2]! - p[i + 2]!];
-		const hx = dy * e2[2] - dz * e2[1];
-		const hy = dz * e2[0] - dx * e2[2];
-		const hz = dx * e2[1] - dy * e2[0];
-		const det = e1[0] * hx + e1[1] * hy + e1[2] * hz;
-		if (Math.abs(det) < 1e-14) continue;
-		const [sx, sy, sz] = [p[i]! - q[t]!, p[i + 1]! - q[t + 1]!, p[i + 2]! - q[t + 2]!];
-		const u = (sx * hx + sy * hy + sz * hz) / det;
-		if (u < 0 || u > 1) continue;
-		const cx = sy * e1[2] - sz * e1[1];
-		const cy = sz * e1[0] - sx * e1[2];
-		const cz = sx * e1[1] - sy * e1[0];
-		const v = (dx * cx + dy * cy + dz * cz) / det;
-		if (v < 0 || u + v > 1) continue;
-		const w = (e2[0] * cx + e2[1] * cy + e2[2] * cz) / det;
-		if (w >= 0 && w <= 1) return true;
-	}
-	return false;
-}
-
 /** The pairs of pieces that pass through each other, as `Claw.L Foot.L`. */
 export function clashes(model: ScoutModel): string[] {
 	const parts = [...partsOf(model)].sort(([a], [b]) => (a < b ? -1 : 1));
@@ -195,64 +143,6 @@ const TOUCH: readonly (readonly [string, string, number])[] = [
 	['Claw', 'Arm', 0.03],
 	['Thigh', 'Body', 0.03]
 ];
-
-/** How far point (`x`, `y`, `z`) is from triangle `t` of `q`, squared. */
-function toTriangle(x: number, y: number, z: number, q: readonly number[], t: number): number {
-	const [ax, ay, az] = [q[t]!, q[t + 1]!, q[t + 2]!];
-	const [ux, uy, uz] = [q[t + 3]! - ax, q[t + 4]! - ay, q[t + 5]! - az];
-	const [vx, vy, vz] = [q[t + 6]! - ax, q[t + 7]! - ay, q[t + 8]! - az];
-	const [px, py, pz] = [x - ax, y - ay, z - az];
-	const uu = ux * ux + uy * uy + uz * uz;
-	const uv = ux * vx + uy * vy + uz * vz;
-	const vv = vx * vx + vy * vy + vz * vz;
-	const pu = px * ux + py * uy + pz * uz;
-	const pv = px * vx + py * vy + pz * vz;
-	const far = (a: number, b: number) =>
-		(px - a * ux - b * vx) ** 2 + (py - a * uy - b * vy) ** 2 + (pz - a * uz - b * vz) ** 2;
-	const det = uu * vv - uv * uv;
-	if (det > 1e-16) {
-		const a = (pu * vv - pv * uv) / det;
-		const b = (pv * uu - pu * uv) / det;
-		if (a >= 0 && b >= 0 && a + b <= 1) return far(a, b);
-	}
-	const clamp = (v: number) => (v > 0 ? Math.min(1, v) : 0);
-	const a = clamp(pu / (uu || 1));
-	const b = clamp(pv / (vv || 1));
-	const c = clamp((uu - uv - pu + pv) / (uu - 2 * uv + vv || 1));
-	return Math.min(far(a, 0), far(0, b), far(1 - c, c));
-}
-
-/** Where `p` is within `reach` of `q` (m): its corners, and the middles of its faces and edges. */
-function* near(p: Part, q: Part, reach: number): Generator<readonly [number, number, number]> {
-	const wide = (b: Box): Box => [
-		b[0] - reach,
-		b[1] - reach,
-		b[2] - reach,
-		b[3] + reach,
-		b[4] + reach,
-		b[5] + reach
-	];
-	const zone = wide(p.box);
-	const faces = q.boxes.flatMap((b, t) => (meet(b, zone) ? [{ t: 9 * t, box: wide(b) }] : []));
-	const all = wide(q.box);
-	for (let s = 0; s < p.at.length; s += 9) {
-		if (!meet(p.boxes[s / 9]!, all)) continue;
-		const own = (i: number) => [p.at[s + i]!, p.at[s + i + 1]!, p.at[s + i + 2]!] as const;
-		const [a, b, c] = [own(0), own(3), own(6)];
-		const mid = (...of: (readonly [number, number, number])[]) =>
-			[0, 1, 2].map((k) => of.reduce((sum, o) => sum + o[k]!, 0) / of.length) as [
-				number,
-				number,
-				number
-			];
-		for (const at of [a, b, c, mid(a, b), mid(b, c), mid(c, a), mid(a, b, c)]) {
-			const [x, y, z] = at;
-			const spot: Box = [x, y, z, x, y, z];
-			if (faces.some((f) => meet(f.box, spot) && toTriangle(x, y, z, q.at, f.t) <= reach * reach))
-				yield at;
-		}
-	}
-}
 
 /** The pieces that should touch and do not, as `Shell Body`: daylight between them. */
 export function gaps(model: ScoutModel): string[] {
