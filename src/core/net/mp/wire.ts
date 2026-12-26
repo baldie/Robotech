@@ -400,8 +400,24 @@ export function isRoomDown(x: unknown): x is RoomDown {
 
 const ACTIVE_EPS = 0.01;
 
-/** Whether anybody's hands are on `r` (#2216): what the idle clock goes by. */
-export function isActiveRecord(r: WireRecord): boolean {
+/**
+ * Whether anybody's hands are on a seat's records, told one after another
+ * (#2216): what the idle clock goes by. The throttle is a lever that stays
+ * where it was left, so it is input only as it moves (#3216), measured from
+ * where it last counted: a slow push adds up.
+ */
+export function createHandsWatch(): (r: WireRecord) => boolean {
+	let lever: number | null = null;
+	return (r) => {
+		const at = r.stick?.intent.throttle ?? lever;
+		const moved = at !== null && lever !== null && Math.abs(at - lever) > ACTIVE_EPS;
+		if (moved || lever === null) lever = at;
+		return moved || handsOn(r);
+	};
+}
+
+/** Whether `r` alone shows anybody's hands: everything but the throttle springs back when let go. */
+function handsOn(r: WireRecord): boolean {
 	if (r.presses.length > 0) return true;
 	const { fire, transformDown, exitDown, look } = r.held;
 	if (fire || transformDown || exitDown || Math.abs(look) > ACTIVE_EPS) return true;
@@ -411,7 +427,6 @@ export function isActiveRecord(r: WireRecord): boolean {
 			Math.abs(i.pitch) > ACTIVE_EPS ||
 			Math.abs(i.yaw) > ACTIVE_EPS ||
 			Math.abs(i.roll) > ACTIVE_EPS ||
-			i.throttle > ACTIVE_EPS ||
 			i.boost ||
 			i.hop ||
 			i.crouch

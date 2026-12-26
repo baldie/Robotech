@@ -213,3 +213,32 @@
 	outline: 2px solid var(--ui-amber);
 	outline-offset: 2px;
 }
+
+/* The room's idle warning over the game (#3216, ./worldMenu.ts): upper middle,
+ * clear of the reticle and the thumbs, and over the MIA screen. Where it sits is
+ * a guess (ui), cheap to change. */
+.mp-idle {
+	position: fixed;
+	top: 22%;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 8;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: min(34rem, 92vw);
+	margin: 0;
+	padding: var(--ui-space-3) var(--ui-space-4);
+	border: var(--ui-line) solid var(--ui-amber);
+	background: var(--ui-fill);
+	color: var(--ui-amber);
+	font-family: var(--ui-font);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	line-height: 1.35;
+	text-align: center;
+	pointer-events: none;
+}
+
+.mp-idle:empty {
+	display: none;
+}

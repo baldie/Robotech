@@ -172,14 +172,14 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 			// As the room will read it: through the wire and back.
 			// The devices are read with the menu open too: what was pressed in it is spent there.
 			const hands = sampleInput(input, tick, stepReads(predictor.run, by));
-			// Its seat freed for idling, nobody answers: it stands still rather than log steps for ever.
-			if (isAway && mp.kicked) return heardBy(me, { run: last!, events: [] });
 			const wire = toWire(isAway ? handsOff(tick) : hands);
+			// Its seat freed for idling, nobody answers: it stands still rather than log steps for ever,
+			// until the menu closes or, with it closed, somebody is at the controls (#3216).
+			if ((isAway && mp.kicked) || !mp.hands(wire)) return heardBy(me, { run: last!, events: [] });
 			sent = fromWire(wire);
 			const step = predictor.step(sent, by);
 			const fresh = hearing.stepped(tick, step.events as readonly ToldEvent[]);
 			hearing.given(tick, fresh);
-			mp.hands(wire);
 			tick++;
 			const now = shown();
 			if (step.held) return heardBy(me, { run: now, held: step.held, events: [] });
@@ -190,6 +190,7 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 		},
 		away(on) {
 			isAway = on;
+			if (!on) mp.comeBack();
 		},
 		get tick() {
 			return tick;
