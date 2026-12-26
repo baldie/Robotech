@@ -267,7 +267,12 @@ async function visit(name: string) {
 			polling: 50
 		});
 		const { metrics: atFly } = await cdp.send('Performance.getMetrics');
-		await page.keyboard.press('Space');
+		// The title can still be wiring its keys: press until it gives way.
+		for (let i = 0; i < 200; i++) {
+			await page.keyboard.press('Space');
+			if (await page.evaluate("document.body.dataset.intro !== 'title'")) break;
+			await page.waitForTimeout(50);
+		}
 		await page.waitForFunction('window.__visit.play > 0', undefined, {
 			timeout: 240_000,
 			polling: 50
