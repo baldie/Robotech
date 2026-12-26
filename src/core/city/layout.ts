@@ -6,6 +6,7 @@ import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
 import type { Garage } from '../earth/garage';
+import type { Patch } from '../earth/flowers';
 import type { Truck } from '../earth/trucks';
 import type { Mound } from '../earth/land';
 import type { Mesa } from '../earth/mesa';
@@ -600,6 +601,8 @@ export interface CityLayout {
 	readonly garages?: readonly Garage[];
 	/** The Earth town's trucks (#2903, core/earth/trucks), where Protoculture is spent. Absent elsewhere. */
 	readonly trucks?: readonly Truck[];
+	/** The Earth town's Flowers of Life (#3227, core/earth/flowers), each with a pod of Protoculture. Absent elsewhere. */
+	readonly flowers?: readonly Patch[];
 	/** The mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
 	readonly mesa?: Mesa;
 	/**

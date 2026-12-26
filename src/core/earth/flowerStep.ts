@@ -1,0 +1,150 @@
+/**
+ * The Flowers of Life's part of `stepRun` (#3227; the patches are ./flowers):
+ * the hold that pulls a pod off, the plant tearing, and what the Invid feel of
+ * that. `stepRun` calls these; the order is its own.
+ *
+ * What the Invid are told is where their own plant was torn, never who did it
+ * (Decision 0021): one more pulse (./feel). What they make of it is ./scout's.
+ */
+import { fromPress, stepHold, type Hold } from '../hold/hold';
+import { STEP_MS } from '../loop';
+import type { Vec3 } from '../math';
+import { facesPlace, handNow, heldBy, type Run, type RunRules, type RunStep } from '../run';
+import type { Cells } from './cells';
+import type { Pulse } from './feel';
+import { crying, grown, PATCH, ripeFlowers, type FlowerTuning, type Patch } from './flowers';
+
+/** The flowers' rules, on Earth alone. */
+export interface FlowerRules {
+	readonly tuning: FlowerTuning;
+	/** Their own code, as the trucks' is: only a run on Earth loads it. */
+	readonly code: typeof FLOWER_CODE;
+	/** The town's patches, in `Flowers.torn`'s order. */
+	readonly at: readonly Patch[];
+}
+
+const foot = ({ x, z }: Patch): Vec3 => ({ x, y: 0, z });
+
+/** The ripe patch the pilot can pull at now, on their feet with empty hands, beside it and facing it. Null for none. */
+function patchNow(run: Run, rules: RunRules): number | null {
+	const kit = rules.flowers;
+	const pilot = run.foot;
+	if (!kit || !run.flowers || !run.cells || !pilot?.grounded) return null;
+	if (run.drive || run.tramRide || run.lift || run.death.mia || heldBy(run, rules)) return null;
+	const { near, level } = kit.tuning;
+	const { x, y, z } = pilot.position;
+	if (Math.abs(y) > level) return null;
+	const k = kit.at.findIndex(
+		(p, i) =>
+			Math.hypot(p.x - x, p.z - z) <= near &&
+			grown(run.flowers, i, run.clock, kit.tuning) >= 1 &&
+			facesPlace(run, rules, p, PATCH.ring[1])
+	);
+	return k < 0 ? null : k;
+}
+
+/** What the Use says of it: the hold alone, or a tap for what lies at the pilot's feet as well. */
+function pullOffer(run: Run, rules: RunRules): 'pull' | 'pickPull' | null {
+	if (patchNow(run, rules) === null) return null;
+	// With a Use that never taps, there is no tap to offer.
+	return handNow(run, rules) && !rules.useAtOnce ? 'pickPull' : 'pull';
+}
+
+/** The pull's hold (core/hold `pull`), while there is one. */
+function pullHold(run: Run, rules: RunRules): Hold | null {
+	const pull = run.cells?.pull;
+	return pull && patchNow(run, rules) === pull.patch
+		? { action: 'pull', heldMs: pull.heldMs }
+		: null;
+}
+
+/** What the Use did toward a pull this step. */
+interface Pulling {
+	readonly run: Run;
+	/** A patch has the Use's hold, so a press waits to see whether it is one. */
+	readonly offered: boolean;
+	/** The patch whose pod comes away now; null for none. */
+	readonly tears: number | null;
+	/** It was let go early: a tap, for what else there is. */
+	readonly taps: boolean;
+}
+
+/**
+ * The Use on a pull, one step: a press beside a ripe patch begins one, and once
+ * it has been down long enough from that press the pod comes away. Let go,
+ * walked or turned away from, it is as if it had never been.
+ */
+function holdPull(
+	run: Run,
+	rules: RunRules,
+	pressed: boolean,
+	held: boolean,
+	tapped: boolean
+): Pulling {
+	const { cells } = run;
+	const patch = patchNow(run, rules);
+	const offered = patch !== null;
+	if (!cells || (!offered && !cells.pull)) return { run, offered, tears: null, taps: false };
+
+	/** How long this press has been on this patch; null when none is. */
+	const been = cells.pull && cells.pull.patch === patch ? cells.pull.heldMs : pressed ? 0 : null;
+	// The record's `held` comes only once a press is past a tap: until then, no news is still down.
+	const down = held || !been;
+	let pull: Cells['pull'];
+	let tears: number | null = null;
+	if (offered && been !== null && !tapped && down) {
+		const from: Hold = { action: 'pull', heldMs: been };
+		const { hold, done } = held
+			? stepHold(fromPress(from), true, STEP_MS)
+			: { hold: from, done: false };
+		if (done) tears = patch;
+		else pull = { patch, heldMs: hold.heldMs };
+	}
+	const next: { -readonly [K in keyof Cells]: Cells[K] } = { ...cells };
+	delete next.pull;
+	if (pull) next.pull = pull;
+	const taps = offered && been !== null && tapped;
+	return { run: { ...run, cells: next }, offered, tears, taps };
+}
+
+/**
+ * Patch `k` torn: its pod is in the pilot's hands and the plant calls. In the
+ * lull between waves (#2906) that ends it, as Ready does.
+ */
+function tear(step: RunStep, k: number, rules: RunRules): RunStep {
+	const { run } = step;
+	const patch = rules.flowers?.at[k];
+	if (!patch || !run.flowers || !run.cells) return step;
+	const flowers = { torn: run.flowers.torn.map((was, i) => (i === k ? run.clock : was)) };
+	const next: RunStep = {
+		...step,
+		run: { ...run, flowers, cells: { ...run.cells, held: true, pod: true } },
+		flowers: { torn: foot(patch) }
+	};
+	return rules.invid?.code.called(next, rules) ?? next;
+}
+
+/** Those calling now, as the Invid feel them: further than an engine, with nobody riding it, and where they know. */
+function tornPulses(run: Run, rules: RunRules): Pulse[] {
+	const kit = rules.flowers;
+	if (!kit) return [];
+	return kit.at
+		.filter((_, k) => crying(run.flowers, k, run.clock, kit.tuning))
+		.map((p) => ({
+			at: foot(p),
+			reach: kit.tuning.reach,
+			runs: true,
+			loose: true,
+			rooted: true
+		}));
+}
+
+/** What `RunRules.flowers` brings with it, for `stepRun` and the page. */
+export const FLOWER_CODE = {
+	ripeFlowers,
+	pullOffer,
+	pullHold,
+	holdPull,
+	tear,
+	tornPulses
+} as const;

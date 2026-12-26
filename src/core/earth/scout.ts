@@ -177,6 +177,8 @@ export interface Felt {
 	/** Ms it has been feeling it, and ms since it did: 0 while it does. */
 	readonly ms: number;
 	readonly quietMs: number;
+	/** It was a plant of its own, torn (#3227): it goes all the way there before it gives up on it. */
+	readonly rooted?: true;
 }
 
 /** One Scout: everything there is to it. */
@@ -301,7 +303,9 @@ const PLACES = {
 	wide: 1.5,
 	/** Out on the open ground, this far past the last house or street, this many places round the town. */
 	out: 70,
-	round: 8
+	round: 8,
+	/** Round a Flower of Life (#3227), this many places this far off it (m). A guess. */
+	plant: { round: 7, off: 11 }
 } as const;
 
 /** The places in a town a Scout has business at. */
@@ -345,7 +349,16 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 		const a = (k / PLACES.round) * 2 * Math.PI;
 		rounds.push({ x: Math.sin(a) * reach(xs), z: Math.cos(a) * reach(zs), look: { x: 0, z: 0 } });
 	}
-	return { rounds: rounds.filter(stands), hiding };
+	// ...and one round each Flower of Life (#3227), looking out from it: whoever tore it is not far off.
+	const { round, off } = PLACES.plant;
+	const plants = (layout.flowers ?? []).flatMap((p) =>
+		Array.from({ length: round }, (_, k) => {
+			const a = ((k + p.seed) / round) * 2 * Math.PI;
+			const [dx, dz] = [Math.sin(a) * off, Math.cos(a) * off];
+			return ahead(p.x + dx, p.z + dz, dx, dz);
+		})
+	);
+	return { rounds: rounds.filter(stands), hiding: [...hiding, ...plants.filter(stands)] };
 }
 
 /** The world a Scout walks in: `layout`'s, with `world`'s boxes in it. */
@@ -467,8 +480,23 @@ function inReach(s: Scout, q: ScoutQuarry, w: ScoutWorld, slack: number): boolea
 function feltStep(was: Felt | undefined, engine: Pulse | null, dtMs: number): Felt | undefined {
 	if (!engine) return was && { ...was, quietMs: was.quietMs + dtMs };
 	const fresh = !was || was.quietMs >= SCOUT.startle.lullMs;
-	return { at: engine.at, ms: fresh ? 0 : was.ms + dtMs, quietMs: 0 };
+	const ms = fresh ? 0 : was.ms + dtMs;
+	return { at: engine.at, ms, quietMs: 0, ...(engine.rooted ? { rooted: true as const } : {}) };
 }
+
+/** Nearer than this (m) to a torn plant of its own (#3227), it has got there. */
+const AT_PLANT = 15;
+/**
+ * Whether it is still on its way to a torn plant (#3227). It knows where that
+ * stands, so however far that is, none of its time to look about goes on the walk.
+ */
+const plantBound = ({ alert, mind, position }: Pick<Scout, 'alert' | 'mind' | 'position'>) =>
+	!!mind.felt?.rooted &&
+	alert.state === 'heard' &&
+	mind.place === null &&
+	!!alert.at &&
+	apart(alert.at, mind.felt.at) < 0.01 &&
+	apart(position, mind.felt.at) > AT_PLANT;
 
 /** Nobody to see: out past the end of any look. */
 const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
@@ -517,7 +545,7 @@ export function stepScout(
 	const drawn = !!pulse?.loose && !!quarry && apart(here, quarry.position) > SCOUT.sure;
 	if (drawn) quarry = null;
 	const looked = stepAlert(
-		was.alert,
+		plantBound(was) ? { ...was.alert, ms: 0 } : was.alert,
 		w.sight,
 		eye,
 		upright(was.heading),
@@ -595,7 +623,7 @@ export function stepScout(
 				const p = picked === null ? null : w.places.hiding[picked]!;
 				return p && { x: p.x, y: 0, z: p.z };
 			},
-			dtMs,
+			dtMs: plantBound({ alert, mind, position: here }) ? 0 : dtMs,
 			r: () => 0
 		});
 		if (search) {
@@ -658,15 +686,18 @@ export function stepScout(
 	const turn = SCOUT.turn * (committed ? SCOUT.claw.turn : 1) * dt;
 	const heading = wrap(was.heading + clamp(off, -turn, turn));
 	const { rounds, search, chase } = SCOUT.speed;
+	// Over the bare sand it hurries, on its rounds or to a torn plant (#3227).
+	const hurries =
+		!!w.bare?.(here) && (alert.state === 'unaware' || plantBound({ alert, mind, position: here }));
 	const pace =
 		alert.state === 'spotted'
 			? chase
 			: engine
 				? search + (chase - search) * closeness(eye, engine)
-				: alert.state === 'heard'
-					? search
-					: w.bare?.(here)
-						? SCOUT.sand
+				: hurries
+					? SCOUT.sand
+					: alert.state === 'heard'
+						? search
 						: rounds;
 	const room = near < Infinity ? Math.max(0, near - SCOUT.stand) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.

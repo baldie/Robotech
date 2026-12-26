@@ -15,7 +15,8 @@ describe('the shared hold (#1764)', () => {
 			lift: 350,
 			beacon: 350,
 			mine: 350,
-			throw: 350
+			throw: 350,
+			pull: 2000
 		});
 		expect(holdMs('repair')).toBe(5000);
 		// The lift's is Battloid to Fighter's, from the press (#1842): tied to the press threshold.

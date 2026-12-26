@@ -45,3 +45,32 @@ it('lights a cracked cell while it calls, and puts its band out once it is spent
 	expect(drawn()).toMatchObject({ Cells: 2, 'Cells: bands': 1, 'Cells: light': 0 });
 	expect(auditShadows(scene)).toEqual([]);
 });
+
+it('draws a pod off a Flower of Life as a seed, not a canister, and lights it while it calls (#3227)', () => {
+	const scene = new Scene(new NullEngine());
+	const view = createCellView(scene);
+	const at = { x: 0, y: 0, z: 0 };
+	const cracked: ThrownCell = { id: 0, at, before: at, yaw: 0, thrownAt: 0, crackedAt: 0, pod: 2 };
+	/** One on the ground and one thrown, `ms` after that one cracked. */
+	const drawn = (ms: number) => {
+		view.frame([{ ...at, yaw: 0, pod: true }, view.thrown(cracked, ms, 1)], { x: 0, y: 1, z: -4 });
+		return Object.fromEntries(
+			(scene.meshes as Mesh[]).map((m) => [m.name, m.isEnabled(false) ? m.thinInstanceCount : 0])
+		);
+	};
+	// Still calling when a canister would have stopped.
+	expect(drawn(1.5 * DECOY.callMs)).toMatchObject({
+		Pods: 1,
+		'Pods: calling': 1,
+		'Cells: light': 1,
+		Cells: 0
+	});
+	expect(drawn(2 * DECOY.callMs)).toMatchObject({
+		Pods: 2,
+		'Pods: calling': 0,
+		'Cells: light': 0,
+		Cells: 0,
+		'Cells: bands': 0
+	});
+	expect(auditShadows(scene)).toEqual([]);
+});

@@ -7,8 +7,8 @@
 //
 // One cracked and thrown (#2900, core/earth/decoy) has its band bright and a
 // soft pink light round it while it calls, and its band dark once it is spent:
-// two draw calls more, and only while there is one.
-import { Constants } from '@babylonjs/core/Engines/constants';
+// two draw calls more, and only while there is one. A pod off a Flower of Life
+// (#3227) is a dull rose seed in a canister's place, bright while it calls.
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -18,18 +18,20 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { KitCarrier } from '../../core/depot/carry';
-import { DECOY, type ThrownCell } from '../../core/earth/decoy';
+import { callsFor, type ThrownCell } from '../../core/earth/decoy';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow, noShadow } from '../shadowPolicy';
+import { FLOWER_LOOK, podShape } from './flowerShape';
 import { cityHaze } from './hazePlugin';
+import { faceEye, softLight } from './softLight';
 
 /** Metres. A cell's real size is not settled (#2746 "Not verified"): about 4 inches by 6. */
 export const CELL_SIZE = { across: 0.1, tall: 0.155, band: 0.02, bandAt: 0.105 } as const;
 /** Further than this (m) one is under a pixel or two: not drawn. */
 const REACH = 90;
-/** A cracked one's light: how far it reaches round it (m), and how strong it is at its middle; it fails over its last `failsMs`. Thrown, a cell turns `tumble` radians a second. A guess. */
-export const CELL_GLOW = { reach: 0.9, strength: 0.75, failsMs: 1500, tumble: 9 } as const;
+/** A cracked one's light: how far it reaches round it (m); it fails over its last `failsMs`. Thrown, a cell turns `tumble` radians a second. A guess. */
+export const CELL_GLOW = { reach: 0.9, failsMs: 1500, tumble: 9 } as const;
 /** The most drawn at once, nearest first. */
 const SLOTS = 32;
 
@@ -40,6 +42,8 @@ export interface CellShown extends Vec3 {
 	readonly tip?: number;
 	/** Cracked (#2900): how brightly it calls, 1 to 0, spent. Absent: sealed. */
 	readonly lit?: number;
+	/** A pod off a Flower of Life (#3227), not a canister. */
+	readonly pod?: boolean;
 }
 
 export interface CellView {
@@ -52,44 +56,6 @@ export interface CellView {
 }
 
 type Drawn = { readonly mesh: Mesh; readonly buffer: Float32Array };
-
-/** The light round a cracked cell: a disc a metre across either way, strong in the middle and gone at its edge, added on. */
-function haloOf(scene: Scene): { halo: Mesh; soft: StandardMaterial } {
-	const RINGS = 6;
-	const SIDES = 20;
-	const positions = [0, 0, 0];
-	const colors = [1, 1, 1, CELL_GLOW.strength];
-	const indices: number[] = [];
-	for (let r = 1; r <= RINGS; r++)
-		for (let k = 0; k < SIDES; k++) {
-			const a = (k / SIDES) * 2 * Math.PI;
-			positions.push((Math.cos(a) * r) / RINGS, (Math.sin(a) * r) / RINGS, 0);
-			colors.push(1, 1, 1, CELL_GLOW.strength * (1 - r / RINGS) ** 2);
-			const here = 1 + (r - 1) * SIDES + k;
-			const next = 1 + (r - 1) * SIDES + ((k + 1) % SIDES);
-			if (r === 1) indices.push(0, here, next);
-			else indices.push(here - SIDES, here, next, here - SIDES, next, next - SIDES);
-		}
-	const halo = new Mesh('Cells: light', scene);
-	const data = new VertexData();
-	Object.assign(data, { positions, colors, indices });
-	data.applyToMesh(halo);
-	halo.hasVertexAlpha = true;
-	halo.renderingGroupId = WORLD_GROUP;
-	halo.isPickable = false;
-	halo.alwaysSelectAsActiveMesh = true;
-	halo.setEnabled(false);
-	const soft = new StandardMaterial('Cell light', scene);
-	soft.diffuseColor = Color3.Black();
-	soft.specularColor = Color3.Black();
-	soft.emissiveColor = new Color3(1, 0.45, 0.72);
-	soft.disableLighting = true;
-	soft.backFaceCulling = false;
-	soft.disableDepthWrite = true;
-	soft.alphaMode = Constants.ALPHA_ADD;
-	halo.material = soft;
-	return { halo, soft };
-}
 
 export function createCellView(scene: Scene): CellView {
 	const flat = (name: string, diffuse: Color3, emissive: Color3) => {
@@ -122,14 +88,40 @@ export function createCellView(scene: Scene): CellView {
 	const ring = part('Cells: bands', band, across * 1.04, bandAt, glow);
 	const hot = flat('Cell band, cracked', Color3.Black(), new Color3(1, 0.5, 0.78));
 	const bright = part('Cells: cracked bands', band * 1.6, across * 1.12, bandAt, hot);
-	const { halo, soft } = haloOf(scene);
-	castShadow(scene, [body]);
+	const halo = softLight(scene, 'Cells: light');
+	// A pod rests on its underside: the same seed twice, picked and calling.
+	const seed = podShape();
+	const seeds = (name: string, m: StandardMaterial) => {
+		const mesh = new Mesh(name, scene);
+		const data = new VertexData();
+		data.positions = seed.positions.map((v, i) => (i % 3 === 1 ? v + FLOWER_LOOK.pod : v));
+		data.normals = seed.normals;
+		data.indices = seed.indices;
+		data.applyToMesh(mesh);
+		mesh.material = m;
+		mesh.renderingGroupId = WORLD_GROUP;
+		mesh.isPickable = false;
+		mesh.alwaysSelectAsActiveMesh = true;
+		mesh.setEnabled(false);
+		return mesh;
+	};
+	const rose = flat('Pod, picked', new Color3(0.62, 0.3, 0.4), new Color3(0.1, 0.04, 0.06));
+	const pod = seeds('Pods', rose);
+	const hotPod = seeds('Pods: calling', hot);
+	castShadow(scene, [body, pod, hotPod]);
 	noShadow([ring, bright, halo], 'vfx');
-	const [shells, bands, brights, halos] = [body, ring, bright, halo].map((mesh) => {
+	const slotted = (mesh: Mesh): Drawn => {
 		const buffer = new Float32Array(SLOTS * 16);
 		mesh.thinInstanceSetBuffer('matrix', buffer, 16, false);
 		return { mesh, buffer };
-	}) as [Drawn, Drawn, Drawn, Drawn];
+	};
+	const [shells, bands, brights, halos] = [
+		slotted(body),
+		slotted(ring),
+		slotted(bright),
+		slotted(halo)
+	];
+	const [pods, hotPods] = [slotted(pod), slotted(hotPod)];
 	const at = new Vector3();
 	const turn = new Quaternion();
 	const matrix = new Matrix();
@@ -166,12 +158,13 @@ export function createCellView(scene: Scene): CellView {
 		thrown(cell, clock, alpha) {
 			const { at: to, before: from, yaw, crackedAt } = cell;
 			const between = (a: 'x' | 'y' | 'z') => from[a] + (to[a] - from[a]) * alpha;
-			const left = crackedAt === undefined ? 0 : DECOY.callMs - (clock - crackedAt);
+			const left = crackedAt === undefined ? 0 : callsFor(cell) - (clock - crackedAt);
 			return {
 				x: between('x'),
 				y: between('y'),
 				z: between('z'),
 				yaw,
+				...(cell.pod ? { pod: true } : {}),
 				...(cell.v ? { tip: ((clock - cell.thrownAt) / 1000) * CELL_GLOW.tumble } : {}),
 				...(crackedAt === undefined
 					? {}
@@ -183,25 +176,32 @@ export function createCellView(scene: Scene): CellView {
 			let shown = cells.filter((c) => away(c) < REACH);
 			if (shown.length > SLOTS) shown = shown.sort((a, b) => away(a) - away(b)).slice(0, SLOTS);
 			const lit = shown.filter((c) => c.lit);
-			put(shells, shown, stood);
+			const as = (pod: boolean, is: (c: CellShown) => boolean) =>
+				shown.filter((c) => !!c.pod === pod && is(c));
+			const calls = (c: CellShown) => !!c.lit;
+			put(
+				shells,
+				as(false, () => true),
+				stood
+			);
 			// A spent one's band is out.
 			put(
 				bands,
-				shown.filter((c) => c.lit === undefined),
+				as(false, (c) => c.lit === undefined),
 				stood
 			);
-			put(brights, lit, stood);
+			put(brights, as(false, calls), stood);
+			put(
+				pods,
+				as(true, (c) => !c.lit),
+				stood
+			);
+			put(hotPods, as(true, calls), stood);
 			// The light faces the eye, and draws in as it fails.
 			put(halos, lit, (c) => {
 				at.set(c.x, c.y + bandAt, c.z);
 				size.setAll(CELL_GLOW.reach * c.lit!);
-				const flatOff = Math.hypot(eye.x - at.x, eye.z - at.z);
-				Quaternion.RotationYawPitchRollToRef(
-					Math.atan2(at.x - eye.x, at.z - eye.z),
-					Math.atan2(eye.y - at.y, flatOff),
-					0,
-					turn
-				);
+				faceEye(at, eye, turn);
 			});
 		},
 		dispose() {
@@ -210,9 +210,11 @@ export function createCellView(scene: Scene): CellView {
 			shell.dispose();
 			glow.dispose();
 			bright.dispose();
-			halo.dispose();
+			halo.dispose(false, true);
+			pod.dispose();
+			hotPod.dispose();
+			rose.dispose();
 			hot.dispose();
-			soft.dispose();
 		}
 	};
 }

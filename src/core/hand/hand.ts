@@ -76,7 +76,12 @@ export type Item =
 	 * A cell of Protoculture (#2897, core/earth/cells), on Earth. `spot`: still where
 	 * the town laid it, by its place in the rules' spots; absent once the pilot has had it.
 	 */
-	| { readonly kind: 'cell'; readonly spot?: number }
+	| {
+			readonly kind: 'cell';
+			readonly spot?: number;
+			/** Off a Flower of Life (#3227): a pod, carried as a canister is and worth more. */
+			readonly pod?: true;
+	  }
 	/** A proximity mine (#2901, core/earth/mines), on Earth, not planted. */
 	| { readonly kind: 'mine' };
 

@@ -29,6 +29,7 @@ import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
 import { layGarages } from './garage';
 import { LEFT } from './leftStreets';
+import { layFlowers } from './flowers';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { STORM } from './storm';
@@ -255,8 +256,8 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. */
-export function townLayout(seed: number, yard = false): CityLayout {
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. `flowers` false: no Flower of Life in it (#3227). */
+export function townLayout(seed: number, yard = false, flowers = true): CityLayout {
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const streets = streetsOf(rnd);
 	const buildings = housesOf(rnd, streets);
@@ -280,7 +281,9 @@ export function townLayout(seed: number, yard = false): CityLayout {
 		pavement: SIDEWALK,
 		start: townSpawn().position
 	};
+	// Last of all (#2902), off everything else in it, then the trucks (#2903) off those, and the flowers (#3227) off both.
 	const garages = layGarages(town);
+	const trucks = layTrucks({ ...town, garages });
 	return {
 		seed,
 		streets,
@@ -288,9 +291,9 @@ export function townLayout(seed: number, yard = false): CityLayout {
 		open: [],
 		props: [...roofs, ...left],
 		land,
-		// Last, off all of it (#2902), and the trucks off those (#2903).
 		garages,
-		trucks: layTrucks({ ...town, garages }),
+		trucks,
+		...(flowers ? { flowers: layFlowers({ ...town, seed, garages, trucks }) } : {}),
 		mesa: layMesa(yard),
 		bridges: [],
 		signs: [],
