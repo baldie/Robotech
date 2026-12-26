@@ -306,6 +306,8 @@ import type { GarageRules } from './earth/garageStep';
 import type { Trucks } from './earth/trucks';
 import type { TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
+import type { Flowers } from './earth/flowers';
+import type { FlowerRules } from './earth/flowerStep';
 import type { FallenBox } from './worldStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
@@ -631,6 +633,8 @@ export interface RunRules {
 	} | null;
 	/** Throwing one of those cells to draw the Invid (#2900, earth/decoyStep). Absent or null: none can be. */
 	readonly decoy?: DecoyRules | null;
+	/** The Earth town's Flowers of Life (#3227, earth/flowerStep), whose pods are Protoculture too. Absent or null: none grow. */
+	readonly flowers?: FlowerRules | null;
 	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
 	readonly garages?: GarageRules | null;
 	/** The Earth town's trucks (#2903, earth/truckStep), where Protoculture is spent. Absent or null: none. */
@@ -1427,6 +1431,8 @@ export interface Run {
 	readonly garages?: Garages;
 	/** The Earth town's trucks (#2903, earth/trucks): how far down each tailgate is. Absent without their rules. */
 	readonly trucks?: Trucks;
+	/** The Earth town's Flowers of Life (#3227, earth/flowers): when each was last torn. Absent without their rules. */
+	readonly flowers?: Flowers;
 	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
 	readonly mesa?: MesaRun;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
@@ -1830,6 +1836,8 @@ export interface RunStep {
 		readonly thrown?: true;
 		readonly cracked?: readonly Vec3[];
 	};
+	/** A pod came off a Flower of Life this step (#3227): where the plant tore. */
+	readonly flowers?: { readonly torn: Vec3 };
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -3665,6 +3673,9 @@ export type UseOffer =
 	// A cell in hand (#2900): a short hold throws it, with something at the pilot's feet for a tap or not.
 	| 'throw'
 	| 'pickThrow'
+	// A ripe Flower of Life (#3227): a hold pulls its pod off, with something at the pilot's feet for a tap or not.
+	| 'pull'
+	| 'pickPull'
 	// The Cyclone's tank (#2897): the cell in hand goes in.
 	| 'fill'
 	| null;

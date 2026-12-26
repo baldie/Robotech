@@ -50,6 +50,8 @@ export interface ThrownCell {
 	/** The run's clock (ms) as it left the hand, and as it first struck something: cracked, it calls from then. */
 	readonly thrownAt: number;
 	readonly crackedAt?: number;
+	/** A pod off a Flower of Life (#3227), and how many times as long as a canister it calls for. */
+	readonly pod?: number;
 }
 
 /** Whether the Invid can feel it now. */

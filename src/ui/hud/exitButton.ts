@@ -54,6 +54,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The side box is `?usekey=old`'s, where nothing is thrown (#2900).
 	throw: 'Hold: throw',
 	pickThrow: 'Hold: throw',
+	pull: '',
+	pickPull: '',
 	// The Cyclone's tank (#2897).
 	fill: 'Fill tank'
 };

@@ -48,7 +48,9 @@ export const HOLDS = {
 	/** A mine's plant (#2901), the beacon's: held this long **from the press**. */
 	mine: PRESS_MS,
 	/** A cell's throw (#2900), the beacon's too. */
-	throw: PRESS_MS
+	throw: PRESS_MS,
+	/** A pod's pull off a Flower of Life (#3227). */
+	pull: 0
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */

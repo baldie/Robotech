@@ -40,6 +40,8 @@ export interface CellShown extends Vec3 {
 	readonly tip?: number;
 	/** Cracked (#2900): how brightly it calls, 1 to 0, spent. Absent: sealed. */
 	readonly lit?: number;
+	/** A pod off a Flower of Life (#3227), not a canister. */
+	readonly pod?: boolean;
 }
 
 export interface CellView {

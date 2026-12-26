@@ -76,6 +76,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// A cell in hand (#2900), the same; a tap picks up what lies at the pilot's feet.
 	throw: 'Hold: Throw',
 	pickThrow: 'Pick up · Hold: Throw',
+	pull: '',
+	pickPull: '',
 	// The Cyclone's tank (#2897), a cell in hand.
 	fill: 'Fill tank'
 };

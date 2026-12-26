@@ -60,6 +60,10 @@ export interface CellSpot extends Vec3 {
 export interface Cells {
 	/** The pilot has one in hand. */
 	readonly held: boolean;
+	/** ...and it came off a Flower of Life (#3227): a pod, not a canister. */
+	readonly pod?: true;
+	/** The Use is down on a Flower of Life (#3227): which patch, and how long for (core/hold `pull`). */
+	readonly pull?: { readonly patch: number; readonly heldMs: number };
 	/** The Use went down to throw it (#2900), and has not been let go: its hold is running (core/hold `throw`). */
 	readonly pressed?: true;
 	/** Those thrown, calling or spent (#2900, ./decoy). Absent: none yet. */

@@ -27,6 +27,7 @@ import { view } from '../world/world';
 import { checkTown } from './town.checks';
 import { garagePlan, within } from './garage';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
+import { patchBoxes } from './flowers';
 import { truckBoxes } from './trucks';
 import { mesaBoxes } from './mesaWorld';
 
@@ -87,13 +88,16 @@ describe('the Earth town (#2889)', () => {
 		const mesa = mesaBoxes(false).map((e) => e.box);
 		const built = view(world, LAYER.STRUCTURE);
 		expect(built.slice(-mesa.length)).toEqual(mesa);
-		// ...and between them its trucks, and their poles (#2903).
+		// ...and between them its trucks, and their poles (#2903), and its Flowers of Life (#3227).
 		const trucks = (layout.trucks ?? []).flatMap((t) => [
 			...truckBoxes(t).body,
 			truckBoxes(t).pole
 		]);
 		const garages = built.slice(0, 6 * layout.garages!.length);
-		expect(built.slice(garages.length, -mesa.length)).toEqual(trucks);
+		expect(built.slice(garages.length, -mesa.length)).toEqual([
+			...trucks,
+			...(layout.flowers ?? []).flatMap(patchBoxes)
+		]);
 		for (const { center: c } of garages)
 			expect(layout.garages!.some((g) => within(garagePlan(g), c.x, c.z, 0))).toBe(true);
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);

@@ -101,6 +101,8 @@ export type StartStage =
 	| { readonly kind: 'garage' }
 	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full, stopped behind the Earth town's truck N. */
 	| { readonly kind: 'truck'; readonly truck: number }
+	/** `?shotflower=N:<state>` (#3227): the pilot before the Earth town's Flower of Life N, torn `tornMs` ago; null for a ripe one. */
+	| { readonly kind: 'flower'; readonly patch: number; readonly tornMs: number | null }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -301,6 +303,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return bikeGoing(r, rules);
 		case 'truck':
 			return atTruckBack(r, rules, stage.truck);
+		case 'flower':
+			return r;
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
