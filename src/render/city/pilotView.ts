@@ -385,7 +385,7 @@ const FIST = { x: -0.05, y: -0.025, z: 0.01 } as const;
 /** The CVR-3 glove's (#2911), a longer hand: in the curl of its fingers. */
 const CVR3_FIST = { x: -0.112, y: -0.042, z: 0.01 } as const;
 /** Where the hand blaster's own middle goes in the glove (#3245, ./blasterModel): the fingers through its frame, the thumb along its side. */
-const CVR3_GUN = { x: -0.1, y: -0.034, z: -0.002 } as const;
+const CVR3_GUN = { x: -0.092, y: -0.034, z: 0.002 } as const;
 
 type Triple = [number, number, number];
 /** Corner `v` of `at`, three a corner. */

@@ -15,7 +15,7 @@ import type { PilotPrimitive } from './pilotGeometry';
 
 export const GALLANT_URL = `${modelRoot(GALLANT_MODEL)}gallant.glb`;
 /** The middle of its muzzle, in its own frame (m): tools/assets/blender/gallant.py prints it. */
-export const GALLANT_MUZZLE = [0.0015, 0.0472, 0.2515] as const;
+export const GALLANT_MUZZLE = [0.0014, 0.048, 0.2513] as const;
 
 type Point = readonly [number, number, number];
 
@@ -113,16 +113,30 @@ export function blasterPrimitives(
 }
 
 /**
- * The CVR-3 glove's fingers drawn together to go through the gun's frame: they are
- * 95 mm from the first to the last and it is open 77. Metres in the hand joint's
- * frame: from `from` out along the arm to `to` it comes on, toward the first
- * finger's top at `top`, leaving `share` of the distance to it.
+ * The CVR-3 glove's fingers drawn in to go through the gun's frame: they are 95 mm from
+ * the first to the last, and it is open 77. Metres in the hand joint's frame. From `from`
+ * out along the arm to `to` it comes on, toward the first finger's middle at `first`,
+ * leaving `share` of the distance to it; past `bend`, `reach` of what is left of the
+ * fingers, short of the trigger's post.
  */
-export const CLOSED = { from: 0.07, to: 0.12, top: 0.045, share: 0.74 } as const;
+export const CLOSED = {
+	from: 0.07,
+	to: 0.12,
+	first: 0.037,
+	share: 0.74,
+	bend: 0.12,
+	reach: 0.6
+} as const;
 
 /** A point of the glove, closed round the gun. */
 export function closed(out: 1 | -1, [x, y, z]: Point): Point {
-	const t = Math.min(1, Math.max(0, (out * x - CLOSED.from) / (CLOSED.to - CLOSED.from)));
-	const k = t * t * (3 - 2 * t) * (1 - CLOSED.share);
-	return [x, y, z + (CLOSED.top - z) * k];
+	const c = CLOSED;
+	const along = out * x;
+	const t = Math.min(1, Math.max(0, (along - c.from) / (c.to - c.from)));
+	const k = t * t * (3 - 2 * t) * (1 - c.share);
+	return [
+		out * (Math.min(along, c.bend) + Math.max(0, along - c.bend) * c.reach),
+		y,
+		z + (c.first - z) * k
+	];
 }

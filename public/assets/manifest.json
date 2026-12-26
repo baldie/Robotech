@@ -94,12 +94,12 @@
 		"id": "gallant",
 		"variant": "slice",
 		"source": "assets/source/gallant/gallant.glb",
-		"sourceHash": "47553f7a7f577ecf",
+		"sourceHash": "395a9b1a773337bf",
 		"outputs": [
 			"gallant.glb",
 			"license.txt"
 		],
-		"bytes": 41072,
+		"bytes": 41256,
 		"sourceTriangles": 2600,
 		"triangles": 2600,
 		"primitives": 2,

@@ -10,6 +10,8 @@
 # What it does:
 #  - **Fills in the name** engraved on its left side: 29,000 of those triangles, and a
 #    smudge at the size it is seen. None of the stills has it.
+#  - **Evens up its left side.** The print's panel is torn into wedges round the three
+#    slashes there; the right side's is clean, and goes on the left as well.
 #  - **Sets it straight.** On the print's bed it is turned 3 degrees and its barrel
 #    points 8.5 down. The seams and the muzzle are level in the drawing.
 #  - **True size**: 28 cm long as a pistol (Canon.md).
@@ -48,6 +50,8 @@ MARKS = [
 	[(-25, 66.3), (-23.4, 67.4), (-16.8, 59.6), (-18.6, 58.4)],
 	[(24.6, 63.9), (31.3, 71.2), (34.8, 65.8)],
 ]
+# The panel they are in.
+SLASHED = [(-49, 57), (-46, 52.6), (-27, 55.6), (-9, 57.6), (-9, 63), (-20, 69.5), (-36, 65)]
 # 0 to 255, as displayed.
 CASING, DARK, STEEL, BLACK, EDGE, LIT = (198, 203, 200), (62, 67, 76), (128, 134, 140), (30, 32, 37), (232, 235, 230), (255, 190, 82)
 
@@ -94,10 +98,39 @@ def unnamed(v, f):
 	return tidy(*arrays(me))
 
 
+def evened(v, f):
+	"""The left side round the slashes made as the right is there. `v`, `f`: a skin of small, even cells."""
+	tree = BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True)
+	normal = np.zeros_like(v)
+	each = flat(v, f)[0]
+	for k in range(3):
+		np.add.at(normal, f[:, k], each)
+	outline = np.array(SLASHED, 'd')
+	those = np.flatnonzero(inside(v[:, [0, 2]], SLASHED) & (v[:, 1] < -2) & (normal[:, 1] < 0))
+	across = {}
+	for i in those:
+		hit = tree.ray_cast(Vector((v[i, 0], 20, v[i, 2])), Vector((0, -1, 0)))[0]
+		if hit is not None and hit.y > 2:
+			across[i] = hit.y
+	# Its middle plane, from the two sides themselves.
+	middle = np.median([(v[i, 1] + y) / 2 for i, y in across.items()])
+	out = v.copy()
+	for i, y in across.items():
+		p, a, b = v[i, [0, 2]], outline, np.roll(outline, -1, 0)
+		t = np.clip(((p - a) * (b - a)).sum(1) / ((b - a) ** 2).sum(1), 0, 1)
+		near = np.linalg.norm(a + (b - a) * t[:, None] - p, axis=1).min()
+		out[i, 1] += (2 * middle - y - v[i, 1]) * min(1, near / 1.2)
+	moved = np.abs(out - v)[:, 1]
+	print('gallant: %d corners of its left evened up, %.2f at most, about y = %.2f' % (len(across), moved.max(), middle))
+	return out, f
+
+
 fine = stl(SRC)
 fine = unnamed(at(fine[0] - np.array(MIDDLE), turn('Z', YAW)), fine[1])
 # Slivers in the print stop it slimming as it is.
-slim = decimated(*reskinned(*fine, .3), TRIANGLES)
+sharp = fine
+fine = evened(*reskinned(*fine, .3))
+slim = decimated(*fine, TRIANGLES)
 print('gallant: %d triangles, %d edges open' % (len(slim[1]), sum(map(len, rims(slim[1])))))
 
 
@@ -161,7 +194,12 @@ stands = own @ turn('Y', PITCH) @ move((-GRIP[0], 0, -GRIP[1]))
 v = at(slim[0], stands)
 scale = LENGTH / np.ptp(v[:, 2])
 v *= scale
-smooth = smooth_from(*slim, *fine).reshape(-1, 3) @ stands[:3, :3].T
+# Lit as the print is, but the panel it no longer has: that as slimmed.
+smooth = smooth_from(*slim, *sharp).reshape(-1, 3)
+corner = slim[0][slim[1].ravel()]
+redone = inside(corner[:, [0, 2]], SLASHED) & (corner[:, 1] < -2)
+smooth[redone] = corner_normals(*slim).reshape(-1, 3)[redone]
+smooth = smooth @ stands[:3, :3].T
 print('gallant: %.3f m long, %.3f high, %.3f wide, %.4f m a unit' % (*np.ptp(v, 0)[[2, 1, 0]], scale))
 print('gallant: MUZZLE %s' % np.round(at(MOUTH, stands) * scale, 4).tolist())
 to_blender = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], 'd')
