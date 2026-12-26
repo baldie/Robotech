@@ -1,0 +1,297 @@
+// The opening on Earth (#2913), played through `stepRun` as the game plays it:
+// hidden behind the crates, an empty Cyclone, a cell for it, and the moment they all turn.
+import { describe, expect, it } from 'vitest';
+import { STEP_MS } from '../loop';
+import * as onFoot from '../onfoot';
+import { hands, use } from '../players/stepWorld.checks';
+import { heldBy, stepRun, tankNow, useOffer, type Run } from '../run';
+import { chaseStart } from './invidWaves';
+import { atYard, YARD_PLAN } from './mesa';
+import {
+	OPENING,
+	openingBike,
+	openingCell,
+	openingStart,
+	openingView,
+	posesAt,
+	type Opening
+} from './opening';
+import {
+	after,
+	begin,
+	facing,
+	isOpening,
+	openingOf,
+	play,
+	rulesAt,
+	until,
+	walked
+} from './opening.checks';
+
+const rules = rulesAt('opening');
+const STILL = hands();
+const ticks = (ms: number) => Math.ceil(ms / STEP_MS);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const phase = (run: Run) => (isOpening(run) ? openingOf(run).phase : null);
+
+/** The run with the player given control, the landing watched to its end. */
+function inYard(): Run {
+	const run = begin(rules);
+	expect(openingOf(run).phase).toBe('land');
+	return until(run, (r) => phase(r) === 'yard', ticks(OPENING.landMs) + 2, rules).at(-1)!.run;
+}
+/** ...with the cell fetched and in hand. */
+function fetched(): Run {
+	const start = inYard();
+	const cell = openingCell();
+	const there = facing(walked(start, [cell], rules), cell, rules);
+	expect(useOffer(there, rules)).toBe('pick');
+	const run = after(there, 1, use, rules);
+	expect(heldBy(run, rules)?.kind).toBe('cell');
+	return after(run, 30, STILL, rules);
+}
+/** ...and carried to the Cyclone and poured in. */
+function filled(): Run {
+	const bike = openingBike();
+	const there = facing(walked(fetched(), [bike], rules), bike, rules);
+	expect(tankNow(there, rules)).toBe('fill');
+	const run = after(there, 1, use, rules);
+	expect(run.tank!.level).toBeGreaterThan(0);
+	return after(run, 30, STILL, rules);
+}
+
+describe('the opening on Earth (#2913)', () => {
+	it('starts behind the crates, crouched, with the Cyclone empty and one cell in the yard', () => {
+		const run = begin(rules);
+		expect(openingOf(run)).toMatchObject({ phase: 'land', ms: 0 });
+		const { x, z } = openingStart();
+		expect(Math.hypot(run.foot!.position.x - x, run.foot!.position.z - z)).toBeLessThan(0.01);
+		expect(run.foot!.crouch).toBe(1);
+		expect(run.tank!.level).toBe(0);
+		expect(run.waves ?? null).toBeNull();
+		const here = (run.hand?.dropped ?? []).filter((d) => atYard(d.at.x, d.at.z));
+		expect(here.map((d) => d.item.kind)).toEqual(['cell']);
+		const bike = run.cars!.find((c) => rules.drive!.cars[c.id]?.cls === 'cyclone')!;
+		expect(Math.hypot(bike.x - openingBike().x, bike.z - openingBike().z)).toBeLessThan(0.01);
+		expect(run.scouts).toHaveLength(OPENING.patrol);
+	});
+
+	it('one lands beyond the crates, looks straight at them, moves on, and then the player has control', () => {
+		const run = begin(rules);
+		expect(openingOf(run).phase).toBe('land');
+		const steps = until(run, (r) => phase(r) === 'yard', ticks(OPENING.landMs) + 2, rules);
+		const down = steps.findIndex((s) => (s as { opening?: { landed?: unknown } }).opening?.landed);
+		expect(down).toBeGreaterThan(30);
+		const pilot = run.foot!.position;
+		const lander = steps.map((s) => s.run.scouts![0]!);
+		expect(lander[0]!.position.y).toBeGreaterThan(8);
+		const off = (k: number) => {
+			const { position: p, heading } = lander[k]!;
+			return wrap(Math.atan2(pilot.x - p.x, pilot.z - p.z) - heading);
+		};
+		const seen = lander.map((s, k) => (s.alert.sees ? k : -1)).filter((k) => k >= 0);
+		expect(seen.length * STEP_MS).toBeGreaterThan(700);
+		expect(seen[0]!).toBeGreaterThan(down);
+		for (const k of seen) expect(Math.abs(off(k))).toBeLessThan(0.2);
+		// It swept on to them, and off them again.
+		expect(Math.abs(off(down))).toBeGreaterThan(0.4);
+		expect(Math.abs(off(lander.length - 1))).toBeGreaterThan(0.8);
+		// The pilot never moved, and nobody was found.
+		expect(steps.at(-1)!.run.foot!.position).toEqual(pilot);
+		expect(steps.every((s) => s.run.scouts!.every((i) => i.alert.state === 'unaware'))).toBe(true);
+		const moved = after(
+			steps.at(-1)!.run,
+			60,
+			hands({ foot: () => ({ ...onFoot.STAND_STILL, right: 1 }) }),
+			rules
+		);
+		expect(
+			Math.hypot(moved.foot!.position.x - pilot.x, moved.foot!.position.z - pilot.z)
+		).toBeGreaterThan(1);
+	});
+
+	it('leaves a player who does nothing alone, for as long as they like', () => {
+		let run = inYard();
+		const from = run.foot!.position;
+		const was = run.scouts!.map((s) => s.position);
+		for (let t = 0; t < 60 * 180; t++) {
+			run = stepRun(run, STILL, rules).run;
+			for (const s of run.scouts!) {
+				const { x, z } = s.position;
+				const inside = x > YARD_PLAN.x0 && z > YARD_PLAN.z0 && z < YARD_PLAN.z1;
+				if (inside) expect.fail(`in the yard at tick ${t}`);
+				if (s.alert.state !== 'unaware') expect.fail(`it noticed at tick ${t}`);
+				if (Math.hypot(x - s.before.position.x, z - s.before.position.z) > 0.12)
+					expect.fail(`it jumped at tick ${t}`);
+			}
+		}
+		expect(openingOf(run).phase).toBe('yard');
+		expect(run.death.mia).toBeFalsy();
+		expect(run.foot!.position.x).toBeCloseTo(from.x, 1);
+		expect(
+			run.scouts!.some((s, k) => Math.hypot(s.position.x - was[k]!.x, s.position.z - was[k]!.z) > 3)
+		).toBe(true);
+	});
+
+	it('keeps the patrol apart, out past the fence and short of the storm', () => {
+		expect(posesAt({ phase: 'yard', ms: 0, walkMs: OPENING.landMs })).toHaveLength(OPENING.patrol);
+		for (let ms = OPENING.landMs; ms < 240_000; ms += 250) {
+			const at = posesAt({ phase: 'yard', ms, walkMs: ms });
+			at.forEach((a, i) => {
+				const out = Math.hypot(a.x - (YARD_PLAN.x0 + YARD_PLAN.x1) / 2, a.z + 660);
+				if (out > 110) expect.fail(`${i} is ${out} m out at ${ms}`);
+				for (const b of at.slice(i + 1))
+					if (Math.hypot(a.x - b.x, a.z - b.z) < 4) expect.fail(`two met at ${ms}`);
+			});
+		}
+	});
+
+	it('does not start empty: the press is refused and nothing turns', () => {
+		const bike = openingBike();
+		const there = facing(walked(inYard(), [bike], rules), bike, rules);
+		const step = stepRun(there, use, rules);
+		expect(step.cells?.refused).toBe('empty');
+		expect(step.run.drive ?? null).toBeNull();
+		expect(phase(after(step.run, 60, STILL, rules))).toBe('yard');
+	});
+
+	it('filled and started by the player, it hums, they all turn at the same moment, and the chase is on', () => {
+		const run = filled();
+		expect(phase(run)).toBe('yard');
+		const on = stepRun(run, use, rules);
+		expect(on.run.drive?.cls).toBe('cyclone');
+		expect(phase(on.run)).toBe('start');
+		const steps = [on, ...play(on.run, ticks(OPENING.startMs + OPENING.turnMs) + 4, STILL, rules)];
+		// Held on the engine: it does not roll, nor burn what was put in.
+		const held = steps.filter((s) => phase(s.run) !== null);
+		for (const s of held) {
+			expect(s.run.drive!.x).toBeCloseTo(on.run.drive!.x);
+			expect(s.run.tank!.level).toBeCloseTo(on.run.tank!.level);
+		}
+		const { x, z } = on.run.drive!;
+		const turn = steps.filter((s) => phase(s.run) === 'turn').map((s) => s.run.scouts!);
+		const off = (s: (typeof turn)[0][0]) =>
+			Math.abs(wrap(Math.atan2(x - s.position.x, z - s.position.z) - s.heading));
+		for (const s of turn[0]!) expect(off(s)).toBeGreaterThan(0.6);
+		// The same step for every one of them, starting and there.
+		const began = turn[0]!.map((_, k) =>
+			turn.findIndex((now, t) => t > 0 && now[k]!.heading !== turn[0]![k]!.heading)
+		);
+		expect(new Set(began).size).toBe(1);
+		expect(began[0]! * STEP_MS).toBeGreaterThan(300);
+		const there = turn[0]!.map((_, k) => turn.findIndex((now) => off(now[k]!) < 0.02));
+		expect(Math.max(...there) - Math.min(...there)).toBeLessThanOrEqual(2);
+		expect((turn.length - Math.max(...there)) * STEP_MS).toBeGreaterThan(1200);
+		// ...and nobody is caught in the yard: it goes on outside the ruins, one of them behind.
+		const last = steps.at(-1)!.run;
+		expect(phase(last)).toBeNull();
+		expect(last.death.mia).toBeFalsy();
+		expect(last.drive?.cls).toBe('cyclone');
+		expect(Math.hypot(last.drive!.x - chaseStart().x, last.drive!.z)).toBeLessThan(12);
+		expect(last.scouts).toHaveLength(1);
+		expect(last.scouts![0]!.alert.state).toBe('spotted');
+		expect(last.waves).toMatchObject({ index: 0, phase: 'fighting' });
+		expect(last.mesa?.shutAt).not.toBeNull();
+	});
+
+	it('is as the chase starts once it is over, however long the player took', () => {
+		const chase = begin(rulesAt('chase'));
+		const run = begin(rules, { opened: true } as never);
+		expect(isOpening(run)).toBe(false);
+		expect(run.drive).toMatchObject({ x: chase.drive!.x, z: chase.drive!.z, vx: chase.drive!.vx });
+		expect(run.tank).toEqual(chase.tank);
+		expect(run.scouts!.map((s) => s.position)).toEqual(chase.scouts!.map((s) => s.position));
+		// The time in the yard is not the score's.
+		const late = filled();
+		const on = after(late, ticks(OPENING.startMs + OPENING.turnMs) + 6, use, rules);
+		expect(on.clock).toBeGreaterThan(10_000);
+		expect(on.clock + (on.waves!.beforeMs ?? 0)).toBeLessThan(200);
+	});
+
+	it('lets any press skip the landing, but not one from before it, and never the moment they turn', () => {
+		const run = begin(rules);
+		expect(openingOf(run).phase).toBe('land');
+		const early = stepRun(run, hands({ skip: () => true }), rules).run;
+		expect(phase(early)).toBe('land');
+		const waited = after(run, ticks(OPENING.deafMs) + 2, STILL, rules);
+		for (const press of ['skip', 'exit', 'fire', 'shoot', 'transform'] as const) {
+			const cut = stepRun(waited, hands({ [press]: () => true }), rules).run;
+			expect(phase(cut), press).toBe('yard');
+			// The patrol is where it is with the landing watched to its end.
+			expect(cut.scouts![0]!.position.x).toBeCloseTo(inYardAt().x, 0);
+		}
+		const mash = hands({ skip: () => true, exit: () => true, shoot: () => true });
+		const started = after(filled(), 1, use, rules);
+		expect(phase(started)).toBe('start');
+		const on = play(started, ticks(OPENING.startMs + OPENING.turnMs) - 4, mash, rules);
+		expect(on.every((s) => phase(s.run) !== null)).toBe(true);
+	});
+
+	it('never leaves the player stuck: the cell cannot be thrown away, nor the yard walked out of, nor a shot fired', () => {
+		const run = fetched();
+		// Held, the Use throws a cell in town (#2900); here it stays in hand.
+		const held = after(
+			stepRun(run, hands({ exit: () => true, exitHeld: () => true }), rules).run,
+			90,
+			hands({ exitHeld: () => true }),
+			rules
+		);
+		expect(heldBy(held, rules)?.kind).toBe('cell');
+		const put = stepRun(held, hands({ drop: () => true }), rules).run;
+		expect(heldBy(put, rules)).toBeNull();
+		const lying = after(put, 60 * 100, STILL, rules);
+		expect(useOffer(lying, rules)).toBe('pick');
+		const shot = play(lying, 30, hands({ shoot: () => true }), rules);
+		expect(shot.some((s) => s.blaster)).toBe(false);
+		// Into the tunnel, and on: it is a dead end till the Cyclone rides it.
+		const bend = [
+			{ x: -716, z: -658 },
+			{ x: -668, z: -660 },
+			{ x: -645, z: -621 }
+		];
+		const deep = after(
+			walked(lying, bend, rules),
+			240,
+			hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) }),
+			rules
+		);
+		expect(atYard(deep.foot!.position.x, deep.foot!.position.z)).toBe(true);
+		expect(phase(deep)).toBe('yard');
+	});
+
+	it('is seen by a camera of its own while it holds the player, with them or the Invid in the picture', () => {
+		const at = (o: Partial<Opening>, alpha = 0): NonNullable<ReturnType<typeof openingView>> => {
+			const v = openingView({ phase: 'land', ms: 0, walkMs: 0, seed: 0, ...o }, alpha);
+			expect(v, JSON.stringify(o)).not.toBeNull();
+			return v!;
+		};
+		const inShot = (v: ReturnType<typeof at>, p: { x: number; z: number }) => {
+			const a = Math.atan2(v.target.x - v.eye.x, v.target.z - v.eye.z);
+			return Math.abs(wrap(Math.atan2(p.x - v.eye.x, p.z - v.eye.z) - a));
+		};
+		const landed = OPENING.landMs - 2000;
+		const land = at({ ms: landed, walkMs: landed });
+		expect(inShot(land, openingStart())).toBeLessThan(0.6);
+		expect(inShot(land, posesAt({ phase: 'land', ms: landed, walkMs: landed })[0]!)).toBeLessThan(
+			0.4
+		);
+		const engine = at({ phase: 'start' });
+		const bike = openingBike();
+		expect(Math.hypot(engine.eye.x - bike.x, engine.eye.z - bike.z)).toBeLessThan(3);
+		expect(engine.near).toBeLessThan(0.5);
+		const turn = at({ phase: 'turn' });
+		for (const p of posesAt({ phase: 'turn', ms: OPENING.turnMs - 1, walkMs: 0 }))
+			expect(inShot(turn, p)).toBeLessThan(0.6);
+		expect(openingView({ phase: 'yard', ms: 0, walkMs: 9000, seed: 0 }, 0)).toBeNull();
+		expect(openingView(undefined, 0)).toBeNull();
+	});
+
+	it('is the opening start alone: a run from the yard, or with no Invid, has none', () => {
+		expect(isOpening(begin(rules))).toBe(true);
+		expect(isOpening(begin(rulesAt('yard')))).toBe(false);
+		expect(isOpening(begin(rulesAt('opening', '&scout=off')))).toBe(false);
+	});
+});
+
+/** Where the one that lands is as control is given. */
+const inYardAt = () => posesAt({ phase: 'yard', ms: 0, walkMs: OPENING.landMs })[0]!;

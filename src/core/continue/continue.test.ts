@@ -99,7 +99,7 @@ describe('the hand-off over the reload (#2907)', () => {
 			});
 	});
 
-	it('boots riding in, hunted, whatever start the link named, and keeps its other words', () => {
+	it('boots into the opening behind the mesa, whatever start the link named, and keeps its other words (#2913)', () => {
 		for (const link of [
 			'',
 			'?biome=city&at=chase&wave=won&cityseed=7',
@@ -108,6 +108,7 @@ describe('the hand-off over the reload (#2907)', () => {
 		]) {
 			const search = continueSearch(link);
 			expect(pickBiome(search), link).toBe('earth');
+			expect(new URLSearchParams(search).get('at'), link).toBe('opening');
 			expect(wavesOnEarth(search), link).toBe(true);
 			expect(introEnabled(search), link).toBe(false);
 			expect(pickOpening(search), link).toEqual({ index: 0, lull: false });
