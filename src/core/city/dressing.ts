@@ -99,6 +99,11 @@ export interface Placement {
 	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
 	readonly char?: number;
 	/**
+	 * One piece of a barricade (#3270, core/earth/debris): which of the town's, and how many
+	 * rounds it stands. All its pieces go together, and nothing that drives breaks one.
+	 */
+	readonly barricade?: { readonly id: number; readonly shots: number };
+	/**
 	 * The item whose room it keeps, if not its own (#1210): a heap's crate stands
 	 * where an old box stood and is spaced as that box, so nothing else moves.
 	 */

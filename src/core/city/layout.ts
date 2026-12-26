@@ -603,6 +603,8 @@ export interface CityLayout {
 	readonly trucks?: readonly Truck[];
 	/** The Earth town's Flowers of Life (#3227, core/earth/flowers), each with a pod of Protoculture. Absent elsewhere. */
 	readonly flowers?: readonly Patch[];
+	/** Barricades lie across the Earth town's streets (#3270, core/earth/debris). Absent elsewhere. */
+	readonly barricades?: true;
 	/** The mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
 	readonly mesa?: Mesa;
 	/**

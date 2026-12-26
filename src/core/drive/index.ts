@@ -4,6 +4,7 @@
  */
 export * from './armour';
 export * from './armourStep';
+export * from './saddleGun';
 export * from './cyclone';
 export * from './drive';
 export * from './fence';
