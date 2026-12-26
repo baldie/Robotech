@@ -5,6 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { allFoes, foeVictim } from '../body/foes';
+import { CASSETTE, createCassette, playDisc, takeDisc, transfix } from '../cassette/cassette';
+import { shop } from '../cassette/cassette.checks';
+import type { CassetteSites } from '../cassette/sites';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, type Tier } from '../combat/damage';
@@ -13,8 +16,15 @@ import { shieldCapacity } from '../collision/shield';
 import { boxOccluders } from '../world/occlusion';
 import { headingOf } from '../onfoot/shape';
 import { createArcadeModel } from '../flight/arcade';
+import { length, sub } from '../math';
+import { WAVES } from '../waves/waves';
 import { defaultTuning } from '../flight/model';
+import { ceilingBreach } from '../arrival/ceiling';
+import { cityLayout } from '../city/layout';
 import type { Lead } from '../guide/lead';
+import { roamRules, roamWorld, startRoam } from '../guide/roam';
+import { boulevardZ, leadRoute } from '../guide/route';
+import { cityWorld } from '../world/city';
 import { STEP_MS } from '../loop';
 import { defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
@@ -489,4 +499,109 @@ describe('a blow does the same whether or not its foe was hit before (#2712)', (
 			expect(hit).toBeGreaterThan(0);
 			expect(blow(run, shields(r), 8, false)).toBeCloseTo(hit, 6);
 		});
+});
+
+describe('a pod grabbed while the song has it (#3203)', () => {
+	const sites: CassetteSites = {
+		stores: [shop(3, { x: -400, y: 0, z: 0 })],
+		stereos: [shop(9, { x: 200, y: 0, z: 0 })]
+	};
+
+	const layout = cityLayout(7);
+	const breach = ceilingBreach(layout);
+	const route = leadRoute(breach, boulevardZ(layout, breach));
+	const roam = roamRules(roamWorld(layout, cityWorld(layout)));
+
+	/** A Battloid with a pod in front, as the lead or as a wave's escort beside a far lead, and the song's rules. */
+	function underSong(slot: 'lead' | 'escort') {
+		const { run, r, at } = standoff('tactical', 'grunt');
+		const sung: RunRules = {
+			...r,
+			lead: route,
+			roam,
+			waves: WAVES,
+			cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, leadMs: 0, insertMs: 0 } }
+		};
+		const pod: Lead = {
+			...startRoam({ ...run.lead!, travelled: route.total }, roam),
+			walker: { stand: at.y, grounded: true, stride: 0, hopMs: 9000 }
+		};
+		const place = (foe: Lead): Run => {
+			if (slot === 'lead') return { ...run, lead: foe };
+			const far = { x: at.x, y: at.y, z: at.z - 900 };
+			return {
+				...run,
+				lead: { ...pod, id: 6, position: far, before: far },
+				waves: { ...(run.waves ?? ({} as never)), escorts: [foe] }
+			};
+		};
+		/** Partway along its run to the shop, past the turn and the look. */
+		const hold = { x: at.x + 200, y: at.y, z: at.z };
+		const way = [{ x: at.x + 60, y: at.y, z: at.z }, hold];
+		const caught = transfix(pod, hold, () => 0, CASSETTE, way);
+		const running: Lead = {
+			...caught,
+			transfix: { ...caught.transfix!, ms: CASSETTE.turnMs + CASSETTE.lookMs }
+		};
+		return { r: sung, pod, running, place };
+	}
+	const podOf = (run: Run): Lead => allFoes(run).find((f) => f?.id === 7)!;
+	/** The furthest (m) the pod is drawn moving in one step, and the furthest it goes between steps. */
+	function strides(from: Run, steps: readonly RunStep[]) {
+		let at = podOf(from).position;
+		return steps.map((s) => {
+			const foe = podOf(s.run);
+			const gone = length(sub(foe.position, at));
+			at = foe.position;
+			return { drawn: length(sub(foe.position, foe.before)), gone, step: s };
+		});
+	}
+	const window = Math.round(t.windowMs / STEP_MS) + 60;
+
+	for (const slot of ['lead', 'escort'] as const) {
+		for (const presses of [1, 2])
+			it(`the ${slot} stays in the hands, and never snaps back to its run once free (${presses} pressed)`, () => {
+				const { r, running, place } = underSong(slot);
+				const start = place(running);
+				const { run, steps } = go(start, player({ g: mash(presses) }), window, r);
+				const all = strides(start, steps);
+				const broke = all.findIndex((s) => s.step.grapple?.kind === 'broke');
+				expect(steps[0]!.grapple?.kind).toBe('grab');
+				expect(broke).toBeGreaterThan(0);
+				for (const s of all.slice(0, broke)) {
+					expect(s.drawn).toBeLessThan(1);
+					expect(s.gone).toBeLessThan(1);
+				}
+				// The tick it breaks free, only the parting; after it, no jump back to the route.
+				const parting = t.arm + t.clear;
+				expect(all[broke]!.gone).toBeLessThan(parting);
+				for (const s of all.slice(broke + 1)) expect(s.gone).toBeLessThan(1);
+				expect(podOf(run).grappled ?? null).toBeNull();
+			});
+
+		it(`the ${slot} thrown flies and lands with no jump`, () => {
+			const { r, running, place } = underSong(slot);
+			const start = place(running);
+			const { steps } = go(start, player({ g: mash(6) }), 240, r);
+			expect(steps.filter((s) => s.grapple?.kind === 'throw')).toHaveLength(1);
+			for (const s of strides(start, steps)) {
+				expect(s.drawn).toBeLessThan(3);
+				expect(s.gone).toBeLessThan(3);
+			}
+		});
+
+		it(`the song does not take the ${slot} out of a Battloid’s hands`, () => {
+			const { r, pod, place } = underSong(slot);
+			const grabbed = go(place(pod), player({ g: [0] }), 2, r).run;
+			expect(podOf(grabbed).grappled?.phase).toBe('held');
+			const playing = playDisc(takeDisc(createCassette(sites), 0), 0, grabbed.clock);
+			const heard = go({ ...grabbed, cassette: playing }, player({}), 5, r).run;
+			expect(podOf(heard).grappled?.phase).toBe('held');
+			expect(podOf(heard).transfix ?? null).toBeNull();
+			// Free again, it hears the song as any other.
+			const free = go(heard, player({}), window, r).run;
+			expect(podOf(free).grappled ?? null).toBeNull();
+			expect(podOf(free).transfix?.state).toBe('held');
+		});
+	}
 });
