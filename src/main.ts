@@ -126,7 +126,7 @@ import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
 import type { ShopBoard } from './core/cassette/boards';
-import { alertMarks, createAlertMarks, pickScoutMarks, scoutMarks } from './ui/hud/alertMark';
+import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
 	createSongMarks,
 	pickSongNote,
@@ -2380,8 +2380,6 @@ const lockReticle = createLockReticle(hud);
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMarkEls = createAlertMarks(hud);
-/** The Invid's ? and ! (#2909, Experimental): off, only its body tells you what it knows. */
-const scoutMarksOn = pickScoutMarks(search);
 // The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
 const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
@@ -6822,13 +6820,12 @@ engine.runRenderLoop(() => {
 			at: overHead(foe.before, foe.position, 13)
 		})),
 		// ...and over the Earth town's Scout (#2895), just clear of its back, unless dust hides it (#2899).
-		...scoutMarks(
-			scoutMarksOn ? run.scouts : undefined,
-			(s) => !!rules.storm?.stormHides(s.position, eyeNow)
-		).map(({ scout, glyph }) => ({
-			glyph,
-			at: overHead(scout.before.position, scout.position, 3.4)
-		}))
+		...scoutMarks(run.scouts, (s) => !!rules.storm?.stormHides(s.position, eyeNow)).map(
+			({ scout, glyph }) => ({
+				glyph,
+				at: overHead(scout.before.position, scout.position, 3.4)
+			})
+		)
 	]);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =
