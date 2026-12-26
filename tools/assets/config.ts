@@ -583,6 +583,21 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The rider in Cyclone armour who isn't you (#3248): DREAMTOYS', a 3D printer's figure
+		// of 499,035 triangles in one skin, taken apart along its plates, painted, slimmed and
+		// jointed by tools/assets/blender/armoured_rider.py. Its armour and the light in its
+		// launchers' mouths are a mesh each, on one skeleton of 19 joints. As tall as the
+		// player's armour stands in the game, not canon's 2.5 m (#3125). Its origin is the
+		// ground between its feet, so its pivot stays.
+		id: 'armoured-rider',
+		source: 'assets/source/armoured-rider/rider.glb',
+		realWorldLength: 2.065,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(32_500)
+		}
+	},
+	{
 		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
 		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
 		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:
