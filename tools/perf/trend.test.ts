@@ -236,7 +236,7 @@ describe('npm run perf arguments', () => {
 	it('defaults to the standard 30 s route', () => {
 		const a = parsePerfArgs([]);
 		expect(a).toMatchObject({ route: DEFAULT_ROUTE, record: false, dryRun: false, dist: 'dist' });
-		expect(routeFrames(DEFAULT_ROUTE)).toBe(600);
+		expect(routeFrames(DEFAULT_ROUTE)).toBe(300);
 	});
 
 	it('takes a shorter look, but never records one', () => {
@@ -250,6 +250,14 @@ describe('npm run perf arguments', () => {
 	it('refuses nonsense', () => {
 		expect(typeof parsePerfArgs(['--seconds', 'x'])).toBe('string');
 		expect(typeof parsePerfArgs(['--frame-ms', '0'])).toBe('string');
+	});
+});
+
+describe('the standard route on a slow runner (#3260)', () => {
+	it('finishes well inside the job limit at the slowest frame seen', () => {
+		// 4.1 s a frame on GitHub's slow runners; the job stops at 40 minutes.
+		const minutes = ((routeFrames(DEFAULT_ROUTE) + DEFAULT_ROUTE.warmup) * 4.1) / 60;
+		expect(minutes).toBeLessThan(30);
 	});
 });
 

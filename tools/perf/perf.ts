@@ -5,7 +5,7 @@
 // median of the last 10 `main` runs in the store (tools/perf/store.ts).
 //
 //   npm run build && npm run perf                 (measure and compare; writes nothing)
-//   npm run perf -- --seconds 5 --frame-ms 100    (a shorter route; never recorded)
+//   npm run perf -- --seconds 5                   (a shorter route; never recorded)
 //   npm run perf -- --record                      (main's job: store the run, summarize a regression)
 //   npm run perf -- --record --dry-run            (what --record would store and summarize)
 //   npm run perf -- --phone --ghosts 7            (as a Pixel 7 with 7 scripted remote craft, #1808)
