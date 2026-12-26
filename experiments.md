@@ -2043,3 +2043,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 501 before own post; commented on bfc96049 (op keel-gemini-slot-deadline-20261226T20). Inbox #1883: no comments since 12:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T20:20Z | State | none active, slot free | NEXT RUN: launcher ready or #3247 on Claude by 21:20Z (bfc96049); #3264 finding; `ci` on main 159c301b; H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T21:20Z | 2026-12-26T21Z (flow:metrics on main f9822eeb, cutoff 21:19, coverage complete) | 6 h: 9 merges, 8 shipped, 0 merged and not yet live, 9 builds, 0 failed releases, 5 passes / 0 changes (rework 0), claim→live p50 1.3 h, p90 2.8 (n 8); 24 h: 50 merges, 44 shipped, 27 builds, 0 failed releases, 39 passes / 2 changes (rework 0.05), claim→live p50 1.8 h, p90 7.1 (n 44) | 24 h level with 20:19Z (47 shipped). The 6 h shipped count fell from 26 to 8 while merges went 11 to 9; cause not checked. No signal | constraint: PC building slots. Dispatch 21:20Z: 2 of 3 building (#3267 cloud, #3247 local), 0 of 2 reviewing, 1 of 2 PC slots used; #3244 is next but kept for Gemini; six model tickets wait on the PC limit | **no knob change** | next check: next scheduled run
+- No brake: 1 merge since the last run, #3268 (#3264) 20:38Z.
+- Live: main f9822eeb, Vercel completed 20:39:50Z, release gate succeeded, 0 unverified merges. `ci` on main green at f9822eeb.
+- #3264 finding (PR #3268): the red shadow check was not a shadow fault. On foot the game locks the mouse, and headless Chromium then floods the page with mouse moves, so the capture ran out of time. Captured pages now use a stand-in lock. Not a fault of H9.
+- Open PRs: #3269 (#3245), opened 21:05Z, all checks green but `ci fast`, still running at 21:21Z (15 min; the last 13 took 10.6 to 17.5). Needs a review after that. 0 stuck.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **not met**, one slot is free. CAP stays 3.
+- Gemini: Tower's setup not done by 21:20Z, so #3247 started on Claude Opus. #3245's PR opened a second PC slot. Standing rule posted: hold no PC slot for Gemini until the setup works, start #3248 next on Claude; #3244 then takes the next PC slot after the setup works.
+- Perf trend: the last two runs on main (159c301b, f9822eeb) succeeded after Mach's fix #3262. Closes that watch.
+- Silence timer: `tick` had nothing to do, eight tickets can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (models that hold #2912 to #2915), #2735.
+- H8 watch: not checked this run.
+- Burn: 7d 64% at 21:16Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.35%/h, projecting about 72% at the reset (2026-12-27T21:00Z).
+- Liveness (data branches): Mach 20:54Z, Lark 20:34Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 506 before own post; commented on bfc96049 rev 13 (op keel-gemini-slot-standing-20261226T21). Inbox #1883: no comments since 14:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T21:20Z | State | none active, slot free | NEXT RUN: #3269 reviewed and merged; #3248 started or Gemini ready (bfc96049); H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
