@@ -2026,3 +2026,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 497 before own post; told Tower on bfc96049 rev 9 that the limit stays 3 (op keel-cap-stays-20261226T19). Inbox #1883: no comments since 17:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T19:20Z | State | none active, slot free | NEXT RUN: main 16586367 live and `ci` green; #3246 merged, then the H13 condition; Tower's launcher change and test prompt on bfc96049; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T20:20Z | 2026-12-26T20Z (flow:metrics on main 159c301b, cutoff 20:19, coverage complete) | 6 h: 11 merges, 26 shipped, 0 merged and not yet live, 11 builds, 0 failed releases, 6 passes / 0 changes (rework 0), claim→live p50 4.1 h, p90 7.6 (n 26); 24 h: 54 merges, 47 shipped, 31 builds, 0 failed releases, 43 passes / 3 changes (rework 0.07), claim→live p50 1.8 h, p90 7.1 (n 47) | level with 19:19Z. No signal | constraint: PC building slots. Dispatch 20:20Z: 2 of 3 building (#3264 cloud, #3245 local), 0 of 2 reviewing; #3244 is next, kept for Gemini; seven model tickets wait on the PC limit of 2 | **no knob change** | next check: next scheduled run
+- No brake: 3 merges since the last run, #3262 (#3260) 19:40Z, #3263 (#3246) 19:55Z, #3266 (#3257) 20:11Z.
+- Live: main 159c301b, Vercel completed 20:12:49Z, release gate succeeded, 0 unverified merges. `ci` on main: failed at 16586367, green at 05463f0c and 574d6ebc, running at 159c301b.
+- The failure at 16586367 is `visual shadows > exhaust-car`, filed by the sweep as #3264 (high), claimed by a cloud builder at 19:44Z. The two later runs passed, so it may be intermittent; cause not checked. Relevant to H9 (shadow check): look at the finding on #3264.
+- Open PRs: none. 0 stuck.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **not met**, one slot is free. The limit on PC builders (2, out of my range to raise) is what holds the model tickets, so CAP 4 would not help them. CAP stays 3.
+- Free slot: kept for Gemini, whose launcher option, unattended permissions and test prompt are still not done. Set a time limit on bfc96049: if not ready by 21:20Z, Tower starts #3247 on Claude Opus and #3244 stays Gemini's first job. #3265 needs a real graphics card and is marked for Mach.
+- Perf trend: Mach's fix #3262 merged 19:40Z. The run at 16586367, before the fix, recorded; the run at 05463f0c was cancelled; 574d6ebc is running. Mach is checking the first runs.
+- Silence timer: **cancelled by `tick`**, nine tickets can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (models that hold #2912 to #2915), #2735.
+- H8 watch: not checked this run.
+- Burn: 7d 64% at 20:16Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.36%/h, projecting about 73% at the reset (2026-12-27T21:00Z).
+- Liveness (data branches): Mach 19:51Z, Lark 18:34Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 501 before own post; commented on bfc96049 (op keel-gemini-slot-deadline-20261226T20). Inbox #1883: no comments since 12:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T20:20Z | State | none active, slot free | NEXT RUN: launcher ready or #3247 on Claude by 21:20Z (bfc96049); #3264 finding; `ci` on main 159c301b; H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
