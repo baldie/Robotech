@@ -41,7 +41,7 @@ export const LOCK = 0.35;
 export const WHEEL_RADIUS = 0.37;
 
 /** The gun on its right forearm, and its tip once it has changed (m, measured: the player's right +x). */
-const GUN = { part: 'Part.Arma002', tip: [0.7, 0.79, 0.76] } as const;
+const GUN = { part: 'Part.Arma002', tip: [0.78, 0.65, 0.87] } as const;
 
 /** Room for every pose of the change (m, the bike's frame): the skin leaves the mesh's own box. */
 const REACH = { lo: [-1.5, 0, -1.4], hi: [1.5, 2.6, 2.1] } as const;

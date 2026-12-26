@@ -192,7 +192,7 @@ export function armourFires(step: RunStep, input: RunInput, rules: RunRules): Ru
 		missiles,
 		launch,
 		ready,
-		target ? launcherAt(pilot, target.at, t, t.loft) : arms,
+		target ? launcherAt(pilot, target.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
 		{
 			occluders: occludersOf(rules),
 			target: target?.at ?? null,

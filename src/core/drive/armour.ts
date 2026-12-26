@@ -106,9 +106,10 @@ export const ARMOUR = {
 			{ x: 0.6, y: -0.1, z: 0.45 }
 		]
 	} as Loose<MissileTuning>,
-	/** How far off the middle of the view one may be to be gone for (degrees), and how far up they leave when they go for one (radians): over the road, not into it. */
+	/** How far off the middle of the view one may be to be gone for (degrees), and how far up they leave when they go for one (radians): over the road, not into it. With nothing to go for, `level`: what they drop off the rail, made up. */
 	cone: 14,
 	loft: 0.12,
+	level: 0.04,
 	/** What one takes off a Scout: a whole salvo leaves it a third. */
 	missileDamage: 1,
 	/** Where they leave from, over its feet (m). */

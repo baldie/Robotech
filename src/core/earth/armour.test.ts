@@ -226,6 +226,20 @@ describe('its guns (#2915)', () => {
 		expect(shot?.lands).toBe('world');
 	});
 
+	it('with no Scout ahead, a salvo comes down round what the reticle is on, not at its own feet', () => {
+		const up = armoured();
+		const run = { ...up, foot: { ...up.foot!, pitch: -0.12 } };
+		// Its eyes over the road, by the slope of its look.
+		const aim = 1.85 / Math.tan(0.12);
+		const first = stepRun(run, MISSILES, rules);
+		const off = [first, ...play(first.run, 120, STILL)]
+			.flatMap((s) => s.armour?.bursts ?? [])
+			.map((b) => b.at.x - run.drive!.x);
+		expect(off).toHaveLength(ARMOUR.missiles.salvo);
+		expect(Math.min(...off)).toBeGreaterThan(aim * 0.6);
+		expect(off.reduce((a, b) => a + b, 0) / off.length).toBeGreaterThan(aim * 0.85);
+	});
+
 	it('breaks the glass its rounds and missiles reach', () => {
 		const run = armoured();
 		const gone = new Set(run.broken);
