@@ -50,6 +50,7 @@
 | The Invid Scouts' thinking (all of a wave plan on one tick) costs frame time | 0 | closed in Node: 12 Scouts, whole step p99 `1.1 ms`, max `2.2 ms` | E28 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 | A join makes the city's views (depots, shops, hangar, beacon, marks, window dolls) only once the player is in the world, about 3 s behind the black card (#3221) → ask for them as the join builds its city | 2 | kept (PR #3225, #3221): in the world behind the card `3.36 -> 1.46 s`, longest frame in flight `76 -> 28 ms` | E29 |
+| The Perf trend job overruns its 40 min limit because slow runners take 4.1 s a frame, not a hang (#3260) → fly the same 30 s in 300 frames | 1 | open, passed its criteria, PR to merge | E30 |
 
 ## Experiments
 
@@ -792,11 +793,15 @@
 ### E30 — The Perf trend flight at 100 ms a frame instead of 50
 
 - **Status:** open
-- **Commit:** 255bd980 · **PR:** pending
+- **Commit:** 255bd980 · **PR:** #3260 (ticket)
 - **Device / profile:** cloud-swiftshader, 1280x720
 - **Scenario:** `npm run perf`, the standard 30 s route, seed 5, ghosts 0
 - **Prior attempts:** never tried (E1 and #1994 changed the alarm rule, not the flight)
 - **Diagnosis:** the job is slow, not hung. Two killed runs (5ce331ec, 97ebfbc3) logged a steady 4.1 s a frame to frame 500 and died at the 40 min limit; 600 frames there need about 43 min. 6c31a61a, on a faster runner, took 2.7 s a frame and finished. This corrects the earlier note of "no output before the kill". Of the last 60 runs 40 were cancelled (killed, or replaced in the queue) and 19 finished.
 - **Hypothesis:** the same 30 s flown in 300 frames instead of 600 halves the job (about 22 min on the slow runners) and covers the same places, because the sim is stepped at 60 Hz either way
 - **Rejection criterion:** mean draws or active meshes differ by more than 3% from the 600-frame flight, or p95/p50 by more than 10%, or any stretch of the flight's frame cost is lost (compare the two in ten 3 s windows)
-- **Before / after:** pending
+- **Before / after (one run each, back to back, 255bd980):** 600 frames -> 300 frames: draws `329 -> 329`, meshes `186 -> 188`, p50 `811.5 -> 813.6 ms`, p95 `1175.5 -> 1169.1 ms`, p95/p50 `1.45 -> 1.43`, mean `866.8 -> 862.4 ms`, longest `1594 -> 1254 ms`, timed frames `520 -> 259 s`. Ten 3 s stretches: relative cost within 6% in each. Passes every criterion.
+- **Limits:** one run a side, so no spread. Expected 22 min on slow runners is arithmetic from their logs, not seen yet. Fewer samples catch fewer single hitches; the trend judges p95 and draws only.
+- **Outcome:** passes; route version 2, a new history (nothing flagged until 3 runs are stored).
+- **Rollback:** revert the PR.
+- **Next action:** after the merge, check that a slow runner (4 s a frame) records a line with route 2.
