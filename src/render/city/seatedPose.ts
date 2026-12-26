@@ -4,6 +4,7 @@
  */
 import type { CarTilt } from '../../core/drive';
 import { multiply, rotateVector } from '../../core/math';
+import type { PilotTuning } from '../../core/onfoot/pilot';
 import type { WheelSpot } from '../../core/onfoot/pilotRig';
 import type { PilotPose } from './pilotView';
 
@@ -21,6 +22,8 @@ export interface CarSeatPose {
 	readonly tilt?: CarTilt | undefined;
 	/** The car is drawn with its rider (#2910, driveView `rides`): the pilot's own model is not. */
 	readonly hidden?: boolean;
+	/** How far the Cyclone has folded into armour (#2915), and its legs: the camera goes to its shoulder. Absent: a motorcycle, or a car. */
+	readonly armour?: { readonly k: number; readonly legs: PilotTuning } | undefined;
 }
 
 /** The pilot sat in the car (#1333): the seat's spot turned as the car's body is about its middle (x, y, z). */

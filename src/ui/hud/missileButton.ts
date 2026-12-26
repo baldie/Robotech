@@ -57,7 +57,9 @@ export function bindMissileButton(button: HTMLElement, input: MissilePresses) {
 		},
 		/** Names it for what the bay holds (#1298): Swarm Missiles, or Heavy Rocket. */
 		bay(kind: Bay) {
-			const word = BAY_BUTTON[kind];
+			this.name(BAY_BUTTON[kind]);
+		},
+		name(word: string) {
 			if (button.textContent !== word) button.textContent = word;
 		},
 		/** How loaded the pods are, 0 just fired to 1 ready. */

@@ -32,6 +32,7 @@ import {
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
+import type { Armour, ArmourTuning } from './armour';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
 
@@ -80,6 +81,8 @@ export interface CarHandling {
 	readonly boostTop?: number;
 	/** The share of its steering gone at its top speed (0..1). Absent: a car's, TURN_LOSS. */
 	readonly turnLoss?: number;
+	/** It folds round its rider and fights (#2915, ./armour). Absent: it never does. */
+	readonly armour?: ArmourTuning;
 }
 
 /**
@@ -446,6 +449,8 @@ export interface Drive extends MovedCar {
 	 * and the engine's loop climbs into the red by it (core/audio/drive).
 	 */
 	readonly boost: number;
+	/** The Cyclone folded round its rider, or on the way (#2915, ./armour). Absent: never yet this ride. */
+	readonly armour?: Armour;
 }
 
 /** The share of its steering a car loses at its top speed (`CarHandling.turnLoss`). */

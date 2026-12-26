@@ -500,6 +500,7 @@ import type {
 	StreetProp
 } from './drive';
 import { fuseDelayed, type CarFire } from './drive/fuse';
+import type { ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
 import {
@@ -1672,6 +1673,8 @@ export interface RunStep {
 		readonly ping?: { readonly at: Vec3; readonly reach: number };
 		readonly cue?: 'overheat' | 'dry';
 	};
+	/** What the Cyclone's armour did this step (#2915, drive/armourStep). Absent: nothing. */
+	readonly armour?: ArmourEvent;
 	/**
 	 * The missiles this step (#221): how many left their rails, whether a
 	 * salvo started, where each that burst did, and what those on the
@@ -2478,10 +2481,12 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		was.mode?.carry || step.run.mode?.carry || was.mode?.grip || step.run.mode?.grip
 			? unarmed(input)
 			: input;
+	// The Cyclone's own guns, in armour (#2915).
+	const suited = rules.drive?.code.armourFires(crossed, armed, rules) ?? crossed;
 	const fought = scavenge(
 		backblast(
 			reckon(
-				launch(handShot(fire(crossed, armed, rules, sight), armed, rules), armed, rules),
+				launch(handShot(fire(suited, armed, rules, sight), armed, rules), armed, rules),
 				rules
 			),
 			rules
@@ -2538,7 +2543,8 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 
 /** The Cyclone lost this step (#2902, earth/garageStep), with its rider or without; the same step where there are no garages. */
 const bikeLost = (was: Run, step: RunStep, rules: RunRules): RunStep =>
-	rules.garages?.code.cycloneLost(was, step, rules) ?? step;
+	rules.garages?.code.cycloneLost(was, rules.drive?.code.armourHurt(was, step) ?? step, rules) ??
+	step;
 
 /**
  * The boost wake (#2403, city/boostWake): while the fighter is on the
@@ -3966,9 +3972,11 @@ function tankStep(
 	if (press === 'fill') {
 		const { tank, cells } = step.run;
 		const ticks = (cells.pod && rules.flowers?.tuning.pod) || kit.tuning.cell;
+		// It mends what the armour took, too (#2915).
+		const mend = (r: Run) => rules.drive?.code.mended(r, rules) ?? r;
 		return {
 			...step,
-			run: { ...step.run, tank: pour(tank, ticks), cells: emptied(cells) },
+			run: mend({ ...step.run, tank: pour(tank, ticks), cells: emptied(cells) }),
 			cells: { filled: true }
 		};
 	}
@@ -3983,7 +3991,9 @@ function tankStep(
 	const code = rules.drive?.code;
 	if (!d || !code || !run.tank || !rules.drive?.tuning.classes[d.cls].bike || !code.engineOn(d))
 		return step;
-	const tank = burn(run.tank, STEP_MS, kit.tuning);
+	// In armour (#2915) it drinks.
+	const thirst = code.inArmour(d) ? (rules.drive?.tuning.classes[d.cls].armour?.burn ?? 1) : 1;
+	const tank = burn(run.tank, STEP_MS * thirst, kit.tuning);
 	if (tank.level > 0) return { ...step, run: { ...run, tank } };
 	return { ...step, run: { ...run, tank, drive: { ...d, dry: true } }, cells: { dry: true } };
 }
@@ -5635,7 +5645,13 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const at = bodyAt(run);
 			// In a car (#810), the car takes it: a few and it dies, and the pilot with it
 			// (#1404, `lostWithCar`). A wreck shields nobody: a hit on one reaches the pilot.
-			// Nor does a bike (#2894): its rider sits in the open, hit as on foot.
+			// Nor does a bike (#2894): its rider sits in the open, hit as on foot, until it is folded round them (#2915).
+			const plated =
+				hit.through || hit.building !== undefined
+					? null
+					: rules?.drive?.code.armourHit(run.drive, hit.source);
+			if (plated)
+				return { run: { ...run, drive: plated }, events: [], at, hull: false, shield: null };
 			const car = run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike ? null : run.drive;
 			if (car && rules?.drive && !hit.through && !(rules.death && wrecked(car))) {
 				const struck = rules.drive.code.hitCar(car, 1);
@@ -5897,10 +5913,10 @@ function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 	const kit = rules.drive;
 	const d = run.drive;
 	const engine = !!kit && !!d && !!kit.tuning.classes[d.cls].bike && kit.code.engineOn(d);
+	// From further off in armour (#2915).
+	const reach = engine ? FEEL.engine * kit.code.feltAs(d, kit.tuning.classes[d.cls].armour) : 0;
 	return [
-		...(engine
-			? [{ at: { x: d.x, y: d.y, z: d.z }, reach: FEEL.engine, runs: true } as const]
-			: []),
+		...(engine ? [{ at: { x: d.x, y: d.y, z: d.z }, reach, runs: true } as const] : []),
 		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
 		...(rules.flowers?.code.tornPulses(run, rules) ?? []),
 		...(blaster?.ping ? [blaster.ping] : [])
@@ -8135,7 +8151,7 @@ function stepBody(
 		const ride = rolled ? wheelHeight(rolled.step.craft.orientation) : null;
 		if (!lifted) step = keepOverFloor(craft, step, ride, guardian);
 		mode = step.mode;
-		const driven = drive(run, drivePress, footIntent, rules);
+		const driven = drive(run, drivePress, footIntent, rules, (press || hold) && !watching);
 		// The cars a driven car shoved (#1343) skid on to a stop.
 		// In a shared world they skid on once a tick, whatever this player flies (`skidded`).
 		const slid = run.others
@@ -8222,6 +8238,7 @@ function stepBody(
 			},
 			...(onFoot.event ? { foot: onFoot.event } : {}),
 			...(driven?.event ? { drive: driven.event } : {}),
+			...(driven?.armour ? { armour: driven.armour } : {}),
 			...(grappled ? { grapple: grappled } : {}),
 			...(carried ? { carried } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
@@ -8579,7 +8596,8 @@ function drive(
 	run: Run,
 	press: boolean,
 	intent: FootIntent | null,
-	rules: RunRules
+	rules: RunRules,
+	transform: boolean
 ): {
 	pilot: Pilot;
 	/** The pilot a step back, to draw them between steps. */
@@ -8587,6 +8605,8 @@ function drive(
 	drive: Drive | null;
 	cars: readonly MovedCar[] | undefined;
 	event: NonNullable<RunStep['drive']> | null;
+	/** What its armour did (#2915). */
+	armour?: ArmourEvent;
 	/** The props broken so far (#1343), when this step broke more. */
 	smashed?: readonly number[];
 } | null {
@@ -8595,15 +8615,29 @@ function drive(
 	const { foot: pilot } = run;
 	if (!kit || !foot || !pilot || run.tramRide || !flying(run.mission)) return null;
 	const { code, tuning } = kit;
-	const d = rideAlong(run, code);
-	if (d) {
-		const car = kit.cars[d.id]!;
+	const ride = rideAlong(run, code);
+	if (ride) {
+		const car = kit.cars[ride.id]!;
 		// Off the street where it was parked; every car moved before it solid where it was left.
-		const world = code.carsWorld(foot.world, kit.cars, run.cars, d.id);
+		const world = code.carsWorld(foot.world, kit.cars, run.cars, ride.id);
+		// The Cyclone's armour (#2915): folding, its wheels are told what that wants; stood up, it walks.
+		const suit = code.moveArmour(run, ride, transform, intent, world, rules);
+		const armour = suit?.event && Object.keys(suit.event).length ? { armour: suit.event } : {};
+		if (suit?.pilot)
+			return {
+				pilot: suit.pilot,
+				before: pilot,
+				drive: suit.drive,
+				cars: run.cars,
+				event: null,
+				...armour
+			};
+		const d = suit?.drive ?? ride;
+		const stick = suit ? suit.intent : intent;
 		const bike = tuning.classes[d.cls].bike ? { bike: true as const } : {};
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
 		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
-		if ((press || d.dry) && code.slowEnoughToLeave(d)) {
+		if ((press || d.dry) && code.slowEnoughToLeave(d) && !code.inArmour(d)) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
 			if (out) {
 				const parked = code.parkCar(d);
@@ -8629,7 +8663,7 @@ function drive(
 		const ran = code.stepDrive(
 			d,
 			car,
-			intent ?? code.STILL,
+			stick ?? code.STILL,
 			open,
 			STEP_MS,
 			tuning,
@@ -8662,6 +8696,7 @@ function drive(
 			drive: now,
 			cars,
 			event: { step, ...bike },
+			...armour,
 			...(smashed ? { smashed } : {})
 		};
 	}
@@ -8875,6 +8910,8 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	const kit = rules.drive;
 	const { foot: pilot } = run;
 	if (!kit || !pilot || run.tramRide || run.death.mia) return null;
+	// Folded round its rider (#2915), nobody gets off it.
+	if (kit.code.inArmour(run.drive)) return null;
 	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
 	if (!pilot.grounded) return null;
 	// The beacon's hint (`roof`) takes no press: the car may have it.

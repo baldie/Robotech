@@ -558,6 +558,13 @@ export class StreetSim {
 		// The hand blaster (#2896): a crate goes, and nothing heavier.
 		const hand = step.blaster?.shot;
 		if (hand?.lands === 'world') this.hit('blaster', hand.to, 1, hand.travelMs);
+		// The Cyclone's guns, in armour (#2915): as the Veritech's, on what stands in the street.
+		const { shot: round, bursts } = step.armour ?? {};
+		if (round?.lands === 'world') this.hit('round', round.to, 1, round.travelMs, VERITECH.round);
+		if (round && round.lands !== 'target')
+			this.shoot(round.from, round.to, round.travelMs, VERITECH.round);
+		for (const b of bursts ?? [])
+			if (!b.onTarget) this.hit('missile', b.at, 1, 0, VERITECH.missile);
 		if (run.foot) return shots;
 		if (step.contact) {
 			const { cause, strength } = slamOf(step.contact.impactSpeed);

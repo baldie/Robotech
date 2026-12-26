@@ -88,6 +88,10 @@ export class GlassSim {
 		// The hand blaster (#2896): the window it was aimed at, never one beside it.
 		const shot = step.blaster?.shot;
 		if (shot?.pane) hit('round', shot.to, 1, shot.travelMs);
+		// The Cyclone's guns, in armour (#2915).
+		const { shot: round, bursts } = step.armour ?? {};
+		if (round?.lands === 'world') hit('round', round.to, 1, round.travelMs);
+		for (const b of bursts ?? []) if (!b.onTarget) hit('missile', b.at);
 		if (!run.foot) {
 			if (step.contact) {
 				const { cause, strength } = slamOf(step.contact.impactSpeed);

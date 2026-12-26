@@ -78,6 +78,7 @@ import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 import { createDrivenCaster } from './drivenCaster';
 import { loadCyclone } from './cycloneModel';
+import { createArmourLook, type Walker } from './cycloneArmour';
 import { createCycloneView, PARKED_LEAN } from './cycloneView';
 
 export interface DriveView {
@@ -95,7 +96,9 @@ export interface DriveView {
 		/** The run's clock (ms): a car that dies now squashes over the next few hundred ms of it. */
 		clock?: number,
 		/** The cars, by id, drawn faded (#3049): their driver's page has stalled, or dropped. */
-		faded?: ReadonlySet<number>
+		faded?: ReadonlySet<number>,
+		/** Whoever rides, between steps: how the Cyclone in armour walks and looks (#2915). */
+		walker?: Walker | null
 	): void;
 	/**
 	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
@@ -111,6 +114,8 @@ export interface DriveView {
 	blew(id: number, at: Vec3): void;
 	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
 	filled(): void;
+	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
+	muzzle(): Vec3 | null;
 	/** Whether car `id` is drawn with a rider of its own (#2910, a Cyclone's), so the pilot is not drawn in it. */
 	rides(id: number): boolean;
 	/** Settles once the Cyclones' model is in, or has failed to be (#2910); null without any. */
@@ -171,6 +176,7 @@ export function createDriveView(
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
 		view: createCycloneView(scene, look, cycloneFiles),
+		armour: createArmourLook(),
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null
 	}));
@@ -330,11 +336,13 @@ export function createDriveView(
 		drive: Drive | null | undefined,
 		cars: readonly MovedCar[] | undefined,
 		pose: { position: Vec3; facing: number } | null,
-		eyeAt: Vec3
+		eyeAt: Vec3,
+		walker: Walker | null
 	) => {
 		bikes.forEach((bike, k) => {
 			const { cyclone, view } = bike;
 			const ridden = drive?.id === cyclone.id ? drive : null;
+			const armour = bike.armour(ridden, walker, now);
 			// A spare has no spot of its own to be drawn at before it is called up.
 			const left = ridden ?? cars?.find((c) => c.id === cyclone.id) ?? (k ? null : cyclone);
 			view.show(!!left);
@@ -351,7 +359,16 @@ export function createDriveView(
 					: { ...on, roll: on.roll + PARKED_LEAN };
 			const running = !!ridden && engineOn(ridden);
 			view.frame(
-				{ at, heading, steer: ridden?.steer ?? 0, stance, ridden: !!ridden, running, wreck },
+				{
+					at,
+					heading,
+					steer: ridden?.steer ?? 0,
+					stance,
+					ridden: !!ridden,
+					running,
+					wreck,
+					armour
+				},
 				eyeAt,
 				now
 			);
@@ -361,6 +378,13 @@ export function createDriveView(
 		meshes: [smoke.mesh, damageSmoke.mesh, ...(headlights ? [headlights.mesh] : [])],
 		ready: cycloneFiles?.catch(() => null) ?? null,
 		rides: (id) => !!bikes.find((b) => b.cyclone.id === id)?.view.rides,
+		muzzle() {
+			for (const { view } of bikes) {
+				const at = view.muzzle();
+				if (at) return at;
+			}
+			return null;
+		},
 		filled() {
 			const by = playerFocus(scene);
 			if (!by) return;
@@ -369,11 +393,11 @@ export function createDriveView(
 			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];
 			if (near?.at) near.view.fill(now);
 		},
-		frame(drive, cars, pose, at, clock = 0, faded = NONE) {
+		frame(drive, cars, pose, at, clock = 0, faded = NONE, walker = null) {
 			now = clock;
 			smokeFrame(drive, cars, pose, at, clock);
 			headlights?.frame(lit(drive, cars, pose));
-			bikeFrame(drive, cars, pose, at);
+			bikeFrame(drive, cars, pose, at, walker);
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
 			// A new run: every car back where it was parked (core/city/street puts them back).

@@ -127,6 +127,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	guardian: theirs(),
 	gun: theirs((g) => g.muzzle ?? g.from),
 	blaster: theirs((b) => b.ping?.at),
+	armour: theirs(),
 	missiles: theirs(),
 	intruderFire: worlds((f) => f.shots[0]?.from ?? f.blasts[0]),
 	foeTurns: worlds((at) => at[0]),

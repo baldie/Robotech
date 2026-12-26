@@ -49,6 +49,11 @@ export const PREVIEWS: readonly Preview[] = [
 		load: async (scene) => (await import('./shockTrooperPreview')).default(false)(scene)
 	},
 	{
+		word: 'cyclone',
+		label: 'Cyclone in armour',
+		load: async (scene) => (await import('./cyclonePreview')).default(scene)
+	},
+	{
 		word: 'enforcer',
 		label: 'Enforcer',
 		load: async (scene) => (await import('./enforcerPreview')).default(scene)

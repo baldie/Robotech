@@ -1,0 +1,374 @@
+// Fighting with the Cyclone (#2915), as the game plays it: the pilot's hands
+// through `stepRun`, in the saddle, folding it into armour and back.
+import { describe, expect, it } from 'vitest';
+import { citySim } from '../city/simCity';
+import { DRIVE, forwardSpeed, type Drive } from '../drive';
+import { ARMOUR, inArmour, standsArmoured } from '../drive/armour';
+import { cityRulesData } from '../net';
+import { buildCityRules } from '../net/cityRules';
+import { startRun } from '../net/start';
+import * as onFoot from '../onfoot';
+import { SHOULDER } from '../onfoot/camera';
+import { placePilot } from '../onfoot/placePilot';
+import { code, hands, rules as macross, start, use } from '../players/stepWorld.checks';
+import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
+import { FEEL } from './feel';
+import { scoutAt } from './scout';
+import { townOf } from './scout.checks';
+
+const SEARCH = '?biome=earth&cityseed=5';
+const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false });
+const rules = buildCityRules(data, code, {
+	sim: citySim(SEARCH, 5, { lowPower: false, graze: data.graze })
+});
+const { world } = townOf(5);
+const STILL = hands();
+const change = hands({ transform: () => true });
+const stick = (forward: number, right = 0, more: Partial<RunInput> = {}) =>
+	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right }), ...more });
+const FIRE = hands({ fire: () => true });
+const MISSILES = hands({ missile: () => true });
+
+function play(run: Run, ticks: number, input: RunInput): RunStep[] {
+	const steps: RunStep[] = [];
+	for (let t = 0; t < ticks; t++) {
+		steps.push(stepRun(steps.at(-1)?.run ?? run, input, rules));
+		if (steps.at(-1)!.run.death.mia) break;
+	}
+	return steps;
+}
+const after = (run: Run, ticks: number, input: RunInput) => play(run, ticks, input).at(-1)!.run;
+const CHANGE = Math.ceil(ARMOUR.changeMs / (1000 / 60)) + 2;
+
+/** In the saddle on the main street, facing `heading`, with nothing else about. */
+function riding(speed = 0, heading = Math.PI / 2, x = -40): Run {
+	const run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+	const left = run.cars![0]!;
+	const on = after(placePilot(run, rules, { x: left.x, y: 0, z: left.z - 0.9 }, 0), 1, use);
+	expect(on.drive?.cls).toBe('cyclone');
+	const at: Partial<Drive> = {
+		x,
+		z: 0,
+		heading,
+		vx: Math.sin(heading) * speed,
+		vz: Math.cos(heading) * speed
+	};
+	return {
+		...on,
+		drive: { ...on.drive!, ...at },
+		foot: { ...on.foot!, yaw: heading, facing: heading, pitch: 0 },
+		tank: { level: 10, max: 10 },
+		scouts: []
+	};
+}
+/** Stood up in armour there. */
+function armoured(heading = Math.PI / 2, x = -40): Run {
+	const run = after(after(riding(0, heading, x), 1, change), CHANGE, STILL);
+	expect(standsArmoured(run.drive)).toBe(true);
+	return run;
+}
+/** `run` with Scouts this far ahead of it, looking at it. */
+const facing = (run: Run, ...off: number[]): Run => ({
+	...run,
+	scouts: off.map((d, k) => ({
+		...scoutAt(world, { x: run.drive!.x + d, z: k * 4 }, -Math.PI / 2),
+		id: k + 1
+	}))
+});
+const clawed = (run: Run, more = {}) =>
+	applyHit(
+		run,
+		{ victim: { kind: 'pilot' }, damage: 1, source: { x: 0, y: 0, z: 0 }, ...more },
+		rules
+	).run;
+
+describe('the change (#2915)', () => {
+	it('folds round its rider on one press of Transform, and back on the next, over a time', () => {
+		const run = riding();
+		const first = stepRun(run, change, rules);
+		expect(first.armour?.change).toBe('up');
+		const mid = after(first.run, Math.floor(CHANGE / 2), STILL);
+		expect(inArmour(mid.drive)).toBe(true);
+		expect(standsArmoured(mid.drive)).toBe(false);
+		const up = after(mid, CHANGE, STILL);
+		expect(standsArmoured(up.drive)).toBe(true);
+		const back = play(up, 1, change).at(-1)!;
+		expect(back.armour?.change).toBe('down');
+		const down = after(back.run, CHANGE, STILL);
+		expect(inArmour(down.drive)).toBe(false);
+		// The same machine, still ridden, and it rides as before.
+		expect(down.drive?.id).toBe(run.drive!.id);
+		expect(forwardSpeed(after(down, 60, stick(1)).drive!)).toBeGreaterThan(8);
+	});
+
+	it('a hold of the button does the same as a tap', () => {
+		expect(stepRun(riding(), hands({ hold: () => true }), rules).armour?.change).toBe('up');
+	});
+
+	it('at speed, brakes first and then stands up', () => {
+		const run = after(riding(30, Math.PI / 2, -120), 1, change);
+		const early = after(run, 10, stick(1));
+		expect(early.drive!.armour!.k).toBe(0);
+		const later = after(early, 180, STILL);
+		expect(standsArmoured(later.drive)).toBe(true);
+	});
+
+	it('nobody gets off it folded round them: the Use does nothing until it is a bike', () => {
+		const run = armoured();
+		expect(driveOffer(run, rules)).toBeNull();
+		expect(after(run, 5, use).drive?.id).toBe(run.drive!.id);
+	});
+
+	it('does nothing on foot, or with an empty tank', () => {
+		const run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		expect(stepRun(run, change, rules).armour).toBeUndefined();
+		const ride = riding();
+		const dry = {
+			...ride,
+			drive: { ...ride.drive!, dry: true as const },
+			tank: { level: 0, max: 10 }
+		};
+		expect(inArmour(stepRun(dry, change, rules).run.drive)).toBe(false);
+	});
+});
+
+describe('on its feet (#2915)', () => {
+	it('walks where the stick says along the look, faster than a pilot, slower than an Invid', () => {
+		const run = armoured();
+		const on = after(run, 60, stick(1));
+		expect(on.drive!.x - run.drive!.x).toBeGreaterThan(5);
+		expect(Math.abs(on.drive!.z - run.drive!.z)).toBeLessThan(0.5);
+		expect(on.foot!.position).toEqual({ x: on.drive!.x, y: on.drive!.y, z: on.drive!.z });
+		// Sideways, still facing the way they look.
+		const side = after(run, 60, stick(0, 1));
+		expect(side.drive!.z - run.drive!.z).toBeLessThan(-4);
+		expect(side.drive!.heading).toBeCloseTo(run.drive!.heading, 1);
+	});
+
+	it('turns with the look', () => {
+		const look = hands({ foot: () => ({ ...onFoot.STAND_STILL, turn: 0.02 }) });
+		const run = after(armoured(), 50, look);
+		expect(run.foot!.yaw).toBeCloseTo(Math.PI / 2 + 1, 2);
+		expect(after(run, 30, STILL).drive!.heading).toBeCloseTo(run.foot!.yaw, 2);
+	});
+
+	it('never goes indoors, nor through a wall', () => {
+		const house = rules.foot!.world.near(0, 0, 60, 1, 2).find((b) => b.half.x > 3 && b.half.z > 3);
+		expect(house).toBeDefined();
+		const { center, half } = house!;
+		const run = armoured(0, -40);
+		const at = { ...run.drive!, x: center.x, z: center.z - half.z - 3 };
+		const foot = { ...run.foot!, position: { x: at.x, y: 0, z: at.z } };
+		const met = after({ ...run, drive: at, foot }, 240, stick(1));
+		expect(met.drive!.z).toBeLessThan(center.z - half.z);
+	});
+});
+
+describe('Protoculture (#2915)', () => {
+	it('riding sips it and armour drinks it, standing still or not', () => {
+		const spent = (run: Run) => run.tank!.level - after(run, 120, STILL).tank!.level;
+		const sip = spent(riding());
+		expect(sip).toBeGreaterThan(0);
+		expect(spent(armoured()) / sip).toBeCloseTo(ARMOUR.burn, 1);
+	});
+
+	it('run dry, the guns stop, it folds away and its rider is off it', () => {
+		const run = { ...facing(armoured(), 60), tank: { level: 0.02, max: 10 } };
+		const calm = { ...run, scouts: [] };
+		const steps = play(calm, CHANGE + 90, hands({ fire: () => true }));
+		expect(steps.some((s) => s.cells?.dry)).toBe(true);
+		const dry = steps.findIndex((s) => s.cells?.dry);
+		expect(steps.slice(dry + 1).some((s) => s.armour?.shot)).toBe(false);
+		expect(steps.at(-1)!.run.drive ?? null).toBeNull();
+		expect(steps.at(-1)!.run.foot).toBeTruthy();
+	});
+});
+
+describe('its guns (#2915)', () => {
+	it('hold Fire and it fires steadily where they look, and brings a Scout down in a few seconds', () => {
+		const run = facing(armoured(), 60);
+		// Held still, so it is the gun alone that is timed.
+		let now = run;
+		let shots = 0;
+		let t = 0;
+		for (; t < 60 * 8; t++) {
+			const step = stepRun(now, FIRE, rules);
+			if (step.armour?.shot) shots++;
+			now = step.run;
+			if (now.scouts![0]!.health.left <= 0) break;
+			now = { ...now, scouts: [{ ...now.scouts![0]!, position: run.scouts![0]!.position }] };
+		}
+		expect(now.scouts![0]!.health.left).toBeLessThanOrEqual(0);
+		expect(t / 60).toBeGreaterThan(2.5);
+		expect(t / 60).toBeLessThan(6);
+		expect(shots).toBeGreaterThan(15);
+	});
+
+	it('overheats held for good, and says so', () => {
+		const steps = play(armoured(), 60 * 10, FIRE);
+		expect(steps.some((s) => s.armour?.cue === 'overheat')).toBe(true);
+	});
+
+	it('a press sends a few missiles, which find the Scout ahead; the next waits for the reload', () => {
+		const run = facing(armoured(), 45);
+		const steps = play(run, 90, MISSILES);
+		const sent = steps.reduce((n, s) => n + (s.armour?.launched ?? 0), 0);
+		expect(sent).toBe(ARMOUR.missiles.salvo);
+		const { left, max } = steps.at(-1)!.run.scouts![0]!.health;
+		expect(max - left).toBeGreaterThan(2);
+		expect(left, 'one salvo is not enough').toBeGreaterThan(0);
+		const again = play(armoured(), 60 * 7, MISSILES);
+		expect(again.filter((s) => s.armour?.salvo).length).toBe(2);
+	});
+
+	it('takes windows and crates as well as Invid: what it fires says where it landed', () => {
+		const steps = play(armoured(0), 60, FIRE);
+		const shot = steps.find((s) => s.armour?.shot)?.armour?.shot;
+		expect(shot?.lands).toBe('world');
+	});
+
+	it('with no Scout ahead, a salvo comes down round what the reticle is on, not at its own feet', () => {
+		const up = armoured();
+		const run = { ...up, foot: { ...up.foot!, pitch: -0.12 } };
+		// Its eyes over the road, by the slope of its look.
+		const aim = 1.85 / Math.tan(0.12);
+		const first = stepRun(run, MISSILES, rules);
+		const off = [first, ...play(first.run, 120, STILL)]
+			.flatMap((s) => s.armour?.bursts ?? [])
+			.map((b) => b.at.x - run.drive!.x);
+		expect(off).toHaveLength(ARMOUR.missiles.salvo);
+		expect(Math.min(...off)).toBeGreaterThan(aim * 0.6);
+		expect(off.reduce((a, b) => a + b, 0) / off.length).toBeGreaterThan(aim * 0.85);
+	});
+
+	it('breaks the glass its rounds and missiles reach', () => {
+		const run = armoured();
+		const gone = new Set(run.broken);
+		const pane = rules.windows!.all.find((p) => p.y < 3 && !p.shop && !gone.has(p.id))!;
+		// Stood so that the middle of the view, over its shoulder, is on the glass.
+		const [ox, oz] = pane.out;
+		const yaw = Math.atan2(-ox, -oz);
+		const at = {
+			x: pane.x + ox * 6 + oz * SHOULDER.right,
+			y: 0,
+			z: pane.z + oz * 6 - ox * SHOULDER.right
+		};
+		const pitch = Math.atan2(pane.y - (ARMOUR.legs.height - 0.12 + SHOULDER.up), 6);
+		const before: Run = {
+			...run,
+			drive: { ...run.drive!, x: at.x, z: at.z, heading: yaw },
+			foot: { ...run.foot!, position: at, yaw, facing: yaw, pitch }
+		};
+		for (const hands of [FIRE, MISSILES]) {
+			const steps = play(before, 60, hands);
+			expect(steps.some((s) => s.glass)).toBe(true);
+			expect(steps.at(-1)!.run.broken).toContain(pane.id);
+		}
+	});
+
+	it('fires nothing from the saddle, nor part way through the change', () => {
+		const both = hands({ fire: () => true, missile: () => true, shoot: () => true });
+		for (const s of play(riding(), 60, both)) {
+			expect(s.armour).toBeUndefined();
+			expect(s.blaster).toBeUndefined();
+		}
+		const up = play(after(riding(), 1, change), 40, both);
+		expect(up.some((s) => s.armour?.shot || s.armour?.launched)).toBe(false);
+	});
+
+	it('is felt from further off than riding is: the loudest it ever gets', () => {
+		const off = FEEL.engine * 1.2;
+		const felt = (run: Run) => !!after(facing(run, off), 30, stick(1)).scouts![0]!.mind.felt;
+		expect(felt(riding(10))).toBe(false);
+		expect(felt(armoured())).toBe(true);
+	});
+
+	it('firing calls no more Invid than the engine does', () => {
+		const far = facing(armoured(), 60);
+		const heard = play(far, 30, FIRE);
+		expect(heard.some((s) => s.blaster?.ping)).toBe(false);
+	});
+});
+
+describe('winning and losing (#2915)', () => {
+	it('takes a few blows, each one told, no two at once, and the last ends the run', () => {
+		let run = armoured();
+		const { health } = DRIVE.classes.cyclone;
+		for (let n = 1; n < health; n++) {
+			run = clawed(run);
+			expect(run.death.mia).toBeNull();
+			expect(run.drive!.health).toBe(health - n);
+			expect(clawed(run).drive!.health, 'a second in the same moment').toBe(health - n);
+			const steps = play(run, 60, STILL);
+			run = steps.at(-1)!.run;
+		}
+		const lost = clawed(run);
+		expect(lost.death.mia).not.toBeNull();
+	});
+
+	it('in the saddle one is still enough', () => {
+		expect(clawed(riding()).death.mia).not.toBeNull();
+	});
+
+	it('a house coming down on it is no blow to shrug off', () => {
+		expect(clawed(armoured(), { building: 3 }).death.mia).not.toBeNull();
+	});
+
+	it('beats one Scout that finds it, fought well', () => {
+		let run = facing(armoured(), 45);
+		for (let t = 0; t < 60 * 12 && !run.death.mia; t++) {
+			const s = run.scouts![0]!;
+			if (s.health.left <= 0) break;
+			const { x, z } = run.foot!.position;
+			const yaw = Math.atan2(s.position.x - x, s.position.z - z);
+			const pitch = -Math.atan2(0.6, Math.hypot(s.position.x - x, s.position.z - z));
+			run = { ...run, foot: { ...run.foot!, yaw, pitch } };
+			run = stepRun(run, hands({ fire: () => true, missile: () => true }), rules).run;
+		}
+		expect(run.death.mia).toBeNull();
+		expect(run.scouts![0]!.health.left).toBeLessThanOrEqual(0);
+	});
+
+	it('is lost stood still among four', () => {
+		const end = play(facing(armoured(), 20, 22, 24, 26), 60 * 20, STILL).at(-1)!.run;
+		expect(end.death.mia).not.toBeNull();
+		expect(end.drive?.blown, 'the Cyclone goes with them').toBe(true);
+	});
+
+	it('gets away: folded and flat out, it leaves a Scout behind', () => {
+		const run = facing(armoured(-Math.PI / 2, 60), 30);
+		const away = play(after(run, 1, change), 60 * 6, stick(1, 0));
+		const end = away.at(-1)!.run;
+		expect(end.death.mia).toBeNull();
+		const gap = Math.hypot(
+			end.drive!.x - end.scouts![0]!.position.x,
+			end.drive!.z - end.scouts![0]!.position.z
+		);
+		expect(gap).toBeGreaterThan(40);
+	});
+
+	it('a cell poured in the tank mends it', () => {
+		let run = clawed(armoured());
+		run = after(after(run, 1, change), CHANGE, STILL);
+		run = after(run, 1, use);
+		expect(run.drive ?? null).toBeNull();
+		const bike = run.cars![0]!;
+		expect(bike.health).toBe(DRIVE.classes.cyclone.health - 1);
+		const held: Run = {
+			...run,
+			tank: { level: 2, max: 10 },
+			cells: { ...run.cells!, held: true }
+		};
+		const filled = stepRun(held, use, rules);
+		expect(filled.cells?.filled).toBe(true);
+		expect(filled.run.cars![0]!.health).toBe(DRIVE.classes.cyclone.health);
+	});
+});
+
+describe('everywhere else (#2915)', () => {
+	it('no car has armour: Transform in one does nothing', () => {
+		const { classes } = DRIVE;
+		expect([classes.car, classes.sedan, classes.van].some((c) => c.armour)).toBe(false);
+		expect(stepRun(start(macross), change, macross).armour).toBeUndefined();
+	});
+});

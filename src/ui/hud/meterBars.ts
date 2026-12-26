@@ -57,7 +57,8 @@ export const LOW_AT = 1 / 3;
 export function barState(bar: Bar): { lit: number; max: number; state: 'ok' | 'low' | 'empty' } {
 	const max = Math.max(0, Math.round(bar.max));
 	const lit = litTicks(bar);
-	const state = lit <= 0 ? 'empty' : lit <= max * LOW_AT ? 'low' : 'ok';
+	// A bar of nothing (the Cyclone's shield, #2915) is not an empty one.
+	const state = max === 0 ? 'ok' : lit <= 0 ? 'empty' : lit <= max * LOW_AT ? 'low' : 'ok';
 	return { lit, max, state };
 }
 

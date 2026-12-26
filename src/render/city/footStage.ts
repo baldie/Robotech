@@ -760,7 +760,17 @@ export function createFootStage(
 				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
 				walls = near;
 				const seat = carSeat?.astride !== undefined ? BIKE_CAMERA : DRIVE_CAMERA;
-				camera = driveCamera(pilot, camera, dtMs, near, seat);
+				const before = camera;
+				camera = driveCamera(pilot, before, dtMs, near, seat);
+				// In armour (#2915), the pilot's own shoulder camera at its size: what it fires is traced through that.
+				const armour = carSeat?.armour;
+				if (armour) {
+					const over = footCamera(pilot, before, dtMs, armour.legs, near);
+					camera =
+						armour.k >= 1
+							? over
+							: { ...blendViews(camera, over, smoothstep(0, 1, armour.k)), floor: over.floor };
+				}
 				bounds = null;
 			} else camera = footCamera(pilot, rideY !== null ? null : camera, dtMs, tuning, boxes);
 			const k = swing * swing * (3 - 2 * swing);

@@ -120,8 +120,16 @@ export interface MissileView {
 	 * Every frame: lay smoke behind every missile in `state` (null: none
 	 * flying), drawn `alpha` of the way from their last step to this one,
 	 * advance by `dtMs`, and redraw facing `eye`; `pixel` is radians a pixel.
+	 * `size`: against the Veritech's own, for something smaller's (the Cyclone's, #2915).
 	 */
-	frame(state: MissileState | null, alpha: number, dtMs: number, eye: Vec3, pixel: number): void;
+	frame(
+		state: MissileState | null,
+		alpha: number,
+		dtMs: number,
+		eye: Vec3,
+		pixel: number,
+		size?: number
+	): void;
 	/** A restart: nothing left in the air. */
 	reset(): void;
 }
@@ -206,6 +214,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	}));
 	/** The view's own clock, ms: the smoke ages on it. */
 	let clock = 0;
+	let scale = 1;
 
 	// Scratch, reused every frame.
 	const tip = { x: 0, y: 0, z: 0 };
@@ -284,7 +293,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 			const n = Math.hypot(across.x, across.y, across.z);
 			const age = Math.min(1, (clock - at[p]!) / MISSILE_LOOK.smokeLife);
 			const width = Math.max(
-				MISSILE_LOOK.smokeWidth * (1 + (MISSILE_LOOK.smokeSpread - 1) * Math.sqrt(age)),
+				scale * MISSILE_LOOK.smokeWidth * (1 + (MISSILE_LOOK.smokeSpread - 1) * Math.sqrt(age)),
 				distance * pixel * MISSILE_LOOK.smokeMinPixels
 			);
 			const w = n > 1e-9 ? width / n : 0;
@@ -356,8 +365,9 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	}
 
 	return {
-		frame(state, alpha, dtMs, eye, pixel) {
+		frame(state, alpha, dtMs, eye, pixel, size = 1) {
 			clock += dtMs;
+			scale = size;
 			let anyStar = false;
 			let anySmoke = false;
 			for (let i = 0; i < MISSILE_SLOTS; i++) {
@@ -376,7 +386,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 					head = drawStar(
 						i,
 						tip,
-						MISSILE_LOOK.headRadius,
+						MISSILE_LOOK.headRadius * scale,
 						(i * 5) % 12,
 						eye,
 						pixel,

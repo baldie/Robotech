@@ -460,6 +460,13 @@ body[data-foot='in'] #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop:not([h
 #drop {
 	--thumb-slot: 0;
 }
+/* On the Cyclone (#2915) Transform is the foot of the column, and in armour the guns stand on it. */
+#transform:not([hidden]) ~ #drop {
+	--thumb-slot: 1;
+}
+#fire:not([hidden]) ~ #missile:not([hidden]) ~ #drop {
+	--thumb-slot: 3;
+}
 body[data-usekey='old'] #drop {
 	--thumb-slot: 1;
 }
