@@ -2,10 +2,10 @@
 	"version": 1,
 	"areas": {
 		"boot-and-assets": {
-			"at": "2026-12-15T07:10:46.231Z",
-			"sha": "2ded75004545181cac1259e0d04eb9c6b5f8cd08",
-			"result": "0 filed, 0 dropped by verifier, 2 by gate (low-confidence notes: unreachable post-ready throw; kitView rejected-promise cache, flaky network only)",
-			"scans": 1
+			"at": "2026-12-26T07:07:25.812Z",
+			"sha": "6c3f2824555744e3bd59720a833dbe24d3d005d4",
+			"result": "4 filed (#3192, #3193, #3194, #3196), 0 dropped by verifier, 0 by gate",
+			"scans": 2
 		},
 		"run-loop": {
 			"at": "2026-12-15T12:15:12.631Z",
