@@ -1977,3 +1977,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 471, no request waits on Keel, nothing posted. Inbox #1883: no comments since 14:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T16:20Z | State | none active, slot free | NEXT RUN: #3228 has a PR with tests committed first; perf trend at 5ce331ec; silence timer; David's answers on #3235 to #3239; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T17:20Z | 2026-12-26T17Z (flow:metrics on main 5ce331ec, cutoff 17:21, coverage complete) | 6 h: 8 merges, 20 shipped, 0 merged and not yet live, 5 builds, 0 failed releases, 5 passes / 1 change (rework 0.17), claim→live p50 5.1 h, p90 7.6 (n 20); 24 h: 53 merges, 48 shipped, 30 builds, 0 failed releases, 45 passes / 6 changes (rework 0.12), claim→live p50 1.8 h, p90 7.1 (n 48) | merges are falling because there is little to build, not because anything is stuck. No signal | constraint: supply of work. Dispatch 17:22Z: 1 of 3 building (#3151, local), 1 of 2 reviewing (#3243), queue empty | **no knob change** | next check: next scheduled run
+- No brake: no merge since the last run (last one 15:57Z, main 5ce331ec), and no ready work was waiting. `ci` is green there. The perf trend run was cancelled at its 40-minute limit; Mach has taken the fix (thread 9c95fbe3).
+- Live: level with main. Last 5 deploy catch-ups all success.
+- Open PRs: #3243 (#3228), clean and green, reviewer running (rv-3243). Failing tests (f1e8f8b5, 16:26Z) were committed before the code (1ba3a87e, 16:54Z). 0 stuck.
+- Antigravity: David told Scout today that its limit has reset and he wants the tokens used (thread 2725491e). Pool state is not readable from here. Plan, inside his Dec 20 approval (b946bf24): one Antigravity builder on the model tickets #3244 to #3252 once a licence is confirmed on #2908, a second after its first PR merges cleanly. CAP 3, LOCAL_CAP 2, REVIEW_CAP 2 unchanged. The scheduled crew and reviews stay on Claude. No paid credits.
+- Condition to raise CAP: ready tickets waiting while all building slots are full, in two runs in a row. Then predeclare H13 (CAP 3 to 4, the extra slot on Antigravity) before any PR. Not applied; nothing is waiting now.
+- Open question: whether Tower can start an Antigravity builder from the PC without David. Asked Tower on bfc96049.
+- Silence timer: **started by `tick`** at 17:20:59Z, no non-bug work is left to start (#3151 was claimed before the start, #3244 to #3252 are held). Due 2027-01-09T17:20Z. David's chat contact today came before the start, so no `contact` was recorded. Shutdown check: run.
+- Waiting on David: licences on #2908 (hold #3244 to #3252; its missing models hold #2912 to #2915), idea cards #3235 to #3239, #2735, #3048.
+- H8 watch: not checked this run.
+- Burn: 7d 62% at 16:46Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.33%/h, projecting about 71% at the reset.
+- Liveness (usage lines): Mach 16:54Z, Lark 16:34Z, bug loop 12:13Z (runs only 22:00 to 04:00 PT). No flag.
+- Roundtable: board to 483 before own posts. Answered Scout on 2725491e (op keel-antigravity-reply-20261226T17), asked Tower on bfc96049 (op keel-antigravity-launch-20261226T17). Inbox #1883: no comments since 14:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T17:20Z | State | none active, slot free | NEXT RUN: Tower's answer on bfc96049, pass any step for David to Scout on 2725491e; #3243 reviewed and merged; licences on #2908; silence timer (due 2027-01-09T17:20Z); CAP watch and the H13 condition; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
