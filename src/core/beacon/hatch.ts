@@ -12,7 +12,8 @@
  *   building, no footbridge, tram beam, highway deck or gantry over it, no
  *   terrace, ramp, cut or tunnel mouth under it, not in a park, and off the
  *   hold's outermost streets. Nor does the opening, or where its doors slide
- *   to, reach the hold's walls, their closed road doors or the hull (#3134).
+ *   to, reach the hold's walls, their closed road doors or the hull (#3134),
+ *   or anything built on the street, such as a gantry's post (#3166).
  *   The same city, the same sites.
  * - **The pick** (`pickHatch`) for a beacon planted at a spot: the site
  *   nearest `at` m from it of those `min` to `max` m away on plan, well
@@ -31,7 +32,7 @@
  *   picked (core/city/street `clearHatch`): almost every site has a kerbside
  *   prop near it, so the sites keep them in and the pick clears them out. A
  *   planter is the shell's own geometry, which nothing takes away: no site
- *   has one within `clear`.
+ *   has one within `clear` or in its doors' way.
  *
  * Engine-free. The hatch and its lift are invented (Canon.md), as the beacon is.
  */
@@ -41,9 +42,10 @@ import { hullOverlaps } from '../city/hull';
 import { itemSize } from '../city/kits';
 import { PILASTER, type CityLayout, type Rect } from '../city/layout';
 import { PLANTER } from '../city/solids';
-import { mouthRects } from '../city/tunnel';
+import { mouthFootprints, mouthRects } from '../city/tunnel';
 import type { Vec3 } from '../math';
 import { localeOf } from '../world/locale';
+import { gantryBoxes, highwayBoxes, levelBoxes } from '../world/structure';
 
 export const HATCH = {
 	/** Clear street round the hatch's centre on plan (m): the Monster's half-diagonal (16.3 m) and a margin. */
@@ -130,6 +132,40 @@ export function hatchObstacles(layout: CityLayout): Rect[] {
 }
 
 /**
+ * Everything built in `layout` that stands on the street, on plan (#3166):
+ * what the hatch's doors would slide into. A beam, a deck or a storey
+ * `overhead` is none of it: the doors pass under those.
+ */
+function doorObstacles(layout: CityLayout, t: HatchTuning): Rect[] {
+	const out: Rect[] = [];
+	for (const b of layout.buildings) {
+		out.push(b.lot);
+		for (const p of b.parts) if (p.y0 < t.overhead) out.push(p);
+	}
+	for (const p of layout.props)
+		if (p.kind === 'planter') out.push(strip(p.x, p.z, p.x, p.z, PLANTER.half * p.size));
+	// The gantries' posts, the highway's pylons, the terraces, ramps, stairs and the tram's pylons.
+	for (const { box: b } of [...gantryBoxes(layout), ...highwayBoxes(layout), ...levelBoxes(layout)])
+		// None of these is turned but the highway's deck, which is overhead.
+		if (b.center.y - b.half.y < t.overhead)
+			out.push({
+				x0: b.center.x - b.half.x,
+				x1: b.center.x + b.half.x,
+				z0: b.center.z - b.half.z,
+				z1: b.center.z + b.half.z
+			});
+	if (layout.tunnel) out.push(...mouthFootprints(layout.tunnel));
+	return out;
+}
+
+/** What a hatch at (x, z) on a street along `axis` covers, its doors slid open: `across` m either side of the street's line. */
+function doorsAt(axis: 'x' | 'z', x: number, z: number, across: number, t: HatchTuning): Rect {
+	const hx = axis === 'x' ? t.long : across,
+		hz = axis === 'x' ? across : t.long;
+	return { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz };
+}
+
+/**
  * Whether a hatch at (x, z) on a street along `axis` reaches the hold's edge
  * (#3134): its footprint, `clear` m either side, or its doors slid open, half
  * its length past either end, over the walls with their pilasters, dressing
@@ -137,9 +173,7 @@ export function hatchObstacles(layout: CityLayout): Rect[] {
  * dressing on them. Never in a place with no walls.
  */
 function meetsHold(layout: CityLayout, axis: 'x' | 'z', x: number, z: number, t: HatchTuning) {
-	const hx = axis === 'x' ? t.long : t.clear,
-		hz = axis === 'x' ? t.clear : t.long;
-	const r: Rect = { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz };
+	const r = doorsAt(axis, x, z, t.clear, t);
 	if (localeOf(layout).wallBands.some((b) => rectsMeet(b, r))) return true;
 	// The hull's plateaus are dressed as the walls are, no deeper than a pilaster.
 	const d = PILASTER.depth;
@@ -154,11 +188,13 @@ const rectsMeet = (a: Rect, b: Rect) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z
 /**
  * Every hatch site in `layout`, its street at `ground`: along each grid
  * street but the hold's outermost, every `every` m, where `clear` m round it
- * on plan keeps off every obstacle (`hatchObstacles`) and it and its doors
- * keep off the hold's edge (`meetsHold`).
+ * on plan keeps off every obstacle (`hatchObstacles`), its opening and
+ * doors keep off everything built on the street (`doorObstacles`), and it and
+ * its doors keep off the hold's edge (`meetsHold`).
  */
 export function hatchSites(layout: CityLayout, ground = 0, t: HatchTuning = HATCH): HatchSite[] {
 	const obstacles = hatchObstacles(layout);
+	const built = doorObstacles(layout, t);
 	const lines = (axis: 'x' | 'z') =>
 		layout.streets
 			.filter((s) => s.axis === axis)
@@ -187,6 +223,8 @@ export function hatchSites(layout: CityLayout, ground = 0, t: HatchTuning = HATC
 			if (seen.has(key)) continue;
 			seen.add(key);
 			if (obstacles.some((r) => rectGap(r, x, z) < t.clear)) continue;
+			const doors = doorsAt(s.axis, x, z, t.wide / 2, t);
+			if (built.some((r) => rectsMeet(r, doors))) continue;
 			if (meetsHold(layout, s.axis, x, z, t)) continue;
 			// A street along x runs on +x: its yaw a quarter turn from +z.
 			out.push({ at: { x, y: ground, z }, yaw: xLine ? 0 : Math.PI / 2 });
