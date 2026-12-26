@@ -14,6 +14,7 @@
  * never rewrites one.
  */
 import { createPadMenu } from '../../core/input/menu';
+import { NAME_STORAGE_KEY } from '../../core/net/mp/worlds';
 import { NAME_MAX, nameRefusal, REFUSAL_TEXT } from '../../core/score/vulgar';
 import { createMenuFocus, type FocusTarget } from '../settings/controller';
 import { padEdit, prefillName, type NameEditAct } from './nameEdit';
@@ -25,8 +26,7 @@ export interface NameEntryView {
 	readonly ms: number;
 }
 
-/** Where the multiplayer tracer keeps its name (render/mp/tabs), and where the last name entered is kept. */
-const MP_NAME_KEY = 'robotech.mp.name';
+/** The title join window's name is `NAME_STORAGE_KEY` (core/net/mp/worlds); this is where the last name entered is kept. */
 const LAST_NAME_KEY = 'robotech.hiscore.name';
 
 function stored(key: string): string | null {
@@ -199,7 +199,7 @@ export function createNameEntry(
 		show(view: NameEntryView) {
 			score.textContent = scoreText(view.score);
 			detail.textContent = runText(view.kills, view.ms);
-			field.value = prefillName(stored(MP_NAME_KEY), stored(LAST_NAME_KEY));
+			field.value = prefillName(stored(NAME_STORAGE_KEY), stored(LAST_NAME_KEY));
 			why.textContent = '';
 			screen.hidden = false;
 			document.body.classList.add('name-entry');
