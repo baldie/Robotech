@@ -11,12 +11,15 @@ import {
 	lootRgb,
 	luma,
 	pickSharpBeam,
+	TOWN_BEAMS,
 	type LootKind,
 	type LootPoint
 } from '../../core/onfoot/loot';
+import { RADAR } from '../../core/onfoot/radar';
 import { BLOOMS } from '../bloom/looks';
 import { CITY_LOOK } from './looks';
 import { BEAM_HEIGHT, createLootBeams } from './lootBeams';
+import { TOWN_LIGHT } from './townLight';
 
 const point = (i: number, x: number): LootPoint => ({
 	id: `p${i}`,
@@ -135,5 +138,34 @@ describe('the loot beam up close (#838)', () => {
 		expect(pickSharpBeam('?beam=old')).toBe(false);
 		expect(pickSharpBeam('?beam=OLD')).toBe(false);
 		expect(pickSharpBeam('?lootbeam=off')).toBe(true);
+	});
+});
+
+describe('the loot beams in the Earth town (#3185)', () => {
+	const eye = { x: 0, y: 2, z: 0 };
+	const at = (x: number) => ({ id: `d${x}`, kind: 'protoculture', x, y: 0, z: 0 }) as const;
+
+	it('are gone by where the radar stops marking a cell, the city’s seen from the air as before', () => {
+		const drawn = (look: typeof CITY_LOOK) => {
+			const beams = createLootBeams(new Scene(new NullEngine()), look, false);
+			beams.frame([at(20), at(140), at(200), at(450)], eye);
+			return beams.drawn().map((p) => p.x);
+		};
+		expect(TOWN_BEAMS.fade[1]).toBe(RADAR.rim);
+		expect(drawn({ ...CITY_LOOK, ...TOWN_LIGHT })).toEqual([20, 140]);
+		expect(drawn(CITY_LOOK)).toEqual([20, 140, 200, 450]);
+	});
+
+	it('stand out from the peach horizon, where added light would clip to nothing', () => {
+		const sky = TOWN_LIGHT.haze;
+		const off = (rgb: readonly number[]) =>
+			Math.hypot(...rgb.map((v, i) => Math.min(1, v) - sky[i]!));
+		const amber = lootRgb('protoculture');
+		const over = (c: readonly number[], a: number) => c.map((v, i) => v * a + sky[i]! * (1 - a));
+		// The middle band, two thirds as strong as the lowest.
+		const added = beamPixel(amber, (0.85 * 2) / 3, sky, 0);
+		expect(off(over(amber, (TOWN_BEAMS.core * 2) / 3))).toBeGreaterThan(1.5 * off(added));
+		// Amber on peach is still close: the darker edge is what draws the column.
+		expect(off(over(TOWN_BEAMS.edge, (TOWN_BEAMS.rim * 2) / 3))).toBeGreaterThan(2 * off(added));
 	});
 });

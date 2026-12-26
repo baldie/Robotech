@@ -1,5 +1,4 @@
-// Loot beams (#556): a thin column of light standing on every pickup in
-// Macross City, in its kind's colour (core/onfoot/loot LOOT_LOOK, the radar's
+// Loot beams (#556): a thin column of light standing on every pickup, in its kind's colour (core/onfoot/loot LOOT_LOOK, the radar's
 // colours). David: "loot beams that are not larger than 1 story (so they don't
 // stick out of rooftops)": a beam rises from the floor its pickup lies on to
 // just under the slab above, so one indoors never pokes through the floor
@@ -17,6 +16,9 @@
 // over): never brighter than its colour or the wall, nothing to bloom, the
 // core and bands crisp. Beyond `sharp.far` its alpha is 0 and it adds c·a²,
 // the very sum the old additive blend made. `?beam=old` keeps it adding.
+//
+// Under an open sky (#3185, TOWN_BEAMS: the Earth town) added light is lost, so
+// there it covers from range too, with a darker edge, and fades out at 150 m.
 //
 // Two triangles a beam, the 32 nearest the eye: claimed from the effects'
 // slice (core/city/fxBudget, #519). Rewritten only when the pickups change or
@@ -37,6 +39,7 @@ import {
 	lootBeamTriangles,
 	lootRgb,
 	nearestLoot,
+	TOWN_BEAMS,
 	type LootPoint
 } from '../../core/onfoot/loot';
 import { WORLD_GROUP } from '../groups';
@@ -91,17 +94,25 @@ varying float vSharp;
 uniform vec3 hazeRange;
 uniform vec2 glow;
 uniform vec2 cover;
+uniform vec3 day;
+uniform vec3 edge;
+uniform vec2 fade;
 void main() {
+	// By day (TOWN_BEAMS) it covers at range too; up close it is the city's. 0 in the city.
+	float open = day.x * (1.0 - vSharp);
 	// Across: a hard core and a dimmer rim. Up: three flat bands, fading.
-	float across = abs(vUv.x * 2.0 - 1.0) < 0.34 ? 1.0 : glow.y;
+	bool core = abs(vUv.x * 2.0 - 1.0) < 0.34;
+	float across = core ? 1.0 : mix(glow.y, day.z / day.y, open);
 	float up = 1.0 - floor(vUv.y * 3.0) / 3.0;
 	float h = smoothstep(hazeRange.x, hazeRange.y, vFar) * hazeRange.z;
-	float a = across * up * glow.x * (1.0 - h);
+	float a = across * up * mix(glow.x, 1.0, open) * (1.0 - h) * (1.0 - smoothstep(fade.x, fade.y, vFar));
 	// Premultiplied over (loot.ts beamPixel): adds c·a² at range, covers up
 	// close in its colour held under the peak luma.
 	float gain = min(1.0, cover.y / max(dot(vColor, vec3(0.2126, 0.7152, 0.0722)), 1e-3));
-	float over = a * cover.x;
-	gl_FragColor = vec4(vColor * mix(a * a, gain * over, vSharp), vSharp * over);
+	float over = a * mix(cover.x, day.y, open);
+	float k = vSharp + open;
+	vec3 colour = core ? vColor : mix(vColor, edge, open);
+	gl_FragColor = vec4(colour * mix(a * a, gain * over, k), k * over);
 }`;
 
 export interface LootBeams {
@@ -135,7 +146,19 @@ export function createLootBeams(
 		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
 		{
 			attributes: ['position', 'uv', 'beamColor'],
-			uniforms: ['world', 'viewProjection', 'eye', 'size', 'sharp', 'hazeRange', 'glow', 'cover'],
+			uniforms: [
+				'world',
+				'viewProjection',
+				'eye',
+				'size',
+				'sharp',
+				'hazeRange',
+				'glow',
+				'cover',
+				'day',
+				'edge',
+				'fade'
+			],
 			needAlphaBlending: true
 		}
 	);
@@ -149,8 +172,18 @@ export function createLootBeams(
 	mat.setVector2('cover', new Vector2(cover, peak));
 	mat.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	mat.setVector2('glow', new Vector2(0.85, 0.4));
+	// An open place's sun (#3185): the Earth town. Elsewhere none of it counts.
+	const open = !!look.sun;
+	const [fadeFrom, gone] = open ? TOWN_BEAMS.fade : [1e6, 2e6];
+	mat.setVector3('day', new Vector3(open ? 1 : 0, TOWN_BEAMS.core, TOWN_BEAMS.rim));
+	mat.setVector3('edge', new Vector3(...TOWN_BEAMS.edge));
+	mat.setVector2('fade', new Vector2(fadeFrom, gone));
+	// Picked out to a step past where it has faded, so none pops in.
+	const reach = open ? gone + LOOT_BEAMS.restep : LOOT_BEAMS.reach;
 	mesh.material = mat;
 	mesh.renderingGroupId = WORLD_GROUP;
+	// After the houses' glass, which would wash out one standing before a window (glass writes no depth).
+	if (open) mesh.alphaIndex = Number.POSITIVE_INFINITY;
 	mesh.isPickable = false;
 	mesh.alwaysSelectAsActiveMesh = true;
 	mesh.doNotSyncBoundingInfo = true;
@@ -167,7 +200,7 @@ export function createLootBeams(
 	const at = new Vector3();
 
 	function lay(points: readonly LootPoint[], eye: Vec3) {
-		const near = nearestLoot(points, eye, cap, LOOT_BEAMS.reach);
+		const near = nearestLoot(points, eye, cap, reach);
 		drawn = near;
 		near.forEach((p, i) => {
 			matrices.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p.x, p.y, p.z, 1], i * 16);

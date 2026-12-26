@@ -908,10 +908,11 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 			if (now === points) return;
 			points = now;
 			// With the kinds' colours off (`?radarloot=off`), still the kinds always shown (#998).
+			// The radar finds the city's Protoculture itself; Earth's cells (#2897) are items lying about.
 			// The tape on its shelf and the stereo are the cassette's own targets; a dropped tape is loot (#1247).
 			forRadar = now.filter(
 				(p) =>
-					(p.kind !== 'protoculture' || !!p.dark) &&
+					(p.kind !== 'protoculture' || p.id.startsWith('dropped.')) &&
 					!p.id.startsWith('cassette.') &&
 					(marked || ALWAYS_SHOWN[p.kind])
 			);

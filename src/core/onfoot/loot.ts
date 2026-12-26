@@ -208,6 +208,23 @@ export const LOOT_BEAMS = {
 	}
 } as const;
 
+/**
+ * The beams in the Earth town (#3185): the city's shape and height, drawn for
+ * daylight and for a pilot on foot. Added light vanishes against a low sun's
+ * peach sky, so there a beam covers what is behind it, with a darker edge,
+ * until it is near enough to sharpen as the city's does. Taste guesses (ui),
+ * not yet seen by David.
+ */
+export const TOWN_BEAMS = {
+	/** It fades out from this far off (m) to nothing at about where the radar's rim stops marking (onfoot/radar). */
+	fade: [100, 150],
+	/** How much of what is behind its core it covers, and its edge does. */
+	core: 0.95,
+	rim: 0.75,
+	/** The edge's colour: its amber, in shade. */
+	edge: [0.62, 0.3, 0.03]
+} as const;
+
 const smoothstep = (e0: number, e1: number, x: number): number => {
 	const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
 	return t * t * (3 - 2 * t);
@@ -258,16 +275,14 @@ export interface LootPoint {
 	 * shop. It stays a target, but no beam stands on it: a beam says "pick me up".
 	 */
 	readonly inPlace?: boolean;
-	/** On the radar, with no beam over it: the Earth town's cells (#2897). */
-	readonly dark?: true;
 }
 
 /**
  * Whether a beam stands on it (#896, David: "remove loot beam for boombox -
  * the player cannot pick the boombox up, so it sends the wrong signal"):
- * every pickup, never what is used in place, nor Earth's cells (#2897).
+ * every pickup, never what is used in place.
  */
-export const takesBeam = (p: LootPoint): boolean => !p.inPlace && !p.dark;
+export const takesBeam = (p: LootPoint): boolean => !p.inPlace;
 
 /**
  * Minmei's errand as loot (#556, #690): the tape, a pickup, or the stereo it
