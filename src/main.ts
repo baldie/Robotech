@@ -5429,7 +5429,8 @@ engine.runRenderLoop(() => {
 		run.drive && pilotNow
 			? { id: run.drive.id, position: pilotNow.position, facing: pilotNow.facing }
 			: null;
-	cityNow?.drive?.frame(
+	// The ungated city: it also clears the driven cars when the page is back in space (#3192).
+	cityHere()?.drive?.frame(
 		driven,
 		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
 		mpTabs
