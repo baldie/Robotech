@@ -3,8 +3,8 @@
 // ever sees a first visit; this keeps one browser profile between visits and
 // closes the browser fully in between.
 //
-//   tsx tools/budget/returnVisit.ts --url https://…              (a live site, as it is)
-//   tsx tools/budget/returnVisit.ts [--dist dist] [--before old-dist] [--keep none|bundle|all]
+//   npm run budget:return -- --url https://…              (a live site, as it is)
+//   npm run budget:return -- [--dist dist] [--before old-dist] [--keep none|bundle|all]
 //   options: --profile pc|budget|phone  --gpu (a window on the real graphics card)
 //            --no-draw (skip the drawing itself: a software renderer's is no player's)
 //            --free (no network or CPU slowdown)  --visits 3  --json out.json  --cpu-profile name
@@ -170,6 +170,9 @@ const PAGE_SCRIPT = `((noDraw) => {
 	}, 10);
 })(__NO_DRAW__);`;
 
+/** One file taking this long was held by Chrome's emulated line, not by its size (10 MB in all). */
+const STALL_MS = 70_000;
+
 /** Total length of the union of spans, ms. */
 function union(spans: readonly (readonly number[])[]): number {
 	let end = 0;
@@ -304,6 +307,8 @@ async function visit(name: string) {
 			flyS: s(read.fly),
 			playS: s(read.play),
 			ready: read.ready,
+			// Chrome's emulated line sometimes sits on files the server sent at once: discard the visit.
+			stalled: !free && asked.some((f) => f.to - f.from > STALL_MS),
 			files: read.files.length,
 			down: down.length,
 			checked: asked.length - down.length,
@@ -320,7 +325,7 @@ async function visit(name: string) {
 		};
 		// Let the cache and the compiled-code cache reach the disk, as a player's would.
 		await page.waitForTimeout(2500);
-		return { row, down: down.map((f) => ({ path: f.path, sent: f.sent })) };
+		return { row, down: down.map((f) => ({ path: f.path, sent: f.sent, from: f.from, to: f.to })) };
 	} finally {
 		await context.close();
 	}
