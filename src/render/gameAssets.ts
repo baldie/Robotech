@@ -41,6 +41,13 @@ export const CYCLONE_MODEL = 'cyclone';
 export const CYCLONE_RIDER_MODEL = 'cyclone-rider';
 /** The Invid Scout (#3119), skinned, loaded by render/city/scoutModel on Earth only. */
 export const INVID_SCOUT_MODEL = 'invid-scout';
+/**
+ * A model nobody loads unless they pick it (#3246): Options > Experimental > Model
+ * preview (render/city/modelPreview), on Earth. The first load's budget leaves it out.
+ */
+export const PICKED_VARIANT = 'picked';
+/** The Invid Shock Trooper (#3246), skinned: render/city/shockTrooperModel. */
+export const INVID_SHOCK_TROOPER_MODEL = 'invid-shock-trooper';
 /** Lunk's truck, the shop (#3151), loaded by render/city/truckModel on Earth only. */
 export const LUNK_TRUCK_MODEL = 'lunk-truck';
 /** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */

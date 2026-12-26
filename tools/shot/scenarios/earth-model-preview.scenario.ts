@@ -1,0 +1,30 @@
+import { EARTH, type Scenario } from './common.ts';
+
+export const order = 1600;
+
+/** "Model preview" (#3246) as you stand at the start; `more` is `&previewat=<act>,<k>` and the like. */
+const show = (model: string, about: string, more = '', rest: Partial<Scenario> = {}): Scenario => ({
+	about,
+	query: `${EARTH}&preview=${model}${more}`,
+	frame: 20,
+	...rest
+});
+const trooper = 'shocktrooper';
+
+export default {
+	'preview-shock-trooper': show(trooper, 'The Shock Trooper in the Earth town (#3246)', '', {
+		hud: true
+	}),
+	'preview-shock-trooper-phone': show(
+		trooper,
+		'The Shock Trooper in the Earth town on a phone (#3246)',
+		'',
+		{ hud: true, device: 'phone' }
+	),
+	'preview-trooper': show('trooper', 'The plain Trooper, no guns, in the Earth town (#3246)'),
+	'preview-shock-trooper-six': show(
+		trooper,
+		'Six Shock Troopers, to see what a crowd costs (#3246)',
+		'&previews=6'
+	)
+} satisfies Record<string, Scenario>;

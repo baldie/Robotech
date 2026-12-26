@@ -110,11 +110,11 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *     `cyclone/slice`, `cyclone-rider/slice`, `invid-scout/slice` and `lunk-truck/slice` are `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 19,488 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 20,059 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 9,369,493 budgeted is 9,639,970 bytes (9.63 MB) actually fetched, or
- * 9,901,581 (9.90 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 9,369,493 budgeted is 9,640,541 bytes (9.64 MB) actually fetched, or
+ * 9,902,152 (9.90 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -124,7 +124,9 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  * low-power device loads one *instead of* its slice (#212), so counting both
  * would charge one ship twice. Each is far lighter than its slice. The hero's
  * `guardian` (#218) and `battloid` (#219) variants are left out the same way: each loads
- * instead of the hero's slice, never as well.
+ * instead of the hero's slice, never as well. A `picked` variant (#3246) is not in
+ * a first load at all: only a player who picks it in Options > Experimental > Model
+ * preview fetches it. One that a wave starts to use needs a `slice` and its room here.
  *
  * Every figure above is measured against the files on disk by
  * `budget.test.ts`, so it cannot rot into a wrong number quietly.

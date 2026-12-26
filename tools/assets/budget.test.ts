@@ -67,6 +67,11 @@ describe('checkBudget', () => {
 		expect(checkBudget(entries, 10_000_000)).toEqual([]);
 	});
 
+	it('ignores a picked model, which only someone who picks it fetches (#3246)', () => {
+		const entries = [entry('a', 'slice', 9_000_000), entry('b', 'picked', 2_000_000)];
+		expect(checkBudget(entries, 10_000_000)).toEqual([]);
+	});
+
 	it('says the total is slice-only, and does not count rig bytes in it', () => {
 		const entries = [entry('a', 'slice', 11_000_000), entry('a', 'rig', 5_000_000)];
 		const detail = onlyFinding(entries, 10_000_000).detail;
@@ -117,7 +122,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(19_488);
+		expect(size('public/assets/manifest.json')).toBe(20_059);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {

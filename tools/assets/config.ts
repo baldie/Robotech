@@ -12,7 +12,15 @@ import type { TransformClip } from './transform';
  * instead.
  */
 export type VariantName =
-	'slice' | 'rig' | 'lite' | 'guardian' | 'battloid' | 'guardian-lite' | 'battloid-lite';
+	| 'slice'
+	| 'rig'
+	| 'lite'
+	| 'guardian'
+	| 'battloid'
+	| 'guardian-lite'
+	| 'battloid-lite'
+	/** Loaded only by a player who picks it (#3246), so outside the first load's budget. */
+	| 'picked';
 
 export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' | 'occlusion';
 
@@ -543,6 +551,21 @@ export const MODELS: ModelConfig[] = [
 		longestAxis: 'x',
 		variants: {
 			slice: CYCLONE_SETTINGS(10_500)
+		}
+	},
+	{
+		// The Invid Shock Trooper (#3246): BrunoJavierLorenzaLE3's, a 3D printer's kit of
+		// about 2.5 million triangles put together, painted, slimmed and jointed by
+		// tools/assets/blender/shock_trooper.py. Its shell, eye, guns, the caps that go on
+		// instead of the guns, and the light in the guns' mouths are a mesh each, on one
+		// skeleton of 22 joints. 4.8 m high with its guns. Its origin is the ground
+		// under its hips, so its pivot stays.
+		id: 'invid-shock-trooper',
+		source: 'assets/source/invid-shock-trooper/trooper.glb',
+		realWorldLength: 4.8,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(16_500)
 		}
 	},
 	{

@@ -8,6 +8,26 @@ words; `--check` is the 5-frame timing check. `--list` names the moments (the
 Destroid's volley on marked pods, a building at each ruin stage, a flat's
 kitchen, the bunker stair, …); a raw query works too.
 
+## The check sheet (#3246)
+
+`npm run sheet -- <model>`: one picture of a model from eight places (front, back,
+both sides, front and back three-quarter, straight above and below), all at one
+scale with no perspective, its height, width and depth in metres, triangles and
+draws on top, a 1 m bar in each and a line a metre on the ground. No build
+needed; about 5 s. `<model>` is a "Model preview" word (`--list`), which adds
+every pose under the eight; a model id in `public/assets/manifest.json`; or a
+path to any GLB in the repo. Writes `test-results/sheet/<model>.png`; `--upload`
+prints a URL.
+
+**A new model** goes in "Model preview" (Options > Experimental) and so on the
+sheet by one file and one entry: `<name>Preview.ts` beside it
+(`src/render/city/shockTrooperPreview.ts` is the pattern: its acts, and the
+poses the sheet draws) and a line in `modelPreviews.ts`. `createJointedModel`
+(`jointedModel.ts`) runs one made by `tools/assets/blender/printed.py`, and
+`modelParts.checks.ts` fails if its pieces come apart or pass through each other.
+Bake it as `picked` until a wave uses it. Capture words: `?preview=<word>`,
+`?previewat=<act>,<k>` holds a moment, `?previews=<n>` stands a crowd.
+
 ## Shot scenarios and URL words
 
 A moment is a scenario, one file each in `tools/shot/scenarios/`
