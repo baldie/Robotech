@@ -3,5 +3,5 @@
   "started": "2026-12-26T11:51:44.827Z",
   "ended": "2026-12-26T12:38:28Z",
   "commit": "ecfd86f0",
-  "outcome": "E29: a multiplayer join made its city's views only once the player was in the world. Asked for before that: time in the world behind the black card 3.36 -> 1.46 s, longest frame in flight 76 -> 28 ms (cloud). PR #3225 open, CI running. E24's long-frame lead closed: behind the card."
+  "outcome": "E29: a multiplayer join made its city's views only once the player was in the world. Asked for before that: time in the world behind the black card 3.36 -> 1.46 s, longest frame in flight 76 -> 28 ms (cloud). PR #3225 merged. E24's long-frame lead closed: behind the card."
 }

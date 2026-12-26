@@ -49,7 +49,7 @@
 | The run's first step falls in the frame the loading card lifts and compiles its code there (#3180) → take four steps behind the black and drop them | 1 | kept (PR #3181, #3180): first frame, city `39.3 -> 19.4 ms`, Earth `32.4 -> 19.3 ms` | E28 |
 | The Invid Scouts' thinking (all of a wave plan on one tick) costs frame time | 0 | closed in Node: 12 Scouts, whole step p99 `1.1 ms`, max `2.2 ms` | E28 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
-| A join makes the city's views (depots, shops, hangar, beacon, marks, window dolls) only once the player is in the world, about 3 s behind the black card (#3221) → ask for them as the join builds its city | 2 | passes its rule, open until merged (PR #3225): in the world behind the card `3.36 -> 1.46 s`, longest frame in flight `76 -> 28 ms` | E29 |
+| A join makes the city's views (depots, shops, hangar, beacon, marks, window dolls) only once the player is in the world, about 3 s behind the black card (#3221) → ask for them as the join builds its city | 2 | kept (PR #3225, #3221): in the world behind the card `3.36 -> 1.46 s`, longest frame in flight `76 -> 28 ms` | E29 |
 
 ## Experiments
 
@@ -784,3 +784,7 @@
 - **Not measured:** any real device, Firefox, a slow network (where `firstFrames`' 3 s cap could end first).
 - **Rollback:** revert the PR.
 - **Next action:** confirm the merge. Then #2670's 176 ms street frame with a car exploding.
+
+### E29 update — kept, merged
+
+- PR #3225 merged as `a624e955` (2026-12-26T12:55:29Z); every `ci` and `visual` check green with no baseline change.
