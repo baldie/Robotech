@@ -1,9 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stepGuardian } from '../../core/guardian/guardian';
+import { gunAim } from '../../core/guardian/view';
+import { createMpClient } from '../../core/net/mp/client';
+import { createManualClock } from '../../core/net/mp/clock';
+import { createRoomHost } from '../../core/net/mp/host';
+import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
+import { WORLD_START } from '../../core/net/mp/hostedWorld';
+import { createRoom } from '../../core/net/mp/room';
+import { PLAIN_SCREEN } from '../../core/net/mp/roomSight';
+import { createRoomWorld } from '../../core/net/mp/roomWorld';
+import { createSimTransport } from '../../core/net/mp/sim';
+import { OPEN_AIR } from '../../core/net/predict.checks';
+import type { GuardianCode } from '../../core/net/rules';
+import { startRun } from '../../core/net/start';
 import { SLOW_MS, type BiomeCardView } from '../biomeCard';
 import { createJoinCover } from './joinCover';
 import { enterBehind, LOST_WORLD } from './enterWorld';
+import { openSharedWorld } from './sharedWorld';
 import { mountTitleJoin, type JoinedWorld } from './titleJoin';
 
 /** As much of an element as the title's join row and window touch. */
@@ -291,6 +306,70 @@ describe('into the world behind the cover (#2876)', () => {
 			expect(j.failed).not.toHaveBeenCalled();
 		}
 	);
+
+	it.each(['ready', 'enter'])(
+		'a join that fails after the city stands (at %s), the server still there, starts the page over (#3196)',
+		async (at) => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			const j = join();
+			await j.pass('load');
+			if (at === 'enter') await j.pass('ready');
+			j.gates.get(at)!.fail(new Error('the shared world did not answer'));
+			await j.flush();
+			expect(j.did.slice(-1)).toEqual(['reload']);
+			expect(j.did).not.toContain('down');
+			expect(j.failed).not.toHaveBeenCalled();
+		}
+	);
+});
+
+describe('a seat freed for idling while the city loads (#3196)', () => {
+	const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it('starts the page over once the world does not answer, its socket still open', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const clock = createManualClock();
+		const pipe = createSimTransport<RoomUp, RoomDown>(clock, {});
+		const world = createRoomWorld({
+			rules: OPEN_AIR,
+			start: () => startRun(OPEN_AIR, WORLD_START)
+		});
+		const host = createRoomHost(createRoom({ seed: 1, world }));
+		host.connect(pipe.server);
+		const kicked = vi.fn();
+		const client = createMpClient(pipe.client, { name: 'Rick', onKicked: kicked });
+		const ticks = setInterval(() => {
+			clock.advance(50);
+			for (let i = 0; i < 3; i++) host.tick();
+		}, 50);
+		const did: string[] = [];
+		const failed = vi.fn();
+		enterBehind(
+			{ client, link: pipe.client },
+			{ raise: () => {}, lower: () => did.push('down'), up: true },
+			{
+				// The tab left for longer than the room keeps an idle seat.
+				load: () => new Promise<void>((go) => setTimeout(go, 185_000)),
+				build: () => (did.push('build'), { rules: () => OPEN_AIR }),
+				ready: async () => {},
+				enter: async (_, city) => {
+					await openSharedWorld(client, 1, city, code, { screen: () => PLAIN_SCREEN });
+					did.push('entered');
+				},
+				drawn: async () => {},
+				reload: () => did.push('reload')
+			}
+		).catch(failed);
+		await vi.advanceTimersByTimeAsync(184_000);
+		expect(kicked).toHaveBeenCalledWith('idle');
+		await vi.advanceTimersByTimeAsync(20_000);
+		clearInterval(ticks);
+		expect(pipe.client.open).toBe(true);
+		expect(failed).not.toHaveBeenCalled();
+		expect(did).toEqual(['build', 'reload']);
+	});
 });
 
 describe('main.ts wires the cover (#2876)', () => {
