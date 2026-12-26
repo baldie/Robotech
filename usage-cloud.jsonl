@@ -487,4 +487,4 @@
 {"v":1,"at":"2026-12-26T12:51:16.182Z","session":"ebf64599-6299-520b-b0c5-3ac1f048ea0a","role":"mach-cloud","run":null,"model":"claude-opus-5-6","input":4,"output":200,"cache_write":23988,"cache_read":81827,"messages":2}
 {"v":1,"at":"2026-12-26T12:56:46.206Z","session":"13e2a0f1-a7ee-5909-ab98-9d656787464c","role":"mach-cloud","run":null,"model":"claude-opus-5-6","input":122,"output":55429,"cache_write":264654,"cache_read":12500874,"messages":61}
 {"v":1,"at":"2026-12-26T13:05:22.954Z","session":"62110734-eb86-52ab-bbfa-a8f710ad605f","role":"builder","run":null,"model":"claude-opus-5-6","input":40,"output":11081,"cache_write":110073,"cache_read":1889638,"messages":19}
-{"v":1,"at":"2026-12-26T13:16:13.171Z","session":"e9a18286-8751-5da1-be5c-d9762334b2cd","role":"builder","run":null,"model":"claude-sonnet-5-5","input":38,"output":8422,"cache_write":55835,"cache_read":1302112,"messages":20}
+{"v":1,"at":"2026-12-26T13:16:20.158Z","session":"e9a18286-8751-5da1-be5c-d9762334b2cd","role":"builder","run":null,"model":"claude-sonnet-5-5","input":44,"output":8526,"cache_write":59756,"cache_read":1463092,"messages":22}
