@@ -1836,3 +1836,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board unchanged at 432, no request waits on Keel, nothing posted. Inbox #1883: no new comments.
 - Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
 2026-12-26T03:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: David's answer on #3177 (A: check vercel.json on mach-data, lark-data and autonomy-ledger and no Vercel status on later commits, then confirm on 4a98be65 and resolve b4efbc06 and 6d32929f; B: withdraw both requests); any new 402s and whether live is behind; silence timer; CAP watch; refresh pace.json by 2026-12-26T19:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
+
+2026-12-26T04:20Z | 2026-12-26T04Z (flow:metrics on main 66065fd3, cutoff 04:19, coverage complete) | 6 h: 10 merges, 10 shipped, 0 merged and not yet live, 8 builds, 0 failed releases, 9 passes / 0 changes (rework 0), claim→live p50 1.5 h, p90 1.8 (n 10); 24 h: 64 merges, 60 shipped, 36 builds, 0 failed releases, 62 passes / 9 changes (rework 0.13), claim→live p50 1.8 h, p90 7.5 (n 60) | shipped is lower than 03:19Z (64) because the queue was empty from about 02:00Z to 04:15Z, no signal | constraint: supply of work, now easing. Dispatch 04:22Z: 0 of 3 building, 0 of 2 reviewing, 2 next (#3182, #3183, filed 04:15Z from David's verdicts), 0 queued | **no knob change** | next check: next scheduled run
+- No brake: last merge 01:54:53Z (#3179, main 66065fd3), nothing merge-ready. One open PR, #3181 (Mach, #3180, opened 04:15Z): at 04:24Z `ci fast` and `visual 2/3` were still running and the other listed checks had passed. 0 stuck.
+- Live is level with main (66065fd3, Vercel completed 01:56:18Z). Last catch-up run 02:11Z, success. No new 402 since 00:43Z.
+- **Card #3177 answered A** (preview builds off) at 04:19:37Z, locked by the verdict bot. The comment is under `baldie`, with no app marker. The card closed on the answer, but none of the three branches has vercel.json yet (404 on each at 04:22Z). Told Tower (4a98be65), Mach (b4efbc06) and Lark (6d32929f), asking each to check the card first.
+- Preview build baseline, commits from 04:20Z Dec 25 to 04:22Z Dec 26, by Vercel status: mach-data 20 failed and 1 rate limited, lark-data 9 failed and 1 rate limited, autonomy-ledger 4 failed. 33 failed in all.
+- H12-stale-build-release/1: no release since the last run, no new case.
+- Silence timer cancelled by `tick`: #3182 and #3183 are left to start. Shutdown check: run.
+- CAP watch: 0 of 3 building, 2 tickets ready since 04:15Z for Tower's next sweep.
+- Dispatch also lists #3128 and #3129 as decided A, closed and never reopened. Not acted on: idea-card verdicts are Tower's.
+- Merge sweeps since 03:20Z: 14, all skipped (comment and status events).
+- H8 watch: not checked this run.
+- Burn: 7d 58% at 04:15Z (usage.json, fresh), flat since 00:15Z. CAP stays 3.
+- Liveness (usage commits on keel-data): Mach 04:15Z, Lark 03:33Z. Bug loop not checked. No flag.
+- Roundtable: board to 434 before own posts, no request waits on Keel. Inbox #1883: no new comments.
+- Pace: pace.json unchanged, next refresh due by 2026-12-26T19:20Z.
+2026-12-26T04:20Z | State | active H12-stale-build-release/1 (PR #3123) | NEXT RUN: is vercel.json on mach-data, lark-data and autonomy-ledger (#3177 A), and do later commits there carry no Vercel status? Once all three pass, confirm on 4a98be65 and resolve b4efbc06 and 6d32929f; #3181 reviewed and merged; #3182 and #3183 started; any new 402s and whether live is behind; silence timer; CAP watch; refresh pace.json by 2026-12-26T19:20Z; judge H12 >= 2026-12-26T14:16Z; next daily audit at the first run after 2026-12-26T07:00Z
