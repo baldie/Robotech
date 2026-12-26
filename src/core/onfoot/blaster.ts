@@ -190,6 +190,20 @@ function flight(
 	return { at: end, lands: 'none' };
 }
 
+/** The round fired straight along `dir` from `hand`, `ahead` m past which the muzzle is, by no eye's line: the Cyclone's (#3270). It opens no window. */
+export function traceStraight(
+	hand: Vec3,
+	dir: Vec3,
+	ahead: number,
+	world: FootSurroundings,
+	bodies: readonly Box[],
+	t: BlasterTuning
+): BlasterShot {
+	const { at: to, ...met } = flight(hand, dir, t.range, world, bodies, []);
+	const from = add(hand, scale(dir, Math.min(ahead, length(sub(to, hand)))));
+	return { from, to, travelMs: (length(sub(to, from)) / t.speed) * 1000, ...met };
+}
+
 /**
  * The round `pilot` fires now, through `world` and its windows, `broken` ones
  * open. Its line is the middle of the shoulder camera's view (./camera), from

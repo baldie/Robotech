@@ -61,6 +61,7 @@ import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
 import { roofCar } from './roofCar';
 import { leftCrates } from '../earth/crates';
+import { leftBarricades } from '../earth/debris';
 import { leftCar, leftStreets } from '../earth/leftStreets';
 
 export interface Placement {
@@ -618,7 +619,9 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const left = leftStreets(layout, lifted);
 	// The crates by the houses (#2896): last, so nothing above moves.
 	// ...and what stands in the yard before the way in (#2905).
-	return [...left, ...leftCrates(layout, left), ...(layout.mesa?.stores ?? [])];
+	const all = [...left, ...leftCrates(layout, left), ...(layout.mesa?.stores ?? [])];
+	// ...and the barricades (#3270), clear of all of it.
+	return [...all, ...leftBarricades(layout, all)];
 }
 
 /**

@@ -20,6 +20,7 @@ const rulesFor = (more = '') => {
 	return { sim, rules: buildCityRules(dataOf(5, more), code, { sim }) };
 };
 const { sim, rules } = rulesFor();
+const bare = rulesFor('&saddlegun=off');
 const all = barricadesOf(sim);
 /** They are there to ride at: no check below passes for want of one. */
 function lying() {
@@ -32,6 +33,12 @@ const gone = (run: Run, b: readonly Placement[]) =>
 
 const stick = (forward: number, more: Partial<RunInput> = {}) =>
 	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward }), ...more });
+/** Held at `v` or more, the trigger pressed over and over. */
+const ridden = (v: number) =>
+	hands({
+		foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: v > 34 }),
+		shoot: () => true
+	});
 const SHOOT = hands({ shoot: () => true });
 const STILL = hands();
 
@@ -85,15 +92,22 @@ describe('the saddle gun (#3270)', () => {
 	});
 
 	it.each([20, 34, 50])('clears one ridden at, and goes through without a bump, at %i m/s', (v) => {
+		let rode = 0;
 		for (const b of lying()) {
-			const steps = play(before(b, 9 + v * 0.55, v), 60, stick(1, { shoot: () => true }));
-			const bumps = steps.map((s) => s.drive?.step?.bump ?? 0);
+			const off = 9 + v * 0.55;
+			// Where the town itself is open that far back: a ride with no barricade meets nothing.
+			const open = play(before(b, off, v, 0, bare.rules), 60, ridden(v), bare.rules);
+			if (open.some((s) => s.drive?.step?.bump)) continue;
+			rode++;
+			const steps = play(before(b, off, v), 60, ridden(v));
 			const through = steps.findIndex((s) => past(s.run, b) > 3);
 			expect(through, `barricade ${b[0]!.barricade!.id}`).toBeGreaterThan(0);
-			expect(Math.max(...bumps.slice(0, through))).toBe(0);
+			const way = steps.slice(0, through + 1);
+			expect(Math.max(...way.map((s) => s.drive?.step?.bump ?? 0))).toBe(0);
 			expect(forwardSpeed(steps[through]!.run.drive!)).toBeGreaterThan(v - 1);
 			expect(gone(steps[through]!.run, b)).toBe(true);
 		}
+		expect(rode).toBeGreaterThan(2);
 	});
 
 	it('is in the way until then: ridden into, it stops the Cyclone and stands', () => {
@@ -153,12 +167,14 @@ describe('the saddle gun (#3270)', () => {
 		expect(first.blaster?.ping).toBeUndefined();
 		const hit = first.run.scouts![0]!;
 		expect(hit.health).toEqual(scout.health);
-		expect(hit.alert).not.toEqual(stepRun(met, STILL, rules).run.scouts![0]!.alert);
+		// It turns to where that came from: the Cyclone, whose engine it feels as well.
+		expect(hit.alert.state).not.toBe('unaware');
+		expect(Math.hypot(hit.alert.at!.x - x, hit.alert.at!.z - z)).toBeLessThan(1);
 		for (const s of play(first.run, 240, SHOOT)) expect(s.run.scouts![0]!.health.left).toBe(6);
 	});
 
 	it('does not fire folded into armour, nor on an empty tank', () => {
-		const run = before(lying()[0]!, 25);
+		const run = before(lying()[0]!, 25, 15);
 		const up = last(play(run, 1, hands({ transform: () => true })));
 		expect(inArmour(up.drive)).toBe(true);
 		expect(stepRun(up, SHOOT, rules).blaster).toBeUndefined();
@@ -191,9 +207,8 @@ describe('the saddle gun (#3270)', () => {
 	});
 
 	it('is gone, barricades and all, with ?saddlegun=off', () => {
-		const off = rulesFor('&saddlegun=off');
-		const run = before(lying()[0]!, 25, 0, 0, off.rules);
-		expect(stepRun(run, SHOOT, off.rules).blaster).toBeUndefined();
+		const run = before(lying()[0]!, 25, 0, 0, bare.rules);
+		expect(stepRun(run, SHOOT, bare.rules).blaster).toBeUndefined();
 	});
 });
 

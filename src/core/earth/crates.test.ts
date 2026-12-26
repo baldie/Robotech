@@ -11,7 +11,8 @@ describe('crates left in the Earth town (#2896)', () => {
 	it.each([1, 5, 42, 77])('stand by some houses, in nobody’s way (seed %i)', (seed) => {
 		const layout = town(seed);
 		const all = dressCity(layout, { lowPower: false });
-		const crates = all.filter((p) => breakKindOf(p.item) === 'heap');
+		// The barricades (#3270) are debris.test's.
+		const crates = all.filter((p) => breakKindOf(p.item) === 'heap' && !p.barricade);
 		expect(crates.length).toBeGreaterThanOrEqual(5);
 		expect(crates.length).toBeLessThanOrEqual(layout.buildings.length * 2);
 		for (const c of crates) {
@@ -33,6 +34,6 @@ describe('crates left in the Earth town (#2896)', () => {
 		}
 		// The same ones on a phone: they are met, not only seen.
 		const phone = dressCity(layout, { lowPower: true });
-		expect(phone.filter((p) => breakKindOf(p.item) === 'heap')).toEqual(crates);
+		expect(phone.filter((p) => breakKindOf(p.item) === 'heap' && !p.barricade)).toEqual(crates);
 	});
 });

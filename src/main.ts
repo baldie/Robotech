@@ -3011,6 +3011,9 @@ const armourWire: ArmourWireDeps = {
 	},
 	gun: (blaster) => blasterView?.step(blaster)
 };
+/** Whether the saddle gun (#3270) has heat to show. */
+const saddleHot = (gun: NonNullable<Run['drive']>['saddle']): boolean =>
+	!!gun && (!!gun.gunLocked || gun.gun.level < gun.gun.max);
 /** The Cyclone being ridden, where its class folds into armour (#2915); and its armour's numbers. */
 const ridesArmour = () => {
 	const t = run.drive && rules.drive?.tuning.classes[run.drive.cls];
@@ -6065,7 +6068,9 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused;
-	input.setBlaster(handArmed);
+	// The Cyclone's saddle gun (#3270) is the same press.
+	const saddled = live && !!rules.drive?.code.saddled(run, rules);
+	input.setBlaster(handArmed || saddled);
 	if (rules.blaster && !blasterAsked) {
 		blasterAsked = true;
 		void import('./render/blaster.wire').then((m) => {
@@ -6075,6 +6080,7 @@ engine.runRenderLoop(() => {
 	fire.show(
 		armoured ||
 			(handArmed && thumbs) ||
+			(saddled && (isPhone() || input.device === 'touch')) ||
 			(armed &&
 				modeShows(playerMode, 'fire') &&
 				((!!rules.guardian && (!rules.guardian.space || playerMode !== 'fighter')) ||
@@ -6261,13 +6267,20 @@ engine.runRenderLoop(() => {
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	// In armour (#2915) the same sight reads its gun.
 	blasterView?.frame(
-		armoured ? { blaster: rider!.drive.armour!.gun } : run,
+		armoured
+			? { blaster: rider!.drive.armour!.gun }
+			: saddled
+				? // In the saddle (#3270) it fires ahead of the bike, not where the eye looks: only its heat shows, while it is hot.
+					run.drive!.saddle
+					? { blaster: run.drive!.saddle }
+					: {}
+				: run,
 		rules.blaster,
-		(handArmed || armoured) && reticleVisible(),
+		(handArmed || armoured || (saddled && saddleHot(run.drive!.saddle))) && reticleVisible(),
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		armoured ? (cityHere()?.drive?.muzzle() ?? null) : (footStage?.muzzle ?? null)
+		armoured ? (cityHere()?.drive?.muzzle() ?? null) : saddled ? null : (footStage?.muzzle ?? null)
 	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
@@ -7123,7 +7136,7 @@ engine.runRenderLoop(() => {
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
 		slideRoll: input.slideRolls,
-		blaster: handArmed,
+		blaster: handArmed || saddled,
 		armour: armoured,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',

@@ -34,7 +34,14 @@ export {
 } from './tram';
 export { faces, spot, USE_FACING, USE_SPOT, type Footprint } from './facing';
 export { createLifts, rideLift, type Lifts } from './lift';
-export { blasterOut, createBlaster, squareUp, stepBlaster, traceBlaster } from './blaster';
+export {
+	blasterOut,
+	createBlaster,
+	squareUp,
+	stepBlaster,
+	traceBlaster,
+	traceStraight
+} from './blaster';
 export { openWindows, paneIndex } from './openWindows';
 export { fatalFall, FALL_DEATH } from './fall';
 export { holdTrams, NO_HOLDS, tramFrame, tramState } from '../city/trams';

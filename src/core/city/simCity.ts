@@ -27,6 +27,7 @@ import type { RaidHall } from '../waves/raid';
 import { pickOcclusion } from '../world/occlusion';
 import { localeOf } from '../world/locale';
 import { brokenPanes } from '../earth/brokenPanes';
+import { pickSaddleGun } from '../earth/debris';
 import { pickFlowers } from '../earth/flowers';
 import { pickMesaStart } from '../earth/mesa';
 import { townLayout, townSpawn } from '../earth/town';
@@ -107,7 +108,7 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// The Earth town (#2889) has its own plan: none of the city's steps below lays anything in it.
 	if (pickBiome(search) === 'earth')
 		return withSwitches(
-			townLayout(seed, pickMesaStart(search) !== null, pickFlowers(search)),
+			townLayout(seed, pickMesaStart(search) !== null, pickFlowers(search), pickSaddleGun(search)),
 			search
 		);
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.

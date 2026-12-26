@@ -256,8 +256,13 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. `flowers` false: no Flower of Life in it (#3227). */
-export function townLayout(seed: number, yard = false, flowers = true): CityLayout {
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there. `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). */
+export function townLayout(
+	seed: number,
+	yard = false,
+	flowers = true,
+	barricades = true
+): CityLayout {
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const streets = streetsOf(rnd);
 	const buildings = housesOf(rnd, streets);
@@ -294,6 +299,7 @@ export function townLayout(seed: number, yard = false, flowers = true): CityLayo
 		garages,
 		trucks,
 		...(flowers ? { flowers: layFlowers({ ...town, seed, garages, trucks }) } : {}),
+		...(barricades ? { barricades: true as const } : {}),
 		mesa: layMesa(yard),
 		bridges: [],
 		signs: [],
