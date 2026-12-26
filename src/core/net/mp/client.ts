@@ -32,7 +32,7 @@ import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { NO_NAME } from './names';
 import { decodeSnap } from './snap';
 import { createTypingSender } from './typing';
-import { RECORDS_MAX, isActiveRecord, isRoomDown, toWire } from './wire';
+import { RECORDS_MAX, createHandsWatch, isRoomDown, toWire } from './wire';
 import type { Link } from './sim';
 
 /** Another seat as the page draws it. */
@@ -150,8 +150,14 @@ export interface MpClient {
 	enter(end: WorldEnd): void;
 	/** Into it again, for a new craft after MIA. */
 	reenter(): void;
-	/** One tick's hands, in a shared world. Nothing goes up between an `enter` and its answer. */
-	hands(record: WireRecord): void;
+	/**
+	 * One tick's hands, in a shared world. Nothing goes up between an `enter`
+	 * and its answer. False while the room has freed this seat for idling and
+	 * nobody has taken the controls again (#3216): the page is out of the world.
+	 */
+	hands(record: WireRecord): boolean;
+	/** The page's menu closed (#3029): a player whose seat was freed for idling wants back in. */
+	comeBack(): void;
 	/** The stick let go, after every record so far. */
 	letGo(): void;
 	/** The other players as a shared world's snapshot has them, all of them: whoever is not there is drawn no more (#3032). */
@@ -204,8 +210,18 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let token: string | null = options.token ?? null;
 	let idleWarning: number | null = null;
 	let kicked: 'idle' | 'closed' | null = null;
-	/** Freed by the room and playing again since (#3029): only then does this page ask for a new seat. */
+	/** Freed by the room and playing again since (#3029, #3216): only then does this page ask for a new seat. */
 	let back = false;
+	/** The room's own reading of these records (#3216): both must call the same ones input. */
+	const handsOn = createHandsWatch();
+	/** Hears a record: input ends the idle warning, and a freed page's stay outside. False while it is out. */
+	const heardHands = (record: WireRecord): boolean => {
+		if (handsOn(record)) {
+			idleWarning = null;
+			if (kicked) back = true;
+		}
+		return !kicked || back;
+	};
 	let doorsOpen = 0;
 	let arriveDelayMs = 0;
 	let batch: WireRecord[] = [];
@@ -464,9 +480,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			return arriveDelayMs;
 		},
 		send(record, at, cars) {
-			idleWarning = null;
-			if (kicked) back = true;
-			batch.push(toWire(record));
+			const wire = toWire(record);
+			if (!heardHands(wire)) return;
+			batch.push(wire);
 			if (at) pose = at;
 			if (cars) shared.stepped(cars);
 			if (batch.length < RECORDS_A_MESSAGE) return;
@@ -534,14 +550,16 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		reenter: enter,
 		hands(record) {
 			// With its menu open a page steps on hands off (#3029): the room's idle clock runs on, and its warning stands.
-			if (isActiveRecord(record)) idleWarning = null;
-			// Its seat freed for that, it stays out until the stick is taken again.
-			if (kicked && record.stick) back = true;
-			if (awaiting || (kicked && !back)) return;
+			if (!heardHands(record)) return false;
+			if (awaiting) return true;
 			batch.push(record);
-			if (batch.length < RECORDS_A_MESSAGE) return;
+			if (batch.length < RECORDS_A_MESSAGE) return true;
 			input(batch);
 			batch = [];
+			return true;
+		},
+		comeBack() {
+			if (kicked) back = true;
 		},
 		letGo() {
 			if (batch.length) input(batch);

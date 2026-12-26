@@ -36,7 +36,7 @@ import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
 import type { RoomWorld } from './roomWorld';
-import { clampWire, isActiveRecord, isRoomUp } from './wire';
+import { clampWire, createHandsWatch, isRoomUp } from './wire';
 
 /** What a seat's tick read: the record taken, and the presses read with it (each once). */
 export interface SeatRead {
@@ -228,6 +228,8 @@ interface Seat {
 	heard: number;
 	/** The room's tick when this seat last sent active (non-neutral) input (#2216). */
 	lastActiveTick: number;
+	/** Whether its next record is input, for the idle clock (#3216). */
+	readonly handsOn: (record: WireRecord) => boolean;
 	/** True once the 2:30 idle warning has been sent (#2216). */
 	idleWarned: boolean;
 	/** True when the page sent `suspend` (hidden tab): stick lets go and drop holds 120 s (#2216). */
@@ -598,6 +600,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					parkedDown: createParkedSender(),
 					heard: ticks,
 					lastActiveTick: ticks,
+					handsOn: createHandsWatch(),
 					idleWarned: false,
 					suspended: false,
 					droppedAt: null,
@@ -679,7 +682,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			if (message.records.length > 0) seat.suspended = false;
 			for (const record of message.records) {
 				const clamped = clampWire(record);
-				if (isActiveRecord(clamped)) {
+				if (seat.handsOn(clamped)) {
 					seat.lastActiveTick = ticks;
 					seat.idleWarned = false;
 				}
