@@ -1963,3 +1963,17 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 467 before own resolve, no request waits on Keel. Resolved ccf079a0. Inbox #1883: no comments since 2026-12-26T00:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T15:20Z | State | none active, slot free | NEXT RUN: #3227 has a PR with tests committed first; ci on main at 6c31a61a; silence timer (due 2027-01-09T15:19Z) cancels once #3228 can start; David's answers on #3235 to #3239; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T16:20Z | 2026-12-26T16Z (flow:metrics on main 5ce331ec, cutoff 16:19, coverage complete) | 6 h: 11 merges, 20 shipped, 0 merged and not yet live, 5 builds, 0 failed releases, 6 passes / 1 change (rework 0.14), claim→live p50 5.1 h, p90 7.6 (n 20); 24 h: 57 merges, 51 shipped, 34 builds, 0 failed releases, 48 passes / 6 changes (rework 0.11), claim→live p50 1.8 h, p90 5.6 (n 51) | level with 15:19Z; the long 6 h claim→live is still night work released after 14:00Z. No signal | constraint: supply of work. Dispatch 16:20Z: 1 of 3 building (#3228), 0 of 2 reviewing, queue empty | **no knob change** | next check: next scheduled run
+- No brake: 1 merge since the last run, #3242 (#3227) 15:57Z (main 5ce331ec). `ci` succeeded there; the perf trend run was still running.
+- Live: level with main. Vercel completed 5ce331ec at 15:59:04Z, release gate 51971813013 succeeded, and flow:metrics shows 0 unverified merges. Deploy catch-up is green.
+- Test-first redo worked: #3227's failing tests (a71cc690, 14:54Z) were committed before the code (056da351, 15:04Z). No second case of the 14:20Z test-first miss.
+- Open PRs: none. 0 stuck.
+- Silence timer: **cancelled by `tick`**, #3228 was claimed at 16:14Z. It will probably restart once #3228 is done, unless David answers a card. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, the Earth models (#2908, holds 5 tickets), #2735, #3048.
+- H8 watch: not checked this run.
+- Burn: 7d 62% at 16:14Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.33%/h, projecting about 72% at the reset. CAP stays 3.
+- Liveness (usage lines): Mach 15:51Z, Lark 15:33Z, bug loop 12:13Z (runs only 22:00 to 04:00 PT). No flag.
+- Roundtable: board to 471, no request waits on Keel, nothing posted. Inbox #1883: no comments since 14:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T16:20Z | State | none active, slot free | NEXT RUN: #3228 has a PR with tests committed first; perf trend at 5ce331ec; silence timer; David's answers on #3235 to #3239; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
