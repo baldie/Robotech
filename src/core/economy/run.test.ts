@@ -381,11 +381,68 @@ describe('the economy in a run (#1616)', () => {
 		expect(s.run.wallet?.beacon).toBe('held');
 		// Planted (spent), the claim goes: the next one costs again.
 		const planted = stepRun(
-			{ ...s.run, beacon: { ...s.run.beacon!, phase: 'spent' } },
+			{
+				...s.run,
+				beacon: {
+					...s.run.beacon!,
+					phase: 'spent',
+					planted: { at: { x: 0, y: 20, z: 0 }, building: 5, clock: 0 }
+				}
+			},
 			shopper([]),
 			r
 		).run;
 		expect(planted.wallet?.beacon).toBeUndefined();
+	});
+
+	describe('its shop falls while a bought beacon waits for its buyer (#3205)', () => {
+		const buy = (run: Run) => stepRun(run, shopper(['beacon']), r);
+		const idle = (run: Run) => stepRun(run, shopper([]), r).run;
+		/** Bought and gone home to its shelf unspent, the claim as the last step left it. */
+		const home = (claim: 'held' | 'owed') =>
+			between(atDesk, 24, 0, {
+				beacon: { ...createRun(r, 'chase', 150).beacon!, phase: 'shelf' },
+				wallet: { dolls: 24, levels: NO_LEVELS, beacon: claim }
+			});
+		const planted = { at: { x: 0, y: 20, z: 0 }, building: 5, clock: 0 };
+
+		it('still owes it, free at any depot', () => {
+			const fallen = idle(buildingFell(idle(home('held')), r, site.building));
+			expect(fallen.beacon?.phase).toBe('spent');
+			expect(fallen.wallet?.beacon).toBe('owed');
+			const s = buy(idle(fallen));
+			expect(s.store?.bought).toBe('beacon');
+			expect(s.run.wallet).toEqual({ dolls: 24, levels: NO_LEVELS, beacon: 'held' });
+			expect(s.run.beacon?.phase).toBe('carried');
+		});
+
+		it('owes it too when the shop falls before the buyer’s own step has seen it home', () => {
+			// Co-op: a teammate's step this tick sent it home and brought the shop down.
+			const fallen = idle(buildingFell(home('held'), r, site.building));
+			expect(fallen.wallet?.beacon).toBe('owed');
+		});
+
+		it('is owed once: planted, the next one costs again', () => {
+			const got = buy(buildingFell(home('owed'), r, site.building)).run;
+			const strike = idle({ ...got, beacon: { ...got.beacon!, phase: 'spent', planted } });
+			expect(strike.wallet?.beacon).toBeUndefined();
+			expect(buy(strike).run.wallet?.dolls).toBe(24 - ECONOMY.prices.beacon);
+		});
+
+		it('drops the claim when somebody else takes it, or plants it unseen', () => {
+			const run = home('owed');
+			const taken = idle({ ...run, beacon: { ...run.beacon!, phase: 'carried', heldBy: 'ben' } });
+			expect(taken.wallet?.beacon).toBeUndefined();
+			const used = idle({ ...run, beacon: { ...run.beacon!, phase: 'spent', planted } });
+			expect(used.wallet?.beacon).toBeUndefined();
+		});
+
+		it('drops the claim with its buyer’s death', () => {
+			const fallen = idle(buildingFell(home('owed'), r, site.building));
+			const dead = idle({ ...fallen, wallet: afterDeath(fallen.wallet!, 2) });
+			expect(dead.wallet?.beacon).toBeUndefined();
+			expect(buy(dead).run.wallet?.dolls).toBe(24 - ECONOMY.prices.beacon);
+		});
 	});
 
 	it('ends the countdown on Ready: the rumble follows on the next step', () => {

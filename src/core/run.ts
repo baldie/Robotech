@@ -4919,16 +4919,18 @@ function stocked(run: Run, rules: RunRules, item: StoreItem): Run | null {
  * The beacon a pilot bought (#1822 review 3), kept up each step: `held`
  * while it is in the hand or lying out; gone home unspent, `owed`, when the
  * next one at any depot is free; spent (planted, or taken some other way),
- * the claim goes.
+ * the claim goes. Its shop falling on it there (`buildingFell`) spends it
+ * unplanted: nobody used it, so it is owed still (#3205).
  */
 function beaconClaim(run: Run): Run {
 	const w = run.wallet;
 	const phase = run.beacon?.phase;
 	if (!w?.beacon || !phase) return run;
+	const waits = phase === 'shelf' || (phase === 'spent' && !run.beacon?.planted);
 	let claim: Wallet['beacon'] = w.beacon;
-	if (w.beacon === 'held' && phase === 'shelf') claim = 'owed';
+	if (w.beacon === 'held' && waits) claim = 'owed';
 	else if (w.beacon === 'held' && phase !== 'carried' && phase !== 'dropped') claim = undefined;
-	else if (w.beacon === 'owed' && phase !== 'shelf') claim = undefined;
+	else if (w.beacon === 'owed' && !waits) claim = undefined;
 	if (claim === w.beacon) return run;
 	const rest = { ...w };
 	delete (rest as { beacon?: unknown }).beacon;
