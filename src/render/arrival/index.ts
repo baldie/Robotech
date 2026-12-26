@@ -303,6 +303,10 @@ export function loadArrivalCity(
 		}
 		if (!on) for (const plate of plates) plate.setEnabled(false);
 		if (!on) {
+			// The depots, shops, billboards and hangar doors built on first use (#3194): not in `own`, so dropped here, built again on the next arrival.
+			city.depots.release();
+			city.cassette.release();
+			city.spacy?.release();
 			for (const r of raidHoles) r.dispose();
 			raidHoles = [];
 			cut([]);
