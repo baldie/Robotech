@@ -5,11 +5,18 @@
 // (taste: pacing, silhouettes), not yet seen by David.
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import {
-	createTrooperLegs,
+	clamp,
+	feetOf,
+	held,
+	mix,
+	pace,
+	smooth,
+	step,
 	type BodyMove,
 	type FootPlace,
-	type TrooperLegs
-} from './shockTrooperLegs';
+	type Gait
+} from './jointedMoves';
+import { createTrooperLegs, type TrooperLegs } from './shockTrooperLegs';
 import type { Side, TrooperModel } from './shockTrooperModel';
 
 type Turn = readonly [x: number, y: number, z: number];
@@ -60,14 +67,6 @@ export const actsOf = (guns: boolean): readonly TrooperAct[] =>
 	TROOPER_ACTS.filter((act) => guns || act !== 'fire');
 
 const TURN = 2 * Math.PI;
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-const clamp = (k: number) => Math.min(1, Math.max(0, k));
-const smooth = (k: number) => clamp(k) ** 2 * (3 - 2 * clamp(k));
-/** 0 until `from`, 1 after `to`, eased between. */
-const step = (k: number, from: number, to: number) => smooth((k - from) / (to - from));
-/** Up at `on`, down at `off`, each in `ease`. */
-const held = (k: number, on: number, off: number, ease: number) =>
-	step(k, on, on + ease) * (1 - step(k, off - ease, off));
 const mixed = (a: Turn, b: Turn, k: number): Turn => [
 	mix(a[0], b[0], k),
 	mix(a[1], b[1], k),
@@ -105,54 +104,6 @@ const POSE: TrooperPose = {
 	muzzles: 0
 };
 
-/** A way across the ground: how far along it at `k` (0 to 1) and how many footfalls it takes. */
-interface Gait {
-	readonly go: (k: number) => { readonly ahead: number; readonly turned: number };
-	readonly steps: number;
-	/** How much of a step a foot is in the air, and how high it goes (m). */
-	readonly air: number;
-	readonly high: number;
-}
-/**
- * The feet of something going along `gait`: each comes down where the body will be over it
- * halfway through its stand, and stays there until its next step, so it cannot slide.
- */
-export function feetOf({ go, steps, air, high }: Gait, k: number): Record<Side, FootPlace> {
-	const now = go(k);
-	const foot = (late: 0 | 1): FootPlace => {
-		// This foot's steps are every other one; each lifts at `lift(n)` and lands `air` later.
-		const lift = (n: number) => (2 * n + late + 1 - air) / (steps + 1);
-		const land = (n: number) => lift(n) + air / (steps + 1);
-		const count = Math.ceil((steps - late) / 2);
-		const mark = (n: number) =>
-			n < 0 ? go(0) : n >= count - 1 ? go(1) : go((land(n) + lift(n + 1)) / 2);
-		let n = -1;
-		while (n + 1 < count && k >= lift(n + 1)) n++;
-		const over = n < 0 ? 1 : clamp((k - lift(n)) / (land(n) - lift(n)));
-		const [from, to] = [mark(n - 1), mark(n)];
-		const e = smooth(over);
-		const at = { ahead: mix(from.ahead, to.ahead, e), turned: mix(from.turned, to.turned, e) };
-		// As the body, that has moved and turned meanwhile, has it.
-		const by = at.turned - now.turned;
-		const gone = at.ahead - now.ahead;
-		return {
-			x: gone * Math.sin(-now.turned),
-			z: gone * Math.cos(now.turned),
-			yaw: by,
-			up: high * Math.sin(Math.PI * over),
-			hang: 0.22 * Math.sin(Math.PI * over) ** 2
-		};
-	};
-	return { L: foot(0), R: foot(1) };
-}
-
-/** Easing into a walk and out of it, and flat out between. */
-const pace = (k: number, ease: number) => {
-	const v = 1 / (1 - ease);
-	if (k < ease) return (v * k * k) / (2 * ease);
-	if (k > 1 - ease) return 1 - (v * (1 - k) ** 2) / (2 * ease);
-	return v * (k - ease / 2);
-};
 /** How far it walks out and runs back, m. */
 export const FAR = 5;
 const GAITS = {

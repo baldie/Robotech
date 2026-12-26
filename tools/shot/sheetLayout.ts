@@ -85,12 +85,12 @@ export function layout(name: string, { box, poses, triangles, draws }: SheetMode
 	};
 	SIDES.forEach(([label, from], n) => put(n, HEAD, { from, middle, across }, label));
 	const below = HEAD + Math.ceil(SIDES.length / COLUMNS) * (CELL + LABEL + GAP);
-	poses.forEach(([label, act, k], n) =>
+	poses.forEach(([label, act, k, ahead = 0], n) =>
 		POSED.forEach((from, side) =>
 			put(
 				n * POSED.length + side,
 				below,
-				{ from, pose: [act, k], middle: [0, posed * 0.42, 0], across: posed },
+				{ from, pose: [act, k], middle: [0, posed * 0.42, ahead], across: posed },
 				side === 0 ? label : ''
 			)
 		)

@@ -569,6 +569,20 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Invid Enforcer (#3247): BrunoJavierLorenzaLE3's, a 3D printer's kit of about
+		// 3.9 million triangles put together, painted, slimmed and jointed by
+		// tools/assets/blender/enforcer.py. Its shell, its eye, the guns under its chin and
+		// the three rounds in its big guns' mouths are a mesh each, on one skeleton of 22
+		// joints. 9.7 m high. Its origin is the ground under its hips, so its pivot stays.
+		id: 'invid-enforcer',
+		source: 'assets/source/invid-enforcer/enforcer.glb',
+		realWorldLength: 9.7,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(26_500)
+		}
+	},
+	{
 		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
 		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
 		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:

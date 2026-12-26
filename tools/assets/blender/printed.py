@@ -1,6 +1,6 @@
 # Turning a print file into a game model (#3246): what every 3D printer's model
 # needs, whoever made it, for a script in this folder to import. A piece is a
-# pair of arrays, corners and triangles, turned outwards. shock_trooper.py uses all of it.
+# pair of arrays, corners and triangles, turned outwards. shock_trooper.py uses most of it.
 import json
 import math
 import os
@@ -174,6 +174,28 @@ def cut_free(v, f, seed, crease=25, within=None):
 				took[o] = True
 				stack.append(o)
 	return took
+
+
+def sliced(v, f, point, normal, within=None):
+	"""
+	Cut clean through on a plane: the piece, now with an edge all along the cut, and which
+	of its triangles are beyond it, the way `normal` points. `within` (a test on their
+	middles) keeps the knife off the rest.
+	"""
+	near = np.ones(len(f), bool) if within is None else within(v[f].mean(1))
+	bm = bmesh.new()
+	bm.from_mesh(mesh_of(v, f))
+	bm.faces.ensure_lookup_table()
+	faces = [bm.faces[i] for i in np.flatnonzero(near)]
+	geom = [*{x for a in faces for x in a.verts}, *{x for a in faces for x in a.edges}, *faces]
+	bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-4, plane_co=point, plane_no=normal)
+	me = bpy.data.meshes.new('cut')
+	bm.to_mesh(me)
+	bm.free()
+	v, f = tidy(*arrays(me))
+	mid = v[f].mean(1)
+	beyond = (mid - np.array(point, 'd')) @ np.array(normal, 'd') > 0
+	return v, f, beyond if within is None else beyond & within(mid)
 
 
 def rims(f):
