@@ -8118,6 +8118,9 @@ function stepBody(
 		const stepped: RunStep = {
 			run: {
 				...run,
+				// Both run down out of Fighter too (#3206): paused, they came back with it.
+				intro,
+				...(wake === undefined ? {} : { wake }),
 				...fellDead,
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
@@ -8450,13 +8453,13 @@ function looked(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | 
 
 /**
  * The wake the craft rides after this step (#267): how deep it sits behind the
- * tail of the intruder through the chase, ramped; it fades once out of the cone
- * or out of the chase.
+ * tail of the intruder through the chase, ramped; it fades once out of the cone,
+ * out of the chase or out of Fighter (#3206).
  */
 function wakeNow(run: Run, tuning: SlipstreamTuning, flown: boolean): number {
 	const { phase, intruder } = run.mission;
 	const target =
-		flown && phase === 'chase' && intruder?.visible && !run.lead
+		flown && !grounded(run.mode) && phase === 'chase' && intruder?.visible && !run.lead
 			? inWake(run.craft.position, intruder, tuning)
 			: 0;
 	return stepWake(run.wake ?? 0, target, STEP_MS, tuning);
