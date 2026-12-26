@@ -47,6 +47,8 @@ export interface LegTurns {
 const TAUT = 0.995;
 /** The heel comes up in steps this small (radians) until the leg reaches, and no further than this. */
 const PEEL = { step: 0.02, most: 1.2 } as const;
+/** The furthest a thigh turns out or in at the hip from how it stands (radians). */
+const HIP = 0.5;
 
 export interface ScoutLegs {
 	/** `side`'s turns with its foot at `foot`, flat unless told, its heel up only if the leg is too short. */
@@ -82,6 +84,8 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 	// The thigh and the link turn in one plane, this far out from the ball of the hip...
 	const beside = knee.at.x + shin.at.x;
 	// ...which stands turned out by this much. In it, each is a length and an angle of its own.
+	// It turns about the body's own upright, so the thigh's flat top stays level under the
+	// shell (#3226), and tips only past `HIP`.
 	const own = turnedBy(new Vector3(1, 0, 0), stands.thigh!);
 	const yaw = Math.atan2(-own.z, own.x);
 	const upper = Math.hypot(knee.at.y, knee.at.z);
@@ -90,13 +94,13 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 	const lowerAt = Math.atan2(shin.at.z, shin.at.y);
 	const longest = TAUT * (upper + lower);
 	const facing = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
-	const unfacing = facing.conjugate();
 
 	const hip = new Vector3();
 	const at = new Vector3();
 	const to = new Vector3();
 	const lean = new Quaternion();
-	const held = new Quaternion();
+	const held = body.turned.clone();
+	const unheld = new Quaternion();
 	const shinTo = new Quaternion();
 	const pitch = new Quaternion();
 	/** The whole foot, turned about the ankle from how it lies standing. */
@@ -104,11 +108,21 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 	/** `q` pitched `by` more about the ground's own side-to-side as that piece faces: its own x. */
 	const pitched = (q: Quaternion, by: number, out: Quaternion) =>
 		q.multiplyToRef(Quaternion.RotationYawPitchRollToRef(0, by, 0, pitch), out);
-	/** The knee as the hip sees it, in the thigh's plane turned to the front, with the heel up by `heel`. */
+	/** The knee as the hip sees it, by how the body is held, with the heel up by `heel`. */
 	const kneeFrom = (heel: number) => {
 		laid.multiplyToRef(pitched(stands.shin!, heel, shinTo), shinTo);
 		shank.rotateByQuaternionToRef(shinTo, to).addInPlace(at).subtractInPlace(hip);
-		return to.rotateByQuaternionToRef(unfacing, to);
+		return to.rotateByQuaternionToRef(held.conjugateToRef(unheld), to);
+	};
+	/** How far the thigh's plane turns out to have the knee in it. */
+	const outTo = ({ x, z }: Vector3) => {
+		const round = Math.acos(Math.min(1, beside / Math.max(1e-6, Math.hypot(x, z))));
+		const [a, b] = [round, -round].map((by) => wrap(by - Math.atan2(z, x) - yaw)) as [
+			number,
+			number
+		];
+		const by = Math.abs(a) < Math.abs(b) ? a : b;
+		return yaw + Math.min(HIP, Math.max(-HIP, by));
 	};
 	const far = (v: Vector3) => {
 		const flat = v.x * v.x + v.y * v.y - beside * beside;
@@ -117,7 +131,7 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 	// Which way the knee bends: as it does standing.
 	at.copyFrom(ankle);
 	body.at.addToRef(turnedBy(thigh.at, body.turned), hip);
-	const rest = kneeFrom(0);
+	const rest = kneeFrom(0).applyRotationQuaternion(facing.conjugate());
 	const bends = Math.sign(
 		wrap(
 			pitchOf(stands.thigh!, facing) +
@@ -166,7 +180,9 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 				break;
 			}
 			heel = near;
-			const { x, y, z } = kneeFrom(heel);
+			const knees = kneeFrom(heel);
+			const faces = Quaternion.RotationYawPitchRoll(outTo(knees), 0, 0);
+			const { x, y, z } = knees.applyRotationQuaternion(faces.conjugate());
 			const down = -Math.sqrt(Math.max(0, x * x + y * y - beside * beside));
 			const splay = Math.atan2(y, x) - Math.atan2(down, beside);
 			const span = Math.min(longest, Math.max(Math.abs(upper - lower) * 1.01, Math.hypot(down, z)));
@@ -179,7 +195,9 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 				span * Math.sin(line) - upper * Math.sin(first),
 				span * Math.cos(line) - upper * Math.cos(first)
 			);
-			const plane = facing.multiply(Quaternion.RotationYawPitchRoll(0, 0, splay));
+			const plane = held
+				.multiply(faces)
+				.multiplyInPlace(Quaternion.RotationYawPitchRoll(0, 0, splay));
 			const thighTo = pitched(plane, first - upperAt, new Quaternion());
 			const kneeTo = pitched(plane, second - lowerAt, new Quaternion());
 			return {
