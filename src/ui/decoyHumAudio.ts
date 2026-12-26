@@ -1,15 +1,7 @@
 // A cracked cell's hum (#2900): the Cyclone's own (core/audio/cycloneHum), from
 // where the cell lies, on the engine's bus. Loaded with the first one thrown.
 // One voice, the nearest's; made when it is first heard and taken down once silent.
-import {
-	HUMS,
-	STOPPED,
-	humMix,
-	looseShare,
-	stepSpool,
-	type Hum,
-	type HumName
-} from '../core/audio/cycloneHum';
+import { STOPPED, humMix, looseShare, stepSpool } from '../core/audio/cycloneHum';
 import { tramChimePan, type TramEar } from '../core/audio/tram';
 import type { Vec3 } from '../core/math';
 import { voice, type Voice } from './cycloneHumAudio';
@@ -24,11 +16,9 @@ export interface DecoyHumAudio {
 	readonly sounding: boolean;
 }
 
-export function createDecoyHumAudio(
-	engine: { bus(): { ctx: BaseAudioContext; out: AudioNode } | null },
-	name: HumName
-): DecoyHumAudio {
-	const hum: Hum = HUMS[name];
+export function createDecoyHumAudio(engine: {
+	bus(): { ctx: BaseAudioContext; out: AudioNode } | null;
+}): DecoyHumAudio {
 	let made: BaseAudioContext | null = null;
 	let last = 0;
 	let spool = STOPPED;
@@ -52,18 +42,18 @@ export function createDecoyHumAudio(
 			if (calling) {
 				const [near] = [...calling].sort((a, b) => off(a) - off(b));
 				if (near) at = near;
-				spool = stepSpool(spool, near ? 'on' : 'dying', dt, hum);
+				spool = stepSpool(spool, near ? 'on' : 'dying', dt);
 			}
 			if (spool.up <= 0 || !at) {
 				playing?.voice.stop();
 				playing = null;
 				return;
 			}
-			const mix = humMix(hum, { speed: 0, boost: 0 }, spool.up);
+			const mix = humMix({ speed: 0, boost: 0 }, spool.up);
 			if (!playing) {
 				const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
 				pan?.connect(out);
-				playing = { voice: voice(ctx, pan ?? out, hum, mix), pan };
+				playing = { voice: voice(ctx, pan ?? out, mix), pan };
 			}
 			playing.voice.set(mix, calling ? looseShare(off(at)) : 0);
 			playing.pan?.pan.setTargetAtTime(tramChimePan(at, ear), ctx.currentTime, 0.03);

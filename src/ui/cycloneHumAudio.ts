@@ -1,20 +1,18 @@
-// The Cyclone's hum (#2904): core/audio/cycloneHum's three, played with a few
+// The Cyclone's hum (#2904): core/audio/cycloneHum's, played with a few
 // oscillators on the engine's bus, so the Sound mute, the MIA hush, the tunnel
 // and the hidden-tab suspend cover them. No file is fetched. One voice while it
 // is ridden, another, very low, while somebody on foot is being noticed; each
 // is made when it is first heard and taken down once silent.
 import {
 	HUM,
-	HUMS,
+	LIVE_WIRE,
 	NOTICED_SHARE,
 	STOPPED,
 	failStart,
 	humMix,
 	stepSpool,
 	type EngineHeard,
-	type Hum,
-	type HumMix,
-	type HumName
+	type HumMix
 } from '../core/audio/cycloneHum';
 import type { EngineAudio } from './engineAudio';
 
@@ -40,7 +38,8 @@ export interface Voice {
 	stop(): void;
 }
 
-export function voice(ctx: BaseAudioContext, out: AudioNode, hum: Hum, first: HumMix): Voice {
+export function voice(ctx: BaseAudioContext, out: AudioNode, first: HumMix): Voice {
+	const hum = LIVE_WIRE;
 	const t0 = ctx.currentTime;
 	const oscillators: OscillatorNode[] = [];
 	const nodes: AudioNode[] = [];
@@ -72,18 +71,16 @@ export function voice(ctx: BaseAudioContext, out: AudioNode, hum: Hum, first: Hu
 	filter.frequency.value = first.cutoff;
 	filter.connect(beat);
 	nodes.push(filter);
-	const buzz = hum.buzz ? tone('sine', first.buzzHz) : null;
+	const buzz = tone('sine', first.buzzHz);
 	const partials = hum.partials.map((p) => {
 		const o = tone(p.wave, first.hz * p.ratio);
 		o.detune.value = p.cents ?? 0;
 		const g = gain(p.level);
 		o.connect(g);
 		g.connect(filter);
-		const bend = buzz ? gain(first.bendHz * p.ratio) : null;
-		if (buzz && bend) {
-			buzz.connect(bend);
-			bend.connect(o.frequency);
-		}
+		const bend = gain(first.bendHz * p.ratio);
+		buzz.connect(bend);
+		bend.connect(o.frequency);
 		return { o, bend, ratio: p.ratio };
 	});
 	for (const o of oscillators) o.start(t0);
@@ -94,9 +91,9 @@ export function voice(ctx: BaseAudioContext, out: AudioNode, hum: Hum, first: Hu
 			const to = (param: AudioParam, value: number) => param.setTargetAtTime(value, t, TAU);
 			for (const { o, bend, ratio } of partials) {
 				to(o.frequency, mix.hz * ratio);
-				if (bend) to(bend.gain, mix.bendHz * ratio);
+				to(bend.gain, mix.bendHz * ratio);
 			}
-			if (buzz) to(buzz.frequency, mix.buzzHz);
+			to(buzz.frequency, mix.buzzHz);
 			to(filter.frequency, mix.cutoff);
 			to(pulse.frequency, mix.pulseHz);
 			to(depth.gain, mix.pulseDepth / 2);
@@ -114,14 +111,10 @@ export function voice(ctx: BaseAudioContext, out: AudioNode, hum: Hum, first: Hu
 	};
 }
 
-export function createCycloneHumAudio(
-	engine: {
-		bus():
-			(Pick<NonNullable<ReturnType<EngineAudio['bus']>>, 'out'> & { ctx: BaseAudioContext }) | null;
-	},
-	name: HumName
-): CycloneHumAudio {
-	const hum: Hum = HUMS[name];
+export function createCycloneHumAudio(engine: {
+	bus():
+		(Pick<NonNullable<ReturnType<EngineAudio['bus']>>, 'out'> & { ctx: BaseAudioContext }) | null;
+}): CycloneHumAudio {
 	let made: BaseAudioContext | null = null;
 	let last = 0;
 	let spool = STOPPED;
@@ -147,7 +140,7 @@ export function createCycloneHumAudio(
 			const dt = Math.min(MOST_S, Math.max(0, ctx.currentTime - last));
 			last = ctx.currentTime;
 			if (heard) {
-				spool = stepSpool(spool, heard.engine.engine, dt, hum);
+				spool = stepSpool(spool, heard.engine.engine, dt);
 				if (heard.engine.engine !== 'off') ridden = heard.engine;
 				const { in: inS, out: outS } = HUM.noticeS;
 				noticed =
@@ -158,19 +151,18 @@ export function createCycloneHumAudio(
 			const hush = heard ? 1 : 0;
 			if (spool.up > 0) {
 				const mix = humMix(
-					hum,
 					spool.failing ? { speed: 0, boost: 0 } : (ridden ?? { speed: 0, boost: 0 }),
 					spool.up
 				);
-				riding ??= voice(ctx, out, hum, mix);
+				riding ??= voice(ctx, out, mix);
 				riding.set(mix, hush);
 			} else if (riding) {
 				riding.stop();
 				riding = null;
 			}
 			if (noticed > 0) {
-				const mix = humMix(hum, { speed: 0, boost: 0 }, 1);
-				watched ??= voice(ctx, out, hum, mix);
+				const mix = humMix({ speed: 0, boost: 0 }, 1);
+				watched ??= voice(ctx, out, mix);
 				watched.set(mix, hush * noticed * NOTICED_SHARE);
 			} else if (watched) {
 				watched.stop();

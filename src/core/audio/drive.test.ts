@@ -16,9 +16,7 @@ describe('the driven car heard (#810)', () => {
 		const fail = driveCues({ in: { runs: false } }, 1).cues;
 		expect(fail.map((c) => c.clip)).toEqual(['car_door_slam', 'car_ignition_fail_2']);
 		expect(driveCues({ out: true }, 0).cues.map((c) => c.clip)).toEqual(['car_door_slam']);
-		// The Cyclone (#2894) has no doors and no squeal: its engine catches, and that is all.
-		const on = driveCues({ in: { runs: true, bike: true } }, 0).cues.map((c) => c.clip);
-		expect(on).toEqual(['car_ignition_1']);
+		// The Cyclone (#2894) has no doors and no squeal.
 		expect(driveCues({ out: true, bike: true }, 0).cues).toEqual([]);
 		expect(driveCues({ step: { slide: 9, brake: 30 }, bike: true }, 0).cues).toEqual([]);
 	});
@@ -27,11 +25,17 @@ describe('the driven car heard (#810)', () => {
 		const step = { slide: 0, rev: true, died: true, bump: 12 } as const;
 		const clips = (heard: Parameters<typeof driveCues>[0]) =>
 			driveCues(heard, 0).cues.map((c) => c.clip);
-		expect(clips({ in: { runs: true, bike: true }, hum: true })).toEqual([]);
-		expect(clips({ step, bike: true, hum: true })).toEqual(['car_scrape_1']);
-		expect(driveCues({ step, bike: true, hum: true }, 0).crunch).toBe(true);
+		expect(clips({ in: { runs: true, bike: true } })).toEqual([]);
+		expect(clips({ step, bike: true })).toEqual(['car_scrape_1']);
+		expect(driveCues({ step, bike: true }, 0).crunch).toBe(true);
+		expect(clips({ in: { runs: false, bike: true } })).toEqual([]);
 		// A car keeps its own.
-		expect(clips({ in: { runs: true }, hum: true })).toEqual(['car_door_slam', 'car_ignition_1']);
+		expect(clips({ in: { runs: true } })).toEqual(['car_door_slam', 'car_ignition_1']);
+		expect(clips({ step })).toEqual([
+			'car_accelerate_1',
+			'car_engine_sputtering_1',
+			'car_scrape_1'
+		]);
 	});
 
 	it('picks every take in turn, by the step', () => {
