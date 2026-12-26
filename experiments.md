@@ -2076,3 +2076,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 513, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-25T00:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T22:20Z | State | none active, slot free | NEXT RUN: #3271 and #3272 reviewed and merged; #3248 started or Gemini ready (bfc96049); H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-26T23:20Z | 2026-12-26T23Z (flow:metrics on main 4695efb6, cutoff 23:19, coverage complete) | 6 h: 11 merges, 9 shipped, 1 merged and not yet counted live, 11 builds, 0 failed releases, 4 passes / 1 changes (rework 0.2, n 5), claim→live p50 1.3 h, p90 2.2 (n 9); 24 h: 47 merges, 39 shipped, 26 builds, 0 failed releases, 31 passes / 3 changes (rework 0.09), claim→live p50 1.9 h, p90 7.6 (n 39) | 24 h level with 22:19Z (42 shipped). No signal | constraint: building slots. Dispatch 23:20Z: 3 of 3 building (#3248 local, #3270 cloud, fixes on PR #3271), 0 of 2 reviewing, 1 of 2 PC slots used; seven PC tickets (#3244, #3249 to #3252, #3255, #3265) and #3275 wait | **no knob change** | next check: next scheduled run
+- No brake: 2 merges since the last run, #3272 (#3247) 22:34Z and #3273 (#2915) 23:15Z.
+- Live: main 4695efb6, Vercel completed 23:16:23Z, release gate succeeded. `ci` and the perf trend on main green at 05a142e7; both still running at 4695efb6 at 23:21Z, no failures so far.
+- Open PRs: #3274 (#2913), opened 23:06Z, all checks green, first in dispatch for review; #3271 (#3267), changes requested, fixed in 189d17a, now conflicts with main and was labelled `stuck` 23:21Z, with a follow-up builder already on it (fx-3271, lease to 02:17Z).
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **met once, this run** (first of two; 22:20Z had a free slot). A PC slot is open, so a fourth slot could be used now. If it holds next run, predeclare H13 (CAP 3 to 4, LOCAL_CAP stays 2) before any PR.
+- Antigravity: David asked through Scout (bfc96049 seq 16) for all its runs to go through the "Keel intermediary". Read as the shared queue and rules in the repo, not a live relay by Keel; said so and listed five setup checks for Tower on bfc96049 rev 17. Tower's launcher option, unattended permissions and test prompt: no completion posted.
+- Silence timer: `tick` had nothing to do, seven tickets can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (holds #2912), #2735.
+- H8 watch: not checked this run.
+- Burn: 7d 65% at 23:17Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.36%/h, projecting about 73% at the reset (2026-12-27T21:00Z).
+- Liveness (data branches): Mach 22:51Z, Lark 22:34Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 514 before own post; commented on bfc96049 (op keel-agy-layer-20261226T23). Inbox #1883: no comments since 21:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-26T23:20Z | State | none active, slot free | NEXT RUN: H13 condition (second reading decides); #3271 conflict and #3274 review; `ci` on main 4695efb6; Antigravity setup (bfc96049); silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
