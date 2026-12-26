@@ -302,6 +302,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The drop press on foot (#918): G (#924; V under `?usekey=old`), the pad's Y (the transform's, idle out of the machine).
 	let dropPending = false;
 	const padDropHeld = new Set<number>();
+	/** On something Transform changes (#2915, the Cyclone): the pad's Y is Transform there, not Drop. */
+	let changes = false;
 	const footKey = (code: string) =>
 		foot &&
 		([...KEYS.jump, ...KEYS.crouch, ...KEYS.fire, ...KEYS.drop] as readonly string[]).includes(
@@ -757,7 +759,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			// On foot (#918) Y drops what the pilot holds: once a press, never a transform.
 			// Held on into the machine, it stays the drop's until let go.
 			const padDrop = PAD.drop.some((index) => pad.buttons[index]?.pressed ?? false);
-			if (foot && padDrop && !padDropHeld.has(pad.index)) {
+			if (
+				foot &&
+				!changes &&
+				padDrop &&
+				!padDropHeld.has(pad.index) &&
+				!padTransformHeld.has(pad.index)
+			) {
 				if (!awaitRelease) dropPending = true;
 				padDropHeld.add(pad.index);
 			} else if (!padDrop) padDropHeld.delete(pad.index);
@@ -1270,6 +1278,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			readyPending = true;
 		},
 		/** The pilot has the hand blaster (#2896): its buttons fire it on foot. Without, they do nothing there. */
+		/** Riding what Transform folds into armour (#2915): main.ts says so each frame. */
+		setChanges(on: boolean) {
+			changes = on;
+		},
 		setBlaster(on: boolean) {
 			if (on === blaster) return;
 			blaster = on;

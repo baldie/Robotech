@@ -297,6 +297,8 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import { armourSeen, type ArmourWireDeps } from './render/armour.wire';
+import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
@@ -2993,6 +2995,27 @@ function showHits(
 		if (burst.dumb) hit('dumbfire', burst.at);
 		else if (!burst.onTarget) hit('missile', burst.at);
 }
+/** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
+const armourWire: ArmourWireDeps = {
+	change: () => engineSound.film.transform(),
+	footfall: (strength) => engineSound.film.footfall(strength, false),
+	launch: () => engineSound.missileLaunch(),
+	burst: (at, struck) => {
+		boom(at, { size: BOOM_SIZE.missile });
+		engineSound.film.missileBurst();
+		if (!struck) cityHit()?.('missile', at);
+	},
+	blow: (shake) => {
+		shieldSound.hit(1);
+		graze.jolt(shake);
+	},
+	gun: (blaster) => blasterView?.step(blaster)
+};
+/** The Cyclone being ridden, where its class folds into armour (#2915); and its armour's numbers. */
+const ridesArmour = () => {
+	const t = run.drive && rules.drive?.tuning.classes[run.drive.cls];
+	return run.drive && t?.armour ? { drive: run.drive, health: t.health, armour: t.armour } : null;
+};
 /**
  * A driven car's collisions (#1343, core/drive): a car it shoved hard sparks
  * and clangs where they met, as one rammed hard into the parked Veritech or an
@@ -4069,6 +4092,8 @@ function chipFrame(
 	const form = run.mode?.form ?? 'fighter';
 	const transformFill = pressFill(run.presses?.transform);
 	const chips = transformChips(form, !battloidButton.hidden, device, transformFill);
+	// The Cyclone's (#2915) says what it does, not where it goes: it has two forms, not three.
+	if (run.drive) chips.tap.word = 'Transform';
 	if (transformButton.textContent !== chips.tap.word) transformButton.textContent = chips.tap.word;
 	const hold = chips.hold;
 	battloidButton.classList.toggle('hold', !!hold);
@@ -5053,6 +5078,7 @@ engine.runRenderLoop(() => {
 		}
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
+		armourSeen(step.armour, armourWire);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
@@ -5494,7 +5520,12 @@ engine.runRenderLoop(() => {
 					// Tipped with the car's body as drawn (#2461, #2568): up a ramp, round a turn, down in a wreck.
 					tilt: cityNow?.drive?.stance(driven, fxClock),
 					// A Cyclone is drawn with its rider on it (#2910).
-					hidden: cityNow?.drive?.rides(driven.id) ?? false
+					hidden: cityNow?.drive?.rides(driven.id) ?? false,
+					// Folding into armour (#2915), the camera goes to its shoulder.
+					armour:
+						driven.armour && rules.drive.code.inArmour(driven)
+							? { k: driven.armour.k, legs: rules.drive.code.ARMOUR.legs }
+							: undefined
 				}
 			: null
 	);
@@ -5535,7 +5566,8 @@ engine.runRenderLoop(() => {
 		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
 		fxClock,
 		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
-		mpTabs?.fadedCars
+		mpTabs?.fadedCars,
+		pilotNow
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
@@ -5961,8 +5993,12 @@ engine.runRenderLoop(() => {
 		canShootNow(run.places);
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
+	// On the Cyclone (#2915) it folds it into armour and back.
+	const live = ended === null && down === null && !paused;
+	const rider = ridesArmour();
+	const armoured = !!rider && live && rules.drive!.code.standsArmoured(rider.drive);
 	const transformHidden =
-		!modeShows(playerMode, 'transform') ||
+		(!modeShows(playerMode, 'transform') && !(rider && live)) ||
 		(!!rules.guardian?.space &&
 			['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? ''));
 	if (guardianOffered && transformButton.hidden !== transformHidden)
@@ -6015,7 +6051,8 @@ engine.runRenderLoop(() => {
 		chips && (drive === 'in' || drive === 'dead') ? null : drive,
 		!!drive && offersBike(run, rules)
 	);
-	input.setArmed(armed, caps.input.map === 'flight');
+	input.setArmed(armed || armoured, caps.input.map === 'flight');
+	input.setChanges(!!rider);
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
 	// The hand blaster (#2896), on foot on Earth: on touch the same button, a press a shot.
@@ -6036,7 +6073,8 @@ engine.runRenderLoop(() => {
 		});
 	}
 	fire.show(
-		(handArmed && thumbs) ||
+		armoured ||
+			(handArmed && thumbs) ||
 			(armed &&
 				modeShows(playerMode, 'fire') &&
 				((!!rules.guardian && (!rules.guardian.space || playerMode !== 'fighter')) ||
@@ -6079,14 +6117,19 @@ engine.runRenderLoop(() => {
 		!paused &&
 		canShootNow(run.places);
 	contact = contactMade(contact, run);
-	missileButton.show(launchable && contact && modeShows(playerMode, 'missile'));
+	missileButton.show(armoured || (launchable && contact && modeShows(playerMode, 'missile')));
+	if (rider) missileButton.name('Missiles');
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
 	if (run.meters) missileButton.bay(run.meters.bay);
 	// Empty from the press (the salvo rippling out) until it reloads.
 	if (missiles)
 		missileButton.loaded(
-			missiles.queued > 0 || bayEmpty ? 0 : 1 - missiles.reloadMs / MISSILE.reloadMs
+			rider
+				? armourLoaded(rider.drive, rider.armour)
+				: missiles.queued > 0 || bayEmpty
+					? 0
+					: 1 - missiles.reloadMs / MISSILE.reloadMs
 		);
 	const lockState =
 		!launchable || !missiles || bayEmpty
@@ -6216,14 +6259,15 @@ engine.runRenderLoop(() => {
 		gunView.tint(t.rim, t.core);
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	// In armour (#2915) the same sight reads its gun.
 	blasterView?.frame(
-		run,
+		armoured ? { blaster: rider!.drive.armour!.gun } : run,
 		rules.blaster,
-		handArmed && reticleVisible(),
+		(handArmed || armoured) && reticleVisible(),
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		footStage?.muzzle ?? null
+		armoured ? null : (footStage?.muzzle ?? null)
 	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
@@ -6540,7 +6584,13 @@ engine.runRenderLoop(() => {
 		decoyHumFrame(seen, inCity && ended === null && !paused);
 		flowerFrame(eyeNow, seen, inCity && ended === null && !paused, fxClock);
 	}
-	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	missileView.frame(
+		run.drive?.armour?.missiles ?? run.missiles,
+		alpha,
+		frozen || paused ? 0 : fxDt,
+		eyeNow,
+		pixelAngle()
+	);
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = cityHere()?.supplies ?? null;
 	if (suppliesNow && run.supplies) supplyView = suppliesNow.view();
@@ -7052,7 +7102,10 @@ engine.runRenderLoop(() => {
 					// The gun's capacity is the pilot's (#1981): the wallet's ticks on the machine's bar.
 					podTicks(run.wallet, rules.economy)
 				)
-			: null,
+			: // The Cyclone's own, in armour (#2915).
+				rider && live && rules.drive!.code.inArmour(rider.drive)
+				? armourBars(rider.drive, rider.health, rider.armour)
+				: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
 		(ended === null && down === null && run.tank) || null
 	);

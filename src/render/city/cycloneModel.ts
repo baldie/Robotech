@@ -29,6 +29,7 @@ import { casting, castShadow } from '../shadowPolicy';
 import { CycloneBurnPlugin } from './cycloneBurn';
 import { riderHold, type JointAt } from './cycloneRider';
 import { CycloneRiderPaintPlugin } from './cycloneRiderPaint';
+import { cycloneStance, type StanceJoint, type StancePose } from './cycloneStance';
 
 /** The clip both files carry, and how long it runs (s). */
 export const CHANGE_CLIP = 'Change';
@@ -84,6 +85,8 @@ export interface CycloneModel {
 	joint(name: string): TransformNode | null;
 	/** How far through the change: 0 the motorcycle .. 1 the Battloid. */
 	change(k: number): void;
+	/** On its feet, all the way changed (cycloneStance.ts), until `change` is called again. */
+	stand(pose: StancePose): void;
 	/** The bars: -1 left .. 1 right, the front wheel with them. */
 	steer(k: number): void;
 	/** How far (m) the bike has rolled ahead. */
@@ -169,6 +172,15 @@ function jointAt(node: TransformNode): JointAt {
 	return { at: { x, y, z }, turn: { x: q.x, y: q.y, z: q.z, w: q.w } };
 }
 
+/** Every joint of both figures, each in the nearest one over it; what hangs on neither, in the model. */
+function stanceJoints(joints: ReadonlyMap<string, TransformNode>): StanceJoint[] {
+	return [...joints].map(([name, node]) => ({
+		name,
+		parent: node.parent && joints.has(node.parent.name) ? node.parent.name : null,
+		...jointAt(node)
+	}));
+}
+
 export function createCycloneModel(
 	scene: Scene,
 	from: CycloneModels,
@@ -229,6 +241,34 @@ export function createCycloneModel(
 			limbs.get(name)?.rotationQuaternion?.set(q.x, q.y, q.z, q.w);
 	};
 	grip();
+	// How it stands, from where the change's last moment leaves every joint: worked out the first time it does.
+	let stance: ReturnType<typeof cycloneStance> | undefined;
+	let stood = false;
+	// (Not the loader's own root over each, which turns the file's frame to the scene's.)
+	const joints = new Map(
+		[...bike.nodes, ...rider.nodes].filter((n) => n.name !== '__root__').map((n) => [n.name, n])
+	);
+	const put = (all: Iterable<readonly [string, JointAt]>) => {
+		for (const [name, { at, turn }] of all) {
+			const node = joints.get(name)!;
+			node.position.set(at.x, at.y, at.z);
+			(node.rotationQuaternion ??= new Quaternion()).set(turn.x, turn.y, turn.z, turn.w);
+		}
+	};
+	/** Where the change leaves every joint: put back as it starts to fold, for the clip moves only some of them. */
+	let folded: readonly (readonly [string, JointAt])[] = [];
+	const stand = (pose: StancePose) => {
+		if (stance === undefined) {
+			clips.forEach((clip) => scrub(clip, 1));
+			const all = stanceJoints(joints);
+			folded = all.map((j) => [j.name, j]);
+			stance = cycloneStance(all);
+			if (!stance) console.warn('Cyclone: the model has no legs to stand on');
+		}
+		changed = 1;
+		stood = true;
+		if (stance) put(stance.at(pose));
+	};
 	return {
 		root,
 		meshes: [...bike.meshes, ...rider.meshes],
@@ -239,9 +279,12 @@ export function createCycloneModel(
 		joint,
 		change(k) {
 			changed = k;
+			if (stood) put(folded);
+			stood = false;
 			clips.forEach((clip) => scrub(clip, k));
 			grip();
 		},
+		stand,
 		// The file's left is +x: a turn to the right is a negative one about up.
 		steer(k) {
 			bars(-k * LOCK);

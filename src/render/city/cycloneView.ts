@@ -15,6 +15,7 @@ import type { CarTilt } from '../../core/drive';
 import { multiply, type Vec3 } from '../../core/math';
 import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
+import type { ArmourLook } from './cycloneArmour';
 import { fitCyclone } from './cycloneFittings';
 import { createCycloneModel, type CycloneModels } from './cycloneModel';
 import { coarseCaster } from './cycloneShadow';
@@ -48,6 +49,8 @@ export interface CyclonePose {
 	readonly running?: boolean;
 	/** What is left of one that blew (#2902). */
 	readonly wreck?: boolean;
+	/** Folded round its rider, or on the way there or back (#2915). Null or absent: a motorcycle. */
+	readonly armour?: ArmourLook | null;
 }
 
 /** What a body is told each frame. */
@@ -61,6 +64,7 @@ export interface BodyPose {
 	readonly wreck: boolean;
 	/** Seconds since a cell was put to its tank; NaN for none. */
 	readonly filled: number;
+	readonly armour: ArmourLook | null;
 }
 
 /** What stands on the view's root: the model, or its stand-in. */
@@ -91,7 +95,7 @@ export interface CycloneView {
 /** Further than this (m) in a frame is no ride but a jump (a new run): the wheels do not turn for it. */
 const JUMP = 5;
 /** The ball round it and its rider (m): its middle over the road, and its reach. */
-const BALL = { up: 0.8, radius: 1.55 } as const;
+const BALL = { up: 0.8, armoured: 1.05, radius: 1.55 } as const;
 
 /** The real Cyclone on `root`, which stands at the origin. */
 function realBody(scene: Scene, from: CycloneModels, root: TransformNode): CycloneBody {
@@ -113,6 +117,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	let seated = false;
 	let pose = 0;
 	let mine = false;
+	let changed = 0;
 	const wreck = (on: boolean) => {
 		burnt = on;
 		model.burn(on ? 1 : 0);
@@ -128,7 +133,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		meshes: [...model.meshes, ...fittings.meshes, coarse],
 		fallen: WRECK.fallen,
 		rides: true,
-		frame({ at, steer, rolled, ridden, running, wreck: blown, filled }) {
+		frame({ at, steer, rolled, ridden, running, wreck: blown, filled, armour }) {
 			if (blown !== burnt) {
 				wreck(blown);
 				pose++;
@@ -138,14 +143,23 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				model.seat((seated = on));
 				pose++;
 			}
-			const bars = blown ? WRECK.steer : steer;
+			const k = armour?.k ?? 0;
+			const bars = blown ? WRECK.steer : k > 0 ? 0 : steer;
 			if (Math.abs(bars - turned) > 1e-4) {
 				model.steer((turned = bars));
 				pose++;
 			}
-			model.roll(rolled);
+			if (armour?.stance) model.stand(armour.stance);
+			else {
+				if (k !== changed || k > 0) model.change(k);
+				model.roll(rolled);
+			}
+			if (k > 0 || changed > 0) pose++;
+			changed = k;
 			fittings.stand(!ridden && !blown);
 			fittings.lights(running && !blown);
+			// Its lamps go with their parts; the light round them stays where a motorcycle's are.
+			fittings.halo(k === 0);
 			if (!blown) fittings.fill(filled);
 			// The fine shadow (#2766): ridden, or with its pilot on foot near by; the coarse one else.
 			const near = pilotCaster(scene);
@@ -154,7 +168,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				setCarCaster(scene, {
 					meshes: casters,
 					x: at.x,
-					y: at.y + BALL.up,
+					y: at.y + (k > 0 ? BALL.armoured : BALL.up),
 					z: at.z,
 					radius: BALL.radius,
 					bike: { pose, coarse: [coarse] }
@@ -213,7 +227,7 @@ export function createCycloneView(
 			filledAt = clock;
 		},
 		frame(
-			{ at, heading, steer, stance, ridden = false, running = false, wreck = false },
+			{ at, heading, steer, stance, ridden = false, running = false, wreck = false, armour = null },
 			eye,
 			clock
 		) {
@@ -236,9 +250,9 @@ export function createCycloneView(
 				? (at.x - last.x) * Math.sin(heading) + (at.z - last.z) * Math.cos(heading)
 				: 0;
 			last = { x: at.x, y: at.y, z: at.z };
-			if (Math.abs(run) < JUMP) rolled += run;
+			if (Math.abs(run) < JUMP && !armour?.stance) rolled += run;
 			const filled = (clock - filledAt) / 1000;
-			body?.frame({ at, steer, rolled, ridden, running, wreck, filled }, eye);
+			body?.frame({ at, steer, rolled, ridden, running, wreck, filled, armour }, eye);
 		},
 		dispose() {
 			disposed = true;

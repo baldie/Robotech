@@ -475,6 +475,28 @@ export function controlRows(
 			pad: padOf('shoot'),
 			touch: 'Fire button'
 		});
+	// The Cyclone's armour (#2915), where the blaster is: on Earth.
+	if (blaster)
+		onFoot.push(
+			{
+				action: 'On the Cyclone: into armour and back',
+				keys: keyOf('transform'),
+				pad: padOf('transform'),
+				touch: 'Transform button'
+			},
+			{
+				action: 'In armour: gun',
+				keys: `Hold click · ${keyOf('fire')}`,
+				pad: `Hold ${padOf('fire')}`,
+				touch: 'Hold the Fire button'
+			},
+			{
+				action: 'In armour: missiles',
+				keys: `Right click · ${keyOf('missile')}`,
+				pad: padOf('missile'),
+				touch: 'Missiles button'
+			}
+		);
 	return [
 		{
 			// In the fighter (#908: A/D); Guardian and Battloid have their own rows (#657).
