@@ -5341,7 +5341,13 @@ engine.runRenderLoop(() => {
 		camera = heldView(camera, breach, holdAt, now);
 	}
 	// On foot (#222): the pilot, drawn between steps, and the shoulder camera.
-	const cityNow = pageCity({ boot: city, arrival: arrivalCity?.city ?? null, joined: joinedCity });
+	// Not the arrival's city once Restart pass is back in space (#3192).
+	const cityNow = pageCity({
+		boot: city,
+		arrival: arrivalCity?.city ?? null,
+		joined: joinedCity,
+		arrived: rules !== spaceRules || !!run.arrival
+	});
 	// What the player is (#971 S5): one mode, one row of MODE_CAPS, for every system below.
 	const playerMode = playerModeOf(run);
 	const caps = MODE_CAPS[playerMode];
