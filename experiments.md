@@ -46,6 +46,8 @@
 | Trend draws `324 -> 329` at `6de29d42` is a culling leak | 0 | closed, by its own count and not bisected: wings sweep on boost became standard (#3106), which states 6 draws a frame | E26 |
 | Trend draws `315 -> 324` at `90211643` is a culling leak | 0 | closed: nozzle steering on by default (#3074) keeps four nozzles out of the merged craft, +10 / +7 draws on alternate frames | E25 |
 | A house's furniture is planned, fitted and meshed in the first frame after its walls (#3162) → plan and make it in slices inside the insides' budget, before the inside shows | 1 | kept (PR #3165, #3162): longest frame at three houses `21.9/21.2/23.4 -> 19.3/12.9/11.4 ms`, furniture 1 to 11 frames later | E27 |
+| The run's first step falls in the frame the loading card lifts and compiles its code there (#3180) → take four steps behind the black and drop them | 1 | passes its rule (PR #3181 open): first frame, city `39.3 -> 19.4 ms`, Earth `32.4 -> 19.3 ms` | E28 |
+| The Invid Scouts' thinking (all of a wave plan on one tick) costs frame time | 0 | closed in Node: 12 Scouts, whole step p99 `1.1 ms`, max `2.2 ms` | E28 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 
 ## Experiments
@@ -730,3 +732,26 @@
 - PR #3165 merged as `04d52857` (2026-12-25T22:52:33Z); every `ci` and `visual` check green with no baseline change, full `ci:fast` green locally, independent review passed.
 - **Review follow-up, debugging only, no known trigger:** `prepare()` in `officeView.ts` swallows a planning error, and a shop plan that threw stays in `begun` (`shopFit.ts`), so `shopFitOf` then returns `undefined` and the guard logs an unrelated TypeError. Fix: log in the catch, drop the plan when it throws. `makeNext` (`kitView.ts`) also takes an item off its list before making it.
 - **Watch:** a building's whole inside now waits for up to three floors of planning. If David notices empty or painted windows as he rides, plan only the eye's floor before it shows.
+
+### Trend note, 2026-12-26
+
+- Reviewed through `66065fd3`: draws 329, meshes 186, flat. `p95Ms` flagged there (4.5 s), after 3.1, 3.4 and 3.1 s unflagged. The runs fall into two levels, about 3.1 to 3.4 s and 4.35 to 4.5 s, with equal counts: the runner, as in E16. The two-in-a-row note from the last run is closed; nothing re-run.
+
+### E28 — The run's first steps, taken behind the loading card
+
+- **Status:** passes its rule, Earth only just; kept once its PR merges
+- **Commit:** before `66065fd3`, after branch `issue-3180` · **PR:** #3181 · **Ticket:** #3180
+- **Device / profile:** cloud headless Chromium, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped
+- **Scenario:** `harness/streetRun.ts`, `&biomecard=on`: `BIOME=city PLAN=still:125`, `BIOME=earth PLAN=ride:150:+KeyW` with `&shotdrive=whole`; before and after side by side
+- **Prior attempts:** never tried.
+- **Corrects E26:** its update said the long frame at 2 s was the Scouts appearing, not the first step. It is the first step: the card holds the run until it opens (`card=open` the frame before), so still frames did not move it. With `?scout=off` it is still there (29 ms), and at the same frame from another start.
+- **Cause:** cold code. 19 to 28 functions first seen in the profile in that frame, 1 to 9 in its neighbours; no single hot function. City: 24.5 of 40 ms in the step; Earth 14.7 of 27.
+- **Rule, set in #3180 before measuring:** median first frame at least 40% shorter in both; no other of the next 100 longer beyond the spread; card at most 100 ms longer; a rehearsed run identical to one never rehearsed.
+- **Before / after, first frame:** city, 6 loads, `34.6/40.9/41.9/39.3/33.7/39.2 -> 25.2/18.9/19.9/20.3/16.8/17.1` (median `39.3 -> 19.4`); Earth, 3 loads, `32.4/30.6/34.1 -> 20.5/19.0/19.3` (`32.4 -> 19.3`, -40.4%).
+- **Longest of the next frames:** city `17.4-25.7 -> 12.5-27.4`, Earth `13.1-25.6 -> 14.2-19.1`, overlapping. City went from 3 to 6 loads because of the 27.4: drawing, not the step.
+- **Card wait, median:** city `13749 -> 13805`, Earth `5733 -> 5828 ms`.
+- **Visual evidence:** last picture of each load byte-identical, card on, but one city load whose card opened 4 frames sooner.
+- **Scouts priced on the way:** `harness/scoutBench.ts` (Node, `stepRun`, 20 s riding): 1, 5, 9, 12 Scouts give step p99 0.36, 0.70, 0.80, 1.11 ms. They do all plan on the same tick, but 12 ways cost 1.2 ms. Not worth staggering.
+- **Not measured:** any real device; a shared world's join, left out of the change.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge. What is left in that frame is drawing. Then the join's first 5 s.

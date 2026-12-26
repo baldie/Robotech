@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261225T2151Z",
-  "started": "2026-12-25T21:51:39.413Z",
-  "ended": "2026-12-25T22:12:14Z",
-  "commit": "3975f13a",
-  "outcome": "E27: a house's furniture is planned and made in slices before its inside shows. Longest frame at three houses on the Cyclone ride 21.9/21.2/23.4 -> 19.3/12.9/11.4 ms, pixels identical. PR #3165 merged. E26 kept (#3138 merged)."
+  "run": "mach-20261226T0351Z",
+  "started": "2026-12-26T03:51:31.602Z",
+  "ended": "2026-12-26T04:15:15Z",
+  "commit": "66065fd3",
+  "outcome": "E28: the run's first step compiled in the frame the loading card lifts; four steps now run behind the black and are dropped. First frame, city 39.3 -> 19.4 ms, Earth 32.4 -> 19.3 ms, cloud phone profile. PR #3181 open. Corrects E26 (not the Scouts). Scouts' thinking priced: cheap."
 }
