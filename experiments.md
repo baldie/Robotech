@@ -46,7 +46,7 @@
 | Trend draws `324 -> 329` at `6de29d42` is a culling leak | 0 | closed, by its own count and not bisected: wings sweep on boost became standard (#3106), which states 6 draws a frame | E26 |
 | Trend draws `315 -> 324` at `90211643` is a culling leak | 0 | closed: nozzle steering on by default (#3074) keeps four nozzles out of the merged craft, +10 / +7 draws on alternate frames | E25 |
 | A house's furniture is planned, fitted and meshed in the first frame after its walls (#3162) → plan and make it in slices inside the insides' budget, before the inside shows | 1 | kept (PR #3165, #3162): longest frame at three houses `21.9/21.2/23.4 -> 19.3/12.9/11.4 ms`, furniture 1 to 11 frames later | E27 |
-| The run's first step falls in the frame the loading card lifts and compiles its code there (#3180) → take four steps behind the black and drop them | 1 | passes its rule (PR #3181 open): first frame, city `39.3 -> 19.4 ms`, Earth `32.4 -> 19.3 ms` | E28 |
+| The run's first step falls in the frame the loading card lifts and compiles its code there (#3180) → take four steps behind the black and drop them | 1 | kept (PR #3181, #3180): first frame, city `39.3 -> 19.4 ms`, Earth `32.4 -> 19.3 ms` | E28 |
 | The Invid Scouts' thinking (all of a wave plan on one tick) costs frame time | 0 | closed in Node: 12 Scouts, whole step p99 `1.1 ms`, max `2.2 ms` | E28 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 
@@ -755,3 +755,8 @@
 - **Not measured:** any real device; a shared world's join, left out of the change.
 - **Rollback:** revert the PR.
 - **Next action:** confirm the merge. What is left in that frame is drawing. Then the join's first 5 s.
+
+### E28 update — kept, merged
+
+- PR #3181 merged as `c4389d08` (2026-12-26T04:41:33Z); `ci` and `visual` green with no baseline change; independent review passed with no findings.
+- The review also rehearsed through the local server's view of the run, as the page does (the PR's test uses a whole run): 20 cases, nothing thrown or changed, the next 400 steps identical.
