@@ -17,6 +17,8 @@
  *   each walks the whole town for as long as it lives, and the last of a wave
  *   that has gone on a while is on the radar (`strays`), so it can be found; and
  *   the hand blaster costs nothing, so it can be killed.
+ * - **A Flower of Life pulled in the lull** (#3227) ends it as Ready does: the same
+ *   wave comes, now, and makes for the torn plant first.
  * - **They come out of the sandstorm,** all from one side, too thick in the dust
  *   to be seen until they walk out of it. How many is the wave's number alone.
  *
@@ -147,6 +149,13 @@ function chaser(
 /** Tries at a side to come from. */
 const TRIES = 60;
 
+/** `s` on its way to `plant`, one of its own that has just been torn (#3227): where that stands is all it knows. */
+const drawnTo = (s: Scout, plant: Vec3): Scout => ({
+	...s,
+	alert: { ...createAlert(), state: 'heard', at: plant },
+	mind: { ...s.mind, felt: { at: plant, ms: SCOUT.startle.ms, quietMs: 0, rooted: true } }
+});
+
 /** Wave `index`'s newcomers, `about` still up from the last counted in: out in the storm, all on one side, facing the town. */
 function arrivals(
 	run: Run,
@@ -179,7 +188,10 @@ function arrivals(
 	let spots = abreast();
 	for (let t = 1; t < TRIES && !spots.every(good); t++) spots = abreast();
 	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
-	return [...about, ...spots.map((p, k) => scoutAt(world, p, Math.atan2(-p.x, -p.z), next + k))];
+	const came = spots.map((p, k) => scoutAt(world, p, Math.atan2(-p.x, -p.z), next + k));
+	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
+	const plant = rules.flowers?.code.tornPulses(run, rules)[0]?.at;
+	return [...about, ...(plant ? came.map((s) => drawnTo(s, plant)) : came)];
 }
 
 /** The waves a step on, once the Scouts have moved and all that could hurt them has: the fallen counted, a wave ended, the next set out. */

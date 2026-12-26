@@ -304,7 +304,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'truck':
 			return atTruckBack(r, rules, stage.truck);
 		case 'flower':
-			return r;
+			return atFlower(r, rules, stage.patch, stage.tornMs);
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
@@ -333,6 +333,17 @@ function atTruckBack(r: Run, rules: RunRules, k: number): Run {
 	const parked = { ...r, cars, tank: { ...r.tank, level: r.tank.max } };
 	const beside = { ...kit.code.truckTail(t, 3, 0.9), y: 0 };
 	return placePilot(parked, rules, beside, t.yaw - Math.PI / 2);
+}
+
+/** The pilot a step off Flower of Life `k` (#3227), facing it, torn `tornMs` ago; null: ripe. */
+function atFlower(r: Run, rules: RunRules, k: number, tornMs: number | null): Run {
+	const patch = rules.flowers?.at[k];
+	if (!patch || !r.flowers) return r;
+	const torn = r.flowers.torn.map((was, i) =>
+		i === k && tornMs !== null ? r.clock - tornMs : was
+	);
+	const run = { ...r, flowers: { torn } };
+	return placePilot(run, rules, { x: patch.x, y: 0, z: patch.z - 2 }, 0);
 }
 
 /** The Cyclone burnt down where a run leaves it standing (#2902): its first step blows it. */
@@ -577,6 +588,8 @@ function isStage(x: unknown): x is StartStage {
 			return true;
 		case 'truck':
 			return isFinite(x['truck']);
+		case 'flower':
+			return isFinite(x['patch']) && (x['tornMs'] === null || isFinite(x['tornMs']));
 		case 'spareDeck':
 			return typeof x['aboard'] === 'boolean';
 		case 'repair': {

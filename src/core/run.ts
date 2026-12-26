@@ -322,6 +322,7 @@ import {
 import {
 	burn,
 	createTank,
+	emptied,
 	firstCells,
 	pour,
 	stepCells,
@@ -2161,6 +2162,8 @@ export function createRun(
 		...(rules.garages ? { garages: rules.garages.code.shutGarages(rules.garages.tuning) } : {}),
 		// ...and every truck (#2903).
 		...(rules.trucks ? { trucks: rules.trucks.code.shutTrucks(rules.trucks.at.length) } : {}),
+		// ...and every Flower of Life ripe (#3227).
+		...(rules.flowers ? { flowers: rules.flowers.code.ripeFlowers(rules.flowers.at.length) } : {}),
 		// The way in open again if a run starts beyond it (#2905), a retry too.
 		...(rules.mesa ? { mesa: rules.mesa.code.mesaAtStart(rules.mesa) } : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
@@ -3685,7 +3688,8 @@ export type UseOffer =
  * ring from: the repair's beside the damaged Veritech with a kit; else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
  * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
- * roof and not let go; else a mine's (#2901) or a throw's (#2900), the same; else null.
+ * roof and not let go; else a mine's (#2901) or a throw's (#2900), the same; else a pull's at a
+ * Flower of Life (#3227); else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
@@ -3696,7 +3700,9 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
 		return plantHold();
 	if (run.mines?.pressed && mineNow(run, rules)) return mineHoldNow();
-	return rules.decoy?.code.throwHold(run, rules) ?? null;
+	return (
+		rules.decoy?.code.throwHold(run, rules) ?? rules.flowers?.code.pullHold(run, rules) ?? null
+	);
 }
 
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
@@ -3766,6 +3772,14 @@ export const facesSpot =
 	(run: Run, rules: RunRules) =>
 	(at: Vec3): boolean =>
 		facesThing(run, rules, spot(at));
+
+/** ...and for something `half` m either way round `at` (#3227): a Flower of Life. */
+export const facesPlace = (
+	run: Run,
+	rules: RunRules,
+	at: { readonly x: number; readonly z: number },
+	half: number
+): boolean => facesThing(run, rules, spot(at, half));
 
 /** The parked machine on plan (#1175): its outline (onfoot/shape machineBox), turned to its heading. */
 function machineFootprint(
@@ -3852,7 +3866,8 @@ function itemsGoHome(run: Run, rules: RunRules): Run {
 export function heldBy(run: Run, rules: RunRules): Item | null {
 	if (!rules.hand) return null;
 	if (run.mines?.held) return { kind: 'mine' };
-	return run.cells?.held ? { kind: 'cell' } : heldOf(run.repair, run.cassette, run.beacon);
+	if (run.cells?.held) return { kind: 'cell', ...(run.cells.pod ? { pod: true } : {}) };
+	return heldOf(run.repair, run.cassette, run.beacon);
 }
 
 /**
@@ -3948,16 +3963,15 @@ function tankStep(
 	const kit = rules.cells;
 	if (!kit || !step.run.tank || !step.run.cells) return step;
 	if (press === 'empty') return { ...step, cells: { refused: 'empty' } };
-	if (press === 'fill')
+	if (press === 'fill') {
+		const { tank, cells } = step.run;
+		const ticks = (cells.pod && rules.flowers?.tuning.pod) || kit.tuning.cell;
 		return {
 			...step,
-			run: {
-				...step.run,
-				tank: pour(step.run.tank, kit.tuning),
-				cells: { ...step.run.cells, held: false }
-			},
+			run: { ...step.run, tank: pour(tank, ticks), cells: emptied(cells) },
 			cells: { filled: true }
 		};
+	}
 	// Both hands are for the bars: the cell goes down behind the pilot, clear of the wheels.
 	if (press === 'full' && step.drive?.in && stood)
 		step = {
@@ -4034,6 +4048,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 		// The hand (#918): pick up what lies here, full hand or empty (#1254: it swaps).
 		const thrown = rules.decoy?.code.throwOffer(run, rules);
 		if (thrown) return thrown;
+		// A ripe Flower of Life (#3227), with nothing in hand.
+		const pull = rules.flowers?.code.pullOffer(run, rules);
+		if (pull) return pull;
 		const grab = handNow(run, rules);
 		if (grab === 'pick') return grab;
 		// The targeting beacon (#927): taken from its shelf, or planted on a roof, before Get in.
@@ -4101,7 +4118,7 @@ function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
 	if (held.kind === 'beacon' && run.beacon)
 		next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
 	if (held.kind === 'mine' && run.mines) next = { ...next, mines: { ...run.mines, held: false } };
-	if (held.kind === 'cell' && run.cells) next = { ...next, cells: { ...run.cells, held: false } };
+	if (held.kind === 'cell' && run.cells) next = { ...next, cells: emptied(run.cells) };
 	return { ...step, run: next, hand: { dropped: held.kind } };
 }
 
@@ -4210,7 +4227,11 @@ function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
 	if (item.kind === 'cell' && run.cells)
 		return {
 			...step,
-			run: { ...run, hand, cells: { ...run.cells, held: true } },
+			run: {
+				...run,
+				hand,
+				cells: { ...emptied(run.cells), held: true, ...(item.pod ? { pod: true } : {}) }
+			},
 			hand: { ...step.hand, picked: 'cell' }
 		};
 	return step;
@@ -5869,7 +5890,8 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * The protoculture at work this step (#2898, core/earth/feel), all the Invid
- * feel: the Cyclone's engine while it runs, a cracked cell (#2900), and the hand blaster as it fires.
+ * feel: the Cyclone's engine while it runs, a cracked cell (#2900), a torn Flower of Life (#3227), and
+ * the hand blaster as it fires.
  */
 function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 	const kit = rules.drive;
@@ -5880,6 +5902,7 @@ function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 			? [{ at: { x: d.x, y: d.y, z: d.z }, reach: FEEL.engine, runs: true } as const]
 			: []),
 		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
+		...(rules.flowers?.code.tornPulses(run, rules) ?? []),
 		...(blaster?.ping ? [blaster.ping] : [])
 	];
 }
@@ -7864,7 +7887,12 @@ function stepBody(
 	// A cell in hand (#2900), the same: held, the Use throws it, so what a press would pick up waits for the tap.
 	const throwing = rules.decoy?.code.holdThrow(run, rules, pressed && !watching, holding, tap);
 	if (throwing) run = throwing.run;
-	const picks = throwing?.offered ? throwing.taps : pressed;
+	// A pod on a Flower of Life (#3227), with nothing in hand: the same, held for longer.
+	const pulling = rules.flowers?.code.holdPull(run, rules, pressed && !watching, holding, tap);
+	if (pulling) run = pulling.run;
+	// What waits on a hold like those acts on its tap instead.
+	const waits = [throwing, pulling].find((h) => h?.offered);
+	const picks = waits ? waits.taps : pressed;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	// The grapple (#2313): a foe in front within arm's reach takes the press before a pickup does;
@@ -7919,8 +7947,10 @@ function stepBody(
 			!watching &&
 			!boardable(run, rules));
 	// Nobody gets on the Cyclone with nothing in its tank (#2897).
-	const drivePress = carPress && atTank !== 'empty';
-	const tankPress = atTank === 'fill' || carPress ? atTank : null;
+	// (A press that waited beside a Flower of Life, #3227, asks the tank as it is let go.)
+	const tankAt = pulling?.taps ? tankNow(run, rules) : atTank;
+	const drivePress = carPress && tankAt !== 'empty';
+	const tankPress = tankAt === 'fill' || carPress ? tankAt : null;
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
@@ -8225,6 +8255,8 @@ function stepBody(
 		if (mineHeld.plants && onFoot.pilot && !riding) return setMine(handed2, rules);
 		if (throwing?.throws && onFoot.pilot && !riding)
 			return rules.decoy!.code.throwCell(handed2, rules);
+		if (rules.flowers && pulling?.tears != null && onFoot.pilot && !riding && !onFoot.event?.fatal)
+			return rules.flowers.code.tear(handed2, pulling.tears, rules);
 		const beaconUse = signal === 'plant' ? beaconHeld.plants : pressed && signal === 'take';
 		const placed =
 			beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred

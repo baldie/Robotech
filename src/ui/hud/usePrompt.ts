@@ -76,8 +76,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// A cell in hand (#2900), the same; a tap picks up what lies at the pilot's feet.
 	throw: 'Hold: Throw',
 	pickThrow: 'Pick up · Hold: Throw',
-	pull: '',
-	pickPull: '',
+	// A ripe Flower of Life (#3227): a longer hold, and the tap as above.
+	pull: 'Hold: Pull',
+	pickPull: 'Pick up · Hold: Pull',
 	// The Cyclone's tank (#2897), a cell in hand.
 	fill: 'Fill tank'
 };
@@ -114,7 +115,7 @@ export function pickUse(
 		: { centre: offer, side: null };
 }
 
-/** The offers whose hold does something (the repair, #446; the lift, #1730; the beacon's plant, #1868; a mine's, #2901; a throw's, #2900): the ring is theirs. */
+/** The offers whose hold does something (the repair, #446; the lift, #1730; the beacon's plant, #1868; a mine's, #2901; a throw's, #2900; a pull's, #3227): the ring is theirs. */
 export const holdOffer = (offer: ExitOffer) =>
 	offer === 'repair' ||
 	offer === 'inRepair' ||
@@ -123,7 +124,9 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'plant' ||
 	offer === 'mine' ||
 	offer === 'throw' ||
-	offer === 'pickThrow';
+	offer === 'pickThrow' ||
+	offer === 'pull' ||
+	offer === 'pickPull';
 
 /** The mash's words on touch (#2355), where the prompt itself is tapped. */
 export const TAP_TO_THROW = 'Tap fast to throw';

@@ -54,9 +54,12 @@ export interface ThrownCell {
 	readonly pod?: number;
 }
 
+/** How long it calls for once cracked (ms). */
+export const callsFor = (c: ThrownCell, t: DecoyTuning = DECOY): number => t.callMs * (c.pod ?? 1);
+
 /** Whether the Invid can feel it now. */
 export const calling = (c: ThrownCell, clock: number, t: DecoyTuning = DECOY): boolean =>
-	c.crackedAt !== undefined && clock - c.crackedAt < t.callMs;
+	c.crackedAt !== undefined && clock - c.crackedAt < callsFor(c, t);
 
 /** How fast it leaves the hand, thrown along the look `yaw` and `pitch`. */
 export function throwSpeed(yaw: number, pitch: number, t: DecoyTuning = DECOY): Vec3 {
@@ -108,6 +111,7 @@ export function flyCell(
 	const lies =
 		Math.hypot(next.x, next.y, next.z) < t.rest &&
 		raycast(boxes, position, down, t.radius + 0.05) !== null;
-	const { id, yaw, thrownAt } = c;
-	return { id, at, before: c.at, yaw, ...(lies ? {} : { v: next }), thrownAt, crackedAt };
+	const { v: _was, ...rest } = c;
+	void _was;
+	return { ...rest, at, before: c.at, ...(lies ? {} : { v: next }), crackedAt };
 }

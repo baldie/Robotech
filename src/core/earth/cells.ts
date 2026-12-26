@@ -85,9 +85,16 @@ export function burn(tank: Bar, dtMs: number, t: CellTuning = CELLS): Bar {
 	return { ...tank, level: Math.max(0, tank.level - (t.tank * dtMs) / t.rideMs) };
 }
 
-/** A cell poured in; what does not fit is lost. */
-export function pour(tank: Bar, t: CellTuning = CELLS): Bar {
-	return fillBar(tank, t.cell);
+/** A cell poured in, or a pod, which fills `ticks` (#3227); what does not fit is lost. */
+export function pour(tank: Bar, ticks: number = CELLS.cell): Bar {
+	return fillBar(tank, ticks);
+}
+
+/** `cells` with nothing in hand, canister or pod. */
+export function emptied(cells: Cells): Cells {
+	const out: { -readonly [K in keyof Cells]: Cells[K] } = { ...cells, held: false };
+	delete out.pod;
+	return out;
 }
 
 /** Whether the tank is as full as its bar can show: it takes no more. */

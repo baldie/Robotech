@@ -15,7 +15,7 @@ import {
 import { HAND, settled } from '../hand/hand';
 import { fromPress, stepHold, type Hold } from '../hold/hold';
 import { STEP_MS } from '../loop';
-import type { Cells } from './cells';
+import { emptied, type Cells } from './cells';
 import { calling, flyCell, throwSpeed, type DecoyTuning, type ThrownCell } from './decoy';
 import { FEEL, type Pulse } from './feel';
 import { scoutBodiesNear } from './scout';
@@ -95,11 +95,12 @@ function throwCell(step: RunStep, rules: RunRules): RunStep {
 		before: at,
 		yaw: pilot.yaw,
 		v: throwSpeed(pilot.yaw, pilot.pitch, kit.tuning),
-		thrownAt: run.clock
+		thrownAt: run.clock,
+		...(cells.pod && rules.flowers ? { pod: rules.flowers.tuning.thrown } : {})
 	};
 	return {
 		...step,
-		run: { ...run, cells: { ...cells, held: false, thrown: [...thrown, cell].slice(-LEFT) } },
+		run: { ...run, cells: { ...emptied(cells), thrown: [...thrown, cell].slice(-LEFT) } },
 		cells: { ...step.cells, thrown: true }
 	};
 }
