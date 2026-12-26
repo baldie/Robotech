@@ -8,5 +8,5 @@ Model License:
 * requirements:	Author must be credited. Commercial use is allowed.
 
 This is a modified version (#3245): turned from a 3D-printing file into a game
-model, slimmed down, painted, and the name engraved on its side filled in, by
-tools/assets/blender/gallant.py.
+model, slimmed down, painted, the name engraved on its side filled in, and its
+left side's slashes redone to match the right, by tools/assets/blender/gallant.py.

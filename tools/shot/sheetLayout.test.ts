@@ -28,8 +28,8 @@ describe('the check sheet (#3246)', () => {
 	});
 
 	it('measures what is under a metre in centimetres (#3245)', () => {
-		const { title, words } = layout('gun', { ...MODEL, box: [0, 0, 0, 0.036, 0.222, 0.28] });
-		expect(title).toContain('0.222 m high, 0.036 wide, 0.280 deep');
+		const { title, words } = layout('gun', { ...MODEL, box: [0, 0, 0, 0.037, 0.222, 0.28] });
+		expect(title).toContain('0.222 m high, 0.037 wide, 0.280 deep');
 		expect(words).toContain('>10 cm<');
 		expect(words).not.toContain('>1 m<');
 		expect(layout('x', MODEL).words).toContain('>1 m<');

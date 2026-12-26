@@ -918,7 +918,7 @@ opened on 2026-12-26 with its pictures. No official page was opened for it.
   under the front. The line drawing has lettering on its left side; no still
   shows any.
 - **In the game:** `gallant` (#3245), the pilot's hand blaster on Earth, the pistol
-  alone: 28 cm long, 22 cm high, 3.6 cm wide. The page gives no height or width.
+  alone: 28 cm long, 22 cm high, 3.7 cm wide. The page gives no height or width.
 
 ### Lunk's truck
 
