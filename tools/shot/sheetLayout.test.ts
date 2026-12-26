@@ -27,6 +27,11 @@ describe('the check sheet (#3246)', () => {
 		}
 	});
 
+	it('looks where a pose has gone, if it goes far (#3247)', () => {
+		const { cells } = layout('x', { ...MODEL, poses: [['Wrecked', 'wreck', 0.5, 7.5]] });
+		expect(cells.slice(8).map((c) => c.view.middle[2])).toEqual([7.5, 7.5]);
+	});
+
 	it('measures what is under a metre in centimetres (#3245)', () => {
 		const { title, words } = layout('gun', { ...MODEL, box: [0, 0, 0, 0.037, 0.222, 0.28] });
 		expect(title).toContain('0.222 m high, 0.037 wide, 0.280 deep');

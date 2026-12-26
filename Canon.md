@@ -739,6 +739,30 @@ violet with darker panels, a pale lilac face, grey-green claws and one round red
 eye (the official drawings on those pages). In the game: `invid-shock-trooper`
 (#3246), 4.80 m tall, 3.31 wide and 3.25 deep with its guns, 4.40 m without.
 
+### The Enforcer (Gamo): the heaviest of them
+
+The "Heavy Weapons Command Mecha", also called the Pincer Enforcer: 9.7 m high,
+9.1 m wide, 6.4 m deep, 28 t, one Invid pilot, 95 km/h on foot and 725 km/h
+flying. It has the most firepower of any Invid mecha and turns the worst.
+<https://robotech.com/roboverse/mecha/invid-enforcer> (official), which also says:
+
+- **Two triple-barrelled beam cannons on its shoulders** that merge into one
+  beam, and **two small plasma cannons under its chin** for close work.
+- Its shell takes several direct hits from an Alpha's beam cannon. Its **eye is
+  the weak spot**: a well-aimed hand weapon gets through to the pilot. The
+  second is between its engines, at the back.
+- It commands in the field until the Invid Commander comes; first seen in
+  episode 73, "Sandstorm".
+
+The Reference Guide differs: 6.2 m high, 5.8 wide, 5.5 deep, 26.5 t, 112 km/h,
+three-taloned claws on its arms, a beam that lasts up to three seconds, and
+large numbers on Earth from 2044.
+<https://www.robotech-reference-guide.org/Mecha/Gamo.html> (fan; the game uses
+the official size). On screen it is **Enforcer**, never the Japanese name. Dark
+navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
+`invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep; model only, no
+fight yet.
+
 ### How the Invid sense protoculture
 
 - **A running engine: yes. A weapon: yes.** In "Survival" (episode 64) Rand
