@@ -27,6 +27,7 @@ import type { RaidHall } from '../waves/raid';
 import { pickOcclusion } from '../world/occlusion';
 import { localeOf } from '../world/locale';
 import { brokenPanes } from '../earth/brokenPanes';
+import { pickSaddleGun } from '../earth/debris';
 import { pickFlowers } from '../earth/flowers';
 import { pickMesaStart } from '../earth/mesa';
 import { townLayout, townSpawn } from '../earth/town';
@@ -108,7 +109,12 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	if (pickBiome(search) === 'earth') {
 		const mesa = pickMesaStart(search);
 		return withSwitches(
-			townLayout(seed, mesa === 'opening' ? mesa : mesa !== null, pickFlowers(search)),
+			townLayout(
+				seed,
+				mesa === 'opening' ? mesa : mesa !== null,
+				pickFlowers(search),
+				pickSaddleGun(search)
+			),
 			search
 		);
 	}

@@ -16,12 +16,13 @@ import { FEEL } from './feel';
 import { scoutAt } from './scout';
 import { townOf } from './scout.checks';
 
-const SEARCH = '?biome=earth&cityseed=5';
+// The main street open from end to end: no barricade (#3270), so no saddle gun (saddleGun.test).
+const SEARCH = '?biome=earth&cityseed=5&saddlegun=off';
 const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false });
 const rules = buildCityRules(data, code, {
 	sim: citySim(SEARCH, 5, { lowPower: false, graze: data.graze })
 });
-const { world } = townOf(5);
+const { world } = townOf(5, '&saddlegun=off');
 const STILL = hands();
 const change = hands({ transform: () => true });
 const stick = (forward: number, right = 0, more: Partial<RunInput> = {}) =>

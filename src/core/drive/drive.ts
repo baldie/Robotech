@@ -32,8 +32,10 @@ import {
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
+import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
 import type { Armour, ArmourTuning } from './armour';
+import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
 
@@ -84,6 +86,8 @@ export interface CarHandling {
 	readonly turnLoss?: number;
 	/** It folds round its rider and fights (#2915, ./armour). Absent: it never does. */
 	readonly armour?: ArmourTuning;
+	/** It clears barricades from the saddle (#3270, ./saddleGun). Absent: it has no gun. */
+	readonly saddle?: SaddleTuning;
 }
 
 /**
@@ -460,6 +464,8 @@ export interface Drive extends MovedCar {
 	readonly air?: true;
 	/** The Cyclone folded round its rider, or on the way (#2915, ./armour). Absent: never yet this ride. */
 	readonly armour?: Armour;
+	/** The saddle gun's heat (#3270, ./saddleGun). Absent until its first press this ride. */
+	readonly saddle?: Blaster;
 }
 
 /** The share of its steering a car loses at its top speed (`CarHandling.turnLoss`). */
