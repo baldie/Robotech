@@ -62,5 +62,10 @@ export const PREVIEWS: readonly Preview[] = [
 		word: 'rider',
 		label: 'Another armoured rider',
 		load: async (scene) => (await import('./armouredRiderPreview')).default(scene)
+	},
+	{
+		word: 'rook',
+		label: 'Rook in her Cyclone armour',
+		load: async (scene) => (await import('./rookPreview')).default(scene)
 	}
 ];

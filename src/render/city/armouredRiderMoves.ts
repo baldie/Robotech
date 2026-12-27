@@ -1,4 +1,5 @@
-// How the armoured rider moves (#3248). Its back, its arms and its launchers go as the
+// How the armoured riders move (#3248, and Rook #3249): one set of moves, and a `RiderBuild`
+// for how each is made. Its back, its arms and its launchers go as the
 // player's own armour's do (./cycloneStance), from a rest of its own: its knees a little
 // bent, its launchers turned the way that armour's hang. Its feet are put where the ground
 // is (./jointedMoves) and its legs bend to reach them, the heel coming up when it must.
@@ -33,28 +34,77 @@ import { feetOf, held, pace, smooth, step, type FootPlace, type Gait } from './j
 type Side = 'L' | 'R';
 const SIDES = ['L', 'R'] as const;
 
-export const RIDER = {
+/** What is a rider's own: its size, its stride and what it fires. */
+export interface RiderBuild {
 	/** From the file's straight legs to how it stands (m): down, each foot out, and forward. */
+	readonly down: number;
+	readonly out: number;
+	readonly fore: number;
+	/** How far its hips give, up or down, against his: less on shorter legs. */
+	readonly give: number;
+	/** Its arms held out from the sides (radians), clear of what comes up between them. */
+	readonly arms: number;
+	/** Its walk toward you and its run back (m). */
+	readonly far: number;
+	readonly walk: Going;
+	readonly run: Going;
+	/** Half round, in so many steps. */
+	readonly turn: Omit<Going, 'seconds' | 'ease'>;
+	/** What it fires: a launcher on each arm, or the gun in its right hand; when (s); and how far that is thrown back (m). */
+	readonly fires: 'launchers' | 'gun';
+	readonly shots: readonly number[];
+	readonly kick: number;
+	/** The way what is on its left arm points in the file; the right's is the mirror. */
+	readonly barrel: Vec3;
+	/** A foot's front edge from its ankle (m), and how far the foot points out (radians): what it tips on. */
+	readonly toe: Vec3 & { readonly splay: number };
+}
+interface Going {
+	readonly steps: number;
+	readonly air: number;
+	readonly high: number;
+	readonly seconds: number;
+	readonly ease: number;
+}
+
+export const RIDER: RiderBuild = {
 	down: 0.045,
 	out: 0.03,
 	fore: 0.07,
-	/** Its arms held out from the sides (radians): its launchers are wide, and its knees come up between them. */
+	give: 1,
+	// Its launchers are wide, and its knees come up between them.
 	arms: 0.25,
-	/** Its walk toward you and its run back (m). */
 	far: 4.4,
 	walk: { steps: 9, air: 0.85, high: 0.1, seconds: 4.2, ease: 0.35 },
 	run: { steps: 8, air: 0.95, high: 0.12, seconds: 2.8, ease: 0.35 },
-	/** Half round, in so many steps. */
 	turn: { steps: 6, air: 0.8, high: 0.09 },
-	/** How far a launcher is thrown back as it fires (m). */
-	kick: 0.045
-} as const;
+	fires: 'launchers',
+	shots: [1.25, 2.05],
+	kick: 0.045,
+	barrel: unit({ x: 0.023, y: -0.929, z: 0.371 }),
+	toe: { x: 0.16, y: -0.339, z: 0.42, splay: 0.38 }
+};
+/** Rook (#3249): shorter in the leg, so more steps to the same ground, and quicker ones. */
+export const ROOK: RiderBuild = {
+	down: 0.015,
+	out: 0.05,
+	fore: 0.08,
+	give: 0.3,
+	arms: 0.2,
+	far: 4,
+	walk: { steps: 12, air: 0.85, high: 0.06, seconds: 4, ease: 0.35 },
+	run: { steps: 10, air: 0.95, high: 0.05, seconds: 3, ease: 0.35 },
+	turn: { steps: 8, air: 0.8, high: 0.08 },
+	fires: 'gun',
+	shots: [1.25, 1.7, 2.15],
+	kick: 0.03,
+	// tools/assets/blender/rook_cyclone.py prints it.
+	barrel: unit({ x: 0.4766, y: -0.8731, z: 0.1027 }),
+	toe: { x: 0.191, y: -0.339, z: 0.353, splay: 0.42 }
+};
 
-/** The left launcher's way in the file, and as the player's armour has it hang (cycloneStance BARREL, mirrored). */
-const MINE = unit({ x: 0.023, y: -0.929, z: 0.371 });
+/** As the player's armour has its left launcher hang (cycloneStance BARREL, mirrored). */
 const THEIRS = unit({ x: 0.41, y: -0.73, z: 0.54 });
-/** A foot's front edge from its ankle (m), and how far the foot points out (radians): what it tips on. */
-const TOE = { x: 0.16, y: -0.339, z: 0.42, splay: 0.38 } as const;
 /** The furthest a heel comes up behind (radians). */
 const HEEL = 0.85;
 /** A leg is never pulled straight: near that, a knee snaps. */
@@ -85,7 +135,7 @@ export interface RiderPose {
 	/** Its left hand up: 0 .. 1; and how far the hand has gone out (radians). */
 	readonly wave?: number;
 	readonly wag?: number;
-	/** Its launchers thrown back, and the light in their mouths: 0 .. 1. */
+	/** What it fires thrown back, and the light at the muzzle: 0 .. 1. */
 	readonly kick?: number;
 	readonly flash?: number;
 	/** Where the act has taken it: m ahead of where it began, and radians to its left. */
@@ -102,13 +152,16 @@ interface Leg {
 	readonly ankle: Vec3;
 }
 export interface RiderRig {
+	readonly build: RiderBuild;
+	/** How high its hips are as it stands (m). */
+	readonly stands: number;
 	readonly stance: Stance;
 	readonly legs: Readonly<Record<Side, Leg>>;
 	readonly at: ReadonlyMap<RiderJoint, Vec3>;
 }
 
 /** A leg from hips held `hips` to an ankle held `foot`: each joint's turn in the one over it, and how far short it falls (m). */
-function reach(side: Side, leg: Leg, hips: JointAt, foot: JointAt) {
+function reach({ toe: TOE }: RiderBuild, side: Side, leg: Leg, hips: JointAt, foot: JointAt) {
 	const from = add(hips.at, rotateVector(hips.turn, leg.hip));
 	const [la, lb] = [length(leg.thigh), length(leg.shin)];
 	const most = (la + lb) * TAUT;
@@ -167,7 +220,7 @@ function reach(side: Side, leg: Leg, hips: JointAt, foot: JointAt) {
 }
 
 /** What `strike` needs of a model, read off it as it stands in its file. */
-export function createRiderRig(model: ArmouredRiderModel): RiderRig {
+export function createRiderRig(model: ArmouredRiderModel, build = RIDER): RiderRig {
 	const places = new Map<RiderJoint, Vec3>();
 	for (const j of RIDER_JOINTS) {
 		const { x, y, z } = model.stands(j).at;
@@ -185,19 +238,19 @@ export function createRiderRig(model: ArmouredRiderModel): RiderRig {
 					hip: sub(thigh, place('hips')),
 					thigh: sub(knee, thigh),
 					shin: sub(ankle, knee),
-					ankle: add(ankle, flip({ x: RIDER.out, y: 0, z: RIDER.fore }, side))
+					ankle: add(ankle, flip({ x: build.out, y: 0, z: build.fore }, side))
 				}
 			];
 		})
 	) as Record<Side, Leg>;
-	const hips = { at: add(place('hips'), { x: 0, y: -RIDER.down, z: 0 }), turn: NONE };
+	const hips = { at: add(place('hips'), { x: 0, y: -build.down, z: 0 }), turn: NONE };
 	const turns = new Map<string, Quat>();
 	for (const side of SIDES) {
-		const leg = reach(side, legs[side], hips, { at: legs[side].ankle, turn: NONE });
+		const leg = reach(build, side, legs[side], hips, { at: legs[side].ankle, turn: NONE });
 		turns.set(`upper_leg_${side}`, leg.upper);
 		turns.set(`lower_leg_${side}`, leg.lower);
 		turns.set(`foot_${side}`, leg.foot);
-		turns.set(`lower_arm_${side}`, least(flip(MINE, side), flip(THEIRS, side)));
+		turns.set(`lower_arm_${side}`, least(flip(build.barrel, side), flip(THEIRS, side)));
 	}
 	const over = (j: RiderJoint): RiderJoint | null => {
 		if (j === 'hips') return null;
@@ -225,21 +278,32 @@ export function createRiderRig(model: ArmouredRiderModel): RiderRig {
 	});
 	const stance = cycloneStance(joints);
 	if (!stance) throw new Error('The armoured rider has not every joint the armour’s stance needs');
-	return { stance, legs, at: new Map(joints.map((j) => [j.name as RiderJoint, j.at])) };
+	const stands = stance.place('hips', STANDING).y;
+	return {
+		build,
+		stands,
+		stance,
+		legs,
+		at: new Map(joints.map((j) => [j.name as RiderJoint, j.at]))
+	};
 }
 
 const babylon = ({ x, y, z, w }: Quat): Quaternion => new Q(x, y, z, w);
 
 /** Stands `model` in `pose`; says how far short a foot fell of its mark (m), which should be nothing. */
 export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig): number {
+	const { build } = rig;
+	const { barrel } = build;
 	const all = new Map(rig.stance.at({ ...STANDING, ...pose.stance }));
 	const turned = (j: RiderJoint, by: Quat) => {
 		const { at, turn } = all.get(j)!;
 		all.set(j, { at, turn: multiply(turn, by) });
 	};
 	const hipsAt = all.get('hips')!;
+	// As it stands, and what is left of how far below that he would be.
+	const down = rig.stands - hipsAt.at.y + (pose.dip ?? 0);
 	const hips = {
-		at: add(hipsAt.at, { x: pose.side ?? 0, y: -(pose.dip ?? 0), z: 0 }),
+		at: { x: hipsAt.at.x + (pose.side ?? 0), y: rig.stands - down * build.give, z: hipsAt.at.z },
 		// The hip it stands on goes up.
 		turn: multiply(turnAbout(Z, (pose.side ?? 0) * 1.1), hipsAt.turn)
 	};
@@ -251,7 +315,7 @@ export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig
 	);
 	for (const side of SIDES) {
 		const { at, turn } = all.get(`upper_arm_${side}`)!;
-		const out = turnAbout(Z, side === 'L' ? RIDER.arms : -RIDER.arms);
+		const out = turnAbout(Z, side === 'L' ? build.arms : -build.arms);
 		all.set(`upper_arm_${side}`, { at, turn: multiply(out, turn) });
 	}
 	const wave = pose.wave ?? 0;
@@ -261,8 +325,8 @@ export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig
 		const up = unit({ x: 0.3 + (pose.wag ?? 0), y: 0.9, z: 0.3 });
 		const upper = all.get('upper_arm_L')!;
 		const lower = all.get('lower_arm_L')!;
-		const front = carry(unit(cross(MINE, X)), X, unit(cross(up, X)), X);
-		const fore = multiply(least(rotateVector(front, MINE), up), front);
+		const front = carry(unit(cross(barrel, X)), X, unit(cross(up, X)), X);
+		const fore = multiply(least(rotateVector(front, barrel), up), front);
 		all.set('upper_arm_L', { at: upper.at, turn: slerp(upper.turn, elbow, wave) });
 		all.set('lower_arm_L', {
 			at: lower.at,
@@ -274,7 +338,7 @@ export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig
 		const leg = rig.legs[side];
 		const { x = 0, z = 0, up = 0, yaw = 0, hang = 0 } = pose.feet?.[side] ?? {};
 		const facing = turnAbout(Y, yaw);
-		const foot = reach(side, leg, hips, {
+		const foot = reach(build, side, leg, hips, {
 			at: add(rotateVector(facing, leg.ankle), { x, y: up, z }),
 			turn: multiply(facing, turnAbout(X, hang))
 		});
@@ -284,7 +348,8 @@ export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig
 		model.set(`kneecap_${side}`, babylon(foot.cap));
 		model.set(`foot_${side}`, babylon(foot.foot));
 		const arm = all.get(`lower_arm_${side}`)!;
-		const thrown = rotateVector(arm.turn, scale(flip(MINE, side), -RIDER.kick * (pose.kick ?? 0)));
+		const kick = build.fires === 'gun' && side === 'L' ? 0 : build.kick * (pose.kick ?? 0);
+		const thrown = rotateVector(arm.turn, scale(flip(barrel, side), -kick));
 		model.slide(`lower_arm_${side}`, new Vector3(thrown.x, thrown.y, thrown.z));
 	}
 	for (const [j, { turn }] of all)
@@ -296,21 +361,21 @@ export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig
 }
 
 // ---- the acts ----
-const { walk, run, turn } = RIDER;
-const FAR = RIDER.far;
 /** Each act and how long it lasts (s), in the order the show plays them. */
-export const ACTS = {
-	stand: 3.7,
-	look: 4.4,
-	walk: walk.seconds,
-	nod: 1.6,
-	wave: 3,
-	fire: 3.6,
-	hit: 1.4,
-	turn: 3,
-	run: run.seconds,
-	home: 3
-} as const;
+export const actsOf = ({ walk, run }: RiderBuild) =>
+	({
+		stand: 3.7,
+		look: 4.4,
+		walk: walk.seconds,
+		nod: 1.6,
+		wave: 3,
+		fire: 3.6,
+		hit: 1.4,
+		turn: 3,
+		run: run.seconds,
+		home: 3
+	}) as const;
+export const ACTS = actsOf(RIDER);
 export type RiderAct = keyof typeof ACTS;
 export const RIDER_ACTS = Object.keys(ACTS) as RiderAct[];
 
@@ -342,8 +407,9 @@ function going(
 }
 
 /** The pose `k` (0 to 1) of the way through `act`. */
-export function poseAt(act: RiderAct, k: number): RiderPose {
-	const s = k * ACTS[act];
+export function poseAt(act: RiderAct, k: number, build = RIDER): RiderPose {
+	const { walk, run, turn, far: FAR } = build;
+	const s = k * actsOf(build)[act];
 	switch (act) {
 		case 'stand': {
 			// Its weight from one foot to the other and back.
@@ -372,16 +438,15 @@ export function poseAt(act: RiderAct, k: number): RiderPose {
 			return { wave, wag, look: 0.12 * wave, ahead: FAR, turned: 0 };
 		}
 		case 'fire': {
-			const launch = held(k, 0.02, 0.98, 0.2);
-			const shot = (at: number) => (s < at ? 0 : Math.max(0, 1 - (s - at) / 0.45) ** 2);
-			const lit = (at: number) => (s < at || s > at + 0.12 ? 0 : 1);
-			const [first, second] = [1.25, 2.05];
-			const kick = Math.max(shot(first), shot(second));
+			const up = held(k, 0.02, 0.98, 0.2);
+			const back = (at: number) => (s < at ? 0 : Math.max(0, 1 - (s - at) / 0.45) ** 2);
+			const lit = build.shots.some((at) => s >= at && s <= at + 0.12);
+			const kick = Math.max(...build.shots.map(back));
 			return {
-				stance: { launch },
+				stance: build.fires === 'gun' ? { aim: up } : { launch: up },
 				kick,
-				flash: lit(first) + lit(second),
-				dip: 0.03 * launch + 0.02 * kick,
+				flash: lit ? 1 : 0,
+				dip: 0.03 * up + 0.02 * kick,
 				ahead: FAR,
 				turned: 0
 			};

@@ -76,5 +76,30 @@ export default {
 			frame: 130,
 			camera: 'pilot,5.5,96,-4'
 		}
+	),
+	'preview-rook': show('rook', 'Rook in her Cyclone armour, in the Earth town (#3249)', '', {
+		hud: true
+	}),
+	'preview-rook-phone': show('rook', 'Rook in her Cyclone armour, on a phone (#3249)', '', {
+		hud: true,
+		device: 'phone'
+	}),
+	'preview-rook-fires': show(
+		'rook',
+		'Rook in her Cyclone armour, firing the Gallant (#3249)',
+		'&previewat=fire,0.36'
+	),
+	'preview-rook-size': show(
+		'rook',
+		'The player’s own Cyclone armour and Rook’s side by side, for size (#3249)',
+		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
+		{
+			steps: [
+				{ frame: 6, down: ['KeyX'] },
+				{ frame: 9, up: ['KeyX'] }
+			],
+			frame: 130,
+			camera: 'pilot,5.5,96,-4'
+		}
 	)
 } satisfies Record<string, Scenario>;

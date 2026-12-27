@@ -93,53 +93,6 @@ MIRROR = np.diag([-1., 1, 1, 1])
 
 
 # ---- its plates ----
-def spread(names, a, b):
-	"""Every face's name, once each pair (a, b) share the lower of theirs."""
-	while True:
-		low = np.minimum(names[a], names[b])
-		fresh = names.copy()
-		np.minimum.at(fresh, a, low)
-		np.minimum.at(fresh, b, low)
-		fresh = fresh[fresh]
-		if (fresh == names).all():
-			return np.unique(names, return_inverse=True)[1]
-		names = fresh
-
-
-def plates(v, f, crease=10, least=.0004):
-	"""
-	Which plate each triangle is of, the biggest first: what is reached without crossing a
-	crease sharper than `crease` degrees. Crumbs under `least` go to the plate they share most edge with.
-	"""
-	e, pair, bend = bends(v, f)
-	_, area = flat(v, f)
-	long = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
-	soft = pair[bend > -crease]
-	of = spread(np.arange(len(f)), soft[:, 0], soft[:, 1])
-	while True:
-		size = np.bincount(of, area)
-		a, b = of[pair[:, 0]], of[pair[:, 1]]
-		between = np.concatenate([np.stack([a, b], 1), np.stack([b, a], 1)])
-		edge = np.concatenate([long, long])
-		small = (between[:, 0] != between[:, 1]) & (size[between[:, 0]] < least)
-		if not small.any():
-			break
-		key, which = np.unique(between[small], axis=0, return_inverse=True)
-		shared = np.bincount(which.ravel(), edge[small])
-		order = np.lexsort((shared, key[:, 0]))
-		last = np.append(key[order][1:, 0] != key[order][:-1, 0], True)
-		crumb, into = key[order][last].T
-		ok = (size[into] > size[crumb]) | ((size[into] == size[crumb]) & (into < crumb))
-		if not ok.any():
-			break
-		goes = np.arange(len(size))
-		goes[crumb[ok]] = into[ok]
-		while (goes[goes] != goes).any():
-			goes = goes[goes]
-		of = np.unique(goes[of], return_inverse=True)[1]
-	return of
-
-
 bpy.ops.wm.read_factory_settings(use_empty=True)
 v, f = stl(SRC)
 v, f, left = sliced(v, f, (0, 0, 0), (1, 0, 0))
@@ -172,28 +125,12 @@ def tyre_filled(v):
 	out = v[np.unique(f[of == 12])].mean(0) - v[np.unique(f[of == 18])].mean(0)
 	axle, middle = unit(out), (p.max(0) + p.min(0)) / 2
 
-	def about(q, middle, axle):
-		off = q - middle
-		along = off @ axle
-		rim = off - np.outer(along, axle)
-		return along, np.linalg.norm(rim, axis=1), rim
 	hub = v[hole].mean(0)
 	clear_of = np.linalg.norm(p - hub, axis=1) > 6
-	guess = np.array([*middle, *axle, 0, 0], 'd')
-
-	def miss(g):
-		along, far, _ = about(p[clear_of], g[:3], unit(g[3:6]))
-		return np.hypot(along, far - g[6]) - g[7]
-	along, far, _ = about(p[clear_of], middle, axle)
-	guess[6], guess[7] = (far.max() + far.min()) / 2, (far.max() - far.min()) / 2
-	for _ in range(30):
-		base = miss(guess)
-		slope = np.stack([(miss(guess + d) - base) / 1e-4 for d in np.eye(8) * 1e-4], 1)
-		guess = guess - np.linalg.lstsq(slope, base, rcond=None)[0]
-	left = abs(miss(guess))
+	guess, left = ring_fit(p[clear_of], middle, axle)
 	print('rider: the tyre is a ring %.2f by %.2f, out by %.2f at its worst tenth' % (guess[6], guess[7], np.percentile(left, 90)))
 	near = np.unique(np.concatenate([hole, those[~clear_of]]))
-	along, far, rim = about(v[near], guess[:3], unit(guess[3:6]))
+	along, far, rim = ring_off(v[near], guess[:3], unit(guess[3:6]))
 	ring = guess[:3] + rim / far[:, None] * guess[6]
 	off = v[near] - ring
 	deep = np.linalg.norm(off, axis=1)
@@ -215,17 +152,6 @@ whole = BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True)
 
 
 # ---- each limb by itself, closed ----
-def mirrored(v, f):
-	return v * [-1, 1, 1], f[:, ::-1]
-
-
-def both(v, f):
-	"""A half and its mirror, joined down the middle."""
-	w, g = mirrored(v, f)
-	corner, index = np.unique(np.round(np.concatenate([v, w]), 6) + 0., axis=0, return_inverse=True)
-	return tidy(corner, index.reshape(-1)[np.concatenate([f, g + len(v)])])
-
-
 # Which way, and how far, the lid over each limb's openings sinks: into itself.
 LID = {'lower_leg': (0, -3, 0), 'lower_arm': (0, -2, .5), 'foot': (0, 0, 0)}
 fine = {}
@@ -250,12 +176,6 @@ print('rider: apart in %.0f s' % (time.time() - BEGAN))
 
 
 # ---- slim: the left half of each, its cut edge kept on the middle ----
-def half(v, f):
-	v, f, left = sliced(v, f, (0, 0, 0), (1, 0, 0))
-	v, f = tidy(v, f[left])
-	return v, f
-
-
 halves = {n: half(*fine[n]) if n in CENTRE else fine[n] for n in fine}
 area_of = {n: flat(*halves[n])[1].sum() for n in fine}
 k = TRIANGLES / 2 / sum(JOINTS[n][2] * area_of[n] ** .8 for n in fine)
@@ -302,13 +222,7 @@ solid = tree_of([n for n in fine if n != 'flash'])
 rays = sphere(48)
 TINT = np.array([p[2] for p in PLATES], 'd')
 # Where one plate meets another: a drawn line.
-e, pair, bend = bends(whole_v, whole_f)
-seam = e[(of[pair[:, 0]] != of[pair[:, 1]]) | (bend < -38)]
-points = np.concatenate([whole_v[seam[:, 0]], whole_v[seam].mean(1)])
-seams = KDTree(len(points))
-for i, p in enumerate(points):
-	seams.insert(p, i)
-seams.balance()
+seams = seam_tree(whole_v, whole_f, of)
 DOME = (0, 93.2, 6.9)
 
 
@@ -316,24 +230,10 @@ def colours(name):
 	fv, ff = fine[name]
 	if name == 'flash':
 		return lambda points, who, share: np.repeat(np.array(FLASH, 'd')[None] / 255, len(points), 0)
-	normals = corner_normals(fv, ff, 180)
-	vertex = np.zeros_like(fv)
-	np.add.at(vertex, ff.ravel(), normals.reshape(-1, 3))
-	vertex /= np.maximum(np.linalg.norm(vertex, axis=1, keepdims=True), 1e-9)
-	# Asked at one corner in eight: light changes slowly.
-	some = np.arange(0, len(fv), 200 if DRAFT else 8)
-	seen, spots = clear(solid, fv[some], vertex[some], rays, 22), KDTree(len(some))
-	for i, s in enumerate(some):
-		spots.insert(fv[s], i)
-	spots.balance()
-	sky = np.array([np.mean([seen[i] for _, i, _ in spots.find_n(p, 5) if vertex[some[i]] @ n > .3] or [.5]) for p, n in zip(fv, vertex)])
+	sky = skylight(solid, fv, ff, rays, 22, 200 if DRAFT else 8)
 	ridge = ridges(fv, ff)
 	# The plate each face came from; a lid has none.
-	plate = np.full(len(ff), -1)
-	for i, p in enumerate(fv[ff].mean(1)):
-		co, _, j, d = whole.find_nearest(Vector((abs(p[0]), p[1], p[2])))
-		if d < .08:
-			plate[i] = of[j]
+	plate = plate_under(whole, of, fv, ff)
 
 	def colour(points, who, share):
 		c = np.where((plate[who] < 0)[:, None], np.array(SUIT) * .6, TINT[plate[who]])
@@ -355,15 +255,7 @@ def colours(name):
 			c[dome & (shine > 0) & (up > 9) & (abs(round_ - 34) < 13)] = GLINT
 			c[dome & (up > 20) & (q[:, 0] < .75)] = MUSTARD
 			c[dome & (q[:, 1] < 89.4)] = GUNMETAL
-		near = np.array([ridge.find(p)[2] for p in points])
-		wear = np.clip(1.1 - near / .28, 0, 1)[:, None]
-		dark = c.sum(1) < 230
-		c = c + (np.minimum(255, c * 1.22 + 22) - c) * wear * np.where(dark, .3, .75)[:, None]
-		line = np.array([seams.find(Vector((p[0], p[1], p[2])))[2] for p in q])
-		drawn = np.clip(1.5 - line / .16, 0, 1)[:, None]
-		c = c + (np.array(INK) - c) * drawn * .85
-		open_sky = (sky[ff[who]] * share).sum(1)
-		return c / 255 * (.52 + .48 * np.clip(open_sky / .6, 0, 1) ** .8)[:, None]
+		return inked(c, points, ridge, seams, (sky[ff[who]] * share).sum(1), INK)
 	return colour
 
 

@@ -16,13 +16,13 @@ describe('config', () => {
 	// about their feet. The pilot (#421, #649) is the one who stands: on its soles.
 	// The Cyclone and its rider share the bike's own frame (#3068): moving either
 	// pivot would take the rider out of the saddle.
-	it('pivots every variant about its centre, but the pilots on their feet, the Cyclone, the Invid Scout, Lunk’s truck, the armoured rider and the Gallant as made', () => {
+	it('pivots every variant about its centre, but the pilots on their feet, the Cyclone, the Invid Scout, Lunk’s truck, the armoured riders and the Gallant as made', () => {
 		for (const m of MODELS) {
 			for (const v of Object.values(m.variants))
 				expect(v.pivot, m.id).toBe(
 					m.id.startsWith('pilot')
 						? 'base'
-						: /^cyclone|^invid-|^lunk-truck|^armoured-rider|^gallant/.test(m.id)
+						: /^cyclone|^invid-|^lunk-truck|^armoured-rider|^rook-cyclone|^gallant/.test(m.id)
 							? 'source'
 							: 'centre'
 				);

@@ -1,0 +1,16 @@
+Model Information:
+* title:	Rook
+* source:	Cults, https://cults3d.com (the maker's page is not known)
+* author:	DREAMTOYS
+
+Model License:
+* license type:	CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+* requirements:	Author must be credited. No commercial use. Modified versions must have the same license.
+
+This is a modified version (#3249), shared under the same license, CC-BY-NC-SA-4.0:
+turned from a 3D-printing file into a game model, taken apart along its plates, its
+tyres rounded, its right hand closed round a grip, slimmed down, painted, rigged and
+made to move by tools/assets/blender/rook_cyclone.py.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Rook" by DREAMTOYS, from Cults (https://cults3d.com), licensed under CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
