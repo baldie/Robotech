@@ -55,6 +55,7 @@
 | Folding the Cyclone into armour (#2915) hitches on first use | 0 | closed on cloud: 0 shaders linked, longest frame 21 to 26 ms and the same size as before the fold | E31 |
 | Searching eye (#3309), dust trails (#3310) and rooftop birds (#3308) hitch or slow Earth on a phone | 1 | closed on cloud CPU: 0 shaders linked, median within noise, dust and birds +1 draw each; graphics-card cost (dust overdraw) unmeasured | E32 |
 | A see-through city shader compiles in play on Earth | 0 | closed: only from the `?at=edge` capture pose; default, saddle and yard starts link none | E32 |
+| The 32 FPS phone capture (#3365) is a very large page (1464x2722, desktop-site browser line) drawn pixel for pixel, 12 times the usual phone page → limit the pixels a phone draws | 1 | open (PR #3380, off by default): needs an off/on pair of captures on the phone | E34 |
 
 ## Experiments
 
@@ -877,3 +878,27 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Found:** 6.6 s busy: game code 2.5 s, shader links 1.2 s (about 0 on the real card), shader text 0.86 s, texture upload 0.63 s, garbage 0.17 s. Largest game file by nearest frame `core/hullPlating.ts` 343 ms; `render/scene.ts` 1262 ms is mostly drawing during the load.
 - **Target:** 15% of visit 3, about 0.7 s on David's PC.
 - **Next action:** claim #3265, set the rule, try hull plating first, then shader text.
+
+### E34 — A phone on a very large page draws 4 million pixels (#3365)
+
+- **Status:** open, waits on a real phone
+- **Commit:** `127ff7df` (tiers), `f811fe15` plus the change (cap) · **PR:** #3380
+- **Device / profile:** cloud, headless Chromium, touch or mouse profile; the report is a PowerVR DXT-48-1536 phone
+- **Scenario:** Macross City, `at=chase`, seed 5. `harness/tierRun.ts` (real time, GL draws skipped), `harness/drawCap.ts` (fake clock, really drawn)
+- **Prior attempts:** never tried. #2811's captures drew 823x1603; the 2026-12-23 one 411x802.
+- **Hypothesis:** the phone was limited by pixels: frame p95 57.7 ms against 28.1 ms of CPU work. A limit of 1.32 Mpx should bring its interval down to the level of the #2811 captures (p50 16.5-17.8, p95 19.9-30 ms).
+- **Rejection criterion:** on the phone, an off/on pair on the same page size with overlapping p50 and p95.
+- **Which settings the phone had:** the phone ones. Capture 201 draws / 142 meshes; cloud touch 180 / 128 at both sizes, cloud mouse 293 / 179. So not a wrong device test.
+- **Before / after (cloud, software renderer, so direction only):**
+
+| Page | Cap | Drawn | Draws | Frame |
+| --- | --- | --- | --- | --- |
+| 1464x2722 | off | 3.99 Mpx | 235 | about 2.3 s (2 frames, tests beside it) |
+| 1464x2722 | on | 1.32 Mpx | 235 | about 1.0 s (2 frames, tests beside it) |
+| 411x802 | off and on | 0.33 Mpx | 235 | picture pixel-identical |
+
+- **Visual evidence:** `shots/2026-12-27/draw-cap-off-on.png` on `decision-media`: a little softer in fine detail, framing and HUD unchanged.
+- **Outcome:** none yet. The phone's GPU time was not in the capture, so pixels as the cause is an inference.
+- **Not explained by this:** CPU work p95 28.1 ms is itself over 13.33 (step 11.1, render 19), and JS heap 853 MB against 391-441 MB in earlier phone captures.
+- **Rollback:** the toggle is off by default; delete `src/render/devices/drawSize*` and its lines in `main.ts`.
+- **Next action:** record the phone pair when it comes. If it helps, a decision card through Tower before it becomes the default. If not, reject and profile the CPU side.

@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261227T0851Z",
-  "started": "2026-12-27T08:51:23.304Z",
-  "ended": "2026-12-27T09:05:16Z",
-  "commit": "1b04009b",
-  "outcome": "E32: searching eye, dust trails and rooftop birds fit on cloud CPU (0 shaders in play, median within noise); graphics-card cost unmeasured. E33 opened: #3265 busy time grouped, hull plating first next pass."
+  "run": "mach-20261227T1451Z",
+  "started": "2026-12-27T14:51:14.982Z",
+  "ended": "2026-12-27T15:07:56Z",
+  "commit": "f811fe15",
+  "outcome": "E34 opened: the 32 FPS phone capture (#3365) drew 4 Mpx, 12 times a usual phone page, on phone settings. PR #3380 adds a pixel limit, off by default; needs an off/on pair on the phone. #3265 not started."
 }
