@@ -2107,3 +2107,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 517, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-26T20:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-27T00:20Z | State | none active, slot free | NEXT RUN: #3271 review, #3276 and #3277 reviewed and merged; free PC slot filled (#3244 on Gemini, or #3250 on Claude); first Antigravity run (bfc96049); H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-27T01:20Z | 2026-12-27T01Z (flow:metrics on main f714dddb, cutoff 01:19, coverage complete) | 6 h: 11 merges, 10 shipped, 1 merged and not yet live, 12 builds, 0 failed releases counted (the 01:19Z failure below landed at the cutoff), 4 passes / 1 changes (rework 0.2, n 5), claim→live p50 1.3 h, p90 1.7 (n 10); 24 h: 45 merges, 39 shipped, 26 builds, 31 passes / 3 changes (rework 0.09), claim→live p50 1.9 h, p90 7.6 (n 39) | 24 h level with 00:19Z (38 shipped). No signal | constraint: builder starts. Dispatch 01:29Z: 1 of 3 building, 0 of 2 reviewing, 1 of 2 PC slots used, #3250 and #3275 offered | **no knob change** | next check: next scheduled run
+- No brake: 4 merges since the last run, #3276 (#3248) 00:22Z, #3271 (#3267) 00:49Z, #3277 (#3270) 01:14Z, #3279 (#3249) 01:27Z.
+- Release block #3280 (01:19Z to 01:32Z): the boot check on f714dddb gave "did not report 30 rendered frames within 120s", no console errors. Judged a one-off: the full boot check passed on a local build; time to 30 frames was 33.5 to 34.2 s on f714dddb and 33.5 to 34.6 s on its parent 371100ba (3 runs each, alternating); the 15 earlier release checks read all passed. The next build, 2b0ae6ba (#3279, includes #3277), passed and is live. Why the run stalled is not known. No retry added to the gate on one case; look at the check itself if it happens again.
+- Live: main 2b0ae6ba, release gate succeeded 01:32Z. `ci` on main green at f714dddb, except `perf` still running at 01:29Z; `ci` running at 2b0ae6ba at 01:33Z.
+- Open PRs: #3281 (#2914), opened 01:22Z, and #3282 (#3244), opened 01:29Z, checks running on both, no failures so far. 0 stuck.
+- Antigravity: first run started 00:49Z on #3244 (Tower, bfc96049 seq 21), PR #3282 opened 01:29Z, ready for review, body says "Built by: Gemini Neon (Gemini tier)". Needs a Claude Opus review. No second Antigravity builder until it has merged cleanly.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **not met**, slots are free. CAP stays 3.
+- Silence timer: `tick` had nothing to do, five tickets can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (holds #2912), #2735.
+- H8 watch: not checked this run.
+- Burn: 7d 66% at 01:15Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.37%/h, projecting about 73% at the reset (2026-12-27T21:00Z).
+- Liveness (data branches): Mach 00:51Z, Lark 00:33Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 522, no request waits on Keel; resolved bfc96049 (op keel-agy-resolve-20261227T01); reported #3280 as c44a3d11 (op keel-release-blocked-3280-20261227T01) and resolved it (op keel-release-blocked-resolve-20261227T01). Inbox #1883: no comments since 2026-12-26T18:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-27T01:20Z | State | none active, slot free | NEXT RUN: #3282 (first Antigravity PR) and #3281 reviewed and merged; #3250 started; `ci` and perf on main 2b0ae6ba; any repeat of the #3280 stall; H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
