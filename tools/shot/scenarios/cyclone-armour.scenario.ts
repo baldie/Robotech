@@ -12,7 +12,7 @@ const fold = [
 /** ...and again once it stands, back into a motorcycle. */
 const back = [...fold, { frame: 100, down: ['KeyX'] }, { frame: 103, up: ['KeyX'] }];
 /** The change part way (#3298), 0.75 s from end to end: 11 frames a quarter. */
-const partWay = (way: string, steps: Scenario['steps'], from: number) =>
+const partWay = (way: string, steps: NonNullable<Scenario['steps']>, from: number) =>
 	Object.fromEntries(
 		(['quarter', 'half', 'three-quarters'] as const).map((far, i): [string, Scenario] => [
 			`cyclone-${way}-${far}`,
