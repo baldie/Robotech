@@ -1,0 +1,18 @@
+{
+  "changed_at": "2026-12-27T08:22:00Z",
+  "reason": "Refresh, values unchanged: 7d burn ~0.42%/h, CAP 4 since 05:48Z (70% at 08:17Z, ~75% projected at the reset 2026-12-27T21:00Z); keep Mach 1/3, Lark 2/3, bug loop 1/2.",
+  "agents": {
+    "mach": {
+      "day_hours": 1,
+      "night_hours": 3
+    },
+    "lark": {
+      "day_hours": 2,
+      "night_hours": 3
+    },
+    "bugloop": {
+      "day_hours": 1,
+      "night_hours": 2
+    }
+  }
+}
