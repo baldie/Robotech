@@ -51,7 +51,7 @@
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 | A join makes the city's views (depots, shops, hangar, beacon, marks, window dolls) only once the player is in the world, about 3 s behind the black card (#3221) → ask for them as the join builds its city | 2 | kept (PR #3225, #3221): in the world behind the card `3.36 -> 1.46 s`, longest frame in flight `76 -> 28 ms` | E29 |
 | The Perf trend job overruns its 40 min limit because slow runners take 4.1 s a frame, not a hang (#3260) → fly the same 30 s in 300 frames | 1 | kept (PR #3262, #3260): slow runners record in 26 min | E30 |
-| The Invid gaze light waits hidden at unit scale, so the card builds its shader without `NONUNIFORMSCALING` and the right one is built when it first shows, 4 s into Earth's opening (#3283) → give it its uneven scale at creation | 1 | passes its rule, PR #3284 open: frame `21.0 -> 5.6 ms`, shaders in play `1 -> 0` | E31 |
+| The Invid gaze light waits hidden at unit scale, so the card builds its shader without `NONUNIFORMSCALING` and the right one is built when it first shows, 4 s into Earth's opening (#3283) → give it its uneven scale at creation | 1 | kept (PR #3284, #3283): frame `21.0 -> 5.6 ms`, shaders in play `1 -> 0` | E31 |
 | Folding the Cyclone into armour (#2915) hitches on first use | 0 | closed on cloud: 0 shaders linked, longest frame 21 to 26 ms and the same size as before the fold | E31 |
 
 ## Experiments
@@ -836,3 +836,8 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Not covered:** the opening's engine start and the Scouts' turn. The scripted keys never started the engine (a press skips nothing in the first 600 ms, and my timing after that was off).
 - **Rollback:** revert the PR.
 - **Next action:** confirm the merge; drive the engine start and the turn; check other hidden meshes that are stretched only when shown.
+
+### E31 update — kept, merged
+
+- PR #3284 merged as `785aceef` (2026-12-27T02:19:49Z); every `ci` and `visual` check green with no baseline change.
+- **Still open:** the gain on a real device, unmeasured.
