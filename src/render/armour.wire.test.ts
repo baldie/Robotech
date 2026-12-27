@@ -23,7 +23,9 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 		expect(seen()).toEqual({});
 	});
 	it('says each thing once', () => {
-		expect(seen({ change: 'up' })).toEqual({ change: [[]] });
+		// Heard as its parts move (#3298), not as it is asked: at speed it brakes first.
+		expect(seen({ change: 'up' })).toEqual({});
+		expect(seen({ change: 'down', moves: 300 })).toEqual({ change: [[300]] });
 		expect(seen({ footfall: true })).toEqual({ footfall: [[ARMOUR_FELT.step]] });
 		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
 		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });

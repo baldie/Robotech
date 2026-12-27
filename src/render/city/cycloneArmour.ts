@@ -3,7 +3,7 @@
 // Render only reads: the kick is the gun's own wait, the jolt the blow's own grace.
 import { ARMOUR, inArmour, standsArmoured } from '../../core/drive/armour';
 import type { Drive } from '../../core/drive/drive';
-import { approach } from '../../core/math';
+import { approach, smoothstep } from '../../core/math';
 import { strideLengthAt, type Pilot } from '../../core/onfoot/pilot';
 import type { StancePose } from './cycloneStance';
 
@@ -12,10 +12,15 @@ const EASE = { up: 0.05, down: 0.25, settle: 0.12 } as const;
 /** Ms after a round or a salvo with the arms still up. */
 const HOLD = { gun: 900, missiles: 700 } as const;
 
+/** The last of the change, over which its stance goes into the fold and comes out of it (#3298). */
+const HANDOVER = 0.3;
+/** How much of its stance is in the change at `k`: none till near the end, all of it stood up. */
+export const stanceIn = (k: number): number => smoothstep(1 - HANDOVER, 1, k);
+
 export interface ArmourLook {
 	/** 0 the motorcycle .. 1 the armour. */
 	readonly k: number;
-	/** How it stands, once it does; null while it changes. */
+	/** How it stands, once it does, and as it leaves its stance for the fold (`stanceIn`); null for the change alone. */
 	readonly stance: StancePose | null;
 }
 
@@ -35,7 +40,10 @@ export function createArmourLook() {
 			aim = launch = settle = 0;
 			return null;
 		}
-		if (!standsArmoured(drive) || !pilot) {
+		const stands = standsArmoured(drive);
+		// Folding, it goes out of its stance as it goes into the change: never at once.
+		if (!stands) settle = Math.min(settle, stanceIn(a.k));
+		if (!pilot || (!stands && settle < 1e-3)) {
 			aim = launch = settle = 0;
 			return { k: a.k, stance: null };
 		}
@@ -46,21 +54,22 @@ export function createArmourLook() {
 			approach(from, to, dt, to > from ? EASE.up : EASE.down);
 		aim = toward(aim, fires ? 1 : 0);
 		launch = toward(launch, launches ? 1 : 0);
-		settle = approach(settle, 1, dt, EASE.settle);
+		if (stands) settle = approach(settle, 1, dt, EASE.settle);
 		const [sin, cos] = [Math.sin(drive.heading), Math.cos(drive.heading)];
 		return {
-			k: 1,
+			k: a.k,
+			// All of it by how far it has settled: it moves, looks and aims only as it comes out of the change.
 			stance: {
 				stride: pilot.stride,
 				pace: strideLengthAt(0, ARMOUR.legs, pilot.gait),
-				ahead: drive.vx * sin + drive.vz * cos,
-				right: drive.vx * cos - drive.vz * sin,
+				ahead: settle * (drive.vx * sin + drive.vz * cos),
+				right: settle * (drive.vx * cos - drive.vz * sin),
 				jog: ARMOUR.legs.jog,
-				pitch: pilot.pitch,
-				aim,
-				kick: gun.fired ? Math.min(1, gun.waitMs / ARMOUR.gun.gapMs) : 0,
-				launch,
-				hurt: a.graceMs / ARMOUR.grace,
+				pitch: settle * pilot.pitch,
+				aim: settle * aim,
+				kick: gun.fired ? settle * Math.min(1, gun.waitMs / ARMOUR.gun.gapMs) : 0,
+				launch: settle * launch,
+				hurt: (settle * a.graceMs) / ARMOUR.grace,
 				time: clock / 1000,
 				settle
 			}
