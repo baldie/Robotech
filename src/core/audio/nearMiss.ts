@@ -5,8 +5,8 @@
  * where the player is by then; src/ui/nearMissAudio only plays what it says.
  * It reads the step and feeds nothing back, so the run is the same with it off.
  *
- * Taste call (taste:audio): every number in NEAR_MISS is a guess, cheap to
- * change. Engine-free.
+ * Taste call (taste:audio): heard and kept by David, every number in
+ * NEAR_MISS with it (#3289). Engine-free.
  */
 import { add, cross, dot, length, scale, sub, type Vec3 } from '../math';
 import { segmentDistance, type DeathTuning } from '../death/death';
@@ -151,7 +151,8 @@ export function crackVoice(miss: NearMiss, ear: Ear): CrackVoice {
 	};
 }
 
-/** `?nearmiss=on`: off unless asked for. */
+/** `?nearmiss=off` (#3130, standard since #3289): `view`, the kill switch: the rounds go by unheard. */
 export function pickNearMiss(search: string): boolean {
-	return new URLSearchParams(search).get('nearmiss')?.trim().toLowerCase() === 'on';
+	const raw = new URLSearchParams(search).get('nearmiss')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

@@ -504,7 +504,7 @@ describe('tilt: sliding the finger rolls (#2845)', () => {
 		expect(input.sampleFoot(16).forward).toBe(running);
 	});
 
-	it('off, a slide only boosts; steering by drag, the toggle changes nothing', () => {
+	it('off, a slide only boosts; steering by drag, the switch changes nothing', () => {
 		fly({ slideRoll: false });
 		touch('pointerdown', 1, 60, 60);
 		touch('pointermove', 1, 90, 60);

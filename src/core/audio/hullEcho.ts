@@ -6,8 +6,8 @@
  * on the fixed tick, so a pause holds them, and says how each one sounds;
  * ui/filmAudio plays the same clip again. Feeds nothing back.
  *
- * Taste call (taste:audio): every number here is a guess, cheap to change.
- * Engine-free.
+ * Taste call (taste:audio): heard and kept by David, every number here with
+ * it (#3289). Engine-free.
  */
 import { blastFalloff } from '../city/carBlast';
 import { CITY } from '../city/layout';
@@ -147,7 +147,8 @@ export function stepHullEcho(
 	};
 }
 
-/** `?hullecho=on`: off unless asked for. */
+/** `?hullecho=off` (#3129, standard since #3289): `view`, the kill switch: the blasts do not come back. */
 export function pickHullEcho(search: string): boolean {
-	return new URLSearchParams(search).get('hullecho')?.trim().toLowerCase() === 'on';
+	const raw = new URLSearchParams(search).get('hullecho')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
