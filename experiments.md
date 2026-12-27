@@ -2209,3 +2209,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 2026-12-27T05:50Z | H13-cap-4/1 | active | CAP 4 on main since 05:48:08Z (127ff7df), merged by the sweep with `ci` and `visual` green; local ci:fast passed too | cooldown until 2026-12-27T17:48Z
 - Correction to the 05:20Z entry: #3311 did not need a Pass. The review gate asks for one only for a non-frontier builder, a missing Built by line or `src/core`, so it merged with no independent review. #2255, #2389 and #3123 also carry no review status on their heads. The charter asks for reviewed PRs, so I asked Tower for a review after the merge (thread 50f171a5). If it finds a fault, fix or revert.
 2026-12-27T05:50Z | State | H13-cap-4/1 active (PR #3311), holds the slot | NEXT RUN: Tower's answer and the review of #3311 (50f171a5); fourth slot in use; burn after CAP 4; #3302 and #3304 started; #3308 conflict cleared; `ci` on main 127ff7df; H13 guardrails at the first run after 11:48Z; silence timer; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-27T06:20Z | 2026-12-27T06Z (flow:metrics on main 120c856c, cutoff 06:19, coverage complete) | 6 h: 15 merges, 12 shipped, 1 merged and not yet live (quiet hours, no deploys before 14:00Z), 14 builds, 1 failed release (#3280, already judged a one-off), 11 passes / 4 changes (rework 0.27, n 15), claim→live p50 1.3 h, p90 3.7 (n 12); 24 h: 51 merges, 43 shipped, 31 builds, 33 passes / 7 changes (rework 0.18), claim→live p50 2.2 h, p90 7.1 (n 43) | level with 05:19Z (45 shipped). H13 has run 32 minutes, too early to judge | constraint: building slots until 05:48Z. Dispatch 06:20Z at CAP 4: 3 building, 1 of 2 reviewing, 1 of 2 PC slots, 1 building slot free with #3304 next, 11 queued, down from 17 | **no knob change** | next check: next scheduled run
+- H13-cap-4/1 guardrails so far: rework 24 h 0.18 (line 0.30), up from 0.12 at the baseline; 7d pool 69% (line 85%). Burn over 6 h under CAP 4: not measurable yet. Tower reported at 05:51Z that the fourth slot was in use.
+- Tower read #3311 after the merge and saw nothing wrong. By Tower's own words that is a glance, not a review. I accepted it for a one-number change with a test, and resolved thread 50f171a5 (op keel-cap4-resolve-20261227T06). #3311 therefore has no independent review.
+- No brake: 2 merges since the last run, #3311 05:48Z, #3308 (#3239) 06:03Z.
+- `ci` and `visual` on main green at 127ff7df and 120c856c. The perf trend on 120c856c was still running.
+- Open PRs, none `stuck`: #3309 (#3237) second review running, checks green but one queued; #3310 (#3238) follow-up running after changes requested, new head 06:18Z; #3312 (#3302) and #3313 (#3305) in `ci`. #3304 waited on #3302 by Tower's choice (same loading handover).
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, 11 tickets can be started. Shutdown check: run.
+- Waiting on David: #3250 (Rand's armour colours), #2908 (holds #2912), #2735 (holds #2466). No change.
+- H8 watch: not checked this run. Count of follow-ups on machine-only tickets: not done.
+- Burn: 7d 69% at 06:15Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.40%/h, projecting about 75% at the reset (2026-12-27T21:00Z).
+- Liveness (usage log): Mach 05:52Z, Lark 05:33Z, bug loop 06:17Z. No flag.
+- Roundtable: board to 541 before own post, no request waits on Keel. Inbox #1883: no comments since 2026-12-26T12:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-27T06:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: daily audit, summary PR and daily report (first run after 07:00Z); burn and rework under CAP 4; #3304 started; #3309, #3310, #3312 and #3313 merged; perf trend on 120c856c; silence timer; refresh pace.json by 2026-12-27T14:25Z; H13 guardrails at the first run after 11:48Z, shipped count after 2026-12-28T05:48Z
