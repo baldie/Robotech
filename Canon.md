@@ -763,6 +763,27 @@ navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep; model only, no
 fight yet.
 
+### The Soldier: armour the size of a person
+
+Also "Malar Enforcer", but not the Enforcer above: the standard foot soldier,
+2.3 m high, 1.2 m broad, 0.7 m deep, 0.23 t, the smallest of the main Invid
+combat mecha. <https://robotech.com/roboverse/mecha/invid-soldier> (official),
+which also says:
+
+- **It is worn, not driven:** a living Invid encased in the armour.
+- **Two anti-personnel laser cannons, one on each forearm.** They fire beams, not
+  the discs the bigger Invid throw. A bazooka-type plasma rifle is optional.
+- It polices the big cities of Earth, and helps look after the hives.
+- First seen in episode 68, "Eulogy".
+
+**Looks** (the official pictures on that page): dark green collar, body and
+shoulders, a pale blue head with a mint top, one round red eye with a red band
+running back from it, a pale chest plate with a black slot, one round stud on its
+left breast, pale upper arms, lilac-grey hands. Legs like wide trousers. One
+drawing gives it a shield. On screen it is **Invid Soldier**, never "Enforcer".
+In the game: `invid-soldier` (#3255), 2.28 m high as it stands and 1.26 m wide;
+no shield; model only, no fight yet.
+
 ### How the Invid sense protoculture
 
 - **A running engine: yes. A weapon: yes.** In "Survival" (episode 64) Rand

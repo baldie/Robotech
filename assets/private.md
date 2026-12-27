@@ -188,7 +188,7 @@ paint and the GLB.
 **MIT** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`, with the licence
 text). The download is a zip of 16 STLs, so it stays here; the slimmed-down
 `assets/source/invid-enforcer/enforcer.glb` is committed and is what
-`npm run assets` bakes. "INVID ENFORCER FINAL.stl" is a different machine (#3255).
+`npm run assets` bakes. "INVID ENFORCER FINAL.stl" is a different machine, the Soldier below (#3255).
 
 | Model | Folder | Zip | Source |
 |---|---|---|---|
@@ -198,6 +198,23 @@ To make the GLB again, as the Shock Trooper's above with
 `tools/assets/blender/enforcer.py`, `assets/private/invid_enforcer/raw` and
 `enforcer.glb` (about two minutes; `draft` under one), then
 `npx tsx tools/assets/bake-one-model.ts invid-enforcer`.
+
+## The Invid Soldier (#3255)
+
+**MIT** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`, with the licence
+text). Its file name says Enforcer, but it is the Soldier. One STL of 494 MB,
+written as text, so it stays here; the slimmed-down
+`assets/source/invid-soldier/soldier.glb` is committed and is what
+`npm run assets` bakes.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `invid-soldier` | `assets/private/invid_soldier/raw/` | `INVID ENFORCER FINAL.stl` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again, as the rider's below with
+`tools/assets/blender/invid_soldier.py`, the STL and `soldier.glb` (about a
+minute and a half; `draft` about one), then
+`npx tsx tools/assets/bake-one-model.ts invid-soldier`.
 
 ## The other rider in Cyclone armour (#3248)
 

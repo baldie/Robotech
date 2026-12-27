@@ -7,11 +7,11 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Eight are not. The large Zentraedi warships and the three
+must be credited. Nine are not. The large Zentraedi warships and the three
 other riders in Cyclone armour are **CC-BY-NC-SA**: credited, never used commercially,
 and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
 copies shared under the same licence. The Invid Shock Trooper, the Invid
-Enforcer and the Alpha Fighter are **MIT**: their copyright line and licence text,
+Enforcer, the Invid Soldier and the Alpha Fighter are **MIT**: their copyright line and licence text,
 both below, travel with every copy.
 
 This file ships with the game: the build emits it as `credits.txt` and
@@ -182,6 +182,40 @@ The files here and in the game are a **modified version** of that 3D-printing
 file: turned from a printer's kit of 16 parts into a game model, put together,
 its pegs and holes taken off, its guns, claws, feet and eye cut free, slimmed
 down, painted and made to move.
+
+> MIT License
+>
+> Copyright (c) BrunoJavierLorenzaLE3
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
+### Invid Soldier (#3255)
+
+`assets/source/invid-soldier` — MIT (https://cults3d.com/en/licenses/#mit)
+
+> "INVID ENFORCER FINAL" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com)
+
+The name is the downloaded file's; the machine is the Invid Soldier, not the
+Enforcer above, and the maker's own page is not known. The files here and in the
+game are a **modified version** of that 3D-printing file: turned from one solid
+piece into a game model, taken apart at its joints, made the same on both sides,
+slimmed down, painted and made to move.
 
 > MIT License
 >

@@ -45,6 +45,36 @@ export default {
 		'&previewat=stand,0&previewon=12,-7&scoutshow=on&scoutat=stand,0&shotpilot=-175:0:-2:270',
 		{ camera: '-174:3.9:3.6,17,90,-3' }
 	),
+	'preview-soldier': show('soldier', 'The Invid Soldier in the Earth town (#3255)', '', {
+		hud: true
+	}),
+	'preview-soldier-phone': show(
+		'soldier',
+		'The Invid Soldier in the Earth town on a phone (#3255)',
+		'',
+		{ hud: true, device: 'phone' }
+	),
+	'preview-soldier-fires': show(
+		'soldier',
+		'The Invid Soldier with its right forearm up, firing (#3255)',
+		'&previewat=fire,0.25'
+	),
+	'preview-soldier-down': show(
+		'soldier',
+		'The Invid Soldier lying wrecked in the street (#3255)',
+		'&previewat=wreck,0.5'
+	),
+	'preview-soldier-six': show(
+		'soldier',
+		'Six Invid Soldiers, to see what a crowd costs (#3255)',
+		'&previews=6'
+	),
+	'preview-soldier-size': show(
+		'soldier',
+		'The pilot and the Invid Soldier side by side, for size (#3255)',
+		'&previewat=stand,0&previewon=3.2,1.9',
+		{ camera: 'pilot,5,75,-4' }
+	),
 	'preview-rider': show(
 		'rider',
 		'The other rider in Cyclone armour, in the Earth town (#3248)',
