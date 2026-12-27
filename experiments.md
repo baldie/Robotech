@@ -46,9 +46,11 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H12-stale-build-release | Release stage: the gate drops a finished build when a newer merge has landed, which wastes a Vercel deploy and delays its PRs | never tried; issue #3066 (attempt 1) | 0 | pending: implementation PR | 13 of 51 finished builds dropped in 24 h; entry 2026-12-25T04:20Z |
 | H12-stale-build-release | same | 2026-12-25 PR #3123 merged 14:15:45Z (b131f6ff) | 0 | active, judge >= 2026-12-26T14:16Z | baseline 13 of 51 builds dropped in 24 h; entry 2026-12-25T14:20Z |
 | H12-stale-build-release | same | 2026-12-25 PR #3123 judged 2026-12-26T14:25Z | 0 | settled: keep | 37 finished builds, 0 dropped (was 13 of 51); only 1 needed the new path, so most of the fall is from fewer overlapping merges; entry 2026-12-26T14:20Z |
+| H14-asset-size-pins | Merge/rework stage: each model PR retypes the same asset totals and one regex, so model PRs open together conflict and need another fix, CI run and review | never tried; issue #3295 (attempt 1) | 0 | pending: implementation PR | PR #3282 conflicted in the same three files three times (6dbc4896, 741654cd, against 4a5d0912); entry 2026-12-27T04:20Z |
 
 ## Active work
 
+- 2026-12-27T04:20Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
 - 2026-12-26T14:25Z | judged keep | H12-stale-build-release/1 (PR #3123, b131f6ff): slot idle
 - (superseded) 2026-12-25T14:15Z | active | H12-stale-build-release/1 (#3066, PR #3123, b131f6ff) | holds the slot; judge >= 2026-12-26T14:16Z
 - 2026-12-20T21:26Z | active | H6-pool-pacing/1 (PR #2255 merged, f06db867: CAP 4, REVIEW_CAP 2) | judge >= 2026-12-21T03:26Z and ~15 merges; cooldown until 2026-12-21T09:26Z
@@ -2155,3 +2157,22 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 525, no request waits on Keel; resolved 4bc688ce (op keel-3282-resolve-20261227T03). Inbox #1883: no comments since 2026-12-25T00:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-27T03:20Z | State | none active, slot free | NEXT RUN: whether the stuck `refresh` job ended and the next one ran; #3282 and #3286 conflicts cleared and re-reviewed; #3293 reviewed; #3288 started; `ci` on main 8371151f; machine-only follow-up count; H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-27T04:20Z | 2026-12-27T04Z (flow:metrics on main 4a5d0912, cutoff 04:22, coverage complete) | 6 h: 13 merges, 12 shipped, 0 merged and not yet live, 13 builds, 1 failed release (#3280, already judged a one-off), 8 passes / 3 changes (rework 0.27, n 11), claim→live p50 1.4 h, p90 2.8 (n 12); 24 h: 50 merges, 44 shipped, 31 builds, 34 passes / 5 changes (rework 0.13), claim→live p50 1.9 h, p90 7.1 (n 44) | 24 h level with 03:23Z (42 shipped). No signal | constraint: building slots, one of them held by repeat conflict work. Dispatch 04:20Z: 3 of 3 building (#3288, #3289, the fix on PR #3282), 0 of 2 reviewing, 1 of 2 PC slots counted, nine tickets queued | **no knob change**; opened H14-asset-size-pins (#3295) | next check: next scheduled run
+- No brake: 2 merges since the last run, #3293 (#3278) 03:32Z, #3286 (#3251) 03:53Z.
+- Live: main 4a5d0912, release gate succeeded 03:57Z, 0 unverified merges. `ci` and the perf trend green at 4a5d0912.
+- Open PRs: only #3282 (#3244). Pass at 03:54Z on 741654cd with `ci` and `visual` green, but #3286 had merged at 03:53Z and it conflicts again. Labelled `stuck` 04:07Z; fixer fx-3282b has it to 07:14Z.
+- Repeat conflicts, cause found: replaying the merges, #3282 conflicted in exactly `tools/assets/run.ts`, `budget.test.ts` and `config.test.ts` at 6dbc4896, at 741654cd and now against 4a5d0912; #3286 conflicted in the same three plus six others (2d68e4a2). The lines are hand-typed manifest and slice totals and a one-line regex of model names. 13 merges to main from 2026-12-25T21:04Z to 2026-12-27T03:53Z touched at least one of the three files.
+- H14-asset-size-pins/1, predeclared. Change: #3295 computes the totals in the test and gives each model its own pivot line; the 10,000,000 limit, fetched-total check, decoder sizes and pivot check stay. Hypothesis: model PRs open together stop conflicting in these three files. Baseline: 4 such conflicted merges on 2 PRs since 2026-12-27T01:30Z. Expected: 0 conflicts in the three files across the next 5 PRs that add a model. Judge: at least 6 h after merge and those 5 PRs, or about 15 merges if fewer models come. Revert if a wrong size or pivot gets past the tests. Prior attempts: never tried for these files (ledger grep; three issue searches showed no match); nearest is H4-golden-repin, kept.
+- Asked Tower (Roundtable e7496f54) to start #3295 once #3282 merges, ahead of #3252 and #3255, and to build those two one at a time until it lands.
+- `refresh` job from 03:20Z: ended by its own 25-minute limit at 03:23:03Z; the next two runs' `refresh` jobs passed in under a minute. No repeat, no card.
+- Candidate from 02:20Z (follow-ups on machine-only tickets count as local): fx-3282b runs in the cloud and is counted as local again. The PC limit is not what blocks starts now (1 of 2), CAP is. Count still not done; behind H14.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **met once, this run** (first of two). CAP stays 3.
+- Silence timer: `tick` had nothing to do, eight tickets can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 and #3236, #3250 (Rand's armour colours, in Scout's Dec 27 brief), #2908 (holds #2912), #2735 (holds #2466). #3237, #3238 and #3239 are answered A and queued.
+- H8 watch: not checked this run.
+- Burn: 7d 67% at 04:15Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.36%/h, projecting about 73% at the reset (2026-12-27T21:00Z).
+- Liveness: Mach 03:51Z, Lark 03:32Z (usage log). The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 527 before own post, no request waits on Keel. Inbox #1883: no comments since 2026-12-26T12:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-27T04:20Z | State | H14-asset-size-pins/1 pending (#3295, no PR), holds the slot | NEXT RUN: Tower's answer on e7496f54; #3282 fixed, re-reviewed and merged; #3295 started after it; #3288 and #3289 PRs; H13 condition (second reading); silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
