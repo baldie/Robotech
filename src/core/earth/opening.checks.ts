@@ -10,11 +10,11 @@ import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '.
 import type { Opening } from './opening';
 import type { Spot } from './passage';
 
-export function rulesAt(at: string, more = ''): RunRules {
-	const search = `?biome=earth&cityseed=5&at=${at}${more}`;
-	const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+export function rulesAt(at: string, more = '', seed = 5): RunRules {
+	const search = `?biome=earth&cityseed=${seed}&at=${at}${more}`;
+	const data = cityRulesData(search, { seed, lowPower: false, arrival: false });
 	return buildCityRules(data, code, {
-		sim: citySim(search, 5, { lowPower: false, graze: data.graze })
+		sim: citySim(search, seed, { lowPower: false, graze: data.graze })
 	});
 }
 
@@ -49,6 +49,29 @@ export function until(
 		steps.push(stepRun(steps.at(-1)?.run ?? run, input, r));
 	expect(done(steps.at(-1)?.run ?? run), 'got there in time').toBe(true);
 	return steps;
+}
+
+/** `rules`' run as the turn ends, a step from the ride (#2914): the Cyclone filled and started, however that was done. */
+export function turned(rules: RunRules): Run {
+	const run = begin(rules);
+	const yard = after(
+		until(run, (r) => openingOf(r).phase === 'yard', 500, rules).at(-1)!.run,
+		1,
+		hands(),
+		rules
+	);
+	const kit = rules.drive!;
+	const car = kit.cars.find((c) => c.cls === 'cyclone')!;
+	const drive = kit.code.boardCar({ car, runs: true }, yard.cars, kit.tuning);
+	const foot = kit.code.seatedPilot(yard.foot!, drive, kit.code.STILL, rules.foot!.tuning);
+	const on: Run = {
+		...yard,
+		drive,
+		foot,
+		footBefore: foot,
+		tank: { ...yard.tank!, level: rules.cells!.tuning.start }
+	};
+	return until(on, (r) => openingOf(r).phase === 'ride', 400, rules).at(-1)!.run;
 }
 
 /** Walked straight to each of `spots` in turn, turning by the stick as a player does; `near` (m) of the last is there. */

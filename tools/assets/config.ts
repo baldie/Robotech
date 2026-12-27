@@ -611,6 +611,18 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// Rand's Cyclone armour (#3250): DREAMTOYS' print, 498,874 triangles in one skin, taken
+		// apart, painted, slimmed and jointed by tools/assets/blender/rand_cyclone.py as the
+		// other two riders are. As tall as the player's armour stands in the game.
+		id: 'rand-cyclone',
+		source: 'assets/source/rand-cyclone/rand.glb',
+		realWorldLength: 2.063,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(32_500)
+		}
+	},
+	{
 		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
 		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
 		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:

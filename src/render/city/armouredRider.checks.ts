@@ -1,4 +1,4 @@
-// The armoured riders for their tests (#3248, #3249): loaded with no window, and held to what must be
+// The armoured riders for their tests (#3248, #3249, #3250): loaded with no window, and held to what must be
 // true at any moment of any act.
 import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
@@ -13,6 +13,7 @@ import {
 import {
 	createRiderRig,
 	poseAt,
+	RAND,
 	RIDER,
 	ROOK,
 	strike,
@@ -22,6 +23,7 @@ import {
 } from './armouredRiderMoves';
 import { GALLANT_URL, loadGallant } from './blasterModel';
 import { clashes, gaps, partsOf, type Meeting, type Part } from './modelParts.checks';
+import { createRandModel, loadRand, RAND_URL } from './randModel';
 import { createRookModel, loadRook, ROOK_URL } from './rookModel';
 
 export interface Rider {
@@ -46,24 +48,27 @@ async function local(url: string): Promise<string> {
 	return `data:;base64,${readFileSync(file).toString('base64')}`;
 }
 
-export type Who = 'the armoured rider' | 'Rook';
-export const WHO: readonly Who[] = ['the armoured rider', 'Rook'];
+export type Who = 'the armoured rider' | 'Rook' | 'Rand';
+export const WHO: readonly Who[] = ['the armoured rider', 'Rook', 'Rand'];
 
 export async function rider(who: Who): Promise<Rider> {
 	const scene = new Scene(new NullEngine());
 	const rook = who === 'Rook';
-	const model = rook
-		? createRookModel(
-				scene,
-				await loadRook(scene, await local(ROOK_URL)),
-				await loadGallant(scene, await local(GALLANT_URL))
-			)
-		: createArmouredRiderModel(
-				scene,
-				await loadArmouredRider(scene, await local(ARMOURED_RIDER_URL))
-			);
-	const build = rook ? ROOK : RIDER;
-	const meetings = rook ? HERS : HIS;
+	const rand = who === 'Rand';
+	const model = rand
+		? createRandModel(scene, await loadRand(scene, await local(RAND_URL)))
+		: rook
+			? createRookModel(
+					scene,
+					await loadRook(scene, await local(ROOK_URL)),
+					await loadGallant(scene, await local(GALLANT_URL))
+				)
+			: createArmouredRiderModel(
+					scene,
+					await loadArmouredRider(scene, await local(ARMOURED_RIDER_URL))
+				);
+	const build = rand ? RAND : rook ? ROOK : RIDER;
+	const meetings = rand ? RANDS : rook ? HERS : HIS;
 	const rig = createRiderRig(model, build);
 	const settle = () => {
 		model.root.computeWorldMatrix(true);
@@ -131,6 +136,22 @@ const HERS: readonly Meeting[] = [
 	{ pieces: ['head', 'chest'], joint: 'head', gap: 0.02, socket: 0.15 },
 	// Her fist is round its grip.
 	{ pieces: ['gun', 'hand_R'], joint: 'gun', gap: 0.005, socket: 0.12 }
+];
+const RANDS: readonly Meeting[] = [
+	...meetingsOf([
+		['upper_arm', 'chest', 'upper_arm', 0.02, 0.3],
+		['lower_arm', 'upper_arm', 'lower_arm', 0.02, 0.2],
+		['hand', 'lower_arm', 'hand', 0.02, 0.22],
+		['upper_leg', 'hips', 'upper_leg', 0.02, 0.3],
+		['lower_leg', 'upper_leg', 'lower_leg', 0.02, 0.24],
+		['kneecap', 'upper_leg', 'lower_leg', 0.02, 0.24],
+		['kneecap', 'lower_leg', 'lower_leg', 0.02, 0.24],
+		['foot', 'lower_leg', 'foot', 0.02, 0.26],
+		// The tops of his legs, up inside his waist, as the first rider's.
+		['chest', 'upper_leg', 'upper_leg', Infinity, 0.2]
+	]),
+	{ pieces: ['chest', 'hips'], joint: 'spine', gap: 0.02, socket: 0.3 },
+	{ pieces: ['head', 'chest'], joint: 'head', gap: 0.02, socket: 0.21 }
 ];
 
 /** The most a piece may be under the ground, m. */

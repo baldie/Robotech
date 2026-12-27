@@ -1,5 +1,5 @@
 // The rider in Cyclone armour for "Model preview" and the check sheet (#3248, ./modelPreviews),
-// and what Rook's (./rookPreview) shares with it.
+// and what Rook's (./rookPreview) and Rand's (./randPreview) share with it.
 import type { PreviewFile, PreviewLoad } from './modelPreviews';
 import {
 	createArmouredRiderModel,
@@ -27,7 +27,7 @@ const poses = ({ fires }: RiderBuild): PreviewFile['poses'] => [
 	['Turns', 'turn', 0.4],
 	['Nods', 'nod', 0.3],
 	['Lifts a hand', 'wave', 0.4],
-	[fires === 'gun' ? 'Takes aim' : 'Launchers up', 'fire', 0.3],
+	[fires === 'launchers' ? 'Launchers up' : 'Takes aim', 'fire', 0.3],
 	['Fires', 'fire', 0.36],
 	['Hit', 'hit', 0.08]
 ];

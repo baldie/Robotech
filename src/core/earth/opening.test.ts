@@ -161,9 +161,9 @@ describe('the opening on Earth (#2913)', () => {
 		const on = stepRun(run, use, rules);
 		expect(on.run.drive?.cls).toBe('cyclone');
 		expect(phase(on.run)).toBe('start');
-		const steps = [on, ...play(on.run, ticks(OPENING.startMs + OPENING.turnMs) + 4, STILL, rules)];
+		const steps = [on, ...until(on.run, (r) => !isOpening(r), 60 * 40, rules)];
 		// Held on the engine: it does not roll, nor burn what was put in.
-		const held = steps.filter((s) => phase(s.run) !== null);
+		const held = steps.filter((s) => ['start', 'turn'].includes(phase(s.run)!));
 		for (const s of held) {
 			expect(s.run.drive!.x).toBeCloseTo(on.run.drive!.x);
 			expect(s.run.tank!.level).toBeCloseTo(on.run.tank!.level);
@@ -201,9 +201,9 @@ describe('the opening on Earth (#2913)', () => {
 		expect(run.drive).toMatchObject({ x: chase.drive!.x, z: chase.drive!.z, vx: chase.drive!.vx });
 		expect(run.tank).toEqual(chase.tank);
 		expect(run.scouts!.map((s) => s.position)).toEqual(chase.scouts!.map((s) => s.position));
-		// The time in the yard is not the score's.
-		const late = filled();
-		const on = after(late, ticks(OPENING.startMs + OPENING.turnMs) + 6, use, rules);
+		// The time in the yard is not the score's, nor the ride's.
+		const started = after(filled(), 1, use, rules);
+		const on = until(started, (r) => !isOpening(r), 60 * 40, rules).at(-1)!.run;
 		expect(on.clock).toBeGreaterThan(10_000);
 		expect(on.clock + (on.waves!.beforeMs ?? 0)).toBeLessThan(200);
 	});
