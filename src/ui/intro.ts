@@ -54,6 +54,15 @@ export const NO_WEBGL = 'This browser cannot draw 3D (WebGL). Try another browse
 /** index.html's <noscript> line. */
 export const NO_SCRIPT = 'Turn on JavaScript to fly.';
 
+/**
+ * A run with no title takes down one the page left up (#3302). index.html's own script
+ * clears it before the first paint; if the two ever disagree, nothing else would, and the
+ * title would hide the world for good.
+ */
+export function clearLeftoverTitle(_page: Document): void {
+	// Stub: the failing test comes first.
+}
+
 /** Adopts index.html's title (#104): it is the first paint, before this bundle runs. */
 export function createIntroOverlay(
 	onLaunch: () => void,

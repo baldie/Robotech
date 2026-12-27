@@ -18,7 +18,8 @@ import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
  * own small module: main.ts reads it on every boot, and the city itself
  * (layout, collision, rendering) loads only when it is reached.
  */
-export type Biome = 'space' | 'city' | 'earth';
+export const BIOMES = ['space', 'city', 'earth'] as const;
+export type Biome = (typeof BIOMES)[number];
 
 /** Whether a biome has streets, gravity and a pilot on foot: every one but space. */
 export const onGround = (biome: Biome): boolean => biome !== 'space';
