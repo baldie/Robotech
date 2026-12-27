@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { bindMissileButton } from './missileButton';
+import { ARMOUR, createArmour } from '../../core/drive/armour';
+import { MISSILE } from '../../core/missile/missile';
+import { armourLoaded } from './armourBars';
+import { bindMissileButton, missilesLoaded } from './missileButton';
 
 function setup() {
 	const released: number[] = [];
@@ -56,4 +59,33 @@ it('names itself for what the bay holds (#1298)', () => {
 	expect(button.textContent).toBe('Heavy Rocket');
 	missile.bay('salvo');
 	expect(button.textContent).toBe('Swarm Missiles');
+});
+
+it('dims and fills as the armour reloads, with no Veritech on Earth to have pods (#3275)', () => {
+	const classes = new Set<string>();
+	const style = new Map<string, string>();
+	const button = Object.assign(new EventTarget(), {
+		classList: { toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) },
+		style: { setProperty: (k: string, v: string) => style.set(k, v) }
+	}) as unknown as HTMLElement;
+	const missile = bindMissileButton(button, { pressMissile: () => {} });
+	const armour = createArmour();
+	const shown = (reloadMs: number, queued = 0) => {
+		const missiles = { ...armour.missiles, reloadMs, queued };
+		const loaded = armourLoaded({ armour: { ...armour, missiles } }, ARMOUR);
+		const k = missilesLoaded(loaded, null, false);
+		if (k !== null) missile.loaded(k);
+		return [classes.has('reloading'), style.get('--reload')];
+	};
+	expect(shown(0, 2), 'the salvo leaving').toEqual([true, '0']);
+	expect(shown(2500), 'half way').toEqual([true, '0.5']);
+	expect(shown(0), 'ready').toEqual([false, '1']);
+});
+
+it('shows the Veritech’s pods when no armour is ridden, and nothing with neither (#221, #442)', () => {
+	const pods = (reloadMs: number, queued = 0) => ({ reloadMs, queued });
+	expect(missilesLoaded(null, pods(MISSILE.reloadMs / 2), false)).toBe(0.5);
+	expect(missilesLoaded(null, pods(0, 1), false)).toBe(0);
+	expect(missilesLoaded(null, pods(0), true)).toBe(0);
+	expect(missilesLoaded(null, null, false)).toBeNull();
 });

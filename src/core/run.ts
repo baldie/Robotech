@@ -2793,6 +2793,14 @@ export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 				reach: fire.burstReach,
 				damage: fire.burstDamage * VERITECH.missile
 			});
+	// The Cyclone's own, in armour (#3275): as the Veritech's, on a parked car too (city/street).
+	for (const { at, onTarget } of step.armour?.bursts ?? [])
+		if (!onTarget)
+			bursts.push({
+				at,
+				reach: fire.burstReach,
+				damage: fire.burstDamage * VERITECH.missile
+			});
 	for (const shot of step.intruderFire?.shots ?? [])
 		rounds.push({ from: shot.from, to: shot.to, travelMs: shot.travelMs, damage: fire.foeRound });
 	for (const at of step.intruderFire?.blasts ?? [])
@@ -2837,17 +2845,21 @@ function aimedAtMoved(
 
 /**
  * The player's rounds on the cars they moved and left (#810), at their share,
- * from the gun's line. After the street's step: a round a tree stopped ends
+ * from the gun's line, and the Cyclone's in armour from its own (#3275). After the street's step: a round a tree stopped ends
  * there and never reaches the car behind it (#2723), as a street car's (#480).
  * Booked here; `movedStruck` lands them on the steps after.
  */
 export function gunOnMoved(step: RunStep, rules: RunRules): RunStep {
 	const { run, gun } = step;
+	if (!rules.drive || !run.cars?.length) return step;
 	const from = gun?.from;
-	if (!rules.drive || !run.cars?.length || !from) return step;
-	const rounds = gun.shots
+	const worn = step.armour?.shot;
+	const rounds = [
+		...(from ? gun.shots.map((shot) => ({ ...shot, from })) : []),
+		...(worn ? [worn] : [])
+	]
 		.filter((shot) => shot.lands !== 'target')
-		.map(({ to, travelMs }) => ({ from, to, travelMs, damage: VERITECH.round }));
+		.map(({ from, to, travelMs }) => ({ from, to, travelMs, damage: VERITECH.round }));
 	if (!rounds.length) return step;
 	const booked = aimedAtMoved(run, rules.drive, rounds, []);
 	if (!booked.length) return step;
@@ -8674,7 +8686,7 @@ function drive(
 		if ((press || d.dry) && code.slowEnoughToLeave(d) && !code.inArmour(d)) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
 			if (out) {
-				const parked = code.parkCar(d);
+				const parked = code.parkCar(d, run.clock);
 				return {
 					pilot: out,
 					before: out,
@@ -8737,7 +8749,7 @@ function drive(
 	if (!press || !pilot.grounded) return null;
 	const offer = code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
 	if (!offer) return null;
-	const boarded = code.boardCar(offer, run.cars, tuning);
+	const boarded = code.boardCar(offer, run.cars, tuning, run.clock);
 	// On the car's nose (#1496): the look is held off it from here.
 	const seated = code.seatedPilot(
 		{ ...pilot, yaw: boarded.heading, facing: boarded.heading },

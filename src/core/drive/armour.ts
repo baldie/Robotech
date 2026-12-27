@@ -159,6 +159,12 @@ export function createArmour(t: ArmourTuning = ARMOUR): Armour {
 	};
 }
 
+/** The armour of a Cyclone got back on with `reloadMs` to go before its missiles are loaded (#3275). */
+export function stillLoading(reloadMs: number, t: ArmourTuning = ARMOUR): Armour {
+	const armour = createArmour(t);
+	return { ...armour, missiles: { ...armour.missiles, reloadMs } };
+}
+
 /**
  * The change one step on. `press`: Transform was pressed. It goes the other way
  * at once, from wherever it had got to; run dry it only ever goes back. It does

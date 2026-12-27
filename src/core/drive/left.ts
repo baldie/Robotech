@@ -5,8 +5,12 @@
 import type { Drive, MovedCar } from './drive';
 import { fireOf } from './fuse';
 
-/** The car left where it stands, at rest: what `run.cars` keeps of it. */
-export function parkCar(d: Drive): MovedCar {
+/**
+ * The car left where it stands, at rest: what `run.cars` keeps of it. `clock`
+ * is the run's as its driver gets out: its missiles go on loading by it (#3275).
+ */
+export function parkCar(d: Drive, clock?: number): MovedCar {
+	const reloadMs = d.armour?.missiles.reloadMs ?? 0;
 	return {
 		id: d.id,
 		x: d.x,
@@ -20,6 +24,7 @@ export function parkCar(d: Drive): MovedCar {
 		...(d.tilt ? { tilt: d.tilt } : {}),
 		// Out of another player's car (#2490): it is theirs still, this seat free again.
 		...(d.drivenBy !== undefined ? { drivenBy: d.drivenBy, seatFree: d.seat } : {}),
+		...(clock !== undefined && reloadMs > 0 ? { loadedAt: clock + reloadMs } : {}),
 		...fireOf(d)
 	};
 }

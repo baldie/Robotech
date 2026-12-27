@@ -32,6 +32,7 @@
  * run's fixed steps. Every number in MISSILE is a taste guess (pacing), in
  * this one place.
  */
+import { rayBox, type Box } from '../collision/proxy';
 import { rayDistance, type Occluders } from '../world/occlusion';
 import type { FlightState } from '../flight/model';
 import { grounded, type ModeState } from '../guardian/mode';
@@ -199,6 +200,8 @@ export interface MissileStep {
 export interface MissileWorld {
 	/** What stops a missile (#971 S2: MASKS.missile): the city's boxes, the SDF-1's hull in space; null for nothing. */
 	readonly occluders: Occluders | null;
+	/** Cars standing where the player left them (#3275), which `occluders` never held: they stop one as a parked car does. */
+	readonly cars?: readonly Box[];
 	/** The one thing to lock and hit (the intruder's centre), or null. */
 	readonly target: Vec3 | null;
 	/** What a press sends (#445): a salvo (the default), or one dumbfire, which never locks. */
@@ -581,9 +584,10 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 	want.y = m.position.y - m.checked.y;
 	want.z = m.position.z - m.checked.z;
 	const reach = Math.hypot(want.x, want.y, want.z);
-	if (world.occluders && reach > 1e-6) {
+	if ((world.occluders || world.cars?.length) && reach > 1e-6) {
 		unit(want);
-		wall = rayDistance(world.occluders, m.checked, want, reach, 'missile');
+		if (world.occluders) wall = rayDistance(world.occluders, m.checked, want, reach, 'missile');
+		for (const car of world.cars ?? []) wall = rayBox(car, m.checked, want, wall ?? reach) ?? wall;
 	}
 	// On a foe it truly meets (#1540): the first along its way this step, within the fuse, short of any wall.
 	if (foes) {
