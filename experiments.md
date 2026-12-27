@@ -2318,3 +2318,22 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 560, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-26T00:00Z.
 - Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
 2026-12-27T15:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3379 and #3380 merged and live; perf trend on ca120de9; card count (limit 10); H13 burn re-read by the same rule (new series after 21:00Z); `ci fast` times after #3324; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
+
+2026-12-27T16:20Z | 2026-12-27T16Z (flow:metrics, cutoff 16:19, coverage complete) | 6 h: 21 merges, 27 shipped, 0 merged and not yet live, 8 builds, 0 failed releases, 15 passes / 1 changes (rework 0.06), claim→live p50 4.6 h, p90 8.6 (n 27, includes the quiet-hours wait); 24 h: 62 merges, 50 shipped, 34 builds, 1 failed release (#3280, already judged a one-off), 44 passes / 7 changes (rework 0.14), claim→live p50 2.2 h, p90 6.6 (n 50) | up one from 49 shipped at 15:20Z | constraint: startable tickets. Dispatch 16:20Z at CAP 4: 0 of 4 building, 1 of 2 reviewing; it listed #3365, #3265 (needs the PC) and #3378 to start | **no knob change** | next check: next scheduled run
+2026-12-27T16:20Z | H13-cap-4/1 | burn re-read by the 12:20Z rule | in between, keep reading; CAP 4 stays
+- Burn: 69% (68% last seen 05:51Z, 69% first seen 06:14Z) to 74% (73% last seen 15:45Z, 74% first seen 16:14Z). Five points took between 9.5 and 10.4 h, so 0.48 to 0.53%/h. 7d pool 74% (line 85%), about 76 to 77% projected at the reset, 21:00Z, where a new series starts.
+- Rework 24 h 0.14 (line 0.30). Shipped count still due after 2026-12-28T05:48Z. For that judgment: all four building slots were empty at this look, so supply, not CAP, limited output here.
+- Held #3365 on card #3386. Dispatch offered it to a builder, but Mach (15:34Z) and Tower (16:15Z) both wrote there that no builder is needed until David's phone captures arrive.
+- No brake: 4 merges since 15:20Z, #3379 (#3364) 15:33Z, #3380 (#3365) 15:33Z, #3382 (#3366) 16:04Z, #3383 (#3299) 16:20Z (1753e5bb, after the metrics cutoff, not live yet).
+- `ci` on main green on 8ce99c46, 6c11ff08 and d28b67b0; queued on 1753e5bb. Perf trend green on 8ce99c46 and 6c11ff08, running on d28b67b0; ca120de9's result not looked at. Release gate and relay deploy succeeded on d28b67b0 (16:08Z, 16:11Z). Merge sweeps since 15:20Z: 0 failed.
+- Open PRs: #3384 (#3371) had a code conflict with main (events.ts) and was labelled `stuck` at 16:06Z; a new head 120154f9 was pushed by 16:19Z and its `ci` is running. #3385 (#3376) is green and in review.
+- #3383 passed with three follow-up findings; #3387 was already queued behind it. Whether #3387 covers them was not checked.
+- `ci fast` time: the last four PR jobs took 12.6, 12.9, 19.3 and 19.8 min. Same range as before, no drop to credit to #3324.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, tickets can be started. Shutdown check: run.
+- Waiting on David: 10 cards, at the limit of 10, so only `blocking` cards may be filed: #3386 (new, phone captures), #3372, #3373, #3374, #3367, #3368, #3369, #3250, #2908 (holds #2912), #2735 (holds #2466).
+- H8 watch and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 15:51Z, Lark 15:33Z; bug loop 12:13Z, runs 22:00 to 04:00 PT only. No flag.
+- Roundtable: board to 564, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-26T00:00Z.
+- Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
+2026-12-27T16:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3383 live, #3384 and #3385 merged; `ci` and perf trend on 1753e5bb; building slots filled or short of tickets; card count (limit 10); H13 burn re-read by the same rule (new series after 21:00Z); silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
