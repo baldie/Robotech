@@ -505,6 +505,7 @@ import type {
 	SolidBody,
 	StreetProp
 } from './drive';
+import type { DriveFence } from './drive/fence';
 import { fuseDelayed, type CarFire } from './drive/fuse';
 import type { Aloft, ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
@@ -859,7 +860,7 @@ export interface RunRules {
 		 * buildings a car is kept off. Absent or null: anything under the kerb
 		 * step drives.
 		 */
-		readonly fence?: FootSurroundings | null;
+		readonly fence?: DriveFence | null;
 		/**
 		 * The street props a driven car breaks (#1343, drive/impact
 		 * `driveProps`), by their boxes in the foot world. Absent or null: it
