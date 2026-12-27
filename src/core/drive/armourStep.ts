@@ -16,7 +16,7 @@ import {
 } from '../missile/missile';
 import type { BlasterShot, BlasterTuning } from '../onfoot/blaster';
 import type { FootSurroundings } from '../onfoot/exit';
-import type { FootIntent, Pilot } from '../onfoot/pilot';
+import { pushClear, type FootIntent, type Pilot } from '../onfoot/pilot';
 import { canShootNow } from '../place/place';
 import {
 	applyHit,
@@ -27,6 +27,7 @@ import {
 	type RunStep
 } from '../run';
 import { floorBelow } from '../collision/floor';
+import { reachOf } from '../collision/reach';
 import { rayDistance } from '../world/occlusion';
 import {
 	armourBusy,
@@ -38,6 +39,7 @@ import {
 	lookAhead,
 	standsArmoured,
 	stepChange,
+	unbending,
 	walkedTo,
 	walkerOf,
 	walkingIntent,
@@ -100,7 +102,10 @@ export function perched(d: Drive, world: FootSurroundings, rules: RunRules): boo
 		Math.abs(d.x - b.center.x) < b.half.x && Math.abs(d.z - b.center.z) < b.half.z;
 	// Over a building the fence keeps it out of: on its roof.
 	if (kit.fence?.near(d.x, d.z, 0.1, d.y - 2, d.y + kerb).some(holds)) return true;
-	return drops(d, world, ROUND, OUT_OF_REACH, kerb).some((down) => down);
+	if (drops(d, world, ROUND, OUT_OF_REACH, kerb).some((down) => down)) return true;
+	// In the middle of a wide water tank (#3387), its sides are further off than that.
+	const top = topUnder(d, world, kerb);
+	return !!top && pastSides(top, d.y, 0, world, kerb).some((s) => s.drop > OUT_OF_REACH);
 }
 
 /** Whether the ground `off` m from it, each of eight ways, is more than `by` m under it. */
@@ -113,19 +118,90 @@ function drops(d: Drive, world: FootSurroundings, off: number, by: number, kerb:
 	});
 }
 
-/** The top of a tree, a lamp post or a water tank reaches no further than this (m); any roof does. */
-const PERCH = 4;
+/** The top of a tree, a lamp post or a water tank reaches no further than this from its middle (m); any roof does. */
+const PERCH = 3;
+/** A trunk or a post reaches no further than this (m): narrower than the Cyclone is long. */
+const POST = 0.5;
+/** Just past its side (m). */
+const PAST = 0.4;
+/** The room past there it needs to come down in: that much further out, and that far to either side (m). */
+const ROOM = 1.6;
+const WIDE = 0.5;
+/** It goes off one at this speed (m/s): slow enough to come down beside a tank on the roof it is on. */
+const GOES_OFF = 3;
+
+/** What it has come down on, where that is no wider than a perch: the box under its middle. */
+function topUnder(d: Drive, world: FootSurroundings, kerb: number): Box | null {
+	let top: Box | null = null;
+	let best = d.y - kerb;
+	for (const b of world.near(d.x, d.z, 1, d.y - 1, d.y + 1)) {
+		const y = floorBelow([b], d.x, d.y + kerb, d.z);
+		if (y > best) [top, best] = [b, y];
+	}
+	if (!top || top.rubble) return null;
+	const { x, z } = reachOf(top);
+	return Math.max(x, z) <= PERCH ? top : null;
+}
+
+/** Just past `top`'s side each of eight ways, the first of them `first` and the rest ever further from it: how far down it is there from `y`. */
+function pastSides(top: Box, y: number, first: number, world: FootSurroundings, kerb: number) {
+	const { x: hx, z: hz } = reachOf(top);
+	const { x: cx, z: cz } = top.center;
+	const near = world.near(cx, cz, Math.hypot(hx, hz) + PAST, y - 20, y + 2);
+	return Array.from({ length: 8 }, (_, k) => {
+		const way = first + (Math.ceil(k / 2) * (k % 2 ? 1 : -1) * Math.PI) / 4;
+		const [sin, cos] = [Math.sin(way), Math.cos(way)];
+		const off = Math.min(hx / Math.abs(sin), hz / Math.abs(cos)) + PAST;
+		const [x, z] = [cx + sin * off, cz + cos * off];
+		return { x, z, sin, cos, drop: y - floorBelow(near, x, y + kerb, z) };
+	});
+}
 
 /**
- * Whether it has come down on the top of something that stands alone, higher than an
- * Invid's claw goes (#3299): there is no room for one up there with it, so it could
- * stay for ever.
+ * Which way it goes off what it has come down on, where it cannot stay (#3299): on
+ * something that stands alone, higher than an Invid's claw goes, there is no room for
+ * one up there with it, so it could stay for ever. Nor does it balance on a trunk or a
+ * post of any height (#3387). Null: it can stay. It goes on out from the middle, so no
+ * steering keeps it there; from the middle itself, the way it is `facing`.
  */
-function toppling(d: Drive, world: FootSurroundings, kerb: number): boolean {
-	const by = SCOUT.claw.high;
-	if (d.air || d.y <= by) return false;
-	const under = floorBelow(world.near(d.x, d.z, 1, d.y - 1, d.y + 1), d.x, d.y + kerb, d.z);
-	return under > d.y - kerb && drops(d, world, PERCH, by, kerb).every((down) => down);
+function toppling(
+	d: Drive,
+	world: FootSurroundings,
+	kerb: number,
+	facing: number
+): { readonly x: number; readonly z: number } | null {
+	if (d.air || d.y <= kerb) return null;
+	const top = topUnder(d, world, kerb);
+	if (!top) return null;
+	const { x, z } = reachOf(top);
+	const by = Math.max(x, z) <= POST ? kerb : SCOUT.claw.high;
+	const [dx, dz] = [d.x - top.center.x, d.z - top.center.z];
+	const out = Math.hypot(dx, dz) > 0.1 ? Math.atan2(dx, dz) : facing;
+	const sides = pastSides(top, d.y, out, world, kerb);
+	if (!sides.every((s) => s.drop > by)) return null;
+	// Where there is room for it to come down: not into the next tree, nor over onto the next tank.
+	const near = [...world.near(d.x, d.z, x + z + ROOM + 2, d.y - by, d.y + 2)];
+	const clear = sides.filter((s) =>
+		[0, ROOM / 2, ROOM].every((far) => {
+			const [px, pz] = [s.x + s.sin * far, s.z + s.cos * far];
+			const spot = { x: px, z: pz };
+			const others = near.filter((b) => b !== top);
+			pushClear(others, spot, d.y - by, d.y + 2, WIDE);
+			return spot.x === px && spot.z === pz;
+		})
+	);
+	// Onto the roof it stands on before the street, and the nearest way there.
+	const ways = clear.length ? clear : sides;
+	const least = Math.min(...ways.map((s) => s.drop));
+	const { sin, cos } = ways.find((s) => s.drop < least + by)!;
+	return { x: sin, z: cos };
+}
+
+/** `d` on its wheels, rolling off what it cannot stay on (#3387). */
+function rollsOff(d: Drive, world: FootSurroundings, kerb: number): Drive {
+	const off = toppling(d, world, kerb, d.heading);
+	if (!off || d.vx * off.x + d.vz * off.z >= GOES_OFF) return d;
+	return { ...d, vx: off.x * GOES_OFF, vz: off.z * GOES_OFF };
 }
 
 /** What the armour made of the ridden Cyclone's step. */
@@ -169,10 +245,14 @@ export function moveArmour(
 		STEP_MS,
 		t
 	);
-	if (!changed) return null;
+	const { kerb } = rules.drive!.tuning;
+	if (!changed) {
+		const off = rollsOff(d, world, kerb);
+		return off === d ? null : { drive: off, intent };
+	}
 	const stands = changed.up && changed.k >= 1;
-	// Folding, its thrusters go out.
-	const armour = stands ? changed : burning(changed, 0);
+	// Folding, its thrusters go out, and it forgets a jump kept for its knees (#3387).
+	const armour = stands ? changed : unbending(burning(changed, 0), STEP_MS);
 	const drive = armour === d.armour ? d : { ...(flung ?? d), armour };
 	const event = {
 		...(change ? { change } : {}),
@@ -181,7 +261,7 @@ export function moveArmour(
 	};
 	if (!stands)
 		return {
-			drive,
+			drive: rollsOff(drive, world, kerb),
 			intent: armour.up || armour.k > 0 ? changingIntent(armour, intent ?? STILL, speed) : intent,
 			event
 		};
@@ -200,9 +280,16 @@ export function moveArmour(
 	const waits = !!bent && bent.ms > STEP_MS;
 	const walker = walkerOf(waits ? { ...pilot, jumpBuffer: 0 } : pilot, d);
 	const jump = waits ? false : !!intent?.jump || !!bent?.jump;
-	// It steps off what it cannot keep its feet on, the way it looks.
-	const off = toppling(d, world, rules.drive!.tuning.kerb)
-		? { forward: 1, right: 0, sprint: false }
+	// It steps off what it cannot keep its feet on.
+	const way = toppling(d, world, kerb, pilot.yaw);
+	const [sin, cos] = [Math.sin(pilot.yaw), Math.cos(pilot.yaw)];
+	const pace = GOES_OFF / t.legs.jog;
+	const off = way
+		? {
+				forward: (way.x * sin + way.z * cos) * pace,
+				right: (way.x * cos - way.z * sin) * pace,
+				sprint: false
+			}
 		: {};
 	const step = rules.foot.code.stepPilot(
 		walker,

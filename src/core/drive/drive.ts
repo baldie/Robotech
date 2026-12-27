@@ -1594,8 +1594,11 @@ export function seatedPilot(
 	// Wrapped to (-pi, pi], as the pilot's own look.
 	const yaw = Math.atan2(Math.sin(turned), Math.cos(turned));
 	const pitch = clamp(pilot.pitch + intent.tilt, foot.pitchMin, foot.pitchMax);
+	// No jump is kept from before they sat in it (#3387): the Cyclone's armour would make it later.
+	const seated = { ...pilot };
+	delete (seated as { jumpBuffer?: number }).jumpBuffer;
 	return {
-		...pilot,
+		...seated,
 		position: { x: d.x, y: d.y, z: d.z },
 		facing: d.heading,
 		yaw,
