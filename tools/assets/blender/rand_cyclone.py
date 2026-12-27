@@ -38,7 +38,8 @@ U, ASIDE = 100, 100
 MIDDLE = (.032, 0, .06)
 
 # ---- paint: sRGB ----
-BLUE, SKY, LAVENDER, WHITE = (96, 114, 186), (174, 197, 241), (187, 195, 228), (234, 238, 252)
+# The drawing's blue is (96, 114, 186); the Earth town's light deepens it, so it goes on softer.
+BLUE, SKY, LAVENDER, WHITE = (110, 124, 184), (174, 197, 241), (187, 195, 228), (234, 238, 252)
 ICE, RED, YELLOW, TAN = (179, 202, 222), (174, 66, 49), (242, 226, 84), (215, 192, 169)
 STEEL, PANEL, VISOR = (217, 232, 239), (93, 62, 50), (82, 113, 83)
 GUNMETAL, SUIT, INK = (74, 78, 94), (40, 42, 60), (22, 22, 28)

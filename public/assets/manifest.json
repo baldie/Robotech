@@ -557,12 +557,12 @@
 		"id": "rand-cyclone",
 		"variant": "picked",
 		"source": "assets/source/rand-cyclone/rand.glb",
-		"sourceHash": "2318097c7ca8d0f7",
+		"sourceHash": "7be3759dd50ab487",
 		"outputs": [
 			"license.txt",
 			"rand.glb"
 		],
-		"bytes": 1024846,
+		"bytes": 1021470,
 		"sourceTriangles": 32062,
 		"triangles": 32062,
 		"primitives": 2,
