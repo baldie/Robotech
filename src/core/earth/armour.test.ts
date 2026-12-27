@@ -29,7 +29,7 @@ const { world } = townOf(5, '&saddlegun=off');
 const STILL = hands();
 const change = hands({ transform: () => true });
 const stick = (forward: number, right = 0, more: Partial<RunInput> = {}) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right }), ...more });
+	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, gas: forward > 0 }), ...more });
 const FIRE = hands({ fire: () => true });
 const MISSILES = hands({ missile: () => true });
 
@@ -636,7 +636,9 @@ describe('winning and losing (#2915)', () => {
 
 	it('gets away: folded and flat out, it leaves a Scout behind', () => {
 		const run = facing(armoured(-Math.PI / 2, 60), 30);
-		const away = play(after(run, 1, change), 60 * 6, stick(1, 0));
+		// The button pressed anew (#3294) once it is more bike than not.
+		const folding = after(after(run, 1, change), Math.ceil(CHANGE * 0.55), STILL);
+		const away = play(folding, 60 * 6 - Math.ceil(CHANGE * 0.55), stick(1, 0));
 		const end = away.at(-1)!.run;
 		expect(end.death.mia).toBeNull();
 		const gap = Math.hypot(

@@ -346,7 +346,7 @@ describe('`?shotdrive=ram` (#1510, for `npm run shot`)', () => {
 		expect(isRunStart(start)).toBe(true);
 		let run = startRun(rules, start);
 		expect(run.mode).toMatchObject({ form: 'guardian', park: 1 });
-		const floored: RunInput = { ...coast, foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) };
+		const floored: RunInput = { ...coast, foot: () => ({ ...onFoot.STAND_STILL, gas: true }) };
 		const was = run.shield.spent;
 		let speed = 0;
 		for (let i = 0; i < 240 && !speed; i++) {

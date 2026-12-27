@@ -59,10 +59,15 @@ export const ARMOUR = {
 		height: 2,
 		headroom: 1.9,
 		radius: 0.45,
-		jog: 7,
-		sprint: 10.5,
+		// Twice a pilot's (#3303, David: "a lot faster"). A chasing Scout (17.8) still gains, slowly.
+		jog: 10,
+		sprint: 16,
+		// It is heavy: a third of a second to its speed, and a few metres to stop from it.
+		accelerate: 6.5,
+		friction: 4.5,
 		turnRate: 9,
-		strideLength: 1.9,
+		strideLength: 2.4,
+		sprintStrideLength: 3.3,
 		walkStrideLength: 0.8
 	} as PilotTuning,
 	/** The gun on its right forearm (canon's EP-40), held down for steady fire. It heats, and locks when it is run out. */
@@ -200,14 +205,22 @@ export function stepChange(
 }
 
 /**
+ * Whether its wheels are its own and not its rider's: standing up, stood, or
+ * folding and still more armour than bike. The Accelerate button held through
+ * it is spent (#3294, ./drive `gasHeld`).
+ */
+export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a.k >= 0.5);
+
+/**
  * What the wheels are told while it changes: standing up, it brakes to a stop;
  * folding, the throttle is its rider's again once it is more bike than not, so
  * running for it starts early.
  */
 export function changingIntent(a: Armour, intent: FootIntent, forwardSpeed: number): FootIntent {
-	if (!a.up && a.k < 0.5) return intent;
+	if (!holdsWheels(a)) return intent;
 	const forward = Math.abs(forwardSpeed) < 0.5 ? 0 : -Math.sign(forwardSpeed);
-	return { ...intent, forward, sprint: false };
+	// Rolling back, the engine is its brake: by whichever is the throttle (./drive `pedals`).
+	return { ...intent, forward, sprint: false, gas: forward > 0 };
 }
 
 /** The walk's stick: no jump, crouch or suit's radar in armour. */

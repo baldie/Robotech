@@ -11,9 +11,9 @@ export default {
 		frameMs: 48,
 		steps: [
 			{ frame: 6, press: ['KeyF'] },
-			{ frame: 9, down: ['KeyW'] }
+			{ frame: 9, down: ['ShiftLeft'] }
 		],
-		frame: 130,
+		frame: 105,
 		// From its side, low.
 		camera: 'pilot,7,~90,-6'
 	}

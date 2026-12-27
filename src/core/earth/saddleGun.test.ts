@@ -32,13 +32,12 @@ const gone = (run: Run, b: readonly Placement[]) =>
 	b.every((p) => run.street?.breaks.gone[sim.dressing.indexOf(p)] === 'heap');
 
 const stick = (forward: number, more: Partial<RunInput> = {}) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward }), ...more });
-/** Held at `v` or more, the trigger pressed over and over. */
-const ridden = (v: number) =>
-	hands({
-		foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: v > 34 }),
-		shoot: () => true
-	});
+	hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: forward > 0 }), ...more });
+/** The button held, the trigger pressed over and over. */
+const RIDDEN = hands({
+	foot: () => ({ ...onFoot.STAND_STILL, gas: true }),
+	shoot: () => true
+});
 const SHOOT = hands({ shoot: () => true });
 const STILL = hands();
 
@@ -96,10 +95,10 @@ describe('the saddle gun (#3270)', () => {
 		for (const b of lying()) {
 			const off = 9 + v * 0.55;
 			// Where the town itself is open that far back: a ride with no barricade meets nothing.
-			const open = play(before(b, off, v, 0, bare.rules), 60, ridden(v), bare.rules);
+			const open = play(before(b, off, v, 0, bare.rules), 60, RIDDEN, bare.rules);
 			if (open.some((s) => s.drive?.step?.bump)) continue;
 			rode++;
-			const steps = play(before(b, off, v), 60, ridden(v));
+			const steps = play(before(b, off, v), 60, RIDDEN);
 			const through = steps.findIndex((s) => past(s.run, b) > 3);
 			expect(through, `barricade ${b[0]!.barricade!.id}`).toBeGreaterThan(0);
 			const way = steps.slice(0, through + 1);

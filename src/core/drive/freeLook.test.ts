@@ -74,7 +74,7 @@ describe('free look in the car (#1496)', () => {
 	it('a turning car carries the look round with it', () => {
 		let { pilot, d } = seat();
 		pilot = seatedPilot(pilot, d, look(-0.7));
-		const wheel = { ...STAND_STILL, forward: 1, right: 1 };
+		const wheel = { ...STAND_STILL, gas: true, right: 1 };
 		const from = d.heading;
 		for (let i = 0; i < TWO_S; i++) {
 			d = stepDrive(d, sedan, wheel, world, STEP_MS).drive;
@@ -186,7 +186,7 @@ describe('free look in the car, run by stepRun (#1496)', () => {
 		// Driving and steering: the look rides round with the car, and never steers it.
 		const from = run.drive!.heading;
 		for (let i = 0; i < TWO_S; i++)
-			run = step(run, input({ ...STAND_STILL, forward: 1, right: 0.6 }), tick++);
+			run = step(run, input({ ...STAND_STILL, gas: true, right: 0.6 }), tick++);
 		expect(Math.abs(run.drive!.heading - from)).toBeGreaterThan(0.2);
 		expect(off(run.foot!, run.drive!)).toBeCloseTo(Math.PI / 2, 3);
 	});

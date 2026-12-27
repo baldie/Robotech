@@ -7,10 +7,10 @@ export default {
 		about: "The Cyclone's rider (#2894) from the side, leaning into a right turn",
 		query: `${EARTH}&at=edge&shotdrive=whole`,
 		steps: [
-			{ frame: 5, down: ['KeyW'] },
-			{ frame: 90, down: ['KeyD'] }
+			{ frame: 5, down: ['ShiftLeft'] },
+			{ frame: 73, down: ['KeyD'] }
 		],
-		frame: 115,
+		frame: 92,
 		camera: 'pilot,4.5,~120,-8'
 	}
 } satisfies Record<string, Scenario>;

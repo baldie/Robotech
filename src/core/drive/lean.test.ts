@@ -5,6 +5,7 @@ import type { FootIntent } from '../onfoot/pilot';
 import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
 import { boardCar, DRIVE, drivableCars, STILL, stepDrive, type Drive } from './drive';
+import { GAS } from './gasButton.checks';
 
 // The body's lean on its springs (#1342): a view effect stepped in core.
 const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 2000, y: 1, z: 2000 });
@@ -19,7 +20,7 @@ const car = (item: Placement['item'], x: number): Placement => ({
 	prop: 0
 });
 const cars = drivableCars([car('rivercars/hatch', 0), car('rivercars/van', 20)]);
-const gas: FootIntent = { ...STILL, forward: 1 };
+const gas = GAS;
 const board = (id: number) => boardCar({ car: cars[id]!, runs: true }, undefined);
 const drive = (
 	d: Drive,

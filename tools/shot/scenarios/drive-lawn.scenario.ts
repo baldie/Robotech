@@ -11,7 +11,7 @@ export default {
 		frameMs: 48,
 		steps: [
 			{ frame: 6, press: ['KeyF'] },
-			{ frame: 9, down: ['KeyW'] }
+			{ frame: 9, down: ['ShiftLeft'] }
 		],
 		frame: 110,
 		// From over the lawn, back at the car on its kerb.

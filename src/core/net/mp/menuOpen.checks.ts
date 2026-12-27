@@ -29,7 +29,8 @@ export const busy = (t: number) =>
 			sprint: true,
 			jump: true,
 			crouch: false,
-			use: true
+			use: true,
+			gas: true
 		}
 	});
 export const easy = (t: number) => record(t);

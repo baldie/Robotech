@@ -85,6 +85,9 @@ function openPage(search: string, session: Record<string, string> = {}) {
 		body: Object.assign(body, {
 			removeAttribute: (name: string) => delete body.dataset[name.replace('data-', '')]
 		}),
+		hidden: false,
+		addEventListener: () => {},
+		removeEventListener: () => {},
 		getElementById: (id: string) => nodes[id] ?? null,
 		querySelector: (selector: string) => (selector === '#intro' && titled ? intro : null)
 	};

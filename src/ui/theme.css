@@ -475,7 +475,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
    the word beside it in paper white like the centre's. */
 :root:root
 	body[data-prompts]
-	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas) {
 	background: none;
 	border: 0;
 	border-radius: 0;
@@ -490,7 +490,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 }
 :root:root
 	body[data-prompts]
-	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive)::before {
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas)::before {
 	border-radius: 50%;
 	background: rgb(4 21 11 / 0.82);
 	border: 2px solid var(--ui-ink);
@@ -509,14 +509,26 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 		#crouch,
 		#exit,
 		#drop,
-		#drive
+		#drive,
+		#gas
 	):focus-visible::before {
 	outline: 2px solid var(--ui-focus);
 	outline-offset: 2px;
 }
 :root:root
 	body[data-prompts]
-	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):active::before,
+	:is(
+		#transform,
+		#battloid,
+		#fire,
+		#missile,
+		#hop,
+		#crouch,
+		#exit,
+		#drop,
+		#drive,
+		#gas
+	):active::before,
 :root:root body[data-prompts] #battloid.held::before {
 	background: var(--ui-fill-hover);
 	color: var(--ui-paper);
@@ -553,7 +565,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 /* Plates (option C): the chip's word on the dark plate, the cap at its end. */
 :root:root
 	body[data-prompts]
-	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas) {
 	background: rgb(4 21 11 / 0.72);
 	border: 2px solid var(--ui-ink);
 	border-radius: 999px;

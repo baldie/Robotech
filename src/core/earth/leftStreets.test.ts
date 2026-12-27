@@ -124,7 +124,7 @@ describe('a car left for years (#2893)', () => {
 	const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
 	const rules = buildCityRules(data, code, { sim });
 	const { cars, code: drive, tuning } = rules.drive!;
-	const GAS = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true }) });
+	const GAS = hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: true }) });
 	const IDLE = hands({ foot: () => onFoot.STAND_STILL });
 	const play = (run: Run, ticks: number, input: RunInput) => {
 		for (let t = 0; t < ticks; t++) run = stepRun(run, input, rules).run;

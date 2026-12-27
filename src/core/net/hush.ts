@@ -39,7 +39,8 @@ function standStill(foot: FootIntent): FootIntent {
 		jump: false,
 		crouch: false,
 		use: false,
-		radar: false
+		radar: false,
+		gas: false
 	};
 }
 

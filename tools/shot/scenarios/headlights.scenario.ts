@@ -18,15 +18,15 @@ export default {
 		about: 'The same taxi driving down the tunnel (#2461): the light keeps ahead of it',
 		query: TAXI,
 		frameMs: 48,
-		steps: [IN, { frame: 9, down: ['KeyW'] }],
-		frame: 60
+		steps: [IN, { frame: 9, down: ['ShiftLeft'] }],
+		frame: 49
 	},
 	'headlights-turn': {
 		about: 'The same taxi turning across the lanes (#2461): the light turns with it',
 		query: TAXI,
 		frameMs: 48,
-		steps: [IN, { frame: 9, down: ['KeyW'] }, { frame: 38, down: ['KeyA'] }],
-		frame: 52,
+		steps: [IN, { frame: 9, down: ['ShiftLeft'] }, { frame: 32, down: ['KeyA'] }],
+		frame: 43,
 		// From high behind it, to see where the light falls.
 		camera: 'pilot,16,~20,-32'
 	}

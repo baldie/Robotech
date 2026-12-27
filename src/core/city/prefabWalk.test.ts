@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning } from '../collision/graze';
 import { floorBelow } from '../collision/floor';
-import { DRIVE, STILL, stepDrive, type Drive } from '../drive/drive';
+import { DRIVE, stepDrive, type Drive } from '../drive/drive';
 import { driveFence, fenceWorld } from '../drive/fence';
 import { STEP_MS } from '../loop';
 import { createPilot, PILOT, type Pilot } from '../onfoot/pilot';
@@ -18,6 +18,7 @@ import type { PrefabKind } from './prefabs';
 import { placeRect } from './prefabs';
 import { citySim, type CitySim } from './simCity';
 import { simFootWorld } from './simFoot';
+import { GAS } from '../drive/gasButton.checks';
 
 interface City {
 	readonly sim: CitySim;
@@ -224,7 +225,7 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 		for (let i = 0; i < 600; i++) {
 			const gone = (d.x - from.x) * Math.sin(heading) + (d.z - from.z) * Math.cos(heading);
 			if (gone >= left - 1) break;
-			d = stepDrive(d, car, { ...STILL, forward: 1 }, foot, STEP_MS, DRIVE, fence).drive;
+			d = stepDrive(d, car, GAS, foot, STEP_MS, DRIVE, fence).drive;
 		}
 		expect(Math.hypot(d.x - to.x, d.z - to.z), `garage at ${b.prefab!.x}`).toBeLessThan(1.5);
 		// On the deck, or just over it: floored, it comes off the ramp's top in a low hop (#3267).

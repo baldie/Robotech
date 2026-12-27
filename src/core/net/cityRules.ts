@@ -37,6 +37,7 @@ import { allShops, cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
 import {
 	pickCarAir,
+	pickGasButton,
 	pickDrive,
 	pickFoot,
 	pickLifts,
@@ -64,6 +65,8 @@ import { openingBike } from '../earth/opening';
 import { OPENING_CODE } from '../earth/openingStep';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf, standBoxes } from '../world/city';
+import { LAYER } from '../world/layers';
+import { view } from '../world/world';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
@@ -378,7 +381,8 @@ export function buildCityRules(
 					tuning: CELLS,
 					spots: cellSpots(
 						sim.layout,
-						standBoxes(sim.world),
+						// The crates by the houses too (#3317), which `standBoxes` leaves out.
+						[...standBoxes(sim.world), ...view(sim.world, LAYER.DRESSING)],
 						(x, z) =>
 							atGarage(sim.layout.garages, x, z) ||
 							atTruck(sim.layout.trucks, x, z) ||
@@ -652,7 +656,15 @@ function footRules(
 					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
 					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
 					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
-					tuning: pickCarAir(search) ? driveCode.DRIVE : { ...driveCode.DRIVE, air: false },
+					// A held button accelerates (#3294): `?gasbutton=off` (sim) has the stick forward do it.
+					tuning:
+						pickCarAir(search) && pickGasButton(search)
+							? driveCode.DRIVE
+							: {
+									...driveCode.DRIVE,
+									air: pickCarAir(search),
+									gasButton: pickGasButton(search)
+								},
 					code: driveCode
 				}
 			: null

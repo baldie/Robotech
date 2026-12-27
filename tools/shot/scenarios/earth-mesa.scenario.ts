@@ -31,20 +31,20 @@ export default {
 	'earth-mouth-ride': {
 		about: 'The first view of the town (#2905), riding out of the tunnel',
 		query: `${EARTH}&at=mouth&scout=off&shotdrive=whole`,
-		steps: [{ frame: 5, down: ['KeyW'] }],
-		frame: 150
+		steps: [{ frame: 5, down: ['ShiftLeft'] }],
+		frame: 119
 	},
 	'earth-mouth-phone': {
 		about: 'The first view of the town (#2905) on a phone held sideways',
 		query: `${EARTH}&at=mouth&scout=off&shotdrive=whole`,
-		steps: [{ frame: 5, down: ['KeyW'] }],
-		frame: 150,
+		steps: [{ frame: 5, down: ['ShiftLeft'] }],
+		frame: 119,
 		device: 'phone-landscape'
 	},
 	'earth-rocks': {
 		about: 'The rocks shutting the way in behind the player (#2905)',
 		query: `${EARTH}&at=mouth&scout=off&shotdrive=whole`,
-		steps: [{ frame: 5, down: ['KeyW'] }],
+		steps: [{ frame: 5, down: ['ShiftLeft'] }],
 		frame: 112,
 		frameMs: 48,
 		camera: '-699:3:0,30,250,-8'

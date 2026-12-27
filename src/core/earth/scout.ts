@@ -77,7 +77,7 @@ export const SCOUT = {
 	eye: 1.7,
 	/**
 	 * Ground speeds, m/s: on its rounds, looking for what it lost, and after it.
-	 * The last is canon's 64 km/h: no one outruns it on foot (a sprint is 8.5),
+	 * The last is canon's 64 km/h: no one outruns it on foot (a sprint is 8.5; 16 in the Cyclone’s armour, #3303),
 	 * and a Cyclone leaves it behind.
 	 */
 	speed: { rounds: 6, search: 10, chase: 64 / 3.6 },

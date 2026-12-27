@@ -8,12 +8,12 @@ export default {
 			'Riding the Cyclone (#2894) down the main street, leaning into a bend, from its chase seat',
 		query: `${EARTH}&shotdrive=whole`,
 		steps: [
-			{ frame: 5, down: ['KeyW'] },
-			{ frame: 110, down: ['KeyA'] },
-			{ frame: 118, up: ['KeyA'] },
-			{ frame: 119, down: ['KeyD'] }
+			{ frame: 5, down: ['ShiftLeft'] },
+			{ frame: 88, down: ['KeyA'] },
+			{ frame: 94, up: ['KeyA'] },
+			{ frame: 95, down: ['KeyD'] }
 		],
-		frame: 136,
+		frame: 108,
 		hud: true
 	}
 } satisfies Record<string, Scenario>;
