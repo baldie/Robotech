@@ -1,14 +1,14 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Scene } from '@babylonjs/core/scene';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PEEK, peekLit } from '../../core/earth/peek';
 import { floorSpots, HOUSE, peeker, peekOn, plain, world } from '../../core/earth/peek.checks';
 import { peekLight, type Scout } from '../../core/earth/scout';
 import { dayMapSteps, dayToneAt } from './daylightView';
 import { cityMaterial } from './index';
 import { CITY_LOOK } from './looks';
-import { createSearchLight, SEARCH_DEFINE } from './searchLight';
+import { createSearchLight, SEARCH_DECL, SEARCH_DEFINE } from './searchLight';
 
 const scenes: Scene[] = [];
 const newScene = () => {
@@ -84,5 +84,34 @@ describe('the searching eye’s light on the walls (#3237)', () => {
 			}
 		}
 		expect(on).toBeGreaterThan(40);
+	});
+
+	it('stays on the ground floor, in the shader as in core, whatever is upstairs', () => {
+		const scene = newScene();
+		const light = createSearchLight(scene);
+		const { m } = roomOf(scene);
+		const set = vi.spyOn(m, 'setVector2');
+		// A house of two storeys.
+		const id = 5;
+		const s = peekOn(peeker(id), 1, null, {
+			until: (x) => x.scout.mind.peek !== undefined
+		}).at(-1)!.scout;
+		light.frame([s], world, id, 1);
+		expect(light.strength).toBe(1);
+		const [ground, above] = world.peek!.inside(id).floors;
+		const room = set.mock.calls.filter(([name]) => name === 'eyeRoom').at(-1)![1];
+		// Its own floor and ceiling are lit; the floor over them, and all that stands on it, is not.
+		expect(room.x).toBeLessThan(ground!.y);
+		expect(room.y).toBeGreaterThan(ground!.ceiling);
+		expect(room.y).toBeLessThan(above!.y);
+		expect(m.options.uniforms).toContain('eyeRoom');
+		expect(SEARCH_DECL).toMatch(/pos\.y < eyeRoom\.x \|\| pos\.y > eyeRoom\.y\) return 0\.0/);
+		// Core's eyes agree, right up the middle of the beam.
+		const l = peekLight(s, world)!;
+		for (const p of floorSpots(l.inside)) {
+			const up = { ...p, y: above!.y + 0.5 };
+			const yaw = Math.atan2(up.x - l.eye.x, up.z - l.eye.z);
+			expect(peekLit({ ...l, yaw }, up)).toBe(false);
+		}
 	});
 });

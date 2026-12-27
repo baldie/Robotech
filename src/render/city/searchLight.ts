@@ -12,10 +12,10 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import { Vector3, Vector4 } from '@babylonjs/core/Maths/math';
+import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { ToHalfFloat } from '@babylonjs/core/Misc/textureTools';
 import type { Scene } from '@babylonjs/core/scene';
-import { inCone, PEEK, peekFan, peekLit, type PeekLight } from '../../core/earth/peek';
+import { inCone, PEEK, peekFan, peekHeights, peekLit, type PeekLight } from '../../core/earth/peek';
 import { peekLight, type Scout, type ScoutWorld } from '../../core/earth/scout';
 
 /** Taste call (colour-lighting): every number a guess, not yet seen by David (Taste.md). */
@@ -35,7 +35,7 @@ const COS = Math.cos((PEEK.half * Math.PI) / 180);
 const FULL = Math.cos((PEEK.half * (1 - SEARCH_LOOK.rim) * Math.PI) / 180);
 
 export const SEARCH_DEFINE = '#define SEARCH_EYE';
-export const SEARCH_UNIFORMS = ['eyeAt', 'eyeAim'];
+export const SEARCH_UNIFORMS = ['eyeAt', 'eyeAim', 'eyeRoom'];
 export const SEARCH_SAMPLERS = ['eyeFan'];
 
 /** Declares `searchEye(pos, n)`: how much of the searching eye's light falls on a point. */
@@ -45,8 +45,10 @@ uniform sampler2D eyeFan;
 // Where the eye is, and how strong; then the way it points on plan (x, z), and the fan's middle.
 uniform vec4 eyeAt;
 uniform vec4 eyeAim;
+// The floor and the ceiling it keeps between: never up into the storey above.
+uniform vec2 eyeRoom;
 float searchEye(vec3 pos, vec3 n) {
-	if (eyeAt.w <= 0.0) return 0.0;
+	if (eyeAt.w <= 0.0 || pos.y < eyeRoom.x || pos.y > eyeRoom.y) return 0.0;
 	vec3 v = pos - eyeAt.xyz;
 	float r = max(length(v), 1e-3);
 	float c = dot(v.xz, eyeAim.xy) / r;
@@ -119,6 +121,7 @@ export function createSearchLight(scene: Scene): SearchLight {
 	const materials = new Set<ShaderMaterial>();
 	const eyeAt = new Vector4(0, 0, 0, 0);
 	const eyeAim = new Vector4(0, 1, 0, 1);
+	const eyeRoom = new Vector2();
 	const eye = new Vector3();
 	let now: PeekLight | null = null;
 	let fan: SearchLight['fan'] = null;
@@ -126,6 +129,7 @@ export function createSearchLight(scene: Scene): SearchLight {
 	const tell = (m: ShaderMaterial) => {
 		m.setVector4('eyeAt', eyeAt);
 		m.setVector4('eyeAim', eyeAim);
+		m.setVector2('eyeRoom', eyeRoom);
 	};
 	/** The rays from where `l`'s eye is, worked out once it has moved or turned to another house. */
 	const aim = (l: PeekLight): NonNullable<SearchLight['fan']> => {
@@ -158,6 +162,7 @@ export function createSearchLight(scene: Scene): SearchLight {
 				const yaw = s.before.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
 				now = { ...l, yaw };
 				const { middle } = aim(now);
+				eyeRoom.set(...peekHeights(l));
 				eyeAt.set(l.eye.x, l.eye.y, l.eye.z, 1);
 				eyeAim.set(Math.sin(yaw), Math.cos(yaw), Math.sin(middle), Math.cos(middle));
 			} else eyeAt.w = 0;

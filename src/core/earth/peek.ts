@@ -74,7 +74,8 @@ export interface PeekInsides {
 }
 
 export function peekInsides(layout: CityLayout): PeekInsides {
-	const all = createInteriors(layout, 4);
+	// Every house once made: a wave's Scouts can be at more of them than any small number kept.
+	const all = createInteriors(layout, layout.buildings.length);
 	return { inside: (id) => all.interiorFor(id) };
 }
 
@@ -154,10 +155,16 @@ export function inCone({ eye, yaw }: Pick<PeekLight, 'eye' | 'yaw'>, p: Vec3): b
 	return d > 1e-6 && (x * Math.sin(yaw) + z * Math.cos(yaw)) / d > COS;
 }
 
+/** The heights the light keeps between: the ground floor and its ceiling, a hair either way for their own faces. */
+export function peekHeights({ inside }: Pick<PeekLight, 'inside'>): readonly [number, number] {
+	const f = inside.floors[0];
+	return f ? [f.y - 0.01, f.ceiling + 0.01] : [0, 0];
+}
+
 /** Whether `l`'s light reaches `p`, a spot on the house's ground floor. */
 export function peekLit(l: PeekLight, p: Vec3): boolean {
-	const f = l.inside.floors[0];
-	if (!f || p.y < f.y - 0.01 || p.y > f.ceiling + 0.01 || !inCone(l, p)) return false;
+	const [low, high] = peekHeights(l);
+	if (p.y < low || p.y > high || !inCone(l, p)) return false;
 	const x = p.x - l.eye.x;
 	const z = p.z - l.eye.z;
 	const ray = peekRay(l, Math.atan2(x, z));
