@@ -5,13 +5,19 @@
  *
  * It ends where the town's play begins: riding, just outside the ruins, with
  * the one that landed behind (#2734, beat 8; ./invidWaves `begun`). The ride
- * there, through the mesa, is #2914's: until it is built this is a straight cut.
+ * there, through the mesa (#2914), is ./ride's: the step that ends it leaves
+ * the Cyclone, its rider and the Invid just as they are, so nothing shows where
+ * the player's part begins. A skip is a straight cut to the same place.
  */
+import type { Drive } from '../drive';
+import { createAlert } from '../guide/alert';
+import { INVID_SCOUT } from '../guide/skill';
 import { drop } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import { heldInCut, pressesOf, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import type { Vec3 } from '../math';
+import { approach, type Vec3 } from '../math';
 import { emptied } from './cells';
+import { landTop } from './land';
 import {
 	OPENING,
 	openingCell,
@@ -21,6 +27,8 @@ import {
 	type Opening,
 	type OpeningPhase
 } from './opening';
+import { fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passage';
+import { invidSide, rideAt, rideMs, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
 import { cycloneSpot, townSpawn } from './town';
 
@@ -36,8 +44,8 @@ export interface OpeningStep {
 	readonly landed?: Vec3;
 }
 
-/** How long each part that holds the player lasts, ms. */
-const LASTS: Readonly<Record<Exclude<OpeningPhase, 'yard'>, number>> = {
+/** How long each part that holds the player lasts, ms: but the ride, till it is there. */
+const LASTS: Readonly<Record<Exclude<OpeningPhase, 'yard' | 'ride'>, number>> = {
 	land: OPENING.landMs,
 	start: OPENING.startMs,
 	turn: OPENING.turnMs
@@ -64,7 +72,9 @@ function placed(was: readonly Scout[], o: Opening, cut = false): Scout[] {
 /** Where a foot came down between two steps of theirs, and the lander's touchdown. */
 function heard(was: readonly Scout[], now: readonly Scout[], landed: Vec3 | null) {
 	const strides = (s: Scout) => Math.floor(s.walked / SCOUT.stride);
-	const steps = now.flatMap((s, k) => (strides(s) > strides(was[k]!) ? [s.position] : []));
+	// Not in the air, over the fence (#2914): no dune is as high.
+	const lands = (s: Scout, k: number) => strides(s) > strides(was[k]!) && s.position.y < 1.5;
+	const steps = now.flatMap((s, k) => (lands(s, k) ? [s.position] : []));
 	return {
 		...(steps.length ? { scouts: { steps } } : {}),
 		...(landed ? { opening: { landed } } : {})
@@ -97,10 +107,10 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 	};
 }
 
-/** The part after this one's end: the yard after the landing, the turn after the engine, and then it is over. */
-function next(step: RunStep, o: Opening, rules: RunRules): RunStep {
+/** The part after this one's end: the yard after the landing, the turn after the engine, the ride after that. */
+function next(step: RunStep, o: Opening): RunStep {
 	const { run } = step;
-	if (o.phase === 'turn') return inTown(step, rules);
+	if (o.phase === 'turn') return ridingOut(step, o);
 	const opening: Opening =
 		o.phase === 'land'
 			? // Skipped or watched, the patrol is as far on.
@@ -112,12 +122,13 @@ function next(step: RunStep, o: Opening, rules: RunRules): RunStep {
 /**
  * A step while it holds the player, or null while it does not. Any press skips
  * the landing. None skips the engine and the turn: a thumb already on its way
- * to the throttle would lose the one moment the rest is for. The menu's Skip
- * opening (core/net/acts) ends either.
+ * to the throttle would lose the one moment the rest is for. Nor the ride, for the
+ * same reason. The menu's Skip opening (core/net/acts) ends any of them.
  */
 function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 	const o = run.opening;
 	if (!o || o.phase === 'yard') return null;
+	if (o.phase === 'ride') return rideStep(run, input, rules);
 	const seen = pressesOf(input);
 	const still = heldInCut(run, seen.input, rules);
 	const ms = o.ms + STEP_MS;
@@ -133,7 +144,7 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 		...heard(was, scouts, landed)
 	};
 	const skipped = o.phase === 'land' && o.ms >= OPENING.deafMs && seen.any();
-	return skipped || ms >= LASTS[o.phase] ? next(step, now, rules) : step;
+	return skipped || ms >= LASTS[o.phase] ? next(step, now) : step;
 }
 
 /** The yard's own part of a step the player has: the patrol walks on, till an engine runs. */
@@ -153,33 +164,188 @@ function yardStep(step: RunStep, rules: RunRules): RunStep {
 	return { ...step, run: { ...run, opening: now, scouts }, ...heard(was, scouts, null) };
 }
 
-/** `step` with the opening over: in town, whatever they were at in the yard, as a run that starts with the chase. */
-function inTown(step: RunStep, rules: RunRules): RunStep {
+// ---- The ride (#2914) ----
+
+/** The turn over: off on the ride, everyone where they are. */
+function ridingOut(step: RunStep, o: Opening): RunStep {
+	const { run } = step;
+	const at = run.drive ?? run.foot?.position;
+	const opening: Opening = { ...o, phase: 'ride', ms: 0, floor: at?.y ?? 0 };
+	// They have it now, every one, and go for it.
+	const scouts = (run.scouts ?? []).map((s): Scout => ({
+		...s,
+		alert: {
+			...createAlert(),
+			state: 'spotted' as const,
+			...(at ? { at: { x: at.x, y: at.y, z: at.z } } : {}),
+			sees: true,
+			seeMs: INVID_SCOUT.spotMs
+		}
+	}));
+	// The look goes back on the way ahead, whatever they last looked at in the yard.
+	const foot = run.foot && { ...run.foot, yaw: run.foot.facing, pitch: 0 };
+	return { ...step, run: { ...run, opening, scouts, ...(foot ? { foot, footBefore: foot } : {}) } };
+}
+
+/** The ground at (x, z): the tunnel's floor, or the sand. */
+function rideGround(rules: RunRules, x: number, z: number): number {
+	if (tunnelAt(x, z)) return TUNNEL.floor;
+	const layout = rules.scouts?.world.layout;
+	return layout ? landTop(layout, x, z) : 0;
+}
+
+/** The Cyclone where the ride has it at `t`, leant and tipped as when it is ridden. */
+function ridden(d: Drive, t: RideTick, rules: RunRules): Drive {
+	const { x, z, heading, speed, turn } = {
+		...t.bike,
+		...fromMesa(rideSide(t), t.bike.x, t.bike.z)
+	};
+	const kit = rules.drive!;
+	const k = kit.tuning.classes[d.cls];
+	const dt = STEP_MS / 1000;
+	const ground = (gx: number, gz: number) => rideGround(rules, gx, gz);
+	const y = ground(x, z);
+	const under = kit.code.groundTilt(
+		(gx, _, gz) => ground(gx, gz),
+		{ x, y, z, heading },
+		{ hw: 0, hd: kit.cars[d.id]?.hd ?? 0 },
+		kit.tuning.kerb
+	);
+	const was = Math.hypot(d.vx, d.vz);
+	return {
+		...d,
+		x,
+		y,
+		z,
+		heading,
+		vx: Math.sin(heading) * speed,
+		vz: Math.cos(heading) * speed,
+		vy: 0,
+		steer: approach(d.steer, Math.max(-1, Math.min(1, turn / 1.4)), STEP_MS, 0.12),
+		...kit.code.leanStep(d, speed * turn, (speed - was) / dt, k, dt),
+		tilt: kit.code.tiltStep(d.tilt, under, y - d.y, dt, speed * dt),
+		gas: speed > was ? 1 : 0
+	};
+}
+
+/** The Invid where the ride has them at `t`; `cut`: a step on through the bend, so a step ago as well. */
+function riders(
+	was: readonly Scout[],
+	t: RideTick,
+	quarry: Vec3,
+	rules: RunRules,
+	by: Spot
+): Scout[] {
+	return was.map((s, k): Scout => {
+		const i = t.invid[k]!;
+		const at = fromMesa(invidSide(t, k), i.x, i.z);
+		const { x, y, z } = s.position;
+		const from = k ? s.position : { x: x + by.x, y, z: z + by.z };
+		return {
+			...s,
+			position: { ...at, y: rideGround(rules, at.x, at.z) + i.up },
+			heading: i.heading,
+			before: { position: from, heading: s.heading },
+			speed: i.speed,
+			walked: s.walked + i.speed * (STEP_MS / 1000),
+			claw: i.claw,
+			alert: { ...s.alert, at: quarry },
+			mind: { ...s.mind, ms: s.mind.ms + STEP_MS }
+		};
+	});
+}
+
+/** A step of the ride: every press dropped, the Cyclone and the Invid on their way, and at the end of it the player's. */
+function rideStep(run: Run, input: RunInput, rules: RunRules): RunStep {
+	const o = run.opening!;
+	const kit = rules.drive;
+	const still = heldInCut(run, pressesOf(input).input, rules);
+	const { drive: d, foot, footBefore } = still;
+	if (!kit || !d || !foot || !footBefore || !rules.foot)
+		return inTown({ run: still, contact: null, hit: null }, rules);
+	const ms = o.ms + STEP_MS;
+	const [from, t] = [rideAt(o.ms), rideAt(ms)];
+	// Through the bend's dark, from the yard's mesa to the town's (#2905): where they were goes too.
+	const through = rideSide(from) !== rideSide(t);
+	const by = through
+		? { x: MESA_AT.town.x - MESA_AT.yard.x, z: MESA_AT.town.z - MESA_AT.yard.z }
+		: { x: 0, z: 0 };
+	const drive = ridden({ ...d, x: d.x + by.x, z: d.z + by.z }, t, rules);
+	const pilot = kit.code.seatedPilot(foot, drive, kit.code.STILL, rules.foot.tuning);
+	const { position: p } = footBefore;
+	const quarry = { x: drive.x, y: drive.y, z: drive.z };
+	const was = run.scouts ?? [];
+	const scouts = riders(was, t, quarry, rules, by);
+	const falls = t.rocks === 0;
+	const now: Opening = {
+		...o,
+		ms,
+		walkMs: o.walkMs + STEP_MS,
+		floor: approach(o.floor ?? drive.y, drive.y, STEP_MS, 0.15)
+	};
+	const step: RunStep = {
+		run: {
+			...still,
+			opening: now,
+			drive,
+			foot: pilot,
+			footBefore: { ...footBefore, position: { x: p.x + by.x, y: p.y, z: p.z + by.z } },
+			// The rest are on the far side of the rocks for good.
+			scouts: t.rocks === null ? scouts : scouts.slice(0, 1),
+			...(falls ? { mesa: { outMs: 0, shutAt: run.clock } } : {})
+		},
+		contact: null,
+		hit: null,
+		...heard(was, scouts, null),
+		...(through ? { storm: { ...fromMesa('town', t.bike.x, t.bike.z), yaw: 0 } } : {}),
+		...(falls ? { rocks: { ...MESA_AT.town, y: 3 } } : {})
+	};
+	return ms >= rideMs() ? inTown(step, rules, true) : step;
+}
+
+/** `step` with the opening over: in town, whatever they were at in the yard, as a run that starts with the chase. `rode`: they rode there, and are as they are. */
+function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 	const { opening, ...rest } = step.run;
 	const kit = rules.drive;
 	const bike = kit?.cars.find((c) => c.id === kit.standing?.[0]?.id);
 	if (!opening || !kit || !bike || !rules.invid) return step;
-	const at = cycloneSpot(townSpawn('?at=chase'));
+	const { drive: ridden, foot, footBefore, scouts } = step.run;
+	const at = rode && ridden ? ridden : cycloneSpot(townSpawn('?at=chase'));
 	const start = rules.cells?.tuning.start ?? 0;
 	const run: Run = {
 		...rest,
 		drive: null,
 		cars: [
 			...(rest.cars ?? []).filter((c) => c.id !== bike.id),
-			kit.code.standing({ ...bike, ...at })
+			kit.code.standing({ ...bike, x: at.x, y: at.y, z: at.z, heading: at.heading })
 		],
 		...(rest.cells ? { cells: emptied(rest.cells) } : {}),
 		// No less in it than a run in town starts with.
 		...(rest.tank ? { tank: { ...rest.tank, level: Math.max(rest.tank.level, start) } } : {}),
-		...(rules.mesa ? { mesa: rules.mesa.code.mesaShut() } : {}),
+		...(rules.mesa && !rode ? { mesa: rules.mesa.code.mesaShut() } : {}),
 		scouts: rules.scouts?.start ?? []
 	};
-	const town = rules.invid.code.begun(run, rules, opening.seed, true);
+	const begun = rules.invid.code.begun(run, rules, opening.seed, true);
+	const [chaser] = begun.scouts ?? [];
+	const [i] = scouts ?? [];
+	// Ridden there, what the chase starts with is what is in the picture already, to the inch.
+	const town: Run =
+		rode && ridden && foot && footBefore
+			? {
+					...begun,
+					drive: ridden,
+					foot,
+					footBefore,
+					...(chaser && i && begun.scouts!.length === 1
+						? { scouts: [{ ...i, alert: chaser.alert, mind: chaser.mind }] }
+						: {})
+				}
+			: begun;
 	const { kills, worth, ms } = opening.carried ?? { kills: 0, worth: 0, ms: 0 };
 	return {
 		...step,
 		// The page draws it as the storm's turn is drawn: they were there a step ago too.
-		storm: { x: at.x, z: at.z, yaw: at.heading - (step.run.foot?.yaw ?? 0) },
+		...(rode ? {} : { storm: { x: at.x, z: at.z, yaw: at.heading - (foot?.yaw ?? 0) } }),
 		run: town.waves
 			? // The time in the yard is not the score's: it took as long as they liked.
 				{ ...town, waves: { ...town.waves, kills, worth, beforeMs: ms - run.clock } }

@@ -5656,7 +5656,7 @@ engine.runRenderLoop(() => {
 	// The Destroid's cutscene (#1030) under the same letterbox.
 	const windowEye = raidEye ? null : inHold(windowShot(alpha));
 	// The opening on Earth (#2913), while it holds the player.
-	const openingEye = openingWire?.view(run, alpha) ?? null;
+	const openingEye = openingWire?.view(run, alpha, footView) ?? null;
 	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye ?? openingEye?.shot ?? null;
 	// MIA under a collapsing building (#1518): the eye out on the street, watching it come down,
 	// held there under the MIA screen. Reads only the MIA's building (view).
