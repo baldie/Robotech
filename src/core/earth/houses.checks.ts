@@ -91,7 +91,8 @@ export function checkHouses(seed: number): string[] {
 					bad.push(`${at}: ${p.item} down, not on the floor`);
 			}
 			// Every inside wall that meets an outer one meets it between two windows.
-			for (const w of f.walls.filter((q) => q.kind === 'partition'))
+			// (But the pack's own homes', #2912, which stand where it built them.)
+			for (const w of f.rooms ? [] : f.walls.filter((q) => q.kind === 'partition'))
 				for (const end of [w.a, w.b])
 					for (const o of f.perimeter) {
 						const l = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);

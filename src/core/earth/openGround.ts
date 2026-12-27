@@ -16,6 +16,7 @@
 import { groundTop } from '../city/ground';
 import type { CityLayout, Rect } from '../city/layout';
 import { pileLieAt, rubbleShape, type RubbleShape } from '../city/ruin';
+import { isPanel } from '../city/breakables';
 import { reachOf } from '../collision/reach';
 import type { Vec3 } from '../math';
 import { LAYER } from '../world/layers';
@@ -218,8 +219,12 @@ export function openGround(
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
 	const plans = new Set<WorldBox['plan']>();
-	for (const { box, layers, building, plan } of boxes) {
+	// A pre-built home (#2912) is many boxes, its porch and its roof's slants among them: one thing to go round.
+	const homes = new Map<number, Standing>();
+	for (const { box, layers, building, plan, placement } of boxes) {
 		if (!(layers & STANDS)) continue;
+		// A fence (#2912) it walks through, and it goes over (core/city/street).
+		if (placement && isPanel(placement.item)) continue;
 		if (building !== undefined && fallen.includes(building)) continue;
 		const r = reachOf(box);
 		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) continue;
@@ -231,6 +236,18 @@ export function openGround(
 			...(building !== undefined ? { building } : {}),
 			...(plan ? { plan } : {})
 		};
+		if (building !== undefined && layout.buildings[building]?.prefab) {
+			const had = homes.get(building) ?? it;
+			homes.set(building, {
+				building,
+				x0: Math.min(had.x0, it.x0),
+				x1: Math.max(had.x1, it.x1),
+				z0: Math.min(had.z0, it.z0),
+				z1: Math.max(had.z1, it.z1),
+				top: Math.max(had.top, top)
+			});
+			continue;
+		}
 		// Over its head: it walks under.
 		if (c.y - r.y > OPEN_GROUND.climb + 1) continue;
 		if (top - groundTop(layout, c.x, c.z) <= OPEN_GROUND.climb) low.push(it);
@@ -240,6 +257,7 @@ export function openGround(
 			standing.push(it);
 		}
 	}
+	standing.push(...homes.values());
 	const piles: RubbleShape[] = fallen.map((id) => rubbleShape(layout, id));
 	return openFloor({
 		bounds: grown(ground, -OPEN_GROUND.edge),

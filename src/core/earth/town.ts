@@ -172,7 +172,7 @@ function houseOn(rnd: Rnd, lot: Rect, shops: boolean): Building {
 	};
 }
 
-/** The houses after the middle's `homes`: the city's own, on the main street and the outer side streets, off the middle. */
+/** Every house: the city's own, on the main street and the outer side streets, off the middle; then the middle's `homes`. */
 function housesOf(
 	rnd: Rnd,
 	{ main, sides, streets }: ReturnType<typeof streetsOf>,
@@ -181,9 +181,9 @@ function housesOf(
 	const roads = streets.map(roadOf);
 	const middle = middleOf(sides);
 	const outer = [sides[0]!, sides.at(-1)!];
-	const out: Building[] = [...homes];
+	const out: Building[] = [];
 	// Turn about: the main street, then a side street. Enough tries that every seed fills up.
-	for (let k = 0; out.length < TOWN.houses && k < 4000; k++) {
+	for (let k = 0; out.length < TOWN.houses - homes.length && k < 4000; k++) {
 		const street = k % 2 ? main : outer[(k / 2) % outer.length]!;
 		const lot = lotOn(rnd, street);
 		const shops = street === main && rnd() < 0.35;
@@ -191,7 +191,7 @@ function housesOf(
 		if (out.some((b) => close(lot, b.lot, TOWN.gap))) continue;
 		out.push(houseOn(rnd, lot, shops));
 	}
-	return out;
+	return [...out, ...homes];
 }
 
 /** What was left in the streets and yards: a dead lamp here and there, a few cars, some trees. */

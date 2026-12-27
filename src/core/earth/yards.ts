@@ -29,7 +29,7 @@ export const YARDS = {
 	/** The way in left open before a front door (m, each way of its middle). */
 	gate: 2,
 	/** The share of a yard's panels gone altogether, from yard to yard. */
-	gone: [0.15, 0.6],
+	gone: [0.15, 0.5],
 	/** ...and of those left, how many have slats out, and how many are down. */
 	slats: 0.25,
 	down: 0.22,
@@ -167,7 +167,7 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 			const deep = toy === 'swings' ? 1.6 : r;
 			if (Math.min(Math.abs(z - a), Math.abs(z - b)) < Math.min(deep, Math.abs(a - b) / 2 - 0.1))
 				continue;
-			if (!free(x, z, toy === 'swings' ? 3 : r)) continue;
+			if (!free(x, z, toy === 'swings' ? 3 : r) || doorwayAt(layout, x, z, r + 1)) continue;
 			if (out.some((p) => Math.hypot(p.x - x, p.z - z) < r + (toy === 'bike' ? 0.6 : 1.7)))
 				continue;
 			// On its side, it rests on half its width.

@@ -108,10 +108,13 @@ function deal(rnd: Rnd, rows: readonly Row[]): HomeId[][] {
 		counts[order.splice(Math.floor(rnd() * order.length), 1)[0]!]! += 1;
 	const at = counts.flatMap((n, row) => Array.from({ length: n }, () => row));
 	const homes = [...HOME_IDS];
-	for (let i = homes.length - 1; i > 0; i--) {
-		const j = Math.floor(rnd() * (i + 1));
-		[homes[i], homes[j]] = [homes[j]!, homes[i]!];
-	}
+	const shuffle = () => {
+		for (let i = homes.length - 1; i > 0; i--) {
+			const j = Math.floor(rnd() * (i + 1));
+			[homes[i], homes[j]] = [homes[j]!, homes[i]!];
+		}
+	};
+	shuffle();
 	const byRow = () => rows.map((_, r) => homes.filter((_, i) => at[i] === r));
 	const half = rows.length / 2;
 	/** What is wrong with the deal: 0 when it will do. */
@@ -138,7 +141,13 @@ function deal(rnd: Rnd, rows: readonly Row[]): HomeId[][] {
 		return bad;
 	};
 	let now = wrong();
-	for (let k = 0; k < 3000 && now >= 0.5; k++) {
+	for (let k = 1; k <= 6000 && now >= 0.5; k++) {
+		// Stuck: dealt afresh, unless only two hurt ones are side by side.
+		if (k % 600 === 0) {
+			if (now < 1) break;
+			shuffle();
+			now = wrong();
+		}
 		const [i, j] = [Math.floor(rnd() * homes.length), Math.floor(rnd() * homes.length)];
 		const swap = () => ([homes[i], homes[j]] = [homes[j]!, homes[i]!]);
 		swap();

@@ -148,7 +148,10 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 	it('gets a pilot up on a roof, in a run', () => {
 		// At the edge of a low roof on the main street, one across the street looking up at them.
 		const [{ up, from }] = sim.layout.buildings
-			.filter((b) => b.parts[0]!.y1 < 5 && Math.min(Math.abs(b.lot.z0), Math.abs(b.lot.z1)) < 11)
+			.filter(
+				(b) =>
+					!b.prefab && b.parts[0]!.y1 < 5 && Math.min(Math.abs(b.lot.z0), Math.abs(b.lot.z1)) < 11
+			)
 			.flatMap(({ lot, parts }) => {
 				const side = lot.z0 > 0 ? 1 : -1;
 				const x = (lot.x0 + lot.x1) / 2;

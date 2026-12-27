@@ -24,8 +24,8 @@ const IDS: ReadonlySet<string> = new Set(HOME_IDS);
 /** Whether a pre-built building's `id` is a home's (#2912). */
 export const isHomeId = (id: string): id is HomeId => IDS.has(id);
 
-/** Our ground floor's top (core/city/interior GROUND): a hand over the paving's. */
-const FLOOR = KERB + 0.05;
+/** Our ground floor's top (core/city/interior GROUND): a hand over the paving's. Asked for, not kept: ./ground and this load each other. */
+const floorTop = () => KERB + 0.05;
 /** Over a top storey's ceiling, the slab its walls rise to (core/city/interior SLAB). */
 const LID = 0.3;
 
@@ -40,7 +40,7 @@ export const scaled = (r: Rect): Rect => ({
 
 /** How high the model's y = 0 stands, so its ground floor is at ours. */
 export const homeSeat = (id: HomeId): number =>
-	mm(FLOOR - HOME_PLANS[kindOf(id)].storeys[0]!.y * HOME_SCALE);
+	mm(floorTop() - HOME_PLANS[kindOf(id)].storeys[0]!.y * HOME_SCALE);
 
 function make(id: HomeId): Prefab {
 	const plan = HOME_PLANS[kindOf(id)];

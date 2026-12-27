@@ -174,7 +174,8 @@ function makeSky(
 				id,
 				(made = roofFloor(
 					boxes.filter((e) => e.building === id).map((e) => e.box),
-					onRoofs[id] ?? []
+					onRoofs[id] ?? [],
+					!!layout.buildings[id]?.prefab
 				))
 			);
 		return made;
@@ -231,15 +232,38 @@ function roofThings(layout: CityLayout): Standing[][] {
 /** The top of `parts` (a building's boxes) to get about on, with `standing` on it. Null where there is no room to. */
 function roofFloor(
 	parts: readonly World['boxes'][number]['box'][],
-	standing: readonly Standing[]
+	standing: readonly Standing[],
+	/** A pre-built home (#2912): its roof is the slants either side of its ridge, and nothing under a hole. */
+	home = false
 ): OpenGround | null {
 	const topOf = (b: (typeof parts)[number]) => b.center.y + b.half.y;
 	const [top] = [...parts].sort((a, b) => topOf(b) - topOf(a));
-	if (!top) return null;
-	const { center: c } = top;
-	const r = reachOf(top);
-	const bounds = grown({ x0: c.x - r.x, x1: c.x + r.x, z0: c.z - r.z, z1: c.z + r.z }, -ROOF.edge);
-	const height = (x: number, z: number) => c.y + localTop(top, x - c.x, z - c.z);
+	if (!top || (home && !top.slope)) return null;
+	const slants = home ? parts.filter((b) => b.slope && topOf(b) > topOf(top) - 0.01) : [top];
+	const rects = slants.map((b): Rect => {
+		const r = reachOf(b);
+		const { x, z } = b.center;
+		return { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
+	});
+	const bounds = grown(
+		{
+			x0: Math.min(...rects.map((r) => r.x0)),
+			x1: Math.max(...rects.map((r) => r.x1)),
+			z0: Math.min(...rects.map((r) => r.z0)),
+			z1: Math.max(...rects.map((r) => r.z1))
+		},
+		-ROOF.edge
+	);
+	const height = (x: number, z: number) => {
+		let y = -Infinity;
+		slants.forEach((b, k) => {
+			const r = rects[k]!;
+			if (slants.length > 1 && (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1)) return;
+			y = Math.max(y, b.center.y + localTop(b, x - b.center.x, z - b.center.z));
+		});
+		// Off every slant: the eaves.
+		return Number.isFinite(y) ? y : top.center.y - top.half.y;
+	};
 	const floor = openFloor({ bounds, body: ROOF.body, standing, height });
 	const wide = standing.map((s) => rectShape(grown(s, ROOF.body)));
 	const stands = (p: Spot) =>
