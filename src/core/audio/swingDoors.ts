@@ -18,5 +18,9 @@ export const SWING_SOUND = {
 	far: 60
 } as const;
 
-/** A stub: silent yet. */
-export const swingGain = (_s: Pick<DoorSwing, 'kind' | 'speed'>, _d: number): number => 0;
+/** The gain of `s` heard from `d` metres. */
+export function swingGain(s: Pick<DoorSwing, 'kind' | 'speed'>, d: number): number {
+	const { gain, full, near, far } = SWING_SOUND;
+	if (d >= far) return 0;
+	return (gain[s.kind] * Math.min(1, s.speed / full) * near) / Math.max(d, near);
+}
