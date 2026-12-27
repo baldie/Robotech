@@ -122,7 +122,7 @@ describe('an Invid Scout’s body (#2909)', () => {
 	});
 
 	it('holds a planted foot still on the ground as it walks over it (#3186)', () => {
-		for (const state of ['rounds', 'search', 'chase', 'hurt'] as const) {
+		for (const state of ['rounds', 'search', 'chase', 'hurt', 'limp'] as const) {
 			const toes: number[] = [];
 			for (let k = 0.001; k < DOWN; k += 0.02) {
 				pose(state, k);
@@ -273,6 +273,27 @@ describe('an Invid Scout’s body (#2909)', () => {
 		const down = at('Thumb.L');
 		expect(down.y).toBeLessThan(up.y - 0.8);
 		expect(down.z).toBeGreaterThan(rest['Thumb.L']!.z + 0.3);
+	});
+
+	it('limps where the Invid bleed: it sinks onto one leg, and hardly lifts that one (#3236)', () => {
+		/** Its body's height through each half of a stride, and how high each foot gets. */
+		const stride = (state: BodyState) => {
+			const low = [Infinity, Infinity];
+			const high = { L: 0, R: 0 };
+			for (let k = 0; k < 1; k += 0.025) {
+				pose(state, k);
+				const half = k < 0.5 ? 0 : 1;
+				low[half] = Math.min(low[half]!, at('Body').y);
+				for (const side of FEET) high[side] = Math.max(high[side], sole(side).toeOff);
+			}
+			return { uneven: Math.abs(low[0]! - low[1]!), high };
+		};
+		const [limp, hurt] = [stride('limp'), stride('hurt')];
+		expect(limp.uneven).toBeGreaterThan(0.06);
+		expect(limp.high.R).toBeLessThan(limp.high.L - 0.015);
+		// As badly hurt where they do not: both legs alike, as it always was.
+		expect(hurt.uneven).toBeLessThan(0.01);
+		expect(hurt.high.R).toBeCloseTo(hurt.high.L, 2);
 	});
 
 	it('is thrown back by a hit, hangs once it is hurt, and ends on the ground', () => {

@@ -22,6 +22,8 @@
  * - **What it can do.** Walk anywhere on the ground, round what stands there
  *   (./openGround), and swipe with a claw at what is in reach.
  *
+ * Hurt, it bleeds (#3236, Experimental, ./bleed), and badly hurt it limps, slower.
+ *
  * So looking in at a window, coming round behind a house, or giving up and
  * going back to its rounds are nowhere written as such.
  *
@@ -35,7 +37,7 @@
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
 import { box, type Box } from '../collision/proxy';
-import { createHealth, isDown, type Health } from '../combat/damage';
+import { createHealth, isDown, isSmoking, type Health } from '../combat/damage';
 import {
 	ALERT,
 	clearLine,
@@ -50,6 +52,7 @@ import { searchGoal, stepSearch, type Search, type Searcher } from '../guide/sea
 import { INVID_SCOUT } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { World } from '../world/world';
+import { stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { closeness, feltFrom, type Pulse } from './feel';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
@@ -221,6 +224,8 @@ export interface Scout {
 	readonly mind: ScoutMind;
 	/** Down, and said so (`ScoutStep.down`). */
 	readonly fell?: true;
+	/** What it has bled (#3236); absent where the Invid do not. */
+	readonly bleed?: Bleeding;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
@@ -266,6 +271,8 @@ export interface ScoutWorld {
 	readonly bare?: (p: Spot) => boolean;
 	/** The houses' insides, for its searching eye (#3237, Experimental). Absent: it looks in as it looks anywhere. */
 	readonly peek?: PeekInsides;
+	/** The Invid bleed, and limp (#3236, Experimental). Absent: neither. */
+	readonly bleeds?: true;
 }
 
 /** What a Scout did this step. */
@@ -279,6 +286,8 @@ export interface ScoutStep {
 	readonly struck?: true;
 	/** It went down, here. */
 	readonly down?: Vec3;
+	/** What it bled (#3236). */
+	readonly bled?: readonly Bled[];
 }
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -289,6 +298,9 @@ const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
 const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
 export const scoutUp = (s: Scout): boolean => !isDown(s.health);
+
+/** Whether it goes at a limp (#3236): badly hurt, where the Invid bleed. */
+export const limps = (s: Scout): boolean => !!s.bleed && isSmoking(s.health);
 
 /** How far up its claw is, 0 to 1: up over the raise, down in the swipe. */
 export function clawLift(claw: Claw | null): number {
@@ -616,10 +628,11 @@ export function stepScout(
 	peeked: readonly number[] = []
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
-	if (!scoutUp(was))
-		return was.fell
-			? { scout: was }
-			: { scout: { ...was, before, speed: 0, claw: null, fell: true }, down: was.position };
+	if (!scoutUp(was)) {
+		if (was.fell) return { scout: was };
+		const fallen = { ...was, before, speed: 0, claw: null, fell: true as const };
+		return { ...bleeding(was, fallen, w, dtMs), down: was.position };
+	}
 	const dt = dtMs / 1000;
 	const ground = openGroundOf(w.layout, w.world, fallen);
 	const here = was.position;
@@ -823,12 +836,13 @@ export function stepScout(
 					: alert.state === 'heard'
 						? search
 						: rounds;
+	const goes = pace;
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
 		has && fled ? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading)) : 0;
 	const wish = going
-		? Math.min(pace, pull + Math.sqrt(2 * SCOUT.brake * room)) *
+		? Math.min(goes, pull + Math.sqrt(2 * SCOUT.brake * room)) *
 			Math.max(SCOUT.about, Math.cos(wrap(toward(here, to) - heading)))
 		: 0;
 	const speed = eased(was.speed, wish, (wish > was.speed ? SCOUT.accel : SCOUT.brake) * dt);
@@ -855,11 +869,23 @@ export function stepScout(
 	} else if (claw?.phase === 'rest' && claw.ms >= SCOUT.claw.restMs) claw = null;
 
 	return {
-		scout: { ...moved, claw },
+		...bleeding(was, { ...moved, claw }, w, dtMs),
 		...(steps ? { step: position } : {}),
 		...(looked.raised ? { raised: looked.raised } : {}),
 		...(struck ? { struck: true as const } : {})
 	};
+}
+
+/** `now`, a step on from `was`, with what it bled in it (#3236), where the Invid do. */
+function bleeding(
+	was: Scout,
+	now: Scout,
+	w: ScoutWorld,
+	dtMs: number
+): Pick<ScoutStep, 'scout' | 'bled'> {
+	if (!w.bleeds) return { scout: now };
+	const { bleed, bled } = stepBleed(was, now.position, now.walked, dtMs);
+	return { scout: { ...now, bleed }, ...(bled.length ? { bled } : {}) };
 }
 
 /**
