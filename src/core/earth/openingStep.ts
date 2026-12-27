@@ -30,6 +30,7 @@ import {
 import { fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passage';
 import { invidSide, rideAt, rideOver, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
+import type { Flight } from './scoutFly';
 import { cycloneSpot, townSpawn } from './town';
 
 /** The opening's rules, for a run that starts with it. */
@@ -54,11 +55,10 @@ const LASTS: Readonly<Record<Exclude<OpeningPhase, 'yard' | 'ride'>, number>> = 
 /** The Invid where the opening has them now; at a `cut` they were there a step ago too. */
 function placed(was: readonly Scout[], o: Opening, cut = false): Scout[] {
 	return posesAt(o).map((p, k): Scout => {
-		const { flight: _, ...s } = was[k]!;
+		const s = was[k]!;
 		const position = { x: p.x, y: p.y, z: p.z };
-		return {
+		const now: Scout & { flight?: Flight } = {
 			...s,
-			...(p.flight ? { flight: p.flight } : {}),
 			position,
 			heading: p.heading,
 			before: cut ? { position, heading: p.heading } : { position: s.position, heading: s.heading },
@@ -67,6 +67,9 @@ function placed(was: readonly Scout[], o: Opening, cut = false): Scout[] {
 			alert: { ...s.alert, sees: p.sees },
 			mind: { ...s.mind, ms: s.mind.ms + STEP_MS }
 		};
+		if (p.flight) now.flight = p.flight;
+		else delete now.flight;
+		return now;
 	});
 }
 
