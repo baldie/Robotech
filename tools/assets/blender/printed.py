@@ -53,10 +53,31 @@ def aim(a, b, to_a, to_b):
 
 # ---- meshes ----
 def stl(path):
-	"""A binary STL, its corners joined."""
-	raw = np.fromfile(path, np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')]), offset=84)['v']
+	"""An STL, binary or saved as text, its corners joined."""
+	with open(path, 'rb') as file:
+		file.seek(80)
+		count = int.from_bytes(file.read(4), 'little')
+	if os.path.getsize(path) == 84 + 50 * count:
+		raw = np.fromfile(path, np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')]), offset=84)['v']
+	else:
+		raw = spelt(path)
 	corner, index = np.unique(raw.reshape(-1, 3), axis=0, return_inverse=True)
 	return tidy(corner.astype('d'), index.reshape(-1, 3))
+
+
+def spelt(path):
+	"""The corners of an STL saved as text, a slab at a time: one can be half a gigabyte."""
+	slabs, lines = [], []
+	with open(path, 'rb') as file:
+		for line in file:
+			line = line.strip()
+			if line.startswith(b'vertex'):
+				lines.append(line[6:])
+			if len(lines) == 300000:
+				slabs.append(np.array(b' '.join(lines).split(), '<f8').astype('<f4'))
+				lines = []
+	slabs.append(np.array(b' '.join(lines).split(), '<f8').astype('<f4'))
+	return np.concatenate(slabs).reshape(-1, 3, 3)
 
 
 def tidy(v, f):
@@ -234,14 +255,17 @@ def ragged(f):
 	return f
 
 
-def capped(v, f, sink=(0, 0, 0), deep=None):
+def capped(v, f, sink=(0, 0, 0), deep=None, each=None):
 	"""
 	Every hole closed with a fan from its middle, moved by `sink`. With `deep` (a
 	list of (how far along `sink`, how wide)), the rim is first drawn in ring by ring:
-	a root that stays in its socket as the piece turns.
+	a root that stays in its socket as the piece turns. `each`, asked with a rim's
+	corners, says what `sink` and `deep` are for that one.
 	"""
 	v, f = tidy(v, f)
 	for loop in rims(f):
+		if each:
+			sink, deep = each(v[loop])
 		if len(loop) > 8 and deep:
 			for along, wide in deep:
 				ring = v[loop]

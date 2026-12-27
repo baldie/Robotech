@@ -81,7 +81,7 @@ describe('the committed slice variants', () => {
 		});
 	});
 
-	it('are not the only variants, and the skins are the pilots’, the Cyclone’s, the armoured riders’, the parked Alpha’s and Beta’s one joint, the Invid Scout’s, Shock Trooper’s and Enforcer’s, and vermillion/rig', async () => {
+	it('are not the only variants, and the skins are the pilots’, the Cyclone’s, the armoured riders’, the parked Alpha’s and Beta’s one joint, the Invid Scout’s, Shock Trooper’s, Enforcer’s and Soldier’s, and vermillion/rig', async () => {
 		// The other half of the claim. Without it, the test above would also pass
 		// on a day when nothing is skinned because nothing is rigged any more, and
 		// this guard would be watching nothing.
@@ -99,6 +99,7 @@ describe('the committed slice variants', () => {
 			'invid-enforcer/picked',
 			'invid-scout/slice',
 			'invid-shock-trooper/picked',
+			'invid-soldier/picked',
 			'pilot-cvr3/slice',
 			'pilot-trellis/slice',
 			'pilot/slice',
