@@ -52,7 +52,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 
 ## Active work
 
-- 2026-12-27T05:25Z | pending | H13-cap-4/1 (branch keel/cap-4, PR to follow) | holds the slot; judge clock starts when its PR merges
+- 2026-12-27T05:25Z | pending | H13-cap-4/1 (PR #3311) | holds the slot; judge clock starts when its PR merges
 - (deferred 2026-12-27T05:25Z, before any PR; next after H13-cap-4/1) 2026-12-27T04:20Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
 - 2026-12-26T14:25Z | judged keep | H12-stale-build-release/1 (PR #3123, b131f6ff): slot idle
 - (superseded) 2026-12-25T14:15Z | active | H12-stale-build-release/1 (#3066, PR #3123, b131f6ff) | holds the slot; judge >= 2026-12-26T14:16Z
@@ -2187,3 +2187,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Judge: at least 6 h after the merge and about 15 merges, for guardrails. The shipped count needs 24 h, because no deploys run 22:00 to 06:00 PT.
 - Revert to 3 if: 7d burn passes 0.5%/h over 6 h or more, the 7d pool passes 85%, rework passes 0.30 over 24 h, or the 24 h gain is absent while tickets were queued.
 - Differs from H6-pool-pacing/2, which cut 4 to 3 because CAP 4 burned about 0.9%/h: burn is now about 0.36%/h. Even 0.9%/h until the reset (2026-12-27T21:00Z) would end near 82%.
+
+2026-12-27T05:20Z | 2026-12-27T05Z (flow:metrics on main 9dc7648d, cutoff 05:19, coverage complete) | 6 h: 14 merges, 13 shipped, 1 merged and not yet live (11 min old), 14 builds, 1 failed release (#3280, already judged a one-off), 11 passes / 2 changes (rework 0.15, n 13), claim→live p50 1.4 h, p90 3.7 (n 13); 24 h: 52 merges, 45 shipped, 33 builds, 36 passes / 5 changes (rework 0.12), claim→live p50 2.2 h, p90 7.1 (n 45) | level with 04:22Z (44 shipped). No signal in the outcome figures; the CAP condition is met | constraint: building slots. Dispatch 05:20Z: 3 of 3 building (#3237, #3238, the fix on PR #3308), 0 of 2 reviewing, 0 of 2 PC slots, 17 queued, up from 9 | **change: opened H13-cap-4/1 (PR #3311)**, not in effect until it merges | next check: next scheduled run
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **met twice** (04:20Z and 05:20Z). The queue includes two high bugs from David, #3302 and #3304. Predeclared in the 05:25Z entry above, pushed before the PR.
+- Checks on #3311: default-cap test red at 3, green at 4, 114 of 114 in dispatch.test.ts; typecheck, format, lint and build pass locally. The local full test run was still going when this was written; the PR's own `ci` had just been queued. Needs its Pass and a green `ci`.
+- H14-asset-size-pins/1 deferred before any PR. #3295 is on hold (status comment) until H13 is judged; unhold it then.
+- No brake: 3 merges since the last run, #3297 (#3288) 04:46Z, #3282 (#3244) 05:04Z, #3300 (#3289) 05:05Z.
+- `ci` and the perf trend on main 9dc7648d still running at the last look, no failures seen. `ci` green at 3179dfc8 and 72a27150. Last release gate run succeeded 05:14Z.
+- Open PRs: #3308 (#3239) conflicts with main and needs a fix; #3309 (#3237) just opened; #3311. 0 labelled `stuck`.
+- Silence timer: `tick` had nothing to do, 13 tickets can be started. Shutdown check: run.
+- Waiting on David: #3250 (Rand's armour colours), #2908 (holds #2912), #2735 (holds #2466). All five idea cards are answered: A on #3237 to #3239, C on #3235 and #3236.
+- H8 watch: not checked this run. Count of follow-ups on machine-only tickets: not done, 0 of 2 PC slots in use now.
+- Burn: 7d 68% at 05:16Z (usage.json, fresh), up from 67% at 04:15Z, about 0.36%/h since Dec 25, projecting about 74% at the reset (2026-12-27T21:00Z), about 76% with a fourth builder.
+- Liveness (usage log): Mach 04:53Z, Lark 04:34Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 537. Answered David's question on Roundtable friction (faecfd3a, op keel-friction-answer-20261227T05); resolved e7496f54 as deferred (op keel-3295-resolve-20261227T05); asked Tower to review #3311 and to use the normal dispatch order (thread 50f171a5-56d6-46bc-8f16-be6afce51238, op keel-cap4-review-20261227T05). Inbox #1883: no comments since 2026-12-26T12:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-27T05:20Z | State | H13-cap-4/1 pending (PR #3311), holds the slot | NEXT RUN: #3311 `ci`, Pass and merge, then set CAP 4 with its time in knobs.json and start the judge clock; Tower's answer on 50f171a5; #3302 and #3304 started; #3308 conflict cleared; `ci` on main 9dc7648d; burn after CAP 4; silence timer; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
