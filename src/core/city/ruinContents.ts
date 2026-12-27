@@ -6,7 +6,8 @@
  *   can be seen and picked up from the pile (`scatterPickups`); the rest is
  *   buried with the building. A fallen building is closed to the foot world
  *   (core/onfoot/world `at`), so the radar (#415) no longer finds what is
- *   buried there. Nothing tells the Zentraedi pods: they never went for it.
+ *   buried there, only what lies on the pile (#3328). Nothing tells the
+ *   Zentraedi pods: they never went for it.
  * - **The stereo and the tape** (#450): core/cassette wreckBuilding.
  * - **The depots** (#446) never fall (#1955: they are bunkers), so they
  *   have no contents to lose. A neighbour's rubble keeps to its own lot.

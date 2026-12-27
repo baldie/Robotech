@@ -2718,7 +2718,7 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
-// The Cyclone's hum (#2904): Live wire. `?noticedhum=off` (`view`) is the kill switch of the same
+// The Cyclone's hum (#2904): Glass. `?noticedhum=off` (`view`) is the kill switch of the same
 // hum, very low, on foot while you are being noticed.
 const noticedHumOn = pickNoticedHum(search);
 let cycloneHum: CycloneHumAudio | null = null;
