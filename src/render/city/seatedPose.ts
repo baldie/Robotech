@@ -2,7 +2,7 @@
  * The pilot sat in a car (#1333), as the pilot's view poses them: the local
  * pilot's (footStage) and another player's (render/mp/remotePilot, #2489).
  */
-import type { CarTilt } from '../../core/drive';
+import { reared, type CarTilt } from '../../core/drive';
 import { multiply, rotateVector } from '../../core/math';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import type { WheelSpot } from '../../core/onfoot/pilotRig';
@@ -38,18 +38,20 @@ export function seatedPose(
 		roll = seat.tilt?.roll ?? 0;
 	// As kitFrame instanceMatrix turns the car: rolled, then pitched, then to its heading,
 	// whose right is (cos, -sin) and nose (sin, cos) (core/drive carDistance's frame).
-	const turn = multiply(
+	const level = multiply(
 		{ x: 0, y: Math.sin(facing / 2), z: 0, w: Math.cos(facing / 2) },
 		multiply(
 			{ x: Math.sin(pitch / 2), y: 0, z: 0, w: Math.cos(pitch / 2) },
 			{ x: 0, y: 0, z: Math.sin(roll / 2), w: Math.cos(roll / 2) }
 		)
 	);
+	// On the Cyclone with a wheel up (#3235), up with it.
+	const { turn, shift } = reared(level, seat.tilt?.wheelie ?? 0);
 	const at = rotateVector(turn, { x: seat.right, y: seat.up, z: seat.ahead });
 	return {
-		x: x + at.x,
-		y: y + (seat.tilt?.lift ?? 0) + at.y,
-		z: z + at.z,
+		x: x + shift.x + at.x,
+		y: y + (seat.tilt?.lift ?? 0) + shift.y + at.y,
+		z: z + shift.z + at.z,
 		facing,
 		turn,
 		stride: 0,
