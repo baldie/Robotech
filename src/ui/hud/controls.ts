@@ -32,17 +32,27 @@ export function footHint(
 }
 
 /** At the wheel (#3294): what drives it. `gasButton` false (`?gasbutton=off`): the stick does, and the sprint floors it. */
-export function driveHint(device: InputDevice, gasButton = true): string {
+export function driveHint(device: InputDevice, gasButton = true, bike = false): string {
+	const out = bike ? 'get off' : 'get out';
+	const outButton = bike ? 'Get off button' : 'Get out button';
 	if (device === 'gamepad')
-		return `${gasButton ? `Hold ${padOf('boost')} accelerate · Left stick back` : `Left stick accelerate · ${padOf('boost')} floor it · back`} brake, reverse · sideways steer · Right stick look · ${padOf('exit')} get out`;
+		return `${gasButton ? `Hold ${padOf('boost')} accelerate · Left stick back` : `Left stick accelerate · ${padOf('boost')} floor it · back`} brake, reverse · sideways steer · Right stick look · ${padOf('exit')} ${out}`;
 	if (device === 'touch')
 		return gasButton
-			? 'Hold Accelerate · left thumb steers, down brakes · Get out button'
-			: 'Left thumb up drives, down brakes, sideways steers · Get out button';
+			? 'Hold Accelerate · left thumb steers, down brakes · ' + outButton
+			: 'Left thumb up drives, down brakes, sideways steers · ' + outButton;
 	const go = gasButton
 		? `Hold ${keyOf('boost')} accelerate`
 		: `${keyOf('pitchForward')} accelerate · ${keyOf('boost')} floor it`;
-	return `${go} · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')}/${keyOf('rollRight')} steer · Mouse look · ${keyOf('exit')} get out`;
+	return `${go} · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')}/${keyOf('rollRight')} steer · Mouse look · ${keyOf('exit')} ${out}`;
+}
+
+/** Seated in the passenger's seat (#3342): the car does not start, so only the look and the way out. */
+export function passengerHint(device: InputDevice, bike = false): string {
+	const out = bike ? 'get off' : 'get out';
+	if (device === 'gamepad') return `Right stick look · ${padOf('exit')} ${out}`;
+	if (device === 'touch') return `Right thumb look · ${bike ? 'Get off' : 'Get out'} button`;
+	return `Mouse look · ${keyOf('exit')} ${out}`;
 }
 
 /** The Cyclone in armour (#2915): what it walks and fights with, and the way back to a motorcycle. */

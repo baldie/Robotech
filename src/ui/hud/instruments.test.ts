@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlsHint, driveHint, footHint, takeoffHint } from './controls';
+import { controlsHint, driveHint, footHint, passengerHint, takeoffHint } from './controls';
 import { HINT_FADE_MS, HINT_HOLD_MS } from './hintFade';
 import { createInstruments, type Readings } from './instruments';
 
@@ -194,5 +194,29 @@ describe('at the wheel (#3342)', () => {
 		hud.update({ ...flying, foot: true, driving: true });
 		hud.update({ ...flying, foot: true, driving: false });
 		expect(parts.controls.textContent).toBe(footHint('mouse'));
+	});
+});
+
+describe('the passenger seat and the Cyclone (#3342)', () => {
+	it('a passenger reads look and the way out on every device, never the on-foot keys', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const { parts } = elements();
+			createInstruments(parts).update({ ...flying, device, foot: true, passenger: true });
+			expect(parts.controls.textContent).toBe(passengerHint(device));
+			expect(parts.controls.textContent).not.toBe(footHint(device));
+			expect(parts.controls.textContent).not.toMatch(/jump|crouch|get in/);
+			expect(parts.controls.textContent).toMatch(/get out/i);
+		}
+	});
+
+	it('the Cyclone is got off, as its button says, at the wheel and as a passenger', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			expect(driveHint(device, true, true)).toMatch(/get off/i);
+			expect(driveHint(device, true, true)).not.toMatch(/get out/i);
+			expect(passengerHint(device, true)).toMatch(/get off/i);
+		}
+		const { parts } = elements();
+		createInstruments(parts).update({ ...flying, foot: true, driving: true, bike: true });
+		expect(parts.controls.textContent).toBe(driveHint('mouse', true, true));
 	});
 });
