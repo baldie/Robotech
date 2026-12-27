@@ -41,7 +41,7 @@ describe('the first paint', () => {
 	});
 
 	it('opens on the title, so the HUD is hidden before any script runs', () => {
-		expect(html).toMatch(/<body data-intro="title">/);
+		expect(html).toMatch(/<body data-intro="title" data-covered="boot">/);
 	});
 
 	it('clears the title for ?intro=0 before the HUD is parsed', () => {

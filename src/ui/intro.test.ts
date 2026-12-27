@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIntro, defaultIntroTuning, stepIntro } from '../core/intro/launch';
-import { clearLeftoverTitle, createIntroOverlay, launchPrompt } from './intro';
+import { introEnabled } from '../core/intro/launch';
+import { clearLeftoverTitle, createIntroOverlay, launchPrompt, titleSearch } from './intro';
 
 describe('launchPrompt', () => {
 	it('tells a mouse player they can click or press Space', () => {
@@ -229,5 +230,19 @@ describe('a gamepad behind an open dialog (#2509)', () => {
 		overlay.pollPads([pad(0)]);
 		expect(onLaunch).toHaveBeenCalledTimes(1);
 		expect(overlay.consume()).toBe(true);
+	});
+});
+
+describe('a run that would open on a title the page has put away (#3304)', () => {
+	const page = (title: unknown) => ({ querySelector: () => title }) as never;
+	it('starts with none, rather than wait on it for good', () => {
+		for (const search of ['', '?intro=1', '?stars=dense'])
+			expect(introEnabled(titleSearch(search, page(null))), search).toBe(false);
+	});
+	it('leaves every other start as it was', () => {
+		for (const search of ['', '?intro=1', '?touch=tilt'])
+			expect(titleSearch(search, page({}))).toBe(search);
+		for (const search of ['?biome=city', '?intro=0'])
+			expect(titleSearch(search, page(null))).toBe(search);
 	});
 });
