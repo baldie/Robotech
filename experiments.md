@@ -930,7 +930,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Weak designs, do not reuse:** 3 s or 1.3 s alternating segments with CDP metrics cannot see under about 1 ms; 4x CPU throttling in the cloud is far slower than the phone (step+render p95 174 ms).
 - **Harness limit:** `frameArms.ts` drops blocks that do not hold each arm twice, so only 22 to 75 of about 300 blocks counted. Align blocks to the bag before the next use.
 - **Wider suite:** `ci:fast` passes. Draws 181-200 before, 183-196 after, varying run to run on both.
-- **Visual evidence:** 928 frames with a form change, 0 switched-on meshes left out. `perf:same` for street, towers and earth timed out at 330 s; `earth` alone was running when this was written.
+- **Visual evidence:** 928 frames with a form change, 0 switched-on meshes left out. `perf:same` on `earth`: before/after 29,989 px differ, the same as two loads of the old build, so same. Street and towers timed out at 330 s; CI's `visual` covers them.
 - **Also rejected here:** caching the window size (index row above).
 - **Rollback:** revert the PR.
 - **Next action:** drawing meshes (2.5 ms, about 130 active meshes, 180-200 draws) is the largest part. List draws by mesh and pass on phone settings and look for what can be joined or left out. A real phone profile would beat any more cloud shares.

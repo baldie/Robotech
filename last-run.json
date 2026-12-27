@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261227T1451Z",
-  "started": "2026-12-27T14:51:14.982Z",
-  "ended": "2026-12-27T15:07:56Z",
-  "commit": "f811fe15",
-  "outcome": "E34 opened: the 32 FPS phone capture (#3365) drew 4 Mpx, 12 times a usual phone page, on phone settings. PR #3380 adds a pixel limit, off by default; needs an off/on pair on the phone. #3265 not started."
+  "run": "mach-20261227T2051Z",
+  "started": "2026-12-27T20:51:10.367Z",
+  "ended": "2026-12-27T21:29:49Z",
+  "commit": "128a9f69",
+  "outcome": "E35: city CPU on phone settings has no single big cause; PR #3410 skips switched-off meshes (-0.3 to -0.5 ms, cloud). Window-size caching rejected. #3365 stays open."
 }
