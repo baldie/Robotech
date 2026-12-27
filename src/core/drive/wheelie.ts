@@ -53,6 +53,9 @@ export function pickWheelie(search: string): boolean {
 	return new URLSearchParams(search).get('wheelie')?.trim().toLowerCase() === 'on';
 }
 
+/** Nearer the road than this (radians, under a millimetre at the tyre), it is down. */
+const DOWN = 5e-4;
+
 /**
  * The angle one step on (radians): + the front wheel up, - the back one.
  * `ask`: what the hands want, 1 the front all the way up .. -1 the hardest
@@ -65,8 +68,14 @@ export function wheelieStep(
 	dt: number,
 	t: WheelieTuning = WHEELIE
 ): number {
-	void [ask, speed, dt, t, clamp];
-	return was;
+	const end = ask > 0 ? t.front : t.back;
+	// Up already, that way, it stays up at less speed than lifted it.
+	const enough = was * ask > 0 ? end.keep : end.from;
+	const want = ask !== 0 && speed >= enough ? clamp(ask, -1, 1) * end.most : 0;
+	// One wheel comes down before the other goes up.
+	const rising = was * want >= 0 && Math.abs(want) > Math.abs(was);
+	const now = was + (want - was) * (1 - Math.exp(-(rising ? t.up : t.down) * dt));
+	return want === 0 && Math.abs(now) < DOWN ? 0 : now;
 }
 
 /**
@@ -75,6 +84,12 @@ export function wheelieStep(
  * stays down stays where it was, and with it that wheel on the road.
  */
 export function reared(turn: Quat, angle: number): { readonly turn: Quat; readonly shift: Vec3 } {
-	void [angle, multiply, rotateVector, sub];
-	return { turn, shift: { x: 0, y: 0, z: 0 } };
+	const { up, ahead } = angle > 0 ? CYCLONE_AXLES.rear : CYCLONE_AXLES.front;
+	const axle = { x: 0, y: up, z: ahead };
+	// + is its nose up: a turn back about its own width, whatever way it leans.
+	const by = { x: -Math.sin(angle / 2), y: 0, z: 0, w: Math.cos(angle / 2) };
+	return {
+		turn: multiply(turn, by),
+		shift: rotateVector(turn, sub(axle, rotateVector(by, axle)))
+	};
 }

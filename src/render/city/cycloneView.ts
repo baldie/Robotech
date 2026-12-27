@@ -11,7 +11,7 @@ import { Quaternion } from '@babylonjs/core/Maths/math';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import type { CarTilt } from '../../core/drive';
+import { reared, type CarTilt } from '../../core/drive';
 import { multiply, type Vec3 } from '../../core/math';
 import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
@@ -240,14 +240,16 @@ export function createCycloneView(
 			const pitch = stance.pitch;
 			const roll = stance.roll + down.roll;
 			// As kitFrame instanceMatrix turns a car: rolled, then pitched, then to its heading.
-			const q = multiply(
+			const level = multiply(
 				{ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) },
 				multiply(
 					{ x: Math.sin(pitch / 2), y: 0, z: 0, w: Math.cos(pitch / 2) },
 					{ x: 0, y: 0, z: Math.sin(roll / 2), w: Math.cos(roll / 2) }
 				)
 			);
-			root.position.set(at.x, at.y + stance.lift + down.lift, at.z);
+			// A wheel up (#3235), it goes up about the axle of the other.
+			const { turn: q, shift } = reared(level, wreck ? 0 : (stance.wheelie ?? 0));
+			root.position.set(at.x + shift.x, at.y + stance.lift + down.lift + shift.y, at.z + shift.z);
 			root.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
 			root.computeWorldMatrix(true);
 			const run = last
