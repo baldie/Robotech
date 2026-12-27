@@ -2,7 +2,9 @@
 // lying on the face its round struck, its look made in the fragment shader
 // (no texture). A hole: a near-black pit, a ring of chipped, paler concrete
 // round it, and soot thrown out past that. A scuff in grass: torn brown earth,
-// darker where the round went in. Fresh, its middle glows for a moment.
+// darker where the round went in. Fresh, its middle glows for a moment. What an
+// Invid bled (#3236, core/earth/bleedMarks) is a mark of the same pool: neon green,
+// flat and inked, no glow.
 //
 // One mesh, one draw call: thin instances, each a mark's HOLE_STRIDE floats
 // (the matrix slot, read here as world0..world3). Lifted a centimetre or two
@@ -49,6 +51,10 @@ export interface HoleLook {
 	readonly burnt: RGB;
 	/** The glow at the strike. */
 	readonly hot: RGB;
+	/** What the Invid bled (#3236): its lit face, its shade, and the ink round it. */
+	readonly goo: RGB;
+	readonly gooShade: RGB;
+	readonly gooInk: RGB;
 	/** The city's haze: near (m), far (m), and how much at far. */
 	readonly hazeRange: RGB;
 }
@@ -63,7 +69,11 @@ export const HOLE_LOOK: Omit<HoleLook, 'hazeRange'> = {
 	soot: [0.05, 0.042, 0.035],
 	earth: [0.2, 0.135, 0.075],
 	burnt: [0.05, 0.035, 0.022],
-	hot: [1, 0.55, 0.18]
+	hot: [1, 0.55, 0.18],
+	// Bright neon green, David's word (#3236); the very shade a guess, not yet seen by him.
+	goo: [0.28, 1, 0.1],
+	gooShade: [0.08, 0.78, 0.14],
+	gooInk: [0.01, 0.07, 0.03]
 };
 
 /** Metres the quad stands off its face: a hair over the scorch's, so a hole in a scorched street shows on it. */
@@ -81,9 +91,11 @@ attribute vec4 world3;
 uniform mat4 viewProjection;
 uniform vec3 eye;
 uniform vec3 hazeRange;
+uniform float time;
 varying vec2 vCorner;
 varying vec4 vMark;
 varying float vRing;
+varying float vInk;
 void main(void) {
 	vec3 centre = world0.xyz;
 	float size = world0.w;
@@ -95,12 +107,16 @@ void main(void) {
 	float turn = seed * 6.2832;
 	vec3 t = t0 * cos(turn) + b0 * sin(turn);
 	vec3 b = cross(n, t);
+	// What bled lands and spreads: a pool slowly, the rest in a blink.
+	float spread = world2.y < 1.5 ? 1.0 : clamp((time - world2.x) / (world2.y > 3.5 ? 2.2 : 0.14), 0.0, 1.0);
+	size *= 1.0 - 0.8 * (1.0 - spread) * (1.0 - spread);
 	vec3 p = centre + n * ${f(LIFT)} + (t * position.x + b * position.y) * size;
 	float h = smoothstep(hazeRange.x, hazeRange.y, length(p - eye)) * hazeRange.z;
 	vCorner = position.xy;
 	// seed, birth, kind, haze
 	vMark = vec4(seed, world2.x, world2.y, h);
 	vRing = world2.z;
+	vInk = 0.055 / world0.w;
 	gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 
@@ -113,9 +129,32 @@ uniform vec3 soot;
 uniform vec3 earth;
 uniform vec3 burnt;
 uniform vec3 hotColour;
+uniform vec3 goo;
+uniform vec3 gooShade;
+uniform vec3 gooInk;
 varying vec2 vCorner;
 varying vec4 vMark;
 varying float vRing;
+varying float vInk;
+// How far outside a drop of radius r at c a point is, below 0 inside.
+float drop(vec2 p, vec2 c, float r) { return length(p - c) - r; }
+// The edge of what bled at p (-1 to 1), below 0 inside: a splash with arms and thrown
+// drops, a drip with one drop by it, a pool with soft lobes.
+float gooEdge(vec2 p, float kind, float s) {
+	float a = atan(p.y, p.x), r = length(p);
+	if (kind > 3.5)
+		return r - (0.84 + 0.07 * sin(a * 3.0 + s) + 0.04 * sin(a * 5.0 - s * 2.0));
+	if (kind > 2.5)
+		return min(r - (0.62 + 0.05 * sin(a * 3.0 + s)), drop(p, 0.78 * vec2(cos(s), sin(s)), 0.19));
+	float arms = pow(0.5 + 0.5 * sin(a * 7.0 + s + 0.8 * sin(a * 2.0 + s)), 3.0);
+	float d = r - (0.42 + 0.06 * sin(a * 3.0 - s) + 0.27 * arms);
+	for (int i = 0; i < 5; i++) {
+		float t = s + float(i) * 1.2566 + 0.5 * sin(s * 3.0 + float(i) * 2.0);
+		float far = 0.76 + 0.1 * sin(s * 5.0 + float(i) * 4.0);
+		d = min(d, drop(p, far * vec2(cos(t), sin(t)), 0.09 + 0.03 * sin(s * 2.0 + float(i) * 3.0)));
+	}
+	return d;
+}
 // Premultiplied 'over': the layer (colour c, alpha a) laid on what is under it.
 vec4 over(vec4 under, vec3 c, float a) {
 	return vec4(c * a + under.rgb * (1.0 - a), a + under.a * (1.0 - a));
@@ -129,6 +168,15 @@ void main(void) {
 	float fade = 1.0 - smoothstep(${f(HOLE_HOLD)}, ${f(HOLE_LIFE)}, age);
 	fade *= vRing * (1.0 - h);
 	if (fade <= 0.0) discard;
+	if (kind > 1.5) {
+		// Flat, in two tones, with an ink line round it as wide in metres whatever its size.
+		float wide = clamp(vInk, 0.03, 0.16);
+		float d = gooEdge(vCorner, kind, seed * 6.2832);
+		if (d > 0.0) discard;
+		vec3 c = d > -wide ? gooInk : d > -wide - 0.1 ? gooShade : goo;
+		gl_FragColor = vec4(c, 1.0) * fade;
+		return;
+	}
 	float r = length(vCorner);
 	float a = atan(vCorner.y, vCorner.x);
 	float s = seed * 6.2832;
@@ -188,7 +236,10 @@ export function createHoleView(scene: Scene, capacity: number, look: HoleLook): 
 				'soot',
 				'earth',
 				'burnt',
-				'hotColour'
+				'hotColour',
+				'goo',
+				'gooShade',
+				'gooInk'
 			],
 			needAlphaBlending: true
 		}
@@ -204,6 +255,9 @@ export function createHoleView(scene: Scene, capacity: number, look: HoleLook): 
 	material.setVector3('earth', v3(look.earth));
 	material.setVector3('burnt', v3(look.burnt));
 	material.setVector3('hotColour', v3(look.hot));
+	material.setVector3('goo', v3(look.goo));
+	material.setVector3('gooShade', v3(look.gooShade));
+	material.setVector3('gooInk', v3(look.gooInk));
 	material.setVector3('hazeRange', v3(look.hazeRange));
 
 	const mesh = new Mesh('bulletHoles', scene);

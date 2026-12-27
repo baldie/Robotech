@@ -42,6 +42,10 @@ export const RETIRE = 0.125;
 
 /** What a round's mark looks like: a hole in hard stuff, a scuff in grass. */
 export type HoleKind = 'hole' | 'scuff';
+/** Every mark the pool holds: a round's, and what the Invid bled (#3236, earth/bleedMarks). */
+export type MarkKind = HoleKind | 'splash' | 'drip' | 'pool';
+/** Each kind's number in the shader (render/holeView). */
+export const MARK_KINDS: readonly MarkKind[] = ['hole', 'scuff', 'splash', 'drip', 'pool'];
 /** What a round struck. */
 export type HoleSurface = 'ground' | 'grass' | 'wall';
 
@@ -86,7 +90,7 @@ export interface Hole {
 	size: number;
 	/** When the round lands, seconds on the holes' clock. */
 	born: number;
-	kind: HoleKind;
+	kind: MarkKind;
 	/** 0..1, for the shader's ragged edge and its turn. */
 	seed: number;
 }
@@ -127,9 +131,9 @@ export function dropHoles(pool: HolePool, gone: (mark: Hole) => boolean): number
 }
 
 /** A fixed, well-spread sequence in 0..1 (the golden ratio's). */
-const golden = (n: number) => (n * 0.6180339887498949) % 1;
+export const golden = (n: number) => (n * 0.6180339887498949) % 1;
 /** Another, unrelated to it (the plastic number's), for the scatter's radius. */
-const plastic = (n: number) => (n * 0.7548776662466927) % 1;
+export const plastic = (n: number) => (n * 0.7548776662466927) % 1;
 
 /** Puts `hole` in the ring: a free slot while there is one, else the oldest's. */
 export function pushHole(pool: HolePool, hole: Omit<Hole, 'seed'>): Hole {
@@ -269,7 +273,7 @@ export const HOLE_STRIDE = 16;
 
 /**
  * Writes the marks still showing at `now` into `out`, HOLE_STRIDE floats each:
- * centre and size, normal and seed, birth, kind (0 hole, 1 scuff) and the
+ * centre and size, normal and seed, birth, kind (MARK_KINDS) and the
  * ring's fade. Marks not landed yet are written too (the shader hides them
  * till they land). Returns how many it wrote.
  */
@@ -291,7 +295,7 @@ export function writeHoles(pool: HolePool, now: number, out: Float32Array): numb
 		out[o + 6] = m.nz;
 		out[o + 7] = m.seed;
 		out[o + 8] = m.born;
-		out[o + 9] = m.kind === 'scuff' ? 1 : 0;
+		out[o + 9] = MARK_KINDS.indexOf(m.kind);
 		out[o + 10] = ring;
 		out[o + 11] = 0;
 		out[o + 12] = 0;

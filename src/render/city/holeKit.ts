@@ -8,7 +8,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { cityProxies } from '../../core/city/biome';
 import { claimFx } from '../../core/city/fxBudget';
-import { groundSlabs, slabBoxes } from '../../core/city/ground';
+import { groundSlabs, groundTop, slabBoxes } from '../../core/city/ground';
 import type { CityLayout } from '../../core/city/layout';
 import { groundSurface } from '../../core/city/surface';
 import { scorchSurfaces } from '../../core/exhaust/scorch';
@@ -21,6 +21,9 @@ import {
 	type HolePool,
 	type HoleShot
 } from '../../core/gun/holes';
+import type { Bled } from '../../core/earth/bleed';
+import { layBleed } from '../../core/earth/bleedMarks';
+import { landTop } from '../../core/earth/land';
 import type { Vec3 } from '../../core/math';
 import { createHoleView, HOLE_LOOK, type HoleView } from '../holeView';
 import { cityLookOf } from './haze';
@@ -30,6 +33,8 @@ export interface HoleKit {
 	readonly view: HoleView;
 	/** Rounds fired this frame that will land in the city. */
 	shoot(shots: readonly HoleShot[], now: number): void;
+	/** What the Invid bled this step (#3236). */
+	bleed(bled: readonly Bled[], now: number): void;
 	/** Draws the marks at `now`, seconds on the holes' clock. */
 	frame(now: number): void;
 	/** A new run: every mark gone. */
@@ -49,6 +54,10 @@ export function createHoleKit(
 	const slabs = groundSlabs(layout).flatMap((g) => slabBoxes(g));
 	const surfaces = scorchSurfaces([...cityProxies(layout, [], { cars: false }), ...slabs]);
 	const ground = (at: Vec3) => groundSurface(layout, at);
+	const land = {
+		top: (x: number, z: number) => groundTop(layout, x, z),
+		land: (x: number, z: number) => landTop(layout, x, z)
+	};
 	// Two triangles a mark, every slot full: its share of the effects' slice (#519).
 	claimFx('bulletHoles', lowPower, 2 * cap);
 	const view = createHoleView(scene, cap, { ...HOLE_LOOK, hazeRange: cityLookOf(scene).hazeRange });
@@ -57,6 +66,9 @@ export function createHoleKit(
 		view,
 		shoot(shots, now) {
 			if (shots.length) layHoles(pool, surfaces, shots, now, ground);
+		},
+		bleed(bled, now) {
+			layBleed(pool, surfaces, land, bled, now);
 		},
 		frame(now) {
 			view.frame(pool, now);
