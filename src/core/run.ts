@@ -370,6 +370,7 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { Bled } from './earth/bleed';
 import type { InvidWaveRules } from './earth/invidWaves';
 import type { MesaRules, MesaRun } from './earth/mesaStep';
 import type { Opening } from './earth/opening';
@@ -1953,6 +1954,8 @@ export interface RunStep {
 		readonly steps?: readonly Vec3[];
 		readonly spotted?: number;
 		readonly down?: readonly Vec3[];
+		/** What they bled, and where (#3236, earth/bleed). */
+		readonly bled?: readonly Bled[];
 	};
 	/**
 	 * The sandstorm turned the player round this step (#2899, core/earth/storm):
@@ -6033,16 +6036,18 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		).run;
 	const steps = went.flatMap((w) => w.step ?? []);
 	const down = went.flatMap((w) => w.down ?? []);
+	const bled = went.flatMap((w) => w.bled ?? []);
 	const spotted = went.filter((w) => w.raised === 'spotted').length;
 	return {
 		...step,
 		run: next,
-		...(steps.length || down.length || spotted
+		...(steps.length || down.length || bled.length || spotted
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
 						...(spotted ? { spotted } : {}),
-						...(down.length ? { down } : {})
+						...(down.length ? { down } : {}),
+						...(bled.length ? { bled } : {})
 					}
 				}
 			: {}),

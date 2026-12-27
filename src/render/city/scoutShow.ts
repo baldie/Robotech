@@ -9,6 +9,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { createAlert } from '../../core/guide/alert';
 import { createHealth } from '../../core/combat/damage';
+import { BLEED } from '../../core/earth/bleed';
 import { SCOUT, type Scout } from '../../core/earth/scout';
 import { createScoutLegs, type FootPlace } from './scoutLegs';
 import { FALL, moveScout, settledOn, stand, type Motion } from './scoutMoves';
@@ -113,6 +114,7 @@ export const BODIES = [
 	'strike',
 	'flinch',
 	'hurt',
+	'limp',
 	'down'
 ] as const;
 export type BodyState = (typeof BODIES)[number];
@@ -121,9 +123,12 @@ export type BodyState = (typeof BODIES)[number];
 export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Motion } {
 	const { rounds, search, chase } = SCOUT.speed;
 	const aware = ['rounds', 'notice', 'tend'].includes(state) ? 'unaware' : 'spotted';
-	const speed = { rounds, search, chase, hurt: rounds }[state as string] ?? 0;
+	const speed =
+		{ rounds, search, chase, hurt: rounds, limp: rounds * BLEED.limp }[state as string] ?? 0;
 	const health = createHealth('grunt');
-	const left = { hurt: health.max / 2, flinch: health.max - 2, down: 0 }[state as string];
+	const left = { hurt: health.max / 2, limp: health.max / 2, flinch: health.max - 2, down: 0 }[
+		state as string
+	];
 	const claw = {
 		raise: { phase: 'raise', ms: k * SCOUT.claw.raiseMs },
 		strike: { phase: 'swipe', ms: k * SCOUT.claw.swipeMs }
@@ -142,6 +147,7 @@ export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Mo
 			state: state === 'search' ? 'heard' : aware,
 			sees: state === 'notice'
 		},
+		...(state === 'limp' ? { bleed: { left: health.max / 2, restMs: 0 } } : {}),
 		claw: state === 'raise' || state === 'strike' ? claw[state] : null,
 		mind: {
 			fled: null,

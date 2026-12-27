@@ -3,7 +3,7 @@
 // from across a street. It decides nothing. Every number is a guess (taste:
 // pacing, silhouettes), not yet seen by David.
 import { isSmoking } from '../../core/combat/damage';
-import { clawLift, SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
+import { clawLift, limps, SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { BodyMove, LegTurns, ScoutLegs } from './scoutLegs';
 import type { ScoutModel } from './scoutModel';
 
@@ -234,6 +234,14 @@ export function footAt(at: number, long: number, high: number): { ahead: number;
 	return { ahead: long * (2 * smooth(k) - 1), up: high * Math.sin(Math.PI * k) };
 }
 
+/** At a limp (#3236): how far it sinks (m) and tips (radians) onto its bad leg, and how little it lifts it (m). */
+const LIMP = { sag: 0.11, roll: 0.09, drag: 0.02 } as const;
+/** How far into that it is, 0 to 1, its bad foot `at` of the way round its stride: down on it, and quickly off. */
+function sagAt(at: number): number {
+	const k = part(at + 0.12) / (DOWN + 0.24);
+	return k < 1 ? Math.sin(Math.PI * k) ** 2 : 0;
+}
+
 /** Which claw a Scout strikes with: its own, always the same one. */
 export const strikesWith = (s: Scout): 'L' | 'R' => (s.id % 2 ? 'L' : 'R');
 
@@ -268,16 +276,21 @@ export function moveScout(
 	const walks = Math.min(1, m.run * 6);
 	const long = STEP.long * walks;
 	const hurt = isSmoking(s.health) ? 1 : 0;
+	/** Its bad leg (#3236): the one it hangs over, away from the claw it strikes with. */
+	const bad = strikesWith(s) === 'L' ? 1 : 0;
+	const limp = limps(s) ? walks : 0;
+	const sag = limp * sagAt(round + bad / 2);
 	const out = clawOut(s);
 	const lift = clawLift(s.claw);
 	// Low over its feet it lifts them less: its knees are close under its shell.
-	const low = Math.min(0, c.up) - 0.08 * hurt - 0.12 * (out + lift);
+	const low = Math.min(0, c.up) - 0.08 * hurt - 0.12 * (out + lift) - LIMP.sag * sag;
 	const high = Math.max(LEAST, mix(...STEP.high, m.run) + low) * walks;
 	// Turning where it stands, it treads round.
 	const treads = m.pivot * (1 - walks);
 	const tread = (s.heading / TURN) * TREAD.times;
 	const foot = (side: number) => {
-		const step = footAt(round + side / 2, long, high);
+		// Its bad one it drags.
+		const step = footAt(round + side / 2, long, limp && side === bad ? LIMP.drag * walks : high);
 		const lift = Math.max(0, Math.sin(TURN * (tread + side / 2)));
 		const tilt = step.up / STEP.high[1];
 		return {
@@ -315,12 +328,17 @@ export function moveScout(
 
 	const move: BodyMove = {
 		up:
-			(mix(c.up + RIDE * m.run * (1 - lift), 0.01, out) + bob - 0.07 * hurt - 0.1 * flinch) * up -
+			(mix(c.up + RIDE * m.run * (1 - lift), 0.01, out) +
+				bob -
+				LIMP.sag * sag -
+				0.07 * hurt -
+				0.1 * flinch) *
+				up -
 			BELLY * fall,
 		ahead: (-c.back * (1 - out - lift) + 0.02 * out - 0.2 * flinch - 0.08 * lift) * up,
 		pitch: (c.pitch - 0.24 * flinch - 0.12 * lift + 0.14 * out) * up + 0.07 * fall,
 		yaw: (0.25 * eye + side * (0.2 * lift - 0.08 * out)) * up,
-		roll: (0.05 * sway + 0.14 * hurt * side) * up
+		roll: (0.05 * sway + 0.14 * hurt * side + LIMP.roll * sag * side) * up
 	};
 	model.shift(0, move.up, move.ahead);
 	model.root.position.y -= 1.5 * sunk;

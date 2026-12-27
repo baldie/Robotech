@@ -21,6 +21,7 @@ import { isCarried, type Carried } from '../continue/continue';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
 import { heightAbove } from '../gear/gear';
+import { bleedPose, type BleedStage } from '../earth/bleedPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
@@ -106,6 +107,8 @@ export type StartStage =
 	| { readonly kind: 'flower'; readonly patch: number; readonly tornMs: number | null }
 	/** `?shotpeek=<house>:<side>` (#3237): the Earth town's Scout just come to that side of that house, to peek in. */
 	| PeekStage
+	/** `?shotbleed=<x>:<z>:<yaw>` (#3236): the Earth town's Scouts one badly hurt there, and one dead beside it. */
+	| BleedStage
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -315,6 +318,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return atFlower(r, rules, stage.patch, stage.tornMs);
 		case 'peek':
 			return peekPose(r, rules, stage.house, stage.side);
+		case 'bleed':
+			return bleedPose(r, rules, stage);
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
@@ -602,6 +607,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['patch']) && (x['tornMs'] === null || isFinite(x['tornMs']));
 		case 'peek':
 			return Number.isInteger(x['house']) && Number.isInteger(x['side']);
+		case 'bleed':
+			return isFinite(x['x']) && isFinite(x['z']) && isFinite(x['yaw']);
 		case 'spareDeck':
 			return typeof x['aboard'] === 'boolean';
 		case 'repair': {

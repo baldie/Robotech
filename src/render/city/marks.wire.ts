@@ -9,6 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Run, RunRules, RunStep } from '../../core/run';
 import type { Vec3 } from '../../core/math';
 import { rotateVector } from '../../core/math';
+import type { Bled } from '../../core/earth/bleed';
 import type { Shot } from '../../core/gun/gun';
 import type { CityBiome } from './biome';
 import type { RuinKit } from './ruinView';
@@ -287,6 +288,10 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 			holesClock
 		);
 	}
+	/** What the Invid bled this step (#3236, core/earth/bleed): its marks, from the holes' pool. */
+	function bleed(bled: readonly Bled[]) {
+		if (!deps.inSpace()) holes?.bleed(bled, holesClock);
+	}
 	return {
 		cracksOn,
 		/** Every kind's kit now, for `kit`, not the first frame in it: a join waits for them (#3221). */
@@ -309,6 +314,7 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 		guardianCracks,
 		foeCracks,
 		holeShots,
+		bleed,
 		/** A building coming down (#581): every mark it carries goes with it. */
 		drop(on: (m: Vec3) => boolean) {
 			for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
