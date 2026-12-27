@@ -10,7 +10,7 @@
 // into the body, its colour carried on the vertices.
 //
 // Each primitive is inked as a prop kit's is (ink.ts): every triangle its own
-// three corners, creases and open edges marked. The skin's joints and weights
+// three corners, creases and open edges marked, unless its picture has its lines on it. The skin's joints and weights
 // are carried to the same corners.
 import { inkGeometry } from './ink';
 
@@ -40,9 +40,11 @@ export interface PilotPrimitive {
 	/** Two a vertex, into the material's texture (#649); absent on a flat-coloured model. */
 	readonly uvs?: ArrayLike<number> | null;
 	/** Three a vertex: smooth shading (#3245). Absent, every face is flat. */
-	readonly normals?: ArrayLike<number>;
+	readonly normals?: ArrayLike<number> | null;
 	/** A light (#3245): drawn at its full colour, out of the shader's bands. */
 	readonly lit?: boolean;
+	/** Its lines are drawn on its picture (#3401): no edge of it is inked over them. */
+	readonly drawn?: boolean;
 }
 
 /** One slot's mesh, ready for Babylon. */
@@ -79,6 +81,7 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 				CREASE
 			);
 			// inkGeometry gives corner k of the output the input's vertex indices[k].
+			if (p.drawn) g.bary.fill(1);
 			const n = p.indices.length;
 			const joints = new Float32Array(n * 4);
 			const weights = new Float32Array(n * 4);

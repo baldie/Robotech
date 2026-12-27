@@ -404,10 +404,11 @@ def settled(v, f, angle=14, rounds=12):
 	return np.repeat((own / np.maximum(area, 1e-12)[:, None])[:, None], 3, 1)
 
 
-def smooth_from(v, f, fine_v, fine_f, source=None):
+def smooth_from(v, f, fine_v, fine_f, source=None, alike=.8):
 	"""
 	Each corner's normal off the full piece, on the side its own face looks: slimming leaves no
-	facets. `source`: the full piece's own corner normals, if not as they come.
+	facets. `source`: the full piece's own corner normals, if not as they come. `alike`: how near
+	(a cosine) two at one corner are before they are made one.
 	"""
 	source = corner_normals(fine_v, fine_f) if source is None else source
 	tree = BVHTree.FromPolygons(fine_v.tolist(), fine_f.tolist(), all_triangles=True)
@@ -433,7 +434,7 @@ def smooth_from(v, f, fine_v, fine_f, source=None):
 	for i, tri in enumerate(f.tolist()):
 		for k, vertex in enumerate(tri):
 			for kind in kinds.setdefault(vertex, []):
-				if unit(kind[0]) @ own[i, k] > .8:
+				if unit(kind[0]) @ own[i, k] > alike:
 					kind[0] = kind[0] + own[i, k]
 					kind[1].append((i, k))
 					break
@@ -549,6 +550,71 @@ def unwrapped(pieces, size, margin=3):
 	return out
 
 
+def charts(v, f, of, least=40):
+	"""
+	Which piece of the sheet each face goes on: faces of one plate (`of`) that look about the same
+	way, any of under `least` faces joined to the neighbour it shares most edge with.
+	"""
+	e, pair = edges(f)
+	long = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
+	n, area = flat(v, f)
+	a, b = pair.T
+	own = n * area[:, None]
+	for _ in range(6):
+		total = own.copy()
+		np.add.at(total, a, own[b])
+		np.add.at(total, b, own[a])
+		own = total
+	way = np.argmax(np.concatenate([own, -own], 1), 1)
+	alike = (way[a] == way[b]) & (of[a] == of[b])
+	name = spread(np.arange(len(f)), a[alike], b[alike])
+	while True:
+		count = np.bincount(name)
+		x, y = name[a], name[b]
+		between = np.concatenate([np.stack([x, y], 1), np.stack([y, x], 1)])
+		small = (between[:, 0] != between[:, 1]) & (count[between[:, 0]] < least)
+		if not small.any():
+			return name
+		key, which = np.unique(between[small], axis=0, return_inverse=True)
+		shared = np.bincount(which.ravel(), np.concatenate([long, long])[small])
+		first = key[:, 0] == key[np.argmin(count[key[:, 0]]), 0]
+		crumb, into = key[first][np.argmax(shared[first])]
+		name[name == crumb] = into
+		name = np.unique(name, return_inverse=True)[1]
+
+
+def unfolded(pieces, chart, size, margin=3):
+	"""As `unwrapped`, each piece cut only where one of its `chart`s ends, so the sheet is in few, large islands."""
+	obs = []
+	for name, (v, f) in pieces.items():
+		ob = bpy.data.objects.new(name, mesh_of(v, f))
+		bpy.context.scene.collection.objects.link(ob)
+		me = ob.data
+		me.uv_layers.new(name='uv')
+		e, pair = edges(f)
+		cut = {tuple(x) for x in e[chart[name][pair[:, 0]] != chart[name][pair[:, 1]]].tolist()}
+		keys = np.empty(len(me.edges) * 2, 'i')
+		me.edges.foreach_get('vertices', keys)
+		me.edges.foreach_set('use_seam', [tuple(sorted(x)) in cut for x in keys.reshape(-1, 2).tolist()])
+		ob.select_set(True)
+		obs.append(ob)
+	bpy.context.view_layer.objects.active = obs[0]
+	bpy.ops.object.mode_set(mode='EDIT')
+	bpy.ops.mesh.select_all(action='SELECT')
+	bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=False, margin=0)
+	bpy.ops.uv.select_all(action='SELECT')
+	bpy.ops.uv.average_islands_scale()
+	bpy.ops.uv.pack_islands(margin_method='FRACTION', margin=margin / size, rotate=True)
+	bpy.ops.object.mode_set(mode='OBJECT')
+	out = {}
+	for ob in obs:
+		uv = np.empty(len(ob.data.loops) * 2, 'f')
+		ob.data.uv_layers['uv'].data.foreach_get('uv', uv)
+		out[ob.name] = uv.reshape(-1, 3, 2).astype('d')
+		bpy.data.objects.remove(ob)
+	return out
+
+
 def painted(sheet, done, uv, v, f, fine_v, fine_f, colour):
 	"""
 	Paints a slim piece's texels on `sheet` (rows from the top) with what
@@ -613,6 +679,26 @@ def bled(sheet, done, by=6):
 	return sheet
 
 
+def filled(sheet, done):
+	"""
+	Every texel no island has, in a blur of the paint nearest it: no copy of any size picks
+	up black, and nothing hard is left between the islands for the picture's bytes to go on.
+	"""
+	if len(sheet) == 1:
+		return sheet
+	there = (done > 0).astype(float)[..., None]
+	four = lambda a: a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]
+	count = four(there)
+	rough = filled(four(sheet * there) / np.maximum(count, 1), count[..., 0])
+	wide = np.pad(rough, ((1, 1), (1, 1), (0, 0)), 'edge')
+	size = len(sheet)
+	at = (np.arange(size) + .5) / 2 + .5
+	k, t = np.floor(at).astype(int), at % 1
+	rows = wide[k] * (1 - t)[:, None, None] + wide[k + 1] * t[:, None, None]
+	soft = rows[:, k] * (1 - t)[None, :, None] + rows[:, k + 1] * t[None, :, None]
+	return np.where(there > 0, sheet, soft)
+
+
 def png(sheet, out):
 	"""`sheet` (sRGB 0 to 1, rows from the top) as a PNG's bytes."""
 	img = bpy.data.images.new('sheet', sheet.shape[1], sheet.shape[0], alpha=False)
@@ -639,7 +725,8 @@ def write_glb(path, name, generator, joints, meshes, sheet_png):
 	"""
 	One skinned glTF. `joints`: [(name, parent or None, its frame in the model's)], parents
 	first. `meshes`: [(name, material, positions, normals, uvs from the top, joint numbers)],
-	three corners a triangle, each corner held by one joint. All share one sheet, or
+	three corners a triangle, each corner held by one joint, or by up to four where the joint
+	numbers are a pair (four joints, their four weights). All share one sheet, or
 	`sheet_png` is {material: its sheet}, for one model in several paints.
 	"""
 	blob, views, accessors = bytearray(), [], []
@@ -669,14 +756,19 @@ def write_glb(path, name, generator, joints, meshes, sheet_png):
 	nodes = [{'name': name, 'children': [*range(1, first_joint), *(ids[j[0]] for j in joints if j[1] is None)]}]
 	out = []
 	for i, (label, material, pos, nrm, uv, ji) in enumerate(meshes):
-		rows = np.concatenate([np.round(pos, 5), np.round(nrm, 2), np.round(uv, 5), ji[:, None]], 1)
+		held = np.concatenate(ji, 1).round(4) if isinstance(ji, tuple) else ji[:, None]
+		rows = np.concatenate([np.round(pos, 5), np.round(nrm, 2), np.round(uv, 5), held], 1)
 		_, first, index = np.unique(rows, axis=0, return_index=True, return_inverse=True)
 		tri = index.reshape(-1, 3)
 		tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
 		weight, bone = np.zeros((len(first), 4), '<f4'), np.zeros((len(first), 4), 'u1')
-		weight[:, 0], bone[:, 0] = 1, ji[first]
+		if isinstance(ji, tuple):
+			bone[:], weight[:] = ji[0][first], ji[1][first]
+		else:
+			weight[:, 0], bone[:, 0] = 1, ji[first]
+		wide = len(first) > 65535
 		print('model: %s %d triangles, %d corners' % (label, len(tri), len(first)))
-		out.append({'name': label, 'primitives': [{'material': materials.index(material), 'indices': add(tri.ravel().astype('<u2'), 'SCALAR', 5123, 34963), 'attributes': {
+		out.append({'name': label, 'primitives': [{'material': materials.index(material), 'indices': add(tri.ravel().astype('<u4' if wide else '<u2'), 'SCALAR', 5125 if wide else 5123, 34963), 'attributes': {
 			'POSITION': add(pos[first].astype('<f4'), 'VEC3', 5126, 34962, True),
 			'NORMAL': add(nrm[first].astype('<f4'), 'VEC3', 5126, 34962),
 			'TEXCOORD_0': add(uv[first].astype('<f4'), 'VEC2', 5126, 34962),

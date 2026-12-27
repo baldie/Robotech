@@ -61,25 +61,6 @@ function triangles(mesh: AbstractMesh): Vector3[][] {
 	);
 }
 
-/** Whether `p` is inside the closed `solid`: a line out of it crosses an odd number of faces. */
-function within(solid: Vector3[][], p: Vector3): boolean {
-	const d = new Vector3(0.317, 0.893, 0.32).normalize();
-	let odd = false;
-	for (const [a, b, c] of solid) {
-		const e1 = b!.subtract(a!);
-		const e2 = c!.subtract(a!);
-		const h = d.cross(e2);
-		const det = e1.dot(h);
-		if (Math.abs(det) < 1e-14) continue;
-		const s = p.subtract(a!);
-		const u = s.dot(h) / det;
-		const q = s.cross(e1);
-		const v = d.dot(q) / det;
-		if (u >= 0 && v >= 0 && u + v <= 1 && e2.dot(q) / det > 0) odd = !odd;
-	}
-	return odd;
-}
-
 describe('the Gallant (#3245)', () => {
 	it('is 28 cm long, its muzzle at the front of it, and one small part of it lit', () => {
 		const all = corners();
@@ -139,34 +120,32 @@ describe('the Gallant (#3245)', () => {
 		}
 	);
 
-	it.each(['L', 'R'] as const)(
-		'has the %s glove’s fingers through its frame, none through it',
-		(side) => {
-			const out = side === 'R' ? -1 : 1;
-			const body = drawn('Pilot body');
-			const hand = body.skeleton!.bones.find((b) => b.name === `hand_${side}`)!;
-			/** The fingers' corners past what the palm closes on, and which are inside the gun. */
-			const fingers = () => {
-				const solid = triangles(drawn(`Pilot blaster ${side}`));
-				const at = body.getVerticesData('position')!;
-				const by = body.getVerticesData('matricesIndices')!;
-				const tips: Vector3[] = [];
-				for (let v = 0; v < at.length / 3; v++) {
-					if (by[v * 4] !== hand.getIndex()) continue;
-					const p = Vector3.FromArray(at, v * 3);
-					const own = Vector3.TransformCoordinates(p, hand.getAbsoluteInverseBindMatrix());
-					// Past the bar it holds, short of the trigger's post.
-					if (own.x * out > 0.13 && own.x * out < 0.16) tips.push(p);
-				}
-				return { all: tips.length, stuck: tips.filter((p) => within(solid, p)).length };
-			};
-			held(side);
-			const closed = fingers();
-			expect(closed.all).toBeGreaterThan(100);
-			expect(closed.stuck / closed.all).toBeLessThan(0.02);
-			// Put away, the glove opens again; it would not go through the frame as it is.
-			view.show({ x: 0, y: 0, z: 0, facing: 0, stride: 0, gait: 0 });
-			expect(fingers().stuck / closed.all).toBeGreaterThan(0.04);
+	it.each(['L', 'R'] as const)('has its bar in the %s fist, and its front half clear', (side) => {
+		held(side);
+		const out = side === 'R' ? -1 : 1;
+		const body = drawn('Pilot body');
+		const hand = body.skeleton!.bones.find((b) => b.name === `hand_${side}`)!;
+		const inHand = (mesh: AbstractMesh) =>
+			triangles(mesh)
+				.flat()
+				.map((p) => Vector3.TransformCoordinates(p, hand.getAbsoluteInverseBindMatrix()));
+		const by = body.getVerticesData('matricesIndices')!;
+		const fist = inHand(body).filter((p, v) => by[v * 4] === hand.getIndex() && p.x * out > 0.03);
+		const span = (all: Vector3[], along: (p: Vector3) => number) => {
+			const at = all.map(along);
+			return { lo: Math.min(...at), hi: Math.max(...at) };
+		};
+		const reach = span(fist, (p) => p.x * out);
+		const palm = span(fist, (p) => p.y);
+		const gunAt = inHand(drawn(`Pilot blaster ${side}`));
+		// The bar is the frame's back, level with the fist's middle.
+		const bar = gunAt.filter((p) => Math.abs(p.z) < 0.03 && p.x * out < reach.lo + 0.05);
+		expect(bar.length).toBeGreaterThan(20);
+		for (const p of bar) {
+			expect(p.y).toBeGreaterThan(palm.lo);
+			expect(p.y).toBeLessThan(palm.hi);
+			expect(p.x * out).toBeGreaterThan(reach.lo);
 		}
-	);
+		expect(span(gunAt, (p) => p.x * out).hi - reach.hi).toBeGreaterThan(0.14);
+	});
 });

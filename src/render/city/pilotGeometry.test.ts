@@ -38,6 +38,12 @@ describe("the pilot's meshes (#421)", () => {
 		expect(new Set(PILOT_SLOTS).size).toBe(3);
 	});
 
+	it('are inked at every crease, unless their picture has its lines drawn on (#3401)', () => {
+		const least = (p: PilotPrimitive) => Math.min(...pilotParts([p])[0]!.bary);
+		expect(least(tri('Suit', [1, 1, 1], 0))).toBe(0);
+		expect(least({ ...tri('Suit', [1, 1, 1], 0), drawn: true })).toBeGreaterThanOrEqual(1);
+	});
+
 	it('fold the model into one mesh a slot, colours on the body’s vertices and in the others’ tint', () => {
 		const parts = pilotParts([
 			tri('suit_white', [0.9, 0.9, 0.9], 1),

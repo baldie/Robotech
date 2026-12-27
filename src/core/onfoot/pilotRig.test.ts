@@ -71,7 +71,7 @@ describe("the pilot's rig (#421)", () => {
 
 	it.each([
 		['David’s TRELLIS pilot’s (#649)', 'pilot-trellis'],
-		['the CVR-3 pilot’s (#2911)', 'pilot-cvr3']
+		['the Earth pilot’s (#3401)', 'earth-pilot']
 	])('is %s too: the legs and spine to the millimetre, its own arms', (_, id) => {
 		const model = shippedModel(id);
 		const skin = model.skins[0]!.joints.map((j) => model.nodes[j]!.name);

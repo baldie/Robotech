@@ -83,6 +83,24 @@ foot on Earth (#2911) is a **modified version** of that rider, fitted to the
 game's own skeleton so it can walk, the blue of its helmet painted red and of
 its knees green (`tools/pilot/cvr3.ts`).
 
+Since #3401 the game draws neither rider: the files stay in the repository, and
+the joints and the change's animation of the first are still what the pilot
+below rides with.
+
+### The pilot on Earth (#3401)
+
+`assets/source/earth-pilot`, `assets/source/earth-rider` — CC-BY, as David
+reports the download's licence; the exact version and the maker's page have not
+been checked.
+
+> This work is based on "Scott Bernard" by EricBlend, from Cults (https://cults3d.com), licensed under CC-BY (version not checked)
+
+The files here and in the game are a **modified version** of a figure made for
+3D printing: one half mirrored, fewer triangles, new colours, taken apart at the
+helmet and knees, given a skeleton and refitted to it. In the game it is a suit,
+and nobody in particular. `earth-rider` moves by the skeleton and animation of
+danyelon's rider, above.
+
 ### The other rider in Cyclone armour (#3248)
 
 `assets/source/armoured-rider` — CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
