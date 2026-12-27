@@ -1,6 +1,6 @@
 // The Cyclone's armour jumping onto every house of many towns (#3299): armourJump.test.ts is the sample.
 import { describe, expect, it } from 'vitest';
-import { checkFolds, checkRoofs } from './armourJump.checks';
+import { checkFolds, checkLeaves, checkNoWayOff, checkRoofs, topsOf } from './armourJump.checks';
 
 describe('up onto every roof there is (#3299)', () => {
 	const seen = new Set<string>();
@@ -19,4 +19,24 @@ describe('up onto every roof there is (#3299)', () => {
 describe('folded anywhere on the way, it is somewhere sane (#3299)', () => {
 	for (const seed of [2, 5, 11])
 		it(`seed ${seed}`, () => checkFolds(seed, 12, [5, 30, 55, 80, 105]), 180_000);
+});
+
+describe('safe on no tree, lamp post or water tank, on its feet or its wheels (#3387)', () => {
+	const kinds = new Set<string>();
+	let widest = 0;
+	for (const seed of [1, 2, 3, 5, 7, 11, 19])
+		it(`seed ${seed}`, () => {
+			for (const top of topsOf(seed)) {
+				const { kind, size } = top.p;
+				kinds.add(kind);
+				checkLeaves(seed, top);
+				if (kind !== 'tank' && kind !== 'stilt') continue;
+				widest = Math.max(widest, size);
+				checkNoWayOff(seed, top);
+			}
+		}, 180_000);
+	it('has met each of them, and a tank near the widest there is', () => {
+		for (const kind of ['tree', 'lamp', 'tank']) expect([...kinds], kind).toContain(kind);
+		expect(widest).toBeGreaterThan(1.2);
+	});
 });
