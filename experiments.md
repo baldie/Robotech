@@ -50,6 +50,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H14-asset-size-pins | same | 2026-12-27 deferred before any PR (attempt 1 not started) | 0 | deferred: starts when H13-cap-4/1 is judged | gives the slot to H13; #3295 has no PR; entry 2026-12-27T05:20Z |
 | H13-cap-4 | Dispatch: ready tickets wait while all 3 building slots are full and the review stage is idle | 2026-12-27 CAP 3 to 4 (attempt 1); nearest prior H6-pool-pacing/2 (4 to 3, kept) | 0 | pending: implementation PR | condition met 04:20Z (9 queued) and 05:20Z (17 queued); entry 2026-12-27T05:20Z |
 | H13-cap-4 | same | 2026-12-27 PR #3311 merged 05:48:08Z (127ff7df) | 0 | active, guardrails >= 2026-12-27T11:48Z and ~15 merges, shipped count 2026-12-28T05:48Z | baseline snapshot 2026-12-27T05Z |
+| H8-review-carry | same, live evidence | 2026-12-27T21:20Z, no change applied | 0 | inconclusive: stays on; first refusal read in a sweep log, still no carry | 0 of the last 82 merged PRs carried a Pass; #3402 was refused because the context lines around its CutList.md row changed; entry 2026-12-27T21:20Z |
 
 ## Active work
 
@@ -2401,3 +2402,21 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - metrics.jsonl holds four old stray lines, `[exited with code 0]` (lines 90, 92, 96, 99). Left in place, as history is never deleted; a strict reader must skip them.
 - Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
 2026-12-27T20:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3398 live and `ci` green on 0bbb6860; #3400, #3394 and #3372 progress; free building slots filled; card count (limit 10); new burn series after 21:00Z; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
+
+2026-12-27T21:20Z | 2026-12-27T21Z (flow:metrics, cutoff 21:19, coverage complete) | 6 h: 12 merges, 11 shipped, 0 merged and not yet live, 12 builds, 0 failed releases, 10 passes / 0 changes (rework 0), claim→live p50 1.1 h, p90 1.9 (n 11); 24 h: 63 merges, 52 shipped, 35 builds, 1 failed release (#3280, already judged a one-off), 49 passes / 7 changes (rework 0.13), claim→live p50 2.1 h, p90 6.6 (n 52) | up two from 50 shipped at 20:20Z; the 6 h count fell from 33 because the morning release of the overnight merges left the window | constraint: building slots, full for the first time since 15:20Z. Dispatch 21:19Z at CAP 4: 4 of 4 building (#3403, #3401 PC, #3365 Mach, #2912 PC), 0 of 2 reviewing, PR #3402 to review, four queued (#3393, #3395, #3396, #3408) | **no knob change** | next check: next scheduled run
+2026-12-27T21:20Z | H13-cap-4/1 | guardrails still clear | CAP 4 stays
+- Burn: the week reset at 21:00Z; 7d pool 0% at 21:14Z. The new series starts here. Rework 24 h 0.13 (line 0.30). Shipped count still due after 2026-12-28T05:48Z.
+2026-12-27T21:20Z | H8-review-carry | watch checked | inconclusive, stays on, no change
+- #3402 (#3372) got its Pass on 30f9f57 at 20:52Z, but conflicted with main after #3400. It was refreshed at 20:55Z (879f5a3f) and its `ci` finished about 21:08Z. The sweeps from 21:08Z on refuse the carry: "CutList.md has a different patch". The PR adds the same row at both heads; only the context lines around it differ, because #3400 added a row at the same place. The rule counts context lines on purpose, so this is the gate working as written.
+- Cost: one more review. #3402 has waited since about 21:08Z; dispatch lists it first and both review slots are free. Tower starts it.
+- Of the last 82 merged PRs (back to 2026-12-26T10:25Z), none has a carried Pass on its head. No proposal to loosen the rule: one case is not a pattern, and comparing without context lines would weaken a gate David set.
+- No brake: 2 merges since 20:20Z, #3400 (#3392) 20:34Z and #3404 (#3394) 21:14Z, both live. One PR open (#3402), 0 `stuck`.
+- Main: `ci` and perf trend green on 0bbb6860 and 128a9f69, still running on a9b4c573 (head) at the last look; its release gate succeeded. No failed workflow runs found since 19:55Z.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, #3265, #3393, #3395, #3396 and #3408 can be started. Shutdown check: run.
+- Waiting on David: 6 cards, down one, under the limit of 10: #3399, #3374, #3367, #3368, #3369, #2735 (holds #2466). #2908 is no longer open as a card, and #2912 is now being built.
+- `ci fast` times and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness: Mach claimed #3365 at 20:51Z (usage log 19:53Z), Lark 20:33Z; bug loop runs 22:00 to 04:00 PT only. No flag.
+- Roundtable: board to 587, no request waits on Keel, nothing posted (775907e7 waits on Mach). Acknowledged through 587. Inbox #1883: no comments since 2026-12-27T08:00Z.
+- Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
+2026-12-27T21:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3402 reviewed and merged; `ci` green on a9b4c573; #3403, #3401, #3365 and #2912 progress; card count (limit 10); burn series from 0% at 21:14Z; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
