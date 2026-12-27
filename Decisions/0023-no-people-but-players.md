@@ -16,6 +16,19 @@ in the game".
   or other text a player reads names Rand or Rook. `CREDITS.md` keeps the names
   the models were published under, which their licences need.
 
+## Amendment: players may wear the blue armour
+
+David, 2026-12-27, in chat with Tower, while #3400 was being built
+([#3403](https://github.com/baldie/Robotech/issues/3403)):
+
+> "We will use the model still. Since the helmet visor is opaque, we'll have
+> players inhabit the model."
+
+The rule only shuts out humans who aren't players. The blue Cyclone armour (Rand's
+model, #3250) may be worn by a player: with the visor opaque, nobody stands in it
+but whoever is driving. Wiring it to players in co-op is separate work. The paint
+and the Model preview entry stay as they are.
+
 ## What it does not cover (Tower's reading, not David's words)
 
 - Other players in co-op, and the player's own pilot.
