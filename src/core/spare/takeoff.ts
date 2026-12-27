@@ -23,7 +23,7 @@ import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { FIGHTER_SHAPE } from '../collision/fighterShape';
 import { floorBelow } from '../collision/floor';
-import { localTop, type Box } from '../collision/proxy';
+import { localTop, pastChamfer, type Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { clamp, multiply, rotateVector, type Quat } from '../math';
 
@@ -182,6 +182,8 @@ export function blockedOver(
 			const lz = dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw);
 			if (Math.abs(lx) > n.c.half.x || Math.abs(lz) > n.c.half.z) continue;
 			if (n.c.cuts && !cutStands(n.c, lx, lz, lo, hi)) continue;
+			// Nothing stands past an angled corner (#3353).
+			if (pastChamfer(n.c, lx, lz)) continue;
 			// A slanted roof (#2960) stands only as high as its slant there.
 			if (n.c.slope && n.c.center.y + localTop(n.c, lx, lz) < lo) continue;
 			return true;

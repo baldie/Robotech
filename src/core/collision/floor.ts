@@ -1,5 +1,4 @@
-import { cutTop } from './cuts';
-import { localTop, type Box } from './proxy';
+import { topOn, type Box } from './proxy';
 import { reachOf } from './reach';
 
 /**
@@ -8,7 +7,7 @@ import { reachOf } from './reach';
  * point inside a box finds nothing of that box, so a probe a step over the
  * feet finds the tread it is on, never the riser in front of it. Upright
  * boxes and boxes turned about +y only (#795), a wedge's slant where it
- * stands (#793); any other turn by its world-aligned reach, generous.
+ * stands (#793), nothing over an angled corner's cut (#3353); any other turn by its world-aligned reach, generous.
  *
  * The one floor query: the pilot's feet (core/onfoot/pilot), every height
  * over the ground (core/gear heightAbove) and the glass's falling shards
@@ -30,7 +29,7 @@ export function floorBelow(boxes: readonly Box[], x: number, y: number, z: numbe
 			const lz = dx * r.yaw.sin + dz * r.yaw.cos;
 			if (Math.abs(lx) > b.half.x || Math.abs(lz) > b.half.z) continue;
 			// Under a slanted roof (#793), the slant where it stands.
-			const cut = b.cuts ? cutTop(b, lx, lz) : localTop(b, lx, lz);
+			const cut = topOn(b, lx, lz);
 			if (cut === null) continue;
 			top = b.center.y + cut;
 		} else top = b.center.y + r.y;

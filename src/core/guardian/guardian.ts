@@ -22,7 +22,7 @@
  */
 import type { Graze } from '../collision/graze';
 import type { NearColumns } from '../collision/near';
-import { localTop, type Box } from '../collision/proxy';
+import { chamferCut, localTop, type Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
@@ -569,7 +569,8 @@ function walkClear(
 /**
  * Pushes `p` sideways out of every box that stands taller than `above` and
  * starts below `below` (the legs' span), by the legs' reach: out along the
- * shallower side, so it slides along a wall rather than sticking.
+ * shallower side, or an angled corner's face (#3353), so it slides along a wall
+ * rather than sticking.
  * Returns how far its shoves add up to, m.
  */
 function footWalls(
@@ -592,13 +593,21 @@ function footWalls(
 		const ox = r.x + FOOT_RADIUS - Math.abs(dx);
 		const oz = r.z + FOOT_RADIUS - Math.abs(dz);
 		if (ox <= 0 || oz <= 0) continue;
+		// An angled corner (#3353): its face stands across the square one, as far off as a wall.
+		const cut = r.yaw ? chamferCut(b) : 0;
+		const od = cut > 0 ? (ox + oz - cut) * Math.SQRT1_2 - FOOT_RADIUS * (Math.SQRT2 - 1) : Infinity;
+		if (od <= 0) continue;
 		// Legs deeper in than their own reach did not walk into it this step:
 		// they are inside it, which is the ground's business, never a shove
 		// across a whole slab and out of the hold (#295).
-		if (Math.min(ox, oz) > 2 * FOOT_RADIUS) continue;
-		if (ox < oz) p.x += Math.sign(dx || 1) * ox;
+		const least = Math.min(ox, oz, od);
+		if (least > 2 * FOOT_RADIUS) continue;
+		if (od === least) {
+			p.x += Math.sign(dx || 1) * od * Math.SQRT1_2;
+			p.z += Math.sign(dz || 1) * od * Math.SQRT1_2;
+		} else if (ox < oz) p.x += Math.sign(dx || 1) * ox;
 		else p.z += Math.sign(dz || 1) * oz;
-		shoved += Math.min(ox, oz);
+		shoved += least;
 	}
 	return shoved;
 }
