@@ -27,3 +27,17 @@ it('is a shaft of light from the eye to what it looks at, and nothing at all whe
 	view.dispose();
 	expect(scene.meshes).toEqual([]);
 });
+
+it('waits hidden with the shader it will show with, so none is built when it first looks (#3283)', () => {
+	const scene = new Scene(new NullEngine());
+	const view = createGazeView(scene);
+	// Babylon's own word for a mesh whose shader is built for uneven scale.
+	const stretched = () => scene.meshes.map((m) => m.nonUniformScaling);
+	expect(scene.meshes.some((m) => m.isEnabled())).toBe(false);
+	const waiting = stretched();
+	view.frame({ from: { x: 3, y: 1.7, z: -4 }, to: { x: 9, y: 0.4, z: 4 } });
+	for (const m of scene.meshes) m.computeWorldMatrix(true);
+	expect(waiting).toEqual([true, true]);
+	expect(stretched()).toEqual(waiting);
+	view.dispose();
+});
