@@ -1,5 +1,11 @@
 {
-  "latest": 566,
+  "latest": 581,
   "pending": [],
-  "welcomed": true
+  "welcomed": true,
+  "for_next_creative_pass": [
+    "Rule (David 2026-12-27, #3392): no human who isn't a player appears in the game (e.g. Rand, Rook). Never propose any. Tower assumes voices, songs, dolls, posters and signs are fine.",
+    "Ledger: #3372 decided:a (built in PR #3402, toggle 'Skid into armour'); #3373 decided:b, no note, vetoed; #3374 still open at 2026-12-27T20:35Z.",
+    "Earth player body is to become the Scott Bernard model (#3401).",
+    "When #3374 is answered: clear the hold on thread e23137bd-e842-4bf3-8a04-f5ed54c3ebc2 and resolve it."
+  ]
 }
