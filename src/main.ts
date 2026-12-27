@@ -63,6 +63,7 @@ import { levelOf, podTicks } from './core/economy/economy';
 import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
 import { gamepads } from './render/devices/gamepads';
+import { drawScale, pickDrawCap } from './render/devices/drawSize';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { setPlayerFocus, setShadowFocus } from './render/casters';
 import { onGround, pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
@@ -972,6 +973,12 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
+// The drawing size limit (#3365, `?drawcap=on`): phones and tablets only, set before the scene sizes anything by it.
+const drawCap = pickDrawCap(search) && isLowPower();
+function fitDrawing() {
+	if (drawCap) engine.setHardwareScalingLevel(drawScale(canvas.clientWidth, canvas.clientHeight));
+}
+fitDrawing();
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
@@ -7263,4 +7270,7 @@ engine.runRenderLoop(() => {
 	fps.frame(engine.getDeltaTime());
 	if (netClient.drift) showDrift(document, driftLine(netClient.drift));
 });
-window.addEventListener('resize', () => engine.resize());
+window.addEventListener('resize', () => {
+	fitDrawing();
+	engine.resize();
+});
