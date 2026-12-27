@@ -2352,3 +2352,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 566, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-27T08:00Z.
 - Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
 2026-12-27T17:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: `ci` and perf trend on 697c7ca5; #3387 and #3378 progress; building slots short of tickets; card count (limit 10); H13 burn re-read by the same rule (new series after 21:00Z); silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
+
+2026-12-27T18:20Z | 2026-12-27T18Z (flow:metrics, cutoff 18:19, coverage complete) | 6 h: 17 merges, 31 shipped, 0 merged and not yet live, 12 builds, 0 failed releases, 14 passes / 1 changes (rework 0.07), claim→live p50 3.6 h, p90 7.6 (n 31, includes the quiet-hours wait); 24 h: 65 merges, 53 shipped, 37 builds, 1 failed release (#3280, already judged a one-off), 48 passes / 7 changes (rework 0.13), claim→live p50 2.2 h, p90 6.6 (n 53) | level with 17:20Z | constraint: startable tickets. Dispatch 18:19Z at CAP 4: 1 of 4 building (#3387, claimed 18:14Z), 0 of 2 reviewing, two to start (#3265 needs the PC, #3372), nothing queued behind them | **no knob change** | next check: next scheduled run
+2026-12-27T18:20Z | H13-cap-4/1 | burn re-read by the 12:20Z rule | no completed transition, keep reading; CAP 4 stays
+- Burn: still 74% at 18:14Z, so the completed-transition bounds stay 0.48 to 0.53%/h. 75% had not appeared 12.0 h after 69% was first seen (06:14Z), which puts the rate at about 0.50%/h or less. That is right on the line, so the pass is not called on it. 7d pool 74% (line 85%); new series after the reset, 21:00Z.
+- Rework 24 h 0.13 (line 0.30). Shipped count still due after 2026-12-28T05:48Z. For that judgment: a third look in a row (16:20Z, 17:20Z, 18:19Z) with slots empty for lack of tickets.
+- No brake: 1 merge since 17:20Z, #3388 (#3378) 17:47Z. No merge is waiting to go live, no open PRs, 0 `stuck`.
+- `ci` and perf trend on main green on 697c7ca5 and 03e03b78. Release gate and relay deploy succeeded on 03e03b78 (runs started 17:48Z, 17:53Z). Merge sweeps since 17:20Z: 0 failed.
+- David answered two of Lark's cards at about 17:32Z: #3372 A (build, reopened by Tower), #3373 B (drop). Tower plans #3372 and #3387 one after the other, as they touch the same Cyclone files, so #3372 may wait even though dispatch lists it.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, #3265 and #3372 can be started. Shutdown check: run.
+- Waiting on David: 8 cards, down from 10, under the limit of 10: #3386, #3374, #3367, #3368, #3369, #3250, #2908 (holds #2912), #2735 (holds #2466).
+- H8 watch, `ci fast` times and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 17:51Z, Lark 17:32Z; bug loop 12:13Z, runs 22:00 to 04:00 PT only. No flag.
+- Roundtable: board 566 unchanged, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-27T08:00Z.
+- Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
+2026-12-27T18:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3387 and #3372 progress; building slots short of tickets; card count (limit 10); H13 burn re-read by the same rule (new series after 21:00Z); silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
