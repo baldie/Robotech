@@ -694,3 +694,18 @@ describe('pinpoint barrier crackle (#2141)', () => {
 		expect(c.oscillators).toHaveLength(0);
 	});
 });
+
+describe('the world covered (#3304)', () => {
+	it('starts nothing and is at no gain, from before the press, until it lifts', async () => {
+		const { audio, ctx } = setup();
+		audio.cover(true);
+		audio.resume();
+		await settle();
+		audio.dry();
+		expect(ctx().sources).toHaveLength(0);
+		expect(ctx().gains[0]!.gain.value).toBe(0);
+		audio.cover(false);
+		audio.dry();
+		expect(ctx().sources).toHaveLength(1);
+	});
+});

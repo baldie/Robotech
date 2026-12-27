@@ -139,7 +139,9 @@
 	<!-- The title is the first paint (#104): the HUD stays hidden from the first
 	     frame, not from when the bundle runs. src/ui/intro.ts adopts this markup,
 	     and ?intro=0 clears it below. -->
-	<body data-intro="title">
+	<!-- data-covered (#3304, src/ui/worldCover.ts): the world is covered from the first paint, and
+	     intro.css hides everything but the covers until main.ts says a picture shows. -->
+	<body data-intro="title" data-covered="boot">
 		<section id="intro" aria-labelledby="intro-title">
 			<p class="intro-eyebrow">SDF-1 · Prometheus flight deck</p>
 			<h1 id="intro-title">

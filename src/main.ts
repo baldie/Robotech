@@ -626,7 +626,8 @@ import { carriedCar, shownThrow, stoodAt, throwReach } from './core/guardian/car
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
-import { clearLeftoverTitle, createIntroOverlay, NO_WEBGL } from './ui/intro';
+import { clearLeftoverTitle, createIntroOverlay, NO_WEBGL, titleSearch } from './ui/intro';
+import { createWorldCover } from './ui/worldCover';
 import {
 	browserStore,
 	effectivePrefs,
@@ -708,7 +709,8 @@ const linkSearch = withSkipIntro(
 );
 /** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
 const continued = consumeContinue(sessionStore());
-const search = continued ? continueSearch(linkSearch) : linkSearch;
+// A title the page put away is none to launch from (#3304).
+const search = titleSearch(continued ? continueSearch(linkSearch) : linkSearch, document);
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 resetButton.hidden = !restartShown({
 	unlocked: deviceUnlocked,
@@ -930,6 +932,8 @@ const radarFoes = pickRadarFoes(search);
 const radarSpare = pickSpareRadar(search);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
+// The one answer to "is the world covered" (#3304): the HUD, the sounds, the hands and the menu wait on it.
+const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
@@ -1405,6 +1409,8 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 		document.body.dataset['biomeReady'] = inTime ? 'ready' : 'capped';
 	});
 }
+// With no title the card is up from here, over what is left of the boot, not from the first frame (#3304).
+if (cardOn && !intro) cardView.show(1, continued ? SLOW_MS : 0);
 if (cardOn) void awaitBiome(onGround(biome));
 // With no card to take over the one up since the first paint (#2907, index.html), it goes now.
 else if (continued) cardView.show(0, 0);
@@ -1765,7 +1771,7 @@ const radarZoomOn = pickRadarZoom(search);
 // the record. With no chat (single player) it is the input exactly as it was.
 const runInput: RunInput = hushInput(
 	{
-		launch: () => overlay?.consume() ?? false,
+		launch: () => false,
 		intent: () => input.sampleStep(STEP_MS),
 		transform: () => input.consumeTransform(),
 		transformDown: () => input.transformDown,
@@ -1795,8 +1801,10 @@ const runInput: RunInput = hushInput(
 			return radarZoomOn ? intent : { ...intent, radar: false };
 		}
 	},
-	() => mpChat?.open ?? false
+	() => worldCover.on || (mpChat?.open ?? false)
 );
+// The title covers the world too (#3304), and its launch press is the one that counts there.
+runInput.launch = () => overlay?.consume() ?? false;
 // Single player through the local server (#835, Decision 0019; standard, #1176): every
 // step goes as an input record through a server on this thread, as multiplayer will.
 // A `let`: a shared world (#2434) is stepped by the server's, joined after boot.
@@ -2347,6 +2355,7 @@ let leaving = false;
 function goOnward() {
 	if (leaving || !markContinue(sessionStore(), carriedOf(run))) return;
 	leaving = true;
+	worldCover.leave();
 	// This frame is the last: none after it takes the card down again.
 	engine.stopRenderLoop();
 	requestAnimationFrame(() => {
@@ -4370,6 +4379,7 @@ const menu = createSettingsMenu({
 	fighterKeys,
 	drive: () => !!rules.drive,
 	canOpen: (via) =>
+		!worldCover.on &&
 		menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up()),
 	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
 	hiscores: { url: scoresUrl, fetch: pageFetch },
@@ -4684,6 +4694,7 @@ engine.runRenderLoop(() => {
 		// The biome card held the run (#1756, #2426): only the card moved, so nothing to answer.
 		if (step.held === 'card') {
 			run = step.run;
+			if (worldCover.on) input.dropPresses();
 			continue;
 		}
 		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
@@ -5444,6 +5455,14 @@ engine.runRenderLoop(() => {
 		const cardSaid = card?.phase ?? 'armed';
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
+	// Everything that covers the world has moved for this frame: the one answer, before the picture (#3304).
+	worldCover.frame({
+		title: document.body.dataset['intro'] === 'title',
+		joining: joinCover.up,
+		loading: !!handoff.loading,
+		card: run.card ?? null,
+		black: run.arrival ? arrivalBlack(run.card ?? null, arrivalCover(run.arrival)) : 0
+	});
 	// Under the victory stamp (#3204) the clock holds, so its last step is drawn whole:
 	// between steps, whatever is placed by it (the trams) would shake back and forth.
 	const stampDown = clockHeld(run, rules);
