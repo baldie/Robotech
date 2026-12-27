@@ -13,7 +13,7 @@ import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { LAYER } from '../world/layers';
 import { fallenBox } from '../worldStep';
-import { FLOWERS, PATCH, patchBoxes, type PatchKind } from './flowers';
+import { FLOWERS, PATCH, type PatchKind } from './flowers';
 import { garageApron, garagePlan, toRect, within } from './garage';
 import { openGround } from './openGround';
 import type { Scout } from './scout';
@@ -108,7 +108,7 @@ export function checkFlowers(seed: number): void {
 	const solid = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.POST | LAYER.DRESSING;
 	for (const [k, p] of patches.entries()) {
 		const it = `seed ${seed}, the ${p.kind} patch`;
-		// Its own stalks are all that stands there...
+		// Nothing solid stands there, its own stalks no more than any (#3371)...
 		const near = boxes.filter(({ box: b, layers }) => {
 			const r = reachOf(b);
 			const { x, z } = b.center;
@@ -120,7 +120,7 @@ export function checkFlowers(seed: number): void {
 		expect(
 			near.map((b) => b.box),
 			`${it}, what stands in it`
-		).toEqual(patchBoxes(p));
+		).toEqual([]);
 		// ...on flat ground.
 		for (const s of p.stalks)
 			expect(groundTop(layout, p.x + s.x, p.z + s.z), `${it}, its ground`).toBeCloseTo(0, 6);

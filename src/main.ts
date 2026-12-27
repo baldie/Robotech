@@ -3794,10 +3794,17 @@ function decoyHumFrame(ear: Ear | null, live: boolean) {
 	}
 	decoyHum?.frame(live ? calling.map((p) => p.at) : null, ear);
 }
-/** The Flowers of Life's rustle as they turn (#3228, ui/rustleAudio), fetched the first time some do. */
+/** The Flowers of Life's rustle as they turn (#3228, ui/rustleAudio), fetched the first time some do; and as the player pushes in (#3371). */
 let rustleAudio: RustleAudio | null = null;
 let rustleShare: (d: number) => number = () => 0;
-let rustleAsked = false;
+let rustleLoad: Promise<void> | null = null;
+const askRustle = () =>
+	(rustleLoad ??= import('./ui/rustleAudio')
+		.then((loaded) => {
+			rustleShare = loaded.rustleShare;
+			rustleAudio = loaded.createRustleAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The rustle is unavailable:', error)));
 /** The Earth town's Flowers of Life (#3227), each leaning to the nearest pilot or Invid by it (#3228), and heard as they turn. */
 function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
 	const flowers = cityHere()?.flowers;
@@ -3806,15 +3813,7 @@ function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
 	const warm = [bodyAt(run), ...invid.map((s) => s.position)];
 	flowers.frame(run.flowers, run.cells?.pull, clock, eye, warm);
 	const turning = live && ear ? flowers.turning() : null;
-	if (turning && !rustleAsked) {
-		rustleAsked = true;
-		void import('./ui/rustleAudio')
-			.then((loaded) => {
-				rustleShare = loaded.rustleShare;
-				rustleAudio = loaded.createRustleAudio(engineSound);
-			})
-			.catch((error: unknown) => console.warn('The rustle is unavailable:', error));
-	}
+	if (turning) void askRustle();
 	const off = turning && ear ? Math.hypot(turning.at.x - ear.eye.x, turning.at.z - ear.eye.z) : 0;
 	const level = turning ? turning.share * rustleShare(off) : 0;
 	rustleAudio?.frame(level, turning ? tramChimePan(turning.at, ear) : 0);
@@ -5005,6 +5004,8 @@ engine.runRenderLoop(() => {
 			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
+		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
+		if (step.brushed) void askRustle().then(() => rustleAudio?.push());
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
 		if (step.opening?.landed) {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });

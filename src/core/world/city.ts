@@ -21,7 +21,6 @@ import {
 	carveBoxes
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
-import { patchBoxes } from '../earth/flowers';
 import { garageBoxes } from '../earth/garage';
 import { truckBoxes } from '../earth/trucks';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
@@ -248,9 +247,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		const { body, pole } = truckBoxes(t);
 		for (const b of [...body, pole]) out.push({ box: b, layers: LAYER.STRUCTURE });
 	}
-	// Its Flowers of Life (#3227): each stalk stands on its own, and nothing brings one down.
-	for (const box of (layout.flowers ?? []).flatMap(patchBoxes))
-		out.push({ box, layers: LAYER.STRUCTURE, vines: true });
+	// (Its Flowers of Life are no solid, #3371: whatever comes to one pushes through, core/earth/flowerStep.)
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,

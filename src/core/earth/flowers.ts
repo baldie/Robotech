@@ -19,7 +19,6 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
-import { box, type Box } from '../collision/proxy';
 import { atGarage, moundRect, toRect } from './garage';
 import { outwards, RINGS } from './land';
 import { atMesa } from './mesa';
@@ -38,7 +37,16 @@ export const FLOWERS = {
 	growMs: 300_000,
 	/** The pilot pulls from this near its middle (m), and no further than `level` over or under its foot. */
 	near: 2.3,
-	level: 1.5
+	level: 1.5,
+	/** Pushing through one (#3371): this share of their pace on their feet, in the Cyclone's armour too... */
+	wade: 0.45,
+	/** ...and whatever carries a pilot in faster than this (m/s), on foot or on its wheels, is dragged down toward it... */
+	wadeFoot: 3.8,
+	wadeWheels: 7,
+	/** ...by this much of the difference a second. */
+	drag: 8,
+	/** Touched once, it rustles no more until they are this far clear of its vines (m). */
+	clear: 0.4
 } as const;
 
 export type FlowerTuning = { readonly [K in keyof typeof FLOWERS]: number };
@@ -131,14 +139,6 @@ export function crying(
 ): boolean {
 	const ms = tornFor(f, k, clock);
 	return ms !== null && ms < t.callMs;
-}
-
-/** What of `p` is solid: its stalks, then the pod's stem. */
-export function patchBoxes(p: Patch): Box[] {
-	const { half, heart } = PATCH;
-	return [...p.stalks, { x: 0, z: 0, tall: heart }].map(({ x, z, tall }) =>
-		box({ x: p.x + x, y: tall / 2, z: p.z + z }, { x: half, y: tall / 2, z: half })
-	);
 }
 
 const gap = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
