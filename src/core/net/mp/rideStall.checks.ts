@@ -27,10 +27,12 @@ export const stalled = (at: number, ms: number) => ({
 /** Up the street to 17 m/s, a quarter turn left into the next one, and on up it. */
 const corner = (run: Run, tick: number): Hands => {
 	const t = tick - FROM;
-	// Held to the small car's own 24 m/s at most, 17 into the corner.
+	// Held to the van's own 17 m/s, 12 through the corner; off late enough to come to it as the link stalls.
 	const v = run.drive ? kit.code.forwardSpeed(run.drive) : 0;
 	const turning = t >= 200 && t < 280;
-	return { foot: { gas: v < (turning ? 17 : 24), ...(turning ? { right: -1 } : {}) } };
+	return {
+		foot: { gas: t >= 38 && v < (turning ? 11.8 : 16.8), ...(turning ? { right: -1 } : {}) }
+	};
 };
 
 /** The walls the car's body is in, a metre over the street, kept 15 cm in from its sides. */

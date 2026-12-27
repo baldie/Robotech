@@ -1355,7 +1355,7 @@
 				"down": ["ShiftLeft"]
 			}
 		],
-		"frame": 57,
+		"frame": 52,
 		"camera": "611.3:0.5:540.2,12,-110,-22"
 	},
 	"drive-shove": {

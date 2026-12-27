@@ -93,7 +93,8 @@ describe('a car one player drives, on the other page (#2489)', () => {
 		};
 		s.a.run = s.a.net.act(s.a.run, { kind: 'cars', cars: [put] }, rules);
 		s.a.hands = (r, t) => (r.drive && t < 70 ? { foot: { gas: true } } : {});
-		s.run(180);
+		// Long enough for both to have rolled to rest.
+		s.run(420);
 		const mine = carIn(s.a.run, other.id);
 		expect(apart(mine, put)).toBeGreaterThan(0.5);
 		expect(apart(mine, carIn(s.b.run, other.id))).toBeLessThan(0.002);

@@ -122,8 +122,8 @@ export function carPages(rules: RunRules) {
 			const t = tick - from;
 			if (!run.drive || t < 0) return {};
 			const v = kit.code.forwardSpeed(run.drive);
-			if (t < 50) return { foot: { gas: true } };
-			if (t < 85) return { foot: { gas: v < 14, right: 0.8 } };
+			if (t < 50) return { foot: { gas: v < 4.6 } };
+			if (t < 85) return { foot: { gas: v < 6.5, right: 0.8 } };
 			return v > 0.4 ? { foot: { forward: -1 } } : {};
 		};
 
