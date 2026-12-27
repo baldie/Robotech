@@ -37,6 +37,7 @@ import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
 import { holdsWheels, stillLoading, type Armour, type ArmourTuning } from './armour';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
+import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
 import { wheelieStep, type WheelieTuning } from './wheelie';
 
@@ -1110,7 +1111,7 @@ export function stepDrive(
 	world: FootSurroundings,
 	dtMs: number,
 	t: DriveTuning = DRIVE,
-	fence: FootSurroundings | null = null,
+	fence: DriveFence | null = null,
 	street: DriveStreet = {}
 ): { drive: Drive; event: DriveEvent } {
 	const far = (Math.hypot(d.vx, d.vz) * dtMs) / 1000;
@@ -1206,7 +1207,7 @@ function stepOnce(
 	world: FootSurroundings,
 	dtMs: number,
 	t: DriveTuning,
-	fence: FootSurroundings | null,
+	fence: DriveFence | null,
 	street: DriveStreet
 ): { drive: Drive; event: DriveEvent } {
 	const dt = dtMs / 1000;
@@ -1330,6 +1331,17 @@ function stepOnce(
 		: boxes;
 	// Streets and sidewalks only (drive/fence): a lawn, a stair, a lobby, kept off as softly as a kerb.
 	const fenced = fence?.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1) ?? [];
+	// Knocked onto a lawn before it was boarded (#3325), it drives off it.
+	const room = lawnRoom(
+		fenced,
+		fence?.lawns,
+		bodyCircles(d.x, d.z, d.heading, car.hw, car.hd),
+		d.y + t.kerb,
+		d.y + car.h,
+		radius,
+		Math.hypot(vx, vz) * dt
+	);
+	const kept = room.size ? fenced.filter((b) => !room.has(b)) : fenced;
 	let px = 0,
 		pz = 0;
 	let walled = false;
@@ -1353,7 +1365,8 @@ function stepOnce(
 			if (!touch || wl > Math.hypot(px, pz))
 				touch = { x: c.x - (wx / wl) * radius, z: c.z - (wz / wl) * radius };
 		}
-		if (fenced.length) pushClear(fenced, c, d.y + t.kerb, d.y + car.h, radius);
+		if (kept.length) pushClear(kept, c, d.y + t.kerb, d.y + car.h, radius);
+		for (const [b, r] of room) if (r > 0) pushClear([b], c, d.y + t.kerb, d.y + car.h, r);
 		const ox = c.x - was.x,
 			oz = c.z - was.z;
 		if (ox * ox + oz * oz > px * px + pz * pz) {
