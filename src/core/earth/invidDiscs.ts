@@ -28,6 +28,11 @@ export const DISCS = {
 	/** How far to its own side of the target each of a pair passes, m: stood still, both strike you. */
 	spread: 0.6
 } as const;
+/**
+ * Balls and discs drawn at once, all Invid together (core/city/fxBudget `invidDiscs`): one
+ * firing has ten at most. Past it, the nearest are drawn.
+ */
+export const DISC_POOL = { desktop: 96, lowPower: 26 } as const;
 /** How much of the ball is left as the last pair goes. */
 const SPENT = 0.4;
 

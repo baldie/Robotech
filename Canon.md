@@ -763,6 +763,16 @@ navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep; model only, no
 fight yet.
 
+### How armed Invid fire
+
+A pink ball of light grows at each gun barrel, then glowing discs pulse out of the
+barrels in left and right pairs: flat, white-hot, with a pink halo and no trail (a
+frame of the show David supplied, and his words, 2026-12-26; episode not known,
+`invid_discs.jpg` in `Reference/README.md`). It is for the plasma cannons: the Shock
+Trooper's pods and the Enforcer's chin guns. The Enforcer's shoulder guns fire one
+merged beam (official, above), and the Scout has no guns. In the game (#3296): the
+Shock Trooper's firing move in the Model preview; `src/core/earth/invidDiscs.ts`.
+
 ### How the Invid sense protoculture
 
 - **A running engine: yes. A weapon: yes.** In "Survival" (episode 64) Rand
