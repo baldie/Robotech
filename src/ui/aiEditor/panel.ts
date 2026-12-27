@@ -194,15 +194,13 @@ export function mountAiEditor(options: AiEditorOptions) {
 		labPick.value = trial?.generation ?? 'rules';
 		labNote.textContent = failed(lab.asked);
 		experiment.append(labField, labNote, detail);
-		// This visit only: the menu's pick comes back on reload.
-		labPick.addEventListener('change', async () => {
+		// This visit only: the link's comes back on reload.
+		labPick.addEventListener('change', () => {
 			const asked = labPick.value as Generation;
-			labPick.disabled = true;
-			trial = await loadGeneration(asked);
+			trial = loadGeneration(asked);
 			lab.set(trial);
 			labPick.value = trial?.generation ?? 'rules';
 			labNote.textContent = failed(asked);
-			labPick.disabled = false;
 		});
 	}
 	const monitor = options.monitor;

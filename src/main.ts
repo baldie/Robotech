@@ -79,7 +79,7 @@ import {
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
-import { experimentOf, loadGeneration, pickGeneration } from './core/guide/regultLab';
+import { editorAsked, experimentOf, loadGeneration, pickGeneration } from './core/guide/regultLab';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
@@ -969,10 +969,8 @@ try {
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
-// The Regult on trial (#2100): the menu's pick, null for the rules or a table that would not load.
-const regultAsked = pickGeneration(search);
 /** The editor's page, which reads the foes' minds: the server sends them to it whole (#2431, core/net/view). */
-const aiEditorOn = aiEdit || regultAsked !== 'rules';
+const aiEditorOn = editorAsked(search);
 const game = await createScene(engine, overlay?.progress, {
 	biome,
 	search,
@@ -1529,7 +1527,9 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 		}
 	};
 }
-let regultTrial = await loadGeneration(regultAsked);
+// What drives the Regults (#3290): Patient Gen 2, or the link's word, till the AI editor swaps it.
+const regultAsked = pickGeneration(search);
+let regultTrial = loadGeneration(regultAsked);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
@@ -1580,15 +1580,13 @@ function roamFor(city: CityBiome): RoamRules | null {
 	)
 		return made.rules;
 	// The same brain a server builds from the data (core/guide/cityRoam), the live table in it.
-	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
+	const alarms = () => city.street?.sounding() ?? [];
+	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned, alarms);
 	if (!final) return null;
-	const control =
-		regultTrial && !learnedOn
-			? {
-					...final,
-					lab: experimentOf(regultTrial, () => city.street?.sounding() ?? [])
-				}
-			: final;
+	// The AI editor's pick this visit, in place of the link's.
+	const control = aiEditorOn
+		? { ...final, lab: regultTrial && experimentOf(regultTrial, alarms) }
+		: final;
 	const selected = flightLog ? { ...control, observe: flightLog.observe } : control;
 	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: selected };
 	return selected;

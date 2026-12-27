@@ -23,6 +23,7 @@ import {
 	type RoamRules,
 	type RoamWorld
 } from './roam';
+import { experimentOf, loadGeneration, pickGeneration } from './regultLab';
 import { retellEnabled } from './retell';
 import { searchEnabled } from './search';
 import { climbEnabled, skillEnabled } from './skill';
@@ -36,7 +37,8 @@ import { pickPods } from '../foes/pods';
 /**
  * The roam brain over `world` with `behaviour`, as the query sets it; null
  * with `?roam=off`, which keeps the intruder on its route. `learned` (#627):
- * the learned minds (core/mind/cityLearned), once their chunk is in.
+ * the learned minds (core/mind/cityLearned), once their chunk is in. `alarms`:
+ * where the street's car alarms sound now, which a Regult goes to look at.
  */
 export function cityRoam(
 	world: RoamWorld,
@@ -45,8 +47,6 @@ export function cityRoam(
 	learned: LearnedRules | null = null,
 	alarms: AlarmList = NO_ALARMS
 ): RoamRules | null {
-	// Not read yet (#3290).
-	void alarms;
 	if (!roamEnabled(search)) return null;
 	// The Zentraedi hear you (#449, standard since #545, `?hear=off`): off, #411's, who always knows.
 	const made = roamRules(world, behaviour, roamWhim(search), alertEnabled(search) ? ALERT : null);
@@ -87,7 +87,11 @@ export function cityRoam(
 	// Hops only for a reason (#1394, decided always in #1485): set here, the one brain the
 	// page and a server both build, so the browser game's foes get it too (#2068).
 	const reasoned = { ...dressed, reasonedHops: true };
-	const rules = learned ? { ...reasoned, learned } : reasoned;
+	// Every Regult decides by Patient Gen 2 (#3290; `?regultlab=off`, sim, the plain rules): a pod's
+	// own record is all it reads, and the street's alarms.
+	const trial = loadGeneration(pickGeneration(search));
+	const tabled = trial ? { ...reasoned, lab: experimentOf(trial, alarms) } : reasoned;
+	const rules = learned ? { ...tabled, learned } : tabled;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;
 }

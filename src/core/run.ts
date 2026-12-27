@@ -4651,14 +4651,6 @@ function amid(
 		}
 	});
 	if (bodyIds) roam = { ...roam, bodyIds };
-	// One grounded tactical pod only, in stable slot order.
-	if (
-		roam.lab &&
-		others.find(
-			(f) => f && leadAlive(f) && f.walker?.grounded && (f.role ?? 'tactical') === 'tactical'
-		) !== self
-	)
-		return { ...roam, bodies, lab: null };
 	return bodies.length ? { ...roam, bodies } : roam;
 }
 

@@ -43,9 +43,9 @@ const Z = world.zs[J]!;
 const PLAYER = { x: X, y: 8, z: Z + 60 };
 const STAND = 13;
 
-async function roamFor(mind: Generation): Promise<RoamRules> {
+function roamFor(mind: Generation): RoamRules {
 	const roam = { ...roamRules(world, undefined, 1, ALERT), pods: PODS };
-	const trial = await loadGeneration(mind);
+	const trial = loadGeneration(mind);
 	return trial ? { ...roam, lab: experimentOf(trial, () => []) } : roam;
 }
 
@@ -175,8 +175,8 @@ describe('Zentraedi crossfire (#2742)', () => {
 
 	for (const mind of GENERATIONS)
 		describe(`with a Regult's mind on ${mind}`, () => {
-			it('a burst hurts the pod standing in its way, which hunts on; switched off, it does nothing', async () => {
-				const roam = await roamFor(mind);
+			it('a burst hurts the pod standing in its way, which hunts on; switched off, it does nothing', () => {
+				const roam = roamFor(mind);
 				const r = rules(roam, true);
 				const { run, first, struck } = play(lineUp(r), r, 20, (p) => !!p.first);
 				expect(first).not.toBeNull();
@@ -201,8 +201,8 @@ describe('Zentraedi crossfire (#2742)', () => {
 			});
 		});
 
-	it('takes the shield first, flaring toward the gun that fired', async () => {
-		const r = rules(await roamFor('rules'), true, { foeShields: FOE_SHIELDS });
+	it('takes the shield first, flaring toward the gun that fired', () => {
+		const r = rules(roamFor('rules'), true, { foeShields: FOE_SHIELDS });
 		const { first } = play(lineUp(r), r, 20, (p) => !!p.first);
 		expect(first).not.toBeNull();
 		const { now } = first!;
@@ -210,8 +210,8 @@ describe('Zentraedi crossfire (#2742)', () => {
 		expect(now.health.left).toBe(now.health.max);
 	});
 
-	it('brings down a badly hurt pod, which counts toward the run’s kills', async () => {
-		const r = rules(await roamFor('rules'), true);
+	it('brings down a badly hurt pod, which counts toward the run’s kills', () => {
+		const r = rules(roamFor('rules'), true);
 		const start = lineUp(r, { max: 6, left: DAMAGE.round / 2 });
 		const { run, downs } = play(start, r, 20, (p) => p.downs.length > 0);
 		expect(downs).toEqual([BYSTANDER]);

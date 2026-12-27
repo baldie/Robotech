@@ -124,39 +124,35 @@ describe('Patient Gen 2 for every Regult, the others for debug (#3290, #2100)', 
 	});
 
 	it('loads each generation whole: Gen 1 is the 60-step table alone', async () => {
-		expect(await loadGeneration('rules')).toBeNull();
-		const gen1 = (await loadGeneration('gen1'))!;
+		expect(loadGeneration('rules')).toBeNull();
+		const gen1 = loadGeneration('gen1')!;
 		expect(gen1).toEqual({ generation: 'gen1', policy, gen2: null });
 		expect(experimentOf(gen1, () => [])).not.toHaveProperty('gen2');
-		const gen2 = (await loadGeneration('gen2'))!;
+		const gen2 = loadGeneration('gen2')!;
 		expect(gen2).toEqual({ generation: 'gen2', policy, gen2: candidate });
 		expect(experimentOf(gen2, () => []).gen2).toEqual(candidate);
-		const patient = (await loadGeneration('patient'))!;
+		const patient = loadGeneration('patient')!;
 		expect(patient.policy).toEqual(policy);
 		expect(patient.gen2).toEqual(patientGen2(candidate as Gen2Policy));
 	});
 
-	it('plays by the rules when a table is missing or malformed', async () => {
+	it('plays by the rules when a table is missing or malformed', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const missing = async () => {
-			throw new Error('404');
-		};
-		const good = { gen1: async () => policy, gen2: async () => candidate };
+		const good = { gen1: policy, gen2: candidate };
 		for (const gen2 of [
-			missing,
-			async () => undefined,
-			async () => ({}),
-			async () => ({ ...candidate, schema: 'regult-gen2/obs-v0' }),
-			async () => ({ ...candidate, rows: candidate.rows.slice(1) })
+			undefined,
+			{},
+			{ ...candidate, schema: 'regult-gen2/obs-v0' },
+			{ ...candidate, rows: candidate.rows.slice(1) }
 		]) {
-			expect(await loadGeneration('gen2', { ...good, gen2 })).toBeNull();
-			expect(await loadGeneration('patient', { ...good, gen2 })).toBeNull();
-			// Gen 1 never asks for Gen 2's table, so a bad one cannot take it down.
-			expect(await loadGeneration('gen1', { ...good, gen2 })).not.toBeNull();
+			expect(loadGeneration('gen2', { ...good, gen2 })).toBeNull();
+			expect(loadGeneration('patient', { ...good, gen2 })).toBeNull();
+			// Gen 1 never reads Gen 2's table, so a bad one cannot take it down.
+			expect(loadGeneration('gen1', { ...good, gen2 })).not.toBeNull();
 		}
-		for (const gen1 of [missing, async () => null, async () => policy.slice(1)])
+		for (const gen1 of [undefined, null, {}, [null], policy.slice(1)])
 			for (const g of ['gen1', 'gen2', 'patient'] as const)
-				expect(await loadGeneration(g, { ...good, gen1 })).toBeNull();
+				expect(loadGeneration(g, { ...good, gen1 })).toBeNull();
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
 	});

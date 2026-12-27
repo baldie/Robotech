@@ -242,7 +242,8 @@ export function buildCityRules(
 					sim.roam,
 					data.cityBehaviour,
 					search,
-					cityLearned(sim, built.learned ?? null, search, street?.sounding)
+					cityLearned(sim, built.learned ?? null, search, street?.sounding),
+					street?.sounding
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
