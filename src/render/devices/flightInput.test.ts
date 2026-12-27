@@ -2236,12 +2236,20 @@ describe('the hand blaster’s press on foot (#2896)', () => {
 			foot: true
 		});
 		input.setFoot(true);
+		input.setLeftFires(true);
 		input.setBlaster(true);
+		Object.assign(page, { pointerLockElement: canvas });
 	});
-	const rightClick = () => emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 2 });
+	afterEach(() => {
+		Object.assign(page, { pointerLockElement: null });
+	});
+	const click = () => {
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 0 });
+		emit(window, 'pointerup', { pointerType: 'mouse', button: 0 });
+	};
 
-	it('fires once a press of the right button, Z, the pad’s RB or Fire on touch', () => {
-		rightClick();
+	it('fires once a press of the left button (#3376), Z, the pad’s RB or Fire on touch', () => {
+		click();
 		expect([input.consumeShoot(), input.consumeShoot()]).toEqual([true, false]);
 		emit(canvas, 'keydown', { code: 'KeyZ' });
 		emit(canvas, 'keydown', { code: 'KeyZ', repeat: true });
@@ -2281,9 +2289,13 @@ describe('the hand blaster’s press on foot (#2896)', () => {
 		expect(input.consumeMissile()).toBe(true);
 	});
 
-	it('leaves the suit’s radar button on the left button, Q and the right trigger', () => {
-		rightClick();
+	it('leaves the suit’s radar button on the right button, Q and the right trigger', () => {
+		click();
 		expect(input.consumeShoot()).toBe(true);
+		expect(input.sampleFoot(16).radar).toBe(false);
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 2 });
+		expect(input.sampleFoot(16).radar).toBe(true);
+		emit(window, 'pointerup', { pointerType: 'mouse', button: 2 });
 		expect(input.sampleFoot(16).radar).toBe(false);
 		emit(canvas, 'keydown', { code: 'KeyQ' });
 		expect(input.sampleFoot(16).radar).toBe(true);
@@ -2291,16 +2303,111 @@ describe('the hand blaster’s press on foot (#2896)', () => {
 	});
 
 	it('is nothing without the blaster, in the machine, or left over from before', () => {
-		rightClick();
+		click();
 		expect(input.consumeShoot()).toBe(true);
 		input.setBlaster(false);
-		rightClick();
+		click();
 		expect(input.consumeShoot()).toBe(false);
 		input.setBlaster(true);
-		rightClick();
+		click();
 		input.setFoot(false);
 		expect(input.consumeShoot()).toBe(false);
-		rightClick();
+		click();
 		expect(input.consumeShoot()).toBe(false);
+	});
+});
+
+describe('the mouse’s two buttons on foot (#3376)', () => {
+	const button = (type: string, which: number, buttons: number) =>
+		emit(type === 'pointerup' ? window : canvas, type, {
+			pointerType: 'mouse',
+			button: which,
+			buttons
+		});
+	const lock = (on: boolean) => Object.assign(page, { pointerLockElement: on ? canvas : null });
+	/** What main.ts says each frame, for the biome the pilot is in. */
+	const biome = (earth: boolean) => {
+		input.setLeftFires(earth);
+		input.setBlaster(earth);
+	};
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		input.setFoot(true);
+		lock(true);
+	});
+	afterEach(() => void lock(false));
+
+	it('the right button holds the radar in the city and on Earth, until let go', () => {
+		for (const earth of [false, true, false]) {
+			biome(earth);
+			button('pointerdown', 2, 2);
+			expect(input.sampleFoot(16).radar, String(earth)).toBe(true);
+			expect(input.sampleFoot(16)).toMatchObject({ radar: true, use: false });
+			expect(input.consumeShoot()).toBe(false);
+			button('pointerup', 2, 0);
+			expect(input.sampleFoot(16).radar).toBe(false);
+		}
+	});
+
+	it('a right click between two steps still reads for one', () => {
+		button('pointerdown', 2, 2);
+		button('pointerup', 2, 0);
+		expect([input.sampleFoot(16).radar, input.sampleFoot(16).radar]).toEqual([true, false]);
+	});
+
+	it('the left button is the city’s radar and Earth’s trigger, after a change of biome too', () => {
+		for (const earth of [false, true, false, true]) {
+			biome(earth);
+			button('pointerdown', 0, 1);
+			expect(input.consumeShoot(), String(earth)).toBe(earth);
+			expect(input.sampleFoot(16)).toMatchObject({ radar: !earth, use: true });
+			button('pointerup', 0, 0);
+		}
+	});
+
+	it('a left button held as the biome changes lets the radar go', () => {
+		biome(false);
+		button('pointerdown', 0, 1);
+		biome(true);
+		expect(input.sampleFoot(16).radar).toBe(false);
+		expect(input.consumeShoot()).toBe(false);
+	});
+
+	it('the click that takes the mouse back after a menu neither fires nor opens the radar', () => {
+		biome(true);
+		lock(false);
+		button('pointerdown', 0, 1);
+		button('pointerup', 0, 0);
+		button('pointerdown', 2, 2);
+		button('pointerup', 2, 0);
+		expect(input.consumeShoot()).toBe(false);
+		expect(input.sampleFoot(16)).toMatchObject({ radar: false, use: false });
+	});
+
+	it('reads one button pressed and let go while the other is down', () => {
+		biome(true);
+		// A second button comes as a pointermove that names it.
+		button('pointerdown', 0, 1);
+		expect(input.consumeShoot()).toBe(true);
+		button('pointermove', 2, 3);
+		expect(input.sampleFoot(16).radar).toBe(true);
+		// A plain move names none.
+		button('pointermove', -1, 3);
+		expect(input.consumeShoot()).toBe(false);
+		emit(window, 'pointermove', { pointerType: 'mouse', button: 2, buttons: 1 });
+		expect(input.sampleFoot(16).radar).toBe(false);
+		button('pointerup', 0, 0);
+	});
+
+	it('in the machine the right button is the missiles’ alone', () => {
+		input.setFoot(false);
+		button('pointerdown', 2, 2);
+		expect(input.consumeMissile()).toBe(true);
+		input.setFoot(true);
+		expect(input.sampleFoot(16).radar).toBe(false);
 	});
 });

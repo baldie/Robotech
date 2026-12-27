@@ -87,9 +87,17 @@ describe('controlRows (#128)', () => {
 				(r) => r.action === 'On foot: hand blaster'
 			);
 		expect(rows(true)).toEqual([
-			{ action: 'On foot: hand blaster', keys: 'Right click · Z', pad: 'RB', touch: 'Fire button' }
+			{ action: 'On foot: hand blaster', keys: 'Click · Z', pad: 'RB', touch: 'Fire button' }
 		]);
 		expect(rows(false)).toEqual([]);
+	});
+	it('puts the radar on the right button everywhere, and off the left one on Earth (#3376)', () => {
+		const radar = (blaster: boolean) =>
+			controlRows('drag', false, true, true, false, false, true, false, false, blaster).find((r) =>
+				r.action.startsWith('On foot: radar')
+			)!.keys;
+		expect(radar(false)).toBe('Hold click or right click · Q');
+		expect(radar(true)).toBe('Hold right click · Q');
 	});
 	it('follows the invert toggle and the touch scheme', () => {
 		expect(controlRows('drag', true)[1]!.keys).toBe('S / W');

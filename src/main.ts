@@ -6160,6 +6160,7 @@ engine.runRenderLoop(() => {
 		!paused;
 	// The Cyclone's saddle gun (#3270) is the same press.
 	const saddled = live && !!rules.drive?.code.saddled(run, rules);
+	input.setLeftFires(!!rules.blaster);
 	input.setBlaster(handArmed || saddled);
 	if (rules.blaster && !blasterAsked) {
 		blasterAsked = true;

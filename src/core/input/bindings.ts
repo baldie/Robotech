@@ -42,8 +42,9 @@ export const KEYS = {
 	/**
 	 * The missiles (#221), a press, in the fighter: Z, under the left hand
 	 * beside X (the transform, #729); the mouse's right button does the same.
-	 * On foot on Earth, where there are none, both fire the hand blaster (#2896):
-	 * the left button, Q and the right trigger stay the suit's radar (#1158).
+	 * On foot on Earth, where there are none, Z fires the hand blaster (#2896), as
+	 * the left button does there (#3376). On foot the right button, Q and the
+	 * right trigger hold the suit's radar (#1158); in the city the left does too.
 	 */
 	missile: ['KeyZ'],
 	/**
@@ -470,7 +471,7 @@ export function controlRows(
 					// held to keep the radar enlarged (#1236); on touch, a finger on the radar (#1477).
 					{
 						action: 'On foot: radar, hold to enlarge',
-						keys: `Hold click · ${keyOf('fire')}`,
+						keys: `Hold ${blaster ? 'right click' : 'click or right click'} · ${keyOf('fire')}`,
 						pad: `Hold ${padOf('fire')}`,
 						touch: 'Touch the radar to enlarge it'
 					}
@@ -479,7 +480,7 @@ export function controlRows(
 	if (blaster)
 		onFoot.push({
 			action: 'On foot: hand blaster',
-			keys: `Right click · ${keyOf('missile')}`,
+			keys: `Click · ${keyOf('missile')}`,
 			pad: padOf('shoot'),
 			touch: 'Fire button'
 		});
@@ -489,7 +490,7 @@ export function controlRows(
 			{
 				// Its saddle gun (#3270).
 				action: 'On the Cyclone: clear debris ahead',
-				keys: `Right click · ${keyOf('missile')}`,
+				keys: `Click · ${keyOf('missile')}`,
 				pad: padOf('shoot'),
 				touch: 'Fire button'
 			},
