@@ -63,6 +63,7 @@ import { levelOf, podTicks } from './core/economy/economy';
 import { dollWorth } from './core/economy/dolls';
 import { createFlightInput } from './render/devices/flightInput';
 import { gamepads } from './render/devices/gamepads';
+import { drawScale, pickDrawCap } from './render/devices/drawSize';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { setPlayerFocus, setShadowFocus } from './render/casters';
 import { onGround, pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
@@ -309,6 +310,7 @@ import { idleVoice } from './core/audio/drive';
 import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
+import type { SwingDoorAudio } from './ui/swingDoorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
@@ -972,6 +974,12 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
+// The drawing size limit (#3365, `?drawcap=on`): phones and tablets only, set before the scene sizes anything by it.
+const drawCap = pickDrawCap(search) && isLowPower();
+function fitDrawing() {
+	if (drawCap) engine.setHardwareScalingLevel(drawScale(canvas.clientWidth, canvas.clientHeight));
+}
+fitDrawing();
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
@@ -2780,6 +2788,8 @@ const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
+/** The Earth town's wooden doors' (#3366), made with the footsteps. */
+let swingDoorAudio: SwingDoorAudio | null = null;
 /** The blast doors' sound (#658), loaded with the first doors. */
 let blastDoorAudio: BlastDoorAudio | null = null;
 let blastDoorAsked = false;
@@ -4739,6 +4749,8 @@ engine.runRenderLoop(() => {
 			engineSound.film.kill();
 		}
 		if (step.mates) mateHeard.push(...step.mates);
+		// A house's door shoved open, or clapped shut (#3366).
+		if (step.swings) swingDoorAudio?.play(step.swings, heardFrom());
 		if (step.rocks) rocksDown(step.rocks);
 		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
@@ -6432,6 +6444,12 @@ engine.runRenderLoop(() => {
 				doorAudio = createDoorAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Door sounds could not load', error));
+		if (rules.swingDoors)
+			void import('./ui/swingDoorAudio')
+				.then(({ createSwingDoorAudio }) => {
+					swingDoorAudio = createSwingDoorAudio(engineSound);
+				})
+				.catch((error: unknown) => console.error('Swing door sounds could not load', error));
 	}
 	if (run.foot) {
 		stepAudio?.warm();
@@ -6710,6 +6728,8 @@ engine.runRenderLoop(() => {
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// ...and the birds on its roofs (#3239, Experimental).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
+	// ...and its houses' doors (#3366).
+	cityHere()?.swingDoors?.frame(run.swingDoors, eyeNow);
 	// ...and its trucks (#2903), their tailgates heard the same way, near by.
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
 	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;
@@ -7255,4 +7275,7 @@ engine.runRenderLoop(() => {
 	fps.frame(engine.getDeltaTime());
 	if (netClient.drift) showDrift(document, driftLine(netClient.drift));
 });
-window.addEventListener('resize', () => engine.resize());
+window.addEventListener('resize', () => {
+	fitDrawing();
+	engine.resize();
+});

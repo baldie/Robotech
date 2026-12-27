@@ -58,6 +58,7 @@ import { atFlowers, FLOWERS } from '../earth/flowers';
 import { FLOWER_CODE } from '../earth/flowerStep';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
+import { SWING_DOOR_CODE, townDoors } from '../earth/swingDoorStep';
 import { atTruck, TRUCK } from '../earth/trucks';
 import { TRUCK_CODE } from '../earth/truckStep';
 import { pickMesaStart } from '../earth/mesa';
@@ -399,6 +400,8 @@ export function buildCityRules(
 					: null,
 				// The birds on its roofs (#3239), behind their switch.
 				birds: pickBirds(search) ? birdRules(sim) : null,
+				// The houses' own doors (#3366), pushed open on foot.
+				swingDoors: { code: SWING_DOOR_CODE, at: townDoors(sim.layout) },
 				mines: {
 					tuning: MINE,
 					// Bought at the trucks (#2903): only a capture's lie at the start.

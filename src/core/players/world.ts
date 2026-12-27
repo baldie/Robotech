@@ -98,6 +98,7 @@ export const OWNER = {
 	flowers: 'world',
 	brushing: 'player',
 	birds: 'world',
+	swingDoors: 'world',
 	mesa: 'world',
 	opening: 'world',
 	mines: 'player',

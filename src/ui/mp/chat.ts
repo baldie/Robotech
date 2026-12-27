@@ -101,7 +101,9 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	button.textContent = 'Chat';
 	button.setAttribute('aria-label', 'Open chat');
 	button.hidden = true;
-	root.append(panel, button);
+	root.append(panel);
+	// With the Menu plates (#3364, chat.css): on its own at the top left it lay over the radar.
+	(root.querySelector('nav') ?? root).prepend(button);
 
 	let open = false;
 	let drawn = -1;
