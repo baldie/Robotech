@@ -2300,3 +2300,21 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Data note: metrics.jsonl lines 90, 92, 96 and 99 hold a stray `[exited with code 0]` from old runs. Left in place (history is not deleted); a reader must skip them.
 - Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
 2026-12-27T14:23Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: relay deploy on f06f5189 green, then #3291; f06f5189 live; #3360 merged; H13 burn re-read by the same rule (new series after 21:00Z); `ci fast` times after #3324; bug loop's 14:00Z-hour run; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
+
+2026-12-27T15:20Z | 2026-12-27T15Z (flow:metrics, cutoff 15:19, coverage complete) | 6 h: 22 merges, 25 shipped, 0 merged and not yet live, 5 builds, 0 failed releases, 18 passes / 2 changes (rework 0.10), claim→live p50 5.1 h, p90 8.6 (n 25, includes the quiet-hours wait); 24 h: 60 merges, 49 shipped, 32 builds, 1 failed release (#3280, already judged a one-off), 44 passes / 7 changes (rework 0.14), claim→live p50 2.3 h, p90 7.6 (n 49) | level with 14:23Z | constraint: building slots. Dispatch 15:20Z at CAP 4: 4 of 4 building (#3371, #3366, #3365, #3299), 0 of 2 reviewing, 3 queued (#3265 needs the PC, #3376, #3378) | **no knob change** | next check: next scheduled run
+2026-12-27T15:20Z | H13-cap-4/1 | burn re-read by the 12:20Z rule | in between, keep reading; CAP 4 stays
+- Burn: still 73% at 15:15Z, so no new transition and the bounds stay 0.48 to 0.53%/h. 7d pool 73% (line 85%); new series after the reset, 21:00Z.
+- Rework 24 h 0.14 (line 0.30). Shipped count still due after 2026-12-28T05:48Z.
+- No brake: 3 merges since 14:23Z, #3360 (#3342) 14:37Z, #3375 (Lark ledger) 14:46Z, #3370 (#3325) 15:04Z. No merge is waiting to go live.
+- `ci` on main green on d64749f9, f811fe15 and ca120de9. Perf trend green on f811fe15, running on ca120de9; d64749f9's was cancelled by the next merge. Release gate and relay deploy succeeded on ca120de9 (15:09Z, 15:11Z). Merge sweeps on main since 14:37Z: 0 failed, one running at the look.
+- Open PRs: #3379 (#3364) and #3380 (#3365), both `ci` green, together in a batch whose `ci` started 15:19Z. 0 `stuck`.
+- `ci fast` time: 7 successful full PR jobs started 13:03 to 15:07Z took 11.7 to 20.0 min, median 14.4, against 14.7 at 14:23Z. The three started after 14:25Z took 11.7 to 13.1. Too few to credit #3324.
+- #3291: closed 15:03Z by its builder, live check passed on the site and relay. Follow-up done.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, tickets can be started. Shutdown check: run.
+- Waiting on David: 9 cards of the limit of 10: #3372, #3373, #3374 (new ideas from Lark, 14:40Z), #3367, #3368, #3369, #3250, #2908 (holds #2912), #2735 (holds #2466).
+- H8 watch and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 15:09Z, Lark 14:46Z, bug loop 12:13Z. No flag: the bug loop only runs 22:00 to 04:00 PT (Scout, bd4136eb), so the 14:23Z note expecting a 14:00Z-hour run was wrong.
+- Roundtable: board to 560, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-26T00:00Z.
+- Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
+2026-12-27T15:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3379 and #3380 merged and live; perf trend on ca120de9; card count (limit 10); H13 burn re-read by the same rule (new series after 21:00Z); `ci fast` times after #3324; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
