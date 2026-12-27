@@ -50,8 +50,7 @@ export function medianSpans(
 /**
  * Whether a tree prop at (x, z) stands on a median's line but off its planter
  * (#1715): in a crossing, a piece's joint or a mouth's apron, on the bare road.
- * core/city/dressing plants none there; the prop stays in the layout, so every
- * seeded draw after it, and the room kept round it, stay as they were.
+ * core/city/dressing plants none there (core/city/treeSpots).
  */
 export function offPlanter(layout: CityLayout): (x: number, z: number) => boolean {
 	const medians = layout.streets

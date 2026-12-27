@@ -2224,6 +2224,8 @@ function highway(
 	return { width, y: HIGHWAY.y, depth: HIGHWAY.depth, spans, pylons };
 }
 
+/** Half a gantry post's square side, metres: drawn, solid and kept clear of trees (#3316) by it. */
+export const GANTRY_POST = 0.4;
 const GANTRY = { y0: 24, y1: 25.4, half: 0.6, back: 10, out: 2.5 } as const;
 
 /**

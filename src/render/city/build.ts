@@ -5,6 +5,7 @@
 import {
 	CITY,
 	PALETTE,
+	GANTRY_POST,
 	PILASTER,
 	pilasters,
 	SIDEWALK,
@@ -915,7 +916,17 @@ function gantry(g: Geo, gt: Gantry) {
 	const pole = face(C.pole, P.plain);
 	const x = (gt.x0 + gt.x1) / 2;
 	for (const z of gt.posts)
-		g.box(x - 0.4, x + 0.4, 0, gt.y0, z - 0.4, z + 0.4, pole, pole, { top: false });
+		g.box(
+			x - GANTRY_POST,
+			x + GANTRY_POST,
+			0,
+			gt.y0,
+			z - GANTRY_POST,
+			z + GANTRY_POST,
+			pole,
+			pole,
+			{ top: false }
+		);
 	g.box(gt.x0, gt.x1, gt.y0, gt.y1, gt.z0, gt.z1, pole, pole, { bottom: true });
 	const mid = gt.posts[1]!;
 	const kerb = gt.posts[0]!;

@@ -18,7 +18,6 @@
 // one over or swap it (#224, #225): `prop` names the layout prop it stands in
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
-import { offPlanter } from './median';
 import {
 	frontYaw,
 	RIVER_CARS,
@@ -47,6 +46,7 @@ import { inBand } from './hull';
 import { inMouth, tunnelCarSpots } from './tunnel';
 import { PLANTER } from './solids';
 import { characterAt } from './streets';
+import { unplantedTree } from './treeSpots';
 import {
 	holdAccentDraws,
 	isLampItem,
@@ -351,7 +351,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const props = propStream(layout);
 	const swap = (role: PropRole, x: number, z: number): ItemRef =>
 		layout.oldProps ? OLD_PROPS[role] : propFor(role, characterAt(layout, x, z), props);
-	const bareMedian = offPlanter(layout);
+	const unplanted = unplantedTree(layout);
 	const put = (p: Placement, clearAs: ItemRef = p.item) => {
 		out.push(p);
 		clear.add(p.x, p.z, footprint(clearAs, p.scale) * 0.8);
@@ -388,8 +388,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				);
 				const shotengai = characterAt(layout, ax, az) === 'shotengai';
 				holdAccentDraws(layout, inPark, shotengai, ax, az, props);
-				// A median tree off its planter (#1715): its draws and its room spent, none planted.
-				if (p.y === 0 && bareMedian(p.x, p.z)) {
+				// Off its planter (#1715) or in a gantry's post (#3316): its draws and its room spent, none planted.
+				if (unplanted(p)) {
 					clear.add(p.x, p.z, footprint(clearAs, p.size) * 0.8);
 					return;
 				}

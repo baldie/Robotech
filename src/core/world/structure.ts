@@ -1,7 +1,7 @@
 import { bunkersOf } from '../city/bunker';
 import { box, type Box } from '../collision/proxy';
 import { decksOf, FOOTBRIDGE_DECK, highwaySlab, type Decks } from '../city/decks';
-import type { CityLayout, Part } from '../city/layout';
+import { GANTRY_POST, type CityLayout, type Part } from '../city/layout';
 import {
 	levelsOf,
 	OVERPASS,
@@ -162,7 +162,8 @@ export function gantryBoxes(layout: CityLayout): WorldBox[] {
 	for (const g of layout.gantries) {
 		put(span(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1));
 		const x = (g.x0 + g.x1) / 2;
-		for (const z of g.posts) put(span(x - 0.4, x + 0.4, 0, g.y0, z - 0.4, z + 0.4));
+		for (const z of g.posts)
+			put(span(x - GANTRY_POST, x + GANTRY_POST, 0, g.y0, z - GANTRY_POST, z + GANTRY_POST));
 	}
 	return out;
 }
