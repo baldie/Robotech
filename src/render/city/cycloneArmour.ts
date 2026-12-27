@@ -5,10 +5,10 @@ import { ARMOUR, inArmour, standsArmoured } from '../../core/drive/armour';
 import type { Drive } from '../../core/drive/drive';
 import { approach, smoothstep } from '../../core/math';
 import { strideLengthAt, type Pilot } from '../../core/onfoot/pilot';
-import type { StancePose } from './cycloneStance';
+import { leanOf, type StancePose } from './cycloneStance';
 
-/** Seconds: how fast the arms come up and go down, and how fast it settles onto its feet. */
-const EASE = { up: 0.05, down: 0.25, settle: 0.12 } as const;
+/** Seconds: how fast the arms come up and go down, how fast it settles onto its feet, and into its lean. */
+const EASE = { up: 0.05, down: 0.25, settle: 0.12, lean: 0.12 } as const;
 /** Ms after a round or a salvo with the arms still up. */
 const HOLD = { gun: 900, missiles: 700 } as const;
 
@@ -31,6 +31,8 @@ export function createArmourLook() {
 	let aim = 0;
 	let launch = 0;
 	let settle = 0;
+	// Its lean, which a wall that stops it dead must not take at once (#3303).
+	let lean = { ahead: 0, right: 0 };
 	let last = Number.NaN;
 	return (drive: Drive | null, pilot: Walker | null, clock: number): ArmourLook | null => {
 		const dt = Math.min(100, Math.max(0, clock - last)) || 0;
@@ -38,6 +40,7 @@ export function createArmourLook() {
 		const a = drive?.armour;
 		if (!drive || !a || !inArmour(drive)) {
 			aim = launch = settle = 0;
+			lean = { ahead: 0, right: 0 };
 			return null;
 		}
 		const stands = standsArmoured(drive);
@@ -45,6 +48,7 @@ export function createArmourLook() {
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
 			aim = launch = settle = 0;
+			lean = { ahead: 0, right: 0 };
 			return { k: a.k, stance: null };
 		}
 		const { gun, missiles: m } = a;
@@ -56,15 +60,25 @@ export function createArmourLook() {
 		launch = toward(launch, launches ? 1 : 0);
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
 		const [sin, cos] = [Math.sin(drive.heading), Math.cos(drive.heading)];
+		const { jog, sprint } = ARMOUR.legs;
+		const [ahead, right] = [drive.vx * sin + drive.vz * cos, drive.vx * cos - drive.vz * sin];
+		const leans = leanOf(ahead, right, jog, sprint);
+		lean = {
+			ahead: approach(lean.ahead, leans.ahead, dt, EASE.lean),
+			right: approach(lean.right, leans.right, dt, EASE.lean)
+		};
+		const pace = Math.hypot(ahead, right) / jog;
 		return {
 			k: a.k,
 			// All of it by how far it has settled: it moves, looks and aims only as it comes out of the change.
 			stance: {
 				stride: pilot.stride,
-				pace: strideLengthAt(0, ARMOUR.legs, pilot.gait),
-				ahead: settle * (drive.vx * sin + drive.vz * cos),
-				right: settle * (drive.vx * cos - drive.vz * sin),
-				jog: ARMOUR.legs.jog,
+				pace: strideLengthAt(0, ARMOUR.legs, Math.max(pilot.gait, pace)),
+				ahead: settle * ahead,
+				right: settle * right,
+				jog,
+				sprint,
+				lean: { ahead: settle * lean.ahead, right: settle * lean.right },
 				pitch: settle * pilot.pitch,
 				aim: settle * aim,
 				kick: gun.fired ? settle * Math.min(1, gun.waitMs / ARMOUR.gun.gapMs) : 0,

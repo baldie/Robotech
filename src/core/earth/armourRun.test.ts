@@ -22,6 +22,8 @@ const rules = buildCityRules(data, code, {
 	sim: citySim(SEARCH, 5, { lowPower: false, graze: data.graze })
 });
 const STILL = hands();
+/** Bare ground past the town's end. */
+const OPEN = { x: 270, z: 0 };
 const legs = (forward: number, sprint: boolean, right = 0, turn = 0) =>
 	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint, turn }) });
 const JOG = legs(1, false);
@@ -108,7 +110,8 @@ describe('its weight (#3303)', () => {
 	});
 
 	it('swings wide round a corner, and is round it within a second', () => {
-		const run = after(armoured(), 60, SPRINT);
+		// Out on the sand, with room to.
+		const run = after(armoured(OPEN.x, OPEN.z), 60, SPRINT);
 		const turned = { ...run, foot: { ...run.foot!, yaw: 0 } };
 		const steps = play(turned, 60, SPRINT);
 		const early = steps[5]!.run.drive!;

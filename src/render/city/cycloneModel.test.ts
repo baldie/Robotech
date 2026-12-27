@@ -22,7 +22,8 @@ import {
 	type CycloneModel,
 	type CycloneModels
 } from './cycloneModel';
-import { STANDING, type StancePose } from './cycloneStance';
+import { ARMOUR } from '../../core/drive/armour';
+import { leanOf, STANDING, type StancePose } from './cycloneStance';
 import { pickCycloneShow, pickShowPose, SHOW, showAt } from './cycloneShow';
 
 const file = (url: string) => `public${url}`;
@@ -211,6 +212,115 @@ describe('the Cyclone, drawn (#3068)', () => {
 				// Two strides are one turn of a leg: down for as far as it reaches.
 				expect(still / steps, side).toBeGreaterThan(0.15);
 			}
+		});
+
+		describe('running (#3303)', () => {
+			const { jog, sprint, strideLength, sprintStrideLength } = ARMOUR.legs;
+			const DEG = Math.PI / 180;
+			/** It at `ahead` and `right` m/s, its step as long as that speed's. */
+			const goes = (ahead: number, right: number, more: Partial<StancePose> = {}) => {
+				const pace = Math.hypot(ahead, right) > jog ? sprintStrideLength! : strideLength;
+				const lean = leanOf(ahead, right, jog, sprint);
+				model.stand({ ...STANDING, ...{ pace, ahead, right, jog, sprint, lean }, ...more });
+			};
+			/** How far the hips and the back are turned from how they stand, forward (radians), over a stride. */
+			const leant = (name: string, ahead: number, right = 0) => {
+				model.stand(STANDING);
+				const inv = node(name).computeWorldMatrix(true).clone().invert();
+				const up = Vector3.TransformNormal(Vector3.Up(), inv);
+				let sum = 0;
+				for (let i = 0; i < 16; i++) {
+					goes(ahead, right, { stride: i / 8 });
+					const now = way(name, up);
+					sum += Math.atan2(now.z, now.y) / 16;
+				}
+				return sum;
+			};
+
+			it('leans into it from the hips and the back, more the faster it goes, upright stood still', () => {
+				expect(leanOf(0, 0, jog, sprint)).toEqual({ ahead: 0, right: 0 });
+				expect(leant('chest', 0)).toBeCloseTo(0, 3);
+				expect(leant('chest', jog) / DEG).toBeCloseTo(12, 0);
+				expect(leant('chest', sprint) / DEG).toBeCloseTo(22, 0);
+				expect(leant('hips', sprint) / DEG).toBeGreaterThan(6);
+				let last = 0;
+				for (let v = 1; v <= sprint; v++) {
+					const { ahead } = leanOf(v, 0, jog, sprint);
+					expect(ahead).toBeGreaterThan(last);
+					last = ahead;
+				}
+			});
+
+			it('backing off or going sideways it stays near upright, as fast as it goes', () => {
+				expect(Math.abs(leant('chest', -sprint)) / DEG).toBeLessThan(9);
+				expect(Math.abs(leant('chest', 0, sprint)) / DEG).toBeLessThan(2);
+				expect(leanOf(0, sprint, jog, sprint).right / DEG).toBeCloseTo(8, 0);
+			});
+
+			it('keeps its head level and its gun and launchers on the look, flat out', () => {
+				model.change(1);
+				const barrel = (name: string, x: number) =>
+					Vector3.TransformNormal(
+						new Vector3(x, -0.73, 0.54),
+						node(name).computeWorldMatrix(true).clone().invert()
+					);
+				const right = barrel('lower_arm_R', 0.41);
+				const left = barrel('lower_arm_L', -0.41);
+				model.stand(STANDING);
+				const inv = node('head').computeWorldMatrix(true).clone().invert();
+				const nose = Vector3.TransformNormal(Vector3.Forward(), inv);
+				for (const pitch of [-0.5, 0, 0.5])
+					for (const stride of [0, 0.3, 0.7, 1.2]) {
+						goes(sprint, 0, { stride, pitch, aim: 1, launch: 1 });
+						for (const points of [way('lower_arm_R', right), way('lower_arm_L', left)]) {
+							expect(points.x).toBeCloseTo(0, 1);
+							expect(Math.asin(points.y)).toBeCloseTo(pitch, 1);
+							expect(points.z).toBeGreaterThan(0.8);
+						}
+						expect(Math.asin(way('head', nose).y)).toBeCloseTo(pitch, 1);
+					}
+			});
+
+			it.each([
+				['a jog', jog, 0],
+				['a sprint', sprint, 0],
+				['a sprint sideways', 0, sprint],
+				['a jog backwards', -jog, 0]
+			])('at %s no foot slides, nor goes through the ground', (_, ahead, right) => {
+				const speed = Math.hypot(ahead, right);
+				const pace = speed > jog ? sprintStrideLength! : strideLength;
+				const steps = 400;
+				model.stand(STANDING);
+				const flat = Math.min(at('foot_L').y, at('foot_R').y);
+				const legs = () => Vector3.Distance(at('lower_leg_L'), at('foot_L'));
+				const shin = legs();
+				for (const side of ['L', 'R']) {
+					let still = 0;
+					let slid = 0;
+					let last: Vector3 | null = null;
+					for (let i = 0; i <= steps; i++) {
+						const stride = (2 * i) / steps;
+						goes(ahead, right, { stride });
+						const foot = at(`foot_${side}`);
+						expect(foot.y).toBeGreaterThan(flat - 0.01);
+						expect(box(model.meshes.slice(0, i % 40 ? 0 : 2)).lo.y).toBeGreaterThan(-0.02);
+						expect(legs()).toBeCloseTo(shin, 3);
+						const down = foot.y < flat + 2e-3;
+						// The ground goes by under it.
+						foot.x += ((stride * pace) / speed) * right;
+						foot.z += ((stride * pace) / speed) * ahead;
+						if (last && down) {
+							const by = Vector3.Distance(foot, last);
+							if (by < 2e-3) still++;
+							else slid++;
+						}
+						last = foot;
+					}
+					expect(still / steps, side).toBeGreaterThan(0.12);
+					// The one step as it lands or lifts, no more.
+					expect(slid, side).toBeLessThan(steps * 0.02);
+				}
+			});
 		});
 
 		it('points its gun along the look, up and down', () => {
