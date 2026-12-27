@@ -50,6 +50,8 @@ export const PICKED_VARIANT = 'picked';
 export const INVID_SHOCK_TROOPER_MODEL = 'invid-shock-trooper';
 /** The Invid Enforcer (#3247), skinned: render/city/enforcerModel. */
 export const INVID_ENFORCER_MODEL = 'invid-enforcer';
+/** The rider in Cyclone armour who isn't you (#3248), skinned: render/city/armouredRiderModel. */
+export const ARMOURED_RIDER_MODEL = 'armoured-rider';
 /** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
 export const GALLANT_MODEL = 'gallant';
 /** Lunk's truck, the shop (#3151), loaded by render/city/truckModel on Earth only. */

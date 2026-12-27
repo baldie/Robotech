@@ -1,5 +1,33 @@
 [
 	{
+		"id": "armoured-rider",
+		"variant": "picked",
+		"source": "assets/source/armoured-rider/rider.glb",
+		"sourceHash": "eaec289c65af6ca3",
+		"outputs": [
+			"license.txt",
+			"rider.glb"
+		],
+		"bytes": 793091,
+		"sourceTriangles": 32136,
+		"triangles": 32136,
+		"primitives": 2,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 32500,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "cyclone",
 		"variant": "slice",
 		"source": "assets/source/cyclone/cyclone.glb",

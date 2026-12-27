@@ -825,6 +825,9 @@ Guide" here is
 - **Missiles: two a forearm, four in all.** Worked out from the Reference
   Guide's two twin tubes; <https://www.kent.net/robotech/mecha/ref/battler.shtml>
   also gives four (fan).
+- **In the game,** the other armoured rider (`armoured-rider`, #3248) is taken for
+  a VR-052F: a launcher on each forearm. Its sculpt shows one round mouth an arm,
+  not a twin tube. It stands 1.97 m, as the player's armour does, not 2.5.
 - **Chest missiles (GR-103): probably not on this one.** The Reference Guide
   and <http://zarco-macross.wikidot.com/wiki:veritech-armored-cyclone> say the
   VR-052 has no internal weapons; the kent.net page, a role-playing one, gives

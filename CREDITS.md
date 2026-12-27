@@ -7,9 +7,9 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Four are not. The large Zentraedi warships are
-**CC-BY-NC-SA**: credited, never used commercially, and changed copies shared
-under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
+must be credited. Five are not. The large Zentraedi warships and the second
+rider in Cyclone armour are **CC-BY-NC-SA**: credited, never used commercially,
+and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
 copies shared under the same licence. The Invid Shock Trooper and the Invid
 Enforcer are **MIT**: their copyright line and licence text, both below, travel
 with every copy.
@@ -82,6 +82,21 @@ painted dark.
 foot on Earth (#2911) is a **modified version** of that rider, fitted to the
 game's own skeleton so it can walk, the blue of its helmet painted red and of
 its knees green (`tools/pilot/cvr3.ts`).
+
+### The other rider in Cyclone armour (#3248)
+
+`assets/source/armoured-rider` — CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+> This work is based on "Cyclone Mospeada Robotech cartoon" by DREAMTOYS, from Cults (https://cults3d.com), licensed under CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+The maker's own page is not known. The files here and in the game are a
+**modified version** of that 3D-printing file: turned from one solid figure into
+a game model, taken apart along its plates, the sockets in its tyres filled,
+slimmed down, painted, rigged and made to move. That modified version is shared
+under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
+it says. The NonCommercial term fits this project, which is permanently
+non-commercial (`CONSTITUTION.md` §1). **If the game ever makes money, this model
+comes out, or its maker clears it first.**
 
 ### Invid Scout (#3119)
 
