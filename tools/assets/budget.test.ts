@@ -122,7 +122,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(24_471);
+		expect(size('public/assets/manifest.json')).toBe(25_027);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {

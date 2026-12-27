@@ -1,0 +1,594 @@
+// How an Invid Soldier moves (#3255): each act a pose for a moment in it, worked out from
+// nothing but how far through it is, so it looks the same every time. It is built like a
+// man and polices streets, so it goes like police and not like an animal: upright, square,
+// a footfall to every beat, its head and its one eye doing the looking. Its trouser legs
+// reach the ground and do not bend at the ankle, so a leg tips up on its toe as a stiff
+// boot does. An arm comes up level before it fires: that is all the warning there is.
+//
+// Nothing here knows of a fight. Every number is a guess (Taste.md), not yet seen by David.
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import {
+	add,
+	cross,
+	dot,
+	length,
+	multiply,
+	rotateVector,
+	scale,
+	slerp,
+	sub,
+	type Quat,
+	type Vec3
+} from '../../core/math';
+import { back, carry, turnAbout, unit, type JointAt } from './cycloneRider';
+import {
+	clamp,
+	feetOf,
+	held,
+	mix,
+	pace,
+	smooth,
+	step,
+	type BodyMove,
+	type FootPlace,
+	type Gait
+} from './jointedMoves';
+import { SOLDIER_JOINTS, type SoldierJoint, type SoldierModel } from './soldierModel';
+
+type Side = 'L' | 'R';
+const SIDES = ['L', 'R'] as const;
+
+/** An arm, radians from how it hangs in the file: forward, out from its side, and the elbow bent. */
+export interface ArmPose {
+	readonly swing: number;
+	readonly out: number;
+	readonly bend: number;
+	/** Up, its gun level and straight ahead: 0 .. 1; and thrown back by a shot: 0 .. 1. */
+	readonly aim: number;
+	readonly kick: number;
+}
+export interface SoldierPose {
+	/** Where all of it has gone from where it began: m ahead of it, and radians to its left. */
+	readonly ahead: number;
+	readonly turned: number;
+	readonly body: BodyMove;
+	readonly feet: Readonly<Record<Side, FootPlace>>;
+	readonly arms: Readonly<Record<Side, ArmPose>>;
+	/** The light at the end of each arm: 0 or 1. */
+	readonly flash: Readonly<Record<Side, number>>;
+	/** Its head to its left and down, and its eye on from there (radians). */
+	readonly head: readonly [left: number, down: number];
+	readonly look: number;
+	/** Its eye's light, 0 to 1. */
+	readonly eye: number;
+	/** How far it has fallen: 0 on its feet, 1 on its back. */
+	readonly fallen: number;
+}
+
+/** Each act and how long it lasts (s), in the order the show plays them. */
+export const ACTS = {
+	stand: 6,
+	notice: 2.4,
+	walk: 4.6,
+	fire: 4.8,
+	hit: 1.3,
+	turn: 2.8,
+	run: 2.3,
+	back: 2.8,
+	hurt: 4,
+	down: 1.5,
+	wreck: 3,
+	rise: 2.6
+} as const;
+export type SoldierAct = keyof typeof ACTS;
+export const SOLDIER_ACTS = Object.keys(ACTS) as SoldierAct[];
+
+/** The way its left gun points in the file; tools/assets/blender/invid_soldier.py prints it. */
+export const BARREL: Vec3 = unit({ x: -0.1305, y: -0.5523, z: 0.8234 });
+/** When it fires (s): twice with its right arm, then twice with its left. */
+export const SHOTS: Readonly<Record<Side, readonly number[]>> = { R: [1.15, 1.6], L: [3.15, 3.6] };
+const LIT = 0.12;
+
+/** How it stands, against the file's dead straight legs: down, and its feet out and forward (m). */
+const STANCE = { down: 0.01, out: 0.02, fore: 0.07 } as const;
+/** The front edge of its left foot from its ankle (m): what a leg tips up on. */
+const TOE: Vec3 = { x: 0.02, y: -0.161, z: 0.275 };
+/** The furthest it tips, how far of that to reach a foot left behind, and how far forward a shin leans over a flat foot (radians): past that its hem is in the ground. */
+const TIP = 1.05;
+const TRAIL = 0.5;
+const LEAN = 0.1;
+/** The furthest its body comes down for its feet to reach the ground (m). */
+const DIP = 0.3;
+/** How far short of straight a leg put out ahead stays (m): it comes down on a soft knee. */
+const SOFT = 0.03;
+/** A leg is never pulled straight: near that, a knee snaps. */
+const TAUT = 0.9935;
+/** How far a shot throws an arm back (m). */
+const KICK = 0.035;
+
+const X = { x: 1, y: 0, z: 0 };
+const Y = { x: 0, y: 1, z: 0 };
+const Z = { x: 0, y: 0, z: 1 };
+const NONE: Quat = { x: 0, y: 0, z: 0, w: 1 };
+const flip = (v: Vec3, side: Side): Vec3 => (side === 'L' ? v : { ...v, x: -v.x });
+const babylon = ({ x, y, z, w }: Quat): Quaternion => new Quaternion(x, y, z, w);
+const between = (a: Vec3, b: Vec3): Quat => {
+	const c = cross(a, b);
+	return length(c) < 1e-6 ? NONE : carry(a, unit(c), b, unit(c));
+};
+
+// ---- the acts ----
+const EASY: ArmPose = { swing: 0.05, out: 0.09, bend: 0.2, aim: 0, kick: 0 };
+const LIMP: ArmPose = { swing: -0.22, out: 0.24, bend: -0.25, aim: 0, kick: 0 };
+/** Flat on its back, its arms fallen open. */
+const FLUNG: ArmPose = { swing: -0.45, out: 0.55, bend: -0.5, aim: 0, kick: 0 };
+const armMix = (a: ArmPose, b: ArmPose, k: number): ArmPose => ({
+	swing: mix(a.swing, b.swing, k),
+	out: mix(a.out, b.out, k),
+	bend: mix(a.bend, b.bend, k),
+	aim: mix(a.aim, b.aim, k),
+	kick: mix(a.kick, b.kick, k)
+});
+
+const POSE: SoldierPose = {
+	ahead: 0,
+	turned: 0,
+	body: {},
+	feet: { L: {}, R: {} },
+	arms: { L: EASY, R: EASY },
+	flash: { L: 0, R: 0 },
+	head: [0, 0],
+	look: 0,
+	eye: 0.85,
+	fallen: 0
+};
+
+/** How far it walks out and runs back (m). */
+export const FAR = 3.6;
+const PIVOT = { steps: 6, air: 0.8, high: 0.07 } as const;
+const GAITS = {
+	walk: {
+		go: (k: number) => ({ ahead: FAR * pace(k, 0.22), turned: 0 }),
+		steps: 9,
+		air: 0.8,
+		high: 0.08
+	},
+	turn: { go: (k: number) => ({ ahead: FAR, turned: Math.PI * pace(k, 0.12) }), ...PIVOT },
+	run: {
+		go: (k: number) => ({ ahead: FAR * (1 - pace(k, 0.32)), turned: Math.PI }),
+		steps: 8,
+		air: 0.95,
+		high: 0.12
+	},
+	back: { go: (k: number) => ({ ahead: 0, turned: Math.PI * (1 + pace(k, 0.12)) }), ...PIVOT }
+} satisfies Partial<Record<SoldierAct, Gait>>;
+/** What each way of going does with the rest of it: arms swung, leant forward, up and down (m), side to side (m). */
+const CARRIES = {
+	walk: { arms: 0.13, lean: 0.015, bob: 0, sway: 0.02, sunk: 0, bend: 0 },
+	run: { arms: 0.2, lean: 0.13, bob: 0.012, sway: 0.015, sunk: 0.025, bend: 0.4 },
+	turn: { arms: 0, lean: 0, bob: 0, sway: 0.02, sunk: 0, bend: 0 },
+	back: { arms: 0, lean: 0, bob: 0, sway: 0.02, sunk: 0, bend: 0 }
+} as const;
+
+function going(act: keyof typeof GAITS, k: number): SoldierPose {
+	const gait: Gait = GAITS[act];
+	const how = CARRIES[act];
+	const { ahead, turned } = gait.go(k);
+	const under = Math.min(step(k, 0, 0.13), 1 - step(k, 0.87, 1));
+	// One beat a footfall, its left first.
+	const beat = k * (gait.steps + 1);
+	const sway = Math.sin((beat - 0.5) * Math.PI) * under;
+	const bob = Math.cos((beat - 0.5) * 2 * Math.PI) * under;
+	const arm = (side: 1 | -1): ArmPose => ({
+		...EASY,
+		// Its right arm goes with its left foot.
+		swing: EASY.swing + side * how.arms * sway,
+		out: EASY.out + (how.arms > 0 ? 0.09 * under : 0),
+		bend: EASY.bend + how.bend * under
+	});
+	const pivots = act === 'turn' || act === 'back';
+	return {
+		...POSE,
+		ahead,
+		turned,
+		body: {
+			up: -how.sunk * under - how.bob * bob,
+			side: -how.sway * sway,
+			pitch: how.lean * under
+		},
+		feet: feetOf(gait, k),
+		arms: { L: arm(1), R: arm(-1) },
+		// It looks the way it is going before the rest of it comes round.
+		head: [pivots ? 0.3 * held(k, 0, 0.92, 0.25) : 0, 0],
+		look: pivots ? 0.4 * held(k, 0, 0.92, 0.25) : 0,
+		eye: act === 'run' ? mix(0.85, 1, under) : 0.85
+	};
+}
+
+/** Badly hurt: sunk to its left, that arm dead, its eye failing. `s`: seconds into it; `far`: how much of it. */
+function hurtAt(s: number, far: number): SoldierPose {
+	const heave = Math.sin((s / 2) * 2 * Math.PI) * far;
+	const fails = Math.sin(s * 27) * Math.sin(s * 11) > 0.3 ? 0.65 : 0;
+	return {
+		...POSE,
+		body: {
+			up: (-0.075 + 0.01 * heave) * far,
+			side: 0.05 * far,
+			ahead: 0.03 * far,
+			pitch: (0.2 - 0.02 * heave) * far,
+			roll: -0.07 * far
+		},
+		arms: {
+			L: armMix(EASY, LIMP, far),
+			R: { ...EASY, swing: EASY.swing + 0.12 * far, bend: EASY.bend + 0.15 * far }
+		},
+		head: [0.08 * far, (0.14 + 0.05 * heave) * far],
+		eye: mix(0.85, 0.6, far) * (1 - fails * far)
+	};
+}
+
+/** Hurt, and let fall by `fall` (1 is flat on its back). */
+function fallenAt(fall: number): SoldierPose {
+	const from = hurtAt(ACTS.hurt, 1);
+	return {
+		...from,
+		arms: { L: armMix(from.arms.L, FLUNG, fall), R: armMix(from.arms.R, FLUNG, fall) },
+		head: [mix(from.head[0], 0.25, fall), mix(from.head[1], 0.05, fall)],
+		eye: from.eye * (1 - clamp(fall * 1.3)),
+		fallen: fall
+	};
+}
+
+/** `act`, `k` (0 to 1) of the way through; every one starts as the last one ends. */
+export function poseAt(act: SoldierAct, k: number): SoldierPose {
+	const s = k * ACTS[act];
+	switch (act) {
+		case 'stand': {
+			// Dead still but for its eye, which goes from side to side, its head a little after it.
+			const ends = held(k, 0, 1, 0.12);
+			const sweep = (late: number) => Math.sin((2 * k - late) * 2 * Math.PI) * ends;
+			return {
+				...POSE,
+				body: { up: 0.003 * Math.sin((s / 3) * 2 * Math.PI) * ends },
+				look: 0.7 * sweep(0),
+				head: [0.22 * sweep(0.07), 0]
+			};
+		}
+		case 'notice': {
+			// Its eye goes there at once, then its head, then its shoulders square up to it.
+			const eye = held(k, 0.05, 0.98, 0.09);
+			const head = held(k, 0.12, 0.98, 0.12);
+			const chest = held(k, 0.24, 0.98, 0.16);
+			return {
+				...POSE,
+				body: { yaw: 0.22 * chest, up: -0.012 * chest },
+				look: 0.75 * eye - 0.45 * chest,
+				head: [0.36 * head - 0.08 * chest, 0],
+				arms: {
+					L: { ...EASY, bend: EASY.bend + 0.12 * chest },
+					R: { ...EASY, bend: EASY.bend + 0.2 * chest, swing: EASY.swing + 0.1 * chest }
+				},
+				eye: mix(0.85, 1, eye)
+			};
+		}
+		case 'walk':
+		case 'turn':
+		case 'run':
+		case 'back':
+			return going(act, k);
+		case 'fire': {
+			const thrown = (at: number) => (s < at ? 0 : Math.max(0, 1 - (s - at) / 0.38) ** 2);
+			const kick = (side: Side) => Math.max(...SHOTS[side].map(thrown));
+			const lit = (side: Side) => (SHOTS[side].some((at) => s >= at && s <= at + LIT) ? 1 : 0);
+			// Up in half a second, held level for as long again before the first shot.
+			const aim: Record<Side, number> = {
+				R: held(s, 0.1, 2.6, 0.55),
+				L: held(s, 2.1, 4.7, 0.55)
+			};
+			const up = Math.max(aim.L, aim.R);
+			const kicked = kick('L') - kick('R');
+			return {
+				...POSE,
+				ahead: FAR,
+				body: {
+					up: -0.015 * up,
+					// Its shoulder behind the arm that is up.
+					yaw: 0.08 * (aim.R - aim.L) + 0.03 * kicked,
+					pitch: -0.012 * Math.abs(kicked)
+				},
+				arms: {
+					L: { ...EASY, aim: aim.L, kick: kick('L') },
+					R: { ...EASY, aim: aim.R, kick: kick('R') }
+				},
+				flash: { L: lit('L'), R: lit('R') },
+				eye: mix(0.85, 1, up)
+			};
+		}
+		case 'hit': {
+			// Back in a twentieth of a second, and slowly up again.
+			const struck = step(k, 0, 0.07) * (1 - step(k, 0.09, 1));
+			return {
+				...POSE,
+				ahead: FAR,
+				body: {
+					ahead: -0.05 * struck,
+					up: -0.03 * struck,
+					pitch: -0.15 * struck,
+					yaw: 0.16 * struck,
+					roll: 0.04 * struck
+				},
+				arms: {
+					L: { ...EASY, out: EASY.out + 0.22 * struck, swing: EASY.swing - 0.1 * struck },
+					R: { ...EASY, out: EASY.out + 0.15 * struck, swing: EASY.swing + 0.2 * struck }
+				},
+				head: [-0.2 * struck, -0.03 * struck],
+				eye: 0.85 - 0.5 * struck
+			};
+		}
+		case 'hurt':
+			return hurtAt(s, step(k, 0, 0.18));
+		case 'down':
+			// It hangs a moment, then goes over backwards, stiff as a post.
+			return fallenAt(clamp((k - 0.1) / 0.78) ** 2.4);
+		case 'wreck':
+			return fallenAt(1);
+		case 'rise':
+			return k < 0.75 ? fallenAt(1 - smooth(k / 0.75)) : hurtAt(ACTS.hurt, 1 - step(k, 0.75, 1));
+	}
+}
+
+// ---- its limbs ----
+interface Leg {
+	readonly hip: Vec3;
+	readonly thigh: Vec3;
+	readonly shin: Vec3;
+	/** Where its ankle stands, in the model's frame. */
+	readonly ankle: Vec3;
+}
+export interface SoldierRig {
+	readonly legs: Readonly<Record<Side, Leg>>;
+	/** What of it could touch the ground, as each joint has it. */
+	readonly touch: readonly { readonly node: TransformNode; readonly points: readonly Vector3[] }[];
+	/** The back edge of each foot. */
+	readonly heels: readonly { readonly node: TransformNode; readonly point: Vector3 }[];
+}
+
+/** What `strike` needs of a model, read off it as it stands in its file. */
+export function createSoldierRig(model: SoldierModel): SoldierRig {
+	const at = (j: SoldierJoint): Vec3 => {
+		const { x, y, z } = model.stands(j).at;
+		return { x, y, z };
+	};
+	const leg = (side: Side): Leg => {
+		const [hip, knee, ankle] = [at(`Thigh.${side}`), at(`Shin.${side}`), at(`Foot.${side}`)];
+		return {
+			hip: sub(hip, at('Body')),
+			thigh: sub(knee, hip),
+			shin: sub(ankle, knee),
+			ankle: add(ankle, flip({ x: STANCE.out, y: 0, z: STANCE.fore }, side))
+		};
+	};
+	const nodes = new Map(model.root.getChildTransformNodes(false).map((n) => [n.name, n]));
+	/** The corners of a joint that stick out furthest, as it has them. */
+	const ends = (joint: SoldierJoint) => {
+		const corners = model.corners(joint);
+		const from = model.stands(joint).at;
+		const out = new Set(
+			WAYS.map((way) =>
+				corners.reduce((a, b) => (Vector3.Dot(b, way) > Vector3.Dot(a, way) ? b : a))
+			)
+		);
+		return [...out].map((p) => p.subtract(from));
+	};
+	return {
+		legs: { L: leg('L'), R: leg('R') },
+		touch: SOLDIER_JOINTS.map((j) => ({ node: nodes.get(j)!, points: ends(j) })),
+		heels: SIDES.map((side) => {
+			const joint = `Foot.${side}` as const;
+			const point = ends(joint).reduce((a, b) => (b.z - b.y * 0.01 < a.z - a.y * 0.01 ? b : a));
+			return { node: nodes.get(joint)!, point };
+		})
+	};
+}
+/** Ways to look for the corners that stick out furthest. */
+const WAYS = Array.from({ length: 90 }, (_, n) => {
+	const y = 1 - (2 * (n + 0.5)) / 90;
+	const [r, a] = [Math.sqrt(1 - y * y), n * 2.399963];
+	return new Vector3(r * Math.cos(a), y, r * Math.sin(a));
+});
+
+/** A leg from a body held `body` to an ankle held `foot`: each joint's turn in the one over it, and how far short it falls (m). */
+function reach(side: Side, leg: Leg, body: JointAt, foot: JointAt) {
+	const from = add(body.at, rotateVector(body.turn, leg.hip));
+	const [la, lb] = [length(leg.thigh), length(leg.shin)];
+	const most = (la + lb) * TAUT;
+	const toe = rotateVector(foot.turn, flip(TOE, side));
+	const edge = rotateVector(foot.turn, X);
+	const solve = (by: number) => {
+		const turn = turnAbout(edge, by);
+		const ankle = {
+			at: add(foot.at, sub(toe, rotateVector(turn, toe))),
+			turn: multiply(turn, foot.turn)
+		};
+		const line = sub(ankle.at, from);
+		const span = Math.min(length(line), most);
+		const way = unit(line);
+		// The knee goes the way the body faces, and a little out over the foot.
+		const front = rotateVector(body.turn, flip({ x: 0.2, y: 0, z: 1 }, side));
+		const pole = unit(sub(front, scale(way, dot(front, way))));
+		const along = (la * la - lb * lb + span * span) / (2 * span);
+		const knee = add(
+			scale(way, along),
+			scale(pole, Math.sqrt(Math.max(0, la * la - along * along)))
+		);
+		// The knee's pin, square to the leg's plane, stays the pin.
+		const pin = unit(cross(way, pole));
+		const turned = (bone: Vec3, now: Vec3): Quat => {
+			const own = unit(bone);
+			const across = unit(sub(X, scale(own, dot(X, own))));
+			const to = unit(now);
+			const pinned = scale(pin, Math.sign(dot(pin, rotateVector(body.turn, X))) || 1);
+			return carry(own, across, to, unit(sub(pinned, scale(to, dot(pinned, to)))));
+		};
+		const upper = turned(leg.thigh, knee);
+		const lower = turned(leg.shin, sub(scale(way, span), knee));
+		const up = rotateVector(multiply(back(ankle.turn), lower), Y);
+		return {
+			ankle,
+			upper,
+			lower,
+			short: Math.max(0, length(line) - most),
+			lean: Math.atan2(up.z, up.y)
+		};
+	};
+	/** The least tip between two that will do, or the most if none does. */
+	const least = (from_: number, to: number, will: (at: ReturnType<typeof solve>) => boolean) => {
+		if (will(solve(from_))) return from_;
+		let [low, high] = [from_, to];
+		for (let n = 0; n < 14; n++) {
+			const mid = (low + high) / 2;
+			if (will(solve(mid))) high = mid;
+			else low = mid;
+		}
+		return high;
+	};
+	// Flat if it can be. One left behind tips up on its toe until the leg reaches; and any
+	// tips until its shin's hem clears the ground.
+	const behind = dot(sub(from, foot.at), rotateVector(body.turn, Z));
+	const trails = TRAIL * smooth(behind / 0.2);
+	const reaches = least(0, trails, ({ short }) => short === 0);
+	const { ankle, upper, lower, short } = solve(least(reaches, TIP, ({ lean }) => lean <= LEAN));
+	return {
+		upper: multiply(back(body.turn), upper),
+		lower: multiply(back(upper), lower),
+		foot: multiply(back(lower), ankle.turn),
+		short,
+		/** How much more the body must come down for its knee to be soft (m). */
+		stiff: length(sub(ankle.at, from)) - most + SOFT * smooth(-behind / 0.3)
+	};
+}
+
+const stand = (side: Side, { legs }: SoldierRig, body: JointAt, place: FootPlace) => {
+	const facing = turnAbout(Y, place.yaw ?? 0);
+	return reach(side, legs[side], body, {
+		at: add(rotateVector(facing, legs[side].ankle), {
+			x: place.x ?? 0,
+			y: place.up ?? 0,
+			z: place.z ?? 0
+		}),
+		turn: multiply(facing, turnAbout(X, place.hang ?? 0))
+	});
+};
+const bodyOf = (model: SoldierModel, move: BodyMove): JointAt => {
+	const { x, y, z } = model.stands('Body').at;
+	const { side = 0, up = 0, ahead = 0, pitch = 0, yaw = 0, roll = 0 } = move;
+	const turn = Quaternion.RotationYawPitchRoll(yaw, pitch, roll);
+	return {
+		at: { x: x + side, y: y + up - STANCE.down, z: z + ahead },
+		turn: { x: turn.x, y: turn.y, z: turn.z, w: turn.w }
+	};
+};
+/** `pose`'s body, let down just as far as both legs need to reach their feet: over each planted foot it rises, between two it sinks. */
+function within(model: SoldierModel, { body, feet }: SoldierPose, rig: SoldierRig): BodyMove {
+	const at = (dip: number): BodyMove => ({ ...body, up: (body.up ?? 0) - dip });
+	const both = (dip: number) => {
+		const now = bodyOf(model, at(dip));
+		return SIDES.every((side) => stand(side, rig, now, feet[side]).stiff <= 1e-6);
+	};
+	if (both(0)) return body;
+	let [short, far] = [0, DIP];
+	for (let n = 0; n < 12; n++) {
+		const dip = (short + far) / 2;
+		if (both(dip)) far = dip;
+		else short = dip;
+	}
+	return at(far);
+}
+
+/** With its gun level: the upper arm forward and out, and the forearm on from it. */
+const AIMED = { swing: 0.75, out: 0.12 } as const;
+const upperArm = (side: Side, swing: number, out: number) =>
+	multiply(turnAbout(Z, side === 'L' ? out : -out), turnAbout(X, -swing));
+
+/** Puts `model` as `pose` has it, its place on the ground (`ahead`, `turned`) the caller's; says how far short a foot fell of its mark (m), which should be nothing. */
+export function strike(model: SoldierModel, asked: SoldierPose, rig: SoldierRig): number {
+	const pose = { ...asked, body: within(model, asked, rig) };
+	const hold = ({ side = 0, up = 0, ahead = 0, pitch = 0, yaw = 0, roll = 0 }: BodyMove) => {
+		model.shift(side, up - STANCE.down, ahead);
+		model.turn('Body', pitch, yaw, roll);
+	};
+	hold(pose.body);
+	const body = bodyOf(model, pose.body);
+	model.set('Head', babylon(multiply(turnAbout(Y, pose.head[0]), turnAbout(X, pose.head[1]))));
+	model.set('Eye', babylon(turnAbout(Y, pose.look)));
+	model.glow('eye', pose.eye);
+	let short = 0;
+	for (const side of SIDES) {
+		const { swing, out, bend, aim, kick } = pose.arms[side];
+		const barrel = flip(BARREL, side);
+		const upper = slerp(upperArm(side, swing, out), upperArm(side, AIMED.swing, AIMED.out), aim);
+		const level = multiply(back(upperArm(side, AIMED.swing, AIMED.out)), between(barrel, Z));
+		const fore = slerp(turnAbout(X, -bend), level, aim);
+		model.set(`Arm.${side}`, babylon(upper));
+		model.set(`Fore.${side}`, babylon(fore));
+		const thrown = rotateVector(fore, scale(barrel, -KICK * kick));
+		model.slide(`Fore.${side}`, new Vector3(thrown.x, thrown.y, thrown.z));
+		model.glow(`flash${side}`, pose.flash[side]);
+
+		const foot = stand(side, rig, body, pose.feet[side]);
+		short = Math.max(short, foot.short);
+		model.set(`Thigh.${side}`, babylon(foot.upper));
+		model.set(`Shin.${side}`, babylon(foot.lower));
+		model.set(`Foot.${side}`, babylon(foot.foot));
+	}
+	if (pose.fallen > 0) topple(model, pose.fallen, pose.body, rig, hold);
+	return short;
+}
+
+/** Flat on its back it lies on its pack and its heels, so its head end is a little up. */
+const LIES: BodyMove = { pitch: -1.5, roll: 0.05 };
+const LEG = ['Thigh', 'Shin', 'Foot'] as const;
+/** Over backwards about its heels, which stay where they stood, its lowest part always on the ground. */
+function topple(
+	model: SoldierModel,
+	fall: number,
+	stood: BodyMove,
+	{ touch, heels }: SoldierRig,
+	hold: (body: BodyMove) => void
+): void {
+	const settle = () => {
+		for (const { node } of touch) node.computeWorldMatrix(true);
+	};
+	const spot = new Vector3();
+	const up = model.root.getWorldMatrix().clone().invert();
+	const from = (node: TransformNode, point: Vector3) =>
+		Vector3.TransformCoordinatesToRef(
+			Vector3.TransformCoordinatesToRef(point, node.getWorldMatrix(), spot),
+			up,
+			spot
+		);
+	const back_ = () => heels.reduce((sum, h) => sum + from(h.node, h.point).z, 0) / heels.length;
+	settle();
+	const stands = back_();
+	// Its legs go stiff first, a little apart.
+	const stiff = smooth(clamp(fall * 3));
+	for (const side of SIDES)
+		for (const n of LEG) {
+			const joint = `${n}.${side}` as const;
+			const splay = n === 'Thigh' ? babylon(turnAbout(Z, side === 'L' ? 0.07 : -0.03)) : null;
+			model.set(joint, Quaternion.Slerp(model.joint(joint), splay ?? Quaternion.Identity(), stiff));
+		}
+	const over: BodyMove = {
+		side: stood.side ?? 0,
+		pitch: mix(stood.pitch ?? 0, LIES.pitch!, fall),
+		roll: mix(stood.roll ?? 0, LIES.roll!, fall)
+	};
+	hold(over);
+	settle();
+	const ahead = stands - back_();
+	let low = Infinity;
+	for (const { node, points } of touch)
+		for (const point of points) low = Math.min(low, from(node, point).y);
+	hold({ ...over, ahead, up: -low });
+}
