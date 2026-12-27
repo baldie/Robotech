@@ -5,7 +5,8 @@
  * jolt it. A wall between the shoulder and the eye pulls it in; a door's
  * leaf, closed to the camera only, keeps it on the pilot's side of a doorway
  * so the pilot is never behind a facade. A doorway between two rooms is closed
- * to it the same way (#3288), but eases it in when the pilot walks through.
+ * to it the same way (#3288), but eases it in, and out again (#3305), when the
+ * pilot walks through.
  *
  * Engine-free. The numbers are taste guesses (pacing, ship-and-log).
  */
@@ -28,7 +29,7 @@ export const SHOULDER = {
 	stepLag: 0.12,
 	/** The eye keeps this far (m) off a wall. */
 	clear: 0.2,
-	/** Seconds the eye takes to come through a doorway after the pilot (#3288). A guess, not yet seen by David. */
+	/** Seconds the eye takes to come through a doorway after the pilot (#3288), or back out past one (#3305). A guess, not yet seen by David. */
 	doorLag: 0.08,
 	/** ...and this far over the ground under the feet, looking up (#397). */
 	floorClear: 0.4
@@ -76,11 +77,25 @@ export function boomClear(from: Vec3, to: Vec3, boxes: readonly Box[], pad: numb
 	return t;
 }
 
+/** Whether `p` is inside one of the boxes grown by the pad: the ones `boomClear` leaves out. */
+function within(p: Vec3, boxes: readonly Box[], pad: number): boolean {
+	return boxes.some((b) => {
+		const q = b.orientation;
+		const o = rotateVector(
+			{ x: -q.x, y: -q.y, z: -q.z, w: q.w },
+			{ x: p.x - b.center.x, y: p.y - b.center.y, z: p.z - b.center.z }
+		);
+		return (['x', 'y', 'z'] as const).every((a) => Math.abs(o[a]) <= b.half[a] + pad);
+	});
+}
+
 export interface FootView extends ChaseView {
 	/** The feet's height as the eye follows it, eased over steps. */
 	readonly floor: number;
 	/** How much of the boom is out, 0..1 (#3288): what a doorway the pilot walked through eases in from. */
 	readonly reach?: number;
+	/** How far a doorway lets the boom out, 0..1 (#3305): what it eases out from once the doorway lets go. */
+	readonly door?: number;
 	/** The boom's root, the head (#1152): the hold's clip brings the eye in from here, never from the aim point. */
 	pivot: Vec3;
 }
@@ -124,7 +139,12 @@ export function footCamera(
 	// through is still out behind them, and follows over a moment rather than jumping.
 	const door = boomClear(from, want, doorways, SHOULDER.clear);
 	const out = previous?.reach ?? door;
-	const t = Math.min(wall, door < out ? approach(out, door, dtMs, SHOULDER.doorLag) : door);
+	// A pilot backing through one is let go of all at once, by the doorway as the head comes to
+	// it and by the wall beside it from inside (#3305): the boom then follows out over the same
+	// moment. Never past `door`, so never into the next room.
+	const held = within(from, doorways, SHOULDER.clear) ? out : (previous?.door ?? door);
+	const doorOut = approach(door < out ? out : Math.min(door, held), door, dtMs, SHOULDER.doorLag);
+	const t = Math.min(wall, doorOut);
 	const eye = {
 		x: from.x + (want.x - from.x) * t,
 		// Looking steeply up (#397), the boom swings under the shoulder: never into the ground.
@@ -144,6 +164,7 @@ export function footCamera(
 		// The boom's root, the head: always the pilot's side of a wall (#1152).
 		pivot: from,
 		reach: t,
+		door: doorOut,
 		floor
 	};
 }

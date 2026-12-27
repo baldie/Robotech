@@ -458,7 +458,8 @@ export interface AlertStep {
 /**
  * One fixed step of its awareness, from where it is and faces. `heeds`: the
  * world's sounds it comes to look at (#1150, guide/worldNoise); absent or
- * null, it hears only the player.
+ * null, it hears only the player. `look` is what its eyes make of the player
+ * instead of `glimpse`, for one that sees by something else (#3237).
  */
 export function stepAlert(
 	alert: Alert,
@@ -468,13 +469,14 @@ export function stepAlert(
 	quarry: Seen,
 	dtMs: number,
 	t: AlertTuning = ALERT,
-	heeds: readonly WorldSound[] | null = null
+	heeds: readonly WorldSound[] | null = null,
+	look: () => ReturnType<typeof glimpse> = () => glimpse(w, eye, orientation, quarry, t)
 ): AlertStep {
 	let { lookMs, sees: seeing } = alert;
 	let glass = !!alert.glass;
 	lookMs -= dtMs;
 	if (lookMs <= 0) {
-		const got = glimpse(w, eye, orientation, quarry, t);
+		const got = look();
 		seeing = got !== null;
 		glass = got === 'glass';
 		lookMs += t.lookMs;

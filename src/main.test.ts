@@ -84,6 +84,12 @@ describe('the launch intro (beats 1-3)', () => {
 		expect(source).toContain('startMusic(music, soundMute, { onLaunch: intro, ');
 	});
 
+	it('takes down a title the page left up, before anything loads or can fail (#3302)', () => {
+		const cleared = source.indexOf('if (!intro) clearLeftoverTitle(document);');
+		expect(cleared).toBeGreaterThan(source.indexOf('const intro = introEnabled(search);'));
+		expect(cleared).toBeLessThan(source.indexOf('new Engine('));
+	});
+
 	it('restarts from the deck on instant replay', () => {
 		const reset = source.slice(source.indexOf('function reset('));
 		expect(reset.slice(0, reset.indexOf('\n}'))).toContain('run = begin(replayStart(back));');

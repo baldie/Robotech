@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIntro, defaultIntroTuning, stepIntro } from '../core/intro/launch';
-import { createIntroOverlay, launchPrompt } from './intro';
+import { clearLeftoverTitle, createIntroOverlay, launchPrompt } from './intro';
 
 describe('launchPrompt', () => {
 	it('tells a mouse player they can click or press Space', () => {
@@ -66,6 +66,33 @@ function stubIntroDom() {
 			keys.forEach((l) => l({ code: 'Space', repeat: false, target: null, preventDefault() {} }))
 	};
 }
+
+describe('a title the page left up on a run that has none (#3302)', () => {
+	/** index.html as it is when its first-paint script did not clear the title. */
+	function leftover() {
+		const attrs = new Set(['data-intro']);
+		let title: { remove: () => void } | null = { remove: () => (title = null) };
+		const page = {
+			body: { removeAttribute: (name: string) => attrs.delete(name) },
+			querySelector: (sel: string) => (sel === '#intro' ? title : null)
+		} as unknown as Document;
+		return { page, attrs, up: () => title !== null };
+	}
+
+	it('takes the title away, and the phase that hides the HUD with it', () => {
+		const { page, attrs, up } = leftover();
+		clearLeftoverTitle(page);
+		expect(up()).toBe(false);
+		expect(attrs.has('data-intro')).toBe(false);
+	});
+
+	it('does nothing where the page had cleared it already', () => {
+		const { page, up } = leftover();
+		clearLeftoverTitle(page);
+		expect(() => clearLeftoverTitle(page)).not.toThrow();
+		expect(up()).toBe(false);
+	});
+});
 
 describe('IntroOverlay launch and dismiss (#2213)', () => {
 	afterEach(() => vi.unstubAllGlobals());

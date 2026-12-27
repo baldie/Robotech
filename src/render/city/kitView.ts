@@ -51,7 +51,7 @@ import { casting, noShadow, type ShadowOptOut } from '../shadowPolicy';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
 import { drawnPositions, placementMatrix } from './kitFrame';
-import { DAYLIGHT_DEFINE, DAYLIGHT_SAMPLERS, DAYLIGHT_UNIFORMS, type DayMap } from './daylightView';
+import type { DayMap } from './daylightView';
 import type { CityLook } from './looks';
 import { propFragment, propVertex } from './propShader';
 import { rigOf } from './shadowRig';
@@ -385,7 +385,7 @@ export function propMaterial(
 				// City lights (#2443): a street lamp's head burns warm.
 				...(warmLamp ? ['#define WARM_LAMP'] : []),
 				// An abandoned house's daylight (#2892).
-				...(day ? [DAYLIGHT_DEFINE] : []),
+				...(day?.defines ?? []),
 				// Cars left for years (#2893): only a set that has one.
 				...(rust ? ['#define RUST'] : [])
 			],
@@ -402,13 +402,9 @@ export function propMaterial(
 				'bands',
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
 				...cover.uniforms,
-				...(day ? DAYLIGHT_UNIFORMS : [])
+				...(day?.uniforms ?? [])
 			],
-			samplers: [
-				'map',
-				...(mode === 'full' ? SHADOW_SAMPLERS : []),
-				...(day ? DAYLIGHT_SAMPLERS : [])
-			],
+			samplers: ['map', ...(mode === 'full' ? SHADOW_SAMPLERS : []), ...(day?.samplers ?? [])],
 			needAlphaBlending: glass
 		}
 	);

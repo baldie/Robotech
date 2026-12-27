@@ -125,6 +125,7 @@ import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { pickShotFlower } from './core/earth/flowers';
+import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
@@ -624,7 +625,7 @@ import { carriedCar, shownThrow, stoodAt, throwReach } from './core/guardian/car
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
-import { createIntroOverlay, NO_WEBGL } from './ui/intro';
+import { clearLeftoverTitle, createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
 	browserStore,
 	effectivePrefs,
@@ -848,6 +849,8 @@ const input = createFlightInput(canvas, {
 // intro, no mission, the city's own collision.
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(search);
+// The page clears its own title for these; one it missed would hide the world for good (#3302).
+if (!intro) clearLeftoverTitle(document);
 // Guardian's footsteps (#310) are fetched only where Guardian is.
 // A late alarm is timed on the run's clock (#570): `run` is made below, before any alarm.
 // Nor is the battle heard over Earth (#2889): the ambience is the fight outside the ship.
@@ -2080,6 +2083,9 @@ function chaseStages(): StartStage[] {
 		// `?shotflower=N:ripe|torn|bare|growing` (#3227, capture only; `sim`): before Flower of Life N, as it stands then.
 		const flower = pickShotFlower(search);
 		if (flower) lost.push(flower);
+		// `?shotpeek=<house>:<side>` (#3237, capture only; `sim`): a Scout just come to look in there.
+		const peek = pickShotPeek(search);
+		if (peek) lost.push(peek);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -6606,6 +6612,13 @@ engine.runRenderLoop(() => {
 		scoutView?.frame(run.scouts ?? [], alpha, fxClock);
 		// Dust trails (#3238, Experimental): behind the Cyclone where it is drawn, and the Invid.
 		cityHere()?.dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow);
+		// The light one peeks in with (#3237), on the walls of the house the pilot is in.
+		cityHere()?.searchLight?.frame(
+			run.scouts ?? [],
+			rules.scouts?.world,
+			footStage?.building ?? -1,
+			alpha
+		);
 		openingWire?.frame(run, alpha);
 		mineFrame(seen?.eye ?? view.eye);
 		cellFrame(seen?.eye ?? view.eye, alpha);
