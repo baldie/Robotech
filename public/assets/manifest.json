@@ -318,12 +318,12 @@
 		"id": "invid-soldier",
 		"variant": "picked",
 		"source": "assets/source/invid-soldier/soldier.glb",
-		"sourceHash": "a2505086572c1b9d",
+		"sourceHash": "86b450f699591aac",
 		"outputs": [
 			"license.txt",
 			"soldier.glb"
 		],
-		"bytes": 187627,
+		"bytes": 205707,
 		"sourceTriangles": 9264,
 		"triangles": 9264,
 		"primitives": 4,

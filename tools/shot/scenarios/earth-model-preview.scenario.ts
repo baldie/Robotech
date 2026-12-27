@@ -72,8 +72,8 @@ export default {
 	'preview-soldier-size': show(
 		'soldier',
 		'The pilot and the Invid Soldier side by side, for size (#3255)',
-		'&previewat=stand,0&previewon=3.2,1.9',
-		{ camera: 'pilot,5,75,-4' }
+		'&previewat=stand,0&previewon=0,2',
+		{ camera: 'pilot,5,90,-4' }
 	),
 	'preview-rider': show(
 		'rider',

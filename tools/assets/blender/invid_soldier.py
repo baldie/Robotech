@@ -3,7 +3,7 @@
 # to one GLB the asset pipeline bakes (tools/assets/config.ts). The Enforcer of that name
 # in the game is another machine (enforcer.py): this is the man-shaped one.
 #
-# Run with Blender 5.3 (assets/private.md), about a minute:
+# Run with Blender 5.3 (assets/private.md), about a minute and a half:
 #   blender --background --disable-autoexec --factory-startup \
 #     --python tools/assets/blender/invid_soldier.py -- <the STL> <out dir> [draft]
 #
@@ -38,7 +38,7 @@ SHEET = 512 if DRAFT else 1024
 U = 100
 
 # ---- paint: sRGB ----
-GREEN, DEEP, PALE, MINT = (26, 92, 60), (16, 58, 42), (150, 216, 220), (112, 206, 178)
+GREEN, DEEP, PALE, MINT = (38, 124, 80), (22, 78, 56), (150, 216, 220), (112, 206, 178)
 INK, HOLLOW, STEEL, LILAC = (14, 20, 24), (20, 30, 30), (104, 138, 140), (124, 118, 150)
 RED, BAND, SPARK, FLASH = (232, 44, 26), (214, 40, 26), (255, 196, 150), (255, 246, 214)
 
