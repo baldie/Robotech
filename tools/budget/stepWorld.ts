@@ -153,6 +153,10 @@ function measureHeap(): number {
 	return room.world.clock > 0 ? Math.max(0, after - before) : 0;
 }
 
+export function measureWaves(_players: number, _ticks: number): { ms: number; foes: number } {
+	return { ms: 0, foes: 0 };
+}
+
 /** The median of `runs` runs' medians, for 1 player and for 8: the stopwatch's noise, mostly gone. */
 export function measure(runs = 5, ticks = 400): Omit<WorldBudget, 'note'> {
 	const rules = cityRules();
