@@ -1082,14 +1082,28 @@ const PROP_CLEAR: Partial<Record<string, number>> = {
 	planter: 3.4
 };
 
+/** How far out from its wall a back door's ground is clear (m): two strides. */
+const BACK_REACH = 2.4;
+/**
+ * The same where every gap round a building is narrower (#3315): the city's
+ * narrowest gap between lots is 2 m (layout `split`), room for a pilot to walk.
+ */
+const NARROW_REACH = 1.9;
+
 /**
  * Is the ground outside a doorway walkable (#1065)? Each point a step, a
- * stride and two strides out, across the doorway and a hand past each side:
+ * stride and `reach` out, across the doorway and a hand past each side:
  * inside the locale's ground, off the hull, on ground level with the building's own,
  * not in another building (nor a part of its own), a ramp or the tram's
  * stairs, and clear of the cars, trees and planters laid there.
  */
-export function outsideClear(layout: CityLayout, id: number, f: Facet, span: Span): boolean {
+export function outsideClear(
+	layout: CityLayout,
+	id: number,
+	f: Facet,
+	span: Span,
+	reach = BACK_REACH
+): boolean {
 	// A pre-built building's parts stand on its seat (#1500), over the street-level lot it takes
 	// (prefabCandidates): its ground is the street's.
 	const b = layout.buildings[id]!;
@@ -1097,7 +1111,7 @@ export function outsideClear(layout: CityLayout, id: number, f: Facet, span: Spa
 	const near = outsideIndex(layout);
 	const { ground } = localeOf(layout);
 	for (const m of [span.u0 - 0.4, (span.u0 + span.u1) / 2, span.u1 + 0.4])
-		for (const d of [0.3, 1.2, 2.4]) {
+		for (const d of [0.3, 1.2, reach]) {
 			const p = along(f, m);
 			const x = p[0] + f.out[0] * d,
 				z = p[1] + f.out[1] * d;
@@ -1196,6 +1210,7 @@ const BACK_SALT = 0x1065b0d5;
  * one side to leave by, a plain service door on another wall with walkable
  * ground outside, the far side first, then the sides. Two where it has no
  * street door at all. From its own stream; none with `deadEnds` (the kill switch).
+ * `reach`: how far out its ground is clear.
  */
 function backDoors(
 	layout: CityLayout,
@@ -1205,7 +1220,8 @@ function backDoors(
 	facets: readonly Facet[],
 	doors: readonly DoorPlan[],
 	walls: readonly Partition[],
-	shops: boolean
+	shops: boolean,
+	reach = BACK_REACH
 ): DoorPlan[] {
 	// A depot (#446) is its own prefab, roll-up doors and all.
 	if (layout.deadEnds || layout.buildings[id]!.depot) return [];
@@ -1251,7 +1267,7 @@ function backDoors(
 			if (span.u0 < 1 || span.u1 > l - 1) continue;
 			if (!approachClear(frame, f, span, approachOf(part))) continue;
 			if (!clearOfWalls(walls, f, span)) continue;
-			if (!outsideClear(layout, id, f, span)) continue;
+			if (!outsideClear(layout, id, f, span, reach)) continue;
 			out.push({ facet: i, span, shop: false, back: true });
 			break;
 		}
@@ -2511,6 +2527,8 @@ function* interiorOf(
 		let plan: Plan;
 		if (i === 0) {
 			const g = groundFloor(rnd, frame, b.parts[slot.part]!, facets, ctx);
+			const backs = (own: readonly DoorPlan[], reach?: number) =>
+				backDoors(layout, id, seed, frame, facets, own, walls, b.parts[slot.part]!.shops, reach);
 			doors = fixed
 				? [
 						...fixedDoors(facets, fixed.doors),
@@ -2520,14 +2538,18 @@ function* interiorOf(
 							return plan ? [{ ...plan, back: true as const }] : [];
 						})
 					]
-				: [
-						...g.doors,
-						...backDoors(layout, id, seed, frame, facets, g.doors, walls, b.parts[slot.part]!.shops)
-					];
+				: [...g.doors, ...backs(g.doors)];
 			// What a neighbour needs of this floor for a party-wall doorway (#1065).
 			const info: GroundInfo = { frame, facets, walls: [...walls], doors };
 			groundInfoMap(layout).set(id, info);
-			if (party && !fixed) doors = [...doors, ...partyDoors(layout, id, info)];
+			if (party && !fixed) {
+				doors = [...doors, ...partyDoors(layout, id, info)];
+				// One way out and no more, a footbridge's door counted (#3315): its alleys are too
+				// narrow for a back door and too wide for a party doorway. Then a back door onto one
+				// all the same. Last, so a building with two ways out keeps the doors it has.
+				if (doors.length + upDoors.flat().length === 1)
+					doors = [...doors, ...backs(doors, NARROW_REACH)];
+			}
 			plan = g.plan;
 			for (const d of doors) {
 				const f = facets[d.facet]!;
