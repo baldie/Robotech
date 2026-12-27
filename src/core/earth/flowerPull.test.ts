@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { placePilot } from '../onfoot/placePilot';
-import { use } from '../players/stepWorld.checks';
-import { activeHold, driveOffer, heldBy, useOffer, type Run } from '../run';
+import { hands, use } from '../players/stepWorld.checks';
+import { activeHold, driveOffer, heldBy, useOffer, type Run, type RunRules } from '../run';
 import { CELLS } from './cells';
 import { calling, DECOY } from './decoy';
 import {
@@ -36,6 +36,7 @@ const toreAt = (steps: ReturnType<typeof play>) => {
 	const k = steps.findIndex((s) => s.flowers);
 	return k < 0 ? -1 : k * STEP_MS;
 };
+const KEY_UP = hands({ exitDown: () => false, exitUp: () => true });
 /** `run` with a cell in hand, or a pod. */
 const holding = (run: Run, pod: boolean): Run => ({
 	...run,
@@ -123,10 +124,13 @@ describe('pulling a pod (#3227)', () => {
 		const lying = bikeBeside(after(holding(before('street'), false), STEP_MS, DROP));
 		expect(offers(lying)).toEqual(['pickPull', null]);
 		expect(tapped(lying).run.drive).toBeUndefined();
-		// `?usekey=old` never taps: nobody gets on here.
+		// `?usekey=old` never taps, so the key put down and let go gets nobody on here.
 		const old = rulesFor('&usekey=old');
+		const keyed = (r: RunRules) =>
+			after(after(by, STEP_MS, { ...use, exitDown: () => true }, r), STEP_MS, KEY_UP, r);
+		expect(keyed(rules).drive).toBeTruthy();
 		expect(offers(by, old)).toEqual(['pull', null]);
-		expect(tapped(by, old).run.drive).toBeUndefined();
+		expect(keyed(old).drive).toBeUndefined();
 	});
 
 	it('says so of a dead one too, and of a car beside a cell to throw (#3343)', () => {

@@ -8967,7 +8967,7 @@ function slideMoved(
  * or one that will not), get out, `slow` in a car still rolling too fast to
  * get out of (#1344: the press does nothing yet), or nothing. Beside a car
  * the Use's other jobs come first (`useOffer`): while one of them takes the
- * press, the car offers nothing.
+ * press, or the tap where a hold is offered, the car offers nothing.
  */
 export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | 'slow' | null {
 	const kit = rules.drive;
@@ -8977,9 +8977,13 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (kit.code.inArmour(run.drive)) return null;
 	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
 	if (!pilot.grounded) return null;
-	// The beacon's hint (`roof`) takes no press: the car may have it.
+	// The beacon's hint (`roof`) takes no press, and a pull (#3227) or a throw (#2900) alone only
+	// the hold, its tap left over (#3343; `useAtOnce` has no taps, and a Veritech in reach comes
+	// first): the car may have it.
 	const other = useOffer(run, rules);
-	if (other && other !== 'roof') return null;
+	const spare =
+		(other === 'pull' || other === 'throw') && !rules.useAtOnce && !boardable(run, rules);
+	if (other && other !== 'roof' && !spare) return null;
 	if (tankNow(run, rules) === 'empty') return null;
 	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
