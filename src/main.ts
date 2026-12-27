@@ -125,6 +125,7 @@ import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { pickShotFlower } from './core/earth/flowers';
+import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
@@ -2082,6 +2083,9 @@ function chaseStages(): StartStage[] {
 		// `?shotflower=N:ripe|torn|bare|growing` (#3227, capture only; `sim`): before Flower of Life N, as it stands then.
 		const flower = pickShotFlower(search);
 		if (flower) lost.push(flower);
+		// `?shotpeek=<house>:<side>` (#3237, capture only; `sim`): a Scout just come to look in there.
+		const peek = pickShotPeek(search);
+		if (peek) lost.push(peek);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -6604,6 +6608,13 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha, fxClock);
+		// The light one peeks in with (#3237), on the walls of the house the pilot is in.
+		cityHere()?.searchLight?.frame(
+			run.scouts ?? [],
+			rules.scouts?.world,
+			footStage?.building ?? -1,
+			alpha
+		);
 		openingWire?.frame(run, alpha);
 		mineFrame(seen?.eye ?? view.eye);
 		cellFrame(seen?.eye ?? view.eye, alpha);

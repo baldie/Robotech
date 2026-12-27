@@ -23,6 +23,7 @@ import {
 	type InvidWaveRules
 } from '../earth/invidWaves';
 import { outwards, RINGS } from '../earth/land';
+import { peekInsides, pickSearchEye } from '../earth/peek';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
@@ -455,7 +456,11 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 		sim.roam,
 		(p) => outwards(p.x, p.z) > RINGS.sand[1]
 	);
-	return { world, start: startScouts(world, sim.spawn.position) };
+	const start = startScouts(world, sim.spawn.position);
+	// Peeking in with a searching eye (#3237, Experimental): off, each looks in as it always did.
+	return pickSearchEye(search)
+		? { world: { ...world, peek: peekInsides(sim.layout) }, start }
+		: { world, start };
 }
 
 /** The Invid's waves (#2906) with the city's tuning, whose record, score and end screens they use; none on a visit, or with none to come. */

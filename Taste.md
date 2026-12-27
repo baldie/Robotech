@@ -450,6 +450,8 @@ The constitution §2 says how a category is earned and lost.
   *Rule (agent inference):* the hero is drawn in the city's language: flat bands, hard terminator, cool shade, its own paint colours kept.
 - **[#3016](https://github.com/baldie/Robotech/issues/3016) The pilot on foot takes the shade and the street lamps' light: the amounts a guess, not yet seen by David (colour-lighting).** No card: his bug. Yours and every other player's. In a cast shadow the suit takes the props' own shadow tone, the cool blue one; in full sun it is exactly as it was. Under a lamp it goes up to 62% of the way to the pavement pool's warm colour, in the pool's three steps and three more by how far a face is turned to the lamp's head, over sun or shade. Indoors no change. `LAMP_ON_PILOT` in `src/render/city/pilotLight.ts`.
   *Rule (agent inference):* a figure takes the light of the ground it stands on, in the same hard steps and colours, and keeps its own paint.
+- **[#3237](https://github.com/baldie/Robotech/issues/3237) An Invid that has lost you peeks into houses with a cone of red light (Options > Experimental > Searching eye, off by default): David said yes to the idea and that the cone is all it sees by; every number and the red itself a guess, not yet seen by David (colour-lighting, pacing).** A flat red with one dimmer ring at its rim, cropped by the window, 13 degrees either side. One sweep there and back takes 5.2 s, and it has you after a quarter of a second in the light.
+  *Rule (guess):* a light that hunts you shows the whole truth: where it falls is where you are seen, and nowhere else.
 
 ## audio
 
