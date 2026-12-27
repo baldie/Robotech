@@ -59,10 +59,15 @@ export const ARMOUR = {
 		height: 2,
 		headroom: 1.9,
 		radius: 0.45,
-		jog: 7,
-		sprint: 10.5,
+		// Twice a pilot's (#3303, David: "a lot faster"). A chasing Scout (17.8) still gains, slowly.
+		jog: 10,
+		sprint: 16,
+		// It is heavy: a third of a second to its speed, and a few metres to stop from it.
+		accelerate: 6.5,
+		friction: 4.5,
 		turnRate: 9,
-		strideLength: 1.9,
+		strideLength: 2.4,
+		sprintStrideLength: 3.3,
 		walkStrideLength: 0.8
 	} as PilotTuning,
 	/** The gun on its right forearm (canon's EP-40), held down for steady fire. It heats, and locks when it is run out. */
