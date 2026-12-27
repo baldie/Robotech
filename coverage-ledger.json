@@ -44,10 +44,10 @@
 			"scans": 2
 		},
 		"hud": {
-			"at": "2026-12-17T14:11:17.774Z",
-			"sha": "2765efe598c19a26559387feb600401c7afaff2e",
-			"result": "1 filed (#1932), 0 dropped by verifier, 0 by gate",
-			"scans": 1
+			"at": "2026-12-27T10:13:54.684Z",
+			"sha": "cc4497a22eb1a8ebcfa2ad5306529d203979015f",
+			"result": "2 filed (#3342, #3343), 0 dropped by verifier, 1 by gate",
+			"scans": 2
 		},
 		"audio": {
 			"at": "2026-12-18T06:13:11.458Z",
