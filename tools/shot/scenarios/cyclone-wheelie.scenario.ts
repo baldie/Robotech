@@ -6,7 +6,7 @@ export const order = 1586;
 const ride = (
 	about: string,
 	then: Scenario['steps'],
-	{ on = true, frame = 88, camera = 'pilot,4.5,~100,-4' as string | null } = {}
+	{ on = true, frame = 108, camera = 'pilot,4.5,~100,-4' as string | null } = {}
 ): Scenario => ({
 	about,
 	query: `${EARTH}&scout=off&shotdrive=whole${on ? '&wheelie=on' : ''}`,
@@ -14,7 +14,9 @@ const ride = (
 	frame,
 	...(camera ? { camera } : { hud: true })
 });
-const pull: Scenario['steps'] = [{ frame: 66, down: ['KeyS'] }];
+const pull: NonNullable<Scenario['steps']> = [{ frame: 66, down: ['KeyS'] }];
+/** Pulled on till it goes over (#3378), then hands off. */
+const over = [...pull, { frame: 184, up: ['KeyS', 'ShiftLeft'] }];
 const brake: Scenario['steps'] = [{ frame: 66, up: ['ShiftLeft'], down: ['KeyS'] }];
 
 export default {
@@ -29,6 +31,21 @@ export default {
 		'The Cyclone braking hard, its back wheel light, from the side (#3235)',
 		brake,
 		{ frame: 78 }
+	),
+	'cyclone-wheelie-launch': ride(
+		'Transform with the front wheel up: thrown high, changing on the way (#3378)',
+		[...pull, { frame: 106, up: ['KeyS'], down: ['KeyX'] }, { frame: 109, up: ['KeyX'] }],
+		{ frame: 146, camera: 'pilot,16,~100,-4' }
+	),
+	'cyclone-wheelie-over': ride(
+		'Pulled on past the balance: over backward, its rider thrown clear (#3378)',
+		over,
+		{ frame: 192, camera: 'pilot,7,~100,-8' }
+	),
+	'cyclone-wheelie-down': ride(
+		'After going over: the Cyclone on its side, its rider on their feet (#3378)',
+		over,
+		{ frame: 280, camera: 'pilot,9,~130,-14' }
 	),
 	'cyclone-wheelie-off': ride(
 		'The same hands with the wheelie toggled off: it brakes (#3235)',

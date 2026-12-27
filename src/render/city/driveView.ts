@@ -57,6 +57,7 @@ import {
 	bodyTilt,
 	drivableCars,
 	engineOn,
+	lies,
 	rollShift,
 	type CarTilt,
 	type Drive,
@@ -358,7 +359,10 @@ export function createDriveView(
 			const heading = (ridden && pose?.facing) ?? left.heading;
 			const on = ('tilt' in left && left.tilt) || { pitch: 0, roll: 0, lift: 0 };
 			const stance = wreck
-				? on
+				? // Blown on its side (#3378), it lies as any wreck: the view lays it down itself.
+					lies(on)
+					? { ...on, roll: 0, lift: 0 }
+					: on
 				: ridden && !ridden.dead
 					? stanceOf(ridden)
 					: { ...on, roll: on.roll + PARKED_LEAN };

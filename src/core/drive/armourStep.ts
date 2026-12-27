@@ -44,6 +44,7 @@ import {
 	type ArmourTuning
 } from './armour';
 import { carBox, carsWorld, forwardSpeed, STILL, type Drive } from './drive';
+import { launched, launches } from './wheelie';
 
 /** What it did this step (`RunStep.armour`). */
 export interface ArmourEvent {
@@ -53,7 +54,7 @@ export interface ArmourEvent {
 	readonly moves?: number;
 	/** A foot came down. */
 	readonly footfall?: true;
-	/** It jumped (#3299): its back thrusters lit. */
+	/** It jumped (#3299), or was thrown up off a wheelie (#3378): its back thrusters lit. */
 	readonly jumped?: true;
 	/** It came down from the air this step, this fast (m/s). */
 	readonly landed?: number;
@@ -149,7 +150,11 @@ export function moveArmour(
 	const t = tuningOf(rules, d);
 	const pilot = run.foot;
 	if (!t || !pilot || !rules.foot || d.drivenBy !== undefined || d.dead) return null;
-	const speed = forwardSpeed(d);
+	// Transform with its front wheel up (#3378) throws it off the road, and it changes up there: no braking first.
+	const wheelie = rules.drive?.tuning.wheelie;
+	const flung =
+		press && !d.dry && !d.armour?.up && launches(d, wheelie) ? launched(d, wheelie) : null;
+	const speed = flung ? 0 : forwardSpeed(d);
 	// Run dry up on a roof (#3299), or on its way down off one, it keeps its feet till it is down.
 	const keeps = !!d.dry && ((standsArmoured(d) && !!d.air) || perched(d, world, rules));
 	const {
@@ -168,8 +173,12 @@ export function moveArmour(
 	const stands = changed.up && changed.k >= 1;
 	// Folding, its thrusters go out.
 	const armour = stands ? changed : burning(changed, 0);
-	const drive = armour === d.armour ? d : { ...d, armour };
-	const event = { ...(change ? { change } : {}), ...(moves ? { moves } : {}) };
+	const drive = armour === d.armour ? d : { ...(flung ?? d), armour };
+	const event = {
+		...(change ? { change } : {}),
+		...(moves ? { moves } : {}),
+		...(flung ? { jumped: true as const } : {})
+	};
 	if (!stands)
 		return {
 			drive,

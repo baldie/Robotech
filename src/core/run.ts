@@ -1765,6 +1765,8 @@ export interface RunStep {
 			readonly bike?: true;
 		};
 		readonly out?: true;
+		/** Thrown off it (#3378): it went over backward. `out` with it; no Use was pressed. */
+		readonly thrown?: true;
 		/** What got out of or rolled this step is a bike (#2894): no door shuts, no tyre squeals. */
 		readonly bike?: true;
 		readonly step?: DriveEvent;
@@ -8266,7 +8268,8 @@ function stepBody(
 		// the damaged Veritech with a kit, where a tap gets in, it never puts them straight back in.
 		const { boarded, exited } = onFoot.event ?? {};
 		const picked = pressed && handPress && !watching;
-		if ((boarded || exited || driven?.event?.out || picked) && !tap) run = owing(run, true);
+		const leftCar = driven?.event?.out && !driven.event.thrown;
+		if ((boarded || exited || leftCar || picked) && !tap) run = owing(run, true);
 		if (onFoot.event?.exited && wheels) {
 			wheels = wheels.taxi ? { ...wheels, throttle: null } : parkedWheels();
 		}
@@ -8777,7 +8780,7 @@ function drive(
 		const hit = others.length ? code.shoveCars(ran.drive, car, others, tuning, d) : null;
 		let cars = run.cars;
 		for (const m of hit?.struck ?? []) cars = code.withMoved(cars, m);
-		const now = hit?.drive ?? ran.drive;
+		let now = hit?.drive ?? ran.drive;
 		const step: DriveEvent = hit
 			? {
 					...ran.event,
@@ -8786,10 +8789,28 @@ function drive(
 					...(hit.died ? { died: true as const } : {})
 				}
 			: ran.event;
-		const seated = code.seatedPilot(pilot, now, intent ?? code.STILL, foot.tuning);
 		const smashed = ran.event.smashed?.length
 			? [...(run.smashed ?? []), ...ran.event.smashed.map((s) => s.id)]
 			: undefined;
+		// Pulled over backward (#3378): its rider is thrown, and it falls on its side.
+		if (tuning.wheelie && code.wentOver(now, tuning.wheelie)) {
+			const off = code.wipeout(now, car, world, pilot, foot.tuning, run.clock, tuning.wheelie);
+			if (off) {
+				const bump = Math.max(step.bump ?? 0, tuning.wheelie.wipeout.bump);
+				return {
+					pilot: off.pilot,
+					before: off.pilot,
+					drive: null,
+					cars: code.withMoved(cars, off.car),
+					event: { out: true, thrown: true, step: { ...step, bump }, ...bike },
+					...armour,
+					...(smashed ? { smashed } : {})
+				};
+			}
+			// No room to come off: the wheel comes back down with them on.
+			now = { ...now, wheelie: tuning.wheelie.front.low };
+		}
+		const seated = code.seatedPilot(pilot, now, intent ?? code.STILL, foot.tuning);
 		return {
 			pilot: seated,
 			before: pilot,
