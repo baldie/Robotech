@@ -59,8 +59,9 @@ export const NO_SCRIPT = 'Turn on JavaScript to fly.';
  * clears it before the first paint; if the two ever disagree, nothing else would, and the
  * title would hide the world for good.
  */
-export function clearLeftoverTitle(_page: Document): void {
-	// Stub: the failing test comes first.
+export function clearLeftoverTitle(page: Document): void {
+	page.querySelector('#intro')?.remove();
+	page.body.removeAttribute('data-intro');
 }
 
 /** Adopts index.html's title (#104): it is the first paint, before this bundle runs. */

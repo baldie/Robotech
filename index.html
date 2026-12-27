@@ -170,29 +170,34 @@
 			</p>
 		</section>
 		<script>
-			// ?intro=0 skips the title, and so does a page that opens in Macross City
-			// (?biome=city; looking inside a building, ?at=inside or ?interior=, #217; ?at=chase, #392): clear it before the first paint. Mirrors
-			// introEnabled(experimentSearch(...)) in src/core/intro/launch.ts and
-			// src/core/experiments.ts (index.test.ts holds them together).
+			// ?intro=0 skips the title, and so does a page that opens anywhere but space: in
+			// Macross City or on Earth (?biome=; inside a building, ?at=inside, ?at=bunkerstair
+			// or ?interior=, #217; ?at=chase, #392; the kit viewer, ?kit=, #436). Clear it before
+			// the first paint. Mirrors introEnabled(experimentSearch(...)) in
+			// src/core/intro/launch.ts and src/core/experiments.ts: index.test.ts holds them
+			// together, over every biome and every Start in row (#3302).
 			(function () {
 				var query = new URLSearchParams(location.search);
-				var raw = (query.get('intro') || '').trim().toLowerCase();
-				var at = query.get('at') || '';
-				var city =
-					(query.get('biome') || '').trim().toLowerCase() === 'city' ||
-					!!(query.get('interior') || '').trim() ||
-					['inside', 'chase'].indexOf(at.trim().toLowerCase()) >= 0;
+				var word = function (name) {
+					return (query.get(name) || '').trim().toLowerCase();
+				};
+				var raw = word('intro');
+				var grounded =
+					['city', 'earth'].indexOf(word('biome')) >= 0 ||
+					!!word('interior') ||
+					!!word('kit') ||
+					['inside', 'bunkerstair', 'chase'].indexOf(word('at')) >= 0;
 				// Start in (#2160): the Dev picker, on an unlocked device only, reads
-				// as the chosen biome's link words unless the link has a biome= or at= word
-				// (startBiomeSearch in src/core/startBiome.ts). Legacy robotech.startcity='1'
-				// migrates to 'city'.
-				if (!city && !query.has('biome') && !query.has('at')) {
+				// as the chosen place's link words unless the link has a biome= or at= word
+				// (START_BIOMES and startBiomeSearch in src/core/startBiome.ts). Legacy
+				// robotech.startcity='1' migrates to 'city'.
+				if (!grounded && !query.has('biome') && !query.has('at')) {
 					try {
 						if (localStorage.getItem('robotech.dev') === '1') {
-							var startBiome = localStorage.getItem('robotech.startbiome');
-							city =
-								startBiome === 'city' ||
-								(startBiome === null && localStorage.getItem('robotech.startcity') === '1');
+							var start = localStorage.getItem('robotech.startbiome');
+							grounded =
+								['city', 'earth', 'yard', 'opening'].indexOf(start) >= 0 ||
+								(start === null && localStorage.getItem('robotech.startcity') === '1');
 						}
 					} catch (error) {}
 				}
@@ -207,7 +212,7 @@
 					onward = sessionStorage.getItem('robotech.continue') !== null;
 				} catch (error) {}
 				if (
-					!city &&
+					!grounded &&
 					!onward &&
 					!(once && !query.has('intro')) &&
 					raw !== '0' &&
