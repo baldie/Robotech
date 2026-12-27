@@ -714,6 +714,7 @@ body[data-usekey='old'] #drop {
 	justify-content: center;
 }
 #boot-fail a,
+#cover-stuck button,
 #boot-fail button {
 	display: inline-flex;
 	align-items: center;

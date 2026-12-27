@@ -1166,6 +1166,42 @@ describe('the MIA hush (#637)', () => {
 	});
 });
 
+describe('the world covered (#3304)', () => {
+	it('is silent from the first note where the graph is built under a cover, and back when it lifts', async () => {
+		const { audio, nodes } = setup();
+		audio.cover(true);
+		audio.resume();
+		await settle();
+		expect(nodes().master.gain.value).toBe(0);
+		audio.cover(false);
+		expect(nodes().master.gain.target).toBe(1);
+	});
+
+	it('takes the killing blow with it, and never lifts the mute or the MIA hush', async () => {
+		const { audio, ctx, nodes } = setup('?film=0', {}, false);
+		audio.resume();
+		await settle();
+		await settle();
+		ctx().currentTime = 4;
+		audio.film.kill();
+		const shot = ctx().sources.find((s) => s.started?.[0] === 4 && !s.loop);
+		const own = (shot!.connected[0] as FakeGain).connected[0] as FakeGain;
+		audio.cover(true);
+		expect(own.gain.target).toBe(0);
+		expect(nodes().master.gain.target).toBe(0);
+		audio.setMuted(true);
+		audio.cover(false);
+		expect(own.gain.target).toBe(0);
+		expect(nodes().master.gain.target).toBe(0);
+		audio.setMuted(false);
+		audio.hush(true);
+		audio.cover(true);
+		audio.cover(false);
+		expect(nodes().master.gain.target).toBe(0);
+		expect(own.gain.target).toBe(1);
+	});
+});
+
 describe('muffled indoors (#719)', () => {
 	/** The outside bus's nodes, found by what they connect to: input → dry → master, input → walls → wet → master. */
 	function walls(ctx: FakeContext, master: FakeGain) {

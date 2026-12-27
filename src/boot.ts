@@ -1,3 +1,4 @@
+import { watchCover } from './ui/coverWatch';
 import { installCrashCatcher, startGame } from './ui/crash/catcher';
 
 /**
@@ -7,6 +8,12 @@ import { installCrashCatcher, startGame } from './ui/crash/catcher';
  * instead of a frozen canvas. A normal boot looks exactly as before.
  */
 installCrashCatcher(window);
+// Never an endless LOADING (#3304), whatever stopped: it reads only the page.
+watchCover(
+	document,
+	() => performance.getEntriesByType('resource').length,
+	() => location.reload()
+);
 
 // view: `?crashtest=run` leaves one unhandled rejection as boot starts, so
 // the menu's crash line has something to show; `?crashtest=boot` fails the

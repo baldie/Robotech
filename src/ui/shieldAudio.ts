@@ -69,6 +69,8 @@ export interface ShieldAudio extends Sfx {
 	stop(): void;
 	/** MIA (#637, core/audio/miaHush): true fades it all out in about 150 ms and starts nothing new; false brings it back. */
 	hush(hushed: boolean): void;
+	/** The world is covered (#3304, src/ui/worldCover.ts): true silences it and starts nothing new, until the picture shows. */
+	cover(covered: boolean): void;
 }
 
 /**
@@ -158,7 +160,8 @@ const silent: ShieldAudio = {
 	sting() {},
 	barrierHit() {},
 	stop() {},
-	hush() {}
+	hush() {},
+	cover() {}
 };
 
 /**
@@ -205,6 +208,9 @@ export function createShieldAudio(
 	let muted = false;
 	/** MIA (#637): the master is down with the mute, and nothing new starts. */
 	let hushed = false;
+	/** The world is covered (#3304): down as for MIA. */
+	let covered = false;
+	const quiet = () => hushed || covered;
 	let refused = false;
 	/** The hit still sounding, to cut when the next one starts. */
 	let last: GainNode | null = null;
@@ -221,7 +227,7 @@ export function createShieldAudio(
 
 	function build(c: AudioContext) {
 		master = c.createGain();
-		master.gain.value = masterLevel(muted, hushed);
+		master.gain.value = masterLevel(muted, quiet());
 		master.connect(c.destination);
 		// If the codec canPlayType chose will not load or decode, try the other once.
 		void file
@@ -284,7 +290,7 @@ export function createShieldAudio(
 
 	/** One of David's empty-weapon files, once, at its level (#799, #989); not ready, or muted, nothing. */
 	function once(buffer: AudioBuffer | null, gain: number) {
-		if (!ctx || !master || !buffer || muted || hushed) return;
+		if (!ctx || !master || !buffer || muted || quiet()) return;
 		const voice = ctx.createGain();
 		voice.gain.value = gain;
 		voice.connect(master);
@@ -354,7 +360,7 @@ export function createShieldAudio(
 		gap: number;
 		ring: number;
 	}) {
-		if (!ctx || !master || muted || hushed) return;
+		if (!ctx || !master || muted || quiet()) return;
 		const t = ctx.currentTime;
 		spec.notes.forEach((hz, i) => {
 			const at = t + i * spec.gap;
@@ -400,14 +406,20 @@ export function createShieldAudio(
 		setMuted(value) {
 			muted = value;
 			if (ctx && master)
-				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, 0.02);
+				master.gain.setTargetAtTime(masterLevel(muted, quiet()), ctx.currentTime, 0.02);
 		},
 		hush(value) {
 			if (value === hushed) return;
 			hushed = value;
 			if (ctx && master) {
-				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, MIA_HUSH_TAU);
+				master.gain.setTargetAtTime(masterLevel(muted, quiet()), ctx.currentTime, MIA_HUSH_TAU);
 			}
+		},
+		cover(value) {
+			if (value === covered) return;
+			covered = value;
+			if (ctx && master)
+				master.gain.setTargetAtTime(masterLevel(muted, quiet()), ctx.currentTime, MIA_HUSH_TAU);
 		},
 		stop() {
 			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
@@ -415,7 +427,7 @@ export function createShieldAudio(
 		},
 		warn() {
 			// David's file, once and whole (#1269); before it is ready, or muted, nothing.
-			if (!ctx || !master || !warnBuffer || muted || hushed) return;
+			if (!ctx || !master || !warnBuffer || muted || quiet()) return;
 			const t = ctx.currentTime;
 			// One warning voice at a time (#1173): asked for again while it sounds, nothing.
 			if (t < warnUntil) return;
@@ -440,16 +452,16 @@ export function createShieldAudio(
 		},
 		sting() {
 			// Synthesised: no decode; muted, it is not started at all.
-			if (!ctx || !master || muted || hushed) return;
+			if (!ctx || !master || muted || quiet()) return;
 			playSting(ctx, master, ctx.currentTime);
 		},
 		blaster() {
-			if (!ctx || !master || muted || hushed) return;
+			if (!ctx || !master || muted || quiet()) return;
 			playBlaster(ctx, master, ctx.currentTime);
 		},
 		barrierHit(distance) {
 			// Synthesised (#2141): no decode; muted, hushed, or out of range starts nothing.
-			if (!ctx || !master || muted || hushed) return;
+			if (!ctx || !master || muted || quiet()) return;
 			const gain = barrierHitGain(distance);
 			if (gain <= 0) return;
 			if (!barrierHitDue(lastBarrierAt, ctx.currentTime)) return;
@@ -458,7 +470,7 @@ export function createShieldAudio(
 		},
 		blip() {
 			// David's file, at its own level; before it is ready, or muted, nothing.
-			if (!ctx || !master || !blipBuffer || muted || hushed) return;
+			if (!ctx || !master || !blipBuffer || muted || quiet()) return;
 			const voice = ctx.createGain();
 			voice.gain.value = BLIP.gain;
 			voice.connect(master);
@@ -483,7 +495,7 @@ export function createShieldAudio(
 			const voice = ctx.createGain();
 			// Muted, the voice is silent itself: Chromium does not run an idle master's
 			// glide to 0, so the first tens of ms of a hit after a quiet mute leaked (#246 review).
-			voice.gain.value = muted || hushed ? 0 : gain;
+			voice.gain.value = muted || quiet() ? 0 : gain;
 			voice.connect(master);
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
