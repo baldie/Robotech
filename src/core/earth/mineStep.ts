@@ -131,8 +131,9 @@ export function minesGo(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * What the whole step sets going, last of all: a mine near a blast (another
- * mine's, a car's) and one in or beside a house that has begun to come down. And
- * each rests on what is under it now, as a dropped thing does (#1681).
+ * mine's, a car's, one of the armour's missiles') and one in or beside a house
+ * that has begun to come down. And each rests on what is under it now, as a
+ * dropped thing does (#1681).
  */
 export function minesShaken(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.mines;
@@ -142,6 +143,8 @@ export function minesShaken(step: RunStep, rules: RunRules): RunStep {
 	const t = kit.tuning;
 	const blasts = [
 		...(step.mines?.blew ?? []),
+		// The Cyclone armour's missiles (#3318), those that burst on an Invid too.
+		...(step.armour?.bursts ?? []).map((b) => b.at),
 		...(step.carBlasts ?? []).map((b) => b.at),
 		...(step.street?.blasts ?? []).map((b) => b.at)
 	];

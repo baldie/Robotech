@@ -583,6 +583,20 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Invid Soldier (#3255): BrunoJavierLorenzaLE3's print of 1,781,842 triangles in one
+		// skin, taken apart at its joints, painted, slimmed and jointed by
+		// tools/assets/blender/invid_soldier.py. Its shell, its eye and the light at the end of
+		// each arm are a mesh each, on one skeleton of 13 joints. 2.3 m high. Its origin is the
+		// ground between its feet, so its pivot stays.
+		id: 'invid-soldier',
+		source: 'assets/source/invid-soldier/soldier.glb',
+		realWorldLength: 2.3,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(9_700)
+		}
+	},
+	{
 		// The rider in Cyclone armour who isn't you (#3248): DREAMTOYS', a 3D printer's figure
 		// of 499,035 triangles in one skin, taken apart along its plates, painted, slimmed and
 		// jointed by tools/assets/blender/armoured_rider.py. Its armour and the light in its
