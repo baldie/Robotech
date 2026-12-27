@@ -193,19 +193,25 @@ function film(placements: Placement[]) {
 		off: () => off
 	};
 }
-/** How the drawn height jolts: the change in its rise from frame to frame (m), 95 in 100 frames under it. */
-function jolt(path: readonly Vec3[]) {
+/**
+ * How the drawn height jolts: the change in its rise from frame to frame (m), 95 in 100 frames under it.
+ * `fall`: what its own gravity makes of that in the air (#3267), over the ramp's top, is no jolt.
+ */
+function jolt(path: readonly Vec3[], fall: number) {
 	const j = path
 		.slice(2)
-		.map((p, i) => Math.abs(p.y - 2 * path[i + 1]!.y + path[i]!.y))
+		.map((p, i) => {
+			const change = p.y - 2 * path[i + 1]!.y + path[i]!.y;
+			return p.y > 0.02 ? Math.min(Math.abs(change), Math.abs(change + fall)) : Math.abs(change);
+		})
 		.sort((a, b) => a - b);
 	expect(j.length).toBeGreaterThan(50);
 	return j[Math.floor(j.length * 0.95)]!;
 }
 /** The pilot stays in the seat of a car that glides. */
-function glides(shot: ReturnType<typeof film>, most = 0.012) {
+function glides(shot: ReturnType<typeof film>, fall = 0, most = 0.012) {
 	expect(shot.off(), 'metres the pilot leaves the seat').toBeLessThan(0.002);
-	expect(jolt(shot.path), 'metres the car jolts a frame').toBeLessThan(most);
+	expect(jolt(shot.path, fall), 'metres the car jolts a frame').toBeLessThan(most);
 }
 
 const EYE = { x: 0, y: 4, z: 0 };
@@ -246,7 +252,7 @@ describe('a car on the tunnel ramp, drawn between steps (#2676)', () => {
 								const [a, b] = [steps[k]!, steps[k + 1]!];
 								shot.frame(drawOwn(view, placements, { ...a, seat }, { ...b, seat }, alpha), seat);
 							});
-							glides(shot);
+							glides(shot, DRIVE.gravity / fps ** 2);
 						}
 				});
 

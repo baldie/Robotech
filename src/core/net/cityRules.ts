@@ -33,7 +33,14 @@ import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
 import { allShops, cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
-import { pickDrive, pickFoot, pickLifts, pickProtoculture, pickTramRide } from '../city/pick';
+import {
+	pickCarAir,
+	pickDrive,
+	pickFoot,
+	pickLifts,
+	pickProtoculture,
+	pickTramRide
+} from '../city/pick';
 import { pickUseKey } from '../input/bindings';
 import * as driveCode from '../drive';
 import type { ParkedCar } from '../drive';
@@ -621,7 +628,8 @@ function footRules(
 						: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
 					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
 					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
-					tuning: driveCode.DRIVE,
+					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
+					tuning: pickCarAir(search) ? driveCode.DRIVE : { ...driveCode.DRIVE, air: false },
 					code: driveCode
 				}
 			: null

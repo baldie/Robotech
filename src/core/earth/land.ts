@@ -163,7 +163,7 @@ function heapAt(at: { x: number; z: number }, rnd: Rnd): Mound {
 	}
 	return {
 		kind: 'heap',
-		box: solid(at, rnd() * Math.PI, a, b, tall, planes),
+		box: { ...solid(at, rnd() * Math.PI, a, b, tall, planes), rubble: true },
 		seed: rnd()
 	};
 }
@@ -174,7 +174,11 @@ function chunkAt(at: { x: number; z: number }, tall: number, rnd: Rnd): Mound {
 	const hz = 0.25 + 0.35 * rnd();
 	const slant = (rnd() - 0.5) * 0.8;
 	const planes = [cut(slant, 1, 0, tall - Math.abs(slant) * hx)];
-	return { kind: 'chunk', box: solid(at, rnd() * Math.PI, hx, hz, tall, planes), seed: rnd() };
+	return {
+		kind: 'chunk',
+		box: { ...solid(at, rnd() * Math.PI, hx, hz, tall, planes), rubble: true },
+		seed: rnd()
+	};
 }
 
 /** What a house stood on: a slab with its corners gone. */

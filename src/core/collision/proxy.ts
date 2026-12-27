@@ -36,6 +36,8 @@ export interface Box {
 	readonly cuts?: readonly Cut[];
 	/** Its cuts are only easy slopes (#2891, a dune): ground to walk and drive over, never a wall (onfoot/pilot pushClear). */
 	readonly gentle?: true;
+	/** Loose rubble (#3267): driven over, but no slope to be thrown off (drive/air). */
+	readonly rubble?: true;
 }
 
 /**
