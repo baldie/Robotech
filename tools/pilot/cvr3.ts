@@ -21,7 +21,7 @@
  * 2. **The weights** are the maker's own, his extra joints folded into the
  *    rig's: ribs into the spine, collar bones into the chest, toes into the foot.
  * 3. **The paint** is the maker's, but for its blues: the helmet's shell is red,
- *    the default of the player's colour (core/livery CVR3_SHELL), and the knees
+ *    the default of the player's colour, and the knees
  *    are the armour's green, so it is nobody in particular.
  */
 import { NodeIO, type Document } from '@gltf-transform/core';
@@ -327,7 +327,7 @@ export async function rigCvr3(source: Uint8Array): Promise<Document> {
 	const shell = places.get('helmet')!;
 	console.log(
 		`cvr3: the helmet's sheet is at u ${shell.u.toFixed(4)}..${(shell.u + shell.w).toFixed(4)}, ` +
-			`v ${shell.v.toFixed(4)}..${(shell.v + shell.h).toFixed(4)} (core/livery CVR3_SHELL)`
+			`v ${shell.v.toFixed(4)}..${(shell.v + shell.h).toFixed(4)}`
 	);
 
 	return skinnedDocument({
