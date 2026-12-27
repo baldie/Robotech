@@ -56,6 +56,8 @@
 | Searching eye (#3309), dust trails (#3310) and rooftop birds (#3308) hitch or slow Earth on a phone | 1 | closed on cloud CPU: 0 shaders linked, median within noise, dust and birds +1 draw each; graphics-card cost (dust overdraw) unmeasured | E32 |
 | A see-through city shader compiles in play on Earth | 0 | closed: only from the `?at=edge` capture pose; default, saddle and yard starts link none | E32 |
 | The 32 FPS phone capture (#3365) is a very large page (1464x2722, desktop-site browser line) drawn pixel for pixel, 12 times the usual phone page → limit the pixels a phone draws | 1 | open (PR #3380, off by default): phone pair 2026-12-27 helped, keep; default waits on David's card | E34 |
+| Babylon walks every mesh each frame, about 700 of 1,000 switched off in the city (#3365) → offer it only the switched-on ones | 1 | open (PR #3410): whole frame `-0.49 ± 0.22` and `-0.34 ± 0.34 ms` of about 10, cloud phone settings | E35 |
+| The HUD reads `window.innerWidth` after writing styles, forcing 3 layouts a frame (#3365) → cache the size | 1 | rejected: layouts `3 -> 1`, but the whole frame `+0.11 ± 0.28` and `-0.31 ± 0.35 ms`: the work moves after the callback | E35 |
 
 ## Experiments
 
@@ -913,3 +915,22 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 | on | 842x1567 | 17.6 / 26.6 / 34.1 ms | 46.1 ms | 306 in 49.2 s | 20.7 (6.9 / 14.7) | 202 / 142 | 391 MB |
 
   Rejection criterion (overlapping p50 and p95) not met, and both land in the range predicted from the #2811 captures. **Kept**, still off by default: Tower asked for David's card (thread `da26b499`). The 853 MB heap did not recur. **Next:** profile the CPU work on phone settings in the city (20.7 ms p95 against 13.33), #3365.
+
+### E35 — Where the city's CPU time goes on phone settings (#3365)
+
+- **Status:** open, PR in review
+- **Commit:** `128a9f69` · **PR:** #3410
+- **Device / profile:** cloud, headless Chromium, touch, 842x1567 (what the phone drew with the pixel cap on), GL draws skipped
+- **Scenario:** Macross City, `at=chase`, seed 5, KeyA held. `harness/tierProf.ts` + `profMap.ts` (profile), `meshCount.ts`, `frameArms.ts` (arms switched every 2 frames), `offerCheck.ts`
+- **Prior attempts:** never tried.
+- **Profile, ms a frame (7.5 in all):** Babylon's scene render 4.8, of which drawing meshes 2.5, picking what to draw about 1.0 to 1.4, render targets 1.0; simulation step 0.7. The rest is spread thin: no single game function over 0.4. The phone's 14.7 ms render p95 has the same shape by inference only; no phone profile exists.
+- **Hypothesis:** 735 of 1,020 meshes are off, and Babylon does a map lookup and a vertex count on each before asking. Offering only the switched-on ones should save 0.3 to 0.5 ms.
+- **Rejection criterion:** the paired difference is not below zero, or any switched-on mesh is left out. (Set after the profile, before `frameArms.ts` ran.)
+- **Before / after:** whole frame p50/p95 `10.5/14.5 -> 10.0/13.1` (seed 1), `10.6/15.0 -> 10.1/14.1 ms` (seed 2). Paired `-0.49 ± 0.22`, `-0.34 ± 0.34`. On the new build the same arm adds `0.05 ± 0.58`. Seed 2 alone does not clear zero.
+- **Weak designs, do not reuse:** 3 s or 1.3 s alternating segments with CDP metrics cannot see under about 1 ms; 4x CPU throttling in the cloud is far slower than the phone (step+render p95 174 ms).
+- **Harness limit:** `frameArms.ts` drops blocks that do not hold each arm twice, so only 22 to 75 of about 300 blocks counted. Align blocks to the bag before the next use.
+- **Wider suite:** `ci:fast` passes. Draws 181-200 before, 183-196 after, varying run to run on both.
+- **Visual evidence:** 928 frames with a form change, 0 switched-on meshes left out. `perf:same` for street, towers and earth timed out at 330 s; `earth` alone was running when this was written.
+- **Also rejected here:** caching the window size (index row above).
+- **Rollback:** revert the PR.
+- **Next action:** drawing meshes (2.5 ms, about 130 active meshes, 180-200 draws) is the largest part. List draws by mesh and pass on phone settings and look for what can be joined or left out. A real phone profile would beat any more cloud shares.
