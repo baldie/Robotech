@@ -67,13 +67,14 @@ export default {
 	'preview-rider-size': show(
 		'rider',
 		'The player’s own Cyclone armour and the other rider side by side, for size (#3248)',
-		'&shotdrive=whole&previewat=stand,0&previewon=3,2',
+		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
 		{
 			steps: [
 				{ frame: 6, down: ['KeyX'] },
 				{ frame: 9, up: ['KeyX'] }
 			],
-			frame: 130
+			frame: 130,
+			camera: 'pilot,5.5,96,-4'
 		}
 	)
 } satisfies Record<string, Scenario>;

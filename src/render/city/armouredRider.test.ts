@@ -85,41 +85,42 @@ describe('the armoured rider’s moves', () => {
 		});
 	});
 
-	it('walks, runs and turns with a planted foot still on the ground', () => {
-		for (const side of ['L', 'R'] as const) {
-			const name = `foot_${side}`;
-			for (const act of ['walk', 'run', 'turn', 'home'] as const) {
-				let was: [number, number][] | null = null;
-				let planted = 0;
-				for (let n = 0; n <= 120; n++) {
-					const { ahead, turned, feet } = one.hold(act, n / 120);
-					const { at, box } = one.parts().get(name)!;
-					const down = (feet![side].up ?? 0) < 1e-6;
-					const when = `${name} ${act} ${n}/120`;
-					// Its front edge: where it stands even with the heel up.
-					const [s, c] = [Math.sin(turned), Math.cos(turned)];
-					const front: [number, number][] = [];
-					if (down) {
-						expect(Math.abs(box[1]), when).toBeLessThan(0.02);
-						for (let i = 0; i < at.length; i += 3) {
-							const [x, y, z] = [at[i]!, at[i + 1]!, at[i + 2]!];
-							if (y < box[1] + 0.004) front.push([x * c + z * s, z * c - x * s + ahead]);
-						}
-						if (was) {
-							planted++;
-							// Some of what is down now was down there a moment ago.
-							const near = Math.min(
-								...front.flatMap((p) => was!.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])))
-							);
-							expect(near, when).toBeLessThan(0.01);
-						}
+	it.each(['walk', 'run', 'turn', 'home'] as const)(
+		'%s keeps a planted foot still on the ground',
+		(act) => {
+			const was: Record<string, [number, number][] | null> = {};
+			const planted: Record<string, number> = { L: 0, R: 0 };
+			for (let n = 0; n <= 120; n++) {
+				const { ahead, turned, feet } = one.hold(act, n / 120);
+				const parts = one.parts();
+				const [s, c] = [Math.sin(turned), Math.cos(turned)];
+				for (const side of ['L', 'R'] as const) {
+					const { at, box } = parts.get(`foot_${side}`)!;
+					const before = was[side];
+					was[side] = null;
+					if ((feet![side].up ?? 0) >= 1e-6) continue;
+					const when = `foot_${side} ${n}/120`;
+					expect(Math.abs(box[1]), when).toBeLessThan(0.02);
+					// What is on the ground, even with the heel up.
+					const down: [number, number][] = [];
+					for (let i = 0; i < at.length; i += 3) {
+						const [x, y, z] = [at[i]!, at[i + 1]!, at[i + 2]!];
+						if (y < box[1] + 0.004) down.push([x * c + z * s, z * c - x * s + ahead]);
 					}
-					was = down ? front : null;
+					was[side] = down;
+					if (!before) continue;
+					planted[side]!++;
+					// Some of it was down there a moment ago.
+					let near = Infinity;
+					for (const [x, z] of down)
+						for (const [bx, bz] of before) near = Math.min(near, Math.hypot(x - bx, z - bz));
+					expect(near, when).toBeLessThan(0.01);
 				}
-				expect(planted, `${name} ${act}`).toBeGreaterThan(20);
 			}
+			expect(planted.L).toBeGreaterThan(20);
+			expect(planted.R).toBeGreaterThan(20);
 		}
-	});
+	);
 
 	it('points both launchers level and ahead before it fires', () => {
 		one.hold('fire', 0.3);
