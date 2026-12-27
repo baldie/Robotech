@@ -24,6 +24,7 @@ import {
 	forwardSpeed,
 	STILL,
 	stepDrive,
+	takesGas,
 	type Drive,
 	type DriveEvent
 } from './drive';
@@ -131,15 +132,23 @@ describe('the Accelerate button drives (#3294)', () => {
 		const car = VEHICLES.hatch;
 		const d = board(car);
 		expect(forwardSpeed(drive(car, d, GAS, 1).d)).toBeGreaterThan(5);
+		expect(takesGas(d)).toBe(true);
+		expect(takesGas(d, { gasButton: false })).toBe(false);
 		for (const off of [
 			{ seat: 'passenger' as const },
 			{ dry: true as const },
 			{ dead: true },
 			{ seized: true as const }
 		]) {
+			// The phone shows no button that would do nothing.
+			expect(takesGas({ ...d, ...off })).toBe(false);
 			const now = drive(car, { ...d, ...off }, GAS, 1).d;
 			expect([now.x, now.z, now.gas, now.boost], JSON.stringify(off)).toEqual([0, 0, 0, 0]);
 		}
+		// Dry, its brake still works, and a low thumb with the button held never finds an engine.
+		const rolling = { ...drive(car, d, GAS, 3).d, dry: true as const };
+		const low = drive(car, rolling, { ...GAS, forward: -0.25 }, 1).d;
+		expect(forwardSpeed(low)).toBeLessThan(forwardSpeed(drive(car, rolling, STILL, 1).d));
 		const flying = { ...d, y: 30, vz: 10, air: true as const };
 		const flown = drive(car, flying, GAS, 0.5).d;
 		expect([flown.vz, flown.gas]).toEqual([10, 0]);
@@ -262,6 +271,7 @@ describe('the Cyclone’s armour and the button (#3294)', () => {
 	const armoured = () => {
 		const up = play(play(riding(), 1, hands(change), earth), CHANGE, hands(), earth);
 		expect(standsArmoured(up.drive)).toBe(true);
+		expect(takesGas(up.drive)).toBe(false);
 		return up;
 	};
 	const held = { forward: 1, sprint: true, gas: true };
@@ -281,6 +291,7 @@ describe('the Cyclone’s armour and the button (#3294)', () => {
 		const folding = play(armoured(), 1, hands(change), earth);
 		const half = play(folding, Math.ceil(CHANGE * 0.55), hands(), earth);
 		expect(inArmour(half.drive)).toBe(true);
+		expect(takesGas(half.drive)).toBe(true);
 		const early = play(half, 15, foot({ gas: true }), earth);
 		expect(inArmour(early.drive)).toBe(true);
 		expect(forwardSpeed(early.drive!)).toBeGreaterThan(1);

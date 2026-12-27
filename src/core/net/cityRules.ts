@@ -36,6 +36,7 @@ import { allShops, cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
 import {
 	pickCarAir,
+	pickGasButton,
 	pickDrive,
 	pickFoot,
 	pickLifts,
@@ -649,7 +650,15 @@ function footRules(
 					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
 					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
 					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
-					tuning: pickCarAir(search) ? driveCode.DRIVE : { ...driveCode.DRIVE, air: false },
+					// A held button accelerates (#3294): `?gasbutton=off` (sim) has the stick forward do it.
+					tuning:
+						pickCarAir(search) && pickGasButton(search)
+							? driveCode.DRIVE
+							: {
+									...driveCode.DRIVE,
+									air: pickCarAir(search),
+									gasButton: pickGasButton(search)
+								},
 					code: driveCode
 				}
 			: null

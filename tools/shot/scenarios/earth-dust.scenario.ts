@@ -12,7 +12,7 @@ const flatOut = (about: string, query: string, camera: string | undefined, frame
 	({
 		about,
 		query,
-		steps: [{ frame: 5, down: ['KeyW', 'ShiftLeft'] }],
+		steps: [{ frame: 5, down: ['ShiftLeft'] }],
 		frame,
 		frameMs: 33,
 		...(camera ? { camera } : { hud: true })

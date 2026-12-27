@@ -10,7 +10,7 @@ export default {
 		frameMs: 48,
 		steps: [
 			{ frame: 6, press: ['KeyF'] },
-			{ frame: 9, down: ['KeyW'] }
+			{ frame: 9, down: ['ShiftLeft'] }
 		],
 		frame: 40,
 		hud: true

@@ -109,7 +109,7 @@ describe('drivable cars (#810)', () => {
 		const wall: Box = box({ x: 0, y: 2, z: 30 }, { x: 50, y: 2, z: 0.5 });
 		const walled: FootSurroundings = { near: () => [street, wall] };
 		const d = boardCar({ car: cars[0]!, runs: true }, []);
-		const fast = drive(d, gas, 150);
+		const fast = drive(d, gas, 90);
 		let into = { ...fast, heading: 0.4 };
 		let bumped = 0;
 		for (let i = 0; i < 120; i++) {

@@ -36,7 +36,9 @@ const lyingIn = (run: Run) => run.hand!.dropped.filter((d) => d.item.kind === 'm
 const STAND = hands();
 const HOLD = hands({ exitHeld: () => true });
 const DROP = hands({ drop: () => true });
-const FORWARD = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true }) });
+const FORWARD = hands({
+	foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, gas: true })
+});
 
 function play(
 	run: Run,

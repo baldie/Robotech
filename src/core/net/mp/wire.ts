@@ -45,7 +45,7 @@ export const FOOT_SORT: Readonly<Record<keyof Required<FootIntent>, Sort>> = {
 	crouch: 'hands',
 	use: 'hands',
 	radar: 'hands',
-	gas: 'derived'
+	gas: 'hands'
 };
 
 /**
@@ -93,7 +93,8 @@ export function toWire(record: InputRecord): WireRecord {
 									jump: f.jump ?? false,
 									crouch: f.crouch ?? false,
 									use: f.use ?? false,
-									radar: f.radar ?? false
+									radar: f.radar ?? false,
+									gas: f.gas ?? false
 								}
 							: null
 					}
@@ -184,7 +185,8 @@ const isFoot = shaped({
 	jump: bool,
 	crouch: bool,
 	use: bool,
-	radar: bool
+	radar: bool,
+	gas: bool
 });
 export const isWireRecord = shaped({
 	tick,
@@ -450,7 +452,8 @@ function handsOn(r: WireRecord): boolean {
 			f.jump ||
 			f.crouch ||
 			f.use ||
-			f.radar
+			f.radar ||
+			f.gas
 		)
 			return true;
 	}

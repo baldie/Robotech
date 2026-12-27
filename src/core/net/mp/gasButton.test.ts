@@ -62,8 +62,17 @@ describe('the Accelerate button in a shared world (#3294)', () => {
 			const [mine, other] = h.pages;
 			const speeds: number[] = [];
 			let waited = 0;
+			// The car on the page, by its run's clock: the room comes to each of them later.
+			const drawn = new Map<number, unknown>();
+			let same = 0;
 			for (let t = 0; t < 200; t++) {
 				h.run(1);
+				if (mine!.run) drawn.set(mine!.run.clock, mine!.run.drive ?? null);
+				const truth = h.inside.truth(mine!.mp.you!);
+				if (truth && drawn.has(truth.clock)) {
+					expect(drawn.get(truth.clock), `tick ${t}`).toEqual(truth.drive ?? null);
+					same++;
+				}
 				const d = mine!.run?.drive;
 				if (!d) continue;
 				speeds.push(forwardSpeed(d));
@@ -74,7 +83,9 @@ describe('the Accelerate button in a shared world (#3294)', () => {
 			expect(Math.max(...speeds)).toBeGreaterThan(8);
 			// The brake over the button, held to the end: into reverse.
 			expect(speeds.at(-1)).toBeLessThan(0);
-			expect(mine!.client.drift).toMatchObject({ corrections: 0, desyncs: 0 });
+			// Every step of it as the room took it: nothing to pull the car back for.
+			expect(same).toBeGreaterThan(150);
+			expect(mine!.client.drift).toMatchObject({ desyncs: 0, worst: { metres: 0, radians: 0 } });
 			expect(h.pages.map((p) => p.wrong)).toEqual([0, 0]);
 			const there = h.inside.truth(other!.mp.you!)!.cars!.find((c) => c.id === car.id)!;
 			expect(Math.hypot(there.x - car.x, there.z - car.z)).toBeGreaterThan(5);

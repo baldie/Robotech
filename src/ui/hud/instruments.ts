@@ -1,6 +1,6 @@
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
-import { armourHint, controlsHint, footHint, takeoffHint } from './controls';
+import { armourHint, controlsHint, driveHint, footHint, takeoffHint } from './controls';
 import { createHintFade, HINT_FADE_MS, type HintStage } from './hintFade';
 import { mountSegments } from './segments';
 
@@ -126,7 +126,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -135,16 +135,25 @@ export function createInstruments(elements: {
 						? takeoffHint(now.device)
 						: now.armour
 							? armourHint(now.device)
-							: now.foot
-								? footHint(now.device, now.lift, now.repair, now.holding, now.machine, now.blaster)
-								: controlsHint(
-										now.device,
-										now.scheme,
-										now.tiltUnavailable,
-										now.guardian,
-										now.fighterKeys ?? true,
-										now.slideRoll
-									)
+							: now.driving
+								? driveHint(now.device, now.gasButton)
+								: now.foot
+									? footHint(
+											now.device,
+											now.lift,
+											now.repair,
+											now.holding,
+											now.machine,
+											now.blaster
+										)
+									: controlsHint(
+											now.device,
+											now.scheme,
+											now.tiltUnavailable,
+											now.guardian,
+											now.fighterKeys ?? true,
+											now.slideRoll
+										)
 				);
 			}
 			if (hint) {

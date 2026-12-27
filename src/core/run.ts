@@ -8647,8 +8647,8 @@ function withoutBuffer(pilot: Pilot): Pilot {
 }
 
 /**
- * Drivable cars (#810), before the pilot's own step: in the car, the stick
- * drives it and the pilot sits in it; the Use (#1383) gets them out beside
+ * Drivable cars (#810), before the pilot's own step: in the car, the
+ * Accelerate button and the stick drive it (#3294) and the pilot sits in it; the Use (#1383) gets them out beside
  * it. On foot beside a car, the Use gets them in (a dented one takes them,
  * but will not start). Null when none of that is happening: the pilot's own
  * step runs as ever.
@@ -8676,8 +8676,11 @@ function drive(
 	const { foot: pilot } = run;
 	if (!kit || !foot || !pilot || run.tramRide || !flying(run.mission)) return null;
 	const { code, tuning } = kit;
-	const ride = rideAlong(run, code);
-	if (ride) {
+	const riding = rideAlong(run, code);
+	if (riding) {
+		// The Accelerate button held since before it was the car's (#3294) does nothing until it is let go.
+		const ride = code.gasHeld(riding, !!intent?.gas, code.holdsWheels(riding.armour));
+		if (intent?.gas && ride.gasSpent) intent = { ...intent, gas: false };
 		const car = kit.cars[ride.id]!;
 		// Off the street where it was parked; every car moved before it solid where it was left.
 		const world = code.carsWorld(foot.world, kit.cars, run.cars, ride.id);
@@ -8764,7 +8767,11 @@ function drive(
 	if (!press || !pilot.grounded) return null;
 	const offer = code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
 	if (!offer) return null;
-	const boarded = code.boardCar(offer, run.cars, tuning, run.clock);
+	const boarded = code.gasHeld(
+		code.boardCar(offer, run.cars, tuning, run.clock),
+		!!intent?.gas,
+		true
+	);
 	// On the car's nose (#1496): the look is held off it from here.
 	const seated = code.seatedPilot(
 		{ ...pilot, yaw: boarded.heading, facing: boarded.heading },

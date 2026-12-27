@@ -19,12 +19,12 @@ const DOWN = [
 	{ frame: 44, up: ['KeyD'] },
 	{ frame: 58, down: ['KeyD'] },
 	{ frame: 74, up: ['KeyS', 'KeyD'] },
-	{ frame: 80, down: ['KeyW', 'KeyD'] },
+	{ frame: 80, down: ['ShiftLeft', 'KeyD'] },
 	{ frame: 96, up: ['KeyD'] },
-	{ frame: 110, up: ['KeyW'] },
-	{ frame: 110, down: ['KeyD'] },
+	{ frame: 104, up: ['ShiftLeft'] },
+	{ frame: 104, down: ['KeyD'] },
 	{ frame: 126, up: ['KeyD'] },
-	{ frame: 126, down: ['KeyW'] }
+	{ frame: 126, down: ['ShiftLeft'] }
 ];
 
 export default {
@@ -50,7 +50,7 @@ export default {
 		query: AT_DOOR,
 		frameMs: 48,
 		steps: DOWN,
-		frame: 140,
+		frame: 138,
 		camera: '-225.3:5.5:566,18,140,-35'
 	},
 	'roof-car-ramp-phone': {
@@ -58,7 +58,7 @@ export default {
 		query: AT_DOOR,
 		frameMs: 48,
 		steps: DOWN,
-		frame: 140,
+		frame: 138,
 		camera: '-225.3:5.5:566,18,140,-35',
 		device: 'phone'
 	}

@@ -71,6 +71,8 @@ export interface SettingsMenuOptions {
 	fighterKeys?: boolean;
 	/** Drivable cars (#810): the list gains rows for getting in and driving. */
 	drive?: () => boolean;
+	/** A held button accelerates (#3294); false under `?gasbutton=off`. */
+	gasButton?: () => boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
 	/** Whether the menu may open now (`menuMayOpen`). */
@@ -209,7 +211,8 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				options.fighterKeys ?? true,
 				options.drive?.(),
 				options.slideRolls?.(),
-				options.blaster?.()
+				options.blaster?.(),
+				options.gasButton?.()
 			)
 		);
 	}

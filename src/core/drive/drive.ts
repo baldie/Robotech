@@ -34,7 +34,7 @@ import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
 import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
-import { stillLoading, type Armour, type ArmourTuning } from './armour';
+import { holdsWheels, stillLoading, type Armour, type ArmourTuning } from './armour';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
@@ -137,7 +137,7 @@ export interface DriveTuning {
 	readonly gravity: number;
 	/** Its collisions (#1343). */
 	readonly impacts: CarImpacts;
-	/** Flooring it on the sprint input (#1393). */
+	/** Flooring it (#1393). */
 	readonly boost: CarBoost;
 	/** A car climbing a slope leaves the ground where the slope ends, if its speed carries it (#3267, `?carair=off`). */
 	readonly air: boolean;
@@ -147,8 +147,8 @@ export interface DriveTuning {
 
 /**
  * The speed burst (#1393, David 2026-12-14: "extra speed burst in cars when
- * shift is held down... player is flooring it"): the sprint input held with
- * the throttle forward pulls harder and runs faster, on every class by the
+ * shift is held down... player is flooring it"): the Accelerate button (#3294)
+ * is the foot to the floor. Held, it pulls harder and runs faster, on every class by the
  * same shares, so the van stays the slowest. Every number is a guess
  * (taste:pacing). Let go, the car rolls back down to its own top at its drag:
  * no brake, an easing.
@@ -459,8 +459,8 @@ export interface Drive extends MovedCar {
 	 */
 	readonly gas: number;
 	/**
-	 * Flooring it (#1393), 0..1: eased toward 1 while the sprint input is held
-	 * with the throttle forward and the engine running, back to 0 otherwise
+	 * Flooring it (#1393), 0..1: eased toward 1 while the Accelerate button is
+	 * held (#3294) and the engine running, back to 0 otherwise
 	 * (`boostStep`). Its top speed and pull scale by it (DriveTuning `boost`),
 	 * and the engine's loop climbs into the red by it (core/audio/drive).
 	 */
@@ -485,6 +485,52 @@ export const TURN_LOSS = 0.35;
  */
 export function takesHarm(cls: CarClass, t: DriveTuning = DRIVE): boolean {
 	return !t.classes[cls].bike;
+}
+
+/**
+ * How far back the stick must be to brake over a held Accelerate button
+ * (#3294): a thumb steering strays a little low, and must not lift the foot.
+ */
+export const BRAKE_OVER = 0.4;
+
+/**
+ * What the driver's hands ask of the pedals (#3294): `pedal`, 1 flat out to -1
+ * the brake and reverse, and whether it is floored. The held button is the
+ * throttle and floors it, the brake winning over it; the stick only brakes. By
+ * the old way (`DriveTuning.gasButton` off) the stick is both pedals, and the
+ * sprint floors it.
+ */
+export function pedals(
+	intent: Pick<FootIntent, 'forward' | 'sprint' | 'gas'>,
+	t: Pick<DriveTuning, 'gasButton'> = DRIVE
+): { readonly pedal: number; readonly floored: boolean } {
+	const stick = clamp(intent.forward, -1, 1);
+	if (!t.gasButton) return { pedal: stick, floored: intent.sprint && stick > 0.05 };
+	const floored = !!intent.gas && stick > -BRAKE_OVER;
+	return { pedal: floored ? 1 : Math.min(0, stick), floored };
+}
+
+/**
+ * The car as a step begins with the Accelerate button held or not (#3294).
+ * `taken`: something else has the button (the pilot getting in, the Cyclone
+ * standing in armour or on its way up). Held through that, it is spent until
+ * it is let go: sprinting up to a car never launches it.
+ */
+export function gasHeld(d: Drive, held: boolean, taken: boolean): Drive {
+	const spent = held && (taken || !!d.gasSpent);
+	if (spent === !!d.gasSpent) return d;
+	const next: { -readonly [K in keyof Drive]: Drive[K] } = { ...d };
+	if (spent) next.gasSpent = true;
+	else delete next.gasSpent;
+	return next;
+}
+
+/** Whether the Accelerate button drives this now (#3294): at its wheel, its engine running and its wheels its own. The phone shows the button by it. */
+export function takesGas(
+	d: Pick<Drive, 'dead' | 'seized' | 'dry' | 'seat' | 'armour'> | null | undefined,
+	t: Pick<DriveTuning, 'gasButton'> = DRIVE
+): boolean {
+	return !!d && t.gasButton && d.seat === 'driver' && engineOn(d) && !holdsWheels(d.armour);
 }
 
 /** The boost one fixed step on (#1393): toward 1 while `on`, toward 0 when not, at the tuning's rates. */
@@ -1126,9 +1172,9 @@ export interface DriveStreet {
 }
 
 /**
- * One move of the car (#810). The on-foot stick drives it: forward and
- * back are the throttle and the brake (reverse once stopped), left and right
- * the wheel. Walls and anything taller than a kerb push it aside along their
+ * One move of the car (#810). The Accelerate button is its throttle (#3294,
+ * `pedals`); the on-foot stick back is the brake (reverse once stopped), left
+ * and right the wheel. Walls and anything taller than a kerb push it aside along their
  * face, and slow it by the speed it had into them; a hard one hurts it. A dead
  * car takes no throttle and coasts to a stop; from the passenger's seat
  * (#1333) nobody is at the wheel, so it takes neither and rolls to rest.
@@ -1150,12 +1196,13 @@ function stepOnce(
 	const air = !!d.air;
 	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
 	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
-	const pedal = off && !braking ? 0 : clamp(intent.forward, -1, 1);
+	const asked = pedals(intent, t);
+	const pedal = off ? (braking ? Math.max(-1, intent.forward) : 0) : asked.pedal;
 	const throttle = air ? 0 : pedal;
 	const want = off && !d.dry ? 0 : clamp(intent.right, -1, 1);
 	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
-	// Flooring it (#1393): the sprint input held, the throttle forward, the engine running.
-	const boost = boostStep(d.boost, intent.sprint && pedal > 0.05, dt, t);
+	// Flooring it (#1393): the engine running.
+	const boost = boostStep(d.boost, asked.floored && !off, dt, t);
 	// The roof car (#1857) runs faster than its class: its top, boosted or not, by its scale.
 	const { top, accel } = boosted({ ...k, top: k.top * (car.topScale ?? 1) }, boost, t);
 	const sin = Math.sin(d.heading),
@@ -1177,10 +1224,11 @@ function stepOnce(
 	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
 	const brake =
 		(throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5) ? Math.abs(rolled) : 0;
-	// Kicking the boost in (#1393) revs it too: the same roar, the foot to the floor.
+	// Kicking the boost in (#1393) revs it too: the same roar, the foot to the floor. On the button
+	// (#3294) every start is floored, and pulling away is the one roar.
 	const rev =
 		(throttle > 0.05 && rolled < PULL_AWAY && vf >= PULL_AWAY) ||
-		(boost > 0 && !(d.boost > 0) && !air);
+		(boost > 0 && !(d.boost > 0) && !air && (!t.gasButton || rolled >= PULL_AWAY));
 	// The engine pulling (#1334): the throttle gaining speed the way it points, not
 	// braking, and not holding a speed it has reached (CRUISE under it is holding).
 	const gas =

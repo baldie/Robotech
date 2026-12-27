@@ -21,6 +21,7 @@ export const TOUCH_CONTROLS = [
 	'#exit',
 	'#drop',
 	'#drive',
+	'#gas',
 	'#repair-radial',
 	'#radar'
 ] as const;

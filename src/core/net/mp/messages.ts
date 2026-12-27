@@ -36,8 +36,10 @@ import type { Snapshot } from '../snapshots';
  * 18 (#3049): a roster may say who has `stalled`, which a version 17 page refuses.
  * 19 (#3033): a kit mends a teammate's Veritech, and a building says who brought it
  * down: a version 18 page would predict neither as the room does.
+ * 20 (#3294): a record says whether the Accelerate button is held (`gas`), and it
+ * is what drives: a version 19 page would push its car along with the stick.
  */
-export const MP_VERSION = 19;
+export const MP_VERSION = 20;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -220,7 +222,7 @@ export interface WireFoot {
 	readonly crouch: boolean;
 	readonly use: boolean;
 	readonly radar: boolean;
-	readonly gas?: boolean;
+	readonly gas: boolean;
 }
 
 /**

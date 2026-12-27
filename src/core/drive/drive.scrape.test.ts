@@ -33,7 +33,7 @@ function run(d: Drive, steps: number, world: FootSurroundings, intent = GAS) {
 
 describe('a driven car scraping a wall (#2175)', () => {
 	it('reports the slide along the face, at the wall, facing the car', () => {
-		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 150, open).d;
+		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 90, open).d;
 		const { scrapes } = run({ ...fast, heading: 0.4 }, 120, walled);
 		const seen = scrapes.filter((s): s is DriveScrape => !!s);
 		expect(seen.length).toBeGreaterThan(10);
@@ -47,7 +47,7 @@ describe('a driven car scraping a wall (#2175)', () => {
 	});
 
 	it('stops once the car pulls away, and never in the open', () => {
-		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 150, open).d;
+		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 90, open).d;
 		const along = run({ ...fast, heading: 0.4 }, 60, walled).d;
 		const away = run({ ...along, heading: Math.PI - 0.3, vx: 0, vz: -5 }, 60, walled).scrapes;
 		expect(away.slice(10).every((s) => !s)).toBe(true);

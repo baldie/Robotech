@@ -20,7 +20,7 @@ export default {
 		about:
 			'A played run of the Earth town as it opens (#2906): riding in from outside the ruins, hunted, the wave counter up',
 		query: `${EARTH}&at=chase`,
-		steps: [{ frame: 2, down: ['KeyW'] }],
+		steps: [{ frame: 2, down: ['ShiftLeft'] }],
 		frame: 60,
 		hud: true
 	}

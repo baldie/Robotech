@@ -2,13 +2,13 @@ import type { Scenario } from './common.ts';
 
 export const order = 1148;
 
-/** The car of `tunnel-ramp`, floored: W and the sprint held from the seat, seen from its side, low. */
+/** The car of `tunnel-ramp`, floored: Accelerate held from the seat, seen from its side, low. */
 const FLOORED = {
 	query: 'biome=city&cityseed=6&intro=0&at=chase&death=off&shotpilot=-979.4:-18:-6.8:-90',
 	frameMs: 48,
 	steps: [
 		{ frame: 6, press: ['KeyF'] },
-		{ frame: 9, down: ['KeyW', 'ShiftLeft'] }
+		{ frame: 9, down: ['ShiftLeft'] }
 	],
 	frame: 163,
 	camera: 'pilot,8,~90,-3'
