@@ -7229,6 +7229,8 @@ engine.runRenderLoop(() => {
 		blaster: handArmed || saddled,
 		armour: armoured,
 		driving: run.drive?.seat === 'driver',
+		passenger: run.drive?.seat === 'passenger',
+		bike: !!run.drive && offersBike(run, rules),
 		gasButton: rules.drive?.tuning.gasButton ?? true,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',

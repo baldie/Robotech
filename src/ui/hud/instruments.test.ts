@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlsHint, takeoffHint } from './controls';
+import { controlsHint, driveHint, footHint, passengerHint, takeoffHint } from './controls';
 import { HINT_FADE_MS, HINT_HOLD_MS } from './hintFade';
 import { createInstruments, type Readings } from './instruments';
 
@@ -167,5 +167,56 @@ describe('the flight instruments', () => {
 		const { parts } = elements();
 		createInstruments(parts).update({ ...flying, foot: true, takeoff: true });
 		expect(parts.controls.textContent).not.toBe(takeoffHint('mouse'));
+	});
+});
+
+describe('at the wheel (#3342)', () => {
+	it('a driver, in a car or on the Cyclone, reads the driving line on every device, not the on-foot keys', () => {
+		for (const [device, scheme] of [
+			['mouse', 'drag'],
+			['gamepad', 'drag'],
+			['touch', 'drag']
+		] as const) {
+			const { parts } = elements();
+			const hud = createInstruments(parts);
+			// The pilot record stays set at the wheel: foot and driving are both true.
+			hud.update({ ...flying, device, scheme, foot: true, driving: true });
+			expect(parts.controls.textContent).toBe(driveHint(device));
+			expect(parts.controls.textContent).not.toBe(footHint(device));
+			expect(parts.controls.textContent).not.toMatch(/jump|crouch/);
+			expect(parts.controls.textContent).toMatch(/get out/i);
+		}
+	});
+
+	it('gets out of the car: the on-foot line comes back', () => {
+		const { parts } = elements();
+		const hud = createInstruments(parts);
+		hud.update({ ...flying, foot: true, driving: true });
+		hud.update({ ...flying, foot: true, driving: false });
+		expect(parts.controls.textContent).toBe(footHint('mouse'));
+	});
+});
+
+describe('the passenger seat and the Cyclone (#3342)', () => {
+	it('a passenger reads look and the way out on every device, never the on-foot keys', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const { parts } = elements();
+			createInstruments(parts).update({ ...flying, device, foot: true, passenger: true });
+			expect(parts.controls.textContent).toBe(passengerHint(device));
+			expect(parts.controls.textContent).not.toBe(footHint(device));
+			expect(parts.controls.textContent).not.toMatch(/jump|crouch|get in/);
+			expect(parts.controls.textContent).toMatch(/get out/i);
+		}
+	});
+
+	it('the Cyclone is got off, as its button says, at the wheel and as a passenger', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			expect(driveHint(device, true, true)).toMatch(/get off/i);
+			expect(driveHint(device, true, true)).not.toMatch(/get out/i);
+			expect(passengerHint(device, true)).toMatch(/get off/i);
+		}
+		const { parts } = elements();
+		createInstruments(parts).update({ ...flying, foot: true, driving: true, bike: true });
+		expect(parts.controls.textContent).toBe(driveHint('mouse', true, true));
 	});
 });

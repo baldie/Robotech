@@ -1,6 +1,13 @@
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
-import { armourHint, controlsHint, driveHint, footHint, takeoffHint } from './controls';
+import {
+	passengerHint,
+	armourHint,
+	controlsHint,
+	driveHint,
+	footHint,
+	takeoffHint
+} from './controls';
 import { createHintFade, HINT_FADE_MS, type HintStage } from './hintFade';
 import { mountSegments } from './segments';
 
@@ -36,6 +43,10 @@ export interface Readings {
 	armour?: boolean;
 	/** At the wheel of a car or the Cyclone (#3294): the hint says how to drive. */
 	driving?: boolean;
+	/** In the passenger's seat of a car (#3342): the hint says look and get out. */
+	passenger?: boolean;
+	/** The ride is the Cyclone (#2894): it is got off, not out. */
+	bike?: boolean;
 	/** False under `?gasbutton=off`: the hint names the stick, not the button. */
 	gasButton?: boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the hint names the old ones. */
@@ -126,7 +137,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${!!now.passenger} ${!!now.bike} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -136,24 +147,26 @@ export function createInstruments(elements: {
 						: now.armour
 							? armourHint(now.device)
 							: now.driving
-								? driveHint(now.device, now.gasButton)
-								: now.foot
-									? footHint(
-											now.device,
-											now.lift,
-											now.repair,
-											now.holding,
-											now.machine,
-											now.blaster
-										)
-									: controlsHint(
-											now.device,
-											now.scheme,
-											now.tiltUnavailable,
-											now.guardian,
-											now.fighterKeys ?? true,
-											now.slideRoll
-										)
+								? driveHint(now.device, now.gasButton, now.bike)
+								: now.passenger
+									? passengerHint(now.device, now.bike)
+									: now.foot
+										? footHint(
+												now.device,
+												now.lift,
+												now.repair,
+												now.holding,
+												now.machine,
+												now.blaster
+											)
+										: controlsHint(
+												now.device,
+												now.scheme,
+												now.tiltUnavailable,
+												now.guardian,
+												now.fighterKeys ?? true,
+												now.slideRoll
+											)
 				);
 			}
 			if (hint) {
