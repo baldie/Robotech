@@ -28,6 +28,7 @@ commit a picture here**, not even with `git add -f`: the repo is public.
 | `textures-materials/` | Wall panels, hull plating, surfaces |
 | `furniture-props/` | Furniture, vehicles, street furniture, props |
 | `sdf-1/` | The ship itself: hull, damage, the breach |
+| `effects/` | Shots, blasts, light and smoke as the show draws them |
 
 ## Adding a reference
 
@@ -80,6 +81,12 @@ Empty so far. David is collecting city-interior references.
 Empty so far. Waiting for: the SDF-1 breach concept image from #195
 (`sdf1-breach-city-daylit.webp`, the daylit version). It exists only as a
 local path on another machine; add it as above when it reaches David's PC.
+
+### effects
+
+| File | Shows | Source | Licence |
+|---|---|---|---|
+| `invid_discs.jpg` | Invid shots: white-hot flat discs with a pink halo, in pairs, over a ruined tower. A low view up at a mecha on an overgrown ruin against a deep blue sky, about a dozen discs round it. Each is a flat, thin, solid ellipse seen nearly edge-on, four to six times as long as it is thick, its ends slightly pointed; white almost to the edge, then a thin soft pink glow. Left and right pairs, spread wide, each tilted a little outward; far ones slivers, near ones huge. No trail, outline or sparks | A series still supplied by David, episode not known | Copyrighted series still, used as non-commercial reference |
 
 ## Notes
 
