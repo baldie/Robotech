@@ -1,5 +1,33 @@
 [
 	{
+		"id": "alpha-fighter",
+		"variant": "picked",
+		"source": "assets/source/alpha-fighter/alpha.glb",
+		"sourceHash": "8fc428c7058ffe6d",
+		"outputs": [
+			"alpha.glb",
+			"license.txt"
+		],
+		"bytes": 861300,
+		"sourceTriangles": 18278,
+		"triangles": 18278,
+		"primitives": 5,
+		"images": 3,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 18500,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "armoured-rider",
 		"variant": "picked",
 		"source": "assets/source/armoured-rider/rider.glb",
