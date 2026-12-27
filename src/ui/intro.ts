@@ -1,4 +1,4 @@
-import type { IntroPhase } from '../core/intro/launch';
+import { introEnabled, type IntroPhase } from '../core/intro/launch';
 import { createPadReplay } from './hud/replay';
 import { KEYS, keyOf, PAD, padOf } from '../core/input/bindings';
 import type { InputDevice } from '../core/input/intent';
@@ -68,8 +68,11 @@ export function clearLeftoverTitle(page: Document): void {
  * The other way round (#3304): the page put its title away and the run would open on
  * one. There is no title to launch from, so the run starts as `?intro=0` does.
  */
-export function titleSearch(search: string, _page: Pick<Document, 'querySelector'>): string {
-	return search;
+export function titleSearch(search: string, page: Pick<Document, 'querySelector'>): string {
+	if (!introEnabled(search) || page.querySelector('#intro')) return search;
+	const params = new URLSearchParams(search);
+	params.set('intro', '0');
+	return `?${params.toString()}`;
 }
 
 /** Adopts index.html's title (#104): it is the first paint, before this bundle runs. */

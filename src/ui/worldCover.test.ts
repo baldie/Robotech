@@ -271,7 +271,7 @@ function waysIn(): Way[] {
 	for (const cardOn of [true, false])
 		add(`space, through the doors${cardOn ? '' : ', no card'}`, '?intro=0', async (page, load) => {
 			flying(page);
-			const run = { arrives: true, doors: false, mission: { phase: 'ended', phaseMs: 60_000 } };
+			const run = { arrives: true, doors: false, mission: { phase: 'ended', phaseMs: 5000 } };
 			const flow = createArrivalFlow<string, string>({
 				paintFrames: 2,
 				load: async () => 'code',

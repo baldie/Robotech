@@ -47,7 +47,11 @@ export function settleWithin(promise: Promise<unknown>, ms: number): Promise<boo
 }
 
 /** The page's own word on whether anybody can see it. */
-export type SeenPage = Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
+export interface SeenPage {
+	readonly hidden: boolean;
+	addEventListener(type: 'visibilitychange', listener: () => void): void;
+	removeEventListener(type: 'visibilitychange', listener: () => void): void;
+}
 
 /**
  * `settleWithin`, but `ms` counts only while the page is seen (#3304): a hidden
@@ -56,9 +60,37 @@ export type SeenPage = Pick<Document, 'hidden' | 'addEventListener' | 'removeEve
 export function settleSeen(
 	promise: Promise<unknown>,
 	ms: number,
-	_page: SeenPage | undefined = globalThis.document
+	page: SeenPage | undefined = (globalThis as { document?: SeenPage }).document
 ): Promise<boolean> {
-	return settleWithin(promise, ms);
+	if (!page) return settleWithin(promise, ms);
+	return new Promise((resolve) => {
+		let left = ms;
+		let since = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const pause = () => {
+			if (timer === undefined) return;
+			clearTimeout(timer);
+			timer = undefined;
+			left -= performance.now() - since;
+		};
+		const look = () => {
+			pause();
+			if (page.hidden) return;
+			since = performance.now();
+			timer = setTimeout(() => end(false), Math.max(0, left));
+		};
+		const end = (inTime: boolean) => {
+			clearTimeout(timer);
+			page.removeEventListener('visibilitychange', look);
+			resolve(inTime);
+		};
+		page.addEventListener('visibilitychange', look);
+		look();
+		promise.then(
+			() => end(true),
+			() => end(true)
+		);
+	});
 }
 
 /**

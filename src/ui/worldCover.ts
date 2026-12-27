@@ -17,7 +17,7 @@
  * It lifts on the frame the picture first shows through, not once the fade has
  * ended, so the picture, the HUD and the sound arrive together.
  */
-import { cardCover, type BiomeCard } from '../core/biomeCard/card';
+import { cardCover, cardTuningOf, type BiomeCard } from '../core/biomeCard/card';
 
 /** What stands between the player and the world, as a frame finds it. */
 export interface Covers {
@@ -45,14 +45,35 @@ export interface WorldCover {
 }
 
 /** What covers the world now, or null when any of the picture shows. */
-export function coveredBy(_covers: Covers): CoveredBy | null {
-	void cardCover;
-	return null;
+export function coveredBy({ title, joining, loading, card, black }: Covers): CoveredBy | null {
+	if (title) return 'title';
+	if (joining) return 'joining';
+	if (loading) return 'loading';
+	// As black as it is drawn (main.ts): its fade's first step still hides everything.
+	if (cardCover(card, cardTuningOf(card)) >= 1) return 'card';
+	return black >= 1 ? 'black' : null;
 }
 
 export function createWorldCover(
-	_body: { readonly dataset: DOMStringMap },
-	_sounds: readonly { cover(covered: boolean): void }[]
+	body: { readonly dataset: DOMStringMap },
+	sounds: readonly { cover(covered: boolean): void }[]
 ): WorldCover {
-	return { on: false, frame() {}, leave() {} };
+	let by: CoveredBy | null = null;
+	const say = (next: CoveredBy | null) => {
+		if (next === by) return;
+		if ((next === null) !== (by === null)) for (const sound of sounds) sound.cover(next !== null);
+		by = next;
+		if (next) body.dataset['covered'] = next;
+		else delete body.dataset['covered'];
+	};
+	say('boot');
+	return {
+		get on() {
+			return by !== null;
+		},
+		frame(covers) {
+			if (by !== 'leaving') say(coveredBy(covers));
+		},
+		leave: () => say('leaving')
+	};
 }
