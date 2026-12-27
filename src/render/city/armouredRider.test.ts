@@ -1,4 +1,4 @@
-// The riders in Cyclone armour (#3248, and Rook #3249) and their moves, as the game loads them. Every moment of
+// The riders in Cyclone armour (#3248, Rook #3249 and Rand #3250) and their moves, as the game loads them. Every moment of
 // every act is `armouredRider.sweep.test.ts`'s; this takes a few of each.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -132,7 +132,8 @@ describe.each(WHO)('%s', (who) => {
 
 		it('points what it fires level and ahead first', () => {
 			one.hold('fire', 0.3);
-			for (const side of rook ? (['R'] as const) : (['L', 'R'] as const)) {
+			const arms = { launchers: ['L', 'R'], gun: ['R'], left: ['L'] } as const;
+			for (const side of arms[one.build.fires]) {
 				const { x, y, z } = one.build.barrel;
 				const way = new Vector3(side === 'L' ? x : -x, y, z);
 				// The gun lies along what the moves take for the barrel.

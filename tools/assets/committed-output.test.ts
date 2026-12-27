@@ -101,6 +101,7 @@ describe('the committed slice variants', () => {
 			'pilot-cvr3/slice',
 			'pilot-trellis/slice',
 			'pilot/slice',
+			'rand-cyclone/picked',
 			'rook-cyclone/picked',
 			'vermillion/rig'
 		]);

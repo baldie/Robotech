@@ -34,7 +34,7 @@ import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
 import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
-import type { Armour, ArmourTuning } from './armour';
+import { stillLoading, type Armour, type ArmourTuning } from './armour';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
@@ -311,6 +311,8 @@ export interface MovedCar extends CarFire {
 	readonly drivenBy?: number | string;
 	/** The seat nobody holds in another player's car (#2490): the one this pilot may take. Absent: none. */
 	readonly seatFree?: CarSeat;
+	/** The run's clock (ms) when the missiles of its armour are loaded again (#3275), left while they were not. Absent: they are. */
+	readonly loadedAt?: number;
 	/** How fast another player's car goes, m/s (#2490): nobody gets in until it has nearly stopped. Absent: at rest. */
 	readonly speed?: number;
 }
@@ -751,7 +753,7 @@ export function carNow(
 		readonly health: number | null;
 		readonly dead: boolean;
 		readonly tilt?: CarTilt;
-	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed'> {
+	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed' | 'loadedAt'> {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -767,6 +769,7 @@ export function carNow(
 		...(m.drivenBy !== undefined ? { drivenBy: m.drivenBy } : {}),
 		...(m.seatFree ? { seatFree: m.seatFree } : {}),
 		...(m.speed ? { speed: m.speed } : {}),
+		...(m.loadedAt !== undefined ? { loadedAt: m.loadedAt } : {}),
 		...fireOf(m)
 	};
 }
@@ -829,9 +832,13 @@ export function carOffer(
 export function boardCar(
 	offer: CarOffer,
 	moved: readonly MovedCar[] | undefined,
-	t: DriveTuning = DRIVE
+	t: DriveTuning = DRIVE,
+	/** The run's clock, for missiles still loading as it was left (#3275). */
+	clock?: number
 ): Drive {
 	const car = carNow(offer.car, moved);
+	const reloadMs = clock === undefined ? 0 : (car.loadedAt ?? 0) - clock;
+	const { armour } = t.classes[car.cls];
 	return {
 		id: car.id,
 		cls: car.cls,
@@ -847,6 +854,7 @@ export function boardCar(
 		...(car.tilt ? { tilt: car.tilt } : {}),
 		// A burning car keeps its fuse (#1853): getting in never relights it.
 		...fireOf(car),
+		...(armour && reloadMs > 0 ? { armour: stillLoading(reloadMs, armour) } : {}),
 		vx: 0,
 		vz: 0,
 		vy: 0,

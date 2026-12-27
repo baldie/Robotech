@@ -1,4 +1,4 @@
-// How the armoured riders move (#3248, and Rook #3249): one set of moves, and a `RiderBuild`
+// How the armoured riders move (#3248, Rook #3249 and Rand #3250): one set of moves, and a `RiderBuild`
 // for how each is made. Its back, its arms and its launchers go as the
 // player's own armour's do (./cycloneStance), from a rest of its own: its knees a little
 // bent, its launchers turned the way that armour's hang. Its feet are put where the ground
@@ -50,8 +50,8 @@ export interface RiderBuild {
 	readonly run: Going;
 	/** Half round, in so many steps. */
 	readonly turn: Omit<Going, 'seconds' | 'ease'>;
-	/** What it fires: a launcher on each arm, or the gun in its right hand; when (s); and how far that is thrown back (m). */
-	readonly fires: 'launchers' | 'gun';
+	/** What it fires: a launcher on each arm, the gun in its right hand, or the one on its left arm; when (s); and how far that is thrown back (m). */
+	readonly fires: 'launchers' | 'gun' | 'left';
 	readonly shots: readonly number[];
 	readonly kick: number;
 	/** The way what is on its left arm points in the file; the right's is the mirror. */
@@ -101,6 +101,24 @@ export const ROOK: RiderBuild = {
 	// tools/assets/blender/rook_cyclone.py prints it.
 	barrel: unit({ x: 0.4766, y: -0.8731, z: 0.1027 }),
 	toe: { x: 0.191, y: -0.339, z: 0.353, splay: 0.42 }
+};
+/** Rand (#3250): the gun is on his left arm, and the blade on his right stays down. */
+export const RAND: RiderBuild = {
+	down: 0.045,
+	out: 0.03,
+	fore: 0.05,
+	give: 0.6,
+	arms: 0.2,
+	far: 4.4,
+	walk: { steps: 10, air: 0.85, high: 0.08, seconds: 4.2, ease: 0.35 },
+	run: { steps: 9, air: 0.95, high: 0.09, seconds: 2.9, ease: 0.35 },
+	turn: { steps: 7, air: 0.8, high: 0.08 },
+	fires: 'left',
+	shots: [1.25, 1.7, 2.15],
+	kick: 0.04,
+	// tools/assets/blender/rand_cyclone.py prints it.
+	barrel: unit({ x: 0.3006, y: -0.901, z: 0.3128 }),
+	toe: { x: 0.21, y: -0.37, z: 0.42, splay: 0.42 }
 };
 
 /** As the player's armour has its left launcher hang (cycloneStance BARREL, mirrored). */
@@ -295,6 +313,11 @@ export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig
 	const { build } = rig;
 	const { barrel } = build;
 	const all = new Map(rig.stance.at({ ...STANDING, ...pose.stance }));
+	if (build.fires === 'left' && pose.stance?.launch) {
+		// Only the arm with the gun comes up.
+		const low = rig.stance.at({ ...STANDING, ...pose.stance, launch: 0 });
+		for (const j of ['upper_arm_R', 'lower_arm_R', 'hand_R'] as const) all.set(j, low.get(j)!);
+	}
 	const turned = (j: RiderJoint, by: Quat) => {
 		const { at, turn } = all.get(j)!;
 		all.set(j, { at, turn: multiply(turn, by) });
@@ -348,7 +371,8 @@ export function strike(model: ArmouredRiderModel, pose: RiderPose, rig: RiderRig
 		model.set(`kneecap_${side}`, babylon(foot.cap));
 		model.set(`foot_${side}`, babylon(foot.foot));
 		const arm = all.get(`lower_arm_${side}`)!;
-		const kick = build.fires === 'gun' && side === 'L' ? 0 : build.kick * (pose.kick ?? 0);
+		const still = { launchers: null, gun: 'L', left: 'R' }[build.fires];
+		const kick = side === still ? 0 : build.kick * (pose.kick ?? 0);
 		const thrown = rotateVector(arm.turn, scale(flip(barrel, side), -kick));
 		model.slide(`lower_arm_${side}`, new Vector3(thrown.x, thrown.y, thrown.z));
 	}

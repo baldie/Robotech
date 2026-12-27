@@ -866,6 +866,15 @@ the episodes show was not checked.
 - **In the game** (`rook-cyclone`, #3249) it stands 1.66 m, as much shorter than
   the player's armour (1.97 m) as 2.1 is than 2.5, and holds a Gallant.
 
+### Rand's Cyclone, as the game has it
+
+- **In the game** (`rand-cyclone`, #3250) it stands 1.97 m, as the player's
+  armour does. The model has a blade along the right forearm and a gun on the
+  left one.
+- **Not canon:** its green, sand and orange are the game's own. No colour
+  picture of him in armour was used, and which type the model shows was not
+  checked.
+
 ### The Alpha Fighter
 
 The New Generation's Veritech, one pilot, 16.7 t dry. The Japanese name is Legioss;

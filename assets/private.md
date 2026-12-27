@@ -236,6 +236,21 @@ To make the GLB again, as the other rider's with
 `draft` a little over one), then
 `npx tsx tools/assets/bake-one-model.ts rook-cyclone`.
 
+## Rand's Cyclone armour (#3250)
+
+**CC-BY-NC-SA-4.0** (DREAMTOYS, Cults; credited in `CREDITS.md`), on the same
+terms as the other two riders' above, and kept the same way: only the
+slimmed-down `assets/source/rand-cyclone/rand.glb` is committed.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `rand-cyclone` | `assets/private/rand_cyclone/raw/` | `Rand.stl` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again, as the other riders' with
+`tools/assets/blender/rand_cyclone.py` and `rand.glb` (several minutes; `draft`
+under two; `plum` paints the other colours), then
+`npx tsx tools/assets/bake-one-model.ts rand-cyclone`.
+
 ## The Alpha Fighter (#3251)
 
 **MIT** (Nico_3D, Cults; credited in `CREDITS.md`, with the licence text). The
