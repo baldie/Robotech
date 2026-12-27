@@ -124,6 +124,6 @@ export default {
 		'alpha',
 		'The Alpha Fighter from behind, its engines lit (#3251)',
 		'&previewat=burn,0.5',
-		{ camera: 'pilot,24,250,-6' }
+		{ camera: '-171:3:-1,10,245,-8' }
 	)
 } satisfies Record<string, Scenario>;

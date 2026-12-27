@@ -196,6 +196,10 @@ WINDSCREEN = [(-37.3, -22), (-37.3, -14), (-27.9, -14), (-27.6, -17.2), (-24.8, 
 CANOPY = [(-26.8, -16.6), (-20, -13), (-10.2, -13), (-13.5, -20.6), (-15, -21.5), (-23.9, -21.9)]
 
 
+# How high the nose's two colours meet.
+NOSE_LINE = -30.2
+
+
 def inside(points, outline):
 	a, b = points.T
 	odd = np.zeros(len(points), bool)
@@ -214,7 +218,7 @@ def parts_of(p, n):
 		part[where] = name
 	leg = (z < np.where(y < 10, -28.6, -25.2)) & (x > 5) & (x < 25) & (y > -15) & ~((x > 18.5) & (z > -30.3))
 	# The nose is parted along its side; decks and wings are white underneath alone.
-	say('back', np.where((x < 6.4) & (y < -8), z > -30.2, (n[:, 2] > -.7) & (z > -31.5)))
+	say('back', np.where((x < 6.4) & (y < -8), z > NOSE_LINE, (n[:, 2] > -.7) & (z > -31.5)))
 	say('wing', (x > 18.8) & ~leg & (n[:, 2] > -.7) & (y > -9))
 	say('chest', leg & (y < 9.8))
 	say('intake', leg & (y < -8.4))
@@ -271,6 +275,9 @@ def colours(name):
 			if name == 'body':
 				part = parts_of(points, n)
 				c[np.isin(part, list(COLOURED[paint]))] = own
+				# The long line down the nose, softened over a texel or two so it has no teeth.
+				nose = (x < 6.4) & (y < -8) & np.isin(part, ('back', 'belly'))
+				c[nose] = np.array(WHITE) + (np.array(own) - WHITE) * np.clip((z[nose] - NOSE_LINE) / .5 + .5, 0, 1)[:, None]
 				c[np.isin(part, ('intake', 'steel'))] = SLATE
 				c[(part == 'intake') & (light < .42)] = BLACK
 				# The marks in the show's yellow: beside each knee, and on top of each arm.

@@ -3,12 +3,12 @@
 		"id": "alpha-fighter",
 		"variant": "picked",
 		"source": "assets/source/alpha-fighter/alpha.glb",
-		"sourceHash": "8fc428c7058ffe6d",
+		"sourceHash": "9669a99e8c8b8dca",
 		"outputs": [
 			"alpha.glb",
 			"license.txt"
 		],
-		"bytes": 861300,
+		"bytes": 863332,
 		"sourceTriangles": 18278,
 		"triangles": 18278,
 		"primitives": 5,
