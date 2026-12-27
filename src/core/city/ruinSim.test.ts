@@ -324,7 +324,7 @@ describe('the rubble’s protoculture (#531), decided in the step (#2425)', () =
 	/** The page's radar (render/city/biome footKit) over the world and dolls as `run` left them. */
 	const radarOf = (run: Run) => {
 		sim.stand(run.ruins, run.clock);
-		const world = rules.foot!.world;
+		const world = rules.foot!.world as FootWorld;
 		const protoculture = createProtoculture(world);
 		protoculture.mirror(run.collected ?? [], run.ruins?.thrown);
 		return createRadar(protoculture, world, (k) => pickupGuess(layout, k));
