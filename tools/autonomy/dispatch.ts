@@ -117,9 +117,11 @@ import {
  * 2026-12-20 (Keel H6-pool-pacing, David's "Yes" via Scout on Roundtable) so
  * the Claude weekly pool alone runs the crew all week, with a 15% floor, and
  * to 3 on 2026-12-21 (H6-pool-pacing/2: the 7d pool still burned ~0.9%/h at
- * CAP 4, which would run out about Dec 25, before the Dec 27 reset).
+ * CAP 4, which would run out about Dec 25, before the Dec 27 reset). Back to
+ * 4 on 2026-12-27 (Keel H13-cap-4): tickets queued with every slot full, and
+ * the pool burned ~0.36%/h at CAP 3. Back to 3 if it passes 0.5%/h.
  */
-export const CAP = 3;
+export const CAP = 4;
 /**
  * Of those, slots for local builders on David's PC (#1316, David 2026-12-13:
  * "cap local builders at two"): more at once made tests time out under load.
