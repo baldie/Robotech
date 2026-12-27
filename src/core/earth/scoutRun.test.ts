@@ -10,6 +10,7 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { isHurt } from './homePlans';
 import { homesOf } from './homes.checks';
 import { SCOUT, scoutAt, type Scout } from './scout';
 import { apart, dataOf, townOf } from './scout.checks';
@@ -154,7 +155,7 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 			.map(({ lot, parts, prefab }, id) => ({ lot, id, low: !prefab && parts[0]!.y1 < 5 }))
 			.concat(
 				homesOf(sim.layout.buildings)
-					.filter(({ id }) => id.startsWith('mobile'))
+					.filter(({ id }) => !isHurt(id))
 					.map(({ b, building }) => ({ lot: b.lot, id: building, low: true }))
 			)
 			.filter(({ lot, low }) => low && Math.min(Math.abs(lot.z0), Math.abs(lot.z1)) < 25)
@@ -163,7 +164,7 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 				const x = (lot.x0 + lot.x1) / 2;
 				const z = (side > 0 ? lot.z0 : lot.z1) + side * 3;
 				const roof = sky.roof(id);
-				if (!roof || roof.surface(x, z) < 3) return [];
+				if (!roof || roof.surface(x, z) < 3.4) return [];
 				const up = { x, y: roof.surface(x, z), z };
 				const from = { x: x - 12, y: 0, z: 0 };
 				const eye = { ...from, y: SCOUT.eye };

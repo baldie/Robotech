@@ -192,7 +192,10 @@ export function checkFolds(seed: number, houses: number, ats: readonly number[])
 				for (const { run } of folds) {
 					const d = run.drive!;
 					// Put out of whatever it touches a little at a time, never across a house.
-					expect(Math.hypot(d.x - was.x, d.z - was.z), `${it}: no leap`).toBeLessThan(1.5);
+					expect(Math.hypot(d.x - was.x, d.z - was.z), `${it}: no leap`).toBeLessThan(
+						// (...but out of a home's open top storey, #2912: no wheels indoors.)
+						b.prefab ? 5 : 1.5
+					);
 					// (A home, #2912, has eaves and a porch lower than its walls, and holes.)
 					if (over(b, d) && !b.prefab) expect(d.y, `${it}: never in it`).toBeGreaterThan(eaves(b) - 0.45);
 					was = d;

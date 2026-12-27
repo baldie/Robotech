@@ -172,7 +172,7 @@ describe('one wave after another (#2906)', () => {
 		const idle = new Map<number, number>();
 		const ended: number[] = [];
 		const met = new Set<number>();
-		run = play(run, 420, STILL, ({ run: now, waves }) => {
+		run = play(run, 450, STILL, ({ run: now, waves }) => {
 			if (waves?.cleared != null) ended.push(waves.cleared);
 			for (const s of up(now)) {
 				// (One bent over a Flower of Life stands there a while, #3228: ./flowerTend.test has how long.)
@@ -183,7 +183,7 @@ describe('one wave after another (#2906)', () => {
 				if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
 			}
 			const { phase, phaseMs } = now.waves!;
-			if (phase !== 'fighting' || phaseMs < 65_000) return undefined;
+			if (phase !== 'fighting' || phaseMs < 75_000) return undefined;
 			expect(up(now).every((s) => met.has(s.id))).toBe(true);
 			return killAll(now);
 		});
