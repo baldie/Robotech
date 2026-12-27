@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlsHint, takeoffHint } from './controls';
+import { controlsHint, driveHint, footHint, takeoffHint } from './controls';
 import { HINT_FADE_MS, HINT_HOLD_MS } from './hintFade';
 import { createInstruments, type Readings } from './instruments';
 
@@ -167,5 +167,32 @@ describe('the flight instruments', () => {
 		const { parts } = elements();
 		createInstruments(parts).update({ ...flying, foot: true, takeoff: true });
 		expect(parts.controls.textContent).not.toBe(takeoffHint('mouse'));
+	});
+});
+
+describe('at the wheel (#3342)', () => {
+	it('a driver, in a car or on the Cyclone, reads the driving line on every device, not the on-foot keys', () => {
+		for (const [device, scheme] of [
+			['mouse', 'drag'],
+			['gamepad', 'drag'],
+			['touch', 'drag']
+		] as const) {
+			const { parts } = elements();
+			const hud = createInstruments(parts);
+			// The pilot record stays set at the wheel: foot and driving are both true.
+			hud.update({ ...flying, device, scheme, foot: true, driving: true });
+			expect(parts.controls.textContent).toBe(driveHint(device));
+			expect(parts.controls.textContent).not.toBe(footHint(device));
+			expect(parts.controls.textContent).not.toMatch(/jump|crouch/);
+			expect(parts.controls.textContent).toMatch(/get out/i);
+		}
+	});
+
+	it('gets out of the car: the on-foot line comes back', () => {
+		const { parts } = elements();
+		const hud = createInstruments(parts);
+		hud.update({ ...flying, foot: true, driving: true });
+		hud.update({ ...flying, foot: true, driving: false });
+		expect(parts.controls.textContent).toBe(footHint('mouse'));
 	});
 });

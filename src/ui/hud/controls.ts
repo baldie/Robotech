@@ -34,15 +34,15 @@ export function footHint(
 /** At the wheel (#3294): what drives it. `gasButton` false (`?gasbutton=off`): the stick does, and the sprint floors it. */
 export function driveHint(device: InputDevice, gasButton = true): string {
 	if (device === 'gamepad')
-		return `${gasButton ? `Hold ${padOf('boost')} accelerate · Left stick back` : `Left stick accelerate · ${padOf('boost')} floor it · back`} brake, reverse · sideways steer · Right stick look`;
+		return `${gasButton ? `Hold ${padOf('boost')} accelerate · Left stick back` : `Left stick accelerate · ${padOf('boost')} floor it · back`} brake, reverse · sideways steer · Right stick look · ${padOf('exit')} get out`;
 	if (device === 'touch')
 		return gasButton
-			? 'Hold Accelerate · left thumb steers, down brakes'
-			: 'Left thumb up drives, down brakes, sideways steers';
+			? 'Hold Accelerate · left thumb steers, down brakes · Get out button'
+			: 'Left thumb up drives, down brakes, sideways steers · Get out button';
 	const go = gasButton
 		? `Hold ${keyOf('boost')} accelerate`
 		: `${keyOf('pitchForward')} accelerate · ${keyOf('boost')} floor it`;
-	return `${go} · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')}/${keyOf('rollRight')} steer · Mouse look`;
+	return `${go} · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')}/${keyOf('rollRight')} steer · Mouse look · ${keyOf('exit')} get out`;
 }
 
 /** The Cyclone in armour (#2915): what it walks and fights with, and the way back to a motorcycle. */
