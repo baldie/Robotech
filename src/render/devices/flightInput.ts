@@ -1145,6 +1145,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pollFrame,
 		sampleStep,
 		clear,
+		/**
+		 * Lets go of the presses and the look only a step reads (#3304): made where nobody
+		 * could see the world, they must not fire as it shows. What is held stays held.
+		 */
+		dropPresses() {
+			hopPending = jumpPending = usePending = radarLatch = false;
+			lookX = lookY = mouseX = mouseY = 0;
+		},
 		reset() {
 			clear();
 			throttle = 0.5;

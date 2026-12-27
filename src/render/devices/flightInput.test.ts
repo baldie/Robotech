@@ -1354,6 +1354,17 @@ describe('on foot (#222)', () => {
 		expect(gas()).toBe(false);
 	});
 
+	it('drops the presses made under a cover, and keeps what is still held (#3304)', () => {
+		guardianInput();
+		input.setMode('foot');
+		input.pressHop();
+		input.pressCrouch(true);
+		input.dropPresses();
+		const step = input.sampleFoot(16);
+		expect(step.jump).toBe(false);
+		expect(step.crouch).toBe(true);
+	});
+
 	it('jumps on the Jump button and crouches while Crouch is held, on foot only (#416, #971 S5)', () => {
 		guardianInput();
 		input.setMode('foot');

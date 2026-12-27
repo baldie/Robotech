@@ -84,4 +84,54 @@ describe('Model preview (#3246)', () => {
 		show.dispose();
 		expect(scene.getNodes()).toHaveLength(before);
 	});
+
+	it('stands a companion beside the preview when asked, and disposes both', async () => {
+		const scene = new Scene(new NullEngine());
+		const before = scene.getNodes().length;
+		const companion = (): Preview['load'] => async () => ({
+			acts: { parked: 1 },
+			poses: [],
+			make() {
+				const root = new TransformNode('alpha', scene);
+				return {
+					root,
+					meshes: [],
+					pose: () => ({ ahead: 0, turned: 0 }),
+					dispose: () => root.dispose()
+				};
+			},
+			dispose: () => undefined
+		});
+		const fake: Preview = {
+			word: 'beta',
+			label: 'Beta',
+			load: async () => ({
+				acts: { parked: 1 },
+				poses: [],
+				ahead: 22,
+				beside: { preview: companion(), ahead: 0, right: -15 },
+				make() {
+					const root = new TransformNode('beta', scene);
+					return {
+						root,
+						meshes: [],
+						pose: () => ({ ahead: 0, turned: 0 }),
+						dispose: () => root.dispose()
+					};
+				},
+				dispose: () => undefined
+			})
+		};
+		const show = createModelPreview(scene, fake, { x: 0, z: 0, heading: Math.PI / 2 }, '');
+		await show.ready;
+		show.frame(0);
+		const betaRoot = scene.getTransformNodeByName('beta')!;
+		const alphaRoot = scene.getTransformNodeByName('alpha')!;
+		expect(betaRoot.position.x).toBeCloseTo(22);
+		expect(betaRoot.position.z).toBeCloseTo(0);
+		expect(alphaRoot.position.x).toBeCloseTo(22);
+		expect(alphaRoot.position.z).toBeCloseTo(15);
+		show.dispose();
+		expect(scene.getNodes()).toHaveLength(before);
+	});
 });

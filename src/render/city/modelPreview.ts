@@ -67,26 +67,36 @@ export function createModelPreview(
 	const held = pickPreviewAt(search);
 	const count = pickPreviews(search);
 	const on = pickPreviewOn(search);
-	const bodies: { body: PreviewBody; x: number; z: number }[] = [];
+	const bodies: { body: PreviewBody; acts: PreviewFile['acts']; x: number; z: number }[] = [];
 	const facing = start.heading + Math.PI;
-	let file: PreviewFile | null = null;
+	const files: PreviewFile[] = [];
 	let disposed = false;
 	const ready = preview
 		.load(scene)
-		.then((loaded) => {
+		.then(async (loaded) => {
 			if (disposed) return loaded.dispose();
-			file = loaded;
+			files.push(loaded);
 			const [s, c] = [Math.sin(start.heading), Math.cos(start.heading)];
+			const place = (ahead: number, right: number) => ({
+				x: start.x + s * ahead + c * right,
+				z: start.z + c * ahead - s * right
+			});
+			const baseAhead = on?.ahead ?? loaded.ahead ?? PLACE.ahead;
+			const baseRight = on?.right ?? PLACE.right;
 			for (let n = 0; n < count; n++) {
 				const inRow = Math.min(count, PLACE.row);
-				const ahead =
-					(on?.ahead ?? loaded.ahead ?? PLACE.ahead) + PLACE.apart * Math.floor(n / PLACE.row);
-				const right =
-					(on?.right ?? PLACE.right) + PLACE.apart * ((n % PLACE.row) - (inRow - 1) / 2);
+				const ahead = baseAhead + PLACE.apart * Math.floor(n / PLACE.row);
+				const right = baseRight + PLACE.apart * ((n % PLACE.row) - (inRow - 1) / 2);
+				bodies.push({ body: loaded.make(), acts: loaded.acts, ...place(ahead, right) });
+			}
+			if (loaded.beside && count === 1) {
+				const companion = await loaded.beside.preview(scene);
+				if (disposed) return companion.dispose();
+				files.push(companion);
 				bodies.push({
-					body: loaded.make(),
-					x: start.x + s * ahead + c * right,
-					z: start.z + c * ahead - s * right
+					body: companion.make(),
+					acts: companion.acts,
+					...place(baseAhead + loaded.beside.ahead, baseRight + loaded.beside.right)
 				});
 			}
 		})
@@ -95,12 +105,12 @@ export function createModelPreview(
 		ready,
 		meshes: () => bodies.flatMap(({ body }) => body.meshes),
 		frame(clock) {
-			if (!file) return;
-			const { acts } = file;
-			bodies.forEach(({ body, x, z }, n) => {
-				// Each a little behind the last, so a crowd is not in step.
+			if (!files.length) return;
+			bodies.forEach(({ body, acts, x, z }, n) => {
+				// Each a little behind the last in a crowd; a companion beside it stays in step.
+				const offset = count > 1 ? n * 1.7 : 0;
 				const { act, k } =
-					held && Object.hasOwn(acts, held.act) ? held : showing(acts, clock / 1000 - n * 1.7);
+					held && Object.hasOwn(acts, held.act) ? held : showing(acts, clock / 1000 - offset);
 				const { ahead, turned } = body.pose(act, k);
 				const gone = held ? 0 : ahead;
 				body.root.position.set(x + Math.sin(facing) * gone, 0, z + Math.cos(facing) * gone);
@@ -110,7 +120,7 @@ export function createModelPreview(
 		dispose() {
 			disposed = true;
 			for (const { body } of bodies) body.dispose();
-			file?.dispose();
+			for (const f of files) f.dispose();
 		}
 	};
 }

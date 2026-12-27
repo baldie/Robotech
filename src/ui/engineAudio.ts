@@ -112,6 +112,11 @@ export interface EngineAudio extends Sfx {
 	 */
 	hush(hushed: boolean): void;
 	/**
+	 * The world is covered (#3304, src/ui/worldCover.ts): true silences everything
+	 * here, the killing blow's own fader too, until the picture shows.
+	 */
+	cover(covered: boolean): void;
+	/**
 	 * Every frame (#719, core/audio/muffle): the pilot on foot under a roof.
 	 * True glides the outside bus behind the walls; false brings the street
 	 * back. Nothing with the experiment off.
@@ -334,6 +339,7 @@ const silent: EngineAudio = {
 	acquireTick() {},
 	bus: () => null,
 	hush() {},
+	cover() {},
 	muffle() {},
 	tunnel() {}
 };
@@ -516,6 +522,14 @@ export function createEngineAudio(
 	let muted = false;
 	/** MIA (#637): the master is down, with the mute. */
 	let hushed = false;
+	/** The world is covered (#3304): everything is down, the killing blow's fader too. */
+	let covered = false;
+	/** The master and the killing blow's fader, each to where it stands now. */
+	const levels = (tau: number) => {
+		if (!ctx || !graph) return;
+		graph.master.gain.setTargetAtTime(masterLevel(muted, hushed || covered), ctx.currentTime, tau);
+		own?.gain.setTargetAtTime(masterLevel(muted, covered), ctx.currentTime, tau);
+	};
 	/** The killing blow's own fader (#637): past the hush, under the mute. */
 	let own: GainNode | null = null;
 	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
@@ -545,7 +559,7 @@ export function createEngineAudio(
 
 	function build(c: AudioContext) {
 		const master = c.createGain();
-		master.gain.value = masterLevel(muted, hushed);
+		master.gain.value = masterLevel(muted, hushed || covered);
 		master.connect(c.destination);
 		// Boulevard tunnel acoustics (#2225): parallel slapback + low-mid shelf before master.
 		tunnelBus = createTunnelBus(c, master);
@@ -593,7 +607,7 @@ export function createEngineAudio(
 		// The killing blow (#637) plays on past the MIA hush: on a fader of its own, under the mute.
 		// What the pilot sets off by hand (#993, core/audio/film HEARD_NEAR) straight onto the master, never behind the walls.
 		own = c.createGain();
-		own.gain.value = muted ? 0 : 1;
+		own.gain.value = masterLevel(muted, covered);
 		own.connect(c.destination);
 		film?.attach(c, world, ambienceIn, own, sfxOut);
 		const out = new Map<Layer, AudioNode>([
@@ -897,20 +911,23 @@ export function createEngineAudio(
 		},
 		setMuted(value) {
 			muted = value;
-			if (!ctx || !graph) return;
-			graph.master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, 0.02);
-			own?.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+			levels(0.02);
 		},
 		hush(value) {
 			if (value === hushed) return;
 			hushed = value;
 			if (ctx && graph) {
 				graph.master.gain.setTargetAtTime(
-					masterLevel(muted, hushed),
+					masterLevel(muted, hushed || covered),
 					ctx.currentTime,
 					MIA_HUSH_TAU
 				);
 			}
+		},
+		cover(value) {
+			if (value === covered) return;
+			covered = value;
+			levels(MIA_HUSH_TAU);
 		},
 		update(target, dtMs, lit = true) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);
