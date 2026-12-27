@@ -248,8 +248,8 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		);
 		expect(Math.max(...went.up), 'standing up').toBeLessThan(clip * 1.25);
 		expect(Math.max(...went.down), 'folding').toBeLessThan(clip * 1.25);
-		// At the ends it has all but stopped: the frame it leaves its feet, and the one it is a bike.
-		expect(went.down[0]).toBeLessThan(0.05);
+		// At the ends it is slower than that: the frame it leaves its feet (half a metre, before), and the one it is a bike.
+		expect(went.down[0]).toBeLessThan(clip / 3);
 		expect(went.down[ticks - 1]).toBeLessThan(0.05);
 		expect(went.down[ticks]).toBeLessThan(0.01);
 		pose({ ridden: true });

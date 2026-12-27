@@ -96,10 +96,17 @@ export function moveArmour(
 	const pilot = run.foot;
 	if (!t || !pilot || !rules.foot || d.drivenBy !== undefined || d.dead) return null;
 	const speed = forwardSpeed(d);
-	const { armour, change } = stepChange(d.armour, press, !!d.dry, Math.abs(speed), STEP_MS, t);
+	const { armour, change, moves } = stepChange(
+		d.armour,
+		press,
+		!!d.dry,
+		Math.abs(speed),
+		STEP_MS,
+		t
+	);
 	if (!armour) return null;
 	const drive = armour === d.armour ? d : { ...d, armour };
-	const event = change ? { change } : {};
+	const event = { ...(change ? { change } : {}), ...(moves ? { moves } : {}) };
 	if (!standsArmoured(drive))
 		return {
 			drive,
@@ -156,6 +163,53 @@ function targetOf(
 	return best;
 }
 
+/** What the Cyclone's missiles meet, `id` its own: that never stops them. */
+function missilesMeet(run: Run, rules: RunRules, id: number) {
+	const { cars } = rules.drive!;
+	const scouts = (run.scouts ?? []).filter(scoutUp);
+	return {
+		occluders: occludersOf(rules),
+		cars: (run.cars ?? [])
+			.filter((c) => c.id !== id && c.drivenBy === undefined && cars[c.id])
+			.map((c) => carBox(cars[c.id]!, c)),
+		foes: scouts.map((s) => ({ id: s.id, at: scoutBody(s).center }))
+	};
+}
+
+/** `run` with every Scout those `bursts` met hurt. */
+function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: RunRules): Run {
+	const shooter = (run.foot ?? run.craft).position;
+	for (const { foe } of bursts)
+		if (foe !== undefined) {
+			const victim = { kind: 'scout' as const, id: foe };
+			run = applyHit(run, { victim, damage: t.missileDamage, shooter }, rules).run;
+		}
+	return run;
+}
+
+/** `now` with what the armour of the Cyclone `was` rode had in the air flying on, its rider off it (#3298). */
+export function leftAloft(was: Run, now: Run): Run {
+	const d = was.drive;
+	if (!d?.armour || now.drive?.id === d.id) return now;
+	const { missiles } = d.armour;
+	return missiles.slots.some((m) => m.live) ? { ...now, aloft: { id: d.id, missiles } } : now;
+}
+
+/** Those a step on: they home, burst and hurt as if they were still ridden with. */
+function fliesOn(step: RunStep, rules: RunRules): RunStep {
+	const { aloft, ...run } = step.run;
+	const cls = aloft && rules.drive?.cars[aloft.id]?.cls;
+	const t = cls && rules.drive!.tuning.classes[cls].armour;
+	if (!aloft || !t) return step;
+	const missiles = copyMissiles(aloft.missiles);
+	const world = { ...missilesMeet(run, rules, aloft.id), target: null };
+	const tuning = t.missiles as unknown as MissileTuning;
+	const { bursts } = stepMissiles(missiles, false, false, run.craft, world, STEP_MS, tuning);
+	const next = struckBy(run, bursts, t, rules);
+	const left = missiles.slots.some((m) => m.live) ? { aloft: { id: aloft.id, missiles } } : {};
+	return told({ ...step, run: { ...next, ...left } }, bursts.length ? { bursts } : {});
+}
+
 /**
  * Its guns, once everybody stands where this step leaves them: Fire held is the
  * gun, a press of the missiles' button a salvo. On its feet only; its heat, its
@@ -163,8 +217,13 @@ function targetOf(
  *
  * Whether firing draws the Invid more than the engine does is David's to say
  * (#2915): until then it does not.
+ *
+ * `was`: the run before this step. Missiles in the air as its rider got off it
+ * this step fly on without it (`Run.aloft`).
  */
-export function armourFires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const left = leftAloft(was, stepped.run);
+	const step = fliesOn(left === stepped.run ? stepped : { ...stepped, run: left }, rules);
 	const { run } = step;
 	const d = run.drive;
 	const t = d && tuningOf(rules, d);
@@ -205,25 +264,20 @@ export function armourFires(step: RunStep, input: RunInput, rules: RunRules): Ru
 		ready,
 		target ? launcherAt(pilot, target.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
 		{
-			occluders: occludersOf(rules),
-			cars: (run.cars ?? [])
-				.filter((c) => c.id !== d.id && c.drivenBy === undefined && rules.drive!.cars[c.id])
-				.map((c) => carBox(rules.drive!.cars[c.id]!, c)),
+			...missilesMeet(run, rules, d.id),
 			target: target?.at ?? null,
-			targetId: target?.id ?? null,
-			foes: scouts.map((s) => ({ id: s.id, at: scoutBody(s).center }))
+			targetId: target?.id ?? null
 		},
 		STEP_MS,
 		t.missiles as unknown as MissileTuning
 	);
 	let next: Run = { ...run, drive: { ...d, armour: { ...d.armour, gun, missiles } } };
-	const strike = (id: number, damage: number) => {
-		const victim = { kind: 'scout' as const, id };
-		next = applyHit(next, { victim, damage, shooter: pilot.position }, rules).run;
-	};
 	const struck = fires && shot?.body !== undefined ? scouts[shot.body] : undefined;
-	if (struck) strike(struck.id, t.gun.damage);
-	for (const b of flew.bursts) if (b.foe !== undefined) strike(b.foe, t.missileDamage);
+	if (struck) {
+		const victim = { kind: 'scout' as const, id: struck.id };
+		next = applyHit(next, { victim, damage: t.gun.damage, shooter: pilot.position }, rules).run;
+	}
+	next = struckBy(next, flew.bursts, t, rules);
 	return told(
 		{ ...step, run: next },
 		{
@@ -231,7 +285,7 @@ export function armourFires(step: RunStep, input: RunInput, rules: RunRules): Ru
 			...(cue ? { cue } : {}),
 			...(flew.launched ? { launched: flew.launched } : {}),
 			...(flew.salvo ? { salvo: true as const } : {}),
-			...(flew.bursts.length ? { bursts: flew.bursts } : {})
+			...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
 		}
 	);
 }

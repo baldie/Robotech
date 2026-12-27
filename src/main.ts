@@ -3002,7 +3002,7 @@ function showHits(
 }
 /** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
 const armourWire: ArmourWireDeps = {
-	change: () => engineSound.film.transform(),
+	change: (ms) => engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs),
 	footfall: (strength) => engineSound.film.footfall(strength, false),
 	launch: () => engineSound.missileLaunch(),
 	burst: (at, size, struck) => {
@@ -6635,7 +6635,8 @@ engine.runRenderLoop(() => {
 		decoyHumFrame(seen, inCity && ended === null && !paused);
 		flowerFrame(eyeNow, seen, inCity && ended === null && !paused, fxClock);
 	}
-	const smallOnes = run.drive?.armour?.missiles;
+	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
+	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;
 	missileView.frame(
 		smallOnes ?? run.missiles,
 		alpha,

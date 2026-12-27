@@ -399,6 +399,13 @@ export const FILM_FADE_IN_S = 0.005;
 export const FILM_FADE_OUT_S = 0.04;
 
 /**
+ * How far into the transform's clip the Cyclone's change goes (#3298), s: it has
+ * died down 18 dB by then, and run through in the change's 0.75 s it is about
+ * twice as fast. A guess (taste:audio), not yet heard by David.
+ */
+export const FOLD_UNTIL_S = 1.9;
+
+/**
  * Where a footfall starts in the film's mech_footstep.ogg, seconds: the clip
  * opens on about 0.3 s of the film's room before the foot lands, which would
  * put the thud a third of a second behind the camera's jolt. David's

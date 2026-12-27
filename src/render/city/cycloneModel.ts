@@ -23,7 +23,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { celCraft } from '../craftCel';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import type { Vec3 } from '../../core/math';
+import { smoothstep, type Vec3 } from '../../core/math';
 import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
@@ -39,6 +39,9 @@ export const CHANGE_SECONDS = 2.875;
 export const LOCK = 0.35;
 /** The wheels' radius as made (m): how far a turn of one takes the bike. */
 export const WHEEL_RADIUS = 0.37;
+
+/** How much of the bars' turn, and of the rider's hold on them, is left `k` through the change: none past the first of it. */
+export const barsIn = (k: number): number => 1 - smoothstep(0, 0.25, k);
 
 /** The gun on its right forearm, and its tip once it has changed (m, measured: the player's right +x). */
 const GUN = { part: 'Part.Arma002', tip: [0.78, 0.65, 0.87] } as const;
@@ -89,8 +92,11 @@ export interface CycloneModel {
 	joint(name: string): TransformNode | null;
 	/** How far through the change: 0 the motorcycle .. 1 the Battloid. */
 	change(k: number): void;
-	/** On its feet, all the way changed (cycloneStance.ts), until `change` is called again. */
-	stand(pose: StancePose): void;
+	/**
+	 * On its feet (cycloneStance.ts), until `change` is called again: all the way
+	 * changed, or `k` through it with that much (`share`) of its stance left.
+	 */
+	stand(pose: StancePose, k?: number, share?: number): void;
 	/** The tip of its gun in the world as it stands; null until it does. */
 	muzzle(): Vec3 | null;
 	/** The bars: -1 left .. 1 right, the front wheel with them. */
@@ -241,10 +247,15 @@ export function createCycloneModel(
 		});
 	if (!hold) console.warn('Cyclone: the rider has no hold on the bars');
 	const limbs = new Map(rider.nodes.map((n) => [n.name, n]));
+	const held = new Quaternion();
+	/** Their hands let go of the bars over the first of the change, and take them over the last of it (#3298). */
 	const grip = () => {
-		if (!hold || changed > 0) return;
-		for (const [name, q] of hold.at(-turned * LOCK, turned))
-			limbs.get(name)?.rotationQuaternion?.set(q.x, q.y, q.z, q.w);
+		const share = barsIn(changed);
+		if (!hold || !share) return;
+		for (const [name, q] of hold.at(-turned * LOCK, turned)) {
+			const at = limbs.get(name)?.rotationQuaternion;
+			if (at) Quaternion.SlerpToRef(at, held.copyFromFloats(q.x, q.y, q.z, q.w), share, at);
+		}
 	};
 	grip();
 	// How it stands, from where the change's last moment leaves every joint: worked out the first time it does.
@@ -266,7 +277,7 @@ export function createCycloneModel(
 	/** The gun's tip in the gun's own joint, found as the change leaves it. */
 	let tip: Vector3 | null = null;
 	const gun = joints.get(GUN.part);
-	const stand = (pose: StancePose) => {
+	const stand = (pose: StancePose, k = 1, share = 1) => {
 		if (stance === undefined) {
 			clips.forEach((clip) => scrub(clip, 1));
 			if (gun) {
@@ -281,9 +292,21 @@ export function createCycloneModel(
 			stance = cycloneStance(all);
 			if (!stance) console.warn('Cyclone: the model has no legs to stand on');
 		}
-		changed = 1;
+		changed = k;
 		stood = true;
-		if (stance) put(stance.at(pose));
+		const all = stance?.at(pose);
+		if (!all) return;
+		if (share >= 1) return put(all);
+		put(folded);
+		clips.forEach((clip) => scrub(clip, k));
+		for (const [name, { at, turn }] of all) {
+			const node = joints.get(name)!;
+			const to = held.copyFromFloats(turn.x, turn.y, turn.z, turn.w);
+			node.position.scaleInPlace(1 - share);
+			node.position.addInPlaceFromFloats(at.x * share, at.y * share, at.z * share);
+			const from = (node.rotationQuaternion ??= new Quaternion());
+			Quaternion.SlerpToRef(from, to, share, from);
+		}
 	};
 	return {
 		root,

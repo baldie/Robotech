@@ -2518,7 +2518,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			? unarmed(input)
 			: input;
 	// The Cyclone's own guns, in armour (#2915).
-	const suited = rules.drive?.code.armourFires(crossed, armed, rules) ?? crossed;
+	const suited = rules.drive?.code.armourFires(was, crossed, armed, rules) ?? crossed;
 	const fought = scavenge(
 		backblast(
 			reckon(
@@ -8839,7 +8839,7 @@ export function sharedCars(run: Run, rules: RunRules, cars: readonly MovedCar[])
 		const world = kit.code.carsWorld(rules.foot.world, kit.cars, next.cars, d.id);
 		const beside = kit.code.leaveCar(d, kit.cars[d.id]!, world, rules.foot.tuning);
 		const foot = beside ?? { ...pilot, vx: 0, vz: 0 };
-		next = { ...next, drive: null, foot, footBefore: foot };
+		next = kit.code.leftAloft(run, { ...next, drive: null, foot, footBefore: foot });
 	}
 	if (next.mode?.carry && theirs.has(next.mode.carry.car))
 		next = { ...next, mode: uncarried(next.mode) };

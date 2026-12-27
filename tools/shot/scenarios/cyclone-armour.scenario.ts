@@ -9,7 +9,26 @@ const fold = [
 	{ frame: 9, up: ['KeyX'] }
 ];
 
+/** ...and again once it stands, back into a motorcycle. */
+const back = [...fold, { frame: 100, down: ['KeyX'] }, { frame: 103, up: ['KeyX'] }];
+/** The change part way (#3298), 0.75 s from end to end: 11 frames a quarter. */
+const partWay = (way: string, steps: Scenario['steps'], from: number) =>
+	Object.fromEntries(
+		(['quarter', 'half', 'three-quarters'] as const).map((far, i): [string, Scenario] => [
+			`cyclone-${way}-${far}`,
+			{
+				about: `The Cyclone, ${far.replace('-', ' ')} of the way ${way === 'up' ? 'into armour' : 'back to a motorcycle'} (#3298)`,
+				query: ride,
+				steps,
+				frame: from + Math.round((i + 1) * 11.25),
+				camera: 'pilot,3.6,-50,-4'
+			}
+		])
+	);
+
 export default {
+	...partWay('up', fold, 6),
+	...partWay('down', back, 100),
 	'cyclone-saddle-phone': {
 		about:
 			'Riding the Cyclone on a phone, with the Transform button to fold it into armour (#2915)',
@@ -33,7 +52,7 @@ export default {
 		about: 'The Cyclone half way into armour round its rider (#2915)',
 		query: ride,
 		steps: fold,
-		frame: 58,
+		frame: 28,
 		hud: true
 	},
 	'cyclone-armour-stands': {
