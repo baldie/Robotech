@@ -16,6 +16,7 @@ import {
 	TILT_MAX,
 	type Drive
 } from './drive';
+import { crawl } from './gasButton.checks';
 
 // Cars sit on the ground under their four wheels (#2331), not level on the floor under their middle.
 const road: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
@@ -101,7 +102,7 @@ describe('cars follow the ground under their wheels (#2331)', () => {
 		let last = d.y + (d.tilt?.lift ?? 0);
 		let worst = 0;
 		for (let i = 0; i < 240; i++) {
-			d = stepDrive(d, parked!, { ...STILL, forward: 0.3 }, w, STEP_MS).drive;
+			d = stepDrive(d, parked!, crawl(d, 0.3 * DRIVE.classes[parked!.cls].top), w, STEP_MS).drive;
 			const drawn = d.y + (d.tilt?.lift ?? 0);
 			worst = Math.max(worst, Math.abs(drawn - last));
 			last = drawn;

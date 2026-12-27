@@ -7,6 +7,7 @@ import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
 import {
 	boardCar,
+	boosted,
 	carOffer,
 	carsWorld,
 	classOf,
@@ -27,6 +28,7 @@ import {
 	withoutCars,
 	type Drive
 } from './drive';
+import { GAS } from './gasButton.checks';
 
 const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
 const open: FootSurroundings = { near: () => [street] };
@@ -48,7 +50,7 @@ const cars = drivableCars([
 	{ ...car('rivercars/ev', 80, 0), tip: 1.2 }
 ]);
 const whole = () => 'whole' as const;
-const gas: FootIntent = { ...STILL, forward: 1 };
+const gas = GAS;
 const drive = (d: Drive, intent: FootIntent, steps: number, world = open) => {
 	for (let i = 0; i < steps; i++) d = stepDrive(d, cars[d.id]!, intent, world, STEP_MS).drive;
 	return d;
@@ -88,7 +90,7 @@ describe('drivable cars (#810)', () => {
 		const v = drive(van, gas, 120);
 		expect(h.z).toBeGreaterThan(v.z - 20);
 		expect(forwardSpeed(h)).toBeGreaterThan(forwardSpeed(v));
-		expect(forwardSpeed(h)).toBeLessThanOrEqual(DRIVE.classes.car.top + 1e-9);
+		expect(forwardSpeed(h)).toBeLessThanOrEqual(boosted(DRIVE.classes.car, 1).top + 1e-9);
 		const back = drive(h, { ...STILL, forward: -1 }, 240);
 		expect(forwardSpeed(back)).toBeLessThan(0);
 	});
@@ -107,7 +109,7 @@ describe('drivable cars (#810)', () => {
 		const wall: Box = box({ x: 0, y: 2, z: 30 }, { x: 50, y: 2, z: 0.5 });
 		const walled: FootSurroundings = { near: () => [street, wall] };
 		const d = boardCar({ car: cars[0]!, runs: true }, []);
-		const fast = drive(d, gas, 150);
+		const fast = drive(d, gas, 90);
 		let into = { ...fast, heading: 0.4 };
 		let bumped = 0;
 		for (let i = 0; i < 120; i++) {
@@ -262,10 +264,10 @@ describe('drivable cars (#810)', () => {
 	it('says how hard the engine pulls (#1334): the throttle while it gains speed, never braking, at top or dead', () => {
 		const d = boardCar({ car: cars[0]!, runs: true }, []);
 		expect(d.gas).toBe(0);
-		// Pulling away at full throttle, then half.
+		// Pulling away on the button; backing up on half a stick.
 		const off = stepDrive(d, cars[0]!, gas, open, STEP_MS).drive;
 		expect(off.gas).toBe(1);
-		expect(stepDrive(d, cars[0]!, { ...STILL, forward: 0.5 }, open, STEP_MS).drive.gas).toBe(0.5);
+		expect(stepDrive(d, cars[0]!, { ...STILL, forward: -0.5 }, open, STEP_MS).drive.gas).toBe(0.5);
 		// Coasting: none.
 		expect(stepDrive(off, cars[0]!, STILL, open, STEP_MS).drive.gas).toBe(0);
 		// Braking against the roll: none, though the stick is hard over.
@@ -273,8 +275,8 @@ describe('drivable cars (#810)', () => {
 		expect(fast.gas).toBe(1);
 		expect(stepDrive(fast, cars[0]!, { ...STILL, forward: -1 }, open, STEP_MS).drive.gas).toBe(0);
 		// At its top speed: no more pull.
-		const top = drive(d, gas, 60 * 8);
-		expect(forwardSpeed(top)).toBeCloseTo(DRIVE.classes.car.top, 3);
+		const top = drive(d, gas, 60 * 12);
+		expect(forwardSpeed(top)).toBeCloseTo(boosted(DRIVE.classes.car, 1).top, 3);
 		expect(top.gas).toBe(0);
 		// Backing up from a stop pulls too.
 		expect(stepDrive(d, cars[0]!, { ...STILL, forward: -1 }, open, STEP_MS).drive.gas).toBe(1);
@@ -294,12 +296,13 @@ describe('drivable cars (#810)', () => {
 		};
 		for (const car of cars) {
 			expect(DRIVE.classes[car.cls].top).toBeCloseTo(expected[car.cls], 5);
-			expect(topOf(car)).toBeCloseTo(expected[car.cls], 2);
+			// The button takes it on to its flat-out speed (#3294): a quarter over.
+			expect(topOf(car)).toBeCloseTo(expected[car.cls] * DRIVE.boost.top, 2);
 		}
 		for (const car of cars.filter((c) => c.cls !== 'van')) {
 			const roof = { ...car, topScale: ROOF_CAR_TOP };
 			const top = topOf(roof);
-			expect(top).toBeCloseTo(expected[car.cls] * ROOF_CAR_TOP, 2);
+			expect(top).toBeCloseTo(expected[car.cls] * DRIVE.boost.top * ROOF_CAR_TOP, 2);
 			expect(top / topOf(car)).toBeCloseTo(ROOF_CAR_TOP, 3);
 		}
 	});

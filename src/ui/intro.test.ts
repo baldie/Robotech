@@ -126,6 +126,23 @@ describe('IntroOverlay launch and dismiss (#2213)', () => {
 	});
 });
 
+describe('a title that says why the last join came to nothing (#3344)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('keeps the line over the launch prompt, and launches as ever', () => {
+		const { prompt, click } = stubIntroDom();
+		const onLaunch = vi.fn();
+		const overlay = createIntroOverlay(onLaunch);
+		overlay.ready();
+		overlay.say('Away.');
+		expect(prompt.textContent).toBe(`Away.\n${launchPrompt('mouse')}`);
+		overlay.update('title', 'gamepad');
+		expect(prompt.textContent).toBe(`Away.\n${launchPrompt('gamepad')}`);
+		click();
+		expect(onLaunch).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('a joined city that could not load gives the title back (#2512)', () => {
 	afterEach(() => vi.unstubAllGlobals());
 	const FAILED = 'The city could not load.';

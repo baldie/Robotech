@@ -23,7 +23,7 @@ const rulesFor = (more = ''): RunRules =>
 const rules = rulesFor();
 const trucks = sim.layout.trucks ?? [];
 const STILL = hands();
-const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, gas: true }) });
 const BRAKE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: -1 }) });
 const buying = (...items: Goods[]): RunInput => {
 	const asked = new Set<Goods>(items);

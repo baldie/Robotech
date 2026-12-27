@@ -6,8 +6,9 @@ import { defaultGrazeTuning as GRAZE } from '../collision/graze';
 import { levelsOf, stairOf, TRAM } from '../city/levels';
 import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
-import { DRIVE, STILL, stepDrive, type Drive } from './drive';
+import { DRIVE, stepDrive, type Drive } from './drive';
 import { driveFence, fenceWorld, STAIR_HEADROOM } from './fence';
+import { crawl } from './gasButton.checks';
 
 // The sedan's footprint (rivercars/sedan): the dark car of #1855.
 const car = { hw: 1.04, hd: 2.4, h: 1.47 };
@@ -32,7 +33,15 @@ const at = (x: number, z: number, heading: number): Drive => ({
 });
 const drive = (d: Drive, world: FootSurroundings, fence: FootSurroundings | null, steps = 360) => {
 	for (let i = 0; i < steps; i++)
-		d = stepDrive(d, car, { ...STILL, forward: 0.3 }, world, STEP_MS, DRIVE, fence).drive;
+		d = stepDrive(
+			d,
+			car,
+			crawl(d, 0.3 * DRIVE.classes.car.top),
+			world,
+			STEP_MS,
+			DRIVE,
+			fence
+		).drive;
 	return d;
 };
 

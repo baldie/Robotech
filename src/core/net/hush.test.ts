@@ -20,7 +20,8 @@ const STICK: InputIntent = {
 	hop: true,
 	crouch: true
 };
-const WALK: FootIntent = {
+/** Every field: a new one fails to compile until these hands hold it too (#3294's review). */
+const WALK: Required<FootIntent> = {
 	forward: 1,
 	right: -1,
 	turn: 0.2,
@@ -29,7 +30,8 @@ const WALK: FootIntent = {
 	jump: true,
 	crouch: true,
 	use: true,
-	radar: true
+	radar: true,
+	gas: true
 };
 
 /** A device with every key down and every press waiting once; counts what was drained. */
@@ -101,7 +103,8 @@ describe('the chat field hushes the hands (#2239, spec section 7.3)', () => {
 			jump: false,
 			crouch: false,
 			use: false,
-			radar: false
+			radar: false,
+			gas: false
 		});
 		// A press made while typing was drained: it never fires once the field closes.
 		let open = true;

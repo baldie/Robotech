@@ -318,7 +318,9 @@ export function controlRows(
 	/** Steering by tilt, a finger's slide rolls (#2845): the Roll row says so. */
 	slideRoll = false,
 	/** The pilot has the hand blaster (#2896, on Earth): firing it gets a row. */
-	blaster = false
+	blaster = false,
+	/** A held button drives (#3294); false under `?gasbutton=off`, where the stick forward does. */
+	gasButton = true
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const fighter = fighterKeyLabels(fighterKeys, ' / ');
@@ -444,10 +446,14 @@ export function controlRows(
 									touch: 'Get in / Get out button'
 								},
 								{
-									action: 'In a car: drive',
-									keys: `${keyOf('pitchForward')} throttle · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')} ${keyOf('rollRight')} steer`,
-									pad: 'Left stick: forward throttle, back brake, sideways steer',
-									touch: 'Left thumb: up throttle, down brake, sideways steer'
+									action: blaster ? 'On the Cyclone: ride' : 'In a car: drive',
+									keys: `${gasButton ? `Hold ${keyOf('boost')} accelerate` : `${keyOf('pitchForward')} throttle`} · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')} ${keyOf('rollRight')} steer`,
+									pad: gasButton
+										? `Hold ${padOf('boost')} accelerate · Left stick back brake, reverse, sideways steer`
+										: 'Left stick: forward throttle, back brake, sideways steer',
+									touch: gasButton
+										? 'Hold the Accelerate button · left thumb down brake, sideways steer'
+										: 'Left thumb: up throttle, down brake, sideways steer'
 								}
 							]
 						: []),

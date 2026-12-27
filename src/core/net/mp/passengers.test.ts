@@ -26,7 +26,7 @@ describe('a second player in the car (#2490)', () => {
 
 	it('gets out at a stop, not before, and the driver drives on', () => {
 		const s = pages.together();
-		s.a.hands = () => ({ foot: { forward: 1 } });
+		s.a.hands = () => ({ foot: { gas: true } });
 		s.run(60);
 		s.b.hands = getOut;
 		s.run(30);
@@ -40,7 +40,7 @@ describe('a second player in the car (#2490)', () => {
 		// The seat is free again on the page that left it, and the car still the driver's.
 		expect(carIn(s.b.run, s.id)).toMatchObject({ drivenBy: 1, seatFree: 'passenger' });
 		const before = { ...s.a.run.drive! };
-		s.a.hands = () => ({ foot: { forward: 1 } });
+		s.a.hands = () => ({ foot: { gas: true } });
 		s.run(60);
 		expect(apart(before, s.a.run.drive!)).toBeGreaterThan(2);
 		expect(s.b.run.drive ?? null).toBeNull();

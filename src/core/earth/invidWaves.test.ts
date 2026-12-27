@@ -48,7 +48,7 @@ function begin(r = rules, draw = 0): Run {
 	return run;
 }
 const STILL = hands();
-const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, gas: true }) });
 
 type Seen = (step: RunStep, tick: number) => Run | void;
 /** `run` on for `seconds`, or until it is lost; `each` may stage what follows a step. */

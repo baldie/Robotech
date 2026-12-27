@@ -20,15 +20,24 @@ export const STANCE = {
 	/** How far (m) it stands down on its knees, and how much further at a run. */
 	sink: 0.045,
 	crouch: 0.045,
-	/** The furthest a foot goes ahead of where it stands, and behind (m). */
+	/** ...and further yet at a sprint, or its legs would not reach its longer step (#3303). */
+	low: 0.03,
+	/** The furthest a foot goes ahead of where it stands, and behind (m); and at a sprint (#3303). */
 	step: 0.4,
+	sprintStep: 0.52,
 	/** How high a foot is lifted: at a walk, and more at a run (m). */
 	lift: { walk: 0.09, run: 0.15 },
+	/** From the ankle to the tip of the toes and to the heel (m): how far a tipped foot is held up, so neither goes into the road. */
+	sole: { toe: 0.26, heel: 0.1 },
 	/** The body's rise and fall, and its turn about its middle, each stride (m, radians). */
 	bob: 0.03,
 	sway: 0.07,
-	/** It leans this far into the way it goes at a run (radians). */
-	lean: 0.14,
+	/**
+	 * How far it leans into its run (radians), hips and back together: at a jog,
+	 * flat out (#3303, David: it was "too upright"), and at most to the side or
+	 * back, where it goes no faster for lying down.
+	 */
+	lean: { jog: 0.21, sprint: 0.385, aside: 0.14 },
 	/** The back bends this share of the look's tilt; the arms do the rest. */
 	bend: 0.3,
 	/** How far up the arms are while nothing is fired: 0 hanging .. 1 on the look. */
@@ -48,6 +57,10 @@ export interface StancePose {
 	readonly ahead: number;
 	readonly right: number;
 	readonly jog: number;
+	/** The speed of its sprint: over its jog it steps longer. Absent: it has none. */
+	readonly sprint?: number;
+	/** How far its body leans ahead and to its right (radians, `leanOf`). */
+	readonly lean: { readonly ahead: number; readonly right: number };
 	/** The look's tilt, + up (radians). */
 	readonly pitch: number;
 	/** The gun on the look: 0 .. 1; and its kick, 1 as it fires .. 0. */
@@ -67,7 +80,8 @@ export const STANDING: StancePose = {
 	pace: 1,
 	ahead: 0,
 	right: 0,
-	jog: 7,
+	jog: 10,
+	lean: { ahead: 0, right: 0 },
 	pitch: 0,
 	aim: 0,
 	kick: 0,
@@ -76,6 +90,26 @@ export const STANDING: StancePose = {
 	time: 0,
 	settle: 1
 };
+
+/** The lean it runs with at `ahead` and `right` m/s: none standing, and more the faster it goes. */
+export function leanOf(
+	ahead: number,
+	right: number,
+	jog: number,
+	sprint = jog
+): StancePose['lean'] {
+	const { lean } = STANCE;
+	const speed = Math.hypot(ahead, right);
+	if (speed < 1e-3) return { ahead: 0, right: 0 };
+	const run = clamp(speed / jog, 0, 1);
+	const over = speed > jog ? clamp((speed - jog) / (sprint - jog), 0, 1) : 0;
+	const most = run * (lean.jog + (lean.sprint - lean.jog) * over);
+	const aside = run * lean.aside;
+	return {
+		ahead: (ahead / speed) * (ahead > 0 ? most : aside),
+		right: (right / speed) * aside
+	};
+}
 
 /** A joint of either skeleton as the change leaves it. */
 export interface StanceJoint extends JointAt {
@@ -187,29 +221,37 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 		const run = clamp(speed / p.jog, 0, 1);
 		const way = speed > 1e-3 ? { x: -p.right / speed, z: p.ahead / speed } : { x: 0, z: 1 };
 		// A foot is down while the ground goes by from as far ahead as it reaches to as far behind.
-		const reach = Math.min(STANCE.step, p.pace * 0.6);
+		const over = p.sprint && speed > p.jog ? clamp((speed - p.jog) / (p.sprint - p.jog), 0, 1) : 0;
+		const step = STANCE.step + (STANCE.sprintStep - STANCE.step) * over;
+		const reach = Math.min(step, p.pace * 0.6);
 		const down = clamp(reach / p.pace, 0.15, 0.6);
 		const breath = Math.sin(p.time * 1.7) * 0.006 * (1 - going);
 		const bob = -STANCE.bob * going * Math.cos(2 * Math.PI * (p.stride - down));
 		const hips = place('hips');
-		const lean = STANCE.lean * run;
+		const lean = p.lean;
 		const jolt = STANCE.jolt * p.hurt * p.hurt;
 		const sway = STANCE.sway * going * Math.sin(Math.PI * p.stride);
 		const sink: Move = {
 			turn: NONE,
 			by: {
 				x: 0,
-				y: bob + breath - STANCE.sink * p.settle - STANCE.crouch * run - 0.06 * p.hurt,
+				y:
+					bob +
+					breath -
+					STANCE.sink * p.settle -
+					STANCE.crouch * run -
+					STANCE.low * over -
+					0.06 * p.hurt,
 				z: -jolt * 0.2
 			}
 		};
-		const tilt = multiply(turnAbout(X, lean * way.z * 0.4), turnAbout(Y, sway));
+		const tilt = multiply(turnAbout(X, lean.ahead * 0.4), turnAbout(Y, sway));
 		const hip = about(sink, hips, tilt);
 		out.set('hips', hip);
-		const bend = lean * way.z * 0.6 - p.pitch * STANCE.bend - jolt;
+		const bend = lean.ahead * 0.6 - p.pitch * STANCE.bend - jolt;
 		const twist = multiply(
 			turnAbout(Y, -2 * sway),
-			multiply(turnAbout(X, bend), turnAbout({ x: 0, y: 0, z: 1 }, -lean * way.x * 0.6))
+			multiply(turnAbout(X, bend), turnAbout({ x: 0, y: 0, z: 1 }, lean.right * 0.6))
 		);
 		const chest = about(hip, place('spine'), twist);
 		for (const n of ['spine', 'ribs', 'chest', 'shoulder_L', 'shoulder_R', 'neck'])
@@ -230,9 +272,14 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 			const swing = phase < down ? 0 : (phase - down) / (1 - down);
 			const along = phase < down ? 1 - (2 * phase) / down : -1 + 2 * smoothstep(0, 1, swing);
 			const high = Math.sin(Math.PI * swing) * (STANCE.lift.walk + STANCE.lift.run * run);
+			// Flat on the road; toes down as it is picked up, up as it comes down.
+			const tips = Math.min(1, swing / 0.12, (1 - swing) / 0.12);
+			const toe =
+				going * tips * 0.5 * Math.cos(Math.PI * swing) * (0.4 + run * 0.6) * Math.sign(way.z || 1);
+			const clears = Math.sin(Math.abs(toe)) * (toe > 0 ? STANCE.sole.toe : STANCE.sole.heel);
 			const to = {
 				x: ankle.x + way.x * along * reach * going,
-				y: ankle.y + high * going,
+				y: ankle.y + high * going + clears,
 				z: ankle.z + way.z * along * reach * going
 			};
 			const from = moved(hip, thigh);
@@ -258,9 +305,7 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 			);
 			out.set(`upper_leg_${side}`, upper);
 			out.set(`lower_leg_${side}`, lower);
-			// Flat on the road; toes down as it is picked up, up as it comes down.
-			const toe = going * (swing > 0 ? 0.5 * Math.cos(Math.PI * swing) : 0) * (0.4 + run * 0.6);
-			const flat = multiply(turnAbout(X, toe * Math.sign(way.z || 1)), back(lower.turn));
+			const flat = multiply(turnAbout(X, toe), back(lower.turn));
 			const foot = about(lower, ankle, flat);
 			out.set(`foot_${side}`, foot);
 			out.set(`toe_${side}`, foot);

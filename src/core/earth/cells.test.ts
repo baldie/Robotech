@@ -23,6 +23,7 @@ import {
 } from '../run';
 import { standBoxes } from '../world/city';
 import { CELLS } from './cells';
+import { hiddenIn } from './cells.checks';
 import type { Spot } from './openGround';
 import { apart, dataOf, townOf } from './scout.checks';
 
@@ -31,7 +32,9 @@ const rules = buildCityRules(dataOf(5, '&scout=off'), code, { sim });
 const begin = (draw = 0): Run => startRun(rules, { from: 'deck', speed: 0, stages: [], draw });
 const STILL = hands();
 const drive = (forward: number) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, sprint: forward > 0 }) });
+	hands({
+		foot: () => ({ ...onFoot.STAND_STILL, forward, sprint: forward > 0, gas: forward > 0 })
+	});
 
 const bikeId = rules.drive!.cars.find((c) => c.cls === 'cyclone')!.id;
 const bikeOf = (run: Run) => run.drive ?? run.cars!.find((c) => c.id === bikeId)!;
@@ -114,7 +117,11 @@ describe('Protoculture on Earth (#2897)', () => {
 		run = after(run, 1, use);
 		expect(run.drive?.id).toBe(bikeId);
 		// Down the main street until it dies under them, and they are off it.
-		const ride = play(run, 60 * 70, drive(0.4));
+		let ticks = 0;
+		const slow = hands({
+			foot: () => ({ ...onFoot.STAND_STILL, gas: ticks++ % 4 === 0 })
+		});
+		const ride = play(run, 60 * 70, slow);
 		const dry = ride.findIndex((s) => s.cells?.dry);
 		expect(dry).toBeGreaterThan(60 * 30);
 		expect(ride.slice(dry + 1).some((s) => s.cells?.dry)).toBe(false);
@@ -272,6 +279,19 @@ describe('Protoculture on Earth (#2897)', () => {
 			}
 		}
 	}, 30_000);
+
+	// cells.sweep.test.ts has every spot of many more.
+	it.each([
+		[196769, '&at=chase'],
+		[616476, '']
+	])('starts with none hidden in a crate (#3317, seed %i%s)', (seed, more) => {
+		const town = townOf(seed, more).sim;
+		const r = buildCityRules(dataOf(seed, more), code, { sim: town });
+		const run = startRun(r, { from: 'chase', speed: 0, stages: [] });
+		expect(lying(run)).toHaveLength(CELLS.out);
+		expect(lying(run).flatMap((d) => hiddenIn(town.world, d.at))).toEqual([]);
+		expect(r.cells!.spots.flatMap((s) => hiddenIn(town.world, s))).toEqual([]);
+	});
 
 	it('lies somewhere new each run, and the same for the same run', () => {
 		const at = (run: Run) => lying(run).map((d) => d.at);

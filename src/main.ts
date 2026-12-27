@@ -388,6 +388,7 @@ import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton, missilesLoaded } from './ui/hud/missileButton';
 import { bindHopButton } from './ui/hud/hopButton';
 import { bindCrouchButton } from './ui/hud/crouchButton';
+import { bindGasButton } from './ui/hud/gasButton';
 import {
 	bodyAt,
 	capsOf,
@@ -1164,7 +1165,7 @@ if (overlay) {
 		: mpServerUrl(import.meta.env.PROD);
 	if (introRoot) {
 		void import('./ui/mp/titleJoin')
-			.then(({ mountTitleJoin, leaveWorld, abandonJoin, enterBehind }) => {
+			.then(({ mountTitleJoin, leaveWorld, abandonJoin, enterBehind, leaveNote, takeNote }) => {
 				const title: Parameters<typeof mountTitleJoin>[0] = {
 					serverUrl,
 					introRoot,
@@ -1335,7 +1336,10 @@ if (overlay) {
 							},
 							drawn: () =>
 								firstFrames(game.scene, undefined, joined.client.shared ? WORLD_FRAMES : 0),
-							reload: () => location.reload()
+							reload: (why) => {
+								leaveNote(sessionStore(), why);
+								location.reload();
+							}
 						}).catch((error: unknown) => {
 							console.error('Could not enter multiplayer city', error);
 							others?.rest();
@@ -1353,7 +1357,10 @@ if (overlay) {
 						});
 					}
 				};
-				mountTitleJoin(title);
+				// The last join's end (#3344): said on the title, no join window over it.
+				const turned = takeNote(sessionStore());
+				mountTitleJoin(turned ? { ...title, initialWorld: null } : title);
+				if (turned) overlay.say(turned);
 			})
 			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
 	}
@@ -1668,6 +1675,8 @@ if (!chips) {
 const hopButton = bindHopButton(document.querySelector<HTMLButtonElement>('#hop')!, input, refocus);
 // The pilot's crouch on touch (#416, #971 S5): held down, they duck.
 const crouchButton = bindCrouchButton(document.querySelector<HTMLButtonElement>('#crouch'), input);
+// Accelerate on touch (#3294): held down, what the pilot drives goes.
+const gasButton = bindGasButton(document.querySelector<HTMLButtonElement>('#gas'), input);
 let guardianOffered = false;
 /** What the player is (#971 S5, core/playerMode): main.ts's copy, for the buttons. */
 let modeNow: PlayerMode = 'fighter';
@@ -4376,6 +4385,7 @@ const menu = createSettingsMenu({
 	hand: () => !!rules.hand,
 	fighterKeys,
 	drive: () => !!rules.drive,
+	gasButton: () => rules.drive?.tuning.gasButton ?? true,
 	canOpen: (via) =>
 		!worldCover.on &&
 		menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up()),
@@ -6062,12 +6072,13 @@ engine.runRenderLoop(() => {
 	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
 	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
 	// In a car (#810) the pilot neither jumps nor ducks: only the car's Get out (#1383).
-	const thumbs =
-		(isPhone() || input.device === 'touch') &&
-		ended === null &&
-		down === null &&
-		!paused &&
-		!run.drive;
+	const touching =
+		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
+	const thumbs = touching && !run.drive;
+	// What they have instead (#3294): the button that drives it, not while the opening does.
+	const wheel = rules.drive;
+	const takesGas = !!wheel && !run.opening && wheel.code.takesGas(run.drive, wheel.tuning);
+	gasButton.show(touching && takesGas);
 	hopButton.show(
 		thumbs &&
 			caps.input.touchJump &&
@@ -7207,6 +7218,8 @@ engine.runRenderLoop(() => {
 		slideRoll: input.slideRolls,
 		blaster: handArmed || saddled,
 		armour: armoured,
+		driving: run.drive?.seat === 'driver',
+		gasButton: rules.drive?.tuning.gasButton ?? true,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
 		guardian: !!rules.guardian,

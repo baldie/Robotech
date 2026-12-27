@@ -9,7 +9,7 @@ export default {
 		// The car nearest the craft (`?shotdrive=ram`), the Guardian's near leg 30 m off its nose.
 		query: `${SHOT_CITY}&at=chase&death=off&shotdrive=ram`,
 		frameMs: 48,
-		steps: [{ frame: 2, down: ['KeyW'] }],
+		steps: [{ frame: 2, down: ['ShiftLeft'] }],
 		frame: 84,
 		// The Guardian from in front, the car against its leg.
 		camera: 'craft,26,~180,-12'

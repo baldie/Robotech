@@ -8,10 +8,10 @@ const CAR = {
 	frameMs: 48
 };
 const IN = { frame: 6, press: ['KeyF'] };
-const GO = { frame: 9, down: ['KeyW'] };
+const GO = { frame: 9, down: ['ShiftLeft'] };
 const STOPPED = { ...CAR, steps: [IN], frame: 28 };
-const STRAIGHT = { ...CAR, steps: [IN, GO], frame: 40 };
-const TURN = { ...CAR, steps: [IN, GO, { frame: 30, down: ['KeyD'] }], frame: 40 };
+const STRAIGHT = { ...CAR, steps: [IN, GO], frame: 34 };
+const TURN = { ...CAR, steps: [IN, GO, { frame: 26, down: ['KeyD'] }], frame: 34 };
 
 export default {
 	'drive-shadow-stopped': {

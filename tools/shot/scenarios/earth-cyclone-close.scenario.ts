@@ -15,8 +15,8 @@ const parked = (camera: string, about: string): Scenario => ({
 const ridden = (camera: string | undefined, about: string, turn?: 'KeyA' | 'KeyD'): Scenario => ({
 	about,
 	query: `${EARTH}&scout=off&shotdrive=whole`,
-	steps: [{ frame: 2, down: ['KeyW'] }, ...(turn ? [{ frame: 6, down: [turn] }] : [])],
-	frame: 11,
+	steps: [{ frame: 2, down: ['ShiftLeft'] }, ...(turn ? [{ frame: 6, down: [turn] }] : [])],
+	frame: 10,
 	frameMs: 100,
 	...(camera ? { camera } : {})
 });

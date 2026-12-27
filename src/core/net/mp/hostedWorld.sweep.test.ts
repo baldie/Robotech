@@ -23,8 +23,7 @@ describe('two players in a real city (#2434)', () => {
 					})
 			},
 			pipe: { delay: 50 },
-			script: (i, t) =>
-				record(t, i ? {} : { foot: { ...foot.STAND_STILL, forward: 1, turn: 0.01 } })
+			script: (i, t) => record(t, i ? {} : { foot: { ...foot.STAND_STILL, gas: true, turn: 0.01 } })
 		});
 		h.run(120);
 		const [a, b] = h.pages;

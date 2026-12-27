@@ -9,7 +9,6 @@ import {
 	DRIVE,
 	forwardSpeed,
 	stepDrive,
-	STILL,
 	type Drive,
 	type ParkedCar
 } from '../drive/drive';
@@ -22,6 +21,7 @@ import { itemSize } from './kits';
 import type { CityLayout } from './layout';
 import { ROOF_BAY, ROOF_CAR_MODELS, ROOF_CAR_TOP, roofCar } from './roofCar';
 import { bare, garageOf, layouts } from './roofCar.checks';
+import { GAS } from '../drive/gasButton.checks';
 
 describe('the roof car (#1857)', () => {
 	it('stands square inside its bay, nose in, clear of the ramp lane and the stairwell', () => {
@@ -101,14 +101,13 @@ describe('the roof car’s top speed (#1857)', () => {
 	const open: FootSurroundings = { near: () => [street] };
 	const at = (p: Placement): Placement => ({ ...p, x: 0, y: 0, z: 0, yaw: 0 });
 
-	function topOf(car: ParkedCar, sprint: boolean): number {
+	function topOf(car: ParkedCar): number {
 		let d: Drive = boardCar({ car, runs: true }, []);
-		for (let t = 0; t < 40_000; t += STEP_MS)
-			d = stepDrive(d, car, { ...STILL, forward: 1, sprint }, open, STEP_MS).drive;
+		for (let t = 0; t < 40_000; t += STEP_MS) d = stepDrive(d, car, GAS, open, STEP_MS).drive;
 		return forwardSpeed(d);
 	}
 
-	it('runs 1.25 times its model’s top, and the boost multiplies on top', () => {
+	it('runs 1.25 times its model’s flat-out speed', () => {
 		for (const item of ROOF_CAR_MODELS) {
 			const roof = { ...roofCar(bare(1))!, item };
 			const stock: Placement = { ...roof };
@@ -116,9 +115,8 @@ describe('the roof car’s top speed (#1857)', () => {
 			const [fast, plain] = drivableCars([at(roof), at(stock)]);
 			expect(plain!.topScale).toBeUndefined();
 			const k = DRIVE.classes[plain!.cls];
-			expect(topOf(plain!, false)).toBeCloseTo(k.top, 1);
-			expect(topOf(fast!, false)).toBeCloseTo(k.top * ROOF_CAR_TOP, 1);
-			expect(topOf(fast!, true)).toBeCloseTo(boosted(k, 1).top * ROOF_CAR_TOP, 1);
+			expect(topOf(plain!)).toBeCloseTo(boosted(k, 1).top, 1);
+			expect(topOf(fast!)).toBeCloseTo(boosted(k, 1).top * ROOF_CAR_TOP, 1);
 		}
 	});
 });

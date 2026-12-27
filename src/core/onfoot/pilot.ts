@@ -84,6 +84,8 @@ export interface PilotTuning {
 	 * than a jog's long ones slowly. pilotRig's stand matches it.
 	 */
 	walkStrideLength: number;
+	/** Metres per footfall at a sprint (#3303), longer than a jog's. Absent: a jog's. */
+	sprintStrideLength?: number;
 	/** m/s up at the jump's push (#416): about a metre's hop. */
 	jumpSpeed: number;
 	/** Metres, feet to the top of the helmet, crouched (#416). */
@@ -169,6 +171,13 @@ export interface FootIntent {
 	 * as not held.
 	 */
 	radar?: boolean;
+	/**
+	 * The Accelerate button held (#3294): Guardian's thruster button (`KEYS.boost`,
+	 * `PAD.boost`), or the phone's own. Only what the pilot drives reads it
+	 * (drive/drive `pedals`); apart from `sprint`, which a thumb pushed far also
+	 * says. Absent reads as not held.
+	 */
+	gas?: boolean;
 }
 
 export const STAND_STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
@@ -382,7 +391,8 @@ export function stepPilot(
 	// Over the stride the rig is stepping at this gait, so the planted foot keeps pace (#541).
 	// Quake's start (#1008) is at speed before the gait has eased up: the
 	// cycle counts the stride of the pace it is at, or the feet would spin.
-	const strideGait = Math.max(gait, gaitTarget);
+	// Over a jog it lengthens on with the pace, where the tuning has it (#3303).
+	const strideGait = Math.max(gait, gaitTarget, grounded ? pace / tuning.jog : 0);
 	const cadence = grounded ? pace / strideLengthAt(crouch, tuning, strideGait) : 0;
 	const stride = pilot.stride + cadence * dt;
 	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
@@ -682,12 +692,16 @@ export function pushClear(
 /**
  * Metres per footfall at `gait` (0 standing .. 1 at a jog), `crouch` of the
  * way down: standing, the walk's short step growing to the jog's (#541);
- * crouched, the crouch's (#521).
+ * crouched, the crouch's (#521). Over 1 it is the pace in jogs, and the step
+ * grows on to a sprint's where the tuning has one (#3303).
  */
 export function strideLengthAt(crouch: number, tuning: PilotTuning, gait = 1): number {
+	const { jog, sprint, strideLength, sprintStrideLength = strideLength } = tuning;
+	const over = gait > 1 ? clamp((gait - 1) / (sprint / jog - 1), 0, 1) : 0;
 	const stand =
 		tuning.walkStrideLength +
-		(tuning.strideLength - tuning.walkStrideLength) * clamp(gait, 0, 1) ** 2;
+		(strideLength - tuning.walkStrideLength) * clamp(gait, 0, 1) ** 2 +
+		(sprintStrideLength - strideLength) * over;
 	return stand + (tuning.crouchStrideLength - stand) * clamp(crouch, 0, 1);
 }
 

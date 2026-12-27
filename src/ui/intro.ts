@@ -28,6 +28,8 @@ export interface IntroOverlay {
 	dismiss(): void;
 	/** Undoes `dismiss` when the joined world could not load (#2512): the title again, armed, saying why. */
 	restore(message: string): void;
+	/** Says why the last join came to nothing, ahead of the launch prompt (#3344). */
+	say(message: string): void;
 	/**
 	 * Reflects the intro phase on <body data-intro>, which hides the HUD until
 	 * flight, and names the launch input for the device in use.
@@ -181,6 +183,10 @@ export function createIntroOverlay(
 			this.update('title', inUse);
 			offer();
 			armed = true;
+		},
+		say(message) {
+			said = `${message}\n`;
+			if (armed) offer();
 		},
 		update(next, device) {
 			if (dismissed) return;

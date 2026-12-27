@@ -190,7 +190,8 @@ function zeroStick(r: WireRecord): WireRecord {
 								jump: false,
 								crouch: false,
 								use: false,
-								radar: false
+								radar: false,
+								gas: false
 							}
 						: null
 				}
