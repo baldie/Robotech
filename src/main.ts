@@ -974,8 +974,8 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
-// The drawing size limit (#3365, `?drawcap=on`): phones and tablets only, set before the scene sizes anything by it.
-const drawCap = pickDrawCap(search) && isLowPower();
+// The drawing size limit (#3365, #3399; `?drawcap=off` turns it off): phones and tablets only, set before the scene sizes anything by it.
+const drawCap = pickDrawCap(search, isLowPower());
 function fitDrawing() {
 	if (drawCap) engine.setHardwareScalingLevel(drawScale(canvas.clientWidth, canvas.clientHeight));
 }
