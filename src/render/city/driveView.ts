@@ -104,7 +104,10 @@ export interface DriveView {
 	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
 	 * draw it then: what this page's pilot sits by, who is posed first.
 	 */
-	stance(car: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt'>, clock: number): CarTilt;
+	stance(
+		car: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt' | 'wheelie'>,
+		clock: number
+	): CarTilt;
 	/** How the car's body stood as last drawn (#2568), or null for one that was not: what another player in it sits by. */
 	drawn(id: number): CarTilt | null;
 	/**
@@ -262,7 +265,9 @@ export function createDriveView(
 		}
 		return d;
 	};
-	const stanceOf = (c: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt'>): CarTilt => {
+	const stanceOf = (
+		c: Pick<Drive, 'id' | 'dead' | 'roll' | 'pitch' | 'tilt' | 'wheelie'>
+	): CarTilt => {
 		const on = bodyTilt(c, sizes[c.id] ?? { hw: 0, hd: 0 });
 		const dent = dentOf(c);
 		if (!dent) return on;
@@ -359,14 +364,19 @@ export function createDriveView(
 					: { ...on, roll: on.roll + PARKED_LEAN };
 			// Its feet stand it level: what is left of the bike's lean goes as it changes (#3298).
 			const wheels = 1 - (armour?.k ?? 0);
-			const { pitch, roll, lift } = stance;
+			const { pitch, roll, lift, wheelie = 0 } = stance;
 			const running = !!ridden && engineOn(ridden);
 			view.frame(
 				{
 					at,
 					heading,
 					steer: ridden?.steer ?? 0,
-					stance: { pitch: pitch * wheels, roll: roll * wheels, lift: lift * wheels },
+					stance: {
+						pitch: pitch * wheels,
+						roll: roll * wheels,
+						lift: lift * wheels,
+						wheelie: wheelie * wheels
+					},
 					ridden: !!ridden,
 					running,
 					wreck,

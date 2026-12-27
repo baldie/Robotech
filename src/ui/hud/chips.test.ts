@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { before, bikeBeside, cellBySeized, rules } from '../../core/earth/flowers.checks';
+import { driveOffer, offersBike, useOffer, type Run } from '../../core/run';
 import {
 	chipActions,
 	chipRadial,
@@ -146,6 +148,24 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 			expect([ride!.role, ride!.hold]).toEqual(['tap', false]);
 			expect(rest).toMatchObject([pull]);
 		}
+	});
+
+	it('beside a ripe Flower of Life and the Cyclone, the run’s own offers draw Get on over Pull (#3343)', () => {
+		const drawn = (run: Run) => {
+			const drive = driveOffer(run, rules);
+			return brief(
+				useChips(useOffer(run, rules), drive, 'mouse', false, 0, null, offersBike(run, rules))
+			);
+		};
+		const run = before('street');
+		expect(drawn(run)).toEqual(['F Pull (hold)']);
+		expect(drawn(bikeBeside(run))).toEqual(['F Get on', 'F Pull (hold)']);
+		// A dead one still takes the tap, as does a car that never starts beside a cell to throw.
+		expect(brief(useChips('pull', 'dead', 'mouse', false, 0, null, true))).toEqual([
+			'F Get on',
+			'F Pull (hold)'
+		]);
+		expect(drawn(cellBySeized())).toEqual(['F Get in', 'F Throw (hold)']);
 	});
 
 	it('a tap chip fires the whole tap on release, never a hold however long it is kept down', () => {

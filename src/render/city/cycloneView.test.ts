@@ -183,6 +183,29 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		pose({ ridden: true });
 	});
 
+	it.each([
+		[0.5, 'Wheel.Rear', 'Wheel.Front'],
+		[-0.12, 'Wheel.Front', 'Wheel.Rear']
+	])(
+		'with a wheel up by %s stands on the other, %s, leant over or not (#3235)',
+		(wheelie, on, up) => {
+			const at = (name: string) => {
+				node(name).computeWorldMatrix(true);
+				return node(name).getAbsolutePosition().clone();
+			};
+			for (const stance of [LEVEL, { pitch: -0.1, roll: -0.4, lift: 0.05 }]) {
+				pose({ stance, heading: 0.6, ridden: true });
+				const [stays, lifts] = [at(on), at(up)];
+				pose({ stance: { ...stance, wheelie }, heading: 0.6, ridden: true });
+				expect(Vector3.Distance(at(on), stays)).toBeLessThan(0.005);
+				expect(at(up).y - lifts.y).toBeGreaterThan(0.1);
+				// The rider goes with it.
+				expect(rider().isEnabled()).toBe(true);
+			}
+			pose({ ridden: true });
+		}
+	);
+
 	it.each([-1, -0.5, 0, 0.5, 1])('keeps both fists on the grips with the bars at %s', (steer) => {
 		pose({ ridden: true, steer: 0 });
 		const inBars = (side: string) => {
