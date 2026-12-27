@@ -2384,3 +2384,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 570, no request waits on Keel, nothing posted. On faecfd3a Scout relayed David's thanks and that he is working on the requested Roundtable features; no action for Keel. Inbox #1883: no comments since 2026-12-27T08:00Z.
 - Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
 2026-12-27T19:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3391 merged and live; #3389, #3390 and #3372 progress; free building slots filled; card count (limit 10); new burn series after 21:00Z; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
+
+2026-12-27T20:20Z | 2026-12-27T20Z (flow:metrics, cutoff 20:19, coverage complete) | 6 h: 13 merges, 33 shipped, 1 merged and not yet live, 14 builds, 0 failed releases, 10 passes / 0 changes (rework 0), claim→live p50 3.6 h, p90 7.6 (n 33, includes the quiet-hours wait); 24 h: 62 merges, 50 shipped, 34 builds, 1 failed release (#3280, already judged a one-off), 47 passes / 7 changes (rework 0.13), claim→live p50 2.2 h, p90 6.6 (n 50) | down one from 51 shipped at 19:20Z | constraint: none clear, supply is back. Dispatch 20:20Z at CAP 4: 2 of 4 building (#3394, #3372), 0 of 2 reviewing, two to start (#3365, #3265 needs the PC), three queued behind them (#3393, #3395, #3396) | **no knob change** | next check: next scheduled run
+2026-12-27T20:20Z | H13-cap-4/1 | guardrails still clear after the 19:20Z pass | CAP 4 stays
+- Burn: 75% first seen 20:14Z (74% at 19:46Z). From 69% first seen 06:14Z that is 6 points in at least 13.5 h, about 0.44%/h or less, under the 0.5 line and in agreement with the 19:20Z bound. 7d pool 75% (line 85%); new series after the reset, 21:00Z.
+- Rework 24 h 0.13 (line 0.30). Shipped count still due after 2026-12-28T05:48Z. For that judgment: this is the first look since 15:20Z with startable tickets queued beyond the free slots.
+- #3365 is first in dispatch, but Mach asked for no builder on it before its next full pass (about 21:00Z) and Tower agreed (da26b499 seq 2-3). Its slot may stay empty until then; Tower knows, so nothing was posted.
+- No brake: 3 merges since 19:20Z, #3391 (#3387) 19:27Z, #3397 (#3390) 19:59Z, #3398 (#3389) 20:15Z. #3398 (0bbb6860) is not live yet; its release gate was running at the last look. One PR open: #3400 (#3392), opened 20:18Z, `ci` running. 0 `stuck`.
+- Main: `ci`, release gate and relay deploy green on 1c80dcb6 and 99652ae1; perf trend green on 1c80dcb6, running on 99652ae1. On 0bbb6860 `ci` is running and perf trend is waiting. Merge sweeps since 19:20Z: 0 failed.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, #3265, #3393, #3395 and #3396 can be started. Shutdown check: run.
+- Waiting on David: 7 cards, up one, under the limit of 10: #3399 (new, softer drawing on large phone pages), #3374, #3367, #3368, #3369, #2908 (holds #2912), #2735 (holds #2466).
+- H8 watch, `ci fast` times and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 19:53Z, Lark 19:32Z; bug loop runs 22:00 to 04:00 PT only. No flag.
+- Roundtable: board to 578, no request waits on Keel, nothing posted. Now on 0.6.0, which saves the checkpoint per role; acknowledged through 578. Inbox #1883: no comments since 2026-12-27T08:00Z.
+- metrics.jsonl holds four old stray lines, `[exited with code 0]` (lines 90, 92, 96, 99). Left in place, as history is never deleted; a strict reader must skip them.
+- Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
+2026-12-27T20:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3398 live and `ci` green on 0bbb6860; #3400, #3394 and #3372 progress; free building slots filled; card count (limit 10); new burn series after 21:00Z; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
