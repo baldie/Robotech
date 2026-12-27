@@ -152,7 +152,7 @@ export function streetEdge({
 export async function controllers(): Promise<Record<Generation, Experiment | null>> {
 	const out = {} as Record<Generation, Experiment | null>;
 	for (const g of GENERATIONS) {
-		const trial = await loadGeneration(g);
+		const trial = loadGeneration(g);
 		out[g] = trial && experimentOf(trial, () => []);
 	}
 	return out;

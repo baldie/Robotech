@@ -169,8 +169,8 @@ export function encounters(seed: number, max = 3): Encounter[] {
 
 // ---- The pilot's scripts --------------------------------------------------
 
-type Family = 'W' | 'O';
-interface Variant {
+export type Family = 'W' | 'O';
+export interface Variant {
 	readonly name: string;
 	/** Hidden: what the pilot does after hiding (ms after reaching cover). */
 	readonly after: {
@@ -202,7 +202,7 @@ export const VARIANTS: Record<Family, readonly Variant[]> = {
 /** The visible part every variant of a family shares. */
 const COVER: Record<Family, readonly string[]> = { W: ['inside'], O: ['fr', 'side'] };
 
-interface Pilot {
+export interface Pilot {
 	readonly pos: Vec3;
 	readonly route: readonly Vec3[];
 	readonly hunting: boolean;
@@ -211,7 +211,7 @@ interface Pilot {
 	readonly diverged: boolean;
 }
 
-function startPilot(e: Encounter, family: Family): Pilot {
+export function startPilot(e: Encounter, family: Family): Pilot {
 	return {
 		pos: e.pts.outside!,
 		route: COVER[family].map((k) => e.pts[k]!),
@@ -224,7 +224,7 @@ function startPilot(e: Encounter, family: Family): Pilot {
 /** The pod has lost the pilot: what the pilot can tell from hiding (its own cover, the pod's search). */
 const podLost = (l: Lead) => !sees(l) && (!!l.roam?.buildingSearch || !!l.roam?.alert?.at);
 
-function stepPilot(p: Pilot, e: Encounter, v: Variant, t: number, lead: Lead): Pilot {
+export function stepPilot(p: Pilot, e: Encounter, v: Variant, t: number, lead: Lead): Pilot {
 	if (t < SPOT_MS) return p;
 	const pod = lead.position;
 	let { pos, route, hiddenMs, diverged, hunting } = p;

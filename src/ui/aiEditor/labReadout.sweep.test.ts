@@ -7,7 +7,7 @@ import { loseIt, play, runs, trials } from './labReadout.checks';
 describe('the I panel over a witnessed entry (#2100)', () => {
 	beforeAll(async () => {
 		for (const g of GENERATIONS) {
-			trials[g] = await loadGeneration(g);
+			trials[g] = loadGeneration(g);
 			runs[g] = play(trials[g], 'inside');
 		}
 	});
@@ -24,7 +24,7 @@ describe('the I panel over a witnessed entry (#2100)', () => {
 describe('the I panel over a witnessed entry (#2100)', () => {
 	beforeAll(async () => {
 		for (const g of GENERATIONS) {
-			trials[g] = await loadGeneration(g);
+			trials[g] = loadGeneration(g);
 			runs[g] = play(trials[g], 'inside');
 		}
 	});
@@ -41,7 +41,7 @@ describe('the I panel over a witnessed entry (#2100)', () => {
 describe('three wrong lines (#2498)', () => {
 	it('keeps "lost sight of it" and its clock through the alert’s fade', async () => {
 		for (const g of GENERATIONS) {
-			const frames = loseIt(await loadGeneration(g));
+			const frames = loseIt(loadGeneration(g));
 			const fading = frames.filter((f) => f.perception === 'heard' && !f.sees);
 			expect(fading.length, g).toBeGreaterThan(60);
 			expect(new Set(fading.map((f) => f.evidence?.kind)), g).toEqual(

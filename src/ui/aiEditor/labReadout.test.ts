@@ -9,7 +9,7 @@ import { explain } from './recorder';
 describe('the I panel over a witnessed entry (#2100)', () => {
 	beforeAll(async () => {
 		for (const g of GENERATIONS) {
-			trials[g] = await loadGeneration(g);
+			trials[g] = loadGeneration(g);
 			runs[g] = play(trials[g], 'inside');
 		}
 	});
@@ -124,7 +124,7 @@ describe('three wrong lines (#2498)', () => {
 	});
 
 	it('names the building search when an alarm sounds during it, under Gen 1', async () => {
-		const frames = play(await loadGeneration('gen1'), 'inside', 17000, 15500).log.history();
+		const frames = play(loadGeneration('gen1'), 'inside', 17000, 15500).log.history();
 		const alarmed = frames.filter(
 			(f) =>
 				f.trace?.proposal?.choice === 'investigate' &&
@@ -137,7 +137,7 @@ describe('three wrong lines (#2498)', () => {
 	});
 
 	it('drops the give-up line when the generation is switched', async () => {
-		const { lead, log } = play(await loadGeneration('gen2'), 'inside');
+		const { lead, log } = play(loadGeneration('gen2'), 'inside');
 		const { ms, gaveUp } = log.latest()!;
 		expect(gaveUp).not.toBeNull();
 		log.tick(ms + STEP_MS, [lead], 'gen2');
