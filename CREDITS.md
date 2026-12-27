@@ -182,6 +182,17 @@ The files here and in the game are a **modified version** of that 3D-printing
 file: turned into a game model, slimmed down, painted, the name engraved on its
 side filled in, and its left side's slashes redone to match the right.
 
+### Protoculture canister on Earth (#3244)
+
+`assets/source/canister` — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Protoculture battery" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+The files here and in the game (`public/assets/canister/`) are a **modified
+version** of that 3D-printing file: turned from a print file of a four-canister
+pack into a game model, one canister cut out of the pack, its hidden sides
+rebuilt and closed all the way round, slimmed down, and painted.
+
 ### Lunk's truck, the shop on Earth (#3151)
 
 `assets/source/lunk-truck` — CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)

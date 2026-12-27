@@ -9,6 +9,7 @@
 //
 // Taste calls (silhouettes, materials, colour-lighting): every number is a guess (Taste.md).
 import { Constants } from '@babylonjs/core/Engines/constants';
+import type { Material } from '@babylonjs/core/Materials/material';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -20,6 +21,13 @@ import { smoothstep } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow, noShadow } from '../shadowPolicy';
 import { warmShader } from '../warmShader';
+import {
+	applyCanisterPart,
+	canisterBandMaterial,
+	canisterBodyMaterial,
+	celCanister,
+	loadCanister
+} from './canisterModel';
 import { CELL_SIZE } from './cellView';
 import type { CycloneModel } from './cycloneModel';
 import { cityHaze } from './hazePlugin';
@@ -296,7 +304,31 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 	const cell = tin.mesh(scene, 'Cyclone cell', metal);
 	cell.parent = root;
 	castShadow(scene, [seat, cell]);
-	for (const m of [seat, cell]) m.setEnabled(false);
+	const cellBand = new Mesh('Cyclone cell band', scene);
+	cellBand.parent = cell;
+	cellBand.renderingGroupId = WORLD_GROUP;
+	cellBand.isPickable = false;
+	noShadow([cellBand], 'vfx');
+	for (const m of [seat, cell, cellBand]) m.setEnabled(false);
+	let disposed = false;
+	const canisterMats: Material[] = [];
+	void loadCanister(scene).then(
+		(canister) => {
+			if (disposed) return;
+			const bodyMat = canisterBodyMaterial(scene, canister.map, 'Cyclone cell canister');
+			const bandMat = canisterBandMaterial(scene, canister.map, 'Cyclone cell band');
+			canisterMats.push(bodyMat, bandMat);
+			applyCanisterPart(cell, canister.body);
+			cell.material = bodyMat;
+			celCanister(cell);
+			applyCanisterPart(cellBand, canister.band);
+			cellBand.material = bandMat;
+			cellBand.setEnabled(filling);
+		},
+		() => {
+			// Stand-in cylinder stays active if the model cannot be fetched.
+		}
+	);
 
 	const lid = model.joint(LID.part);
 	const lidAt = lid?.position.clone();
@@ -312,7 +344,7 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 		lid.rotationQuaternion = swing.multiply(lidTurn);
 	};
 
-	const meshes = [lamps, halo, stand, seat, cell];
+	const meshes = [lamps, halo, stand, seat, cell, cellBand];
 	let lit = false;
 	let round = true;
 	let filling = false;
@@ -374,12 +406,14 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 			filling = !!now;
 			seat.setEnabled(filling);
 			cell.setEnabled(filling);
+			if (canisterMats.length) cellBand.setEnabled(filling);
 			open(now?.lid ?? 0);
 			if (now) cell.position.set(0, SEAT.y + SEAT.over * (1 - now.down), SEAT.z);
 		},
 		dispose() {
+			disposed = true;
 			for (const m of [...meshes, warm]) m.dispose();
-			for (const m of [glow, soft, metal]) m.dispose();
+			for (const m of [glow, soft, metal, ...canisterMats]) m.dispose();
 		}
 	};
 }

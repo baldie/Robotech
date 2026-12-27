@@ -626,6 +626,20 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The protoculture canister on Earth (#3244): BrunoJavierLorenzaLE3's, one drum
+		// cut out of a four-canister 3D-printing pack (~299k triangles), its hidden sides
+		// rebuilt and closed all the way round, slimmed and painted by
+		// tools/assets/canister.ts. 15.5 cm high (CELL_SIZE.tall). Its origin is its foot
+		// at y = 0, so its pivot stays.
+		id: 'canister',
+		source: 'assets/source/canister/canister.glb',
+		realWorldLength: 0.155,
+		longestAxis: 'y',
+		variants: {
+			slice: { ...CYCLONE_SETTINGS(1_000), maxTextureSize: 256 }
+		}
+	},
+	{
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
 		realWorldLength: 14.23,

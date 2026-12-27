@@ -1,16 +1,17 @@
-// The Earth town's cells of Protoculture (#2897): a small dull cylinder with
-// one faint glowing band, plain on purpose and at its own size. A loot beam
-// stands over each one lying about (#3185, ./lootBeams).
+// The Earth town's cells of Protoculture (#2897, #3244): BrunoJavierLorenzaLE3's
+// drum canister (./canisterModel) at its own size, with a plain cylinder standing in
+// until the file arrives. A loot beam stands over each one lying about (#3185, ./lootBeams).
 //
 // Render only reads: where each lies, and whether one is in the pilot's hand,
 // are the run's (core/hand, core/earth/cells). Two draw calls however many.
 //
-// One cracked and thrown (#2900, core/earth/decoy) has its band bright and a
+// One cracked and thrown (#2900, core/earth/decoy) has its upper band bright and a
 // soft pink light round it while it calls, and its band dark once it is spent:
 // two draw calls more, and only while there is one. A pod off a Flower of Life
 // (#3227) is a dull rose seed in a canister's place, bright while it calls.
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { Material } from '@babylonjs/core/Materials/material';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
@@ -22,6 +23,14 @@ import { callsFor, type ThrownCell } from '../../core/earth/decoy';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow, noShadow } from '../shadowPolicy';
+import {
+	applyCanisterPart,
+	canisterBandMaterial,
+	canisterBodyMaterial,
+	celCanister,
+	loadCanister,
+	type CanisterFile
+} from './canisterModel';
 import { FLOWER_LOOK, podShape } from './flowerShape';
 import { cityHaze } from './hazePlugin';
 import { faceEye, softLight } from './softLight';
@@ -47,6 +56,8 @@ export interface CellShown extends Vec3 {
 }
 
 export interface CellView {
+	/** Settles once the canister model has loaded (or fallen back to the stand-in). */
+	readonly ready: Promise<void>;
 	/** The cell in the fist (or at the side with no fist drawn), held round its middle. */
 	carried(by: KitCarrier): CellShown;
 	/** One thrown (#2900), `alpha` of the way from its last step to this one. */
@@ -57,7 +68,11 @@ export interface CellView {
 
 type Drawn = { readonly mesh: Mesh; readonly buffer: Float32Array };
 
-export function createCellView(scene: Scene): CellView {
+/** `file` is a test's; the game fetches the canister GLB on Earth. */
+export function createCellView(
+	scene: Scene,
+	file: () => Promise<CanisterFile> = () => loadCanister(scene)
+): CellView {
 	const flat = (name: string, diffuse: Color3, emissive: Color3) => {
 		const m = cityHaze(new StandardMaterial(name, scene));
 		m.diffuseColor = diffuse;
@@ -122,6 +137,30 @@ export function createCellView(scene: Scene): CellView {
 		slotted(halo)
 	];
 	const [pods, hotPods] = [slotted(pod), slotted(hotPod)];
+	let disposed = false;
+	const loadedMats: Material[] = [];
+	const ready = file().then(
+		(canister) => {
+			if (disposed) return;
+			const bodyMat = canisterBodyMaterial(scene, canister.map, 'Cell canister');
+			const bandMat = canisterBandMaterial(scene, canister.map, 'Cell canister band');
+			loadedMats.push(bodyMat, bandMat);
+			applyCanisterPart(body, canister.body);
+			body.material = bodyMat;
+			celCanister(body);
+			applyCanisterPart(ring, canister.band);
+			ring.material = bandMat;
+			// Slightly puffed radially & vertically while calling so it reads from across a street.
+			applyCanisterPart(bright, canister.band, {
+				radial: 1.07,
+				vertical: 1.45,
+				yMid: canister.bandMidY
+			});
+		},
+		() => {
+			// Stand-in cylinder stays active if the model cannot be fetched (e.g. unit tests).
+		}
+	);
 	const at = new Vector3();
 	const turn = new Quaternion();
 	const matrix = new Matrix();
@@ -147,6 +186,7 @@ export function createCellView(scene: Scene): CellView {
 		Quaternion.RotationYawPitchRollToRef(c.yaw, c.tip ?? 0, 0, turn);
 	};
 	return {
+		ready,
 		carried({ x, y, z, facing, grip }) {
 			const hand = grip ?? {
 				x: x + Math.cos(facing) * 0.34,
@@ -205,10 +245,12 @@ export function createCellView(scene: Scene): CellView {
 			});
 		},
 		dispose() {
+			disposed = true;
 			body.dispose();
 			ring.dispose();
 			shell.dispose();
 			glow.dispose();
+			for (const m of loadedMats) m.dispose();
 			bright.dispose();
 			halo.dispose(false, true);
 			pod.dispose();

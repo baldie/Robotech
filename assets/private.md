@@ -242,6 +242,24 @@ To make the GLB again:
    `src/render/city/blasterModel.ts`, which `blasterModel.test.ts` holds to the file.
 4. `npx tsx tools/assets/bake-one-model.ts gallant`, then `npm run assets:verify`.
 
+## The protoculture canister (#3244)
+
+**CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The
+download is one 15 MB STL of a four-canister carrying pack (~299,000 triangles),
+which the game never needs, so the raw pack stays whole here; the slimmed-down
+single drum `assets/source/canister/canister.glb` is committed and is what
+`npm run assets` bakes.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `canister` | `assets/private/canister/` | `Protoculture battery.stl` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again:
+
+1. Copy the STL into the folder (keep it whole).
+2. Run `npx tsx tools/assets/canister.ts "assets/private/canister/Protoculture battery.stl" assets/source/canister` (under a second).
+3. `npx tsx tools/assets/bake-one-model.ts canister`, then `npm run assets:verify`.
+
 ## Lunk's truck (#3151)
 
 **CC-BY-SA-4.0** (RGriffin65, Thingiverse; credited in `CREDITS.md`), so the
