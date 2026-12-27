@@ -11,6 +11,7 @@ import { createAlert } from '../../core/guide/alert';
 import { createHealth } from '../../core/combat/damage';
 import { BLEED } from '../../core/earth/bleed';
 import { SCOUT, type Scout } from '../../core/earth/scout';
+import { createThrustView } from './thrustView';
 import { createScoutLegs, type FootPlace } from './scoutLegs';
 import { FALL, moveScout, settledOn, stand, type Motion } from './scoutMoves';
 import {
@@ -115,11 +116,12 @@ export const BODIES = [
 	'flinch',
 	'hurt',
 	'limp',
-	'down'
+	'down',
+	'fly'
 ] as const;
 export type BodyState = (typeof BODIES)[number];
 
-/** A Scout's record as it is in `state`, `k` of the way through it: a stride, a sweep, a blow or a fall. */
+/** A Scout's record as it is in `state`, `k` of the way through it: a stride, a sweep, a blow, a fall, or its legs going out behind it as it flies. */
 export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Motion } {
 	const { rounds, search, chase } = SCOUT.speed;
 	const aware = ['rounds', 'notice', 'tend'].includes(state) ? 'unaware' : 'spotted';
@@ -148,6 +150,9 @@ export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Mo
 			sees: state === 'notice'
 		},
 		...(state === 'limp' ? { bleed: { left: health.max / 2, restMs: 0 } } : {}),
+		...(state === 'fly'
+			? { flight: { phase: 'air', ms: 1000, to: { x: 0, z: 40 }, vy: 0, legs: k } }
+			: {}),
 		claw: state === 'raise' || state === 'strike' ? claw[state] : null,
 		mind: {
 			fled: null,
@@ -209,6 +214,8 @@ export interface ScoutShow {
 }
 
 /** Where they stand from `start` (m): ahead of it, to its left, four to a row. */
+/** How far up one that flies is held (m). */
+const HIGH = 1.5;
 const PLACE = { ahead: 11, right: -1, apart: 4.5, row: 4 } as const;
 
 export function createScoutShow(
@@ -219,6 +226,7 @@ export function createScoutShow(
 	const held = pickScoutAt(search);
 	const count = pickScouts(search);
 	const models: ScoutModel[] = [];
+	const thrust = createThrustView(scene);
 	let file: AssetContainer | null = null;
 	let disposed = false;
 	const ready = loadScout(scene)
@@ -245,18 +253,27 @@ export function createScoutShow(
 		ready,
 		meshes: () => models.flatMap((m) => m.meshes),
 		frame(clock) {
+			const flying: Scout[] = [];
 			models.forEach((model, n) => {
 				// Each a little behind the last, so a crowd is not in step.
 				const { act, k } = held ?? showing(clock / 1000 - n * 1.7);
 				if (isBody(act)) {
 					const { scout, motion } = scoutIn(act, k);
 					moveScout(model, createScoutLegs(model), scout, motion, 1);
+					if (act !== 'fly') return;
+					const { root } = model;
+					root.position.y = HIGH;
+					const { x, y, z } = root.position;
+					const [position, heading] = [{ x, y, z }, root.rotation.y];
+					flying.push({ ...scout, position, heading, before: { position, heading } });
 				} else strike(model, poseAt(act, k));
 			});
+			thrust.frame(flying, 1, () => 0);
 		},
 		dispose() {
 			disposed = true;
 			for (const model of models) model.dispose();
+			thrust.dispose();
 			file?.dispose();
 		}
 	};

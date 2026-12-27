@@ -87,6 +87,7 @@ local path on another machine; add it as above when it reaches David's PC.
 | File | Shows | Source | Licence |
 |---|---|---|---|
 | `invid_discs.jpg` | Invid shots: white-hot flat discs with a pink halo, in pairs, over a ruined tower. A low view up at a mecha on an overgrown ruin against a deep blue sky, about a dozen discs round it. Each is a flat, thin, solid ellipse seen nearly edge-on, four to six times as long as it is thick, its ends slightly pointed; white almost to the edge, then a thin soft pink glow. Left and right pairs, spread wide, each tilted a little outward; far ones slivers, near ones huge. No trail, outline or sparks | A series still supplied by David, episode not known | Copyrighted series still, used as non-commercial reference |
+| `invid_scout_flight.jpg` | Invid Scouts in flight: a white-hot ball with a pink glow at the back, grey legs straight behind. A swarm seen from in front and a little above. One ball each at the middle of the back edge, about a third of the body's width, its top half showing over the shell; no flame, trail or sparks. Body level, claws tucked low under the nose, their salmon sides showing | A series still supplied by David, episode not known | Copyrighted series still, used as non-commercial reference |
 
 ## Notes
 

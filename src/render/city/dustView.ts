@@ -110,7 +110,8 @@ export function createDustView(
 					z: a.z + (b.z - a.z) * alpha
 				};
 				foes.push({ ...at, y: at.y + SCOUT.size.y / 2 });
-				sources.push({ id: s.id, at, speed: s.speed });
+				// In the air it raises none (#3301).
+				if (s.flight?.phase !== 'air') sources.push({ id: s.id, at, speed: s.speed });
 			}
 			trails.step(now, dt, sources, eye);
 			if (!trails.busy && !view.drawn) return;

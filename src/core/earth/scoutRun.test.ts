@@ -1,6 +1,8 @@
 // The Scout in a run of the Earth town (#2895): one there, it can kill, and be killed.
 import { describe, expect, it } from 'vitest';
 import { DAMAGE } from '../combat/damage';
+import { clearLine } from '../guide/alert';
+import type { Vec3 } from '../math';
 import { stepEvents } from '../players/events';
 import { code, hands } from '../players/stepWorld.checks';
 import { buildCityRules } from '../net/cityRules';
@@ -140,5 +142,31 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 		const near = Math.min(...steps.map((s) => apart(s.run.scouts![0]!.position, stood)));
 		expect(near, 'how near it came').toBeLessThan(SCOUT.claw.reach);
 		expect(steps.at(-1)!.run.death.mia?.afoot).toBe(true);
+	});
+
+	// #3301: the roof is no safe place from one that has seen you there.
+	it('gets a pilot up on a roof, in a run', () => {
+		// At the edge of a low roof on the main street, one across the street looking up at them.
+		const [{ up, from }] = sim.layout.buildings
+			.filter((b) => b.parts[0]!.y1 < 5 && Math.min(Math.abs(b.lot.z0), Math.abs(b.lot.z1)) < 11)
+			.flatMap(({ lot, parts }) => {
+				const side = lot.z0 > 0 ? 1 : -1;
+				const x = (lot.x0 + lot.x1) / 2;
+				const up = { x, y: parts[0]!.y1, z: (side > 0 ? lot.z0 : lot.z1) + side * 1.5 };
+				const from = { x: x - 12, y: 0, z: 0 };
+				const eye = { ...from, y: SCOUT.eye };
+				return clearLine(world.sight, eye, { ...up, y: up.y + 1.4 }) ? [{ up, from }] : [];
+			}) as [{ up: Vec3; from: Vec3 }];
+		const heading = Math.atan2(up.x - from.x, up.z - from.z);
+		const run = placePilot(begin(), rules, up, 0);
+		const steps = play({ ...run, scouts: [scoutAt(world, from, heading)] }, 60 * 30, STAND);
+		const end = steps.at(-1)!.run;
+		expect(steps.some((s) => s.run.scouts![0]!.flight?.phase === 'air')).toBe(true);
+		expect(end.death.mia?.afoot).toBe(true);
+		expect(end.foot!.position.y).toBeGreaterThan(3);
+		// Heard as its ball begins to swell, once a flight, before its feet leave the ground.
+		const lifts = steps.filter((s) => s.scouts?.lifts?.length);
+		expect(lifts).toHaveLength(1);
+		expect(lifts[0]!.scouts!.lifts![0]!.y).toBeCloseTo(0, 1);
 	});
 });

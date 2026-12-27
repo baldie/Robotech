@@ -362,7 +362,7 @@ import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import {
 	scoutBodiesNear,
-	scoutBody,
+	scoutTargets,
 	scoutHeld,
 	scoutsApart,
 	scoutUp,
@@ -1959,6 +1959,8 @@ export interface RunStep {
 		readonly steps?: readonly Vec3[];
 		readonly spotted?: number;
 		readonly down?: readonly Vec3[];
+		/** Where any began to swell its ball of thrust, to fly (#3301). */
+		readonly lifts?: readonly Vec3[];
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
 	};
@@ -6019,7 +6021,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const plants = rules.flowers?.code.plantsNow(run, rules, now, k);
 		const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
 		const seen = lost ? null : quarry;
-		const out = stepScout(s, seen, world, STEP_MS, fallen, pulses, taken, plants, peeked);
+		const others = now.filter((o, i) => i !== k && scoutUp(o));
+		const out = stepScout(s, seen, world, STEP_MS, fallen, pulses, taken, plants, peeked, others);
 		now[k] = out.scout;
 		return out;
 	});
@@ -6034,17 +6037,21 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const steps = went.flatMap((w) => w.step ?? []);
 	const down = went.flatMap((w) => w.down ?? []);
 	const bled = went.flatMap((w) => w.bled ?? []);
+	const lifts = went.flatMap(({ scout: { flight, position } }, k) =>
+		flight?.phase === 'swell' && !run.scouts![k]!.flight ? [position] : []
+	);
 	const spotted = went.filter((w) => w.raised === 'spotted').length;
 	return {
 		...step,
 		run: next,
-		...(steps.length || down.length || bled.length || spotted
+		...(steps.length || down.length || bled.length || lifts.length || spotted
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
 						...(spotted ? { spotted } : {}),
 						...(down.length ? { down } : {}),
-						...(bled.length ? { bled } : {})
+						...(bled.length ? { bled } : {}),
+						...(lifts.length ? { lifts } : {})
 					}
 				}
 			: {}),
@@ -9231,7 +9238,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
 			: pilot;
 	const next = { ...run, blaster, foot };
 	if (!fires && !cue) return { ...step, run: next };
-	const scouts = (run.scouts ?? []).filter(scoutUp);
+	const targets = scoutTargets((run.scouts ?? []).filter(scoutUp));
 	const shot = fires
 		? code.traceBlaster(
 				pilot,
@@ -9239,14 +9246,14 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
 				streetWorld(run, rules),
 				rules.windows ?? null,
 				run.broken?.length ? brokenSet(run.broken) : null,
-				scouts.map(scoutBody),
+				targets.boxes,
 				heldBy(run, rules) ? -1 : 1,
 				rules.blaster,
 				kit.world.doorways?.(pilot.position.x, pilot.position.z)
 			)
 		: null;
 	// It stings (#2896), and tells whoever it struck where it came from. At this range the bolt is there at once.
-	const struck = shot?.body === undefined ? undefined : scouts[shot.body];
+	const struck = shot?.body === undefined ? undefined : targets.whose[shot.body];
 	const stung = struck
 		? applyHit(
 				next,
