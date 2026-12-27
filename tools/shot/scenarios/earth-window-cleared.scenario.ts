@@ -10,10 +10,10 @@ export default {
 		steps: [
 			{ frame: 4, press: ['KeyZ'] },
 			{ frame: 14, down: ['KeyW'] },
-			{ frame: 21, press: ['Space'] },
-			{ frame: 34, up: ['KeyW'] }
+			{ frame: 28, press: ['Space'] },
+			{ frame: 42, up: ['KeyW'] }
 		],
-		frame: 42,
+		frame: 45,
 		frameMs: 48
 	}
 } satisfies Record<string, Scenario>;
