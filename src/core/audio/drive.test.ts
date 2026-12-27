@@ -38,6 +38,14 @@ describe('the driven car heard (#810)', () => {
 		]);
 	});
 
+	it('scrapes all along the armour’s skid, and not off the ground (#3372)', () => {
+		const scrape = { at: { x: 0, y: 0, z: 0 }, nx: 0, nz: 0, ax: 1, az: 0, speed: 30 };
+		const step = { slide: 0, skid: true, scrape } as const;
+		expect(driveCues({ step, bike: true }, 0)).toMatchObject({ scrape: true, crunch: false });
+		expect(driveCues({ step, bike: true }, 0, { scraping: true }).cues).toEqual([]);
+		expect(driveCues({ step: { slide: 0, skid: true }, bike: true }, 0).cues).toEqual([]);
+	});
+
 	it('picks every take in turn, by the step', () => {
 		const takes = new Set(
 			[0, 1, 2, 3].map((n) => driveCues({ in: { runs: true } }, n).cues[1]!.clip)

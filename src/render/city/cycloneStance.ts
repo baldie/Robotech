@@ -82,6 +82,8 @@ export interface StancePose {
 	readonly rise?: number;
 	/** On its knees from a hard landing: 1 .. 0. */
 	readonly squat?: number;
+	/** Skidding on its heels (#3372): 0 .. 1. Absent: it is not. */
+	readonly skid?: number;
 	/** Seconds, for its breathing. */
 	readonly time: number;
 	/** Out of the change's last moment and into its own stance: 0 .. 1. */

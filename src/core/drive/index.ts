@@ -12,5 +12,6 @@ export * from './fence';
 export * from './fire';
 export * from './fuse';
 export * from './impact';
+export * from './skid';
 export * from './wheelie';
 export * from './wipeout';

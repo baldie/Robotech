@@ -52,6 +52,8 @@ export interface DustView {
 		clock: number,
 		eye: Vec3
 	): void;
+	/** Whether `at` is a paved street, where a skid's boots (#3372) strike sparks and raise no dust. */
+	paved(at: Vec3): boolean;
 	/** A new run: none in the air. */
 	reset(): void;
 	dispose(): void;
@@ -68,7 +70,7 @@ export function createDustView(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	{ lowPower }: { lowPower: boolean }
+	{ lowPower }: { lowPower: boolean; trails?: boolean }
 ): DustView {
 	const trails = createDustTrails(layout, { lowPower, rnd: seeded(3238) });
 	claimFx('dustTrails', lowPower, 2 * trails.capacity);
@@ -122,6 +124,7 @@ export function createDustView(
 			view.material.setVector3('hazeRange', range);
 			view.frame(trails.system, now, budget, (p) => dustClear(p, eye, foes));
 		},
+		paved: () => false,
 		reset() {
 			trails.reset();
 			view.mesh.isVisible = false;

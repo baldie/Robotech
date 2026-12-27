@@ -160,6 +160,8 @@ export interface Armour {
 	readonly burnMs?: number;
 	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. Absent: they are not. */
 	readonly bent?: { readonly ms: number; readonly jump?: true };
+	/** It set off to stand up at speed, and has yet to skid to a stop (#3372, ./skid); `jump`: one was pressed meanwhile, and goes as it is slow enough. Absent: it is not skidding. */
+	readonly skid?: { readonly jump?: true };
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;
