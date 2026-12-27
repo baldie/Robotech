@@ -229,11 +229,40 @@ describe('the settings menu pause (#128)', () => {
 	});
 	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
 		expect(source).toContain(
-			"canOpen: (via) =>\n\t\tmenuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up())"
+			"!worldCover.on &&\n\t\tmenuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up())"
 		);
 		// Start that closes the entry is that frame's, so the menu is fed the pad as it was (#3222).
 		expect(source).toContain('entryGate.frame(pads, menu);');
 		expect(source).not.toContain('menu.pollPads(nameEntry.open ? [] : pads);');
+	});
+});
+
+describe('the world covered (#3304, behaviour in ui/worldCover.test.ts)', () => {
+	it('covers the sounds before the music can start one', () => {
+		const made = source.indexOf('createWorldCover(document.body, [engineSound, shieldSound])');
+		expect(made).toBeGreaterThan(-1);
+		expect(made).toBeLessThan(source.indexOf('startMusic('));
+	});
+
+	it('asks once a frame, after the join cover, the arrival and the card, and before the picture', () => {
+		expect(source.match(/worldCover\.frame\(/g)).toHaveLength(1);
+		const at = source.indexOf('worldCover.frame(');
+		expect(at).toBeGreaterThan(source.indexOf("{ kind: 'card', entry: raised.entry"));
+		expect(at).toBeGreaterThan(source.indexOf('loadingCover ? 1 : cardCover('));
+		expect(at).toBeLessThan(source.indexOf('game.render('));
+	});
+
+	it('keeps the hands off a covered world, but for the launch, and drops what was pressed', () => {
+		expect(source).toContain('() => worldCover.on || (mpChat?.open ?? false)');
+		expect(source).toContain('runInput.launch = () => overlay?.consume() ?? false;');
+		expect(source).toMatch(
+			/if \(step\.held === 'card'\) \{[^}]*if \(worldCover\.on\) input\.dropPresses\(\);/
+		);
+	});
+
+	it('is covered as Continue to next level leaves the page', () => {
+		const onward = source.slice(source.indexOf('function goOnward()'));
+		expect(onward.slice(0, onward.indexOf('\n}'))).toContain('worldCover.leave();');
 	});
 });
 

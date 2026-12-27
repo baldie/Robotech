@@ -139,6 +139,34 @@ body[data-intro='launch'] #instruments,
 	visibility: hidden;
 }
 
+/* The world is covered (#3304, src/ui/worldCover.ts): only what covers it shows. Said
+   the other way round from a list of buttons, so a new one waits without being told. */
+body[data-covered] main > :not(#scene, #loading, #biome-card, #cut, #door-flash, h1, dialog),
+body[data-covered] > :not(main, #intro, dialog, #boot-fail, #cover-stuck) {
+	visibility: hidden !important;
+}
+/* Nothing new has come in for a long while (src/ui/coverWatch.ts): over any cover,
+   at the top, where neither the title nor the card has a word. */
+#cover-stuck {
+	position: fixed;
+	left: 50%;
+	top: max(var(--ui-space-4), env(safe-area-inset-top));
+	z-index: 9;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-3);
+	width: min(30rem, calc(100% - 2 * var(--ui-space-4)));
+	transform: translateX(-50%);
+	color: var(--ui-phos);
+	font-family: var(--ui-font);
+	text-align: center;
+}
+#cover-stuck p {
+	margin: 0;
+}
+
 /* The handover (#180, #187): the step control passes to the
    player, the HUD powers up on twos, one instrument after another: the sight
    and reticle first, then the instruments and their hint, then the corners.

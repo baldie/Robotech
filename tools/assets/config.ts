@@ -637,6 +637,19 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Beta Fighter (#3252): BrunoJavierLorenzaLE3's print of 93,782 triangles, stood
+		// level on its own wheels, slimmed and painted by tools/assets/blender/beta_fighter.py.
+		// The body, a sheet for each paint and the engines' light. As wide as the official
+		// one; its origin is the ground under its middle, so its pivot stays.
+		id: 'beta-fighter',
+		source: 'assets/source/beta-fighter/beta.glb',
+		realWorldLength: 19.5,
+		longestAxis: 'x',
+		variants: {
+			picked: CYCLONE_SETTINGS(18_500)
+		}
+	},
+	{
 		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
 		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
 		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:

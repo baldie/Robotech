@@ -28,8 +28,10 @@ import type { Scene } from '@babylonjs/core/scene';
 import {
 	BACKDROP_SETTLED,
 	CITY_PROPS_SETTLED,
+	settleSeen,
 	settleWhileMoving,
 	settleWithin,
+	type SeenPage,
 	type SettledTarget
 } from './settle';
 import { precompile } from './precompile';
@@ -168,7 +170,7 @@ export interface ReadyOptions {
 	precompile: boolean;
 	/** Run once everything is in, before the warm passes: work whose shaders should compile in them. */
 	arm?: () => Promise<void>;
-	/** Wall-clock ms before it gives up; with `progress`, ms with nothing new come in. */
+	/** Ms the page is seen before it gives up; with `progress`, ms with nothing new come in. */
 	capMs: number;
 	/** Other loads that are part of it (a join's: the other players' craft, #3010). Failed counts as in. */
 	loads?: readonly (Promise<unknown> | undefined)[];
@@ -178,6 +180,8 @@ export interface ReadyOptions {
 	 */
 	progress?: () => unknown;
 	target?: SettledTarget;
+	/** The page, for whether anybody can see it: hidden, the cap waits (#3304). */
+	page?: SeenPage;
 }
 
 /** True once the biome is ready to be seen; false if `capMs` came first. Never rejects. */
@@ -210,7 +214,7 @@ export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boole
 	const { progress } = opts;
 	const waited = progress
 		? settleWhileMoving(ready, opts.capMs, () => `${shape(scene)}:${passes}:${String(progress())}`)
-		: settleWithin(ready, opts.capMs);
+		: settleSeen(ready, opts.capMs, opts.page);
 	return waited.then(async (inTime) => {
 		if (!inTime) {
 			giveUp.abort();

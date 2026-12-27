@@ -87,6 +87,48 @@ describe('biomeReady (#1756, #2021)', () => {
 		expect(drawn.indexOf(true)).toBeGreaterThanOrEqual(drawnAtArm);
 	});
 
+	it('does not run out on a tab nobody can see: a hidden page draws nothing (#3304)', async () => {
+		const { scene } = fakeScene();
+		const page = Object.assign(new EventTarget(), { hidden: true });
+		const show = (hidden: boolean) => {
+			page.hidden = hidden;
+			page.dispatchEvent(new Event('visibilitychange'));
+		};
+		let answer: boolean | null = null;
+		void biomeReady(scene as ReadyScene, {
+			city: true,
+			precompile: false,
+			capMs: 40,
+			target: settledCity(),
+			page: page as never
+		}).then((a) => (answer = a));
+		await new Promise((r) => setTimeout(r, 120));
+		expect(answer, 'gave up while hidden, with nothing drawn').toBe(null);
+		show(false);
+		await drawUntil(scene, () => answer !== null);
+		expect(answer).toBe(true);
+	});
+
+	it('still gives up once it has been seen for that long, hidden in between or not (#3304)', async () => {
+		const { scene } = fakeScene();
+		const page = Object.assign(new EventTarget(), { hidden: false });
+		const show = (hidden: boolean) => {
+			page.hidden = hidden;
+			page.dispatchEvent(new Event('visibilitychange'));
+		};
+		scene.ready = false;
+		const answer = biomeReady(scene as ReadyScene, {
+			city: true,
+			precompile: false,
+			capMs: 40,
+			target: settledCity(),
+			page: page as never
+		});
+		show(true);
+		show(false);
+		expect(await answer).toBe(false);
+	});
+
 	it('waits for the city props before it starts', async () => {
 		const { scene, drawn } = fakeScene();
 		const target: SettledTarget = { [BACKDROP_SETTLED]: true };
