@@ -382,9 +382,8 @@ import {
 import { pickWingSweep, stepWingSweep, sweepAngle, wingsBack } from './render/wingSweep';
 import { FEET_LEVEL, feetWant, pickFeetSteer, stepFeet } from './render/feetSteer';
 import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
-import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
-import { bindMissileButton } from './ui/hud/missileButton';
+import { bindMissileButton, missilesLoaded } from './ui/hud/missileButton';
 import { bindHopButton } from './ui/hud/hopButton';
 import { bindCrouchButton } from './ui/hud/crouchButton';
 import {
@@ -6152,15 +6151,12 @@ engine.runRenderLoop(() => {
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
 	if (run.meters) missileButton.bay(run.meters.bay);
-	// Empty from the press (the salvo rippling out) until it reloads.
-	if (missiles)
-		missileButton.loaded(
-			rider
-				? armourLoaded(rider.drive, rider.armour)
-				: missiles.queued > 0 || bayEmpty
-					? 0
-					: 1 - missiles.reloadMs / MISSILE.reloadMs
-		);
+	const filled = missilesLoaded(
+		rider && armourLoaded(rider.drive, rider.armour),
+		missiles,
+		bayEmpty
+	);
+	if (filled !== null) missileButton.loaded(filled);
 	const lockState =
 		!launchable || !missiles || bayEmpty
 			? 'off'
