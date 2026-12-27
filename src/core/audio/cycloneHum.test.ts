@@ -3,8 +3,8 @@ import { engineOn } from '../drive';
 import type { Scout } from '../earth/scout';
 import {
 	ENGINE_OFF,
+	GLASS,
 	HUM,
-	LIVE_WIRE,
 	STOPPED,
 	engineHeard,
 	failStart,
@@ -31,7 +31,7 @@ describe("the Cyclone's hum (#2904)", () => {
 	});
 
 	it('starts, idles, rises with speed and dies', () => {
-		const hum = LIVE_WIRE;
+		const hum = GLASS;
 		const half = after(STOPPED, 'on', hum.startS / 2);
 		expect(half.up).toBeGreaterThan(0.3);
 		expect(half.up).toBeLessThan(0.7);
@@ -57,10 +57,18 @@ describe("the Cyclone's hum (#2904)", () => {
 		expect(after(idle, 'dying', hum.dieS + 0.1).up).toBe(0);
 	});
 
+	it('is Glass: slow to come in and slow to die (#3307)', () => {
+		expect(after(STOPPED, 'on', 1.4).up).toBeLessThan(1);
+		expect(after(STOPPED, 'on', 1.7).up).toBe(1);
+		const on: Spool = { up: 1, was: 'on' };
+		expect(after(on, 'dying', 2.6).up).toBeGreaterThan(0);
+		expect(after(on, 'dying', 2.9).up).toBe(0);
+	});
+
 	it('stops quickly when its rider gets off, and goes on dying if it already was', () => {
 		const on: Spool = { up: 1, was: 'on' };
 		expect(after(on, 'off', HUM.stopS + 0.1).up).toBe(0);
-		const dying = after(on, 'dying', LIVE_WIRE.dieS / 5);
+		const dying = after(on, 'dying', GLASS.dieS / 5);
 		expect(after(dying, 'off', HUM.stopS + 0.1).up).toBeGreaterThan(0.3);
 	});
 
@@ -71,7 +79,7 @@ describe("the Cyclone's hum (#2904)", () => {
 		const done = after(tried, 'off', HUM.fail.upS + HUM.fail.downS + 0.1);
 		expect(done).toEqual(STOPPED);
 		// A cell poured in, it starts as ever.
-		expect(after(most, 'on', LIVE_WIRE.startS)).toEqual({ up: 1, was: 'on' });
+		expect(after(most, 'on', GLASS.startS)).toEqual({ up: 1, was: 'on' });
 	});
 
 	it('follows the Cyclone alone', () => {

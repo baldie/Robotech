@@ -427,7 +427,7 @@ describe('stored experiments', () => {
 		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
 		expect(EXPERIMENTS.some((e) => e.param === 'repair')).toBe(false);
 	});
-	it('ignores a stored Cyclone engine pick, any of them: Live wire is standard now (#3183)', () => {
+	it('ignores a stored Cyclone engine pick, any of them: Glass is standard now (#3307)', () => {
 		for (const pick of ['car', 'throb', 'glass', 'wire']) {
 			const old = { cyclonehum: pick };
 			expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});

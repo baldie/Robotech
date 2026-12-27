@@ -8,7 +8,7 @@
  * it. Render only reacts: it reads the run (`engineHeard`, `noticing`) and
  * decides nothing.
  *
- * Taste call (taste:audio): the sound is David's pick of three (#2904 C). The
+ * Taste call (taste:audio): the sound is David's pick of three (#2904 B). The
  * hum on foot while you are being noticed is still a guess, not settled. If he
  * brings a recording of his own, it wins.
  */
@@ -39,8 +39,6 @@ export interface Hum {
 		readonly wave: 'sine' | 'triangle' | 'sawtooth';
 		readonly depth: number;
 	};
-	/** A second tone shaking the note: its multiple of it, and how far it bends it, in notes. */
-	readonly buzz: { readonly ratio: number; readonly bend: Climb };
 	/** Seconds to come up from nothing, and to die with the tank empty. */
 	readonly startS: number;
 	readonly dieS: number;
@@ -49,23 +47,25 @@ export interface Hum {
 }
 
 /**
- * Live wire (David's pick, #2904 C): current in a cable about to go, a hard
- * electric buzz chopped fast, on and off like a switch.
+ * Glass (David's pick, #2904 B): a wet finger round a glass. High, clean, almost
+ * a voice, its pulse the notes beating on each other.
  */
-export const LIVE_WIRE: Hum = {
-	hz: [120, 200],
+export const GLASS: Hum = {
+	hz: [294, 587],
 	partials: [
-		{ wave: 'square', ratio: 1, level: 0.4 },
-		{ wave: 'sawtooth', ratio: 3, cents: 6, level: 0.45 },
-		{ wave: 'sine', ratio: 1, level: 0.1 }
+		{ wave: 'sine', ratio: 1, cents: -5, level: 0.5 },
+		{ wave: 'sine', ratio: 1, cents: 5, level: 0.5 },
+		{ wave: 'sine', ratio: 1.5, cents: 3, level: 0.3 },
+		{ wave: 'triangle', ratio: 0.5, level: 0.35 },
+		{ wave: 'sine', ratio: 2.76, level: 0.1 },
+		{ wave: 'sine', ratio: 2.76, cents: 8, level: 0.1 }
 	],
-	cutoff: [1900, 4500],
-	q: 2.5,
-	pulse: { hz: [11, 27], wave: 'sawtooth', depth: 0.7 },
-	buzz: { ratio: 0.71, bend: [0.5, 1.1] },
-	startS: 0.3,
-	dieS: 1.3,
-	gain: [0.361, 0.492]
+	cutoff: [3000, 6000],
+	q: 0.7,
+	pulse: { hz: [0.8, 2.4], wave: 'triangle', depth: 0.35 },
+	startS: 1.6,
+	dieS: 2.8,
+	gain: [0.222, 0.304]
 };
 
 export const HUM = {
@@ -156,14 +156,14 @@ export const failStart = (s: Spool): Spool => (s.up > 0 ? s : { ...s, failing: '
 
 /** The spool `dt` seconds on. One dying goes on dying at its own pace after its rider has got off. */
 export function stepSpool(s: Spool, engine: EngineHeard['engine'], dt: number): Spool {
-	if (engine === 'on') return { up: Math.min(1, s.up + dt / LIVE_WIRE.startS), was: 'on' };
+	if (engine === 'on') return { up: Math.min(1, s.up + dt / GLASS.startS), was: 'on' };
 	const { to, upS, downS } = HUM.fail;
 	if (s.failing === 'up') {
 		const up = Math.min(to, s.up + (dt * to) / upS);
 		return { ...s, up, failing: up < to ? 'up' : 'down' };
 	}
 	const was = engine === 'off' && s.was === 'dying' ? 'dying' : engine;
-	const overS = s.failing ? downS / to : was === 'dying' ? LIVE_WIRE.dieS : HUM.stopS;
+	const overS = s.failing ? downS / to : was === 'dying' ? GLASS.dieS : HUM.stopS;
 	const up = Math.max(0, s.up - dt / overS);
 	if (up === 0) return { up, was: engine };
 	return s.failing ? { ...s, up } : { up, was };
@@ -175,15 +175,12 @@ export interface HumMix {
 	readonly cutoff: number;
 	readonly pulseHz: number;
 	readonly pulseDepth: number;
-	/** The buzz's tone, Hz, and how far it bends the note, Hz. */
-	readonly buzzHz: number;
-	readonly bendHz: number;
 	readonly gain: number;
 }
 
 /** The hum at a speed, `up` far up: coming up it climbs to its note, dying it slows, sinks and falters. */
 export function humMix(heard: Pick<EngineHeard, 'speed' | 'boost'>, up: number): HumMix {
-	const hum = LIVE_WIRE;
+	const hum = GLASS;
 	const at = ([still, top]: Climb) => still + (top - still) * heard.speed;
 	const red = 1 + HUM.boost * heard.boost;
 	const wound = HUM.low + (1 - HUM.low) * up;
@@ -193,8 +190,6 @@ export function humMix(heard: Pick<EngineHeard, 'speed' | 'boost'>, up: number):
 		cutoff: at(hum.cutoff) * red * wound,
 		pulseHz: at(hum.pulse.hz) * red * wound,
 		pulseDepth: hum.pulse.depth + (1 - hum.pulse.depth) * (1 - up),
-		buzzHz: hz * hum.buzz.ratio,
-		bendHz: hz * at(hum.buzz.bend),
 		gain: at(hum.gain) * Math.sqrt(up)
 	};
 }
