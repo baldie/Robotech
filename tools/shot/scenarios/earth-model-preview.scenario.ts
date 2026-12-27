@@ -87,7 +87,8 @@ export default {
 	'preview-rook-fires': show(
 		'rook',
 		'Rook in her Cyclone armour, firing the Gallant (#3249)',
-		'&previewat=fire,0.36'
+		'&previewat=fire,0.36&previewon=3.2,1.9',
+		{ camera: 'pilot,3.6,75,-4' }
 	),
 	'preview-rook-size': show(
 		'rook',
