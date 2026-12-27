@@ -7,9 +7,10 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadInBabylon } from '../../../tools/assets/babylon';
-import { CYCLONE_SIZE } from '../../core/drive';
+import { createArmour, CYCLONE_SIZE, type Drive } from '../../core/drive';
 import { carCaster } from '../casters';
 import { auditShadows } from '../shadowPolicy';
+import { createArmourLook } from './cycloneArmour';
 import { coarse } from './cycloneShadow';
 import { FILL, fillAt } from './cycloneFittings';
 import { loadCyclone, CYCLONE_URLS, WHEEL_RADIUS, type CycloneModels } from './cycloneModel';
@@ -196,6 +197,62 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		pose({ ridden: true, steer });
 		for (const side of ['L', 'R'] as const)
 			expect(Vector3.Distance(inBars(side), rest[side]), side).toBeLessThan(0.01);
+	});
+
+	it('has no part or limb jump as it changes and changes back, however it was moving (#3298)', () => {
+		const names = [
+			...['head', 'hand_L', 'hand_R', 'foot_L', 'foot_R', 'spine'],
+			...['Part.Arma002', 'Part.COSTIZ004', 'Wheel.Front', 'Steer']
+		];
+		const places = () => {
+			for (const n of scene.transformNodes) n.computeWorldMatrix(true);
+			return names.map((n) => node(n).getAbsolutePosition().clone());
+		};
+		const look = createArmourLook();
+		const FRAME = 1000 / 60;
+		let clock = 0;
+		let last: Vector3[] | null = null;
+		/** One frame, and the furthest any of them went in it (m). */
+		const frame = (k: number, up: boolean, more: { fires?: boolean; steer?: number }) => {
+			const armour = { ...createArmour(), k, up };
+			const gun = { ...armour.gun, gunIdleMs: more.fires ? 0 : null };
+			const drive = { heading: 0, vx: 0, vz: 0, armour: { ...armour, gun } } as unknown as Drive;
+			clock += FRAME;
+			const steer = more.steer ?? 0;
+			pose({
+				ridden: true,
+				steer,
+				armour: look(drive, { pitch: 0.4, stride: 0.3, gait: 0 }, clock)
+			});
+			const now = places();
+			const most = last ? Math.max(...now.map((p, i) => Vector3.Distance(p, last![i]!))) : 0;
+			last = now;
+			return most;
+		};
+		const ticks = 45;
+		const went = { up: [] as number[], down: [] as number[] };
+		frame(0, false, { steer: 1 });
+		for (let i = 1; i <= ticks; i++) went.up.push(frame(i / ticks, true, { steer: 1 }));
+		for (let i = 0; i < 60; i++) went.up.push(frame(1, true, { fires: true }));
+		for (let i = 1; i <= ticks; i++) went.down.push(frame(1 - i / ticks, false, { steer: 1 }));
+		for (let i = 0; i < 3; i++) went.down.push(frame(0, false, { steer: 1 }));
+		// The clip's own quickest frame, bars straight and stood still, is the measure.
+		const clip = Math.max(
+			...Array.from({ length: ticks + 1 }, (_, i) => {
+				pose({ ridden: true, armour: { k: i / ticks, stance: null } });
+				const now = places();
+				const by = i ? Math.max(...now.map((p, n) => Vector3.Distance(p, last![n]!))) : 0;
+				last = now;
+				return by;
+			})
+		);
+		expect(Math.max(...went.up), 'standing up').toBeLessThan(clip * 1.25);
+		expect(Math.max(...went.down), 'folding').toBeLessThan(clip * 1.25);
+		// At the ends it has all but stopped: the frame it leaves its feet, and the one it is a bike.
+		expect(went.down[0]).toBeLessThan(0.05);
+		expect(went.down[ticks - 1]).toBeLessThan(0.05);
+		expect(went.down[ticks]).toBeLessThan(0.01);
+		pose({ ridden: true });
 	});
 
 	it('burnt out, lies on its side with nobody on it, dark, and is put right for the next run', () => {

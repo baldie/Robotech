@@ -505,7 +505,7 @@ import type {
 	StreetProp
 } from './drive';
 import { fuseDelayed, type CarFire } from './drive/fuse';
-import type { ArmourEvent } from './drive/armourStep';
+import type { Aloft, ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
 import {
@@ -1275,6 +1275,11 @@ export interface Run {
 	 * health. The pilot (`foot`) sits in it. Absent or null: not driving.
 	 */
 	readonly drive?: Drive | null;
+	/**
+	 * Missiles its armour sent that were in the air as its rider got off a
+	 * Cyclone (#3298): they fly on without it. Absent: none.
+	 */
+	readonly aloft?: Aloft;
 	/** The cars the player has moved this run (#810), where each was left. Absent: none. */
 	readonly cars?: readonly MovedCar[];
 	/** Cars a Battloid hurled (#2356, guardian/carry), in the air. Absent: none. */

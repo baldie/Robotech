@@ -179,6 +179,8 @@ export interface FilmControls {
 	alarm(): void;
 	/** A transform press: Guardian or Battloid, either way (core/audio/film formChanged). */
 	transform(): void;
+	/** The Cyclone's parts moving (#3298), `ms` of its change's `of` to go: the transform's sound, over as they stop. */
+	fold(ms: number, of: number): void;
 	/** Back to Fighter from Guardian or Battloid (#728, core/audio/film tookOff): the takeoff. */
 	takeoff(): void;
 	/** The pilot gets out of the Veritech (#728). */
@@ -577,6 +579,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		transform() {
 			playUse('transform');
 		},
+		fold() {},
 		takeoff() {
 			playUse('takeoff');
 		},

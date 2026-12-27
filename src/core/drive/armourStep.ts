@@ -10,6 +10,7 @@ import {
 	noseOf,
 	stepMissiles,
 	type Burst,
+	type MissileState,
 	type MissileTuning
 } from '../missile/missile';
 import type { BlasterShot, BlasterTuning } from '../onfoot/blaster';
@@ -44,6 +45,8 @@ import { carBox, carsWorld, forwardSpeed, STILL, type Drive } from './drive';
 export interface ArmourEvent {
 	/** It started to fold round its rider, or back into a motorcycle. */
 	readonly change?: 'up' | 'down';
+	/** Its parts began to move this step, that way: how long they have to go (ms). At speed it brakes first, so this comes after `change`. */
+	readonly moves?: number;
 	/** A foot came down. */
 	readonly footfall?: true;
 	/** It took a blow meant for its rider. */
@@ -55,6 +58,13 @@ export interface ArmourEvent {
 	readonly launched?: number;
 	readonly salvo?: true;
 	readonly bursts?: readonly Burst[];
+}
+
+/** Missiles flying on once their Cyclone's rider is off it (`Run.aloft`): whose they were, and they. */
+export interface Aloft {
+	/** The Cyclone's id. */
+	readonly id: number;
+	readonly missiles: MissileState;
 }
 
 const tuningOf = (rules: RunRules, d: Drive): ArmourTuning | undefined =>
