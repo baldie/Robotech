@@ -143,7 +143,7 @@ describe('a building with angled corners (#3353)', () => {
 				}
 	});
 
-	it('leaves a foe beside the angled face where it stands, and its floor the street', () => {
+	it('leaves a foe beside the angled face where it stands, and no floor of the roof', () => {
 		const world = boxOccluders([tower()], LAYER.BUILDING);
 		const r = BODY_KINDS.regult.wall.radius;
 		for (const [sx, sz] of corners) {
@@ -158,7 +158,8 @@ describe('a building with angled corners (#3353)', () => {
 			const out = push(beside(-0.5));
 			expect(out.x).toBeCloseTo(sx * 0.5 * Math.SQRT1_2, 5);
 			expect(out.z).toBeCloseTo(sz * 0.5 * Math.SQRT1_2, 5);
-			expect(floorUnder(world, sx * 18, sz * 18, 20)).toBe(0);
+			// This world is the tower alone: past its corner there is no floor at all.
+			expect(floorUnder(world, sx * 18, sz * 18, 20)).toBe(-Infinity);
 			expect(floorUnder(world, sx * 15, sz * 15, 20)).toBe(20);
 		}
 	});

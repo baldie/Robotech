@@ -8,7 +8,9 @@
 // under it, lies there crushed, and goes with the building when it comes down.
 import { expect } from 'vitest';
 import { floorIndex, type FloorIndex } from '../collision/floor';
+import { pastChamfer } from '../collision/proxy';
 import { cityWorld, landBoxes } from '../world/city';
+import { partBox } from '../world/structure';
 import {
 	AC_UNITS,
 	AcUnits,
@@ -154,7 +156,12 @@ export function expectHung(city: AcCity, units: readonly AcUnit[], lowPower: boo
 			const top = Math.max(
 				...[box.x0, box.x1].flatMap((cx) => [box.z0, box.z1].map((cz) => wallTopAt(q, cx, cz)))
 			);
-			return meets(box, { x0: q.x0, x1: q.x1, y0: q.y0, y1: top, z0: q.z0, z1: q.z1 });
+			if (!meets(box, { x0: q.x0, x1: q.x1, y0: q.y0, y1: top, z0: q.z0, z1: q.z1 })) return false;
+			// Angled corners (#3353): in it only if some corner of the unit is inside the cut's face.
+			const solid = partBox(q);
+			return [box.x0, box.x1].some((cx) =>
+				[box.z0, box.z1].some((cz) => !pastChamfer(solid, cx - solid.center.x, cz - solid.center.z))
+			);
 		});
 		expect(inside, `${at}: inside a building`).toBeUndefined();
 		// Clear air down to the floor it lands on, a real fall below it.

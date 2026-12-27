@@ -21,8 +21,7 @@
  * query has it (collision/floor): a slanted roof (#3079) is ground at its
  * slant, never a ceiling over the machine standing on it.
  */
-import { cutTop } from '../collision/cuts';
-import { localTop, type Box } from '../collision/proxy';
+import { pastChamfer, topOn, type Box } from '../collision/proxy';
 import { heightAbove } from '../gear/gear';
 import { rotateVector, type Vec3 } from '../math';
 
@@ -35,6 +34,8 @@ interface Plan {
 	local(x: number, z: number): { x: number; z: number };
 	readonly hx: number;
 	readonly hz: number;
+	/** Whether an offset `local` gave is past its angled corners (#3353), their faces `grow` m out. */
+	past(l: { x: number; z: number }, grow: number): boolean;
 	readonly y0: number;
 	/** Its highest top anywhere: over one point, ask `topAt`. */
 	readonly y1: number;
@@ -56,10 +57,11 @@ function plan(b: Box): Plan {
 			},
 			hx: b.half.x,
 			hz: b.half.z,
+			past: (l, grow) => pastChamfer(b, l.x, l.z, grow),
 			y0: b.center.y - b.half.y,
 			y1: b.center.y + b.half.y,
 			top: (l) => {
-				const t = b.cuts ? cutTop(b, l.x, l.z) : localTop(b, l.x, l.z);
+				const t = topOn(b, l.x, l.z);
 				return t === null ? null : b.center.y + t;
 			}
 		};
@@ -77,6 +79,7 @@ function plan(b: Box): Plan {
 		local: (x, z) => ({ x: x - b.center.x, z: z - b.center.z }),
 		hx: ax.x + ay.x + az.x,
 		hz: ax.z + ay.z + az.z,
+		past: () => false,
 		y0: b.center.y - ry,
 		y1: b.center.y + ry,
 		top: () => b.center.y + ry
@@ -86,7 +89,7 @@ function plan(b: Box): Plan {
 /** On plan, `(x, z)` lies inside the box's footprint grown by `grow` m. */
 function over(p: Plan, x: number, z: number, grow: number): boolean {
 	const l = p.local(x, z);
-	return Math.abs(l.x) < p.hx + grow && Math.abs(l.z) < p.hz + grow;
+	return Math.abs(l.x) < p.hx + grow && Math.abs(l.z) < p.hz + grow && !p.past(l, grow);
 }
 
 /** The box's top over `(x, z)`, its footprint grown by `grow` m; null off it. */

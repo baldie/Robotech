@@ -1,5 +1,5 @@
 import { rotateVector, type Quat, type Vec3 } from '../math';
-import { nearestOnCut, type Cut } from './cuts';
+import { cutTop, nearestOnCut, type Cut } from './cuts';
 
 /** Overlaps shallower than this (metres) are rounding, not contact. */
 const SURFACE_EPSILON = 1e-6;
@@ -67,6 +67,48 @@ export const CHAMFER_NORMALS: readonly Vec3[] = [
 export function chamferCut(b: Box): number {
 	if (!b.chamfer || !(b.chamfer > 0)) return 0;
 	return Math.min(b.chamfer, b.half.x, b.half.z);
+}
+
+/**
+ * Whether box-local (x, z) lies past a chamfered box's angled corners (#3353):
+ * over the air they leave, not over the box. `grow` moves the faces out by so
+ * many metres. False for square corners, however far off the box.
+ */
+export function pastChamfer(b: Box, x: number, z: number, grow = 0): boolean {
+	const cut = chamferCut(b);
+	return cut > 0 && Math.abs(x) + Math.abs(z) > b.half.x + b.half.z - cut + grow * Math.SQRT2;
+}
+
+/** The nearest point to box-local (x, z) on the angled face at its corner of a box cut by `cut` > 0. */
+function onChamfer(b: Box, cut: number, x: number, z: number): { x: number; z: number } {
+	const sx = x < 0 ? -1 : 1;
+	const sz = z < 0 ? -1 : 1;
+	const ax = sx * (b.half.x - cut);
+	const az = sz * b.half.z;
+	const ex = sx * cut;
+	const ez = -sz * cut;
+	const ll = ex * ex + ez * ez;
+	const t = ll > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / ll)) : 0;
+	return { x: ax + ex * t, z: az + ez * t };
+}
+
+/** The nearest point of a box's plan to box-local (x, z), its angled corners cut (#3353): the point itself inside it. */
+export function nearestOnPlan(b: Box, x: number, z: number): { x: number; z: number } {
+	const at = {
+		x: Math.max(-b.half.x, Math.min(b.half.x, x)),
+		z: Math.max(-b.half.z, Math.min(b.half.z, z))
+	};
+	return pastChamfer(b, at.x, at.z) ? onChamfer(b, chamferCut(b), x, z) : at;
+}
+
+/**
+ * The top of a box over box-local (x, z) on its plan, or null where its angled
+ * corners (#3353) or its cuts (#2878) leave nothing there: what every floor
+ * query reads. The caller tests the plan's rectangle.
+ */
+export function topOn(b: Box, x: number, z: number): number | null {
+	if (b.cuts) return cutTop(b, x, z);
+	return pastChamfer(b, x, z) ? null : localTop(b, x, z);
 }
 
 /** A sloped box's top as a plane, box-local: inside where dot(normal, p) <= offset; null for none. */
@@ -251,18 +293,8 @@ function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 		closest = nearestUnderSlope(b, local, plane, b.slope!.axis === 'x' ? 'z' : 'x');
 	const cut = chamferCut(b);
 	// Outside a chamfered corner (#2111): the nearest point is on that corner's angled face.
-	if (cut > 0 && Math.abs(closest.x) + Math.abs(closest.z) > b.half.x + b.half.z - cut) {
-		const sx = local.x < 0 ? -1 : 1;
-		const sz = local.z < 0 ? -1 : 1;
-		const ax = sx * (b.half.x - cut);
-		const az = sz * b.half.z;
-		const ex = sx * cut;
-		const ez = -sz * cut;
-		const ll = ex * ex + ez * ez;
-		const t =
-			ll > 0 ? Math.max(0, Math.min(1, ((local.x - ax) * ex + (local.z - az) * ez) / ll)) : 0;
-		closest = { x: ax + ex * t, y: closest.y, z: az + ez * t };
-	}
+	if (pastChamfer(b, closest.x, closest.z))
+		closest = { ...onChamfer(b, cut, local.x, local.z), y: closest.y };
 	const away = { x: local.x - closest.x, y: local.y - closest.y, z: local.z - closest.z };
 	const distance = Math.hypot(away.x, away.y, away.z);
 	let target: Vec3;
