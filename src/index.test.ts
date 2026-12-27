@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { biomeName } from './core/biomeCard/card';
+import { BIOMES } from './core/city/pick';
 import { CONTINUE_KEY } from './core/continue/continue';
 import { DEV_KEY, isUnlocked } from './core/devDevice';
 import { EXPERIMENTS_KEY, deviceExperiments, experimentSearch } from './core/experiments';
@@ -9,6 +10,7 @@ import {
 	LEGACY_START_CITY_KEY,
 	loadStartBiome,
 	START_BIOME_KEY,
+	START_BIOMES,
 	startBiomeSearch
 } from './core/startBiome';
 import { LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
@@ -70,7 +72,7 @@ describe('the first paint', () => {
 		expect(html.indexOf('id="loading"')).toBeLessThan(html.indexOf('id="fps"'));
 	});
 
-	it('skips exactly when introEnabled() says to, with the stored experiments and Start in biome only when unlocked (#255, #1597, #2024, #2160)', () => {
+	it('skips exactly when introEnabled() says to, with the stored experiments and Start in biome only when unlocked (#255, #1597, #2024, #2160, #3302)', () => {
 		const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
 		const searches = [
 			'',
@@ -81,16 +83,24 @@ describe('the first paint', () => {
 			'?intro=off',
 			'?intro=%20FALSE%20',
 			'?intro=no',
-			'?biome=city',
+			// Every biome there is, and every row of Start in as a link: a new one joins by itself (#3302).
+			...BIOMES.map((biome) => `?biome=${biome}`),
+			...START_BIOMES.map(({ words }) => `?${new URLSearchParams(words).toString()}`),
 			'?biome=%20CITY',
-			'?biome=space',
+			'?biome=%20EARTH',
 			'?biome=',
 			'?at=inside',
 			'?at=%20INSIDE',
+			'?at=bunkerstair',
+			'?at=%20BunkerStair',
 			'?at=chase',
 			'?at=breach',
+			'?at=yard',
 			'?interior=3',
-			'?interior=%20'
+			'?interior=%20',
+			'?kit=sd_macross',
+			'?kit=%20',
+			'?biome=space&kit=sd_macross'
 		];
 		const stores: (string | null | 'throws')[] = [
 			null,
@@ -112,8 +122,7 @@ describe('the first paint', () => {
 				for (const unlocked of [true, false]) {
 					for (const startPick of [
 						{ label: 'default', biome: null, legacy: null },
-						{ label: 'city', biome: 'city', legacy: null },
-						{ label: 'space', biome: 'space', legacy: null },
+						...START_BIOMES.map(({ id }) => ({ label: id, biome: id, legacy: null })),
 						{ label: 'unknown', biome: 'moon', legacy: null },
 						{ label: 'legacy city', biome: null, legacy: '1' },
 						{ label: 'unknown+legacy', biome: 'moon', legacy: '1' }

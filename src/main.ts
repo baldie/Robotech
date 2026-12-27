@@ -624,7 +624,7 @@ import { carriedCar, shownThrow, stoodAt, throwReach } from './core/guardian/car
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
-import { createIntroOverlay, NO_WEBGL } from './ui/intro';
+import { clearLeftoverTitle, createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
 	browserStore,
 	effectivePrefs,
@@ -848,6 +848,8 @@ const input = createFlightInput(canvas, {
 // intro, no mission, the city's own collision.
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(search);
+// The page clears its own title for these; one it missed would hide the world for good (#3302).
+if (!intro) clearLeftoverTitle(document);
 // Guardian's footsteps (#310) are fetched only where Guardian is.
 // A late alarm is timed on the run's clock (#570): `run` is made below, before any alarm.
 // Nor is the battle heard over Earth (#2889): the ambience is the fight outside the ship.
