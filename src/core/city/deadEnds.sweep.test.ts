@@ -1,5 +1,5 @@
 import { describe } from 'vitest';
-import { deadEndChecks } from './deadEnds.checks';
+import { deadEndChecks, narrowAlleyChecks } from './deadEnds.checks';
 import { macrossCity } from './levels';
 import { cityLayout } from './layout';
 import { cityLayout as gameCity } from './simCity';
@@ -22,5 +22,11 @@ for (const seed of [1, 2, 3, 5, 7]) {
 	const city = gameCity('', seed);
 	describe(`no dead ends, every building of the game's city ${seed}`, () => {
 		deadEndChecks({ city, inside: city.buildings.map((_, id) => id) });
+	});
+}
+// Cities with a building between alleys too narrow for the usual back door (#3315).
+for (const seed of [109, 125, 237, 274]) {
+	describe(`no dead ends between narrow alleys, the game's city ${seed}`, () => {
+		narrowAlleyChecks(gameCity('', seed));
 	});
 }
