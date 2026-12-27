@@ -19,6 +19,7 @@ import {
 import { drivablePlacements } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { createBirdView, type BirdView } from './birdView';
 import { createFlowerView, type FlowerView } from './flowerView';
 import { createTruckView, type TruckView } from './truckView';
 import { createCycloneShow, pickCycloneShow, type CycloneShow } from './cycloneShow';
@@ -75,6 +76,7 @@ import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
 import type { Evacuation } from '../../core/city/evacuation';
 import { glassCede } from '../../core/city/glassSim';
 import { streetProps, type StreetSim } from '../../core/city/street';
+import { birdPerches, pickBirds } from '../../core/earth/birds';
 import { alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createGrassView } from './grassView';
@@ -295,6 +297,8 @@ export interface CityBiome {
 	readonly trucks: TruckView | null;
 	/** ...and its Flowers of Life (#3227). */
 	readonly flowers: FlowerView | null;
+	/** ...and the birds on its roofs (#3239, Experimental). */
+	readonly birds: BirdView | null;
 	/** The Cyclone's model on show at the Earth town's start (#3068, Experimental); null elsewhere. */
 	readonly cycloneShow: CycloneShow | null;
 	/** The Invid Scout's model on show there (#3119, Experimental); null elsewhere. */
@@ -759,6 +763,8 @@ export function loadCityBiome(
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
 	if (trucks) props.holdSettle?.(trucks.ready);
 	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
+	const birds =
+		!aboard && pickBirds(search) ? createBirdView(scene, birdPerches(sim), look, lowPower) : null;
 	const start = sim.spawn.position;
 	const cycloneShow =
 		!aboard && pickCycloneShow(search)
@@ -801,6 +807,7 @@ export function loadCityBiome(
 			...(garages?.meshes ?? []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
+			...(birds ? [birds.mesh] : []),
 			...(mesa?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
@@ -883,6 +890,7 @@ export function loadCityBiome(
 		garages,
 		trucks,
 		flowers,
+		birds,
 		cycloneShow,
 		scoutShow,
 		modelPreview,
