@@ -6,6 +6,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterAll, describe, expect, it } from 'vitest';
 import { FLY, type Flight } from '../../core/earth/scoutFly';
 import type { Scout } from '../../core/earth/scout';
+import { overlayKindOf, OVERLAYS } from '../coplanar';
 import { auditShadows } from '../shadowPolicy';
 import { scoutIn } from './scoutShow';
 import { BALL, createThrustView } from './thrustView';
@@ -92,6 +93,12 @@ describe('the ball of thrust (#3301)', () => {
 		// On a roof it is the roof that it lights.
 		view.frame([flier({}, 6)], 1, () => 6);
 		expect(drawn(light)[0]!.at.y).toBeCloseTo(6.05, 2);
+	});
+
+	it('lays its light over the road and its paint, never flickering through them', () => {
+		const { light } = setUp();
+		expect(overlayKindOf(light.material)).toBe('thrustLight');
+		expect(OVERLAYS.thrustLight.on).toContain('lanePaint');
 	});
 
 	it('draws every one of a wave in two draws, from what it made at load (#3283)', () => {

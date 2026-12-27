@@ -25,6 +25,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Scout } from '../../core/earth/scout';
 import { thrustOf } from '../../core/earth/scoutFly';
 import type { Vec3 } from '../../core/math';
+import { coplanar } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { faceEye } from './softLight';
@@ -124,6 +125,7 @@ export function createThrustView(scene: Scene): ThrustView {
 	// Laid over what is behind it, not added to it: added light is lost on a bright sky.
 	const balls = pool('Invid thrust', RINGS, false, Constants.ALPHA_COMBINE);
 	const lights = pool('Invid thrust: light', SHINE, true, Constants.ALPHA_ADD);
+	coplanar(lights.mesh.material!, 'thrustLight');
 	noShadow([balls.mesh, lights.mesh], 'vfx');
 
 	const [at, size, turn, matrix] = [new Vector3(), new Vector3(), new Quaternion(), new Matrix()];

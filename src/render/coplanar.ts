@@ -132,6 +132,12 @@ export const OVERLAYS = {
 		on: ['lanePaint', 'glassFlake', 'evacuation', 'kitFlat'],
 		slope: 2
 	},
+	thrustLight: {
+		about: "The light of a flying Invid Scout's ball of thrust on the ground or a roof",
+		issue: 3301,
+		on: ['lanePaint', 'glassFlake', 'evacuation', 'kitFlat'],
+		slope: 2
+	},
 	// Marks: blended, writing no depth, over the road, the walls and whatever lies on them.
 	scorch: {
 		about: 'Exhaust scorch',
