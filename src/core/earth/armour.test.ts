@@ -204,7 +204,8 @@ describe('the change (#2915)', () => {
 });
 
 describe('on its feet (#2915)', () => {
-	it('walks where the stick says along the look, faster than a pilot', () => {
+	// (Slower than an Invid no more, #3417: ./armourRun.test has how it leaves one behind.)
+	it('walks where the stick says along the look, faster than a pilot, slower than an Invid', () => {
 		const run = armoured();
 		const on = after(run, 60, stick(1));
 		expect(on.drive!.x - run.drive!.x).toBeGreaterThan(5);
