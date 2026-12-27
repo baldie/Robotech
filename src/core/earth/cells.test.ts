@@ -23,6 +23,7 @@ import {
 } from '../run';
 import { standBoxes } from '../world/city';
 import { CELLS } from './cells';
+import { hiddenIn } from './cells.checks';
 import type { Spot } from './openGround';
 import { apart, dataOf, townOf } from './scout.checks';
 
@@ -278,6 +279,19 @@ describe('Protoculture on Earth (#2897)', () => {
 			}
 		}
 	}, 30_000);
+
+	// cells.sweep.test.ts has every spot of many more.
+	it.each([
+		[196769, '&at=chase'],
+		[616476, '']
+	])('starts with none hidden in a crate (#3317, seed %i%s)', (seed, more) => {
+		const town = townOf(seed, more).sim;
+		const r = buildCityRules(dataOf(seed, more), code, { sim: town });
+		const run = startRun(r, { from: 'chase', speed: 0, stages: [] });
+		expect(lying(run)).toHaveLength(CELLS.out);
+		expect(lying(run).flatMap((d) => hiddenIn(town.world, d.at))).toEqual([]);
+		expect(r.cells!.spots.flatMap((s) => hiddenIn(town.world, s))).toEqual([]);
+	});
 
 	it('lies somewhere new each run, and the same for the same run', () => {
 		const at = (run: Run) => lying(run).map((d) => d.at);
