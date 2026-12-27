@@ -5,15 +5,15 @@
  *
  * A switch only ever turns an effect off. An effect this device would not draw
  * anyway (bloom on a phone) has no row, so
- * nobody who never opens the section sees a change. City outlines and city lights
- * have none either: they are always on (David, #2769). Each effect stands for the
+ * nobody who never opens the section sees a change. City outlines, city lights,
+ * road and concrete wear and glints have none either: they are always on (David,
+ * #2769, #3394; an old stored pick for the last two is ignored). Each effect stands for the
  * URL words that already switch it off, added at boot over the stored
  * experiments; a word in the link itself still wins for the visit.
  */
-import { pickCityShadows, pickFilmPass, pickGlints, pickShafts } from '../core/city/pick';
+import { pickCityShadows, pickFilmPass, pickShafts } from '../core/city/pick';
 import { pickBloom } from './bloom/looks';
 import { pickCityAir } from './city/cityAir';
-import { pickCityRough } from './city/roughness';
 import { pickShadows } from './lighting/looks';
 
 interface Words {
@@ -65,14 +65,6 @@ export const GRAPHICS: readonly GraphicsEffect[] = [
 		drawn: (search, lowPower) => pickCityAir(search, lowPower).film && pickFilmPass(search)
 	},
 	{
-		// One or two texture reads for each pixel of street.
-		id: 'rough',
-		label: 'Road and concrete wear',
-		about: 'Roads and walls catch the light in uneven patches',
-		params: ['cityrough'],
-		drawn: (search, lowPower) => pickCityRough(search, lowPower) !== null
-	},
-	{
 		// The shafts are big blended quads, on a desktop only; a phone's fog is a few sums a pixel.
 		id: 'shafts',
 		label: 'Light shafts and street fog',
@@ -83,14 +75,6 @@ export const GRAPHICS: readonly GraphicsEffect[] = [
 		},
 		params: ['shafts'],
 		drawn: (search) => pickShafts(search)
-	},
-	{
-		// About 20 instructions a pixel.
-		id: 'glints',
-		label: 'Glints',
-		about: 'Windows and car roofs flash as you pass',
-		params: ['glints'],
-		drawn: (search) => pickGlints(search)
 	}
 ];
 

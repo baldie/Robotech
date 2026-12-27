@@ -267,7 +267,7 @@ export function dustClear(
 	return share;
 }
 
-/** `?dusttrails=on` (render/city/dustView): `view`. Off by default (Experimental). */
+/** Dust trails, always on (kept, #3238, #3394); `?dusttrails=off` is only a debug kill switch (render/city/dustView): `view`. */
 export function pickDustTrails(search: string): boolean {
-	return new URLSearchParams(search).get('dusttrails')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('dusttrails')?.trim().toLowerCase() !== 'off';
 }

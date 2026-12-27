@@ -194,7 +194,7 @@ describe('dust trails (#3238)', () => {
 		expect(dustClear(puff(0, 25), eye, [])).toBe(1);
 	});
 
-	it('never raises a flame or a soot-dark puff, and is off unless asked for', () => {
+	it('never raises a flame or a soot-dark puff, and is on unless switched off', () => {
 		for (const kind of ['cyclone', 'near', 'far'] as const) {
 			const s = dustSpec(kind, 1);
 			expect(s.flame).toBe(false);
@@ -202,7 +202,7 @@ describe('dust trails (#3238)', () => {
 			expect(dustDrive(kind, 6)).toBe(0);
 		}
 		expect(['', '?dusttrails=off', '?dusttrails=on'].map(pickDustTrails)).toEqual([
-			false,
+			true,
 			false,
 			true
 		]);

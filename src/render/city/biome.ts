@@ -350,7 +350,7 @@ export interface CityBiome {
 	 */
 	readonly carHop: CarHopView | null;
 	/**
-	 * Dust trails (#3238, Experimental `?dusttrails=on`, off by default): the tails
+	 * Dust trails (#3238, always on; `?dusttrails=off` is a debug kill switch): the tails
 	 * behind the Cyclone and the Invid on Earth's sand. Null when off, and in Macross City.
 	 */
 	readonly dust: DustView | null;

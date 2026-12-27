@@ -16,8 +16,8 @@ const from = (...stages: RunStart['stages']): RunStart => ({ from: 'deck', speed
 const peek = { kind: 'peek', house: HOUSE, side: 1 } as const;
 
 describe('the searching eye in a run (#3237)', () => {
-	it('is the Scouts’ only with the toggle on', () => {
-		const [on, off] = [rulesFor('&searchingeye=on'), rulesFor()];
+	it('is the Scouts’ always, bar the debug kill switch', () => {
+		const [on, off] = [rulesFor(), rulesFor('&searchingeye=off')];
 		expect([on, off].map((r) => !!r.scouts?.world.peek)).toEqual([true, false]);
 		expect(on.scouts!.world.peek!.inside(HOUSE).id).toBe(HOUSE);
 	});
@@ -26,7 +26,7 @@ describe('the searching eye in a run (#3237)', () => {
 		expect(pickShotPeek(`?shotpeek=${HOUSE}:1`)).toEqual(peek);
 		expect(['', '?shotpeek=x', '?shotpeek=3:4'].map(pickShotPeek)).toEqual([null, null, null]);
 		expect(isRunStart(JSON.parse(JSON.stringify(from(peek))))).toBe(true);
-		const rules = rulesFor('&searchingeye=on');
+		const rules = rulesFor();
 		let run = startRun(rules, from(peek));
 		// The pilot is a street away, so it goes on looking.
 		run = placePilot(run, rules, { x: 180, y: 0, z: 100 }, 0);
@@ -38,7 +38,7 @@ describe('the searching eye in a run (#3237)', () => {
 	});
 
 	it('finds the pilot stood at its window, and passes over one between two', () => {
-		const rules = rulesFor('&searchingeye=on');
+		const rules = rulesFor();
 		const { lot } = sim.layout.buildings[HOUSE]!;
 		const play = (z: number) => {
 			const spot = { x: lot.x1 - 0.8, y: 0.3, z };
@@ -57,7 +57,7 @@ describe('the searching eye in a run (#3237)', () => {
 	});
 
 	it('lets one eye at a time into a house, so the one light drawn is every one there is', () => {
-		const rules = rulesFor('&searchingeye=on');
+		const rules = rulesFor();
 		const { world } = rules.scouts!;
 		const both = [0, 1].map((side) => ({ ...scoutPeeking(world, HOUSE, side)!, id: side + 1 }));
 		let run = placePilot(startRun(rules, from()), rules, { x: 180, y: 0, z: 100 }, 0);

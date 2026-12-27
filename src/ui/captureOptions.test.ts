@@ -65,11 +65,11 @@ describe('the options a capture ran with (#2817)', () => {
 	});
 
 	it('names the effects turned off, by the menu or the link, that this device would draw', () => {
-		const glints = GRAPHICS.find(({ id }) => id === 'glints')!;
+		const shafts = GRAPHICS.find(({ id }) => id === 'shafts')!;
 		const city = '?biome=city';
-		expect(line({ link: city, off: ['glints'] })).toContain(`${glints.label}: Off (?glints=off)`);
-		expect(line({ link: `${city}&glints=off` })).toBe(
-			`${glints.label}: Off (?glints=off); in the link: biome=city`
+		expect(line({ link: city, off: ['shafts'] })).toContain(`${shafts.label}: Off (?shafts=off)`);
+		expect(line({ link: `${city}&shafts=off` })).toBe(
+			`${shafts.label}: Off (?shafts=off); in the link: biome=city`
 		);
 		// A phone draws no bloom, so turning it off changes nothing there.
 		expect(line({ off: ['bloom'] })).toContain('Bloom: Off');
@@ -109,7 +109,7 @@ describe('what must never reach a public paste (#2817)', () => {
 	];
 
 	it('leaves out the word that unlocks David’s devices, wherever the link holds it', () => {
-		const names = [DEV_PARAM, 'DEV', 'Dev', 'unknown', 'biome', 'hotwire', 'glints', 'perf'];
+		const names = [DEV_PARAM, 'DEV', 'Dev', 'unknown', 'biome', 'hotwire', 'shafts', 'perf'];
 		for (const name of names) {
 			const said = line({ link: `?${name}=${PHRASE}&cityseed=5` });
 			expect(said, name).not.toContain(PHRASE);

@@ -38,9 +38,9 @@ export const PEEK = {
 	fan: { rays: 256, wide: 1.35 }
 } as const;
 
-/** Whether an Invid peeks in with a searching eye: `?searchingeye=on`. A `sim` switch: it changes what one can see. */
+/** Whether an Invid peeks in with a searching eye: always, kept (#3237, #3394); `?searchingeye=off` is only a debug kill switch. A `sim` switch: it changes what one can see. */
 export function pickSearchEye(search: string): boolean {
-	return new URLSearchParams(search).get('searchingeye')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('searchingeye')?.trim().toLowerCase() !== 'off';
 }
 
 /** One ray of the cone on plan, from the eye in at a window. Distances in metres; slopes, metres up a metre along. */

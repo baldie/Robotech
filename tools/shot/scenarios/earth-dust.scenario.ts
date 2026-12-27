@@ -3,7 +3,7 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1584;
 
 /**
- * Dust trails (#3238, Options > Experimental > Dust trails): flat out over the
+ * Dust trails (#3238, now always on): flat out over the
  * sand past the town's edge, from ahead of the Cyclone looking back down its
  * tail, and from the side. `-off` is today's, the same ride.
  */
@@ -22,23 +22,23 @@ const SIDE = 'pilot,120,~55,-9';
 
 export default {
 	'earth-dust': flatOut(
-		'Dust trails (#3238, `?dusttrails=on`): the Cyclone flat out on the sand, looking back down its cone of dust',
-		`${RIDE}&dusttrails=on`,
+		'Dust trails (#3238, now always on): the Cyclone flat out on the sand, looking back down its cone of dust',
+		`${RIDE}`,
 		BACK
 	),
 	'earth-dust-off': flatOut(
-		'Dust trails off (#3238): the same ride looking back, today’s',
-		RIDE,
+		'Dust trails off (#3238, `?dusttrails=off`): the same ride looking back, without them',
+		`${RIDE}&dusttrails=off`,
 		BACK
 	),
 	'earth-dust-side': flatOut(
 		'Dust trails (#3238): the whole cone from the side, small at the wheel and wide at the far end',
-		`${RIDE}&dusttrails=on`,
+		`${RIDE}`,
 		SIDE
 	),
 	'earth-dust-seat': flatOut(
 		"Dust trails (#3238): from the player's own seat, the road ahead clear",
-		`${RIDE}&dusttrails=on`,
+		`${RIDE}`,
 		undefined
 	)
 } satisfies Record<string, Scenario>;
