@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyTilt, rollShift } from '../../core/drive';
+import { bodyTilt, CYCLONE_AXLES, rollShift } from '../../core/drive';
 import { rotateVector } from '../../core/math';
 import { instanceMatrix } from './kitFrame';
 import { seatedPose } from './seatedPose';
@@ -31,6 +31,25 @@ describe('the pilot sat in a tipped car (#2461)', () => {
 				expect(v).toBeCloseTo(over[k]!, 5)
 			);
 		}
+	});
+});
+
+describe('the pilot in the saddle with a wheel up (#3235)', () => {
+	it('goes up with the front, about the back wheel', () => {
+		const { rear } = CYCLONE_AXLES;
+		const tilt = { pitch: 0, roll: 0, lift: 0 };
+		// Sat on the back axle itself, they stay put and only lean back.
+		const seat = { seat: 'driver', right: 0, up: rear.up, ahead: rear.ahead } as const;
+		const [level, up] = [0, 0.5].map((wheelie) =>
+			seatedPose(10, 0, 20, 1.2, { ...seat, tilt: { ...tilt, wheelie } })
+		);
+		for (const k of ['x', 'y', 'z'] as const) expect(up![k]).toBeCloseTo(level![k], 9);
+		expect(rotateVector(up!.turn!, { x: 0, y: 0, z: 1 }).y).toBeCloseTo(Math.sin(0.5), 9);
+		const ahead = seatedPose(10, 0, 20, 1.2, {
+			...{ ...seat, ahead: 0.6 },
+			tilt: { ...tilt, wheelie: 0.5 }
+		});
+		expect(ahead.y).toBeGreaterThan(rear.up + 0.5);
 	});
 });
 

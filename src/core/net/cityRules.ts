@@ -24,6 +24,7 @@ import {
 } from '../earth/invidWaves';
 import { outwards, RINGS } from '../earth/land';
 import { pickInvidBleed } from '../earth/bleed';
+import { pickWheelie, WHEELIE } from '../drive/wheelie';
 import { peekInsides, pickSearchEye } from '../earth/peek';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
@@ -658,12 +659,14 @@ function footRules(
 					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
 					// A held button accelerates (#3294): `?gasbutton=off` (sim) has the stick forward do it.
 					tuning:
-						pickCarAir(search) && pickGasButton(search)
+						pickCarAir(search) && pickGasButton(search) && !pickWheelie(search)
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
 									air: pickCarAir(search),
-									gasButton: pickGasButton(search)
+									gasButton: pickGasButton(search),
+									// The Cyclone's wheelie (#3235, Experimental): off, both its wheels stay down.
+									...(pickWheelie(search) ? { wheelie: WHEELIE } : {})
 								},
 					code: driveCode
 				}

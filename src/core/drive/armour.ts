@@ -263,6 +263,7 @@ export function walkedTo(
 		...{ heading: facing, vx, vz, vy, steer: 0, roll: 0, pitch: 0, gas: 0, boost: 0 }
 	};
 	delete drive.tilt;
+	delete drive.wheelie;
 	if (air && !pilot.grounded) drive.air = true;
 	else delete drive.air;
 	return { drive, pilot };

@@ -38,6 +38,7 @@ import { holdsWheels, stillLoading, type Armour, type ArmourTuning } from './arm
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
+import { wheelieStep, type WheelieTuning } from './wheelie';
 
 export { parkCar, withMoved } from './left';
 
@@ -143,6 +144,8 @@ export interface DriveTuning {
 	readonly air: boolean;
 	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
 	readonly gasButton: boolean;
+	/** A bike lifts a wheel for its rider's hands (#3235, `?wheelie=on`, ./wheelie). Absent: both stay down. */
+	readonly wheelie?: WheelieTuning;
 }
 
 /**
@@ -334,6 +337,8 @@ export interface CarTilt {
 	readonly lift: number;
 	/** The height over its floor (m) its roll turns about (#2886): a thrown car's middle. Absent: its floor. */
 	readonly mid?: number;
+	/** A bike with a wheel up (#3235, `Drive.wheelie`): radians, + the front one, - the back one. Absent: both down. */
+	readonly wheelie?: number;
 }
 
 /**
@@ -465,6 +470,8 @@ export interface Drive extends MovedCar {
 	 * and the engine's loop climbs into the red by it (core/audio/drive).
 	 */
 	readonly boost: number;
+	/** A wheel up (#3235, ./wheelie): radians, + the front one, pulled up; - the back one, braking. Absent: both down. */
+	readonly wheelie?: number;
 	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
 	readonly air?: true;
 	/** The Accelerate button was held already as they got in, or as its wheels took over from its armour (#3294): it does nothing till it is let go. Absent: it works. */
@@ -498,17 +505,22 @@ export const BRAKE_OVER = 0.4;
  * the brake and reverse, and whether it is floored. The held button is the
  * throttle and floors it, the brake winning over it; the stick only brakes. By
  * the old way (`DriveTuning.gasButton` off) the stick is both pedals, and the
- * sprint floors it.
+ * sprint floors it. `pulls`: back over the held button is a wheelie (#3235),
+ * and no brake.
  */
 export function pedals(
 	intent: Pick<FootIntent, 'forward' | 'sprint' | 'gas'>,
-	t: Pick<DriveTuning, 'gasButton'> = DRIVE
+	t: Pick<DriveTuning, 'gasButton'> = DRIVE,
+	pulls = false
 ): { readonly pedal: number; readonly floored: boolean } {
 	const stick = clamp(intent.forward, -1, 1);
 	if (!t.gasButton) return { pedal: stick, floored: intent.sprint && stick > 0.05 };
-	const floored = !!intent.gas && stick > -BRAKE_OVER;
+	const floored = !!intent.gas && (pulls || stick > -BRAKE_OVER);
 	return { pedal: floored ? 1 : Math.min(0, stick), floored };
 }
+
+/** How far back the stick is past where it brakes over the button (`BRAKE_OVER`): 0 not at all .. 1 all the way. */
+const pulledBack = (stick: number): number => clamp((-stick - BRAKE_OVER) / (1 - BRAKE_OVER), 0, 1);
 
 /**
  * The car as a step begins with the Accelerate button held or not (#3294).
@@ -758,7 +770,7 @@ export function seatSpot(
  * whoever sits in it are drawn by this (#2461).
  */
 export function bodyTilt(
-	car: { readonly roll: number; readonly pitch: number; readonly tilt?: CarTilt | undefined },
+	car: Pick<Drive, 'roll' | 'pitch' | 'wheelie'> & { readonly tilt?: CarTilt | undefined },
 	size: { readonly hw: number; readonly hd: number }
 ): CarTilt {
 	return {
@@ -766,7 +778,8 @@ export function bodyTilt(
 		roll: car.roll + (car.tilt?.roll ?? 0),
 		lift:
 			(car.tilt?.lift ?? 0) +
-			(size.hw * Math.abs(Math.sin(car.roll)) + size.hd * Math.abs(Math.sin(car.pitch))) / 2
+			(size.hw * Math.abs(Math.sin(car.roll)) + size.hd * Math.abs(Math.sin(car.pitch))) / 2,
+		...(car.wheelie ? { wheelie: car.wheelie } : {})
 	};
 }
 
@@ -792,6 +805,9 @@ export function bodyBetween(before: Drive | null | undefined, after: Drive, alph
 			roll: mix(was.roll, now.roll),
 			lift: mix(was.lift, now.lift)
 		},
+		...(before.wheelie || after.wheelie
+			? { wheelie: mix(before.wheelie ?? 0, after.wheelie ?? 0) }
+			: {}),
 		// How far through its change (#3298): at twice the speed, a step of it shows.
 		...(after.armour
 			? { armour: { ...after.armour, k: mix(before.armour?.k ?? 0, after.armour.k) } }
@@ -1200,7 +1216,8 @@ function stepOnce(
 	const air = !!d.air;
 	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
 	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
-	const asked = pedals(intent, t);
+	const lifts = k.bike && t.wheelie;
+	const asked = pedals(intent, t, !!lifts);
 	const pedal = off ? (braking ? Math.max(-1, intent.forward) : 0) : asked.pedal;
 	const throttle = air ? 0 : pedal;
 	const want = off && !d.dry ? 0 : clamp(intent.right, -1, 1);
@@ -1240,6 +1257,11 @@ function stepOnce(
 		(throttle < -0.05 && rolled <= 0.5 && rolled > k.reverse * throttle + CRUISE)
 			? Math.abs(throttle)
 			: 0;
+	// A wheel up (#3235): the front pulled up on the throttle, the back light under the brake.
+	const hands = air || off ? 0 : asked.floored ? pulledBack(intent.forward) : 0;
+	const wheelie = lifts
+		? wheelieStep(d.wheelie ?? 0, hands || -pulledBack(throttle), rolled, dt, lifts)
+		: 0;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
 	if (!air) vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
@@ -1469,6 +1491,8 @@ function stepOnce(
 	};
 	if (flying) drive.air = true;
 	else delete drive.air;
+	if (wheelie) drive.wheelie = wheelie;
+	else delete drive.wheelie;
 	return {
 		drive,
 		event: {
