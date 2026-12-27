@@ -308,6 +308,8 @@ import type { TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
 import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
+import type { Flock } from './earth/birds';
+import type { BirdRules } from './earth/birdStep';
 import type { FallenBox } from './worldStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
@@ -640,6 +642,8 @@ export interface RunRules {
 	readonly decoy?: DecoyRules | null;
 	/** The Earth town's Flowers of Life (#3227, earth/flowerStep), whose pods are Protoculture too. Absent or null: none grow. */
 	readonly flowers?: FlowerRules | null;
+	/** The birds on the Earth town's roofs (#3239, earth/birdStep), behind their Experimental switch. Absent or null: none. */
+	readonly birds?: BirdRules | null;
 	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
 	readonly garages?: GarageRules | null;
 	/** The Earth town's trucks (#2903, earth/truckStep), where Protoculture is spent. Absent or null: none. */
@@ -1442,6 +1446,8 @@ export interface Run {
 	readonly trucks?: Trucks;
 	/** The Earth town's Flowers of Life (#3227, earth/flowers): when each was last torn. Absent without their rules. */
 	readonly flowers?: Flowers;
+	/** The flocks on the Earth town's roofs (#3239, earth/birds): where each sits, or flies to. Absent without their rules. */
+	readonly birds?: readonly Flock[];
 	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
 	readonly mesa?: MesaRun;
 	/** Where a run on Earth has got to in its opening (#2913, earth/opening). Absent: it is over, or never was. */
