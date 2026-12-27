@@ -41,17 +41,17 @@ export type DustKind = 'cyclone' | 'near' | 'far';
 export const DUST_TRAILS = {
 	/** Live puffs at most, by what raised them: two triangles each, all in one pool and one draw. */
 	puffs: {
-		desktop: { cyclone: 84, near: 24, far: 32 },
+		desktop: { cyclone: 84, near: 24, far: 24 },
 		lowPower: { cyclone: 28, near: 8, far: 18 }
 	},
 	/** Speeds (m/s): nothing up to the first, the most from the second. */
 	speed: { cyclone: [8, 50], invid: [5.5, 13] },
 	/** How many Invid have a trail of their own, the nearest, and none further off than this (m). */
 	trails: { desktop: 3, lowPower: 1, within: 130 },
-	/** Big puffs a second from each of the others: a couple in the air at once. */
-	farRate: 0.34,
+	/** Big puffs a second from each of the others: one or two in the air at once, so the biggest wave (16, #3417) has room for all. */
+	farRate: 0.3,
 	/** An Invid first met far off has walked a while already: puffs this old (s) hang behind it. */
-	walked: { desktop: [1.6, 3.2], lowPower: [2] },
+	walked: { desktop: [2], lowPower: [2] },
 	/** Further over the ground than this (m), nothing is raised. */
 	low: 0.6,
 	/** An Invid nearer the eye than this (m) is seen through the dust, which keeps this share of itself in the way. */

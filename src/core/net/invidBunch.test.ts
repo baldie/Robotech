@@ -8,7 +8,9 @@ import { stepRun } from '../run';
 import { buildCityRules } from './cityRules';
 import { isRunStart, startRun, type RunStart } from './start';
 
-const rules = buildCityRules(dataOf(5), code, { sim: townOf(5).sim });
+// The main street open from end to end: no barricade (#3270) between them.
+const OPEN = '&saddlegun=off';
+const rules = buildCityRules(dataOf(5, OPEN), code, { sim: townOf(5, OPEN).sim });
 const from = (stage: unknown) => ({ from: 'deck', speed: 0, stages: [stage] }) as RunStart;
 
 describe('`?shotbunch=N`, for a capture (#3417)', () => {
@@ -32,6 +34,7 @@ describe('`?shotbunch=N`, for a capture (#3417)', () => {
 		let on = stepRun(run, hands({ transform: () => true }), rules).run;
 		for (let t = 0; t < 60; t++) on = stepRun(on, hands(), rules).run;
 		expect(standsArmoured(on.drive)).toBe(true);
-		expect(on.scouts!.every((s) => s.alert.state === 'spotted')).toBe(true);
+		// They feel its engine, and see it as they come nearer.
+		for (const s of on.scouts!) expect(s.alert.state).not.toBe('unaware');
 	});
 });

@@ -15,7 +15,7 @@ export interface BunchStage {
 export const BUNCH_MOST = 16;
 /** Where the Cyclone is, looking down the street; how far off the first of them, how far between them, and how many abreast. */
 const AT = { x: -40, z: 0, yaw: Math.PI / 2 } as const;
-const BUNCH = { off: 48, apart: 4, abreast: 3 } as const;
+const BUNCH = { off: 78, apart: 4, abreast: 3 } as const;
 
 /** Whether `n` is a bunch that can be staged. */
 export const isBunch = (n: unknown): n is number =>
