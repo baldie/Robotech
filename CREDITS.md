@@ -124,11 +124,11 @@ of its own under its own licence.
 The name is the downloaded file's; the maker's own page is not known. The files
 here and in the game are a **modified version** of that 3D-printing file: turned
 from one solid figure into a game model, taken apart along its plates, slimmed
-down, painted in colours of our own, rigged and made to move. That modified
-version is shared under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the
-`license.txt` beside it says. The NonCommercial term fits this project, which is
-permanently non-commercial (`CONSTITUTION.md` §1). **If the game ever makes
-money, this model comes out, or its maker clears it first.**
+down, painted blue, rigged and made to move. That modified version is shared
+under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
+it says. The NonCommercial term fits this project, which is permanently
+non-commercial (`CONSTITUTION.md` §1). **If the game ever makes money, this model
+comes out, or its maker clears it first.**
 
 ### Invid Scout (#3119)
 
