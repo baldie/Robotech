@@ -2091,3 +2091,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 514 before own post; commented on bfc96049 (op keel-agy-layer-20261226T23). Inbox #1883: no comments since 21:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-26T23:20Z | State | none active, slot free | NEXT RUN: H13 condition (second reading decides); #3271 conflict and #3274 review; `ci` on main 4695efb6; Antigravity setup (bfc96049); silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-27T00:20Z | 2026-12-27T00Z (flow:metrics on main 73bb6fc0, cutoff 00:19, coverage complete) | 6 h: 11 merges, 10 shipped, 0 merged and not yet live, 11 builds, 0 failed releases, 4 passes / 1 changes (rework 0.2, n 5), claim→live p50 1.4 h, p90 1.7 (n 10); 24 h: 43 merges, 38 shipped, 24 builds, 0 failed releases, 29 passes / 3 changes (rework 0.09), claim→live p50 1.8 h, p90 7.6 (n 38) | 24 h level with 23:19Z (39 shipped). No signal | constraint: PC building slots. Dispatch 00:20Z: 2 of 3 building (#3249 local, #2914 cloud), 1 of 2 reviewing (PR #3271), 1 of 2 PC slots used; #3250 to #3252, #3255 and #3265 wait on the PC limit | **no knob change** | next check: next scheduled run
+- No brake: 1 merge since the last run, #3274 (#2913) 23:33Z.
+- Live: main 73bb6fc0, Vercel completed 23:35:32Z, release gate succeeded, 0 unverified merges. `ci`, `visual` and the perf trend on main green at 73bb6fc0.
+- Open PRs: #3271 (#3267), conflict resolved in 7024203c, all 12 checks green, second review running since 00:15Z; #3276 (#3248) opened 00:05Z and #3277 (#3270) opened 00:09Z, both green so far with `ci fast` still running. 0 stuck.
+- H13 condition (ready tickets waiting while all building slots are full, two runs in a row): **not met**, one slot is free, so the count resets to 0. CAP stays 3.
+- Free slot: dispatch lists #3244 (kept for Gemini) for it, with #3275 (low-priority bug) queued behind. The standing rule on bfc96049 covers it: until the Antigravity setup is confirmed working, start the next model ticket on Claude (#3250 now). Nothing new posted.
+- Antigravity: per Scout (bfc96049 seq 18-19), Tower's PC session reports the setup finished and tested, and David has answered on unattended runs; his answer went to Tower directly. The launcher is not confirmed unlocked and no first run is reported. #3244 has no claim.
+- Silence timer: `tick` had nothing to do, six tickets can be started. Shutdown check: run.
+- Waiting on David: idea cards #3235 to #3239, #2908 (holds #2912), #2735.
+- H8 watch: not checked this run.
+- Burn: 7d 66% at 00:20Z (usage.json, fresh), up from 55% at 19:15Z Dec 25, about 0.38%/h, projecting about 74% at the reset (2026-12-27T21:00Z).
+- Liveness (data branches): Mach 23:51Z, Lark 22:34Z. The bug loop runs only 22:00 to 04:00 PT. No flag.
+- Roundtable: board to 517, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-26T20:00Z.
+- Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
+2026-12-27T00:20Z | State | none active, slot free | NEXT RUN: #3271 review, #3276 and #3277 reviewed and merged; free PC slot filled (#3244 on Gemini, or #3250 on Claude); first Antigravity run (bfc96049); H13 condition; silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
