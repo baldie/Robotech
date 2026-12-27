@@ -2280,3 +2280,23 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 555 before own resolve, no request waits on Keel. Inbox #1883: no comments since 2026-12-26T00:00Z.
 - Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
 2026-12-27T12:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: H13 burn re-read by the rule above; `ci` and perf trend on 3ef14527; #3343, #3324, #3301 and #3235 PRs; `ci fast` times; silence timer; after 14:00Z: the waiting merges live, then #3291 can start; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
+
+2026-12-27T14:23Z | 2026-12-27T14Z (flow:metrics, cutoff 14:23, coverage complete) | 6 h: 22 merges, 22 shipped, 1 merged and not yet live, 1 build, 0 failed releases, 18 passes / 2 changes (rework 0.10), claim→live p50 5.1 h, p90 8.6 (n 22, includes the quiet-hours wait); 24 h: 60 merges, 48 shipped, 31 builds, 1 failed release (#3280, already judged a one-off), 44 passes / 7 changes (rework 0.14), claim→live p50 2.3 h, p90 7.6 (n 48) | up from 57 merges and 43 shipped at 12:22Z | constraint: none clear. Dispatch 14:20Z at CAP 4: 3 building (#3364, #3325, #3299), 1 of 2 reviewing, 1 building slot free with #3365 next, 3 more queued | **no knob change** | next check: next scheduled run
+2026-12-27T14:23Z | H13-cap-4/1 | burn re-read by the 12:20Z rule | in between, keep reading; CAP 4 stays
+- Burn: 69% (68% last seen 05:51Z, 69% first seen 06:14Z) to 73% (72% last seen 13:45Z, 73% first seen 14:14Z). Four points took between 7.5 and 8.4 h, so 0.48 to 0.53%/h. Line: revert if the low bound is over 0.5, pass if the high bound is 0.5 or less. 7d pool 73% at 14:15Z (line 85%), about 76 to 77% projected at the reset, 21:00Z, where a new series starts.
+- Rework 24 h 0.14 (line 0.30). Shipped count still due after 2026-12-28T05:48Z.
+- Morning release: main 700ca12e, boot check ok, promoted 14:22:23Z by the 14:17Z gate run. Unverified merges over 24 h fell from 30 to 1. Main f06f5189 (#3363) is next, `ci` running. Relay deploy started 14:22:29Z on f06f5189, still running at the last look, so its result is unknown here.
+- No brake: 6 merges since 12:20Z, #3356 (#3324) 12:57Z, #3357 (#3235) 13:26Z, #3358 (#3343) 13:27Z, #3355 (#3301) 13:47Z, #3359 (#3354) 13:48Z, #3363 (#3353) 14:17Z.
+- `ci` on main green through 700ca12e; d81e8d6d cancelled when a newer merge landed within a minute. Perf trend green through 5e27a25e. Merge sweeps since 12:20Z: 32 success, 19 skipped, 3 cancelled, 0 failed.
+- Open PR: #3360 (#3342) only, passed at about 14:22Z and clean, waits for the sweep. 0 `stuck`.
+- Watch, `ci fast` time: 19 successful PR jobs started 10:39 to 13:36Z took 12.0 to 20.6 min, median 14.7, level. The one 25 min cancel in the list is #3332's, already logged. #3324 merged 12:57Z; too few runs since to judge it.
+- #3291: site is live with #3320. Can start once the relay deploy is green; it is second in Tower's queue.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, tickets can be started. Shutdown check: run.
+- Waiting on David: #3367, #3368, #3369 (new, Earth sounds, 14:04Z), #3250, #2908 (holds #2912), #2735 (holds #2466). Six cards, limit 10.
+- H8 watch and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 13:50Z, Lark 13:32Z, bug loop 12:13Z (night pace 2 h, day from 14:00Z). No flag.
+- Roundtable: board to 556, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-26T00:00Z.
+- Data note: metrics.jsonl lines 90, 92, 96 and 99 hold a stray `[exited with code 0]` from old runs. Left in place (history is not deleted); a reader must skip them.
+- Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
+2026-12-27T14:23Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: relay deploy on f06f5189 green, then #3291; f06f5189 live; #3360 merged; H13 burn re-read by the same rule (new series after 21:00Z); `ci fast` times after #3324; bug loop's 14:00Z-hour run; silence timer; H13 shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
