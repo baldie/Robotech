@@ -1,5 +1,6 @@
 // The five-bit policy is compiled offline (tools/regult/distill.py). It only
 // reads the pod's observations. The actual quarry is deliberately absent.
+import { aiEditEnabled } from '../ai/behaviourEdit';
 import { learnedDrives } from '../mind/enabled';
 import type { Vec3 } from '../math';
 import type { Alert } from './alert';
@@ -188,6 +189,11 @@ export function pickGeneration(search: string): Generation {
 	const word = new URLSearchParams(search).get('regultlab')?.trim().toLowerCase();
 	if (word === 'on') return 'gen1';
 	return word === 'gen2' || word === 'patient' ? word : 'rules';
+}
+
+/** Whether the link asks for the AI editor (the I key) and the foes' whole minds. */
+export function editorAsked(search: string): boolean {
+	return aiEditEnabled(search) || pickGeneration(search) !== 'rules';
 }
 
 /** Loads a generation. Null for the rules, and whenever a table is missing or malformed. */

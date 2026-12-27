@@ -30,6 +30,7 @@ import { spacingEnabled } from './spacing';
 import { tacticsEnabled } from './tactics';
 import { routesEnabled } from './wayfind';
 import { worldNoiseEnabled } from './worldNoise';
+import { NO_ALARMS, type AlarmList } from '../mind/cityLearned';
 import { pickPods } from '../foes/pods';
 
 /**
@@ -41,8 +42,11 @@ export function cityRoam(
 	world: RoamWorld,
 	behaviour: Behaviour<CityAction>,
 	search: string,
-	learned: LearnedRules | null = null
+	learned: LearnedRules | null = null,
+	alarms: AlarmList = NO_ALARMS
 ): RoamRules | null {
+	// Not read yet (#3290).
+	void alarms;
 	if (!roamEnabled(search)) return null;
 	// The Zentraedi hear you (#449, standard since #545, `?hear=off`): off, #411's, who always knows.
 	const made = roamRules(world, behaviour, roamWhim(search), alertEnabled(search) ? ALERT : null);

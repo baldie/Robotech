@@ -77,18 +77,10 @@ describe('Regult decision experiment', () => {
 	});
 });
 
+import { EXPERIMENTS, EXPERIMENTS_KEY, deviceExperiments, experimentSearch } from '../experiments';
 import {
-	EXPERIMENTS,
-	EXPERIMENTS_KEY,
-	deviceExperiments,
-	experimentSearch,
-	saveExperiments,
-	stepExperiment
-} from '../experiments';
-import {
+	editorAsked,
 	experimentOf,
-	GENERATION_LABEL,
-	GENERATIONS,
 	legalChoices,
 	loadGeneration,
 	pickGeneration
@@ -96,41 +88,39 @@ import {
 import candidate from './regultGen2.candidate.json';
 import { patientGen2, type Gen2Policy } from './regultGen2';
 
-describe('Rules, Gen 1, Gen 2 or Patient Gen 2 from the menu (#2100, #2887)', () => {
-	const item = EXPERIMENTS.find((e) => e.param === 'regultlab')!;
-	function device(raw = '') {
-		let value = raw;
-		const store = {
-			getItem: (key: string) => (key === EXPERIMENTS_KEY ? value : null),
-			setItem: (_key: string, next: string) => {
-				value = next;
-			}
-		};
-		return {
-			store,
-			boot: (unlocked = true, query = '') =>
-				pickGeneration(experimentSearch(query, deviceExperiments(store, unlocked)))
-		};
-	}
+describe('Patient Gen 2 for every Regult, the others for debug (#3290, #2100)', () => {
+	it('is Patient Gen 2 on a plain link, and ?regultlab=off or rules is the kill switch', () => {
+		const picks = ['', '?regultlab=patient', '?regultlab=off', '?regultlab=rules'].map(
+			pickGeneration
+		);
+		expect(picks).toEqual(['patient', 'patient', 'rules', 'rules']);
+		expect(pickGeneration('?regultlab=nonsense')).toBe('patient');
+		// The training comparisons' words.
+		expect(['?regultlab=on', '?regultlab=gen2'].map(pickGeneration)).toEqual(['gen1', 'gen2']);
+		// The older motor experiment stays exclusive.
+		expect(pickGeneration('?regultai=off')).toBe('rules');
+	});
 
-	it('offers them all on an unlocked device, Rules first, and steps back round to Rules', () => {
-		expect(item.kind).toBe('choice');
-		expect(item.options.map((o) => o.label)).toEqual(GENERATIONS.map((g) => GENERATION_LABEL[g]));
-		const { store, boot } = device();
-		expect(boot()).toBe('rules');
-		for (const expected of ['gen1', 'gen2', 'patient', 'rules'] as const) {
-			saveExperiments(store, stepExperiment(deviceExperiments(store, true), item));
-			expect(boot()).toBe(expected);
-			expect(boot(false)).toBe('rules');
-			expect(boot(true, '?regultlab=off')).toBe('rules');
-			expect(boot(true, '?regultai=off')).toBe('rules');
+	it('is off the Experimental menu, and a pick saved there no longer changes anything', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'regultlab')).toBe(false);
+		for (const word of ['on', 'gen2', 'rules', 'off']) {
+			const store = {
+				getItem: (key: string) =>
+					key === EXPERIMENTS_KEY ? JSON.stringify({ regultlab: word }) : null,
+				setItem: () => {}
+			};
+			const search = experimentSearch('', deviceExperiments(store, true));
+			expect(pickGeneration(search), word).toBe('patient');
+			expect(editorAsked(search), word).toBe(false);
 		}
 	});
 
-	it('keeps a pick saved by the old switch: on is Gen 1, off is Rules', () => {
-		expect(device('{"regultlab":"on"}').boot()).toBe('gen1');
-		expect(device('{}').boot()).toBe('rules');
-		expect(device('{"regultlab":"off"}').boot()).toBe('rules');
+	it('mounts the AI editor and sends the minds only for ?aiedit=on or a debug word, never on a plain link', () => {
+		expect(pickGeneration('')).toBe('patient');
+		const plain = ['', '?biome=city', '?regultlab=off', '?regultlab=rules', '?regultai=off'];
+		expect(plain.map(editorAsked)).toEqual(plain.map(() => false));
+		const debug = ['?aiedit=on', '?regultlab=on', '?regultlab=gen2', '?regultlab=patient'];
+		expect(debug.map(editorAsked)).toEqual(debug.map(() => true));
 	});
 
 	it('loads each generation whole: Gen 1 is the 60-step table alone', async () => {
