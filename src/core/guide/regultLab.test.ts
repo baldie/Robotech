@@ -122,8 +122,11 @@ describe('Patient Gen 2 for every Regult, the others for debug (#3290, #2100)', 
 		const debug = ['?aiedit=on', '?regultlab=on', '?regultlab=gen2', '?regultlab=patient'];
 		expect(debug.map(editorAsked)).toEqual(debug.map(() => true));
 	});
+});
 
-	it('loads each generation whole: Gen 1 is the 60-step table alone', async () => {
+// Named for the menu it was picked from until #3290, so its cases are still the ones #2100 added.
+describe('Rules, Gen 1, Gen 2 or Patient Gen 2 from the menu (#2100, #2887)', () => {
+	it('loads each generation whole: Gen 1 is the 60-step table alone', () => {
 		expect(loadGeneration('rules')).toBeNull();
 		const gen1 = loadGeneration('gen1')!;
 		expect(gen1).toEqual({ generation: 'gen1', policy, gen2: null });
