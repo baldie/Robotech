@@ -1453,6 +1453,8 @@ export interface Run {
 	readonly trucks?: Trucks;
 	/** The Earth town's Flowers of Life (#3227, earth/flowers): when each was last torn. Absent without their rules. */
 	readonly flowers?: Flowers;
+	/** The pilot is in among one's vines (#3371, earth/flowerStep `brushes`). Absent: clear of them. */
+	readonly brushing?: true;
 	/** The flocks on the Earth town's roofs (#3239, earth/birds): where each sits, or flies to. Absent without their rules. */
 	readonly birds?: readonly Flock[];
 	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
@@ -1866,6 +1868,8 @@ export interface RunStep {
 	};
 	/** A pod came off a Flower of Life this step (#3227): where the plant tore. */
 	readonly flowers?: { readonly torn: Vec3 };
+	/** The pilot came up against a Flower of Life's foliage this step (#3371), on foot or riding: where they were. */
+	readonly brushed?: Vec3;
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -2542,7 +2546,9 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// (Not in the opening, #2913: on foot the tunnel goes nowhere.)
 	const weathered = (!turned.run.opening && rules.mesa?.code.mesaStep(turned, rules)) || turned;
 	// A cell thrown (#2900) flies, before the Scouts feel it.
-	const flown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
+	const thrown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
+	// The pilot has moved: up against a Flower of Life (#3371), or clear of it.
+	const flown = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
 	// The Scouts walk, and set off the mines they come to (#2901).
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
@@ -7935,7 +7941,11 @@ function stepBody(
 	// The Cyclone's tank (#2897): a cell in hand goes in it, before the press does anything else.
 	const atTank = used && !tramUse && !inCar ? tankNow(run, rules) : null;
 	const pressed = used && !tramUse && !inCar && atTank !== 'fill';
-	const walk = input.foot?.() ?? null;
+	const asked = input.foot?.() ?? null;
+	// In among a Flower of Life's vines (#3371), they and what they ride are held back.
+	const waded = rules.flowers?.code.wade(run, asked, rules);
+	if (waded) run = waded.run;
+	const walk = waded ? waded.intent : asked;
 	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
 	// not Get in; through the cutscene the pilot stands and watches.
 	const spot = tapeSpot(run, rules);

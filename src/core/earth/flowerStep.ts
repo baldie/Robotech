@@ -1,18 +1,28 @@
 /**
  * The Flowers of Life's part of `stepRun` (#3227; the patches are ./flowers):
  * the hold that pulls a pod off, the plant tearing, and what the Invid feel of
- * that. `stepRun` calls these; the order is its own.
+ * that; and a pilot pushing through one (#3371), slowed and told of once.
+ * `stepRun` calls these; the order is its own.
  *
  * What the Invid are told is where their own plant was torn, never who did it
  * (Decision 0021): one more pulse (./feel). What they make of it is ./scout's.
  */
 import { fromPress, stepHold, type Hold } from '../hold/hold';
 import { STEP_MS } from '../loop';
-import type { Vec3 } from '../math';
+import { clamp, type Vec3 } from '../math';
+import type { FootIntent } from '../onfoot/pilot';
 import { facesPlace, handNow, heldBy, type Run, type RunRules, type RunStep } from '../run';
 import type { Cells } from './cells';
 import type { Pulse } from './feel';
-import { crying, grown, PATCH, ripeFlowers, type FlowerTuning, type Patch } from './flowers';
+import {
+	atFlowers,
+	crying,
+	grown,
+	PATCH,
+	ripeFlowers,
+	type FlowerTuning,
+	type Patch
+} from './flowers';
 import { mindedBy, NO_PLANTS, type Plants, type Scout } from './scout';
 
 /** The flowers' rules, on Earth alone. */
@@ -151,6 +161,72 @@ function plantsNow(run: Run, rules: RunRules, scouts: readonly Scout[], k: numbe
 	};
 }
 
+/** Whether the pilot, on foot or riding, is among the vines of any patch, or within `by` m of them: not over the top of them. */
+function amongVines(run: Run, kit: FlowerRules, by = 0): boolean {
+	const at = run.drive ?? run.foot?.position;
+	return !!at && at.y < PATCH.tall[1] && atFlowers(kit.at, at.x, at.z, by);
+}
+
+/** `it` a step of the vines' drag on: whatever speed it has over `most` (m/s) dies away, the way it goes kept. */
+function dragged<T extends { readonly vx: number; readonly vz: number }>(
+	it: T,
+	most: number,
+	drag: number
+): T {
+	const v = Math.hypot(it.vx, it.vz);
+	if (v <= most) return it;
+	const k = (most + (v - most) * Math.exp((-drag * STEP_MS) / 1000)) / v;
+	return { ...it, vx: it.vx * k, vz: it.vz * k };
+}
+
+/**
+ * The pilot pushing through a patch (#3371), as the step begins: their stick
+ * worth less on their feet, what they came in with dragged down, and the
+ * steering all theirs. Null for clear of every patch: the step runs as ever.
+ */
+function wade(
+	run: Run,
+	intent: FootIntent | null,
+	rules: RunRules
+): { readonly run: Run; readonly intent: FootIntent | null } | null {
+	const kit = rules.flowers;
+	if (!kit || !amongVines(run, kit)) return null;
+	const { wade: share, wadeFoot, wadeWheels, drag } = kit.tuning;
+	const { drive, foot } = run;
+	// Another's to drive (#2490): it is slowed in their step.
+	if (drive?.drivenBy !== undefined) return null;
+	const slowed = drive
+		? { ...run, drive: dragged(drive, wadeWheels, drag) }
+		: { ...run, foot: foot && dragged(foot, wadeFoot, drag) };
+	// On its wheels the stick is the brake and the bars: those it keeps.
+	if (!intent || (drive && !rules.drive?.code.standsArmoured(drive)))
+		return { run: slowed, intent };
+	const forward = clamp(intent.forward, -1, 1);
+	const right = clamp(intent.right, -1, 1);
+	// A diagonal is no faster than straight on, before the share is taken.
+	const by = share / Math.max(1, Math.hypot(forward, right));
+	return { run: slowed, intent: { ...intent, forward: forward * by, right: right * by } };
+}
+
+/**
+ * The foliage touched, once the step has moved the pilot (#3371): told as they
+ * come in among it, and not again until they have been clear of it.
+ */
+function brushes(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const kit = rules.flowers;
+	if (!kit) return step;
+	const was = !!run.brushing;
+	if (amongVines(run, kit, was ? kit.tuning.clear : 0) === was) return step;
+	if (was) {
+		const out: { -readonly [K in keyof Run]: Run[K] } = { ...run };
+		delete out.brushing;
+		return { ...step, run: out };
+	}
+	const { x, y, z } = run.drive ?? run.foot!.position;
+	return { ...step, run: { ...run, brushing: true }, brushed: { x, y, z } };
+}
+
 /** What `RunRules.flowers` brings with it, for `stepRun` and the page. */
 export const FLOWER_CODE = {
 	ripeFlowers,
@@ -159,5 +235,7 @@ export const FLOWER_CODE = {
 	holdPull,
 	tear,
 	tornPulses,
-	plantsNow
+	plantsNow,
+	wade,
+	brushes
 } as const;

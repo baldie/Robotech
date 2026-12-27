@@ -1,6 +1,7 @@
 // Pushing through a Flower of Life (#3371) through `stepRun`: slowed, steered,
 // never stopped, and told once as it is touched. What it sounds like is ui/rustleAudio.
 import { describe, expect, it } from 'vitest';
+import { createArmour } from '../drive/armour';
 import { STEP_MS } from '../loop';
 import { STAND_STILL, type FootIntent } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
@@ -142,12 +143,29 @@ describe('pushing through a Flower of Life (#3371)', () => {
 		expect(brushes(steps)).toBe(1);
 	});
 
+	it('holds back the Cyclone’s armour on its legs as it does the pilot', () => {
+		const riding = tapped(bikeBeside(facing(street.x, street.z, 0, 30))).run;
+		const armour = { ...createArmour(), k: 1, up: true };
+		const stood = (off: number): Run => {
+			const [x, z] = [street.x, street.z - off];
+			const drive = { ...riding.drive!, x, z, heading: 0, vx: 0, vz: 0, armour };
+			return { ...riding, drive, foot: { ...riding.foot!, position: at(x, z), yaw: 0, facing: 0 } };
+		};
+		const free = speedOf(last(play(stood(14), 700, WALK)));
+		const steps = play(stood(6), 3000, WALK);
+		const among = inside(steps, street).map((s) => speedOf(s.run));
+		expect(among.length).toBeGreaterThan(5);
+		expect(among.at(-1)).toBeLessThan(free * 0.6);
+		expect(spotOf(last(steps)).z).toBeGreaterThan(street.z + PATCH.spread);
+		expect(brushes(steps)).toBe(1);
+	});
+
 	it('slows and tells each of two players alike, and only the one in it', () => {
 		const ada = facing(street.x, street.z, 0, 3);
 		const ben = facing(street.x, street.z, Math.PI, 40);
 		const n = Math.round(4000 / STEP_MS);
 		const { world, steps, events } = go(two(ada, ben), n, { ada: WALK, ben: WALK }, rules);
-		const alone = play(ada, n * STEP_MS, WALK);
+		const alone = play(ada, n * STEP_MS, WALK).slice(0, n);
 		expect(world.players['ada']!.foot!.position).toEqual(last(alone).foot!.position);
 		expect(kinds(events, 'brushed').map((e) => e.who)).toEqual([{ player: 'ada' }]);
 		expect(steps.findIndex((s) => kinds(s.events, 'brushed').length)).toBe(

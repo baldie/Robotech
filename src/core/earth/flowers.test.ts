@@ -2,8 +2,7 @@
 // torn grows back. Pulling them is flowerPull.test, and what it brings flowerTear.test.
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
-import { reachOf } from '../collision/reach';
-import { atFlowers, crying, FLOWERS, grown, PATCH, patchBoxes, ripeFlowers } from './flowers';
+import { atFlowers, crying, FLOWERS, grown, PATCH, ripeFlowers } from './flowers';
 import { checkFlowers, patches, sim } from './flowers.checks';
 import { dataOf } from './scout.checks';
 
@@ -20,20 +19,14 @@ describe('where the Flowers of Life grow (#3227)', () => {
 		expect(bare).toEqual(rest);
 	});
 
-	it('stands on upright stalks, 2 to 3 m tall, that a pilot can stand behind', () => {
+	it('stands on upright stalks, 2 to 3 m tall, all of them among its vines', () => {
 		expect(patches).toHaveLength(3);
 		for (const p of patches) {
 			expect(p.stalks.length).toBeGreaterThan(3);
-			const tops = patchBoxes(p).map((b) => b.center.y + b.half.y);
-			for (const [k, s] of p.stalks.entries()) {
-				expect(tops[k]).toBeCloseTo(s.tall);
+			for (const s of p.stalks) {
 				expect(s.tall).toBeGreaterThanOrEqual(2);
 				expect(s.tall).toBeLessThanOrEqual(3);
-			}
-			for (const b of patchBoxes(p)) {
-				expect(b.center.y - b.half.y).toBeCloseTo(0);
-				const r = reachOf(b);
-				expect(Math.hypot(b.center.x - p.x, b.center.z - p.z) + r.x).toBeLessThan(PATCH.spread);
+				expect(Math.hypot(s.x, s.z) + PATCH.half).toBeLessThan(PATCH.spread);
 			}
 		}
 	});

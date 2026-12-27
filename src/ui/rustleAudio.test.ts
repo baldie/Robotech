@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import type { EngineAudio } from './engineAudio';
 import { createRustleAudio, RUSTLE, rustleShare } from './rustleAudio';
 
-it('rustles on one voice while the flowers turn, from their side, and is let go (#3228)', () => {
+/** A stand-in for the sound card, and all that is asked of it. */
+function bench() {
 	const params: { targets: number[] }[] = [];
 	const sources: { stoppedAt: number | null }[] = [];
 	const param = () => {
@@ -44,7 +45,11 @@ it('rustles on one voice while the flowers turn, from their side, and is let go 
 		createBuffer: (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) })
 	};
 	const engine = { bus: () => ({ ctx, out: node() }) } as unknown as Pick<EngineAudio, 'bus'>;
-	const rustle = createRustleAudio(engine);
+	return { params, sources, panner, ctx, rustle: createRustleAudio(engine) };
+}
+
+it('rustles on one voice while the flowers turn, from their side, and is let go (#3228)', () => {
+	const { params, sources, panner, rustle } = bench();
 	rustle.frame(0, 0);
 	expect(sources).toHaveLength(0);
 	rustle.frame(0.5, -0.4);
@@ -63,4 +68,22 @@ it('is close by or not heard at all (#3228)', () => {
 	expect(rustleShare(1)).toBeGreaterThan(0.8);
 	expect(rustleShare(8)).toBeLessThan(0.5);
 	expect(rustleShare(25)).toBe(0);
+});
+
+it('rustles afresh, short and on one voice, each time the player pushes in (#3371)', () => {
+	const { params, sources, ctx, rustle } = bench();
+	rustle.push();
+	const [first] = sources;
+	expect(sources).toHaveLength(1);
+	expect(params.some((p) => p.targets.includes(RUSTLE.push.gain))).toBe(true);
+	// It ends by itself, within the second.
+	expect(first!.stoppedAt! - ctx.currentTime).toBeLessThan(1);
+	const ends = first!.stoppedAt!;
+	// Again before it is over: the first is cut off, not laid under it.
+	ctx.currentTime += 0.2;
+	rustle.push();
+	expect(sources).toHaveLength(2);
+	expect(first!.stoppedAt!).toBeLessThan(ends);
+	expect(first!.stoppedAt! - ctx.currentTime).toBeLessThan(0.1);
+	expect(sources[1]!.stoppedAt! - ctx.currentTime).toBeGreaterThan(0.3);
 });

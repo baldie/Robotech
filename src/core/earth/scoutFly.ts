@@ -146,8 +146,8 @@ function makeSky(
 	const solids: Solid[] = [];
 	const add = (r: Rect, by: number, top: number) =>
 		solids.push({ shape: rectShape(grown(r, by)), top });
-	for (const { box, layers, building, plan, vines } of boxes) {
-		if (!(layers & STANDS) || vines) continue;
+	for (const { box, layers, building, plan } of boxes) {
+		if (!(layers & STANDS)) continue;
 		if (building !== undefined && down.has(building)) continue;
 		const r = reachOf(box);
 		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) continue;

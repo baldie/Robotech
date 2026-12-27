@@ -92,7 +92,6 @@ function aloft(seed = 5) {
 const solidsOf = ({ sim }: Town) =>
 	sim.world.boxes.filter(
 		(e) =>
-			!e.vines &&
 			e.layers & (LAYER.BUILDING | LAYER.STRUCTURE | LAYER.POST) &&
 			Math.max(e.box.half.x, e.box.half.z) < 200
 	);

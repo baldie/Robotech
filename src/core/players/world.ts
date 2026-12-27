@@ -96,6 +96,7 @@ export const OWNER = {
 	garages: 'world',
 	trucks: 'world',
 	flowers: 'world',
+	brushing: 'player',
 	birds: 'world',
 	mesa: 'world',
 	opening: 'world',

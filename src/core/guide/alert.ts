@@ -279,9 +279,6 @@ export function heard(ear: Vec3, all: readonly Noise[] | undefined, share = 1): 
 	return best;
 }
 
-/** A Flower of Life's thin stalks (#3228): there is no hiding from an eye, or a claw, behind a few vines. */
-const inVines = (e: WorldBox): boolean => !!e.vines;
-
 /**
  * Whether nothing stands between `from` and `to` (#971 S2, core/world/occlusion):
  * for `use` 'enemySight' (its eyes, the default) every built thing, decks
@@ -294,8 +291,7 @@ export function clearLine(
 	to: Vec3,
 	use: 'enemySight' | 'enemyRound' = 'enemySight'
 ): boolean {
-	const skip = use === 'enemySight' ? { skip: inVines } : {};
-	return !ray(w.occluders, from, to, use, { short: 0.5, ...skip });
+	return !ray(w.occluders, from, to, use, { short: 0.5 });
 }
 
 /**
@@ -329,8 +325,7 @@ export function sightLine(
 	// Buildings it sees across (#2353), and the next thing in its way, the home building aside (#971 S2).
 	const crossed: number[] = [];
 	const skip = (e: WorldBox) =>
-		inVines(e) ||
-		(e.building !== undefined && (e.building === home || crossed.includes(e.building)));
+		e.building !== undefined && (e.building === home || crossed.includes(e.building));
 	for (;;) {
 		const hit = ray(w.occluders, from, to, 'enemySight', { short: 0.5, skip });
 		if (!hit) break;

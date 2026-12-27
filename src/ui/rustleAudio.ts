@@ -5,6 +5,10 @@
  * nothing is downloaded; on the engine's bus, so Sound mute, the hidden tab and
  * MIA's hush cover it. The Invid hear none of it.
  *
+ * And the same leaves, louder and short, as the player pushes in among them
+ * (#3371, `RunStep.brushed`): one voice, so a new brush takes over from the
+ * last and none pile up.
+ *
  * A placeholder until David hears it (taste:audio): every number a guess.
  */
 import { seeded } from '../core/breach/random';
@@ -27,12 +31,16 @@ export const RUSTLE = {
 	],
 	/** Leaves brush past one another this many times in a loop, each for about this long (s). */
 	brushes: 34,
-	brushS: 0.09
+	brushS: 0.09,
+	/** The player's own push through them: its level, and how soon it is up, how long it lasts and how soon a new one cuts it off (s). */
+	push: { gain: 0.3, upS: 0.04, forS: 0.7, cutS: 0.03 }
 } as const;
 
 export interface RustleAudio {
 	/** Every frame: how loud it is heard (0..1 of full; 0 lets it go) and to which side. */
 	frame(level: number, pan: number): void;
+	/** The player came up against them: one short rustle, from the start. */
+	push(): void;
 }
 
 /** How much of it reaches an ear `d` m off. */
@@ -71,9 +79,13 @@ interface Voice {
 
 export function createRustleAudio(engine: Pick<EngineAudio, 'bus'>): RustleAudio {
 	let voice: Voice | null = null;
+	/** The last push's, while it sounds, and how many there have been. */
+	let pushes = 0;
+	let pushed: Voice | null = null;
 	let made: { readonly ctx: AudioContext; readonly buffer: AudioBuffer } | null = null;
 
-	function start(ctx: AudioContext, out: AudioNode): Voice {
+	/** The leaves on their loop, from `at` seconds into it, silent as yet. */
+	function start(ctx: AudioContext, out: AudioNode, at = 0): Voice {
 		const gain = ctx.createGain();
 		gain.gain.setValueAtTime(0, ctx.currentTime);
 		const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
@@ -93,18 +105,18 @@ export function createRustleAudio(engine: Pick<EngineAudio, 'bus'>): RustleAudio
 			source.connect(filter).connect(level).connect(gain);
 			nodes.push(filter, level);
 		}
-		source.start();
+		source.start(0, at);
 		return { ctx, gain, pan, source, nodes };
 	}
 
-	function stop(v: Voice) {
+	function stop(v: Voice, over: number = RUSTLE.glideS) {
 		const t = v.ctx.currentTime;
 		v.gain.gain.cancelScheduledValues(t);
-		v.gain.gain.setTargetAtTime(0, t, RUSTLE.glideS / 3);
+		v.gain.gain.setTargetAtTime(0, t, over / 3);
 		v.source.onended = () => {
 			for (const n of [v.source, ...v.nodes]) n.disconnect();
 		};
-		v.source.stop(t + RUSTLE.glideS * 2);
+		v.source.stop(t + over * 2);
 	}
 
 	return {
@@ -119,6 +131,24 @@ export function createRustleAudio(engine: Pick<EngineAudio, 'bus'>): RustleAudio
 			const t = bus.ctx.currentTime;
 			voice.gain.gain.setTargetAtTime(RUSTLE.gain * Math.min(1, level), t, RUSTLE.glideS / 3);
 			voice.pan?.pan.setTargetAtTime(pan, t, 0.05);
+		},
+		push() {
+			const bus = engine.bus();
+			if (pushed) stop(pushed, RUSTLE.push.cutS);
+			pushed = null;
+			if (!bus) return;
+			const { gain, upS, forS } = RUSTLE.push;
+			const t = bus.ctx.currentTime;
+			// Another stretch of the leaves each time, so no two are the same.
+			const v = start(bus.ctx, bus.outside ?? bus.out, (pushes++ * 1.3) % RUSTLE.loopS);
+			v.gain.gain.setTargetAtTime(gain, t, upS / 3);
+			v.gain.gain.setTargetAtTime(0, t + upS * 2, forS / 4);
+			v.source.onended = () => {
+				for (const n of [v.source, ...v.nodes]) n.disconnect();
+				if (pushed === v) pushed = null;
+			};
+			v.source.stop(t + upS * 2 + forS);
+			pushed = v;
 		}
 	};
 }
