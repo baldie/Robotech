@@ -58,6 +58,8 @@ export const ROOK_CYCLONE_MODEL = 'rook-cyclone';
 export const RAND_CYCLONE_MODEL = 'rand-cyclone';
 /** The Alpha Fighter (#3251), parked, in three paints: render/city/alphaModel. */
 export const ALPHA_FIGHTER_MODEL = 'alpha-fighter';
+/** The Beta Fighter (#3252), parked, in three paints: render/city/betaModel. */
+export const BETA_FIGHTER_MODEL = 'beta-fighter';
 /** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
 export const GALLANT_MODEL = 'gallant';
 /** The protoculture canister (#3244), loaded by render/city/canisterModel on Earth only. */

@@ -238,6 +238,17 @@ green, and given landing legs and lights in its engines.
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+### Beta Fighter (#3252)
+
+`assets/source/beta-fighter` — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "GUERRERO BETAFINAL" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+The name is the downloaded file's; the maker's own page is not known. The files here
+and in the game are a **modified version** of that 3D-printing file: turned into a game
+model, stood level on its wheels, made the same on both sides, slimmed down, painted
+blue, red and green, and given lights in its engines.
+
 ### Gallant H-90, the pilot's hand blaster on Earth (#3245)
 
 `assets/source/gallant` — CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)

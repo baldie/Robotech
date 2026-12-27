@@ -903,6 +903,30 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
   preview": 10.25 m long, 7.72 across (the print's) and 4.6 high on landing legs. No
   page mentions legs or wheels; the print is 3.1 m high without them.
 
+### The Beta Fighter
+
+The Alpha's big, heavy partner, VF/B-9, one pilot. In the game it is only ever the
+**Beta Fighter**. All from the official page,
+<https://robotech.com/roboverse/mecha/veritech-beta-vfb-9>, unless it says otherwise:
+
+- **Size as a fighter: 9.7 m long, 19.5 m across, 6.1 m high.** Guardian 8 m long and
+  8.5 m high, as wide; Battloid 13.7 m high.
+- **A booster for the Alpha.** It joins on behind, to carry it further in space and up
+  to orbit, and also fights alone. Tested as the VF-X-7 "as early as 2022", then
+  shelved for over ten years.
+- **First seen:** episode 61, as the Alpha.
+- **Speed:** 700 km/h at sea level, 1,930 at 18,000 m, 8,900 at 45,000 m.
+- **Weapons:** as a fighter, three three-barrelled 80 mm pulse beam cannons, in its
+  middle and leg intakes; as a Battloid, two more in the forearms. Chest launchers of
+  ten 190 mm missiles each, shoulder launchers of eight 340 mm ones each that fire from
+  the top, and three hardpoints under each wing.
+- **Paint:** "unit colors that usually match their mated Alpha fighter". The stills show
+  a Battloid: white body, arms and wings, blue shins, thighs and forearm panels,
+  red-brown missile tips. The drawings add two bands near each wing's end and a
+  triangle on each arm. The page has no colour picture of the fighter.
+- **In the game** (`beta-fighter`, #3252) it is only a parked model in "Model
+  preview": 19.5 m across, 10.33 long and 4.86 high (the print's), on its own wheels.
+
 ### The protoculture canister
 
 - **It is a standard item:** "standardized fuel canisters", refined from the
