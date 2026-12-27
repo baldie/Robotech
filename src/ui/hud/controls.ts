@@ -48,9 +48,9 @@ export function driveHint(device: InputDevice, gasButton = true): string {
 /** The Cyclone in armour (#2915): what it walks and fights with, and the way back to a motorcycle. */
 export function armourHint(device: InputDevice): string {
 	if (device === 'gamepad')
-		return `Left stick run · Right stick look · ${padOf('fire')} gun · ${padOf('missile')} missiles · ${padOf('boost')} sprint · ${padOf('transform')} ride`;
+		return `Left stick run · Right stick look · ${padOf('fire')} gun · ${padOf('armourMissile')} missiles · ${padOf('jump')} jump · ${padOf('boost')} sprint · ${padOf('transform')} ride`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
-	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · Click or ${keyOf('fire')} gun · Right click or ${keyOf('missile')} missiles · ${keyOf('boost')} sprint · ${keyOf('transform')} ride`;
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · Click or ${keyOf('fire')} gun · Right click or ${keyOf('missile')} missiles · ${keyOf('jump')} jump · ${keyOf('boost')} sprint · ${keyOf('transform')} ride`;
 }
 
 /**

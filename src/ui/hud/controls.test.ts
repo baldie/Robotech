@@ -140,12 +140,11 @@ describe('tilt: slide to roll (#2845)', () => {
 });
 
 describe('the hint in armour (#2915)', () => {
-	it('names the guns and the way back to a motorcycle, and no jump: it has none', () => {
+	it('names the guns the jump (#3299) and the way back to a motorcycle', () => {
 		expect(armourHint('mouse')).toBe(
-			'WASD run · Mouse look · Click or Q gun · Right click or Z missiles · Shift sprint · X ride'
+			'WASD run · Mouse look · Click or Q gun · Right click or Z missiles · Space jump · Shift sprint · X ride'
 		);
-		expect(armourHint('gamepad')).toContain('RT gun · X missiles');
-		expect(armourHint('gamepad')).not.toMatch(/jump/);
+		expect(armourHint('gamepad')).toContain('RT gun · RB missiles · X jump');
 		expect(armourHint('touch')).toBe('Left thumb run · right thumb look');
 	});
 });

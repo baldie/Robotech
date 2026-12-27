@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ARMOUR } from '../core/drive/armour';
 import type { ArmourEvent } from '../core/drive/armourStep';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './armour.wire';
 
 const deps = () => ({
 	change: vi.fn(),
 	footfall: vi.fn(),
+	jump: vi.fn(),
+	land: vi.fn(),
 	launch: vi.fn(),
 	burst: vi.fn(),
 	blow: vi.fn(),
@@ -30,6 +33,13 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
 		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });
 		expect(seen({ salvo: true, launched: 1 })).toEqual({ launch: [[]] });
+	});
+	it('burns as it jumps, and lands as hard as it came down (#3299)', () => {
+		expect(seen({ jumped: true })).toEqual({ jump: [[ARMOUR_FELT.jump, ARMOUR_FELT.push]] });
+		const strength = (landed: number) => seen({ landed })['land']![0]![0] as number;
+		expect(ARMOUR_FELT.landFull).toBe(ARMOUR.legs.landFull);
+		expect(strength(28)).toBeCloseTo(ARMOUR_FELT.land, 6);
+		expect(strength(7)).toBeLessThan(strength(20));
 	});
 	it('bursts each missile where core says, on an Invid or on the street', () => {
 		const at = { x: 1, y: 2, z: 3 };

@@ -268,8 +268,9 @@ export const legsOf = (a: Armour, t: ArmourTuning = ARMOUR): PilotTuning =>
 export function burning(a: Armour, ms: number): Armour {
 	if (ms > 0) return { ...a, burnMs: ms };
 	if (a.burnMs === undefined) return a;
-	const { burnMs: _, ...rest } = a;
-	return rest;
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.burnMs;
+	return out;
 }
 
 /** The rider as its walk starts from: where it stands and how it is moving, looking where they look. Off the ground (#3267), so are its feet. */

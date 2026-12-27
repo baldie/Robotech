@@ -17,6 +17,7 @@ import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
 import { stanceIn, type ArmourLook } from './cycloneArmour';
 import { fitCyclone } from './cycloneFittings';
+import { createCycloneJet } from './cycloneJet';
 import { barsIn, createCycloneModel, type CycloneModels } from './cycloneModel';
 import { coarseCaster } from './cycloneShadow';
 import { createStandIn } from './cycloneStandIn';
@@ -106,6 +107,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	const model = createCycloneModel(scene, from, { ofItsOwn: true });
 	const fittings = fitCyclone(scene, model);
 	model.root.parent = root;
+	const jet = createCycloneJet(scene, root);
 	const coarse = coarseCaster(scene, root, model.bike);
 	model.seat(false);
 	/** Its parts' own size and turn, to put a wreck right again. */
@@ -134,7 +136,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		}
 	};
 	return {
-		meshes: [...model.meshes, ...fittings.meshes, coarse],
+		meshes: [...model.meshes, ...fittings.meshes, coarse, jet.mesh],
 		fallen: WRECK.fallen,
 		rides: true,
 		muzzle: () => model.muzzle(),
@@ -157,6 +159,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			if (armour?.stance) model.stand(armour.stance, k, stanceIn(k));
 			else if (k !== changed || k > 0) model.change(k);
 			model.roll(rolled);
+			jet.frame(armour?.burn ?? 0);
 			if (k > 0 || changed > 0) pose++;
 			changed = k;
 			fittings.stand(!ridden && !blown);
@@ -182,6 +185,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		dispose() {
 			if (mine) setCarCaster(scene, null);
 			fittings.dispose();
+			jet.dispose();
 			coarse.dispose();
 			model.dispose();
 		}

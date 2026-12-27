@@ -3027,6 +3027,14 @@ function showHits(
 const armourWire: ArmourWireDeps = {
 	change: (ms) => engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs),
 	footfall: (strength) => engineSound.film.footfall(strength, false),
+	jump: (strength, shake) => {
+		engineSound.film.hop(strength);
+		graze.jolt(shake);
+	},
+	land: (strength, shake) => {
+		engineSound.film.footfall(strength, true);
+		graze.jolt(shake);
+	},
 	launch: () => engineSound.missileLaunch(),
 	burst: (at, size, struck) => {
 		boom(at, { size: BOOM_SIZE.missile * size });
@@ -5590,7 +5598,7 @@ engine.runRenderLoop(() => {
 					// Folding into armour (#2915), the camera goes to its shoulder.
 					armour:
 						driven.armour && rules.drive.code.inArmour(driven)
-							? { k: driven.armour.k, legs: rules.drive.code.ARMOUR.legs }
+							? { k: driven.armour.k, legs: rules.drive.code.ARMOUR.legs, air: !!driven.air }
 							: undefined
 				}
 			: null
@@ -6085,7 +6093,8 @@ engine.runRenderLoop(() => {
 	const takesGas = !!wheel && !run.opening && wheel.code.takesGas(run.drive, wheel.tuning);
 	gasButton.show(touching && takesGas);
 	hopButton.show(
-		thumbs &&
+		// In the Cyclone's armour (#3299) it is its thrusters'.
+		(thumbs || (touching && armoured)) &&
 			caps.input.touchJump &&
 			(caps.body === 'pilot' ||
 				(guardianOffered && !!rules.guardian?.tuning.hop && (run.mode?.stand ?? 0) >= 1))
