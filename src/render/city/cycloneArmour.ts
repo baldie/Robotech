@@ -15,6 +15,7 @@ const EASE = {
 	lean: 0.12,
 	air: 0.07,
 	squat: 0.05,
+	skid: 0.07,
 	light: 0.03,
 	out: 0.08
 } as const;
@@ -49,6 +50,8 @@ export function createArmourLook() {
 	let air = 0;
 	let squat = 0;
 	let burn = 0;
+	// Leaning back on its heels (#3372).
+	let skid = 0;
 	// Its lean, which a wall that stops it dead must not take at once (#3303).
 	let lean = { ahead: 0, right: 0 };
 	let last = Number.NaN;
@@ -57,7 +60,7 @@ export function createArmourLook() {
 		last = clock;
 		const a = drive?.armour;
 		if (!drive || !a || !inArmour(drive)) {
-			aim = launch = settle = air = squat = burn = 0;
+			aim = launch = settle = air = squat = burn = skid = 0;
 			lean = { ahead: 0, right: 0 };
 			return null;
 		}
@@ -65,7 +68,7 @@ export function createArmourLook() {
 		// Folding, it goes out of its stance as it goes into the change: never at once.
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
-			aim = launch = settle = air = squat = burn = 0;
+			aim = launch = settle = air = squat = burn = skid = 0;
 			lean = { ahead: 0, right: 0 };
 			return { k: a.k, stance: null };
 		}
@@ -79,6 +82,7 @@ export function createArmourLook() {
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
 		air = approach(air, drive.air ? 1 : 0, dt, EASE.air);
 		squat = approach(squat, (a.bent?.ms ?? 0) / ARMOUR.jump.bentMs, dt, EASE.squat);
+		skid = approach(skid, a.skid && !drive.air ? 1 : 0, dt, EASE.skid);
 		const [sin, cos] = [Math.sin(drive.heading), Math.cos(drive.heading)];
 		const { jog, sprint } = ARMOUR.legs;
 		const [ahead, right] = [drive.vx * sin + drive.vz * cos, drive.vx * cos - drive.vz * sin];
@@ -108,6 +112,7 @@ export function createArmourLook() {
 				air: settle * air,
 				rise: smoothstep(-RISING, RISING, drive.vy),
 				squat: settle * squat,
+				skid: settle * skid,
 				hurt: (settle * a.graceMs) / ARMOUR.grace,
 				time: clock / 1000,
 				settle

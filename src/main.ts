@@ -3074,7 +3074,8 @@ const ridesArmour = () => {
 function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
 	if (!step) return;
 	// Dragged along a wall, a parked car or the Veritech (#2175): core says where, each step.
-	if (step.scrape) {
+	// Boots skidding (#3372) strike them off a paved street only: on sand they raise dust (dustView).
+	if (step.scrape && (!step.skid || cityHere()?.dust?.paved(step.scrape.at))) {
 		metalSparks.scrape(step.scrape, STEP_MS);
 		// Steps scraped, and sparks alive, for a headless check.
 		scrapeSteps++;

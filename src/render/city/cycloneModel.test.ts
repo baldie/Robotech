@@ -211,6 +211,24 @@ describe('the Cyclone, drawn (#3068)', () => {
 			bones().forEach((b, k) => expect(b).toBeCloseTo(whole[k]!, 3));
 		});
 
+		it('skids leaning back on its heels, against the way it goes, both feet still (#3372)', () => {
+			model.stand(STANDING);
+			const whole = bones();
+			const [left, head] = [at('foot_L'), at('head')];
+			for (const way of [1, -1]) {
+				const more = { ahead: 20 * way, skid: 1, lean: leanOf(20 * way, 0, 10, 16) };
+				walk(0.3, more);
+				const [foot, up] = [at('foot_L'), at('head')];
+				expect((foot.z - left.z) * way).toBeGreaterThan(0.2);
+				expect((foot.z - up.z) * way).toBeGreaterThan((left.z - head.z) * way + 0.4);
+				expect(up.y).toBeLessThan(head.y - 0.1);
+				expect(foot.y).toBeLessThan(left.y + 0.2);
+				bones().forEach((b, k) => expect(b).toBeCloseTo(whole[k]!, 3));
+				walk(0.8, more);
+				expect(Vector3.Distance(at('foot_L'), foot)).toBeLessThan(0.01);
+			}
+		});
+
 		it('leaves a planted foot where it is as the ground goes by', () => {
 			const [pace, steps] = [1.9, 200];
 			for (const side of ['L', 'R']) {
