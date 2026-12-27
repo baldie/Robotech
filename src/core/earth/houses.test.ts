@@ -99,9 +99,7 @@ describe("the Earth town's houses (#2892)", () => {
 describe('their daylight (#2892)', () => {
 	it('comes in at the windows, falls off across a room, and never through a wall', () => {
 		// (A shop's is all glass; the pack's homes, #2912, have theirs in ./homes.test.)
-		const plain = houses.filter(
-			(h) => h.shop === undefined && !layout.buildings[h.id]!.prefab
-		);
+		const plain = houses.filter((h) => h.shop === undefined && !layout.buildings[h.id]!.prefab);
 		expect(plain.length).toBeGreaterThan(3);
 		for (const h of plain) {
 			const d = daylightIn(h)!;

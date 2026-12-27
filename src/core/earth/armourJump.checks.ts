@@ -197,7 +197,8 @@ export function checkFolds(seed: number, houses: number, ats: readonly number[])
 						b.prefab ? 5 : 1.5
 					);
 					// (A home, #2912, has eaves and a porch lower than its walls, and holes.)
-					if (over(b, d) && !b.prefab) expect(d.y, `${it}: never in it`).toBeGreaterThan(eaves(b) - 0.45);
+					if (over(b, d) && !b.prefab)
+						expect(d.y, `${it}: never in it`).toBeGreaterThan(eaves(b) - 0.45);
 					was = d;
 				}
 				const end = folds.at(-1)!.run;

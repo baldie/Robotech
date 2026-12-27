@@ -278,9 +278,7 @@ function roofFloor(
 	const height = home
 		? (x: number, z: number) =>
 				Math.max(
-					...[-feet, 0, feet].flatMap((dx) =>
-						[-feet, 0, feet].map((dz) => surface(x + dx, z + dz))
-					)
+					...[-feet, 0, feet].flatMap((dx) => [-feet, 0, feet].map((dz) => surface(x + dx, z + dz)))
 				)
 		: surface;
 	const floor = openFloor({ bounds, body: ROOF.body, standing, height });

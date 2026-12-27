@@ -50,9 +50,7 @@ function onRoof({ sim, sky }: Town, id: number, off = 3): Vec3[] {
 	return !roof
 		? []
 		: sides
-				.filter((p) =>
-					slants.some((b) => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1)
-				)
+				.filter((p) => slants.some((b) => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1))
 				.map((p) => ({ ...p, y: roof.surface(p.x, p.z) }));
 }
 /** A Scout on open ground about `off` from `p`, looking at it with nothing between; null where there is no such spot. */

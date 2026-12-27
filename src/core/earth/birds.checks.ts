@@ -34,9 +34,7 @@ export function checkPerches(seed: number): void {
 		}
 		const b = layout.buildings[p.of]!;
 		// A pre-built home's (#2912) is its highest part, a slant up to the ridge.
-		const top = b.prefab
-			? b.parts.reduce((x, y) => (y.y1 > x.y1 ? y : x))
-			: b.parts.at(-1)!;
+		const top = b.prefab ? b.parts.reduce((x, y) => (y.y1 > x.y1 ? y : x)) : b.parts.at(-1)!;
 		expect(p.y, it).toBe(top.y1 + (b.parapet ? PARAPET.height : 0));
 		// The whole line is on the roof, along its edge.
 		for (const s of [-1, 1]) {

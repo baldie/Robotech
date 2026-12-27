@@ -157,7 +157,8 @@ async function readTris(path: string): Promise<Tri[]> {
 			const idx = prim.getIndices();
 			const n = idx ? idx.getCount() : pos.getCount();
 			const at = (k: number): V3 => {
-				const v = pos.getElement(idx ? idx.getScalar(k) : k, []) as V3;
+				const v: V3 = [0, 0, 0];
+				pos.getElement(idx ? idx.getScalar(k) : k, v);
 				return [0, 1, 2].map(
 					(a) => m[a]! * v[0] + m[a + 4]! * v[1] + m[a + 8]! * v[2] + m[a + 12]!
 				) as V3;
