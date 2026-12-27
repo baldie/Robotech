@@ -85,7 +85,7 @@ import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
 import type { Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
-import { paneIndex, type PaneIndex } from '../onfoot/openWindows';
+import { lazyPaneIndex, paneIndex, type PaneIndex } from '../onfoot/openWindows';
 import type { FootWorld } from '../onfoot/world';
 import { pickKitViewer } from '../city/kitViewer';
 import { spareBays, supplyPlacer } from '../city/simSupplies';
@@ -109,6 +109,7 @@ import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
 import { Panes } from '../city/glass';
 import { cityGlass, type GlassSim } from '../city/glassSim';
+import { footprintOf } from '../city/ruin';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
@@ -323,6 +324,8 @@ export function buildCityRules(
 		ruins,
 		// The windows and shopfronts that shatter (#363, #2425).
 		glass: glassOf(sim, search, data.lowPower),
+		// ...and, broken, are ways in and out for the pilot (#3389).
+		windows: cityPanes(sim),
 		death,
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
@@ -454,6 +457,19 @@ function housePanes(sim: CitySim): PaneIndex {
 			sim,
 			(index = paneIndex(sim.layout.buildings.flatMap((_, id) => panes.ofBuilding(id))))
 		);
+	}
+	return index;
+}
+
+const cityPaned = new WeakMap<CitySim, PaneIndex>();
+
+/** Every window of `sim`'s buildings (#3389), a building's found as somebody comes near it. Made once. */
+function cityPanes(sim: CitySim): PaneIndex {
+	let index = cityPaned.get(sim);
+	if (!index) {
+		const panes = sim.roam.panes ?? new Panes(sim.layout);
+		const footprints = sim.layout.buildings.map(footprintOf);
+		cityPaned.set(sim, (index = lazyPaneIndex(footprints, (id) => panes.ofBuilding(id))));
 	}
 	return index;
 }

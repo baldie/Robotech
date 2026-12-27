@@ -88,6 +88,7 @@ export const OWNER = {
 	cells: 'player',
 	hand: 'world',
 	broken: 'world',
+	clearedPanes: 'world',
 	dolls: 'world',
 	collected: 'world',
 	street: 'world',

@@ -192,7 +192,7 @@ describe('the hand blaster in the Earth town (#2896)', () => {
 
 	it('is Earth’s only: on foot in Macross City the press does nothing at all', () => {
 		expect(rules.blaster).toBe(BLASTER);
-		expect([calm.blaster ?? null, calm.windows ?? null]).toEqual([null, null]);
+		expect(calm.blaster ?? null).toBeNull();
 		const run = afoot(calm);
 		const a = play(run, 30, () => press, calm).at(-1)!;
 		const b = play(run, 30, () => hands(), calm).at(-1)!;

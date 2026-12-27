@@ -1,16 +1,11 @@
-// The rider in Cyclone armour for "Model preview" and the check sheet (#3248, ./modelPreviews),
-// and what Rook's (./rookPreview) and Rand's (./randPreview) share with it.
-import type { PreviewFile, PreviewLoad } from './modelPreviews';
-import {
-	createArmouredRiderModel,
-	loadArmouredRider,
-	type ArmouredRiderModel
-} from './armouredRiderModel';
+// Cyclone armour made from a print, for "Model preview" and the check sheet: ./randPreview is
+// the one shown (#3392). The other two (#3248, #3249) are not: nobody but players (Decision 0023).
+import type { PreviewFile } from './modelPreviews';
+import type { ArmouredRiderModel } from './armouredRiderModel';
 import {
 	actsOf,
 	createRiderRig,
 	poseAt,
-	RIDER,
 	strike,
 	type RiderAct,
 	type RiderBuild
@@ -58,13 +53,3 @@ export const riderPreview = (
 	},
 	dispose
 });
-
-const load: PreviewLoad = async (scene) => {
-	const file = await loadArmouredRider(scene);
-	return riderPreview(
-		RIDER,
-		() => createArmouredRiderModel(scene, file),
-		() => file.dispose()
-	);
-};
-export default load;

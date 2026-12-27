@@ -2,6 +2,12 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
+import {
+	EXPERIMENTS,
+	experimentSearch,
+	experimentState,
+	loadExperiments
+} from '../../core/experiments';
 import entry from './modelPreview.experiment';
 import {
 	createModelPreview,
@@ -22,6 +28,22 @@ describe('Model preview (#3246)', () => {
 		expect(pickPreview('')).toBeNull();
 		expect(pickPreview('?preview=off')).toBeNull();
 		for (const p of PREVIEWS) expect(pickPreview(`?preview=${p.word}`)).toBe(p);
+	});
+
+	it('offers nobody who is not a player: an old link or pick of one is Off (#3392, Decision 0023)', () => {
+		for (const word of ['rider', 'rook']) {
+			expect(PREVIEWS.map((p) => p.word)).not.toContain(word);
+			expect(pickPreview(`?preview=${word}`)).toBeNull();
+			expect(experimentState(entry, `?preview=${word}`, {}).index).toBe(0);
+			const store = { getItem: () => JSON.stringify({ preview: word }), setItem: () => undefined };
+			const stored = loadExperiments(store);
+			expect(stored).toEqual({});
+			expect(experimentSearch('', stored)).toBe('');
+			expect(pickPreview(experimentSearch('', { preview: word }))).toBeNull();
+		}
+		expect(PREVIEWS.find((p) => p.word === 'rand')?.label).toBe('Blue Cyclone armour');
+		const read = EXPERIMENTS.flatMap((e) => [e.label, e.about, ...e.options.map((o) => o.label)]);
+		expect(read.filter((text) => /\b(rand|rook)\b/i.test(text))).toEqual([]);
 	});
 
 	it('reads the capture words, and falls back on nonsense', () => {

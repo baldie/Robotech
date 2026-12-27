@@ -14,6 +14,7 @@ import { hasFloors, type Interior } from '../../core/city/interior';
 import { fitLobbies } from '../../core/city/stream';
 import { localeOf } from '../../core/world/locale';
 import type { FootWorld } from '../../core/onfoot/world';
+import { clearedGlassOf } from './clearedGlass';
 import { buildInteriorSteps } from './interior';
 import { createInteriorSteps, warmInteriorShaders, type InteriorMeshes } from './interiorView';
 import type { CeilingLights } from '../../core/city/ceilingLights';
@@ -123,6 +124,7 @@ export function createInsideViews(
 			furnish: kind === 'full',
 			standing: () => standing,
 			street,
+			cleared: clearedGlassOf(world.layout),
 			...(wrecks ? { wrecked: () => world.interiors.isWrecked(id) } : {}),
 			...(lights
 				? {

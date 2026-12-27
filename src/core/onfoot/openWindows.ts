@@ -1,11 +1,11 @@
 /**
- * Broken windows as ways in (#2896, the Earth town): the pilot climbs through
- * one, and the hand blaster's round flies through it. A building's outer wall
- * is solid across its windows (core/city/interior: only doors are cut), so the
- * opening is cut here, from the panes the run holds broken (`Run.broken`).
+ * Broken windows as ways in (#2896, the Earth town; #3389, Macross City too):
+ * the pilot climbs through one, and the hand blaster's round flies through it.
+ * A building's outer wall is solid across its windows (core/city/interior: only
+ * doors are cut), so the opening is cut here, from the panes the run holds
+ * broken (`Run.broken`).
  *
- * Only where the rules hand over the panes (`RunRules.windows`): nowhere in
- * Macross City, whose walls stay as they were.
+ * Only where the rules hand over the panes (`RunRules.windows`).
  */
 import type { Pane } from '../city/glass';
 import type { Box } from '../collision/proxy';
@@ -54,6 +54,41 @@ export function paneIndex(all: readonly Pane[]): PaneIndex {
 				for (let cz = cell(z - r); cz <= cell(z + r); cz++)
 					for (const p of grid.get(`${cx},${cz}`) ?? [])
 						if (Math.hypot(p.x - x, p.z - z) <= reach + p.width / 2) out.push(p);
+			return out;
+		}
+	};
+}
+
+/**
+ * `paneIndex` over a whole city (#3389), whose panes are too many to find
+ * ahead: a building's are found the first time somebody is near its `lots`
+ * rect, and kept. `panesOf`: a building's panes, by its index there.
+ */
+export function lazyPaneIndex(
+	lots: readonly {
+		readonly x0: number;
+		readonly x1: number;
+		readonly z0: number;
+		readonly z1: number;
+	}[],
+	panesOf: (building: number) => readonly Pane[]
+): PaneIndex {
+	const made = new Map<number, PaneIndex>();
+	const of = (id: number): PaneIndex => {
+		let index = made.get(id);
+		if (!index) made.set(id, (index = paneIndex(panesOf(id))));
+		return index;
+	};
+	return {
+		get all() {
+			return lots.flatMap((_, id) => of(id).all);
+		},
+		near(x, z, reach) {
+			const out: Pane[] = [];
+			lots.forEach((l, id) => {
+				if (x > l.x0 - reach && x < l.x1 + reach && z > l.z0 - reach && z < l.z1 + reach)
+					out.push(...of(id).near(x, z, reach));
+			});
 			return out;
 		}
 	};

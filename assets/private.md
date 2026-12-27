@@ -265,7 +265,7 @@ slimmed-down `assets/source/rand-cyclone/rand.glb` is committed.
 
 To make the GLB again, as the other riders' with
 `tools/assets/blender/rand_cyclone.py` and `rand.glb` (several minutes; `draft`
-under two; `plum` paints the other colours), then
+under two), then
 `npx tsx tools/assets/bake-one-model.ts rand-cyclone`.
 
 ## The Alpha Fighter (#3251)

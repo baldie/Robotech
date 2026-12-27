@@ -7,7 +7,10 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
+import type { Pane } from '../../core/city/glass';
 import type { Building } from '../../core/city/layout';
+import { trianglesIn, type ClearedGlass } from './clearedGlass';
+import { IndexEditor } from './indexEditor';
 import { cityMaterial, hasGeometry, toMesh, toMeshSteps } from './index';
 import { buildInterior, LIGHT_VERTICES, WARM_STEP, type InteriorGeometry } from './interior';
 import { Geo, P } from './geometry';
@@ -172,6 +175,8 @@ export interface InteriorViewOptions {
 	readonly standing?: () => number | null;
 	/** Its ceiling lights as its harm leaves them (#626). Absent, all lit. */
 	readonly lights?: InteriorLights;
+	/** The windows with no glass left in them (#3389): their panes are not drawn. Absent, none ever. */
+	readonly cleared?: ClearedGlass;
 	/**
 	 * Its panes seen from the street too (#650): with Every building inside
 	 * (#629) the city leaves its windows clear, and the panes stand in for
@@ -292,6 +297,23 @@ export function* createInteriorSteps(
 	}
 }
 
+/** Takes the panes of building `id`'s windows that have lost all their glass (#3389) out of `mesh`, as `cleared` changes. */
+function clearing(mesh: Mesh, geo: Geo, cleared: ClearedGlass, id: number): () => void {
+	const editor = new IndexEditor(mesh, geo.indices);
+	let shown: readonly Pane[] = [];
+	let version = -1;
+	return () => {
+		if (cleared.version === version) return;
+		version = cleared.version;
+		const now = cleared.of(id);
+		if (now === shown || (!now.length && !shown.length)) return;
+		shown = now;
+		editor.restore();
+		for (const start of trianglesIn(geo.positions, geo.indices, now)) editor.write(start, 3);
+		editor.flush();
+	};
+}
+
 /** `createInteriorSteps`, noting in `made` what to let go of if it never finishes. */
 function* interiorSteps(
 	scene: Scene,
@@ -332,10 +354,17 @@ function* interiorSteps(
 		yield;
 	}
 	let panes: ShaderMaterial | null = null;
+	let clearNow: (() => void) | null = null;
 	if (hasGeometry(geometry.glass)) {
-		const glass = yield* toMeshSteps(geometry.glass, `Interior ${inside.id} glass`, scene);
+		const glass = yield* toMeshSteps(
+			geometry.glass,
+			`Interior ${inside.id} glass`,
+			scene,
+			!!options.cleared
+		);
 		glass.setEnabled(false);
 		made.push(glass);
+		if (options.cleared) clearNow = clearing(glass, geometry.glass, options.cleared, inside.id);
 		yield;
 		const pane = paneMaterial(scene, `Interior ${inside.id} glass`, look, !!options.street);
 		made.push(pane);
@@ -395,12 +424,14 @@ function* interiorSteps(
 		}
 	};
 	lightsNow();
+	clearNow?.();
 	// One building's inside never stops the game (#1380): a throw hides it, logged once.
 	const follow = scene.onBeforeRenderObservable.add(
 		guardFrame(
 			`Building ${inside.id}'s inside`,
 			() => {
 				lightsNow();
+				clearNow?.();
 				if (lights) material.setFloat('clock', (performance.now() / 1000) % 600);
 				const camera = scene.activeCamera;
 				if (!camera) return;

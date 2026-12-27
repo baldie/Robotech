@@ -1,4 +1,5 @@
-// Rand in his Cyclone armour for "Model preview" and the check sheet (#3250, ./modelPreviews).
+// The blue Cyclone armour for "Model preview" and the check sheet (#3250, #3392, ./modelPreviews):
+// shown as armour, never as Rand (Decision 0023).
 import { riderPreview } from './armouredRiderPreview';
 import { RAND } from './armouredRiderMoves';
 import type { PreviewLoad } from './modelPreviews';
