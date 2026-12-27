@@ -153,12 +153,14 @@ describe('the hint in armour (#2915)', () => {
 describe('at the wheel (#3294)', () => {
 	it('the hint names the button that drives, the brake and the steering, on each device', () => {
 		expect(driveHint('mouse')).toBe(
-			'Hold Shift accelerate · S brake, reverse · A/D steer · Mouse look'
+			'Hold Shift accelerate · S brake, reverse · A/D steer · Mouse look · F get out'
 		);
 		expect(driveHint('gamepad')).toBe(
-			'Hold A accelerate · Left stick back brake, reverse · sideways steer · Right stick look'
+			'Hold A accelerate · Left stick back brake, reverse · sideways steer · Right stick look · B get out'
 		);
-		expect(driveHint('touch')).toBe('Hold Accelerate · left thumb steers, down brakes');
+		expect(driveHint('touch')).toBe(
+			'Hold Accelerate · left thumb steers, down brakes · Get out button'
+		);
 		expect(driveHint('mouse', false)).toMatch(/^W accelerate · Shift floor it/);
 	});
 
