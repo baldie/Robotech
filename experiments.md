@@ -50,7 +50,9 @@
 | The Invid Scouts' thinking (all of a wave plan on one tick) costs frame time | 0 | closed in Node: 12 Scouts, whole step p99 `1.1 ms`, max `2.2 ms` | E28 |
 | The Earth town (#2889 to #2897) breaks the frame budget | 0 | closed on cloud counts: 96-130 draws a frame walking on the phone profile, against 306 for a city walk; no real device measured | E25 |
 | A join makes the city's views (depots, shops, hangar, beacon, marks, window dolls) only once the player is in the world, about 3 s behind the black card (#3221) → ask for them as the join builds its city | 2 | kept (PR #3225, #3221): in the world behind the card `3.36 -> 1.46 s`, longest frame in flight `76 -> 28 ms` | E29 |
-| The Perf trend job overruns its 40 min limit because slow runners take 4.1 s a frame, not a hang (#3260) → fly the same 30 s in 300 frames | 1 | merged (PR #3262), waits on a slow runner recording | E30 |
+| The Perf trend job overruns its 40 min limit because slow runners take 4.1 s a frame, not a hang (#3260) → fly the same 30 s in 300 frames | 1 | kept (PR #3262, #3260): slow runners record in 26 min | E30 |
+| The Invid gaze light waits hidden at unit scale, so the card builds its shader without `NONUNIFORMSCALING` and the right one is built when it first shows, 4 s into Earth's opening (#3283) → give it its uneven scale at creation | 1 | passes its rule, PR open: frame `21.0 -> 5.6 ms`, shaders in play `1 -> 0` | E31 |
+| Folding the Cyclone into armour (#2915) hitches on first use | 0 | closed on cloud: 0 shaders linked, longest frame 21 to 26 ms and the same size as before the fold | E31 |
 
 ## Experiments
 
@@ -809,3 +811,28 @@
 ### E30 update — merged, one check left
 
 PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runner (about 4 s a frame) records a route 2 line on main; not seen yet.
+
+### E30 update — kept
+
+- Slow runners now record route 2: `574d6ebc` at a mean 4.6 s a frame in 26.4 min, `4695efb6` at 4.7 s, `371100ba` at 4.7 s, `f714dddb` at 4.8 s. All 329 draws, 188 meshes.
+
+### Trend note, 2026-12-27
+
+- Reviewed through `f714dddb`. `371100ba` flags `p95Ms` (8.0 s): the slow runner group (E16). Its p95/p50 is 1.86, against 1.87 to 1.91 on its neighbours, and draws are flat. Not re-run at its SHA and parent; suspect not reproduced.
+
+### E31 — The Invid's gaze light builds its shader when it first shows
+
+- **Status:** passes its rule; kept once its PR merges
+- **Commit:** before `2b0ae6ba`, after branch `issue-3283` · **Ticket:** #3283
+- **Device / profile:** cloud headless Chromium, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped, `biomecard=on`
+- **Scenario:** `BIOME=earth PLAN='land:130' harness/streetRun.ts <dist> <out> phone '&biomecard=on&at=opening'`, 3 loads each, alternating
+- **Prior attempts:** never tried for scale. Same class as E19, E22, E23.
+- **Cause:** the light is hidden at scale 1 while the card's precompile runs, then stretched unevenly to show. Babylon adds `NONUNIFORMSCALING` for that, a different shader. Read from the linked program's defines.
+- **Rule, set in #3283 after 3 baseline loads and before the fix was measured:** shaders after ready 1 -> 0; that frame's median at least 40% lower; card wait at most 5% longer; same look.
+- **Before / after:** shaders after ready `1/1/1 -> 0/0/0`; that frame `19.5/23.8/21.0 -> 5.8/5.6/5.5 ms` (median -73%); longest frame of the landing `19.5/23.8/21.0 -> 13.4/13.6/13.1 ms`; card wait `4862/4936/4772 -> 4932/4887/4775 ms` (+0.5%); draws there 30 both.
+- **Visual evidence:** `earth-opening-eye`, 3-frame strip, byte-identical.
+- **Not measured:** any real device.
+- **Priced on the way, one load each, same profile:** Cyclone ride, fold, run, fire and missiles: 0 shaders linked in play. Draws rose 98 to 137 before the fold, as the town came into view, and to 156 firing missiles; median 8 to 10 ms. The opening's landing and yard draw 20 to 33 a frame, median 5 to 6 ms.
+- **Not covered:** the opening's engine start and the Scouts' turn. The scripted keys never started the engine (a press skips nothing in the first 600 ms, and my timing after that was off).
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge; drive the engine start and the turn; check other hidden meshes that are stretched only when shown.
