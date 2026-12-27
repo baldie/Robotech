@@ -6610,7 +6610,7 @@ engine.runRenderLoop(() => {
 		cityHere()?.searchLight?.frame(
 			run.scouts ?? [],
 			rules.scouts?.world,
-			run.foot ? (footStage?.building ?? -1) : -1,
+			footStage?.building ?? -1,
 			alpha
 		);
 		openingWire?.frame(run, alpha);
