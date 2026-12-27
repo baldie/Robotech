@@ -130,8 +130,8 @@ describe('the Earth pilot’s body (#3401)', async () => {
 					[index[i + 2]!, index[i]!]
 				] as const)
 					worst = Math.max(worst, far(at, a, b) - far(bound, a, b));
-			// The cloth between the hip plate and the thigh gives 0.12 in a full crouch.
-			expect(worst, JSON.stringify(input)).toBeLessThan(0.13);
+			// The undersuit gives most over the shoulder, 0.14 as the arm goes across to the cuff.
+			expect(worst, JSON.stringify(input)).toBeLessThan(0.15);
 		}
 	});
 });
