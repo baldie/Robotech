@@ -117,6 +117,8 @@ import { isLantern, pickLanterns } from '../../core/city/lanterns';
 import { createLanternView, type LanternView } from './lanternView';
 import { createCarHopView, type CarHopView } from './carHopView';
 import { pickCarHop } from '../../core/city/carHop';
+import { createDustView, type DustView } from './dustView';
+import { pickDustTrails } from '../../core/smoke/dustTrails';
 import { pickShelves } from '../../core/onfoot/shelfGoods';
 import { createShelfGoodsView, type ShelfGoodsView } from './shelfGoodsView';
 import { prefersReducedMotion } from '../motes';
@@ -340,6 +342,11 @@ export interface CityBiome {
 	 * parked cars near it hop on their springs. Null with `?carhop=off`.
 	 */
 	readonly carHop: CarHopView | null;
+	/**
+	 * Dust trails (#3238, Experimental `?dusttrails=on`, off by default): the tails
+	 * behind the Cyclone and the Invid on Earth's sand. Null when off, and in Macross City.
+	 */
+	readonly dust: DustView | null;
 	/**
 	 * Shelves that shake (#1061, standard since #1305): the shop units'
 	 * stocked shelves, whose goods every shake knocks off. Null with
@@ -757,6 +764,8 @@ export function loadCityBiome(
 			: null;
 	// The Cyclone's model (#2910), behind the biome card.
 	if (drive?.ready) props.holdSettle?.(drive.ready);
+	const dust =
+		!aboard && pickDustTrails(search) ? createDustView(scene, layout, look, { lowPower }) : null;
 	const garages = createGarageView(scene, layout.garages ?? [], look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
 	if (trucks) props.holdSettle?.(trucks.ready);
@@ -801,6 +810,7 @@ export function loadCityBiome(
 			...(carFires?.meshes ?? []),
 			// The driven car's tailpipe (#1334).
 			...(drive?.meshes ?? []),
+			...(dust?.meshes ?? []),
 			...(garages?.meshes ?? []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
@@ -899,6 +909,7 @@ export function loadCityBiome(
 		ceilingLights,
 		lanterns,
 		carHop,
+		dust,
 		shelfGoods,
 		// Where each run's supplies lie and the spare's bays (#835 slice 5, core/city/simSupplies):
 		// asked of the sim side, as a server's rules ask it.

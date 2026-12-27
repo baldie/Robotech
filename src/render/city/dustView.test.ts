@@ -1,0 +1,68 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import { Scene } from '@babylonjs/core/scene';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { createArmour, type Drive } from '../../core/drive';
+import type { Scout } from '../../core/earth/scout';
+import { townLayout } from '../../core/earth/town';
+import { createDustView } from './dustView';
+import { CITY_LOOK } from './looks';
+
+let engine: NullEngine;
+let scene: Scene;
+const TOWN = townLayout(5);
+beforeEach(() => {
+	engine = new NullEngine();
+	scene = new Scene(engine);
+	new FreeCamera('eye', new Vector3(-400, 3, -40), scene);
+});
+afterEach(() => engine.dispose());
+
+const EYE = { x: -400, y: 3, z: -40 };
+/** Ridden along the sand west of the town for a couple of seconds: the puffs drawn at the end. */
+function ridden(over: Partial<Drive>, scouts: readonly Scout[] = []) {
+	const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: true });
+	const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 40, ...over } as Drive;
+	for (let ms = 0; ms <= 2000; ms += 20) {
+		const rider = { position: { x: -400, y: 0, z: (40 * ms) / 1000 }, facing: 0 };
+		view.frame(drive, rider, scouts, 1, ms, EYE);
+	}
+	return view;
+}
+
+it('is one mesh, drawn only while there is dust, and none after a new run', () => {
+	const view = ridden({});
+	const [mesh] = view.meshes;
+	expect(scene.meshes).toEqual([mesh]);
+	expect(mesh!.isVisible).toBe(true);
+	expect(mesh!.thinInstanceCount).toBeGreaterThan(5);
+	view.reset();
+	expect(mesh!.isVisible).toBe(false);
+	view.frame(null, null, [], 1, 2020, EYE);
+	expect(mesh!.isVisible).toBe(false);
+});
+
+it('raises none from a car, a Cyclone in the air, a dead one or one in armour (#3238)', () => {
+	const kinds: Partial<Drive>[] = [
+		{ cls: 'car' },
+		{ air: true },
+		{ dead: true },
+		{ armour: { ...createArmour(), k: 1, up: true } }
+	];
+	for (const over of kinds) expect(ridden(over).meshes[0]!.isVisible).toBe(false);
+});
+
+it('raises it behind an Invid on the move, and none once it is down', () => {
+	const at = { x: -400, y: 0, z: 0 };
+	const invid = (left: number) =>
+		({
+			id: 1,
+			position: at,
+			before: { position: at, heading: 0 },
+			speed: 17,
+			health: { left }
+		}) as unknown as Scout;
+	expect(ridden({ cls: 'car' }, [invid(3)]).meshes[0]!.isVisible).toBe(true);
+	expect(ridden({ cls: 'car' }, [invid(0)]).meshes[0]!.isVisible).toBe(false);
+});
