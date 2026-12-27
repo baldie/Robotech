@@ -8,6 +8,7 @@ export default toggle({
 	param: 'dusttrails',
 	on: 'on',
 	label: 'Dust trails',
-	about: 'On Earth, a fast Cyclone drags a widening tail of dust over the sand, and so do the Invid',
+	about:
+		'On Earth, a fast Cyclone drags a widening tail of dust over the sand, and so do the Invid',
 	issue: 3238
 });

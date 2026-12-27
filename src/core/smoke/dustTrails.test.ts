@@ -29,10 +29,9 @@ function ride(
 ) {
 	const trails = createDustTrails(land, { lowPower, rnd: seeded(7) });
 	const steps = Math.round(seconds / DT);
-	let sources: DustSource[] = [];
 	let most = 0;
 	for (let k = 1; k <= steps; k++) {
-		sources = Array.from({ length: n }, (_, i) => ({
+		const sources: DustSource[] = Array.from({ length: n }, (_, i) => ({
 			id: i,
 			at: { x: x + i * 9, y: 0, z: speed * k * DT },
 			speed,
