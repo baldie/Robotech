@@ -78,6 +78,7 @@ import {
 	FILM_CLIP_NAMES,
 	FILM_FADE_IN_S,
 	FILM_FADE_OUT_S,
+	FOLD_UNTIL_S,
 	FILM_USES,
 	HEARD_NEAR,
 	NEW_SFX,
@@ -179,6 +180,8 @@ export interface FilmControls {
 	alarm(): void;
 	/** A transform press: Guardian or Battloid, either way (core/audio/film formChanged). */
 	transform(): void;
+	/** The Cyclone's parts moving (#3298), `ms` of its change's `of` to go: the transform's sound, over as they stop. */
+	fold(ms: number, of: number): void;
 	/** Back to Fighter from Guardian or Battloid (#728, core/audio/film tookOff): the takeoff. */
 	takeoff(): void;
 	/** The pilot gets out of the Veritech (#728). */
@@ -325,6 +328,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let own: AudioNode | null = null;
 	let near: AudioNode | null = null;
 	let burner = BURNER_IDLE;
+	/** The Cyclone's change sounding (#3298): one at a time, for it turns round part way. */
+	let folding: Voice | null = null;
 	let ignition: Voice | null = null;
 	let battle = BATTLE_IDLE;
 	/**
@@ -504,6 +509,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			panner?.disconnect();
 			live.delete(voice);
 			if (ignition === voice) ignition = null;
+			if (folding === voice) folding = null;
 			gunVoices.delete(voice);
 			foeVoices.delete(voice);
 		};
@@ -576,6 +582,15 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		},
 		transform() {
 			playUse('transform');
+		},
+		fold(ms, of) {
+			if (folding) fade(folding, FILM_FADE_OUT_S);
+			const [clip] = set.uses.transform.clips;
+			if (!clip) return;
+			const [from, to] = [clipStart(clip), Math.min(clipEnd(clip), FOLD_UNTIL_S)];
+			const rate = ((to - from) * 1000) / of;
+			const duration = ((to - from) * ms) / of;
+			folding = playUse('transform', { clip, rate, offset: to - duration, duration });
 		},
 		takeoff() {
 			playUse('takeoff');

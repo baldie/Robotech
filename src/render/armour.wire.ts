@@ -20,7 +20,8 @@ export const ARMOUR_FELT = {
 } as const;
 
 export interface ArmourWireDeps {
-	readonly change: () => void;
+	/** Its parts moving, for this many ms (#3298). */
+	readonly change: (ms: number) => void;
 	readonly footfall: (strength: number) => void;
 	readonly launch: () => void;
 	/** One bursting, `struck` on an Invid or on the street. */
@@ -32,7 +33,7 @@ export interface ArmourWireDeps {
 
 export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): void {
 	if (!event) return;
-	if (event.change) to.change();
+	if (event.moves) to.change(event.moves);
 	if (event.footfall) to.footfall(ARMOUR_FELT.step);
 	if (event.hurt) to.blow(ARMOUR_FELT.blow);
 	if (event.shot || event.cue)

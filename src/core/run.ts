@@ -506,7 +506,7 @@ import type {
 	StreetProp
 } from './drive';
 import { fuseDelayed, type CarFire } from './drive/fuse';
-import type { ArmourEvent } from './drive/armourStep';
+import type { Aloft, ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
 import {
@@ -1276,6 +1276,11 @@ export interface Run {
 	 * health. The pilot (`foot`) sits in it. Absent or null: not driving.
 	 */
 	readonly drive?: Drive | null;
+	/**
+	 * Missiles its armour sent that were in the air as its rider got off a
+	 * Cyclone (#3298): they fly on without it. Absent: none.
+	 */
+	readonly aloft?: Aloft;
 	/** The cars the player has moved this run (#810), where each was left. Absent: none. */
 	readonly cars?: readonly MovedCar[];
 	/** Cars a Battloid hurled (#2356, guardian/carry), in the air. Absent: none. */
@@ -2516,7 +2521,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			? unarmed(input)
 			: input;
 	// The Cyclone's own guns, in armour (#2915).
-	const suited = rules.drive?.code.armourFires(crossed, armed, rules) ?? crossed;
+	const suited = rules.drive?.code.armourFires(was, crossed, armed, rules) ?? crossed;
 	const fought = scavenge(
 		backblast(
 			reckon(
@@ -8839,7 +8844,7 @@ export function sharedCars(run: Run, rules: RunRules, cars: readonly MovedCar[])
 		const world = kit.code.carsWorld(rules.foot.world, kit.cars, next.cars, d.id);
 		const beside = kit.code.leaveCar(d, kit.cars[d.id]!, world, rules.foot.tuning);
 		const foot = beside ?? { ...pilot, vx: 0, vz: 0 };
-		next = { ...next, drive: null, foot, footBefore: foot };
+		next = kit.code.leftAloft(run, { ...next, drive: null, foot, footBefore: foot });
 	}
 	if (next.mode?.carry && theirs.has(next.mode.carry.car))
 		next = { ...next, mode: uncarried(next.mode) };
