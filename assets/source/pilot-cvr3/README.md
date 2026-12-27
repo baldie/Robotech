@@ -4,7 +4,8 @@ The rider in CVR-3 armour that came with David's Cyclone (danyelon, CC BY 4.0,
 `license.txt`), made to walk. Nobody in particular: no head inside the helmet,
 the visor dark, the maker's blue markings painted over.
 
-`pilot.glb` is what the asset pipeline reads. `tools/pilot/cvr3.ts` makes it
+The game draws `../earth-pilot` in its place since #3401; this is kept to go back to.
+`tools/pilot/cvr3.ts` makes `pilot.glb`
 from `assets/source/cyclone-rider/rider.glb` (#3068):
 
     npx tsx tools/pilot/cvr3.ts

@@ -1,0 +1,16 @@
+Model Information:
+* title:	Scott Bernard (scotte-bernard-robotech, "SCOTT VERSIÓN 01")
+* source:	Cults, https://cults3d.com (the maker's page is not known)
+* author:	EricBlend
+
+Model License:
+* license type:	CC-BY, "the usual cc with attribution" as David, who downloaded it, reports it. The download has no licence text, and the exact version has not been checked.
+* requirements:	Author must be credited.
+
+This is a modified version (#3401): turned from a 3D-printing file into a game model for
+Robocross: City Adrift, one half mirrored, slimmed down, recoloured, taken apart at the
+helmet and knees, given a skeleton and refitted to it by
+tools/assets/blender/earth_pilot.py and tools/pilot/suit.ts in this repository.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Scott Bernard" by EricBlend, from Cults (https://cults3d.com), licensed under CC-BY (version not checked)

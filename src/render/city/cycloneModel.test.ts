@@ -229,6 +229,33 @@ describe('the Cyclone, drawn (#3068)', () => {
 			}
 		});
 
+		it('glides with its soles just off the road, legs still, never stepping (#3393)', () => {
+			model.stand(STANDING);
+			const whole = bones();
+			const head = at('head').y;
+			for (const [ahead, right] of [
+				[16, 0],
+				[-16, 0],
+				[0, 16]
+			] as const) {
+				const more = { ahead, right, hover: 1, pace: 3.3, sprint: 16 };
+				const lean = leanOf(ahead, right, 10, 16);
+				walk(0, { ...more, lean });
+				const { lo } = box(model.meshes);
+				expect(lo.y).toBeGreaterThan(0.05);
+				expect(lo.y).toBeLessThan(0.2);
+				const were = ['foot_L', 'foot_R', 'head', 'hand_L'].map(at);
+				expect(were[2]!.y).toBeLessThan(head + 0.13);
+				for (let i = 1; i < 16; i++) {
+					walk(i / 8, { ...more, lean });
+					['foot_L', 'foot_R', 'head', 'hand_L'].forEach((n, k) =>
+						expect(Vector3.Distance(at(n), were[k]!), n).toBeLessThan(1e-3)
+					);
+				}
+				bones().forEach((b, k) => expect(b).toBeCloseTo(whole[k]!, 3));
+			}
+		});
+
 		it('leaves a planted foot where it is as the ground goes by', () => {
 			const [pace, steps] = [1.9, 200];
 			for (const side of ['L', 'R']) {

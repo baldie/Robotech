@@ -73,7 +73,7 @@ describe("the suit's radar button pose (#1158), on David's TRELLIS pilot", () =>
 	});
 
 	it('brings the CVR-3 pilot’s fist to its cuff too (#2911), whose armour has no button', () => {
-		const { button, face, fist } = contact({ ...STILL, press: 1 }, 'pilot-cvr3');
+		const { button, face, fist } = contact({ ...STILL, press: 1 }, 'earth-pilot');
 		const off = add(button, { x: face.x * 0.02, y: face.y * 0.02, z: face.z * 0.02 });
 		expect(dist(fist, off)).toBeLessThan(0.05);
 	});

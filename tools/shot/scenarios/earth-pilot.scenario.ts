@@ -29,6 +29,11 @@ export default {
 		],
 		frame: 56
 	}),
+	'earth-pilot-stairs': pilot("half way up a house's stairs (#3401)", 'pilot,2.8,~12,-8,1.1', {
+		query: `${EARTH}&scout=off&shotpilot=73.6:0.3:16.2:0`,
+		steps: [{ frame: 10, down: ['KeyW'] }],
+		frame: 55
+	}),
 	'earth-pilot-phone': {
 		about: "The Earth pilot's CVR-3 armour (#2911) on a phone, as the game draws it",
 		query: EARTH,

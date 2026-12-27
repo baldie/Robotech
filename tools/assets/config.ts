@@ -490,17 +490,19 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
-		// The pilot on Earth (#2911): the Cyclone's rider in CVR-3 armour, fitted
-		// by tools/pilot/cvr3.ts to the on-foot pilot's 23 joints. Bound with its
-		// arms half out, so its longest side is its height, kept as made.
-		id: 'pilot-cvr3',
-		source: 'assets/source/pilot-cvr3/pilot.glb',
-		realWorldLength: 1.793,
+		// The pilot on Earth (#3401): EricBlend's print of the CVR-3 suit, 392,752
+		// triangles, painted and cut down by tools/assets/blender/earth_pilot.py and
+		// fitted by tools/pilot/suit.ts to the on-foot pilot's 23 joints. Bound with
+		// its arms down, so its longest side is its height, kept as made. The cap is
+		// David's word, not to skimp, and Mach's estimate of what Earth has room for.
+		id: 'earth-pilot',
+		source: 'assets/source/earth-pilot/pilot.glb',
+		realWorldLength: 1.745,
 		longestAxis: 'y',
 		variants: {
 			slice: {
 				targetTriangles: null,
-				maxTriangles: 12_000,
+				maxTriangles: 30_000,
 				// Standing on its soles, as the source is.
 				pivot: 'base',
 				maxTextureSize: 1024,
@@ -508,6 +510,8 @@ export const MODELS: ModelConfig[] = [
 				join: false,
 				bakePose: false,
 				compress: 'draco',
+				// Half a millimetre on a body this size, and 21 KB the pair.
+				positionBits: 12,
 				textureCompress: 'webp'
 			}
 		}
@@ -528,15 +532,16 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
-		// Its rider, on its own skeleton (#3068): on foot by its rest pose, in the
-		// saddle and the armour by its own `Change`. No head inside the helmet.
-		id: 'cyclone-rider',
-		source: 'assets/source/cyclone-rider/rider.glb',
+		// Its rider (#3401): the same body as the pilot on foot, fitted by
+		// tools/pilot/suit.ts to the 22 joints and the clip `Change` that came with the
+		// Cyclone (assets/source/cyclone-rider, #3068), in the saddle and the armour.
+		id: 'earth-rider',
+		source: 'assets/source/earth-rider/rider.glb',
 		// On its soles, to the top of the helmet: the size that fits the bike.
-		realWorldLength: 1.947,
+		realWorldLength: 1.9,
 		longestAxis: 'y',
 		variants: {
-			slice: CYCLONE_SETTINGS(12_000)
+			slice: { ...CYCLONE_SETTINGS(30_000), maxTextureSize: 1024, positionBits: 12 }
 		}
 	},
 	{

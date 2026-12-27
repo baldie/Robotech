@@ -38,6 +38,35 @@ describe("the pilot's meshes (#421)", () => {
 		expect(new Set(PILOT_SLOTS).size).toBe(3);
 	});
 
+	it('are inked at every crease, unless their picture has its lines drawn on (#3401)', () => {
+		const least = (p: PilotPrimitive) => Math.min(...pilotParts([p])[0]!.bary);
+		expect(least(tri('Suit', [1, 1, 1], 0))).toBe(0);
+		const normals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
+		expect(least({ ...tri('Suit', [1, 1, 1], 0), normals, drawn: true })).toBeGreaterThanOrEqual(1);
+	});
+
+	it('keep the corners a drawn one shares: only ink needs each triangle its own (#3401)', () => {
+		const quad: PilotPrimitive = {
+			material: 'Suit',
+			color: [1, 1, 1],
+			positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0],
+			normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+			uvs: [0, 0, 1, 0, 0, 1, 1, 1],
+			indices: [0, 1, 2, 2, 1, 3],
+			joints: [1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0],
+			weights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+			drawn: true
+		};
+		// Two of them: the second's corners come after the first's.
+		const [part] = pilotParts([quad, quad]);
+		expect(part!.positions.length).toBe(8 * 3);
+		expect([...part!.indices]).toEqual([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]);
+		expect([...part!.joints.subarray(12, 16)]).toEqual([4, 0, 0, 0]);
+		expect([...part!.uvs.subarray(6, 8)]).toEqual([1, 1]);
+		expect([...part!.normals.subarray(0, 3)]).toEqual([0, 0, 1]);
+		expect(pilotParts([{ ...quad, drawn: false }])[0]!.positions.length).toBe(6 * 3);
+	});
+
 	it('fold the model into one mesh a slot, colours on the body’s vertices and in the others’ tint', () => {
 		const parts = pilotParts([
 			tri('suit_white', [0.9, 0.9, 0.9], 1),

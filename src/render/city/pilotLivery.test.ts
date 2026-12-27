@@ -67,32 +67,34 @@ describe("the shipped pilot's atlas (#1578)", () => {
 	});
 });
 
-describe("the CVR-3 pilot's atlas (#2911)", () => {
-	it('is red where core names the helmet shell, with none of the maker’s blue left', async () => {
-		const { data, info } = await sharp(glbImage('public/assets/pilot-cvr3/slice/pilot.glb'))
-			.raw()
-			.toBuffer({ resolveWithObject: true });
-		const { width, height, channels } = info;
-		let shell = 0;
-		let dark = 0;
-		let blue = 0;
-		for (let y = 0; y < height; y++)
-			for (let x = 0; x < width; x++) {
-				const i = (y * width + x) * channels;
-				const rgb = [data[i]! / 255, data[i + 1]! / 255, data[i + 2]! / 255] as const;
-				const [u, v] = [(x + 0.5) / width, (y + 0.5) / height];
-				const helmet = u > u0of && u < u1of && v > v0of && v < v1of;
-				if (onStripe(u, v, rgb, CVR3_SHELL)) shell++;
-				// The visor, painted near-black (#3068): no face behind it.
-				if (helmet && Math.max(...rgb) < 0.1) dark++;
-				// The bright blue the download's named rider came in, on the helmet and the knees.
-				if (rgb[2] > 0.5 && rgb[2] - rgb[0] > 0.25) blue++;
-			}
-		const region =
-			(CVR3_SHELL.u1 - CVR3_SHELL.u0) * (CVR3_SHELL.v1 - CVR3_SHELL.v0) * width * height;
-		expect(shell).toBeGreaterThan(region * 0.15);
-		expect(shell).toBeLessThan(region * 0.6);
-		expect(dark).toBeGreaterThan(region * 0.1);
-		expect(blue).toBeLessThan(width * height * 0.001);
+describe("the Earth pilot's sheet (#2911, #3401)", () => {
+	it('is red where core names the helmet shell and nowhere else, on foot and on the bike', async () => {
+		for (const file of ['earth-pilot/slice/pilot.glb', 'earth-rider/slice/rider.glb']) {
+			const { data, info } = await sharp(glbImage(`public/assets/${file}`))
+				.raw()
+				.toBuffer({ resolveWithObject: true });
+			const { width, height, channels } = info;
+			let shell = 0;
+			let dark = 0;
+			let astray = 0;
+			for (let y = 0; y < height; y++)
+				for (let x = 0; x < width; x++) {
+					const i = (y * width + x) * channels;
+					const rgb = [data[i]! / 255, data[i + 1]! / 255, data[i + 2]! / 255] as const;
+					const [u, v] = [(x + 0.5) / width, (y + 0.5) / height];
+					const helmet = u > u0of && u < u1of && v > v0of && v < v1of;
+					if (onStripe(u, v, rgb, CVR3_SHELL)) shell++;
+					// The visor, near-black (#3068): no face behind it.
+					if (helmet && Math.max(...rgb) < 0.2) dark++;
+					// The shell's bright red; the undersuit's is a dark one.
+					if (!helmet && rgb[0] > 0.7 && rgb[1] < 0.3) astray++;
+				}
+			const region =
+				(CVR3_SHELL.u1 - CVR3_SHELL.u0) * (CVR3_SHELL.v1 - CVR3_SHELL.v0) * width * height;
+			expect(shell, file).toBeGreaterThan(region * 0.1);
+			expect(shell, file).toBeLessThan(region * 0.7);
+			expect(dark, file).toBeGreaterThan(region * 0.1);
+			expect(astray, file).toBeLessThan(width * height * 0.001);
+		}
 	});
 });
