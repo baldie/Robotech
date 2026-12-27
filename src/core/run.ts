@@ -1681,6 +1681,8 @@ export interface RunStep {
 		readonly shot?: BlasterShot;
 		readonly ping?: { readonly at: Vec3; readonly reach: number };
 		readonly cue?: 'overheat' | 'dry';
+		/** The shot is the Cyclone's saddle gun's (#3270), which clears debris and hurts nothing. Absent: the hand's. */
+		readonly saddle?: true;
 	};
 	/** What the Cyclone's armour did this step (#2915, drive/armourStep). Absent: nothing. */
 	readonly armour?: ArmourEvent;
@@ -2807,7 +2809,8 @@ export function movedStruck(step: RunStep, rules: RunRules): RunStep {
 		bursts.push({ at, reach: fire.burstReach, damage: fire.burstDamage });
 	const booked = aimedAtMoved(run, kit, rounds, bursts);
 	// The pilot's own stray bolt (#2902): a parked Cyclone feels it, where a car's steel does not.
-	const bolt = step.blaster?.shot;
+	// Never the saddle gun's (#3278).
+	const bolt = step.blaster?.saddle ? undefined : step.blaster?.shot;
 	if (bolt?.lands === 'world')
 		booked.push(
 			...aimedAtMoved(run, kit, [{ ...bolt, damage: fire.foeRound }], []).filter(

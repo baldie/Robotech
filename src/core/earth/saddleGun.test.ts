@@ -213,6 +213,49 @@ describe('the saddle gun (#3270)', () => {
 		}
 	});
 
+	describe('at a parked Cyclone (#3278)', () => {
+		const spare = rules.drive!.cars.filter((c) => c.cls === 'cyclone')[1]!;
+		const { health } = rules.drive!.tuning.classes.cyclone;
+		/** Another Cyclone, standing side on 8 m ahead of the one ridden, in the open. */
+		function facing(): Run {
+			const run = before(lying()[0]!, 25, 0, Math.PI);
+			const { x, z, heading } = run.drive!;
+			const at = { x: x + Math.sin(heading) * 8, y: 0, z: z + Math.cos(heading) * 8 };
+			const record = { ...at, id: spare.id, heading: heading + Math.PI / 2, health, dead: false };
+			return { ...run, cars: [...run.cars!.filter((c) => c.id !== spare.id), record] };
+		}
+		const parked = (run: Run) => run.cars!.find((c) => c.id === spare.id)!;
+
+		it('leaves its health as it was, however many land on it', () => {
+			const run = facing();
+			const steps = [1, 2, 3, 4].reduce<RunStep[]>(
+				(all) => [...all, ...press(all.at(-1)?.run ?? run)],
+				[]
+			);
+			const shots = steps.flatMap((s) => s.blaster?.shot ?? []);
+			expect(shots).toHaveLength(4);
+			// They do meet it: no pass for want of a hit.
+			for (const { lands, to } of shots) {
+				expect(lands).toBe('world');
+				expect(Math.hypot(to.x - parked(run).x, to.z - parked(run).z)).toBeLessThan(1);
+			}
+			expect(parked(last(steps)).health).toBe(health);
+			expect(parked(last(steps))).toEqual(parked(run));
+			expect(last(steps).carStrikes ?? []).toEqual([]);
+		});
+
+		it('is not the hand blaster: from the same spot on foot, a shot hurts it', () => {
+			const run = facing();
+			const { x, z, heading } = run.drive!;
+			const off = placePilot({ ...run, drive: null }, rules, { x, y: 0, z }, heading);
+			// Aimed down at it, as a player would.
+			const down = hands({ foot: () => ({ ...onFoot.STAND_STILL, tilt: -0.003 }) });
+			const steps = press(last(play(off, 30, down)));
+			expect(steps[0]!.blaster?.shot).toMatchObject({ lands: 'world' });
+			expect(parked(last(steps)).health).toBe(health - 1);
+		});
+	});
+
 	it('is gone, barricades and all, with ?saddlegun=off', () => {
 		const run = before(lying()[0]!, 25, 0, 0, bare.rules);
 		expect(stepRun(run, SHOOT, bare.rules).blaster).toBeUndefined();

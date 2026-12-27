@@ -623,6 +623,20 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Alpha Fighter (#3251): Nico_3D's three prints of about 88,000 triangles each,
+		// which are one aircraft with three heads, slimmed, painted red, blue and green and
+		// stood on landing legs by tools/assets/blender/alpha_fighter.py. The body, each head
+		// and the engines' light are a mesh each, a sheet for each paint. Its origin is the
+		// ground under its middle, so its pivot stays.
+		id: 'alpha-fighter',
+		source: 'assets/source/alpha-fighter/alpha.glb',
+		realWorldLength: 10.25,
+		longestAxis: 'z',
+		variants: {
+			picked: CYCLONE_SETTINGS(18_500)
+		}
+	},
+	{
 		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
 		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
 		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:
