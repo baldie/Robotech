@@ -12,7 +12,9 @@ export const LOW_POWER_QUERY = '(pointer: coarse)';
 
 function matches(query: string): boolean {
 	try {
-		return globalThis.matchMedia?.(query).matches ?? false;
+		// Its type spelt out: the tools' typecheck, which reads this through the model previews, has no DOM.
+		const page = globalThis as { matchMedia?: (query: string) => { readonly matches: boolean } };
+		return page.matchMedia?.(query).matches ?? false;
 	} catch {
 		return false;
 	}

@@ -84,7 +84,8 @@
  * The dust trails (#3238) are only ever drawn on Earth, and the evacuation's
  * smoke only ever aboard the SDF-1 (an Earth town has none, core/earth/town):
  * no frame holds both. A share says so with `only`, and the slice holds the
- * larger of the two places, not their sum, so the dust took nothing.
+ * larger of the two places, not their sum, so the dust took nothing. Nor did the Invid's
+ * discs (#3296), which are Earth's alone too: with them low power's Earth is full.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -219,7 +220,12 @@ export const FX_SHARES = {
 	 * puffs (54 on low power): core/smoke/dustTrails DUST_TRAILS. In the evacuation
 	 * smoke's place, which Earth never has.
 	 */
-	dustTrails: { desktop: 264, lowPower: 108, issue: 3238, what: 'Dust trails', only: 'earth' }
+	dustTrails: { desktop: 264, lowPower: 108, issue: 3238, what: 'Dust trails', only: 'earth' },
+	/**
+	 * The balls at armed Invid's barrels and the discs they fire, 96 quads (26 on low
+	 * power): core/earth/invidDiscs DISC_POOL. In the evacuation smoke's place too.
+	 */
+	invidDiscs: { desktop: 192, lowPower: 52, issue: 3296, what: 'Invid discs', only: 'earth' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
