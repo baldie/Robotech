@@ -6646,6 +6646,8 @@ engine.runRenderLoop(() => {
 	// ...and whichever new model "Model preview" has there (#3246, Experimental).
 	cityHere()?.modelPreview?.frame(fxClock);
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
+	// ...and the birds on its roofs (#3239, Experimental).
+	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
 	// ...and its trucks (#2903), their tailgates heard the same way, near by.
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
 	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;

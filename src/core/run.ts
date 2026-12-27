@@ -2186,6 +2186,8 @@ export function createRun(
 		...(rules.trucks ? { trucks: rules.trucks.code.shutTrucks(rules.trucks.at.length) } : {}),
 		// ...and every Flower of Life ripe (#3227).
 		...(rules.flowers ? { flowers: rules.flowers.code.ripeFlowers(rules.flowers.at.length) } : {}),
+		// ...and every flock of birds on its first perch (#3239).
+		...(rules.birds ? { birds: rules.birds.code.flocksAtStart(rules.birds.at) } : {}),
 		// The way in open again if a run starts beyond it (#2905), a retry too.
 		...(rules.mesa ? { mesa: rules.mesa.code.mesaAtStart(rules.mesa) } : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
@@ -2360,7 +2362,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and last the glass, from all of it (#363).
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
-	return downed(run, minesShaken(shattered, rules), rules);
+	const shaken = minesShaken(shattered, rules);
+	// The birds go up from any of it (#3239), last: nothing in the step answers to them.
+	return downed(run, rules.birds?.code.startled(shaken, rules) ?? shaken, rules);
 }
 
 /**
