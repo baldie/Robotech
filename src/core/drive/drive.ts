@@ -23,6 +23,7 @@ import { floorBelow } from '../collision/floor';
 import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
 import {
+	ceilingOver,
 	createPilot,
 	PILOT,
 	pushClear,
@@ -471,7 +472,7 @@ export interface Drive extends MovedCar {
 	 * and the engine's loop climbs into the red by it (core/audio/drive).
 	 */
 	readonly boost: number;
-	/** A wheel up (#3235, ./wheelie): radians, + the front one, pulled up; - the back one, braking. Absent: both down. */
+	/** A wheel up (#3235, ./wheelie): radians, + the front one, pulled up and balanced (#3378); - the back one, braking. Absent: both down. */
 	readonly wheelie?: number;
 	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
 	readonly air?: true;
@@ -1259,7 +1260,8 @@ function stepOnce(
 			? Math.abs(throttle)
 			: 0;
 	// A wheel up (#3235): the front pulled up on the throttle, the back light under the brake.
-	const pulls = !air && !off && asked.floored;
+	// Not while it is still folding out of its armour.
+	const pulls = !air && !off && asked.floored && !d.armour?.k;
 	const hands = {
 		gas: pulls,
 		pull: pulls ? pulledBack(intent.forward) : 0,
@@ -1451,6 +1453,13 @@ function stepOnce(
 		// Its own arc, whole: the step's half of gravity counted, so it rises as high as its speed says.
 		y += vy * dt - (t.gravity * dt * dt) / 2;
 		vy -= t.gravity * dt;
+		// Thrown up under something (#3378), it stops there and falls.
+		const roof =
+			d.vy > 0 ? ceilingOver(walls, { x, z }, d.y + car.h * 0.9, y + car.h, radius) : null;
+		if (roof !== null) {
+			y = Math.max(d.y, roof - car.h);
+			vy = 0;
+		}
 		if (Number.isFinite(ground) && y <= ground) {
 			y = ground;
 			vy = 0;

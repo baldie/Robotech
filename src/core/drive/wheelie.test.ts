@@ -21,7 +21,10 @@ import {
 	type ParkedCar
 } from './drive';
 import { GAS } from './gasButton.checks';
-import { CYCLONE_AXLES, reared, WHEELIE } from './wheelie';
+import { CYCLONE_AXLES, launched, launches, reared, WHEELIE } from './wheelie';
+import { fallStep, goingOver, lies, LYING, wipeout } from './wipeout';
+import { PILOT, createPilot } from '../onfoot/pilot';
+import { slideCars } from './impact';
 
 const { front } = WHEELIE;
 
@@ -246,5 +249,67 @@ describe('the bike with a wheel up', () => {
 				];
 				expect(up.y).toBeGreaterThan(down.y + 0.1);
 			}
+	});
+});
+
+describe('thrown up, and thrown off (#3378)', () => {
+	it('is thrown up only on the road with the front wheel up, and stops under what is over it', () => {
+		const up = wheelUp();
+		expect(launches(up, WHEELIE)).toBe(true);
+		expect(launches(up, undefined)).toBe(false);
+		expect(launches(fast, WHEELIE)).toBe(false);
+		expect(launches({ ...up, air: true }, WHEELIE)).toBe(false);
+		expect(launches({ ...up, wheelie: -0.1 }, WHEELIE)).toBe(false);
+		const deck = box({ x: 0, y: 7, z: 0 }, { x: 4000, y: 1, z: 4000 });
+		let d: Drive = launched(up, WHEELIE);
+		let top = 0;
+		for (let i = 0; i < 120; i++) {
+			d = ride(d, STILL, 1 / 60, { boxes: [street, deck] }).d;
+			top = Math.max(top, d.y);
+		}
+		expect(top).toBeCloseTo(6 - CYCLONE_SIZE.h, 2);
+		expect(d.y).toBe(0);
+		expect(d).not.toHaveProperty('air');
+	});
+
+	it('it goes from its tail to its side without a jump, and a shove later leaves it there', () => {
+		const off = wipeout(
+			{ ...fast, wheelie: front.over },
+			bike,
+			{ near: () => [street] },
+			createPilot({ x: 0, y: 0, z: 0 }, 0),
+			PILOT,
+			0,
+			WHEELIE
+		)!;
+		let tilt = off.car.tilt!;
+		expect(tilt.lift).toBeCloseTo(reared({ x: 0, y: 0, z: 0, w: 1 }, front.over).shift.y, 9);
+		for (let i = 0; i < 60; i++) {
+			const next = fallStep(tilt, 1 / 60);
+			expect(next.roll).toBeGreaterThanOrEqual(tilt.roll);
+			expect(Math.abs(next.pitch - tilt.pitch)).toBeLessThan(0.4);
+			tilt = next;
+		}
+		expect(tilt).toEqual({ pitch: 0, ...LYING });
+		expect(lies(tilt) && !goingOver(tilt)).toBe(true);
+		const shoved = { ...off.car, tilt, vx: 3, vz: 0, spin: 0 };
+		const [after] = slideCars([shoved], [bike], { near: () => [street] }, null, STEP_MS)!;
+		expect(after!.x).toBeGreaterThan(shoved.x);
+		expect(after!.tilt).toEqual(tilt);
+	});
+
+	it('with no room beside it nobody comes off', () => {
+		const wall = (x: number) => box({ x, y: 5, z: 0 }, { x: 1, y: 10, z: 4000 });
+		const world = { near: () => [street, wall(-1.3), wall(1.3)] };
+		const blocked = {
+			near: () => [
+				...world.near(),
+				box({ x: 0, y: 5, z: 3 }, { x: 5, y: 10, z: 1 }),
+				box({ x: 0, y: 5, z: -3 }, { x: 5, y: 10, z: 1 })
+			]
+		};
+		const d = { ...board(), wheelie: front.over };
+		const pilot = createPilot({ x: 0, y: 0, z: 0 }, 0);
+		expect(wipeout(d, bike, blocked, pilot, PILOT, 0, WHEELIE)).toBeNull();
 	});
 });

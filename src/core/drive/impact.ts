@@ -33,6 +33,7 @@ import {
 	type ParkedCar,
 	type StreetProp
 } from './drive';
+import { fallStep, goingOver, lies } from './wipeout';
 
 /**
  * The street's props a driven car breaks (#1343), by their boxes in the foot
@@ -376,9 +377,13 @@ function atRest(m: MovedCar, vx: number, vz: number, spin: number, vy = 0): Move
 	return { ...base, vx, vz, spin, ...fall };
 }
 
-/** Whether `m` is still skidding, or falling (#2881). */
+/** Whether `m` is still skidding, or falling (#2881), or going over (#3378, ./wipeout). */
 const moving = (m: MovedCar) =>
-	m.vx !== undefined || m.vz !== undefined || m.spin !== undefined || m.vy !== undefined;
+	m.vx !== undefined ||
+	m.vz !== undefined ||
+	m.spin !== undefined ||
+	m.vy !== undefined ||
+	goingOver(m.tilt);
 
 /** Whether any moved car is still skidding or falling. */
 export function sliding(moved: readonly MovedCar[] | undefined): boolean {
@@ -471,12 +476,16 @@ export function slideCars(
 			}
 		}
 		// Shoved onto a kerb or down a slope, it sits on the ground there (#2331).
-		const tilt = groundTilt(
-			(wx, wy, wz) => floorBelow(boxes, wx, wy, wz),
-			{ x, y, z, heading },
-			car,
-			t.kerb
-		);
+		// A Cyclone on its side stays on it (#3378).
+		const tilt =
+			t.classes[car.cls].bike && m.tilt && lies(m.tilt)
+				? fallStep(m.tilt, dt)
+				: groundTilt(
+						(wx, wy, wz) => floorBelow(boxes, wx, wy, wz),
+						{ x, y, z, heading },
+						car,
+						t.kerb
+					);
 		const next = atRest({ ...m, x, y, z, heading, tilt }, vx, vz, spin, vy);
 		out = out.map((c) => (c.id === m.id ? next : c));
 	}

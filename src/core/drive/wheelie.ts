@@ -1,14 +1,18 @@
 /**
- * The Cyclone's wheelie (#3235, David: "If the player is going fast enough they
- * should be able to pull down on the controls to lift the front wheels"). Fast
- * enough, with the Accelerate button (#3294) held, the stick pulled back lifts
- * the front wheel, as far as it is pulled; either let go, the wheel comes back
- * down. Braking hard, off the button, does the opposite: the nose dives and the
+ * The Cyclone's wheelie (#3235, #3378). David: "If the player is going fast
+ * enough they should be able to pull down on the controls to lift the front
+ * wheels". Fast enough, with the Accelerate button (#3294) held, the stick
+ * pulled back lifts the front wheel, and from there its rider balances it:
+ * there is a broad band where it all but stays put, an eased-off stick or a tap
+ * now and then keeps it there for as long as they like, and pulled on past it
+ * the bike goes over backward and throws them (./wipeout). The button let go,
+ * it comes down. Transform with the wheel up throws bike and rider into the air
+ * (`launched`). Braking hard, off the button, the nose dives instead and the
  * back wheel goes light.
  *
  * It is one signed angle on the ride's record (`Drive.wheelie`), stepped on the
- * fixed tick. Nothing it meets is changed by it: only the view reads it, to
- * turn the bike about the axle of the wheel that stays down (`reared`).
+ * fixed tick. It changes nothing about how the bike rides; the view turns the
+ * bike by it about the axle of the wheel that stays down (`reared`).
  *
  * Every number is a guess (taste:pacing), to change by riding it.
  */
@@ -115,26 +119,65 @@ export interface WheelieHands {
 	readonly brake: number;
 }
 
+/** The front wheel one step on, up already or coming up. */
+function balanced(was: number, pull: number, dt: number, t: FrontTuning): number {
+	// Under the balance any pull lifts it; from there on it takes more than `hold` to climb.
+	const rate =
+		was < t.low
+			? pull > 0
+				? t.rise * pull
+				: -t.fall
+			: pull > t.hold
+				? // Gently at first: a hand a little heavy hardly moves it.
+					t.climb * ((pull - t.hold) / (1 - t.hold)) ** 2
+				: -(was > t.high ? t.back : t.sink) * (1 - pull / t.hold);
+	return Math.max(0, was + rate * dt);
+}
+
 /** The angle one step on (radians): + the front wheel up, - the back one. `speed` along the nose, m/s. */
 export function wheelieStep(
 	was: number,
-	hands: WheelieHands,
+	{ gas, pull, brake }: WheelieHands,
 	speed: number,
 	dt: number,
 	t: WheelieTuning = WHEELIE
 ): number {
-	void [hands, speed, dt, t, clamp, DOWN];
-	return was;
+	const { front, back } = t;
+	if (was >= front.lost) return Math.min(front.over, was + front.topple * dt);
+	// Up already, it stays up at less speed than lifted it.
+	if (gas && speed >= (was > 0 ? front.keep : front.from) && (was > 0 || (was === 0 && pull > 0)))
+		return balanced(was, pull, dt, front);
+	const dives = brake > 0 && speed >= (was < 0 ? back.keep : back.from);
+	const want = dives ? -clamp(brake, 0, 1) * back.most : 0;
+	// One wheel comes down before the other goes up.
+	const rising = was <= 0 && want < was;
+	const now = was + (want - was) * (1 - Math.exp(-(rising ? back.up : t.down) * dt));
+	return want === 0 && Math.abs(now) < DOWN ? 0 : now;
 }
 
-/** Whether Transform now throws it into the air (#3378). */
+/** Whether Transform now throws it into the air (#3378): its front wheel up, on the road. */
 export function launches(
 	d: { readonly wheelie?: number; readonly air?: true },
 	t: WheelieTuning | undefined
 ): t is WheelieTuning {
-	void d;
-	void t;
-	return false;
+	return !!t && !d.air && (d.wheelie ?? 0) >= t.launch.from;
+}
+
+/** `d` thrown up off the road by it: most of its speed gone into height, its wheel no longer going over. */
+export function launched<D extends { vx: number; vz: number; vy: number; wheelie?: number }>(
+	d: D,
+	{ launch, front }: WheelieTuning
+): D & { readonly air: true } {
+	const speed = Math.hypot(d.vx, d.vz);
+	const kept = speed > launch.keeps ? launch.keeps / speed : 1;
+	return {
+		...d,
+		vx: d.vx * kept,
+		vz: d.vz * kept,
+		vy: launch.up,
+		air: true,
+		wheelie: Math.min(d.wheelie ?? 0, front.high)
+	};
 }
 
 /**
