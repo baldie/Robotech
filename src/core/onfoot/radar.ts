@@ -61,7 +61,8 @@
  * building's own once on foot has placed them (the building at hand), and
  * until then a guess from the roll alone (city/protoculture pickupGuess, a few
  * ms, handed in as `guess`), one new building a frame, nearest first: the
- * floors are right, the spot is the lot's middle. Engine-free, and free of the
+ * floors are right, the spot is the lot's middle. A fallen building's dolls
+ * are found where they lie on its rubble (#3328). Engine-free, and free of the
  * city's code, so the HUD can import it without pulling the city into the boot.
  */
 import type { CityLayout } from '../city/layout';
@@ -269,7 +270,8 @@ function nearestHolders<T extends Target>(ts: readonly T[], x: number, z: number
 }
 
 export function createRadar(
-	protoculture: Pick<Protoculture, 'known' | 'collected'> & Partial<Pick<Protoculture, 'shown'>>,
+	protoculture: Pick<Protoculture, 'known' | 'collected'> &
+		Partial<Pick<Protoculture, 'shown' | 'loose'>>,
 	world: RadarWorld,
 	/** A building's floors that hide one, by the roll alone, and their heights. */
 	guessFloors: (id: number) => readonly { readonly floor: number; readonly y: number }[],
@@ -354,6 +356,11 @@ export function createRadar(
 				next = id;
 			}
 		}
+		// A fallen building is out of `world.at`: what it threw onto its rubble is found there (#3328),
+		// by its lot's distance, as a standing one's is.
+		for (const p of protoculture.loose?.(x, z, Infinity) ?? [])
+			if (toLot(world.layout.buildings[p.building]!.lot, x, z) <= reach)
+				out.push({ id: p.id, building: p.building, x: p.x, y: p.y, z: p.z, guess: false });
 		// The kinds always shown are held at any distance (#690, #998).
 		for (const t of extra())
 			if (held(t.kind ?? 'protoculture') || Math.hypot(t.x - x, t.z - z) <= reach + 60) out.push(t);
