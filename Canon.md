@@ -848,6 +848,24 @@ saddle: its rocket launcher "mounts to front of vehicle in motorcycle mode".
 <https://robotech.com/roboverse/mecha/veritech-cyclone-vr-038> (official). What
 the episodes show was not checked.
 
+### Rook's Cyclone, the VR-038
+
+- **Rook Bartley's own type:** robotech.com lists it as "also known as:
+  Bartley" and calls hers the "'Bartley-Type' VR-038L".
+  <https://robotech.com/roboverse/mecha/veritech-cyclone-vr-038> (official, and
+  the source of every line here unless it says otherwise).
+- **Size as armour: 2.1 m high,** 1.0 wide, 1.6 deep. The VR-052 is 2.5 m.
+- **No built-in weapons.** "Weapons packages could be fitted to the forearms",
+  and the L carries a 60 mm rocket launcher on its front as a motorcycle. The
+  Reference Guide lists the Gallant H90 among what its rider can hold (fan).
+- **Colours, read off the page's two colour stills:** brick-red bodywork, cream
+  thighs and gauntlets, blue-grey upper arms, near-black tyres with pale rims, a
+  pale grey helmet with a violet-grey visor.
+- **The plates on its forearms are the covers of its front wheel** (Reference
+  Guide, fan; the riding still shows the same plate on the wheel).
+- **In the game** (`rook-cyclone`, #3249) it stands 1.66 m, as much shorter than
+  the player's armour (1.97 m) as 2.1 is than 2.5, and holds a Gallant.
+
 ### The protoculture canister
 
 - **It is a standard item:** "standardized fuel canisters", refined from the

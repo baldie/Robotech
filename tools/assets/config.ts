@@ -598,6 +598,19 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// Rook's Cyclone armour (#3249): DREAMTOYS' print of the VR-038, 499,988 triangles in
+		// one skin, taken apart, painted, slimmed and jointed by
+		// tools/assets/blender/rook_cyclone.py as the armoured rider is. The gun she holds is
+		// the Gallant's own file. As much shorter than the player's armour as canon has it.
+		id: 'rook-cyclone',
+		source: 'assets/source/rook-cyclone/rook.glb',
+		realWorldLength: 1.717,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(32_500)
+		}
+	},
+	{
 		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
 		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
 		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:
