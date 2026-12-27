@@ -128,6 +128,8 @@ The constitution §2 says how a category is earned and lost.
   *Rule (agent inference, unconfirmed):* a machine's working floor reads as worn steel plate, its hazard paint kept clean.
 - **[#2249](https://github.com/baldie/Robotech/issues/2249) City outlines (the ink thins and cools to blue-grey with distance): seen and kept by David, standard, 2026-12-21 ([#2414](https://github.com/baldie/Robotech/issues/2414)).** His word in chat with Tower: "city outlines on". The toggle and the city's flat-ink path are gone; looks outside the city keep the flat ink.
   *Rule (David's verdict):* the city's ink is bold near the eye and calms with distance, so the far roofscape reads as depth, not wireframe.
+- **[#3236](https://github.com/baldie/Robotech/issues/3236) The Invid bleed bright neon green, and a heavily damaged one limps and moves slower (Options > Experimental > Invid bleed green, off by default): David's idea verdict, C with that note; the very shade, every size and the amount of slowing a guess, not yet seen by David.** A splash for a hit, bigger for a harder one; from half its health a drip every 3.2 m and 60% of its pace, still faster than a sprint; a pool under a dead one. Flat, two tones and a black ink line, unlit, so it is as bright in shade as in sun. `HOLE_LOOK.goo` in `src/render/holeView.ts`, `GOO` in `src/core/earth/bleedMarks.ts`, `BLEED` in `src/core/earth/bleed.ts`.
+  *Rule (agent inference):* what is alive in an enemy is one loud flat colour nothing else in the place has, so it reads on grass and road alike.
 
 ## silhouettes
 

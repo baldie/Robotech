@@ -11,7 +11,7 @@
  * Engine-free, nothing random. Taste call (taste:pacing): every number in BLEED is a
  * guess, not yet seen by David.
  */
-import type { Health } from '../combat/damage';
+import { isDown, isSmoking, type Health } from '../combat/damage';
 import type { Vec3 } from '../math';
 
 export const BLEED = {
@@ -25,7 +25,7 @@ export const BLEED = {
 
 /** Whether the Invid bleed, and limp: `?invidbleed=on`. A `sim` switch: it changes how fast a hurt one goes. */
 export function pickInvidBleed(search: string): boolean {
-	return search === null;
+	return new URLSearchParams(search).get('invidbleed')?.trim().toLowerCase() === 'on';
 }
 
 /** What it keeps of its bleeding. */
@@ -58,8 +58,19 @@ export function stepBleed(
 	walked: number,
 	dtMs: number
 ): { bleed: Bleeding; bled: readonly Bled[] } {
-	// A stub: nothing bleeds yet.
-	const nothing = at === null && walked + dtMs < 0;
-	const bleed = body.bleed ?? { left: body.health.max, restMs: 0 };
-	return { bleed, bled: nothing ? [{ kind: 'drip', at }] : [] };
+	const { health } = body;
+	const was = body.bleed ?? { left: health.max, restMs: 0 };
+	const down = isDown(health);
+	const restMs = Math.max(0, was.restMs - dtMs);
+	const lost = was.left - health.left;
+	const splashes = lost > 0 && (down || restMs === 0);
+	const drips = (m: number) => Math.floor(m / BLEED.drip);
+	const bled: Bled[] = [];
+	if (splashes) bled.push({ kind: 'splash', at, lost });
+	if (down) bled.push({ kind: 'pool', at });
+	else if (isSmoking(health) && drips(walked) > drips(body.walked)) bled.push({ kind: 'drip', at });
+	return {
+		bleed: splashes ? { left: health.left, restMs: BLEED.splashMs } : { ...was, restMs },
+		bled
+	};
 }

@@ -52,7 +52,7 @@ import { searchGoal, stepSearch, type Search, type Searcher } from '../guide/sea
 import { INVID_SCOUT } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { World } from '../world/world';
-import { stepBleed, type Bled, type Bleeding } from './bleed';
+import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { closeness, feltFrom, type Pulse } from './feel';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
@@ -836,7 +836,8 @@ export function stepScout(
 					: alert.state === 'heard'
 						? search
 						: rounds;
-	const goes = pace;
+	// Badly hurt, it limps (#3236).
+	const goes = w.bleeds && isSmoking(was.health) ? pace * BLEED.limp : pace;
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =

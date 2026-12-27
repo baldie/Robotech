@@ -125,6 +125,7 @@ import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { pickShotFlower } from './core/earth/flowers';
+import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
@@ -2086,6 +2087,9 @@ function chaseStages(): StartStage[] {
 		// `?shotpeek=<house>:<side>` (#3237, capture only; `sim`): a Scout just come to look in there.
 		const peek = pickShotPeek(search);
 		if (peek) lost.push(peek);
+		// `?shotbleed=<x>:<z>:<yaw>` (#3236, capture only; `sim`): a Scout just badly hurt there, and one dead.
+		const bled = pickShotBleed(search);
+		if (bled) lost.push(bled);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -4953,6 +4957,7 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
 			if (step.scouts.spotted) soundAlert();
 			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
+			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
 		if (step.opening?.landed) {

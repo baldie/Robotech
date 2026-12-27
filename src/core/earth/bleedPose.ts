@@ -18,7 +18,7 @@ export function pickShotBleed(search: string): BleedStage | null {
 		.split(':')
 		.map((v) => (v.trim() ? Number(v) : NaN));
 	const all = [x, z, yaw].every((v) => Number.isFinite(v)) && more === undefined;
-	return all && search === null ? { kind: 'bleed', x: x!, z: z!, yaw: yaw! } : null;
+	return all ? { kind: 'bleed', x: x!, z: z!, yaw: yaw! } : null;
 }
 
 /** How far to the hurt one's right the dead one lies, m. */
