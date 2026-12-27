@@ -10,6 +10,7 @@ import { setCraftMeshes } from './casters';
 import { createCraftHold } from './craftHold';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 import { createCraftFade } from './bodyFade';
+import { offerEnabledMeshes } from './enabledMeshes';
 import { celCraft, pickCraftCel, setCraftCel } from './craftCel';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
@@ -324,6 +325,7 @@ export async function createScene(
 	}: SceneOptions = {}
 ): Promise<GameScene> {
 	const scene = new Scene(engine);
+	offerEnabledMeshes(scene);
 	scene.clearColor = new Color4(SPACE[0], SPACE[1], SPACE[2], 1);
 	const camera = new ChaseCamera('chase', Vector3.Zero(), scene);
 	camera.minZ = CAMERA_NEAR;
