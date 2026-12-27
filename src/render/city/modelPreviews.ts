@@ -4,7 +4,8 @@
 // To add one: a `<name>Preview.ts` beside its model, whose default export makes a
 // `PreviewLoad` (./shockTrooperPreview is the pattern), and a line here. Its code and its
 // file are fetched only by someone who picks it. The menu reads this list at boot, so
-// nothing here may import Babylon other than as a type.
+// nothing here may import Babylon other than as a type. Never a person who is not a
+// player, nor a name of one (Decision 0023).
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -70,18 +71,8 @@ export const PREVIEWS: readonly Preview[] = [
 		load: async (scene) => (await import('./soldierPreview')).default(scene)
 	},
 	{
-		word: 'rider',
-		label: 'Another armoured rider',
-		load: async (scene) => (await import('./armouredRiderPreview')).default(scene)
-	},
-	{
-		word: 'rook',
-		label: 'Rook in her Cyclone armour',
-		load: async (scene) => (await import('./rookPreview')).default(scene)
-	},
-	{
 		word: 'rand',
-		label: 'Rand in his Cyclone armour',
+		label: 'Blue Cyclone armour',
 		load: async (scene) => (await import('./randPreview')).default(scene)
 	},
 	{

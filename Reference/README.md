@@ -28,6 +28,7 @@ commit a picture here**, not even with `git add -f`: the repo is public.
 | `textures-materials/` | Wall panels, hull plating, surfaces |
 | `furniture-props/` | Furniture, vehicles, street furniture, props |
 | `sdf-1/` | The ship itself: hull, damage, the breach |
+| `mecha/` | Veritechs, Cyclones and other machines: shape and paint |
 | `effects/` | Shots, blasts, light and smoke as the show draws them |
 
 ## Adding a reference
@@ -81,6 +82,12 @@ Empty so far. David is collecting city-interior references.
 Empty so far. Waiting for: the SDF-1 breach concept image from #195
 (`sdf1-breach-city-daylit.webp`, the daylit version). It exists only as a
 local path on another machine; add it as above when it reaches David's PC.
+
+### mecha
+
+| File | Shows | Source | Licence |
+|---|---|---|---|
+| `cyclone_blue_armour.jpg` | A blue Cyclone in its armour form, whole, standing, seen from the front and a little to its left, on white: a flat cel drawing with black ink lines. Medium blue (about `#6072ba` lit, near navy in shade) on chest, shoulders, hips, shins, boots and below the knees. Light blue upper arms (`#aec5f1`). Pale lavender-white forearms, hands, the round disc on the right forearm and the engine beside the wheel (`#bbc3e4`). Near-white thighs (`#eaeefc`). On the upper chest, two sloped ice-blue plates (`#b3cade`), each ending in a pale window with a yellow mark at its outer end. Red knee caps (`#ae4231`). Yellow (`#f2e254`) round lamps below the knees, black round them, and a yellow mark on top of the left shoulder. White helmet, large green visor (`#527153`). Right forearm: a long pale steel blade (`#d9e8ef`) with a black stripe down it. Left forearm: a pod with a dark red-brown panel on its end (`#5d3e32`) and black openings beside and below it. Behind: near-black tyres with a blue sheen, a tan block behind the head (`#d7c0a9`). Its back is not shown. The model it painted: `rand-cyclone` (#3392) | From David, 2026-12-27; where it comes from is unknown | Unknown; used as non-commercial reference |
 
 ### effects
 

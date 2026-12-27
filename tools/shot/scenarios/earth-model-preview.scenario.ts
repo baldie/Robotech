@@ -11,6 +11,22 @@ const show = (model: string, about: string, more = '', rest: Partial<Scenario> =
 });
 const trooper = 'shocktrooper';
 
+/** The player's own armour and the blue one side by side, to tell the two blues apart. */
+const beside = (seen: string, camera: string) =>
+	show(
+		'rand',
+		`The player’s own Cyclone armour and the blue one side by side: ${seen} (#3392)`,
+		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
+		{
+			steps: [
+				{ frame: 6, down: ['KeyX'] },
+				{ frame: 9, up: ['KeyX'] }
+			],
+			frame: 130,
+			camera
+		}
+	);
+
 export default {
 	'preview-shock-trooper': show(trooper, 'The Shock Trooper in the Earth town (#3246)', '', {
 		hud: true
@@ -75,90 +91,22 @@ export default {
 		'&previewat=stand,0&previewon=0,2',
 		{ camera: 'pilot,5,90,-4' }
 	),
-	'preview-rider': show(
-		'rider',
-		'The other rider in Cyclone armour, in the Earth town (#3248)',
-		'',
-		{
-			hud: true
-		}
-	),
-	'preview-rider-phone': show(
-		'rider',
-		'The other rider in Cyclone armour, on a phone (#3248)',
-		'',
-		{ hud: true, device: 'phone' }
-	),
-	'preview-rider-fires': show(
-		'rider',
-		'The other rider in Cyclone armour, both launchers firing (#3248)',
-		'&previewat=fire,0.36'
-	),
-	'preview-rider-size': show(
-		'rider',
-		'The player’s own Cyclone armour and the other rider side by side, for size (#3248)',
-		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
-		{
-			steps: [
-				{ frame: 6, down: ['KeyX'] },
-				{ frame: 9, up: ['KeyX'] }
-			],
-			frame: 130,
-			camera: 'pilot,5.5,96,-4'
-		}
-	),
-	'preview-rook': show('rook', 'Rook in her Cyclone armour, in the Earth town (#3249)', '', {
+	'preview-rand': show('rand', 'The blue Cyclone armour, in the Earth town (#3392)', '', {
 		hud: true
 	}),
-	'preview-rook-phone': show('rook', 'Rook in her Cyclone armour, on a phone (#3249)', '', {
-		hud: true,
-		device: 'phone'
-	}),
-	'preview-rook-fires': show(
-		'rook',
-		'Rook in her Cyclone armour, firing the Gallant (#3249)',
-		'&previewat=fire,0.36&previewon=3.2,1.9',
-		{ camera: 'pilot,3.6,75,-4' }
-	),
-	'preview-rook-size': show(
-		'rook',
-		'The player’s own Cyclone armour and Rook’s side by side, for size (#3249)',
-		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
-		{
-			steps: [
-				{ frame: 6, down: ['KeyX'] },
-				{ frame: 9, up: ['KeyX'] }
-			],
-			frame: 130,
-			camera: 'pilot,5.5,96,-4'
-		}
-	),
-	'preview-rand': show('rand', 'Rand in his Cyclone armour, in the Earth town (#3250)', '', {
-		hud: true
-	}),
-	'preview-rand-phone': show('rand', 'Rand in his Cyclone armour, on a phone (#3250)', '', {
+	'preview-rand-phone': show('rand', 'The blue Cyclone armour, on a phone (#3392)', '', {
 		hud: true,
 		device: 'phone'
 	}),
 	'preview-rand-fires': show(
 		'rand',
-		'Rand in his Cyclone armour, firing the gun on his left arm (#3250)',
+		'The blue Cyclone armour, firing the gun on its left arm (#3392)',
 		'&previewat=fire,0.36&previewon=3.2,1.9',
 		{ camera: 'pilot,3.6,75,-4' }
 	),
-	'preview-rand-size': show(
-		'rand',
-		'The player’s own Cyclone armour and Rand’s side by side, for size (#3250)',
-		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
-		{
-			steps: [
-				{ frame: 6, down: ['KeyX'] },
-				{ frame: 9, up: ['KeyX'] }
-			],
-			frame: 130,
-			camera: 'pilot,5.5,96,-4'
-		}
-	),
+	'preview-rand-size': beside('front', 'pilot,5.5,96,-4'),
+	'preview-rand-back': beside('back', 'pilot,5.5,276,-4'),
+	'preview-rand-far': beside('front, from down the street', 'pilot,30,96,-6'),
 	'preview-alpha': show('alpha', 'The red Alpha Fighter, parked in the Earth town (#3251)', '', {
 		hud: true
 	}),
