@@ -45,7 +45,7 @@ export default {
 		about: 'The rocks shutting the way in behind the player (#2905)',
 		query: `${EARTH}&at=mouth&scout=off&shotdrive=whole`,
 		steps: [{ frame: 5, down: ['ShiftLeft'] }],
-		frame: 90,
+		frame: 112,
 		frameMs: 48,
 		camera: '-699:3:0,30,250,-8'
 	},

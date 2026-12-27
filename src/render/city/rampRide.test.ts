@@ -45,7 +45,7 @@ import type { KitItems } from './kitView';
 import { CITY_LOOK } from './looks';
 import type { PilotPose } from './pilotView';
 import { seatedPose } from './seatedPose';
-import { crawl, GAS } from '../../core/drive/gasButton.checks';
+import { crawl } from '../../core/drive/gasButton.checks';
 
 /** The last pose another player's pilot view was shown. */
 const shown = vi.hoisted(() => ({ last: null as unknown }));
@@ -102,7 +102,7 @@ type Cls = keyof typeof ITEMS;
 type Way = 'up' | 'down';
 const CLASSES = Object.keys(ITEMS) as Cls[];
 const WAYS: readonly Way[] = ['up', 'down'];
-/** Feathered to under half its top it keeps its wheels on every step; the button held, it hops down them. */
+/** The button feathered to a share of its own top (#3294): under half, it keeps its wheels on every step; at its top it hops down them. */
 const HELD = [0.4, 1] as const;
 /** A slow phone, a 60 Hz screen just off the sim's own beat, and a fast one. */
 const RATES = [35, 59, 144] as const;
@@ -130,7 +130,7 @@ function ride(placements: Placement[], gas: number, way: Way): Drive[] {
 		d = stepDrive(
 			d,
 			car,
-			gas < 1 ? crawl(d, gas * DRIVE.classes[car.cls].top) : GAS,
+			crawl(d, gas * DRIVE.classes[car.cls].top),
 			world,
 			STEP_MS,
 			DRIVE,

@@ -38,6 +38,8 @@ export const hands = (over: Partial<RunInput> = {}): RunInput => ({
 	...over
 });
 export const walking = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+/** Foot down, whatever they drive (#3294). */
+export const driving = hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: true }) });
 export const use = hands({ exit: () => true });
 
 export type Inputs = Record<string, RunInput>;

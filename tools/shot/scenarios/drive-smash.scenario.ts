@@ -13,7 +13,7 @@ export default {
 			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['ShiftLeft'] }
 		],
-		frame: 52,
+		frame: 54,
 		// Over the mailbox's spot, back down the street at the car coming through it.
 		camera: '611.3:0.5:540.2,12,-110,-22'
 	}
