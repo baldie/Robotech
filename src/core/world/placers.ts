@@ -1014,6 +1014,7 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'city/treeSpots.ts#unplantedTree': 'says which trees dressCity leaves out; places none',
 	'continue/continue.ts#carriedOf':
 		'the score a won run carries to the next level (#2907): reads, places nothing',
 	'hand/hand.ts#carriedHere':
