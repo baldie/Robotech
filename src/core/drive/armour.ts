@@ -91,6 +91,14 @@ export const ARMOUR = {
 	 * hops on the spot over one for ever.
 	 */
 	jump: { burnMs: 530, thrust: 42, hard: 10, bentMs: 500 },
+	/**
+	 * Its sprint is a glide just over the ground on its back's jets (#3393), no steps
+	 * taken. It is up once it goes faster than `from` (m/s); the stick let go, it glides
+	 * on until it is down to `down`, and sets its feet down. How far up it is drawn is
+	 * the view's (render/city/cycloneStance): here it is on the ground, so it follows
+	 * every slope and kerb, meets the same walls, jumps the same and never climbs.
+	 */
+	hover: { from: 1, down: 2.5 },
 	/** The gun on its right forearm (canon's EP-40), held down for steady fire. It heats, and locks when it is run out. */
 	gun: {
 		...BLASTER,
@@ -171,6 +179,8 @@ export interface Armour {
 	readonly bent?: { readonly ms: number; readonly jump?: true };
 	/** It set off to stand up at speed, and has yet to skid to a stop (#3372, ./skid); `jump`: one was pressed meanwhile, and goes as it is slow enough. Absent: it is not skidding. */
 	readonly skid?: { readonly jump?: true };
+	/** It glides over the ground at a sprint (#3393). Absent: it does not. */
+	readonly hover?: true;
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;
@@ -304,6 +314,29 @@ export function unskidded(a: Armour): Armour {
 	if (!a.skid) return a;
 	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
 	delete out.skid;
+	return out;
+}
+
+/**
+ * Whether it glides (#3393) at `pace` m/s: told to sprint and going, or its stick let go
+ * and still gliding out (`was`) from one. A jog, or something in its way, sets it down.
+ */
+export function hovers(
+	was: boolean,
+	{ forward, right, sprint }: Pick<FootIntent, 'forward' | 'right' | 'sprint'>,
+	pace: number,
+	t: ArmourTuning = ARMOUR
+): boolean {
+	if (forward || right) return !!sprint && pace > t.hover.from;
+	return was && pace > t.hover.down;
+}
+
+/** `a` gliding, or with its feet down (#3393). */
+export function hovering(a: Armour, on: boolean): Armour {
+	if (on === !!a.hover) return a;
+	if (on) return { ...a, hover: true };
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.hover;
 	return out;
 }
 

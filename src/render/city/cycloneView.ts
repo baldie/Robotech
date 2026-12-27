@@ -17,7 +17,7 @@ import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
 import { stanceIn, type ArmourLook } from './cycloneArmour';
 import { fitCyclone } from './cycloneFittings';
-import { createCycloneJet } from './cycloneJet';
+import { createCycloneJet, JET } from './cycloneJet';
 import { barsIn, createCycloneModel, type CycloneModels } from './cycloneModel';
 import { coarseCaster } from './cycloneShadow';
 import { createStandIn } from './cycloneStandIn';
@@ -107,7 +107,10 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	const model = createCycloneModel(scene, from, { ofItsOwn: true });
 	const fittings = fitCyclone(scene, model);
 	model.root.parent = root;
-	const jet = createCycloneJet(scene, root);
+	// Its jets go with its back, which leans with it (#3393): placed on it stood up.
+	model.change(1);
+	const jet = createCycloneJet(scene, root, model.joint(JET.on) ?? root);
+	model.change(0);
 	const coarse = coarseCaster(scene, root, model.bike);
 	model.seat(false);
 	/** Its parts' own size and turn, to put a wreck right again. */
@@ -159,7 +162,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			if (armour?.stance) model.stand(armour.stance, k, stanceIn(k));
 			else if (k !== changed || k > 0) model.change(k);
 			model.roll(rolled);
-			jet.frame(armour?.burn ?? 0);
+			jet.frame(armour?.burn ?? 0, armour?.glide ?? 0);
 			if (k > 0 || changed > 0) pose++;
 			changed = k;
 			fittings.stand(!ridden && !blown);

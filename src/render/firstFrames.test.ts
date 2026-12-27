@@ -6,6 +6,7 @@ function stage(more = 0) {
 	const watchers = new Set<() => void>();
 	const scene = {
 		ready: true,
+		meshes: [],
 		isReady: () => scene.ready,
 		onAfterRenderObservable: {
 			add: (w: () => void) => (watchers.add(w), w),

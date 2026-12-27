@@ -34,7 +34,7 @@ import {
 	type SeenPage,
 	type SettledTarget
 } from './settle';
-import { precompile } from './precompile';
+import { askAsDrawn, precompile } from './precompile';
 
 /** Frames drawn behind the black, culling back on, once everything says ready. */
 export const READY_FRAMES = 3;
@@ -45,7 +45,7 @@ export const MAX_PASSES = 6;
 
 /** The scene's parts that drawing can add to: when none moves over a pass, it is all in. */
 export interface ReadyScene {
-	meshes: readonly unknown[];
+	meshes: Parameters<typeof askAsDrawn>[0];
 	materials: readonly unknown[];
 	textures: readonly unknown[];
 	skipFrustumClipping: boolean;
@@ -53,6 +53,10 @@ export interface ReadyScene {
 	incrementRenderId(): void;
 	onAfterRenderObservable: Scene['onAfterRenderObservable'];
 }
+
+/** Whether all of it is ready, its empty pools asked as they will draw (#3412). */
+const allReady = (scene: ReadyScene, renderTargets?: boolean) =>
+	askAsDrawn(scene.meshes, () => scene.isReady(renderTargets));
 
 /** Resolves once `frames` frames have drawn with `until` true, or as `stop` aborts: then off the scene at once. */
 function afterFrames(
@@ -94,7 +98,7 @@ function sceneReady(scene: ReadyScene, stop: AbortSignal): Promise<void> {
 		};
 		const ask = () => {
 			// Without the render targets, as `whenReadyAsync` asks.
-			if (stop.aborted || scene.isReady(false)) return end();
+			if (stop.aborted || allReady(scene, false)) return end();
 			timer = setTimeout(() => {
 				// As Babylon does: a material answers once per render id, and would repeat itself.
 				scene.incrementRenderId();
@@ -151,7 +155,7 @@ export async function firstFrames(
 ): Promise<void> {
 	const giveUp = new AbortController();
 	await settleWithin(
-		afterFrames(scene, READY_FRAMES, () => scene.isReady(), giveUp.signal),
+		afterFrames(scene, READY_FRAMES, () => allReady(scene), giveUp.signal),
 		capMs
 	);
 	giveUp.abort();
@@ -207,7 +211,7 @@ export function biomeReady(scene: ReadyScene, opts: ReadyOptions): Promise<boole
 			if (stop.aborted) return;
 			await warmDraw(scene, WARM_FRAMES, stop);
 			if (stop.aborted) return;
-			if (shape(scene) === before && scene.isReady()) break;
+			if (shape(scene) === before && allReady(scene)) break;
 		}
 		await afterFrames(scene, READY_FRAMES, undefined, stop);
 	})();
