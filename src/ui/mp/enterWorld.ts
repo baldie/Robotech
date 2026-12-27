@@ -23,8 +23,8 @@ export interface JoinSteps<L, C> {
 	enter(loaded: L, city: C): Promise<void>;
 	/** The first frames of the world itself. */
 	drawn(): Promise<unknown>;
-	/** The page starts over, at the title. */
-	reload(): void;
+	/** The page starts over, at the title, which says `why`. */
+	reload(why: string): void;
 }
 
 /**
@@ -36,7 +36,7 @@ export interface JoinSteps<L, C> {
  */
 export async function enterBehind<L, C>(
 	joined: {
-		readonly client: { keepAlive(): void };
+		readonly client: { keepAlive(): void; readonly kicked?: 'idle' | 'closed' | null };
 		readonly link: { readonly open: boolean; onClose(listener: () => void): void };
 	},
 	cover: JoinCover,
@@ -65,7 +65,7 @@ export async function enterBehind<L, C>(
 		if (lost || failed) {
 			// Its end is the page's: nobody waits on it now.
 			entered.catch(() => {});
-			steps.reload();
+			steps.reload('');
 			return;
 		}
 	} finally {
