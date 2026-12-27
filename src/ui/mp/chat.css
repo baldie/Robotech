@@ -2,23 +2,45 @@
  * Decision 0011's Cel cockpit tokens (src/ui/theme.css). Where things sit is a
  * guess (ui), cheap to change: the log bottom left above the field, the field
  * under it, both over the flight instruments (chat.ts lifts the block clear of
- * them), and the button top left under the frame rate, away from the thumbs. */
+ * them) and under the radar (#3364), and the button with the Menu plates at the
+ * top right, away from the thumbs. */
 
 .mp-chat {
 	position: fixed;
 	left: var(--ui-space-4);
 	right: var(--ui-space-4);
+	/* Never over the radar (#3364): from just under it (style.css #radar's top and
+	   size) down, the lines at the foot of the block. */
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
 	bottom: var(--ui-space-4);
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
+	justify-content: flex-end;
 	gap: var(--ui-space-2);
 	pointer-events: none;
 	z-index: 6;
 	font-family: var(--ui-font);
 }
 
+/* A phone on its side has no height to spare under the radar: open, the block
+ * goes beside it, with the screen's whole height (#3364). */
+@media (max-height: 540px) {
+	.mp-chat.mp-chat-typing {
+		top: var(--ui-space-3);
+		left: calc(
+			max(0.75rem, env(safe-area-inset-left)) + clamp(104px, 9rem, 180px) + var(--ui-space-2)
+		);
+	}
+}
+
+/* Short of room, the oldest lines go off its top: the newest always show. */
 .mp-chat-log {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	min-height: 0;
+	overflow: hidden;
 	margin: 0;
 	padding: var(--ui-space-2) var(--ui-space-3);
 	list-style: none;
@@ -35,7 +57,15 @@
 	opacity: 0.35;
 }
 
+/* The radar held enlarged on a phone (#1158) reaches down over the log: the log waits (#3364). */
+@media (pointer: coarse) {
+	body[data-radar-zoom]:not([data-radar-zoom='1.00']) .mp-chat-log {
+		opacity: 0;
+	}
+}
+
 .mp-chat-line {
+	flex: none;
 	overflow-wrap: anywhere;
 }
 
@@ -113,35 +143,38 @@
 	outline-offset: 2px;
 }
 
-.mp-chat-open {
-	position: fixed;
-	/* Under the frame rate on the top left: clear of the top right's buttons and the thumbs. */
-	top: calc(var(--ui-space-2) + 3.25rem);
-	left: var(--ui-space-4);
-	min-width: var(--ui-target);
-	min-height: var(--ui-target);
-	padding: 0 var(--ui-space-4);
-	border: var(--ui-line) solid var(--ui-frame);
-	background: var(--ui-fill);
-	color: var(--ui-paper);
-	font: inherit;
-	font-family: var(--ui-font);
-	font-size: var(--ui-step--1);
-	font-weight: var(--ui-weight);
-	letter-spacing: var(--ui-track);
-	text-transform: uppercase;
-	z-index: 7;
+/* One of the Menu plates (#3364, theme.css `nav button`), so it keeps their
+ * safe areas and the enlarged radar stops short of it. Upright it hangs under
+ * Menu, clear of the waves; on a phone on its side it is first in their row, as
+ * the thumb column comes up to them there. */
+nav > .mp-chat-open {
+	position: absolute;
+	top: calc(100% + 0.4rem);
+	right: 0;
 	touch-action: manipulation;
 }
 
-.mp-chat-open:focus-visible {
-	outline: 2px solid var(--ui-amber);
-	outline-offset: 2px;
+@media (pointer: coarse) and (max-height: 540px) {
+	nav > .mp-chat-open {
+		position: relative;
+		top: auto;
+		right: auto;
+	}
+}
+
+nav > .mp-chat-open[hidden] {
+	display: none;
 }
 
 /* Quick phrases (#2240): a row of six over the open field, plain words on
  * touch-sized buttons, wrapping on a narrow phone. On a keyboard each shows
  * its number key (1 to 6 on an empty field). A guess (ui), cheap to change. */
+.mp-chat-form,
+.mp-chat-slow,
+.mp-phrases {
+	flex: none;
+}
+
 .mp-phrases {
 	display: flex;
 	flex-wrap: wrap;
