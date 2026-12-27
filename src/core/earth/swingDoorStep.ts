@@ -113,10 +113,11 @@ function swung(was: Run, step: RunStep, rules: RunRules): RunStep {
 		if (!doorShut(now)) next.push(now);
 	});
 	if (!next.length && !run.swingDoors) return step;
-	const { swingDoors: _, ...rest } = run;
+	const after: { -readonly [K in keyof Run]: Run[K] } = { ...run, swingDoors: next };
+	if (!next.length) delete after.swingDoors;
 	return {
 		...step,
-		run: next.length ? { ...rest, swingDoors: next } : rest,
+		run: after,
 		...(did.length ? { swings: did } : {})
 	};
 }
