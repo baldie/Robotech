@@ -122,6 +122,7 @@ export const OWNER = {
 	lift: 'player',
 	presses: 'player',
 	drive: 'player',
+	aloft: 'player',
 	noise: 'player',
 	worldNoise: 'world',
 	alarmAt: 'player',

@@ -7,11 +7,13 @@ import { CAR_FIRE, distanceToCar, DRIVE, forwardSpeed, type Drive, type MovedCar
 import { ARMOUR, createArmour, inArmour, standsArmoured } from '../drive/armour';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
+import { applyAct } from '../net/acts';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, rules as macross, start, use } from '../players/stepWorld.checks';
+import { createWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL } from './feel';
 import { scoutAt } from './scout';
@@ -101,6 +103,73 @@ describe('the change (#2915)', () => {
 		// The same machine, still ridden, and it rides as before.
 		expect(down.drive?.id).toBe(run.drive!.id);
 		expect(forwardSpeed(after(down, 60, stick(1)).drive!)).toBeGreaterThan(8);
+	});
+
+	/** Ms of the run's clock from `run` to the first step `there` says yes to. */
+	const lasts = (run: Run, press: RunInput, there: (d: Drive | null | undefined) => boolean) => {
+		const first = stepRun(run, press, rules);
+		const end = [first, ...play(first.run, 240, STILL)].find((s) => there(s.run.drive))!;
+		return end.run.clock - run.clock;
+	};
+
+	it('takes three quarters of a second, both ways (#3298)', () => {
+		const step = 1000 / 60;
+		const up = lasts(riding(), change, standsArmoured);
+		const down = lasts(armoured(), change, (d) => !inArmour(d));
+		for (const ms of [up, down]) {
+			expect(ms).toBeGreaterThan(750 - step);
+			expect(ms).toBeLessThan(750 + 1.5 * step);
+		}
+	});
+
+	it('a press part way turns it round at once, from where it had got to (#3298)', () => {
+		const k = (run: Run) => run.drive!.armour!.k;
+		const third = after(stepRun(riding(), change, rules).run, 15, STILL);
+		expect(k(third)).toBeGreaterThan(0.3);
+		expect(k(third)).toBeLessThan(0.4);
+		expect(lasts(third, change, (d) => !inArmour(d))).toBeCloseTo(k(third) * 750, -2);
+		const back = stepRun(third, change, rules);
+		expect(back.armour?.change).toBe('down');
+		expect(k(third) - k(back.run)).toBeCloseTo(1000 / 60 / 750, 5);
+
+		const folding = after(stepRun(armoured(), change, rules).run, 15, STILL);
+		const again = stepRun(folding, change, rules);
+		expect(again.armour?.change).toBe('up');
+		expect(k(again.run) - k(folding)).toBeCloseTo(1000 / 60 / 750, 5);
+	});
+
+	it('says as its parts begin to move, and how long they will: for the sound (#3298)', () => {
+		const said = (steps: RunStep[]) => steps.flatMap((s) => s.armour?.moves ?? []);
+		const up = [stepRun(riding(), change, rules)];
+		expect(up[0]!.armour?.moves).toBeCloseTo(750, 5);
+		up.push(...play(up[0]!.run, CHANGE, STILL));
+		expect(said(up), 'once').toHaveLength(1);
+		// Turned round part way, only what it has come is left.
+		const part = after(up[0]!.run, 14, STILL);
+		const back = stepRun(part, change, rules);
+		expect(back.armour?.moves).toBeCloseTo(part.drive!.armour!.k * 750, 5);
+		// At speed it brakes first, with nothing moving yet.
+		const fast = play(riding(30, Math.PI / 2, -120), 1, change);
+		expect(fast[0]!.armour).toEqual({ change: 'up' });
+		fast.push(...play(fast[0]!.run, 180, STILL));
+		const off = fast.findIndex((s) => s.armour?.moves);
+		expect(fast[off]!.armour!.moves).toBeCloseTo(750, 5);
+		expect(fast[off - 1]!.run.drive!.armour!.k).toBe(0);
+		expect(fast[off]!.run.drive!.armour!.k).toBeGreaterThan(0);
+	});
+
+	it('guards its rider from half way, and gives the throttle back at half way (#3298)', () => {
+		const at = (k: number, up: boolean): Run => {
+			const run = riding();
+			return { ...run, drive: { ...run.drive!, armour: { ...createArmour(), k, up } } };
+		};
+		for (const up of [true, false]) {
+			expect(clawed(at(0.52, up)).death.mia).toBeNull();
+			expect(clawed(at(0.45, up)).death.mia).not.toBeNull();
+		}
+		const pulls = (k: number) => forwardSpeed(stepRun(at(k, false), stick(1), rules).run.drive!);
+		expect(pulls(0.55)).toBe(0);
+		expect(pulls(0.45)).toBeGreaterThan(0);
 	});
 
 	it('a hold of the button does the same as a tap', () => {
@@ -286,6 +355,115 @@ describe('its guns (#2915)', () => {
 		expect(left, 'one salvo is not enough').toBeGreaterThan(0);
 		const again = play(armoured(), 60 * 7, MISSILES);
 		expect(again.filter((s) => s.armour?.salvo).length).toBe(2);
+	});
+
+	describe('folded away with its missiles in the air (#3298)', () => {
+		/** The salvo away, and `then` the hands from its last one's leaving, by the tick. */
+		function sent(run: Run, then: (now: Run, t: number) => RunInput, ticks = 110) {
+			const steps = play(run, 14, MISSILES);
+			expect(steps.reduce((n, s) => n + (s.armour?.launched ?? 0), 0)).toBe(4);
+			for (let t = 0; t < ticks; t++) {
+				const now = steps.at(-1)!.run;
+				steps.push(stepRun(now, then(now, t), rules));
+			}
+			return steps;
+		}
+		const stays = () => STILL;
+		const folds = (_: Run, t: number) => (t ? STILL : change);
+		/** Folds, and gets off the moment it is a motorcycle. */
+		const leaves = (now: Run, t: number) =>
+			!t ? change : now.drive && !inArmour(now.drive) ? use : STILL;
+		const bursts = (steps: RunStep[]) =>
+			steps.flatMap((s) => (s.armour?.bursts ?? []).map((b) => ({ ...b, clock: s.run.clock })));
+		const offAt = (steps: RunStep[]) => steps.findIndex((s) => !s.run.drive);
+
+		it('they reach as far and burst at the same moment and place, ridden or left', () => {
+			const run = armoured();
+			const plain = bursts(sent(run, stays));
+			expect(plain).toHaveLength(4);
+			const far = Math.max(...plain.map((b) => b.at.x - run.drive!.x));
+			expect(far).toBeGreaterThan(80);
+			const folded = sent(run, folds);
+			expect(inArmour(folded.at(-1)!.run.drive)).toBe(false);
+			expect(bursts(folded)).toEqual(plain);
+			const left = sent(run, leaves);
+			expect(offAt(left)).toBeGreaterThan(0);
+			expect(left[offAt(left)]!.run.clock).toBeLessThan(plain[0]!.clock);
+			expect(bursts(left)).toEqual(plain);
+			expect(left.at(-1)!.run.aloft, 'gone once they are').toBeUndefined();
+		});
+
+		it.each([
+			['ridden on', folds],
+			['left', leaves]
+		])('they still home on their Scout and hurt it, the Cyclone %s', (_, then) => {
+			const run = facing(armoured(), 85);
+			const steps = sent(run, then);
+			const bike = steps.findIndex((s) => s.run.drive === null || !inArmour(s.run.drive));
+			const hits = steps.slice(bike).flatMap((s) => s.armour?.bursts ?? []);
+			expect(hits.filter((b) => b.foe !== undefined).length).toBeGreaterThan(0);
+			const health = (s: RunStep) => s.run.scouts![0]!.health.left;
+			expect(health(steps.at(-1)!)).toBeLessThan(health(steps[bike]!));
+		});
+
+		it('run dry, its rider off it at once, they fly on', () => {
+			const run = armoured();
+			const plain = bursts(sent(run, stays));
+			const steps = play(run, 14, MISSILES);
+			const last = steps.at(-1)!.run;
+			steps.push(...play({ ...last, tank: { level: 1e-6, max: 10 } }, 110, STILL));
+			expect(steps[offAt(steps)]!.run.clock).toBeLessThan(plain[0]!.clock);
+			expect(bursts(steps)).toEqual(plain);
+		});
+
+		it('got straight back on, they fly on, and it loads no sooner', () => {
+			const run = armoured();
+			const plain = bursts(sent(run, stays));
+			let off = false;
+			const steps = sent(run, (now, t) => {
+				if (!now.drive && !off) {
+					off = true;
+					return use;
+				}
+				return off ? STILL : leaves(now, t);
+			});
+			expect(steps.at(-1)!.run.drive?.cls).toBe('cyclone');
+			expect(bursts(steps)).toEqual(plain);
+			expect(steps.at(-1)!.run.drive!.armour!.missiles.reloadMs).toBeGreaterThan(2500);
+		});
+
+		it('another player taking it from under them does not take the missiles too', () => {
+			const run = armoured();
+			const plain = bursts(sent(run, stays));
+			const steps = play(run, 14, MISSILES);
+			const { id, x, y, z, heading, health } = steps.at(-1)!.run.drive!;
+			const theirs = { id, x, y, z, heading, health, dead: false, drivenBy: 9 };
+			const taken = applyAct(steps.at(-1)!.run, rules, { kind: 'cars', cars: [theirs] });
+			expect(taken.drive).toBeNull();
+			expect(bursts(play(taken, 110, STILL))).toEqual(plain);
+		});
+
+		it('the server’s run is the same run, each time (#3298)', () => {
+			const run = armoured();
+			const mine = sent(run, leaves);
+			const served = () => {
+				let world = createWorld(run, SOLO);
+				return mine.map((_, t) => {
+					const now = seatOf(world, SOLO);
+					const input = t < 14 ? MISSILES : leaves(now, t - 14);
+					const out = stepWorld(world, { [SOLO]: input }, rules);
+					world = JSON.parse(JSON.stringify(out.world)) as typeof world;
+					const { drive, foot, aloft } = seatOf(world, SOLO);
+					return { drive, foot, aloft, armour: out.steps[SOLO]!.armour };
+				});
+			};
+			const once = served();
+			expect(served()).toEqual(once);
+			expect(once).toEqual(
+				mine.map(({ run: { drive, foot, aloft }, armour }) => ({ drive, foot, aloft, armour }))
+			);
+			expect(once.some((s) => s.aloft)).toBe(true);
+		});
 	});
 
 	it('takes windows and crates as well as Invid: what it fires says where it landed', () => {

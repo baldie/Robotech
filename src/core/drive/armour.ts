@@ -37,8 +37,8 @@ export type Loose<T> = {
 };
 
 export const ARMOUR = {
-	/** Ms from motorcycle to armour, and back. The model's own change is twice as long. */
-	changeMs: 1500,
+	/** Ms from motorcycle to armour, and back: David's (#3298), twice as fast as it first was. */
+	changeMs: 750,
 	/** It starts to stand up once it rolls no faster than this (m/s): it brakes down to it first. */
 	standUnder: 8,
 	/** What it burns, against riding: the tank goes this many times as fast. */
@@ -98,7 +98,7 @@ export const ARMOUR = {
 		turnDeg: 420,
 		weave: 0.1,
 		weaveNear: 25,
-		// Gone before it could be a bike again, so none is ever left in the air behind it.
+		// Longer than the change (#3298): they may outlast the armour, and their rider's stay (`Run.aloft`).
 		lifeMs: 1450,
 		fuse: 1.7,
 		hardpoints: [
@@ -168,7 +168,8 @@ export function stillLoading(reloadMs: number, t: ArmourTuning = ARMOUR): Armour
 /**
  * The change one step on. `press`: Transform was pressed. It goes the other way
  * at once, from wherever it had got to; run dry it only ever goes back. It does
- * not start to stand up until it has braked (`speed`, m/s).
+ * not start to stand up until it has braked (`speed`, m/s). `moves`: its parts
+ * set off this step, with this many ms to go.
  */
 export function stepChange(
 	a: Armour | undefined,
@@ -177,7 +178,11 @@ export function stepChange(
 	speed: number,
 	dtMs: number,
 	t: ArmourTuning = ARMOUR
-): { readonly armour: Armour | undefined; readonly change?: 'up' | 'down' } {
+): {
+	readonly armour: Armour | undefined;
+	readonly change?: 'up' | 'down';
+	readonly moves?: number;
+} {
 	const up = !dry && (press ? !a?.up : !!a?.up);
 	if (!a && !up) return { armour: undefined };
 	const was = a ?? createArmour(t);
@@ -185,10 +190,12 @@ export function stepChange(
 	const by = dtMs / t.changeMs;
 	const k = waits ? 0 : clamp(was.k + (up ? by : -by), 0, 1);
 	const graceMs = Math.max(0, was.graceMs - dtMs);
+	const setsOff = k !== was.k && (up !== was.up || was.k === 0);
 	const same = up === was.up && k === was.k && graceMs === was.graceMs;
 	return {
 		armour: same && a ? a : { ...was, up, k, graceMs },
-		...(up === was.up ? {} : { change: up ? 'up' : 'down' })
+		...(up === was.up ? {} : { change: up ? 'up' : 'down' }),
+		...(setsOff ? { moves: (up ? 1 - was.k : was.k) * t.changeMs } : {})
 	};
 }
 

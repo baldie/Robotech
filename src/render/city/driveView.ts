@@ -357,13 +357,16 @@ export function createDriveView(
 				: ridden && !ridden.dead
 					? stanceOf(ridden)
 					: { ...on, roll: on.roll + PARKED_LEAN };
+			// Its feet stand it level: what is left of the bike's lean goes as it changes (#3298).
+			const wheels = 1 - (armour?.k ?? 0);
+			const { pitch, roll, lift } = stance;
 			const running = !!ridden && engineOn(ridden);
 			view.frame(
 				{
 					at,
 					heading,
 					steer: ridden?.steer ?? 0,
-					stance,
+					stance: { pitch: pitch * wheels, roll: roll * wheels, lift: lift * wheels },
 					ridden: !!ridden,
 					running,
 					wreck,
