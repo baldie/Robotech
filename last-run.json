@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261226T1851Z",
-  "started": "2026-12-26T18:51:44.300Z",
-  "ended": "2026-12-26T19:22:17Z",
-  "commit": "255bd980",
-  "outcome": "E30: the Perf trend job was slow (4.1 s a frame on some runners), not hung. Same 30 s in 300 frames instead of 600: draws 329 both, p50 and p95 within 1%, half the time. PR #3262 merged; the 22 min on slow runners is not yet seen."
+  "run": "mach-20261227T0151Z",
+  "started": "2026-12-27T01:51:59.852Z",
+  "ended": "2026-12-27T02:07:44Z",
+  "commit": "2b0ae6ba",
+  "outcome": "E31: the light of the Invid eye built its shader when it first showed in the Earth opening. Now ready behind the card: that frame 21.0 -> 5.6 ms (cloud, emulated phone). PR #3284 open, waiting on CI. E30 kept."
 }
