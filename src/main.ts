@@ -310,6 +310,7 @@ import { idleVoice } from './core/audio/drive';
 import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
+import type { SwingDoorAudio } from './ui/swingDoorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
@@ -2787,6 +2788,8 @@ const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
+/** The Earth town's wooden doors' (#3366), made with the footsteps. */
+let swingDoorAudio: SwingDoorAudio | null = null;
 /** The blast doors' sound (#658), loaded with the first doors. */
 let blastDoorAudio: BlastDoorAudio | null = null;
 let blastDoorAsked = false;
@@ -3034,6 +3037,14 @@ function showHits(
 const armourWire: ArmourWireDeps = {
 	change: (ms) => engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs),
 	footfall: (strength) => engineSound.film.footfall(strength, false),
+	jump: (strength, shake) => {
+		engineSound.film.hop(strength);
+		graze.jolt(shake);
+	},
+	land: (strength, shake) => {
+		engineSound.film.footfall(strength, true);
+		graze.jolt(shake);
+	},
 	launch: () => engineSound.missileLaunch(),
 	burst: (at, size, struck) => {
 		boom(at, { size: BOOM_SIZE.missile * size });
@@ -4747,6 +4758,8 @@ engine.runRenderLoop(() => {
 			engineSound.film.kill();
 		}
 		if (step.mates) mateHeard.push(...step.mates);
+		// A house's door shoved open, or clapped shut (#3366).
+		if (step.swings) swingDoorAudio?.play(step.swings, heardFrom());
 		if (step.rocks) rocksDown(step.rocks);
 		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
@@ -5597,7 +5610,7 @@ engine.runRenderLoop(() => {
 					// Folding into armour (#2915), the camera goes to its shoulder.
 					armour:
 						driven.armour && rules.drive.code.inArmour(driven)
-							? { k: driven.armour.k, legs: rules.drive.code.ARMOUR.legs }
+							? { k: driven.armour.k, legs: rules.drive.code.ARMOUR.legs, air: !!driven.air }
 							: undefined
 				}
 			: null
@@ -6092,7 +6105,8 @@ engine.runRenderLoop(() => {
 	const takesGas = !!wheel && !run.opening && wheel.code.takesGas(run.drive, wheel.tuning);
 	gasButton.show(touching && takesGas);
 	hopButton.show(
-		thumbs &&
+		// In the Cyclone's armour (#3299) it is its thrusters'.
+		(thumbs || (touching && armoured)) &&
 			caps.input.touchJump &&
 			(caps.body === 'pilot' ||
 				(guardianOffered && !!rules.guardian?.tuning.hop && (run.mode?.stand ?? 0) >= 1))
@@ -6439,6 +6453,12 @@ engine.runRenderLoop(() => {
 				doorAudio = createDoorAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Door sounds could not load', error));
+		if (rules.swingDoors)
+			void import('./ui/swingDoorAudio')
+				.then(({ createSwingDoorAudio }) => {
+					swingDoorAudio = createSwingDoorAudio(engineSound);
+				})
+				.catch((error: unknown) => console.error('Swing door sounds could not load', error));
 	}
 	if (run.foot) {
 		stepAudio?.warm();
@@ -6717,6 +6737,8 @@ engine.runRenderLoop(() => {
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// ...and the birds on its roofs (#3239, Experimental).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
+	// ...and its houses' doors (#3366).
+	cityHere()?.swingDoors?.frame(run.swingDoors, eyeNow);
 	// ...and its trucks (#2903), their tailgates heard the same way, near by.
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
 	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;

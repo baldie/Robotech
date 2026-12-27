@@ -262,7 +262,8 @@ describe('in the air (#3267)', () => {
 		const steps = play(thrown(ride, 0.3, 4, { armour: a }), 60, STILL);
 		expect(standsArmoured(steps[0]!.run.drive)).toBe(true);
 		const ys = steps.map((s) => s.run.drive!.y);
-		expect(Math.max(...ys)).toBeGreaterThan(0.6);
+		// Not as high as on its wheels: its own weight has it now (#3299).
+		expect(Math.max(...ys)).toBeGreaterThan(0.5);
 		for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i]! - ys[i - 1]!)).toBeLessThan(0.2);
 		expect(steps.at(-1)!.run.drive!.y).toBeCloseTo(0, 2);
 		expect(steps.at(-1)!.run.drive!.air, 'stood on the ground').toBeUndefined();

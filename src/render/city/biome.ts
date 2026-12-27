@@ -44,6 +44,7 @@ import { createRuinStageView, type RuinStageView } from './ruinStageView';
 import { createRuinInsideView, type RuinInsideView } from './ruinInsideView';
 import { createRuinKit, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
+import { createSwingDoorView, type SwingDoorView } from './swingDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { holdDress, pickHoldDress } from '../../core/city/holdDress';
 import { holdJoin, holdJoinPlacements } from '../../core/city/holdJoin';
@@ -80,6 +81,7 @@ import type { Evacuation } from '../../core/city/evacuation';
 import { glassCede } from '../../core/city/glassSim';
 import { streetProps, type StreetSim } from '../../core/city/street';
 import { birdPerches, pickBirds } from '../../core/earth/birds';
+import { townDoors } from '../../core/earth/swingDoorStep';
 import { alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createGrassView } from './grassView';
@@ -302,6 +304,8 @@ export interface CityBiome {
 	readonly flowers: FlowerView | null;
 	/** ...and the birds on its roofs (#3239, Experimental). */
 	readonly birds: BirdView | null;
+	/** ...and its houses' own doors (#3366); null elsewhere, where the shutters are drawn. */
+	readonly swingDoors: SwingDoorView | null;
 	/** The Cyclone's model on show at the Earth town's start (#3068, Experimental); null elsewhere. */
 	readonly cycloneShow: CycloneShow | null;
 	/** The Invid Scout's model on show there (#3119, Experimental); null elsewhere. */
@@ -676,9 +680,10 @@ export function loadCityBiome(
 	const standing = (world: FootWorld) => standingCity(world, street, ruinSim);
 	let foot: CityBiome['foot'] = null;
 	// Every building's street doors from the Veritech (#923): standard, `?fardoors=off` the kill switch.
-	const farDoors = pickFarDoors(search)
-		? createFarDoorView(scene, layout, look, { lowPower })
-		: null;
+	// Earth's are hung on hinges and pushed (#3366): the city's sliding ones are not drawn there.
+	const swingDoors = aboard ? null : createSwingDoorView(scene, layout, townDoors(layout), look);
+	const farDoors =
+		aboard && pickFarDoors(search) ? createFarDoorView(scene, layout, look, { lowPower }) : null;
 	// Smoke and fire inside a hurt building (#1709): only where the pilot can walk indoors.
 	const insideSmokeOn = ruinsOn && !!shell.ruins && pickInsideSmoke(search) && pickFoot(search);
 	const ruins =
@@ -688,7 +693,7 @@ export function loadCityBiome(
 					city: shell.ruins,
 					glass,
 					shadows: rig,
-					doors: farDoors,
+					doors: swingDoors ?? farDoors,
 					acUnits,
 					relief,
 					stores,
@@ -821,6 +826,7 @@ export function loadCityBiome(
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
 			...(birds ? [birds.mesh] : []),
+			...(swingDoors?.meshes ?? []),
 			...(mesa?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
@@ -904,6 +910,7 @@ export function loadCityBiome(
 		trucks,
 		flowers,
 		birds,
+		swingDoors,
 		cycloneShow,
 		scoutShow,
 		thrust,
@@ -1201,7 +1208,8 @@ function footKit(
 				...(livery ? { livery } : {}),
 				pilot,
 				stream,
-				shutters: pickShutters(search),
+				// Earth's street doors are the run's, and drawn by their own view (#3366).
+				shutters: !!localeOf(layout).shell && pickShutters(search),
 				lifts: pickLifts(search),
 				pilotLean: pickPilotLean(search),
 				breath: pickBreath(search),

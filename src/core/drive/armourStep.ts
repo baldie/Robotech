@@ -2,7 +2,8 @@
  * The Cyclone's armour (#2915) in `stepRun`: the change, its walk, its guns and
  * the blows it takes. The rules are ./armour's; the order is `stepRun`'s own.
  */
-import { scoutBodiesNear, scoutBody, scoutTargets, scoutUp } from '../earth/scout';
+import { SCOUT, scoutBodiesNear, scoutBody, scoutTargets, scoutUp } from '../earth/scout';
+import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
 import {
@@ -25,12 +26,15 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import { floorBelow } from '../collision/floor';
 import { rayDistance } from '../world/occlusion';
 import {
 	armourBusy,
+	burning,
 	changingIntent,
 	inArmour,
 	launcherAt,
+	legsOf,
 	lookAhead,
 	standsArmoured,
 	stepChange,
@@ -49,6 +53,10 @@ export interface ArmourEvent {
 	readonly moves?: number;
 	/** A foot came down. */
 	readonly footfall?: true;
+	/** It jumped (#3299): its back thrusters lit. */
+	readonly jumped?: true;
+	/** It came down from the air this step, this fast (m/s). */
+	readonly landed?: number;
 	/** It took a blow meant for its rider. */
 	readonly hurt?: true;
 	/** The gun's round, and its heat's sound. */
@@ -73,6 +81,52 @@ const tuningOf = (rules: RunRules, d: Drive): ArmourTuning | undefined =>
 const told = (step: RunStep, more: ArmourEvent): RunStep =>
 	Object.keys(more).length ? { ...step, armour: { ...step.armour, ...more } } : step;
 
+/** Further down than this (m) its rider, on foot, could not climb back up to it. */
+const OUT_OF_REACH = 1.6;
+/** ...looked for this far off, all round it (m). */
+const ROUND = 2;
+
+/**
+ * Whether it is up where its rider could never get back to it (#3299): on a
+ * roof, or on something else as high. They do not get off it there, and run dry it
+ * keeps its feet till it is down. `world` is the street without it.
+ */
+export function perched(d: Drive, world: FootSurroundings, rules: RunRules): boolean {
+	const kit = rules.drive;
+	if (!kit?.tuning.classes[d.cls].armour || d.y < OUT_OF_REACH) return false;
+	const { kerb } = kit.tuning;
+	const holds = (b: Box) =>
+		Math.abs(d.x - b.center.x) < b.half.x && Math.abs(d.z - b.center.z) < b.half.z;
+	// Over a building the fence keeps it out of: on its roof.
+	if (kit.fence?.near(d.x, d.z, 0.1, d.y - 2, d.y + kerb).some(holds)) return true;
+	return drops(d, world, ROUND, OUT_OF_REACH, kerb).some((down) => down);
+}
+
+/** Whether the ground `off` m from it, each of eight ways, is more than `by` m under it. */
+function drops(d: Drive, world: FootSurroundings, off: number, by: number, kerb: number) {
+	const near = world.near(d.x, d.z, off, d.y - 20, d.y + 2);
+	return Array.from({ length: 8 }, (_, k) => {
+		const a = (k * Math.PI) / 4;
+		const [x, z] = [d.x + Math.sin(a) * off, d.z + Math.cos(a) * off];
+		return floorBelow(near, x, d.y + kerb, z) < d.y - by;
+	});
+}
+
+/** The top of a tree, a lamp post or a water tank reaches no further than this (m); any roof does. */
+const PERCH = 4;
+
+/**
+ * Whether it has come down on the top of something that stands alone, higher than an
+ * Invid's claw goes (#3299): there is no room for one up there with it, so it could
+ * stay for ever.
+ */
+function toppling(d: Drive, world: FootSurroundings, kerb: number): boolean {
+	const by = SCOUT.claw.high;
+	if (d.air || d.y <= by) return false;
+	const under = floorBelow(world.near(d.x, d.z, 1, d.y - 1, d.y + 1), d.x, d.y + kerb, d.z);
+	return under > d.y - kerb && drops(d, world, PERCH, by, kerb).every((down) => down);
+}
+
 /** What the armour made of the ridden Cyclone's step. */
 export interface ArmourMove {
 	/** The Cyclone with its change a step on; or, `pilot` with it, where its own legs took it. */
@@ -96,18 +150,27 @@ export function moveArmour(
 	const pilot = run.foot;
 	if (!t || !pilot || !rules.foot || d.drivenBy !== undefined || d.dead) return null;
 	const speed = forwardSpeed(d);
-	const { armour, change, moves } = stepChange(
+	// Run dry up on a roof (#3299), or on its way down off one, it keeps its feet till it is down.
+	const keeps = !!d.dry && ((standsArmoured(d) && !!d.air) || perched(d, world, rules));
+	const {
+		armour: changed,
+		change,
+		moves
+	} = stepChange(
 		d.armour,
-		press,
-		!!d.dry,
+		keeps ? !d.armour?.up : press,
+		!!d.dry && !keeps,
 		Math.abs(speed),
 		STEP_MS,
 		t
 	);
-	if (!armour) return null;
+	if (!changed) return null;
+	const stands = changed.up && changed.k >= 1;
+	// Folding, its thrusters go out.
+	const armour = stands ? changed : burning(changed, 0);
 	const drive = armour === d.armour ? d : { ...d, armour };
 	const event = { ...(change ? { change } : {}), ...(moves ? { moves } : {}) };
-	if (!standsArmoured(drive))
+	if (!stands)
 		return {
 			drive,
 			intent: armour.up || armour.k > 0 ? changingIntent(armour, intent ?? STILL, speed) : intent,
@@ -122,18 +185,42 @@ export function moveArmour(
 		...(rules.drive?.fence?.near(x, z, reach, low, high) ?? []),
 		...scoutBodiesNear(run.scouts, x, z, reach)
 	];
-	const walker = walkerOf(pilot, d);
+	// Its knees still bent from a hard landing (#3299), a jump waits for them.
+	const { bent, ...ready } = armour;
+	const asked = !!intent?.jump || !!bent?.jump || (pilot.jumpBuffer ?? 0) > 0;
+	const waits = !!bent && bent.ms > STEP_MS;
+	const walker = walkerOf(waits ? { ...pilot, jumpBuffer: 0 } : pilot, d);
+	const jump = waits ? false : !!intent?.jump || !!bent?.jump;
+	// It steps off what it cannot keep its feet on, the way it looks.
+	const off = toppling(d, world, rules.drive!.tuning.kerb)
+		? { forward: 1, right: 0, sprint: false }
+		: {};
 	const step = rules.foot.code.stepPilot(
 		walker,
-		walkingIntent(intent ?? STILL),
+		walkingIntent({ ...(intent ?? STILL), jump, ...off }),
 		STEP_MS,
-		t.legs,
+		legsOf(armour, t),
 		boxes
 	);
+	// They burn from the push till they are spent, or its head meets something (#3299).
+	const rises = !step.pilot.grounded && step.pilot.vy > 0;
+	const left = step.jumped ? t.jump.burnMs : (armour.burnMs ?? 0) - STEP_MS;
+	const lands = (step.landed ?? 0) >= t.jump.hard;
+	const knees = lands
+		? { bent: { ms: t.jump.bentMs } }
+		: waits
+			? { bent: { ms: bent.ms - STEP_MS, ...(asked ? { jump: true as const } : {}) } }
+			: {};
+	const burnt = { ...burning(ready, rises ? left : 0), ...knees };
 	return {
-		...walkedTo(drive, step.pilot, STEP_MS, rules.drive!.tuning.air, t),
+		...walkedTo({ ...drive, armour: burnt }, step.pilot, STEP_MS, rules.drive!.tuning.air, t),
 		intent: null,
-		event: { ...event, ...(step.footfall ? { footfall: true as const } : {}) }
+		event: {
+			...event,
+			...(step.footfall ? { footfall: true as const } : {}),
+			...(step.jumped ? { jumped: true as const } : {}),
+			...(step.landed ? { landed: step.landed } : {})
+		}
 	};
 }
 

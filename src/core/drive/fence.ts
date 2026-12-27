@@ -15,7 +15,7 @@
  *
  * Engine-free, as the rest of core.
  */
-import { box, type Box } from '../collision/proxy';
+import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Cut } from '../collision/cuts';
 import type { CityLayout } from '../city/layout';
 import { grassAreas, overGrass } from '../city/grass';
@@ -24,6 +24,7 @@ import type { XZ } from '../city/ways';
 import type { FootSurroundings } from '../onfoot/exit';
 import { pushClear } from '../onfoot/pilot';
 import { localeOf } from '../world/locale';
+import { partBox } from '../world/structure';
 
 /** What a fence keeps a car off. */
 export type FenceKind = 'lawn' | 'stairs' | 'building' | 'edge';
@@ -41,6 +42,8 @@ export interface FenceRect {
 	readonly y1: number;
 	/** Its footprint when it is no rectangle (a lawn between a park's paths, #3314): convex; x/z are its box. */
 	readonly poly?: readonly XZ[];
+	/** A building's slanted roof: over it is nothing to keep off (#3299). */
+	readonly slope?: BoxSlope;
 }
 
 /** How high a ground-level fence (a lawn) stands over its base: over any car's roof. */
@@ -83,7 +86,11 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 			// A pre-built building's ramp (#1406, the parking garage's): driven up, as a road's.
 			if (b.prefab && p.shape === 'wedge') continue;
 			const { x0, x1, z0, z1, y0, y1 } = p;
-			out.push({ kind: 'building', building, x0, x1, z0, z1, y0, y1 });
+			const { slope } = partBox(p);
+			out.push({
+				...{ kind: 'building', building, x0, x1, z0, z1, y0, y1 },
+				...(slope ? { slope } : {})
+			});
 		}
 	});
 	out.push(...edgeStrips(layout));
@@ -105,6 +112,9 @@ export function rideFence(layout: CityLayout): FenceRect[] {
 /** How deep the strip past an open place's ground is (m): further than a car goes in a step. */
 const EDGE = 20;
 
+/** Taller than anything jumps (#3299), as the yard's fence is (../earth/mesa `KEEP_TALL`). */
+const EDGE_TALL = 60;
+
 /** The four strips past the ground of a place with no walls (#2889): none in the ship's hold. */
 function edgeStrips(layout: CityLayout): FenceRect[] {
 	const { ground: g, shell } = localeOf(layout);
@@ -115,7 +125,7 @@ function edgeStrips(layout: CityLayout): FenceRect[] {
 		{ ...out, x0: g.x1 },
 		{ ...out, z1: g.z0 },
 		{ ...out, z0: g.z1 }
-	].map((r) => ({ kind: 'edge', ...r, y0: -FENCE_RISE, y1: FENCE_RISE }));
+	].map((r) => ({ kind: 'edge', ...r, y0: -FENCE_RISE, y1: EDGE_TALL }));
 }
 
 /**
@@ -241,6 +251,7 @@ export function fenceWorld(
 		const center = { x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2, z: (f.z0 + f.z1) / 2 };
 		const half = { x: (f.x1 - f.x0) / 2, y: (f.y1 - f.y0) / 2, z: (f.z1 - f.z0) / 2 };
 		const whole = box(center, half);
+		if (f.slope) return { ...whole, slope: f.slope };
 		return f.poly ? { ...whole, cuts: edgeCuts(f.poly, center.x, center.z) } : whole;
 	});
 	fence.forEach((f, n) => {

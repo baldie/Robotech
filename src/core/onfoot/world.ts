@@ -25,6 +25,7 @@ import {
 	type InteriorStream,
 	type StreamTuning
 } from '../city/stream';
+import { townRoofs } from '../earth/roofs';
 import { rotateVector } from '../math';
 import { walkSurface } from '../world/flight';
 import { cityFlights, type CityFlight } from '../world/structure';
@@ -232,6 +233,8 @@ export function createFootWorld(
 	// The doorways between each building's rooms (#3288), made the first time it is near.
 	const doorways = new WeakMap<Interior, readonly Box[]>();
 
+	// What stands on a small town's roofs (#3299): nobody walks up to one, but the Cyclone's armour jumps.
+	const roofs = townRoofs(layout);
 	const out: Box[] = [];
 	let stamp = 0;
 	const seen = new Uint32Array(proxies.length);
@@ -280,6 +283,7 @@ export function createFootWorld(
 				// Open wells' flights and rails, and the roof the stair comes out on (#409).
 				for (const w of inside.wells)
 					for (const b of w.boxes) if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
+				for (const b of roofs[id] ?? []) if (overlapsY(b, b.half, y0, y1)) out.push(b);
 				for (const b of inside.roof?.boxes ?? [])
 					if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
 			}

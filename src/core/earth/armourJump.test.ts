@@ -1,0 +1,337 @@
+// The Cyclone's armour jumps (#3299), as the game plays it: the pilot's hands through
+// `stepRun`, in the real town.
+import { describe, expect, it } from 'vitest';
+import { driveOffer, stepRun, type Run, type RunStep } from '../run';
+import { inArmour, standsArmoured } from '../drive/armour';
+import { floorBelow } from '../collision/floor';
+import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
+import { startRun } from '../net/start';
+import { hands, use } from '../players/stepWorld.checks';
+import {
+	armoured,
+	besides,
+	CHANGE,
+	checkFolds,
+	checkRoofs,
+	checkStands,
+	go,
+	JUMP,
+	jumpAhead,
+	layoutOf,
+	over,
+	play,
+	roofKind,
+	rulesOf,
+	STILL,
+	storeysOf
+} from './armourJump.checks';
+import { fromMesa, TUNNEL } from './passage';
+import { SCOUT, scoutAt } from './scout';
+import { apart, townOf } from './scout.checks';
+import { STORM } from './storm';
+
+const SEED = 5;
+const rules = rulesOf(SEED);
+/** Bare ground past the town's end. */
+const OPEN = { x: 270, z: 0 };
+const out = (heading = Math.PI / 2) => armoured(rules, OPEN.x, OPEN.z, heading);
+const height = (steps: readonly RunStep[]) => Math.max(...steps.map((s) => s.run.drive!.y));
+const jumped = (run: Run) => {
+	const first = stepRun(run, JUMP, rules);
+	return [first, ...play(rules, first.run, 200, STILL)];
+};
+const houses = layoutOf(SEED).buildings;
+/** Stood on a roof of so many storeys, a little off its middle. */
+function onRoof(storeys: number, kind?: string): { run: Run; b: (typeof houses)[number] } {
+	const b = houses.find(
+		(h) =>
+			storeysOf(h) === storeys && (!kind || roofKind(h) === kind) && besides(SEED, h).length > 0
+	)!;
+	const p = besides(SEED, b)[0]!;
+	const run = jumpAhead(rules, armoured(rules, p.x, p.z, p.heading), b).at(-1)!.run;
+	expect(over(b, run.drive!)).toBe(true);
+	return { run, b };
+}
+
+describe('how high (#3299)', () => {
+	it('clears a three-storey roof and its parapet, and not a fourth storey', () => {
+		const top = height(jumped(out()));
+		expect(top).toBeGreaterThan(13.2);
+		expect(top).toBeLessThan(15);
+	});
+
+	it('gets onto every roof of the town from a standstill beside it: flat, slanted or with a parapet', () => {
+		const seen = checkRoofs(SEED);
+		expect([...seen.keys()].some((k) => k.startsWith('2'))).toBe(true);
+		expect([...seen.keys()].some((k) => k.startsWith('3'))).toBe(true);
+	}, 60_000);
+});
+
+describe('one push, and no flight (#3299)', () => {
+	it('says as it pushes off and as it lands, once each, and how hard', () => {
+		const steps = jumped(out());
+		expect(steps[0]!.armour?.jumped).toBe(true);
+		expect(steps.filter((s) => s.armour?.jumped)).toHaveLength(1);
+		const landed = steps.flatMap((s) => s.armour?.landed ?? []);
+		expect(landed).toHaveLength(1);
+		expect(landed[0]).toBeGreaterThan(20);
+	});
+
+	it('burns from the push for part of the way up, and never on the way down', () => {
+		const steps = jumped(out());
+		const lit = steps.map((s) => (s.run.drive!.armour!.burnMs ?? 0) > 0);
+		const outAt = lit.indexOf(false);
+		const topAt = steps.findIndex((s) => s.run.drive!.y === height(steps));
+		expect(outAt).toBeGreaterThan(15);
+		expect(outAt).toBeLessThan(topAt);
+		expect(lit.slice(outAt)).not.toContain(true);
+	});
+
+	it('does nothing more pressed again in the air, or pressed all the way', () => {
+		const once = jumped(out());
+		const down = once.findIndex((s) => s.armour?.landed);
+		const again = [stepRun(out(), JUMP, rules)];
+		// All but the last of it: a press just before it lands is kept for the ground, as on foot.
+		again.push(...play(rules, again[0]!.run, down - 12, JUMP));
+		again.push(...play(rules, again.at(-1)!.run, 40, STILL));
+		expect(again.filter((s) => s.armour?.jumped)).toHaveLength(1);
+		expect(height(again)).toBeCloseTo(height(once), 6);
+	});
+
+	it('takes a hard landing on its knees, and only then jumps again', () => {
+		const once = jumped(out());
+		const at = once.findIndex((s) => s.armour?.landed);
+		const again = play(rules, once[at]!.run, 60, JUMP).findIndex((s) => s.armour?.jumped);
+		expect(again).toBeGreaterThan(25);
+		expect(again).toBeLessThan(35);
+		// Pressed once while they are bent, it goes as they are done.
+		const kept = stepRun(play(rules, once[at]!.run, 10, STILL).at(-1)!.run, JUMP, rules).run;
+		expect(play(rules, kept, 60, STILL).filter((s) => s.armour?.jumped)).toHaveLength(1);
+	});
+
+	it('is nothing on its wheels', () => {
+		const bike = play(rules, stepRun(out(), CHANGE, rules).run, 60, STILL).at(-1)!.run;
+		expect(inArmour(bike.drive)).toBe(false);
+		expect(height(play(rules, bike, 40, JUMP))).toBeLessThan(0.1);
+	});
+
+	it('a running jump carries on ahead, and the stick steers a standing one', () => {
+		const run = play(rules, out(), 60, go({ forward: 1, sprint: true })).at(-1)!.run;
+		const steps = [stepRun(run, go({ forward: 1, sprint: true, jump: true }), rules)];
+		steps.push(...play(rules, steps[0]!.run, 200, STILL));
+		const down = steps.find((s) => s.armour?.landed)!.run.drive!;
+		expect(down.x - run.drive!.x).toBeGreaterThan(20);
+		const first = stepRun(out(), JUMP, rules).run;
+		const aside = play(rules, first, 60, go({ right: 1 })).at(-1)!.run.drive!;
+		expect(Math.abs(aside.z - OPEN.z)).toBeGreaterThan(3);
+	});
+
+	it('hurts nobody coming down from its own highest', () => {
+		const run = out();
+		const end = jumped(run).at(-1)!.run;
+		expect(end.death.mia).toBeNull();
+		expect(end.drive!.health).toBe(run.drive!.health);
+	});
+});
+
+describe('up on a roof (#3299)', () => {
+	it('stands, walks and fights there', () => {
+		const { run, b } = onRoof(2);
+		checkStands(SEED, run, 'landed');
+		const mid = { x: (b.lot.x0 + b.lot.x1) / 2, z: (b.lot.z0 + b.lot.z1) / 2 };
+		const yaw = Math.atan2(mid.x - run.drive!.x, mid.z - run.drive!.z);
+		const steps = play(rules, { ...run, foot: { ...run.foot!, yaw } }, 30, go({ forward: 1 }));
+		for (const s of steps) expect(s.run.foot!.grounded).toBe(true);
+		const end = steps.at(-1)!.run;
+		expect(over(b, end.drive!)).toBe(true);
+		expect(Math.hypot(end.drive!.x - run.drive!.x, end.drive!.z - run.drive!.z)).toBeGreaterThan(2);
+		checkStands(SEED, end, 'walked');
+		expect(stepRun(end, hands({ fire: () => true }), rules).armour?.shot).toBeDefined();
+		expect(stepRun(end, hands({ missile: () => true }), rules).armour?.salvo).toBe(true);
+	});
+
+	it('gets down off one three storeys up, unhurt: off its edge, or in a hop over its rail', () => {
+		for (const [kind, jump] of [
+			['slanted', false],
+			['flat', true]
+		] as const) {
+			const { run, b } = onRoof(3, kind);
+			const before = run.drive!.health;
+			const off = [stepRun(run, go({ forward: 1, sprint: true, jump }), rules)];
+			off.push(...play(rules, off[0]!.run, 260, go({ forward: 1, sprint: true })));
+			const end = off.at(-1)!.run;
+			expect(over(b, end.drive!), kind).toBe(false);
+			expect(Math.min(...off.map((s) => s.run.drive!.y)), kind).toBeLessThan(1);
+			expect(end.death.mia).toBeNull();
+			expect(end.drive!.health).toBe(before);
+		}
+	});
+
+	it('nobody gets off it up there, where they could never get back to it', () => {
+		const { run } = onRoof(2);
+		const bike = play(rules, stepRun(run, CHANGE, rules).run, 90, STILL).at(-1)!.run;
+		expect(inArmour(bike.drive)).toBe(false);
+		expect(bike.drive!.y).toBeGreaterThan(4);
+		expect(driveOffer(bike, rules)).toBeNull();
+		expect(play(rules, bike, 5, use).at(-1)!.run.drive).toBeTruthy();
+		// Down in the street, as ever.
+		const street = play(rules, stepRun(out(), CHANGE, rules).run, 90, STILL).at(-1)!.run;
+		expect(driveOffer(street, rules)).toBe('out');
+	});
+
+	it('run dry there, on its feet or its wheels, it still gets down, and only then folds', () => {
+		const { run, b } = onRoof(2);
+		const bike = play(rules, stepRun(run, CHANGE, rules).run, 90, STILL).at(-1)!.run;
+		for (const up of [run, bike]) {
+			const dry = {
+				...up,
+				tank: { level: 0, max: 10 },
+				drive: { ...up.drive!, dry: true as const }
+			};
+			const stays = play(rules, dry, 120, STILL).at(-1)!.run;
+			expect(standsArmoured(stays.drive)).toBe(true);
+			// It fights no more.
+			expect(stepRun(stays, hands({ fire: () => true }), rules).armour?.shot).toBeUndefined();
+			const off = [stepRun(stays, go({ forward: 1, sprint: true, jump: true }), rules)];
+			for (let t = 0; t < 400 && off.at(-1)!.run.drive; t++)
+				off.push(stepRun(off.at(-1)!.run, go({ forward: t < 120 ? 1 : 0, sprint: true }), rules));
+			const end = off.at(-1)!.run;
+			expect(end.drive, 'put off it, as ever, once it is down').toBeNull();
+			expect(end.foot!.position.y).toBeLessThan(1);
+			expect(over(b, end.foot!.position)).toBe(false);
+			expect(end.death.mia).toBeNull();
+		}
+	});
+});
+
+describe('what stops it (#3299)', () => {
+	it('bumps its head on the roof of the mesa’s tunnel', () => {
+		const { x, z } = fromMesa('town', -22, 0);
+		const steps = jumped(armoured(rules, x, z, Math.PI / 2));
+		expect(height(steps)).toBeGreaterThan(0.5);
+		expect(height(steps)).toBeLessThan(TUNNEL.tall - 1.8);
+		expect(steps.at(-1)!.run.drive!.y).toBeLessThan(0.5);
+		// ...and its burn goes out as it does.
+		const top = steps.findIndex((s) => s.run.drive!.y === height(steps));
+		expect(steps[top + 1]!.run.drive!.armour!.burnMs ?? 0).toBe(0);
+	});
+
+	it('comes down in no tree, lamp or car', () => {
+		const props = layoutOf(SEED).props.filter(
+			(p) => p.y === 0 && ['tree', 'lamp', 'car', 'van', 'sedan'].includes(p.kind)
+		);
+		expect(props.length).toBeGreaterThan(10);
+		for (const p of props.slice(0, 40)) {
+			const run = armoured(rules, p.x - 5, p.z, Math.PI / 2);
+			const end = jumpAhead(rules, run).at(-1)!.run;
+			if (end.foot!.grounded) checkStands(SEED, end, `${p.kind} at ${p.x}, ${p.z}`);
+		}
+	});
+
+	it('keeps its feet on no tree, lamp post or water tank, where no Invid could reach it', () => {
+		const { props } = layoutOf(SEED);
+		const tops = ['tree', 'lamp', 'tank'].map((kind) => props.find((p) => p.kind === kind)!);
+		for (const p of tops) {
+			const { near } = rules.foot!.world;
+			const y = floorBelow(near(p.x, p.z, 1, p.y, p.y + 12), p.x, p.y + 12, p.z);
+			expect(y, p.kind).toBeGreaterThan(p.y + 2.6);
+			const steps = play(rules, armoured(rules, p.x, p.z, 0, y), 150, STILL);
+			expect(steps.at(-1)!.run.drive!.y, p.kind).toBeLessThan(p.y + 2);
+			checkStands(SEED, steps.at(-1)!.run, p.kind);
+		}
+	});
+
+	it('never leaves the world over its edge', () => {
+		const past = STORM.turn;
+		const run = play(
+			rules,
+			armoured(rules, past - 30, 0, Math.PI / 2),
+			30,
+			go({ forward: 1, sprint: true })
+		).at(-1)!.run;
+		const steps = [stepRun(run, go({ forward: 1, sprint: true, jump: true }), rules)];
+		steps.push(...play(rules, steps[0]!.run, 200, go({ forward: 1, sprint: true })));
+		for (const s of steps) expect(s.run.drive!.y).toBeGreaterThan(-3);
+	});
+
+	it('folded anywhere on the way up, over or down, it is somewhere sane', () => {
+		checkFolds(SEED, 6, [10, 45, 80, 110]);
+	}, 60_000);
+});
+
+describe('an Invid Scout after somebody up there (#3299)', () => {
+	const { world } = townOf(SEED, '&saddlegun=off');
+	it('is no safer for it: the Scout flies up and is on them, and never shakes on the spot', () => {
+		for (const kind of ['flat', 'parapet', 'slanted']) {
+			const { run, b } = onRoof(2, kind);
+			const { x0, z0, z1 } = b.lot;
+			const scout = scoutAt(world, { x: x0 - 14, z: (z0 + z1) / 2 }, Math.PI / 2);
+			const steps = play(rules, { ...run, scouts: [scout] }, 60 * 25, STILL);
+			const seen = steps.map((s) => s.run.scouts![0]!);
+			// It hurts them: a claw takes a share of the armour, or the run.
+			const struck = steps.some((s) => s.armour?.hurt || s.run.death.mia);
+			expect(struck, `${kind}: gets to them`).toBe(true);
+			// Until it does it is going somewhere, or standing still: no turning to and fro.
+			let flips = 0;
+			let last = 0;
+			for (let t = 1; t < seen.length; t++) {
+				const by = seen[t]!.heading - seen[t - 1]!.heading;
+				const turn = Math.atan2(Math.sin(by), Math.cos(by));
+				if (Math.abs(turn) < 1e-3) continue;
+				if (last && Math.sign(turn) !== Math.sign(last)) flips++;
+				last = turn;
+			}
+			expect(flips / (seen.length / 60), `${kind}: turns to and fro a second`).toBeLessThan(1);
+		}
+	}, 60_000);
+
+	it('under somebody who only ever jumps on the spot, it waits beneath and claws them as they land', () => {
+		let run: Run = {
+			...out(),
+			scouts: [scoutAt(world, { x: OPEN.x + 12, z: OPEN.z }, -Math.PI / 2)]
+		};
+		let hurt = false;
+		for (let t = 0; t < 60 * 12 && !hurt && !run.death.mia; t++) {
+			const s = stepRun(run, JUMP, rules);
+			hurt = !!s.armour?.hurt;
+			run = s.run;
+			expect(run.scouts![0]!.position.y).toBeLessThan(16);
+		}
+		expect(hurt || !!run.death.mia).toBe(true);
+		expect(apart(run.scouts![0]!.position, run.drive!)).toBeLessThan(SCOUT.claw.reach + 6);
+	});
+});
+
+describe('in a shared world (#3299)', () => {
+	it('jumps, steers and lands the very same as alone, with a friend about and over the wire', () => {
+		const p = besides(
+			SEED,
+			houses.find((h) => storeysOf(h) === 2 && besides(SEED, h).length)!
+		)[0]!;
+		const run = armoured(rules, p.x, p.z, p.heading);
+		const script = (t: number) =>
+			t === 3
+				? go({ forward: 1, jump: true })
+				: t < 90
+					? go({ forward: 1, turn: 0.004 })
+					: t === 170
+						? JUMP
+						: STILL;
+		const alone: Run[] = [];
+		for (let t = 0; t < 260; t++) alone.push(stepRun(alone.at(-1) ?? run, script(t), rules).run);
+		expect(Math.max(...alone.map((r) => r.drive!.y))).toBeGreaterThan(13);
+		const friend = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		let world = joinWorld(createWorld(run, SOLO), 'ben', friend);
+		for (let t = 0; t < 260; t++) {
+			world = stepWorld(world, { [SOLO]: script(t), ben: STILL }, rules).world;
+			world = JSON.parse(JSON.stringify(world)) as typeof world;
+			const { x, y, z, vx, vy, vz } = seatOf(world, SOLO).drive!;
+			const mine = alone[t]!.drive!;
+			expect({ x, y, z, vx, vy, vz }, `tick ${t}`).toEqual({
+				...{ x: mine.x, y: mine.y, z: mine.z },
+				...{ vx: mine.vx, vy: mine.vy, vz: mine.vz }
+			});
+			expect(seatOf(world, SOLO).drive!.armour).toEqual(JSON.parse(JSON.stringify(mine.armour)));
+		}
+	});
+});

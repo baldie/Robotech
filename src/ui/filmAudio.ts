@@ -186,8 +186,8 @@ export interface FilmControls {
 	takeoff(): void;
 	/** The pilot gets out of the Veritech (#728). */
 	exit(): void;
-	/** The Battloid pushes off on a thruster hop (#742, core/guardian 'hopped'). */
-	hop(): void;
+	/** The Battloid pushes off on a thruster hop (#742, core/guardian 'hopped'); quieter, the Cyclone in armour (#3299). */
+	hop(strength?: number): void;
 	/** The landing gear starts to move: the run step's `landing.gear` event (core/run gearCued). */
 	gear(): void;
 	/**
@@ -598,8 +598,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		exit() {
 			playUse('exit');
 		},
-		hop() {
-			playUse('hop');
+		hop(strength = 1) {
+			playUse('hop', { scale: strength });
 		},
 		gear() {
 			playUse('gear');

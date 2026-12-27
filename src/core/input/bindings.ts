@@ -177,6 +177,8 @@ export const PAD = {
 	fighterFire: [1],
 	/** X launches the missiles (#221), in the fighter. */
 	missile: [2],
+	/** The Cyclone's, in armour (#3299): RB, the saddle gun's button, for X jumps there as everywhere on foot. */
+	armourMissile: [5],
 	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
 	exit: [1],
 	/**
@@ -507,8 +509,15 @@ export function controlRows(
 			{
 				action: 'In armour: missiles',
 				keys: `Right click · ${keyOf('missile')}`,
-				pad: padOf('missile'),
+				pad: padOf('armourMissile'),
 				touch: 'Missiles button'
+			},
+			{
+				// Onto a roof, three storeys at the most (#3299).
+				action: 'In armour: thruster jump',
+				keys: keyOf('jump'),
+				pad: padOf('jump'),
+				touch: 'Jump button'
 			}
 		);
 	return [

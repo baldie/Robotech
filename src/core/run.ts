@@ -310,6 +310,8 @@ import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
 import type { Flock } from './earth/birds';
 import type { BirdRules } from './earth/birdStep';
+import type { DoorSwing, SwingDoor } from './earth/swingDoors';
+import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
@@ -646,6 +648,8 @@ export interface RunRules {
 	readonly flowers?: FlowerRules | null;
 	/** The birds on the Earth town's roofs (#3239, earth/birdStep), behind their Experimental switch. Absent or null: none. */
 	readonly birds?: BirdRules | null;
+	/** The Earth town's swing doors (#3366, earth/swingDoorStep). Absent or null: none, and the city's shutters are drawn. */
+	readonly swingDoors?: SwingDoorRules | null;
 	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
 	readonly garages?: GarageRules | null;
 	/** The Earth town's trucks (#2903, earth/truckStep), where Protoculture is spent. Absent or null: none. */
@@ -1455,6 +1459,8 @@ export interface Run {
 	readonly flowers?: Flowers;
 	/** The flocks on the Earth town's roofs (#3239, earth/birds): where each sits, or flies to. Absent without their rules. */
 	readonly birds?: readonly Flock[];
+	/** The Earth town's street doors on the move (#3366, earth/swingDoors). Absent: every one is shut. */
+	readonly swingDoors?: readonly SwingDoor[];
 	/** The way into the Earth town (#2905, earth/mesaStep), open or shut. Absent without its rules. */
 	readonly mesa?: MesaRun;
 	/** Where a run on Earth has got to in its opening (#2913, earth/opening). Absent: it is over, or never was. */
@@ -1974,6 +1980,8 @@ export interface RunStep {
 	readonly opening?: OpeningStep;
 	/** The rocks came loose over the way into the Earth town this step (#2905, earth/mesaStep): where. */
 	readonly rocks?: Vec3;
+	/** What the town's swing doors did this step (#3366, earth/swingDoors): shoved open, clapped shut, hit a stop. */
+	readonly swings?: readonly DoorSwing[];
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */
@@ -2374,8 +2382,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
 	const shaken = minesShaken(shattered, rules);
+	// The doors swing off whoever is at one (#3366), everybody standing where the step leaves them.
+	const swung = rules.swingDoors?.code.swung(run, shaken, rules) ?? shaken;
 	// The birds go up from any of it (#3239), last: nothing in the step answers to them.
-	return downed(run, rules.birds?.code.startled(shaken, rules) ?? shaken, rules);
+	return downed(run, rules.birds?.code.startled(swung, rules) ?? swung, rules);
 }
 
 /**
@@ -8711,7 +8721,13 @@ function drive(
 		const bike = tuning.classes[d.cls].bike ? { bike: true as const } : {};
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
 		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
-		if ((press || d.dry) && code.slowEnoughToLeave(d) && !code.inArmour(d)) {
+		// Nor up on a roof (#3299), where they could never get back to it.
+		if (
+			(press || d.dry) &&
+			code.slowEnoughToLeave(d) &&
+			!code.inArmour(d) &&
+			!code.perched(d, world, rules)
+		) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
 			if (out) {
 				const parked = code.parkCar(d, run.clock);
@@ -8990,6 +9006,8 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (!kit || !pilot || run.tramRide || run.death.mia) return null;
 	// Folded round its rider (#2915), nobody gets off it.
 	if (kit.code.inArmour(run.drive)) return null;
+	if (run.drive && rules.foot && kit.code.perched(run.drive, parkedStreet(run, rules), rules))
+		return null;
 	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
 	if (!pilot.grounded) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227) or a throw (#2900) alone only

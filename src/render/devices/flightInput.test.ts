@@ -2266,6 +2266,29 @@ describe('the hand blaster’s press on foot (#2896)', () => {
 		expect([input.consumeShoot(), input.consumeShoot()]).toEqual([true, false]);
 	});
 
+	it('launches the armour’s missiles on the pad’s RB, and only jumps on X (#3299)', () => {
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[2] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeMissile()).toBe(false);
+		expect(input.sampleFoot(16).jump).toBe(true);
+		p.buttons[2] = { pressed: false, value: 0 };
+		p.buttons[5] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.pollFrame();
+		expect([input.consumeMissile(), input.consumeMissile()]).toEqual([true, false]);
+		expect(input.sampleFoot(16).jump).toBe(false);
+		// In the machine X launches, as ever.
+		p.buttons[5] = { pressed: false, value: 0 };
+		input.setFoot(false);
+		input.pollFrame();
+		p.buttons[2] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeMissile()).toBe(true);
+	});
+
 	it('leaves the suit’s radar button on the right button, Q and the right trigger', () => {
 		click();
 		expect(input.consumeShoot()).toBe(true);

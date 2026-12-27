@@ -23,6 +23,8 @@ export const SHOULDER = {
 	right: 0.7,
 	/** Metres over the head. */
 	up: 0.3,
+	/** ...and further, all the way off the ground in a jump of the Cyclone's armour (#3299): back along the look, so the sight stays on what it was on. A guess, not yet seen by David. */
+	aloft: 4,
 	/** How far ahead the eye aims (m). */
 	aim: 12,
 	/** Seconds for the eye's height to follow a step. */
@@ -111,7 +113,9 @@ export function footCamera(
 	dtMs: number,
 	tuning: PilotTuning,
 	boxes: readonly Box[],
-	doorways: readonly Box[] = []
+	doorways: readonly Box[] = [],
+	/** Metres further back than `SHOULDER.back`. */
+	further = 0
 ): FootView {
 	const { head, dir } = lookFrom(pilot, tuning);
 	// The feet step at once; the eye's height follows over a moment, never
@@ -126,10 +130,11 @@ export function footCamera(
 		y: y + SHOULDER.up,
 		z: head.z + r.z * SHOULDER.right
 	};
+	const back = SHOULDER.back + further;
 	const want = {
-		x: shoulder.x - dir.x * SHOULDER.back,
-		y: shoulder.y - dir.y * SHOULDER.back,
-		z: shoulder.z - dir.z * SHOULDER.back
+		x: shoulder.x - dir.x * back,
+		y: shoulder.y - dir.y * back,
+		z: shoulder.z - dir.z * back
 	};
 	// The boom runs from the head, so a wall at the right shoulder pulls it in too.
 	const from = { x: head.x, y, z: head.z };

@@ -239,7 +239,13 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		const frame = (k: number, up: boolean, more: { fires?: boolean; steer?: number }) => {
 			const armour = { ...createArmour(), k, up };
 			const gun = { ...armour.gun, gunIdleMs: more.fires ? 0 : null };
-			const drive = { heading: 0, vx: 0, vz: 0, armour: { ...armour, gun } } as unknown as Drive;
+			const drive = {
+				heading: 0,
+				vx: 0,
+				vy: 0,
+				vz: 0,
+				armour: { ...armour, gun }
+			} as unknown as Drive;
 			clock += FRAME;
 			const steer = more.steer ?? 0;
 			pose({
@@ -284,7 +290,7 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		let clock = 0;
 		const lean = (vz: number) => {
 			clock += 1000 / 60;
-			const drive = { heading: 0, vx: 0, vz, armour } as unknown as Drive;
+			const drive = { heading: 0, vx: 0, vy: 0, vz, armour } as unknown as Drive;
 			return look(drive, { pitch: 0, stride: 0, gait: 1 }, clock)!.stance!.lean.ahead;
 		};
 		let last = 0;

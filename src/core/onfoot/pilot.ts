@@ -147,6 +147,9 @@ export const SUBSTEP_RADII = 0.5;
 /** Substeps in one step at most: a hundred times a sprint is still safe. */
 const MAX_SUBSTEPS = 128;
 
+/** How far (m) a stick held into a wall takes the body into it before it is pushed out again. */
+const LEANS = 0.02;
+
 /** What a step of on-foot input asks for (input/foot). */
 export interface FootIntent {
 	/** -1 back .. 1 forward, along the look. */
@@ -479,7 +482,9 @@ function moveBody(
 	// out sideways (through a tram car's side, at a jump's top).
 	if (dy > 0) {
 		const head = headroomAt(crouch, tuning);
-		const under = ceilingOver(boxes, position, was.y + head, position.y + head, tuning.radius);
+		// A wall it only leans on as it rises (#3299) is not over it: the push below takes it off that.
+		const reach = tuning.radius - LEANS;
+		const under = ceilingOver(boxes, position, was.y + head, position.y + head, reach);
 		if (under !== null) {
 			position.y = Math.max(was.y, under - head);
 			vy = Math.min(vy, 0);
