@@ -149,7 +149,7 @@ export interface FlightInputOptions {
 	mouseFire?: boolean;
 	/** `?tiltall=on` (#931, core/input/touch formScheme): tilt steers Guardian and Battloid too. Default off: Fighter only. */
 	tiltAll?: boolean;
-	/** `?slideroll=on` (#2845, core/input/touch pickSlideRoll): steering by tilt, a finger's sideways slide rolls the fighter. Default off. */
+	/** Steering by tilt, a finger's sideways slide rolls the fighter (#2845, core/input/touch pickSlideRoll; false with `?slideroll=off`). Absent, it does not. */
 	slideRoll?: boolean;
 	/**
 	 * Where the radar is drawn (#1477, core/input/foot onRadar), null while it
@@ -1402,7 +1402,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		get touchScheme(): TouchScheme {
 			return formTouch() === 'tilt' && tiltReady() ? 'tilt' : 'drag';
 		},
-		/** A finger's slide rolls now (#2845): tilt steers, in Fighter, with the toggle on. */
+		/** A finger's slide rolls now (#2845): tilt steers, in Fighter, without `?slideroll=off`. */
 		get slideRolls(): boolean {
 			return slideRoll && fighterKeysForm && this.touchScheme === 'tilt';
 		},

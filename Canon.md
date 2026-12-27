@@ -917,8 +917,23 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
   about two months.
 - **How many others take:** a Scout six; Lunk's jeep three (the Reference
   Guide's Iigaa and jeep pages, fan).
-- **What it looks like** (colour, bands, caps, glow) and **the four-pack:**
-  `not verified`. No opened page describes either.
+- **Shape and four-pack** (from the "Protoculture Energizer" drawing in the
+  Reference Guide's essay,
+  <https://www.robotech-reference-guide.org/Essay/protoculture.html>, fan;
+  relayed from Scout's reading on #3244, pictures not opened again here):
+  short, fat drums ringed by a few shallow bands, with flat ends; across the
+  flat ends runs a dark strip with a row of round studs. Four of them can be
+  strapped together two by two round the middle, one strip joining each pair,
+  with a handle carrying a square grip hole clipped over the top. Loaded into
+  a larger machine, the four stand in a square well with rounded corners under
+  a hinged lid carrying four round dents that press down on the drums.
+- **Colour and underside:** `not verified`. No opened page gives a colour or a
+  view from below.
+- **In the game:** `canister` (#3244), one drum cut from BrunoJavierLorenzaLE3's
+  four-pack (`CREDITS.md`), 15.5 cm high and 8.9 cm across, painted dull worn
+  metal with a darker studded strip (Scout's pick) and its upper groove band
+  glowing faint rose-pink when sealed, bright hot pink while calling, and dark
+  when spent.
 
 ### The Flower of Life
 
