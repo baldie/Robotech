@@ -1,5 +1,6 @@
 // The five-bit policy is compiled offline (tools/regult/distill.py). It only
 // reads the pod's observations. The actual quarry is deliberately absent.
+import { aiEditEnabled } from '../ai/behaviourEdit';
 import { learnedDrives } from '../mind/enabled';
 import type { Vec3 } from '../math';
 import type { Alert } from './alert';
@@ -13,7 +14,9 @@ import {
 	type Gen2Policy,
 	type LostKind
 } from './regultGen2';
+import gen2Table from './regultGen2.candidate.json';
 import type { Gen3Policy } from './regultGen3';
+import gen1Table from './regultPolicy.json';
 export type Policy = readonly (readonly number[])[];
 export type Experiment = {
 	policy: Policy;
@@ -47,11 +50,13 @@ export interface Gates {
 	readonly shot: boolean;
 	readonly retreating: boolean;
 }
-export function validPolicy(p: Policy) {
+export function validPolicy(p: unknown): p is Policy {
 	return (
+		Array.isArray(p) &&
 		p.length === 32 &&
 		p.every(
-			(row) =>
+			(row: unknown) =>
+				Array.isArray(row) &&
 				row.length === 5 &&
 				row.every((n) => Number.isInteger(n) && n >= 0 && n <= 10000) &&
 				Math.abs(row.reduce((a, b) => a + b, 0) - 10000) <= 3
@@ -150,7 +155,7 @@ function lostContact(
 	};
 }
 
-/** What drives the one grounded Regult on trial (#2100): the shipped rules, or a learned table. */
+/** What can drive a grounded Regult (#2100): the plain rules, or a learned table. `patient` ships (#3290). */
 export const GENERATIONS = ['rules', 'gen1', 'gen2', 'patient'] as const;
 export type Generation = (typeof GENERATIONS)[number];
 export const GENERATION_LABEL: Readonly<Record<Generation, string>> = {
@@ -168,47 +173,49 @@ export interface Trial {
 	readonly gen2: Gen2Policy | null;
 }
 
-/** Where the tables come from: each its own chunk, fetched only when asked for. */
-export interface TableSource {
-	gen1(): Promise<unknown>;
-	gen2(): Promise<unknown>;
+/** The tables, checked before use: small enough (1.3 KB) to ship in the page and every server. */
+export interface Tables {
+	readonly gen1: unknown;
+	readonly gen2: unknown;
 }
-const SHIPPED: TableSource = {
-	gen1: async () => (await import('./regultPolicy.json')).default,
-	gen2: async () => (await import('./regultGen2.candidate.json')).default
-};
+const SHIPPED: Tables = { gen1: gen1Table, gen2: gen2Table };
 
 /**
- * The generation the link asks for; the saved menu pick is already in
- * `search`. `on` was the switch's word before Gen 2, so it stays Gen 1's.
- * Keeps the older motor experiment (`?regultai=off`) exclusive.
+ * `?regultlab=` (`sim`): Patient Gen 2 for every Regult (#3290, David,
+ * 2026-12-26); `off` or `rules` is the kill switch, back to the plain rules.
+ * `on` (Gen 1), `gen2` and `patient` are debug words for the training
+ * comparisons. The older motor experiment (`?regultai=off`) stays exclusive.
  */
 export function pickGeneration(search: string): Generation {
 	if (learnedDrives(search)) return 'rules';
-	const word = new URLSearchParams(search).get('regultlab')?.trim().toLowerCase();
-	if (word === 'on') return 'gen1';
-	return word === 'gen2' || word === 'patient' ? word : 'rules';
+	return DEBUG_WORDS[wordOf(search)] ?? (KILLED.includes(wordOf(search)) ? 'rules' : 'patient');
+}
+const DEBUG_WORDS: Readonly<Record<string, Generation | undefined>> = {
+	on: 'gen1',
+	gen2: 'gen2',
+	patient: 'patient'
+};
+const KILLED = ['off', 'rules', '0', 'false'];
+const wordOf = (search: string) =>
+	new URLSearchParams(search).get('regultlab')?.trim().toLowerCase() ?? '';
+
+/** Whether the link asks for the AI editor (the I key) and the foes' whole minds: `?aiedit=on`, or a debug `?regultlab=` word. */
+export function editorAsked(search: string): boolean {
+	return aiEditEnabled(search) || (!learnedDrives(search) && !!DEBUG_WORDS[wordOf(search)]);
 }
 
-/** Loads a generation. Null for the rules, and whenever a table is missing or malformed. */
-export async function loadGeneration(
-	generation: Generation,
-	tables: TableSource = SHIPPED
-): Promise<Trial | null> {
+/** A generation, its tables checked. Null for the rules, and whenever a table is missing or malformed. */
+export function loadGeneration(generation: Generation, tables: Tables = SHIPPED): Trial | null {
 	if (generation === 'rules') return null;
-	try {
-		const [policy, gen2] = await Promise.all([
-			tables.gen1(),
-			generation === 'gen1' ? null : tables.gen2()
-		]);
-		if (!Array.isArray(policy) || !validPolicy(policy)) throw new Error('Malformed Gen 1 table');
-		if (generation === 'gen1') return { generation, policy, gen2: null };
-		if (!validGen2(gen2)) throw new Error('Malformed Gen 2 table');
-		return { generation, policy, gen2: generation === 'patient' ? patientGen2(gen2) : gen2 };
-	} catch (error) {
-		console.warn('Could not load learned Regult AI. Using the regular rules.', error);
-		return null;
-	}
+	const { gen1: policy, gen2 } = tables;
+	if (!validPolicy(policy)) return malformed('Gen 1');
+	if (generation === 'gen1') return { generation, policy, gen2: null };
+	if (!validGen2(gen2)) return malformed('Gen 2');
+	return { generation, policy, gen2: generation === 'patient' ? patientGen2(gen2) : gen2 };
+}
+function malformed(table: string): null {
+	console.warn(`Malformed ${table} table. Regults use the regular rules.`);
+	return null;
 }
 
 /** The experiment a loaded trial gives the roam rules. */

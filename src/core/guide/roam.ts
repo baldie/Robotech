@@ -1930,6 +1930,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		given.lab &&
 		lead.walker?.grounded &&
 		(lead.role ?? 'tactical') === 'tactical' &&
+		// The Male Power Armor shares the role and is not a Regult (#3290).
+		!lead.look &&
+		// Badly hurt and breaking off (#2940): when to run, and till when, is the rules', never learned.
+		roam0.brain.action !== 'wary' &&
 		!plan &&
 		aware &&
 		!parked?.spotted
@@ -1972,7 +1976,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				: had;
 	// Its prowl back toward the player (#691): the one thing that reads where a
 	// hidden player is, and only once it has given them up (no lead).
-	const drift: Quarry = prey === unseen && !aware?.alert.at ? quarry : prey;
+	// On its learned patrol too (#3290): a wave that had all given up would never come back.
+	const adrift = prey === unseen || (!!trial && trial.choice === 'patrol');
+	const drift: Quarry = adrift && !aware?.alert.at ? quarry : prey;
 	const drifts = flat(lead.position, drift.position) > (drift.afoot ? t.prowl : t.prowlArmed);
 	// A charge at the machine, not a hunt for a pilot (#585).
 	const charging = !prey.afoot;
@@ -2048,7 +2054,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 					'hunt'
 				: trial
 					? trial.choice === 'attack' || trial.choice === 'withdraw'
-						? 'hunt'
+						? // The step it breaks off (above).
+							brain.action === 'wary'
+							? 'wary'
+							: 'hunt'
 						: 'wander'
 					: (brain.action ?? 'wander');
 	const changed =

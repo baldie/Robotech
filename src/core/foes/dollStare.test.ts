@@ -51,9 +51,9 @@ const I = world.xs.findIndex((x) => x > doll.x);
 /** Out of its earshot, and out of its sight. */
 const FAR = { x: doll.x - 900, y: 200, z: doll.z - 900 };
 
-async function roamFor(mind: Generation): Promise<RoamRules> {
+function roamFor(mind: Generation): RoamRules {
 	const roam = { ...roamRules(world, undefined, 1, ALERT), pods: PODS };
-	const trial = await loadGeneration(mind);
+	const trial = loadGeneration(mind);
 	return trial ? { ...roam, lab: experimentOf(trial, () => []) } : roam;
 }
 
@@ -158,8 +158,8 @@ describe('battle pods stare at Minmei dolls (#2582)', () => {
 	});
 
 	for (const mind of GENERATIONS)
-		it(`a searching pod stops at the window, squats and stares about six seconds, once, its mind on ${mind}`, async () => {
-			const r = rules(await roamFor(mind));
+		it(`a searching pod stops at the window, squats and stares about six seconds, once, its mind on ${mind}`, () => {
+			const r = rules(roamFor(mind));
 			const played = play(start(r, pod(r.roam!)), r, 25).map(podOf);
 			expect(!!played[1]!.roam!.trial).toBe(mind !== 'rules');
 			const down = played.filter((f) => stares(f) && f.mien!.pose.crouch >= MIEN.peek.crouch);
@@ -185,24 +185,24 @@ describe('battle pods stare at Minmei dolls (#2582)', () => {
 			expect(last.position).not.toEqual(down[0]!.position);
 		});
 
-	it('plays the same twice', async () => {
-		const r = rules(await roamFor('rules'));
+	it('plays the same twice', () => {
+		const r = rules(roamFor('rules'));
 		const once = () => play(start(r, pod(r.roam!)), r, 10).at(-1)!;
 		const first = once();
 		expect(podOf(first).mien!.dolls?.stared).toEqual([doll.id]);
 		expect(once().lead).toEqual(first.lead);
 	});
 
-	it('walks by with the switch off, and carries nothing of it', async () => {
-		const roam = await roamFor('rules');
+	it('walks by with the switch off, and carries nothing of it', () => {
+		const roam = roamFor('rules');
 		expect(falls(rules(roam), pod(roam))).toBe(true);
 		const r = rules(roam, { dollStare: null });
 		for (const f of play(start(r, pod(r.roam!)), r, 8).map(podOf))
 			expect(f.mien?.dolls).toBeUndefined();
 	});
 
-	it('never stares at a doll it cannot see: behind a wall, or behind its back', async () => {
-		const roam = await roamFor('rules');
+	it('never stares at a doll it cannot see: behind a wall, or behind its back', () => {
+		const roam = roamFor('rules');
 		expect(falls(rules(roam), pod(roam))).toBe(true);
 		// The same doll in a building with no glass to its eyes: a wall is all there is.
 		const { glazing, ...solid } = world;
@@ -217,30 +217,30 @@ describe('battle pods stare at Minmei dolls (#2582)', () => {
 		expect(falls(r, away, 2)).toBe(false);
 	});
 
-	it('fools no officer and no boss', async () => {
-		const r = rules(await roamFor('rules'));
+	it('fools no officer and no boss', () => {
+		const r = rules(roamFor('rules'));
 		expect(falls(r, pod(r.roam!))).toBe(true);
 		for (const role of ['officer', 'boss'] as const)
 			expect(falls(r, pod(r.roam!, role))).toBe(false);
 	});
 
-	it('does not stop for a doll while it has the player', async () => {
-		const r = rules(await roamFor('rules'));
+	it('does not stop for a doll while it has the player', () => {
+		const r = rules(roamFor('rules'));
 		const foe = pod(r.roam!, 'tactical', { state: 'spotted', sees: true });
 		expect(falls(r, pod(r.roam!), 3)).toBe(true);
 		expect(falls(r, foe, 3)).toBe(false);
 	});
 
-	it('leaves once the doll is taken', async () => {
-		const r = rules(await roamFor('rules'));
+	it('leaves once the doll is taken', () => {
+		const r = rules(roamFor('rules'));
 		const run = rapt(r, pod(r.roam!));
 		const next = stepRun({ ...run, collected: [doll.id] }, still, r).run;
 		expect(podOf(next).mien!.hold).toBeNull();
 	});
 
 	describe('snaps out of it', () => {
-		it('at a noise: up quick, turned to it', async () => {
-			const roam = await roamFor('rules');
+		it('at a noise: up quick, turned to it', () => {
+			const roam = roamFor('rules');
 			const run = rapt(rules(roam), pod(roam));
 			// The player's machine comes within earshot, behind it.
 			const at = { ...podOf(run).position, z: street + (street - doll.z) * 5, y: 40 };
@@ -250,8 +250,8 @@ describe('battle pods stare at Minmei dolls (#2582)', () => {
 			expect(seen.findIndex((f) => !squatting(f))).toBeLessThan(25);
 		});
 
-		it('at the sight of the pilot ahead of it, not one sneaking past close behind', async () => {
-			const roam = await roamFor('rules');
+		it('at the sight of the pilot ahead of it, not one sneaking past close behind', () => {
+			const roam = roamFor('rules');
 			const run = rapt(rules(roam), pod(roam));
 			const at = podOf(run).position;
 			const far = Math.hypot(doll.x - at.x, doll.z - at.z);
@@ -267,8 +267,8 @@ describe('battle pods stare at Minmei dolls (#2582)', () => {
 			expect(spots(-9)).toBe(false);
 		});
 
-		it('at a hit', async () => {
-			const r = rules(await roamFor('rules'));
+		it('at a hit', () => {
+			const r = rules(roamFor('rules'));
 			const run = rapt(r, pod(r.roam!));
 			const hit = applyHit(
 				run,
