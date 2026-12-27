@@ -1,11 +1,12 @@
 {
-  "latest": 581,
+  "latest": 600,
   "pending": [],
   "welcomed": true,
   "for_next_creative_pass": [
     "Rule (David 2026-12-27, #3392): no human who isn't a player appears in the game (e.g. Rand, Rook). Never propose any. Tower assumes voices, songs, dolls, posters and signs are fine.",
-    "Ledger: #3372 decided:a (built in PR #3402, toggle 'Skid into armour'); #3373 decided:b, no note, vetoed; #3374 still open at 2026-12-27T20:35Z.",
     "Earth player body is to become the Scott Bernard model (#3401).",
-    "When #3374 is answered: clear the hold on thread e23137bd-e842-4bf3-8a04-f5ed54c3ebc2 and resolve it."
+    "Ledger: #3372 decided:a (built in PR #3402, toggle 'Skid into armour'); #3373 and #3374 both decided:b, no notes, vetoed. Thread e23137bd resolved.",
+    "Invid line-up (David 2026-12-27, Roundtable 723010e9, #3414 held, #3417, #3418): Scouts are fodder; Soldiers walk and direct the others; Shock Troopers burrow to ambush; only the Enforcer and Corg and Sera's Royal Command Battloid can bring a building down. Scout is writing the tickets: do not duplicate.",
+    "research.md: add Invid Commander notes (search summaries of https://robotech.com/roboverse/mecha/invid-commander, page not opened: 8.75 m, 28 t, 112 km/h ground, 650 km/h low flight, right-arm beam cannon, head cannon, 106 missiles; flown by Corg and Sera). No source found for Shock Trooper burrowing; official caption mentions a lake ambush. Soldiers directing others is David's choice, official page gives field command to the Enforcer."
   ]
 }
