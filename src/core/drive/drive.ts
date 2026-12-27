@@ -38,6 +38,7 @@ import { holdsWheels, stillLoading, type Armour, type ArmourTuning } from './arm
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
+import type { WheelieTuning } from './wheelie';
 
 export { parkCar, withMoved } from './left';
 
@@ -143,6 +144,8 @@ export interface DriveTuning {
 	readonly air: boolean;
 	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
 	readonly gasButton: boolean;
+	/** A bike lifts a wheel for its rider's hands (#3235, `?wheelie=on`, ./wheelie). Absent: both stay down. */
+	readonly wheelie?: WheelieTuning;
 }
 
 /**
@@ -334,6 +337,8 @@ export interface CarTilt {
 	readonly lift: number;
 	/** The height over its floor (m) its roll turns about (#2886): a thrown car's middle. Absent: its floor. */
 	readonly mid?: number;
+	/** A bike with a wheel up (#3235, `Drive.wheelie`): radians, + the front one, - the back one. Absent: both down. */
+	readonly wheelie?: number;
 }
 
 /**
@@ -465,6 +470,8 @@ export interface Drive extends MovedCar {
 	 * and the engine's loop climbs into the red by it (core/audio/drive).
 	 */
 	readonly boost: number;
+	/** A wheel up (#3235, ./wheelie): radians, + the front one, pulled up; - the back one, braking. Absent: both down. */
+	readonly wheelie?: number;
 	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
 	readonly air?: true;
 	/** The Accelerate button was held already as they got in, or as its wheels took over from its armour (#3294): it does nothing till it is let go. Absent: it works. */
