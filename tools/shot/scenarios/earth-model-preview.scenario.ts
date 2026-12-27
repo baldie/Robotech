@@ -128,5 +128,28 @@ export default {
 			frame: 130,
 			camera: 'pilot,5.5,96,-4'
 		}
+	),
+	'preview-alpha': show('alpha', 'The red Alpha Fighter, parked in the Earth town (#3251)', '', {
+		hud: true
+	}),
+	'preview-alpha-phone': show('alpha', 'The red Alpha Fighter on a phone (#3251)', '', {
+		hud: true,
+		device: 'phone'
+	}),
+	'preview-alpha-blue': show(
+		'alphablue',
+		'The blue Alpha Fighter, parked in the Earth town (#3251)',
+		''
+	),
+	'preview-alpha-green': show(
+		'alphagreen',
+		'The green Alpha Fighter, parked in the Earth town (#3251)',
+		''
+	),
+	'preview-alpha-lit': show(
+		'alpha',
+		'The Alpha Fighter from behind, its engines lit (#3251)',
+		'&previewat=burn,0.5',
+		{ camera: '-171:3:-1,10,245,-8' }
 	)
 } satisfies Record<string, Scenario>;
