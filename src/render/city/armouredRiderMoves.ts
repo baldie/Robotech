@@ -423,6 +423,7 @@ function going(
 			pace: Math.abs(gait.go(1).ahead - gait.go(0).ahead) / gait.steps || 1,
 			ahead: Math.max(0, speed),
 			jog,
+			lean: { ahead: 0.14 * Math.min(1, Math.max(0, speed) / jog), right: 0 },
 			// Its launchers carried a little higher, or a swing would take one into its back.
 			launch: 0.3 * smooth(speed)
 		},

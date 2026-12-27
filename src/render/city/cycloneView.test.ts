@@ -255,6 +255,31 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		pose({ ridden: true });
 	});
 
+	it('stopped dead by a wall, comes up out of its lean over a moment, not at once (#3303)', () => {
+		const look = createArmourLook();
+		const armour = { ...createArmour(), k: 1, up: true };
+		let clock = 0;
+		const lean = (vz: number) => {
+			clock += 1000 / 60;
+			const drive = { heading: 0, vx: 0, vz, armour } as unknown as Drive;
+			return look(drive, { pitch: 0, stride: 0, gait: 1 }, clock)!.stance!.lean.ahead;
+		};
+		let last = 0;
+		let most = 0;
+		const run = (vz: number, frames: number) => {
+			for (let i = 0; i < frames; i++) {
+				const now = lean(vz);
+				most = Math.max(most, Math.abs(now - last));
+				last = now;
+			}
+			return last;
+		};
+		expect(run(16, 90)).toBeCloseTo(0.385, 2);
+		expect(run(0, 90)).toBeCloseTo(0, 2);
+		expect(most).toBeLessThan(0.385 / 5);
+		expect(most).toBeGreaterThan(0);
+	});
+
 	it('burnt out, lies on its side with nobody on it, dark, and is put right for the next run', () => {
 		pose({ ridden: true, running: true });
 		const whole = box(view.meshes()[0]!);
