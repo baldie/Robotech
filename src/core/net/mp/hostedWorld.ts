@@ -9,7 +9,7 @@ import { buildCityRules } from '../cityRules';
 import { cityRulesData, type CityRulesData, type GuardianCode } from '../rules';
 import type { RunStart } from '../start';
 
-/** The world's own query: a quiet city, or (`?mpcoop=on`, #3030) one the waves come in. */
+/** The world's own query: one the waves come in (#3030), or a quiet city (`?mpcoop=off`). */
 export const WORLD_SEARCH = '?biome=city&waves=off';
 export const WAVES_SEARCH = '?biome=city';
 const searchOf = (waves: boolean) => (waves ? WAVES_SEARCH : WORLD_SEARCH);
@@ -22,7 +22,7 @@ export const WORLD_START: RunStart = { from: 'deck', speed: 0, stages: [] };
  */
 export const WAVES_START: RunStart = { from: 'arrival', speed: 150, stages: [] };
 
-/** `waves` (#3030): the Intruders come in it, for everybody (`?mpcoop=on`). */
+/** `waves` (#3030): the Intruders come in it, for everybody; without, a quiet world (`?mpcoop=off`). */
 export function worldData(seed: number, waves = false): CityRulesData {
 	return cityRulesData(searchOf(waves), {
 		seed,

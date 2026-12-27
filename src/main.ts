@@ -4238,6 +4238,8 @@ function wholeCity() {
 	cityHere()?.lanterns?.reset();
 	// Car hop (#2404): every car still.
 	cityHere()?.carHop?.reset();
+	// Dust trails (#3238): none left in the air.
+	cityHere()?.dust?.reset();
 	roomLanterns.reset();
 	// The shop shelves (#1061): every shop stocked again.
 	cityHere()?.shelfGoods?.reset();
@@ -6613,6 +6615,8 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha, fxClock);
+		// Dust trails (#3238, Experimental): behind the Cyclone where it is drawn, and the Invid.
+		cityHere()?.dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow);
 		// The light one peeks in with (#3237), on the walls of the house the pilot is in.
 		cityHere()?.searchLight?.frame(
 			run.scouts ?? [],

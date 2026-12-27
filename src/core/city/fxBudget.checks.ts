@@ -17,6 +17,7 @@ import { stageSmokeCapacity } from '../smoke/stageSmoke';
 import { insideSmokeCapacity } from '../smoke/insideSmoke';
 import { sootStreakCap } from './sootStreaks';
 import { airRushStreaks } from '../waves/airRush';
+import { dustTrailPuffs } from '../smoke/dustTrails';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 export const built: Record<FxPool, (lowPower: boolean) => number> = {
@@ -38,6 +39,7 @@ export const built: Record<FxPool, (lowPower: boolean) => number> = {
 	insideSmoke: (lowPower) => 2 * insideSmokeCapacity(lowPower),
 	sootStreaks: (lowPower) => 2 * sootStreakCap(lowPower),
 	airRush: (lowPower) => 2 * airRushStreaks(lowPower),
+	dustTrails: (lowPower) => 2 * dustTrailPuffs(lowPower),
 	carExhaust: (lowPower) => 2 * createCarExhaust({ lowPower, rnd: seeded(1) }).capacity,
 	carSmoke: (lowPower) => 2 * createCarSmoke({ lowPower, rnd: seeded(1) }).capacity
 };

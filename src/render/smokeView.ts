@@ -28,7 +28,8 @@ import {
 	SPRITE_STRIDE,
 	writeSprites,
 	type SmokeEye,
-	type SmokeSystem
+	type SmokeSystem,
+	type Sprite
 } from '../core/smoke/system';
 import { CEL_PUFF_GLSL, CEL_UNIFORMS, setCelFire } from './celPuff';
 import { WORLD_GROUP } from './groups';
@@ -150,8 +151,8 @@ export interface SmokeView {
 	readonly material: ShaderMaterial;
 	/** Puffs drawn last frame. */
 	readonly drawn: number;
-	/** Draws `system`'s live puffs at `now` (its clock, seconds), within `budget` screens of overdraw. */
-	frame(system: SmokeSystem, now: number, budget: number): void;
+	/** Draws `system`'s live puffs at `now` (its clock, seconds), within `budget` screens of overdraw, each as see-through as `thin` says. */
+	frame(system: SmokeSystem, now: number, budget: number, thin?: (p: Sprite) => number): void;
 	dispose(): void;
 }
 
@@ -228,7 +229,7 @@ export function createSmokeView(
 		get drawn() {
 			return drawn;
 		},
-		frame(system, now, budget) {
+		frame(system, now, budget, thin) {
 			const camera = scene.activeCamera;
 			if (!camera || !mesh.isEnabled()) return;
 			eyeV.copyFrom(camera.globalPosition);
@@ -242,7 +243,7 @@ export function createSmokeView(
 			const engine = scene.getEngine();
 			(smokeEye as { fov: number }).fov = camera.fov;
 			(smokeEye as { aspect: number }).aspect = engine.getAspectRatio(camera) || 16 / 9;
-			drawn = writeSprites(system, now, smokeEye, buffer, budget);
+			drawn = writeSprites(system, now, smokeEye, buffer, budget, thin);
 			mesh.isVisible = drawn > 0;
 			if (drawn > 0) {
 				mesh.thinInstanceCount = drawn;

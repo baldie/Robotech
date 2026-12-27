@@ -4,7 +4,8 @@
 // for 1 and for 8 scripted players, and the median tick is compared with
 // `tools/budget/step-world.json`. It fails at twice a stored figure, so a
 // doubling is caught and a noisy runner is not. The heap of one world is
-// recorded beside it, not judged. The host that steps worlds is chosen on
+// recorded beside it, not judged, and so is a full crew's third wave (#3291).
+// The host that steps worlds is chosen on
 // these numbers (spec section 9).
 //
 // It measures the code bundled, as the host runs it (`relay:bundle`): `tsx`
@@ -24,6 +25,10 @@ import {
 	stepWorld,
 	type World
 } from '../../src/core/players/world.ts';
+import { stepGuardian } from '../../src/core/guardian/guardian.ts';
+import { gunAim } from '../../src/core/guardian/view.ts';
+import { hostedRules } from '../../src/core/net/mp/hostedWorld.ts';
+import * as foot from '../../src/core/onfoot/index.ts';
 import { sampleInput } from '../../src/core/net/input.ts';
 import { cityRules, hands, starts } from '../../src/core/net/mp/crowd.ts';
 import { createPredictor } from '../../src/core/net/predict.ts';
@@ -39,6 +44,8 @@ export interface WorldBudget {
 	readonly msReplay: number;
 	/** Heap bytes one world of 8 holds, its city's rules with it. Recorded, not judged. */
 	readonly heapWorld: number;
+	/** Median milliseconds a tick of the third wave takes for 8, and its Intruders (#3291). Recorded, not judged. */
+	readonly waves?: { readonly ms: number; readonly foes: number };
 	readonly note: string;
 }
 
@@ -80,6 +87,15 @@ function crowded(players: number, rules: RunRules) {
 	return {
 		get world() {
 			return world;
+		},
+		/** The wave before `index` (0 the first) is over, and `index` has rumbled for `phaseMs`. */
+		toWave(index: number, phaseMs: number) {
+			const { lead, waves } = world;
+			world = {
+				...world,
+				lead: lead && { ...lead, health: { ...lead.health, left: 0 }, tallied: true },
+				waves: { ...waves!, index: index - 1, phase: 'rumble', phaseMs, escorts: [] }
+			};
 		},
 		tick(t: number) {
 			const inputs = Object.fromEntries(
@@ -153,6 +169,31 @@ function measureHeap(): number {
 	return room.world.clock > 0 ? Math.max(0, after - before) : 0;
 }
 
+/**
+ * What a world the waves come in costs at its fullest (#3291): `players` scripted
+ * players in the third wave, every Intruder it lets in at once in the city
+ * (core/waves/crowd). The median ms of `ticks` ticks once they are all in, and how many there were.
+ */
+export function measureWaves(players: number, ticks: number): { ms: number; foes: number } {
+	const code = { core: { stepGuardian }, view: { gunAim }, foot };
+	// Nobody dies, so nobody's step goes quiet.
+	const rules: RunRules = { ...hostedRules(4242, code, true), death: null };
+	const room = crowded(players, rules);
+	room.toWave(2, rules.waves!.rumbleMs - 100);
+	for (let t = 1; t <= WAVE_IN; t++) room.tick(t);
+	const times: number[] = [];
+	for (let t = 1; t <= ticks; t++) {
+		const start = performance.now();
+		room.tick(WAVE_IN + t);
+		times.push(performance.now() - start);
+	}
+	const { lead, waves } = room.world;
+	const foes = [lead, ...(waves?.escorts ?? [])].filter((f) => f && f.health.left > 0).length;
+	return { ms: times.sort((a, b) => a - b)[Math.floor(ticks / 2)] ?? 0, foes };
+}
+/** Ticks from the rumble until the last of a wave's first Intruders is through the wall. */
+const WAVE_IN = 300;
+
 /** The median of `runs` runs' medians, for 1 player and for 8: the stopwatch's noise, mostly gone. */
 export function measure(runs = 5, ticks = 400): Omit<WorldBudget, 'note'> {
 	const rules = cityRules();
@@ -161,7 +202,9 @@ export function measure(runs = 5, ticks = 400): Omit<WorldBudget, 'note'> {
 		const all = Array.from({ length: runs }, () => measureWorld(players, ticks, rules).ms);
 		return round(all.sort((a, b) => a - b)[Math.floor(runs / 2)]!);
 	};
+	const { ms, foes } = measureWaves(8, ticks);
 	return {
+		waves: { ms: round(ms), foes },
 		msPerTick: { 1: median(1), 8: median(8) },
 		msReplay: round(measureReplay(15, rules)),
 		heapWorld: measureHeap()
@@ -200,8 +243,8 @@ async function measureBundled(): Promise<Omit<WorldBudget, 'note'>> {
 
 async function main(argv: readonly string[]) {
 	const measured = await measureBundled();
-	const { msPerTick, msReplay, heapWorld } = measured;
-	const line = `${msPerTick[1]} ms a tick for ${crowd(1)}, ${msPerTick[8]} ms for ${crowd(8)} (${round(msPerTick[8]! * 60)} ms of CPU a second); ${msReplay} ms a replay of ${REPLAYED} steps; heap ${(heapWorld / 1e6).toFixed(1)} MB a world`;
+	const { msPerTick, msReplay, heapWorld, waves } = measured;
+	const line = `${msPerTick[1]} ms a tick for ${crowd(1)}, ${msPerTick[8]} ms for ${crowd(8)} (${round(msPerTick[8]! * 60)} ms of CPU a second); ${msReplay} ms a replay of ${REPLAYED} steps; heap ${(heapWorld / 1e6).toFixed(1)} MB a world; a wave of ${waves?.foes} for ${crowd(8)} ${waves?.ms} ms a tick, of the ${round(1000 / 60)} there are`;
 	if (argv.includes('--update')) {
 		const budget: WorldBudget = {
 			...measured,

@@ -42,6 +42,8 @@ export interface SmokeSpec {
 	readonly tone: readonly [number, number];
 	/** A flame: drawn added on (it glows), not laid over. */
 	readonly flame: boolean;
+	/** It widens at one pace all its life (#3238), so a trail of them is a cone. Absent: fast, then slowly. */
+	readonly even?: true;
 }
 
 /** A point on a column's path: where, how wide, how dark, and when a puff gets there. */
@@ -415,7 +417,7 @@ export function sample(sys: SmokeSystem, slot: number, now: number, out: Sprite)
 		out.x = d[o + X]! + d[o + VX]! * k;
 		out.y = d[o + Y]! + d[o + VY]! * k + s.rise * 0.2 * t;
 		out.z = d[o + Z]! + d[o + VZ]! * k;
-		out.radius = (s.size[0] + (s.size[1] - s.size[0]) * growAt(a)) * scale;
+		out.radius = (s.size[0] + (s.size[1] - s.size[0]) * (s.even ? a : growAt(a))) * scale;
 		out.tone = s.tone[0] + (s.tone[1] - s.tone[0]) * a;
 		out.squash = 1;
 	}
@@ -488,7 +490,9 @@ export function writeSprites(
 	now: number,
 	eye: SmokeEye | V3,
 	out: Float32Array,
-	budget = Infinity
+	budget = Infinity,
+	/** How much of a puff's opacity to keep, 0 to 1 (#3238): what must be seen through it. Absent: all. */
+	thin?: (p: Sprite) => number
 ): number {
 	const at = 'at' in eye ? eye.at : eye;
 	const view = 'at' in eye ? eye : null;
@@ -525,7 +529,7 @@ export function writeSprites(
 		out[o + 1] = p.y;
 		out[o + 2] = p.z;
 		out[o + 3] = p.radius;
-		out[o + 4] = p.alpha * keep[j]!;
+		out[o + 4] = p.alpha * keep[j]! * (thin ? thin(p) : 1);
 		out[o + 5] = p.tone;
 		out[o + 6] = p.rotation;
 		out[o + 7] = p.seed;

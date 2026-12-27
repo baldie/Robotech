@@ -14,26 +14,22 @@ describe('the shared world is the multiplayer everyone joins (#3023, kept by Dav
 	});
 });
 
-describe('co-op waves wait behind their switch (#3030)', () => {
-	it('only `?mpcoop=on` asks for them, and never without the shared world', () => {
+describe('co-op waves are what everyone joins (#3291, kept by David)', () => {
+	it('a plain link asks for them; only `?mpcoop=off` the quiet worlds, and `?mpworld=off` neither', () => {
 		const picks = [
 			'',
 			'?mpcoop=',
-			'?mpcoop=off',
-			'?mpcoop=on&mpworld=off',
 			'?mpcoop=on',
-			'?mpcoop=ON&mpworld=on'
+			'?mpcoop=off',
+			'?mpcoop=OFF&mpworld=on',
+			'?mpworld=off',
+			'?mpcoop=on&mpworld=off'
 		].map(pickMpCoop);
-		expect(picks).toEqual([false, false, false, false, true, true]);
+		expect(picks).toEqual([true, true, true, false, false, false, false]);
 	});
 
-	it('is an Experimental switch, off by default, whose row says it needs the shared world', () => {
-		const row = EXPERIMENTS.find((e) => e.param === 'mpcoop');
-		expect(row).toMatchObject({
-			label: 'Multiplayer: co-op waves',
-			issue: 3030,
-			options: [{ value: null }, { value: 'on' }]
-		});
-		expect(row!.about).toMatch(/shared world/);
+	it('have no Experimental switch, and a pick saved from one changes nothing', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'mpcoop')).toBe(false);
+		expect(new URLSearchParams(experimentSearch('', { mpcoop: 'on' })).has('mpcoop')).toBe(false);
 	});
 });
