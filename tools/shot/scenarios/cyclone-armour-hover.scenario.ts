@@ -42,7 +42,7 @@ export default {
 	),
 	'cyclone-hover-stops': glide(
 		'Its feet easing down as it stops, from the side (#3393)',
-		146,
+		152,
 		'pilot,4.2,~90,-3',
 		STOP
 	),

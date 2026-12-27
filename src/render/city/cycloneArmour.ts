@@ -94,7 +94,6 @@ export function createArmourLook() {
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
 		air = approach(air, drive.air ? 1 : 0, dt, EASE.air);
 		squat = approach(squat, (a.bent?.ms ?? 0) / ARMOUR.jump.bentMs, dt, EASE.squat);
-		hover = approach(hover, a.hover ? 1 : 0, dt, a.hover ? EASE.rise : EASE.set);
 		// Into its glide from a stand, a landing or a skid, its legs never start to run.
 		if (a.hover && ran < 0.2) steps = 0;
 		steps = approach(steps, a.hover ? 0 : 1, dt, a.hover ? EASE.rise : EASE.set);
@@ -108,6 +107,8 @@ export function createArmourLook() {
 			right: approach(lean.right, leans.right, dt, EASE.lean)
 		};
 		const pace = Math.hypot(ahead, right) / jog;
+		// Slower than a jog, less of it: it sinks and its jets fade as it glides out.
+		hover = approach(hover, a.hover ? Math.min(1, pace) : 0, dt, a.hover ? EASE.rise : EASE.set);
 		ran = smoothstep(0.2, 1.4, Math.hypot(ahead, right)) * (1 - air) * (1 - skid) * steps;
 		burn = approach(burn, a.burnMs ? 1 : 0, dt, a.burnMs ? EASE.light : EASE.out);
 		return {
