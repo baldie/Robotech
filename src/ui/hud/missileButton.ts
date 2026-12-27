@@ -24,8 +24,8 @@ export function missilesLoaded(
 	pods: Pick<MissileState, 'queued' | 'reloadMs'> | null | undefined,
 	bayEmpty: boolean
 ): number | null {
-	if (!pods) return null;
 	if (ridden !== null) return ridden;
+	if (!pods) return null;
 	// Empty from the press (the salvo rippling out) until it reloads.
 	return pods.queued > 0 || bayEmpty ? 0 : 1 - pods.reloadMs / MISSILE.reloadMs;
 }

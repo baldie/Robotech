@@ -38,7 +38,7 @@ import {
 	walkingIntent,
 	type ArmourTuning
 } from './armour';
-import { carsWorld, forwardSpeed, STILL, type Drive } from './drive';
+import { carBox, carsWorld, forwardSpeed, STILL, type Drive } from './drive';
 
 /** What it did this step (`RunStep.armour`). */
 export interface ArmourEvent {
@@ -195,6 +195,9 @@ export function armourFires(step: RunStep, input: RunInput, rules: RunRules): Ru
 		target ? launcherAt(pilot, target.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
 		{
 			occluders: occludersOf(rules),
+			cars: (run.cars ?? [])
+				.filter((c) => c.id !== d.id && c.drivenBy === undefined && rules.drive!.cars[c.id])
+				.map((c) => carBox(rules.drive!.cars[c.id]!, c)),
 			target: target?.at ?? null,
 			targetId: target?.id ?? null,
 			foes: scouts.map((s) => ({ id: s.id, at: scoutBody(s).center }))
