@@ -19,6 +19,7 @@ import type { Vec3 } from '../math';
 import { doorLeaves, footCamera, SHOULDER } from '../onfoot/camera';
 import { createPilot, PILOT } from '../onfoot/pilot';
 import { createFootWorld } from '../onfoot/world';
+import { STEP_MS } from '../loop';
 import { cityWorld, footBoxes, groundBoxes } from '../world/city';
 
 export interface RoomSample {
@@ -119,4 +120,83 @@ export function throughWalls(layout: CityLayout, s: RoomSample): { poses: number
 		});
 	}
 	return { poses, bad };
+}
+
+/** How far off square to a doorway the pilot faces, walking through it (radians). */
+const TURNS = [-0.4, 0, 0.4];
+
+/**
+ * Every doorway between two rooms in every `houses`th house, walked straight
+ * through at a jog both ways, facing the way walked or (`backwards`) away from
+ * it, square on and turned to each side: how many passes, and those whose eye
+ * moved over `limit` metres in a step (#3305). Two steps are a wall's and not
+ * the doorway's, and do not count: one that brings the eye in, which a wall does
+ * at once or the pilot would be behind it; and one that lets it go with the
+ * pilot not in the doorway, some other wall near. The houses are empty, as
+ * furniture is such a wall.
+ */
+export function doorwayPasses(
+	layout: CityLayout,
+	houses: number,
+	backwards: boolean,
+	limit: number
+): { passes: number; worst: number; bad: string[] } {
+	const city = cityWorld(layout);
+	const foot = createFootWorld(layout, footBoxes(city), { ground: groundBoxes(city) });
+	const bad: string[] = [];
+	let passes = 0,
+		worst = 0;
+	const pace = (PILOT.jog * STEP_MS) / 1000;
+	for (let id = 0; id < layout.buildings.length; id += houses)
+		foot.interior(id).floors.forEach((f, k) => {
+			for (const w of f.walls) {
+				if (w.kind === 'lift') continue;
+				const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+				const ux = (w.b[0] - w.a[0]) / l,
+					uz = (w.b[1] - w.a[1]) / l;
+				for (const g of w.gaps)
+					for (const way of [1, -1])
+						for (const turn of TURNS) {
+							const m = (g.from + g.to) / 2;
+							const go = { x: uz * way, z: -ux * way };
+							const yaw = Math.atan2(go.x, go.z) + (backwards ? Math.PI : 0) + turn;
+							let view: ReturnType<typeof footCamera> | null = null;
+							let most = 0;
+							let heldByWall = false;
+							for (let d = -1.2; d < 1.2; d += pace) {
+								const x = w.a[0] + ux * m + go.x * d,
+									z = w.a[1] + uz * m + go.z * d;
+								const boxes = [
+									...foot.near(x, z, 4, f.y - 2, f.y + 5),
+									...foot.at(x, z, 4).flatMap((i) => doorLeaves(foot.interior(i).doors))
+								];
+								const pilot = { ...createPilot({ x, y: f.y, z }, yaw), yaw, pitch: 0 };
+								const next = footCamera(pilot, view, STEP_MS, PILOT, boxes, foot.doorways(x, z));
+								// How far the walls alone let the boom out.
+								const wall = footCamera(pilot, null, STEP_MS, PILOT, boxes).reach!;
+								const byWall = wall <= next.reach! + 1e-9;
+								const through = Math.abs(d) <= w.thickness / 2 + SHOULDER.clear;
+								const walls = view && (next.reach! < view.reach! ? byWall : heldByWall && !through);
+								heldByWall = byWall;
+								if (view && !walls)
+									most = Math.max(
+										most,
+										Math.hypot(
+											next.eye.x - view.eye.x,
+											next.eye.y - view.eye.y,
+											next.eye.z - view.eye.z
+										)
+									);
+								view = next;
+							}
+							passes++;
+							worst = Math.max(worst, most);
+							if (most > limit)
+								bad.push(
+									`seed ${layout.seed} house ${id} floor ${k} ${w.kind} at ${(w.a[0] + ux * m).toFixed(2)}, ${(w.a[1] + uz * m).toFixed(2)} way ${way} turned ${turn}: ${most.toFixed(2)} m`
+								);
+						}
+			}
+		});
+	return { passes, worst, bad };
 }
