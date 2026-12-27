@@ -24,7 +24,7 @@ const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
 const rules = buildCityRules(data, code, { sim });
 const begin = (): Run => startRun(rules, { from: 'deck', speed: 0, stages: [] });
 const going = (sprint: boolean) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint }) });
+	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint, gas: sprint }) });
 const { layout } = sim;
 const land = layout.land!;
 const of = (kind: MoundKind) => land.filter((m) => m.kind === kind);

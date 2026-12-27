@@ -13,6 +13,7 @@ import { flightIn, walkSurface } from '../world/flight';
 import { driveCamera } from './camera';
 import { DRIVE, seatedPilot, STILL, stepDrive, type Drive, type DriveTuning } from './drive';
 import { driveFence, fenceWorld } from './fence';
+import { crawl, GAS } from './gasButton.checks';
 
 /**
  * A car climbing a slope carries the upward speed the slope gives it (#3267),
@@ -65,11 +66,19 @@ interface Hop {
 	readonly all: readonly Drive[];
 }
 
+/** What the driver holds, or does as it goes. */
+type Hands = Partial<FootIntent> | ((d: Drive) => FootIntent);
+/** The button feathered to hold `share` of the car's own top speed. */
+const holding =
+	(car: Car, share = 1) =>
+	(d: Drive) =>
+		crawl(d, share * DRIVE.classes[car.cls].top);
+
 /** Drives until `done`, and reads its first stretch over `floor` (a slice of the walk surface is 4 cm). */
 function run(
 	d: Drive,
 	car: Car,
-	intent: Partial<FootIntent>,
+	hands: Hands,
 	floor: number,
 	done: (d: Drive) => boolean,
 	w: FootSurroundings = world,
@@ -79,7 +88,15 @@ function run(
 	const all = [d];
 	let bumps = 0;
 	for (let i = 0; i < 4800 && !done(d); i++) {
-		const r = stepDrive(d, car, { ...STILL, ...intent }, w, STEP_MS, tuning, f);
+		const r = stepDrive(
+			d,
+			car,
+			typeof hands === 'function' ? hands(d) : { ...STILL, ...hands },
+			w,
+			STEP_MS,
+			tuning,
+			f
+		);
 		d = r.drive;
 		if (r.event.bump) bumps++;
 		all.push(d);
@@ -104,7 +121,7 @@ function run(
 }
 
 /** Up mouth `k`'s ramp and 40 m along the street past it. */
-function tunnelRun(k: number, car: Car, intent: Partial<FootIntent>, tuning = DRIVE): Hop {
+function tunnelRun(k: number, car: Car, intent: Hands, tuning = DRIVE): Hop {
 	const m = t.mouths[k]!;
 	const up = m.high === 'x0' ? -1 : 1;
 	const top = m.high === 'x0' ? m.x0 : m.x1;
@@ -127,7 +144,7 @@ const rampUp = walkSurface(flightIn({ x0: -10, x1: 10, z0: -18, z1: 0 }, 'z1', 0
 const deck: Box = box({ x: 0, y: 1, z: 200 }, { x: 10, y: 2, z: 200 });
 const flat = (...boxes: Box[]): FootSurroundings => ({ near: () => [road, ...boxes] });
 /** Onto the deck at `speed`, the wheels as `intent` has them. */
-const offRamp = (car: Car, speed: number, intent: Partial<FootIntent> = {}) =>
+const offRamp = (car: Car, speed: number, intent: Hands = {}) =>
 	run(
 		parked(car, 0, 0, -22, 0, speed),
 		car,
@@ -141,10 +158,10 @@ const offRamp = (car: Car, speed: number, intent: Partial<FootIntent> = {}) =>
 describe('out of the tunnel at speed (#3267)', () => {
 	for (const k of [0, 1])
 		for (const [name, car] of Object.entries(CARS))
-			for (const sprint of [false, true])
-				it(`mouth ${k}, the ${name} ${sprint ? 'boosted' : 'at its top speed'}: the hop its speed gives, whole`, () => {
-					const hop = tunnelRun(k, car, { forward: 1, sprint });
-					const v = DRIVE.classes[car.cls].top * (sprint ? DRIVE.boost.top : 1);
+			for (const flatOut of [false, true])
+				it(`mouth ${k}, the ${name} ${flatOut ? 'boosted' : 'at its top speed'}: the hop its speed gives, whole`, () => {
+					const hop = tunnelRun(k, car, flatOut ? GAS : holding(car));
+					const v = DRIVE.classes[car.cls].top * (flatOut ? DRIVE.boost.top : 1);
 					// The ticket's table: a sixth of its speed, up, under its own gravity.
 					const vy = v / 6;
 					expect(hop.height).toBeGreaterThan(((vy * vy) / 40) * 0.8);
@@ -158,15 +175,15 @@ describe('out of the tunnel at speed (#3267)', () => {
 
 	it('at low speed it keeps to the road, where at its top speed it does not', () => {
 		for (const car of Object.values(CARS)) {
-			expect(tunnelRun(0, car, { forward: 1 }).height).toBeGreaterThan(0.1);
-			expect(tunnelRun(0, car, { forward: 0.25 }).height).toBe(0);
+			expect(tunnelRun(0, car, holding(car)).height).toBeGreaterThan(0.1);
+			expect(tunnelRun(0, car, holding(car, 0.25)).height).toBe(0);
 		}
 	});
 
 	it('never leaves the ramp itself, only its top', () => {
 		const m = t.mouths[0]!;
 		const top = m.high === 'x0' ? m.x0 : m.x1;
-		const { all } = tunnelRun(0, CARS.small, { forward: 1, sprint: true });
+		const { all } = tunnelRun(0, CARS.small, GAS);
 		const air = all.filter((d) => d.air);
 		expect(air.length).toBeGreaterThan(20);
 		for (const d of air)
@@ -174,8 +191,8 @@ describe('out of the tunnel at speed (#3267)', () => {
 	});
 
 	it('the switch keeps it on the road', () => {
-		expect(tunnelRun(0, CARS.small, { forward: 1 }).height).toBeGreaterThan(0.3);
-		expect(tunnelRun(0, CARS.small, { forward: 1 }, { ...DRIVE, air: false }).height).toBe(0);
+		expect(tunnelRun(0, CARS.small, GAS).height).toBeGreaterThan(0.3);
+		expect(tunnelRun(0, CARS.small, GAS, { ...DRIVE, air: false }).height).toBe(0);
 	});
 });
 
@@ -197,7 +214,7 @@ describe('what lifts a car, and what does not (#3267)', () => {
 		const hop = run(
 			start,
 			CARS.small,
-			{ forward: 1 },
+			holding(CARS.small),
 			r.y1,
 			(d) => past(d) > 5,
 			flat(...boxes),
@@ -228,7 +245,7 @@ describe('what lifts a car, and what does not (#3267)', () => {
 				const over = run(
 					parked(car, 0, 0, -10, 0, v),
 					car,
-					{ forward: 1 },
+					holding(car),
 					5,
 					(d) => d.z > 20,
 					w,
@@ -246,7 +263,7 @@ describe('what lifts a car, and what does not (#3267)', () => {
 });
 
 describe('in the air (#3267)', () => {
-	const hop = () => offRamp(CARS.small, 24, { forward: 1, sprint: true, right: 0 });
+	const hop = () => offRamp(CARS.small, 24, GAS);
 
 	it('the wheels do nothing until it lands: no pull, no brake, no steering, no grip', () => {
 		const w = flat(...rampUp, deck);
@@ -255,7 +272,7 @@ describe('in the air (#3267)', () => {
 		// Sliding a little sideways as it leaves, then everything the driver has.
 		const from = { ...steps[1]!, vx: 2 };
 		for (const hands of [
-			{ forward: 1, right: 1, sprint: true },
+			{ forward: 0, right: 1, gas: true },
 			{ forward: -1, right: -1 }
 		]) {
 			let d: Drive = from;
@@ -314,7 +331,7 @@ describe('in the air (#3267)', () => {
 		const d = run(
 			parked(CARS.small, 0, 3, 1.5, Math.PI, 12),
 			CARS.small,
-			{ forward: 1, right: 1 },
+			{ gas: true, right: 1 },
 			99,
 			(s) => s.y === 0,
 			w,

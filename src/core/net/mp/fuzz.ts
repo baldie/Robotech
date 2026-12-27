@@ -167,7 +167,8 @@ function wireRecord(random: Random, tick: number): WireRecord {
 								jump: chance(random, 0.1),
 								crouch: chance(random, 0.1),
 								use: chance(random, 0.1),
-								radar: chance(random, 0.1)
+								radar: chance(random, 0.1),
+								gas: chance(random, 0.3)
 							}
 						: null
 				},

@@ -22,6 +22,7 @@ import { heardBy, stepEvents, type WorldEvent } from './events';
 import {
 	afoot,
 	calm,
+	driving,
 	deathless,
 	farFrom,
 	go,
@@ -201,7 +202,7 @@ describe("a passenger goes where the driver goes (#2429, #2608's review)", () =>
 
 	it('is carried along, whoever joined first', () => {
 		for (const world of [two(run, riding), joinWorld(createWorld(riding, 'ben'), 'ada', run)]) {
-			const after = go(world, 60, { ada: walking, ben: hands() }, calm).world;
+			const after = go(world, 60, { ada: driving, ben: hands() }, calm).world;
 			expect(Math.hypot(at(after, 'ada').x - d.x, at(after, 'ada').z - d.z)).toBeGreaterThan(1);
 			expect(at(after, 'ben')).toEqual(at(after, 'ada'));
 			expect(car(after)).toMatchObject({ drivenBy: 'ada', ...at(after, 'ada') });
@@ -232,7 +233,7 @@ describe("a passenger goes where the driver goes (#2429, #2608's review)", () =>
 		let world = joinWorld(createWorld(alone, 'ben'), 'ada', beside());
 		world = go(world, 1, { ada: use, ben: hands() }, calm).world;
 		expect(world.players['ada']!.drive).toMatchObject({ id: d.id, seat: 'driver' });
-		world = go(world, 60, { ada: walking, ben: hands() }, calm).world;
+		world = go(world, 60, { ada: driving, ben: hands() }, calm).world;
 		expect(at(world, 'ben')).toEqual(at(world, 'ada'));
 		expect(Math.hypot(at(world, 'ada').x - d.x, at(world, 'ada').z - d.z)).toBeGreaterThan(1);
 		expect(car(world).drivenBy).toBe('ada');

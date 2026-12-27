@@ -10,6 +10,7 @@ import {
 	INTENT_SORT,
 	LOOK_STEP_LIMIT,
 	clampWire,
+	createHandsWatch,
 	isRoomDown,
 	isRoomUp,
 	toWire
@@ -60,7 +61,8 @@ const still = {
 	jump: false,
 	crouch: false,
 	use: false,
-	radar: false
+	radar: false,
+	gas: false
 };
 /** `good` with its intent and foot changed. */
 const hands = (intent: object, foot: object | null = null, held: object = {}): WireRecord =>
@@ -410,6 +412,18 @@ describe("the wire type's key lists against the page's intents (#1556)", () => {
 		expect(Object.keys(FOOT_SORT).sort()).toEqual(
 			fields('../../onfoot/pilot.ts', 'FootIntent').sort()
 		);
+	});
+
+	it('carries the Accelerate button, held or not, and refuses any other word for it (#3294)', () => {
+		const foot = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
+		expect(wire({ foot: { ...foot, gas: true } }).stick!.foot!.gas).toBe(true);
+		expect(wire({ foot }).stick!.foot!.gas).toBe(false);
+		expect(isRoomUp(input([hands({}, { gas: true })]))).toBe(true);
+		expect(isRoomUp(input([hands({}, { gas: 'yes' })]))).toBe(false);
+		// Held with nothing else, somebody is at the wheel: no idle seat.
+		const watch = createHandsWatch();
+		expect(watch(hands({}, { gas: true }))).toBe(true);
+		expect(watch(hands({}, {}))).toBe(false);
 	});
 
 	it('puts exactly the hands on the wire', () => {

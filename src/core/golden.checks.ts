@@ -213,6 +213,8 @@ function device(seed: number, player: Player, now: () => Run) {
 				turn: Math.sin(walks / 61) * 0.02,
 				tilt: Math.cos(walks / 47) * 0.01,
 				sprint: walks % 200 < 80,
+				// One button on the keys and the pad: at the wheel it drives (#3294).
+				gas: walks % 200 < 80,
 				jump: walks % 173 === 0
 			};
 		}

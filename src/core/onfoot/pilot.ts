@@ -169,6 +169,13 @@ export interface FootIntent {
 	 * as not held.
 	 */
 	radar?: boolean;
+	/**
+	 * The Accelerate button held (#3294): Guardian's thruster button (`KEYS.boost`,
+	 * `PAD.boost`), or the phone's own. Only what the pilot drives reads it
+	 * (drive/drive `pedals`); apart from `sprint`, which a thumb pushed far also
+	 * says. Absent reads as not held.
+	 */
+	gas?: boolean;
 }
 
 export const STAND_STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };

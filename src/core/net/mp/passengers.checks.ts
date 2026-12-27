@@ -37,7 +37,7 @@ export function rideAlong(s: Session, driver: 0 | 1) {
 	const at = pair(s)[driver];
 	const rider = pair(s)[1 - driver]!;
 	at.hands = pages.jaunt(s.h.ticks);
-	rider.hands = () => ({ foot: { forward: -1, right: -1, sprint: true } });
+	rider.hands = () => ({ foot: { forward: -1, right: -1, sprint: true, gas: true } });
 	const from = { ...at.run.drive! };
 	const trail: { x: number; z: number }[] = [];
 	let was = { ...rider.run.drive! };

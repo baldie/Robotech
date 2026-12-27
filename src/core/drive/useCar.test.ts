@@ -131,10 +131,10 @@ describe('cars on the Use (#1383)', () => {
 		const inside = stepRun(picked.run, use, rules);
 		expect(inside.run.drive).toMatchObject({ id: car.id });
 	});
-	it('boosts on the sprint held in the step’s foot intent (#1393), through stepRun', () => {
-		const floor = (sprint: boolean): RunInput => ({
+	it('floors it on the button held in the step’s foot intent (#1393, #3294), through stepRun', () => {
+		const floor = (gas: boolean): RunInput => ({
 			...still,
-			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint })
+			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, gas })
 		});
 		let plain = rolling(0);
 		let red = plain;

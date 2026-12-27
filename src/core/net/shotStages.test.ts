@@ -168,7 +168,7 @@ describe('the seat the pilot gets in on (#1333)', () => {
 				pressed = true;
 				return true;
 			},
-			foot: () => ({ ...onFoot.STAND_STILL, forward: gas ? 1 : 0 })
+			foot: () => ({ ...onFoot.STAND_STILL, gas })
 		};
 	};
 	/** Beside the car's side, `side` across its right (cos, -sin): -1 its left. */
@@ -197,9 +197,9 @@ describe('the seat the pilot gets in on (#1333)', () => {
 	const getIn = (side: number) => {
 		const run = beside(side);
 		const step = stepRun(run, press(false), driving);
-		// Then the stick held forward for two seconds.
+		// Then the button held for two seconds.
 		let after = step.run;
-		const gas = { ...still, foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) };
+		const gas = { ...still, foot: () => ({ ...onFoot.STAND_STILL, gas: true }) };
 		for (let i = 0; i < 120; i++) after = stepRun(after, gas, driving).run;
 		return { step, after };
 	};

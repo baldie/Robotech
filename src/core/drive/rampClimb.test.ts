@@ -5,8 +5,9 @@ import { simFootWorld } from '../city/simFoot';
 import { defaultGrazeTuning as GRAZE } from '../collision/graze';
 import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
-import { DRIVE, STILL, stepDrive, type Drive } from './drive';
+import { DRIVE, stepDrive, type Drive } from './drive';
 import { driveFence, fenceWorld } from './fence';
+import { crawl, GAS } from './gasButton.checks';
 
 /**
  * Up and down the city's 1:6 ramps (#2410): the tunnel's mouths and the
@@ -49,7 +50,7 @@ const parked = (car: Car, x: number, y: number, z: number, heading: number, spee
 	boost: 0
 });
 
-/** Drives `ticks` steps at `gas`, counting the bumps; stops once `done`. */
+/** Drives `ticks` steps, the button held (`gas` 1) or feathered to that share of the car's own top, counting the bumps; stops once `done`. */
 function drive(
 	d: Drive,
 	car: Car,
@@ -60,7 +61,15 @@ function drive(
 ) {
 	let bumps = 0;
 	for (let i = 0; i < ticks && !done(d); i++) {
-		const r = stepDrive(d, car, { ...STILL, forward: gas }, w, STEP_MS, DRIVE, fence);
+		const r = stepDrive(
+			d,
+			car,
+			gas < 1 ? crawl(d, gas * DRIVE.classes[car.cls].top) : GAS,
+			w,
+			STEP_MS,
+			DRIVE,
+			fence
+		);
 		d = r.drive;
 		if (r.event.bump) bumps++;
 	}

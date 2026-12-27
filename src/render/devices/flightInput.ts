@@ -290,6 +290,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let padCrouch = false;
 	// The thumb's Crouch button held (#416, #971 S5): touch's crouch, on foot and in Battloid (#1108).
 	let buttonCrouch = false;
+	let buttonGas = false;
 	const padJumpHeld = new Set<number>();
 	// The use press on foot (#577): the gun's Q and RT, the mouse's left button, a tap.
 	let usePending = false;
@@ -419,6 +420,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		dropPending = false;
 		shootPending = false;
 		buttonCrouch = false;
+		buttonGas = false;
 		buttonExitHeld = false;
 		useArmed = false;
 		lookX = 0;
@@ -1078,6 +1080,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			jump: consumeJump(),
 			use: consumeUse(),
 			radar: readRadar(),
+			// Never the thumb's far push, which only sprints (#3294).
+			gas: down('boost') || padMove.sprint || buttonGas,
 			crouch: down('crouch') || padCrouch || buttonCrouch
 		};
 	}
@@ -1226,6 +1230,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressCrouch(down: boolean) {
 			buttonCrouch = down;
 		},
+		/** The on-screen Accelerate button held down or let go (#3294). */
+		pressGas(down: boolean) {
+			buttonGas = down;
+		},
 		/** The on-screen Missiles button's tap (#221). */
 		pressMissile() {
 			missilePending = true;
@@ -1339,6 +1347,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			dropPending = false;
 			shootPending = false;
 			buttonCrouch = false;
+			buttonGas = false;
 			fingers.clear();
 			// The thumbs run and look now: none of them slides to roll (#2845).
 			sliding = false;

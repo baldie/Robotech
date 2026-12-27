@@ -5,8 +5,9 @@ import { drivingStock } from '../net/cityRules';
 import { defaultGrazeTuning as GRAZE } from '../collision/graze';
 import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
-import { drivableCars, DRIVE, STILL, stepDrive, type Drive } from './drive';
+import { drivableCars, DRIVE, stepDrive, type Drive } from './drive';
 import { driveFence, fencedAt, fenceWorld, type FenceRect } from './fence';
+import { GAS } from './gasButton.checks';
 
 const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
 const open: FootSurroundings = { near: () => [street] };
@@ -39,7 +40,7 @@ describe('streets and sidewalks only (#810)', () => {
 		let d = start;
 		let bumps = 0;
 		for (let i = 0; i < 300; i++) {
-			const s = stepDrive(d, car, { ...STILL, forward: 1 }, open, STEP_MS, DRIVE, fence);
+			const s = stepDrive(d, car, GAS, open, STEP_MS, DRIVE, fence);
 			if (s.event.bump) bumps++;
 			d = s.drive;
 		}
@@ -48,16 +49,14 @@ describe('streets and sidewalks only (#810)', () => {
 		expect(bumps).toBe(0);
 		// Without the fence it drives straight on over the grass.
 		let free = start;
-		for (let i = 0; i < 300; i++)
-			free = stepDrive(free, car, { ...STILL, forward: 1 }, open, STEP_MS).drive;
+		for (let i = 0; i < 300; i++) free = stepDrive(free, car, GAS, open, STEP_MS).drive;
 		expect(free.z).toBeGreaterThan(lawn.z0 + 10);
 	});
 
 	it('slides along a fence when it meets it at an angle', () => {
 		const fence = fenceWorld([{ ...lawn, x1: 400 }]);
 		let d: Drive = { ...start, heading: 0.6, vx: 10 * Math.sin(0.6), vz: 10 * Math.cos(0.6) };
-		for (let i = 0; i < 240; i++)
-			d = stepDrive(d, car, { ...STILL, forward: 1 }, open, STEP_MS, DRIVE, fence).drive;
+		for (let i = 0; i < 240; i++) d = stepDrive(d, car, GAS, open, STEP_MS, DRIVE, fence).drive;
 		expect(d.z + car.hw).toBeLessThan(lawn.z0 + 0.05);
 		expect(d.x).toBeGreaterThan(30);
 	});
