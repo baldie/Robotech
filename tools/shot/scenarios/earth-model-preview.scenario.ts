@@ -44,5 +44,37 @@ export default {
 		'The pilot, the Scout and the Enforcer side by side, for size (#3247)',
 		'&previewat=stand,0&previewon=12,-7&scoutshow=on&scoutat=stand,0&shotpilot=-175:0:-2:270',
 		{ camera: '-174:3.9:3.6,17,90,-3' }
+	),
+	'preview-rider': show(
+		'rider',
+		'The other rider in Cyclone armour, in the Earth town (#3248)',
+		'',
+		{
+			hud: true
+		}
+	),
+	'preview-rider-phone': show(
+		'rider',
+		'The other rider in Cyclone armour, on a phone (#3248)',
+		'',
+		{ hud: true, device: 'phone' }
+	),
+	'preview-rider-fires': show(
+		'rider',
+		'The other rider in Cyclone armour, both launchers firing (#3248)',
+		'&previewat=fire,0.36'
+	),
+	'preview-rider-size': show(
+		'rider',
+		'The player’s own Cyclone armour and the other rider side by side, for size (#3248)',
+		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
+		{
+			steps: [
+				{ frame: 6, down: ['KeyX'] },
+				{ frame: 9, up: ['KeyX'] }
+			],
+			frame: 130,
+			camera: 'pilot,5.5,96,-4'
+		}
 	)
 } satisfies Record<string, Scenario>;

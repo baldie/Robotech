@@ -199,6 +199,28 @@ To make the GLB again, as the Shock Trooper's above with
 `enforcer.glb` (about two minutes; `draft` under one), then
 `npx tsx tools/assets/bake-one-model.ts invid-enforcer`.
 
+## The other rider in Cyclone armour (#3248)
+
+**CC-BY-NC-SA-4.0** (DREAMTOYS, Cults; credited in `CREDITS.md`): never for
+money, and changed copies keep the licence. The download is one big STL, so it
+stays here; the slimmed-down `assets/source/armoured-rider/rider.glb` is
+committed and is what `npm run assets` bakes. None of it goes into danyelon's
+Cyclone or rider, which are CC-BY.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `armoured-rider` | `assets/private/cyclone_rider_cartoon/raw/` | `Cyclone Mospeada Robotech cartoon.stl` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again:
+
+1. Copy the STL into the folder.
+2. With Blender 5.3:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/armoured_rider.py -- <the STL> <out folder>`
+   (about two and a half minutes; `draft` after it, one), then copy `rider.glb`
+   into its source folder.
+3. `npx tsx tools/assets/bake-one-model.ts armoured-rider`, then
+   `npm run assets:verify`.
+
 ## The Gallant H-90 (#3245)
 
 **CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The
