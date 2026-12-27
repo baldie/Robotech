@@ -78,6 +78,11 @@ export function createGazeView(scene: Scene): GazeView {
 		round
 	);
 	noShadow([shaft, pool], 'vfx');
+	// Stretched before it first shows (#3283): Babylon builds another shader for a mesh
+	// scaled unevenly, and the load's precompile pass must see the one it will draw with.
+	shaft.scaling.set(LOOK.wide, LOOK.wide, 1);
+	pool.scaling.set(LOOK.wide * 1.6, 1, LOOK.wide * 1.6);
+	for (const mesh of [shaft, pool]) mesh.computeWorldMatrix(true);
 	shaft.rotationQuaternion = new Quaternion();
 	const along = new Vector3();
 	return {
@@ -97,7 +102,6 @@ export function createGazeView(scene: Scene): GazeView {
 			shaft.position.set(from.x, from.y, from.z);
 			shaft.scaling.set(LOOK.wide, LOOK.wide, along.length());
 			pool.position.set(to.x, 0.04, to.z);
-			pool.scaling.set(LOOK.wide * 1.6, 1, LOOK.wide * 1.6);
 		},
 		dispose() {
 			shaft.dispose();
