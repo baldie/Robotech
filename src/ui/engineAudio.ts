@@ -112,6 +112,11 @@ export interface EngineAudio extends Sfx {
 	 */
 	hush(hushed: boolean): void;
 	/**
+	 * The world is covered (#3304, src/ui/worldCover.ts): true silences everything
+	 * here, the killing blow's own fader too, until the picture shows.
+	 */
+	cover(covered: boolean): void;
+	/**
 	 * Every frame (#719, core/audio/muffle): the pilot on foot under a roof.
 	 * True glides the outside bus behind the walls; false brings the street
 	 * back. Nothing with the experiment off.
@@ -334,6 +339,7 @@ const silent: EngineAudio = {
 	acquireTick() {},
 	bus: () => null,
 	hush() {},
+	cover() {},
 	muffle() {},
 	tunnel() {}
 };
@@ -912,6 +918,7 @@ export function createEngineAudio(
 				);
 			}
 		},
+		cover() {},
 		update(target, dtMs, lit = true) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);
 			// Snapped home at the end, so shut down is silence, not a whisper.

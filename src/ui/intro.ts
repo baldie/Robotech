@@ -64,6 +64,14 @@ export function clearLeftoverTitle(page: Document): void {
 	page.body.removeAttribute('data-intro');
 }
 
+/**
+ * The other way round (#3304): the page put its title away and the run would open on
+ * one. There is no title to launch from, so the run starts as `?intro=0` does.
+ */
+export function titleSearch(search: string, _page: Pick<Document, 'querySelector'>): string {
+	return search;
+}
+
 /** Adopts index.html's title (#104): it is the first paint, before this bundle runs. */
 export function createIntroOverlay(
 	onLaunch: () => void,

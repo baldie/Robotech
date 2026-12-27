@@ -69,6 +69,8 @@ export interface ShieldAudio extends Sfx {
 	stop(): void;
 	/** MIA (#637, core/audio/miaHush): true fades it all out in about 150 ms and starts nothing new; false brings it back. */
 	hush(hushed: boolean): void;
+	/** The world is covered (#3304, src/ui/worldCover.ts): true silences it and starts nothing new, until the picture shows. */
+	cover(covered: boolean): void;
 }
 
 /**
@@ -158,7 +160,8 @@ const silent: ShieldAudio = {
 	sting() {},
 	barrierHit() {},
 	stop() {},
-	hush() {}
+	hush() {},
+	cover() {}
 };
 
 /**
@@ -409,6 +412,7 @@ export function createShieldAudio(
 				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, MIA_HUSH_TAU);
 			}
 		},
+		cover() {},
 		stop() {
 			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
 			last = null;

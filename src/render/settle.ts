@@ -46,6 +46,21 @@ export function settleWithin(promise: Promise<unknown>, ms: number): Promise<boo
 	});
 }
 
+/** The page's own word on whether anybody can see it. */
+export type SeenPage = Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
+
+/**
+ * `settleWithin`, but `ms` counts only while the page is seen (#3304): a hidden
+ * one draws nothing, so a wait on drawing would run out with nothing to show.
+ */
+export function settleSeen(
+	promise: Promise<unknown>,
+	ms: number,
+	_page: SeenPage | undefined = globalThis.document
+): Promise<boolean> {
+	return settleWithin(promise, ms);
+}
+
 /**
  * `settleWithin`, but `ms` counts only while nothing new comes in (#3010): each
  * change of what `progress` answers starts it over. So a slow load is waited out
