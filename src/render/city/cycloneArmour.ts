@@ -7,8 +7,17 @@ import { approach, smoothstep } from '../../core/math';
 import { strideLengthAt, type Pilot } from '../../core/onfoot/pilot';
 import { leanOf, type StancePose } from './cycloneStance';
 
-/** Seconds: how fast the arms come up and go down, how fast it settles onto its feet, and into its lean. */
-const EASE = { up: 0.05, down: 0.25, settle: 0.12, lean: 0.12 } as const;
+/** Seconds: how fast the arms come up and go down, how fast it settles onto its feet, into its lean, off the ground and onto its knees, and its thrusters light and go out (#3299). */
+const EASE = {
+	up: 0.05,
+	down: 0.25,
+	settle: 0.12,
+	lean: 0.12,
+	air: 0.07,
+	squat: 0.05,
+	light: 0.03,
+	out: 0.08
+} as const;
 /** Ms after a round or a salvo with the arms still up. */
 const HOLD = { gun: 900, missiles: 700 } as const;
 
@@ -22,15 +31,24 @@ export interface ArmourLook {
 	readonly k: number;
 	/** How it stands, once it does, and as it leaves its stance for the fold (`stanceIn`); null for the change alone. */
 	readonly stance: StancePose | null;
+	/** How hard the thrusters on its back burn (#3299), 0 to 1. Absent: out. */
+	readonly burn?: number;
 }
 
 export type Walker = Pick<Pilot, 'pitch' | 'stride' | 'gait'>;
+
+/** Rising at this (m/s) it is all in its jump's push; falling at it, all reaching for the ground. */
+const RISING = 6;
 
 /** The armour of one Cyclone, eased frame to frame; null for a motorcycle. */
 export function createArmourLook() {
 	let aim = 0;
 	let launch = 0;
 	let settle = 0;
+	// Off the ground, and on its knees after (#3299).
+	let air = 0;
+	let squat = 0;
+	let burn = 0;
 	// Its lean, which a wall that stops it dead must not take at once (#3303).
 	let lean = { ahead: 0, right: 0 };
 	let last = Number.NaN;
@@ -39,7 +57,7 @@ export function createArmourLook() {
 		last = clock;
 		const a = drive?.armour;
 		if (!drive || !a || !inArmour(drive)) {
-			aim = launch = settle = 0;
+			aim = launch = settle = air = squat = burn = 0;
 			lean = { ahead: 0, right: 0 };
 			return null;
 		}
@@ -47,7 +65,7 @@ export function createArmourLook() {
 		// Folding, it goes out of its stance as it goes into the change: never at once.
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
-			aim = launch = settle = 0;
+			aim = launch = settle = air = squat = burn = 0;
 			lean = { ahead: 0, right: 0 };
 			return { k: a.k, stance: null };
 		}
@@ -59,6 +77,8 @@ export function createArmourLook() {
 		aim = toward(aim, fires ? 1 : 0);
 		launch = toward(launch, launches ? 1 : 0);
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
+		air = approach(air, drive.air ? 1 : 0, dt, EASE.air);
+		squat = approach(squat, (a.bent?.ms ?? 0) / ARMOUR.jump.bentMs, dt, EASE.squat);
 		const [sin, cos] = [Math.sin(drive.heading), Math.cos(drive.heading)];
 		const { jog, sprint } = ARMOUR.legs;
 		const [ahead, right] = [drive.vx * sin + drive.vz * cos, drive.vx * cos - drive.vz * sin];
@@ -68,8 +88,10 @@ export function createArmourLook() {
 			right: approach(lean.right, leans.right, dt, EASE.lean)
 		};
 		const pace = Math.hypot(ahead, right) / jog;
+		burn = approach(burn, a.burnMs ? 1 : 0, dt, a.burnMs ? EASE.light : EASE.out);
 		return {
 			k: a.k,
+			burn,
 			// All of it by how far it has settled: it moves, looks and aims only as it comes out of the change.
 			stance: {
 				stride: pilot.stride,
@@ -83,6 +105,9 @@ export function createArmourLook() {
 				aim: settle * aim,
 				kick: gun.fired ? settle * Math.min(1, gun.waitMs / ARMOUR.gun.gapMs) : 0,
 				launch: settle * launch,
+				air: settle * air,
+				rise: smoothstep(-RISING, RISING, drive.vy),
+				squat: settle * squat,
 				hurt: (settle * a.graceMs) / ARMOUR.grace,
 				time: clock / 1000,
 				settle

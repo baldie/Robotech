@@ -23,7 +23,14 @@ export interface CarSeatPose {
 	/** The car is drawn with its rider (#2910, driveView `rides`): the pilot's own model is not. */
 	readonly hidden?: boolean;
 	/** How far the Cyclone has folded into armour (#2915), and its legs: the camera goes to its shoulder. Absent: a motorcycle, or a car. */
-	readonly armour?: { readonly k: number; readonly legs: PilotTuning } | undefined;
+	readonly armour?:
+		| {
+				readonly k: number;
+				readonly legs: PilotTuning;
+				/** Off the ground (#3299): the camera stands back. */
+				readonly air?: boolean;
+		  }
+		| undefined;
 }
 
 /** The pilot sat in the car (#1333): the seat's spot turned as the car's body is about its middle (x, y, z). */

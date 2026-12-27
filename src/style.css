@@ -424,6 +424,10 @@ nav,
 #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop {
 	--thumb-slot: 3;
 }
+/* In the Cyclone's armour (#3299) both show: Jump goes over Missiles. */
+#fire:not([hidden]) ~ #missile:not([hidden]) ~ #hop {
+	--thumb-slot: 3;
+}
 /* On foot on touch (#416, #971 S5): Jump is the pilot's, one slot over Drop's
    foot of the column (shown or not, so the thumb finds it), and Crouch over it. */
 body:not([data-foot='in']) #hop {

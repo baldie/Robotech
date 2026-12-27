@@ -801,8 +801,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) useDown();
 				padExitHeld.add(pad.index);
 			} else if (!exit) padExitHeld.delete(pad.index);
-			// The pad's X launches the missiles (#221): once a press.
-			const missile = PAD.missile.some((index) => pad.buttons[index]?.pressed ?? false);
+			// The pad's X launches the missiles (#221): once a press. On foot X jumps, and RB
+			// launches the Cyclone's in armour (#3299).
+			const launcher: readonly number[] = foot ? PAD.armourMissile : PAD.missile;
+			const missile = launcher.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (missile && !padMissileHeld.has(pad.index)) {
 				if (!awaitRelease) missilePending = true;
 				padMissileHeld.add(pad.index);

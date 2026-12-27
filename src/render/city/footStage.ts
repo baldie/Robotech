@@ -21,6 +21,7 @@ import {
 	carCamera,
 	doorLeaves,
 	footCamera,
+	SHOULDER,
 	type FootView
 } from '../../core/onfoot/camera';
 import { approach, smoothstep, type Vec3 } from '../../core/math';
@@ -325,6 +326,8 @@ export function createFootStage(
 	let inTram = false;
 	let inCar = false;
 	let carSeat: CarSeatPose | null = null;
+	/** How far the camera is out of its place on the ground, for a jump in armour (#3299): 0 to 1. */
+	let aloft = 0;
 	/** The trams' cars near the pilot (#1016), for the camera. */
 	let moverBoxes: readonly Box[] = [];
 	let walls: readonly Box[] = [];
@@ -766,7 +769,10 @@ export function createFootStage(
 				// In armour (#2915), the pilot's own shoulder camera at its size: what it fires is traced through that.
 				const armour = carSeat?.armour;
 				if (armour) {
-					const over = footCamera(pilot, before, dtMs, armour.legs, near, doorways);
+					// Off the ground (#3299) it stands further back, for the ground it comes down on.
+					aloft = approach(aloft, armour.air ? 1 : 0, dtMs, armour.air ? 0.3 : 0.2);
+					const further = aloft > 1e-3 ? aloft * SHOULDER.aloft : 0;
+					const over = footCamera(pilot, before, dtMs, armour.legs, near, doorways, further);
 					camera =
 						armour.k >= 1
 							? over

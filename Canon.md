@@ -852,6 +852,10 @@ Guide" here is
 - **As armour:** 2.5 m tall, 1.0 m wide, 1.7 m deep; walks about 25% faster
   than its pilot can run, and flies at up to 60 km/h (official). The Reference
   Guide says 2.30 m tall and 185 km/h in the air (fan).
+- **It flies, as armour:** 60 km/h at the most (official). The Reference Guide
+  has it up to 61 m, and hovering at 9.1 m (fan). Neither says where its
+  thrusters are; on its back is David's (#3299). The game's armour jumps on
+  them, three storeys high, and does not fly.
 - **Weight: 132 kg** (Reference Guide, fan). The official page gives none.
 - **Two versions, two weapons.** The **VR-052F** has forearm-mounted missiles
   and the **VR-052T** the **EP-40** pistol (official). The missiles are the

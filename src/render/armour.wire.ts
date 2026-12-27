@@ -13,6 +13,13 @@ export const ARMOUR_FELT = {
 	step: 0.22,
 	/** A blow it takes for its rider: the shake (m). */
 	blow: 0.35,
+	/** Its jump's push against a Battloid's hop (#3299), and its shake (m). */
+	jump: 0.6,
+	push: 0.15,
+	/** Coming down: how hard its feet are heard at its hardest (m/s, core's `legs.landFull`), and the shake (m). */
+	landFull: 28,
+	land: 0.7,
+	landShake: 0.4,
 	/** One of its missiles' blasts against the Veritech's: they burst metres off, not a block away. */
 	boom: 0.45,
 	/** And its flare and trail. */
@@ -23,6 +30,9 @@ export interface ArmourWireDeps {
 	/** Its parts moving, for this many ms (#3298). */
 	readonly change: (ms: number) => void;
 	readonly footfall: (strength: number) => void;
+	/** Its back thrusters lit (#3299), and it down again: how loud, and the shake (m). */
+	readonly jump: (strength: number, shake: number) => void;
+	readonly land: (strength: number, shake: number) => void;
 	readonly launch: () => void;
 	/** One bursting, `struck` on an Invid or on the street. */
 	readonly burst: (at: Vec3, size: number, struck: boolean) => void;
@@ -35,6 +45,11 @@ export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): 
 	if (!event) return;
 	if (event.moves) to.change(event.moves);
 	if (event.footfall) to.footfall(ARMOUR_FELT.step);
+	if (event.jumped) to.jump(ARMOUR_FELT.jump, ARMOUR_FELT.push);
+	if (event.landed) {
+		const hard = Math.min(1, event.landed / ARMOUR_FELT.landFull);
+		to.land(ARMOUR_FELT.land * hard, ARMOUR_FELT.landShake * hard ** 2);
+	}
 	if (event.hurt) to.blow(ARMOUR_FELT.blow);
 	if (event.shot || event.cue)
 		to.gun({
