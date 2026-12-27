@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENGINE_OFF, LIVE_WIRE, type EngineHeard } from '../core/audio/cycloneHum';
+import { ENGINE_OFF, GLASS, type EngineHeard } from '../core/audio/cycloneHum';
 import { createCycloneHumAudio } from './cycloneHumAudio';
 
 class FakeParam {
@@ -91,7 +91,7 @@ describe("the Cyclone's hum played (#2904)", () => {
 		expect(audio.sounding.engine).toBe(true);
 		run(0.02, { engine: { ...ON, engine: 'dying' }, noticed: 0 });
 		expect(fake.loud()).toBeCloseTo(dying, 1);
-		run(LIVE_WIRE.dieS, { engine: { ...ON, engine: 'dying' }, noticed: 0 });
+		run(GLASS.dieS, { engine: { ...ON, engine: 'dying' }, noticed: 0 });
 		expect(audio.sounding.engine).toBe(false);
 	});
 
