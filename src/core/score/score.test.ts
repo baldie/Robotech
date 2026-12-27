@@ -42,6 +42,19 @@ describe('the high score (#1589)', () => {
 		expect(scoreOf(mixed)).toBeGreaterThan(scoreOf(run(10, 90, grunt)));
 	});
 
+	it('a Scout is worth half a kill (#3417), and one more still beats any bonus', () => {
+		/** A run of `kills` Scouts over `s` seconds. */
+		const scouts = (kills: number, s: number) => ({ ...run(kills, s), scouts: kills });
+		expect(scoreOf(scouts(20, 1e9))).toBeCloseTo(scoreOf(run(10, 1e9)), -3);
+		expect(scoreOf(scouts(20, 200))).toBeLessThan(scoreOf(run(11, 200)));
+		for (const kills of [1, 2, 13, 250])
+			expect(scoreOf(scouts(kills + 1, 86_400))).toBeGreaterThan(scoreOf(scouts(kills, 0.001)));
+		// Those the city counted keep what they were worth.
+		const carried = { ...run(10, 200), scouts: 0 };
+		expect(scoreOf(carried)).toBe(scoreOf(run(10, 200)));
+		expect(scoreOf({ ...run(12, 200), scouts: 2 })).toBeGreaterThan(scoreOf(run(10, 200)));
+	});
+
 	it('is a whole number, nothing for no kills, and never NaN on odd inputs', () => {
 		expect(scoreOf({ kills: 0, worth: 0, ms: 0 })).toBe(0);
 		expect(scoreOf({ kills: 0, worth: 0, ms: 50_000 })).toBe(0);

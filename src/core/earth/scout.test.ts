@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { INVID_SCOUT } from '../guide/skill';
+import { PILOT } from '../onfoot/pilot';
 import { clearLine } from '../guide/alert';
 import { OPEN_GROUND } from './openGround';
+import { FLY } from './scoutFly';
 import { SCOUT, scoutAt, scoutBody, startScouts, type Scout } from './scout';
 import { apart, at, hunt, townOf } from './scout.checks';
 import { TRUCK, truckTail } from './trucks';
@@ -67,11 +69,41 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 		}
 	});
 
-	it("is its canon size: 2.5 m high, 3.75 wide, 3.25 deep, and no quicker than canon's 64 km/h", () => {
+	it("is its canon size: 2.5 m high, 3.75 wide, 3.25 deep, and slower than canon's 64 km/h (#3417)", () => {
 		const { half, center } = scoutBody(facing());
 		expect([half.x * 2, half.y * 2, half.z * 2]).toEqual([3.75, 2.5, 3.25]);
 		expect(center.y).toBeCloseTo(1.25);
-		expect(Math.max(...Object.values(SCOUT.speed)) * 3.6).toBeCloseTo(64);
+		expect(Math.max(...Object.values(SCOUT.speed)) * 3.6).toBeLessThan(64 / 2);
+	});
+});
+
+describe('the Invid Scout, fodder (#3417)', () => {
+	/** One down the street from a pilot who runs from it at `pace`, for 25 s or till its claw lands. */
+	const chased = (pace: number) => {
+		const from = { ...facing(), position: at(-60, 0) };
+		return hunt(
+			from,
+			townOf(5).world,
+			25,
+			(t) => at(-50 + pace * t, 0),
+			(s) => !!s.struck
+		).steps;
+	};
+
+	it('is left behind by a pilot at a sprint, and catches one at a jog', () => {
+		const ran = chased(PILOT.sprint);
+		expect(ran.some((s) => s.struck)).toBe(false);
+		const gap = apart(ran.at(-1)!.scout.position, at(-50 + PILOT.sprint * 25, 0));
+		expect(gap).toBeGreaterThan(35);
+		expect(chased(PILOT.jog).at(-1)!.struck).toBe(true);
+	});
+
+	it('is never quicker looking for you than coming for you, and always quicker walking than flying', () => {
+		const { rounds, search, chase } = SCOUT.speed;
+		expect(chase).toBeLessThan(PILOT.sprint);
+		expect(rounds).toBeLessThanOrEqual(search);
+		expect(search).toBeLessThanOrEqual(chase);
+		expect(rounds).toBeGreaterThan(FLY.speed);
 	});
 });
 

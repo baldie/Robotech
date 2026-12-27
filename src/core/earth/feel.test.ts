@@ -237,7 +237,7 @@ describe('the Invid feel a running engine (#2898)', () => {
 			);
 		const [far, near] = [pace(180), pace(60)];
 		expect(far).toBeGreaterThan(SCOUT.speed.search);
-		expect(near).toBeGreaterThan(far + 2);
+		expect(near).toBeGreaterThan(far + (SCOUT.speed.chase - SCOUT.speed.search) / 4);
 		expect(near).toBeLessThanOrEqual(SCOUT.speed.chase);
 	});
 

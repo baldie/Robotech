@@ -70,6 +70,22 @@ describe("the relay's board (#1589)", () => {
 		expect(b.view().top).toEqual([]);
 	});
 
+	it("counts a Scout as half a kill on Earth's board, whether the page says how many or not (#3417)", () => {
+		const earth = () => createScoreBoard({ list: 'earth', newId: () => 'e' });
+		const score = (over: Partial<ScorePost>) => {
+			const r = earth().post(
+				post({ kills: 5, worth: 5 * TIERS.grunt, wave: 2, ...over }),
+				new Date(NOW)
+			);
+			return 'entry' in r ? r.entry.score : r.refused;
+		};
+		const five = scoreOf({ kills: 5, worth: 5 * TIERS.grunt, ms: 180_000, scouts: 5 });
+		expect(five).toBeLessThan(3000);
+		expect(score({ scouts: 5 })).toBe(five);
+		// A page from before it says nothing: all it brought down there were Scouts.
+		expect(score({})).toBe(five);
+	});
+
 	it('trims and tidies the name it keeps, as the page does', () => {
 		const r = board().post(post({ name: '  Rick   Hunter ' }), new Date(NOW));
 		expect('entry' in r && r.entry.name).toBe('Rick Hunter');

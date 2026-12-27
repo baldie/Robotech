@@ -77,8 +77,8 @@ describe('the ride out of the yard (#2914)', () => {
 		const ticks = rideTicks();
 		for (const { bike, invid } of ticks) {
 			expect(apart(bike, invid[0]!)).toBeGreaterThan(4.4);
-			// It is never faster than it is in town.
-			expect(invid[0]!.speed).toBeLessThanOrEqual(SCOUT.speed.chase + 1e-9);
+			// The show's own 64 km/h at most (Canon.md): the ride is staged, and faster than they are in town (#3417).
+			expect(invid[0]!.speed * 3.6).toBeLessThanOrEqual(64 + 1e-9);
 		}
 		const down = ticks.filter((t) => t.invid[0]!.claw?.phase === 'swipe');
 		const nearest = Math.min(...down.map((t) => apart(t.bike, t.invid[0]!)));
