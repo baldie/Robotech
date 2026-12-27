@@ -115,6 +115,22 @@ describe('the camera at a doorway between two rooms (#3288)', () => {
 		expect(most).toBeLessThan(1);
 		expect(view!.eye.z).toBeGreaterThan(0.075);
 	});
+
+	it('eases out as a pilot backs through, never in one jump (#3305)', () => {
+		let view: FootView | null = null;
+		let most = 0;
+		let least = Infinity;
+		for (let z = 2; z > -2; z -= (PILOT.jog * STEP_MS) / 1000) {
+			const next = at(z, view);
+			if (view) most = Math.max(most, Math.hypot(next.eye.x - view.eye.x, next.eye.z - view.eye.z));
+			least = Math.min(least, next.reach!);
+			view = next;
+		}
+		// It did close in on the pilot at the doorway, and is all the way out again past it.
+		expect(least).toBeLessThan(0.2);
+		expect(most).toBeLessThan(1);
+		expect(view!.reach).toBeGreaterThan(0.95);
+	});
 });
 
 describe('the camera in a lift car (#634)', () => {
