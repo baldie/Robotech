@@ -151,5 +151,29 @@ export default {
 		'The Alpha Fighter from behind, its engines lit (#3251)',
 		'&previewat=burn,0.5',
 		{ camera: '-171:3:-1,10,245,-8' }
+	),
+	'preview-beta': show(
+		'beta',
+		'The blue Beta Fighter, parked beside its Alpha in the Earth town (#3252)',
+		'',
+		{ hud: true }
+	),
+	'preview-beta-phone': show('beta', 'The blue Beta Fighter on a phone (#3252)', '', {
+		hud: true,
+		device: 'phone'
+	}),
+	'preview-beta-red': show('betared', 'The red Beta Fighter beside its Alpha (#3252)'),
+	'preview-beta-green': show('betagreen', 'The green Beta Fighter beside its Alpha (#3252)'),
+	'preview-beta-size': show(
+		'beta',
+		'The Beta and Alpha Fighters together, for size (#3252)',
+		'&previewat=parked,0.5',
+		{ camera: '-168:2.5:-4,21,84,-14' }
+	),
+	'preview-beta-lit': show(
+		'beta',
+		'The Beta Fighter from behind, its engines lit (#3252)',
+		'&previewat=burn,0.5',
+		{ camera: '-164:3:0,13,245,-8' }
 	)
 } satisfies Record<string, Scenario>;

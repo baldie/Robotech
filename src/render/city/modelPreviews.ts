@@ -24,6 +24,12 @@ export interface PreviewFile {
 	readonly poses: readonly (readonly [label: string, act: string, k: number, ahead?: number])[];
 	/** How far from the start it stands, m, if the usual few steps are too near. */
 	readonly ahead?: number;
+	/** Another preview stood beside this one in the Earth town (not on the check sheet), for size (#3252). */
+	readonly beside?: {
+		readonly preview: PreviewLoad;
+		readonly ahead: number;
+		readonly right: number;
+	};
 	make(): PreviewBody;
 	dispose(): void;
 }
@@ -87,5 +93,20 @@ export const PREVIEWS: readonly Preview[] = [
 		word: 'alphagreen',
 		label: 'Alpha Fighter, green',
 		load: async (scene) => (await import('./alphaPreview')).default('Green')(scene)
+	},
+	{
+		word: 'beta',
+		label: 'Beta Fighter, blue',
+		load: async (scene) => (await import('./betaPreview')).default('Blue')(scene)
+	},
+	{
+		word: 'betared',
+		label: 'Beta Fighter, red',
+		load: async (scene) => (await import('./betaPreview')).default('Red')(scene)
+	},
+	{
+		word: 'betagreen',
+		label: 'Beta Fighter, green',
+		load: async (scene) => (await import('./betaPreview')).default('Green')(scene)
 	}
 ];

@@ -56,6 +56,34 @@
 		}
 	},
 	{
+		"id": "beta-fighter",
+		"variant": "picked",
+		"source": "assets/source/beta-fighter/beta.glb",
+		"sourceHash": "49f0c8a5888c6945",
+		"outputs": [
+			"beta.glb",
+			"license.txt"
+		],
+		"bytes": 706948,
+		"sourceTriangles": 16602,
+		"triangles": 16602,
+		"primitives": 4,
+		"images": 3,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 18500,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "canister",
 		"variant": "slice",
 		"source": "assets/source/canister/canister.glb",
