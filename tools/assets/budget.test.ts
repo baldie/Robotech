@@ -122,7 +122,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(25_028);
+		expect(size('public/assets/manifest.json')).toBe(25_072);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {
@@ -161,9 +161,9 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 			'nupetiet',
 			'pilot',
 			'pilot-trellis',
-			'pilot-cvr3',
+			'earth-pilot',
 			'cyclone',
-			'cyclone-rider',
+			'earth-rider',
 			'invid-scout',
 			'lunk-truck',
 			'gallant',

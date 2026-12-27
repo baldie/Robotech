@@ -74,9 +74,9 @@ describe('the committed slice variants', () => {
 		expect(skinned).toEqual({
 			'pilot/slice': [23],
 			'pilot-trellis/slice': [23],
-			'pilot-cvr3/slice': [23],
+			'earth-pilot/slice': [23],
 			'cyclone/slice': [58],
-			'cyclone-rider/slice': [22],
+			'earth-rider/slice': [22],
 			'invid-scout/slice': [16]
 		});
 	});
@@ -94,13 +94,13 @@ describe('the committed slice variants', () => {
 			'alpha-fighter/picked',
 			'armoured-rider/picked',
 			'beta-fighter/picked',
-			'cyclone-rider/slice',
 			'cyclone/slice',
+			'earth-pilot/slice',
+			'earth-rider/slice',
 			'invid-enforcer/picked',
 			'invid-scout/slice',
 			'invid-shock-trooper/picked',
 			'invid-soldier/picked',
-			'pilot-cvr3/slice',
 			'pilot-trellis/slice',
 			'pilot/slice',
 			'rand-cyclone/picked',

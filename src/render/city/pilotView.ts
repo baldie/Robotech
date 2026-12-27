@@ -3,7 +3,7 @@
 // generic UN Spacy-style pilot, not a canon character (Canon.md). 1.80 m to
 // the top of the helmet, human scale beside a 14 m Battloid. `?pilot=old`
 // (core/onfoot/pilotModel) draws #421's instead (assets/source/pilot). On Earth
-// they wear CVR-3 armour (#2911, assets/source/pilot-cvr3), on the same joints.
+// they wear CVR-3 armour (#3401, assets/source/earth-pilot), on the same joints.
 //
 // Loaded once, the first time on foot is built, and drawn in the city's look:
 // the props' cel shader (propShader.ts: the city's key light in bands, its
@@ -45,7 +45,6 @@ import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
 import {
 	blasterPrimitives,
-	closed,
 	GALLANT_MUZZLE,
 	inHand,
 	loadGallant,
@@ -319,9 +318,13 @@ function pilotMaterial(
 
 /**
  * The model's primitives as plain arrays, colours in display values, and the
- * texture they share, if any (#649: David's pilot is one atlas).
+ * texture they share, if any (#649: David's pilot is one atlas). `drawn` for
+ * the Earth pilot (#3401): smooth, with its lines on its picture.
  */
-function primitives(container: AssetContainer): {
+function primitives(
+	container: AssetContainer,
+	drawn: boolean
+): {
 	prims: PilotPrimitive[];
 	from: AbstractMesh[];
 	map: BaseTexture | null;
@@ -345,7 +348,8 @@ function primitives(container: AssetContainer): {
 			indices,
 			joints,
 			weights,
-			uvs: material.albedoTexture ? mesh.getVerticesData('uv') : null
+			uvs: material.albedoTexture ? mesh.getVerticesData('uv') : null,
+			...(drawn ? { drawn, normals: mesh.getVerticesData('normal') } : {})
 		});
 		from.push(mesh);
 	}
@@ -382,18 +386,12 @@ export function preloadPilot(scene: Scene, model: PilotModel = 'trellis'): void 
 
 /** The fist's centre in the right hand joint's frame (m): toward the knuckles, under the palm. */
 const FIST = { x: -0.05, y: -0.025, z: 0.01 } as const;
-/** The CVR-3 glove's (#2911), a longer hand: in the curl of its fingers. */
-const CVR3_FIST = { x: -0.112, y: -0.042, z: 0.01 } as const;
-/** Where the hand blaster's own middle goes in the glove (#3245, ./blasterModel): the fingers through its frame, the thumb along its side. */
-const CVR3_GUN = { x: -0.092, y: -0.034, z: 0.002 } as const;
+/** The CVR-3 glove's (#3401), sculpted shut: the middle of the fist. */
+const CVR3_FIST = { x: -0.07, y: -0.021, z: -0.01 } as const;
+/** Where the hand blaster's own middle goes in the glove (#3245, ./blasterModel): its bar in the fist, the knuckles in its frame. */
+const CVR3_GUN = { x: -0.07, y: -0.021, z: -0.015 } as const;
 
 type Triple = [number, number, number];
-/** Corner `v` of `at`, three a corner. */
-const triple = (at: ArrayLike<number>, v: number): Triple => [
-	at[v * 3]!,
-	at[v * 3 + 1]!,
-	at[v * 3 + 2]!
-];
 
 export function createPilotView(
 	scene: Scene,
@@ -423,9 +421,6 @@ export function createPilotView(
 	const blasters: { L?: Mesh; R?: Mesh } = {};
 	let gun: GunFile | null = null;
 	let gunAsked = false;
-	/** The hand whose glove is closed round it (#3245), and the body's corners with neither closed. */
-	let closedOn: 'L' | 'R' | undefined;
-	let open: { readonly mesh: Mesh; readonly part: PilotPart } | null = null;
 	/** The rig its meshes hang on, once loaded. */
 	let rigged: Pick<Mesh, 'skeleton' | 'parent'> | null = null;
 	let joints: Partial<Record<PilotJoint, TransformNode>> = {};
@@ -451,12 +446,7 @@ export function createPilotView(
 	let lastPose: PilotPose | null = null;
 
 	/** A mesh on the pilot's rig, drawn with `material`. */
-	function skinned(
-		name: string,
-		part: PilotPart,
-		material: ShaderMaterial,
-		updatable = false
-	): Mesh {
+	function skinned(name: string, part: PilotPart, material: ShaderMaterial): Mesh {
 		const mesh = new Mesh(name, scene);
 		const data = new VertexData();
 		data.positions = part.positions;
@@ -464,7 +454,7 @@ export function createPilotView(
 		data.colors = part.colors;
 		data.uvs = part.uvs;
 		data.indices = part.indices;
-		data.applyToMesh(mesh, updatable);
+		data.applyToMesh(mesh);
 		mesh.setVerticesData('bary', part.bary, false, 3);
 		mesh.setVerticesData('matricesIndices', part.joints, false, 4);
 		mesh.setVerticesData('matricesWeights', part.weights, false, 4);
@@ -487,26 +477,6 @@ export function createPilotView(
 		if (!bone) return null;
 		const toHand = bone.getAbsoluteInverseBindMatrix();
 		return { joint: bone.getIndex(), toHand, toBind: Matrix.Invert(toHand) };
-	}
-
-	/** The glove closed round the gun in `side`'s hand (#3245), and the other open; neither for none. */
-	function closeGlove(side: 'L' | 'R' | undefined) {
-		if (!open || closedOn === side) return;
-		closedOn = side;
-		const { mesh, part } = open;
-		const hand = side && handOf(side);
-		if (!hand) return void mesh.updateVerticesData('position', part.positions);
-		const at = part.positions.slice();
-		const p = new Vector3();
-		for (let v = 0; v < at.length / 3; v++) {
-			// The glove is stiff: every corner of it is all the hand's.
-			if (part.joints[v * 4] !== hand.joint || part.weights[v * 4]! < 0.99) continue;
-			Vector3.TransformCoordinatesFromFloatsToRef(...triple(at, v), hand.toHand, p);
-			const [x, y, z] = closed(side === 'R' ? -1 : 1, [p.x, p.y, p.z]);
-			Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, hand.toBind, p);
-			p.toArray(at, v * 3);
-		}
-		mesh.updateVerticesData('position', at);
 	}
 
 	/** The hand blaster drawn in `side`'s fist (#2896), or in neither. */
@@ -543,12 +513,11 @@ export function createPilotView(
 		}
 		blasters.L?.setEnabled(side === 'L');
 		blasters.R?.setEnabled(side === 'R');
-		closeGlove(side && blasters[side] ? side : undefined);
 	}
 
 	function build(loaded: AssetContainer) {
 		container = loaded;
-		const { prims, from, map } = primitives(loaded);
+		const { prims, from, map } = primitives(loaded, model === 'cvr3');
 		const texture = map ?? whiteMap();
 		const skeleton = from[0]?.skeleton ?? null;
 		const parent = from[0]?.parent ?? null;
@@ -564,10 +533,7 @@ export function createPilotView(
 				helmet
 			);
 			materials.set(part.slot, material);
-			// The glove's fingers close round the gun (#3245), so its corners may move.
-			const glove = model === 'cvr3' && part.slot === 'body';
-			const mesh = skinned(`Pilot ${part.slot}`, part, material, glove);
-			if (glove) open = { mesh, part };
+			skinned(`Pilot ${part.slot}`, part, material);
 		}
 		remoteCaster?.add(meshes);
 		// The loader's own meshes and their PBR materials are not drawn.
