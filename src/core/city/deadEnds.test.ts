@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { deadEndChecks, waysOut, walkGraph } from './deadEnds.checks';
+import {
+	deadEndChecks,
+	narrowAlleyChecks,
+	narrowBack,
+	waysOut,
+	walkGraph
+} from './deadEnds.checks';
 import { interiorFor, streetDoorsOf } from './interior';
 import { OPEN_PREFAB_IDS } from './kits';
 import { macrossCity } from './levels';
@@ -35,6 +41,19 @@ describe("no dead ends, the game's city 4", () => {
 			expect(ids.length, `no enterable ${kind} in the game's city 4`).toBeGreaterThan(0);
 			for (const id of ids) expect(waysOut(g, id), `${kind} (building ${id})`).toBe(2);
 		}
+	});
+});
+
+// Seed 26 (#3315): two buildings with 2.0 to 2.45 m to every neighbour, too
+// narrow for the usual back door and too wide for a party-wall one.
+describe("the game's city 26: buildings between narrow alleys", () => {
+	narrowAlleyChecks(gameCity('', 26));
+
+	it('a city without such buildings keeps the doors it had', () => {
+		const narrow = game.buildings.flatMap((_, id) =>
+			streetDoorsOf(game, id).filter((d) => narrowBack(game, d))
+		);
+		expect(narrow).toEqual([]);
 	});
 });
 

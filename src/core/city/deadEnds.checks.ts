@@ -111,6 +111,84 @@ export function waysOut(g: WalkGraph, from: number, cap = 2): number {
 	return n;
 }
 
+/** A back door onto an alley too narrow for the usual 2.4 m of clear ground (#3315): a building stands in it. */
+export const narrowBack = (layout: CityLayout, d: StreetDoor) =>
+	!!d.back &&
+	inAnyBuilding(
+		layout,
+		(d.a[0] + d.b[0]) / 2 + d.out[0] * 2.4,
+		(d.a[1] + d.b[1]) / 2 + d.out[1] * 2.4
+	);
+
+/** Can a body (a pilot's 0.3 m radius and a hand) walk from outside door `d` to a street, between the buildings? */
+export function reachesStreet(layout: CityLayout, d: StreetDoor): boolean {
+	const step = 0.25,
+		reach = 120,
+		r = 0.4;
+	const x0 = (d.a[0] + d.b[0]) / 2 + d.out[0] * 1,
+		z0 = (d.a[1] + d.b[1]) / 2 + d.out[1] * 1;
+	const walls = layout.buildings.flatMap((b) =>
+		b.parts.filter(
+			(p) =>
+				p.y0 < b.parts[0]!.y0 + 3 &&
+				p.x0 < x0 + reach &&
+				p.x1 > x0 - reach &&
+				p.z0 < z0 + reach &&
+				p.z1 > z0 - reach
+		)
+	);
+	const free = (x: number, z: number) =>
+		!walls.some((p) => x > p.x0 - r && x < p.x1 + r && z > p.z0 - r && z < p.z1 + r);
+	const onStreet = (x: number, z: number) =>
+		layout.streets.some((s) => {
+			const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
+			return Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to;
+		});
+	const n = Math.ceil(reach / step);
+	const seen = new Set<string>(['0,0']);
+	const queue: [number, number][] = [[0, 0]];
+	if (!free(x0, z0)) return false;
+	for (let at = queue.pop(); at; at = queue.pop()) {
+		const [i, j] = at;
+		if (onStreet(x0 + i * step, z0 + j * step)) return true;
+		for (const [di, dj] of [
+			[1, 0],
+			[-1, 0],
+			[0, 1],
+			[0, -1]
+		] as const) {
+			const k = `${i + di},${j + dj}`;
+			if (Math.abs(i + di) > n || Math.abs(j + dj) > n || seen.has(k)) continue;
+			seen.add(k);
+			if (free(x0 + (i + di) * step, z0 + (j + dj) * step)) queue.push([i + di, j + dj]);
+		}
+	}
+	return false;
+}
+
+/**
+ * A city with buildings walled in by alleys of 2.0 to 2.45 m on every side but
+ * the street (#3315), too narrow for the usual back door: each still gets a
+ * second way out, one a pilot can follow to a street.
+ */
+export function narrowAlleyChecks(city: CityLayout): void {
+	const narrow = city.buildings.flatMap((_, id) =>
+		streetDoorsOf(city, id)
+			.filter((d) => narrowBack(city, d))
+			.map((d) => ({ id, d }))
+	);
+
+	deadEndChecks({ city, inside: [...new Set(narrow.map((n) => n.id))] });
+
+	it('a back door onto a narrow alley is a last resort, and its alley leads to a street', () => {
+		expect(narrow.length).toBeGreaterThan(0);
+		for (const { id, d } of narrow) {
+			expect(streetDoorsOf(city, id).length, `building ${id}'s doors`).toBe(2);
+			expect(reachesStreet(city, d), `building ${id}'s alley`).toBe(true);
+		}
+	});
+}
+
 export interface DeadEndChecks {
 	readonly city: CityLayout;
 	/** The buildings whose whole insides are checked: every floor reaches the ground, every doorway is open. */
