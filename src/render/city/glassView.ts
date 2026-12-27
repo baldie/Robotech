@@ -29,6 +29,7 @@ import {
 	flakeCorners,
 	BreakQueue,
 	GLASS,
+	VARIANTS,
 	type Break,
 	type Pane
 } from '../../core/city/glass';
@@ -78,6 +79,9 @@ export const GLASS_LOOK = {
  * than the cap. It cannot move on screen, only in depth (OVERLAY_VERTEX).
  */
 export const OVERLAY_PULL = { base: 0.1, perMetre: 0.004, max: 2 } as const;
+
+/** The look (`pane`'s third number) of a window with no glass left in it (#3389): past the broken ones'. */
+export const CLEARED_LOOK = VARIANTS;
 
 /** No building's inside is drawn: every broken pane is seen from the street only. */
 export const NO_INSIDE = -1;

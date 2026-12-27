@@ -24,7 +24,7 @@ import { withBroken, type Run, type RunRules, type RunStep } from '../run';
 import { ruinCede } from '../smoke/ruinSmoke';
 import { slamOf } from './breakThrough';
 import { CAR_BLAST } from './carBlast';
-import { Glass, type Break, type GlassCause } from './glass';
+import { Glass, type Break, type GlassCause, type Pane } from './glass';
 import { pickGlass } from './pick';
 import { pickRuins } from './ruin';
 import type { Ruined } from './ruinSim';
@@ -35,6 +35,8 @@ import { foeLandings, ownFeet } from './street';
 export interface GlassStep {
 	/** The panes this step broke, and when on the run's clock each one goes. */
 	readonly broke: readonly Break[];
+	/** The broken panes somebody went through this step (#3389), the last of their glass knocked out. Absent: none. */
+	readonly cleared?: readonly Pane[];
 }
 
 const NO_IDS: readonly string[] = [];

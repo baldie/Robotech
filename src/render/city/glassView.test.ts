@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Scene } from '@babylonjs/core/scene';
@@ -8,7 +8,9 @@ import { STEP_MS } from '../../core/loop';
 import type { Building, CityLayout, Part } from '../../core/city/layout';
 import { Vector4 } from '@babylonjs/core/Maths/math';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { clearedGlassOf } from './clearedGlass';
 import {
+	CLEARED_LOOK,
 	GLASS_LOOK,
 	NO_INSIDE,
 	OVERLAY_PULL,
@@ -106,6 +108,49 @@ describe('the glass, drawn', () => {
 		kit.reset();
 		run.tick(eye);
 		expect(kit.stats()).toMatchObject({ panes: 0, shards: 0, glitter: 0, drawCalls: 0 });
+	});
+
+	it('a broken window gone through (#3389): one crash, more glass, its look an empty frame; whole again in a new run', () => {
+		const scene = new Scene(new NullEngine());
+		const kit = createGlassKit(scene, layout, CITY_LOOK, { lowPower: false });
+		const glass = new Glass(layout, { lowPower: false });
+		const eye = { x: 40, y: 3, z: -30 };
+		/** Each drawn pane's look (its variant, or an empty frame's), by its slot, as last sent up. */
+		const sent: number[] = [];
+		const buffer = scene.getMeshByName('City broken glass')!.getVertexBuffer('pane')!;
+		vi.spyOn(buffer, 'updateDirectly').mockImplementation((data, offset) => {
+			Array.from(data as Float32Array).forEach((v, k) => (sent[offset + k] = v));
+		});
+		const looks = () => Array.from({ length: kit.stats().panes }, (_, k) => sent[k * 16 + 2]);
+		glass.hit('slam', { x: 33, y: 2, z: -1 }, 0);
+		const broke = glass.due(Infinity);
+		kit.step(STEP_MS, { broke }, 5000);
+		kit.frame(eye);
+		for (let t = 0; t < 8000; t += 16) {
+			kit.step(STEP_MS, undefined, 5000 + t);
+			kit.frame(eye);
+		}
+		const was = looks();
+		expect(was).toEqual(broke.map((b) => b.pane.variant));
+		expect(kit.stats().shards).toBe(0);
+		const pane = broke[1]!.pane;
+		kit.step(STEP_MS, { broke: [], cleared: [pane] }, 14_000);
+		const heard = kit.frame(eye);
+		expect(heard).toHaveLength(1);
+		expect(heard[0]).toMatchObject({ shop: pane.shop, building: 0 });
+		expect(kit.stats().shards).toBeGreaterThan(0);
+		expect(kit.stats().panes).toBe(broke.length);
+		// That one alone: no crack, no rim, only the frame round it.
+		expect(looks()).toEqual(was.map((v, k) => (k === 1 ? CLEARED_LOOK : v)));
+		expect(clearedGlassOf(layout).of(0)).toEqual([pane]);
+		// Not heard again.
+		kit.step(STEP_MS, undefined, 14_016);
+		expect(kit.frame(eye)).toHaveLength(0);
+		// Another building's fall, then this one's: its place in the buffer goes with it.
+		kit.fell(0);
+		expect(kit.stats().panes).toBe(0);
+		kit.reset();
+		expect(clearedGlassOf(layout).of(0)).toEqual([]);
 	});
 
 	it('breaks on the fixed step only (#813): frames draw what the steps broke, however many', () => {
