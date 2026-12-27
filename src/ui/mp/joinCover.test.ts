@@ -20,6 +20,7 @@ import { createJoinCover } from './joinCover';
 import { enterBehind, LOST_WORLD } from './enterWorld';
 import { openSharedWorld } from './sharedWorld';
 import { mountTitleJoin, type JoinedWorld } from './titleJoin';
+import { AWAY_TOO_LONG } from './turnedAway';
 
 /** As much of an element as the title's join row and window touch. */
 class El {
@@ -389,7 +390,7 @@ describe('a seat freed for idling while the city loads (#3196)', () => {
 					did.push('entered');
 				},
 				drawn: async () => {},
-				reload: () => did.push('reload')
+				reload: (why) => did.push('reload', why)
 			}
 		).catch(failed);
 		await vi.advanceTimersByTimeAsync(184_000);
@@ -398,7 +399,8 @@ describe('a seat freed for idling while the city loads (#3196)', () => {
 		clearInterval(ticks);
 		expect(pipe.client.open).toBe(true);
 		expect(failed).not.toHaveBeenCalled();
-		expect(did).toEqual(['build', 'reload']);
+		// And the title says why (#3344).
+		expect(did).toEqual(['build', 'reload', AWAY_TOO_LONG]);
 	});
 });
 

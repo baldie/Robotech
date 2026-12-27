@@ -521,6 +521,7 @@ export function leaveWorld(client: MpClient | null, returnToTitle: () => void): 
 const CITY_FAILED = "The city couldn't load. Reload to try again.";
 
 export { enterBehind } from './enterWorld';
+export { leaveNote, takeNote } from './turnedAway';
 
 /**
  * A join whose city could not load (#2512): the seat is given up and the socket
