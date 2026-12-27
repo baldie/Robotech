@@ -299,6 +299,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// edge (core/onfoot/suitRadar). The left button held since its use click, and
 	// a latch so a click or a tap between steps still reads as held for one.
 	let mouseUse = false;
+	/** The mouse's right button held for the radar (#3376), on foot in every biome. */
+	let mouseRadar = false;
 	let radarLatch = false;
 	// The drop press on foot (#918): G (#924; V under `?usekey=old`), the pad's Y (the transform's, idle out of the machine).
 	let dropPending = false;
@@ -312,8 +314,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		);
 	const padExitHeld = new Set<number>();
 	// The hand blaster (#2896), on foot where the pilot has one: a press each, by
-	// the mouse's right button, Z, the pad's RB or the on-screen Fire button.
+	// the mouse's left button (#3376), Z, the pad's RB or the on-screen Fire button.
 	let blaster = false;
+	/** On foot the left button fires (#3376, Earth) and never holds the radar, which it does elsewhere. */
+	let leftFires = false;
 	let shootPending = false;
 	const padShootHeld = new Set<number>();
 	const shoot = () => {
@@ -427,7 +431,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		lookY = 0;
 		padTilt = 0;
 		mouseFire = false;
-		mouseUse = false;
+		mouseUse = mouseRadar = false;
 		radarLatch = false;
 		buttonFire = false;
 		padFire = false;
@@ -441,31 +445,47 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		awaitRelease = true;
 	}
 
+	/** A mouse button goes down on the canvas. */
+	function mouseDown(button: number) {
+		// On foot (#397): a click locks the pointer, and the mouse looks. That click does nothing else.
+		const locks = lockOnClick(foot, mouseLook, locked());
+		if (locks) requestLock();
+		if (foot && !locks) {
+			if (button === 0) {
+				// The left button presses what the reticle is on (#577), and fires the
+				// hand blaster or the saddle gun on Earth, or holds the radar elsewhere (#3376).
+				usePending = true;
+				if (leftFires) shoot();
+				else mouseUse = radarLatch = true;
+			}
+			// The right button holds the radar in every biome (#3376).
+			if (button === 2) mouseRadar = radarLatch = true;
+		}
+		// The mouse's left button holds the gun's trigger (#220): in the city, and
+		// in space too (#855), where the Fighter's gun fires down the nose.
+		if (button === 0 && triggerLive()) mouseFire = true;
+		// Its right button launches the missiles (#221).
+		if (button === 2) missilePending = true;
+	}
+	/** A mouse button is let go. */
+	function mouseUp(button: number) {
+		if (button === 0) mouseFire = mouseUse = false;
+		if (button === 2) mouseRadar = false;
+	}
+	/**
+	 * A mouse button pressed or let go while another is down (#3376) comes as a
+	 * `pointermove` that names it, not as a `pointerdown` or `pointerup`.
+	 */
+	const chord = (event: PointerEvent) =>
+		event.pointerType === 'mouse' && (event.button === 0 || event.button === 2)
+			? { button: event.button, down: (event.buttons & (event.button === 0 ? 1 : 2)) !== 0 }
+			: null;
+
 	canvas.addEventListener(
 		'pointerdown',
 		(event) => {
 			canvas.focus({ preventScroll: true });
-			// On foot (#397): a click locks the pointer, and the mouse looks.
-			if (event.pointerType === 'mouse' && lockOnClick(foot, mouseLook, locked())) requestLock();
-			// On foot with the look held (#577): the left button presses what the reticle is on.
-			if (
-				event.pointerType === 'mouse' &&
-				event.button === 0 &&
-				foot &&
-				!lockOnClick(foot, mouseLook, locked())
-			) {
-				usePending = true;
-				mouseUse = true;
-				radarLatch = true;
-			}
-			// The mouse's left button holds the gun's trigger (#220): in the city, and
-			// in space too (#855), where the Fighter's gun fires down the nose.
-			if (event.pointerType === 'mouse' && event.button === 0 && triggerLive()) mouseFire = true;
-			// Its right button launches the missiles (#221).
-			if (event.pointerType === 'mouse' && event.button === 2) {
-				missilePending = true;
-				shoot();
-			}
+			if (event.pointerType === 'mouse') mouseDown(event.button);
 			if (event.pointerType !== 'touch') return;
 			// Cancelling the touch's pointerdown also cancels its compatibility mouse events.
 			event.preventDefault();
@@ -534,13 +554,34 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	canvas.addEventListener('pointerup', lift, options);
 	// Let go anywhere: a drag off the canvas must not leave the gun firing.
 	const releaseMouse = (event: PointerEvent) => {
-		if (event.pointerType === 'mouse' && event.button === 0) {
-			mouseFire = false;
-			mouseUse = false;
-		}
+		if (event.pointerType === 'mouse') mouseUp(event.button);
 	};
 	window.addEventListener('pointerup', releaseMouse, options);
-	window.addEventListener('pointercancel', releaseMouse, options);
+	window.addEventListener(
+		'pointercancel',
+		(event) => {
+			if (event.pointerType !== 'mouse') return;
+			mouseUp(0);
+			mouseUp(2);
+		},
+		options
+	);
+	canvas.addEventListener(
+		'pointermove',
+		(event) => {
+			const other = chord(event);
+			if (other?.down) mouseDown(other.button);
+		},
+		options
+	);
+	window.addEventListener(
+		'pointermove',
+		(event) => {
+			const other = chord(event);
+			if (other && !other.down) mouseUp(other.button);
+		},
+		options
+	);
 	canvas.addEventListener('pointercancel', lift, options);
 	// No scrolling, zooming, callout or magnifier on the canvas: belt to the CSS braces.
 	const stopGesture = (event: Event) => event.preventDefault();
@@ -1016,7 +1057,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	}
 	/** The suit's radar button held this step (#1158): held now, or pressed since the last step. */
 	function readRadar() {
-		const held = radarLatch || mouseUse || down('fire') || padUseHeld.size > 0 || touchRadarHeld();
+		const mouse = mouseUse || mouseRadar;
+		const held = radarLatch || mouse || down('fire') || padUseHeld.size > 0 || touchRadarHeld();
 		radarLatch = false;
 		return held;
 	}
@@ -1303,7 +1345,17 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			blaster = on;
 			shootPending = false;
 		},
-		/** The hand blaster's press since the last call (#2896): the mouse's right button, Z, the pad's RB, or Fire on touch. */
+		/**
+		 * The biome's mouse on foot (#3376): on Earth the left button fires what the
+		 * pilot has, elsewhere it holds the radar, as the right one does everywhere.
+		 */
+		setLeftFires(on: boolean) {
+			if (on === leftFires) return;
+			leftFires = on;
+			// A button held across the change is the old biome's.
+			mouseUse = radarLatch = false;
+		},
+		/** The hand blaster's press since the last call (#2896): the mouse's left button on Earth, Z, the pad's RB, or Fire on touch. */
 		consumeShoot(): boolean {
 			const pressed = shootPending && foot;
 			shootPending = false;
@@ -1353,7 +1405,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			sliding = false;
 			lookX = lookY = 0;
 			mouseFire = false;
-			mouseUse = false;
+			mouseUse = mouseRadar = false;
 			radarLatch = false;
 		},
 		get onFoot() {

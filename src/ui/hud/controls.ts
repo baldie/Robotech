@@ -28,7 +28,7 @@ export function footHint(
 	if (device === 'gamepad')
 		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump${blaster ? ` · ${padOf('shoot')} shoot` : ''} · ${repair ? `hold ${padOf('exit')} repair` : `${padOf('exit')} ${use}`}${holding ? ` · ${padOf('drop')} drop` : ''}`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
-	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look${blaster ? ` · Right click or ${keyOf('missile')} shoot` : ''} · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} ${use}`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look${blaster ? ` · Click or ${keyOf('missile')} shoot · Right click radar` : ''} · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} ${use}`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
 }
 
 /** At the wheel (#3294): what drives it. `gasButton` false (`?gasbutton=off`): the stick does, and the sprint floors it. */

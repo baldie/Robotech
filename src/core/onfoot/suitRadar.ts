@@ -4,8 +4,9 @@
  * size. the player's animation should show them pressing a button on their
  * suit like this image. use the downloads\suit_button.wav as the sound effect".
  *
- * On foot, the use press (the mouse's left button, Q, the pad's right trigger,
- * a finger on the radar, #1477) presses the button on the left forearm's cuff: the
+ * On foot, the use press (the mouse's left button, but on Earth, where it fires;
+ * its right button everywhere, #3376; Q, the pad's right trigger, a finger on
+ * the radar, #1477) presses the button on the left forearm's cuff: the
  * radar (core/onfoot/radar, ui/hud/radar) grows to `RADAR_ZOOM.scale` times
  * its size. A lift's floor button under the reticle (#577) still takes the
  * press first.
