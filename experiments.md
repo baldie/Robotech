@@ -55,7 +55,7 @@
 | Folding the Cyclone into armour (#2915) hitches on first use | 0 | closed on cloud: 0 shaders linked, longest frame 21 to 26 ms and the same size as before the fold | E31 |
 | Searching eye (#3309), dust trails (#3310) and rooftop birds (#3308) hitch or slow Earth on a phone | 1 | closed on cloud CPU: 0 shaders linked, median within noise, dust and birds +1 draw each; graphics-card cost (dust overdraw) unmeasured | E32 |
 | A see-through city shader compiles in play on Earth | 0 | closed: only from the `?at=edge` capture pose; default, saddle and yard starts link none | E32 |
-| The 32 FPS phone capture (#3365) is a very large page (1464x2722, desktop-site browser line) drawn pixel for pixel, 12 times the usual phone page → limit the pixels a phone draws | 1 | open (PR #3380, off by default): needs an off/on pair of captures on the phone | E34 |
+| The 32 FPS phone capture (#3365) is a very large page (1464x2722, desktop-site browser line) drawn pixel for pixel, 12 times the usual phone page → limit the pixels a phone draws | 1 | open (PR #3380, off by default): phone pair 2026-12-27 helped, keep; default waits on David's card | E34 |
 
 ## Experiments
 
@@ -904,3 +904,12 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Next action:** record the phone pair when it comes. If it helps, a decision card through Tower before it becomes the default. If not, reject and profile the CPU side.
 
 - **Update 2026-12-27 15:33Z:** PR #3380 merged (`6c11ff08`), CI green, full local `ci:fast` passed. The toggle is off by default. Still waits on the phone pair; Tower thread `2909b33c`.
+
+- **Update 2026-12-27 19:55Z, phone pair in (card #3386, build `03e03b7`, "Desktop site" ticked, one capture each, flights not identical):**
+
+| Cap | Drawn | p50 / p95 / p99 | Worst hitch | Missed | CPU p95 (step / render) | Draws / meshes | JS heap |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| off | 1463x2722 | 33.1 / 57.4 / 71.6 ms | 117.4 ms | 1291 in 43.8 s | 22.7 (9.3 / 15.1) | 210 / 145 | 391 MB |
+| on | 842x1567 | 17.6 / 26.6 / 34.1 ms | 46.1 ms | 306 in 49.2 s | 20.7 (6.9 / 14.7) | 202 / 142 | 391 MB |
+
+  Rejection criterion (overlapping p50 and p95) not met, and both land in the range predicted from the #2811 captures. **Kept**, still off by default: Tower asked for David's card (thread `da26b499`). The 853 MB heap did not recur. **Next:** profile the CPU work on phone settings in the city (20.7 ms p95 against 13.33), #3365.
