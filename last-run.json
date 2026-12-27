@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261227T0151Z",
-  "started": "2026-12-27T01:51:59.852Z",
-  "ended": "2026-12-27T02:07:44Z",
-  "commit": "2b0ae6ba",
-  "outcome": "E31: the light of the Invid eye built its shader when it first showed in the Earth opening. Now ready behind the card: that frame 21.0 -> 5.6 ms (cloud, emulated phone). PR #3284 merged. E30 kept."
+  "run": "mach-20261227T0851Z",
+  "started": "2026-12-27T08:51:23.304Z",
+  "ended": "2026-12-27T09:05:16Z",
+  "commit": "1b04009b",
+  "outcome": "E32: searching eye, dust trails and rooftop birds fit on cloud CPU (0 shaders in play, median within noise); graphics-card cost unmeasured. E33 opened: #3265 busy time grouped, hull plating first next pass."
 }

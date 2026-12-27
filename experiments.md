@@ -53,6 +53,8 @@
 | The Perf trend job overruns its 40 min limit because slow runners take 4.1 s a frame, not a hang (#3260) → fly the same 30 s in 300 frames | 1 | kept (PR #3262, #3260): slow runners record in 26 min | E30 |
 | The Invid gaze light waits hidden at unit scale, so the card builds its shader without `NONUNIFORMSCALING` and the right one is built when it first shows, 4 s into Earth's opening (#3283) → give it its uneven scale at creation | 1 | kept (PR #3284, #3283): frame `21.0 -> 5.6 ms`, shaders in play `1 -> 0` | E31 |
 | Folding the Cyclone into armour (#2915) hitches on first use | 0 | closed on cloud: 0 shaders linked, longest frame 21 to 26 ms and the same size as before the fold | E31 |
+| Searching eye (#3309), dust trails (#3310) and rooftop birds (#3308) hitch or slow Earth on a phone | 1 | closed on cloud CPU: 0 shaders linked, median within noise, dust and birds +1 draw each; graphics-card cost (dust overdraw) unmeasured | E32 |
+| A see-through city shader compiles in play on Earth | 0 | closed: only from the `?at=edge` capture pose; default, saddle and yard starts link none | E32 |
 
 ## Experiments
 
@@ -841,3 +843,37 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 
 - PR #3284 merged as `785aceef` (2026-12-27T02:19:49Z); every `ci` and `visual` check green with no baseline change.
 - **Still open:** the gain on a real device, unmeasured.
+
+### E32 — What the three Earth toggles cost: searching eye, dust trails, rooftop birds
+
+- **Status:** no-change (all three fit)
+- **Commit:** `1b04009b` · **PR:** none yet (#3309, #3310, #3308 shipped them)
+- **Device / profile:** cloud headless Chromium, Pixel 7 at DPR 0.5, no CPU throttle, GPU draws skipped, `biomecard=on`
+- **Scenario:** `BIOME=earth harness/streetRun.ts`, seed 5, 33 ms frames, toggle off and on alternating, 3 loads each. Eye: `shotpeek=8:1`, 150 frames. Dust: flat out from `at=edge`, looking back, 150 frames. Birds: Cyclone started beside the first flock, 108 frames.
+- **Prior attempts:** never tried
+- **Rule, set after one trial load with the eye on (it showed a 27 ms frame as the light first shows) and before the rest:** a toggle fits if it links 0 shaders in play, adds at most 1 ms to the median frame, and its longest frame is at most 13.33 ms or no longer than with it off (spreads overlapping). Otherwise find the cause.
+- **Results, 3 loads each, off / on** (frames after the card's first live frame; dust: the 153 frames with dust in the air)
+
+| | median ms | p95 ms | longest ms | draws | shaders in play |
+| --- | --- | --- | --- | --- | --- |
+| Eye | 8.9 10.5 8.2 / 8.2 6.7 7.7 | 12.5 15.5 13.2 / 12.6 10.3 10.7 | 18.5 19.0 18.5 / 16.2 14.3 14.6 | 130 / 130 | 0 / 0 |
+| Dust | 6.7 6.4 5.5 / 6.3 7.2 5.8 | 10.0 8.6 7.6 / 9.3 10.5 8.1 | 23.1 12.2 11.3 / 10.7 15.3 13.9 | 74.9 / 75.9 | 0 / 0 |
+| Birds | 7.3 8.3 6.7 / 7.4 7.7 6.7 | 10.0 10.8 10.0 / 10.1 9.4 9.1 | 13.0 11.7 10.6 / 12.7 12.0 11.0 | 85 / 86 | 0 / 0 |
+
+- **The eye's first showing** fell in the frame the card lifts (f61: off 22.2 27.6 23.9, on 27.7 19.9 20.6 ms), so that one is not separable. It went out and came on again at f122, alone: 6.9 6.3 7.3 ms on, 8.1 13.6 8.1 off.
+- **Birds in flight** upload about 41 kB a frame more.
+- **Thrown away:** the first dust set (3 pairs, 150 frames). The picture showed the ride reached sand only at the very end. Re-run at 280 frames.
+- **Visual evidence:** last-frame pictures looked at for all three; the red light and the dust are in theirs. The birds had left the view by then; draws and uploads show them flying.
+- **Not measured:** the graphics card's work (dust overdraw, capped at 1.5 screens on a phone), any real device, a whole Invid wave's dust.
+- **Lead closed on the way:** one see-through city shader (about 4.6 ms of main thread) links at f95 of a ride from `?at=edge`, toggles on or off. That pose starts beside a door, so the plain material is not worn behind the card. Default, saddle and yard starts: 0 links, one load each. Capture pose only, no ticket.
+- **Outcome:** each passes the rule. No change made.
+- **Next action:** #3265.
+
+### E33 — Second start: where the busy time goes (#3265)
+
+- **Status:** open, diagnosis only
+- **Commit:** `1b04009b` · **PR:** none
+- **Scenario:** `budget:return --free --no-draw --visits 2 --cpu-profile`, visit 2, one profile, grouped by `harness/startGroups.ts`. Real-card split: Tower's comment on #3265 (RTX 4070 SUPER, 4.55-4.71 s to play on visit 3).
+- **Found:** 6.6 s busy: game code 2.5 s, shader links 1.2 s (about 0 on the real card), shader text 0.86 s, texture upload 0.63 s, garbage 0.17 s. Largest game file by nearest frame `core/hullPlating.ts` 343 ms; `render/scene.ts` 1262 ms is mostly drawing during the load.
+- **Target:** 15% of visit 3, about 0.7 s on David's PC.
+- **Next action:** claim #3265, set the rule, try hull plating first, then shader text.
