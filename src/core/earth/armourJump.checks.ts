@@ -1,9 +1,9 @@
 // What armourJump.test.ts (one town) and armourJump.sweep.test.ts (many) share (#3299).
 import { expect } from 'vitest';
-import type { Building } from '../city/layout';
+import type { Building, Prop } from '../city/layout';
 import { floorBelow } from '../collision/floor';
 import type { Drive } from '../drive';
-import { createArmour, standsArmoured } from '../drive/armour';
+import { createArmour, inArmour, standsArmoured } from '../drive/armour';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
@@ -194,4 +194,65 @@ export function checkFolds(seed: number, houses: number, ats: readonly number[])
 				expect(street.death.mia, it).toBeNull();
 				expect(over(b, street.drive!), `${it}: off it`).toBe(false);
 			}
+}
+
+/** What stands alone with a top one could come down on (#3387): the trees, the lamp posts and the water tanks. */
+const TOPS: ReadonlySet<Prop['kind']> = new Set(['tree', 'lamp', 'tank', 'stilt']);
+
+/** Every one of those in `seed`'s town that is solid, and how high its top is. */
+export function topsOf(seed: number): { readonly p: Prop; readonly y: number }[] {
+	const { world } = rulesOf(seed).foot!;
+	return layoutOf(seed)
+		.props.filter((p) => TOPS.has(p.kind))
+		.map((p) => ({
+			p,
+			y: floorBelow(world.near(p.x, p.z, 1, p.y, p.y + 14), p.x, p.y + 14, p.z)
+		}))
+		.filter(({ p, y }) => y > p.y + 0.5);
+}
+
+/** In armour in the air over (x, z), Transform pressed: the steps of it folding and coming down there. */
+export function foldsOver(rules: RunRules, x: number, y: number, z: number, heading = 0) {
+	const up = armoured(rules, x, z, heading, y + 4);
+	const run = { ...up, drive: { ...up.drive!, air: true as const } };
+	const first = stepRun(run, CHANGE, rules);
+	return [first, ...play(rules, first.run, 90, STILL)];
+}
+
+/**
+ * On its feet or on its wheels, whichever way it faces, it does not stay on `top`; and it
+ * comes down in nothing, its rider alive.
+ */
+export function checkLeaves(seed: number, { p, y }: ReturnType<typeof topsOf>[number]): void {
+	const rules = rulesOf(seed);
+	for (const heading of [0, 1, Math.PI / 2, -2]) {
+		const it = `seed ${seed}, ${p.kind} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}, facing ${heading}`;
+		const feet = play(rules, armoured(rules, p.x, p.z, heading, y), 300, STILL).at(-1)!.run;
+		expect(feet.death.mia, it).toBeNull();
+		expect(feet.drive!.y, `${it}: on its feet`).toBeLessThan(y - 0.45);
+		checkStands(seed, feet, it);
+		const down = foldsOver(rules, p.x, y, p.z, heading).at(-1)!.run;
+		const wheels = play(rules, down, 240, STILL).at(-1)!.run;
+		expect(wheels.death.mia, it).toBeNull();
+		expect(inArmour(wheels.drive), it).toBe(false);
+		expect(wheels.drive!.y, `${it}: on its wheels`).toBeLessThan(y - 0.45);
+		expect(wheels.drive!.air, `${it}: down`).toBeUndefined();
+	}
+}
+
+/** Use pressed all the way, its rider never gets off it on the water tank `top`, wherever on it they come down. */
+export function checkNoWayOff(seed: number, { p, y }: ReturnType<typeof topsOf>[number]): void {
+	const rules = rulesOf(seed);
+	for (const [dx, dz] of [
+		[0, 0],
+		[0.8, 0],
+		[-1, 1]
+	] as const) {
+		let { run } = foldsOver(rules, p.x + dx, y, p.z + dz)[0]!;
+		for (let t = 0; t < 300 && run.drive; t++) run = stepRun(run, use, rules).run;
+		const at = run.drive ?? run.foot!.position;
+		const it = `seed ${seed}, tank at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
+		if (!run.drive) expect(at.y, `${it}: got off up there`).toBeLessThan(1.6);
+		else expect(at.y, `${it}: still up there`).toBeLessThan(y - 0.45);
+	}
 }

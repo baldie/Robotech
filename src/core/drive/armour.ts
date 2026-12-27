@@ -273,6 +273,13 @@ export function burning(a: Armour, ms: number): Armour {
 	return out;
 }
 
+/** `a` off its feet (#3387): its knees straighten as they would, and no jump waits for them. */
+export function unbending(a: Armour, dtMs: number): Armour {
+	if (!a.bent) return a;
+	const { bent, ...rest } = a;
+	return bent.ms > dtMs ? { ...rest, bent: { ms: bent.ms - dtMs } } : rest;
+}
+
 /** The rider as its walk starts from: where it stands and how it is moving, looking where they look. Off the ground (#3267), so are its feet. */
 export const walkerOf = (pilot: Pilot, d: Drive): Pilot => ({
 	...pilot,

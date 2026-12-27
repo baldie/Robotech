@@ -12,6 +12,8 @@ import {
 	besides,
 	CHANGE,
 	checkFolds,
+	checkLeaves,
+	checkNoWayOff,
 	checkRoofs,
 	checkStands,
 	go,
@@ -23,7 +25,8 @@ import {
 	roofKind,
 	rulesOf,
 	STILL,
-	storeysOf
+	storeysOf,
+	topsOf
 } from './armourJump.checks';
 import { fromMesa, TUNNEL } from './passage';
 import { SCOUT, scoutAt } from './scout';
@@ -107,6 +110,41 @@ describe('one push, and no flight (#3299)', () => {
 		// Pressed once while they are bent, it goes as they are done.
 		const kept = stepRun(play(rules, once[at]!.run, 10, STILL).at(-1)!.run, JUMP, rules).run;
 		expect(play(rules, kept, 60, STILL).filter((s) => s.armour?.jumped)).toHaveLength(1);
+	});
+
+	/** Folds `run`, waits on its wheels, stands it up again: it never jumps by itself. */
+	function neverLeaps(run: Run): void {
+		const steps = [stepRun(run, CHANGE, rules)];
+		steps.push(...play(rules, steps[0]!.run, 90, STILL));
+		expect(inArmour(steps.at(-1)!.run.drive)).toBe(false);
+		steps.push(stepRun(steps.at(-1)!.run, CHANGE, rules));
+		steps.push(...play(rules, steps.at(-1)!.run, 120, STILL));
+		expect(standsArmoured(steps.at(-1)!.run.drive)).toBe(true);
+		expect(steps.filter((s) => s.armour?.jumped)).toHaveLength(0);
+	}
+
+	it('one kept till its knees are done is dropped as it folds (#3387)', () => {
+		const once = jumped(out());
+		const at = once.findIndex((s) => s.armour?.landed);
+		const bent = stepRun(play(rules, once[at]!.run, 5, STILL).at(-1)!.run, JUMP, rules).run;
+		expect(bent.drive!.armour!.bent?.jump).toBe(true);
+		neverLeaps(bent);
+	});
+
+	it('one kept from the air for the ground is dropped as it folds (#3387)', () => {
+		const once = jumped(out());
+		const at = once.findIndex((s) => s.armour?.landed);
+		const air = stepRun(once[at - 3]!.run, JUMP, rules).run;
+		expect(air.foot!.jumpBuffer).toBeGreaterThan(0);
+		neverLeaps(air);
+	});
+
+	it('folding and straight back spares its knees nothing (#3387)', () => {
+		const once = jumped(out());
+		const at = once.findIndex((s) => s.armour?.landed);
+		let { run } = once[at]!;
+		for (const press of [CHANGE, CHANGE]) run = stepRun(run, press, rules).run;
+		expect(play(rules, run, 60, JUMP).findIndex((s) => s.armour?.jumped)).toBeGreaterThan(20);
 	});
 
 	it('is nothing on its wheels', () => {
@@ -240,6 +278,31 @@ describe('what stops it (#3299)', () => {
 			checkStands(SEED, steps.at(-1)!.run, p.kind);
 		}
 	});
+
+	it('stays on none of them on its feet or its wheels, whichever way it faces (#3387)', () => {
+		const tops = topsOf(SEED);
+		for (const kind of ['tree', 'lamp', 'tank']) {
+			const some = tops.filter(({ p }) => p.kind === kind);
+			expect(some.length, kind).toBeGreaterThan(0);
+			// The highest and the lowest of them: a full-grown tree, and a sapling.
+			some.sort((a, b) => b.y - b.p.y - (a.y - a.p.y));
+			checkLeaves(SEED, some[0]!);
+			checkLeaves(SEED, some.at(-1)!);
+		}
+	}, 60_000);
+
+	it('stays on no water tank beside a house either (#3387)', () => {
+		// Seed 7 has one as wide as they come, close by a taller house.
+		const tanks = topsOf(7).filter(({ p }) => p.kind === 'tank');
+		expect(tanks.length).toBeGreaterThan(0);
+		for (const top of tanks) checkLeaves(7, top);
+	}, 60_000);
+
+	it('nobody gets off it on a water tank, the widest there is (#3387)', () => {
+		const tanks = topsOf(SEED).filter(({ p }) => p.kind === 'tank');
+		tanks.sort((a, b) => b.p.size - a.p.size);
+		checkNoWayOff(SEED, tanks[0]!);
+	}, 60_000);
 
 	it('never leaves the world over its edge', () => {
 		const past = STORM.turn;
