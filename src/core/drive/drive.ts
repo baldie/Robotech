@@ -1259,10 +1259,13 @@ function stepOnce(
 			? Math.abs(throttle)
 			: 0;
 	// A wheel up (#3235): the front pulled up on the throttle, the back light under the brake.
-	const hands = air || off ? 0 : asked.floored ? pulledBack(intent.forward) : 0;
-	const wheelie = lifts
-		? wheelieStep(d.wheelie ?? 0, hands || -pulledBack(throttle), rolled, dt, lifts)
-		: 0;
+	const pulls = !air && !off && asked.floored;
+	const hands = {
+		gas: pulls,
+		pull: pulls ? pulledBack(intent.forward) : 0,
+		brake: pulledBack(throttle)
+	};
+	const wheelie = lifts ? wheelieStep(d.wheelie ?? 0, hands, rolled, dt, lifts) : 0;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
 	if (!air) vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.

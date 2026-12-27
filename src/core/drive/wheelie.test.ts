@@ -23,11 +23,15 @@ import {
 import { GAS } from './gasButton.checks';
 import { CYCLONE_AXLES, reared, WHEELIE } from './wheelie';
 
+const { front } = WHEELIE;
+
 const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 4000, y: 1, z: 4000 });
 const ON: DriveTuning = { ...DRIVE, wheelie: WHEELIE };
 const bike = cycloneAt(0, { x: 0, y: 0, z: 0 }, 0);
 const hatch: ParkedCar = { ...bike, cls: 'car', hw: 0.9, hd: 2, h: 1.4 };
 const PULL: FootIntent = { ...GAS, forward: -1 };
+/** Eased off to where the stick only holds the wheel up. */
+const HOLD: FootIntent = { ...GAS, forward: -(BRAKE_OVER + (1 - BRAKE_OVER) * front.hold) };
 const BRAKE: FootIntent = { ...STILL, forward: -1 };
 
 const board = (car: ParkedCar = bike) => boardCar({ car, runs: true }, []);
@@ -46,60 +50,115 @@ function ride(
 	return { d, angles };
 }
 const fast = ride(board(), GAS, 2).d;
-/** At speed with the front wheel all the way up. */
+/** At speed with the front wheel up in the balance. */
 function wheelUp(): Drive {
-	const { d } = ride(fast, PULL, 1);
-	expect(d.wheelie ?? 0).toBeGreaterThan(WHEELIE.front.most * 0.9);
+	const { d } = ride(fast, PULL, 0.75);
+	expect(d.wheelie ?? 0).toBeGreaterThan(front.low);
+	expect(d.wheelie ?? 0).toBeLessThan(front.high);
 	return d;
 }
+/** Somebody on the keys: S down under `low`, up over `high`, `late` steps after they see it. */
+function keys(d: Drive, seconds: number, low: number, high: number, late: number) {
+	const angles = [d.wheelie ?? 0];
+	let pulls = false;
+	for (let i = 0; i < seconds * 60; i++) {
+		const seen = angles[Math.max(0, angles.length - 1 - late)]!;
+		pulls = pulls ? seen < high : seen < low;
+		d = ride(d, pulls ? PULL : GAS, 1 / 60).d;
+		angles.push(d.wheelie ?? 0);
+	}
+	return angles;
+}
 
-describe('the Cyclone’s wheelie (#3235)', () => {
+describe('the Cyclone’s wheelie (#3235, #3378)', () => {
 	it('fast enough with the button held, pulling back lifts the front wheel and it keeps going', () => {
-		expect(forwardSpeed(fast)).toBeGreaterThan(WHEELIE.front.from);
+		expect(forwardSpeed(fast)).toBeGreaterThan(front.from);
 		expect(fast).not.toHaveProperty('wheelie');
-		const { d, angles } = ride(fast, PULL, 1);
-		expect(d.wheelie ?? 0).toBeCloseTo(WHEELIE.front.most, 2);
-		// Always rising, never past its most.
-		angles.slice(1).forEach((a, i) => expect(a).toBeGreaterThanOrEqual(angles[i]!));
-		expect(Math.max(...angles)).toBeLessThanOrEqual(WHEELIE.front.most);
+		const { d, angles } = ride(fast, PULL, 0.75);
+		expect(d.wheelie ?? 0).toBeGreaterThan(front.low);
+		angles.slice(1).forEach((a, i) => expect(a).toBeGreaterThan(angles[i]!));
 		// The held button is still the throttle: it rides exactly as with the stick let go.
-		const level = ride(fast, GAS, 1).d;
+		const level = ride(fast, GAS, 0.75).d;
 		expect([d.x, d.z, d.vz]).toEqual([level.x, level.z, level.vz]);
 	});
 
-	it('as far as it is pulled, and not at all for a thumb steering a little low', () => {
-		const at = (forward: number) => ride(fast, { ...GAS, forward }, 1).d.wheelie ?? 0;
+	it('not at all for a thumb steering a little low, and slower for a lighter pull', () => {
+		const at = (forward: number) => ride(fast, { ...GAS, forward }, 0.4).d.wheelie ?? 0;
 		expect(at(-BRAKE_OVER + 0.05)).toBe(0);
-		const half = at(-(1 + BRAKE_OVER) / 2);
-		expect(half).toBeCloseTo(WHEELIE.front.most / 2, 2);
-		expect(at(-1)).toBeGreaterThan(half);
+		expect(at(-0.7)).toBeGreaterThan(0.05);
+		expect(at(-1)).toBeGreaterThan(at(-0.7) * 1.5);
+	});
+
+	it('eased off, it stays up for as long as they like: nothing runs out', () => {
+		const { angles } = ride(wheelUp(), HOLD, 60);
+		expect(Math.min(...angles)).toBeGreaterThan(front.low);
+		expect(Math.max(...angles)).toBeLessThan(front.high);
+	});
+
+	it('the balance is broad: a sloppy stick either side of it, turned over every second, keeps it up', () => {
+		let d = wheelUp();
+		for (let s = 0; s < 40; s++) {
+			d = ride(d, { ...HOLD, forward: HOLD.forward + (s % 2 ? 0.12 : -0.12) }, 1).d;
+			expect(d.wheelie ?? 0, `${s} s`).toBeGreaterThan(front.low);
+			expect(d.wheelie ?? 0, `${s} s`).toBeLessThan(front.high);
+		}
+	});
+
+	it('on the keys, taps keep it up, by somebody a third of a second late too', () => {
+		for (const late of [0, 20]) {
+			const angles = keys(wheelUp(), 60, 0.6, 0.75, late);
+			expect(Math.min(...angles), `${late} late`).toBeGreaterThan(front.low * 0.9);
+			expect(Math.max(...angles), `${late} late`).toBeLessThan(front.lost);
+		}
+	});
+
+	it('leant back past the balance, letting go brings it down into it again', () => {
+		const leant = { ...fast, wheelie: (front.high + front.lost) / 2 };
+		const { d, angles } = ride(leant, GAS, 1);
+		angles.slice(1).forEach((a, i) => expect(a).toBeLessThan(angles[i]!));
+		expect(d.wheelie ?? 0).toBeLessThan(front.high);
+		expect(d.wheelie ?? 0).toBeGreaterThan(front.low);
+	});
+
+	it('held back all the way it goes over, not at once, and past the last of it nothing helps', () => {
+		const { angles } = ride(fast, PULL, 4);
+		const [lost, over] = [front.lost, front.over].map((by) => angles.findIndex((a) => a >= by));
+		expect(lost! / 60).toBeGreaterThan(1.3);
+		expect(lost! / 60).toBeLessThan(2.5);
+		expect(over! - lost!).toBeGreaterThan(3);
+		expect(Math.max(...angles)).toBe(front.over);
+		const gone = { ...fast, wheelie: front.lost + 0.01 };
+		for (const hands of [GAS, STILL, BRAKE])
+			expect(ride(gone, hands, 0.5).d.wheelie).toBe(front.over);
 	});
 
 	it('comes up only once it is fast enough, held back from a standstill', () => {
 		let d = board();
-		for (let i = 0; i < 120; i++) {
+		for (let i = 0; i < 110; i++) {
 			const before = forwardSpeed(d);
 			d = ride(d, PULL, 1 / 60).d;
 			if (forwardSpeed(d) < WHEELIE.front.from) expect(d.wheelie ?? 0, `${before} m/s`).toBe(0);
 		}
 		// The button held is the throttle, so it does get there.
-		expect(d.wheelie ?? 0).toBeGreaterThan(WHEELIE.front.most / 2);
+		expect(d.wheelie ?? 0).toBeGreaterThan(front.low);
 	});
 
-	it('either let go, the wheel comes down smoothly and leaves nothing on the record', () => {
+	it('the stick let go, it hangs a while and comes down; the button let go, it comes down now', () => {
 		const up = wheelUp();
-		for (const hands of [GAS, STILL]) {
-			const { d, angles } = ride(up, hands, 3);
+		const [hung, dropped] = [GAS, STILL].map((hands) => {
+			const { d, angles } = ride(up, hands, 8);
 			expect(d).not.toHaveProperty('wheelie');
 			let was = up.wheelie!;
 			for (const a of angles) {
 				expect(a).toBeLessThanOrEqual(was);
-				expect(was - a).toBeLessThan(WHEELIE.front.most * 0.1);
+				expect(was - a).toBeLessThan(0.1);
 				was = a;
 			}
-			// Not dropped: some of it is still up after a third of a second.
-			expect(angles[19]).toBeGreaterThan(WHEELIE.front.most * 0.1);
-		}
+			return angles.findIndex((a) => a === 0) / 60;
+		});
+		expect(hung).toBeGreaterThan(2);
+		expect(dropped).toBeLessThan(2);
+		expect(dropped).toBeGreaterThan(0.3);
 	});
 
 	it('off the button pulling back brakes: the back wheel goes light, and is down once it has stopped', () => {
@@ -117,7 +176,7 @@ describe('the Cyclone’s wheelie (#3235)', () => {
 	it('a wall brings the front wheel down', () => {
 		const up = wheelUp();
 		const wall = box({ x: 0, y: 5, z: up.z + 20 }, { x: 40, y: 10, z: 1 });
-		const { d } = ride(up, PULL, 2, { boxes: [street, wall] });
+		const { d } = ride(up, HOLD, 3, { boxes: [street, wall] });
 		expect(forwardSpeed(d)).toBeLessThan(WHEELIE.front.keep);
 		expect(d.wheelie ?? 0).toBeLessThan(0.05);
 	});

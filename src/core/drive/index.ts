@@ -13,3 +13,4 @@ export * from './fire';
 export * from './fuse';
 export * from './impact';
 export * from './wheelie';
+export * from './wipeout';

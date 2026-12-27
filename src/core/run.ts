@@ -1763,6 +1763,8 @@ export interface RunStep {
 			readonly bike?: true;
 		};
 		readonly out?: true;
+		/** Thrown off it (#3378): it went over backward. `out` with it; no Use was pressed. */
+		readonly thrown?: true;
 		/** What got out of or rolled this step is a bike (#2894): no door shuts, no tyre squeals. */
 		readonly bike?: true;
 		readonly step?: DriveEvent;
