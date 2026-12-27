@@ -49,10 +49,12 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H14-asset-size-pins | Merge/rework stage: each model PR retypes the same asset totals and one regex, so model PRs open together conflict and need another fix, CI run and review | never tried; issue #3295 (attempt 1) | 0 | pending: implementation PR | PR #3282 conflicted in the same three files three times (6dbc4896, 741654cd, against 4a5d0912); entry 2026-12-27T04:20Z |
 | H14-asset-size-pins | same | 2026-12-27 deferred before any PR (attempt 1 not started) | 0 | deferred: starts when H13-cap-4/1 is judged | gives the slot to H13; #3295 has no PR; entry 2026-12-27T05:20Z |
 | H13-cap-4 | Dispatch: ready tickets wait while all 3 building slots are full and the review stage is idle | 2026-12-27 CAP 3 to 4 (attempt 1); nearest prior H6-pool-pacing/2 (4 to 3, kept) | 0 | pending: implementation PR | condition met 04:20Z (9 queued) and 05:20Z (17 queued); entry 2026-12-27T05:20Z |
+| H13-cap-4 | same | 2026-12-27 PR #3311 merged 05:48:08Z (127ff7df) | 0 | active, guardrails >= 2026-12-27T11:48Z and ~15 merges, shipped count 2026-12-28T05:48Z | baseline snapshot 2026-12-27T05Z |
 
 ## Active work
 
-- 2026-12-27T05:25Z | pending | H13-cap-4/1 (PR #3311) | holds the slot; judge clock starts when its PR merges
+- 2026-12-27T05:48Z | active | H13-cap-4/1 (PR #3311, 127ff7df) | holds the slot; guardrails >= 2026-12-27T11:48Z and ~15 merges, shipped count 2026-12-28T05:48Z
+- (superseded) 2026-12-27T05:25Z | pending | H13-cap-4/1 (PR #3311) | holds the slot; judge clock starts when its PR merges
 - (deferred 2026-12-27T05:25Z, before any PR; next after H13-cap-4/1) 2026-12-27T04:20Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
 - 2026-12-26T14:25Z | judged keep | H12-stale-build-release/1 (PR #3123, b131f6ff): slot idle
 - (superseded) 2026-12-25T14:15Z | active | H12-stale-build-release/1 (#3066, PR #3123, b131f6ff) | holds the slot; judge >= 2026-12-26T14:16Z
@@ -2203,3 +2205,7 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 537. Answered David's question on Roundtable friction (faecfd3a, op keel-friction-answer-20261227T05); resolved e7496f54 as deferred (op keel-3295-resolve-20261227T05); asked Tower to review #3311 and to use the normal dispatch order (thread 50f171a5-56d6-46bc-8f16-be6afce51238, op keel-cap4-review-20261227T05). Inbox #1883: no comments since 2026-12-26T12:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-27T05:20Z | State | H13-cap-4/1 pending (PR #3311), holds the slot | NEXT RUN: #3311 `ci`, Pass and merge, then set CAP 4 with its time in knobs.json and start the judge clock; Tower's answer on 50f171a5; #3302 and #3304 started; #3308 conflict cleared; `ci` on main 9dc7648d; burn after CAP 4; silence timer; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-27T05:50Z | H13-cap-4/1 | active | CAP 4 on main since 05:48:08Z (127ff7df), merged by the sweep with `ci` and `visual` green; local ci:fast passed too | cooldown until 2026-12-27T17:48Z
+- Correction to the 05:20Z entry: #3311 did not need a Pass. The review gate asks for one only for a non-frontier builder, a missing Built by line or `src/core`, so it merged with no independent review. #2255, #2389 and #3123 also carry no review status on their heads. The charter asks for reviewed PRs, so I asked Tower for a review after the merge (thread 50f171a5). If it finds a fault, fix or revert.
+2026-12-27T05:50Z | State | H13-cap-4/1 active (PR #3311), holds the slot | NEXT RUN: Tower's answer and the review of #3311 (50f171a5); fourth slot in use; burn after CAP 4; #3302 and #3304 started; #3308 conflict cleared; `ci` on main 127ff7df; H13 guardrails at the first run after 11:48Z; silence timer; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
