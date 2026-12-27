@@ -11,11 +11,14 @@
  *   badly hurt.
  * - **The rules** of what a hit breaks, how far and in what order, stay in
  *   city/glass.
+ * - **What clears it** (`gone`, #3389): somebody going through a broken window
+ *   knocks the last of its glass out of the frame, once (city/glassClear).
  * - **The record** is `Run.broken`, the panes by id, the ones a round flies in
  *   through (guide/glassRounds). A pane is broken there at once; when it bursts
  *   on screen is its `Break.at`, the ripple running out from the hit. A fallen
- *   building's glass went with it, by `Run.ruins`. There is nothing else to
- *   keep, so a step depends on its run and nothing else.
+ *   building's glass went with it, by `Run.ruins`. The panes cleared are
+ *   `Run.clearedPanes`, still broken too. There is nothing else to keep, so a
+ *   step depends on its run and nothing else.
  *
  * Its own module, in the city's chunk with core/net/cityRules, never the boot's.
  */
@@ -25,6 +28,7 @@ import { ruinCede } from '../smoke/ruinSmoke';
 import { slamOf } from './breakThrough';
 import { CAR_BLAST } from './carBlast';
 import { Glass, type Break, type GlassCause, type Pane } from './glass';
+import { panesPassed } from './glassClear';
 import { pickGlass } from './pick';
 import { pickRuins } from './ruin';
 import type { Ruined } from './ruinSim';
@@ -67,9 +71,29 @@ export class GlassSim {
 			if (kind === 'wounded') glass.shatter(building, now);
 			else if (kind === 'fall') glass.fell(building);
 		const broke = glass.due(Infinity);
-		if (!broke.length) return step;
-		const ids = broke.map((b) => b.pane.id);
-		return { ...step, run: withBroken(step.run, ids), glass: { broke } };
+		const cleared = this.gone(was, step.run, rules);
+		if (!broke.length && !cleared.length) return step;
+		const run = withBroken(
+			step.run,
+			broke.map((b) => b.pane.id)
+		);
+		if (!cleared.length) return { ...step, run, glass: { broke } };
+		const clearedPanes = [...(run.clearedPanes ?? []), ...cleared.map((p) => p.id)];
+		return { ...step, run: { ...run, clearedPanes }, glass: { broke, cleared } };
+	}
+
+	/** The windows broken before this step that the pilot went through in it, their last glass still in them (#3389). */
+	private gone(was: Run, run: Run, rules: RunRules): readonly Pane[] {
+		const [from, to] = [was.foot?.position, run.foot?.position];
+		if (!from || !to || !was.broken?.length || !rules.windows || !rules.foot) return [];
+		const near = rules.windows.near(to.x, to.z, 1);
+		return panesPassed(near, from, to, rules.foot.tuning.height).filter(
+			({ id }) =>
+				was.broken!.includes(id) &&
+				!run.clearedPanes?.includes(id) &&
+				// A fallen building's windows are under it: nothing there to go through.
+				!rules.ruins?.fallen(Number.parseInt(id, 10))
+		);
 	}
 
 	/** The step's own hits, in the order the page used to ask its render kit. */

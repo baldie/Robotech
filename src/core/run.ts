@@ -682,7 +682,7 @@ export interface RunRules {
 	readonly blaster?: BlasterTuning | null;
 	/**
 	 * The windows the pilot, and the blaster's round, go through once they are
-	 * broken (#2896, onfoot/openWindows). Absent or null: broken or not, a window is wall to them.
+	 * broken (#2896, #3389, onfoot/openWindows). Absent or null: broken or not, a window is wall to them.
 	 */
 	readonly windows?: PaneIndex | null;
 	/** The panes already broken as a run starts (#2892), by id: `Run.broken` from its first tick. Absent: none. */

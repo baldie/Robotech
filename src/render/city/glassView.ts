@@ -40,6 +40,7 @@ import type { FloorIndex } from '../../core/collision/floor';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { SEED_STEPS, steadySeed } from './geometry';
+import { clearedGlassOf } from './clearedGlass';
 import type { CityLook } from './looks';
 import { coplanar } from '../coplanar';
 import { FAR, SHARD_POINTS, SHARDS } from '../../core/city/shards';
@@ -272,6 +273,8 @@ void main(void) {
 		float sheet = (0.6 + 0.15 * h1(seed + 7.0)) - (q.x + q.y);
 		hole = min(hole, -sheet * min(size.x, size.y));
 	}
+	// No glass left in it (#3389): all of it hole, to the frame.
+	if (look > ${glslFloat(CLEARED_LOOK - 0.5)}) hole = 1e5;
 	// Metres a pixel spans here: smooth across the pane, where the hole's own derivative jumps at every tooth.
 	vec2 fw = fwidth(vUV);
 	float px = max(max(fw.x, fw.y), 1e-4);
@@ -419,6 +422,8 @@ void main(void) {
 	}
 	// Metres into the hole: positive inside it, negative in the glass left.
 	float hole = ga > 0.5 ? edge : -edge;
+	// No glass left in it (#3389): all of it hole, to the frame.
+	if (look > ${glslFloat(CLEARED_LOOK - 0.5)}) hole = 1e5;
 	vec2 fw = fwidth(vUV);
 	float px = max(max(fw.x, fw.y), 1e-4);
 	// Rim and cracks only while they can be a pixel wide without speckling.
@@ -649,6 +654,10 @@ export function createGlassKit(
 	attachments.reset();
 	/** Broken in the run, and not yet burst here: the ripple running out. */
 	const waiting = new BreakQueue();
+	/** The windows somebody went through (#3389): said and not drawn yet, and all of them, for the insides. */
+	let passed: readonly Pane[] = [];
+	const cleared = clearedGlassOf(layout);
+	cleared.reset();
 	const debris = new Debris({ lowPower });
 	debris.floor = floor;
 	const maxPanes = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;
@@ -705,6 +714,8 @@ export function createGlassKit(
 	coplanar(paneMaterial, 'glassPane');
 	panes.mesh.material = paneMaterial;
 	let paneCount = 0;
+	/** Each written pane's id, by its place in the buffers. */
+	const slots: string[] = [];
 
 	const tris = (n: number) => {
 		const out = new Uint16Array(n * 3);
@@ -772,7 +783,8 @@ export function createGlassKit(
 		for (const m of materials) m.setVector3('eye', camera.globalPosition);
 	});
 
-	function writePane(slot: number, pane: Pane) {
+	function writePane(slot: number, pane: Pane, look = pane.variant) {
+		slots[slot] = pane.id;
 		const pos = panes.data[VertexBuffer.PositionKind]!;
 		const uv = panes.data[VertexBuffer.UVKind]!;
 		const info = panes.data['pane']!;
@@ -794,7 +806,7 @@ export function createGlassKit(
 			const i = slot * 4 + k;
 			pos.set([cx + ax * u, pane.y + v, cz + az * u], i * 3);
 			uv.set([u + hw, v + hh], i * 2);
-			info.set([pane.width, pane.height, pane.variant, steadySeed(pane.seed)], i * 4);
+			info.set([pane.width, pane.height, look, steadySeed(pane.seed)], i * 4);
 			side.set([ox, oz, building], i * 3);
 		});
 	}
@@ -803,11 +815,26 @@ export function createGlassKit(
 		const from = paneCount;
 		for (const b of breaks) {
 			if (paneCount >= maxPanes) break;
+			// Gone through before its burst was drawn: empty already.
+			if (cleared.of(buildingOfPane(b.pane)).some((p) => p.id === b.pane.id)) continue;
 			writePane(paneCount++, b.pane);
 			debris.burst(b);
 		}
 		drawFrom(from);
 	}
+
+	/** What was left in a window comes down (#3389): its place in the buffer an empty frame, its glass thrown. */
+	function clear(pane: Pane) {
+		cleared.add(pane);
+		let slot = slots.slice(0, paneCount).indexOf(pane.id);
+		if (slot < 0 && paneCount < maxPanes) slot = paneCount++;
+		if (slot >= 0) {
+			writePane(slot, pane, CLEARED_LOOK);
+			drawFrom(slot);
+		}
+		debris.burst(crash(pane));
+	}
+	const crash = (pane: Pane): Break => ({ pane, at: 0, force: GLASS.force.ram, distance: 0 });
 
 	/** A run's first sight of the glass: what was gone before it. */
 	function standGone() {
@@ -968,6 +995,7 @@ export function createGlassKit(
 		},
 		step(dtMs, said, clock) {
 			if (said) waiting.add(said.broke);
+			if (said?.cleared) passed = [...passed, ...said.cleared];
 			if (dtMs <= 0) return;
 			now += dtMs;
 			const breaks = waiting.due(clock);
@@ -981,14 +1009,19 @@ export function createGlassKit(
 			if (breaks.length > written) broke(written ? breaks.slice(written) : breaks);
 			due = [];
 			written = 0;
+			const through = passed;
+			passed = [];
+			for (const p of through) clear(p);
 			debris.step(dtMs);
 			writeGlitter();
 			if (debris.shards.count > 0 || shards.mesh.isVisible) writeShards();
-			return breaks.length ? breaks.map((b) => heardOf(b, eye)) : NONE;
+			if (!breaks.length && !through.length) return NONE;
+			return [...breaks, ...through.map(crash)].map((b) => heardOf(b, eye));
 		},
 		fell(building) {
 			attachments.fell(building);
 			waiting.fell(building);
+			passed = passed.filter((p) => buildingOfPane(p) !== building);
 			// What broke since the last frame is up first, so its panes here go too.
 			if (due.length > written) broke(due.slice(written));
 			written = due.length;
@@ -1012,6 +1045,7 @@ export function createGlassKit(
 						const d = panes.data[kind]!;
 						d.copyWithin(to * n, from * n, from * n + n);
 					}
+				slots[to] = slots[from]!;
 				to++;
 			}
 			if (first < 0) return;
@@ -1023,6 +1057,8 @@ export function createGlassKit(
 		reset() {
 			attachments.reset();
 			waiting.clear();
+			passed = [];
+			cleared.reset();
 			debris.clear();
 			due = [];
 			written = 0;
