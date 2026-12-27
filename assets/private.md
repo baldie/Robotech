@@ -272,6 +272,28 @@ To make the GLB again:
 3. `npx tsx tools/assets/bake-one-model.ts alpha-fighter`, then
    `npm run assets:verify`.
 
+## The Beta Fighter (#3252)
+
+**CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The
+download is two STLs, 4.7 and 1.5 MB, which the game never needs, so they stay here;
+the slimmed-down `assets/source/beta-fighter/beta.glb` is committed and is what
+`npm run assets` bakes. Only the first, wheels down, is used. The other
+(`GUERRERO BETAFINALV2_fixed.stl`, wheels away, as it flies) is not copied in yet.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `beta-fighter` | `assets/private/beta_fighter/` | `GUERRERO BETAFINAL_fixed.stl` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again:
+
+1. Copy the STL into the folder.
+2. With Blender 5.3:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/beta_fighter.py -- <the STL> <out folder>`
+   (about a minute; `draft` after it, a third of that), then copy `beta.glb` into its
+   source folder.
+3. `npx tsx tools/assets/bake-one-model.ts beta-fighter`, then
+   `npm run assets:verify`.
+
 ## The Gallant H-90 (#3245)
 
 **CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The

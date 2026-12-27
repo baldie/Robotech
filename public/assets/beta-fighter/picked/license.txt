@@ -1,0 +1,12 @@
+Model Information:
+* title:	GUERRERO BETAFINAL
+* source:	Cults (https://cults3d.com); the maker's page is not known
+* author:	BrunoJavierLorenzaLE3
+
+Model License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+This is a modified version (#3252): turned from a 3D-printing file into a game
+model, stood level on its wheels, made the same on both sides, slimmed down,
+painted and given lights in its engines, by tools/assets/blender/beta_fighter.py.
