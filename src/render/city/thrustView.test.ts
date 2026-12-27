@@ -12,7 +12,6 @@ import { BALL, createThrustView } from './thrustView';
 
 const engine = new NullEngine();
 afterAll(() => engine.dispose());
-const eye = { x: 0, y: 3, z: -30 };
 const flat = () => 0;
 
 /** One flying `up` metres over the ground at the middle, facing +z. */
@@ -29,13 +28,13 @@ const flier = (flight: Partial<Flight>, up = 5, id = 1): Scout => {
 };
 /** Where each of a pool's is, and how big. */
 const drawn = (mesh: Mesh) => {
-	return mesh.isEnabled()
-		? mesh.thinInstanceGetWorldMatrices().map((m: Matrix) => {
-				const [scale, at] = [new Vector3(), new Vector3()];
-				m.decompose(scale, undefined, at);
-				return { at, size: scale.x, even: Math.abs(scale.x - scale.y) < 1e-6 };
-			})
-		: [];
+	// Babylon's own copy: `thinInstanceGetWorldMatrices` keeps the first frame's.
+	const at = mesh._thinInstanceDataStorage.matrixData!;
+	return Array.from({ length: mesh.isEnabled() ? mesh.thinInstanceCount : 0 }, (_, k) => {
+		const [scale, place] = [new Vector3(), new Vector3()];
+		Matrix.FromArray(at, k * 16).decompose(scale, undefined, place);
+		return { at: place, size: scale.x, even: Math.abs(scale.x - scale.y) < 1e-6 };
+	});
 };
 
 describe('the ball of thrust (#3301)', () => {
@@ -47,7 +46,7 @@ describe('the ball of thrust (#3301)', () => {
 
 	it('is one ball at the middle of its back, high enough to show over its shell', () => {
 		const { view, ball } = setUp();
-		view.frame([flier({})], 1, eye, flat);
+		view.frame([flier({})], 1, flat);
 		const [b, ...more] = drawn(ball);
 		expect(more).toEqual([]);
 		expect(b!.at.x).toBeCloseTo(0, 2);
@@ -59,7 +58,7 @@ describe('the ball of thrust (#3301)', () => {
 	it('swells as it gets ready, stays the same all the way, and goes out once it is down', () => {
 		const { view, ball } = setUp();
 		const size = (f: Partial<Flight>) => {
-			view.frame([flier(f)], 1, eye, flat);
+			view.frame([flier(f)], 1, flat);
 			return drawn(ball)[0]?.size ?? 0;
 		};
 		const full = size({ phase: 'air', ms: 10 });
@@ -74,24 +73,24 @@ describe('the ball of thrust (#3301)', () => {
 
 	it('is gone at once from one that is not flying', () => {
 		const { view, ball, light } = setUp();
-		view.frame([flier({})], 1, eye, flat);
+		view.frame([flier({})], 1, flat);
 		const { flight: _flight, ...dead } = flier({});
-		view.frame([dead], 1, eye, flat);
+		view.frame([dead], 1, flat);
 		expect(ball.isEnabled() || light.isEnabled()).toBe(false);
 	});
 
 	it('lights the ground under it, the more the nearer, and none from high up', () => {
 		const { view, light } = setUp();
 		const strength = (up: number) => {
-			view.frame([flier({}, up)], 1, eye, flat);
+			view.frame([flier({}, up)], 1, flat);
 			return light.isEnabled() ? view.lit(0) : 0;
 		};
 		expect(strength(0.5)).toBeGreaterThan(strength(3));
 		expect(strength(3)).toBeGreaterThan(0);
 		expect(strength(BALL.light.high)).toBe(0);
 		// On a roof it is the roof that it lights.
-		view.frame([flier({}, 6)], 1, eye, () => 6);
-		expect(drawn(light)[0]!.at.y).toBeCloseTo(6, 1);
+		view.frame([flier({}, 6)], 1, () => 6);
+		expect(drawn(light)[0]!.at.y).toBeCloseTo(6.05, 2);
 	});
 
 	it('draws every one of a wave in two draws, from what it made at load (#3283)', () => {
@@ -104,7 +103,6 @@ describe('the ball of thrust (#3301)', () => {
 		view.frame(
 			Array.from({ length: 12 }, (_, k) => flier({}, 5, k + 1)),
 			1,
-			eye,
 			flat
 		);
 		expect(drawn(ball)).toHaveLength(12);

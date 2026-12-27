@@ -68,10 +68,10 @@ export const FLY = {
 	/** What a flight is worth to it besides the time it takes, as so many seconds: it has none left after. */
 	dear: 3,
 	/** It clears what it goes over by this, m. */
-	clear: 0.5,
-	/** Its legs go out straight behind it, or come down under it, in this long, ms; down from this high over where it lands, m. */
-	legsMs: 600,
-	feet: 1.5,
+	clear: 1.2,
+	/** Its legs go out straight behind it in this long, ms, and come down under it over the last this far to where it lands, m: they swing through under it, so it needs the height. */
+	legsMs: 1200,
+	feet: 2.5,
 	/** m/s² it falls by, killed in the air. */
 	fall: 20
 } as const;
@@ -464,7 +464,7 @@ export function flyOn(
 	const vy = eased(was.flight.vy, pull, accel * 2 * dt);
 	const y = rise <= 0 ? Math.max(aim, here.y + vy * dt) : Math.min(aim, here.y + vy * dt);
 	const down = there && y <= end + 1e-6;
-	const out = there ? clamp((y - end) / FLY.feet, 0, 1) : 1;
+	const out = clamp((left - gone + Math.max(0, y - end)) / FLY.feet, 0, 1);
 	const legs = Math.min(out, eased(was.flight.legs, out, dtMs / FLY.legsMs));
 	return {
 		position: { x: at.x, y, z: at.z },

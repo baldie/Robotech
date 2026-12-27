@@ -124,6 +124,7 @@ import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
 import type { ScoutView } from './render/city/scoutView';
 import type { MineShown, MineView } from './render/city/mineView';
+import { floorUnder } from './core/earth/scout';
 import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotPeek } from './core/earth/peekPose';
@@ -2941,6 +2942,8 @@ function soundAlert(): void {
 }
 /** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
 const SCOUT_STEP_LOUD = 0.3;
+/** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
+const SCOUT_LIFT_LOUD = 0.3;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 /** The other players' guns and feet since the last frame, and their engines (#3034, core/audio/mates). */
@@ -4966,6 +4969,8 @@ engine.runRenderLoop(() => {
 		if (step.scouts) {
 			for (const at of step.scouts.steps ?? [])
 				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
+			for (const at of step.scouts.lifts ?? [])
+				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
 			if (step.scouts.spotted) soundAlert();
 			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
@@ -6632,6 +6637,11 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		scoutView?.frame(run.scouts ?? [], alpha, fxClock);
+		// The balls of thrust they fly on (#3301), and the light those throw under them.
+		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
+			const world = rules.scouts?.world;
+			return world ? floorUnder(world, p, rules.ruins?.fallen) : 0;
+		});
 		// Dust trails (#3238, Experimental): behind the Cyclone where it is drawn, and the Invid.
 		cityHere()?.dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow);
 		// The light one peeks in with (#3237), on the walls of the house the pilot is in.

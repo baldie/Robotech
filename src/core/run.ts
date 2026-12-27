@@ -1959,6 +1959,8 @@ export interface RunStep {
 		readonly steps?: readonly Vec3[];
 		readonly spotted?: number;
 		readonly down?: readonly Vec3[];
+		/** Where any began to swell its ball of thrust, to fly (#3301). */
+		readonly lifts?: readonly Vec3[];
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
 	};
@@ -6035,17 +6037,21 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const steps = went.flatMap((w) => w.step ?? []);
 	const down = went.flatMap((w) => w.down ?? []);
 	const bled = went.flatMap((w) => w.bled ?? []);
+	const lifts = went.flatMap(({ scout: { flight, position } }, k) =>
+		flight?.phase === 'swell' && !run.scouts![k]!.flight ? [position] : []
+	);
 	const spotted = went.filter((w) => w.raised === 'spotted').length;
 	return {
 		...step,
 		run: next,
-		...(steps.length || down.length || bled.length || spotted
+		...(steps.length || down.length || bled.length || lifts.length || spotted
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
 						...(spotted ? { spotted } : {}),
 						...(down.length ? { down } : {}),
-						...(bled.length ? { bled } : {})
+						...(bled.length ? { bled } : {}),
+						...(lifts.length ? { lifts } : {})
 					}
 				}
 			: {}),

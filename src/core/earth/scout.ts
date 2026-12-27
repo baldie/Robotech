@@ -340,18 +340,18 @@ export const scoutHeld = (s: Scout): Scout => ({
 
 /**
  * In the air (#3301), by how it is drawn there (render/city/scoutMoves): its body
- * from `low` to `high` over where its feet would be, and its legs behind it, so
+ * from `low` over where its feet would be to its back, and its legs behind it, so
  * wide and thick, from inside its back edge to `to` behind its middle (m).
  */
-const FLOWN = { low: 0.75, high: 2.35, legs: { wide: 2.2, thick: 0.7, y: 1.5, to: 3.4 } } as const;
+const FLOWN = { low: 1, legs: { wide: 2.15, thick: 1.05, y: 1.56, to: 3.4 } } as const;
 
 /** The one box round its body, where it is: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
 	const { x, y, z } = SCOUT.size;
 	const k = s.flight?.legs ?? 0;
-	const [low, high] = [FLOWN.low * k, y + (FLOWN.high - y) * k];
-	const c = { x: s.position.x, y: s.position.y + (low + high) / 2, z: s.position.z };
-	return box(c, { x: x / 2, y: (high - low) / 2, z: z / 2 }, upright(s.heading));
+	const low = FLOWN.low * k;
+	const c = { x: s.position.x, y: s.position.y + (low + y) / 2, z: s.position.z };
+	return box(c, { x: x / 2, y: (y - low) / 2, z: z / 2 }, upright(s.heading));
 }
 
 /** All a weapon can hit of it: its body, and in the air its legs out behind (#3301). */
@@ -996,6 +996,13 @@ const under = (sky: Sky, p: Vec3): number => {
 	const roof = sky.roofUnder(p);
 	return (roof === undefined ? sky.ground : sky.roof(roof)!).height(p.x, p.z);
 };
+
+/** How high what is under `p` is, a roof or the ground: where the light of a ball of thrust falls (#3301). */
+export const floorUnder = (
+	w: Pick<ScoutWorld, 'layout' | 'world'>,
+	p: Vec3,
+	fallen?: (building: number) => boolean
+): number => under(skyOf(w.layout, w.world, fallen), p);
 
 /** Where `s` is, and where it is about to land, for another to keep clear of (#3301). */
 function landsBy(s: Scout): Taken[] {

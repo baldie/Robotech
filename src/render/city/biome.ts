@@ -26,6 +26,7 @@ import { createCycloneShow, pickCycloneShow, type CycloneShow } from './cycloneS
 import { createModelPreview, pickPreview, type ModelPreview } from './modelPreview';
 import { pickSearchEye } from '../../core/earth/peek';
 import { createSearchLight, type SearchLight } from './searchLight';
+import { createThrustView, type ThrustView } from './thrustView';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
 import { createDriveView, type DriveView } from './driveView';
@@ -305,6 +306,8 @@ export interface CityBiome {
 	readonly cycloneShow: CycloneShow | null;
 	/** The Invid Scout's model on show there (#3119, Experimental); null elsewhere. */
 	readonly scoutShow: ScoutShow | null;
+	/** The Invid Scouts' balls of thrust (#3301); null elsewhere. */
+	readonly thrust: ThrustView | null;
 	/** The Invid's searching eye on the rooms' walls (#3237, Experimental); null elsewhere. */
 	readonly searchLight: SearchLight | null;
 	/** A new model on show there (#3246, Experimental "Model preview"); null elsewhere. */
@@ -772,6 +775,8 @@ export function loadCityBiome(
 	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
 	const birds =
 		!aboard && pickBirds(search) ? createBirdView(scene, birdPerches(sim), look, lowPower) : null;
+	// Before the biome card lifts, though the Scouts' own view comes later: the load builds its shaders.
+	const thrust = localeOf(layout).abandoned ? createThrustView(scene) : null;
 	const start = sim.spawn.position;
 	const cycloneShow =
 		!aboard && pickCycloneShow(search)
@@ -811,6 +816,7 @@ export function loadCityBiome(
 			// The driven car's tailpipe (#1334).
 			...(drive?.meshes ?? []),
 			...(dust?.meshes ?? []),
+			...(thrust?.meshes ?? []),
 			...(garages?.meshes ?? []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
@@ -900,6 +906,7 @@ export function loadCityBiome(
 		birds,
 		cycloneShow,
 		scoutShow,
+		thrust,
 		searchLight,
 		modelPreview,
 		mesa,

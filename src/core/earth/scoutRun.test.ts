@@ -164,5 +164,9 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 		expect(steps.some((s) => s.run.scouts![0]!.flight?.phase === 'air')).toBe(true);
 		expect(end.death.mia?.afoot).toBe(true);
 		expect(end.foot!.position.y).toBeGreaterThan(3);
+		// Heard as its ball begins to swell, once a flight, before its feet leave the ground.
+		const lifts = steps.filter((s) => s.scouts?.lifts?.length);
+		expect(lifts).toHaveLength(1);
+		expect(lifts[0]!.scouts!.lifts![0]!.y).toBeCloseTo(0, 1);
 	});
 });

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadInBabylon } from '../../../tools/assets/babylon';
 import { SCOUT, scoutAt, scoutShapes, stepScout, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
+import { FLY } from '../../core/earth/scoutFly';
 import { STEP_MS } from '../../core/loop';
 import { auditShadows } from '../shadowPolicy';
 import { createScoutLegs, type BodyMove } from './scoutLegs';
@@ -153,9 +154,11 @@ describe('an Invid Scout’s body (#2909)', () => {
 		for (const state of BODIES)
 			for (let k = 0; k <= 1; k += 0.1) {
 				pose(state, k);
+				// In the air its legs are only so far out as it is up (core/earth/scoutFly).
+				const clear = state === 'fly' ? Math.min(FLY.clear, k * FLY.feet) : 0;
 				for (const side of FEET) {
 					const { toeOff, heelOff } = sole(side);
-					expect(Math.min(toeOff, heelOff), `${state} ${k}`).toBeGreaterThan(-0.02);
+					expect(Math.min(toeOff, heelOff), `${state} ${k}`).toBeGreaterThan(-0.02 - clear);
 				}
 			}
 	});
@@ -252,7 +255,8 @@ describe('an Invid Scout’s body (#2909)', () => {
 					Math.abs(v.y - c.y) <= h.y + 0.05 &&
 					Math.abs(v.z - c.z) <= h.z + 0.05
 			);
-			if (!held) out++;
+			// Its claws' tips are out ahead of its body's box, as they are on the ground.
+			if (!held && v.z < SCOUT.size.z / 2) out++;
 		}
 		expect(out / (p.length / 3), `${least} ${most}`).toBeLessThan(0.02);
 		// And not much more than it: nobody hits the air behind it.
