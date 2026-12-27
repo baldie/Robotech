@@ -1,4 +1,4 @@
-import { box, localTop, type Box } from '../collision/proxy';
+import { box, localTop, pastChamfer, type Box } from '../collision/proxy';
 import { rotateVector, type Vec3 } from '../math';
 import type { WorldBounds } from './bounds';
 
@@ -264,10 +264,12 @@ function local(b: Box, p: Vec3): Vec3 {
 	);
 }
 
-/** The top of `b` over (x, z) in the world, its slant included; null off its plan. Upright boxes only. */
+/** The top of `b` over (x, z) in the world, its slant included; null off its plan and past its angled corners. Upright boxes only. */
 export function topOver(b: Box, x: number, z: number): number | null {
 	const l = local(b, { x, y: b.center.y, z });
 	if (Math.abs(l.x) > b.half.x + 1e-6 || Math.abs(l.z) > b.half.z + 1e-6) return null;
+	// Past an angled corner (#3353) there is only air.
+	if (pastChamfer(b, l.x, l.z, 1e-6)) return null;
 	return b.center.y + localTop(b, l.x, l.z);
 }
 

@@ -24,7 +24,7 @@
  * never skips through a thin wall (`pushClear` is an overlap test).
  */
 import { outOfCut } from '../collision/cuts';
-import { localTop, type Box } from '../collision/proxy';
+import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
@@ -624,9 +624,8 @@ export function ceilingOver(
 			y: 0,
 			z: p.z - b.center.z
 		});
-		const dx = local.x - clamp(local.x, -b.half.x, b.half.x);
-		const dz = local.z - clamp(local.z, -b.half.z, b.half.z);
-		if (Math.hypot(dx, dz) >= radius - 1e-9) continue;
+		const on = nearestOnPlan(b, local.x, local.z);
+		if (Math.hypot(local.x - on.x, local.z - on.z) >= radius - 1e-9) continue;
 		if (low === null || under < low) low = under;
 	}
 	return low;
@@ -663,8 +662,7 @@ export function pushClear(
 				moved = true;
 				continue;
 			}
-			const cx = clamp(local.x, -b.half.x, b.half.x);
-			const cz = clamp(local.z, -b.half.z, b.half.z);
+			const { x: cx, z: cz } = nearestOnPlan(b, local.x, local.z);
 			const dx = local.x - cx;
 			const dz = local.z - cz;
 			const d = Math.hypot(dx, dz);
@@ -679,6 +677,13 @@ export function pushClear(
 				const oz = b.half.z - Math.abs(local.z);
 				nx = ox < oz ? Math.sign(local.x || 1) * (b.half.x + radius) : local.x;
 				nz = ox < oz ? local.z : Math.sign(local.z || 1) * (b.half.z + radius);
+				// Or out through the angled corner (#3353), if that is nearer.
+				const cut = chamferCut(b);
+				const od = (ox + oz - cut) * Math.SQRT1_2;
+				if (cut > 0 && od < Math.min(ox, oz)) {
+					nx = local.x + Math.sign(local.x || 1) * (od + radius) * Math.SQRT1_2;
+					nz = local.z + Math.sign(local.z || 1) * (od + radius) * Math.SQRT1_2;
+				}
 			}
 			const world = rotateVector(b.orientation, { x: nx, y: 0, z: nz });
 			p.x = b.center.x + world.x;
