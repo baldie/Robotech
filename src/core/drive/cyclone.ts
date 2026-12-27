@@ -12,6 +12,7 @@
  * is Scout's or the builder's guess (taste:pacing), to change by riding it.
  */
 import { ARMOUR } from './armour';
+import { SADDLE } from './saddleGun';
 import type { CarHandling, MovedCar, ParkedCar } from './drive';
 
 /** Its size as a stand-in (m), a real one's: half its width and length, and its height. */
@@ -46,7 +47,8 @@ export const CYCLONE_HANDLING: CarHandling = {
 	// Under 0: into the turn, as a rider leans, where a car's springs throw it out.
 	lean: { roll: -0.62, pitch: 0.03, rate: 7 },
 	mass: 0.25,
-	armour: ARMOUR
+	armour: ARMOUR,
+	saddle: SADDLE
 };
 
 /** Where its place in the drivable cars is, standing at `at`, facing `heading`. */

@@ -479,6 +479,13 @@ export function controlRows(
 	if (blaster)
 		onFoot.push(
 			{
+				// Its saddle gun (#3270).
+				action: 'On the Cyclone: clear debris ahead',
+				keys: `Right click · ${keyOf('missile')}`,
+				pad: padOf('shoot'),
+				touch: 'Fire button'
+			},
+			{
 				action: 'On the Cyclone: into armour and back',
 				keys: keyOf('transform'),
 				pad: padOf('transform'),

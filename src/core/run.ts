@@ -482,6 +482,7 @@ import type { Bar } from './meters/meters';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { Blaster, BlasterShot, BlasterTuning } from './onfoot/blaster';
+import type { Placement } from './city/dressing';
 import type { PaneIndex } from './onfoot/openWindows';
 import type * as DriveCode from './drive';
 import type {
@@ -1153,6 +1154,8 @@ export interface RunRules {
 		readonly start: Street;
 		readonly stand: (street: Street | undefined, clock: number) => void;
 		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
+		/** What still stands of the barricades (#3270), for the saddle gun. Absent or null: none here, and no gun. */
+		readonly barricades?: () => readonly Placement[] | null;
 	} | null;
 	/**
 	 * The buildings that come down (#454, #2425, core/city/ruinSim): `stand`
@@ -9156,9 +9159,12 @@ export function windowed(world: FootSurroundings, run: Run, rules: RunRules): Fo
  * step leaves them. Its press is read every step, so none banks up. No hand for
  * it: in a car, a lift or the tram, lost, or with the suit's radar button held.
  */
-function handShot(step: RunStep, input: RunInput, rules: RunRules): RunStep {
-	const press = input.shoot?.() ?? false;
+function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const pressed = input.shoot?.() ?? false;
+	// In the Cyclone's saddle the same press is its gun's (#3270), and none of this one's.
+	const step = rules.drive?.code.saddleFires(was, pressed, rules) ?? was;
 	const { run } = step;
+	const press = pressed && !run.drive;
 	const kit = rules.foot;
 	const pilot = run.foot;
 	// In the opening (#2913) it is put away.

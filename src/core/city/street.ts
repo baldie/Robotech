@@ -199,6 +199,8 @@ export class StreetSim {
 	readonly start: Street;
 	private trips = WHOLE.trips;
 	private hatch: number | undefined;
+	/** Every piece of the town's barricades (#3270, core/earth/debris). */
+	private readonly pieces: readonly Placement[];
 	/** The record it stands at. */
 	private at: Street;
 	/** The run's clock it stands at, ms. */
@@ -225,6 +227,7 @@ export class StreetSim {
 				)
 			: null;
 		this.gone = options.gone ?? new Set();
+		this.pieces = placements.filter((p) => p.barricade);
 		this.start = this.at = this.startWith(options.alight ?? []);
 		this.breaks.state = this.start.breaks;
 		if (this.damage) this.damage.state = this.start.damage;
@@ -603,6 +606,12 @@ export class StreetSim {
 
 	/** Where the car alarms sound now (#430): what the learned minds hear. */
 	readonly sounding = (): readonly Sounding<number>[] => this.alarms?.list() ?? [];
+
+	/** What still stands of the barricades (#3270): what the Cyclone's saddle gun aims at. Null: this street has none to clear. */
+	readonly barricades = (): readonly Placement[] | null =>
+		this.pieces.length
+			? this.pieces.filter((p) => !this.isDown(p) && !this.breaks.goneBy(p))
+			: null;
 
 	/** Whether a prop is down, or set going. */
 	isDown(p: Placement): boolean {

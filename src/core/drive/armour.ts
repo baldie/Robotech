@@ -26,7 +26,7 @@ import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '
 import type { Drive } from './drive';
 
 /** `T` with its numbers and switches free to change: another weapon's table. */
-type Loose<T> = {
+export type Loose<T> = {
 	readonly [K in keyof T]: T[K] extends number
 		? number
 		: T[K] extends boolean

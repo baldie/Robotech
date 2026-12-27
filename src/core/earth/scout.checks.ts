@@ -17,17 +17,18 @@ import {
 export const dataOf = (seed: number, more = '') =>
 	cityRulesData(`?biome=earth&cityseed=${seed}${more}`, { seed, lowPower: false, arrival: false });
 
-const towns = new Map<number, ReturnType<typeof make>>();
-const make = (seed: number) => {
-	const data = dataOf(seed);
+const towns = new Map<string, ReturnType<typeof make>>();
+const make = (seed: number, more: string) => {
+	const data = dataOf(seed, more);
 	const sim = citySim(data.search, seed, { lowPower: false, graze: data.graze });
 	const world = scoutWorld(sim.layout, sim.world, sim.roam);
 	return { sim, world, ground: openGroundOf(sim.layout, sim.world) };
 };
-/** The town of `seed` and what a Scout knows of it: made once. */
-export function townOf(seed: number) {
-	let t = towns.get(seed);
-	if (!t) towns.set(seed, (t = make(seed)));
+/** The town of `seed`, by the switches `more`, and what a Scout knows of it: made once. */
+export function townOf(seed: number, more = '') {
+	const key = `${seed}${more}`;
+	let t = towns.get(key);
+	if (!t) towns.set(key, (t = make(seed, more)));
 	return t;
 }
 
