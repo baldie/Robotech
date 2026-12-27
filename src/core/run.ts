@@ -6007,7 +6007,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
 		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
 		const plants = rules.flowers?.code.plantsNow(run, rules, now, k);
-		const out = stepScout(s, lost ? null : quarry, world, STEP_MS, fallen, pulses, taken, plants);
+		const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
+		const seen = lost ? null : quarry;
+		const out = stepScout(s, seen, world, STEP_MS, fallen, pulses, taken, plants, peeked);
 		now[k] = out.scout;
 		return out;
 	});

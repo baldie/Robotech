@@ -600,6 +600,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['truck']);
 		case 'flower':
 			return isFinite(x['patch']) && (x['tornMs'] === null || isFinite(x['tornMs']));
+		case 'peek':
+			return Number.isInteger(x['house']) && Number.isInteger(x['side']);
 		case 'spareDeck':
 			return typeof x['aboard'] === 'boolean';
 		case 'repair': {
