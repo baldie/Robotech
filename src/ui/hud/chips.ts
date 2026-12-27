@@ -118,15 +118,17 @@ export function useChips(
 	if (offer === 'plant') return [chip('Plant beacon', 'pressHold', { fill, held })];
 	// A mine in hand (#2901), the same.
 	if (offer === 'mine') return [chip('Plant mine', 'pressHold', { fill, held })];
-	// A cell in hand (#2900), the same, under a tap's pick-up when something lies there.
+	// The car beside a hold that leaves the tap over (#3343): a dead one is got into too.
+	const ride = drive === 'in' || drive === 'dead' ? [chip(driveLabel(drive, bike), 'tap')] : [];
+	// A cell in hand (#2900), the same, under a tap's pick-up when something lies there, or the car's.
 	const thrown = chip('Throw', 'pressHold', { fill, held });
-	if (offer === 'throw') return [thrown];
+	if (offer === 'throw') return [...ride, thrown];
 	if (offer === 'pickThrow') return [chip('Pick up', 'tap'), thrown];
 	// A ripe Flower of Life (#3227): held longer, under a tap for what lies there, or for the bike beside it.
 	if (offer === 'pull' || offer === 'pickPull') {
 		const pull = chip('Pull', 'pressHold', { fill, held });
 		if (offer === 'pickPull') return [chip('Pick up', 'tap'), pull];
-		return drive === 'in' ? [chip(driveLabel(drive, bike), 'tap'), pull] : [pull];
+		return [...ride, pull];
 	}
 	const split = SPLIT[offer];
 	if (split) {

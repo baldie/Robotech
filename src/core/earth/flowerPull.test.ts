@@ -3,14 +3,16 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { placePilot } from '../onfoot/placePilot';
-import { use } from '../players/stepWorld.checks';
-import { activeHold, heldBy, useOffer, type Run } from '../run';
+import { hands, use } from '../players/stepWorld.checks';
+import { activeHold, driveOffer, heldBy, useOffer, type Run, type RunRules } from '../run';
 import { CELLS } from './cells';
 import { calling, DECOY } from './decoy';
 import {
 	after,
 	before,
 	begin,
+	bikeBeside,
+	cellBySeized,
 	DROP,
 	HOLD,
 	held,
@@ -20,6 +22,7 @@ import {
 	PULL_MS,
 	pulled,
 	rules,
+	rulesFor,
 	tapped,
 	world
 } from './flowers.checks';
@@ -33,6 +36,7 @@ const toreAt = (steps: ReturnType<typeof play>) => {
 	const k = steps.findIndex((s) => s.flowers);
 	return k < 0 ? -1 : k * STEP_MS;
 };
+const KEY_UP = hands({ exitDown: () => false, exitUp: () => true });
 /** `run` with a cell in hand, or a pod. */
 const holding = (run: Run, pod: boolean): Run => ({
 	...run,
@@ -97,10 +101,8 @@ describe('pulling a pod (#3227)', () => {
 
 	it('leaves the tap to a Cyclone beside it, dry or not, and is not done from the saddle', () => {
 		const run = before('street');
-		const { x, z } = run.foot!.position;
 		const bike = rules.drive!.cars.find((c) => c.cls === 'cyclone')!;
-		const cars = run.cars!.map((c) => (c.id === bike.id ? { ...c, x: x + 0.9, z } : c));
-		const by = { ...run, cars };
+		const by = bikeBeside(run);
 		expect(useOffer(by, rules)).toBe('pull');
 		expect(heldBy(last(pulled(by)), rules)).toEqual(POD);
 		const riding = tapped(by).run;
@@ -108,6 +110,42 @@ describe('pulling a pod (#3227)', () => {
 		expect(last(pulled(riding)).flowers).toEqual(run.flowers);
 		const dry = tapped({ ...by, tank: { ...by.tank!, level: 0 } });
 		expect([dry.run.drive, dry.cells]).toEqual([undefined, { refused: 'empty' }]);
+	});
+
+	it('says a tap gets on the Cyclone beside it, just when one does (#3343)', () => {
+		const by = bikeBeside(before('street'));
+		const offers = (run: Run, r = rules) => [useOffer(run, r), driveOffer(run, r)];
+		expect(offers(before('street'))).toEqual(['pull', null]);
+		expect(offers(by)).toEqual(['pull', 'in']);
+		// Still said as the pull's ring fills: let go early, it is that tap.
+		expect(offers(after(by, 1000, held(Infinity)))).toEqual(['pull', 'in']);
+		expect(offers({ ...by, tank: { ...by.tank!, level: 0 } })).toEqual(['pull', null]);
+		// Something at the pilot's feet has the tap.
+		const lying = bikeBeside(after(holding(before('street'), false), STEP_MS, DROP));
+		expect(offers(lying)).toEqual(['pickPull', null]);
+		expect(tapped(lying).run.drive).toBeUndefined();
+		// `?usekey=old` never taps, so the key put down and let go gets nobody on here.
+		const old = rulesFor('&usekey=old');
+		const keyed = (r: RunRules) =>
+			after(after(by, STEP_MS, { ...use, exitDown: () => true }, r), STEP_MS, KEY_UP, r);
+		expect(keyed(rules).drive).toBeTruthy();
+		expect(offers(by, old)).toEqual(['pull', null]);
+		expect(keyed(old).drive).toBeUndefined();
+	});
+
+	it('says so of a dead one too, and of a car beside a cell to throw (#3343)', () => {
+		const by = bikeBeside(before('street'));
+		const dead = {
+			...by,
+			cars: by.cars!.map((c) => ({ ...c, health: 0, dead: true as const, blown: true as const }))
+		};
+		for (const [run, hold] of [
+			[dead, 'pull'],
+			[cellBySeized(), 'throw']
+		] as const) {
+			expect([useOffer(run, rules), driveOffer(run, rules)]).toEqual([hold, 'dead']);
+			expect(tapped(run).run.drive).toBeTruthy();
+		}
 	});
 
 	it('leaves the plant bare until it has grown back', () => {
