@@ -28,6 +28,7 @@ import {
 import { rotateVector } from '../math';
 import { walkSurface } from '../world/flight';
 import { cityFlights, type CityFlight } from '../world/structure';
+import { roomDoorways } from './camera';
 import { boxOf, furnitureBoxes } from './furniture';
 import type { Placement } from '../city/dressing';
 
@@ -48,6 +49,8 @@ export interface FootWorld {
 	 * of its shell. The same array object is reused: copy what you keep.
 	 */
 	near(x: number, z: number, reach: number, y0: number, y1: number): readonly Box[];
+	/** The doorways between the rooms of the buildings near, as the shoulder camera meets them (#3288). */
+	doorways(x: number, z: number): readonly Box[];
 	/** The buildings whose lot, grown by `margin` (LOT_MARGIN by default), holds (x, z). */
 	at(x: number, z: number, margin?: number): readonly number[];
 	/** A building's inside: held by the stream, or built there and then. */
@@ -226,6 +229,9 @@ export function createFootWorld(
 		}));
 	};
 
+	// The doorways between each building's rooms (#3288), made the first time it is near.
+	const doorways = new WeakMap<Interior, readonly Box[]>();
+
 	const out: Box[] = [];
 	let stamp = 0;
 	const seen = new Uint32Array(proxies.length);
@@ -236,6 +242,14 @@ export function createFootWorld(
 		interiors,
 		at,
 		interior: (id) => interiors.interiorFor(id),
+		doorways(x, z) {
+			return at(x, z).flatMap((id) => {
+				const inside = interiors.interiorFor(id);
+				let closed = doorways.get(inside);
+				if (!closed) doorways.set(inside, (closed = roomDoorways(inside.floors)));
+				return closed;
+			});
+		},
 		near(x, z, reach, y0, y1) {
 			out.length = 0;
 			stamp++;

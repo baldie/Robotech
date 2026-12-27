@@ -79,6 +79,11 @@ const WHEELED_SPOTS: readonly [number, number][] = [
 
 export interface FootSurroundings {
 	near(x: number, z: number, reach: number, y0: number, y1: number): readonly Box[];
+	/**
+	 * The doorways between rooms near (x, z), closed to the shoulder camera only
+	 * (#3288, ./camera): the pilot walks through them. Absent: none.
+	 */
+	doorways?(x: number, z: number): readonly Box[];
 }
 
 /**

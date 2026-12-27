@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
-import { blendViews, boomClear, carCamera, doorLeaves, footCamera, SHOULDER } from './camera';
+import {
+	blendViews,
+	boomClear,
+	carCamera,
+	doorLeaves,
+	footCamera,
+	roomDoorways,
+	SHOULDER,
+	type FootView
+} from './camera';
 import { createPilot, lookFrom, PILOT } from './pilot';
 
 describe('the camera on foot (#222)', () => {
@@ -53,6 +62,58 @@ describe('the camera on foot (#222)', () => {
 		const v = footCamera(pilot, null, STEP_MS, PILOT, leaf);
 		expect(v.eye.z).toBeGreaterThan(0);
 		expect(boomClear({ x: 0, y: 1, z: 5 }, { x: 0, y: 1, z: 6 }, leaf, 0.2)).toBe(1);
+	});
+});
+
+describe('the camera at a doorway between two rooms (#3288)', () => {
+	// A partition along x at z = 0, its doorway a metre wide in the middle.
+	const wall = {
+		kind: 'partition',
+		a: [-4, 0],
+		b: [4, 0],
+		y0: 0,
+		y1: 3.7,
+		thickness: 0.15,
+		gaps: [{ from: 3.5, to: 4.5, top: 2.2 }]
+	} as const;
+	const doorways = roomDoorways([{ walls: [wall] }]);
+	const sides = [-2.25, 2.25].map((x) => box({ x, y: 1.85, z: 0 }, { x: 1.75, y: 1.85, z: 0.075 }));
+	const at = (z: number, before: FootView | null) =>
+		footCamera(
+			{ ...createPilot({ x: 0, y: 0, z }, 0), pitch: 0 },
+			before,
+			STEP_MS,
+			PILOT,
+			sides,
+			doorways
+		);
+
+	it('fills the doorway flush with its wall, up to its head', () => {
+		expect(doorways).toHaveLength(1);
+		const d = doorways[0]!;
+		expect(d.center).toEqual({ x: 0, y: 1.1, z: 0 });
+		expect(d.half).toEqual({ x: 0.5, y: 1.1, z: 0.075 });
+	});
+
+	it('leaves a lift’s doorway open: its car has its own camera', () => {
+		expect(roomDoorways([{ walls: [{ ...wall, kind: 'lift' }] }])).toEqual([]);
+	});
+
+	it('keeps the eye in the room of a pilot standing by it', () => {
+		expect(at(0.6, null).eye.z).toBeGreaterThan(0.075);
+	});
+
+	it('follows a pilot walking through over a moment, never in one jump', () => {
+		let view: FootView | null = null;
+		let most = 0;
+		for (let z = -2; z < 2; z += (PILOT.jog * STEP_MS) / 1000) {
+			const next = at(z, view);
+			if (view) most = Math.max(most, Math.hypot(next.eye.x - view.eye.x, next.eye.z - view.eye.z));
+			view = next;
+		}
+		// The whole boom at once is over 3 m.
+		expect(most).toBeLessThan(1);
+		expect(view!.eye.z).toBeGreaterThan(0.075);
 	});
 });
 

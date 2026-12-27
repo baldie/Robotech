@@ -218,7 +218,9 @@ export function traceBlaster(
 	broken: ReadonlySet<string> | null,
 	bodies: readonly Box[] = [],
 	side: 1 | -1 = 1,
-	t: BlasterTuning = BLASTER
+	t: BlasterTuning = BLASTER,
+	/** The doorways the camera is kept from too (#3288, FootSurroundings `doorways`). */
+	doorways: readonly Box[] = []
 ): BlasterShot {
 	const { head, dir } = lookFrom(pilot, tuning);
 	const across = rightOf(pilot.yaw);
@@ -239,7 +241,7 @@ export function traceBlaster(
 	// What the reticle is on: along the eye's line, from beside the pilot.
 	const p = pilot.position;
 	const near = world.near(p.x, p.z, 5, p.y - 1, p.y + tuning.height + 4);
-	const { eye } = footCamera(pilot, null, 0, tuning, near);
+	const { eye } = footCamera(pilot, null, 0, tuning, near, doorways);
 	const start = add(eye, scale(dir, Math.max(0, dot(sub(head, eye), dir))));
 	const aimed = flight(start, dir, t.range, world, bodies, crossing(start, dir));
 	// ...and the round's own way there from the hand, a hair past it so it lands on it.

@@ -9216,7 +9216,8 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
 				run.broken?.length ? brokenSet(run.broken) : null,
 				scouts.map(scoutBody),
 				heldBy(run, rules) ? -1 : 1,
-				rules.blaster
+				rules.blaster,
+				kit.world.doorways?.(pilot.position.x, pilot.position.z)
 			)
 		: null;
 	// It stings (#2896), and tells whoever it struck where it came from. At this range the bolt is there at once.

@@ -753,26 +753,28 @@ export function createFootStage(
 			}
 			const met = open?.(world, { x, y, z }) ?? world;
 			const boxes = [...met.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
-			walls = boxes;
+			const doorways = world.doorways(x, z);
+			walls = [...boxes, ...doorways];
 			// Riding (#634), the eye keeps to the car's floor at once, never eased behind it.
 			// In a car (#810), the chase seat behind it: its own boom, its own walls.
 			if (inCar) {
 				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
-				walls = near;
+				walls = carSeat?.armour ? [...near, ...doorways] : near;
 				const seat = carSeat?.astride !== undefined ? BIKE_CAMERA : DRIVE_CAMERA;
 				const before = camera;
 				camera = driveCamera(pilot, before, dtMs, near, seat);
 				// In armour (#2915), the pilot's own shoulder camera at its size: what it fires is traced through that.
 				const armour = carSeat?.armour;
 				if (armour) {
-					const over = footCamera(pilot, before, dtMs, armour.legs, near);
+					const over = footCamera(pilot, before, dtMs, armour.legs, near, doorways);
 					camera =
 						armour.k >= 1
 							? over
 							: { ...blendViews(camera, over, smoothstep(0, 1, armour.k)), floor: over.floor };
 				}
 				bounds = null;
-			} else camera = footCamera(pilot, rideY !== null ? null : camera, dtMs, tuning, boxes);
+			} else
+				camera = footCamera(pilot, rideY !== null ? null : camera, dtMs, tuning, boxes, doorways);
 			const k = swing * swing * (3 - 2 * swing);
 			const view = k > 0 ? blendViews(camera, carCamera(pilot, tuning), k) : camera;
 			// The buttons on the car's wall (#577), on the floor the car is at, and the one the reticle is on.

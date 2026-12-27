@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
-import { BLASTER, createBlaster, stepBlaster, type Blaster } from './blaster';
+import { box } from '../collision/proxy';
+import { BLASTER, createBlaster, stepBlaster, traceBlaster, type Blaster } from './blaster';
+import { footCamera } from './camera';
+import { createPilot, PILOT } from './pilot';
 
 /** `ticks` steps, the button pressed on those `on` says; the shots, the cues and what is left. */
 function play(b: Blaster, ticks: number, on: (t: number) => boolean, ready = true) {
@@ -56,4 +59,19 @@ describe('the hand blaster (#2896)', () => {
 		expect(shots).toEqual([]);
 		expect(b.gun.level).toBe(BLASTER.gun.base);
 	});
+});
+
+it('shoots along the camera’s line with a closed doorway behind the pilot (#3288)', () => {
+	// The pilot's back to a doorway, a wall ahead.
+	const pilot = { ...createPilot({ x: 0, y: 0, z: 0.6 }, 0), pitch: 0 };
+	const ahead = box({ x: 0, y: 2, z: 10 }, { x: 8, y: 2, z: 0.1 });
+	const doorway = box({ x: 0, y: 1.1, z: 0 }, { x: 0.5, y: 1.1, z: 0.075 });
+	const shoot = (doorways: readonly (typeof doorway)[]) =>
+		traceBlaster(pilot, PILOT, { near: () => [ahead] }, null, null, [], 1, BLASTER, doorways).to;
+	const { eye } = footCamera(pilot, null, 0, PILOT, [ahead], [doorway]);
+	expect(eye.z).toBeGreaterThan(0);
+	expect(shoot([doorway]).x).toBeCloseTo(eye.x, 1);
+	expect(shoot([doorway]).y).toBeCloseTo(eye.y, 1);
+	// Untold of it, the round would land wide of the reticle.
+	expect(shoot([]).x - eye.x).toBeGreaterThan(0.4);
 });

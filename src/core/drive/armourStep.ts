@@ -182,7 +182,8 @@ export function armourFires(step: RunStep, input: RunInput, rules: RunRules): Ru
 					run.broken?.length ? new Set(run.broken) : null,
 					scouts.map(scoutBody),
 					1,
-					guns
+					guns,
+					kit.world.doorways?.(pilot.position.x, pilot.position.z)
 				)
 			: null;
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);
