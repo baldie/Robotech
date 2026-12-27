@@ -6,18 +6,21 @@
  * with its doorway: each would take a car. The road ramps and the bridges are
  * streets (#297) and are not fenced.
  *
- * The fence is plain rectangles made once from the city's layout, the same on
- * every side that builds it from the same seed, so it is rules, not state. The
- * car is pushed off them as off a wall (drive/drive stepDrive), but softly: no
- * damage and no bump for the ear, since the kerb it meets is no crash. The
- * pilot on foot never meets them.
+ * The fence is plain rectangles, a park's lawns cut along its paths (#2274,
+ * #3314), made once from the city's layout, the same on every side that builds
+ * it from the same seed, so it is rules, not state. The car is pushed off them
+ * as off a wall (drive/drive stepDrive), but softly: no damage and no bump for
+ * the ear, since the kerb it meets is no crash. The pilot on foot never meets
+ * them.
  *
  * Engine-free, as the rest of core.
  */
 import { box, type Box } from '../collision/proxy';
+import type { Cut } from '../collision/cuts';
 import type { CityLayout } from '../city/layout';
-import { grassAreas } from '../city/grass';
+import { grassAreas, overGrass } from '../city/grass';
 import { levelsOf, stairOf, TRAM_STAIR, type TramStairParts } from '../city/levels';
+import type { XZ } from '../city/ways';
 import type { FootSurroundings } from '../onfoot/exit';
 import { localeOf } from '../world/locale';
 
@@ -35,6 +38,8 @@ export interface FenceRect {
 	readonly z1: number;
 	readonly y0: number;
 	readonly y1: number;
+	/** Its footprint when it is no rectangle (a lawn between a park's paths, #3314): convex; x/z are its box. */
+	readonly poly?: readonly XZ[];
 }
 
 /** How high a ground-level fence (a lawn) stands over its base: over any car's roof. */
@@ -50,10 +55,12 @@ const FENCE_RISE = 4;
 export function driveFence(layout: CityLayout): FenceRect[] {
 	const out: FenceRect[] = [];
 	for (const a of grassAreas(layout)) {
-		if (a.kind !== 'park' || a.poly) continue;
+		if (a.kind !== 'park') continue;
 		// A lawn lies on its ground: the fence stands from a kerb under its top.
 		const y0 = a.y - 0.6;
-		out.push({ kind: 'lawn', x0: a.x0, x1: a.x1, z0: a.z0, z1: a.z1, y0, y1: a.y + FENCE_RISE });
+		const { x0, x1, z0, z1, poly } = a;
+		const y1 = a.y + FENCE_RISE;
+		out.push({ kind: 'lawn', x0, x1, z0, z1, y0, y1, ...(poly ? { poly } : {}) });
 	}
 	const levels = levelsOf(layout);
 	for (const r of levels.ramps) {
@@ -146,10 +153,22 @@ export function fencedAt(
 	z: number,
 	y: number
 ): FenceRect | null {
-	for (const f of fence)
-		if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1 && y + 0.45 < f.y1 && y + 1.5 > f.y0)
-			return f;
+	for (const f of fence) if (overGrass(f, x, z) && y + 0.45 < f.y1 && y + 1.5 > f.y0) return f;
 	return null;
+}
+
+/** A convex footprint's edges as upright cuts of a box centred at (cx, cz). */
+function edgeCuts(poly: readonly XZ[], cx: number, cz: number): Cut[] {
+	const next = (i: number) => poly[(i + 1) % poly.length]!;
+	// Which way round it runs, so every normal points out.
+	const turn = Math.sign(poly.reduce((a, p, i) => a + p[0] * next(i)[1] - next(i)[0] * p[1], 0));
+	return poly.flatMap((p, i) => {
+		const q = next(i);
+		const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+		if (l < 1e-6) return [];
+		const normal = { x: (turn * (q[1] - p[1])) / l, y: 0, z: (turn * (p[0] - q[0])) / l };
+		return [{ normal, offset: normal.x * (p[0] - cx) + normal.z * (p[1] - cz) }];
+	});
 }
 
 /**
@@ -164,12 +183,12 @@ export function fenceWorld(
 	const cells = new Map<number, Box[]>();
 	const buildings = new Map<Box, number>();
 	const key = (i: number, j: number) => i * 65536 + j;
-	const boxes = fence.map((f) =>
-		box(
-			{ x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2, z: (f.z0 + f.z1) / 2 },
-			{ x: (f.x1 - f.x0) / 2, y: (f.y1 - f.y0) / 2, z: (f.z1 - f.z0) / 2 }
-		)
-	);
+	const boxes = fence.map((f): Box => {
+		const center = { x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2, z: (f.z0 + f.z1) / 2 };
+		const half = { x: (f.x1 - f.x0) / 2, y: (f.y1 - f.y0) / 2, z: (f.z1 - f.z0) / 2 };
+		const whole = box(center, half);
+		return f.poly ? { ...whole, cuts: edgeCuts(f.poly, center.x, center.z) } : whole;
+	});
 	fence.forEach((f, n) => {
 		if (f.building !== undefined) buildings.set(boxes[n]!, f.building);
 		for (let i = Math.floor(f.x0 / CELL); i <= Math.floor(f.x1 / CELL); i++)

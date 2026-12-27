@@ -67,7 +67,7 @@ export function grassAreas(layout: CityLayout): readonly GrassArea[] {
 }
 
 /** Whether (x, z) lies on an area's footprint, edges included. */
-export function overGrass(a: GrassArea, x: number, z: number): boolean {
+export function overGrass(a: Omit<GrassArea, 'kind' | 'y'>, x: number, z: number): boolean {
 	if (x < a.x0 || x > a.x1 || z < a.z0 || z > a.z1) return false;
 	if (!a.poly) return true;
 	// Convex: on one side of every edge.

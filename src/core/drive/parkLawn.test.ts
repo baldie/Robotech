@@ -159,4 +159,21 @@ describe('a car driven at a park (#3314)', () => {
 		},
 		120_000
 	);
+
+	it('city seed 2: slides along a lawn’s slanted edge, met from its path at any angle', () => {
+		const c = city(2);
+		const p = streetParks(c.layout)[0]!;
+		const court = parkPlan(p, 'park')!.court!;
+		const along = Math.atan2(court.x0 - p.x0, court.z0 - p.z0);
+		for (const deg of [-60, -40, -20, 20, 40, 60]) {
+			const x = p.x0 + Math.sin(along) * 6,
+				z = p.z0 + Math.cos(along) * 6;
+			const a = along + (deg * Math.PI) / 180;
+			const track = drive(c, x, z, x + Math.sin(a), z + Math.cos(a), 3);
+			const end = track.at(-1)!;
+			expect(track.find((d) => onLawn(c.layout, d))?.x, `${deg} degrees`).toBeUndefined();
+			expect(Math.hypot(end.vx, end.vz), `${deg} degrees`).toBeGreaterThan(5);
+			expect(end.health, `${deg} degrees`).toBe(c.seated.drive!.health);
+		}
+	}, 60_000);
 });
