@@ -1,10 +1,10 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-27T20:45:22.405Z",
+  "updated_at": "2026-12-27T21:14:25.902Z",
   "five_hour": null,
   "seven_day": {
-    "used_percentage": 75,
-    "resets_at": "2026-12-27T21:00:00.000Z"
+    "used_percentage": 0,
+    "resets_at": "2027-01-03T21:00:00.000Z"
   },
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
@@ -12,34 +12,27 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-26T20:45:24.113Z",
+      "since": "2026-12-26T21:14:26.133Z",
       "by_agent": {
         "tower": {
-          "input": 1605,
-          "output": 575405,
-          "cache_write": 6938033,
-          "cache_read": 108173722,
-          "messages": 727
+          "input": 1601,
+          "output": 609281,
+          "cache_write": 6855319,
+          "cache_read": 109016594,
+          "messages": 724
         }
       }
     },
     "week": {
-      "since": "2026-12-20T21:00:00.000Z",
+      "since": "2026-12-27T21:00:00.000Z",
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 10174,
-          "output": 2943283,
-          "cache_write": 34297982,
-          "cache_read": 601711302,
-          "messages": 4517
-        },
-        "builders": {
-          "input": 460,
-          "output": 125018,
-          "cache_write": 630412,
-          "cache_read": 31992475,
-          "messages": 224
+          "input": 30,
+          "output": 13272,
+          "cache_write": 103121,
+          "cache_read": 2488152,
+          "messages": 12
         }
       }
     }
