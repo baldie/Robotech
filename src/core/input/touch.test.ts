@@ -375,8 +375,8 @@ describe('tilt: sliding the finger rolls the fighter (#2845)', () => {
 		expect(drag(true)).toEqual(drag(false));
 	});
 
-	it('is off unless the link or the menu says on', () => {
-		expect(pickSlideRoll('')).toBe(false);
+	it('is on unless the link says off (#3289)', () => {
+		expect(pickSlideRoll('')).toBe(true);
 		expect(pickSlideRoll('?slideroll=off')).toBe(false);
 		expect(pickSlideRoll('?slideroll=on')).toBe(true);
 	});

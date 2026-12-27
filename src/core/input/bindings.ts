@@ -315,7 +315,7 @@ export function controlRows(
 	fighterKeys = true,
 	/** Drivable cars (#810, standard since #1385): getting in and out (on the Use, #1383) and driving get rows. */
 	drive = false,
-	/** Steering by tilt, a finger's slide rolls (#2845, Options > Experimental): the Roll row says so. */
+	/** Steering by tilt, a finger's slide rolls (#2845): the Roll row says so. */
 	slideRoll = false,
 	/** The pilot has the hand blaster (#2896, on Earth): firing it gets a row. */
 	blaster = false

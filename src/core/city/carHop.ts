@@ -10,8 +10,8 @@
  * car's state, its box or its alarm, and the shadow casters are not moved, so
  * the City shadows' cache (#795) keeps its maps while a mech walks.
  *
- * Engine-free. Taste call (pacing): every number is a guess, not yet seen by
- * David (Taste.md).
+ * Engine-free. Taste call (pacing): seen and kept by David, every number
+ * with it (#3289, Taste.md).
  */
 import type { Vec3 } from '../math';
 
@@ -45,10 +45,10 @@ export const CAR_HOP = {
 	most: 12
 } as const;
 
-/** `?carhop=on` (render/city/carHopView, main.ts): `view`. Off by default (Experimental). */
+/** `?carhop=off` (#2404, standard since #3289; render/city/carHopView, main.ts): `view`, the kill switch: the cars stand still. */
 export function pickCarHop(search: string): boolean {
 	const raw = new URLSearchParams(search).get('carhop')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

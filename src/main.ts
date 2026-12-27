@@ -825,7 +825,7 @@ const strafe = pickStrafe(search);
 const fighterKeys = pickFighterKeys(search);
 /** Tilt steers only the fighter (#931); `?tiltall=on`, a debug kill switch, brings it back to Guardian and Battloid. */
 const tiltAll = pickTiltAll(search);
-/** Steering by tilt, a finger slid sideways rolls the fighter (#2845, Options > Experimental, `?slideroll=on`): `view`. */
+/** Steering by tilt, a finger slid sideways rolls the fighter (#2845); `?slideroll=off`, the kill switch: `view`. */
 const slideRoll = pickSlideRoll(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
@@ -2536,7 +2536,7 @@ function lanternsNow(): LanternView | null {
 	if (rules === spaceRules) return null;
 	return cityHere()?.lanterns ?? null;
 }
-/** Car hop (#2404, Experimental) while the run is in the city and it is on, else null: every mecha footfall hops the parked cars. */
+/** Car hop (#2404) while the run is in the city and `?carhop=off` is not set, else null: every mecha footfall hops the parked cars. */
 function carHopNow(): CarHopView | null {
 	if (rules === spaceRules) return null;
 	return cityHere()?.carHop ?? null;
@@ -2931,7 +2931,7 @@ const mateHeard: MateHeard[] = [];
 let mateSound = MATES_IDLE;
 const mateEngines = createMateEngines();
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
-// A round that just misses cracks past the ear (#3130): `?nearmiss=on`, its sound fetched with it.
+// A round that just misses cracks past the ear (#3130); `?nearmiss=off`, the kill switch: `view`.
 const nearMissOn = pickNearMiss(search);
 let nearMiss = NEAR_MISS_IDLE;
 let nearMisses = 0;
@@ -2953,7 +2953,7 @@ if (hitRingOn)
 			hitRingAudio = createHitRingAudio(engineSound);
 		})
 		.catch((error: unknown) => console.warn('The hit sound is unavailable:', error));
-// The big blasts coming back off the SDF-1's hull (#3129): `?hullecho=on`. Those since the last tick, and the echoes to come.
+// The big blasts coming back off the SDF-1's hull (#3129); `?hullecho=off`, the kill switch: `view`. Those since the last tick, and the echoes to come.
 const hullEchoOn = pickHullEcho(search);
 const hullBangs: Bang[] = [];
 let hullEcho = HULL_ECHO_IDLE;
@@ -4958,7 +4958,7 @@ engine.runRenderLoop(() => {
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
 		if (lanterns) for (const e of stomps) lanterns.kick('step', e.at, stompScale(e));
-		// And hops the parked cars near its feet (#2404, Experimental), by the same weight.
+		// And hops the parked cars near its feet (#2404), by the same weight.
 		const hop = carHopNow();
 		if (hop)
 			for (const e of stomps)
@@ -5190,7 +5190,7 @@ engine.runRenderLoop(() => {
 				if (landed) glass('landing', foot, (landed.sound - 0.55) / 0.45);
 				else glass('stomp', foot, hit.sound);
 			}
-			// The parked cars by its feet hop (#2404, Experimental): Guardian's and Battloid's both.
+			// The parked cars by its feet hop (#2404): Guardian's and Battloid's both.
 			const hop = hit && carHopNow();
 			if (hop)
 				hop.kick(

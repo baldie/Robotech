@@ -33,8 +33,8 @@ describe('car hop falloff (#2404)', () => {
 		expect(craftHopWeight(1)).toBe(1 + CAR_HOP.landBoost);
 	});
 
-	it('is off unless asked for (Experimental)', () => {
-		expect(pickCarHop('')).toBe(false);
+	it('is on unless the link says off (#3289)', () => {
+		expect(pickCarHop('')).toBe(true);
 		expect(pickCarHop('?carhop=on')).toBe(true);
 		expect(pickCarHop('?carhop=off')).toBe(false);
 	});
