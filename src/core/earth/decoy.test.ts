@@ -219,7 +219,7 @@ describe('a cracked cell (#2900)', () => {
 		// Round a corner from everything, its back to it, well inside an engine's reach.
 		const scout = scoutAt(world, { x: 60, z: 0 }, EAST);
 		const run = { ...held(holding(STREET.x, STREET.z, EAST)), scouts: [scout] };
-		const steps = play(run, 12_000);
+		const steps = play(run, 20_000);
 		const [cell] = thrownIn(steps.at(-1)!.run);
 		expect(cell, 'thrown').toBeDefined();
 		const spot = cell!.at;

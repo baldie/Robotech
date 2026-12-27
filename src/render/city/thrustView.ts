@@ -59,7 +59,7 @@ const SHINE: readonly Ring[] = Array.from({ length: 7 }, (_, k) => {
 });
 const SIDES = 28;
 /** The most that fly at once: more than the biggest wave (core/earth/waveCounts). */
-const SLOTS = 16;
+const SLOTS = 20;
 /** Metres the light lies over its floor. */
 const LIFT = 0.05;
 

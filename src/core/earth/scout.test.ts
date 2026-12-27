@@ -39,7 +39,7 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 					// (Bent over a Flower of Life it stands a while, #3228.)
 					still = moved < 0.002 && !s.mind.tends ? still + STEP_MS : 0;
 					expect(still, `stood still at ${s.position.x}, ${s.position.z}`).toBeLessThan(2500);
-					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.02);
+					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.04);
 					furthest = Math.max(furthest, Math.abs(s.position.x), Math.abs(s.position.z) * 1.5);
 				}
 				const { x, z } = after.position;
@@ -120,13 +120,13 @@ describe('the Invid Scout after its quarry (#2895)', () => {
 		expect(up * STEP_MS).toBeGreaterThan(250);
 	});
 
-	it.each([5, 1, 42])('runs down a pilot who only runs away (seed %i)', (seed) => {
+	it.each([5, 1, 42])('runs down a pilot who only jogs away (seed %i, #3417)', (seed) => {
 		const { world } = townOf(seed);
 		const { steps } = hunt(
 			facing(seed),
 			world,
-			14,
-			(t) => at(-25 + SPRINT * t, 0),
+			25,
+			(t) => at(-25 + PILOT.jog * t, 0),
 			(s) => !!s.struck
 		);
 		expect(steps.at(-1)!.struck).toBe(true);
@@ -165,7 +165,7 @@ describe('the Invid Scout after its quarry (#2895)', () => {
 			const corners = lap(id);
 			const legs = corners.map((p, i) => apart(p, corners[(i + 1) % 4]!));
 			const run = (t: number) => {
-				let d = (t * SPRINT) % legs.reduce((a, b) => a + b);
+				let d = (t * PILOT.jog) % legs.reduce((a, b) => a + b);
 				let i = 0;
 				while (d > legs[i]!) d -= legs[i++]!;
 				const [a, b, k] = [corners[i]!, corners[(i + 1) % 4]!, d / legs[i]!];

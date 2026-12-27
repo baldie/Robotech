@@ -41,11 +41,11 @@ export type DustKind = 'cyclone' | 'near' | 'far';
 export const DUST_TRAILS = {
 	/** Live puffs at most, by what raised them: two triangles each, all in one pool and one draw. */
 	puffs: {
-		desktop: { cyclone: 84, near: 24, far: 24 },
+		desktop: { cyclone: 84, near: 24, far: 32 },
 		lowPower: { cyclone: 28, near: 8, far: 18 }
 	},
 	/** Speeds (m/s): nothing up to the first, the most from the second. */
-	speed: { cyclone: [8, 50], invid: [8, 64 / 3.6] },
+	speed: { cyclone: [8, 50], invid: [5.5, 13] },
 	/** How many Invid have a trail of their own, the nearest, and none further off than this (m). */
 	trails: { desktop: 3, lowPower: 1, within: 130 },
 	/** Big puffs a second from each of the others: a couple in the air at once. */

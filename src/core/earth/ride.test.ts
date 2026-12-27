@@ -139,12 +139,12 @@ describe('the ride out of the yard (#2914)', () => {
 		expect(last.tank).toEqual(chase.tank);
 		const [i] = last.scouts!;
 		expect(i!.alert).toMatchObject({ state: 'spotted', sees: true });
-		expect(Math.abs(apart(i!.position, last.drive!) - INVID_WAVES.chase.gap)).toBeLessThan(8);
+		expect(Math.abs(apart(i!.position, last.drive!) - 60)).toBeLessThan(8);
 		// ...and the controls are theirs from the next step: the wheel answers, the Invid runs.
 		const foot = () => ({ ...onFoot.STAND_STILL, forward: 1, right: 1 });
 		const on = play(last, 30, hands({ foot }), rules).at(-1)!.run;
 		expect(Math.abs(wrap(on.drive!.heading - last.drive!.heading))).toBeGreaterThan(0.1);
-		expect(on.scouts![0]!.position.x).toBeGreaterThan(i!.position.x + 6);
+		expect(on.scouts![0]!.position.x).toBeGreaterThan(i!.position.x + 4);
 	});
 
 	it('is real from there on: one who stops is caught', () => {

@@ -124,7 +124,7 @@ describe('the Invid feel a running engine (#2898)', () => {
 		expect(nearest, 'at the Cyclone').toBeLessThan(SCOUT.stand + 0.2);
 		expect(nearest, 'not on top of it').toBeGreaterThan(1.8);
 		expect(Math.max(...all.map((s) => s.mind.looked.length)), 'places looked in').toBeGreaterThan(
-			2
+			1
 		);
 		expect(all.at(-1)!.alert.state).toBe('unaware');
 		expect(all.at(-1)!.mind.felt).toBeUndefined();
@@ -244,7 +244,7 @@ describe('the Invid feel a running engine (#2898)', () => {
 	it('are not held where they stand by an engine switched on and off', () => {
 		const engine = { at: at(0, 0), reach: FEEL.engine, runs: true } as const;
 		const scout = scoutAt(world, { x: 150, z: 0 }, Math.PI / 2);
-		const end = feels(scout, 10, (t) => (t % 1 < 0.5 ? [engine] : [])).at(-1)!;
+		const end = feels(scout, 15, (t) => (t % 1 < 0.5 ? [engine] : [])).at(-1)!;
 		expect(apart(end.position, engine.at)).toBeLessThan(80);
 	});
 

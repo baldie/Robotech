@@ -2014,9 +2014,11 @@ export interface RunOver {
 	readonly why: 'mia' | 'quit';
 	/** Foes brought down over the run. */
 	readonly kills: number;
+	/** How many of them were Invid Scouts (#3417). */
+	readonly scouts: number;
 	/** Their hits to kill, summed (#1589): how tough they were. */
 	readonly worth: number;
-	/** The high score (#1589, core/score `scoreOf`): from kills, worth and `ms`. */
+	/** The high score (#1589, core/score `scoreOf`): from kills, Scouts, worth and `ms`. */
 	readonly score: number;
 	/** The run's sim clock when it ended, ms, and the level's before it (#2907). */
 	readonly ms: number;
@@ -2049,13 +2051,15 @@ function overNow(run: Run): RunOver | null {
 	const dead = runLost(run);
 	if (!w || w.over || worldDone(run) || (!dead && !w.quit)) return null;
 	const kills = w.kills ?? 0;
+	const scouts = w.scouts ?? 0;
 	const worth = w.worth ?? 0;
 	const ms = run.clock + (w.beforeMs ?? 0);
 	return {
 		why: dead ? 'mia' : 'quit',
 		kills,
+		scouts,
 		worth,
-		score: scoreOf({ kills, worth, ms }),
+		score: scoreOf({ kills, scouts, worth, ms }),
 		ms,
 		wave: w.index + 1,
 		endless: !!w.endless

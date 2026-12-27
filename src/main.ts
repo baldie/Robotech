@@ -128,6 +128,7 @@ import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder } from './core/earth/scout';
 import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
+import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import type { StormView } from './render/sky/storm';
@@ -2114,6 +2115,9 @@ function chaseStages(): StartStage[] {
 		// `?shotbleed=<x>:<z>:<yaw>` (#3236, capture only; `sim`): a Scout just badly hurt there, and one dead.
 		const bled = pickShotBleed(search);
 		if (bled) lost.push(bled);
+		// `?shotbunch=<n>` (#3417, capture only; `sim`): on the Cyclone, `n` Scouts bunched ahead and coming.
+		const bunch = pickShotBunch(search);
+		if (bunch) lost.push(bunch);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -2303,6 +2307,7 @@ async function saveScore(name: string): Promise<string | null> {
 		{
 			name,
 			kills: over.kills,
+			scouts: over.scouts,
 			worth: over.worth,
 			ms: over.ms,
 			wave: over.wave,

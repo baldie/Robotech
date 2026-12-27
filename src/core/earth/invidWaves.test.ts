@@ -101,7 +101,7 @@ describe('the way in (#2906)', () => {
 		// Ridden on, it is left behind and still coming; never lost sight of at once.
 		const on = play(run, 3, RIDE);
 		expect(on.drive!.x - on.scouts![0]!.position.x).toBeGreaterThan(INVID_WAVES.chase.gap);
-		expect(on.scouts![0]!.position.x).toBeGreaterThan(invid!.position.x + 40);
+		expect(on.scouts![0]!.position.x).toBeGreaterThan(invid!.position.x + 15);
 		// Sat out, it kills.
 		expect(play(run, 25).death.mia).not.toBeNull();
 	});
@@ -183,7 +183,7 @@ describe('one wave after another (#2906)', () => {
 		const idle = new Map<number, number>();
 		const ended: number[] = [];
 		const met = new Set<number>();
-		run = play(run, 420, STILL, ({ run: now, waves }) => {
+		run = play(run, 330, READY, ({ run: now, waves }) => {
 			if (waves?.cleared != null) ended.push(waves.cleared);
 			for (const s of up(now)) {
 				// (One bent over a Flower of Life stands there a while, #3228: ./flowerTend.test has how long.)
@@ -194,13 +194,13 @@ describe('one wave after another (#2906)', () => {
 				if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
 			}
 			const { phase, phaseMs } = now.waves!;
-			if (phase !== 'fighting' || phaseMs < 65_000) return undefined;
+			if (phase !== 'fighting' || phaseMs < 115_000) return undefined;
 			expect(up(now).every((s) => met.has(s.id))).toBe(true);
 			return killAll(now);
 		});
 		expect(ended).toEqual([0, 1, 2]);
-		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 13, scouts: 13 });
-		expect(run.waves!.worth).toBe(13 * TIERS.grunt);
+		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 12, scouts: 12 });
+		expect(run.waves!.worth).toBe(12 * TIERS.grunt);
 	}, 30_000);
 
 	it('is the same run from the same seed and presses, and another run comes from elsewhere', () => {

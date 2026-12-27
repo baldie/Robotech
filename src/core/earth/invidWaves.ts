@@ -1,6 +1,6 @@
 /**
  * A wave on Earth (#2906; the design is #2746): one Invid chases you in. Lose it
- * or beat it, and there is a lull; then two come, then a handful, and so on for
+ * or beat it, and there is a lull; then a bunch comes, then a crowd, and so on for
  * as long as you last. It ends when you do.
  *
  * David: "I think that's primarily the loop, and then there's just more in
@@ -19,8 +19,8 @@
  *   the hand blaster costs nothing, so it can be killed.
  * - **A Flower of Life pulled in the lull** (#3227) ends it as Ready does: the same
  *   wave comes, now, and makes for the torn plant first.
- * - **They come out of the sandstorm,** all from one side, too thick in the dust
- *   to be seen until they walk out of it. How many is the wave's number alone.
+ * - **They come out of the sandstorm,** in two bunches from two sides (#3417), too
+ *   thick in the dust to be seen until they walk out of it. How many is the wave's number alone.
  *
  * Engine-free, on a random stream of its own. Every number is Scout's pick or
  * the builder's guess (taste:pacing), not yet seen by David.
@@ -45,9 +45,11 @@ export const INVID_WAVES = {
 	quietMs: 75_000,
 	/**
 	 * The start: riding for the town this far out (m, land `outwards`), just
-	 * outside the ruins, at this speed (m/s), the first Invid this far behind (m).
+	 * outside the ruins, at this speed (m/s), the first Invid this far behind (m):
+	 * half what it was, now that it is slower (#3417). The opening's ride (./ride)
+	 * hands over with it as far behind as the ride has it.
 	 */
-	chase: { out: 270, speed: 25, gap: 60 },
+	chase: { out: 270, speed: 25, gap: 30 },
 	/** A wave sets out from this far out (m, `outwards`): in the storm, where nothing can be seen. */
 	from: STORM.blind - 3,
 	/** They stand this far from each other as they do (m), and never nearer the player than this. */
@@ -156,7 +158,7 @@ const drawnTo = (s: Scout, plant: Vec3): Scout => ({
 	mind: { ...s.mind, felt: { at: plant, ms: SCOUT.startle.ms, quietMs: 0, rooted: true } }
 });
 
-/** Wave `index`'s newcomers, `about` still up from the last counted in: out in the storm, all on one side, facing the town. */
+/** Wave `index`'s newcomers, `about` still up from the last counted in: out in the storm, half on one side and half on another, facing the town. */
 function arrivals(
 	run: Run,
 	rules: RunRules,
@@ -168,11 +170,10 @@ function arrivals(
 	const n = Math.max(0, invidCount(index) - about.length);
 	const rnd = seeded((run.waves!.endless!.seed ^ Math.imul(index + 1, 0x9e37_79b1)) >>> 0);
 	const player = run.drive ?? run.foot?.position ?? { x: 0, z: 0 };
-	const abreast = () => {
-		const turn = rnd() * 2 * Math.PI;
+	const abreast = (many: number, turn: number) => {
 		const [ux, uz] = [Math.sin(turn), Math.cos(turn)];
-		return Array.from({ length: n }, (_, k) => {
-			const across = (k - (n - 1) / 2) * apart;
+		return Array.from({ length: many }, (_, k) => {
+			const across = (k - (many - 1) / 2) * apart;
 			// Straight out of the town's middle line, one in two a little ahead.
 			const out = from - (k % 2) * 5;
 			return {
@@ -185,8 +186,17 @@ function arrivals(
 		!atMesa(p.x, p.z, 12) &&
 		!atYard(p.x, p.z) &&
 		Math.hypot(p.x - player.x, p.z - player.z) > clear;
-	let spots = abreast();
-	for (let t = 1; t < TRIES && !spots.every(good); t++) spots = abreast();
+	/** A bunch of `many`, its way in picked by `turn`: again, while any of it would stand somewhere it cannot. */
+	const bunch = (many: number, turn: () => number) => {
+		let way = turn();
+		let spots = abreast(many, way);
+		for (let t = 1; t < TRIES && !spots.every(good); t++) spots = abreast(many, (way = turn()));
+		return { way, spots };
+	};
+	const one = bunch(Math.ceil(n / 2), () => rnd() * 2 * Math.PI);
+	// The other at least a quarter of the way round from it (#3417).
+	const other = bunch(Math.floor(n / 2), () => one.way + Math.PI * (0.5 + rnd()));
+	const spots = [...one.spots, ...other.spots];
 	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
 	const came = spots.map((p, k) => scoutAt(world, p, Math.atan2(-p.x, -p.z), next + k));
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
@@ -206,7 +216,11 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 		...was,
 		phaseMs: was.phaseMs + STEP_MS,
 		...(fell
-			? { kills: (was.kills ?? 0) + fell, worth: (was.worth ?? 0) + fell * TIERS.grunt }
+			? {
+					kills: (was.kills ?? 0) + fell,
+					scouts: (was.scouts ?? 0) + fell,
+					worth: (was.worth ?? 0) + fell * TIERS.grunt
+				}
 			: {})
 	};
 	const is = (next: Partial<Waves>): Run => ({ ...run, waves: { ...waves, ...next } });

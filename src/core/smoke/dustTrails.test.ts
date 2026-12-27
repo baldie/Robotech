@@ -105,7 +105,7 @@ describe('dust trails (#3238)', () => {
 	});
 
 	it('is raised by an Invid chasing at the pace it has now, and most over the open sand (#3417)', () => {
-		const by = (speed: number) => dustDrive('invid', speed);
+		const by = (speed: number) => dustDrive('near', speed);
 		expect(by(SCOUT.speed.chase)).toBeGreaterThan(0.15);
 		expect(by(SCOUT.sand)).toBe(1);
 		expect(by(SCOUT.speed.rounds)).toBeLessThan(by(SCOUT.speed.chase));
@@ -208,7 +208,7 @@ describe('dust trails (#3238)', () => {
 			const s = dustSpec(kind, 1);
 			expect(s.flame).toBe(false);
 			expect(Math.max(...s.tone)).toBeLessThan(0.3);
-			expect(dustDrive(kind, 6)).toBe(0);
+			expect(dustDrive(kind === 'cyclone' ? kind : 'near', 5.5)).toBe(0);
 		}
 		expect(['', '?dusttrails=off', '?dusttrails=on'].map(pickDustTrails)).toEqual([
 			true,
