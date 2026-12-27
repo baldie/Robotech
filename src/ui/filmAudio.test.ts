@@ -167,6 +167,29 @@ describe('createFilmAudio (#310)', () => {
 		expect(run.loaded.filter((c) => c === 'mech_footstep_clean')).toHaveLength(1);
 	});
 
+	it('plays the Cyclone’s change no longer than its parts move, and one at a time (#3298)', async () => {
+		const { film, ctx, attach } = setup();
+		await attach();
+		ctx.currentTime = 3;
+		film.fold(750, 750);
+		expect(ctx.sources).toHaveLength(1);
+		const [whole] = ctx.sources;
+		const lasts = (s: Source) => (s.connected[0] as Gain).gain.events.at(-1)!;
+		expect(lasts(whole!)).toEqual(['ramp', 0, expect.closeTo(3.75, 6)]);
+		expect(whole!.started![1]).toBeCloseTo(clipStart('veritech_transform'), 6);
+		// All of what is loud in it, only quicker.
+		expect(whole!.playbackRate.value).toBeGreaterThan(1.8);
+		expect(whole!.playbackRate.value).toBeLessThan(2.2);
+		// Turned round part way: the first dies away, and the second is its last stretch, at the same pitch.
+		ctx.currentTime = 3.25;
+		film.fold(250, 750);
+		expect(whole!.stoppedAt).toBeGreaterThan(3.25);
+		expect(whole!.stoppedAt).toBeLessThan(3.4);
+		const back = ctx.sources[1]!;
+		expect(lasts(back)).toEqual(['ramp', 0, expect.closeTo(3.5, 6)]);
+		expect(back.playbackRate.value).toBe(whole!.playbackRate.value);
+	});
+
 	it('fades every clip in from silence to its use’s gain: they are cut hard', async () => {
 		const { film, ctx, master, attach } = setup();
 		await attach();

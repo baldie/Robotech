@@ -15,9 +15,9 @@ import type { CarTilt } from '../../core/drive';
 import { multiply, type Vec3 } from '../../core/math';
 import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
-import type { ArmourLook } from './cycloneArmour';
+import { stanceIn, type ArmourLook } from './cycloneArmour';
 import { fitCyclone } from './cycloneFittings';
-import { createCycloneModel, type CycloneModels } from './cycloneModel';
+import { barsIn, createCycloneModel, type CycloneModels } from './cycloneModel';
 import { coarseCaster } from './cycloneShadow';
 import { createStandIn } from './cycloneStandIn';
 import type { CityLook } from './looks';
@@ -149,16 +149,14 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				pose++;
 			}
 			const k = armour?.k ?? 0;
-			const bars = blown ? WRECK.steer : k > 0 ? 0 : steer;
+			const bars = blown ? WRECK.steer : steer * barsIn(k);
 			if (Math.abs(bars - turned) > 1e-4) {
 				model.steer((turned = bars));
 				pose++;
 			}
-			if (armour?.stance) model.stand(armour.stance);
-			else {
-				if (k !== changed || k > 0) model.change(k);
-				model.roll(rolled);
-			}
+			if (armour?.stance) model.stand(armour.stance, k, stanceIn(k));
+			else if (k !== changed || k > 0) model.change(k);
+			model.roll(rolled);
 			if (k > 0 || changed > 0) pose++;
 			changed = k;
 			fittings.stand(!ridden && !blown);
@@ -256,7 +254,7 @@ export function createCycloneView(
 				? (at.x - last.x) * Math.sin(heading) + (at.z - last.z) * Math.cos(heading)
 				: 0;
 			last = { x: at.x, y: at.y, z: at.z };
-			if (Math.abs(run) < JUMP && !armour?.stance) rolled += run;
+			if (Math.abs(run) < JUMP && !(armour && armour.k >= 1)) rolled += run;
 			const filled = (clock - filledAt) / 1000;
 			body?.frame({ at, steer, rolled, ridden, running, wreck, filled, armour }, eye);
 		},
