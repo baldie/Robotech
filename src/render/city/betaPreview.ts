@@ -5,7 +5,7 @@ import type { PreviewLoad } from './modelPreviews';
 import alphaPreview, { ACTS, engines, type AlphaAct } from './alphaPreview';
 import { createBetaModel, loadBeta, type BetaPaint } from './betaModel';
 
-/** Where its Alpha stands from it, m: ahead of its wing, on the grass, where no town has put a building (its wingtips just clear the walls behind). */
+/** Where its Alpha stands from it, m: ahead of its wing, on open grass (the Beta's wingtips just clear the walls behind). */
 export const ALPHA_BESIDE = { ahead: -11, right: 9 } as const;
 
 export default (paint: BetaPaint): PreviewLoad =>
