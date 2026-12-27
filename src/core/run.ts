@@ -682,7 +682,7 @@ export interface RunRules {
 	readonly blaster?: BlasterTuning | null;
 	/**
 	 * The windows the pilot, and the blaster's round, go through once they are
-	 * broken (#2896, onfoot/openWindows). Absent or null: broken or not, a window is wall to them.
+	 * broken (#2896, #3389, onfoot/openWindows). Absent or null: broken or not, a window is wall to them.
 	 */
 	readonly windows?: PaneIndex | null;
 	/** The panes already broken as a run starts (#2892), by id: `Run.broken` from its first tick. Absent: none. */
@@ -1419,6 +1419,12 @@ export interface Run {
 	 * city/glassSim). Absent: none.
 	 */
 	readonly broken?: readonly string[];
+	/**
+	 * Of `broken`, the panes with no glass left in the frame (#3389,
+	 * city/glassClear), by id, in the order somebody went through them.
+	 * Absent: none.
+	 */
+	readonly clearedPanes?: readonly string[];
 	/** The boost wake's points laid and not yet due (#2403, city/boostWake). Absent: none yet. */
 	readonly boostWake?: BoostWakeState;
 	/** The dolls and what was bought (#1616, core/economy); absent or null without the economy. */
