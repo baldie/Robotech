@@ -83,14 +83,80 @@ describe('how fast it runs (#3303)', () => {
 			const up = after(armoured(), 40, input);
 			return play(up, 120, input).filter((s) => s.armour?.footfall).length / 2;
 		};
-		// Footfalls a second: a big machine's run, near what a jog's are.
+		// Footfalls a second: a big machine's run. At a sprint it glides (#3393) and takes none.
 		expect(falls(JOG)).toBeGreaterThan(3.4);
 		expect(falls(JOG)).toBeLessThan(4.6);
-		expect(falls(SPRINT)).toBeGreaterThan(4);
-		expect(falls(SPRINT)).toBeLessThan(5.2);
+		expect(falls(SPRINT)).toBe(0);
 		const { jog, sprint } = ARMOUR.legs;
 		const long = strideLengthAt(0, ARMOUR.legs, sprint / jog);
 		expect(long).toBeGreaterThan(strideLengthAt(0, ARMOUR.legs, 1) + 0.5);
+	});
+});
+
+describe('its glide at a sprint (#3393)', () => {
+	const glides = (run: Run) => !!run.drive!.armour!.hover;
+
+	it('is up as it sets off at a sprint, and only then: never stood still or at a jog', () => {
+		expect(play(armoured(), 12, SPRINT).some((s) => glides(s.run))).toBe(true);
+		expect(glides(after(armoured(), 60, SPRINT))).toBe(true);
+		for (const input of [JOG, STILL, legs(-1, false), legs(0, false, 1), legs(0, true)])
+			expect(play(armoured(), 60, input).some((s) => glides(s.run))).toBe(false);
+		// Sideways and back as well as ahead.
+		for (const input of [legs(-1, true), legs(0, true, 1)])
+			expect(glides(after(armoured(), 60, input))).toBe(true);
+	});
+
+	it('takes no steps, its legs where they were', () => {
+		const run = after(armoured(), 30, SPRINT);
+		for (const s of play(run, 90, SPRINT)) {
+			expect(s.armour?.footfall).toBeUndefined();
+			expect(s.run.foot!.stride).toBe(run.foot!.stride);
+		}
+	});
+
+	it('goes over the ground just as its feet would: no higher, and no further off it', () => {
+		for (const s of play(armoured(), 180, SPRINT)) {
+			expect(s.run.foot!.grounded).toBe(true);
+			expect(s.run.drive!.y).toBeLessThan(0.3);
+			expect(s.run.foot!.position.y).toBe(s.run.drive!.y);
+		}
+	});
+
+	it('glides out as the stick is let go, then sets its feet down before it stops', () => {
+		const steps = play(after(armoured(), 60, SPRINT), 60, STILL);
+		const down = steps.findIndex((s) => !glides(s.run));
+		expect(down).toBeGreaterThan(5);
+		expect(pace(steps[down]!.run)).toBeGreaterThan(1);
+		expect(steps.slice(down).some((s) => glides(s.run))).toBe(false);
+	});
+
+	it('is down at once with the run let go, and jogs on', () => {
+		const steps = play(after(armoured(), 60, SPRINT), 60, JOG);
+		expect(glides(steps[0]!.run)).toBe(false);
+		expect(steps.some((s) => s.armour?.footfall)).toBe(true);
+	});
+
+	it('jumps out of it as from its feet, and is back in it as it lands', () => {
+		const run = after(armoured(OPEN.x, OPEN.z), 60, SPRINT);
+		const hop = hands({
+			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, jump: true })
+		});
+		const up = stepRun(run, hop, rules);
+		expect(up.armour?.jumped).toBe(true);
+		expect(glides(up.run)).toBe(false);
+		const steps = play(up.run, 200, SPRINT);
+		const land = steps.findIndex((s) => s.armour?.landed);
+		expect(land).toBeGreaterThan(60);
+		for (const s of steps.slice(0, land)) expect(glides(s.run)).toBe(false);
+		expect(Math.max(...steps.map((s) => s.run.drive!.y))).toBeGreaterThan(13);
+		expect(glides(steps[land + 10]!.run)).toBe(true);
+	});
+
+	it('is over as it folds back into a motorcycle', () => {
+		const change = hands({ transform: () => true, foot: SPRINT.foot! });
+		const folding = stepRun(after(armoured(), 60, SPRINT), change, rules);
+		expect(folding.armour?.change).toBe('down');
+		expect(folding.run.drive!.armour).not.toHaveProperty('hover');
 	});
 });
 
@@ -158,6 +224,8 @@ describe('what stops it at a sprint (#3303)', () => {
 		const { top, at } = charge(armoured(face - 13, wall!.center.z), 120);
 		expect(top).toBeGreaterThan(15);
 		for (const d of at) expect(d.x).toBeLessThan(wall!.center.x);
+		// Held up against it, its feet are down (#3393).
+		expect(at.at(-1)!.armour).not.toHaveProperty('hover');
 	});
 
 	it('a parked car', () => {
@@ -213,6 +281,7 @@ describe('in a shared world (#3303)', () => {
 				...{ x: mine.x, z: mine.z, vx: mine.vx, vz: mine.vz, heading: mine.heading }
 			});
 			expect(seatOf(world, SOLO).foot!.stride).toBe(alone[t]!.foot!.stride);
+			expect(seatOf(world, SOLO).drive!.armour!.hover).toBe(mine.armour!.hover);
 		}
 	});
 });

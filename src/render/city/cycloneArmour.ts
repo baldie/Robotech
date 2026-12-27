@@ -17,7 +17,10 @@ const EASE = {
 	squat: 0.05,
 	skid: 0.07,
 	light: 0.03,
-	out: 0.08
+	out: 0.08,
+	// Up into its glide, and its feet back down (#3393).
+	rise: 0.12,
+	set: 0.16
 } as const;
 /** Ms after a round or a salvo with the arms still up. */
 const HOLD = { gun: 900, missiles: 700 } as const;
@@ -34,6 +37,8 @@ export interface ArmourLook {
 	readonly stance: StancePose | null;
 	/** How hard the thrusters on its back burn (#3299), 0 to 1. Absent: out. */
 	readonly burn?: number;
+	/** How hard its jets hold it up in a glide (#3393), 0 to 1. Absent: out. */
+	readonly glide?: number;
 }
 
 export type Walker = Pick<Pilot, 'pitch' | 'stride' | 'gait'>;
@@ -52,6 +57,11 @@ export function createArmourLook() {
 	let burn = 0;
 	// Leaning back on its heels (#3372).
 	let skid = 0;
+	// Up on its jets at a sprint (#3393).
+	let hover = 0;
+	// How much of its run its legs do (#3393), and how much of it was seen last.
+	let steps = 1;
+	let ran = 0;
 	// Its lean, which a wall that stops it dead must not take at once (#3303).
 	let lean = { ahead: 0, right: 0 };
 	let last = Number.NaN;
@@ -60,7 +70,8 @@ export function createArmourLook() {
 		last = clock;
 		const a = drive?.armour;
 		if (!drive || !a || !inArmour(drive)) {
-			aim = launch = settle = air = squat = burn = skid = 0;
+			aim = launch = settle = air = squat = burn = skid = hover = ran = 0;
+			steps = 1;
 			lean = { ahead: 0, right: 0 };
 			return null;
 		}
@@ -68,7 +79,8 @@ export function createArmourLook() {
 		// Folding, it goes out of its stance as it goes into the change: never at once.
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
-			aim = launch = settle = air = squat = burn = skid = 0;
+			aim = launch = settle = air = squat = burn = skid = hover = ran = 0;
+			steps = 1;
 			lean = { ahead: 0, right: 0 };
 			return { k: a.k, stance: null };
 		}
@@ -82,6 +94,9 @@ export function createArmourLook() {
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
 		air = approach(air, drive.air ? 1 : 0, dt, EASE.air);
 		squat = approach(squat, (a.bent?.ms ?? 0) / ARMOUR.jump.bentMs, dt, EASE.squat);
+		// Into its glide from a stand, a landing or a skid, its legs never start to run.
+		if (a.hover && ran < 0.2) steps = 0;
+		steps = approach(steps, a.hover ? 0 : 1, dt, a.hover ? EASE.rise : EASE.set);
 		skid = approach(skid, a.skid && !drive.air ? 1 : 0, dt, EASE.skid);
 		const [sin, cos] = [Math.sin(drive.heading), Math.cos(drive.heading)];
 		const { jog, sprint } = ARMOUR.legs;
@@ -92,10 +107,14 @@ export function createArmourLook() {
 			right: approach(lean.right, leans.right, dt, EASE.lean)
 		};
 		const pace = Math.hypot(ahead, right) / jog;
+		// Slower than a jog, less of it: it sinks and its jets fade as it glides out.
+		hover = approach(hover, a.hover ? Math.min(1, pace) : 0, dt, a.hover ? EASE.rise : EASE.set);
+		ran = smoothstep(0.2, 1.4, Math.hypot(ahead, right)) * (1 - air) * (1 - skid) * steps;
 		burn = approach(burn, a.burnMs ? 1 : 0, dt, a.burnMs ? EASE.light : EASE.out);
 		return {
 			k: a.k,
 			burn,
+			glide: settle * hover,
 			// All of it by how far it has settled: it moves, looks and aims only as it comes out of the change.
 			stance: {
 				stride: pilot.stride,
@@ -113,6 +132,8 @@ export function createArmourLook() {
 				rise: smoothstep(-RISING, RISING, drive.vy),
 				squat: settle * squat,
 				skid: settle * skid,
+				hover: settle * hover,
+				steps: 1 - settle * (1 - steps),
 				hurt: (settle * a.graceMs) / ARMOUR.grace,
 				time: clock / 1000,
 				settle

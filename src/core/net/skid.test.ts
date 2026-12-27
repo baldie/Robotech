@@ -114,7 +114,8 @@ describe('Transform at speed (#3372)', () => {
 	it('runs out of it with the stick ahead, never dropping under its sprint', () => {
 		const seen = steps(skidding(34), [[120, stick(1, 0, { sprint: true })]], ON);
 		expect(Math.min(...seen.map((s) => speedOf(s.run)))).toBeGreaterThan(14);
-		expect(seen.some((s) => s.armour?.footfall)).toBe(true);
+		// Into its glide (#3393), not onto its feet.
+		expect(seen.at(-1)!.run.drive!.armour!.hover).toBe(true);
 		expect(seen.at(-1)!.run.drive!.armour).not.toHaveProperty('skid');
 	});
 
