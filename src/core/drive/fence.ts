@@ -22,6 +22,7 @@ import { grassAreas, overGrass } from '../city/grass';
 import { levelsOf, stairOf, TRAM_STAIR, type TramStairParts } from '../city/levels';
 import type { XZ } from '../city/ways';
 import type { FootSurroundings } from '../onfoot/exit';
+import { pushClear } from '../onfoot/pilot';
 import { localeOf } from '../world/locale';
 
 /** What a fence keeps a car off. */
@@ -171,6 +172,59 @@ function edgeCuts(poly: readonly XZ[], cx: number, cz: number): Cut[] {
 	});
 }
 
+/** The fence as a driven car asks it, and which of its boxes are lawns: the ones a car may be knocked onto (#3325). */
+export interface DriveFence extends FootSurroundings {
+	readonly lawns?: ReadonlySet<Box>;
+}
+
+/** An overlap up to this (m) is no car on a lawn, only one hard against its edge: pushed off whole. */
+const LAWN_BRUSH = 0.05;
+/** The share of its speed a car partly over a lawn's edge is eased back off it at. */
+const LAWN_EASE = 0.5;
+
+/** Whether two lawns are one: a plaza's green is an L of two rectangles that touch (city/parkPlan). */
+const touching = (a: Box, b: Box) =>
+	!a.cuts &&
+	!b.cuts &&
+	Math.abs(a.center.x - b.center.x) <= a.half.x + b.half.x + 0.01 &&
+	Math.abs(a.center.z - b.center.z) <= a.half.z + b.half.z + 0.01;
+
+/**
+ * How near each lawn a car already on it may come this step (#3325), by its
+ * box: shoved, thrown or blown there, it drives off at its own speed, never put
+ * out at the edge in one step. With an end's middle over the grass, 0: that
+ * lawn, and any that touches it, lets the car by until it is off. Only
+ * its side over the edge, what it had, and a little more as it moves, so it
+ * comes off and gets no further on. A lawn not named keeps the car off whole.
+ * `from` is its circles as the step begins, `far` how far it goes in the step.
+ */
+export function lawnRoom(
+	fenced: readonly Box[],
+	lawns: ReadonlySet<Box> | undefined,
+	from: readonly { readonly x: number; readonly z: number }[],
+	y0: number,
+	y1: number,
+	radius: number,
+	far: number
+): ReadonlyMap<Box, number> {
+	const room = new Map<Box, number>();
+	for (const b of fenced) {
+		if (!lawns?.has(b)) continue;
+		// How far the push would take it is how deep it is.
+		let deep = 0;
+		for (const c of from) {
+			const p = { x: c.x, z: c.z };
+			pushClear([b], p, y0, y1, radius);
+			deep = Math.max(deep, Math.hypot(p.x - c.x, p.z - c.z));
+		}
+		if (deep <= LAWN_BRUSH) continue;
+		room.set(b, deep >= radius ? 0 : Math.min(radius, radius - deep + far * LAWN_EASE));
+	}
+	for (const [on, r] of [...room])
+		if (r === 0) for (const b of fenced) if (lawns?.has(b) && touching(on, b)) room.set(b, 0);
+	return room;
+}
+
 /**
  * The fence as boxes near a point (#810), the shape the car's step asks the
  * walls in (onfoot/exit FootSurroundings), so the same push keeps it off both.
@@ -179,7 +233,7 @@ function edgeCuts(poly: readonly XZ[], cx: number, cz: number): Cut[] {
 export function fenceWorld(
 	fence: readonly FenceRect[],
 	fallen: (building: number) => boolean = () => false
-): FootSurroundings {
+): DriveFence {
 	const cells = new Map<number, Box[]>();
 	const buildings = new Map<Box, number>();
 	const key = (i: number, j: number) => i * 65536 + j;
@@ -201,6 +255,7 @@ export function fenceWorld(
 	});
 	const out: Box[] = [];
 	return {
+		lawns: new Set(boxes.filter((_, n) => fence[n]!.kind === 'lawn')),
 		near(x, z, reach, y0, y1) {
 			out.length = 0;
 			for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++)
