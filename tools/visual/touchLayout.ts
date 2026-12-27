@@ -7,11 +7,12 @@
 /**
  * The HUD's on-screen controls a thumb presses (index.html): the top plates,
  * the thumb column, the Use prompt, and the radar on foot (#1477: a finger on
- * it holds it enlarged).
+ * it holds it enlarged). In a world, the chat button too (#3364).
  */
 export const TOUCH_CONTROLS = [
 	'#reset',
 	'#menu',
+	'.mp-chat-open',
 	'#transform',
 	'#battloid',
 	'#fire',
