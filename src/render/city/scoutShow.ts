@@ -115,11 +115,12 @@ export const BODIES = [
 	'flinch',
 	'hurt',
 	'limp',
-	'down'
+	'down',
+	'fly'
 ] as const;
 export type BodyState = (typeof BODIES)[number];
 
-/** A Scout's record as it is in `state`, `k` of the way through it: a stride, a sweep, a blow or a fall. */
+/** A Scout's record as it is in `state`, `k` of the way through it: a stride, a sweep, a blow, a fall, or its legs going out behind it as it flies. */
 export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Motion } {
 	const { rounds, search, chase } = SCOUT.speed;
 	const aware = ['rounds', 'notice', 'tend'].includes(state) ? 'unaware' : 'spotted';
@@ -148,6 +149,9 @@ export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Mo
 			sees: state === 'notice'
 		},
 		...(state === 'limp' ? { bleed: { left: health.max / 2, restMs: 0 } } : {}),
+		...(state === 'fly'
+			? { flight: { phase: 'air', ms: 1000, to: { x: 0, z: 40 }, vy: 0, legs: k } }
+			: {}),
 		claw: state === 'raise' || state === 'strike' ? claw[state] : null,
 		mind: {
 			fled: null,
