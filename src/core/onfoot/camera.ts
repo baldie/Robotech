@@ -88,7 +88,8 @@ export function footCamera(
 	previous: FootView | null,
 	dtMs: number,
 	tuning: PilotTuning,
-	boxes: readonly Box[]
+	boxes: readonly Box[],
+	_doorways: readonly Box[] = []
 ): FootView {
 	const { head, dir } = lookFrom(pilot, tuning);
 	// The feet step at once; the eye's height follows over a moment, never

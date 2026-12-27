@@ -48,6 +48,8 @@ export interface FootWorld {
 	 * of its shell. The same array object is reused: copy what you keep.
 	 */
 	near(x: number, z: number, reach: number, y0: number, y1: number): readonly Box[];
+	/** The doorways between the rooms of the buildings near, as the shoulder camera meets them (#3288). */
+	doorways(x: number, z: number): readonly Box[];
 	/** The buildings whose lot, grown by `margin` (LOT_MARGIN by default), holds (x, z). */
 	at(x: number, z: number, margin?: number): readonly number[];
 	/** A building's inside: held by the stream, or built there and then. */
@@ -236,6 +238,7 @@ export function createFootWorld(
 		interiors,
 		at,
 		interior: (id) => interiors.interiorFor(id),
+		doorways: () => [],
 		near(x, z, reach, y0, y1) {
 			out.length = 0;
 			stamp++;
