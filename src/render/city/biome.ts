@@ -24,6 +24,8 @@ import { createFlowerView, type FlowerView } from './flowerView';
 import { createTruckView, type TruckView } from './truckView';
 import { createCycloneShow, pickCycloneShow, type CycloneShow } from './cycloneShow';
 import { createModelPreview, pickPreview, type ModelPreview } from './modelPreview';
+import { pickSearchEye } from '../../core/earth/peek';
+import { createSearchLight, type SearchLight } from './searchLight';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
 import { createDriveView, type DriveView } from './driveView';
@@ -301,6 +303,8 @@ export interface CityBiome {
 	readonly cycloneShow: CycloneShow | null;
 	/** The Invid Scout's model on show there (#3119, Experimental); null elsewhere. */
 	readonly scoutShow: ScoutShow | null;
+	/** The Invid's searching eye on the rooms' walls (#3237, Experimental); null elsewhere. */
+	readonly searchLight: SearchLight | null;
 	/** A new model on show there (#3246, Experimental "Model preview"); null elsewhere. */
 	readonly modelPreview: ModelPreview | null;
 	/** The mesa on the way into the Earth town (#2905); null elsewhere. */
@@ -455,6 +459,9 @@ export function loadCityBiome(
 	const layout = sim.layout;
 	// The SDF-1's own (its hold, its air, its dolls) is drawn only aboard it (#2889).
 	const { shell: aboard } = localeOf(layout);
+	// Before any room's shader is made (#3237): each has its light from the start, or never.
+	const searchLight =
+		localeOf(layout).abandoned && pickSearchEye(search) ? createSearchLight(scene) : null;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	// `?glassfix=off` (#933): the city's own glass ends (#1980), on every material made with its look.
@@ -883,6 +890,7 @@ export function loadCityBiome(
 		birds,
 		cycloneShow,
 		scoutShow,
+		searchLight,
 		modelPreview,
 		mesa,
 		relief,

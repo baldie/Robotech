@@ -17,6 +17,8 @@
  *   (guide/search); the place on its rounds it has left the longest, a Flower of
  *   Life (#3228) mattering more than any other. It bends over one with its eyes on
  *   the plant, and leaves it be while another is seeing to it.
+ * - **How it looks into a house** (#3237, Experimental): by the cone of its searching
+ *   eye (./peek), and by nothing else while that is out.
  * - **What it can do.** Walk anywhere on the ground, round what stands there
  *   (./openGround), and swipe with a claw at what is in reach.
  *
@@ -38,6 +40,7 @@ import {
 	ALERT,
 	clearLine,
 	createAlert,
+	glimpse,
 	stepAlert,
 	type Alert,
 	type AlertTuning
@@ -47,6 +50,7 @@ import { searchGoal, stepSearch, type Search, type Searcher } from '../guide/sea
 import { INVID_SCOUT } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { World } from '../world/world';
+import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { closeness, feltFrom, type Pulse } from './feel';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
 
@@ -150,6 +154,8 @@ const ROUNDS = { metresASecond: 5, most: 1200, first: 240 } as const;
 const EYES: AlertTuning = { ...ALERT, ...INVID_SCOUT, lookMs: 0 };
 /** ...bent over a plant of its own (#3228). */
 const EYES_DOWN: AlertTuning = { ...EYES, cone: SCOUT.tend.cone, near: 0 };
+/** ...peeking in with its searching eye (#3237): only what is in the cone, and quick to know it. */
+const EYES_PEEK: AlertTuning = { ...EYES, cone: PEEK.half, near: 0, spotMs: PEEK.spotMs };
 
 /** Its claw going up, coming down, or on its way back. */
 export interface Claw {
@@ -182,6 +188,8 @@ export interface ScoutMind {
 	readonly tends?: true;
 	/** The engine it feels, or last felt (#2898); gone once it has given up looking. */
 	readonly felt?: Felt;
+	/** The house it is peeking into (#3237), its sight no more than its searching eye's cone. */
+	readonly peek?: number;
 }
 
 /** What it makes of an engine it has felt. */
@@ -227,6 +235,8 @@ export interface Place extends Spot {
 	readonly look: Spot;
 	/** It is the middle of a Flower of Life (#3228), this one of the town's: it stands short of it. */
 	readonly plant?: number;
+	/** It is a side of this building. */
+	readonly building?: number;
 }
 
 /** What it knows of its own plants (#3228), by their place among the town's. */
@@ -254,6 +264,8 @@ export interface ScoutWorld {
 	readonly places: ScoutPlaces;
 	/** Whether a spot is bare sand (#2906): it hurries over it on its rounds. Absent: nowhere is. */
 	readonly bare?: (p: Spot) => boolean;
+	/** The houses' insides, for its searching eye (#3237, Experimental). Absent: it looks in as it looks anywhere. */
+	readonly peek?: PeekInsides;
 }
 
 /** What a Scout did this step. */
@@ -309,8 +321,8 @@ export function scoutBodiesNear(
 	return (scouts ?? []).filter(near).map(scoutBody);
 }
 
-/** The middle of each side of `r`, `off` out from it, looking in. */
-const sidesOf = (r: Rect, off: number): Place[] => {
+/** The middle of each side of `r`, `off` out from it, looking in: its low x, its high x, its low z, its high z. */
+export const sidesOf = (r: Rect, off: number): Place[] => {
 	const x = (r.x0 + r.x1) / 2;
 	const z = (r.z0 + r.z1) / 2;
 	return [
@@ -321,7 +333,7 @@ const sidesOf = (r: Rect, off: number): Place[] => {
 	];
 };
 
-const PLACES = {
+export const PLACES = {
 	/** It looks at a wall from this far off it, m. */
 	off: 4,
 	/** Anything at least this wide either way can be hidden behind, m. */
@@ -338,7 +350,11 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 	// A place something stands on is no place.
 	const stands = (p: Place) => apart(ground.free(p), p) < 1e-6;
 	const big = (r: Standing) => Math.min(r.x1 - r.x0, r.z1 - r.z0) >= PLACES.wide;
-	const hiding = ground.standing.filter(big).flatMap((r) => sidesOf(r, PLACES.off).filter(stands));
+	const hiding = ground.standing.filter(big).flatMap((r) =>
+		sidesOf(r, PLACES.off)
+			.filter(stands)
+			.map((p) => (r.building === undefined ? p : { ...p, building: r.building }))
+	);
 
 	const { streets, buildings } = layout;
 	const main = streets.filter((s) => s.axis === 'x');
@@ -528,6 +544,43 @@ const plantBound = ({ alert, mind, position }: Pick<Scout, 'alert' | 'mind' | 'p
 	apart(alert.at, mind.felt.at) < 0.01 &&
 	apart(position, mind.felt.at) > AT_PLANT;
 
+/** Whether `p` is on building `id`'s own ground. */
+function inLot(w: ScoutWorld, id: number, { x, z }: Spot): boolean {
+	const { lot } = w.layout.buildings[id]!;
+	return x > lot.x0 && x < lot.x1 && z > lot.z0 && z < lot.z1;
+}
+
+/**
+ * What it sees of `q` with its searching eye out (#3237): in the house, only
+ * what the light is on; out of it, only what is in the cone in plain view.
+ */
+function peeked(w: ScoutWorld, l: PeekLight, q: ScoutQuarry): 'open' | 'glass' | null {
+	const parts = PEEK.body.map((up) => ({ ...q.position, y: q.position.y + up }));
+	if (parts.some((p) => peekLit(l, p))) return 'glass';
+	if (!parts.some((p) => inCone(l, p))) return null;
+	if (inLot(w, l.building, q.position)) return null;
+	// Through one house and out of the far side is further than this light goes.
+	return glimpse(w.sight, l.eye, upright(l.yaw), q, EYES_PEEK) === 'open' ? 'open' : null;
+}
+
+/**
+ * How a Scout with a searching eye (#3237) looks for `q`: by its `light` while
+ * that is out, and hunting without it, in the open only, never in at a window.
+ * Undefined, by its open eyes, as ever.
+ */
+function eyesOf(
+	s: Scout,
+	w: ScoutWorld,
+	light: PeekLight | null,
+	eye: Vec3,
+	q: ScoutQuarry | null
+): (() => 'open' | 'glass' | null) | undefined {
+	if (!w.peek || s.alert.state !== 'heard') return undefined;
+	if (!q) return () => null;
+	if (light) return () => peeked(w, light, q);
+	return () => (glimpse(w.sight, eye, upright(s.heading), q, EYES) === 'open' ? 'open' : null);
+}
+
 /** Nobody to see: out past the end of any look. */
 const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
 
@@ -548,7 +601,8 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * which buildings are down: it walks over those. `pulses` is all the
  * protoculture at work this step, whoever's: what is in its reach, it feels.
  * `taken` are the places the others are looking in (#2906): it looks elsewhere.
- * `plants` is what it knows of its own plants (#3228).
+ * `plants` is what it knows of its own plants (#3228). `peeked` are the houses
+ * others have a searching eye in (#3237): one light a house, so it keeps its own in.
  */
 export function stepScout(
 	was: Scout,
@@ -558,7 +612,8 @@ export function stepScout(
 	fallen?: (building: number) => boolean,
 	pulses: readonly Pulse[] = [],
 	taken: readonly number[] = [],
-	plants: Plants = NO_PLANTS
+	plants: Plants = NO_PLANTS,
+	peeked: readonly number[] = []
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was))
@@ -574,6 +629,7 @@ export function stepScout(
 	const pulse = feltFrom(eye, pulses);
 	const engine = pulse?.runs ? pulse : null;
 	// Raw protoculture (#2900) is what it is out here for: it has eyes for nobody but one right on top of it.
+	const light = peekLight(was, w);
 	const drawn = !!pulse?.loose && !!quarry && apart(here, quarry.position) > SCOUT.sure;
 	if (drawn) quarry = null;
 	const looked = stepAlert(
@@ -583,7 +639,9 @@ export function stepScout(
 		upright(was.heading),
 		{ ...(quarry ?? NOBODY), ...(pulse ? { noise: [pulse] } : {}) },
 		dtMs,
-		was.mind.tends ? EYES_DOWN : EYES
+		was.mind.tends ? EYES_DOWN : light ? EYES_PEEK : EYES,
+		null,
+		eyesOf(was, w, light, eye, quarry)
 	);
 	let { alert } = looked;
 	let mind: ScoutMind = {
@@ -646,6 +704,18 @@ export function stepScout(
 			// Bent over it, a shove from another in passing does not have it start again.
 			(plant !== undefined && apart(goal.at, here) < tend.off + (was.mind.tends ? 0.6 : 0.1)));
 	mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
+	// At the side of a house, still hunting, its searching eye comes out (#3237), and stays out while
+	// it stops on somebody it is not yet sure of.
+	const house = engine || alert.state !== 'heard' ? undefined : peekable(w, mind, fallen);
+	if (house === undefined || !(arrived || glimpsed)) mind = unpeeked(mind);
+	else if (
+		mind.peek === undefined &&
+		!peeked.includes(house) &&
+		arrived &&
+		!glimpsed &&
+		was.speed < PEEK.still
+	)
+		mind = { ...mind, peek: house, dwellMs: 0 };
 	const bare = plant !== undefined && plants.bare.includes(plant);
 	const dwells = plant === undefined ? SCOUT.dwellMs.rounds : bare ? tend.bareMs : tend.ms;
 
@@ -663,7 +733,7 @@ export function stepScout(
 			now: alert.state,
 			at: alert.at,
 			world: false,
-			there: arrived && mind.dwellMs >= SCOUT.dwellMs.search,
+			there: arrived && mind.dwellMs >= (mind.peek === undefined ? SCOUT.dwellMs.search : PEEK.ms),
 			next: () => {
 				picked = likeliest(w, mind.search!.from, here, mind, taken);
 				const p = picked === null ? null : w.places.hiding[picked]!;
@@ -675,7 +745,7 @@ export function stepScout(
 		if (search) {
 			const moved = picked !== mind.place;
 			mind = {
-				...mind,
+				...(moved ? unpeeked(mind) : mind),
 				search,
 				...(moved && picked !== null
 					? { place: picked, looked: [...mind.looked, picked], dwellMs: 0, thinkMs: 0 }
@@ -697,7 +767,7 @@ export function stepScout(
 			thinkMs: 0
 		};
 	}
-	if (alert.state !== was.alert.state) mind = { ...mind, dwellMs: 0, thinkMs: 0 };
+	if (alert.state !== was.alert.state) mind = { ...unpeeked(mind), dwellMs: 0, thinkMs: 0 };
 	goal = goalOf(mind);
 	const atPlant = plantOf(mind) !== undefined;
 	if (atPlant && !bare && mind.dwellMs > 0) mind = { ...mind, tends: true };
@@ -726,7 +796,12 @@ export function stepScout(
 		going && (near > SCOUT.claw.reach || way.length > 1)
 			? toward(here, to)
 			: goal.look && apart(goal.look, here) > 0.3
-				? toward(here, goal.look) + (has || mind.tends ? 0 : sweeping(mind.dwellMs))
+				? toward(here, goal.look) +
+					(has || mind.tends
+						? 0
+						: mind.peek === undefined
+							? sweeping(mind.dwellMs)
+							: peekSweep(mind.dwellMs))
 				: fled
 					? Math.atan2(fled.x, fled.z) + sweeping(mind.dwellMs)
 					: was.heading + (sweeping(mind.dwellMs) - sweeping(Math.max(0, mind.dwellMs - dtMs)));
@@ -876,6 +951,25 @@ function untending(mind: ScoutMind): ScoutMind {
 	return out;
 }
 
+/** `mind` with its searching eye put away (#3237). */
+function unpeeked(mind: ScoutMind): ScoutMind {
+	if (mind.peek === undefined) return mind;
+	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = { ...mind };
+	delete out.peek;
+	return out;
+}
+
+/** The house `mind`'s place on its search is a side of, if there is an inside to peek into still. */
+function peekable(
+	w: ScoutWorld,
+	{ place }: ScoutMind,
+	fallen?: (building: number) => boolean
+): number | undefined {
+	const id = w.peek && place !== null ? w.places.hiding[place]?.building : undefined;
+	if (id === undefined || fallen?.(id)) return undefined;
+	return w.peek!.inside(id).floors.length ? id : undefined;
+}
+
 /** `mind` with its search over, whatever it had looked in forgotten. */
 function unsearched(mind: ScoutMind): ScoutMind {
 	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = {
@@ -884,6 +978,7 @@ function unsearched(mind: ScoutMind): ScoutMind {
 		place: null
 	};
 	delete out.search;
+	delete out.peek;
 	return out;
 }
 
@@ -897,6 +992,20 @@ function unfelt(mind: ScoutMind): ScoutMind {
 /** How far off straight ahead it looks, `ms` into looking about. */
 const sweeping = (ms: number) =>
 	SCOUT.sweep.wide * Math.sin((ms / SCOUT.sweep.everyMs) * 2 * Math.PI);
+
+/** The searching eye `s` has out, and what it shines into (#3237); null while it has none. */
+export function peekLight(s: Scout, w: ScoutWorld): PeekLight | null {
+	const { peek: building } = s.mind;
+	if (building === undefined || !w.peek || !scoutUp(s)) return null;
+	const { x, y, z } = s.position;
+	return {
+		building,
+		inside: w.peek.inside(building),
+		eye: { x, y: y + SCOUT.eye, z },
+		yaw: s.heading,
+		blocked: (from, to) => !clearLine(w.sight, from, to)
+	};
+}
 
 /** Whether there is a Scout in the town: `?scout=off` for none. A `sim` switch: it changes who can hurt you. */
 export function pickScout(search: string): boolean {

@@ -2,7 +2,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../../src/core/loop.ts';
-import { judgeWorld, measureReplay, measureWorld, type WorldBudget } from './stepWorld.ts';
+import { CROWD } from '../../src/core/waves/crowd.ts';
+import {
+	judgeWorld,
+	measureReplay,
+	measureWaves,
+	measureWorld,
+	type WorldBudget
+} from './stepWorld.ts';
 
 const budget: WorldBudget = { msPerTick: { 1: 1, 8: 6 }, msReplay: 20, heapWorld: 1e7, note: '' };
 
@@ -39,5 +46,11 @@ describe("stepWorld's budget (#2429)", () => {
 		const stored = JSON.parse(readFileSync(file, 'utf8')) as WorldBudget;
 		expect(stored.msPerTick[1]).toBeGreaterThan(0);
 		expect(stored.msPerTick[8]).toBeGreaterThan(0);
+	});
+
+	it('measures a full crew in the third wave with every Intruder it lets in at once (#3291)', () => {
+		const { foes, ms } = measureWaves(8, 5);
+		expect(foes).toBe(CROWD.aliveMany);
+		expect(ms).toBeGreaterThan(0);
 	});
 });

@@ -641,18 +641,17 @@ describe('a shared world on the server (#2434)', () => {
 		expect((await list(server.port, '?shared=1')).map((w) => w.id)).toEqual(['shared-2']);
 	});
 
-	it('the Intruders come only to a page that asked for them: the others never see their worlds (#3030)', async () => {
+	it('a plain link joins the waves; `?mpcoop=off`, `?mpworld=off` and an older page never do (#3291)', async () => {
 		const built: boolean[] = [];
 		const worldRules = (_seed: number, waves: boolean) => {
 			built.push(waves);
 			return waves ? SMALL : OPEN_AIR;
 		};
 		const server = await serve({ worldRules });
-		/** What a page on `link` is offered, and what the welcome of the first says of it. */
-		const joins = async (link: string) => {
+		/** What a page asking for `kind` is offered, and what the welcome of the first says of it. */
+		const joins = async (kind: { shared: boolean; waves?: boolean }) => {
 			const listed = await fetchWorlds(`ws://127.0.0.1:${server.port}`, {
-				shared: pickMpWorld(link),
-				waves: pickMpCoop(link),
+				...kind,
 				fetchImpl: (url, init) => fetch(url, { ...init, headers: { origin: GAME } })
 			});
 			const ids = listed.ok ? listed.data.worlds.map((w) => w.id) : [];
@@ -662,19 +661,25 @@ describe('a shared world on the server (#2434)', () => {
 			const { shared, waves } = welcome?.kind === 'welcome' ? welcome : {};
 			return { ids, shared, waves };
 		};
-		const coop = await joins('?mpcoop=on');
+		const asks = (link: string) => ({ shared: pickMpWorld(link), waves: pickMpCoop(link) });
+		const coop = await joins(asks(''));
 		expect(coop).toMatchObject({ ids: [expect.any(String)], shared: true, waves: true });
-		// With one of them open and played in, a page without the switch is offered another world, without waves.
-		const plain = await joins('');
-		expect(plain.waves).toBeUndefined();
-		expect(plain).toMatchObject({ ids: [expect.any(String)], shared: true });
-		expect(plain.ids).not.toEqual(coop.ids);
+		// With that one open and played in, the kill switch reaches another world, without waves.
+		const quiet = await joins(asks('?mpcoop=off'));
+		expect(quiet).toMatchObject({ ids: [expect.any(String)], shared: true });
+		expect(quiet.waves).toBeUndefined();
+		expect(quiet.ids).not.toEqual(coop.ids);
+		// A page from before #3291, still open: it asks for shared worlds and says nothing of waves.
+		const older = await joins({ shared: true });
+		expect([older.ids, older.waves]).toEqual([quiet.ids, undefined]);
 		expect(built).toEqual([true, false]);
-		const relay = await joins('?mpworld=off&mpcoop=on');
-		expect([relay.shared, relay.waves]).toEqual([undefined, undefined]);
-		// Each still lists its own kind alone, and a friend with the switch finds the first.
-		expect((await joins('?mpcoop=on')).ids).toEqual(coop.ids);
-		expect((await joins('')).ids).toEqual(plain.ids);
+		for (const link of ['?mpworld=off', '?mpworld=off&mpcoop=on']) {
+			const relay = await joins(asks(link));
+			expect([relay.shared, relay.waves], link).toEqual([undefined, undefined]);
+		}
+		// Each still lists its own kind alone, and a friend with a plain link finds the first.
+		expect((await joins(asks(''))).ids).toEqual(coop.ids);
+		expect((await joins(asks('?mpcoop=off'))).ids).toEqual(quiet.ids);
 	});
 
 	it('the list says the wave a world is on (#3034)', async () => {
