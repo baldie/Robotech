@@ -31,6 +31,8 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/relief.ruin.sweep.test.ts': 84,
 	'src/core/net/predict.sweep.test.ts': 79,
 	'src/core/city/relief.sweep.test.ts': 71,
+	// One cloud-session run, not CI's median (#3324).
+	'src/core/drive/parkLawn.sweep.test.ts': 71,
 	'src/core/city/tunnel.sweep.test.ts': 68,
 	'src/core/city/spacyHangarFoot.sweep.test.ts': 65,
 	'src/core/city/stairwell.sweep.test.ts': 64,
