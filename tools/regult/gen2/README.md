@@ -1,9 +1,10 @@
 # Regult Gen 2: give up a lost search, or keep looking (#2133)
 
-Developer tools only. The shipping default is unchanged: Gen 2 runs only when a
-lab is handed a Gen 2 table (`Experiment.gen2`), which happens when an unlocked
-device picks **Options → Experimental → Regult AI → Gen 2** (#2100). Gen 1 (`src/core/guide/regultPolicy.json`, the
-60-step table) is the control and is unchanged.
+Developer tools. What ships (#3290) is **Patient Gen 2**, below: this table with
+its witnessed-building rows set by hand to 8 s, for every walking Regult. The
+plain Gen 2 table runs only for `?regultlab=gen2`. Gen 1
+(`src/core/guide/regultPolicy.json`, the 60-step table) is the control
+(`?regultlab=on`) and is unchanged.
 
 ## What it decides
 
@@ -100,8 +101,8 @@ leaves. A different answer needs a different reward, not more training.
 at the game's sprint, and 4, 2 and 4 with a pilot 1.5, 2 and 3 times faster. It
 walks off at once, and usually sees a pilot who does catch up.
 
-**The patient one (#2887).** David asked to try the 8 s row (#2789 D), so the menu
-has **Patient Gen 2** (`?regultlab=patient`): `patientGen2()` takes the shipped
+**The patient one (#2887).** David asked to try the 8 s row (#2789 D) and kept it
+for every Regult (#3290): `patientGen2()` takes the shipped
 table and changes only the witnessed-building rows, to search until 8 s and then
 leave. The 8 s is set by hand, not learned.
 

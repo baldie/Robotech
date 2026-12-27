@@ -60,7 +60,7 @@ export const LINK_SWITCHES = list(`
 	miaturn missiles mission motes mouseaim mousefire mouseturn mpchat mpchatdemo mpghosts mphost muffle
 	newsfx occlusion office overheat panes perf pickupword pilot pilotlean pilotshadow pitch pods
 	podstep podwalk precompile prefabdoors protoculture radarfoes radarloot radarmap radarzoom
-	radioshow raidflight raids rau raurig reach regultai repair repairhud repairkit repairpose retell
+	radioshow raidflight raids rau raurig reach regultai regultlab repair repairhud repairkit repairpose retell
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
 	shopmark shotbleed shotcam shotcarside shotcrush shotdrive shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
@@ -76,9 +76,9 @@ export const LINK_WORDS = list(`
 	a all always arrival b backtohull backtowall bay big black blown box breach building bunker bunkerstair
 	c cars carside ceiling chase checkpoint city classic clean close craft cut d dead deck deckin
 	depotair destroid doors drag dumbfire dying e endless evening false fighter fire flank flat foe
-	gen grid guardianstreet hangar high highway hit hold hullbulge hunt inside invert kanada keys
-	landing landingroof last lineup low lowrise near new ng no normal off old on open outside pad
-	pilot playing rack ram reach rigid roofline roofplant round scene sealed shed shotengai side
+	gen gen2 grid guardianstreet hangar high highway hit hold hullbulge hunt inside invert kanada keys
+	landing landingroof last lineup low lowrise near new ng no normal off old on open outside pad patient
+	pilot playing rack ram reach rigid roofline roofplant round rules scene sealed shed shotengai side
 	smooth soft song space stereo street strike tape tilt torn touch towers true ultra utility walk
 	whole window windowdoll windowdollfar windowdollfly won worn wound yes
 `);

@@ -1,11 +1,12 @@
 // The slower cases of mien.run.test.ts, moved out of the edit loop (#2713).
 import { describe, expect, it } from 'vitest';
 import { allFoes } from '../body/foes';
-import { play, on } from './mien.run.checks';
+import { play, rulesFor } from './mien.run.checks';
 
 describe('a squat on a run is one move (#1514)', () => {
 	it('a foe squatting at all, at any step of the run, neither moves nor turns that step', () => {
-		const run = play(on, 1200);
+		// On the plain rules (#3290): by Patient Gen 2 these three find the player before one squats.
+		const run = play(rulesFor('?cityseed=5&death=off&regultlab=off'), 1200);
 		let squats = 0;
 		for (let k = 0; k + 1 < run.length; k++) {
 			const now = allFoes(run[k]!);

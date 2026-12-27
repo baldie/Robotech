@@ -1,6 +1,6 @@
 # Regult choice experiment
 
-Developer tools for #2098–2100. The editor loads a compact policy on request. The encoder and training code stay outside the game. The goal is to test whether a small pretrained choice model can learn five tactical preferences. This experiment uses short authored observations with a single preferred answer. No game simulator or player data is involved.
+Developer tools for #2098–2100. The game ships a compact policy: every walking Regult plays by Patient Gen 2 (#3290). The encoder and training code stay outside the game. The goal is to test whether a small pretrained choice model can learn five tactical preferences. This experiment uses short authored observations with a single preferred answer. No game simulator or player data is involved.
 
 ## Reproduce
 
@@ -40,11 +40,19 @@ Whether the pod can finish its shot is the mover's job (`guide/footwork` `keepSh
 
 ## Play the experiment
 
-On an unlocked device, tap **Options → Experimental → Regult AI** to step through **Rules** (what ships), **Gen 1** (the 60-step table) **Gen 2** (Gen 1 plus the learned choice to give up a lost search, `gen2/README.md`) and **Patient Gen 2** (the same, but it searches a building for 8 s, set by hand, #2887), then reload to apply. A pick saved by the old on/off switch means Gen 1. The first eligible pod uses the table automatically. Press **I** to inspect it or switch for this session. Pick Rules and reload to disable persistently. A table that is missing or malformed leaves the rules in charge, and the panel says so.
+**Patient Gen 2** ships (#3290, David, 2026-12-26): every walking Regult in Macross City decides by it, in single player and in shared worlds. It is the 60-step table (Gen 1) plus the learned choice to give up a lost search (`gen2/README.md`), except that it searches a building it watched you enter for 8 s, set by hand (#2887). `guide/cityRoam` puts the table in the brain that the page and a server both build. Officers, bosses, siege walkers and the Male Power Armor stay on the plain rules.
 
-For a separate debug setup, open the city with `?biome=city&cityseed=5&intro=0&at=chase&shotfoes=1&shotpilot=-911.48:0:-245.74:90&death=off&aiedit=on`. Open the AI editor (I) and pick a generation under **Regult AI**, or put `&regultlab=on` (Gen 1) `&regultlab=gen2` or `&regultlab=patient` in the link, so the same city, pod and pilot spot can be replayed under each. Close the panel to watch. Reload restores the saved menu setting. The pod spots you at a shop door: hold W for about four seconds to walk in while it watches, and it searches the building. Under Gen 2 it gives up about 3 s later, under Patient Gen 2 about 8 s; under Rules and Gen 1 it walks round the building's viewpoints. The earlier `regultai=off` experiment is separate.
+`?regultlab=off` (or `rules`) is the kill switch: every Regult back on the plain rules. `on` (Gen 1), `gen2` and `patient` are debug words, for comparisons; they, or `?aiedit=on`, also mount the AI editor. Press **I** to inspect a pod or switch for this visit. A malformed table leaves the rules in charge. There is no menu entry any more, and a pick saved in the old one changes nothing.
 
-The first eligible walking tactical pod uses the experiment. Existing officer orders, retreats, song choreography, shooting, navigation and stuck recovery keep their priority. The panel shows the last evidence, elapsed search, familiarity, the allowed choices, the objective, the scores and whether the body did what was chosen. A proposal can lose to an immediate safety condition, and the panel names it. Without a grounded pod the panel waits.
+For a separate debug setup, open the city with `?biome=city&cityseed=5&intro=0&at=chase&shotfoes=1&shotpilot=-911.48:0:-245.74:90&death=off&aiedit=on`. Open the AI editor (I) and pick one under **Regult AI**, or put `&regultlab=on` (Gen 1) `&regultlab=gen2` or `&regultlab=patient` in the link, so the same city, pod and pilot spot can be replayed under each. Close the panel to watch. Reload goes back to the link's. The pod spots you at a shop door: hold W for about four seconds to walk in while it watches, and it searches the building. Under Gen 2 it gives up about 3 s later, under Patient Gen 2 about 8 s; under Rules and Gen 1 it walks round the building's viewpoints. The earlier `regultai=off` experiment is separate.
+
+Each Regult decides from its own record. Existing officer orders, retreats, a badly hurt pod's run (#2940), song choreography, shooting, navigation and stuck recovery keep their priority. The panel shows the last evidence, elapsed search, familiarity, the allowed choices, the objective, the scores and whether the body did what was chosen. A proposal can lose to an immediate safety condition, and the panel names it. Without a grounded pod the panel waits.
+
+## Several at once (#3290)
+
+`group/study.ts` plays a whole wave under Rules and Patient Gen 2 on matched seeds: whether you get away, whether pods bunch up or stand idle, and whether a wave still ends. `npx tsx tools/regult/group/study.ts --part hide --seeds 1-8` (also `wait` and `hunt`).
+
+## The table
 
 The training tool writes `policy.json`. The version used in play is `src/core/guide/regultPolicy.json`. Compare and test a new candidate before replacing it. Run `node --import tsx tools/regult/measure.mjs` for the isolated lookup benchmark.
 
