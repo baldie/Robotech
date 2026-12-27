@@ -1,5 +1,6 @@
 // The Invid Scout flies (#3301): slowly and briefly, onto a roof, over what is in its way, and down again.
 import { describe, expect, it } from 'vitest';
+import { box, localTop } from '../collision/proxy';
 import { clearLine } from '../guide/alert';
 import { STEP_MS } from '../loop';
 import { rotateVector, type Vec3 } from '../math';
@@ -11,6 +12,7 @@ import {
 	scoutAt,
 	scoutsApart,
 	scoutShapes,
+	scoutWorld,
 	stepScout,
 	type Scout,
 	type ScoutStep
@@ -113,7 +115,9 @@ function insideAny(s: Scout, solids: ReturnType<typeof solidsOf>): boolean {
 						);
 						if (
 							Math.abs(l.x) < b.half.x - 0.02 &&
-							Math.abs(l.y) < b.half.y - 0.02 &&
+							l.y > -b.half.y + 0.02 &&
+							// (Level on a slanted roof, an edge of it dips in a little.)
+							l.y < localTop(b, l.x, l.z) - (b.slope ? 0.3 : 0.02) &&
 							Math.abs(l.z) < b.half.z - 0.02
 						)
 							return true;
@@ -237,38 +241,30 @@ describe('when a Scout walks, and when it flies (#3301)', () => {
 		expect(steps.some((s) => s.scout.flight)).toBe(false);
 	});
 
-	it('goes over what is a long way round, where that is sooner', () => {
-		// Everywhere it might be sent, by the way it walks there.
-		let over = 0;
-		for (const seed of SEEDS) {
-			const town = townWith(seed);
-			const { hiding } = town.world.places;
-			const solids = solidsOf(town);
-			for (let i = 0; i < hiding.length && over < 3; i++)
-				for (let j = i + 1; j < hiding.length && over < 3; j++) {
-					const [a, b] = [hiding[i]!, hiding[j]!];
-					const straight = apart(a, b);
-					if (straight > 24) continue;
-					const way = town.ground.way(a, b);
-					const long = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : a), 0);
-					if (long < straight + 45) continue;
-					const at = { x: b.x, y: 0, z: b.z };
-					const scout = scoutAt(town.world, a, Math.atan2(b.x - a.x, b.z - a.z));
-					const heard: Scout = { ...scout, alert: { ...scout.alert, state: 'heard', at } };
-					const { steps } = hunt(
-						heard,
-						town.world,
-						25,
-						null,
-						(s) => apart(s.scout.position, b) < 2
-					);
-					if (!steps.some((s) => inAir(s.scout))) continue;
-					expect(apart(steps.at(-1)!.scout.position, b)).toBeLessThan(2);
-					expect(steps.some((s) => insideAny(s.scout, solids) && inAir(s.scout))).toBe(false);
-					over++;
-				}
-		}
-		expect(over).toBeGreaterThan(0);
+	it('goes over what is a long way round, where that is sooner, and round it where that is', () => {
+		const { sim } = townWith(5);
+		/** Alone on the sand with a wall `long` m long across its way, and somewhere to go beyond it. */
+		const beyond = (long: number) => {
+			const at = { x: 0, y: 0, z: 330 };
+			const wall = {
+				box: box({ x: 0, y: 1.5, z: 320 }, { x: long / 2, y: 1.8, z: 0.3 }),
+				layers: LAYER.STRUCTURE
+			};
+			const world = scoutWorld(sim.layout, { ...sim.world, boxes: [wall] }, sim.roam);
+			const scout = scoutAt(world, { x: 0, z: 310 }, 0);
+			const heard: Scout = { ...scout, alert: { ...scout.alert, state: 'heard', at } };
+			const { steps } = hunt(heard, world, 40, null, (s) => apart(s.scout.position, at) < 1.5);
+			expect(apart(steps.at(-1)!.scout.position, at)).toBeLessThan(1.5);
+			const over = steps.filter((s) => Math.abs(s.scout.position.z - 320) < 1.6);
+			return {
+				flew: steps.some((s) => inAir(s.scout)),
+				low: Math.min(...over.map((s) => s.scout.position.y))
+			};
+		};
+		const long = beyond(170);
+		expect(long.flew).toBe(true);
+		expect(long.low, 'over it, not through it').toBeGreaterThan(3.3);
+		expect(beyond(30).flew).toBe(false);
 	});
 
 	it('is the same flight every time', () => {
@@ -361,7 +357,8 @@ describe('a Scout in the air (#3301)', () => {
 			});
 			two = scoutsApart(now, town.world, STEP_MS);
 			const [a, b] = two as [Scout, Scout];
-			if (Math.abs(a.position.y - b.position.y) < 1.5)
+			// (On the ground they were always slow to give way.)
+			if ((inAir(a) || inAir(b)) && Math.abs(a.position.y - b.position.y) < 1.5)
 				least = Math.min(least, apart(a.position, b.position));
 			if (inAir(a) && inAir(b)) both++;
 		}

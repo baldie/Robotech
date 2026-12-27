@@ -1,5 +1,6 @@
 // A wave on Earth (#2906), through `stepRun`: chased in, lost or beaten, a lull, then more.
 import { describe, expect, it } from 'vitest';
+import { Panes } from '../city/glass';
 import { citySim } from '../city/simCity';
 import { TIERS } from '../combat/damage';
 import { cityRulesData } from '../net';
@@ -256,20 +257,21 @@ describe('an end to every wave (#2906)', () => {
 		expect(strays({ ...one, waves: { ...one.waves!, phaseMs: 0 } }, rules)).toEqual([]);
 	});
 
-	it('can be won with an empty tank and no mines: the hand blaster, from a roof it cannot climb', () => {
+	// (From a roof, until it could fly up there: #3301.)
+	it('can be won with an empty tank and no mines: the hand blaster, from inside a house it cannot get into', () => {
 		const run = hidden(begin());
-		// A flat roof, near its edge.
-		const house = sim.layout.buildings.find(
-			(b) => b.archetype === 'block' && !b.parapet && b.parts[0]!.y1 <= 8
-		)!;
-		const { lot, parts } = house;
-		const roof = { x: lot.x0 + 0.4, y: parts[0]!.y1, z: (lot.z0 + lot.z1) / 2 };
-		const below = { x: lot.x0 - 9, z: roof.z };
+		// Well inside a ground-floor window with no glass in it, looking out.
+		const gone = new Set(sim.brokenPanes.map((p) => p.id));
+		const pane = sim.layout.buildings
+			.flatMap((_, id) => new Panes(sim.layout).ofBuilding(id))
+			.find((p) => p.y < 3 && gone.has(p.id))!;
+		const [ox, oz] = pane.out;
+		const off = (d: number) => ({ x: pane.x + ox * d, z: pane.z + oz * d });
 		let now: Run = {
-			...placePilot(run, rules, roof, -Math.PI / 2),
+			...placePilot(run, rules, { ...off(-2.5), y: 0.1 }, Math.atan2(ox, oz)),
 			tank: { ...run.tank!, level: 0 },
 			waves: { ...run.waves!, index: 1 },
-			scouts: [scoutAt(world, below, Math.PI / 2)]
+			scouts: [scoutAt(world, off(9), Math.atan2(-ox, -oz))]
 		};
 		let t = 0;
 		for (; t < 60 * 260 && now.waves!.phase === 'fighting' && !now.death.mia; t++) {

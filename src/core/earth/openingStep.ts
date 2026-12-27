@@ -54,10 +54,11 @@ const LASTS: Readonly<Record<Exclude<OpeningPhase, 'yard' | 'ride'>, number>> = 
 /** The Invid where the opening has them now; at a `cut` they were there a step ago too. */
 function placed(was: readonly Scout[], o: Opening, cut = false): Scout[] {
 	return posesAt(o).map((p, k): Scout => {
-		const s = was[k]!;
+		const { flight: _, ...s } = was[k]!;
 		const position = { x: p.x, y: p.y, z: p.z };
 		return {
 			...s,
+			...(p.flight ? { flight: p.flight } : {}),
 			position,
 			heading: p.heading,
 			before: cut ? { position, heading: p.heading } : { position: s.position, heading: s.heading },

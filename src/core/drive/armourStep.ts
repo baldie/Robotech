@@ -2,7 +2,7 @@
  * The Cyclone's armour (#2915) in `stepRun`: the change, its walk, its guns and
  * the blows it takes. The rules are ./armour's; the order is `stepRun`'s own.
  */
-import { scoutBodiesNear, scoutBody, scoutUp } from '../earth/scout';
+import { scoutBodiesNear, scoutBody, scoutTargets, scoutUp } from '../earth/scout';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
 import {
@@ -240,7 +240,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 		cue
 	} = kit.code.stepBlaster(d.armour.gun, fire, ready, STEP_MS, guns);
 	const missiles = copyMissiles(d.armour.missiles);
-	const scouts = (run.scouts ?? []).filter(scoutUp);
+	const targets = scoutTargets((run.scouts ?? []).filter(scoutUp));
 	const shot =
 		fires || (ready && (launch || missiles.queued > 0))
 			? kit.code.traceBlaster(
@@ -249,7 +249,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 					carsWorld(kit.world, rules.drive!.cars, run.cars, d.id),
 					rules.windows ?? null,
 					run.broken?.length ? new Set(run.broken) : null,
-					scouts.map(scoutBody),
+					targets.boxes,
 					1,
 					guns,
 					kit.world.doorways?.(pilot.position.x, pilot.position.z)
@@ -272,7 +272,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 		t.missiles as unknown as MissileTuning
 	);
 	let next: Run = { ...run, drive: { ...d, armour: { ...d.armour, gun, missiles } } };
-	const struck = fires && shot?.body !== undefined ? scouts[shot.body] : undefined;
+	const struck = fires && shot?.body !== undefined ? targets.whose[shot.body] : undefined;
 	if (struck) {
 		const victim = { kind: 'scout' as const, id: struck.id };
 		next = applyHit(next, { victim, damage: t.gun.damage, shooter: pilot.position }, rules).run;

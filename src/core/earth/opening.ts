@@ -27,7 +27,7 @@ import type { Placement } from '../city/dressing';
 import type { Carried } from '../continue/continue';
 import { clamp, type Vec3 } from '../math';
 import { YARD_MOUTH, type Spot } from './passage';
-import type { Flight } from './scoutFly';
+import { FLY, type Flight } from './scoutFly';
 
 export type OpeningPhase = 'land' | 'yard' | 'start' | 'turn' | 'ride';
 
@@ -186,8 +186,8 @@ const OTHERS: readonly { readonly loop: Round; readonly from: number; readonly l
 const LANDS = round(NEAR, 1);
 /** Toward the sun, by the metre up (render/city/townLight): it comes down the light, so its shadow comes over the yard. */
 export const DOWN_SUN = { x: -2.014, z: 2.578 } as const;
-/** Down at so many ms, from so high (m), its shadow from here. */
-const LANDING = { downMs: 2100, up: 22, shade: yardAt(24, 17) } as const;
+/** Down at so many ms, from so high (m), its shadow from here; its legs come under it from so high (m, #3301). */
+const LANDING = { downMs: 2100, up: 22, shade: yardAt(24, 17), feet: 4 } as const;
 /** Which way it faces from then on: over the crates, a little past, back onto them, and off along its round. Ms and radians. */
 const LOOKS: readonly (readonly [number, number])[] = [
 	[2500, 2.95],
@@ -209,10 +209,24 @@ function looksAt(ms: number): number {
 	return from + (to - from) * ease((ms - a) / (b - a));
 }
 
+/** Its flight on the way down (#3301): on its ball, its feet under it for the last of it, and the ball out once they are down. */
+function landingFlight(ms: number, up: number): Flight | null {
+	const past = ms - LANDING.downMs;
+	if (past >= FLY.outMs) return null;
+	return {
+		phase: past < 0 ? 'air' : 'out',
+		ms: past < 0 ? ms : past,
+		to: { x: LANDS.x, z: LANDS.z },
+		vy: 0,
+		legs: ease(clamp(up / LANDING.feet, 0, 1))
+	};
+}
+
 function landing(ms: number): Pose {
 	const k = clamp(ms / LANDING.downMs, 0, 1);
 	const up = LANDING.up * (1 - k) ** 1.6;
 	const { shade } = LANDING;
+	const flight = landingFlight(ms, up);
 	return {
 		x: shade.x + (LANDS.x - shade.x) * k + DOWN_SUN.x * up,
 		y: up,
@@ -220,7 +234,8 @@ function landing(ms: number): Pose {
 		heading: looksAt(ms),
 		speed: 0,
 		walked: 0,
-		sees: ms >= STARES[0] && ms < STARES[1]
+		sees: ms >= STARES[0] && ms < STARES[1],
+		...(flight ? { flight } : {})
 	};
 }
 
