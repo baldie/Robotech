@@ -875,11 +875,11 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **Playable:** the waves come for everyone. Eight players, three waves and the boss, co-op.
 
-**Switch:** `mpcoop`, "Multiplayer: co-op waves".
+**Switch:** none any more. David kept the co-op waves on 2026-12-26, in chat with Tower ([#3291](https://github.com/baldie/Robotech/issues/3291)): they are what everyone joins from the title. `?mpcoop=off` is the kill switch, back to the quiet shared worlds, which a page from before this also still gets.
 
 **In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody, and no wave cut scenes (#1599); no Restart pass (#1597); teammates on the radar as white rings with a colour dot, tags white with a colour dot (#1552, #1592); positional sound for others; wave budget scaled by players for the three waves.
 
-*Slice 1 done* (#3030): with `mpcoop` on, the title lists shared worlds of their own kind (`/worlds?shared=1&waves=1`), which the server steps with single player's three waves in them. Everybody comes in by the doors; no cut scenes, and the third wave's fall leaves the world running with no Victory until slice 5 (#3034) goes on from it. Between two snapshots a page moves each foe on as it was going (`core/net/mp/foeGlide`).
+*Slice 1 done* (#3030): the title lists shared worlds of their own kind (`/worlds?shared=1&waves=1`), which the server steps with single player's three waves in them. Everybody comes in by the doors; no cut scenes, and the third wave's fall leaves the world running with no Victory until slice 5 (#3034) goes on from it. Between two snapshots a page moves each foe on as it was going (`core/net/mp/foeGlide`).
 
 *Done in slice 2* (#3031): the foes choose among every player (`core/foes/targets`, 7.5), and their fire hurts whoever it reaches.
 
