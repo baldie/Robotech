@@ -47,6 +47,7 @@ import { searchGoal, stepSearch, type Search, type Searcher } from '../guide/sea
 import { INVID_SCOUT } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { World } from '../world/world';
+import type { PeekInsides, PeekLight } from './peek';
 import { closeness, feltFrom, type Pulse } from './feel';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
 
@@ -182,6 +183,8 @@ export interface ScoutMind {
 	readonly tends?: true;
 	/** The engine it feels, or last felt (#2898); gone once it has given up looking. */
 	readonly felt?: Felt;
+	/** The house it is peeking into (#3237), its sight no more than its searching eye's cone. */
+	readonly peek?: number;
 }
 
 /** What it makes of an engine it has felt. */
@@ -227,6 +230,8 @@ export interface Place extends Spot {
 	readonly look: Spot;
 	/** It is the middle of a Flower of Life (#3228), this one of the town's: it stands short of it. */
 	readonly plant?: number;
+	/** It is a side of this building. */
+	readonly building?: number;
 }
 
 /** What it knows of its own plants (#3228), by their place among the town's. */
@@ -254,6 +259,8 @@ export interface ScoutWorld {
 	readonly places: ScoutPlaces;
 	/** Whether a spot is bare sand (#2906): it hurries over it on its rounds. Absent: nowhere is. */
 	readonly bare?: (p: Spot) => boolean;
+	/** The houses' insides, for its searching eye (#3237, Experimental). Absent: it looks in as it looks anywhere. */
+	readonly peek?: PeekInsides;
 }
 
 /** What a Scout did this step. */
@@ -897,6 +904,11 @@ function unfelt(mind: ScoutMind): ScoutMind {
 /** How far off straight ahead it looks, `ms` into looking about. */
 const sweeping = (ms: number) =>
 	SCOUT.sweep.wide * Math.sin((ms / SCOUT.sweep.everyMs) * 2 * Math.PI);
+
+/** The searching eye `s` has out, and what it shines into (#3237); null while it has none. */
+export function peekLight(_s: Scout, _w: ScoutWorld): PeekLight | null {
+	return null;
+}
 
 /** Whether there is a Scout in the town: `?scout=off` for none. A `sim` switch: it changes who can hurt you. */
 export function pickScout(search: string): boolean {
