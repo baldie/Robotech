@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
 import { DRIVE, forwardSpeed, type Drive } from '../drive';
-import { ARMOUR, inArmour, standsArmoured } from '../drive/armour';
+import { ARMOUR, createArmour, inArmour, standsArmoured } from '../drive/armour';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
@@ -16,12 +16,13 @@ import { FEEL } from './feel';
 import { scoutAt } from './scout';
 import { townOf } from './scout.checks';
 
-const SEARCH = '?biome=earth&cityseed=5';
+// The main street open from end to end: no barricade (#3270), so no saddle gun (saddleGun.test).
+const SEARCH = '?biome=earth&cityseed=5&saddlegun=off';
 const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false });
 const rules = buildCityRules(data, code, {
 	sim: citySim(SEARCH, 5, { lowPower: false, graze: data.graze })
 });
-const { world } = townOf(5);
+const { world } = townOf(5, '&saddlegun=off');
 const STILL = hands();
 const change = hands({ transform: () => true });
 const stick = (forward: number, right = 0, more: Partial<RunInput> = {}) =>
@@ -161,6 +162,71 @@ describe('on its feet (#2915)', () => {
 		const foot = { ...run.foot!, position: { x: at.x, y: 0, z: at.z } };
 		const met = after({ ...run, drive: at, foot }, 240, stick(1));
 		expect(met.drive!.z).toBeLessThan(center.z - half.z);
+	});
+});
+
+describe('in the air (#3267)', () => {
+	/** Half way through the change. */
+	const half = () => ({ ...createArmour(), k: 0.5 });
+	/** `run` thrown up off a slope, `vy` m/s. */
+	const thrown = (run: Run, y: number, vy: number, more: Partial<Drive> = {}): Run => ({
+		...run,
+		drive: { ...run.drive!, y, vy, air: true, ...more }
+	});
+
+	it('its change does not touch the hop: the same arc folding, unfolding or neither', () => {
+		const ride = after(riding(10, Math.PI / 2, -120), 1, STILL);
+		const arc = (press: RunInput) =>
+			play(thrown(ride, 0.3, 4), 20, press).map((s) => [s.run.drive!.x, s.run.drive!.y]);
+		const plain = arc(STILL);
+		expect(Math.max(...plain.map(([, y]) => y!))).toBeGreaterThan(0.6);
+		expect(arc(change)).toEqual(plain);
+		const folding = { ...half(), up: false };
+		const back = play(thrown(ride, 0.3, 4, { armour: folding }), 20, STILL);
+		expect(back.map((s) => [s.run.drive!.x, s.run.drive!.y])).toEqual(plain);
+	});
+
+	it('up on its feet before it is down, it keeps rising and falls on them', () => {
+		const ride = riding(4);
+		const a = { ...half(), k: 0.999, up: true };
+		const steps = play(thrown(ride, 0.3, 4, { armour: a }), 60, STILL);
+		expect(standsArmoured(steps[0]!.run.drive)).toBe(true);
+		const ys = steps.map((s) => s.run.drive!.y);
+		expect(Math.max(...ys)).toBeGreaterThan(0.6);
+		for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i]! - ys[i - 1]!)).toBeLessThan(0.2);
+		expect(steps.at(-1)!.run.drive!.y).toBeCloseTo(0, 2);
+		expect(steps.at(-1)!.run.drive!.air, 'stood on the ground').toBeUndefined();
+	});
+
+	it('up on its feet on the way down, it falls on, neither held up nor set down at once', () => {
+		const ride = riding(4);
+		const a = { ...half(), k: 0.999, up: true };
+		for (const y of [0.35, 2.5]) {
+			const steps = play(thrown(ride, y, -0.5, { armour: a }), 60, STILL);
+			const first = steps[0]!.run.drive!;
+			expect(standsArmoured(first)).toBe(true);
+			expect(y - first.y, `from ${y} m`).toBeGreaterThan(0.005);
+			expect(y - first.y, `from ${y} m`).toBeLessThan(0.03);
+			expect(first.vx).toBeGreaterThan(3);
+			expect(steps.at(-1)!.run.drive!.y).toBeCloseTo(0, 2);
+		}
+	});
+
+	it('folding as it falls off something, its wheels do nothing until they are down', () => {
+		const up = armoured();
+		const high = {
+			...up,
+			drive: { ...up.drive!, y: 3, vy: -1 },
+			foot: { ...up.foot!, grounded: false, vy: -1, position: { ...up.foot!.position, y: 3 } }
+		};
+		const falling = after(high, 1, STILL);
+		expect(falling.drive!.air).toBe(true);
+		const steps = play(after(falling, 1, change), 40, stick(1, 1));
+		const down = steps.findIndex((s) => !s.run.drive!.air);
+		expect(down).toBeGreaterThan(5);
+		expect(steps[down]!.run.drive!.y).toBeCloseTo(0, 2);
+		for (const s of steps.slice(0, down))
+			expect(Math.hypot(s.run.drive!.vx, s.run.drive!.vz)).toBeLessThan(1e-6);
 	});
 });
 

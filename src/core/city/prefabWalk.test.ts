@@ -227,7 +227,9 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 			d = stepDrive(d, car, { ...STILL, forward: 1 }, foot, STEP_MS, DRIVE, fence).drive;
 		}
 		expect(Math.hypot(d.x - to.x, d.z - to.z), `garage at ${b.prefab!.x}`).toBeLessThan(1.5);
-		expect(d.y).toBeCloseTo(seat + DECK2, 1);
+		// On the deck, or just over it: floored, it comes off the ramp's top in a low hop (#3267).
+		expect(d.y).toBeGreaterThan(seat + DECK2 - 0.05);
+		expect(d.y).toBeLessThan(seat + DECK2 + (d.air ? 0.4 : 0.05));
 		expect(d.health).toBe(DRIVE.classes.car.health);
 	});
 });

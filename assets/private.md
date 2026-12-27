@@ -221,6 +221,21 @@ To make the GLB again:
 3. `npx tsx tools/assets/bake-one-model.ts armoured-rider`, then
    `npm run assets:verify`.
 
+## Rook's Cyclone armour (#3249)
+
+**CC-BY-NC-SA-4.0** (DREAMTOYS, Cults; credited in `CREDITS.md`), on the same
+terms as the other rider's above, and kept the same way: only the slimmed-down
+`assets/source/rook-cyclone/rook.glb` is committed.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `rook-cyclone` | `assets/private/rook_cyclone/raw/` | `Rook.stl` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again, as the other rider's with
+`tools/assets/blender/rook_cyclone.py` and `rook.glb` (about three minutes;
+`draft` a little over one), then
+`npx tsx tools/assets/bake-one-model.ts rook-cyclone`.
+
 ## The Gallant H-90 (#3245)
 
 **CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The

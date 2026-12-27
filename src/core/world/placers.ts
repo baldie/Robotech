@@ -918,6 +918,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	// The Earth town's streets (#2893): the city's own placements, most taken away and the rest tipped
 	// over; a light lying down is held clear of everything else there.
 	'earth/crates.ts#leftCrates': 'earth/crates.test.ts',
+	// The barricades (#3270): clear of all that stands, each with a way round.
+	'earth/debris.ts#leftBarricades': 'earth/debris.test.ts',
 	'earth/leftStreets.ts#leftCar': 'earth/leftStreets.test.ts',
 	'earth/leftStreets.ts#leftStreets': 'earth/leftStreets.test.ts',
 	// The town's cells (#2897): against the houses and in the yards, clear of all that stands there.

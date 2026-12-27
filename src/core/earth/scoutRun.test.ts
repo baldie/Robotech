@@ -11,8 +11,11 @@ import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep
 import { SCOUT, scoutAt, type Scout } from './scout';
 import { apart, dataOf, townOf } from './scout.checks';
 
-const { sim, world } = townOf(5);
-const rulesFor = (more = ''): RunRules => buildCityRules(dataOf(5, more), code, { sim });
+// The main street open from end to end: no barricade (#3270) to run into.
+const OPEN = '&saddlegun=off';
+const { sim, world } = townOf(5, OPEN);
+const rulesFor = (more = ''): RunRules =>
+	buildCityRules(dataOf(5, `${OPEN}${more}`), code, { sim });
 const rules = rulesFor();
 const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
 const STAND = hands();

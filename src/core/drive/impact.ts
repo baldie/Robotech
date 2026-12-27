@@ -46,7 +46,8 @@ export function driveProps(
 ): ReadonlyMap<Box, StreetProp> {
 	const out = new Map<Box, StreetProp>();
 	for (const [b, p] of boxes) {
-		if (!ramBreaks(p.item) || out.has(b)) continue;
+		// A barricade (#3270) is a wall to it.
+		if (!ramBreaks(p.item) || p.barricade || out.has(b)) continue;
 		out.set(b, { id: out.size, item: p.item, x: p.x, y: p.y, z: p.z });
 	}
 	return out;

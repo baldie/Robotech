@@ -262,6 +262,95 @@ def capped(v, f, sink=(0, 0, 0), deep=None):
 	return v, f
 
 
+# ---- a figure in one skin, the same on both sides ----
+def spread(names, a, b):
+	"""Every face's name, once each pair (a, b) share the lower of theirs."""
+	while True:
+		low = np.minimum(names[a], names[b])
+		fresh = names.copy()
+		np.minimum.at(fresh, a, low)
+		np.minimum.at(fresh, b, low)
+		fresh = fresh[fresh]
+		if (fresh == names).all():
+			return np.unique(names, return_inverse=True)[1]
+		names = fresh
+
+
+def plates(v, f, crease=10, least=.0004):
+	"""
+	Which plate each triangle is of, the biggest first: what is reached without crossing a
+	crease sharper than `crease` degrees. Crumbs under `least` go to the plate they share most edge with.
+	"""
+	e, pair, bend = bends(v, f)
+	_, area = flat(v, f)
+	long = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
+	soft = pair[bend > -crease]
+	of = spread(np.arange(len(f)), soft[:, 0], soft[:, 1])
+	while True:
+		size = np.bincount(of, area)
+		a, b = of[pair[:, 0]], of[pair[:, 1]]
+		between = np.concatenate([np.stack([a, b], 1), np.stack([b, a], 1)])
+		edge = np.concatenate([long, long])
+		small = (between[:, 0] != between[:, 1]) & (size[between[:, 0]] < least)
+		if not small.any():
+			break
+		key, which = np.unique(between[small], axis=0, return_inverse=True)
+		shared = np.bincount(which.ravel(), edge[small])
+		order = np.lexsort((shared, key[:, 0]))
+		last = np.append(key[order][1:, 0] != key[order][:-1, 0], True)
+		crumb, into = key[order][last].T
+		ok = (size[into] > size[crumb]) | ((size[into] == size[crumb]) & (into < crumb))
+		if not ok.any():
+			break
+		goes = np.arange(len(size))
+		goes[crumb[ok]] = into[ok]
+		while (goes[goes] != goes).any():
+			goes = goes[goes]
+		of = np.unique(goes[of], return_inverse=True)[1]
+	return of
+
+
+def mirrored(v, f):
+	return v * [-1, 1, 1], f[:, ::-1]
+
+
+def both(v, f):
+	"""A half and its mirror, joined down the middle."""
+	w, g = mirrored(v, f)
+	corner, index = np.unique(np.round(np.concatenate([v, w]), 6) + 0., axis=0, return_inverse=True)
+	return tidy(corner, index.reshape(-1)[np.concatenate([f, g + len(v)])])
+
+
+def half(v, f):
+	"""The left half of a piece, cut on the middle and open there."""
+	v, f, left = sliced(v, f, (0, 0, 0), (1, 0, 0))
+	return tidy(v, f[left])
+
+
+def ring_off(q, middle, axle):
+	"""How far each point is along a ring's axle, how far from it, and which way."""
+	off = q - middle
+	along = off @ axle
+	rim = off - np.outer(along, axle)
+	return along, np.linalg.norm(rim, axis=1), rim
+
+
+def ring_fit(p, middle, axle):
+	"""The ring (a tyre) nearest points `p`: [its middle, its axle, how wide, how thick], and how far out each point is."""
+	guess = np.array([*middle, *axle, 0, 0], 'd')
+
+	def miss(g):
+		along, far, _ = ring_off(p, g[:3], unit(g[3:6]))
+		return np.hypot(along, far - g[6]) - g[7]
+	_, far, _ = ring_off(p, middle, axle)
+	guess[6], guess[7] = (far.max() + far.min()) / 2, (far.max() - far.min()) / 2
+	for _ in range(30):
+		base = miss(guess)
+		slope = np.stack([(miss(guess + d) - base) / 1e-4 for d in np.eye(8) * 1e-4], 1)
+		guess = guess - np.linalg.lstsq(slope, base, rcond=None)[0]
+	return guess, abs(miss(guess))
+
+
 # ---- normals ----
 def corner_normals(v, f, angle=38):
 	me = mesh_of(v, f)
@@ -360,6 +449,54 @@ def ridges(v, f, least=30):
 		tree.insert(p, i)
 	tree.balance()
 	return tree
+
+
+def skylight(solid, v, f, rays, reach, every):
+	"""How open each corner of a piece is to the sky (`clear`), asked at one corner in `every`: light changes slowly."""
+	normals = corner_normals(v, f, 180)
+	vertex = np.zeros_like(v)
+	np.add.at(vertex, f.ravel(), normals.reshape(-1, 3))
+	vertex /= np.maximum(np.linalg.norm(vertex, axis=1, keepdims=True), 1e-9)
+	some = np.arange(0, len(v), every)
+	seen, spots = clear(solid, v[some], vertex[some], rays, reach), KDTree(len(some))
+	for i, s in enumerate(some):
+		spots.insert(v[s], i)
+	spots.balance()
+	return np.array([np.mean([seen[i] for _, i, _ in spots.find_n(p, 5) if vertex[some[i]] @ n > .3] or [.5]) for p, n in zip(v, vertex)])
+
+
+def seam_tree(v, f, of, crease=38):
+	"""Points along every line where one plate (`of`, each triangle's) meets another, or folds sharply."""
+	e, pair, bend = bends(v, f)
+	seam = e[(of[pair[:, 0]] != of[pair[:, 1]]) | (bend < -crease)]
+	points = np.concatenate([v[seam[:, 0]], v[seam].mean(1)])
+	tree = KDTree(len(points))
+	for i, p in enumerate(points):
+		tree.insert(p, i)
+	tree.balance()
+	return tree
+
+
+def plate_under(whole, of, v, f):
+	"""The plate each face of a piece came from, on the left half `whole`; -1 for a lid, which has none."""
+	plate = np.full(len(f), -1)
+	for i, p in enumerate(v[f].mean(1)):
+		co, _, j, d = whole.find_nearest(Vector((abs(p[0]), p[1], p[2])))
+		if d < .08:
+			plate[i] = of[j]
+	return plate
+
+
+def inked(c, points, ridge, seams, open_sky, ink):
+	"""Paint `c` (sRGB 0 to 255) worn pale along ridges, inked along seams (a left half's) and darker where little sky is seen: 0 to 1."""
+	near = np.array([ridge.find(p)[2] for p in points])
+	wear = np.clip(1.1 - near / .28, 0, 1)[:, None]
+	dark = c.sum(1) < 230
+	c = c + (np.minimum(255, c * 1.22 + 22) - c) * wear * np.where(dark, .3, .75)[:, None]
+	line = np.array([seams.find(Vector((abs(p[0]), p[1], p[2])))[2] for p in points])
+	drawn = np.clip(1.5 - line / .16, 0, 1)[:, None]
+	c = c + (np.array(ink) - c) * drawn * .85
+	return c / 255 * (.52 + .48 * np.clip(open_sky / .6, 0, 1) ** .8)[:, None]
 
 
 def unwrapped(pieces, size, margin=3):

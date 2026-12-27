@@ -52,6 +52,8 @@ export const INVID_SHOCK_TROOPER_MODEL = 'invid-shock-trooper';
 export const INVID_ENFORCER_MODEL = 'invid-enforcer';
 /** The rider in Cyclone armour who isn't you (#3248), skinned: render/city/armouredRiderModel. */
 export const ARMOURED_RIDER_MODEL = 'armoured-rider';
+/** Rook's Cyclone armour (#3249), skinned: render/city/rookModel. */
+export const ROOK_CYCLONE_MODEL = 'rook-cyclone';
 /** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
 export const GALLANT_MODEL = 'gallant';
 /** The protoculture canister (#3244), loaded by render/city/canisterModel on Earth only. */

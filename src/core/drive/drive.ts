@@ -32,7 +32,10 @@ import {
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
+import type { Blaster } from '../onfoot/blaster';
+import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
 import type { Armour, ArmourTuning } from './armour';
+import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { fireOf, type CarFire } from './fuse';
 
@@ -83,6 +86,8 @@ export interface CarHandling {
 	readonly turnLoss?: number;
 	/** It folds round its rider and fights (#2915, ./armour). Absent: it never does. */
 	readonly armour?: ArmourTuning;
+	/** It clears barricades from the saddle (#3270, ./saddleGun). Absent: it has no gun. */
+	readonly saddle?: SaddleTuning;
 }
 
 /**
@@ -134,6 +139,8 @@ export interface DriveTuning {
 	readonly impacts: CarImpacts;
 	/** Flooring it on the sprint input (#1393). */
 	readonly boost: CarBoost;
+	/** A car climbing a slope leaves the ground where the slope ends, if its speed carries it (#3267, `?carair=off`). */
+	readonly air: boolean;
 }
 
 /**
@@ -213,7 +220,8 @@ export const DRIVE: DriveTuning = {
 		// #1510's starting guesses (taste:pacing, not yet seen by David): a tenth at the small car's top.
 		body: { from: 8, at: 20, share: 0.1 }
 	},
-	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 }
+	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 },
+	air: true
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -345,6 +353,8 @@ export const WHEEL_DROP = 0.6;
 export const TILT_MAX = 0.35;
 /** How fast the tilt eases to the ground (#2331), per second: a kerb's step settles in a few frames. */
 export const TILT_RATE = 14;
+/** The same in the air (#3267), per second: a short hop brings the nose most of the way down to level. */
+export const AIR_TILT_RATE = 5;
 
 /**
  * The ground's tilt under a car's four wheels (#2331), un-eased: each wheel's
@@ -396,10 +406,11 @@ export function tiltStep(
 	want: CarTilt,
 	rise: number | null,
 	dt: number,
-	run = 0
+	run = 0,
+	rate = TILT_RATE
 ): CarTilt {
 	const from = was ?? LEVEL;
-	const ease = 1 - Math.exp(-TILT_RATE * dt);
+	const ease = 1 - Math.exp(-rate * dt);
 	const settle = (v: number) => (Math.abs(v) < 1e-5 ? 0 : v);
 	const pitch = from.pitch + (want.pitch - from.pitch) * ease;
 	const lift = rise === null ? from.lift : from.lift - rise - Math.tan(pitch) * run;
@@ -449,8 +460,12 @@ export interface Drive extends MovedCar {
 	 * and the engine's loop climbs into the red by it (core/audio/drive).
 	 */
 	readonly boost: number;
+	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
+	readonly air?: true;
 	/** The Cyclone folded round its rider, or on the way (#2915, ./armour). Absent: never yet this ride. */
 	readonly armour?: Armour;
+	/** The saddle gun's heat (#3270, ./saddleGun). Absent until its first press this ride. */
+	readonly saddle?: Blaster;
 }
 
 /** The share of its steering a car loses at its top speed (`CarHandling.turnLoss`). */
@@ -503,6 +518,7 @@ export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
 	const next: { -readonly [K in keyof Drive]: Drive[K] } = { ...d };
 	delete next.drivenBy;
 	delete next.tilt;
+	delete next.air;
 	delete next.burning;
 	delete next.blown;
 	const perS = 1000 / dtMs;
@@ -1117,13 +1133,16 @@ function stepOnce(
 	const dt = dtMs / 1000;
 	const k = t.classes[d.cls];
 	const off = !engineOn(d);
+	// In the air (#3267) the wheels touch nothing: no pull, no brake, no steering, no grip, till it lands.
+	const air = !!d.air;
 	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
 	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
-	const throttle = off && !braking ? 0 : clamp(intent.forward, -1, 1);
+	const pedal = off && !braking ? 0 : clamp(intent.forward, -1, 1);
+	const throttle = air ? 0 : pedal;
 	const want = off && !d.dry ? 0 : clamp(intent.right, -1, 1);
 	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
 	// Flooring it (#1393): the sprint input held, the throttle forward, the engine running.
-	const boost = boostStep(d.boost, intent.sprint && throttle > 0.05, dt, t);
+	const boost = boostStep(d.boost, intent.sprint && pedal > 0.05, dt, t);
 	// The roof car (#1857) runs faster than its class: its top, boosted or not, by its scale.
 	const { top, accel } = boosted({ ...k, top: k.top * (car.topScale ?? 1) }, boost, t);
 	const sin = Math.sin(d.heading),
@@ -1141,13 +1160,14 @@ function stepOnce(
 		else if (vf > k.reverse * throttle)
 			vf = Math.max(k.reverse * throttle, vf + k.accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
-	} else vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
+	} else if (!air) vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
 	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
 	const brake =
 		(throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5) ? Math.abs(rolled) : 0;
 	// Kicking the boost in (#1393) revs it too: the same roar, the foot to the floor.
 	const rev =
-		(throttle > 0.05 && rolled < PULL_AWAY && vf >= PULL_AWAY) || (boost > 0 && !(d.boost > 0));
+		(throttle > 0.05 && rolled < PULL_AWAY && vf >= PULL_AWAY) ||
+		(boost > 0 && !(d.boost > 0) && !air);
 	// The engine pulling (#1334): the throttle gaining speed the way it points, not
 	// braking, and not holding a speed it has reached (CRUISE under it is holding).
 	const gas =
@@ -1156,24 +1176,25 @@ function stepOnce(
 			? Math.abs(throttle)
 			: 0;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
-	vr *= Math.exp(-k.grip * dt);
+	if (!air) vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
 	const lost = (k.turnLoss ?? TURN_LOSS) * clamp(Math.abs(vf) / k.top, 0, 1);
 	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - lost);
-	const yawRate = steer * k.turn * roll * Math.sign(vf);
+	const yawRate = air ? 0 : steer * k.turn * roll * Math.sign(vf);
 	let heading = d.heading + yawRate * dt;
 	// The springs (#1342): read from the turn and the throttle, never the walls' shove.
 	const lean = dt > 0 ? leanStep(d, vf * yawRate, (vf - rolled) / dt, k, dt) : d;
 	// The velocity in the old frame: next step reads it against the turned nose, which is the slide.
-	let vx = sin * vf + cos * vr;
-	let vz = cos * vf - sin * vr;
+	let vx = air ? d.vx : sin * vf + cos * vr;
+	let vz = air ? d.vz : cos * vf - sin * vr;
 	let x = d.x + vx * dt;
 	let z = d.z + vz * dt;
 	// Walls, posts, parked cars: whatever stands taller than a kerb, the body pushed out of it.
 	const radius = car.hw;
 	const circles = bodyCircles(x, z, heading, car.hw, car.hd);
 	// The street's light props (#1343): run into fast enough, broken and driven through.
-	const near = world.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1);
+	const reach = Math.max(car.hd + 2, SLOPE_REACH);
+	const near = world.near(x, z, reach, d.y - SLOPE_DROP, d.y + car.h + 1);
 	const smashed: CarSmash[] = [];
 	const boxes = street.props
 		? near.filter((b) => {
@@ -1313,7 +1334,26 @@ function stepOnce(
 	const ground = floorBelow(walls, x, d.y + t.kerb, z);
 	let y = d.y;
 	let vy = d.vy;
-	if (Number.isFinite(ground) && ground >= y - 0.05) {
+	const held = Number.isFinite(ground) && ground >= y - 0.05;
+	// A slope behind it throws it up where it ends (#3267), if its speed carries it clear of the ground.
+	const thrown =
+		t.air && !air && vy === 0
+			? takeOff({ x, y: held ? ground : y, z }, vx, vz, ground, walls, t.kerb, t.gravity)
+			: null;
+	let flying = air;
+	if (thrown) {
+		({ y, vy } = thrown);
+		flying = true;
+	} else if (air) {
+		// Its own arc, whole: the step's half of gravity counted, so it rises as high as its speed says.
+		y += vy * dt - (t.gravity * dt * dt) / 2;
+		vy -= t.gravity * dt;
+		if (Number.isFinite(ground) && y <= ground) {
+			y = ground;
+			vy = 0;
+			flying = false;
+		}
+	} else if (held) {
 		y = ground;
 		vy = 0;
 	} else {
@@ -1323,21 +1363,28 @@ function stepOnce(
 			y = ground;
 			vy = 0;
 		}
+		// Off a ledge, the drop more than a kerb at once: in the air till it lands.
+		else if (t.air && d.vy === 0 && y - ground > t.kerb) flying = true;
 	}
 	// Its body to the ground under its four wheels (#2331): up the kerb nose first, along a slope.
-	const under = groundTilt(
-		(wx, wy, wz) => floorBelow(walls, wx, wy, wz),
-		{ x, y, z, heading },
-		// Two wheels in line (#2894) stand on no slope across them.
-		k.bike ? { hw: 0, hd: car.hd } : car,
-		t.kerb
-	);
+	// In the air (#3267) it turns level as it goes, to come down on its wheels.
+	const under = flying
+		? LEVEL
+		: groundTilt(
+				(wx, wy, wz) => floorBelow(walls, wx, wy, wz),
+				{ x, y, z, heading },
+				// Two wheels in line (#2894) stand on no slope across them.
+				k.bike ? { hw: 0, hd: car.hd } : car,
+				t.kerb
+			);
 	// Its middle off the ground for a stair or a kerb, its wheels are not (#2676).
 	const ridden = Number.isFinite(ground) && y - ground <= t.kerb;
 	const run = (x - d.x) * Math.sin(heading) + (z - d.z) * Math.cos(heading);
-	const tilt = tiltStep(d.tilt, under, ridden ? y - d.y : null, dt, run);
+	const tilt = flying
+		? tiltStep(d.tilt, under, null, dt, 0, AIR_TILT_RATE)
+		: tiltStep(d.tilt, under, ridden ? y - d.y : null, dt, run);
 	const died = !d.dead && health <= 0;
-	const drive: Drive = {
+	const drive: { -readonly [K in keyof Drive]: Drive[K] } = {
 		...d,
 		x,
 		y,
@@ -1355,10 +1402,12 @@ function stepOnce(
 		health: Math.max(0, health),
 		dead: d.dead || died
 	};
+	if (flying) drive.air = true;
+	else delete drive.air;
 	return {
 		drive,
 		event: {
-			slide: Math.abs(vr),
+			slide: air ? 0 : Math.abs(vr),
 			...(bump ? { bump } : {}),
 			...(died ? { died: true } : {}),
 			...(brake ? { brake } : {}),
