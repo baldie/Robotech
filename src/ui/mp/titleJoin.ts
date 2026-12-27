@@ -50,7 +50,7 @@ export interface TitleJoinOptions {
 	readonly initialWorld?: string | null;
 	/** Lists the shared worlds (#2434) in place of the relay's (`?mpworld=off`). */
 	readonly shared?: boolean;
-	/** Of those, the ones the waves come in (`?mpcoop=on`, #3030). */
+	/** Of those, the ones the waves come in (#3030), not the quiet ones (`?mpcoop=off`). */
 	readonly waves?: boolean;
 }
 

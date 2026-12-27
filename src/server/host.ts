@@ -8,8 +8,9 @@
  * in place of relaying, and what the title lists (#3023). They are listed apart
  * (`GET /worlds?shared=1`): a page from before that, or one on `?mpworld=off`,
  * asks for the plain list and never sees one. Those the waves come in (#3030)
- * are listed apart again (`?shared=1&waves=1`), for a page on `?mpcoop=on`, so
- * no other page is ever offered one. Each is built when somebody first joins it: a city takes a few seconds, and every room
+ * are listed apart again (`?shared=1&waves=1`) and are what a plain link asks
+ * for since #3291: a page from before that, or one on `?mpcoop=off`, asks
+ * without `waves` and is never offered one. Each is built when somebody first joins it: a city takes a few seconds, and every room
  * waits for it, so only a join costs it.
  *
  * At the door: an `Origin` check on upgrade, a per-address cap counted on the

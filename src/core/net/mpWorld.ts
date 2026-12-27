@@ -11,10 +11,12 @@ export function pickMpWorld(search: string): boolean {
 }
 
 /**
- * `sim`: `?mpcoop=on` (Options > Experimental, #3030) lists the shared worlds
- * the waves come in, in place of the quiet ones. Nothing without the shared world.
+ * `sim`: `?mpcoop=off` lists the quiet shared worlds, that no Intruder comes in.
+ * Without it the title lists the ones the waves come in, for everybody in them
+ * (#3030, multiplayer spec phase 5; standard since #3291, kept by David).
+ * Nothing without the shared world: `?mpworld=off` never gets one with waves.
  */
 export function pickMpCoop(search: string): boolean {
 	const said = new URLSearchParams(search).get('mpcoop')?.trim().toLowerCase();
-	return said === 'on' && pickMpWorld(search);
+	return said !== 'off' && pickMpWorld(search);
 }
