@@ -1,0 +1,12 @@
+Model Information:
+* title:	Protoculture battery
+* source:	Cults (https://cults3d.com); the maker's page is not known
+* author:	BrunoJavierLorenzaLE3
+
+Model License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+This is a modified version (#3244): turned from a 3D-printing file of a four-canister
+pack into a game model, one canister cut out of the pack, its hidden sides rebuilt
+and closed all the way round, slimmed down, and painted, by tools/assets/canister.ts.

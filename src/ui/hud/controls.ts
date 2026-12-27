@@ -53,7 +53,7 @@ export function controlsHint(
 	guardian = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
 	fighterKeys = true,
-	/** Steering by tilt, a finger's slide rolls (#2845, Options > Experimental). */
+	/** Steering by tilt, a finger's slide rolls (#2845). */
 	slideRoll = false
 ): string {
 	const stand = (key: string) => (guardian ? ` · hold ${key} Battloid` : '');

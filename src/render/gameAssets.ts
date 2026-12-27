@@ -60,6 +60,8 @@ export const RAND_CYCLONE_MODEL = 'rand-cyclone';
 export const ALPHA_FIGHTER_MODEL = 'alpha-fighter';
 /** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
 export const GALLANT_MODEL = 'gallant';
+/** The protoculture canister (#3244), loaded by render/city/canisterModel on Earth only. */
+export const CANISTER_MODEL = 'canister';
 /** Lunk's truck, the shop (#3151), loaded by render/city/truckModel on Earth only. */
 export const LUNK_TRUCK_MODEL = 'lunk-truck';
 /** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */
