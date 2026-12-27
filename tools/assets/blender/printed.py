@@ -277,9 +277,26 @@ def weights(p, a, b, c):
 	return w / max(1e-12, w.sum())
 
 
-def smooth_from(v, f, fine_v, fine_f):
-	"""Each corner's normal off the full piece, on the side its own face looks: slimming leaves no facets."""
-	source = corner_normals(fine_v, fine_f)
+def settled(v, f, angle=14, rounds=12):
+	"""Corner normals (as `corner_normals`) with a bumpy skin's small unevenness evened out, up to its edges."""
+	n, area = flat(v, f)
+	_, pair, bend = bends(v, f)
+	a, b = pair[abs(bend) < angle].T
+	own = n * area[:, None]
+	for _ in range(rounds):
+		total = own.copy()
+		np.add.at(total, a, own[b])
+		np.add.at(total, b, own[a])
+		own = total / np.maximum(np.linalg.norm(total, axis=1), 1e-12)[:, None] * area[:, None]
+	return np.repeat((own / np.maximum(area, 1e-12)[:, None])[:, None], 3, 1)
+
+
+def smooth_from(v, f, fine_v, fine_f, source=None):
+	"""
+	Each corner's normal off the full piece, on the side its own face looks: slimming leaves no
+	facets. `source`: the full piece's own corner normals, if not as they come.
+	"""
+	source = corner_normals(fine_v, fine_f) if source is None else source
 	tree = BVHTree.FromPolygons(fine_v.tolist(), fine_f.tolist(), all_triangles=True)
 	own, (faces, _) = corner_normals(v, f), flat(v, f)
 	for i, tri in enumerate(f):
