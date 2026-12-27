@@ -5,6 +5,7 @@ import type { Vec3 } from '../math';
 import { PEEK, peekFan, peekLit, peekRay, pickSearchEye } from './peek';
 import {
 	EAST_SIDE,
+	eastSide,
 	eyeOf,
 	floorSpots,
 	HOUSE,
@@ -23,6 +24,7 @@ import { apart, at, hunt } from './scout.checks';
 const EAST = Math.PI / 2;
 const inside = world.peek!.inside(HOUSE);
 const spots = floorSpots(inside);
+const { wall, windowAt, besideWindow } = eastSide(inside);
 /** Every third of them, for what plays a whole peek at each. */
 const some = spots.filter((_, k) => k % 3 === 0);
 /** Whether `s`'s light is on a pilot stood at `p` now. */
@@ -30,7 +32,7 @@ const litBody = (s: Scout, p: Vec3) => {
 	const l = peekLight(s, world);
 	return !!l && PEEK.body.some((up) => peekLit(l, { ...p, y: p.y + up }));
 };
-/** The first moment of a peek at house 8's east side: its eye still, its cone out. */
+/** The first moment of a peek at HOUSE's east side: its eye still, its cone out. */
 const opened = (house = HOUSE, side = EAST_SIDE) =>
 	peekOn(peeker(house, side), 1, null, { until: (s) => s.scout.mind.peek !== undefined }).at(-1)!
 		.scout;
@@ -139,7 +141,7 @@ describe('what it sees by it (#3237)', () => {
 		// Walking up from 12 m off, a pilot stood in plain view behind a window all the way.
 		const there = peeker();
 		const s = { ...there, position: { ...there.position, x: there.position.x + 12 } };
-		const p = at(there.position.x - 4.8, 44.7, 0.3);
+		const p = at(wall.a[0] - 0.75, windowAt(there.position.z), 0.3);
 		const steps = peekOn(s, 8, p, { until: (x) => x.raised === 'spotted' });
 		const first = steps.findIndex((x) => x.scout.alert.sees);
 		expect(steps[first - 1]?.scout.mind.peek).toBe(HOUSE);
@@ -154,7 +156,10 @@ describe('what it sees by it (#3237)', () => {
 	});
 
 	it('stops on you, and goes on sweeping if you slip out before it has you', () => {
-		const s = opened();
+		// As soon in its sweep as there is a spot to be caught at.
+		const { scout: s } = peekOn(opened(), 2, null).find(({ scout }) =>
+			spots.some((q) => litBody(scout, q))
+		)!;
 		const p = spots.find((q) => litBody(s, q))!;
 		expect(p, 'a spot in the light as it opens').toBeDefined();
 		const seen = peekOn(s, 0.15, p).at(-1)!.scout;
@@ -165,11 +170,11 @@ describe('what it sees by it (#3237)', () => {
 	});
 
 	it('finds one stood at a window, and passes over one pressed to the wall beside it', () => {
-		const wall = inside.floors[0]!.perimeter.find((w) => w.out[0] === 1)!;
 		const caught = (z: number) =>
 			peekOn(opened(), 8, at(wall.a[0] - 0.75, z, 0.3)).some((x) => x.raised === 'spotted');
-		// A window from z 43.9 to 45.6, then wall to 48.4.
-		expect([caught(44.7), caught(47)]).toEqual([true, false]);
+		// The window nearest its eye, and the middle of the wall between that and the next.
+		const pane = windowAt(peeker().position.z);
+		expect([caught(pane), caught(besideWindow(pane))]).toEqual([true, false]);
 	});
 });
 

@@ -4,7 +4,7 @@ import { checkFolds, checkLeaves, checkNoWayOff, checkRoofs, topsOf } from './ar
 
 describe('up onto every roof there is (#3299)', () => {
 	const seen = new Set<string>();
-	for (const seed of [1, 2, 3, 7, 11, 19])
+	for (const seed of [1, 2, 3, 5, 7, 11])
 		it(`seed ${seed}`, () => {
 			for (const kind of checkRoofs(seed).keys()) seen.add(kind);
 		}, 180_000);

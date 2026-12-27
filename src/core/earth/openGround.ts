@@ -219,7 +219,8 @@ export function openGround(
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
 	const plans = new Set<WorldBox['plan']>();
-	// A pre-built home (#2912) is many boxes, its porch and its roof's slants among them: one thing to go round.
+	// A pre-built home (#2912) is many boxes: its walls and its garage are one thing to go round. Its porch's
+	// deck is a step up, and it takes no notice of a post.
 	const homes = new Map<number, Standing>();
 	for (const { box, layers, building, plan, placement } of boxes) {
 		if (!(layers & STANDS)) continue;
@@ -236,7 +237,10 @@ export function openGround(
 			...(building !== undefined ? { building } : {}),
 			...(plan ? { plan } : {})
 		};
-		if (building !== undefined && layout.buildings[building]?.prefab) {
+		const wall = Math.min(r.x, r.z) > 0.5 && top > OPEN_GROUND.climb && c.y - r.y <= 1;
+		const home = building !== undefined && !!layout.buildings[building]?.prefab;
+		if (home && !wall && top > OPEN_GROUND.climb) continue;
+		if (home && wall) {
 			const had = homes.get(building) ?? it;
 			homes.set(building, {
 				building,

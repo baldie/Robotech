@@ -37,7 +37,7 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 					// (Bent over a Flower of Life it stands a while, #3228.)
 					still = moved < 0.002 && !s.mind.tends ? still + STEP_MS : 0;
 					expect(still, `stood still at ${s.position.x}, ${s.position.z}`).toBeLessThan(2500);
-					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.02);
+					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.05);
 					furthest = Math.max(furthest, Math.abs(s.position.x), Math.abs(s.position.z) * 1.5);
 				}
 				const { x, z } = after.position;

@@ -1,5 +1,6 @@
 // The Invid Scout flies (#3301): slowly and briefly, onto a roof, over what is in its way, and down again.
 import { describe, expect, it } from 'vitest';
+import { isPanel } from '../city/breakables';
 import { box, localTop } from '../collision/proxy';
 import { clearLine } from '../guide/alert';
 import { STEP_MS } from '../loop';
@@ -36,12 +37,23 @@ function onRoof({ sim, sky }: Town, id: number, off = 3): Vec3[] {
 	const { lot } = sim.layout.buildings[id]!;
 	const [x, z] = [(lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2];
 	const roof = sky.roof(id);
-	return [
+	const sides = [
 		{ x: lot.x0 + off, z },
 		{ x: lot.x1 - off, z },
 		{ x, z: lot.z0 + off },
 		{ x, z: lot.z1 - off }
-	].map((p) => ({ ...p, y: roof?.height(p.x, p.z) ?? sim.layout.buildings[id]!.parts[0]!.y1 }));
+	];
+	const { prefab, parts } = sim.layout.buildings[id]!;
+	if (!prefab) return sides.map((p) => ({ ...p, y: roof?.surface(p.x, p.z) ?? parts[0]!.y1 }));
+	// A pre-built home's (#2912) is not its whole lot: where a slant of it is under them.
+	const slants = parts.filter((b) => b.slope);
+	return !roof
+		? []
+		: sides
+				.filter((p) =>
+					slants.some((b) => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1)
+				)
+				.map((p) => ({ ...p, y: roof.surface(p.x, p.z) }));
 }
 /** A Scout on open ground about `off` from `p`, looking at it with nothing between; null where there is no such spot. */
 function watching({ world, ground }: Town, p: Vec3, off = 26): Scout | null {
@@ -93,7 +105,11 @@ const solidsOf = ({ sim }: Town) =>
 	sim.world.boxes.filter(
 		(e) =>
 			e.layers & (LAYER.BUILDING | LAYER.STRUCTURE | LAYER.POST) &&
-			Math.max(e.box.half.x, e.box.half.z) < 200
+			Math.max(e.box.half.x, e.box.half.z) < 200 &&
+			// (A fence it goes through, #2912.)
+			!sim.layout.yards?.some(
+				(p) => isPanel(p.item) && apart(p, e.box.center) < 0.5 && e.building === undefined
+			)
 	);
 /** Whether any of `s` is inside anything that stands, by points all over its shapes. */
 function insideAny(s: Scout, solids: ReturnType<typeof solidsOf>): boolean {
@@ -115,8 +131,8 @@ function insideAny(s: Scout, solids: ReturnType<typeof solidsOf>): boolean {
 						if (
 							Math.abs(l.x) < b.half.x - 0.02 &&
 							l.y > -b.half.y + 0.02 &&
-							// (Level on a slanted roof, an edge of it dips in a little.)
-							l.y < localTop(b, l.x, l.z) - (b.slope ? 0.3 : 0.02) &&
+							// (Level on a slanted roof, an edge of it dips in a little: more on a home's steep one, #2912.)
+							l.y < localTop(b, l.x, l.z) - (b.slope ? (b.slope.drop > 2 ? 0.65 : 0.3) : 0.02) &&
 							Math.abs(l.z) < b.half.z - 0.02
 						)
 							return true;

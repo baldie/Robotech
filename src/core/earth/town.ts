@@ -313,6 +313,7 @@ export function townLayout(
 	// Last of all (#2902), off everything else in it, then the trucks (#2903) off those, and the flowers (#3227) off both.
 	const garages = layGarages(town);
 	const trucks = layTrucks({ ...town, garages });
+	const grown = layFlowers({ ...town, seed, garages, trucks });
 	const layout: CityLayout = {
 		seed,
 		streets,
@@ -322,7 +323,7 @@ export function townLayout(
 		land,
 		garages,
 		trucks,
-		...(flowers ? { flowers: layFlowers({ ...town, seed, garages, trucks }) } : {}),
+		...(flowers ? { flowers: grown } : {}),
 		...(barricades ? { barricades: true as const } : {}),
 		mesa: layMesa(!!yard, yard === 'opening'),
 		bridges: [],
@@ -334,8 +335,8 @@ export function townLayout(
 		awnings: [],
 		locale: EARTH_TOWN
 	};
-	// The yards (#2912) off all of that.
-	return { ...layout, yards: layYards(layout, plots) };
+	// The yards (#2912) off all of that, and off the flowers' ground whether they grow or not.
+	return { ...layout, yards: layYards({ ...layout, flowers: grown }, plots) };
 }
 
 /** The Cyclone from where the pilot starts (m): this far ahead, and this far to their right (#2894). */

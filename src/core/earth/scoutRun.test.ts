@@ -10,8 +10,10 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { homesOf } from './homes.checks';
 import { SCOUT, scoutAt, type Scout } from './scout';
 import { apart, dataOf, townOf } from './scout.checks';
+import { skyOf } from './scoutFly';
 
 // The main street open from end to end: no barricade (#3270) to run into.
 const OPEN = '&saddlegun=off';
@@ -147,15 +149,22 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 	// #3301: the roof is no safe place from one that has seen you there.
 	it('gets a pilot up on a roof, in a run', () => {
 		// At the edge of a low roof on the main street, one across the street looking up at them.
+		const sky = skyOf(sim.layout, sim.world);
 		const [{ up, from }] = sim.layout.buildings
-			.filter(
-				(b) =>
-					!b.prefab && b.parts[0]!.y1 < 5 && Math.min(Math.abs(b.lot.z0), Math.abs(b.lot.z1)) < 11
+			.map(({ lot, parts, prefab }, id) => ({ lot, id, low: !prefab && parts[0]!.y1 < 5 }))
+			.concat(
+				homesOf(sim.layout.buildings)
+					.filter(({ id }) => id.startsWith('mobile'))
+					.map(({ b, building }) => ({ lot: b.lot, id: building, low: true }))
 			)
-			.flatMap(({ lot, parts }) => {
+			.filter(({ lot, low }) => low && Math.min(Math.abs(lot.z0), Math.abs(lot.z1)) < 25)
+			.flatMap(({ lot, id }) => {
 				const side = lot.z0 > 0 ? 1 : -1;
 				const x = (lot.x0 + lot.x1) / 2;
-				const up = { x, y: parts[0]!.y1, z: (side > 0 ? lot.z0 : lot.z1) + side * 1.5 };
+				const z = (side > 0 ? lot.z0 : lot.z1) + side * 3;
+				const roof = sky.roof(id);
+				if (!roof || roof.surface(x, z) < 3) return [];
+				const up = { x, y: roof.surface(x, z), z };
 				const from = { x: x - 12, y: 0, z: 0 };
 				const eye = { ...from, y: SCOUT.eye };
 				return clearLine(world.sight, eye, { ...up, y: up.y + 1.4 }) ? [{ up, from }] : [];

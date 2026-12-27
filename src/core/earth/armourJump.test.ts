@@ -44,16 +44,27 @@ const jumped = (run: Run) => {
 	return [first, ...play(rules, first.run, 200, STILL)];
 };
 const houses = layoutOf(SEED).buildings;
-/** Stood on a roof of so many storeys, a little off its middle. */
-function onRoof(storeys: number, kind?: string): { run: Run; b: (typeof houses)[number] } {
-	const b = houses.find(
-		(h) =>
-			storeysOf(h) === storeys && (!kind || roofKind(h) === kind) && besides(SEED, h).length > 0
-	)!;
-	const p = besides(SEED, b)[0]!;
+/** Towns with, among them, a roof of every kind on the houses round the middle (#2912), and a water tank. */
+const TOWNS = [SEED, 6, 10];
+/** Stood on a roof of so many storeys, a little off its middle, in the first of the towns to have one. */
+function onRoof(storeys: number, kind?: string) {
+	const [found] = TOWNS.flatMap((seed) =>
+		layoutOf(seed)
+			.buildings.filter(
+				(h) =>
+					!h.prefab &&
+					storeysOf(h) === storeys &&
+					(!kind || roofKind(h) === kind) &&
+					besides(seed, h).length > 0
+			)
+			.map((b) => ({ seed, b }))
+	);
+	const { seed, b } = found!;
+	const p = besides(seed, b)[0]!;
+	const rules = rulesOf(seed);
 	const run = jumpAhead(rules, armoured(rules, p.x, p.z, p.heading), b).at(-1)!.run;
 	expect(over(b, run.drive!)).toBe(true);
-	return { run, b };
+	return { run, b, seed, rules };
 }
 
 describe('how high (#3299)', () => {
@@ -174,8 +185,8 @@ describe('one push, and no flight (#3299)', () => {
 
 describe('up on a roof (#3299)', () => {
 	it('stands, walks and fights there', () => {
-		const { run, b } = onRoof(2);
-		checkStands(SEED, run, 'landed');
+		const { run, b, seed, rules } = onRoof(2);
+		checkStands(seed, run, 'landed');
 		const mid = { x: (b.lot.x0 + b.lot.x1) / 2, z: (b.lot.z0 + b.lot.z1) / 2 };
 		const yaw = Math.atan2(mid.x - run.drive!.x, mid.z - run.drive!.z);
 		const steps = play(rules, { ...run, foot: { ...run.foot!, yaw } }, 30, go({ forward: 1 }));
@@ -183,7 +194,7 @@ describe('up on a roof (#3299)', () => {
 		const end = steps.at(-1)!.run;
 		expect(over(b, end.drive!)).toBe(true);
 		expect(Math.hypot(end.drive!.x - run.drive!.x, end.drive!.z - run.drive!.z)).toBeGreaterThan(2);
-		checkStands(SEED, end, 'walked');
+		checkStands(seed, end, 'walked');
 		expect(stepRun(end, hands({ fire: () => true }), rules).armour?.shot).toBeDefined();
 		expect(stepRun(end, hands({ missile: () => true }), rules).armour?.salvo).toBe(true);
 	});
@@ -193,7 +204,7 @@ describe('up on a roof (#3299)', () => {
 			['slanted', false],
 			['flat', true]
 		] as const) {
-			const { run, b } = onRoof(3, kind);
+			const { run, b, rules } = onRoof(3, kind);
 			const before = run.drive!.health;
 			const off = [stepRun(run, go({ forward: 1, sprint: true, jump }), rules)];
 			off.push(...play(rules, off[0]!.run, 260, go({ forward: 1, sprint: true })));
@@ -206,7 +217,7 @@ describe('up on a roof (#3299)', () => {
 	});
 
 	it('nobody gets off it up there, where they could never get back to it', () => {
-		const { run } = onRoof(2);
+		const { run, rules } = onRoof(2);
 		const bike = play(rules, stepRun(run, CHANGE, rules).run, 90, STILL).at(-1)!.run;
 		expect(inArmour(bike.drive)).toBe(false);
 		expect(bike.drive!.y).toBeGreaterThan(4);
@@ -218,7 +229,7 @@ describe('up on a roof (#3299)', () => {
 	});
 
 	it('run dry there, on its feet or its wheels, it still gets down, and only then folds', () => {
-		const { run, b } = onRoof(2);
+		const { run, b, rules } = onRoof(2);
 		const bike = play(rules, stepRun(run, CHANGE, rules).run, 90, STILL).at(-1)!.run;
 		for (const up of [run, bike]) {
 			const dry = {
@@ -267,27 +278,29 @@ describe('what stops it (#3299)', () => {
 	});
 
 	it('keeps its feet on no tree, lamp post or water tank, where no Invid could reach it', () => {
-		const { props } = layoutOf(SEED);
-		const tops = ['tree', 'lamp', 'tank'].map((kind) => props.find((p) => p.kind === kind)!);
-		for (const p of tops) {
+		for (const kind of ['tree', 'lamp', 'tank']) {
+			const seed = TOWNS.find((n) => layoutOf(n).props.some((p) => p.kind === kind))!;
+			const p = layoutOf(seed).props.find((q) => q.kind === kind)!;
+			const rules = rulesOf(seed);
 			const { near } = rules.foot!.world;
 			const y = floorBelow(near(p.x, p.z, 1, p.y, p.y + 12), p.x, p.y + 12, p.z);
 			expect(y, p.kind).toBeGreaterThan(p.y + 2.6);
 			const steps = play(rules, armoured(rules, p.x, p.z, 0, y), 150, STILL);
 			expect(steps.at(-1)!.run.drive!.y, p.kind).toBeLessThan(p.y + 2);
-			checkStands(SEED, steps.at(-1)!.run, p.kind);
+			checkStands(seed, steps.at(-1)!.run, p.kind);
 		}
 	});
 
 	it('stays on none of them on its feet or its wheels, whichever way it faces (#3387)', () => {
-		const tops = topsOf(SEED);
 		for (const kind of ['tree', 'lamp', 'tank']) {
-			const some = tops.filter(({ p }) => p.kind === kind);
-			expect(some.length, kind).toBeGreaterThan(0);
+			const of = (seed: number) => topsOf(seed).filter(({ p }) => p.kind === kind);
+			const seed = TOWNS.find((n) => of(n).length)!;
+			expect(seed, kind).toBeDefined();
+			const some = of(seed);
 			// The highest and the lowest of them: a full-grown tree, and a sapling.
 			some.sort((a, b) => b.y - b.p.y - (a.y - a.p.y));
-			checkLeaves(SEED, some[0]!);
-			checkLeaves(SEED, some.at(-1)!);
+			checkLeaves(seed, some[0]!);
+			checkLeaves(seed, some.at(-1)!);
 		}
 	}, 60_000);
 
@@ -299,9 +312,13 @@ describe('what stops it (#3299)', () => {
 	}, 60_000);
 
 	it('nobody gets off it on a water tank, the widest there is (#3387)', () => {
-		const tanks = topsOf(SEED).filter(({ p }) => p.kind === 'tank');
-		tanks.sort((a, b) => b.p.size - a.p.size);
-		checkNoWayOff(SEED, tanks[0]!);
+		const tanks = [...TOWNS, 7].flatMap((seed) =>
+			topsOf(seed)
+				.filter(({ p }) => p.kind === 'tank')
+				.map((top) => ({ seed, top }))
+		);
+		tanks.sort((a, b) => b.top.p.size - a.top.p.size);
+		checkNoWayOff(tanks[0]!.seed, tanks[0]!.top);
 	}, 60_000);
 
 	it('never leaves the world over its edge', () => {
@@ -326,7 +343,8 @@ describe('an Invid Scout after somebody up there (#3299)', () => {
 	const { world } = townOf(SEED, '&saddlegun=off');
 	it('is no safer for it: the Scout flies up and is on them, and never shakes on the spot', () => {
 		for (const kind of ['flat', 'parapet', 'slanted']) {
-			const { run, b } = onRoof(2, kind);
+			const { run, b, seed, rules } = onRoof(2, kind);
+			const { world } = townOf(seed, '&saddlegun=off');
 			const { x0, z0, z1 } = b.lot;
 			const scout = scoutAt(world, { x: x0 - 14, z: (z0 + z1) / 2 }, Math.PI / 2);
 			const steps = play(rules, { ...run, scouts: [scout] }, 60 * 25, STILL);

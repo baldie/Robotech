@@ -136,7 +136,23 @@ export function checkStands(seed: number, run: Run, it: string): void {
 export function checkRoofs(seed: number): Map<string, number> {
 	const rules = rulesOf(seed);
 	const seen = new Map<string, number>();
-	for (const [i, b] of layoutOf(seed).buildings.entries())
+	for (const [i, b] of layoutOf(seed).buildings.entries()) {
+		// A pre-built home (#2912) has porches and holes about its roof: from one side or
+		// another it is up there, and from none is it stuck in anything.
+		if (b.prefab) {
+			const ends = besides(seed, b).map(
+				(p) => jumpAhead(rules, armoured(rules, p.x, p.z, p.heading), b).at(-1)!.run
+			);
+			const it = `seed ${seed}, ${b.prefab.id}`;
+			for (const end of ends) {
+				expect(end.death.mia, it).toBeNull();
+				expect(end.foot!.grounded, it).toBe(true);
+			}
+			// (The ruin's eaves hang low and wide: a jump from beside its wall meets them.)
+			if (ends.length > 2 && b.prefab.id !== 'ruin')
+				expect(Math.max(...ends.map((e) => e.drive!.y)), it).toBeGreaterThan(3);
+			continue;
+		}
 		for (const p of besides(seed, b)) {
 			const it = `seed ${seed}, house ${i} (${storeysOf(b)}, ${roofKind(b)}) from ${p.x}, ${p.z}`;
 			const end = jumpAhead(rules, armoured(rules, p.x, p.z, p.heading), b).at(-1)!.run;
@@ -148,6 +164,7 @@ export function checkRoofs(seed: number): Map<string, number> {
 			const kind = `${storeysOf(b)} ${roofKind(b)}`;
 			seen.set(kind, (seen.get(kind) ?? 0) + 1);
 		}
+	}
 	return seen;
 }
 
@@ -176,14 +193,15 @@ export function checkFolds(seed: number, houses: number, ats: readonly number[])
 					const d = run.drive!;
 					// Put out of whatever it touches a little at a time, never across a house.
 					expect(Math.hypot(d.x - was.x, d.z - was.z), `${it}: no leap`).toBeLessThan(1.5);
-					if (over(b, d)) expect(d.y, `${it}: never in it`).toBeGreaterThan(eaves(b) - 0.45);
+					// (A home, #2912, has eaves and a porch lower than its walls, and holes.)
+					if (over(b, d) && !b.prefab) expect(d.y, `${it}: never in it`).toBeGreaterThan(eaves(b) - 0.45);
 					was = d;
 				}
 				const end = folds.at(-1)!.run;
 				expect(end.death.mia, it).toBeNull();
 				expect(end.drive!.air, `${it}: down`).toBeUndefined();
 				expect(end.drive!.armour!.k, it).toBe(0);
-				if (end.drive!.y < 2) continue;
+				if (end.drive!.y < 2 || b.prefab) continue;
 				// Up there it stands up again, and one jump the way it came takes it down.
 				const stood = play(rules, stepRun(end, CHANGE, rules).run, 60, STILL).at(-1)!.run;
 				expect(standsArmoured(stood.drive), it).toBe(true);

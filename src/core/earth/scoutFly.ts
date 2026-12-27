@@ -83,7 +83,9 @@ const ROOF = {
 	/** A parapet or a rail stands no higher than this over it (m). */
 	rim: 1.2,
 	/** Spots tried for room to stand are this far apart (m). */
-	grid: 1.5
+	grid: 1.5,
+	/** Level on a home's steep slants (#2912), it stands as high as the highest of them this far round its middle (m). */
+	feet: 1.4
 } as const;
 /** A tree's crown reaches further than its trunk's box: this much out, and up (m). */
 const CROWN = { out: 1.4, up: 1, from: 3 } as const;
@@ -106,11 +108,16 @@ export interface Flight {
 	readonly legs: number;
 }
 
+/** A roof to get about on: how high it stands on it, and the roof itself, which a slant puts lower. */
+export interface Roof extends OpenGround {
+	surface(x: number, z: number): number;
+}
+
 /** A town as one that flies has it. */
 export interface Sky {
 	readonly ground: OpenGround;
 	/** What it gets about on up on a building's roof; null where there is no room to stand, or no roof any more. */
-	roof(id: number): OpenGround | null;
+	roof(id: number): Roof | null;
 	/** The highest thing it would be over, or in, on a straight line from `a` to `b`. */
 	over(a: Spot, b: Spot): number;
 	/** The building whose roof somebody at `p` is on or over; undefined for the ground. */
@@ -165,8 +172,8 @@ function makeSky(
 		if (!down.has(id)) for (const t of things) add(t, ROOF.body, t.top);
 	});
 
-	const roofs = new Map<number, OpenGround | null>();
-	const roof = (id: number): OpenGround | null => {
+	const roofs = new Map<number, Roof | null>();
+	const roof = (id: number): Roof | null => {
 		if (down.has(id)) return null;
 		let made = roofs.get(id);
 		if (made === undefined)
@@ -203,7 +210,7 @@ function makeSky(
 				({ lot }) => x > lot.x0 && x < lot.x1 && z > lot.z0 && z < lot.z1
 			);
 			const on = id < 0 ? null : roof(id);
-			return on && y > on.height(x, z) - 1 ? id : undefined;
+			return on && y > on.surface(x, z) - 1 ? id : undefined;
 		}
 	};
 }
@@ -235,11 +242,11 @@ function roofFloor(
 	standing: readonly Standing[],
 	/** A pre-built home (#2912): its roof is the slants either side of its ridge, and nothing under a hole. */
 	home = false
-): OpenGround | null {
+): Roof | null {
 	const topOf = (b: (typeof parts)[number]) => b.center.y + b.half.y;
 	const [top] = [...parts].sort((a, b) => topOf(b) - topOf(a));
 	if (!top || (home && !top.slope)) return null;
-	const slants = home ? parts.filter((b) => b.slope && topOf(b) > topOf(top) - 0.01) : [top];
+	const slants = home ? parts.filter((b) => b.slope) : [top];
 	const rects = slants.map((b): Rect => {
 		const r = reachOf(b);
 		const { x, z } = b.center;
@@ -254,16 +261,28 @@ function roofFloor(
 		},
 		-ROOF.edge
 	);
-	const height = (x: number, z: number) => {
-		let y = -Infinity;
+	// Past every slant, over a hole in them or a corner, it is as the nearest one's edge.
+	const surface = (x: number, z: number) => {
+		let near = Infinity;
+		let y = 0;
 		slants.forEach((b, k) => {
 			const r = rects[k]!;
-			if (slants.length > 1 && (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1)) return;
-			y = Math.max(y, b.center.y + localTop(b, x - b.center.x, z - b.center.z));
+			const p = home ? { x: clamp(x, r.x0, r.x1), z: clamp(z, r.z0, r.z1) } : { x, z };
+			const off = apart(p, { x, z });
+			const at = b.center.y + localTop(b, p.x - b.center.x, p.z - b.center.z);
+			if (off < near - 1e-6 || (off < near + 1e-6 && at > y)) [near, y] = [off, at];
 		});
-		// Off every slant: the eaves.
-		return Number.isFinite(y) ? y : top.center.y - top.half.y;
+		return y;
 	};
+	const { feet } = ROOF;
+	const height = home
+		? (x: number, z: number) =>
+				Math.max(
+					...[-feet, 0, feet].flatMap((dx) =>
+						[-feet, 0, feet].map((dz) => surface(x + dx, z + dz))
+					)
+				)
+		: surface;
 	const floor = openFloor({ bounds, body: ROOF.body, standing, height });
 	const wide = standing.map((s) => rectShape(grown(s, ROOF.body)));
 	const stands = (p: Spot) =>
@@ -272,18 +291,22 @@ function roofFloor(
 		p.z >= bounds.z0 &&
 		p.z <= bounds.z1 &&
 		!wide.some((s) => inside(s, p));
+	// It lands on a slant and makes for one; stepping over the corner between two, it is let.
+	const lands = (p: Spot) =>
+		stands(p) &&
+		(!home || rects.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1));
 	const spots: Spot[] = [];
 	for (let x = bounds.x0; x <= bounds.x1; x += ROOF.grid)
 		for (let z = bounds.z0; z <= bounds.z1; z += ROOF.grid)
-			if (stands({ x, z })) spots.push({ x, z });
+			if (lands({ x, z })) spots.push({ x, z });
 	if (!spots.length) return null;
 	// Never pushed over the edge by what stands near it.
-	const kept = (put: (p: Spot) => Spot) => (p: Spot) => {
+	const kept = (put: (p: Spot) => Spot, fits: (p: Spot) => boolean) => (p: Spot) => {
 		const q = put(p);
-		if (stands(q)) return q;
+		if (fits(q)) return q;
 		return spots.reduce((a, b) => (apart(b, p) < apart(a, p) ? b : a));
 	};
-	return { ...floor, free: kept(floor.free), out: kept(floor.out) };
+	return { ...floor, surface, free: kept(floor.free, lands), out: kept(floor.out, stands) };
 }
 
 const made = new WeakMap<OpenGround, Sky>();
