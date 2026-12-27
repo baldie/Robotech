@@ -136,3 +136,20 @@ Add to this each run; do not redo it. Link sources.
 - Dim rooms are `dayTone` in `daylightView.ts`; a spot added there shows indoors only.
 - Smoke puffs (`render/smoke.ts`) take their colours from one shared look, so tan dust needs its own.
 - **Pictures for cards:** `npm run shot -- <scenario> --query "...&mock=x"` on a local throwaway build, pairs stacked with PIL, then `uploadShot` from `tools/shot/upload.ts` (works from the cloud by git).
+
+## Fighting the Invid (2026-12-27)
+- **Source limits this run:** every line below is from search extracts or `Canon.md`; no page was opened. Recheck before building on a detail.
+- **The Enforcer's second weak spot** is "between its engines, at the back" (official, in `Canon.md`). Nothing found gives the Scout one. (#3373)
+- **The Scout's eye:** a hit there disables it (fan, in `Canon.md`). The game does not use this. Kept for a later run.
+- **No source found** for a Cyclone changing while it moves, either way, or for a claw getting stuck. The skid and the stuck claw are invented. (#3372, #3374)
+- **Baiting a miss:** Diablos in *Monster Hunter* sticks its horns in rock and leaves an opening. https://www.gamerguides.com/monster-hunter-4/guide/the-monsterdex/flying-wyverns/diablos (#3374)
+- **An attack's recovery is the player's opening:** https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3 (#3374)
+- **Shooting the jetpack:** *Helldivers 2* guides call the Assault Raider's jump pack its weak point: it malfunctions and explodes. (#3373)
+- **A slide that keeps your speed** went into *Titanfall 2* late and "people loved it" (Todd Alderman); the page the quote is from was not confirmed. (#3372)
+
+## What the code already has (2026-12-27)
+- Transform waits until the Cyclone has braked to 8 m/s (`ARMOUR.standUnder`, `core/drive/armour.ts`), then takes 0.75 s; the wheels go on braking through the change (`changingIntent`), and the gun works only once it stands (`standsArmoured`).
+- A Scout's claw rests 0.5 s after a swipe, hit or miss (`SCOUT.claw.restMs`), and no swipe meets a wall.
+- A flying Scout's ball is drawn only (`render/city/thrustView.ts`); weapons meet its body and legs (`scoutShapes`). One killed in the air falls by `dropOn` (`core/earth/scoutFly.ts`).
+- The bike's sideways slide dies at `grip` 12, against 4 to 6 for the cars checked (`core/drive`).
+- **Uploading a card's picture:** a script importing `uploadShot` must be `.mts`; as `.ts` outside the repo it fails on top-level await. Upload before filing.
