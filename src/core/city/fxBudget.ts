@@ -80,6 +80,11 @@
  * 276): a flake is one triangle and a streak two, and the line had 9 to spare.
  * Low power gave 16 (894 to 878) and the other 16 fit in its room. The slice
  * grew by 80 and 32.
+ *
+ * The dust trails (#3238) are only ever drawn on Earth, and the evacuation's
+ * smoke only ever aboard the SDF-1 (an Earth town has none, core/earth/town):
+ * no frame holds both. A share says so with `only`, and the slice holds the
+ * larger of the two places, not their sum, so the dust took nothing.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -98,6 +103,8 @@ export interface FxShare extends Tiers {
 	readonly issue: number;
 	/** What it is, as the PR and the budget table name it. */
 	readonly what: string;
+	/** The one place it is ever drawn in, if it is not both: the two are never in one frame. */
+	readonly only?: 'macross' | 'earth';
 }
 
 /**
@@ -110,7 +117,8 @@ export const FX_SHARES = {
 		desktop: 704,
 		lowPower: 160,
 		issue: 402,
-		what: 'Evacuation smoke and fires'
+		what: 'Evacuation smoke and fires',
+		only: 'macross'
 	},
 	/** Three fires at once, 52 puffs each (one, 26 puffs, on low power). */
 	carFires: { desktop: 312, lowPower: 52, issue: 479, what: 'Car fires' },
@@ -205,7 +213,13 @@ export const FX_SHARES = {
 	 * share, not an idle pool's: any pool can be busy as a raid begins. Paid by the
 	 * glass's glitter.
 	 */
-	airRush: { desktop: 80, lowPower: 32, issue: 2583, what: 'Air rushing out of a raid hole' }
+	airRush: { desktop: 80, lowPower: 32, issue: 2583, what: 'Air rushing out of a raid hole' },
+	/**
+	 * The dust behind the Cyclone and the Invid on Earth's sand, one pool of 132
+	 * puffs (54 on low power): core/smoke/dustTrails DUST_TRAILS. In the evacuation
+	 * smoke's place, which Earth never has.
+	 */
+	dustTrails: { desktop: 264, lowPower: 108, issue: 3238, what: 'Dust trails', only: 'earth' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
@@ -217,11 +231,11 @@ export function fxShare(pool: FxPool, lowPower: boolean): number {
 	return FX_SHARES[pool][tier(lowPower)];
 }
 
-/** Every pool's share on this tier, together. */
+/** Every pool's share on this tier, together, in whichever place has more of them. */
 export function fxSpent(lowPower: boolean): number {
-	let n = 0;
-	for (const s of Object.values(FX_SHARES) as FxShare[]) n += s[tier(lowPower)];
-	return n;
+	const n = { both: 0, macross: 0, earth: 0 };
+	for (const s of Object.values(FX_SHARES) as FxShare[]) n[s.only ?? 'both'] += s[tier(lowPower)];
+	return n.both + Math.max(n.macross, n.earth);
 }
 
 /** What is left of the slice on this tier, for the next pool. */

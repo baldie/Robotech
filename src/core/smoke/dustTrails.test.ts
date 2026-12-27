@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest';
+import { seeded } from '../breach/random';
+import { RINGS } from '../earth/land';
+import { STORM } from '../earth/storm';
+import { townLayout } from '../earth/town';
+import type { Vec3 } from '../math';
+import {
+	createDustTrails,
+	DUST_TRAILS,
+	dustClear,
+	dustDrive,
+	dustGround,
+	dustSpec,
+	dustTrailPuffs,
+	pickDustTrails,
+	type DustSource
+} from './dustTrails';
+import { newSprite, overdraw, sample } from './system';
+
+/** Open sand: no streets, no dunes. */
+const OPEN = { land: [], streets: [] };
+const EYE: Vec3 = { x: 400, y: 2, z: 0 };
+const DT = 1 / 60;
+
+/** Something run along z at `speed` for `seconds`, and every puff it left as drawn at the end. */
+function ride(
+	speed: number,
+	{ seconds = 5, lowPower = false, x = 400, n = 1, invid = false, eye = EYE, land = OPEN } = {}
+) {
+	const trails = createDustTrails(land, { lowPower, rnd: seeded(7) });
+	const steps = Math.round(seconds / DT);
+	let sources: DustSource[] = [];
+	let most = 0;
+	for (let k = 1; k <= steps; k++) {
+		sources = Array.from({ length: n }, (_, i) => ({
+			id: i,
+			at: { x: x + i * 9, y: 0, z: speed * k * DT },
+			speed,
+			...(invid ? {} : { cyclone: true as const })
+		}));
+		trails.step(k * DT, DT, sources, eye);
+		most = Math.max(most, trails.system.liveCount);
+	}
+	const { system } = trails;
+	const puffs = Array.from({ length: system.liveCount }, (_, i) => ({
+		...sample(system, system.live[i]!, steps * DT, newSprite())
+	}));
+	return { trails, puffs, most, front: speed * steps * DT };
+}
+const mean = (l: readonly number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+
+describe('dust trails (#3238)', () => {
+	it('is a cone: small at the wheel, wider the further back, and thinner as it goes', () => {
+		const { puffs, front } = ride(50);
+		const back = (a: number, b: number) => puffs.filter((p) => front - p.z >= a && front - p.z < b);
+		const thirds = [back(0, 45), back(45, 90), back(90, 170)];
+		const wide = thirds.map((l) => mean(l.map((p) => p.radius)));
+		expect(wide[0]).toBeLessThan(wide[1]! * 0.6);
+		expect(wide[1]).toBeLessThan(wide[2]! * 0.8);
+		expect(Math.min(...puffs.map((p) => p.radius))).toBeLessThan(1);
+		// The oldest have all but gone.
+		const oldest = puffs.filter((p) => p.age > 0.9);
+		expect(oldest.length).toBeGreaterThan(0);
+		for (const p of oldest) expect(p.alpha).toBeLessThan(0.02);
+	});
+
+	it('grows longer, wider and taller with speed, and there is none at a walk', () => {
+		expect(ride(5).puffs).toHaveLength(0);
+		const size = [15, 30, 50].map((v) => {
+			const { puffs, front } = ride(v);
+			return {
+				long: Math.max(...puffs.map((p) => front - p.z)),
+				wide: Math.max(...puffs.map((p) => p.radius)),
+				tall: Math.max(...puffs.map((p) => p.y + p.radius))
+			};
+		});
+		for (const k of ['long', 'wide', 'tall'] as const) {
+			expect(size[0]![k]).toBeLessThan(size[1]![k]);
+			expect(size[1]![k]).toBeLessThan(size[2]![k]);
+		}
+	});
+
+	it('fades out once it stops', () => {
+		const { trails } = ride(50);
+		expect(trails.busy).toBe(true);
+		const still = [{ id: 0, at: EYE, speed: 0, cyclone: true as const }];
+		for (let t = 5; t < 9; t += 0.1) trails.step(t, 0.1, still, EYE);
+		expect(trails.busy).toBe(false);
+	});
+
+	it('lies on sand and bare concrete alone: none on grass, a street, or over the ground', () => {
+		const town = townLayout(5, false);
+		const at = (x: number, z: number, y = 0) => dustGround(town, { x, y, z });
+		expect(at(0, 40)).toBe(0);
+		expect(at(100, RINGS.green[0])).toBe(0);
+		expect(at(-RINGS.spine - 270, 0)).toBe(1);
+		expect(dustGround(OPEN, { x: 0, y: 0, z: RINGS.sand[0] - 15 })).toBeGreaterThan(0);
+		expect(dustGround(OPEN, { x: 400, y: 4, z: 0 })).toBe(0);
+		const road = town.streets.find((s) => s.axis === 'x')!;
+		expect(at(road.to - 1, road.at)).toBe(0);
+		// Macross City has no land.
+		expect(dustGround({ streets: [] }, { x: 400, y: 0, z: 0 })).toBe(0);
+		expect(ride(50, { x: 20, seconds: 2 }).puffs).toHaveLength(0);
+	});
+
+	it('hangs over a far wave from the moment it sets out in the storm', () => {
+		const { puffs } = ride(13, {
+			x: STORM.blind,
+			n: 5,
+			invid: true,
+			seconds: 0.1,
+			eye: { x: 0, y: 2, z: 0 }
+		});
+		expect(puffs.length).toBeGreaterThanOrEqual(5);
+		// Over twice as tall already as an Invid (2.5 m), behind it, and thick enough to see.
+		for (const p of puffs.filter((q) => q.age > 0.3)) {
+			expect(p.y + p.radius).toBeGreaterThan(5);
+			expect(p.z).toBeLessThan(0);
+			expect(p.alpha).toBeGreaterThan(0.1);
+		}
+	});
+
+	it.each([false, true])(
+		'keeps a full wave far off to a couple of puffs each (phone %s)',
+		(low) => {
+			const n = 12;
+			const { puffs } = ride(13, { n, invid: true, lowPower: low, eye: { x: 0, y: 2, z: 0 } });
+			expect(puffs.length).toBeGreaterThanOrEqual(n);
+			expect(puffs.length).toBeLessThanOrEqual(2 * n);
+			// Each still its own trail to count.
+			const seen = new Set(puffs.map((p) => Math.round((p.x - 400) / 9)));
+			expect(seen.size).toBeGreaterThanOrEqual(n - 2);
+		}
+	);
+
+	it.each([false, true])('never passes its pool, fewer on a phone (phone %s)', (low) => {
+		const { most } = ride(55, { lowPower: low, seconds: 8 });
+		const cap = DUST_TRAILS.puffs[low ? 'lowPower' : 'desktop'].cyclone;
+		expect(most).toBeLessThanOrEqual(cap);
+		expect(most).toBeGreaterThan(cap * 0.8);
+		expect(dustTrailPuffs(true)).toBeLessThan(dustTrailPuffs(false) / 2);
+	});
+
+	it('covers little of a phone’s screen looking back down the whole tail, before any limit', () => {
+		const { trails, front } = ride(55, { lowPower: true });
+		const eye = { x: 401.9, y: 2.4, z: front + 5.6 };
+		const look = { x: -0.1, y: -0.12, z: -0.99 };
+		const view = { at: eye, look, fov: 0.8, aspect: 19.5 / 9 };
+		expect(overdraw(trails.system, 5, view)).toBeLessThan(1.5);
+	});
+
+	it('draws no tail across a leap from one place to another', () => {
+		const trails = createDustTrails(OPEN, { lowPower: false, rnd: seeded(1) });
+		const go = (t: number, z: number) =>
+			trails.step(t, 0.25, [{ id: 1, at: { x: 400, y: 0, z }, speed: 50, cyclone: true }], EYE);
+		go(0.25, 0);
+		trails.reset();
+		go(0.5, 12);
+		go(0.75, 512);
+		const s = trails.system;
+		for (let i = 0; i < s.liveCount; i++) {
+			const p = sample(s, s.live[i]!, 0.75, newSprite());
+			expect(p.z < 20 || p.z > 505, `${p.z}`).toBe(true);
+		}
+	});
+
+	it('thins only what lies between the eye and an Invid near by', () => {
+		const eye = { x: 0, y: 2, z: 0 };
+		const foe = { x: 0, y: 1.25, z: 50 };
+		const puff = (x: number, z: number) => ({ x, y: 1.5, z, radius: 2 });
+		expect(dustClear(puff(0, 25), eye, [foe])).toBeCloseTo(DUST_TRAILS.clear.keep);
+		expect(dustClear(puff(9, 25), eye, [foe])).toBe(1);
+		expect(dustClear(puff(0, 60), eye, [foe])).toBe(1);
+		expect(dustClear(puff(0, 25), eye, [{ ...foe, z: 400 }])).toBe(1);
+		expect(dustClear(puff(0, 25), eye, [])).toBe(1);
+	});
+
+	it('never raises a flame or a soot-dark puff, and is off unless asked for', () => {
+		for (const kind of ['cyclone', 'near', 'far'] as const) {
+			const s = dustSpec(kind, 1);
+			expect(s.flame).toBe(false);
+			expect(Math.max(...s.tone)).toBeLessThan(0.3);
+			expect(dustDrive(kind, 6)).toBe(0);
+		}
+		expect(['', '?dusttrails=off', '?dusttrails=on'].map(pickDustTrails)).toEqual([
+			false,
+			false,
+			true
+		]);
+	});
+});
