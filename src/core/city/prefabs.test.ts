@@ -54,7 +54,7 @@ describe('pre-built buildings: collision baked from their models (#1525)', () =>
 		);
 		expect(off.some((b) => b.prefab!.baked)).toBe(false);
 		for (const b of off.filter((q) => prefabKit(q.prefab!.id) === 'prefabs'))
-			expect(b.parts.length, b.prefab!.id).toBe(PREFABS[b.prefab!.id].parts.length);
+			expect(b.parts.length, b.prefab!.id).toBe(PREFABS[b.prefab!.id as PrefabId].parts.length);
 	});
 
 	it("keeps each one's footprint, main roof last, and its stand-in as the hand-made one drew it", () => {

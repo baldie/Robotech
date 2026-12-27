@@ -405,6 +405,9 @@ export type DeckGearItem = (typeof DECK_GEAR_ITEMS)[number];
 /** Kits the space run draws, never the city: outside the street's fetch and its budget. */
 export const SPACE_KITS: readonly KitId[] = ['deckgear'];
 
+/** Kits only the Earth town draws (#2912, core/earth/homeBlocks): fetched there and nowhere else, on a budget of their own. */
+export const TOWN_KITS: readonly KitId[] = ['homes', 'yards'];
+
 /**
  * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
  * the `depotstores` kit's items, from the Military Checkpoint pack and the

@@ -1,3 +1,5 @@
+import type { HomeId } from '../earth/homePlans';
+import type { Placement } from './dressing';
 import type { Bunker } from './bunker';
 import type { PrefabId, TowerId } from './kits';
 import { seeded } from '../breach/random';
@@ -323,7 +325,8 @@ export const claimable = (b: Building): boolean => !b.depot && !b.prefab && !b.w
 
 /** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
 export interface PrefabPlace {
-	readonly id: PrefabId | TowerId;
+	/** Or one of the Earth town's homes (#2912, core/earth/homes): walked into, its `open` always set. */
+	readonly id: PrefabId | TowerId | HomeId;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
@@ -603,6 +606,8 @@ export interface CityLayout {
 	readonly trucks?: readonly Truck[];
 	/** The Earth town's Flowers of Life (#3227, core/earth/flowers), each with a pod of Protoculture. Absent elsewhere. */
 	readonly flowers?: readonly Patch[];
+	/** What was left in the yards of the Earth town's homes (#2912, core/earth/yards): fences, toys, mailboxes. Absent elsewhere. */
+	readonly yards?: readonly Placement[];
 	/** Barricades lie across the Earth town's streets (#3270, core/earth/debris). Absent elsewhere. */
 	readonly barricades?: true;
 	/** The mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */

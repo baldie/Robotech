@@ -4,7 +4,7 @@
  * still swinging. Last in the step, once everybody stands where it leaves them:
  * a door moves nobody, and nothing in the step answers to one.
  */
-import { streetDoorsOf } from '../city/interior';
+import { hasLeaves, streetDoorsOf } from '../city/interior';
 import type { CityLayout } from '../city/layout';
 import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
@@ -29,11 +29,11 @@ export interface SwingDoorRules {
 	readonly at: readonly TownDoor[];
 }
 
-/** Every door of `layout`'s houses that has leaves: a party wall's doorway (#1065) stands open. */
+/** Every door of `layout`'s houses that has leaves (`hasLeaves`). */
 export const townDoors = (layout: CityLayout): TownDoor[] =>
 	layout.buildings.flatMap((_, building) =>
 		streetDoorsOf(layout, building)
-			.filter((d) => d.street && d.party === undefined)
+			.filter((d) => d.street && hasLeaves(d))
 			.map((door) => ({ building, door }))
 	);
 

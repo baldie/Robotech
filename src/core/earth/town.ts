@@ -28,6 +28,8 @@ import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
 import { layGarages } from './garage';
+import { lanesOf, layHomes, middleOf } from './homeBlocks';
+import { layYards } from './yards';
 import { LEFT } from './leftStreets';
 import { layFlowers } from './flowers';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
@@ -64,12 +66,12 @@ export const TOWN = {
 	side: 6,
 	/** How far the main street runs each way from the middle, and a side street each way from it. */
 	mainReach: 190,
-	sideReach: 120,
-	/** Where the side streets cross the main one, each moved up to `jitter` along it. */
-	sides: [-105, 0, 105],
-	jitter: 18,
-	/** Scout's pick: about this many houses. */
-	houses: 25,
+	sideReach: 125,
+	/** Where the side streets cross the main one, each moved up to `jitter` along it: a block between each two (#2912, ./homeBlocks). */
+	sides: [-112, 0, 112],
+	jitter: 6,
+	/** Every house in it: the middle's homes (#2912), and the city's own few between them and the ruins. */
+	houses: 26,
 	/** No two houses stand closer than this (m). */
 	gap: 8,
 	storey: 4
@@ -93,21 +95,27 @@ const ROOF_KINDS: ReadonlySet<Prop['kind']> = new Set([
 	'vent'
 ]);
 
-/** The main street, then the side streets. */
-function streetsOf(rnd: Rnd): [Street, ...Street[]] {
+/** The main street, the side streets from west to east, then the middle's back lanes (#2912). */
+function streetsOf(rnd: Rnd): { main: Street; sides: Street[]; streets: [Street, ...Street[]] } {
 	const { main, side, mainReach, sideReach, sides, jitter } = TOWN;
-	const arm = () => Math.round(sideReach * range(rnd, 0.7, 1));
-	return [
-		{ axis: 'x', at: 0, width: main, median: 0, from: -mainReach, to: mainReach },
-		...sides.map((x): Street => ({
-			axis: 'z',
-			at: Math.round(x + range(rnd, -jitter, jitter)),
-			width: side,
-			median: 0,
-			from: -arm(),
-			to: arm()
-		}))
-	];
+	const arm = () => Math.round(sideReach * range(rnd, 0.8, 1));
+	const first: Street = {
+		axis: 'x',
+		at: 0,
+		width: main,
+		median: 0,
+		from: -mainReach,
+		to: mainReach
+	};
+	const across = sides.map((x): Street => ({
+		axis: 'z',
+		at: Math.round(x + range(rnd, -jitter, jitter)),
+		width: side,
+		median: 0,
+		from: -arm(),
+		to: arm()
+	}));
+	return { main: first, sides: across, streets: [first, ...across, ...lanesOf(across)] };
 }
 
 /** Whether two rects stand closer than `by` on plan. */
@@ -164,16 +172,22 @@ function houseOn(rnd: Rnd, lot: Rect, shops: boolean): Building {
 	};
 }
 
-function housesOf(rnd: Rnd, streets: readonly [Street, ...Street[]]): Building[] {
-	const [main, ...sides] = streets;
+/** The houses after the middle's `homes`: the city's own, on the main street and the outer side streets, off the middle. */
+function housesOf(
+	rnd: Rnd,
+	{ main, sides, streets }: ReturnType<typeof streetsOf>,
+	homes: readonly Building[]
+): Building[] {
 	const roads = streets.map(roadOf);
-	const out: Building[] = [];
+	const middle = middleOf(sides);
+	const outer = [sides[0]!, sides.at(-1)!];
+	const out: Building[] = [...homes];
 	// Turn about: the main street, then a side street. Enough tries that every seed fills up.
 	for (let k = 0; out.length < TOWN.houses && k < 4000; k++) {
-		const street = k % 2 ? main : sides[(k / 2) % sides.length]!;
+		const street = k % 2 ? main : outer[(k / 2) % outer.length]!;
 		const lot = lotOn(rnd, street);
 		const shops = street === main && rnd() < 0.35;
-		if (roads.some((r) => close(lot, r, 0))) continue;
+		if (close(lot, middle, 0) || roads.some((r) => close(lot, r, 0))) continue;
 		if (out.some((b) => close(lot, b.lot, TOWN.gap))) continue;
 		out.push(houseOn(rnd, lot, shops));
 	}
@@ -265,11 +279,20 @@ export function townLayout(
 	barricades = true
 ): CityLayout {
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
-	const streets = streetsOf(rnd);
-	const buildings = housesOf(rnd, streets);
+	const plan = streetsOf(rnd);
+	const { streets } = plan;
+	const plots = layHomes(seed, plan.main, plan.sides);
+	const buildings = housesOf(
+		rnd,
+		plan,
+		plots.map((p) => p.building)
+	);
 	const memory: RoofMemory = [];
 	const roofs = buildings
-		.flatMap((b, i) => roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length))
+		.flatMap((b, i) =>
+			// A home's roof is its model's own (#2912).
+			b.prefab ? [] : roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length)
+		)
 		.filter((p) => ROOF_KINDS.has(p.kind));
 	const left = propsOf(seed, rnd, streets, buildings);
 	const roads = streets.map(roadOf);
@@ -290,7 +313,7 @@ export function townLayout(
 	// Last of all (#2902), off everything else in it, then the trucks (#2903) off those, and the flowers (#3227) off both.
 	const garages = layGarages(town);
 	const trucks = layTrucks({ ...town, garages });
-	return {
+	const layout: CityLayout = {
 		seed,
 		streets,
 		buildings,
@@ -311,6 +334,8 @@ export function townLayout(
 		awnings: [],
 		locale: EARTH_TOWN
 	};
+	// The yards (#2912) off all of that.
+	return { ...layout, yards: layYards(layout, plots) };
 }
 
 /** The Cyclone from where the pilot starts (m): this far ahead, and this far to their right (#2894). */

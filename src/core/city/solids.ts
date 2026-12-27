@@ -190,6 +190,18 @@ export type KitSolidity =
 
 /** Kit items whose baked box is mostly air: the boxes of what is really there, in its own frame (x, y up from its foot, z its front). */
 const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => Box[]>> = {
+	// A fence down in the grass (#2912) is walked and ridden over.
+	'yards/picket-down': () => [],
+	'yards/privacy-down': () => [],
+	// A swing set is its two end frames: under the bar is open.
+	'yards/swings': (w, h, d) =>
+		[-1, 1].map((s) =>
+			box({ x: s * (w / 2 - 0.15), y: h / 2, z: 0 }, { x: 0.15, y: h / 2, z: d / 2 })
+		),
+	// A trampoline is its bed, a step up; its net is rags.
+	'yards/trampoline': (w, _h, d) => [
+		box({ x: 0, y: 0.5, z: 0 }, { x: w * 0.36, y: 0.5, z: d * 0.36 })
+	],
 	// A bus shelter is open at the front (+z): its back wall and its roof stop you, not the bench's air.
 	'street/shelter': (w, h, d) => [
 		box({ x: 0, y: h / 2, z: -d / 2 + 0.15 }, { x: w / 2, y: h / 2, z: 0.15 }),

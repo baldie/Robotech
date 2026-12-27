@@ -474,7 +474,12 @@ const MOBILE: HomePlan = {
 			]
 		}
 	],
-	solids: gable({ x0: -8.1, x1: 8.1, z0: -2.45, z1: 2.45 }, 'x', 2.97, 3.45)
+	solids: [
+		// Its two decks, sunk with it to a step's height.
+		slab(-2.6, 0.2, 2.3, 4, 0, 0.7),
+		slab(2.2, 3.4, -3.1, -2.3, 0, 0.7),
+		...gable({ x0: -8.1, x1: 8.1, z0: -2.45, z1: 2.45 }, 'x', 2.97, 3.45)
+	]
 };
 
 /** Its bays' middles along its front and back, and its sides. */

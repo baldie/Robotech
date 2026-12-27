@@ -43,7 +43,9 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	prefabs: 122_100,
 	towers: 135_920,
 	openprefabs: 186_272,
-	storeconsole: 1_716
+	storeconsole: 1_716,
+	homes: 454_964,
+	yards: 28_404
 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */
