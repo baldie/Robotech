@@ -46,6 +46,18 @@ export function before(
 	const { x, z } = patchOf(kind);
 	return { ...placePilot(from, r, at(x, z - 2), 0), scouts };
 }
+/** `run` with the Cyclone parked in reach at the pilot's right hand. */
+export function bikeBeside(run: Run, r = rules): Run {
+	const { x, z } = run.foot!.position;
+	const bike = r.drive!.cars.find((c) => c.cls === 'cyclone')!;
+	return { ...run, cars: run.cars!.map((c) => (c.id === bike.id ? { ...c, x: x + 0.9, z } : c)) };
+}
+/** The pilot beside one of the town's cars that never start, a cell in hand. */
+export function cellBySeized(r = rules): Run {
+	const car = r.drive!.cars.find((c) => c.seized)!;
+	const run = placePilot(begin(r), r, at(car.x + car.hw + 0.5, car.z), 0);
+	return { ...run, scouts: [], cells: { ...run.cells!, held: true } };
+}
 /** The pilot out of everybody's sight and reach. */
 export const away = (run: Run, r = rules): Run => placePilot(run, r, at(0, -400), 0);
 
