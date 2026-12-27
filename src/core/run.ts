@@ -8710,7 +8710,13 @@ function drive(
 		const bike = tuning.classes[d.cls].bike ? { bike: true as const } : {};
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
 		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
-		if ((press || d.dry) && code.slowEnoughToLeave(d) && !code.inArmour(d)) {
+		// Nor up on a roof (#3299), where they could never get back to it.
+		if (
+			(press || d.dry) &&
+			code.slowEnoughToLeave(d) &&
+			!code.inArmour(d) &&
+			!code.perched(d, world, rules)
+		) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
 			if (out) {
 				const parked = code.parkCar(d, run.clock);
@@ -8989,6 +8995,8 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (!kit || !pilot || run.tramRide || run.death.mia) return null;
 	// Folded round its rider (#2915), nobody gets off it.
 	if (kit.code.inArmour(run.drive)) return null;
+	if (run.drive && rules.foot && kit.code.perched(run.drive, parkedStreet(run, rules), rules))
+		return null;
 	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
 	if (!pilot.grounded) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227) or a throw (#2900) alone only

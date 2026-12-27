@@ -66,10 +66,30 @@ export const ARMOUR = {
 		accelerate: 6.5,
 		friction: 4.5,
 		turnRate: 9,
+		// Its jump (#3299): a push from its feet, then `jump.burnMs` of thrust, then its own weight.
+		jumpSpeed: 12,
+		gravity: 30,
+		// Enough to come down on the roof it jumped beside; no friction, so a run carries on.
+		airAccelerate: 1.5,
+		// No edge stops it: it walks off a roof as it jumped onto it.
+		ledge: Infinity,
+		landFull: 28,
 		strideLength: 2.4,
 		sprintStrideLength: 3.3,
 		walkStrideLength: 0.8
 	} as PilotTuning,
+	/**
+	 * The thrusters on its back (#3299, David: "jump with thrusters from their
+	 * back ... up to three stories high"): how long they burn from the push, and
+	 * how hard (m/s² up, against `legs.gravity`). With the push that is 13.7 m: over a
+	 * three-storey roof's parapet (13.2), and short of a fourth storey (16). Up in 1.1 s,
+	 * down in 1. A jump, never a hover: one burn, from its feet only.
+	 *
+	 * Down from as fast as `hard` (m/s), its knees take it for `bentMs`, and it walks but
+	 * does not jump till they have. A Scout's claw is up and down in 560 ms, so nobody
+	 * hops on the spot over one for ever.
+	 */
+	jump: { burnMs: 530, thrust: 42, hard: 10, bentMs: 500 },
 	/** The gun on its right forearm (canon's EP-40), held down for steady fire. It heats, and locks when it is run out. */
 	gun: {
 		...BLASTER,
@@ -138,6 +158,8 @@ export interface Armour {
 	readonly graceMs: number;
 	/** Ms its back thrusters have left to burn, in a jump (#3299). Absent: they are out. */
 	readonly burnMs?: number;
+	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. Absent: they are not. */
+	readonly bent?: { readonly ms: number; readonly jump?: true };
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;
@@ -225,14 +247,30 @@ export function changingIntent(a: Armour, intent: FootIntent, forwardSpeed: numb
 	return { ...intent, forward, sprint: false, gas: forward > 0 };
 }
 
-/** The walk's stick: no jump, crouch or suit's radar in armour. */
-export const walkingIntent = ({ forward, right, turn, tilt, sprint }: FootIntent): FootIntent => ({
+/** The walk's stick: no crouch or suit's radar in armour. */
+export const walkingIntent = ({
 	forward,
 	right,
 	turn,
 	tilt,
-	sprint
+	sprint,
+	jump
+}: FootIntent): FootIntent => ({
+	...{ forward, right, turn, tilt, sprint },
+	...(jump ? { jump } : {})
 });
+
+/** Its legs this step: under its thrusters while they burn (#3299), or its weight alone. */
+export const legsOf = (a: Armour, t: ArmourTuning = ARMOUR): PilotTuning =>
+	a.burnMs ? { ...t.legs, gravity: t.legs.gravity - t.jump.thrust } : t.legs;
+
+/** `a` with this many ms of its thrusters left to burn: 0, they are out. */
+export function burning(a: Armour, ms: number): Armour {
+	if (ms > 0) return { ...a, burnMs: ms };
+	if (a.burnMs === undefined) return a;
+	const { burnMs: _, ...rest } = a;
+	return rest;
+}
 
 /** The rider as its walk starts from: where it stands and how it is moving, looking where they look. Off the ground (#3267), so are its feet. */
 export const walkerOf = (pilot: Pilot, d: Drive): Pilot => ({

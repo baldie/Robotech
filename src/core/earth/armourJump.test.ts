@@ -47,7 +47,7 @@ function onRoof(storeys: number, kind?: string): { run: Run; b: (typeof houses)[
 			storeysOf(h) === storeys && (!kind || roofKind(h) === kind) && besides(SEED, h).length > 0
 	)!;
 	const p = besides(SEED, b)[0]!;
-	const run = jumpAhead(rules, armoured(rules, p.x, p.z, p.heading)).at(-1)!.run;
+	const run = jumpAhead(rules, armoured(rules, p.x, p.z, p.heading), b).at(-1)!.run;
 	expect(over(b, run.drive!)).toBe(true);
 	return { run, b };
 }
@@ -97,6 +97,17 @@ describe('one push, and no flight (#3299)', () => {
 		expect(height(again)).toBeCloseTo(height(once), 6);
 	});
 
+	it('takes a hard landing on its knees, and only then jumps again', () => {
+		const once = jumped(out());
+		const at = once.findIndex((s) => s.armour?.landed);
+		const again = play(rules, once[at]!.run, 60, JUMP).findIndex((s) => s.armour?.jumped);
+		expect(again).toBeGreaterThan(25);
+		expect(again).toBeLessThan(35);
+		// Pressed once while they are bent, it goes as they are done.
+		const kept = stepRun(play(rules, once[at]!.run, 10, STILL).at(-1)!.run, JUMP, rules).run;
+		expect(play(rules, kept, 60, STILL).filter((s) => s.armour?.jumped)).toHaveLength(1);
+	});
+
 	it('is nothing on its wheels', () => {
 		const bike = play(rules, stepRun(out(), CHANGE, rules).run, 60, STILL).at(-1)!.run;
 		expect(inArmour(bike.drive)).toBe(false);
@@ -138,17 +149,21 @@ describe('up on a roof (#3299)', () => {
 		expect(stepRun(end, hands({ missile: () => true }), rules).armour?.salvo).toBe(true);
 	});
 
-	it('walks off the edge of one, three storeys down, unhurt', () => {
-		const { run, b } = onRoof(3);
-		const before = run.drive!.health;
-		// Over a parapet it has to hop; the edge itself is no wall.
-		const off = [stepRun(run, go({ forward: 1, sprint: true, jump: !!b.parapet }), rules)];
-		off.push(...play(rules, off[0]!.run, 260, go({ forward: 1, sprint: true })));
-		const end = off.at(-1)!.run;
-		expect(over(b, end.drive!)).toBe(false);
-		expect(Math.min(...off.map((s) => s.run.drive!.y))).toBeLessThan(1);
-		expect(end.death.mia).toBeNull();
-		expect(end.drive!.health).toBe(before);
+	it('gets down off one three storeys up, unhurt: off its edge, or in a hop over its rail', () => {
+		for (const [kind, jump] of [
+			['slanted', false],
+			['flat', true]
+		] as const) {
+			const { run, b } = onRoof(3, kind);
+			const before = run.drive!.health;
+			const off = [stepRun(run, go({ forward: 1, sprint: true, jump }), rules)];
+			off.push(...play(rules, off[0]!.run, 260, go({ forward: 1, sprint: true })));
+			const end = off.at(-1)!.run;
+			expect(over(b, end.drive!), kind).toBe(false);
+			expect(Math.min(...off.map((s) => s.run.drive!.y)), kind).toBeLessThan(1);
+			expect(end.death.mia).toBeNull();
+			expect(end.drive!.health).toBe(before);
+		}
 	});
 
 	it('nobody gets off it up there, where they could never get back to it', () => {
@@ -256,14 +271,14 @@ describe('an Invid Scout after somebody up there (#3299)', () => {
 		}
 	}, 60_000);
 
-	it('under a jump on the spot, it waits beneath and claws at them as they land', () => {
+	it('under somebody who only ever jumps on the spot, it waits beneath and claws them as they land', () => {
 		let run: Run = {
 			...out(),
 			scouts: [scoutAt(world, { x: OPEN.x + 12, z: OPEN.z }, -Math.PI / 2)]
 		};
 		let hurt = false;
 		for (let t = 0; t < 60 * 12 && !hurt && !run.death.mia; t++) {
-			const s = stepRun(run, t % 130 === 0 ? JUMP : STILL, rules);
+			const s = stepRun(run, JUMP, rules);
 			hurt = !!s.armour?.hurt;
 			run = s.run;
 			expect(run.scouts![0]!.position.y).toBeLessThan(16);
