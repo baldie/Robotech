@@ -50,7 +50,16 @@ const PEEL = { step: 0.02, most: 1.2 } as const;
 /** The furthest a thigh turns out or in at the hip from how it stands (radians). */
 const HIP = 0.5;
 
+/**
+ * In the air (#3301): its legs straight out behind it, long and stiff, one each side of
+ * its ball. Radians: how far the thigh swings back from straight down, how far below level
+ * the rest lies, and how far out to its own side it all points.
+ */
+const TRAIL = { thigh: 0.75, below: 0.06, out: 0.12 } as const;
+
 export interface ScoutLegs {
+	/** Either side's turns `k` of the way from how it stands to straight out behind its body. */
+	trail(k: number): LegTurns;
 	/** `side`'s turns with its foot at `foot`, flat unless told, its heel up only if the leg is too short. */
 	reach(side: 'L' | 'R', body: BodyMove, foot: FootPlace): LegTurns;
 }
@@ -148,7 +157,33 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 			.toEulerAngles();
 		return [x, y, z];
 	};
+	/** `q` as a turn out to its side and a pitch, in the body's own frame: how each piece stands. */
+	const stood = (q: Quaternion) => pitchOf(q, facing);
+	const flat = Math.PI / 2 - TRAIL.below;
+	/** The pitch that has `v`, held by it, `to` radians back from straight down. */
+	const swung = (v: Vector3, to: number) => wrap(Math.PI + to - Math.atan2(v.z, v.y));
+	/** Each piece's pitch as it stands and trailing, and when in the swing it goes: the knee is up out of the way first. */
+	const swing = [
+		[stood(stands.thigh!), swung(knee.at, TRAIL.thigh), 0, 0.45],
+		[stood(stands.knee), swung(shin.at, flat), 0, 0.45],
+		[stood(stands.shin), swung(foot.at, flat), 0.05, 1],
+		[stood(stands.foot), swung(model.toe, flat), 0.05, 1]
+	] as const;
+	const trail = (k: number): LegTurns => {
+		const out = yaw + (-TRAIL.out - yaw) * eased(k, 0, 0.45);
+		const [a, b, c, d] = swing.map(([from, to, first, last]) =>
+			Quaternion.RotationYawPitchRoll(out, from + wrap(to - from) * eased(k, first, last), 0)
+		) as [Quaternion, Quaternion, Quaternion, Quaternion];
+		return {
+			thigh: turns(body.turned, thigh.turned, body.turned.multiply(a)),
+			knee: turns(a, knee.turned, b),
+			shin: turns(b, shin.turned, c),
+			foot: turns(c, foot.turned, d),
+			heel: 0
+		};
+	};
 	return {
+		trail,
 		reach(side, move, { ahead, up, out = 0, heel: asked = 0, toe = 0, turn = 0, topple = 0 }) {
 			const mirror = side === 'R' ? -1 : 1;
 			Quaternion.RotationYawPitchRollToRef(move.yaw * mirror, move.pitch, move.roll * mirror, lean);
@@ -209,6 +244,32 @@ export function createScoutLegs(model: Pick<ScoutModel, 'rest' | 'toe'>): ScoutL
 			};
 		}
 	};
+}
+
+/** `k` of the way from `a` to `b`, each joint the short way round. */
+export function between(a: LegTurns, b: LegTurns, k: number): LegTurns {
+	if (k <= 0) return a;
+	if (k >= 1) return b;
+	const one = (joint: 'thigh' | 'knee' | 'shin' | 'foot'): Turns => {
+		const [from, to] = [a[joint], b[joint]].map(([x, y, z]) =>
+			Quaternion.RotationYawPitchRoll(y, x, z)
+		) as [Quaternion, Quaternion];
+		const { x, y, z } = Quaternion.Slerp(from, to, k).toEulerAngles();
+		return [x, y, z];
+	};
+	return {
+		thigh: one('thigh'),
+		knee: one('knee'),
+		shin: one('shin'),
+		foot: one('foot'),
+		heel: a.heel * (1 - k)
+	};
+}
+
+/** 0 up to `first`, 1 from `last`, and smooth between. */
+function eased(k: number, first: number, last: number): number {
+	const t = Math.min(1, Math.max(0, (k - first) / (last - first)));
+	return t * t * (3 - 2 * t);
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

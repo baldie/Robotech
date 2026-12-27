@@ -4,7 +4,7 @@
 // pacing, silhouettes), not yet seen by David.
 import { isSmoking } from '../../core/combat/damage';
 import { clawLift, limps, SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
-import type { BodyMove, LegTurns, ScoutLegs } from './scoutLegs';
+import { between, type BodyMove, type LegTurns, type ScoutLegs } from './scoutLegs';
 import type { ScoutModel } from './scoutModel';
 
 /** What it is at: on its rounds, stopped short at something, looking for it, after you, or bent over a Flower of Life (#3228). */
@@ -147,6 +147,10 @@ const STRUCK: Arm = { ahead: -0.38, raise: 0, over: 0.2, swing: 1.15, open: 0.35
 const GUARD: Arm = { ahead: -0.2, raise: 0.3, over: 0.4, swing: 1.2, open: 0.7, thumb: 0 };
 /** Both once it is down: fallen on the ground, a little open. */
 const FALLEN: Arm = { ahead: -0.17, raise: 0, over: 0.2, swing: 0.9, open: 0.67, thumb: -0.5 };
+/** Both in the air (#3301): folded low and close under its nose, turned in. */
+const TUCKED: Arm = { ahead: -0.17, raise: 0, over: 0.45, swing: 1.15, open: 0.32, thumb: 0 };
+/** This far into its legs going out behind it, they no longer mind where its feet stood. */
+const FREE = 0.2;
 /** One sweep of the eye, side to side and back, ms. */
 const SWEEP_MS = 1800;
 
@@ -159,6 +163,8 @@ export interface Motion {
 	/** How far up to speed it runs, and how hard it turns on the spot, 0 to 1. */
 	run: number;
 	pivot: number;
+	/** How far it is into how it flies, 0 to 1 (#3301): its legs out behind it. */
+	air: number;
 	/** Ms since it went down; 0 while it is up. */
 	fallen: number;
 }
@@ -172,12 +178,13 @@ export function settledOn(s: Scout): Motion {
 		health: s.health.left,
 		run: Math.min(1, s.speed / SCOUT.speed.chase),
 		pivot: 0,
+		air: s.flight?.legs ?? 0,
 		fallen: scoutUp(s) ? 0 : FALL.goneMs
 	};
 }
 
 /** How soon it takes on a mood, bows over a plant, gets over a hit, and gets into its stride, ms. */
-const EASE = { mood: 110, tend: 340, hit: 160, stride: 90 } as const;
+const EASE = { mood: 110, tend: 340, hit: 160, stride: 90, legs: 150 } as const;
 /** Down: how long it takes to fall, then lies, then sinks into the ground, ms. */
 export const FALL = { dropMs: 650, lieMs: 6000, goneMs: 8000 } as const;
 
@@ -191,6 +198,8 @@ const FLAT_OUT = SCOUT.turn / 60;
 
 /** `m` `ms` on, after `s`. */
 export function followScout(m: Motion, s: Scout, ms: number): void {
+	// As core has it; killed up there, its legs go limp.
+	m.air = s.flight?.legs ?? m.air * Math.exp(-ms / EASE.legs);
 	if (!scoutUp(s)) {
 		m.fallen = Math.min(FALL.goneMs, m.fallen + ms);
 		m.health = s.health.left;
@@ -202,8 +211,10 @@ export function followScout(m: Motion, s: Scout, ms: number): void {
 		m.mood[mood] +=
 			((mood === now ? 1 : 0) - m.mood[mood]) * by(now === 'tend' ? EASE.tend : EASE.mood);
 	m.health += (s.health.left - m.health) * by(EASE.hit);
-	m.run += (Math.min(1, s.speed / SCOUT.speed.chase) - m.run) * by(EASE.stride);
-	m.pivot += (Math.min(1, Math.abs(turned(s)) / FLAT_OUT) - m.pivot) * by(EASE.stride);
+	const pace = s.flight ? 0 : Math.min(1, s.speed / SCOUT.speed.chase);
+	m.run += (pace - m.run) * by(EASE.stride);
+	const turns = s.flight?.phase === 'air' ? 0 : Math.min(1, Math.abs(turned(s)) / FLAT_OUT);
+	m.pivot += (turns - m.pivot) * by(EASE.stride);
 }
 
 /** The furthest a foot goes ahead of or behind the middle of its step (m), and how high, walking and flat out. */
@@ -267,7 +278,9 @@ export function moveScout(
 	if (m.fallen >= FALL.goneMs) return false;
 	const held = (key: keyof Carriage) =>
 		MOODS.reduce((sum, mood) => sum + CARRIAGE[mood][key] * m.mood[mood], 0);
-	const c = { up: held('up'), back: held('back'), pitch: held('pitch') };
+	/** Flying, it holds itself level and still. */
+	const lands = 1 - m.air;
+	const c = { up: held('up') * lands, back: held('back') * lands, pitch: held('pitch') * lands };
 
 	// Its feet, by the ground it has covered: one comes down every `stride`, as it is heard to.
 	const { position: a } = s.before;
@@ -350,7 +363,13 @@ export function moveScout(
 		['L', 0],
 		['R', 1]
 	] as const) {
-		stand(model, leg, legs.reach(leg, move, foot(late)));
+		stand(
+			model,
+			leg,
+			m.air
+				? between(legs.reach(leg, move, foot(late)), legs.trail(m.air), m.air / FREE)
+				: legs.reach(leg, move, foot(late))
+		);
 		// The arm on that side: with the stride, up to strike, and down across its front.
 		const strikes = strikesWith(s) === leg;
 		const swing = 0.12 * sway * (leg === 'L' ? 1 : -1);
@@ -359,7 +378,7 @@ export function moveScout(
 		const work = WORK.by * m.mood.tend * Math.sin((s.mind.ms / WORK.everyMs + late / 2) * TURN);
 		const arm = (key: keyof Arm, add = 0) => {
 			const blow = strikes ? RAISED[key] * lift + STRUCK[key] * out : GUARD[key] * (lift + out);
-			return mix((held(key) + add) * free + blow, FALLEN[key], fall);
+			return mix(mix((held(key) + add) * free + blow, TUCKED[key], m.air), FALLEN[key], fall);
 		};
 		model.turn(`Arm.${leg}`, arm('over'), arm('ahead', swing), arm('raise'));
 		model.turn(`Claw.${leg}`, 0, arm('open', 0.45 * flinch + work), -arm('swing', 0.6 * flinch));

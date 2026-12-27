@@ -699,6 +699,10 @@ is named.
   airborne environments". The page's own mph figure (680) does not match, and
   the Reference Guide says 892 km/h, with vertical take-off and hover (fan). In
   space a booster pack usually replaces the legs (official).
+  **In flight** (a frame David supplied, episode not known): one white-hot ball
+  with a pink glow at the back, the legs straight out behind. **In this game it
+  flies slowly and only for a short time** (5 m/s, 9 s): David's choice (#3301),
+  not the show's fact.
 - **Weapons: two claws, no guns** (official), "though its claws can be very
   lethal in physical combat".
 - **Do not mix it up with the Fighter Scout** (also "Attack Scout"), which

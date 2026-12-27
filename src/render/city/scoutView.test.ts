@@ -6,8 +6,9 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadInBabylon } from '../../../tools/assets/babylon';
-import { SCOUT, scoutAt, stepScout, type Scout } from '../../core/earth/scout';
+import { SCOUT, scoutAt, scoutShapes, stepScout, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
+import { FLY } from '../../core/earth/scoutFly';
 import { STEP_MS } from '../../core/loop';
 import { auditShadows } from '../shadowPolicy';
 import { createScoutLegs, type BodyMove } from './scoutLegs';
@@ -104,7 +105,7 @@ describe('an Invid Scout’s body (#2909)', () => {
 
 	it('has whichever foot carries it flat on the ground, whatever it is doing (#3186)', () => {
 		const off: string[] = [];
-		for (const state of BODIES.filter((b) => b !== 'down'))
+		for (const state of BODIES.filter((b) => b !== 'down' && b !== 'fly'))
 			for (let k = 0; k < 1; k += 0.05)
 				for (const side of FEET) {
 					if (!carries(state, k, side)) continue;
@@ -153,9 +154,11 @@ describe('an Invid Scout’s body (#2909)', () => {
 		for (const state of BODIES)
 			for (let k = 0; k <= 1; k += 0.1) {
 				pose(state, k);
+				// In the air its legs are only so far out as it is up (core/earth/scoutFly).
+				const clear = state === 'fly' ? Math.min(FLY.clear, k * FLY.feet) : 0;
 				for (const side of FEET) {
 					const { toeOff, heelOff } = sole(side);
-					expect(Math.min(toeOff, heelOff), `${state} ${k}`).toBeGreaterThan(-0.02);
+					expect(Math.min(toeOff, heelOff), `${state} ${k}`).toBeGreaterThan(-0.02 - clear);
 				}
 			}
 	});
@@ -209,6 +212,56 @@ describe('an Invid Scout’s body (#2909)', () => {
 				note(`${act} ${k}`);
 			}
 		expect(seen).toEqual([]);
+	});
+
+	it('flies level, its legs straight out behind it and its claws under its nose (#3301)', () => {
+		pose('fly', 1);
+		for (const side of FEET) {
+			const { toe } = sole(side);
+			const [hip, ankle] = [at(`Thigh.${side}`), at(`Foot.${side}`)];
+			// Long, straight and level: none hanging.
+			expect(hip.z - toe.z, side).toBeGreaterThan(2);
+			expect(Math.abs(toe.y - ankle.y), side).toBeLessThan(0.35);
+			expect(toe.y, side).toBeGreaterThan(1);
+			expect(Math.abs(toe.x), side).toBeGreaterThan(0.3);
+			// Low and close before it, not reaching.
+			const thumb = at(`Thumb.${side}`);
+			expect(thumb.y, side).toBeLessThan(1.6);
+			expect(Math.abs(thumb.x), side).toBeLessThan(0.6);
+		}
+		const body = model.root.getChildTransformNodes(false).find((n) => n.name === 'Body')!;
+		const ahead = Vector3.TransformNormal(new Vector3(0, 0, 1), body.getWorldMatrix());
+		expect(Math.abs(ahead.y)).toBeLessThan(0.05);
+	});
+
+	it('is hit where it is drawn, flying: every bit of its legs is in its shapes (#3301)', () => {
+		pose('fly', 1);
+		const { scout } = scoutIn('fly', 1);
+		const shapes = scoutShapes(scout);
+		const mesh = model.meshes.find((m) => m !== model.eye)!;
+		mesh.skeleton!.prepare(true);
+		const p = mesh.getPositionData(true)!;
+		const to = mesh.getWorldMatrix();
+		let out = 0;
+		const least = new Vector3(9, 9, 9);
+		const most = least.negate();
+		for (let i = 0; i < p.length / 3; i++) {
+			const v = Vector3.TransformCoordinates(Vector3.FromArray(p, i * 3), to);
+			least.minimizeInPlace(v);
+			most.maximizeInPlace(v);
+			const held = shapes.some(
+				({ center: c, half: h }) =>
+					Math.abs(v.x - c.x) <= h.x + 0.05 &&
+					Math.abs(v.y - c.y) <= h.y + 0.05 &&
+					Math.abs(v.z - c.z) <= h.z + 0.05
+			);
+			// Its claws' tips are out ahead of its body's box, as they are on the ground.
+			if (!held && v.z < SCOUT.size.z / 2) out++;
+		}
+		expect(out / (p.length / 3), `${least} ${most}`).toBeLessThan(0.02);
+		// And not much more than it: nobody hits the air behind it.
+		const back = Math.min(...shapes.map(({ center: c, half: h }) => c.z - h.z));
+		expect(least.z - back).toBeLessThan(0.25);
 	});
 
 	it('has its shell lying on its body from side to side and front to back, not tipped up (#3226)', () => {

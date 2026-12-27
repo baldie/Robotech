@@ -1,7 +1,7 @@
 /** The Cyclone's saddle gun (#3270) in `stepRun`: when it fires, where it bears and what it lands on. The gun is ./saddleGun's. */
 import type { Placement } from '../city/dressing';
 import { itemSize } from '../city/kits';
-import { scoutBody, scoutUp } from '../earth/scout';
+import { scoutTargets, scoutUp } from '../earth/scout';
 import { STEP_MS } from '../loop';
 import { clamp, length, scale, sub, type Vec3 } from '../math';
 import type { BlasterTuning } from '../onfoot/blaster';
@@ -84,16 +84,16 @@ export function saddleFires(step: RunStep, press: boolean, rules: RunRules): Run
 	if (!fires && !cue) return next === run ? step : { ...step, run: next };
 	if (!fires) return { ...step, run: next, blaster: cue ? { cue } : {} };
 	const hand = { x: d.x, y: d.y + t.muzzle.up, z: d.z };
-	const scouts = (run.scouts ?? []).filter(scoutUp);
+	const targets = scoutTargets((run.scouts ?? []).filter(scoutUp));
 	const shot = kit.code.traceStraight(
 		hand,
 		bearing(d, hand, rules.street?.barricades?.() ?? [], t),
 		t.muzzle.ahead,
 		carsWorld(kit.world, rules.drive!.cars, run.cars, d.id),
-		scouts.map(scoutBody),
+		targets.boxes,
 		gun
 	);
-	const struck = shot.body === undefined ? undefined : scouts[shot.body];
+	const struck = shot.body === undefined ? undefined : targets.whose[shot.body];
 	if (struck)
 		next = applyHit(
 			next,

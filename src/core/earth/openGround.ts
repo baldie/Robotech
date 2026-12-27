@@ -41,9 +41,9 @@ export const OPEN_GROUND = {
 } as const;
 
 /** What a body on the ground could be stopped by: not the ground itself, nor what is under or over it. */
-const STANDS = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.POST | LAYER.DRESSING;
+export const STANDS = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.POST | LAYER.DRESSING;
 /** Wider than this either way (m) is the place's own edge, which `edge` keeps to. */
-const EDGE_WIDE = 200;
+export const EDGE_WIDE = 200;
 
 /** Something standing on the ground: its rect as built, and whose. What it goes round is its `plan`, where it has one. */
 export interface Standing extends Rect {
@@ -68,7 +68,7 @@ export interface OpenGround {
 	height(x: number, z: number): number;
 }
 
-const grown = (r: Rect, by: number): Rect => ({
+export const grown = (r: Rect, by: number): Rect => ({
 	x0: r.x0 - by,
 	x1: r.x1 + by,
 	z0: r.z0 - by,
@@ -82,14 +82,14 @@ interface Edge {
 	readonly at: number;
 }
 /** A convex shape on plan. */
-interface Shape {
+export interface Shape {
 	readonly edges: readonly Edge[];
 	readonly corners: readonly Spot[];
 	/** Off a `plan`, not a rect. */
 	readonly plan?: true;
 }
 
-const rectShape = ({ x0, x1, z0, z1 }: Rect): Shape => ({
+export const rectShape = ({ x0, x1, z0, z1 }: Rect): Shape => ({
 	edges: [
 		{ x: -1, z: 0, at: -x0 },
 		{ x: 1, z: 0, at: x1 },
@@ -105,7 +105,7 @@ const rectShape = ({ x0, x1, z0, z1 }: Rect): Shape => ({
 });
 
 /** The shape inside `plan` (convex, anticlockwise from above with z up the page), every side moved out `by`. */
-function planShape(plan: readonly Spot[], by: number): Shape {
+export function planShape(plan: readonly Spot[], by: number): Shape {
 	const edges = plan.map((a, i): Edge => {
 		const b = plan[(i + 1) % plan.length]!;
 		const l = apart(a, b);
@@ -119,7 +119,8 @@ function planShape(plan: readonly Spot[], by: number): Shape {
 
 /** This near a slanting side (m) is on it, not in: its corners are rounded. A rect's are exact. */
 const rim = (s: Shape) => (s.plan ? 1e-9 : 0);
-const inside = (s: Shape, p: Spot) => s.edges.every((e) => e.x * p.x + e.z * p.z < e.at - rim(s));
+export const inside = (s: Shape, p: Spot) =>
+	s.edges.every((e) => e.x * p.x + e.z * p.z < e.at - rim(s));
 /** Whether two shapes share any ground: they do unless a side of one has the whole of the other beyond it. */
 function overlap(a: Shape, b: Shape): boolean {
 	const parts = (s: Shape, o: Shape) =>
@@ -136,7 +137,7 @@ function onto(e: Edge, p: Spot, pad: number): Spot {
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** How far along a→b (0..1) the line first enters `s`'s inside; null when it never does. Along an edge is outside. */
-function enters(s: Shape, a: Spot, b: Spot): number | null {
+export function enters(s: Shape, a: Spot, b: Spot): number | null {
 	let t0 = 0;
 	let t1 = 1;
 	const dx = b.x - a.x;
@@ -182,7 +183,7 @@ function pushed(shapes: readonly Shape[], p: Spot, pad: number): Spot {
 	return at;
 }
 
-const boundsOf = (plan: readonly Spot[]): Rect => ({
+export const boundsOf = (plan: readonly Spot[]): Rect => ({
 	x0: Math.min(...plan.map((p) => p.x)),
 	x1: Math.max(...plan.map((p) => p.x)),
 	z0: Math.min(...plan.map((p) => p.z)),
@@ -214,8 +215,6 @@ export function openGround(
 	fallen: readonly number[] = []
 ): OpenGround {
 	const { ground } = localeOf(layout);
-	const bounds = grown(ground, -OPEN_GROUND.edge);
-	const boundary = rectShape(bounds);
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
 	const plans = new Set<WorldBox['plan']>();
@@ -243,10 +242,36 @@ export function openGround(
 			standing.push(it);
 		}
 	}
+	const piles: RubbleShape[] = fallen.map((id) => rubbleShape(layout, id));
+	return openFloor({
+		bounds: grown(ground, -OPEN_GROUND.edge),
+		body: OPEN_GROUND.body,
+		standing,
+		height(x, z) {
+			let y = groundTop(layout, x, z);
+			for (const r of low) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) y = Math.max(y, r.top);
+			for (const p of piles) y = Math.max(y, pileLieAt(p, x, z) ?? y);
+			return y;
+		}
+	});
+}
+
+/** A floor to get about on: the ground, or a roof (#3301, ./scoutFly). */
+export interface Floor {
+	/** How far a body's middle may go. */
+	readonly bounds: Rect;
+	/** It keeps this far off what stands on it (m). */
+	readonly body: number;
+	readonly standing: readonly Standing[];
+	readonly height: OpenGround['height'];
+}
+
+export function openFloor({ bounds, body, standing, height }: Floor): OpenGround {
+	const boundary = rectShape(bounds);
 	const shaped = (by: number) =>
 		standing.map((r) => (r.plan ? planShape(r.plan, by) : rectShape(grown(r, by))));
-	const hard = shaped(OPEN_GROUND.body);
-	const wide = shaped(OPEN_GROUND.body + OPEN_GROUND.clear);
+	const hard = shaped(body);
+	const wide = shaped(body + OPEN_GROUND.clear);
 	const lumps = lumpsOf(wide);
 	const corners: Corner[] = wide.flatMap((s, k) =>
 		s.corners
@@ -259,7 +284,6 @@ export function openGround(
 		if (list) list.push(k);
 		else byLump.set(c.lump, [k]);
 	});
-	const piles: RubbleShape[] = fallen.map((id) => rubbleShape(layout, id));
 
 	/** The lump the line a→b first runs into; null when it is clear. */
 	const blocker = (a: Spot, b: Spot): number | null => {
@@ -350,12 +374,7 @@ export function openGround(
 		way,
 		straight: (a, b) => blocker(a, b) === null,
 		out: (p) => pushed(hard, within(p), 0),
-		height(x, z) {
-			let y = groundTop(layout, x, z);
-			for (const r of low) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) y = Math.max(y, r.top);
-			for (const p of piles) y = Math.max(y, pileLieAt(p, x, z) ?? y);
-			return y;
-		}
+		height
 	};
 }
 
