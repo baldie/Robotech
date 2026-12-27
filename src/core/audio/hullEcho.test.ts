@@ -95,9 +95,9 @@ describe("the blasts coming back off the SDF-1's hull (#3129)", () => {
 		expect(play(12, once(fall(900), kill())).map((e) => e.of)).toContain('kill');
 	});
 
-	it('is silent off the ship, with nobody listening, and unless asked for', () => {
+	it('is silent off the ship, with nobody listening, and with `?hullecho=off` (#3289)', () => {
 		expect(play(10, once(kill()), { inHold: false })).toEqual([]);
 		expect(play(10, once(kill()), { ear: null })).toEqual([]);
-		expect([pickHullEcho(''), pickHullEcho('?hullecho=on')]).toEqual([false, true]);
+		expect(['', '?hullecho=off', '?hullecho=on'].map(pickHullEcho)).toEqual([true, false, true]);
 	});
 });

@@ -137,6 +137,6 @@ describe('the crack as heard', () => {
 	});
 });
 
-it('is off unless the link says on', () => {
-	expect(['', '?nearmiss=off', '?nearmiss=on'].map(pickNearMiss)).toEqual([false, false, true]);
+it('is on unless the link says off (#3289)', () => {
+	expect(['', '?nearmiss=off', '?nearmiss=on'].map(pickNearMiss)).toEqual([true, false, true]);
 });
