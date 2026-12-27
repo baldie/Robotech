@@ -875,6 +875,34 @@ the episodes show was not checked.
   picture of him in armour was used, and which type the model shows was not
   checked.
 
+### The Alpha Fighter
+
+The New Generation's Veritech, one pilot, 16.7 t dry. The Japanese name is Legioss;
+in the game it is only ever the **Alpha Fighter**. From the three official pages,
+<https://robotech.com/roboverse/mecha/veritech-alpha-vfa-6i>,
+<https://robotech.com/roboverse/mecha/veritech-alpha-vfa-6z> and
+<https://robotech.com/roboverse/mecha/veritech-alpha-vfa-6h>, unless it says otherwise:
+
+- **Size as a fighter: 10.25 m long, 8.2 m across, 4.6 m high.** Guardian 5.72 m
+  high; Battloid 8.75 m.
+- **Three of them, told apart by paint and head.** VF/A-6I, the standard one, "usually
+  painted green", a single thin fin on its head. VF/A-6H, "generally issued to
+  officers", blue, a block of a head with no fin of its own (its drawing). VF/A-6Z,
+  "often painted red", a thick fin, faster (3,250 km/h at 30,000 m; the others 3,000).
+- **First seen:** the I and H in episode 61, the Z in episode 70.
+- **Weapons:** a three-barrelled 80 mm gun pod, two light lasers in the nose, 4
+  short-range missiles in the head and 60 along the body.
+- **Engines:** two main ones in the legs, second ones in the forearms, and a
+  thruster for vertical flight under the body.
+- **As a fighter the head is folded away upside down under the nose,** its fin
+  hanging down (the 6Z page's side drawing, and Nico_3D's print).
+- **Paint:** the main colour over white, blue-grey intakes, yellow marks at the knees
+  and shoulders, a white-in-black triangle on each arm (the Battloids' pictures). The
+  pages have no colour picture of the fighter.
+- **In the game** (`alpha-fighter`, #3251) it is only a parked model in "Model
+  preview": 10.25 m long, 7.72 across (the print's) and 4.6 high on landing legs. No
+  page mentions legs or wheels; the print is 3.1 m high without them.
+
 ### The protoculture canister
 
 - **It is a standard item:** "standardized fuel canisters", refined from the

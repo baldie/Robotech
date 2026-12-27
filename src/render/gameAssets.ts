@@ -56,6 +56,8 @@ export const ARMOURED_RIDER_MODEL = 'armoured-rider';
 export const ROOK_CYCLONE_MODEL = 'rook-cyclone';
 /** Rand's Cyclone armour (#3250), skinned: render/city/randModel. */
 export const RAND_CYCLONE_MODEL = 'rand-cyclone';
+/** The Alpha Fighter (#3251), parked, in three paints: render/city/alphaModel. */
+export const ALPHA_FIGHTER_MODEL = 'alpha-fighter';
 /** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
 export const GALLANT_MODEL = 'gallant';
 /** Lunk's truck, the shop (#3151), loaded by render/city/truckModel on Earth only. */

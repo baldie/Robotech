@@ -22,7 +22,7 @@ describe('config', () => {
 				expect(v.pivot, m.id).toBe(
 					m.id.startsWith('pilot')
 						? 'base'
-						: /^cyclone|^invid-|^lunk-truck|^armoured-rider|^rook-cyclone|^rand-cyclone|^gallant/.test(
+						: /^cyclone|^invid-|^lunk-truck|^armoured-rider|^rook-cyclone|^rand-cyclone|^alpha-fighter|^gallant/.test(
 									m.id
 							  )
 							? 'source'

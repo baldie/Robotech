@@ -251,6 +251,27 @@ To make the GLB again, as the other riders' with
 under two; `plum` paints the other colours), then
 `npx tsx tools/assets/bake-one-model.ts rand-cyclone`.
 
+## The Alpha Fighter (#3251)
+
+**MIT** (Nico_3D, Cults; credited in `CREDITS.md`, with the licence text). The
+download is three STLs of 4.4 MB, one aircraft with three heads, so they stay here;
+the slimmed-down `assets/source/alpha-fighter/alpha.glb` is committed and is what
+`npm run assets` bakes.
+
+| Model | Folder | Files | Source |
+|---|---|---|---|
+| `alpha-fighter` | `assets/private/alpha_fighter/raw/` | `LEGIOSS-AFC-01Z - ZETA.stl`, `… 01H - ETA.stl`, `… 01I - IOTA.stl`, as named | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again:
+
+1. Copy the three STLs into the folder, names unchanged.
+2. With Blender 5.3:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/alpha_fighter.py -- assets/private/alpha_fighter/raw <out folder>`
+   (under a minute; `draft` after it, half that), then copy `alpha.glb` into its
+   source folder.
+3. `npx tsx tools/assets/bake-one-model.ts alpha-fighter`, then
+   `npm run assets:verify`.
+
 ## The Gallant H-90 (#3245)
 
 **CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The

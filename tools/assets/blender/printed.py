@@ -615,7 +615,8 @@ def write_glb(path, name, generator, joints, meshes, sheet_png):
 	"""
 	One skinned glTF. `joints`: [(name, parent or None, its frame in the model's)], parents
 	first. `meshes`: [(name, material, positions, normals, uvs from the top, joint numbers)],
-	three corners a triangle, each corner held by one joint. All share one sheet.
+	three corners a triangle, each corner held by one joint. All share one sheet, or
+	`sheet_png` is {material: its sheet}, for one model in several paints.
 	"""
 	blob, views, accessors = bytearray(), [], []
 
@@ -637,6 +638,8 @@ def write_glb(path, name, generator, joints, meshes, sheet_png):
 		return len(accessors) - 1
 
 	materials = list(dict.fromkeys(m[1] for m in meshes))
+	sheets = sheet_png if isinstance(sheet_png, dict) else {None: sheet_png}
+	own = {m: list(sheets).index(m) if m in sheets else 0 for m in materials}
 	first_joint = 1 + len(meshes)
 	ids = {j[0]: i + first_joint for i, j in enumerate(joints)}
 	nodes = [{'name': name, 'children': [*range(1, first_joint), *(ids[j[0]] for j in joints if j[1] is None)]}]
@@ -667,16 +670,20 @@ def write_glb(path, name, generator, joints, meshes, sheet_png):
 	binds = np.stack([np.linalg.inv(j[2]).T for j in joints]).astype('<f4').reshape(-1, 16)
 	skin = {'joints': [ids[j[0]] for j in joints], 'inverseBindMatrices': add(binds, 'MAT4', 5126)}
 	pad()
-	views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(sheet_png)})
-	blob.extend(sheet_png)
+	pictures = []
+	for material, data in sheets.items():
+		pad()
+		views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(data)})
+		blob.extend(data)
+		pictures.append({'bufferView': len(views) - 1, 'mimeType': 'image/png', 'name': material or name})
 	pad()
 	doc = {
 		'asset': {'version': '2.0', 'generator': generator},
 		'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': nodes, 'skins': [skin], 'meshes': out,
-		'materials': [{'name': m, 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': .55}} for m in materials],
-		'textures': [{'source': 0, 'sampler': 0}],
+		'materials': [{'name': m, 'pbrMetallicRoughness': {'baseColorTexture': {'index': own[m]}, 'metallicFactor': 0, 'roughnessFactor': .55}} for m in materials],
+		'textures': [{'source': i, 'sampler': 0} for i in range(len(pictures))],
 		'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],
-		'images': [{'bufferView': len(views) - 1, 'mimeType': 'image/png', 'name': name}],
+		'images': pictures,
 		'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}],
 	}
 	head = json.dumps(doc, separators=(',', ':')).encode()
