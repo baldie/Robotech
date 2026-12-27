@@ -148,6 +148,26 @@ describe('dust trails (#3238)', () => {
 		expect(overdraw(trails.system, 5, view)).toBeLessThan(1.5);
 	});
 
+	// The clock stands still on a frame with no 60 Hz step in it, while what is drawn moves on.
+	it.each([60, 75, 90, 120, 144, 240])('raises as much on a %i Hz screen', (hz) => {
+		for (const lowPower of [false, true])
+			for (const cyclone of [true, false]) {
+				const trails = createDustTrails(OPEN, { lowPower, rnd: seeded(7) });
+				const speed = cyclone ? 50 : 13;
+				const eye = cyclone ? EYE : { x: 0, y: 2, z: 0 };
+				let was = 0;
+				for (let k = 1; k <= 6 * hz; k++) {
+					const now = Math.floor((k / hz) * 60 + 1e-6) / 60;
+					const at = { x: 400, y: 0, z: (speed * k) / hz };
+					const source = { id: 1, at, speed, ...(cyclone ? { cyclone: true as const } : {}) };
+					trails.step(now, now - was, [source], eye);
+					was = now;
+				}
+				const cap = DUST_TRAILS.puffs[lowPower ? 'lowPower' : 'desktop'].cyclone;
+				expect(trails.system.liveCount).toBeGreaterThanOrEqual(cyclone ? cap * 0.8 : 1);
+			}
+	});
+
 	it('draws no tail across a leap from one place to another', () => {
 		const trails = createDustTrails(OPEN, { lowPower: false, rnd: seeded(1) });
 		const go = (t: number, z: number) =>

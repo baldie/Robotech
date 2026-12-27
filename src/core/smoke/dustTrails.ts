@@ -168,6 +168,8 @@ export function createDustTrails(
 
 	const raise = (s: DustSource, kind: DustKind, now: number, dt: number) => {
 		const was = owed.get(s.id);
+		// No step since the last frame, on a screen faster than the clock: what it owes, and from where, stands.
+		if (was && dt <= 0) return;
 		const from = was?.at ?? s.at;
 		const k = dustDrive(kind, s.speed);
 		const strength = k > 0 ? k * dustGround(layout, s.at) : 0;
