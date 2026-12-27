@@ -8726,7 +8726,10 @@ function drive(
 				before: pilot,
 				drive: suit.drive,
 				cars: run.cars,
-				event: null,
+				event: suit.step ? { step: suit.step, bike: true } : null,
+				...(suit.step?.smashed
+					? { smashed: [...(run.smashed ?? []), ...suit.step.smashed.map((s) => s.id)] }
+					: {}),
 				...armour
 			};
 		const d = suit?.drive ?? ride;

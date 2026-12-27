@@ -102,6 +102,14 @@ export function dustDrive(kind: DustKind, speed: number): number {
 	return ramp(Math.abs(speed), from, full);
 }
 
+/** Whether `at` is on a street's paving, on plan. */
+export function onStreet(layout: Pick<CityLayout, 'streets'>, { x, z }: Vec3): boolean {
+	return layout.streets.some((s) => {
+		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
+		return Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to;
+	});
+}
+
 /**
  * 0 to 1: how dusty the ground under `at` is. The land's rings wander as they
  * are drawn (render/city/land), so it starts where the last of the green has
@@ -113,10 +121,7 @@ export function dustGround(layout: Pick<CityLayout, 'land' | 'streets'>, at: Vec
 	if (!layout.land) return 0;
 	const bare = ramp(outwards(x, z), RINGS.green[1], RINGS.sand[0]);
 	if (bare <= 0 || tunnelAt(x, z)) return 0;
-	for (const s of layout.streets) {
-		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
-		if (Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to) return 0;
-	}
+	if (onStreet(layout, at)) return 0;
 	if (at.y - landTop(layout, x, z) > DUST_TRAILS.low) return 0;
 	return bare;
 }

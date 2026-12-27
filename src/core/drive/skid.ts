@@ -12,6 +12,8 @@
  *
  * Every number is a guess (taste:pacing), to change by playing it.
  */
+import { clamp } from '../math';
+
 export interface SkidTuning {
 	/** How hard its boots take the speed off (m/s²). */
 	readonly brake: number;
@@ -35,8 +37,8 @@ export const SKID: SkidTuning = {
 };
 
 /** `?skid=on` (Options > Experimental > Skid into armour, #3372): `sim`. Off, it brakes before it stands up. */
-export function pickSkid(_search: string): boolean {
-	return false;
+export function pickSkid(search: string): boolean {
+	return new URLSearchParams(search).get('skid')?.trim().toLowerCase() === 'on';
 }
 
 interface Flat {
@@ -45,11 +47,19 @@ interface Flat {
 }
 
 /** The velocity `v` one step of `dt` seconds on. `want`: where the stick points, over the ground, no longer than 1. */
-export function skidStep(v: Flat, _want: Flat, _dt: number, _t: SkidTuning = SKID): Flat {
-	return v;
+export function skidStep(v: Flat, want: Flat, dt: number, t: SkidTuning = SKID): Flat {
+	const speed = Math.hypot(v.x, v.z);
+	if (speed < 1e-6) return { x: 0, z: 0 };
+	const [x, z] = [v.x / speed, v.z / speed];
+	// + is to its right, seen from above: the way a heading turns.
+	const by = clamp(want.x * z - want.z * x, -1, 1) * t.turn * dt;
+	const [sin, cos] = [Math.sin(by), Math.cos(by)];
+	const left = Math.max(0, speed - t.brake * dt);
+	return { x: (x * cos + z * sin) * left, z: (z * cos - x * sin) * left };
 }
 
 /** Whether it is over at `v`: slowed to `until`, or to the `pace` (m/s) the stick asks for that way, so it runs out of it. */
-export function skidOver(_v: Flat, _want: Flat, _pace: number, _t: SkidTuning = SKID): boolean {
-	return true;
+export function skidOver(v: Flat, want: Flat, pace: number, t: SkidTuning = SKID): boolean {
+	const speed = Math.hypot(v.x, v.z);
+	return speed <= t.until || speed <= ((v.x * want.x + v.z * want.z) / speed) * pace;
 }

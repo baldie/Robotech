@@ -24,6 +24,7 @@ import {
 } from '../onfoot/blaster';
 import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '../onfoot/pilot';
 import type { Drive } from './drive';
+import type { SkidTuning } from './skid';
 
 /** `T` with its numbers and switches free to change: another weapon's table. */
 export type Loose<T> = {
@@ -242,8 +243,16 @@ export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a
  * folding, the throttle is its rider's again once it is more bike than not, so
  * running for it starts early.
  */
-export function changingIntent(a: Armour, intent: FootIntent, forwardSpeed: number): FootIntent {
+export function changingIntent(
+	a: Armour,
+	intent: FootIntent,
+	forwardSpeed: number,
+	skid?: SkidTuning
+): FootIntent {
 	if (!holdsWheels(a)) return intent;
+	// Skidding into it (#3372), it coasts.
+	if (a.skid && skid)
+		return { ...intent, forward: 0, right: intent.right * skid.bars, sprint: false, gas: false };
 	const forward = Math.abs(forwardSpeed) < 0.5 ? 0 : -Math.sign(forwardSpeed);
 	// Rolling back, the engine is its brake: by whichever is the throttle (./drive `pedals`).
 	return { ...intent, forward, sprint: false, gas: forward > 0 };
@@ -280,6 +289,14 @@ export function unbending(a: Armour, dtMs: number): Armour {
 	if (!a.bent) return a;
 	const { bent, ...rest } = a;
 	return bent.ms > dtMs ? { ...rest, bent: { ms: bent.ms - dtMs } } : rest;
+}
+
+/** `a` with its skid over (#3372). */
+export function unskidded(a: Armour): Armour {
+	if (!a.skid) return a;
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.skid;
+	return out;
 }
 
 /** The rider as its walk starts from: where it stands and how it is moving, looking where they look. Off the ground (#3267), so are its feet. */

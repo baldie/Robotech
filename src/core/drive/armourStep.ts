@@ -16,7 +16,14 @@ import {
 } from '../missile/missile';
 import type { BlasterShot, BlasterTuning } from '../onfoot/blaster';
 import type { FootSurroundings } from '../onfoot/exit';
-import { pushClear, type FootIntent, type Pilot } from '../onfoot/pilot';
+import {
+	ahead,
+	pushClear,
+	rightOf,
+	SUBSTEP_RADII,
+	type FootIntent,
+	type Pilot
+} from '../onfoot/pilot';
 import { canShootNow } from '../place/place';
 import {
 	applyHit,
@@ -40,12 +47,25 @@ import {
 	standsArmoured,
 	stepChange,
 	unbending,
+	unskidded,
 	walkedTo,
 	walkerOf,
 	walkingIntent,
 	type ArmourTuning
 } from './armour';
-import { carBox, carsWorld, forwardSpeed, STILL, type Drive } from './drive';
+import {
+	carBox,
+	carsWorld,
+	forwardSpeed,
+	intoBox,
+	ramStrength,
+	SCRAPE_SLIDE,
+	STILL,
+	type CarSmash,
+	type Drive,
+	type DriveEvent
+} from './drive';
+import { skidOver, skidStep } from './skid';
 import { launched, launches } from './wheelie';
 
 /** What it did this step (`RunStep.armour`). */
@@ -83,6 +103,9 @@ const tuningOf = (rules: RunRules, d: Drive): ArmourTuning | undefined =>
 
 const told = (step: RunStep, more: ArmourEvent): RunStep =>
 	Object.keys(more).length ? { ...step, armour: { ...step.armour, ...more } } : step;
+
+/** The stick let go, for legs that skid. */
+const NO_STICK = { forward: 0, right: 0 } as const;
 
 /** Further down than this (m) its rider, on foot, could not climb back up to it. */
 const OUT_OF_REACH = 1.6;
@@ -204,6 +227,65 @@ function rollsOff(d: Drive, world: FootSurroundings, kerb: number): Drive {
 	return { ...d, vx: off.x * GOES_OFF, vz: off.z * GOES_OFF };
 }
 
+/**
+ * The bins, signs and crates its skid (#3372) runs into this step, broken as its
+ * wheels would break them (./drive), and `boxes` without them: `v` its velocity,
+ * less what they took.
+ */
+function skidsThrough(
+	run: Run,
+	d: Drive,
+	v: { readonly x: number; readonly z: number },
+	boxes: readonly Box[],
+	rules: RunRules,
+	t: ArmourTuning
+) {
+	const { props, tuning } = rules.drive!;
+	const { smash, smashKeep } = tuning.impacts;
+	const smashed: CarSmash[] = [];
+	const speed = Math.hypot(v.x, v.z);
+	if (!props || speed < smash) return { boxes, v, smashed };
+	// All the way there, no further apart than its legs' own substeps.
+	const far = (speed * STEP_MS) / 1000;
+	const looks = Math.ceil(far / (t.legs.radius * SUBSTEP_RADII));
+	const way = Array.from({ length: looks }, (_, i) => {
+		const k = ((i + 1) / looks) * (STEP_MS / 1000);
+		return { x: d.x + v.x * k, z: d.z + v.z * k };
+	});
+	const [low, high] = [d.y + tuning.kerb, d.y + t.legs.height];
+	const left = boxes.filter((b) => {
+		const prop = props.get(b);
+		if (!prop) return true;
+		if (run.smashed?.includes(prop.id)) return false;
+		if ((intoBox(b, way, v.x, v.z, low, high, t.legs.radius) ?? 0) <= 0) return true;
+		// Struck from its side, as from a car's.
+		const at = { x: prop.x - (v.x / speed) * 0.5, y: prop.y, z: prop.z - (v.z / speed) * 0.5 };
+		smashed.push({ id: prop.id, at, speed, strength: ramStrength(speed, smash, tuning) });
+		return false;
+	});
+	const keeps = smashKeep ** smashed.length;
+	return { boxes: left, v: { x: v.x * keeps, z: v.z * keeps }, smashed };
+}
+
+/** A skid's step (#3372) as the ear, the eye and the Invid have it: its boots on the ground, and what stopped it. */
+function skidEvent(
+	{ v, smashed }: Pick<ReturnType<typeof skidsThrough>, 'v' | 'smashed'>,
+	now: Pilot,
+	bump: number
+): DriveEvent {
+	const speed = Math.hypot(v.x, v.z);
+	const [ax, az] = speed > 0 ? [v.x / speed, v.z / speed] : [0, 0];
+	const lost = speed - (now.vx * ax + now.vz * az);
+	const drags = now.grounded && speed >= SCRAPE_SLIDE;
+	return {
+		slide: 0,
+		skid: true,
+		...(drags ? { scrape: { at: now.position, nx: 0, nz: 0, ax, az, speed } } : {}),
+		...(lost >= bump ? { bump: lost } : {}),
+		...(smashed.length ? { smashed } : {})
+	};
+}
+
 /** What the armour made of the ridden Cyclone's step. */
 export interface ArmourMove {
 	/** The Cyclone with its change a step on; or, `pilot` with it, where its own legs took it. */
@@ -212,6 +294,8 @@ export interface ArmourMove {
 	/** What its wheels are told, where it is still on them. */
 	readonly intent: FootIntent | null;
 	readonly event?: ArmourEvent;
+	/** Skidding on its boots (#3372): the ground under them, and what it met. */
+	readonly step?: DriveEvent;
 }
 
 /** The ridden Cyclone's change this step, and its walk once it stands. `world` is the street without it. Null: a class with no armour. */
@@ -231,6 +315,7 @@ export function moveArmour(
 	const flung =
 		press && !d.dry && !d.armour?.up && launches(d, wheelie) ? launched(d, wheelie) : null;
 	const speed = flung ? 0 : forwardSpeed(d);
+	const { kerb, skid } = rules.drive!.tuning;
 	// Run dry up on a roof (#3299), or on its way down off one, it keeps its feet till it is down.
 	const keeps = !!d.dry && ((standsArmoured(d) && !!d.air) || perched(d, world, rules));
 	const {
@@ -241,18 +326,20 @@ export function moveArmour(
 		d.armour,
 		keeps ? !d.armour?.up : press,
 		!!d.dry && !keeps,
-		Math.abs(speed),
+		// Skidding into it (#3372), it never waits for the brakes.
+		skid ? 0 : Math.abs(speed),
 		STEP_MS,
 		t
 	);
-	const { kerb } = rules.drive!.tuning;
 	if (!changed) {
 		const off = rollsOff(d, world, kerb);
 		return off === d ? null : { drive: off, intent };
 	}
 	const stands = changed.up && changed.k >= 1;
 	// Folding, its thrusters go out, and it forgets a jump kept for its knees (#3387).
-	const armour = stands ? changed : unbending(burning(changed, 0), STEP_MS);
+	const kept = stands ? changed : unbending(burning(changed, 0), STEP_MS);
+	const fast = change === 'up' && skid && Math.abs(speed) > t.standUnder;
+	const armour = fast ? { ...kept, skid: {} } : kept.up ? kept : unskidded(kept);
 	const drive = armour === d.armour ? d : { ...(flung ?? d), armour };
 	const event = {
 		...(change ? { change } : {}),
@@ -262,26 +349,50 @@ export function moveArmour(
 	if (!stands)
 		return {
 			drive: rollsOff(drive, world, kerb),
-			intent: armour.up || armour.k > 0 ? changingIntent(armour, intent ?? STILL, speed) : intent,
+			intent:
+				armour.up || armour.k > 0 ? changingIntent(armour, intent ?? STILL, speed, skid) : intent,
 			event
 		};
 	const { x, y, z } = d;
 	const reach = 2.5 + (Math.hypot(d.vx, d.vz) * STEP_MS) / 1000;
 	const [low, high] = [y - 3, y + t.legs.height + 3];
-	const boxes = [
+	const met = [
 		...world.near(x, z, reach, low, high),
 		// Outdoors only, as on its wheels.
 		...(rules.drive?.fence?.near(x, z, reach, low, high) ?? []),
 		...scoutBodiesNear(run.scouts, x, z, reach)
 	];
-	// Its knees still bent from a hard landing (#3299), a jump waits for them.
-	const { bent, ...ready } = armour;
-	const asked = !!intent?.jump || !!bent?.jump || (pilot.jumpBuffer ?? 0) > 0;
-	const waits = !!bent && bent.ms > STEP_MS;
-	const walker = walkerOf(waits ? { ...pilot, jumpBuffer: 0 } : pilot, d);
-	const jump = waits ? false : !!intent?.jump || !!bent?.jump;
 	// It steps off what it cannot keep its feet on.
 	const way = toppling(d, world, kerb, pilot.yaw);
+	// Skidding (#3372) until it is slow enough: for its legs, or for a jump asked for on the way.
+	const [front, side] = [ahead(pilot.yaw), rightOf(pilot.yaw)];
+	const { forward = 0, right = 0, sprint = false } = intent ?? {};
+	const push = Math.max(1, Math.hypot(forward, right));
+	const want = {
+		x: (front.x * forward + side.x * right) / push,
+		z: (front.z * forward + side.z * right) / push
+	};
+	const v = { x: d.vx, z: d.vz };
+	const hops = !!intent?.jump || !!armour.skid?.jump || (pilot.jumpBuffer ?? 0) > 0;
+	const slides =
+		!!skid &&
+		!!armour.skid &&
+		!d.air &&
+		!way &&
+		!skidOver(v, want, sprint ? t.legs.sprint : t.legs.jog, skid) &&
+		!(hops && Math.hypot(v.x, v.z) <= t.legs.sprint);
+	const slide = slides
+		? skidsThrough(run, d, skidStep(v, want, STEP_MS / 1000, skid), met, rules, t)
+		: null;
+	const boxes = slide?.boxes ?? met;
+	// Its knees still bent from a hard landing (#3299), a jump waits for them.
+	const { bent, skid: skidded, ...ready } = armour;
+	const asked = !!bent?.jump || hops;
+	const waits = !!bent && bent.ms > STEP_MS;
+	const held = waits || !!slide;
+	const from = walkerOf(held ? { ...pilot, jumpBuffer: 0 } : pilot, d);
+	const walker = slide ? { ...from, vx: slide.v.x, vz: slide.v.z } : from;
+	const jump = held ? false : !!intent?.jump || !!bent?.jump || (!d.air && !!skidded?.jump);
 	const [sin, cos] = [Math.sin(pilot.yaw), Math.cos(pilot.yaw)];
 	const pace = GOES_OFF / t.legs.jog;
 	const off = way
@@ -293,9 +404,10 @@ export function moveArmour(
 		: {};
 	const step = rules.foot.code.stepPilot(
 		walker,
-		walkingIntent({ ...(intent ?? STILL), jump, ...off }),
+		walkingIntent({ ...(intent ?? STILL), jump, ...off, ...(slide ? NO_STICK : {}) }),
 		STEP_MS,
-		legsOf(armour, t),
+		// Its boots are all that slows a skid.
+		slide ? { ...legsOf(armour, t), friction: 0, accelerate: 0 } : legsOf(armour, t),
 		boxes
 	);
 	// They burn from the push till they are spent, or its head meets something (#3299).
@@ -307,13 +419,20 @@ export function moveArmour(
 		: waits
 			? { bent: { ms: bent.ms - STEP_MS, ...(asked ? { jump: true as const } : {}) } }
 			: {};
-	const burnt = { ...burning(ready, rises ? left : 0), ...knees };
+	const skids =
+		skidded && (slide || d.air)
+			? { skid: { ...((slide && hops) || skidded.jump ? { jump: true as const } : {}) } }
+			: {};
+	const burnt = { ...burning(ready, rises ? left : 0), ...knees, ...skids };
+	// Skidding, its feet take no steps.
+	const walked = slide ? { ...step.pilot, stride: pilot.stride } : step.pilot;
 	return {
-		...walkedTo({ ...drive, armour: burnt }, step.pilot, STEP_MS, rules.drive!.tuning.air, t),
+		...walkedTo({ ...drive, armour: burnt }, walked, STEP_MS, rules.drive!.tuning.air, t),
+		...(slide ? { step: skidEvent(slide, step.pilot, skid!.bump) } : {}),
 		intent: null,
 		event: {
 			...event,
-			...(step.footfall ? { footfall: true as const } : {}),
+			...(step.footfall && !slide ? { footfall: true as const } : {}),
 			...(step.jumped ? { jumped: true as const } : {}),
 			...(step.landed ? { landed: step.landed } : {})
 		}

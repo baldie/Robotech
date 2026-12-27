@@ -47,6 +47,12 @@ export const STANCE = {
 	 */
 	air: { up: [0.3, 0.14], behind: [-0.12, 0.2], fall: 0.45, toes: 0.45 },
 	squat: 0.3,
+	/**
+	 * Skidding to a stop (#3372): how far it leans back against the way it goes
+	 * (radians), how far down it sits and how far that way each heel is dug in (m),
+	 * its toes up (radians).
+	 */
+	skid: { lean: 0.56, sink: 0.24, reach: [0.62, 0.32], toes: 0.4 },
 	/** How far up the arms are while nothing is fired: 0 hanging .. 1 on the look. */
 	ready: 0.55,
 	/** A round's kick back along the arm (m); a blow's jolt through the back (radians). */
@@ -232,8 +238,9 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 		const out = new Map<string, Move>();
 		const speed = Math.hypot(p.ahead, p.right);
 		const air = p.air ?? 0;
-		const going = smoothstep(0.2, 1.4, speed) * (1 - air);
-		const run = clamp(speed / p.jog, 0, 1) * (1 - air);
+		const skid = p.skid ?? 0;
+		const going = smoothstep(0.2, 1.4, speed) * (1 - air) * (1 - skid);
+		const run = clamp(speed / p.jog, 0, 1) * (1 - air) * (1 - skid);
 		const way = speed > 1e-3 ? { x: -p.right / speed, z: p.ahead / speed } : { x: 0, z: 1 };
 		// A foot is down while the ground goes by from as far ahead as it reaches to as far behind.
 		const over = p.sprint && speed > p.jog ? clamp((speed - p.jog) / (p.sprint - p.jog), 0, 1) : 0;
@@ -243,7 +250,11 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 		const breath = Math.sin(p.time * 1.7) * 0.006 * (1 - going);
 		const bob = -STANCE.bob * going * Math.cos(2 * Math.PI * (p.stride - down));
 		const hips = place('hips');
-		const lean = p.lean;
+		// Back against a skid, whichever way it faces: never into it.
+		const lean = {
+			ahead: p.lean.ahead * (1 - skid) - way.z * STANCE.skid.lean * skid,
+			right: p.lean.right * (1 - skid) + way.x * STANCE.skid.lean * skid
+		};
 		const jolt = STANCE.jolt * p.hurt * p.hurt;
 		const sway = STANCE.sway * going * Math.sin(Math.PI * p.stride);
 		const sink: Move = {
@@ -255,7 +266,8 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 					breath -
 					STANCE.sink * p.settle -
 					STANCE.crouch * run -
-					STANCE.low * over * (1 - air) -
+					STANCE.low * over * (1 - air) * (1 - skid) -
+					STANCE.skid.sink * skid -
 					STANCE.squat * (p.squat ?? 0) -
 					0.06 * p.hurt,
 				z: -jolt * 0.2
@@ -292,15 +304,17 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 			const tips = Math.min(1, swing / 0.12, (1 - swing) / 0.12);
 			const toe =
 				going * tips * 0.5 * Math.cos(Math.PI * swing) * (0.4 + run * 0.6) * Math.sign(way.z || 1) +
-				STANCE.air.toes * air;
+				STANCE.air.toes * air -
+				STANCE.skid.toes * skid * way.z;
 			// Off the ground its feet hang, one knee up as it rises.
 			const tuck = air * (STANCE.air.fall + (1 - STANCE.air.fall) * (p.rise ?? 0));
 			const k = side === 'L' ? 0 : 1;
+			const dug = STANCE.skid.reach[k]! * skid;
 			const clears = Math.sin(Math.abs(toe)) * (toe > 0 ? STANCE.sole.toe : STANCE.sole.heel);
 			const to = {
-				x: ankle.x + way.x * along * reach * going,
+				x: ankle.x + way.x * (along * reach * going + dug),
 				y: ankle.y + high * going + clears * (1 - air) + STANCE.air.up[k]! * tuck,
-				z: ankle.z + way.z * along * reach * going - STANCE.air.behind[k]! * tuck
+				z: ankle.z + way.z * (along * reach * going + dug) - STANCE.air.behind[k]! * tuck
 			};
 			const from = moved(hip, thigh);
 			const [la, lb] = [length(sub(knee, thigh)), length(sub(ankle, knee))];
