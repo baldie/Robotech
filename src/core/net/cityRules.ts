@@ -48,6 +48,8 @@ import { pickStorm, STORM_CODE } from '../earth/storm';
 import { CELLS, cellSpots } from '../earth/cells';
 import { DECOY } from '../earth/decoy';
 import { DECOY_CODE } from '../earth/decoyStep';
+import { birdPerches, BIRDS, pickBirds } from '../earth/birds';
+import { BIRD_CODE, type BirdRules } from '../earth/birdStep';
 import { atFlowers, FLOWERS } from '../earth/flowers';
 import { FLOWER_CODE } from '../earth/flowerStep';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
@@ -387,6 +389,8 @@ export function buildCityRules(
 				flowers: sim.layout.flowers?.length
 					? { tuning: FLOWERS, code: FLOWER_CODE, at: sim.layout.flowers }
 					: null,
+				// The birds on its roofs (#3239), behind their switch.
+				birds: pickBirds(search) ? birdRules(sim) : null,
 				mines: {
 					tuning: MINE,
 					// Bought at the trucks (#2903): only a capture's lie at the start.
@@ -473,6 +477,17 @@ function invidRules(
 		}
 	};
 }
+
+/** The town's birds (#3239): where they may sit, and where a house that comes down stood. */
+const birdRules = (sim: CitySim): BirdRules => ({
+	tuning: BIRDS,
+	code: BIRD_CODE,
+	at: birdPerches(sim),
+	house: (id) => {
+		const { x0, x1, z0, z1 } = sim.layout.buildings[id]!.lot;
+		return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+	}
+});
 
 /** The town's garages (#2902), the spares the drive's rules count among their cars; null with no Cyclone to lose. */
 function garageRules(sim: CitySim, search: string): GarageRules | null {
