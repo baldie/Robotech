@@ -414,12 +414,13 @@ export function terraceBoxes(shape: RubbleShape): Box[] {
 	for (let i = 1; i <= n; i++) {
 		const top = (shape.height * i) / n;
 		const r = pileRectAt(shape, (i - 0.5) / n);
-		out.push(
-			box(
+		out.push({
+			...box(
 				{ x: (r.x0 + r.x1) / 2, y: shape.ground + top / 2, z: (r.z0 + r.z1) / 2 },
 				{ x: (r.x1 - r.x0) / 2, y: top / 2, z: (r.z1 - r.z0) / 2 }
-			)
-		);
+			),
+			rubble: true
+		});
 	}
 	return out;
 }
