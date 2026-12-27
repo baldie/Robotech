@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { before, bikeBeside, rules } from '../../core/earth/flowers.checks';
+import { before, bikeBeside, cellBySeized, rules } from '../../core/earth/flowers.checks';
 import { driveOffer, offersBike, useOffer, type Run } from '../../core/run';
 import {
 	chipActions,
@@ -160,6 +160,12 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		const run = before('street');
 		expect(drawn(run)).toEqual(['F Pull (hold)']);
 		expect(drawn(bikeBeside(run))).toEqual(['F Get on', 'F Pull (hold)']);
+		// A dead one still takes the tap, as does a car that never starts beside a cell to throw.
+		expect(brief(useChips('pull', 'dead', 'mouse', false, 0, null, true))).toEqual([
+			'F Get on',
+			'F Pull (hold)'
+		]);
+		expect(drawn(cellBySeized())).toEqual(['F Get in', 'F Throw (hold)']);
 	});
 
 	it('a tap chip fires the whole tap on release, never a hold however long it is kept down', () => {

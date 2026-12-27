@@ -12,6 +12,7 @@ import {
 	before,
 	begin,
 	bikeBeside,
+	cellBySeized,
 	DROP,
 	HOLD,
 	held,
@@ -126,6 +127,21 @@ describe('pulling a pod (#3227)', () => {
 		const old = rulesFor('&usekey=old');
 		expect(offers(by, old)).toEqual(['pull', null]);
 		expect(tapped(by, old).run.drive).toBeUndefined();
+	});
+
+	it('says so of a dead one too, and of a car beside a cell to throw (#3343)', () => {
+		const by = bikeBeside(before('street'));
+		const dead = {
+			...by,
+			cars: by.cars!.map((c) => ({ ...c, health: 0, dead: true as const, blown: true as const }))
+		};
+		for (const [run, hold] of [
+			[dead, 'pull'],
+			[cellBySeized(), 'throw']
+		] as const) {
+			expect([useOffer(run, rules), driveOffer(run, rules)]).toEqual([hold, 'dead']);
+			expect(tapped(run).run.drive).toBeTruthy();
+		}
 	});
 
 	it('leaves the plant bare until it has grown back', () => {
