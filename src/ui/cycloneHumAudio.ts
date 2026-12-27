@@ -4,8 +4,8 @@
 // is ridden, another, very low, while somebody on foot is being noticed; each
 // is made when it is first heard and taken down once silent.
 import {
+	GLASS,
 	HUM,
-	LIVE_WIRE,
 	NOTICED_SHARE,
 	STOPPED,
 	failStart,
@@ -39,7 +39,7 @@ export interface Voice {
 }
 
 export function voice(ctx: BaseAudioContext, out: AudioNode, first: HumMix): Voice {
-	const hum = LIVE_WIRE;
+	const hum = GLASS;
 	const t0 = ctx.currentTime;
 	const oscillators: OscillatorNode[] = [];
 	const nodes: AudioNode[] = [];
@@ -71,17 +71,13 @@ export function voice(ctx: BaseAudioContext, out: AudioNode, first: HumMix): Voi
 	filter.frequency.value = first.cutoff;
 	filter.connect(beat);
 	nodes.push(filter);
-	const buzz = tone('sine', first.buzzHz);
 	const partials = hum.partials.map((p) => {
 		const o = tone(p.wave, first.hz * p.ratio);
 		o.detune.value = p.cents ?? 0;
 		const g = gain(p.level);
 		o.connect(g);
 		g.connect(filter);
-		const bend = gain(first.bendHz * p.ratio);
-		buzz.connect(bend);
-		bend.connect(o.frequency);
-		return { o, bend, ratio: p.ratio };
+		return { o, ratio: p.ratio };
 	});
 	for (const o of oscillators) o.start(t0);
 
@@ -89,11 +85,7 @@ export function voice(ctx: BaseAudioContext, out: AudioNode, first: HumMix): Voi
 		set(mix, share) {
 			const t = ctx.currentTime;
 			const to = (param: AudioParam, value: number) => param.setTargetAtTime(value, t, TAU);
-			for (const { o, bend, ratio } of partials) {
-				to(o.frequency, mix.hz * ratio);
-				to(bend.gain, mix.bendHz * ratio);
-			}
-			to(buzz.frequency, mix.buzzHz);
+			for (const { o, ratio } of partials) to(o.frequency, mix.hz * ratio);
 			to(filter.frequency, mix.cutoff);
 			to(pulse.frequency, mix.pulseHz);
 			to(depth.gain, mix.pulseDepth / 2);
