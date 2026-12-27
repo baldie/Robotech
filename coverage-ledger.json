@@ -56,10 +56,10 @@
 			"scans": 1
 		},
 		"collision-and-floors": {
-			"at": "2026-12-18T07:13:02.421Z",
-			"sha": "2810cd2a043f8503f2bdaf3b1814c3bafe8a3108",
-			"result": "2 filed (#2059, #2060), 0 dropped by verifier, 1 by gate",
-			"scans": 1
+			"at": "2026-12-27T12:13:51.066Z",
+			"sha": "79048d4e49caaf75472a6dafbf36a48d8c8e7a48",
+			"result": "2 filed (#3353, #3354), 0 dropped by verifier, 0 by gate",
+			"scans": 2
 		},
 		"net-and-loopback": {
 			"at": "2026-12-26T10:13:03.655Z",
