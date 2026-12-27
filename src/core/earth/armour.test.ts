@@ -2,7 +2,8 @@
 // through `stepRun`, in the saddle, folding it into armour and back.
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
-import { DRIVE, forwardSpeed, type Drive } from '../drive';
+import { VERITECH } from '../combat/damage';
+import { CAR_FIRE, distanceToCar, DRIVE, forwardSpeed, type Drive, type MovedCar } from '../drive';
 import { ARMOUR, createArmour, inArmour, standsArmoured } from '../drive/armour';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
@@ -305,6 +306,60 @@ describe('its guns (#2915)', () => {
 		expect(off).toHaveLength(ARMOUR.missiles.salvo);
 		expect(Math.min(...off)).toBeGreaterThan(aim * 0.6);
 		expect(off.reduce((a, b) => a + b, 0) / off.length).toBeGreaterThan(aim * 0.85);
+	});
+
+	/** In armour, looking at a car the player shoved out side on into the street, and that car. */
+	function atShoved() {
+		const run = armoured();
+		const kit = rules.drive!;
+		const car = kit.cars.find((c) => !kit.tuning.classes[c.cls].bike)!;
+		const shoved: MovedCar = {
+			...{ id: car.id, x: run.drive!.x + 12, y: 0, z: 0, heading: 0 },
+			...{ health: 100, dead: false }
+		};
+		const cars = [...(run.cars ?? []), shoved];
+		const before: Run = { ...run, cars, foot: { ...run.foot!, pitch: -0.1 } };
+		const worn = (steps: RunStep[]) =>
+			100 - steps.at(-1)!.run.cars!.find((c) => c.id === car.id)!.health;
+		return { before, car, shoved, worn };
+	}
+
+	it('its rounds wear a car the player moved as they do a parked one (#3275)', () => {
+		const { before, worn } = atShoved();
+		const fired = play(before, 60, FIRE);
+		const steps = [...fired, ...play(fired.at(-1)!.run, 10, STILL)];
+		const rounds = fired.filter((s) => s.armour?.shot).length;
+		expect(rounds).toBeGreaterThan(5);
+		expect(worn(steps)).toBeCloseTo(rounds * VERITECH.round, 6);
+		expect(steps.flatMap((s) => s.cars ?? [])).toHaveLength(rounds);
+	});
+
+	it('its missiles burst on a car the player moved, and wear it, as they do a parked one (#3275)', () => {
+		const { before, car, shoved, worn } = atShoved();
+		const sent = stepRun(before, MISSILES, rules);
+		const steps = [sent, ...play(sent.run, 120, STILL)];
+		const near = steps
+			.flatMap((s) => s.armour?.bursts ?? [])
+			.filter((b) => distanceToCar(car, shoved, b.at) <= CAR_FIRE.burstReach).length;
+		// It stops them: with nothing in their way they would come down 80 m past it.
+		expect(near, 'bursts on the car').toBeGreaterThan(0);
+		expect(worn(steps)).toBeCloseTo(near * CAR_FIRE.burstDamage * VERITECH.missile, 6);
+	});
+
+	it('getting off and back on is no quicker than the reload (#3275)', () => {
+		const sent = stepRun(armoured(), MISSILES, rules).run;
+		const folded = after(after(after(sent, 30, STILL), 1, change), CHANGE, STILL);
+		const off = after(folded, 1, use);
+		expect(off.drive ?? null).toBeNull();
+		const again = (from: Run): RunStep[] => {
+			const on = after(from, 1, use);
+			expect(on.drive?.cls).toBe('cyclone');
+			return play(after(after(on, 1, change), CHANGE, STILL), 60 * 5, MISSILES);
+		};
+		const next = again(off).find((s) => s.armour?.salvo)!;
+		expect(next.run.clock - sent.clock).toBeGreaterThanOrEqual(ARMOUR.missiles.reloadMs);
+		// Left standing long enough, it is loaded when they come back to it.
+		expect(again(after(off, 60 * 5, STILL))[0]!.armour?.salvo).toBe(true);
 	});
 
 	it('breaks the glass its rounds and missiles reach', () => {

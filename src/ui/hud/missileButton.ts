@@ -6,12 +6,29 @@
  * is dimmed, and fills back up as they load (`--reload`, 0 empty to 1 loaded).
  */
 import type { Bay } from '../../core/meters/meters';
+import { MISSILE, type MissileState } from '../../core/missile/missile';
 
 /** The button's word for each bay load (#1298, David's names). */
 export const BAY_BUTTON: Readonly<Record<Bay, string>> = {
 	salvo: 'Swarm Missiles',
 	dumbfire: 'Heavy Rocket'
 };
+
+/**
+ * How loaded the button shows, 0 just fired to 1 ready: the armour's own
+ * missiles (`ridden`, null when not riding what folds into it) or the
+ * Veritech's `pods`. Null: neither is here, and there is nothing to show.
+ */
+export function missilesLoaded(
+	ridden: number | null,
+	pods: Pick<MissileState, 'queued' | 'reloadMs'> | null | undefined,
+	bayEmpty: boolean
+): number | null {
+	if (!pods) return null;
+	if (ridden !== null) return ridden;
+	// Empty from the press (the salvo rippling out) until it reloads.
+	return pods.queued > 0 || bayEmpty ? 0 : 1 - pods.reloadMs / MISSILE.reloadMs;
+}
 
 export interface MissilePresses {
 	pressMissile(): void;
