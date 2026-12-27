@@ -1,4 +1,4 @@
-// Every act of each armoured rider, forty moments of each (#3248, #3249): no plate goes through
+// Every act of each armoured rider, forty moments of each (#3248, #3249, #3250): no plate goes through
 // another, comes away from its joint or sinks into the ground, and every foot gets there.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { rider, WHO, wrongs, type Rider } from './armouredRider.checks';

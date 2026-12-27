@@ -7,7 +7,7 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Six are not. The large Zentraedi warships and the two
+must be credited. Seven are not. The large Zentraedi warships and the three
 other riders in Cyclone armour are **CC-BY-NC-SA**: credited, never used commercially,
 and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
 copies shared under the same licence. The Invid Shock Trooper and the Invid
@@ -114,6 +114,21 @@ NonCommercial term fits this project, which is permanently non-commercial
 (`CONSTITUTION.md` §1). **If the game ever makes money, this model comes out, or
 its maker clears it first.** The gun she holds is the Gallant H-90 below, a file
 of its own under its own licence.
+
+### Rand's Cyclone armour (#3250)
+
+`assets/source/rand-cyclone` — CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+> This work is based on "Rand" by DREAMTOYS, from Cults (https://cults3d.com), licensed under CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+The name is the downloaded file's; the maker's own page is not known. The files
+here and in the game are a **modified version** of that 3D-printing file: turned
+from one solid figure into a game model, taken apart along its plates, slimmed
+down, painted in colours of our own, rigged and made to move. That modified
+version is shared under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the
+`license.txt` beside it says. The NonCommercial term fits this project, which is
+permanently non-commercial (`CONSTITUTION.md` §1). **If the game ever makes
+money, this model comes out, or its maker clears it first.**
 
 ### Invid Scout (#3119)
 

@@ -102,5 +102,31 @@ export default {
 			frame: 130,
 			camera: 'pilot,5.5,96,-4'
 		}
+	),
+	'preview-rand': show('rand', 'Rand in his Cyclone armour, in the Earth town (#3250)', '', {
+		hud: true
+	}),
+	'preview-rand-phone': show('rand', 'Rand in his Cyclone armour, on a phone (#3250)', '', {
+		hud: true,
+		device: 'phone'
+	}),
+	'preview-rand-fires': show(
+		'rand',
+		'Rand in his Cyclone armour, firing the gun on his left arm (#3250)',
+		'&previewat=fire,0.36&previewon=3.2,1.9',
+		{ camera: 'pilot,3.6,75,-4' }
+	),
+	'preview-rand-size': show(
+		'rand',
+		'The player’s own Cyclone armour and Rand’s side by side, for size (#3250)',
+		'&shotdrive=whole&previewat=stand,0&previewon=4.8,3.3',
+		{
+			steps: [
+				{ frame: 6, down: ['KeyX'] },
+				{ frame: 9, up: ['KeyX'] }
+			],
+			frame: 130,
+			camera: 'pilot,5.5,96,-4'
+		}
 	)
 } satisfies Record<string, Scenario>;
