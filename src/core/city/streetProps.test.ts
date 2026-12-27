@@ -1,6 +1,6 @@
 import { parkPlan } from './parkPlan';
 import { describe, expect, it } from 'vitest';
-import { offPlanter } from './median';
+import { unplantedTree } from './treeSpots';
 import { seeded } from '../breach/random';
 import { EXPERIMENTS } from '../experiments';
 import { breakKindOf, UNBREAKABLE } from './breakables';
@@ -140,10 +140,10 @@ describe('the accent trees and the landmarks, dressed (#1045)', () => {
 		const trees = dressed.filter((p) => breakKindOf(p.item) === 'tree');
 		expect(trees.some((p) => p.item.startsWith('jsprops/'))).toBe(false);
 		expect(trees.every((p) => p.item.startsWith('grove/'))).toBe(true);
-		// But a median tree off its planter (#1715): on the bare road, planted nowhere.
-		const bare = offPlanter(city);
+		// But a tree off its planter (#1715) or in a gantry's post (#3316): planted nowhere.
+		const unplanted = unplantedTree(city);
 		const spots = city.props.filter(
-			(p) => p.kind === 'planter' || (p.kind === 'tree' && !(p.y === 0 && bare(p.x, p.z)))
+			(p) => p.kind === 'planter' || (p.kind === 'tree' && !unplanted(p))
 		).length;
 		// And a plaza's green lined with trees (#2274, core/city/parkPlan): the ones with room.
 		const greens = city.open.flatMap((o) => parkPlan(o, o.kind)?.greenTrees ?? []);

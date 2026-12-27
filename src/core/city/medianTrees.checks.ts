@@ -1,5 +1,7 @@
 // For medianTrees.test.ts (two cities) and medianTrees.sweep.test.ts (three more).
 import { expect, it } from 'vitest';
+import { gantryBoxes } from '../world/structure';
+import { postBoxes } from './biome';
 import { dressCity } from './dressing';
 import { groundSlabs } from './ground';
 import { isTreeItem } from './kits';
@@ -30,6 +32,32 @@ export function medianTreeChecks(seeds: readonly number[]) {
 					.map((t) => Math.round(t.x));
 				expect(bare, 'trees off the median planter, by x').toEqual([]);
 			}
+		});
+	}
+}
+
+/**
+ * No tree grows through a signal gantry's post (#3316): the middle ones stand on
+ * the median's own line, the outer ones on the sidewalks among the kerbs' trees.
+ * Trunk and post by the boxes that stop a mover.
+ */
+export function gantryTreeChecks(seeds: readonly number[]) {
+	for (const seed of seeds) {
+		it(`stand clear of the signal gantries' posts, seed ${seed}`, () => {
+			const layout = cityLayout('', seed);
+			const posts = gantryBoxes(layout).filter((g) => g.box.center.y - g.box.half.y === 0);
+			expect(posts.length).toBe(layout.gantries.length * 3);
+			const trees = dressCity(layout, { lowPower: false }).filter((p) => isTreeItem(p.item));
+			const through = postBoxes(trees)
+				.filter((t) =>
+					posts.some(({ box: g }) =>
+						(['x', 'y', 'z'] as const).every(
+							(k) => Math.abs(t.center[k] - g.center[k]) < t.half[k] + g.half[k]
+						)
+					)
+				)
+				.map((t) => `${t.center.x.toFixed(2)}, ${t.center.z.toFixed(2)}`);
+			expect(through, 'trees through a gantry post, by x, z').toEqual([]);
 		});
 	}
 }
