@@ -14,7 +14,7 @@ import { CONTACT } from './world/contact';
 import { foeModel } from './foes/pods';
 import { engaged } from './waves/waves';
 import { capsOf } from './playerMode';
-import type { PlayerId } from './players/id';
+import { SOLO, type PlayerId } from './players/id';
 import { placeAt } from './place/place';
 import { inSpacyPlace } from './city/spacyHangar';
 import { liftLive } from './spacy/lift';
@@ -238,9 +238,10 @@ function sealedBelow(run: Run, rules: RunRules, at: Vec3): boolean {
  * Whether a building coming down harms player `who` under it (multiplayer spec
  * section 7.4, #3033): one that player `by` brought down harms only them, so no
  * friend; one a foe or the beacon's barrage did (nobody's) harms everybody.
+ * A player alone has no name on their run, but a throw of theirs says SOLO (#3354).
  */
 export function fellHarms(by: PlayerId | undefined, who: PlayerId | undefined): boolean {
-	return by === undefined || by === who;
+	return by === undefined || by === (who ?? SOLO);
 }
 
 /**
