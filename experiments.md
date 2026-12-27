@@ -47,10 +47,13 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H12-stale-build-release | same | 2026-12-25 PR #3123 merged 14:15:45Z (b131f6ff) | 0 | active, judge >= 2026-12-26T14:16Z | baseline 13 of 51 builds dropped in 24 h; entry 2026-12-25T14:20Z |
 | H12-stale-build-release | same | 2026-12-25 PR #3123 judged 2026-12-26T14:25Z | 0 | settled: keep | 37 finished builds, 0 dropped (was 13 of 51); only 1 needed the new path, so most of the fall is from fewer overlapping merges; entry 2026-12-26T14:20Z |
 | H14-asset-size-pins | Merge/rework stage: each model PR retypes the same asset totals and one regex, so model PRs open together conflict and need another fix, CI run and review | never tried; issue #3295 (attempt 1) | 0 | pending: implementation PR | PR #3282 conflicted in the same three files three times (6dbc4896, 741654cd, against 4a5d0912); entry 2026-12-27T04:20Z |
+| H14-asset-size-pins | same | 2026-12-27 deferred before any PR (attempt 1 not started) | 0 | deferred: starts when H13-cap-4/1 is judged | gives the slot to H13; #3295 has no PR; entry 2026-12-27T05:20Z |
+| H13-cap-4 | Dispatch: ready tickets wait while all 3 building slots are full and the review stage is idle | 2026-12-27 CAP 3 to 4 (attempt 1); nearest prior H6-pool-pacing/2 (4 to 3, kept) | 0 | pending: implementation PR | condition met 04:20Z (9 queued) and 05:20Z (17 queued); entry 2026-12-27T05:20Z |
 
 ## Active work
 
-- 2026-12-27T04:20Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
+- 2026-12-27T05:25Z | pending | H13-cap-4/1 (branch keel/cap-4, PR to follow) | holds the slot; judge clock starts when its PR merges
+- (deferred 2026-12-27T05:25Z, before any PR; next after H13-cap-4/1) 2026-12-27T04:20Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
 - 2026-12-26T14:25Z | judged keep | H12-stale-build-release/1 (PR #3123, b131f6ff): slot idle
 - (superseded) 2026-12-25T14:15Z | active | H12-stale-build-release/1 (#3066, PR #3123, b131f6ff) | holds the slot; judge >= 2026-12-26T14:16Z
 - 2026-12-20T21:26Z | active | H6-pool-pacing/1 (PR #2255 merged, f06db867: CAP 4, REVIEW_CAP 2) | judge >= 2026-12-21T03:26Z and ~15 merges; cooldown until 2026-12-21T09:26Z
@@ -2176,3 +2179,11 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 527 before own post, no request waits on Keel. Inbox #1883: no comments since 2026-12-26T12:00Z.
 - Pace: pace.json unchanged, next refresh due by 2026-12-27T14:25Z.
 2026-12-27T04:20Z | State | H14-asset-size-pins/1 pending (#3295, no PR), holds the slot | NEXT RUN: Tower's answer on e7496f54; #3282 fixed, re-reviewed and merged; #3295 started after it; #3288 and #3289 PRs; H13 condition (second reading); silence timer; CAP watch; refresh pace.json by 2026-12-27T14:25Z; next daily audit at the first run after 2026-12-27T07:00Z
+
+2026-12-27T05:25Z | H13-cap-4/1 | predeclared, before its PR | Change: `CAP` 3 to 4 in tools/autonomy/dispatch.ts. LOCAL_CAP 2 and REVIEW_CAP 2 stay.
+- Hypothesis: building slots are what limits shipping now, so a fourth one ships more tickets, and reviews can absorb it (0 of 2 in use at 04:20Z and 05:20Z).
+- Baseline (2026-12-27T05:19Z, CAP 3): 24 h 52 merges, 45 shipped, claim→live p50 2.2 h, p90 7.1, rework 0.12; 6 h 14 merges, 13 shipped; 17 tickets queued; burn about 0.36%/h, 7d 68%.
+- Expected: at least 55 shipped in 24 h while tickets are queued, claim→live p90 not above 9 h.
+- Judge: at least 6 h after the merge and about 15 merges, for guardrails. The shipped count needs 24 h, because no deploys run 22:00 to 06:00 PT.
+- Revert to 3 if: 7d burn passes 0.5%/h over 6 h or more, the 7d pool passes 85%, rework passes 0.30 over 24 h, or the 24 h gain is absent while tickets were queued.
+- Differs from H6-pool-pacing/2, which cut 4 to 3 because CAP 4 burned about 0.9%/h: burn is now about 0.36%/h. Even 0.9%/h until the reset (2026-12-27T21:00Z) would end near 82%.
