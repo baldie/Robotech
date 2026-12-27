@@ -53,12 +53,10 @@ const held = (side: 'L' | 'R', more: Partial<PilotPose> = {}) =>
 	view.show({ x: 0, y: 0, z: 0, facing: 0, stride: 0, gait: 0, blaster: side, aim: 1, ...more });
 const drawn = (name: string) => scene.meshes.find((m) => m.name === name)!;
 
-/** `mesh`'s triangles in the bind pose, where the hand and what it holds are one still thing. */
-function triangles(mesh: AbstractMesh): Vector3[][] {
+/** `mesh`'s corners in the bind pose, where the hand and what it holds are one still thing. */
+function points(mesh: AbstractMesh): Vector3[] {
 	const at = mesh.getVerticesData('position')!;
-	return Array.from({ length: at.length / 9 }, (_, t) =>
-		[0, 3, 6].map((k) => Vector3.FromArray(at, t * 9 + k))
-	);
+	return Array.from({ length: at.length / 3 }, (_, v) => Vector3.FromArray(at, v * 3));
 }
 
 describe('the Gallant (#3245)', () => {
@@ -126,9 +124,7 @@ describe('the Gallant (#3245)', () => {
 		const body = drawn('Pilot body');
 		const hand = body.skeleton!.bones.find((b) => b.name === `hand_${side}`)!;
 		const inHand = (mesh: AbstractMesh) =>
-			triangles(mesh)
-				.flat()
-				.map((p) => Vector3.TransformCoordinates(p, hand.getAbsoluteInverseBindMatrix()));
+			points(mesh).map((p) => Vector3.TransformCoordinates(p, hand.getAbsoluteInverseBindMatrix()));
 		const by = body.getVerticesData('matricesIndices')!;
 		const fist = inHand(body).filter((p, v) => by[v * 4] === hand.getIndex() && p.x * out > 0.03);
 		const span = (all: Vector3[], along: (p: Vector3) => number) => {

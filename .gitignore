@@ -36,6 +36,7 @@ temp/
 
 # Python
 __pycache__/
+.eslintcache
 *.py[cod]
 
 # Node

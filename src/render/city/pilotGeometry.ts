@@ -43,7 +43,7 @@ export interface PilotPrimitive {
 	readonly normals?: ArrayLike<number> | null;
 	/** A light (#3245): drawn at its full colour, out of the shader's bands. */
 	readonly lit?: boolean;
-	/** Its lines are drawn on its picture (#3401): no edge of it is inked over them. */
+	/** Its lines are drawn on its picture (#3401), and it has normals: no edge of it is inked over them. */
 	readonly drawn?: boolean;
 }
 
@@ -76,12 +76,23 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			const colors = new Float32Array(count * 4);
 			const c = slot === 'body' ? p.color : ([1, 1, 1] as const);
 			for (let v = 0; v < count; v++) colors.set([c[0], c[1], c[2], p.lit ? 0 : 1], v * 4);
+			if (p.drawn && p.normals) {
+				// Nothing to ink, so its corners stay shared, as many as the file has.
+				const g = {
+					positions: p.positions,
+					normals: p.normals,
+					colors,
+					uvs: p.uvs ?? new Float32Array(count * 2),
+					bary: new Float32Array(count * 3).fill(1),
+					indices: p.indices
+				};
+				return { g, joints: p.joints, weights: p.weights };
+			}
 			const g = inkGeometry(
 				{ positions: p.positions, indices: p.indices, colors, uvs: p.uvs ?? null },
 				CREASE
 			);
 			// inkGeometry gives corner k of the output the input's vertex indices[k].
-			if (p.drawn) g.bary.fill(1);
 			const n = p.indices.length;
 			const joints = new Float32Array(n * 4);
 			const weights = new Float32Array(n * 4);
@@ -95,7 +106,7 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			}
 			return { g, joints, weights };
 		});
-		const total = inked.reduce((s, i) => s + i.g.indices.length, 0);
+		const total = inked.reduce((s, i) => s + i.g.positions.length / 3, 0);
 		const out = {
 			positions: new Float32Array(total * 3),
 			normals: new Float32Array(total * 3),
@@ -104,11 +115,11 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			bary: new Float32Array(total * 3),
 			joints: new Float32Array(total * 4),
 			weights: new Float32Array(total * 4),
-			indices: new Uint32Array(total)
+			indices: new Uint32Array(inked.reduce((s, i) => s + i.g.indices.length, 0))
 		};
 		let at = 0;
+		let index = 0;
 		for (const { g, joints, weights } of inked) {
-			const n = g.indices.length;
 			out.positions.set(g.positions, at * 3);
 			out.normals.set(g.normals, at * 3);
 			out.colors.set(g.colors, at * 4);
@@ -116,8 +127,9 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			out.bary.set(g.bary, at * 3);
 			out.joints.set(joints, at * 4);
 			out.weights.set(weights, at * 4);
-			for (let k = 0; k < n; k++) out.indices[at + k] = at + k;
-			at += n;
+			for (let k = 0; k < g.indices.length; k++) out.indices[index + k] = at + g.indices[k]!;
+			index += g.indices.length;
+			at += g.positions.length / 3;
 		}
 		parts.push({ slot, tint, ...out });
 	}
