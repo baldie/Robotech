@@ -26,8 +26,8 @@ David, 2026-12-27, in chat with Tower, while #3400 was being built
 
 The rule only shuts out humans who aren't players. The blue Cyclone armour (Rand's
 model, #3250) may be worn by a player: with the visor opaque, nobody stands in it
-but whoever is driving. Wiring it to players in co-op is separate work. The paint
-and the Model preview entry stay as they are.
+but whoever is driving. Wiring it to players in co-op is separate work. Its colour
+is a separate call ([#3408](https://github.com/baldie/Robotech/issues/3408)).
 
 ## What it does not cover (Tower's reading, not David's words)
 
