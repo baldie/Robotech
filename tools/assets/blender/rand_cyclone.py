@@ -5,7 +5,7 @@
 #
 # Run with Blender 5.3 (assets/private.md), about two minutes:
 #   blender --background --disable-autoexec --factory-startup \
-#     --python tools/assets/blender/rand_cyclone.py -- <the STL> <out dir> [draft] [plum]
+#     --python tools/assets/blender/rand_cyclone.py -- <the STL> <out dir> [draft]
 #
 # What it does:
 #  - **Reads all of it.** He stands unevenly and his arms differ (a blade on the right, a
@@ -13,8 +13,8 @@
 #  - **Finds its plates** along the creases between them: `LIMBS` says which limb each is on.
 #  - **Cuts free** each limb along those creases, and closes what that opens. The thin guards
 #    beside his thighs are cut from his hips and go with the thighs.
-#  - **Paint** of our own, not off any picture: pine green, sand and orange. `plum` paints the
-#    other scheme David can pick.
+#  - **Paints** it blue off the drawing David chose (#3392; Reference/README.md, mecha/), part
+#    by part: `PAINT` by plate, and `patched` where one plate is two colours there.
 # The file's frame: metres, y = 0 the ground, front +z, its left +x.
 import os
 import sys
@@ -38,13 +38,11 @@ U, ASIDE = 100, 100
 MIDDLE = (.032, 0, .06)
 
 # ---- paint: sRGB ----
-SCHEMES = {
-	'pine': ((50, 104, 86), (222, 211, 184), (216, 112, 42)),
-	'plum': ((112, 66, 116), (206, 210, 216), (228, 188, 66)),
-}
-MAIN, PALE, ACCENT = SCHEMES['plum' if 'plum' in WORDS else 'pine']
-STEEL, EDGE, GUNMETAL, SUIT = (156, 162, 168), (212, 218, 224), (80, 84, 92), (52, 53, 60)
-RUBBER, INK, VISOR, FLASH = (33, 33, 38), (22, 22, 28), (24, 28, 40), (255, 214, 130)
+BLUE, SKY, LAVENDER, WHITE = (96, 114, 186), (174, 197, 241), (187, 195, 228), (234, 238, 252)
+ICE, RED, YELLOW, TAN = (179, 202, 222), (174, 66, 49), (242, 226, 84), (215, 192, 169)
+STEEL, PANEL, VISOR = (217, 232, 239), (93, 62, 50), (82, 113, 83)
+GUNMETAL, SUIT, INK = (74, 78, 94), (40, 42, 60), (22, 22, 28)
+RUBBER, FLASH = (28, 31, 52), (255, 214, 130)
 
 # Which limb each plate over 3 square cm of the print is on, by its number (`plates` counts
 # them the same way every time); the chest has the rest.
@@ -64,14 +62,18 @@ LIMBS = {
 COUNT = 185
 # Three to know the print by: (plate, its middle).
 KNOWN = ((0, (-.289, .235, .093)), (43, (.026, .583, .115)), (109, (.229, .039, .130)))
+# What is not here is blue. The back was not in the drawing: it carries on what the front has.
 PAINT = [
-	(MAIN, [30, 123, 28, 129, 7, 169, 43, 42, 173, 39, 74, 55, 70, 27, 97, 79]),
-	(PALE, [121, 32, 176, 45, 75, 44, 103, 54, 102, 23, 109, 5, 134]),
-	(ACCENT, [3, 8, 127, 141, 142, 46, 48, 65, 111, 78, 155, 182, 171]),
-	(RUBBER, [22, 151]), (EDGE, [0]), (VISOR, [80]),
-	(GUNMETAL, [117, 118, 25, 108, 177, 1, 2, 116, 148, 92]),
-	(SUIT, [86, 34, 172, 33, 181, 9, 11, 178, 179, 133, 82]), (INK, [170, 183, 184]),
+	(SKY, [34, 172, 33, 181]), (WHITE, [45, 75, 61, 78, 79, 81, 83, 126, 155]),
+	(LAVENDER, [3, 5, 6, 7, 10, 31, 32, 9, 11, 169, 176, 180, 171, 182, 178, 179, 177]),
+	# The engines beside the wheels, and the pipes and boxes under them.
+	(LAVENDER, [12, 13, 14, 15, 16, 17, 161, 162, 163, 164, 166, 167, 168, 84, 95, 147, 89, 145]),
+	(ICE, [119, 124]), (RED, [44, 103]), (YELLOW, [66, 101, 40, 130]), (TAN, [118]),
+	(STEEL, [0]), (INK, [1, 2, 183, 184, 4, 90, 149]), (VISOR, [80, 82]), (RUBBER, [22, 151]),
+	(GUNMETAL, [8, 92, 116, 117, 148, 115, 150, 21, 157, 19, 159, 29, 160, 41, 87, 88, 136, 152]),
+	(SUIT, [54, 102, 62, 71, 86, 134, 127, 128]),
 ]
+PODS, WINDOWS, HELMET = (30, 123), (119, 124), 80
 HIPS, GUN = 43, 177
 CENTRE = ('hips', 'chest', 'head')
 # joint: (its parent, where it turns)
@@ -105,7 +107,7 @@ limb = of_limb[of]
 out = mid[:, 0] - .026
 low = (of == HIPS) & (mid[:, 1] < .535) & (abs(out) > .1)
 limb[low & (out > 0)], limb[low & (out < 0)] = limbs.index('upper_leg_L'), limbs.index('upper_leg_R')
-TINT = np.array([STEEL] * COUNT, 'd')
+TINT = np.array([BLUE] * COUNT, 'd')
 for colour_, ids in PAINT:
 	TINT[ids] = colour_
 v = v * U + [ASIDE, 0, 0]
@@ -114,7 +116,7 @@ seams = seam_tree(v, f, of)
 scale = HEIGHT / v[:, 1].max()
 
 # ---- each limb by itself, closed ----
-LIDS = {'upper_leg': PALE, 'kneecap': MAIN, 'hips': MAIN}
+LIDS = {'upper_leg': WHITE, 'kneecap': BLUE, 'hips': BLUE}
 fine = {}
 for n, name in enumerate(limbs):
 	piece = capped(*tidy(v, ragged(f[limb == n])))
@@ -139,6 +141,15 @@ bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
 bm.to_mesh(me)
 fv, ff = arrays(me)
 fine['flash'] = slim['flash'] = fv * 2.1 + np.outer(fv @ axis, axis) * 5 + muzzle + axis * 5.5, ff
+gun_end = gun[along > along.max() - 3].mean(0)
+# The broad face of the gun's box, that the drawing has a dark panel on: its middle, which way
+# is across it, and how far the panel goes each way.
+BROAD = unit((.93, .19, .3))
+ACROSS = unit(np.cross(BROAD, axis))
+on_gun = f[of == GUN]
+broad = v[np.unique(on_gun[flat(v, on_gun)[0] @ BROAD > .97])]
+reach = [np.percentile(broad @ d, (2, 98)) for d in (axis, ACROSS)]
+panel = [(lo + hi) / 2 for lo, hi in reach], [(hi - lo) / 2 - .7 for lo, hi in reach]
 blade = v[np.unique(f[of == 0])]
 edge = np.linalg.svd(blade - blade.mean(0), full_matrices=False)[2][0]
 print('rand: the gun points', axis.round(4).tolist(), 'the blade', (edge * -np.sign(edge[1])).round(4).tolist())
@@ -155,6 +166,26 @@ solid = BVHTree.FromPolygons(np.concatenate(vs).tolist(), np.concatenate(fs).tol
 rays = sphere(48)
 
 
+def patched(c, points, normal, mine):
+	"""`c` with the patches the drawing has within one plate, and how much of an ink line runs round them."""
+	x, y, z = ((points - [ASIDE, 0, 0]) / U).T
+	line = np.zeros(len(points))
+	# The sloped plates on his chest and the ends they come to; the sides and the tops behind are blue.
+	c[np.isin(mine, PODS) & (normal[:, 2] > .4) & (abs(normal[:, 0]) < .85) & (y < .834)] = ICE
+	c[np.isin(mine, PODS) & (y < .757) & (z > .174) & (abs(abs(x - .017) - .092) < .034)] = ICE
+	c[np.isin(mine, WINDOWS) & (abs(x - .017) > .106)] = YELLOW
+	# The helmet closes behind the visor.
+	c[(mine == HELMET) & (z < .03)] = WHITE
+	box = mine == GUN
+	off = np.max([abs(points @ d - m) - h for d, m, h in zip((axis, ACROSS), *panel)], 0)
+	face = box & (normal @ BROAD > .9)
+	c[face & (off < 0)] = PANEL
+	line[face] = np.clip(1.5 - abs(off[face]) / .16, 0, 1)
+	# Down its muzzle.
+	c[box & ((points - gun_end) @ axis > -5) & (((points - gun_end) * normal).sum(1) - (normal @ axis) * ((points - gun_end) @ axis) < 0)] = INK
+	return c, line
+
+
 def colours(name):
 	fv, ff = fine[name]
 	if name == 'flash':
@@ -162,15 +193,17 @@ def colours(name):
 	sky = skylight(solid, fv, ff, rays, 22, 200 if DRAFT else 8)
 	ridge = ridges(fv, ff)
 	plate = plate_under(whole, of, fv, ff)
+	normal = settled(fv, ff)[:, 0]
 
 	def colour(points, who, share):
 		mine = plate[who]
 		c = np.where((mine < 0)[:, None], np.array(LIDS.get(plain(name), SUIT)) * .8, TINT[mine])
+		c, line = patched(c, points, normal[who], mine)
 		drawn = inked(c, points, ridge, seams, (sky[ff[who]] * share).sum(1), INK)
 		# Glass has no worn edges.
 		glass = (c == VISOR).all(1)
 		drawn[glass] = c[glass] / 255
-		return drawn
+		return drawn + (np.array(INK) / 255 - drawn) * line[:, None] * .85
 	return colour
 
 
