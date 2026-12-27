@@ -1164,7 +1164,7 @@ if (overlay) {
 		: mpServerUrl(import.meta.env.PROD);
 	if (introRoot) {
 		void import('./ui/mp/titleJoin')
-			.then(({ mountTitleJoin, leaveWorld, abandonJoin, enterBehind }) => {
+			.then(({ mountTitleJoin, leaveWorld, abandonJoin, enterBehind, leaveNote, takeNote }) => {
 				const title: Parameters<typeof mountTitleJoin>[0] = {
 					serverUrl,
 					introRoot,
@@ -1335,7 +1335,10 @@ if (overlay) {
 							},
 							drawn: () =>
 								firstFrames(game.scene, undefined, joined.client.shared ? WORLD_FRAMES : 0),
-							reload: () => location.reload()
+							reload: (why) => {
+								leaveNote(sessionStore(), why);
+								location.reload();
+							}
 						}).catch((error: unknown) => {
 							console.error('Could not enter multiplayer city', error);
 							others?.rest();
@@ -1353,7 +1356,10 @@ if (overlay) {
 						});
 					}
 				};
-				mountTitleJoin(title);
+				// The last join's end (#3344): said on the title, no join window over it.
+				const turned = takeNote(sessionStore());
+				mountTitleJoin(turned ? { ...title, initialWorld: null } : title);
+				if (turned) overlay.say(turned);
 			})
 			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
 	}

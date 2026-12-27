@@ -5,6 +5,7 @@
  * the long wait comes before that and they never fly blind.
  */
 import type { JoinCover } from './joinCover';
+import { AWAY_TOO_LONG, NO_ANSWER, watchAway } from './turnedAway';
 
 /** Said on the title when the server goes before the city is built. */
 export const LOST_WORLD = 'Lost the connection to that world.';
@@ -32,7 +33,7 @@ export interface JoinSteps<L, C> {
  * shows it, then lowers the cover. A server gone once the city stands, or a world
  * that will not have the page (#3196: its seat freed for idling, the socket still
  * open), starts the page over instead, still black: the deck would have a city
- * standing in it.
+ * standing in it. The title then says why (#3344).
  */
 export async function enterBehind<L, C>(
 	joined: {
@@ -51,25 +52,41 @@ export async function enterBehind<L, C>(
 			resolve('gone');
 		});
 	});
-	const beat = setInterval(() => client.keepAlive(), KEEP_ALIVE_MS);
+	const away = watchAway();
+	/** Its seat freed and the player back to be told: no use drawing a city it is not in. */
+	let freed = false;
+	let giveUp: () => void = () => {};
+	const givenUp = new Promise<void>((resolve) => (giveUp = resolve));
+	const beat = setInterval(() => {
+		client.keepAlive();
+		if (client.kicked && !away.hidden) {
+			freed = true;
+			giveUp();
+		}
+	}, KEEP_ALIVE_MS);
 	try {
 		const loaded = await Promise.race([steps.load(), gone.then(() => null)]);
 		if (lost || loaded === null) throw new Error(LOST_WORLD);
 		const city = steps.build(loaded);
-		const entered = steps.ready().then(() => (lost ? undefined : steps.enter(loaded, city)));
+		const entered = steps
+			.ready()
+			.then(() => (lost || freed ? undefined : steps.enter(loaded, city)));
 		let failed = false;
-		await Promise.race([entered, gone]).catch((error: unknown) => {
+		await Promise.race([entered, gone, givenUp]).catch((error: unknown) => {
 			failed = true;
 			console.error('Could not enter the world: starting over', error);
 		});
-		if (lost || failed) {
+		if (lost || failed || freed) {
 			// Its end is the page's: nobody waits on it now.
 			entered.catch(() => {});
-			steps.reload('');
+			steps.reload(
+				client.kicked === 'idle' || away.long ? AWAY_TOO_LONG : lost ? LOST_WORLD : NO_ANSWER
+			);
 			return;
 		}
 	} finally {
 		clearInterval(beat);
+		away.stop();
 	}
 	await steps.drawn();
 	cover.lower();

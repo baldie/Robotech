@@ -37,7 +37,7 @@ describe('a join given up says why over the reload (#3344)', () => {
 	async function waiting() {
 		const client = { keepAlive() {}, kicked: null as 'idle' | 'closed' | null };
 		let close = () => {};
-		let fail = (_: Error) => {};
+		let fail: (e: Error) => void = () => {};
 		const reload = vi.fn();
 		const link = { open: true, onClose: (l: () => void) => void (close = l) };
 		void enterBehind(

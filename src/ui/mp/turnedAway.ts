@@ -1,11 +1,71 @@
-/** Why a join came to nothing, kept over the reload it ends in (#3344). Stubs. */
+/**
+ * Why a join came to nothing once its city stood (#3344). That join ends in a
+ * reload (./enterWorld), so the line is kept in this tab for the next title to
+ * say, once. View only: the room gave the seat up, this only tells the player.
+ */
 type NoteStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+/** The seat went because the tab was left hidden. */
 export const AWAY_TOO_LONG = 'You were away too long, so your place was given up.';
+/** The server is there and the world never came. */
 export const NO_ANSWER = 'That world did not answer.';
 
-export function leaveNote(_store: NoteStore | null, _why: string): void {}
+const NOTE_KEY = 'robotech.turnedAway';
 
-export function takeNote(_store: NoteStore | null): string | null {
-	return null;
+/** Never throws: with storage blocked the title just says nothing. */
+export function leaveNote(store: NoteStore | null, why: string): void {
+	try {
+		store?.setItem(NOTE_KEY, why);
+	} catch {
+		// Nothing to do: the title comes without it.
+	}
+}
+
+/** The line the last join left, cleared as it is read. */
+export function takeNote(store: NoteStore | null): string | null {
+	try {
+		const why = store?.getItem(NOTE_KEY) || null;
+		store?.removeItem(NOTE_KEY);
+		return why;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Hidden this long, a page may have been frozen, and the room frees a silent
+ * seat after 30 s with no word to it (core/net/mp/room `HOLD_TICKS`).
+ */
+const AWAY_MS = 30_000;
+
+export interface AwayWatch {
+	/** Hidden now. */
+	readonly hidden: boolean;
+	/** Hidden for long enough, in one go, to have lost the seat by it. */
+	readonly long: boolean;
+	stop(): void;
+}
+
+/** Watches how long the page is hidden, from now until `stop`. */
+export function watchAway(page: Document | undefined = globalThis.document): AwayWatch {
+	let since = page?.hidden ? Date.now() : null;
+	let longest = 0;
+	const count = () => {
+		if (since !== null) longest = Math.max(longest, Date.now() - since);
+	};
+	const turned = () => {
+		count();
+		since = page?.hidden ? (since ?? Date.now()) : null;
+	};
+	page?.addEventListener('visibilitychange', turned);
+	return {
+		get hidden() {
+			return !!page?.hidden;
+		},
+		get long() {
+			count();
+			return longest >= AWAY_MS;
+		},
+		stop: () => page?.removeEventListener('visibilitychange', turned)
+	};
 }

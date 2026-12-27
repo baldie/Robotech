@@ -184,7 +184,10 @@ export function createIntroOverlay(
 			offer();
 			armed = true;
 		},
-		say() {},
+		say(message) {
+			said = `${message}\n`;
+			if (armed) offer();
+		},
 		update(next, device) {
 			if (dismissed) return;
 			const changed = device !== inUse;
