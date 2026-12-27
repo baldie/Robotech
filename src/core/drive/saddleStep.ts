@@ -100,5 +100,5 @@ export function saddleFires(step: RunStep, press: boolean, rules: RunRules): Run
 			{ victim: { kind: 'scout', id: struck.id }, damage: gun.damage, shooter: hand },
 			rules
 		).run;
-	return { ...step, run: next, blaster: { shot, ...(cue ? { cue } : {}) } };
+	return { ...step, run: next, blaster: { shot, saddle: true, ...(cue ? { cue } : {}) } };
 }
