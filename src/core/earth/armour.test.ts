@@ -421,7 +421,10 @@ describe('its guns (#2915)', () => {
 			const plain = bursts(sent(run, stays));
 			let off = false;
 			const steps = sent(run, (now, t) => {
-				if (!now.drive && !off) return (off = true) && use;
+				if (!now.drive && !off) {
+					off = true;
+					return use;
+				}
 				return off ? STILL : leaves(now, t);
 			});
 			expect(steps.at(-1)!.run.drive?.cls).toBe('cyclone');
