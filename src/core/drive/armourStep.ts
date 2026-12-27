@@ -2,7 +2,7 @@
  * The Cyclone's armour (#2915) in `stepRun`: the change, its walk, its guns and
  * the blows it takes. The rules are ./armour's; the order is `stepRun`'s own.
  */
-import { scoutBodiesNear, scoutBody, scoutTargets, scoutUp } from '../earth/scout';
+import { SCOUT, scoutBodiesNear, scoutBody, scoutTargets, scoutUp } from '../earth/scout';
 import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
@@ -99,12 +99,32 @@ export function perched(d: Drive, world: FootSurroundings, rules: RunRules): boo
 		Math.abs(d.x - b.center.x) < b.half.x && Math.abs(d.z - b.center.z) < b.half.z;
 	// Over a building the fence keeps it out of: on its roof.
 	if (kit.fence?.near(d.x, d.z, 0.1, d.y - 2, d.y + kerb).some(holds)) return true;
-	const near = world.near(d.x, d.z, ROUND, d.y - 20, d.y + 2);
-	return Array.from({ length: 8 }, (_, k) => (k * Math.PI) / 4).some(
-		(a) =>
-			floorBelow(near, d.x + Math.sin(a) * ROUND, d.y + kerb, d.z + Math.cos(a) * ROUND) <
-			d.y - OUT_OF_REACH
-	);
+	return drops(d, world, ROUND, OUT_OF_REACH, kerb).some((down) => down);
+}
+
+/** Whether the ground `off` m from it, each of eight ways, is more than `by` m under it. */
+function drops(d: Drive, world: FootSurroundings, off: number, by: number, kerb: number) {
+	const near = world.near(d.x, d.z, off, d.y - 20, d.y + 2);
+	return Array.from({ length: 8 }, (_, k) => {
+		const a = (k * Math.PI) / 4;
+		const [x, z] = [d.x + Math.sin(a) * off, d.z + Math.cos(a) * off];
+		return floorBelow(near, x, d.y + kerb, z) < d.y - by;
+	});
+}
+
+/** The top of a tree, a lamp post or a water tank reaches no further than this (m); any roof does. */
+const PERCH = 4;
+
+/**
+ * Whether it has come down on the top of something that stands alone, higher than an
+ * Invid's claw goes (#3299): there is no room for one up there with it, so it could
+ * stay for ever.
+ */
+function toppling(d: Drive, world: FootSurroundings, kerb: number): boolean {
+	const by = SCOUT.claw.high;
+	if (d.air || d.y <= by) return false;
+	const under = floorBelow(world.near(d.x, d.z, 1, d.y - 1, d.y + 1), d.x, d.y + kerb, d.z);
+	return under > d.y - kerb && drops(d, world, PERCH, by, kerb).every((down) => down);
 }
 
 /** What the armour made of the ridden Cyclone's step. */
@@ -171,9 +191,13 @@ export function moveArmour(
 	const waits = !!bent && bent.ms > STEP_MS;
 	const walker = walkerOf(waits ? { ...pilot, jumpBuffer: 0 } : pilot, d);
 	const jump = waits ? false : !!intent?.jump || !!bent?.jump;
+	// It steps off what it cannot keep its feet on, the way it looks.
+	const off = toppling(d, world, rules.drive!.tuning.kerb)
+		? { forward: 1, right: 0, sprint: false }
+		: {};
 	const step = rules.foot.code.stepPilot(
 		walker,
-		walkingIntent({ ...(intent ?? STILL), jump }),
+		walkingIntent({ ...(intent ?? STILL), jump, ...off }),
 		STEP_MS,
 		legsOf(armour, t),
 		boxes

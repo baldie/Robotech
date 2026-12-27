@@ -119,7 +119,7 @@ export function jumpAhead(rules: RunRules, run: Run, b?: Building): RunStep[] {
 		steps.push(stepRun(last, go({ forward: !there ? 1 : ahead > 0.3 ? -1 : 0 }), rules));
 		if (steps.at(-1)!.run.foot!.grounded) break;
 	}
-	return [...steps, ...play(rules, steps.at(-1)!.run, 60, STILL)];
+	return [...steps, ...play(rules, steps.at(-1)!.run, 150, STILL)];
 }
 
 /** It stands on what is under it, in nothing, and is still in the armour. */

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { driveOffer, stepRun, type Run, type RunStep } from '../run';
 import { inArmour, standsArmoured } from '../drive/armour';
+import { floorBelow } from '../collision/floor';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { startRun } from '../net/start';
 import { hands, use } from '../players/stepWorld.checks';
@@ -224,6 +225,19 @@ describe('what stops it (#3299)', () => {
 			const run = armoured(rules, p.x - 5, p.z, Math.PI / 2);
 			const end = jumpAhead(rules, run).at(-1)!.run;
 			if (end.foot!.grounded) checkStands(SEED, end, `${p.kind} at ${p.x}, ${p.z}`);
+		}
+	});
+
+	it('keeps its feet on no tree, lamp post or water tank, where no Invid could reach it', () => {
+		const { props } = layoutOf(SEED);
+		const tops = ['tree', 'lamp', 'tank'].map((kind) => props.find((p) => p.kind === kind)!);
+		for (const p of tops) {
+			const { near } = rules.foot!.world;
+			const y = floorBelow(near(p.x, p.z, 1, p.y, p.y + 12), p.x, p.y + 12, p.z);
+			expect(y, p.kind).toBeGreaterThan(p.y + 2.6);
+			const steps = play(rules, armoured(rules, p.x, p.z, 0, y), 150, STILL);
+			expect(steps.at(-1)!.run.drive!.y, p.kind).toBeLessThan(p.y + 2);
+			checkStands(SEED, steps.at(-1)!.run, p.kind);
 		}
 	});
 

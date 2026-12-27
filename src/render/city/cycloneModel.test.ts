@@ -195,6 +195,22 @@ describe('the Cyclone, drawn (#3068)', () => {
 			}
 		});
 
+		it('hangs its feet in a jump and bends its knees as it lands, every limb its length (#3299)', () => {
+			model.stand(STANDING);
+			const whole = bones();
+			const [left, right, head] = ['foot_L', 'foot_R', 'head'].map((n) => at(n).y) as number[];
+			for (const rise of [1, 0.5, 0]) {
+				walk(0.3, { air: 1, rise });
+				expect(at('foot_L').y).toBeGreaterThan(left! + 0.08);
+				expect(at('foot_R').y).toBeGreaterThan(right! + 0.03);
+				bones().forEach((b, k) => expect(b).toBeCloseTo(whole[k]!, 3));
+			}
+			model.stand({ ...STANDING, squat: 1 });
+			expect(at('head').y).toBeLessThan(head! - 0.2);
+			expect(at('foot_L').y).toBeCloseTo(left!, 2);
+			bones().forEach((b, k) => expect(b).toBeCloseTo(whole[k]!, 3));
+		});
+
 		it('leaves a planted foot where it is as the ground goes by', () => {
 			const [pace, steps] = [1.9, 200];
 			for (const side of ['L', 'R']) {

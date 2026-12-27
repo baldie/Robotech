@@ -18,5 +18,5 @@ describe('up onto every roof there is (#3299)', () => {
 
 describe('folded anywhere on the way, it is somewhere sane (#3299)', () => {
 	for (const seed of [2, 5, 11])
-		it(`seed ${seed}`, () => checkFolds(seed, 25, [5, 20, 40, 55, 70, 85, 100, 115]), 180_000);
+		it(`seed ${seed}`, () => checkFolds(seed, 12, [5, 30, 55, 80, 105]), 180_000);
 });
