@@ -14,10 +14,11 @@ import {
 	LANDS,
 	standing,
 	struck,
+	thrownBy,
 	type Blow
 } from './felled.checks';
 import { hands } from './stepWorld.checks';
-import { createWorld, joinWorld, seatOf, stepWorld, withSeat, type World } from './world';
+import { createWorld, joinWorld, seatOf, SOLO, stepWorld, withSeat, type World } from './world';
 
 interface Play {
 	readonly seconds?: number;
@@ -110,5 +111,58 @@ describe('a building comes down on players of a shared world (#3033)', () => {
 			{ ...ben, on: 5 }
 		]);
 		expect(first).toEqual([[], []]);
+	});
+});
+
+/** `id` out of their Veritech and into the building, `up` metres over its floor, on tick 10. */
+const goesIn =
+	(id: string, up = 0.1) =>
+	(world: World, t: number): World => {
+		if (t !== 10) return world;
+		const { foot } = standing(inside(up));
+		return withSeat(world, id, { ...seatOf(world, id), foot, footBefore: foot });
+	};
+
+/** Hurt enough that a slam (12) leaves it up, and a shell or the barrage after it does not. */
+const HURT = 20;
+
+describe('a building they threw a foe into comes down on them (#3354)', () => {
+	const storeys = [
+		['on the ground floor', 0.1, FALLS],
+		['24 m up', 24.1, LANDS]
+	] as const;
+	const cases = (['foe', 'barrage'] as const).flatMap((kind) =>
+		storeys.map(([where, up, seconds]) => ({ kind, where, up, seconds }))
+	);
+
+	it.each(cases)('a player alone, $where, the $kind finishing it', ({ kind, up, seconds }) => {
+		const how = { seconds, between: goesIn(SOLO, up) };
+		const finish = { by: null, on: 14, said: BLOWS[kind] };
+		const alone = (blows: readonly Blow[]) => lost({ [SOLO]: flown(HURT) }, blows, how);
+		expect(alone([finish]), 'with no throw').toEqual([SOLO]);
+		expect(alone([{ by: null, on: 3, said: thrownBy(SOLO) }, finish])).toEqual([SOLO]);
+	});
+
+	it('a player alone whose throw is what finishes it', () => {
+		const blows = [{ by: null, on: 3, said: thrownBy(SOLO) }];
+		expect(lost({ [SOLO]: flown() }, blows, { between: goesIn(SOLO) })).toEqual([SOLO]);
+	});
+
+	it('in a shared world, the throw finishing it: the thrower, and no teammate', () => {
+		// The thrower first: a slam told in the step of one on foot marks no building.
+		const blows = [{ by: null, on: 3, said: thrownBy('ada') }];
+		const between = goesIn('ada');
+		expect(lost({ ada: flown(), ben: under() }, blows, { between })).toEqual(['ada']);
+		// Upstairs, a teammate rides it down alive.
+		expect(lost({ ada: flown(), ben: upstairs() }, blows, { seconds: LANDS })).toEqual([]);
+	});
+
+	it('in a shared world, a foe finishing it after the throw: everybody', () => {
+		const blows = [
+			{ by: null, on: 3, said: thrownBy('ada') },
+			{ by: null, on: 14, said: BLOWS.foe }
+		];
+		const runs = { ada: flown(HURT), ben: standing(inside(), HURT) };
+		expect(lost(runs, blows, { between: goesIn('ada') })).toEqual(['ada', 'ben']);
 	});
 });

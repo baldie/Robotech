@@ -5,6 +5,7 @@ import { NO_TEARS } from '../city/reliefRuin';
 import type { Vec3 } from '../math';
 import * as onFoot from '../onfoot';
 import type { Run, RunRules, RunStep } from '../run';
+import type { PlayerId } from './id';
 import { afoot, calm, sim } from './stepWorld.checks';
 
 const { layout } = sim;
@@ -71,6 +72,9 @@ export const BLOWS = {
 	foe: { intruderFire: { shots: [], blasts: [at] } },
 	barrage: { beacon: { landed: [at] } }
 } as unknown as Readonly<Record<'round' | 'missile' | 'foe' | 'barrage', Said>>;
+
+/** A foe thrown into its wall by `by`, as `stepRun` says it: always by name, a player alone's too. */
+export const thrownBy = (by: PlayerId): Said => ({ slammed: [{ at, wall: at, by }] });
 
 export interface Blow {
 	/** Whose step strikes it; null: the world's own, in whichever step moves it. */
