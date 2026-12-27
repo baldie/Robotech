@@ -26,6 +26,9 @@ const FETCH = [
 	{ frame: 64, down: ['KeyF'] },
 	{ frame: 65, up: ['KeyF'] }
 ];
+/** ...and started: the ride (#2914) begins 48 frames on. */
+const START = [...FETCH, { frame: 68, down: ['KeyF'] }, { frame: 69, up: ['KeyF'] }];
+const RIDES = 117;
 const fetched = { query: `${EARTH}&at=opening&shotpilot=-722.73:0:-644.02:189.9` };
 
 export default {
@@ -59,20 +62,35 @@ export default {
 	),
 	'earth-opening-engine': opening('The engine catches (#2913), close', 84, {
 		...fetched,
-		steps: [...FETCH, { frame: 68, down: ['KeyF'] }, { frame: 69, up: ['KeyF'] }]
+		steps: START
 	}),
 	'earth-opening-turn': opening('They all turn (#2913)', 104, {
 		...fetched,
-		steps: [...FETCH, { frame: 68, down: ['KeyF'] }, { frame: 69, up: ['KeyF'] }]
+		steps: START
 	}),
-	'earth-opening-town': opening(
-		'Where the opening leaves off (#2913): outside the ruins, riding',
-		122,
-		{
-			...fetched,
-			steps: [...FETCH, { frame: 68, down: ['KeyF'] }, { frame: 69, up: ['KeyF'] }]
-		}
+	...Object.fromEntries(
+		(
+			[
+				['fence', 'Off between the crates, the first of them over the fence', 9],
+				['tunnel', 'Down the tunnel, one behind', 40],
+				['bend', 'In the bend, a claw coming down', 57],
+				['swing', '...and again', 79],
+				['mouth', 'Out into the day, its last swing at the mouth', 108],
+				['rocks', 'The rocks come down behind it', 116],
+				['stunned', 'It stands stunned: the breath', 126],
+				['round', 'The eye comes round, the Invid after them', 195],
+				['ahead', 'The town ahead, from the player’s own seat', 235]
+			] as const
+		).map(([name, about, at]) => [
+			`earth-ride-${name}`,
+			opening(`${about} (#2914)`, RIDES + at, { ...fetched, steps: START })
+		])
 	),
+	'earth-opening-town': opening('The controls are the player’s (#2914): outside the ruins', 400, {
+		...fetched,
+		steps: START,
+		hud: true
+	}),
 	'earth-opening-phone': opening('The yard (#2913) on a phone held sideways', 14, {
 		steps: SKIP,
 		hud: true,

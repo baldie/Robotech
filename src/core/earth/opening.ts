@@ -10,7 +10,7 @@
  *
  * What is here is where everyone stands at each moment and where it is seen
  * from, all of it a function of the opening's own record; ./openingStep plays
- * it. Of the four parts, all but the yard hold the player:
+ * it. Of its parts, all but the yard hold the player:
  *
  * - `land`: a shadow passes over, one lands just past the crates, its eye goes
  *   over them, stops, and moves on (Scout's addition).
@@ -18,6 +18,7 @@
  * - `start`: close on the engine, running.
  * - `turn`: the Invid, walking, and then not. A cut, so they are where the
  *   picture wants them (`MARKS`).
+ * - `ride`: out through the mesa and over the sand (#2914, ./ride).
  *
  * Engine-free, nothing random. Every number is the builder's guess
  * (taste:pacing), not yet seen by David.
@@ -27,7 +28,7 @@ import type { Carried } from '../continue/continue';
 import { clamp, type Vec3 } from '../math';
 import { YARD_MOUTH, type Spot } from './passage';
 
-export type OpeningPhase = 'land' | 'yard' | 'start' | 'turn';
+export type OpeningPhase = 'land' | 'yard' | 'start' | 'turn' | 'ride';
 
 /** Where a run has got to in it (`Run.opening`): gone once it is over. */
 export interface Opening {
@@ -40,6 +41,8 @@ export interface Opening {
 	readonly seed: number;
 	/** The score brought from the level before (#2907), for the waves in town to count on from. */
 	readonly carried?: Carried;
+	/** On the ride (#2914): the ground under the Cyclone, evened out, for its camera (m). */
+	readonly floor?: number;
 }
 
 /** One of the Invid at a moment. */
@@ -267,13 +270,13 @@ export function posesAt({ phase, ms, walkMs }: Pick<Opening, 'phase' | 'ms' | 'w
 
 // ---- Where it is seen from ----
 
-/** The eye and what it looks at while it holds the player; `near` a lens for close work (m). Null in the yard: it is theirs. */
+/** The eye and what it looks at while it holds the player; `near` a lens for close work (m). Null in the yard: it is theirs; and on the ride, which has its own (./ride `rideView`). */
 export function openingView(
 	o: Opening | undefined,
 	/** Ms past the record's own. */
 	past: number
 ): { eye: Vec3; target: Vec3; near: number | null } | null {
-	if (!o || o.phase === 'yard') return null;
+	if (!o || o.phase === 'yard' || o.phase === 'ride') return null;
 	const ms = o.ms + past;
 	const at = (west: number, north: number, y: number): Vec3 => ({ ...yardAt(west, north), y });
 	if (o.phase === 'land') {
