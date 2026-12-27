@@ -26,7 +26,7 @@ const NEW = 'https://robocross.vercel.app';
 /** One valid value for every save that moves. */
 const SAVES: Record<string, string> = {
 	[PREFS_KEY]: '{"invertPitch":true,"invertWheel":false}',
-	[GRAPHICS_KEY]: '["glints"]',
+	[GRAPHICS_KEY]: '["shafts"]',
 	[MUTE_KEY]: '{"music":true,"sound":false}',
 	[NAME_STORAGE_KEY]: 'Zoë & Rick #1',
 	'robotech.mp.name': 'Roy',

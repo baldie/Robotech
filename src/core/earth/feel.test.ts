@@ -12,7 +12,7 @@ import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL, feltFrom } from './feel';
 import { FLOWER_CODE } from './flowerStep';
-import { SCOUT, scoutAt, stepScout, type Scout } from './scout';
+import { SCOUT, scoutAt, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 
 const { sim, world, ground } = townOf(5);
@@ -72,7 +72,12 @@ function unwatched(scouts: readonly Scout[], run: Run): readonly Scout[] {
 	const now = [...scouts];
 	scouts.forEach((s, k) => {
 		const plants = FLOWER_CODE.plantsNow(run, rules, now, k);
-		now[k] = stepScout(s, null, world, STEP_MS, undefined, [], [], plants).scout;
+		// Each goes by where the rest look and peek, as in the run (#3237).
+		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
+		const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
+		const others = now.filter((o, i) => i !== k && scoutUp(o));
+		const { world: eyes } = rules.scouts!;
+		now[k] = stepScout(s, null, eyes, STEP_MS, undefined, [], taken, plants, peeked, others).scout;
 	});
 	return now;
 }

@@ -238,8 +238,9 @@ describe('where its light falls (#3237)', () => {
 		expect(['on', 'off', ''].map((v) => pickSearchEye(`?searchingeye=${v}`))).toEqual([
 			true,
 			false,
-			false
+			true
 		]);
+		expect(pickSearchEye('')).toBe(true);
 		expect(sim.layout.buildings[HOUSE]).toBeDefined();
 	});
 });

@@ -8,7 +8,8 @@ import {
 	saveGraphics,
 	toggleGraphics
 } from './graphics';
-import { pickCityInk } from '../core/city/pick';
+import { pickCityInk, pickGlints } from '../core/city/pick';
+import { pickCityRough } from './city/roughness';
 import { pickCityLights } from './city/cityLights';
 import { sheenDefines } from './city/sheen';
 
@@ -61,9 +62,9 @@ describe('Options > Graphics (#2445)', () => {
 
 	it('survives a restart, and drops what is not an effect', () => {
 		const store = memory();
-		saveGraphics(store, toggleGraphics(toggleGraphics([], 'glints'), 'shadows'));
-		expect(loadGraphics(store)).toEqual(['shadows', 'glints']);
-		expect(toggleGraphics(['shadows', 'glints'], 'shadows')).toEqual(['glints']);
+		saveGraphics(store, toggleGraphics(toggleGraphics([], 'shafts'), 'shadows'));
+		expect(loadGraphics(store)).toEqual(['shadows', 'shafts']);
+		expect(toggleGraphics(['shadows', 'shafts'], 'shadows')).toEqual(['shafts']);
 		for (const odd of ['{', 'null', '7', '{"shadows":true}', '["gone",3]'])
 			expect(loadGraphics(memory(odd))).toEqual([]);
 		const refusing = {
@@ -79,8 +80,8 @@ describe('Options > Graphics (#2445)', () => {
 	});
 
 	it('gives city outlines and city lights back to a player who had turned them off (#2769)', () => {
-		const off = loadGraphics(memory('["glints","outlines","lights"]'));
-		expect(off).toEqual(['glints']);
+		const off = loadGraphics(memory('["shafts","outlines","lights"]'));
+		expect(off).toEqual(['shafts']);
 		// Even an id that got past the store turns nothing off.
 		for (const stored of [off, ['outlines', 'lights']]) {
 			const booted = bootGraphicsSearch('', TRIED, stored);
@@ -96,7 +97,7 @@ describe('Options > Graphics (#2445)', () => {
 				expect(ids(search, lowPower)).not.toContain('outlines');
 				expect(ids(search, lowPower)).not.toContain('lights');
 			}
-			const booted = bootGraphicsSearch(link, link, ['glints']);
+			const booted = bootGraphicsSearch(link, link, ['shafts']);
 			expect(pickCityInk(booted)).toBe(false);
 			expect(pickCityLights(booted, lowPower)).toBeNull();
 		}
@@ -112,12 +113,66 @@ describe('Options > Graphics (#2445)', () => {
 	});
 
 	it('says a change waits for the reload', () => {
-		const glints = (booted: string[], off: string[]) =>
-			graphicsRows('', '', false, booted, off).find((row) => row.id === 'glints')!;
-		expect(glints([], ['glints'])).toMatchObject({ on: false, pending: true });
-		expect(glints([], ['glints']).about).toMatch(/ · off after reload$/);
-		expect(glints(['glints'], []).about).toMatch(/ · on after reload$/);
-		expect(glints(['glints'], ['glints'])).toMatchObject({ on: false, pending: false });
+		const shafts = (booted: string[], off: string[]) =>
+			graphicsRows('', '', false, booted, off).find((row) => row.id === 'shafts')!;
+		expect(shafts([], ['shafts'])).toMatchObject({ on: false, pending: true });
+		expect(shafts([], ['shafts']).about).toMatch(/ · off after reload$/);
+		expect(shafts(['shafts'], []).about).toMatch(/ · on after reload$/);
+		expect(shafts(['shafts'], ['shafts'])).toMatchObject({ on: false, pending: false });
+	});
+
+	describe('road and concrete wear and glints are always on (#3394)', () => {
+		const WORN = ['rough', 'glints'];
+
+		it('have no row, on any device, for a fresh profile', () => {
+			for (const lowPower of [false, true]) {
+				expect(ids('', lowPower)).not.toContain('rough');
+				expect(ids('', lowPower)).not.toContain('glints');
+			}
+			expect(GRAPHICS.map((effect) => effect.id)).not.toEqual(expect.arrayContaining(WORN));
+			const off = loadGraphics(memory());
+			expect(off).toEqual([]);
+			const booted = bootGraphicsSearch('', TRIED, off);
+			expect(booted).toBe(TRIED);
+			for (const lowPower of [false, true]) {
+				expect(pickGlints(booted)).toBe(true);
+				expect(pickCityRough(booted, lowPower)).toEqual({ lite: lowPower });
+			}
+		});
+
+		it('are not switched off by a profile that had saved them off, whatever it also turned off', () => {
+			for (const saved of ['["rough","glints"]', '["glints"]', '["rough","shafts","glints"]']) {
+				const off = loadGraphics(memory(saved));
+				expect(off).not.toContain('rough');
+				expect(off).not.toContain('glints');
+				for (const lowPower of [false, true]) {
+					const booted = bootGraphicsSearch('', TRIED, off);
+					expect(booted).not.toContain('glints');
+					expect(booted).not.toContain('cityrough');
+					expect(pickGlints(booted)).toBe(true);
+					expect(pickCityRough(booted, lowPower)).toEqual({ lite: lowPower });
+					expect(ids(booted, lowPower)).not.toContain('glints');
+				}
+				// Even an id that got past the store turns nothing off.
+				const booted = bootGraphicsSearch('', '', ['rough', 'glints']);
+				expect(pickGlints(booted)).toBe(true);
+				expect(pickCityRough(booted, false)).not.toBeNull();
+			}
+			// What else they turned off still holds, and is saved over the old ids.
+			expect(loadGraphics(memory('["rough","shafts","glints"]'))).toEqual(['shafts']);
+		});
+
+		it('keep the low-power form of wear, one read of the noise instead of two', () => {
+			expect(pickCityRough('', true)).toEqual({ lite: true });
+			expect(pickCityRough('', false)).toEqual({ lite: false });
+		});
+
+		it('leave the other controls working', () => {
+			for (const { id } of GRAPHICS) {
+				const booted = bootGraphicsSearch('', '', [id]);
+				expect(GRAPHICS.find((e) => e.id === id)!.drawn(booted, false)).toBe(false);
+			}
+		});
 	});
 
 	it('compiles the glints out of the city’s materials when they are off', () => {
