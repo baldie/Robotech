@@ -10,12 +10,26 @@ import { INVID_WAVES } from './invidWaves';
 import { boulders, boulderUp, FALL_MS, fromMesa, inMesa, MESA_AT, TUNNEL, tunnelAt } from './mesa';
 import { begin, isOpening, openingOf, play, rulesAt, turned, until } from './opening.checks';
 import { openGroundOf } from './openGround';
-import { RIDE, rideAt, rideMs, rideSide, rideTicks, rideView } from './ride';
+import { RIDE, rideAt, rideMade, rideOver, rideSide, rideView, type RideTick } from './ride';
 import { SCOUT } from './scout';
 
 const rules = rulesAt('opening');
 const riding = turned(rules);
-const steps: RunStep[] = until(riding, (r) => !isOpening(r), 60 * 40, rules);
+/** How many of its ticks were worked out after each step. */
+const made: number[] = [];
+const steps: RunStep[] = until(
+	riding,
+	(r) => {
+		made.push(rideMade());
+		return !isOpening(r);
+	},
+	60 * 40,
+	rules
+);
+/** Every tick of it, as those steps played them. */
+const rideTicks = (): readonly RideTick[] => ALL;
+const ALL = [0, ...steps.map((_, k) => k + 1)].map((k) => rideAt(k * STEP_MS));
+const rideMs = () => steps.length * STEP_MS;
 const runs = [riding, ...steps.map((s) => s.run)];
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
@@ -48,6 +62,15 @@ describe('the ride out of the yard (#2914)', () => {
 		expect(jumps).toHaveLength(1);
 		const at = steps[jumps[0]!]!.run.drive!;
 		expect(tunnelAt(at.x, at.z)).toBe('town');
+	});
+
+	it('works out one tick a step, so no frame of it waits on the rest', () => {
+		expect(made.length).toBeGreaterThan(1500);
+		made.forEach((n, k) => {
+			if (n > k + 2) expect.fail(`${n} worked out by step ${k}`);
+		});
+		expect(rideOver(rideMs())).toBe(true);
+		expect(rideOver(rideMs() - STEP_MS)).toBe(false);
 	});
 
 	it('is deadly to look at and impossible to lose: a claw comes down just short, and nothing touches them', () => {

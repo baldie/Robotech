@@ -11,8 +11,8 @@
  * faster than it can in town (./scout), so the gap at the end is one the player
  * has watched open, and why.
  *
- * What is here is where the two of them are at each moment, worked out once a
- * tick at a time (`rideTicks`), and where they are seen from. Places are in a
+ * What is here is where the two of them are at each moment, worked out a tick
+ * at a time (`rideAt`), and where they are seen from. Places are in a
  * mesa's own frame (./passage), the yard's and the town's alike, so the bend's
  * change from the one to the other is nothing here; ./openingStep plays it.
  *
@@ -83,7 +83,9 @@ export function wayThrough(spots: readonly (Spot & { readonly r?: number })[]): 
 		cut = next;
 	}
 	const at = (s: number): OnWay => {
-		const p = pieces.filter((q) => q.from <= s).at(-1) ?? pieces[0]!;
+		let k = pieces.length - 1;
+		while (k > 0 && pieces[k]!.from > s) k--;
+		const p = pieces[k]!;
 		const d = s - p.from;
 		// Past the end of a bend, which no way here ends on, it would go on round.
 		const heading = wrap(p.heading + p.bend * d);
@@ -210,6 +212,9 @@ export interface RideTick {
 
 const STEP = STEP_MS / 1000;
 
+/** How far along their ways the others come to a stop, one behind another. */
+const JAMMED = invidWays.slice(1).map((w, k) => w.to(RIDE.others.far - 4.5 * k));
+
 /** How fast the Cyclone goes at `x`. */
 function paceAt(x: number): number {
 	const { pace, end } = RIDE;
@@ -290,10 +295,10 @@ function onward(was: RideTick, ms: number): RideTick {
 		invid: [
 			move(first, 0, pace, claw),
 			...others.map((i, k) => {
-				const { afterMs, eachMs, far } = RIDE.others;
+				const { afterMs, eachMs } = RIDE.others;
 				const off = ms >= afterMs + eachMs * k;
 				// Jammed in the tunnel's mouth, one behind another.
-				const room = invidWays[k + 1]!.to(far - 4.5 * k) - i.s;
+				const room = JAMMED[k]! - i.s;
 				const wish = off ? Math.min(chase, Math.sqrt(Math.max(0, SCOUT.brake * room))) : 0;
 				return move(i, k + 1, wish, null);
 			})
@@ -302,23 +307,22 @@ function onward(was: RideTick, ms: number): RideTick {
 	};
 }
 
-let ticks: readonly RideTick[] | null = null;
-/** Every tick of it, from the turn's end to the controls coming back. */
-export function rideTicks(): readonly RideTick[] {
-	if (ticks) return ticks;
-	const out = [start()];
-	while (out.at(-1)!.bike.x < bikeWay.end && out.length < 60 * 60)
-		out.push(onward(out.at(-1)!, out.length * STEP_MS));
-	return (ticks = out);
-}
+/** The ticks worked out so far: each as the ride first comes to it, so none of its frames pays for the rest. */
+const ticks: RideTick[] = [];
+const over = (t: RideTick) => t.bike.x >= bikeWay.end;
 
 /** The tick `ms` into it, the last of them past its end. */
-export const rideAt = (ms: number): RideTick => {
-	const all = rideTicks();
-	return all[clamp(Math.round(ms / STEP_MS), 0, all.length - 1)]!;
-};
-/** How long it lasts, ms. */
-export const rideMs = (): number => (rideTicks().length - 1) * STEP_MS;
+export function rideAt(ms: number): RideTick {
+	const k = Math.max(0, Math.round(ms / STEP_MS));
+	if (!ticks.length) ticks.push(start());
+	while (ticks.length <= k && !over(ticks.at(-1)!))
+		ticks.push(onward(ticks.at(-1)!, ticks.length * STEP_MS));
+	return ticks[Math.min(k, ticks.length - 1)]!;
+}
+/** Whether it is done, `ms` in: the controls come back. */
+export const rideOver = (ms: number): boolean => over(rideAt(ms));
+/** How many are worked out: for a test that a step works out no more than its own. */
+export const rideMade = (): number => ticks.length;
 
 /** Which of the two mesas the Cyclone is in or by at a tick: it changes in the bend's dark. */
 export const rideSide = ({ bike }: RideTick): Side => (bike.x > TUNNEL.swap ? 'town' : 'yard');

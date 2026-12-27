@@ -28,7 +28,7 @@ import {
 	type OpeningPhase
 } from './opening';
 import { fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passage';
-import { invidSide, rideAt, rideMs, rideSide, type RideTick } from './ride';
+import { invidSide, rideAt, rideOver, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
 import { cycloneSpot, townSpawn } from './town';
 
@@ -300,7 +300,7 @@ function rideStep(run: Run, input: RunInput, rules: RunRules): RunStep {
 		...(through ? { storm: { ...fromMesa('town', t.bike.x, t.bike.z), yaw: 0 } } : {}),
 		...(falls ? { rocks: { ...MESA_AT.town, y: 3 } } : {})
 	};
-	return ms >= rideMs() ? inTown(step, rules, true) : step;
+	return rideOver(ms) ? inTown(step, rules, true) : step;
 }
 
 /** `step` with the opening over: in town, whatever they were at in the yard, as a run that starts with the chase. `rode`: they rode there, and are as they are. */
