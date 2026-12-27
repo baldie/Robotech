@@ -4,11 +4,13 @@
  * mouse is the camera), and its height eases over steps so a stair does not
  * jolt it. A wall between the shoulder and the eye pulls it in; a door's
  * leaf, closed to the camera only, keeps it on the pilot's side of a doorway
- * so the pilot is never behind a facade.
+ * so the pilot is never behind a facade. A doorway between two rooms is closed
+ * to it the same way (#3288), but eases it in when the pilot walks through.
  *
  * Engine-free. The numbers are taste guesses (pacing, ship-and-log).
  */
 import type { ChaseView } from '../camera/chase';
+import type { Partition } from '../city/interior';
 import type { Box } from '../collision/proxy';
 import { approach, rotateVector, type Quat, type Vec3 } from '../math';
 import { lookFrom, rightOf, type Pilot, type PilotTuning } from './pilot';
@@ -26,6 +28,8 @@ export const SHOULDER = {
 	stepLag: 0.12,
 	/** The eye keeps this far (m) off a wall. */
 	clear: 0.2,
+	/** Seconds the eye takes to come through a doorway after the pilot (#3288). A guess, not yet seen by David. */
+	doorLag: 0.08,
 	/** ...and this far over the ground under the feet, looking up (#397). */
 	floorClear: 0.4
 } as const;
@@ -75,13 +79,16 @@ export function boomClear(from: Vec3, to: Vec3, boxes: readonly Box[], pad: numb
 export interface FootView extends ChaseView {
 	/** The feet's height as the eye follows it, eased over steps. */
 	readonly floor: number;
+	/** How much of the boom is out, 0..1 (#3288): what a doorway the pilot walked through eases in from. */
+	readonly reach?: number;
 	/** The boom's root, the head (#1152): the hold's clip brings the eye in from here, never from the aim point. */
 	pivot: Vec3;
 }
 
 /**
  * The camera this frame. `pilot` is drawn where it is between steps;
- * `boxes` are the walls round it (world near, with the doors' leaves).
+ * `boxes` are the walls round it (world near, with the doors' leaves);
+ * `doorways` the ones between its rooms (world doorways), closed to the eye too.
  */
 export function footCamera(
 	pilot: Pilot,
@@ -89,7 +96,7 @@ export function footCamera(
 	dtMs: number,
 	tuning: PilotTuning,
 	boxes: readonly Box[],
-	_doorways: readonly Box[] = []
+	doorways: readonly Box[] = []
 ): FootView {
 	const { head, dir } = lookFrom(pilot, tuning);
 	// The feet step at once; the eye's height follows over a moment, never
@@ -111,7 +118,13 @@ export function footCamera(
 	};
 	// The boom runs from the head, so a wall at the right shoulder pulls it in too.
 	const from = { x: head.x, y, z: head.z };
-	const t = boomClear(from, want, boxes, SHOULDER.clear);
+	const wall = boomClear(from, want, boxes, SHOULDER.clear);
+	// The next room is not seen past a doorway's edge (#3288). A boom swung toward one is
+	// already in at the wall beside it, so it never opens; one the pilot has just walked
+	// through is still out behind them, and follows over a moment rather than jumping.
+	const door = boomClear(from, want, doorways, SHOULDER.clear);
+	const out = previous?.reach ?? door;
+	const t = Math.min(wall, door < out ? approach(out, door, dtMs, SHOULDER.doorLag) : door);
 	const eye = {
 		x: from.x + (want.x - from.x) * t,
 		// Looking steeply up (#397), the boom swings under the shoulder: never into the ground.
@@ -130,6 +143,7 @@ export function footCamera(
 		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
 		// The boom's root, the head: always the pilot's side of a wall (#1152).
 		pivot: from,
+		reach: t,
 		floor
 	};
 }
@@ -177,6 +191,33 @@ export function blendViews(a: FootView, b: FootView, k: number): FootView {
 		pivot: mix(a.pivot, b.pivot),
 		floor: a.floor + (b.floor - a.floor) * k
 	};
+}
+
+/**
+ * The doorways between a building's rooms, as the camera meets them (#3288):
+ * each filled flush with its wall, so to the eye the wall runs on unbroken. Not
+ * a lift's: its car has its own camera, at the pilot's eyes.
+ */
+export function roomDoorways(floors: readonly { readonly walls: readonly Partition[] }[]): Box[] {
+	return floors.flatMap((f) =>
+		f.walls
+			.filter((w) => w.kind !== 'lift')
+			.flatMap((w) => {
+				const dx = w.b[0] - w.a[0],
+					dz = w.b[1] - w.a[1];
+				const l = Math.hypot(dx, dz);
+				// The box's own x runs along the wall.
+				const psi = Math.atan2(-dz, dx);
+				return w.gaps.map((g) => {
+					const m = (g.from + g.to) / 2 / l;
+					return {
+						center: { x: w.a[0] + dx * m, y: (w.y0 + g.top) / 2, z: w.a[1] + dz * m },
+						half: { x: (g.to - g.from) / 2, y: (g.top - w.y0) / 2, z: w.thickness / 2 },
+						orientation: { x: 0, y: Math.sin(psi / 2), z: 0, w: Math.cos(psi / 2) }
+					};
+				});
+			})
+	);
 }
 
 /**
