@@ -74,7 +74,8 @@ describe('the ball of thrust (#3301)', () => {
 	it('is gone at once from one that is not flying', () => {
 		const { view, ball, light } = setUp();
 		view.frame([flier({})], 1, flat);
-		const { flight: _flight, ...dead } = flier({});
+		const dead = { ...flier({}) } as { flight?: Flight } & Scout;
+		delete (dead as { flight?: Flight }).flight;
 		view.frame([dead], 1, flat);
 		expect(ball.isEnabled() || light.isEnabled()).toBe(false);
 	});
