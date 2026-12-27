@@ -64,6 +64,8 @@ import { openingBike } from '../earth/opening';
 import { OPENING_CODE } from '../earth/openingStep';
 import { cycloneSpot } from '../earth/town';
 import { heapsOf, postsOf, standBoxes } from '../world/city';
+import { LAYER } from '../world/layers';
+import { view } from '../world/world';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
@@ -378,7 +380,8 @@ export function buildCityRules(
 					tuning: CELLS,
 					spots: cellSpots(
 						sim.layout,
-						standBoxes(sim.world),
+						// The crates by the houses too (#3317), which `standBoxes` leaves out.
+						[...standBoxes(sim.world), ...view(sim.world, LAYER.DRESSING)],
 						(x, z) =>
 							atGarage(sim.layout.garages, x, z) ||
 							atTruck(sim.layout.trucks, x, z) ||
