@@ -15,14 +15,15 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { stepRun, type Run, type RunInput } from '../run';
-import { STILL, type Drive } from './drive';
+import type { Drive } from './drive';
 import { driveFence, fenceWorld } from './fence';
+import { GAS } from './gasButton.checks';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const ahead: RunInput = {
 	launch: () => false,
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
-	foot: () => ({ ...STILL, forward: 1 })
+	foot: () => GAS
 };
 
 function city(seed: number) {
@@ -52,7 +53,7 @@ const streetParks = (layout: CityLayout): Rect[] =>
 			groundAt(layout, (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) === 0
 	);
 
-/** Throttle held from rest at (x, z) toward (tx, tz) for `seconds`: every place the car was. */
+/** The button held from rest at (x, z) toward (tx, tz) for `seconds`: every place the car was. */
 function drive(
 	c: ReturnType<typeof city>,
 	x: number,

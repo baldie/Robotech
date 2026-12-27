@@ -11,10 +11,10 @@ export default {
 		frameMs: 48,
 		steps: [
 			{ frame: 6, press: ['KeyF'] },
-			{ frame: 9, down: ['KeyW', 'KeyD'] },
-			{ frame: 32, up: ['KeyD'] }
+			{ frame: 9, down: ['ShiftLeft', 'KeyD'] },
+			{ frame: 28, up: ['KeyD'] }
 		],
-		frame: 70,
+		frame: 57,
 		camera: 'pilot,14,~150,-24'
 	}
 } satisfies Record<string, Scenario>;

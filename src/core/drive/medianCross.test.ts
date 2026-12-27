@@ -5,8 +5,9 @@ import { simFootWorld } from '../city/simFoot';
 import { groundSurface } from '../city/surface';
 import { defaultGrazeTuning as GRAZE } from '../collision/graze';
 import { STEP_MS } from '../loop';
-import { DRIVE, STILL, stepDrive, type Drive } from './drive';
+import { DRIVE, stepDrive, type Drive } from './drive';
 import { driveFence, fenceWorld } from './fence';
+import { GAS } from './gasButton.checks';
 
 /**
  * The boulevard's grass median is level with the road (#2840): a car crosses
@@ -94,7 +95,7 @@ function cross(cls: Cls, x: number, angle: number, side: 1 | -1) {
 		slowest = Infinity;
 	const over = () => (c.z - street.at) * side > street.median / 2 + RUN_UP - 0.5;
 	for (let i = 0; i < 60 * 8 && !over(); i++) {
-		const r = stepDrive(c, car, { ...STILL, forward: 1 }, world, STEP_MS, DRIVE, fence);
+		const r = stepDrive(c, car, GAS, world, STEP_MS, DRIVE, fence);
 		c = r.drive;
 		if (r.event.bump) bumps++;
 		if (groundSurface(sim.layout, c) === 'grass') grass++;

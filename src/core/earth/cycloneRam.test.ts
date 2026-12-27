@@ -21,7 +21,7 @@ const bike = rules.drive!.cars.find((c) => c.cls === 'cyclone')!;
 const left = [
 	...new Map(rules.drive!.cars.filter((c) => c.seized).map((c) => [c.cls, c])).values()
 ];
-const FLOORED = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true }) });
+const FLOORED = hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: true }) });
 
 const mounted = ((): Run => {
 	const run = startRun(rules, { from: 'deck', speed: 0, stages: [] });

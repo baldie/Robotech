@@ -346,7 +346,8 @@ body.mia-screen #hop,
 body.mia-screen #crouch,
 body.mia-screen #exit,
 body.mia-screen #drop,
-body.mia-screen #drive {
+body.mia-screen #drive,
+body.mia-screen #gas {
 	visibility: hidden;
 }
 /* The comic panel's border (#460), round the whole screen; never takes a touch of its own. */
@@ -365,7 +366,8 @@ nav,
 #crouch,
 #exit,
 #drop,
-#drive {
+#drive,
+#gas {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -474,6 +476,14 @@ body[data-usekey='old'] #drop {
 #drive {
 	--thumb-slot: 3;
 }
+/* Accelerate (#3294), at the wheel: where Jump is on foot, under Get out. On the Cyclone
+   it goes over Transform and Fire, their slots kept whether they show or not, so the thumb finds it. */
+#gas {
+	--thumb-slot: 1;
+}
+#transform:not([hidden]) ~ #gas {
+	--thumb-slot: 2;
+}
 #battloid,
 #fire,
 #missile,
@@ -481,7 +491,8 @@ body[data-usekey='old'] #drop {
 #crouch,
 #exit,
 #drop,
-#drive {
+#drive,
+#gas {
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
@@ -1166,7 +1177,9 @@ body:not([data-prompts])
    tall as the cap. */
 :root:root
 	body[data-prompts]
-	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas):not(
+		[hidden]
+	) {
 	display: flex;
 	flex-direction: row-reverse;
 	align-items: center;
@@ -1177,7 +1190,7 @@ body:not([data-prompts])
 }
 :root:root
 	body[data-prompts]
-	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive)::before {
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas)::before {
 	content: attr(data-key);
 	flex: none;
 	display: grid;
@@ -1212,7 +1225,9 @@ body:not([data-prompts])
 /* A plate (#1480 option C) pads the word off the cap's far side. */
 :root:root
 	body[data-prompts]
-	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas):not(
+		[hidden]
+	) {
 	padding-left: 0.9rem;
 }
 
@@ -1468,7 +1483,7 @@ body.ended #carried {
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
 	}
-	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
+	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas) {
 		right: var(--hud-right);
 		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
 		min-height: var(--hud-thumb);

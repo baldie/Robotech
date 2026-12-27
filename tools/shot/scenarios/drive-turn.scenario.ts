@@ -11,10 +11,10 @@ export default {
 		frameMs: 48,
 		steps: [
 			{ frame: 6, press: ['KeyF'] },
-			{ frame: 9, down: ['KeyW'] },
-			{ frame: 30, down: ['KeyD'] }
+			{ frame: 9, down: ['ShiftLeft'] },
+			{ frame: 26, down: ['KeyD'] }
 		],
-		frame: 40,
+		frame: 34,
 		// From ahead of it, low, looking back at its nose: the roll reads across the windscreen.
 		camera: 'pilot,9,~180,-6'
 	}

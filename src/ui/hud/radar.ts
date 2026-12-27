@@ -77,7 +77,7 @@ import {
  * it is enlarged, so it fits whatever shows, a phone either way up.
  */
 const KEEP_CLEAR =
-	'nav > *, #instruments, #transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #pickup-word, #repair-radial';
+	'nav > *, #instruments, #transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #gas, #pickup-word, #repair-radial';
 
 /**
  * Each kind always shown (#998) and the body's data key a headless check reads

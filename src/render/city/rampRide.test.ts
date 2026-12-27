@@ -28,7 +28,6 @@ import {
 	groundTilt,
 	rideNow,
 	seatSpot,
-	STILL,
 	stepDrive,
 	type CarSeat,
 	type Drive,
@@ -46,6 +45,7 @@ import type { KitItems } from './kitView';
 import { CITY_LOOK } from './looks';
 import type { PilotPose } from './pilotView';
 import { seatedPose } from './seatedPose';
+import { crawl } from '../../core/drive/gasButton.checks';
 
 /** The last pose another player's pilot view was shown. */
 const shown = vi.hoisted(() => ({ last: null as unknown }));
@@ -102,8 +102,8 @@ type Cls = keyof typeof ITEMS;
 type Way = 'up' | 'down';
 const CLASSES = Object.keys(ITEMS) as Cls[];
 const WAYS: readonly Way[] = ['up', 'down'];
-/** Half throttle keeps its wheels on every step; full hops down them. */
-const GAS = [0.4, 1] as const;
+/** The button feathered to a share of its own top (#3294): under half, it keeps its wheels on every step; at its top it hops down them. */
+const HELD = [0.4, 1] as const;
 /** A slow phone, a 60 Hz screen just off the sim's own beat, and a fast one. */
 const RATES = [35, 59, 144] as const;
 const SEATS: readonly CarSeat[] = ['driver', 'passenger'];
@@ -127,7 +127,15 @@ function ride(placements: Placement[], gas: number, way: Way): Drive[] {
 	const out = [d];
 	const past = () => (way === 'up' ? up * (d.x - top) > 10 : up * (mouth.portal - d.x) > 10);
 	while (!past() && out.length < 1800) {
-		d = stepDrive(d, car, { ...STILL, forward: gas }, world, STEP_MS, DRIVE, fence).drive;
+		d = stepDrive(
+			d,
+			car,
+			crawl(d, gas * DRIVE.classes[car.cls].top),
+			world,
+			STEP_MS,
+			DRIVE,
+			fence
+		).drive;
 		out.push(d);
 	}
 	expect(past(), 'the ramp was driven whole').toBe(true);
@@ -239,7 +247,7 @@ function frames(steps: number, fps: number, draw: (step: number, alpha: number) 
 describe('a car on the tunnel ramp, drawn between steps (#2676)', () => {
 	for (const cls of CLASSES)
 		for (const way of WAYS)
-			for (const gas of GAS)
+			for (const gas of HELD)
 				it(`own page, ${cls} ${way} at ${gas}: it glides, the pilot in their seat`, async () => {
 					const placements = parkedFor(cls, way);
 					const steps = ride(placements, gas, way);

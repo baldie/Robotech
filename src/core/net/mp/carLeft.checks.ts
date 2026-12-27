@@ -62,7 +62,10 @@ export function leftUnheard(
 		s.run(30);
 		const board = () => {
 			s.b.hands = (r) => ({ use: !r.drive });
-			s.a.hands = () => ({ foot: { forward: 1 } });
+			// Rolling, but slow enough still to get out.
+			s.a.hands = (r) => ({
+				foot: { gas: !!r.drive && kit.code.forwardSpeed(r.drive) < 1.3 }
+			});
 		};
 		if (gap > 0) board();
 		s.run(Math.max(0, gap - 1));

@@ -25,7 +25,9 @@ export function rulesOf(biome: 'earth' | 'city', more: string, seed = 5): RunRul
 }
 export const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
 export const stick = (forward: number, right = 0, sprint = false, turn = 0): RunInput =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint, turn }) });
+	hands({
+		foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint, turn, gas: forward > 0 })
+	});
 
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** How far off facing the middle of town someone at (x, z) is, radians. */

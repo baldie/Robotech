@@ -31,7 +31,9 @@ const rules = buildCityRules(dataOf(5, '&scout=off'), code, { sim });
 const begin = (draw = 0): Run => startRun(rules, { from: 'deck', speed: 0, stages: [], draw });
 const STILL = hands();
 const drive = (forward: number) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, sprint: forward > 0 }) });
+	hands({
+		foot: () => ({ ...onFoot.STAND_STILL, forward, sprint: forward > 0, gas: forward > 0 })
+	});
 
 const bikeId = rules.drive!.cars.find((c) => c.cls === 'cyclone')!.id;
 const bikeOf = (run: Run) => run.drive ?? run.cars!.find((c) => c.id === bikeId)!;
@@ -114,7 +116,11 @@ describe('Protoculture on Earth (#2897)', () => {
 		run = after(run, 1, use);
 		expect(run.drive?.id).toBe(bikeId);
 		// Down the main street until it dies under them, and they are off it.
-		const ride = play(run, 60 * 70, drive(0.4));
+		let ticks = 0;
+		const slow = hands({
+			foot: () => ({ ...onFoot.STAND_STILL, gas: ticks++ % 4 === 0 })
+		});
+		const ride = play(run, 60 * 70, slow);
 		const dry = ride.findIndex((s) => s.cells?.dry);
 		expect(dry).toBeGreaterThan(60 * 30);
 		expect(ride.slice(dry + 1).some((s) => s.cells?.dry)).toBe(false);

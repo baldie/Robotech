@@ -7,11 +7,11 @@ import {
 	boardCar,
 	drivableCars,
 	SCRAPE_SLIDE,
-	STILL,
 	stepDrive,
 	type Drive,
 	type DriveScrape
 } from './drive';
+import { GAS } from './gasButton.checks';
 
 // A car's side dragged along a wall reports where, and stops when they part (#2175).
 const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
@@ -20,9 +20,8 @@ const open: FootSurroundings = { near: () => [street] };
 const walled: FootSurroundings = { near: () => [street, wall] };
 const hatch: Placement = { item: 'rivercars/hatch', x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: 0 };
 const cars = drivableCars([hatch]);
-const gas = { ...STILL, forward: 1 };
 
-function run(d: Drive, steps: number, world: FootSurroundings, intent = gas) {
+function run(d: Drive, steps: number, world: FootSurroundings, intent = GAS) {
 	const scrapes: (DriveScrape | undefined)[] = [];
 	for (let i = 0; i < steps; i++) {
 		const s = stepDrive(d, cars[0]!, intent, world, STEP_MS);
@@ -34,7 +33,7 @@ function run(d: Drive, steps: number, world: FootSurroundings, intent = gas) {
 
 describe('a driven car scraping a wall (#2175)', () => {
 	it('reports the slide along the face, at the wall, facing the car', () => {
-		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 150, open).d;
+		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 90, open).d;
 		const { scrapes } = run({ ...fast, heading: 0.4 }, 120, walled);
 		const seen = scrapes.filter((s): s is DriveScrape => !!s);
 		expect(seen.length).toBeGreaterThan(10);
@@ -48,7 +47,7 @@ describe('a driven car scraping a wall (#2175)', () => {
 	});
 
 	it('stops once the car pulls away, and never in the open', () => {
-		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 150, open).d;
+		const fast = run(boardCar({ car: cars[0]!, runs: true }, []), 90, open).d;
 		const along = run({ ...fast, heading: 0.4 }, 60, walled).d;
 		const away = run({ ...along, heading: Math.PI - 0.3, vx: 0, vz: -5 }, 60, walled).scrapes;
 		expect(away.slice(10).every((s) => !s)).toBe(true);
@@ -58,7 +57,7 @@ describe('a driven car scraping a wall (#2175)', () => {
 	it('is no scrape leaning on a wall at a standstill', () => {
 		const parked = boardCar({ car: cars[0]!, runs: true }, []);
 		const against = { ...parked, z: 28.6 };
-		const { scrapes } = run(against, 30, walled, { ...STILL, forward: 1 });
+		const { scrapes } = run(against, 30, walled, GAS);
 		// Pushing nose-first into it: into the wall, not along it.
 		expect(scrapes.filter(Boolean).length).toBeLessThan(3);
 	});

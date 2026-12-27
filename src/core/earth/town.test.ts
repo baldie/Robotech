@@ -36,7 +36,9 @@ const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false })
 const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
 const rules = buildCityRules(data, code, { sim });
 const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
-const SPRINT = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true }) });
+const SPRINT = hands({
+	foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, gas: true })
+});
 
 function play(run: Run, ticks: number, input: RunInput, r = rules): RunStep[] {
 	const steps: RunStep[] = [];

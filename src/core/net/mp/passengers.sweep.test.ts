@@ -34,14 +34,14 @@ describe('a second player in the car (#2490)', () => {
 	it('stays when the driver gets out, the car where it stopped on both pages; and another may drive', () => {
 		const s = pages.together();
 		rideAlong(s, 0);
-		s.b.hands = () => ({ foot: { forward: 1 } });
+		s.b.hands = () => ({ foot: { forward: 1, gas: true } });
 		s.a.hands = getOut;
 		until(s, () => !s.a.run.drive, 60);
 		const left = { ...carIn(s.a.run, s.id)! };
 		s.a.hands = () => ({});
 		s.run(60);
 		agreed(s, { passenger: 2 });
-		// Nobody at the wheel: the passenger's stick moves nothing.
+		// Nobody at the wheel: the passenger's stick and button move nothing.
 		expect(s.b.run.drive!.drivenBy).toBeUndefined();
 		expect(apart(s.b.run.drive!, left)).toBeLessThan(0.05);
 		expect(apart(carIn(s.a.run, s.id), s.b.run.drive!)).toBeLessThan(0.002);

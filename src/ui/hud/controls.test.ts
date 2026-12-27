@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { controlRows } from '../../core/input/bindings';
-import { armourHint, controlsHint, footHint, takeoffHint } from './controls';
+import { armourHint, controlsHint, driveHint, footHint, takeoffHint } from './controls';
 
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
@@ -147,5 +147,31 @@ describe('the hint in armour (#2915)', () => {
 		expect(armourHint('gamepad')).toContain('RT gun · X missiles');
 		expect(armourHint('gamepad')).not.toMatch(/jump/);
 		expect(armourHint('touch')).toBe('Left thumb run · right thumb look');
+	});
+});
+
+describe('at the wheel (#3294)', () => {
+	it('the hint names the button that drives, the brake and the steering, on each device', () => {
+		expect(driveHint('mouse')).toBe(
+			'Hold Shift accelerate · S brake, reverse · A/D steer · Mouse look'
+		);
+		expect(driveHint('gamepad')).toBe(
+			'Hold A accelerate · Left stick back brake, reverse · sideways steer · Right stick look'
+		);
+		expect(driveHint('touch')).toBe('Hold Accelerate · left thumb steers, down brakes');
+		expect(driveHint('mouse', false)).toMatch(/^W accelerate · Shift floor it/);
+	});
+
+	const row = (gasButton?: boolean) =>
+		controlRows('drag', false, true, true, false, false, true, true, false, false, gasButton).find(
+			(r) => r.action === 'In a car: drive'
+		);
+
+	it('the controls list says it from the binding table, and the old way with the switch', () => {
+		expect(row()?.keys).toBe('Hold Shift accelerate · S brake, reverse · A D steer');
+		expect(row()?.pad).toBe('Hold A accelerate · Left stick back brake, reverse, sideways steer');
+		expect(row()?.touch).toBe('Hold the Accelerate button · left thumb down brake, sideways steer');
+		expect(row(false)?.keys).toBe('W throttle · S brake, reverse · A D steer');
+		expect(row(false)?.touch).toMatch(/up throttle/);
 	});
 });

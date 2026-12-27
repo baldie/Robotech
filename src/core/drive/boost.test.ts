@@ -1,5 +1,5 @@
-// Flooring it (#1393): the sprint input held while driving pulls harder and
-// runs faster, eases back when let go, and a boosted crash keeps #1343's rules.
+// Flooring it (#1393), as `?gasbutton=off` still has it (#3294; gasButton.test.ts is what
+// ships): the sprint input held while driving pulls harder and runs faster, eases back when let go, and a boosted crash keeps #1343's rules.
 import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../collision/proxy';
 import type { Placement } from '../city/dressing';
@@ -17,7 +17,8 @@ import {
 	STILL,
 	stepDrive,
 	type Drive,
-	type DriveEvent
+	type DriveEvent,
+	type DriveTuning
 } from './drive';
 
 const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 2000, y: 1, z: 2000 });
@@ -36,6 +37,7 @@ const cars = drivableCars([
 	place('rivercars/sedan'),
 	place('rivercars/van')
 ]);
+const OLD: DriveTuning = { ...DRIVE, gasButton: false };
 const gas: FootIntent = { ...STILL, forward: 1 };
 const floored: FootIntent = { ...gas, sprint: true };
 const board = (id = 0): Drive => boardCar({ car: cars[id]!, runs: true }, []);
@@ -43,7 +45,7 @@ const board = (id = 0): Drive => boardCar({ car: cars[id]!, runs: true }, []);
 function drive(d: Drive, intent: FootIntent, seconds: number, world = open) {
 	const events: DriveEvent[] = [];
 	for (let t = 0; t < seconds * 1000; t += STEP_MS) {
-		const s = stepDrive(d, cars[d.id]!, intent, world, STEP_MS);
+		const s = stepDrive(d, cars[d.id]!, intent, world, STEP_MS, OLD);
 		d = s.drive;
 		events.push(s.event);
 	}
@@ -79,7 +81,7 @@ describe('flooring it on the sprint input (#1393)', () => {
 
 	it('revs as it kicks in, and smokes more', () => {
 		const cruising = drive(board(), gas, 4).d;
-		const kick = stepDrive(cruising, cars[0]!, floored, open, STEP_MS);
+		const kick = stepDrive(cruising, cars[0]!, floored, open, STEP_MS, OLD);
 		expect(kick.event.rev).toBe(true);
 		expect(drive(kick.drive, floored, 0.5).events.some((e) => e.rev)).toBe(false);
 		expect(exhaustRate('car', 1, 1)).toBeGreaterThan(exhaustRate('car', 1, 0));
