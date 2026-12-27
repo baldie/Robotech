@@ -6,7 +6,7 @@ export default {
 	'earth-window-cleared': {
 		about:
 			'The Earth town: the window shot out and jumped through (#3389), nothing left of its glass, its frame whole',
-		query: `${EARTH}&shotpilot=51:0:6.6:0&shotcam=51:1.6:9,7,-55,8`,
+		query: `${EARTH}&shotpilot=-135.7:0:-6.6:180&shotcam=-135.7:1.6:-9,7,125,8`,
 		steps: [
 			{ frame: 4, press: ['KeyZ'] },
 			{ frame: 14, down: ['KeyW'] },
