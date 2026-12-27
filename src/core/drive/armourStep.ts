@@ -49,6 +49,10 @@ export interface ArmourEvent {
 	readonly moves?: number;
 	/** A foot came down. */
 	readonly footfall?: true;
+	/** It jumped (#3299): its back thrusters lit. */
+	readonly jumped?: true;
+	/** It came down from the air this step, this fast (m/s). */
+	readonly landed?: number;
 	/** It took a blow meant for its rider. */
 	readonly hurt?: true;
 	/** The gun's round, and its heat's sound. */

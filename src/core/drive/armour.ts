@@ -136,6 +136,8 @@ export interface Armour {
 	readonly up: boolean;
 	/** Ms until another blow can land. */
 	readonly graceMs: number;
+	/** Ms its back thrusters have left to burn, in a jump (#3299). Absent: they are out. */
+	readonly burnMs?: number;
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;
