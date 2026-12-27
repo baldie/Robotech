@@ -6,6 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as onFoot from '../onfoot';
+import { createProtoculture } from '../onfoot/protoculture';
+import { createRadar, RADAR } from '../onfoot/radar';
 import { rulesOf, SCRIPTS } from '../golden.checks';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -14,7 +16,7 @@ import { startRun } from '../net/start';
 import { pickedUp, type Run, type RunRules, type RunStep } from '../run';
 import type { FootWorld } from '../onfoot/world';
 import type { Building } from './layout';
-import { protocultureCounts } from './protoculture';
+import { protocultureCounts, pickupGuess } from './protoculture';
 import { cityRelief } from './relief';
 import { footprintOf, partBoxes, RUIN, RUIN_STAGES, rubbleShape, toughness } from './ruin';
 import type { Ruined, RuinSim, RuinStep } from './ruinSim';
@@ -317,6 +319,51 @@ describe('the rubble’s protoculture (#531), decided in the step (#2425)', () =
 		const step = pickedUp({ run: open, contact: null, hit: null }, rules);
 		expect(step.collected?.map((c) => c.id)).toEqual([doll!.id]);
 		expect(pickedUp({ ...step, collected: [] }, rules).collected).toEqual([]);
+	});
+
+	/** The page's radar (render/city/biome footKit) over the world and dolls as `run` left them. */
+	const radarOf = (run: Run) => {
+		sim.stand(run.ruins, run.clock);
+		const world = rules.foot!.world;
+		const protoculture = createProtoculture(world);
+		protoculture.mirror(run.collected ?? [], run.ruins?.thrown);
+		return createRadar(protoculture, world, (k) => pickupGuess(layout, k));
+	};
+
+	it('is on the pilot’s radar where it lies on the pile, till it is taken (#3328)', () => {
+		const down = felled(id, TO_FALL + RUIN.sinkS + 0.5).run;
+		const thrown = down.ruins!.thrown;
+		const doll = thrown[0]!;
+		const marked = (run: Run) => {
+			const radar = radarOf(run);
+			const at = { x: doll.x, y: doll.y, z: doll.z - 6 };
+			let ids: string[] = [];
+			for (let t = 0; t < RADAR.period; t += STEP_MS)
+				ids = radar.foot(at, 0, STEP_MS).contacts.map((c) => c.id);
+			return ids.filter((c) => c.startsWith(`${id}.`)).sort();
+		};
+		expect(marked(down)).toEqual(thrown.map((p) => p.id).sort());
+		const rest = thrown.slice(1).map((p) => p.id);
+		expect(marked({ ...down, collected: [doll.id] })).toEqual(rest.sort());
+	});
+
+	it('blips in the Veritech near the pile, till it is all taken (#3328)', () => {
+		const down = felled(id, TO_FALL + RUIN.sinkS + 0.5).run;
+		const thrown = down.ruins!.thrown;
+		// Every other building's taken: only the pile can sound.
+		const others = layout.buildings.flatMap((_, k) =>
+			k === id ? [] : pickupGuess(layout, k).map((f) => `${k}.${f.floor}`)
+		);
+		const l = layout.buildings[id]!.lot;
+		const at = { x: l.x1 + 20, y: thrown[0]!.y, z: (l.z0 + l.z1) / 2 };
+		const blips = (run: Run) => {
+			const radar = radarOf(run);
+			let n = 0;
+			for (let t = 0; t < 2 * RADAR.quiet; t += STEP_MS) if (radar.craft(at, STEP_MS)) n++;
+			return n;
+		};
+		expect(blips({ ...down, collected: others })).toBe(1);
+		expect(blips({ ...down, collected: [...others, ...thrown.map((p) => p.id)] })).toBe(0);
 	});
 
 	it('a Battloid is offered it on the pile, and nothing in the fallen building', () => {
