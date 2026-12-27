@@ -12,16 +12,20 @@ import { auditShadows } from '../shadowPolicy';
 import { applyCanisterPart, CANISTER_URL, loadCanister, type CanisterFile } from './canisterModel';
 import { CELL_SIZE, createCellView } from './cellView';
 
+const asked = vi.hoisted(() => ({ options: [] as object[] }));
+
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => {
 	const real = await original<typeof import('@babylonjs/core/Loading/sceneLoader')>();
 	return {
 		...real,
-		LoadAssetContainerAsync: (url: string, scene: Scene, options: object) =>
-			real.LoadAssetContainerAsync(
+		LoadAssetContainerAsync: (url: string, scene: Scene, options: object) => {
+			asked.options.push(options);
+			return real.LoadAssetContainerAsync(
 				`data:;base64,${readFileSync(`public${url}`).toString('base64')}`,
 				scene,
 				{ ...options, pluginExtension: '.glb' }
-			)
+			);
+		}
 	};
 });
 
@@ -68,6 +72,14 @@ describe('the protoculture canister (#3244)', () => {
 		expect(band.indices.length / 3).toBeGreaterThan(20);
 		expect(canister.bandMidY).toBeGreaterThan(CELL_SIZE.tall * 0.7);
 		expect(canister.bandMidY).toBeLessThan(CELL_SIZE.tall * 0.95);
+	});
+
+	it('loads its paint as display values, so the sealed band is rose-pink and not crimson', () => {
+		expect(asked.options[0]).toMatchObject({
+			pluginOptions: { gltf: { useSRGBBuffers: false } }
+		});
+		// Still marked as display colour, so the drum's PBR converts it.
+		expect(canister.map.gammaSpace).toBe(true);
 	});
 
 	it('faces outward in Babylon left-handed winding with smooth curved normals', () => {

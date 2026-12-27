@@ -131,36 +131,39 @@ export function celCanister(mesh: Mesh): void {
 export function loadCanister(scene: Scene, url = CANISTER_URL): Promise<CanisterFile> {
 	const already = loads.get(scene);
 	if (already) return already;
-	const load = LoadAssetContainerAsync(url, scene, { pluginExtension: '.glb' }).then(
-		(file): CanisterFile => {
-			let body: CanisterPart | null = null;
-			let band: CanisterPart | null = null;
-			let map: BaseTexture | null = null;
-			for (const mesh of file.meshes) {
-				if (mesh.getTotalVertices() === 0) continue;
-				const paint = mesh.material as { albedoTexture?: BaseTexture | null } | null;
-				if (!paint?.albedoTexture) continue;
-				const part = extractPart(mesh);
-				if (!part) continue;
-				map ??= paint.albedoTexture;
-				if (mesh.material!.name === 'CanisterBand') band = part;
-				else body = part;
-			}
-			if (!body || !band || !map) throw new Error('the canister has no body, band, or paint');
-			let yLo = Infinity;
-			let yHi = -Infinity;
-			for (let i = 1; i < band.positions.length; i += 3) {
-				const y = band.positions[i]!;
-				if (y < yLo) yLo = y;
-				if (y > yHi) yHi = y;
-			}
-			// Its geometry is copied into the thin-instanced/fill meshes: only its texture stays on the scene.
-			file.textures.splice(file.textures.indexOf(map), 1);
-			scene.addTexture(map);
-			file.dispose();
-			return { body, band, map, bandMidY: (yLo + yHi) / 2 };
+	// Plain texels, not sRGB buffers: the band's StandardMaterial works in display values, and
+	// the drum's PBR converts the paint itself.
+	const load = LoadAssetContainerAsync(url, scene, {
+		pluginExtension: '.glb',
+		pluginOptions: { gltf: { useSRGBBuffers: false } }
+	}).then((file): CanisterFile => {
+		let body: CanisterPart | null = null;
+		let band: CanisterPart | null = null;
+		let map: BaseTexture | null = null;
+		for (const mesh of file.meshes) {
+			if (mesh.getTotalVertices() === 0) continue;
+			const paint = mesh.material as { albedoTexture?: BaseTexture | null } | null;
+			if (!paint?.albedoTexture) continue;
+			const part = extractPart(mesh);
+			if (!part) continue;
+			map ??= paint.albedoTexture;
+			if (mesh.material!.name === 'CanisterBand') band = part;
+			else body = part;
 		}
-	);
+		if (!body || !band || !map) throw new Error('the canister has no body, band, or paint');
+		let yLo = Infinity;
+		let yHi = -Infinity;
+		for (let i = 1; i < band.positions.length; i += 3) {
+			const y = band.positions[i]!;
+			if (y < yLo) yLo = y;
+			if (y > yHi) yHi = y;
+		}
+		// Its geometry is copied into the thin-instanced/fill meshes: only its texture stays on the scene.
+		file.textures.splice(file.textures.indexOf(map), 1);
+		scene.addTexture(map);
+		file.dispose();
+		return { body, band, map, bandMidY: (yLo + yHi) / 2 };
+	});
 	loads.set(scene, load);
 	load.catch(() => loads.delete(scene));
 	return load;

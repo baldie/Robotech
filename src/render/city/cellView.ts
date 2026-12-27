@@ -157,8 +157,8 @@ export function createCellView(
 				yMid: canister.bandMidY
 			});
 		},
-		() => {
-			// Stand-in cylinder stays active if the model cannot be fetched (e.g. unit tests).
+		(error: unknown) => {
+			console.error('The canister could not load: its stand-in is drawn', error);
 		}
 	);
 	const at = new Vector3();

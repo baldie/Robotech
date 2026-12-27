@@ -325,8 +325,8 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 			cellBand.material = bandMat;
 			cellBand.setEnabled(filling);
 		},
-		() => {
-			// Stand-in cylinder stays active if the model cannot be fetched.
+		(error: unknown) => {
+			console.error("The Cyclone's canister could not load: its stand-in is drawn", error);
 		}
 	);
 
