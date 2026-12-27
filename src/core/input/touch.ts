@@ -11,8 +11,8 @@
  *   centre taken at handover steers; one finger held boosts, two fingers
  *   brake, and the throttle eases back to cruise when they lift. Waiting for
  *   its first reading it holds level; once motion is refused or the sensor is
- *   silent, it steers like drag instead. With `?slideroll=on` (#2845) the one
- *   finger also rolls by how far it has slid sideways.
+ *   silent, it steers like drag instead. The one finger also rolls by how far
+ *   it has slid sideways (#2845; `?slideroll=off`, a kill switch).
  *
  * Tilt steers the fighter only (#931, David: "phone tilt controls only for
  * fighter mode of veritech. not battroid or guardian"). In Guardian and
@@ -34,12 +34,12 @@ export function pickTiltAll(search: string): boolean {
 }
 
 /**
- * `?slideroll=on` (#2845, Options > Experimental): `view`. In Fighter, steering
- * by tilt, one finger slid sideways rolls. Off, tilt never rolls.
+ * `?slideroll=off` (#2845, standard since #3289): `view`, the kill switch: tilt
+ * never rolls. Otherwise, in Fighter, steering by tilt, one finger slid sideways rolls.
  */
 export function pickSlideRoll(search: string): boolean {
 	const raw = new URLSearchParams(search).get('slideroll')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
@@ -214,7 +214,7 @@ export interface TouchInput {
 	throttle: number;
 	/** True in Fighter, false in Guardian and Battloid (#2054). */
 	fighter?: boolean;
-	/** Steering by tilt in Fighter, one finger slid sideways rolls (#2845, `pickSlideRoll`). Default off. */
+	/** Steering by tilt in Fighter, one finger slid sideways rolls (#2845, `pickSlideRoll`). Absent, it does not. */
 	slideRoll?: boolean;
 }
 

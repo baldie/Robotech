@@ -3,6 +3,7 @@
 **Date:** 2026-12-06
 **Status:** Decided by David, B, on [#83](https://github.com/baldie/Robotech/issues/83). Built in [#76](https://github.com/baldie/Robotech/issues/76), PR #82.
 **Amended:** 2026-12-07 by David on [#182](https://github.com/baldie/Robotech/issues/182): on a phone, tilt is now the default. See below.
+**Amended:** 2026-12-26 by David on [#3289](https://github.com/baldie/Robotech/issues/3289): while tilt steers, sliding the finger rolls. See below.
 
 ## The call
 
@@ -46,3 +47,19 @@ touch-first devices only.
 - Until the player flips the switch, nothing about tilt is stored and the
   device decides on every visit. Clearing site data returns a player to that
   state: the device decides again, whatever they had picked.
+
+## Amendment, #3289: slide to roll while tilting
+
+Tilt had no way to roll: tipping the phone steers, and one finger only boosted.
+David kept Slide to roll ([#2845](https://github.com/baldie/Robotech/issues/2845))
+on 2026-12-26, so it is on for everyone who steers by tilt.
+
+- In Fighter, the one finger that boosts also rolls: slide it left or right of
+  where it landed, and the further it slides the faster the roll. Bring it back
+  or lift it and the roll stops.
+- A quick slide rolls without boosting. Two fingers still brake, and never roll.
+- The controls line says `slide to roll` and the menu's Roll row says
+  `Slide one finger left / right` whenever tilt steers.
+- Drag is unchanged: its left thumb rolls. So are Guardian and Battloid, where
+  the fingers steer as drag does.
+- `?slideroll=off` is the kill switch.

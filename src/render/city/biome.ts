@@ -328,8 +328,8 @@ export interface CityBiome {
 	 */
 	readonly lanterns: LanternView | null;
 	/**
-	 * Car hop (#2404, Experimental `?carhop=on`, off by default): every mecha
-	 * footfall makes the parked cars near it hop on their springs. Null when off.
+	 * Car hop (#2404, standard since #3289): every mecha footfall makes the
+	 * parked cars near it hop on their springs. Null with `?carhop=off`.
 	 */
 	readonly carHop: CarHopView | null;
 	/**
@@ -722,7 +722,7 @@ export function loadCityBiome(
 				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
 			})
 		: null;
-	// Car hop (#2404, Experimental): whole parked cars hop under a mecha's feet; a dented,
+	// Car hop (#2404, standard since #3289): whole parked cars hop under a mecha's feet; a dented,
 	// burning, blown, driven or carried one (a moved car is off the street) stays put.
 	const carHop = pickCarHop(search)
 		? createCarHopView(props, {
