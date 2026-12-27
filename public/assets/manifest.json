@@ -442,6 +442,34 @@
 		}
 	},
 	{
+		"id": "rand-cyclone",
+		"variant": "picked",
+		"source": "assets/source/rand-cyclone/rand.glb",
+		"sourceHash": "60cf477e28870b4c",
+		"outputs": [
+			"license.txt",
+			"rand.glb"
+		],
+		"bytes": 948944,
+		"sourceTriangles": 32062,
+		"triangles": 32062,
+		"primitives": 2,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 32500,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "rook-cyclone",
 		"variant": "picked",
 		"source": "assets/source/rook-cyclone/rook.glb",
