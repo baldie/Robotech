@@ -62,7 +62,7 @@ export function leftUnheard(
 		s.run(30);
 		const board = () => {
 			s.b.hands = (r) => ({ use: !r.drive });
-			s.a.hands = () => ({ foot: { forward: 1 } });
+			s.a.hands = () => ({ foot: { gas: true } });
 		};
 		if (gap > 0) board();
 		s.run(Math.max(0, gap - 1));

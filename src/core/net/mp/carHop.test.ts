@@ -47,7 +47,7 @@ function drivenPath(): Drive[] {
 	let d = boardCar({ car: stock[0]!, runs: true, seat: 'driver' }, undefined);
 	const out = [d];
 	while (d.z < 30 && out.length < 900) {
-		const hands = { ...STILL, forward: 1, sprint: true };
+		const hands = { ...STILL, gas: true };
 		d = stepDrive(d, stock[0]!, hands, { near: () => boxes }, STEP_MS).drive;
 		out.push(d);
 	}

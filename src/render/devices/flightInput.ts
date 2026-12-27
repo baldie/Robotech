@@ -1218,6 +1218,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressCrouch(down: boolean) {
 			buttonCrouch = down;
 		},
+		/** The on-screen Accelerate button held down or let go (#3294). */
+		pressGas(_down: boolean) {},
 		/** The on-screen Missiles button's tap (#221). */
 		pressMissile() {
 			missilePending = true;

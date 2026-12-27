@@ -141,6 +141,8 @@ export interface DriveTuning {
 	readonly boost: CarBoost;
 	/** A car climbing a slope leaves the ground where the slope ends, if its speed carries it (#3267, `?carair=off`). */
 	readonly air: boolean;
+	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
+	readonly gasButton: boolean;
 }
 
 /**
@@ -221,7 +223,8 @@ export const DRIVE: DriveTuning = {
 		body: { from: 8, at: 20, share: 0.1 }
 	},
 	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 },
-	air: true
+	air: true,
+	gasButton: true
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -464,6 +467,8 @@ export interface Drive extends MovedCar {
 	readonly boost: number;
 	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
 	readonly air?: true;
+	/** The Accelerate button was held already as they got in, or as its wheels took over from its armour (#3294): it does nothing till it is let go. Absent: it works. */
+	readonly gasSpent?: true;
 	/** The Cyclone folded round its rider, or on the way (#2915, ./armour). Absent: never yet this ride. */
 	readonly armour?: Armour;
 	/** The saddle gun's heat (#3270, ./saddleGun). Absent until its first press this ride. */

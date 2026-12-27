@@ -1,12 +1,12 @@
 // A car driven from a phone (#1474): "on mobile touch screen controls are not
 // being recognized in the cars". The car reads the on-foot stick (`foot`), so a
-// phone drives it with the left thumb's drag (core/input/foot `footStick`)
-// whichever touch scheme is chosen: tilt steers only the fighter (#931).
+// phone steers and brakes it with the left thumb's drag (core/input/foot
+// `footStick`), its Accelerate button held in the thumb column (#3294), whichever touch scheme is chosen: tilt steers only the fighter (#931).
 //
 // What broke it: getting out of the machine asked for the mouse's pointer lock
 // on a phone too (`lockOnFoot`). While the canvas holds it, Chromium reports
 // every finger at (0, 0) and refuses the buttons' pointer capture: the thumb's
-// drag reads no travel, so the car takes no throttle and no steering, and the
+// drag reads no travel, so the car takes no brake and no steering, and the
 // Use's Get in throws before it presses. Here the phone is a device that reads
 // fingers where they land only while no lock is held, run through the same
 // records (`sampleInput`, `replayInput`) and `stepRun` as the game.
@@ -37,10 +37,10 @@ const RADIUS = 90;
 /**
  * A phone as the page reads it: the pilot got out of the machine (the lock
  * asked for or not, by `lockOnFoot`), then one finger down on the move half
- * and dragged by `drag`. Under the lock the finger reads at (0, 0) where it
+ * and dragged by `drag`, the other thumb on Accelerate if `gas`. Under the lock the finger reads at (0, 0) where it
  * lands and as it moves. `use` taps the Use button on that step.
  */
-function phone(drag: { dx: number; dy: number }) {
+function phone(drag: { dx: number; dy: number }, gas = false) {
 	const locked = lockOnFoot(false, true, true, 'touch') === 'request';
 	// The finger that lands under a lock reads (0, 0) (it lets the lock go only
 	// for the fingers after it, `unlockOnTouch`); with no lock, where it lands.
@@ -50,7 +50,7 @@ function phone(drag: { dx: number; dy: number }) {
 		launch: () => false,
 		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
 		exit: () => use,
-		foot: () => ({ ...onFoot.STAND_STILL, ...stick })
+		foot: () => ({ ...onFoot.STAND_STILL, ...stick, gas })
 	});
 }
 
@@ -99,16 +99,20 @@ describe('a car driven from a phone (#1474)', () => {
 	});
 
 	for (const scheme of ['drag', 'tilt'] as const satisfies readonly TouchScheme[]) {
-		it(`gets in on the touch Use, drives on the thumb's drag and gets out again (${scheme})`, () => {
+		it(`gets in on the touch Use, drives on Accelerate, steers on the thumb's drag and gets out again (${scheme})`, () => {
 			// The pilot is no fighter: the fingers drag whatever scheme is chosen (#931).
 			expect(formScheme(scheme, false, false)).toBe('drag');
-			const forwardRight = phone({ dx: RADIUS * 0.6, dy: -RADIUS });
+			const up = phone({ dx: 0, dy: -RADIUS * 1.8 });
+			// The left thumb hard over to the right, the button held.
+			const right = phone({ dx: RADIUS, dy: 0 }, true);
 			let run = beside();
-			// Get in on the Use button.
-			run = step(run, forwardRight(true), 10);
+			// Get in on the Use button, the thumb still sprinting up to it: that drives nothing.
+			run = step(run, up(true), 10);
 			expect(run.drive).toMatchObject({ id: car.id });
 			const from = run.drive!;
-			for (let i = 0; i < 90; i++) run = step(run, forwardRight(), 11 + i);
+			for (let i = 0; i < 90; i++) run = step(run, up(), 11 + i);
+			expect(forwardSpeed(run.drive!)).toBe(0);
+			for (let i = 0; i < 90; i++) run = step(run, right(), 101 + i);
 			const d = run.drive!;
 			// The throttle: it rolls forward.
 			expect(forwardSpeed(d)).toBeGreaterThan(3);

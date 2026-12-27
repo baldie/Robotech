@@ -34,6 +34,10 @@ export interface Readings {
 	blaster?: boolean;
 	/** On the Cyclone in armour (#2915): the hint names its guns. */
 	armour?: boolean;
+	/** At the wheel of a car or the Cyclone (#3294): the hint says how to drive. */
+	driving?: boolean;
+	/** False under `?gasbutton=off`: the hint names the stick, not the button. */
+	gasButton?: boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the hint names the old ones. */
 	fighterKeys?: boolean;
 	/** Steering by tilt, a finger's slide rolls (#2845): the hint says so. */

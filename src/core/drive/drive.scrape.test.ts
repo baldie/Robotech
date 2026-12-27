@@ -7,11 +7,11 @@ import {
 	boardCar,
 	drivableCars,
 	SCRAPE_SLIDE,
-	STILL,
 	stepDrive,
 	type Drive,
 	type DriveScrape
 } from './drive';
+import { GAS } from './gasButton.checks';
 
 // A car's side dragged along a wall reports where, and stops when they part (#2175).
 const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
@@ -20,9 +20,8 @@ const open: FootSurroundings = { near: () => [street] };
 const walled: FootSurroundings = { near: () => [street, wall] };
 const hatch: Placement = { item: 'rivercars/hatch', x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: 0 };
 const cars = drivableCars([hatch]);
-const gas = { ...STILL, forward: 1 };
 
-function run(d: Drive, steps: number, world: FootSurroundings, intent = gas) {
+function run(d: Drive, steps: number, world: FootSurroundings, intent = GAS) {
 	const scrapes: (DriveScrape | undefined)[] = [];
 	for (let i = 0; i < steps; i++) {
 		const s = stepDrive(d, cars[0]!, intent, world, STEP_MS);
@@ -58,7 +57,7 @@ describe('a driven car scraping a wall (#2175)', () => {
 	it('is no scrape leaning on a wall at a standstill', () => {
 		const parked = boardCar({ car: cars[0]!, runs: true }, []);
 		const against = { ...parked, z: 28.6 };
-		const { scrapes } = run(against, 30, walled, { ...STILL, forward: 1 });
+		const { scrapes } = run(against, 30, walled, GAS);
 		// Pushing nose-first into it: into the wall, not along it.
 		expect(scrapes.filter(Boolean).length).toBeLessThan(3);
 	});

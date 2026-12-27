@@ -1327,6 +1327,33 @@ describe('on foot (#222)', () => {
 		expect(input.sampleFoot(16).turn).toBeGreaterThan(0);
 	});
 
+	it('holds the Accelerate button by Shift, the pad’s A or the phone’s own, never by a thumb (#3294)', () => {
+		guardianInput();
+		input.setFoot(true);
+		const gas = () => !!input.sampleFoot(16).gas;
+		expect(gas()).toBe(false);
+		emit(canvas, 'keydown', { code: 'ShiftLeft' });
+		expect(gas()).toBe(true);
+		emit(canvas, 'keyup', { code: 'ShiftLeft' });
+		expect(gas()).toBe(false);
+		const p = pad(0);
+		p.buttons[0] = { pressed: true, value: 1 };
+		pads = [p];
+		input.pollFrame();
+		expect(gas()).toBe(true);
+		pads = [pad(0)];
+		input.pollFrame();
+		expect(gas()).toBe(false);
+		input.pressGas(true);
+		expect(input.sampleFoot(16)).toMatchObject({ gas: true, sprint: false });
+		input.pressGas(false);
+		expect(gas()).toBe(false);
+		// Dropped with the rest of what is held, as the page loses focus.
+		input.pressGas(true);
+		input.clear();
+		expect(gas()).toBe(false);
+	});
+
 	it('jumps on the Jump button and crouches while Crouch is held, on foot only (#416, #971 S5)', () => {
 		guardianInput();
 		input.setMode('foot');

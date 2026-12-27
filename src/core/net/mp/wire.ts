@@ -44,7 +44,8 @@ export const FOOT_SORT: Readonly<Record<keyof Required<FootIntent>, Sort>> = {
 	jump: 'hands',
 	crouch: 'hands',
 	use: 'hands',
-	radar: 'hands'
+	radar: 'hands',
+	gas: 'derived'
 };
 
 /**

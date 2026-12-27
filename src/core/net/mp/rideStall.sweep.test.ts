@@ -12,7 +12,7 @@ describe('a passenger through a stall (#2675)', () => {
 			const s = pages.together('passenger', [DELAY, stalled(130, ms)]);
 			s.a.hands = (run, tick) => {
 				if (!run.drive) return {};
-				if (tick - FROM < 150) return { foot: { forward: 1 } };
+				if (tick - FROM < 150) return { foot: { gas: true } };
 				return kit.code.forwardSpeed(run.drive) > 1 ? { foot: { forward: -1 } } : getOut(run);
 			};
 			let left: { x: number; z: number } | null = null;

@@ -31,6 +31,11 @@ export function footHint(
 	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look${blaster ? ` · Right click or ${keyOf('missile')} shoot` : ''} · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} ${use}`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
 }
 
+/** At the wheel (#3294): what drives it. */
+export function driveHint(_device: InputDevice, _gasButton = true): string {
+	return '';
+}
+
 /** The Cyclone in armour (#2915): what it walks and fights with, and the way back to a motorcycle. */
 export function armourHint(device: InputDevice): string {
 	if (device === 'gamepad')

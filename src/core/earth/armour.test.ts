@@ -27,7 +27,7 @@ const { world } = townOf(5, '&saddlegun=off');
 const STILL = hands();
 const change = hands({ transform: () => true });
 const stick = (forward: number, right = 0, more: Partial<RunInput> = {}) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right }), ...more });
+	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, gas: forward > 0 }), ...more });
 const FIRE = hands({ fire: () => true });
 const MISSILES = hands({ missile: () => true });
 

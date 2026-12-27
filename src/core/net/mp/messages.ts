@@ -220,6 +220,7 @@ export interface WireFoot {
 	readonly crouch: boolean;
 	readonly use: boolean;
 	readonly radar: boolean;
+	readonly gas?: boolean;
 }
 
 /**

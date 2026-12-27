@@ -30,7 +30,7 @@ describe('the car its driver leaves with a passenger in it (#2552)', () => {
 	it('stands where it was left still rolling, the passenger carried up to there and no further', () => {
 		const s = pages.together();
 		s.a.hands = (r) =>
-			r.drive && kit.code.forwardSpeed(r.drive) < 1.2 ? { foot: { forward: 1 } } : {};
+			r.drive && kit.code.forwardSpeed(r.drive) < 1.2 ? { foot: { gas: true } } : {};
 		until(s, () => kit.code.forwardSpeed(s.a.run.drive!) > 1);
 		s.run(12);
 		const left = out(s);

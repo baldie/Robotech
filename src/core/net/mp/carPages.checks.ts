@@ -121,9 +121,9 @@ export function carPages(rules: RunRules) {
 		(run: Run, tick: number): Hands => {
 			const t = tick - from;
 			if (!run.drive || t < 0) return {};
-			if (t < 50) return { foot: { forward: 1 } };
-			if (t < 85) return { foot: { forward: 0.6, right: 0.8 } };
 			const v = kit.code.forwardSpeed(run.drive);
+			if (t < 50) return { foot: { gas: true } };
+			if (t < 85) return { foot: { gas: v < 14, right: 0.8 } };
 			return v > 0.4 ? { foot: { forward: -1 } } : {};
 		};
 

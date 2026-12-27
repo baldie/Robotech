@@ -20,7 +20,9 @@ const rules = buildCityRules(dataOf(5), code, { sim });
 const STAND = hands();
 const press = hands({ shoot: () => true });
 const moving = (forward: number, right = 0) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint: true }) });
+	hands({
+		foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint: true, gas: forward > 0 })
+	});
 
 function play(run: Run, seconds: number, input: RunInput): RunStep[] {
 	const steps: RunStep[] = [];

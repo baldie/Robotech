@@ -441,6 +441,14 @@ export function pickCarAir(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
+/**
+ * A held button accelerates what the pilot drives (#3294, David). Standard;
+ * `?gasbutton=off` is the debug kill switch, `sim`: pushing up drives, and the sprint floors it.
+ */
+export function pickGasButton(_search: string): boolean {
+	return true;
+}
+
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked

@@ -5,11 +5,12 @@ import { citySim } from '../city/simCity';
 import { simFootWorld } from '../city/simFoot';
 import { defaultGrazeTuning as GRAZE } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
-import { boardCar, cycloneAt, DRIVE, STILL, stepDrive, type Drive } from '../drive';
+import { boardCar, cycloneAt, DRIVE, stepDrive, type Drive } from '../drive';
 import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
 import { flightIn, walkSurface } from '../world/flight';
 import type { MoundKind } from './land';
+import { crawl } from '../drive/gasButton.checks';
 
 const search = '?biome=earth&cityseed=5';
 const sim = citySim(search, 5, { lowPower: true, graze: GRAZE });
@@ -37,13 +38,8 @@ function over(
 		vz: c * speed
 	};
 	const all: Drive[] = [];
-	const hands = {
-		...STILL,
-		forward: Math.min(1, speed / DRIVE.classes.cyclone.top),
-		sprint: speed > DRIVE.classes.cyclone.top
-	};
 	for (let i = 0; i < 900 && (d.x - at.x) * s + (d.z - at.z) * c < out; i++)
-		all.push((d = stepDrive(d, bike, hands, w, STEP_MS, { ...DRIVE, air }).drive));
+		all.push((d = stepDrive(d, bike, crawl(d, speed), w, STEP_MS, { ...DRIVE, air }).drive));
 	return { top: Math.max(...all.map((q) => q.y)), air: all.filter((q) => q.air).length };
 }
 const WAYS = [0, 1, 2, 3].map((k) => (k * Math.PI) / 2 + 0.3);

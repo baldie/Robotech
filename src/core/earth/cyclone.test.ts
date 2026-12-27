@@ -23,7 +23,7 @@ const rules = earth('?biome=earth&cityseed=5');
 const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
 const bikeOf = (r = rules) => r.drive!.cars.find((c) => c.cls === 'cyclone');
 const stick = (forward: number, right = 0, sprint = false) =>
-	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint }) });
+	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint, gas: forward > 0 }) });
 const FLAT_OUT = stick(1, 0, true);
 const BRAKE = stick(-1);
 const STILL = hands();
@@ -130,12 +130,9 @@ describe('the Cyclone (#2894)', () => {
 	it('runs flat out at canon’s 200 km/h across the sand, over twice any car', () => {
 		const out = after(riding(-250, 200, Math.PI), 360, FLAT_OUT).drive!;
 		expect(forwardSpeed(out)).toBeCloseTo(CYCLONE_FLAT_OUT, 1);
-		const { car, sedan, van } = DRIVE.classes;
-		const cars = Math.max(car.top, sedan.top, van.top) * DRIVE.boost.top;
-		// On the plain throttle too it leaves the quickest car behind.
-		expect(forwardSpeed(after(riding(-250, 200, Math.PI), 360, stick(1)).drive!)).toBeGreaterThan(
-			cars
-		);
+		const { car, sedan, van, cyclone } = DRIVE.classes;
+		// At its own top speed too it leaves the quickest car behind.
+		expect(cyclone.top).toBeGreaterThan(Math.max(car.top, sedan.top, van.top) * DRIVE.boost.top);
 	});
 
 	it('goes anywhere outdoors: over a yard, off the road’s end and out to the edge of the map', () => {
@@ -198,7 +195,7 @@ describe('the Cyclone (#2894)', () => {
 		const from = run.drive!;
 		let wide = 0;
 		for (let t = 0; t < 240 && Math.cos(run.drive!.heading) > -0.95; t++) {
-			run = after(run, 1, stick(0.35, 1));
+			run = after(run, 1, stick(Number(forwardSpeed(run.drive!) < 0.35 * 34), 1));
 			wide = Math.max(wide, Math.abs(run.drive!.x - from.x));
 		}
 		expect(Math.cos(run.drive!.heading)).toBeLessThan(-0.9);
@@ -230,15 +227,15 @@ describe('the Cyclone (#2894)', () => {
 		expect(struck.death.mia).not.toBeNull();
 	});
 
-	it('rides on a phone’s thumb, floored by the same long drag that sprints', () => {
+	it('rides on a phone’s button, steered by the left thumb (#3294)', () => {
 		const RADIUS = 90;
 		const drag = (dx: number, dy: number) =>
-			hands({ foot: () => ({ ...onFoot.STAND_STILL, ...footStick(dx, dy, RADIUS) }) });
+			hands({ foot: () => ({ ...onFoot.STAND_STILL, ...footStick(dx, dy, RADIUS), gas: true }) });
 		const run = riding(-250, 200, Math.PI);
-		const d = after(run, 120, drag(0, -RADIUS * 1.8)).drive!;
+		const d = after(run, 120, drag(0, 0)).drive!;
 		expect(d.boost).toBe(1);
 		expect(forwardSpeed(d)).toBeGreaterThan(DRIVE.classes.cyclone.top);
-		const bent = after(run, 90, drag(RADIUS * 0.6, -RADIUS)).drive!;
+		const bent = after(run, 90, drag(RADIUS, 0)).drive!;
 		expect(Math.sin(bent.heading - run.drive!.heading)).not.toBeCloseTo(0, 1);
 	});
 

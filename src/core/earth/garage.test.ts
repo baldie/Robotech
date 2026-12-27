@@ -20,7 +20,7 @@ const rules = rulesFor();
 const garages = sim.layout.garages ?? [];
 const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
 const STILL = hands();
-const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, gas: true }) });
 
 const bikes = rules.drive!.cars.filter((c) => c.cls === 'cyclone');
 const [first, spare] = bikes;

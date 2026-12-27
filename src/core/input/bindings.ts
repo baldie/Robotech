@@ -318,7 +318,9 @@ export function controlRows(
 	/** Steering by tilt, a finger's slide rolls (#2845): the Roll row says so. */
 	slideRoll = false,
 	/** The pilot has the hand blaster (#2896, on Earth): firing it gets a row. */
-	blaster = false
+	blaster = false,
+	/** A held button drives (#3294); false under `?gasbutton=off`, where the stick forward does. */
+	_gasButton = true
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const fighter = fighterKeyLabels(fighterKeys, ' / ');
