@@ -27,6 +27,7 @@ import type { Placement } from '../city/dressing';
 import type { Carried } from '../continue/continue';
 import { clamp, type Vec3 } from '../math';
 import { YARD_MOUTH, type Spot } from './passage';
+import type { Flight } from './scoutFly';
 
 export type OpeningPhase = 'land' | 'yard' | 'start' | 'turn' | 'ride';
 
@@ -55,6 +56,8 @@ export interface Pose extends Spot {
 	readonly walked: number;
 	/** Reared up, staring: at the crates, or at the engine. */
 	readonly sees: boolean;
+	/** On its ball of thrust (#3301). */
+	readonly flight?: Flight;
 }
 
 export const OPENING = {

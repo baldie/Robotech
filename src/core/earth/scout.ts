@@ -55,6 +55,7 @@ import type { World } from '../world/world';
 import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { closeness, feltFrom, type Pulse } from './feel';
+import type { Flight } from './scoutFly';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
 
 export const SCOUT = {
@@ -226,6 +227,14 @@ export interface Scout {
 	readonly fell?: true;
 	/** What it has bled (#3236); absent where the Invid do not. */
 	readonly bleed?: Bleeding;
+	/** It is flying (#3301, ./scoutFly), or about to, or just down. */
+	readonly flight?: Flight;
+	/** The building whose roof it stands on; absent on the ground. */
+	readonly roof?: number;
+	/** Ms before it can fly again; absent once it can. */
+	readonly flyMs?: number;
+	/** Killed in the air, it falls: m/s down. */
+	readonly drop?: number;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
@@ -321,6 +330,9 @@ export function scoutBody(s: Scout): Box {
 	const c = { x: s.position.x, y: s.position.y + y / 2, z: s.position.z };
 	return box(c, { x: x / 2, y: y / 2, z: z / 2 }, upright(s.heading));
 }
+
+/** All a weapon can hit of it: its body, and in the air its legs out behind (#3301). */
+export const scoutShapes = (s: Scout): Box[] => [scoutBody(s)];
 
 /** The bodies of those of `scouts` still up within `reach` of (x, z). */
 export function scoutBodiesNear(
@@ -625,7 +637,8 @@ export function stepScout(
 	pulses: readonly Pulse[] = [],
 	taken: readonly number[] = [],
 	plants: Plants = NO_PLANTS,
-	peeked: readonly number[] = []
+	peeked: readonly number[] = [],
+	_others: readonly Scout[] = []
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) {

@@ -141,4 +141,17 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 		expect(near, 'how near it came').toBeLessThan(SCOUT.claw.reach);
 		expect(steps.at(-1)!.run.death.mia?.afoot).toBe(true);
 	});
+
+	// #3301: the roof is no safe place from one that has seen you there.
+	it('gets a pilot up on a roof, in a run', () => {
+		const { lot, parts } = sim.layout.buildings.find((b) => b.parts[0]!.y1 < 5 && b.lot.z0 > 0)!;
+		const x = (lot.x0 + lot.x1) / 2;
+		const run = placePilot(begin(), rules, { x, y: parts[0]!.y1 + 0.1, z: lot.z0 + 2.5 }, Math.PI);
+		const from = { x, z: Math.min(-2, lot.z0 - 20) };
+		const steps = play({ ...run, scouts: [scoutAt(world, from, 0)] }, 60 * 30, STAND);
+		const end = steps.at(-1)!.run;
+		expect(steps.some((s) => s.run.scouts![0]!.flight?.phase === 'air')).toBe(true);
+		expect(end.death.mia?.afoot).toBe(true);
+		expect(end.foot!.position.y).toBeGreaterThan(3);
+	});
 });
