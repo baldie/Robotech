@@ -902,3 +902,5 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Not explained by this:** CPU work p95 28.1 ms is itself over 13.33 (step 11.1, render 19), and JS heap 853 MB against 391-441 MB in earlier phone captures.
 - **Rollback:** the toggle is off by default; delete `src/render/devices/drawSize*` and its lines in `main.ts`.
 - **Next action:** record the phone pair when it comes. If it helps, a decision card through Tower before it becomes the default. If not, reject and profile the CPU side.
+
+- **Update 2026-12-27 15:33Z:** PR #3380 merged (`6c11ff08`), CI green, full local `ci:fast` passed. The toggle is off by default. Still waits on the phone pair; Tower thread `2909b33c`.
