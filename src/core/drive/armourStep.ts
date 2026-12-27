@@ -40,6 +40,8 @@ import {
 	armourBusy,
 	burning,
 	changingIntent,
+	hovering,
+	hovers,
 	inArmour,
 	launcherAt,
 	legsOf,
@@ -337,7 +339,7 @@ export function moveArmour(
 	}
 	const stands = changed.up && changed.k >= 1;
 	// Folding, its thrusters go out, and it forgets a jump kept for its knees (#3387).
-	const kept = stands ? changed : unbending(burning(changed, 0), STEP_MS);
+	const kept = stands ? changed : hovering(unbending(burning(changed, 0), STEP_MS), false);
 	const fast = change === 'up' && skid && Math.abs(speed) > t.standUnder;
 	const armour = fast ? { ...kept, skid: {} } : kept.up ? kept : unskidded(kept);
 	const drive = armour === d.armour ? d : { ...(flung ?? d), armour };
@@ -423,16 +425,24 @@ export function moveArmour(
 		skidded && (slide || d.air)
 			? { skid: { ...((slide && hops) || skidded.jump ? { jump: true as const } : {}) } }
 			: {};
-	const burnt = { ...burning(ready, rises ? left : 0), ...knees, ...skids };
-	// Skidding, its feet take no steps.
-	const walked = slide ? { ...step.pilot, stride: pilot.stride } : step.pilot;
+	const { vx, vz, grounded } = step.pilot;
+	// At a sprint it glides (#3393): never in the air, in a skid or stepping off a perch.
+	const glides =
+		grounded &&
+		!slide &&
+		!way &&
+		hovers(!!armour.hover, { forward, right, sprint }, Math.hypot(vx, vz), t);
+	const burnt = hovering({ ...burning(ready, rises ? left : 0), ...knees, ...skids }, glides);
+	// Skidding or gliding, its feet take no steps.
+	const steps = !slide && !glides;
+	const walked = !steps ? { ...step.pilot, stride: pilot.stride } : step.pilot;
 	return {
 		...walkedTo({ ...drive, armour: burnt }, walked, STEP_MS, rules.drive!.tuning.air, t),
 		...(slide ? { step: skidEvent(slide, step.pilot, skid!.bump) } : {}),
 		intent: null,
 		event: {
 			...event,
-			...(step.footfall && !slide ? { footfall: true as const } : {}),
+			...(step.footfall && steps ? { footfall: true as const } : {}),
 			...(step.jumped ? { jumped: true as const } : {}),
 			...(step.landed ? { landed: step.landed } : {})
 		}
