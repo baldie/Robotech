@@ -59,6 +59,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H14-asset-size-pins | same | 2026-12-28 PR #3518 (attempt 1) | 0 | pending: PR #3518, Pass on d0b475b 08:21Z, waiting to merge | review kept the four decoder size checks, as predeclared; entry 2026-12-28T08:20Z |
 | H16-union-doc-context | Review and rework stage: PRs that add neighbouring lines to `Taste.md`, `CREDITS.md` or `CutList.md` conflict on GitHub (it ignores the repo's `union` rule), and the changed context lines then stop the Pass carrying over a clean refresh | never tried; nearest H8-review-carry (kept on, no carry seen yet) | 0 | queued behind H14 | #3484: two follow-ups and two repeat reviews; #3402 refused the same way 2026-12-27; entry 2026-12-28T08:20Z |
 | H14-asset-size-pins | same | 2026-12-28 PR #3518 merged 08:44:43Z (94f22b5e) | 0 | active, judge >= 2026-12-28T14:44Z and 5 PRs that add a model, or ~15 merges | baseline: 4 conflicted merges on 2 PRs in the three files; entry 2026-12-28T10:20Z |
+| H17-fast-suite-regrowth | CI stage: fast tests added since H11 are slow, so `ci fast` nears its 25-minute limit; make the slowest new files cheaper or move full cases to sweeps (H11's method, aimed at files that did not exist then) | 2026-12-28 ticket #3570 (attempt 1) | 0 | queued behind H14 | tests to typecheck ratio about 51 against 36.5 on 2026-12-23; files added since then take 53% of the worker time; entry 2026-12-28T12:20Z |
 
 ## Active work
 
@@ -2666,3 +2667,22 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 664, acknowledged; no request waits on Keel (09ee17ad waits on Mach). Resolved the daily report c652bbde (op keel-daily-20261228-close). Inbox #1883: no comments since 2026-12-28T00:00Z.
 - Pace: unchanged, set 08:23Z.
 2026-12-28T10:20Z | State | H14-asset-size-pins/1 active (PR #3518, 94f22b5e), holds the slot | NEXT RUN: batch #3541, #3539, #3540, #3542; H14 judged from 14:44Z; `ci fast` times against 25 min and why some take over 20; the 18 merged issues live after 14:00Z; Tower's word on `tower-agy`; even-pace check at every run (Claude 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; card count (limit 10); silence timer; refresh pace.json by 2026-12-29T08:00Z; next daily audit at the first run after 2026-12-29T07:00Z
+
+2026-12-28T12:20Z | 2026-12-28T12Z (flow:metrics on main b02ead2f, cutoff 12:19, coverage complete) | 6 h: 25 merges, 0 shipped, 25 merged and not yet live (oldest 6.3 h, deploy quiet hours until 14:00Z), 0 builds, 0 failed releases, 19 passes / 3 changes (rework 0.14); 24 h: 68 merges, 50 shipped, 37 builds, 0 failed releases, 53 passes / 6 changes (rework 0.10), claim→live p50 2.1 h, p90 6.6 (n 50) | 50 shipped at 10:20Z. 0 shipped in 6 h is the quiet hours, not a stall. No signal | constraint: `ci fast`, the longest check a batch waits for. Dispatch 12:41Z at CAP 4: 2 building (#3543, #3554), 0 of 2 reviewing, 2 building slots free with #3563 and #3569 next, 8 more queued | **no knob change** | next check: next scheduled run
+- H17-fast-suite-regrowth, new, ticket #3570 filed, queued behind H14. Prior attempt: H11 (kept, tests about 20% faster). The difference: most of the cost is now in files added since H11.
+  - `ci fast`, 20 finished full jobs started 09:53 to 11:53Z (one or two were also in the 10:20Z sample): 12.5 to 23.3 min, median 16.9, all succeeded, 8 over 20, limit 25. Median was 15.8 at 10:20Z.
+  - Answer to "slow runners or slow tests": both. Tests step over game typecheck, same 20 jobs: median about 51 (36.5 to 57.3); H11 measured 36.5 after its change. Typecheck itself ran 14 to 38 s, and the jobs over 20 min all had 22.9 s or more.
+  - Every fast file timed once on a 4-core cloud machine at b02ead2f (all passed, small API scripts beside it): 1,272 files, 2,044 worker seconds. 297 files added since 7b4b71e0 (2026-12-23T21:20Z): 1,074 s, 53%. 35 files over 10 s: 681 s. Slowest: armouredRider 85 s, cycloneRam 55, enforcer 31.
+  - Prediction: ratio down to 41 or less over 20 jobs after the merge, and no job over 20 min in the under-20-s typecheck group. Judge: at least 6 h and 15 full `ci fast` jobs. Revert if a sweep shard passes 20 min or a check is found lost.
+  - If a normal PR times out first, #3570 goes ahead of H14's judging.
+- H14-asset-size-pins/1: 21 merges since 94f22b5e, none touched the three files. #3538 changed the sealed homes model. The 6 h are up at 14:44Z.
+- Burn: 10% first seen 10:44Z, 11% first seen 12:14Z. 2.8 points ahead of an even pace to 90% at 12:15Z (8.2%), up from 1.9; the line for Claude 3 is 5.
+- No brake: last merges #3556, #3557, #3558, #3559 at 12:38 to 12:40Z, main f4846622. Main `ci` succeeded on 3a8809c0, 740cbfd9, c58fb645, 053d8613, 860b2bea and bf35d89c; b02ead2f still in `ci fast`, nothing failed. 0 `stuck`.
+- Last run's list: #3535, #3538, #3539, #3540 and #3542 all merged. Three PRs open: #3566 (#3549), #3567 (#3562), #3568 (#3425).
+- Silence timer: `tick` had nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 5 cards, unchanged, limit 10: #3480, #3367, #3368, #3369, #2735 (holds #2466).
+- H8 watch: not checked this run.
+- Liveness (usage log): Mach 12:36Z, Lark 12:32Z, bug loop 12:13Z. No flag.
+- Roundtable: board to 665 (own resolve), nothing waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-28T08:00Z.
+- Pace: unchanged, set 08:23Z.
+2026-12-28T12:20Z | State | H14-asset-size-pins/1 active (PR #3518, 94f22b5e), holds the slot; H17 (#3570) queued | NEXT RUN: H14 judged from 14:44Z; #3570 started; `ci fast` times against 25 min; main `ci` on f4846622; #3566, #3567, #3568; the merged issues live after 14:00Z; free building slots taken; Tower's word on `tower-agy`; even-pace check at every run (Claude 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; card count (limit 10); silence timer; refresh pace.json by 2026-12-29T08:00Z; next daily audit at the first run after 2026-12-29T07:00Z
