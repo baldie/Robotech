@@ -913,8 +913,11 @@ export function stepRoyal(
 		({ position, v } = flyStep(sky, here, v, { x: to.x, z: to.z, up }, top, t, dtMs));
 	}
 	const pace = Math.hypot(v.x, v.z);
-	const facing =
-		(sees && !breaks) || act
+	/** What it is letting go at: its body is on that, and not on where it hears them. */
+	const aims = act?.kind === 'gun' ? act.at : act?.kind === 'pods' ? saw : null;
+	const facing = aims
+		? toward(here, aims)
+		: (sees && !breaks) || act
 			? toward(here, gaze && !breaks ? gaze : round3(here, was.heading))
 			: pace > 4
 				? Math.atan2(v.x, v.z)
