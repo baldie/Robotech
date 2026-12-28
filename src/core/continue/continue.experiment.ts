@@ -7,6 +7,6 @@ export default toggle({
 	param: 'toearth',
 	on: 'on',
 	label: 'Earth',
-	about: 'Beat the last wave in Macross City, then Continue to next level takes you to Earth',
+	about: 'Beat the last wave in City Section 2, then Continue to next level takes you to Earth',
 	issue: 2907
 });

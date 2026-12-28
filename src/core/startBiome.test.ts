@@ -44,7 +44,7 @@ describe('Start in biome picker (#2160)', () => {
 	it('builds the menu choices from one table of biomes with Space (arrival) default and Macross City', () => {
 		expect(START_BIOMES.map((b) => [b.id, b.label])).toEqual([
 			['space', 'Space (arrival)'],
-			['city', 'Macross City'],
+			['city', 'City Section 2'],
 			['earth', 'Earth'],
 			['yard', 'Earth (yard)'],
 			['opening', 'Earth (opening)']
@@ -140,14 +140,14 @@ describe('Start in biome picker (#2160)', () => {
 		});
 		const flipped = startBiomeRow('', 'space', 'city');
 		expect(flipped).toMatchObject({
-			label: 'Macross City',
+			label: 'City Section 2',
 			locked: false,
 			pending: true
 		});
-		expect(flipped.about).toContain('Macross City after reload');
+		expect(flipped.about).toContain('City Section 2 after reload');
 		const linkedCity = startBiomeRow('?biome=city', 'space', 'space');
 		expect(linkedCity).toMatchObject({
-			label: 'Macross City',
+			label: 'City Section 2',
 			locked: true,
 			pending: false
 		});
