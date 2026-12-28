@@ -169,6 +169,13 @@ export function overlap(a: Rect, b: Rect): { nx: number; nz: number; depth: numb
 const TOUCHING = 0.05;
 
 /**
+ * The most (m) a body already in another when the step began is put out of it
+ * in that step (#3582): rolled slowly off a car's roof, the bike lands with
+ * its back half still in the car, and slides out of it at 2.4 m/s.
+ */
+const EASE = 0.04;
+
+/**
  * As `overlap`, for a body that came to `a` from `was` this step (#3071):
  * pushed back out of the face it came in by, the last one it crossed, not the
  * nearest. Fast and off the middle the nearest is a side it never came
@@ -278,6 +285,9 @@ export function shoveCars(
 		const into = -((vx - ov.x) * nx + (vz - ov.z) * nz);
 		// Coming down off its roof (#3564), already on its way out past the edge: its own speed takes it clear.
 		if (d.air && into < 0) continue;
+		// In it before this step: out a little at a time (#3582). What this step ran into, all at once.
+		const inIt = (was && overlap(rectOf(was.x, was.z, was.heading, car.hw, car.hd), b)?.depth) ?? 0;
+		const depth = inIt > TOUCHING ? Math.min(o.depth, Math.max(0, o.depth - inIt) + EASE) : o.depth;
 		let bx = at.x,
 			bz = at.z,
 			bvx = ov.x,
@@ -308,11 +318,11 @@ export function shoveCars(
 		} else moves = Math.hypot(ov.x, ov.z) > 0;
 		// Apart by their masses; a car that does not budge, all on the driven one.
 		const share = moves ? m2 / (m1 + m2) : 1;
-		x += nx * o.depth * share;
-		z += nz * o.depth * share;
+		x += nx * depth * share;
+		z += nz * depth * share;
 		if (moves) {
-			bx -= nx * o.depth * (1 - share);
-			bz -= nz * o.depth * (1 - share);
+			bx -= nx * depth * (1 - share);
+			bz -= nz * depth * (1 - share);
 		}
 		let hurt = at.health;
 		let died = false;
