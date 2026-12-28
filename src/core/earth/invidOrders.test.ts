@@ -7,6 +7,7 @@ import {
 	call,
 	cutStrings,
 	give,
+	keepOn,
 	ORDERS,
 	RANK,
 	toldOn,
@@ -137,5 +138,27 @@ describe('an order among the Invid (#3424)', () => {
 		const others = give(crowd(), boss, orderOf(boss));
 		expect(cutStrings(others, chief.id)).toEqual(others);
 		expect(others[0]!.told?.by).toBe(boss.id);
+	});
+
+	it('never puts two Scouts on one post, even when more heed later (#3619)', () => {
+		const posts = [
+			{ x: 0, z: 0, look: { x: 0, z: 4 }, building: 1 },
+			{ x: 6, z: 0, look: { x: 6, z: 4 }, building: 1 },
+			{ x: 12, z: 0, look: { x: 12, z: 4 }, building: 1 },
+			{ x: 18, z: 0, look: { x: 18, z: 4 }, building: 1 }
+		];
+		const shortOrder: Order = { ...orderOf(chief), posts: posts.slice(0, 3) };
+		const given = give(crowd(), chief, shortOrder);
+		const assigned = given.flatMap((s) => (s.told?.post ? [s.told.post] : []));
+		expect(assigned).toHaveLength(3);
+		expect(new Set(assigned.map((p) => `${p.x},${p.z}`)).size).toBe(3);
+
+		// keepOn: two Scouts already hold posts; two newcomers take the remaining free posts, never doubling up.
+		const fullOrder: Order = { ...orderOf(boss), posts };
+		const first = give(crowd().slice(0, 2), boss, fullOrder);
+		const both = keepOn([...first, ...crowd().slice(2)], boss, fullOrder);
+		const allPosts = both.flatMap((s) => (s.told?.post ? [s.told.post] : []));
+		expect(allPosts).toHaveLength(4);
+		expect(new Set(allPosts.map((p) => `${p.x},${p.z}`)).size).toBe(4);
 	});
 });

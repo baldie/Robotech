@@ -18,6 +18,7 @@ import {
 	type RunStep
 } from '../run';
 import type { Pulse } from './feel';
+import type { Shelter } from './flowers';
 import type { InvidHit, Rumble } from './houseHarm';
 import { ROYAL, stepRoyal, type RoyalStep } from './royal';
 import { launched, stepSwarm, SWARM, type SwarmMissile } from './royalSwarm';
@@ -57,7 +58,8 @@ export const stepOne = (
 	pulses: readonly Pulse[],
 	others: readonly Scout[],
 	fallen?: (building: number) => boolean,
-	rumbles: readonly Rumble[] = []
+	rumbles: readonly Rumble[] = [],
+	shelter?: Shelter
 ): RoyalStep =>
 	stepRoyal(s, faced(quarry, step.run), world, STEP_MS, {
 		pulses,
@@ -67,7 +69,8 @@ export const stepOne = (
 		others,
 		parked: [...(step.run.cars ?? []), ...(step.run.drive ? [step.run.drive] : [])],
 		rumbles,
-		...(fallen ? { fallen } : {})
+		...(fallen ? { fallen } : {}),
+		...(shelter ? { shelter } : {})
 	});
 
 /** How much of `hit` gets through to `s`: none on its shields, more where it is soft. */

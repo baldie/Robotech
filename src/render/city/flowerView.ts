@@ -45,7 +45,7 @@ export const FLOWER_LIGHT = {
 } as const;
 
 /** How far back it has grown (0 to 1) when its flowers start to open, when their pink comes back, and when it is all but ripe. */
-const GROWING = { opens: 0.15, pinks: 0.3, ripens: 0.985 } as const;
+const GROWING = { opens: FLOWERS.shelters, pinks: 0.3, ripens: 0.985 } as const;
 
 /** How a patch looks now, off the run alone. */
 export interface PatchLook extends BloomState {

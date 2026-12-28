@@ -1,6 +1,6 @@
 // The runner's ticks as ./jams reads them (#3503): what each Invid is about, off the game's own records.
 import { openGroundOf, type OpenGround } from '../../../src/core/earth/openGround';
-import { SCOUT, type Scout, type ScoutWorld } from '../../../src/core/earth/scout';
+import { SCOUT, watchesHouse, type Scout, type ScoutWorld } from '../../../src/core/earth/scout';
 import { searchGoal } from '../../../src/core/guide/search';
 import type { RunRules } from '../../../src/core/run';
 import type { SwarmCase } from './cases';
@@ -18,14 +18,19 @@ const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const named = (what: string, { x, z }: Spot) => `${what} (${Math.round(x)}, ${Math.round(z)})`;
 
 /** Where `s` says itself it is going: the order `stepScout` asks in, less what only stops it. */
-function goalOf(
+export function goalOf(
 	{ alert, mind, told }: Scout,
-	{ places }: ScoutWorld
+	world: ScoutWorld,
+	fallen?: (building: number) => boolean
 ): { readonly goal: string; readonly to: Spot } | null {
+	const { places } = world;
 	if (told?.via && alert.state !== 'unaware')
 		return { goal: named('way round', told.via), to: told.via };
+	const post = told?.post;
+	if (post && watchesHouse(world, alert, post, fallen))
+		return { goal: named('post', post), to: post };
 	if (alert.state === 'spotted' && alert.at) return { goal: 'quarry', to: alert.at };
-	if (told?.post) return { goal: named('post', told.post), to: told.post };
+	if (post) return { goal: named('post', post), to: post };
 	if (alert.state === 'heard') {
 		const place = mind.place === null ? undefined : places.hiding[mind.place];
 		if (place) return { goal: `place ${mind.place}`, to: place };
@@ -71,7 +76,7 @@ export const frames =
 
 function seenOf(f: Fact, s: Scout, rules: RunRules): Seen {
 	const { world } = rules.scouts!;
-	const at = f.up ? goalOf(s, world) : null;
+	const at = f.up ? goalOf(s, world, rules.ruins?.fallen) : null;
 	const ground = () => openGroundOf(world.layout, world.world, rules.ruins?.fallen);
 	return {
 		...{ id: f.id, up: f.up, judged: f.role === 'scout', x: f.x, z: f.z },

@@ -47,16 +47,16 @@ import { INVID_SOLDIER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
 import { isGone, type World } from '../world/world';
+import { holdsFire, type Shelter } from './flowers';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
-import { heeds, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
+import { heeds, housePosts, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import { onGround, openGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	scoutAt,
 	scoutUp,
-	sidesOf,
 	SOLDIER_SIZE,
 	stepKnocked,
 	unKnocked,
@@ -109,6 +109,11 @@ export const SOLDIER = {
 	 * `range` (m), and rests.
 	 */
 	laser: { reach: 16, aimMs: 900, lockMs: 250, restMs: 1800, range: 45, from: 1.4, at: 1.1 },
+	/**
+	 * With a Flower of Life in its laser's way (#3586) it goes round its quarry, no nearer
+	 * and no further than this (m), looking for a clear line every so far round (radians).
+	 */
+	skirt: { near: 6, far: 13, step: Math.PI / 12 },
 	/**
 	 * In a house: it notices what is behind it only this near (m), and looks round
 	 * from a spot this far either way (radians) for this long (ms). Through a narrow
@@ -211,6 +216,8 @@ export interface SoldierSenses {
 	readonly wrecked?: (building: number) => boolean;
 	/** The houses about to come down (#3418). */
 	readonly rumbles?: readonly Rumble[];
+	/** Its own plants that it will not fire through (#3586, ./flowers). Absent: none. */
+	readonly shelter?: Shelter;
 }
 
 export interface SoldierStep extends ScoutStep {
@@ -335,14 +342,14 @@ function seesIn(ways: HouseWays, w: ScoutWorld, eye: Vec3, yaw: number, q: Scout
 	return seesFrom(ways, w.sight, eye, to);
 }
 
-/** Where a house is watched from while it is in there: out from each door, then each side that has none. */
-function postsOf(w: ScoutWorld, { house, doors }: HouseWays): readonly Place[] {
-	const at = doors.map(({ gate, out, at: look }): Place => {
-		const by = SOLDIER.post;
-		return { x: gate.x + out.x * by, z: gate.z + out.z * by, look, building: house };
-	});
-	const sides = sidesOf(w.layout.buildings[house]!.lot, SOLDIER.post);
-	return [...at, ...sides.filter((p) => at.every((d) => apart(p, d) > 2 * SOLDIER.post))];
+/** Where a house is watched from while it is in there: out from each door, then each side that has none, spaced apart. */
+function postsOf(
+	w: ScoutWorld,
+	{ house, doors }: HouseWays,
+	want: number,
+	fallen?: (building: number) => boolean
+): readonly Place[] {
+	return housePosts(w, house, doors, SOLDIER.post, want, fallen);
 }
 
 /** The door whose porch `p`, out of the house, is on: by where it is, for the one it makes for may be another. */
@@ -452,13 +459,46 @@ function dead(
 	};
 }
 
+/**
+ * Where it goes for a clear shot at `at` past its own plant (#3586): the nearest spot round
+ * them, either way, that has one. Null: there is none, for they are in among the vines.
+ */
+function clearOf(ground: OpenGround, here: Spot, at: Vec3, shelter: Shelter): Spot | null {
+	const turns = Math.round(Math.PI / SOLDIER.skirt.step);
+	for (let k = 1; k <= turns; k++)
+		for (const by of [k, -k]) {
+			if (shelter(skirting(here, at, by), at)) continue;
+			const p = stands(ground, skirting(here, at, by));
+			if (p) return p;
+		}
+	return null;
+}
+/** The spot `by` steps on round `at` from `here`. */
+function skirting(here: Spot, at: Spot, by: number): Spot {
+	const { near, far, step } = SOLDIER.skirt;
+	const off = clamp(apart(here, at), near, far);
+	const a = toward(at, here) + by * step;
+	return { x: at.x + Math.sin(a) * off, z: at.z + Math.cos(a) * off };
+}
+/** On round `at` from `here`, always the same way: a step or two at a time, past what stands there. */
+function roundOn(ground: OpenGround, here: Spot, at: Spot): Spot | null {
+	for (const by of [2, 3, 4, 1]) {
+		const p = stands(ground, skirting(here, at, by));
+		if (p) return p;
+	}
+	return null;
+}
+/** `p`, if it can stand there. */
+const stands = (ground: OpenGround, p: Spot): Spot | null =>
+	apart(ground.free(p), p) < 0.05 ? p : null;
+
 /** One fixed step of `was` in `w`, after `quarry` (null: nobody it could see). */
 export function stepSoldier(
 	was: Scout,
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	{ noise, others = [], lures = [], fallen, wrecked, rumbles = [] }: SoldierSenses = {}
+	{ noise, others = [], lures = [], fallen, wrecked, rumbles = [], shelter }: SoldierSenses = {}
 ): SoldierStep {
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
 	const { position: here, soldier: own = FRESH } = was;
@@ -605,7 +645,8 @@ export function stepSoldier(
 	if (point?.phase === 'raise' && point.ms >= t.point.raiseMs) {
 		const { at } = point;
 		const leave = lures.filter((l) => clearLine(w.sight, eye, over(l, 0.4)));
-		const posts = house === undefined ? undefined : postsOf(w, waysIn(house));
+		const want = Math.max(4, others.filter((s) => !s.kind && scoutUp(s)).length);
+		const posts = house === undefined ? undefined : postsOf(w, waysIn(house), want, fallen);
 		if (house !== undefined) posted = house;
 		order = { by: was.id, rank: RANK.soldier, at, leave, ...(posts ? { posts } : {}) };
 		point = { phase: 'drop', ms: 0, at };
@@ -616,6 +657,9 @@ export function stepSoldier(
 	// Its laser, for somebody close.
 	let laser = own.laser && { ...own.laser, ms: own.laser.ms + dtMs };
 	let beam: SoldierStep['beam'];
+	// Never through its own plant (#3586): its arm comes down.
+	const barred = holdsFire(shelter, [here], [known, laser?.phase === 'aim' ? laser.at : null]);
+	if (barred && laser?.phase === 'aim') laser = null;
 	if (laser?.phase === 'aim') {
 		if (sees && quarry && laser.ms < t.laser.aimMs - t.laser.lockMs)
 			laser = { ...laser, at: over(quarry.position, t.laser.at) };
@@ -635,7 +679,8 @@ export function stepSoldier(
 	const shoots = () =>
 		!inHouse ||
 		seesFrom(ways!, w.sight, over(here, t.laser.from), over(quarry!.position, t.laser.at));
-	const close = !scared && !squeezes && sees && !!quarry && off < t.laser.reach && shoots();
+	const close =
+		!scared && !squeezes && !barred && sees && !!quarry && off < t.laser.reach && shoots();
 	if (!laser && !point && !halts && close && faces(known!))
 		laser = { phase: 'aim', ms: 0, at: over(quarry!.position, t.laser.at) };
 
@@ -683,6 +728,12 @@ export function stepSoldier(
 						apart(s.position, here) < ORDERS.reach &&
 						clearLine(w.sight, eye, over(s.position, 1.5))
 				);
+	/** Round them, for a clear line past its own plant; in among the vines they give it none, and it goes on round while it has them. */
+	const skirts =
+		barred && shelter && known && off < t.laser.reach
+			? (clearOf(ground, here, known, shelter) ??
+				(alert.state === 'spotted' ? roundOn(ground, here, known) : null))
+			: null;
 	let goal: Spot | null = null;
 	let look: Spot | null = halts ?? (laser?.phase === 'aim' ? laser.at : (point?.at ?? known));
 	if (flees) {
@@ -699,7 +750,8 @@ export function stepSoldier(
 			search = { ...search, phase: 'in', way, bound: 'door' };
 			goal = null;
 		}
-	} else if (sent && !sees) goal = off > t.there ? sent.at : null;
+	} else if (skirts) goal = skirts;
+	else if (sent && !sees) goal = off > t.there ? sent.at : null;
 	else if (sees) goal = off > (was.speed > 0.1 ? t.stand.near : t.stand.far) ? known : null;
 	else if (known) goal = off > t.look || !clearLine(w.sight, eye, over(known, 1.2)) ? known : null;
 	else if (chaser) {

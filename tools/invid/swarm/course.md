@@ -59,6 +59,7 @@ Nothing here is about balance or frame time.
 | `course.test.ts` | ci:fast: one Scout, the endings, the rules on made-up results | 8 of tests |
 | `course.{shipped,a,b}.sweep.test.ts` | The course in one mode each, for CI's shards to share out | 66 each |
 | `course.broken.sweep.test.ts` | The ground broken under them: a wall no way knows of is a `loop`, being thrown 9 m is `illegal`, and whole ground passes | 44 |
+| `course.found.sweep.test.ts` | The `#3619` house-post cases from `course.found.json` | 9 |
 
 Vitest finds them by name, so the workflow needed no change. The seconds are from a
 cloud session with four at once, on 2026-12-28.
@@ -71,8 +72,5 @@ and every seed from the `course` key, which opens nothing else (`protocol.md`).
 - **#3618:** two Scouts wedge in an opening for good. `choke` fails at 3 and 5 Scouts in
   the first town and at 5 in the second, so a wider run exits 1 until it is fixed. CI plays `choke` at 16
   alone, which passes; add 3 to `PLAN` with the fix.
-- **#3619:** Scouts shove each other off a door they watch. `course.found.json` has two
-  cases, smaller than those in `jams.found.json`:
-  `npx tsx tools/invid/swarm/jams.run.ts --file tools/invid/swarm/course.found.json`.
 
 C and the directed comparisons join in the final integration ticket.
