@@ -135,6 +135,8 @@ export interface DustSource {
 	/** m/s. */
 	readonly speed: number;
 	readonly cyclone?: true;
+	/** Raised all along its side (#3587), this far either way of `at` (m). Absent: at one spot. */
+	readonly side?: { readonly x: number; readonly z: number };
 }
 
 export interface DustTrails {

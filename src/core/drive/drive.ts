@@ -44,6 +44,7 @@ import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
 import type { BootDropTuning } from './bootDrop';
+import type { BrakeSlide, BrakeSlideTuning } from './brakeSlide';
 import type { SkidTuning } from './skid';
 import { wheelieStep, type WheelieTuning } from './wheelie';
 
@@ -157,6 +158,8 @@ export interface DriveTuning {
 	readonly skid?: SkidTuning;
 	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, `?bootdrop=on`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
+	/** Brake and full steer at speed slides the Cyclone round (#3587, `?brakeslide=on`, ./brakeSlide). Absent: it brakes and steers. */
+	readonly slide?: BrakeSlideTuning;
 }
 
 /**
@@ -483,6 +486,8 @@ export interface Drive extends MovedCar {
 	readonly boost: number;
 	/** A wheel up (#3235, ./wheelie): radians, + the front one, pulled up and balanced (#3378); - the back one, braking. Absent: both down. */
 	readonly wheelie?: number;
+	/** Its back wheel loose under the brake and full steer, or gripping again (#3587, ./brakeSlide). Absent: neither. */
+	readonly slide?: BrakeSlide;
 	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
 	readonly air?: true;
 	/** The Accelerate button was held already as they got in, or as its wheels took over from its armour (#3294): it does nothing till it is let go. Absent: it works. */
@@ -1019,6 +1024,8 @@ export interface DriveEvent {
 	readonly died?: true;
 	/** Sliding sideways this fast (m/s): the tyres' squeal. */
 	readonly slide: number;
+	/** That is the Cyclone's own slide (#3587, ./brakeSlide), which squeals as a car's tyres do. */
+	readonly loose?: true;
 	/** Braking this step from this speed (m/s), the stick held against the roll: a hard one squeals. */
 	readonly brake?: number;
 	/** Pulled away this step: under throttle, past a walking pace from near a stop. The engine revs. */

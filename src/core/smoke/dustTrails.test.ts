@@ -89,6 +89,34 @@ describe('dust trails (#3238)', () => {
 		expect(trails.busy).toBe(false);
 	});
 
+	it('comes off the whole side of a Cyclone sliding, with no more puffs than its tail (#3587)', () => {
+		const slide = (side?: { x: number; z: number }) => {
+			const trails = createDustTrails(OPEN, { lowPower: false, rnd: seeded(7) });
+			const born: number[] = [];
+			let most = 0;
+			for (let k = 1; k <= 60; k++) {
+				const at = { x: 400, y: 0, z: 40 * k * DT };
+				trails.step(
+					k * DT,
+					DT,
+					[{ id: 0, at, speed: 40, cyclone: true, ...(side ? { side } : {}) }],
+					EYE
+				);
+				const { system } = trails;
+				most = Math.max(most, system.liveCount);
+				for (const i of Array.from({ length: system.liveCount }, (_, n) => system.live[n]!)) {
+					const p = sample(system, i, k * DT, newSprite());
+					if (p.age < 0.01) born.push(p.x - 400);
+				}
+			}
+			return { wide: Math.max(...born) - Math.min(...born), most };
+		};
+		const [tail, fan] = [slide(), slide({ x: 1, z: 0 })];
+		expect(tail.wide).toBeLessThan(1);
+		expect(fan.wide).toBeGreaterThan(1.4);
+		expect(fan.most).toBeLessThanOrEqual(tail.most);
+	});
+
 	it('lies on sand and bare concrete alone: none on grass, a street, or over the ground', () => {
 		const town = townLayout(5, false);
 		const at = (x: number, z: number, y = 0) => dustGround(town, { x, y, z });

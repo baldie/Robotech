@@ -77,8 +77,11 @@ export function createDustView(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	/** `trails`: the tails behind wheels and Invid (#3238). Off, only an armour's skid (#3372) raises any. */
-	{ lowPower, trails: tails = true }: { lowPower: boolean; trails?: boolean }
+	/**
+	 * `trails`: the tails behind wheels and Invid (#3238). Off, only an armour's skid (#3372) raises any.
+	 * `marks`: a sliding Cyclone's tyres (#3587) mark the road too.
+	 */
+	{ lowPower, trails: tails = true }: { lowPower: boolean; trails?: boolean; marks?: boolean }
 ): DustView {
 	const trails = createDustTrails(layout, { lowPower, rnd: seeded(3238) });
 	claimFx('dustTrails', lowPower, 2 * trails.capacity);
