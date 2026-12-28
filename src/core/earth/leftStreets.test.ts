@@ -11,7 +11,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { driveOffer, stepRun, type Run, type RunInput } from '../run';
 import { postsByBox } from '../world/city';
 import { placementMatrix } from '../../render/city/kitFrame';

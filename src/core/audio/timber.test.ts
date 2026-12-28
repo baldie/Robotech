@@ -7,7 +7,7 @@ import { scoutAt } from '../earth/scout';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun, type RunStep } from '../run';
 import type { BlasterShot } from '../onfoot/blaster';
 import { cityLayout } from '../city/layout';

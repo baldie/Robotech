@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { pickShotBunch } from '../earth/bunchPose';
 import { dataOf, townOf } from '../earth/scout.checks';
 import { standsArmoured } from '../drive/armour';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun } from '../run';
 import { buildCityRules } from './cityRules';
 import { isRunStart, startRun, type RunStart } from './start';

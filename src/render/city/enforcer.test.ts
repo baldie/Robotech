@@ -51,7 +51,7 @@ describe('the Enforcer’s model', () => {
 
 describe('the Enforcer’s moves', () => {
 	it.each(ENFORCER_ACTS)('%s never passes a piece through another, or parts or sinks one', (act) =>
-		expect(wrongs(one, act, 4)).toEqual([])
+		expect(wrongs(one, act, 2)).toEqual([])
 	);
 
 	it('would fail that if a claw came off or an arm went through the body', () => {
@@ -95,37 +95,44 @@ describe('the Enforcer’s moves', () => {
 	});
 
 	it('walk and turn with a planted foot flat and dead still on the ground', () => {
-		for (const side of ['L', 'R'] as const)
-			for (const piece of ['Heel', 'Toe'] as const) {
-				one.hold('stand', 0);
+		one.hold('stand', 0);
+		const stood = one.parts();
+		const soles = (['L', 'R'] as const).flatMap((side) =>
+			(['Heel', 'Toe'] as const).map((piece) => {
 				const name = `${piece}.${side}`;
-				const rest = one.parts().get(name)!.at;
+				const rest = stood.get(name)!.at;
 				let tip = 0;
 				for (let i = 0; i < rest.length; i += 3) if (rest[i + 1]! < rest[tip + 1]!) tip = i;
-				for (const act of ['walk', 'turn', 'home', 'back'] as const) {
-					let was: [number, number] | null = null;
-					let planted = 0;
-					for (let n = 0; n <= 90; n++) {
-						const { ahead, turned, feet } = one.hold(act, n / 90);
-						const { at, box } = one.parts().get(name)!;
-						const [x, y, z] = [at[tip]!, at[tip + 1]!, at[tip + 2]!];
-						const down = (feet[side].up ?? 0) < 1e-6;
-						const [s, c] = [Math.sin(turned), Math.cos(turned)];
-						const now: [number, number] = [x * c + z * s, z * c - x * s + ahead];
-						const when = `${name} ${act} ${n}/90`;
-						if (down) {
-							expect(Math.abs(box[1]), when).toBeLessThan(0.03);
-							expect(Math.abs(y), when).toBeLessThan(0.1);
-							if (was) {
-								planted++;
-								expect(Math.hypot(now[0] - was[0], now[1] - was[1]), when).toBeLessThan(0.02);
-							}
+				return { side, name, tip };
+			})
+		);
+		for (const act of ['walk', 'turn', 'home', 'back'] as const) {
+			const was = new Map<string, [number, number] | null>();
+			const planted = new Map<string, number>();
+			for (let n = 0; n <= 90; n++) {
+				const { ahead, turned, feet } = one.hold(act, n / 90);
+				const [s, c] = [Math.sin(turned), Math.cos(turned)];
+				const parts = one.parts();
+				for (const { side, name, tip } of soles) {
+					const { at, box } = parts.get(name)!;
+					const [x, y, z] = [at[tip]!, at[tip + 1]!, at[tip + 2]!];
+					const down = (feet[side].up ?? 0) < 1e-6;
+					const now: [number, number] = [x * c + z * s, z * c - x * s + ahead];
+					const when = `${name} ${act} ${n}/90`;
+					const before = was.get(name);
+					if (down) {
+						expect(Math.abs(box[1]), when).toBeLessThan(0.03);
+						expect(Math.abs(y), when).toBeLessThan(0.1);
+						if (before) {
+							planted.set(name, (planted.get(name) ?? 0) + 1);
+							expect(Math.hypot(now[0] - before[0], now[1] - before[1]), when).toBeLessThan(0.02);
 						}
-						was = down ? now : null;
 					}
-					expect(planted, `${name} ${act}`).toBeGreaterThan(20);
+					was.set(name, down ? now : null);
 				}
 			}
+			for (const { name } of soles) expect(planted.get(name), `${name} ${act}`).toBeGreaterThan(20);
+		}
 	});
 
 	it('point both big guns at one place on the ground ahead, a round at a time, then all at once', () => {

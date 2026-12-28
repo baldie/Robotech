@@ -10,7 +10,7 @@ import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { MINE } from './mines';
 import { scoutAt } from './scout';

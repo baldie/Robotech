@@ -6,7 +6,7 @@ import { DRIVE, WHEELIE, pickWheelie, standsArmoured } from '../drive';
 import { goingOver, lies } from '../drive/wipeout';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { buildCityRules } from './cityRules';

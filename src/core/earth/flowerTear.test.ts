@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { placePilot } from '../onfoot/placePilot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import type { Run, RunStep } from '../run';
 import {
 	after,

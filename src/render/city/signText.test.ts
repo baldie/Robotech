@@ -1,15 +1,11 @@
 // Every sign kind keeps its lettering's own proportions (#995), checked in a
 // seeded city: no quad stretches its cell, no canvas squeezes its words.
 import { describe, expect, it } from 'vitest';
-import { missMacross } from '../../core/city/billboard';
-import { cityLayout, ROOF_LABELS, SIGN_LABELS, WHITE_DRAGON } from '../../core/city/layout';
-import { shopBoards } from '../../core/cassette/boards';
-import { storeSigns } from '../../core/cassette/signs';
-import { cassetteSites } from '../../core/cassette/sites';
-import { billboardQuads, drawArt } from './billboardView';
-import { drawCrackedDisplay, drawSigns, storeSignQuads } from './cassetteView';
+import { ROOF_LABELS, SIGN_LABELS, WHITE_DRAGON } from '../../core/city/layout';
+import { drawArt } from './billboardView';
+import { drawCrackedDisplay, drawSigns } from './cassetteView';
 import { citySignQuads, drawSignAtlas } from './index';
-import { BOARD_ART_H, BOARD_ART, boardCell, drawBoard, shopBoardQuads } from './shopBoards';
+import { boardCell, drawBoard } from './shopBoards';
 import {
 	fitAspect,
 	fitSize,
@@ -17,9 +13,12 @@ import {
 	SIGN_FACE_LIST,
 	signFace,
 	signWords,
-	stretchOf,
-	type LetteredQuad
+	stretchOf
 } from './signText';
+import { checkArt, checkBoards, quadsOf, recorder, TOLERANCE } from './signText.checks';
+
+/** Cities to look at; thirty are `signText.sweep.test.ts`'s. */
+const SAMPLE = [1, 2, 3, 4, 5, 6];
 
 /** Every kind of lettered board the city has. */
 const KINDS = [
@@ -32,68 +31,18 @@ const KINDS = [
 	'Miss Macross poster'
 ];
 
-/** How far a glyph's aspect may drift from its font's own. */
-const TOLERANCE = 0.03;
-
-function quadsOf(seed: number): LetteredQuad[] {
-	const layout = cityLayout(seed);
-	const sites = cassetteSites(layout);
-	return [
-		...citySignQuads(layout.signs),
-		...(sites ? storeSignQuads(storeSigns(layout, sites.stores[0]!)) : []),
-		...(sites ? shopBoardQuads(shopBoards(layout, sites)) : []),
-		...billboardQuads(missMacross(layout))
-	];
-}
-
 describe("every shop billboard's art fills the face it is sampled on (#3001)", () => {
 	// The pictured RECORDS & DISCS sign lost its bottom bulbs and a strip of its
 	// right: boards of one shop at different shapes shared one art band.
-	const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 	it('draws each board, of any shop and shape, edge to edge in the cell its mesh shows', () => {
-		const seen = new Set<string>();
-		for (const seed of SEEDS) {
-			const layout = cityLayout(seed);
-			const sites = cassetteSites(layout);
-			if (!sites) continue;
-			for (const b of shopBoards(layout, sites)) {
-				const aspect = b.width / b.height;
-				const [x, y, w, h] = boardCell(aspect);
-				seen.add(`${b.shop} ${aspect.toFixed(1)}`);
-				// The cell lies inside its texture and has the board's shape.
-				expect(x + w, `${seed} ${b.shop}`).toBeLessThanOrEqual(BOARD_ART);
-				expect(y + h, `${seed} ${b.shop}`).toBeLessThanOrEqual(BOARD_ART_H);
-				expect(w / h / aspect, `${seed} ${b.shop} shape`).toBeCloseTo(1, 1);
-				// The art's own frame (its last four bars) runs to the cell's far edges.
-				const { ctx, calls } = recorder();
-				drawBoard(ctx, b.shop, aspect);
-				const bars = calls.filter((c) => c.name === 'fillRect').map((c) => c.args as number[]);
-				const right = Math.max(...bars.map(([bx, , bw]) => bx! + bw!));
-				const bottom = Math.max(...bars.map(([, by, , bh]) => by! + bh!));
-				expect(right, `${seed} ${b.shop} right edge`).toBe(x + w);
-				expect(bottom, `${seed} ${b.shop} bottom edge`).toBe(y + h);
-				// And the bottom row of bulbs is inside the cell, on the frame.
-				const bulbs = calls.filter((c) => c.name === 'arc').map((c) => c.args as number[]);
-				const lowest = Math.max(...bulbs.map(([, by]) => by!));
-				expect(lowest, `${seed} ${b.shop} bulbs`).toBeLessThan(y + h);
-				expect(lowest, `${seed} ${b.shop} bulbs`).toBeGreaterThan(y + h - 12);
-			}
-		}
 		// The sample holds both shops at the full shape and at cut-down ones.
-		expect(seen.size).toBeGreaterThan(4);
+		expect(checkBoards(SAMPLE).size).toBeGreaterThan(4);
 	});
 });
 
 describe('every billboard design shows its whole art unstretched, on any seed (#3001)', () => {
-	it('fits the board, its posters, the shop boards and the roof signs of thirty cities', () => {
-		for (let seed = 1; seed <= 30; seed++) {
-			for (const q of quadsOf(seed))
-				expect(
-					Math.abs(stretchOf(q.w, q.h, q.cellW, q.cellH) - 1),
-					`seed ${seed} ${q.kind} ${q.label}`
-				).toBeLessThanOrEqual(TOLERANCE);
-		}
-	});
+	it('fits the board, its posters, the shop boards and the roof signs of a few cities', () =>
+		checkArt(SAMPLE));
 });
 
 describe('sign lettering keeps its proportions (#995)', () => {
@@ -143,33 +92,6 @@ describe('sign lettering keeps its proportions (#995)', () => {
 		expect(fitAspect(4, 4, 2)).toEqual({ w: 4, h: 1 });
 	});
 });
-
-/** A canvas that records what is drawn: text is measured 0.6 em a letter. */
-function recorder() {
-	const calls: { name: string; args: unknown[] }[] = [];
-	let font = '10px sans-serif';
-	const target: Record<string, unknown> = {
-		measureText: (t: string) => {
-			const px = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 10);
-			return { width: t.length * px * 0.6 } as TextMetrics;
-		},
-		createRadialGradient: () => ({ addColorStop: () => {} }),
-		createLinearGradient: () => ({ addColorStop: () => {} })
-	};
-	const ctx = new Proxy(target, {
-		get(t, key: string) {
-			if (key in t) return t[key];
-			if (key === 'font') return font;
-			return (...args: unknown[]) => calls.push({ name: key, args });
-		},
-		set(t, key: string, value) {
-			if (key === 'font') font = value as string;
-			else t[key] = value;
-			return true;
-		}
-	}) as unknown as CanvasRenderingContext2D;
-	return { ctx, calls };
-}
 
 describe("every sign's canvas letters through one path (#995)", () => {
 	const draws: Record<string, (ctx: CanvasRenderingContext2D) => void> = {
