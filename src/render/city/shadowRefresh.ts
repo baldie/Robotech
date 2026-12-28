@@ -12,6 +12,17 @@
 import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 
+const revisions = new WeakMap<AbstractMesh, number>();
+
+/**
+ * A caster that moves by rewriting its vertices (the birds, #3526) keeps its
+ * world matrix, so say so here each time it does: the maps drawing it then
+ * redraw, and only then.
+ */
+export function vertexEdited(mesh: AbstractMesh): void {
+	revisions.set(mesh, (revisions.get(mesh) ?? 0) + 1);
+}
+
 /** What of a mesh goes into the map. */
 export interface Drawn {
 	readonly mesh: AbstractMesh;
@@ -59,6 +70,7 @@ export class MapState {
 			}
 			put(mesh.isEnabled() && mesh.isVisible ? 1 : 0);
 			put((mesh as { thinInstanceCount?: number }).thinInstanceCount ?? -1);
+			put(revisions.get(mesh) ?? 0);
 			put(world ? 16 : 0);
 			if (world) for (let k = 0; k < 16; k++) put(world[k]!);
 			const skeleton = world ? (mesh.skeleton ?? null) : null;

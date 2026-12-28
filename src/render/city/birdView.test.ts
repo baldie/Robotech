@@ -6,6 +6,7 @@ import { flightMs, type Flock, type Perch } from '../../core/earth/birds';
 import { auditShadows } from '../shadowPolicy';
 import { BIRD_LOOK, createBirdView } from './birdView';
 import { CITY_LOOK } from './looks';
+import { MapState } from './shadowRefresh';
 
 const PERCHES: Perch[] = [0, 1, 2, 3, 4, 5].map((k) => ({
 	x: 60 * k,
@@ -38,6 +39,31 @@ describe('the birds, drawn (#3239)', () => {
 			view.frame(undefined, 0, EYE);
 			expect(view.mesh.isEnabled()).toBe(false);
 		}
+	});
+
+	it('make the shadow maps redraw while they fly, and not once they have settled (#3526)', () => {
+		const { view } = make();
+		const state = new MapState();
+		const light = new Float32Array(16);
+		const seen = () =>
+			state.changed(light, 0, [{ mesh: view.mesh, world: view.mesh.getWorldMatrix().m }]);
+		const flocks: Flock[] = [{ at: 5, from: 0, upAt: 1000 }, ...SIT.slice(1)];
+		const of = flightMs(PERCHES[0]!, PERCHES[5]!);
+		view.frame(SIT, 0, EYE);
+		seen();
+		view.frame(SIT, 0, EYE);
+		expect(seen()).toBe(false);
+		let redrawn = 0;
+		let frames = 0;
+		for (let ms = 1000; ms < 1000 + of; ms += 1000 / 60, frames++) {
+			view.frame(flocks, ms, EYE);
+			if (seen()) redrawn++;
+		}
+		expect(redrawn).toBeGreaterThan(frames * 0.9);
+		view.frame(flocks, 1000 + of + 500, EYE);
+		seen();
+		view.frame(flocks, 1000 + of + 1000, EYE);
+		expect(seen()).toBe(false);
 	});
 
 	it('sit in a line along their perch', () => {
