@@ -14,6 +14,7 @@
  * time only, so the fuse pauses when the game does; a cutscene, which the clock
  * runs on under, puts its `until` back a step at a time (#3202). Engine-free.
  */
+import type { InvidKind } from '../earth/tremors';
 import type { Vec3 } from '../math';
 
 export const CAR_FUSE = {
@@ -30,22 +31,26 @@ export const CAR_FUSE = {
 /** A lit fuse: the car blows when the run's clock reaches `until` (ms). */
 export interface Fuse {
 	readonly until: number;
+	/** The Invid that set this car off (#3571), carried onto its blast. Absent: the player or no Invid. */
+	readonly by?: InvidKind;
 }
 
 /** What a car carries of its fire: lit and burning, or blown (a wreck, for good). */
 export interface CarFire {
 	readonly burning?: Fuse;
 	readonly blown?: true;
+	/** The Invid whose blow emptied this car before `stepFuse` lights its fuse (#3571). Absent: none. */
+	readonly litBy?: InvidKind;
 }
 
 /** The fuse the emptying hit at `clock` lights. */
-export function lightFuse(clock: number, ms: number = CAR_FUSE.ms): Fuse {
-	return { until: clock + ms };
+export function lightFuse(clock: number, ms: number = CAR_FUSE.ms, by?: InvidKind): Fuse {
+	return { until: clock + ms, ...(by ? { by } : {}) };
 }
 
 /** `fuse` put back `ms` on the clock: a cutscene holds it as it holds the pilot (#3202). */
 export function fuseDelayed(fuse: Fuse, ms: number): Fuse {
-	return { until: fuse.until + ms };
+	return { ...fuse, until: fuse.until + ms };
 }
 
 /** Whether a lit fuse has burnt down at `clock`: the car blows on this step. */
@@ -57,7 +62,8 @@ export function fuseBurnt(fuse: Fuse, clock: number): boolean {
 export function fireOf(c: CarFire): CarFire {
 	return {
 		...(c.burning ? { burning: c.burning } : {}),
-		...(c.blown ? { blown: true as const } : {})
+		...(c.blown ? { blown: true as const } : {}),
+		...(c.litBy ? { litBy: c.litBy } : {})
 	};
 }
 
@@ -76,19 +82,29 @@ export function stepFuse<C extends CarFire & { readonly health: number; readonly
 	car: C,
 	clock: number,
 	ms: number = CAR_FUSE.ms
-): { car: C; lit: boolean; blew: boolean } {
+): { car: C; lit: boolean; blew: boolean; by?: InvidKind } {
 	if (!due(car, clock)) return { car, lit: false, blew: false };
-	if (!car.burning)
-		return { car: { ...car, dead: true, burning: lightFuse(clock, ms) }, lit: true, blew: false };
-	const next: C & { burning?: Fuse } = { ...car, blown: true };
+	if (!car.burning) {
+		const next: C & { litBy?: InvidKind } = {
+			...car,
+			dead: true,
+			burning: lightFuse(clock, ms, car.litBy)
+		};
+		delete next.litBy;
+		return { car: next, lit: true, blew: false };
+	}
+	const { by } = car.burning;
+	const next: C & { burning?: Fuse; litBy?: InvidKind } = { ...car, blown: true };
 	delete next.burning;
-	return { car: next, lit: false, blew: true };
+	delete next.litBy;
+	return { car: next, lit: false, blew: true, ...(by ? { by } : {}) };
 }
 
-/** A car that blew this step: which, and where it stood. */
+/** A car that blew this step: which, where it stood, and which Invid set it off (#3571), if any. */
 export interface CarBlew {
 	readonly id: number;
 	readonly at: Vec3;
+	readonly who?: InvidKind;
 }
 
 type Fused = CarFire & {
@@ -123,7 +139,8 @@ export function stepFuses<D extends Fused, M extends Fused>(
 	const one = <C extends Fused>(c: C): C => {
 		const s = stepFuse(c, clock, ms);
 		if (s.lit) lit.push(c.id);
-		if (s.blew) blew.push({ id: c.id, at: { x: c.x, y: c.y, z: c.z } });
+		if (s.blew)
+			blew.push({ id: c.id, at: { x: c.x, y: c.y, z: c.z }, ...(s.by ? { who: s.by } : {}) });
 		return s.car;
 	};
 	const nextDrive = drive && due(drive, clock) ? one(drive) : drive;
