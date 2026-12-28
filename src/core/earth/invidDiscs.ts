@@ -53,6 +53,8 @@ export interface Disc {
 	readonly side: -1 | 0 | 1;
 	/** In the air so far. */
 	readonly ageMs: number;
+	/** ...and a step ago: the same while the run is held (core/run `frozen`). */
+	readonly beforeMs: number;
 	/** A Royal Command Battloid's (#3432), which hits a house harder; absent, a Shock Trooper's. */
 	readonly who?: 'royalCommand';
 }
@@ -106,13 +108,14 @@ export function discsFrom(shot: string, barrels: readonly Vec3[], at: Vec3): Dis
 		const off = dot(sub(from, middle), right);
 		const side = Math.abs(off) < 1e-6 ? 0 : off > 0 ? 1 : -1;
 		const to = side ? add(at, scale(right, side * Math.min(DISCS.spread, Math.abs(off)))) : at;
-		return { id: `${shot}:${n}`, from: { ...from }, dir: unit(sub(to, from)), side, ageMs: 0 };
+		const dir = unit(sub(to, from));
+		return { id: `${shot}:${n}`, from: { ...from }, dir, side, ageMs: 0, beforeMs: 0 };
 	});
 }
 
-/** Where its middle is; `backMs` before now, for a picture between two steps. */
-export const discAt = ({ from, dir, ageMs }: Disc, backMs = 0): Vec3 =>
-	add(from, scale(dir, (DISCS.speed * Math.max(0, ageMs - backMs)) / 1000));
+/** Where its middle is; `backMs` before now, for a picture between two steps, and no further back than the last. */
+export const discAt = ({ from, dir, ageMs, beforeMs }: Disc, backMs = 0): Vec3 =>
+	add(from, scale(dir, (DISCS.speed * Math.max(beforeMs, ageMs - backMs)) / 1000));
 
 /**
  * One step of every disc in the air. `lands` is what they can strike: where on the way
@@ -127,7 +130,7 @@ export function stepDiscs(
 	const landed: { id: string; at: Vec3 }[] = [];
 	const left: Disc[] = [];
 	for (const disc of discs) {
-		const next = { ...disc, ageMs: disc.ageMs + stepMs };
+		const next = { ...disc, ageMs: disc.ageMs + stepMs, beforeMs: disc.ageMs };
 		const at = lands(discAt(disc), discAt(next), disc);
 		if (at) landed.push({ id: disc.id, at });
 		else if ((next.ageMs * DISCS.speed) / 1000 < DISCS.reach) left.push(next);

@@ -11,7 +11,7 @@ export const DOORWAY_SIDE = 0.4;
 export const DOORWAY_DEPTH = 2.4;
 
 /** A door at the ground, in its own frame: from `a`, `l` metres along `u`, out along `out`. */
-interface GroundDoor {
+export interface GroundDoor {
 	readonly a: readonly [number, number];
 	readonly u: readonly [number, number];
 	readonly out: readonly [number, number];
@@ -74,10 +74,14 @@ function blocks(d: GroundDoor, x: number, z: number, r: number): boolean {
 	return s > -DOORWAY_SIDE - r && s < d.l + DOORWAY_SIDE + r && o > -r && o < DOORWAY_DEPTH + r;
 }
 
+/** The ground doors by (x, z): all whose way out comes within a few metres of it. */
+export function doorwaysNear(layout: CityLayout, x: number, z: number): readonly GroundDoor[] {
+	return doorIndex(layout).get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
+}
+
 /** The door whose way out a circle of radius r at (x, z) stands in, or null. */
 export function doorwayAt(layout: CityLayout, x: number, z: number, r: number): GroundDoor | null {
-	const near = doorIndex(layout).get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-	return near?.find((d) => blocks(d, x, z, r)) ?? null;
+	return doorwaysNear(layout, x, z).find((d) => blocks(d, x, z, r)) ?? null;
 }
 
 /**

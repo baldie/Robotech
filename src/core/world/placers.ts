@@ -946,6 +946,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/storeConsole.ts#consolePlacement': 'depot/console.test.ts',
 	// A heap where its prop stood, on the ground of its stack (#1210): drawn once the prop is gone.
 	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
+	// The planters (a PLACERS entry's boxes) stood off the road, the doors and the lamps (#3549).
+	'city/planterSpots.ts#settlePlanters': 'city/planters.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
 	'city/lanterns.ts#hungLanterns': 'city/lanterns.test.ts',
 	// The parking garage's roof car (#1857): in its painted bay on the roof deck, off the street's ground rules; dressCity's.

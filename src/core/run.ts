@@ -2472,8 +2472,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const shaken = minesShaken(shattered, rules);
 	// The doors swing off whoever is at one (#3366), everybody standing where the step leaves them.
 	const swung = rules.swingDoors?.code.swung(run, shaken, rules) ?? shaken;
+	// A Shock Trooper under the ground feels every mine and car that went off (#3425).
+	const felt = rules.scouts?.troopers?.blown(swung) ?? swung;
 	// The birds go up from any of it (#3239), last: nothing in the step answers to them.
-	return downed(run, rules.birds?.code.startled(swung, rules) ?? swung, rules);
+	return downed(run, rules.birds?.code.startled(felt, rules) ?? felt, rules);
 }
 
 /**
@@ -2644,12 +2646,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// The pilot has moved: up against a Flower of Life (#3371), or clear of it.
 	const flown = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
 	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
-	// ...and a Shock Trooper feels (#3425).
-	const { soldiers, troopers } = rules.scouts ?? {};
-	const blasted = (s: RunStep) => {
-		const told = soldiers?.blown(s) ?? s;
-		return troopers?.blown(told) ?? told;
-	};
+	const blasted = (s: RunStep) => rules.scouts?.soldiers?.blown(s) ?? s;
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
 		? flown
@@ -2811,7 +2808,7 @@ function glassRules(run: Run, rules: RunRules): RunRules {
 	return { ...rules, roam: { ...roam, broken: brokenSet(list) } };
 }
 
-function brokenSet(list: readonly string[]): ReadonlySet<string> {
+export function brokenSet(list: readonly string[]): ReadonlySet<string> {
 	let broken = brokenSets.get(list);
 	if (!broken) {
 		broken = new Set(list);
@@ -5849,6 +5846,13 @@ function machineHit(
 export const forwardOf = (craft: FlightState) =>
 	rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 
+/** `s` with the run held: a Shock Trooper as deep in the ground as it is, too (#3425). */
+function invidHeld(s: Scout): Scout {
+	const { trooper } = s;
+	const held = scoutHeld(s);
+	return trooper ? { ...held, trooper: { ...trooper, sunkBefore: trooper.sunk } } : held;
+}
+
 /**
  * MIA (#441): the run holds on the killing blow. Every press is read and
  * dropped (every one of `PRESSES`, core/net/messages: core/skipTap.test), so
@@ -5891,7 +5895,9 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		...still,
 		missionBefore: run.mission,
 		lead,
-		...(run.scouts ? { scouts: run.scouts.map(scoutHeld) } : {}),
+		...(run.scouts ? { scouts: run.scouts.map(invidHeld) } : {}),
+		...(run.discs ? { discs: run.discs.map((d) => ({ ...d, beforeMs: d.ageMs })) } : {}),
+		...(run.swarm ? { swarm: run.swarm.map((m) => ({ ...m, before: m.at })) } : {}),
 		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
 		// a death in the won window cancels the win, so the run ends one way only.
 		// End run's (#1590) runs on too, for its prompt.

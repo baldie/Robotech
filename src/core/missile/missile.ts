@@ -200,6 +200,8 @@ export interface MissileStep {
 export interface MissileWorld {
 	/** What stops a missile (#971 S2: MASKS.missile): the city's boxes, the SDF-1's hull in space; null for nothing. */
 	readonly occluders: Occluders | null;
+	/** What stops one instead, where the caller knows of ways in the boxes do not (#3543): how far along `dir` from `from` (m), or null. */
+	readonly way?: (from: Vec3, dir: Vec3, max: number) => number | null;
 	/** Cars standing where the player left them (#3275), which `occluders` never held: they stop one as a parked car does. */
 	readonly cars?: readonly Box[];
 	/** The one thing to lock and hit (the intruder's centre), or null. */
@@ -605,9 +607,11 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 	want.y = m.position.y - m.checked.y;
 	want.z = m.position.z - m.checked.z;
 	const reach = Math.hypot(want.x, want.y, want.z);
-	if ((world.occluders || world.cars?.length) && reach > 1e-6) {
+	if ((world.occluders || world.way || world.cars?.length) && reach > 1e-6) {
 		unit(want);
-		if (world.occluders) wall = rayDistance(world.occluders, m.checked, want, reach, 'missile');
+		if (world.way) wall = world.way(m.checked, want, reach);
+		else if (world.occluders)
+			wall = rayDistance(world.occluders, m.checked, want, reach, 'missile');
 		for (const car of world.cars ?? []) wall = rayBox(car, m.checked, want, wall ?? reach) ?? wall;
 	}
 	// On a foe it truly meets (#1540): the first along its way this step, within the fuse, short of any wall.

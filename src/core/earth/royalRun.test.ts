@@ -154,6 +154,15 @@ describe('getting away from it (#3432)', () => {
 		expect(play(only(what), 9).run.death.mia).not.toBeNull();
 	});
 
+	it('its missiles still in the air hang still once they are down, drawn where they are', () => {
+		const end = play(only('pods'), 9).run;
+		expect(end.swarm!.length).toBeGreaterThan(0);
+		expect(end.swarm!.some((m) => apart(m.at, m.before) > 0.1)).toBe(true);
+		const held = stepRun(end, STILL, rules).run.swarm!;
+		expect(held.map((m) => m.at)).toEqual(end.swarm!.map((m) => m.at));
+		expect(held.map((m) => m.before)).toEqual(held.map((m) => m.at));
+	});
+
 	it.each([
 		['gun', 1],
 		['gun', -1],
