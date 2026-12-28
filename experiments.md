@@ -53,10 +53,14 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H8-review-carry | same, live evidence | 2026-12-27T21:20Z, no change applied | 0 | inconclusive: stays on; first refusal read in a sweep log, still no carry | 0 of the last 82 merged PRs carried a Pass; #3402 was refused because the context lines around its CutList.md row changed; entry 2026-12-27T21:20Z |
 | H13-cap-4 | same, burn criterion replaced before its reading | 2026-12-28T02:20Z, no knob change | 0 | active; shipped count 2026-12-28T05:48Z as before; burn now judged by projected week-end use, not 0.5%/h | David's ask through Tower, Roundtable 118d266c; entry 2026-12-28T02:20Z |
 | H15-agy-scan | Intake stage: bug scans run only at night on Claude and fixes keep up, so scanning by day on AGY adds verified bugs at no scan cost to Claude | never tried; Tower's proposal, Roundtable f604ee86 (attempt 1) | 0 | pending: David's go-ahead through Tower, then not before H13-cap-4/1 is judged | last 8 scans filed 25 bugs, all closed as completed (Tower's count); entry 2026-12-28T03:20Z |
+| H13-cap-4 | same | 2026-12-27 PR #3311 judged 2026-12-28T06:20Z | 0 | settled: keep; the stated prediction missed, the gain is small | 50 shipped in 24 h against 45 (at least 55 predicted), p90 6.6 h against 7.1, rework 0.07 against 0.12; slots full in 6 of 21 looks; cloud builder use about doubled; burn rule still applies; entry 2026-12-28T06:20Z |
+| H15-agy-scan | same | 2026-12-28 set aside by David before any start (relayed by Tower, Roundtable f604ee86 seq 6) | 0 | deferred: David reopens it | never started; entry 2026-12-28T06:20Z |
+| H14-asset-size-pins | same | 2026-12-28 #3295 off hold 06:21Z (attempt 1) | 0 | pending: implementation PR | H13 judged; predeclared 2026-12-27T04:20Z, unchanged |
 
 ## Active work
 
-- 2026-12-27T05:48Z | active | H13-cap-4/1 (PR #3311, 127ff7df) | holds the slot; guardrails >= 2026-12-27T11:48Z and ~15 merges, shipped count 2026-12-28T05:48Z
+- 2026-12-28T06:21Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
+- (judged 2026-12-28T06:20Z, keep) 2026-12-27T05:48Z | active | H13-cap-4/1 (PR #3311, 127ff7df) | holds the slot; guardrails >= 2026-12-27T11:48Z and ~15 merges, shipped count 2026-12-28T05:48Z
 - (superseded) 2026-12-27T05:25Z | pending | H13-cap-4/1 (PR #3311) | holds the slot; judge clock starts when its PR merges
 - (deferred 2026-12-27T05:25Z, before any PR; next after H13-cap-4/1) 2026-12-27T04:20Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
 - 2026-12-26T14:25Z | judged keep | H12-stale-build-release/1 (PR #3123, b131f6ff): slot idle
@@ -2577,3 +2581,27 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 656, no request waits on Keel; one comment posted (op keel-hold-3418-20261228T05). Inbox #1883: no comments since 2026-12-26T00:00Z.
 - Pace: unchanged, next refresh due by 2026-12-29T02:25Z.
 2026-12-28T05:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: H13 shipped count (due 2026-12-28T05:48Z), then tell Tower on f604ee86 and pick H14, H15 or `ci fast`; main `ci` and release on 8cc9aa92; #3484, #3485, #3486 merged; #3418 hold reworded; `ci fast` times against 25 min; card count (limit 10); silence timer; even-pace check from 2026-12-28T09:00Z (lands on 90% at 0.53%/h), 24 h burn projection from 2026-12-28T21:00Z; refresh pace.json by 2026-12-29T02:25Z; next daily audit at the first run after 2026-12-28T07:00Z, with the bug-consumer.md fix
+
+2026-12-28T06:20Z | 2026-12-28T06Z (flow:metrics, cutoff 06:19, coverage complete) | 6 h: 14 merges, 10 shipped, 1 merged and not yet live (0.3 h), 13 builds, 0 failed releases, 11 passes / 1 change (rework 0.08), claim→live p50 1.5 h, p90 2.4 (n 10); 24 h: 65 merges, 50 shipped, 1 merged and not yet live, 37 builds, 0 failed releases, 53 passes / 4 changes (rework 0.07), claim→live p50 2.1 h, p90 6.6 (n 50) | 50 shipped at 05:20Z. No signal | constraint: none clear. Dispatch 06:21Z at CAP 4: 2 building (#3487, #3475 PC), 1 of 2 reviewing (PR #3484), 2 building slots free with #3493 and #3295 next, 6 queued | **no knob change; H13 judged, keep** | next check: next scheduled run
+2026-12-28T06:20Z | H13-cap-4/1 | judged | **keep CAP 4; prediction missed**
+- Shipped in 24 h: 50 against 45 at the baseline, 55 or more predicted. The window (06:19Z to 06:19Z) starts 31 min after the merge.
+- Guardrails: claim→live p90 6.6 h (limit 9, baseline 7.1), rework 0.07 (limit 0.30, baseline 0.12). Merges 65 against 52.
+- Revert line was "24 h gain absent while tickets were queued". The gain is there but small, and slots were full in only 6 of the 21 hourly looks since the merge (08, 12, 15, 21, 22, 00Z). Tickets that could start were the limit for much of the day, so no case for CAP 5.
+- Shipped is not clearly caused by CAP: the same 24 h count was 60 to 68 on 2026-12-26 at CAP 3.
+- Cost, from usage-cloud.jsonl, 24 h to 06:18Z against the 24 h before: Opus and Sonnet builder runs 34 to 55, weighted use (input 1, output 5, cache write 1.25, cache read 0.1) about 46M to 103M. No line was set for this in advance. Ticket size and the mix of PC and cloud builds also changed and are not separated.
+- Burn: 7% first seen 05:46Z (6% last seen 05:36Z), 1% first seen 21:44Z (0% last seen 21:18Z). Six points in 7.9 to 8.5 h, 0.71 to 0.76%/h. 2.0 points ahead of an even pace to 90% (5.0% now); the line for CAP 3 is 5, checked from 09:00Z. Landing on 90% needs 0.52%/h, on 80% 0.46.
+- Slot goes to H14-asset-size-pins/1: predeclared, ready, and #3295's hold named only this verdict. Unheld 06:21Z. Tower places it in the queue.
+- David through Tower (f604ee86 seq 6): Keel balances token spend by the number of agents and does not pick work; Tower owns the queue. #3487 moves the worker numbers into pace.json. Do not add the `workers` block before it lands; its PR says what to write.
+- H15-agy-scan deferred: David set daytime AGY scans aside. Not in projections.
+- No brake: last merges #3486 (#3445) 05:29Z and #3485 (#3479) 06:02Z on main 46abe4a5. Its `ci` passed all but `ci fast`, still running, and the deploy is built. 3a365691 `ci`, perf trend and release gate succeeded. 0 `stuck`.
+- Last run's list: #3485 and #3486 merged; #3484 conflicted, was refreshed to aaeea866, `ci` green, now in re-review; #3418's hold reworded by Tower.
+- Four PRs open: #3484, #3489 (#3424), #3490 (#3454), #3491 (#3431); `ci` running on the last three.
+- Watch, `ci fast` time: the 4 finished successful jobs started 05:19 to 05:39Z on the runs I read took 16.6 to 20.0 min, median about 19, against 25. Median was 14.0 last run. No timeouts. If a normal PR times out, or the median stays over 20, it goes ahead of H14 unless H14 has merged.
+- Silence timer: `tick` had nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 5 cards, unchanged, limit 10: #3480, #3367, #3368, #3369, #2735 (holds #2466).
+- H8 watch and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 05:52Z, Lark 05:32Z, bug loop 06:14Z (#3493 to #3497 are new bugs in the queue). No flag.
+- Roundtable: board to 661, no request waits on Keel; one comment posted (op keel-h13-verdict-20261228T06). Inbox #1883: no comments since 2026-12-27T00:00Z.
+- Owed: `tools/autonomy/bug-consumer.md` CAP 6 and REVIEW_CAP 3, in the audit PR after 07:00Z.
+- Pace: unchanged, next refresh due by 2026-12-29T02:25Z. After #3487 lands the file must stay under 24 h old or dispatch falls back to its code numbers.
+2026-12-28T06:20Z | State | H14-asset-size-pins/1 pending (#3295, no PR), holds the slot | NEXT RUN: daily audit, summary PR with the bug-consumer.md fix, and daily report (first run after 07:00Z); #3295 started; `ci fast` on 46abe4a5 and its times against 25 min; #3484, #3489, #3490, #3491 merged; #3487's PR and its `workers` block; card count (limit 10); silence timer; even-pace check from 2026-12-28T09:00Z (CAP 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; refresh pace.json by 2026-12-29T02:25Z
