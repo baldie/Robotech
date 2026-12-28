@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
-import { hands, use } from '../players/stepWorld.checks';
+import { hands, use } from '../players/hands.checks';
 import { stepRun, tankNow, type Run } from '../run';
 import { chaseStart } from './invidWaves';
 import { atYard, YARD_PLAN } from './mesa';

@@ -2,7 +2,7 @@
 // on, so every spot counts and not only the first five. cells.test.ts has the sample.
 import { expect, it } from 'vitest';
 import { buildCityRules } from '../net/cityRules';
-import { code } from '../players/stepWorld.checks';
+import { code } from '../players/hands.checks';
 import { hiddenIn } from './cells.checks';
 import { dataOf, townOf } from './scout.checks';
 

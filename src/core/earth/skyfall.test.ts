@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createAlert } from '../guide/alert';
 import { placePilot } from '../onfoot/placePilot';
 import { stepRun, type Run } from '../run';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { ARRIVALS, inSky, shapesOf } from './arrivals';
 import { call } from './invidOrders';
 import { outwards } from './land';

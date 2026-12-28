@@ -4,7 +4,7 @@ import { DAMAGE } from '../combat/damage';
 import { clearLine } from '../guide/alert';
 import type { Vec3 } from '../math';
 import { stepEvents } from '../players/events';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';

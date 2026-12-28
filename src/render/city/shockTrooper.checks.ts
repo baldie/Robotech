@@ -67,10 +67,12 @@ export function wrongs(t: Trooper, act: TrooperAct, moments: number): string[] {
 	for (let n = 0; n <= moments; n++) {
 		const k = n / moments;
 		t.hold(act, k);
+		const parts = t.parts();
 		const say = (what: string) => out.push(`${act} ${k.toFixed(3)}: ${what}`);
-		for (const pair of clashes(t.model.meshes, meetings, trooperPiece)) say(`${pair} through`);
-		for (const pair of gaps(t.model.meshes, meetings, trooperPiece)) say(`${pair} apart`);
-		for (const [name, { box }] of t.parts())
+		for (const pair of clashes(t.model.meshes, meetings, trooperPiece, parts))
+			say(`${pair} through`);
+		for (const pair of gaps(t.model.meshes, meetings, trooperPiece, parts)) say(`${pair} apart`);
+		for (const [name, { box }] of parts)
 			if (box[1] < -SUNK) say(`${name} ${(-box[1]).toFixed(3)} m under`);
 	}
 	return out;

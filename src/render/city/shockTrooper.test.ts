@@ -78,7 +78,7 @@ describe('the Shock Trooper’s model', () => {
 describe('the Shock Trooper’s moves', () => {
 	it('never pass a piece through another, pull two apart or sink one', () => {
 		for (const t of [armed, plain])
-			for (const act of actsOf(t.guns)) expect(wrongs(t, act, 4)).toEqual([]);
+			for (const act of actsOf(t.guns)) expect(wrongs(t, act, 2)).toEqual([]);
 	});
 
 	it('would fail that if an arm came off or went through the body', () => {

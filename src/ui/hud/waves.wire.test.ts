@@ -12,7 +12,7 @@ import { invidCount } from '../../core/earth/waveCounts';
 import { cityRulesData } from '../../core/net';
 import { buildCityRules } from '../../core/net/cityRules';
 import { startRun } from '../../core/net/start';
-import { code, hands } from '../../core/players/stepWorld.checks';
+import { code, hands } from '../../core/players/hands.checks';
 import { wireWaves } from './waves.wire';
 
 /** As much of an element as the waves' HUD uses. */

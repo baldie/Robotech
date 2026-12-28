@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { applyAct } from '../net/acts';
 import * as onFoot from '../onfoot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import type { Run, RunStep } from '../run';
 import { INVID_WAVES } from './invidWaves';
 import { boulders, boulderUp, FALL_MS, fromMesa, inMesa, MESA_AT, TUNNEL, tunnelAt } from './mesa';

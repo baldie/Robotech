@@ -7,7 +7,7 @@ import { createInteriors, type XZ } from '../city/interior';
 import { glazingOf, intoWindow } from '../city/windowSight';
 import { STAND_STILL } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunRules } from '../run';
 import { away, begin, play, rules, rulesFor, sim, world } from './flowers.checks';
 import { homeOpening } from './homeInterior';

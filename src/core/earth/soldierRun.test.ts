@@ -5,7 +5,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { BLASTER } from '../onfoot/blaster';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, type Run, type RunRules, type RunStep } from '../run';
 import type { Vec3 } from '../math';
 import { scoutAt, scoutUp, type Scout } from './scout';

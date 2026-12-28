@@ -5,7 +5,7 @@ import { rubbleShape, RUIN, RUIN_STAGES, Ruins } from '../city/ruin';
 import { dataOf, townOf } from '../earth/scout.checks';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunStep } from '../run';
 import { CAR_FIRE } from '../smoke/carFire';
 import {

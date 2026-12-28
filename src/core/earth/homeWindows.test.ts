@@ -8,7 +8,7 @@ import * as onFoot from '../onfoot';
 import { traceBeam } from '../onfoot/blaster';
 import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput } from '../run';
 import { DECOY } from './decoy';
 import { homeWindows, type HomePane } from './homeInterior';

@@ -9,7 +9,7 @@ import { STAND_STILL } from '../onfoot/pilot';
 import { SHOULDER } from '../onfoot/camera';
 import { PILOT } from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { hands, use } from '../players/stepWorld.checks';
+import { hands, use } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { away, begin, play, rules, rulesFor, sim } from './flowers.checks';
 import { HOME_PLANS, HOME_SCALE, kindOf, type HomeKind } from './homePlans';

@@ -1,20 +1,15 @@
 // What stepWorld.test.ts and stepWorld.sweep.test.ts share (#2713).
 import { mapFoes } from '../body/foes';
 import { citySim } from '../city/simCity';
-import { stepGuardian } from '../guardian/guardian';
-import { gunAim } from '../guardian/view';
 import { buildCityRules } from '../net/cityRules';
-import { cityRulesData, type GuardianCode } from '../net';
 import type { Lead } from '../guide/lead';
 import { startRun, type StartStage } from '../net/start';
-import * as onFoot from '../onfoot';
 import { type Run, type RunInput, type RunRules } from '../run';
 import { type ToldEvent, type WorldEvent } from './events';
+import { code, dataOf } from './hands.checks';
 import { createWorld, joinWorld, machineOf, stepWorld, type World, type WorldStep } from './world';
 
-export const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-export const dataOf = (arrival: boolean, search = '') =>
-	cityRulesData(`?cityseed=5${search}`, { seed: 5, lowPower: false, arrival });
+export { code, dataOf, driving, hands, use, walking } from './hands.checks';
 /** The one city every set of rules here stands in: neither switch lays it out differently (#2713). */
 export const sim = citySim('?cityseed=5', 5, { lowPower: false, graze: dataOf(true).graze });
 export const city = (arrival: boolean, search = '') =>
@@ -28,19 +23,6 @@ export const calm = city(false);
 export const deathless = city(true, '&death=off');
 export const start = (r: RunRules, ...stages: StartStage[]): Run =>
 	startRun(r, { from: 'chase', speed: 150, stages });
-
-/** Hands off everything but what `over` says. */
-export const hands = (over: Partial<RunInput> = {}): RunInput => ({
-	launch: () => false,
-	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
-	exit: () => false,
-	foot: () => onFoot.STAND_STILL,
-	...over
-});
-export const walking = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
-/** Foot down, whatever they drive (#3294). */
-export const driving = hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: true }) });
-export const use = hands({ exit: () => true });
 
 export type Inputs = Record<string, RunInput>;
 

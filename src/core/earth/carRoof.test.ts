@@ -6,7 +6,7 @@ import { inArmour } from '../drive/armour';
 import { pushClear } from '../onfoot/pilot';
 import { stepRun, type Run, type RunStep } from '../run';
 import { STAND_STILL } from '../onfoot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { armoured, CHANGE, go, play, rulesOf, STILL } from './armourJump.checks';
 
 const rules = rulesOf(5);
