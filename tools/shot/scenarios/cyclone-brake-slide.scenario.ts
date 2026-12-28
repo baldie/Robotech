@@ -35,7 +35,7 @@ const sand = (about: string, frame: number, camera: string | null, more = '&brak
 export default {
 	'cyclone-brake-slide': ride(
 		'The Cyclone side on to the way it is going, on the road (#3587)',
-		92
+		76
 	),
 	'cyclone-brake-slide-marks': ride(
 		'Slid right round and stopped: the marks of both tyres on the road (#3587)',
