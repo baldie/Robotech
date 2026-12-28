@@ -2,18 +2,18 @@ import { EARTH, type Scenario } from './common.ts';
 
 export const order = 1589;
 
-/** The brake slide (#3587): flat out from frame 5, then brake and right together from frame 66. */
+/** The brake slide (#3587): flat out from frame 5, then brake and right together from frame 50. The eye stands to the street, not the bike. */
 const ride = (
 	about: string,
 	frame: number,
-	camera: string | null = 'pilot,6,~100,-14',
+	camera: string | null = 'pilot,6,190,-14',
 	more = '&brakeslide=on'
 ): Scenario => ({
 	about,
 	query: `${EARTH}&scout=off&shotdrive=whole${more}`,
 	steps: [
 		{ frame: 5, down: ['ShiftLeft'] },
-		{ frame: 66, up: ['ShiftLeft'], down: ['KeyS', 'KeyD'] }
+		{ frame: 50, up: ['ShiftLeft'], down: ['KeyS', 'KeyD'] }
 	],
 	frame,
 	...(camera ? { camera } : { hud: true })
@@ -39,7 +39,7 @@ export default {
 	),
 	'cyclone-brake-slide-marks': ride(
 		'Slid right round and stopped: the marks of both tyres on the road (#3587)',
-		140,
+		120,
 		'pilot,14,~150,-28'
 	),
 	'cyclone-brake-slide-sand': sand(
@@ -54,8 +54,8 @@ export default {
 	),
 	'cyclone-brake-slide-off': ride(
 		'The same hands with the slide toggled off: it brakes and curves (#3587)',
-		92,
-		'pilot,6,~100,-14',
+		76,
+		'pilot,6,190,-14',
 		''
 	)
 } satisfies Record<string, Scenario>;
