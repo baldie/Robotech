@@ -4,12 +4,12 @@ export const order = 1547;
 
 export default {
 	'earth-storm-town': {
-		about: 'The sandstorm along the horizon, down the main street from where a run starts (#2899)',
+		about: 'The clear horizon down the main street from where a run starts (#3445)',
 		query: EARTH,
 		frame: 30
 	},
 	'earth-storm-open': {
-		about: 'The sandstorm from the open sand past the ruins, with room to fight before it (#2899)',
+		about: 'The open sand past the ruins, on to a clear horizon (#3445)',
 		query: `${EARTH}&shotpilot=380:1.4:300:52`,
 		frame: 30
 	},
@@ -29,7 +29,7 @@ export default {
 		frame: 30
 	},
 	'earth-storm-phone': {
-		about: 'The sandstorm on a phone held sideways, with its fewer banks (#2899)',
+		about: 'Where the dust begins on a phone held sideways, looking in (#2899)',
 		query: `${EARTH}&shotpilot=470:0:512:37`,
 		frame: 30,
 		device: 'phone-landscape'

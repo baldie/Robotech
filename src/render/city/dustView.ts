@@ -11,6 +11,7 @@ import { seeded } from '../../core/breach/random';
 import { claimFx } from '../../core/city/fxBudget';
 import type { CityLayout } from '../../core/city/layout';
 import { CYCLONE_SIZE, inArmour, standsArmoured, type Drive } from '../../core/drive';
+import { atYard } from '../../core/earth/passage';
 import { SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
 import {
@@ -21,6 +22,7 @@ import {
 } from '../../core/smoke/dustTrails';
 import { noShadow } from '../shadowPolicy';
 import { stormAir } from '../sky/stormAir';
+import { stormShows } from '../sky/stormEdge';
 import { createSmokeView, type SmokeLook } from '../smokeView';
 import type { CityLook } from './looks';
 
@@ -137,7 +139,14 @@ export function createDustView(
 			const [near, far, most] = air.range;
 			range.set(near, far, most * (HAZED + (1 - HAZED) * air.dust));
 			view.material.setVector3('hazeRange', range);
-			view.frame(trails.system, now, budget, (p) => dustClear(p, eye, foes));
+			// A wave's own is lost out there as the wave is (#3445): it never stands up out of a clear horizon.
+			const yard = atYard(eye.x, eye.z);
+			view.frame(
+				trails.system,
+				now,
+				budget,
+				(p) => dustClear(p, eye, foes) * (yard ? 1 : stormShows(p, eye))
+			);
 		},
 		paved: (at) => onStreet(layout, at),
 		reset() {

@@ -2,9 +2,12 @@
  * The sandstorm at the edge of the Earth town's world, drawn (#2899; what it
  * does is core/earth/storm's):
  *
- * - **The wall**: one tall ring of dust along the whole horizon, there from the
- *   first frame. It stands behind everything, further out than anyone gets, in
- *   the flat tones of the sky's clouds, its banks drifting.
+ * - **From town, nothing** (#3445; David, 2026-12-27: "Yes, replace the wall"):
+ *   the sand runs into the horizon (./stormEdge). For an eye near the edge the
+ *   dust climbs the sky ahead of it, told to the shaders here.
+ * - **The yard's** (#2905), beyond the mesa, where the ground ends close by: one
+ *   ring of dust round it, behind everything, in the flat tones of the sky's
+ *   clouds, its banks drifting. Drawn only for an eye that is there.
  * - **The air** (./stormAir): from its edge in, everything the town hazes is
  *   hazed closer and closer, in the dust's colour. No layers of anything: it is
  *   the haze the town's shaders work out already, with other numbers, so it
@@ -25,12 +28,13 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { RINGS } from '../../core/earth/land';
 import { atYard, YARD, YARD_MIDDLE } from '../../core/earth/passage';
-import { pickStorm, STORM, stormDepth, stormWind } from '../../core/earth/storm';
+import { pickStorm, STORM, stormDepth, stormWind, weather } from '../../core/earth/storm';
 import { cityLookOf } from '../city/haze';
-import { hazePluginOf } from '../city/hazePlugin';
+import { hazePluginOf, type HazeAir } from '../city/hazePlugin';
 import { BACKDROP_GROUP, CAR_GROUP, DAY_SKY } from '../groups';
 import { noShadow } from '../shadowPolicy';
-import { DUST, STORM_TALL, stormAir, type V3 } from './stormAir';
+import { STORM_TALL, stormAir } from './stormAir';
+import { DUST, risen, type V3, type V4 } from './stormEdge';
 
 const v3 = (c: V3) => `vec3(${c.map((n) => n.toFixed(3)).join(', ')})`;
 
@@ -155,6 +159,7 @@ void main() {
 }`;
 
 export interface StormView {
+	/** The yard's ring of it. */
 	readonly wall: Mesh | null;
 	readonly veil: Mesh | null;
 	/** Whether the eye is in the thick of it, and how hard the wind blows there, 0-1. */
@@ -164,7 +169,7 @@ export interface StormView {
 	frame(eye: { readonly x: number; readonly z: number }, dtMs: number): void;
 }
 
-/** The ring it stands on: round the town's spine, as the land's rings are (core/earth/land `outwards`). */
+/** The ring it stands on, made as the land's rings are (core/earth/land `outwards`): the yard's is this made smaller. */
 function ring(arcs: number): { x: number; z: number }[] {
 	const out: { x: number; z: number }[] = [];
 	for (const side of [1, -1])
@@ -233,7 +238,12 @@ export function createStormView(scene: Scene, lowPower: boolean, search = ''): S
 	wall.alwaysSelectAsActiveMesh = true;
 	wall.renderingGroupId = BACKDROP_GROUP;
 	wall.isPickable = false;
+	// Round the yard's middle, and low: it stands near.
+	const small = YARD.storm / STORM.wall;
+	wall.scaling.set(small, 0.42, small);
+	wall.position.set(YARD_MIDDLE.x, 0, YARD_MIDDLE.z);
 	wall.freezeWorldMatrix();
+	wall.setEnabled(false);
 	noShadow([wall], 'sky');
 
 	const veilMat = new ShaderMaterial(
@@ -264,36 +274,25 @@ export function createStormView(scene: Scene, lowPower: boolean, search = ''): S
 	noShadow([veil], 'vfx');
 	veil.setEnabled(false);
 
-	/** Stood round the yard beyond the mesa (#2905) for an eye that is there: the same ring, smaller and nearer. */
-	let round: 'town' | 'yard' = 'town';
-	const stand = (where: typeof round) => {
-		if (where === round) return;
-		round = where;
-		const k = where === 'yard' ? YARD.storm / STORM.wall : 1;
-		wall.unfreezeWorldMatrix();
-		wall.scaling.set(k, where === 'yard' ? 0.42 : 1, k);
-		wall.position.set(
-			where === 'yard' ? YARD_MIDDLE.x : 0,
-			0,
-			where === 'yard' ? YARD_MIDDLE.z : 0
-		);
-		wall.freezeWorldMatrix();
-	};
-
 	const haze = new Vector3(...look.haze);
 	const range = new Vector3(...look.hazeRange);
 	const sky = new Vector4(...DUST.thick, 0);
 	const at = new Vector3();
+	/** `stormRise` (./stormEdge). */
+	const rise = new Vector4(0, 0, 0, 0);
 	let inside = false;
+	/** Whether the last frame's air was anything but the town's own. */
+	let other = false;
 	let seconds = 0;
 
 	/** Gives the air as it is to everything that hazes, what was made since the last frame too. */
-	function breathe(air: { haze: V3; hazeRange: V3 }) {
+	function breathe(air: HazeAir) {
 		for (const m of scene.materials) {
 			if (m instanceof ShaderMaterial) {
 				const { uniforms } = m.options;
 				if (uniforms.includes('hazeRange')) m.setVector3('hazeRange', range);
 				if (uniforms.includes('haze')) m.setVector3('haze', haze);
+				if (uniforms.includes('stormRise')) m.setVector4('stormRise', rise);
 			} else {
 				const plugin = hazePluginOf(m);
 				if (plugin) plugin.look = air;
@@ -316,21 +315,27 @@ export function createStormView(scene: Scene, lowPower: boolean, search = ''): S
 			seconds += Math.min(dtMs, 250) / 1000;
 			wallMat.setFloat('clock', seconds);
 			const camera = scene.activeCamera;
-			stand(atYard(eye.x, eye.z) ? 'yard' : 'town');
+			const yard = atYard(eye.x, eye.z);
+			wall.setEnabled(yard);
 			at.set(eye.x, camera ? camera.globalPosition.y : 0, eye.z);
 			wallMat.setVector3('eye', at);
 			const now = stormAir(eye.x, eye.z, look.hazeRange);
 			thick = stormDepth(eye.x, eye.z) > 0.5;
 			wind = stormWind(eye.x, eye.z);
-			const was = inside;
+			const was = other;
 			inside = now.dust > 0;
+			const up = yard ? 0 : risen(weather(eye.x, eye.z));
+			other = inside || yard || up > 0;
 			// Out in the clear, and the last frame too: nothing to change.
-			if (!inside && !was) return;
+			if (!other && !was) return;
+			const off = Math.hypot(eye.x, eye.z) || 1;
+			const rises: V4 = [eye.x / off, eye.z / off, up, yard ? 1 : 0];
+			rise.set(...rises);
 			const colour = look.haze.map((h, i) => h + (DUST.thick[i]! - h) * now.dust);
 			const tint: V3 = [colour[0]!, colour[1]!, colour[2]!];
 			haze.set(...tint);
 			range.set(...now.range);
-			breathe(inside ? { haze: tint, hazeRange: now.range } : look);
+			breathe(other ? { haze: tint, hazeRange: now.range, rise: rises } : look);
 			wallMat.setFloat('dust', now.dust);
 			sky.w = now.dust;
 			skyMat()?.setVector4('storm', sky);
