@@ -1,5 +1,6 @@
 // The swarm experiment in a run (#3507): the shipped Scouts untouched, A and B what they say, and nobody told what it cannot see.
 import { describe, expect, it } from 'vitest';
+import { TIERS } from '../combat/damage';
 import { clearLine } from '../guide/alert';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -7,13 +8,15 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/stepWorld.checks';
-import { stepRun, type Run, type RunRules, type RunStep } from '../run';
+import { applyHit, stepRun, type Run, type RunRules, type RunStep } from '../run';
 import { FEEL, type Pulse } from './feel';
 import { REFERENCE, TERMS } from './instincts';
+import { ORDERS, RANK } from './invidOrders';
+import { royalAt } from './royal';
 import { SCOUT, scoutAt, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { soldierAt } from './soldier';
-import { SWARM_CODE, withSwarm, type Swarm, type SwarmPlan } from './swarm';
+import { SWARM_CODE, withSwarm, type OrderEvent, type Swarm, type SwarmPlan } from './swarm';
 
 const MORE = '&saddlegun=off&death=off&bigger=waves';
 const { sim, world } = townOf(5, '&saddlegun=off');
@@ -275,8 +278,91 @@ describe('the rest of them', () => {
 		const quiet = play(calls(), minded({ mind: 'B' }), 240);
 		const loud = play(calls(), B, 240);
 		expect(quiet.every((s) => !('minds' in s))).toBe(true);
+		expect(quiet.every((s) => !('orders' in s))).toBe(true);
 		expect(loud.at(-1)!.run).toEqual(quiet.at(-1)!.run);
 		expect(loud[0]!.minds!.map((m) => m.id)).toEqual([1, 2]);
+	});
+
+	it('logs both issued and received order events without changing the run, and suppresses delivery before mutating Scout memory when muted (#3509)', () => {
+		const base = calls();
+		const livePlain = play(base, minded({ mind: 'B' }), 180);
+		const liveLogged = play(base, minded({ mind: 'B', orderLog: true }), 180);
+		const mutedLogged = play(base, minded({ mind: 'B', orders: 'muted', orderLog: true }), 180);
+
+		// Logging changes nothing in the simulation.
+		expect(liveLogged.at(-1)!.run).toEqual(livePlain.at(-1)!.run);
+
+		const events = (steps: readonly RunStep[]): OrderEvent[] =>
+			steps.flatMap((s) => (s.orders ? [...s.orders] : []));
+		const liveEv = events(liveLogged);
+		const mutedEv = events(mutedLogged);
+
+		expect(liveEv.some((e) => e.kind === 'call' && !e.muted && e.received.length === 2)).toBe(true);
+		expect(
+			liveEv.some(
+				(e) =>
+					e.kind === 'give' &&
+					!e.muted &&
+					e.received.length === 2 &&
+					e.received.every((r) => r.phase === 'go' && r.via)
+			)
+		).toBe(true);
+
+		// Muted still logs issued call and give, with zero deliveries and untouched Scout memory.
+		expect(mutedEv.some((e) => e.kind === 'call' && e.muted && e.received.length === 0)).toBe(true);
+		expect(mutedEv.some((e) => e.kind === 'give' && e.muted && e.received.length === 0)).toBe(true);
+		for (const step of mutedLogged)
+			for (const s of step.run.scouts!) if (!s.kind) expect(s.told).toBeUndefined();
+	});
+
+	it('logs cutStrings on leader death and preserves higher-rank precedence (#3509, #3432)', () => {
+		const rules = minded({ mind: 'B', orderLog: true });
+		// Kill the Soldier after it issues a call, verifying cut event and no stale authority.
+		const before = play(calls(), rules, 50);
+		const killed = applyHit(
+			before.at(-1)!.run,
+			{ victim: { kind: 'scout', id: 3 }, damage: TIERS.grunt },
+			rules
+		).run;
+		const after = play(killed, rules, Math.ceil((ORDERS.lostMs + 400) / STEP_MS));
+		const cut = after
+			.flatMap((s) => s.orders ?? [])
+			.find((e) => e.kind === 'cut' && e.by === 3 && !e.muted);
+		expect(cut).toBeDefined();
+		expect(cut!.received.map((r) => r.id).sort()).toEqual([1, 2]);
+		expect(
+			after
+				.at(-1)!
+				.run.scouts!.slice(0, 2)
+				.every((s) => !s.told)
+		).toBe(true);
+
+		// Royal Command Battloid (rank 2) + Soldier (rank 1) + Scouts (rank 0): rank 2 wins.
+		const royalRun = with_(
+			[
+				scoutAt(world, { x: -30, z: -3 }, -EAST, 1),
+				scoutAt(world, { x: -34, z: 3 }, -EAST, 2),
+				soldierAt(world, { x: -48, z: 0 }, EAST, 3),
+				royalAt(world, { x: -56, z: 0 }, EAST, 4)
+			],
+			at(0, 0)
+		);
+		const steps = play(royalRun, rules, 240);
+		const all = steps.flatMap((s) => s.orders ?? []);
+		const royal = all.filter((e) => e.rank === RANK.royalCommand);
+		const soldier = all.filter((e) => e.rank === RANK.soldier);
+		expect(royal.some((e) => e.received.some((r) => r.role === 'soldier'))).toBe(true);
+		expect(royal.some((e) => e.received.some((r) => r.role === 'scout'))).toBe(true);
+		const firstRoyal = steps.findIndex((s) =>
+			(s.orders ?? []).some((e) => e.rank === RANK.royalCommand && e.received.length > 0)
+		);
+		expect(firstRoyal).toBeGreaterThanOrEqual(0);
+		const soldierAfter = steps
+			.slice(firstRoyal)
+			.flatMap((s) => s.orders ?? [])
+			.filter((e) => e.rank === RANK.soldier);
+		expect(soldierAfter.some((e) => e.received.some((r) => r.role === 'scout'))).toBe(false);
+		expect(soldier.every((e) => e.by === 3)).toBe(true);
 	});
 });
 

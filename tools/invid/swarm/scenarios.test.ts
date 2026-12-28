@@ -126,10 +126,11 @@ describe('a site', () => {
 	});
 });
 
-describe('an arm (#3507)', () => {
+describe('an arm (#3507, #3509)', () => {
+	const c = caseOf('pursuit', 3);
+	const led: Case = { ...c, total: 3, leaders: 1 };
+
 	it('plays the case the shipped Scouts do, the Soldier muted, and is clean', () => {
-		const c = caseOf('pursuit', 3);
-		const led: Case = { ...c, total: 3, leaders: 1 };
 		const [was, a, b] = (['shipped', 'A', 'B'] as const).map((arm) => play(led, 'main', g, arm));
 		for (const p of [was!, a!, b!]) expect([p.row.outcome, p.row.faults]).toEqual(['played', []]);
 		expect(b!.encounter!.inputs).toBe(was!.encounter!.inputs);
@@ -140,6 +141,18 @@ describe('an arm (#3507)', () => {
 		expect(stage(led, 'main', siteOf('pursuit'), g.seed, 'B')).toMatchObject({
 			...{ mind: 'B', orders: 'muted' }
 		});
+		expect(b!.row.agents!.orders.received).toBe(0);
+	});
+
+	it('plays arm C live with B’s weights and spawn, and is clean', () => {
+		const [b, armC] = (['B', 'C'] as const).map((arm) => play(led, 'main', g, arm));
+		for (const p of [b!, armC!]) expect([p.row.outcome, p.row.faults]).toEqual(['played', []]);
+		expect(armC!.encounter!.inputs).toBe(b!.encounter!.inputs);
+		expect(armC!.encounter!.shared).toBe(b!.encounter!.shared);
+		expect(armC!.encounter!.weights).toBe(b!.encounter!.weights);
+		expect(armC!.row.replay).toContain('--arm C');
+		expect(stage(led, 'main', siteOf('pursuit'), g.seed, 'C')).toMatchObject({ mind: 'B' });
+		expect(stage(led, 'main', siteOf('pursuit'), g.seed, 'C').orders).toBeUndefined();
 	});
 });
 
@@ -211,7 +224,9 @@ describe('the command', () => {
 			['--arm']
 		])
 			expect(() => planOf(args), args.join(' ')).toThrow();
-		expect(() => play(caseOf('decoy'), 'main', g, 'C')).toThrow('#3507');
+		expect(planOf(['--arm', 'C', '--leaders', '1', '--sizes', '5', '--kinds', 'pursuit']).arm).toBe(
+			'C'
+		);
 	});
 
 	it('sets a decoy and a pulse beside their controls, and the rest beside themselves', () => {
