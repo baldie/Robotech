@@ -20,8 +20,7 @@
  * is in the air has the right answer already. Whoever it is, `comesDown` steps it
  * till it is on its feet; from there its own mind has it.
  *
- * The Enforcer does not fight yet (#3414): its row there is for its own ticket to use. A
- * Royal Command Battloid (#3432, ./royal) never lands with them, so nothing here steps it.
+ * A Royal Command Battloid (#3432, ./royal) never lands with them, so nothing here steps it.
  *
  * Engine-free, nothing random, on the fixed tick. Taste call (taste:pacing): what
  * each does is Scout's pick and every number a guess, not yet seen by David.
@@ -177,8 +176,9 @@ export function comesDown(
 	const world = rules.scouts!.world;
 	const fallen = rules.ruins?.fallen;
 	const flight = skyOn(was);
-	// A Soldier has no flying of its own: shot down, it falls as any other does.
-	const wreck = !scoutUp(was) && (!!flight || (!!was.kind && was.drop !== undefined));
+	// A Shock Trooper has no falling of its own: shot down, it falls as a Scout does.
+	const wreck =
+		!scoutUp(was) && (!!flight || (was.kind === 'shockTrooper' && was.drop !== undefined));
 	if (wreck) return stepScout(was, null, world, STEP_MS, fallen);
 	if (!flight) return null;
 	const kind = was.kind ?? 'scout';

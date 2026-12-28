@@ -1,0 +1,200 @@
+[
+	{
+		"id": "two-doors-stuck",
+		"scenario": "found",
+		"town": 445544228,
+		"words": "",
+		"rng": 2,
+		"mind": "shipped",
+		"death": false,
+		"scouts": 7,
+		"soldiers": 1,
+		"horizon": 5400,
+		"player": {
+			"x": -85,
+			"z": 0,
+			"yaw": -1.57
+		},
+		"invid": [
+			{
+				"role": "scout",
+				"x": -120,
+				"z": 0,
+				"heading": 1.57
+			},
+			{
+				"role": "scout",
+				"x": -120,
+				"z": 5,
+				"heading": 1.71
+			},
+			{
+				"role": "scout",
+				"x": -50,
+				"z": 25,
+				"heading": -2.19
+			},
+			{
+				"role": "scout",
+				"x": -105,
+				"z": 40,
+				"heading": 2.68
+			},
+			{
+				"role": "scout",
+				"x": -45,
+				"z": 30,
+				"heading": -2.21
+			},
+			{
+				"role": "scout",
+				"x": -135,
+				"z": 5,
+				"heading": 1.67
+			},
+			{
+				"role": "scout",
+				"x": -115,
+				"z": 55,
+				"heading": 2.64
+			},
+			{
+				"role": "soldier",
+				"x": -135,
+				"z": 40,
+				"heading": 2.25
+			}
+		],
+		"script": [
+			{
+				"from": 0,
+				"ticks": 700,
+				"foot": {
+					"right": 1
+				}
+			},
+			{
+				"from": 700,
+				"ticks": 500,
+				"foot": {
+					"forward": 1
+				}
+			},
+			{
+				"from": 1200,
+				"ticks": 900,
+				"foot": {
+					"right": -1
+				}
+			}
+		]
+	},
+	{
+		"id": "two-doors-shuttle",
+		"scenario": "found",
+		"town": 445544228,
+		"words": "",
+		"rng": 2,
+		"mind": "shipped",
+		"death": false,
+		"scouts": 10,
+		"soldiers": 1,
+		"horizon": 5400,
+		"player": {
+			"x": -85,
+			"z": 0,
+			"yaw": -1.57
+		},
+		"invid": [
+			{
+				"role": "scout",
+				"x": -120,
+				"z": -15,
+				"heading": 1.17
+			},
+			{
+				"role": "scout",
+				"x": -115,
+				"z": 30,
+				"heading": 2.36
+			},
+			{
+				"role": "scout",
+				"x": -125,
+				"z": -15,
+				"heading": 1.21
+			},
+			{
+				"role": "scout",
+				"x": -50,
+				"z": 25,
+				"heading": -2.19
+			},
+			{
+				"role": "scout",
+				"x": -105,
+				"z": 40,
+				"heading": 2.68
+			},
+			{
+				"role": "scout",
+				"x": -45,
+				"z": 30,
+				"heading": -2.21
+			},
+			{
+				"role": "scout",
+				"x": -135,
+				"z": 5,
+				"heading": 1.67
+			},
+			{
+				"role": "scout",
+				"x": -135,
+				"z": -20,
+				"heading": 1.19
+			},
+			{
+				"role": "scout",
+				"x": -130,
+				"z": 35,
+				"heading": 2.23
+			},
+			{
+				"role": "scout",
+				"x": -115,
+				"z": 55,
+				"heading": 2.64
+			},
+			{
+				"role": "soldier",
+				"x": -135,
+				"z": 40,
+				"heading": 2.25
+			}
+		],
+		"script": [
+			{
+				"from": 0,
+				"ticks": 700,
+				"foot": {
+					"right": 1
+				}
+			},
+			{
+				"from": 700,
+				"ticks": 500,
+				"foot": {
+					"forward": 1
+				}
+			},
+			{
+				"from": 1200,
+				"ticks": 900,
+				"foot": {
+					"right": -1
+				}
+			}
+		]
+	}
+]

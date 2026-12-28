@@ -13,8 +13,7 @@
  * (onfoot/footShake), and goes into the one shake the view has. That keeps the
  * strongest and never adds, and is quartered under reduced motion.
  *
- * The Enforcer does not fight yet (#3414): when it does, its step hands over a
- * `step` for each foot, a `land`, and a `beam` on every tick its beam is on a
+ * The Enforcer's step (#3426, ./enforcerStep) hands over a `step` for each foot, a `land`, and a `beam` on every tick its beam is on a
  * spot, which keeps the view rumbling for just as long.
  *
  * Engine-free. Taste call (pacing): every number is a guess, not yet seen by

@@ -83,6 +83,8 @@ import {
 	type Spot,
 	type Standing
 } from './openGround';
+import type { EnforcerMind } from './enforcer';
+import { enforcerShapes } from './enforcerBody';
 import type { RoyalMind } from './royal';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
@@ -102,7 +104,7 @@ export const SCOUT = {
 	/** ...and on its rounds out on the bare sand, where there is nowhere to look (#2906): the one place it is quicker than that. */
 	sand: 13,
 	/** Two of them keep their middles this far apart (m), giving way no faster than this (m/s). */
-	apart: { least: 3.6, give: 5 },
+	apart: { least: 3.6, giant: 6.5, give: 5 },
 	/** m/s² getting up to speed and pulling up. */
 	accel: 16,
 	brake: 30,
@@ -277,11 +279,13 @@ export interface Scout {
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
-	readonly kind?: 'soldier' | 'shockTrooper' | 'royalCommand';
+	readonly kind?: 'soldier' | 'shockTrooper' | 'enforcer' | 'royalCommand';
 	/** A Soldier's own: its arm, its laser. */
 	readonly soldier?: SoldierMind;
 	/** A Shock Trooper's own (#3425): how deep it is, its ridge, its guns. */
 	readonly trooper?: TrooperMind;
+	/** An Enforcer's own (#3426): its guns, its beam, its feet. */
+	readonly enforcer?: EnforcerMind;
 	/** A Royal Command Battloid's own (#3432, ./royal): how it flies, what it means to do. */
 	readonly royal?: RoyalMind;
 	/** What it has been told, and by whom (#3424, ./invidOrders). */
@@ -434,6 +438,7 @@ const indoors = (s: Scout) => !!s.soldier?.search && s.soldier.search.phase !== 
 
 /** The one box round its body, where it is: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
+	if (s.enforcer) return enforcerShapes(s)[0]!;
 	if (s.kind === 'shockTrooper') {
 		// What of it is out of the ground (#3425).
 		const { x, z } = TROOPER_SIZE;
@@ -460,6 +465,7 @@ export function scoutBody(s: Scout): Box {
 /** All a weapon can hit of it: its body, and in the air its legs out behind (#3301). */
 export function scoutShapes(s: Scout): Box[] {
 	if (buried(s)) return [];
+	if (s.enforcer) return enforcerShapes(s);
 	const k = s.flight?.legs ?? 0;
 	const body = scoutBody(s);
 	const { wide, thick, y, to } = FLOWN.legs;
@@ -484,7 +490,8 @@ export function scoutBodiesNear(
 	z: number,
 	reach: number
 ): Box[] {
-	const near = (s: Scout) => scoutUp(s) && apart(s.position, { x, z }) < SCOUT.size.x + reach;
+	const near = (s: Scout) =>
+		scoutUp(s) && apart(s.position, { x, z }) < (s.enforcer ? 6 : SCOUT.size.x) + reach;
 	return (scouts ?? []).filter(near).flatMap(scoutShapes);
 }
 
@@ -1285,8 +1292,12 @@ function wayLeft(s: Scout): number {
  * by id) keeps its line and the other yields, forming a strict total order.
  */
 function apartSplit(a: Scout, b: Scout): readonly [number, number] {
-	// A Soldier (#3424), Shock Trooper (#3425) or Royal Command Battloid (#3432) is never shoved along: whoever is by it gives way.
-	if (a.kind || b.kind) return [a.kind ? 0 : 1, b.kind ? 0 : 1];
+	// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426), nor is a Royal Command Battloid (#3432) at all: whoever is by it gives way.
+	if (a.kind || b.kind) {
+		const yields = (s: Scout, o: Scout) =>
+			s.enforcer || s.royal ? 0 : o.enforcer ? 1 : s.kind ? 0 : 1;
+		return [yields(a, b), yields(b, a)];
+	}
 	// Stationary or airborne bodies share the shove symmetrically.
 	if (a.speed <= 0.1 || b.speed <= 0.1 || !a.mind.way.length || !b.mind.way.length)
 		return [0.5, 0.5];
@@ -1306,7 +1317,7 @@ export function scoutsApart(
 	dtMs: number,
 	fallen?: (building: number) => boolean
 ): readonly Scout[] {
-	const { least, give } = SCOUT.apart;
+	const { least: one, giant, give } = SCOUT.apart;
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
@@ -1314,6 +1325,8 @@ export function scoutsApart(
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
+			// Out from under an Enforcer's feet (#3426).
+			const least = a.enforcer || b.enforcer ? giant : one;
 			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
 				continue;
 			// One clear over the other (#3301).
