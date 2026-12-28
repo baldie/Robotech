@@ -28,7 +28,7 @@ import { SOLDIER_CODE } from '../earth/soldierStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { pickSkid, SKID } from '../drive/skid';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
-import { homeGaps } from '../earth/homeInterior';
+import { homeDoorGaps, homeGaps } from '../earth/homeInterior';
 import { isHomeId } from '../earth/homePrefabs';
 import { houseIndoors, type Indoors } from '../earth/indoors';
 import { peekInsides, pickSearchEye, type PeekInsides } from '../earth/peek';
@@ -458,21 +458,23 @@ const paned = new WeakMap<CitySim, PaneIndex>();
 
 /**
  * Every window of `sim`'s houses (#2896): what the hand blaster breaks and the pilot climbs through.
- * The homes' too (#3493), which no facade has: their broken ones, open already. Made once.
+ * The homes' too (#3493), which no facade has: their broken ones, open already, and their
+ * doorways, for what is fired in from the street (#3498). Made once.
  */
 function housePanes(sim: CitySim): PaneIndex {
 	let index = paned.get(sim);
 	if (!index) {
 		const panes = sim.roam.panes ?? new Panes(sim.layout);
-		paned.set(
-			sim,
-			(index = paneIndex([
-				...sim.layout.buildings.flatMap((_, id) => panes.ofBuilding(id)),
-				...sim.layout.buildings.flatMap((b, id) =>
-					b.prefab && isHomeId(b.prefab.id) ? homeGaps(b, b.prefab.id, id) : []
-				)
-			]))
-		);
+		const { buildings } = sim.layout;
+		const ofHomes = (gaps: typeof homeGaps) =>
+			buildings.flatMap((b, id) =>
+				b.prefab && isHomeId(b.prefab.id) ? gaps(b, b.prefab.id, id) : []
+			);
+		index = {
+			...paneIndex([...buildings.flatMap((_, id) => panes.ofBuilding(id)), ...ofHomes(homeGaps)]),
+			doors: ofHomes(homeDoorGaps)
+		};
+		paned.set(sim, index);
 	}
 	return index;
 }
