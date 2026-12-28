@@ -754,6 +754,14 @@ violet with darker panels, a pale lilac face, grey-green claws and one round red
 eye (the official drawings on those pages). In the game: `invid-shock-trooper`
 (#3246), 4.80 m tall, 3.31 wide and 3.25 deep with its guns, 4.40 m without.
 
+In the game's waves (#3425, `src/core/earth/trooper.ts`, Experimental) it **burrows**
+under grass and sand and comes up in ambush. That is David's idea (2026-12-27); none
+of the robotech.com pages read for the ticket says an Invid digs. The nearest is a
+picture on its own page captioned as Shocktroopers "emerging from a lake" in an
+ambush. Where it can and cannot dig, and that it feels the ground shake, are invented;
+in "Birthday Blues" the team flies slowly "in the hope alien sensors won't pick up the
+vibrations". Flying, which the show's one can, it does not do here.
+
 ### The Enforcer (Gamo): the heaviest of them
 
 The "Heavy Weapons Command Mecha", also called the Pincer Enforcer: 9.7 m high,
@@ -841,7 +849,8 @@ frame of the show David supplied, and his words, 2026-12-26; episode not known,
 `invid_discs.jpg` in `Reference/README.md`). It is for the plasma cannons: the Shock
 Trooper's pods and the Enforcer's chin guns. The Enforcer's shoulder guns fire one
 merged beam (official, above), and the Scout has no guns. In the game (#3296): the
-Shock Trooper's firing move in the Model preview; `src/core/earth/invidDiscs.ts`.
+Shock Trooper's burst (#3425) and its firing move in the Model preview;
+`src/core/earth/invidDiscs.ts`.
 
 ### How the Invid sense protoculture
 

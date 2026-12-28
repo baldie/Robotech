@@ -8,7 +8,8 @@
  * A mine is something the pilot holds (core/hand): one at a time, planted with
  * the targeting beacon's short hold of the Use, or put down with the drop press,
  * unset and harmless. Planted, it takes a moment to arm. Then an Invid that comes
- * near with nothing solid between sets it off, and so does a blast or a house
+ * near with nothing solid between sets it off, and so does a Shock Trooper's ridge
+ * running over it (#3425), a blast or a house
  * coming down beside it, armed or not. Neither the pilot nor the Cyclone does,
  * though the blast spares neither.
  *
@@ -38,6 +39,8 @@ export const MINE = {
 	 */
 	near: 4,
 	level: 2.5,
+	/** A Shock Trooper's ridge (#3425) running this near one on the ground sets it off (m). */
+	under: 2.2,
 	/** The blast is centred this far over it (m). */
 	up: 0.3,
 	/** To an Invid (a Scout has 6 to lose): `damage` within `full` m of its middle, falling to none at `reach`. */

@@ -5,7 +5,7 @@
  * (src/server/scores) and the page (ui/settings/hiscores) run the same code.
  */
 import { TIERS } from '../combat/damage';
-import { invidCount, soldierCount } from '../earth/waveCounts';
+import { invidCount, soldierCount, trooperCount } from '../earth/waveCounts';
 import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
 
@@ -147,10 +147,10 @@ function scoutsMost(wave: number): number {
 	return most;
 }
 
-/** The most Soldiers among them (#3424): each is counted as any foe is. */
-function soldiersMost(wave: number): number {
+/** The most Soldiers (#3424) and Shock Troopers (#3425) among them: each is counted as any foe is. */
+function biggerMost(wave: number): number {
 	let most = 0;
-	for (let i = 0; i < Math.floor(wave); i++) most += soldierCount(i);
+	for (let i = 0; i < Math.floor(wave); i++) most += soldierCount(i) + trooperCount(i);
 	return most;
 }
 
@@ -172,7 +172,7 @@ function killsHold(post: ScorePost, list: BoardList): boolean {
 	return (
 		post.kills <= killsMost(post.wave, list) &&
 		scouts <= scoutsMost(post.wave) &&
-		others <= carriedMost() + soldiersMost(post.wave)
+		others <= carriedMost() + biggerMost(post.wave)
 	);
 }
 

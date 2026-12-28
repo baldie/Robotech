@@ -44,6 +44,8 @@ export const BALL = {
 
 /** A Soldier (#3424) has none but to come down on (#3431): on its own back. */
 const SOLDIER_BACK = { up: 1.35, back: 0.6 } as const;
+/** ...and a Shock Trooper (#3425) the same. */
+const TROOPER_BACK = { up: 3.4, back: 1.75 } as const;
 /**
  * High in the sky (#3431) it is a star: never smaller, from its middle to the end
  * of its glow, than this share of how far off it is, as it comes on and at its
@@ -176,7 +178,7 @@ export function createThrustView(scene: Scene): ThrustView {
 					y: a.y + (b.y - a.y) * alpha,
 					z: a.z + (b.z - a.z) * alpha
 				};
-				const on = s.kind ? SOLDIER_BACK : BALL;
+				const on = s.trooper ? TROOPER_BACK : s.kind ? SOLDIER_BACK : BALL;
 				at.set(
 					feet.x - Math.sin(heading) * on.back,
 					feet.y + on.up,

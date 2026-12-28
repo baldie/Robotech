@@ -58,7 +58,7 @@ export function blown(step: RunStep): RunStep {
 	const noise = blew.map((at): Noise => ({ at, reach: HEARS.blast, fire: true }));
 	const now = scouts.map((s) => {
 		// On its way down out of the sky (#3431) it hears nothing.
-		if (!s.kind || !scoutUp(s) || s.flight?.sky) return s;
+		if (s.kind !== 'soldier' || !scoutUp(s) || s.flight?.sky) return s;
 		if (s.alert.state === 'spotted' || s.alert.shot) return s;
 		const ear = { ...s.position, y: s.position.y + SOLDIER.eye };
 		const at = heard(ear, noise, INVID_SOLDIER.ear)?.at;
@@ -95,7 +95,7 @@ export const heeding = (invid: readonly Scout[]): readonly Scout[] =>
 /** What the Soldiers did in `went`, passed on to `now`: one down, one calling, an arm come down. */
 export function relay(now: readonly Scout[], went: readonly SoldierStep[]): readonly Scout[] {
 	for (const { scout, down, calls, order, over } of went) {
-		if (!scout.kind) continue;
+		if (scout.kind !== 'soldier') continue;
 		if (down) now = cutStrings(now, scout.id);
 		if (over) now = dismiss(now, scout.id);
 		if (calls) now = call(now, callerOf(scout));
