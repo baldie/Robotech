@@ -9,6 +9,7 @@ apart from the game.
 npx tsx tools/invid/swarm/runner.ts --scenario stand --town 5 --rng 1 --scouts 5
 npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 16 --soldiers 1
 npx tsx tools/invid/swarm/runner.ts --file cases.json --facts test-results/facts.jsonl
+npx tsx tools/invid/swarm/runner.ts --directed all --orders-log test-results/orders.jsonl
 npx tsx tools/invid/swarm/runner.ts --check
 ```
 
@@ -22,6 +23,8 @@ npx tsx tools/invid/swarm/runner.ts --check
 | `--mind` | `shipped` (unless said), `A` or `B`: see "Arms" |
 | `--weights` | A table of weights for `A` or `B`, as `optimize.cli.ts export` writes it. The hand-made reference unless said |
 | `--orders muted` | A Soldier's words reach nobody, whatever the mind |
+| `--orders-log` | Write every issued and received leader command event there, a JSON line each (#3509) |
+| `--directed` | Play named Experiment C command fixtures on a dev town (`list`, `all`, or comma-separated names: `call`, `flank`, `lure-dismiss`, `out-of-range`, `conflict`, `loss-call`, `loss-approach`, `rank-priority`, `replacement`; #3509) |
 | `--minds` | Write what each Scout went by every tick there, a JSON line each |
 | `--words` | More of the page's own switches, such as `"&saddlegun=off"` |
 | `--file` | Cases of your own, one or a list: `SwarmCase` in `cases.ts`. Each names its own mind, table and orders: `--mind`, `--weights` and `--orders` are not read |
@@ -61,6 +64,8 @@ npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 5 
 npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 5 --mind B --minds test-results/minds.jsonl
 npx tsx tools/invid/swarm/runner.ts --scenario stand --town 5 --rng 1 --scouts 5 --soldiers 1 --mind B --orders muted
 npx tsx tools/invid/swarm/scenarios.ts --kinds decoy,lost --sizes 5 --arm B
+npx tsx tools/invid/swarm/scenarios.ts --kinds pursuit,decoy --sizes 5 --leaders 1 --arm C
+npx tsx tools/invid/swarm/runner.ts --directed all
 ```
 
 - `A` settles three things by the table of weights: a quarry in sight or a cracked
@@ -68,8 +73,16 @@ npx tsx tools/invid/swarm/scenarios.ts --kinds decoy,lost --sizes 5 --arm B
   shipped Scout, and with the last two it chooses as shipped.
 - `B` is `A` that also sees the four nearest others in its own view (30 m). One Scout
   alone plays the same in both.
+- `C` (#3509) pairs `B`'s weights and neighbor view with live delivery of leader
+  commands (`invidOrders.ts` and `soldierStep.ts`), against `B`'s muted-orders control.
+  Without delivered orders, `B` and `C` replay identically.
 - `--orders` is apart from the mind. The protocol's arms A and B have it muted, which
-  `--arm` does by itself and `--mind` does not.
+  `--arm` does by itself and `--mind` does not; arm C leaves orders live.
+- `--directed` (`directed.ts`) runs the nine Experiment C fixtures on a burned dev seed
+  (default town 5) or a development town, never held-out validation/final/reserve layouts,
+  logging both issued and received order events, separating scripted flanking (`told.via`)
+  from spontaneous splitting, testing commander loss against matched living-leader controls,
+  higher-rank precedence (#3432), and fixed-count Soldier replacement reporting both counts.
 - A bad table stops the runner. In the core it is the shipped Scout, with the reason.
 
 What every arm shares, and no arm may be given credit for: Scouts look in different

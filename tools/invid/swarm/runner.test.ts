@@ -109,6 +109,18 @@ describe('the arms (#3507)', () => {
 		expect(told).toEqual(runCase(c));
 		expect(new Set(lines)).toEqual(new Set([5]));
 		expect(digest({ ...c, orders: 'muted' })).not.toBe(told.digest);
+		// Logging leader order events (#3509) changes nothing either.
+		const orderEvents: number[] = [];
+		const logged = runCase(
+			c,
+			(_, { step }) => {
+				if (step.orders) orderEvents.push(step.orders.length);
+			},
+			false,
+			true
+		);
+		expect(logged).toEqual(told);
+		expect(orderEvents.length).toBeGreaterThan(0);
 	});
 
 	it('will not play a table that is not right, nor call it what it is not', () => {

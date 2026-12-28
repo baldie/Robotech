@@ -32,6 +32,7 @@
  *
  * Data in, data out: no state, no clock, nothing random. Every number is a guess.
  */
+import type { Vec3 } from '../math';
 import type { RunRules } from '../run';
 import type { Rumble } from './houseHarm';
 import { shakenBy } from './houseHarm';
@@ -47,6 +48,7 @@ import {
 	type Instincts,
 	type Way
 } from './instincts';
+import { call, cutStrings, dismiss, give, keepOn, rankOf } from './invidOrders';
 import {
 	NEIGHBORS,
 	neighborIds,
@@ -67,6 +69,8 @@ import {
 	type ScoutWorld,
 	type Worth
 } from './scout';
+import { callerOf, type SoldierStep } from './soldier';
+import type { InvidKind } from './tremors';
 import { INVID_SCOUT } from '../guide/skill';
 
 export const MINDS = ['shipped', 'A', 'B'] as const;
@@ -111,6 +115,8 @@ export interface SwarmPlan {
 	readonly orders?: 'muted';
 	/** Every step says what each Scout went by (`RunStep.minds`). */
 	readonly tells?: true;
+	/** Every step logs leader command events issued and received (`RunStep.orders`). */
+	readonly orderLog?: true;
 	/** Tools-only query and policy counters (#3508); omitted in normal runs. */
 	readonly profile?: SwarmProfile;
 }
@@ -122,8 +128,39 @@ export interface Swarm {
 	readonly weights: Instincts | null;
 	readonly muted: boolean;
 	readonly tells: boolean;
+	readonly orderLog: boolean;
 	readonly profile?: SwarmProfile;
 	readonly code: typeof SWARM_CODE;
+}
+
+/** One Invid that received a leader command event this step (#3509). */
+export interface OrderReceived {
+	readonly id: number;
+	readonly role: InvidKind;
+	/** Resulting `told.phase`, or `'cleared'` when `dismiss` or `cutStrings` (on a seeing Scout) stripped `told`. */
+	readonly phase: 'call' | 'go' | 'lost' | 'cleared';
+	/** Sent round a side (`told.via`) by `give` or still on one under `keepOn`. */
+	readonly via?: true;
+	/** Posted to watch a house (`told.post`). */
+	readonly post?: true;
+	/** Refreshed an order already held from the same leader (`keepOn`). */
+	readonly kept?: true;
+}
+
+/** One command event issued by a Soldier or Royal Command Battloid this step, and who received it (#3509). */
+export interface OrderEvent {
+	readonly kind: 'call' | 'give' | 'keepOn' | 'dismiss' | 'cut';
+	readonly by: number;
+	readonly rank: number;
+	/** Caller position for `call`/`dismiss`/`cut`; ordered target for `give`/`keepOn`. */
+	readonly at: Vec3;
+	/** Cracked cells told to leave alone (`Order.leave`), when non-empty. */
+	readonly leave?: readonly Vec3[];
+	/** Number of house posts (`Order.posts`), when present. */
+	readonly posts?: number;
+	/** True when delivery was suppressed by `orders: 'muted'` (so `received` is always empty). */
+	readonly muted: boolean;
+	readonly received: readonly OrderReceived[];
 }
 
 /** How worth in seconds and cost in metres become cues of 0 to 1, always the more for the better. */
@@ -351,7 +388,88 @@ function toldOf(
 	});
 }
 
-export const SWARM_CODE = { picksOf, toldOf } as const;
+/**
+ * Deliver or suppress leader command events for the swarm experiment (#3509), logging
+ * both issued and received events when asked (`orderLog` or `tells`). When muted, delivery
+ * is suppressed before `invidOrders` runs so no Scout's memory (`told`, `alert`, `mind`)
+ * is ever touched or deleted post hoc. When unmuted, applies the exact same sequence as
+ * `soldierStep.relay` (`cutStrings`, `dismiss`, `call`, `keepOn`/`give`), preserving
+ * higher-rank precedence (#3432).
+ */
+function relayOf(
+	swarm: Swarm,
+	now: readonly Scout[],
+	went: readonly SoldierStep[],
+	relay?: (scouts: readonly Scout[], steps: readonly SoldierStep[]) => readonly Scout[]
+): { readonly scouts: readonly Scout[]; readonly orders?: readonly OrderEvent[] } {
+	if (!relay) return { scouts: now };
+	const log = swarm.orderLog || swarm.tells;
+	if (!log) return { scouts: swarm.muted ? now : relay(now, went) };
+
+	const events: OrderEvent[] = [];
+	let cur = now;
+	const apply = (
+		kind: OrderEvent['kind'],
+		by: number,
+		rank: number,
+		at: Vec3,
+		next: () => readonly Scout[],
+		more: Pick<OrderEvent, 'leave' | 'posts'> = {}
+	) => {
+		if (swarm.muted) {
+			events.push({ kind, by, rank, at, ...more, muted: true, received: [] });
+			return;
+		}
+		const after = next();
+		const received: OrderReceived[] = [];
+		for (let i = 0; i < cur.length; i++) {
+			const prev = cur[i]!;
+			const s = after[i]!;
+			if (s === prev) continue;
+			const { told } = s;
+			const kept =
+				kind === 'keepOn' &&
+				prev.told?.by === by &&
+				prev.told.phase === 'go' &&
+				told?.phase === 'go';
+			received.push({
+				id: s.id,
+				role: s.kind ?? 'scout',
+				phase: told ? told.phase : 'cleared',
+				...(told?.via ? { via: true as const } : {}),
+				...(told?.post ? { post: true as const } : {}),
+				...(kept ? { kept: true as const } : {})
+			});
+		}
+		cur = after;
+		events.push({ kind, by, rank, at, ...more, muted: false, received });
+	};
+
+	for (const { scout, down, calls, order, over } of went) {
+		if (scout.kind !== 'soldier' && scout.kind !== 'royalCommand') continue;
+		const rank = rankOf(scout);
+		if (down) apply('cut', scout.id, rank, scout.position, () => cutStrings(cur, scout.id));
+		if (over) apply('dismiss', scout.id, rank, scout.position, () => dismiss(cur, scout.id));
+		if (calls) apply('call', scout.id, rank, scout.position, () => call(cur, callerOf(scout)));
+		if (order) {
+			const kind = scout.royal ? 'keepOn' : 'give';
+			apply(
+				kind,
+				scout.id,
+				order.rank,
+				order.at,
+				() => (scout.royal ? keepOn : give)(cur, callerOf(scout), order),
+				{
+					...(order.leave.length ? { leave: order.leave } : {}),
+					...(order.posts?.length ? { posts: order.posts.length } : {})
+				}
+			);
+		}
+	}
+	return events.length ? { scouts: cur, orders: events } : { scouts: cur };
+}
+
+export const SWARM_CODE = { picksOf, relayOf, toldOf } as const;
 
 /**
  * `rules` with `plan` in them. A plan that is not wholly right is no plan: the very
@@ -362,7 +480,7 @@ export function withSwarm(
 	rules: RunRules,
 	plan: SwarmPlan
 ): { readonly rules: RunRules; readonly why: string | null } {
-	const { mind, table = REFERENCE, orders, tells, profile } = plan;
+	const { mind, table = REFERENCE, orders, tells, orderLog, profile } = plan;
 	const refused = (why: string) => ({ rules, why });
 	if (!rules.scouts) return refused('there are no Scouts here');
 	if (!MINDS.includes(mind)) return refused(`no mind called ${String(mind)}`);
@@ -375,12 +493,13 @@ export function withSwarm(
 		({ weights } = read.table);
 	} else if (plan.table !== undefined) return refused('the shipped mind has no table');
 	const muted = orders === 'muted';
-	if (!weights && !muted && !tells && !profile) return { rules, why: null };
+	if (!weights && !muted && !tells && !orderLog && !profile) return { rules, why: null };
 	const swarm: Swarm = {
 		mind,
 		weights,
 		muted,
 		tells: !!tells,
+		orderLog: !!orderLog,
 		...(profile ? { profile } : {}),
 		code: SWARM_CODE
 	};

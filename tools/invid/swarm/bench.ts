@@ -583,7 +583,7 @@ export function runInstrumentedPass(c: SwarmCase): {
 	readonly final: string;
 } {
 	const profile = createSwarmProfile();
-	const rules = mindedRules(c, false, profile);
+	const rules = mindedRules(c, false, false, profile);
 	let run: Run = beginRun(c, rules);
 	const hash = createHash('sha256');
 	for (let t = 0; t < c.horizon; t++) {

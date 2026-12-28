@@ -1,8 +1,9 @@
 # The swarm's obstacle course
 
 Every case of the frozen protocol (`protocol.md`), staged on the real town and
-played by the runner, with its events for the scorecard (#3504). `--arm A` and
-`--arm B` play the reference weights (#3507, `README.md`); C is still to come.
+played by the runner, with its events for the scorecard (#3504). `--arm A`,
+`--arm B` (#3507) and `--arm C` (#3509, live Soldier orders with B's weights and
+neighbor view) play the reference weights (`README.md`).
 
 ```
 npx tsx tools/invid/swarm/scenarios.ts                                # 1 town, 1 and 5 Scouts

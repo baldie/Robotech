@@ -380,7 +380,7 @@ import type { TROOPER_CODE } from './earth/trooperStep';
 import type { EnforcerStep } from './earth/enforcer';
 import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
-import type { ScoutTold, Swarm } from './earth/swarm';
+import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
 import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
@@ -2052,6 +2052,8 @@ export interface RunStep {
 	};
 	/** What each Scout went by this step (#3507, earth/swarm), where a tool asks for it: never in play. */
 	readonly minds?: readonly ScoutTold[];
+	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
+	readonly orders?: readonly OrderEvent[];
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
@@ -6222,11 +6224,15 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		now[k] = out.scout;
 		return out;
 	});
-	const told = (trial?.muted ? null : soldiers?.relay(now, went)) ?? now;
+	const relayed = trial
+		? trial.code.relayOf(trial, now, went, soldiers?.relay)
+		: { scouts: soldiers?.relay(now, went) ?? now };
+	const told = relayed.scouts;
 	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen) };
 	const minds = trial?.code.toldOf(trial, run.scouts, next.scouts!, world, {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
+	const orders = relayed.orders;
 	const killer = went.find((w) => w.struck);
 	if (killer)
 		next = applyHit(
@@ -6293,6 +6299,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		...step,
 		run: next,
 		...(minds ? { minds } : {}),
+		...(orders ? { orders } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length ||
