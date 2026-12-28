@@ -93,7 +93,7 @@ describe('an order among the Invid (#3424)', () => {
 
 	it('does not pull one off somebody right in front of it', () => {
 		const quarry = { position: at(-24, 0), afoot: true };
-		const [near] = on([scoutAt(world, { x: -40, z: 0 }, EAST)], 1, quarry);
+		const [near] = on([scoutAt(world, { x: -40, z: 0 }, EAST)], 1.5, quarry);
 		expect(near!.alert).toMatchObject({ state: 'spotted', sees: true });
 		expect(apart(near!.position, quarry.position)).toBeLessThan(SCOUT.sure);
 		const [same] = give(call([near!], chief), chief, orderOf(chief));

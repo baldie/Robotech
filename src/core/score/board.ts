@@ -5,7 +5,7 @@
  * (src/server/scores) and the page (ui/settings/hiscores) run the same code.
  */
 import { TIERS } from '../combat/damage';
-import { invidCount } from '../earth/waveCounts';
+import { invidCount, soldierCount } from '../earth/waveCounts';
 import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
 
@@ -147,6 +147,13 @@ function scoutsMost(wave: number): number {
 	return most;
 }
 
+/** The most Soldiers among them (#3424): each is counted as any foe is. */
+function soldiersMost(wave: number): number {
+	let most = 0;
+	for (let i = 0; i < Math.floor(wave); i++) most += soldierCount(i);
+	return most;
+}
+
 /**
  * How many of a post's kills were Scouts (#3417), each worth less (./score). A
  * page from before it could say sends none: on Earth's board, as many as its waves had.
@@ -162,7 +169,11 @@ function killsHold(post: ScorePost, list: BoardList): boolean {
 	const others = post.kills - scouts;
 	if (others < 0) return false;
 	if (list === 'city') return !scouts && others <= killsMost(post.wave);
-	return scouts <= scoutsMost(post.wave) && others <= carriedMost();
+	return (
+		post.kills <= killsMost(post.wave, list) &&
+		scouts <= scoutsMost(post.wave) &&
+		others <= carriedMost() + soldiersMost(post.wave)
+	);
 }
 
 /** Why the relay won't keep a post, or null: the name first, then a run the game cannot make. */

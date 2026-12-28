@@ -23,6 +23,8 @@ import {
 	type InvidWaveRules
 } from '../earth/invidWaves';
 import { outwards, RINGS } from '../earth/land';
+import { pickBigger } from '../earth/soldier';
+import { SOLDIER_CODE } from '../earth/soldierStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { pickSkid, SKID } from '../drive/skid';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
@@ -488,7 +490,9 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 	const peek = pickSearchEye(search) ? { peek: peekInsides(sim.layout) } : {};
 	// Bleeding, and limping once badly hurt (#3236, Experimental): off, none do either.
 	const bleeds = pickInvidBleed(search) ? { bleeds: true as const } : {};
-	return { world: { ...world, ...peek, ...bleeds }, start };
+	// Soldiers among them (#3424, Experimental): off, none come.
+	const soldiers = pickBigger(search) === 'off' ? {} : { soldiers: SOLDIER_CODE };
+	return { world: { ...world, ...peek, ...bleeds }, start, ...soldiers };
 }
 
 /** The Invid's waves (#2906) with the city's tuning, whose record, score and end screens they use; none on a visit, or with none to come. */
@@ -506,6 +510,7 @@ function invidRules(
 			code: INVID_WAVE_CODE,
 			chase,
 			opening: pickOpening(search),
+			bigger: pickBigger(search),
 			seed
 		}
 	};

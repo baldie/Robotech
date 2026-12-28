@@ -139,7 +139,7 @@ function firstHit(boxes: readonly Box[], from: Vec3, dir: Vec3, max: number): nu
 	return best;
 }
 
-interface Met {
+export interface Met {
 	readonly at: Vec3;
 	readonly lands: BlasterShot['lands'];
 	readonly pane?: string;
@@ -204,6 +204,32 @@ export function traceStraight(
 	return { from, to, travelMs: (length(sub(to, from)) / t.speed) * 1000, ...met };
 }
 
+/** The windows a line from `o` along `d` crosses within `range`, the nearest first, and whether each is gone. */
+const crossings = (
+	windows: PaneIndex | null,
+	broken: ReadonlySet<string> | null,
+	range: number,
+	o: Vec3,
+	d: Vec3
+) =>
+	(windows?.all ?? [])
+		.flatMap((pane) => {
+			const at = crossesPane(pane, o, d);
+			return at === null || at > range ? [] : [{ pane, t: at, open: !!broken?.has(pane.id) }];
+		})
+		.sort((a, b) => a.t - b.t);
+
+/** A laser fired along `dir` from `from` (#3424): what it meets within `range`, as a round would, `broken` windows open to it. */
+export const traceBeam = (
+	from: Vec3,
+	dir: Vec3,
+	range: number,
+	world: FootSurroundings,
+	windows: PaneIndex | null,
+	broken: ReadonlySet<string> | null,
+	bodies: readonly Box[]
+): Met => flight(from, dir, range, world, bodies, crossings(windows, broken, range, from, dir));
+
 /**
  * The round `pilot` fires now, through `world` and its windows, `broken` ones
  * open. Its line is the middle of the shoulder camera's view (./camera), from
@@ -231,13 +257,7 @@ export function traceBlaster(
 		{ x: hand.x + across.x * m.right * side, y: hand.y, z: hand.z + across.z * m.right * side },
 		scale(dir, m.ahead)
 	);
-	const crossing = (o: Vec3, d: Vec3) =>
-		(windows?.all ?? [])
-			.flatMap((pane) => {
-				const at = crossesPane(pane, o, d);
-				return at === null || at > t.range ? [] : [{ pane, t: at, open: !!broken?.has(pane.id) }];
-			})
-			.sort((a, b) => a.t - b.t);
+	const crossing = (o: Vec3, d: Vec3) => crossings(windows, broken, t.range, o, d);
 	// What the reticle is on: along the eye's line, from beside the pilot.
 	const p = pilot.position;
 	const near = world.near(p.x, p.z, 5, p.y - 1, p.y + tuning.height + 4);

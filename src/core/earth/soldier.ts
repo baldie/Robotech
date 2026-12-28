@@ -1,52 +1,430 @@
-import type { Noise } from '../guide/alert';
-import type { Vec3 } from '../math';
-import type { Order } from './invidOrders';
-import type { Spot } from './openGround';
-import { scoutAt, type Scout, type ScoutQuarry, type ScoutStep, type ScoutWorld } from './scout';
+/**
+ * The Invid Soldier (#3424): the smart one. David: "In the show, the soldiers were
+ * the smart ones. But they only walked. Never ran. They should direct the other
+ * invid". So a crowd of Scouts (./scout), who are dumb, is clever while there is
+ * one of these behind it, and dumb again when there is not.
+ *
+ * By Decision 0021 it is given senses, things it can do and things it cares about:
+ *
+ * - **What it senses.** Its eyes and its ears (guide/alert, with guide/skill
+ *   `INVID_SOLDIER`). It feels no protoculture, so no decoy fools it. The Scouts
+ *   tell it nothing.
+ * - **What it knows.** Where it last saw or heard its quarry itself (`Alert.at`),
+ *   and nothing of where one it cannot see has gone.
+ * - **What it can do.** Walk, never faster than `walk`. Put an arm up, call, and
+ *   as it drops tell every Invid near where that was (./invidOrders). Fire a thin,
+ *   straight laser from the other forearm at somebody close.
+ * - **What it cares about.** An order from higher up; keeping its quarry in sight
+ *   from well behind its crowd; going to look where it lost it; going after its own
+ *   when it sees them run at something; and its rounds of the streets, near them.
+ *
+ * Both of its attacks are seen coming, and each goes where its quarry was, not where
+ * it is: out of sight before the arm drops, or a step aside before the laser fires.
+ *
+ * It is one of `Run.scouts`, by `kind`, so all that hurts, stops or finds an Invid
+ * does it too; its own state is on its record (`Scout.soldier`). Its quarry is
+ * handed to `stepSoldier`. Engine-free, on the fixed tick, nothing random.
+ *
+ * Outdoors only so far. Taste call (taste:pacing): every number is a guess, not yet
+ * seen by David.
+ */
+import type { CityLayout } from '../city/layout';
+import { ALERT, clearLine, stepAlert, type AlertTuning, type Noise } from '../guide/alert';
+import { INVID_SOLDIER } from '../guide/skill';
+import { clamp, type Quat, type Vec3 } from '../math';
+import { BLASTER } from '../onfoot/blaster';
+import { isGone, type World } from '../world/world';
+import { heeds, ORDERS, RANK, type Caller, type Order } from './invidOrders';
+import { outwards, RINGS } from './land';
+import { onGround, openGround, type OpenGround, type Spot } from './openGround';
+import {
+	bleeding,
+	scoutAt,
+	scoutUp,
+	SOLDIER_SIZE,
+	type Scout,
+	type ScoutMind,
+	type ScoutQuarry,
+	type ScoutStep,
+	type ScoutWorld
+} from './scout';
 
 export const SOLDIER = {
-	size: { x: 1.26, y: 2.28, z: 0.8 },
+	size: SOLDIER_SIZE,
+	/** Its eye, over the ground (m). */
 	eye: 2.05,
-	walk: 1.9,
-	health: 0.4,
+	/** The fastest it ever goes, m/s: a walk. Up to it, and to a stand, m/s². */
+	walk: 1.5,
+	accel: 4,
+	brake: 8,
+	/** Radians a second it turns, and m/s up or down over a kerb. */
+	turn: 2.4,
+	climb: 2,
+	/** A footfall every this many metres. */
+	stride: 0.75,
+	/** What it takes to put down: this many shots of the hand blaster. */
+	health: 4 * BLASTER.damage,
+	/** It goes round what is taller than `climb` (m), its middle this far off (m). */
+	ground: { body: 0.95, climb: 0.55 },
+	/** It works out where to go this often, ms. */
+	thinkMs: 250,
+	/** At a spot inside this (m), where it stands and looks about for this long (ms). */
+	there: 1,
+	dwellMs: 2200,
+	/** With its quarry in sight it stands this far off (m), and follows once that is past the other. */
+	stand: { near: 34, far: 44 },
+	/** Gone to look where it lost it, it stops this far short (m), if it can see the place. */
+	look: 14,
+	/** Its rounds keep this far in (m, land `outwards`): the streets, not the sand. */
+	rounds: RINGS.green[1],
+	/**
+	 * The order: the arm comes up and is held `raiseMs`, comes down in `dropMs`, and
+	 * is not up again for `restMs`. It says a thing twice only if its quarry has
+	 * moved `anew` (m) since, or there is somebody with nothing to do.
+	 */
 	point: { raiseMs: 1100, dropMs: 350, restMs: 5000, anew: 12 },
-	laser: { reach: 16, aimMs: 900, lockMs: 250, restMs: 1800, range: 45 }
+	/**
+	 * The laser: at somebody nearer than `reach` (m) that it sees. The arm is up
+	 * `aimMs`, following them for all but the last `lockMs` of it, and then it fires
+	 * `range` (m), and rests.
+	 */
+	laser: { reach: 16, aimMs: 900, lockMs: 250, restMs: 1800, range: 45, from: 1.4, at: 1.1 }
 } as const;
+
+/** Its senses in guide/alert's words. */
+const EYES: AlertTuning = { ...ALERT, ...INVID_SOLDIER, lookMs: 0 };
+
+/** Who comes in Earth's waves besides Scouts (`?bigger=`, Experimental): nobody, a Soldier from the fourth, or one at once. `sim`. */
 export type Bigger = 'off' | 'waves' | 'soldier';
-export const pickBigger = (_search: string): Bigger => 'off';
+export function pickBigger(search: string): Bigger {
+	const word = new URLSearchParams(search).get('bigger')?.trim().toLowerCase();
+	return word === 'waves' || word === 'soldier' ? word : 'off';
+}
+
+/** Its arm up, or coming down. */
 export interface Pointing {
 	readonly phase: 'raise' | 'drop';
 	readonly ms: number;
+	/** Where it points: where it last saw or heard its quarry. */
 	readonly at: Vec3;
 }
+/** Its laser's arm up, or resting. */
 export interface Lasing {
 	readonly phase: 'aim' | 'rest';
 	readonly ms: number;
+	/** What it is on. */
 	readonly at: Vec3;
 }
+/** What is a Soldier's own. */
 export interface SoldierMind {
 	readonly point: Pointing | null;
+	/** Ms until its arm can go up again. */
 	readonly restMs: number;
+	/** Where it last sent them; null once it has lost interest. */
 	readonly said: Vec3 | null;
 	readonly laser: Lasing | null;
 }
+const FRESH: SoldierMind = { point: null, restMs: 0, said: null, laser: null };
+
+/** What it has to go on besides its quarry in its eyes. */
 export interface SoldierSenses {
+	/** What there is to hear. */
 	readonly noise?: readonly Noise[];
+	/** The rest of the Invid. */
 	readonly others?: readonly Scout[];
+	/** Cracked cells the Scouts crowd round: it feels nothing of them, and may see them. */
 	readonly lures?: readonly Vec3[];
 	readonly fallen?: (building: number) => boolean;
 }
+
 export interface SoldierStep extends ScoutStep {
+	/** Its arm has just gone up, and it calls. */
 	readonly calls?: true;
+	/** Its arm has come down on this. */
 	readonly order?: Order;
+	/** Its laser fires, from here, that way (a unit vector). */
 	readonly beam?: { readonly from: Vec3; readonly dir: Vec3 };
 }
-export const soldierAt = (w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout =>
-	scoutAt(w, spot, heading, id);
-export const stepSoldier = (
+
+const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
+const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, most);
+const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
+
+const grounds = new WeakMap<World, { readonly key: string; readonly ground: OpenGround }>();
+/**
+ * The open ground as somebody its size has it: between cars, not over them. Made
+ * again only when a house comes down; a crate that has gone it still walks round.
+ */
+export function soldierGround(
+	layout: CityLayout,
+	world: World,
+	fallen: (building: number) => boolean = () => false
+): OpenGround {
+	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
+	const key = down.join();
+	const kept = grounds.get(world);
+	if (kept?.key === key) return kept.ground;
+	const boxes = world.boxes.filter((e) => !isGone(world, e));
+	const ground = openGround(layout, boxes, down, SOLDIER.ground);
+	grounds.set(world, { key, ground });
+	return ground;
+}
+
+const streets = new WeakMap<ScoutWorld['places'], readonly number[]>();
+/** Which of the Scouts' places it goes round: those among the houses, and no Flower of Life. */
+function roundsOf({ places }: ScoutWorld): readonly number[] {
+	let mine = streets.get(places);
+	if (!mine) {
+		mine = places.rounds.flatMap((p, k) =>
+			p.plant === undefined && outwards(p.x, p.z) < SOLDIER.rounds ? [k] : []
+		);
+		streets.set(places, mine);
+	}
+	return mine;
+}
+
+/** The place on its rounds most worth the walk: left long, not far, and not far from the rest of them. */
+function nextRound(
+	w: ScoutWorld,
+	been: ScoutMind['been'],
+	ms: number,
+	here: Spot,
+	others: readonly Scout[]
+): number {
+	const near = others.filter((s) => scoutUp(s) && apart(s.position, here) < ORDERS.reach);
+	const middle = near.length
+		? {
+				x: near.reduce((sum, s) => sum + s.position.x, 0) / near.length,
+				z: near.reduce((sum, s) => sum + s.position.z, 0) / near.length
+			}
+		: here;
+	let best = 0;
+	let most = -Infinity;
+	for (const k of roundsOf(w)) {
+		const p = w.places.rounds[k]!;
+		const left = Math.min((ms - been[k]!) / 1000, 600);
+		const worth = left - apart(p, here) / SOLDIER.walk - apart(p, middle) / 2;
+		if (worth <= most) continue;
+		most = worth;
+		best = k;
+	}
+	return best;
+}
+
+/** A Soldier stood at `spot`, on its rounds, knowing nothing. */
+export function soldierAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
+	const s = scoutAt(w, spot, heading, id);
+	const ground = soldierGround(w.layout, w.world);
+	const position = onGround(ground, ground.free(spot));
+	return {
+		...s,
+		kind: 'soldier',
+		soldier: FRESH,
+		position,
+		before: { position, heading },
+		health: { max: SOLDIER.health, left: SOLDIER.health },
+		mind: { ...s.mind, next: nextRound(w, s.mind.been, 0, position, []) }
+	};
+}
+
+const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
+
+/** Who calls, when `s` does. */
+export const callerOf = (s: Scout): Caller => ({
+	id: s.id,
+	rank: RANK.soldier,
+	position: s.position
+});
+
+/** One fixed step of `was` in `w`, after `quarry` (null: nobody it could see). */
+export function stepSoldier(
 	was: Scout,
-	_quarry: ScoutQuarry | null,
-	_w: ScoutWorld,
-	_dtMs: number,
-	_senses: SoldierSenses = {}
-): SoldierStep => ({ scout: was });
+	quarry: ScoutQuarry | null,
+	w: ScoutWorld,
+	dtMs: number,
+	{ noise, others = [], lures = [], fallen }: SoldierSenses = {}
+): SoldierStep {
+	const { position: here, soldier: own = FRESH } = was;
+	const before = { position: here, heading: was.heading };
+	if (!scoutUp(was)) {
+		if (was.fell) return { scout: was };
+		const scout: Scout = { ...was, before, speed: 0, soldier: FRESH, fell: true };
+		return { ...bleeding(was, scout, w, dtMs), down: here };
+	}
+	const t = SOLDIER;
+	const dt = dtMs / 1000;
+	const ground = soldierGround(w.layout, w.world, fallen);
+
+	// What it sees and hears, itself.
+	const eye = over(here, t.eye);
+	const looked = stepAlert(
+		was.alert,
+		w.sight,
+		eye,
+		upright(was.heading),
+		{ ...(quarry ?? NOBODY), ...(noise?.length ? { noise } : {}) },
+		dtMs,
+		EYES
+	);
+	const { alert } = looked;
+	const sees = alert.state === 'spotted' && alert.sees;
+	const known = alert.state === 'unaware' ? null : alert.at;
+	const off = known ? apart(known, here) : Infinity;
+	/** Whether it faces `p`, near enough. */
+	const faces = (p: Spot) => Math.abs(wrap(toward(here, p) - was.heading)) < 0.5;
+
+	// From higher up: called, it stands and looks; sent, it goes, with nothing of its own to say but what it sees.
+	const { told } = was;
+	// Something is there, and it has not made out what: it stops and looks.
+	const halts = told?.look ?? (alert.sees && !sees && quarry ? quarry.position : undefined);
+	const sent = told?.phase === 'go' ? told : null;
+
+	// Its arm.
+	const restMs = Math.max(0, own.restMs - dtMs);
+	let point = own.point && {
+		...own.point,
+		ms: own.point.ms + dtMs,
+		at: own.point.phase === 'raise' ? (known ?? own.point.at) : own.point.at
+	};
+	let { said } = own;
+	if (!known) said = null;
+	let rests = restMs;
+	let calls = false;
+	let order: Order | null = null;
+	if (point?.phase === 'raise' && point.ms >= t.point.raiseMs) {
+		const { at } = point;
+		const leave = lures.filter((l) => clearLine(w.sight, eye, over(l, 0.4)));
+		order = { by: was.id, rank: RANK.soldier, at, leave };
+		point = { phase: 'drop', ms: 0, at };
+		said = at;
+		rests = t.point.restMs;
+	} else if (point?.phase === 'drop' && point.ms >= t.point.dropMs) point = null;
+
+	// Its laser, for somebody close.
+	let laser = own.laser && { ...own.laser, ms: own.laser.ms + dtMs };
+	let beam: SoldierStep['beam'];
+	if (laser?.phase === 'aim') {
+		if (sees && quarry && laser.ms < t.laser.aimMs - t.laser.lockMs)
+			laser = { ...laser, at: over(quarry.position, t.laser.at) };
+		if (laser.ms >= t.laser.aimMs) {
+			const from = over(here, t.laser.from);
+			const way = { x: laser.at.x - from.x, y: laser.at.y - from.y, z: laser.at.z - from.z };
+			const far = Math.hypot(way.x, way.y, way.z) || 1;
+			beam = { from, dir: { x: way.x / far, y: way.y / far, z: way.z / far } };
+			laser = { phase: 'rest', ms: 0, at: laser.at };
+		}
+	} else if (laser && laser.ms >= t.laser.restMs) laser = null;
+	const close = sees && !!quarry && off < t.laser.reach;
+	if (!laser && !point && !halts && close && faces(known!))
+		laser = { phase: 'aim', ms: 0, at: over(quarry!.position, t.laser.at) };
+
+	// Something to say, and somebody to say it to.
+	if (!point && !rests && known && !halts && laser?.phase !== 'aim' && (sees || !sent)) {
+		const me = callerOf(was);
+		const hear = others.filter((s) => heeds(s, me));
+		const idle = (s: Scout) =>
+			s.alert.state === 'unaware' || lures.some((l) => apart(l, s.position) < ORDERS.leave);
+		if (hear.length && (!said || apart(said, known) > t.point.anew || hear.some(idle))) {
+			point = { phase: 'raise', ms: 0, at: known };
+			calls = true;
+		}
+	}
+	const busy = !!halts || !!point || laser?.phase === 'aim';
+
+	// Where it goes, and what it looks at there.
+	let mind: ScoutMind = {
+		...was.mind,
+		ms: was.mind.ms + dtMs,
+		thinkMs: was.mind.thinkMs - dtMs
+	};
+	/** One of its own it can see that is after somebody: worth walking after, whoever it is. */
+	const chaser =
+		known || busy || sent
+			? undefined
+			: others.find(
+					(s) =>
+						scoutUp(s) &&
+						s.alert.state === 'spotted' &&
+						apart(s.position, here) < ORDERS.reach &&
+						clearLine(w.sight, eye, over(s.position, 1.5))
+				);
+	let goal: Spot | null = null;
+	let look: Spot | null = halts ?? (laser?.phase === 'aim' ? laser.at : (point?.at ?? known));
+	if (busy) mind = { ...mind, dwellMs: 0 };
+	else if (sent && !sees) goal = off > t.there ? sent.at : null;
+	else if (sees) goal = off > (was.speed > 0.1 ? t.stand.near : t.stand.far) ? known : null;
+	else if (known) goal = off > t.look || !clearLine(w.sight, eye, over(known, 1.2)) ? known : null;
+	else if (chaser) {
+		look = chaser.position;
+		goal = apart(look, here) > t.look ? look : null;
+	} else {
+		let place = w.places.rounds[mind.next];
+		const arrived = !!place && apart(ground.free(place), here) < t.there;
+		if (arrived && mind.dwellMs >= t.dwellMs) {
+			const been = mind.been.map((ms, k) => (k === mind.next ? mind.ms : ms));
+			const next = nextRound(w, been, mind.ms, here, others);
+			mind = { ...mind, been, next, dwellMs: 0, thinkMs: 0 };
+			place = w.places.rounds[next];
+		} else mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
+		look = place?.look ?? null;
+		goal = arrived && mind.dwellMs > 0 ? null : (place ?? null);
+	}
+	if (goal && apart(ground.free(goal), here) < t.there * 0.6) goal = null;
+	if (!goal) mind = { ...mind, way: [], thinkMs: 0 };
+	else if (mind.thinkMs <= 0) mind = { ...mind, way: ground.way(here, goal), thinkMs: t.thinkMs };
+	let { way } = mind;
+	while (way.length > 1 && apart(way[0]!, here) < 0.3) way = way.slice(1);
+	if (way !== mind.way) mind = { ...mind, way };
+
+	// Its body.
+	const to = way[0];
+	const left = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : here), 0);
+	const going = !!to && left > 0.05;
+	const facing = going
+		? toward(here, to)
+		: look && apart(look, here) > 0.3
+			? toward(here, look) +
+				(known || busy ? 0 : 0.7 * Math.sin((mind.dwellMs / t.dwellMs) * 2 * Math.PI))
+			: was.heading;
+	const turned = wrap(facing - was.heading);
+	const heading = wrap(was.heading + clamp(turned, -t.turn * dt, t.turn * dt));
+	const wish = going
+		? Math.min(t.walk, Math.sqrt(2 * t.brake * left)) *
+			Math.max(0, Math.cos(wrap(facing - heading)))
+		: 0;
+	const speed = eased(was.speed, wish, (wish > was.speed ? t.accel : t.brake) * dt);
+	const gone = Math.min(speed * dt, going ? left : speed * dt);
+	const clear = ground.out({
+		x: here.x + Math.sin(heading) * gone,
+		z: here.z + Math.cos(heading) * gone
+	});
+	// Put out of something's way too, no faster than it walks.
+	const k = Math.min(1, (t.walk * dt) / Math.max(1e-9, apart(clear, here)));
+	const spot = { x: here.x + (clear.x - here.x) * k, z: here.z + (clear.z - here.z) * k };
+	const y = eased(here.y, ground.height(spot.x, spot.z), t.climb * dt);
+	const position = { x: spot.x, y, z: spot.z };
+	const walked = was.walked + apart(position, here);
+	const steps = Math.floor(walked / t.stride) > Math.floor(was.walked / t.stride);
+	const now: Scout = {
+		...was,
+		position,
+		heading,
+		before,
+		speed,
+		walked,
+		alert,
+		mind,
+		soldier: { point, restMs: rests, said, laser }
+	};
+	return {
+		...bleeding(was, now, w, dtMs),
+		...(steps ? { step: position } : {}),
+		...(looked.raised ? { raised: looked.raised } : {}),
+		...(calls ? { calls: true as const } : {}),
+		...(order ? { order } : {}),
+		...(beam ? { beam } : {})
+	};
+}

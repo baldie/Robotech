@@ -123,27 +123,32 @@ describe('a crowd with a Soldier (#3424)', () => {
 
 	it('plays plainly differently from the same crowd without: they come, and from two sides', () => {
 		const reach = (soldier: boolean) => {
-			// Somebody they cannot see stands where only the Soldier's eyes reach.
-			const { steps } = play(met(48, backs(), soldier), 9);
-			const wide = new Map<number, number>();
+			// Somebody stands where only the Soldier's eyes reach: past the end of a Scout's.
+			const crowd = backs().map((s) => {
+				const spot = { x: s.position.x - 50, z: s.position.z };
+				return scoutAt(world, spot, -EAST, s.id);
+			});
+			const { steps } = play(met(88, crowd, soldier), 20);
+			const sides = new Map<number, number>();
 			let near = 0;
 			for (const { run } of steps) {
-				const crowd = run.scouts!.filter((s) => !isSoldier(s));
-				for (const { id, position: p } of crowd)
-					if (Math.abs(p.z) > Math.abs(wide.get(id) ?? 0)) wide.set(id, p.z);
-				near = Math.max(near, crowd.filter((s) => apart(s.position, { x: 0, z: 0 }) < 14).length);
+				const now = run.scouts!.filter((s) => !isSoldier(s));
+				// How wide of the street each is as it comes up to them.
+				for (const { id, position: p } of now)
+					if (p.x > -40 && Math.abs(p.z) > Math.abs(sides.get(id) ?? 0)) sides.set(id, p.z);
+				near = Math.max(near, now.filter((s) => apart(s.position, { x: 0, z: 0 }) < 30).length);
 			}
-			const sides = [...wide.values()];
+			const wide = [...sides.values()];
 			return {
 				near,
-				left: sides.filter((z) => z > 10).length,
-				right: sides.filter((z) => z < -10).length
+				left: wide.filter((z) => z > 10).length,
+				right: wide.filter((z) => z < -10).length
 			};
 		};
 		const [led, alone] = [reach(true), reach(false)];
-		expect(led.near).toBeGreaterThan(alone.near + 1);
-		expect(led.left).toBeGreaterThan(0);
-		expect(led.right).toBeGreaterThan(0);
+		expect(led.near - alone.near).toBeGreaterThan(2);
+		expect(led.left).toBeGreaterThan(1);
+		expect(led.right).toBeGreaterThan(1);
 	});
 
 	it('is dumb again when it is down: back to their rounds within two seconds', () => {
