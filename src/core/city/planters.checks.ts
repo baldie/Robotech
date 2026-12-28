@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { doorwaysNear, DOORWAY_DEPTH } from './doorways';
+import { doorwaysNear } from './doorways';
 import { groundSlabs, type GroundSlab } from './ground';
 import type { CityLayout, Prop } from './layout';
 import { groundAt } from './levels';

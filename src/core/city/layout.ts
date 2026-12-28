@@ -14,6 +14,7 @@ import type { Mound } from '../earth/land';
 import type { Mesa } from '../earth/mesa';
 import type { Locale } from '../world/locale';
 import { roofDressing, type RoofMemory } from './roofs';
+import { settlePlanters } from './planterSpots';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
 import { parkPlan, plantingAt, type ParkPlan } from './parkPlan';
@@ -1460,20 +1461,32 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 	if (shape)
 		kept.push(...avenueProps(side, shape.avenue, square, streets, buildings).filter(offHull));
 	if (hull) kept.push(...hullProps(hullRnd, hull, bent, streets, buildings, ways).filter(clear));
+	const allWays = [...ways, ...bent];
+	// Every planter off the road, the doors, the lamps and the other planters (#3549): no draw made.
+	const stood = settlePlanters(kept, {
+		streets,
+		buildings,
+		open,
+		highway: road,
+		gantries,
+		ways: allWays,
+		superblocks: supers,
+		hull
+	});
 	// Its double-height lobbies (#633), each building's own draw: nothing above moves.
 	return withTallLobbies({
 		seed,
 		streets,
 		buildings,
 		open,
-		props: kept,
+		props: stood,
 		bridges: bridges(rnd, buildings, streets).filter((b) => !underDeck(b) && !walled(b)),
 		signs,
 		windowWall: windowWall(),
 		highway: road,
 		gantries,
 		awnings,
-		ways: [...ways, ...bent],
+		ways: allWays,
 		superblocks: supers,
 		square,
 		hull
