@@ -26,6 +26,7 @@ _(none yet)_
 | 2026-12-25 | 0 vulnerabilities | minor and patch only (same list as 2026-12-24) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-26 | 0 vulnerabilities | minor and patch only (same list as 2026-12-25) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-27 | 0 vulnerabilities | minor and patch only (same list as 2026-12-26) | nothing (no vulnerability, no major-version lag) | none |
+| 2026-12-28 | 0 vulnerabilities | minor and patch only (same list as 2026-12-27) | nothing (no vulnerability, no major-version lag) | none |
 
 ## Watching
 
