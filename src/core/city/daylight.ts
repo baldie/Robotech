@@ -23,6 +23,8 @@ export const DAYLIGHT = {
 	strength: 0.85,
 	/** A shut street door's share of an open window's: what comes in round it and as it opens. */
 	door: 0.35,
+	/** How far above the floor a hole in the roof lights it from (m). */
+	overhead: 3,
 	/** The share of its neighbours' light a spot takes, each round, and how many rounds. */
 	bounce: 0.9,
 	rounds: 28,
@@ -42,7 +44,8 @@ export interface Daylight {
 
 interface Opening {
 	readonly at: XZ;
-	readonly inward: XZ;
+	/** Into the room; null for a piece of open sky overhead (#2912). */
+	readonly inward: XZ | null;
 	readonly area: number;
 }
 
@@ -58,8 +61,22 @@ function cross(p: XZ, q: XZ, a: XZ, b: XZ): boolean {
 	return side(p, q, a) > 0 !== side(p, q, b) > 0 && side(a, b, p) > 0 !== side(a, b, q) > 0;
 }
 
-function openingsOf(f: Floor): Opening[] {
+/** The openings of storey `f`; `sky`: its ceiling's hole is the roof's too (#2912), not a stair's. */
+function openingsOf(f: Floor, sky: boolean): Opening[] {
 	const out: Opening[] = [];
+	if (sky && f.ceilingHole) {
+		const { x0, x1, z0, z1 } = f.ceilingHole;
+		const [nx, nz] = [Math.ceil((x1 - x0) / 2), Math.ceil((z1 - z0) / 2)];
+		for (let n = 0; n < nx * nz; n++)
+			out.push({
+				at: [
+					x0 + ((x1 - x0) * ((n % nx) + 0.5)) / nx,
+					z0 + ((z1 - z0) * (Math.floor(n / nx) + 0.5)) / nz
+				],
+				inward: null,
+				area: ((x1 - x0) * (z1 - z0)) / (nx * nz)
+			});
+	}
 	for (const w of f.perimeter) {
 		const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 		const add = (o: { u0: number; u1: number; y0: number; y1: number }, share: number) => {
@@ -104,7 +121,7 @@ export function* daylightSteps(inside: Interior): Generator<void, Daylight | nul
 		h = Math.ceil((Math.max(...all.map((p) => p[1])) - z0) / cell);
 	const data = new Uint8Array(w * h * floors.length);
 	for (let k = 0; k < floors.length; k++) {
-		const openings = openingsOf(floors[k]!);
+		const openings = openingsOf(floors[k]!, k === floors.length - 1 && !inside.roof);
 		const solids = solidsOf(floors[k]!);
 		const centre = (i: number, j: number): XZ => [x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell];
 		const open = (p: XZ, q: XZ) => !solids.some(([a, b]) => cross(p, q, a, b));
@@ -119,8 +136,10 @@ export function* daylightSteps(inside: Interior): Generator<void, Daylight | nul
 				for (const o of openings) {
 					const d: XZ = [c[0] - o.at[0], c[1] - o.at[1]];
 					// In the wall's own depth, where a window's sides are: lit as just inside it.
-					const deep = Math.max(d[0] * o.inward[0] + d[1] * o.inward[1], 0.6);
-					const r2 = d[0] * d[0] + d[1] * d[1];
+					const deep = o.inward
+						? Math.max(d[0] * o.inward[0] + d[1] * o.inward[1], 0.6)
+						: DAYLIGHT.overhead;
+					const r2 = d[0] * d[0] + d[1] * d[1] + (o.inward ? 0 : deep * deep);
 					// Off the floor by as much as a window's middle: never brighter than beside the glass.
 					const got =
 						(DAYLIGHT.strength * o.area * deep) / Math.sqrt(Math.max(r2, deep * deep)) / (r2 + 4);

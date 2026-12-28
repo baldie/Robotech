@@ -63,6 +63,7 @@ function beside(run: Run, level: number, held: boolean): Run {
 /** Walked to within `near` of (x, z) as a player would, round whatever stands in the way; null if never there. */
 function walked(run: Run, to: Spot, near: number, seconds: number): Run | null {
 	let way: Spot[] = [];
+	let was: Spot = { x: Infinity, z: 0 };
 	for (let t = 0; t < seconds * 60; t++) {
 		const p = run.foot!.position;
 		if (apart(p, to) < near) return run;
@@ -71,7 +72,10 @@ function walked(run: Run, to: Spot, near: number, seconds: number): Run | null {
 		const want = Math.atan2(way[0]!.x - p.x, way[0]!.z - p.z);
 		const off = want - run.foot!.yaw;
 		const turn = Math.atan2(Math.sin(off), Math.cos(off));
-		const foot = () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, turn });
+		// Over a yard's fence in a hop (#2912), when it is what stops them.
+		const jump = t > 30 && apart(was, p) < 0.02;
+		was = p;
+		const foot = () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, turn, jump });
 		run = after(run, 1, hands({ foot }));
 	}
 	return null;

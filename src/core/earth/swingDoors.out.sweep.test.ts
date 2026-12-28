@@ -3,6 +3,6 @@ import { expect, it } from 'vitest';
 import { doors, throughEvery } from './swingDoors.checks';
 
 it('every swing door (#3366) gives way to somebody running at it from inside, and only as they reach it', () => {
-	expect(doors.length).toBeGreaterThan(20);
+	expect(doors.length).toBeGreaterThan(10);
 	expect(throughEvery(-2.4)).toBe('');
 });

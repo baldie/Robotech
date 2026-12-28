@@ -105,6 +105,19 @@ const EXPECTED: Readonly<
 		SF_Panel: null,
 		SF_Screen: null,
 		SF_ScreenBlue: null
+	},
+	// The Suburb and Post-Apocalyptic City packs (#2912): no rules; the `homes` and `yards` kits recolour them.
+	suburb: {
+		SB_TrailerWhite: null,
+		SB_WindowGlass: null
+	},
+	ruins: {
+		Brick: null,
+		WoodOld: null
+	},
+	// Those houses worn down: every colour is already the worn one, named by its hex.
+	homes: {
+		Home_cfc6ae: null
 	}
 };
 

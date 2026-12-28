@@ -30,7 +30,7 @@ import { MAX_BOX_SPOTS } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsIn } from './tvs';
 import { itemSize, itemTriangles, type ItemRef, type KitId, type VenuePiece } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
-import { HOME_USES, isHomeFloor, planHomeFloorSteps, type HomeUse } from './rooms';
+import { HOME_USES, isHomeFloor, ownRoomId, planHomeFloorSteps, type HomeUse } from './rooms';
 import { inShopUnits, shopZones } from './shopUnits';
 import { homeShell } from './roomShell';
 import { LOOTED, lootFloor } from './looted';
@@ -592,7 +592,8 @@ export function siteOf(
 	const out: XZ =
 		Math.abs(toDoor[0]) > Math.abs(toDoor[1])
 			? [Math.sign(toDoor[0]), 0]
-			: [0, Math.sign(toDoor[1])];
+			: // (A home of one storey, #2912, has no stair: any way will do.)
+				[0, Math.sign(toDoor[1]) || 1];
 	const along: XZ = [-out[1], out[0]];
 	// The core's face the door is in: the spine runs in front of it.
 	const face = Math.max(dot([core.x0, core.z0], out), dot([core.x1, core.z1], out));
@@ -633,6 +634,10 @@ export function siteOf(
 		.map((w) => ({ at: dot(w.a, along), lo: Math.min(dot(w.a, out), dot(w.b, out)) }));
 	const spineBack = face + SPINE_FROM;
 	const spineFront = face + SPINE_TO;
+	// A measured house's (#2912): its own rooms, each by its place in the list, and no spine.
+	const measured = floor.rooms;
+	const inRoom = ([x, z]: XZ) =>
+		measured!.findIndex((r) => r.use && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
 	const side = (p: XZ) => (dot(p, out) > spineFront ? 'front' : 'back');
 	return {
 		floor,
@@ -641,6 +646,7 @@ export function siteOf(
 		out,
 		discs,
 		roomOf(p) {
+			if (measured) return ownRoomId(inRoom(p));
 			const s = side(p);
 			const a = dot(p, along);
 			const n = cuts.filter((c) => c.at < a && (s === 'front' ? c.lo > face : c.lo <= face)).length;
@@ -648,6 +654,10 @@ export function siteOf(
 		},
 		fits(f, own = null, gap = 0) {
 			const cs = corners(f);
+			if (measured) {
+				const room = inRoom(f.c);
+				if (room < 0 || cs.some((p) => inRoom(p) !== room)) return false;
+			}
 			for (const p of cs) for (const h of halves) if (dot(h.n, p) - h.c < inner + gap) return false;
 			// The core, the stair hole, and the spine before the core's door.
 			const coreBox: Footprint = {
@@ -656,7 +666,7 @@ export function siteOf(
 				hw: (core.x1 - core.x0) / 2 + 0.5,
 				hd: (core.z1 - core.z0) / 2 + 0.5
 			};
-			if (overlaps(coreBox, f)) return false;
+			if (!measured && overlaps(coreBox, f)) return false;
 			// Open wells (#409): their flights, the holes and the rails round them.
 			for (const r of wells)
 				if (
@@ -671,14 +681,15 @@ export function siteOf(
 					)
 				)
 					return false;
-			for (const p of [...cs, f.c]) {
-				const o = dot(p, out);
-				if (o > spineBack - 0.1 && o < spineFront + 0.15) return false;
-			}
+			if (!measured)
+				for (const p of [...cs, f.c]) {
+					const o = dot(p, out);
+					if (o > spineBack - 0.1 && o < spineFront + 0.15) return false;
+				}
 			// The spine band, even where no corner falls in it (a long table across it).
 			const lo = Math.min(...cs.map((p) => dot(p, out))),
 				hi = Math.max(...cs.map((p) => dot(p, out)));
-			if (lo < spineFront && hi > spineBack) return false;
+			if (!measured && lo < spineFront && hi > spineBack) return false;
 			for (const col of floor.columns)
 				if (overlaps({ c: col, u: [1, 0], hw: 0.3, hd: 0.3 }, f, 0.15 + Math.min(gap, 0.25)))
 					return false;

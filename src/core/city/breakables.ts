@@ -80,8 +80,18 @@ const POLES: ReadonlySet<string> = new Set([
 	// What the shops left in the evacuation (#1212): a cart or a hand truck goes
 	// over as the bicycle does. One already on its side stays as it lies.
 	'marketprops/cart',
-	'marketprops/handtruck'
+	'marketprops/handtruck',
+	// The Earth town's yards (#2912): a fence goes over a panel at a time.
+	'yards/picket',
+	'yards/picket-gap',
+	'yards/privacy',
+	'yards/mailbox',
+	'yards/bike'
 ]);
+
+/** Pole-kind items as wide as a wall (#2912): met and hit along all their width, and gone flat over their feet. */
+const PANELS: ReadonlySet<string> = new Set(['yards/picket', 'yards/picket-gap', 'yards/privacy']);
+export const isPanel = (item: ItemRef): boolean => PANELS.has(item);
 
 /**
  * Street items that stand whatever hits them, on purpose, each with why
@@ -112,6 +122,11 @@ export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
 	// A bakery's and a cafe's (#1280); the menu board (street/aboard) topples as the street's own.
 	'boxes/tote': 'an empty tray on the pavement, knee high: kicked through',
 	'furniture/stool': 'a cafe stool on the pavement, knee high: kicked through',
+	// The Earth town's yards (#2912).
+	'yards/picket-down': 'a panel of fence down already, flat on the grass',
+	'yards/privacy-down': 'a panel of fence down already, flat on the grass',
+	'yards/swings': 'a steel frame set in the ground: it stands',
+	'yards/trampoline': 'a steel ring on legs, wider than it is high: it stands',
 	// The heaps the breaking props leave (#1210): broken already, flat on the street.
 	...Object.fromEntries(
 		BREAK_PROPS.map((id) => [
@@ -234,6 +249,8 @@ export const BREAKABLES = {
 	pole: {
 		/** How far it comes down (rad): about 45 degrees, leaning on the kerb (David, #387). */
 		angle: [0.7, 0.85],
+		/** A panel of fence (#2912) comes down nearly flat: it is light, and ridden over. */
+		panel: 1.45,
 		/** Which way it falls, off straight away from the hit (rad, either sign). */
 		wander: 0.3,
 		/** The fall, ms: 520 + 65 per metre, within these bounds. */
@@ -423,6 +440,7 @@ type Standing = Pick<Placement, 'item' | 'x' | 'y' | 'z' | 'yaw' | 'scale'>;
 
 /** Metres from `at` to the edge of `p`'s footprint, its height counting (0 inside). */
 export function distanceTo(p: Standing, at: Vec3): number {
+	if (isPanel(p.item)) return offBox(p, at);
 	const [w, h, d] = itemSize(p.item);
 	const edge = Math.min(w, d) * 0.5 * p.scale;
 	const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
@@ -465,7 +483,7 @@ export function crossing(p: Standing, from: Vec3, to: Vec3, body: ThroughBody): 
 		const dx = from.x + (to.x - from.x) * t - p.x,
 			dz = from.z + (to.z - from.z) * t - p.z;
 		let inside: boolean;
-		if (kind === 'car') {
+		if (kind === 'car' || isPanel(p.item)) {
 			// Into the car's own frame (Babylon's yaw: local x -> (cos, -sin), z -> (sin, cos)).
 			const u = dx * c - dz * s,
 				v = dx * s + dz * c;
@@ -985,6 +1003,13 @@ export class Breakables {
 		const [lo, hi] = f.durMs;
 		const per = kind === 'tree' ? 110 : 65;
 		const dur = kind === 'tree' ? height * per : 520 + height * per;
+		if (isPanel(p.item)) {
+			// Over onto one face or the other, whichever is away from the hit, and flat.
+			const [nx, nz] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+			const way = dx * nx + dz * nz < 0 ? -1 : 1;
+			const angle = BREAKABLES.pole.panel;
+			return { ...base, durMs: lo, dirX: nx * way, dirZ: nz * way, angle };
+		}
 		return {
 			...base,
 			durMs: Math.min(Math.max(dur, lo), hi),

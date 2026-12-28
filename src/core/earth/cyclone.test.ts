@@ -150,7 +150,9 @@ describe('the Cyclone (#2894)', () => {
 
 	it('never goes indoors, nor through a wall or a post, however fast, and keeps its rider', () => {
 		const { buildings } = townLayout(5);
-		for (const [i, { lot }] of buildings.entries()) {
+		for (const [i, b] of buildings.entries()) {
+			// Under a home's porch roof (#2912) it may: its walls are its last part.
+			const lot = b.prefab ? b.parts.at(-1)! : b.lot;
 			const x = (lot.x0 + lot.x1) / 2;
 			const z = (lot.z0 + lot.z1) / 2;
 			const run = riding(x, lot.z0 - 25, 0, CYCLONE_FLAT_OUT);
@@ -167,8 +169,19 @@ describe('the Cyclone (#2894)', () => {
 
 	it('stops at a post in its way at full speed, and is slowed by it', () => {
 		// A tree's trunk is thinner than a step at 200 km/h is long.
-		const posts = [...rules.foot!.world.near(0, 0, 200, 0.6, 1)].filter(
-			(b) => b.half.x < 0.35 && b.half.z < 0.35 && b.half.y > 1
+		// With nothing else in the way up to it: a yard's fence (#2912) would slow it first.
+		const all = [...rules.foot!.world.near(0, 0, 200, 0.6, 1)];
+		const posts = all.filter(
+			(b) =>
+				b.half.x < 0.35 &&
+				b.half.z < 0.35 &&
+				b.half.y > 1 &&
+				!all.some(
+					({ center: c, half: h }) =>
+						Math.abs(c.x - b.center.x) < Math.max(h.x, h.z) + 1 &&
+						c.z < b.center.z - 0.1 &&
+						c.z + Math.max(h.x, h.z) > b.center.z - 7
+				)
 		);
 		let met = 0;
 		for (const post of posts.slice(0, 12)) {

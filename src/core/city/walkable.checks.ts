@@ -103,7 +103,8 @@ export function walkable(inside: Interior, k: number, placements: readonly Place
 			cz - 1,
 			cz + 1
 		);
-	const c = inside.stair.core;
+	// A home's one flight (#2912) is a hole upstairs, floored over its foot.
+	const c = (floor.rooms && floor.floorHole) || inside.stair.core;
 	block(() => true, c.x0 + 0.3, c.x1 - 0.3, c.z0 + 0.3, c.z1 - 0.3);
 	for (const p of placements) {
 		if (!obstacle(p, floor)) continue;

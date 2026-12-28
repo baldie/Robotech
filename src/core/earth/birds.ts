@@ -19,7 +19,7 @@
  * Every number is the builder's guess (taste:pacing), not yet seen by David.
  */
 import { seeded } from '../breach/random';
-import type { CityLayout, Part, Rect, Street } from '../city/layout';
+import type { Building, CityLayout, Part, Rect, Street } from '../city/layout';
 import { isTreeItem, itemSize } from '../city/kits';
 import { PARAPET } from '../city/roofs';
 import type { CitySim } from '../city/simCity';
@@ -114,6 +114,10 @@ function offStreet(s: Street, { x, z }: Spot): number {
 const OPPOSITE = { x0: 'x1', x1: 'x0', z0: 'z1', z1: 'z0' } as const;
 const YAWS = { x0: -Math.PI / 2, x1: Math.PI / 2, z0: Math.PI, z1: 0 } as const;
 
+/** The part a roof is the top of: the last, but on a pre-built home (#2912) its highest, a slant up to the ridge. */
+const roofPart = ({ parts, prefab }: Building): Part =>
+	prefab ? parts.reduce((a, b) => (b.y1 > a.y1 ? b : a)) : parts.at(-1)!;
+
 /** The line along one edge of a roof: over the street it is nearest, or, on a slanted one, its high edge. */
 function roofEdge(part: Part, parapet: boolean, of: number, streets: readonly Street[]): Perch {
 	const { x0, x1, z0, z1 }: Rect = part;
@@ -153,7 +157,7 @@ export function layPerches(
 	t: BirdTuning = BIRDS
 ): Perch[] {
 	const rnd = seeded((town.seed ^ 0x3239_b1d) >>> 0);
-	const roofs = town.buildings.map((b, k) => roofEdge(b.parts.at(-1)!, b.parapet, k, town.streets));
+	const roofs = town.buildings.map((b, k) => roofEdge(roofPart(b), b.parapet, k, town.streets));
 	const tops = trees.map(({ x, y, z, id, scale }): Perch => ({
 		x,
 		y,
