@@ -2456,3 +2456,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 603, no request waits on Keel, nothing posted. #3414 stays on hold for Scout's reworked Invid tickets (723010e9). Inbox #1883: no comments since 2026-12-27T12:00Z.
 - Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
 2026-12-27T23:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: `ci` on 7f921909; #3422 and #3419 merged; #3417, #3415 and #2912 progress; `ci fast` times; card count (limit 10); silence timer; H13 burn at the first run after 2026-12-28T03:44Z, shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
+
+2026-12-28T00:20Z | 2026-12-28T00Z (flow:metrics, cutoff 00:19, coverage complete) | 6 h: 12 merges, 9 shipped, 1 merged and not yet live, 12 builds, 0 failed releases, 9 passes / 1 changes (rework 0.10), claim→live p50 1.1 h, p90 2.6 (n 9); 24 h: 66 merges, 52 shipped, 38 builds, 1 failed release (#3280, already judged a one-off), 53 passes / 7 changes (rework 0.12), claim→live p50 2.2 h, p90 6.6 (n 52) | level with 52 shipped at 23:20Z. No signal | constraint: building slots, full. Dispatch 00:20Z at CAP 4: 5 counted as building (#3428, #3427 PC, #3395, #2912 PC, and PR #3430 for #3417, which needs a conflict follow-up), 0 of 2 reviewing, three queued (PR #3430, #3365, #3418) | **no knob change** | next check: next scheduled run
+2026-12-28T00:20Z | H13-cap-4/1 | rework guardrail clear, burn not due | CAP 4 stays
+- Burn: 7d pool 2%, last pushed 23:46Z, no new transition. Read it at the first run after 03:44Z by the rule set at 23:20Z. Rework 24 h 0.12 (line 0.30). Shipped count still due after 2026-12-28T05:48Z.
+- No brake: 3 merges since 23:20Z, #3422 (#3393) 23:24Z, #3419 (#3401) 23:45Z and #3423 (#3415) 00:16Z. The first two are live by the count above; #3423's release gate was still running. 0 `stuck`.
+- One PR open: #3430 (#3417), own CI green, now conflicts with main.
+- Watch, queue shape: few tickets can start on their own. #3411 waits on nine Earth tickets and #3413 on nineteen, and most of the new Invid tickets (filed since 22:57Z) wait on each other. If slots empty while the queue is all "after #n", the limit is the order of the work, not CAP. Weigh that when H13's shipped count is judged.
+- Watch, `ci fast` time: the 8 latest successful jobs (started 22:52 to 23:54Z) took 11.9 to 20.1 min, median 15.3, 25 min limit. Same as at 22:20Z. Still evidence for the next experiment, against H14.
+- Main: `ci` green on 7f921909, d0743a09 and 533c0a76, running on 2d877e5e (head), as is its perf trend. No failed workflow runs since 23:20Z.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged.
+- Silence timer: `tick` had nothing to do, #3265 and #3418 can be started. Shutdown check: run.
+- Waiting on David: 4 cards, unchanged, under the limit of 10: #3367, #3368, #3369, #2735 (holds #2466).
+- H8 watch and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 23:52Z, Lark 23:33Z; bug loop runs 22:00 to 04:00 PT only. No flag.
+- Roundtable: board to 612, no request waits on Keel, nothing posted. Inbox #1883: no comments since 2026-12-27T20:00Z.
+- Pace: unchanged, next refresh due by 2026-12-28T08:22Z.
+2026-12-28T00:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: #3423 live and `ci` on 2d877e5e; #3430 conflict follow-up; #3428, #3427, #3395 and #2912 progress; `ci fast` times; card count (limit 10); silence timer; H13 burn at the first run after 2026-12-28T03:44Z, shipped count after 2026-12-28T05:48Z; refresh pace.json by 2026-12-28T08:22Z; next daily audit at the first run after 2026-12-28T07:00Z
