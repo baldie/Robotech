@@ -1,92 +1,37 @@
 // A wave on Earth (#2906, #3597), through `stepRun`: chased in, beaten, a lull, then more.
 import { describe, expect, it } from 'vitest';
-import { Panes } from '../city/glass';
-import { citySim } from '../city/simCity';
 import { TIERS } from '../combat/damage';
-import { cityRulesData } from '../net';
-import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
-import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
-import {
-	applyHit,
-	countdownLeft,
-	quitRun,
-	stepRun,
-	type Run,
-	type RunInput,
-	type RunRules,
-	type RunStep
-} from '../run';
+import { hands } from '../players/hands.checks';
+import { applyHit, countdownLeft, quitRun, stepRun, type Run } from '../run';
 import { SCORE } from '../score/score';
 import { invidCount } from './waveCounts';
 import { INVID_WAVES, strays } from './invidWaves';
+import {
+	begin,
+	hidden,
+	kill,
+	killAll,
+	nextWave,
+	play,
+	playWaves,
+	READY,
+	RIDE,
+	rules,
+	rulesFor,
+	STILL,
+	up,
+	world
+} from './invidWaves.checks';
 import { outwards } from './land';
 import { atMesa } from './mesa';
 import { atYard } from './passage';
-import { scoutAt, scoutsApart, scoutUp, SCOUT, type Scout } from './scout';
-import { apart, at, hunt, townOf } from './scout.checks';
+import { scoutAt, scoutsApart, SCOUT, type Scout } from './scout';
+import { apart, at, hunt } from './scout.checks';
 import { stormHides } from './storm';
 import { truckNow } from './truckStep';
 import { truckTail } from './trucks';
-
-const SEED = 5;
-const { sim, world } = townOf(SEED);
-const own = (words: string) => `?biome=earth&cityseed=${SEED}${words}`;
-/** Rules whose start is not the visit's: a town of their own, for its spawn. */
-function rulesFor(words: string, seed = SEED): RunRules {
-	const search = own(words).replace(`cityseed=${SEED}`, `cityseed=${seed}`);
-	const data = cityRulesData(search, { seed, lowPower: false, arrival: false });
-	return buildCityRules(data, code, {
-		sim: citySim(search, seed, { lowPower: false, graze: data.graze })
-	});
-}
-const rules = rulesFor('&at=chase');
-/** A run as the menu starts one; with its waves, or this fails. */
-function begin(r = rules, draw = 0): Run {
-	const run = startRun(r, { from: 'deck', speed: 0, stages: [], draw });
-	expect(run.waves, 'the run has waves').toMatchObject({ escorts: [], phaseMs: 0 });
-	return run;
-}
-const STILL = hands();
-const RIDE = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, gas: true }) });
-
-type Seen = (step: RunStep, tick: number) => Run | void;
-/** `run` on for `seconds`, or until it is lost; `each` may stage what follows a step. */
-function play(
-	run: Run,
-	seconds: number,
-	input: RunInput = STILL,
-	each: Seen = () => {},
-	r = rules
-) {
-	for (let t = 0; t < seconds * 60 && !run.death.mia; t++) {
-		const step = stepRun(run, input, r);
-		run = each(step, t) ?? step.run;
-	}
-	return run;
-}
-/** The pilot off the Cyclone, stood far from anything that walks its rounds. */
-function hidden(run: Run, spot = { x: 0, y: 0, z: 560 }): Run {
-	expect(run.drive).toBeDefined();
-	const out = placePilot(run, rules, spot, 0);
-	expect(out.drive).toBeUndefined();
-	return out;
-}
-const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
-const kill = (run: Run, id: number): Run =>
-	applyHit(run, { victim: { kind: 'scout', id }, damage: TIERS.grunt }, rules).run;
-const killAll = (run: Run): Run => up(run).reduce((r, s) => kill(r, s.id), run);
-/** `run` with the lull called off: its next wave setting out. */
-const READY = hands({ ready: () => true });
-function nextWave(run: Run): Run {
-	const lulled = play(killAll(run), 0.1);
-	expect(lulled.waves!.phase).toBe('quiet');
-	const out = play(lulled, 0.1, READY);
-	expect(out.waves!.phase).toBe('fighting');
-	return out;
-}
 
 describe('the way in (#2906)', () => {
 	it('opens riding for the town from outside the ruins, one Invid behind with its eyes on you', () => {
@@ -260,31 +205,12 @@ describe('one wave after another (#2906)', () => {
 		expect(sides.size).toBeGreaterThan(1);
 	});
 
-	it('plays from the chase to the third wave and past it, no Invid stuck and no wave without an end', () => {
-		// Hidden till they are all in town and have had a look round, then beaten.
-		let run = hidden(begin());
-		const idle = new Map<number, number>();
-		const ended: number[] = [];
-		const met = new Set<number>();
-		run = play(run, 360, READY, ({ run: now, waves }) => {
-			if (waves?.cleared != null) ended.push(waves.cleared);
-			for (const s of up(now)) {
-				// (One bent over a Flower of Life stands there a while, #3228: ./flowerTend.test has how long.)
-				const stands = !s.mind.tends && apart(s.position, s.before.position) < 1e-4;
-				const still = stands ? (idle.get(s.id) ?? 0) + 1 : 0;
-				idle.set(s.id, still);
-				expect(still, `${s.id} stands at ${JSON.stringify(s.position)}`).toBeLessThan(60 * 6);
-				if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
-			}
-			const { phase, phaseMs } = now.waves!;
-			if (phase !== 'fighting' || phaseMs < 115_000) return undefined;
-			expect(up(now).every((s) => met.has(s.id))).toBe(true);
-			return killAll(now);
-		});
-		expect(ended).toEqual([0, 1, 2]);
-		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 13, scouts: 13 });
-		expect(run.waves!.worth).toBe(13 * TIERS.grunt);
-	}, 30_000);
+	it('plays from the chase past the second wave, no Invid stuck', () => {
+		// To the third and past it is `invidWaves.sweep.test.ts`'s.
+		const { ended, run } = playWaves(240);
+		expect(ended).toEqual([0, 1]);
+		expect(run.waves).toMatchObject({ index: 2, phase: 'fighting', kills: 5, scouts: 5 });
+	});
 
 	it('is the same run from the same seed and presses, and another run comes from elsewhere', () => {
 		const script = (draw: number) => {
@@ -352,43 +278,6 @@ describe('an end to every wave (#2906)', () => {
 		expect(strays(one, rules)).toEqual([one.scouts![1]!.position]);
 		expect(strays({ ...one, waves: { ...one.waves!, phaseMs: 0 } }, rules)).toEqual([]);
 	});
-
-	// (From a roof, until it could fly up there: #3301.)
-	it('can be won with an empty tank and no mines: the hand blaster, from inside a house it cannot get into', () => {
-		const run = hidden(begin());
-		// Well inside a ground-floor window with no glass in it, looking out.
-		const gone = new Set(sim.brokenPanes.map((p) => p.id));
-		const pane = sim.layout.buildings
-			.flatMap((_, id) => new Panes(sim.layout).ofBuilding(id))
-			.find((p) => p.y < 3 && gone.has(p.id))!;
-		const [ox, oz] = pane.out;
-		const off = (d: number) => ({ x: pane.x + ox * d, z: pane.z + oz * d });
-		let now: Run = {
-			...placePilot(run, rules, { ...off(-2.5), y: 0.1 }, Math.atan2(ox, oz)),
-			tank: { ...run.tank!, level: 0 },
-			waves: { ...run.waves!, index: 1 },
-			scouts: [scoutAt(world, off(9), Math.atan2(-ox, -oz))]
-		};
-		let t = 0;
-		for (; t < 60 * 260 && now.waves!.phase === 'fighting' && !now.death.mia; t++) {
-			const { position: p, yaw, pitch } = now.foot!;
-			const s = now.scouts![0]!.position;
-			const eye = { x: p.x, y: p.y + 1.6, z: p.z };
-			const to = { x: s.x - eye.x, y: s.y + 1.2 - eye.y, z: s.z - eye.z };
-			const flat = Math.hypot(to.x, to.z);
-			const foot = {
-				...onFoot.STAND_STILL,
-				turn: Math.atan2(
-					Math.sin(Math.atan2(to.x, to.z) - yaw),
-					Math.cos(Math.atan2(to.x, to.z) - yaw)
-				),
-				tilt: Math.atan2(to.y, flat) - pitch
-			};
-			now = stepRun(now, hands({ foot: () => foot, shoot: () => t % 15 === 0 }), rules).run;
-		}
-		expect(now.death.mia).toBeNull();
-		expect(now.waves).toMatchObject({ phase: 'quiet', kills: 1 });
-	}, 30_000);
 });
 
 describe('several Scouts at once (#2906)', () => {

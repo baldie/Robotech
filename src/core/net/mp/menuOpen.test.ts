@@ -10,18 +10,25 @@ import { busy, DELAY, driving, easy, FROM, menuOpen, onFoot, smooth } from './me
 import { record } from './script.checks';
 import { createSharedRoom } from './sharedRoom.checks';
 
+/** 60 s is `menuOpen.sweep.test.ts`'s. */
 const SHORT = [
 	['2 s', 120],
 	['10 s', 600]
 ] as const;
-/** On foot and driving, 60 s is `menuOpen.sweep.test.ts`. */
-const LENGTHS = [...SHORT, ['60 s', 3600]] as const;
+
+const played = new Map<number, ReturnType<typeof menuOpen>>();
+/** In Fighter, hands off, `n` ticks of menu: played once. */
+function cruising(n: number) {
+	const s = played.get(n) ?? menuOpen(n);
+	played.set(n, s);
+	return s;
+}
 
 describe('the menu open in a shared world (#3029)', () => {
-	it.each(LENGTHS)(
+	it.each(SHORT)(
 		'in Fighter for %s: it flies on, level, and nothing pressed reaches it',
 		(_, n) => {
-			const s = menuOpen(n);
+			const s = cruising(n);
 			smooth(s, n);
 			expect(s.closed.run.mode!.form).toBe('fighter');
 			// On along the heading it had: at 100 m/s or more, and never off to a side.
@@ -41,7 +48,7 @@ describe('the menu open in a shared world (#3029)', () => {
 		expect(s.closed.run.mode!.form).toBe('fighter');
 		expect(Math.abs(s.closed.at.x - s.opened.at.x)).toBeLessThan(1);
 		expect(s.closed.run.craft.speed).toBeLessThan(s.opened.run.craft.speed);
-		expect(s.closed.run.craft.speed).toBeCloseTo(menuOpen(600).closed.run.craft.speed, 0);
+		expect(s.closed.run.craft.speed).toBeCloseTo(cruising(600).closed.run.craft.speed, 0);
 	});
 
 	it('in Guardian: it comes to a stand and stays Guardian', () => {
@@ -55,11 +62,10 @@ describe('the menu open in a shared world (#3029)', () => {
 		expect(Math.abs(s.closed.at.x - s.opened.at.x)).toBeLessThan(1);
 	});
 
-	it.each(SHORT)('on foot for %s: they stand where they stood', (_, n) => onFoot(n));
+	// The city's step is slow: 10 s of these two are the sweep's too.
+	it('on foot for 2 s: they stand where they stood', () => onFoot(120));
 
-	it.each(SHORT)('driving for %s: the car is let go of, and they stay at the wheel', (_, n) =>
-		driving(n)
-	);
+	it('driving for 2 s: the car is let go of, and they stay at the wheel', () => driving(120));
 });
 
 describe('the idle clock with the menu open (#3029, #2216)', () => {

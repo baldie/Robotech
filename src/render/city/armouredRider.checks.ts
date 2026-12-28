@@ -163,20 +163,24 @@ const SUNK = 0.02;
 /** What is wrong with it as it stands now: pieces through each other, apart, or under the ground. */
 export function amiss(t: Rider): string[] {
 	const meshes = armour(t.model);
+	const parts = t.parts();
 	return [
-		...clashes(meshes, t.meetings, piece).map((pair) => `${pair} through`),
-		...gaps(meshes, t.meetings, piece).map((pair) => `${pair} apart`),
-		...[...t.parts()].flatMap(([name, { box }]) =>
+		...clashes(meshes, t.meetings, piece, parts).map((pair) => `${pair} through`),
+		...gaps(meshes, t.meetings, piece, parts).map((pair) => `${pair} apart`),
+		...[...parts].flatMap(([name, { box }]) =>
 			box[1] < -SUNK ? [`${name} ${(-box[1]).toFixed(3)} m under`] : []
 		)
 	];
 }
 
+/** The same, `k` of the way through `act`. */
+export function wrongsAt(t: Rider, act: RiderAct, k: number): string[] {
+	const { short } = t.hold(act, k);
+	return [...amiss(t), ...(short > 0.01 ? [`a foot ${short.toFixed(3)} m short`] : [])].map(
+		(what) => `${act} ${k.toFixed(3)}: ${what}`
+	);
+}
+
 /** The same, at `moments` even steps through `act`. */
 export const wrongs = (t: Rider, act: RiderAct, moments: number): string[] =>
-	Array.from({ length: moments + 1 }, (_, n) => n / moments).flatMap((k) => {
-		const { short } = t.hold(act, k);
-		return [...amiss(t), ...(short > 0.01 ? [`a foot ${short.toFixed(3)} m short`] : [])].map(
-			(what) => `${act} ${k.toFixed(3)}: ${what}`
-		);
-	});
+	Array.from({ length: moments + 1 }, (_, n) => wrongsAt(t, act, n / moments)).flat();

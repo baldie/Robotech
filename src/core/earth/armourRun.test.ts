@@ -11,7 +11,7 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { strideLengthAt } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { SCOUT } from './scout';

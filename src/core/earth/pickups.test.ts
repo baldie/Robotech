@@ -9,7 +9,7 @@ import type { Vec3 } from '../math';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { buildCityRules } from '../net/cityRules';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import {
 	activeHold,
 	applyHit,

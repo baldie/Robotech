@@ -8,7 +8,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput } from '../run';
 
 const SEARCH = '?biome=earth&cityseed=5&saddlegun=off';

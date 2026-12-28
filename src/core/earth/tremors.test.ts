@@ -8,7 +8,7 @@ import { startRun } from '../net/start';
 import { CEILING_DUST } from '../onfoot/ceilingDust';
 import { worldJolt } from '../onfoot/footShake';
 import { placePilot } from '../onfoot/placePilot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunStep } from '../run';
 import { armoured, play, rulesOf, STILL } from './armourJump.checks';
 import { greenAt, landSurface, sandAt } from './land';

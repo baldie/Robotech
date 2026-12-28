@@ -5,7 +5,7 @@ import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { startRun, type RunStart } from '../net/start';
 import * as onFoot from '../onfoot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import type { Opening } from './opening';
 import type { Spot } from './passage';

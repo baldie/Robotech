@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
 import { chaseStart } from '../earth/invidWaves';
 import { begin, isOpening, openingOf, rulesAt } from '../earth/opening.checks';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { stepRun } from '../run';
 import { applyAct, isRunAct, type RunAct } from './acts';
 import { isRunStart } from './start';

@@ -7,7 +7,7 @@ import type { Vec3 } from '../math';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunStep } from '../run';
 import { homeWindows } from './homeInterior';
 import { homesOf } from './homes.checks';

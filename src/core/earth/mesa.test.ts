@@ -8,7 +8,7 @@ import { STEP_MS } from '../loop';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import {
 	atYard,

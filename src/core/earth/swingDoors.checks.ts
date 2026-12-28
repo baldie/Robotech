@@ -4,7 +4,7 @@
 import { STEP_MS } from '../loop';
 import { STAND_STILL } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunRules, type RunStep } from '../run';
 import { SKIN } from '../city/stairFrame';
 import { begin, rules, rulesFor, sim } from './flowers.checks';

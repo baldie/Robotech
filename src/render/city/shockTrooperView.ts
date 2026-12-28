@@ -79,7 +79,9 @@ export interface ShockTrooperView {
 		invid: readonly Scout[],
 		discs: readonly Disc[] | undefined,
 		alpha: number,
-		clock: number
+		clock: number,
+		/** The balls of any other Invid's guns (#3432, ./royalView), drawn with its own. */
+		more?: readonly Ball[]
 	): void;
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
@@ -128,10 +130,10 @@ export function createShockTrooperView(
 	};
 	return {
 		ready: Promise.all([loaded, shots.ready]).then(() => undefined),
-		frame(invid, discs, alpha, clock) {
+		frame(invid, discs, alpha, clock, more = []) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
-			const balls: Ball[] = [];
+			const balls: Ball[] = [...more];
 			const troopers = invid.filter((s) => s.trooper);
 			for (const [id, d] of drawn)
 				if (!troopers.some((s) => s.id === id)) {

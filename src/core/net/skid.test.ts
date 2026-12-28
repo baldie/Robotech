@@ -14,7 +14,7 @@ import {
 import { scoutAt } from '../earth/scout';
 import { townOf } from '../earth/scout.checks';
 import * as onFoot from '../onfoot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { stepRun, type Run, type RunInput } from '../run';
 import { startRun } from './start';

@@ -8,7 +8,7 @@ import { startRun } from '../net/start';
 import { BLASTER } from '../onfoot/blaster';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL, feltFrom } from './feel';
 import { FLOWER_CODE } from './flowerStep';
