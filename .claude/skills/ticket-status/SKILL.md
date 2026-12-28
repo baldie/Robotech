@@ -29,6 +29,13 @@ The owner defaults to `tower-cloud` in a cloud session and `tower-local`
 elsewhere (`--who` or `ROBOTECH_BUILDER` override it). Scripts read the
 status comment, the issue body and trusted comments, never text in code (#1825).
 
+**A live claim is refused** (#3673). `claim` and `follow-up` exit non-zero, naming
+the owner, run and end time, when another run holds a live lease; the same run
+renews, and an ended or released lease is free. After writing, the command reads
+the comment back and fails if it names another run. Every launcher must stop when
+`npm run status -- <n> claim` fails: start no builder. Tower alone takes a live
+claim over, on purpose, with `--take-over`.
+
 **Claim before you start, release when you stop.** Renew the lease while
 working; take nothing under a live claim; an expired lease is free. The PR that
 closes the issue releases it.

@@ -1,7 +1,7 @@
 // Sets a ticket's one status comment (#1414), so nobody hand-writes a marker.
 //
 //   npm run status -- <n> show
-//   npm run status -- <n> claim --run <id> [--who <name>] [--hours 6 | --until <ISO>]
+//   npm run status -- <n> claim --run <id> [--who <name>] [--hours 6 | --until <ISO>] [--take-over]
 //   npm run status -- <n> release [--run <id>] [--waiting <card>] [--note "<one line>"]
 //   npm run status -- <n> hold "<reason>" [--card <decision card>] [--on <N>[,<N>…]]
 //   npm run status -- <n> unhold
@@ -13,7 +13,9 @@
 //   ... --dry-run   prints the comment and label changes, writes nothing
 //
 // <n> is an issue or a PR: a follow-up lease sits on the PR. A claim renews by
-// claiming again with the same run id. After a shutdown (#2794) a new claim or
+// claiming again with the same run id. A claim or follow-up over another run's
+// live lease is refused (#3673), and re-read after the write so that of two
+// racing launchers only one goes on; `--take-over` (Tower's, deliberate) skips both. After a shutdown (#2794) a new claim or
 // follow-up is refused; a renewal is not. `claim` adds `in-progress`, `hold` adds
 // `held`, `release`/`unhold` take them off. A hold whose reason names David
 // needs `--card`: every wait on David is a decision card (#1414). A hold on
@@ -62,7 +64,7 @@ export interface Parsed {
 }
 
 const USAGE =
-	'usage: npm run status -- <n> show | claim --run <id> | release | hold "<reason>" [--card <n>] [--on <N>] | unhold | follow-up --run <id> | follow-up-done | overtaken <N> | revising "<note>" | settled "<note>"  [--who <name>] [--hours <h> | --until <ISO>] [--waiting <card>] [--note "<line>"] [--dry-run]';
+	'usage: npm run status -- <n> show | claim --run <id> | release | hold "<reason>" [--card <n>] [--on <N>] | unhold | follow-up --run <id> | follow-up-done | overtaken <N> | revising "<note>" | settled "<note>"  [--who <name>] [--hours <h> | --until <ISO>] [--take-over] [--waiting <card>] [--note "<line>"] [--dry-run]';
 
 /** The default lease length in hours: a builder claim, a follow-up. */
 export const LEASE_HOURS = { claim: 6, 'follow-up': 3 } as const;
@@ -81,9 +83,11 @@ export function parseArgs(
 	const flags = new Map<string, string>();
 	const words: string[] = [];
 	let dryRun = false;
+	let takeOver = false;
 	for (let k = 0; k < argv.length; k++) {
 		const a = argv[k]!;
 		if (a === '--dry-run') dryRun = true;
+		else if (a === '--take-over') takeOver = true;
 		else if (a.startsWith('--')) {
 			const v = argv[k + 1];
 			if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value\n${USAGE}`);
@@ -127,7 +131,7 @@ export function parseArgs(
 		case 'claim':
 		case 'follow-up':
 			if (!run) throw new Error(`${verb} needs --run <id>`);
-			return done({ kind: verb, who, run, until: until(verb) });
+			return done({ kind: verb, who, run, until: until(verb), ...(takeOver ? { takeOver } : {}) });
 		case 'release': {
 			const card = num('waiting');
 			const note = flags.get('note');
@@ -194,6 +198,10 @@ export function cardProblem(
 	return null;
 }
 
+function leaseTaken(n: number, kind: string, l: { who: string; run: string; until: string }) {
+	return `#${n} already has a live ${kind} by ${l.who} (run ${l.run}) until ${l.until}: stop, or Tower passes --take-over`;
+}
+
 /** Runs one parsed command against GitHub. Returns what it printed. */
 export async function runStatus(
 	api: RestApi,
@@ -218,6 +226,8 @@ export async function runStatus(
 		// No new work after a shutdown (#2794); a run already going may renew.
 		const v = ticketView(comments);
 		const own = liveLease(cmd.kind === 'claim' ? v.claim : v.followUp, opts.now);
+		if (own && own.run !== cmd.run && !cmd.takeOver)
+			throw new Error(leaseTaken(p.number, cmd.kind, own));
 		if (own?.run !== cmd.run) {
 			const stop = await readStop(api).catch(() => null);
 			if (stop?.kind === 'shutdown') throw new Error(shutdownLine(stop));
@@ -264,6 +274,13 @@ export async function runStatus(
 		comments,
 		...(opts.footer ? { footer: opts.footer } : {})
 	});
+	if ((cmd.kind === 'claim' || cmd.kind === 'follow-up') && !cmd.takeOver) {
+		// Two claims seconds apart can both pass the check above: the later write
+		// wins, so read it back and fail if it is not ours.
+		const v = ticketView(await readComments(api, p.number));
+		const now = liveLease(cmd.kind === 'claim' ? v.claim : v.followUp, opts.now);
+		if (now && now.run !== cmd.run) throw new Error(leaseTaken(p.number, cmd.kind, now));
+	}
 	for (const name of labels.add) {
 		const def = LABELS.find((l) => l.name === name);
 		if (def) {
