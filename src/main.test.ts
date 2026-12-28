@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { LIFT_DECK_GAIN, liftDeckGain } from './core/audio/liftDeck';
-import { garageFront } from './core/earth/garage';
+import { LIFT_DECK_GAIN, liftDeckGain, spareBaySample } from './core/audio/liftDeck';
+import { GARAGE, garageFront, shutGarages } from './core/earth/garage';
+import { garageSample } from './core/earth/garageStep';
 import { townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
+import { truckSample } from './core/earth/truckStep';
+import { riseOf, SPARE } from './core/spare/spare';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
 import source from './main.ts?raw';
@@ -486,7 +489,7 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 		const block = source.slice(start, end);
 		expect(block).not.toContain('watchEye ?? eye');
 		expect(block).toContain('hearer.eye');
-		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer);');
+		expect(block).toMatch(/liftDeckAudio\?\.frame\(activeLift, hearer\b/);
 	});
 
 	it('hears arrival blast doors, raid shutter slams and air rush from listener.ear on foot and while watching', () => {
@@ -496,5 +499,44 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 		expect(source).toContain('blastDoorAudio?.frame(open, rules.arrival.hole, listener.ear);');
 		expect(source).not.toContain('const ear = raidEye ?? eye;');
 		expect(source).toContain('const ear = raidEye ?? listener.ear;');
+	});
+});
+
+describe('liftDeckAudio pause and run-end gate (#3655)', () => {
+	it('silences garage door, truck tailgate and street spare bay groans while paused or ended', () => {
+		// All three moving lift sources freeze in `phase: 'rising'` when pause freezes `fxClock` and sim steps.
+		const layout = townLayout(1);
+		const garages = layout.garages ?? [];
+		const trucks = layout.trucks ?? [];
+		const garageRules = {
+			garages: {
+				tuning: GARAGE,
+				at: garages,
+				spares: [],
+				house: () => null,
+				stand: () => {},
+				code: {}
+			}
+		} as never;
+		const garageRun = {
+			garages: { ...shutGarages(), open: [{ garage: 0, atMs: 1000 }] }
+		} as never;
+		expect(garageSample(garageRun, garageRules, 1000 + GARAGE.doorMs / 2)?.phase).toBe('rising');
+
+		const truckRules = { trucks: { at: trucks } } as never;
+		const truckRun = { trucks: { gates: [0.5, 0, 0] } } as never;
+		expect(truckSample(truckRun, truckRules)?.phase).toBe('rising');
+
+		const bay = { at: { x: 0, y: 0, z: 0 }, atMs: 1000 };
+		expect(spareBaySample(bay, riseOf(bay, 1000 + SPARE.doorsMs + 500, SPARE))?.phase).toBe(
+			'rising'
+		);
+
+		const start = source.indexOf('if (liftDeckAudioOn &&');
+		expect(start).toBeGreaterThan(-1);
+		const end = source.indexOf('\n\t}', start);
+		const block = source.slice(start, end);
+		expect(block).toContain('ended === null && !paused');
+		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);');
 	});
 });

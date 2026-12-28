@@ -23,7 +23,7 @@ import type { EngineAudio } from './engineAudio';
 const FOLLOW_TAU = 0.06;
 
 export interface LiftDeckAudio {
-	frame(sample: LiftDeckSample | null, ear: Ear | null): void;
+	frame(sample: LiftDeckSample | null, ear: Ear | null, live?: boolean): void;
 	dispose(): void;
 }
 
