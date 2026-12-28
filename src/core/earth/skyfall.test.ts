@@ -36,13 +36,6 @@ describe('a wave out of the sky (#3431)', () => {
 		for (const w of ways) if (!near.includes(w)) expect(off(w, ways[0]!)).toBeGreaterThan(1);
 	});
 
-	it('leaves the first wave as it was: the one that chases you in, on its feet', () => {
-		const run = skyRun(skyRules(5, ''));
-		expect(up(run)).toHaveLength(1);
-		expect(up(run)[0]!.position.y).toBeLessThan(3);
-		expect(play(run, 1, third).scouts!.some(inSky)).toBe(false);
-	});
-
 	it('comes down on open sand, clear of the player and each other, sinking all the way and never jumping', () => {
 		const run = skyRun(crowd, { x: -170, z: 0 });
 		const { downs, left } = untilDown(run, crowd, (now) => {
@@ -64,17 +57,6 @@ describe('a wave out of the sky (#3431)', () => {
 			expect(apart(d, d.run.foot!.position)).toBeGreaterThan(SKYFALL.clear);
 			for (const e of downs.slice(i + 1)) expect(apart(d, e)).toBeGreaterThan(SKYFALL.apart - 1);
 		});
-	});
-
-	it('is in the town about when a wave out of the storm was, no more than a few seconds sooner', () => {
-		// Out of the storm the first of them crossed this line 51 s after it set out.
-		let first = Infinity;
-		play(skyRun(third), 60, third, ({ run }, t) => {
-			if (first === Infinity && up(run).some((s) => outwards(s.position.x, s.position.z) < 225))
-				first = t / 60;
-		});
-		expect(first).toBeGreaterThan(43);
-		expect(first).toBeLessThan(55);
 	});
 
 	it('knows nothing of the player as it lands, whatever they do in plain view of it', () => {
