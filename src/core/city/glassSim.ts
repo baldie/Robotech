@@ -118,6 +118,10 @@ export class GlassSim {
 		for (const b of step.scouts?.beams ?? []) if (b.pane) hit('round', b.to);
 		// ...and a Shock Trooper's discs (#3425).
 		for (const d of step.scouts?.discs ?? []) if (d.pane) hit('round', d.at);
+		// ...and an Enforcer's beam as it comes on (#3426), in at one side of a house and out at the other.
+		const { heavy } = step.scouts ?? {};
+		if (heavy?.begins)
+			for (const t of heavy.beam?.through ?? []) for (const at of [t.in, t.out]) hit('missile', at);
 		// The Cyclone's guns, in armour (#2915).
 		const { shot: round, bursts } = step.armour ?? {};
 		if (round?.lands === 'world') hit('round', round.to, 1, round.travelMs);
