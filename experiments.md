@@ -58,10 +58,12 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H14-asset-size-pins | same | 2026-12-28 #3295 off hold 06:21Z (attempt 1) | 0 | pending: implementation PR | H13 judged; predeclared 2026-12-27T04:20Z, unchanged |
 | H14-asset-size-pins | same | 2026-12-28 PR #3518 (attempt 1) | 0 | pending: PR #3518, Pass on d0b475b 08:21Z, waiting to merge | review kept the four decoder size checks, as predeclared; entry 2026-12-28T08:20Z |
 | H16-union-doc-context | Review and rework stage: PRs that add neighbouring lines to `Taste.md`, `CREDITS.md` or `CutList.md` conflict on GitHub (it ignores the repo's `union` rule), and the changed context lines then stop the Pass carrying over a clean refresh | never tried; nearest H8-review-carry (kept on, no carry seen yet) | 0 | queued behind H14 | #3484: two follow-ups and two repeat reviews; #3402 refused the same way 2026-12-27; entry 2026-12-28T08:20Z |
+| H14-asset-size-pins | same | 2026-12-28 PR #3518 merged 08:44:43Z (94f22b5e) | 0 | active, judge >= 2026-12-28T14:44Z and 5 PRs that add a model, or ~15 merges | baseline: 4 conflicted merges on 2 PRs in the three files; entry 2026-12-28T10:20Z |
 
 ## Active work
 
-- 2026-12-28T08:20Z | pending | H14-asset-size-pins/1 (issue #3295, PR #3518) | holds the slot; judge clock starts when its PR merges
+- 2026-12-28T08:44Z | active | H14-asset-size-pins/1 (issue #3295, PR #3518, 94f22b5e) | holds the slot; judge >= 2026-12-28T14:44Z and 5 PRs that add a model, or ~15 merges; cooldown until 2026-12-28T20:44Z
+- (superseded) 2026-12-28T08:20Z | pending | H14-asset-size-pins/1 (issue #3295, PR #3518) | holds the slot; judge clock starts when its PR merges
 - (superseded) 2026-12-28T06:21Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
 - (judged 2026-12-28T06:20Z, keep) 2026-12-27T05:48Z | active | H13-cap-4/1 (PR #3311, 127ff7df) | holds the slot; guardrails >= 2026-12-27T11:48Z and ~15 merges, shipped count 2026-12-28T05:48Z
 - (superseded) 2026-12-27T05:25Z | pending | H13-cap-4/1 (PR #3311) | holds the slot; judge clock starts when its PR merges
@@ -2649,3 +2651,18 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
   > 
   > Audit: no vulnerabilities and no major versions behind. PR https://github.com/baldie/Robotech/pull/3528
 2026-12-28T08:20Z | State | H14-asset-size-pins/1 pending (PR #3518), holds the slot | NEXT RUN: H14 activated when #3518 merges (then judge >= 6 h and 5 model PRs, or about 15 merges); #3528 merged; daily report resolved; main `ci` on 618acc39 and de83151c; #3484, #3489, #3521, #3522, #3524, #3525; the 7 merged issues live after 14:00Z; free building slots taken; Tower's word on `tower-agy`; even-pace check at every run (Claude 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; `ci fast` times against 25 min; card count (limit 10); silence timer; refresh pace.json by 2026-12-29T08:00Z; next daily audit at the first run after 2026-12-29T07:00Z
+
+2026-12-28T10:20Z | 2026-12-28T10Z (flow:metrics on main dbddb26e, cutoff 10:19, coverage complete) | 6 h: 23 merges, 3 shipped, 18 merged and not yet live (oldest 4.3 h, deploy quiet hours until 14:00Z), 5 builds, 0 failed releases, 16 passes / 3 changes (rework 0.16), claim→live p50 1.4 h, p90 2.2 (n 3); 24 h: 68 merges, 50 shipped, 37 builds, 0 failed releases, 53 passes / 6 changes (rework 0.10), claim→live p50 2.1 h, p90 6.6 (n 50) | 50 shipped at 08:20Z. The low 6 h shipped count is the quiet hours, not a stall. No signal | constraint: building slots, just filled. Dispatch 10:20Z at CAP 4: 4 of 4 building (#3425, #3503, #3504, #3506), 2 of 2 reviewing (PRs #3539, #3540), #3433, #3507 and #3526 queued | **no knob change** | next check: next scheduled run
+- H14-asset-size-pins/1 active: PR #3518 merged 08:44:43Z (94f22b5e). 9 merges since, none touched the three files or added a model. Judge >= 14:44Z and 5 model PRs, or about 15 merges.
+- Burn: 9% first seen 08:44Z (8% last seen 08:16Z), still 9% at 10:15Z. 1.9 points ahead of an even pace to 90% (7.1% now); the line for Claude 3 is 5.
+- No brake: last merges #3533 09:53:12Z and #3536 09:53:51Z, main dbddb26e, its `ci` succeeded. Main `ci` also succeeded on 618acc39, de83151c, 94f22b5e, de54999a, faa904c4 and b63c6332; the cancelled main runs were each replaced by a newer merge within about 2 min. 0 `stuck`.
+- Last run's list: #3484, #3489, #3518, #3521, #3522, #3524, #3525 and #3528 all merged.
+- Five work PRs open: #3535 (#3523) and #3538 (#3496) passed, in batch #3541 with `ci` running; #3539 (#3495) and #3540 (#3497) green, in review; #3542 (#3532), `ci` running.
+- Watch, `ci fast` time: 22 full jobs started 08:03 to 10:04Z took 13.0 to 23.3 min, median 15.8, all succeeded. 8 were over 20 min (batch #3489+#3529 took 23.3, main dbddb26e 22.3), against the 25 min limit. Median was 15.1 at 08:20Z, max 21.8. Neither trigger met (a normal PR timing out, or median over 20), but the slowest is now 1.7 min from the limit. Leading candidate for the slot after H14, ahead of H16; find out first whether the slow ones are slow runners or slow tests.
+- Silence timer: `tick` had nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 5 cards, unchanged, limit 10: #3480, #3367, #3368, #3369, #2735 (holds #2466).
+- H8 watch: not checked this run.
+- Liveness (usage log): Mach 09:51Z, Lark 09:32Z, bug loop 10:18Z. No flag.
+- Roundtable: board to 664, acknowledged; no request waits on Keel (09ee17ad waits on Mach). Resolved the daily report c652bbde (op keel-daily-20261228-close). Inbox #1883: no comments since 2026-12-28T00:00Z.
+- Pace: unchanged, set 08:23Z.
+2026-12-28T10:20Z | State | H14-asset-size-pins/1 active (PR #3518, 94f22b5e), holds the slot | NEXT RUN: batch #3541, #3539, #3540, #3542; H14 judged from 14:44Z; `ci fast` times against 25 min and why some take over 20; the 18 merged issues live after 14:00Z; Tower's word on `tower-agy`; even-pace check at every run (Claude 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; card count (limit 10); silence timer; refresh pace.json by 2026-12-29T08:00Z; next daily audit at the first run after 2026-12-29T07:00Z
