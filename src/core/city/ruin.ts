@@ -234,13 +234,18 @@ export function topWindows(layout: CityLayout, id: number, n: number): Vec3[] {
 	return wallSpots(layout, id, n, 0.82, 0.97, 0.5, 1633);
 }
 
-/** Its plan: every part's rect together. */
-export function footprintOf(b: Building): Rect {
+/** Its plan: every part's rect together, but for what lies out on the ground past it (`Part.outlying`). */
+export const footprintOf = (b: Building): Rect => around(b.parts.filter((p) => !p.outlying));
+
+/** All its parts cover on plan, what lies out on the ground past it too (#3495). */
+export const coverOf = (b: Building): Rect => around(b.parts);
+
+function around(parts: readonly Rect[]): Rect {
 	let x0 = Infinity,
 		x1 = -Infinity,
 		z0 = Infinity,
 		z1 = -Infinity;
-	for (const p of b.parts) {
+	for (const p of parts) {
 		x0 = Math.min(x0, p.x0);
 		x1 = Math.max(x1, p.x1);
 		z0 = Math.min(z0, p.z0);
@@ -479,8 +484,9 @@ export function sinkBoxes(
 	partBoxes(layout, boxes, id).forEach((bx, k) => {
 		const p = parts[k];
 		if (!bx || !p) return;
-		const top = Math.max(floor, p.y1 - drop);
-		const bottom = Math.min(top, Math.max(shape.ground, p.y0 - drop));
+		// What lies out past the pile (#3495) goes all the way down, to a skin on the ground.
+		const top = Math.max(p.outlying ? shape.ground : floor, p.y1 - drop);
+		const bottom = Math.min(top - (p.outlying ? 0.01 : 0), Math.max(shape.ground, p.y0 - drop));
 		bx.center = { x: (p.x0 + p.x1) / 2, y: (top + bottom) / 2, z: (p.z0 + p.z1) / 2 };
 		bx.half = { x: (p.x1 - p.x0) / 2, y: (top - bottom) / 2, z: (p.z1 - p.z0) / 2 };
 		// The pile has no slanted roof (#793) or chamfered corners (#2111): its top is level.
@@ -545,7 +551,7 @@ export const heightOf = (b: Building): number => topOf(b) - groundOf(b);
  */
 export function onBuilding(layout: CityLayout, id: number, at: Vec3, margin = 0.6): boolean {
 	const b = layout.buildings[id]!;
-	const f = footprintOf(b);
+	const f = coverOf(b);
 	return (
 		at.x >= f.x0 - margin &&
 		at.x <= f.x1 + margin &&
@@ -784,7 +790,7 @@ export class Ruins {
 		this.max = layout.buildings.map((b) => toughness(b, { mul }));
 		this.bunker = layout.buildings.map((b) => !depotFall && !!b.depot);
 		layout.buildings.forEach((b, id) => {
-			const f = footprintOf(b);
+			const f = coverOf(b);
 			for (let cx = Math.floor(f.x0 / CELL); cx <= Math.floor(f.x1 / CELL); cx++)
 				for (let cz = Math.floor(f.z0 / CELL); cz <= Math.floor(f.z1 / CELL); cz++) {
 					const k = key(cx, cz);

@@ -4,13 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import { placeRect } from '../city/prefabs';
 import { createInteriors } from '../city/interior';
+import { rubbleShape } from '../city/ruin';
 import { STAND_STILL } from '../onfoot/pilot';
 import { SHOULDER } from '../onfoot/camera';
 import { PILOT } from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run } from '../run';
-import { begin, rules, sim } from './flowers.checks';
+import { away, begin, play, rules, rulesFor, sim } from './flowers.checks';
 import { HOME_PLANS, HOME_SCALE, kindOf, type HomeKind } from './homePlans';
 import { homesOf, type Home } from './homes.checks';
 import { scaled } from './homePrefabs';
@@ -443,11 +444,11 @@ describe('the tree fallen on the cape cod house (#3495)', () => {
 		return { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t };
 	};
 	/** Where who walks from one spot of the plan at another for `ticks` ends up, in the plan. */
-	const walk = (from: Spot, to: Spot, ticks = 150): Spot => {
+	const walk = (from: Spot, to: Spot, ticks = 150, r = rules, start = quiet): Spot => {
 		const [a, b] = [world(from), world(to)];
-		let run = placePilot(quiet, rules, at(a.x, a.z), Math.atan2(b.x - a.x, b.z - a.z));
+		let run = placePilot(start, r, at(a.x, a.z), Math.atan2(b.x - a.x, b.z - a.z));
 		for (let t = 0; t < ticks; t++)
-			run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), rules).run;
+			run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), r).run;
 		return back(run.foot!.position);
 	};
 
@@ -463,6 +464,29 @@ describe('the tree fallen on the cape cod house (#3495)', () => {
 		expect(walk([3.1, -12], [3.1, -8])[1]).toBeLessThan(-10.2);
 		expect(walk([5.2, -10], [1, -10])[0]).toBeGreaterThan(3.6);
 		expect(walk([1, -10], [5.2, -10])[0]).toBeLessThan(2.7);
+	});
+
+	it('stops the Cyclone at its trunk, and a shot of the hand blaster', () => {
+		const { x, y } = trunkAt(-8.2);
+		const [a, b] = [world([x + 3, -8.2]), world([x - 3, -8.2])];
+		const heading = Math.atan2(b.x - a.x, b.z - a.z);
+		const [ux, uz] = [Math.sin(heading), Math.cos(heading)];
+		let run: Run = {
+			...mounted,
+			drive: { ...mounted.drive!, x: a.x, y: 0, z: a.z, heading, vx: ux * 9, vz: uz * 9 }
+		};
+		for (let t = 0; t < 60 && run.drive; t++)
+			run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, gas: true }) }), rules).run;
+		expect(back(run.drive ?? run.foot!.position)[0]).toBeGreaterThan(x);
+
+		// The reticle is over the right shoulder: that far to the left, it is on the line.
+		const stand = at(a.x - uz * SHOULDER.right, a.z + ux * SHOULDER.right);
+		const placed = placePilot(quiet, rules, stand, heading);
+		const eye = PILOT.height - 0.12 + SHOULDER.up;
+		const pitch = Math.atan2(h.b.prefab!.y + y * HOME_SCALE - eye, 3 * HOME_SCALE);
+		const aimed = { ...placed, foot: { ...placed.foot!, pitch } };
+		const { shot } = stepRun(aimed, hands({ shoot: () => true }), rules).blaster!;
+		expect(Math.abs(back(shot!.to)[0] - x)).toBeLessThan(0.4);
 	});
 
 	it('is walked under nearer the house, where it is overhead', () => {

@@ -64,6 +64,8 @@ export interface HomeSolid extends Rect {
 	readonly slope?: { readonly side: HomeSide; readonly drop: number };
 	/** Part of the roof: gone with it. */
 	readonly roof?: true;
+	/** Out in the yard: no part of its pile when it comes down (core/city/layout `Part.outlying`). */
+	readonly outlying?: true;
 }
 export interface HomePlan {
 	/** Its outer walls' faces, and their thickness. */
@@ -71,7 +73,7 @@ export interface HomePlan {
 	readonly wall: number;
 	/** How far down it is set (m, the pack's): the mobile home's skirt is sunk. */
 	readonly sunk?: number;
-	/** All its model covers on plan, its porch and eaves with it. */
+	/** All its model covers on plan, its porch and eaves with it (a hurt one's: `footOf`). */
 	readonly foot: Rect;
 	/** Its front doorway first. */
 	readonly doors: readonly HomeHole[];
@@ -625,8 +627,76 @@ export const HOME_HOLES: Readonly<Partial<Record<HomeId, Rect>>> = {
 	ruin: { x0: 0.4, x1: 3.3, z0: 0.6, z1: 2.4 }
 };
 
-/** What is left solid of a home's roof and porch: over a hurt one's opening, nothing. */
+/** A straight limb of a fallen tree, from its thick end to its thin one, square and `w` across. */
+export interface HomeLimb {
+	readonly from: readonly [x: number, y: number, z: number];
+	readonly to: readonly [x: number, y: number, z: number];
+	readonly w: number;
+}
+/**
+ * The tree across the back of the hurt cape, where it is out in the yard: its
+ * trunk from the ground up to the eaves, then its roots, torn up. The bake draws
+ * it by these (tools/assets/homes) and they are what is solid of it (#3495).
+ */
+export const CAPE_TREE: { readonly trunk: HomeLimb; readonly roots: readonly HomeLimb[] } = {
+	trunk: { from: [3.1, 0.1, -9.6], to: [2.5, 3.3, -3.9], w: 0.46 },
+	roots: (
+		[
+			[3.9, 0.9, -10.1],
+			[2.4, 1, -10.2],
+			[3.2, 1.3, -10.3],
+			[3.3, 0.1, -10.5]
+		] as const
+	).map((to) => ({ from: [3.1, 0.2, -9.6], to, w: 0.15 }))
+};
+
+/**
+ * A limb's solids: level boxes in steps along it, `rise` high at most, each about
+ * its own stretch, so there is air under a limb that climbs. No slopes: a home's
+ * slants are its roof to the birds and the Scouts.
+ */
+function limbSolids({ from, to, w }: HomeLimb, rise = 0.2): HomeSolid[] {
+	const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
+	const long = Math.hypot(...d);
+	const n = Math.max(1, Math.ceil(Math.max(Math.abs(d[1]), Math.abs(d[0])) / rise));
+	// Half of what it is across, upright and sideways, as it leans.
+	const tall = (w / 2) * (long / Math.hypot(d[0], d[2]));
+	return Array.from({ length: n }, (_, k): HomeSolid => {
+		const at = (axis: 0 | 1 | 2, t: number) => from[axis] + d[axis] * t;
+		const [t0, t1] = [k / n, (k + 1) / n];
+		const [x, y] = [at(0, (t0 + t1) / 2), at(1, (t0 + t1) / 2)];
+		const half = Math.max(w, Math.abs(d[0]) / n) / 2;
+		return {
+			x0: x - half,
+			x1: x + half,
+			z0: Math.min(at(2, t0), at(2, t1)),
+			z1: Math.max(at(2, t0), at(2, t1)),
+			y0: Math.max(0, y - tall),
+			y1: y + tall,
+			outlying: true
+		};
+	});
+}
+const TREE_SOLIDS: readonly HomeSolid[] = [CAPE_TREE.trunk, ...CAPE_TREE.roots].flatMap((l) =>
+	limbSolids(l)
+);
+
+/** All home `id`'s model covers on plan: its plan's `foot`, and on the hurt cape the tree out behind it. */
+export function footOf(id: HomeId): Rect {
+	const { foot } = HOME_PLANS[kindOf(id)];
+	return id === 'cape-hurt'
+		? { ...foot, z0: Math.min(...TREE_SOLIDS.map((s) => s.z0)) - 0.1 }
+		: foot;
+}
+
+/** What is solid of a home besides its walls: its porch, its roof but for a hurt one's opening, a tree fallen on it. */
 export function solidsOf(id: HomeId): readonly HomeSolid[] {
+	const left = leftOf(id);
+	return id === 'cape-hurt' ? [...left, ...TREE_SOLIDS] : left;
+}
+
+/** What is left solid of a home's roof and porch: over a hurt one's opening, nothing. */
+function leftOf(id: HomeId): readonly HomeSolid[] {
 	const { solids } = HOME_PLANS[kindOf(id)];
 	const gone = HOME_HOLES[id];
 	if (!gone || id === 'ruin') return solids;

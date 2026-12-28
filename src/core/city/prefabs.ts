@@ -99,6 +99,8 @@ export interface PrefabBox extends Rect {
 	 * `y1` at `side` (in its own frame, turned with it onto the lot).
 	 */
 	readonly slope?: Pick<Slope, 'side' | 'drop'>;
+	/** Out on the ground past the building (layout `Part.outlying`). */
+	readonly outlying?: true;
 }
 
 export interface Prefab {
@@ -1076,6 +1078,7 @@ export function prefabBuilding(
 		// A ramp's run (#1406): a wedge, its slant turned as its rect is.
 		shape: q.slope ? 'wedge' : 'box',
 		...(q.slope ? { slope: { side: placeSide(q.slope.side, yaw), drop: q.slope.drop } } : {}),
+		...(q.outlying ? { outlying: true as const } : {}),
 		y0: y + q.y0,
 		y1: y + q.y1,
 		facade: 'plain',
