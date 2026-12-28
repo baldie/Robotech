@@ -114,9 +114,9 @@ function offStreet(s: Street, { x, z }: Spot): number {
 const OPPOSITE = { x0: 'x1', x1: 'x0', z0: 'z1', z1: 'z0' } as const;
 const YAWS = { x0: -Math.PI / 2, x1: Math.PI / 2, z0: Math.PI, z1: 0 } as const;
 
-/** The part a roof is the top of: the last, but on a pre-built home (#2912) its highest, a slant up to the ridge. */
+/** The part a roof is the top of: the last, but on a pre-built home (#2912) its highest slant, up to the ridge: no chimney's cap (#3494). */
 const roofPart = ({ parts, prefab }: Building): Part =>
-	prefab ? parts.reduce((a, b) => (b.y1 > a.y1 ? b : a)) : parts.at(-1)!;
+	prefab ? parts.reduce((a, b) => (b.slope && b.y1 > a.y1 ? b : a), parts.at(-1)!) : parts.at(-1)!;
 
 /** The line along one edge of a roof: over the street it is nearest, or, on a slanted one, its high edge. */
 function roofEdge(part: Part, parapet: boolean, of: number, streets: readonly Street[]): Perch {

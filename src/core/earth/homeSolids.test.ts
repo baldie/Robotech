@@ -15,6 +15,7 @@ import { HOME_PLANS, HOME_SCALE, kindOf, type HomeKind } from './homePlans';
 import { homesOf, type Home } from './homes.checks';
 import { scaled } from './homePrefabs';
 import { at } from './scout.checks';
+import { skyOf } from './scoutFly';
 
 /** A spot of a plan, or a way over one: x and z. */
 type Spot = readonly [x: number, z: number];
@@ -56,12 +57,12 @@ const PIECES: readonly Piece[] = [
 		top: 5.1,
 		ways: [
 			[
-				[4.85, -3.5],
-				[4.85, 0.5]
+				[4.78, -3.5],
+				[4.78, 0.5]
 			],
 			[
-				[4.85, 0.5],
-				[4.85, -3.5]
+				[4.78, 0.5],
+				[4.78, -3.5]
 			],
 			[
 				[6.5, -1.5],
@@ -214,6 +215,12 @@ const PIECES: readonly Piece[] = [
 
 const homes = homesOf(sim.layout.buildings);
 const quiet: Run = { ...begin(), scouts: [] };
+const bike = rules.drive!.cars.find((c) => c.cls === 'cyclone')!;
+const mounted = stepRun(
+	placePilot(quiet, rules, { x: bike.x, y: bike.y, z: bike.z - 0.9 }, 0),
+	use,
+	rules
+).run;
 
 /** The plan's frame in the world, and back. */
 function frame({ b }: Home) {
@@ -256,6 +263,12 @@ function past({ piece, from, to }: (typeof cases)[number], p: Spot): number {
 	const near = piece.drawn[k * 2 + (way > 0 ? 0 : 1)]!;
 	return (p[k]! - near) * way * HOME_SCALE;
 }
+/** Whether what went from `was` to `now` went into `piece` by its near face: round its end is no matter. */
+function into(c: (typeof cases)[number], was: Spot, now: Spot): boolean {
+	const across = c.from[0] === c.to[0] ? 0 : 1;
+	const [lo, hi] = [c.piece.drawn[across * 2]!, c.piece.drawn[across * 2 + 1]!];
+	return past(c, was) <= 0 && past(c, now) > 0 && now[across]! > lo && now[across]! < hi;
+}
 
 describe('the chimneys and rails of the homes (#3494)', () => {
 	it('are of every home that has them', () => {
@@ -269,15 +282,18 @@ describe('the chimneys and rails of the homes (#3494)', () => {
 			const [a, b] = [world(c.from), world(c.to)];
 			const yaw = Math.atan2(b.x - a.x, b.z - a.z);
 			let run = placePilot(quiet, rules, at(a.x, a.z, floorAt(c.h, c.from)), yaw);
-			for (let t = 0; t < 150; t++)
+			for (let t = 0; t < 150; t++) {
+				const was = back(run.foot!.position);
 				run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), rules).run;
-			return past(c, back(run.foot!.position)) > 0;
+				if (into(c, was, back(run.foot!.position))) return true;
+			}
+			return false;
 		});
 		expect(through.map(named)).toEqual([]);
 	}, 30_000);
 
 	it('stop a shot of the hand blaster', () => {
-		const through = cases.filter((c) => {
+		const shots = cases.flatMap((c) => {
 			const { world, back } = frame(c.h);
 			const [a, b] = [world(c.from), world(c.to)];
 			const far = Math.hypot(b.x - a.x, b.z - a.z);
@@ -286,6 +302,11 @@ describe('the chimneys and rails of the homes (#3494)', () => {
 			const y = floorAt(c.h, c.from);
 			const stand = at(a.x - uz * SHOULDER.right, a.z + ux * SHOULDER.right, y);
 			const plan = HOME_PLANS[c.piece.kind];
+			// Beside a wall there is no room to stand that way round.
+			const [px, pz] = back(stand);
+			const { body } = plan;
+			if (px > body.x0 && px < body.x1 && pz > body.z0 && pz < body.z1) return [];
+
 			const over = (c.piece.top - plan.storeys[0]!.y) * HOME_SCALE;
 			const aim = c.h.b.prefab!.y + plan.storeys[0]!.y * HOME_SCALE + Math.min(over - 0.15, 1.2);
 			const near = -past(c, c.from);
@@ -294,15 +315,15 @@ describe('the chimneys and rails of the homes (#3494)', () => {
 			const run = { ...placed, foot: { ...placed.foot!, pitch } };
 			const { shot } = stepRun(run, hands({ shoot: () => true }), rules).blaster!;
 			// On its near face, or on its deck short of it.
-			return past(c, back(shot!.to)) > 0.05;
+			return [{ c, through: past(c, back(shot!.to)) > 0.05 }];
 		});
-		expect(through.map(named)).toEqual([]);
+		// Every piece of every home was shot at.
+		const pieces = (of: typeof cases) => new Set(of.map((c) => `${c.h.id} ${c.piece.what}`)).size;
+		expect(pieces(shots.map((s) => s.c))).toBe(pieces(cases));
+		expect(shots.filter((s) => s.through).map((s) => named(s.c))).toEqual([]);
 	});
 
 	it('stop the Cyclone', () => {
-		const bike = rules.drive!.cars.find((c) => c.cls === 'cyclone')!;
-		const beside = placePilot(quiet, rules, { x: bike.x, y: bike.y, z: bike.z - 0.9 }, 0);
-		const mounted = stepRun(beside, use, rules).run;
 		expect(mounted.drive?.cls).toBe('cyclone');
 		// From out on the ground: it is not ridden off a porch.
 		const ridden = cases.filter((c) => floorAt(c.h, c.from) === 0);
@@ -324,11 +345,87 @@ describe('the chimneys and rails of the homes (#3494)', () => {
 				}
 			};
 			for (let t = 0; t < 60 && run.drive; t++) {
-				run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), rules).run;
-				if (run.drive && past(c, back(run.drive)) > 0) return true;
+				const was = back(run.drive);
+				run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, gas: true }) }), rules).run;
+				if (run.drive && into(c, was, back(run.drive))) return true;
 			}
 			return false;
 		});
 		expect(through.map(named)).toEqual([]);
 	}, 30_000);
+});
+
+describe('the ways in past them (#3494)', () => {
+	const interiors = createInteriors(sim.layout, homes.length + 1);
+	const doors = [...new Set(cases.map((c) => c.h))].flatMap((h) =>
+		interiors.interiorFor(h.building).doors.map((d) => ({ h, d }))
+	);
+	/** `by` metres out of door `d`, or in at it. */
+	const off = (d: (typeof doors)[number]['d'], by: number) => ({
+		x: (d.a[0] + d.b[0]) / 2 + d.out[0] * by,
+		z: (d.a[1] + d.b[1]) / 2 + d.out[1] * by
+	});
+	const door = ({ h, d }: (typeof doors)[number]) => `${h.id} ${d.back ? 'back' : 'front'}`;
+
+	it('let the pilot in at every door, front and back', () => {
+		const shut = doors.filter(({ d }) => {
+			// From beyond the furthest rail or step.
+			const a = off(d, 3.6);
+			let run = placePilot(quiet, rules, at(a.x, a.z), Math.atan2(-d.out[0], -d.out[1]));
+			for (let t = 0; t < 240; t++)
+				run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), rules).run;
+			const p = run.foot!.position;
+			const b = off(d, 0);
+			return (p.x - b.x) * d.out[0] + (p.z - b.z) * d.out[1] > -0.5;
+		});
+		expect(shut.map(door)).toEqual([]);
+	}, 30_000);
+
+	it('let the Cyclone up to every door', () => {
+		const shut = doors.flatMap((at) => {
+			const { d } = at;
+			const a = off(d, 6);
+			let run: Run = {
+				...mounted,
+				drive: {
+					...mounted.drive!,
+					x: a.x,
+					y: 0,
+					z: a.z,
+					heading: Math.atan2(-d.out[0], -d.out[1]),
+					vx: -d.out[0] * 4,
+					vz: -d.out[1] * 4
+				}
+			};
+			let near = Infinity;
+			for (let t = 0; t < 180 && run.drive; t++) {
+				run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, gas: t < 45 }) }), rules).run;
+				if (!run.drive) break;
+				const b = off(d, 0);
+				near = Math.min(near, (run.drive.x - b.x) * d.out[0] + (run.drive.z - b.z) * d.out[1]);
+			}
+			// Its nose at the sill: no house lets it further in.
+			return near > bike.hd + 0.05 ? [`${door(at)} ${near.toFixed(2)}`] : [];
+		});
+		expect(shut).toEqual([]);
+	}, 30_000);
+});
+
+describe('the roofs under the chimneys (#3494)', () => {
+	it("are still a Scout's to land on, clear of the brick", () => {
+		const sky = skyOf(sim.layout, sim.world);
+		const bricks = PIECES.filter((p) => p.what === 'chimney');
+		for (const h of homes) {
+			const roof = sky.roof(h.building);
+			// Only the bungalow with no roof left has none.
+			expect(!!roof, h.id).toBe(h.id !== 'bungalow-hurt');
+			const chimney = bricks.find((p) => p.kind === kindOf(h.id));
+			if (!roof || !chimney) continue;
+			const [x0, x1, z0, z1] = chimney.drawn;
+			const { world, back } = frame(h);
+			const [x, z] = back(roof.free(world([(x0 + x1) / 2, (z0 + z1) / 2])));
+			const off = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+			expect(off * HOME_SCALE, h.id).toBeGreaterThan(1.8);
+		}
+	});
 });
