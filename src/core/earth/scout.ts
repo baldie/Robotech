@@ -359,7 +359,7 @@ export interface Worth {
 
 /**
  * Who settles what a Scout does next where it has a real choice, in place of the
- * shipped order (#3507, ./swarm: tools only). It is handed what this Scout senses,
+ * shipped order (#3507, ./swarm: never by default). It is handed what this Scout senses,
  * remembers and may do, and no more. Null, or nobody to ask: as shipped.
  */
 export interface ScoutPicks {

@@ -31,8 +31,9 @@ function play({ rules, run }: ReturnType<typeof begin>, ticks: number, input: St
 		run = step.run;
 		calls += step.scouts?.calls?.length ?? 0;
 		told += run.scouts!.filter((s) => s.told).length;
-		if (run.cells?.thrown?.some((c) => calling(c, run.clock)))
-			lured += run.scouts!.filter((s) => s.alert.state === 'heard').length;
+		// At the cell itself, while it calls: they start further from it than this.
+		const cell = run.cells?.thrown?.find((c) => calling(c, run.clock));
+		if (cell) lured += run.scouts!.filter((s) => apart(s.position, cell.at) < 10).length;
 	}
 	return { run, told, lured, calls };
 }
@@ -72,10 +73,11 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 	);
 
 	it('gap: they come through it to the player', () => {
-		const got = play(begin('gap', 5, '&swarm=b'), 600, still);
-		const { foot, scouts } = got.run;
+		const at = begin('gap', 5, '&swarm=b');
+		expect(at.run.foot!.position.x).toBeCloseTo(-32.93, 1);
+		expect(at.run.scouts!.every((s) => s.position.x < -50)).toBe(true);
+		const { scouts } = play(at, 600, still).run;
 		expect(scouts!.filter((s) => s.position.x > -39)).not.toHaveLength(0);
-		expect(foot!.position.x).toBeCloseTo(-32.93, 1);
 	});
 
 	it('lure: three canisters on the belt, and one thrown draws Scouts in every setting', () => {
