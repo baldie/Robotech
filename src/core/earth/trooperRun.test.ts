@@ -168,13 +168,20 @@ describe('a Shock Trooper in the town (#3425)', () => {
 		expect(walked.scouts![0]!.health.left).toBe(TROOPER.health);
 	});
 
-	it('killed under the ground or half out, it is down for good and counted once', () => {
-		const run = met(30);
+	it('goes down for good, and is counted once, whether it was half out with its gun up or right under', () => {
 		const hit = { victim: { kind: 'scout' as const, id: 50 }, damage: TROOPER.health };
-		const { steps, run: after } = play(applyHit(run, hit, rules).run, 1);
-		expect(steps.flatMap((s) => s.scouts?.down ?? [])).toHaveLength(1);
-		expect(steps[0]!.scouts!.soldiers).toBe(1);
-		expect(after.scouts![0]!.fell).toBe(true);
+		let up = play(met(48), 1, going(1, true)).run;
+		for (let t = 0; t < 60 * 12 && up.scouts![0]!.trooper!.gun.heldMs === null; t++)
+			up = stepRun(up, STILL, rules).run;
+		expect(up.scouts![0]!.trooper!.phase).toBe('up');
+		for (const run of [met(30), up]) {
+			const { steps, run: after } = play(applyHit(run, hit, rules).run, 2);
+			expect(steps.flatMap((s) => s.scouts?.down ?? [])).toHaveLength(1);
+			expect(steps[0]!.scouts!.soldiers).toBe(1);
+			expect(after.scouts![0]!.fell).toBe(true);
+			expect(after.discs ?? []).toEqual([]);
+			expect(after.death.mia).toBeNull();
+		}
 	});
 });
 
