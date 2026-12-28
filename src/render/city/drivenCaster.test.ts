@@ -3,6 +3,7 @@
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
@@ -11,7 +12,8 @@ import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from '../../core/city/layout';
 import type { Placement } from '../../core/city/dressing';
-import { addRemoteCaster, carCaster, setPlayerFocus } from '../casters';
+import { addRemoteCaster, carCaster, setCarCaster, setPlayerFocus } from '../casters';
+import { castShadow } from '../shadowPolicy';
 import { carSquare } from './carSquare';
 import { createDrivenCaster } from './drivenCaster';
 import { instanceMatrix, InstanceSet, type KitItems } from './kitView';
@@ -166,5 +168,35 @@ describe('the driven car’s own shadow map (#2766)', () => {
 		expect(carSquare(bike, [remote]).half).toBe(half);
 		rig.dispose();
 		scene.dispose();
+	});
+
+	it('keeps the Cyclone’s coarse copy out of every cascade while its fine map draws it (#3523)', () => {
+		for (const lowPower of [false, true]) {
+			const { scene, rig, at } = setup(lowPower);
+			const body = CreateBox('Cyclone coarse', { size: 1.5 }, scene);
+			body.position.set(at.x, 1, at.z);
+			castShadow(scene, [body]);
+			const fine = CreateBox('Cyclone fine', { size: 1.5 }, scene);
+			fine.position.set(at.x, 1, at.z);
+			setCarCaster(scene, {
+				meshes: [fine],
+				x: at.x,
+				y: 1,
+				z: at.z,
+				radius: 1.55,
+				bike: { pose: 0, coarse: [body] }
+			});
+			scene.render();
+			scene.render();
+			const cascades = scene.textures.filter((t) => /^City shadow \d$/.test(t.name));
+			expect(cascades.length).toBeGreaterThan(0);
+			for (const t of cascades) {
+				const rtt = t as RenderTargetTexture;
+				expect(rtt.getCustomRenderList?.(0, [], 0) ?? []).not.toContain(body);
+			}
+			setCarCaster(scene, null);
+			rig.dispose();
+			scene.dispose();
+		}
 	});
 });
