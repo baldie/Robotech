@@ -64,7 +64,10 @@ export function livingOf(m: Motion, s: Scout, sunk: number): TrooperLiving {
 		aim: smooth(m.aim),
 		kick: Math.max(0, 1 - m.sincePair / EASE.kick) ** 2,
 		lit: swell(gun),
-		struck: Math.min(1, ((m.health - s.health.left) / TROOPER.health) * 4),
+		struck: Math.max(
+			Math.min(1, ((m.health - s.health.left) / TROOPER.health) * 4),
+			s.knocked ? Math.min(1, s.knocked.ms / 700) : 0
+		),
 		fallen: smooth(Math.min(1, m.fallen / EASE.slump)),
 		look: phase === 'up' && gun.heldMs === null ? 0.4 * Math.sin((ms / 900) * Math.PI) : 0
 	};

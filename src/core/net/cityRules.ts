@@ -28,6 +28,7 @@ import { SOLDIER_CODE } from '../earth/soldierStep';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
 import { pickInvidBleed } from '../earth/bleed';
+import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
 import { pickSkid, SKID } from '../drive/skid';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
 import { homeDoorGaps, homeGaps, homeRoofGaps } from '../earth/homeInterior';
@@ -728,7 +729,11 @@ function footRules(
 					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
 					// A held button accelerates (#3294): `?gasbutton=off` (sim) has the stick forward do it.
 					tuning:
-						pickCarAir(search) && pickGasButton(search) && !pickWheelie(search) && !pickSkid(search)
+						pickCarAir(search) &&
+						pickGasButton(search) &&
+						!pickWheelie(search) &&
+						!pickSkid(search) &&
+						!pickBootDrop(search)
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
@@ -737,7 +742,9 @@ function footRules(
 									// The Cyclone's wheelie (#3235, Experimental): off, both its wheels stay down.
 									...(pickWheelie(search) ? { wheelie: WHEELIE } : {}),
 									// Skid into armour (#3372, Experimental): off, it brakes before it stands up.
-									...(pickSkid(search) ? { skid: SKID } : {})
+									...(pickSkid(search) ? { skid: SKID } : {}),
+									// Boot drop (#3585, Experimental): off, a hard landing in armour does nothing to an Invid.
+									...(pickBootDrop(search) ? { bootDrop: BOOT_DROP } : {})
 								},
 					code: driveCode
 				}

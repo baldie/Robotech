@@ -336,8 +336,9 @@ export function moveScout(
 	const eye = held('sweep') * look;
 	const light = mix(held('lit'), held('dim'), look * look);
 
-	// Hurt: thrown back by a hit, and from half its health it hangs to one side and its eye fails.
-	const flinch = Math.min(1, Math.max(0, (m.health - s.health.left) / 2));
+	// Hurt or knocked back (#3585): thrown back, and from half its health it hangs to one side and its eye fails.
+	const knocked = s.knocked ? Math.min(1, s.knocked.ms / 700) : 0;
+	const flinch = Math.max(Math.min(1, Math.max(0, (m.health - s.health.left) / 2)), knocked);
 	const flicker = hurt * (Math.sin(s.mind.ms / 37) * Math.sin(s.mind.ms / 91) > 0.35 ? 0.7 : 0);
 
 	// Down: its legs go, it drops on its belly between them, and its light goes out.

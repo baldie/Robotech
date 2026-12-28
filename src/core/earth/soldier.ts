@@ -51,13 +51,15 @@ import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
 import { heeds, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
-import { onGround, openGround, type OpenGround, type Spot } from './openGround';
+import { onGround, openGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	scoutAt,
 	scoutUp,
 	sidesOf,
 	SOLDIER_SIZE,
+	stepKnocked,
+	unKnocked,
 	type Place,
 	type Scout,
 	type ScoutMind,
@@ -416,12 +418,31 @@ export function stepSoldier(
 	const before = { position: here, heading: was.heading };
 	if (!scoutUp(was)) {
 		if (was.fell) return { scout: was };
-		const scout: Scout = { ...was, before, speed: 0, soldier: FRESH, fell: true };
+		const scout: Scout = { ...unKnocked(was), before, speed: 0, soldier: FRESH, fell: true };
 		return { ...bleeding(was, scout, w, dtMs), down: here };
 	}
 	const t = SOLDIER;
 	const dt = dtMs / 1000;
 	const ground = soldierGround(w.layout, w.world, fallen);
+	if (was.knocked) {
+		const inside =
+			!!own.search && own.search.phase !== 'to' && w.indoors?.at(here) === own.search.house;
+		const speed = Math.hypot(was.knocked.vx, was.knocked.vz);
+		const to = { x: here.x + was.knocked.vx * dt, z: here.z + was.knocked.vz * dt };
+		const spot = !inside && speed > 1e-6 ? stepOn(ground, here, to, speed * dt) : here;
+		const y = inside ? here.y : eased(here.y, ground.height(spot.x, spot.z), t.climb * dt);
+		const next = stepKnocked(was.knocked, dtMs);
+		const scout: Scout = {
+			...unKnocked(was),
+			position: { x: spot.x, y, z: spot.z },
+			before,
+			speed: 0,
+			mind: { ...was.mind, ms: was.mind.ms + dtMs, thinkMs: 0, way: [] },
+			soldier: { ...own, point: null, laser: null },
+			...(next ? { knocked: next } : {})
+		};
+		return bleeding(was, scout, w, dtMs);
+	}
 
 	// The house it goes over, and whether it is in it, or at its door.
 	const rooms = w.indoors;

@@ -2,6 +2,7 @@
  * The Cyclone's armour (#2915) in `stepRun`: the change, its walk, its guns and
  * the blows it takes. The rules are ./armour's; the order is `stepRun`'s own.
  */
+import { discGun } from '../earth/invidDiscs';
 import {
 	SCOUT,
 	buried,
@@ -11,6 +12,7 @@ import {
 	scoutUp,
 	type Scout
 } from '../earth/scout';
+import { shotFrom } from '../guide/alert';
 import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
@@ -76,6 +78,7 @@ import {
 	type DriveEvent
 } from './drive';
 import { missileWay } from './armourWay';
+import { bootDropTargets, crushableInFall } from './bootDrop';
 import { skidOver, skidStep } from './skid';
 import { launched, launches } from './wheelie';
 
@@ -367,11 +370,16 @@ export function moveArmour(
 	const { x, y, z } = d;
 	const reach = 2.5 + (Math.hypot(d.vx, d.vz) * STEP_MS) / 1000;
 	const [low, high] = [y - 3, y + t.legs.height + 3];
+	// Boot drop (#3585): falling fast enough to crush, smash straight through grounded Scouts to the floor.
+	const falling = !!rules.drive?.tuning.bootDrop && !!d.air && d.vy < 0 && !armour.bent;
+	const solidScouts = falling
+		? (run.scouts ?? []).filter((s) => !crushableInFall(s, y, d.vy, t.legs.gravity, t.jump.hard))
+		: run.scouts;
 	const met = [
 		...world.near(x, z, reach, low, high),
 		// Outdoors only, as on its wheels.
 		...(rules.drive?.fence?.near(x, z, reach, low, high) ?? []),
-		...scoutBodiesNear(run.scouts, x, z, reach)
+		...scoutBodiesNear(solidScouts, x, z, reach)
 	];
 	// It steps off what it cannot keep its feet on.
 	const way = toppling(d, world, kerb, pilot.yaw);
@@ -517,6 +525,52 @@ function missilesMeet(run: Run, rules: RunRules, id: number) {
 	};
 }
 
+/**
+ * Boot drop (#3585, Experimental): a hard landing in armour crushes one Scout
+ * under the boots and throws nearby Invid back off their feet to recover.
+ */
+function bootDropped(
+	was: Run,
+	run: Run,
+	landed: number | undefined,
+	t: ArmourTuning,
+	rules: RunRules
+): Run {
+	const drop = rules.drive?.tuning.bootDrop;
+	const d = run.drive;
+	if (!drop || !d || !standsArmoured(d) || run.death.mia || !run.scouts?.length) return run;
+	if ((landed ?? 0) < t.jump.hard || was.drive?.armour?.bent) return run;
+	const at: Vec3 = { x: d.x, y: d.y, z: d.z };
+	const way = missileWay(run, rules);
+	const from = { x: at.x, y: at.y + 1, z: at.z };
+	const open = (s: Scout) => {
+		const to = { x: s.position.x, y: s.position.y + 1, z: s.position.z };
+		const off = sub(to, from);
+		const far = length(off);
+		return far <= 0.2 || way(from, scale(off, 1 / far), far - 0.1, 'blast') === null;
+	};
+	const { crush, knock } = bootDropTargets(at, run.scouts, drop, open);
+	if (crush) {
+		const victim = { kind: 'scout' as const, id: crush.id };
+		run = applyHit(run, { victim, damage: crush.health.max, shooter: at }, rules).run;
+	}
+	if (!knock.length || !run.scouts) return run;
+	const byId = new Map(knock.map((k) => [k.scout.id, k]));
+	const scouts = run.scouts.map((s) => {
+		const k = byId.get(s.id);
+		if (!k) return s;
+		const knocked = { vx: k.vx, vz: k.vz, ms: drop.recoverMs };
+		const alert = shotFrom(s.alert, at);
+		if (s.soldier)
+			return { ...s, alert, knocked, soldier: { ...s.soldier, point: null, laser: null } };
+		if (s.trooper) return { ...s, alert, knocked, trooper: { ...s.trooper, gun: discGun() } };
+		const out: { -readonly [K in keyof Scout]: Scout[K] } = { ...s, alert, claw: null, knocked };
+		delete out.flight;
+		return out;
+	});
+	return { ...run, scouts };
+}
+
 /** `run` with every Scout those `bursts` met hurt, and those their blasts reach (#3417). */
 function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: RunRules): Run {
 	if (!bursts.length) return run;
@@ -639,6 +693,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 		next = applyHit(next, hit, rules).run;
 	}
 	next = struckBy(next, flew.bursts, t, rules);
+	next = bootDropped(was, next, step.armour?.landed, t, rules);
 	return told(
 		{ ...step, run: next },
 		{
