@@ -369,6 +369,27 @@ describe('nobody is left up to end the wave (#3648)', () => {
 	});
 });
 
+describe('one who is down and gone is let in by nobody’s leaving once somebody is up (#3648)', () => {
+	const away = new Set(['cid']);
+	const held = (world: World, n: number): World => {
+		for (let t = 0; t < n; t++)
+			world = stepWorld(world, { dave: hands }, rules, away, new Set(), away).world;
+		return world;
+	};
+	/** Cid down, their seat held; Ben, the last one up, leaves; then Dave joins. */
+	const joined = (): World => {
+		const foe = () => placeFoes(start(), rules, 1, 400);
+		const cid = joinWorld(createWorld(foe(), 'ben'), 'cid', lost(foe()));
+		return held(joinWorld(leaveWorld(held(cid, 5), 'ben', rules), 'dave', foe()), 5);
+	};
+
+	it('a newcomer who is killed has lost the world, and waits on no one who is gone', () => {
+		const world = joined();
+		const after = held(withSeat(world, 'dave', lost(seatOf(world, 'dave'), 0)), 5);
+		expect(after.waves!.over).toBe('mia');
+	});
+});
+
 describe('at most one Veritech each (#1774, #2424)', () => {
 	it('one parked in the street comes back in with them as it was: not a second, nor mended', () => {
 		const run = wave(afoot(), 'quiet');
