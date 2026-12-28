@@ -12,8 +12,8 @@ const swap = (what: string, at: number): Scenario => ({
 	about: `The Cyclone's change: ${what}, ${Math.round(at * 100)}% of the way (#3428)`,
 	query: `${EARTH}&scout=off&shotdrive=whole`,
 	steps: FOLD,
-	frame: 7 + Math.ceil(at * 45),
-	camera: 'pilot,3.8,-40,-4'
+	frame: 9 + Math.ceil(at * 45),
+	camera: 'pilot,4.6,-40,-7'
 });
 const armour = (
 	about: string,
@@ -39,25 +39,25 @@ export default {
 	'cyclone-swap-7-arm-left': swap('the left arm locks on', 0.72),
 	'cyclone-swap-8-pack': swap('the wheels and engines lock on', 0.83),
 	'cyclone-swap-9-helmet': swap('the helmet locks on', 0.93),
-	'cyclone-swap-stands': armour('The new armour, stood', [], 70, 'pilot,3.8,-40,-4'),
-	'cyclone-swap-back': armour('The new armour from behind', [], 70, 'pilot,3.8,150,-6'),
+	'cyclone-swap-stands': armour('The new armour, stood', [], 70, 'pilot,4.6,-40,-7'),
+	'cyclone-swap-back': armour('The new armour from behind', [], 70, 'pilot,4.6,195,-9'),
 	'cyclone-swap-gun': armour(
 		'The new armour firing the gun on its left arm',
 		['KeyQ'],
 		84,
-		'pilot,3.8,-40,-4'
+		'pilot,4.6,-40,-7'
 	),
 	'cyclone-swap-missiles': armour(
 		'The new armour’s salvo leaving the engines beside its wheels',
 		['KeyZ'],
 		76,
-		'pilot,4.6,150,-8'
+		'pilot,4.6,195,-9'
 	),
 	'cyclone-swap-old': armour(
 		'The form it had before, with ?armour=old',
 		[],
 		70,
-		'pilot,3.8,-40,-4',
+		'pilot,4.6,-40,-7',
 		'&armour=old'
 	)
 } satisfies Record<string, Scenario>;
