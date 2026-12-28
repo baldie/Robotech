@@ -8,6 +8,7 @@ import { discsFrom } from '../../core/earth/invidDiscs';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { barrelsAt, TROOPER, trooperAt, type TrooperMind } from '../../core/earth/trooper';
+import { trooperCount } from '../../core/earth/waveCounts';
 import { auditShadows } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import { clashes, gaps } from './modelParts.checks';
@@ -115,6 +116,28 @@ describe('the Shock Troopers drawn (#3425)', () => {
 		view.dispose();
 		scene.getEngine().dispose();
 	});
+});
+
+it('has a body waiting for each of a wave, so none is made as one first climbs out (#3627)', async () => {
+	const scene = new Scene(new NullEngine());
+	const url = `data:;base64,${readFileSync(`public${SHOCK_TROOPER_URL}`).toString('base64')}`;
+	const view = createShockTrooperView(scene, { lowPower: true }, loadShockTrooper(scene, url));
+	await view.ready;
+	const made = scene.meshes.length;
+	const shown = () => scene.meshes.filter((mesh) => mesh.isEnabled()).length;
+	expect(shown()).toBe(0);
+	const most = Math.max(...Array.from({ length: 60 }, (_, wave) => trooperCount(wave)));
+	expect(most).toBeGreaterThan(1);
+	const wave = Array.from({ length: most }, (_, k) => ({
+		...one({ phase: 'climb', sunk: 3, sunkBefore: 3 }),
+		id: k + 1
+	}));
+	view.frame(wave, undefined, 1, 0);
+	expect(shown()).toBeGreaterThan(0);
+	expect(scene.meshes.length).toBe(made);
+	view.dispose();
+	expect(scene.meshes).toEqual([]);
+	scene.getEngine().dispose();
 });
 
 describe('the ground over one (#3425)', () => {
