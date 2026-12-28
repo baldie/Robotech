@@ -25,6 +25,7 @@ import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
+import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import {
 	DRIVE_CLIP_NAMES,
@@ -141,6 +142,20 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		gainDb: -DRIVE_HEADROOM_DB,
 		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.5 * pcm.rate))
 	})),
+	{
+		// The fire on Earth (#3452): David's own 15.08 s, 48 kHz stereo, a low
+		// roar with a crackle over it, even all through (loudness range 0.9 LU),
+		// -10.8 LUFS, true peak +1.1 dBFS, going at both ends. Folded to mono, as
+		// a fire is a point panned in the game, then a crossfade hides the seam.
+		// core/audio/fire plays it from each fire near the ear.
+		name: FIRE_CLIP.name,
+		master: 'fire_crackle_loop.wav',
+		gainDb: -FIRE_HEADROOM_DB,
+		make: (pcm) => {
+			const one = mono(pcm);
+			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.5 * pcm.rate));
+		}
+	},
 	// David's two car alarms (#430, his verdict D on #470), his own files:
 	// 2.25 s each, the alarm already going at the first sample and still going
 	// at the last, 48 kHz stereo near full scale. See ALARM_LOOPS.

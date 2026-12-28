@@ -38,5 +38,9 @@
 	"truck_idling_loop": {
 		"start": 0.1,
 		"end": 5.582666666666666
+	},
+	"fire_crackle_loop": {
+		"start": 0.1,
+		"end": 14.670666666666667
 	}
 }
