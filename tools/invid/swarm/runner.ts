@@ -30,6 +30,8 @@ import {
 	type RunRules,
 	type RunStep
 } from '../../../src/core/run';
+import { CELLS } from '../../../src/core/earth/cellTuning';
+import { FEEL } from '../../../src/core/earth/feel';
 import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
 import {
@@ -53,7 +55,7 @@ const CODE = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
  * between runs could let the last run into the next.
  */
 export function rulesFor(
-	c: Pick<SwarmCase, 'town' | 'words' | 'rng' | 'death' | 'soldiers'>
+	c: Pick<SwarmCase, 'town' | 'words' | 'rng' | 'death' | 'soldiers' | 'cue'>
 ): RunRules {
 	const { town: seed } = c;
 	const led = c.soldiers ? '&bigger=waves' : '';
@@ -64,7 +66,14 @@ export function rulesFor(
 		supplySeed: c.rng
 	});
 	const sim = citySim(data.search, seed, { lowPower: false, graze: data.graze });
-	return buildCityRules(data, CODE, { sim });
+	const rules = buildCityRules(data, CODE, { sim });
+	// A twin's one difference (#3504): how long a thrown cell calls, or how far a shot is felt.
+	const { decoy, blaster } = rules;
+	if (c.cue === 'sealed' && decoy)
+		return { ...rules, decoy: { ...decoy, tuning: { ...decoy.tuning, callMs: 0 } } };
+	if (c.cue === 'common' && blaster)
+		return { ...rules, blaster: { ...blaster, ping: FEEL.engine } as unknown as typeof blaster };
+	return rules;
 }
 
 /** The run `c` starts as. Throws if its Invid are not all there, each where it was put. */
@@ -80,10 +89,14 @@ export function beginRun(c: SwarmCase, rules: RunRules): Run {
 		if (Math.hypot(x - c.invid[k]!.x, z - c.invid[k]!.z) > 1e-6)
 			throw new Error(`${c.id}: ${id} was moved to (${x}, ${z})`);
 	});
-	const { x, z, yaw, ride } = c.player;
+	const { x, z, yaw, ride, cells: canisters } = c.player;
 	const made = startRun(rules, { from: 'deck', speed: 0, stages: [] });
 	const placed = placePilot(made, rules, { x, y: 0, z }, yaw);
-	return { ...(ride === undefined ? placed : riding(placed, rules, c)), scouts };
+	const run = { ...(ride === undefined ? placed : riding(placed, rules, c)), scouts };
+	if (!canisters) return run;
+	if (!run.cells) throw new Error(`${c.id}: no belt to carry a cell on`);
+	const belt = canisters * CELLS.cell;
+	return { ...run, cells: { ...run.cells, belt, whole: belt } };
 }
 
 /** `run` with the player on the Cyclone, as earth/bunchPose seats them. */
@@ -120,6 +133,7 @@ export function handsAt(script: SwarmCase['script'], t: number): RunInput {
 		missile: pressed('missile'),
 		transform: pressed('transform'),
 		exit: pressed('exit'),
+		exitHeld: () => on.some((b) => b.hold),
 		drop: pressed('drop')
 	};
 }

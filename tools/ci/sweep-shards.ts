@@ -35,6 +35,9 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/drive/parkLawn.sweep.test.ts': 71,
 	// The same, for #3501.
 	'tools/invid/swarm/runner.sweep.test.ts': 25,
+	// The same, for #3504.
+	'tools/invid/swarm/scenarios.sweep.test.ts': 50,
+	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
 	'src/core/city/tunnel.sweep.test.ts': 68,
 	'src/core/city/spacyHangarFoot.sweep.test.ts': 65,
 	'src/core/city/stairwell.sweep.test.ts': 64,
