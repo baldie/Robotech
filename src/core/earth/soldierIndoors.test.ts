@@ -1,5 +1,6 @@
 // The Invid Soldier comes in after you (#3424): the only one that does, at a walk, by its own eyes.
 import { describe, expect, it } from 'vitest';
+import { RUIN, RUIN_STAGES, pileLieAt, rubbleShape } from '../city/ruin';
 import { createAlert } from '../guide/alert';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -7,11 +8,11 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/hands.checks';
-import { stepRun, type Run, type RunStep } from '../run';
+import { applyHit, stepRun, type Run, type RunStep } from '../run';
 import { HOUSE_FALL } from './houseHarm';
 import { INDOORS, seesFrom } from './indoors';
 import { call, give, RANK, toldOn, type Order } from './invidOrders';
-import { scoutAt, scoutBody, scoutsApart, stepScout, type Scout } from './scout';
+import { scoutAt, scoutBody, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { goOn, openTown, porchOf, searchOf, sentIn, waysOf } from './soldierIndoors.checks';
 import { SOLDIER, soldierAt, stepSoldier } from './soldier';
@@ -340,6 +341,119 @@ describe('a Soldier in a house, in a run (#3424)', () => {
 		expect(run.cells!.droplets!.length).toBeGreaterThan(0);
 		// It lies where it fell.
 		expect(run.scouts![0]!.position.y).toBeCloseTo(s!.position.y);
+	});
+
+	it('drops onto the rubble when its house comes down while it lies dead upstairs (#3548)', () => {
+		// Walk a Soldier upstairs on its own through the real run (bigger=waves), then finish the house with mines.
+		const upstairsRun = play(
+			after(own),
+			150,
+			(s) => (s.run.scouts![0]!.position.y ?? 0) > waysOf(town, own).inside.floors[1]!.y - 0.1
+		).run;
+		const [soldier] = upstairsRun.scouts!;
+		const highY = soldier!.position.y;
+		expect(highY).toBeGreaterThan(2.5);
+		const shape = rubbleShape(layout, own);
+		const rubbleY = pileLieAt(shape, soldier!.position.x, soldier!.position.z) ?? 0;
+		expect(highY - rubbleY).toBeGreaterThan(1);
+
+		// Put a dead Scout on the same house's roof as the control.
+		const roofTop = Math.max(...layout.buildings[own]!.parts.map((p) => p.y1));
+		const roofScout: Scout = {
+			...scoutAt(rules.scouts!.world, soldier!.position, 0, 99),
+			position: { x: soldier!.position.x, y: roofTop, z: soldier!.position.z },
+			before: {
+				position: { x: soldier!.position.x, y: roofTop, z: soldier!.position.z },
+				heading: 0
+			},
+			roof: own,
+			health: { max: 1, left: 0 }
+		};
+
+		// Helper to place enough mines against the wall to fell the house after its last-leg floor.
+		const { lot } = layout.buildings[own]!;
+		const wallMine = at(lot.x0 + 0.3, (lot.z0 + lot.z1) / 2, 1.2);
+		const blast = (run: Run, n: number): Run => ({
+			...run,
+			mines: {
+				held: false,
+				set: Array.from({ length: n }, (_, id) => ({
+					id,
+					at: wallMine,
+					yaw: 0,
+					setAt: run.clock,
+					goesAt: run.clock
+				})),
+				next: n
+			}
+		});
+
+		// Case 1: killed upstairs BEFORE the house falls. While the house stands, it stays on its floor;
+		// once the house falls, it drops to the rubble within 1 s, just like the control Scout.
+		const killedBefore = applyHit(
+			{ ...upstairsRun, scouts: [soldier!, roofScout] },
+			{ victim: { kind: 'scout', id: soldier!.id }, damage: soldier!.health.max },
+			rules
+		).run;
+		const standing = play(killedBefore, 1).run;
+		expect(standing.scouts![0]!.position.y).toBeCloseTo(highY, 2);
+
+		// Hit into lastLeg, wait out the last-leg floor, then finish with one more mine.
+		const wounded = play(blast(standing, 10), RUIN_STAGES.floorS + 0.2).run;
+		expect(rules.ruins!.fallen(own)).toBe(false);
+		expect(wounded.scouts![0]!.position.y).toBeCloseTo(highY, 2);
+
+		const fellStep = play(
+			blast(wounded, 2),
+			RUIN.rumbleS + 1,
+			(s) => !!s.ruins?.events?.some((e) => e.building === own && e.kind === 'fall')
+		);
+		expect(rules.ruins!.fallen(own)).toBe(true);
+		const afterDrop = play(fellStep.run, 1);
+		const [droppedSoldier, droppedScout] = afterDrop.run.scouts!;
+		expect(droppedScout!.position.y).toBeCloseTo(rubbleY, 1);
+		expect(droppedSoldier!.position.y).toBeCloseTo(rubbleY, 1);
+		expect(droppedSoldier!.before.position.y).toBeCloseTo(droppedSoldier!.position.y, 5);
+		expect(droppedSoldier!.drop).toBeUndefined();
+		expect(afterDrop.steps.flatMap((s) => s.scouts?.down ?? [])).toHaveLength(0);
+
+		// Case 2: alive upstairs when the house falls (invidCrushed kills it on the fall tick).
+		const woundedAlive = play(blast(upstairsRun, 10), RUIN_STAGES.floorS + 0.2).run;
+		const farUp = waysOf(town, own)
+			.lookouts.filter((l) => l.y === waysOf(town, own).inside.floors[1]!.y)
+			.sort((a, b) => apart(b, soldier!.position) - apart(a, soldier!.position))[0]!;
+		const stillUp: Run = {
+			...woundedAlive,
+			scouts: [
+				{
+					...soldier!,
+					position: farUp,
+					before: { position: farUp, heading: soldier!.heading },
+					soldier: {
+						...soldier!.soldier!,
+						search: { ...soldier!.soldier!.search!, way: [], bound: null }
+					}
+				}
+			]
+		};
+		const crushedStep = play(
+			blast(stillUp, 2),
+			RUIN.rumbleS + 1,
+			(s) => !!s.ruins?.events?.some((e) => e.building === own && e.kind === 'fall')
+		);
+		expect(rules.ruins!.fallen(own)).toBe(true);
+		const crushedAt = crushedStep.run.scouts![0]!;
+		expect(scoutUp(crushedAt)).toBe(false);
+		const crushedRubbleY = pileLieAt(shape, crushedAt.position.x, crushedAt.position.z) ?? 0;
+		expect(crushedAt.position.y - crushedRubbleY).toBeGreaterThan(1);
+		const crushedDrop = play(crushedStep.run, 1);
+		const crushedSoldier = crushedDrop.run.scouts![0]!;
+		expect(crushedSoldier.position.y).toBeCloseTo(crushedRubbleY, 1);
+		expect(crushedSoldier.before.position.y).toBeCloseTo(crushedSoldier.position.y, 5);
+		expect(crushedSoldier.drop).toBeUndefined();
+		expect(
+			[...crushedStep.steps, ...crushedDrop.steps].flatMap((s) => s.scouts?.down ?? [])
+		).toHaveLength(1);
 	});
 
 	it('is worked out in the houses the run stands in, and only with the switch on', () => {

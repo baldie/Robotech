@@ -535,11 +535,16 @@ function nextPlace(
 	return best;
 }
 
-/** Killed: down it comes, onto whatever is under it, and lies there. */
+/** Killed: down it comes, onto whatever is under it, and lies there (and falls again if that house goes, #3548). */
 function dead(was: Scout, w: ScoutWorld, sky: Sky, dtMs: number): RoyalStep {
 	const { position: here, flight, ...rest } = was;
 	const before = { position: here, heading: was.heading };
-	if (was.fell && !flight) return { scout: was };
+	const floor = sky.over(here, here);
+	const falls = !!flight || here.y > floor + 1e-3;
+	if (was.fell && !falls) {
+		if (before.position.y === was.before.position.y) return { scout: was };
+		return { scout: { ...was, before } };
+	}
 	const down = was.fell ? {} : { down: here };
 	const own = was.royal!;
 	const lies: Scout = {
@@ -550,21 +555,20 @@ function dead(was: Scout, w: ScoutWorld, sky: Sky, dtMs: number): RoyalStep {
 		fell: true,
 		royal: { ...own, act: null, point: null, goal: null, v: { x: 0, y: 0, z: 0 } }
 	};
-	if (!flight) return { ...bleeding(was, lies, w, dtMs), ...down };
+	if (!falls) return { ...bleeding(was, lies, w, dtMs), ...down };
 	const dt = dtMs / 1000;
 	const vy = Math.min(own.v.y, 0) - ROYAL.fall * dt;
-	const floor = sky.over(here, here);
 	const y = Math.max(floor, here.y + vy * dt);
 	const hit = y <= floor;
 	const position = { ...here, y };
-	const falls: Scout = {
+	const now: Scout = {
 		...lies,
 		position,
-		...(hit ? {} : { flight: { ...flight, vy } }),
+		...(hit || !flight ? {} : { flight: { ...flight, vy } }),
 		royal: { ...lies.royal!, v: { x: 0, y: hit ? 0 : vy, z: 0 } }
 	};
 	return {
-		...bleeding(was, falls, w, dtMs, { ...here, y: floor }),
+		...bleeding(was, now, w, dtMs, { ...here, y: floor }),
 		...down,
 		...(hit ? { landed: { at: position, speed: -vy } } : {})
 	};

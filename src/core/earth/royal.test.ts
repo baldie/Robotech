@@ -464,6 +464,28 @@ describe('up and down (#3432)', () => {
 		expect(s.position.y).toBeLessThan(1);
 	});
 
+	it('dead on a house roof, drops onto the rubble when that house falls (#3548)', () => {
+		const house = world.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 >= 4);
+		const { lot } = world.layout.buildings[house]!;
+		const mid = { x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 };
+		const overHouse = royalAt(world, mid, 0, 7, 18);
+		const dead = { ...overHouse, health: { max: ROYAL.health, left: 0 } };
+		const onRoof = watch(dead, world, 3, () => null).s;
+		expect(onRoof.fell).toBe(true);
+		expect(onRoof.flight).toBeUndefined();
+		expect(onRoof.position.y).toBeGreaterThan(4);
+		const after = watch(
+			onRoof,
+			world,
+			2,
+			() => null,
+			() => ({ fallen: (id) => id === house })
+		);
+		expect(after.s.position.y).toBeLessThan(onRoof.position.y - 1.5);
+		expect(after.s.before.position.y).toBeCloseTo(after.s.position.y, 5);
+		expect(after.steps.filter((x) => x.down)).toHaveLength(0);
+	});
+
 	it('is a body 8.75 m tall to hit, over its feet', () => {
 		const [body, ...rest] = scoutShapes(over());
 		expect(rest).toEqual([]);
