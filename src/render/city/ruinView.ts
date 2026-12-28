@@ -131,8 +131,16 @@ export function createRuinKit(
 		stores?: { fell(id: number): void; reset(): void } | null;
 		/** The rooftop plant (#1215): a fallen building's goes with it. */
 		roofPlant?: { fell(id: number): void; reset(): void } | null;
-		/** The pre-built buildings' models (#1295): one goes as its building starts down, its stand-in sinking. */
-		prefabs?: { fell(id: number): void; reset(): void } | null;
+		/**
+		 * The pre-built buildings' models (#1295): one goes as its building starts
+		 * down, its stand-in sinking, or sinks itself where it has none (#3547).
+		 */
+		prefabs?: {
+			fell(id: number): void;
+			move(id: number, dx: number, dy: number, dz: number): void;
+			settle(id: number): void;
+			reset(): void;
+		} | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout, options);
@@ -229,6 +237,7 @@ export function createRuinKit(
 			if (t === null) continue;
 			const pose = sinkPose(t, s.tall, s.shape.seed);
 			s.mesh?.move(pose.dx, -pose.drop, pose.dz);
+			prefabs?.move(id, pose.dx, -pose.drop, pose.dz);
 		}
 	}
 
@@ -267,6 +276,7 @@ export function createRuinKit(
 					roofPlant?.fell(e.building);
 				} else if (e.kind === 'settle') {
 					settle(e.building);
+					prefabs?.settle(e.building);
 					relief?.settle?.(e.building, city.debrisRoom?.(e.building) ?? 0);
 				}
 			}
