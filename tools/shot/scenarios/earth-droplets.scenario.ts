@@ -26,10 +26,6 @@ export default {
 		camera: '34.2:0.05:-6.1,1.7,180,-30',
 		hud: false
 	}),
-	'earth-droplets-close': after('Three of the beads on the street (#3436), close', 110, {
-		camera: '32:0.05:6,2.4,0,-30',
-		hud: false
-	}),
 	'earth-belt': after('Three canisters on the rider’s belt (#3436), on foot by the Cyclone', 20, {
 		steps: [
 			{ frame: 4, down: ['KeyF'] },
