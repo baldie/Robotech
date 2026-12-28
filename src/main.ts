@@ -6099,7 +6099,7 @@ engine.runRenderLoop(() => {
 					})
 					.catch((error: unknown) => console.error('Blast door sound could not load', error));
 			}
-			blastDoorAudio?.frame(open, rules.arrival.hole, watchEye ?? eye);
+			blastDoorAudio?.frame(open, rules.arrival.hole, listener.ear);
 		}
 		// A raid's holes (#834): torn open, space through them, shutters shut behind each wave.
 		// The new one only once its explosion covers it (#1476): core's open time, read here.
@@ -6107,7 +6107,7 @@ engine.runRenderLoop(() => {
 		const wanted = holes.map((_, i) => shutterWanted(holes, i, foes));
 		arrivalCity.holes(holes, wanted, dt);
 		// David's airlock close (#850 C) at each hole whose shutter starts down, heard from the cutscene's eye.
-		const ear = raidEye ?? eye;
+		const ear = raidEye ?? listener.ear;
 		for (const i of shutterSlams(shuttersOpen, wanted)) {
 			const at = holes[i]!.hole;
 			const d = ear ? Math.hypot(at.x - ear.eye.x, at.y - ear.eye.y, at.z - ear.eye.z) : NaN;
@@ -7043,9 +7043,9 @@ engine.runRenderLoop(() => {
 		}
 		const activeLift = pickActiveLiftDeck(
 			[spareBaySample(bay, bayRise), garageDoor, truckGate],
-			(watchEye ?? eye)?.eye ?? eyeNow
+			hearer.eye
 		);
-		liftDeckAudio?.frame(activeLift, watchEye ?? eye);
+		liftDeckAudio?.frame(activeLift, hearer);
 	}
 	if (run.spacy) {
 		// For the capture and the checks: the lift's door, deck, light and ride.
