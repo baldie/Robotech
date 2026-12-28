@@ -1151,7 +1151,8 @@ function dead(
 	// It hit the ground a step ago: now it is still there.
 	if (!falls || drop === 0) return { ...bleeding(was, { ...still, ...kept }, w, dtMs), ...first };
 	const sky = skyOf(w.layout, w.world, fallen);
-	const fell = dropOn(sky, position, drop ?? 0, dtMs);
+	// Shot out of the sky (#3431), it was on its way down already.
+	const fell = dropOn(sky, position, drop ?? (was.flight?.sky ? -was.flight.vy : 0), dtMs);
 	const now: Scout = {
 		...still,
 		position: fell.position,
@@ -1194,11 +1195,11 @@ export function scoutsApart(
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
-		if (!scoutUp(a)) return;
+		if (!scoutUp(a) || a.flight?.sky) return;
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
-			if (!scoutUp(b) || d >= least) continue;
+			if (!scoutUp(b) || b.flight?.sky || d >= least) continue;
 			// One clear over the other (#3301).
 			if (Math.abs(a.position.y - b.position.y) >= SCOUT.size.y) continue;
 			any = true;

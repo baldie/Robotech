@@ -8,7 +8,7 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/stepWorld.checks';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import type { Spot } from './openGround';
-import { inSky } from './skyfall';
+import { inSky } from './arrivals';
 
 export function skyRules(seed: number, words: string): RunRules {
 	const search = `?biome=earth&cityseed=${seed}&at=chase${words}`;

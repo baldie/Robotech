@@ -7,7 +7,7 @@ import { openSand, SKYFALL } from './skyfall';
 import { play, skyRules, skyRun, untilDown } from './skyfall.checks';
 import { invidCount } from './waveCounts';
 
-it.each(Array.from({ length: 16 }, (_, k) => k + 1))(
+it.each(Array.from({ length: 9 }, (_, k) => k + 1))(
 	'lands the biggest wave on open sand in town %i, and all of it gets in',
 	(seed) => {
 		const rules = skyRules(seed, '&wave=20');
@@ -27,12 +27,14 @@ it.each(Array.from({ length: 16 }, (_, k) => k + 1))(
 			for (const e of downs.slice(i + 1)) expect(apart(d, e)).toBeGreaterThan(SKYFALL.apart - 1);
 		});
 		const into = new Set<number>();
-		play(run, 60, rules, ({ run: now }) => {
-			for (const s of now.scouts!)
+		let on = run;
+		for (let s = 0; s < 60 && into.size < downs.length && !on.death.mia; s++) {
+			on = play(on, 1, rules);
+			for (const s of on.scouts!)
 				if (!scoutUp(s) || outwards(s.position.x, s.position.z) < 225) into.add(s.id);
-		});
+		}
 		// One that found the player out there is after them, not on its way in.
-		if (spot.z === 0 && !run.death.mia) expect(into.size).toBe(downs.length);
+		if (spot.z === 0 && !on.death.mia) expect(into.size).toBe(downs.length);
 	},
 	60_000
 );

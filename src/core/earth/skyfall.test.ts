@@ -4,11 +4,12 @@ import { createAlert } from '../guide/alert';
 import { placePilot } from '../onfoot/placePilot';
 import { stepRun, type Run } from '../run';
 import { hands } from '../players/stepWorld.checks';
+import { ARRIVALS, inSky, shapesOf } from './arrivals';
 import { call } from './invidOrders';
 import { outwards } from './land';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart } from './scout.checks';
-import { ARRIVALS, heightAt, inSky, landsAt, openSand, SKYFALL } from './skyfall';
+import { heightAt, landsAt, openSand, SKYFALL } from './skyfall';
 import { kill, play, skyRules, skyRun, untilDown } from './skyfall.checks';
 import { stormDepth } from './storm';
 import { tremorShake } from './tremors';
@@ -148,6 +149,12 @@ describe('a wave out of the sky (#3431)', () => {
 		expect(later.speed).toBeCloseTo(1.5, 1);
 		const out = (s: Scout) => outwards(s.position.x, s.position.z);
 		expect(out(landed) - out(later)).toBeGreaterThan(35);
+	});
+
+	it('is lights first, then shapes: no body till well on the way down, and all of them before they land', () => {
+		const run = skyRun(third);
+		expect(shapesOf(play(run, 8, third).scouts!)).toEqual([]);
+		expect(shapesOf(play(run, 25, third).scouts!)).toHaveLength(invidCount(2));
 	});
 
 	it('says where each came down, for its dust and its thud', () => {
