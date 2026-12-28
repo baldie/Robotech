@@ -250,6 +250,34 @@ export interface Felt {
 	readonly rooted?: true;
 }
 
+/** Thrown back off its feet (#3585, Boot drop): ground slide (m/s), and ms left before it recovers. Absent: on its feet. */
+export interface Knocked {
+	readonly vx: number;
+	readonly vz: number;
+	readonly ms: number;
+}
+
+/** How fast a knocked-back Invid's slide dies on the ground (m/s², #3585). */
+export const KNOCK_DRAG = 40;
+
+/** `k` one step of `dtMs` on; undefined once recovered. */
+export function stepKnocked(k: Knocked, dtMs: number): Knocked | undefined {
+	const ms = k.ms - dtMs;
+	if (ms <= 0) return undefined;
+	const speed = Math.hypot(k.vx, k.vz);
+	const next = Math.max(0, speed - (KNOCK_DRAG * dtMs) / 1000);
+	const share = speed > 1e-6 ? next / speed : 0;
+	return { vx: k.vx * share, vz: k.vz * share, ms };
+}
+
+/** `s` with its knockback cleared. */
+export function unKnocked(s: Scout): Scout {
+	if (!s.knocked) return s;
+	const out: { -readonly [K in keyof Scout]: Scout[K] } = { ...s };
+	delete out.knocked;
+	return out;
+}
+
 /** One Scout: everything there is to it. */
 export interface Scout {
 	readonly id: number;
@@ -292,6 +320,8 @@ export interface Scout {
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
 	readonly guest?: true;
+	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
+	readonly knocked?: Knocked;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
@@ -826,15 +856,34 @@ export function stepScout(
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
 	const dt = dtMs / 1000;
-	/** What it was told (#3424): to stand and look, to go round by somewhere first, to leave a cell alone. */
-	const { look: halts, via, leave, post } = was.told ?? {};
-	if (leave?.length)
-		pulses = pulses.filter((p) => !p.loose || !leave.some((at) => apart(at, p.at) < LEFT_ALONE));
 	const sky = skyOf(w.layout, w.world, fallen);
 	/** The roof it is on (#3301), while there is one. */
 	const on = was.roof !== undefined && sky.roof(was.roof) ? was.roof : undefined;
 	const ground = on === undefined ? sky.ground : sky.roof(on)!;
 	const here = was.position;
+	if (was.knocked) {
+		const speed = Math.hypot(was.knocked.vx, was.knocked.vz);
+		const to = { x: here.x + was.knocked.vx * dt, z: here.z + was.knocked.vz * dt };
+		const spot = speed > 1e-6 ? stepOn(ground, here, to, speed * dt) : here;
+		const y = eased(here.y, ground.height(spot.x, spot.z), SCOUT.climb * dt);
+		const next = stepKnocked(was.knocked, dtMs);
+		const rest = unKnocked(unroofed(was));
+		const now: Scout = {
+			...rest,
+			position: { x: spot.x, y, z: spot.z },
+			before,
+			speed: 0,
+			claw: null,
+			mind: { ...untending(unpeeked(was.mind)), ms: was.mind.ms + dtMs, thinkMs: 0, way: [] },
+			...(on === undefined ? {} : { roof: on }),
+			...(next ? { knocked: next } : {})
+		};
+		return bleeding(was, now, w, dtMs);
+	}
+	/** What it was told (#3424): to stand and look, to go round by somewhere first, to leave a cell alone. */
+	const { look: halts, via, leave, post } = was.told ?? {};
+	if (leave?.length)
+		pulses = pulses.filter((p) => !p.loose || !leave.some((at) => apart(at, p.at) < LEFT_ALONE));
 
 	// What it feels, and what it sees.
 	const eye = { x: here.x, y: here.y + SCOUT.eye, z: here.z };
@@ -1248,7 +1297,7 @@ function dead(
 	const gone = was.roof !== undefined && !!fallen?.(was.roof);
 	const falls = was.flight?.phase === 'air' || was.drop !== undefined || gone;
 	if (was.fell && !falls) return { scout: was };
-	const { drop, ...rest } = unroofed(was);
+	const { drop, ...rest } = unKnocked(unroofed(was));
 	const still: Scout = { ...rest, before, speed: 0, claw: null, fell: true as const };
 	const kept = was.roof === undefined || gone ? {} : { roof: was.roof };
 	const first = was.fell ? {} : { down: position };

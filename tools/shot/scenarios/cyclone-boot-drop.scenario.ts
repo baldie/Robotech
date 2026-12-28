@@ -1,0 +1,48 @@
+import { EARTH, type Scenario } from './common.ts';
+
+export const order = 1588;
+
+/**
+ * Boot drop (#3585, Experimental): transform on the Cyclone, sprint toward the
+ * six Scouts bunched down the street, jump at frame 140, and land hard on the
+ * lead middle Scout at frame 265, crushing it and throwing its neighbours back.
+ */
+const drop = (
+	about: string,
+	frame: number,
+	camera: string | null = 'pilot,11,~130,-16',
+	more = '&bootdrop=on'
+): Scenario => ({
+	about,
+	query: `${EARTH}&saddlegun=off&shotbunch=6${more}`,
+	steps: [
+		{ frame: 2, down: ['KeyX'] },
+		{ frame: 4, up: ['KeyX'] },
+		{ frame: 60, down: ['KeyW', 'ShiftLeft'] },
+		{ frame: 140, down: ['Space'] },
+		{ frame: 143, up: ['Space'] },
+		{ frame: 145, up: ['ShiftLeft'] },
+		{ frame: 155, up: ['KeyW'] }
+	].filter((s) => s.frame < frame),
+	frame,
+	...(camera ? { camera } : { hud: true })
+});
+
+export default {
+	'cyclone-boot-drop-fall': drop(
+		'Coming down boots first over the Invid Scouts (#3585)',
+		252,
+		'pilot,12,~125,-14'
+	),
+	'cyclone-boot-drop-land': drop(
+		'Right after landing: one Scout crushed, its neighbours thrown back (#3585)',
+		274,
+		'pilot,13,~130,-18'
+	),
+	'cyclone-boot-drop-off': drop(
+		'The same drop with Boot drop off: all six Scouts stay on their feet (#3585)',
+		274,
+		'pilot,13,~130,-18',
+		''
+	)
+} satisfies Record<string, Scenario>;
