@@ -1,0 +1,15 @@
+Model Information:
+* title:	Royal Invid Commander (Sera)
+* source:	https://sketchfab.com/3d-models/royal-invid-commander-sera-9d4a5363e8e245b3a6e578bb667600ea
+* author:	ComunidadMacrossRT
+
+Model License:
+* license type:	Used with the maker's permission, given for this game. No open licence.
+* requirements:	Credit "Royal Invid Commander (Sera)" by ComunidadMacrossRT, with the link above.
+* anyone else:	The permission is for this game alone. To use the model anywhere else, ask the maker.
+
+This is a modified version (#3427): rounded, its knees, feet, eye and pod covers cut free,
+given a drum in each knee, a foot in each shin, a ball in each elbow, a palm for each hand,
+a bore in its cannon and missiles in its pods, its paint redrawn from the maker's own and
+lifted for the game's light, and made to move, by
+tools/assets/blender/royal_command_battloid.py.
