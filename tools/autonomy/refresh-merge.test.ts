@@ -12,10 +12,12 @@ const ENV = {
 	GIT_AUTHOR_EMAIL: 't@example.com',
 	GIT_COMMITTER_NAME: 't',
 	GIT_COMMITTER_EMAIL: 't@example.com',
-	// A signing setup in the machine's git config must not reach the temp repos.
-	GIT_CONFIG_COUNT: '1',
+	// Machine git config (signing, Windows core.autocrlf=true) must not reach the temp repos.
+	GIT_CONFIG_COUNT: '2',
 	GIT_CONFIG_KEY_0: 'commit.gpgsign',
-	GIT_CONFIG_VALUE_0: 'false'
+	GIT_CONFIG_VALUE_0: 'false',
+	GIT_CONFIG_KEY_1: 'core.autocrlf',
+	GIT_CONFIG_VALUE_1: 'false'
 };
 
 let dir = '';
