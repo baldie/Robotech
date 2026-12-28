@@ -250,9 +250,27 @@ function roofFloor(
 	home = false
 ): Roof | null {
 	const topOf = (b: (typeof parts)[number]) => b.center.y + b.half.y;
-	const [top] = [...parts].sort((a, b) => topOf(b) - topOf(a));
-	if (!top || (home && !top.slope)) return null;
-	const slants = home ? parts.filter((b) => b.slope) : [top];
+	const highest = (of: typeof parts) => [...of].sort((a, b) => topOf(b) - topOf(a))[0];
+	const slants = home ? parts.filter((b) => b.slope) : [];
+	const top = highest(home ? slants : parts);
+	if (!top) return null;
+	if (home) {
+		// Its walls, by far its widest box, stand higher than what is left of a roof that has gone.
+		const wide = (b: (typeof parts)[number]) => b.half.x * b.half.z;
+		const [walls] = parts.filter((b) => !b.slope).sort((a, b) => wide(b) - wide(a));
+		if (walls && topOf(walls) > topOf(top)) return null;
+		// What is higher than its ridge is a chimney (#3494): it goes round that.
+		standing = [
+			...standing,
+			...parts
+				.filter((b) => topOf(b) > topOf(top))
+				.map((b): Standing => {
+					const r = reachOf(b);
+					const { x, z } = b.center;
+					return { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z, top: topOf(b) };
+				})
+		];
+	} else slants.push(top);
 	const rects = slants.map((b): Rect => {
 		const r = reachOf(b);
 		const { x, z } = b.center;

@@ -134,11 +134,22 @@ export function jumpAhead(rules: RunRules, run: Run, b?: Building): RunStep[] {
 	return [...steps, ...play(rules, steps.at(-1)!.run, 150, STILL)];
 }
 
+/** This near an edge (m) is on it. */
+const EDGE = 0.02;
 /** It stands on what is under it, in nothing, and is still in the armour. */
 export function checkStands(seed: number, run: Run, it: string): void {
 	const d = run.drive!;
 	const near = rulesOf(seed).foot!.world.near(d.x, d.z, 3, d.y - 3, d.y + 5);
-	expect(d.y, `${it}: on what is under it`).toBeCloseTo(floorBelow(near, d.x, d.y + 0.1, d.z), 2);
+	// By the edge of a slab (a home's eaves, where its loft's floor ends in the slope), on either side of it.
+	const under = [
+		[0, 0],
+		[EDGE, 0],
+		[-EDGE, 0],
+		[0, EDGE],
+		[0, -EDGE]
+	].map(([x, z]) => floorBelow(near, d.x + x!, d.y + 0.1, d.z + z!));
+	const floor = under.reduce((a, b) => (Math.abs(b - d.y) < Math.abs(a - d.y) ? b : a));
+	expect(d.y, `${it}: on what is under it`).toBeCloseTo(floor, 2);
 	const spot = { x: d.x, z: d.z };
 	pushClear(near, spot, d.y + 0.46, d.y + 1.9, 0.44);
 	expect(Math.hypot(spot.x - d.x, spot.z - d.z), `${it}: in no wall`).toBeLessThan(0.05);
