@@ -26,7 +26,7 @@ import { createSoldierRig, liveAt, strike, type Living, type SoldierRig } from '
 
 const LOOK = {
 	/** The light at its fist: how wide as it comes on and at the end of the call (m), never less than this share of how far off it is, and its colour. */
-	fist: { from: 0.18, to: 0.42, least: 0.013, colour: [1, 0.42, 0.62] },
+	fist: { from: 0.18, to: 0.42, least: 0.017, colour: [1, 0.12, 0.5] },
 	/** Its laser: how thick (m), how long it is seen (ms), and its colour. */
 	beam: { thick: 0.045, ms: 170, colour: [1, 0.35, 0.5] }
 } as const;
@@ -144,6 +144,8 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		return mesh;
 	};
 	const lightPaint = glowing('Invid Soldier light', LOOK.fist.colour);
+	// Solid, not added to what is behind it: against the pale sand that would be white on white.
+	lightPaint.alphaMode = Constants.ALPHA_COMBINE;
 	const beamPaint = glowing('Invid Soldier laser', LOOK.beam.colour);
 	const beams: { readonly mesh: Mesh; left: number }[] = [];
 	const ready = file.then(
