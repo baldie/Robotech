@@ -373,6 +373,7 @@ import {
 	type ScoutWorld
 } from './earth/scout';
 import type { Bled } from './earth/bleed';
+import type { Tremor } from './earth/tremors';
 import type { InvidWaveRules } from './earth/invidWaves';
 import type { MesaRules, MesaRun } from './earth/mesaStep';
 import type { Opening } from './earth/opening';
@@ -1983,6 +1984,8 @@ export interface RunStep {
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
 	};
+	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
+	readonly tremors?: readonly Tremor[];
 	/**
 	 * The sandstorm turned the player round this step (#2899, core/earth/storm):
 	 * where to, and by how much. They could see nothing, and are told nothing.
@@ -6070,9 +6073,13 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		flight?.phase === 'swell' && !run.scouts![k]!.flight ? [position] : []
 	);
 	const spotted = went.filter((w) => w.raised === 'spotted').length;
+	const tremors = went.flatMap(({ landed }): Tremor[] =>
+		landed ? [{ kind: 'land', who: 'scout', ...landed }] : []
+	);
 	return {
 		...step,
 		run: next,
+		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length || down.length || bled.length || lifts.length || spotted
 			? {
 					scouts: {

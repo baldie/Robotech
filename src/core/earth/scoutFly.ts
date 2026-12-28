@@ -73,7 +73,9 @@ export const FLY = {
 	legsMs: 1200,
 	feet: 2.5,
 	/** m/s² it falls by, killed in the air. */
-	fall: 20
+	fall: 20,
+	/** Coming down to the ground at somebody it sees, it lets go this far up (m) and drops, and lands hard (#3421). */
+	letGo: 2.2
 } as const;
 
 const ROOF = {
@@ -106,6 +108,8 @@ export interface Flight {
 	readonly vy: number;
 	/** How far out straight behind it its legs are, 0 (under it) to 1. */
 	readonly legs: number;
+	/** It has let go, and drops the last of the way (#3421). */
+	readonly drops?: true;
 }
 
 /** A roof to get about on: how high it stands on it, and the roof itself, which a slant puts lower. */
@@ -465,16 +469,19 @@ const stopping = (d: number, by: number) => Math.sqrt(2 * by * Math.max(0, d));
 /**
  * One step in the air: along the line to where it lands, as high as everything
  * left on that line needs, and no nearer to any of it than that until it is.
- * `down`: its feet are on it.
+ * `down`: its feet are on it, at `hit` m/s. `pounces`: there is somebody down
+ * there it is after, so it drops the last of the way (#3421).
  */
 export function flyOn(
 	sky: Sky,
 	was: Flier,
 	taken: readonly Taken[],
-	dtMs: number
-): Flier & { readonly down: boolean } {
+	dtMs: number,
+	pounces = false
+): Flier & { readonly down: boolean; readonly hit: number } {
 	const dt = dtMs / 1000;
 	const ms = was.flight.ms + dtMs;
+	if (was.flight.drops) return dropping(sky, was, ms, dtMs);
 	const here = was.position;
 	const { accel, clear, speed: most } = FLY;
 	// Where it is going may be gone, or somebody's: it comes down on what is there, or beside them.
@@ -509,14 +516,39 @@ export function flyOn(
 	const vy = eased(was.flight.vy, pull, accel * 2 * dt);
 	const y = rise <= 0 ? Math.max(aim, here.y + vy * dt) : Math.min(aim, here.y + vy * dt);
 	const down = there && y <= end + 1e-6;
+	const drops = pounces && there && !down && to.roof === undefined && y - end <= FLY.letGo;
 	const out = clamp((left - gone + Math.max(0, y - end)) / FLY.feet, 0, 1);
 	const legs = Math.min(out, eased(was.flight.legs, out, dtMs / FLY.legsMs));
 	return {
 		position: { x: at.x, y, z: at.z },
 		heading: was.heading,
 		speed,
-		flight: down ? { phase: 'out', ms: 0, to, vy: 0, legs: 0 } : { phase: 'air', ms, to, vy, legs },
-		down
+		flight: down
+			? { phase: 'out', ms: 0, to, vy: 0, legs: 0 }
+			: { phase: 'air', ms, to, vy, legs, ...(drops ? { drops } : {}) },
+		down,
+		hit: down ? Math.max(0, -vy) : 0
+	};
+}
+
+/** ...having let go over where it lands (#3421): straight down, faster all the way, its legs coming under it. */
+function dropping(sky: Sky, was: Flier, ms: number, dtMs: number): ReturnType<typeof flyOn> {
+	const dt = dtMs / 1000;
+	const { position: here, heading, flight } = was;
+	const vy = flight.vy - FLY.fall * dt;
+	const end = sky.ground.height(here.x, here.z);
+	const y = Math.max(end, here.y + vy * dt);
+	const down = y <= end + 1e-6;
+	const legs = Math.min(flight.legs, clamp((y - end) / FLY.feet, 0, 1));
+	return {
+		position: { ...here, y },
+		heading,
+		speed: 0,
+		flight: down
+			? { phase: 'out', ms: 0, to: flight.to, vy: 0, legs: 0 }
+			: { ...flight, ms, vy, legs },
+		down,
+		hit: down ? -vy : 0
 	};
 }
 
@@ -526,14 +558,16 @@ export function dropOn(
 	here: Vec3,
 	drop: number,
 	dtMs: number
-): { position: Vec3; drop: number; roof?: number; down: boolean } {
+): { position: Vec3; drop: number; roof?: number; down: boolean; hit: number } {
 	const dt = dtMs / 1000;
 	const roof = sky.roofUnder(here);
 	const floor = roof === undefined ? sky.ground : sky.roof(roof)!;
 	const to = floor.out(here);
 	const d = apart(here, to);
 	const at = d > 1e-9 ? lerp(here, to, Math.min(1, (6 * dt) / d)) : here;
-	const v = drop + FLY.fall * dt;
+	// Sliding clear along what it already hit, it gathers no more.
+	const slides = drop > 0 && here.y <= floor.height(here.x, here.z) + 1e-6;
+	const v = slides ? drop : drop + FLY.fall * dt;
 	const end = floor.height(at.x, at.z);
 	const y = Math.max(end, here.y - v * dt);
 	const down = y <= end && d < 0.02;
@@ -541,6 +575,8 @@ export function dropOn(
 		position: { x: at.x, y, z: at.z },
 		drop: down ? 0 : v,
 		...(roof === undefined ? {} : { roof }),
-		down
+		down,
+		/** How fast it hit it, m/s. */
+		hit: down ? v : 0
 	};
 }
