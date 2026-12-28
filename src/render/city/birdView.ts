@@ -21,6 +21,7 @@ import { aloft, BIRDS, crownDrop, flightAt, type Flock, type Perch } from '../..
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow } from '../shadowPolicy';
+import { vertexEdited } from './shadowRefresh';
 import { rgb } from './geometry';
 import type { CityLook } from './looks';
 import { geometry, material } from './supplyView';
@@ -322,6 +323,8 @@ export function createBirdView(
 			if (!moved) return;
 			mesh.updateVerticesData(VertexBuffer.PositionKind, at);
 			mesh.updateVerticesData(VertexBuffer.NormalKind, facing);
+			// Only a frame that moved a bird: settled flocks cost the shadow maps nothing (#3526).
+			vertexEdited(mesh);
 		},
 		drawn: () => places,
 		dispose() {
