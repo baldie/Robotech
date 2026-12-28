@@ -14,7 +14,7 @@ import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
 import { CARS_A_SNAP, CARS_UP } from './cars';
 import { CHAT_MAX, CHAT_WIRE_MAX } from './chat';
-import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
+import type { Pose, RoomDown, RoomUp, SeatBody, WireRecord } from './messages';
 import { isPhraseId } from './phrases';
 
 /**
@@ -267,35 +267,44 @@ const isArms = shaped(
 const HELD: Readonly<Record<ItemKind, true>> = { kit: true, tape: true, beacon: true };
 const isHeld = (x: unknown) => typeof x === 'string' && Object.hasOwn(HELD, x);
 const flagOn = (x: unknown) => x === true;
-export const isPose = shaped(
-	{
-		tick,
-		body: (x) => x === 'craft' || x === 'pilot',
-		form,
-		progress: unit,
-		stand: unit,
-		park: unit,
-		x: num,
-		y: num,
-		z: num,
-		qx: num,
-		qy: num,
-		qz: num,
-		qw: num
-	},
-	{
-		parked: isParked,
-		stance: (x) => x === 'crouch' || x === 'air',
-		held: isHeld,
-		radar: flagOn,
-		smokes,
-		car: isRide,
-		boost: flagOn,
-		air: flagOn,
-		crouch: unit,
-		arms: isArms
-	}
-) as (x: unknown) => x is Pose;
+const poseOf = (body: SeatBody, own: Shape) =>
+	shaped(
+		{
+			tick,
+			body: (x) => x === body,
+			form,
+			progress: unit,
+			stand: unit,
+			park: unit,
+			x: num,
+			y: num,
+			z: num,
+			qx: num,
+			qy: num,
+			qz: num,
+			qw: num
+		},
+		own
+	);
+const isCraftPose = poseOf('craft', {
+	smokes,
+	boost: flagOn,
+	air: flagOn,
+	crouch: unit,
+	arms: isArms
+});
+const isPilotPose = poseOf('pilot', {
+	parked: isParked,
+	stance: (x) => x === 'crouch' || x === 'air',
+	held: isHeld,
+	radar: flagOn,
+	car: isRide
+});
+/**
+ * A pose with only its own body's fields (#3646): a snapshot carries every seat,
+ * so one pose `decodeSnap` refuses would lose the whole room that snapshot.
+ */
+export const isPose = (x: unknown): x is Pose => isCraftPose(x) || isPilotPose(x);
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
 const colour = (x: unknown) => typeof x === 'string' && /^#[0-9a-f]{6}$/.test(x);
