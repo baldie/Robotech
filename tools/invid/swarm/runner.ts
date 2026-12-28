@@ -271,7 +271,11 @@ const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 /** `c`'s rules with the mind it asks for (#3507). `tells`: every step says what each Scout went by (`RunStep.minds`). */
 export function mindedRules(c: SwarmCase, tells = false): RunRules {
 	const { mind, table, orders } = c;
-	const plan = { mind, table, orders, ...(tells ? { tells: true as const } : {}) };
+	const plan = {
+		...{ mind, table },
+		...(orders ? { orders } : {}),
+		...(tells ? { tells: true as const } : {})
+	};
 	const { rules, why } = withSwarm(rulesFor(c), plan);
 	if (why) throw new Error(`${c.id}: ${why}`);
 	return rules;
