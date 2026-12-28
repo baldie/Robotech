@@ -4,7 +4,7 @@
 // straight out behind. The moves its fight will want (#3432) are here to be looked at: the
 // arm that points the others at you, both shields up in front, the pods that open before
 // the missiles go, and the gun arm that comes half up and sinks again.
-// Nothing here knows of a fight. Every number is a guess (taste: pacing, silhouettes),
+// Nothing here knows of a fight: ./royalLive builds the game's own poses of these. Every number is a guess (taste: pacing, silhouettes),
 // not yet seen by David.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -101,7 +101,7 @@ const mixed = (a: Limb, b: Limb, k: number): Limb => [
 	mix(a[1], b[1], k),
 	mix(a[2], b[2], k)
 ];
-const armMix = (a: ArmPose, b: ArmPose, k: number): ArmPose => ({
+export const armMix = (a: ArmPose, b: ArmPose, k: number): ArmPose => ({
 	arm: mixed(a.arm, b.arm, k),
 	fore: mixed(a.fore, b.fore, k),
 	hand: mixed(a.hand, b.hand, k),
@@ -114,7 +114,7 @@ const legMix = (a: LegPose, b: LegPose, k: number): LegPose => ({
 	foot: mix(a.foot, b.foot, k)
 });
 /** `body` with `by` of `to` added. */
-const with_ = (body: BodyMove, to: BodyMove, by: number): BodyMove => {
+export const with_ = (body: BodyMove, to: BodyMove, by: number): BodyMove => {
 	const sum = (k: keyof BodyMove) => (body[k] ?? 0) + (to[k] ?? 0) * by;
 	return {
 		side: sum('side'),
@@ -128,7 +128,7 @@ const with_ = (body: BodyMove, to: BodyMove, by: number): BodyMove => {
 
 const REST: Limb = [0, 0, 0];
 const EASY: ArmPose = { arm: REST, fore: REST, hand: REST, fingers: 0, index: 0 };
-const arm = (
+export const arm = (
 	upper: Limb,
 	fore: Limb,
 	{ hand = REST, fingers = 0, index = fingers }: Partial<Omit<ArmPose, 'arm' | 'fore'>> = {}
@@ -136,23 +136,23 @@ const arm = (
 
 /** The cannon out level in front, and half way there. */
 export const LEVEL: ArmPose = arm([-0.75, 0, 0.12], [-0.8, 0, -0.1]);
-const HALF: ArmPose = arm([-0.36, 0, 0.1], [-0.5, 0, 0]);
+export const HALF: ArmPose = arm([-0.36, 0, 0.1], [-0.5, 0, 0]);
 /** The other arm while the cannon is out: held back, its shield across. */
-const BRACE: ArmPose = arm([0.18, 0, 0.12], [-0.7, 0, 0]);
+export const BRACE: ArmPose = arm([0.18, 0, 0.12], [-0.7, 0, 0]);
 /** Pointing: the arm right out, one finger with it. */
-const POINT: ArmPose = arm([-1.05, 0, 0.16], [-0.5, 0, -0.12], {
+export const POINT: ArmPose = arm([-1.05, 0, 0.16], [-0.5, 0, -0.12], {
 	hand: [0, 0, -0.1],
 	fingers: 0.1,
 	index: 0.55
 });
 /** Both arms up in front with the outsides of their shields to whatever is coming. */
-const GUARD: ArmPose = arm([-1.2, 0.5, 0.1], [-1.7, -1.65, 0.15]);
+export const GUARD: ArmPose = arm([-1.2, 0.5, 0.1], [-1.7, -1.65, 0.15]);
 /** In the air: a little out and back, and swept back at speed. */
 const SPREAD: ArmPose = arm([0.12, 0, 0.3], [-0.28, 0, 0], { fingers: 0.2 });
 const SWEPT: ArmPose = arm([0.3, 0, 0.1], [-0.12, 0, 0]);
 /** Thrown out by a blow, let go, and flung out under it as it lies. */
 const FLUNG: ArmPose = arm([-0.3, 0, 0.35], [-0.4, 0, 0], { fingers: 0.4 });
-const LIMP: ArmPose = arm([-0.12, 0, 0.02], [-0.05, 0, 0], { fingers: 0.25 });
+export const LIMP: ArmPose = arm([-0.12, 0, 0.02], [-0.05, 0, 0], { fingers: 0.25 });
 const LIES: Readonly<Record<Side, ArmPose>> = {
 	L: arm([-0.25, -0.38, 0.66], [-0.24, -0.07, 0], { fingers: 0.35 }),
 	R: arm([-0.11, 0.23, 0.26], [-0.18, -0.21, 0], { fingers: 0.2 })
@@ -247,14 +247,14 @@ function going(act: keyof typeof GAITS, k: number): RoyalPose {
 }
 
 /** Held up on its thrust, `s` seconds into any such stretch: it never hangs quite still. */
-const drift = (s: number): BodyMove => ({
+export const drift = (s: number): BodyMove => ({
 	up: 0.12 * Math.sin(s * 1.7),
 	side: 0.1 * Math.sin(s * 1.1),
 	roll: 0.02 * Math.sin(s * 1.1 + 0.6),
 	pitch: 0.015 * Math.sin(s * 1.3)
 });
 /** In the air: `speed` 0 hanging, 1 flat out; `wave` how much of its drift it has. */
-function flying(speed: number, s: number, wave: number): RoyalPose {
+export function flying(speed: number, s: number, wave: number): RoyalPose {
 	const flicker = 0.94 + 0.06 * Math.sin(s * 23);
 	const leg = (side: Side) => legMix(HANG[side], TRAIL, speed);
 	const armAt = armMix(SPREAD, SWEPT, speed);
@@ -472,7 +472,13 @@ export function poseAt(act: RoyalAct, k: number): RoyalPose {
 export const SHOTS = [0.48, 0.58, 0.68] as const;
 
 /** Going up or coming down: `rise` 0 on the ground, 1 in the air; `crouch` how far its knees give. */
-function leaving(rise: number, crouch: number, lit: number, s: number, reach: number): RoyalPose {
+export function leaving(
+	rise: number,
+	crouch: number,
+	lit: number,
+	s: number,
+	reach: number
+): RoyalPose {
 	const air = flying(0, s, 0);
 	const up = FLIGHT.high * rise;
 	const loose = step(rise, 0.04, 0.55);

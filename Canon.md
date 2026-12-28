@@ -806,7 +806,23 @@ and pink one is Sera's, after the model's own name for it; the green and orange 
 Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429). On screen it is **Royal
 Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
 `royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
-and shields) and 3.82 deep; model only, no fight yet.
+and shields) and 3.82 deep. The pink one's fight is built (#3432) but no wave brings it yet; the green one has none.
+
+- **It leads.** The same page: it "serves in command roles".
+- **Pink's hesitation is Sera's in the show.** In
+  ["Metamorphosis"](https://robotech.com/roboverse/episode/metamorphosis) she dives for
+  the kill, sees Lancer "and hesitates", and he "gets off the first shot". In
+  ["The Midnight Sun"](https://robotech.com/roboverse/episode/the-midnight-sun) she leads
+  her troops against everyone except him.
+- **Green's temper is Corg's.** In
+  ["The Big Apple"](https://robotech.com/roboverse/episode/the-big-apple) he orders "Spare
+  no one!", and Sera tells him to stop "this indiscriminate destruction".
+- **David's, for this game** (chat, 2026-12-27): the pink one finds you more easily and
+  does not shoot if you don't, the green one does not hesitate and finds you less easily,
+  both fly, both direct the others to you, and neither takes orders from a Soldier. None
+  of the pages above says which finds you better.
+- **Invented:** that its swarm is ten missiles and not 106, that its pods must open first,
+  and that a cracked cell of Protoculture fools it only once.
 
 ### The Soldier: armour the size of a person
 
