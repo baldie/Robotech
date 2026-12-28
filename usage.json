@@ -1,18 +1,18 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-28T14:15:07.032Z",
+  "updated_at": "2026-12-28T14:44:30.079Z",
   "five_hour": null,
   "seven_day": {
-    "used_percentage": 12,
+    "used_percentage": 13,
     "resets_at": "2027-01-03T21:00:00.000Z"
   },
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-28T13:46:44.268Z",
+    "updated_at": "2026-12-28T14:15:09.983Z",
     "five_hour": {
       "remaining_percentage": 100,
-      "resets_at": "2026-12-28T18:46:47Z"
+      "resets_at": "2026-12-28T19:15:12Z"
     },
     "seven_day": {
       "remaining_percentage": 98,
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-27T14:15:09.571Z",
+      "since": "2026-12-27T14:44:30.256Z",
       "by_agent": {
         "tower": {
-          "input": 1818,
-          "output": 739264,
-          "cache_write": 7714954,
-          "cache_read": 114941017,
-          "messages": 809
+          "input": 1856,
+          "output": 757328,
+          "cache_write": 7979124,
+          "cache_read": 117312666,
+          "messages": 826
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 1363,
-          "output": 556443,
-          "cache_write": 5694536,
-          "cache_read": 86736043,
-          "messages": 604
+          "input": 1401,
+          "output": 574507,
+          "cache_write": 5958706,
+          "cache_read": 89107692,
+          "messages": 621
         }
       }
     }
