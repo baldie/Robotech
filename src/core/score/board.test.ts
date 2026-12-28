@@ -129,6 +129,8 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 			return n;
 		};
 		expect(most(13) - most(12)).toBe(1);
+		// ...and the green one in the sixteenth.
+		expect(most(16) - most(15)).toBe(1);
 	});
 
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {

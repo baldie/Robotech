@@ -46,3 +46,6 @@ export const trooperCount = (index: number): number =>
  */
 export const pinkCount = (index: number): number =>
 	index === PINK_FROM || (index >= ROYALS_FROM && (index - ROYALS_FROM) % 3 === 0) ? 1 : 0;
+
+/** How many are the green one. */
+export const greenCount = (_index: number): number => 0;

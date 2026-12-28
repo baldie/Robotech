@@ -133,7 +133,8 @@ export interface Hue {
 	readonly waits: boolean;
 }
 export const HUES = {
-	pink: { eyes: INVID_ROYAL_PINK, feels: 2, hears: 320, waits: true }
+	pink: { eyes: INVID_ROYAL_PINK, feels: 2, hears: 320, waits: true },
+	green: { eyes: INVID_ROYAL_PINK, feels: 2, hears: 320, waits: true }
 } as const satisfies Record<string, Hue>;
 export type RoyalHue = keyof typeof HUES;
 

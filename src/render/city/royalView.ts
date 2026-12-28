@@ -22,7 +22,7 @@ import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import type { Ball } from './discView';
 import { liveAt, type RoyalLiving } from './royalLive';
-import { createRoyalModel, loadRoyal, type RoyalModel } from './royalModel';
+import { createRoyalModel, loadRoyal, type RoyalModel, type RoyalPaint } from './royalModel';
 import { createRoyalRig, FLIGHT, strike, type RoyalRig } from './royalMoves';
 
 /** How soon it takes up a pose and lets it go (ms); its gun coming half up and sinking again, over and over, as it waits; a kick; and down: how long it falls over, and lies before it is gone. */
@@ -176,8 +176,12 @@ interface Drawn {
 	up: boolean;
 }
 
-/** `file` is a test's; the game fetches it. */
-export function createRoyalView(scene: Scene, file = loadRoyal(scene, 'Sera')): RoyalView {
+/** `load` is a test's; the game fetches them. */
+export function createRoyalView(
+	scene: Scene,
+	load: (paint: RoyalPaint) => Promise<AssetContainer> = (paint) => loadRoyal(scene, paint)
+): RoyalView {
+	const file = load('Sera');
 	let from: AssetContainer | null = null;
 	let disposed = false;
 	let last: number | null = null;

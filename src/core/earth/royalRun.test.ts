@@ -14,7 +14,7 @@ import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
-import { invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+import { greenCount, invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
 
 const OPEN = '&saddlegun=off';
 const { sim, world } = townOf(5, OPEN);
@@ -69,7 +69,9 @@ describe('when it comes (#3432)', () => {
 		for (const wave of [13, 14, 19]) {
 			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
-			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(pinkCount(wave - 1));
+			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(
+				pinkCount(wave - 1) + greenCount(wave - 1)
+			);
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
@@ -85,6 +87,27 @@ describe('when it comes (#3432)', () => {
 		const { run } = play(start, 12, STILL, r);
 		const now = run.scouts!.find(isRoyal)!;
 		expect(apart(now.position, HERE)).toBeLessThan(apart(one!.position, HERE) - 100);
+	});
+
+	it('has the green one in the sixteenth with Scouts alone, then both together, one of each', () => {
+		const counts = Array.from({ length: 30 }, (_, k) => greenCount(k));
+		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([16, 19, 22, 25, 28]);
+		expect([soldierCount(15), trooperCount(15), pinkCount(15)]).toEqual([0, 0, 0]);
+		for (const [wave, hues] of [
+			[16, ['green']],
+			[19, ['green', 'pink']]
+		] as const) {
+			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			expect(run.scouts).toHaveLength(invidCount(wave - 1));
+			expect(run.scouts!.flatMap((s) => s.royal?.hue ?? []).sort()).toEqual(hues);
+			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
+			expect(run.scouts!.filter((s) => s.kind === 'soldier').length).toBeLessThan(2);
+		}
+	});
+
+	it('Meet one now has the green one too', () => {
+		const run = begin(rulesFor('&at=chase&bigger=green'));
+		expect(run.scouts!.flatMap((s) => (s.guest ? (s.royal?.hue ?? []) : []))).toEqual(['green']);
 	});
 
 	it('Meet one now puts it in the first wave with a few Scouts, off the score', () => {
