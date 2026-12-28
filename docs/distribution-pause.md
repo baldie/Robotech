@@ -57,7 +57,8 @@ David receives the request and leads. Agents never reply to a rights holder.
 ## What a pause does not cover
 
 - **Git history.** The repository is public and keeps every past commit,
-  including files removed since (the two music recordings removed in #2161).
+  including files removed since (Battle Stations, removed in #2161; Minmei's
+  song, removed with it, is back in the game since #3472).
   A pause does not rewrite history or change the repository's visibility, by
   design.
 - **Copies already downloaded.** Players' browser caches, forks and clones of
