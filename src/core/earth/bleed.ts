@@ -47,7 +47,7 @@ export interface Bled {
 	readonly lost?: number;
 }
 
-/** A body that bleeds: a Scout, as it was a step ago. */
+/** A body that bleeds: a Scout. */
 interface Body {
 	readonly health: Health;
 	readonly walked: number;
@@ -58,17 +58,18 @@ interface Body {
 	readonly drop?: number;
 }
 
-/** One step of `body`'s bleeding, now at `at` having walked `walked`: what it keeps, and what fell. */
+/** One step of `body`'s bleeding, `now` a step on and over `at`: what it keeps, and what fell. */
 export function stepBleed(
 	body: Body,
 	at: Vec3,
-	walked: number,
+	now: Omit<Body, 'health'>,
 	dtMs: number
 ): { bleed: Bleeding; bled: readonly Bled[] } {
 	const { health } = body;
 	const was = body.bleed ?? { left: health.max, restMs: 0 };
 	const down = isDown(health);
-	const falls = body.flight?.phase === 'air' || !!body.drop;
+	// By where this step has left it: whoever has just landed may never be stepped again.
+	const falls = now.flight?.phase === 'air' || !!now.drop;
 	const pools = down && !falls && !was.pooled;
 	const restMs = Math.max(0, was.restMs - dtMs);
 	const lost = was.left - health.left;
@@ -77,7 +78,7 @@ export function stepBleed(
 	const bled: Bled[] = [];
 	if (splashes) bled.push({ kind: 'splash', at, lost });
 	if (pools) bled.push({ kind: 'pool', at });
-	if (!down && isSmoking(health) && drips(walked) > drips(body.walked))
+	if (!down && isSmoking(health) && drips(now.walked) > drips(body.walked))
 		bled.push({ kind: 'drip', at });
 	return {
 		bleed: {

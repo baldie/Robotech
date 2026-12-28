@@ -1232,7 +1232,7 @@ export function bleeding(
 	at: Vec3 = now.position
 ): Pick<ScoutStep, 'scout' | 'bled'> {
 	if (!w.bleeds) return { scout: now };
-	const { bleed, bled } = stepBleed(was, at, now.walked, dtMs);
+	const { bleed, bled } = stepBleed(was, at, now, dtMs);
 	return { scout: { ...now, bleed }, ...(bled.length ? { bled } : {}) };
 }
 
