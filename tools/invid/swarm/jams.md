@@ -19,6 +19,7 @@ files no issue, writes no file, and a finding is no failure.
 | `jams.ts` | The observer: frames in, a report out. Knows nothing of the game |
 | `jams.frame.ts` | The runner's ticks as frames: what each Scout is doing, and where its own mind says it is going |
 | `jams.run.ts` | The command, the second play, and one line for one place |
+| `jams.found.json` | Three cases in which the shipped Scouts do get stuck |
 
 ## What it tells
 
@@ -55,6 +56,14 @@ They stop a Scout's clock and do not set it back.
 
 Guesses, in `JAMS`, checked on development towns alone (`seedsOf`, purpose `course`).
 No validation, final or reserve town was opened. Change them there and nowhere else.
+
+On 2026-12-28 the shipped Scouts were watched for 90 s in all 24 development towns.
+Standing and riding, with 1, 5 and 15 Scouts (the 15 with a Soldier): 144 runs, no suspect. With a
+player who sidesteps, runs or leaves the Cyclone: 144 runs, suspects in three, all of
+which repeat. They are in `jams.found.json`:
+
+- `head-on`: two Scouts after one quarry by opposite ways press on each other for 40 s.
+- `one-door`, `two-doors`: Scouts sent to watch the same door keep shoving each other off the spot.
 
 ## Limits
 
