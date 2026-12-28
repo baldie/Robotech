@@ -119,77 +119,64 @@ describe('checkBudget', () => {
 });
 
 /**
- * `checkBudget`'s docblock names three measurements that nothing in the
- * pipeline would otherwise notice going stale: the weight of `public/decoders/`,
- * the two Draco files a first load must fetch, and the size of the manifest the
- * check reads but does not count. A sentence stating a measurement is only as
- * good as the thing that would fail if it were wrong, so this is that thing.
+ * `checkBudget` leaves out what a first load must also fetch: the Draco
+ * decoder pair (or the single non-WebAssembly decoder) and the manifest. Its
+ * docblock says both sums stay under the budget; this is what would fail if
+ * they did not. Every figure is summed from the committed manifest and the
+ * files on disk, none is typed in, so adding a model needs no edit here.
  */
 describe('the uncounted mandatory fetches checkBudget names', () => {
 	function size(...parts: string[]): number {
 		return statSync(join(REPO_ROOT, ...parts)).size;
 	}
 
-	it('public/decoders weighs what the docblock says', () => {
+	it('a first load, with the decoders and the manifest, stays under the slice limit', () => {
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		const slice = entries.filter((e) => e.variant === 'slice').reduce((sum, e) => sum + e.bytes, 0);
+		const manifest = size('public/assets/manifest.json');
+		const fetched =
+			slice +
+			size('public/decoders/draco_wasm_wrapper_gltf.js') +
+			size('public/decoders/draco_decoder_gltf.wasm') +
+			manifest;
+		const noWasm = slice + size('public/decoders/draco_decoder_gltf.js') + manifest;
+		expect(fetched).toBeLessThan(SLICE_BUDGET_BYTES);
+		expect(noWasm).toBeLessThan(SLICE_BUDGET_BYTES);
+	});
+
+	it('the slice limit is 10,000,000 bytes', () => {
+		expect(SLICE_BUDGET_BYTES).toBe(10_000_000);
+	});
+
+	it('public/decoders weighs what it did when the budget note was written', () => {
 		const dir = join(REPO_ROOT, 'public/decoders');
 		const total = readdirSync(dir).reduce((sum, name) => sum + statSync(join(dir, name)).size, 0);
 		expect(total).toBe(801_717);
 	});
 
-	it('the mandatory Draco pair weighs what the docblock says', () => {
+	it('the Draco decoder files weigh what they did when the budget note was written', () => {
 		expect(size('public/decoders/draco_wasm_wrapper_gltf.js')).toBe(58_569);
 		expect(size('public/decoders/draco_decoder_gltf.wasm')).toBe(192_420);
 		expect(size('public/decoders/draco_decoder_gltf.js')).toBe(512_600);
 	});
 
-	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(26_870);
-	});
-
-	it('the arithmetic in the docblock adds up, from the real slice', () => {
-		// Summed from the committed manifest and the files on disk, not typed in,
-		// so a re-run of the pipeline cannot leave the docblock's figures behind.
-		const entries = JSON.parse(
-			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
-		) as ManifestEntry[];
-		const slice = entries.filter((e) => e.variant === 'slice').reduce((sum, e) => sum + e.bytes, 0);
-		const mandatory =
-			size('public/decoders/draco_wasm_wrapper_gltf.js') +
-			size('public/decoders/draco_decoder_gltf.wasm');
-		const manifest = size('public/assets/manifest.json');
-		const fetched = slice + mandatory + manifest;
-		const noWasm = slice + size('public/decoders/draco_decoder_gltf.js') + manifest;
-		// The docblock wraps its sentences over ` * ` lines: read it as one line.
-		const docblock = readFileSync(join(REPO_ROOT, 'tools/assets/run.ts'), 'utf8').replace(
-			/\s*\n\s*\*\s*/g,
-			' '
-		);
-		const n = (x: number) => x.toLocaleString('en-US');
-		expect(docblock).toContain(`So ${n(slice)} budgeted is ${n(fetched)} bytes`);
-		expect(docblock).toContain(`or ${n(noWasm)} (`);
-		// And the point of the note: neither figure breaches the budget.
-		expect(Math.max(fetched, noWasm)).toBeLessThan(SLICE_BUDGET_BYTES);
+	it('the decoder files the budget names exist', () => {
+		const names = readdirSync(join(REPO_ROOT, 'public/decoders'));
+		for (const name of [
+			'draco_wasm_wrapper_gltf.js',
+			'draco_decoder_gltf.wasm',
+			'draco_decoder_gltf.js'
+		])
+			expect(names).toContain(name);
 	});
 
 	it('no slice is meshopt, which is why meshopt is not mandatory', async () => {
 		const { MODELS } = await import('./config');
-		const draco = MODELS.filter((m) => m.variants.slice?.compress === 'draco').map((m) => m.id);
+		const draco = MODELS.filter((m) => m.variants.slice?.compress === 'draco');
 		const meshoptSlices = MODELS.filter((m) => m.variants.slice?.compress === 'meshopt');
-		expect(draco).toEqual([
-			'vermillion',
-			'sdf1',
-			'flagship',
-			'nupetiet',
-			'pilot',
-			'pilot-trellis',
-			'earth-pilot',
-			'cyclone',
-			'earth-rider',
-			'invid-scout',
-			'lunk-truck',
-			'gallant',
-			'canister'
-		]);
+		expect(draco.length).toBeGreaterThan(0);
 		expect(meshoptSlices).toEqual([]);
 	});
 });
