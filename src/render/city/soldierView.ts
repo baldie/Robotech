@@ -121,6 +121,8 @@ interface Drawn {
 	readonly light: Mesh;
 	/** Where its right fist's light is, as its forearm has it. */
 	readonly fist: { readonly node: TransformNode; readonly at: Vector3 } | null;
+	/** Where its left forearm's muzzle is, which the laser comes out of. */
+	readonly muzzle: { readonly node: TransformNode; readonly at: Vector3 } | null;
 	motion: Motion;
 	up: boolean;
 }
@@ -163,17 +165,17 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		},
 		(error: unknown) => console.error('The Invid Soldier could not load', error)
 	);
-	const fistOf = (model: SoldierModel): Drawn['fist'] => {
-		const node = model.root.getChildTransformNodes(false).find((n) => n.name === 'Fore.R');
+	const fistOf = (model: SoldierModel, side: 'L' | 'R' = 'R'): Drawn['fist'] => {
+		const node = model.root.getChildTransformNodes(false).find((n) => n.name === `Fore.${side}`);
 		const at = model.meshes
-			.find((m) => m.name.endsWith('flashR'))
+			.find((m) => m.name.endsWith(`flash${side}`))
 			?.getVerticesData(VertexBuffer.PositionKind);
 		if (!node || !at?.length) return null;
 		const middle = Vector3.Zero();
 		for (let i = 0; i < at.length; i += 3)
 			middle.addInPlaceFromFloats(at[i]!, at[i + 1]!, at[i + 2]!);
 		middle.scaleInPlace(3 / at.length);
-		return { node, at: middle.subtractInPlace(model.stands('Fore.R').at) };
+		return { node, at: middle.subtractInPlace(model.stands(`Fore.${side}`).at) };
 	};
 	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
 		const old = spare.pop();
@@ -185,6 +187,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 			rig: createSoldierRig(model),
 			light: hidden(light, lightPaint),
 			fist: fistOf(model),
+			muzzle: fistOf(model, 'L'),
 			motion: settledOn(s),
 			up: scoutUp(s)
 		};
@@ -207,6 +210,24 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		const k = Math.min(1, point.ms / SOLDIER.point.raiseMs);
 		d.light.scaling.setAll(Math.max(a + (b - a) * k, off * least));
 	};
+	/** Where the left muzzle of the Soldier that fired (the nearest to `at`, which is on its centre line) is now. */
+	const muzzleOf = (at: { x: number; z: number }): Vector3 | null => {
+		let best: Drawn | null = null;
+		let near = Infinity;
+		for (const d of drawn.values()) {
+			if (!d.muzzle || !d.model.root.isEnabled(false)) continue;
+			const { x, z } = d.model.root.position;
+			const gap = (x - at.x) ** 2 + (z - at.z) ** 2;
+			if (gap < near) [best, near] = [d, gap];
+		}
+		if (!best?.muzzle) return null;
+		best.model.root.computeWorldMatrix(true);
+		const chain: TransformNode[] = [];
+		for (let n: TransformNode | null = best.muzzle.node; n; n = n.parent as TransformNode | null)
+			chain.unshift(n);
+		for (const n of chain) n.computeWorldMatrix(true);
+		return Vector3.TransformCoordinates(best.muzzle.at, best.muzzle.node.getWorldMatrix());
+	};
 	return {
 		ready,
 		fire({ from: a, to: b }) {
@@ -219,11 +240,11 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 				);
 				beams.push((beam = { mesh: hidden(mesh, beamPaint), left: 0 }));
 			}
-			const [start, end] = [new Vector3(a.x, a.y, a.z), new Vector3(b.x, b.y, b.z)];
+			const end = new Vector3(b.x, b.y, b.z);
+			// Out of its raised left forearm, where the muzzle lights: what it hits is the core's, not this.
+			const start = muzzleOf(a) ?? new Vector3(a.x, a.y, a.z);
 			const way = end.subtract(start);
 			const long = way.length();
-			// Out of its forearm, not its chest.
-			start.addInPlace(way.scale(Math.min(0.7, long / 2) / Math.max(1e-6, long)));
 			beam.mesh.position.copyFrom(start.add(end).scaleInPlace(0.5));
 			beam.mesh.scaling.set(LOOK.beam.thick, Vector3.Distance(start, end), LOOK.beam.thick);
 			beam.mesh.rotation.set(
