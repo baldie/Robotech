@@ -39,6 +39,7 @@ export {
 	createBlaster,
 	squareUp,
 	stepBlaster,
+	traceBeam,
 	traceBlaster,
 	traceStraight
 } from './blaster';

@@ -125,11 +125,13 @@ import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
 import type { DropletView } from './render/city/dropletView';
 import type { ScoutView } from './render/city/scoutView';
+import type { SoldierView } from './render/city/soldierView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder } from './core/earth/scout';
 import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
+import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
@@ -2122,6 +2124,9 @@ function chaseStages(): StartStage[] {
 		// `?shotbunch=<n>` (#3417, capture only; `sim`): on the Cyclone, `n` Scouts bunched ahead and coming.
 		const bunch = pickShotBunch(search);
 		if (bunch) lost.push(bunch);
+		// `?shotsoldier=<m>` (#3424, capture only; `sim`): on foot, a Soldier that far off with a few Scouts.
+		const soldier = pickShotSoldier(search);
+		if (soldier) lost.push(soldier);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -2970,6 +2975,8 @@ function soundAlert(): void {
 }
 /** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
 const SCOUT_STEP_LOUD = 0.3;
+/** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
+const SOLDIER_STEP_LOUD = 0.2;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
 const foeHeard: FoeHeard[] = [];
@@ -3746,6 +3753,12 @@ if (onEarth)
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
+/** ...and its Soldiers (#3424), where any may come. */
+let soldierView: SoldierView | null = null;
+if (onEarth && rules.scouts?.soldiers)
+	void import('./render/city/soldierView')
+		.then(({ createSoldierView }) => (soldierView = createSoldierView(game.scene)))
+		.catch((error: unknown) => console.error('The Soldier could not be drawn', error));
 /** Who carries what Earth's pilot holds, if `held`: nobody from the saddle. */
 const inFist = (held: boolean) => (run.drive ? null : carrierNow(run.foot, held));
 /** The Earth town's mines (#2901): lying, planted, and the one in the pilot's fist. */
@@ -5045,6 +5058,14 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
 			for (const at of step.scouts.lifts ?? [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
+			// A Soldier's feet, its arm going up with its call, and its laser (#3424): stand-ins, till #3433.
+			for (const at of step.scouts.walks ?? [])
+				foeHeard.push({ kind: 'step', at, loud: SOLDIER_STEP_LOUD });
+			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
+			for (const beam of step.scouts.beams ?? []) {
+				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
+				soldierView?.fire(beam);
+			}
 			if (step.scouts.spotted) soundAlert();
 			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
@@ -6729,7 +6750,12 @@ engine.runRenderLoop(() => {
 			camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
-		scoutView?.frame(run.scouts ?? [], alpha, fxClock);
+		scoutView?.frame(
+			(run.scouts ?? []).filter((s) => !s.kind),
+			alpha,
+			fxClock
+		);
+		soldierView?.frame(run.scouts ?? [], alpha, fxClock);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;
