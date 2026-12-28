@@ -1994,6 +1994,8 @@ export interface RunStep {
 		readonly down?: readonly Vec3[];
 		/** Where any began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
+		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
+		readonly touched?: readonly Vec3[];
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
 		/** A Soldier's feet (#3424, earth/soldier): slow and even, heard and never felt. */
@@ -6082,7 +6084,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const rumbles = rules.ruins?.rumbles();
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
 	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
-	const went = now.map((s, k): SoldierStep => {
+	const went = now.map((s, k): SoldierStep & { readonly touched?: Vec3 } => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
 		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
@@ -6091,7 +6093,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const seen = lost ? null : quarry;
 		const others = now.filter((o, i) => i !== k && scoutUp(o));
 		const out =
-			s.kind && soldiers
+			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
+			rules.invid?.code.comesDown(s, run, rules, now) ??
+			(s.kind && soldiers
 				? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
 				: stepScout(
 						s,
@@ -6105,7 +6109,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						peeked,
 						others,
 						rumbles
-					);
+					));
 		now[k] = out.scout;
 		return out;
 	});
@@ -6135,8 +6139,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		flight?.phase === 'swell' && !run.scouts![k]!.flight ? [position] : []
 	);
 	const spotted = went.filter((w) => w.raised === 'spotted').length;
-	const tremors = went.flatMap(({ landed }): Tremor[] =>
-		landed ? [{ kind: 'land', who: 'scout', ...landed }] : []
+	const touched = went.flatMap((w) => w.touched ?? []);
+	const tremors = went.flatMap(({ landed, scout }): Tremor[] =>
+		landed ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
 	);
 	const clawed = went.flatMap(({ clawed: at }): InvidHit[] =>
 		at ? [{ who: 'scout', at, damage: INVID_HARM.claw }] : []
@@ -6161,6 +6166,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(down.length ? { down } : {}),
 						...(bled.length ? { bled } : {}),
 						...(lifts.length ? { lifts } : {}),
+						...(touched.length ? { touched } : {}),
 						...(walks.length ? { walks } : {}),
 						...(calls.length ? { calls } : {}),
 						...(beams.length ? { beams } : {}),

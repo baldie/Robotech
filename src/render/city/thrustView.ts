@@ -24,6 +24,7 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Scout } from '../../core/earth/scout';
 import { thrustOf } from '../../core/earth/scoutFly';
+import { ARRIVALS, skyLook } from '../../core/earth/arrivals';
 import type { Vec3 } from '../../core/math';
 import { coplanar } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
@@ -39,6 +40,27 @@ export const BALL = {
 	back: 1.45,
 	/** The light under it: how far out it reaches (m), how strong at its middle, and the height it is lost from (m). */
 	light: { wide: 5, strength: 0.6, high: 8 }
+} as const;
+
+/** A Soldier (#3424) has none but to come down on (#3431): on its own back. */
+const SOLDIER_BACK = { up: 1.35, back: 0.6 } as const;
+/**
+ * High in the sky (#3431) it is a star: never smaller, from its middle to the end
+ * of its glow, than this share of how far off it is, as it comes on and at its
+ * brightest, halfway down. There it is this big at the least (m), over the whole of
+ * whoever it carries and this far before them, since that is when their body is
+ * first drawn: it comes out of the light, never out of nothing. Guesses.
+ */
+export const STAR = {
+	least: 0.004,
+	most: 0.0065,
+	covers: 3.4,
+	before: 3,
+	/** ...and as it touches down, this much of the first: still to be found from the street. */
+	last: 0.65,
+	/** Its white heart is this pink from this far off (m), or it is lost on a pale cloud; near by it is as white as ever. */
+	tint: [1, 0.45, 0.68],
+	pink: 250
 } as const;
 
 /** From its middle (0) to the end of its glow (1): how far out, its colour, and how much of what is behind it shows. */
@@ -142,7 +164,8 @@ export function createThrustView(scene: Scene): ThrustView {
 			let flying = 0;
 			let lit = 0;
 			for (const s of scouts) {
-				const k = thrustOf(s.flight);
+				const sky = skyLook(s);
+				const k = sky ? sky.on : thrustOf(s.flight);
 				if (k <= 0 || flying === SLOTS) continue;
 				const { position: a, heading: h } = s.before;
 				const { position: b } = s;
@@ -153,18 +176,36 @@ export function createThrustView(scene: Scene): ThrustView {
 					y: a.y + (b.y - a.y) * alpha,
 					z: a.z + (b.z - a.z) * alpha
 				};
+				const on = s.kind ? SOLDIER_BACK : BALL;
 				at.set(
-					feet.x - Math.sin(heading) * BALL.back,
-					feet.y + BALL.up,
-					feet.z - Math.cos(heading) * BALL.back
+					feet.x - Math.sin(heading) * on.back,
+					feet.y + on.up,
+					feet.z - Math.cos(heading) * on.back
 				);
+				let r = BALL.r * (1 + BALL.glow);
+				let pink = 0;
+				if (sky) {
+					// Coming down out of the sky (#3431).
+					const off = Vector3.Distance(at, eye);
+					pink = Math.min(1, off / STAR.pink);
+					const { least, most, covers, before, last } = STAR;
+					const star = off * (least + (most - least) * sky.flare) * (last + (1 - last) * sky.star);
+					r = Math.max(r, star, covers * sky.flare) * ARRIVALS[s.kind ?? 'scout'].light;
+					if (off > before) {
+						Vector3.LerpToRef(at, eye, (before * sky.flare) / off, at);
+						at.y += (1 - on.up) * sky.flare;
+					}
+				}
 				faceEye(at, eye, turn);
-				size.setAll(BALL.r * (1 + BALL.glow) * k);
+				size.setAll(r * k);
 				Matrix.ComposeToRef(size, turn, at, matrix);
+				STAR.tint.forEach((c, n) => {
+					balls.strength[flying * 4 + n] = 1 + (c - 1) * pink;
+				});
 				matrix.copyToArray(balls.at, flying++ * 16);
 
 				const ground = floor({ x: at.x, y: feet.y, z: at.z });
-				const near = 1 - (at.y - ground - BALL.up) / BALL.light.high;
+				const near = 1 - (at.y - ground - on.up) / BALL.light.high;
 				if (near < 1e-3) continue;
 				const strong = BALL.light.strength * k * Math.min(1, near) ** 2;
 				size.setAll(BALL.light.wide);
@@ -174,6 +215,7 @@ export function createThrustView(scene: Scene): ThrustView {
 				lights.strength[lit++ * 4 + 3] = strong;
 			}
 			show(balls, flying);
+			if (flying) balls.mesh.thinInstanceBufferUpdated('color');
 			show(lights, lit);
 			if (lit) lights.mesh.thinInstanceBufferUpdated('color');
 		},

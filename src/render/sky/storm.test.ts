@@ -5,7 +5,6 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
-import { INVID_WAVES } from '../../core/earth/invidWaves';
 import { RINGS } from '../../core/earth/land';
 import { YARD_MIDDLE } from '../../core/earth/passage';
 import { STORM, stormOut } from '../../core/earth/storm';
@@ -144,13 +143,13 @@ describe('the sandstorm drawn (#2899)', () => {
 		engine.dispose();
 	});
 
-	it('never lets a wave pop into view: lost where it sets out, and seen a little at a time (#3445)', () => {
+	it('never lets anything that comes out of the storm pop into view: lost in the thick of it, and seen a little at a time (#3445)', () => {
 		for (let k = 0; k < 24; k++) {
 			const a = (k / 24) * Math.PI * 2;
 			const [ux, uz] = [Math.sin(a), Math.cos(a)];
-			// As ./invidWaves sets them out: off the end of the main street, the nearer of two rows.
+			// From where nothing is seen, off the end of the main street: a wave came so, till it came from the sky (#3431).
 			const at = (out: number) => ({ x: Math.sign(ux || 1) * RINGS.spine + ux * out, z: uz * out });
-			const start = at(INVID_WAVES.from - 5);
+			const start = at(STORM.blind - 8);
 			for (const eye of [
 				{ x: 0, z: 0 },
 				{ x: ux * 400, z: uz * 400 }
@@ -158,7 +157,7 @@ describe('the sandstorm drawn (#2899)', () => {
 				expect(stormShows(start, eye)).toBeLessThan(0.02);
 				let last = 0;
 				// 13 m/s over the sand: a tenth of a second at a time.
-				for (let out = INVID_WAVES.from - 5; out > 560; out -= 1.3) {
+				for (let out = STORM.blind - 8; out > 560; out -= 1.3) {
 					const now = stormShows(at(out), eye);
 					expect(now - last).toBeLessThan(0.04);
 					last = now;

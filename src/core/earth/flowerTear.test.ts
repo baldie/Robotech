@@ -136,8 +136,8 @@ describe('pulled in the lull (#3227)', () => {
 		const spots = (r: Run) => r.scouts!.map((s) => s.position);
 		expect(spots(run)).toEqual(spots(called));
 		expect(new Set(called.scouts!.map((s) => s.alert.state))).toEqual(new Set(['unaware']));
-		// Each gets to it, all the way in from the storm.
-		for (const d of nearest(play(away(run, lull), 100_000, STAND, lull), street))
+		// Each gets to it, all the way in from where it comes down (#3431).
+		for (const d of nearest(play(away(run, lull), 125_000, STAND, lull), street))
 			expect(d).toBeLessThan(16);
 	}, 30_000);
 
