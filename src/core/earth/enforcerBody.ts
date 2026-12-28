@@ -91,6 +91,8 @@ export function finds(s: Pick<Scout, 'position' | 'heading'>, { at, shooter }: B
 
 /** What `blow` takes off it. A mine under its feet, a beam and a falling house are not shots, and take all they have. */
 export function enforcerTakes(s: Pick<Scout, 'position' | 'heading'>, blow: Blow): number {
+	// What hurts no Invid, the Cyclone's saddle gun (#3270), hurts this one no more wherever it lands.
+	if (!(blow.damage > 0)) return 0;
 	if (!blow.shooter && !blow.at) return blow.damage;
 	const { shell, weak } = HURT;
 	return finds(s, blow) ? Math.max(weak.least, blow.damage * weak.times) : blow.damage * shell;

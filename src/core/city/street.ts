@@ -601,6 +601,8 @@ export class StreetSim {
 	private trample(was: Run, run: Run): void {
 		for (const s of run.scouts ?? []) {
 			const from = was.scouts?.find((o) => o.id === s.id)?.position;
+			// An Enforcer's wreck treads on nothing more.
+			if (s.enforcer && s.health.left <= 0) continue;
 			if (!from || s.flight?.phase === 'air' || buried(s)) continue;
 			const body = s.enforcer ? ENFORCER_BODY : SCOUT_BODY;
 			for (const p of this.breaks.crossed(from, s.position, body))

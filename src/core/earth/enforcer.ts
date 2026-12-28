@@ -315,7 +315,7 @@ export function stepEnforcer(
 	const left = (p: Vec3) => told?.leave.some((l) => apart(l, p) < LEFT_ALONE);
 	const felt = feltFrom(
 		eye,
-		pulses.filter((p) => !p.rooted && !left(p.at))
+		pulses.filter((p) => !p.rooted && !(p.loose && left(p.at)))
 	);
 	if (felt && !sees) alert = { ...alert, state: 'heard', at: felt.at, ms: 0, unseenMs: 0 };
 	const lead = alert.state === 'unaware' ? null : alert.at;
