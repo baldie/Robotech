@@ -14,15 +14,20 @@
  * - **Open air.** A pane whose outside is inside another part, or another
  *   building, is none.
  *
+ * - **A home of the Earth town** (#3418) burns from its own broken windows, which
+ *   its model has and no facade of the city's does.
+ *
  * Engine-free: render/city/ruinStageView lays the flames and, at the last
  * leg, the soot streaks over them (#1710).
  */
 import { seeded } from '../breach/random';
+import { homeWindows } from '../earth/homeInterior';
+import { isHomeId } from '../earth/homePrefabs';
 import type { Vec3 } from '../math';
-import type { CityLayout } from './layout';
+import type { Building, CityLayout } from './layout';
 import { panesOf } from './relief';
-import { ruinSeed, wallSpots } from './ruin';
-import { facetsOf, wallTopAt } from './stairFrame';
+import { ruinSeed, topWindows, wallSpots } from './ruin';
+import { facetsOf, wallTopAt, type Facet } from './stairFrame';
 import { hasTallLobby } from './tallLobby';
 
 /** One burning window: where its flames show, and the pane and wall round it, world metres. */
@@ -56,6 +61,21 @@ export const BURN_WINDOWS = {
 	storey: 4
 } as const;
 
+/** A home's broken windows on one of its walls (#3418), as `panesOf` has a facade's; null for any other building. */
+function homePanesBy(b: Building) {
+	const id = b.prefab?.id;
+	if (!id || !isHomeId(id)) return null;
+	const windows = homeWindows(b, id);
+	return (f: Facet) =>
+		windows
+			.filter((w) => w.out[0] * f.out[0] + w.out[1] * f.out[1] > 0.9)
+			.map((w) => {
+				const along = ([x, z]: readonly [number, number]) => Math.hypot(x - f.a[0], z - f.a[1]);
+				const [u0, u1] = [along(w.a), along(w.b)].sort((m, n) => m - n) as [number, number];
+				return { u0, u1, y0: w.y0, y1: w.y1 };
+			});
+}
+
 /** Every pane of building `id` that could burn, its walls in turn round it. */
 function candidates(layout: CityLayout, id: number) {
 	const b = layout.buildings[id]!;
@@ -71,14 +91,16 @@ function candidates(layout: CityLayout, id: number) {
 	const inside = (x: number, y: number, z: number) =>
 		solids.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && y > p.y0 && y < p.y1);
 	const walls: { angle: number; panes: BurnWindow[] }[] = [];
+	const home = homePanesBy(b);
 	b.parts.forEach((p, k) => {
 		const lobby = k === 0 && hasTallLobby(b);
+		if (home && k < b.parts.length - 1) return;
 		for (const f of facetsOf(p, () => false)) {
 			const length = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
 			if (length < 1) continue;
 			const along: [number, number] = [(f.b[0] - f.a[0]) / length, (f.b[1] - f.a[1]) / length];
 			const panes: BurnWindow[] = [];
-			for (const r of panesOf(p, f, ground, lobby)) {
+			for (const r of home ? home(f) : panesOf(p, f, ground, lobby)) {
 				const mid = (r.u0 + r.u1) / 2;
 				const x = f.a[0] + along[0] * mid,
 					z = f.a[1] + along[1] * mid;
@@ -151,4 +173,11 @@ export function fireWindows(layout: CityLayout, id: number, n: number): Vec3[] {
 	const panes = burnWindows(layout, id, n);
 	if (panes.length) return panes.map((w) => w.at);
 	return wallSpots(layout, id, n, 0.2, 0.95, BURN_WINDOWS.off, 1632);
+}
+
+/** Where building `id`'s smoke comes from (#1632): just off its top floor's windows, a home's its real ones (#3418). */
+export function smokeWindows(layout: CityLayout, id: number, n: number): Vec3[] {
+	if (!homePanesBy(layout.buildings[id]!)) return topWindows(layout, id, n);
+	const panes = burnWindows(layout, id, n);
+	return panes.length ? panes.map((w) => ({ ...w.at, y: w.head })) : topWindows(layout, id, n);
 }

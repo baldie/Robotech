@@ -27,18 +27,19 @@
  */
 import { seeded } from '../breach/random';
 import { TIERS } from '../combat/damage';
-import { createAlert } from '../guide/alert';
+import { clearLine, createAlert } from '../guide/alert';
 import { INVID_SCOUT } from '../guide/skill';
 import type { Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
 import { NO_EVENTS, type Waves } from '../waves/waves';
 import { atMesa } from './mesa';
-import { RINGS } from './land';
+import { outwards, RINGS } from './land';
 import { atYard } from './passage';
 import { SCOUT, scoutAt, scoutUp, type Scout, type ScoutWorld } from './scout';
 import { STORM } from './storm';
-import { invidCount } from './waveCounts';
+import { soldierAt, type Bigger } from './soldier';
+import { invidCount, soldierCount } from './waveCounts';
 
 export const INVID_WAVES = {
 	/** The lull (ms): one trip for a cell and one stop at a truck. The Ready press ends it. */
@@ -55,6 +56,15 @@ export const INVID_WAVES = {
 	/** They stand this far from each other as they do (m), and never nearer the player than this. */
 	apart: 9,
 	clear: 250,
+	/**
+	 * A Soldier (#3424) walks, and the storm is five minutes' walk off: it sets out
+	 * from this far out (m, `outwards`), among the ruins on its bunch's side, further
+	 * than `clear` from the player and out of their sight. Till they come down out of
+	 * the sky (#3431).
+	 */
+	soldier: { from: 120, clear: 80 },
+	/** "Meet one now" (#3424): the first wave's Soldier is here, this many Scouts so far round it (m). */
+	meet: { x: 60, z: 0, scouts: 3, apart: 9 },
 	/** The last one of a wave this old (ms) is on the radar. */
 	strayMs: 90_000
 } as const;
@@ -70,6 +80,8 @@ export interface InvidWaveRules {
 	readonly chase: boolean;
 	/** The wave it opens on, 0 the first, and whether in the lull after it (`pickOpening`). */
 	readonly opening: { readonly index: number; readonly lull: boolean };
+	/** Who comes besides Scouts (#3424, Experimental). Absent: nobody. */
+	readonly bigger?: Bigger;
 	/** The run's seed for them: its place in the rules' own sequence. */
 	readonly seed: (n: number) => number;
 }
@@ -106,9 +118,50 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 	const riding = chase ? saddled(waving, rules, tuning) : waving;
 	if (opening.lull) return { ...riding, scouts: [] };
 	if (opening.index) return { ...riding, scouts: arrivals(riding, rules, opening.index, []) };
-	return riding.drive && rules.scouts
-		? { ...riding, scouts: [chaser(rules.scouts.world, riding.drive, tuning)] }
-		: riding;
+	const first =
+		riding.drive && rules.scouts
+			? { ...riding, scouts: [chaser(rules.scouts.world, riding.drive, tuning)] }
+			: riding;
+	return rules.invid!.bigger === 'soldier' && rules.scouts
+		? { ...first, scouts: [...(first.scouts ?? []), ...guests(rules.scouts.world, first, tuning)] }
+		: first;
+}
+
+/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds. The score takes no notice of them. */
+function guests(world: ScoutWorld, run: Run, { meet }: InvidWaveTuning): readonly Scout[] {
+	const from = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
+	const round = Array.from({ length: meet.scouts }, (_, k) => {
+		const a = ((k + 0.5) / meet.scouts) * 2 * Math.PI;
+		const at = { x: meet.x + Math.sin(a) * meet.apart, z: meet.z + Math.cos(a) * meet.apart };
+		return scoutAt(world, at, a, from + 1 + k);
+	});
+	return [soldierAt(world, meet, -Math.PI / 2, from), ...round].map((s) => ({ ...s, guest: true }));
+}
+
+/** Where a Soldier of the bunch that comes in by `way` sets out from (#3424). */
+function soldierSpot(
+	{ world }: NonNullable<RunRules['scouts']>,
+	player: { readonly x: number; readonly z: number },
+	way: number,
+	rnd: () => number,
+	{ soldier }: InvidWaveTuning
+): { x: number; z: number } {
+	const eye = { x: player.x, y: 1.6, z: player.z };
+	const off = (p: { x: number; z: number }) => Math.hypot(p.x - player.x, p.z - player.z);
+	let best = { x: 0, z: 0 };
+	let most = -Infinity;
+	// Wider and wider of the way its bunch comes.
+	for (let t = 0; t < TRIES; t++) {
+		const turn = way + (rnd() - 0.5) * (0.4 + (t / TRIES) * 2 * Math.PI);
+		const [ux, uz] = [Math.sin(turn), Math.cos(turn)];
+		const p = { x: Math.sign(ux || 1) * RINGS.spine + ux * soldier.from, z: uz * soldier.from };
+		if (atMesa(p.x, p.z, 12) || atYard(p.x, p.z) || outwards(p.x, p.z) < soldier.from - 1) continue;
+		const hidden = !clearLine(world.sight, eye, { ...p, y: 2 });
+		if (hidden && off(p) > soldier.clear) return p;
+		// None out of sight: the furthest off.
+		if (off(p) > most) [best, most] = [p, off(p)];
+	}
+	return best;
 }
 
 /** The pilot on the Cyclone beside them, under way. The same run with none. */
@@ -198,10 +251,19 @@ function arrivals(
 	const other = bunch(Math.floor(n / 2), () => one.way + Math.PI * (0.5 + rnd()));
 	const spots = [...one.spots, ...other.spots];
 	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
-	const came = spots.map((p, k) => scoutAt(world, p, Math.atan2(-p.x, -p.z), next + k));
+	const chiefs = rules.invid!.bigger && rules.invid!.bigger !== 'off' ? soldierCount(index) : 0;
+	const wanted = Math.min(spots.length, chiefs - about.filter((s) => s.kind).length);
+	const came = spots.map((p, k) => {
+		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
+		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
+		if (nth >= wanted) return scoutAt(world, p, Math.atan2(-p.x, -p.z), next + k);
+		const way = nth ? other.way : one.way;
+		const s = soldierSpot(rules.scouts!, player, way, rnd, rules.invid!.tuning);
+		return soldierAt(world, s, Math.atan2(-s.x, -s.z), next + k);
+	});
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
 	const plant = rules.flowers?.code.tornPulses(run, rules)[0]?.at;
-	return [...about, ...(plant ? came.map((s) => drawnTo(s, plant)) : came)];
+	return [...about, ...(plant ? came.map((s) => (s.kind ? s : drawnTo(s, plant))) : came)];
 }
 
 /** The waves a step on, once the Scouts have moved and all that could hurt them has: the fallen counted, a wave ended, the next set out. */
@@ -211,14 +273,15 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.invid;
 	if (!was || !kit || !rules.scouts || was.over || was.quit || run.death.mia) return step;
 	const scouts = run.scouts ?? [];
-	const fell = step.scouts?.down?.length ?? 0;
+	const fell = (step.scouts?.down?.length ?? 0) - (step.scouts?.guests ?? 0);
 	const waves: Waves = {
 		...was,
 		phaseMs: was.phaseMs + STEP_MS,
 		...(fell
 			? {
 					kills: (was.kills ?? 0) + fell,
-					scouts: (was.scouts ?? 0) + fell,
+					// A Soldier (#3424) is no Scout: it counts as any foe does.
+					scouts: (was.scouts ?? 0) + fell - (step.scouts?.soldiers ?? 0),
 					worth: (was.worth ?? 0) + fell * TIERS.grunt
 				}
 			: {})

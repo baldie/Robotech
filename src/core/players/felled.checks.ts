@@ -93,6 +93,7 @@ export function struck(blows: readonly Blow[]): RunRules {
 		ruins: {
 			stand: (ruined, now) => ruins.stand(ruined, now),
 			fallen: (id) => ruins.fallen(id),
+			rumbles: () => ruins.rumbles(),
 			open: (world, feet) => ruins.open(world, feet),
 			softens: (feet, who) => ruins.softens(feet, who),
 			beaconOn: (run) => ruins.beaconOn(run),

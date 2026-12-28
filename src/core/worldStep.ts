@@ -10,6 +10,7 @@ import type { CityLayout, Part } from './city/layout';
 import { topAt, type Solid } from './mind/world';
 import type { Vec3 } from './math';
 import { applyHit, buildingFell, type Run, type RunRules } from './run';
+import { beside, HOUSE_FALL } from './earth/houseHarm';
 import { CONTACT } from './world/contact';
 import { foeModel } from './foes/pods';
 import { engaged } from './waves/waves';
@@ -272,4 +273,15 @@ export function buildingDownAt(
 	by?: PlayerId
 ): Run {
 	return buildingFell(fellOn(run, rules, building, box, by), rules, building);
+}
+
+/** A house starting to come down on the Invid in it, on it or right against it: they go with it. One in the air is clear. */
+export function invidCrushed(run: Run, rules: RunRules, box: FallenBox): Run {
+	for (const s of run.scouts ?? []) {
+		if (s.health.left <= 0 || s.flight?.phase === 'air') continue;
+		if (!beside(box, s.position, HOUSE_FALL.near)) continue;
+		const hit = { victim: { kind: 'scout', id: s.id }, damage: s.health.max } as const;
+		run = applyHit(run, hit, rules).run;
+	}
+	return run;
 }

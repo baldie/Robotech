@@ -233,13 +233,14 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	],
 	ruins: worlds(),
 	glass: worlds(),
-	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0] ?? s.bled?.[0]?.at),
+	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]),
 	storm: theirs(),
 	opening: worlds((o) => o.landed),
 	flowers: worlds((f) => f.torn),
 	brushed: theirs((at) => at),
 	rocks: worlds((at) => at),
 	tremors: worlds((t) => t[0]?.at),
+	invidHits: worlds((h) => h[0]?.at),
 	swings: worlds((s) => s[0]?.at)
 };
 

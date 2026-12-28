@@ -1,0 +1,18 @@
+import { choice } from '../experimentEntry';
+
+// `?bigger=waves|soldier` (earth/soldier pickBigger; net/cityRules): `sim`. Who comes in Earth's waves.
+export const order = 279;
+
+/** One switch for every Invid stronger than a Scout (#3424, #3425, #3426): each that is built adds its own "Meet one now". */
+export default choice({
+	param: 'bigger',
+	label: 'Bigger Invid',
+	about:
+		'On Earth, from wave 4 a Soldier walks behind the Scouts and points them at you. "Meet one now" puts one in the first wave, with a few Scouts to lead',
+	issue: 3424,
+	options: [
+		{ value: 'off', label: 'Off' },
+		{ value: 'waves', label: 'In their waves' },
+		{ value: 'soldier', label: 'Meet one now: Soldier' }
+	]
+});

@@ -1,6 +1,7 @@
-// The Royal Command Battloid for "Model preview" and the check sheet (#3427, ./modelPreviews).
+// The Royal Command Battloid for "Model preview" and the check sheet, in each of its
+// paints (#3427, #3429, ./modelPreviews).
 import type { PreviewLoad } from './modelPreviews';
-import { createRoyalModel, loadRoyal } from './royalModel';
+import { createRoyalModel, loadRoyal, type RoyalPaint } from './royalModel';
 import { ACTS, createRoyalRig, poseAt, strike, type RoyalAct } from './royalMoves';
 
 const POSES: readonly (readonly [string, RoyalAct, number, number?])[] = [
@@ -31,28 +32,28 @@ const POSES: readonly (readonly [string, RoyalAct, number, number?])[] = [
 	['Wrecked', 'wreck', 0.5, 4.5]
 ];
 
-const load: PreviewLoad = async (scene) => {
-	const file = await loadRoyal(scene);
-	return {
-		acts: ACTS,
-		poses: POSES,
-		// It walks 7 m toward you, flies 10, and falls its own length.
-		ahead: 28,
-		make() {
-			const model = createRoyalModel(scene, file);
-			const rig = createRoyalRig(model);
-			return {
-				root: model.root,
-				meshes: model.meshes,
-				pose(act, k) {
-					const pose = poseAt(act as RoyalAct, k);
-					strike(model, pose, rig);
-					return pose;
-				},
-				dispose: () => model.dispose()
-			};
-		},
-		dispose: () => file.dispose()
+export default (paint: RoyalPaint): PreviewLoad =>
+	async (scene) => {
+		const file = await loadRoyal(scene, paint);
+		return {
+			acts: ACTS,
+			poses: POSES,
+			// It walks 7 m toward you, flies 10, and falls its own length.
+			ahead: 28,
+			make() {
+				const model = createRoyalModel(scene, file);
+				const rig = createRoyalRig(model);
+				return {
+					root: model.root,
+					meshes: model.meshes,
+					pose(act, k) {
+						const pose = poseAt(act as RoyalAct, k);
+						strike(model, pose, rig);
+						return pose;
+					},
+					dispose: () => model.dispose()
+				};
+			},
+			dispose: () => file.dispose()
+		};
 	};
-};
-export default load;

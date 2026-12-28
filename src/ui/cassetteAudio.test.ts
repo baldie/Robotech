@@ -110,7 +110,9 @@ const stereo = { x: 0, y: 0, z: 5 };
 function setup({
 	ogg = true,
 	refuse = null as string | null,
-	verb = undefined as boolean | undefined
+	verb = undefined as boolean | undefined,
+	/** The song the game ships (CASSETTE_SONG), not a stand-in. */
+	shipped = false
 } = {}) {
 	const ctx = new FakeContext();
 	let bus: { ctx: AudioContext; out: AudioNode } | null = null;
@@ -126,7 +128,7 @@ function setup({
 				return el;
 			},
 			onGesture: (retry) => gestures.push(retry),
-			song: { ogg: 'song.ogg', aac: 'song.m4a' },
+			...(shipped ? {} : { song: { ogg: 'song.ogg', aac: 'song.m4a' } }),
 			...(verb === undefined ? {} : { verb })
 		}
 	);
@@ -142,6 +144,11 @@ describe("Minmei's cassette's song from the stereo (#569)", () => {
 		expect(elements[0]!.loop).toBe(false);
 		expect(elements[0]!.preload).toBe('auto');
 		expect(setup({ ogg: false }).elements[0]!.src).toBe('song.m4a');
+	});
+
+	it('ships minmei_song_1 (#3472): the .ogg where it plays, the .m4a elsewhere', () => {
+		expect(setup({ shipped: true }).elements[0]!.src).toMatch(/minmei_song_1\.ogg/);
+		expect(setup({ shipped: true, ogg: false }).elements[0]!.src).toMatch(/minmei_song_1\.m4a/);
 	});
 
 	it('never starts again once played to its end, till a new disc rewinds it (#1969)', async () => {
@@ -280,7 +287,7 @@ describe("Minmei's cassette's song from the stereo (#569)", () => {
 		err.mockRestore();
 	});
 
-	it('with no recording (#2161) fetches nothing and is silent: the stereo still plays in core', () => {
+	it('with an empty slot (#2161) fetches nothing and is silent: the stereo still plays in core', () => {
 		const made: unknown[] = [];
 		const audio = createCassetteAudio(
 			{ bus: () => null },

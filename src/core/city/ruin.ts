@@ -141,6 +141,11 @@ export const RUIN_STAGES = {
 	 * RUIN.wounded's 45%. Windows are flavour now; the stages are the steps.
 	 */
 	wounded: 0.15,
+	/**
+	 * What can wreck a building but never bring it down (#3418, `Ruins.wear`) stops
+	 * this share of its toughness over the last leg: a hair, so it is as badly hurt as it can be.
+	 */
+	short: 0.01,
 	/** Seconds between tremors, a seeded pick in each range: heavy, then (more often) the last leg. */
 	tremor: { heavy: [4.5, 7.5], lastLeg: [1.3, 2.4] } as const,
 	/**
@@ -691,6 +696,8 @@ export interface Pending {
 	readonly where: Vec3;
 	/** Whose it is (`Ruins.hit`). */
 	readonly by?: PlayerId | null;
+	/** It can wreck the building, and never bring it down (#3418, `Ruins.wear`). */
+	readonly spares?: true;
 }
 
 /** Where a building's hits landed, the first this many kept (#626). */
@@ -880,6 +887,31 @@ export class Ruins {
 		return sent.map((p) => p.building);
 	}
 
+	/**
+	 * `damage` at `now` to the one building within `reach` of `at` (#3418, the
+	 * Invid's). What does not `fell` stops just short of the last leg, however
+	 * long it goes on; what it took still counts towards the fall.
+	 */
+	wear(at: Vec3, damage: number, reach: number, now: number, fells: boolean, by?: null): void {
+		const id = this.near(at, reach)[0]?.id;
+		if (id === undefined || !(damage > 0) || this.bunker[id]) return;
+		if (this.of(id).rumbleAt !== undefined) return;
+		const hit: Pending = {
+			at: now,
+			building: id,
+			damage,
+			where: { x: at.x, y: at.y, z: at.z },
+			...(by === undefined ? {} : { by }),
+			...(fells ? {} : { spares: true })
+		};
+		this.state = { ...this.state, pending: [...this.state.pending, hit] };
+	}
+
+	/** The least `hp` what never fells it leaves building `id`: still over its last leg, and its windows. */
+	private wreckHp(id: number): number {
+		return this.max[id]! * (this.woundedShare + RUIN_STAGES.short);
+	}
+
 	/** Lands what is due by `now` and moves every building on through its stages. */
 	step(now: number): readonly RuinEvent[] {
 		this.events = [];
@@ -887,7 +919,7 @@ export class Ruins {
 		if (pending.some((p) => p.at <= now)) {
 			this.state = { ...this.state, pending: pending.filter((p) => p.at > now) };
 			for (const p of pending) {
-				if (p.at > now || !this.harm(p.building, p.damage, now, p.by)) continue;
+				if (p.at > now || !this.harm(p, now)) continue;
 				this.woundedBy(p.building, p.where);
 				const { hits } = this.of(p.building);
 				if (hits.length < HITS_KEPT) this.set(p.building, { hits: [...hits, p.where] });
@@ -922,12 +954,14 @@ export class Ruins {
 		return this.events;
 	}
 
-	/** Harms it: false if it was already coming down. */
-	private harm(id: number, damage: number, now: number, by?: PlayerId | null): boolean {
+	/** Harms it: false if it was already coming down, or this can hurt it no further. */
+	private harm({ building: id, damage, by, spares }: Pending, now: number): boolean {
 		const was = this.of(id);
 		if (was.rumbleAt !== undefined) return false;
 		const max = this.max[id]!;
-		const hp = Math.max(0, was.hp - damage);
+		const least = spares ? this.wreckHp(id) : 0;
+		if (spares && was.hp <= least) return false;
+		const hp = Math.max(least, was.hp - damage);
 		this.set(id, { hp });
 		if (was.hp > 0 && by !== undefined) this.blame(id, by);
 		// Its damage stages (#1632), each once and in order, however big the hit.

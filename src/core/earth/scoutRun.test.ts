@@ -203,7 +203,7 @@ describe('a crowd at a house (#3417)', () => {
 				return { ...s, alert: { ...s.alert, state: 'spotted' as const, at: middle } };
 			})
 		};
-		const before = JSON.stringify([run.ruins, run.broken]);
+		const before = JSON.stringify(run.broken);
 		let claws = 0;
 		for (let t = 0; t < 60 * 20; t++) {
 			// Kept sure of where they are, and swinging.
@@ -216,6 +216,10 @@ describe('a crowd at a house (#3417)', () => {
 			claws += run.scouts!.filter((s) => s.claw?.phase === 'swipe').length;
 		}
 		expect(claws).toBeGreaterThan(100);
-		expect(JSON.stringify([run.ruins, run.broken]), `house ${id}`).toBe(before);
+		// Wrecked, and it stops there (#3418): short of its last leg, what glass it had still in.
+		const { hp, level, lastLegAt, rumbleAt } = run.ruins!.buildings.hurt[id]!;
+		expect([level, lastLegAt, rumbleAt], `house ${id}`).toEqual([3, undefined, undefined]);
+		expect(hp).toBeCloseTo(12.8);
+		expect(JSON.stringify(run.broken)).toBe(before);
 	});
 });
