@@ -2411,3 +2411,46 @@ describe('the mouse’s two buttons on foot (#3376)', () => {
 		expect(input.sampleFoot(16).radar).toBe(false);
 	});
 });
+
+it('every device looks round in the Cyclone’s armour as it does on foot (#3395)', () => {
+	const point = (type: string, fields: object) => emit(canvas, type, { pointerId: 1, ...fields });
+	const stick = pad(0);
+	stick.axes = [0, 0, 0.8, -0.6];
+	const looks: Record<string, () => void> = {
+		mouse: () => {
+			Object.assign(page, { pointerLockElement: canvas });
+			point('pointermove', { pointerType: 'mouse', button: -1, movementX: 40, movementY: -25 });
+		},
+		arrows: () => emit(canvas, 'keydown', { code: 'ArrowRight' }),
+		pad: () => {
+			pads = [stick];
+			input.pollFrame();
+		},
+		touch: () => {
+			const finger = { pointerType: 'touch', clientX: 170, clientY: 80 };
+			point('pointerdown', finger);
+			point('pointermove', { ...finger, clientX: 190, clientY: 65 });
+		}
+	};
+	for (const [device, look] of Object.entries(looks)) {
+		const [foot, armour] = [false, true].map((on) => {
+			input.dispose();
+			pads = [];
+			Object.assign(page, { pointerLockElement: null });
+			input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+			input.setFoot(true);
+			input.setLeftFires(true);
+			// As main.ts says it each frame, in armour.
+			input.setChanges(on);
+			input.setArmed(on);
+			look();
+			const { turn, tilt } = input.sampleFoot(16);
+			return { turn, tilt };
+		});
+		expect(armour, device).toEqual(foot);
+		expect(armour!.turn, device).toBeGreaterThan(0);
+		// The arrows only turn: up and down run.
+		if (device !== 'arrows') expect(armour!.tilt, device).toBeGreaterThan(0);
+	}
+	Object.assign(page, { pointerLockElement: null });
+});
