@@ -38,10 +38,10 @@
 			"scans": 2
 		},
 		"city-layout": {
-			"at": "2026-12-27T06:21:29.078Z",
-			"sha": "120c856c29d5b9f4c14950ac521523753b40c2e6",
-			"result": "5 filed (#3314, #3315, #3316, #3317, #3318), 0 dropped by verifier, 0 by gate",
-			"scans": 2
+			"at": "2026-12-28T10:25:45.543Z",
+			"sha": "dbddb26e9f1ce7d084b70f6c8d88ff15e837145d",
+			"result": "7 filed (#3543, #3544, #3545, #3546, #3547, #3548, #3549), 0 dropped by verifier, 0 by gate",
+			"scans": 3
 		},
 		"hud": {
 			"at": "2026-12-27T10:13:54.684Z",
