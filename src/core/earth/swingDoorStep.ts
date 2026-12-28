@@ -8,6 +8,7 @@ import { hasLeaves, streetDoorsOf } from '../city/interior';
 import type { CityLayout } from '../city/layout';
 import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
+import { scoutUp, SOLDIER_SIZE } from './scout';
 import {
 	doorReach,
 	doorShut,
@@ -82,6 +83,24 @@ function bodiesOf(was: Run, run: Run, rules: RunRules): Body[] {
 	);
 }
 
+/** The Invid that go in at a door (#3424): the Soldiers, as wide as they are gone sideways. */
+const invidBodies = (run: Run): Body[] =>
+	(run.scouts ?? []).flatMap((s) => {
+		if (!s.kind || !scoutUp(s)) return [];
+		const { position: p, before } = s;
+		return [
+			{
+				x: p.x,
+				z: p.z,
+				wasX: before.position.x,
+				wasZ: before.position.z,
+				y: p.y,
+				tall: SOLDIER_SIZE.y,
+				radius: SOLDIER_SIZE.z / 2
+			}
+		];
+	});
+
 /** `step` with the doors moved on: pushed by whoever is at one, and those let go swinging shut. */
 function swung(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.swingDoors;
@@ -89,7 +108,7 @@ function swung(was: Run, step: RunStep, rules: RunRules): RunStep {
 	// While the run holds still (a card, a cut, the stamp), so do they.
 	if (!kit || run.clock === was.clock) return step;
 	const moving = new Map((run.swingDoors ?? []).map((d) => [d.at, d]));
-	const bodies = bodiesOf(was, run, rules);
+	const bodies = [...bodiesOf(was, run, rules), ...invidBodies(run)];
 	const next: SwingDoor[] = [];
 	const did: DoorSwing[] = [];
 	kit.at.forEach(({ building, door }, at) => {

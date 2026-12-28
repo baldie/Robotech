@@ -11,7 +11,7 @@ import type { Vec3 } from '../math';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { SOLDIER, soldierAt } from './soldier';
-import { HEARS } from './soldierStep';
+import { HEARS, noisesOf } from './soldierStep';
 import { invidCount, soldierCount } from './waveCounts';
 
 const OPEN = '&saddlegun=off';
@@ -182,6 +182,11 @@ describe('what a Soldier hears (#3424)', () => {
 		const far = play(mined(HEARS.blast + 10), 0.2);
 		expect(far.steps.some((s) => s.mines?.blew?.length)).toBe(true);
 		expect(far.run.scouts![0]!.alert.state).toBe('unaware');
+	});
+
+	it('the hand blaster, by where it was fired from', () => {
+		const step = { run: begin(rules), blaster: { shot: { from: at(3, 4) } } } as unknown as RunStep;
+		expect(noisesOf(step, [])).toEqual([{ at: at(3, 4), reach: HEARS.shot }]);
 	});
 });
 

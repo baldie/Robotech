@@ -824,7 +824,8 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
   orders to a Royal Command Battloid, and takes them from one (David, the same day).
 - **Invented:** the arm that points and the call with it, and that it feels no
   protoculture: robotech.com gives those sensors to "all Invid mecha", but a Soldier is
-  worn, not driven.
+  worn, not driven. And that it comes into houses after people, a shoulder first
+  through a doorway: it is the one here near enough a person's size.
 
 ### How armed Invid fire
 

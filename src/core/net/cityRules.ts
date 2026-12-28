@@ -28,7 +28,10 @@ import { SOLDIER_CODE } from '../earth/soldierStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { pickSkid, SKID } from '../drive/skid';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
-import { peekInsides, pickSearchEye } from '../earth/peek';
+import { houseIndoors, type Indoors } from '../earth/indoors';
+import { peekInsides, pickSearchEye, type PeekInsides } from '../earth/peek';
+import { boxOf, furnitureBoxes } from '../onfoot/furniture';
+import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
@@ -101,6 +104,7 @@ import {
 	gearRules,
 	missionRules,
 	pickBiome,
+	pickOffices,
 	wantsDoors,
 	wantsInterior,
 	wantsSong
@@ -487,12 +491,31 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 	);
 	const start = startScouts(world, sim.spawn.position);
 	// Peeking in with a searching eye (#3237, Experimental): off, each looks in as it always did.
-	const peek = pickSearchEye(search) ? { peek: peekInsides(sim.layout) } : {};
+	const insides = peekInsides(sim.layout);
+	const peek = pickSearchEye(search) ? { peek: insides } : {};
 	// Bleeding, and limping once badly hurt (#3236, Experimental): off, none do either.
 	const bleeds = pickInvidBleed(search) ? { bleeds: true as const } : {};
 	// Soldiers among them (#3424, Experimental): off, none come.
-	const soldiers = pickBigger(search) === 'off' ? {} : { soldiers: SOLDIER_CODE };
-	return { world: { ...world, ...peek, ...bleeds }, start, ...soldiers };
+	const some = pickBigger(search) !== 'off';
+	const soldiers = some ? { soldiers: SOLDIER_CODE } : {};
+	// ...and the houses' insides, as the pilot meets them, for those to go in by.
+	const indoors = some ? { indoors: soldierIndoors(sim, search, insides) } : {};
+	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers };
+}
+
+/** The insides of `sim`'s houses for a Soldier (#3424): the pilot's own walls, furniture and shop shelves (city/simFoot). */
+function soldierIndoors(sim: CitySim, search: string, insides: PeekInsides): Indoors {
+	const offices = pickOffices(search);
+	const shelves = pickShelves(search);
+	return houseIndoors(
+		sim.layout,
+		sim.world,
+		(id) => insides.inside(id),
+		(inside, k, wrecked) => [
+			...(offices ? furnitureBoxes(inside, k, wrecked) : []),
+			...(shelves ? shelvesOf(inside, k).flatMap((p) => boxOf(p, inside.floors[k]!) ?? []) : [])
+		]
+	);
 }
 
 /** The Invid's waves (#2906) with the city's tuning, whose record, score and end screens they use; none on a visit, or with none to come. */

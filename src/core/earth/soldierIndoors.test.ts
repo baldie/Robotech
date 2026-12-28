@@ -199,8 +199,13 @@ describe('a Soldier in a house (#3424)', () => {
 		for (const d of ways.doors)
 			expect(Math.min(...crowd.map((s) => apart(s.position, d.at)))).toBeLessThan(8);
 		expect(crowd.every((s) => s.speed < 0.5)).toBe(true);
-		const { over } = goOn(scout, town, 200, null, (s) => !!s.over).steps.at(-1)!;
-		expect(over).toBe(true);
+		const last = goOn(scout, town, 200, null, (s) => !!s.over).steps.at(-1)!;
+		expect(last.over).toBe(true);
+		// ...and others are sent there again the next time.
+		const others = [-4, 4].map((d, k) => scoutAt(town, { x: x + d, z: z + 14 }, 0, k + 1));
+		const again = { ...from, soldier: { ...last.scout.soldier!, restMs: 0 } };
+		const next = goOn(again, town, 6, null, (s) => !!s.order, { others });
+		expect(next.steps.at(-1)!.order?.posts ?? []).not.toHaveLength(0);
 	});
 
 	it('knows the rumble, and walks for the door', () => {

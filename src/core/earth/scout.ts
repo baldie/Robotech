@@ -379,9 +379,17 @@ export const scoutHeld = (s: Scout): Scout => ({
  */
 const FLOWN = { low: 1, legs: { wide: 2.15, thick: 1.05, y: 1.56, to: 3.4 } } as const;
 
+/** A Soldier's body `k` (0 to 1) of the way into a narrow place: its head down, a shoulder first (#3424). */
+const slimmed = (k: number) => {
+	const { x, y, z } = SOLDIER_SIZE;
+	return { x: x - 0.32 * k, y: y - 0.22 * k, z: z + 0.2 * k };
+};
+/** Whether it is in a house, or in at its door (#3424): there is a wall between it and those outside. */
+const indoors = (s: Scout) => !!s.soldier?.search && s.soldier.search.phase !== 'to';
+
 /** The one box round its body, where it is: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
-	const { x, y, z } = s.kind ? SOLDIER_SIZE : SCOUT.size;
+	const { x, y, z } = s.kind ? slimmed(s.soldier?.duck ?? 0) : SCOUT.size;
 	const k = s.flight?.legs ?? 0;
 	const low = FLOWN.low * k;
 	const c = { x: s.position.x, y: s.position.y + (low + y) / 2, z: s.position.z };
@@ -734,7 +742,7 @@ export function stepScout(
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
 	const dt = dtMs / 1000;
 	/** What it was told (#3424): to stand and look, to go round by somewhere first, to leave a cell alone. */
-	const { look: halts, via, leave } = was.told ?? {};
+	const { look: halts, via, leave, post } = was.told ?? {};
 	if (leave?.length)
 		pulses = pulses.filter((p) => !p.loose || !leave.some((at) => apart(at, p.at) < LEFT_ALONE));
 	const sky = skyOf(w.layout, w.world, fallen);
@@ -813,6 +821,8 @@ export function stepScout(
 		if (detour) return { at: detour, look: null };
 		if (alert.state === 'spotted' && alert.at)
 			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
+		// Told to watch a door (#3424), it does, but for what it sees or feels itself.
+		if (post && !engine) return { at: post, look: post.look };
 		if (alert.state === 'heard') {
 			const place = m.place === null ? null : w.places.hiding[m.place]!;
 			const at = place ?? searchGoal(m.search) ?? alert.at;
@@ -824,7 +834,7 @@ export function stepScout(
 	let goal = goalOf(mind);
 	/** The plant of its own it is on its rounds to, or at (#3228). */
 	const plantOf = (m: ScoutMind) =>
-		alert.state === 'unaware' && !glimpsed ? w.places.rounds[m.next]?.plant : undefined;
+		alert.state === 'unaware' && !glimpsed && !post ? w.places.rounds[m.next]?.plant : undefined;
 	const plant = plantOf(mind);
 	const { tend } = SCOUT;
 	/** Whether it is up on what `p` is up on, or down where `p` is (#3301). */
@@ -893,7 +903,7 @@ export function stepScout(
 			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here);
 			mind = { ...unfelt(unsearched(mind)), fled: null, next, dwellMs: 0, thinkMs: 0 };
 		}
-	} else if (arrived && mind.dwellMs >= dwells) {
+	} else if (arrived && !post && mind.dwellMs >= dwells) {
 		const been = mind.been.map((t, k) => (k === mind.next ? mind.ms : t));
 		mind = {
 			...mind,
@@ -919,7 +929,7 @@ export function stepScout(
 				? search + (chase - search) * closeness(eye, engine)
 				: hurries
 					? SCOUT.sand
-					: alert.state === 'heard'
+					: alert.state === 'heard' || post
 						? search
 						: rounds;
 	// Badly hurt, it limps (#3236).
@@ -1201,7 +1211,7 @@ export function scoutsApart(
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
-			if (!scoutUp(b) || d >= least) continue;
+			if (!scoutUp(b) || d >= least || indoors(a) || indoors(b)) continue;
 			// One clear over the other (#3301).
 			if (Math.abs(a.position.y - b.position.y) >= SCOUT.size.y) continue;
 			any = true;

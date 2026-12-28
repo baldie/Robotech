@@ -18,6 +18,11 @@
  *   from well behind its crowd; going to look where it lost it; going after its own
  *   when it sees them run at something; and its rounds of the streets, near them.
  *
+ * It is the only Invid that comes indoors (./indoors). A quarry it lost in a house, or
+ * at the door of one, it goes in after, its Scouts sent to watch the doors: to where it
+ * last had it, then a look round from room to room, and out again. In there it is alone,
+ * it sees no more than its eyes do, and nothing behind it.
+ *
  * Both of its attacks are seen coming, and each goes where its quarry was, not where
  * it is: out of sight before the arm drops, or a step aside before the laser fires.
  *
@@ -25,16 +30,24 @@
  * does it too; its own state is on its record (`Scout.soldier`). Its quarry is
  * handed to `stepSoldier`. Engine-free, on the fixed tick, nothing random.
  *
- * Outdoors only so far. Taste call (taste:pacing): every number is a guess, not yet
+ * Taste call (taste:pacing): every number is a guess, not yet
  * seen by David.
  */
 import type { CityLayout } from '../city/layout';
-import { ALERT, clearLine, stepAlert, type AlertTuning, type Noise } from '../guide/alert';
+import {
+	ALERT,
+	clearLine,
+	createAlert,
+	stepAlert,
+	type AlertTuning,
+	type Noise
+} from '../guide/alert';
 import { INVID_SOLDIER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
 import { isGone, type World } from '../world/world';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
+import { seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
 import { heeds, ORDERS, RANK, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import { onGround, openGround, type OpenGround, type Spot } from './openGround';
@@ -42,7 +55,9 @@ import {
 	bleeding,
 	scoutAt,
 	scoutUp,
+	sidesOf,
 	SOLDIER_SIZE,
+	type Place,
 	type Scout,
 	type ScoutMind,
 	type ScoutQuarry,
@@ -89,7 +104,16 @@ export const SOLDIER = {
 	 * `aimMs`, following them for all but the last `lockMs` of it, and then it fires
 	 * `range` (m), and rests.
 	 */
-	laser: { reach: 16, aimMs: 900, lockMs: 250, restMs: 1800, range: 45, from: 1.4, at: 1.1 }
+	laser: { reach: 16, aimMs: 900, lockMs: 250, restMs: 1800, range: 45, from: 1.4, at: 1.1 },
+	/**
+	 * In a house: it notices what is behind it only this near (m), and looks round
+	 * from a spot this far either way (radians) for this long (ms). Through a narrow
+	 * place it goes with its head down and a shoulder first, which takes this long to
+	 * get into (ms), at this share of its walk; it starts this far short of one (m).
+	 */
+	indoors: { near: 1.2, wide: 1.25, lookMs: 2600, duckMs: 450, slow: 0.6, ahead: 0.5 },
+	/** Its Scouts watch a house's door from this far off (m). */
+	post: 4
 } as const;
 
 /** Its senses in guide/alert's words. */
@@ -146,10 +170,19 @@ export interface SoldierMind {
 	readonly said: Vec3 | null;
 	readonly laser: Lasing | null;
 	/** How far it has its head down and a shoulder turned, 0 to 1. */
-	readonly duck?: number;
-	readonly search?: HouseSearch | null;
+	readonly duck: number;
+	readonly search: HouseSearch | null;
+	/** The house whose doors it last had watched. */
+	readonly posted?: number;
 }
-const FRESH: SoldierMind = { point: null, restMs: 0, said: null, laser: null };
+const FRESH: SoldierMind = {
+	point: null,
+	restMs: 0,
+	said: null,
+	laser: null,
+	duck: 0,
+	search: null
+};
 
 /** What it has to go on besides its quarry in its eyes. */
 export interface SoldierSenses {
@@ -184,10 +217,16 @@ const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: M
 const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, most);
 const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
 
-const grounds = new WeakMap<World, { readonly key: string; readonly ground: OpenGround }>();
+interface KeptGround {
+	readonly down: string;
+	/** What had left the world as it was made (`World.gone`, one set that each run fills afresh). */
+	readonly gone: ReadonlySet<unknown>;
+	readonly ground: OpenGround;
+}
+const grounds = new WeakMap<World, KeptGround>();
 /**
  * The open ground as somebody its size has it: between cars, not over them. Made
- * again only when a house comes down; a crate that has gone it still walks round.
+ * again when a house comes down, or what has left the street is not what had.
  */
 export function soldierGround(
 	layout: CityLayout,
@@ -197,10 +236,12 @@ export function soldierGround(
 	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
 	const key = down.join();
 	const kept = grounds.get(world);
-	if (kept?.key === key) return kept.ground;
+	const gone = world.gone ?? new Set();
+	const same = kept?.gone.size === gone.size && [...gone].every((p) => kept.gone.has(p));
+	if (kept && same && kept.down === key) return kept.ground;
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
 	const ground = openGround(layout, boxes, down, SOLDIER.ground);
-	grounds.set(world, { key, ground });
+	grounds.set(world, { down: key, gone: new Set(gone), ground });
 	return ground;
 }
 
@@ -270,13 +311,64 @@ export const callerOf = (s: Scout): Caller => ({
 	position: s.position
 });
 
+/** Whether it sees `q` from in a house: in front of it, or right by it, with nothing between. */
+function seesIn(ways: HouseWays, w: ScoutWorld, eye: Vec3, yaw: number, q: ScoutQuarry): boolean {
+	const to = over(q.position, q.afoot ? 1.4 : 0.8);
+	const far = Math.hypot(to.x - eye.x, to.y - eye.y, to.z - eye.z);
+	if (far > (q.afoot ? EYES.sight.foot : EYES.sight.machine)) return false;
+	const off = Math.abs(wrap(toward(eye, to) - yaw));
+	if (far > SOLDIER.indoors.near && off > (EYES.cone * Math.PI) / 180) return false;
+	return seesFrom(ways, w.sight, eye, to);
+}
+
+/** Where a house is watched from while it is in there: out from each door, then each side that has none. */
+function postsOf(w: ScoutWorld, { house, doors }: HouseWays): readonly Place[] {
+	const at = doors.map(({ gate, out, at: look }): Place => {
+		const by = SOLDIER.post;
+		return { x: gate.x + out.x * by, z: gate.z + out.z * by, look, building: house };
+	});
+	const sides = sidesOf(w.layout.buildings[house]!.lot, SOLDIER.post);
+	return [...at, ...sides.filter((p) => at.every((d) => apart(p, d) > 2 * SOLDIER.post))];
+}
+
+/** The lookout it has not looked round from that is the shortest walk off, on this floor if there is one. */
+function nextLookout(
+	ways: HouseWays,
+	here: Vec3,
+	looked: readonly number[]
+): { readonly next: number; readonly way: Vec3[] } | null {
+	const off = (l: Lookout) => apart(l, here) + 20 * Math.abs(l.y - here.y);
+	const [best] = ways.lookouts
+		.flatMap((l, k) => (looked.includes(k) ? [] : [{ l, k }]))
+		.sort((a, b) => off(a.l) - off(b.l))
+		.slice(0, 3)
+		.flatMap(({ l, k }) => {
+			const way = ways.way(here, l);
+			return way ? [{ next: k, way }] : [];
+		})
+		.sort((a, b) => wayLong(here, a.way) - wayLong(here, b.way));
+	return best ?? null;
+}
+
+/** The way out from `here`, by the door that is the shortest walk to `to`. */
+function wayOut(ways: HouseWays, here: Vec3, inHouse: boolean, to: Spot, y: (p: Spot) => number) {
+	const outs = ways.doors.flatMap((d, door) => {
+		const gate = { ...d.gate, y: y(d.gate) };
+		const there = inHouse ? ways.way(here, d.inside) : [];
+		if (!there) return [];
+		const way = inHouse ? [...there, d.at, gate] : [gate];
+		return [{ door, way, long: wayLong(here, way) + apart(d.gate, to) }];
+	});
+	return outs.length ? outs.reduce((a, b) => (b.long < a.long ? b : a)) : null;
+}
+
 /** One fixed step of `was` in `w`, after `quarry` (null: nobody it could see). */
 export function stepSoldier(
 	was: Scout,
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	{ noise, others = [], lures = [], fallen, rumbles = [] }: SoldierSenses = {}
+	{ noise, others = [], lures = [], fallen, wrecked, rumbles = [] }: SoldierSenses = {}
 ): SoldierStep {
 	const { position: here, soldier: own = FRESH } = was;
 	const before = { position: here, heading: was.heading };
@@ -289,8 +381,16 @@ export function stepSoldier(
 	const dt = dtMs / 1000;
 	const ground = soldierGround(w.layout, w.world, fallen);
 
+	// The house it goes over, and whether it is in it, or at its door.
+	const rooms = w.indoors;
+	const waysIn = (id: number) => rooms!.house(id, !!wrecked?.(id), ground);
+	let search = own.search && rooms && !fallen?.(own.search.house) ? own.search : null;
+	const ways = search && waysIn(search.house);
+	const within = !!search && search.phase !== 'to';
+	const inHouse = within && rooms!.at(here) === search!.house;
+
 	// What it sees and hears, itself.
-	const eye = over(here, t.eye);
+	const eye = over(here, t.eye - 0.3 * own.duck);
 	const looked = stepAlert(
 		was.alert,
 		w.sight,
@@ -298,9 +398,13 @@ export function stepSoldier(
 		upright(was.heading),
 		{ ...(quarry ?? NOBODY), ...(noise?.length ? { noise } : {}) },
 		dtMs,
-		EYES
+		EYES,
+		null,
+		inHouse
+			? () => (quarry && seesIn(ways!, w, eye, was.heading, quarry) ? 'open' : null)
+			: undefined
 	);
-	const { alert } = looked;
+	let { alert } = looked;
 	const sees = alert.state === 'spotted' && alert.sees;
 	const known = alert.state === 'unaware' ? null : alert.at;
 	const off = known ? apart(known, here) : Infinity;
@@ -309,15 +413,57 @@ export function stepSoldier(
 
 	// A house is coming down on it: that before anything (#3418).
 	const falls = shakenBy(rumbles, here, sees);
-	const flees = falls ? clearOfFall(falls, here, ground.free) : null;
+	const flees = falls && !within ? clearOfFall(falls, here, ground.free) : null;
+	/** In it, or at its door, it makes for the way out. */
+	const leaves = !!falls && within;
+	const scared = !!flees || leaves;
 
 	// From higher up: called, it stands and looks; sent, it goes, with nothing of its own to say but what it sees.
-	const { told } = was;
+	let { told } = was;
 	// Something is there, and it has not made out what: it stops and looks.
-	const halts = flees
+	const halts = scared
 		? undefined
 		: (told?.look ?? (alert.sees && !sees && quarry ? quarry.position : undefined));
 	const sent = told?.phase === 'go' ? told : null;
+
+	// Its quarry in a house, as far as it knows, or gone in at the door of one: it goes in after it.
+	const lead = known ?? sent?.at ?? null;
+	const found = lead && rooms ? (sees ? rooms.at(lead) : rooms.near(lead)) : undefined;
+	const taken = (id: number) => others.some((s) => s.soldier?.search?.house === id);
+	const house =
+		found === undefined || fallen?.(found) || taken(found) || !waysIn(found).doors.length
+			? undefined
+			: found;
+	if (search && lead && (apart(lead, search.at) > 1 || Math.abs(lead.y - search.at.y) > 1)) {
+		const fresh = { at: lead, fresh: true, looked: [], next: null, dwellMs: 0 };
+		const bound = search.bound === 'door' ? search.bound : null;
+		if (house === search.house)
+			search = { ...search, ...fresh, bound, phase: within ? 'in' : 'to' };
+		else search = within ? { ...search, ...fresh, fresh: false, bound: null, phase: 'out' } : null;
+	} else if (!search && house !== undefined && lead && !scared) {
+		const { doors } = waysIn(house);
+		const off = doors.map((d) =>
+			wayLong(
+				here,
+				ground.way(here, d.gate).map((p) => ({ ...p, y: 0 }))
+			)
+		);
+		search = {
+			house,
+			phase: 'to',
+			door: off.indexOf(Math.min(...off)),
+			at: lead,
+			fresh: true,
+			looked: [],
+			next: null,
+			way: [],
+			bound: null,
+			dwellMs: 0,
+			wrecked: !!wrecked?.(house)
+		};
+	}
+	if (search && flees) search = null;
+	if (search && leaves && search.phase !== 'out') search = { ...search, phase: 'out', bound: null };
 
 	// Its arm.
 	const restMs = Math.max(0, own.restMs - dtMs);
@@ -331,10 +477,13 @@ export function stepSoldier(
 	let rests = restMs;
 	let calls = false;
 	let order: Order | null = null;
+	let { posted } = own;
 	if (point?.phase === 'raise' && point.ms >= t.point.raiseMs) {
 		const { at } = point;
 		const leave = lures.filter((l) => clearLine(w.sight, eye, over(l, 0.4)));
-		order = { by: was.id, rank: RANK.soldier, at, leave };
+		const posts = house === undefined ? undefined : postsOf(w, waysIn(house));
+		if (house !== undefined) posted = house;
+		order = { by: was.id, rank: RANK.soldier, at, leave, ...(posts ? { posts } : {}) };
 		point = { phase: 'drop', ms: 0, at };
 		said = at;
 		rests = t.point.restMs;
@@ -354,23 +503,44 @@ export function stepSoldier(
 			laser = { phase: 'rest', ms: 0, at: laser.at };
 		}
 	} else if (laser && laser.ms >= t.laser.restMs) laser = null;
-	if (flees) point = laser = null;
-	const close = !flees && sees && !!quarry && off < t.laser.reach;
+	if (scared) point = laser = null;
+	// Halfway through a doorway is no place to stop, but with somebody right in the way.
+	const tight = within && ways!.tight(here);
+	const squeezes = tight && !!search?.way.length && !(sees && off < 1.6);
+	/** From in a house, what it sees over it may not hit over: then it comes nearer. */
+	const shoots = () =>
+		!inHouse ||
+		seesFrom(ways!, w.sight, over(here, t.laser.from), over(quarry!.position, t.laser.at));
+	const close = !scared && !squeezes && sees && !!quarry && off < t.laser.reach && shoots();
 	if (!laser && !point && !halts && close && faces(known!))
 		laser = { phase: 'aim', ms: 0, at: over(quarry!.position, t.laser.at) };
 
 	// Something to say, and somebody to say it to.
-	if (!flees && !point && !rests && known && !halts && laser?.phase !== 'aim' && (sees || !sent)) {
+	if (
+		!scared &&
+		!within &&
+		!point &&
+		!rests &&
+		known &&
+		!halts &&
+		laser?.phase !== 'aim' &&
+		(sees || !sent)
+	) {
 		const me = callerOf(was);
 		const hear = others.filter((s) => heeds(s, me));
 		const idle = (s: Scout) =>
-			s.alert.state === 'unaware' || lures.some((l) => apart(l, s.position) < ORDERS.leave);
-		if (hear.length && (!said || apart(said, known) > t.point.anew || hear.some(idle))) {
+			(s.alert.state === 'unaware' && !s.told?.post) ||
+			lures.some((l) => apart(l, s.position) < ORDERS.leave);
+		const watched = house === undefined || posted === house;
+		if (
+			hear.length &&
+			(!watched || !said || apart(said, known) > t.point.anew || hear.some(idle))
+		) {
 			point = { phase: 'raise', ms: 0, at: known };
 			calls = true;
 		}
 	}
-	const busy = !!halts || !!point || laser?.phase === 'aim';
+	const busy = !squeezes && (!!halts || !!point || laser?.phase === 'aim');
 
 	// Where it goes, and what it looks at there.
 	let mind: ScoutMind = {
@@ -380,7 +550,7 @@ export function stepSoldier(
 	};
 	/** One of its own it can see that is after somebody: worth walking after, whoever it is. */
 	const chaser =
-		known || busy || sent
+		known || busy || sent || search
 			? undefined
 			: others.find(
 					(s) =>
@@ -395,7 +565,17 @@ export function stepSoldier(
 		goal = flees;
 		look = null;
 	} else if (busy) mind = { ...mind, dwellMs: 0 };
-	else if (sent && !sees) goal = off > t.there ? sent.at : null;
+	else if (within) mind = { ...mind, dwellMs: 0 };
+	else if (search) {
+		goal = waysIn(search.house).doors[search.door]!.gate;
+		look = null;
+		if (apart(goal, here) < t.there) {
+			const { gate, at, inside } = waysIn(search.house).doors[search.door]!;
+			const way = [{ ...gate, y: ground.height(gate.x, gate.z) }, at, inside];
+			search = { ...search, phase: 'in', way, bound: 'door' };
+			goal = null;
+		}
+	} else if (sent && !sees) goal = off > t.there ? sent.at : null;
 	else if (sees) goal = off > (was.speed > 0.1 ? t.stand.near : t.stand.far) ? known : null;
 	else if (known) goal = off > t.look || !clearLine(w.sight, eye, over(known, 1.2)) ? known : null;
 	else if (chaser) {
@@ -419,6 +599,124 @@ export function stepSoldier(
 	let { way } = mind;
 	while (way.length > 1 && apart(way[0]!, here) < 0.3) way = way.slice(1);
 	if (way !== mind.way) mind = { ...mind, way };
+
+	/** Its head goes down and a shoulder round, or back. */
+	const ducks = (to: 0 | 1) => clamp(own.duck + (to ? dtMs : -dtMs) / t.indoors.duckMs, 0, 1);
+	const ended = () => !!own.search && !search;
+	const done = (now: Scout): SoldierStep => {
+		const { walked, position } = now;
+		const steps = Math.floor(walked / t.stride) > Math.floor(was.walked / t.stride);
+		return {
+			...bleeding(was, now, w, dtMs),
+			...(steps ? { step: position } : {}),
+			...(looked.raised ? { raised: looked.raised } : {}),
+			...(calls ? { calls: true as const } : {}),
+			...(order ? { order } : {}),
+			...(beam ? { beam } : {}),
+			...(ended() ? { over: true as const } : {})
+		};
+	};
+	const minds = (duck: number): SoldierMind => ({
+		point,
+		restMs: rests,
+		said,
+		laser,
+		duck,
+		search,
+		// Its Scouts let go, the same house is to be watched again another time.
+		...(posted === undefined || ended() ? {} : { posted })
+	});
+
+	if (within && search && ways) {
+		const thrown = !!wrecked?.(search.house);
+		if (thrown !== search.wrecked)
+			search = { ...search, wrecked: thrown, ...(search.bound === 'door' ? {} : { bound: null }) };
+		const height = (p: Spot) => ground.height(p.x, p.z);
+		const stands = busy || (sees && !squeezes && (close || off < 1.6));
+		if (sees && !stands && search.phase === 'in' && search.bound === 'look')
+			search = { ...search, fresh: true, bound: null };
+		// Got to where it was going: it has seen that; it looks round; or it is out.
+		if (!search.way.length && !stands) {
+			if (search.bound === 'door') search = { ...search, bound: null };
+			else if (search.bound === 'quarry') search = { ...search, fresh: false, bound: null };
+			else if (search.bound === 'look') {
+				const dwellMs = search.dwellMs + dtMs;
+				search =
+					dwellMs < t.indoors.lookMs
+						? { ...search, dwellMs }
+						: { ...search, dwellMs: 0, bound: null, looked: [...search.looked, search.next!] };
+			}
+		}
+		if (search.phase === 'in' && !search.bound && !stands) {
+			const to = search.fresh ? ways.way(here, search.at) : null;
+			const next = to ? null : nextLookout(ways, here, search.looked);
+			if (to) search = { ...search, way: to, bound: 'quarry' };
+			else if (next) search = { ...search, ...next, fresh: false, bound: 'look' };
+			else {
+				// It has looked everywhere: whoever it was is not here.
+				search = { ...search, phase: 'out' };
+				alert = createAlert();
+				if (sent && rooms!.near(sent.at) === search.house) told = undefined;
+			}
+		}
+		if (search.phase === 'out' && !search.bound) {
+			const out = wayOut(ways, here, inHouse, lead ?? here, height);
+			if (out) search = { ...search, door: out.door, way: out.way, bound: 'out' };
+		}
+		let path = search.way;
+		while (path.length && apart(path[0]!, here) < 0.02) path = path.slice(1);
+		const [to] = path;
+		const goes = !!to && !stands;
+		const far = to ? apart(to, here) : 0;
+		const lookout = search.bound === 'look' && !path.length ? ways.lookouts[search.next!] : null;
+		const facing = goes
+			? toward(here, to)
+			: look && apart(look, here) > 0.3 && (busy || sees)
+				? toward(here, look)
+				: lookout
+					? lookout.yaw +
+						t.indoors.wide * Math.sin((search.dwellMs / t.indoors.lookMs) * 2 * Math.PI)
+					: was.heading;
+		const heading = wrap(
+			was.heading + clamp(wrap(facing - was.heading), -t.turn * dt, t.turn * dt)
+		);
+		const by = goes ? Math.min(1, t.indoors.ahead / Math.max(far, 1e-6)) : 0;
+		const on = to
+			? { x: here.x + (to.x - here.x) * by, y: here.y, z: here.z + (to.z - here.z) * by }
+			: here;
+		const narrow = tight || ways.tight(on);
+		const duck = ducks(narrow ? 1 : 0);
+		const pace = narrow ? t.walk * t.indoors.slow * (duck > 0.95 ? 1 : 0.4) : t.walk;
+		const wish = goes
+			? Math.min(pace, Math.sqrt(2 * t.brake * wayLong(here, path))) *
+				Math.max(0, Math.cos(wrap(facing - heading)))
+			: 0;
+		const speed = eased(was.speed, wish, (wish > was.speed ? t.accel : t.brake) * dt);
+		const gone = goes ? Math.min(1, (speed * dt) / Math.max(far, 1e-6)) : 0;
+		const position = to
+			? {
+					x: here.x + (to.x - here.x) * gone,
+					y: here.y + (to.y - here.y) * gone,
+					z: here.z + (to.z - here.z) * gone
+				}
+			: here;
+		search = { ...search, way: path };
+		// Out at the gate: the street again.
+		if (search.phase === 'out' && search.bound === 'out' && !path.length) search = null;
+		const next: { -readonly [K in keyof Scout]: Scout[K] } = { ...was };
+		if (!told) delete next.told;
+		return done({
+			...next,
+			position,
+			heading,
+			before,
+			speed: goes ? speed : 0,
+			walked: was.walked + apart(position, here),
+			alert,
+			mind,
+			soldier: minds(duck)
+		});
+	}
 
 	// Its body.
 	const to = way[0];
@@ -448,8 +746,7 @@ export function stepSoldier(
 	const y = eased(here.y, ground.height(spot.x, spot.z), t.climb * dt);
 	const position = { x: spot.x, y, z: spot.z };
 	const walked = was.walked + apart(position, here);
-	const steps = Math.floor(walked / t.stride) > Math.floor(was.walked / t.stride);
-	const now: Scout = {
+	return done({
 		...was,
 		position,
 		heading,
@@ -458,14 +755,6 @@ export function stepSoldier(
 		walked,
 		alert,
 		mind,
-		soldier: { point, restMs: rests, said, laser }
-	};
-	return {
-		...bleeding(was, now, w, dtMs),
-		...(steps ? { step: position } : {}),
-		...(looked.raised ? { raised: looked.raised } : {}),
-		...(calls ? { calls: true as const } : {}),
-		...(order ? { order } : {}),
-		...(beam ? { beam } : {})
-	};
+		soldier: minds(ducks(0))
+	});
 }

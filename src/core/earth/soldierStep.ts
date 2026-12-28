@@ -9,7 +9,8 @@
 import type { Rumble } from './houseHarm';
 import { FEEL, type Pulse } from './feel';
 import { STEP_MS } from '../loop';
-import type { Noise } from '../guide/alert';
+import { heard, type Noise } from '../guide/alert';
+import { INVID_SOLDIER } from '../guide/skill';
 import type { Box } from '../collision/proxy';
 import {
 	applyHit,
@@ -19,8 +20,8 @@ import {
 	type RunStep,
 	type SoldierBeam
 } from '../run';
-import { call, cutStrings, give, toldOn } from './invidOrders';
-import type { Scout, ScoutQuarry, ScoutWorld } from './scout';
+import { call, cutStrings, dismiss, give, toldOn } from './invidOrders';
+import { scoutUp, type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import { callerOf, SOLDIER, stepSoldier, type SoldierStep } from './soldier';
 
 /** How far off it hears what the player does (m): far less than a Zentraedi, who has a city of noise to hear it over. Guesses. */
@@ -34,17 +35,35 @@ export const HEARS = {
 	blast: 150
 } as const;
 
-/** What a step made that a Soldier could hear, an engine (one of `pulses`) among it. */
+/** What a step made that a Soldier could hear before it moved, an engine (one of `pulses`) among it. A mine goes off after: `blown`. */
 export function noisesOf(step: RunStep, pulses: readonly Pulse[]): Noise[] {
-	const { blaster, armour, mines } = step;
+	const { blaster, armour } = step;
 	const out: Noise[] = [];
 	const engine = pulses.find((p) => p.runs && !p.loose && !p.rooted);
 	if (engine) out.push({ at: engine.at, reach: (HEARS.engine * engine.reach) / FEEL.engine });
 	if (blaster?.shot) out.push({ at: blaster.shot.from, reach: HEARS.shot });
 	if (armour?.shot) out.push({ at: armour.shot.from, reach: HEARS.guns });
 	for (const { at } of armour?.bursts ?? []) out.push({ at, reach: HEARS.blast, fire: true });
-	for (const at of mines?.blew ?? []) out.push({ at, reach: HEARS.blast, fire: true });
 	return out;
+}
+
+/**
+ * `step` once its mines have gone off (./mineStep), which is after everybody has
+ * moved: a Soldier in earshot that has nobody in its eyes knows where, and goes to look.
+ */
+export function blown(step: RunStep): RunStep {
+	const { scouts } = step.run;
+	const blew = step.mines?.blew;
+	if (!blew?.length || !scouts) return step;
+	const noise = blew.map((at): Noise => ({ at, reach: HEARS.blast, fire: true }));
+	const now = scouts.map((s) => {
+		if (!s.kind || !scoutUp(s) || s.alert.state === 'spotted' || s.alert.shot) return s;
+		const ear = { ...s.position, y: s.position.y + SOLDIER.eye };
+		const at = heard(ear, noise, INVID_SOLDIER.ear)?.at;
+		if (!at) return s;
+		return { ...s, alert: { ...s.alert, state: 'heard' as const, at, ms: 0, unseenMs: 0 } };
+	});
+	return { ...step, run: { ...step.run, scouts: now } };
 }
 
 /** One Soldier a step on, among `others`. */
@@ -62,6 +81,7 @@ export const stepOne = (
 		noise: noisesOf(step, pulses),
 		others,
 		rumbles,
+		wrecked: (id) => !!step.run.ruins?.buildings.hurt[id]?.wound,
 		lures: pulses.flatMap((p) => (p.loose ? [p.at] : [])),
 		...(fallen ? { fallen } : {})
 	});
@@ -72,9 +92,10 @@ export const heeding = (invid: readonly Scout[]): readonly Scout[] =>
 
 /** What the Soldiers did in `went`, passed on to `now`: one down, one calling, an arm come down. */
 export function relay(now: readonly Scout[], went: readonly SoldierStep[]): readonly Scout[] {
-	for (const { scout, down, calls, order } of went) {
+	for (const { scout, down, calls, order, over } of went) {
 		if (!scout.kind) continue;
 		if (down) now = cutStrings(now, scout.id);
+		if (over) now = dismiss(now, scout.id);
 		if (calls) now = call(now, callerOf(scout));
 		if (order) now = give(now, callerOf(scout), order);
 	}
@@ -129,4 +150,4 @@ export function firing(
 }
 
 /** What `RunRules.scouts.soldiers` brings with it, where there are any. */
-export const SOLDIER_CODE = { heeding, stepOne, relay, firing } as const;
+export const SOLDIER_CODE = { heeding, stepOne, relay, firing, blown } as const;

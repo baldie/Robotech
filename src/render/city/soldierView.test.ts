@@ -49,7 +49,9 @@ describe('the Soldier’s body in the game (#3424)', () => {
 		['points', (k: number) => ({ up: 1 - k, down: k })],
 		['brings its arm back', (k: number) => ({ down: 1 - k })],
 		['raises its laser', (k: number) => ({ aim: k, struck: 1 - k })],
-		['fires', (k: number) => ({ aim: 1, kick: 1 - k, lit: 1 })]
+		['fires', (k: number) => ({ aim: 1, kick: 1 - k, lit: 1 })],
+		['turns a shoulder to a doorway', (k: number) => ({ duck: k, walk: 1, steps: 1.3 + k })],
+		['goes through one', (k: number) => ({ duck: 1, walk: 1, steps: 2 * k })]
 	] as const)('%s with no piece through another, or its feet off their marks', (_, at) => {
 		for (let n = 0; n <= 12; n++) expect(wrong(at(n / 12)), `${n}/12`).toEqual([]);
 	});

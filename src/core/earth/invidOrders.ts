@@ -14,6 +14,8 @@
  *   while it has one from higher up it hears nobody lower. So a Royal Command
  *   Battloid (#3432) needs only to `give` one: a Soldier takes it, and no
  *   Soldier's own can undo it.
+ * - **A house** (`Order.posts`) is watched while a Soldier goes in: one at each door
+ *   first, till it has done (`dismiss`).
  * - **With whoever gave it down** (`cutStrings`) it is over: they stop, look
  *   about, and have only their own eyes again.
  *
@@ -31,6 +33,8 @@ export const ORDERS = {
 	reach: 80,
 	/** An order wears off after this long (ms). */
 	lastsMs: 30_000,
+	/** One that watches a door does for this long (ms), if nobody calls it off. */
+	watchMs: 180_000,
 	/** One that has been called waits no longer than this for the order (ms). */
 	callMs: 3000,
 	/** With whoever gave it down, it stands and looks about this long (ms). */
@@ -136,7 +140,7 @@ function cleared(mind: ScoutMind): ScoutMind {
 
 /** `invid` as `from` gives `order`: those that heed it go, half of them round each side of the place. */
 export function give(invid: readonly Scout[], from: Caller, order: Order): readonly Scout[] {
-	const { by, rank, at, leave } = order;
+	const { by, rank, at, leave, posts } = order;
 	const hear = invid.filter((s) => heeds(s, from));
 	const far = apart(from.position, at);
 	const [ux, uz] =
@@ -152,9 +156,19 @@ export function give(invid: readonly Scout[], from: Caller, order: Order): reado
 		const by = k < goers.length / 2 ? ORDERS.flank : -ORDERS.flank;
 		return { x: at.x - uz * by, z: at.z + ux * by };
 	};
+	// Each post in turn to whoever is nearest it, and round again.
+	const posted = new Map<Scout, Place>();
+	for (let k = 0; posts?.length && posted.size < goers.length; k++) {
+		const p = posts[k % posts.length]!;
+		const [near] = goers
+			.filter((s) => !posted.has(s))
+			.sort((a, b) => apart(a.position, p) - apart(b.position, p));
+		posted.set(near!, p);
+	}
 	return invid.map((s) => {
 		if (!hear.includes(s)) return s;
-		const round = via(s);
+		const post = posted.get(s);
+		const round = post ? null : via(s);
 		const told: Told = {
 			by,
 			rank,
@@ -162,14 +176,16 @@ export function give(invid: readonly Scout[], from: Caller, order: Order): reado
 			ms: 0,
 			at,
 			leave,
-			...(round ? { via: round } : {})
+			...(round ? { via: round } : {}),
+			...(post ? { post } : {})
 		};
 		// One that sees them itself knows better than it can be told.
 		if (s.alert.state === 'spotted' && s.alert.sees) return { ...s, told };
 		return {
 			...s,
 			told,
-			alert: { ...createAlert(), state: 'heard', at },
+			// One at a door waits for what comes out: it has nowhere to go and look.
+			alert: post ? createAlert() : { ...createAlert(), state: 'heard', at },
 			mind: cleared(s.mind)
 		};
 	});
@@ -192,6 +208,10 @@ export const cutStrings = (invid: readonly Scout[], by: number): readonly Scout[
 		};
 		return { ...s, told, alert: createAlert(), mind: cleared(s.mind) };
 	});
+
+/** `invid` with those `by` has watching a house let go: back to their rounds. */
+export const dismiss = (invid: readonly Scout[], by: number): readonly Scout[] =>
+	invid.map((s) => (s.told?.post && s.told.by === by ? untold(s) : s));
 
 const ahead = (p: Spot, yaw: number): Spot => ({
 	x: p.x + Math.sin(yaw) * 5,
@@ -217,7 +237,7 @@ export function toldOn(s: Scout, dtMs: number): Scout {
 		const yaw = (told.faced ?? s.heading) + 1.1 * Math.sin((ms / ORDERS.lostMs) * 2 * Math.PI);
 		return { ...s, told: { ...told, ms, look: ahead(s.position, yaw) } };
 	}
-	if (ms > ORDERS.lastsMs) return untold(s);
+	if (ms > (told.post ? ORDERS.watchMs : ORDERS.lastsMs)) return untold(s);
 	const { via, ...rest } = told;
 	const round = via && apart(s.position, via) > 4 && ms < ORDERS.viaMs && !atHand(s);
 	return { ...s, told: { ...rest, ms, ...(round ? { via } : {}) } };
