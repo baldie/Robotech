@@ -406,7 +406,7 @@ export function startMpTabs(
 		craft: null,
 		pilot: (colour) => makePilot(colour)
 	};
-	void watchLoad('the Veritech', model?.container ?? fetchRemoteCraft(scene), notice).then(
+	void watchLoad('the jet fighter', model?.container ?? fetchRemoteCraft(scene), notice).then(
 		(container) => {
 			if (container) makers.craft = () => remoteCraftCopy(scene, container, shade, standIn);
 		}

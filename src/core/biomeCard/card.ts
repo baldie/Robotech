@@ -178,6 +178,6 @@ export function biomeName(biome: Biome): CardName {
 	// Just this until David names the place (#2734), with no second line.
 	if (biome === 'earth') return { name: 'Earth', line: '' };
 	return biome === 'city'
-		? { name: 'City Section 2', line: 'Inside the SDF-1' }
+		? { name: 'City Section 2', line: 'Inside Star Defense Fortress 1 (SDF-1)' }
 		: { name: 'Prometheus Deck', line: 'Low Earth orbit' };
 }

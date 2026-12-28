@@ -420,7 +420,7 @@ export function controlRows(
 					...(repair
 						? [
 								{
-									action: 'On foot: repair the Veritech',
+									action: 'On foot: repair the jet fighter',
 									keys: `Hold ${keyOf('exit')} beside it with a repair kit`,
 									pad: `Hold ${padOf('exit')} beside it with a repair kit`,
 									// A tap there gets in (#920); under `?usekey=old` only the hold does anything.
