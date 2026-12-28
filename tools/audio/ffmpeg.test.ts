@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { wavFloat32 } from './loops';
-import { decodedHash, ffmpeg, hasFfmpeg, squeeze } from './ffmpeg';
+import { seeded } from '../../src/core/breach/random';
+import { decodedHash, ffmpeg, hasFfmpeg, probe, squeeze } from './ffmpeg';
 
 const RATE = 48_000;
 
@@ -47,6 +48,18 @@ describe.skipIf(!hasFfmpeg())('squeeze (#1187)', () => {
 		expect(decodedHash(file)).toBe(hash);
 		expect(statSync(file).size).toBe(size - saved);
 		if (saved > 0) expect(tags(file)).toBe(false);
+	});
+
+	it('never leaves a short .ogg saying it is a day long (#3454)', () => {
+		// About this long at q2, the whole sound is one page, whose end the remux gets wrong.
+		const noise = join(work, 'noise.wav');
+		const rnd = seeded(3454);
+		const hiss = () => Float32Array.from({ length: 0.83 * RATE }, () => 0.3 * (rnd() * 2 - 1));
+		writeFileSync(noise, wavFloat32({ rate: RATE, channels: [hiss(), hiss()] }));
+		const file = join(work, 'noise.ogg');
+		ffmpeg(['-i', noise, '-c:a', 'libvorbis', '-q:a', '2', '-fflags', '+bitexact', file]);
+		squeeze(file);
+		expect(probe(file).seconds).toBeCloseTo(0.83, 2);
 	});
 
 	it('leaves an already lean file as it was', () => {

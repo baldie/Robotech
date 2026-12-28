@@ -36,7 +36,7 @@ import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 import { WARM_GLSL, WARM_HAZE, WARM_WINDOWS } from './cityLights';
 import { OLD_ROAD_DECL, OLD_ROAD_READ, OLD_ROAD_SHADE } from './oldRoad';
-import { CREEPER_READ, CREEPER_SHADE, LAND_SHADE, STORM_FOOT } from './land';
+import { CREEPER_READ, CREEPER_SHADE, LAND_SHADE, STORM_EDGE_DECL, STORM_FOOT } from './land';
 import { ROUGH_DECL, ROUGH_READ, ROUGH_SHADE } from './roughness';
 
 /** GLSL float literal. */
@@ -453,7 +453,7 @@ uniform float clock;
 uniform vec4 shipHit;
 ${ATMOS_DECL}
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
-uniform sampler2D asphalt;${OLD_ROAD_DECL}${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
+uniform sampler2D asphalt;${OLD_ROAD_DECL}${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}${STORM_EDGE_DECL}
 #ifdef SEE
 // Every building inside (#629): the plan of the lots whose insides are drawn
 // (core/city/seeMask), its corner (x, z) and 1 / its size in metres. A window

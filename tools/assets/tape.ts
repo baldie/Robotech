@@ -5,7 +5,7 @@
 // - its orange shell panels turn the record store's pink (cassetteView's
 //   signs), hue only, so the pack's wear and shading stay;
 // - its handwritten label strip is painted over in cream and re-lettered
-//   MINMEI in a blue pen, flipped in the sheet so it reads the right way up on
+//   IDOL in a blue pen (MINMEI until David's new names, #3479), flipped in the sheet so it reads the right way up on
 //   the tape's spine (the pack's UVs mirror that face).
 import sharp from 'sharp';
 
@@ -71,7 +71,7 @@ export function pinkTheOrange(data: Uint8Array, channels: number): void {
 	}
 }
 
-/** The label strip, cream, lettered MINMEI. */
+/** The label strip, cream, lettered IDOL. */
 function labelSvg(width: number, height: number): string {
 	const k = width / 1024;
 	const [x, y, w, h] = TAPE_PAINT.label.map((n) => n * k) as [number, number, number, number];
@@ -81,7 +81,7 @@ function labelSvg(width: number, height: number): string {
 <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${TAPE_PAINT.labelCream}"/>
 <text x="${cx}" y="${cy}" transform="translate(0 ${2 * cy}) scale(1 -1)" text-anchor="middle" dominant-baseline="central"
  font-family="Trebuchet MS, Arial Rounded MT Bold, Arial, sans-serif" font-weight="bold"
- font-size="${h * 0.78}" letter-spacing="${h * 0.12}" fill="${TAPE_PAINT.ink}">MINMEI</text>
+ font-size="${h * 0.78}" letter-spacing="${h * 0.12}" fill="${TAPE_PAINT.ink}">IDOL</text>
 </svg>`;
 }
 

@@ -83,6 +83,15 @@
 .intro-sub {
 	color: var(--ui-amber);
 }
+/* The fortress's name is long (#3479): on a narrow screen the deck takes its own line. */
+@media (max-width: 600px) {
+	.intro-eyebrow > span {
+		display: block;
+	}
+	.intro-eyebrow > .intro-dot {
+		display: none;
+	}
+}
 /* The load bar: a strip of LED blocks that light amber, like the VF-1's. The
    fill is scaled by intro.ts; the mask cuts it and the ghost into blocks. */
 .intro-progress {

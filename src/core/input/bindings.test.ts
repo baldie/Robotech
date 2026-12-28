@@ -241,10 +241,10 @@ describe('the lift in the controls list (#3223)', () => {
 describe('repair in the controls list (#754, card #752)', () => {
 	it('names the hold of the Use key, with Repair and on foot on', () => {
 		const row = controlRows('drag', false, true, true, true).find(
-			(r) => r.action === 'On foot: repair the Veritech'
+			(r) => r.action === 'On foot: repair the jet fighter'
 		);
 		expect(row).toEqual({
-			action: 'On foot: repair the Veritech',
+			action: 'On foot: repair the jet fighter',
 			keys: 'Hold F beside it with a repair kit',
 			pad: 'Hold B beside it with a repair kit',
 			touch: 'Hold the prompt in the centre'
@@ -254,8 +254,8 @@ describe('repair in the controls list (#754, card #752)', () => {
 		expect(KEYS.throttleDown).toEqual(['ArrowDown']);
 		const actions = (foot: boolean, repair: boolean) =>
 			controlRows('drag', false, true, foot, repair).map((r) => r.action);
-		expect(actions(true, false)).not.toContain('On foot: repair the Veritech');
-		expect(actions(false, true)).not.toContain('On foot: repair the Veritech');
+		expect(actions(true, false)).not.toContain('On foot: repair the jet fighter');
+		expect(actions(false, true)).not.toContain('On foot: repair the jet fighter');
 	});
 });
 

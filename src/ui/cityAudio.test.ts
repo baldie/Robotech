@@ -128,6 +128,23 @@ describe('the city’s sounds on the engine’s bus (#225)', () => {
 		expect(fetched().filter((u) => u === CITY_URLS.building_collapse.ogg)).toHaveLength(1);
 	});
 
+	it("fetches a wooden house's splinters only for Earth, which asks before the first hit (#3454)", async () => {
+		const splinters = () =>
+			vi.mocked(fetch).mock.calls.filter((c) => /wood_splinter/.test(String(c[0]))).length;
+		const macross = world();
+		macross.audio.frame(0, true, false);
+		await settle();
+		expect(splinters()).toBe(0);
+		const earth = world();
+		earth.audio.prime('timber');
+		earth.audio.frame(0, true, false);
+		await settle();
+		expect(splinters()).toBe(3);
+		earth.audio.hear([{ event: 'timberBurst', distance: 5 }]);
+		earth.audio.frame(10, true, false);
+		expect(earth.clips()[0]).toMatch(/wood_splinter/);
+	});
+
 	it('stays silent, and queues nothing, until the bus exists', async () => {
 		const w = world();
 		w.setBus(null);

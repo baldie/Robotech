@@ -8,6 +8,8 @@
  * Engine-free, so the parser and the label are tested in node.
  */
 
+import { newNames } from './newNames.ts';
+
 /** One pull request a build brought. */
 export interface BuildPr {
 	number: number;
@@ -174,8 +176,9 @@ export function buildInfo(
 		number: total === null ? null : total - i,
 		commit: commit.commit,
 		time: commit.time,
-		prs: prsOf(commit),
-		subject: commit.subject
+		// The panel is the one place a PR's title reaches a player: David's names (#3479).
+		prs: prsOf(commit).map((pr) => ({ ...pr, title: newNames(pr.title) })),
+		subject: newNames(commit.subject)
 	}));
 	const game = all.filter((_, i) => changesGame(commits[i]!.files));
 	const builds = (game.length > 0 ? game : all).slice(0, keep);

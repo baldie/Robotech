@@ -546,6 +546,7 @@ import {
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
+import { isTimber, timberHit, timberStrikes } from './core/audio/timber';
 import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
 import {
@@ -2896,10 +2897,14 @@ function cityHit(): CityHit | null {
 		// And where a round lands off the buildings (#561), the player's or the foe's:
 		// the street, a lawn, a tree, from its side of the ear.
 		if (!cityAudio || cause === 'burner') return;
+		// One of Earth's wooden homes splinters instead (#3454).
+		const timber = onTree ? null : timberHit(kit.layout, cause, at);
 		const surface = surfaceAt(parts, at);
-		const event = impactSound
-			? impactEvent(cause, surface, groundSurface(kit.layout, at), onTree)
-			: surface && buildingEvent(cause, surface);
+		const event = timber
+			? timber.event
+			: impactSound
+				? impactEvent(cause, surface, groundSurface(kit.layout, at), onTree)
+				: surface && buildingEvent(cause, surface);
 		if (!event) return;
 		const ear = earAt ?? run.craft.position;
 		cityAudio.hear(
@@ -2907,7 +2912,7 @@ function cityHit(): CityHit | null {
 				{
 					event,
 					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
-					force: strength ?? 1,
+					force: (strength ?? 1) * (timber?.force ?? 1),
 					...(impactSound ? { pan: alarmVoice(at, heardFrom()).pan } : {}),
 					// On the building the pilot hides in (#719): a thump through it, not muffled.
 					...(muffleHome && landsOn(muffleHome.world.buildings[muffleHome.building]!, at)
@@ -3193,6 +3198,13 @@ function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof 
 	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
 	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
+/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
+function sunk<P extends { readonly position: Vec3 }>(pilot: P): P {
+	const down = rules.storm?.sinkAt(pilot.position) ?? 0;
+	if (!down) return pilot;
+	const { x, y, z } = pilot.position;
+	return { ...pilot, position: { x, y: y - down, z } };
+}
 /**
  * The run's cars as drawn between steps (#2843): the one in the Battloid's
  * hand by the machine's own drawn pose, so the hand and the car move as one.
@@ -3361,7 +3373,9 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	if (e.kind === 'wounded') {
-		cityAudio?.hear([{ event: 'heavy', distance: d, force: 0.7 }]);
+		const layout = cityHere()?.layout;
+		const event = layout && isTimber(layout, e.building) ? 'timberBurst' : 'heavy';
+		cityAudio?.hear([{ event, distance: d, force: 0.7 }]);
 		return;
 	}
 	if (e.kind === 'rumble') {
@@ -4979,6 +4993,10 @@ engine.runRenderLoop(() => {
 			gunShots === treeShots ? new Set() : new Set(gunShots.filter((s, i) => s !== treeShots[i]));
 		const streetHit = cityHit();
 		if (streetHit) showHits(streetHit, step, gunShots);
+		// The armour's rounds and the Invid's claws on a wooden home (#3454).
+		const timbers = streetHit && cityHere()?.layout;
+		if (timbers)
+			for (const s of timberStrikes(step, timbers)) streetHit(s.cause, s.at, 1, s.delayMs);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
 		marks.holeShots(step, gunShots);
 		// What the machine ran over slowed it (#413, core/city/street): the jolt.
@@ -5642,7 +5660,7 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
 	const pilotNow =
 		run.foot && run.footBefore
-			? easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)
+			? sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased))
 			: null;
 	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
 	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
@@ -5766,7 +5784,9 @@ engine.runRenderLoop(() => {
 						engine: engineHeard(
 							d,
 							!!d && rules.drive.code.engineOn(d),
-							rules.drive.tuning.classes.cyclone.top
+							rules.drive.tuning.classes.cyclone.top,
+							// Labouring in the soft sand (#3445).
+							d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
 						),
 						noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
 					}
@@ -6513,6 +6533,8 @@ engine.runRenderLoop(() => {
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
 				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				// Its wooden homes' splinters (#3454): a hit gives no warning, so they come with the rest.
+				if (onEarth) cityAudio.prime('timber');
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}

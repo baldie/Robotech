@@ -1,7 +1,6 @@
 // The storm from every side, at every speed and slant (#2899): what storm.test.ts samples.
 import { expect, it } from 'vitest';
-import { outwards } from './land';
-import { STORM } from './storm';
+import { STORM, stormOut } from './storm';
 import { afoot, rideOut, riding, stick, stormRules } from './storm.checks';
 
 const rules = stormRules();
@@ -10,7 +9,7 @@ it('lets no rider or walker past, whatever way they come at it and whatever they
 	for (let k = 0; k < 24; k++) {
 		const a = ((k + 0.37) / 24) * Math.PI * 2;
 		let r = 0;
-		while (outwards(Math.sin(a) * r, Math.cos(a) * r) < STORM.blind + 4) r += 0.5;
+		while (stormOut(Math.sin(a) * r, Math.cos(a) * r) < STORM.blind + 4) r += 0.5;
 		const at = { x: Math.sin(a) * r, z: Math.cos(a) * r };
 		for (const slant of [-1.4, -0.7, 0, 0.7, 1.4, Math.PI])
 			for (const speed of [0, 20, 55.6, 90])

@@ -14,8 +14,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { BACKDROP_GROUP, DAY_SKY } from '../groups';
 import { noShadow } from '../shadowPolicy';
-
-type V3 = readonly [number, number, number];
+import { DUST, STORM_RISEN, type V3 } from './stormEdge';
 
 const VERTEX = /* glsl */ `
 precision highp float;
@@ -34,6 +33,9 @@ uniform vec3 sun;
 uniform vec3 horizon;
 // The sandstorm (#2899): its dust, and 0-1 how far the eye is into it.
 uniform vec4 storm;
+// ...and how far it has risen ahead of an eye still short of it (#3445, ./stormEdge).
+uniform vec4 stormRise;
+${STORM_RISEN}
 const vec3 PALE = vec3(0.80, 0.87, 0.86);
 const vec3 HIGH = vec3(0.36, 0.60, 0.82);
 const vec3 GLOW = vec3(1.0, 0.80, 0.50);
@@ -65,8 +67,9 @@ float cloud(vec2 p) {
 void main() {
 	vec3 d = normalize(vDirection);
 	// Under the horizon only the ground's far edge shows it: the haze, flat.
+	float ahead = stormRisen(d.xz / max(length(d.xz), 0.001), stormRise);
 	if (d.y <= 0.0) {
-		gl_FragColor = vec4(mix(horizon, storm.rgb, storm.w), 1.0);
+		gl_FragColor = vec4(mix(mix(horizon, storm.rgb, ahead), storm.rgb, storm.w), 1.0);
 		return;
 	}
 	vec3 c = mix(horizon, PALE, smoothstep(0.0, 0.2, d.y));
@@ -87,6 +90,12 @@ void main() {
 	// The sun: a flat disc and one flat ring round it.
 	c = mix(c, DISC, 0.45 * smoothstep(0.9971, 0.9973, toSun));
 	c = mix(c, DISC, smoothstep(0.9988, 0.99895, toSun));
+	// The dust rising over the edge: thickest at the ground, no top to it, only less and less.
+	if (ahead > 0.0) {
+		float tall = (0.04 + 0.62 * ahead) * (0.55 + 0.9 * noise(vec2(p.x * 13.0, 3.0 + 2.0 * d.y), 13.0));
+		float thin = 1.0 - smoothstep(0.0, tall, d.y);
+		c = mix(c, storm.rgb, ahead * thin * thin);
+	}
 	// In the storm the dust closes over it, the horizon first.
 	c = mix(c, storm.rgb, smoothstep(0.7 * d.y, 0.7 * d.y + 0.34, storm.w * 1.04));
 	// The dither keeps the gradient from banding on 8-bit displays.
@@ -100,11 +109,15 @@ export function createDaySky(scene: Scene, sun: V3, horizon: V3): Mesh {
 		'day sky',
 		scene,
 		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
-		{ attributes: ['position'], uniforms: ['worldViewProjection', 'sun', 'horizon', 'storm'] }
+		{
+			attributes: ['position'],
+			uniforms: ['worldViewProjection', 'sun', 'horizon', 'storm', 'stormRise']
+		}
 	);
 	material.setVector3('sun', new Vector3(...sun));
 	material.setVector3('horizon', new Vector3(...horizon));
-	material.setVector4('storm', new Vector4(0, 0, 0, 0));
+	material.setVector4('storm', new Vector4(...DUST.thick, 0));
+	material.setVector4('stormRise', new Vector4(0, 0, 0, 0));
 	material.backFaceCulling = false;
 	material.disableDepthWrite = true;
 	const box = CreateBox(DAY_SKY, { size: 10000 }, scene);

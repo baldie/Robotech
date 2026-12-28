@@ -229,10 +229,10 @@ function artTexture(scene: Scene): DynamicTexture {
 }
 
 /**
- * The art, all in code. The board: MISS MACROSS in rose with an inked outline
+ * The art, all in code. The board: MISS IDOL (David's name for it, #3479) in rose with an inked outline
  * over a pink-and-cream sunburst, the pageant's year on an ink band, a simple
  * stage microphone at each end of it. Two posters in the same hand. The words
- * are the pageant's name and invented lines; nothing is from the show.
+ * are the pageant's name in this game and invented lines; nothing is from the show.
  */
 export function drawArt(ctx: CanvasRenderingContext2D): void {
 	ctx.clearRect(0, 0, ART_SIZE, ART_SIZE);
@@ -245,7 +245,7 @@ export function drawArt(ctx: CanvasRenderingContext2D): void {
 		const [x, y, w, h] = CELLS.board;
 		sunburst(ctx, x, y, w, h, x + w / 2, y + h * 1.05, CREAM, PINK, 22);
 		glow(ctx, x, y, w, h, x + w / 2, y + h * 0.95, 'rgba(255, 214, 170, 0.75)');
-		inked(ctx, 'MISS MACROSS', x + w / 2, y + 92, w - 56, 76);
+		inked(ctx, 'MISS IDOL', x + w / 2, y + 92, w - 56, 100);
 		band(ctx, x + 40, y + 168, w - 80, 46);
 		small(ctx, 'MACROSS CITY PAGEANT  2009', x + w / 2, y + 192, w - 160, 24, CREAM);
 		microphone(ctx, x + 64, y + 191);
@@ -256,8 +256,8 @@ export function drawArt(ctx: CanvasRenderingContext2D): void {
 	{
 		const [x, y, w, h] = CELLS.posterA;
 		sunburst(ctx, x, y, w, h, x + w / 2, y + h * 1.1, PINK, CREAM, 16);
-		inked(ctx, 'MISS', x + w / 2, y + 70, w - 50, 64);
-		inked(ctx, 'MACROSS', x + w / 2, y + 132, w - 34, 46);
+		inked(ctx, 'MISS', x + w / 2, y + 58, w - 50, 68);
+		inked(ctx, 'IDOL', x + w / 2, y + 126, w - 50, 68);
 		band(ctx, x + 28, y + 176, w - 56, 40);
 		small(ctx, '2009', x + w / 2, y + 197, w - 96, 24, CREAM);
 		border(ctx, x, y, w, h, 8);
@@ -267,8 +267,8 @@ export function drawArt(ctx: CanvasRenderingContext2D): void {
 		const [x, y, w, h] = CELLS.posterB;
 		sunburst(ctx, x, y, w, h, x + w / 2, y - h * 0.1, CREAM, LAVENDER, 16);
 		small(ctx, 'FINAL NIGHT', x + w / 2, y + 52, w - 40, 22, INK);
-		inked(ctx, 'MISS', x + w / 2, y + 110, w - 50, 58);
-		inked(ctx, 'MACROSS', x + w / 2, y + 166, w - 34, 44);
+		inked(ctx, 'MISS', x + w / 2, y + 100, w - 50, 58);
+		inked(ctx, 'IDOL', x + w / 2, y + 160, w - 50, 58);
 		microphone(ctx, x + w / 2, y + 216);
 		border(ctx, x, y, w, h, 8);
 	}
@@ -291,7 +291,7 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D): void {
 	ctx.lineJoin = 'round';
 	sunburst(ctx, 0, 0, w, h, w / 2, h * 1.1, CREAM, PINK, 18);
 	glow(ctx, 0, 0, w, h, w / 2, h, 'rgba(255, 214, 170, 0.75)');
-	inked(ctx, 'MISS MACROSS', w / 2, 74, w - 36, 48);
+	inked(ctx, 'MISS IDOL', w / 2, 74, w - 36, 60);
 	band(ctx, 22, 112, w - 44, 26);
 	small(ctx, 'MACROSS CITY PAGEANT  2009', w / 2, 125, w - 70, 15, CREAM);
 	// The LIVE mark, top left: a rose tab with a cream dot.
@@ -407,7 +407,7 @@ function small(
 export function billboardQuads(placed: MissMacross): LetteredQuad[] {
 	const quad = (kind: string, b: WallBoard, cell: Cell): LetteredQuad => ({
 		kind,
-		label: 'MISS MACROSS',
+		label: 'MISS IDOL',
 		w: b.width,
 		h: b.height,
 		cellW: cell[2],

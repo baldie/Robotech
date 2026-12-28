@@ -282,6 +282,7 @@ export function cityMaterial(
 				...(see ? ['seeRect'] : []),
 				...(day?.uniforms ?? []),
 				...(old ? ['oldStreets'] : []),
+				...(old?.land ? ['stormRise'] : []),
 				...(look.lights ? ['warmth'] : [])
 			],
 			samplers: [

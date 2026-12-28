@@ -10,7 +10,6 @@ import { buildCityRules } from '../net/cityRules';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import { outwards } from './land';
 import {
 	atYard,
 	boulders,
@@ -29,7 +28,7 @@ import {
 	YARD_MOUTH,
 	YARD_PLAN
 } from './mesa';
-import { STORM, weather, stormTurn } from './storm';
+import { STORM, stormOut, stormTurn, weather } from './storm';
 import { begin, stick, whereabouts, wrap } from './storm.checks';
 
 function rulesFor(more: string): RunRules {
@@ -361,9 +360,9 @@ describe('the mesa on the way into the Earth town (#2905)', () => {
 	it('stands clear of where the storm sets anyone down, its back lost in the dust, and the yard beyond it all', () => {
 		for (const { box: b } of mesaRocks('town'))
 			for (const p of cornersOf(b))
-				expect(outwards(p.x, p.z)).toBeLessThan(STORM.turn - STORM.back);
+				expect(stormOut(p.x, p.z)).toBeLessThan(STORM.turn - STORM.back);
 		const back = Math.max(
-			...mesaRocks('town').flatMap(({ box: b }) => cornersOf(b).map((p) => outwards(p.x, p.z)))
+			...mesaRocks('town').flatMap(({ box: b }) => cornersOf(b).map((p) => stormOut(p.x, p.z)))
 		);
 		expect(back).toBeGreaterThan(STORM.blind - 3);
 		for (const { box: b } of mesaRocks('yard'))

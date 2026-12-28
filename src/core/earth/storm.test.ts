@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { CYCLONE_FLAT_OUT } from '../drive';
 import { createHealth } from '../combat/damage';
-import { DUNES, outwards } from './land';
+import { DUNES } from './land';
 import { scoutAt, SCOUT, type Scout } from './scout';
 import {
 	afoot,
@@ -14,10 +14,11 @@ import {
 	rulesOf,
 	stick,
 	stormRules,
-	whereabouts
+	whereabouts,
+	wrap
 } from './storm.checks';
 import { atYard } from './mesa';
-import { STORM, stormDepth, stormHides, stormSight, stormTurn, stormWind } from './storm';
+import { STORM, stormDepth, stormHides, stormOut, stormSight, stormTurn, stormWind } from './storm';
 import { EARTH_TOWN, TOWN, townLayout } from './town';
 import { stepRun, type Run } from '../run';
 
@@ -27,11 +28,32 @@ const ways = (n: number) => Array.from({ length: n }, (_, k) => ((k + 0.13) / n)
 /** The spot `out` m out along `a` from the middle. */
 function spotAt(a: number, out: number) {
 	let r = out;
-	while (outwards(Math.sin(a) * r, Math.cos(a) * r) < out) r += 0.25;
+	while (stormOut(Math.sin(a) * r, Math.cos(a) * r) < out) r += 0.25;
 	return { x: Math.sin(a) * r, z: Math.cos(a) * r };
 }
 
 describe('the storm (#2899)', () => {
+	it('stands round the town in a ring with no straight side and no corner (#3445)', () => {
+		const rims = [STORM.from, STORM.blind, STORM.turn].map((out) =>
+			ways(72).map((a) => {
+				const { x, z } = spotAt(a, out);
+				return { x, z, r: Math.hypot(x, z) };
+			})
+		);
+		for (const rim of rims) {
+			// As far off whichever way one rides, near enough: an eighth at the most.
+			const far = rim.map((p) => p.r);
+			expect(Math.max(...far) / Math.min(...far)).toBeLessThan(1.125);
+			rim.forEach((b, k) => {
+				const [a, c] = [rim.at(k - 1)!, rim[(k + 1) % rim.length]!];
+				const turn = wrap(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z));
+				// 5 degrees each on a true circle.
+				expect((turn * 180) / Math.PI).toBeGreaterThan(3);
+				expect((turn * 180) / Math.PI).toBeLessThan(7);
+			});
+		}
+	});
+
 	it('thickens from nothing where the town is barely seen to blind, all the way round', () => {
 		for (const a of ways(16)) {
 			const at = (out: number) => spotAt(a, out);
@@ -48,7 +70,7 @@ describe('the storm (#2899)', () => {
 		// A run starts well out of it.
 		const { x, z } = begin(rules).foot!.position;
 		expect(stormSight(x, z)).toBe(Infinity);
-		expect(outwards(x, z)).toBeLessThan(TOWN.mainReach);
+		expect(stormOut(x, z)).toBeLessThan(TOWN.mainReach);
 	});
 
 	it('is heard coming: a wind that rises all the way in, and none in town', () => {
@@ -71,7 +93,7 @@ describe('the storm (#2899)', () => {
 		const t = townLayout(5);
 		for (const { lot } of t.buildings)
 			for (const x of [lot.x0, lot.x1])
-				for (const z of [lot.z0, lot.z1]) expect(outwards(x, z)).toBeLessThan(STORM.from - 400);
+				for (const z of [lot.z0, lot.z1]) expect(stormOut(x, z)).toBeLessThan(STORM.from - 400);
 		const { ground } = EARTH_TOWN;
 		for (const a of ways(32)) {
 			const { x, z } = spotAt(a, STORM.wall);
@@ -79,7 +101,7 @@ describe('the storm (#2899)', () => {
 		}
 		const dunes = t.land!.filter((m) => m.kind === 'dune');
 		for (const { box: b } of dunes)
-			expect(outwards(b.center.x, b.center.z) + b.half.x).toBeLessThan(STORM.blind);
+			expect(stormOut(b.center.x, b.center.z) + b.half.x).toBeLessThan(STORM.turn - STORM.back);
 		// The sand still rolls right up to it.
 		expect(DUNES.to).toBeGreaterThan(STORM.from);
 	});
@@ -93,8 +115,8 @@ describe('the storm (#2899)', () => {
 					if (atYard(at.x, at.z)) continue;
 					const turn = stormTurn(at, facing)!;
 					expect(turn).not.toBeNull();
-					expect(outwards(turn.x, turn.z)).toBeLessThanOrEqual(STORM.turn + 1e-6);
-					expect(outwards(turn.x, turn.z)).toBeGreaterThan(STORM.blind);
+					expect(stormOut(turn.x, turn.z)).toBeLessThanOrEqual(STORM.turn + 1e-6);
+					expect(stormOut(turn.x, turn.z)).toBeGreaterThan(STORM.blind);
 					expect(offTown(turn, facing + turn.yaw)).toBeLessThanOrEqual(STORM.facing + 1e-6);
 				}
 		expect(stormTurn(spotAt(1, STORM.turn - 0.1), 1)).toBeNull();
@@ -107,14 +129,14 @@ describe('the storm (#2899)', () => {
 				riding(rules, from.x, from.z, a),
 				() => stick(1, 0, true),
 				rules,
-				60 * 14,
+				60 * 20,
 				`way ${a}`
 			);
 			expect(turns).toBe(1);
 			const now = whereabouts(run);
-			expect(outwards(now.x, now.z)).toBeLessThan(STORM.from);
+			expect(stormOut(now.x, now.z)).toBeLessThan(STORM.from);
 			expect(offTown(now, now.facing)).toBeLessThan(0.1);
-			// At the pace it rode in at: nothing slowed it.
+			// Slowed by the sand on the way (#3445), and at the pace it rode in at again.
 			expect(Math.hypot(run.drive!.vx, run.drive!.vz)).toBeGreaterThan(CYCLONE_FLAT_OUT * 0.95);
 			expect(run.drive!.health).toBe(rules.drive!.tuning.classes.cyclone.health);
 		}
@@ -132,7 +154,7 @@ describe('the storm (#2899)', () => {
 			);
 			expect(turns).toBe(1);
 			const now = whereabouts(run);
-			expect(outwards(now.x, now.z)).toBeLessThan(STORM.from);
+			expect(stormOut(now.x, now.z)).toBeLessThan(STORM.from);
 			expect(offTown(now, now.facing)).toBeLessThan(0.1);
 		}
 	});
@@ -266,6 +288,6 @@ describe('an Invid Scout and the storm (#2899)', () => {
 		expect(scout.alert.state).not.toBe('spotted');
 		expect(scout.health).toEqual(createHealth('grunt'));
 		// It is out of the dust and back among the houses' side of the sand.
-		expect(outwards(scout.position.x, scout.position.z)).toBeLessThan(STORM.from - 60);
+		expect(stormOut(scout.position.x, scout.position.z)).toBeLessThan(STORM.from - 60);
 	}, 20_000);
 });
