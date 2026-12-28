@@ -25,6 +25,7 @@ import type { Vec3 } from '../../core/math';
 import { SUPPLY_KINDS, type Supply, type SupplyKind } from '../../core/meters/supplies';
 import { WORLD_GROUP } from '../groups';
 import { rgb, type RGB } from './geometry';
+import { STORM_MELT } from '../sky/stormEdge';
 import type { CityLook } from './looks';
 import { InstanceSet, instanceMatrix, loadKit } from './kitView';
 import { rigOf } from './shadowRig';
@@ -235,6 +236,10 @@ uniform vec4 detailAxes;
 uniform vec2 detailSize;
 #endif
 ${mode === 'full' ? SHADOW_DECL : ''}
+#ifdef STORMEDGE
+uniform vec4 stormRise;
+${STORM_MELT}
+#endif
 void main() {
 	vec3 n = normalize(vNormal);
 	float d = dot(n, key) * 0.5 + 0.5;
@@ -255,7 +260,11 @@ ${mode === 'full' ? shade('false') : ''}
 	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
 	color = mix(color, inkColor, edge);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
-	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+	color = mix(color, haze, h);
+#ifdef STORMEDGE
+	color = stormMelt(color, haze, vPos, eye, stormRise);
+#endif
+	gl_FragColor = vec4(color, 1.0);
 }`;
 
 /** The supplies' cel material: the city's light bands, ink on outline edges, haze. */
@@ -282,7 +291,7 @@ export function material(
 		{ vertexSource: VERTEX, fragmentSource: fragment(mode) },
 		{
 			attributes: ['position', 'normal', 'color', 'bary'],
-			defines: detail ? ['#define DETAIL'] : [],
+			defines: [...(detail ? ['#define DETAIL'] : []), ...(look.edge ? ['#define STORMEDGE'] : [])],
 			samplers: [...(detail ? ['detail'] : []), ...(mode === 'full' ? SHADOW_SAMPLERS : [])],
 			uniforms: [
 				'detailOrigin',
@@ -294,6 +303,7 @@ export function material(
 				'key',
 				'haze',
 				'hazeRange',
+				...(look.edge ? ['stormRise'] : []),
 				'ink',
 				'inkColor',
 				'bands',

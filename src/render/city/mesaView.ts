@@ -6,7 +6,7 @@
 // which fall when the run says.
 //
 // The yard and its mesa are drawn only for an eye that is there: from the town
-// they would stand over the storm that hides them.
+// they would stand up out of the clear horizon (#3445).
 //
 // Render only reads. taste:silhouettes, taste:materials: every colour a guess,
 // not yet seen by David.
