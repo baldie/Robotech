@@ -66,7 +66,9 @@ export function cycloneCrushed(step: RunStep, rules: RunRules): RunStep {
 					...c,
 					health: 0,
 					dead: true,
-					burning: { until: Math.min(c.burning?.until ?? Infinity, due) }
+					burning: c.burning
+						? { ...c.burning, until: Math.min(c.burning.until, due) }
+						: { until: due }
 				}
 			: c
 	);
@@ -85,8 +87,9 @@ export function cycloneLost(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const d = run.drive;
 	if (run.death.mia) {
 		if (was.death.mia || !d || d.blown || !isBike(rules, d.id)) return step;
-		const drive = { ...d, health: 0, dead: true, blown: true as const };
-		const blew = { id: d.id, at: { x: d.x, y: d.y, z: d.z } };
+		const { litBy, ...rest } = d;
+		const drive = { ...rest, health: 0, dead: true, blown: true as const };
+		const blew = { id: d.id, at: { x: d.x, y: d.y, z: d.z }, ...(litBy ? { who: litBy } : {}) };
 		return {
 			...step,
 			run: { ...run, drive },

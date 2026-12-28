@@ -144,7 +144,7 @@ export function firing(
 		if (hit)
 			run = applyHit(
 				run,
-				{ victim: { kind: 'pilot' }, damage: 1, source: scout.position },
+				{ victim: { kind: 'pilot' }, damage: 1, source: scout.position, invid: 'soldier' },
 				rules
 			).run;
 	}

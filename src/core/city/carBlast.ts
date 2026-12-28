@@ -14,6 +14,7 @@
  * the kill switch. Pacing guess, not yet seen by David: every number here.
  */
 import { CAR_FUSE, fuseBurnt, lightFuse, type Fuse } from '../drive/fuse';
+import type { InvidKind } from '../earth/tremors';
 
 export const CAR_BLAST = {
 	/**
@@ -80,6 +81,8 @@ export interface CarHit<K> {
 	readonly at: number;
 	/** Where it struck the car, when the shot said (#890: its spark). */
 	readonly point?: Point;
+	/** On a `blast`: the Invid that set this car off (#3571), if any. */
+	readonly who?: InvidKind;
 }
 
 /** A hit on its way to a car: what it does, when it lands and where on it. */
@@ -88,6 +91,7 @@ interface Pending<K> {
 	readonly due: number;
 	readonly damage: number;
 	readonly point?: Point;
+	readonly who?: InvidKind;
 }
 
 /** A street car's key: its prop id in the run (#2425); any name in a test. */
@@ -157,9 +161,9 @@ export class CarDamage<K extends CarKey> {
 	}
 
 	/** A round fired at a car, landing at `due` (ms) at `point`: counted once it lands. */
-	shoot(key: K, due: number, damage = 1, point?: Point): void {
+	shoot(key: K, due: number, damage = 1, point?: Point, who?: InvidKind): void {
 		if (this.isWreck(key) || !(damage > 0)) return;
-		const hit = { key, due, damage, ...(point ? { point } : {}) };
+		const hit = { key, due, damage, ...(point ? { point } : {}), ...(who ? { who } : {}) };
 		this.state = { ...this.state, pending: [...this.state.pending, hit] };
 	}
 
@@ -188,11 +192,12 @@ export class CarDamage<K extends CarKey> {
 					: before < this.dentAt && after >= this.dentAt
 						? 'dent'
 						: 'hit';
-			if (kind === 'ignite') fuses.push({ key: p.key, fuse: lightFuse(p.due, this.fuseMs) });
+			if (kind === 'ignite') fuses.push({ key: p.key, fuse: lightFuse(p.due, this.fuseMs, p.who) });
 			out.push({ key: p.key, kind, at: p.due, ...(p.point ? { point: p.point } : {}) });
 		}
 		const blown = fuses.filter((f) => fuseBurnt(f.fuse, now));
-		for (const { key, fuse } of blown) out.push({ key, kind: 'blast', at: fuse.until });
+		for (const { key, fuse } of blown)
+			out.push({ key, kind: 'blast', at: fuse.until, ...(fuse.by ? { who: fuse.by } : {}) });
 		this.state = {
 			taken,
 			wrecks: blown.length ? [...s.wrecks, ...blown.map((f) => f.key)] : s.wrecks,
