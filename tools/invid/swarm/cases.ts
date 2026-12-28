@@ -1,0 +1,263 @@
+/**
+ * What the swarm runner (./runner) plays (#3501): a case is plain data, and holds
+ * everything that decides a run but the build. `caseOf` lays out the two baseline
+ * scenarios on a town's own ground; a case written by hand is as good.
+ */
+import { seeded } from '../../../src/core/breach/random';
+import { reachOf } from '../../../src/core/collision/reach';
+import { BUNCH_MOST } from '../../../src/core/earth/bunchPose';
+import { EDGE_WIDE, openGroundOf, STANDS, type Spot } from '../../../src/core/earth/openGround';
+import { SCOUT, type ScoutWorld } from '../../../src/core/earth/scout';
+import { SOLDIER, soldierGround } from '../../../src/core/earth/soldier';
+import { clearLine } from '../../../src/core/guide/alert';
+import { STEP_MS } from '../../../src/core/loop';
+import type { FootIntent } from '../../../src/core/onfoot';
+import { isGone } from '../../../src/core/world/world';
+
+export type Role = 'scout' | 'soldier';
+
+/** Where one stands as the run begins, and which way it faces (radians, 0 is +z). Its id is its place in the list, from 1. */
+export interface Pose extends Spot {
+	readonly role: Role;
+	readonly heading: number;
+}
+
+/** Buttons the script may press: each is down for its beat's first tick alone. */
+export const PRESSES = ['shoot', 'missile', 'transform', 'exit', 'drop'] as const;
+export type Press = (typeof PRESSES)[number];
+
+/** What the player's hands do from tick `from` for `ticks`. By the clock alone: a script never reads the run. */
+export interface Beat {
+	readonly from: number;
+	readonly ticks: number;
+	readonly foot?: Partial<FootIntent>;
+	readonly press?: readonly Press[];
+	/** The trigger held. */
+	readonly fire?: true;
+}
+
+export interface SwarmCase {
+	readonly id: string;
+	readonly scenario: string;
+	/** `?cityseed`, and any more of the page's own words for the town (`&saddlegun=off`). */
+	readonly town: number;
+	readonly words: string;
+	/** The run's random stream: what the town's cells and mines are drawn from. */
+	readonly rng: number;
+	/** Whose mind the Scouts have. `shipped` is the control, and stays here whatever else joins it. */
+	readonly mind: 'shipped';
+	/** Whether a claw kills the player and so ends the run (`?death=`). */
+	readonly death: boolean;
+	/** How many of each, checked against `invid`: a list cut short is no case. */
+	readonly scouts: number;
+	readonly soldiers: number;
+	/** The run is over after this many 60 Hz ticks, whatever has happened. */
+	readonly horizon: number;
+	/** Where the player starts: on foot, or on the Cyclone, its tank full, under way at `ride` m/s. */
+	readonly player: Spot & { readonly yaw: number; readonly ride?: number };
+	readonly invid: readonly Pose[];
+	readonly script: readonly Beat[];
+}
+
+/** The longest a run may be asked to last: ten minutes. */
+const LONGEST = 36_000;
+export const SIZES = [1, 3, 5, 10, 16, 20, 50] as const;
+/** More than the game ever has at once: offline alone, and says nothing of what it plays or draws like. */
+export const isStress = (c: Pick<SwarmCase, 'scouts' | 'soldiers'>) =>
+	c.scouts + c.soldiers > BUNCH_MOST;
+
+const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+const at = (p: Spot) => `(${p.x}, ${p.z})`;
+
+/** What is wrong with `c` as data. */
+export function faultsOf(c: SwarmCase): string[] {
+	const out: string[] = [];
+	const count = (role: Role) => c.invid.filter((p) => p.role === role).length;
+	for (const [role, asked] of [
+		['scout', c.scouts],
+		['soldier', c.soldiers]
+	] as const)
+		if (count(role) !== asked) out.push(`${asked} ${role}s asked for, ${count(role)} placed`);
+	if (!c.invid.length) out.push('nobody to run');
+	if (c.mind !== 'shipped') out.push(`no mind called ${String(c.mind)}`);
+	if (!(Number.isInteger(c.horizon) && c.horizon > 0 && c.horizon <= LONGEST))
+		out.push(`a horizon of ${c.horizon} ticks: a whole number up to ${LONGEST}`);
+	const seeds = [c.town, c.rng];
+	if (!seeds.every((n) => Number.isSafeInteger(n) && n >= 0)) out.push('a seed is no whole number');
+	const { x, z, yaw, ride = 0 } = c.player;
+	if (![x, z, yaw, ride, ...c.invid.flatMap((p) => [p.x, p.z, p.heading])].every(Number.isFinite))
+		out.push('a pose is not a number');
+	for (const b of c.script) {
+		if (![b.from, b.ticks].every((n) => Number.isInteger(n) && n >= 0))
+			out.push('a beat is not on whole ticks');
+		for (const p of b.press ?? []) if (!PRESSES.includes(p)) out.push(`no button called ${p}`);
+	}
+	return out;
+}
+
+/** What is wrong with where `c` puts them, in `world`: each on ground it can stand on, no two in one place. */
+export function misplaced(c: SwarmCase, world: ScoutWorld): string[] {
+	const out: string[] = [];
+	c.invid.forEach((p, k) => {
+		const off = apart(groundFor(p.role, world).free(p), p);
+		if (off > 1e-6) out.push(`${p.role} ${k + 1} cannot stand at ${at(p)}`);
+		c.invid.slice(k + 1).forEach((o, i) => {
+			if (apart(o, p) < SCOUT.apart.least)
+				out.push(`${k + 1} and ${k + 2 + i} are ${apart(o, p).toFixed(2)} m apart at ${at(p)}`);
+		});
+	});
+	return out;
+}
+const groundFor = (role: Role, { layout, world }: ScoutWorld) =>
+	role === 'soldier' ? soldierGround(layout, world) : openGroundOf(layout, world);
+
+// ---- The baseline scenarios ----
+
+export const SCENARIOS = {
+	/** The player stands in the main street, in sight of all of them. */
+	stand: { near: 25, far: 68, behind: false, lane: 2, speed: null, script: [] },
+	/** They ride off down it from in front of all of them, flat out for 5 s, and then roll. */
+	ride: {
+		near: 30,
+		far: 118,
+		behind: true,
+		lane: 260,
+		speed: 25,
+		script: [{ from: 0, ticks: 300, foot: { gas: true } }]
+	}
+} as const satisfies Record<string, Scenario>;
+export type ScenarioName = keyof typeof SCENARIOS;
+interface Scenario {
+	/** They start this far from the player (m), in plain view... */
+	readonly near: number;
+	readonly far: number;
+	/** ...and all behind them, or anywhere round them. */
+	readonly behind: boolean;
+	/** Metres of the street that have to be clear ahead of the player. */
+	readonly lane: number;
+	readonly speed: number | null;
+	readonly script: readonly Beat[];
+}
+
+export interface Wanted {
+	readonly scenario: ScenarioName;
+	readonly town: number;
+	readonly rng: number;
+	readonly scouts: number;
+	readonly soldiers?: number;
+	readonly seconds?: number;
+	readonly death?: boolean;
+	readonly words?: string;
+}
+
+/** Between starts (m): more than what keeps two of them apart, so none is shoved on the first tick. */
+const ROOM = 5;
+/** Half as wide as the way a player needs (m), and what they roll over without a jolt. */
+const LANE = { half: 1.2, kerb: 0.2 } as const;
+
+/** Whether nothing stands in the player's way from `p` along x for `long` m, `way` 1 or -1. */
+function laneClear({ world }: ScoutWorld, p: Spot, way: number, long: number): boolean {
+	const [x0, x1] = way > 0 ? [p.x - 2, p.x + long] : [p.x - long, p.x + 2];
+	return world.boxes.every((e) => {
+		if (!(e.layers & STANDS) || isGone(world, e)) return true;
+		const { x, y, z } = e.box.center;
+		const r = reachOf(e.box);
+		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) return true;
+		if (y + r.y < LANE.kerb || y - r.y > 2.5) return true;
+		return x + r.x < x0 || x - r.x > x1 || Math.abs(z - p.z) > LANE.half + r.z;
+	});
+}
+
+const cm = (v: number) => Math.round(v * 100) / 100;
+const facing = (a: Spot, b: Spot) => cm(Math.atan2(b.x - a.x, b.z - a.z));
+
+/** `list` in an order of `rnd`'s. */
+function shuffled<T>(list: readonly T[], rnd: () => number): T[] {
+	const out = [...list];
+	for (let k = out.length - 1; k > 0; k--) {
+		const j = Math.floor(rnd() * (k + 1));
+		[out[k], out[j]] = [out[j]!, out[k]!];
+	}
+	return out;
+}
+
+/**
+ * `wanted` in its own town, whose Scouts' world is `world`: the same case for the
+ * same words. Throws if the town has no such street, or not that many places to
+ * start: never fewer Invid than were asked for.
+ */
+export function caseOf(wanted: Wanted, world: ScoutWorld): SwarmCase {
+	const { scenario, town, rng, scouts, soldiers = 0, seconds = 90 } = wanted;
+	const { death = false, words = '' } = wanted;
+	const s: Scenario = SCENARIOS[scenario];
+	const total = scouts + soldiers;
+	const id = `${scenario}/t${town}${words}/r${rng}/n${scouts}l${soldiers}${death ? '/death' : ''}/${seconds}s`;
+	const [street] = world.layout.streets
+		.filter((o) => o.axis === 'x')
+		.sort((a, b) => Math.abs(a.at) - Math.abs(b.at));
+	if (!street) throw new Error(`${id}: town ${town} has no main street`);
+
+	// Where the player starts does not depend on how many come: by the town and the stream alone.
+	const rnd = seeded(rng);
+	const spots: { x: number; z: number; way: number }[] = [];
+	for (let x = street.from + 20; x <= street.to - 20; x += 5)
+		for (const way of [1, -1]) spots.push({ x, z: street.at, way });
+	let most = 0;
+	let any = false;
+	for (const p of shuffled(spots, rnd)) {
+		if (!laneClear(world, p, p.way, s.lane)) continue;
+		any = true;
+		const poses = around(p, s, world, total, rnd);
+		most = Math.max(most, poses.length);
+		if (poses.length < total) continue;
+		return {
+			...{ id, scenario, town, words, rng, mind: 'shipped', death, scouts, soldiers },
+			horizon: Math.round((seconds * 1000) / STEP_MS),
+			player: {
+				...{ x: p.x, z: p.z, yaw: cm((p.way * Math.PI) / 2) },
+				...(s.speed === null ? {} : { ride: s.speed })
+			},
+			// The Soldiers last, as the game's own stages have them, and the furthest off: behind their crowd.
+			invid: [...poses]
+				.sort((a, b) => apart(a, p) - apart(b, p))
+				.map((o, k) => ({ role: k < scouts ? 'scout' : 'soldier', ...o, heading: facing(o, p) })),
+			script: s.script
+		};
+	}
+	throw new Error(
+		any
+			? `${id}: ${total} Invid asked for, and room for ${most} at most in sight of the player`
+			: `${id}: no ${s.lane} m of the main street are clear`
+	);
+}
+
+/** Up to `total` places round `p` to start at. */
+function around(
+	p: Spot & { readonly way: number },
+	s: Scenario,
+	w: ScoutWorld,
+	total: number,
+	rnd: () => number
+): Spot[] {
+	const [scouts, soldiers] = [groundFor('scout', w), groundFor('soldier', w)];
+	const grid: Spot[] = [];
+	const n = Math.ceil(s.far / ROOM);
+	for (let i = -n; i <= n; i++)
+		for (let j = -n; j <= n; j++) {
+			const o = { x: cm(p.x + i * ROOM), z: cm(p.z + j * ROOM) };
+			const off = apart(o, p);
+			if (off < s.near || off > s.far) continue;
+			if (s.behind && (o.x - p.x) * p.way > -s.near / 2) continue;
+			grid.push(o);
+		}
+	const out: Spot[] = [];
+	for (const o of shuffled(grid, rnd)) {
+		if (out.length === total) break;
+		// Fit for either kind, so that whoever it turns out to be can stand there.
+		if (apart(scouts.free(o), o) > 1e-6 || apart(soldiers.free(o), o) > 1e-6) continue;
+		const eye = (q: Spot, up: number) => ({ x: q.x, y: scouts.height(q.x, q.z) + up, z: q.z });
+		if (!clearLine(w.sight, eye(o, Math.min(SCOUT.eye, SOLDIER.eye)), eye(p, 1.2))) continue;
+		out.push(o);
+	}
+	return out;
+}
