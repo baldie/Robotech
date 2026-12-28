@@ -128,9 +128,11 @@ import type { ScoutView } from './render/city/scoutView';
 import type { SoldierView } from './render/city/soldierView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder } from './core/earth/scout';
+import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
+import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
@@ -2053,8 +2055,12 @@ const touchdownPuffs = createPuffs(TOUCHDOWN_DUST);
 const touchdownView = createSmokeView(game.scene, touchdownPuffs);
 /** Its ring: this many puffs, this far out from its centre on plan, metres. */
 const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
-function touchdownDust(feet: Vec3) {
-	const { puffs, radius } = TOUCHDOWN_RING;
+/** ...an Invid's (#3431), a twelfth the weight, and a crowd of them one on another's heels. */
+const INVID_LANDS_DUST = { puffs: 2, radius: 1.5 } as const;
+function touchdownDust(
+	feet: Vec3,
+	{ puffs, radius }: { readonly puffs: number; readonly radius: number } = TOUCHDOWN_RING
+) {
 	for (let i = 0; i < puffs; i++) {
 		const a = (i / puffs) * Math.PI * 2;
 		touchdownPuffs.last = null;
@@ -2128,6 +2134,9 @@ function chaseStages(): StartStage[] {
 		// `?shotsoldier=<m>` (#3424, capture only; `sim`): on foot, a Soldier that far off with a few Scouts.
 		const soldier = pickShotSoldier(search);
 		if (soldier) lost.push(soldier);
+		// `?shotsky=<s>` (#3431, capture only; `sim`): the wave it opens on, that far down out of the sky.
+		const sky = pickShotSky(search);
+		if (sky) lost.push(sky);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -2984,6 +2993,8 @@ const SCOUT_STEP_LOUD = 0.3;
 const SOLDIER_STEP_LOUD = 0.2;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
+/** An Invid out of the sky coming down on the sand (#3431), a few hundred metres off: as loud as a pod's foot there. A guess (taste:audio). */
+const INVID_LANDS_LOUD = 1.5;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 /** The other players' guns and feet since the last frame, and their engines (#3034, core/audio/mates). */
@@ -5077,6 +5088,11 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
 				soldierView?.fire(beam);
 			}
+			// One of a wave down on the sand out there (#3431): a far thud, and what it throws up. A stand-in sound.
+			for (const at of step.scouts.touched ?? []) {
+				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
+				touchdownDust(at, INVID_LANDS_DUST);
+			}
 			if (step.scouts.spotted) soundAlert();
 			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
@@ -6763,12 +6779,14 @@ engine.runRenderLoop(() => {
 			camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
+		// High in the sky (#3431) one is a light and no more: its body comes out of that.
+		const shapes = shapesOf(run.scouts ?? []);
 		scoutView?.frame(
-			(run.scouts ?? []).filter((s) => !s.kind),
+			shapes.filter((s) => !s.kind),
 			alpha,
 			fxClock
 		);
-		soldierView?.frame(run.scouts ?? [], alpha, fxClock);
+		soldierView?.frame(shapes, alpha, fxClock);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;

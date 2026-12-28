@@ -1,7 +1,7 @@
 /**
  * The storm's edge as it is seen from outside it (#3445): from town, nothing.
  * The sand, and whatever stands or walks out there, runs into the horizon with
- * no line, so the desert goes on for ever and a wave comes out of nowhere a bit
+ * no line, so the desert goes on for ever and whoever comes out of it does so a bit
  * at a time. Ride out, and dust climbs the sky ahead, only ahead, before the
  * air itself closes in (./stormAir).
  *

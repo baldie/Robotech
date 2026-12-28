@@ -1,5 +1,6 @@
 // The pink ball of thrust an Invid Scout flies on (#3301).
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -99,6 +100,36 @@ describe('the ball of thrust (#3301)', () => {
 		const { light } = setUp();
 		expect(overlayKindOf(light.material)).toBe('thrustLight');
 		expect(OVERLAYS.thrustLight.on).toContain('lanePaint');
+	});
+
+	it('is a star high in the sky (#3431): comes on slowly, grows, and is an ordinary ball as it lands', () => {
+		const { scene, view, ball } = setUp();
+		// From a phone's distance: the main street to a landing out on the sand.
+		scene.activeCamera = new FreeCamera('eye', new Vector3(0, 2, 420), scene);
+		scene.activeCamera.computeWorldMatrix();
+		const at = (ms: number, leftMs: number, up: number, kind?: 'soldier') => {
+			const s = flier({ phase: 'air', ms, sky: { leftMs } }, up);
+			view.frame([kind ? { ...s, kind } : s], 1, flat);
+			const [b] = drawn(ball);
+			return b ? b.size / Vector3.Distance(b.at, new Vector3(0, 2, 420)) : 0;
+		};
+		const [first, soon, high, middle, end] = [
+			at(20, 32_000, 330),
+			at(3000, 29_000, 300),
+			at(8000, 24_000, 250),
+			at(16_000, 16_000, 170),
+			at(32_000, 0, 0)
+		];
+		// It never pops in.
+		expect(first).toBeLessThan(0.0002);
+		expect(soon).toBeGreaterThan(0.003);
+		expect(high).toBeGreaterThan(soon);
+		expect(middle).toBeGreaterThan(high);
+		// A phone held sideways has about 390 points to a radian: some three across at the least.
+		expect(soon * 2 * 390).toBeGreaterThan(3);
+		expect(end).toBeLessThan(middle);
+		// A Soldier has one as well.
+		expect(at(8000, 24_000, 250, 'soldier')).toBeGreaterThan(0.003);
 	});
 
 	it('draws every one of a wave in two draws, from what it made at load (#3283)', () => {
