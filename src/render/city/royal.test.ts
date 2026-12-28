@@ -54,7 +54,7 @@ describe('the Royal Command Battloid’s two paints (#3429)', () => {
 	it('are one model, each all in its own sheet, with the other let go of', async () => {
 		const both = [];
 		for (const paint of ROYAL_PAINTS) {
-			const { scene, model, hold, parts } = await royal(paint);
+			const { scene, file, model, hold, parts } = await royal(paint);
 			const sheets = new Set(
 				model.meshes.map(
 					(m) =>
@@ -64,8 +64,7 @@ describe('the Royal Command Battloid’s two paints (#3429)', () => {
 			);
 			expect(sheets.size, paint).toBe(1);
 			const [sheet] = sheets;
-			expect(scene.textures.filter((t) => t.name === sheet!.name)).toHaveLength(1);
-			expect(scene.textures.filter((t) => /RoyalCommandBattloid/.test(t.name))).toEqual([sheet]);
+			expect(file.textures.map((t) => t.name)).toEqual([sheet!.name]);
 			hold('fire', SHOTS[0]);
 			both.push({
 				sheet: sheet!.name,

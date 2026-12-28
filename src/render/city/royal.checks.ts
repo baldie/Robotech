@@ -2,6 +2,7 @@
 // at any moment of any act.
 import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Scene } from '@babylonjs/core/scene';
 import { loadInBabylon } from '../../../tools/assets/babylon';
 import {
@@ -19,6 +20,7 @@ const FILE = `public${ROYAL_URL}`;
 
 export interface Royal {
 	readonly scene: Scene;
+	readonly file: AssetContainer;
 	readonly model: RoyalModel;
 	hold(act: RoyalAct, k: number): RoyalPose;
 	settle(): void;
@@ -30,7 +32,8 @@ export async function royal(paint: RoyalPaint = 'Sera'): Promise<Royal> {
 	await loadInBabylon(FILE);
 	const scene = new Scene(new NullEngine());
 	const url = `data:;base64,${readFileSync(FILE).toString('base64')}`;
-	const model = createRoyalModel(scene, await loadRoyal(scene, paint, url));
+	const file = await loadRoyal(scene, paint, url);
+	const model = createRoyalModel(scene, file);
 	const rig = createRoyalRig(model);
 	const settle = () => {
 		model.root.computeWorldMatrix(true);
@@ -38,6 +41,7 @@ export async function royal(paint: RoyalPaint = 'Sera'): Promise<Royal> {
 	};
 	return {
 		scene,
+		file,
 		model,
 		settle,
 		hold(act, k) {

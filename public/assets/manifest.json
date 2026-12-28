@@ -615,12 +615,12 @@
 		"id": "royal-command-battloid",
 		"variant": "picked",
 		"source": "assets/source/royal-command-battloid/battloid.glb",
-		"sourceHash": "8080a7e8561c6cf3",
+		"sourceHash": "2eb92dba6e0b488a",
 		"outputs": [
 			"battloid.glb",
 			"license.txt"
 		],
-		"bytes": 392579,
+		"bytes": 400139,
 		"sourceTriangles": 20710,
 		"triangles": 20710,
 		"primitives": 5,

@@ -55,7 +55,7 @@ WARHEAD, SHOT, HEAT = (96, 104, 190), (255, 172, 226), (255, 226, 240)
 # How much brighter, and plus what: its dark paint and its pale.
 LIFT = (1.3, (9, 7, 15)), (1.05, (0, 0, 0))
 # Corg's, as they must be for the game's light to show them as the show does.
-GREEN, ORANGE, SLOT = (104, 126, 104), (242, 160, 92), (156, 84, 48)
+GREEN, ORANGE, SLOT = (110, 142, 108), (242, 160, 92), (156, 84, 48)
 NIGHT, SHINE, LILAC = (34, 37, 58), (196, 200, 232), (180, 174, 186)
 IRIS, PUPIL = (150, 205, 250), (16, 26, 48)
 # The maker's navy and pink, and the dark pink of the slots.

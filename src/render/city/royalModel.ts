@@ -50,16 +50,12 @@ export async function loadRoyal(
 	url = ROYAL_URL
 ): Promise<AssetContainer> {
 	const file = await LoadAssetContainerAsync(url, scene, { pluginExtension: '.glb' });
-	const sheet = (of: RoyalPaint) => {
-		const mesh = file.meshes.find((m) => m.name.endsWith(SHEETS[of]));
-		const found = (mesh?.material as PBRMaterial | undefined)?.albedoTexture;
-		if (!found) throw new Error(`the Royal Command Battloid has no paint of ${of}’s`);
-		return found;
-	};
-	const own = sheet(paint);
-	const others = ROYAL_PAINTS.map(sheet).filter((s) => s !== own);
+	const from = file.meshes.find((m) => m.name.endsWith(SHEETS[paint]))?.material;
+	const own = (from as PBRMaterial | undefined)?.albedoTexture;
+	if (!own) throw new Error(`the Royal Command Battloid has no paint of ${paint}’s`);
 	for (const material of file.materials) (material as PBRMaterial).albedoTexture = own;
-	for (const other of others) other.dispose();
+	// Each material came with a texture of its own, some of them the paint not wanted.
+	for (const other of file.textures.filter((t) => t !== own)) other.dispose();
 	return file;
 }
 
