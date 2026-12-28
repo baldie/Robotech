@@ -497,6 +497,22 @@ describe('the tree fallen on the cape cod house (#3495)', () => {
 		}
 	});
 
+	it('goes with the house when it comes down, and none of the pile is out where it lay', () => {
+		// What the pile covers, in the plan: no further back than the eaves.
+		const { foot } = rubbleShape(sim.layout, h.building);
+		const ends = [back({ x: foot.x0, z: foot.z0 })[1], back({ x: foot.x1, z: foot.z1 })[1]];
+		expect(Math.min(...ends)).toBeGreaterThan(-4.2);
+		const r = rulesFor(`&shotruin=${h.building}:falling`);
+		const down = play(away(begin(r), r), 9000, undefined, r).at(-1)!.run;
+		expect(r.ruins!.fallen(h.building)).toBe(true);
+		const { x } = trunkAt(-8.2);
+		const over = walk([x + 1.7, -8.2], [x - 1.7, -8.2], 150, r, { ...down, scouts: [] });
+		expect(over[0]).toBeLessThan(x - 1);
+		// ...nor is anything of it left there to meet.
+		const p = world([x, -8.2]);
+		expect(r.foot!.world.near(p.x, p.z, 1, 0.1, 5)).toHaveLength(0);
+	}, 30_000);
+
 	it("has its room in the yard: nothing of the families' and no tree grows in it", () => {
 		// As far as each reaches, near enough (./yards REACH).
 		const reach: Readonly<Record<string, number>> = {

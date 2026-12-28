@@ -13,6 +13,6 @@ export default {
 		query: `${EARTH}&scout=off&shotpilot=-77:0:-54.5:90`,
 		steps: RUN,
 		frame: 70,
-		camera: '-74.5:1.2:-54.5,8,35,-10'
+		camera: '-74.5:1.2:-54.5,8,145,-10'
 	}
 } satisfies Record<string, Scenario>;

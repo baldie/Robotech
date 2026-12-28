@@ -17,6 +17,7 @@ import { GLAZED } from '../../core/city/facade';
 import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
+import { builtOn } from '../../core/city/ruin';
 import { atFlowers } from '../../core/earth/flowers';
 import { atGarage, garagePlan, within } from '../../core/earth/garage';
 import { atTruck, truckPlan } from '../../core/earth/trucks';
@@ -237,15 +238,14 @@ const STONES = { all: 420, lowPower: 150, heap: 24, heapLow: 9 } as const;
 function stones(layout: CityLayout, tile: (x: number, z: number) => Geo, n: number) {
 	const rnd = seeded((layout.seed ^ 0x28910d) >>> 0);
 	const reach = RINGS.sand[1];
+	const built = layout.buildings.map((b) => builtOn(b));
 	for (let k = 0; n > 0 && k < 12000; k++) {
 		const x = (rnd() * 2 - 1) * (reach + RINGS.spine),
 			z = (rnd() * 2 - 1) * reach;
 		const [size, yaw, keep] = [0.12 + 0.36 * rnd() ** 2, rnd() * Math.PI, rnd()];
 		if (keep > (1 - greenAt(x, z)) * (1 - sandAt(x, z))) continue;
 		if (
-			layout.buildings.some(
-				(b) => x > b.lot.x0 - 1 && x < b.lot.x1 + 1 && z > b.lot.z0 - 1 && z < b.lot.z1 + 1
-			) ||
+			built.some((l) => x > l.x0 - 1 && x < l.x1 + 1 && z > l.z0 - 1 && z < l.z1 + 1) ||
 			atGarage(layout.garages, x, z, 0.5) ||
 			atTruck(layout.trucks, x, z, 0.5) ||
 			atFlowers(layout.flowers, x, z, 0.3)
@@ -396,6 +396,7 @@ export function wildGrass(layout: CityLayout, lowPower: boolean): Blades[] {
 		dry = rgb(LAND_COLOURS.dry);
 	const z1 = RINGS.green[1],
 		x1 = z1 + RINGS.spine;
+	const built = layout.buildings.map((b) => builtOn(b));
 	for (let gx = -x1; gx < x1; gx += every)
 		for (let gz = -z1; gz < z1; gz += every) {
 			const x = gx + rnd() * every,
@@ -418,8 +419,8 @@ export function wildGrass(layout: CityLayout, lowPower: boolean): Blades[] {
 			}
 			if (keep > likely) continue;
 			if (
-				layout.buildings.some(
-					({ lot: l }) => x > l.x0 - 0.15 && x < l.x1 + 0.15 && z > l.z0 - 0.15 && z < l.z1 + 0.15
+				built.some(
+					(l) => x > l.x0 - 0.15 && x < l.x1 + 0.15 && z > l.z0 - 0.15 && z < l.z1 + 0.15
 				) ||
 				layout.garages?.some((g) => within(garagePlan(g), x, z, 0.15)) ||
 				layout.trucks?.some((t) => within(truckPlan(t), x, z, 0.15))

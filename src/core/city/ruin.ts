@@ -240,6 +240,18 @@ export const footprintOf = (b: Building): Rect => around(b.parts.filter((p) => !
 /** All its parts cover on plan, what lies out on the ground past it too (#3495). */
 export const coverOf = (b: Building): Rect => around(b.parts);
 
+/** Its lot, less the ground its outlying parts reach over (#3495): `margin` m round its plan there. Grass grows under a fallen tree. */
+export function builtOn(b: Building, margin = 0.5): Rect {
+	if (!b.parts.some((p) => p.outlying)) return b.lot;
+	const [plan, all] = [footprintOf(b), coverOf(b)];
+	return {
+		x0: all.x0 < plan.x0 ? plan.x0 - margin : b.lot.x0,
+		x1: all.x1 > plan.x1 ? plan.x1 + margin : b.lot.x1,
+		z0: all.z0 < plan.z0 ? plan.z0 - margin : b.lot.z0,
+		z1: all.z1 > plan.z1 ? plan.z1 + margin : b.lot.z1
+	};
+}
+
 function around(parts: readonly Rect[]): Rect {
 	let x0 = Infinity,
 		x1 = -Infinity,
