@@ -105,6 +105,8 @@ Read issue `#<N>` and its trusted comments via `app-token.ts`.
 2. **Fix the root cause** while obeying every binding rule in `CLAUDE.md` and
    `docs/review/orientation.md` §3 (state in `src/core`, render only reads, sim
    clock and `seeded()`, press edges in `PRESSES`, shadows via `castShadow`).
+   Never fix a bug by taking out something David put in: `CLAUDE.md`,
+   "Ask before removing what David put in".
 3. **Check sibling paths (orientation Class B):** before running final checks,
    check whether the same assumption or bug exists on sibling paths
    (`lead`/`escorts`/`intruder`, `fighter`/`guardian`/`battloid`/`on-foot`,

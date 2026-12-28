@@ -39,7 +39,9 @@ Read and write only with `npm run -s gh:app -- api …`. Never use plain `gh`, n
    `GIT_LFS_SKIP_SMUDGE=1`; run `npm ci`.
 3. Use `npm run ci:fast` as you edit and `npm run build` before you push. Run
    the full `npm run ci` only if bake or LFS files changed (#1636).
-4. If a `src/core/` simulation change needs the golden re-pinned, do it
+4. If the ticket takes out something David put in, check that it quotes his yes
+   to that exact thing. If not, leave it in: `CLAUDE.md`, "Ask before removing what David put in".
+5. If a `src/core/` simulation change needs the golden re-pinned, do it
    **last**: merge `origin/main`, run
    `GOLDEN_PIN=1 npx vitest run src/core/golden.sweep.test.ts` (PowerShell: set
    `$env:GOLDEN_PIN=1` first), then
