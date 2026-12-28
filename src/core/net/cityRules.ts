@@ -27,6 +27,7 @@ import { pickBigger } from '../earth/soldier';
 import { SOLDIER_CODE } from '../earth/soldierStep';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
+import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
 import { pickSkid, SKID } from '../drive/skid';
@@ -515,9 +516,14 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 	const bleeds = pickInvidBleed(search) ? { bleeds: true as const } : {};
 	// Soldiers among them (#3424, Experimental): off, none come.
 	const some = pickBigger(search) !== 'off';
-	// ...and the Shock Troopers (#3425), and the Royal Command Battloid (#3432).
+	// ...and the Shock Troopers (#3425), the Enforcer (#3426) and the Royal Command Battloid (#3432).
 	const soldiers = some
-		? { soldiers: SOLDIER_CODE, troopers: TROOPER_CODE, royals: ROYAL_CODE }
+		? {
+				soldiers: SOLDIER_CODE,
+				troopers: TROOPER_CODE,
+				enforcers: ENFORCER_CODE,
+				royals: ROYAL_CODE
+			}
 		: {};
 	// ...and the houses' insides, as the pilot meets them, for those to go in by.
 	const indoors = some ? { indoors: soldierIndoors(sim, search, insides) } : {};

@@ -39,6 +39,17 @@ export interface NeighborTuning {
 	readonly still: number;
 }
 
+/**
+ * Tools-only query counters (#3508). Passed only by offline benchmarks; never affects
+ * return values, never serialized, and left undefined in normal runs.
+ */
+export interface NeighborProbe {
+	views: number;
+	checks: number;
+	rays: number;
+	seen: number;
+}
+
 /** Another Scout, as one sees it. No unit but a share of something: what each is a share of is said. */
 export interface Neighbor {
 	/** How far off, as a share of `range`: 0 on top of it, 1 at the end of it. */
@@ -104,14 +115,17 @@ function seenBy(
 	all: readonly Scout[],
 	sight: RoamWorld,
 	hides?: (a: Spot, b: Spot) => boolean,
-	t: NeighborTuning = NEIGHBORS
+	t: NeighborTuning = NEIGHBORS,
+	probe?: NeighborProbe
 ): Seen[] {
+	if (probe) probe.views++;
 	if (!scoutUp(me)) return [];
 	const { position: here, heading } = me;
 	const { cone, near } = eyesNow(me);
 	const about: Seen[] = [];
 	for (const s of all) {
 		if (s.id === me.id || s.kind || !scoutUp(s)) continue;
+		if (probe) probe.checks++;
 		const x = s.position.x - here.x;
 		const z = s.position.z - here.z;
 		const d = Math.hypot(x, s.position.y - here.y, z);
@@ -126,8 +140,11 @@ function seenBy(
 	const out: Seen[] = [];
 	for (const o of about) {
 		if (out.length >= t.most) break;
-		if (hides?.(here, o.s.position) || !clearLine(sight, eye, scoutBody(o.s).center)) continue;
+		if (hides?.(here, o.s.position)) continue;
+		if (probe) probe.rays++;
+		if (!clearLine(sight, eye, scoutBody(o.s).center)) continue;
 		out.push(o);
+		if (probe) probe.seen++;
 	}
 	return out;
 }
@@ -146,11 +163,12 @@ export function neighborView(
 	all: readonly Scout[],
 	sight: RoamWorld,
 	hides?: (a: Spot, b: Spot) => boolean,
-	t: NeighborTuning = NEIGHBORS
+	t: NeighborTuning = NEIGHBORS,
+	probe?: NeighborProbe
 ): NeighborView {
 	const neighbors: Neighbor[] = [];
 	let crowd = 0;
-	for (const { s, d, bearing } of seenBy(me, all, sight, hides, t)) {
+	for (const { s, d, bearing } of seenBy(me, all, sight, hides, t, probe)) {
 		const separation = d / t.range;
 		neighbors.push({ separation, bearing, moving: movingOf(s, me.heading, t.still) });
 		crowd += 1 - separation;
