@@ -171,15 +171,22 @@ describe('what its beam does (#3426)', () => {
 		expect(up.filter((id) => id < 4).length).toBeLessThan(3);
 	});
 
-	it('takes the armour a hit at a time, not all of it at once', () => {
-		const run = armoured(rules, 0, 0, 0);
-		const whole = run.drive!.health;
-		const s = firing({ x: 45, z: 0 }, at(0, 0));
-		const { steps } = play({ ...run, scouts: [s] }, 1);
-		const lost = (seconds: number) => whole - steps[Math.round(seconds * 60)]!.run.drive!.health;
-		expect(lost(0.1)).toBe(1);
-		expect(lost(0.6)).toBe(1);
-		expect(lost(0.9)).toBe(2);
+	it('takes the armour, or a car somebody drives, a hit at a time, not all of it at once', () => {
+		const kit = rules.drive!;
+		const car = kit.cars.find((c) => !kit.tuning.classes[c.cls].bike)!;
+		const run = begin(rules);
+		const boarded = kit.code.boardCar({ car, runs: true }, run.cars, kit.tuning);
+		const drive = { ...boarded, x: 0, y: 0, z: 0, heading: 0 };
+		const foot = kit.code.seatedPilot(run.foot!, drive, kit.code.STILL, rules.foot!.tuning);
+		const driven: Run = { ...run, foot, footBefore: foot, drive };
+		for (const at0 of [armoured(rules, 0, 0, 0), driven]) {
+			const whole = at0.drive!.health;
+			const { steps } = play({ ...at0, scouts: [firing({ x: 45, z: 0 }, at(0, 0))] }, 1);
+			const lost = (s: number) => whole - steps[Math.round(s * 60)]!.run.drive!.health;
+			expect(lost(0.1), at0.drive!.cls).toBe(1);
+			expect(lost(0.6), at0.drive!.cls).toBe(1);
+			expect(lost(0.9), at0.drive!.cls).toBe(2);
+		}
 	});
 });
 
