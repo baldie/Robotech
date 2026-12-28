@@ -35,7 +35,7 @@ import { FEEL } from '../../../src/core/earth/feel';
 import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
 import { readInstincts, type InstinctTable } from '../../../src/core/earth/instincts';
-import { MINDS, withSwarm, type Mind } from '../../../src/core/earth/swarm';
+import { MINDS, withSwarm, type Mind, type SwarmProfile } from '../../../src/core/earth/swarm';
 import {
 	caseOf,
 	faultsOf,
@@ -270,12 +270,13 @@ function landedIn(was: Run, step: RunStep): number {
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** `c`'s rules with the mind it asks for (#3507). `tells`: every step says what each Scout went by (`RunStep.minds`). */
-export function mindedRules(c: SwarmCase, tells = false): RunRules {
+export function mindedRules(c: SwarmCase, tells = false, profile?: SwarmProfile): RunRules {
 	const { mind, table, orders } = c;
 	const plan = {
 		...{ mind, table },
 		...(orders ? { orders } : {}),
-		...(tells ? { tells: true as const } : {})
+		...(tells ? { tells: true as const } : {}),
+		...(profile ? { profile } : {})
 	};
 	const { rules, why } = withSwarm(rulesFor(c), plan);
 	if (why) throw new Error(`${c.id}: ${why}`);
@@ -283,10 +284,10 @@ export function mindedRules(c: SwarmCase, tells = false): RunRules {
 }
 
 /** `c` played to its end, which is never later than its horizon. `sink` is told every tick and can change nothing. */
-export function runCase(c: SwarmCase, sink?: Sink, tells = false): Summary {
+export function runCase(c: SwarmCase, sink?: Sink, tells = false, profile?: SwarmProfile): Summary {
 	const wrong = faultsOf(c);
 	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
-	const rules = mindedRules(c, tells);
+	const rules = mindedRules(c, tells, profile);
 	let run = beginRun(c, rules);
 	const roster = run.scouts!.map((s) => s.id).join();
 	const count = () => {
