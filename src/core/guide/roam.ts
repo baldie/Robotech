@@ -1283,6 +1283,11 @@ export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
 	};
 }
 
+/** Whether building `k` has come down in this run (#3634). */
+export function isFallen(w: RoamWorld, k: number): boolean {
+	return !!w.occluders?.world.fallen?.has(k);
+}
+
 /** Whether a pilot at `p` is inside a building (`parts` or underground bunker `room`). */
 export function sheltered(w: RoamWorld, p: Vec3): boolean {
 	return shelterOf(w, p) >= 0;
@@ -1291,6 +1296,7 @@ export function sheltered(w: RoamWorld, p: Vec3): boolean {
 /** The building a pilot at `p` is inside (`shelterParts` or underground `bunkerRooms`), or -1. */
 export function shelterOf(w: RoamWorld, p: Vec3): number {
 	for (const k of buildingsNear(w, p.x, p.z)) {
+		if (isFallen(w, k)) continue;
 		const b = w.buildings[k]!;
 		const parts = w.shelterParts?.[k];
 		if (parts) {
@@ -1623,6 +1629,7 @@ export function pickWall(
 	const s = street(w, roam);
 	const near: number[] = [];
 	w.buildings.forEach((b, k) => {
+		if (isFallen(w, k)) return;
 		const { lot } = b;
 		const cx = (lot.x0 + lot.x1) / 2;
 		const cz = (lot.z0 + lot.z1) / 2;
@@ -3547,7 +3554,7 @@ export function markLine(
 		};
 	}
 	const b = w.buildings[mark.building];
-	if (!b?.boxes.length) return null;
+	if (!b?.boxes.length || isFallen(w, mark.building)) return null;
 	const onIt = (p: Vec3 | null) => {
 		if (!p) return null;
 		const got = landing(w, muzzle, p);

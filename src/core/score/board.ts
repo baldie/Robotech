@@ -7,6 +7,7 @@
 import { TIERS } from '../combat/damage';
 import {
 	enforcerCount,
+	greenCount,
 	invidCount,
 	pinkCount,
 	soldierCount,
@@ -157,7 +158,7 @@ function scoutsMost(wave: number): number {
 function biggerMost(wave: number): number {
 	let most = 0;
 	for (let i = 0; i < Math.floor(wave); i++)
-		most += soldierCount(i) + trooperCount(i) + enforcerCount(i) + pinkCount(i);
+		most += soldierCount(i) + trooperCount(i) + enforcerCount(i) + pinkCount(i) + greenCount(i);
 	return most;
 }
 

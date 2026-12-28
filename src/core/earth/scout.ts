@@ -710,10 +710,17 @@ function clawTip({ position: p, heading }: Scout): Vec3 {
 }
 
 /** Whether a house's wall is all its claw could reach on the way to `q` (#3418): it is as near as it gets, and tears at that. */
-function wallInReach(s: Scout, q: ScoutQuarry, w: ScoutWorld): boolean {
+function wallInReach(
+	s: Scout,
+	q: ScoutQuarry,
+	w: ScoutWorld,
+	fallen?: (building: number) => boolean
+): boolean {
 	if (Math.abs(wrap(toward(s.position, q.position) - s.heading)) > SCOUT.claw.arc) return false;
 	const tip = clawTip(s);
-	const near = w.layout.buildings.some((_, id) => inLot(w, id, tip));
+	const near = w.layout.buildings.some(
+		(_, id) => !fallen?.(id) && !w.world.fallen?.has(id) && inLot(w, id, tip)
+	);
 	return near && solidBetween(w, { ...s.position, y: tip.y }, tip);
 }
 
@@ -1137,7 +1144,7 @@ export function stepScout(
 	let claw = was.claw && { ...was.claw, ms: was.claw.ms + dtMs };
 	let struck = false;
 	let clawed: Vec3 | undefined;
-	const tears = () => !going && level(goal.at) && wallInReach(moved, quarry!, w);
+	const tears = () => !going && level(goal.at) && wallInReach(moved, quarry!, w, fallen);
 	if (
 		!claw &&
 		!moved.flight &&
@@ -1461,7 +1468,8 @@ const sweeping = (ms: number) =>
 /** The searching eye `s` has out, and what it shines into (#3237); null while it has none. */
 export function peekLight(s: Scout, w: ScoutWorld): PeekLight | null {
 	const { peek: building } = s.mind;
-	if (building === undefined || !w.peek || !scoutUp(s)) return null;
+	if (building === undefined || !w.peek || !scoutUp(s) || w.world.fallen?.has(building))
+		return null;
 	const { x, y, z } = s.position;
 	return {
 		building,
