@@ -13,7 +13,7 @@ import { INDOORS, seesFrom } from './indoors';
 import { call, give, RANK, toldOn, type Order } from './invidOrders';
 import { scoutAt, scoutBody, scoutsApart, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
-import { goOn, openTown, searchOf, sentIn, waysOf } from './soldierIndoors.checks';
+import { goOn, openTown, porchOf, searchOf, sentIn, waysOf } from './soldierIndoors.checks';
 import { SOLDIER, soldierAt, stepSoldier } from './soldier';
 
 const town = openTown(5);
@@ -86,6 +86,14 @@ describe('a Soldier in a house (#3424)', () => {
 			expect(apart({ x, z }, on)).toBeLessThan(0.05 * long);
 		}
 	});
+
+	it.each([
+		['in', false],
+		['out', true]
+	])(
+		'never cuts through the walls when it hears something from the porch, on its way %s',
+		(_, out) => expect(oneOfEach.flatMap(({ id }) => porchOf(town, id, out as boolean))).toEqual([])
+	);
 
 	it('leaves a house another of them is in to that one', () => {
 		const first = within(colonial, waysOf(town, colonial).lookouts[0]!, 0);

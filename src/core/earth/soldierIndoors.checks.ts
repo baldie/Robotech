@@ -95,6 +95,74 @@ export function searchOf(w: ScoutWorld, house: number, thrown = Infinity): strin
 	return bad;
 }
 
+/**
+ * What is wrong with the way a Soldier on `house`'s porch goes when it hears something:
+ * past each other door, or back inside. `out`: on its way out, not in.
+ */
+export function porchOf(w: ScoutWorld, house: number, out: boolean): string[] {
+	const ways = waysOf(w, house);
+	const { doors, lookouts, solids } = ways;
+	const bad: string[] = [];
+	const leads: Vec3[] = [
+		...doors.map(({ gate, out: o }) => ({ x: gate.x + o.x * 12, y: 0, z: gate.z + o.z * 12 })),
+		...lookouts.slice(-1)
+	];
+	doors.forEach((door, k) => {
+		for (const lead of leads)
+			for (const along of [0.15, 0.5, 0.85]) {
+				const { gate, at } = door;
+				const position = {
+					x: gate.x + (at.x - gate.x) * along,
+					y: at.y * along,
+					z: gate.z + (at.z - gate.z) * along
+				};
+				const from = sentIn(w, house, lookouts[0]!);
+				const search = {
+					house,
+					phase: out ? ('out' as const) : ('in' as const),
+					door: k,
+					at: lookouts[0]!,
+					fresh: !out,
+					looked: [],
+					next: null,
+					way: out ? [{ ...gate, y: 0 }] : [at, door.inside],
+					bound: out ? ('out' as const) : ('door' as const),
+					dwellMs: 0,
+					wrecked: false
+				};
+				let s: Scout = {
+					...from,
+					position,
+					before: { position, heading: from.heading },
+					alert: { ...from.alert, state: 'heard', at: lead },
+					soldier: { ...from.soldier!, search }
+				};
+				for (let t = 0; t < 25 * 60 && s.soldier!.search; t++) {
+					s = stepSoldier(s, null, w, STEP_MS).scout;
+					const p = s.position;
+					// Its middle in anything solid at its waist.
+					const hit = solids.some((b) => {
+						if (b.center.y + b.half.y < p.y + 0.6 || b.center.y - b.half.y > p.y + 1.7)
+							return false;
+						const { w: c, y: q } = b.orientation;
+						const [cos, sin] = [c * c - q * q, 2 * c * q];
+						const [dx, dz] = [p.x - b.center.x, p.z - b.center.z];
+						return (
+							Math.abs(dx * cos - dz * sin) < b.half.x + 0.2 &&
+							Math.abs(dx * sin + dz * cos) < b.half.z + 0.2
+						);
+					});
+					if (!hit) continue;
+					bad.push(
+						`house ${house}, door ${k}, ${along}: in a wall at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`
+					);
+					break;
+				}
+			}
+	});
+	return bad;
+}
+
 /** `s` for `seconds`, `each` told of every step. */
 export function goOn(
 	s: Scout,
