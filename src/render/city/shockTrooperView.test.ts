@@ -175,6 +175,10 @@ describe('the ground over one (#3425)', () => {
 			view.frame([s], 1, t);
 		}
 		expect(view.drawn).toBeGreaterThan(6);
+		// Clear over the heap it comes off.
+		const at = view.mesh.thinInstanceGetWorldMatrices().map((m) => m.getTranslation().y);
+		const heap = RIDGE.tall * RIDGE.swell;
+		expect(at.filter((y) => y > one().position.y + heap + 0.2).length).toBeGreaterThan(3);
 		scene.getEngine().dispose();
 	});
 });

@@ -107,6 +107,8 @@ interface Lump {
 	readonly size: number;
 	readonly seed: number;
 	readonly v?: Vec3;
+	/** How far down from there the ground is (m). */
+	readonly fall?: number;
 }
 
 interface Over {
@@ -177,14 +179,15 @@ export function createRidgeView(
 		pool.push({ ...l, seed: ++count });
 		if (pool.length > slots - 3 * 4) pool.shift();
 	};
-	const throwUp = (from: Vec3, up: number, out: number, clock: number) => {
+	const throwUp = (from: Vec3, up: number, out: number, clock: number, fall = 1.2) => {
 		const [a, b] = [hash(count + 0.3) * 2 * Math.PI, 0.6 + 0.4 * hash(count + 0.7)];
 		const v = { x: Math.sin(a) * out * b, y: up * b, z: Math.cos(a) * out * b };
 		add({
 			at: { x: from.x + Math.sin(a) * 0.4, y: from.y + 0.2, z: from.z + Math.cos(a) * 0.4 },
 			born: clock,
 			size: RIDGE.clod * (0.6 + 0.9 * hash(count + 0.1)),
-			v
+			v,
+			fall
 		});
 	};
 	const put = (p: Vec3, wide: number, tall: number, yaw: number, tilt = 0) => {
@@ -226,7 +229,7 @@ export function createRidgeView(
 						z: o.at.z + (at.z - o.at.z) * k
 					};
 					add({ at: p, born: clock, size: 0.8 + 0.5 * hash(count + 0.5) });
-					throwUp(p, RIDGE.up.ridge, 1.6, clock);
+					throwUp({ ...p, y: p.y + RIDGE.tall }, RIDGE.up.ridge, 2.2, clock);
 					if (d + every > gone) o.at = p;
 				}
 			put(at, RIDGE.wide * RIDGE.head, RIDGE.tall * RIDGE.head, clock / 90);
@@ -238,7 +241,12 @@ export function createRidgeView(
 			put(at, RIDGE.wide * (1 + (big - 1) * 0.75), RIDGE.tall * big * shudder, s.id);
 			if (clock - o.spat > RIDGE.spitMs) {
 				o.spat = clock;
-				throwUp({ ...at, y: at.y + 0.5 * k }, RIDGE.up.swell * (0.6 + 0.4 * k), 2.6, clock);
+				throwUp(
+					{ ...at, y: at.y + RIDGE.tall * big * 0.85 },
+					RIDGE.up.swell * (0.6 + 0.4 * k),
+					3,
+					clock
+				);
 			}
 		}
 		const out = phase === 'climb' || phase === 'up' || phase === 'dig';
@@ -288,7 +296,7 @@ export function createRidgeView(
 				if (l.v) {
 					const t = age / 1000;
 					const y = l.at.y + l.v.y * t - (G * t * t) / 2;
-					if (y < l.at.y - 0.3) {
+					if (y < l.at.y - l.fall!) {
 						pool.splice(k, 1);
 						continue;
 					}
