@@ -1,0 +1,425 @@
+{
+	"version": 1,
+	"towns": [
+		{
+			"town": "development-01",
+			"seed": "b56b063544b62854",
+			"layout": "f4a174638ba40395"
+		},
+		{
+			"town": "development-02",
+			"seed": "7934c76d9fc468d0",
+			"layout": "84b6e6634e0c9979"
+		},
+		{
+			"town": "development-03",
+			"seed": "66ad864cf97b0165",
+			"layout": "ae9c2b57be2adce8"
+		},
+		{
+			"town": "development-04",
+			"seed": "2c3b3dc7b58bf319",
+			"layout": "a7ebdd37d075e645"
+		},
+		{
+			"town": "development-05",
+			"seed": "b82301bdc27cefd8",
+			"layout": "9d7de10cadfa4728"
+		},
+		{
+			"town": "development-06",
+			"seed": "08a4891737d28a55",
+			"layout": "a0254234736a7876"
+		},
+		{
+			"town": "development-07",
+			"seed": "4baab2ced4ed69db",
+			"layout": "19b1cbbc19176563"
+		},
+		{
+			"town": "development-08",
+			"seed": "c48e78bb9e5a724c",
+			"layout": "9c57c6ce9f8e442c"
+		},
+		{
+			"town": "development-09",
+			"seed": "9b4cbd876c3dd4ec",
+			"layout": "ebde1aef10de9599"
+		},
+		{
+			"town": "development-10",
+			"seed": "550711423ea222fc",
+			"layout": "5576c32609ecc6be"
+		},
+		{
+			"town": "development-11",
+			"seed": "cde5803282eb16eb",
+			"layout": "48c15cdda1b91b2f"
+		},
+		{
+			"town": "development-12",
+			"seed": "50f1cedae6e0ebd3",
+			"layout": "e3d3aad08c92a921"
+		},
+		{
+			"town": "development-13",
+			"seed": "29d280c6ff481fcb",
+			"layout": "5d65b0affd727eb2"
+		},
+		{
+			"town": "development-14",
+			"seed": "b6bfa02a7320e365",
+			"layout": "173d4e91fa8e4904"
+		},
+		{
+			"town": "development-15",
+			"seed": "aee61718960a44a5",
+			"layout": "b49a58cec6f4c3fc"
+		},
+		{
+			"town": "development-16",
+			"seed": "ce532236af27cd36",
+			"layout": "cfad9e0beef7cb25"
+		},
+		{
+			"town": "development-17",
+			"seed": "f25d5944e2c14887",
+			"layout": "75f3296fcac2cb74"
+		},
+		{
+			"town": "development-18",
+			"seed": "e2b619962dd5d8b8",
+			"layout": "891a9a4c09341fbe"
+		},
+		{
+			"town": "development-19",
+			"seed": "1f3d64d6e234f6c3",
+			"layout": "de14dd3c330311de"
+		},
+		{
+			"town": "development-20",
+			"seed": "6a7e7f8aee988fd0",
+			"layout": "2dd3e9630a62559b"
+		},
+		{
+			"town": "development-21",
+			"seed": "de4e544b1a8acdfb",
+			"layout": "8e3084aaff4399e2"
+		},
+		{
+			"town": "development-22",
+			"seed": "550f295a3af7d222",
+			"layout": "f34fda9060d5f93c"
+		},
+		{
+			"town": "development-23",
+			"seed": "5ab91a8653217afe",
+			"layout": "a2de32f9c4b13e5f"
+		},
+		{
+			"town": "development-24",
+			"seed": "1cb2a7b2b33c9100",
+			"layout": "4a8ac776d0256b02"
+		},
+		{
+			"town": "validation-01",
+			"seed": "403d66b39ea75d17",
+			"layout": "36102e4e0f840a56"
+		},
+		{
+			"town": "validation-02",
+			"seed": "0cf6ecef58ff1fb6",
+			"layout": "90235b7e89292234"
+		},
+		{
+			"town": "validation-03",
+			"seed": "4d64d90f34790a6d",
+			"layout": "ba33fd04664d6dcf"
+		},
+		{
+			"town": "validation-04",
+			"seed": "667f97281430128c",
+			"layout": "f25ae586625fe72f"
+		},
+		{
+			"town": "validation-05",
+			"seed": "35efb8d160987995",
+			"layout": "46bbf64fa50f2af4"
+		},
+		{
+			"town": "validation-06",
+			"seed": "9e2689e419b18973",
+			"layout": "d997c7c805d5e807"
+		},
+		{
+			"town": "validation-07",
+			"seed": "5de532dd3d78aaaf",
+			"layout": "8ea4d70fe595e103"
+		},
+		{
+			"town": "validation-08",
+			"seed": "d0d6b992c9a6809b",
+			"layout": "7db60dfe1e0d794a"
+		},
+		{
+			"town": "validation-09",
+			"seed": "b186408623b90e52",
+			"layout": "214ef26aea49ec24"
+		},
+		{
+			"town": "validation-10",
+			"seed": "a60a3c8026dc496d",
+			"layout": "829a9929583220d8"
+		},
+		{
+			"town": "validation-11",
+			"seed": "fcd3de6fa922d582",
+			"layout": "5f5ce396211b8efd"
+		},
+		{
+			"town": "validation-12",
+			"seed": "d3635f309f82b0f3",
+			"layout": "445ff7b6a97d1157"
+		},
+		{
+			"town": "final-01",
+			"seed": "772a12d9ce17d0e9",
+			"layout": "3e0168dfa2364fa7"
+		},
+		{
+			"town": "final-02",
+			"seed": "328f8f68eee6dd19",
+			"layout": "892ce73d568614f7"
+		},
+		{
+			"town": "final-03",
+			"seed": "ef86f0936590f0d9",
+			"layout": "86451be39354cde5"
+		},
+		{
+			"town": "final-04",
+			"seed": "6fef0719fdd84a3b",
+			"layout": "3b756bea19ce8305"
+		},
+		{
+			"town": "final-05",
+			"seed": "d1fb42f33c4c0520",
+			"layout": "50403198cfc3ab79"
+		},
+		{
+			"town": "final-06",
+			"seed": "40e6eb318f346ed8",
+			"layout": "6dd72d876e8b2c0a"
+		},
+		{
+			"town": "final-07",
+			"seed": "0adcb9c6973be0bb",
+			"layout": "8e7083a2c6e668e2"
+		},
+		{
+			"town": "final-08",
+			"seed": "3eb77ad85c0f029a",
+			"layout": "4e63213167e4812a"
+		},
+		{
+			"town": "final-09",
+			"seed": "cebb320b425f6a87",
+			"layout": "222b850ad3f84556"
+		},
+		{
+			"town": "final-10",
+			"seed": "5de2995afb09fa65",
+			"layout": "407a516bd4ad2cb5"
+		},
+		{
+			"town": "final-11",
+			"seed": "170add3dc95aff46",
+			"layout": "5f3d47a6cdc7410b"
+		},
+		{
+			"town": "final-12",
+			"seed": "4e127ba6237dcd55",
+			"layout": "fc70b2c8779bb2b4"
+		},
+		{
+			"town": "final-13",
+			"seed": "d2fad0d255f9f4ef",
+			"layout": "6991673c439249d6"
+		},
+		{
+			"town": "final-14",
+			"seed": "4fc432e04c259358",
+			"layout": "aabfd4c31427e6c5"
+		},
+		{
+			"town": "final-15",
+			"seed": "181a13485334c328",
+			"layout": "8ee53ff5df00739e"
+		},
+		{
+			"town": "final-16",
+			"seed": "1af4236738511073",
+			"layout": "d1ebf45b87187552"
+		},
+		{
+			"town": "final-17",
+			"seed": "4f2e2ed1b4431e91",
+			"layout": "8faefd6e5d37438a"
+		},
+		{
+			"town": "final-18",
+			"seed": "22ac06dee78782af",
+			"layout": "00c1a47245eeff42"
+		},
+		{
+			"town": "final-19",
+			"seed": "b0c2dfb1244bf152",
+			"layout": "295a4c5396681b77"
+		},
+		{
+			"town": "final-20",
+			"seed": "bdcea531b5172b36",
+			"layout": "e142b3272a52ec11"
+		},
+		{
+			"town": "final-21",
+			"seed": "9ac91bf4bcac00ff",
+			"layout": "c139baa65000f0de"
+		},
+		{
+			"town": "final-22",
+			"seed": "0bca03ae15375d6b",
+			"layout": "231110c915d9f037"
+		},
+		{
+			"town": "final-23",
+			"seed": "3dd808707a17c1ad",
+			"layout": "cc23aae0e5662496"
+		},
+		{
+			"town": "final-24",
+			"seed": "2b643e831df849fe",
+			"layout": "6b63f8f6802f5fb7"
+		},
+		{
+			"town": "reserve-01",
+			"seed": "9acdfbc9e9006f1a",
+			"layout": "92fd33bd4514d553"
+		},
+		{
+			"town": "reserve-02",
+			"seed": "086f7ffde860c817",
+			"layout": "7f02c36f67384caa"
+		},
+		{
+			"town": "reserve-03",
+			"seed": "3fba2a097e33938f",
+			"layout": "8c31d5b6611a6e41"
+		},
+		{
+			"town": "reserve-04",
+			"seed": "963a3269a6071a87",
+			"layout": "33adbe80f0e5e0e9"
+		},
+		{
+			"town": "reserve-05",
+			"seed": "0d337e8fc806a119",
+			"layout": "07242b6233cf8eec"
+		},
+		{
+			"town": "reserve-06",
+			"seed": "be4f01f46ce89b02",
+			"layout": "85fa2b85f248178a"
+		},
+		{
+			"town": "reserve-07",
+			"seed": "fdd5a957d959f847",
+			"layout": "6540bdf1ba6d8b15"
+		},
+		{
+			"town": "reserve-08",
+			"seed": "07d3b8e6d57b22db",
+			"layout": "7039406df79e1650"
+		},
+		{
+			"town": "reserve-09",
+			"seed": "0a3f56583446ed6c",
+			"layout": "cdfbabf22161b668"
+		},
+		{
+			"town": "reserve-10",
+			"seed": "4ff9d73458cabe49",
+			"layout": "84bc5c15cba3685b"
+		},
+		{
+			"town": "reserve-11",
+			"seed": "7d27254c17bda42c",
+			"layout": "54cb04e67cc21366"
+		},
+		{
+			"town": "reserve-12",
+			"seed": "dfa8ba4160cd0ed8",
+			"layout": "d18c4529e2c8420c"
+		},
+		{
+			"town": "reserve-13",
+			"seed": "48016e293fea6f2f",
+			"layout": "9eacc802f51a973f"
+		},
+		{
+			"town": "reserve-14",
+			"seed": "ca35c4886a037d2f",
+			"layout": "73eafad2731c3fd8"
+		},
+		{
+			"town": "reserve-15",
+			"seed": "aa8ca040d2292728",
+			"layout": "2d78349331c7ce44"
+		},
+		{
+			"town": "reserve-16",
+			"seed": "d3ab5db6389f021f",
+			"layout": "88023359a31deaab"
+		},
+		{
+			"town": "reserve-17",
+			"seed": "1b0757bbaf8ffa10",
+			"layout": "98e0c275e902338a"
+		},
+		{
+			"town": "reserve-18",
+			"seed": "75693dcbecdc2582",
+			"layout": "20c41383f1f6766a"
+		},
+		{
+			"town": "reserve-19",
+			"seed": "3b09b2ad3e4d22b7",
+			"layout": "2c1027953fdc1e37"
+		},
+		{
+			"town": "reserve-20",
+			"seed": "21a4612c0cb01a9c",
+			"layout": "aedc3cd3edc7b8fa"
+		},
+		{
+			"town": "reserve-21",
+			"seed": "e94ca71413cc7124",
+			"layout": "84432ec5fddaf93d"
+		},
+		{
+			"town": "reserve-22",
+			"seed": "d084f063ceaf4c87",
+			"layout": "845c29a48da9551a"
+		},
+		{
+			"town": "reserve-23",
+			"seed": "d84bb66568d32da5",
+			"layout": "e50ba67657b0312a"
+		},
+		{
+			"town": "reserve-24",
+			"seed": "292b1a820b343976",
+			"layout": "e43d1bca8f4c7789"
+		}
+	]
+}
