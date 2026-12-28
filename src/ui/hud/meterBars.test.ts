@@ -289,16 +289,33 @@ describe("the Cyclone's tank on Earth (#2897)", () => {
 		expect(row.className).toBe('meter empty');
 	});
 
-	it('shows for a moment, without words, that it took no cell', () => {
+	it('shows how full its last tick is, and what the pilot carries (#3436)', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		const parts = (box: Fake) => box.children.map((t) => t.dataset['part'] ?? '');
+		hud.update(null, { level: 2 + 1 / 9, max: 4 }, { level: 1.5, max: 3 });
+		const row = root.children.find((r) => r.dataset['meter'] === 'tank')!;
+		const [, ticks, cans] = row.children;
+		expect(parts(ticks!)).toEqual(['', '', '1', '']);
+		expect(cans!.children.map((c) => c.className)).toEqual(['can on', 'can on', 'can']);
+		expect(parts(cans!)).toEqual(['', '2', '']);
+		hud.update(null, { level: 3, max: 4 }, { level: 0, max: 3 });
+		expect([...parts(ticks!), ...parts(cans!)].join('')).toBe('');
+		expect(cans!.children.every((c) => c.className === 'can')).toBe(true);
+		expect(row.children).toHaveLength(3);
+	});
+
+	it('shows for a moment, without words, that it took no rider', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
 		let t = 0;
 		const hud = createMeterBars(doc, root as unknown as HTMLElement, { now: () => t });
 		hud.update(null, { level: 10, max: 10 });
-		hud.refuse('full');
+		hud.refuse('empty');
 		hud.update(null, { level: 10, max: 10 });
 		const row = root.children.find((r) => r.dataset['meter'] === 'tank');
-		expect(row?.dataset['refused']).toBe('full');
+		expect(row?.dataset['refused']).toBe('empty');
 		expect(row?.children[0]?.textContent).toBe('Protoculture');
 		t = 1000;
 		hud.update(null, { level: 10, max: 10 });

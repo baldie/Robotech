@@ -146,6 +146,16 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		expect(mesh('Cyclone stand').isEnabled()).toBe(false);
 	});
 
+	it('says where its rider’s hips are, for the belt, and how the bike leans (#3436)', () => {
+		pose();
+		expect(view.hips()).toBeNull();
+		pose({ ridden: true, at: { x: 5, y: 0, z: 7 } });
+		const { at } = view.hips()!;
+		expect(Math.hypot(at.x - 5, at.z - 7)).toBeLessThan(0.6);
+		expect(at.y).toBeGreaterThan(0.5);
+		expect(at.y).toBeLessThan(1.1);
+	});
+
 	it('lights its lamps while the engine runs, and goes dark when it stops', () => {
 		const brightest = () =>
 			Math.max(

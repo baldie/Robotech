@@ -84,6 +84,8 @@ const HULL_ROW = { label: 'Hull', name: 'Hull and shield' } as const;
 
 /** The Cyclone's tank on Earth (#2897): a row of its own, there only with a tank. */
 const TANK_LABEL = 'Protoculture';
+/** A tick part full shows in so many steps (#3436): what a droplet adds is seen. */
+const PARTS = 4;
 /** How long the tank's row shows it refused a press (ms): a ui guess. */
 const REFUSED_MS = 450;
 
@@ -137,6 +139,9 @@ export function createMeterBars(
 	for (const { key, label, name: spoken } of METER_ROWS) rows.set(key, makeRow(key, label, spoken));
 	/** The tank's (#2897), made with the first tank. */
 	let tankRow: Row | null = null;
+	/** ...the canisters the pilot has on them beside it (#3436), each as full as it is. */
+	let cans: El[] = [];
+	let carried = '';
 	let refusedUntil = -Infinity;
 	const shieldRow = rows.get('shield')!;
 	const hull: Ticks = { ticks: hullTicks, spans: [], lit: -1, max: -1 };
@@ -161,6 +166,41 @@ export function createMeterBars(
 		});
 		t.lit = lit;
 		return true;
+	}
+
+	/** `el` lit as far up as `full`, 0 to 1; touches the DOM only on a change. */
+	function partFull(el: El, full: number) {
+		const part =
+			full > 0 && full < 1 ? Math.max(1, Math.min(PARTS - 1, Math.round(full * PARTS))) : 0;
+		const said = part ? String(part) : undefined;
+		if (el.dataset['part'] === said) return;
+		if (said) el.dataset['part'] = said;
+		else delete el.dataset['part'];
+	}
+
+	/** The tank's last lit tick as full as it is, and what the pilot carries: `belt` canisters of `cans.length`. */
+	function drawTank(r: Row, tank: Bar, belt: Bar | null) {
+		const whole = Math.floor(tank.level + 1e-6);
+		r.spans.forEach((tick, i) => partFull(tick, i === whole ? tank.level - whole : 1));
+		if (!belt) return;
+		if (cans.length !== belt.max) {
+			const box = doc.createElement('span');
+			box.className = 'cans';
+			box.setAttribute('aria-hidden', 'true');
+			cans = Array.from({ length: belt.max }, () => doc.createElement('i'));
+			box.append(...cans);
+			r.row.append(box);
+		}
+		cans.forEach((can, i) => {
+			const full = belt.level - i;
+			const cls = full > 1e-6 ? 'can on' : 'can';
+			if (can.className !== cls) can.className = cls;
+			partFull(can, full > 1 - 1e-6 ? 1 : full);
+		});
+		const said = `${r.lit} of ${r.max}, carrying ${+belt.level.toFixed(1)} of ${belt.max}`;
+		if (said === carried) return;
+		carried = said;
+		r.row.setAttribute('aria-valuetext', said);
 	}
 
 	/** The hull's ticks in the shield's row, or none (`?death=off`, `?hullrow=off`). */
@@ -207,13 +247,14 @@ export function createMeterBars(
 	}
 
 	return {
-		/** The bars this frame, or null to hide them (meters off, the run over); Earth's tank (#2897) in their place. */
-		update(bars: MeterBars | null, tank: Bar | null = null) {
+		/** The bars this frame, or null to hide them (meters off, the run over); Earth's tank (#2897) in their place, and the canisters the pilot carries (#3436) beside it. */
+		update(bars: MeterBars | null, tank: Bar | null = null, belt: Bar | null = null) {
 			const hide = bars === null && tank === null;
 			if (root.hidden !== hide) root.hidden = hide;
 			if (tank) {
 				tankRow ??= makeRow('tank', TANK_LABEL, TANK_LABEL);
 				draw(tankRow, tank, false);
+				drawTank(tankRow, tank, belt);
 				if (now() >= refusedUntil && tankRow.row.dataset['refused'])
 					delete tankRow.row.dataset['refused'];
 			}
@@ -230,8 +271,8 @@ export function createMeterBars(
 				bay.row.setAttribute('aria-label', name);
 			}
 		},
-		/** The tank took no cell, being full, or no rider, being empty (#2897): its row says so a moment, without words. */
-		refuse(why: 'full' | 'empty') {
+		/** The tank took no rider, being empty (#2897): its row says so a moment, without words. */
+		refuse(why: 'empty') {
 			if (!tankRow) return;
 			tankRow.row.dataset['refused'] = why;
 			refusedUntil = now() + REFUSED_MS;

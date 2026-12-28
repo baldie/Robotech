@@ -53,7 +53,13 @@ export const HOLDS = {
 	 * A pod pulled off a Flower of Life (#3227), **from the press** too: long enough
 	 * to think better of it. Scout's pick (taste:pacing), a guess.
 	 */
-	pull: 2000
+	pull: 2000,
+	/**
+	 * A canister poured into the Cyclone's tank (#3436), and the next after it
+	 * while the Use stays down. A tap gets on, as beside the Veritech (#920).
+	 * Scout's pick (taste:pacing), a guess.
+	 */
+	fill: 500
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */

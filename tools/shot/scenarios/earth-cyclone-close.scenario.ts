@@ -56,7 +56,7 @@ export default {
 	'cyclone-cell': {
 		...fill,
 		about: 'A cell of Protoculture going into the tank of the Cyclone (#2910), under its lid',
-		steps: [...fill.steps, { frame: 152, down: ['KeyF'] }, { frame: 153, up: ['KeyF'] }],
+		steps: [...fill.steps, { frame: 152, down: ['KeyF'] }],
 		frame: 158,
 		hud: false,
 		camera: '-181.4:1:-1.4,1.8,-20,-30'
