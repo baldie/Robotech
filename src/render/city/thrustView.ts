@@ -166,6 +166,8 @@ export function createThrustView(scene: Scene): ThrustView {
 			let flying = 0;
 			let lit = 0;
 			for (const s of scouts) {
+				// A Royal Command Battloid's (#3432) are its own model's.
+				if (s.royal) continue;
 				const sky = skyLook(s);
 				const k = sky ? sky.on : thrustOf(s.flight);
 				if (k <= 0 || flying === SLOTS) continue;

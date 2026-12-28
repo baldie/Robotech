@@ -99,7 +99,7 @@ export function saddleFires(step: RunStep, press: boolean, rules: RunRules): Run
 	if (struck)
 		next = applyHit(
 			next,
-			{ victim: { kind: 'scout', id: struck.id }, damage: gun.damage, shooter: hand },
+			{ victim: { kind: 'scout', id: struck.id }, damage: gun.damage, shooter: hand, at: shot.to },
 			rules
 		).run;
 	return { ...step, run: next, blaster: { shot, saddle: true, ...(cue ? { cue } : {}) } };

@@ -20,7 +20,7 @@ import {
 	type RunStep,
 	type SoldierBeam
 } from '../run';
-import { call, cutStrings, dismiss, give, toldOn } from './invidOrders';
+import { call, cutStrings, dismiss, give, keepOn, toldOn } from './invidOrders';
 import { scoutUp, type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import { callerOf, SOLDIER, stepSoldier, type SoldierStep } from './soldier';
 
@@ -92,14 +92,14 @@ export const stepOne = (
 export const heeding = (invid: readonly Scout[]): readonly Scout[] =>
 	invid.map((s) => toldOn(s, STEP_MS));
 
-/** What the Soldiers did in `went`, passed on to `now`: one down, one calling, an arm come down. */
+/** What those who lead them did in `went`, passed on to `now`: one down, one calling, an arm come down, or a Royal Command Battloid (#3432) saying again where. */
 export function relay(now: readonly Scout[], went: readonly SoldierStep[]): readonly Scout[] {
 	for (const { scout, down, calls, order, over } of went) {
-		if (scout.kind !== 'soldier') continue;
+		if (scout.kind !== 'soldier' && scout.kind !== 'royalCommand') continue;
 		if (down) now = cutStrings(now, scout.id);
 		if (over) now = dismiss(now, scout.id);
 		if (calls) now = call(now, callerOf(scout));
-		if (order) now = give(now, callerOf(scout), order);
+		if (order) now = (scout.royal ? keepOn : give)(now, callerOf(scout), order);
 	}
 	return now;
 }

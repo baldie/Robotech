@@ -158,7 +158,13 @@ export interface TrooperStep extends ScoutStep {
 	/** Its ridge has gone on another stretch, to here. */
 	readonly ridged?: Vec3;
 	/** A pair of discs is let go: from here, at that. */
-	readonly fires?: { readonly shot: string; readonly barrels: readonly Vec3[]; readonly at: Vec3 };
+	readonly fires?: {
+		readonly shot: string;
+		readonly barrels: readonly Vec3[];
+		readonly at: Vec3;
+		/** A Royal Command Battloid's (#3432, ./royal). */
+		readonly who?: 'royalCommand';
+	};
 }
 
 /** Its barrels, sat as it is. */
