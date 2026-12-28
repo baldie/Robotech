@@ -12,6 +12,8 @@ const FIRST = [1, 4, 8, 10] as const;
 const MOST = 16;
 /** The first wave with Shock Troopers: the seventh. */
 const TROOPERS_FROM = 6;
+/** The first with an Enforcer (#3426): the tenth. */
+export const ENFORCER_FROM = 9;
 
 /** Wave `index`'s Invid, 0 the first. */
 export const invidCount = (index: number): number =>
@@ -31,3 +33,6 @@ export const soldierCount = (index: number): number =>
  */
 export const trooperCount = (index: number): number =>
 	index < TROOPERS_FROM ? 0 : index < TROOPERS_FROM + 3 ? 2 : 3;
+
+/** How many are Enforcers (#3426): never two. */
+export const enforcerCount = (index: number): number => (index < 0 ? 1 : 0);

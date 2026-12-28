@@ -2,6 +2,7 @@
 // what a post must look like, the light anti-cheat, and the top 100.
 import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
+import { soldierCount, trooperCount } from '../earth/waveCounts';
 import { ENDLESS, LINEUP } from '../waves/waves';
 import {
 	BOARD,
@@ -116,6 +117,19 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 			post({ kills: 30, scouts: 30 - others, worth: 30 * TIERS.grunt, wave, ms: 1_200_000 });
 		expect(postRefusal(run(city + bigger, 8), 'earth')).toBeNull();
 		expect(postRefusal(run(city + bigger + 1, 8), 'earth')).toBe('kills');
+	});
+
+	it("counts the Enforcer of Earth's waves (#3426) as no Scout either: one in the tenth, with Scouts alone", () => {
+		const city = LINEUP.flat().length;
+		// Nine to the end of the eighth, one Soldier or two and two Shock Troopers in the ninth, and it.
+		const upTo = (wave: number) =>
+			Array.from({ length: wave }, (_, k) => soldierCount(k) + trooperCount(k)).reduce(
+				(a, b) => a + b
+			);
+		const run = (others: number, wave: number) =>
+			post({ kills: 40, scouts: 40 - others, worth: 40 * TIERS.grunt, wave, ms: 1_200_000 });
+		expect(postRefusal(run(city + upTo(9) + 1, 10), 'earth')).toBeNull();
+		expect(postRefusal(run(city + upTo(9) + 2, 10), 'earth')).toBe('kills');
 	});
 
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {

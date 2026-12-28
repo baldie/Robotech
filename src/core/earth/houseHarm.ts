@@ -32,6 +32,8 @@ export interface InvidHit {
 	readonly who: InvidKind;
 	readonly at: Vec3;
 	readonly damage: number;
+	/** Not now, whoever it is: enough of them are coming down already (#3426, ./enforcerBeam `spared`). */
+	readonly spares?: true;
 }
 
 /** Which of them can bring a house down. */

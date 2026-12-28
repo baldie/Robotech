@@ -76,6 +76,7 @@ import {
 	type Taken
 } from './scoutFly';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
+import type { EnforcerMind } from './enforcer';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
 
@@ -267,11 +268,13 @@ export interface Scout {
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
-	readonly kind?: 'soldier' | 'shockTrooper';
+	readonly kind?: 'soldier' | 'shockTrooper' | 'enforcer';
 	/** A Soldier's own: its arm, its laser. */
 	readonly soldier?: SoldierMind;
 	/** A Shock Trooper's own (#3425): how deep it is, its ridge, its guns. */
 	readonly trooper?: TrooperMind;
+	/** An Enforcer's own (#3426): its guns, its beam, its feet. */
+	readonly enforcer?: EnforcerMind;
 	/** What it has been told, and by whom (#3424, ./invidOrders). */
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */

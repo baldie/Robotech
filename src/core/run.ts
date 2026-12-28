@@ -377,6 +377,7 @@ import type { SoldierStep } from './earth/soldier';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
+import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { Bled } from './earth/bleed';
 import type { Tremor } from './earth/tremors';
 import { INVID_HARM, type InvidHit, type Rumble } from './earth/houseHarm';
@@ -669,6 +670,8 @@ export interface RunRules {
 		readonly soldiers?: typeof SOLDIER_CODE;
 		/** The Shock Troopers' (#3425, earth/trooperStep). Absent: none come. */
 		readonly troopers?: typeof TROOPER_CODE;
+		/** The Enforcers' (#3426, earth/enforcerStep). Absent: none come. */
+		readonly enforcers?: typeof ENFORCER_CODE;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -2020,7 +2023,11 @@ export interface RunStep {
 		readonly fired?: readonly Vec3[];
 		/** What a disc of theirs met: a window's glass (`pane`) or the player (`hit`) among it. */
 		readonly discs?: readonly DiscLanded[];
-		/** How many of `down` were Soldiers or Shock Troopers, and how many the score takes no notice of. */
+		/** What an Enforcer did (#3426, earth/enforcerStep). */
+		readonly heavy?: HeavyStep;
+		/** What `down` is worth over that many Scouts (#3426, core/score): an Enforcer is worth ten. */
+		readonly worth?: number;
+		/** How many of `down` were no Scouts, and how many the score takes no notice of. */
 		readonly soldiers?: number;
 		readonly guests?: number;
 	};
