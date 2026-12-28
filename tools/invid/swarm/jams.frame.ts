@@ -24,7 +24,7 @@ function inLot(w: ScoutWorld, id: number, { x, z }: Spot): boolean {
 }
 
 /** Where `s` says itself it is going: the order `stepScout` asks in, less what only stops it. */
-function goalOf(
+export function goalOf(
 	{ alert, mind, told }: Scout,
 	world: ScoutWorld,
 	fallen?: (building: number) => boolean
