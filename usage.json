@@ -1,18 +1,18 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-28T06:17:25.239Z",
+  "updated_at": "2026-12-28T06:44:26.839Z",
   "five_hour": null,
   "seven_day": {
-    "used_percentage": 7,
+    "used_percentage": 8,
     "resets_at": "2027-01-03T21:00:00.000Z"
   },
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-28T05:46:58.301Z",
+    "updated_at": "2026-12-28T06:17:34.000Z",
     "five_hour": {
       "remaining_percentage": 100,
-      "resets_at": "2026-12-28T10:47:00Z"
+      "resets_at": "2026-12-28T11:17:36Z"
     },
     "seven_day": {
       "remaining_percentage": 98,
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-27T06:17:33.842Z",
+      "since": "2026-12-27T06:44:27.068Z",
       "by_agent": {
         "tower": {
-          "input": 1870,
-          "output": 740484,
-          "cache_write": 7801706,
-          "cache_read": 123304664,
-          "messages": 832
+          "input": 1878,
+          "output": 741427,
+          "cache_write": 7857151,
+          "cache_read": 123619409,
+          "messages": 835
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 971,
-          "output": 407307,
-          "cache_write": 3958507,
-          "cache_read": 65556239,
-          "messages": 425
+          "input": 979,
+          "output": 408250,
+          "cache_write": 4013952,
+          "cache_read": 65870984,
+          "messages": 428
         }
       }
     }
