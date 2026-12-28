@@ -63,8 +63,8 @@ export interface OpenGround {
 	straight(a: Spot, b: Spot): boolean;
 	/** The spots to walk through from `a` to `b`, the last as near `b` as it can get; `a` is left out. */
 	way(a: Spot, b: Spot): Spot[];
-	/** `p` put back out of whatever it is inside, by the body's own reach. */
-	out(p: Spot): Spot;
+	/** `p` put back out of whatever it is inside, by the body's own reach: to somewhere in `reach`, if there is anywhere. */
+	out(p: Spot, reach?: Reach): Spot;
 	/** How high what it walks on is at (x, z). */
 	height(x: number, z: number): number;
 }
@@ -161,27 +161,64 @@ function crossing(a: Edge, b: Edge): Spot | null {
 	return { x: (a.at * b.z - b.at * a.z) / det, z: (a.x * b.at - b.x * a.at) / det };
 }
 
-/** `p` out of every one of `shapes` it is inside, by the nearest side that is clear; itself when it is in none. */
-function pushed(shapes: readonly Shape[], p: Spot, pad: number): Spot {
-	let at = p;
-	for (let n = 0; n < 8; n++) {
-		const held = shapes.filter((o) => inside(o, at));
-		if (!held.length) return at;
-		// In a notch where a rock's ribs meet it, the nearest clear spot is off a side of
-		// either, or where two of their sides cross. Among rects, the first one's sides do.
-		const notch = held.length > 1 && held.some((s) => s.plan);
-		const edges = notch ? held.flatMap((s) => s.edges) : held[0]!.edges;
-		const sides = edges.map((e) => onto(e, at, pad));
-		if (notch) {
+/** As far as one can get: no more than `most` metres from `from`. */
+export interface Reach {
+	readonly from: Spot;
+	readonly most: number;
+}
+/** Whether `q` is in `reach`, but for rounding. */
+const within = (q: Spot, reach: Reach | undefined) =>
+	!reach || apart(q, reach.from) <= reach.most + 1e-9;
+
+/**
+ * The nearest spot to `p` that is in none of `shapes` (`p` itself when it is in none), of
+ * those in `reach`; null when none is. It is off a side of one it is inside, or, in a
+ * notch, where two of their sides cross (#3554): a side of one alone could be right
+ * through to its far one. A shape met on the way out counts as one it is in.
+ */
+function pushed(shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach): Spot | null {
+	const holding = (q: Spot) => shapes.filter((o) => inside(o, q));
+	const held = holding(p);
+	if (!held.length) return p;
+	for (;;) {
+		const edges = held.flatMap((s) => s.edges);
+		const spots = edges.map((e) => onto(e, p, pad));
+		if (held.length > 1) {
 			const out = edges.map((e): Edge => ({ ...e, at: e.at + pad }));
 			out.forEach((a, i) => {
-				for (const b of out.slice(i + 1)) sides.push(crossing(a, b) ?? sides[i]!);
+				for (const b of out.slice(i + 1)) {
+					const q = crossing(a, b);
+					if (q) spots.push(q);
+				}
 			});
 		}
-		sides.sort((a, b) => apart(a, at) - apart(b, at));
-		at = sides.find((q) => !shapes.some((o) => inside(o, q))) ?? sides[0]!;
+		spots.sort((a, b) => apart(a, p) - apart(b, p));
+		let met: Shape[] = [];
+		const best = spots.find((q) => {
+			if (!within(q, reach)) return false;
+			const by = holding(q);
+			met = by.filter((o) => !held.includes(o));
+			return !by.length || met.length > 0;
+		});
+		if (!met.length) return best ?? null;
+		held.push(...met);
 	}
-	return at;
+}
+
+/**
+ * Where one at `from` that would go to `to` ends up on `floor`, no more than `most` metres
+ * off (#3554): the nearest it can get to `to` in one go, or where it is. One already
+ * inside something comes out of it at that pace.
+ */
+export function stepOn(floor: Pick<OpenGround, 'out'>, from: Spot, to: Spot, most: number): Spot {
+	const reach = { from, most };
+	const spot = floor.out(to, reach);
+	if (within(spot, reach)) return spot;
+	const out = floor.out(from);
+	const d = apart(out, from);
+	if (d < 1e-9) return { x: from.x, z: from.z };
+	const k = Math.min(1, most / d);
+	return { x: from.x + (out.x - from.x) * k, z: from.z + (out.z - from.z) * k };
 }
 
 export const boundsOf = (plan: readonly Spot[]): Rect => ({
@@ -320,11 +357,14 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		}
 		return hit;
 	};
-	const within = (p: Spot): Spot => ({
+	const bounded = (p: Spot): Spot => ({
 		x: Math.min(Math.max(p.x, bounds.x0), bounds.x1),
 		z: Math.min(Math.max(p.z, bounds.z0), bounds.z1)
 	});
-	const free = (p: Spot) => pushed(wide, within(p), 1e-3);
+	/** Out of `shapes`, wherever that is; where there is no way out of them at all, where it was. */
+	const clear = (shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach) =>
+		pushed(shapes, p, pad, reach) ?? (reach && pushed(shapes, p, pad)) ?? p;
+	const free = (p: Spot) => clear(wide, bounded(p), 1e-3);
 
 	const way = (from: Spot, to: Spot): Spot[] => {
 		const a = free(from);
@@ -395,7 +435,7 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		free,
 		way,
 		straight: (a, b) => blocker(a, b) === null,
-		out: (p) => pushed(hard, within(p), 0),
+		out: (p, reach) => clear(hard, bounded(p), 0, reach),
 		height
 	};
 }
