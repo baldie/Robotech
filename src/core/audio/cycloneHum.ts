@@ -109,7 +109,8 @@ export const ENGINE_OFF: EngineHeard = { engine: 'off', speed: 0, boost: 0 };
 export function engineHeard(
 	d: (Pick<Drive, 'vx' | 'vz' | 'boost'> & { readonly cls: CarClass }) | null | undefined,
 	runs: boolean,
-	top: number
+	top: number,
+	_bog = 0
 ): EngineHeard {
 	if (!d || d.cls !== 'cyclone') return ENGINE_OFF;
 	return {

@@ -57,6 +57,9 @@ interface Spot {
 	readonly z: number;
 }
 
+/** Stub (#3445). */
+export const stormOut = (x: number, z: number): number => outwards(x, z);
+
 const share = (v: number, a: number, b: number) => Math.min(Math.max((v - a) / (b - a), 0), 1);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 

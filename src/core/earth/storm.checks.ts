@@ -9,8 +9,7 @@ import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import { outwards } from './land';
-import { STORM } from './storm';
+import { STORM, stormOut } from './storm';
 
 const sims = new Map<string, ReturnType<typeof citySim>>();
 /** The Earth town of `seed`'s rules, with `more` on its query; no Scout unless it says so. */
@@ -87,11 +86,11 @@ export function rideOut(
 		run = step.run;
 		steps.push(step);
 		const now = whereabouts(run);
-		const out = outwards(now.x, now.z);
+		const out = stormOut(now.x, now.z);
 		if (out > STORM.turn + 1e-6) expect.fail(`${what}: ${out} m out at tick ${t}`);
 		if (step.storm) {
 			turns++;
-			expect(outwards(was.x, was.z), `${what}: turned in sight`).toBeGreaterThan(STORM.blind);
+			expect(stormOut(was.x, was.z), `${what}: turned in sight`).toBeGreaterThan(STORM.blind);
 			expect(offTown(now, now.facing), `${what}: facing town`).toBeLessThan(STORM.facing + 1e-6);
 		}
 		been ||= out > STORM.blind;
