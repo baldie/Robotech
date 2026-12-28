@@ -233,6 +233,16 @@ const crossings = (
 		})
 		.sort((a, b) => a.t - b.t);
 
+/** Whether what a line from `from` along `dir` meets `t` m on, it meets at a window that is gone or an open doorway (#3543). */
+export const opensAt = (
+	windows: PaneIndex,
+	broken: ReadonlySet<string> | null,
+	from: Vec3,
+	dir: Vec3,
+	t: number
+): boolean =>
+	crossings(windows, broken, t + IN_WALL, from, dir).some((c) => c.open && c.t > t - IN_WALL);
+
 /** A laser fired along `dir` from `from` (#3424): what it meets within `range`, as a round would, `broken` windows and open doorways no wall to it. */
 export const traceBeam = (
 	from: Vec3,
