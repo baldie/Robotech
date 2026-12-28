@@ -15,7 +15,7 @@ import { isDown, isSmoking, type Health } from '../combat/damage';
 import type { Vec3 } from '../math';
 
 export const BLEED = {
-	/** Badly hurt, it goes at this share of its pace, whatever it is about: a chase is still quicker than a sprint. */
+	/** Badly hurt, it goes at this share of its pace, whatever it is about: a jog leaves it behind (#3417). */
 	limp: 0.6,
 	/** ...and drips once every this many metres. */
 	drip: 3.2,

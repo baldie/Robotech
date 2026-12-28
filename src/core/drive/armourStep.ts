@@ -2,7 +2,14 @@
  * The Cyclone's armour (#2915) in `stepRun`: the change, its walk, its guns and
  * the blows it takes. The rules are ./armour's; the order is `stepRun`'s own.
  */
-import { SCOUT, scoutBodiesNear, scoutBody, scoutTargets, scoutUp } from '../earth/scout';
+import {
+	SCOUT,
+	scoutBodiesNear,
+	scoutBody,
+	scoutTargets,
+	scoutUp,
+	type Scout
+} from '../earth/scout';
 import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
@@ -35,7 +42,7 @@ import {
 } from '../run';
 import { floorBelow } from '../collision/floor';
 import { reachOf } from '../collision/reach';
-import { rayDistance } from '../world/occlusion';
+import { bodyTarget, exposure, rayDistance } from '../world/occlusion';
 import {
 	armourBusy,
 	burning,
@@ -449,17 +456,27 @@ export function moveArmour(
 	};
 }
 
-/** The Scout a salvo would go for: up, in the cone round where the arms point, nothing between, the nearest the middle. */
-function targetOf(
+/** A Scout a missile could go for. */
+interface Mark {
+	readonly id: number;
+	readonly at: Vec3;
+}
+
+/**
+ * The Scouts a salvo would go for: up, ahead of where the arms point, nothing between.
+ * The first, which has to be in the cone round the middle for there to be any, is the
+ * nearest it. Then those the blasts of the ones before would miss, then the rest (#3417).
+ */
+function targetsOf(
 	run: Run,
 	rules: RunRules,
 	craft: ReturnType<typeof launcherAt>,
 	t: ArmourTuning
-) {
+): readonly Mark[] {
 	const nose = noseOf(craft);
 	const occluders = occludersOf(rules);
-	let best: { readonly id: number; readonly at: Vec3 } | null = null;
-	let most = Math.cos((t.cone * Math.PI) / 180);
+	const [cone, share] = [t.cone, t.share].map((deg) => Math.cos((deg * Math.PI) / 180));
+	const seen: (Mark & { readonly near: number })[] = [];
 	for (const s of (run.scouts ?? []).filter(scoutUp)) {
 		const at = scoutBody(s).center;
 		const way = sub(at, craft.position);
@@ -467,12 +484,17 @@ function targetOf(
 		if (far > t.missiles.lockRange || far < 1e-3) continue;
 		const dir = scale(way, 1 / far);
 		const near = dot(dir, nose);
-		if (near < most) continue;
+		if (near < share!) continue;
 		if (occluders && rayDistance(occluders, craft.position, dir, far, 'missile') !== null) continue;
-		most = near;
-		best = { id: s.id, at };
+		seen.push({ id: s.id, at, near });
 	}
-	return best;
+	seen.sort((a, b) => b.near - a.near);
+	if (!seen[0] || seen[0].near < cone!) return [];
+	const apart: Mark[] = [];
+	const caught: Mark[] = [];
+	for (const s of seen)
+		(apart.some((o) => length(sub(o.at, s.at)) <= t.blast.full) ? caught : apart).push(s);
+	return [...apart, ...caught];
 }
 
 /** What the Cyclone's missiles meet, `id` its own: that never stops them. */
@@ -488,13 +510,24 @@ function missilesMeet(run: Run, rules: RunRules, id: number) {
 	};
 }
 
-/** `run` with every Scout those `bursts` met hurt. */
+/** `run` with every Scout those `bursts` met hurt, and those their blasts reach (#3417). */
 function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: RunRules): Run {
+	if (!bursts.length) return run;
 	const shooter = (run.foot ?? run.craft).position;
-	for (const { foe } of bursts)
-		if (foe !== undefined) {
-			const victim = { kind: 'scout' as const, id: foe };
-			run = applyHit(run, { victim, damage: t.missileDamage, shooter }, rules).run;
+	const occluders = occludersOf(rules);
+	const { full, reach } = t.blast;
+	const share = (at: Vec3, s: Scout) => {
+		const { center } = scoutBody(s);
+		const off = length(sub(center, at));
+		if (off >= reach) return 0;
+		const open = occluders ? exposure(occluders, at, bodyTarget(center, 1)) : 1;
+		return open * Math.min(1, (reach - off) / (reach - full));
+	};
+	for (const { foe, at } of bursts)
+		for (const s of (run.scouts ?? []).filter(scoutUp)) {
+			const damage = t.missileDamage * (s.id === foe ? 1 : share(at, s));
+			const victim = { kind: 'scout' as const, id: s.id };
+			if (damage > 0) run = applyHit(run, { victim, damage, shooter }, rules).run;
 		}
 	return run;
 }
@@ -552,7 +585,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 		cue
 	} = kit.code.stepBlaster(d.armour.gun, fire, ready, STEP_MS, guns);
 	const missiles = copyMissiles(d.armour.missiles);
-	const targets = scoutTargets((run.scouts ?? []).filter(scoutUp));
+	const bodies = scoutTargets((run.scouts ?? []).filter(scoutUp));
 	const shot =
 		fires || (ready && (launch || missiles.queued > 0))
 			? kit.code.traceBlaster(
@@ -561,7 +594,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 					carsWorld(kit.world, rules.drive!.cars, run.cars, d.id),
 					rules.windows ?? null,
 					run.broken?.length ? new Set(run.broken) : null,
-					targets.boxes,
+					bodies.boxes,
 					1,
 					guns,
 					kit.world.doorways?.(pilot.position.x, pilot.position.z)
@@ -569,7 +602,8 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 			: null;
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);
 	const arms = launcherAt(pilot, aim, t);
-	const target = ready && (launch || missiles.queued > 0) ? targetOf(run, rules, arms, t) : null;
+	const targets = ready && (launch || missiles.queued > 0) ? targetsOf(run, rules, arms, t) : [];
+	const [target] = targets;
 	const flew = stepMissiles(
 		missiles,
 		launch,
@@ -578,13 +612,14 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 		{
 			...missilesMeet(run, rules, d.id),
 			target: target?.at ?? null,
-			targetId: target?.id ?? null
+			targetId: target?.id ?? null,
+			share: targets.map((s) => s.id)
 		},
 		STEP_MS,
 		t.missiles as unknown as MissileTuning
 	);
 	let next: Run = { ...run, drive: { ...d, armour: { ...d.armour, gun, missiles } } };
-	const struck = fires && shot?.body !== undefined ? targets.whose[shot.body] : undefined;
+	const struck = fires && shot?.body !== undefined ? bodies.whose[shot.body] : undefined;
 	if (struck) {
 		const victim = { kind: 'scout' as const, id: struck.id };
 		next = applyHit(next, { victim, damage: t.gun.damage, shooter: pilot.position }, rules).run;

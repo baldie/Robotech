@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
 import { STEP_MS } from '../loop';
+import { PILOT } from '../onfoot/pilot';
 import { BLEED, type Bled } from './bleed';
 import { limps, SCOUT, scoutAt, type Scout, type ScoutStep, type ScoutWorld } from './scout';
 import { apart, at, hunt, townOf } from './scout.checks';
@@ -88,16 +89,16 @@ describe('an Invid badly hurt (#3236)', () => {
 		expect(fastest(facing(5), wet, near)).toBe(fastest(facing(5), dry, near));
 	});
 
-	it('still runs down a pilot who only runs away', () => {
-		const sprint = 8.5;
+	it('is left behind by a pilot who only jogs away (#3417)', () => {
+		const { jog } = PILOT;
 		const { steps } = hunt(
 			facing(TIERS.grunt / 2),
 			wet,
 			25,
-			(t) => at(-35 + sprint * t, 0),
+			(t) => at(-35 + jog * t, 0),
 			(s) => !!s.struck
 		);
-		expect(steps.at(-1)!.struck).toBe(true);
+		expect(steps.some((s) => s.struck)).toBe(false);
 		const pace = Math.max(...steps.map((s) => apart(s.scout.position, s.scout.before.position)));
 		expect((pace * 1000) / STEP_MS).toBeLessThan(SCOUT.speed.chase * BLEED.limp + 0.01);
 	});

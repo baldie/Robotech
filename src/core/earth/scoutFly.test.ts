@@ -18,6 +18,7 @@ import {
 	type ScoutStep
 } from './scout';
 import { apart, hunt, townOf } from './scout.checks';
+import { PILOT } from '../onfoot/pilot';
 import { FLY, skyOf, thrustOf } from './scoutFly';
 
 const SPRINT = 8.5;
@@ -232,8 +233,8 @@ describe('when a Scout walks, and when it flies (#3301)', () => {
 		const { steps } = hunt(
 			scoutAt(world, { x: -60, z: 0 }, Math.PI / 2),
 			world,
-			14,
-			(t) => ({ x: -25 + SPRINT * t, y: 0, z: 0 }),
+			25,
+			(t) => ({ x: -25 + PILOT.jog * t, y: 0, z: 0 }),
 			(s) => !!s.struck
 		);
 		expect(steps.at(-1)!.struck).toBe(true);

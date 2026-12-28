@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { RINGS } from '../earth/land';
+import { SCOUT } from '../earth/scout';
 import { STORM } from '../earth/storm';
 import { townLayout } from '../earth/town';
+import { invidCount } from '../earth/waveCounts';
 import type { Vec3 } from '../math';
 import {
 	createDustTrails,
@@ -102,6 +104,13 @@ describe('dust trails (#3238)', () => {
 		expect(ride(50, { x: 20, seconds: 2 }).puffs).toHaveLength(0);
 	});
 
+	it('is raised by an Invid chasing at the pace it has now, and most over the open sand (#3417)', () => {
+		const by = (speed: number) => dustDrive('near', speed);
+		expect(by(SCOUT.speed.chase)).toBeGreaterThan(0.15);
+		expect(by(SCOUT.sand)).toBe(1);
+		expect(by(SCOUT.speed.rounds)).toBeLessThan(by(SCOUT.speed.chase));
+	});
+
 	it('hangs over a far wave from the moment it sets out in the storm', () => {
 		const { puffs } = ride(13, {
 			x: STORM.blind,
@@ -122,7 +131,7 @@ describe('dust trails (#3238)', () => {
 	it.each([false, true])(
 		'keeps a full wave far off to a couple of puffs each (phone %s)',
 		(low) => {
-			const n = 12;
+			const n = Math.max(...Array.from({ length: 40 }, (_, k) => invidCount(k)));
 			const { puffs } = ride(13, { n, invid: true, lowPower: low, eye: { x: 0, y: 2, z: 0 } });
 			expect(puffs.length).toBeGreaterThanOrEqual(n);
 			expect(puffs.length).toBeLessThanOrEqual(2 * n);
@@ -199,7 +208,7 @@ describe('dust trails (#3238)', () => {
 			const s = dustSpec(kind, 1);
 			expect(s.flame).toBe(false);
 			expect(Math.max(...s.tone)).toBeLessThan(0.3);
-			expect(dustDrive(kind, 6)).toBe(0);
+			expect(dustDrive(kind === 'cyclone' ? kind : 'near', 5.5)).toBe(0);
 		}
 		expect(['', '?dusttrails=off', '?dusttrails=on'].map(pickDustTrails)).toEqual([
 			true,

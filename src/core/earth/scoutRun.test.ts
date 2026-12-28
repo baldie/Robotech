@@ -22,6 +22,7 @@ const rules = rulesFor();
 const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
 const STAND = hands();
 const FORWARD = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true }) });
+const JOG = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
 
 function play(run: Run, ticks: number, input: RunInput, r = rules): RunStep[] {
 	const steps: RunStep[] = [];
@@ -69,9 +70,9 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 	});
 
 	it('is drawn standing still once it has killed a pilot on the run, not between two steps', () => {
-		// Sprinting away down the street, so it is still moving as its claw lands.
+		// Jogging away down the street (#3417: at a sprint they would get clear), so it is still moving as its claw lands.
 		const from = placePilot(met(8), rules, { x: -20, y: 0, z: 0 }, Math.PI / 2);
-		const last = play(from, 60 * 12, FORWARD).at(-1)!.run;
+		const last = play(from, 60 * 12, JOG).at(-1)!.run;
 		expect(last.death.mia).not.toBeNull();
 		const [killer] = last.scouts!;
 		expect(apart(killer!.before.position, killer!.position)).toBeGreaterThan(0.05);
@@ -168,5 +169,40 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 		const lifts = steps.filter((s) => s.scouts?.lifts?.length);
 		expect(lifts).toHaveLength(1);
 		expect(lifts[0]!.scouts!.lifts![0]!.y).toBeCloseTo(0, 1);
+	});
+});
+
+describe('a crowd at a house (#3417)', () => {
+	it('never brings it down, however many claw at it: a pilot indoors has walls round them', () => {
+		// Sixteen round the middle house of the main street, all after somebody inside it.
+		const [id, house] = [...sim.layout.buildings.entries()].sort(
+			([, a], [, b]) => Math.abs(a.lot.x0) - Math.abs(b.lot.x0)
+		)[0]!;
+		const { x0, x1, z0, z1 } = house.lot;
+		const middle = { x: (x0 + x1) / 2, y: 0, z: (z0 + z1) / 2 };
+		const reach = Math.max(x1 - x0, z1 - z0) / 2 + 5;
+		let run: Run = {
+			...placePilot(begin(), rules, { x: 0, y: 0, z: 560 }, 0),
+			scouts: Array.from({ length: 16 }, (_, k) => {
+				const a = (k / 16) * 2 * Math.PI;
+				const spot = { x: middle.x + Math.sin(a) * reach, z: middle.z + Math.cos(a) * reach };
+				const s = scoutAt(world, spot, a + Math.PI, k + 1);
+				return { ...s, alert: { ...s.alert, state: 'spotted' as const, at: middle } };
+			})
+		};
+		const before = JSON.stringify([run.ruins, run.broken]);
+		let claws = 0;
+		for (let t = 0; t < 60 * 20; t++) {
+			// Kept sure of where they are, and swinging.
+			const scouts = run.scouts!.map((s) => ({
+				...s,
+				alert: { ...s.alert, state: 'spotted' as const, at: middle, unseenMs: 0 },
+				claw: s.claw ?? { phase: 'raise' as const, ms: 0 }
+			}));
+			run = stepRun({ ...run, scouts }, STAND, rules).run;
+			claws += run.scouts!.filter((s) => s.claw?.phase === 'swipe').length;
+		}
+		expect(claws).toBeGreaterThan(100);
+		expect(JSON.stringify([run.ruins, run.broken]), `house ${id}`).toBe(before);
 	});
 });

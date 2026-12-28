@@ -26,6 +26,8 @@ export const CHECKS = { msPerKill: 500, waveMost: 10_000 } as const;
 export interface ScorePost {
 	readonly name: string;
 	readonly kills: number;
+	/** How many of them were Invid Scouts (#3417). Absent from a page before them: `scoutsIn`. */
+	readonly scouts?: number;
 	/** The foes' hits to kill, summed (core/run `RunOver.worth`). */
 	readonly worth: number;
 	/** The run's sim clock at the end, ms. */
@@ -71,6 +73,7 @@ export function isScorePost(x: unknown): x is ScorePost {
 		typeof p['name'] === 'string' &&
 		p['name'].length <= 64 &&
 		whole(p['kills'], 0) &&
+		(p['scouts'] === undefined || whole(p['scouts'], 0)) &&
 		finite(p['worth']) &&
 		finite(p['ms']) &&
 		whole(p['wave'], 1) &&
@@ -127,11 +130,39 @@ const COUNTED: Waves = {
  * Every kill is one of them.
  */
 export function killsMost(wave: number, list: BoardList = 'city'): number {
+	if (list === 'earth') return carriedMost() + scoutsMost(wave);
 	const n = Math.max(0, Math.floor(wave));
-	let most = list === 'earth' ? killsMost(WAVES.lineup.length) : 0;
-	for (let i = 0; i < n; i++)
-		most += list === 'earth' ? invidCount(i) : waveFoes(WAVES, i, COUNTED).length;
+	let most = 0;
+	for (let i = 0; i < n; i++) most += waveFoes(WAVES, i, COUNTED).length;
 	return most;
+}
+
+/** The most a run brings with it from the city (#2907): all of its three waves. */
+const carriedMost = () => killsMost(WAVES.lineup.length);
+
+/** The most Invid Earth's waves send through wave `wave` (1 the first). */
+function scoutsMost(wave: number): number {
+	let most = 0;
+	for (let i = 0; i < Math.floor(wave); i++) most += invidCount(i);
+	return most;
+}
+
+/**
+ * How many of a post's kills were Scouts (#3417), each worth less (./score). A
+ * page from before it could say sends none: on Earth's board, as many as its waves had.
+ */
+export function scoutsIn(post: ScorePost, list: BoardList = 'city'): number {
+	if (post.scouts !== undefined) return post.scouts;
+	return list === 'earth' ? Math.min(post.kills, scoutsMost(post.wave)) : 0;
+}
+
+/** Whether a run that got as far as `post` says could have brought down what it says. */
+function killsHold(post: ScorePost, list: BoardList): boolean {
+	const scouts = scoutsIn(post, list);
+	const others = post.kills - scouts;
+	if (others < 0) return false;
+	if (list === 'city') return !scouts && others <= killsMost(post.wave);
+	return scouts <= scoutsMost(post.wave) && others <= carriedMost();
 }
 
 /** Why the relay won't keep a post, or null: the name first, then a run the game cannot make. */
@@ -139,7 +170,7 @@ export function postRefusal(post: ScorePost, list: BoardList = 'city'): PostRefu
 	const name = nameRefusal(tidyName(post.name));
 	if (name) return name;
 	if (post.wave > CHECKS.waveMost) return 'wave';
-	if (post.kills > killsMost(post.wave, list)) return 'kills';
+	if (!killsHold(post, list)) return 'kills';
 	if (!(post.ms > 0) || post.ms < post.kills * CHECKS.msPerKill) return 'pace';
 	if (post.worth < post.kills * TIERS.grunt) return 'worth';
 	return null;

@@ -54,7 +54,7 @@ describe('a plant torn (#3227)', () => {
 			const states = (n: number) => steps[n]!.run.scouts!.map((s) => s.alert.state);
 			expect(new Set(states(k - 1))).toEqual(new Set(['unaware']));
 			expect(new Set(states(k + 2))).toEqual(new Set(['heard']));
-			const on = play(away(last(steps)), 70_000);
+			const on = play(away(last(steps)), 90_000);
 			const plant = patchOf(kind);
 			for (const d of nearest(on, plant)) expect(d).toBeLessThan(16);
 			// They share the places round it out, so not each of them has one to itself.

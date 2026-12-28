@@ -13,6 +13,7 @@ import {
 	isScorePost,
 	rankOnBoard,
 	postRefusal,
+	scoutsIn,
 	tidyName,
 	type BoardEntry,
 	type BoardList,
@@ -108,7 +109,7 @@ export function createScoreBoard(options: {
 			const entry: BoardEntry = {
 				id: newId(),
 				name: tidyName(post.name),
-				score: scoreOf(post),
+				score: scoreOf({ ...post, scouts: scoutsIn(post, list) }),
 				kills: post.kills,
 				ms: Math.round(post.ms),
 				wave: post.wave,

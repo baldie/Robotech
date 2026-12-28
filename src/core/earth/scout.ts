@@ -1,5 +1,5 @@
 /**
- * The Invid Scout (#2895; the design is #2734): one small, quick, clawed thing
+ * The Invid Scout (#2895; the design is #2734): one small, clawed thing
  * that walks the Earth town. It has to reach you to hurt you, and all it knows
  * of you is what its own eyes have told it.
  *
@@ -77,11 +77,12 @@ export const SCOUT = {
 	eye: 1.7,
 	/**
 	 * Ground speeds, m/s: on its rounds, looking for what it lost, and after it.
-	 * The last is canon's 64 km/h: no one outruns it on foot (a sprint is 8.5; 16 in the Cyclone’s armour, #3303),
-	 * and a Cyclone leaves it behind.
+	 * Fodder (#3417, David: "Scout currently moves too fast"), not canon's 64 km/h: a
+	 * pilot's jog is 5.2 and a sprint 8.5, so one is got away from and a crowd is not.
+	 * Always quicker than it flies (./scoutFly `FLY`).
 	 */
-	speed: { rounds: 6, search: 10, chase: 64 / 3.6 },
-	/** ...and on its rounds out on the bare sand, where there is nowhere to look (#2906). */
+	speed: { rounds: 5.5, search: 6, chase: 7 },
+	/** ...and on its rounds out on the bare sand, where there is nowhere to look (#2906): the one place it is quicker than that. */
 	sand: 13,
 	/** Two of them keep their middles this far apart (m), giving way no faster than this (m/s). */
 	apart: { least: 3.6, give: 5 },
