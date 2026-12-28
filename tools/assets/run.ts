@@ -103,23 +103,22 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  * what a first load weighs. Two things the player must fetch are invisible to
  * it:
  *
- *   - `public/decoders/` - 801,717 bytes committed and deployed, of which
- *     `draco_wasm_wrapper_gltf.js` (58,569) plus `draco_decoder_gltf.wasm`
- *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`,
- *     `sdf1/slice`, `flagship/slice`, `nupetiet/slice`, `pilot/slice`, `pilot-trellis/slice`,
- *     `earth-pilot/slice`,
- *     `cyclone/slice`, `earth-rider/slice`, `invid-scout/slice`, `lunk-truck/slice`, `gallant/slice` and `canister/slice` are `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
- *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
- *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 26,870 bytes, fetched to find the models,
- *     and uncounted by the check that reads it.
+ *   - `public/decoders/` - committed and deployed. The Draco decoder pair
+ *     (`draco_wasm_wrapper_gltf.js` plus `draco_decoder_gltf.wasm`) is
+ *     **mandatory**, because every `slice` with `compress: 'draco'` needs it to
+ *     be drawn at all. On a browser without WebAssembly it is
+ *     `draco_decoder_gltf.js` instead. `meshopt_decoder.js` is not mandatory:
+ *     only the rig variant is meshopt, and the rig is outside the slice.
+ *   - `public/assets/manifest.json` - fetched to find the models, and
+ *     uncounted by the check that reads it.
  *
- * So 9,381,658 budgeted is 9,659,517 bytes (9.66 MB) actually fetched, or
- * 9,921,128 (9.92 MB) on the non-WebAssembly path. The 10,000,000 budget is
- * not breached either way - this is a scope-of-claim note, not a finding, and
- * the logic is deliberately left alone. `Decisions/0006` already commits to
- * the inverse rule ("Nothing should report deployed weight as though it were
- * the budgeted number"); the same discipline runs in this direction.
+ * What a first load fetches is therefore the slice total, plus the mandatory
+ * decoder pair (or the single non-WebAssembly decoder), plus the manifest.
+ * Both of those sums must stay under the budget too, so the note is a
+ * scope-of-claim, not a finding, and the logic is deliberately left alone.
+ * `Decisions/0006` already commits to the inverse rule ("Nothing should report
+ * deployed weight as though it were the budgeted number"); the same discipline
+ * runs in this direction.
  *
  * `lite` variants are left out for the opposite reason to the rig: a
  * low-power device loads one *instead of* its slice (#212), so counting both
@@ -130,8 +129,8 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  * preview fetches it. One that a wave starts to use needs a `slice` and its room here. An
  * `earth` variant (#3428) is loaded in the Earth biome alone: `checkEarthBudget` weighs it.
  *
- * Every figure above is measured against the files on disk by
- * `budget.test.ts`, so it cannot rot into a wrong number quietly.
+ * No size is typed in here: `budget.test.ts` sums the manifest and the files
+ * on disk, so a new model never needs an edit to this note.
  */
 export function checkBudget(entries: ManifestEntry[], limitBytes: number): Finding[] {
 	const slice = entries.filter((e) => e.variant === 'slice');
