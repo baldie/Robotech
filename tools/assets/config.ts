@@ -641,6 +641,21 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Royal Command Battloid (#3427): ComunidadMacrossRT's statue of 2,164 triangles,
+		// used with the maker's permission, rounded, cut at its joints, painted from its own
+		// picture and jointed by tools/assets/blender/royal_command_battloid.py. Its shell, its
+		// eye, the light in its cannon, the missiles in its pods and the balls of thrust under
+		// them are a mesh each, on one skeleton of 22 joints. 8.75 m high. Its origin is the
+		// ground under its hips, so its pivot stays.
+		id: 'royal-command-battloid',
+		source: 'assets/source/royal-command-battloid/battloid.glb',
+		realWorldLength: 8.75,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(22_000)
+		}
+	},
+	{
 		// The Invid Soldier (#3255): BrunoJavierLorenzaLE3's print of 1,781,842 triangles in one
 		// skin, taken apart at its joints, painted, slimmed and jointed by
 		// tools/assets/blender/invid_soldier.py. Its shell, its eye and the light at the end of

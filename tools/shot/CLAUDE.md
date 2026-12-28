@@ -26,7 +26,8 @@ poses the sheet draws) and a line in `modelPreviews.ts`. `createJointedModel`
 (`jointedModel.ts`) runs one made by `tools/assets/blender/printed.py`, and
 `modelParts.checks.ts` fails if its pieces come apart or pass through each other.
 Bake it as `picked` until a wave uses it. Capture words: `?preview=<word>`,
-`?previewat=<act>,<k>` holds a moment, `?previews=<n>` stands a crowd.
+`?previewat=<act>,<k>` holds a moment, `?previews=<n>` stands a crowd,
+`?previewwith=<word>,<ahead>,<right>` stands a second one by it, for size.
 
 ## Shot scenarios and URL words
 
