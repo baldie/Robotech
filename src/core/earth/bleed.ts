@@ -9,8 +9,7 @@
  * tick; `ScoutStep.bled` says what fell where, and render only draws it
  * (./bleedMarks). Nothing in the rules reads a splash or a drip.
  *
- * Engine-free, nothing random. Taste call (taste:pacing): every number in BLEED is a
- * guess, not yet seen by David.
+ * Engine-free, nothing random. Kept by David, standard on Earth (#3598).
  */
 import { isDown, isSmoking, type Health } from '../combat/damage';
 import type { Vec3 } from '../math';
@@ -24,9 +23,9 @@ export const BLEED = {
 	splashMs: 350
 } as const;
 
-/** Whether the Invid bleed, and limp: `?invidbleed=on`. A `sim` switch: it changes how fast a hurt one goes. */
+/** Whether the Invid bleed, and limp: always on (kept, #3236, #3598); `?invidbleed=off` is only a debug kill switch. A `sim` switch: it changes how fast a hurt one goes. */
 export function pickInvidBleed(search: string): boolean {
-	return new URLSearchParams(search).get('invidbleed')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('invidbleed')?.trim().toLowerCase() !== 'off';
 }
 
 /** What it keeps of its bleeding. */

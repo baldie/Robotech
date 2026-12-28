@@ -89,11 +89,12 @@ describe('the options a capture ran with (#2817)', () => {
 	});
 });
 
-describe('the switches of decided toggles (#3020, #3021)', () => {
+describe('the switches of decided toggles (#3020, #3021, #3598)', () => {
 	it('still names each kill switch in the link, off the Experimental list', () => {
-		const link = '?mpchat=off&crouch=off&feetsteer=off&meterbg=black&wingsweep=off';
+		const link =
+			'?mpchat=off&crouch=off&feetsteer=off&meterbg=black&wingsweep=off&birds=off&invidbleed=off';
 		expect(line({ link, registry: EXPERIMENTS })).toBe(
-			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black, wingsweep=off'
+			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black, wingsweep=off, birds=off, invidbleed=off'
 		);
 	});
 });

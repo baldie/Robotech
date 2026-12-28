@@ -25,7 +25,7 @@
  *   (./openGround), swipe with a claw at what is in reach, and fly, slowly and
  *   not for long, where that gets it there sooner (#3301, ./scoutFly).
  *
- * Hurt, it bleeds (#3236, Experimental, ./bleed), and badly hurt it limps, slower.
+ * Hurt, it bleeds (#3236, standard since #3598, ./bleed), and badly hurt it limps, slower.
  *
  * So looking in at a window, coming round behind a house, or giving up and
  * going back to its rounds are nowhere written as such.
@@ -341,7 +341,7 @@ export interface ScoutWorld {
 	readonly peek?: PeekInsides;
 	/** The houses' insides, for a Soldier to go in by (#3424, ./indoors). Absent: none does. */
 	readonly indoors?: Indoors;
-	/** The Invid bleed, and limp (#3236, Experimental). Absent: neither. */
+	/** The Invid bleed, and limp (#3236, standard since #3598). Absent with `?invidbleed=off`. */
 	readonly bleeds?: true;
 }
 
