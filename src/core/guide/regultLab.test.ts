@@ -28,6 +28,17 @@ describe('Regult decision experiment', () => {
 			target: at
 		});
 	});
+	it('searches instead of attacking when it sees the quarry only through glass, without treating contact as lost (#3635)', () => {
+		const glassy = { ...quiet, state: 'spotted' as const, at, sees: true, glass: true as const };
+		expect(decide(lab, eye, glassy, false, undefined, 17)).toMatchObject({
+			choice: 'search',
+			target: at
+		});
+		const gen2Lab = { ...lab, gen2: constantGen2('patrol') };
+		const d = decide(gen2Lab, eye, glassy, false, undefined, 100);
+		expect(d).toMatchObject({ choice: 'search', target: at, lost: 0, mayGiveUp: false });
+		expect(d.gaveUp).toBeUndefined();
+	});
 	it('investigates a new alarm, then ignores repetition without teaching a second pod', () => {
 		const first = decide(lab, eye, quiet, false, undefined, 17);
 		expect(first.choice).toBe('investigate');
@@ -86,7 +97,7 @@ import {
 	pickGeneration
 } from './regultLab';
 import candidate from './regultGen2.candidate.json';
-import { patientGen2, type Gen2Policy } from './regultGen2';
+import { constantGen2, patientGen2, type Gen2Policy } from './regultGen2';
 
 describe('Patient Gen 2 for every Regult, the others for debug (#3290, #2100)', () => {
 	it('is Patient Gen 2 on a plain link, and ?regultlab=off or rules is the kill switch', () => {
