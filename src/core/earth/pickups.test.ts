@@ -2,6 +2,7 @@
 // and droplets flying to the pilot or the tank, the hold that fills it, and
 // what a dead Invid leaves.
 import { describe, expect, it } from 'vitest';
+import { groundTop } from '../city/ground';
 import { HOLDS } from '../hold/hold';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -20,6 +21,7 @@ import {
 	type RunInput,
 	type RunStep
 } from '../run';
+import { armoured, JUMP } from './armourJump.checks';
 import { CELLS } from './cells';
 import { PICKUP } from './pickups';
 import {
@@ -315,6 +317,54 @@ describe('nothing is wasted (#3436)', () => {
 		const left = end.cells!.droplets ?? [];
 		expect(left.reduce((n, d) => n + d.ticks, 0)).toBeCloseTo(CELLS.cell - 1);
 		for (const d of left) expect(apart(d.at, STREET)).toBeLessThan(2);
+	});
+
+	/** In armour on the main street, room for a tick and a half in the tank. */
+	const inArmour = (): Run => {
+		const run = armoured(rules, x, z, Math.PI / 2);
+		const tank = { ...run.tank!, level: CELLS.tank - 1.5 };
+		return { ...withCells(run, { nextMs: 1e9 }), tank };
+	};
+	it.each([
+		['on foot', () => standing(x, z, FULL - 2), 0, 0.5],
+		['in armour', inArmour, 0, 2.5],
+		['in armour, eight ticks up', inArmour, 8, 5]
+	] as const)(
+		'jumping as it comes, what did not fit falls to the street (#3546): %s',
+		(_, from, early, high) => {
+			/** The step it arrives on, and the beads it leaves. */
+			const leaves = (run: Run, input: Parameters<typeof play>[2]) => {
+				const steps = play(canister(run, x + 2.4, z), 3000, input);
+				const came = steps.find((s) => s.cells?.gathered)!.run;
+				return { came, left: came.cells!.droplets ?? [] };
+			};
+			const height = ({ drive, foot }: Run) => (drive ?? foot!.position).y;
+			const stood = leaves(from(), STAND);
+			expect(height(stood.came)).toBeLessThan(0.3);
+			const up = early ? after(from(), early * STEP_MS, (t) => (t ? STAND : JUMP)) : from();
+			const { came, left } = leaves(up, early ? STAND : (t) => (t ? STAND : JUMP));
+			expect(height(came)).toBeGreaterThan(high);
+			expect(left.length).toBeGreaterThan(0);
+			expect(left).toHaveLength(stood.left.length);
+			for (const d of left) {
+				expect(d.at.y).toBeCloseTo(groundTop(sim.layout, d.at.x, d.at.z), 1);
+				expect(apart(d.at, came.foot!.position)).toBeLessThan(2);
+				// Out of the pilot, up there, for the eye.
+				expect(d.from.y).toBeGreaterThan(high);
+			}
+		}
+	);
+
+	it('a droplet a wall stops in mid-air falls to the street too (#3546)', () => {
+		const { lot } = sim.layout.buildings[0]!;
+		const mid = (lot.z0 + lot.z1) / 2;
+		const spot = at(lot.x0 - 1.5, mid, 3);
+		const run = standing(lot.x0 + 0.7, mid);
+		const bead = { from: spot, at: spot, before: spot, ticks: 1 / 9, since: run.clock };
+		const end = after(withCells(run, { flying: [{ ...bead, downAt: run.clock }] }), 500);
+		expect(end.cells!.flying).toBeUndefined();
+		const [d] = end.cells!.droplets!;
+		expect(d!.at.y).toBeCloseTo(groundTop(sim.layout, spot.x, spot.z), 1);
 	});
 });
 
