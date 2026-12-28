@@ -105,7 +105,7 @@ export async function paintAt(id: HomeId, w: HomeHole): Promise<'boards' | 'dark
 		const at = p.getAttribute('POSITION')!;
 		const colour = p.getAttribute('COLOR_0')!;
 		for (let i = 0; i < at.getCount(); i++) {
-			const [x, y, z] = at.getElement(i, []) as [number, number, number];
+			const [x, y, z] = at.getElement(i, [0, 0, 0]) as [number, number, number];
 			const [u, off] = side[0] === 'z' ? [x, z] : [z, x];
 			const near = (a: number, b: number) => Math.abs(a - b) < 0.006;
 			if (near(off, face) && (near(u, u0) || near(u, u1)) && (near(y, y0) || near(y, y1)))
