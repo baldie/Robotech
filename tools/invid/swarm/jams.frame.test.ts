@@ -37,6 +37,23 @@ describe('the goal of a Scout posted at a house (#3619)', () => {
 		expect(goalOf(watcher(flat, { x, y, z }), town)!.goal).toBe('quarry');
 	});
 
+	it('is its quarry, down at the low eaves of a ranch home, no higher than its rooms are', () => {
+		const sky = skyOf(town.layout, town.world);
+		const eaves = buildings.flatMap(({ prefab, lot }, id) => {
+			const roof = prefab?.id.startsWith('ranch') && sky.roof(id);
+			if (!roof) return [];
+			const out: { id: number; p: Vec3 }[] = [];
+			for (let x = lot.x0 + 0.5; x < lot.x1; x++)
+				for (let z = lot.z0 + 0.5; z < lot.z1; z++) {
+					const p = { x, y: roof.surface(x, z), z };
+					if (sky.roofUnder(p) === id && town.indoors!.at(p) === id) out.push({ id, p });
+				}
+			return out;
+		});
+		expect(eaves.length).toBeGreaterThan(0);
+		for (const { id, p } of eaves) expect(goalOf(watcher(id, p), town)!.goal).toBe('quarry');
+	});
+
 	it('is its quarry, out in the open on the lot', () => {
 		const { lot } = buildings[home]!;
 		const spot = { x: lot.x0 + 0.3, y: 0, z: lot.z0 + 0.3 };

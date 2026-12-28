@@ -235,13 +235,19 @@ describe('a Scout posted to watch a house, its quarry not in it (#3619)', () => 
 		!!hunt(s, open, 40, p, (step) => !!step.struck).steps.at(-1)!.struck;
 
 	it('goes up after a pilot it sees on the roof, flat or slanted', () => {
-		const { found } = rooftops(5);
-		const failed = found
-			.filter(({ scout, p }) => strikes(scout, p))
-			.filter(({ id, p, scout }) => !strikes(posted(scout, id, p), p))
-			.map(({ id }) => id);
-		expect(found.length).toBeGreaterThan(15);
-		expect(failed, 'houses whose roof it never went for').toEqual([]);
+		// Under a tall house's wall it loses sight of them and goes back to its post, whatever that is
+		// for: so against one whose post names no house, which nothing has watch for them inside.
+		const tried = rooftops(5).found.map(({ id, p, scout }) => {
+			const s = posted(scout, id, p);
+			const { building: _, ...bare } = s.told!.post!;
+			const free = { ...s, told: { ...s.told!, post: bare } };
+			return { id, free: strikes(free, p), watching: strikes(s, p) };
+		});
+		expect(tried.filter((t) => t.free).length, 'roofs it gets to').toBeGreaterThanOrEqual(18);
+		expect(
+			tried.filter((t) => t.free && !t.watching).map((t) => t.id),
+			'houses whose roof it never went for'
+		).toEqual([]);
 	});
 
 	it('goes for a pilot it sees in the open on the lot of a home', () => {
