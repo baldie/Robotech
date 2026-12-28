@@ -7010,7 +7010,7 @@ engine.runRenderLoop(() => {
 	// ...and whichever new model "Model preview" has there (#3246, Experimental).
 	cityHere()?.modelPreview?.frame(fxClock);
 	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
-	// ...and the birds on its roofs (#3239, Experimental).
+	// ...and the birds on its roofs (#3239, standard since #3598).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
 	// ...and its houses' doors (#3366).
 	cityHere()?.swingDoors?.frame(run.swingDoors, eyeNow);
