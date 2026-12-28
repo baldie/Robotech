@@ -26,10 +26,10 @@
 			"scans": 2
 		},
 		"rendering-core": {
-			"at": "2026-12-16T06:17:07.041Z",
-			"sha": "b882c9b4892e1055204b314689cc38d38ecada15",
-			"result": "1 filed (#1666), 0 dropped by verifier, 0 by gate",
-			"scans": 1
+			"at": "2026-12-28T08:18:27.768Z",
+			"sha": "de83151caaa4dded87784d30d2e0f1e82bcc761e",
+			"result": "2 filed (#3523, #3526), 0 dropped by verifier, 3 by gate",
+			"scans": 2
 		},
 		"on-foot": {
 			"at": "2026-12-27T08:15:37.632Z",
