@@ -44,6 +44,7 @@ import {
 	type HomeStorey
 } from './homePlans';
 import { homeHole, scaled } from './homePrefabs';
+import type { RoofHole } from '../onfoot/openWindows';
 
 /** Its doorways stand this high inside (m): the pack's 2.1 at our scale. */
 const DOOR_TOP = 2.9;
@@ -176,6 +177,15 @@ export function homeOpening(b: Building, id: HomeId): Rect | null {
 	const r = homeHole(id);
 	const { x, z, yaw } = b.prefab!;
 	return r && placeRect(r, x, z, yaw);
+}
+
+/**
+ * That hole as a round goes in at it from out in the street (`PaneIndex.roofs`,
+ * #3544), in the flat top of its walls' box. None in the ruin's: its rafters stand over it.
+ */
+export function homeRoofGaps(b: Building, id: HomeId): RoofHole[] {
+	const r = id === 'ruin' ? null : homeOpening(b, id);
+	return r ? [{ ...r, y: b.parts.at(-1)!.y1 }] : [];
 }
 
 /** How high the floor of a home's top storey is, in the world: what is under the hole in its roof. */

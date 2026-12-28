@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Observable } from '@babylonjs/core/Misc/observable';
 import type { Scene } from '@babylonjs/core/scene';
 import { biomeReady, MAX_PASSES, READY_FRAMES, WARM_FRAMES, type ReadyScene } from './biomeReady';
@@ -29,7 +29,10 @@ function fakeScene() {
 	return { scene, drawn };
 }
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+/** Drains pending microtasks between frames without burning a 15.6 ms Windows timer tick. */
+async function flush() {
+	for (let i = 0; i < 8; i++) await Promise.resolve();
+}
 
 /** Draws frames, letting the promises between them run, until `done` or `max` frames. */
 async function drawUntil(
@@ -49,6 +52,7 @@ const settledCity = (): SettledTarget => ({
 });
 
 describe('biomeReady (#1756, #2021)', () => {
+	afterEach(() => vi.useRealTimers());
 	it('draws everything once with culling off, then puts culling back and draws a few frames as the eye sees', async () => {
 		const { scene, drawn } = fakeScene();
 		let answer: boolean | null = null;
@@ -88,6 +92,7 @@ describe('biomeReady (#1756, #2021)', () => {
 	});
 
 	it('does not run out on a tab nobody can see: a hidden page draws nothing (#3304)', async () => {
+		vi.useFakeTimers();
 		const { scene } = fakeScene();
 		const page = Object.assign(new EventTarget(), { hidden: true });
 		const show = (hidden: boolean) => {
@@ -102,7 +107,7 @@ describe('biomeReady (#1756, #2021)', () => {
 			target: settledCity(),
 			page: page as never
 		}).then((a) => (answer = a));
-		await new Promise((r) => setTimeout(r, 120));
+		await vi.advanceTimersByTimeAsync(120);
 		expect(answer, 'gave up while hidden, with nothing drawn').toBe(null);
 		show(false);
 		await drawUntil(scene, () => answer !== null);
@@ -110,6 +115,7 @@ describe('biomeReady (#1756, #2021)', () => {
 	});
 
 	it('still gives up once it has been seen for that long, hidden in between or not (#3304)', async () => {
+		vi.useFakeTimers();
 		const { scene } = fakeScene();
 		const page = Object.assign(new EventTarget(), { hidden: false });
 		const show = (hidden: boolean) => {
@@ -117,16 +123,24 @@ describe('biomeReady (#1756, #2021)', () => {
 			page.dispatchEvent(new Event('visibilitychange'));
 		};
 		scene.ready = false;
-		const answer = biomeReady(scene as ReadyScene, {
+		let answer: boolean | null = null;
+		void biomeReady(scene as ReadyScene, {
 			city: true,
 			precompile: false,
 			capMs: 40,
 			target: settledCity(),
 			page: page as never
-		});
+		}).then((a) => (answer = a));
+		await vi.advanceTimersByTimeAsync(20);
+		expect(answer).toBe(null);
 		show(true);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(answer, 'counted time while hidden').toBe(null);
 		show(false);
-		expect(await answer).toBe(false);
+		await vi.advanceTimersByTimeAsync(15);
+		expect(answer).toBe(null);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(answer).toBe(false);
 	});
 
 	it('waits for the city props before it starts', async () => {
