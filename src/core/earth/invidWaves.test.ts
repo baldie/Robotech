@@ -1,4 +1,4 @@
-// A wave on Earth (#2906), through `stepRun`: chased in, lost or beaten, a lull, then more.
+// A wave on Earth (#2906, #3597), through `stepRun`: chased in, beaten, a lull, then more.
 import { describe, expect, it } from 'vitest';
 import { Panes } from '../city/glass';
 import { citySim } from '../city/simCity';
@@ -119,27 +119,110 @@ describe('the way in (#2906)', () => {
 });
 
 describe('one wave after another (#2906)', () => {
-	it('lulls once the first has given up looking, and counts that one among the next', () => {
+	it('keeps the opening encounter active and the countdown hidden while the lone Scout is alive, even through a prolonged chase (#3597)', () => {
 		const cleared: (number | null)[] = [];
-		const run = play(hidden(begin()), 60, STILL, ({ waves }) => {
-			if (waves) cleared.push(waves.cleared);
+		// Ride into town, dismount, and evade past a full lull duration without defeating the opening Scout.
+		let run = play(begin(), 10, RIDE);
+		run = stepRun(run, hands({ exit: () => true }), rules).run;
+		run = play(run, 80, STILL, ({ waves }) => {
+			if (waves?.cleared != null) cleared.push(waves.cleared);
+		});
+		expect(up(run)).toHaveLength(1);
+		expect(up(run)[0]!.alert.state).toBe('unaware');
+		expect(cleared).toEqual([]);
+		expect(run.waves!.index).toBe(0);
+		expect(run.waves!.phase).toBe('fighting');
+		expect(run.waves!.kills ?? 0).toBe(0);
+		expect(countdownLeft(run, rules)).toBeNull();
+		expect(stepRun(run, READY, rules).store).toBeUndefined();
+		// Once defeated, the countdown begins from the full lull and subsequent waves retain normal timing.
+		const lull = play(killAll(run), 0.1, STILL, ({ waves }) => {
+			if (waves?.cleared != null) cleared.push(waves.cleared);
 		});
 		expect(cleared).toEqual([0]);
-		expect(run.waves!.phase).toBe('quiet');
-		expect(run.waves!.kills ?? 0).toBe(0);
-		const [first] = up(run);
-		const next = play(run, 0.1, READY);
-		expect(next.waves!.index).toBe(1);
-		expect(up(next)).toHaveLength(invidCount(1));
-		expect(up(next)[0]!.id).toBe(first!.id);
-		// The second wave does not end for losing them: only once all are down.
-		const later = play(next, 20);
+		expect(lull.waves).toMatchObject({ index: 0, phase: 'quiet', kills: 1 });
+		expect(countdownLeft(lull, rules)).toBe(INVID_WAVES.quietMs / 1000);
+		const second = play(lull, INVID_WAVES.quietMs / 1000 + 0.1);
+		expect(second.waves).toMatchObject({ index: 1, phase: 'fighting' });
+		expect(up(second)).toHaveLength(invidCount(1));
+		// The second wave also ends only once all of it is down.
+		const later = play(second, 20);
 		expect(later.waves!.phase).toBe('fighting');
-		expect(play(killAll(later), 0.1).waves).toMatchObject({
+		const afterSecond = play(killAll(later), 0.1);
+		expect(afterSecond.waves).toMatchObject({
 			phase: 'quiet',
-			kills: invidCount(1)
+			kills: 1 + invidCount(1)
 		});
+		expect(countdownLeft(afterSecond, rules)).toBe(INVID_WAVES.quietMs / 1000);
+		const third = play(afterSecond, INVID_WAVES.quietMs / 1000 + 0.1);
+		expect(third.waves).toMatchObject({ index: 2, phase: 'fighting' });
+		expect(up(third)).toHaveLength(invidCount(2));
+	}, 20_000);
+
+	it('starts the countdown right after a quick kill of the opening Scout, with normal timing for later waves (#3597)', () => {
+		const start = hidden(begin());
+		expect(countdownLeft(start, rules)).toBeNull();
+		const lull = play(killAll(start), 0.1);
+		expect(lull.waves).toMatchObject({ index: 0, phase: 'quiet', kills: 1 });
+		expect(countdownLeft(lull, rules)).toBe(INVID_WAVES.quietMs / 1000);
+		const near = play(lull, INVID_WAVES.quietMs / 1000 - 1);
+		expect(countdownLeft(near, rules)).toBe(1);
+		const second = play(near, 1.1);
+		expect(second.waves).toMatchObject({ index: 1, phase: 'fighting' });
+		expect(up(second)).toHaveLength(invidCount(1));
+		const lull2 = play(killAll(second), 0.1);
+		expect(countdownLeft(lull2, rules)).toBe(INVID_WAVES.quietMs / 1000);
+		const third = play(lull2, INVID_WAVES.quietMs / 1000 + 0.1);
+		expect(third.waves).toMatchObject({ index: 2, phase: 'fighting' });
+		expect(up(third)).toHaveLength(invidCount(2));
 	});
+
+	it('clears wave 1 only once the opening Scout falls on a yard start and with Meet one now guests (#3597)', () => {
+		const yard = rulesFor('&at=yard');
+		const yStart = begin(yard);
+		const alerted: Run = {
+			...yStart,
+			scouts: yStart.scouts!.map((s) => ({
+				...s,
+				alert: { ...s.alert, state: 'spotted' as const, at: yStart.foot!.position }
+			}))
+		};
+		const yLost = play(alerted, 60, STILL, () => {}, yard);
+		expect(yLost.waves!.phase).toBe('fighting');
+		expect(countdownLeft(yLost, yard)).toBeNull();
+		const yDown = applyHit(
+			yLost,
+			{ victim: { kind: 'scout', id: yLost.scouts![0]!.id }, damage: TIERS.grunt },
+			yard
+		).run;
+		const yLull = play(yDown, 0.1, STILL, () => {}, yard);
+		expect(yLull.waves!.phase).toBe('quiet');
+		expect(countdownLeft(yLull, yard)).toBe(INVID_WAVES.quietMs / 1000);
+
+		const meet = rulesFor('&at=chase&bigger=soldier');
+		const mStart = placePilot(begin(meet), meet, { x: 0, y: 0, z: 560 }, 0);
+		const guests = up(mStart).filter((s) => s.guest);
+		const first = up(mStart).find((s) => !s.guest)!;
+		expect(guests.length).toBeGreaterThan(2);
+		// Killing guests alone while the opening Scout lives never starts the countdown.
+		const onlyFirst = guests.reduce(
+			(r, s) =>
+				applyHit(r, { victim: { kind: 'scout', id: s.id }, damage: TIERS.grunt * 4 }, meet).run,
+			mStart
+		);
+		const stillFighting = play(onlyFirst, 60, STILL, () => {}, meet);
+		expect(stillFighting.waves!.phase).toBe('fighting');
+		expect(countdownLeft(stillFighting, meet)).toBeNull();
+		// Defeating the opening Scout clears wave 1 even while guests remain alive.
+		const firstDown = applyHit(
+			mStart,
+			{ victim: { kind: 'scout', id: first.id }, damage: TIERS.grunt },
+			meet
+		).run;
+		const mLull = play(firstDown, 0.1, STILL, () => {}, meet);
+		expect(mLull.waves!.phase).toBe('quiet');
+		expect(countdownLeft(mLull, meet)).toBe(INVID_WAVES.quietMs / 1000);
+	}, 20_000);
 
 	it('grows: one, then a bunch, then a crowd, and never past what a phone can hold (#3417)', () => {
 		const counts = Array.from({ length: 40 }, (_, i) => invidCount(i));
@@ -183,7 +266,7 @@ describe('one wave after another (#2906)', () => {
 		const idle = new Map<number, number>();
 		const ended: number[] = [];
 		const met = new Set<number>();
-		run = play(run, 330, READY, ({ run: now, waves }) => {
+		run = play(run, 360, READY, ({ run: now, waves }) => {
 			if (waves?.cleared != null) ended.push(waves.cleared);
 			for (const s of up(now)) {
 				// (One bent over a Flower of Life stands there a while, #3228: ./flowerTend.test has how long.)
@@ -199,8 +282,8 @@ describe('one wave after another (#2906)', () => {
 			return killAll(now);
 		});
 		expect(ended).toEqual([0, 1, 2]);
-		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 12, scouts: 12 });
-		expect(run.waves!.worth).toBe(12 * TIERS.grunt);
+		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 13, scouts: 13 });
+		expect(run.waves!.worth).toBe(13 * TIERS.grunt);
 	}, 30_000);
 
 	it('is the same run from the same seed and presses, and another run comes from elsewhere', () => {

@@ -5,13 +5,22 @@ import { spaceRulesData, type GuardianCode } from '../../core/net';
 import { stood } from '../../core/net/useElsewhere.checks';
 import { buildSpaceRules } from '../../core/net/rules';
 import type { StartStage } from '../../core/net/start';
-import { countdownLeft, stepRun, storeNow, type Run, type RunRules } from '../../core/run';
+import {
+	applyHit,
+	countdownLeft,
+	stepRun,
+	storeNow,
+	type Run,
+	type RunRules
+} from '../../core/run';
 import { citySim } from '../../core/city/simCity';
+import { TIERS } from '../../core/combat/damage';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
 import { invidCount } from '../../core/earth/waveCounts';
 import { cityRulesData } from '../../core/net';
 import { buildCityRules } from '../../core/net/cityRules';
 import { startRun } from '../../core/net/start';
+import { placePilot } from '../../core/onfoot/placePilot';
 import { code, hands } from '../../core/players/stepWorld.checks';
 import { wireWaves } from './waves.wire';
 
@@ -186,6 +195,32 @@ describe('the lull between waves on Earth (#2906)', () => {
 		expect(fight.scouts).toHaveLength(invidCount(2));
 		page.show(fight, third);
 		expect(page.clock()).toBeNull();
+	});
+
+	it('hides the next-wave countdown on the HUD through a prolonged chase until the opening Scout is defeated (#3597)', () => {
+		const page = openedInSpace();
+		const search = '?biome=earth&cityseed=5&at=chase';
+		const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+		const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+		const chase = buildCityRules(data, code, { sim });
+		let run = placePilot(
+			startRun(chase, { from: 'deck', speed: 0, stages: [] }),
+			chase,
+			{ x: 0, y: 0, z: 560 },
+			0
+		);
+		for (let t = 0; t < 60 * 60; t++) run = stepRun(run, hands(), chase).run;
+		expect(run.scouts![0]!.alert.state).toBe('unaware');
+		page.show(run, chase);
+		expect(page.clock()).toBeNull();
+		const down = applyHit(
+			run,
+			{ victim: { kind: 'scout', id: run.scouts![0]!.id }, damage: TIERS.grunt },
+			chase
+		).run;
+		const beaten = stepRun(down, hands(), chase).run;
+		page.show(beaten, chase);
+		expect(page.clock()).toContain('1:15');
 	});
 });
 
