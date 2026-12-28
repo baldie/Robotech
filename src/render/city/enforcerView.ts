@@ -180,11 +180,20 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 	};
 	const rods: Mesh[] = [];
 	const balls: Mesh[] = [];
-	const rod = (k: number, paint: StandardMaterial) =>
-		(rods[k] ??= vfx(
-			CreateCylinder('Invid Enforcer beam', { height: 1, diameter: 1, tessellation: 12 }, scene),
-			paint
-		));
+	const rod = (k: number, paint: StandardMaterial): Mesh => {
+		const old = rods[k];
+		if (old) return old;
+		const mesh = CreateCylinder(
+			'Invid Enforcer beam',
+			{ height: 1, diameter: 1, tessellation: 12 },
+			scene
+		);
+		// Stretched before its shader is built (#3625): Babylon builds another for a mesh
+		// scaled unevenly, as every rod of the beam is once it is laid (as ./gazeView, #3283).
+		mesh.scaling.set(1, 2, 1);
+		mesh.computeWorldMatrix(true);
+		return (rods[k] = vfx(mesh, paint));
+	};
 	const ball = (k: number) =>
 		(balls[k] ??= vfx(
 			CreateSphere('Invid Enforcer glare', { diameter: 2, segments: 10 }, scene),
