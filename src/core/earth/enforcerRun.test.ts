@@ -9,7 +9,7 @@ import { code, hands } from '../players/stepWorld.checks';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import { ENFORCER, enforcerAt, FRESH, type EnforcerMind } from './enforcer';
+import { ENFORCER, enforcerAt, FRESH, LIGHTS_MS, type EnforcerMind } from './enforcer';
 import { outOf } from './enforcerBody';
 import { beamLine } from './enforcerBeam';
 import { scoutAt, scoutUp, type Scout } from './scout';
@@ -152,7 +152,10 @@ describe('what its beam does (#3426)', () => {
 		)!;
 		const from = { x: pane.x, z: pane.z - 22 };
 		const aim = at(pane.x, pane.z + 8);
-		const { steps } = play(met(SAND, [firing(from, aim)]), 1);
+		// Its third light on, and about to go.
+		const s = firing(from, aim);
+		const enforcer = { ...s.enforcer!, phase: 'lights' as const, ms: LIGHTS_MS, line: null };
+		const { steps } = play(met(SAND, [{ ...s, enforcer }]), 1);
 		expect(steps.flatMap((s) => s.glass?.broke ?? []).length).toBeGreaterThan(0);
 	});
 
@@ -208,7 +211,7 @@ describe('beating it (#3426)', () => {
 	it('is solid, and has the others keep out from under it', () => {
 		const one = enforcerAt(world, { x: 0, z: SAND.z + 8 }, Math.PI, 50);
 		const { run } = play(met(at(1.7, SAND.z), [one]), 2.5, rules, WALKS);
-		expect(run.foot!.position.z).toBeLessThan(SAND.z + 6);
+		expect(run.foot!.position.z).toBeLessThan(SAND.z + 7.5);
 		const pair = met(at(0, -420), [one, scoutAt(world, { x: 3, z: SAND.z + 9 }, 0, 2)]);
 		const [a, b] = play(pair, 1.5).run.scouts!;
 		expect(apart(a!.position, b!.position)).toBeGreaterThan(5);

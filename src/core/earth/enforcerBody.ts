@@ -77,12 +77,21 @@ export interface Blow {
 
 /** Whether a blow is on its eye or its back. */
 export function finds(s: Pick<Scout, 'position' | 'heading'>, { at, shooter }: Blow): boolean {
-	void [s, at, shooter];
-	return false;
+	if (at) {
+		const { x, y, z } = into(s, at);
+		const [, , , , rear, front] = PARTS[0]!;
+		const { eye, back, face } = HURT;
+		const on = (p: typeof eye | typeof back) => Math.abs(x) < p.wide && y > p.low && y < p.high;
+		return (z > front - face && on(eye)) || (z < rear + face && on(back));
+	}
+	if (!shooter) return false;
+	const { x, z } = into(s, shooter);
+	return Math.abs(Math.atan2(x, -z)) < HURT.behind;
 }
 
 /** What `blow` takes off it. A mine under its feet, a beam and a falling house are not shots, and take all they have. */
 export function enforcerTakes(s: Pick<Scout, 'position' | 'heading'>, blow: Blow): number {
-	void s;
-	return blow.damage;
+	if (!blow.shooter && !blow.at) return blow.damage;
+	const { shell, weak } = HURT;
+	return finds(s, blow) ? Math.max(weak.least, blow.damage * weak.times) : blow.damage * shell;
 }

@@ -4,7 +4,16 @@
  * house between them, which it saw them go behind; `,back`: right behind it. With
  * `?bigger=waves`, or it is nothing.
  */
+import { footprintOf } from '../city/ruin';
+import type { Vec3 } from '../math';
+import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
+import { ENFORCER, enforcerAt, muzzleOf } from './enforcer';
+import { beamLine } from './enforcerBeam';
+import type { Spot } from './openGround';
+
+/** Which way the pilot looks up the street. */
+const UP = -Math.PI / 2;
 
 const WHERE = ['street', 'house', 'back'] as const;
 export interface EnforcerStage {
@@ -17,12 +26,47 @@ export const isEnforcerStage = (x: { readonly off?: unknown; readonly where?: un
 	typeof x.off === 'number' && x.off >= 5 && x.off <= 200 && WHERE.some((w) => w === x.where);
 
 export function pickShotEnforcer(search: string): EnforcerStage | null {
-	void search;
-	return null;
+	const [off, where = 'street'] = (new URLSearchParams(search).get('shotenforcer') ?? '').split(
+		','
+	);
+	const stage = { kind: 'enforcer', off: off ? Number(off) : NaN, where } as EnforcerStage;
+	return isEnforcerStage(stage) ? stage : null;
 }
 
 /** `run` staged so; the same run where there are no Enforcers. */
-export function enforcerPose(run: Run, rules: RunRules, stage: EnforcerStage): Run {
-	void [rules, stage];
+export function enforcerPose(run: Run, rules: RunRules, { off, where }: EnforcerStage): Run {
+	const kit = rules.scouts;
+	if (!kit?.enforcers) return run;
+	const { world } = kit;
+	const set = (pilot: Vec3, yaw: number, spot: Spot, heading: number, knows: boolean): Run => {
+		const one = enforcerAt(world, spot, heading, 1);
+		const alert = { ...one.alert, state: 'heard' as const, at: pilot };
+		return {
+			...placePilot(run, rules, pilot, yaw),
+			scouts: [knows ? { ...one, alert } : one]
+		};
+	};
+	if (where !== 'house') {
+		const back = where === 'back';
+		return set({ x: 0, y: 0, z: 0 }, UP, { x: -off, z: 0 }, back ? UP : -UP, !back);
+	}
+	// The first plain house with a road before it that its beam goes through to somebody behind.
+	for (const [k, b] of world.layout.buildings.entries()) {
+		const p = footprintOf(b);
+		const x = (p.x0 + p.x1) / 2;
+		for (const r of world.layout.streets) {
+			if (r.axis !== 'x' || x < r.from || x > r.to) continue;
+			const side = Math.sign((p.z0 + p.z1) / 2 - r.at);
+			const pilot = { x: x + 4, y: 0, z: (side > 0 ? p.z1 : p.z0) + side * 5 };
+			if (Math.abs(Math.abs(pilot.z - r.at) - off) > 12) continue;
+			const spot = { x, z: r.at };
+			const from = enforcerAt(world, spot, side > 0 ? 0 : Math.PI);
+			const at = { ...pilot, y: ENFORCER.at };
+			const line = beamLine(world, muzzleOf(from), at);
+			if (!line.through.some((t) => t.building === k)) continue;
+			if (Math.abs(line.to.z - r.at) < Math.abs(pilot.z - r.at)) continue;
+			return set(pilot, side > 0 ? Math.PI : 0, spot, from.heading, true);
+		}
+	}
 	return run;
 }

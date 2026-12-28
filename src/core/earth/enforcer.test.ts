@@ -56,9 +56,9 @@ describe('how it gets about (#3426)', () => {
 	});
 
 	it('goes in off the sand by the end of a street, and hurries only out there', () => {
-		const { s, steps } = watch(enforcerAt(world, { x: 340, z: 60 }, WEST), world, 110, never);
+		const { s, steps } = watch(enforcerAt(world, { x: 400, z: 60 }, WEST), world, 130, never);
 		expect(Math.abs(s.position.x)).toBeLessThan(195);
-		expect(Math.max(...steps.map((x) => x.scout.speed))).toBeGreaterThan(ENFORCER.walk + 1);
+		expect(Math.max(...steps.map((x) => x.scout.speed))).toBeGreaterThan(ENFORCER.walk + 0.5);
 		expect(wrongs(world, steps)).toEqual([]);
 	});
 

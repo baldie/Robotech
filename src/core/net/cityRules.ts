@@ -26,6 +26,7 @@ import { outwards, RINGS } from '../earth/land';
 import { pickBigger } from '../earth/soldier';
 import { SOLDIER_CODE } from '../earth/soldierStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
+import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { pickSkid, SKID } from '../drive/skid';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
@@ -510,8 +511,10 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 	const bleeds = pickInvidBleed(search) ? { bleeds: true as const } : {};
 	// Soldiers among them (#3424, Experimental): off, none come.
 	const some = pickBigger(search) !== 'off';
-	// ...and the Shock Troopers (#3425).
-	const soldiers = some ? { soldiers: SOLDIER_CODE, troopers: TROOPER_CODE } : {};
+	// ...and the Shock Troopers (#3425), and the Enforcer (#3426).
+	const soldiers = some
+		? { soldiers: SOLDIER_CODE, troopers: TROOPER_CODE, enforcers: ENFORCER_CODE }
+		: {};
 	// ...and the houses' insides, as the pilot meets them, for those to go in by.
 	const indoors = some ? { indoors: soldierIndoors(sim, search, insides) } : {};
 	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers };

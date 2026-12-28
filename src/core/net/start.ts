@@ -25,7 +25,7 @@ import { bleedPose, type BleedStage } from '../earth/bleedPose';
 import { isFallen, skyPose, type SkyStage } from '../earth/skyPose';
 import { isOff, soldierPose, type SoldierStage } from '../earth/soldierPose';
 import { isTrooperOff, trooperPose, type TrooperStage } from '../earth/trooperPose';
-import { enforcerPose, type EnforcerStage } from '../earth/enforcerPose';
+import { enforcerPose, isEnforcerStage, type EnforcerStage } from '../earth/enforcerPose';
 import { bunchPose, isBunch, type BunchStage } from '../earth/bunchPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
@@ -640,6 +640,8 @@ function isStage(x: unknown): x is StartStage {
 			return isOff(x['off']);
 		case 'trooper':
 			return isTrooperOff(x['off']);
+		case 'enforcer':
+			return isEnforcerStage(x);
 		case 'sky':
 			return isFallen(x['s']);
 		case 'spareDeck':

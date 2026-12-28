@@ -77,6 +77,7 @@ import {
 } from './scoutFly';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
 import type { EnforcerMind } from './enforcer';
+import { enforcerShapes } from './enforcerBody';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
 
@@ -95,7 +96,7 @@ export const SCOUT = {
 	/** ...and on its rounds out on the bare sand, where there is nowhere to look (#2906): the one place it is quicker than that. */
 	sand: 13,
 	/** Two of them keep their middles this far apart (m), giving way no faster than this (m/s). */
-	apart: { least: 3.6, give: 5 },
+	apart: { least: 3.6, giant: 6.5, give: 5 },
 	/** m/s² getting up to speed and pulling up. */
 	accel: 16,
 	brake: 30,
@@ -403,6 +404,7 @@ const indoors = (s: Scout) => !!s.soldier?.search && s.soldier.search.phase !== 
 
 /** The one box round its body, where it is: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
+	if (s.enforcer) return enforcerShapes(s)[0]!;
 	if (s.kind === 'shockTrooper') {
 		// What of it is out of the ground (#3425).
 		const { x, z } = TROOPER_SIZE;
@@ -420,6 +422,7 @@ export function scoutBody(s: Scout): Box {
 /** All a weapon can hit of it: its body, and in the air its legs out behind (#3301). */
 export function scoutShapes(s: Scout): Box[] {
 	if (buried(s)) return [];
+	if (s.enforcer) return enforcerShapes(s);
 	const k = s.flight?.legs ?? 0;
 	const body = scoutBody(s);
 	const { wide, thick, y, to } = FLOWN.legs;
@@ -444,7 +447,8 @@ export function scoutBodiesNear(
 	z: number,
 	reach: number
 ): Box[] {
-	const near = (s: Scout) => scoutUp(s) && apart(s.position, { x, z }) < SCOUT.size.x + reach;
+	const near = (s: Scout) =>
+		scoutUp(s) && apart(s.position, { x, z }) < (s.enforcer ? 6 : SCOUT.size.x) + reach;
 	return (scouts ?? []).filter(near).flatMap(scoutShapes);
 }
 
@@ -1226,7 +1230,7 @@ export function scoutsApart(
 	dtMs: number,
 	fallen?: (building: number) => boolean
 ): readonly Scout[] {
-	const { least, give } = SCOUT.apart;
+	const { least: one, giant, give } = SCOUT.apart;
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
@@ -1234,6 +1238,8 @@ export function scoutsApart(
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
+			// Out from under an Enforcer's feet (#3426).
+			const least = a.enforcer || b.enforcer ? giant : one;
 			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
 				continue;
 			// One clear over the other (#3301).
@@ -1245,8 +1251,10 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along: whoever is by it gives way.
-			const [mine, theirs] = [a.kind ? 0 : b.kind ? 1 : 0.5, b.kind ? 0 : a.kind ? 1 : 0.5];
+			// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426): whoever is by it gives way.
+			const yields = (s: Scout, o: Scout) =>
+				o.enforcer ? (s.enforcer ? 0 : 1) : s.kind ? 0 : o.kind ? 1 : 0.5;
+			const [mine, theirs] = [yields(a, b), yields(b, a)];
 			const [p, q] = [(least - d) * mine, (least - d) * theirs];
 			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };
 			by[j] = { x: by[j]!.x - x * q, z: by[j]!.z - z * q };

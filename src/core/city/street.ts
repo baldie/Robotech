@@ -193,6 +193,8 @@ export function ownFeet(step: RunStep, rules: RunRules): FootHit | null {
 
 /** How far round its middle a Scout takes a fence with it, and from its soles up (m). */
 const SCOUT_BODY: Body = { reach: 1.1, below: 0.2, above: 3 };
+/** An Enforcer's feet (#3426): as wide as it stands. */
+const ENFORCER_BODY: Body = { reach: 3, below: 0.2, above: 8 };
 
 /** The street's rules over one run's record at a time (`stand`). */
 export class StreetSim {
@@ -595,13 +597,15 @@ export class StreetSim {
 		return shots;
 	}
 
-	/** An Invid Scout on its feet walks straight through a yard's fence (#2912), and over it goes; a Shock Trooper (#3425) goes by under it. */
+	/** An Invid Scout on its feet walks straight through a yard's fence (#2912), and over it goes; a Shock Trooper (#3425) goes by under it; an Enforcer (#3426) treads down whatever is in its way, lamps and cars and all. */
 	private trample(was: Run, run: Run): void {
 		for (const s of run.scouts ?? []) {
 			const from = was.scouts?.find((o) => o.id === s.id)?.position;
 			if (!from || s.flight?.phase === 'air' || buried(s)) continue;
-			for (const p of this.breaks.crossed(from, s.position, SCOUT_BODY))
-				if (isPanel(p.item)) this.breaks.knock(p, from, this.now);
+			const body = s.enforcer ? ENFORCER_BODY : SCOUT_BODY;
+			for (const p of this.breaks.crossed(from, s.position, body))
+				if (s.enforcer || isPanel(p.item)) this.breaks.knock(p, from, this.now);
+			if (s.enforcer) this.crush((p) => crossing(p, from, s.position, body) !== null);
 		}
 	}
 

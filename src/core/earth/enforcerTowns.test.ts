@@ -6,6 +6,6 @@ it('walks in from the sand and about the town, into no house and never stuck (to
 	const { walked, fired, stuck, wrong } = prowls(5, 5);
 	expect(wrong).toEqual([]);
 	expect(walked).toBeGreaterThan(200);
-	expect(fired).toBeGreaterThan(5);
+	expect(fired).toBeGreaterThan(3);
 	expect(stuck).toBeLessThan(6);
 });

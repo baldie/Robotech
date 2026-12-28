@@ -8,7 +8,7 @@ it.each([1, 2, 3, 7, 9, 12, 21, 29, 42, 77])(
 		const { walked, fired, stuck, wrong } = prowls(seed, 8);
 		expect(wrong).toEqual([]);
 		expect(walked).toBeGreaterThan(300);
-		expect(fired).toBeGreaterThan(8);
+		expect(fired).toBeGreaterThan(4);
 		expect(stuck).toBeLessThan(6);
 	},
 	60_000

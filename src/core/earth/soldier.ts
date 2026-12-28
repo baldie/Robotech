@@ -119,11 +119,12 @@ export const SOLDIER = {
 /** Its senses in guide/alert's words. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SOLDIER, lookMs: 0 };
 
-/** Who comes in Earth's waves besides Scouts (`?bigger=`, Experimental): nobody, a Soldier from the fourth and Shock Troopers (#3425) from the seventh, or one of either at once. `sim`. */
+/** Who comes in Earth's waves besides Scouts (`?bigger=`, Experimental): nobody, a Soldier from the fourth, Shock Troopers (#3425) from the seventh and an Enforcer (#3426) from the tenth, or one of any at once. `sim`. */
 export type Bigger = 'off' | 'waves' | 'soldier' | 'trooper' | 'enforcer';
+const BIGGER: readonly Bigger[] = ['waves', 'soldier', 'trooper', 'enforcer'];
 export function pickBigger(search: string): Bigger {
 	const word = new URLSearchParams(search).get('bigger')?.trim().toLowerCase();
-	return word === 'waves' || word === 'soldier' || word === 'trooper' ? word : 'off';
+	return BIGGER.find((w) => w === word) ?? 'off';
 }
 
 /** Its arm up, or coming down. */

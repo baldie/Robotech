@@ -377,6 +377,8 @@ import type { SoldierStep } from './earth/soldier';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
+import type { EnforcerStep } from './earth/enforcer';
+import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { Bled } from './earth/bleed';
 import type { Tremor } from './earth/tremors';
@@ -460,6 +462,7 @@ import {
 	type Shot
 } from './gun/gun';
 import {
+	TIERS,
 	createHealth,
 	healthFraction,
 	hitMany,
@@ -5751,7 +5754,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const scout = run.scouts?.find((s) => s.id === v.id);
 			if (!scout)
 				return { run, events: [], at: hit.at ?? run.craft.position, hull: false, shield: null };
-			const worn = hitMany(scout.health, hits, hit.damage);
+			// An Enforcer's shell (#3426) shrugs off what does not find its eye or its back.
+			const damage = scout.enforcer ? enforcerTakes(scout, hit) : hit.damage;
+			const worn = hitMany(scout.health, hits, damage);
 			// Shot from out of sight, it goes to see where that came from (#1486), as any foe.
 			const alert =
 				hit.shooter && worn.events.length ? shotFrom(scout.alert, hit.shooter) : scout.alert;
@@ -5839,10 +5844,11 @@ function machineHit(
 export const forwardOf = (craft: FlightState) =>
 	rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 
-/** `s` with the run held: a Shock Trooper as deep in the ground as it is, too (#3425). */
+/** `s` with the run held: a Shock Trooper as deep in the ground as it is, too (#3425), and an Enforcer's feet where they are (#3426). */
 function invidHeld(s: Scout): Scout {
-	const { trooper } = s;
+	const { trooper, enforcer } = s;
 	const held = scoutHeld(s);
+	if (enforcer) return { ...held, enforcer: { ...enforcer, treadBefore: enforcer.tread } };
 	return trooper ? { ...held, trooper: { ...trooper, sunkBefore: trooper.sunk } } : held;
 }
 
@@ -6119,7 +6125,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers, troopers } = rules.scouts;
+	const { world, soldiers, troopers, enforcers } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
@@ -6127,37 +6133,41 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
 	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
-	const went = now.map((s, k): SoldierStep & TrooperStep & { readonly touched?: Vec3 } => {
-		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
-		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
-		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
-		const plants = rules.flowers?.code.plantsNow(run, rules, now, k);
-		const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
-		const seen = lost ? null : quarry;
-		const others = now.filter((o, i) => i !== k && scoutUp(o));
-		const out =
-			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
-			rules.invid?.code.comesDown(s, run, rules, now) ??
-			(s.trooper && troopers
-				? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
-				: s.kind && soldiers
-					? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
-					: stepScout(
-							s,
-							seen,
-							world,
-							STEP_MS,
-							fallen,
-							pulses,
-							taken,
-							plants,
-							peeked,
-							others,
-							rumbles
-						));
-		now[k] = out.scout;
-		return out;
-	});
+	const went = now.map(
+		(s, k): SoldierStep & TrooperStep & EnforcerStep & { readonly touched?: Vec3 } => {
+			// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
+			const lost = !!rules.storm?.stormHides(s.position, quarry.position);
+			const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
+			const plants = rules.flowers?.code.plantsNow(run, rules, now, k);
+			const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
+			const seen = lost ? null : quarry;
+			const others = now.filter((o, i) => i !== k && scoutUp(o));
+			const out =
+				// Coming down out of the sky (#3431), it has no eyes for anybody yet.
+				rules.invid?.code.comesDown(s, run, rules, now) ??
+				(s.enforcer && enforcers
+					? enforcers.stepOne(s, seen, world, pulses, fallen)
+					: s.trooper && troopers
+						? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
+						: s.kind && soldiers
+							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+							: stepScout(
+									s,
+									seen,
+									world,
+									STEP_MS,
+									fallen,
+									pulses,
+									taken,
+									plants,
+									peeked,
+									others,
+									rumbles
+								));
+			now[k] = out.scout;
+			return out;
+		}
+	);
 	const told = soldiers?.relay(now, went) ?? now;
 	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen) };
 	const killer = went.find((w) => w.struck);
@@ -6173,6 +6183,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const flown = troopers?.flying(next, went, quarry, rules);
 	if (flown) next = flown.run;
 	const discs = flown?.landed ?? [];
+	const heaved = enforcers?.heaving(next, went, quarry, rules);
+	if (heaved) next = heaved.run;
+	const heavy = heaved?.heavy;
 	const fired = went.flatMap((w) => w.fires?.barrels[0] ?? []);
 	const [ridges, swells, breaks, digs] = (['ridged', 'swells', 'breaks', 'digs'] as const).map(
 		(what) => went.flatMap((w) => w[what] ?? [])
@@ -6192,13 +6205,22 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	);
 	const spotted = went.filter((w) => w.raised === 'spotted').length;
 	const touched = went.flatMap((w) => w.touched ?? []);
-	const tremors = went.flatMap(({ landed, scout }): Tremor[] =>
-		landed ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
-	);
+	const tremors = [
+		...went.flatMap(({ landed, scout }): Tremor[] =>
+			landed ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
+		),
+		...(heaved?.tremors ?? [])
+	];
 	const clawed = went.flatMap(({ clawed: at }): InvidHit[] =>
 		at ? [{ who: 'scout', at, damage: INVID_HARM.claw }] : []
 	);
-	const harm = [...clawed, ...(flown?.harm ?? [])];
+	const harm = [...clawed, ...(flown?.harm ?? []), ...(heaved?.harm ?? [])];
+	// What each that fell is worth over a Scout, by what it took to put down (#3426: an Enforcer alone, for now).
+	const worth = fell.reduce(
+		(sum, { scout: { enforcer, guest, health } }) =>
+			enforcer && !guest ? sum + health.max - TIERS.grunt : sum,
+		0
+	);
 	return {
 		...step,
 		run: next,
@@ -6217,7 +6239,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		swells.length ||
 		breaks.length ||
 		digs.length ||
-		fired.length
+		fired.length ||
+		heavy
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
@@ -6235,6 +6258,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(breaks.length ? { breaks } : {}),
 						...(digs.length ? { digs } : {}),
 						...(fired.length ? { fired } : {}),
+						...(heavy ? { heavy } : {}),
+						...(worth ? { worth } : {}),
 						...(chiefs ? { soldiers: chiefs } : {}),
 						...(guests ? { guests } : {})
 					}
@@ -9492,7 +9517,8 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
 				{
 					victim: { kind: 'scout', id: struck.id },
 					damage: rules.blaster.damage,
-					shooter: pilot.position
+					shooter: pilot.position,
+					...(shot ? { at: shot.to } : {})
 				},
 				rules
 			).run
