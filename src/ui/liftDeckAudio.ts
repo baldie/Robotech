@@ -183,14 +183,19 @@ export function createLiftDeckAudio(engine: Pick<EngineAudio, 'bus'>): LiftDeckA
 	}
 
 	return {
-		frame(sample, ear) {
+		frame(sample, ear, live = true) {
+			if (!live) {
+				stopGroan();
+				if (!sample) phase = 'idle';
+				return;
+			}
 			const nextPhase: LiftDeckPhase = sample?.phase ?? 'idle';
 			const cue = stepLiftDeckCue(phase, nextPhase);
 			phase = cue.phase;
 
 			const bus = engine.bus();
 			if (!bus || !sample) {
-				if (!cue.groan) stopGroan();
+				stopGroan();
 				return;
 			}
 			const { ctx, out } = bus;
