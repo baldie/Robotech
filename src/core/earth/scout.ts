@@ -75,7 +75,14 @@ import {
 	type Sky,
 	type Taken
 } from './scoutFly';
-import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
+import {
+	onGround,
+	openGroundOf,
+	stepOn,
+	type OpenGround,
+	type Spot,
+	type Standing
+} from './openGround';
 import type { RoyalMind } from './royal';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
@@ -1047,10 +1054,11 @@ export function stepScout(
 		: 0;
 	const speed = eased(was.speed, wish, (wish > was.speed ? SCOUT.accel : SCOUT.brake) * dt);
 	const gone = Math.min(speed * dt, going ? left : 0);
-	const spot = ground.out({
+	const ahead = {
 		x: here.x + Math.sin(heading) * gone,
 		z: here.z + Math.cos(heading) * gone
-	});
+	};
+	const spot = stepOn(ground, here, ahead, Math.max(speed, goes) * dt);
 	const y = eased(here.y, ground.height(spot.x, spot.z), SCOUT.climb * dt);
 	if (was.flight?.phase === 'air') {
 		const flier = { ...was, heading, flight: was.flight };
@@ -1280,7 +1288,7 @@ export function scoutsApart(
 				? s
 				: { ...s, position: { ...to, y: s.position.y } };
 		const floor = (s.roof === undefined ? null : sky.roof(s.roof)) ?? sky.ground;
-		const spot = floor.out(to);
+		const spot = stepOn(floor, s.position, to, (give * dtMs) / 1000);
 		return { ...s, position: { ...spot, y: s.position.y } };
 	});
 }

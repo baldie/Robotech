@@ -18,7 +18,7 @@
  *
  * Engine-free, as the rest of core.
  */
-import { box, type Box } from '../collision/proxy';
+import { box, raycast, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
@@ -863,17 +863,58 @@ export interface CarOffer {
 	readonly seat?: CarSeat;
 }
 
+/** How high over their feet (m) the pilot reaches for a car: over a window's sill and under its head. */
+const REACH_UP = 1.3;
+/** Along a car's side from its nearest point (m): a door jamb or a post before one spot leaves the next in reach. */
+const REACH_ALONG = [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2] as const;
+
+/**
+ * Whether the pilot can get at `car` from where they stand (#3563): a straight
+ * line, level with their chest or down to a lower roof, that meets nothing
+ * solid on its way to some part of its near side within `reach`.
+ */
+function canReach(car: ParkedCar, pilot: Pilot, world: FootSurroundings, reach: number): boolean {
+	const { x, y, z } = pilot.position;
+	const c = Math.cos(car.heading),
+		s = Math.sin(car.heading);
+	// In the car's own frame, as `carDistance`.
+	const px = (x - car.x) * c - (z - car.z) * s;
+	const pz = (x - car.x) * s + (z - car.z) * c;
+	const from = { x, y: y + REACH_UP, z };
+	const dy = Math.min(from.y, car.y + car.h) - from.y;
+	// Its own box is no obstacle to itself.
+	const street = withoutCars(world, [car]);
+	const clear = (ax: number, az: number): boolean => {
+		const lx = clamp(px + ax, -car.hw, car.hw) - px;
+		const lz = clamp(pz + az, -car.hd, car.hd) - pz;
+		const flat = Math.hypot(lx, lz);
+		if (flat < 1e-6) return true;
+		if (flat > reach) return false;
+		const dx = lx * c + lz * s,
+			dz = lz * c - lx * s;
+		const long = Math.hypot(flat, dy);
+		// Asked for from halfway: by a wall, both ends are near enough that its building is its rooms, not its shell.
+		const near = street.near(x + dx / 2, z + dz / 2, flat / 2, from.y + dy, from.y);
+		// Sand is ground, never a wall (as onfoot/pilot `pushClear`).
+		const walls = near.filter((b) => !b.gentle);
+		return raycast(walls, from, { x: dx / long, y: dy / long, z: dz / long }, long) === null;
+	};
+	return REACH_ALONG.some((k) => clear(0, k) || (k !== 0 && clear(k, 0)));
+}
+
 /**
  * The car the pilot stands beside (#810), or null: the nearest within `reach`
  * of its side whose roof is above their feet and whose wheels are below their
- * head. A car gone from the street is never offered.
+ * head, with a way to it through `world` (#3563; absent, nothing is in the
+ * way). A car gone from the street is never offered.
  */
 export function carOffer(
 	cars: readonly ParkedCar[],
 	moved: readonly MovedCar[] | undefined,
 	condition: (id: number) => CarCondition,
 	pilot: Pilot,
-	t: DriveTuning = DRIVE
+	t: DriveTuning = DRIVE,
+	world?: FootSurroundings
 ): CarOffer | null {
 	const { x, y, z } = pilot.position;
 	let best: CarOffer | null = null;
@@ -890,6 +931,7 @@ export function carOffer(
 		if (d > t.reach || d >= bestD) continue;
 		const was = car.health === null ? condition(car.id) : 'whole';
 		if (was === 'gone' || was === 'burning') continue;
+		if (world && !canReach(car, pilot, world, t.reach)) continue;
 		bestD = d;
 		const whole = was === 'whole' && !car.dead;
 		best = {

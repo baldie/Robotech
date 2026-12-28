@@ -45,6 +45,7 @@ import {
 	rectShape,
 	STANDS,
 	type OpenGround,
+	type Reach,
 	type Shape,
 	type Spot,
 	type Standing
@@ -324,8 +325,8 @@ function roofFloor(
 			if (lands({ x, z })) spots.push({ x, z });
 	if (!spots.length) return null;
 	// Never pushed over the edge by what stands near it.
-	const kept = (put: (p: Spot) => Spot, fits: (p: Spot) => boolean) => (p: Spot) => {
-		const q = put(p);
+	const kept = (put: OpenGround['out'], fits: (p: Spot) => boolean) => (p: Spot, reach?: Reach) => {
+		const q = put(p, reach);
 		if (fits(q)) return q;
 		return spots.reduce((a, b) => (apart(b, p) < apart(a, p) ? b : a));
 	};
