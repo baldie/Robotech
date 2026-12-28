@@ -219,7 +219,9 @@ export function keepOn(invid: readonly Scout[], from: Caller, order: Order): rea
 		// Still on its way round, its time for that runs on (`viaMs`).
 		const told: Told = { ...s.told!, ms: s.told!.via ? s.told!.ms : 0, at, leave };
 		if ((s.alert.state === 'spotted' && s.alert.sees) || told.post) return { ...s, told };
-		return { ...s, told, alert: { ...createAlert(), state: 'heard', at } };
+		// What its own eyes have begun to make out goes on: only where it looks is new.
+		const { seeMs, sees, lookMs } = s.alert;
+		return { ...s, told, alert: { ...createAlert(), state: 'heard', at, seeMs, sees, lookMs } };
 	});
 }
 

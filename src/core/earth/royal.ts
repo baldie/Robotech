@@ -174,6 +174,8 @@ export interface RoyalMind {
 	readonly act: RoyalAct | null;
 	/** Ms until it can: point, fire its gun, open its pods. */
 	readonly rest: { readonly point: number; readonly gun: number; readonly pods: number };
+	/** Where it last saw its quarry itself: all it ever aims at. What it hears or feels of them only tells it where to look. */
+	readonly saw: Vec3 | null;
 	/** Ms since it saw its quarry's missiles leave; null: they are loaded, for all it knows. */
 	readonly spentMs: number | null;
 	/** A cracked cell has fooled it once. */
@@ -249,6 +251,7 @@ const FRESH: Omit<RoyalMind, 'hue'> = {
 	point: null,
 	act: null,
 	rest: { point: 0, gun: 0, pods: 0 },
+	saw: null,
 	spentMs: null,
 	wise: false,
 	looked: [],
@@ -568,6 +571,7 @@ export function stepRoyal(
 	);
 	let { alert } = looked;
 	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
+	const saw = sees ? quarry.position : own.saw;
 	let { wise } = own;
 	// It has come to look, and there is only a cracked cell there.
 	const fooledBy = (p: Pulse) =>
@@ -648,7 +652,7 @@ export function stepRoyal(
 					id: `s${was.id}.${fired}`,
 					nth,
 					from,
-					at: over(known ?? round3(here, was.heading), 1),
+					at: over(saw ?? round3(here, was.heading), 1),
 					heading: was.heading
 				}
 			};
@@ -955,6 +959,7 @@ export function stepRoyal(
 			point,
 			act,
 			rest,
+			saw,
 			spentMs,
 			wise,
 			looked: seen,
