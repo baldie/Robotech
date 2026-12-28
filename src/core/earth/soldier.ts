@@ -331,10 +331,24 @@ function postsOf(w: ScoutWorld, { house, doors }: HouseWays): readonly Place[] {
 	return [...at, ...sides.filter((p) => at.every((d) => apart(p, d) > 2 * SOLDIER.post))];
 }
 
+/**
+ * The way from `here` to `to`, both in the house. From out on the porch of door
+ * `porch` that is over its threshold first: a house's ways end at its walls.
+ */
+function wayTo(ways: HouseWays, here: Vec3, porch: number | null, to: Vec3): Vec3[] | null {
+	if (porch === null) return ways.way(here, to);
+	const { gate, out, at, inside } = ways.doors[porch]!;
+	const way = ways.way(inside, to);
+	// Beside the line in at the door, it goes round by the gate.
+	const beside = Math.abs((here.x - at.x) * out.z - (here.z - at.z) * out.x) > 0.1;
+	return way && [...(beside ? [{ ...gate, y: here.y }] : []), at, inside, ...way];
+}
+
 /** The lookout it has not looked round from that is the shortest walk off, on this floor if there is one. */
 function nextLookout(
 	ways: HouseWays,
 	here: Vec3,
+	porch: number | null,
 	looked: readonly number[]
 ): { readonly next: number; readonly way: Vec3[] } | null {
 	const off = (l: Lookout) => apart(l, here) + 20 * Math.abs(l.y - here.y);
@@ -343,7 +357,7 @@ function nextLookout(
 		.sort((a, b) => off(a.l) - off(b.l))
 		.slice(0, 3)
 		.flatMap(({ l, k }) => {
-			const way = ways.way(here, l);
+			const way = wayTo(ways, here, porch, l);
 			return way ? [{ next: k, way }] : [];
 		})
 		.sort((a, b) => wayLong(here, a.way) - wayLong(here, b.way));
@@ -351,12 +365,19 @@ function nextLookout(
 }
 
 /** The way out from `here`, by the door that is the shortest walk to `to`. */
-function wayOut(ways: HouseWays, here: Vec3, inHouse: boolean, to: Spot, y: (p: Spot) => number) {
+function wayOut(
+	ways: HouseWays,
+	here: Vec3,
+	porch: number | null,
+	to: Spot,
+	y: (p: Spot) => number
+) {
 	const outs = ways.doors.flatMap((d, door) => {
 		const gate = { ...d.gate, y: y(d.gate) };
-		const there = inHouse ? ways.way(here, d.inside) : [];
-		if (!there) return [];
-		const way = inHouse ? [...there, d.at, gate] : [gate];
+		// On this door's own porch it is out already.
+		const there = porch === door ? null : wayTo(ways, here, porch, d.inside);
+		if (!there && porch !== door) return [];
+		const way = there ? [...there, d.at, gate] : [gate];
 		return [{ door, way, long: wayLong(here, way) + apart(d.gate, to) }];
 	});
 	return outs.length ? outs.reduce((a, b) => (b.long < a.long ? b : a)) : null;
@@ -632,6 +653,8 @@ export function stepSoldier(
 		if (thrown !== search.wrecked)
 			search = { ...search, wrecked: thrown, ...(search.bound === 'door' ? {} : { bound: null }) };
 		const height = (p: Spot) => ground.height(p.x, p.z);
+		/** The door whose porch it is on; null in the house. */
+		const porch = inHouse ? null : search.door;
 		const stands = busy || (sees && !squeezes && (close || off < 1.6));
 		if (sees && !stands && search.phase === 'in' && search.bound === 'look')
 			search = { ...search, fresh: true, bound: null };
@@ -648,8 +671,8 @@ export function stepSoldier(
 			}
 		}
 		if (search.phase === 'in' && !search.bound && !stands) {
-			const to = search.fresh ? ways.way(here, search.at) : null;
-			const next = to ? null : nextLookout(ways, here, search.looked);
+			const to = search.fresh ? wayTo(ways, here, porch, search.at) : null;
+			const next = to ? null : nextLookout(ways, here, porch, search.looked);
 			if (to) search = { ...search, way: to, bound: 'quarry' };
 			else if (next) search = { ...search, ...next, fresh: false, bound: 'look' };
 			else {
@@ -660,7 +683,7 @@ export function stepSoldier(
 			}
 		}
 		if (search.phase === 'out' && !search.bound) {
-			const out = wayOut(ways, here, inHouse, lead ?? here, height);
+			const out = wayOut(ways, here, porch, lead ?? here, height);
 			if (out) search = { ...search, door: out.door, way: out.way, bound: 'out' };
 		}
 		let path = search.way;
