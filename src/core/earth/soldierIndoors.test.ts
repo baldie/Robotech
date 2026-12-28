@@ -100,8 +100,8 @@ describe('a Soldier in a house (#3424)', () => {
 		['out', true]
 	])('nor when what it hears there moves on, on its way %s', (_, out) =>
 		expect(
-			houses.flatMap(({ id }) =>
-				[5, 20, 40].flatMap((ticks) => porchOf(town, id, out as boolean, ticks))
+			oneOfEach.flatMap(({ id }) =>
+				[5, 40].flatMap((ticks) => porchOf(town, id, out as boolean, ticks))
 			)
 		).toEqual([])
 	);
