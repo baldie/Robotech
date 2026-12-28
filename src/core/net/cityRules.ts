@@ -68,7 +68,7 @@ import { DECOY } from '../earth/decoy';
 import { DECOY_CODE } from '../earth/decoyStep';
 import { birdPerches, BIRDS, pickBirds } from '../earth/birds';
 import { BIRD_CODE, type BirdRules } from '../earth/birdStep';
-import { atFlowers, FLOWERS } from '../earth/flowers';
+import { atFlowers, FLOWERS, pickFlowerShelter } from '../earth/flowers';
 import { FLOWER_CODE } from '../earth/flowerStep';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
@@ -411,7 +411,13 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				decoy: { tuning: DECOY, code: DECOY_CODE },
 				// ...or pulled off a Flower of Life, which brings them all (#3227).
 				flowers: sim.layout.flowers?.length
-					? { tuning: FLOWERS, code: FLOWER_CODE, at: sim.layout.flowers }
+					? {
+							tuning: FLOWERS,
+							code: FLOWER_CODE,
+							at: sim.layout.flowers,
+							// Hiding you from the Invid's guns (#3586, Experimental): off, they shoot through them.
+							...(pickFlowerShelter(search) ? { shelter: true as const } : {})
+						}
 					: null,
 				// The birds on its roofs (#3239), behind their switch.
 				birds: pickBirds(search) ? birdRules(sim) : null,

@@ -37,6 +37,7 @@ import { beamLine, type BeamLine } from './enforcerBeam';
 import { ENFORCER_SIZE, outOf } from './enforcerBody';
 import { enforcerGround, roadsOf } from './enforcerWay';
 import { feltFrom, type Pulse } from './feel';
+import { holdsFire, type Shelter } from './flowers';
 import { discGun, stepDiscGun, type DiscGun } from './invidDiscs';
 import { sandAt } from './land';
 import { onGround, type OpenGround, type Spot } from './openGround';
@@ -159,6 +160,8 @@ export interface EnforcerSenses {
 	/** The protoculture at work. */
 	readonly pulses?: readonly Pulse[];
 	readonly fallen?: (building: number) => boolean;
+	/** Its own plants that it will not fire through (#3586, ./flowers). Absent: none. */
+	readonly shelter?: Shelter;
 }
 
 /** What one did this step, besides what any of them does. */
@@ -254,8 +257,9 @@ export function enforcerAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): 
 
 type Fallen = (building: number) => boolean;
 
-/** Whether, stood at `here`, its beam would get as far as `at`: through as many houses as it can, and no further. */
-function reaches(w: ScoutWorld, here: Vec3, at: Vec3, fallen?: Fallen): boolean {
+/** Whether, stood at `here`, its beam would get as far as `at`: through as many houses as it can, and no further, and never through its own plant (`shelter`). */
+function reaches(w: ScoutWorld, here: Vec3, at: Vec3, fallen?: Fallen, shelter?: Shelter): boolean {
+	if (shelter?.(here, at)) return false;
 	const from = muzzleOf({ position: here, heading: toward(here, at) });
 	const target = over(at, ENFORCER.at);
 	const { to } = beamLine(w, from, target, fallen);
@@ -264,16 +268,27 @@ function reaches(w: ScoutWorld, here: Vec3, at: Vec3, fallen?: Fallen): boolean 
 
 /** Spots it tries at a time, the nearest it first. */
 const TRIES = 40;
-/** The spot on a road, near where it is, to fire at `at` from; or the nearest to that it can get. */
-function standFor(w: ScoutWorld, ground: OpenGround, here: Spot, at: Vec3, fallen?: Fallen): Spot {
+/** The spot on a road, near where it is, to fire at `at` from; one it could but for its own plant, if they are in among that; or the nearest to them it can get. */
+function standFor(
+	w: ScoutWorld,
+	ground: OpenGround,
+	here: Spot,
+	at: Vec3,
+	fallen?: Fallen,
+	shelter?: Shelter
+): Spot {
 	const { near, far } = ENFORCER.beam;
 	const free = roadsOf(w.layout).spots.filter((p) => apart(ground.free(p), p) < 1e-6);
 	const off = (p: Spot) => apart(p, at);
-	const good = free
+	const spots = free
 		.filter((p) => off(p) > near + 2 && off(p) < far - 3)
-		.sort((a, b) => apart(a, here) - apart(b, here))
-		.slice(0, TRIES)
-		.find((p) => reaches(w, onGround(ground, p), at, fallen));
+		.sort((a, b) => apart(a, here) - apart(b, here));
+	const first = (clear?: Shelter) =>
+		spots
+			.filter((p) => !clear?.(p, at))
+			.slice(0, TRIES)
+			.find((p) => reaches(w, onGround(ground, p), at, fallen));
+	const good = first(shelter) ?? (shelter && first());
 	return good ?? free.reduce((a, b) => (off(b) < off(a) ? b : a), free[0] ?? here);
 }
 
@@ -283,7 +298,7 @@ export function stepEnforcer(
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	{ pulses = [], fallen }: EnforcerSenses = {}
+	{ pulses = [], fallen, shelter }: EnforcerSenses = {}
 ): EnforcerStep {
 	const t = ENFORCER;
 	const { position: here, enforcer: own = FRESH, told } = was;
@@ -337,8 +352,23 @@ export function stepEnforcer(
 		thinkMs: was.mind.thinkMs - dtMs
 	};
 
+	// Never through its own plant (#3586): the lights in its guns go out, and the ball at its chin.
+	const barred = holdsFire(
+		shelter,
+		[here],
+		[lead, phase === 'lights' ? aim : null, gun.heldMs === null ? null : target]
+	);
+	if (barred) {
+		gun = discGun();
+		if (phase === 'lights') {
+			[phase, ms, aim, restMs] = ['walk', 0, null, t.beam.restMs];
+			[goal, route, after, standMs] = [null, [], null, 0];
+			mind = { ...mind, thinkMs: 0 };
+		}
+	}
+
 	// Its chin, for somebody close.
-	const close = sees && !!known && off < t.chin.reach;
+	const close = sees && !!known && !barred && off < t.chin.reach;
 	const firing = gun.heldMs !== null;
 	const faces = (p: Spot, by: number) => Math.abs(wrap(toward(here, p) - was.heading)) < by;
 	if (sees && quarry) target = over(quarry.position, t.at);
@@ -359,7 +389,10 @@ export function stepEnforcer(
 	const idle = phase === 'walk' && gun.heldMs === null && !close;
 	const halts = told?.look;
 	const inReach = () =>
-		!!known && off >= (sees ? near : t.chin.near) && off <= far && reaches(w, here, known, fallen);
+		!!known &&
+		off >= (sees ? near : t.chin.near) &&
+		off <= far &&
+		reaches(w, here, known, fallen, shelter);
 	let stands = false;
 	if (idle && known && !halts) {
 		const moved = !after || apart(after, known) > 6;
@@ -367,11 +400,13 @@ export function stepEnforcer(
 			mind = { ...mind, way: [], thinkMs: t.thinkMs };
 			if (inReach()) [goal, route, after] = [null, [], known];
 			else if (!standMs && (moved || !goal)) {
-				const to = standFor(w, ground, here, known, fallen);
+				const to = standFor(w, ground, here, known, fallen, shelter);
 				[goal, route, after] = [to, roadsOf(w.layout).route(here, to), known];
 				standMs = t.standMs;
 			}
 		}
+		// There, with its own plant still in the way: it waits for them to come out.
+		if (barred && goal && apart(goal, here) < 0.3) [goal, route] = [null, []];
 		stands = !!after && !goal;
 	} else if (idle && !halts) {
 		if (after) [goal, route, after] = [null, [], null];
@@ -393,7 +428,7 @@ export function stepEnforcer(
 
 	// Its shoulder guns: three lights, the beam, and a while to cool.
 	const lined = known && stands && !restMs && faces(known, t.aim);
-	if (phase === 'walk' && lined && reaches(w, here, known, fallen)) {
+	if (phase === 'walk' && lined && !barred && reaches(w, here, known, fallen, shelter)) {
 		[phase, ms] = ['lights', 0];
 		aim = known;
 		more = { ...more, lit: 1 };

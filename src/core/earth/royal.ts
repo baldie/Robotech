@@ -44,6 +44,7 @@ import {
 import { INVID_ROYAL_GREEN, INVID_ROYAL_PINK, type Senses } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { Pulse } from './feel';
+import { holdsFire, type Shelter } from './flowers';
 import { beside, shakenBy, type Rumble } from './houseHarm';
 import { housePosts, RANK, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
@@ -149,6 +150,8 @@ export interface Hue {
 	readonly quick: number;
 	/** It sends the others to look at the places on its rounds, and fires at a house it has reason to think somebody is in. */
 	readonly drives: boolean;
+	/** It will not fire at somebody in or behind one of its own plants (#3586). David: "except for the green royal commander". */
+	readonly spares: boolean;
 }
 export const HUES = {
 	pink: {
@@ -158,7 +161,8 @@ export const HUES = {
 		waits: true,
 		high: ROYAL.high.rounds,
 		quick: 1,
-		drives: false
+		drives: false,
+		spares: true
 	},
 	green: {
 		eyes: INVID_ROYAL_GREEN,
@@ -167,7 +171,8 @@ export const HUES = {
 		waits: false,
 		high: 22,
 		quick: 1.15,
-		drives: true
+		drives: true,
+		spares: false
 	}
 } as const satisfies Record<string, Hue>;
 export type RoyalHue = keyof typeof HUES;
@@ -248,6 +253,8 @@ export interface RoyalSenses {
 	readonly parked?: readonly Spot[];
 	readonly fallen?: (building: number) => boolean;
 	readonly rumbles?: readonly Rumble[];
+	/** Its own plants that it will not fire through (#3586, ./flowers). Absent: none. */
+	readonly shelter?: Shelter;
 }
 
 /** What one did this step, besides what any of them does. */
@@ -407,6 +414,8 @@ interface Choosing {
 	readonly stale: Spot | null;
 	/** It is this house it wants a clear shot at, and not somebody at `lead`. */
 	readonly wall?: number;
+	/** Its own plants, that it means to fire past. */
+	readonly shelter?: Shelter | undefined;
 }
 
 /** How much each thing matters to it, out of a fight and in one. */
@@ -427,7 +436,7 @@ const CLOSELY = 6;
 function hangs(
 	w: ScoutWorld,
 	sky: Sky,
-	{ here, lead, facing, off, up, fights, crowd, stale, wall }: Choosing
+	{ here, lead, facing, off, up, fights, crowd, stale, wall, shelter }: Choosing
 ): NonNullable<RoyalMind['goal']> {
 	const cares = fights ? CARES.fight : CARES.calm;
 	const from = toward(lead, here);
@@ -453,6 +462,7 @@ function hangs(
 	spots.sort((a, b) => b.worth - a.worth);
 	const theirs = over(lead, 1.4);
 	const seen = (p: Vec3) =>
+		!shelter?.(p, lead) &&
 		clearLine(w.sight, p, wall === undefined ? theirs : short(wallOf(w, sky, wall, p), p));
 	let best = spots[0]!.p;
 	let most = -Infinity;
@@ -587,7 +597,8 @@ export function stepRoyal(
 		others = [],
 		parked = [],
 		fallen,
-		rumbles = []
+		rumbles = [],
+		shelter: plants
 	}: RoyalSenses = {}
 ): RoyalStep {
 	// What it comes down on is under its middle, not its elbows.
@@ -595,6 +606,7 @@ export function stepRoyal(
 	const t = ROYAL;
 	const own = was.royal!;
 	const hue: Hue = HUES[own.hue];
+	const shelter = hue.spares ? plants : undefined;
 	const { position: here } = was;
 	const dt = dtMs / 1000;
 	const sky = skyOf(w.layout, w.world, fallen, t.reach);
@@ -701,6 +713,16 @@ export function stepRoyal(
 			: null;
 	let act = own.act && { ...own.act, ms: own.act.ms + dtMs };
 	if (act && act.kind !== 'guard' && (!fights || breaks)) act = null;
+	// Never through its own plant: the ball goes out, or its pods shut on what is left in them.
+	const barred = holdsFire(
+		shelter,
+		[here, muzzleAt(was)],
+		[saw, act?.kind === 'gun' ? act.at : null]
+	);
+	if (barred && act?.kind === 'gun' && !act.fired) {
+		act = null;
+		rest.gun = t.gun.restMs;
+	} else if (barred && act?.kind === 'pods' && act.gone < SWARM.count) act = null;
 	// Something has come between it and the wall it was about to fire at, or it is down.
 	if ((act?.kind === 'gun' && act.wall && !act.fired) || (act?.kind === 'pods' && act.at))
 		if (!wall) act = null;
@@ -748,6 +770,7 @@ export function stepRoyal(
 	else if (
 		fights &&
 		!breaks &&
+		!barred &&
 		(sees || wall) &&
 		(!hue.waits || (roused?.ms ?? Infinity) >= t.doubtMs)
 	) {
@@ -893,7 +916,8 @@ export function stepRoyal(
 					up: fights ? t.high.fights : t.high.watches,
 					fights,
 					crowd: crowdBy(known!),
-					stale: stale ? goal : null
+					stale: stale ? goal : null,
+					shelter: fights ? shelter : undefined
 				});
 				chose = { by: known!, ms: mind.ms };
 				mind = { ...mind, thinkMs: t.thinkMs };

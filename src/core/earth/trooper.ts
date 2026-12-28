@@ -42,6 +42,7 @@ import {
 import { INVID_TROOPER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { outwards, RINGS } from './land';
+import { holdsFire, type Shelter } from './flowers';
 import { beside, HOUSE_FALL, type Rumble } from './houseHarm';
 import { discGun, stepDiscGun, type DiscGun } from './invidDiscs';
 import { stepOn, type Spot } from './openGround';
@@ -149,6 +150,8 @@ export interface TrooperSenses {
 	readonly crowded?: (p: Spot) => boolean;
 	readonly fallen?: (building: number) => boolean;
 	readonly rumbles?: readonly Rumble[];
+	/** Its own plants that it will not fire through (#3586, ./flowers). Absent: none. */
+	readonly shelter?: Shelter;
 }
 
 /** What one did this step, besides what any of them does. */
@@ -290,7 +293,7 @@ function misses(spot: Ambush, lead: Vec3, fled: Spot | null): boolean {
 /**
  * Where it means to come up after somebody it has at `lead`: soft all round, beside or
  * behind the way they were going (`fled`), its ridge there on soft ground all the way. Of
- * those, one it could see them from, near where it is already. Null: there is nowhere.
+ * those, one it could see them and fire from (`shelter`), near where it is already. Null: there is nowhere.
  */
 export function ambush(
 	w: ScoutWorld,
@@ -299,13 +302,15 @@ export function ambush(
 		here,
 		lead,
 		fled,
-		taken
+		taken,
+		shelter
 	}: {
 		readonly here: Spot;
 		readonly lead: Vec3;
 		readonly fled: Spot | null;
 		/** Where others mean to, and it last did. */
 		readonly taken: readonly Spot[];
+		readonly shelter?: Shelter | undefined;
 	}
 ): Ambush | null {
 	const { near, far } = TROOPER.spot;
@@ -328,7 +333,8 @@ export function ambush(
 		const at = { x: p.x, y: soft.ground.height(p.x, p.z), z: p.z };
 		const spot = { at, from: run };
 		const eye = { ...at, y: at.y + TROOPER.eye - TROOPER.sunk.sits };
-		if (clearLine(w.sight, eye, { ...lead, y: lead.y + TROOPER.at })) return spot;
+		if (!shelter?.(p, lead) && clearLine(w.sight, eye, { ...lead, y: lead.y + TROOPER.at }))
+			return spot;
 		blind ??= spot;
 	}
 	return blind;
@@ -436,7 +442,7 @@ function below(
 	own: TrooperMind,
 	w: ScoutWorld,
 	dtMs: number,
-	{ shakes = [], others = [], crowded = () => false, fallen }: TrooperSenses
+	{ shakes = [], others = [], crowded = () => false, fallen, shelter }: TrooperSenses
 ): TrooperStep {
 	const t = TROOPER;
 	const { position: here } = was;
@@ -479,7 +485,7 @@ function below(
 			s.trooper && s.trooper.phase !== 'under' ? [s.position] : []
 		);
 		const taken = [...theirs, ...up, ...(own.last ? [own.last] : [])];
-		spot = ambush(w, soft, { here, lead, fled, taken });
+		spot = ambush(w, soft, { here, lead, fled, taken, shelter });
 		mind = spot
 			? { ...mind, way: [], thinkMs: 0 }
 			: { ...mind, way: soft.ground.way(here, lead), thinkMs: t.thinkMs * 4 };
@@ -578,7 +584,7 @@ function above(
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	{ rumbles = [] }: TrooperSenses
+	{ rumbles = [], shelter }: TrooperSenses
 ): TrooperStep {
 	const t = TROOPER;
 	const { position: here } = was;
@@ -634,24 +640,26 @@ function above(
 		if (sees) target = { ...quarry.position, y: quarry.position.y + t.at };
 		const firing = gun.heldMs !== null;
 		const hurt = own.health < was.trooper!.health;
+		const barrels = barrelsAt({ ...turned, trooper: { ...own, sunk } });
+		// Never through its own plant (#3586): the ball goes out, and what is left of a burst with it.
+		const barred = holdsFire(shelter, [here, ...barrels], [alert.at, firing ? target : null]);
 		if (firing && !gun.gone && hurt) digsIn();
 		else {
-			const pull = !firing && sees && Math.abs(off) < 0.25;
-			const shot = stepDiscGun(gun, { pull, up: true }, dtMs);
+			const pull = !firing && !barred && sees && Math.abs(off) < 0.25;
+			const shot = stepDiscGun(gun, { pull, up: !barred }, dtMs);
 			gun = shot.gun;
 			if (pull) bursts++;
 			if (shot.pairs && target) {
-				const barrels = barrelsAt({ ...turned, trooper: { ...own, sunk } });
 				more = { fires: { shot: `${was.id}.${bursts}.${ms}`, barrels, at: target } };
 			}
-			if (firing && gun.heldMs === null) {
+			if (firing && !barred && gun.heldMs === null) {
 				digsIn();
 				// It saw where they were: that is where it has them now.
 				if (alert.at) alert = { ...createAlert(), state: 'heard', at: alert.at };
-			} else if (gun.heldMs === null && !sees && ms > t.lookMs) {
+			} else if (gun.heldMs === null && (!sees || barred) && ms > t.lookMs) {
 				digsIn();
-				// There is nobody there.
-				alert = createAlert();
+				// There is nobody there; or there is, and it tries from somewhere else.
+				alert = sees && at ? { ...createAlert(), state: 'heard', at } : createAlert();
 			}
 		}
 	}

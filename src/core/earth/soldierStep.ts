@@ -8,6 +8,7 @@
  */
 import type { Rumble } from './houseHarm';
 import { FEEL, type Pulse } from './feel';
+import type { Shelter } from './flowers';
 import { STEP_MS } from '../loop';
 import { heard, type Noise } from '../guide/alert';
 import { INVID_SOLDIER } from '../guide/skill';
@@ -78,7 +79,8 @@ export const stepOne = (
 	pulses: readonly Pulse[],
 	others: readonly Scout[],
 	fallen?: (building: number) => boolean,
-	rumbles: readonly Rumble[] = []
+	rumbles: readonly Rumble[] = [],
+	shelter?: Shelter
 ): SoldierStep =>
 	stepSoldier(s, quarry, world, STEP_MS, {
 		noise: noisesOf(step, pulses),
@@ -86,7 +88,8 @@ export const stepOne = (
 		rumbles,
 		wrecked: (id) => !!step.run.ruins?.buildings.hurt[id]?.wound,
 		lures: pulses.flatMap((p) => (p.loose ? [p.at] : [])),
-		...(fallen ? { fallen } : {})
+		...(fallen ? { fallen } : {}),
+		...(shelter ? { shelter } : {})
 	});
 
 /** All of them a step on from what they were told. */
