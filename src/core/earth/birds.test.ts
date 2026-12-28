@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { hands, use } from '../players/stepWorld.checks';
+import { hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunRules, type RunStep } from '../run';
 import { aloft, BIRDS, flightAt, flightMs, stepFlocks, type Flock, type Perch } from './birds';
 import { BIRD_CODE } from './birdStep';

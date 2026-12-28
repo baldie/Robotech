@@ -9,7 +9,7 @@ import { introEnabled } from '../intro/launch';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { isRunStart, startRun, type RunStart } from '../net/start';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { quitRun, stepRun, type Run, type RunRules } from '../run';
 import { scoreOf } from '../score/score';
 import { canGoAgain } from '../waves/waves';

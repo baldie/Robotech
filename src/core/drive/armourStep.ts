@@ -635,7 +635,8 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 	const struck = fires && shot?.body !== undefined ? bodies.whose[shot.body] : undefined;
 	if (struck) {
 		const victim = { kind: 'scout' as const, id: struck.id };
-		next = applyHit(next, { victim, damage: t.gun.damage, shooter: pilot.position }, rules).run;
+		const hit = { victim, damage: t.gun.damage, shooter: pilot.position, at: shot!.to };
+		next = applyHit(next, hit, rules).run;
 	}
 	next = struckBy(next, flew.bursts, t, rules);
 	return told(

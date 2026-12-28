@@ -34,6 +34,8 @@ import { CELLS } from '../../../src/core/earth/cellTuning';
 import { FEEL } from '../../../src/core/earth/feel';
 import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
+import { readInstincts, type InstinctTable } from '../../../src/core/earth/instincts';
+import { MINDS, withSwarm, type Mind } from '../../../src/core/earth/swarm';
 import {
 	caseOf,
 	faultsOf,
@@ -227,9 +229,10 @@ function atPlayer(s: Scout, player: Vec3, rules: RunRules): boolean {
 	);
 }
 
-/** The cases have Scouts and Soldiers alone: a Shock Trooper (#3425) among them would be a case gone wrong. */
+/** The cases have Scouts and Soldiers alone: a Shock Trooper (#3425) or a Royal Command Battloid (#3432) among them would be a case gone wrong. */
 export function roleOf(s: Pick<Scout, 'kind' | 'id'>): Role {
 	if (s.kind === 'shockTrooper') throw new Error(`Invid ${s.id} is a Shock Trooper`);
+	if (s.kind === 'royalCommand') throw new Error(`Invid ${s.id} is a Royal Command Battloid`);
 	return s.kind ?? 'scout';
 }
 
@@ -266,9 +269,24 @@ function landedIn(was: Run, step: RunStep): number {
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
+/** `c`'s rules with the mind it asks for (#3507). `tells`: every step says what each Scout went by (`RunStep.minds`). */
+export function mindedRules(c: SwarmCase, tells = false): RunRules {
+	const { mind, table, orders } = c;
+	const plan = {
+		...{ mind, table },
+		...(orders ? { orders } : {}),
+		...(tells ? { tells: true as const } : {})
+	};
+	const { rules, why } = withSwarm(rulesFor(c), plan);
+	if (why) throw new Error(`${c.id}: ${why}`);
+	return rules;
+}
+
 /** `c` played to its end, which is never later than its horizon. `sink` is told every tick and can change nothing. */
-export function runCase(c: SwarmCase, sink?: Sink): Summary {
-	const rules = rulesFor(c);
+export function runCase(c: SwarmCase, sink?: Sink, tells = false): Summary {
+	const wrong = faultsOf(c);
+	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
+	const rules = mindedRules(c, tells);
 	let run = beginRun(c, rules);
 	const roster = run.scouts!.map((s) => s.id).join();
 	const count = () => {
@@ -357,13 +375,16 @@ export const replayOf = (w: Wanted): string =>
 		w.soldiers ? `--soldiers ${w.soldiers}` : '',
 		w.seconds === undefined ? '' : `--seconds ${w.seconds}`,
 		w.death ? '--death' : '',
-		w.words ? `--words "${w.words}"` : ''
+		w.words ? `--words "${w.words}"` : '',
+		w.mind && w.mind !== 'shipped' ? `--mind ${w.mind}` : '',
+		w.orders ? `--orders ${w.orders}` : ''
 	]
 		.filter(Boolean)
 		.join(' ');
 
 const FLAGS = ['--death', '--twice', '--golden', '--check'];
-const VALUES = '--scenario --town --rng --scouts --soldiers --seconds --words --file --facts';
+const VALUES =
+	'--scenario --town --rng --scouts --soldiers --seconds --words --mind --weights --orders --file --facts --minds';
 
 function main(args: readonly string[]) {
 	const has = (name: string) => args.includes(`--${name}`);
@@ -381,10 +402,22 @@ function main(args: readonly string[]) {
 		if (!Number.isSafeInteger(n) || n < 0) throw new Error(`--${name} wants a whole number`);
 		return n;
 	};
+	const weights = word('weights');
+	const tableIn = (path: string): InstinctTable => {
+		const read = readInstincts(JSON.parse(readFileSync(path, 'utf8')));
+		if (!read.ok) throw new Error(`${path}: ${read.why}`);
+		return read.table;
+	};
 	const wanted = (): Wanted => {
 		const scenario = (word('scenario') ?? 'stand') as ScenarioName;
 		if (!(scenario in SCENARIOS)) throw new Error(`No scenario called ${scenario}`);
+		const mind = (word('mind') ?? 'shipped') as Mind;
+		if (!MINDS.includes(mind)) throw new Error(`No mind called ${mind}`);
+		const orders = word('orders');
+		if (orders !== undefined && orders !== 'muted') throw new Error('--orders wants muted');
 		return {
+			...{ mind, ...(orders ? { orders } : {}) },
+			...(weights === undefined ? {} : { table: tableIn(weights) }),
 			...{ scenario, town: whole('town', 5), rng: whole('rng', 1), scouts: whole('scouts', 5) },
 			...(word('soldiers') ? { soldiers: whole('soldiers', 0) } : {}),
 			...(word('seconds') ? { seconds: whole('seconds', 90) } : {}),
@@ -400,19 +433,32 @@ function main(args: readonly string[]) {
 				c,
 				replay: `${COMMAND} --file "${file}"`
 			}))
-		: list.map((w) => ({ c: make(w), replay: replayOf(w) }));
+		: list.map((w) => ({
+				c: make(w),
+				replay: `${replayOf(w)}${weights === undefined ? '' : ` --weights "${weights}"`}`
+			}));
 
-	const facts = word('facts');
-	if (facts !== undefined) mkdirSync(dirname(facts), { recursive: true });
-	const out = facts === undefined ? null : openSync(facts, 'w');
+	const opened = (path: string | undefined) => {
+		if (path === undefined) return null;
+		mkdirSync(dirname(path), { recursive: true });
+		return openSync(path, 'w');
+	};
+	const [out, minds] = [opened(word('facts')), opened(word('minds'))];
+	const write = (to: number, line: object) => void writeSync(to, `${JSON.stringify(line)}\n`);
 	const by = revision();
 	const records = cases.map(({ c, replay }) => {
 		const began = performance.now();
 		const summary = runCase(
 			c,
-			out === null
+			out === null && minds === null
 				? undefined
-				: (tick) => void writeSync(out, `${JSON.stringify({ case: c.id, ...tick })}\n`)
+				: (tick, { step }) => {
+						if (out !== null) write(out, { case: c.id, ...tick });
+						if (minds === null) return;
+						for (const told of step.minds ?? [])
+							write(minds, { case: c.id, tick: tick.tick, mind: c.mind, ...told });
+					},
+			minds !== null
 		);
 		const took = performance.now() - began;
 		if (has('twice')) {
@@ -424,7 +470,7 @@ function main(args: readonly string[]) {
 		// `full`: the whole of stepRun, at any size. Nothing is stepped apart from the game.
 		return { id: c.id, ...by, fidelity: 'full', stress: isStress(c), replay, config: c, summary };
 	});
-	if (out !== null) closeSync(out);
+	for (const f of [out, minds]) if (f !== null) closeSync(f);
 
 	const slim = records.map(({ id, replay, summary }) => ({ id, replay, summary }));
 	if (has('golden')) {

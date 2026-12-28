@@ -377,7 +377,11 @@ import type { SoldierStep } from './earth/soldier';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
+import type { ScoutTold, Swarm } from './earth/swarm';
 import type { Bled } from './earth/bleed';
+import type { RoyalStep } from './earth/royal';
+import type { ROYAL_CODE } from './earth/royalStep';
+import type { SwarmMissile } from './earth/royalSwarm';
 import type { Tremor } from './earth/tremors';
 import { INVID_HARM, type InvidHit, type Rumble } from './earth/houseHarm';
 import type { InvidWaveRules } from './earth/invidWaves';
@@ -670,6 +674,10 @@ export interface RunRules {
 		readonly soldiers?: typeof SOLDIER_CODE;
 		/** The Shock Troopers' (#3425, earth/trooperStep). Absent: none come. */
 		readonly troopers?: typeof TROOPER_CODE;
+		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
+		readonly royals?: typeof ROYAL_CODE;
+		/** The swarm experiment (#3507, earth/swarm), put there by the tools alone. Absent: the Scouts as shipped. */
+		readonly swarm?: Swarm;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -1496,6 +1504,8 @@ export interface Run {
 	readonly scouts?: readonly Scout[];
 	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
 	readonly discs?: readonly Disc[];
+	/** The missiles a Royal Command Battloid has in the air (#3432, earth/royalSwarm). Absent: none. */
+	readonly swarm?: readonly SwarmMissile[];
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
 	readonly others?: Others;
 	/** Whose run this is (#2428, core/players), for what they do to be theirs (`youOf`); absent: a player alone. */
@@ -2019,12 +2029,19 @@ export interface RunStep {
 		readonly digs?: readonly Vec3[];
 		/** ...and where it let a pair of discs go from. */
 		readonly fired?: readonly Vec3[];
+		/** A Royal Command Battloid (#3432, earth/royal): its engine, heard from here; its pods opening or its gun's ball beginning; and a missile leaving, and going off. */
+		readonly hums?: readonly Vec3[];
+		readonly warns?: readonly Vec3[];
+		readonly launches?: readonly Vec3[];
+		readonly bursts?: readonly Vec3[];
 		/** What a disc of theirs met: a window's glass (`pane`) or the player (`hit`) among it. */
 		readonly discs?: readonly DiscLanded[];
-		/** How many of `down` were Soldiers or Shock Troopers, and how many the score takes no notice of. */
+		/** How many of `down` were Soldiers, Shock Troopers or Royal Command Battloids, and how many the score takes no notice of. */
 		readonly soldiers?: number;
 		readonly guests?: number;
 	};
+	/** What each Scout went by this step (#3507, earth/swarm), where a tool asks for it: never in play. */
+	readonly minds?: readonly ScoutTold[];
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
@@ -5759,7 +5776,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const scout = run.scouts?.find((s) => s.id === v.id);
 			if (!scout)
 				return { run, events: [], at: hit.at ?? run.craft.position, hull: false, shield: null };
-			const worn = hitMany(scout.health, hits, hit.damage);
+			// A Royal Command Battloid's shields, and where it is soft (#3432).
+			const taken = scout.royal ? (rules?.scouts?.royals?.takes(scout, hit) ?? 1) : 1;
+			const worn = hitMany(scout.health, hits, hit.damage * taken);
 			// Shot from out of sight, it goes to see where that came from (#1486), as any foe.
 			const alert =
 				hit.shooter && worn.events.length ? shotFrom(scout.alert, hit.shooter) : scout.alert;
@@ -5898,6 +5917,7 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		lead,
 		...(run.scouts ? { scouts: run.scouts.map(invidHeld) } : {}),
 		...(run.discs ? { discs: run.discs.map((d) => ({ ...d, beforeMs: d.ageMs })) } : {}),
+		...(run.swarm ? { swarm: run.swarm.map((m) => ({ ...m, before: m.at })) } : {}),
 		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
 		// a death in the won window cancels the win, so the run ends one way only.
 		// End run's (#1590) runs on too, for its prompt.
@@ -6127,7 +6147,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers, troopers } = rules.scouts;
+	const { world, soldiers, troopers, royals, swarm: trial } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
@@ -6135,7 +6155,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
 	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
-	const went = now.map((s, k): SoldierStep & TrooperStep & { readonly touched?: Vec3 } => {
+	// The experiment (#3507) sees them all as the step began, and never `now`, which changes as each one goes.
+	const picks = trial?.code.picksOf(trial, run.scouts, world, rules.storm?.stormHides);
+	const went = now.map((s, k): SoldierStep & TrooperStep & RoyalStep => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
 		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
@@ -6146,28 +6168,34 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const out =
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
-			(s.trooper && troopers
-				? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
-				: s.kind && soldiers
-					? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
-					: stepScout(
-							s,
-							seen,
-							world,
-							STEP_MS,
-							fallen,
-							pulses,
-							taken,
-							plants,
-							peeked,
-							others,
-							rumbles
-						));
+			(s.royal && royals
+				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+				: s.trooper && troopers
+					? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
+					: s.kind && soldiers
+						? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+						: stepScout(
+								s,
+								seen,
+								world,
+								STEP_MS,
+								fallen,
+								pulses,
+								taken,
+								plants,
+								peeked,
+								others,
+								rumbles,
+								picks?.[k]
+							));
 		now[k] = out.scout;
 		return out;
 	});
-	const told = soldiers?.relay(now, went) ?? now;
+	const told = (trial?.muted ? null : soldiers?.relay(now, went)) ?? now;
 	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen) };
+	const minds = trial?.code.toldOf(trial, run.scouts, next.scouts!, world, {
+		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
+	});
 	const killer = went.find((w) => w.struck);
 	if (killer)
 		next = applyHit(
@@ -6180,7 +6208,13 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const beams = lased?.beams ?? [];
 	const flown = troopers?.flying(next, went, quarry, rules);
 	if (flown) next = flown.run;
-	const discs = flown?.landed ?? [];
+	const swarm = royals?.swarming(next, went, quarry, rules);
+	if (swarm) next = swarm.run;
+	const bursts = (swarm?.landed ?? []).map((l) => l.at);
+	const discs = [...(flown?.landed ?? []), ...(swarm?.landed ?? [])];
+	const launches = went.flatMap((w) => w.launches?.from ?? []);
+	const hums = went.flatMap((w) => w.hums ?? []);
+	const warns = went.flatMap((w) => w.warns ?? []);
 	const fired = went.flatMap((w) => w.fires?.barrels[0] ?? []);
 	const [ridges, swells, breaks, digs] = (['ridged', 'swells', 'breaks', 'digs'] as const).map(
 		(what) => went.flatMap((w) => w[what] ?? [])
@@ -6206,10 +6240,11 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const clawed = went.flatMap(({ clawed: at }): InvidHit[] =>
 		at ? [{ who: 'scout', at, damage: INVID_HARM.claw }] : []
 	);
-	const harm = [...clawed, ...(flown?.harm ?? [])];
+	const harm = [...clawed, ...(flown?.harm ?? []), ...(swarm?.harm ?? [])];
 	return {
 		...step,
 		run: next,
+		...(minds ? { minds } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length ||
@@ -6225,7 +6260,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		swells.length ||
 		breaks.length ||
 		digs.length ||
-		fired.length
+		fired.length ||
+		bursts.length ||
+		launches.length ||
+		hums.length ||
+		warns.length ||
+		touched.length
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
@@ -6243,6 +6283,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(breaks.length ? { breaks } : {}),
 						...(digs.length ? { digs } : {}),
 						...(fired.length ? { fired } : {}),
+						...(bursts.length ? { bursts } : {}),
+						...(launches.length ? { launches } : {}),
+						...(hums.length ? { hums } : {}),
+						...(warns.length ? { warns } : {}),
 						...(chiefs ? { soldiers: chiefs } : {}),
 						...(guests ? { guests } : {})
 					}
@@ -9498,7 +9542,8 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
 				{
 					victim: { kind: 'scout', id: struck.id },
 					damage: rules.blaster.damage,
-					shooter: pilot.position
+					shooter: pilot.position,
+					at: shot!.to
 				},
 				rules
 			).run

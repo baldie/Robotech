@@ -193,6 +193,38 @@ export function give(invid: readonly Scout[], from: Caller, order: Order): reado
 	});
 }
 
+/**
+ * `invid` as `from`, who goes on seeing its quarry, says again where (#3432): those it has
+ * sent already are sent on to there, by the side they were going round, and stand where
+ * they were told to watch a house from. Anybody else who heeds it is sent as by `give`.
+ */
+export function keepOn(invid: readonly Scout[], from: Caller, order: Order): readonly Scout[] {
+	const { at, posts, leave } = order;
+	const house = posts?.[0]?.building;
+	const minds = (s: Scout) =>
+		scoutUp(s) &&
+		s.told?.by === from.id &&
+		s.told.phase === 'go' &&
+		// Told to watch another house, or none, or none yet: that is a new order.
+		(s.kind ? undefined : house) === s.told.post?.building;
+	const sent = new Map(
+		give(
+			invid.filter((s) => !minds(s)),
+			from,
+			order
+		).map((s) => [s.id, s])
+	);
+	return invid.map((s) => {
+		if (!minds(s)) return sent.get(s.id)!;
+		// Still on its way round, its time for that runs on (`viaMs`).
+		const told: Told = { ...s.told!, ms: s.told!.via ? s.told!.ms : 0, at, leave };
+		if ((s.alert.state === 'spotted' && s.alert.sees) || told.post) return { ...s, told };
+		// What its own eyes have begun to make out goes on: only where it looks is new.
+		const { seeMs, sees, lookMs } = s.alert;
+		return { ...s, told, alert: { ...createAlert(), state: 'heard', at, seeMs, sees, lookMs } };
+	});
+}
+
 /** `invid` as `by`, who told some of them, goes down: those stop and look about, with only their own eyes to go by. */
 export const cutStrings = (invid: readonly Scout[], by: number): readonly Scout[] =>
 	invid.map((s) => {

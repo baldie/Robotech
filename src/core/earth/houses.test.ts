@@ -11,7 +11,7 @@ import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { boxOf } from '../onfoot/furniture';
-import { code } from '../players/stepWorld.checks';
+import { code } from '../players/hands.checks';
 import { GONE_PANES } from './brokenPanes';
 import { checkHouses } from './houses.checks';
 import { TOWN, townLayout } from './town';

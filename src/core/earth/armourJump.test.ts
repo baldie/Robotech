@@ -1,12 +1,13 @@
 // The Cyclone's armour jumps (#3299), as the game plays it: the pilot's hands through
 // `stepRun`, in the real town.
 import { describe, expect, it } from 'vitest';
+import type { Building } from '../city/layout';
 import { driveOffer, stepRun, type Run, type RunStep } from '../run';
 import { inArmour, standsArmoured } from '../drive/armour';
 import { floorBelow } from '../collision/floor';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { startRun } from '../net/start';
-import { hands, use } from '../players/stepWorld.checks';
+import { hands, use } from '../players/hands.checks';
 import {
 	armoured,
 	besides,
@@ -50,17 +51,20 @@ const houses = layoutOf(SEED).buildings;
 const TOWNS = [SEED, 6, 10];
 /** Stood on a roof of so many storeys, a little off its middle, in the first of the towns to have one. */
 function onRoof(storeys: number, kind?: string) {
-	const [found] = TOWNS.flatMap((seed) =>
-		layoutOf(seed)
-			.buildings.filter(
-				(h) =>
-					!h.prefab &&
-					storeysOf(h) === storeys &&
-					(!kind || roofKind(h) === kind) &&
-					besides(seed, h).length > 0
-			)
-			.map((b) => ({ seed, b }))
-	);
+	let found: { seed: number; b: Building } | undefined;
+	// No town is built that is not looked in.
+	for (const seed of TOWNS) {
+		const b = layoutOf(seed).buildings.find(
+			(h) =>
+				!h.prefab &&
+				storeysOf(h) === storeys &&
+				(!kind || roofKind(h) === kind) &&
+				besides(seed, h).length > 0
+		);
+		if (!b) continue;
+		found = { seed, b };
+		break;
+	}
 	const { seed, b } = found!;
 	const p = besides(seed, b)[0]!;
 	const rules = rulesOf(seed);
@@ -76,8 +80,14 @@ describe('how high (#3299)', () => {
 		expect(top).toBeLessThan(15);
 	});
 
-	it('gets onto every roof of the town from a standstill beside it: flat, slanted or with a parapet', () => {
-		const seen = checkRoofs(SEED);
+	it('gets onto the roofs of the town from a standstill beside them: flat, slanted or with a parapet', () => {
+		// One house of every height and kind of roof, and a few homes: every one is the sweep's.
+		const met = new Set<string>();
+		const seen = checkRoofs(SEED, (b, i) => {
+			if (b.prefab) return i % 8 === 0;
+			const kind = `${storeysOf(b)} ${roofKind(b)}`;
+			return besides(SEED, b).length > 0 && !met.has(kind) && !!met.add(kind);
+		});
 		expect([...seen.keys()].some((k) => k.startsWith('2'))).toBe(true);
 		expect([...seen.keys()].some((k) => k.startsWith('3'))).toBe(true);
 	}, 60_000);
@@ -314,13 +324,11 @@ describe('what stops it (#3299)', () => {
 	}, 60_000);
 
 	it('nobody gets off it on a water tank, the widest there is (#3387)', () => {
-		const tanks = [...TOWNS, 7].flatMap((seed) =>
-			topsOf(seed)
-				.filter(({ p }) => p.kind === 'tank')
-				.map((top) => ({ seed, top }))
-		);
-		tanks.sort((a, b) => b.top.p.size - a.top.p.size);
-		checkNoWayOff(tanks[0]!.seed, tanks[0]!.top);
+		// Seed 7's again; every other town's are the sweep's.
+		const tanks = topsOf(7).filter(({ p }) => p.kind === 'tank');
+		tanks.sort((a, b) => b.p.size - a.p.size);
+		expect(tanks[0]!.p.size).toBeGreaterThan(1.19);
+		checkNoWayOff(7, tanks[0]!);
 	}, 60_000);
 
 	it('never leaves the world over its edge', () => {
@@ -337,11 +345,15 @@ describe('what stops it (#3299)', () => {
 	});
 
 	it('folded anywhere on the way up, over or down, it is somewhere sane', () => {
-		checkFolds(SEED, (b, i) => i < 6 || !!openingOf(b), [10, 45, 80, 110]);
+		// More houses, at more moments, are the sweep's.
+		const hurt = houses.findIndex((b) => openingOf(b) && besides(SEED, b).length);
+		expect(hurt).toBeGreaterThan(0);
+		checkFolds(SEED, (_, i) => i === 0 || i === hurt, [10, 80]);
 	}, 60_000);
 
 	it('comes down in a home with its roof open on the floor in there, and gets out again (#2912)', () => {
-		expect(checkOpened(SEED)).toBe(6);
+		// All six are the sweep's.
+		expect(checkOpened(SEED, 2)).toBe(2);
 	}, 60_000);
 });
 

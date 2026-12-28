@@ -9,7 +9,7 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { pushClear } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { homeOpening } from './homeInterior';
 import { isHomeId } from './homePrefabs';
@@ -49,15 +49,22 @@ export function play(rules: RunRules, run: Run, ticks: number, input: RunInput):
 	return steps;
 }
 
+const mounts = new Map<RunRules, Run>();
+/** A run just got onto the Cyclone: the same for every start. */
+function mountedOf(rules: RunRules): Run {
+	let on = mounts.get(rules);
+	if (!on) {
+		const run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		const left = run.cars![0]!;
+		const beside = placePilot(run, rules, { x: left.x, y: 0, z: left.z - 0.9 }, 0);
+		mounts.set(rules, (on = stepRun(beside, use, rules).run));
+	}
+	return on;
+}
+
 /** Stood in armour at `x`, `z`, its soles at `y`, looking along `heading`, nobody else about. */
 export function armoured(rules: RunRules, x: number, z: number, heading: number, y = 0): Run {
-	const run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
-	const left = run.cars![0]!;
-	const on = stepRun(
-		placePilot(run, rules, { x: left.x, y: 0, z: left.z - 0.9 }, 0),
-		use,
-		rules
-	).run;
+	const on = mountedOf(rules);
 	const armour = { ...createArmour(), k: 1, up: true };
 	const drive: Drive = { ...on.drive!, x, y, z, heading, vx: 0, vz: 0, vy: 0, armour };
 	const foot = {
@@ -155,11 +162,15 @@ export function checkStands(seed: number, run: Run, it: string): void {
 	expect(Math.hypot(spot.x - d.x, spot.z - d.z), `${it}: in no wall`).toBeLessThan(0.05);
 }
 
-/** Every house of `seed`'s town, from every side with room to stand: one jump, and it is up on the roof. */
-export function checkRoofs(seed: number): Map<string, number> {
+/** Every house of `seed`'s town (or those `which` says), from every side with room to stand: one jump, and it is up on the roof. */
+export function checkRoofs(
+	seed: number,
+	which: (b: Building, i: number) => boolean = () => true
+): Map<string, number> {
 	const rules = rulesOf(seed);
 	const seen = new Map<string, number>();
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
+		if (!which(b, i)) continue;
 		// A home (#2912) has porches and holes about its roof: from one side or another it is
 		// up there, and from every side it stands on what is drawn there, in nothing.
 		if (b.prefab) {
@@ -244,13 +255,13 @@ export function checkFolds(
 	}
 }
 
-/** Down through the opened roof of each hurt home in armour (#2912): on the floor in there, and one jump out again. */
-export function checkOpened(seed: number): number {
+/** Down through the opened roof of each hurt home (or the first `most`) in armour (#2912): on the floor in there, and one jump out again. */
+export function checkOpened(seed: number, most = Infinity): number {
 	const rules = rulesOf(seed);
 	let homes = 0;
 	for (const b of layoutOf(seed).buildings) {
 		const hole = openingOf(b);
-		if (!hole) continue;
+		if (!hole || homes >= most) continue;
 		homes++;
 		const it = `seed ${seed}, ${b.prefab!.id}`;
 		const top = b.parts.at(-1)!.y1;

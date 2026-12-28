@@ -127,9 +127,10 @@ import type { DropletView } from './render/city/dropletView';
 import type { ScoutView } from './render/city/scoutView';
 import type { SoldierView } from './render/city/soldierView';
 import type { ShockTrooperView } from './render/city/shockTrooperView';
+import type { RoyalView } from './render/city/royalView';
 import type { RidgeView } from './render/city/ridgeView';
 import type { MineShown, MineView } from './render/city/mineView';
-import { floorUnder } from './core/earth/scout';
+import { floorUnder, ROYAL_SIZE } from './core/earth/scout';
 import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
@@ -137,6 +138,7 @@ import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
+import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
@@ -2154,6 +2156,9 @@ function chaseStages(): StartStage[] {
 		// `?shottrooper=<m>` (#3425, capture only; `sim`): on foot before a yard, a Shock Trooper that far off under it.
 		const trooper = pickShotTrooper(search);
 		if (trooper) lost.push(trooper);
+		// `?shotroyal=<m>` (#3432, capture only; `sim`): on foot, a Royal Command Battloid that far up the street.
+		const royal = pickShotRoyal(search);
+		if (royal) lost.push(royal);
 		// `?shotsky=<s>` (#3431, capture only; `sim`): the wave it opens on, that far down out of the sky.
 		const sky = pickShotSky(search);
 		if (sky) lost.push(sky);
@@ -3013,6 +3018,8 @@ const SCOUT_STEP_LOUD = 0.3;
 const SOLDIER_STEP_LOUD = 0.2;
 /** A Shock Trooper (#3425): its ridge going by, the ground growling as it swells, it breaking out and digging in, a pair of discs. Stand-ins, till #3433. Guesses (taste:audio). */
 const TROOPER_LOUD = { ridge: 0.45, growl: 0.9, breaks: 1.4, digs: 0.8, discs: 0.8 } as const;
+/** A Royal Command Battloid (#3432): its engine, over and over; its pods opening or its gun coming up, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433. Guesses (taste:audio). */
+const ROYAL_LOUD = { hums: 0.35, warns: 2, launches: 0.5 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
 /** An Invid out of the sky coming down on the sand (#3431), a few hundred metres off: as loud as a pod's foot there. A guess (taste:audio). */
@@ -3827,6 +3834,14 @@ if (onEarth && rules.scouts?.troopers) {
 		.then(({ createRidgeView }) => (ridgeView = createRidgeView(game.scene, { lowPower })))
 		.catch((error: unknown) => console.error('Its ridge could not be drawn', error));
 }
+/** ...and its Royal Command Battloids (#3432), with their missiles. */
+let royalView: RoyalView | null = null;
+if (onEarth && rules.scouts?.royals)
+	void import('./render/city/royalView')
+		.then(({ createRoyalView }) => (royalView = createRoyalView(game.scene)))
+		.catch((error: unknown) =>
+			console.error('The Royal Command Battloid could not be drawn', error)
+		);
 /** Who carries what Earth's pilot holds, if `held`: nobody from the saddle. */
 const inFist = (held: boolean) => (run.drive ? null : carrierNow(run.foot, held));
 /** The Earth town's mines (#2901): lying, planted, and the one in the pilot's fist. */
@@ -5178,6 +5193,14 @@ engine.runRenderLoop(() => {
 			for (const at of step.scouts.fired ?? [])
 				foeHeard.push({ kind: 'gun', at, loud: TROOPER_LOUD.discs });
 			for (const d of step.scouts.discs ?? []) if (!d.hit) graze.spark(d.at, 3);
+			// A Royal Command Battloid (#3432): heard before it is seen; and its swarm, each one as it goes off.
+			for (const at of step.scouts.hums ?? [])
+				foeHeard.push({ kind: 'jump', at, loud: ROYAL_LOUD.hums });
+			for (const at of step.scouts.warns ?? [])
+				foeHeard.push({ kind: 'actuator', at, loud: ROYAL_LOUD.warns });
+			for (const at of step.scouts.launches ?? [])
+				foeHeard.push({ kind: 'gun', at, loud: ROYAL_LOUD.launches });
+			for (const at of step.scouts.bursts ?? []) armourWire.burst(at, ARMOUR_FELT.boom, true);
 			// One of a wave down on the sand out there (#3431): a far thud, and what it throws up. A stand-in sound.
 			for (const at of step.scouts.touched ?? []) {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
@@ -6901,7 +6924,8 @@ engine.runRenderLoop(() => {
 			fxClock
 		);
 		soldierView?.frame(shapes, alpha, fxClock);
-		trooperView?.frame(shapes, run.discs, alpha, fxClock);
+		royalView?.frame(shapes, run.swarm, alpha, fxClock);
+		trooperView?.frame(shapes, run.discs, alpha, fxClock, royalView?.balls());
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
@@ -7365,7 +7389,7 @@ engine.runRenderLoop(() => {
 		...scoutMarks(run.scouts, (s) => !!rules.storm?.stormHides(s.position, eyeNow)).map(
 			({ scout, glyph }) => ({
 				glyph,
-				at: overHead(scout.before.position, scout.position, 3.4)
+				at: overHead(scout.before.position, scout.position, scout.royal ? ROYAL_SIZE.y + 0.9 : 3.4)
 			})
 		)
 	]);

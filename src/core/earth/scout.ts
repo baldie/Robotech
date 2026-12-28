@@ -83,6 +83,7 @@ import {
 	type Spot,
 	type Standing
 } from './openGround';
+import type { RoyalMind } from './royal';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
 
@@ -166,6 +167,8 @@ export const SCOUT = {
 export const SOLDIER_SIZE = { x: 1.26, y: 2.28, z: 0.8 } as const;
 /** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms and all. */
 export const TROOPER_SIZE = { x: 3.4, y: 4.8, z: 2.8 } as const;
+/** A Royal Command Battloid's (#3432, ./royal), metres: its body and its arms, not the edges of its shields. */
+export const ROYAL_SIZE = { x: 5, y: 8.75, z: 3.4 } as const;
 /** Told to leave a cracked cell alone (#3424), it feels none this near the spot (m). */
 export const LEFT_ALONE = 8;
 
@@ -173,7 +176,7 @@ export const LEFT_ALONE = 8;
 export const SCOUT_SEARCH: Searcher = { corners: 5, chance: 1, maxMs: 35000, straight: 1 };
 
 /** Which places it looks in, near where it lost its quarry. */
-const HIDING = {
+export const HIDING = {
 	/** No further from there than this, m. */
 	within: 45,
 	/** What each place costs: a metre from where it lost it, a metre from itself... */
@@ -274,11 +277,13 @@ export interface Scout {
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
-	readonly kind?: 'soldier' | 'shockTrooper';
+	readonly kind?: 'soldier' | 'shockTrooper' | 'royalCommand';
 	/** A Soldier's own: its arm, its laser. */
 	readonly soldier?: SoldierMind;
 	/** A Shock Trooper's own (#3425): how deep it is, its ridge, its guns. */
 	readonly trooper?: TrooperMind;
+	/** A Royal Command Battloid's own (#3432, ./royal): how it flies, what it means to do. */
+	readonly royal?: RoyalMind;
 	/** What it has been told, and by whom (#3424, ./invidOrders). */
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
@@ -290,6 +295,8 @@ export interface ScoutQuarry {
 	/** Its soles. */
 	readonly position: Vec3;
 	readonly afoot: boolean;
+	/** Which way they face (radians), for one that sees them and would know (#3432). */
+	readonly facing?: number;
 }
 
 /** Somewhere to stand, and what to look at from there. */
@@ -338,6 +345,26 @@ export interface ScoutWorld {
 export interface Landed {
 	readonly at: Vec3;
 	readonly speed: number;
+}
+
+/** One place it could go to next, by its place in its list, and what that is worth to it as shipped: it goes to the most. */
+export interface Worth {
+	readonly k: number;
+	readonly worth: number;
+}
+
+/**
+ * Who settles what a Scout does next where it has a real choice, in place of the
+ * shipped order (#3507, ./swarm: tools only). It is handed what this Scout senses,
+ * remembers and may do, and no more. Null, or nobody to ask: as shipped.
+ */
+export interface ScoutPicks {
+	/** Whether it keeps after the quarry it has in its sight, `at` there, with a cell cracked open felt too. */
+	stays(at: Spot, cell: Pulse): boolean;
+	/** Which of `ScoutPlaces.hiding` it looks in next, `ms` into its search. */
+	place(among: readonly Worth[], ms: number): number | null;
+	/** Which of `ScoutPlaces.rounds` it goes to next. */
+	round(among: readonly Worth[]): number | null;
 }
 
 /** What a Scout did this step. */
@@ -413,6 +440,15 @@ export function scoutBody(s: Scout): Box {
 		const y = outOf(s);
 		const c = { x: s.position.x, y: s.position.y + y / 2, z: s.position.z };
 		return box(c, { x: x / 2, y: y / 2, z: z / 2 }, upright(s.heading));
+	}
+	if (s.kind === 'royalCommand') {
+		// Leaning into its flight about its own middle (#3432), as it is drawn (render/city/royalLive).
+		const { x, y, z } = ROYAL_SIZE;
+		const { x: px, y: py, z: pz } = s.position;
+		const [a, b] = [(s.royal?.lean ?? 0) / 2, s.heading / 2];
+		const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+		const turn = { x: cb * sa, y: sb * ca, z: -sb * sa, w: cb * ca };
+		return box({ x: px, y: py + y / 2, z: pz }, { x: x / 2, y: y / 2, z: z / 2 }, turn);
 	}
 	const { x, y, z } = s.kind ? slimmed(s.soldier?.duck ?? 0) : SCOUT.size;
 	const k = s.flight?.legs ?? 0;
@@ -593,20 +629,24 @@ function longestLeft(
 	rounds: readonly Place[],
 	been: readonly number[],
 	ms: number,
-	from: Spot
+	from: Spot,
+	picks?: ScoutPicks
 ): number {
 	let best = 0;
 	let most = -Infinity;
+	const among: Worth[] = [];
 	rounds.forEach((p, k) => {
 		const left = Math.min((ms - been[k]!) / 1000, ROUNDS.most);
 		const worth =
 			left * (p.plant === undefined ? 1 : SCOUT.tend.care) - apart(p, from) / ROUNDS.metresASecond;
+		// One it has only just left, or that another is seeing to, is no choice.
+		if (picks && left > 0) among.push({ k, worth });
 		if (worth > most) {
 			most = worth;
 			best = k;
 		}
 	});
-	return best;
+	return picks?.round(among) ?? best;
 }
 
 /**
@@ -619,10 +659,12 @@ function likeliest(
 	from: Spot,
 	here: Spot,
 	mind: ScoutMind,
-	taken: readonly number[]
+	taken: readonly number[],
+	picks?: ScoutPicks
 ): number | null {
 	let best: number | null = null;
 	let least = Infinity;
+	const among: Worth[] = [];
 	w.places.hiding.forEach((p, k) => {
 		const d = apart(p, from);
 		if (d > HIDING.within || mind.looked.includes(k) || taken.includes(k)) return;
@@ -632,12 +674,13 @@ function likeliest(
 				? ((p.x - from.x) * fled.x + (p.z - from.z) * fled.z) / (d * Math.hypot(fled.x, fled.z))
 				: 0;
 		const cost = d * HIDING.fromLost + apart(p, here) * HIDING.fromHere - ahead * HIDING.ahead;
+		if (picks) among.push({ k, worth: -cost });
 		if (cost < least) {
 			least = cost;
 			best = k;
 		}
 	});
-	return best;
+	return picks?.place(among, mind.search?.ms ?? 0) ?? best;
 }
 
 /** Whether its claw, from where it is, would come down on `q`: in reach, in front, and nothing between. */
@@ -750,6 +793,7 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * others have a searching eye in (#3237): one light a house, so it keeps its own in.
  * `others` are the rest of them that are up: it lands clear of those (#3301).
  * `rumbles` are the houses about to come down: it gets away from one it is at (#3418).
+ * `picks` settles what it does next in place of the shipped order (#3507, tools only).
  */
 export function stepScout(
 	was: Scout,
@@ -762,7 +806,8 @@ export function stepScout(
 	plants: Plants = NO_PLANTS,
 	peeked: readonly number[] = [],
 	others: readonly Scout[] = [],
-	rumbles: readonly Rumble[] = []
+	rumbles: readonly Rumble[] = [],
+	picks?: ScoutPicks
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
@@ -783,7 +828,12 @@ export function stepScout(
 	const engine = pulse?.runs ? pulse : null;
 	// Raw protoculture (#2900) is what it is out here for: it has eyes for nobody but one right on top of it.
 	const light = peekLight(was, w);
-	const drawn = !!pulse?.loose && !!quarry && apart(here, quarry.position) > SCOUT.sure;
+	const had = was.alert.state === 'spotted' && was.alert.sees ? was.alert.at : null;
+	const drawn =
+		!!pulse?.loose &&
+		!!quarry &&
+		apart(here, quarry.position) > SCOUT.sure &&
+		!(had && picks?.stays(had, pulse));
 	if (drawn) quarry = null;
 	const looked = stepAlert(
 		plantBound(was) ? { ...was.alert, ms: 0 } : was.alert,
@@ -802,7 +852,7 @@ export function stepScout(
 		ms: was.mind.ms + dtMs,
 		thinkMs: was.mind.thinkMs - dtMs
 	};
-	if (plants.minded.length) mind = minding(w.places.rounds, mind, plants.minded, here);
+	if (plants.minded.length) mind = minding(w.places.rounds, mind, plants.minded, here, picks);
 	const has = alert.state === 'spotted' && alert.sees;
 	const lastFelt = mind.felt;
 	const felt = feltStep(lastFelt, engine, dtMs);
@@ -907,7 +957,7 @@ export function stepScout(
 			world: false,
 			there: arrived && mind.dwellMs >= (mind.peek === undefined ? SCOUT.dwellMs.search : PEEK.ms),
 			next: () => {
-				picked = likeliest(w, mind.search!.from, here, mind, taken);
+				picked = likeliest(w, mind.search!.from, here, mind, taken, picks);
 				const p = picked === null ? null : w.places.hiding[picked]!;
 				return p && { x: p.x, y: 0, z: p.z };
 			},
@@ -926,7 +976,7 @@ export function stepScout(
 		} else {
 			// It has looked everywhere it can think of: back to its rounds.
 			alert = createAlert();
-			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here);
+			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here, picks);
 			mind = { ...unfelt(unsearched(mind)), fled: null, next, dwellMs: 0, thinkMs: 0 };
 		}
 	} else if (arrived && !post && mind.dwellMs >= dwells) {
@@ -934,7 +984,7 @@ export function stepScout(
 		mind = {
 			...mind,
 			been,
-			next: longestLeft(w.places.rounds, been, mind.ms, here),
+			next: longestLeft(w.places.rounds, been, mind.ms, here, picks),
 			dwellMs: 0,
 			thinkMs: 0
 		};
@@ -1216,7 +1266,7 @@ export function bleeding(
 	at: Vec3 = now.position
 ): Pick<ScoutStep, 'scout' | 'bled'> {
 	if (!w.bleeds) return { scout: now };
-	const { bleed, bled } = stepBleed(was, at, now.walked, dtMs);
+	const { bleed, bled } = stepBleed(was, at, now, dtMs);
 	return { scout: { ...now, bleed }, ...(bled.length ? { bled } : {}) };
 }
 
@@ -1285,12 +1335,19 @@ function minding(
 	rounds: readonly Place[],
 	mind: ScoutMind,
 	minded: readonly number[],
-	here: Spot
+	here: Spot,
+	picks?: ScoutPicks
 ): ScoutMind {
 	const seen = (k: number) => minded.includes(rounds[k]?.plant ?? -1);
 	const been = mind.been.map((t, k) => (seen(k) ? mind.ms : t));
 	return seen(mind.next)
-		? { ...mind, been, next: longestLeft(rounds, been, mind.ms, here), dwellMs: 0, thinkMs: 0 }
+		? {
+				...mind,
+				been,
+				next: longestLeft(rounds, been, mind.ms, here, picks),
+				dwellMs: 0,
+				thinkMs: 0
+			}
 		: { ...mind, been };
 }
 

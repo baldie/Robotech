@@ -7,7 +7,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { traceBeam } from '../onfoot/blaster';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { homesOf } from './homes.checks';
 
