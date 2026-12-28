@@ -4,8 +4,8 @@
  *
  * Each goes for where its Battloid last saw them (`aim`): while that sees them, where they
  * are, and from the moment it does not, where that was. So something solid between is the
- * way out; so is a break to the side as they come, since each stops turning over the last
- * of it (`blind`). Plain records on the sim clock, each the run's own once it is away.
+ * way out; so is a break to the side as they come, since each stops following them over
+ * the last of it (`blind`). Plain records on the sim clock, each the run's own once it is away.
  *
  * Every number is a guess (taste: pacing), not yet seen by David.
  */
@@ -21,13 +21,13 @@ export const SWARM = {
 	/** It flies as it left this long (ms), then turns this many radians a second. */
 	litMs: 380,
 	turn: 2.6,
-	/** This near where it is going (m), it turns no more. */
-	blind: 9,
+	/** This near them (m), it follows them no more: it goes in where they were just then. */
+	blind: 16,
 	/** How far up it leaves, and the first and last of them to each side (radians): out rather than up, so that whoever they are for sees them all the way. */
 	up: 0.04,
-	fan: 1.25,
+	fan: 0.8,
 	/** Each goes for somewhere this near the spot (m), a ring of them. */
-	ring: 0.7,
+	ring: 0.4,
 	/** What it strikes with, its middle to its edge (m). */
 	radius: 0.3,
 	lifeMs: 5000
@@ -47,7 +47,7 @@ export interface SwarmMissile {
 	readonly dir: Vec3;
 	readonly aim: Vec3;
 	readonly ageMs: number;
-	/** It has got near, and turns no more. */
+	/** It has got near, and follows them no more. */
 	readonly blind?: true;
 }
 
@@ -108,10 +108,10 @@ export function stepSwarm(
 		const way = sub({ x: aim.x + Math.sin(a) * r, y: aim.y, z: aim.z + Math.cos(a) * r }, m.at);
 		const far = length(way);
 		const blind = m.blind || (ageMs > t.litMs && far < t.blind);
+		// Near, it goes on in to where they were just then; past that, straight on.
+		const past = blind && far > 1e-6 && dot(m.dir, way) < 0;
 		const dir =
-			blind || ageMs < t.litMs || far < 1e-6
-				? m.dir
-				: turned(m.dir, scale(way, 1 / far), t.turn * dt);
+			past || ageMs < t.litMs || far < 1 ? m.dir : turned(m.dir, scale(way, 1 / far), t.turn * dt);
 		const speed = Math.min(t.top, t.leaves + (t.accel * Math.max(0, ageMs - t.litMs / 2)) / 1000);
 		const to = add(m.at, scale(dir, speed * dt));
 		const at = ageMs >= t.lifeMs ? to : lands(m.at, to, m);

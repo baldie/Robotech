@@ -32,7 +32,8 @@ describe('it does not hesitate (#3432)', () => {
 		const began = steps.find(attacks);
 		const shot = steps.find((s) => s.fires || s.launches);
 		expect(shot).toBeDefined();
-		expect(began!.ms - saw!.ms).toBeLessThan(1500);
+		// It comes down to where its warning can be seen first.
+		expect(began!.ms - saw!.ms).toBeLessThan(2000);
 		expect(shot!.ms - began!.ms).toBeGreaterThan(900);
 		expect(began!.warns).toBeDefined();
 	});
@@ -63,10 +64,12 @@ describe('it finds you poorly (#3432)', () => {
 	it('takes clearly longer than the pink one to find the same hidden player, from the same spot and start', () => {
 		const hid = world.places.hiding.filter((p) => p.building !== undefined && Math.abs(p.x) < 90);
 		const from = at(-170, 60);
-		const picks = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.95]
-			.map((k) => hid[Math.floor(k * hid.length)]!)
-			.map((p) => at(p.x, p.z))
-			.filter((p) => !clearLine(world.sight, at(from.x, from.z, 20), { ...p, y: 1.4 }));
+		const out = hid.filter(
+			(p) => !clearLine(world.sight, at(from.x, from.z, 20), at(p.x, p.z, 1.4))
+		);
+		const picks = [0.1, 0.3, 0.5, 0.7, 0.9]
+			.map((k) => out[Math.floor(k * out.length)]!)
+			.map((p) => at(p.x, p.z));
 		expect(picks.length).toBeGreaterThan(2);
 		const sum = (hue: RoyalHue) => picks.reduce((ms, p) => ms + finds(hue, from, p), 0);
 		expect(sum('green')).toBeGreaterThan(1.5 * sum('pink'));

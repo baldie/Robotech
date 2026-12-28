@@ -14,6 +14,8 @@ const MOST = 16;
 const TROOPERS_FROM = 6;
 /** The first with a Royal Command Battloid (#3432), the pink one, with Scouts alone: the thirteenth. From the nineteenth, every third. */
 const PINK_FROM = 12;
+/** ...the green one, with Scouts alone too: the sixteenth. */
+const GREEN_FROM = 15;
 const ROYALS_FROM = 18;
 
 /** Wave `index`'s Invid, 0 the first. */
@@ -26,7 +28,7 @@ export const invidCount = (index: number): number =>
  * that first has Shock Troopers (#3425), so those are met with Scouts alone. A guess.
  */
 export const soldierCount = (index: number): number =>
-	index < FIRST.length - 1 || index === TROOPERS_FROM || index === PINK_FROM
+	index < FIRST.length - 1 || index === TROOPERS_FROM || index === PINK_FROM || index === GREEN_FROM
 		? 0
 		: invidCount(index) < 14 || pinkCount(index)
 			? 1
@@ -37,7 +39,11 @@ export const soldierCount = (index: number): number =>
  * wave, two there with nobody else new among them, and never more than three. A guess.
  */
 export const trooperCount = (index: number): number =>
-	index < TROOPERS_FROM || index === PINK_FROM ? 0 : index < TROOPERS_FROM + 3 ? 2 : 3;
+	index < TROOPERS_FROM || index === PINK_FROM || index === GREEN_FROM
+		? 0
+		: index < TROOPERS_FROM + 3
+			? 2
+			: 3;
 
 /**
  * How many are the pink Royal Command Battloid (#3432), in a Scout's place: one in the
@@ -47,5 +53,6 @@ export const trooperCount = (index: number): number =>
 export const pinkCount = (index: number): number =>
 	index === PINK_FROM || (index >= ROYALS_FROM && (index - ROYALS_FROM) % 3 === 0) ? 1 : 0;
 
-/** How many are the green one. */
-export const greenCount = (_index: number): number => 0;
+/** ...and the green one: one in the sixteenth wave, whose others are all Scouts, then one beside the pink one from the nineteenth. */
+export const greenCount = (index: number): number =>
+	index === GREEN_FROM || (index >= ROYALS_FROM && (index - ROYALS_FROM) % 3 === 0) ? 1 : 0;

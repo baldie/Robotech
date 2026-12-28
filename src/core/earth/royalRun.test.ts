@@ -268,6 +268,34 @@ describe('getting away from it (#3432)', () => {
 	});
 });
 
+describe('the green one in the town (#3432)', () => {
+	it('brings down the house it saw the pilot go into, warned by the rumble, and by nothing but damage', () => {
+		const r = rulesFor('&bigger=waves');
+		const id = world.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
+		const { lot } = world.layout.buildings[id]!;
+		const z = (lot.z0 + lot.z1) / 2;
+		const s = royalAt(world, { x: lot.x0 - 28, z }, EAST, 50, 3, 'green');
+		// It has just lost them at the wall; they are off behind it all.
+		const alert = { ...s.alert, state: 'spotted' as const, at: at(lot.x0 - 2, z), seeMs: 900 };
+		const one = { ...s, alert, royal: { ...s.royal!, saw: at(lot.x0 - 2, z) } };
+		let run: Run = { ...placePilot(begin(r), r, at(-300, -300), 0), scouts: [one] };
+		let rumbles: number | null = null;
+		let fell: number | null = null;
+		let after = 0;
+		for (let t = 0; t < 60 * 60 && (fell === null || t < fell + 300); t++) {
+			const step = stepRun(run, STILL, r);
+			run = step.run;
+			if (r.ruins!.rumbles().some((x) => x.building === id)) rumbles ??= t;
+			if (step.ruins?.events?.some((e) => e.kind === 'fall' && e.building === id)) fell ??= t;
+			if (fell !== null && t > fell + 60) after += step.scouts?.launches?.length ?? 0;
+		}
+		expect(fell).not.toBeNull();
+		expect((fell! - rumbles!) / 60).toBeGreaterThan(RUIN.rumbleS - 0.1);
+		expect(after).toBe(0);
+		expect(run.scouts![0]!.royal!.razes).toBeUndefined();
+	});
+});
+
 describe('what hurts it (#3432)', () => {
 	const mineAt = (run: Run, p: Vec3): Run => ({
 		...run,

@@ -3,12 +3,12 @@
  * that hunts you. David: "The pink one can find you easier, but will hesitate and not
  * shoot if you don't shoot. The green one will not hesitate but cannot find you as easy.
  * Both fly. Both are cunning and will direct others to your position. They do not take
- * orders from soldiers." This is the pink one; the green is a second row of `HUES`.
+ * orders from soldiers." What sets the two apart is `HUES`; all the rest is the same.
  *
  * By Decision 0021 it is given senses, things it can do and things it cares about:
  *
- * - **What it senses.** The best eyes of any Invid (guide/skill `INVID_ROYAL_PINK`), and
- *   protoculture at work, and shots, from right across town (`HUES`).
+ * - **What it senses.** Its eyes, and protoculture at work, and shots: the pink one better
+ *   than any Invid and from right across town, the green one poorly and from near by (`HUES`).
  * - **What it knows.** Where it last saw or felt its quarry itself, which way that was
  *   going and facing as it saw it, that it has just seen it fire its missiles, and that
  *   a cracked cell has fooled it before. Never where a quarry it cannot see is.
@@ -20,8 +20,12 @@
  *   far off its quarry is, being behind it in a fight and before it out of one, what
  *   hides it on the way, and having its crowd on the other side.
  *
- * **It waits.** It fires at nobody who has not fired. A shot it sees or hears, at anybody,
+ * **The pink one waits.** It fires at nobody who has not fired. A shot it sees or hears, at anybody,
  * and after a moment's doubt it fights; ten seconds with none, and it is as it was.
+ *
+ * **The green one does not,** and makes up for its eyes: it stays high, sends the others to
+ * look (`sends`), goes where any of them has somebody, and brings down a house it saw them go
+ * into or its crowd is round (`razes`), by damage, as anything that can does (./houseHarm).
  *
  * It is one of `Run.scouts`, by `kind`, its own state on its record (`Scout.royal`). Its
  * quarry is handed to `stepRoyal`. Engine-free, on the fixed tick, nothing random.
@@ -37,7 +41,7 @@ import {
 	type AlertTuning,
 	type Noise
 } from '../guide/alert';
-import { INVID_ROYAL_PINK, type Senses } from '../guide/skill';
+import { INVID_ROYAL_GREEN, INVID_ROYAL_PINK, type Senses } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { Pulse } from './feel';
 import { beside, shakenBy, type Rumble } from './houseHarm';
@@ -116,6 +120,14 @@ export const ROYAL = {
 	breaks: { at: [0.6, 0.3], ms: 6000, far: 65 },
 	/** On the ground: this long since the last time (ms), for this long, this far from its quarry (m); its knees take `kneesMs`, and it lets itself down from this high (`from`, m) at `speed` (m/s). */
 	land: { everyMs: 21_000, ms: 4200, near: 14, far: 34, kneesMs: 900, from: 5, speed: 7 },
+	/** Sending the others to look (`Hue.drives`): not again for this long (ms). */
+	sends: { restMs: 11_000 },
+	/**
+	 * Bringing a house down (`Hue.drives`): it saw somebody at its walls, no further off than
+	 * `by` (m), and has lost them; or this many of its own are after somebody that near it. It
+	 * gives up on one after `lastsMs`, fires at this high on its wall and from this far off (m).
+	 */
+	razes: { by: 4, crowd: 3, lastsMs: 60_000, up: 2, off: 26 },
 	/** What a blow on a house takes off its 80: the big gun's disc, and each missile. */
 	harm: { disc: 8, missile: 4 },
 	/** Its engine is heard every so often (ms). */
@@ -131,10 +143,31 @@ export interface Hue {
 	readonly hears: number;
 	/** It fires at nobody who has not fired. */
 	readonly waits: boolean;
+	/** How high it goes on its rounds (m), and how fast it goes against `ROYAL.speed`. */
+	readonly high: number;
+	readonly quick: number;
+	/** It sends the others to look at the places on its rounds, and fires at a house it has reason to think somebody is in. */
+	readonly drives: boolean;
 }
 export const HUES = {
-	pink: { eyes: INVID_ROYAL_PINK, feels: 2, hears: 320, waits: true },
-	green: { eyes: INVID_ROYAL_PINK, feels: 2, hears: 320, waits: true }
+	pink: {
+		eyes: INVID_ROYAL_PINK,
+		feels: 2,
+		hears: 320,
+		waits: true,
+		high: ROYAL.high.rounds,
+		quick: 1,
+		drives: false
+	},
+	green: {
+		eyes: INVID_ROYAL_GREEN,
+		feels: 0.35,
+		hears: 60,
+		waits: false,
+		high: 22,
+		quick: 1.15,
+		drives: true
+	}
 } as const satisfies Record<string, Hue>;
 export type RoyalHue = keyof typeof HUES;
 
@@ -146,7 +179,8 @@ export type RoyalAct =
 			readonly at: Vec3;
 			readonly fired?: true;
 	  }
-	| { readonly kind: 'pods'; readonly ms: number; readonly gone: number }
+	/** `at`: the wall it is for, if not whoever it last saw. */
+	| { readonly kind: 'pods'; readonly ms: number; readonly gone: number; readonly at?: Vec3 }
 	/** `idleMs`: since it last saw a missile coming. */
 	| { readonly kind: 'guard'; readonly ms: number; readonly idleMs: number };
 
@@ -171,6 +205,8 @@ export interface RoyalMind {
 		readonly phase: 'raise' | 'hold';
 		readonly ms: number;
 		readonly at: Vec3;
+		/** At a place to go and look, having seen nobody. */
+		readonly sends?: true;
 	} | null;
 	readonly act: RoyalAct | null;
 	/** Ms until it can: point, fire its gun, open its pods. */
@@ -189,6 +225,8 @@ export interface RoyalMind {
 	readonly broke: number;
 	/** The house it has had watched. */
 	readonly posted?: number;
+	/** The house it is bringing down, and for how long it has been at it (ms). */
+	readonly razes?: { readonly house: number; readonly ms: number };
 	/** How many times it has fired. */
 	readonly shots: number;
 }
@@ -594,6 +632,7 @@ export function stepRoyal(
 			? { ms: own.roused ? own.roused.ms + dtMs : 0, quietMs }
 			: null;
 	const fights = !!roused || !hue.waits;
+	const mates = others.filter((s) => !s.royal && !s.flight?.sky);
 	const spentMs =
 		salvo && sees
 			? 0
@@ -619,6 +658,23 @@ export function stepRoyal(
 	const faces = (p: Spot) => Math.abs(wrap(toward(here, p) - was.heading));
 
 	// What it does with its arms and its back: one thing at a time.
+	/** A house to bring down: till it falls, or it sees whoever it is after somewhere else. */
+	let razes = own.razes && { ...own.razes, ms: own.razes.ms + dtMs };
+	const felled = !!razes && !!fallen?.(razes.house);
+	const elsewhere =
+		!!razes && sees && !beside(w.layout.buildings[razes.house]!.lot, quarry.position, 0);
+	if (razes && (felled || elsewhere || razes.ms > t.razes.lastsMs)) razes = undefined;
+	// Whoever was in it is under it now, for all it knows.
+	if (felled && !sees) {
+		alert = createAlert();
+		known = null;
+	}
+	if (hue.drives && !razes && !sees && !breaks && was.mind.thinkMs <= 0) {
+		const house = besieged(w, known ? saw : null, mates, fallen);
+		if (house !== null) razes = { house, ms: 0 };
+	}
+	/** Where on its wall it fires. */
+	const wall = razes && !sees ? wallOf(w, sky, razes.house, here) : null;
 	let act = own.act && { ...own.act, ms: own.act.ms + dtMs };
 	if (act && act.kind !== 'guard' && (!fights || breaks)) act = null;
 	const coming = inbound.some((p) => apart(p, here) < t.guard.sees && faces(p) < t.guard.arc);
@@ -653,7 +709,7 @@ export function stepRoyal(
 					id: `s${was.id}.${fired}`,
 					nth,
 					from,
-					at: over(saw ?? round3(here, was.heading), 1),
+					at: act.at ?? over(saw ?? round3(here, was.heading), 1),
 					heading: was.heading
 				}
 			};
@@ -661,8 +717,14 @@ export function stepRoyal(
 			if (act.gone === SWARM.count) fired++;
 		} else if (act.ms >= openMs + SWARM.count * everyMs + shutMs) act = null;
 	} else if (coming && phase !== 'lifts') act = { kind: 'guard', ms: 0, idleMs: 0 };
-	else if (fights && !breaks && sees && (roused?.ms ?? Infinity) >= t.doubtMs) {
-		const chest = over(quarry.position, 1.1);
+	else if (
+		fights &&
+		!breaks &&
+		(sees || wall) &&
+		(!hue.waits || (roused?.ms ?? Infinity) >= t.doubtMs)
+	) {
+		const chest = sees ? over(quarry.position, 1.1) : wall!;
+		const off = apart(chest, here);
 		const muzzle = muzzleAt(was);
 		// Down where they can see it, over whatever is under it.
 		const low = here.y < hung + 1.5;
@@ -679,13 +741,13 @@ export function stepRoyal(
 			off < t.gun.reach &&
 			off > t.muzzle.ahead + 2 &&
 			faces(chest) < 0.25 &&
-			clearLine(w.sight, muzzle, chest, 'enemyRound');
+			(!sees || clearLine(w.sight, muzzle, chest, 'enemyRound'));
 		// With them loading it comes in with the gun; else its missiles first.
 		if (gun && (spentMs !== null || !pods)) {
 			act = { kind: 'gun', ms: 0, at: chest };
 			more = { ...more, warns: over(here, t.eye) };
 		} else if (pods) {
-			act = { kind: 'pods', ms: 0, gone: 0 };
+			act = { kind: 'pods', ms: 0, gone: 0, ...(sees ? {} : { at: chest }) };
 			more = { ...more, warns: over(here, t.eye) };
 			const { openMs, everyMs, shutMs, restMs } = t.missiles;
 			rest.pods = openMs + SWARM.count * everyMs + shutMs + restMs;
@@ -698,7 +760,18 @@ export function stepRoyal(
 			? w.layout.buildings.findIndex((b, id) => !fallen?.(id) && beside(b.lot, known!, 0))
 			: -1;
 	let point = own.point && { ...own.point, ms: own.point.ms + dtMs };
-	if (!sees || breaks || act?.kind === 'guard') {
+	if (point?.sends && !sees && !breaks) {
+		// Its arm comes up at a place, and they go and look there.
+		if (point.ms >= t.point.raiseMs) {
+			more = {
+				...more,
+				order: { by: was.id, rank: RANK.royalCommand, at: point.at, leave: [] }
+			};
+			rest.point = t.sends.restMs;
+			point = null;
+		}
+	} else if (point?.sends) point = null;
+	else if (!sees || breaks || act?.kind === 'guard') {
 		if (point) rest.point = t.point.restMs;
 		point = null;
 	} else if (!point) {
@@ -743,7 +816,6 @@ export function stepRoyal(
 		place = null;
 		seen = [];
 	}
-	const mates = others.filter((s) => !s.royal && !s.flight?.sky);
 	const crowdBy = (p: Spot): Spot | null => {
 		const near = mates.filter((s) => apart(s.position, p) < 80);
 		if (!near.length) return null;
@@ -777,8 +849,8 @@ export function stepRoyal(
 			gaze = goal;
 			scans = false;
 		} else if (sees) {
-			// Roused where it hangs, it begins from there, in plain view: it moves about after.
-			const begins = fights && (roused?.ms === 0 || !chose) && here.y < hung + 1.5;
+			// Roused where it hangs, or making them out, it comes down and begins from there, in plain view: it moves about after.
+			const begins = fights && (roused?.ms === 0 || !chose) && here.y < hung + 6;
 			if (begins && off > t.missiles.near && off < t.gun.reach) {
 				goal = { x: here.x, z: here.z, up: hung };
 				chose = { by: known!, ms: mind.ms };
@@ -805,7 +877,7 @@ export function stepRoyal(
 			// Where it lost them, then the places near there; or where its own have somebody; or its rounds.
 			const chaser = known
 				? undefined
-				: mates.find(
+				: others.find(
 						(s) =>
 							s.alert.sees &&
 							s.alert.state === 'spotted' &&
@@ -813,8 +885,9 @@ export function stepRoyal(
 							clearLine(w.sight, eye, over(s.position, 1.5))
 					);
 			// Felt again, somewhere else: it starts from there.
-			if (known && chose && place === null && apart(chose.by, known) > t.anew) goal = null;
-			if (known && place !== null && noise.length > 0 && alert.ms === 0) {
+			if (!razes && known && chose && place === null && apart(chose.by, known) > t.anew)
+				goal = null;
+			if (!razes && known && place !== null && noise.length > 0 && alert.ms === 0) {
 				place = null;
 				seen = [];
 				goal = null;
@@ -823,7 +896,25 @@ export function stepRoyal(
 			mind = { ...mind, dwellMs: there ? mind.dwellMs + dtMs : 0 };
 			const done = there && mind.dwellMs >= t.dwellMs;
 			let look: Vec3 | null;
-			if (known) {
+			if (razes) {
+				// Before the house, till it is down.
+				const { lot } = w.layout.buildings[razes.house]!;
+				const middle = { x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 };
+				look = { ...middle, y: sky.ground.height(here.x, here.z) };
+				if (mind.thinkMs <= 0 && (!goal || !chose || apart(chose.by, look) > 1)) {
+					goal = hangs(w, sky, {
+						here,
+						lead: look,
+						off: t.razes.off + Math.max(lot.x1 - lot.x0, lot.z1 - lot.z0) / 2,
+						up: t.high.fights,
+						fights: false,
+						crowd: null,
+						stale: null
+					});
+					chose = { by: look, ms: mind.ms };
+					mind = { ...mind, thinkMs: t.thinkMs };
+				}
+			} else if (known) {
 				if (done) {
 					if (place !== null) seen = [...seen, place];
 					place = seen.length < t.places ? nextPlace(w, known, here, mind.fled, seen) : null;
@@ -870,8 +961,14 @@ export function stepRoyal(
 					mind = { ...mind, been, dwellMs: 0 };
 					mind = { ...mind, next: nextRound(w, mind, here) };
 					const p = w.places.rounds[mind.next];
-					if (p) goal = { x: p.x, z: p.z, up: sky.over(p, p) + t.high.rounds };
+					if (p) goal = { x: p.x, z: p.z, up: sky.over(p, p) + hue.high };
 					chose = null;
+					// The others go and look there before it.
+					if (hue.drives && p && !point && !rest.point) {
+						const at = { x: p.x, y: sky.ground.height(p.x, p.z), z: p.z };
+						point = { phase: 'raise', ms: 0, at, sends: true };
+						more = { ...more, calls: true };
+					}
 				}
 				const p = w.places.rounds[mind.next];
 				look = p ? { ...p.look, y: 0 } : null;
@@ -911,11 +1008,11 @@ export function stepRoyal(
 	} else if (!grounded(phase)) {
 		const to = commits || !goal ? here : known && !breaks ? skirts(here, goal, known) : goal;
 		const up = commits ? hung : !goal ? here.y : spot ? goal.up + t.land.from : goal.up;
-		({ position, v } = flyStep(sky, here, v, { x: to.x, z: to.z, up }, top, t, dtMs));
+		({ position, v } = flyStep(sky, here, v, { x: to.x, z: to.z, up }, top * hue.quick, t, dtMs));
 	}
 	const pace = Math.hypot(v.x, v.z);
 	/** What it is letting go at: its body is on that, and not on where it hears them. */
-	const aims = act?.kind === 'gun' ? act.at : act?.kind === 'pods' ? saw : null;
+	const aims = act?.kind === 'gun' ? act.at : act?.kind === 'pods' ? (act.at ?? saw) : null;
 	const facing = aims
 		? toward(here, aims)
 		: (sees && !breaks) || act
@@ -935,8 +1032,9 @@ export function stepRoyal(
 	const hums =
 		!grounded(phase) && Math.floor(mind.ms / t.humMs) > Math.floor(was.mind.ms / t.humMs);
 
-	const { posted: _was, ...kept } = own;
+	const { posted: _was, razes: _razed, ...kept } = own;
 	void _was;
+	void _razed;
 	const { flight: _flight, ...body } = was;
 	void _flight;
 	const now: Scout = {
@@ -971,7 +1069,8 @@ export function stepRoyal(
 			breaksMs,
 			broke,
 			shots: fired,
-			...(posted === undefined ? {} : { posted })
+			...(posted === undefined ? {} : { posted }),
+			...(razes ? { razes } : {})
 		}
 	};
 	const floor = { ...position, y: sky.ground.height(position.x, position.z) };
@@ -981,6 +1080,31 @@ export function stepRoyal(
 		...(hums ? { hums: over(position, 5) } : {}),
 		...more
 	};
+}
+
+/** The spot on `house`'s nearest wall it fires at from `here`. */
+function wallOf(w: ScoutWorld, sky: Sky, house: number, here: Spot): Vec3 {
+	const { x0, x1, z0, z1 } = w.layout.buildings[house]!.lot;
+	const p = { x: clamp(here.x, x0, x1), z: clamp(here.z, z0, z1) };
+	return { x: p.x, y: sky.ground.height(here.x, here.z) + ROYAL.razes.up, z: p.z };
+}
+
+/** The house it has reason to think somebody is in, whom it does not see (`ROYAL.razes`): where it last saw them, or where its crowd is. */
+function besieged(
+	w: ScoutWorld,
+	saw: Vec3 | null,
+	mates: readonly Scout[],
+	fallen: ((building: number) => boolean) | undefined
+): number | null {
+	const { by, crowd } = ROYAL.razes;
+	const after = mates.filter((s) => s.alert.state !== 'unaware');
+	const at = w.layout.buildings.findIndex(
+		({ lot }, id) =>
+			!fallen?.(id) &&
+			((saw && beside(lot, saw, by)) ||
+				after.filter((s) => beside(lot, s.position, by)).length >= crowd)
+	);
+	return at < 0 ? null : at;
 }
 
 /** Well ahead of one at `p` that faces `yaw`. */

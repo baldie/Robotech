@@ -251,6 +251,17 @@ export const INVID_ROYAL_PINK: Senses = {
 	heardMs: 45000
 };
 
+/** The green one's (#3432): poorer than a Soldier's, so it goes by where the others are. Guesses, not yet seen by David. */
+export const INVID_ROYAL_GREEN: Senses = {
+	spotMs: 450,
+	sight: { foot: 80, machine: 130 },
+	cone: 55,
+	near: 7,
+	ear: 1,
+	lostMs: 1200,
+	heardMs: 20000
+};
+
 /** Each unit type's skill: the profile its wave role runs. */
 export type Skills = Readonly<Record<Role, Skill>>;
 
