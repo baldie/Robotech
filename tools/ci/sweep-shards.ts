@@ -38,6 +38,11 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	// The same, for #3504.
 	'tools/invid/swarm/scenarios.sweep.test.ts': 50,
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
+	// The same, for #3510.
+	'tools/invid/swarm/course.shipped.sweep.test.ts': 66,
+	'tools/invid/swarm/course.a.sweep.test.ts': 66,
+	'tools/invid/swarm/course.b.sweep.test.ts': 66,
+	'tools/invid/swarm/course.broken.sweep.test.ts': 44,
 	// The same, for #3570.
 	'src/core/earth/armourJump.sweep.test.ts': 185,
 	'src/core/earth/soldierIndoors.sweep.test.ts': 90,
