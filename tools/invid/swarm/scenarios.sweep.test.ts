@@ -12,6 +12,9 @@ describe('contact and escape, three Scouts', () => {
 	it('gives them a quarry they can get to, and one they can lose', () => {
 		for (const kind of ['pursuit', 'routes', 'choke', 'blocked', 'tend'])
 			expect(of(kind).main.measures!.contact, kind).toBe(true);
+		// All three Scouts get through the opening without wedging (#3618).
+		expect(of('choke').main.measures!.many).toBe(1);
+		expect(of('choke').main.measures!.jammed).toBeLessThan(0.1);
 		expect(of('lost').main).toMatchObject({ truth: { end: 'escaped' } });
 	});
 
