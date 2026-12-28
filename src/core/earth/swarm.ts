@@ -1,8 +1,9 @@
 /**
  * The Earth swarm experiment in a run (#3507): ordinary Scouts that settle what to do
  * next by one table of instincts (./instincts), with or without what they see of each
- * other (./neighbors). The tools alone put it in a run's rules (`withSwarm`); no page,
- * switch or server does, and with no `RunRules.scouts.swarm` nothing here is loaded.
+ * other (./neighbors). The tools put it in a run's rules (`withSwarm`), and so does
+ * Options > Experimental > Invid swarm (#3511, ./swarmOption). With no
+ * `RunRules.scouts.swarm`, as in the game unless it is picked, nothing here is run.
  *
  * | Mind | Goes by | Sees the others |
  * |---|---|---|
