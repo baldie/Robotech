@@ -7,6 +7,7 @@
  */
 export interface HopPresses {
 	pressHop(): void;
+	holdHop?(down: boolean): void;
 }
 
 export function bindHopButton(button: HTMLElement, input: HopPresses, refocus: () => void) {

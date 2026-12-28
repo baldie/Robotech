@@ -195,6 +195,94 @@ describe('one push, and no flight (#3299)', () => {
 	});
 });
 
+describe('hold length sets jump height (#3596)', () => {
+	/** Jump pressed on tick 0, held for `hold` ticks total (including tick 0), then released. */
+	const upFor = (
+		start: Run,
+		hold: number,
+		move: { readonly forward?: number; readonly sprint?: boolean } = {},
+		total = 220
+	): RunStep[] => {
+		const steps: RunStep[] = [];
+		for (let t = 0; t < total; t++) {
+			const prev = steps.at(-1)?.run ?? start;
+			const input = go({
+				...move,
+				jump: t === 0,
+				up: t < hold
+			} as Parameters<typeof go>[0]);
+			steps.push(stepRun(prev, input, rules));
+			if (steps.at(-1)!.run.death.mia) break;
+		}
+		return steps;
+	};
+
+	it('tap, medium hold and full hold reach three noticeably different heights, standing and moving (#3596)', () => {
+		for (const [label, move] of [
+			['standing', {}],
+			['walking', { forward: 1 }],
+			['sprinting', { forward: 1, sprint: true }]
+		] as const) {
+			const start = move.forward ? play(rules, out(), 45, go(move)).at(-1)!.run : out();
+			const tapSteps = upFor(start, 2, move);
+			const medSteps = upFor(start, 16, move);
+			const fullSteps = upFor(start, 36, move);
+			const overSteps = upFor(start, 220, move);
+
+			// Starts immediately on press.
+			expect(tapSteps[0]!.armour?.jumped, `${label}: tap jumps on tick 0`).toBe(true);
+			expect(tapSteps[0]!.run.drive!.y, `${label}: lifts on tick 0`).toBeGreaterThan(0);
+
+			const tap = height(tapSteps);
+			const med = height(medSteps);
+			const full = height(fullSteps);
+			const over = height(overSteps);
+
+			// Three noticeably different heights from the same starting point.
+			expect(tap, `${label}: tap short hop`).toBeGreaterThan(0.8);
+			expect(tap, `${label}: tap short hop`).toBeLessThan(3);
+			expect(med, `${label}: medium clearly higher than tap`).toBeGreaterThan(tap + 2.5);
+			expect(med, `${label}: medium clearly below full`).toBeLessThan(full - 3);
+			expect(full, `${label}: full clears three storeys`).toBeGreaterThan(13.2);
+			expect(full, `${label}: full stays under four storeys`).toBeLessThan(15);
+
+			// Holding past the maximum adds no height and never triggers another jump on landing.
+			expect(over, `${label}: holding past max adds no height`).toBeCloseTo(full, 6);
+			expect(
+				overSteps.filter((s) => s.armour?.jumped),
+				`${label}: holding through landing does not jump again`
+			).toHaveLength(1);
+			expect(overSteps.at(-1)!.run.foot!.grounded, `${label}: lands cleanly`).toBe(true);
+		}
+	});
+
+	it('releasing early during ascent cuts thrust and limits remaining rise without mid-air re-ignition (#3596)', () => {
+		const start = out();
+		const early = upFor(start, 10);
+		const full = upFor(start, 36);
+
+		// Thrust cuts immediately when released on tick 10.
+		expect(early[9]!.run.drive!.armour!.burnMs ?? 0).toBeGreaterThan(0);
+		expect(early[10]!.run.drive!.armour!.burnMs ?? 0).toBe(0);
+		expect(height(early)).toBeLessThan(height(full) - 6);
+
+		// Re-pressing and holding jump in mid-air after releasing early does not reignite.
+		const steps: RunStep[] = [];
+		for (let t = 0; t < 220; t++) {
+			const prev = steps.at(-1)?.run ?? start;
+			const held = t < 10 || (t >= 18 && t < 50);
+			const input = go({
+				jump: t === 0 || t === 18,
+				up: held
+			} as Parameters<typeof go>[0]);
+			steps.push(stepRun(prev, input, rules));
+		}
+		expect(steps[18]!.run.drive!.armour!.burnMs ?? 0).toBe(0);
+		expect(height(steps)).toBeCloseTo(height(early), 6);
+		expect(steps.filter((s) => s.armour?.jumped)).toHaveLength(1);
+	});
+});
+
 describe('up on a roof (#3299)', () => {
 	it('stands, walks and fights there', () => {
 		const { run, b, seed, rules } = onRoof(2);

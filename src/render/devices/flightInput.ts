@@ -1270,6 +1270,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (foot) jumpPending = true;
 			else hopPending = true;
 		},
+		/** The on-screen Jump button held down or let go (#3596). */
+		holdHop(down: boolean) {
+			void down;
+		},
 		/** The on-screen Crouch button held down or let go (#416, #971 S5): on foot, and Battloid's (#1108). */
 		pressCrouch(down: boolean) {
 			buttonCrouch = down;
