@@ -15,7 +15,7 @@ const jump = (about: string, frame: number, camera: string | null): Scenario => 
 		{ frame: 90, down: ['KeyW'] },
 		{ frame: 232, up: ['KeyW'] },
 		{ frame: 262, down: ['KeyA', 'Space'] },
-		{ frame: 266, up: ['Space'] },
+		{ frame: 297, up: ['Space'] },
 		{ frame: 345, up: ['KeyA'], down: ['KeyD'] },
 		{ frame: 372, up: ['KeyD'] }
 	].filter((s) => s.frame < frame),

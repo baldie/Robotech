@@ -22,6 +22,7 @@ import { box, raycast, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
+import type { InvidKind } from '../earth/tremors';
 import {
 	ceilingOver,
 	createPilot,
@@ -1617,11 +1618,15 @@ export function intoBox(
  * A hit on the car (#810): a foe's round, or a blast that would have taken the
  * pilot. Another player's car (#2490) takes none here: their own page counts it.
  */
-export function hitCar(d: Drive, hits = 1): { drive: Drive; died: boolean } {
+export function hitCar(d: Drive, hits = 1, who?: InvidKind): { drive: Drive; died: boolean } {
 	if (d.drivenBy !== undefined || !takesHarm(d.cls)) return { drive: d, died: false };
 	const health = Math.max(0, d.health - hits);
 	const died = !d.dead && health <= 0;
-	return { drive: { ...d, health, dead: d.dead || died }, died };
+	const emptied = !d.burning && !d.blown && d.health > 0 && health <= 0;
+	return {
+		drive: { ...d, health, dead: d.dead || died, ...(emptied && who ? { litBy: who } : {}) },
+		died
+	};
 }
 
 /**

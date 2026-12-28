@@ -421,17 +421,20 @@ export function moveArmour(
 				sprint: false
 			}
 		: {};
+	const jumpHeld = !!intent?.up;
+	const thrusting = jumpHeld ? armour : burning(armour, 0);
+	const legs = legsOf(thrusting, t);
 	const step = rules.foot.code.stepPilot(
 		walker,
 		walkingIntent({ ...(intent ?? STILL), jump, ...off, ...(slide ? NO_STICK : {}) }),
 		STEP_MS,
 		// Its boots are all that slows a skid.
-		slide ? { ...legsOf(armour, t), friction: 0, accelerate: 0 } : legsOf(armour, t),
+		slide ? { ...legs, friction: 0, accelerate: 0 } : legs,
 		boxes
 	);
-	// They burn from the push till they are spent, or its head meets something (#3299).
+	// They burn from the push while jump is held, till they are spent or its head meets something (#3299, #3596).
 	const rises = !step.pilot.grounded && step.pilot.vy > 0;
-	const left = step.jumped ? t.jump.burnMs : (armour.burnMs ?? 0) - STEP_MS;
+	const left = step.jumped ? (jumpHeld ? t.jump.burnMs : 0) : (thrusting.burnMs ?? 0) - STEP_MS;
 	const lands = (step.landed ?? 0) >= t.jump.hard;
 	const knees = lands
 		? { bent: { ms: t.jump.bentMs } }

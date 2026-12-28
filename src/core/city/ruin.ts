@@ -878,7 +878,8 @@ export class Ruins {
 		delayS = 0,
 		weight = 1,
 		spare = -1,
-		by?: PlayerId | null
+		by?: PlayerId | null,
+		spares?: boolean
 	): number[] {
 		const [full, none] = RUIN.reach[cause];
 		const k = cause === 'slam' ? Math.min(1, Math.max(0, strength)) : 1;
@@ -898,7 +899,8 @@ export class Ruins {
 				building: id,
 				damage,
 				where: { x: at.x, y: at.y, z: at.z },
-				...(by === undefined ? {} : { by })
+				...(by === undefined ? {} : { by }),
+				...(spares ? { spares: true as const } : {})
 			});
 		}
 		if (sent.length) this.state = { ...this.state, pending: [...this.state.pending, ...sent] };

@@ -95,7 +95,12 @@ function burnt(run: Run, by: Scout, line: BeamLine, quarry: ScoutQuarry, rules: 
 	const tall = afoot ? 1.8 : 2;
 	if (run.death.mia || by.enforcer!.burntMs > 0) return run;
 	if (!inBeam(line, quarry.position, afoot ? 0.35 : 0.55, tall)) return run;
-	const hit = { victim: { kind: 'pilot' as const }, damage: 1, source: line.from };
+	const hit = {
+		victim: { kind: 'pilot' as const },
+		damage: 1,
+		source: line.from,
+		invid: 'enforcer' as const
+	};
 	const enforcer = { ...by.enforcer!, burntMs: ENFORCER.everyMs };
 	const scouts = run.scouts?.map((s) => (s.id === by.id ? { ...s, enforcer } : s));
 	return applyHit(scouts ? { ...run, scouts } : run, hit, rules).run;

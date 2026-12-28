@@ -43,3 +43,39 @@ it('shows and hides', () => {
 	hop.show(false);
 	expect(button.hidden).toBe(true);
 });
+
+it('holds jump from pointerdown until release, cancel, lost capture or hiding (#3596)', () => {
+	for (const release of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+		const button = Object.assign(new EventTarget(), { hidden: false }) as unknown as HTMLElement;
+		const events: string[] = [];
+		bindHopButton(
+			button,
+			{
+				pressHop: () => events.push('press'),
+				holdHop: (down) => events.push(down ? 'down' : 'up')
+			},
+			() => events.push('refocus')
+		);
+		button.dispatchEvent(new Event('pointerdown', { cancelable: true }));
+		button.dispatchEvent(new Event('pointerleave', { cancelable: true }));
+		expect(events, release).toEqual(['press', 'down']);
+		button.dispatchEvent(new Event(release, { cancelable: true }));
+		expect(events, release).toEqual(
+			release === 'pointerup' ? ['press', 'down', 'up', 'refocus'] : ['press', 'down', 'up']
+		);
+	}
+	// Hiding releases a held jump, and keyboard click stays a tap.
+	const button = Object.assign(new EventTarget(), { hidden: true }) as unknown as HTMLElement;
+	const holds: boolean[] = [];
+	const hop = bindHopButton(
+		button,
+		{ pressHop: () => {}, holdHop: (down) => holds.push(down) },
+		() => {}
+	);
+	hop.show(true);
+	button.dispatchEvent(new Event('pointerdown', { cancelable: true }));
+	hop.show(false);
+	expect(holds).toEqual([true, false]);
+	button.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail: 0 }));
+	expect(holds).toEqual([true, false]);
+});

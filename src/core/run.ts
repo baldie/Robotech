@@ -385,7 +385,7 @@ import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
 import type { SwarmMissile } from './earth/royalSwarm';
-import type { Tremor } from './earth/tremors';
+import type { InvidKind, Tremor } from './earth/tremors';
 import { INVID_HARM, type InvidHit, type Rumble } from './earth/houseHarm';
 import type { InvidWaveRules } from './earth/invidWaves';
 import type { MesaRules, MesaRun } from './earth/mesaStep';
@@ -3031,20 +3031,25 @@ export function blastsOnMoved(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!kit || !run.cars?.length) return step;
 	const fire = kit.code.CAR_FIRE;
-	const blast = (at: Vec3): CarBurst => ({ at, reach: fire.burstReach, damage: fire.burstDamage });
+	const blast = (at: Vec3, who?: InvidKind): CarBurst => ({
+		at,
+		reach: fire.burstReach,
+		damage: fire.burstDamage,
+		...(who ? { who } : {})
+	});
 	const bursts: CarBurst[] = [
 		...(step.beacon?.landed ?? []).map((at) => ({
 			at,
 			reach: fire.dumbReach,
 			damage: fire.dumbDamage
 		})),
-		...(step.carBlasts ?? []).map(({ at }) => blast({ x: at.x, y: at.y + 1, z: at.z })),
+		...(step.carBlasts ?? []).map(({ at, who }) => blast({ x: at.x, y: at.y + 1, z: at.z }, who)),
 		// A mine (#2901), its reach its own.
 		...(step.mines?.blew ?? []).map((at) => ({
 			...blast(at),
 			reach: rules.mines!.tuning.vehicle
 		})),
-		...(step.street?.blasts ?? []).map(({ at }) => blast(at))
+		...(step.street?.blasts ?? []).map(({ at, who }) => blast(at, who))
 	];
 	if (!bursts.length) return step;
 	const blown = new Set(run.cars.filter((c) => c.blown).map((c) => c.id));
@@ -5647,6 +5652,8 @@ export interface Hit {
 	readonly by?: PlayerId;
 	/** On the pilot: the building that came down on them (#1518). */
 	readonly building?: number;
+	/** On the pilot: which Invid dealt the blow (#3571), carried onto a car it sets off. */
+	readonly invid?: InvidKind;
 }
 
 /** What a hit did. */
@@ -5845,13 +5852,22 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					: rules?.drive?.code.armourHit(run.drive, hit.source);
 			if (plated)
 				return { run: { ...run, drive: plated }, events: [], at, hull: false, shield: null };
-			const car = run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike ? null : run.drive;
+			const isBike = !!(run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike);
+			const car = isBike ? null : run.drive;
 			if (car && rules?.drive && !hit.through && !(rules.death && wrecked(car))) {
-				const struck = rules.drive.code.hitCar(car, 1);
+				const struck = rules.drive.code.hitCar(car, 1, hit.invid);
 				return { run: { ...run, drive: struck.drive }, events: [], at, hull: false, shield: null };
 			}
+			const lostBike =
+				rules?.death && isBike && hit.invid && run.drive && !run.drive.blown
+					? { drive: { ...run.drive, litBy: hit.invid } }
+					: {};
 			const out = rules?.death
-				? { ...run, death: pilotKilled(run.death, run.clock, at, hit.source ?? null, hit.building) }
+				? {
+						...run,
+						...lostBike,
+						death: pilotKilled(run.death, run.clock, at, hit.source ?? null, hit.building)
+					}
 				: run;
 			return { run: out, events: [], at, hull: false, shield: null };
 		}
@@ -6215,7 +6231,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	if (killer)
 		next = applyHit(
 			next,
-			{ victim: { kind: 'pilot' }, damage: 1, source: killer.scout.position },
+			{
+				victim: { kind: 'pilot' },
+				damage: 1,
+				source: killer.scout.position,
+				invid: killer.scout.kind ?? 'scout'
+			},
 			rules
 		).run;
 	const lased = soldiers?.firing(next, went, quarry, rules);
@@ -7345,7 +7366,9 @@ function carriedCars(step: RunStep, rules: RunRules): RunStep {
 					...moved,
 					health: 0,
 					dead: true,
-					...(c.burning ? { burning: { until: Math.min(c.burning.until, clock) } } : {})
+					...(c.burning
+						? { burning: { ...c.burning, until: Math.min(c.burning.until, clock) } }
+						: {})
 				};
 			})
 		};
@@ -9121,7 +9144,9 @@ function drive(
 function withFireOf(car: MovedCar, here: MovedCar | undefined, clock: number): MovedCar {
 	if (car.health > 0 || !here?.burning || here.blown) return car;
 	const next: { -readonly [K in keyof MovedCar]: MovedCar[K] } = { ...car };
-	next.burning = car.blown ? { until: Math.min(here.burning.until, clock) } : here.burning;
+	next.burning = car.blown
+		? { ...here.burning, until: Math.min(here.burning.until, clock) }
+		: here.burning;
 	delete next.blown;
 	return next;
 }
