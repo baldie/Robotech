@@ -86,6 +86,27 @@ const clawed = (run: Run, more = {}) =>
 		rules
 	).run;
 
+describe('where its fire leaves from (#3428)', () => {
+	it('is the left forearm for a round, and either side of its shoulders for a salvo', () => {
+		// Facing +x, so its left is +z.
+		const run = armoured();
+		const { x, y, z } = run.drive!;
+		const shot = play(run, 30, FIRE).find((s) => s.armour?.shot)!.armour!.shot!;
+		expect(shot.from.z - z).toBeGreaterThan(0.2);
+		const off: { x: number; y: number; z: number }[] = [];
+		for (const s of play(run, 30, MISSILES))
+			for (const m of s.run.drive!.armour!.missiles.slots)
+				if (m.live && 'position' in m && m.age <= 1000 / 60) off.push(m.position);
+		expect(off.length).toBeGreaterThanOrEqual(4);
+		for (const at of off) {
+			expect(Math.abs(at.z - z)).toBeGreaterThan(0.35);
+			expect(at.y - y).toBeGreaterThan(1.45);
+			expect(Math.abs(at.x - x)).toBeLessThan(1);
+		}
+		expect(new Set(off.map((at) => Math.sign(at.z - z))).size).toBe(2);
+	});
+});
+
 describe('the change (#2915)', () => {
 	it('folds round its rider on one press of Transform, and back on the next, over a time', () => {
 		const run = riding();

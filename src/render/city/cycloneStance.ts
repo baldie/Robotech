@@ -213,8 +213,20 @@ export interface Stance {
 	readonly limb: (name: string) => string;
 }
 
+/** What is a machine's own: which arm its gun is on, whether its launchers are on its arms, which then come up for them, and its boots. */
+export interface StanceArms {
+	readonly gun: 'L' | 'R';
+	readonly launchers: boolean;
+	/** Its boots, as `STANCE.sole`. */
+	readonly sole: { readonly toe: number; readonly heel: number };
+}
+const MACHINE: StanceArms = { gun: 'R', launchers: true, sole: STANCE.sole };
+
 /** Its stances, from both skeletons at the end of the change; null where a file lacks a joint it needs. */
-export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
+export function cycloneStance(
+	joints: readonly StanceJoint[],
+	arms: StanceArms = MACHINE
+): Stance | null {
 	const byName = new Map(joints.map((j) => [j.name, j]));
 	const rest = new Map<string, JointAt>();
 	const restOf = (name: string): JointAt | null => {
@@ -324,7 +336,7 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 			const k = side === 'L' ? 0 : 1;
 			// Ahead of it skidding, behind it gliding, whichever way it goes.
 			const dug = STANCE.skid.reach[k]! * skid - STANCE.hover.trail[k]! * hover;
-			const clears = Math.sin(Math.abs(toe)) * (toe > 0 ? STANCE.sole.toe : STANCE.sole.heel);
+			const clears = Math.sin(Math.abs(toe)) * (toe > 0 ? arms.sole.toe : arms.sole.heel);
 			const to = {
 				x: ankle.x + way.x * (along * reach * going + dug),
 				y:
@@ -368,8 +380,10 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 				Vec3,
 				Vec3
 			];
-			const mine = side === 'R' ? Math.max(p.aim, p.launch) : p.launch;
-			const held = STANCE.ready * (side === 'R' ? 1 : 0.7) * p.settle;
+			const guns = side === arms.gun;
+			const launch = arms.launchers ? p.launch : 0;
+			const mine = guns ? Math.max(p.aim, launch) : launch;
+			const held = STANCE.ready * (guns ? 1 : 0.7) * p.settle;
 			const up = held + (1 - held) * mine;
 			const idle =
 				(1 - mine) * going * 0.35 * Math.sin(Math.PI * p.stride) * (side === 'L' ? -1 : 1);
@@ -386,7 +400,7 @@ export function cycloneStance(joints: readonly StanceJoint[]): Stance | null {
 				elbow,
 				multiply(part(turn, Math.max(0.75 * p.settle, mine)), back(upArm.turn))
 			);
-			const kick = side === 'R' ? p.kick * STANCE.kick : 0;
+			const kick = guns ? p.kick * STANCE.kick : 0;
 			const lowerArm = { turn: fore.turn, by: add(fore.by, scale(point, -kick)) };
 			out.set(`upper_arm_${side}`, upArm);
 			out.set(`lower_arm_${side}`, lowerArm);

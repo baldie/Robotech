@@ -557,14 +557,14 @@
 	},
 	{
 		"id": "rand-cyclone",
-		"variant": "picked",
+		"variant": "earth",
 		"source": "assets/source/rand-cyclone/rand.glb",
 		"sourceHash": "7be3759dd50ab487",
 		"outputs": [
 			"license.txt",
 			"rand.glb"
 		],
-		"bytes": 1021470,
+		"bytes": 1027478,
 		"sourceTriangles": 32062,
 		"triangles": 32062,
 		"primitives": 2,
@@ -580,7 +580,130 @@
 			"join": false,
 			"bakePose": false,
 			"compress": "draco",
-			"textureCompress": "webp"
+			"textureCompress": "webp",
+			"backPack": {
+				"from": "chest",
+				"to": "pack",
+				"machine": [
+					[
+						28,
+						31,
+						52
+					],
+					[
+						187,
+						195,
+						228
+					],
+					[
+						74,
+						78,
+						94
+					],
+					[
+						215,
+						192,
+						169
+					],
+					[
+						234,
+						238,
+						252
+					],
+					[
+						217,
+						232,
+						239
+					],
+					[
+						40,
+						42,
+						60
+					],
+					[
+						22,
+						22,
+						28
+					]
+				],
+				"plates": [
+					[
+						110,
+						124,
+						184
+					],
+					[
+						174,
+						197,
+						241
+					],
+					[
+						179,
+						202,
+						222
+					],
+					[
+						242,
+						226,
+						84
+					],
+					[
+						174,
+						66,
+						49
+					]
+				],
+				"wheel": {
+					"at": [
+						0.28,
+						1.69,
+						-0.24
+					],
+					"reach": 0.3,
+					"half": 0.12
+				}
+			},
+			"repaint": {
+				"joint": "head",
+				"paints": [
+					[
+						[
+							234,
+							238,
+							252
+						],
+						[
+							208,
+							52,
+							48
+						]
+					],
+					[
+						[
+							82,
+							113,
+							83
+						],
+						[
+							30,
+							30,
+							34
+						]
+					]
+				],
+				"keeps": [
+					[
+						40,
+						42,
+						60
+					],
+					[
+						22,
+						22,
+						28
+					]
+				]
+			}
 		}
 	},
 	{

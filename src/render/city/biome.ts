@@ -29,6 +29,7 @@ import { createSearchLight, type SearchLight } from './searchLight';
 import { createThrustView, type ThrustView } from './thrustView';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
+import { pickNewArmour } from './cycloneSwapModel';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -767,7 +768,8 @@ export function loadCityBiome(
 					wrecked: (id) => ['dented', 'burning'].includes(street!.condition(id)),
 					fires: carFires,
 					tunnel: layout.tunnel ?? null,
-					cyclones
+					cyclones,
+					newArmour: pickNewArmour(search)
 				})
 			: null;
 	// The Cyclone's model (#2910), behind the biome card.

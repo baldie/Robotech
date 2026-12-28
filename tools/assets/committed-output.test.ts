@@ -103,7 +103,7 @@ describe('the committed slice variants', () => {
 			'invid-soldier/picked',
 			'pilot-trellis/slice',
 			'pilot/slice',
-			'rand-cyclone/picked',
+			'rand-cyclone/earth',
 			'rook-cyclone/picked',
 			'royal-command-battloid/picked',
 			'vermillion/rig'
