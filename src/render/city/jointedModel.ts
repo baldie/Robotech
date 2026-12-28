@@ -52,8 +52,8 @@ export interface JointedModel<J extends string> {
 	stands(joint: J): { readonly at: Vector3; readonly turned: Quaternion };
 	/** The lowest corner a joint holds as it stands, in the model's own frame. */
 	lowest(joint: J): Vector3;
-	/** Every corner a joint holds as it stands, in the model's own frame. */
-	corners(joint: J): Vector3[];
+	/** Every corner a joint holds as it stands, in the model's own frame, but for meshes named in `but`, by the end of their names. */
+	corners(joint: J, but?: readonly string[]): Vector3[];
 	/** Moves the body, and all of it with it, from where it stands (m). */
 	shift(x: number, y: number, z: number): void;
 	/** One of its lights: 0 out .. 1 lit. Each model has its own. */
@@ -122,9 +122,10 @@ export function createJointedModel<J extends string>(
 			turned: by.turned.multiply(rest)
 		};
 	};
-	const corners = (joint: J) => {
+	const corners = (joint: J, but: readonly string[] = []) => {
 		const all: Vector3[] = [];
 		for (const mesh of meshes) {
+			if (but.some((end) => mesh.name.endsWith(end))) continue;
 			const bone = mesh.skeleton!.bones.findIndex((b) => b.name === joint);
 			const at = mesh.getVerticesData(VertexBuffer.PositionKind)!;
 			const by = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;

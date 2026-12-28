@@ -56,6 +56,9 @@ describe('a score post on the wire (#1589)', () => {
 			{ ...post(), worth: Number.NaN },
 			{ ...post(), ms: Infinity },
 			{ ...post(), wave: 0 },
+			{ ...post(), scouts: -1 },
+			{ ...post(), scouts: 1.5 },
+			{ ...post(), scouts: '1' },
 			{ ...post(), build: 3 },
 			{ ...post(), build: 'x'.repeat(BOARD.buildMost + 1) }
 		])
@@ -81,12 +84,19 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 		expect(postRefusal(post({ kills: 500, worth: 500 * TIERS.grunt, wave: 2 }))).toBe('kills');
 	});
 
-	it("holds an Earth run to Earth's waves (#2906): one, then two, past the city's it may have carried in (#2907)", () => {
-		const run = (kills: number) => post({ kills, worth: kills * TIERS.grunt, wave: 2 });
-		const most = LINEUP.flat().length + 3;
+	it("holds an Earth run to Earth's waves (#3417): one, then four, past the city's it may have carried in (#2907)", () => {
+		const city = LINEUP.flat().length;
+		const run = (kills: number, scouts = kills - city) =>
+			post({ kills, scouts, worth: kills * TIERS.grunt, wave: 2 });
+		const most = city + 5;
 		expect(killsMost(2, 'earth')).toBe(most);
 		expect(postRefusal(run(most), 'earth')).toBeNull();
 		expect(postRefusal(run(most + 1), 'earth')).toBe('kills');
+		// No more than the city has to bring down may be counted at a city foe's worth.
+		expect(postRefusal(run(most, most - city - 1), 'earth')).toBe('kills');
+		// More Scouts than kills, or any in the city, is no run at all.
+		expect(postRefusal(run(3, 4), 'earth')).toBe('kills');
+		expect(postRefusal(run(3, 1), 'city')).toBe('kills');
 	});
 
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {

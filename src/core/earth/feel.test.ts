@@ -12,7 +12,7 @@ import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL, feltFrom } from './feel';
 import { FLOWER_CODE } from './flowerStep';
-import { SCOUT, scoutAt, scoutUp, stepScout, type Scout } from './scout';
+import { SCOUT, scoutAt, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 
 const { sim, world, ground } = townOf(5);
@@ -79,7 +79,8 @@ function unwatched(scouts: readonly Scout[], run: Run): readonly Scout[] {
 		const { world: eyes } = rules.scouts!;
 		now[k] = stepScout(s, null, eyes, STEP_MS, undefined, [], taken, plants, peeked, others).scout;
 	});
-	return now;
+	// ...and keeps clear of the rest, as in the run (#2906).
+	return scoutsApart(now, rules.scouts!.world, STEP_MS);
 }
 
 describe('the Invid feel a running engine (#2898)', () => {
@@ -97,8 +98,8 @@ describe('the Invid feel a running engine (#2898)', () => {
 		// They stood to do it...
 		const turning = play(on.run, 0.6, STAND).at(-1)!.run;
 		for (const s of turning.scouts!) expect(s.speed).toBe(0);
-		// ...and then they come.
-		const later = play(breath, 3, STAND).at(-1)!.run;
+		// ...and then they come, one of them round a home first (#2912).
+		const later = play(breath, 4, STAND).at(-1)!.run;
 		later.scouts!.forEach((s, k) =>
 			expect(apart(s.position, bike)).toBeLessThan(apart(breath.scouts![k]!.position, bike) - 15)
 		);
@@ -124,7 +125,7 @@ describe('the Invid feel a running engine (#2898)', () => {
 		expect(nearest, 'at the Cyclone').toBeLessThan(SCOUT.stand + 0.2);
 		expect(nearest, 'not on top of it').toBeGreaterThan(1.8);
 		expect(Math.max(...all.map((s) => s.mind.looked.length)), 'places looked in').toBeGreaterThan(
-			2
+			1
 		);
 		expect(all.at(-1)!.alert.state).toBe('unaware');
 		expect(all.at(-1)!.mind.felt).toBeUndefined();
@@ -237,14 +238,14 @@ describe('the Invid feel a running engine (#2898)', () => {
 			);
 		const [far, near] = [pace(180), pace(60)];
 		expect(far).toBeGreaterThan(SCOUT.speed.search);
-		expect(near).toBeGreaterThan(far + 2);
+		expect(near).toBeGreaterThan(far + (SCOUT.speed.chase - SCOUT.speed.search) / 4);
 		expect(near).toBeLessThanOrEqual(SCOUT.speed.chase);
 	});
 
 	it('are not held where they stand by an engine switched on and off', () => {
 		const engine = { at: at(0, 0), reach: FEEL.engine, runs: true } as const;
 		const scout = scoutAt(world, { x: 150, z: 0 }, Math.PI / 2);
-		const end = feels(scout, 10, (t) => (t % 1 < 0.5 ? [engine] : [])).at(-1)!;
+		const end = feels(scout, 15, (t) => (t % 1 < 0.5 ? [engine] : [])).at(-1)!;
 		expect(apart(end.position, engine.at)).toBeLessThan(80);
 	});
 

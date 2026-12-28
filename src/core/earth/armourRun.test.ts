@@ -65,10 +65,9 @@ describe('how fast it runs (#3303)', () => {
 		expect(pace(after(armoured(), 30, SPRINT))).toBeCloseTo(16, 1);
 	});
 
-	it('is still caught by a Scout, but slowly: it buys time and is no escape', () => {
-		const closing = SCOUT.speed.chase - pace(after(armoured(), 60, SPRINT));
-		expect(closing).toBeGreaterThan(1);
-		expect(closing).toBeLessThan(2.5);
+	it('leaves a Scout well behind, at a jog too (#3417)', () => {
+		expect(pace(after(armoured(), 60, SPRINT))).toBeGreaterThan(SCOUT.speed.chase * 2);
+		expect(pace(after(armoured(), 60, JOG))).toBeGreaterThan(SCOUT.speed.chase + 2);
 	});
 
 	it('burns by the second, not by the metre: a sprint goes further on the same Protoculture', () => {

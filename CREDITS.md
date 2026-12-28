@@ -7,12 +7,13 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Nine are not. The large Zentraedi warships and the three
+must be credited. Ten are not. The large Zentraedi warships and the three
 other riders in Cyclone armour are **CC-BY-NC-SA**: credited, never used commercially,
 and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
 copies shared under the same licence. The Invid Shock Trooper, the Invid
 Enforcer, the Invid Soldier and the Alpha Fighter are **MIT**: their copyright line and licence text,
-both below, travel with every copy.
+both below, travel with every copy. The Royal Command Battloid is used **with its
+maker's permission**, given for this game only: anyone else should ask the maker.
 
 This file ships with the game: the build emits it as `credits.txt` and
 `index.html` links to it, so it is one click from the game. That is enforced -
@@ -222,6 +223,18 @@ down, painted and made to move.
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+### Royal Command Battloid (#3427)
+
+`assets/source/royal-command-battloid` — used with the maker's permission
+
+> "Royal Invid Commander (Sera)" (https://sketchfab.com/3d-models/royal-invid-commander-sera-9d4a5363e8e245b3a6e578bb667600ea) by ComunidadMacrossRT
+
+The maker gave permission for this game. It is not an open licence: to use the
+model anywhere else, ask the maker. The files here and in the game are a
+**modified version**: rounded, cut at its joints, its feet, knees, elbows, palms,
+pod covers and missiles made or cut free, its paint cleaned and lifted, and made
+to move.
 
 ### Invid Soldier (#3255)
 

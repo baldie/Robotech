@@ -221,6 +221,24 @@ To make the GLB again, as the Shock Trooper's above with
 `enforcer.glb` (about two minutes; `draft` under one), then
 `npx tsx tools/assets/bake-one-model.ts invid-enforcer`.
 
+## The Royal Command Battloid (#3427)
+
+**Used with the maker's permission** (ComunidadMacrossRT, Sketchfab), given to David
+for this game, with credit (`CREDITS.md`). It is not an open licence, so the download
+is never committed or shared; the changed
+`assets/source/royal-command-battloid/battloid.glb` is committed and is what
+`npm run assets` bakes.
+
+| Model | Folder | Zip | Source |
+|---|---|---|---|
+| `royal-command-battloid` | `assets/private/royal_command_battloid/raw/` | `Royal Invid Commander (Sera).zip`, unzipped as it is | https://sketchfab.com/3d-models/royal-invid-commander-sera-9d4a5363e8e245b3a6e578bb667600ea |
+
+To make the GLB again, as the Shock Trooper's above with
+`tools/assets/blender/royal_command_battloid.py`,
+`assets/private/royal_command_battloid/raw` and `battloid.glb` (about three
+minutes; `draft` is quicker), then
+`npx tsx tools/assets/bake-one-model.ts royal-command-battloid`.
+
 ## The Invid Soldier (#3255)
 
 **MIT** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`, with the licence

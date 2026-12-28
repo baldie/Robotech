@@ -51,7 +51,7 @@ import {
 } from './openGround';
 
 export const FLY = {
-	/** m/s along: a sprinting pilot (8.5) leaves it behind, and its own walk (6 on its rounds) is quicker. */
+	/** m/s along: a sprinting pilot (8.5) leaves it behind, and its own walk (5.5 on its rounds) is quicker. */
 	speed: 5,
 	/** m/s up, and down. */
 	climb: 4.5,

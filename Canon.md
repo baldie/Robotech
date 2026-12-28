@@ -694,7 +694,12 @@ facts are from the Robotech Reference Guide,
 is named.
 
 - **Size: 2.5 m high, 3.75 m wide, 3.25 m deep, 4.5 t** (official). One pilot.
-- **Speed on the ground: 64 km/h, walking** (official).
+- **Speed on the ground: 64 km/h, walking** (official). **In this game it is
+  slower:** 7 m/s (25 km/h) after you, between a pilot's jog and sprint, and
+  13 m/s over the bare sand on its rounds. David's choice (#3417: "Scout
+  currently moves too fast. They should be fodder type enemies"), not the show's
+  fact; the numbers are guesses he has not seen. Only the staged ride out of the
+  yard (#2914) shows it at 64 km/h.
 - **It flies: up to 992 km/h** (official), and it is "very capable in space and
   airborne environments". The page's own mph figure (680) does not match, and
   the Reference Guide says 892 km/h, with vertical take-off and hover (fan). In
@@ -766,6 +771,27 @@ the official size). On screen it is **Enforcer**, never the Japanese name. Dark
 navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep; model only, no
 fight yet.
+
+### The Royal Command Battloid (Gosu): the one that thinks
+
+The Invid Commander, "Command Combat Mecha for Humanoid Invid Pilots": 8.75 m high,
+4.1 m wide, 3.6 m deep, 28 t, one pilot, 112 km/h on foot and 650 km/h flying low.
+Slightly taller than the Alpha Fighter's Battloid, and surprisingly nimble. First seen
+in episode 76, "Metamorphosis". The official pictures show two, piloted by Corg and Sera.
+<https://robotech.com/roboverse/mecha/invid-commander> (official), which also says:
+
+- **A large beam cannon on its right arm**, which fires beams or plasma discs, and a
+  **medium beam cannon in its head**.
+- **Missiles in the two thrusters on its back**: 32 medium (180 mm) in the upper part of
+  each and 21 large (290 mm) in the aft part.
+- **A shield on each arm** that takes a salvo of medium missiles or an Alpha's beam cannon.
+- The pilot sits behind a see-through hull plate, less armoured than the rest.
+
+**Looks** (the official still): one green and orange, one purple and pink. The purple
+and pink one is the game's, after the model's own name for it, Sera's. On screen it is **Royal
+Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
+`royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
+and shields) and 3.82 deep; model only, no fight yet.
 
 ### The Soldier: armour the size of a person
 

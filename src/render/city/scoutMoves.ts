@@ -169,6 +169,15 @@ export interface Motion {
 	fallen: number;
 }
 
+/** How flat out it goes on its rounds, of a chase's 1. */
+const EASY = 0.34;
+/** How flat out it is at `speed` (m/s), 0 to 1: its rounds and its chase look as different as ever, though little apart in pace (#3417). */
+export function strideOf(speed: number): number {
+	const { rounds, chase } = SCOUT.speed;
+	if (speed <= rounds) return (EASY * Math.max(0, speed)) / rounds;
+	return Math.min(1, EASY + ((1 - EASY) * (speed - rounds)) / (chase - rounds));
+}
+
 /** `s` as it is, with nothing to come out of. One already down when first seen is long gone. */
 export function settledOn(s: Scout): Motion {
 	const mood = { rounds: 0, notice: 0, search: 0, chase: 0, tend: 0 };
@@ -176,7 +185,7 @@ export function settledOn(s: Scout): Motion {
 	return {
 		mood,
 		health: s.health.left,
-		run: Math.min(1, s.speed / SCOUT.speed.chase),
+		run: strideOf(s.speed),
 		pivot: 0,
 		air: s.flight?.legs ?? 0,
 		fallen: scoutUp(s) ? 0 : FALL.goneMs
@@ -211,7 +220,7 @@ export function followScout(m: Motion, s: Scout, ms: number): void {
 		m.mood[mood] +=
 			((mood === now ? 1 : 0) - m.mood[mood]) * by(now === 'tend' ? EASE.tend : EASE.mood);
 	m.health += (s.health.left - m.health) * by(EASE.hit);
-	const pace = s.flight ? 0 : Math.min(1, s.speed / SCOUT.speed.chase);
+	const pace = s.flight ? 0 : strideOf(s.speed);
 	m.run += (pace - m.run) * by(EASE.stride);
 	const turns = s.flight?.phase === 'air' ? 0 : Math.min(1, Math.abs(turned(s)) / FLAT_OUT);
 	m.pivot += (turns - m.pivot) * by(EASE.stride);
