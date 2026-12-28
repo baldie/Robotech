@@ -10,3 +10,11 @@ it('flies, lands and takes off all over the town, never stuck and through nothin
 	expect(left).toBeGreaterThan(3);
 	expect(stuck).toBeLessThan(1500);
 });
+
+it('the green one, higher and quicker, does too (town 5)', () => {
+	const { wrong, stuck, landed, gone } = roved(5, 4, 'green');
+	expect(wrong).toEqual([]);
+	expect(gone).toBeGreaterThan(500);
+	expect(landed).toBeGreaterThan(2);
+	expect(stuck).toBeLessThan(1500);
+});

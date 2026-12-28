@@ -3,9 +3,9 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1730;
 
 /**
- * The pink Royal Command Battloid up the main street with a few Scouts under it (#3432,
+ * A Royal Command Battloid, the pink one or the green, up the main street with a few Scouts under it (#3432,
  * Options > Experimental > Bigger Invid), from the player's own eye: `?shotroyal=` is how
- * far off, and whether they have just fired. An enemy design: look at these yourself, and
+ * far off, and whether they have just fired (`:roused`) or it is the green one (`:green`). An enemy design: look at these yourself, and
  * never `--upload` them.
  */
 const royal = (about: string, stage: string, frame: number, device?: 'phone'): Scenario => ({
@@ -25,5 +25,6 @@ export default {
 	'earth-royal-point': royal('...pointing, the Scouts turned and coming (#3432)', '30', 36),
 	'earth-royal-pods': royal('Roused: its pods open (#3432)', '30:roused', 39),
 	'earth-royal-swarm': royal('...and its missiles on their way (#3432)', '30:roused', 58),
+	'earth-royal-green': royal('The green one, its pods open at once (#3432)', '30:green', 42),
 	'earth-royal-stare-phone': royal('The stare, on a phone (#3432)', '30', 62, 'phone')
 } satisfies Record<string, Scenario>;

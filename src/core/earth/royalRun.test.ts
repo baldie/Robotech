@@ -14,7 +14,7 @@ import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
-import { invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+import { greenCount, invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
 
 const OPEN = '&saddlegun=off';
 const { sim, world } = townOf(5, OPEN);
@@ -69,7 +69,9 @@ describe('when it comes (#3432)', () => {
 		for (const wave of [13, 14, 19]) {
 			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
-			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(pinkCount(wave - 1));
+			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(
+				pinkCount(wave - 1) + greenCount(wave - 1)
+			);
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
@@ -85,6 +87,27 @@ describe('when it comes (#3432)', () => {
 		const { run } = play(start, 12, STILL, r);
 		const now = run.scouts!.find(isRoyal)!;
 		expect(apart(now.position, HERE)).toBeLessThan(apart(one!.position, HERE) - 100);
+	});
+
+	it('has the green one in the sixteenth with Scouts alone, then both together, one of each', () => {
+		const counts = Array.from({ length: 30 }, (_, k) => greenCount(k));
+		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([16, 19, 22, 25, 28]);
+		expect([soldierCount(15), trooperCount(15), pinkCount(15)]).toEqual([0, 0, 0]);
+		for (const [wave, hues] of [
+			[16, ['green']],
+			[19, ['green', 'pink']]
+		] as const) {
+			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			expect(run.scouts).toHaveLength(invidCount(wave - 1));
+			expect(run.scouts!.flatMap((s) => s.royal?.hue ?? []).sort()).toEqual(hues);
+			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
+			expect(run.scouts!.filter((s) => s.kind === 'soldier').length).toBeLessThan(2);
+		}
+	});
+
+	it('Meet one now has the green one too', () => {
+		const run = begin(rulesFor('&at=chase&bigger=green'));
+		expect(run.scouts!.flatMap((s) => (s.guest ? (s.royal?.hue ?? []) : []))).toEqual(['green']);
 	});
 
 	it('Meet one now puts it in the first wave with a few Scouts, off the score', () => {
@@ -242,6 +265,34 @@ describe('getting away from it (#3432)', () => {
 		expect(r.ruins!.fallen(id)).toBe(true);
 		expect(rumbles).not.toBeNull();
 		expect((fell!.t - rumbles!) / 60).toBeGreaterThan(RUIN.rumbleS - 0.1);
+	});
+});
+
+describe('the green one in the town (#3432)', () => {
+	it('brings down the house it saw the pilot go into, warned by the rumble, and by nothing but damage', () => {
+		const r = rulesFor('&bigger=waves');
+		const id = world.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
+		const { lot } = world.layout.buildings[id]!;
+		const z = (lot.z0 + lot.z1) / 2;
+		const s = royalAt(world, { x: lot.x0 - 28, z }, EAST, 50, 3, 'green');
+		// It has just lost them at the wall; they are off behind it all.
+		const alert = { ...s.alert, state: 'spotted' as const, at: at(lot.x0 - 2, z), seeMs: 900 };
+		const one = { ...s, alert, royal: { ...s.royal!, saw: at(lot.x0 - 2, z) } };
+		let run: Run = { ...placePilot(begin(r), r, at(-300, -300), 0), scouts: [one] };
+		let rumbles: number | null = null;
+		let fell: number | null = null;
+		let after = 0;
+		for (let t = 0; t < 60 * 60 && (fell === null || t < fell + 300); t++) {
+			const step = stepRun(run, STILL, r);
+			run = step.run;
+			if (r.ruins!.rumbles().some((x) => x.building === id)) rumbles ??= t;
+			if (step.ruins?.events?.some((e) => e.kind === 'fall' && e.building === id)) fell ??= t;
+			if (fell !== null && t > fell + 60) after += step.scouts?.launches?.length ?? 0;
+		}
+		expect(fell).not.toBeNull();
+		expect((fell! - rumbles!) / 60).toBeGreaterThan(RUIN.rumbleS - 0.1);
+		expect(after).toBe(0);
+		expect(run.scouts![0]!.royal!.razes).toBeUndefined();
 	});
 });
 

@@ -53,6 +53,44 @@ describe('the swarm (#3432)', () => {
 		expect(near).toBeGreaterThan(1);
 	});
 
+	it.each([22, 28, 38, 55, 70])(
+		'from %i m misses whoever runs to either side, soon or late, and never whoever stands',
+		(off) => {
+			/** How many strike somebody at a sprint to `side` once one is within `react` m. */
+			const hits = (react: number, side: number) => {
+				let swarm: readonly SwarmMissile[] = [];
+				let [struck, x, sent, runs] = [0, 0, 0, false];
+				for (let t = 0; t < 420; t++) {
+					if (sent < SWARM.count && t * STEP_MS >= sent * 70) {
+						const from = at(sent % 2 ? 1 : -1, -off, 9.4);
+						const shot = { id: 'a', nth: sent++, from, at: at(x, 0, 1), heading: 0 };
+						swarm = [...swarm, launched(shot, 7)];
+					}
+					runs ||= swarm.some((m) => Math.hypot(m.at.x - x, m.at.z) < react);
+					if (runs) x += (side * 8.5 * STEP_MS) / 1000;
+					swarm = stepSwarm(
+						swarm,
+						() => at(x, 0, 1),
+						(a, b) => {
+							for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+								const p = at(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, a.y + (b.y - a.y) * k);
+								const on = Math.abs(p.x - x) < 0.65 && Math.abs(p.z) < 0.65 && p.y < 1.95;
+								if (on) struck++;
+								if (on || p.y <= 0) return p;
+							}
+							return null;
+						},
+						STEP_MS
+					).swarm;
+				}
+				return struck;
+			};
+			for (const side of [-1, 1])
+				for (const react of [60, 20, 14, 10]) expect(hits(react, side), `${react}`).toBe(0);
+			expect(hits(0, 1)).toBeGreaterThan(4);
+		}
+	);
+
 	it('goes on to where they were last seen, not where they went', () => {
 		const went = (ms: number) => at(ms > 700 ? 25 : 0, 0, 1);
 		const { near, landed } = flown(went, (ms) => (ms > 700 ? null : went(ms)));

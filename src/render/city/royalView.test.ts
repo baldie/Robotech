@@ -103,10 +103,35 @@ describe('its body in a fight (#3432)', () => {
 });
 
 describe('drawn (#3432)', () => {
+	it('each in its own paint, both at once, and never one in the other’s', async () => {
+		const scene = new Scene(new NullEngine());
+		const url = `data:;base64,${readFileSync(`public${ROYAL_URL}`).toString('base64')}`;
+		const view = createRoyalView(scene, (paint) => loadRoyal(scene, paint, url));
+		await view.ready;
+		const [pink, green] = [one(), { ...one({ hue: 'green' }), id: 4 }];
+		const sheets = () =>
+			scene.transformNodes
+				.filter((n) => n.name === 'Royal Command Battloid' && n.isEnabled(false))
+				.map((n) => {
+					const shell = n.getChildMeshes(false).find((m) => m.name.endsWith('shell'))!;
+					return shell.material!.getActiveTextures()[0]!.name;
+				});
+		view.frame([pink, green], undefined, 1, 100);
+		const both = sheets();
+		expect(new Set(both).size).toBe(2);
+		view.frame([green], undefined, 1, 200);
+		expect(sheets()).toEqual([both[1]]);
+		// A pink one's body is let go: a new green one does not take it up.
+		view.frame([green, { ...green, id: 5 }], undefined, 1, 300);
+		expect(sheets()).toEqual([both[1], both[1]]);
+		view.dispose();
+		scene.getEngine().dispose();
+	});
+
 	it('stands where core has it, in the air or on its feet, with its ball and its missiles, and goes when it is done', async () => {
 		const scene = new Scene(new NullEngine());
 		const url = `data:;base64,${readFileSync(`public${ROYAL_URL}`).toString('base64')}`;
-		const view = createRoyalView(scene, loadRoyal(scene, 'Sera', url));
+		const view = createRoyalView(scene, (paint) => loadRoyal(scene, paint, url));
 		await view.ready;
 		let clock = 0;
 		const on = (s: Scout, ms = 100, swarm?: Parameters<typeof view.frame>[1]) => {
