@@ -101,9 +101,9 @@ describe('its glide at a sprint (#3393)', () => {
 		expect(glides(after(armoured(), 60, SPRINT))).toBe(true);
 		for (const input of [JOG, STILL, legs(-1, false), legs(0, false, 1), legs(0, true)])
 			expect(play(armoured(), 60, input).some((s) => glides(s.run))).toBe(false);
-		// Sideways and back as well as ahead.
+		// Sideways and back as well as ahead, clear of the front yards' fences (#2912).
 		for (const input of [legs(-1, true), legs(0, true, 1)])
-			expect(glides(after(armoured(), 60, input))).toBe(true);
+			expect(glides(after(armoured(OPEN.x, OPEN.z), 60, input))).toBe(true);
 	});
 
 	it('takes no steps, its legs where they were', () => {
