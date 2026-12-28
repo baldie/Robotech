@@ -28,6 +28,7 @@ import { isRoyalStage, royalPose, type RoyalStage } from '../earth/royalPose';
 import { isTrooperOff, trooperPose, type TrooperStage } from '../earth/trooperPose';
 import { enforcerPose, isEnforcerStage, type EnforcerStage } from '../earth/enforcerPose';
 import { bunchPose, isBunch, type BunchStage } from '../earth/bunchPose';
+import { isSwarmStage, swarmPose, type SwarmStage } from '../earth/swarmPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
@@ -127,6 +128,8 @@ export type StartStage =
 	| RoyalStage
 	/** `?shotsky=<s>` (#3431): the wave an Earth run opens on, that many seconds on its way down out of the sky. */
 	| SkyStage
+	/** `?shotswarm=<scene>:<n>` (#3511): the Invid swarm comparison's own starts, `n` Scouts in one. */
+	| SwarmStage
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -350,6 +353,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return royalPose(r, rules, stage);
 		case 'sky':
 			return skyPose(r, rules, stage);
+		case 'swarm':
+			return swarmPose(r, rules, stage);
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
@@ -651,6 +656,8 @@ function isStage(x: unknown): x is StartStage {
 			return isRoyalStage(x);
 		case 'sky':
 			return isFallen(x['s']);
+		case 'swarm':
+			return isSwarmStage(x);
 		case 'spareDeck':
 			return typeof x['aboard'] === 'boolean';
 		case 'repair': {

@@ -137,6 +137,7 @@ import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
+import { pickShotSwarm } from './core/earth/swarmPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
@@ -2170,6 +2171,9 @@ function chaseStages(): StartStage[] {
 		// `?shotsky=<s>` (#3431, capture only; `sim`): the wave it opens on, that far down out of the sky.
 		const sky = pickShotSky(search);
 		if (sky) lost.push(sky);
+		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
+		const swarm = pickShotSwarm(search);
+		if (swarm) lost.push(swarm);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
