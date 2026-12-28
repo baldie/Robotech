@@ -12,7 +12,7 @@ import { applyHit, stepRun, type Run, type RunStep } from '../run';
 import { HOUSE_FALL } from './houseHarm';
 import { INDOORS, seesFrom } from './indoors';
 import { call, give, RANK, toldOn, type Order } from './invidOrders';
-import { scoutAt, scoutBody, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
+import { SCOUT, scoutAt, scoutBody, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { goOn, openTown, porchOf, searchOf, sentIn, waysOf } from './soldierIndoors.checks';
 import { SOLDIER, soldierAt, stepSoldier } from './soldier';
@@ -224,6 +224,43 @@ describe('a Soldier in a house (#3424)', () => {
 		expect(next.steps.at(-1)!.order?.posts ?? []).not.toHaveLength(0);
 	});
 
+	it('gives a whole crowd spaced-apart posts round the house so none shove each other off (#3619)', () => {
+		const ways = waysOf(town, colonial);
+		const from = sentIn(town, colonial, ways.lookouts[0]!);
+		const { x, z } = from.position;
+		let crowd = Array.from({ length: 8 }, (_, k) =>
+			scoutAt(town, { x: x + (k - 3.5) * 4, z: z + 14 + (k % 2) * 4 }, 0, k + 10)
+		);
+		const { steps } = goOn(from, town, 6, null, (s) => !!s.order, { others: crowd });
+		const { order, scout } = steps.at(-1)!;
+		const posts = order?.posts ?? [];
+		expect(posts.length).toBeGreaterThanOrEqual(crowd.length);
+		for (let i = 0; i < posts.length; i++)
+			for (let j = i + 1; j < posts.length; j++)
+				expect(apart(posts[i]!, posts[j]!)).toBeGreaterThanOrEqual(SCOUT.apart.least);
+
+		const by = { id: scout.id, rank: RANK.soldier, position: scout.position };
+		crowd = [...give(crowd, by, order!)];
+		expect(new Set(crowd.map((s) => `${s.told?.post?.x},${s.told?.post?.z}`)).size).toBe(
+			crowd.length
+		);
+		for (let t = 0; t < 35 * 60; t++)
+			crowd = [
+				...scoutsApart(
+					crowd.map((s) => stepScout(toldOn(s, STEP_MS), null, town, STEP_MS).scout),
+					town,
+					STEP_MS
+				)
+			];
+		for (const s of crowd) {
+			expect(s.told?.post).toBeDefined();
+			expect(apart(s.position, s.told!.post!), `scout ${s.id} at its post`).toBeLessThan(
+				SCOUT.there
+			);
+			expect(s.speed, `scout ${s.id} settled`).toBeLessThan(0.2);
+		}
+	});
+
 	it('knows the rumble, and walks for the door', () => {
 		const lookouts = waysOf(town, colonial).lookouts;
 		const plan = layout.buildings[colonial]!.lot;
@@ -330,6 +367,63 @@ describe('a Soldier in a house, in a run (#3424)', () => {
 			for (const s of now.scouts!)
 				if (!s.kind) expect(town.indoors!.at(s.position)).toBeUndefined();
 		expect(steps.at(-1)!.run.scouts!.some((s) => s.told)).toBe(false);
+	});
+
+	it('posts a whole crowd round the house in a run and lets every Scout settle without shoving (#3619)', () => {
+		const run = after(colonial);
+		const [chief] = run.scouts!;
+		const { x, z } = chief!.position;
+		const crowd = Array.from({ length: 8 }, (_, k) =>
+			scoutAt(rules.scouts!.world, { x: x + (k - 3.5) * 4, z: z + 14 + (k % 2) * 4 }, 0, k + 10)
+		);
+		let postedAt = -1;
+		const { run: settled } = play({ ...run, scouts: [...crowd, chief!] }, 60, (s) => {
+			if (postedAt < 0 && s.run.scouts!.filter((q) => !q.kind && q.told?.post).length === 8)
+				postedAt = s.run.clock;
+			return postedAt >= 0 && s.run.clock >= postedAt + 25_000;
+		});
+		expect(postedAt).toBeGreaterThan(0);
+		const watchers = settled.scouts!.filter((s) => !s.kind);
+		expect(watchers).toHaveLength(8);
+		expect(watchers.every((s) => !!s.told?.post)).toBe(true);
+		expect(new Set(watchers.map((s) => `${s.told!.post!.x},${s.told!.post!.z}`)).size).toBe(8);
+		for (const s of watchers) {
+			expect(apart(s.position, s.told!.post!), `scout ${s.id} on post`).toBeLessThan(SCOUT.there);
+			expect(s.speed, `scout ${s.id} still`).toBeLessThan(0.2);
+		}
+	});
+
+	it('holds its post when it sees the pilot inside the watched house instead of shuttling (#3619)', () => {
+		const ways = waysOf(town, own);
+		const { lot } = layout.buildings[own]!;
+		const floorY = ways.inside.floors[0]!.y;
+		// Pick a side post of `own` and an indoor spot near a different wall visible through a window.
+		const mid = { x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 };
+		const post = {
+			x: mid.x,
+			z: lot.z0 - SOLDIER.post,
+			look: { x: mid.x, z: lot.z0 },
+			building: own
+		};
+		const insideSpot = ways.lookouts.find(
+			(l) => Math.abs(l.y - floorY) < 0.2 && l.x > lot.x0 + 1 && l.x < lot.x1 - 1
+		)!;
+		let s: Scout = {
+			...scoutAt(town, post, 0, 1),
+			told: { by: 7, rank: RANK.soldier, phase: 'go', ms: 0, at: insideSpot, leave: [], post }
+		};
+		// Force a fresh spotted sighting of the pilot inside the watched house.
+		const spotted = {
+			...s,
+			alert: { ...s.alert, state: 'spotted' as const, sees: true, at: insideSpot }
+		};
+		s = spotted;
+		let maxOff = 0;
+		for (let t = 0; t < 10 * 60; t++) {
+			s = stepScout(toldOn(s, STEP_MS), { position: insideSpot, afoot: true }, town, STEP_MS).scout;
+			maxOff = Math.max(maxOff, apart(s.position, post));
+		}
+		expect(maxOff).toBeLessThan(SCOUT.there);
 	});
 
 	it('leaves its droplets when it is put down in there', () => {
