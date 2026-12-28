@@ -5,13 +5,15 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/stepWorld.checks';
 import { stepRun, type Run } from '../run';
 import { beside } from './houseHarm';
+import { enforcerAt } from './enforcer';
 import { ROYAL, royalAt } from './royal';
+import { soldierAt } from './soldier';
 import { scoutAt } from './scout';
 import { dataOf, townOf } from './scout.checks';
 
 const OPEN = '&saddlegun=off';
-/** It and eight Scouts in town `seed` for `seconds`, the pilot far off on the sand, still, and seen by nobody: the houses it set about, those that fell, how often it called, and whether anybody saw them. */
-export function quiet(seed: number, seconds: number) {
+/** It and eight Scouts, and with `giants` an Enforcer and a Soldier, in town `seed` for `seconds`, the pilot far off on the sand, still, and seen by nobody: the houses it set about, those that fell, how often it called, how often an Enforcer lit its guns, and whether anybody saw them. */
+export function quiet(seed: number, seconds: number, giants = false) {
 	const { sim, world } = townOf(seed, OPEN);
 	const rules = buildCityRules(dataOf(seed, `${OPEN}&bigger=waves`), code, { sim });
 	const start = startRun(rules, { from: 'deck', speed: 0, stages: [], draw: 3 });
@@ -20,20 +22,29 @@ export function quiet(seed: number, seconds: number) {
 	);
 	let run: Run = {
 		...placePilot(start, rules, { x: -480, y: 0, z: -330 }, 0),
-		scouts: [...crowd, royalAt(world, { x: 0, z: 10 }, 0, 50, 20, 'green')]
+		scouts: [
+			...crowd,
+			royalAt(world, { x: 0, z: 10 }, 0, 50, 20, 'green'),
+			...(giants
+				? [enforcerAt(world, { x: 0, z: 0 }, 0, 51), soldierAt(world, { x: 20, z: 0 }, 0, 52)]
+				: [])
+		]
 	};
 	const razed = new Set<number>();
 	let sent = 0;
+	let lit = 0;
 	let seen = false;
 	for (let t = 0; t < seconds * 60; t++) {
 		const step = stepRun(run, hands(), rules);
+		const lights = (r: Run) => r.scouts!.some((s) => s.enforcer?.phase === 'lights');
+		if (!lights(run) && lights(step.run)) lit++;
 		run = step.run;
 		sent += step.scouts?.calls?.length ?? 0;
 		seen ||= run.scouts!.some((s) => s.alert.sees);
 		for (const s of run.scouts!) if (s.royal?.razes) razed.add(s.royal.razes.house);
 	}
 	const fallen = sim.layout.buildings.flatMap((_, id) => (rules.ruins!.fallen(id) ? [id] : []));
-	return { razed: [...razed], fallen, sent, seen };
+	return { razed: [...razed], fallen, sent, lit, seen };
 }
 
 /** It sets about house `id` of town `seed`, having lost somebody at the side of it that `turn` points to, till it falls or `seconds` are up: how many of its shots struck that house, and how many another. */

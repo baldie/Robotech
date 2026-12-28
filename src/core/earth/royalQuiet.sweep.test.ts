@@ -27,3 +27,15 @@ it.each([5, 9, 21])(
 	},
 	120_000
 );
+
+it.each([5, 9, 21])(
+	'does not have an Enforcer fire at the places it sends the others to, with a Soldier about too (town %i)',
+	(seed) => {
+		const { razed, fallen, sent, lit, seen } = quiet(seed, 180, true);
+		expect(seen).toBe(false);
+		expect(sent).toBeGreaterThan(5);
+		expect(lit).toBe(0);
+		expect([...razed, ...fallen]).toEqual([]);
+	},
+	120_000
+);

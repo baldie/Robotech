@@ -204,6 +204,20 @@ describe('it breaks things to find you (#3432)', () => {
 		expect(shotsWith(sent.map(({ told, ...s }) => (void told, s)))).toEqual([]);
 	});
 
+	it('fires at it too with an engine running in there, felt all the while', () => {
+		const running = { pulses: [{ at: MID, reach: FEEL.engine, runs: true as const }] };
+		const { steps } = watch(
+			from,
+			world,
+			20,
+			(ms) => (ms < 1200 ? out : null),
+			() => running
+		);
+		const shots = steps.filter((s) => s.ms > 4000).flatMap((s) => s.fires ?? s.launches ?? []);
+		expect(shots.length).toBeGreaterThan(5);
+		for (const { at: p } of shots) expect(inLot(p)).toBe(true);
+	});
+
 	it('leaves the house once it hears them somewhere else', () => {
 		const { s } = watch(
 			from,
