@@ -257,6 +257,9 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		master: `${name}.wav`,
 		gainDb: -CITY_HEADROOM_DB
 	})),
+	// David's wood_splinter_1 to _3 (#3454), a timber house hit, are among them:
+	// 1.28, 1.28 and 0.81 s, 48 kHz stereo, -10.1, -15.1 and -18.5 LUFS, true peaks
+	// +0.3, +0.2 and -1.4 dBFS; at full level the first two decoded past full scale.
 	...CITY_CLIP_NAMES.map((name) => ({
 		name,
 		master: `${name}.wav`,
