@@ -150,6 +150,18 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 		expect(SLICE_BUDGET_BYTES).toBe(10_000_000);
 	});
 
+	it('public/decoders weighs what it did when the budget note was written', () => {
+		const dir = join(REPO_ROOT, 'public/decoders');
+		const total = readdirSync(dir).reduce((sum, name) => sum + statSync(join(dir, name)).size, 0);
+		expect(total).toBe(801_717);
+	});
+
+	it('the Draco decoder files weigh what they did when the budget note was written', () => {
+		expect(size('public/decoders/draco_wasm_wrapper_gltf.js')).toBe(58_569);
+		expect(size('public/decoders/draco_decoder_gltf.wasm')).toBe(192_420);
+		expect(size('public/decoders/draco_decoder_gltf.js')).toBe(512_600);
+	});
+
 	it('the decoder files the budget names exist', () => {
 		const names = readdirSync(join(REPO_ROOT, 'public/decoders'));
 		for (const name of [
