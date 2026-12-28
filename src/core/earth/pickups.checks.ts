@@ -3,7 +3,7 @@
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
-import { code } from '../players/stepWorld.checks';
+import { code } from '../players/hands.checks';
 import type { Run } from '../run';
 import { CELLS, type Cells } from './cells';
 import { at, dataOf, townOf } from './scout.checks';

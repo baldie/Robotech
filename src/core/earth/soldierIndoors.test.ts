@@ -7,7 +7,7 @@ import type { Vec3 } from '../math';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, type Run, type RunStep } from '../run';
 import { HOUSE_FALL } from './houseHarm';
 import { INDOORS, seesFrom } from './indoors';
@@ -88,23 +88,19 @@ describe('a Soldier in a house (#3424)', () => {
 		}
 	});
 
+	// A home and a built house; every house of this town, and of four more, is the sweep's.
 	it.each([
 		['in', false],
 		['out', true]
 	])(
-		'never cuts through the walls when it hears something from the porch, on its way %s',
-		(_, out) => expect(oneOfEach.flatMap(({ id }) => porchOf(town, id, out as boolean))).toEqual([])
-	);
-
-	it.each([
-		['in', false],
-		['out', true]
-	])('nor when what it hears there moves on, on its way %s', (_, out) =>
-		expect(
-			oneOfEach.flatMap(({ id }) =>
-				[5, 40].flatMap((ticks) => porchOf(town, id, out as boolean, ticks))
-			)
-		).toEqual([])
+		'never cuts through the walls when it hears something from the porch, or that moves on, on its way %s',
+		(_, out) =>
+			expect(
+				[
+					[colonial, 0],
+					[own, 40]
+				].flatMap(([id, ticks]) => porchOf(town, id!, out as boolean, ticks))
+			).toEqual([])
 	);
 
 	it('leaves a house another of them is in to that one', () => {

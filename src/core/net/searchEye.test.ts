@@ -6,7 +6,7 @@ import { pickShotPeek, scoutPeeking } from '../earth/peekPose';
 import { dataOf } from '../earth/scout.checks';
 import { STEP_MS } from '../loop';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun } from '../run';
 import { buildCityRules } from './cityRules';
 import { isRunStart, startRun, type RunStart } from './start';

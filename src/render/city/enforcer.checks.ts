@@ -61,10 +61,11 @@ const SUNK = 0.03;
 /** What is wrong with it as it stands now: pieces through each other, apart, or under the ground. */
 export function amiss(t: Enforcer): string[] {
 	const { meshes } = t.model;
+	const parts = t.parts();
 	return [
-		...clashes(meshes, ENFORCER_MEETINGS, enforcerPiece).map((pair) => `${pair} through`),
-		...gaps(meshes, ENFORCER_MEETINGS, enforcerPiece).map((pair) => `${pair} apart`),
-		...[...t.parts()].flatMap(([name, { box }]) =>
+		...clashes(meshes, ENFORCER_MEETINGS, enforcerPiece, parts).map((pair) => `${pair} through`),
+		...gaps(meshes, ENFORCER_MEETINGS, enforcerPiece, parts).map((pair) => `${pair} apart`),
+		...[...parts].flatMap(([name, { box }]) =>
 			box[1] < -SUNK ? [`${name} ${(-box[1]).toFixed(3)} m under`] : []
 		)
 	];

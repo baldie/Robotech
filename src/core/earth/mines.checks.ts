@@ -9,7 +9,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { MINE, type Mine } from './mines';
 import { scoutAt, scoutUp } from './scout';
 import { dataOf, townOf } from './scout.checks';
