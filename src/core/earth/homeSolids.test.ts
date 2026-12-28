@@ -14,7 +14,7 @@ import { begin, rules, sim } from './flowers.checks';
 import { HOME_PLANS, HOME_SCALE, kindOf, type HomeKind } from './homePlans';
 import { homesOf, type Home } from './homes.checks';
 import { scaled } from './homePrefabs';
-import { at } from './scout.checks';
+import { at, townOf } from './scout.checks';
 import { skyOf } from './scoutFly';
 
 /** A spot of a plan, or a way over one: x and z. */
@@ -427,5 +427,77 @@ describe('the roofs under the chimneys (#3494)', () => {
 			const off = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 			expect(off * HOME_SCALE, h.id).toBeGreaterThan(1.8);
 		}
+	});
+});
+
+/** The tree down across the back of the cape cod house (#3495), as drawn (tools/assets/homes), in the plan's units. */
+const TRUNK = { foot: [3.1, 0.1, -9.6], eaves: [2.5, 3.3, -3.9], half: 0.23 } as const;
+
+describe('the tree fallen on the cape cod house (#3495)', () => {
+	const h = homes.find((q) => q.id === 'cape-hurt')!;
+	const { world, back } = frame(h);
+	/** The trunk's middle over `z` of the plan: its x and its height. */
+	const trunkAt = (z: number) => {
+		const [[x0, y0, z0], [x1, y1, z1]] = [TRUNK.foot, TRUNK.eaves];
+		const t = (z - z0) / (z1 - z0);
+		return { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t };
+	};
+	/** Where who walks from one spot of the plan at another for `ticks` ends up, in the plan. */
+	const walk = (from: Spot, to: Spot, ticks = 150): Spot => {
+		const [a, b] = [world(from), world(to)];
+		let run = placePilot(quiet, rules, at(a.x, a.z), Math.atan2(b.x - a.x, b.z - a.z));
+		for (let t = 0; t < ticks; t++)
+			run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), rules).run;
+		return back(run.foot!.position);
+	};
+
+	it('stops the pilot at its trunk, from either side, where it lies at body height', () => {
+		for (const z of [-9.3, -8.8, -8.2, -7.6]) {
+			const { x } = trunkAt(z);
+			expect(walk([x + 1.7, z], [x - 1.7, z])[0], `from the right at ${z}`).toBeGreaterThan(x);
+			expect(walk([x - 1.7, z], [x + 1.7, z])[0], `from the left at ${z}`).toBeLessThan(x);
+		}
+	});
+
+	it('stops the pilot at its torn-up roots, from behind and from either side', () => {
+		expect(walk([3.1, -12], [3.1, -8])[1]).toBeLessThan(-10.2);
+		expect(walk([5.2, -10], [1, -10])[0]).toBeGreaterThan(3.6);
+		expect(walk([1, -10], [5.2, -10])[0]).toBeLessThan(2.7);
+	});
+
+	it('is walked under nearer the house, where it is overhead', () => {
+		for (const z of [-6.1, -5.2]) {
+			const { x } = trunkAt(z);
+			expect(walk([x + 1.7, z], [x - 1.7, z])[0], `at ${z}`).toBeLessThan(x - 1);
+			expect(walk([x - 1.7, z], [x + 1.7, z])[0], `at ${z}`).toBeGreaterThan(x + 1);
+		}
+	});
+
+	it("has its room in the yard: nothing of the families' and no tree grows in it", () => {
+		// As far as each reaches, near enough (./yards REACH).
+		const reach: Readonly<Record<string, number>> = {
+			'yards/trampoline': 2.1,
+			'yards/swings': 2.4,
+			'yards/bike': 0.7
+		};
+		const bad = [1, 2, 3, 4, 5, 6].flatMap((seed) => {
+			const { layout } = townOf(seed).sim;
+			const cape = homesOf(layout.buildings).find((q) => q.id === 'cape-hurt')!;
+			const of = frame(cape);
+			/** How far (m) `p` is from the middle of the trunk or of the roots. */
+			const off = (p: { readonly x: number; readonly z: number }) => {
+				const [px, pz] = of.back(p);
+				const z = Math.min(Math.max(pz, -10.4), TRUNK.eaves[2]);
+				return Math.hypot(px - trunkAt(z).x, pz - z) * HOME_SCALE;
+			};
+			const things = [
+				...(layout.yards ?? []).map((p) => ({ what: p.item, p, r: reach[p.item] ?? 1.2 })),
+				...layout.props.filter((p) => p.y <= 0).map((p) => ({ what: p.kind, p, r: 1.2 }))
+			];
+			return things
+				.filter(({ p, r }) => off(p) < r)
+				.map(({ what, p }) => `seed ${seed}: ${what}, ${off(p).toFixed(1)} m off`);
+		});
+		expect(bad).toEqual([]);
 	});
 });
