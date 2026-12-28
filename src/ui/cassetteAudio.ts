@@ -1,7 +1,9 @@
-// Minmei's cassette, heard (#450): a recording from the stereo while it plays, once in full (#1969: core ends the song
-// on the sim clock, and it never loops), on the engine's bus (so the
-// Sound mute and the hidden-tab suspend cover it), its level and pan following
-// the camera every frame; it cuts out the moment the stereo is destroyed.
+// Minmei's cassette, heard (#450): David's recording (#569, his verdict on
+// #524; out in #2161, back on his word in #3472) from the stereo while it
+// plays, once in full (#1969: core ends the song on the sim clock, and it
+// never loops), on the engine's bus (so the Sound mute and the hidden-tab
+// suspend cover it), its level and pan following the camera every frame; it
+// cuts out the moment the stereo is destroyed.
 //
 // The song is six and a half minutes, so it streams through an <audio>
 // element into the graph rather than decoding to a buffer (that would be some
@@ -12,11 +14,8 @@
 // level, a ConvolverNode on a generated impulse (core/audio/songVerb) and its
 // wet gain join the dry, panned song at the bus. Every other sound stays dry.
 // `?songverb=off` leaves it out.
-//
-// No recording ships now (#2161): `minmei_song_1` was removed from the source
-// tree and the build (CutList.md). The slot stays, silent, for David's
-// replacement: put it in CASSETTE_SONG. Core still plays the tape on the sim
-// clock, so the boombox, its sounds and the foes' reactions keep their timing.
+import ogg from '../../assets/audio/music/minmei_song_1.ogg?url';
+import aac from '../../assets/audio/music/minmei_song_1.m4a?url';
 import { songVoice } from '../core/audio/cassetteSong';
 import { SONG_VERB, songImpulse } from '../core/audio/songVerb';
 import type { Ear } from '../core/audio/intruder';
@@ -24,8 +23,8 @@ import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
 import type { Track } from './music';
 
-/** The cassette's song, `{ ogg, aac }` from `?url` imports: none for now (#2161). */
-const CASSETTE_SONG: Track | null = null;
+/** The cassette's song, `minmei_song_1` (#569, #3472). */
+const CASSETTE_SONG: Track = { ogg, aac };
 
 /** Seconds the level and pan follow the camera over (and the song fades in over). */
 const FOLLOW_S = 0.05;
@@ -66,7 +65,7 @@ export interface CassetteAudioDeps {
 	readonly onGesture?: (retry: () => void) => void;
 	/** The ghost-town reverb on the song (#748); false with `?songverb=off`. On if absent. */
 	readonly verb?: boolean;
-	/** The recording; CASSETTE_SONG if absent. With none, the stereo is silent here. */
+	/** The recording; CASSETTE_SONG if absent. With null, the stereo is silent here. */
 	readonly song?: Track | null;
 }
 
