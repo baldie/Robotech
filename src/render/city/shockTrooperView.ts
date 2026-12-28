@@ -19,6 +19,9 @@ import { poseAt, strike } from './shockTrooperMoves';
 /** Its guns' way down and up, a pair's kick, how long it feels a blow (ms); down: how long it slumps, and lies before it sinks away. */
 const EASE = { aim: 420, kick: 160, hit: 180, slump: 700, gone: 8000, sink: 2000 } as const;
 
+/** Bodies made at the load: as many as a wave ever has (core/earth/waveCounts `trooperCount`). */
+const WAITING = 3;
+
 /** What a body is still coming out of: eased here, never read by the rules. */
 interface Motion {
 	aim: number;
@@ -109,25 +112,29 @@ export function createShockTrooperView(
 	const spare: Drawn[] = [];
 	// Built now, so the first shot builds no shader.
 	const shots = createDiscView(scene, { lowPower });
-	const loaded = file.then(
-		(it) => {
-			if (disposed) it.dispose();
-			else from = it;
-		},
-		(error: unknown) => console.error('The Invid Shock Trooper could not load', error)
-	);
-	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
-		const old = spare.pop();
-		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
+	const make = (container: AssetContainer) => {
 		const model = createTrooperModel(scene, container, true);
 		return {
 			model,
 			legs: createTrooperLegs(model),
-			barrels: barrelsOf(model, 'muzzles', ['Gun.L', 'Gun.R']),
-			motion: settledOn(s),
-			up: scoutUp(s)
+			barrels: barrelsOf(model, 'muzzles', ['Gun.L', 'Gun.R'])
 		};
 	};
+	const loaded = file.then(
+		(it) => {
+			if (disposed) return it.dispose();
+			from = it;
+			// Copied now, and not in the frame each first climbs out (#3627).
+			for (let k = 0; k < WAITING; k++) {
+				const body = make(it);
+				body.model.root.setEnabled(false);
+				spare.push({ ...body, motion: null!, up: false });
+			}
+		},
+		(error: unknown) => console.error('The Invid Shock Trooper could not load', error)
+	);
+	const bodyFor = (s: Scout, container: AssetContainer): Drawn =>
+		Object.assign(spare.pop() ?? make(container), { motion: settledOn(s), up: scoutUp(s) });
 	return {
 		ready: Promise.all([loaded, shots.ready]).then(() => undefined),
 		frame(invid, discs, alpha, clock, more = []) {
