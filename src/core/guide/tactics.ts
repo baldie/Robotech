@@ -359,7 +359,7 @@ export function stepTactic(
 	let tactic: Tactic = { ...was, seen, seenMs, hunch, calling: null };
 	const exposed = sees && (!i.quarry.afoot || shelterOf(w, i.quarry.position) < 0);
 	// It has you with its own eyes: an order is done with.
-	if (exposed && tactic.order) tactic = { ...tactic, order: null };
+	if (exposed && tactic.order) tactic = { ...tactic, order: null, orderMs: 0 };
 
 	if (i.role === 'officer') {
 		// The callout: on spotting you, and again while it still sees you.
@@ -411,7 +411,7 @@ export function stepTactic(
 				z: (b.lot.z0 + b.lot.z1) / 2
 			};
 			return {
-				tactic: { ...tactic, order: null },
+				tactic: { ...tactic, order: null, orderMs: 0 },
 				plan: {
 					goal,
 					stand: t.siege.stand,
@@ -598,13 +598,13 @@ export function command(
 					f!.hunt?.after === boss.hunt?.after || (f!.roam!.alert?.state ?? 'unaware') === 'unaware'
 			);
 		const lanes = sweepLanes(w, boss.position, at, escorts.length + 1, t);
-		set(k, { ...boss.roam!, tactic: { ...tactic, swept: at, order: lanes[0]! } });
+		set(k, { ...boss.roam!, tactic: { ...tactic, swept: at, order: lanes[0]!, orderMs: 0 } });
 		escorts.forEach(({ f, m }, n) => {
 			const lane = lanes[n + 1];
 			if (!lane) return;
 			set(m, {
 				...f!.roam!,
-				tactic: { ...(f!.roam!.tactic ?? createTactic()), order: lane }
+				tactic: { ...(f!.roam!.tactic ?? createTactic()), order: lane, orderMs: 0 }
 			});
 		});
 	});
