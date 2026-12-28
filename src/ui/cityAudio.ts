@@ -22,6 +22,12 @@ import smallTreeOgg from '../../assets/audio/sfx/small_tree_damage.ogg?url';
 import smallTreeAac from '../../assets/audio/sfx/small_tree_damage.m4a?url';
 import collapseOgg from '../../assets/audio/sfx/building_collapse.ogg?url';
 import collapseAac from '../../assets/audio/sfx/building_collapse.m4a?url';
+import splinter1Ogg from '../../assets/audio/sfx/wood_splinter_1.ogg?url';
+import splinter1Aac from '../../assets/audio/sfx/wood_splinter_1.m4a?url';
+import splinter2Ogg from '../../assets/audio/sfx/wood_splinter_2.ogg?url';
+import splinter2Aac from '../../assets/audio/sfx/wood_splinter_2.m4a?url';
+import splinter3Ogg from '../../assets/audio/sfx/wood_splinter_3.ogg?url';
+import splinter3Aac from '../../assets/audio/sfx/wood_splinter_3.m4a?url';
 import bedOgg from '../../assets/audio/sfx/city_ambiance_loop.ogg?url';
 import bedAac from '../../assets/audio/sfx/city_ambiance_loop.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
@@ -55,14 +61,21 @@ export const CITY_URLS: Readonly<Record<CityClip, { ogg: string; aac: string }>>
 	generic_damage_2: { ogg: generic2Ogg, aac: generic2Aac },
 	small_generic_damage: { ogg: genericOgg, aac: genericAac },
 	small_tree_damage: { ogg: smallTreeOgg, aac: smallTreeAac },
-	building_collapse: { ogg: collapseOgg, aac: collapseAac }
+	building_collapse: { ogg: collapseOgg, aac: collapseAac },
+	wood_splinter_1: { ogg: splinter1Ogg, aac: splinter1Aac },
+	wood_splinter_2: { ogg: splinter2Ogg, aac: splinter2Aac },
+	wood_splinter_3: { ogg: splinter3Ogg, aac: splinter3Aac }
 };
 /**
  * Clips fetched only once something asks for them (`prime`, or the first
  * time one is heard): a building coming down (#581) is heard only once one
- * falls, so a run that brings none down never pays for it.
+ * falls, so a run that brings none down never pays for it. A wooden house's
+ * splinters (#3454) are Earth's alone, which asks for them as it starts.
  */
-export const CITY_LAZY: ReadonlySet<CityClip> = new Set<CityClip>(['building_collapse']);
+export const CITY_LAZY: ReadonlySet<CityClip> = new Set<CityClip>([
+	'building_collapse',
+	...CITY_USES.timber.clips
+]);
 /** The city's bed (#225): both codecs, and where its loop sits. */
 export const BED = { ogg: bedOgg, aac: bedAac, at: loops.city_ambiance_loop };
 
