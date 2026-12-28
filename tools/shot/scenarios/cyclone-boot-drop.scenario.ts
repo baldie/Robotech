@@ -4,8 +4,9 @@ export const order = 1588;
 
 /**
  * Boot drop (#3585, Experimental): transform on the Cyclone, sprint toward the
- * six Scouts bunched down the street, jump at frame 140, and land hard on the
- * lead middle Scout at frame 265, crushing it and throwing its neighbours back.
+ * six Scouts bunched down the street, hold jump from frame 140 to 172 (all its
+ * burn, #3596), and land hard on the lead middle Scout at about frame 266, crushing it
+ * and throwing its neighbours back.
  */
 const drop = (
 	about: string,
@@ -20,9 +21,9 @@ const drop = (
 		{ frame: 4, up: ['KeyX'] },
 		{ frame: 60, down: ['KeyW', 'ShiftLeft'] },
 		{ frame: 140, down: ['Space'] },
-		{ frame: 143, up: ['Space'] },
 		{ frame: 145, up: ['ShiftLeft'] },
-		{ frame: 155, up: ['KeyW'] }
+		{ frame: 155, up: ['KeyW'] },
+		{ frame: 172, up: ['Space'] }
 	].filter((s) => s.frame < frame),
 	frame,
 	...(camera ? { camera } : { hud: true })

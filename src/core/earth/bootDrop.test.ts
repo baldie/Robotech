@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { floorBelow } from '../collision/floor';
 import { ARMOUR } from '../drive/armour';
-import { bootDropTargets } from '../drive/bootDrop';
+import { BOOT_DROP, bootDropTargets } from '../drive/bootDrop';
 import { EXPERIMENTS } from '../experiments';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
@@ -153,10 +153,10 @@ describe('Boot drop (#3585)', () => {
 		expect(scoutUp(soft.at(-1)!.run.scouts![0]!)).toBe(true);
 		expect(softNear.position.x - soft.at(-1)!.run.scouts![1]!.position.x).toBeLessThan(0.5);
 
-		// Rooftop-height drop (4.5 m -> ~16.4 m/s >= ARMOUR.jump.hard): crushes the Scout.
+		// Rooftop-height drop (4.5 m -> ~16.4 m/s >= BOOT_DROP.hard): crushes the Scout.
 		const hardScout = scoutAt(world, { x: OPEN.x, z: OPEN.z }, -Math.PI / 2, 1);
 		const hard = dropAt(onRules, OPEN.x, 4.5, OPEN.z, [hardScout], 0, 5);
-		expect(hard.some((s) => (s.armour?.landed ?? 0) >= ARMOUR.jump.hard)).toBe(true);
+		expect(hard.some((s) => (s.armour?.landed ?? 0) >= BOOT_DROP.hard)).toBe(true);
 		expect(scoutUp(hard.at(-1)!.run.scouts![0]!)).toBe(false);
 	});
 
