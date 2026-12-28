@@ -897,11 +897,21 @@ export function stepScout(
 
 	// Where it felt an engine there is a Cyclone: it stops short of that, as of its quarry.
 	const atEngine = (p: Spot) => !!felt && apart(p, felt.at) < 0.01;
+	/** Posted outside a standing house, and its quarry is still inside it (#3619): hold the post and watch. */
+	const watchingHouse =
+		!!post &&
+		!engine &&
+		post.building !== undefined &&
+		!fallen?.(post.building) &&
+		alert.state === 'spotted' &&
+		!!alert.at &&
+		inLot(w, post.building, alert.at);
 	// What it is after now, and whether it has got there and looked.
 	const goalOf = (m: ScoutMind): { at: Spot | Vec3; look: Spot | null } => {
 		if (flees) return { at: flees, look: null };
 		if (glimpsed) return { at: here, look: glimpsed };
 		if (detour) return { at: detour, look: null };
+		if (watchingHouse) return { at: post!, look: alert.at! };
 		if (alert.state === 'spotted' && alert.at)
 			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
 		// Told to watch a door (#3424), it does, but for what it sees or feels itself.
@@ -1055,14 +1065,15 @@ export function stepScout(
 	const near =
 		flees || !level(goal.at)
 			? Infinity
-			: has
+			: has && !watchingHouse
 				? apart(here, alert.at!)
 				: atPlant || (!glimpsed && atEngine(goal.at))
 					? apart(here, goal.at)
 					: Infinity;
 	const short = atPlant ? tend.off : SCOUT.stand;
 	const { fled } = mind;
-	const going = !was.flight && near > short && left > (has ? 0.05 : SCOUT.there * 0.5);
+	const going =
+		!was.flight && near > short && left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
 		? apart(was.flight.to, here) > 1
 			? toward(here, was.flight.to)
@@ -1086,7 +1097,7 @@ export function stepScout(
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
-		has && !flees && fled
+		has && !watchingHouse && !flees && fled
 			? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading))
 			: 0;
 	const wish = going

@@ -49,14 +49,13 @@ import { BLASTER } from '../onfoot/blaster';
 import { isGone, type World } from '../world/world';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
-import { heeds, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
+import { heeds, housePosts, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import { onGround, openGround, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	scoutAt,
 	scoutUp,
-	sidesOf,
 	SOLDIER_SIZE,
 	type Place,
 	type Scout,
@@ -333,14 +332,14 @@ function seesIn(ways: HouseWays, w: ScoutWorld, eye: Vec3, yaw: number, q: Scout
 	return seesFrom(ways, w.sight, eye, to);
 }
 
-/** Where a house is watched from while it is in there: out from each door, then each side that has none. */
-function postsOf(w: ScoutWorld, { house, doors }: HouseWays): readonly Place[] {
-	const at = doors.map(({ gate, out, at: look }): Place => {
-		const by = SOLDIER.post;
-		return { x: gate.x + out.x * by, z: gate.z + out.z * by, look, building: house };
-	});
-	const sides = sidesOf(w.layout.buildings[house]!.lot, SOLDIER.post);
-	return [...at, ...sides.filter((p) => at.every((d) => apart(p, d) > 2 * SOLDIER.post))];
+/** Where a house is watched from while it is in there: out from each door, then each side that has none, spaced apart. */
+function postsOf(
+	w: ScoutWorld,
+	{ house, doors }: HouseWays,
+	want: number,
+	fallen?: (building: number) => boolean
+): readonly Place[] {
+	return housePosts(w, house, doors, SOLDIER.post, want, fallen);
 }
 
 /** The door whose porch `p`, out of the house, is on: by where it is, for the one it makes for may be another. */
@@ -584,7 +583,8 @@ export function stepSoldier(
 	if (point?.phase === 'raise' && point.ms >= t.point.raiseMs) {
 		const { at } = point;
 		const leave = lures.filter((l) => clearLine(w.sight, eye, over(l, 0.4)));
-		const posts = house === undefined ? undefined : postsOf(w, waysIn(house));
+		const want = Math.max(4, others.filter((s) => !s.kind && scoutUp(s)).length);
+		const posts = house === undefined ? undefined : postsOf(w, waysIn(house), want, fallen);
 		if (house !== undefined) posted = house;
 		order = { by: was.id, rank: RANK.soldier, at, leave, ...(posts ? { posts } : {}) };
 		point = { phase: 'drop', ms: 0, at };

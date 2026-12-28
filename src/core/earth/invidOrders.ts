@@ -23,9 +23,17 @@
  * random. Every number is a guess (taste:pacing), not yet seen by David.
  */
 import { createAlert } from '../guide/alert';
-import type { Vec3 } from '../math';
-import type { Spot } from './openGround';
-import { LEFT_ALONE, SCOUT, scoutUp, type Place, type Scout, type ScoutMind } from './scout';
+import { clamp, type Vec3 } from '../math';
+import { openGroundOf, type Spot } from './openGround';
+import {
+	LEFT_ALONE,
+	SCOUT,
+	scoutUp,
+	type Place,
+	type Scout,
+	type ScoutMind,
+	type ScoutWorld
+} from './scout';
 import type { InvidKind } from './tremors';
 
 export const ORDERS = {
@@ -43,8 +51,90 @@ export const ORDERS = {
 	flank: 26,
 	viaMs: 15_000,
 	/** Told to leave a decoy alone, it feels none this near the spot (m). */
-	leave: LEFT_ALONE
+	leave: LEFT_ALONE,
+	/** Two posts round a house keep at least this far apart (m): wider than `apart.least + there`, so neither shoves the other off. */
+	postGap: 5
 } as const;
+
+/** A door of a house, for watching from outside. */
+export interface HouseDoor {
+	readonly gate: Spot;
+	readonly out: Spot;
+	readonly at: Spot;
+}
+
+/**
+ * Where a house is watched from (#3424, #3619): each door first, then each side
+ * without a door, then flanking spots and outer rings on open ground, never nearer
+ * each other than `ORDERS.postGap` so posted Scouts settle without shoving each other off.
+ */
+export function housePosts(
+	w: ScoutWorld,
+	house: number,
+	doors: readonly HouseDoor[],
+	by: number,
+	want: number,
+	fallen?: (building: number) => boolean
+): Place[] {
+	const { lot } = w.layout.buildings[house]!;
+	const ground = openGroundOf(w.layout, w.world, fallen);
+	const gap = ORDERS.postGap;
+	const posts: Place[] = [];
+	const clear = (x: number, z: number, look: Spot, snap: number): boolean => {
+		const q = ground.free({ x, z });
+		if (apart(q, { x, z }) > snap) return false;
+		if (posts.some((a) => apart(a, q) < gap)) return false;
+		posts.push({ x: q.x, z: q.z, look, building: house });
+		return true;
+	};
+	interface Anchor {
+		readonly base: Spot;
+		readonly out: Spot;
+		readonly tan: Spot;
+		readonly door?: Spot;
+	}
+	const midX = (lot.x0 + lot.x1) / 2;
+	const midZ = (lot.z0 + lot.z1) / 2;
+	const doorAnchors: Anchor[] = doors.map((d) => ({
+		base: d.gate,
+		out: d.out,
+		tan: { x: -d.out.z, z: d.out.x },
+		door: d.at
+	}));
+	const sideAnchors: Anchor[] = [
+		{ base: { x: lot.x0, z: midZ }, out: { x: -1, z: 0 }, tan: { x: 0, z: 1 } },
+		{ base: { x: lot.x1, z: midZ }, out: { x: 1, z: 0 }, tan: { x: 0, z: -1 } },
+		{ base: { x: midX, z: lot.z0 }, out: { x: 0, z: -1 }, tan: { x: -1, z: 0 } },
+		{ base: { x: midX, z: lot.z1 }, out: { x: 0, z: 1 }, tan: { x: 1, z: 0 } }
+	];
+	const lookFor = (a: Anchor, x: number, z: number): Spot =>
+		a.door ?? { x: clamp(x, lot.x0, lot.x1), z: clamp(z, lot.z0, lot.z1) };
+
+	// Each door first, then each side of the house with no door nearby.
+	for (const a of doorAnchors) clear(a.base.x + a.out.x * by, a.base.z + a.out.z * by, a.door!, 2);
+	const doorPosts = [...posts];
+	for (const a of sideAnchors) {
+		const x = a.base.x + a.out.x * by;
+		const z = a.base.z + a.out.z * by;
+		if (doorPosts.every((d) => apart({ x, z }, d) > 2 * by)) clear(x, z, a.base, 2);
+	}
+	// Flanking spots along the doors and sides, then outer rings, until `want` fit.
+	const anchors = [...doorAnchors, ...sideAnchors];
+	for (let ring = 0; ring < 4 && posts.length < want; ring++) {
+		const depth = by + ring * gap;
+		const steps = ring === 0 ? [1, -1, 2, -2, 3, -3] : [0, 1, -1, 2, -2, 3, -3, 4, -4];
+		for (const step of steps) {
+			if (posts.length >= want) break;
+			for (const a of anchors) {
+				if (posts.length >= want) break;
+				const x = a.base.x + a.out.x * depth + a.tan.x * step * gap;
+				const z = a.base.z + a.out.z * depth + a.tan.z * step * gap;
+				clear(x, z, lookFor(a, x, z), 1e-6);
+			}
+		}
+	}
+	return posts;
+}
 
 /** Who can tell whom: each only those under it. */
 export const RANK: Readonly<Record<InvidKind, number>> = {
@@ -158,10 +248,14 @@ export function give(invid: readonly Scout[], from: Caller, order: Order): reado
 		const by = k < goers.length / 2 ? ORDERS.flank : -ORDERS.flank;
 		return { x: at.x - uz * by, z: at.z + ux * by };
 	};
-	// Each post in turn to whoever is nearest it, and round again.
+	// Each open post in turn to whoever is nearest it: never two Scouts on one spot (#3619).
+	const taken = invid
+		.filter((s) => !hear.includes(s) && scoutUp(s) && s.told?.phase === 'go' && s.told.post)
+		.map((s) => s.told!.post!);
+	const open = posts?.filter((p) => taken.every((t) => apart(p, t) >= SCOUT.apart.least));
 	const posted = new Map<Scout, Place>();
-	for (let k = 0; posts?.length && posted.size < goers.length; k++) {
-		const p = posts[k % posts.length]!;
+	for (let k = 0; open && k < open.length && posted.size < goers.length; k++) {
+		const p = open[k]!;
 		const [near] = goers
 			.filter((s) => !posted.has(s))
 			.sort((a, b) => apart(a.position, p) - apart(b.position, p));
@@ -207,11 +301,16 @@ export function keepOn(invid: readonly Scout[], from: Caller, order: Order): rea
 		s.told.phase === 'go' &&
 		// Told to watch another house, or none, or none yet: that is a new order.
 		(s.kind ? undefined : house) === s.told.post?.building;
+	const taken = invid.filter(minds).flatMap((s) => (s.told?.post ? [s.told.post] : []));
+	const free =
+		posts && taken.length
+			? posts.filter((p) => taken.every((t) => apart(p, t) >= SCOUT.apart.least))
+			: undefined;
 	const sent = new Map(
 		give(
 			invid.filter((s) => !minds(s)),
 			from,
-			order
+			free ? { ...order, posts: free } : order
 		).map((s) => [s.id, s])
 	);
 	return invid.map((s) => {

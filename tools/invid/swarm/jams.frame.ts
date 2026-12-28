@@ -17,15 +17,33 @@ const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Orders name no place, and each may be another one: by where it is, to the metre. */
 const named = (what: string, { x, z }: Spot) => `${what} (${Math.round(x)}, ${Math.round(z)})`;
 
+/** Whether `p` is inside building `id`'s lot. */
+function inLot(w: ScoutWorld, id: number, { x, z }: Spot): boolean {
+	const { lot } = w.layout.buildings[id]!;
+	return x > lot.x0 && x < lot.x1 && z > lot.z0 && z < lot.z1;
+}
+
 /** Where `s` says itself it is going: the order `stepScout` asks in, less what only stops it. */
 function goalOf(
 	{ alert, mind, told }: Scout,
-	{ places }: ScoutWorld
+	world: ScoutWorld,
+	fallen?: (building: number) => boolean
 ): { readonly goal: string; readonly to: Spot } | null {
+	const { places } = world;
 	if (told?.via && alert.state !== 'unaware')
 		return { goal: named('way round', told.via), to: told.via };
+	const post = told?.post;
+	if (
+		post &&
+		post.building !== undefined &&
+		!fallen?.(post.building) &&
+		alert.state === 'spotted' &&
+		alert.at &&
+		inLot(world, post.building, alert.at)
+	)
+		return { goal: named('post', post), to: post };
 	if (alert.state === 'spotted' && alert.at) return { goal: 'quarry', to: alert.at };
-	if (told?.post) return { goal: named('post', told.post), to: told.post };
+	if (post) return { goal: named('post', post), to: post };
 	if (alert.state === 'heard') {
 		const place = mind.place === null ? undefined : places.hiding[mind.place];
 		if (place) return { goal: `place ${mind.place}`, to: place };
@@ -71,7 +89,7 @@ export const frames =
 
 function seenOf(f: Fact, s: Scout, rules: RunRules): Seen {
 	const { world } = rules.scouts!;
-	const at = f.up ? goalOf(s, world) : null;
+	const at = f.up ? goalOf(s, world, rules.ruins?.fallen) : null;
 	const ground = () => openGroundOf(world.layout, world.world, rules.ruins?.fallen);
 	return {
 		...{ id: f.id, up: f.up, judged: f.role === 'scout', x: f.x, z: f.z },
