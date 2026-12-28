@@ -242,6 +242,7 @@ import { biomeReady, firstFrames, WORLD_FRAMES } from './render/biomeReady';
 import { countArrivals } from './render/arrivals';
 import {
 	biomeName,
+	loadingLine,
 	arrivalBlack,
 	cardCover,
 	cardOnEntry,
@@ -991,6 +992,8 @@ const overlay = intro
 
 const flightTuning = { ...defaultTuning, lag: 0.12 };
 const loading = document.querySelector<HTMLElement>('#loading')!;
+// Earth has no jet fighter or SDF-1 to name (#3645); the page's own line stays for the others.
+loading.textContent = loadingLine(biome);
 /** Say why the game stopped, on the title and on the loading line (?intro=0). */
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
