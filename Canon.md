@@ -772,6 +772,27 @@ navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep; model only, no
 fight yet.
 
+### The Royal Command Battloid (Gosu): the one that thinks
+
+The Invid Commander, "Command Combat Mecha for Humanoid Invid Pilots": 8.75 m high,
+4.1 m wide, 3.6 m deep, 28 t, one pilot, 112 km/h on foot and 650 km/h flying low.
+Slightly taller than the Alpha Fighter's Battloid, and surprisingly nimble. First seen
+in episode 76, "Metamorphosis". The official pictures show two, piloted by Corg and Sera.
+<https://robotech.com/roboverse/mecha/invid-commander> (official), which also says:
+
+- **A large beam cannon on its right arm**, which fires beams or plasma discs, and a
+  **medium beam cannon in its head**.
+- **Missiles in the two thrusters on its back**: 32 medium (180 mm) in the upper part of
+  each and 21 large (290 mm) in the aft part.
+- **A shield on each arm** that takes a salvo of medium missiles or an Alpha's beam cannon.
+- The pilot sits behind a see-through hull plate, less armoured than the rest.
+
+**Looks** (the official still): one green and orange, one purple and pink. The purple
+and pink one is the game's, after the model's own name for it, Sera's. On screen it is **Royal
+Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
+`royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
+and shields) and 3.82 deep; model only, no fight yet.
+
 ### The Soldier: armour the size of a person
 
 Also "Malar Enforcer", but not the Enforcer above: the standard foot soldier,

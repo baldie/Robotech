@@ -47,6 +47,8 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/camera/footClip.sweep.test.ts': 45,
 	'src/core/city/skyBattle.sweep.test.ts': 44,
 	'src/core/city/shopFit.sweep.test.ts': 43,
+	// One run on David's PC, not CI's median (#3427).
+	'src/render/city/royal.sweep.test.ts': 43,
 	'src/core/city/rooms.sweep.test.ts': 41,
 	'src/core/city/hull.sweep.test.ts': 41,
 	'src/core/city/office.sweep.test.ts': 37,

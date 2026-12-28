@@ -61,6 +61,38 @@ export default {
 		'&previewat=stand,0&previewon=12,-7&scoutshow=on&scoutat=stand,0&shotpilot=-175:0:-2:270',
 		{ camera: '-174:3.9:3.6,17,90,-3' }
 	),
+	'preview-royal': show('royal', 'The Royal Command Battloid in the Earth town (#3427)', '', {
+		hud: true
+	}),
+	'preview-royal-phone': show(
+		'royal',
+		'The Royal Command Battloid in the Earth town on a phone (#3427)',
+		'',
+		{ hud: true, device: 'phone' }
+	),
+	'preview-royal-pods': show(
+		'royal',
+		'The Royal Command Battloid’s back, its pods open and their missiles going (#3427)',
+		'&previewat=pods,0.5&previewon=16',
+		{ camera: '-172:7:0,11,238,-22' }
+	),
+	'preview-royal-down': show(
+		'royal',
+		'The Royal Command Battloid lying wrecked in the street (#3427)',
+		'&previewat=wreck,0.5'
+	),
+	'preview-royal-size': show(
+		'royal',
+		'The pilot, the Scout, the Enforcer and the Royal Command Battloid side by side, for size (#3427)',
+		'&previewat=stand,0&previewon=12,3&previewwith=enforcer,0,-11&scoutshow=on&scoutat=stand,0&shotpilot=-181:0:2.2:270',
+		{ camera: '-174:3.9:3.6,17,90,-3' }
+	),
+	'preview-royal-flies': show(
+		'royal',
+		'The Royal Command Battloid in the air on its two balls of thrust (#3427)',
+		'&previewat=fly,0.5&previewon=16',
+		{ camera: '-172:6.5:0,14,215,-2' }
+	),
 	'preview-soldier': show('soldier', 'The Invid Soldier in the Earth town (#3255)', '', {
 		hud: true
 	}),

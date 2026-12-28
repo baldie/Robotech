@@ -53,6 +53,8 @@ export const PICKED_VARIANT = 'picked';
 export const INVID_SHOCK_TROOPER_MODEL = 'invid-shock-trooper';
 /** The Invid Enforcer (#3247), skinned: render/city/enforcerModel. */
 export const INVID_ENFORCER_MODEL = 'invid-enforcer';
+/** The Royal Command Battloid (#3427), skinned: render/city/royalModel. */
+export const ROYAL_COMMAND_BATTLOID_MODEL = 'royal-command-battloid';
 /** The rider in Cyclone armour who isn't you (#3248), skinned: render/city/armouredRiderModel. */
 export const ARMOURED_RIDER_MODEL = 'armoured-rider';
 /** Rook's Cyclone armour (#3249), skinned: render/city/rookModel. */
