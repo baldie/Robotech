@@ -4,7 +4,7 @@ import { cityLayout, type Building, type CityLayout, type Part } from '../city/l
 import { cityWorld } from '../world/city';
 import { occluders } from '../world/occlusion';
 import { createHealth } from '../combat/damage';
-import { deadlyRoam, pilotKiller, DEATH } from '../death/death';
+import { deadlyRoam, pilotKiller, segmentDistance, DEATH } from '../death/death';
 import { STEP_MS } from '../loop';
 import { GLAUG } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
@@ -600,5 +600,90 @@ describe('foes and glass (#1391)', () => {
 			expect(sky.length).toBeGreaterThan(0);
 			for (const s of sky) expect(s.lands).toBe('none');
 		});
+	});
+
+	describe('an elevated pilot’s opening bursts miss across the line of fire (#3637)', () => {
+		/**
+		 * The bursts an officer's or the boss's hunt lays wide of the pilot: five of
+		 * 5 m steps in from 26 m, or two of 7 m from 14 m, still wider than
+		 * `footRadius` at the shortest range (guide/skill, aimCone `missScale`).
+		 */
+		const WIDE = { officer: 5, boss: 2 } as const;
+
+		/**
+		 * A foe hunting a pilot who stands still, stepped until a round kills them:
+		 * how near each round of a wide burst passes their middle, and the burst that
+		 * killed. The run's broken glass is carried step to step, as core/run does.
+		 */
+		function hunted(
+			role: keyof typeof WIDE,
+			from: { x: number; y: number; z: number },
+			at: { x: number; y: number; z: number },
+			seed: number,
+			held = false
+		) {
+			const rules = rulesOf(world);
+			const start = foe(world, role, from, rules);
+			let lead: Lead = {
+				...start,
+				roam: { ...start.roam!, seed, alert: spotted(at) }
+			};
+			const middle = { x: at.x, y: at.y + 0.9, z: at.z };
+			const broken = new Set<string>();
+			const close: { seed: number; burst: number; by: number }[] = [];
+			let wide = 0;
+			for (let t = 0; t < 20000; t += STEP_MS) {
+				const out = stepRoam(lead, { ...rules, broken: new Set(broken) }, afoot(at), STEP_MS);
+				lead = held ? { ...out.lead, position: from, before: from } : out.lead;
+				const burst = lead.roam!.bursts;
+				const pulses = out.shots.filter((s) => s.kind === 'pulse');
+				for (const s of pulses) {
+					if (s.pane) broken.add(s.pane);
+					if (burst > WIDE[role]) continue;
+					wide++;
+					const by = segmentDistance(s.from, s.to, middle);
+					if (by <= DEATH.footRadius) close.push({ seed, burst, by });
+				}
+				if (pilotKiller(pulses, [], at, DEATH, world.occluders))
+					return { close, wide, killed: burst };
+			}
+			return { close, wide, killed: null };
+		}
+
+		const seeds = Array.from({ length: 60 }, (_, i) => 1000 + i * 7919);
+
+		it.each([
+			['a window, from the street', 'officer', street(GLASS_X), soles(GLASS_X), false],
+			[
+				'a window, from the street, held in place',
+				'officer',
+				street(GLASS_X),
+				soles(GLASS_X),
+				true
+			],
+			[
+				'a window, held right under it',
+				'officer',
+				{ x: GLASS_X, y: GLAUG.stand, z: WALL_Z - 6 },
+				soles(GLASS_X),
+				true
+			],
+			[
+				'a roof, held level with it',
+				'boss',
+				{ x: 55, y: part.y1, z: street(55).z },
+				{ x: 55, y: part.y1, z: WALL_Z + 2 },
+				true
+			]
+		] as const)(
+			'at %s, over many seeds: none passes within footRadius',
+			(_, role, from, at, held) => {
+				const runs = seeds.map((seed) => hunted(role, from, at, seed, held));
+				expect(runs.every((r) => r.wide > 0)).toBe(true);
+				expect(runs.flatMap((r) => r.close)).toEqual([]);
+				// The walk still comes in: the bursts after them kill.
+				expect(runs.filter((r) => r.killed !== null).length).toBeGreaterThan(seeds.length / 2);
+			}
+		);
 	});
 });
