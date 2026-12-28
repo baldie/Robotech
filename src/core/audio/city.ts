@@ -35,9 +35,9 @@ export const CITY_CLIPS = {
 	 */
 	building_collapse: { lufs: -10.5, seconds: 3.48 },
 	/** A wooden house hit (#3454): David's own, three takes. */
-	wood_splinter_1: { lufs: -17.7, seconds: 0.83 },
-	wood_splinter_2: { lufs: -22.5, seconds: 1.09 },
-	wood_splinter_3: { lufs: -22.8, seconds: 0.7 }
+	wood_splinter_1: { lufs: -17.7, seconds: 1.28 },
+	wood_splinter_2: { lufs: -22.5, seconds: 1.28 },
+	wood_splinter_3: { lufs: -22.8, seconds: 0.81 }
 } as const;
 export type CityClip = keyof typeof CITY_CLIPS;
 export const CITY_CLIP_NAMES = Object.keys(CITY_CLIPS) as CityClip[];
