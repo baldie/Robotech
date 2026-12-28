@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261227T2051Z",
-  "started": "2026-12-27T20:51:10.367Z",
-  "ended": "2026-12-27T21:29:49Z",
-  "commit": "128a9f69",
-  "outcome": "E35: city CPU on phone settings has no single big cause; PR #3410 skips switched-off meshes (-0.3 to -0.5 ms, cloud). Window-size caching rejected. #3365 stays open."
+  "run": "mach-20261228T0351Z",
+  "started": "2026-12-28T03:51:16.689Z",
+  "ended": "2026-12-28T04:00:05Z",
+  "commit": "aa5e8dcf",
+  "outcome": "E36: 16 Earth Scouts fit on cloud CPU (p50 6.6-8.4 ms against 4.2-5.5 for one); #3443 stays open for a real GPU and a real phone, both asked for."
 }

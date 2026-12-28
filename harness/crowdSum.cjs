@@ -1,0 +1,5 @@
+const fs=require('fs');const q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return a[Math.min(a.length-1,Math.floor(a.length*p))]};
+const seg={saddle:r=>r.f>=120&&r.f<=130,armour:r=>r.f>135&&r.f<197,flight:r=>r.f>=200&&r.f<259,downing:r=>r.f>=259&&r.f<=300,after:r=>r.f>300&&r.f<440};
+for(const n of [1,16]){for(const [k,f] of Object.entries(seg)){const per=['a','b','c','d'].map(x=>JSON.parse(fs.readFileSync(`c${n}-${x}.json`)).rows.filter(f));
+const o=per.map(v=>v.map(r=>r.cpu));console.log(n,k.padEnd(8),'p50',o.map(v=>q(v,.5).toFixed(1)).join(' '),'| p95',o.map(v=>q(v,.95).toFixed(1)).join(' '),'| max',o.map(v=>Math.max(...v).toFixed(1)).join(' '),'| draws',per.map(v=>q(v.map(r=>r.draws),.5)).join(' '),'link',per.map(v=>v.reduce((s,r)=>s+r.link,0)).join(' '),'kB',(q(per[0].map(r=>r.buf),.5)/1e3).toFixed(0))}
+for(const x of 'abcd'){const j=JSON.parse(fs.readFileSync(`c${n}-${x}.json`));console.log('  ',x,'slow',j.rows.filter(r=>r.f>120&&r.f<440).sort((a,b)=>b.cpu-a.cpu).slice(0,5).map(r=>r.f+':'+r.cpu.toFixed(0)).join(' '),'down',(JSON.stringify(j.rows).match(/downed=\d+/g)||[]).pop(),'heap',j.rows[130].heap.toFixed(0),j.rows[438].heap.toFixed(0))}}

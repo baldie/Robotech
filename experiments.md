@@ -58,6 +58,7 @@
 | The 32 FPS phone capture (#3365) is a very large page (1464x2722, desktop-site browser line) drawn pixel for pixel, 12 times the usual phone page → limit the pixels a phone draws | 1 | open (PR #3380, off by default): phone pair 2026-12-27 helped, keep; default waits on David's card | E34 |
 | Babylon walks every mesh each frame, about 700 of 1,000 switched off in the city (#3365) → offer it only the switched-on ones | 1 | kept (PR #3410, `daa5b52d`): whole frame `-0.49 ± 0.22` and `-0.34 ± 0.34 ms` of about 10, cloud phone settings | E35 |
 | The HUD reads `window.innerWidth` after writing styles, forcing 3 layouts a frame (#3365) → cache the size | 1 | rejected: layouts `3 -> 1`, but the whole frame `+0.11 ± 0.28` and `-0.31 ± 0.35 ms`: the work moves after the callback | E35 |
+| Sixteen Scouts at once on Earth (#3443, `MOST`) break the frame budget | 0 | open: fits on cloud CPU (`+2.5 ms` middle frame, `+30` draws, 0 shaders in play); real GPU and real phone unmeasured | E36 |
 
 ## Experiments
 
@@ -934,3 +935,27 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Also rejected here:** caching the window size (index row above).
 - **Rollback:** revert the PR.
 - **Next action:** drawing meshes (2.5 ms, about 130 active meshes, 180-200 draws) is the largest part. List draws by mesh and pass on phone settings and look for what can be joined or left out. A real phone profile would beat any more cloud shares.
+
+### E36 — Sixteen Scouts at once on Earth (#3443)
+
+- **Status:** open, waits on a real GPU and a real phone. Measurement only, nothing changed.
+- **Commit:** `aa5e8dcf` · **PR:** none
+- **Device / profile:** cloud, headless Chromium, phone profile at DPR 0.5, GL draws skipped, V8 profiler on, fake clock at 17 ms a frame
+- **Scenario:** `?biome=earth&cityseed=5&saddlegun=off&shotbunch=1` or `16`; wait for the card (frame 116), transform, one salvo, 240 frames. `harness/crowd.sh` + `streetRun.ts` (new `STEP`), `crowdSum.cjs`. Four loads each, alternating.
+- **Prior attempts:** E28 timed 12 Scouts' thinking in Node (cheap). Drawing them was never timed.
+- **Hypothesis:** counts said 16 fit. No rejection limit was set before the run.
+- **Result (ms, range of the four loads):**
+
+| | 1 Scout | 16 Scouts |
+| --- | --- | --- |
+| Whole run p50 | 4.2-5.5 | 6.6-8.4 |
+| Salvo landing p50 / p95 / max | 4.5-6.3 / 6.6-9.1 / 8.3-12.4 | 7.3-10.5 / 12.3-15.2 / 16.3-22.6 |
+| Draws in the saddle / in armour | 143 / 146 | 173 / 176 |
+| Shaders linked in play | 0 | 0 |
+
+- **Where the extra goes (profile, 2 loads each, ms a frame averaged with the harness's own frames, so shares only):** scene render +0.8 (choosing meshes +0.4, of it skeletons +0.2), `scoutMoves.ts` +0.25, `stepScout` +0.14. Nothing dominates.
+- **Longest frame:** the first kill (f259) in all four crowd loads; profile spread thin, no link or large upload.
+- **#3436 droplets:** draws go up 4 with 10 down and 5 with 1 down, so they do not grow with the crowd.
+- **Transform:** one 12-27 ms frame at the key in both arms, 0 links.
+- **Harness lessons:** Earth takes no input until `card=open` (about 116 frames), so a plan must wait. `perf:city --live` with a long settle ends in MIA. In the cloud, a 4 s settle samples a half-loaded town (49 draws).
+- **Next action:** read the PC and phone numbers when they come (Tower asked on the board). Then E35's next step, drawing meshes in the city.

@@ -37,7 +37,7 @@ const met = async () => { const m = (await cdp.send('Performance.getMetrics')).m
 const READ = `(() => { const o = {...window.__gl}, d = {...document.body.dataset}; const p = globalThis.__robotechPerf.sample(); window.__gl.progs = []; window.__gl.wait = 0; window.__gl.link = window.__gl.buf = window.__gl.texN = 0; globalThis.__robotechPerf.reset(); return { gl: o, d, draws: p.drawCalls }; })()`;
 const rows: any[] = []; let phase = 'warm', last: any = {}, f = 0;
 const frame = async () => {
-  const b = await met(); await page.clock.fastForward(33); const a = await met(); const s: any = await page.evaluate(READ);
+  const b = await met(); await page.clock.fastForward(+(process.env.STEP ?? 33)); const a = await met(); const s: any = await page.evaluate(READ);
   const ch = Object.keys(s.d).filter((k) => s.d[k] !== last[k]).map((k) => `${k}=${String(s.d[k]).slice(0, 40)}`); last = s.d;
   rows.push({ f: ++f, phase, cpu: a.cpu - b.cpu, from: b.ts, to: a.ts, heap: a.heap, ...s.gl, draws: s.draws, ch });
 };
