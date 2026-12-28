@@ -29,7 +29,13 @@ export default {
 		'40,house',
 		150
 	),
-	'earth-enforcer-back': enforcer('Its back, from the ground behind it (#3426)', '14,back', 40),
+	'earth-enforcer-side': enforcer(
+		'...from beside them, the Enforcer itself out of the picture (#3426)',
+		'40,house',
+		150,
+		{ camera: 'pilot,12,~62,-10' }
+	),
+	'earth-enforcer-back': enforcer('Its back, from the ground behind it (#3426)', '24,back', 40),
 	'earth-enforcer-phone': enforcer('...its beam, on a phone (#3426)', '45', 150, {
 		device: 'phone'
 	})

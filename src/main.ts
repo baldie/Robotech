@@ -3008,8 +3008,6 @@ const SOLDIER_STEP_LOUD = 0.2;
 const TROOPER_LOUD = { ridge: 0.45, growl: 0.9, breaks: 1.4, digs: 0.8, discs: 0.8 } as const;
 /** An Enforcer (#3426): 28 t a foot, a round coming on in its guns, its beam. Stand-ins, till #3433. Guesses (taste:audio). */
 const ENFORCER_LOUD = { step: 2.2, light: 2.5, beam: 2 } as const;
-/** What a foot of it throws up. */
-const ENFORCER_DUST = { puffs: 3, radius: 2 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
 /** An Invid out of the sky coming down on the sand (#3431), a few hundred metres off: as loud as a pod's foot there. A guess (taste:audio). */
@@ -5159,10 +5157,8 @@ engine.runRenderLoop(() => {
 			for (const d of step.scouts.discs ?? []) if (!d.hit) graze.spark(d.at, 3);
 			// An Enforcer (#3426): its feet, its three lights, and its beam for as long as it is on.
 			const { heavy } = step.scouts;
-			for (const at of heavy?.steps ?? []) {
+			for (const at of heavy?.steps ?? [])
 				foeHeard.push({ kind: 'step', at, loud: ENFORCER_LOUD.step });
-				touchdownDust(at, ENFORCER_DUST);
-			}
 			if (heavy?.lit)
 				foeHeard.push({ kind: 'actuator', at: heavy.lit.at, loud: ENFORCER_LOUD.light });
 			if (heavy?.begins && heavy.beam)
