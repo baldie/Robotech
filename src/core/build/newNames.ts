@@ -1,7 +1,8 @@
 /**
- * David's names on screen (#3479, Decision 0025). A player never reads Veritech,
- * Minmei, Miss Macross or a bare SDF-1: they read jet fighter, idol, Miss Idol
- * and Star Defense Fortress 1 (SDF-1). Code, files and docs keep the old names.
+ * David's names on screen (#3479, #3492, Decision 0025). A player never reads
+ * Veritech, Minmei, Miss Macross, Macross City or a bare SDF-1: they read jet
+ * fighter, idol, Miss Idol, City Section 2 and Star Defense Fortress 1 (SDF-1).
+ * Code, files and docs keep the old names.
  *
  * Text written for the game uses the new names itself (tools/player-names.test.ts
  * holds it to them). This is for text the game quotes: the build panel's PR
@@ -10,9 +11,9 @@
 
 /** The fortress's old name; the "(SDF-1)" inside the new one is not it. */
 const OLD_FORTRESS = /(?<!Star Defense Fortress 1 \()\bsdf[\s-]?1\b/;
-/** Any of the four old names. */
+/** Any of the five old names. */
 export const OLD_NAMES = new RegExp(
-	`veritech|minm(?:ei|ay)|miss\\s+macross|${OLD_FORTRESS.source}`,
+	`veritech|minm(?:ei|ay)|miss\\s+macross|macross\\s+city|${OLD_FORTRESS.source}`,
 	'i'
 );
 
@@ -22,7 +23,7 @@ const FORTRESS = 'Star Defense Fortress 1';
 const starts = (text: string, at: number) => /(?:^|[.!?:]\s+)["'“‘(]*$/.test(text.slice(0, at));
 const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
-/** `text` with the four old names replaced, capitals and possessives kept readable. */
+/** `text` with the five old names replaced, capitals and possessives kept readable. */
 export function newNames(text: string): string {
 	return (
 		text
@@ -33,6 +34,9 @@ export function newNames(text: string): string {
 			)
 			.replace(/\bMiss(\s+)Macross\b/gi, (was: string, gap: string) =>
 				was === was.toUpperCase() ? `MISS${gap}IDOL` : `Miss${gap}Idol`
+			)
+			.replace(/\bMacross(\s+)City\b/gi, (was: string, gap: string) =>
+				was === was.toUpperCase() ? `CITY${gap}SECTION 2` : `City${gap}Section 2`
 			)
 			.replace(
 				/\b((?:the|an?|her|this|that)\s+)?(?:Lynn\s+)?Minm(?:ei|ay)(['’]s)?/gi,

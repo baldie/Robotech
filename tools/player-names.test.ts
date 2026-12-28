@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { OLD_NAMES } from '../src/core/build/newNames';
 
 /**
- * A player never reads Veritech, Minmei, Miss Macross or a bare SDF-1 (#3479,
- * Decision 0025): jet fighter, idol, Miss Idol and Star Defense Fortress 1
- * (SDF-1) stand in their place. This reads what a player can: the page, every
+ * A player never reads Veritech, Minmei, Miss Macross, a bare SDF-1 (#3479) or
+ * Macross City (#3492; Decision 0025): jet fighter, idol, Miss Idol, Star Defense
+ * Fortress 1 (SDF-1) and City Section 2 stand in their place. This reads what a player can: the page, every
  * string the game holds, and CREDITS.md. Code names, ids, file names, console
  * messages and comments keep the old names.
  */
@@ -36,10 +36,23 @@ const UNSEEN: Readonly<Record<string, readonly string[]>> = {
 	'src/core/world/contact.ts': ['one Veritech, in one form at a time']
 };
 
-const consoleCall = (node: ts.Node): boolean =>
-	ts.isCallExpression(node.parent) &&
-	ts.isPropertyAccessExpression(node.parent.expression) &&
-	node.parent.expression.expression.getText() === 'console';
+/** Whether a string is part of a console call's own arguments, a template or `a ? b : c` included. */
+const consoleCall = (node: ts.Node): boolean => {
+	let at = node.parent;
+	while (
+		ts.isTemplateExpression(at) ||
+		ts.isTemplateSpan(at) ||
+		ts.isConditionalExpression(at) ||
+		ts.isBinaryExpression(at) ||
+		ts.isParenthesizedExpression(at)
+	)
+		at = at.parent;
+	return (
+		ts.isCallExpression(at) &&
+		ts.isPropertyAccessExpression(at.expression) &&
+		at.expression.expression.getText() === 'console'
+	);
+};
 
 /** The old names in one source's strings that a player could read. */
 function oldNamesIn(path: string, source: string): string[] {
@@ -113,12 +126,14 @@ describe("David's names, wherever a player reads (#3479)", () => {
 			// The Veritech
 			say('Get in the Veritech'); say(\`\${n} Minmei discs\`); ink('MACROSS'); say('SDF-1');
 			load('veritech'); play('sdf1_alarm'); console.warn("Minmei's cassette did not load");
-			say('Star Defense Fortress 1 (SDF-1)'); say('Macross City');`;
+			console.info(\`\${aboard ? 'Macross City' : 'Earth'}: \${n} smokes\`); say(\`Macross City, \${n}\`);
+			say('Star Defense Fortress 1 (SDF-1)'); say('City Section 2'); say('Protoculture');`;
 		expect(oldNamesIn('x.ts', back)).toEqual([
 			'x.ts: Get in the Veritech',
 			'x.ts:  Minmei discs',
 			'x.ts: MACROSS',
-			'x.ts: SDF-1'
+			'x.ts: SDF-1',
+			'x.ts: Macross City, '
 		]);
 		expect(
 			ourCredits('### Veritech\n> Veritech by A\n"SDF-1 Macross"').split('\n').filter(isOld)
