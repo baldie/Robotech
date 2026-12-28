@@ -132,6 +132,7 @@ import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
+import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
@@ -2132,6 +2133,9 @@ function chaseStages(): StartStage[] {
 		// `?shotsoldier=<m>` (#3424, capture only; `sim`): on foot, a Soldier that far off with a few Scouts.
 		const soldier = pickShotSoldier(search);
 		if (soldier) lost.push(soldier);
+		// `?shotsky=<s>` (#3431, capture only; `sim`): the wave it opens on, that far down out of the sky.
+		const sky = pickShotSky(search);
+		if (sky) lost.push(sky);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.

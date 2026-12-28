@@ -51,7 +51,17 @@ const SOLDIER_BACK = { up: 1.35, back: 0.6 } as const;
  * whoever it carries and this far before them, since that is when their body is
  * first drawn: it comes out of the light, never out of nothing. Guesses.
  */
-export const STAR = { least: 0.004, most: 0.0065, covers: 3.4, before: 3 } as const;
+export const STAR = {
+	least: 0.004,
+	most: 0.0065,
+	covers: 3.4,
+	before: 3,
+	/** ...and as it touches down, this much of the first: still to be found from the street. */
+	last: 0.65,
+	/** Its white heart is this pink from this far off (m), or it is lost on a pale cloud; near by it is as white as ever. */
+	tint: [1, 0.45, 0.68],
+	pink: 250
+} as const;
 
 /** From its middle (0) to the end of its glow (1): how far out, its colour, and how much of what is behind it shows. */
 const RIM = 1 / (1 + BALL.glow);
@@ -173,11 +183,13 @@ export function createThrustView(scene: Scene): ThrustView {
 					feet.z - Math.cos(heading) * on.back
 				);
 				let r = BALL.r * (1 + BALL.glow);
+				let pink = 0;
 				if (sky) {
 					// Coming down out of the sky (#3431).
 					const off = Vector3.Distance(at, eye);
-					const { least, most, covers, before } = STAR;
-					const star = off * (least + (most - least) * sky.flare) * sky.star;
+					pink = Math.min(1, off / STAR.pink);
+					const { least, most, covers, before, last } = STAR;
+					const star = off * (least + (most - least) * sky.flare) * (last + (1 - last) * sky.star);
 					r = Math.max(r, star, covers * sky.flare) * ARRIVALS[s.kind ?? 'scout'].light;
 					if (off > before) {
 						Vector3.LerpToRef(at, eye, (before * sky.flare) / off, at);
@@ -187,6 +199,9 @@ export function createThrustView(scene: Scene): ThrustView {
 				faceEye(at, eye, turn);
 				size.setAll(r * k);
 				Matrix.ComposeToRef(size, turn, at, matrix);
+				STAR.tint.forEach((c, n) => {
+					balls.strength[flying * 4 + n] = 1 + (c - 1) * pink;
+				});
 				matrix.copyToArray(balls.at, flying++ * 16);
 
 				const ground = floor({ x: at.x, y: feet.y, z: at.z });
@@ -200,6 +215,7 @@ export function createThrustView(scene: Scene): ThrustView {
 				lights.strength[lit++ * 4 + 3] = strong;
 			}
 			show(balls, flying);
+			if (flying) balls.mesh.thinInstanceBufferUpdated('color');
 			show(lights, lit);
 			if (lit) lights.mesh.thinInstanceBufferUpdated('color');
 		},
