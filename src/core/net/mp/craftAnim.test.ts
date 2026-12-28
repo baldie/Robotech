@@ -24,7 +24,8 @@ import { viewOf } from '../view';
 import { armReach, blendArms } from './arms';
 import { createHarness } from './harness';
 import { createPoseTrack } from './interp';
-import type { Pose } from './messages';
+import { MP_VERSION, type Pose } from './messages';
+import { createRoom } from './room';
 import { HANDS, record } from './script.checks';
 import { seatPose } from './seat';
 import { othersIn } from './sharedPoses';
@@ -153,7 +154,7 @@ describe('wire & snapshot roundtrip for new animation fields (#3646)', () => {
 				}
 			})
 		).toBe(false);
-		// Pilot-only radar cannot sit on craft; craft-only crouch/air/boost cannot sit on pilot in snap.
+		// Cut off inside the reach.
 		const badReach = encodeSnap({
 			tick: 1,
 			players: [
@@ -171,6 +172,76 @@ describe('wire & snapshot roundtrip for new animation fields (#3646)', () => {
 			]
 		});
 		expect(decodeSnap(badReach.slice(0, -1))).toBeNull();
+	});
+
+	const parked = {
+		...{ form: 'fighter', progress: 0, stand: 0, park: 0 },
+		...{ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+	} as const;
+	const car = {
+		...{ key: 7, seat: 'driver', pitch: 0, roll: 0, lift: 0 },
+		...{ health: 7, dead: false, blown: false }
+	} as const;
+	const arms = { idle: true, fired: 0 };
+	/** Every optional field of a pose, by the one body it belongs to. */
+	const OWN = {
+		craft: { boost: true, air: true, crouch: 0.5, smokes: true, arms },
+		pilot: { radar: true, stance: 'crouch', held: 'kit', parked, car }
+	} as const;
+
+	it.each([
+		...Object.entries(OWN.craft).map(([k, v]) => [k, 'craft', { [k]: v }] as const),
+		...Object.entries(OWN.pilot).map(([k, v]) => [k, 'pilot', { [k]: v }] as const)
+	])('the door takes %s on a %s only', (_, owner, field) => {
+		const [own, other] = owner === 'craft' ? [baseCraft, basePilot] : [basePilot, baseCraft];
+		expect(isPose({ ...own, ...field })).toBe(true);
+		expect(isPose({ ...other, ...field })).toBe(false);
+	});
+
+	it('a snapshot refuses boost, air and crouch on a pilot, and radar on a craft', () => {
+		const back = (pose: Pose) => decodeSnap(encodeSnap({ tick: 1, players: [{ id: 1, pose }] }));
+		for (const field of [{ boost: true }, { air: true }, { crouch: 0.5 }] as const) {
+			expect(back({ ...baseCraft, ...field }), JSON.stringify(field)).not.toBeNull();
+			expect(back({ ...basePilot, ...field }), JSON.stringify(field)).toBeNull();
+		}
+		expect(back({ ...basePilot, radar: true })).not.toBeNull();
+		expect(back({ ...baseCraft, radar: true })).toBeNull();
+	});
+
+	it('every pose the door takes, a snapshot brings back: any mix of fields on either body', () => {
+		const fields = Object.entries({ ...OWN.craft, ...OWN.pilot });
+		const lost: string[] = [];
+		let taken = 0;
+		for (const base of [baseCraft, basePilot])
+			for (let mix = 0; mix < 1 << fields.length; mix++) {
+				const some = Object.fromEntries(fields.filter((_, i) => mix & (1 << i)));
+				const pose: unknown = { ...base, ...some };
+				if (!isPose(pose)) continue;
+				taken++;
+				if (!decodeSnap(encodeSnap({ tick: 1, players: [{ id: 1, pose }] })))
+					lost.push(`${base.body}: ${Object.keys(some).join(' ')}`);
+			}
+		expect(taken).toBeGreaterThanOrEqual(2 * 32);
+		expect(lost.slice(0, 5)).toEqual([]);
+	});
+
+	it.each([
+		['boost on a pilot', { ...basePilot, boost: true }],
+		['air on a pilot', { ...basePilot, air: true }],
+		['crouch on a pilot', { ...basePilot, crouch: 0.5 }],
+		['radar on a craft', { ...baseCraft, radar: true }],
+		['arms on a pilot with a parked craft', { ...basePilot, arms, parked }]
+	] as const)('one page sending %s spoils no snapshot of the relay room', (_, bad) => {
+		const room = createRoom();
+		for (const [conn, name] of ['Rick', 'Max'].entries())
+			room.receive(conn + 1, { kind: 'hello', v: MP_VERSION, name });
+		room.receive(1, { kind: 'input', records: [], pose: bad });
+		room.receive(2, { kind: 'input', records: [], pose: baseCraft });
+		const snaps = Array.from({ length: 12 }, () => room.tick().out)
+			.flat()
+			.flatMap(({ message: m }) => (m.kind === 'snap' ? [decodeSnap(m.data)] : []));
+		expect(snaps.length).toBeGreaterThan(0);
+		for (const snap of snaps) expect(snap?.players.map((p) => p.id)).toEqual([2]);
 	});
 
 	it('blends crouch and arms.reach smoothly between snapshots', () => {
