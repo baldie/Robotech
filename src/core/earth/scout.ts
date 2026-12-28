@@ -299,11 +299,19 @@ export interface ScoutWorld {
 	readonly bleeds?: true;
 }
 
+/** A Scout's coming down out of the air. */
+export interface Landed {
+	readonly at: Vec3;
+	readonly speed: number;
+}
+
 /** What a Scout did this step. */
 export interface ScoutStep {
 	readonly scout: Scout;
 	/** A foot came down here. */
 	readonly step?: Vec3;
+	/** It came down out of the air here, on its feet or shot, this fast (m/s) (#3421). */
+	readonly landed?: Landed;
 	/** Its alert went up: it has its quarry (`spotted`, the !). */
 	readonly raised?: 'heard' | 'spotted';
 	/** Its claw came down on its quarry. */
@@ -939,7 +947,8 @@ export function stepScout(
 	});
 	const y = eased(here.y, ground.height(spot.x, spot.z), SCOUT.climb * dt);
 	if (was.flight?.phase === 'air') {
-		const { down, ...air } = flyOn(sky, { ...was, heading, flight: was.flight }, clearOf, dtMs);
+		const flier = { ...was, heading, flight: was.flight };
+		const { down, hit, ...air } = flyOn(sky, flier, clearOf, dtMs, has);
 		const { flight, position } = air;
 		const { roof } = flight.to;
 		const up: Scout = { ...unroofed(was), ...air, before, alert, mind };
@@ -949,7 +958,7 @@ export function stepScout(
 		return {
 			...bleeding(was, now, w, dtMs, { ...position, y: under(sky, position) }),
 			// Its feet come down.
-			...(down ? { step: position } : {}),
+			...(down ? { step: position, landed: { at: position, speed: hit } } : {}),
 			...(looked.raised ? { raised: looked.raised } : {})
 		};
 	}
@@ -1083,7 +1092,7 @@ function dead(
 	return {
 		...bleeding(was, now, w, dtMs, { ...fell.position, y: under(sky, fell.position) }),
 		...first,
-		...(fell.down ? { step: fell.position } : {})
+		...(fell.down ? { step: fell.position, landed: { at: fell.position, speed: fell.hit } } : {})
 	};
 }
 
@@ -1145,7 +1154,8 @@ export function scoutsApart(
 		const to = { x: s.position.x + x * f, z: s.position.z + z * f };
 		// In the air (#3301), not into what is beside it.
 		if (s.flight?.phase === 'air')
-			return sky.over(s.position, to) > s.position.y
+			// Nor out from over where it has let go to drop (#3421).
+			return s.flight.drops || sky.over(s.position, to) > s.position.y
 				? s
 				: { ...s, position: { ...to, y: s.position.y } };
 		const floor = (s.roof === undefined ? null : sky.roof(s.roof)) ?? sky.ground;
