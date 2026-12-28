@@ -5,6 +5,8 @@ import type { Vec3 } from '../math';
 import type { Run, RunRules } from '../run';
 import { inSky } from './arrivals';
 import type { Bled } from './bleed';
+import { royalAt } from './royal';
+import { ROYAL_CODE } from './royalStep';
 import { scoutAt, scoutUp, stepScout, type Scout } from './scout';
 import { apart, townOf } from './scout.checks';
 import { skyOf } from './scoutFly';
@@ -71,6 +73,18 @@ describe('an Invid killed in a flight of its own (#3545)', () => {
 		const { end, pools } = bledIn(kill(run, rules, 1), rules, 5);
 		expect(pools).toHaveLength(1);
 		expect(pools[0]).toMatchObject({ at: still(end, 1), early: false });
+	});
+
+	it('lies in one pool where it lands: a Royal Command Battloid (#3432)', () => {
+		const town = skyRules(5, '&bigger=waves&invidbleed=on');
+		// The town's rules do not bring its code themselves till its waves do.
+		const rules: RunRules = { ...town, scouts: { ...town.scouts!, royals: ROYAL_CODE } };
+		const s = royalAt(rules.scouts!.world, { x: -60, z: 0 }, 0, 50, 14);
+		const run: Run = { ...skyRun(rules, { x: 0, z: 300 }), scouts: [s] };
+		expect(s.flight?.phase).toBe('air');
+		const { end, pools } = bledIn(kill(run, rules, 50, s.health.max), rules, 5);
+		expect(pools).toHaveLength(1);
+		expect(pools[0]).toMatchObject({ at: still(end, 50), early: false });
 	});
 
 	it('leaves no second pool when the roof it lies on goes from under it', () => {
