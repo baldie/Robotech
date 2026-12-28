@@ -21,3 +21,6 @@ export const invidCount = (index: number): number =>
  */
 export const soldierCount = (index: number): number =>
 	index < FIRST.length - 1 ? 0 : invidCount(index) < 14 ? 1 : 2;
+
+/** How many are Shock Troopers (#3425), each in a Scout's place too. */
+export const trooperCount = (index: number): number => 0 * index;

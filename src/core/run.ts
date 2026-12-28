@@ -372,8 +372,10 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
 import type { SOLDIER_CODE } from './earth/soldierStep';
+import type { TROOPER_CODE } from './earth/trooperStep';
 import type { Bled } from './earth/bleed';
 import type { Tremor } from './earth/tremors';
 import { INVID_HARM, type InvidHit, type Rumble } from './earth/houseHarm';
@@ -664,6 +666,8 @@ export interface RunRules {
 		readonly start: readonly Scout[];
 		/** The Soldiers' code (#3424, earth/soldierStep), where any may come. Absent: none do. */
 		readonly soldiers?: typeof SOLDIER_CODE;
+		/** The Shock Troopers' (#3425, earth/trooperStep). Absent: none come. */
+		readonly troopers?: typeof TROOPER_CODE;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -1488,6 +1492,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
+	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
+	readonly discs?: readonly Disc[];
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
 	readonly others?: Others;
 	/** Whose run this is (#2428, core/players), for what they do to be theirs (`youOf`); absent: a player alone. */
@@ -2004,6 +2010,13 @@ export interface RunStep {
 		readonly calls?: readonly Vec3[];
 		/** ...and what its laser met, if it fired. */
 		readonly beams?: readonly SoldierBeam[];
+		/** A Shock Trooper (#3425, earth/trooper): its ridge gone on a stretch, the ground swelling, it breaking out, it digging in. */
+		readonly ridges?: readonly Vec3[];
+		readonly swells?: readonly Vec3[];
+		readonly breaks?: readonly Vec3[];
+		readonly digs?: readonly Vec3[];
+		/** What a disc of theirs met: a window's glass (`pane`) or the player (`hit`) among it. */
+		readonly discs?: readonly DiscLanded[];
 		/** How many of `down` were Soldiers, and how many the score takes no notice of. */
 		readonly soldiers?: number;
 		readonly guests?: number;
@@ -2029,6 +2042,13 @@ export interface RunStep {
 export interface SoldierBeam {
 	readonly from: Vec3;
 	readonly to: Vec3;
+	readonly pane?: string;
+	readonly hit?: true;
+}
+
+/** Where one of an Invid's discs landed (#3425). */
+export interface DiscLanded {
+	readonly at: Vec3;
 	readonly pane?: string;
 	readonly hit?: true;
 }

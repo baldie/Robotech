@@ -221,6 +221,21 @@ export const INVID_SOLDIER: Senses = {
 	heardMs: 15000
 };
 
+/**
+ * The Invid Shock Trooper's (#3425, core/earth/trooper), up out of the ground: one eye,
+ * near the grass, that sees the length of a few yards and is quick about it. Under the
+ * ground it has none. Taste call (pacing): guesses, not yet seen by David.
+ */
+export const INVID_TROOPER: Senses = {
+	spotMs: 300,
+	sight: { foot: 60, machine: 90 },
+	cone: 65,
+	near: 5,
+	ear: 0,
+	lostMs: 1200,
+	heardMs: 15000
+};
+
 /** Each unit type's skill: the profile its wave role runs. */
 export type Skills = Readonly<Record<Role, Skill>>;
 

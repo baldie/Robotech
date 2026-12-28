@@ -24,6 +24,7 @@ import { heightAbove } from '../gear/gear';
 import { bleedPose, type BleedStage } from '../earth/bleedPose';
 import { isFallen, skyPose, type SkyStage } from '../earth/skyPose';
 import { isOff, soldierPose, type SoldierStage } from '../earth/soldierPose';
+import { trooperPose, type TrooperStage } from '../earth/trooperPose';
 import { bunchPose, isBunch, type BunchStage } from '../earth/bunchPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
@@ -116,6 +117,8 @@ export type StartStage =
 	| BunchStage
 	/** `?shotsoldier=<m>` (#3424): on foot in the Earth town, a Soldier that far off with a few Scouts. */
 	| SoldierStage
+	/** `?shottrooper=<m>` (#3425): before a yard of the Earth town, a Shock Trooper that far off under it. */
+	| TrooperStage
 	/** `?shotsky=<s>` (#3431): the wave an Earth run opens on, that many seconds on its way down out of the sky. */
 	| SkyStage
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
@@ -333,6 +336,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return bunchPose(r, rules, stage);
 		case 'soldier':
 			return soldierPose(r, rules, stage);
+		case 'trooper':
+			return trooperPose(r, rules, stage);
 		case 'sky':
 			return skyPose(r, rules, stage);
 		case 'lift':

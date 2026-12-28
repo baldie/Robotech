@@ -1,0 +1,37 @@
+// Shock Troopers after somebody about a whole town (#3425): shared by its test and its sweep.
+import { seeded } from '../breach/random';
+import type { Vec3 } from '../math';
+import { at, townOf } from './scout.checks';
+import { trooperAt } from './trooper';
+import { surfacings, watch } from './trooper.checks';
+
+/** One in town `seed` after a pilot who runs from place to place for `minutes`: how often it came up, and what was wrong. */
+export function hunted(seed: number, minutes: number) {
+	const { world } = townOf(seed);
+	const rnd = seeded(seed);
+	const spot = () => at((rnd() * 2 - 1) * 210, (rnd() * 2 - 1) * 130);
+	let from: Vec3 = spot();
+	let to = spot();
+	let set = 0;
+	const { steps } = watch(
+		trooperAt(world, { x: 60, z: 40 }, 0),
+		world,
+		minutes * 60,
+		(ms) => {
+			const long = Math.hypot(to.x - from.x, to.z - from.z);
+			const k = ((ms - set) / 1000) * 6;
+			// There, and stood a while.
+			if (k > long + 60) [from, to, set] = [to, spot(), ms];
+			const f = Math.min(1, k / Math.max(1, long));
+			return at(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f);
+		},
+		(ms) => {
+			const long = Math.hypot(to.x - from.x, to.z - from.z);
+			const k = ((ms - set) / 1000) * 6;
+			const f = Math.min(1, k / Math.max(1, long));
+			const p = at(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f);
+			return k < long ? { shakes: [{ at: p, reach: 45 }] } : {};
+		}
+	);
+	return surfacings(world, steps);
+}
