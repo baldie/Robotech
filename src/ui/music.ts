@@ -51,6 +51,23 @@ export interface Track {
  */
 const SOUNDTRACK: Track | null = null;
 
+/**
+ * Takes an element's file away. `src = ''` would not: it resolves to the page's
+ * own address, which the browser then fetches as audio and fails on (#3581).
+ */
+export function clearSource(el: {
+	src: string;
+	removeAttribute?(name: string): void;
+	load?(): void;
+}) {
+	if (typeof el.removeAttribute !== 'function') {
+		el.src = '';
+		return;
+	}
+	el.removeAttribute('src');
+	el.load?.();
+}
+
 /** Most the music's volume moves per `duck` call: about 0.3 s end to end at 60 fps. */
 const DUCK_STEP = 0.05;
 
@@ -143,7 +160,7 @@ export function startMusic(
 			if (launched) play();
 		} else {
 			pauseElement();
-			music.src = '';
+			clearSource(music);
 			music.currentTime = 0;
 		}
 		report?.();
@@ -172,6 +189,9 @@ export function startMusic(
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
 					button.textContent = 'Play music';
 					resumeOnInput();
+				} else if (error instanceof DOMException && error.name === 'AbortError') {
+					// A pause cut the play short: the file is fine, and the next play starts it.
+					return;
 				} else if (overrideUrl !== null) {
 					fallbackFromOverride();
 				} else {
@@ -231,7 +251,7 @@ export function startMusic(
 		const nextSrc = overrideUrl ?? defaultSrc;
 		if (!nextSrc) {
 			pauseElement();
-			music.src = '';
+			clearSource(music);
 			music.currentTime = 0;
 			return;
 		}

@@ -430,12 +430,13 @@
 								aria-live="polite"
 								hidden
 							></p>
+							<!-- Outside the panel (#3600): a phone that cannot pick a folder needs it before anything is picked. -->
+							<button id="own-music-files" type="button" hidden>Pick files</button>
 							<div id="own-music-panel" hidden>
 								<ul id="own-music-list"></ul>
 								<div id="own-music-actions">
 									<button id="own-music-allow" type="button" hidden>Allow folder access</button>
-									<button id="own-music-files" type="button">Pick files</button>
-									<button id="own-music-reset" type="button" hidden>Use game music</button>
+									<button id="own-music-reset" type="button">Use game music</button>
 								</div>
 							</div>
 							<input

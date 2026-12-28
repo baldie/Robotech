@@ -327,6 +327,60 @@ describe('createCustomMusic (#3581)', () => {
 		});
 	});
 
+	it('moves the listeners off the old songs before their URLs are revoked, and before the save ends', async () => {
+		const storage = memoryStorage();
+		const urls = urlStubs();
+		let playing: string | null = null;
+		const music = createCustomMusic({
+			storage,
+			showDirectoryPicker: null,
+			...urls,
+			revokeObjectURL: (url) => {
+				expect(url).not.toBe(playing);
+				urls.revokeObjectURL(url);
+			}
+		});
+		music.subscribe(() => (playing = music.urlFor('disc')));
+
+		await music.applyFiles([fakeFile('idol_song.mp3')]);
+		expect(playing).toBe('blob:custom-1');
+
+		let finishSave = () => {};
+		storage.save = () => new Promise((resolve) => (finishSave = () => resolve('ok')));
+		const second = music.applyFiles([fakeFile('idol_song.ogg', 64, 'audio/ogg')]);
+		// The save is still writing: the new song is on already, and the old one is let go.
+		expect(playing).toBe('blob:custom-2');
+		expect(urls.revoked).toEqual(['blob:custom-1']);
+		finishSave();
+		await second;
+		expect(music.urlFor('disc')).toBe('blob:custom-2');
+
+		music.reportUnplayable('disc');
+		await music.clear();
+		expect(playing).toBeNull();
+		expect(urls.revoked).toEqual(['blob:custom-1', 'blob:custom-2']);
+	});
+
+	it('forgets the songs picked before when the next pick matches nothing or cannot be kept', async () => {
+		for (const [saveResult, next] of [
+			['ok', 'holiday.mp3'],
+			['quota', 'idol_song.mp3']
+		] as const) {
+			const storage = memoryStorage({
+				record: { kind: 'files', files: { disc: { blob: fakeFile('a'), name: 'idol_song.ogg' } } },
+				saveResult
+			});
+			const music = createCustomMusic({ storage, showDirectoryPicker: null, ...urlStubs() });
+			await music.restore();
+			await music.applyFiles([fakeFile(next)]);
+			expect(storage.record).toBeNull();
+
+			const reloaded = createCustomMusic({ storage, showDirectoryPicker: null, ...urlStubs() });
+			await reloaded.restore();
+			expect(reloaded.urlFor('disc')).toBeNull();
+		}
+	});
+
 	it('never sends files, file names or lengths in any request, storage flag, crash report, capture or core state', async () => {
 		const secretFileName = '01 - idol_song_SUPER_PRIVATE_7731.mp3';
 		const secretStartName = 'game_music_start_loop_PRIVATE_9912.ogg';

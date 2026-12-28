@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startMusic as startSilent, type Track } from './music';
+import { clearSource, startMusic as startSilent, type Track } from './music';
 import type { Sfx } from './engineAudio';
 
 /** Just enough of <audio> for startMusic: play() resolves or rejects as told. */
@@ -480,6 +480,37 @@ describe('startMusic', () => {
 			music.setOverride(null);
 			expect(audio.src).toBe('');
 			expect(audio.paused).toBe(true);
+			expect(button.disabled).toBe(false);
+		});
+
+		it('takes the file off an empty slot without pointing it at the page', () => {
+			const calls: string[] = [];
+			const el = {
+				src: 'blob:mine',
+				removeAttribute: (name: string) => void calls.push(`remove ${name}`),
+				load: () => void calls.push('load')
+			};
+			clearSource(el);
+			expect(calls).toEqual(['remove src', 'load']);
+			expect(el.src).toBe('blob:mine');
+		});
+
+		it('keeps a good custom song when a pause cuts its play short', async () => {
+			const button = fakeButton();
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+			vi.spyOn(audio, 'play').mockRejectedValueOnce(new DOMException('paused', 'AbortError'));
+			let broken = 0;
+			music.setOverride('blob:slow-to-load', () => broken++);
+			await settle();
+			expect(broken).toBe(0);
+			expect(audio.src).toBe('blob:slow-to-load');
 			expect(button.disabled).toBe(false);
 		});
 

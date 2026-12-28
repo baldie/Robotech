@@ -355,6 +355,23 @@ describe("Minmei's cassette's song from the stereo (#569)", () => {
 			expect(elements[0]!.paused).toBe(false);
 		});
 
+		it('keeps a good custom song when a pause cuts its play short, and asks again', async () => {
+			const { audio, elements, launch } = setup();
+			launch();
+			let broken = 0;
+			audio.setOverride('blob:slow-to-load', () => broken++);
+			elements[0]!.refuse = 'AbortError';
+			audio.frame(stereo, true, ear);
+			await settle();
+			expect(broken).toBe(0);
+			expect(elements[0]!.src).toBe('blob:slow-to-load');
+
+			elements[0]!.refuse = null;
+			audio.frame(stereo, true, ear);
+			await settle();
+			expect(elements[0]!.paused).toBe(false);
+		});
+
 		it('switches live between custom and game track without reload', async () => {
 			const { audio, elements, launch } = setup();
 			launch();

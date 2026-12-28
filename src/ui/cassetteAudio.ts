@@ -21,7 +21,7 @@ import { SONG_VERB, songImpulse } from '../core/audio/songVerb';
 import type { Ear } from '../core/audio/intruder';
 import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
-import type { Track } from './music';
+import { clearSource, type Track } from './music';
 
 /** The cassette's song, `minmei_song_1` (#569, #3472). */
 const CASSETTE_SONG: Track = { ogg, aac };
@@ -64,6 +64,8 @@ export interface SongElement {
 	play(): Promise<void>;
 	pause(): void;
 	addEventListener?(type: string, listener: () => void): void;
+	removeAttribute?(name: string): void;
+	load?(): void;
 }
 
 export interface CassetteAudioDeps {
@@ -119,7 +121,7 @@ export function createCassetteAudio(
 			target.src = defaultSrc(target);
 		} else {
 			target.loop = false;
-			target.src = '';
+			clearSource(target);
 		}
 	}
 
@@ -162,7 +164,7 @@ export function createCassetteAudio(
 				if (wanted) start();
 			} else {
 				el.loop = false;
-				el.src = '';
+				clearSource(el);
 			}
 		}
 		report?.();
@@ -229,6 +231,9 @@ export function createCassetteAudio(
 					return;
 				}
 				asking = false;
+				// A pause cut the play short (the menu opened, the song rewound): the file is fine,
+				// and the next frame that wants it asks again.
+				if (error instanceof DOMException && error.name === 'AbortError') return;
 				if (overrideUrl !== null) {
 					fallbackFromOverride();
 					return;

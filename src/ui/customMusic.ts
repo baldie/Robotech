@@ -22,7 +22,8 @@ import {
 	type CustomMusicStorage,
 	type DirectoryHandleLike,
 	type FileHandleLike,
-	type StoredBlobTrack
+	type StoredBlobTrack,
+	type StoredCustomMusic
 } from './customMusicStore';
 
 export type DirectoryPickerFn = (options?: { mode?: 'read' }) => Promise<DirectoryHandleLike>;
@@ -123,38 +124,49 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 		for (const listener of listeners) listener();
 	}
 
-	function revokeAll() {
-		for (const url of urls.values()) {
-			try {
-				revokeObjectURL(url);
-			} catch {
-				// Never fail on URL cleanup.
-			}
-		}
-		urls.clear();
-	}
-
-	function revokeSlot(id: MusicMomentId) {
-		const prev = urls.get(id);
-		if (!prev) return;
-		urls.delete(id);
-		try {
-			revokeObjectURL(prev);
-		} catch {
-			// Best-effort cleanup.
-		}
-	}
-
 	function setState(next: CustomMusicSnapshot) {
 		state = next;
 		emit();
+	}
+
+	function revoke(url: string) {
+		try {
+			revokeObjectURL(url);
+		} catch {
+			// Never fail on URL cleanup.
+		}
+	}
+
+	/**
+	 * Swaps the songs and the state together, then revokes the old songs' URLs:
+	 * the listeners move the `<audio>` elements off them first, so none is ever
+	 * playing a URL that is gone.
+	 */
+	function swapSongs(nextUrls: ReadonlyMap<MusicMomentId, string>, next: CustomMusicSnapshot) {
+		const old = [...urls.values()];
+		urls.clear();
+		for (const [id, url] of nextUrls) urls.set(id, url);
+		setState(next);
+		for (const url of old) revoke(url);
+	}
+
+	/**
+	 * Keeps the choice for the next visit. One that cannot be kept takes the
+	 * earlier one with it, or that would be back after a reload.
+	 */
+	async function persist(record: StoredCustomMusic, gen: number) {
+		const saved = await storage.save(record);
+		if (gen !== generation || saved === 'ok') return;
+		await storage.clear();
+		if (gen !== generation) return;
+		if (saved === 'quota' && urls.size > 0) setState({ ...state, notice: 'quotaExceeded' });
 	}
 
 	async function scanDirectory(
 		handle: DirectoryHandleLike,
 		expectedSlots: readonly MusicMomentId[],
 		gen: number,
-		persist: boolean
+		keep: boolean
 	): Promise<void> {
 		const entries: (FileCandidate & { handle: FileHandleLike })[] = [];
 		try {
@@ -166,10 +178,9 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 			}
 		} catch (error) {
 			if (gen !== generation) return;
-			revokeAll();
 			savedDirectory = null;
 			savedExpectedSlots = [];
-			setState({
+			swapSongs(new Map(), {
 				active: false,
 				needsPermission: false,
 				showPanel: true,
@@ -212,29 +223,16 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 			return;
 		}
 
-		revokeAll();
-		for (const [id, url] of nextUrls) urls.set(id, url);
 		savedDirectory = handle;
 		savedExpectedSlots = matchedIds;
-
-		let notice: CustomMusicNotice = matchedIds.length === 0 ? 'noMatches' : 'none';
-		if (persist) {
-			const saved = await storage.save({
-				kind: 'directory',
-				handle,
-				matchedSlots: matchedIds
-			});
-			if (gen !== generation) return;
-			if (saved === 'quota' && matchedIds.length > 0) notice = 'quotaExceeded';
-		}
-
-		setState({
+		swapSongs(nextUrls, {
 			active: true,
 			needsPermission: false,
 			showPanel: true,
 			slots: nextSlots,
-			notice
+			notice: matchedIds.length === 0 ? 'noMatches' : 'none'
 		});
+		if (keep) await persist({ kind: 'directory', handle, matchedSlots: matchedIds }, gen);
 	}
 
 	return {
@@ -319,9 +317,7 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 					nextSlots[moment.id] = { kind: 'unplayable', fileName: entry.name };
 				}
 			}
-			revokeAll();
-			for (const [id, url] of nextUrls) urls.set(id, url);
-			setState({
+			swapSongs(nextUrls, {
 				active: true,
 				needsPermission: false,
 				showPanel: true,
@@ -373,25 +369,18 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 				}
 			}
 
-			revokeAll();
 			savedDirectory = null;
 			savedExpectedSlots = [];
-			for (const [id, url] of nextUrls) urls.set(id, url);
-
-			let notice: CustomMusicNotice = nextUrls.size === 0 ? 'noMatches' : 'none';
-			if (nextUrls.size > 0) {
-				const saved = await storage.save({ kind: 'files', files: toStore });
-				if (gen !== generation) return;
-				if (saved === 'quota') notice = 'quotaExceeded';
-			}
-
-			setState({
+			swapSongs(nextUrls, {
 				active: true,
 				needsPermission: false,
 				showPanel: true,
 				slots: nextSlots,
-				notice
+				notice: nextUrls.size === 0 ? 'noMatches' : 'none'
 			});
+			// Nothing matched: nothing to keep, and the songs picked before are forgotten too.
+			if (nextUrls.size > 0) await persist({ kind: 'files', files: toStore }, gen);
+			else await storage.clear();
 		},
 
 		async allowAccess() {
@@ -424,7 +413,8 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 		reportUnplayable(id) {
 			const current = state.slots[id];
 			if (!current || current.kind !== 'custom') return;
-			revokeSlot(id);
+			const broken = urls.get(id);
+			urls.delete(id);
 			setState({
 				...state,
 				slots: {
@@ -432,6 +422,7 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 					[id]: { kind: 'unplayable', fileName: current.fileName }
 				}
 			});
+			if (broken) revoke(broken);
 		},
 
 		setNotice(notice) {
@@ -444,17 +435,16 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 
 		async clear() {
 			generation++;
-			revokeAll();
 			savedDirectory = null;
 			savedExpectedSlots = [];
-			await storage.clear();
-			setState({
+			swapSongs(new Map(), {
 				active: false,
 				needsPermission: false,
 				showPanel: false,
 				slots: {},
 				notice: 'none'
 			});
+			await storage.clear();
 		}
 	};
 }

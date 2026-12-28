@@ -185,6 +185,8 @@ export function createBrowserCustomMusicStorage(
 		},
 
 		async clear(): Promise<void> {
+			// Now, in case the page closes midway; and again at the end, since a save
+			// still under way when this was called raises the flag as it finishes.
 			writeFlag(flagStore, false);
 			if (!idb) return;
 			let db: IDBDatabase | null = null;
@@ -200,6 +202,7 @@ export function createBrowserCustomMusicStorage(
 			} catch {
 				// Best-effort clear; never throw.
 			} finally {
+				writeFlag(flagStore, false);
 				db?.close();
 			}
 		}

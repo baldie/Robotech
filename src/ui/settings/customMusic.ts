@@ -131,9 +131,8 @@ export function mountCustomMusic(dialog: HTMLElement, options: CustomMusicMenuOp
 		const hadPanelFocus = panel.contains(document.activeElement);
 		panel.hidden = !snap.showPanel;
 		allow.hidden = !snap.needsPermission;
-		// When folder picking is primary, still offer one-tap file picking as fallback (phones/browsers).
+		// Beside the folder picker from the start: a phone may offer that and still not manage it.
 		pickFiles.hidden = !canPickFolder;
-		reset.hidden = !snap.active && !snap.needsPermission;
 		if (panel.hidden && hadPanelFocus) pick.focus();
 
 		const rows = customMusicRows(snap);
