@@ -250,6 +250,34 @@ export interface Felt {
 	readonly rooted?: true;
 }
 
+/** Thrown back off its feet (#3585, Boot drop): ground slide (m/s), and ms left before it recovers. Absent: on its feet. */
+export interface Knocked {
+	readonly vx: number;
+	readonly vz: number;
+	readonly ms: number;
+}
+
+/** How fast a knocked-back Invid's slide dies on the ground (m/s², #3585). */
+export const KNOCK_DRAG = 40;
+
+/** `k` one step of `dtMs` on; undefined once recovered. */
+export function stepKnocked(k: Knocked, dtMs: number): Knocked | undefined {
+	const ms = k.ms - dtMs;
+	if (ms <= 0) return undefined;
+	const speed = Math.hypot(k.vx, k.vz);
+	const next = Math.max(0, speed - (KNOCK_DRAG * dtMs) / 1000);
+	const share = speed > 1e-6 ? next / speed : 0;
+	return { vx: k.vx * share, vz: k.vz * share, ms };
+}
+
+/** `s` with its knockback cleared. */
+export function unKnocked(s: Scout): Scout {
+	if (!s.knocked) return s;
+	const out: { -readonly [K in keyof Scout]: Scout[K] } = { ...s };
+	delete out.knocked;
+	return out;
+}
+
 /** One Scout: everything there is to it. */
 export interface Scout {
 	readonly id: number;
@@ -292,6 +320,8 @@ export interface Scout {
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
 	readonly guest?: true;
+	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
+	readonly knocked?: Knocked;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
@@ -753,6 +783,22 @@ function inLot(w: ScoutWorld, id: number, { x, z }: Spot): boolean {
 }
 
 /**
+ * Whether one posted at `post`, outside a standing house, has its quarry in there (#3619): it
+ * holds the post and watches. One on the roof, or in the open on the lot, it goes for.
+ */
+export function watchesHouse(
+	w: ScoutWorld,
+	{ state, at }: Alert,
+	post: Place | undefined,
+	fallen?: (building: number) => boolean
+): boolean {
+	const house = post?.building;
+	if (house === undefined || state !== 'spotted' || !at || fallen?.(house)) return false;
+	// By its height alone, the low eaves of a slanted roof are as good as indoors.
+	return w.indoors?.at(at) === house && skyOf(w.layout, w.world, fallen).roofUnder(at) !== house;
+}
+
+/**
  * What it sees of `q` with its searching eye out (#3237): in the house, only
  * what the light is on; out of it, only what is in the cone in plain view.
  */
@@ -826,15 +872,34 @@ export function stepScout(
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
 	const dt = dtMs / 1000;
-	/** What it was told (#3424): to stand and look, to go round by somewhere first, to leave a cell alone. */
-	const { look: halts, via, leave, post } = was.told ?? {};
-	if (leave?.length)
-		pulses = pulses.filter((p) => !p.loose || !leave.some((at) => apart(at, p.at) < LEFT_ALONE));
 	const sky = skyOf(w.layout, w.world, fallen);
 	/** The roof it is on (#3301), while there is one. */
 	const on = was.roof !== undefined && sky.roof(was.roof) ? was.roof : undefined;
 	const ground = on === undefined ? sky.ground : sky.roof(on)!;
 	const here = was.position;
+	if (was.knocked) {
+		const speed = Math.hypot(was.knocked.vx, was.knocked.vz);
+		const to = { x: here.x + was.knocked.vx * dt, z: here.z + was.knocked.vz * dt };
+		const spot = speed > 1e-6 ? stepOn(ground, here, to, speed * dt) : here;
+		const y = eased(here.y, ground.height(spot.x, spot.z), SCOUT.climb * dt);
+		const next = stepKnocked(was.knocked, dtMs);
+		const rest = unKnocked(unroofed(was));
+		const now: Scout = {
+			...rest,
+			position: { x: spot.x, y, z: spot.z },
+			before,
+			speed: 0,
+			claw: null,
+			mind: { ...untending(unpeeked(was.mind)), ms: was.mind.ms + dtMs, thinkMs: 0, way: [] },
+			...(on === undefined ? {} : { roof: on }),
+			...(next ? { knocked: next } : {})
+		};
+		return bleeding(was, now, w, dtMs);
+	}
+	/** What it was told (#3424): to stand and look, to go round by somewhere first, to leave a cell alone. */
+	const { look: halts, via, leave, post } = was.told ?? {};
+	if (leave?.length)
+		pulses = pulses.filter((p) => !p.loose || !leave.some((at) => apart(at, p.at) < LEFT_ALONE));
 
 	// What it feels, and what it sees.
 	const eye = { x: here.x, y: here.y + SCOUT.eye, z: here.z };
@@ -904,11 +969,13 @@ export function stepScout(
 
 	// Where it felt an engine there is a Cyclone: it stops short of that, as of its quarry.
 	const atEngine = (p: Spot) => !!felt && apart(p, felt.at) < 0.01;
+	const watchingHouse = !engine && watchesHouse(w, alert, post, fallen);
 	// What it is after now, and whether it has got there and looked.
 	const goalOf = (m: ScoutMind): { at: Spot | Vec3; look: Spot | null } => {
 		if (flees) return { at: flees, look: null };
 		if (glimpsed) return { at: here, look: glimpsed };
 		if (detour) return { at: detour, look: null };
+		if (watchingHouse) return { at: post!, look: alert.at! };
 		if (alert.state === 'spotted' && alert.at)
 			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
 		// Told to watch a door (#3424), it does, but for what it sees or feels itself.
@@ -1062,14 +1129,15 @@ export function stepScout(
 	const near =
 		flees || !level(goal.at)
 			? Infinity
-			: has
+			: has && !watchingHouse
 				? apart(here, alert.at!)
 				: atPlant || (!glimpsed && atEngine(goal.at))
 					? apart(here, goal.at)
 					: Infinity;
 	const short = atPlant ? tend.off : SCOUT.stand;
 	const { fled } = mind;
-	const going = !was.flight && near > short && left > (has ? 0.05 : SCOUT.there * 0.5);
+	const going =
+		!was.flight && near > short && left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
 		? apart(was.flight.to, here) > 1
 			? toward(here, was.flight.to)
@@ -1093,7 +1161,7 @@ export function stepScout(
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
-		has && !flees && fled
+		has && !watchingHouse && !flees && fled
 			? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading))
 			: 0;
 	const wish = going
@@ -1248,7 +1316,7 @@ function dead(
 	const gone = was.roof !== undefined && !!fallen?.(was.roof);
 	const falls = was.flight?.phase === 'air' || was.drop !== undefined || gone;
 	if (was.fell && !falls) return { scout: was };
-	const { drop, ...rest } = unroofed(was);
+	const { drop, ...rest } = unKnocked(unroofed(was));
 	const still: Scout = { ...rest, before, speed: 0, claw: null, fell: true as const };
 	const kept = was.roof === undefined || gone ? {} : { roof: was.roof };
 	const first = was.fell ? {} : { down: position };

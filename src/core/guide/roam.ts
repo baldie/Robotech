@@ -1067,6 +1067,8 @@ export interface Roam {
 	readonly buildingSearch?: BuildingSearch;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
+	/** Coming round a glass building it cannot shoot through (#3635), held across solid corners until open sight. */
+	readonly veiled?: true;
 }
 
 /**
@@ -1957,7 +1959,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 								shot: !!aware.alert.shot,
 								retreating: !!roam0.retreat && roam0.retreat.phase !== 'none'
 							}
-						: undefined
+						: undefined,
+					aimsAcrossGlass(rules, skill, aware.alert)
 				)
 			: null;
 	// Regult Gen 2 (#2133): giving up a lost search forgets the lead, its
@@ -1976,7 +1979,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const remembered = blind && aware.alert.state === 'spotted' ? aware.alert.at : null;
 	const prey: Quarry = blind
 		? { position: remembered ?? lead.position, afoot: !remembered, forward: null }
-		: trial && trial.choice !== 'attack' && trial.choice !== 'withdraw'
+		: trial &&
+			  trial.choice !== 'attack' &&
+			  trial.choice !== 'withdraw' &&
+			  !(trial.choice === 'search' && nowSees)
 			? { position: trial.target ?? lead.position, afoot: true, forward: null }
 			: parked?.spotted && quarry.parked && !pilotOpen
 				? { position: quarry.parked, afoot: true, forward: null, wreck: true }
@@ -1997,6 +2003,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const glassOnly = !glassShot && !prey.wreck && !!roamNow.alert?.sees && !!roamNow.alert.glass;
 	const veiled = glassOnly && !aimsAcrossGlass(rules, skill, roamNow.alert);
 	const glassFire = glassOnly && !veiled;
+	// Hold coming-round across solid piers/corners while spotted until it gains open sight (#3635).
+	const comingRound =
+		veiled || (!!roam0.veiled && !!aware && !nowSees && roamNow.alert?.state === 'spotted');
+	if (!comingRound && roamNow.veiled) roamNow = withoutVeiled(roamNow);
 	const brain = stepBrain(
 		roamNow.brain,
 		dtMs,
@@ -2049,6 +2059,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const fled = running(fall, retreat);
 	const withdrawn = withdrawing(fall, retreat);
 	const hidden = hiding(fall, retreat);
+	const prevAction =
+		(roam0.tactic?.last as CityAction | undefined) ?? roam0.acted ?? roam0.brain.action ?? 'wander';
 	const action: CityAction = plan
 		? plan.mark && toPlan <= plan.stand + MARK_REACH
 			? 'havoc'
@@ -2060,19 +2072,18 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				? // The officer's: its guns stay on the machine.
 					'hunt'
 				: trial
-					? trial.choice === 'attack' || trial.choice === 'withdraw'
-						? // The step it breaks off (above).
-							brain.action === 'wary'
-							? 'wary'
-							: 'hunt'
-						: 'wander'
-					: (brain.action ?? 'wander');
-	const changed =
-		action !==
-		((roam0.tactic?.last as CityAction | undefined) ??
-			roam0.acted ??
-			roam0.brain.action ??
-			'wander');
+					? // The step it breaks off (above).
+						brain.action === 'wary'
+						? 'wary'
+						: trial.choice === 'attack' || trial.choice === 'withdraw'
+							? 'hunt'
+							: 'wander'
+					: brain.action === 'hunt' && comingRound
+						? // Seen only through glass it cannot shoot through (#2353, #3635), or passing behind a
+							// corner on its way round: keep walking until it has an open line of sight.
+							'wander'
+						: (brain.action ?? 'wander');
+	const changed = action !== prevAction;
 	const decided = brain.decisions !== roam0.brain.decisions;
 	const gap = flat(lead.position, prey.position);
 	// Its second look (#1150, guide/retell): a hunt begun soon after it last
@@ -2186,7 +2197,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// spotted, a learned choice moves its feet. It knows it fights a machine only
 	// from having seen one: out of sight, nothing here reads what the player is.
 	const gen3 = given.lab?.gen3;
-	const fights = !!gen3 && !!trial && !gaveUp && !buildingKept && joined && !corner;
+	const fights = !!gen3 && !!trial && !gaveUp && !buildingKept && joined && !corner && !comingRound;
 	const met = nowSees ? !quarry.afoot : !!roam0.duel;
 	const spottedAt = roamNow.alert?.state === 'spotted' ? roamNow.alert.at : null;
 	const engaged = fights && met && !!spottedAt;
@@ -2679,6 +2690,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(footing ? { footing } : {}),
 		...(duel ? { duel: { ...duel, overridden: override !== null } } : {}),
 		...(retreat ? { retreat, acted: action } : {}),
+		...(roam0.acted !== undefined || action !== (brain.action ?? 'wander')
+			? { acted: action }
+			: {}),
+		...(comingRound ? { veiled: true as const } : {}),
 		...(perch ? { perch } : {}),
 		...(flank ? { flank } : {}),
 		...(peek ? { peek } : {}),
@@ -3128,6 +3143,12 @@ function withoutBuildingSearch(roam: Roam): Roam {
 function withoutSighting(roam: Roam): Roam {
 	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
 	delete out.parked;
+	return out as Roam;
+}
+
+function withoutVeiled(roam: Roam): Roam {
+	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
+	delete out.veiled;
 	return out as Roam;
 }
 

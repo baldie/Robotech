@@ -45,7 +45,7 @@ import { INVID_ROYAL_GREEN, INVID_ROYAL_PINK, type Senses } from '../guide/skill
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { Pulse } from './feel';
 import { beside, shakenBy, type Rumble } from './houseHarm';
-import { RANK, type Order } from './invidOrders';
+import { housePosts, RANK, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import type { Spot } from './openGround';
 import { flyStep } from './royalFly';
@@ -55,7 +55,6 @@ import {
 	ROYAL_SIZE,
 	scoutAt,
 	scoutUp,
-	sidesOf,
 	type Scout,
 	type ScoutMind,
 	type ScoutQuarry,
@@ -813,10 +812,8 @@ export function stepRoyal(
 		point = { ...point, at: known! };
 		if (point.ms >= (point.phase === 'raise' ? t.point.raiseMs : t.point.againMs)) {
 			point = { phase: 'hold', ms: 0, at: known! };
-			const posts =
-				house < 0
-					? null
-					: sidesOf(w.layout.buildings[house]!.lot, 4).map((p) => ({ ...p, building: house }));
+			const want = Math.max(4, others.filter((s) => !s.kind && scoutUp(s)).length);
+			const posts = house < 0 ? null : housePosts(w, house, [], 4, want, fallen);
 			more = {
 				...more,
 				order: {

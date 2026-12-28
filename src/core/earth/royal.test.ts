@@ -9,7 +9,7 @@ import { ROYAL, royalAt, type RoyalMind } from './royal';
 import { attacks, watch, type Watched } from './royal.checks';
 import { takes } from './royalStep';
 import { SWARM } from './royalSwarm';
-import { scoutAt, scoutShapes, stepScout, type Scout } from './scout';
+import { SCOUT, scoutAt, scoutShapes, stepScout, type Scout } from './scout';
 import { apart, at, townOf } from './scout.checks';
 import { SOLDIER, soldierAt, stepSoldier } from './soldier';
 
@@ -309,6 +309,40 @@ describe('who gives the orders (#3432)', () => {
 		// Its own mind steps it as if a Soldier had said nothing.
 		const told = give([over()], chief, order(chief, at(-90, 40)));
 		expect(told[0]!.told).toBeUndefined();
+	});
+
+	it('gives a crowd spaced-apart posts round a house so none double up (#3619)', () => {
+		const house = world.layout.buildings.findIndex((b) => !b.prefab);
+		const b = world.layout.buildings[house]!;
+		const { lot } = b;
+		const roofY = Math.max(...b.parts.map((p) => p.y1));
+		// On the house's roof: in clear view from above, and inside `b.lot` so the Battloid posts its crowd round it.
+		const onHouse = at((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2, roofY);
+		const scouts = Array.from({ length: 8 }, (_, k) =>
+			scoutAt(
+				world,
+				{ x: lot.x0 - 10 - (k % 4) * 5, z: lot.z0 + Math.floor(k / 4) * 5 },
+				EAST,
+				k + 1
+			)
+		);
+		const base = royalAt(world, { x: lot.x0 - 25, z: onHouse.z }, EAST, 7, roofY + 12);
+		const bossOver: Scout = {
+			...base,
+			royal: { ...base.royal!, rest: { point: 0, gun: 60_000, pods: 60_000 } }
+		};
+		const { steps } = watch(
+			bossOver,
+			world,
+			4,
+			() => onHouse,
+			() => ({ others: scouts })
+		);
+		const posted = steps.find((s) => s.order?.posts?.length)?.order?.posts ?? [];
+		expect(posted.length).toBeGreaterThanOrEqual(scouts.length);
+		for (let i = 0; i < posted.length; i++)
+			for (let j = i + 1; j < posted.length; j++)
+				expect(apart(posted[i]!, posted[j]!)).toBeGreaterThanOrEqual(SCOUT.apart.least);
 	});
 });
 

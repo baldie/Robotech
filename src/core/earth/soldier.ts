@@ -49,15 +49,16 @@ import { BLASTER } from '../onfoot/blaster';
 import { isGone, type World } from '../world/world';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
-import { heeds, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
+import { heeds, housePosts, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
-import { onGround, openGround, type OpenGround, type Spot } from './openGround';
+import { onGround, openGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	scoutAt,
 	scoutUp,
-	sidesOf,
 	SOLDIER_SIZE,
+	stepKnocked,
+	unKnocked,
 	type Place,
 	type Scout,
 	type ScoutMind,
@@ -333,14 +334,14 @@ function seesIn(ways: HouseWays, w: ScoutWorld, eye: Vec3, yaw: number, q: Scout
 	return seesFrom(ways, w.sight, eye, to);
 }
 
-/** Where a house is watched from while it is in there: out from each door, then each side that has none. */
-function postsOf(w: ScoutWorld, { house, doors }: HouseWays): readonly Place[] {
-	const at = doors.map(({ gate, out, at: look }): Place => {
-		const by = SOLDIER.post;
-		return { x: gate.x + out.x * by, z: gate.z + out.z * by, look, building: house };
-	});
-	const sides = sidesOf(w.layout.buildings[house]!.lot, SOLDIER.post);
-	return [...at, ...sides.filter((p) => at.every((d) => apart(p, d) > 2 * SOLDIER.post))];
+/** Where a house is watched from while it is in there: out from each door, then each side that has none, spaced apart. */
+function postsOf(
+	w: ScoutWorld,
+	{ house, doors }: HouseWays,
+	want: number,
+	fallen?: (building: number) => boolean
+): readonly Place[] {
+	return housePosts(w, house, doors, SOLDIER.post, want, fallen);
 }
 
 /** The door whose porch `p`, out of the house, is on: by where it is, for the one it makes for may be another. */
@@ -428,7 +429,7 @@ function dead(
 	const gone = house !== undefined && !!fallen?.(house);
 	const dropping = was.drop !== undefined;
 	if (was.fell && !dropping && !gone) return { scout: was };
-	const { drop, ...rest } = was;
+	const { drop, ...rest } = unKnocked(was);
 	const still: Scout = { ...rest, before, speed: 0, soldier: FRESH, fell: true as const };
 	const first = was.fell ? {} : { down: here };
 	if (drop === 0 || (!dropping && !gone)) return { ...bleeding(was, still, w, dtMs), ...first };
@@ -464,6 +465,25 @@ export function stepSoldier(
 	const t = SOLDIER;
 	const dt = dtMs / 1000;
 	const ground = soldierGround(w.layout, w.world, fallen);
+	if (was.knocked) {
+		const inside =
+			!!own.search && own.search.phase !== 'to' && w.indoors?.at(here) === own.search.house;
+		const speed = Math.hypot(was.knocked.vx, was.knocked.vz);
+		const to = { x: here.x + was.knocked.vx * dt, z: here.z + was.knocked.vz * dt };
+		const spot = !inside && speed > 1e-6 ? stepOn(ground, here, to, speed * dt) : here;
+		const y = inside ? here.y : eased(here.y, ground.height(spot.x, spot.z), t.climb * dt);
+		const next = stepKnocked(was.knocked, dtMs);
+		const scout: Scout = {
+			...unKnocked(was),
+			position: { x: spot.x, y, z: spot.z },
+			before,
+			speed: 0,
+			mind: { ...was.mind, ms: was.mind.ms + dtMs, thinkMs: 0, way: [] },
+			soldier: { ...own, point: null, laser: null },
+			...(next ? { knocked: next } : {})
+		};
+		return bleeding(was, scout, w, dtMs);
+	}
 
 	// The house it goes over, and whether it is in it, or at its door.
 	const rooms = w.indoors;
@@ -584,7 +604,8 @@ export function stepSoldier(
 	if (point?.phase === 'raise' && point.ms >= t.point.raiseMs) {
 		const { at } = point;
 		const leave = lures.filter((l) => clearLine(w.sight, eye, over(l, 0.4)));
-		const posts = house === undefined ? undefined : postsOf(w, waysIn(house));
+		const want = Math.max(4, others.filter((s) => !s.kind && scoutUp(s)).length);
+		const posts = house === undefined ? undefined : postsOf(w, waysIn(house), want, fallen);
 		if (house !== undefined) posted = house;
 		order = { by: was.id, rank: RANK.soldier, at, leave, ...(posts ? { posts } : {}) };
 		point = { phase: 'drop', ms: 0, at };

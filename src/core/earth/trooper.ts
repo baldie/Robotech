@@ -44,13 +44,15 @@ import { clamp, type Quat, type Vec3 } from '../math';
 import { outwards, RINGS } from './land';
 import { beside, HOUSE_FALL, type Rumble } from './houseHarm';
 import { discGun, stepDiscGun, type DiscGun } from './invidDiscs';
-import type { Spot } from './openGround';
+import { stepOn, type Spot } from './openGround';
 import { softGround, type SoftGround } from './softGround';
 import {
 	bleeding,
 	scoutAt,
 	scoutUp,
+	stepKnocked,
 	TROOPER_SIZE,
+	unKnocked,
 	type Scout,
 	type ScoutQuarry,
 	type ScoutStep,
@@ -357,7 +359,7 @@ export function stepTrooper(
 		if (was.fell) return { scout: was };
 		// What it had begun to fire is over.
 		const trooper = { ...own, sunkBefore: own.sunk, gun: discGun(), ridge: false };
-		const scout: Scout = { ...was, before, speed: 0, trooper, fell: true };
+		const scout: Scout = { ...unKnocked(was), before, speed: 0, trooper, fell: true };
 		return { ...bleeding(was, scout, w, dtMs), down: was.position };
 	}
 	const now: Scout = {
@@ -372,6 +374,24 @@ export function stepTrooper(
 		restMs: Math.max(0, own.restMs - dtMs),
 		health: was.health.left
 	};
+	if (was.knocked && mine.phase !== 'under' && mine.phase !== 'swell') {
+		const soft = softGround(w.layout, w.world, senses.fallen);
+		const dt = dtMs / 1000;
+		const speed = Math.hypot(was.knocked.vx, was.knocked.vz);
+		const to = { x: was.position.x + was.knocked.vx * dt, z: was.position.z + was.knocked.vz * dt };
+		const stepped = speed > 1e-6 ? stepOn(soft.ground, was.position, to, speed * dt) : was.position;
+		const spot = soft.at(stepped, 0.6) ? stepped : was.position;
+		const position = { x: spot.x, y: soft.ground.height(spot.x, spot.z), z: spot.z };
+		const next = stepKnocked(was.knocked, dtMs);
+		const scout: Scout = {
+			...unKnocked(now),
+			position,
+			speed: 0,
+			trooper: { ...mine, gun: discGun(), ridge: false },
+			...(next ? { knocked: next } : {})
+		};
+		return bleeding(was, scout, w, dtMs);
+	}
 	return mine.phase === 'under' || mine.phase === 'swell'
 		? below(now, mine, w, dtMs, senses)
 		: above(now, mine, quarry, w, dtMs, senses);
