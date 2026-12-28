@@ -4,6 +4,7 @@
  */
 import {
 	SCOUT,
+	buried,
 	scoutBodiesNear,
 	scoutBody,
 	scoutTargets,
@@ -477,7 +478,7 @@ function targetsOf(
 	const occluders = occludersOf(rules);
 	const [cone, share] = [t.cone, t.share].map((deg) => Math.cos((deg * Math.PI) / 180));
 	const seen: (Mark & { readonly near: number })[] = [];
-	for (const s of (run.scouts ?? []).filter(scoutUp)) {
+	for (const s of (run.scouts ?? []).filter(scoutOut)) {
 		const at = scoutBody(s).center;
 		const way = sub(at, craft.position);
 		const far = length(way);
@@ -497,10 +498,13 @@ function targetsOf(
 	return [...apart, ...caught];
 }
 
+/** One that is up, and out where a missile can find it: not under the ground (#3425). */
+const scoutOut = (s: Scout) => scoutUp(s) && !buried(s);
+
 /** What the Cyclone's missiles meet, `id` its own: that never stops them. */
 function missilesMeet(run: Run, rules: RunRules, id: number) {
 	const { cars } = rules.drive!;
-	const scouts = (run.scouts ?? []).filter(scoutUp);
+	const scouts = (run.scouts ?? []).filter(scoutOut);
 	return {
 		occluders: occludersOf(rules),
 		cars: (run.cars ?? [])
@@ -524,7 +528,7 @@ function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: Ru
 		return open * Math.min(1, (reach - off) / (reach - full));
 	};
 	for (const { foe, at } of bursts)
-		for (const s of (run.scouts ?? []).filter(scoutUp)) {
+		for (const s of (run.scouts ?? []).filter(scoutOut)) {
 			const damage = t.missileDamage * (s.id === foe ? 1 : share(at, s));
 			const victim = { kind: 'scout' as const, id: s.id };
 			if (damage > 0) run = applyHit(run, { victim, damage, shooter }, rules).run;

@@ -11,7 +11,7 @@ import { startRun, type StartStage } from '../../../src/core/net/start';
 import * as onFoot from '../../../src/core/onfoot';
 import { stepRun, type RunInput } from '../../../src/core/run';
 import { faultsOf, isStress, type SwarmCase } from './cases';
-import { BASELINE, handsAt, make, replayOf, rulesFor, runCase, type Tick } from './runner';
+import { BASELINE, handsAt, make, replayOf, rulesFor, roleOf, runCase, type Tick } from './runner';
 
 const short = (c: SwarmCase, ticks: number): SwarmCase => ({ ...c, horizon: ticks });
 const five = make({ scenario: 'stand', town: 5, rng: 1, scouts: 5 });
@@ -69,7 +69,7 @@ describe('beside the game itself', () => {
 				...(drive ? { x: drive.x, z: drive.z, ride: 0 } : {})
 			},
 			invid: scouts!.map((s) => ({
-				...{ role: s.kind ?? ('scout' as const), heading: s.heading },
+				...{ role: roleOf(s), heading: s.heading },
 				...{ x: s.position.x, z: s.position.z }
 			})),
 			script: []
