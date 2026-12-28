@@ -21,7 +21,7 @@ npx tsx tools/invid/swarm/runner.ts --check
 | `--death` | A claw kills, as in the game, and ends the run. Without it the player cannot die (`?death=off`) |
 | `--words` | More of the page's own switches, such as `"&saddlegun=off"` |
 | `--file` | Cases of your own, one or a list: `SwarmCase` in `cases.ts` |
-| `--facts` | Write every tick there, a JSON line each (about 100 MB for 50 Scouts): never commit one |
+| `--facts` | Write every tick there, a JSON line each (about 130 MB for 90 s of 50 Scouts): never commit one |
 | `--twice` | Play each again and fail if it goes another way |
 
 One JSON line a case comes out: its id, the revision (`dirty` if files were not
