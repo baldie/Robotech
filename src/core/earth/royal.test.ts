@@ -166,6 +166,35 @@ describe('how it finds you (#3432)', () => {
 		}
 	);
 
+	it.each(['gun', 'pods'] as const)(
+		'keeps its body on where it last saw them as its %s go off, not turned to where it hears them',
+		(what) => {
+			const gone = at(-60, -70);
+			let hidden = false;
+			const { steps } = watch(
+				over(-30, {
+					roused: { ms: 5000, quietMs: 0 },
+					rest: { point: 0, gun: what === 'gun' ? 0 : 60_000, pods: what === 'pods' ? 0 : 60_000 }
+				}),
+				world,
+				5,
+				(_, s) => {
+					hidden ||= s.royal!.act?.kind === what && s.royal!.act.ms > 300;
+					return hidden ? gone : HERE;
+				},
+				() => ({ shots: [hidden ? gone : HERE] })
+			);
+			const at_it = steps.filter(
+				({ scout: s }) => s.royal!.act?.kind === what && !s.alert.sees && s.royal!.act.ms > 400
+			);
+			expect(at_it.length).toBeGreaterThan(20);
+			for (const { scout: s } of at_it) {
+				const off = Math.atan2(-s.position.x, -s.position.z) - s.heading;
+				expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))).toBeLessThan(0.3);
+			}
+		}
+	);
+
 	it('looks about where it lost them, in other places too, then gives up', () => {
 		const start: Scout = { ...over(-30), alert: { ...over().alert, state: 'heard', at: HERE } };
 		const { steps, s } = watch(start, world, 90, () => null);

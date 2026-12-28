@@ -1,6 +1,6 @@
 /**
  * What an Invid Scout can see of the few others nearest it (#3500, the Earth swarm
- * experiment). Not wired into the game: nothing calls it yet but its tests.
+ * experiment). ./swarm asks it for arm B (#3507), from the tools alone: nothing that ships does.
  *
  * By Decision 0021 it is a sense and no more. A Scout gets what its own eyes would
  * show it of the others round it: how far off, which way round, and which way each is
@@ -91,6 +91,47 @@ function movingOf(s: Scout, heading: number, still: number): Neighbor['moving'] 
 	return { ahead: (x * sin + z * cos) / went, right: (x * cos - z * sin) / went };
 }
 
+/** One it sees: who, how far off (m) and which way round. Whose id it is, is for a diagnosis and no Scout's. */
+interface Seen {
+	readonly s: Scout;
+	readonly d: number;
+	readonly bearing: number;
+}
+
+/** Those `neighborView` tells `me` of, the nearest first. */
+function seenBy(
+	me: Scout,
+	all: readonly Scout[],
+	sight: RoamWorld,
+	hides?: (a: Spot, b: Spot) => boolean,
+	t: NeighborTuning = NEIGHBORS
+): Seen[] {
+	if (!scoutUp(me)) return [];
+	const { position: here, heading } = me;
+	const { cone, near } = eyesNow(me);
+	const about: Seen[] = [];
+	for (const s of all) {
+		if (s.id === me.id || s.kind || !scoutUp(s)) continue;
+		const x = s.position.x - here.x;
+		const z = s.position.z - here.z;
+		const d = Math.hypot(x, s.position.y - here.y, z);
+		if (d > t.range) continue;
+		const bearing = bearingOf(x, z, heading);
+		if (d > near && Math.abs(bearing) * 180 > cone) continue;
+		about.push({ s, d, bearing });
+	}
+	about.sort((a, b) => a.d - b.d || a.s.id - b.s.id);
+
+	const eye = { x: here.x, y: here.y + SCOUT.eye, z: here.z };
+	const out: Seen[] = [];
+	for (const o of about) {
+		if (out.length >= t.most) break;
+		if (hides?.(here, o.s.position) || !clearLine(sight, eye, scoutBody(o.s).center)) continue;
+		out.push(o);
+	}
+	return out;
+}
+
 /**
  * What `me` sees of the other Scouts in `all` (Soldiers are not counted), in the
  * place `sight` has the walls of. `hides` is what else hides two spots from each
@@ -107,31 +148,16 @@ export function neighborView(
 	hides?: (a: Spot, b: Spot) => boolean,
 	t: NeighborTuning = NEIGHBORS
 ): NeighborView {
-	if (!scoutUp(me)) return NO_NEIGHBORS;
-	const { position: here, heading } = me;
-	const { cone, near } = eyesNow(me);
-	const about: { readonly s: Scout; readonly d: number; readonly bearing: number }[] = [];
-	for (const s of all) {
-		if (s.id === me.id || s.kind || !scoutUp(s)) continue;
-		const x = s.position.x - here.x;
-		const z = s.position.z - here.z;
-		const d = Math.hypot(x, s.position.y - here.y, z);
-		if (d > t.range) continue;
-		const bearing = bearingOf(x, z, heading);
-		if (d > near && Math.abs(bearing) * 180 > cone) continue;
-		about.push({ s, d, bearing });
-	}
-	about.sort((a, b) => a.d - b.d || a.s.id - b.s.id);
-
-	const eye = { x: here.x, y: here.y + SCOUT.eye, z: here.z };
 	const neighbors: Neighbor[] = [];
 	let crowd = 0;
-	for (const { s, d, bearing } of about) {
-		if (neighbors.length >= t.most) break;
-		if (hides?.(here, s.position) || !clearLine(sight, eye, scoutBody(s).center)) continue;
+	for (const { s, d, bearing } of seenBy(me, all, sight, hides, t)) {
 		const separation = d / t.range;
-		neighbors.push({ separation, bearing, moving: movingOf(s, heading, t.still) });
+		neighbors.push({ separation, bearing, moving: movingOf(s, me.heading, t.still) });
 		crowd += 1 - separation;
 	}
 	return neighbors.length ? { neighbors, density: crowd / t.most } : NO_NEIGHBORS;
 }
+
+/** Who those are, for a diagnosis (#3507): never for a Scout, which is not told whom it sees. */
+export const neighborIds = (...asked: Parameters<typeof neighborView>): number[] =>
+	seenBy(...asked).map(({ s }) => s.id);

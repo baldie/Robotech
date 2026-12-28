@@ -19,8 +19,12 @@ npx tsx tools/invid/swarm/runner.ts --check
 | `--scouts`, `--soldiers` | How many of each. Tried at 1, 3, 5, 10, 16, 20 and 50 Scouts |
 | `--seconds` | The horizon, 90 unless said. Every run ends there at the latest |
 | `--death` | A claw kills, as in the game, and ends the run. Without it the player cannot die (`?death=off`) |
+| `--mind` | `shipped` (unless said), `A` or `B`: see "Arms" |
+| `--weights` | A table of weights for `A` or `B`, as `optimize.cli.ts export` writes it. The hand-made reference unless said |
+| `--orders muted` | A Soldier's words reach nobody, whatever the mind |
+| `--minds` | Write what each Scout went by every tick there, a JSON line each |
 | `--words` | More of the page's own switches, such as `"&saddlegun=off"` |
-| `--file` | Cases of your own, one or a list: `SwarmCase` in `cases.ts` |
+| `--file` | Cases of your own, one or a list: `SwarmCase` in `cases.ts`. Each names its own mind, table and orders: `--mind`, `--weights` and `--orders` are not read |
 | `--facts` | Write every tick there, a JSON line each (about 130 MB for 90 s of 50 Scouts): never commit one |
 | `--twice` | Play each again and fail if it goes another way |
 
@@ -47,10 +51,44 @@ scenarios (`scenarios.md`, #3504) make the scorecard's events (#3499) from these
 `believes`. `off` is measured after bodies have been kept apart, so at a
 `contact` it can be up to 0.09 m past the claw's reach.
 
+## Arms
+
+`src/core/earth/swarm.ts` (#3507) puts another mind in the ordinary Scouts. Nothing
+in the game, its menus, its links or its server can: only the tools.
+
+```
+npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 5 --mind A
+npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 5 --mind B --minds test-results/minds.jsonl
+npx tsx tools/invid/swarm/runner.ts --scenario stand --town 5 --rng 1 --scouts 5 --soldiers 1 --mind B --orders muted
+npx tsx tools/invid/swarm/scenarios.ts --kinds decoy,lost --sizes 5 --arm B
+```
+
+- `A` settles three things by the table of weights: a quarry in sight or a cracked
+  cell, which hiding place next, which place on its rounds next. The rest is the
+  shipped Scout, and with the last two it chooses as shipped.
+- `B` is `A` that also sees the four nearest others in its own view (30 m). One Scout
+  alone plays the same in both.
+- `--orders` is apart from the mind. The protocol's arms A and B have it muted, which
+  `--arm` does by itself and `--mind` does not.
+- A bad table stops the runner. In the core it is the shipped Scout, with the reason.
+
+What every arm shares, and no arm may be given credit for: Scouts look in different
+hiding places and leave each other's plants alone without seeing one another (a plant
+left to another also scores lower for a while after), one
+searching eye goes to a house, and bodies are kept apart. An arm is only asked what
+it would rather at the moments a shipped Scout chooses, so A and B part seldom, and
+in a short run perhaps never.
+
+A line of `--minds` has the tick, the id, the first thing its senses had
+(`stimulus`), the ids of those it saw (none but in B), what it is about (`intent`),
+what it `weighed` (the three best, each term's part in the score), whose `order` it is
+under, what had its body whatever it would rather (`override`), and how far it really
+went (`moved`, m).
+
 ## The control
 
 `golden.json` has the summaries of what ships (`mind: 'shipped'`), at the revision it
 names: both scenarios, 1 and 5 Scouts. Any retune of a Scout moves them, so CI
 does not hold anybody to the digests. `--check` plays them again and says which
 moved; `--golden` writes them anew, from a clean commit. To run the control as it
-was, check out that revision. A trained mind joins as another `mind`; `shipped` stays.
+was, check out that revision. `shipped` stays, whatever minds join it.
