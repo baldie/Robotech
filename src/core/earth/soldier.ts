@@ -331,6 +331,16 @@ function postsOf(w: ScoutWorld, { house, doors }: HouseWays): readonly Place[] {
 	return [...at, ...sides.filter((p) => at.every((d) => apart(p, d) > 2 * SOLDIER.post))];
 }
 
+/** The door whose porch `p`, out of the house, is on: by where it is, for the one it makes for may be another. */
+function porchAt({ doors }: HouseWays, p: Spot): number {
+	const off = ({ gate, at }: HouseWays['doors'][number]) => {
+		const [x, z] = [at.x - gate.x, at.z - gate.z];
+		const k = clamp(((p.x - gate.x) * x + (p.z - gate.z) * z) / (x * x + z * z), 0, 1);
+		return apart(p, { x: gate.x + x * k, z: gate.z + z * k });
+	};
+	return doors.reduce((best, d, k) => (off(d) < off(doors[best]!) ? k : best), 0);
+}
+
 /**
  * The way from `here` to `to`, both in the house. From out on the porch of door
  * `porch` that is over its threshold first: a house's ways end at its walls.
@@ -653,8 +663,7 @@ export function stepSoldier(
 		if (thrown !== search.wrecked)
 			search = { ...search, wrecked: thrown, ...(search.bound === 'door' ? {} : { bound: null }) };
 		const height = (p: Spot) => ground.height(p.x, p.z);
-		/** The door whose porch it is on; null in the house. */
-		const porch = inHouse ? null : search.door;
+		const porch = inHouse ? null : porchAt(ways, here);
 		const stands = busy || (sees && !squeezes && (close || off < 1.6));
 		if (sees && !stands && search.phase === 'in' && search.bound === 'look')
 			search = { ...search, fresh: true, bound: null };
