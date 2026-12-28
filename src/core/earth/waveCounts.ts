@@ -14,3 +14,10 @@ const MOST = 16;
 /** Wave `index`'s Invid, 0 the first. */
 export const invidCount = (index: number): number =>
 	FIRST[index] ?? Math.min(MOST, FIRST.at(-1)! + 2 * (Math.floor(index / 2) - 1));
+
+/**
+ * How many of wave `index`'s Invid are Soldiers (#3424), each in a Scout's place: none
+ * before the fourth wave, then one to a crowd, and never more than two. A guess.
+ */
+export const soldierCount = (index: number): number =>
+	index < FIRST.length - 1 ? 0 : invidCount(index) < 14 ? 1 : 2;

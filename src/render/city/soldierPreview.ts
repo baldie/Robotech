@@ -7,6 +7,8 @@ const POSES: readonly (readonly [string, SoldierAct, number, number?])[] = [
 	['Stands guard, eye to its left', 'stand', 0.16],
 	['Eye to its right', 'stand', 0.38],
 	['Notices something', 'notice', 0.6],
+	['Arm up: the call', 'point', 0.3],
+	['Points: they go', 'point', 0.6],
 	['Walks', 'walk', 0.45],
 	['Walks, passing', 'walk', 0.5],
 	['Runs', 'run', 0.44],

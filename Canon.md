@@ -813,7 +813,18 @@ running back from it, a pale chest plate with a black slot, one round stud on it
 left breast, pale upper arms, lilac-grey hands. Legs like wide trousers. One
 drawing gives it a shield. On screen it is **Invid Soldier**, never "Enforcer".
 In the game: `invid-soldier` (#3255), 2.28 m high as it stands and 1.26 m wide;
-no shield; model only, no fight yet.
+no shield. It fights in Earth's waves behind Options > Experimental > Bigger Invid
+(#3424).
+
+- **David's** (chat, 2026-12-27): "In the show, the soldiers were the smart ones. But
+  they only walked. Never ran. They should direct the other invid". The page above
+  says nothing of how it moves or whether it leads.
+- **Different from the show's pages:** robotech.com has the Enforcer commanding in
+  the field. In this game that job is the Soldier's, by David's word. It gives no
+  orders to a Royal Command Battloid, and takes them from one (David, the same day).
+- **Invented:** the arm that points and the call with it, and that it feels no
+  protoculture: robotech.com gives those sensors to "all Invid mecha", but a Soldier is
+  worn, not driven.
 
 ### How armed Invid fire
 

@@ -205,6 +205,22 @@ export const INVID_SCOUT: Senses = {
 	heardMs: 40000
 };
 
+/**
+ * The Invid Soldier's (#3424, core/earth/soldier): eyes that reach the length of a
+ * street and ears for what is loud, and no sense at all for protoculture. Slower to
+ * be sure than a Scout, and it does not keep at a place it saw nothing more at.
+ * Taste call (pacing): guesses, not yet seen by David.
+ */
+export const INVID_SOLDIER: Senses = {
+	spotMs: 500,
+	sight: { foot: 95, machine: 140 },
+	cone: 60,
+	near: 4,
+	ear: 1,
+	lostMs: 1500,
+	heardMs: 15000
+};
+
 /** Each unit type's skill: the profile its wave role runs. */
 export type Skills = Readonly<Record<Role, Skill>>;
 
