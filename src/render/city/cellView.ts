@@ -19,8 +19,9 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { KitCarrier } from '../../core/depot/carry';
+import { CELLS } from '../../core/earth/cells';
 import { callsFor, type ThrownCell } from '../../core/earth/decoy';
-import type { Vec3 } from '../../core/math';
+import { add, rotateVector, type Quat, type Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow, noShadow } from '../shadowPolicy';
 import {
@@ -49,6 +50,8 @@ export interface CellShown extends Vec3 {
 	readonly yaw: number;
 	/** End over end, in the air (radians). */
 	readonly tip?: number;
+	/** How it is turned altogether, in place of those: on a belt (#3436). */
+	readonly turn?: Quat;
 	/** Cracked (#2900): how brightly it calls, 1 to 0, spent. Absent: sealed. */
 	readonly lit?: number;
 	/** A pod off a Flower of Life (#3227), not a canister. */
@@ -64,6 +67,19 @@ export interface CellView {
 	thrown(cell: ThrownCell, clock: number, alpha: number): CellShown;
 	frame(cells: readonly CellShown[], eye: Vec3): void;
 	dispose(): void;
+}
+
+/** Where the canisters clip on to a belt (#3436), from the hips: metres to the right, up, and ahead. A guess. */
+const BELT_AT = [
+	{ x: 0.19, y: -0.08, z: -0.1 },
+	{ x: -0.19, y: -0.08, z: -0.1 },
+	{ x: 0, y: -0.06, z: -0.19 }
+] as const;
+
+/** So many ticks on a belt, as canisters on it (#3436): one part full is one. `turn` is the wearer's. */
+export function beltCells(ticks: number, hips: Vec3, turn: Quat): CellShown[] {
+	const n = Math.min(BELT_AT.length, Math.ceil(ticks / CELLS.cell - 1e-6));
+	return BELT_AT.slice(0, n).map((at) => ({ ...add(hips, rotateVector(turn, at)), yaw: 0, turn }));
 }
 
 type Drawn = { readonly mesh: Mesh; readonly buffer: Float32Array };
@@ -183,7 +199,8 @@ export function createCellView(
 	const stood = (c: CellShown) => {
 		at.set(c.x, c.y, c.z);
 		size.setAll(1);
-		Quaternion.RotationYawPitchRollToRef(c.yaw, c.tip ?? 0, 0, turn);
+		if (c.turn) turn.copyFromFloats(c.turn.x, c.turn.y, c.turn.z, c.turn.w);
+		else Quaternion.RotationYawPitchRollToRef(c.yaw, c.tip ?? 0, 0, turn);
 	};
 	return {
 		ready,

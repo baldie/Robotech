@@ -7,9 +7,11 @@ import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { hands, use } from '../players/stepWorld.checks';
+import { buildCityRules } from '../net/cityRules';
+import { code, hands, use } from '../players/stepWorld.checks';
 import {
 	activeHold,
+	applyHit,
 	driveOffer,
 	heldBy,
 	stepRun,
@@ -33,7 +35,7 @@ import {
 	world
 } from './pickups.checks';
 import { scoutAt } from './scout';
-import { apart, at } from './scout.checks';
+import { apart, at, dataOf } from './scout.checks';
 import { invidCount } from './waveCounts';
 
 const STAND = hands();
@@ -247,6 +249,13 @@ describe('filling the tank (#3436)', () => {
 		expect(play(run, 1000, held(Infinity)).some((s) => s.cells?.refused)).toBe(false);
 	});
 
+	it('put off a dry one, the first tap after it has some gets back on', () => {
+		const off = after({ ...riding(1e-4), scouts: [] }, 500);
+		expect(off.drive ?? null).toBeNull();
+		const some = { ...withCells(off, { belt: 3, whole: 3 }), tank: { ...off.tank!, level: 1 } };
+		expect(tapped(some).run.drive?.cls).toBe('cyclone');
+	});
+
 	it('the press that got off, still down, does not begin to pour', () => {
 		const end = after(riding(3, 6), 1500, held(Infinity));
 		expect(end.drive ?? null).toBeNull();
@@ -327,6 +336,37 @@ describe('what an Invid leaves (#3436)', () => {
 		expect(left.reduce((n, d) => n + d.ticks, 0)).toBeCloseTo(2 / 3);
 		for (const d of left)
 			expect(Math.min(apart(d.at, at(-60, 0)), apart(d.at, at(-30, 0)))).toBeLessThan(2);
+	});
+
+	it('the same whatever it was: a mine, a shot, or in the pile of a house', () => {
+		const far = standing(-420, -300);
+		const scout = scoutAt(world, STREET, 0);
+		const worth = (steps: readonly RunStep[]) => {
+			expect(steps.flatMap((s) => s.scouts?.down ?? []).length, 'down').toBe(1);
+			const drops = steps.at(-1)!.run.cells!.droplets ?? [];
+			return [drops.length, +drops.reduce((n, d) => n + d.ticks, 0).toFixed(6)];
+		};
+		const mine = { id: 0, at: at(STREET.x, STREET.z), yaw: 0, setAt: far.clock - 60_000 };
+		const mined = { ...far, scouts: [scout], mines: { ...far.mines!, set: [mine] } };
+		const hit = { victim: { kind: 'scout' as const, id: scout.id }, damage: 1000 };
+		const shot = applyHit({ ...far, scouts: [scout] }, hit, rules).run;
+		// One dead in the pile of a house that has come down.
+		const { lot } = sim.layout.buildings[0]!;
+		const falls = buildCityRules(dataOf(5, '&shotruin=0:falling'), code, { sim });
+		let run = standing(-420, -300, 0, 3.5, falls);
+		for (let t = 0; t < 60 * 12; t++) run = stepRun(run, STAND, falls).run;
+		expect(falls.ruins!.fallen(0)).toBe(true);
+		run = killed(run, [at((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2)]);
+		const fell: RunStep[] = [];
+		for (let t = 0; t < 30; t++) fell.push(stepRun(fell.at(-1)?.run ?? run, STAND, falls));
+		for (const [how, steps] of [
+			['mine', play(mined, 3000)],
+			['shot', play(shot, 500)],
+			['house', fell]
+		] as const)
+			expect(worth(steps), how).toEqual([3, 0.333333]);
+		for (const { at: d } of fell.at(-1)!.run.cells!.droplets!)
+			expect(d.x > lot.x0 && d.x < lot.x1 && d.z > lot.z0 && d.z < lot.z1).toBe(false);
 	});
 
 	it('the biggest wave’s come to less than two canisters', () => {

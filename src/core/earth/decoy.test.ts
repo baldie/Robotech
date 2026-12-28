@@ -1,4 +1,4 @@
-// The decoy (#2900), played through `stepRun`: a cell in the pilot's own hands,
+// The decoy (#2900), played through `stepRun`: a canister off the pilot's belt,
 // the Use held to throw it, and the Invid that feel it.
 import { describe, expect, it } from 'vitest';
 import { carDistance } from '../drive/drive';
@@ -47,7 +47,7 @@ const held = (run: Run) => after(after(run, STEP_MS, use), HOLDS.press, HOLD);
 /** ...or let go early. */
 const tapped = (run: Run) => after(after(after(run, STEP_MS, use), 100), STEP_MS, TAP);
 
-/** The town with nobody in it but the pilot, at (x, z), a cell in hand. */
+/** The town with nobody in it but the pilot, at (x, z), a canister on them. */
 const holding = (x: number, z: number, yaw = 0, pitch = 0): Run => {
 	const run = placePilot(
 		startRun(rules, { from: 'deck', speed: 0, stages: [] }),
@@ -59,14 +59,20 @@ const holding = (x: number, z: number, yaw = 0, pitch = 0): Run => {
 		...run,
 		scouts: [],
 		foot: { ...run.foot!, pitch },
-		cells: { ...run.cells!, held: true }
+		cells: { ...run.cells!, belt: 3, whole: 3 }
 	};
 };
 const thrownIn = (run: Run) => run.cells!.thrown ?? [];
+const beltOf = (run: Run) => run.cells!.belt;
 const bike = rules.drive!.cars.find((c) => c.cls === 'cyclone')!;
 const EAST = Math.PI / 2;
 /** Down the main street, clear of everything. */
 const STREET = { x: -60, z: 0 };
+/** The pilot on the street with a pod put down at their feet, and a canister on them. */
+const podDown = (): Run => {
+	const run = holding(STREET.x, STREET.z, EAST);
+	return after({ ...run, cells: { ...run.cells!, pod: 8 } }, STEP_MS, DROP);
+};
 /** `run` once what was thrown lies still. */
 const landed = (run: Run) => after(run, 5000);
 
@@ -75,14 +81,14 @@ describe('throwing a cell (#2900)', () => {
 		const run = holding(STREET.x, STREET.z, EAST);
 		expect(useOffer(run, rules)).toBe('throw');
 		const tap = tapped(run);
-		expect([heldBy(tap, rules), thrownIn(tap)]).toEqual([{ kind: 'cell' }, []]);
+		expect([beltOf(tap), thrownIn(tap)]).toEqual([3, []]);
 		const pressed = after(run, STEP_MS, use);
 		expect(activeHold(pressed, rules)?.action).toBe('throw');
 		expect(activeHold(tap, rules)).toBeNull();
 		const steps = play(pressed, HOLDS.press, HOLD);
 		expect(steps.filter((s) => s.cells?.thrown)).toHaveLength(1);
 		const done = steps.at(-1)!.run;
-		expect(heldBy(done, rules)).toBeNull();
+		expect(beltOf(done)).toBe(0);
 		expect(thrownIn(done)).toHaveLength(1);
 		// The hold goes on: there is nothing more to throw.
 		expect(thrownIn(after(done, 1000, HOLD))).toHaveLength(1);
@@ -90,16 +96,16 @@ describe('throwing a cell (#2900)', () => {
 		expect(done.hand!.dropped).toHaveLength(run.hand!.dropped.length);
 	});
 
-	it('never throws beside the Cyclone: there the press fills the tank, and one a step short does nothing', () => {
+	it('never throws beside the Cyclone: there the hold fills the tank, and one a step short does nothing', () => {
 		const beside = holding(bike.x, bike.z - 0.9);
-		const filled = held(beside);
+		const filled = after(held(beside), 100, HOLD);
 		expect(filled.tank!.level).toBeGreaterThan(beside.tank!.level);
 		expect(thrownIn(after(filled, 1000, HOLD))).toEqual([]);
 		for (const yaw of [0, EAST, Math.PI]) {
 			const spot = { x: bike.x, z: bike.z - 3 };
 			expect(carDistance(bike, spot.x, spot.z)).toBeGreaterThan(rules.drive!.tuning.reach);
 			const short = held(holding(spot.x, spot.z, yaw));
-			expect([heldBy(short, rules), thrownIn(short)]).toEqual([{ kind: 'cell' }, []]);
+			expect([beltOf(short), thrownIn(short)]).toEqual([3, []]);
 		}
 		// Nor with some other car nearer than it.
 		const sedan = rules.drive!.cars.find((c) => c.cls !== 'cyclone')!;
@@ -109,7 +115,7 @@ describe('throwing a cell (#2900)', () => {
 		const crowded = { ...rules, drive: { ...rules.drive!, cars } };
 		let near = holding(bike.x, bike.z - 2.4, Math.PI);
 		for (let t = 0; t < 40; t++) near = stepRun(near, t ? HOLD : use, crowded).run;
-		expect([heldBy(near, rules), thrownIn(near)]).toEqual([{ kind: 'cell' }, []]);
+		expect([beltOf(near), thrownIn(near)]).toEqual([3, []]);
 		// With no room in the tank, the press gets on, as ever.
 		const full = { ...beside, tank: { ...beside.tank!, level: beside.tank!.max } };
 		const riding = held(full);
@@ -119,30 +125,28 @@ describe('throwing a cell (#2900)', () => {
 	});
 
 	it('leaves the tap to what lies at the pilot’s feet, and the hold to the throw', () => {
-		// Two of them: one put down, another in hand.
-		const down = after(holding(STREET.x, STREET.z, EAST), STEP_MS, DROP);
-		const run = { ...down, cells: { ...down.cells!, held: true } };
+		// A pod put down, and a canister on them.
+		const run = podDown();
 		expect(useOffer(run, rules)).toBe('pickThrow');
 		const lying = run.hand!.dropped.at(-1)!;
 		const swapped = tapped(run);
-		expect(heldBy(swapped, rules)).toEqual({ kind: 'cell' });
-		expect(swapped.hand!.dropped.at(-1)!.id).not.toBe(lying.id);
+		expect(heldBy(swapped, rules)).toEqual({ kind: 'cell', pod: 8 });
+		expect(thrownIn(swapped)).toEqual([]);
 		// A chip's whole tap comes at once: pressed and let go in the one step.
 		const chip = after(run, STEP_MS, hands({ exit: () => true, exitTap: () => true }));
-		expect(heldBy(chip, rules)).toEqual({ kind: 'cell' });
-		expect(chip.hand!.dropped.at(-1)!.id).not.toBe(lying.id);
+		expect(heldBy(chip, rules)).toEqual({ kind: 'cell', pod: 8 });
 		const thrown = held(run);
 		expect(thrownIn(thrown)).toHaveLength(1);
 		expect(thrown.hand!.dropped.at(-1)!.id).toBe(lying.id);
 	});
 
-	it('is a press of its own: not the one that picked the cell up, still down', () => {
-		const down = after(holding(STREET.x, STREET.z, EAST), STEP_MS, DROP);
-		const got = held(down);
-		expect(heldBy(got, rules)).toEqual({ kind: 'cell' });
+	it('is a press of its own: not the one that picked a pod up, still down', () => {
+		const down = podDown();
+		const got = held({ ...down, cells: { ...down.cells!, belt: 0, whole: 0 } });
+		expect(heldBy(got, rules)).toEqual({ kind: 'cell', pod: 8 });
 		const on = after(got, 1000, HOLD);
-		expect([heldBy(on, rules), thrownIn(on)]).toEqual([{ kind: 'cell' }, []]);
-		// Nor does letting go of it put the cell down again.
+		expect([heldBy(on, rules), thrownIn(on)]).toEqual([{ kind: 'cell', pod: 8 }, []]);
+		// Nor does letting go of it put the pod down again.
 		const go = after(on, STEP_MS, TAP);
 		expect(go.hand!.dropped).toEqual(on.hand!.dropped);
 		expect(thrownIn(held(go))).toHaveLength(1);
@@ -195,7 +199,8 @@ const baited = (x: number, z: number, spot: Vec3, scouts: readonly Scout[]): Run
 		scouts,
 		cells: {
 			...run.cells!,
-			held: false,
+			belt: 0,
+			whole: 0,
 			thrown: [{ id: 0, at: spot, before: spot, yaw: 0, thrownAt: run.clock, crackedAt: run.clock }]
 		}
 	};
@@ -281,7 +286,7 @@ describe('a cracked cell (#2900)', () => {
 		const scout = scoutAt(world, { x: 60, z: 0 }, EAST);
 		const run = { ...holding(STREET.x, STREET.z, EAST), scouts: [scout] };
 		const state = (r: Run) => after(r, 3000).scouts![0]!.alert.state;
-		const down = after(run, STEP_MS, DROP);
+		const down = after({ ...run, cells: { ...run.cells!, pod: 8 } }, STEP_MS, DROP);
 		expect([heldBy(down, rules), thrownIn(down)]).toEqual([null, []]);
 		expect([state(down), state(held(run))]).toEqual(['unaware', 'heard']);
 	});

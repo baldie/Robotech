@@ -258,6 +258,8 @@ export interface FootStage {
 	readonly shown: number;
 	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
 	readonly grip: Vec3 | null;
+	/** The pilot's hips in the scene as drawn this frame (#3436), or null as `grip` is. */
+	readonly hips: Vec3 | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
 	readonly riding: number | null;
 	/**
@@ -537,6 +539,9 @@ export function createFootStage(
 		},
 		get grip() {
 			return pilotView?.grip() ?? null;
+		},
+		get hips() {
+			return pilotView?.hips() ?? null;
 		},
 		frame(pilot, dtMs) {
 			if (!pilot) {

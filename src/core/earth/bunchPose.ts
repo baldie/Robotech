@@ -1,9 +1,12 @@
 /**
  * `?shotbunch=<n>` (#3417, capture and test only; `sim`): on the Cyclone, stopped on the
- * Earth town's main street with a full tank, `n` Scouts bunched ahead and coming.
+ * Earth town's main street with a full tank and three canisters on the belt (#3436),
+ * `n` Scouts bunched ahead and coming, and a canister lying in their way.
  * Transform, then the missiles, is a salvo into them.
  */
 import type { Run, RunRules } from '../run';
+import { drop } from '../hand/hand';
+import { BELT } from './pickups';
 import { scoutAt } from './scout';
 
 export interface BunchStage {
@@ -16,6 +19,9 @@ export const BUNCH_MOST = 16;
 /** Where the Cyclone is, looking down the street; how far off the first of them, how far between them, and how many abreast. */
 const AT = { x: -40, z: 0, yaw: Math.PI / 2 } as const;
 const BUNCH = { off: 78, apart: 4, abreast: 3 } as const;
+
+/** The canister, so far down the street and across it. */
+const LYING = { off: 73, across: 2 } as const;
 
 /** Whether `n` is a bunch that can be staged. */
 export const isBunch = (n: unknown): n is number =>
@@ -48,5 +54,15 @@ export function bunchPose(run: Run, rules: RunRules, { count }: BunchStage): Run
 		return scoutAt(world, spot, yaw + Math.PI, k + 1);
 	});
 	const tank = run.tank && { ...run.tank, level: run.tank.max };
-	return { ...run, foot, footBefore: foot, drive, scouts, ...(tank ? { tank } : {}) };
+	const at = { x: x + LYING.off, y: 0, z: z + LYING.across };
+	return {
+		...run,
+		foot,
+		footBefore: foot,
+		drive,
+		scouts,
+		...(tank ? { tank } : {}),
+		...(run.cells ? { cells: { ...run.cells, belt: BELT, whole: BELT } } : {}),
+		...(run.hand ? { hand: drop(run.hand, { kind: 'cell' }, at, 0.4, run.clock) } : {})
+	};
 }

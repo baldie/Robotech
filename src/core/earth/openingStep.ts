@@ -16,7 +16,6 @@ import { drop } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import { heldInCut, pressesOf, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { approach, type Vec3 } from '../math';
-import { emptied } from './cells';
 import { landTop } from './land';
 import {
 	OPENING,
@@ -323,7 +322,6 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 			...(rest.cars ?? []).filter((c) => c.id !== bike.id),
 			kit.code.standing({ ...bike, x: at.x, y: at.y, z: at.z, heading: at.heading })
 		],
-		...(rest.cells ? { cells: emptied(rest.cells) } : {}),
 		// No less in it than a run in town starts with.
 		...(rest.tank ? { tank: { ...rest.tank, level: Math.max(rest.tank.level, start) } } : {}),
 		...(rules.mesa && !rode ? { mesa: rules.mesa.code.mesaShut() } : {}),

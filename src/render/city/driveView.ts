@@ -80,7 +80,7 @@ import type { CityLook } from './looks';
 import { createDrivenCaster } from './drivenCaster';
 import { loadCyclone } from './cycloneModel';
 import { createArmourLook, type Walker } from './cycloneArmour';
-import { createCycloneView, PARKED_LEAN } from './cycloneView';
+import { createCycloneView, PARKED_LEAN, type CycloneView } from './cycloneView';
 
 export interface DriveView {
 	/** The tailpipe's smoke, the damaged cars' and the headlights' light, for the city's list: each hidden while there is none. */
@@ -120,6 +120,8 @@ export interface DriveView {
 	filled(): void;
 	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
 	muzzle(): Vec3 | null;
+	/** The hips of whoever rides Cyclone `id`, as last drawn (#3436); null with nobody drawn on it. */
+	hips(id: number): ReturnType<CycloneView['hips']>;
 	/** Whether car `id` is drawn with a rider of its own (#2910, a Cyclone's), so the pilot is not drawn in it. */
 	rides(id: number): boolean;
 	/** Settles once the Cyclones' model is in, or has failed to be (#2910); null without any. */
@@ -402,6 +404,7 @@ export function createDriveView(
 			}
 			return null;
 		},
+		hips: (id) => bikes.find((b) => b.cyclone.id === id)?.view.hips() ?? null,
 		filled() {
 			const by = playerFocus(scene);
 			if (!by) return;

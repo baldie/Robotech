@@ -23,6 +23,7 @@ import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
 import { playBarrierCrackle } from './barrierAudio';
 import { playBlaster } from './blasterAudio';
+import { createGather } from './gatherAudio';
 import { playSting } from './sting';
 
 /** The shield's hit sound (#190), driven by the same launch press and mute as the engine. */
@@ -41,6 +42,8 @@ export interface ShieldAudio extends Sfx {
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
+	/** Protoculture flown to the pilot (#3436), a canister or a droplet: many at once are one rising sound (ui/gatherAudio). */
+	gather(can: boolean): void;
 	/** The protoculture radar's blip (#415): David's radar_blip, once. */
 	blip(): void;
 	/** The gun pod ran fully out (#799): David's gun_barrel_overheat, once. */
@@ -151,6 +154,7 @@ const silent: ShieldAudio = {
 	hit() {},
 	warn() {},
 	chime() {},
+	gather() {},
 	blip() {},
 	overheat() {},
 	dry() {},
@@ -353,6 +357,7 @@ export function createShieldAudio(
 		}
 	});
 
+	let gathering: ReturnType<typeof createGather> | null = null;
 	/** Soft sine notes, one after another (the pickup chime): synthesised, no file. */
 	function notes(spec: {
 		readonly notes: readonly number[];
@@ -437,6 +442,11 @@ export function createShieldAudio(
 		chime() {
 			// Synthesised, so no audio file: two soft sine notes, a fifth apart.
 			notes(CHIME);
+		},
+		gather(can) {
+			if (!ctx || !master || muted || quiet()) return;
+			gathering ??= createGather(ctx, master);
+			gathering(ctx.currentTime, can);
 		},
 		overheat() {
 			once(overheatBuffer, overheatGain('gun_barrel_overheat'));

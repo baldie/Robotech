@@ -142,6 +142,8 @@ export interface PilotView {
 	 * carried kit hangs. Null with the pilot hidden or not yet loaded.
 	 */
 	grip(): Vec3 | null;
+	/** The hips' joint in the scene (m) as last shown (#3436): the belt is there. Null as `grip` is. */
+	hips(): Vec3 | null;
 	/** The hand blaster's muzzle in the scene (m) as last shown (#3245). Null with none drawn. */
 	muzzle(): Vec3 | null;
 	/**
@@ -427,6 +429,7 @@ export function createPilotView(
 	let disposed = false;
 	let wanted: PilotPose | null = null;
 	let fist: Vec3 | null = null;
+	let waist: Vec3 | null = null;
 	let muzzle: Vec3 | null = null;
 	/** How much of the model draws (#1090): materials made later take it too. */
 	let faded = 1;
@@ -651,6 +654,7 @@ export function createPilotView(
 	function apply(pose: PilotPose | null) {
 		root.setEnabled(!!pose && meshes.length > 0);
 		fist = null;
+		waist = null;
 		muzzle = null;
 		if (pose && meshes.length) holdBlaster(pose.blaster);
 		shade(pose);
@@ -693,6 +697,7 @@ export function createPilotView(
 			hips.position.set(rest.x + body.lift.x, rest.y + body.lift.y, rest.z + body.lift.z);
 		}
 		fist = findGrip();
+		waist = inScene(joints.hips, Vector3.Zero());
 		const side = pose.blaster;
 		if (side && blasters[side]) {
 			const out = side === 'R' ? -1 : 1;
@@ -709,6 +714,7 @@ export function createPilotView(
 			apply(pose);
 		},
 		grip: () => fist,
+		hips: () => waist,
 		muzzle: () => muzzle,
 		fade(k) {
 			if (k === faded) return;

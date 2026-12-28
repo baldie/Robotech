@@ -9,8 +9,6 @@ export default {
 		query: `${EARTH}&scout=off&shotpilot=-75.4:0:-18:0`,
 		frameMs: 100,
 		steps: [
-			{ frame: 3, down: ['KeyF'] },
-			{ frame: 4, up: ['KeyF'] },
 			{ frame: 5, down: ['KeyW'] },
 			{ frame: 15, up: ['KeyW'] },
 			{ frame: 18, down: ['KeyF'] },

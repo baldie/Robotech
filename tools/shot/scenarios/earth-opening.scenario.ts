@@ -16,19 +16,17 @@ const SKIP = [
 	{ frame: 10, up: ['KeyF'] }
 ];
 
-/** The cell taken from the far side of it, carried straight to the Cyclone and poured in. */
+/** The cell comes to them from the far side of it (#3436), is brought straight to the Cyclone, and a hold pours it in. */
 const FETCH = [
 	...SKIP,
-	{ frame: 12, down: ['KeyF'] },
-	{ frame: 13, up: ['KeyF'] },
 	{ frame: 14, down: ['KeyW'] },
 	{ frame: 60, up: ['KeyW'] },
 	{ frame: 64, down: ['KeyF'] },
-	{ frame: 65, up: ['KeyF'] }
+	{ frame: 75, up: ['KeyF'] }
 ];
-/** ...and started: the ride (#2914) begins 48 frames on. */
-const START = [...FETCH, { frame: 68, down: ['KeyF'] }, { frame: 69, up: ['KeyF'] }];
-const RIDES = 117;
+/** ...and started: the ride (#2914) begins 49 frames on. */
+const START = [...FETCH, { frame: 78, down: ['KeyF'] }, { frame: 79, up: ['KeyF'] }];
+const RIDES = 128;
 const fetched = { query: `${EARTH}&at=opening&shotpilot=-722.73:0:-644.02:189.9` };
 
 export default {
@@ -53,18 +51,18 @@ export default {
 	}),
 	'earth-opening-fill': opening(
 		'The cell carried back and poured in (#2913), one press from starting',
-		68,
+		77,
 		{
 			...fetched,
 			steps: FETCH,
 			hud: true
 		}
 	),
-	'earth-opening-engine': opening('The engine catches (#2913), close', 84, {
+	'earth-opening-engine': opening('The engine catches (#2913), close', 95, {
 		...fetched,
 		steps: START
 	}),
-	'earth-opening-turn': opening('They all turn (#2913)', 104, {
+	'earth-opening-turn': opening('They all turn (#2913)', 115, {
 		...fetched,
 		steps: START
 	}),
@@ -86,7 +84,7 @@ export default {
 			opening(`${about} (#2914)`, RIDES + at, { ...fetched, steps: START })
 		])
 	),
-	'earth-opening-town': opening('The controls are the player’s (#2914): outside the ruins', 400, {
+	'earth-opening-town': opening('The controls are the player’s (#2914): outside the ruins', 411, {
 		...fetched,
 		steps: START,
 		hud: true

@@ -12,7 +12,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { reared, type CarTilt } from '../../core/drive';
-import { multiply, type Vec3 } from '../../core/math';
+import { multiply, type Quat, type Vec3 } from '../../core/math';
 import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
 import { stanceIn, type ArmourLook } from './cycloneArmour';
@@ -78,6 +78,7 @@ export interface CycloneBody {
 	frame(pose: BodyPose, eye: Vec3): void;
 	/** The tip of its gun in the world, in armour. */
 	muzzle?(): Vec3 | null;
+	hips?(): Vec3 | null;
 	dispose(): void;
 }
 
@@ -92,6 +93,8 @@ export interface CycloneView {
 	fill(clock: number): void;
 	/** The tip of its gun in the world, in armour (#2915), as last drawn; null for a motorcycle. */
 	muzzle(): Vec3 | null;
+	/** Its rider's hips in the world as last drawn, and how the machine is turned (#3436); null with nobody on it. */
+	hips(): { readonly at: Vec3; readonly turn: Quat } | null;
 	/** Whether it draws its own rider, so no one else should. */
 	readonly rides: boolean;
 	dispose(): void;
@@ -121,6 +124,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		return [{ name, node, size: node.scaling.clone(), turn }];
 	});
 	const casters = [...model.meshes, ...fittings.meshes.filter((m) => m.name === 'Cyclone stand')];
+	let waist: TransformNode | null = null;
 	let burnt = false;
 	let turned = 0;
 	let seated = false;
@@ -143,6 +147,17 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		fallen: WRECK.fallen,
 		rides: true,
 		muzzle: () => model.muzzle(),
+		hips() {
+			waist ??= model.joint('hips');
+			if (!waist || !seated) return null;
+			// Posed since it was last drawn: every joint over it first.
+			const chain: TransformNode[] = [];
+			for (let n: TransformNode | null = waist; n; n = n.parent as TransformNode | null)
+				chain.push(n);
+			for (const n of chain.reverse()) n.computeWorldMatrix(true);
+			const { x, y, z } = waist.absolutePosition;
+			return { x, y, z };
+		},
 		frame({ at, steer, rolled, ridden, running, wreck: blown, filled, armour }) {
 			if (blown !== burnt) {
 				wreck(blown);
@@ -231,6 +246,11 @@ export function createCycloneView(
 			return body?.rides ?? false;
 		},
 		muzzle: () => body?.muzzle?.() ?? null,
+		hips() {
+			const at = body?.hips?.();
+			const { x, y, z, w } = root.rotationQuaternion!;
+			return at ? { at, turn: { x, y, z, w } } : null;
+		},
 		show(on) {
 			root.setEnabled(on);
 		},

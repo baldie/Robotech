@@ -73,14 +73,15 @@ export type Item =
 	/** The targeting beacon (#927): carried to a rooftop and planted there. */
 	| { readonly kind: 'beacon' }
 	/**
-	 * A cell of Protoculture (#2897, core/earth/cells), on Earth. `spot`: still where
-	 * the town laid it, by its place in the rules' spots; absent once the pilot has had it.
+	 * A cell of Protoculture (#2897, core/earth/cells), on Earth. `spot`: where the
+	 * town laid it, by its place in the rules' spots. Lying, it flies to the pilot
+	 * (#3436); only a pod is ever in the hand.
 	 */
 	| {
 			readonly kind: 'cell';
 			readonly spot?: number;
-			/** Off a Flower of Life (#3227): a pod, carried as a canister is and worth more. */
-			readonly pod?: true;
+			/** Off a Flower of Life (#3227): a pod, and the ticks left in it. */
+			readonly pod?: number;
 	  }
 	/** A proximity mine (#2901, core/earth/mines), on Earth, not planted. */
 	| { readonly kind: 'mine' };
@@ -304,7 +305,7 @@ export function drop(hand: Hand, item: Item, at: Vec3, yaw: number, clock = 0): 
 	};
 }
 
-/** The dropped item nearest the pilot's feet within reach (and `usable`: faced, #1175), or null. */
+/** The dropped item nearest the pilot's feet within reach (and `usable`: faced, #1175), or null: never a canister, which flies to them (#3436). */
 export function nearestDropped(
 	hand: Hand | null | undefined,
 	pilot: Vec3 | null,
@@ -315,6 +316,7 @@ export function nearestDropped(
 	let best: Dropped | null = null;
 	let bestD = Infinity;
 	for (const d of hand.dropped) {
+		if (d.item.kind === 'cell' && !d.item.pod) continue;
 		const plan = Math.hypot(pilot.x - d.at.x, pilot.z - d.at.z);
 		if (plan > t.reach || Math.abs(pilot.y - d.at.y) > t.sameFloor || plan >= bestD) continue;
 		if (!usable(d.at)) continue;
@@ -375,7 +377,12 @@ export function itemsHome(
  * end (`blinkFirstHz` rising to `blinkLastHz`). `goes` false (its home is
  * down, so it never goes): never blinks.
  */
-export function shownAt(d: Dropped, clock: number, goes: boolean, t: HandTuning = HAND): boolean {
+export function shownAt(
+	d: Pick<Dropped, 'downAt'>,
+	clock: number,
+	goes: boolean,
+	t: HandTuning = HAND
+): boolean {
 	if (!goes) return true;
 	const into = (clock - (d.downAt ?? 0) - (t.homeMs - t.blinkMs)) / 1000;
 	if (into < 0) return true;

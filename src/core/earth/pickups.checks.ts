@@ -9,7 +9,7 @@ import { CELLS, type Cells } from './cells';
 import { at, dataOf, townOf } from './scout.checks';
 
 export const { sim, world } = townOf(5);
-export const rules = buildCityRules(dataOf(5, '&scout=off'), code, { sim });
+export const rules = buildCityRules(dataOf(5), code, { sim });
 
 /** Down the main street, clear of everything. */
 export const STREET = { x: -60, z: 0 };
