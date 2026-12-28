@@ -1,5 +1,6 @@
 // The Cyclone and its rider (#3068): danyelon's VR-052 (CREDITS.md), cut down by
-// tools/assets/blender/cyclone.py. Two skinned models, one draw a pass each, both
+// tools/assets/blender/cyclone.py, and EricBlend's CVR-3 suit on the joints its own
+// rider came with (#3401, tools/pilot/suit.ts). Two skinned models, one draw a pass each, both
 // with the clip `Change`: the motorcycle standing up as a Battloid round its
 // rider. Both clips are in the bike's frame (y = 0 the road, front +z), so the
 // two hang on one root and are scrubbed together, forward and back.
@@ -29,7 +30,6 @@ import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
 import { CycloneBurnPlugin } from './cycloneBurn';
 import { riderHold, type JointAt } from './cycloneRider';
-import { CycloneRiderPaintPlugin } from './cycloneRiderPaint';
 import { cycloneStance, type StanceJoint, type StancePose } from './cycloneStance';
 
 /** The clip both files carry, and how long it runs (s). */
@@ -208,12 +208,7 @@ export function createCycloneModel(
 	);
 	const seat = new TransformNode('Cyclone rider', scene);
 	seat.parent = root;
-	const rider = figure(
-		scene,
-		from.rider,
-		seat,
-		ofItsOwn ? (paint) => new CycloneRiderPaintPlugin(paint) : undefined
-	);
+	const rider = figure(scene, from.rider, seat, ofItsOwn ? () => {} : undefined);
 	const clips = [bike.clip, rider.clip].filter((c) => c !== undefined);
 	/** A joint the clip leaves alone, turned about one of its own axes from where it rests. */
 	const joint = (name: string): TransformNode | null => {

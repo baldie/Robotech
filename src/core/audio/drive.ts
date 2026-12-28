@@ -180,7 +180,9 @@ export function driveCues(
 			squeal = true;
 		}
 		const bump = s.bump ?? 0;
-		if (bump > DRIVE_SOUND.scrape && !scraping) {
+		// The Cyclone's boots on the road (#3372) are the same scrape, all the way.
+		const drags = !!s.skid && !!s.scrape;
+		if ((bump > DRIVE_SOUND.scrape || drags) && !scraping) {
 			cues.push(cue(take(['car_scrape_1', 'car_scrape_2'] as const, pick), L.scrape));
 			scrape = true;
 		}

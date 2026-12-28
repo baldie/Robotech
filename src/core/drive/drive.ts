@@ -40,6 +40,7 @@ import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
+import type { SkidTuning } from './skid';
 import { wheelieStep, type WheelieTuning } from './wheelie';
 
 export { parkCar, withMoved } from './left';
@@ -148,6 +149,8 @@ export interface DriveTuning {
 	readonly gasButton: boolean;
 	/** A bike lifts a wheel for its rider's hands (#3235, `?wheelie=on`, ./wheelie). Absent: both stay down. */
 	readonly wheelie?: WheelieTuning;
+	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, `?skid=on`, ./skid). Absent: it brakes first. */
+	readonly skid?: SkidTuning;
 }
 
 /**
@@ -994,6 +997,8 @@ export interface DriveEvent {
 	 * or the slide drops under SCRAPE_SLIDE. Metal sparks trail from it.
 	 */
 	readonly scrape?: DriveScrape;
+	/** It is the Cyclone's armour skidding on its boots (#3372, ./skid): `scrape` is them on the ground. */
+	readonly skid?: true;
 }
 
 /** A car's side dragged along something (#2175): see DriveEvent `scrape`. */
@@ -1538,7 +1543,7 @@ function stepOnce(
  * How fast (m/s) the body's circles run into box `b` (#1343): the speed along
  * the push out of it, or null when the body does not touch it.
  */
-function intoBox(
+export function intoBox(
 	b: Box,
 	circles: readonly { x: number; z: number }[],
 	vx: number,

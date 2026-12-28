@@ -28,24 +28,36 @@ function instanced(mesh: AbstractMesh): boolean {
 /** The vertex buffer a `matrix` thin-instance buffer is bound as. */
 const POOL_BUFFER = 'world0';
 
+/** What the ready asks need of a mesh; a test's stand-in may have none of it. */
+type Poolable = Partial<
+	Pick<Mesh, 'hasThinInstances' | 'isVerticesDataPresent' | 'forcedInstanceCount'>
+>;
+
 /**
  * A pool still empty (#2954): its thin-instance buffer is set, its count 0. Babylon then
  * calls it a plain mesh, but it only ever draws instanced: left to that, the shader it
  * needs compiled on the first shot, hole or puff.
  */
-function emptyPool(mesh: AbstractMesh): mesh is Mesh {
-	return !mesh.hasThinInstances && mesh.isVerticesDataPresent(POOL_BUFFER);
+function emptyPool(mesh: Poolable): boolean {
+	return !mesh.hasThinInstances && !!mesh.isVerticesDataPresent?.(POOL_BUFFER);
 }
 
-/** Starts compiling an empty pool's shader as it will draw; true if any was not ready. */
-function precompilePool(mesh: Mesh): boolean {
-	const forced = mesh.forcedInstanceCount;
-	// Nothing draws in between: the check reads the defines, and the count goes back.
-	mesh.forcedInstanceCount = 1;
+/**
+ * Asks something of `meshes` with every empty pool among them counted as it will draw:
+ * holding an instance. Every ready check of ours goes through here (#3412). Asked as the
+ * plain mesh it never is, a pool gets a shader it never uses; one whose instances have
+ * colours, asked as a pool before, gets one that cannot compile (Babylon keeps the colours'
+ * define and drops the instances'), and a scene with one such shader is never ready again.
+ */
+export function askAsDrawn<T>(meshes: readonly Poolable[], ask: () => T): T {
+	const pools = meshes.filter(emptyPool);
+	const forced = pools.map((pool) => pool.forcedInstanceCount ?? 0);
+	// Nothing draws in between: the check reads the defines, and the counts go back.
+	for (const pool of pools) pool.forcedInstanceCount = 1;
 	try {
-		return !mesh.isReady(true, true);
+		return ask();
 	} finally {
-		mesh.forcedInstanceCount = forced;
+		pools.forEach((pool, k) => (pool.forcedInstanceCount = forced[k]!));
 	}
 }
 
@@ -57,7 +69,7 @@ export function precompile(scene: Scene): number {
 		if (!material || !mesh.subMeshes?.length || mesh.getTotalVertices() === 0) continue;
 		if (mesh.isDisposed()) continue;
 		if (emptyPool(mesh)) {
-			if (precompilePool(mesh)) started++;
+			if (!askAsDrawn([mesh], () => (mesh as Mesh).isReady(true, true))) started++;
 			continue;
 		}
 		// A complete check: the material for each submesh (and the shadows it casts), which

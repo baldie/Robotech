@@ -1,0 +1,12 @@
+{
+	"//": "The Earth pilot's colours (#3401), sRGB: David's, off his drawing. lowerBody is the pale of the shins and boots; the Cyclone is to match it. tools/assets/blender/earth_pilot.py paints with these.",
+	"upperBody": "#b5cda8",
+	"lowerBody": "#bcdce4",
+	"undersuit": "#913d32",
+	"plain": "#f1f2ea",
+	"kneeCap": "#3e496a",
+	"helmetShell": "#c8322b",
+	"visor": "#1e2026",
+	"dark": "#26282e",
+	"ink": "#16181c"
+}

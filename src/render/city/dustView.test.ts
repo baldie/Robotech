@@ -21,8 +21,8 @@ afterEach(() => engine.dispose());
 
 const EYE = { x: -400, y: 3, z: -40 };
 /** Ridden along the sand west of the town for a couple of seconds: the puffs drawn at the end. */
-function ridden(over: Partial<Drive>, scouts: readonly Scout[] = []) {
-	const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: true });
+function ridden(over: Partial<Drive>, scouts: readonly Scout[] = [], trails = true) {
+	const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: true, trails });
 	const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 40, ...over } as Drive;
 	for (let ms = 0; ms <= 2000; ms += 20) {
 		const rider = { position: { x: -400, y: 0, z: (40 * ms) / 1000 }, facing: 0 };
@@ -65,4 +65,18 @@ it('raises it behind an Invid on the move, and none once it is down', () => {
 		}) as unknown as Scout;
 	expect(ridden({ cls: 'car' }, [invid(3)]).meshes[0]!.isVisible).toBe(true);
 	expect(ridden({ cls: 'car' }, [invid(0)]).meshes[0]!.isVisible).toBe(false);
+});
+
+it('raises it at the boots of an armour skidding on the sand, tails or none (#3372)', () => {
+	const skids = { armour: { ...createArmour(), k: 1, up: true, skid: {} } };
+	for (const trails of [true, false]) {
+		expect(ridden(skids, [], trails).meshes[0]!.isVisible).toBe(true);
+		expect(ridden({ ...skids, air: true }, [], trails).meshes[0]!.isVisible).toBe(false);
+	}
+	// Without the tails' toggle, wheels raise none.
+	const view = ridden({}, [], false);
+	expect(view.meshes[0]!.isVisible).toBe(false);
+	const street = TOWN.streets.find((s) => s.axis === 'x')!;
+	expect(view.paved({ x: (street.from + street.to) / 2, y: 0, z: street.at })).toBe(true);
+	expect(view.paved(EYE)).toBe(false);
 });

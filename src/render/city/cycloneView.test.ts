@@ -11,6 +11,7 @@ import { createArmour, CYCLONE_SIZE, type Drive } from '../../core/drive';
 import { carCaster } from '../casters';
 import { auditShadows } from '../shadowPolicy';
 import { createArmourLook } from './cycloneArmour';
+import { JET } from './cycloneJet';
 import { coarse } from './cycloneShadow';
 import { FILL, fillAt } from './cycloneFittings';
 import { loadCyclone, CYCLONE_URLS, WHEEL_RADIUS, type CycloneModels } from './cycloneModel';
@@ -309,6 +310,85 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		expect(most).toBeGreaterThan(0);
 	});
 
+	it('eases up onto its jets and down off them, and they go with its back (#3393)', () => {
+		const look = createArmourLook();
+		const jet = mesh('Cyclone afterburners');
+		let clock = 0;
+		const frame = (hover: boolean, vz: number, burnMs = 0) => {
+			clock += 1000 / 60;
+			const armour = {
+				...{ ...createArmour(), k: 1, up: true },
+				...(hover ? { hover } : {}),
+				...(burnMs ? { burnMs } : {})
+			};
+			const drive = { heading: 0, vx: 0, vy: 0, vz, armour } as unknown as Drive;
+			const now = look(drive, { pitch: 0, stride: 0, gait: 1 }, clock)!;
+			pose({ ridden: true, armour: now });
+			return now;
+		};
+		for (let i = 0; i < 60; i++) frame(false, 0);
+		expect(jet.isEnabled()).toBe(false);
+		/** Where the first nozzle is in the world. */
+		const nozzle = () => {
+			for (const n of scene.transformNodes) n.computeWorldMatrix(true);
+			const at = Vector3.FromArray(jet.getVerticesData('position')!, 0);
+			return Vector3.TransformCoordinates(at, jet.computeWorldMatrix(true));
+		};
+		const stood = nozzle();
+		expect(stood.y).toBeCloseTo(JET.up, 1);
+		expect(stood.z).toBeCloseTo(-JET.behind, 1);
+		let last = 0;
+		for (let i = 0; i < 60; i++) {
+			const { glide, burn } = frame(true, 16);
+			expect(burn).toBe(0);
+			expect(glide! - last).toBeLessThan(0.2);
+			last = glide!;
+		}
+		expect(last).toBeCloseTo(1, 1);
+		expect(jet.isEnabled()).toBe(true);
+		// Leant into it, its back is further ahead, and so are they.
+		expect(nozzle().z).toBeGreaterThan(stood.z + 0.1);
+		for (let i = 0; i < 60; i++) {
+			const { glide } = frame(false, 0);
+			expect(last - glide!).toBeLessThan(0.2);
+			last = glide!;
+		}
+		frame(false, 0);
+		for (let i = 0; i < 30; i++) frame(false, 0);
+		expect(jet.isEnabled()).toBe(false);
+		// A jump's still light them.
+		for (let i = 0; i < 5; i++) frame(false, 0, 500);
+		expect(jet.isEnabled()).toBe(true);
+		pose({ ridden: true });
+	});
+
+	it('off at a sprint from a stand, or down into one from a jump, never lifts a knee (#3393)', () => {
+		const look = createArmourLook();
+		let clock = 0;
+		const frame = (vz: number, more: { hover?: true; air?: true }) => {
+			clock += 1000 / 60;
+			const { hover, air } = more;
+			const armour = { ...createArmour(), k: 1, up: true, ...(hover ? { hover } : {}) };
+			const drive = { heading: 0, vx: 0, vy: 0, vz, armour, ...(air ? { air } : {}) };
+			return look(drive as unknown as Drive, { pitch: 0, stride: 0.3, gait: 1 }, clock)!.stance!;
+		};
+		for (let i = 0; i < 30; i++) frame(0, {});
+		for (let i = 0; i < 30; i++) expect(frame(1.7 + i, { hover: true }).steps).toBeLessThan(0.05);
+		for (let i = 0; i < 30; i++) frame(16, { air: true });
+		for (let i = 0; i < 30; i++) expect(frame(16, { hover: true }).steps).toBeLessThan(0.05);
+		// Out of a jog its legs leave their run over a moment, and take it up again over one.
+		for (let i = 0; i < 90; i++) frame(10, {});
+		let last = 1;
+		for (const hover of [true, false]) {
+			for (let i = 0; i < 90; i++) {
+				const { steps } = frame(10, hover ? { hover } : {});
+				expect(Math.abs(steps! - last)).toBeLessThan(0.2);
+				last = steps!;
+			}
+			expect(last).toBeCloseTo(hover ? 0 : 1, 1);
+		}
+	});
+
 	it('burnt out, lies on its side with nobody on it, dark, and is put right for the next run', () => {
 		pose({ ridden: true, running: true });
 		const whole = box(view.meshes()[0]!);
@@ -325,11 +405,6 @@ describe('the Cyclone, drawn in the town (#2910)', () => {
 		const again = box(view.meshes()[0]!);
 		expect(Vector3.Distance(again.hi, whole.hi)).toBeLessThan(1e-3);
 		expect(Vector3.Distance(again.lo, whole.lo)).toBeLessThan(1e-3);
-	});
-
-	it('has its rider in the colours of the pilot on foot (#2911)', () => {
-		const paint = rider().material!.pluginManager!;
-		expect(paint.getPlugin('CycloneRiderPaint')).not.toBeNull();
 	});
 
 	it('burns one bike and not another', () => {

@@ -24,6 +24,7 @@ import {
 } from '../onfoot/blaster';
 import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '../onfoot/pilot';
 import type { Drive } from './drive';
+import type { SkidTuning } from './skid';
 
 /** `T` with its numbers and switches free to change: another weapon's table. */
 export type Loose<T> = {
@@ -90,6 +91,14 @@ export const ARMOUR = {
 	 * hops on the spot over one for ever.
 	 */
 	jump: { burnMs: 530, thrust: 42, hard: 10, bentMs: 500 },
+	/**
+	 * Its sprint is a glide just over the ground on its back's jets (#3393), no steps
+	 * taken. It is up once it goes faster than `from` (m/s); the stick let go, it glides
+	 * on until it is down to `down`, and sets its feet down. How far up it is drawn is
+	 * the view's (render/city/cycloneStance): here it is on the ground, so it follows
+	 * every slope and kerb, meets the same walls, jumps the same and never climbs.
+	 */
+	hover: { from: 1, down: 2.5 },
 	/** The gun on its right forearm (canon's EP-40), held down for steady fire. It heats, and locks when it is run out. */
 	gun: {
 		...BLASTER,
@@ -160,6 +169,10 @@ export interface Armour {
 	readonly burnMs?: number;
 	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. Absent: they are not. */
 	readonly bent?: { readonly ms: number; readonly jump?: true };
+	/** It set off to stand up at speed, and has yet to skid to a stop (#3372, ./skid); `jump`: one was pressed meanwhile, and goes as it is slow enough. Absent: it is not skidding. */
+	readonly skid?: { readonly jump?: true };
+	/** It glides over the ground at a sprint (#3393). Absent: it does not. */
+	readonly hover?: true;
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;
@@ -240,8 +253,16 @@ export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a
  * folding, the throttle is its rider's again once it is more bike than not, so
  * running for it starts early.
  */
-export function changingIntent(a: Armour, intent: FootIntent, forwardSpeed: number): FootIntent {
+export function changingIntent(
+	a: Armour,
+	intent: FootIntent,
+	forwardSpeed: number,
+	skid?: SkidTuning
+): FootIntent {
 	if (!holdsWheels(a)) return intent;
+	// Skidding into it (#3372), it coasts.
+	if (a.skid && skid)
+		return { ...intent, forward: 0, right: intent.right * skid.bars, sprint: false, gas: false };
 	const forward = Math.abs(forwardSpeed) < 0.5 ? 0 : -Math.sign(forwardSpeed);
 	// Rolling back, the engine is its brake: by whichever is the throttle (./drive `pedals`).
 	return { ...intent, forward, sprint: false, gas: forward > 0 };
@@ -278,6 +299,37 @@ export function unbending(a: Armour, dtMs: number): Armour {
 	if (!a.bent) return a;
 	const { bent, ...rest } = a;
 	return bent.ms > dtMs ? { ...rest, bent: { ms: bent.ms - dtMs } } : rest;
+}
+
+/** `a` with its skid over (#3372). */
+export function unskidded(a: Armour): Armour {
+	if (!a.skid) return a;
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.skid;
+	return out;
+}
+
+/**
+ * Whether it glides (#3393) at `pace` m/s: told to sprint and going, or its stick let go
+ * and still gliding out (`was`) from one. A jog, or something in its way, sets it down.
+ */
+export function hovers(
+	was: boolean,
+	{ forward, right, sprint }: Pick<FootIntent, 'forward' | 'right' | 'sprint'>,
+	pace: number,
+	t: ArmourTuning = ARMOUR
+): boolean {
+	if (forward || right) return !!sprint && pace > t.hover.from;
+	return was && pace > t.hover.down;
+}
+
+/** `a` gliding, or with its feet down (#3393). */
+export function hovering(a: Armour, on: boolean): Armour {
+	if (on === !!a.hover) return a;
+	if (on) return { ...a, hover: true };
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.hover;
+	return out;
 }
 
 /** The rider as its walk starts from: where it stands and how it is moving, looking where they look. Off the ground (#3267), so are its feet. */

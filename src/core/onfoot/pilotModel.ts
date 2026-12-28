@@ -4,8 +4,8 @@
  * is the kill switch that brings back #421's, should the new one break. Both
  * take the same poses (./pilotRig): only the look differs.
  *
- * On Earth the pilot wears CVR-3 armour (#2911): the rider that came with
- * David's Cyclone, on the same rig. `?pilot=trellis` is that one's kill switch
+ * On Earth the pilot wears CVR-3 armour (#2911): David's print of the suit
+ * (#3401), on the same rig. `?pilot=trellis` is that one's kill switch
  * (view), and `?pilot=old` still wins everywhere.
  */
 export type PilotModel = 'trellis' | 'old' | 'cvr3';

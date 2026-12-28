@@ -133,9 +133,31 @@ To make the two GLBs again:
    `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/cyclone.py -- <anim.glb> <textures folder> <out folder>`,
    then copy `cyclone.glb` and `rider.glb` into their source folders. The bike's
    smooth paint is the full model's own, carried over to the slim one (#2910).
-4. `npx tsx tools/pilot/cvr3.ts`, which makes the Earth pilot on foot
-   (`assets/source/pilot-cvr3/pilot.glb`, #2911) from `rider.glb`, not the download.
+4. `npx tsx tools/pilot/cvr3.ts`, which makes the Earth pilot on foot before #3401
+   (`assets/source/pilot-cvr3/pilot.glb`, #2911) from `rider.glb`, not the download,
+   and `npx tsx tools/pilot/suit.ts` (below), which takes the rider's joints and clip.
 5. `npm run assets`, then `npm run assets:verify`.
+
+## The Earth pilot's body (#3401)
+
+**CC-BY** by David's word, "the usual cc with attribution" (EricBlend, Cults3D;
+credited in `CREDITS.md`): the zip has no licence text, and neither the version
+nor the page has been checked. The raw STL and 3MF stay here; only the
+slimmed-down GLBs are committed.
+
+| Models | Folder | Zip | Source |
+|---|---|---|---|
+| `earth-pilot`, `earth-rider` | `assets/private/ericblend-cvr3/` | `scotte-bernard-robotech20260331-1-j6za1i.zip` (16,911,330 bytes, SHA-256 `b06149b9cf93b938274c38d431969e251eb225ce9722e099ea32f0b6d044350f`) | https://cults3d.com (the maker's page is not known) |
+
+It holds an STL and the same mesh as a 3MF, `SCOTT VERSIÓN 01 COLORES.3mf`, with
+the maker's colours on its triangles, which is the one used. To make the GLBs again:
+
+1. Unzip a copy into the folder (Python `zipfile`, run with `-I`).
+2. With Blender 5.3 (about three minutes; `draft` under one):
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/earth_pilot.py -- <the .3mf> <out folder>`,
+   then copy `suit.glb` into `assets/source/earth-pilot/`.
+3. `npx tsx tools/pilot/suit.ts`, then
+   `npx tsx tools/assets/bake-one-model.ts earth-pilot` and `earth-rider`.
 
 ## The Invid Scout (#3119)
 

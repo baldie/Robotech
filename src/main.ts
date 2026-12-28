@@ -974,8 +974,8 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
-// The drawing size limit (#3365, `?drawcap=on`): phones and tablets only, set before the scene sizes anything by it.
-const drawCap = pickDrawCap(search) && isLowPower();
+// The drawing size limit (#3365, #3399; `?drawcap=off` turns it off): phones and tablets only, set before the scene sizes anything by it.
+const drawCap = pickDrawCap(search, isLowPower());
 function fitDrawing() {
 	if (drawCap) engine.setHardwareScalingLevel(drawScale(canvas.clientWidth, canvas.clientHeight));
 }
@@ -3074,7 +3074,8 @@ const ridesArmour = () => {
 function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
 	if (!step) return;
 	// Dragged along a wall, a parked car or the Veritech (#2175): core says where, each step.
-	if (step.scrape) {
+	// Boots skidding (#3372) strike them off a paved street only: on sand they raise dust (dustView).
+	if (step.scrape && (!step.skid || cityHere()?.dust?.paved(step.scrape.at))) {
 		metalSparks.scrape(step.scrape, STEP_MS);
 		// Steps scraped, and sparks alive, for a headless check.
 		scrapeSteps++;

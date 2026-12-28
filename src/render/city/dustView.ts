@@ -10,10 +10,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
 import { claimFx } from '../../core/city/fxBudget';
 import type { CityLayout } from '../../core/city/layout';
-import { CYCLONE_SIZE, inArmour, type Drive } from '../../core/drive';
+import { CYCLONE_SIZE, inArmour, standsArmoured, type Drive } from '../../core/drive';
 import { SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
-import { createDustTrails, dustClear, type DustSource } from '../../core/smoke/dustTrails';
+import {
+	createDustTrails,
+	dustClear,
+	onStreet,
+	type DustSource
+} from '../../core/smoke/dustTrails';
 import { noShadow } from '../shadowPolicy';
 import { stormAir } from '../sky/stormAir';
 import { createSmokeView, type SmokeLook } from '../smokeView';
@@ -52,6 +57,8 @@ export interface DustView {
 		clock: number,
 		eye: Vec3
 	): void;
+	/** Whether `at` is a paved street, where a skid's boots (#3372) strike sparks and raise no dust. */
+	paved(at: Vec3): boolean;
 	/** A new run: none in the air. */
 	reset(): void;
 	dispose(): void;
@@ -68,7 +75,8 @@ export function createDustView(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	{ lowPower }: { lowPower: boolean }
+	/** `trails`: the tails behind wheels and Invid (#3238). Off, only an armour's skid (#3372) raises any. */
+	{ lowPower, trails: tails = true }: { lowPower: boolean; trails?: boolean }
 ): DustView {
 	const trails = createDustTrails(layout, { lowPower, rnd: seeded(3238) });
 	claimFx('dustTrails', lowPower, 2 * trails.capacity);
@@ -92,7 +100,16 @@ export function createDustView(
 			last = now;
 			const sources: DustSource[] = [];
 			// On its wheels only: folded into armour (#2915) it runs on its feet.
-			if (drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air && !inArmour(drive))
+			const rides = drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air;
+			// Skidding into its armour (#3372), it is raised at its boots.
+			if (rides && drive.armour?.skid && standsArmoured(drive))
+				sources.push({
+					id: 'boots',
+					at: rider.position,
+					speed: Math.hypot(drive.vx, drive.vz),
+					cyclone: true
+				});
+			else if (tails && rides && !inArmour(drive))
 				sources.push({
 					id: 'cyclone',
 					at: backWheel(rider),
@@ -111,7 +128,7 @@ export function createDustView(
 				};
 				foes.push({ ...at, y: at.y + SCOUT.size.y / 2 });
 				// In the air it raises none (#3301).
-				if (s.flight?.phase !== 'air') sources.push({ id: s.id, at, speed: s.speed });
+				if (tails && s.flight?.phase !== 'air') sources.push({ id: s.id, at, speed: s.speed });
 			}
 			trails.step(now, dt, sources, eye);
 			if (!trails.busy && !view.drawn) return;
@@ -122,6 +139,7 @@ export function createDustView(
 			view.material.setVector3('hazeRange', range);
 			view.frame(trails.system, now, budget, (p) => dustClear(p, eye, foes));
 		},
+		paved: (at) => onStreet(layout, at),
 		reset() {
 			trails.reset();
 			view.mesh.isVisible = false;
