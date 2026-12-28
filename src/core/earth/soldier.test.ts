@@ -4,7 +4,7 @@ import { STEP_MS } from '../loop';
 import type { Noise } from '../guide/alert';
 import type { Vec3 } from '../math';
 import { give, RANK, toldOn } from './invidOrders';
-import { scoutAt, scoutShapes, type Scout, type ScoutQuarry } from './scout';
+import { scoutAt, scoutsApart, scoutShapes, type Scout, type ScoutQuarry } from './scout';
 import { apart, at, townOf } from './scout.checks';
 import {
 	SOLDIER,
@@ -102,6 +102,34 @@ describe('the Invid Soldier walks (#3424)', () => {
 		expect(feet.length).toBeGreaterThan(10);
 		const gaps = feet.slice(3, 10).map((ms, k) => ms - feet[k + 2]!);
 		expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(60);
+	});
+
+	it('walks after its own when it sees them run at something, and stays behind', () => {
+		const chasing = pair.map((s) => ({
+			...s,
+			position: { ...s.position, x: 0 },
+			alert: { ...s.alert, state: 'spotted' as const, at: at(20, 0) }
+		}));
+		const { s, steps } = watch(
+			stood(),
+			20,
+			() => null,
+			() => ({ others: chasing })
+		);
+		expect(s.position.x).toBeGreaterThan(-60 + 15);
+		expect(s.position.x).toBeLessThan(0);
+		expect(
+			steps.some((x) => x.calls),
+			'it was told nothing'
+		).toBe(false);
+	});
+
+	it('is never shoved along by a Scout that walks into it', () => {
+		const s = stood();
+		const by = { ...pair[0]!, position: { ...s.position, x: s.position.x + 0.5 } };
+		const [scout, soldier] = scoutsApart([by, s], world, STEP_MS);
+		expect(soldier!.position).toEqual(s.position);
+		expect(scout!.position.x).toBeGreaterThan(by.position.x);
 	});
 
 	it('is a person’s size: what a shot has to hit', () => {

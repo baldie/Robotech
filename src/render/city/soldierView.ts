@@ -25,8 +25,8 @@ import { createSoldierModel, loadSoldier, type SoldierModel } from './soldierMod
 import { createSoldierRig, liveAt, strike, type Living, type SoldierRig } from './soldierMoves';
 
 const LOOK = {
-	/** The light at its fist: how wide as it comes on and at the end of the call (m), and its colour. */
-	fist: { from: 0.18, to: 0.42, colour: [1, 0.42, 0.62] },
+	/** The light at its fist: how wide as it comes on and at the end of the call (m), never less than this share of how far off it is, and its colour. */
+	fist: { from: 0.18, to: 0.42, least: 0.013, colour: [1, 0.42, 0.62] },
 	/** Its laser: how thick (m), how long it is seen (ms), and its colour. */
 	beam: { thick: 0.045, ms: 170, colour: [1, 0.35, 0.5] }
 } as const;
@@ -191,8 +191,11 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 			chain.unshift(n);
 		for (const n of chain) n.computeWorldMatrix(true);
 		Vector3.TransformCoordinatesToRef(d.fist.at, d.fist.node.getWorldMatrix(), d.light.position);
-		const { from: a, to: b } = LOOK.fist;
-		d.light.scaling.setAll(a + (b - a) * Math.min(1, point.ms / SOLDIER.point.raiseMs));
+		const { from: a, to: b, least } = LOOK.fist;
+		const eye = scene.activeCamera?.globalPosition;
+		const off = eye ? Vector3.Distance(eye, d.light.position) : 0;
+		const k = Math.min(1, point.ms / SOLDIER.point.raiseMs);
+		d.light.scaling.setAll(Math.max(a + (b - a) * k, off * least));
 	};
 	return {
 		ready,

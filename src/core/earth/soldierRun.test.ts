@@ -207,8 +207,6 @@ describe('its laser in the town (#3424)', () => {
 		expect(beams[0]!.pane).toBe(pane.id);
 		expect(run.broken).toContain(pane.id);
 		expect(beams[1]!.pane).not.toBe(pane.id);
-		const { ruins: _, ...fresh } = base;
-		expect(fresh).toBeDefined();
 		expect(run.ruins).toEqual(base.ruins);
 	});
 });
