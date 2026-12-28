@@ -65,6 +65,7 @@ import {
 	type ScoutStep,
 	type ScoutWorld
 } from './scout';
+import { FLY } from './scoutFly';
 
 export const SOLDIER = {
 	size: SOLDIER_SIZE,
@@ -404,6 +405,51 @@ function wayOut(
 	return outs.length ? outs.reduce((a, b) => (b.long < a.long ? b : a)) : null;
 }
 
+/** The building `p` stands in or on the porch of, if any. */
+function houseAt(w: ScoutWorld, p: Vec3): number | undefined {
+	const inside = w.indoors?.at(p);
+	if (inside !== undefined) return inside;
+	const lot = w.layout.buildings.findIndex(
+		({ lot: r }) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1
+	);
+	return lot >= 0 ? lot : w.indoors?.near(p);
+}
+
+/** A step of one that is down: it stops, and falls if its house has gone (#3548) or it was shot out of the sky. */
+function dead(
+	was: Scout,
+	w: ScoutWorld,
+	dtMs: number,
+	fallen?: (building: number) => boolean
+): SoldierStep {
+	const { position: here } = was;
+	const before = { position: here, heading: was.heading };
+	const house = fallen ? houseAt(w, here) : undefined;
+	const gone = house !== undefined && !!fallen?.(house);
+	const dropping = was.drop !== undefined;
+	if (was.fell && !dropping && !gone) return { scout: was };
+	const { drop, ...rest } = was;
+	const still: Scout = { ...rest, before, speed: 0, soldier: FRESH, fell: true as const };
+	const first = was.fell ? {} : { down: here };
+	if (drop === 0 || (!dropping && !gone)) return { ...bleeding(was, still, w, dtMs), ...first };
+	const floor = soldierGround(w.layout, w.world, fallen).height(here.x, here.z);
+	if (!dropping && here.y <= floor + 1e-6) {
+		if (was.fell) return { scout: was };
+		return { ...bleeding(was, still, w, dtMs), ...first };
+	}
+	const dt = dtMs / 1000;
+	const v = (drop ?? 0) + FLY.fall * dt;
+	const y = Math.max(floor, here.y - v * dt);
+	const down = y <= floor;
+	const position = { ...here, y };
+	const now: Scout = { ...still, position, drop: down ? 0 : v };
+	return {
+		...bleeding(was, now, w, dtMs, { ...position, y: floor }),
+		...first,
+		...(down ? { landed: { at: position, speed: v } } : {})
+	};
+}
+
 /** One fixed step of `was` in `w`, after `quarry` (null: nobody it could see). */
 export function stepSoldier(
 	was: Scout,
@@ -412,13 +458,9 @@ export function stepSoldier(
 	dtMs: number,
 	{ noise, others = [], lures = [], fallen, wrecked, rumbles = [] }: SoldierSenses = {}
 ): SoldierStep {
+	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
 	const { position: here, soldier: own = FRESH } = was;
 	const before = { position: here, heading: was.heading };
-	if (!scoutUp(was)) {
-		if (was.fell) return { scout: was };
-		const scout: Scout = { ...was, before, speed: 0, soldier: FRESH, fell: true };
-		return { ...bleeding(was, scout, w, dtMs), down: here };
-	}
 	const t = SOLDIER;
 	const dt = dtMs / 1000;
 	const ground = soldierGround(w.layout, w.world, fallen);

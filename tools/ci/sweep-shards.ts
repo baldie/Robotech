@@ -38,8 +38,11 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	// The same, for #3504.
 	'tools/invid/swarm/scenarios.sweep.test.ts': 50,
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
-	// One CI run, not the median (#3509).
-	'tools/invid/swarm/directed.sweep.test.ts': 74,
+	// The same, for #3510.
+	'tools/invid/swarm/course.shipped.sweep.test.ts': 66,
+	'tools/invid/swarm/course.a.sweep.test.ts': 66,
+	'tools/invid/swarm/course.b.sweep.test.ts': 66,
+	'tools/invid/swarm/course.broken.sweep.test.ts': 44,
 	// The same, for #3570.
 	'src/core/earth/armourJump.sweep.test.ts': 185,
 	'src/core/earth/soldierIndoors.sweep.test.ts': 90,
@@ -108,7 +111,9 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/acUnits.sweep.test.ts': 16,
 	'src/core/city/bridgeWalk.sweep.test.ts': 16,
 	'src/render/city/bridgeJoin.sweep.test.ts': 16,
-	'src/core/city/roofPlant.sweep.test.ts': 15
+	'src/core/city/roofPlant.sweep.test.ts': 15,
+	// One CI run, not the median (#3509).
+	'tools/invid/swarm/directed.sweep.test.ts': 74
 };
 
 /** The mean of the files not listed. */
