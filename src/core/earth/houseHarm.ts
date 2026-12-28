@@ -16,8 +16,7 @@
  *   (`shakenBy`), but one with its eyes on its quarry stays too long.
  *
  * Whoever does the harm says so on the step (`RunStep.invidHits`), a beam on
- * every tick it is on a wall (`beamHarm`). The Enforcer's is ./enforcerStep's; the
- * Royal Command Battloid does not fight yet: its own is here for it.
+ * every tick it is on a wall (`beamHarm`): the Enforcer's is ./enforcerStep's.
  *
  * Engine-free. Taste call (pacing): every number is a guess, not yet seen by
  * David (Taste.md).

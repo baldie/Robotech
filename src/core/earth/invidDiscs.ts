@@ -55,6 +55,8 @@ export interface Disc {
 	readonly ageMs: number;
 	/** ...and a step ago: the same while the run is held (core/run `frozen`). */
 	readonly beforeMs: number;
+	/** A Royal Command Battloid's (#3432), which hits a house harder; absent, a Shock Trooper's. */
+	readonly who?: 'royalCommand';
 }
 
 export const discGun = (): DiscGun => ({ heldMs: null, gone: 0 });

@@ -85,6 +85,7 @@ import {
 } from './openGround';
 import type { EnforcerMind } from './enforcer';
 import { enforcerShapes } from './enforcerBody';
+import type { RoyalMind } from './royal';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
 
@@ -168,6 +169,8 @@ export const SCOUT = {
 export const SOLDIER_SIZE = { x: 1.26, y: 2.28, z: 0.8 } as const;
 /** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms and all. */
 export const TROOPER_SIZE = { x: 3.4, y: 4.8, z: 2.8 } as const;
+/** A Royal Command Battloid's (#3432, ./royal), metres: its body and its arms, not the edges of its shields. */
+export const ROYAL_SIZE = { x: 5, y: 8.75, z: 3.4 } as const;
 /** Told to leave a cracked cell alone (#3424), it feels none this near the spot (m). */
 export const LEFT_ALONE = 8;
 
@@ -276,13 +279,15 @@ export interface Scout {
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
-	readonly kind?: 'soldier' | 'shockTrooper' | 'enforcer';
+	readonly kind?: 'soldier' | 'shockTrooper' | 'enforcer' | 'royalCommand';
 	/** A Soldier's own: its arm, its laser. */
 	readonly soldier?: SoldierMind;
 	/** A Shock Trooper's own (#3425): how deep it is, its ridge, its guns. */
 	readonly trooper?: TrooperMind;
 	/** An Enforcer's own (#3426): its guns, its beam, its feet. */
 	readonly enforcer?: EnforcerMind;
+	/** A Royal Command Battloid's own (#3432, ./royal): how it flies, what it means to do. */
+	readonly royal?: RoyalMind;
 	/** What it has been told, and by whom (#3424, ./invidOrders). */
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
@@ -294,6 +299,8 @@ export interface ScoutQuarry {
 	/** Its soles. */
 	readonly position: Vec3;
 	readonly afoot: boolean;
+	/** Which way they face (radians), for one that sees them and would know (#3432). */
+	readonly facing?: number;
 }
 
 /** Somewhere to stand, and what to look at from there. */
@@ -418,6 +425,15 @@ export function scoutBody(s: Scout): Box {
 		const y = outOf(s);
 		const c = { x: s.position.x, y: s.position.y + y / 2, z: s.position.z };
 		return box(c, { x: x / 2, y: y / 2, z: z / 2 }, upright(s.heading));
+	}
+	if (s.kind === 'royalCommand') {
+		// Leaning into its flight about its own middle (#3432), as it is drawn (render/city/royalLive).
+		const { x, y, z } = ROYAL_SIZE;
+		const { x: px, y: py, z: pz } = s.position;
+		const [a, b] = [(s.royal?.lean ?? 0) / 2, s.heading / 2];
+		const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+		const turn = { x: cb * sa, y: sb * ca, z: -sb * sa, w: cb * ca };
+		return box({ x: px, y: py + y / 2, z: pz }, { x: x / 2, y: y / 2, z: z / 2 }, turn);
 	}
 	const { x, y, z } = s.kind ? slimmed(s.soldier?.duck ?? 0) : SCOUT.size;
 	const k = s.flight?.legs ?? 0;
@@ -1259,9 +1275,9 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426): whoever is by it gives way.
+			// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426), nor is a Royal Command Battloid (#3432) at all: whoever is by it gives way.
 			const yields = (s: Scout, o: Scout) =>
-				o.enforcer ? (s.enforcer ? 0 : 1) : s.kind ? 0 : o.kind ? 1 : 0.5;
+				s.enforcer || s.royal ? 0 : o.enforcer ? 1 : s.kind ? 0 : o.kind ? 1 : 0.5;
 			const [mine, theirs] = [yields(a, b), yields(b, a)];
 			const [p, q] = [(least - d) * mine, (least - d) * theirs];
 			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };

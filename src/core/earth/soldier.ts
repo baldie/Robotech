@@ -49,7 +49,7 @@ import { BLASTER } from '../onfoot/blaster';
 import { isGone, type World } from '../world/world';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
-import { heeds, ORDERS, RANK, type Caller, type Order } from './invidOrders';
+import { heeds, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import { onGround, openGround, type OpenGround, type Spot } from './openGround';
 import {
@@ -318,7 +318,7 @@ const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
 /** Who calls, when `s` does. */
 export const callerOf = (s: Scout): Caller => ({
 	id: s.id,
-	rank: RANK.soldier,
+	rank: rankOf(s),
 	position: s.position
 });
 

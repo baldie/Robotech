@@ -252,6 +252,21 @@ export const INVID_ENFORCER: Senses = {
 	heardMs: 60000
 };
 
+/**
+ * The pink Royal Command Battloid's (#3432, core/earth/royal): the best eyes of any
+ * Invid. What it feels of an engine or a shot, and from how far, is its own module's.
+ * Taste call (pacing): guesses, not yet seen by David.
+ */
+export const INVID_ROYAL_PINK: Senses = {
+	spotMs: 350,
+	sight: { foot: 150, machine: 260 },
+	cone: 75,
+	near: 9,
+	ear: 1,
+	lostMs: 1500,
+	heardMs: 45000
+};
+
 /** Each unit type's skill: the profile its wave role runs. */
 export type Skills = Readonly<Record<Role, Skill>>;
 

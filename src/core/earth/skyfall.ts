@@ -20,8 +20,7 @@
  * is in the air has the right answer already. Whoever it is, `comesDown` steps it
  * till it is on its feet; from there its own mind has it.
  *
- * The Royal Command Battloid does not fight yet (#3432): its row there is for its own
- * ticket to use.
+ * A Royal Command Battloid (#3432, ./royal) never lands with them, so nothing here steps it.
  *
  * Engine-free, nothing random, on the fixed tick. Taste call (taste:pacing): what
  * each does is Scout's pick and every number a guess, not yet seen by David.

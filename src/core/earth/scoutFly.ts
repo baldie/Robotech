@@ -154,7 +154,8 @@ function makeSky(
 	layout: CityLayout,
 	world: World,
 	ground: OpenGround,
-	down: ReadonlySet<number>
+	down: ReadonlySet<number>,
+	body: number
 ): Sky {
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
 	const solids: Solid[] = [];
@@ -168,7 +169,7 @@ function makeSky(
 		const { x, y, z } = box.center;
 		const rect = plan ? boundsOf(plan) : { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
 		const crown = !!(layers & LAYER.POST) && r.y * 2 > CROWN.from;
-		const by = OPEN_GROUND.body + (crown ? CROWN.out : 0);
+		const by = body + (crown ? CROWN.out : 0);
 		const top = y + r.y + (crown ? CROWN.up : 0) + (building === undefined ? 0 : ROOF.rim);
 		if (plan) solids.push({ shape: planShape(plan, by), top });
 		else add(rect, by, top);
@@ -176,7 +177,7 @@ function makeSky(
 	// What stands on each roof, which is in no box of the world's: the stair's head, tanks, aerials.
 	const onRoofs = roofThings(layout);
 	onRoofs.forEach((things, id) => {
-		if (!down.has(id)) for (const t of things) add(t, ROOF.body, t.top);
+		if (!down.has(id)) for (const t of things) add(t, ROOF.body + body - OPEN_GROUND.body, t.top);
 	});
 
 	const roofs = new Map<number, Roof | null>();
@@ -332,19 +333,23 @@ function roofFloor(
 	return { ...floor, surface, free: kept(floor.free, lands), out: kept(floor.out, stands) };
 }
 
-const made = new WeakMap<OpenGround, Sky>();
+const made = new WeakMap<OpenGround, Map<number, Sky>>();
 
 /** `world`'s sky as the town stands now: made again when its ground is. */
 export function skyOf(
 	layout: CityLayout,
 	world: World,
-	fallen: (building: number) => boolean = () => false
+	fallen: (building: number) => boolean = () => false,
+	/** How far off what stands its middle keeps (m): a Scout's, or a bigger one's (#3432). */
+	body: number = OPEN_GROUND.body
 ): Sky {
 	const ground = openGroundOf(layout, world, fallen);
-	let sky = made.get(ground);
+	let skies = made.get(ground);
+	if (!skies) made.set(ground, (skies = new Map()));
+	let sky = skies.get(body);
 	if (!sky) {
 		const down = new Set(layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : [])));
-		made.set(ground, (sky = makeSky(layout, world, ground, down)));
+		skies.set(body, (sky = makeSky(layout, world, ground, down, body)));
 	}
 	return sky;
 }
