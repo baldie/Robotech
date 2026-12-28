@@ -34,6 +34,7 @@ interface Going {
 	readonly turn?: number;
 	readonly sprint?: boolean;
 	readonly jump?: boolean;
+	readonly up?: boolean;
 }
 export const go = (at: Going, more: Partial<RunInput> = {}): RunInput =>
 	hands({ foot: () => ({ ...onFoot.STAND_STILL, ...at }), ...more });
@@ -127,7 +128,7 @@ export const eaves = (b: Building) => {
  * is pulled back till it goes no further, as anybody would to come down there.
  */
 export function jumpAhead(rules: RunRules, run: Run, b?: Building): RunStep[] {
-	const steps = [stepRun(run, go({ forward: 1, jump: true }), rules)];
+	const steps = [stepRun(run, go({ forward: 1, jump: true, up: true }), rules)];
 	const { yaw } = run.foot!;
 	for (let t = 0; t < 240; t++) {
 		const last = steps.at(-1)!.run;
@@ -135,7 +136,9 @@ export function jumpAhead(rules: RunRules, run: Run, b?: Building): RunStep[] {
 		const ahead = vx * Math.sin(yaw) + vz * Math.cos(yaw);
 		const [dx, dz] = [Math.sin(yaw) * 2, Math.cos(yaw) * 2];
 		const there = b ? over(b, { x: x - dx, z: z - dz }) : t >= 75;
-		steps.push(stepRun(last, go({ forward: !there ? 1 : ahead > 0.3 ? -1 : 0 }), rules));
+		steps.push(
+			stepRun(last, go({ forward: !there ? 1 : ahead > 0.3 ? -1 : 0, up: t < 35 }), rules)
+		);
 		if (steps.at(-1)!.run.foot!.grounded) break;
 	}
 	return [...steps, ...play(rules, steps.at(-1)!.run, 150, STILL)];
@@ -219,10 +222,10 @@ export function checkFolds(
 		for (const p of besides(seed, b).slice(0, 2))
 			for (const at of ats) {
 				const it = `seed ${seed}, house ${i}, folded ${at} ticks up`;
-				const ahead = go({ forward: 1 });
+				const ahead = go({ forward: 1, up: true });
 				const first = stepRun(
 					armoured(rules, p.x, p.z, p.heading),
-					go({ forward: 1, jump: true }),
+					go({ forward: 1, jump: true, up: true }),
 					rules
 				);
 				const up = play(rules, first.run, at, ahead).at(-1)!.run;
@@ -246,8 +249,11 @@ export function checkFolds(
 				const stood = play(rules, stepRun(end, CHANGE, rules).run, 60, STILL).at(-1)!.run;
 				expect(standsArmoured(stood.drive), it).toBe(true);
 				const turned = { ...stood, foot: { ...stood.foot!, yaw: p.heading + Math.PI } };
-				const down = [stepRun(turned, go({ forward: 1, sprint: true, jump: true }), rules)];
-				down.push(...play(rules, down[0]!.run, 300, go({ forward: 1, sprint: true })));
+				const down = [
+					stepRun(turned, go({ forward: 1, sprint: true, jump: true, up: true }), rules)
+				];
+				down.push(...play(rules, down[0]!.run, 35, go({ forward: 1, sprint: true, up: true })));
+				down.push(...play(rules, down.at(-1)!.run, 265, go({ forward: 1, sprint: true })));
 				const street = down.at(-1)!.run;
 				expect(street.death.mia, it).toBeNull();
 				expect(over(b, street.drive!), `${it}: off it`).toBe(false);
@@ -282,11 +288,10 @@ export function checkOpened(seed: number, most = Infinity): number {
 		expect(standsArmoured(stood.drive), it).toBe(true);
 		const outs = [0, 1, 2, 3].map((k) => {
 			const foot = { ...stood.foot!, yaw: (k * Math.PI) / 2 };
-			const up = stepRun({ ...stood, foot }, go({ jump: true }), rules).run;
-			return play(rules, up, 30, STILL)
-				.concat(
-					play(rules, play(rules, up, 30, STILL).at(-1)!.run, 300, go({ forward: 1, sprint: true }))
-				)
+			const up = stepRun({ ...stood, foot }, go({ jump: true, up: true }), rules).run;
+			const rising = play(rules, up, 35, go({ up: true }));
+			return rising
+				.concat(play(rules, rising.at(-1)!.run, 300, go({ forward: 1, sprint: true })))
 				.at(-1)!.run;
 		});
 		expect(

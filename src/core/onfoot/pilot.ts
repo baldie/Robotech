@@ -163,6 +163,8 @@ export interface FootIntent {
 	sprint: boolean;
 	/** A jump's press this step (#416), consumed; absent reads as none. */
 	jump?: boolean;
+	/** Jump held this step (#3596): Cyclone armour's back thrusters keep pushing up while held. Absent reads as not held. */
+	up?: boolean;
 	/** Crouch held (#416); absent reads as standing. */
 	crouch?: boolean;
 	/** A use press this step (#577), consumed: a lift's button under the reticle. Absent reads as none. */
@@ -573,6 +575,7 @@ export function scopeIntent(intent: FootIntent, dt: number): FootIntent {
 		tilt: clamp(intent.tilt, -most, most),
 		sprint: false,
 		jump: false,
+		up: false,
 		crouch: false
 	};
 }

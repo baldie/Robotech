@@ -28,6 +28,7 @@ import { VERITECH } from '../combat/damage';
 import type { Vec3 } from '../math';
 import { topAt } from '../mind/world';
 import { FELLS, INVID_HARM, type Rumble } from '../earth/houseHarm';
+import type { InvidKind } from '../earth/tremors';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { FootWorld } from '../onfoot/world';
 import type { PlayerId } from '../players/id';
@@ -114,6 +115,7 @@ interface Blow {
 	readonly weight?: number;
 	readonly spare?: number;
 	readonly by?: PlayerId | null;
+	readonly spares?: boolean;
 }
 
 /** Where a building's boxes stand now: how far down, and as they were. */
@@ -330,9 +332,9 @@ export class RuinSim {
 	private hit(
 		cause: RuinCause,
 		at: Vec3,
-		{ strength = 1, delayMs = 0, weight = 1, spare = -1, by }: Blow = {}
+		{ strength = 1, delayMs = 0, weight = 1, spare = -1, by, spares }: Blow = {}
 	) {
-		this.ruins.hit(cause, at, this.now, strength, delayMs / 1000, weight, spare, by);
+		this.ruins.hit(cause, at, this.now, strength, delayMs / 1000, weight, spare, by, spares);
 		this.tears.hit(cause, at, this.now + delayMs / 1000);
 	}
 
@@ -350,8 +352,11 @@ export class RuinSim {
 		const mine = by === undefined ? {} : { by };
 		const foes = by === undefined ? {} : { by: null };
 		const blew = { strength: CAR_BLAST.knockStrength };
-		for (const { at } of step.carBlasts ?? [])
-			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, blew);
+		// A car set off by an Invid (#3571): harms a house as that Invid, stopping short of the last leg unless it can fell.
+		const carBlow = (who?: InvidKind): Blow =>
+			who ? { ...blew, ...foes, ...(FELLS[who] ? {} : { spares: true }) } : blew;
+		for (const { at, who } of step.carBlasts ?? [])
+			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, carBlow(who));
 		// The Cyclone's guns, in armour (#2915): the Veritech's weights, from a smaller machine.
 		const { shot, bursts } = step.armour ?? {};
 		if (shot?.lands === 'world')
@@ -382,7 +387,7 @@ export class RuinSim {
 		const roof = run.beacon?.planted?.building ?? -1;
 		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at, { spare: roof, ...foes });
 		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
-		for (const { at } of step.street?.blasts ?? []) this.hit('missile', at, blew);
+		for (const { at, who } of step.street?.blasts ?? []) this.hit('missile', at, carBlow(who));
 		// The Invid's, by which of them it is (#3418).
 		for (const { who, at, damage, spares } of step.invidHits ?? [])
 			this.ruins.wear(at, damage, INVID_HARM.reach, this.now, FELLS[who] && !spares, foes.by);

@@ -116,4 +116,24 @@ describe('cars blow up under fire (#479)', () => {
 		expect(blastFalloff(CAR_BLAST.farthest)).toBe(0);
 		expect(blastFalloff(NaN)).toBe(0);
 	});
+
+	it('carries who set it off from the emptying hit to the blast, never overwritten while burning (#3571)', () => {
+		const d = new CarDamage<string>(3);
+		d.shoot('a', 0, 2);
+		d.shoot('a', 50, 1, undefined, 'scout');
+		d.shoot('a', 100, 5);
+		expect(d.frame(100).map((h) => h.kind)).toEqual(['hit', 'ignite', 'hit']);
+		expect(d.fuseOf('a')).toEqual({ until: 50 + CAR_FUSE.ms, by: 'scout' });
+		expect(d.frame(50 + CAR_FUSE.ms)).toEqual([
+			{ key: 'a', kind: 'blast', at: 50 + CAR_FUSE.ms, who: 'scout' }
+		]);
+		// Weakened by an Invid, emptied by the player: the blast carries no Invid.
+		d.shoot('b', 0, 2, undefined, 'scout');
+		d.shoot('b', 50, 1);
+		d.frame(50);
+		expect(d.fuseOf('b')).toEqual({ until: 50 + CAR_FUSE.ms });
+		const [blew] = d.frame(50 + CAR_FUSE.ms);
+		expect(blew).toEqual({ key: 'b', kind: 'blast', at: 50 + CAR_FUSE.ms });
+		expect('who' in blew!).toBe(false);
+	});
 });

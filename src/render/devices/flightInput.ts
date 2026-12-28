@@ -287,8 +287,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	};
 	// Jump and crouch on foot (#416): Space and C, the pad's X and LB.
 	let jumpPending = false;
+	let padJump = false;
 	let padCrouch = false;
-	// The thumb's Crouch button held (#416, #971 S5): touch's crouch, on foot and in Battloid (#1108).
+	// The thumb's Jump and Crouch buttons held (#416, #971 S5, #3596): touch's hold on foot and in armour.
+	let buttonJump = false;
 	let buttonCrouch = false;
 	let buttonGas = false;
 	const padJumpHeld = new Set<number>();
@@ -420,9 +422,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		battloidPending = false;
 		missilePending = false;
 		hopPending = false;
+		jumpPending = false;
 		exitPending = false;
 		dropPending = false;
 		shootPending = false;
+		padJump = false;
+		buttonJump = false;
 		buttonCrouch = false;
 		buttonGas = false;
 		buttonExitHeld = false;
@@ -918,12 +923,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (padMove.x || padMove.y || padLook.x || padLook.y) {
 				activePad = pad.index;
 			}
-			// X jumps, once a press; LB held crouches (#416).
+			// X jumps, once a press, and stays held for variable jump (#416, #3596); LB held crouches.
 			const jump = PAD.jump.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (jump && !padJumpHeld.has(pad.index)) {
 				jumpPending = true;
 				padJumpHeld.add(pad.index);
 			} else if (!jump) padJumpHeld.delete(pad.index);
+			padJump = jump;
 			padCrouch = PAD.crouch.some((index) => pad.buttons[index]?.pressed ?? false);
 			const use = PAD.fire.some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
 			if (use && !padUseHeld.has(pad.index)) {
@@ -939,6 +945,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		} else {
 			padMove = { x: 0, y: 0, sprint: false };
 			padLook = { x: 0, y: 0 };
+			padJump = false;
 			padCrouch = false;
 			padJumpHeld.clear();
 			padUseHeld.clear();
@@ -1122,6 +1129,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			tilt: look.tilt,
 			sprint: down('boost') || padMove.sprint || !!touch?.sprint,
 			jump: consumeJump(),
+			up: down('jump') || padJump || buttonJump,
 			use: consumeUse(),
 			radar: readRadar(),
 			// Never the thumb's far push, which only sprints (#3294).
@@ -1270,6 +1278,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (foot) jumpPending = true;
 			else hopPending = true;
 		},
+		/** The on-screen Jump button held down or let go (#3596). */
+		holdHop(down: boolean) {
+			buttonJump = down;
+		},
 		/** The on-screen Crouch button held down or let go (#416, #971 S5): on foot, and Battloid's (#1108). */
 		pressCrouch(down: boolean) {
 			buttonCrouch = down;
@@ -1398,8 +1410,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (lock === 'request') requestLock();
 			else if (lock === 'release') releaseLock();
 			foot = on;
+			jumpPending = false;
+			padJump = false;
 			dropPending = false;
 			shootPending = false;
+			buttonJump = false;
 			buttonCrouch = false;
 			buttonGas = false;
 			fingers.clear();

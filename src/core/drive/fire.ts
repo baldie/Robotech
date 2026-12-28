@@ -18,6 +18,7 @@
  */
 import { CAR_BLAST } from '../city/carBlast';
 import { rayBox } from '../collision/proxy';
+import type { InvidKind } from '../earth/tremors';
 import { rotateVector, type Vec3 } from '../math';
 import { carBox, DRIVE, type MovedCar, type ParkedCar } from './drive';
 
@@ -27,6 +28,8 @@ export interface CarRound {
 	readonly to: Vec3;
 	readonly travelMs: number;
 	readonly damage: number;
+	/** The Invid that fired it (#3571), if any. */
+	readonly who?: InvidKind;
 }
 
 /** A shell, missile or blast bursting at `at` (#810): it hurts every car within `reach` m by `damage`. */
@@ -34,6 +37,8 @@ export interface CarBurst {
 	readonly at: Vec3;
 	readonly reach: number;
 	readonly damage: number;
+	/** The Invid that caused it (#3571), if any. */
+	readonly who?: InvidKind;
 }
 
 /** A hit booked on a moved car (#810), landing at `due` (ms of the run's clock) at `point`. */
@@ -42,6 +47,8 @@ export interface CarStrike {
 	readonly due: number;
 	readonly damage: number;
 	readonly point: Vec3;
+	/** The Invid whose hit this is (#3571), carried onto the car's fuse if it empties it. */
+	readonly who?: InvidKind;
 }
 
 /** What a landed hit did (#810): where it struck the car, for the spark and the clang, and whether it killed it. */
@@ -144,7 +151,8 @@ export function aimAtCars(
 			id: best.id,
 			due: clock + r.travelMs * t,
 			damage: worn(best.car, r.damage),
-			point: { x: r.from.x + dx * t, y: r.from.y + dy * t, z: r.from.z + dz * t }
+			point: { x: r.from.x + dx * t, y: r.from.y + dy * t, z: r.from.z + dz * t },
+			...(r.who ? { who: r.who } : {})
 		});
 	}
 	for (const b of bursts) {
@@ -155,7 +163,8 @@ export function aimAtCars(
 					id: m.id,
 					due: clock,
 					damage: worn(car, b.damage),
-					point: b.at
+					point: b.at,
+					...(b.who ? { who: b.who } : {})
 				});
 	}
 	return out;
@@ -187,7 +196,13 @@ export function landStrikes(
 		if (!m || s.id === driving || m.drivenBy !== undefined) continue;
 		const health = Math.max(0, m.health - s.damage);
 		const died = !m.dead && health <= 0;
-		byId.set(s.id, { ...m, health, dead: m.dead || died });
+		const emptied = !m.burning && !m.blown && m.health > 0 && health <= 0;
+		byId.set(s.id, {
+			...m,
+			health,
+			dead: m.dead || died,
+			...(emptied && s.who ? { litBy: s.who } : {})
+		});
 		struck.push(died ? { id: s.id, at: s.point, died: true } : { id: s.id, at: s.point });
 	}
 	const cars = (moved ?? []).map((m) => byId.get(m.id)!);

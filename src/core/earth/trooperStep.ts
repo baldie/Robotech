@@ -19,6 +19,7 @@ import {
 	type RunStep
 } from '../run';
 import type { InvidHit, Rumble } from './houseHarm';
+import type { InvidKind } from './tremors';
 import { ROYAL } from './royal';
 import { DISCS, discsFrom, stepDiscs, type Disc } from './invidDiscs';
 import { type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
@@ -133,7 +134,7 @@ export function flying(
 	if (!kit || (!run.discs?.length && !fresh.length)) return { run, landed: [], harm: [] };
 	const landed: DiscLanded[] = [];
 	const harm: InvidHit[] = [];
-	const from = new Map<string, Vec3>();
+	const from = new Map<string, { readonly source: Vec3; readonly who: InvidKind }>();
 	if (run.discs?.length) {
 		const world = streetWorld(run, rules);
 		const broken = run.broken?.length ? new Set(run.broken) : null;
@@ -168,7 +169,7 @@ export function flying(
 					...(met.pane ? { pane: met.pane } : {}),
 					...(hit ? { hit: true as const } : {})
 				});
-				if (hit) from.set(disc.id, disc.from);
+				if (hit) from.set(disc.id, { source: disc.from, who: disc.who ?? 'shockTrooper' });
 				else if (disc.who) harm.push({ who: disc.who, at: met.at, damage: ROYAL.harm.disc });
 				else harm.push({ who: 'shockTrooper', at: met.at, damage: DISC_HARM });
 				return met.at;
@@ -176,9 +177,13 @@ export function flying(
 			STEP_MS
 		);
 		run = { ...run, discs: flown.discs };
-		for (const source of from.values())
+		for (const { source, who } of from.values())
 			if (!run.death.mia)
-				run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1, source }, rules).run;
+				run = applyHit(
+					run,
+					{ victim: { kind: 'pilot' }, damage: 1, source, invid: who },
+					rules
+				).run;
 	}
 	return { run: { ...run, discs: [...(run.discs ?? []), ...fresh] }, landed, harm };
 }

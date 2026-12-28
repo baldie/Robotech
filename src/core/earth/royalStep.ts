@@ -167,7 +167,11 @@ export function swarming(
 		).swarm;
 		// All that meet them in one step are one blow.
 		if (from[0] && !run.death.mia)
-			run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1, source: from[0] }, rules).run;
+			run = applyHit(
+				run,
+				{ victim: { kind: 'pilot' }, damage: 1, source: from[0], invid: 'royalCommand' },
+				rules
+			).run;
 	}
 	return { run: { ...run, swarm: [...left, ...fresh] }, landed, harm };
 }

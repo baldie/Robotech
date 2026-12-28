@@ -25,6 +25,7 @@
  * Its own module, in the city's chunk with core/net/cityRules, never the boot's.
  */
 import { buried } from '../earth/scout';
+import type { InvidKind } from '../earth/tremors';
 import {
 	CAR_ALARM,
 	CAR_ALARM_SHARE,
@@ -113,8 +114,8 @@ export interface StreetStep {
 	readonly sparks?: readonly Vec3[];
 	/** Poles whose transformer popped (#1055). */
 	readonly pops?: readonly number[];
-	/** Cars that blew up (#479), and where. */
-	readonly blasts?: readonly { readonly id: number; readonly at: Vec3 }[];
+	/** Cars that blew up (#479), where, and which Invid set each off (#3571), if any. */
+	readonly blasts?: readonly { readonly id: number; readonly at: Vec3; readonly who?: InvidKind }[];
 	/** Cars the player moved and left that were run over or stamped on (#2879), by their drive ids, where each stands. */
 	readonly crushed?: readonly { readonly id: number; readonly at: Vec3 }[];
 	/** Alarms finished off (#430): each one bleats. */
@@ -310,7 +311,7 @@ export class StreetSim {
 	}
 
 	/** Something hit near the street: breaks the props in reach, rippling out from `delayMs` on. How many it set going. */
-	hit(cause: BreakCause, at: Vec3, strength = 1, delayMs = 0, weight = 1): number {
+	hit(cause: BreakCause, at: Vec3, strength = 1, delayMs = 0, weight = 1, who?: InvidKind): number {
 		const due = this.now + delayMs;
 		// A dented car this lands on, its alarm going: finished off (#430).
 		if (this.alarms?.sounding)
@@ -325,7 +326,7 @@ export class StreetSim {
 					: [0, 0];
 		if (this.damage && reach)
 			for (const p of this.breaks.carsNear(at, reach))
-				this.damage.shoot(this.breaks.idOf(p), due, harm);
+				this.damage.shoot(this.breaks.idOf(p), due, harm, undefined, who);
 		if (CRUSHES.has(cause)) {
 			const own = reachOf('car', cause, strength);
 			this.crush((car) => distanceTo(car, at) <= own);
@@ -337,17 +338,23 @@ export class StreetSim {
 	 * A round going from `from` to `to`, landing `delayMs` on (#479): the first
 	 * car on its line takes `weight` of a round (the Veritech's, #638: 1/8).
 	 */
-	shoot(from: Vec3, to: Vec3, delayMs = 0, weight = 1): void {
+	shoot(from: Vec3, to: Vec3, delayMs = 0, weight = 1, who?: InvidKind): void {
 		if (!this.damage) return;
 		const car = this.breaks.carOnLine(from, to, CAR_BLAST.pad);
 		if (!car) return;
 		// It lands on the car a share of the way along its flight.
 		const t = car.t;
-		this.damage.shoot(this.breaks.idOf(car.placement), this.now + delayMs * t, weight, {
-			x: from.x + (to.x - from.x) * t,
-			y: from.y + (to.y - from.y) * t,
-			z: from.z + (to.z - from.z) * t
-		});
+		this.damage.shoot(
+			this.breaks.idOf(car.placement),
+			this.now + delayMs * t,
+			weight,
+			{
+				x: from.x + (to.x - from.x) * t,
+				y: from.y + (to.y - from.y) * t,
+				z: from.z + (to.z - from.z) * t
+			},
+			who
+		);
 	}
 
 	/**
@@ -454,15 +461,15 @@ export class StreetSim {
 		this.now = now;
 		const rang: number[] = [];
 		const sparks: Vec3[] = [];
-		const blasts: { id: number; at: Vec3 }[] = [];
+		const blasts: { id: number; at: Vec3; who?: InvidKind }[] = [];
 		const pops: number[] = [];
-		for (const { key: id, kind, point } of this.damage?.frame(now) ?? []) {
+		for (const { key: id, kind, point, who } of this.damage?.frame(now) ?? []) {
 			const p = this.placements[id]!;
 			if (kind === 'blast') {
 				// It goes, box and all, its alarm choked (#1044).
 				this.alarms?.blow(id);
 				this.breaks.blow(p);
-				blasts.push({ id, at: { x: p.x, y: p.y + 1, z: p.z } });
+				blasts.push({ id, at: { x: p.x, y: p.y + 1, z: p.z }, ...(who ? { who } : {}) });
 				continue;
 			}
 			rang.push(id);
@@ -535,7 +542,8 @@ export class StreetSim {
 		this.clearHatch(crossed.run);
 		const ticked = this.tick(step.run.clock);
 		// A car's blast hits the street round it (#479): its neighbours dent, one that took fire may go.
-		for (const b of ticked.blasts ?? []) this.hit('missile', b.at, CAR_BLAST.knockStrength);
+		for (const b of ticked.blasts ?? [])
+			this.hit('missile', b.at, CAR_BLAST.knockStrength, 0, 1, b.who);
 		const run = this.dented(crossed.run);
 		this.left = [];
 		const event = {
@@ -560,8 +568,8 @@ export class StreetSim {
 		// What a driven car broke running into it (#1343).
 		for (const s of step.drive?.step?.smashed ?? []) this.hit('ram', s.at, s.strength);
 		// A driven or moved car whose fuse burnt down (#1853) blows as a street car does.
-		for (const { at } of step.carBlasts ?? [])
-			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength);
+		for (const { at, who } of step.carBlasts ?? [])
+			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength, 0, 1, who);
 		const gun = step.gun;
 		// From the muzzle, not the seat's eye the gun's line starts at: what stands between stops nothing.
 		const from = gun?.muzzle ?? gun?.from;
