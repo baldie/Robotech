@@ -204,6 +204,11 @@ const RANCH: HomePlan = {
 	]
 };
 
+/** A chimney of brick up the outside of a wall, from the ground to its cap. */
+const chimney = slab;
+/** A porch's rail, as wide as its handrail, from its deck to its top: its balusters are too close to pass between. */
+const rail = slab;
+
 const COLONIAL: HomePlan = {
 	body: { x0: -5, x1: 5, z0: -4, z1: 4 },
 	wall: 0.2,
@@ -271,6 +276,7 @@ const COLONIAL: HomePlan = {
 		slab(-1.2, 1.2, 4, 5.5, 0, 0.2),
 		post(-1.1, 5.3, 0.2, 2.9),
 		post(1.1, 5.3, 0.2, 2.9),
+		chimney(-5.85, -5, -0.5, 0.5, 0, 8.92),
 		...gable({ x0: -5.3, x1: 5.3, z0: -4.45, z1: 4.45 }, 'x', 5.53, 8.2)
 	]
 };
@@ -313,13 +319,14 @@ const BUNGALOW: HomePlan = {
 		}
 	],
 	solids: [
-		// Its porch: the deck, three stone piers and the rails between, open before the door.
+		// Its porch: the deck, three stone piers and the rails between, open before the door. Then its chimney.
 		slab(-4.5, 4.5, 6, 8.4, 0, 0.2),
 		post(-4.2, 8.1, 0.2, 2.6, 0.25),
 		post(0.3, 8.1, 0.2, 2.6, 0.25),
 		post(4.2, 8.1, 0.2, 2.6, 0.25),
-		slab(-4, 0.1, 8.05, 8.15, 0.2, 1),
-		slab(2.9, 4, 8.05, 8.15, 0.2, 1),
+		rail(-4.4, 0.8, 8.13, 8.27, 0.2, 1.08),
+		rail(2.6, 4.4, 8.13, 8.27, 0.2, 1.08),
+		chimney(4.5, 4.9, -1.95, -1.05, 0, 5.22),
 		...gable({ x0: -5.25, x1: 5.25, z0: -6.6, z1: 6.6 }, 'z', 2.57, 4.9)
 	]
 };
@@ -428,11 +435,15 @@ const FARMHOUSE: HomePlan = {
 	],
 	stair: { x0: -0.9, x1: 0.1, foot: 2, head: -1.25 },
 	solids: [
-		// The porch round two sides: its deck and posts, its roof too high and thin to matter.
+		// The porch round two sides: its deck, posts and rails, its roof too high and thin to matter.
+		// Open before the front door, and at the side from the corner to the first rail.
 		slab(-7.9, 5.6, 4.25, 6.6, 0, 0.2),
 		slab(-7.9, -5.5, -4.25, 4.25, 0, 0.2),
-		...[-7.7, -4.4, -1.1, 2.2, 5.4].map((x) => post(x, 6.4, 0.2, 2.8, 0.08)),
-		...[-4.1, 0].map((z) => post(-7.7, z, 0.2, 2.8, 0.08)),
+		...[-7.6, -5.3, -1.8, 1.8, 5.3].map((x) => post(x, 6.4, 0.2, 2.8, 0.08)),
+		...[-1.6, 2.2].map((z) => post(-7.6, z, 0.2, 2.8, 0.08)),
+		rail(-5.4, -0.5, 6.43, 6.57, 0.2, 1.08),
+		rail(1.3, 5.4, 6.43, 6.57, 0.2, 1.08),
+		rail(-7.77, -7.63, -1.9, 2.2, 0.2, 1.08),
 		...gable({ x0: -5.8, x1: 5.8, z0: -4.65, z1: 4.65 }, 'x', 5.52, 8.8)
 	]
 };
@@ -478,6 +489,10 @@ const MOBILE: HomePlan = {
 		// Its two decks, sunk with it to a step's height.
 		slab(-2.6, 0.2, 2.3, 4, 0, 0.7),
 		slab(2.2, 3.4, -3.1, -2.3, 0, 0.7),
+		// The front one's rails, open at its steps and along its right-hand end past the first of them.
+		rail(-2.57, -2.43, 2.4, 3.9, 0.7, 1.58),
+		rail(-2.5, -1.7, 3.83, 3.97, 0.7, 1.58),
+		rail(0.03, 0.17, 2.4, 3.1, 0.7, 1.58),
 		...gable({ x0: -8.1, x1: 8.1, z0: -2.45, z1: 2.45 }, 'x', 2.97, 3.45)
 	]
 };
