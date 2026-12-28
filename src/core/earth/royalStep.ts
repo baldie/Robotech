@@ -4,6 +4,7 @@
  * among the Scouts; its gun's discs fly with the Shock Troopers' (./trooperStep).
  */
 import { box } from '../collision/proxy';
+import { inArmour } from '../drive/armour';
 import { heightAt } from '../onfoot/pilot';
 import { STEP_MS } from '../loop';
 import { length, scale, sub, type Vec3 } from '../math';
@@ -37,6 +38,16 @@ function inboundOf({ drive, aloft }: Run): Vec3[] {
 	return all.flatMap((m) => (m.live ? [m.position] : []));
 }
 
+/** Which way the player faces (radians): the way they ride, or look. */
+const facingOf = ({ drive, foot }: Run): number | undefined =>
+	drive && !inArmour(drive) ? drive.heading : foot?.yaw;
+
+/** `quarry`, and which way they face, for one that sees them. */
+function faced(quarry: ScoutQuarry | null, run: Run): ScoutQuarry | null {
+	const facing = facingOf(run);
+	return quarry && facing !== undefined ? { ...quarry, facing } : quarry;
+}
+
 /** One a step on, among `others`. */
 export const stepOne = (
 	s: Scout,
@@ -48,7 +59,7 @@ export const stepOne = (
 	fallen?: (building: number) => boolean,
 	rumbles: readonly Rumble[] = []
 ): RoyalStep =>
-	stepRoyal(s, quarry, world, STEP_MS, {
+	stepRoyal(s, faced(quarry, step.run), world, STEP_MS, {
 		pulses,
 		shots: shotsOf(step),
 		salvo: !!step.armour?.salvo,

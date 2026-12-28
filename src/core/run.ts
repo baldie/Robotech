@@ -6126,13 +6126,7 @@ function stormed(step: RunStep, storm: StormCode): RunStep {
 function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
-	const facing =
-		run.drive && !rules.drive?.code.inArmour(run.drive) ? run.drive.heading : run.foot?.yaw;
-	const quarry = {
-		position: bodyAt(run),
-		afoot: capsOf(run).body === 'pilot',
-		...(facing === undefined ? {} : { facing })
-	};
+	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
 	const { world, soldiers, troopers, royals } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
