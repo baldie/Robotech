@@ -1,7 +1,7 @@
 /**
- * A wave on Earth (#2906; the design is #2746): one Invid chases you in. Lose it
- * or beat it, and there is a lull; then a bunch comes, then a crowd, and so on for
- * as long as you last. It ends when you do.
+ * A wave on Earth (#2906; the design is #2746): one Invid chases you in. Beat
+ * it, and there is a lull; then a bunch comes, then a crowd, and so on for as
+ * long as you last. It ends when you do.
  *
  * David: "I think that's primarily the loop, and then there's just more in
  * subsequent waves."
@@ -11,12 +11,11 @@
  * have (Decision 0021): a wave walks in off the sand on its rounds, knowing
  * nothing of the player, and what makes the fight start is the player.
  *
- * - **The first** ends when its Invid is down or has given up looking. One that
- *   gave up is still about, and is counted among the next wave's.
- * - **Every later one** ends when all of it is down. None ever flees or hides,
- *   each walks the whole town for as long as it lives, and the last of a wave
- *   that has gone on a while is on the radar (`strays`), so it can be found; and
- *   the hand blaster costs nothing, so it can be killed.
+ * - **Every wave, the first included (#3597),** ends only when all of its own
+ *   Invid are down ("Meet one now"'s guests are nobody's wave). None ever flees
+ *   or hides, each walks the whole town for as long as it lives, and the last of
+ *   a wave that has gone on a while is on the radar (`strays`), so it can be
+ *   found; and the hand blaster costs nothing, so it can be killed.
  * - **A Flower of Life pulled in the lull** (#3227) ends it as Ready does: the same
  *   wave comes, now, and makes for the torn plant first.
  * - **They come down out of the sky** (#3431, ./skyfall), in two bunches on two sides
@@ -316,16 +315,14 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 	};
 	const is = (next: Partial<Waves>): Run => ({ ...run, waves: { ...waves, ...next } });
 	if (waves.phase === 'fighting') {
-		// The first has had them, if it ever has: only then can it have lost them.
-		const met = !waves.index && (was.met || scouts.some((s) => s.alert.state !== 'unaware'));
-		const lost = met && scouts.every((s) => s.fell || s.alert.state === 'unaware');
-		if (lost || scouts.every((s) => s.fell))
+		const wave = scouts.filter((s) => !s.guest);
+		if (wave.length && wave.every((s) => s.fell))
 			return {
 				...step,
 				run: is({ phase: 'quiet', phaseMs: 0 }),
 				waves: { ...NO_EVENTS, cleared: waves.index }
 			};
-		return { ...step, run: is(met ? { met } : {}) };
+		return { ...step, run: is({}) };
 	}
 	if (waves.phaseMs < kit.tuning.quietMs) return { ...step, run: is({}) };
 	const index = waves.index + 1;
@@ -358,7 +355,7 @@ function called(step: RunStep, rules: RunRules): RunStep {
 export function strays(run: Run, rules: RunRules): readonly Vec3[] {
 	const kit = rules.invid;
 	if (!kit || run.waves?.phase !== 'fighting' || run.waves.phaseMs < kit.tuning.strayMs) return [];
-	const up = (run.scouts ?? []).filter(scoutUp);
+	const up = (run.scouts ?? []).filter((s) => !s.guest && scoutUp(s));
 	return up.length === 1 ? [up[0]!.position] : [];
 }
 
