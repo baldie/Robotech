@@ -290,6 +290,8 @@ import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
+import type { FireAudio } from './ui/fireAudio';
+import { pickFireSound } from './core/audio/fire';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { hangarLiftFalloff } from './core/audio/hangarLift';
@@ -3035,6 +3037,19 @@ let flybys = 0;
 const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
+/** Fire heard on Earth (#3452): Macross City's burn silent, as they did. Its voices, fetched as the town is entered. */
+const fireSoundOn = onEarth && pickFireSound(search);
+let fireAudio: FireAudio | null = null;
+let fireAudioAsked = false;
+function fireAudioWanted(): void {
+	if (fireAudioAsked) return;
+	fireAudioAsked = true;
+	void import('./ui/fireAudio')
+		.then(({ createFireAudio }) => {
+			fireAudio = createFireAudio(engineSound, { lowPower: isLowPower() });
+		})
+		.catch((error: unknown) => console.warn('The fire sound is unavailable:', error));
+}
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -5459,6 +5474,8 @@ engine.runRenderLoop(() => {
 		// The destructible city moves on with the step (#813), after every hit it took:
 		// the glass due bursts, the cars due blow and the buildings due come down.
 		stepCity(step);
+		// The fires heard (#3452): the cars it blew burn on for a while.
+		fireAudio?.step(step);
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -5741,12 +5758,13 @@ engine.runRenderLoop(() => {
 			? { id: run.drive.id, position: pilotNow.position, facing: pilotNow.facing }
 			: null;
 	// The ungated city: it also clears the driven cars when the page is back in space (#3192).
+	// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
+	const carsDrawn = mpTabs
+		? mpTabs.drawnCars(othersAt, carsShown(pose, alpha), rules.drive?.cars, ownCar)
+		: carsShown(pose, alpha);
 	cityHere()?.drive?.frame(
 		driven,
-		// One another player drives, where they are drawn (#2489); whoever shares ours, in it (#2490).
-		mpTabs
-			? mpTabs.drawnCars(othersAt, carsShown(pose, alpha), rules.drive?.cars, ownCar)
-			: carsShown(pose, alpha),
+		carsDrawn,
 		ownCar,
 		observerView.eye,
 		// The effects' clock: the burning car plays slowly through MIA's slow blow (#1604).
@@ -6766,6 +6784,27 @@ engine.runRenderLoop(() => {
 			hearer,
 			!!breakables && carAlarmsOn && inCity && ended === null && !paused
 		);
+	// The fires near the ear (#3452, `?firesound=off`): cars, the Cyclone and rubble, on Earth.
+	if (fireSoundOn && inCity) fireAudioWanted();
+	if (fireAudio) {
+		const town = cityHere();
+		const heard = town && inCity && ended === null && !paused;
+		fireAudio.frame(
+			run,
+			carsDrawn ?? [],
+			heard
+				? {
+						layout: town.layout,
+						placements: town.street?.placements ?? [],
+						ruins: ruinsNow()?.ruins ?? null
+					}
+				: null,
+			hearer
+		);
+		// How many sound, for a headless check.
+		const said = String(fireAudio.playing);
+		if (document.body.dataset['fires'] !== said) document.body.dataset['fires'] = said;
+	}
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	{
