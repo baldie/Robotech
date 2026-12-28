@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
+import { buildCityRules } from '../net/cityRules';
+import { startRun } from '../net/start';
+import * as onFoot from '../onfoot';
+import { placePilot } from '../onfoot/placePilot';
+import { stepGuardian } from '../guardian/guardian';
+import { gunAim } from '../guardian/view';
+import { stepRun, type Run, type RunInput } from '../run';
 import { grown, inside, OPEN_GROUND, planShape, rectShape, type Spot } from './openGround';
 import { SCOUT, scoutAt, scoutsApart, stepScout, type Scout } from './scout';
-import { apart, at, townOf } from './scout.checks';
+import { apart, at, dataOf, townOf } from './scout.checks';
 
 const SEEDS = [5, 1, 42];
 const DT = STEP_MS / 1000;
@@ -104,5 +111,84 @@ describe('a Scout in a tight spot (#3554)', () => {
 			round++;
 		}
 		expect(round).toBeGreaterThan(2);
+	});
+});
+
+const STILL_INPUT: RunInput = {
+	launch: () => false,
+	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
+	foot: () => onFoot.STAND_STILL,
+	fire: () => false
+};
+
+describe('two Scouts at a narrow opening (#3618)', () => {
+	it.each([
+		{
+			name: 'development-01/choke-stand/n3l0 (3 Scouts, wide 5.92 m)',
+			seed: 1315271014,
+			player: { x: -99.81, z: -26.16 },
+			starts: [
+				{ x: -99.81, z: -34.16, heading: 0 },
+				{ x: -99.81, z: -38.16, heading: 0 },
+				{ x: -95.81, z: -38.16, heading: -0.32 }
+			]
+		},
+		{
+			name: 'development-02/choke-stand/n5l0 (5 Scouts, wide 7.51 m)',
+			seed: 742573051,
+			player: { x: -91.36, z: -54.11 },
+			starts: [
+				{ x: -83.36, z: -54.11, heading: -1.57 },
+				{ x: -83.36, z: -58.11, heading: -1.11 },
+				{ x: -83.36, z: -50.11, heading: -2.03 },
+				{ x: -79.36, z: -54.11, heading: -1.57 },
+				{ x: -79.36, z: -58.11, heading: -1.25 }
+			]
+		}
+	])('all get through without wedging: $name', ({ seed, player, starts }) => {
+		const { world } = townOf(seed);
+		let scouts: readonly Scout[] = starts.map((p, k) => scoutAt(world, p, p.heading, k + 1));
+		const quarry = { position: at(player.x, player.z), afoot: true };
+		const reached = new Set<number>();
+		for (let t = 0; t < 1800; t++) {
+			const stepped = scouts.map((s) => stepScout(s, quarry, world, STEP_MS).scout);
+			scouts = scoutsApart(stepped, world, STEP_MS);
+			for (const s of scouts)
+				if (apart(s.position, player) <= SCOUT.claw.reach + 0.5) reached.add(s.id);
+			if (reached.size === starts.length) break;
+		}
+		expect(reached.size, `only ${[...reached].join(',')} got through`).toBe(starts.length);
+	});
+
+	it('get through a narrow opening in a real Earth run (stepRun) without wedging', () => {
+		const seed = 1315271014;
+		const { sim } = townOf(seed);
+		const data = dataOf(seed);
+		const rules = buildCityRules(
+			data,
+			{ core: { stepGuardian }, view: { gunAim }, foot: onFoot },
+			{ sim }
+		);
+		const world = rules.scouts!.world;
+		// The two trailing Scouts that wedged at (-100, -36) while the player stood past the opening.
+		const scouts = [
+			scoutAt(world, { x: -99.81, z: -38.16 }, 0, 2),
+			scoutAt(world, { x: -95.81, z: -38.16 }, -0.32, 3)
+		];
+		const started = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		let run: Run = {
+			...placePilot(started, rules, at(-99.81, -26.16), Math.PI),
+			scouts
+		};
+		let struck = false;
+		for (let t = 0; t < 900; t++) {
+			const step = stepRun(run, STILL_INPUT, rules);
+			run = step.run;
+			if (run.scouts!.some((s) => s.claw !== null)) {
+				struck = true;
+				break;
+			}
+		}
+		expect(struck, 'neither wedged Scout reached the player through the opening').toBe(true);
 	});
 });

@@ -1277,6 +1277,35 @@ export function bleeding(
 	return { scout: { ...now, bleed }, ...(bled.length ? { bled } : {}) };
 }
 
+/** Remaining ground distance along `s`'s current path (`mind.way`), m. */
+function wayLeft(s: Scout): number {
+	const { way } = s.mind;
+	let d = 0;
+	for (let k = 0; k < way.length; k++) d += apart(way[k]!, k ? way[k - 1]! : s.position);
+	return d;
+}
+
+/**
+ * How much each of `a` and `b` gives way when they meet within `SCOUT.apart.least`.
+ * Two moving Scouts cannot split 50/50 at an opening one Scout wide without wedging
+ * each other against its corners (#3618): the one closer along its own way (tie-broken
+ * by id) keeps its line and the other yields, forming a strict total order.
+ */
+function apartSplit(a: Scout, b: Scout): readonly [number, number] {
+	// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426), nor is a Royal Command Battloid (#3432) at all: whoever is by it gives way.
+	if (a.kind || b.kind) {
+		const yields = (s: Scout, o: Scout) =>
+			s.enforcer || s.royal ? 0 : o.enforcer ? 1 : s.kind ? 0 : 1;
+		return [yields(a, b), yields(b, a)];
+	}
+	// Stationary or airborne bodies share the shove symmetrically.
+	if (a.speed <= 0.1 || b.speed <= 0.1 || !a.mind.way.length || !b.mind.way.length)
+		return [0.5, 0.5];
+	const diff = wayLeft(a) - wayLeft(b);
+	const aLeads = Math.abs(diff) > 1e-6 ? diff < 0 : a.id < b.id;
+	return aLeads ? [0, 1] : [1, 0];
+}
+
 /**
  * `scouts` with those that got too close to each other a little further apart
  * (#2906), so several after one quarry come round it and are never one body.
@@ -1309,10 +1338,7 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426), nor is a Royal Command Battloid (#3432) at all: whoever is by it gives way.
-			const yields = (s: Scout, o: Scout) =>
-				s.enforcer || s.royal ? 0 : o.enforcer ? 1 : s.kind ? 0 : o.kind ? 1 : 0.5;
-			const [mine, theirs] = [yields(a, b), yields(b, a)];
+			const [mine, theirs] = apartSplit(a, b);
 			const [p, q] = [(least - d) * mine, (least - d) * theirs];
 			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };
 			by[j] = { x: by[j]!.x - x * q, z: by[j]!.z - z * q };
