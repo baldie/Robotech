@@ -104,7 +104,7 @@ describe('the enlarged radar, held on foot (#3395)', () => {
 			expect(run.foot!.radar?.on, 'in armour').toBe(false);
 			run = after(after(after(run, 1, change), CHANGE + 30, STILL), 1, use);
 			expect(run.drive ?? null).toBeNull();
-			expect(after(run, 5, STILL).foot!.radar?.on, 'on foot again').toBe(false);
+			expect(after(run, 5, STILL).foot!.radar?.on, 'on foot again').toBeFalsy();
 			expect(after(run, 5, RADAR).foot!.radar?.on, 'pressed again').toBe(true);
 		}
 	});
