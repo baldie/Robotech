@@ -23,11 +23,14 @@ export function scoutPeeking(w: ScoutWorld, house: number, side: number): Scout 
 	const lot = w.layout.buildings[house]?.lot;
 	const at = lot && sidesOf(lot, PLACES.off)[side];
 	if (!at) return null;
+	// The place on that side: off its walls, which on a pre-built home (#2912) stand in from its lot.
+	const facing = (p: typeof at) => Math.atan2(p.look.x - p.x, p.look.z - p.z);
 	const place = w.places.hiding.findIndex(
-		(p) => p.building === house && Math.hypot(p.x - at.x, p.z - at.z) < 0.5
+		(p) => p.building === house && Math.cos(facing(p) - facing(at)) > 0.9
 	);
-	if (place < 0) return null;
-	const s = scoutAt(w, at, Math.atan2(at.look.x - at.x, at.look.z - at.z));
+	const spot = w.places.hiding[place];
+	if (!spot) return null;
+	const s = scoutAt(w, spot, facing(spot));
 	const from = s.position;
 	return {
 		...s,

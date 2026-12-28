@@ -26,7 +26,9 @@ describe.each(WHO)('%s', (who) => {
 			expect(drawn()).toBe(still);
 			for (const mesh of one.model.meshes) {
 				expect(mesh.subMeshes).toHaveLength(1);
-				expect(mesh.skeleton!.bones).toHaveLength(RIDER_JOINTS.length + (rook ? 1 : 0));
+				expect(mesh.skeleton!.bones).toHaveLength(
+					RIDER_JOINTS.length + (rook || who === 'Rand' ? 1 : 0)
+				);
 				expect(isCityHazed(mesh.material!)).toBe(true);
 			}
 			for (const mesh of one.model.meshes)

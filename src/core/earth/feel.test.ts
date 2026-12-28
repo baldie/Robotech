@@ -12,7 +12,7 @@ import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL, feltFrom } from './feel';
 import { FLOWER_CODE } from './flowerStep';
-import { SCOUT, scoutAt, scoutUp, stepScout, type Scout } from './scout';
+import { SCOUT, scoutAt, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 
 const { sim, world, ground } = townOf(5);
@@ -79,7 +79,8 @@ function unwatched(scouts: readonly Scout[], run: Run): readonly Scout[] {
 		const { world: eyes } = rules.scouts!;
 		now[k] = stepScout(s, null, eyes, STEP_MS, undefined, [], taken, plants, peeked, others).scout;
 	});
-	return now;
+	// ...and keeps clear of the rest, as in the run (#2906).
+	return scoutsApart(now, rules.scouts!.world, STEP_MS);
 }
 
 describe('the Invid feel a running engine (#2898)', () => {
@@ -97,8 +98,8 @@ describe('the Invid feel a running engine (#2898)', () => {
 		// They stood to do it...
 		const turning = play(on.run, 0.6, STAND).at(-1)!.run;
 		for (const s of turning.scouts!) expect(s.speed).toBe(0);
-		// ...and then they come.
-		const later = play(breath, 3, STAND).at(-1)!.run;
+		// ...and then they come, one of them round a home first (#2912).
+		const later = play(breath, 4, STAND).at(-1)!.run;
 		later.scouts!.forEach((s, k) =>
 			expect(apart(s.position, bike)).toBeLessThan(apart(breath.scouts![k]!.position, bike) - 15)
 		);

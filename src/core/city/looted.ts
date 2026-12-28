@@ -43,6 +43,8 @@ export const LOOTED = {
 	askew: 0.35,
 	/** Between two pieces on the floor (m). */
 	gap: 0.04,
+	/** ...and in a pre-built home, enough to walk between them (m). */
+	way: 0.7,
 	/** Kept round a piece dragged out (m): between two of them, room to pass. */
 	walk: 0.35,
 	/** A piece dragged out for each this much floor (m²), and the share of them down. */
@@ -160,9 +162,11 @@ export function lootFloor(
 	for (const p of [...down, ...others.filter((q) => onFloor(q) && !isShell(q.item))])
 		if (!flat(p)) solid.set(p, lies(p));
 	const rugs = down.filter(flat).map(lies);
+	// A pre-built home's rooms (#2912) are small: what is thrown about in them leaves a way by.
+	const gap = floor.rooms ? LOOTED.way : LOOTED.gap;
 	/** Is `f` clear of the floor's walls and ways, and of everything but `own`? */
 	const clear = (f: Footprint, own: Placement | null) =>
-		site.fits(f) && [...solid].every(([p, g]) => p === own || !overlapsBy(g, f, LOOTED.gap));
+		site.fits(f) && [...solid].every(([p, g]) => p === own || !overlapsBy(g, f, gap));
 
 	const out: Placement[] = [];
 	for (const p of left) {

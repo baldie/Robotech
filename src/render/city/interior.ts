@@ -7,8 +7,10 @@
 // in the city's cel shader and one for its glass: two draw calls, whatever
 // the building. From inside, the city's own walls are back faces and cull
 // away, so a window cut here looks straight out at the street.
+import { isHomeId } from '../../core/earth/homePrefabs';
 import { FIGHT_GAP } from '../coplanar';
 import {
+	hasLeaves,
 	CAR_HEIGHT,
 	CORE_WALL,
 	SKIN,
@@ -125,6 +127,9 @@ export function fadedPaint(seed: number): readonly (typeof PAINTS)[number][] {
 	const from = (Math.imul(seed ^ 0x2892, 0x9e3779b1) >>> 0) % PAINTS.length;
 	return [0, 3, 6].map((step) => PAINTS[(from + step) % PAINTS.length]!);
 }
+
+/** The Earth town's homes' (#2912): their models' own inner walls' (tools/assets/homes INSIDE), and a shade off it. Taste (materials): a guess. */
+const HOME_PAINT = [{ wall: rgb('#cfc6ae'), part: rgb('#c4baa2') }] as const;
 
 /** Floor finish per plan: a lobby's stone, corridors' carpet, offices' pale vinyl. */
 const FLOORS: Record<string, RGB> = {
@@ -853,7 +858,12 @@ export function* buildInteriorSteps(
 	const colours = palette.map(rgb);
 	const wanted = floors ? new Set(floors) : null;
 	// A house's rooms (#2892) are bare walls in its own faded paint, storey by storey.
-	const paint = inside.abandoned ? fadedPaint(inside.seed) : null;
+	const paint =
+		building.prefab && isHomeId(building.prefab.id)
+			? HOME_PAINT
+			: inside.abandoned
+				? fadedPaint(inside.seed)
+				: null;
 	const car = face(C.car, P.plain);
 	const ceiling = face(C.ceiling, P.plain);
 	const light = face(C.light, P.light, { ink: false });
@@ -992,7 +1002,7 @@ export function* buildInteriorSteps(
 	}
 	if (leaves && (!wanted || wanted.has(0)))
 		// A party-wall doorway (#1065) is open: no leaves.
-		for (const d of inside.doors) if (!d.onto && d.party === undefined) streetDoor(solid, d);
+		for (const d of inside.doors) if (!d.onto && hasLeaves(d)) streetDoor(solid, d);
 	return { solid, glass, lights };
 }
 

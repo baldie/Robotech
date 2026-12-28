@@ -17,6 +17,9 @@ import { noShadow } from '../shadowPolicy';
 
 /** Where they are stood up, from between its soles (m: out to each side, up, and behind), an exit's radius, and the part of its back they are on. */
 export const JET = { out: 0.2, up: 1.35, behind: 0.42, radius: 0.085, on: 'Part.tapa008' } as const;
+/** ...and on the armour it changes into (#3428): under the engines beside its wheels, `behind` from the middle of its hips. */
+export const PACK_JET = { out: 0.2, up: 1.2, behind: 0.42, radius: 0.085, on: 'pack' } as const;
+export type JetPlace = Readonly<Record<'out' | 'up' | 'behind' | 'radius', number>>;
 /** The glide's are the plume's `foot` colours: the exhaust drives those apart from the rest. */
 const PLUME: CraftPlume = {
 	core: [1, 0.97, 0.9],
@@ -57,10 +60,10 @@ function carried(nozzles: readonly Nozzle[], root: TransformNode, on: TransformN
 export function createCycloneJet(
 	scene: Scene,
 	root: TransformNode,
-	on: TransformNode = root
+	on: TransformNode = root,
+	{ out, up, behind, radius }: JetPlace = JET
 ): CycloneJet {
 	const down = unit(0, -1, -0.3);
-	const { out, up, behind, radius } = JET;
 	const nozzles = (['main', 'foot'] as const).flatMap((g) =>
 		pair(out, up, -behind, down, radius, g)
 	);

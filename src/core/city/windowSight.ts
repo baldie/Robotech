@@ -28,9 +28,11 @@
  *
  * Engine-free and deterministic.
  */
+import { homeOpening, homePanes, type HomePane } from '../earth/homeInterior';
+import { isHomeId } from '../earth/homePrefabs';
 import { facadeGlass } from './facade';
 import { LIFT, STOREY } from './interior';
-import type { CityLayout, Part } from './layout';
+import type { CityLayout, Part, Rect } from './layout';
 import { facetsOf, wallTopAt, type Facet } from './stairFrame';
 import { hasTallLobby } from './tallLobby';
 
@@ -47,6 +49,13 @@ export interface Glazed {
 	readonly ground: number;
 	/** The building's ground part with a double-height lobby (#633): its two storeys are one. */
 	readonly lobby: boolean;
+	/**
+	 * A measured house's own openings (#2912, core/earth/homeInterior `homePanes`):
+	 * its broken windows and open doorways, read instead of the facade's table;
+	 * and the hole in its roof, if it has one.
+	 */
+	readonly panes?: readonly HomePane[];
+	readonly open?: Rect;
 	/** Its walls, worked out the first time a line ends inside it. */
 	facets?: readonly Facet[];
 }
@@ -56,6 +65,18 @@ export function glazingOf(layout: CityLayout): Glazed[][] {
 	return layout.buildings.map((b) => {
 		const ground = b.parts[0]?.y0 ?? 0;
 		const lobby = hasTallLobby(b);
+		const home = b.prefab && isHomeId(b.prefab.id) ? b.prefab.id : null;
+		if (home) {
+			// Its walls' box alone lets sight in: a roof, a porch or a garage is solid.
+			const open = homeOpening(b, home);
+			const body = b.parts.length - 1;
+			return b.parts.map((part, i) => ({
+				part,
+				ground,
+				lobby: false,
+				...(i === body ? { panes: homePanes(b, home), ...(open ? { open } : {}) } : {})
+			}));
+		}
 		return b.parts.map((part, i) => ({ part, ground, lobby: lobby && i === 0 }));
 	});
 }
@@ -111,8 +132,10 @@ export function intoWindow(
 		if (s < -1e-6 || s > length + 1e-6) continue;
 		const y = ey + (ty - ey) * k;
 		// In over the wall's top is in through the roof.
-		if (y < p.y0 || y >= wallTopAt(p, x, z)) return false;
+		if (y < p.y0) return false;
+		if (y >= wallTopAt(p, x, z)) return throughRoof(g, ex, ey, ez, tx, ty, tz);
 		if (storey(g, y) !== storey(g, ty)) return false;
+		if (g.panes) return inPane(g.panes, f, x, y, z);
 		return facadeGlass(
 			p.facade,
 			p.shops,
@@ -124,8 +147,37 @@ export function intoWindow(
 		);
 	}
 	// It crosses no wall: in from above or below, through the roof or the floor.
-	return false;
+	return throughRoof(g, ex, ey, ez, tx, ty, tz);
 }
+
+/** Whether a line down to `t` comes in by the hole in a hurt home's roof (#2912), onto its top storey. */
+function throughRoof(
+	{ open, part }: Glazed,
+	ex: number,
+	ey: number,
+	ez: number,
+	tx: number,
+	ty: number,
+	tz: number
+): boolean {
+	const top = part.y1;
+	if (!open || ey <= top || ty >= top || ty < top - STOREY) return false;
+	const k = (ey - top) / (ey - ty);
+	const x = ex + (tx - ex) * k;
+	const z = ez + (tz - ez) * k;
+	return x > open.x0 && x < open.x1 && z > open.z0 && z < open.z1;
+}
+
+/** Whether a point on wall `f` is in one of a home's own openings (#2912). */
+const inPane = (panes: readonly HomePane[], f: Facet, x: number, y: number, z: number): boolean =>
+	panes.some(
+		(q) =>
+			q.out[0] * f.out[0] + q.out[1] * f.out[1] > 0.9 &&
+			y >= q.y0 &&
+			y <= q.y1 &&
+			(x - q.a[0]) * (q.b[0] - q.a[0]) + (z - q.a[1]) * (q.b[1] - q.a[1]) >= 0 &&
+			(x - q.b[0]) * (q.a[0] - q.b[0]) + (z - q.b[1]) * (q.a[1] - q.b[1]) >= 0
+	);
 
 /**
  * Whether the line from `e` to `t`, both outside the part, crosses it through
@@ -208,6 +260,7 @@ function glazedAt(
 	const s = ((x - f.a[0]) * dx + (z - f.a[1]) * dz) / length;
 	if (s < -1e-6 || s > length + 1e-6) return false;
 	if (y < p.y0 || y >= wallTopAt(p, x, z)) return false;
+	if (g.panes) return inPane(g.panes, f, x, y, z);
 	return facadeGlass(
 		p.facade,
 		p.shops,

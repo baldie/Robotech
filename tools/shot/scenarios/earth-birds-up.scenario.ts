@@ -10,6 +10,7 @@ export default {
 			{ frame: 20, down: ['KeyF'] },
 			{ frame: 22, up: ['KeyF'] }
 		],
-		frame: 90
+		frame: 90,
+		camera: '-173.5:15:-14,22,165,10'
 	}
 } satisfies Record<string, Scenario>;

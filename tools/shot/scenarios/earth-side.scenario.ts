@@ -10,9 +10,9 @@ export default {
 		camera: '9:1.7:-60,0,0,-6'
 	},
 	'earth-car': {
-		about: 'A car left for years on the main street of the Earth town (#2893)',
+		about: 'A car left for years on a side street of the Earth town (#2893)',
 		query: EARTH,
 		frame: 30,
-		camera: '28:2.2:-3,0,60,-14'
+		camera: '82:2.2:-81,0,116,-14'
 	}
 } satisfies Record<string, Scenario>;

@@ -6,7 +6,7 @@ export default {
 	'earth-decoy-throw': {
 		about:
 			'A cell of Protoculture in hand (#2900), its hold half full, about to be thrown down the street',
-		query: `${EARTH}&scout=off&shotpilot=-75.4:0:-18:0`,
+		query: `${EARTH}&scout=off&shotpilot=129:0:13.8:270`,
 		steps: [
 			{ frame: 20, down: ['KeyF'] },
 			{ frame: 24, up: ['KeyF'] },

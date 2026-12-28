@@ -17,12 +17,15 @@
  */
 import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Cut } from '../collision/cuts';
-import type { CityLayout } from '../city/layout';
+import type { Building, CityLayout } from '../city/layout';
 import { grassAreas, overGrass } from '../city/grass';
 import { levelsOf, stairOf, TRAM_STAIR, type TramStairParts } from '../city/levels';
 import type { XZ } from '../city/ways';
 import type { FootSurroundings } from '../onfoot/exit';
 import { pushClear } from '../onfoot/pilot';
+import type { HomeId } from '../earth/homePlans';
+import { homeOpening, openFloor } from '../earth/homeInterior';
+import { isHomeId } from '../earth/homePrefabs';
 import { localeOf } from '../world/locale';
 import { partBox } from '../world/structure';
 
@@ -87,10 +90,11 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 			if (b.prefab && p.shape === 'wedge') continue;
 			const { x0, x1, z0, z1, y0, y1 } = p;
 			const { slope } = partBox(p);
-			out.push({
+			const whole: FenceRect = {
 				...{ kind: 'building', building, x0, x1, z0, z1, y0, y1 },
 				...(slope ? { slope } : {})
-			});
+			};
+			out.push(...(p === b.parts.at(-1) ? openTopped(whole, b) : [whole]));
 		}
 	});
 	out.push(...edgeStrips(layout));
@@ -98,6 +102,33 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 	for (const r of layout.mesa?.keeps ?? [])
 		out.push({ kind: 'edge', ...r, y0: -FENCE_RISE, y1: layout.mesa!.keepTall });
 	return out;
+}
+
+/** A home's walls under an opened roof keep their fence this thick (m): no wheels in by its doors. */
+const WALL = 0.3;
+/** The fence under its open top storey stops this far short of that floor (m): in there it is in a room, on no roof. */
+const UNDER = 2.2;
+
+/**
+ * `whole`, the fence of a home's walls, less what is open to the sky over its top
+ * storey (#2912): whoever comes down there in armour comes down on the floor they see.
+ */
+function openTopped(whole: FenceRect, b: Building): FenceRect[] {
+	const id = b.prefab?.id;
+	// (The ruin's rafters still bear: nothing comes down through them.)
+	const hole = id && isHomeId(id) && id !== 'ruin' ? homeOpening(b, id) : null;
+	if (!hole) return [whole];
+	const x0 = Math.max(hole.x0, whole.x0 + WALL);
+	const x1 = Math.min(hole.x1, whole.x1 - WALL);
+	const z0 = Math.max(hole.z0, whole.z0 + WALL);
+	const z1 = Math.min(hole.z1, whole.z1 - WALL);
+	return [
+		{ ...whole, x1: x0 },
+		{ ...whole, x0: x1 },
+		{ ...whole, x0, x1, z1: z0 },
+		{ ...whole, x0, x1, z0: z1 },
+		{ ...whole, x0, x1, z0, z1, y1: openFloor(b, id as HomeId) - UNDER }
+	].filter((f) => f.x1 > f.x0 && f.z1 > f.z0 && f.y1 > f.y0);
 }
 
 /**

@@ -239,6 +239,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	flowers: worlds((f) => f.torn),
 	brushed: theirs((at) => at),
 	rocks: worlds((at) => at),
+	tremors: worlds((t) => t[0]?.at),
 	swings: worlds((s) => s[0]?.at)
 };
 

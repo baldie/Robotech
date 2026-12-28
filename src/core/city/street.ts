@@ -56,6 +56,7 @@ import {
 	Breakables,
 	crossing,
 	distanceTo,
+	isPanel,
 	reachOf,
 	WHOLE_STREET,
 	type BreakCause,
@@ -188,6 +189,9 @@ export function ownFeet(step: RunStep, rules: RunRules): FootHit | null {
 		? { cause: 'landing', at, strength: (landed.sound - 0.55) / 0.45 }
 		: { cause: 'stomp', at, strength: footfallThudAt(mode?.stand ?? 0).sound };
 }
+
+/** How far round its middle a Scout takes a fence with it, and from its soles up (m). */
+const SCOUT_BODY: Body = { reach: 1.1, below: 0.2, above: 3 };
 
 /** The street's rules over one run's record at a time (`stand`). */
 export class StreetSim {
@@ -524,6 +528,7 @@ export class StreetSim {
 			this.through(from, to, body)
 		);
 		this.takeFire(step, rules);
+		this.trample(was, step.run);
 		this.clearHatch(crossed.run);
 		const ticked = this.tick(step.run.clock);
 		// A car's blast hits the street round it (#479): its neighbours dent, one that took fire may go.
@@ -587,6 +592,16 @@ export class StreetSim {
 			if (burst.dumb) this.hit('dumbfire', burst.at);
 			else if (!burst.onTarget) this.hit('missile', burst.at, 1, 0, VERITECH.missile);
 		return shots;
+	}
+
+	/** An Invid Scout on its feet walks straight through a yard's fence (#2912), and over it goes. */
+	private trample(was: Run, run: Run): void {
+		for (const s of run.scouts ?? []) {
+			const from = was.scouts?.find((o) => o.id === s.id)?.position;
+			if (!from || s.flight?.phase === 'air') continue;
+			for (const p of this.breaks.crossed(from, s.position, SCOUT_BODY))
+				if (isPanel(p.item)) this.breaks.knock(p, from, this.now);
+		}
 	}
 
 	/** The foes' feet and fire, the Destroid's rounds, and the machine's own feet. */

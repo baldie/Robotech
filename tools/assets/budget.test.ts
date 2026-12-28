@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { VariantConfig, VariantName } from './config';
 import type { ManifestEntry } from './manifest';
-import { SLICE_BUDGET_BYTES, checkBudget, checkLiteSizes } from './run';
+import { SLICE_BUDGET_BYTES, checkBudget, checkEarthBudget, checkLiteSizes } from './run';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
@@ -72,6 +72,27 @@ describe('checkBudget', () => {
 		expect(checkBudget(entries, 10_000_000)).toEqual([]);
 	});
 
+	it('weighs what Earth loads by itself: its own variants, its slices and the hero (#3428)', () => {
+		const entries = [
+			entry('vermillion', 'slice', 2_000_000),
+			entry('vermillion', 'battloid', 3_000_000),
+			entry('vermillion', 'rig', 50_000_000),
+			entry('cyclone', 'slice', 1_000_000),
+			entry('meltrandi', 'slice', 9_000_000),
+			entry('rand-cyclone', 'earth', 1_000_000)
+		];
+		expect(checkEarthBudget(entries, 5_000_000)).toEqual([]);
+		expect(checkEarthBudget(entries, 4_999_999)[0]!.detail).toContain('5000000');
+	});
+
+	it('Earth’s models are within the budget as committed (#3428)', () => {
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		expect(entries.filter((e) => e.variant === 'earth').length).toBeGreaterThan(0);
+		expect(checkEarthBudget(entries, SLICE_BUDGET_BYTES)).toEqual([]);
+	});
+
 	it('says the total is slice-only, and does not count rig bytes in it', () => {
 		const entries = [entry('a', 'slice', 11_000_000), entry('a', 'rig', 5_000_000)];
 		const detail = onlyFinding(entries, 10_000_000).detail;
@@ -122,7 +143,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(25_651);
+		expect(size('public/assets/manifest.json')).toBe(26_870);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {

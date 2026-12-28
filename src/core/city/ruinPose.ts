@@ -86,7 +86,9 @@ export function roundsTo(h: RuinHealth, stage: ShotRuinStage): number {
  * never the nearer (#1619).
  */
 export function wallPoint(layout: CityLayout, id: number): Vec3 | null {
-	const p = layout.buildings[id]?.parts[0];
+	const b = layout.buildings[id];
+	// A pre-built one's walls are its last part (core/city/prefabs): its first may be a porch's step.
+	const p = b?.prefab ? b.parts.at(-1) : b?.parts[0];
 	if (!p) return null;
 	const x = p.x0 + Math.min(0.5, (p.x1 - p.x0) / 2);
 	return { x, y: p.y0 + (p.y1 - p.y0) / 3, z: (p.z0 + p.z1) / 2 };

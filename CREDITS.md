@@ -143,7 +143,10 @@ of its own under its own licence.
 The name is the downloaded file's; the maker's own page is not known. The files
 here and in the game are a **modified version** of that 3D-printing file: turned
 from one solid figure into a game model, taken apart along its plates, slimmed
-down, painted blue, rigged and made to move. That modified version is shared
+down, painted blue, rigged and made to move. Since #3428 it is what the player's
+Cyclone changes into on Earth, its helmet painted red and its visor dark, its
+parts taking the place of danyelon's bike and EricBlend's rider (both above) one
+by one. That modified version is shared
 under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
 it says. The NonCommercial term fits this project, which is permanently
 non-commercial (`CONSTITUTION.md` §1). **If the game ever makes money, this model
@@ -598,6 +601,19 @@ from. The game will ship **modified versions** only: cut into props, car and
 facade pieces, recoloured toward the city's pastels, stored as Draco and drawn
 in its inked cel shader. The packs are kept out of git
 (`assets/private/eh98/`, `assets/private.md`); only baked kits ship.
+
+### The Earth town's homes: Low Poly Suburb and Low Poly Post-Apocalyptic City by EH98 (#2912)
+
+| Models | Author | Licence | Source |
+|---|---|---|---|
+| Six houses (ranch, colonial, bungalow, cape cod, farmhouse, mobile home), their fences and yard things | EH98 | The pack's own licence: royalty-free in commercial and non-commercial projects, modifiable; the models never resold or redistributed as-is or repacked as an asset pack | Low Poly Suburb, by EH98 (downloaded by David) |
+| `ruin_house` | EH98 | The same terms: royalty-free, modifiable, never redistributed as an asset pack | Low Poly Post-Apocalyptic City, by EH98 (downloaded by David) |
+
+**Modified versions**: every house is worn down (faded and stained paint, broken
+and boarded windows, ivy, doors open or gone, holes in some roofs and others
+gone), cut into walls, floors and stairs the game can break, stored as Draco,
+sealed, and drawn in the inked cel shader. Both packs are kept out of git, as
+the bundle above is.
 
 ### The depots' store console: Low Poly Sci-Fi Station by EH98 (#2176)
 

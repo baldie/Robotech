@@ -103,6 +103,9 @@ const sub = (p: XZ, q: XZ): XZ => [p[0] - q[0], p[1] - q[1]];
 const dot = (p: XZ, q: XZ) => p[0] * q[0] + p[1] * q[1];
 const len = (p: XZ) => Math.hypot(p[0], p[1]);
 
+/** What `roomOf` calls the `k`th room of a floor that names its own (#2912). */
+export const ownRoomId = (k: number): string => `front${k}`;
+
 /** A floor's rooms, read off its site: each the box of the floor `roomOf` gives that name. */
 export function roomsOf(site: FloorSite): Room[] {
 	const steps = roomsOfSteps(site);
@@ -262,7 +265,11 @@ export function* planHomeFloorSteps(
 	const cycle: readonly HomeUse[] = ['living', 'kitchen', 'bedroom', 'bedroom'];
 	let turn = Math.floor(rnd() * cycle.length);
 	// A house's rooms (#2892) are used by their size and storey, not in turn.
-	const house = inside.abandoned ? houseUses(rooms, floor.level, rnd) : null;
+	const house = floor.rooms
+		? new Map(floor.rooms.flatMap((r, i) => (r.use ? [[ownRoomId(i), r.use] as const] : [])))
+		: inside.abandoned
+			? houseUses(rooms, floor.level, rnd)
+			: null;
 	const out: Placement[] = [];
 	const taken: Footprint[] = [];
 	for (const room of rooms) {

@@ -6,7 +6,7 @@ export default {
 	'earth-blaster': {
 		about:
 			'The hand blaster (#2896): shooting out a ground-floor window of the Earth town, its sight and its heat',
-		query: `${EARTH}&shotpilot=50.3:0:6.6:0`,
+		query: `${EARTH}&shotpilot=-135.7:0:-6.6:180`,
 		steps: [{ frame: 8, press: ['KeyZ'] }],
 		frame: 11,
 		hud: true

@@ -1,6 +1,6 @@
 import { box, type Box } from '../collision/proxy';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../city/layout';
-import { breakKindOf, TRUNK } from '../city/breakables';
+import { breakKindOf, isPanel, TRUNK } from '../city/breakables';
 import { parkedCars, standingCars, type Placement } from '../city/dressing';
 import { roofCar } from '../city/roofCar';
 import { itemSize } from '../city/kits';
@@ -31,7 +31,7 @@ import {
 	passageSolids,
 	type SpacyPassage
 } from '../city/spacyPassage';
-import { furnitureBoxes, streetPropBoxes } from '../city/solids';
+import { furnitureBoxes, standing, streetPropBoxes } from '../city/solids';
 import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { depotsOf } from '../depot/depots';
 import { depotMastSolids } from '../depot/mast';
@@ -518,6 +518,11 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 		// Down for years (#2893): it lies there, a step high, and stands in nobody's way.
 		if (p.left && (p.still || p.tip)) continue;
 		const [w, h, d] = itemSize(p.item);
+		// A panel of fence (#2912) is a wall as long as it is.
+		if (isPanel(p.item)) {
+			out.set(standing(p.x, p.z, p.yaw, w / 2, d / 2, p.y, p.y + h), p);
+			continue;
+		}
 		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
 		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
 		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);

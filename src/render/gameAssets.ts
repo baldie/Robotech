@@ -49,6 +49,8 @@ export const INVID_SCOUT_MODEL = 'invid-scout';
  * preview (render/city/modelPreview), on Earth. The first load's budget leaves it out.
  */
 export const PICKED_VARIANT = 'picked';
+/** A model loaded in the Earth biome alone (#3428), weighed with the rest of what Earth loads (tools/assets/run `checkEarthBudget`). */
+export const EARTH_VARIANT = 'earth';
 /** The Invid Shock Trooper (#3246), skinned: render/city/shockTrooperModel. */
 export const INVID_SHOCK_TROOPER_MODEL = 'invid-shock-trooper';
 /** The Invid Enforcer (#3247), skinned: render/city/enforcerModel. */
@@ -59,7 +61,7 @@ export const ROYAL_COMMAND_BATTLOID_MODEL = 'royal-command-battloid';
 export const ARMOURED_RIDER_MODEL = 'armoured-rider';
 /** Rook's Cyclone armour (#3249), skinned: render/city/rookModel. */
 export const ROOK_CYCLONE_MODEL = 'rook-cyclone';
-/** Rand's Cyclone armour (#3250), skinned: render/city/randModel. */
+/** Rand's Cyclone armour (#3250), what the player's Cyclone changes into (#3428), skinned: render/city/randModel. */
 export const RAND_CYCLONE_MODEL = 'rand-cyclone';
 /** The Alpha Fighter (#3251), parked, in three paints: render/city/alphaModel. */
 export const ALPHA_FIGHTER_MODEL = 'alpha-fighter';

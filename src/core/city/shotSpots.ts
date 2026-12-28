@@ -209,6 +209,8 @@ export function roomSpot(layout: CityLayout, use: HomeUse): PilotSpot | null {
 	for (let id = 0; id < layout.buildings.length; id++) {
 		if (!isHome(layout, id)) continue;
 		const inside = interiors.interiorFor(id);
+		// The stove is the first thing to go from a house left for years (./looted): its sink stays.
+		const wanted = inside.abandoned && use === 'kitchen' ? 'rooms/sink' : key.piece;
 		for (let k = 0; k < inside.floors.length; k++) {
 			if (!isHomeFloor(inside, inside.floors[k]!)) continue;
 			const site = inside.abandoned ? siteOf(inside, inside.floors[k]!) : null;
@@ -217,7 +219,7 @@ export function roomSpot(layout: CityLayout, use: HomeUse): PilotSpot | null {
 			// standing, with floor to stand on before it in its own room.
 			const piece = planOfficeFloor(inside, k).placements.find(
 				(p) =>
-					p.item === key.piece &&
+					p.item === wanted &&
 					(!site ||
 						(!p.tip &&
 							site.fits({

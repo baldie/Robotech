@@ -13,7 +13,7 @@ import { at, townOf } from './scout.checks';
 
 export const SEED = 5;
 /** A house of one storey with four windows a side and rooms behind them, and one with wide ones. */
-export const HOUSE = 8;
+export const HOUSE = 2;
 export const WIDE = 3;
 /** Its side toward high x. */
 export const EAST_SIDE = 1;
@@ -55,6 +55,31 @@ export function floorSpots(inside: Interior): Vec3[] {
 	for (let x = Math.min(...xs) + 0.85; x < Math.max(...xs) - 0.5; x++)
 		for (let z = Math.min(...zs) + 0.85; z < Math.max(...zs) - 0.5; z++) out.push(at(x, z, f.y));
 	return out;
+}
+
+/** The ground floor's wall toward high x, and where along z its windows are. */
+export function eastSide(inside: Interior) {
+	const wall = inside.floors[0]!.perimeter.find((w) => w.out[0] === 1)!;
+	const way = Math.sign(wall.b[1] - wall.a[1]);
+	const windows = wall.glass
+		.map(({ u0, u1 }) => [wall.a[1] + u0 * way, wall.a[1] + u1 * way].sort((a, b) => a - b))
+		.sort((a, b) => a[0]! - b[0]!) as [number, number][];
+	return {
+		wall,
+		/** The middle of the window nearest `z`. */
+		windowAt: (z: number) =>
+			windows
+				.map(([a, b]) => (a + b) / 2)
+				.reduce((p, q) => (Math.abs(q - z) < Math.abs(p - z) ? q : p)),
+		/** The middle of the wall between the window `z` is in and the next. */
+		besideWindow: (z: number) => {
+			const k = Math.max(
+				1,
+				windows.findIndex(([a, b]) => a < z && b > z)
+			);
+			return (windows[k - 1]![1] + windows[k]![0]) / 2;
+		}
+	};
 }
 
 const side = (o: XZ, d: XZ, r: XZ) => (d[0] - o[0]) * (r[1] - o[1]) - (d[1] - o[1]) * (r[0] - o[0]);

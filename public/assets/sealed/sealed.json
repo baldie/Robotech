@@ -243,6 +243,33 @@
 		}
 	},
 	{
+		"id": "homes",
+		"title": "Worn suburban homes, from Low Poly Suburb and Low Poly Post-Apocalyptic City (EH98)",
+		"source": "assets/private/eh98/WornHomes/",
+		"sourceHash": "8eafe05ec0a68a5b",
+		"file": "model.bin",
+		"bytes": 454964,
+		"hash": "6112690315303d6d",
+		"plainBytes": 454928,
+		"plainHash": "efd131dcad13829b",
+		"kit": true,
+		"runtime": {
+			"nodes": 38,
+			"meshes": 38,
+			"primitives": 38,
+			"triangles": 101771,
+			"vertices": 103626,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				18.9,
+				9.65,
+				19.27
+			]
+		}
+	},
+	{
 		"id": "jsprops",
 		"title": "Street props and trees, from Low Poly Japanese Street (EH98)",
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
@@ -1403,6 +1430,33 @@
 				8.08,
 				2.93,
 				2.91
+			]
+		}
+	},
+	{
+		"id": "yards",
+		"title": "What was left in the yards, from Low Poly Suburb (EH98)",
+		"source": "assets/private/eh98/WornHomes/",
+		"sourceHash": "d14994f84e48b82a",
+		"file": "model.bin",
+		"bytes": 28404,
+		"hash": "1b6b70b0c004230b",
+		"plainBytes": 28368,
+		"plainHash": "a5163f7182e1d7a4",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 4086,
+			"vertices": 3238,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				7.2,
+				3.13,
+				5.25
 			]
 		}
 	}
