@@ -19,6 +19,7 @@ import {
 	stepWorld,
 	withSeat,
 	seatOf,
+	waitsAgain,
 	type PlayerId,
 	type World
 } from '../../players/world';
@@ -150,8 +151,13 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			latches.clear(inside.player);
 			const { player, token } = inside;
 			// What they had about them stays in the world: the car, and what they held.
-			if (rules.waves && world.players[player]?.mia)
-				fallen.set(token, { ...seatOf(world, player), drive: null });
+			const mia = world.players[player]?.mia;
+			if (rules.waves && mia) {
+				const run = seatOf(world, player);
+				// Whether anybody is up is asked again as they come back (#3648).
+				const death = { ...run.death, mia: waitsAgain(mia) };
+				fallen.set(token, { ...run, death, drive: null });
+			}
 			world = leaveWorld(world, player, rules);
 			forget();
 		},

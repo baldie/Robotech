@@ -12,7 +12,7 @@
  * fields is; a field added to `Run` does not compile until it is there.
  */
 import { ARRIVAL_GAP_MS } from '../arrival/arrival';
-import type { DeathState } from '../death/death';
+import type { DeathState, Mia } from '../death/death';
 import type { Drive, MovedCar } from '../drive/drive';
 import { parkCar, withMoved } from '../drive/left';
 import { cardHolds } from '../biomeCard/card';
@@ -402,14 +402,37 @@ export function deserted(world: World): World {
 	return allUp(world).length ? world : markDeserted(world, Object.keys(world.players));
 }
 
-/** `deserted`, where everybody up is `gone`, their seats held for them. One MIA and `gone` too waits until they are back. */
+/**
+ * `world` as those `gone`, their seats held for them, leave it (#3648). Everybody
+ * up is `gone`: whoever is MIA and here waits for no wave. Somebody up is here:
+ * one MIA and `gone` waits for it again, whatever emptied the arena before.
+ */
 function desertedBy(world: World, gone: ReadonlySet<PlayerId>): World {
+	if (!gone.size) return world;
 	const up = allUp(world);
-	if (!up.length || !up.every((id) => gone.has(id))) return world;
+	if (!up.length) return world;
+	if (up.some((id) => !gone.has(id))) return undeserted(world, gone);
 	return markDeserted(
 		world,
 		Object.keys(world.players).filter((id) => !gone.has(id))
 	);
+}
+
+/** `world` with those of `ids` who are MIA out for their wave as ever. */
+function undeserted(world: World, ids: ReadonlySet<PlayerId>): World {
+	let { players } = world;
+	for (const id of ids) {
+		const p = players[id];
+		if (p?.mia?.deserted) players = { ...players, [id]: { ...p, mia: waitsAgain(p.mia) } };
+	}
+	return players === world.players ? world : { ...world, players };
+}
+
+/** `mia`, not `deserted`: they wait for their wave's end. */
+export function waitsAgain(mia: Mia): Mia {
+	const out: { -readonly [K in keyof Mia]: Mia[K] } = { ...mia };
+	delete out.deserted;
+	return out;
 }
 
 /** Everybody in `world` who is not MIA. */
