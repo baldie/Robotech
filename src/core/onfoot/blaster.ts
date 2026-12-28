@@ -32,7 +32,7 @@ import {
 } from '../meters/meters';
 import { footCamera } from './camera';
 import type { FootSurroundings } from './exit';
-import { crossesPane, cutOpenings, type PaneIndex } from './openWindows';
+import { crossesPane, cutOpenings, standsOpen, type PaneIndex } from './openWindows';
 import { lookFrom, rightOf, turnBetween, type Pilot, type PilotTuning } from './pilot';
 
 export const BLASTER = {
@@ -215,7 +215,7 @@ const crossings = (
 	(windows?.all ?? [])
 		.flatMap((pane) => {
 			const at = crossesPane(pane, o, d);
-			return at === null || at > range ? [] : [{ pane, t: at, open: !!broken?.has(pane.id) }];
+			return at === null || at > range ? [] : [{ pane, t: at, open: standsOpen(pane, broken) }];
 		})
 		.sort((a, b) => a.t - b.t);
 
