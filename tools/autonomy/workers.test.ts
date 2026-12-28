@@ -73,7 +73,7 @@ describe('worker numbers from the pace file (#3487)', () => {
 		[[8, 1, 2], [7, 1, 2], 'claude 8 to 7'],
 		[[1, 0, 2], [3, 0, 2], 'claude 1 to 3'],
 		[[1, 1, 2], [2, 1, 2], 'claude 1 to 2'],
-		[[4, 3, 2], [4, 1, 2], 'agy 3 to 1'],
+		[[4, 3, 2], [4, 2, 2], 'agy 3 to 2'],
 		[[4, -1, 2], [4, 0, 2], 'agy -1 to 0'],
 		[[4, 0, 1], [4, 0, 2], 'review 1 to 2'],
 		[[4, 0, 9], [4, 0, 5], 'review 9 to 5']
@@ -106,7 +106,7 @@ const issue = (number: number, labels: string[] = ['task'], over: Partial<Issue>
 	comments: [],
 	...over
 });
-const marked = (number: number, labels: string[] = ['task'], body = 'Do it.\n\nFits: AGY\n') =>
+const kept = (number: number, labels: string[] = ['task'], body = 'Do it.\n\nFits: Claude\n') =>
 	issue(number, labels, { body });
 const claimed = (number: number, who: string, body = ''): Issue =>
 	issue(number, ['task', 'in-progress'], {
@@ -130,34 +130,32 @@ const run = (
 		...(stop ? { stop } : {})
 	});
 
-describe('the AGY mark (#3487)', () => {
-	it('is a line of its own by a trusted author, not a mention in code', () => {
-		expect(fitsAgy(marked(1))).toBe(true);
-		expect(fitsAgy(marked(1, ['task'], 'x\r\nFits: AGY\r\ny'))).toBe(true);
-		expect(fitsAgy(marked(1, ['task'], '- **Fits: AGY.** Small and pure.'))).toBe(true);
-		expect(fitsAgy(marked(1, ['task'], '**Fits:** AGY'))).toBe(true);
-		expect(fitsAgy(issue(1, ['task'], { comments: [{ author: APP, body: 'Fits: AGY' }] }))).toBe(
-			true
-		);
-		expect(fitsAgy(marked(1, ['task'], '`Fits: AGY`'))).toBe(false);
-		expect(fitsAgy(marked(1, ['task'], '```\nFits: AGY\n```'))).toBe(false);
-		expect(fitsAgy(marked(1, ['task'], 'A line that says Fits: AGY marks it.'))).toBe(false);
-		expect(fitsAgy(marked(1, ['task'], "Fits: AGY's style"))).toBe(false);
-		expect(fitsAgy(issue(1, ['task'], { author: 'stranger', body: 'Fits: AGY' }))).toBe(false);
-		expect(
-			fitsAgy(issue(1, ['task'], { comments: [{ author: 'stranger', body: 'Fits: AGY' }] }))
-		).toBe(false);
+describe('what AGY may take (#3487)', () => {
+	it('is any ticket, bugs included', () => {
+		expect(fitsAgy(issue(1))).toBe(true);
+		expect(fitsAgy(issue(1, ['bug', 'agent-proposed', 'low-priority']))).toBe(true);
+		expect(fitsAgy(issue(1, ['task'], { body: 'Fits: AGY' }))).toBe(true);
 	});
 
-	it('never counts on a bug', () => {
-		expect(fitsAgy(marked(1, ['bug']))).toBe(false);
-		expect(fitsAgy(marked(1, ['task', 'bug', 'low-priority']))).toBe(false);
+	it('is not one kept for Claude, by a line of its own from a trusted author', () => {
+		expect(fitsAgy(kept(1))).toBe(false);
+		expect(fitsAgy(kept(1, ['bug'], 'x\r\nFits: Claude\r\ny'))).toBe(false);
+		expect(fitsAgy(kept(1, ['task'], '- **Fits: Claude.** It edits issues.'))).toBe(false);
+		expect(fitsAgy(kept(1, ['task'], '**Fits:** Claude'))).toBe(false);
+		expect(fitsAgy(issue(1, ['task'], { comments: [{ author: APP, body: 'Fits: Claude' }] }))).toBe(
+			false
+		);
+		expect(fitsAgy(kept(1, ['task'], '`Fits: Claude`'))).toBe(true);
+		expect(fitsAgy(kept(1, ['task'], 'A line that says Fits: Claude marks it.'))).toBe(true);
+		expect(
+			fitsAgy(issue(1, ['task'], { comments: [{ author: 'stranger', body: 'Fits: Claude' }] }))
+		).toBe(true);
 	});
 });
 
 describe('AGY slots (#3487)', () => {
-	it('offers the first marked ticket past unmarked ones, and fills the Claude slots beside it', () => {
-		const p = run([issue(10), issue(11), issue(12), issue(13), marked(20), marked(21)]);
+	it('offers the first ready ticket past those kept for Claude, and fills the Claude slots beside it', () => {
+		const p = run([kept(10), kept(11), kept(12), kept(13), issue(20), issue(21)]);
 		expect(agyOf(p.next)).toEqual([20]);
 		expect(nums(p.next.filter((i) => !i.agy))).toEqual([10, 11, 12]);
 		expect(nums(p.queue)).toEqual([13, 21]);
@@ -167,46 +165,52 @@ describe('AGY slots (#3487)', () => {
 		expect(text).toContain('Free slots: 3 Claude, 1 AGY, 2 review');
 	});
 
-	it('takes queue order among marked tickets: a high one before an older task', () => {
-		expect(agyOf(run([marked(20), marked(30, ['task', 'high'])]).next)).toEqual([30]);
+	it('takes both PC slots with agy 2, leaving the rest to Claude', () => {
+		const p = run([issue(10, ['bug']), issue(11), issue(12)], { claude: 3, agy: 2, review: 2 });
+		expect(agyOf(p.next)).toEqual([10, 11]);
+		expect(nums(p.next.filter((i) => !i.agy))).toEqual([12]);
+	});
+
+	it('takes queue order: a high one before an older task', () => {
+		expect(agyOf(run([issue(20), issue(30, ['task', 'high'])]).next)).toEqual([30]);
 	});
 
 	it('is offered with every Claude slot full', () => {
-		const p = run([...[1, 2, 3].map((n) => claimed(n, 'tower-cloud')), issue(10), marked(20)]);
+		const p = run([...[1, 2, 3].map((n) => claimed(n, 'tower-cloud')), kept(10), issue(20)]);
 		expect(p.free).toBe(0);
 		expect(nums(p.next)).toEqual([20]);
 		expect(nums(p.queue)).toEqual([10]);
 	});
 
-	it('leaves unmarked tickets and marked bugs to Claude', () => {
-		const p = run([marked(5, ['bug']), issue(10)]);
+	it('leaves tickets kept for Claude to Claude', () => {
+		const p = run([kept(5, ['bug']), kept(10)]);
 		expect(nums(p.next)).toEqual([5, 10]);
 		expect(agyOf(p.next)).toEqual([]);
 		expect(p.agyFree).toBe(1);
 	});
 
-	it('skips a marked ticket that is held', () => {
-		const held = marked(20, ['task', 'held']);
-		expect(agyOf(run([held, marked(21)]).next)).toEqual([21]);
+	it('skips a ticket that is held', () => {
+		const held = issue(20, ['task', 'held']);
+		expect(agyOf(run([held, issue(21)]).next)).toEqual([21]);
 	});
 
-	it('with agy 0, a marked ticket waits its turn for a Claude slot', () => {
-		const p = run([issue(10), marked(20), issue(30), issue(40)], { claude: 3, agy: 0, review: 2 });
+	it('with agy 0, a ticket waits its turn for a Claude slot', () => {
+		const p = run([issue(10), issue(20), issue(30), issue(40)], { claude: 3, agy: 0, review: 2 });
 		expect(nums(p.next)).toEqual([10, 20, 30]);
 		expect(agyOf(p.next)).toEqual([]);
 		expect(render(p)).toContain('Free slots: 3 building, 2 review');
 	});
 
-	it('offers nothing to AGY while the PC is full; Claude may take the marked ticket', () => {
-		const p = run([claimed(1, 'tower-local'), claimed(2, 'tower-local'), marked(20)]);
+	it('offers nothing to AGY while the PC is full; Claude may take the ticket', () => {
+		const p = run([claimed(1, 'tower-local'), claimed(2, 'tower-local'), issue(20)]);
 		expect(p.agyFree).toBe(1);
 		expect(agyOf(p.next)).toEqual([]);
 		expect(nums(p.next)).toEqual([20]);
 	});
 
 	it('takes one of the two PC slots, so only one machine-only ticket starts beside it', () => {
-		const pc = (n: number) => issue(n, ['task'], { body: 'Machine-only.' });
-		const p = run([pc(10), pc(11), marked(20)]);
+		const pc = (n: number) => issue(n, ['task'], { body: 'Machine-only.\n\nFits: Claude' });
+		const p = run([pc(10), pc(11), issue(20)]);
 		expect(nums(p.next).sort()).toEqual([10, 20]);
 		expect(p.next.filter((i) => i.local)).toHaveLength(LOCAL_CAP);
 		expect(nums(p.skipped)).toEqual([11]);
@@ -214,9 +218,9 @@ describe('AGY slots (#3487)', () => {
 
 	it('counts an AGY claim once: against agy and the PC, not against Claude', () => {
 		const p = run([
-			claimed(1, AGY_BUILDER, 'Machine-only.\nFits: AGY'),
+			claimed(1, AGY_BUILDER, 'Machine-only.'),
 			...[10, 11, 12].map((n) => issue(n)),
-			marked(20)
+			issue(20)
 		]);
 		expect(p.inFlight).toHaveLength(1);
 		expect(p.free).toBe(3);
@@ -247,7 +251,7 @@ describe('AGY slots (#3487)', () => {
 			comments
 		});
 		const p = run(
-			[...[1, 2].map((n) => claimed(n, 'tower-cloud')), issue(70), marked(80)],
+			[...[1, 2].map((n) => claimed(n, 'tower-cloud')), issue(70), issue(80)],
 			undefined,
 			[broken(101, 70, [lease]), broken(102, 80)]
 		);
@@ -257,7 +261,7 @@ describe('AGY slots (#3487)', () => {
 	});
 
 	it('offers AGY nothing while dispatch is stopped', () => {
-		const p = run([marked(20)], undefined, [], { kind: 'pause' } as never);
+		const p = run([issue(20)], undefined, [], { kind: 'pause' } as never);
 		expect(p.next).toEqual([]);
 		expect(p.agyFree).toBe(0);
 	});

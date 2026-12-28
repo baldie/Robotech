@@ -24,8 +24,8 @@
 //    Keel sets the numbers in the `workers` block of pace.json on `keel-data`
 //    (workers.ts, #3487); CAP, AGY_CAP and REVIEW_CAP stand in when it cannot be
 //    read. An AGY builder (AGY_BUILDER) uses an AGY slot, never a Claude one, and
-//    a PC slot. With both free, the first ready ticket Tower marked `Fits: AGY`
-//    is offered as `[agy]`, whatever unmarked tickets are ahead of it; never a bug.
+//    a PC slot. With both free, the first ready tickets are offered as `[agy]`,
+//    bugs too, except those with a `Fits: Claude` line.
 // 3. Next, in this order: follow-ups for those PRs (they already hold their
 //    slot in the count, so they come first and only new work uses the free
 //    slots), then PRs waiting on review (#1424: green, needing review, with no
@@ -280,20 +280,22 @@ export function machineOnly(issue: Issue): boolean {
 	return texts.some((t) => MACHINE_ONLY.test(t.replace(/`[^`\n]*`/g, '')));
 }
 
-const FITS_AGY = /^[ \t]*(?:[-*+][ \t]+)?[*_]*fits:[*_]*[ \t]*AGY\b[*_]*[ \t]*(?:[.,;:(–—-].*)?$/im;
+const FITS_CLAUDE =
+	/^[ \t]*(?:[-*+][ \t]+)?[*_]*fits:[*_]*[ \t]*Claude\b[*_]*[ \t]*(?:[.,;:(–—-].*)?$/im;
 
 /**
- * Whether Tower marked a ticket as right for AGY (#3487): its body or a trusted
- * comment has a line `Fits: AGY` in plain text, with a reason after it if any
- * (code does not count, as for `machineOnly`). Never a `bug`.
+ * Whether AGY may take a ticket: any of them, bugs included (David, 2026-12-28:
+ * "AGY models are as good as Claude models - we should be using them to their
+ * full extent"), unless its body or a trusted comment has a line `Fits: Claude`
+ * in plain text, with a reason after it if any (code does not count, as for
+ * `machineOnly`). The launcher adds that line when an AGY try did not finish.
  */
 export function fitsAgy(issue: Issue): boolean {
-	if (issue.labels.includes('bug')) return false;
 	const texts = [
 		...(TRUSTED_AUTHORS.includes(issue.author) ? [issue.body] : []),
 		...issue.comments.filter((c) => TRUSTED_AUTHORS.includes(c.author)).map((c) => c.body)
 	];
-	return texts.some((t) => FITS_AGY.test(prose(t.replace(/\r\n/g, '\n'))));
+	return !texts.some((t) => FITS_CLAUDE.test(prose(t.replace(/\r\n/g, '\n'))));
 }
 
 /** Ever claimed or released, live or not, by a trusted author or the status. */
@@ -1189,9 +1191,9 @@ export function plan(input: {
 		[...reviews].sort((a, b) => Number(liveBug(b.issue)) - Number(liveBug(a.issue))),
 		reviewFree
 	);
-	// AGY's own slots (#3487): the first ready marked tickets, past any unmarked
-	// ones, while the PC has room. A marked ticket not taken here waits its turn
-	// below for a Claude slot.
+	// AGY's own slots (#3487): the first ready tickets, past any kept for Claude,
+	// while the PC has room. A ticket not taken here waits its turn below for a
+	// Claude slot.
 	const tickets = fresh.filter((i) => i.tier !== 'live-broken' && i.tier !== 'red-main');
 	const forAgy = input.stop
 		? []
