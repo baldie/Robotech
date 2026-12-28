@@ -59,10 +59,10 @@ then: the pulse, sight of the quarry, or only the `others`. The last is what spr
 from Scout to Scout, and it is reported, not scored.
 
 `truth.thrown` lists every time a Scout up against a thin trunk or barricade was put
-out on its far side, up to 4.7 m in a tick (#3554). That is how the game keeps bodies
-out of what stands, in every arm, so it is counted and voids nothing. It is common at
-`blocked` and `choke` with a crowd: read contacts there with it in mind. The same jump
-from anywhere else is `illegal`.
+out on its far side, further in a tick than it can go. The game did that until #3554,
+up to 5.5 m and most at `blocked` and `choke` with a crowd, so the numbers below, from
+before it, have such jumps in them. Now it should be empty. It is counted and voids
+nothing; the same jump from anywhere else is `illegal`.
 
 ## What ships, on four development towns
 
