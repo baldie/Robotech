@@ -1,8 +1,8 @@
 // What the tests of a house's map being worked out share (#3569): a town whose houses nobody has been in, and how much work a step is.
 import { createInteriors } from '../city/interior';
 import { STEP_MS } from '../loop';
-import { furnitureBoxes } from '../onfoot/furniture';
-import { houseIndoors } from './indoors';
+import { furnitureBoxes, planFurniture } from '../onfoot/furniture';
+import { houseIndoors, INDOORS } from './indoors';
 import type { Scout, ScoutWorld } from './scout';
 import { townOf } from './scout.checks';
 import { openTown, sentIn, waysOf } from './soldierIndoors.checks';
@@ -14,7 +14,13 @@ export function coldTown(seed: number): ScoutWorld {
 	const insides = createInteriors(shut.layout, shut.layout.buildings.length);
 	return {
 		...shut,
-		indoors: houseIndoors(shut.layout, shut.world, (id) => insides.interiorFor(id), furnitureBoxes)
+		indoors: houseIndoors(
+			shut.layout,
+			shut.world,
+			(id) => insides.interiorFor(id),
+			furnitureBoxes,
+			planFurniture
+		)
 	};
 }
 
@@ -64,4 +70,21 @@ export function largestShare(seed: number, house: number, wrecked: boolean): num
 	// What is left of each step without what a second time does as well is the map.
 	const map = cold.work.map((n, t) => n - warm.work[t]!);
 	return Math.max(...map) / map.reduce((a, b) => a + b, 0);
+}
+
+/**
+ * How `house`'s map goes, worked out by nothing but its ticks: the most of it in any one,
+ * as a share, and what is left at the end, in calls of Math.
+ */
+export function studied(
+	w: ScoutWorld,
+	house: number,
+	wrecked: boolean
+): { readonly share: number; readonly left: number } {
+	const { indoors } = w;
+	const work: number[] = [];
+	for (let t = 1; t <= INDOORS.study.ticks; t++)
+		work.push(workOf(() => indoors!.study(house, wrecked, t)));
+	const left = workOf(() => indoors!.house(house, wrecked));
+	return { share: Math.max(...work) / work.reduce((a, b) => a + b, 0), left };
 }

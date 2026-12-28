@@ -209,7 +209,7 @@ type FitPlan = Generator<void, Placement[], void>;
 
 /**
  * Lays a floor's fixtures out a slice at a time (#3162), as `planOfficeWithin`
- * plans its offices: a fixture a slice, until `deadline` (a `now()` time)
+ * plans its offices: a fixture a slice or less, until `deadline` (a `now()` time)
  * passes, at least one slice a call. True once it is laid out; then
  * `shopFitOf` costs nothing, and gives what it gives at once.
  */
@@ -242,7 +242,7 @@ export function planShopFitWithin(
 export const shopFitSeed = (seed: number, k: number): number =>
 	(Math.imul(seed, 1218) + 1218 + k) >>> 0;
 
-/** A floor's fixtures, yielding between slices: after the office's pieces are read, and each fixture. */
+/** A floor's fixtures, yielding between slices: after the office's pieces are read, each few tries of a fixture (#3569), and each fixture. */
 function* planFit(inside: Interior, k: number): FitPlan {
 	if (inside.shop === undefined) return [];
 	// The White Dragon as its restaurant (#1318): its own room, not a counter.
@@ -299,12 +299,12 @@ function* planFit(inside: Interior, k: number): FitPlan {
 			for (let i = 0; i < n; i++) {
 				// A long venue piece where it fits (#1313), else its stand-in.
 				const options = asked.or ? [asked, { ...asked, item: asked.or }] : [asked];
-				let spot: ReturnType<typeof place> = null;
+				let spot: Placed | null = null;
 				let piece = asked;
 				for (const option of options) {
 					if (drawnTriangles(fixtureItem(option.item), area) > left) continue;
 					piece = option;
-					spot = place(option, unit, rnd, fits);
+					spot = yield* place(option, unit, rnd, fits);
 					if (spot) break;
 				}
 				yield;
@@ -408,18 +408,25 @@ export function inUnit(unit: ShopUnit, f: Footprint): boolean {
 /** Which of its unit's walls a piece stands against. */
 type Against = 'back' | 'left' | 'right';
 
+/** Where a fixture went, and whether against a wall. */
+interface Placed {
+	readonly f: Footprint;
+	readonly yaw: number;
+	readonly wall: boolean;
+}
+
 /**
  * The first spot a piece fits in its unit. A wall piece: against the back wall
  * facing the street, else against a side wall facing across, else free. A free
  * piece: facing the street (or side-on, an aisle running back from the door).
  * Deepest first, from a seeded side, so a unit fills from the back.
  */
-function place(
+function* place(
 	piece: Piece,
 	unit: ShopUnit,
 	rnd: () => number,
 	ok: (f: Footprint, own: Against | null) => boolean
-): { f: Footprint; yaw: number; wall: boolean } | null {
+): Generator<void, Placed | null, void> {
 	const item = fixtureItem(piece.item);
 	const [w, , d] = itemSize(item);
 	// Facing the street: its front (sin yaw, cos yaw) is -n.
@@ -449,7 +456,8 @@ function place(
 	}
 	const freeYaw = piece.at === 'free' && piece.across ? facing + Math.PI / 2 : facing;
 	for (const v of vs) for (const s of ss) tries.push({ s, v, yaw: freeYaw, own: null });
-	for (const t of tries) {
+	for (const [n, t] of tries.entries()) {
+		if (n % 32 === 31) yield;
 		const c = at(t.s, t.v);
 		const f = footprintOf(item, c[0], c[1], t.yaw);
 		if (ok(f, t.own)) return { f, yaw: t.yaw, wall: t.own !== null };
