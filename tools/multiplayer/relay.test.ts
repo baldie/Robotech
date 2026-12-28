@@ -88,7 +88,9 @@ describe('the relay bundle (#1586)', () => {
 			env: { ...process.env, PORT: String(port) },
 			stdio: ['ignore', 'pipe', 'pipe']
 		});
-		const exited = new Promise<number | null>((done) => child.on('exit', (code) => done(code)));
+		const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done) =>
+			child.on('exit', (code, signal) => done({ code, signal }))
+		);
 		try {
 			await new Promise<void>((ready, fail) => {
 				child.stdout.on(
@@ -103,7 +105,15 @@ describe('the relay bundle (#1586)', () => {
 		} finally {
 			child.kill('SIGTERM');
 		}
-		expect(await exited).toBe(0);
+		const end = await exited;
+		if (process.platform === 'win32') {
+			// Windows has no deliverable POSIX SIGTERM: Node's `child.kill('SIGTERM')`
+			// terminates the process directly without invoking `process.on('SIGTERM')`,
+			// so clean SIGTERM exit (code 0) is verified on Linux (CI and Cloud Run).
+			expect(end).toEqual({ code: null, signal: 'SIGTERM' });
+		} else {
+			expect(end).toEqual({ code: 0, signal: null });
+		}
 	}, 20_000);
 
 	it('every source file it is built from is sent to the build: .gcloudignore and .dockerignore let it in', () => {
