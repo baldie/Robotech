@@ -1,17 +1,327 @@
-/** The swarm experiment in a run (#3507). A stub for its tests to fail against: it changes nothing yet. */
+/**
+ * The Earth swarm experiment in a run (#3507): ordinary Scouts that settle what to do
+ * next by one table of instincts (./instincts), with or without what they see of each
+ * other (./neighbors). The tools alone put it in a run's rules (`withSwarm`); no page,
+ * switch or server does, and with no `RunRules.scouts.swarm` nothing here is loaded.
+ *
+ * | Mind | Goes by | Sees the others |
+ * |---|---|---|
+ * | `shipped` | ./scout's own order | no |
+ * | `A` | the table | no: it is told there is nobody |
+ * | `B` | the same table | yes, by its own eyes |
+ *
+ * **What it settles.** The three places where ./scout has a real choice, when ./scout
+ * comes to it and not before (`ScoutPicks`): whether to leave a quarry in sight for a
+ * cell cracked open, which hiding place to look in next, and which place on its rounds
+ * is next. The choices and their worth are ./scout's; here they become cues. With nobody
+ * in sight the last two come out as shipped, so A is the shipped Scout but for the first.
+ *
+ * **What it leaves alone.** Senses, claws, ways, flight, harm, a falling house, and
+ * whatever a Soldier has told one to do. A quarry nearer than `SCOUT.sure` it is always
+ * after. Soldiers and Shock Troopers never ask here. `muted` keeps a Soldier's words from
+ * reaching anybody, whatever the mind.
+ *
+ * **What every arm shares, and is no doing of the instincts.** Which hiding places the
+ * others are looking in (`taken`), which plants they are seeing to (`mindedBy`), whose
+ * house has a searching eye in it, where they land, and bodies kept apart (`scoutsApart`)
+ * all come from ./scout and core/run without anybody seeing anything. The first two only
+ * take choices away before they get here: they are never cues.
+ *
+ * Data in, data out: no state, no clock, nothing random. Every number is a guess.
+ */
 import type { RunRules } from '../run';
+import type { Rumble } from './houseHarm';
+import { shakenBy } from './houseHarm';
+import { closeness, feltFrom, type Pulse } from './feel';
+import {
+	choose,
+	explain,
+	readInstincts,
+	REFERENCE,
+	type Choice,
+	type Does,
+	type Explained,
+	type Instincts,
+	type Way
+} from './instincts';
+import { neighborIds, neighborView, NO_NEIGHBORS, type NeighborView } from './neighbors';
+import type { Spot } from './openGround';
+import {
+	HIDING,
+	LEFT_ALONE,
+	SCOUT,
+	SCOUT_SEARCH,
+	scoutUp,
+	type Scout,
+	type ScoutPicks,
+	type ScoutWorld,
+	type Worth
+} from './scout';
+import { INVID_SCOUT } from '../guide/skill';
 
 export const MINDS = ['shipped', 'A', 'B'] as const;
 export type Mind = (typeof MINDS)[number];
 
+/** What a tool asks for: plain data. */
 export interface SwarmPlan {
 	readonly mind: Mind;
+	/** The weights of A and B, as a file has them (./instincts `readInstincts`). Absent: the hand-made reference. */
 	readonly table?: unknown;
+	/** A Soldier's words reach nobody; it is still there, and calls. */
 	readonly orders?: 'muted';
+	/** Every step says what each Scout went by (`RunStep.minds`). */
 	readonly tells?: true;
 }
 
-export const withSwarm = (
+/** The experiment as a run's rules have it. */
+export interface Swarm {
+	readonly mind: Mind;
+	/** Null for `shipped`. */
+	readonly weights: Instincts | null;
+	readonly muted: boolean;
+	readonly tells: boolean;
+	readonly code: typeof SWARM_CODE;
+}
+
+/** How worth in seconds and cost in metres become cues of 0 to 1, always the more for the better. */
+export const CUES = {
+	/** A place on its rounds: its worth (s) over this, `spare` above the longest walk, comes to a half. */
+	round: { half: 240, spare: 200 },
+	/** A hiding place this much dearer (m) than the best there could be comes to a half. */
+	place: { half: 45 }
+} as const;
+
+/** What was weighed at one of its choices, the best three of them, the one it took first. */
+export interface Weighed {
+	readonly over: 'quarry or cell' | 'place' | 'round';
+	/** How many it could have taken. */
+	readonly of: number;
+	readonly view: NeighborView;
+	readonly best: readonly Explained[];
+}
+
+/** What one Scout went by in one step, for whoever asks (`SwarmPlan.tells`). */
+export interface ScoutTold {
+	readonly id: number;
+	/** What its own senses had of anything: the quarry made out or only glimpsed, protoculture felt, where a blow came from. */
+	readonly stimulus: 'quarry' | 'glimpse' | 'cell' | 'plant' | 'engine' | 'shot' | 'blow' | null;
+	/** Those the table was given a view of: none but in `B`. */
+	readonly neighbors: readonly number[];
+	/** What it is about as the step ends. */
+	readonly intent: Does | null;
+	/** The choices it came to this step, if any. */
+	readonly weighed: readonly Weighed[];
+	/** Whose word it is under. */
+	readonly order: {
+		readonly by: number;
+		readonly rank: number;
+		readonly phase: 'call' | 'go' | 'lost';
+	} | null;
+	/** What had its body, whatever it would rather. */
+	readonly override: 'down' | 'sky' | 'falling house' | 'order' | 'flight' | 'claw' | null;
+	/** Where it really went, m on plan, bodies kept apart and all. */
+	readonly moved: Spot;
+}
+
+interface Picks extends ScoutPicks {
+	readonly weighed: Weighed[];
+}
+type Hides = ((a: Spot, b: Spot) => boolean) | undefined;
+
+/** The way from `s` to `to`, by the way it faces. */
+function wayTo({ position, heading }: Scout, to: Spot): Way {
+	const x = to.x - position.x;
+	const z = to.z - position.z;
+	const d = Math.hypot(x, z);
+	if (d < SCOUT.there) return { ahead: 0, right: 0 };
+	const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+	return { ahead: (x * sin + z * cos) / d, right: (x * cos - z * sin) / d };
+}
+
+/** Who settles things for `me`, one of `all` as the step began. Nothing is looked at until it has a choice. */
+function picksFor(
+	{ mind, tells }: Swarm,
+	weights: Instincts,
+	me: Scout,
+	all: readonly Scout[],
+	world: ScoutWorld,
+	hides: Hides
+): Picks {
+	const weighed: Weighed[] = [];
+	let view: NeighborView | undefined;
+	const pick = (over: Weighed['over'], choices: readonly Choice[]): Choice | null => {
+		view ??= mind === 'B' ? neighborView(me, all, world.sight, hides) : NO_NEIGHBORS;
+		const took = choose(weights, choices, view);
+		if (tells && took) {
+			const all = explain(weights, choices, view).filter((e) => e.choice.feasible);
+			const first = (e: Explained) => Number(e.choice === took);
+			all.sort((a, b) => first(b) - first(a) || b.score - a.score);
+			weighed.push({ over, of: all.length, view, best: all.slice(0, 3) });
+		}
+		return took;
+	};
+	const { hiding, rounds } = world.places;
+	return {
+		weighed,
+		stays(at, cell) {
+			const eye = { ...me.position, y: me.position.y + SCOUT.eye };
+			const off = Math.hypot(at.x - me.position.x, at.z - me.position.z);
+			const contact = 1 - off / INVID_SCOUT.sight.foot;
+			const base = { goal: 0, feasible: true };
+			const took = pick('quarry or cell', [
+				{ ...base, does: 'chase', cues: { contact }, toward: wayTo(me, at) },
+				{
+					...base,
+					does: 'feel',
+					cues: { protoculture: closeness(eye, cell) },
+					toward: wayTo(me, cell.at)
+				}
+			]);
+			return took?.does === 'chase';
+		},
+		place(among: readonly Worth[], ms) {
+			const lately = 1 - ms / SCOUT_SEARCH.maxMs;
+			const { half } = CUES.place;
+			return (
+				pick(
+					'place',
+					among.map(({ k, worth }) => ({
+						...{ does: 'search', goal: k, feasible: true },
+						cues: { evidence: (lately * half) / (half + HIDING.ahead - worth) },
+						toward: wayTo(me, hiding[k]!)
+					}))
+				)?.goal ?? null
+			);
+		},
+		round(among: readonly Worth[]) {
+			const { half, spare } = CUES.round;
+			return (
+				pick(
+					'round',
+					among.map(({ k, worth }) => {
+						const v = Math.max(0, worth + spare);
+						return {
+							does: rounds[k]!.plant === undefined ? 'walk' : 'tend',
+							...{ goal: k, feasible: true, cues: { tending: v / (v + half) } },
+							toward: wayTo(me, rounds[k]!)
+						};
+					})
+				)?.goal ?? null
+			);
+		}
+	};
+}
+
+/** Who settles things for each of `all`, by its place there; undefined where each does as shipped. */
+function picksOf(
+	swarm: Swarm,
+	all: readonly Scout[],
+	world: ScoutWorld,
+	hides: Hides
+): readonly (Picks | undefined)[] | undefined {
+	const { weights } = swarm;
+	if (!weights) return undefined;
+	return all.map((s) => (s.kind ? undefined : picksFor(swarm, weights, s, all, world, hides)));
+}
+
+/** What `s` had to go by this step, the first there is. */
+function stimulusOf(was: Scout, s: Scout, pulses: readonly Pulse[]): ScoutTold['stimulus'] {
+	const { alert } = s;
+	if (alert.sees) return alert.state === 'spotted' ? 'quarry' : 'glimpse';
+	const { position: p, told } = was;
+	const pulse = feltFrom(
+		{ ...p, y: p.y + SCOUT.eye },
+		pulses.filter(
+			(o) =>
+				!o.loose || !told?.leave.some((at) => Math.hypot(at.x - o.at.x, at.z - o.at.z) < LEFT_ALONE)
+		)
+	);
+	if (pulse) return pulse.loose ? 'cell' : pulse.rooted ? 'plant' : pulse.runs ? 'engine' : 'shot';
+	return alert.shot ? 'blow' : null;
+}
+
+function intentOf(s: Scout, stimulus: ScoutTold['stimulus'], w: ScoutWorld): Does | null {
+	if (!scoutUp(s) || s.flight?.sky) return null;
+	if (s.alert.state === 'spotted') return 'chase';
+	if (s.alert.state === 'heard')
+		return ['cell', 'plant', 'engine', 'shot'].includes(stimulus ?? '') ? 'feel' : 'search';
+	return w.places.rounds[s.mind.next]?.plant === undefined ? 'walk' : 'tend';
+}
+
+function overrideOf(
+	was: Scout,
+	s: Scout,
+	rumbles: readonly Rumble[] | undefined
+): ScoutTold['override'] {
+	if (!scoutUp(s)) return 'down';
+	if (was.flight?.sky) return 'sky';
+	if (was.flight) return 'flight';
+	const has = s.alert.state === 'spotted' && s.alert.sees;
+	if (rumbles?.length && shakenBy(rumbles, was.position, has)) return 'falling house';
+	const { told } = was;
+	if (told && (told.look || told.post || (told.via && s.alert.state !== 'unaware'))) return 'order';
+	return s.claw && s.claw.phase !== 'rest' ? 'claw' : null;
+}
+
+/** What each ordinary Scout of `all` went by in the step that left them as `now`; undefined unless it was asked for. */
+function toldOf(
+	swarm: Swarm,
+	all: readonly Scout[],
+	now: readonly Scout[],
+	world: ScoutWorld,
+	by: {
+		readonly pulses: readonly Pulse[];
+		readonly rumbles: readonly Rumble[] | undefined;
+		readonly picks: readonly (Picks | undefined)[] | undefined;
+		readonly hides: Hides;
+	}
+): readonly ScoutTold[] | undefined {
+	if (!swarm.tells) return undefined;
+	return all.flatMap((was, k): ScoutTold[] => {
+		if (was.kind) return [];
+		const s = now[k]!;
+		const { told } = was;
+		const stimulus = scoutUp(s) ? stimulusOf(was, s, by.pulses) : null;
+		return [
+			{
+				id: s.id,
+				stimulus,
+				neighbors: swarm.mind === 'B' ? neighborIds(was, all, world.sight, by.hides) : [],
+				intent: intentOf(s, stimulus, world),
+				weighed: by.picks?.[k]?.weighed ?? [],
+				order: told ? { by: told.by, rank: told.rank, phase: told.phase } : null,
+				override: overrideOf(was, s, by.rumbles),
+				moved: { x: s.position.x - was.position.x, z: s.position.z - was.position.z }
+			}
+		];
+	});
+}
+
+export const SWARM_CODE = { picksOf, toldOf } as const;
+
+/**
+ * `rules` with `plan` in them. A plan that is not wholly right is no plan: the very
+ * same `rules` come back, the Scouts as shipped, and `why` says what was wrong. So
+ * they do for a plan that asks for nothing.
+ */
+export function withSwarm(
 	rules: RunRules,
-	_plan: SwarmPlan
-): { readonly rules: RunRules; readonly why: string | null } => ({ rules, why: null });
+	plan: SwarmPlan
+): { readonly rules: RunRules; readonly why: string | null } {
+	const { mind, table = REFERENCE, orders, tells } = plan;
+	const refused = (why: string) => ({ rules, why });
+	if (!rules.scouts) return refused('there are no Scouts here');
+	if (!MINDS.includes(mind)) return refused(`no mind called ${String(mind)}`);
+	if (orders !== undefined && orders !== 'muted')
+		return refused(`orders are muted or not: ${String(orders)}`);
+	let weights: Instincts | null = null;
+	if (mind !== 'shipped') {
+		const read = readInstincts(table);
+		if (!read.ok) return refused(read.why);
+		({ weights } = read.table);
+	} else if (plan.table !== undefined) return refused('the shipped mind has no table');
+	const muted = orders === 'muted';
+	if (!weights && !muted && !tells) return { rules, why: null };
+	const swarm: Swarm = { mind, weights, muted, tells: !!tells, code: SWARM_CODE };
+	return { rules: { ...rules, scouts: { ...rules.scouts, swarm } }, why: null };
+}

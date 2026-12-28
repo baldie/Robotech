@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { REFERENCE } from '../../../src/core/earth/instincts';
 import { SCOUT } from '../../../src/core/earth/scout';
 import { STEP_MS } from '../../../src/core/loop';
 import { BLASTER } from '../../../src/core/onfoot/blaster';
@@ -103,7 +104,13 @@ export const siteFor = (c: Case, side: Side, g: Ground): Found =>
 export const nameOf = (c: Case, side: Side) => (side === 'main' ? c.id : `${c.id}/${side}`);
 
 /** `site` with as many Invid as `c` has, for ./runner. Throws if it has no room for them. */
-export function stage(c: Case, side: Side, site: Site, seed: number): SwarmCase {
+export function stage(
+	c: Case,
+	side: Side,
+	site: Site,
+	seed: number,
+	arm: Exclude<Arm, 'C'> = 'shipped'
+): SwarmCase {
 	const id = nameOf(c, side);
 	const starts = site.starts.slice(0, c.total);
 	if (starts.length < c.total)
@@ -111,7 +118,8 @@ export function stage(c: Case, side: Side, site: Site, seed: number): SwarmCase 
 	const scouts = c.total - c.leaders;
 	const cue = side !== 'twin' ? {} : ({ cue: c.kind === 'decoy' ? 'sealed' : 'common' } as const);
 	return {
-		...{ id, scenario: c.family, town: seed, words: '', rng: c.rng, mind: 'shipped' },
+		...{ id, scenario: c.family, town: seed, words: '', rng: c.rng, mind: arm },
+		...(ARMS[arm].orders ? {} : { orders: 'muted' as const }),
 		...{ death: false, scouts, soldiers: c.leaders, horizon: HORIZON, player: site.player },
 		invid: starts.map((p, k) => ({ role: k < scouts ? 'scout' : 'soldier', ...p })),
 		script: site.script,
@@ -305,13 +313,14 @@ export function play(
 	arm: Arm = 'shipped',
 	site: Site | null = siteFor(c, side, g).site
 ): Played {
-	if (arm !== 'shipped') throw new Error(`Arm ${arm} has no mind to play it yet (#3507)`);
+	if (arm === 'C') throw new Error('Arm C is for a ticket of its own (#3507)');
 	const id = nameOf(c, side);
 	const own: Case = { ...c, id, mirror: side === 'mirror' ? !c.mirror : c.mirror };
 	const base = {
 		...{ id, pair: c.id, side, kind: c.kind, family: c.family, role: c.role, town: c.town },
 		...{ total: c.total, leaders: c.leaders, hand: handOf(c, side), arm },
-		...{ protocol: protocolHash(), replay: `${COMMAND} --case ${id}`, proof: site?.proof ?? null }
+		replay: `${COMMAND} --case ${id}${arm === 'shipped' ? '' : ` --arm ${arm}`}`,
+		...{ protocol: protocolHash(), proof: site?.proof ?? null }
 	};
 	const none = { digest: null, measures: null, truth: null, agents: null, spread: null };
 	const over = (outcome: Row['outcome'], faults: readonly string[]): Played => ({
@@ -330,14 +339,15 @@ export function play(
 	let staged: SwarmCase;
 	let first: ReturnType<typeof runs>;
 	try {
-		staged = stage(c, side, site, g.seed);
+		staged = stage(c, side, site, g.seed, arm);
 		first = runs(staged);
 	} catch (e) {
 		return over('invalid', [e instanceof Error ? e.message : String(e)]);
 	}
 	const { summary, watched } = first;
 	const encounter: Encounter = {
-		...{ case: id, arm, protocol: protocolHash(), weights: null, rng: c.rng },
+		...{ case: id, arm, protocol: protocolHash(), rng: c.rng },
+		weights: arm === 'shipped' ? null : sha(REFERENCE),
 		inputs: sha([staged.player, staged.invid, staged.script, staged.cue ?? null]),
 		// What every arm has alike: who tends which plant, and bodies keeping apart.
 		shared: sha([SCOUT.apart, SCOUT.tend, SCOUT.stand, staged.words]),
