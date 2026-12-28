@@ -1354,6 +1354,47 @@ describe('on foot (#222)', () => {
 		expect(gas()).toBe(false);
 	});
 
+	it('holds jump across keyboard, gamepad and touch without re-triggering the press (#3596)', () => {
+		guardianInput();
+		input.setFoot(true);
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: false });
+
+		// Keyboard: Space press edge once, held until keyup; key repeats do not re-trigger jump.
+		emit(canvas, 'keydown', { code: 'Space' });
+		expect(input.sampleFoot(16)).toMatchObject({ jump: true, up: true });
+		emit(canvas, 'keydown', { code: 'Space', repeat: true });
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: true });
+		emit(canvas, 'keyup', { code: 'Space' });
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: false });
+
+		// Gamepad: X press edge once, held while button stays pressed, cleared on release.
+		const p = pad(0);
+		p.buttons[2] = { pressed: true, value: 1 };
+		pads = [p];
+		input.pollFrame();
+		expect(input.sampleFoot(16)).toMatchObject({ jump: true, up: true });
+		input.pollFrame();
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: true });
+		pads = [pad(0)];
+		input.pollFrame();
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: false });
+
+		// Touch: pressHop + holdHop(true) holds jump until holdHop(false), clear() or leaving foot mode.
+		input.pressHop();
+		input.holdHop(true);
+		expect(input.sampleFoot(16)).toMatchObject({ jump: true, up: true });
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: true });
+		input.holdHop(false);
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: false });
+		input.holdHop(true);
+		input.clear();
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: false });
+		input.holdHop(true);
+		input.setFoot(false);
+		input.setFoot(true);
+		expect(input.sampleFoot(16)).toMatchObject({ jump: false, up: false });
+	});
+
 	it('drops the presses made under a cover, and keeps what is still held (#3304)', () => {
 		guardianInput();
 		input.setMode('foot');

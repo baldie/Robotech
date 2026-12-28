@@ -21,7 +21,7 @@ import {
 	type RunInput,
 	type RunStep
 } from '../run';
-import { armoured, JUMP } from './armourJump.checks';
+import { armoured, go } from './armourJump.checks';
 import { CELLS } from './cells';
 import { PICKUP } from './pickups';
 import {
@@ -341,8 +341,13 @@ describe('nothing is wasted (#3436)', () => {
 			const height = ({ drive, foot }: Run) => (drive ?? foot!.position).y;
 			const stood = leaves(from(), STAND);
 			expect(height(stood.came)).toBeLessThan(0.3);
-			const up = early ? after(from(), early * STEP_MS, (t) => (t ? STAND : JUMP)) : from();
-			const { came, left } = leaves(up, early ? STAND : (t) => (t ? STAND : JUMP));
+			const jumpHold = go({ jump: true, up: true });
+			const hold = go({ up: true });
+			const up = early ? after(from(), early * STEP_MS, (t) => (t ? hold : jumpHold)) : from();
+			const { came, left } = leaves(
+				up,
+				early ? (t) => (t < 600 ? hold : STAND) : (t) => (t ? (t < 600 ? hold : STAND) : jumpHold)
+			);
 			expect(height(came)).toBeGreaterThan(high);
 			expect(left.length).toBeGreaterThan(0);
 			expect(left).toHaveLength(stood.left.length);
