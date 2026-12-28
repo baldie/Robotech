@@ -662,8 +662,10 @@ export function stepWorld(
 	inputs: Readonly<Record<PlayerId, RunInput>>,
 	rules: RunRules,
 	still: ReadonlySet<PlayerId> = NOBODY,
-	waiting: ReadonlySet<PlayerId> = NOBODY
+	waiting: ReadonlySet<PlayerId> = NOBODY,
+	gone: ReadonlySet<PlayerId> = NOBODY
 ): WorldStep {
+	void gone;
 	for (const id of still)
 		if (world.players[id] && machineOf(world, id).mode?.grip)
 			world = withSeat(world, id, gripLoosed(seatOf(world, id)));
