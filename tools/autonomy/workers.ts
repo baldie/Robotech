@@ -18,7 +18,7 @@ export interface Workers extends WorkerCounts {
 /** Limits on the numbers the file sets; `building` is `claude` + `agy`. */
 export const WORKER_LIMITS = {
 	building: { min: 3, max: 8 },
-	agy: { min: 0, max: 1 },
+	agy: { min: 0, max: 2 },
 	review: { min: 2, max: 5 }
 } as const;
 
