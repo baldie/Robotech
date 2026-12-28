@@ -8,8 +8,9 @@
  *
  * So: a flat drawing of the pickup itself (the #539 `tape` kit, David's
  * "Holotape": a cream frame round a pink panel, a grey reel at one corner,
- * the MINMEI label on its spine), traced from the kit's own renders in its
- * own colours, with MINMEI'S DISC beside it. It stands just above the
+ * the IDOL label on its spine), traced from the kit's own renders in its
+ * own colours, with IDOL'S DISC beside it (MINMEI until David's new names,
+ * #3479). It stands just above the
  * instruments' panel, on its left edge, from the moment the disc is taken
  * (core/cassette's `carried`) until it goes into the stereo. It is the
  * pilot's, not the Veritech's telemetry (#552), so it stays on foot. The run's
@@ -22,7 +23,7 @@
 import type { CassettePhase } from '../../core/cassette/cassette';
 
 /** What a player reads: "disc", never "cassette" or "tape" (David, #555). */
-export const DISC_NAME = "Minmei's disc";
+export const DISC_NAME = "Idol's disc";
 
 /** False for `?dischud=off` (or `?tapehud=off`), the kill switch. */
 export function pickDiscHud(search: string): boolean {

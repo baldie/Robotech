@@ -39,7 +39,7 @@ function fakeWindow() {
 }
 
 /** A document whose loading line says `prompt`, recording what is added to the body. */
-function fakeDocument(prompt = 'Loading Veritech and SDF-1…') {
+function fakeDocument(prompt = 'Loading jet fighter and Star Defense Fortress 1 (SDF-1)…') {
 	const added: string[] = [];
 	const attributes = new Map<string, string>();
 	const doc: FallbackDocument = {
