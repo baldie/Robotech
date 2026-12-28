@@ -1795,6 +1795,9 @@ const arrivalFlow = createArrivalFlow({
 		built.city.city.foot?.around?.clear();
 		// `show(false)` dropped the views the city built on use (#3194); forget ours.
 		depotView = cassetteView = spacyView = null;
+		// The beacon and Destroid strike view lives on game.scene, outside the city (#3654).
+		strikeView?.dispose();
+		strikeView = null;
 		rules = spaceRules;
 		offerGuardian(!!spaceRules.guardian);
 		built.city.show(false);
@@ -3997,7 +4000,18 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 	const b = run.beacon;
 	const br = rules.beacon;
 	if (!b || !br) {
+		strikeView?.frame({
+			eye,
+			ms: 0,
+			beacons: [],
+			lamp: null,
+			destroid: null,
+			rounds: [],
+			marks: [],
+			hatch: null
+		});
 		beaconAudio?.frame(null, false, null);
+		if (document.body.dataset['beacon'] !== undefined) delete document.body.dataset['beacon'];
 		return;
 	}
 	strikeView ??= createStrikeViewNow();
