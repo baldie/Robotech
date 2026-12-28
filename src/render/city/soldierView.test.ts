@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { INNER_DOOR } from '../../core/city/interior';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { SOLDIER, soldierAt } from '../../core/earth/soldier';
@@ -48,9 +49,22 @@ describe('the Soldier’s body in the game (#3424)', () => {
 		['points', (k: number) => ({ up: 1 - k, down: k })],
 		['brings its arm back', (k: number) => ({ down: 1 - k })],
 		['raises its laser', (k: number) => ({ aim: k, struck: 1 - k })],
-		['fires', (k: number) => ({ aim: 1, kick: 1 - k, lit: 1 })]
+		['fires', (k: number) => ({ aim: 1, kick: 1 - k, lit: 1 })],
+		['turns a shoulder to a doorway', (k: number) => ({ duck: k, walk: 1, steps: 1.3 + k })],
+		['goes through one', (k: number) => ({ duck: 1, walk: 1, steps: 2 * k })]
 	] as const)('%s with no piece through another, or its feet off their marks', (_, at) => {
 		for (let n = 0; n <= 12; n++) expect(wrong(at(n / 12)), `${n}/12`).toEqual([]);
+	});
+
+	it('goes in under the head of an inside door', () => {
+		const high = (now: Partial<Living>) => {
+			strike(one.model, liveAt({ ...STILL, ...now }, SOLDIER.stride), createSoldierRig(one.model));
+			one.settle();
+			return Math.max(...[...one.parts().values()].map(({ box }) => box[4]));
+		};
+		expect(high({})).toBeGreaterThan(INNER_DOOR.height);
+		for (let n = 0; n <= 12; n++)
+			expect(high({ duck: 1, walk: 1, steps: n / 6 })).toBeLessThan(INNER_DOOR.height);
 	});
 
 	it('leaves a foot where it came down as it walks', () => {
@@ -100,6 +114,14 @@ describe('the Soldiers drawn (#3424)', () => {
 		on(plain, 400);
 		expect(seen('Invid Soldier laser')).toHaveLength(0);
 		expect(auditShadows(scene)).toEqual([]);
+		// A shoulder first in a doorway, and square again out of it.
+		const turned = () =>
+			scene.transformNodes.find((n) => n.name === 'Invid Soldier' && n.isEnabled(false))!.rotation
+				.y;
+		on({ ...plain, soldier: { ...plain.soldier!, duck: 1 } }, 100);
+		expect(turned()).toBeGreaterThan(1);
+		on(plain, 100);
+		expect(turned()).toBeCloseTo(0);
 		on({ ...plain, health: { ...plain.health, left: 0 } }, SOLDIER_FALL.goneMs + 300);
 		expect(bodies()).toBe(0);
 		view.dispose();

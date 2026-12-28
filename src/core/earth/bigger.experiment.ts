@@ -8,7 +8,7 @@ export default choice({
 	param: 'bigger',
 	label: 'Bigger Invid',
 	about:
-		'On Earth, from wave 4 a Soldier walks behind the Scouts and points them at you. "Meet one now" puts one in the first wave, with a few Scouts to lead',
+		'On Earth, from wave 4 a Soldier walks behind the Scouts and points them at you, and comes into a house after you. "Meet one now" puts one in the first wave, with a few Scouts to lead',
 	issue: 3424,
 	options: [
 		{ value: 'off', label: 'Off' },
