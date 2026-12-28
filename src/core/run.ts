@@ -6187,6 +6187,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
+	const shelter = rules.flowers?.code.shelterNow(run, rules);
 	const shakes =
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
@@ -6205,13 +6206,23 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
 			(s.royal && royals
-				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
-					? enforcers.stepOne(s, seen, world, pulses, fallen)
+					? enforcers.stepOne(s, seen, world, pulses, fallen, shelter)
 					: s.trooper && troopers
-						? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
+						? troopers.stepOne(
+								s,
+								seen,
+								quarry.position,
+								world,
+								shakes,
+								others,
+								fallen,
+								rumbles,
+								shelter
+							)
 						: s.kind && soldiers
-							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 							: stepScout(
 									s,
 									seen,
