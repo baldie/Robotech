@@ -19,6 +19,7 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import { SCORE } from '../score/score';
 import { invidCount } from './waveCounts';
 import { INVID_WAVES, strays } from './invidWaves';
 import { outwards } from './land';
@@ -100,7 +101,7 @@ describe('the way in (#2906)', () => {
 		// Ridden on, it is left behind and still coming; never lost sight of at once.
 		const on = play(run, 3, RIDE);
 		expect(on.drive!.x - on.scouts![0]!.position.x).toBeGreaterThan(INVID_WAVES.chase.gap);
-		expect(on.scouts![0]!.position.x).toBeGreaterThan(invid!.position.x + 40);
+		expect(on.scouts![0]!.position.x).toBeGreaterThan(invid!.position.x + 15);
 		// Sat out, it kills.
 		expect(play(run, 25).death.mia).not.toBeNull();
 	});
@@ -129,25 +130,28 @@ describe('one wave after another (#2906)', () => {
 		const [first] = up(run);
 		const next = play(run, 0.1, READY);
 		expect(next.waves!.index).toBe(1);
-		expect(up(next)).toHaveLength(2);
+		expect(up(next)).toHaveLength(invidCount(1));
 		expect(up(next)[0]!.id).toBe(first!.id);
-		// The second wave does not end for losing them: only once both are down.
+		// The second wave does not end for losing them: only once all are down.
 		const later = play(next, 20);
 		expect(later.waves!.phase).toBe('fighting');
-		expect(play(killAll(later), 0.1).waves).toMatchObject({ phase: 'quiet', kills: 2 });
+		expect(play(killAll(later), 0.1).waves).toMatchObject({
+			phase: 'quiet',
+			kills: invidCount(1)
+		});
 	});
 
-	it('grows: one, two, a handful, then slowly, and never past what a phone can hold', () => {
+	it('grows: one, then a bunch, then a crowd, and never past what a phone can hold (#3417)', () => {
 		const counts = Array.from({ length: 40 }, (_, i) => invidCount(i));
-		expect(counts.slice(0, 3)).toEqual([1, 2, 4]);
+		expect(counts.slice(0, 4)).toEqual([1, 4, 8, 10]);
 		counts.forEach((n, i) => {
 			if (i) expect(n - counts[i - 1]!, `wave ${i + 1}`).toBeGreaterThanOrEqual(0);
-			if (i > 2) expect(n - counts[i - 1]!, `wave ${i + 1}`).toBeLessThanOrEqual(1);
+			if (i > 2) expect(n - counts[i - 1]!, `wave ${i + 1}`).toBeLessThanOrEqual(2);
 		});
-		expect(Math.max(...counts)).toBe(12);
+		expect(Math.max(...counts)).toBe(16);
 	});
 
-	it('walks in out of the storm, from one side, where nobody can see it start', () => {
+	it('walks in out of the storm, from two sides, where nobody can see it start (#3417)', () => {
 		let run = hidden(begin());
 		const sides = new Set<string>();
 		for (let wave = 1; wave < 9; wave++) {
@@ -158,7 +162,14 @@ describe('one wave after another (#2906)', () => {
 				expect(stormHides(p, run.foot!.position)).toBe(true);
 				expect(apart(p, run.foot!.position)).toBeGreaterThan(INVID_WAVES.clear - 5);
 				expect(atMesa(p.x, p.z, 4) || atYard(p.x, p.z)).toBe(false);
-				expect(apart(p, came[0]!.position)).toBeLessThan(120);
+			}
+			// Two bunches, each together, well apart from the other.
+			const near = came.filter((s) => apart(s.position, came[0]!.position) < 120);
+			const far = came.filter((s) => !near.includes(s));
+			expect(Math.abs(near.length - far.length)).toBeLessThanOrEqual(1);
+			for (const s of far) {
+				expect(apart(s.position, far[0]!.position)).toBeLessThan(120);
+				expect(apart(s.position, came[0]!.position)).toBeGreaterThan(300);
 			}
 			const { x, z } = came[0]!.position;
 			sides.add(`${Math.sign(x)}${Math.sign(z)}`);
@@ -172,7 +183,7 @@ describe('one wave after another (#2906)', () => {
 		const idle = new Map<number, number>();
 		const ended: number[] = [];
 		const met = new Set<number>();
-		run = play(run, 420, STILL, ({ run: now, waves }) => {
+		run = play(run, 330, READY, ({ run: now, waves }) => {
 			if (waves?.cleared != null) ended.push(waves.cleared);
 			for (const s of up(now)) {
 				// (One bent over a Flower of Life stands there a while, #3228: ./flowerTend.test has how long.)
@@ -183,13 +194,13 @@ describe('one wave after another (#2906)', () => {
 				if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
 			}
 			const { phase, phaseMs } = now.waves!;
-			if (phase !== 'fighting' || phaseMs < 65_000) return undefined;
+			if (phase !== 'fighting' || phaseMs < 115_000) return undefined;
 			expect(up(now).every((s) => met.has(s.id))).toBe(true);
 			return killAll(now);
 		});
 		expect(ended).toEqual([0, 1, 2]);
-		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 6 });
-		expect(run.waves!.worth).toBe(6 * TIERS.grunt);
+		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 12, scouts: 12 });
+		expect(run.waves!.worth).toBe(12 * TIERS.grunt);
 	}, 30_000);
 
 	it('is the same run from the same seed and presses, and another run comes from elsewhere', () => {
@@ -209,7 +220,9 @@ describe('one wave after another (#2906)', () => {
 		expect(dead.death.mia).not.toBeNull();
 		const { over } = stepRun(dead, STILL, rules);
 		expect(over).toMatchObject({ why: 'mia', kills: 1, wave: 1, endless: true });
-		expect(over!.score).toBeGreaterThan(1000);
+		expect(over).toMatchObject({ scouts: 1 });
+		expect(over!.score).toBeGreaterThan(SCORE.perScout);
+		expect(over!.score).toBeLessThan(SCORE.perKill);
 		expect(stepRun(quitRun(beaten), STILL, rules).over).toMatchObject({ why: 'quit', kills: 1 });
 	});
 });

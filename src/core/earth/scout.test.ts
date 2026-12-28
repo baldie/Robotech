@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { INVID_SCOUT } from '../guide/skill';
+import { PILOT } from '../onfoot/pilot';
 import { clearLine } from '../guide/alert';
 import { OPEN_GROUND } from './openGround';
+import { FLY } from './scoutFly';
 import { SCOUT, scoutAt, scoutBody, startScouts, type Scout } from './scout';
 import { apart, at, hunt, townOf } from './scout.checks';
 import { TRUCK, truckTail } from './trucks';
@@ -37,7 +39,7 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 					// (Bent over a Flower of Life it stands a while, #3228.)
 					still = moved < 0.002 && !s.mind.tends ? still + STEP_MS : 0;
 					expect(still, `stood still at ${s.position.x}, ${s.position.z}`).toBeLessThan(2500);
-					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.02);
+					expect(moved, 'at a walk').toBeLessThan((SCOUT.speed.rounds * STEP_MS) / 1000 + 0.04);
 					furthest = Math.max(furthest, Math.abs(s.position.x), Math.abs(s.position.z) * 1.5);
 				}
 				const { x, z } = after.position;
@@ -67,11 +69,41 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 		}
 	});
 
-	it("is its canon size: 2.5 m high, 3.75 wide, 3.25 deep, and no quicker than canon's 64 km/h", () => {
+	it("is its canon size: 2.5 m high, 3.75 wide, 3.25 deep, and slower than canon's 64 km/h (#3417)", () => {
 		const { half, center } = scoutBody(facing());
 		expect([half.x * 2, half.y * 2, half.z * 2]).toEqual([3.75, 2.5, 3.25]);
 		expect(center.y).toBeCloseTo(1.25);
-		expect(Math.max(...Object.values(SCOUT.speed)) * 3.6).toBeCloseTo(64);
+		expect(Math.max(...Object.values(SCOUT.speed)) * 3.6).toBeLessThan(64 / 2);
+	});
+});
+
+describe('the Invid Scout, fodder (#3417)', () => {
+	/** One down the street from a pilot who runs from it at `pace`, for 25 s or till its claw lands. */
+	const chased = (pace: number) => {
+		const from = { ...facing(), position: at(-60, 0) };
+		return hunt(
+			from,
+			townOf(5).world,
+			25,
+			(t) => at(-50 + pace * t, 0),
+			(s) => !!s.struck
+		).steps;
+	};
+
+	it('is left behind by a pilot at a sprint, and catches one at a jog', () => {
+		const ran = chased(PILOT.sprint);
+		expect(ran.some((s) => s.struck)).toBe(false);
+		const gap = apart(ran.at(-1)!.scout.position, at(-50 + PILOT.sprint * 25, 0));
+		expect(gap).toBeGreaterThan(35);
+		expect(chased(PILOT.jog).at(-1)!.struck).toBe(true);
+	});
+
+	it('is never quicker looking for you than coming for you, and always quicker walking than flying', () => {
+		const { rounds, search, chase } = SCOUT.speed;
+		expect(chase).toBeLessThan(PILOT.sprint);
+		expect(rounds).toBeLessThanOrEqual(search);
+		expect(search).toBeLessThanOrEqual(chase);
+		expect(rounds).toBeGreaterThan(FLY.speed);
 	});
 });
 
@@ -88,13 +120,13 @@ describe('the Invid Scout after its quarry (#2895)', () => {
 		expect(up * STEP_MS).toBeGreaterThan(250);
 	});
 
-	it.each([5, 1, 42])('runs down a pilot who only runs away (seed %i)', (seed) => {
+	it.each([5, 1, 42])('runs down a pilot who only jogs away (seed %i, #3417)', (seed) => {
 		const { world } = townOf(seed);
 		const { steps } = hunt(
 			facing(seed),
 			world,
-			14,
-			(t) => at(-25 + SPRINT * t, 0),
+			25,
+			(t) => at(-25 + PILOT.jog * t, 0),
 			(s) => !!s.struck
 		);
 		expect(steps.at(-1)!.struck).toBe(true);
@@ -133,7 +165,7 @@ describe('the Invid Scout after its quarry (#2895)', () => {
 			const corners = lap(id);
 			const legs = corners.map((p, i) => apart(p, corners[(i + 1) % 4]!));
 			const run = (t: number) => {
-				let d = (t * SPRINT) % legs.reduce((a, b) => a + b);
+				let d = (t * PILOT.jog) % legs.reduce((a, b) => a + b);
 				let i = 0;
 				while (d > legs[i]!) d -= legs[i++]!;
 				const [a, b, k] = [corners[i]!, corners[(i + 1) % 4]!, d / legs[i]!];

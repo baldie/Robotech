@@ -2,7 +2,7 @@
 // through `stepRun`, in the saddle, folding it into armour and back.
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
-import { VERITECH } from '../combat/damage';
+import { TIERS, VERITECH } from '../combat/damage';
 import { CAR_FIRE, distanceToCar, DRIVE, forwardSpeed, type Drive, type MovedCar } from '../drive';
 import { ARMOUR, createArmour, inArmour, standsArmoured } from '../drive/armour';
 import { cityRulesData } from '../net';
@@ -16,7 +16,7 @@ import { code, hands, rules as macross, start, use } from '../players/stepWorld.
 import { createWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL } from './feel';
-import { scoutAt } from './scout';
+import { scoutAt, scoutUp } from './scout';
 import { townOf } from './scout.checks';
 
 // The main street open from end to end: no barricade (#3270), so no saddle gun (saddleGun.test).
@@ -225,6 +225,7 @@ describe('the change (#2915)', () => {
 });
 
 describe('on its feet (#2915)', () => {
+	// (Slower than an Invid no more, #3417: ./armourRun.test has how it leaves one behind.)
 	it('walks where the stick says along the look, faster than a pilot, slower than an Invid', () => {
 		const run = armoured();
 		const on = after(run, 60, stick(1));
@@ -343,7 +344,7 @@ describe('Protoculture (#2915)', () => {
 });
 
 describe('its guns (#2915)', () => {
-	it('hold Fire and it fires steadily where they look, and brings a Scout down in a few seconds', () => {
+	it('hold Fire and it fires steadily where they look, and brings a Scout down in about a second (#3417)', () => {
 		const run = facing(armoured(), 60);
 		// Held still, so it is the gun alone that is timed.
 		let now = run;
@@ -357,9 +358,9 @@ describe('its guns (#2915)', () => {
 			now = { ...now, scouts: [{ ...now.scouts![0]!, position: run.scouts![0]!.position }] };
 		}
 		expect(now.scouts![0]!.health.left).toBeLessThanOrEqual(0);
-		expect(t / 60).toBeGreaterThan(2.5);
-		expect(t / 60).toBeLessThan(6);
-		expect(shots).toBeGreaterThan(15);
+		expect(t / 60).toBeGreaterThan(0.6);
+		expect(t / 60).toBeLessThan(1.4);
+		expect(shots).toBeGreaterThan(5);
 	});
 
 	it('overheats held for good, and says so', () => {
@@ -372,11 +373,66 @@ describe('its guns (#2915)', () => {
 		const steps = play(run, 90, MISSILES);
 		const sent = steps.reduce((n, s) => n + (s.armour?.launched ?? 0), 0);
 		expect(sent).toBe(ARMOUR.missiles.salvo);
-		const { left, max } = steps.at(-1)!.run.scouts![0]!.health;
-		expect(max - left).toBeGreaterThan(2);
-		expect(left, 'one salvo is not enough').toBeGreaterThan(0);
+		expect(steps.at(-1)!.run.scouts![0]!.health.left).toBeLessThan(TIERS.grunt);
 		const again = play(armoured(), 60 * 7, MISSILES);
 		expect(again.filter((s) => s.armour?.salvo).length).toBe(2);
+	});
+
+	/** `run` with Scouts at these spots ahead of it (m) and to its side, all after it. */
+	const bunch = (run: Run, spots: readonly (readonly [ahead: number, aside: number])[]): Run => ({
+		...run,
+		scouts: spots.map(([ahead, aside], k) =>
+			scoutAt(world, { x: run.drive!.x + ahead, z: aside }, -Math.PI / 2, k + 1)
+		)
+	});
+	/** One salvo, and all it did. */
+	const salvo = (run: Run) => {
+		const first = stepRun(run, MISSILES, rules);
+		const steps = [first, ...play(first.run, 110, STILL)];
+		return {
+			down: steps.at(-1)!.run.scouts!.filter((s) => !scoutUp(s)).length,
+			on: steps.flatMap((s) => (s.armour?.bursts ?? []).flatMap((b) => b.foe ?? []))
+		};
+	};
+
+	it('one missile is enough for a Scout, and on one alone the whole salvo goes for it (#3417)', () => {
+		const run = facing(armoured(), 45);
+		expect(salvo(run).down).toBe(1);
+		const sent = play(stepRun(run, MISSILES, rules).run, 14, STILL).at(-1)!.run;
+		const { slots } = sent.drive!.armour!.missiles;
+		const after = slots.flatMap((m) => (m.live && m.homing ? m.on : []));
+		expect(after).toEqual([1, 1, 1, 1]);
+		expect(ARMOUR.missileDamage).toBeGreaterThanOrEqual(TIERS.grunt);
+	});
+
+	it('a salvo shares itself out over the Scouts ahead, each its own missile (#3417)', () => {
+		const { down, on } = salvo(
+			bunch(armoured(), [
+				[45, 0],
+				[45, 11],
+				[45, -11],
+				[60, 4]
+			])
+		);
+		expect(new Set(on).size).toBe(4);
+		expect(down).toBe(4);
+	});
+
+	it.each([
+		['bunched down the street', 38],
+		['close on its heels', 12]
+	])('a salvo into six %s takes most of them down (#3417)', (_, off) => {
+		const spots = [-4, 0, 4].flatMap((z) => [[off, z] as const, [off + 4, z] as const]);
+		expect(salvo(bunch(armoured(), spots)).down).toBeGreaterThanOrEqual(5);
+	});
+
+	it('a blast hurts no Scout well clear of it (#3417)', () => {
+		const run = bunch(armoured(), [
+			[45, 0],
+			[45, 40]
+		]);
+		const { down } = salvo(run);
+		expect(down, 'the one ahead alone').toBe(1);
 	});
 
 	describe('folded away with its missiles in the air (#3298)', () => {

@@ -60,7 +60,7 @@ export const ARMOUR = {
 		height: 2,
 		headroom: 1.9,
 		radius: 0.45,
-		// Twice a pilot's (#3303, David: "a lot faster"). A chasing Scout (17.8) still gains, slowly.
+		// Twice a pilot's (#3303, David: "a lot faster"). A chasing Scout (7, #3417) is left well behind.
 		jog: 10,
 		sprint: 16,
 		// It is heavy: a third of a second to its speed, and a few metres to stop from it.
@@ -104,15 +104,15 @@ export const ARMOUR = {
 		...BLASTER,
 		gun: { base: 7, roundsPerTick: 8, refillDelayMs: 500, refillPerSecond: 3, locks: true },
 		gapMs: 100,
-		/** A Scout has 6 (../combat/damage): about four seconds of it. */
-		damage: 0.14,
+		/** A Scout has 6 (../combat/damage): about a second of it (#3417). */
+		damage: 0.62,
 		range: 120,
 		speed: 260,
 		ping: 0,
 		outMs: 900,
 		muzzle: { right: -0.42, down: 0.45, ahead: 0.75 }
 	} as Loose<BlasterTuning>,
-	/** Its missiles: the GR-97's, two from each engine housing outside its shoulder wheels (#3428, Scout's pick, not seen by David). They home on the Invid nearest the middle of the view. */
+	/** Its missiles: the GR-97's, two from each engine housing outside its shoulder wheels (#3428, Scout's pick, not seen by David). They share themselves out over the Invid ahead (#3417). */
 	missiles: {
 		...MISSILE,
 		salvo: 4,
@@ -146,8 +146,16 @@ export const ARMOUR = {
 	cone: 14,
 	loft: 0.12,
 	level: 0.04,
-	/** What one takes off a Scout: a whole salvo leaves it a third. */
-	missileDamage: 1,
+	/** One in there, the rest of the salvo goes for any within this of the middle too (degrees, #3417). */
+	share: 32,
+	/**
+	 * What one takes off the Scout it hits: all of it (#3417, David: "A missile salvo
+	 * should be able to take out of bunch of them at once"). Its blast does as much to
+	 * any other within `full` m of there, middle to middle, falling to none at `reach`:
+	 * they come no closer to each other than 3.6. Walls stop it.
+	 */
+	missileDamage: 6,
+	blast: { full: 4.2, reach: 6.5 },
 	/** Where they leave from, over its feet (m). */
 	shoulder: 1.45
 } as const;

@@ -23,7 +23,6 @@ import {
 	rotateVector,
 	scale,
 	slerp,
-	smoothstep,
 	sub,
 	type Quat,
 	type Vec3
@@ -544,6 +543,3 @@ export function inParents(
 	}
 	return out;
 }
-
-/** How much of the stance's own movement shows `k` through the change: none till it is nearly stood. */
-export const stoodIn = (k: number): number => smoothstep(STAND[1], 1, k);

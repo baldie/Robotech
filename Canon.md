@@ -694,7 +694,12 @@ facts are from the Robotech Reference Guide,
 is named.
 
 - **Size: 2.5 m high, 3.75 m wide, 3.25 m deep, 4.5 t** (official). One pilot.
-- **Speed on the ground: 64 km/h, walking** (official).
+- **Speed on the ground: 64 km/h, walking** (official). **In this game it is
+  slower:** 7 m/s (25 km/h) after you, between a pilot's jog and sprint, and
+  13 m/s over the bare sand on its rounds. David's choice (#3417: "Scout
+  currently moves too fast. They should be fodder type enemies"), not the show's
+  fact; the numbers are guesses he has not seen. Only the staged ride out of the
+  yard (#2914) shows it at 64 km/h.
 - **It flies: up to 992 km/h** (official), and it is "very capable in space and
   airborne environments". The page's own mph figure (680) does not match, and
   the Reference Guide says 892 km/h, with vertical take-off and hover (fan). In

@@ -12,7 +12,7 @@ const swap = (what: string, at: number): Scenario => ({
 	about: `The Cyclone's change: ${what}, ${Math.round(at * 100)}% of the way (#3428)`,
 	query: `${EARTH}&scout=off&shotdrive=whole`,
 	steps: FOLD,
-	frame: 9 + Math.ceil(at * 45),
+	frame: 11 + Math.ceil(at * 45),
 	camera: 'pilot,4.6,-40,-7'
 });
 const armour = (

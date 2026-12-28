@@ -118,7 +118,7 @@ export interface CycloneModelOptions {
 }
 
 /** `paint` over again, on the very same sheet: a clone of Babylon's own would load it twice. */
-function repaint(paint: PBRMaterial): PBRMaterial {
+export function repaint(paint: PBRMaterial): PBRMaterial {
 	const sheet = paint.albedoTexture;
 	paint.albedoTexture = null;
 	const own = paint.clone(`${paint.name}, its own`);

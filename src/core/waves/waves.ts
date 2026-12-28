@@ -301,6 +301,8 @@ export interface Waves {
 	readonly met?: true;
 	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */
 	readonly kills?: number;
+	/** How many of those were Invid Scouts (#3417): each scores less. Absent for none. */
+	readonly scouts?: number;
 	/** Those foes' hits to kill, summed (#1589): how tough they were, a score input; absent for none. */
 	readonly worth?: number;
 	/** The time the score came in with from the level before (#2907, core/continue), ms, its kills and worth in those above; absent for none. */

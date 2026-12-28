@@ -9,8 +9,8 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { EARTH_VARIANT, RAND_CYCLONE_MODEL, variantRoot } from '../gameAssets';
-import { RIDER_JOINTS, type ArmouredRiderModel } from './armouredRiderModel';
-import { createJointedModel } from './jointedModel';
+import { RIDER_JOINTS, type ArmouredRiderModel, type RiderJoint } from './armouredRiderModel';
+import { createJointedModel, type JointedSpec } from './jointedModel';
 
 export const RAND_URL = `${variantRoot(RAND_CYCLONE_MODEL, EARTH_VARIANT)}rand.glb`;
 
@@ -18,14 +18,14 @@ export const RAND_URL = `${variantRoot(RAND_CYCLONE_MODEL, EARTH_VARIANT)}rand.g
 export const loadRand = (scene: Scene, url = RAND_URL): Promise<AssetContainer> =>
 	LoadAssetContainerAsync(url, scene, { pluginExtension: '.glb' });
 
-/** `ofItsOwn`: the player's (#3428), whose shadow its view sees to. */
+/** `own`: the player's (#3428), ./jointedModel. */
 export const createRandModel = (
 	scene: Scene,
 	from: AssetContainer,
-	{ ofItsOwn = false }: { readonly ofItsOwn?: boolean } = {}
+	{ own }: Pick<JointedSpec<RiderJoint>, 'own'> = {}
 ): ArmouredRiderModel =>
 	createJointedModel(scene, from, {
-		ownShadow: ofItsOwn,
+		...(own ? { own } : {}),
 		name: 'Rand',
 		joints: RIDER_JOINTS,
 		body: 'hips',

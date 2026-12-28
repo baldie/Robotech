@@ -8,6 +8,7 @@ import type { StartStage } from '../../core/net/start';
 import { countdownLeft, stepRun, storeNow, type Run, type RunRules } from '../../core/run';
 import { citySim } from '../../core/city/simCity';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
+import { invidCount } from '../../core/earth/waveCounts';
 import { cityRulesData } from '../../core/net';
 import { buildCityRules } from '../../core/net/cityRules';
 import { startRun } from '../../core/net/start';
@@ -182,7 +183,7 @@ describe('the lull between waves on Earth (#2906)', () => {
 		const third = rulesOf('&wave=3');
 		const fight = startRun(third, { from: 'deck', speed: 0, stages: [] });
 		expect(fight.waves).toMatchObject({ index: 2, phase: 'fighting' });
-		expect(fight.scouts).toHaveLength(4);
+		expect(fight.scouts).toHaveLength(invidCount(2));
 		page.show(fight, third);
 		expect(page.clock()).toBeNull();
 	});

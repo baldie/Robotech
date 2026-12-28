@@ -200,6 +200,52 @@ describe('the new armour in the town (#3428)', () => {
 		for (const name of WRECK.gone) expect(nodes(name)[0]!.scaling.x).toBeCloseTo(1, 5);
 	});
 
+	/** How burnt a mesh's paint is told to be. */
+	const burnt = (m: { material: unknown }) =>
+		(
+			m.material as {
+				pluginManager: { getPlugin(name: string): { burnt: number } | null };
+			}
+		).pluginManager.getPlugin('CycloneBurn')?.burnt;
+
+	it.each([1, 0.5])(
+		'blown with its rider %s of the way into armour, as core leaves it, all it draws is burnt',
+		(k) => {
+			const armour = { k, stance: null };
+			for (let i = 0; i < 5; i++) pose({ armour });
+			pose({ armour, wreck: true });
+			const drawn = view.meshes().filter((m) => m.isEnabled() && /mesh$|shell$/.test(m.name));
+			expect(drawn.map((m) => m.name)).toContain(mesh('shell').name);
+			for (const m of drawn) expect(burnt(m), m.name).toBe(1);
+			// Another bike's armour is its own paint.
+			pose({ armour });
+			expect(burnt(mesh('shell'))).toBe(0);
+		}
+	);
+
+	it('lies where it blew: a wreck rolls nothing off', () => {
+		const look = createArmourLook();
+		let z = 0;
+		const walk = () => {
+			const drive = {
+				...{ heading: 0, vx: 0, vy: 0, vz: 10 },
+				armour: { ...createArmour(), k: 1, up: true }
+			} as unknown as Drive;
+			pose({
+				at: { x: 0, y: 0, z: (z += 10 / 60) },
+				armour: look(drive, { pitch: 0, stride: z / 2.4, gait: 2.4 }, clock)
+			});
+		};
+		for (let i = 0; i < 90; i++) walk();
+		const lies = () => root().position.z - z;
+		for (const armour of [{ k: 1, stance: null }, null]) {
+			pose({ at: { x: 0, y: 0, z }, armour, wreck: true });
+			const first = lies();
+			for (let i = 0; i < 120; i++) pose({ at: { x: 0, y: 0, z }, armour, wreck: true });
+			expect(lies()).toBeCloseTo(first, 6);
+		}
+	});
+
 	it('keeps its maker’s own form where the armour cannot load', async () => {
 		view.dispose();
 		const said = vi.spyOn(console, 'error').mockImplementation(() => {});

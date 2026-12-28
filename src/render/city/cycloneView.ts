@@ -351,7 +351,8 @@ export function createCycloneView(
 			lastClock = clock;
 			const k = armour?.k ?? 0;
 			const was = forth;
-			forth = settledAt(forth, k, body?.behind ?? 0, gone, seconds);
+			// A wreck lies where it blew.
+			if (!wreck || gone > JUMP) forth = settledAt(forth, k, body?.behind ?? 0, gone, seconds);
 			if (Math.abs(run) < JUMP && k < 1) rolled += run + (k === 0 ? forth - was : 0);
 			const over = { x: at.x + sin * forth, y: at.y, z: at.z + cos * forth };
 			root.position.set(

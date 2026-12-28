@@ -14,7 +14,8 @@ import { add, multiply, slerp, type Quat } from '../../core/math';
 import { RIDER_JOINTS, type RiderJoint } from './armouredRiderModel';
 import { createRiderRig, RAND } from './armouredRiderMoves';
 import { flashOf, inLockOrder, showParts } from './cycloneFlash';
-import { nodeAt, type CycloneModel } from './cycloneModel';
+import { CycloneBurnPlugin } from './cycloneBurn';
+import { nodeAt, repaint, type CycloneModel } from './cycloneModel';
 import { turnAbout, type JointAt } from './cycloneRider';
 import { STANDING, type StanceJoint, type StancePose } from './cycloneStance';
 import {
@@ -66,7 +67,14 @@ export function createCycloneSwapModel(
 	file: AssetContainer
 ): CycloneSwapModel {
 	const { bike, rider } = bare.nodes;
-	const armour = createRandModel(scene, file, { ofItsOwn: true });
+	const burns: CycloneBurnPlugin[] = [];
+	const armour = createRandModel(scene, file, {
+		own(paint) {
+			const mine = repaint(paint);
+			burns.push(new CycloneBurnPlugin(mine));
+			return mine;
+		}
+	});
 	armour.root.parent = bare.root;
 	const suit = new Map(
 		ARMOUR_JOINTS.map((name) => {
@@ -185,6 +193,11 @@ export function createCycloneSwapModel(
 		behind,
 		lock: swap.lock,
 		meshes: [...bare.meshes, ...armour.meshes],
+		// Lost in armour, it is the armour that lies there (#2902).
+		burn(k) {
+			bare.burn(k);
+			for (const b of burns) b.burnt = k;
+		},
 		joint: (name) => suit.get(name) ?? bare.joint(name),
 		change: (k) => change(Math.min(1, Math.max(0, k))),
 		stand(to, k = 1) {

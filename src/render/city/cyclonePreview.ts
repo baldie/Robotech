@@ -36,7 +36,8 @@ const MOVES: Readonly<
 	aim: { seconds: 2, at: (k) => ({ aim: 1, pitch: 0.5 * Math.sin(2 * Math.PI * k) }) },
 	fire: { seconds: 0.4, at: (k) => ({ aim: 1, kick: 1 - ((k * 4) % 1) }) },
 	launch: { seconds: 1, at: (k) => ({ aim: 1, launch: Math.min(1, 4 * Math.min(k, 1 - k)) }) },
-	hit: { seconds: 0.5, at: (k) => ({ hurt: 1 - k }) }
+	hit: { seconds: 0.5, at: (k) => ({ hurt: 1 - k }) },
+	burnt: { seconds: 1, at: () => ({}) }
 };
 const POSES: readonly (readonly [string, string, number])[] = [
 	['The motorcycle', 'change', 0],
@@ -64,7 +65,8 @@ const POSES: readonly (readonly [string, string, number])[] = [
 	['Aims up', 'aim', 0.25],
 	['Aims down', 'aim', 0.75],
 	['Launches', 'launch', 0.5],
-	['Hit', 'hit', 0]
+	['Hit', 'hit', 0],
+	['Burnt out', 'burnt', 0]
 ];
 
 const load: PreviewLoad = async (scene) => {
@@ -82,6 +84,7 @@ const load: PreviewLoad = async (scene) => {
 				meshes: model.meshes,
 				pose(act, k) {
 					const move = MOVES[act];
+					model.burn(act === 'burnt' ? 1 : 0);
 					if (!move) model.change(k);
 					else model.stand({ ...STANDING, ...move.at(k) });
 					return { ahead: 0, turned: 0 };

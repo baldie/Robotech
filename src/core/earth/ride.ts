@@ -7,9 +7,9 @@
  *
  * David: "What I don't want to do is have the player turn the engine on and then
  * die in the bridge." So it is a set piece: the same every time, and nothing in
- * it can touch the player. What it shows is true, though: the Invid never goes
- * faster than it can in town (./scout), so the gap at the end is one the player
- * has watched open, and why.
+ * it can touch the player. The Invid goes at the show's own pace here (Canon.md),
+ * more than twice what it does in town (./scout, #3417): it is staged, and the gap
+ * at the end is one the player has watched open, and why.
  *
  * What is here is where the two of them are at each moment, worked out a tick
  * at a time (`rideAt`), and where they are seen from. Places are in a
@@ -119,6 +119,8 @@ const ease = (k: number) => k * k * (3 - 2 * k);
 const eased = (v: number, a: number, b: number) => ease(clamp((v - a) / (b - a), 0, 1));
 
 export const RIDE = {
+	/** The most the Invid go (m/s): canon's 64 km/h, and the ride's alone. In town they are slower (#3417). */
+	chase: 64 / 3.6,
 	/** The Cyclone's speed (m/s) by how far along it is (a mesa's own x): evenly from each to the next. */
 	pace: [
 		[-119, 0],
@@ -265,8 +267,7 @@ function onward(was: RideTick, ms: number): RideTick {
 	const bike = { ...place, s, speed, turn: wrap(place.heading - was.bike.heading) / STEP };
 
 	const [first, ...others] = was.invid as [RideInvid, ...RideInvid[]];
-	const { chase } = SCOUT.speed;
-	const { behind, swing, rocked } = RIDE;
+	const { behind, swing, rocked, chase } = RIDE;
 	const rocks = was.rocks === null ? null : was.rocks + STEP_MS;
 	const gap = s - bikeWay.way.to(first.x) + Math.max(0, start().bike.x - first.x);
 	const want = mix(behind.straight, behind.bend, eased(bike.x, -72, -52));

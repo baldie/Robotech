@@ -209,6 +209,12 @@ export interface MissileWorld {
 	/** The id of the foe `target` is (#1540): the lock builds on it, a salvo homes on it. */
 	readonly targetId?: number | null;
 	/**
+	 * The foes a locked salvo shares itself out over (#3417), by id, the first
+	 * wanted most: each missile takes the one with the fewest on it as it leaves.
+	 * Absent or empty: all of it homes on `targetId`.
+	 */
+	readonly share?: readonly number[];
+	/**
 	 * Every foe up, by id (#1540): a missile homes on its own by id, and
 	 * bursts on whichever it truly meets. Absent: `target` alone (space).
 	 */
@@ -402,7 +408,7 @@ export function stepMissiles(
 		state.rippleMs -= dtMs;
 		while (state.queued > 0 && state.rippleMs <= 1e-6) {
 			if (state.salvoDumb) launchDumb(state, craft);
-			else launch(state, craft, t.salvo - state.queued, t);
+			else launch(state, craft, t.salvo - state.queued, t, world.share);
 			state.queued--;
 			state.rippleMs += t.rippleMs;
 			launched++;
@@ -425,8 +431,23 @@ export function stepMissiles(
 	return { launched, salvo, bursts: bursts ?? NO_BURSTS, hits };
 }
 
+/** Which of `share` has the fewest missiles in the air after it, the first of those as few. */
+function leastSentAt({ slots }: MissileState, share: readonly number[]): number {
+	const sent = (id: number) =>
+		slots.reduce((n, m) => (m.live && m.homing && m.on === id ? n + 1 : n), 0);
+	const counts = share.map(sent);
+	return share[counts.indexOf(Math.min(...counts))]!;
+}
+
 /** The `index`th missile of the salvo leaves its hardpoint. */
-function launch(state: MissileState, craft: FlightState, index: number, t: MissileTuning): void {
+function launch(
+	state: MissileState,
+	craft: FlightState,
+	index: number,
+	t: MissileTuning,
+	share?: readonly number[]
+): void {
+	const on = state.salvoHoming && share?.length ? leastSentAt(state, share) : state.salvoOn;
 	const m = own(state, state.next);
 	state.next = (state.next + 1) % state.slots.length;
 	state.launched++;
@@ -454,7 +475,7 @@ function launch(state: MissileState, craft: FlightState, index: number, t: Missi
 	m.age = 0;
 	m.steps = 0;
 	m.homing = state.salvoHoming;
-	m.on = state.salvoOn;
+	m.on = on;
 	m.dumb = false;
 	const [lo, hi] = t.weaveTurns;
 	m.weaveRate = (lo + (hi - lo) * rnd()) * (rnd() < 0.5 ? -1 : 1);
