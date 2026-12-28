@@ -1994,6 +1994,8 @@ export interface RunStep {
 		readonly down?: readonly Vec3[];
 		/** Where any began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
+		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
+		readonly touched?: readonly Vec3[];
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
 		/** A Soldier's feet (#3424, earth/soldier): slow and even, heard and never felt. */

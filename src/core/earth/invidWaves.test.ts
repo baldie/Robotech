@@ -151,7 +151,7 @@ describe('one wave after another (#2906)', () => {
 		expect(Math.max(...counts)).toBe(16);
 	});
 
-	it('walks in out of the storm, from two sides, where nobody can see it start (#3417)', () => {
+	it('comes in two bunches, from two sides, far from the player (#3417, #3431)', () => {
 		let run = hidden(begin());
 		const sides = new Set<string>();
 		for (let wave = 1; wave < 9; wave++) {
@@ -159,7 +159,7 @@ describe('one wave after another (#2906)', () => {
 			const came = up(run);
 			expect(came).toHaveLength(invidCount(wave));
 			for (const { position: p } of came) {
-				expect(stormHides(p, run.foot!.position)).toBe(true);
+				expect(stormHides(p, { x: 0, z: 0 })).toBe(false);
 				expect(apart(p, run.foot!.position)).toBeGreaterThan(INVID_WAVES.clear - 5);
 				expect(atMesa(p.x, p.z, 4) || atYard(p.x, p.z)).toBe(false);
 			}
