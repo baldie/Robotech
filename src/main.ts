@@ -192,6 +192,8 @@ import {
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
+import { createCustomMusic } from './ui/customMusic';
+import { customMusicShown } from './core/audio/customMusic';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -960,6 +962,16 @@ const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
+// Player-supplied local music (#3581): never blocks boot; overrides tracks locally when picked.
+const customMusic = createCustomMusic();
+function syncCustomMusic() {
+	soundtrack.setOverride(customMusic.urlFor('start'), () => customMusic.reportUnplayable('start'));
+	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
+		customMusic.reportUnplayable('disc')
+	);
+}
+customMusic.subscribe(syncCustomMusic);
+void customMusic.restore();
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
@@ -4143,6 +4155,8 @@ let songFrom: Vec3 | null = null;
 const radioShow = pickRadioShow(search);
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
+/** Core said the song played out in full (#1969), not cut off: the next frame fades it out (#3581). */
+let discSongEnded = false;
 /** The disc just went into the boombox (#881): its click plays at the next frame, heard from the camera. */
 let discInserted = false;
 // Minmei's disc (#548, #555): while it is carried, its drawing and name just
@@ -4212,7 +4226,18 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
-				cassetteAudio = createCassetteAudio(engineSound, { verb: songVerbOn });
+				const discUrl = customMusic.urlFor('disc');
+				cassetteAudio = createCassetteAudio(engineSound, {
+					verb: songVerbOn,
+					...(discUrl
+						? {
+								override: {
+									url: discUrl,
+									onBroken: () => customMusic.reportUnplayable('disc')
+								}
+							}
+						: {})
+				});
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
@@ -4225,8 +4250,9 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		const click = insertVoice(songFrom, ear);
 		engineSound.film.discInsert(click.scale, click.pan);
 	}
-	const heard =
-		(songFrom && cassetteAudio?.frame(songFrom, live && songOn(c, run.clock), ear)) ?? 0;
+	const playingNow = live && songOn(c, run.clock);
+	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)) ?? 0;
+	discSongEnded = false;
 	// The soundtrack dips under the song near the stereo.
 	soundtrack.duck(musicDuck(heard));
 }
@@ -4363,6 +4389,7 @@ function reset(again = false, inWorld = false) {
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	cassetteAudio?.rewind();
 	discInserted = false;
+	discSongEnded = false;
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
@@ -4594,6 +4621,10 @@ const menu = createSettingsMenu({
 			markSkipIntroOnce(sessionStore());
 			location.reload();
 		}
+	},
+	customMusic: {
+		shown: customMusicShown(deviceUnlocked),
+		controller: customMusic
 	},
 	dev: {
 		unlocked: deviceUnlocked,
@@ -4932,8 +4963,11 @@ engine.runRenderLoop(() => {
 			// A new disc (#1969): its song plays from the top, once in full.
 			if (step.cassette.played) {
 				discInserted = true;
+				discSongEnded = false;
 				cassetteAudio?.rewind();
 			}
+			// Played out in full (#1969): a longer song of the player's own fades out (#3581).
+			if (step.cassette.ended) discSongEnded = true;
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// Protoculture picked up on the step (#2425): walked into, a Battloid's hand closed

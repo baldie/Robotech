@@ -400,6 +400,15 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 	});
 });
 
+describe("the end of the disc's song (#3581)", () => {
+	it('fades it out on what core said, not on what the last frame looked like', () => {
+		expect(source).toContain('if (step.cassette.ended) discSongEnded = true;');
+		expect(source).toContain('cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)');
+		// A restart drops one not yet heard.
+		expect(source).toMatch(/discInserted = false;\s*discSongEnded = false;/);
+	});
+});
+
 describe('down and watching a teammate (#3193)', () => {
 	it('hears every sound from the eye that draws', () => {
 		expect(source).toContain('const listener = listenerOf(watchEye, downed?.who ?? null, {');
