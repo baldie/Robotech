@@ -1,12 +1,12 @@
 // What the Soldier's indoor tests share (#3424): the town's houses open to it, and one walked round a house.
 import { createInteriors } from '../city/interior';
-import { furnitureBoxes } from '../onfoot/furniture';
+import { furnitureBoxes, planFurniture } from '../onfoot/furniture';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { houseIndoors, type HouseWays, type Lookout } from './indoors';
 import type { Scout, ScoutWorld } from './scout';
 import { apart, townOf } from './scout.checks';
-import { SOLDIER, soldierAt, soldierGround, stepSoldier, type SoldierStep } from './soldier';
+import { SOLDIER, soldierAt, stepSoldier, type SoldierStep } from './soldier';
 
 const opened = new Map<number, ScoutWorld>();
 /** `seed`'s town with the insides of its houses in it. */
@@ -19,14 +19,15 @@ export function openTown(seed: number): ScoutWorld {
 			shut.layout,
 			shut.world,
 			(id) => insides.interiorFor(id),
-			furnitureBoxes
+			furnitureBoxes,
+			planFurniture
 		);
 		opened.set(seed, (world = { ...shut, indoors }));
 	}
 	return world;
 }
 export const waysOf = (w: ScoutWorld, house: number, wrecked = false): HouseWays =>
-	w.indoors!.house(house, wrecked, soldierGround(w.layout, w.world));
+	w.indoors!.house(house, wrecked);
 
 /** A Soldier out in front of `house`, its quarry last seen at `at` in there. */
 export function sentIn(w: ScoutWorld, house: number, at: Vec3): Scout {
