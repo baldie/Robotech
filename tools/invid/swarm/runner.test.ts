@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../../../src/core/city/simCity';
+import { REFERENCE } from '../../../src/core/earth/instincts';
 import { invidCount } from '../../../src/core/earth/waveCounts';
 import { stepGuardian } from '../../../src/core/guardian/guardian';
 import { gunAim } from '../../../src/core/guardian/view';
@@ -85,6 +86,49 @@ describe('beside the game itself', () => {
 		});
 		expect(contacts, 'they got there').toBeGreaterThan(1);
 		expect(calls > 0).toBe(soldiers > 0);
+	});
+});
+
+describe('the arms (#3507)', () => {
+	const digest = (c: SwarmCase) => runCase(c).digest;
+
+	it('has one Scout play the same in A and in B, and five not', () => {
+		// Nobody to be found, so all they have to settle is where to go next.
+		const as = (scouts: number, mind: 'A' | 'B') => {
+			const c = make({ scenario: 'ride', town: 5, rng: 1, scouts, mind });
+			return digest({ ...short(c, 300), player: { x: 0, z: 560, yaw: 0 }, script: [] });
+		};
+		expect(as(1, 'B')).toBe(as(1, 'A'));
+		expect(as(5, 'B')).not.toBe(as(5, 'A'));
+	});
+
+	it('plays the shipped mind the same whether or not anybody listens in', () => {
+		const c = short(make({ scenario: 'stand', town: 5, rng: 1, scouts: 5, soldiers: 1 }), 900);
+		const lines: number[] = [];
+		const told = runCase(c, (_, { step }) => lines.push(step.minds!.length), true);
+		expect(told).toEqual(runCase(c));
+		expect(new Set(lines)).toEqual(new Set([5]));
+		expect(digest({ ...c, orders: 'muted' })).not.toBe(told.digest);
+	});
+
+	it('will not play a table that is not right, nor call it what it is not', () => {
+		const table = { ...REFERENCE, weights: { ...REFERENCE.weights, crowd: 7 } };
+		expect(() => runCase({ ...five, mind: 'B', table })).toThrow('crowd is not a number');
+		expect(() => runCase({ ...five, table: REFERENCE })).toThrow('the shipped mind has no table');
+	});
+
+	it('names each by its mind, with the command that plays it', () => {
+		const w = {
+			scenario: 'stand',
+			town: 5,
+			rng: 1,
+			scouts: 5,
+			mind: 'B',
+			orders: 'muted'
+		} as const;
+		expect(make(w).id).toBe('stand/t5/r1/n5l0/90s/B/muted');
+		expect(replayOf(w)).toContain('--scouts 5 --mind B --orders muted');
+		expect(five.id).toBe('stand/t5/r1/n5l0/90s');
 	});
 });
 
