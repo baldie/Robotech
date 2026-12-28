@@ -40,7 +40,7 @@ One experiment at a time. Predeclare the change, hypothesis, baseline, expected 
 
 ## Authority
 
-- Tower alone starts workers. Never start or stop one. Set the pace file’s worker numbers: 3–8 builders including fixers (at most one AGY) and 2–5 reviewers. At most two workers run on David’s PC, which the file cannot change. Lower affected numbers on usage-limit failures. Respect GitHub rate limits. Skip metered LFS.
+- Tower alone starts workers. Never start or stop one. Set the pace file’s worker numbers: 3–8 builders including fixers (at most two AGY) and 2–5 reviewers. At most two workers run on David’s PC, which the file cannot change. Lower affected numbers on usage-limit failures. Respect GitHub rate limits. Skip metered LFS.
 - Have dispatch pause new tickets when merge-ready PRs exceed N (initially 8). Keep reviews, fixes and the sweep moving. You may tune N, stage WIP, aging, fix order, producer pace, leases, batching, worker briefs, scripts, tests and non-workflow CI config.
 - File `agent-proposed` improvements under the same limits. Split stalled tickets without changing scope. Close verified duplicates only. List stale tickets.
 - Require David’s decision card for the constitution, recorded decisions, hosting, secrets, spending, permissions, repo settings, workflows, game content, severity or priority labels, stale closures and out-of-range caps.
