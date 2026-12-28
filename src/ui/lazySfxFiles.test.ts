@@ -9,6 +9,7 @@ import { REPAIR_CLIP } from '../core/audio/repair';
 import { BEACON_CLIP } from '../core/audio/beacon';
 import { TRAM_CLIP } from '../core/audio/tram';
 import { SHELL_CLIP_NAMES } from '../core/audio/casings';
+import { FIRE_CLIP } from '../core/audio/fire';
 import { DRIVE_CLIP_NAMES, IDLE_CLIP_NAMES } from '../core/audio/drive';
 
 describe('lazySfxFiles (#570)', () => {
@@ -30,6 +31,8 @@ describe('lazySfxFiles (#570)', () => {
 			...IDLE_CLIP_NAMES,
 			// The fighter's landing gear (#1513, #1838): loaded only once a Veritech is in play.
 			'landing_gear',
+			// The fires on Earth (#3452): fetched at the first one near.
+			FIRE_CLIP.name,
 			// The shop's purchase feedback (#2178): loaded when a run has the economy.
 			'purchase_completed',
 			'purchase_failed',
