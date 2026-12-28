@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { LIFT_DECK_GAIN, liftDeckGain } from './core/audio/liftDeck';
+import { garageFront } from './core/earth/garage';
+import { townLayout, townSpawn } from './core/earth/town';
+import { truckTail } from './core/earth/trucks';
+import { streetView } from './core/guardian/view';
+import { length, sub } from './core/math';
 import source from './main.ts?raw';
 import spaceRulesSource from './core/net/rules.ts?raw';
 
@@ -423,5 +429,72 @@ describe('down and watching a teammate (#3193)', () => {
 	it('goes dull and echoes by the walls round whoever is watched', () => {
 		expect(source).toContain('shelterOf(world, listener.soles)');
 		expect(source).toContain('inTunnel(tunnel, listener.at)');
+	});
+});
+
+describe('spatial audio listener on Earth and on foot (#3644)', () => {
+	function frozenEarthEye(search: string) {
+		const spawn = townSpawn(search);
+		const pose = {
+			position: spawn.position,
+			orientation: spawn.orientation,
+			speed: 0,
+			bank: 0
+		};
+		const dummy = {
+			eye: spawn.position,
+			target: spawn.position,
+			up: { x: 0, y: 1, z: 0 },
+			boomOrientation: spawn.orientation
+		};
+		return streetView(dummy, pose, 1, 0, 0).eye;
+	}
+
+	it('hears truck tailgates, spare garages and street spare bays from hearer, not watchEye ?? eye', () => {
+		// On Earth (`noMachine: true`), `run.craft` stays at `rules.spawn.position`, so `eye`
+		// (`streetView`) stays 22 m behind spawn for the whole run: > 60 m from every shop truck
+		// in all entry modes, and > 700 m from every garage after "Continue to next level" (`?at=opening`).
+		const layout = townLayout(1);
+		const trucks = layout.trucks ?? [];
+		const garages = layout.garages ?? [];
+		expect(trucks.length).toBe(3);
+		expect(garages.length).toBeGreaterThan(0);
+
+		for (const search of ['?biome=earth', '?biome=earth&at=opening', '?biome=earth&at=chase']) {
+			const eyeAtSpawn = frozenEarthEye(search);
+			for (const t of trucks) {
+				const tail = truckTail(t, 0);
+				const fromFrozenEye = length(sub({ x: tail.x, y: 1, z: tail.z }, eyeAtSpawn));
+				expect(fromFrozenEye).toBeGreaterThanOrEqual(60);
+				expect(liftDeckGain(fromFrozenEye, 60)).toBe(0);
+			}
+		}
+		expect(liftDeckGain(3, 60)).toBe(LIFT_DECK_GAIN);
+
+		const openingEye = frozenEarthEye('?biome=earth&at=opening');
+		for (const g of garages) {
+			const front = garageFront(g, 0);
+			const fromFrozenEye = length(sub({ x: front.x, y: 2, z: front.z }, openingEye));
+			expect(fromFrozenEye).toBeGreaterThanOrEqual(700);
+			expect(liftDeckGain(fromFrozenEye, 700)).toBe(0);
+		}
+		expect(liftDeckGain(5, 700)).toBe(LIFT_DECK_GAIN);
+
+		const start = source.indexOf('const activeLift = pickActiveLiftDeck(');
+		expect(start).toBeGreaterThan(-1);
+		const end = source.indexOf('\n\t}', start);
+		const block = source.slice(start, end);
+		expect(block).not.toContain('watchEye ?? eye');
+		expect(block).toContain('hearer.eye');
+		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer);');
+	});
+
+	it('hears arrival blast doors, raid shutter slams and air rush from listener.ear on foot and while watching', () => {
+		expect(source).not.toContain(
+			'blastDoorAudio?.frame(open, rules.arrival.hole, watchEye ?? eye)'
+		);
+		expect(source).toContain('blastDoorAudio?.frame(open, rules.arrival.hole, listener.ear);');
+		expect(source).not.toContain('const ear = raidEye ?? eye;');
+		expect(source).toContain('const ear = raidEye ?? listener.ear;');
 	});
 });
