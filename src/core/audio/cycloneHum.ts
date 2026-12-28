@@ -77,6 +77,8 @@ export const HUM = {
 	lufs: { still: -20, top: -17, noticed: -32 },
 	/** Flooring it, on top of the top: this much more note and pulse. */
 	boost: 0.3,
+	/** In the deepest sand (#3445) its speed winds it up by this much less. */
+	bogged: 0.6,
 	/** Nearly stopped, the note and the pulse are this share of themselves. */
 	low: 0.35,
 	/** Seconds it takes to go when its rider gets off. */
@@ -105,18 +107,21 @@ export interface EngineHeard {
 
 export const ENGINE_OFF: EngineHeard = { engine: 'off', speed: 0, boost: 0 };
 
-/** What is heard of the vehicle ridden; `runs` is core/drive's `engineOn` of it, and `top` its class's top speed. */
+/**
+ * What is heard of the vehicle ridden; `runs` is core/drive's `engineOn` of it, and `top` its class's top speed.
+ * `bog`: how deep in soft sand it is (#3445, earth/softSand), 0..1. There it labours: flooring it winds it up no more.
+ */
 export function engineHeard(
 	d: (Pick<Drive, 'vx' | 'vz' | 'boost'> & { readonly cls: CarClass }) | null | undefined,
 	runs: boolean,
 	top: number,
-	_bog = 0
+	bog = 0
 ): EngineHeard {
 	if (!d || d.cls !== 'cyclone') return ENGINE_OFF;
 	return {
 		engine: runs ? 'on' : 'dying',
-		speed: clamp(Math.hypot(d.vx, d.vz) / top, 0, 1),
-		boost: clamp(d.boost, 0, 1)
+		speed: clamp(Math.hypot(d.vx, d.vz) / top, 0, 1) * (1 - HUM.bogged * bog),
+		boost: clamp(d.boost, 0, 1) * (1 - bog)
 	};
 }
 

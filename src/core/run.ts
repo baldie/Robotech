@@ -7978,7 +7978,10 @@ function stepBody(
 	// In among a Flower of Life's vines (#3371), they and what they ride are held back.
 	const waded = rules.flowers?.code.wade(run, asked, rules);
 	if (waded) run = waded.run;
-	const walk = waded ? waded.intent : asked;
+	// ...and so in the soft sand under the storm (#3445).
+	const mired = rules.storm?.mired(run, waded ? waded.intent : asked);
+	if (mired) run = mired.run;
+	const walk = (mired ?? waded)?.intent ?? asked;
 	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
 	// not Get in; through the cutscene the pilot stands and watches.
 	const spot = tapeSpot(run, rules);

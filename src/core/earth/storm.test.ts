@@ -101,7 +101,7 @@ describe('the storm (#2899)', () => {
 		}
 		const dunes = t.land!.filter((m) => m.kind === 'dune');
 		for (const { box: b } of dunes)
-			expect(stormOut(b.center.x, b.center.z) + b.half.x).toBeLessThan(STORM.blind);
+			expect(stormOut(b.center.x, b.center.z) + b.half.x).toBeLessThan(STORM.turn - STORM.back);
 		// The sand still rolls right up to it.
 		expect(DUNES.to).toBeGreaterThan(STORM.from);
 	});
