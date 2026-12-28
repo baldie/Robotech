@@ -1,12 +1,14 @@
 // The Royal Command Battloid's model and its moves (#3427), as the game loads them. Every
 // moment of every act is `royal.sweep.test.ts`'s; this takes a few of each.
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isCraftCel } from '../craftCel';
 import { auditShadows } from '../shadowPolicy';
 import { isCityHazed } from './hazePlugin';
 import { amiss, royal, wrongs, type Royal } from './royal.checks';
-import { ROYAL_JOINTS } from './royalModel';
+import { ROYAL_JOINTS, ROYAL_PAINTS } from './royalModel';
 import { ACTS, poseAt, ROYAL_ACTS, SHOTS, type RoyalAct } from './royalMoves';
 
 let one: Royal;
@@ -45,6 +47,35 @@ describe('the Royal Command Battloid’s model', () => {
 		// Canon has it 3.6 m deep; the model's wide shoulders and shields are its maker's.
 		expect(Math.abs(size(2) / 3.6 - 1)).toBeLessThan(0.1);
 		expect(size(0)).toBeLessThan(6.8);
+	});
+});
+
+describe('the Royal Command Battloid’s two paints (#3429)', () => {
+	it('are one model, each all in its own sheet, with the other let go of', async () => {
+		const both = [];
+		for (const paint of ROYAL_PAINTS) {
+			const { scene, file, model, hold, parts } = await royal(paint);
+			const sheets = new Set(
+				model.meshes.map(
+					(m) =>
+						(m.material as StandardMaterial).diffuseTexture ??
+						(m.material as PBRMaterial).albedoTexture
+				)
+			);
+			expect(sheets.size, paint).toBe(1);
+			const [sheet] = sheets;
+			expect(file.textures.map((t) => t.name)).toEqual([sheet!.name]);
+			hold('fire', SHOTS[0]);
+			both.push({
+				sheet: sheet!.name,
+				meshes: model.meshes.map((m) => [m.name, m.getTotalVertices(), m.isVisible]),
+				boxes: [...parts()].map(([name, { box }]) => [name, box])
+			});
+			scene.getEngine().dispose();
+		}
+		const [sera, corg] = both;
+		expect(corg!.sheet).not.toBe(sera!.sheet);
+		expect({ ...corg, sheet: '' }).toEqual({ ...sera, sheet: '' });
 	});
 });
 
