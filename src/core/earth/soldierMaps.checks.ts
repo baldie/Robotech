@@ -8,6 +8,10 @@ import { townOf } from './scout.checks';
 import { openTown, sentIn, waysOf } from './soldierIndoors.checks';
 import { stepSoldier, type SoldierSenses } from './soldier';
 
+export const SEED = 5;
+/** Its largest built one, a shop, the smallest home, and one with a stair. */
+export const SAMPLE = [5, 1, 7, 19];
+
 /** `seed`'s town with nothing of its houses' insides worked out yet. */
 export function coldTown(seed: number): ScoutWorld {
 	const { world: shut } = townOf(seed);
