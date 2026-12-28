@@ -5,15 +5,24 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/stepWorld.checks';
-import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import {
+	applyHit,
+	stepRun,
+	type DiscLanded,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { FELLS } from './houseHarm';
-import { discsFrom, type Disc } from './invidDiscs';
+import { discAt, DISCS, discsFrom, type Disc } from './invidDiscs';
 import type { Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { softGround } from './softGround';
 import { TROOPER, trooperAt } from './trooper';
-import { SHAKES } from './trooperStep';
+import { blown, SHAKES } from './trooperStep';
 import { tremorFelt } from './tremors';
 import { invidCount, soldierCount, trooperCount } from './waveCounts';
 
@@ -108,6 +117,24 @@ describe('what it feels (#3425)', () => {
 		const { position } = play(after, 3).run.scouts![0]!;
 		expect(apart(position, mine.at)).toBeLessThan(50);
 	});
+
+	it('a car going off, left where it burnt or still in the street', () => {
+		const run = met(90);
+		const spot = at(20, SAND.z);
+		const { burning: _, ...bike } = run.cars![0]!;
+		const until = run.clock + 3 * STEP_MS;
+		const car = { ...bike, ...spot, health: 0, dead: true, burning: { until } };
+		const { run: after, steps } = play({ ...run, cars: [car] }, 0.2);
+		expect(steps.flatMap((s) => s.carBlasts ?? [])).toHaveLength(1);
+		const { alert } = after.scouts![0]!;
+		expect(alert.state).toBe('heard');
+		expect(apart(alert.at!, spot)).toBeLessThan(1);
+		// One of the street's own is said another way.
+		const still = { run, contact: null, hit: null };
+		const told = blown({ ...still, street: { blasts: [{ id: 3, at: spot }] } });
+		expect(told.run.scouts![0]!.alert).toMatchObject({ state: 'heard', at: spot });
+		expect(blown(still)).toBe(still);
+	});
 });
 
 describe('a Shock Trooper in the town (#3425)', () => {
@@ -125,7 +152,8 @@ describe('a Shock Trooper in the town (#3425)', () => {
 	it('is dodged by a step aside as the discs come', () => {
 		const first = play(met(48), 1, going(1, true)).run;
 		let run = first;
-		let landed = 0;
+		const flew = new Set<string>();
+		const landed: DiscLanded[] = [];
 		for (let t = 0; t < 60 * 14 && !run.death.mia; t++) {
 			// Off across its line as soon as the ball is there.
 			const firing = run.scouts![0]!.trooper!.gun.heldMs !== null || !!run.discs?.length;
@@ -134,13 +162,16 @@ describe('a Shock Trooper in the town (#3425)', () => {
 			const yaw = Math.atan2(s.x - p.x, s.z - p.z) + Math.PI / 2;
 			if (firing) run = { ...run, foot: { ...run.foot!, yaw } };
 			const step = stepRun(run, firing ? going(1, true) : STILL, rules);
-			landed += step.scouts?.discs?.length ?? 0;
+			landed.push(...(step.scouts?.discs ?? []));
+			for (const d of step.run.discs ?? []) flew.add(d.id);
 			run = step.run;
 		}
 		expect(run.discs ?? []).toEqual([]);
 		expect(run.death.mia).toBeNull();
 		expect(run.scouts![0]!.trooper!.bursts).toBeGreaterThan(0);
-		expect(landed).toBeGreaterThanOrEqual(0);
+		// A whole burst at least went by, and none of it met them.
+		expect(flew.size).toBeGreaterThanOrEqual(DISCS.pairs * 2);
+		expect(landed.filter((d) => d.hit)).toEqual([]);
 	});
 
 	it('sets off a mine its ridge runs over, and is hurt; one it passes deep under is left', () => {
@@ -233,5 +264,31 @@ describe('its discs (#3425)', () => {
 		expect(wall.steps.flatMap((s) => s.scouts?.discs ?? []).some((d) => d.hit)).toBe(false);
 		expect(wall.run.death.mia).toBeNull();
 		expect(wall.steps.flatMap((s) => s.scouts?.discs ?? [])).toHaveLength(1);
+	});
+
+	it('hang still once they have killed somebody, and so does one on its way into the ground', () => {
+		const p = at(SAND.x, SAND.z);
+		const chest = { ...p, y: p.y + 1.1 };
+		const near = discsFrom('n', [at(p.x + 3, p.z, 1.1)], chest);
+		const late = discsFrom('l', [at(p.x + 60, p.z, 1.1)], chest);
+		const start = flying([...near, ...late], p);
+		const [one] = start.scouts!;
+		const digs = { ...one!.trooper!, phase: 'dig' as const, sunk: 1, sunkBefore: 1 };
+		const { run, steps } = play({ ...start, scouts: [{ ...one!, trooper: digs }] }, 1);
+		expect(run.death.mia).not.toBeNull();
+		const [disc] = run.discs!;
+		const { sunk } = run.scouts![0]!.trooper!;
+		expect(sunk).toBeGreaterThan(1);
+		// In the air, a picture between two steps has it between them.
+		const [was] = steps.at(-2)!.run.discs!.slice(-1);
+		expect(discAt(disc!, STEP_MS)).toEqual(discAt(was!));
+		// Held, there is nothing between them.
+		for (let k = 0, held = run; k < 3; k++) {
+			held = stepRun(held, STILL, rules).run;
+			const [d] = held.discs!;
+			expect(discAt(d!)).toEqual(discAt(disc!));
+			expect(discAt(d!, STEP_MS)).toEqual(discAt(d!));
+			expect(held.scouts![0]!.trooper!).toMatchObject({ sunk, sunkBefore: sunk });
+		}
 	});
 });

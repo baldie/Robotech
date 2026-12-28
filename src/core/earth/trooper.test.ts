@@ -1,6 +1,7 @@
 // The Invid Shock Trooper (#3425): it comes up out of soft ground, warned of twice, where its quarry was last felt or seen.
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../math';
+import { BLEED } from './bleed';
 import { DISCS } from './invidDiscs';
 import { call, give, RANK } from './invidOrders';
 import { buried, scoutAt, scoutBodiesNear, scoutsApart, scoutShapes, type Scout } from './scout';
@@ -99,6 +100,15 @@ describe('the Shock Trooper digs (#3425)', () => {
 		expect(tall).toBeGreaterThan(0.8);
 		expect(tall).toBeLessThan(TROOPER.size.y - TROOPER.sunk.sits + 0.01);
 		expect(body!.center.y - body!.half.y).toBeCloseTo(half!.scout.position.y);
+	});
+
+	it('drips nothing on the ground over it, however badly hurt', () => {
+		const deep = under(60, 0);
+		const hurt = { ...deep, health: { ...deep.health, left: 1 } };
+		const { s, steps } = watch(hurt, { ...world, bleeds: true }, 3, there, felt(SAND));
+		expect(s.trooper!.phase).toBe('under');
+		expect(s.walked).toBeGreaterThan(4 * BLEED.drip);
+		expect(steps.flatMap((x) => x.bled ?? []).filter((b) => b.kind === 'drip')).toEqual([]);
 	});
 
 	it('is never shoved along, and shoves nobody while it is under them', () => {
