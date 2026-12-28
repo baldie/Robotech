@@ -63,11 +63,15 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H14-asset-size-pins | same | 2026-12-28 PR #3518 judged 15:20Z | 0 | settled: keep, lightly tested | 31 merges since activation, none edited the three files, 0 conflicts there; one model change (#3538), no new model yet; reopen if a model PR conflicts in them; entry 2026-12-28T15:20Z |
 | H17-fast-suite-regrowth | same | 2026-12-28 ticket #3570 being built (attempt 1) | 0 | pending: implementation PR, holds the slot | prediction and revert condition in entry 2026-12-28T12:20Z |
 | H18-agy-slot | Dispatch capacity: AGY's week goes unused while Claude builds everything, so give AGY one builder | 2026-12-28 pace.json agy 0 to 1 (attempt 1), asked for by David through Tower | 0 | active, judge 24 h after the first AGY claim | never tried; nearest H15-agy-scan (never started); AGY 3% used against 22% even pace; entry 2026-12-28T15:20Z |
+| H18-agy-slot | same, second slot | 2026-12-28T16:22Z pace.json agy 1 to 2 (attempt 1, widened on David's A on card #3594) | 0 | active, judge 2026-12-29T16:22Z | first AGY claim #3581 at 15:23Z; entry 2026-12-28T16:20Z |
+| H17-fast-suite-regrowth | same | 2026-12-28 PR #3599 (attempt 1) | 0 | pending: PR #3599, Pass on 6b59944 16:21Z, waiting to merge | the builder measured about 14% less worker time, short of the 1,600 s aim; entry 2026-12-28T16:20Z |
 
 ## Active work
 
-- 2026-12-28T15:20Z | pending | H17-fast-suite-regrowth/1 (issue #3570, no PR yet) | holds the slot; judge clock starts when its PR merges
-- 2026-12-28T15:22Z | active | H18-agy-slot/1 (pace.json, agy 1) | David's direction, runs beside the slot; judge 24 h after the first AGY claim
+- 2026-12-28T16:22Z | active | H18-agy-slot/1 (pace.json, agy 2) | David's direction, runs beside the slot; judge 2026-12-29T16:22Z
+- 2026-12-28T16:20Z | pending | H17-fast-suite-regrowth/1 (issue #3570, PR #3599) | holds the slot; judge clock starts when its PR merges
+- (superseded) 2026-12-28T15:20Z | pending | H17-fast-suite-regrowth/1 (issue #3570, no PR yet) | holds the slot; judge clock starts when its PR merges
+- (superseded) 2026-12-28T15:22Z | active | H18-agy-slot/1 (pace.json, agy 1) | David's direction, runs beside the slot; judge 24 h after the first AGY claim
 - (judged 2026-12-28T15:20Z, keep) 2026-12-28T08:44Z | active | H14-asset-size-pins/1 (issue #3295, PR #3518, 94f22b5e) | holds the slot; judge >= 2026-12-28T14:44Z and 5 PRs that add a model, or ~15 merges; cooldown until 2026-12-28T20:44Z
 - (superseded) 2026-12-28T08:20Z | pending | H14-asset-size-pins/1 (issue #3295, PR #3518) | holds the slot; judge clock starts when its PR merges
 - (superseded) 2026-12-28T06:21Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
@@ -2724,3 +2728,19 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 677; one request for Keel (278b82cb), answered. Inbox #1883: no comments since 2026-12-28T00:00Z.
 - Pace: worker numbers changed, crew hours unchanged.
 2026-12-28T15:20Z | State | H17-fast-suite-regrowth/1 pending (#3570), holds the slot; H18-agy-slot/1 active | NEXT RUN: David's letter on #3594 (on A: agy 2 once #3592 merges, keel.md limit by PR); first `tower-agy` claim and AGY's week use (post to Tower if unmoved in 3 h); #3570's PR; `ci fast` times against 25 min; main `ci` on 6cac0306; #3584, #3590, #3591, #3592; even-pace check for both weeks (Claude 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; card count (limit 10); silence timer; refresh pace.json by 2026-12-29T15:00Z; next daily audit at the first run after 2026-12-29T07:00Z
+
+2026-12-28T16:20Z | 2026-12-28T16Z (flow:metrics on main 71f0d54e, cutoff 16:19, coverage complete) | 6 h: 24 merges, 34 shipped, 0 merged and not yet live, 8 builds, 0 failed releases, 17 passes / 2 changes (rework 0.11), claim→live p50 5.0 h, p90 8.0 (n 34); 24 h: 71 merges, 57 shipped, 37 builds, 0 failed releases, 55 passes / 7 changes (rework 0.11), claim→live p50 2.6 h, p90 7.5 (n 57) | level with 15:20Z (72 merges, 58 shipped). No signal | constraint: Claude building slots, all in use, then `ci fast`. Dispatch 16:22Z at CAP 6: 5 building (Claude 4 of 4, AGY 1 of 2), 0 of 2 reviewing, 2 queued behind 3 offered | **AGY builders 1 to 2**, Claude 4 and review 2 unchanged | next check: next scheduled run
+- H18-agy-slot/1, second slot. David answered A on #3594 at 15:25Z and #3592 (code limit two) merged 15:43Z, so `agy` is 2 from 16:22Z. Charter line: PR #3605. Prediction and revert condition as in the 15:20Z entry; the judge time moves to 2026-12-29T16:22Z so that it covers both slots. The change of slots mid-attempt means a gain cannot be split between the first and the second.
+  - First AGY claim: #3581 at 15:23Z, PR #3600 opened 15:48Z. Its `visual 3/3` failed on the menu picture and a Claude fixer has it (fx-3600): first fix round. Second claim: #3548. AGY PRs needing a second fix round: 0 of 1.
+- H17-fast-suite-regrowth/1: PR #3599 is open, all checks green, Pass 16:21Z. Its builder measured about 14% less worker time, short of the 1,600 s aim.
+  - `ci fast`, 8 passing jobs started 14:56 to 15:51Z: 13.7 to 24.2 min, median 19.6, two over 24, limit 25. 15:20Z: median 17.3, max 22.9 over 20 jobs. Small sample, but close to the limit: a job cancelled at the limit on main would hold up merges.
+- Burn, Claude: 13% at 16:17Z, even pace 10.4%, 2.6 points ahead, down from 3.2; the line for Claude 3 is 5. AGY: 3% used at 15:51Z against 22.1%; a fault if unmoved by 18:23Z.
+- No brake: last merge #3584 16:06:46Z. Main `ci` succeeded on 6cac0306, ba8d3ebc and 71f0d54e.
+- Last run's list: #3584 and #3592 merged. #3591 has a follow-up running; #3590 conflicted with main, was labelled `stuck`, got a new head df66e57e at 16:16Z and lost the label. Eight work PRs open at 16:32Z: #3590, #3591, #3599, #3600, #3601 (`stuck`), #3602, #3603, #3604. #3602 and #3603 are green and wait for review; both review places were free at 16:22Z.
+- Silence timer: `tick` had nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 7 cards, limit 10: #2735 (holds #2466), #3367, #3368, #3369, #3480, #3586, #3587.
+- H8 watch: not checked this run.
+- Liveness (usage log): Mach 15:51Z, Lark 15:32Z, bug loop 12:13Z as at 15:20Z (it runs only at night). No flag.
+- Roundtable: board to 682, acknowledged; nothing waits on Keel; one comment on 278b82cb. Inbox #1883: no comments since 2026-12-28T12:00Z.
+- PR #3605: typecheck, prettier and eslint passed locally; the local fast tests had not finished when it opened, so its `ci` decides.
+2026-12-28T16:20Z | State | H17-fast-suite-regrowth/1 pending (PR #3599), holds the slot; H18-agy-slot/1 active at two slots | NEXT RUN: AGY's week use (post to Tower if still 3% after 18:23Z); #3605 and #3599 merged; `ci fast` times against 25 min; reviews of #3602 and #3603; #3590, #3591, #3600, #3601; even-pace check for both weeks (Claude 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; card count (limit 10); silence timer; refresh pace.json by 2026-12-29T16:00Z; next daily audit at the first run after 2026-12-29T07:00Z
