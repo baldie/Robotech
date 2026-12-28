@@ -30,6 +30,8 @@
  * So looking in at a window, coming round behind a house, or giving up and
  * going back to its rounds are nowhere written as such.
  *
+ * What a Soldier tells it (#3424, ./invidOrders) is a place, and it goes and looks.
+ *
  * Its quarry is handed to `stepScout`, never "the player". Everything it
  * remembers is on its own record, stepped on the fixed tick; nothing here rolls
  * a die but the order of its first round, off the town's own seed. Engine-free.
@@ -59,6 +61,7 @@ import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { closeness, feltFrom, type Pulse } from './feel';
+import type { Told } from './invidOrders';
 import {
 	dropOn,
 	flightMs,
@@ -72,6 +75,7 @@ import {
 	type Taken
 } from './scoutFly';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
+import type { SoldierMind } from './soldier';
 
 export const SCOUT = {
 	/** Its body, metres (Canon.md, official): 2.5 high, 3.75 wide, 3.25 deep. */
@@ -148,6 +152,11 @@ export const SCOUT = {
 	/** It starts at a place on its rounds about this far from where the quarry starts, out of sight of it (m). */
 	startOff: 170
 } as const;
+
+/** A Soldier's body (#3424, ./soldier), metres: 1.26 wide, 2.28 high, 0.8 deep. */
+export const SOLDIER_SIZE = { x: 1.26, y: 2.28, z: 0.8 } as const;
+/** Told to leave a cracked cell alone (#3424), it feels none this near the spot (m). */
+export const LEFT_ALONE = 8;
 
 /** How it looks for what it lost: guide/search's row for it. */
 export const SCOUT_SEARCH: Searcher = { corners: 5, chance: 1, maxMs: 35000, straight: 1 };
@@ -253,6 +262,14 @@ export interface Scout {
 	readonly flyMs?: number;
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
+	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
+	readonly kind?: 'soldier';
+	/** A Soldier's own: its arm, its laser. */
+	readonly soldier?: SoldierMind;
+	/** What it has been told, and by whom (#3424, ./invidOrders). */
+	readonly told?: Told;
+	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
+	readonly guest?: true;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
@@ -361,7 +378,7 @@ const FLOWN = { low: 1, legs: { wide: 2.15, thick: 1.05, y: 1.56, to: 3.4 } } as
 
 /** The one box round its body, where it is: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
-	const { x, y, z } = SCOUT.size;
+	const { x, y, z } = s.kind ? SOLDIER_SIZE : SCOUT.size;
 	const k = s.flight?.legs ?? 0;
 	const low = FLOWN.low * k;
 	const c = { x: s.position.x, y: s.position.y + (low + y) / 2, z: s.position.z };
@@ -713,6 +730,10 @@ export function stepScout(
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
 	const dt = dtMs / 1000;
+	/** What it was told (#3424): to stand and look, to go round by somewhere first, to leave a cell alone. */
+	const { look: halts, via, leave } = was.told ?? {};
+	if (leave?.length)
+		pulses = pulses.filter((p) => !p.loose || !leave.some((at) => apart(at, p.at) < LEFT_ALONE));
 	const sky = skyOf(w.layout, w.world, fallen);
 	/** The roof it is on (#3301), while there is one. */
 	const on = was.roof !== undefined && sky.roof(was.roof) ? was.roof : undefined;
@@ -757,13 +778,17 @@ export function stepScout(
 	const flees = falls ? clearOfFall(falls, here, sky.ground.free) : null;
 	const glimpsed = flees
 		? null
-		: engine
-			? startled
-				? engine.at
-				: null
-			: alert.sees && !has && quarry
-				? quarry.position
-				: null;
+		: halts
+			? halts
+			: engine
+				? startled
+					? engine.at
+					: null
+				: alert.sees && !has && quarry
+					? quarry.position
+					: null;
+	/** It goes round by there, while it is after anybody. */
+	const detour = alert.state === 'unaware' ? undefined : via;
 
 	// Which way its quarry goes, off two looks running.
 	if (has && was.alert.sees && was.alert.state === 'spotted' && was.alert.at && alert.at) {
@@ -782,6 +807,7 @@ export function stepScout(
 	const goalOf = (m: ScoutMind): { at: Spot | Vec3; look: Spot | null } => {
 		if (flees) return { at: flees, look: null };
 		if (glimpsed) return { at: here, look: glimpsed };
+		if (detour) return { at: detour, look: null };
 		if (alert.state === 'spotted' && alert.at)
 			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
 		if (alert.state === 'heard') {
@@ -803,6 +829,7 @@ export function stepScout(
 	const arrived =
 		!flees &&
 		!glimpsed &&
+		!detour &&
 		!was.flight &&
 		(level(goal.at) || !!mind.stuck) &&
 		(apart(ground.free(goal.at), here) < SCOUT.there ||
@@ -1139,7 +1166,7 @@ function dead(
 }
 
 /** `now`, a step on from `was`, with what it bled in it (#3236), where the Invid do. */
-function bleeding(
+export function bleeding(
 	was: Scout,
 	now: Scout,
 	w: ScoutWorld,
@@ -1181,9 +1208,11 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			const half = (least - d) / 2;
-			by[i] = { x: by[i]!.x + x * half, z: by[i]!.z + z * half };
-			by[j] = { x: by[j]!.x - x * half, z: by[j]!.z - z * half };
+			// A Soldier (#3424) is never shoved along: whoever is by it gives way.
+			const [mine, theirs] = [a.kind ? 0 : b.kind ? 1 : 0.5, b.kind ? 0 : a.kind ? 1 : 0.5];
+			const [p, q] = [(least - d) * mine, (least - d) * theirs];
+			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };
+			by[j] = { x: by[j]!.x - x * q, z: by[j]!.z - z * q };
 		}
 	});
 	if (!any) return scouts;

@@ -1,0 +1,132 @@
+/**
+ * A Soldier (#3424, ./soldier) in the run: what there is for it to hear, what it says
+ * passed on to the rest of them, and what its laser meets. `core/run` steps it among
+ * the Scouts.
+ *
+ * Its laser hurts the player, breaks a window and stops at a wall, and that is all: a
+ * house takes nothing from it, so it never brings one down.
+ */
+import type { Rumble } from './houseHarm';
+import { FEEL, type Pulse } from './feel';
+import { STEP_MS } from '../loop';
+import type { Noise } from '../guide/alert';
+import type { Box } from '../collision/proxy';
+import {
+	applyHit,
+	streetWorld,
+	type Run,
+	type RunRules,
+	type RunStep,
+	type SoldierBeam
+} from '../run';
+import { call, cutStrings, give, toldOn } from './invidOrders';
+import type { Scout, ScoutQuarry, ScoutWorld } from './scout';
+import { callerOf, SOLDIER, stepSoldier, type SoldierStep } from './soldier';
+
+/** How far off it hears what the player does (m): far less than a Zentraedi, who has a city of noise to hear it over. Guesses. */
+export const HEARS = {
+	/** An engine running: about as far as a voice carries, a quarter of what a Scout feels of it. */
+	engine: 60,
+	/** The hand blaster, or the Cyclone's guns. */
+	shot: 45,
+	guns: 90,
+	/** A missile or a mine going off, where it does. */
+	blast: 150
+} as const;
+
+/** What a step made that a Soldier could hear, an engine (one of `pulses`) among it. */
+export function noisesOf(step: RunStep, pulses: readonly Pulse[]): Noise[] {
+	const { blaster, armour, mines } = step;
+	const out: Noise[] = [];
+	const engine = pulses.find((p) => p.runs && !p.loose && !p.rooted);
+	if (engine) out.push({ at: engine.at, reach: (HEARS.engine * engine.reach) / FEEL.engine });
+	if (blaster?.shot) out.push({ at: blaster.shot.from, reach: HEARS.shot });
+	if (armour?.shot) out.push({ at: armour.shot.from, reach: HEARS.guns });
+	for (const { at } of armour?.bursts ?? []) out.push({ at, reach: HEARS.blast, fire: true });
+	for (const at of mines?.blew ?? []) out.push({ at, reach: HEARS.blast, fire: true });
+	return out;
+}
+
+/** One Soldier a step on, among `others`. */
+export const stepOne = (
+	s: Scout,
+	quarry: ScoutQuarry | null,
+	world: ScoutWorld,
+	step: RunStep,
+	pulses: readonly Pulse[],
+	others: readonly Scout[],
+	fallen?: (building: number) => boolean,
+	rumbles: readonly Rumble[] = []
+): SoldierStep =>
+	stepSoldier(s, quarry, world, STEP_MS, {
+		noise: noisesOf(step, pulses),
+		others,
+		rumbles,
+		lures: pulses.flatMap((p) => (p.loose ? [p.at] : [])),
+		...(fallen ? { fallen } : {})
+	});
+
+/** All of them a step on from what they were told. */
+export const heeding = (invid: readonly Scout[]): readonly Scout[] =>
+	invid.map((s) => toldOn(s, STEP_MS));
+
+/** What the Soldiers did in `went`, passed on to `now`: one down, one calling, an arm come down. */
+export function relay(now: readonly Scout[], went: readonly SoldierStep[]): readonly Scout[] {
+	for (const { scout, down, calls, order } of went) {
+		if (!scout.kind) continue;
+		if (down) now = cutStrings(now, scout.id);
+		if (calls) now = call(now, callerOf(scout));
+		if (order) now = give(now, callerOf(scout), order);
+	}
+	return now;
+}
+
+/** The player's body, for a laser to meet: a pilot, or one on or in a Cyclone. */
+function bodyBox({ position: { x, y, z }, afoot }: ScoutQuarry, riding: boolean): Box {
+	const wide = afoot && !riding ? 0.35 : 0.55;
+	return {
+		center: { x, y: y + 0.9, z },
+		half: { x: wide, y: 0.95, z: wide },
+		orientation: { x: 0, y: 0, z: 0, w: 1 }
+	};
+}
+
+/** `run` with every laser that fired in `went` let go: what each met, and the player hurt by one that met them. */
+export function firing(
+	run: Run,
+	went: readonly SoldierStep[],
+	quarry: ScoutQuarry,
+	rules: RunRules
+): { readonly run: Run; readonly beams: readonly SoldierBeam[] } {
+	const beams: SoldierBeam[] = [];
+	const kit = rules.foot;
+	for (const { beam, scout } of went) {
+		if (!beam || !kit || run.death.mia) continue;
+		const met = kit.code.traceBeam(
+			beam.from,
+			beam.dir,
+			SOLDIER.laser.range,
+			streetWorld(run, rules),
+			rules.windows ?? null,
+			run.broken?.length ? new Set(run.broken) : null,
+			[bodyBox(quarry, !!run.drive)]
+		);
+		const hit = met.body !== undefined;
+		beams.push({
+			from: beam.from,
+			to: met.at,
+			...(met.pane ? { pane: met.pane } : {}),
+			...(hit ? { hit: true as const } : {})
+		});
+		if (hit)
+			run = applyHit(
+				run,
+				{ victim: { kind: 'pilot' }, damage: 1, source: scout.position },
+				rules
+			).run;
+	}
+	return { run, beams };
+}
+
+/** What `RunRules.scouts.soldiers` brings with it, where there are any. */
+export const SOLDIER_CODE = { heeding, stepOne, relay, firing } as const;

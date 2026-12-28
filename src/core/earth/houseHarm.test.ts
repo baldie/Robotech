@@ -22,6 +22,7 @@ import {
 	type InvidHit
 } from './houseHarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
+import { soldierAt, stepSoldier } from './soldier';
 import { at, dataOf, townOf } from './scout.checks';
 import type { InvidKind } from './tremors';
 
@@ -155,8 +156,8 @@ describe('a Scout at a house (#3418)', () => {
 			const end = steps.at(-1)!.run;
 			const clawed = steps.flatMap((x) => x.invidHits ?? []);
 			const took = end.ruins?.buildings.hurt[building];
-			if (!took) return [];
-			expect(took.hp, id).toBeCloseTo(strength(building) - clawed.length * INVID_HARM.claw);
+			if (!clawed.length) return [];
+			expect(took?.hp, id).toBeCloseTo(strength(building) - clawed.length * INVID_HARM.claw);
 			expect(end.death.mia, id).toBeNull();
 			return [clawed.length];
 		});
@@ -188,6 +189,14 @@ describe('a house coming down on the Invid (#3418)', () => {
 		const steps = play({ ...now, scouts: [scoutBy(2.6)] }, 6);
 		expect(steps.some((s) => s.ruins?.events?.some((e) => e.kind === 'fall'))).toBe(true);
 		expect(scoutUp(steps.at(-1)!.run.scouts![0]!)).toBe(true);
+	});
+
+	it('a Soldier, who only walks, gets clear too', () => {
+		const r = { building: HOUSE, plan };
+		let s = soldierAt(world, { x: plan.x0 - 1.2, z: mid.z }, Math.PI / 2);
+		for (let ms = 0; ms < RUIN.rumbleS * 1000; ms += STEP_MS)
+			s = stepSoldier(s, null, world, STEP_MS, { rumbles: [{ ...r, ms }] }).scout;
+		expect(beside(plan, s.position, HOUSE_FALL.near)).toBe(false);
 	});
 
 	it('one with its eyes on its quarry stays too long', () => {

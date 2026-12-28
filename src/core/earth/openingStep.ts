@@ -338,8 +338,13 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 					drive: ridden,
 					foot,
 					footBefore,
-					...(chaser && i && begun.scouts!.length === 1
-						? { scouts: [{ ...i, alert: chaser.alert, mind: chaser.mind }] }
+					...(chaser && i && !begun.waves?.index
+						? {
+								scouts: [
+									{ ...i, alert: chaser.alert, mind: chaser.mind },
+									...begun.scouts!.slice(1)
+								]
+							}
 						: {})
 				}
 			: begun;

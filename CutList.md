@@ -8,8 +8,10 @@ the idea. On the previous project the cut list existed only in David's head,
 which made months of good scope decisions invisible in the retrospective.
 
 **Agents: append here whenever you cut something, defer it, or ship it
-disabled.** Do not ask first — recording a cut is not the same as making one,
-and an unrecorded cut is the thing we are trying to prevent. Add a line, keep it
+disabled.** Do not ask before *recording* a cut: that is not the same as making
+one, and an unrecorded cut is the thing we are trying to prevent. *Making* one
+that takes out something David put in needs his yes first (`CLAUDE.md`, "Ask
+before removing what David put in"). Add a line, keep it
 short, and say *why* rather than *what*. **Add the row to the bottom of the
 table, not the bottom of the file** — the status key lives below it, and rows
 appended past that heading stop rendering as a table.
@@ -55,7 +57,7 @@ appended past that heading stop rendering as a table.
 | 2026-12-10 | The full-size HUD on phones, the "Phone HUD" Experimental choice (#687, #718) | David chose A on #699: the compact phone HUD that already ships. The choice, its `?hud=full` branch and its tests are gone; tablets and portrait keep today's HUD. | No |
 | 2026-12-18 | The blue Queadluun-Rau (`group_1801285983`) from tipatat's SD Macross Collection as a rank-and-file wave flyer (#2047) | Same mesh as the collection's red Miriya (`group_440105627`) painted Quadrono blue, which is already the endless boss's look (#1831), so a squad flyer would read as the wave's ace; the green Queadluun-Rau (#1834) already fills the rank-and-file flyer role. | If David wants it in another paint |
 | 2026-12-21 | Battle Stations, the soundtrack (`assets/audio/music/Battle Stations.ogg` and `.m4a`, #2161) | Removed as a precaution in the Robocross: City Adrift fan-project update: it is Robotech's own music, owned by Harmony Gold, and this is not a claim of rights clearance. The Music slot stays, silent (`SOUNDTRACK` in `src/ui/music.ts`), its mute button and stored setting kept. Git history still holds the files (no history rewrite). | Later: David's replacement |
-| 2026-12-21 | Minmei's song from the cassette, `minmei_song_1` (`.ogg` and `.m4a`, #2161) | Removed for the same reason as Battle Stations. The cassette slot stays, silent (`CASSETTE_SONG` in `src/ui/cassetteAudio.ts`); core still plays the tape on the sim clock for its full 6 min 30 s, so the boombox, its sounds and the foes' reactions keep their timing. Git history still holds the files. | Later: David's replacement |
+| 2026-12-21 | **Back since 2026-12-27 (#3472), no longer cut:** Minmei's song from the cassette, `minmei_song_1` (`.ogg` and `.m4a`, out in #2161) | David, asked whether he wanted Battle Stations and Minmei's song back: "Only minmei's song as that one is not Harmon gold". #2161 took it out without asking him about it. The same two files are back from git history, byte for byte, in `CASSETTE_SONG` (`src/ui/cassetteAudio.ts`). | Back |
 | 2026-12-21 | Regult Gen 2's first pass (#2133) trains only the lost-contact search: ordinary sound vs Minmei's song memory, hit and shield-recovery retreat persistence, and multi-step reinforcement learning | The first experiment the ticket names is the search scenario; its harness, schema and paired-outcome trainer are the base the other families reuse. Sound and retreat families need their own encounter scripts and observation fields, and multi-step RL needs successive choices the one-step pairs do not give. Gen 1's table still makes those choices. | Later |
 | 2026-12-22 | Idea #2585: the GAMES shop's arcade machines still running, with MAX at the top of the high scores | David dropped it (B) on its idea card. | No |
 | 2026-12-22 | Idea #2586: Miriya escapes with broken armour instead of exploding when beaten in endless | David dropped it (B) on its idea card. | No |
@@ -63,6 +65,7 @@ appended past that heading stop rendering as a table.
 | 2026-12-23 | Idea #2740: a hit on the SDF-1 makes the gravity hiccup: parked cars float, hang, then crash down | David dropped it (B) on its idea card. | No |
 | 2026-12-23 | Idea #2743: bring a building down and it rains inside the ship: the hold's fire sprinklers open over the wreck | David dropped it (B) on its idea card. | No |
 | 2026-12-23 | Silence before the boom and its Experimental toggle (#2741, #2774, `?boomsilence=on`) | David: "Keep the white flash, lose the silence before the boom" (#2846). The rule, the gates after the sound masters and the barrage's `first` event went with it; the flash and the boom are as they were. Restore from git history before that PR if wanted back. | No |
+| 2026-12-28 | A merge-time check for a PR that deletes a file `CREDITS.md` credits to David (#3455, optional there) | `CREDITS.md` is prose and tables, not a file-to-owner list, so the check would need one kept by hand, and it would still miss an emptied slot or a swap. The rule and the reviewer's checklist carry it. | If something of his goes missing again |
 
 ## Back in scope
 
