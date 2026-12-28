@@ -86,6 +86,7 @@ describe('the open doorways of the Earth town’s homes (#3498)', () => {
 	});
 
 	it.each([7, 10])('let a Soldier’s laser in at a pilot just inside, from %i m', (off) => {
+		let fenced = 0;
 		const missed = HOME_DOORS.filter(({ d }) => {
 			const from = spot(d, off, 0, 2.2);
 			const quarry = { position: spot(d, -1, 0, 0.3), afoot: true };
@@ -94,9 +95,13 @@ describe('the open doorways of the Earth town’s homes (#3498)', () => {
 			const dir = { x: (to.x - from.x) / l, y: (to.y - from.y) / l, z: (to.z - from.z) / l };
 			const went = { scout: { position: from }, beam: { from, dir } } as unknown as SoldierStep;
 			const { beams } = firing(base, [went], quarry, rules);
-			return !beams[0]!.hit;
+			const { hit, to: end } = beams[0]!;
+			// The yard behind one has its neighbour's fence before it, 10 m off.
+			if (past(d, end) < -1) fenced++;
+			return !hit && past(d, end) >= -1;
 		}).map((x) => x.name);
 		expect(missed).toEqual([]);
+		expect(fenced).toBeLessThan(3);
 	});
 
 	it('let the Cyclone’s saddle gun in from 7 m', () => {
@@ -104,6 +109,11 @@ describe('the open doorways of the Earth town’s homes (#3498)', () => {
 		const beside = placePilot(base, rules, { x: left.x, y: 0, z: left.z - 0.9 }, 0);
 		const on = stepRun(beside, use, rules).run;
 		expect(on.drive?.cls).toBe('cyclone');
+		// It bears on a barricade in its arc (./saddleGun.test), which would take it wide: none here.
+		const street = Object.create(rules.street!, { barricades: { value: () => [] } }) as NonNullable<
+			typeof rules.street
+		>;
+		const plain = { ...rules, street };
 		const stopped = HOME_DOORS.filter(({ d }) => {
 			const { x, z } = spot(d, 7);
 			const heading = facing(d);
@@ -114,7 +124,7 @@ describe('the open doorways of the Earth town’s homes (#3498)', () => {
 				tank: { level: 10, max: 10 },
 				scouts: []
 			};
-			const step = stepRun(run, SHOOT, rules);
+			const step = stepRun(run, SHOOT, plain);
 			expect(step.blaster?.saddle).toBe(true);
 			return past(d, step.blaster!.shot!.to) < 0.5;
 		}).map((x) => x.name);
@@ -124,13 +134,12 @@ describe('the open doorways of the Earth town’s homes (#3498)', () => {
 	it('are no way through the wall beside them, nor a generated house’s shut door', () => {
 		const beside = HOME_DOORS.filter(({ d }) => {
 			const width = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
-			const by = { ...d, a: [...d.a], b: [...d.b] } as unknown as StreetDoor;
 			const [ux, uz] = [(d.b[0] - d.a[0]) / width, (d.b[1] - d.a[1]) / width];
 			// A hand past its frame: the round's own line, nobody's eye to bring it back in.
 			const from = {
-				x: d.b[0] + ux * 0.15 + by.out[0] * 7,
+				x: d.b[0] + ux * 0.15 + d.out[0] * 7,
 				y: 1.4,
-				z: d.b[1] + uz * 0.15 + by.out[1] * 7
+				z: d.b[1] + uz * 0.15 + d.out[1] * 7
 			};
 			const { world } = rules.foot!;
 			const dir = { x: -d.out[0], y: 0, z: -d.out[1] };

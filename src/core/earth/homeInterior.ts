@@ -121,10 +121,25 @@ export const homeWindows = (b: Building, id: HomeId): HomePane[] =>
  * sight has (`homePanes`), each open from the start. A boarded one is none.
  */
 export const homeGaps = (b: Building, id: HomeId, building: number): Pane[] =>
-	homeWindows(b, id).map(({ a, b: end, out, y0, y1 }, i) => {
+	gapsOf(b, homeWindows(b, id), `${building}.home`);
+
+/**
+ * Its doorways, front and back, as a round goes in at them from out in the
+ * street (`PaneIndex.doors`, #3498): from the ground up, as its inside has them.
+ */
+export const homeDoorGaps = (b: Building, id: HomeId, building: number): Pane[] =>
+	gapsOf(
+		b,
+		panesFor(b, id, HOME_PLANS[kindOf(id)].doors).map((d) => ({ ...d, y0: GROUND })),
+		`${building}.door`
+	);
+
+/** Openings of the home `b` as panes that never had glass, named after `name`. */
+const gapsOf = (b: Building, openings: readonly HomePane[], name: string): Pane[] =>
+	openings.map(({ a, b: end, out, y0, y1 }, i) => {
 		const width = Math.hypot(end[0] - a[0], end[1] - a[1]);
 		return {
-			id: `${building}.home.${i}`,
+			id: `${name}.${i}`,
 			x: (a[0] + end[0]) / 2,
 			y: (y0 + y1) / 2,
 			z: (a[1] + end[1]) / 2,

@@ -30,6 +30,12 @@ export const OPENING = {
 /** The panes a place's broken windows open, looked up on plan. */
 export interface PaneIndex {
 	readonly all: readonly Pane[];
+	/**
+	 * Doorways with no door in them (#3498, the Earth town's homes): a round from
+	 * out in the street goes in at one, where the building is still its shell to
+	 * it. The pilot needs none: near enough to walk in, its inside stands there.
+	 */
+	readonly doors?: readonly Pane[];
 	/** The panes any of whose glass may be within `reach` of (x, z). */
 	near(x: number, z: number, reach: number): readonly Pane[];
 }
