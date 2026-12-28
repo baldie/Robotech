@@ -154,8 +154,8 @@ const SWEPT: ArmPose = arm([0.3, 0, 0.1], [-0.12, 0, 0]);
 const FLUNG: ArmPose = arm([-0.3, 0, 0.35], [-0.4, 0, 0], { fingers: 0.4 });
 const LIMP: ArmPose = arm([-0.12, 0, 0.02], [-0.05, 0, 0], { fingers: 0.25 });
 const LIES: Readonly<Record<Side, ArmPose>> = {
-	L: arm([-0.35, 0, 0.5], [-0.35, 0, -0.05], { fingers: 0.35 }),
-	R: arm([-0.3, 0, 0.28], [-0.2, 0, -0.02], { fingers: 0.2 })
+	L: arm([-0.25, -0.38, 0.66], [-0.24, -0.07, 0], { fingers: 0.35 }),
+	R: arm([-0.11, 0.23, 0.26], [-0.18, -0.21, 0], { fingers: 0.2 })
 };
 
 /** Hanging in the air, one leg drawn up a little; straight out behind; and let go as it lies. */
@@ -165,8 +165,8 @@ const HANG: Readonly<Record<Side, LegPose>> = {
 };
 const TRAIL: LegPose = { thigh: [0.16, 0, 0.03], shin: 0.1, foot: 0.2 };
 const SPRAWL: Readonly<Record<Side, LegPose>> = {
-	L: { thigh: [0.02, 0, 0.12], shin: 0.12, foot: 0.05 },
-	R: { thigh: [-0.03, 0, 0.05], shin: 0.05, foot: 0.02 }
+	L: { thigh: [0.03, 0, 0.15], shin: 0.13, foot: 0.05 },
+	R: { thigh: [0.03, 0, 0.04], shin: 0.02, foot: 0.02 }
 };
 
 const STILL: Readonly<Record<Side, FootPlace>> = { L: {}, R: {} };
@@ -514,8 +514,8 @@ function hurtAt(s: number, far: number): RoyalPose {
 	};
 }
 
-/** How it lies: over by this much, its chest and its kneecaps on the ground. */
-const OVER = { pitch: 1.5, roll: 0.02, yaw: 0.05 } as const;
+/** How it lies: over by this much, its chest, its kneecaps and its arms on the ground. */
+const OVER = { pitch: 1.55, roll: 0.02, yaw: 0.05 } as const;
 
 /** Hurt, and let fall by `fall` (1 is on the ground). */
 function fallen(fall: number): RoyalPose {

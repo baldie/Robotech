@@ -178,4 +178,13 @@ describe('the Royal Command Battloid’s moves', () => {
 		one.hold('land', 1);
 		for (const side of SIDES) expect(Math.abs(under(side))).toBeLessThan(0.03);
 	});
+
+	it('lies wrecked flat on the ground, not propped up on an arm', () => {
+		one.hold('wreck', 0.5);
+		const parts = one.parts();
+		const off = (name: string) => Math.abs(parts.get(name)!.box[1]);
+		for (const name of ['Body', 'Thigh.L', 'Thigh.R']) expect(off(name), name).toBeLessThan(0.06);
+		for (const name of ['Fore.L', 'Fore.R']) expect(off(name), name).toBeLessThan(0.15);
+		for (const name of ['Shin.L', 'Shin.R']) expect(off(name), name).toBeLessThan(0.25);
+	});
 });
