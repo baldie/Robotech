@@ -5338,7 +5338,8 @@ engine.runRenderLoop(() => {
 					if (shot.kind === 'cannon') foeHeard.push({ kind: 'cannon', at: shot.from });
 				}
 			for (const shot of shots)
-				if (shot.kind === 'pulse') streetHit?.('round', shot.to, 1, shot.travelMs);
+				if (shot.kind === 'pulse' && shot.lands !== 'none')
+					streetHit?.('round', shot.to, 1, shot.travelMs);
 			if (blasts.length) {
 				for (const at of blasts) boom(at, { size: BOOM_SIZE.missile });
 				engineSound.film.missileBurst();

@@ -143,7 +143,7 @@ export class GlassSim {
 		}
 		for (const { cause, at, strength } of foeLandings(step)) hit(cause, at, strength);
 		for (const shot of step.intruderFire?.shots ?? [])
-			if (shot.kind === 'pulse') hit('round', shot.to, 1, shot.travelMs);
+			if (shot.kind === 'pulse' && shot.lands !== 'none') hit('round', shot.to, 1, shot.travelMs);
 		for (const at of step.intruderFire?.blasts ?? []) hit('missile', at);
 		for (const at of step.beacon?.landed ?? []) hit('dumbfire', at);
 		for (const at of step.mines?.blew ?? []) hit('missile', at);
