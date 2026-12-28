@@ -14,12 +14,14 @@ import {
 	checkFolds,
 	checkLeaves,
 	checkNoWayOff,
+	checkOpened,
 	checkRoofs,
 	checkStands,
 	go,
 	JUMP,
 	jumpAhead,
 	layoutOf,
+	openingOf,
 	over,
 	play,
 	roofKind,
@@ -335,7 +337,11 @@ describe('what stops it (#3299)', () => {
 	});
 
 	it('folded anywhere on the way up, over or down, it is somewhere sane', () => {
-		checkFolds(SEED, 6, [10, 45, 80, 110]);
+		checkFolds(SEED, (b, i) => i < 6 || !!openingOf(b), [10, 45, 80, 110]);
+	}, 60_000);
+
+	it('comes down in a home with its roof open on the floor in there, and gets out again (#2912)', () => {
+		expect(checkOpened(SEED)).toBe(6);
 	}, 60_000);
 });
 

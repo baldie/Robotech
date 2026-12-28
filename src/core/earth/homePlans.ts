@@ -3,9 +3,9 @@
  * Low Poly Suburb pack (EH98), and the post-apocalyptic pack's `ruin_house`,
  * is inside, as measured from its model: its outer walls, rooms, doorways,
  * windows, stair and roof. In the pack's own frame and metres (front +z, ground
- * y = 0, x as in its file), turned into the world by ./homes.
+ * y = 0, x as in its file), turned into the world by ./homeInterior.
  *
- * Read by the game (./homes builds the insides and the solids from it) and by
+ * Read by the game (./homePrefabs and ./homeInterior build the insides and the solids from it) and by
  * the bake (tools/assets/homes wears the models by it), so a window boarded in
  * the model is one nothing sees through.
  *

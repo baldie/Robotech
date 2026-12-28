@@ -127,6 +127,10 @@ export function homeOpening(b: Building, id: HomeId): Rect | null {
 	return r && placeRect(r, x, z, yaw);
 }
 
+/** How high the floor of a home's top storey is, in the world: what is under the hole in its roof. */
+export const openFloor = (b: Building, id: HomeId): number =>
+	frameOf(b).up(HOME_PLANS[kindOf(id)].storeys.at(-1)!.y);
+
 /** A storey's inside walls, each with its doorways. */
 function wallsOf(frame: Frame, storey: HomeStorey, y: number, ceiling: number): Partition[] {
 	return joinWalls(

@@ -1,6 +1,6 @@
 // What armourJump.test.ts (one town) and armourJump.sweep.test.ts (many) share (#3299).
 import { expect } from 'vitest';
-import type { Building, Prop } from '../city/layout';
+import type { Building, Prop, Rect } from '../city/layout';
 import { floorBelow } from '../collision/floor';
 import type { Drive } from '../drive';
 import { createArmour, inArmour, standsArmoured } from '../drive/armour';
@@ -11,6 +11,8 @@ import { pushClear } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { homeOpening } from './homeInterior';
+import { isHomeId } from './homePrefabs';
 import { dataOf, townOf } from './scout.checks';
 import { TOWN } from './town';
 
@@ -97,6 +99,16 @@ export function besides(seed: number, b: Building, off = 1) {
 export const over = (b: Building, { x, z }: { x: number; z: number }) =>
 	x > b.lot.x0 && x < b.lot.x1 && z > b.lot.z0 && z < b.lot.z1;
 
+/** What is open to the sky over a hurt home (#2912), or null. The ruin's rafters still bear: nothing falls through them. */
+export const openingOf = (b: Building): Rect | null => {
+	const id = b.prefab?.id;
+	return id && isHomeId(id) && id !== 'ruin' ? homeOpening(b, id) : null;
+};
+/** A home's outer wall (m), beside its opening: a bike may come down over it. */
+const OUTER = 0.45;
+const within = (r: Rect | null, { x, z }: { x: number; z: number }, by = 0) =>
+	!!r && x > r.x0 - by && x < r.x1 + by && z > r.z0 - by && z < r.z1 + by;
+
 /** The lowest its roof is anywhere. */
 export const eaves = (b: Building) => {
 	const top = b.parts.at(-1)!;
@@ -137,8 +149,8 @@ export function checkRoofs(seed: number): Map<string, number> {
 	const rules = rulesOf(seed);
 	const seen = new Map<string, number>();
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
-		// A pre-built home (#2912) has porches and holes about its roof: from one side or
-		// another it is up there, and from none is it stuck in anything.
+		// A home (#2912) has porches and holes about its roof: from one side or another it is
+		// up there, and from every side it stands on what is drawn there, in nothing.
 		if (b.prefab) {
 			const ends = besides(seed, b).map(
 				(p) => jumpAhead(rules, armoured(rules, p.x, p.z, p.heading), b).at(-1)!.run
@@ -147,9 +159,10 @@ export function checkRoofs(seed: number): Map<string, number> {
 			for (const end of ends) {
 				expect(end.death.mia, it).toBeNull();
 				expect(end.foot!.grounded, it).toBe(true);
+				checkStands(seed, end, it);
 			}
 			// (The ruin's eaves hang low and wide: a jump from beside its wall meets them.)
-			if (ends.length > 2 && b.prefab.id !== 'ruin')
+			if (ends.length > 2 && !openingOf(b) && b.prefab.id !== 'ruin')
 				expect(Math.max(...ends.map((e) => e.drive!.y)), it).toBeGreaterThan(3);
 			continue;
 		}
@@ -173,9 +186,14 @@ export function checkRoofs(seed: number): Map<string, number> {
  * later it is a motorcycle, on the ground or on a roof, and in nothing; and it can get
  * down to the street from there.
  */
-export function checkFolds(seed: number, houses: number, ats: readonly number[]): void {
+export function checkFolds(
+	seed: number,
+	which: (b: Building, i: number) => boolean,
+	ats: readonly number[]
+): void {
 	const rules = rulesOf(seed);
-	for (const [i, b] of layoutOf(seed).buildings.slice(0, houses).entries())
+	for (const [i, b] of layoutOf(seed).buildings.entries()) {
+		if (!which(b, i)) continue;
 		for (const p of besides(seed, b).slice(0, 2))
 			for (const at of ats) {
 				const it = `seed ${seed}, house ${i}, folded ${at} ticks up`;
@@ -192,12 +210,8 @@ export function checkFolds(seed: number, houses: number, ats: readonly number[])
 				for (const { run } of folds) {
 					const d = run.drive!;
 					// Put out of whatever it touches a little at a time, never across a house.
-					expect(Math.hypot(d.x - was.x, d.z - was.z), `${it}: no leap`).toBeLessThan(
-						// (...but out of a home's open top storey, #2912: no wheels indoors.)
-						b.prefab ? 5 : 1.5
-					);
-					// (A home, #2912, has eaves and a porch lower than its walls, and holes.)
-					if (over(b, d) && !b.prefab)
+					expect(Math.hypot(d.x - was.x, d.z - was.z), `${it}: no leap`).toBeLessThan(1.5);
+					if (within(b.prefab ? b.parts.at(-1)! : b.lot, d) && !within(openingOf(b), d, OUTER))
 						expect(d.y, `${it}: never in it`).toBeGreaterThan(eaves(b) - 0.45);
 					was = d;
 				}
@@ -205,7 +219,7 @@ export function checkFolds(seed: number, houses: number, ats: readonly number[])
 				expect(end.death.mia, it).toBeNull();
 				expect(end.drive!.air, `${it}: down`).toBeUndefined();
 				expect(end.drive!.armour!.k, it).toBe(0);
-				if (end.drive!.y < 2 || b.prefab) continue;
+				if (end.drive!.y < 2) continue;
 				// Up there it stands up again, and one jump the way it came takes it down.
 				const stood = play(rules, stepRun(end, CHANGE, rules).run, 60, STILL).at(-1)!.run;
 				expect(standsArmoured(stood.drive), it).toBe(true);
@@ -216,6 +230,49 @@ export function checkFolds(seed: number, houses: number, ats: readonly number[])
 				expect(street.death.mia, it).toBeNull();
 				expect(over(b, street.drive!), `${it}: off it`).toBe(false);
 			}
+	}
+}
+
+/** Down through the opened roof of each hurt home in armour (#2912): on the floor in there, and one jump out again. */
+export function checkOpened(seed: number): number {
+	const rules = rulesOf(seed);
+	let homes = 0;
+	for (const b of layoutOf(seed).buildings) {
+		const hole = openingOf(b);
+		if (!hole) continue;
+		homes++;
+		const it = `seed ${seed}, ${b.prefab!.id}`;
+		const top = b.parts.at(-1)!.y1;
+		const [x, z] = [(hole.x0 + hole.x1) / 2, (hole.z0 + hole.z1) / 2];
+		const in_ = play(rules, armoured(rules, x, z, 0, top + 3), 150, STILL).at(-1)!.run;
+		expect(in_.drive!.y, `${it}: in it`).toBeLessThan(top - 1);
+		checkStands(seed, in_, it);
+		// Folded in there, it is put out of what it touches a little at a time, and stands up again.
+		const folds = [stepRun(in_, CHANGE, rules)];
+		folds.push(...play(rules, folds[0]!.run, 120, STILL));
+		let was = in_.drive!;
+		for (const { run } of folds) {
+			const d = run.drive!;
+			expect(Math.hypot(d.x - was.x, d.z - was.z), `${it}: no leap`).toBeLessThan(1.5);
+			was = d;
+		}
+		const stood = play(rules, stepRun(folds.at(-1)!.run, CHANGE, rules).run, 60, STILL).at(-1)!.run;
+		expect(standsArmoured(stood.drive), it).toBe(true);
+		const outs = [0, 1, 2, 3].map((k) => {
+			const foot = { ...stood.foot!, yaw: (k * Math.PI) / 2 };
+			const up = stepRun({ ...stood, foot }, go({ jump: true }), rules).run;
+			return play(rules, up, 30, STILL)
+				.concat(
+					play(rules, play(rules, up, 30, STILL).at(-1)!.run, 300, go({ forward: 1, sprint: true }))
+				)
+				.at(-1)!.run;
+		});
+		expect(
+			outs.some((o) => !o.death.mia && !over(b, o.drive!)),
+			`${it}: out again`
+		).toBe(true);
+	}
+	return homes;
 }
 
 /** What stands alone with a top one could come down on (#3387): the trees, the lamp posts and the water tanks. */

@@ -325,7 +325,7 @@ export const claimable = (b: Building): boolean => !b.depot && !b.prefab && !b.w
 
 /** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
 export interface PrefabPlace {
-	/** Or one of the Earth town's homes (#2912, core/earth/homes): walked into, its `open` always set. */
+	/** Or one of the Earth town's homes (#2912, core/earth/homePrefabs): walked into, its `open` always set. */
 	readonly id: PrefabId | TowerId | HomeId;
 	readonly x: number;
 	readonly y: number;

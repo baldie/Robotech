@@ -1,6 +1,13 @@
 // The Cyclone's armour jumping onto every house of many towns (#3299): armourJump.test.ts is the sample.
 import { describe, expect, it } from 'vitest';
-import { checkFolds, checkLeaves, checkNoWayOff, checkRoofs, topsOf } from './armourJump.checks';
+import {
+	checkFolds,
+	checkLeaves,
+	checkNoWayOff,
+	checkOpened,
+	checkRoofs,
+	topsOf
+} from './armourJump.checks';
 
 describe('up onto every roof there is (#3299)', () => {
 	const seen = new Set<string>();
@@ -18,7 +25,12 @@ describe('up onto every roof there is (#3299)', () => {
 
 describe('folded anywhere on the way, it is somewhere sane (#3299)', () => {
 	for (const seed of [2, 5, 11])
-		it(`seed ${seed}`, () => checkFolds(seed, 12, [5, 30, 55, 80, 105]), 180_000);
+		it(`seed ${seed}`, () => checkFolds(seed, () => true, [5, 30, 55, 80, 105]), 300_000);
+});
+
+describe('in and out of every home with its roof open (#2912)', () => {
+	for (const seed of [1, 2, 3, 6, 10, 11])
+		it(`seed ${seed}`, () => void checkOpened(seed), 180_000);
 });
 
 describe('safe on no tree, lamp post or water tank, on its feet or its wheels (#3387)', () => {

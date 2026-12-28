@@ -2334,7 +2334,7 @@ Model License:
 			TC_LeafDark: { drop: true }
 		}
 	},
-	// The Earth town's homes (#2912, core/earth/homes): the Low Poly Suburb's houses and the
+	// The Earth town's homes (#2912, core/earth/homePrefabs): the Low Poly Suburb's houses and the
 	// Post-Apocalyptic City's ruin, worn, boarded, overgrown and holed by tools/assets/homes
 	// (run it first: it writes the source here), their rooms out so the game's own inside
 	// shows through their broken windows. Every one a model of its own, stood once in a
