@@ -9,7 +9,8 @@ import { bodyMiddle, type Placement } from '../city/dressing';
 import type { Floor } from '../city/interior';
 import { isShell, itemSize } from '../city/kits';
 import { officeFloor } from '../city/wreck';
-import { shopFitOf } from '../city/shopFit';
+import { planOfficeWithin } from '../city/office';
+import { planShopFitWithin, shopFitOf } from '../city/shopFit';
 import type { Interior } from '../city/interior';
 
 /** Pieces up on a desk or hung on a wall start higher than this over the floor (m). */
@@ -60,4 +61,10 @@ export function furnitureBoxes(inside: Interior, k: number, wrecked = false): Bo
 		if (b) out.push(b);
 	}
 	return out;
+}
+
+/** Plans what stands on floor `k` a slice a `next()` (#3569): `furnitureBoxes` then costs next to nothing, and gives what it gives at once. */
+export function* planFurniture(inside: Interior, k: number): Generator<void, void, void> {
+	while (!planOfficeWithin(inside, k, -Infinity)) yield;
+	while (!planShopFitWithin(inside, k, -Infinity)) yield;
 }

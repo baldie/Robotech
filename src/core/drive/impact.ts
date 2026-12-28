@@ -77,7 +77,7 @@ export interface NearCar {
  * car where it was left, and every parked one still on the street (not blown
  * to rubble or cleared), as a moved car would hold it: a dented one dead, and
  * a burning one emptied, on the `fuse` the street lit (#2880), so a ram never
- * puts it out.
+ * puts it out. None it is up on top of: that one holds it up (`carsWorld`).
  */
 export function nearCars(
 	cars: readonly ParkedCar[],
@@ -94,6 +94,8 @@ export function nearCars(
 		const now = carNow(parked, moved);
 		if (Math.abs(now.x - d.x) > reach || Math.abs(now.z - d.z) > reach) continue;
 		if (Math.abs(now.y - d.y) > 2) continue;
+		// Up on its roof (#3564), or a kerb under it: a floor to it, and never shoved out from under it.
+		if (d.y + t.kerb >= now.y + parked.h) continue;
 		const m = moved?.find((c) => c.id === parked.id);
 		if (m) {
 			// Another player's (#2489) is passed through: they are never moved from here (#1788).
@@ -273,6 +275,8 @@ export function shoveCars(
 		const p = contact(a, b);
 		const ov = { x: at.vx ?? 0, z: at.vz ?? 0 };
 		const into = -((vx - ov.x) * nx + (vz - ov.z) * nz);
+		// Coming down off its roof (#3564), already on its way out past the edge: its own speed takes it clear.
+		if (d.air && into < 0) continue;
 		let bx = at.x,
 			bz = at.z,
 			bvx = ov.x,
