@@ -146,10 +146,10 @@
 			"scans": 1
 		},
 		"driving": {
-			"at": "2026-12-24T06:13:59.588Z",
-			"sha": "ef51776e6dece016089b4db375de7cd8064c2c14",
-			"result": "4 filed (#2879, #2880, #2881, #2882), 0 dropped by verifier, 0 by gate",
-			"scans": 1
+			"at": "2026-12-28T12:13:18.471Z",
+			"sha": "860b2beab3a796716513f6599fc80703a6d36b4f",
+			"result": "3 filed (#3563, #3564, #3565), 0 dropped by verifier, 2 by gate",
+			"scans": 2
 		},
 		"effects": {
 			"at": "2026-12-24T08:11:11.455Z",
