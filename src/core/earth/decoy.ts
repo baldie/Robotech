@@ -1,6 +1,6 @@
 /**
- * The decoy (#2900; the design is #2746): a cell of Protoculture cracked and
- * thrown, that the Invid feel as they feel a running engine (./feel). David:
+ * The decoy (#2900; the design is #2746): a cell of Protoculture off the belt
+ * (#3436), or a pod in hand, cracked and thrown, that the Invid feel as they feel a running engine (./feel). David:
  * "if you carry it back, then you might be able to like throw it for decoy
  * purposes." And: "you can hold down F to throw a decoy. That way you don't
  * accidentally tap the button and you've lost all your protoculture."
@@ -33,7 +33,9 @@ export const DECOY = {
 	/** It calls this long once cracked (ms). */
 	callMs: 10_000,
 	/** No throw this near the Cyclone's side (m): there a hold is a press that came too early to fill the tank. */
-	bike: 3
+	bike: 3,
+	/** ...nor within reach of a ripe Flower of Life and this much more (m): there it is a pull that missed (#3436). */
+	flower: 1.2
 } as const;
 
 export type DecoyTuning = { readonly [K in keyof typeof DECOY]: number };

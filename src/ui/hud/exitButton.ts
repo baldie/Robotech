@@ -58,7 +58,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pull: 'Hold: pull',
 	pickPull: 'Hold: pull',
 	// The Cyclone's tank (#2897).
-	fill: 'Fill tank'
+	fill: 'Hold: fill tank',
+	pickFill: 'Hold: fill tank'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire', 'hop', 'crouch'];

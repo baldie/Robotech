@@ -123,6 +123,7 @@ import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
+import type { DropletView } from './render/city/dropletView';
 import type { ScoutView } from './render/city/scoutView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder } from './core/earth/scout';
@@ -131,6 +132,8 @@ import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
+import { CELLS } from './core/earth/cells';
+import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
 import type { RustleAudio } from './ui/rustleAudio';
@@ -3762,11 +3765,21 @@ function mineFrame(eye: Vec3) {
 	const said = `${m.held ? 'held' : ''}:${m.set.length}`;
 	if (document.body.dataset['mines'] !== said) document.body.dataset['mines'] = said;
 }
-/** The Earth town's cells of Protoculture (#2897): lying about, and the one in the pilot's fist. */
+/** The Earth town's cells of Protoculture (#2897): lying about, on the pilot's belt, and a pod in their fist; and the loose droplets (#3436). */
 let cellView: CellView | null = null;
+let dropletView: DropletView | null = null;
+let dropletsSaid: NonNullable<typeof run.cells>['droplets'];
+let beltCells: typeof import('./render/city/cellView').beltCells = () => [];
+let beadsShown: typeof import('./render/city/dropletView').beadsShown = () => [];
+let flownTo: typeof import('./render/city/dropletView').flownTo = (f) => f.at;
 if (onEarth)
-	void import('./render/city/cellView')
-		.then(({ createCellView }) => (cellView = createCellView(game.scene)))
+	void Promise.all([import('./render/city/cellView'), import('./render/city/dropletView')])
+		.then(([cell, droplet]) => {
+			({ beltCells } = cell);
+			({ beadsShown, flownTo } = droplet);
+			dropletView = droplet.createDropletView(game.scene);
+			cellView = cell.createCellView(game.scene);
+		})
 		.catch((error: unknown) => console.error('The cells could not be drawn', error));
 function cellFrame(eye: Vec3, alpha: number) {
 	if (!cellView || !run.cells) return;
@@ -3774,11 +3787,28 @@ function cellFrame(eye: Vec3, alpha: number) {
 	// Those thrown (#2900): flying, calling or spent.
 	const loose = (run.cells.thrown ?? []).map((c) => thrown(c, run.clock, alpha));
 	const cells: CellShown[] = [...lyingOf('cell'), ...loose];
-	const carrier = inFist(run.cells.held);
-	if (carrier) cells.push({ ...cellView.carried(carrier), pod: !!run.cells.pod });
+	const carrier = inFist(!!run.cells.pod);
+	if (carrier) cells.push({ ...cellView.carried(carrier), pod: true });
+	// What is on their belt (#3436), on foot, in the saddle and in armour.
+	const { belt, droplets, flying = [] } = run.cells;
+	const worn = run.drive ? cityHere()?.drive?.hips(run.drive.id) : footStage?.hips;
+	if (worn && belt > 0) cells.push(...beltCells(belt, worn));
+	// ...and on its way to them.
+	for (const f of flying) {
+		if (f.downAt !== undefined) continue;
+		cells.push({ ...flownTo(f, alpha), yaw: 0, tip: ((run.clock - f.since) / 1000) * 12 });
+	}
+	dropletView?.frame(beadsShown(droplets, flying, run.clock, alpha), eye);
 	cellView.frame(cells, eye);
-	// The tank, and whether a cell is in hand, for a headless check.
-	const said = `${run.tank?.level.toFixed(1)}:${run.cells.pod ? 'pod' : run.cells.held ? 'held' : ''}`;
+	// The tank, whether a pod is in hand, what is on the belt and how many droplets lie about, for a headless check.
+	const said = `${run.tank?.level.toFixed(1)}:${run.cells.pod ? 'pod' : ''}:${belt.toFixed(1)}:${droplets?.length ?? 0}`;
+	// ...where those droplets are, as they come and go.
+	if (droplets !== dropletsSaid) {
+		dropletsSaid = droplets;
+		document.body.dataset['droplets'] = (droplets ?? [])
+			.map(({ at }) => `${at.x.toFixed(1)},${at.z.toFixed(1)}`)
+			.join('|');
+	}
 	// ...and what each one thrown is at.
 	const decoys = loose.map(({ lit }) => (lit === undefined ? 'flying' : lit ? 'calling' : 'spent'));
 	if (decoys.length || document.body.dataset['decoy'])
@@ -4835,12 +4865,13 @@ engine.runRenderLoop(() => {
 		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no.
 		// So does a pod pulled off a Flower of Life (#3227).
 		if (step.hand?.picked === 'cell' || step.cells?.filled || step.flowers) shieldSound.chime();
+		// ...and what flies to the pilot (#3436): a stream of it is one rising sound.
+		if (step.cells?.gathered) shieldSound.gather(step.cells.gathered.cans > 0);
 		// ...seen going in, under the lid (#2910).
-		if (step.cells?.filled) cityHere()?.drive?.filled();
+		if (step.cells?.poured) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
-			// Full, a dull knock; empty, a starter that never catches.
-			if (step.cells.refused === 'full') shieldSound.dry();
-			else cycloneHum?.fail();
+			// Empty: a starter that never catches.
+			cycloneHum?.fail();
 			meterHud.refuse(step.cells.refused);
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
@@ -7256,7 +7287,9 @@ engine.runRenderLoop(() => {
 				? armourBars(rider.drive, rider.health, rider.armour)
 				: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
-		(ended === null && down === null && run.tank) || null
+		(ended === null && down === null && run.tank) || null,
+		// ...and what they carry for it (#3436), in canisters.
+		run.cells ? { level: run.cells.belt / CELLS.cell, max: PICKUP.cans } : null
 	);
 	if (run.meters) {
 		const { missiles: bay, gun } = run.meters;

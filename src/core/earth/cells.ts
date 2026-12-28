@@ -2,16 +2,16 @@
  * Protoculture on Earth (#2897; the design is #2734 and #2746): the Cyclone's
  * tank, and the cells found round the town that fill it. Riding burns the
  * tank. Dry, the bike rolls to a stop and its rider is on foot, looking for a
- * cell to carry back.
+ * cell to bring back.
  *
  * David: "I like the simplicity of keeping it the same thing." It is what the
  * Cyclone runs on now, and what the trucks will take (#2903). It is not the
  * city's Protoculture, which is Minmei's dolls and a wallet (core/economy).
  *
- * A cell is something the pilot holds (core/hand): one at a time, put down
- * with the drop press, and it stays where it lies. The town's own are laid the
- * same way, as things already lying there, so finding, taking, dropping and
- * marking one are the hand's code. What is here is where they turn up, and when.
+ * A cell near the pilot flies to them (#3436, ./pickups): on to their belt, or
+ * into the tank they ride on. The town's are laid as things lying dropped are
+ * (core/hand), so marking one is the hand's code. A pod off a Flower of Life
+ * (#3227) is held in the hand. What is here is where they turn up, and when.
  *
  * It can't run out for good (David): with none left lying about, one turns up at once.
  *
@@ -25,28 +25,12 @@ import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { drop, type Hand } from '../hand/hand';
 import type { Vec3 } from '../math';
-import { fillBar, litTicks, type Bar } from '../meters/meters';
+import type { Bar } from '../meters/meters';
+import { CELLS } from './cellTuning';
 import type { ThrownCell } from './decoy';
+import type { Droplet, Flying } from './pickups';
 
-export const CELLS = {
-	/** What the tank holds, in ticks of its bar (David's example). */
-	tank: 10,
-	/** ...and has in it as a run starts: about a third. */
-	start: 3.5,
-	/** What one cell fills. */
-	cell: 3,
-	/** How long a full tank rides (ms), however hard. */
-	rideMs: 120_000,
-	/** Cells lying about the town as a run starts, and the most there ever are. */
-	out: 5,
-	most: 6,
-	/** With fewer than that, another turns up this often (ms). */
-	everyMs: 40_000,
-	/** Never nearer the pilot than this (m)... */
-	away: 60,
-	/** ...nor another cell than this, where the town has room. */
-	apart: 45
-} as const;
+export { CELLS };
 
 export type CellTuning = { readonly [K in keyof typeof CELLS]: number };
 
@@ -58,10 +42,19 @@ export interface CellSpot extends Vec3 {
 
 /** The run's cells, but for those lying about: `Hand.dropped` has them. */
 export interface Cells {
-	/** The pilot has one in hand. */
-	readonly held: boolean;
-	/** ...and it came off a Flower of Life (#3227): a pod, not a canister. */
-	readonly pod?: true;
+	/** What the pilot has on their belt (#3436), in ticks of the tank: up to three canisters' worth. */
+	readonly belt: number;
+	/** ...and how much of that came in canisters, not droplets: pouring those still mends the Cyclone, till #3435. */
+	readonly whole: number;
+	/** The pod off a Flower of Life (#3227) in their hand, and the ticks left in it. */
+	readonly pod?: number;
+	/** The droplets lying about (#3436), and what is on its way to the pilot. */
+	readonly droplets?: readonly Droplet[];
+	readonly flying?: readonly Flying[];
+	/** The Use is pouring into the tank (#3436): how long this canister has been at it (core/hold `fill`). */
+	readonly pourMs?: number;
+	/** The Use still down did something else (#3436): it pours nothing till it is let go. `held` once it is past a tap. */
+	readonly deaf?: 'press' | 'held';
 	/** The Use is down on a Flower of Life (#3227): which patch, and how long for (core/hold `pull`). */
 	readonly pull?: { readonly patch: number; readonly heldMs: number };
 	/** The Use went down to throw it (#2900), and has not been let go: its hold is running (core/hold `throw`). */
@@ -85,21 +78,25 @@ export function burn(tank: Bar, dtMs: number, t: CellTuning = CELLS): Bar {
 	return { ...tank, level: Math.max(0, tank.level - (t.tank * dtMs) / t.rideMs) };
 }
 
-/** A cell poured in, or a pod, which fills `ticks` (#3227); what does not fit is lost. */
-export function pour(tank: Bar, ticks: number = CELLS.cell): Bar {
-	return fillBar(tank, ticks);
+/** `cells` with `changes`: one given as undefined is gone from it. */
+export function withCells(
+	cells: Cells,
+	changes: { readonly [K in keyof Cells]?: Cells[K] | undefined }
+): Cells {
+	const out = { ...cells, ...changes } as Record<string, unknown>;
+	for (const k in out) if (out[k] === undefined) delete out[k];
+	return out as unknown as Cells;
 }
 
-/** `cells` with nothing in hand, canister or pod. */
-export function emptied(cells: Cells): Cells {
-	const out: { -readonly [K in keyof Cells]: Cells[K] } = { ...cells, held: false };
-	delete out.pod;
-	return out;
-}
+/** `cells` with no pod in the hand. */
+export const emptied = (cells: Cells): Cells => withCells(cells, { pod: undefined });
 
-/** Whether the tank is as full as its bar can show: it takes no more. */
+/** Room for less than this in the tank (ticks), about a second's riding, and it is full: nothing is poured in. */
+const TOPPED = 0.1;
+
+/** Whether the tank is full, but for a drop: it takes no more. */
 export function tankFull(tank: Bar): boolean {
-	return litTicks(tank) >= tank.max;
+	return tank.max - tank.level < TOPPED;
 }
 
 const SPOTS = {
@@ -228,7 +225,7 @@ function layOne(cells: Cells, hand: Hand, town: CellTown, t: CellTuning) {
 /** The cells lying about as a run starts. */
 export function firstCells(hand: Hand, town: CellTown, seed: number, t: CellTuning = CELLS) {
 	let now: { cells: Cells; hand: Hand } = {
-		cells: { held: false, nextMs: t.everyMs, laid: 0, seed },
+		cells: { belt: 0, whole: 0, nextMs: t.everyMs, laid: 0, seed },
 		hand
 	};
 	for (let n = 0; n < t.out; n++) now = layOne(now.cells, now.hand, town, t);

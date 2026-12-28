@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
 import { hands, use } from '../players/stepWorld.checks';
-import { heldBy, stepRun, tankNow, useOffer, type Run } from '../run';
+import { stepRun, tankNow, type Run } from '../run';
 import { chaseStart } from './invidWaves';
 import { atYard, YARD_PLAN } from './mesa';
 import {
@@ -40,23 +40,25 @@ function inYard(): Run {
 	expect(openingOf(run).phase).toBe('land');
 	return until(run, (r) => phase(r) === 'yard', ticks(OPENING.landMs) + 2, rules).at(-1)!.run;
 }
-/** ...with the cell fetched and in hand. */
+/** ...with the cell fetched, and on their belt. */
 function fetched(): Run {
 	const start = inYard();
 	const cell = openingCell();
-	const there = facing(walked(start, [cell], rules), cell, rules);
-	expect(useOffer(there, rules)).toBe('pick');
-	const run = after(there, 1, use, rules);
-	expect(heldBy(run, rules)?.kind).toBe('cell');
-	return after(run, 30, STILL, rules);
+	// Nothing to press: they only have to go near it.
+	const run = after(walked(start, [cell], rules, 2), 60, STILL, rules);
+	expect(run.cells!.belt).toBe(3);
+	return run;
 }
 /** ...and carried to the Cyclone and poured in. */
 function filled(): Run {
 	const bike = openingBike();
 	const there = facing(walked(fetched(), [bike], rules), bike, rules);
 	expect(tankNow(there, rules)).toBe('fill');
-	const run = after(there, 1, use, rules);
-	expect(run.tank!.level).toBeGreaterThan(0);
+	// A press alone does not fill it, nor get on it.
+	const pressed = after(after(there, 1, use, rules), 1, hands({ exitTap: () => true }), rules);
+	expect([pressed.tank!.level, pressed.drive ?? null]).toEqual([0, null]);
+	const run = after(pressed, 45, hands({ exitHeld: () => true }), rules);
+	expect(run.tank!.level).toBeCloseTo(3);
 	return after(run, 30, STILL, rules);
 }
 
@@ -236,11 +238,10 @@ describe('the opening on Earth (#2913)', () => {
 			hands({ exitHeld: () => true }),
 			rules
 		);
-		expect(heldBy(held, rules)?.kind).toBe('cell');
+		expect(held.cells!.belt).toBe(3);
 		const put = stepRun(held, hands({ drop: () => true }), rules).run;
-		expect(heldBy(put, rules)).toBeNull();
 		const lying = after(put, 60 * 100, STILL, rules);
-		expect(useOffer(lying, rules)).toBe('pick');
+		expect(lying.cells!.belt).toBe(3);
 		const shot = play(lying, 30, hands({ shoot: () => true }), rules);
 		expect(shot.some((s) => s.blaster)).toBe(false);
 		// Into the tunnel, and on: it is a dead end till the Cyclone rides it.

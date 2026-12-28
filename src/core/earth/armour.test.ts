@@ -726,21 +726,21 @@ describe('winning and losing (#2915)', () => {
 		expect(gap).toBeGreaterThan(40);
 	});
 
-	it('a cell poured in the tank mends it', () => {
+	it('a canister poured in the tank mends it', () => {
 		let run = clawed(armoured());
 		run = after(after(run, 1, change), CHANGE, STILL);
-		run = after(run, 1, use);
+		run = after(after(run, 1, use), 1, hands({ exitTap: () => true }));
 		expect(run.drive ?? null).toBeNull();
 		const bike = run.cars![0]!;
 		expect(bike.health).toBe(DRIVE.classes.cyclone.health - 1);
 		const held: Run = {
 			...run,
 			tank: { level: 2, max: 10 },
-			cells: { ...run.cells!, held: true }
+			cells: { ...run.cells!, belt: 3, whole: 3 }
 		};
-		const filled = stepRun(held, use, rules);
-		expect(filled.cells?.filled).toBe(true);
-		expect(filled.run.cars![0]!.health).toBe(DRIVE.classes.cyclone.health);
+		const steps = play(held, 40, hands({ exitHeld: () => true }));
+		expect(steps.filter((s) => s.cells?.filled)).toHaveLength(1);
+		expect(steps.at(-1)!.run.cars![0]!.health).toBe(DRIVE.classes.cyclone.health);
 	});
 });
 

@@ -81,7 +81,7 @@ describe('a plant torn (#3227)', () => {
 
 	it('gives nobody a hiding place among its own vines', () => {
 		const got = last(pulled(before('street')));
-		expect(got.cells?.pod).toBe(true);
+		expect(got.cells?.pod).toBe(8);
 		for (const turn of [0, 1, 2, 3, 4, 5]) {
 			const [s, c] = [Math.sin(turn), Math.cos(turn)];
 			const by = placePilot(got, rules, at(street.x + s * 1.5, street.z + c * 1.5), 0);
