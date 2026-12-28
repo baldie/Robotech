@@ -60,8 +60,11 @@
 | The HUD reads `window.innerWidth` after writing styles, forcing 3 layouts a frame (#3365) → cache the size | 1 | rejected: layouts `3 -> 1`, but the whole frame `+0.11 ± 0.28` and `-0.31 ± 0.35 ms`: the work moves after the callback | E35 |
 | Sixteen Scouts at once on Earth (#3443, `MOST`) break the frame budget | 0 | open: fits on cloud CPU (`+2.5 ms` middle frame, `+30` draws, 0 shaders in play); real GPU and real phone unmeasured | E36 |
 | One or two houses falling with 16 Scouts in view break the frame budget (#3418) | 0 | closed on cloud CPU: two at once 12.8-16.1 ms p95; dust overdraw close up needs a real phone | E37 |
-| The town's plain wall shader is dropped while a door is open on Earth, so the first house to fall compiles it again (#3562) → keep one unseen triangle on it | 1 | open until merged (PR #3567): links in play `1 -> 0`, first drawn frame `1302-1428 -> 172-184 ms` on the software renderer | E37 |
-| An Invid Soldier's house map is worked out in one step when it first hears you (#3424, #3569) | 0 | open, filed for a builder: frame 67-102 ms, 32-59 of it the map | E38 |
+| The town's plain wall shader is dropped while a door is open on Earth, so the first house to fall compiles it again (#3562) → keep one unseen triangle on it | 1 | kept (PR #3567): links in play `1 -> 0`, first drawn frame `1302-1428 -> 172-184 ms` on the software renderer | E37 |
+| An Invid Soldier's house map is worked out in one step when it first hears you (#3424, #3569) | 0 | kept (a builder's PR #3577, checked by Mach): the shot frame `67-102 -> 28-58 ms`, none of it the map | E38 |
+| A Shock Trooper, an Enforcer or a pink Royal Command Battloid with a crowd of Scouts breaks the frame budget (#3425, #3426, #3432) | 0 | closed on cloud CPU: p95 within the spread of the crowd alone; real phone unmeasured | E39 |
+| The Enforcer's beam waits at an even scale, so its shader is built in the frame it first fires (#3625) → stretch it before it is compiled | 1 | open until merged: links in play `1 -> 0`, 3 of 3 | E40 |
+| A Shock Trooper's body is copied from the model in the frame it first climbs out (#3627) → make three at load | 1 | open until merged: that frame `27-59 -> 14-18 ms` | E41 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
 
 ## Experiments
@@ -1006,3 +1009,50 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Node, all 26 houses:** first map p50 32, p95 115, sum 1279 ms, building the inside included; wrecked map p50 5, p95 26.
 - **Harness lesson:** a pose that asks for the house's ways itself warms the cache and hides the freeze.
 - **Next action:** re-run when #3569 lands.
+
+### E37 and E38 update — 2026-12-28
+
+- E37: PR #3567 merged, kept.
+- E38: PR #3577 (#3569) merged. Same scenario on `06a1e8d7`, three loads: the shot frame 36 / 58 / 28 ms (was 67 / 102 / 75), and the house map no longer shows in its profile. Searching afterwards p50 7.1-11.3, p95 11.1-17.3 over the whole run after the card. What is left in that frame is spread thin: the step about 10-13 ms, the first shot's sound. The old and new runs are from different sessions, so only the missing map is certain.
+
+### E39 — The bigger Invid with a crowd (#3425, #3426, #3432)
+
+- **Status:** closed on cloud CPU. Measurement only.
+- **Commit:** `06a1e8d7` · **PR:** none
+- **Device / profile:** cloud, headless Chromium, phone profile at DPR 0.5, GL draws skipped, V8 profiler on, fake clock at 17 ms a frame
+- **Scenario:** scratch build with `harness/bigInvid.patch` (never merge): the pilot takes no harm, `shottrooper=40.1` and `40.3` add one or three Shock Troopers to a crowd of 16 in all, `40.5` is the crowd alone; `shotenforcer=45,crowd` against `45.5,crowd`; `shotroyal=40:roused` against `40.5:roused` (five Scouts only). `harness/bigRun.sh`, `bigSum.cjs`. Three loads an arm, alternating.
+- **Prior attempts:** never tried.
+- **Rejection criterion:** none set before the run.
+- **Result (ms, one number a load):**
+
+| | p50 | p95 | Longest | Draws, usual / most |
+| --- | --- | --- | --- | --- |
+| 16 Scouts, yard | 10.2 9.1 7.7 | 15.2 12.9 11.4 | 32 28 22 | 165 / 177 |
+| 1 Shock Trooper, 15 Scouts | 10.2 7.9 7.0 | 14.7 12.0 10.2 | 46 33 29 | 167 / 176 |
+| 3 Shock Troopers, 13 Scouts | 10.0 8.3 7.7 | 13.8 12.7 12.1 | 39 33 42 | 165 / 172 |
+| 15 Scouts, street | 10.5 8.3 7.4 | 15.4 12.5 11.0 | 30 36 22 | 198 / 199 |
+| Enforcer, 15 Scouts | 9.5 10.4 7.0 | 13.4 14.8 11.3 | 25 28 25 | 204 / 210 |
+| 5 Scouts, street | 7.5 7.9 6.3 | 10.5 11.5 9.4 | 19 21 17 | 178 / 178 |
+| Pink Battloid roused, 5 Scouts | 7.7 9.2 7.0 | 12.0 13.1 10.4 | 19 27 14 | 181 / 186 |
+
+- **The machine sped up over the three rounds,** so compare inside a round (first, second, third number), not across.
+- **Shaders in play:** 0, but for the Enforcer's beam (E40). **Long frames of their own:** the first climb-out (E41).
+- **Not covered:** a real phone or graphics card; the beam bringing a house down with a crowd in view; a Battloid with a full crowd; the green Battloid (PR #3615); how a Soldier, a Battloid or a wave of Scouts is made as it arrives.
+- **Next action:** those, the arrivals first: `soldierView.ts`, `royalView.ts` and `scoutView.ts` all make bodies when they first show.
+
+### E40 — The Enforcer's beam builds a shader as it first fires (#3625)
+
+- **Status:** open until merged. **Commit:** `06a1e8d7` · **PR:** #3630 · **Prior attempts:** E31, the same cause in the gaze light.
+- **Device / profile, scenario:** as E39, `shotenforcer=45,crowd`.
+- **Hypothesis:** the rods are compiled at scale 1 and drawn stretched → stretching them first takes links in play from 1 to 0. **Rejection:** any link left as the beam comes on.
+- **Result:** links 1 1 1 -> 0 0 0, alternating. The stall itself was not caught: the link fell in a frame with GL muted.
+- **Rollback:** revert the PR.
+
+### E41 — A Shock Trooper's body made as it first climbs out (#3627)
+
+- **Status:** open until merged. **Commit:** `06a1e8d7` · **PR:** #3631 · **Prior attempts:** never tried for this one; the Enforcer already does it.
+- **Device / profile, scenario:** as E39, `shottrooper=40.3`, 400 frames. `harness/climbFrame.cjs` picks the frame.
+- **Hypothesis:** copying the model takes 15-27 ms of that frame → three made at load takes it out. **Rejection:** a body still made in play, or no drop in all three pairs.
+- **Result (ms):** 32.0 59.1 27.0 -> 18.0 13.7 14.3, alternating. Draws the same. The load's cost was not timed.
+- **Harness lesson:** the body shows about 25 frames after the climb begins, not at its start.
+- **Rollback:** revert the PR.

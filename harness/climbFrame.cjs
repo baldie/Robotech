@@ -1,0 +1,2 @@
+const fs=require('fs');for(const n of process.argv.slice(2)){const j=JSON.parse(fs.readFileSync(__dirname+'/r/'+n+'.json'));let v='',p='',fr=0;for(const r of j.rows){for(const c of r.ch)if(c.startsWith('tp='))v=c.slice(3);if(r.f>130&&/climb/.test(v)&&!fr)fr=r.f}
+const w=j.rows.filter(r=>r.f>=fr+18&&r.f<fr+34);const top=[...w].sort((a,b)=>b.cpu-a.cpu).slice(0,3);console.log(n,'climb f',fr,'frames 18-33 in, top',top.map(r=>r.f+':'+r.cpu.toFixed(1)).join(' '),'draws',w.map(r=>r.draws).filter((x,i,a)=>x!=a[i-1]).join('>'),'links',j.rows.slice(20).reduce((s,r)=>s+r.link,0))}

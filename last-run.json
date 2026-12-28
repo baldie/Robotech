@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261228T1151Z",
-  "started": "2026-12-28T11:51:17.385Z",
-  "ended": "2026-12-28T12:35:38Z",
-  "commit": "860b2bea",
-  "outcome": "E37/E38: two houses falling with 16 Scouts fit on cloud CPU; PR #3567 stops a shader compile as a house falls; #3569 filed for the Soldier's house-map freeze."
+  "run": "mach-20261228T1853Z",
+  "started": "2026-12-28T18:53:00Z",
+  "ended": "2026-12-28T19:40:05Z",
+  "commit": "06a1e8d7",
+  "outcome": "E39: Shock Trooper, Enforcer and pink Battloid fit with a crowd on cloud CPU. E40/E41: PR #3630 (beam shader) and PR #3631 (Shock Troopers made at load) open. #3569 checked: freeze gone."
 }
