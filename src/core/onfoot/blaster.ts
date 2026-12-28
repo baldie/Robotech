@@ -14,7 +14,8 @@
  *   and how far it can be felt. Who feels it is theirs to say (#2898).
  *
  * Its round stops on what the pilot walks into (./world): walls, floors,
- * furniture, cars, trees, crates. A broken window lets it through.
+ * furniture, cars, trees, crates. A broken window lets it through, and so does a
+ * home's open doorway (#3498).
  *
  * Engine-free, on the run's fixed steps, loaded with the on-foot code. Every
  * number is a pacing guess, not yet seen by David.
@@ -32,7 +33,7 @@ import {
 } from '../meters/meters';
 import { footCamera } from './camera';
 import type { FootSurroundings } from './exit';
-import { crossesPane, cutOpenings, standsOpen, type PaneIndex } from './openWindows';
+import { crossesPane, cutOpenings, OPENING, standsOpen, type PaneIndex } from './openWindows';
 import { lookFrom, rightOf, turnBetween, type Pilot, type PilotTuning } from './pilot';
 
 export const BLASTER = {
@@ -124,7 +125,7 @@ export function stepBlaster(
 	return { blaster: waitMs === meters.waitMs ? meters : { ...meters, waitMs }, fires, cue };
 }
 
-/** How many broken windows one round may go through: in one, out another, and into the next house. */
+/** How many broken windows and open doorways one round may go through: in one, out another, and into the next house. */
 const MOST = 3;
 /** A window is what a round met when its glass is this near (m) the wall it struck: the wall's thickness, and a hair. */
 const IN_WALL = 0.4;
@@ -146,7 +147,7 @@ export interface Met {
 	readonly body?: number;
 }
 
-/** Where a round from `from` along `dir` ends within `max` metres, through whatever windows are gone. */
+/** Where a round from `from` along `dir` ends within `max` metres, through whatever windows are gone and doorways stand open. */
 function flight(
 	from: Vec3,
 	dir: Vec3,
@@ -158,6 +159,8 @@ function flight(
 	const open = crossed.filter((c) => c.open).map((c) => c.pane);
 	const end = add(from, scale(dir, max));
 	let gone = 0;
+	/** The building's shell it last went through at an opening, and where. */
+	let shell: { readonly box: Box; readonly at: Vec3 } | null = null;
 	for (let n = 0; n <= MOST; n++) {
 		const o = add(from, scale(dir, gone));
 		// From inside a building the world is its rooms, from outside its shell (./world near).
@@ -166,6 +169,8 @@ function flight(
 			open,
 			0
 		);
+		// No rooms in place of the shell it is now in: a fallen building's rubble has no openings (#3498).
+		if (shell && boxes.includes(shell.box)) return { at: shell.at, lands: 'world' };
 		const d = firstHit(boxes, o, dir, max - gone);
 		// A foe in the way of it, before whatever is behind them.
 		const struck = firstHit(bodies, o, dir, d ?? max - gone);
@@ -185,26 +190,31 @@ function flight(
 			return { at: add(from, scale(dir, through.t)), lands: 'world', pane: through.pane.id };
 		// A shell met at a window that is gone: on from just inside it, where its rooms stand.
 		if (t < through.t - 1e-3 || n === MOST) return { at, lands: 'world' };
+		const box = boxes.find((b) => rayBox(b, o, dir, d) === d);
+		shell = box && Math.min(box.half.x, box.half.z) > OPENING.thin ? { box, at } : null;
 		gone = t + 0.02;
 	}
 	return { at: end, lands: 'none' };
 }
 
-/** The round fired straight along `dir` from `hand`, `ahead` m past which the muzzle is, by no eye's line: the Cyclone's (#3270). It opens no window. */
+/** The round fired straight along `dir` from `hand`, `ahead` m past which the muzzle is, by no eye's line: the Cyclone's (#3270). It breaks no window, but goes in where one is gone or a doorway stands open (#3498). */
 export function traceStraight(
 	hand: Vec3,
 	dir: Vec3,
 	ahead: number,
 	world: FootSurroundings,
 	bodies: readonly Box[],
-	t: BlasterTuning
+	t: BlasterTuning,
+	windows: PaneIndex | null = null,
+	broken: ReadonlySet<string> | null = null
 ): BlasterShot {
-	const { at: to, ...met } = flight(hand, dir, t.range, world, bodies, []);
+	const open = crossings(windows, broken, t.range, hand, dir).filter((c) => c.open);
+	const { at: to, ...met } = flight(hand, dir, t.range, world, bodies, open);
 	const from = add(hand, scale(dir, Math.min(ahead, length(sub(to, hand)))));
 	return { from, to, travelMs: (length(sub(to, from)) / t.speed) * 1000, ...met };
 }
 
-/** The windows a line from `o` along `d` crosses within `range`, the nearest first, and whether each is gone. */
+/** The windows and open doorways a line from `o` along `d` crosses within `range`, the nearest first, and whether each lets it by. */
 const crossings = (
 	windows: PaneIndex | null,
 	broken: ReadonlySet<string> | null,
@@ -212,14 +222,14 @@ const crossings = (
 	o: Vec3,
 	d: Vec3
 ) =>
-	(windows?.all ?? [])
+	[...(windows?.all ?? []), ...(windows?.doors ?? [])]
 		.flatMap((pane) => {
 			const at = crossesPane(pane, o, d);
 			return at === null || at > range ? [] : [{ pane, t: at, open: standsOpen(pane, broken) }];
 		})
 		.sort((a, b) => a.t - b.t);
 
-/** A laser fired along `dir` from `from` (#3424): what it meets within `range`, as a round would, `broken` windows open to it. */
+/** A laser fired along `dir` from `from` (#3424): what it meets within `range`, as a round would, `broken` windows and open doorways no wall to it. */
 export const traceBeam = (
 	from: Vec3,
 	dir: Vec3,

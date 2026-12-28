@@ -21,6 +21,7 @@ import {
 	shakenBy,
 	type InvidHit
 } from './houseHarm';
+import { RANK } from './invidOrders';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { soldierAt, stepSoldier } from './soldier';
 import { at, dataOf, townOf } from './scout.checks';
@@ -192,11 +193,27 @@ describe('a house coming down on the Invid (#3418)', () => {
 	});
 
 	it('a Soldier, who only walks, gets clear too', () => {
-		const r = { building: HOUSE, plan };
-		let s = soldierAt(world, { x: plan.x0 - 1.2, z: mid.z }, Math.PI / 2);
-		for (let ms = 0; ms < RUIN.rumbleS * 1000; ms += STEP_MS)
-			s = stepSoldier(s, null, world, STEP_MS, { rumbles: [{ ...r, ms }] }).scout;
-		expect(beside(plan, s.position, HOUSE_FALL.near)).toBe(false);
+		// Told to stand and look, it is going nowhere but for the rumble.
+		const told = {
+			by: 1,
+			rank: RANK.royalCommand,
+			phase: 'call',
+			ms: 0,
+			at: at(0, 0),
+			look: { x: plan.x0 - 30, z: mid.z },
+			leave: []
+		} as const;
+		const ends = (rumbles: boolean) => {
+			let s = soldierAt(world, { x: plan.x0 - 1.2, z: mid.z }, Math.PI / 2);
+			s = { ...s, told };
+			for (let ms = 0; ms < RUIN.rumbleS * 1000; ms += STEP_MS)
+				s = stepSoldier(s, null, world, STEP_MS, {
+					rumbles: rumbles ? [{ building: HOUSE, plan, ms }] : []
+				}).scout;
+			return beside(plan, s.position, HOUSE_FALL.near);
+		};
+		expect(ends(false), 'it stands there').toBe(true);
+		expect(ends(true)).toBe(false);
 	});
 
 	it('one with its eyes on its quarry stays too long', () => {

@@ -2608,13 +2608,14 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const thrown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
 	// The pilot has moved: up against a Flower of Life (#3371), or clear of it.
 	const flown = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
-	// The Scouts walk, and set off the mines they come to (#2901).
+	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
+	const blasted = rules.scouts?.soldiers?.blown ?? ((s: RunStep) => s);
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
 		? flown
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: minesGo(scouted(flown, rules), rules);
+			: blasted(minesGo(scouted(flown, rules), rules));
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),

@@ -22,7 +22,14 @@ import type { SoldierBeam } from '../../core/run';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { createSoldierModel, loadSoldier, type SoldierModel } from './soldierModel';
-import { createSoldierRig, liveAt, strike, type Living, type SoldierRig } from './soldierMoves';
+import {
+	createSoldierRig,
+	liveAt,
+	SIDLE,
+	strike,
+	type Living,
+	type SoldierRig
+} from './soldierMoves';
 
 const LOOK = {
 	/** The light at its fist: how wide as it comes on and at the end of the call (m), never less than this share of how far off it is, and its colour. */
@@ -93,7 +100,8 @@ export function livingOf(m: Motion, s: Scout, alpha: number): Living | null {
 		lit: rest < ARM.lit ? 1 : 0,
 		kick: Math.max(0, 1 - rest / ARM.kick) ** 2,
 		struck: Math.min(1, ((m.health - s.health.left) / SOLDIER.health) * 4),
-		fallen: down ** 2.4
+		fallen: down ** 2.4,
+		duck: smooth(s.soldier?.duck ?? 0)
 	};
 }
 
@@ -263,6 +271,8 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 				const turn = s.heading - h;
 				root.rotation.y = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
 				const living = livingOf(d.motion, s, alpha);
+				// A shoulder first through a doorway.
+				if (living && up) root.rotation.y += SIDLE.turn * (living.duck ?? 0);
 				if (root.isEnabled(false) !== !!living) root.setEnabled(!!living);
 				if (living) strike(d.model, liveAt(living, SOLDIER.stride), d.rig);
 				lit(d, s);

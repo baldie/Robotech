@@ -10,6 +10,7 @@ import {
 	SOLDIER,
 	pickBigger,
 	soldierAt,
+	soldierGround,
 	stepSoldier,
 	type SoldierSenses,
 	type SoldierStep
@@ -122,6 +123,35 @@ describe('the Invid Soldier walks (#3424)', () => {
 			steps.some((x) => x.calls),
 			'it was told nothing'
 		).toBe(false);
+	});
+
+	it('walks round what stands there now, whatever the last run blew up', () => {
+		const { layout, world: whole } = townOf(5).world;
+		const props = whole.boxes.filter((e) => e.placement && e.box.center.y + e.box.half.y > 0.8);
+		const gone = new Set<NonNullable<(typeof props)[number]['placement']>>();
+		const mine = { ...whole, gone };
+		const spots = props.map(({ box }) => ({ x: box.center.x, z: box.center.z }));
+		const held = () => {
+			const ground = soldierGround(layout, mine);
+			return spots.filter((p) => apart(ground.out(p), p) > 1e-6).length;
+		};
+		for (const p of props) gone.add(p.placement!);
+		const after = held();
+		// The next run fills the one set afresh.
+		gone.clear();
+		const before = held();
+		expect(before).toBeGreaterThan(after);
+		// ...and as many gone, but not the same ones, is another street.
+		const standing = props.filter(
+			({ box }, k) => apart(soldierGround(layout, mine).out(spots[k]!), spots[k]!) > 1e-6 && box
+		);
+		const [a, b] = [standing[0]!, standing.at(-1)!];
+		const at = ({ box }: typeof a) => ({ x: box.center.x, z: box.center.z });
+		gone.add(a.placement!);
+		expect(apart(soldierGround(layout, mine).out(at(a)), at(a))).toBeLessThan(1e-6);
+		gone.clear();
+		gone.add(b.placement!);
+		expect(apart(soldierGround(layout, mine).out(at(a)), at(a))).toBeGreaterThan(1e-6);
 	});
 
 	it('is never shoved along by a Scout that walks into it', () => {
