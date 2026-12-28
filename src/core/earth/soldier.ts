@@ -21,7 +21,8 @@
  * It is the only Invid that comes indoors (./indoors). A quarry it lost in a house, or
  * at the door of one, it goes in after, its Scouts sent to watch the doors: to where it
  * last had it, then a look round from room to room, and out again. In there it is alone,
- * it sees no more than its eyes do, and nothing behind it.
+ * it sees no more than its eyes do, and nothing behind it. A house new to it, or one whose
+ * furniture has been thrown about since, takes it a second to think of a way round (#3569).
  *
  * Both of its attacks are seen coming, and each goes where its quarry was, not where
  * it is: out of sight before the arm drops, or a step aside before the laser fires.
@@ -47,7 +48,7 @@ import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
 import { isGone, type World } from '../world/world';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
-import { seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
+import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
 import { heeds, ORDERS, RANK, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import { onGround, openGround, type OpenGround, type Spot } from './openGround';
@@ -80,8 +81,8 @@ export const SOLDIER = {
 	stride: 0.75,
 	/** What it takes to put down: this many shots of the hand blaster. */
 	health: 4 * BLASTER.damage,
-	/** It goes round what is taller than `climb` (m), its middle this far off (m). */
-	ground: { body: 0.95, climb: 0.55 },
+	/** What it goes round in the street, and how far off. */
+	ground: INDOORS.outside,
 	/** It works out where to go this often, ms. */
 	thinkMs: 250,
 	/** At a spot inside this (m), where it stands and looks about for this long (ms). */
@@ -161,6 +162,13 @@ export interface HouseSearch {
 	/** Whether the furniture was thrown about when it last thought. */
 	readonly wrecked: boolean;
 }
+/** A house it knows its way about, as it was with its furniture thrown about or not, or is thinking about. */
+export interface HouseThought {
+	readonly house: number;
+	readonly wrecked: boolean;
+	/** Ticks it has thought about it: known at `INDOORS.study.ticks`, and counted no further. */
+	readonly ticks: number;
+}
 /** What is a Soldier's own. */
 export interface SoldierMind {
 	readonly point: Pointing | null;
@@ -174,6 +182,8 @@ export interface SoldierMind {
 	readonly search: HouseSearch | null;
 	/** The house whose doors it last had watched. */
 	readonly posted?: number;
+	/** The houses it has thought about; absent for none. */
+	readonly thoughts?: readonly HouseThought[];
 }
 const FRESH: SoldierMind = {
 	point: null,
@@ -414,8 +424,15 @@ export function stepSoldier(
 
 	// The house it goes over, and whether it is in it, or at its door.
 	const rooms = w.indoors;
-	const waysIn = (id: number) => rooms!.house(id, !!wrecked?.(id), ground);
 	let search = own.search && rooms && !fallen?.(own.search.house) ? own.search : null;
+	const thrown = (id: number) => !!wrecked?.(id);
+	const thought = (id: number) =>
+		own.thoughts?.find((h) => h.house === id && h.wrecked === thrown(id));
+	const knows = (id: number) => (thought(id)?.ticks ?? 0) >= INDOORS.study.ticks;
+	/** Whether it goes by the furniture of `id` as thrown about: in a house it goes over, not till it has thought again. */
+	const goesBy = (id: number) =>
+		own.search?.house === id && !knows(id) ? own.search.wrecked : thrown(id);
+	const waysIn = (id: number) => rooms!.house(id, goesBy(id));
 	const ways = search && waysIn(search.house);
 	const within = !!search && search.phase !== 'to';
 	const inHouse = within && rooms!.at(here) === search!.house;
@@ -461,10 +478,22 @@ export function stepSoldier(
 	const lead = known ?? sent?.at ?? null;
 	const found = lead && rooms ? (sees ? rooms.at(lead) : rooms.near(lead)) : undefined;
 	const taken = (id: number) => others.some((s) => s.soldier?.search?.house === id);
+	const wanted = found === undefined || fallen?.(found) || taken(found) ? undefined : found;
+	// It thinks about one house at a time, that one it is in first: what it has made of it counts from the next step.
+	const thinks = [search?.house, wanted].find((id) => id !== undefined && !knows(id));
+	let { thoughts } = own;
+	if (thinks !== undefined) {
+		const had = thought(thinks);
+		const now = { house: thinks, wrecked: thrown(thinks), ticks: (had?.ticks ?? 0) + 1 };
+		rooms!.study(now.house, now.wrecked, now.ticks);
+		thoughts = [...(thoughts ?? []).filter((h) => h !== had), now];
+	}
 	const house =
-		found === undefined || fallen?.(found) || taken(found) || !waysIn(found).doors.length
+		wanted === undefined ||
+		(!knows(wanted) && wanted !== search?.house) ||
+		!waysIn(wanted).doors.length
 			? undefined
-			: found;
+			: wanted;
 	if (search && lead && (apart(lead, search.at) > 1 || Math.abs(lead.y - search.at.y) > 1)) {
 		const fresh = { at: lead, fresh: true, looked: [], next: null, dwellMs: 0 };
 		const bound = search.bound === 'door' ? search.bound : null;
@@ -490,7 +519,7 @@ export function stepSoldier(
 			way: [],
 			bound: null,
 			dwellMs: 0,
-			wrecked: !!wrecked?.(house)
+			wrecked: goesBy(house)
 		};
 	}
 	if (search && flees) search = null;
@@ -655,13 +684,14 @@ export function stepSoldier(
 		duck,
 		search,
 		// Its Scouts let go, the same house is to be watched again another time.
-		...(posted === undefined || ended() ? {} : { posted })
+		...(posted === undefined || ended() ? {} : { posted }),
+		...(thoughts ? { thoughts } : {})
 	});
 
 	if (within && search && ways) {
-		const thrown = !!wrecked?.(search.house);
-		if (thrown !== search.wrecked)
-			search = { ...search, wrecked: thrown, ...(search.bound === 'door' ? {} : { bound: null }) };
+		const now = goesBy(search.house);
+		if (now !== search.wrecked)
+			search = { ...search, wrecked: now, ...(search.bound === 'door' ? {} : { bound: null }) };
 		const height = (p: Spot) => ground.height(p.x, p.z);
 		const porch = inHouse ? null : porchAt(ways, here);
 		const stands = busy || (sees && !squeezes && (close || off < 1.6));

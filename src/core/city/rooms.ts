@@ -247,9 +247,9 @@ export function planHomeFloor(
 }
 
 /**
- * `planHomeFloor` a room a `next()` (#1619), for work spread over frames
- * (core/city/office planOfficeWithin): a floor of 15 rooms was one slice of
- * up to 190 ms in Node. The same plan.
+ * `planHomeFloor` a few tries of a piece a `next()` (#1619, #3569), for work
+ * spread over frames (core/city/office planOfficeWithin): a floor of 15 rooms
+ * was one slice of up to 190 ms in Node, and a room up to 8. The same plan.
  */
 export function* planHomeFloorSteps(
 	inside: Interior,
@@ -279,9 +279,9 @@ export function* planHomeFloorSteps(
 		if (!forceUse && !house && use === 'living' && short < 3.2) use = 'bedroom';
 		uses.set(room.id, use);
 		const fit = new Fitter(site, floor, room, rnd, taken, out);
-		if (use === 'kitchen') fit.kitchen();
-		else if (use === 'living') fit.living();
-		else fit.bedroom();
+		if (use === 'kitchen') yield* fit.kitchen();
+		else if (use === 'living') yield* fit.living();
+		else yield* fit.bedroom();
 		yield;
 	}
 	return { placements: out, uses, rooms };
@@ -311,6 +311,9 @@ interface Spot {
 	readonly f: Footprint;
 	readonly yaw: number;
 }
+
+/** Work that stops after every few tries, to be gone on with by `next()`. */
+type Slices<T = void> = Generator<void, T, void>;
 
 /** Lays out one room's pieces. */
 class Fitter {
@@ -542,7 +545,7 @@ class Fitter {
 	}
 
 	/** A piece against the first solid side it fits, tried along each from a corner. */
-	somewhereOnWalls(item: ItemRef, sides: readonly Side[], dy?: number): Spot | null {
+	*somewhereOnWalls(item: ItemRef, sides: readonly Side[], dy?: number): Slices<Spot | null> {
 		const [w] = itemSize(item);
 		for (const s of sides) {
 			const { length } = this.side(s);
@@ -552,22 +555,23 @@ class Fitter {
 			for (const a of ats) {
 				const spot = this.againstWall(item, s, a, dy !== undefined ? { hung: dy } : {});
 				if (spot) return spot;
+				yield;
 			}
 		}
 		return null;
 	}
 
 	/** A plant in a corner, now and then. */
-	plant(chance: number) {
+	*plant(chance: number): Slices {
 		if (this.rnd() > chance) return;
 		const item = roomItem('plant');
-		const spot = this.somewhereOnWalls(item, this.solidSides());
+		const spot = yield* this.somewhereOnWalls(item, this.solidSides());
 		if (spot) this.put(item, spot);
 	}
 
 	// ------------------------------------------------------------ kitchen
 
-	kitchen(): void {
+	*kitchen(): Slices {
 		const seq: RoomPiece[] = [
 			'fridge',
 			'counter',
@@ -579,7 +583,7 @@ class Fitter {
 		];
 		let run: { s: Side; pieces: { item: ItemRef; spot: Spot }[] } | null = null;
 		for (const s of this.solidSides(['lo', 'hi', 'far', 'near'])) {
-			const pieces = this.runAlong(s, seq);
+			const pieces = yield* this.runAlong(s, seq);
 			if (pieces.length >= 3 && pieces.some((p) => p.item === roomItem('sink'))) {
 				run = { s, pieces };
 				break;
@@ -604,12 +608,12 @@ class Fitter {
 				this.put(cab, { f, yaw: p.spot.yaw }, ROOMS.cabinet, false);
 			}
 		}
-		this.dining();
-		this.plant(0.4);
+		yield* this.dining();
+		yield* this.plant(0.4);
 	}
 
 	/** A run of pieces touching end to end along side `s`, from its far end; empty if none fits. */
-	runAlong(s: Side, seq: readonly RoomPiece[]): { item: ItemRef; spot: Spot }[] {
+	*runAlong(s: Side, seq: readonly RoomPiece[]): Slices<{ item: ItemRef; spot: Spot }[]> {
 		const { length } = this.side(s);
 		// From the end by the outer wall: the far end of an end wall.
 		const fromFar = s === 'lo' || s === 'hi' ? this.room.spineAt === 'b0' : this.rnd() < 0.5;
@@ -631,6 +635,7 @@ class Fitter {
 					break;
 				}
 				if (out.length) break;
+				yield;
 			}
 			if (!spot) {
 				// A fridge that does not fit (a window, a door) is left out; anything else ends the run.
@@ -645,7 +650,7 @@ class Fitter {
 	}
 
 	/** A table and its chairs in the floor the kitchen leaves, square to the room. */
-	dining(): void {
+	*dining(): Slices {
 		const table = roomItem('dining-table');
 		const chair = roomItem('dining-chair');
 		const [tw, , td] = itemSize(table);
@@ -671,7 +676,8 @@ class Fitter {
 		tries.sort((p, q) => Math.hypot(p[0] - ma, p[1] - mb) - Math.hypot(q[0] - ma, q[1] - mb));
 		for (const seats of [4, 2] as const)
 			for (const yaw of yaws)
-				for (const [a, b] of tries) {
+				for (const [n, [a, b]] of tries.entries()) {
+					if (n % 16 === 15) yield;
 					const c = at(a, b);
 					const u: XZ = [Math.cos(yaw), -Math.sin(yaw)];
 					// The set's footprint: the table, its chairs either long side and room to pull them out.
@@ -708,7 +714,7 @@ class Fitter {
 
 	// ------------------------------------------------------------ living room
 
-	living(): void {
+	*living(): Slices {
 		const tv = roomItem('tv-unit');
 		const sofa = roomItem('sofa');
 		const [, , tvd] = itemSize(tv);
@@ -722,6 +728,7 @@ class Fitter {
 			const mid = mine.length / 2;
 			let found: Spot | null = null;
 			for (const d of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+				yield;
 				found = this.againstWall(tv, s, mid + d);
 				if (found) break;
 			}
@@ -819,27 +826,27 @@ class Fitter {
 			// A bookcase and a print on the other walls.
 			const sides2 = this.solidSides().filter((x) => x !== s);
 			const shelf = roomItem('bookshelf');
-			const shelfSpot = this.somewhereOnWalls(shelf, sides2);
+			const shelfSpot = yield* this.somewhereOnWalls(shelf, sides2);
 			if (shelfSpot) this.put(shelf, shelfSpot);
 			const art = roomItem('wall-art');
-			const artSpot = this.somewhereOnWalls(
+			const artSpot = yield* this.somewhereOnWalls(
 				art,
 				sides2.filter((x) => x !== 'far'),
 				ROOMS.art
 			);
 			if (artSpot) this.put(art, artSpot, ROOMS.art, false);
-			this.plant(0.6);
+			yield* this.plant(0.6);
 			return;
 		}
 		// No wall to watch from: a sofa and a table against whatever wall takes them.
-		const spot = this.somewhereOnWalls(sofa, this.solidSides());
+		const spot = yield* this.somewhereOnWalls(sofa, this.solidSides());
 		if (spot) this.put(sofa, spot);
-		this.plant(0.5);
+		yield* this.plant(0.5);
 	}
 
 	// ------------------------------------------------------------ bedroom
 
-	bedroom(): void {
+	*bedroom(): Slices {
 		const bed = roomItem('bed');
 		const stand = roomItem('nightstand');
 		const [bw] = itemSize(bed);
@@ -850,6 +857,7 @@ class Fitter {
 			const ats: number[] = [length / 2];
 			for (let d = 0.25; d < length / 2; d += 0.25) ats.push(length / 2 + d, length / 2 - d);
 			for (const at of ats) {
+				yield;
 				const spot = this.againstWall(bed, s, at, { margin: 0.4 });
 				if (!spot) continue;
 				// Room to walk round its foot, wherever a round tower's wall curves in (#2376).
@@ -873,12 +881,12 @@ class Fitter {
 		}
 		const rest = this.solidSides().filter((s) => s !== bedSide);
 		const wardrobe = roomItem('wardrobe');
-		const w = this.somewhereOnWalls(wardrobe, rest);
+		const w = yield* this.somewhereOnWalls(wardrobe, rest);
 		if (w) this.put(wardrobe, w);
 		const dresser = roomItem('dresser');
-		const d = this.somewhereOnWalls(dresser, rest);
+		const d = yield* this.somewhereOnWalls(dresser, rest);
 		if (d) this.put(dresser, d);
-		this.plant(0.3);
+		yield* this.plant(0.3);
 	}
 }
 

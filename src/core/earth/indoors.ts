@@ -6,20 +6,24 @@
  *
  * It is read off the solids the pilot meets inside (city/interior and the
  * furniture, onfoot/furniture), so a room it is shown is one the pilot can be in.
- * A house is worked out the first time somebody goes in, and kept.
+ * A house is worked out once, and kept: a little a tick while a Soldier first thinks
+ * about it (#3569, `study`), for all of it at once is a freeze. How long that takes is a
+ * fixed number of ticks, counted by who does the thinking, and a house's ways are those
+ * of the town as it was built: so nothing hangs on what was worked out before, or when.
  *
  * Engine-free, nothing random, no clock: the same house gives the same ways.
  */
 import type { Floor, Interior, StreetDoor } from '../city/interior';
-import type { CityLayout } from '../city/layout';
+import type { CityLayout, Rect } from '../city/layout';
 import { centroid, insideConvex, type XZ } from '../city/stairFrame';
 import { raycast, type Box } from '../collision/proxy';
 import { overFloor, ray } from '../world/occlusion';
 import type { RoamWorld } from '../guide/roam';
 import type { Vec3 } from '../math';
-import { isGone, type World, type WorldBox } from '../world/world';
+import type { World, WorldBox } from '../world/world';
 import { isPanel } from '../city/breakables';
-import { STANDS, type OpenGround, type Spot } from './openGround';
+import { floorArea } from '../city/office';
+import { openGround, STANDS, type OpenGround, type Spot } from './openGround';
 
 export const INDOORS = {
 	/** A cell of a floor (m). */
@@ -40,10 +44,20 @@ export const INDOORS = {
 	few: 4,
 	/** A doorway narrower or lower than this it cannot go through square (m), from this far either side. */
 	door: { wide: 1.5, high: 2.4, near: 0.7 },
+	/** Out of doors it goes round what is taller than `climb` (m), its middle this far off (m). */
+	outside: { body: 0.95, climb: 0.55 },
 	/** Out of a street door it keeps straight on for no further than this (m). */
 	porch: 7,
 	/** Last seen this near a street door (m), somebody has gone in by it. */
-	by: 2.5
+	by: 2.5,
+	/**
+	 * A house nobody has thought about yet takes this many ticks to know, however large it
+	 * is and whether or not it is already worked out: less than an arm is held up for
+	 * (./soldier). This many slices of the work are done in each, for every m² of its
+	 * floors, or that share of them for a house it has been over the other way already, its
+	 * rooms furnished: enough that nothing is left at the end (soldierMaps.sweep.test.ts).
+	 */
+	study: { ticks: 60, slices: 0.17, again: 0.8 }
 } as const;
 
 /** A street door of a house: the spot out in the open it is come at from, and the one just inside it. */
@@ -79,9 +93,24 @@ export interface Indoors {
 	at(p: Vec3): number | undefined;
 	/** The house somebody last seen at `p` is in, or has just gone in at the door of. */
 	near(p: Vec3): number | undefined;
-	/** House `id`, its furniture thrown about or not, come at over `ground`. */
-	house(id: number, wrecked: boolean, ground: OpenGround): HouseWays;
+	/** House `id`, its furniture thrown about or not: at once, whatever of it is left to work out. */
+	house(id: number, wrecked: boolean): HouseWays;
+	/** A tick's work on that, for somebody `ticks` into it: none where as much is done already, nor in the first, which has a noise to make out. */
+	study(id: number, wrecked: boolean, ticks: number): void;
 }
+
+/** Work in slices, each a `next()`. */
+type Slices<T> = Generator<void, T, void>;
+/** All of `work` at once. */
+function whole<T>(work: Slices<T>): T {
+	for (;;) {
+		const { done, value } = work.next();
+		if (done) return value as T;
+	}
+}
+/** About how many cells a slice looks at; and, on the way to every cell, goes on from. */
+const SLICE = 192;
+const STEPS = 32;
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const middle = ({ a, b }: StreetDoor): Spot => ({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2 });
@@ -112,7 +141,7 @@ interface Storey {
 	readonly wall: Uint8Array;
 }
 
-function storeyOf(floor: Floor, solids: readonly Box[]): Storey {
+function* storeyOf(floor: Floor, solids: readonly Box[]): Slices<Storey> {
 	const { cell, body, square, step, head } = INDOORS;
 	const xs = floor.outline.map((p) => p[0]);
 	const zs = floor.outline.map((p) => p[1]);
@@ -122,22 +151,30 @@ function storeyOf(floor: Floor, solids: readonly Box[]): Storey {
 	const held = new Uint8Array(nx * nz);
 	const off = new Float32Array(nx * nz).fill(Infinity);
 	const wall = new Uint8Array(nx * nz);
-	const each = (b: Box, by: number, tell: (n: number, d: number) => void) => {
+	let looked = 0;
+	const each = function* (b: Box, by: number, tell: (n: number, d: number) => void): Slices<void> {
 		const r = Math.hypot(b.half.x, b.half.z) + by;
 		const from = (c: number, o: number) => Math.max(0, Math.floor((c - r - o) / cell));
 		const to = (c: number, o: number, n: number) => Math.min(n - 1, Math.ceil((c + r - o) / cell));
-		for (let j = from(b.center.z, z0); j <= to(b.center.z, z0, nz); j++)
+		for (let j = from(b.center.z, z0); j <= to(b.center.z, z0, nz); j++) {
+			if (looked >= SLICE) {
+				looked = 0;
+				yield;
+			}
 			for (let i = from(b.center.x, x0); i <= to(b.center.x, x0, nx); i++) {
+				looked++;
 				const d = offBox(b, x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell);
 				if (d <= by) tell(i + j * nx, d);
 			}
+		}
 	};
 	for (const b of solids) {
 		const [low, top] = [b.center.y - b.half.y, b.center.y + b.half.y];
-		if (Math.abs(top - floor.y) < 0.08) each(b, 0, (n) => (held[n] = 1));
+		if (Math.abs(top - floor.y) < 0.08) yield* each(b, 0, (n) => (held[n] = 1));
 		if (top > floor.y + step && low < floor.y + head)
-			each(b, square, (n, d) => (off[n] = Math.min(off[n]!, d)));
-		if (top > floor.y + 1.5 && low < floor.y + 1.3) each(b, cell * 0.6, (n) => (wall[n] = 1));
+			yield* each(b, square, (n, d) => (off[n] = Math.min(off[n]!, d)));
+		if (top > floor.y + 1.5 && low < floor.y + 1.3)
+			yield* each(b, cell * 0.6, (n) => (wall[n] = 1));
 	}
 	const open = off.map((d, n) => (!held[n] || d < body ? 0 : d < square ? 1 : 2));
 	return { floor, x0, z0, nx, nz, open: Uint8Array.from(open), wall };
@@ -217,18 +254,21 @@ interface Climb {
 	readonly high: Vec3;
 }
 
-function waysOf(
+function* waysOf(
 	house: number,
 	inside: Interior,
 	things: readonly (readonly Box[])[],
 	outside: readonly Box[],
 	ground: OpenGround
-): HouseWays {
+): Slices<HouseWays> {
 	const { cell, narrow, porch, body } = INDOORS;
 	const stairs = [...inside.stair.boxes, ...inside.wells.flatMap((w) => w.boxes)];
-	const storeys = inside.floors.map((f, k) =>
-		storeyOf(f, [...inside.floors.flatMap((g) => g.boxes), ...stairs, ...things[k]!])
-	);
+	const storeys: Storey[] = [];
+	for (const [k, f] of inside.floors.entries()) {
+		const solid = [...inside.floors.flatMap((g) => g.boxes), ...stairs, ...things[k]!];
+		storeys.push(yield* storeyOf(f, solid));
+		yield;
+	}
 	const solids = [...inside.floors.flatMap((f) => f.boxes), ...stairs, ...things.flat()];
 	// One number a cell, over every storey.
 	const first: number[] = [];
@@ -281,7 +321,10 @@ function waysOf(
 	});
 
 	/** Every cell's least cost from `from`, and the one before it; as far as `to` if there is one. */
-	const spread = (from: number, to = -1) => {
+	const spread = function* (
+		from: number,
+		to = -1
+	): Slices<{ readonly cost: Float64Array; readonly back: Int32Array }> {
 		const cost = new Float64Array(cells).fill(Infinity);
 		const back = new Int32Array(cells).fill(-1);
 		const queue = new Queue();
@@ -293,7 +336,8 @@ function waysOf(
 			back[n] = by;
 			queue.push(n, c);
 		};
-		while (queue.size) {
+		for (let popped = 1; queue.size; popped++) {
+			if (popped % STEPS === 0) yield;
 			const [n, c] = queue.pop();
 			if (c > cost[n]!) continue;
 			if (n === to) break;
@@ -350,7 +394,7 @@ function waysOf(
 		const level = levelOf(b);
 		const to = nearest(level, b, 3, isReached);
 		if (to < 0) return null;
-		const { cost, back } = spread(from, to);
+		const { cost, back } = whole(spread(from, to));
 		if (cost[to] === Infinity) return null;
 		const path: number[] = [];
 		for (let n = to; n >= 0; n = back[n]!) path.unshift(n);
@@ -394,7 +438,7 @@ function waysOf(
 	};
 
 	// Out of each door, straight on until it is on open ground, with nothing in the way.
-	const all = inside.doors.flatMap((d): (HouseDoor & { readonly cell: number })[] => {
+	const doorOf = (d: Interior['doors'][number]): (HouseDoor & { readonly cell: number })[] => {
 		if (!d.street) return [];
 		const at = { ...middle(d), y: d.y0 };
 		const [ox, oz] = d.out;
@@ -409,20 +453,26 @@ function waysOf(
 			if (outside.some((b) => offBox(b, p.x, p.z) < body)) return [];
 		}
 		return [{ at, out: { x: ox, z: oz }, gate: on(far), inside: spotAt(storeys[0]!, n), cell: n }];
-	});
+	};
+	const all: ReturnType<typeof doorOf> = [];
+	for (const d of inside.doors) {
+		if (!d.street) continue;
+		all.push(...doorOf(d));
+		yield;
+	}
 
 	// All that can be walked to, and the fewest spots it is all seen from: the best of them first.
 	// (A cupboard may shut one door off from the rest of the house: then it is not come in by.)
 	const none = new Float64Array(cells).fill(Infinity);
 	const many = (cost: Float64Array) => cost.reduce((n, c) => (c < Infinity ? n + 1 : n), 0);
-	let reached = none;
+	let reached: Float64Array = none;
 	for (const { cell: from } of all)
 		if (reached[from] === Infinity) {
-			const { cost } = spread(from);
+			const { cost } = yield* spread(from);
 			if (many(cost) > many(reached)) reached = cost;
 		}
 	const doors = all.flatMap(({ cell: at, ...d }): HouseDoor[] => (isReached(at) ? [d] : []));
-	const lookoutsOf = (s: Storey, k: number): Lookout[] => {
+	const lookoutsOf = function* (s: Storey, k: number): Slices<Lookout[]> {
 		const every = (gap: number) => {
 			const by = Math.max(1, Math.round(gap / cell));
 			const out: { readonly n: number; readonly at: Vec3 }[] = [];
@@ -435,11 +485,21 @@ function waysOf(
 		};
 		const spots = every(INDOORS.spots);
 		const targets = every(INDOORS.fine);
-		const sees = spots.map(({ at }) =>
-			targets.flatMap((q, m) =>
-				apart(at, q.at) < INDOORS.look && along(s, at, q.at, (c) => !s.wall[c], cell) ? [m] : []
-			)
-		);
+		const sees: number[][] = [];
+		let looked = 0;
+		for (const { at } of spots) {
+			const seen: number[] = [];
+			for (const [m, q] of targets.entries()) {
+				const far = apart(at, q.at);
+				if (far >= INDOORS.look) continue;
+				if (along(s, at, q.at, (c) => !s.wall[c], cell)) seen.push(m);
+				looked += far / cell;
+				if (looked < SLICE) continue;
+				looked = 0;
+				yield;
+			}
+			sees.push(seen);
+		}
 		const left = new Set(targets.keys());
 		const out: Lookout[] = [];
 		for (;;) {
@@ -456,9 +516,11 @@ function waysOf(
 			const z = fresh.reduce((sum, m) => sum + targets[m]!.at.z - at.z, 0);
 			out.push({ ...at, yaw: Math.atan2(x, z) });
 			for (const m of fresh) left.delete(m);
+			yield;
 		}
 	};
-	let lookouts: readonly Lookout[] | undefined;
+	const lookouts: Lookout[] = [];
+	for (const [k, s] of storeys.entries()) lookouts.push(...(yield* lookoutsOf(s, k)));
 
 	const { door } = INDOORS;
 	const doorways = storeys.flatMap(({ floor }, k) =>
@@ -498,24 +560,88 @@ function waysOf(
 		house,
 		inside,
 		doors,
-		// Not till it is in there: a part of the work for another step.
-		get lookouts() {
-			return (lookouts ??= storeys.flatMap(lookoutsOf));
-		},
+		lookouts,
 		way,
 		tight,
 		solids
 	};
 }
 
-/** The insides of `layout`'s houses, as `inside` has them and `things` stand on each floor of one, wrecked or not. */
+/**
+ * The insides of `layout`'s houses, as `inside` has them and `things` stand on each floor
+ * of one, wrecked or not; `plan` gets a floor's things ready, a slice at a time.
+ */
 export function houseIndoors(
 	layout: CityLayout,
 	world: World,
 	inside: (id: number) => Interior,
-	things: (inside: Interior, k: number, wrecked: boolean) => readonly Box[]
+	things: (inside: Interior, k: number, wrecked: boolean) => readonly Box[],
+	plan: (inside: Interior, k: number) => Slices<void>
 ): Indoors {
-	const made = new Map<string, HouseWays>();
+	/** All that goes into house `id`'s ways: the town as it was built, whatever has come down or gone since. */
+	const work = function* (id: number, wrecked: boolean): Slices<HouseWays> {
+		const house = inside(id);
+		const furniture: (readonly Box[])[] = [];
+		for (const k of house.floors.keys()) {
+			yield* plan(house, k);
+			yield;
+			furniture.push(things(house, k, wrecked));
+			yield;
+		}
+		const { lot } = layout.buildings[id]!;
+		const by = INDOORS.porch + 1;
+		/** ...and this much further off is still gone round. */
+		const clear = 2 * INDOORS.outside.body;
+		const near = ({ x0, x1, z0, z1 }: Rect, reach: number) => {
+			const [x, z] = [lot.x0 - x1, lot.z0 - z1];
+			const [dx, dz] = [x > 0 ? x : x0 - lot.x1, z > 0 ? z : z0 - lot.z1];
+			if (dx >= reach || dz >= reach) return false;
+			return Math.hypot(dx > 0 ? dx : 0, dz > 0 ? dz : 0) < reach;
+		};
+		const nigh = new Set(layout.buildings.flatMap((b, k) => (near(b.lot, by + clear) ? [k] : [])));
+		// What stands about its doors, its porch among it: but in the world the house itself is one solid lump.
+		const [mx, mz] = centroid(house.floors[0]!.outline);
+		const holdsMiddle = (e: WorldBox) => e.building === id && offBox(e.box, mx, mz) === 0;
+		const about = world.boxes.filter((e) => {
+			if (!(e.layers & STANDS)) return false;
+			// A building whole, for what is gone round is the whole of it.
+			if (e.building !== undefined) return nigh.has(e.building);
+			const { center: c, half } = e.box;
+			const r = Math.hypot(half.x, half.z);
+			return near({ x0: c.x, x1: c.x, z0: c.z, z1: c.z }, r + by + clear);
+		});
+		yield;
+		const outside = about.flatMap((e) => {
+			const { center: c, half } = e.box;
+			if (holdsMiddle(e) || (e.placement && isPanel(e.placement.item))) return [];
+			if (c.y + half.y < house.floors[0]!.y + INDOORS.step || c.y - half.y > 2.2) return [];
+			const r = Math.hypot(half.x, half.z);
+			return near({ x0: c.x, x1: c.x, z0: c.z, z1: c.z }, r + by) ? [e.box] : [];
+		});
+		const ground = openGround(layout, about, [], INDOORS.outside);
+		yield;
+		return yield* waysOf(id, house, furniture, outside, ground);
+	};
+	interface Made {
+		readonly work: Slices<HouseWays>;
+		/** Slices of it a tick, and done. */
+		readonly pace: number;
+		slices: number;
+		ways?: HouseWays;
+	}
+	const made = new Map<string, Made>();
+	const madeOf = (id: number, wrecked: boolean): Made => {
+		const key = `${id}${wrecked}`;
+		let it = made.get(key);
+		if (!it) {
+			const floors = inside(id).floors.map((f) => floorArea(f.outline));
+			const { slices, again } = INDOORS.study;
+			const share = made.has(`${id}${!wrecked}`) ? again : 1;
+			const pace = Math.ceil(share * slices * floors.reduce((a, b) => a + b, 0));
+			made.set(key, (it = { work: work(id, wrecked), pace, slices: 0 }));
+		}
+		return it;
+	};
 	const at = (p: Vec3, margin = 0) =>
 		layout.buildings.findIndex(({ lot }, id) => {
 			if (p.x < lot.x0 - margin || p.x > lot.x1 + margin) return false;
@@ -532,37 +658,17 @@ export function houseIndoors(
 	return {
 		at: (p) => found(at(p)),
 		near: (p) => found(at(p)) ?? found(at(p, INDOORS.by)),
-		house(id, wrecked, ground) {
-			const key = `${id}${wrecked}`;
-			let ways = made.get(key);
-			if (ways) return ways;
-			const house = inside(id);
-			const { lot } = layout.buildings[id]!;
-			const by = INDOORS.porch + 1;
-			// What stands about its doors, its porch among it: but in the world the house itself is one solid lump.
-			const [mx, mz] = centroid(house.floors[0]!.outline);
-			const holdsMiddle = (e: WorldBox) => e.building === id && offBox(e.box, mx, mz) === 0;
-			const outside = world.boxes.flatMap((e) => {
-				const { center: c, half } = e.box;
-				if (!(e.layers & STANDS) || isGone(world, e) || holdsMiddle(e)) return [];
-				if (e.placement && isPanel(e.placement.item)) return [];
-				if (c.y + half.y < house.floors[0]!.y + INDOORS.step || c.y - half.y > 2.2) return [];
-				const r = Math.hypot(half.x, half.z);
-				const off = Math.hypot(
-					Math.max(lot.x0 - c.x, 0, c.x - lot.x1),
-					Math.max(lot.z0 - c.z, 0, c.z - lot.z1)
-				);
-				return off < r + by ? [e.box] : [];
-			});
-			ways = waysOf(
-				id,
-				house,
-				house.floors.map((_, k) => things(house, k, wrecked)),
-				outside,
-				ground
-			);
-			made.set(key, ways);
-			return ways;
+		house(id, wrecked) {
+			const it = madeOf(id, wrecked);
+			return (it.ways ??= whole(it.work));
+		},
+		study(id, wrecked, ticks) {
+			const it = madeOf(id, wrecked);
+			for (let n = 0; n < it.pace && !it.ways && it.slices < (ticks - 1) * it.pace; n++) {
+				const { done, value } = it.work.next();
+				it.slices++;
+				if (done) it.ways = value;
+			}
 		}
 	};
 }
