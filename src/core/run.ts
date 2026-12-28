@@ -1986,6 +1986,15 @@ export interface RunStep {
 		readonly lifts?: readonly Vec3[];
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
+		/** A Soldier's feet (#3424, earth/soldier): slow and even, heard and never felt. */
+		readonly walks?: readonly Vec3[];
+		/** Where one has just put its arm up, and calls. */
+		readonly calls?: readonly Vec3[];
+		/** ...and what its laser met, if it fired. */
+		readonly beams?: readonly SoldierBeam[];
+		/** How many of `down` were Soldiers, and how many the score takes no notice of. */
+		readonly soldiers?: number;
+		readonly guests?: number;
 	};
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
@@ -2000,6 +2009,14 @@ export interface RunStep {
 	readonly rocks?: Vec3;
 	/** What the town's swing doors did this step (#3366, earth/swingDoors): shoved open, clapped shut, hit a stop. */
 	readonly swings?: readonly DoorSwing[];
+}
+
+/** A Soldier's laser as it fires (#3424): from its forearm to what it met, a window's glass (`pane`) or the player (`hit`) among it. */
+export interface SoldierBeam {
+	readonly from: Vec3;
+	readonly to: Vec3;
+	readonly pane?: string;
+	readonly hit?: true;
 }
 
 /** A pickup taken this step (#2425): its id, its kind and where it was. */

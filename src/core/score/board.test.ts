@@ -99,6 +99,15 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 		expect(postRefusal(run(3, 1), 'city')).toBe('kills');
 	});
 
+	it("counts the Soldiers of Earth's waves (#3424) as no Scouts: one in the fourth, and no more", () => {
+		const city = LINEUP.flat().length;
+		const run = (others: number, wave: number) =>
+			post({ kills: 12, scouts: 12 - others, worth: 12 * TIERS.grunt, wave });
+		expect(postRefusal(run(city + 1, 4), 'earth')).toBeNull();
+		expect(postRefusal(run(city + 1, 3), 'earth')).toBe('kills');
+		expect(postRefusal(run(city + 2, 4), 'earth')).toBe('kills');
+	});
+
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {
 		expect(postRefusal(post({ ms: 1000 }))).toBe('pace');
 		expect(postRefusal(post({ ms: 0 }))).toBe('pace');

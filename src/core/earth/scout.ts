@@ -56,6 +56,7 @@ import type { World } from '../world/world';
 import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { closeness, feltFrom, type Pulse } from './feel';
+import type { Told } from './invidOrders';
 import {
 	dropOn,
 	flightMs,
@@ -69,6 +70,7 @@ import {
 	type Taken
 } from './scoutFly';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
+import type { SoldierMind } from './soldier';
 
 export const SCOUT = {
 	/** Its body, metres (Canon.md, official): 2.5 high, 3.75 wide, 3.25 deep. */
@@ -250,6 +252,14 @@ export interface Scout {
 	readonly flyMs?: number;
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
+	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
+	readonly kind?: 'soldier';
+	/** A Soldier's own: its arm, its laser. */
+	readonly soldier?: SoldierMind;
+	/** What it has been told, and by whom (#3424, ./invidOrders). */
+	readonly told?: Told;
+	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
+	readonly guest?: true;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */

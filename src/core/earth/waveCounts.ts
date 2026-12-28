@@ -14,3 +14,5 @@ const MOST = 16;
 /** Wave `index`'s Invid, 0 the first. */
 export const invidCount = (index: number): number =>
 	FIRST[index] ?? Math.min(MOST, FIRST.at(-1)! + 2 * (Math.floor(index / 2) - 1));
+
+export const soldierCount = (_index: number): number => 0;
