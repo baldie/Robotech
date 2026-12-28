@@ -19,7 +19,7 @@ export default {
 		about: 'Between the back yards of the Earth town’s homes (#2912)',
 		query: EARTH,
 		frame: 30,
-		camera: '-62:1.7:-44,0,60,-3'
+		camera: '-62:3.4:-42,0,62,-10'
 	},
 	'earth-homes-lane': {
 		about: 'A back lane of the Earth town’s homes (#2912), a badly hurt one ahead',
@@ -51,7 +51,7 @@ export default {
 		about: 'A home of the Earth town coming down (#2912), as the city’s buildings do',
 		query: `${EARTH}&shotruin=12:falling`,
 		frameMs: 100,
-		frame: 52,
+		frame: 30,
 		camera: '30:7:6,0,125,-5'
 	}
 } satisfies Record<string, Scenario>;
