@@ -4,7 +4,7 @@ import { clearLine } from '../guide/alert';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { FEEL } from './feel';
-import { RANK } from './invidOrders';
+import { give, RANK } from './invidOrders';
 import { HUES, ROYAL, royalAt, type RoyalHue, type RoyalMind, type RoyalSenses } from './royal';
 import { attacks, strayed, watch } from './royal.checks';
 import { isRoyalStage, pickShotRoyal } from './royalPose';
@@ -158,29 +158,61 @@ describe('it breaks things to find you (#3432)', () => {
 		expect(steps.filter((s) => s.ms > 13_000 && (s.fires || s.launches))).toEqual([]);
 	});
 
-	it('does the same to one its crowd is round, and never to one at random', () => {
-		const round = [-3, 0, 3].map((z, k) => {
-			const s = scoutAt(world, { x: lot.x0 - 3, z: MID.z + z }, EAST, k + 20);
-			return { ...s, alert: { ...s.alert, state: 'heard' as const, at: MID } };
-		});
-		const shotsWith = (others: readonly Scout[]) =>
-			watch(
-				from,
-				world,
-				25,
-				() => null,
-				() => ({ others })
-			).steps.flatMap((s) => s.fires ?? s.launches ?? []);
-		const theirs = shotsWith(round);
-		expect(theirs.length).toBeGreaterThan(3);
-		for (const { at: p } of theirs) expect(inLot(p)).toBe(true);
-		// Two are no crowd, and nor are three who are after nobody.
-		expect(shotsWith(round.slice(0, 2))).toEqual([]);
-		const calm = round.map((s) => ({
+	/** Three Scouts by the house's west wall, each `as`. */
+	const round = (as: (s: Scout) => Scout) =>
+		[-3, 0, 3].map((z, k) => as(scoutAt(world, { x: lot.x0 - 3, z: MID.z + z }, EAST, k + 20)));
+	const shotsWith = (others: readonly Scout[]) =>
+		watch(
+			from,
+			world,
+			25,
+			() => null,
+			() => ({ others })
+		).steps.flatMap((s) => s.fires ?? s.launches ?? []);
+
+	it('does the same to one its crowd is round, once they have seen somebody or feel an engine there', () => {
+		const lost = (s: Scout): Scout => ({
 			...s,
-			alert: { ...s.alert, state: 'unaware' as const, at: null }
-		}));
-		expect(shotsWith(calm)).toEqual([]);
+			alert: { ...s.alert, state: 'spotted', at: MID, unseenMs: 400 }
+		});
+		const feel = (s: Scout): Scout => ({
+			...s,
+			alert: { ...s.alert, state: 'heard', at: MID },
+			mind: { ...s.mind, felt: { at: MID, ms: 900, quietMs: 0 } }
+		});
+		for (const as of [lost, feel]) {
+			const theirs = shotsWith(round(as));
+			expect(theirs.length).toBeGreaterThan(3);
+			for (const { at: p } of theirs) expect(inLot(p)).toBe(true);
+			// Two are no crowd.
+			expect(shotsWith(round(as).slice(0, 2))).toEqual([]);
+		}
+	});
+
+	it('never brings one down at random: not for Scouts on their rounds, nor for those somebody only sent there', () => {
+		expect(shotsWith(round((s) => s))).toEqual([]);
+		const by = { id: 7, rank: RANK.royalCommand, position: from.position };
+		const order = { by: 7, rank: by.rank, at: MID, leave: [] };
+		const sent = give(
+			round((s) => s),
+			by,
+			order
+		);
+		expect(sent.map((s) => s.alert.state)).toEqual(['heard', 'heard', 'heard']);
+		expect(shotsWith(sent)).toEqual([]);
+		// Nor once the order has worn off, and they are there still.
+		expect(shotsWith(sent.map(({ told, ...s }) => (void told, s)))).toEqual([]);
+	});
+
+	it('leaves the house once it hears them somewhere else', () => {
+		const { s } = watch(
+			from,
+			world,
+			8,
+			(ms) => (ms < 1200 ? out : null),
+			(ms) => (ms > 5000 ? { shots: [at(from.position.x - 45, MID.z)] } : {})
+		);
+		expect(s.royal!.razes).toBeUndefined();
 	});
 
 	it('is the green one’s way alone: the pink one leaves the house be, though roused', () => {
