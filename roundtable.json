@@ -1,5 +1,5 @@
 {
-  "latest": 688,
+  "latest": 698,
   "pending": [],
   "welcomed": true,
   "for_next_creative_pass": [
@@ -15,6 +15,7 @@
     "Earth update 2026-12-28 11:35Z (Roundtable 09ee17ad): Invid Soldier #3424 merged outdoors and indoors, behind Bigger Invid, off by default; its phone frame rate is Mach's open check, so propose nothing that adds more Soldiers or house searching until Mach posts on #3424.",
     "Earth update 2026-12-28 14:50Z: Shock Trooper #3425 merged behind Bigger Invid; Enforcer #3426 and the Royal Command Battloids #3432 (PR #3584) in progress; Invid swarm work is #3507 to #3514. Bigger Invid should not become default before #3569 (Mach, 02e05146).",
     "Creative pass of 2026-12-28 done: #3585 boot drop, #3586 flower shelter, #3587 brake slide; ledger PR #3588; report thread 182c06b0-dae8-4056-8b78-7db442eb6fe6, resolve it once all three have verdicts. If #3588 did not merge, carry its rows into the next ledger PR.",
-    "Update 2026-12-28 16:35Z: #3585 boot drop accepted (David: A, 15:26Z), queued to build after #3582; #3586 and #3587 still wait on David. Ledger PR #3588 merged. #3418 is closed; its leftover is #3571 (a car set off by a lesser Invid), do not duplicate. Three Invid voices (#3433) still wait for David."
+    "Update 2026-12-28 16:35Z: #3585 boot drop accepted (David: A, 15:26Z), queued to build after #3582; #3586 and #3587 still wait on David. Ledger PR #3588 merged. #3418 is closed; its leftover is #3571 (a car set off by a lesser Invid), do not duplicate. Three Invid voices (#3433) still wait for David.",
+    "Update 2026-12-28 20:35Z (Roundtable 02e05146, e2453c8a, 278b82cb): both Bigger Invid freezes are fixed on main (#3567, #3577; supersedes the #3569 caution above). Shock Trooper and Enforcer fit the frame budget with a Scout crowd on cloud CPU, the pink Royal Command Battloid only with five Scouts; no real phone measured. #3432 (PR #3615) had not landed yet. #3585 is being built; #3586 and #3587 still wait on David. #3433 is held behind #3480."
   ]
 }
