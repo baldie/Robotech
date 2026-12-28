@@ -1555,7 +1555,7 @@ export interface Others {
 	readonly bays?: readonly Vec3[];
 	/** Their damaged Veritechs, for one on foot with a kit in hand (#3033). Absent: none, or no kit. */
 	readonly hurt?: readonly HurtMachine[];
-	/** One of them is not MIA (#2429): this one's death neither ends the run nor freezes it. */
+	/** One of them is not MIA (#2429), or is due back at once (#3648): this one's death neither ends the run nor freezes it. */
 	readonly up?: true;
 	/**
 	 * No other player's step moves the world before this clock (#2939, `stillTill`):
@@ -1574,8 +1574,10 @@ export interface Others {
 /**
  * Whether the run is lost (#2424): everybody in it is MIA. A player alone who
  * is has lost it; with another still up, one player's death is theirs alone.
+ * Nor is it lost where whoever was up has gone (#3648): they are on their way back.
  */
-const runLost = (run: Run): boolean => !!run.death.mia && !run.others?.up;
+const runLost = (run: Run): boolean =>
+	!!run.death.mia && !run.death.mia.deserted && !run.others?.up;
 
 /** Whether the Destroid's cutscene (#1030) holds everybody now. */
 function strikeCutOn(run: Run, rules: RunRules): boolean {
