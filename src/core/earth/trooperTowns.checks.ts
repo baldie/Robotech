@@ -4,8 +4,9 @@ import type { Vec3 } from '../math';
 import { at, townOf } from './scout.checks';
 import { trooperAt } from './trooper';
 import { surfacings, watch } from './trooper.checks';
+import { SHAKES } from './trooperStep';
 
-/** One in town `seed` after a pilot who runs from place to place for `minutes`: how often it came up, and what was wrong. */
+/** One in town `seed` after somebody who goes from place to place for `minutes`, felt from as far as a Cyclone is so it is at them most of the time: how often it came up, and what was wrong. */
 export function hunted(seed: number, minutes: number) {
 	const { world } = townOf(seed);
 	const rnd = seeded(seed);
@@ -30,7 +31,7 @@ export function hunted(seed: number, minutes: number) {
 			const k = ((ms - set) / 1000) * 6;
 			const f = Math.min(1, k / Math.max(1, long));
 			const p = at(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f);
-			return k < long ? { shakes: [{ at: p, reach: 45 }] } : {};
+			return k < long ? { shakes: [{ at: p, reach: SHAKES.engine }] } : {};
 		}
 	);
 	return surfacings(world, steps);
