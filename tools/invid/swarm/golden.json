@@ -1,0 +1,115 @@
+{
+	"revision": "9a1ce911e23c05f7708da2aca69f71679eb29ea0",
+	"dirty": false,
+	"node": "v22.24.0",
+	"cases": [
+		{
+			"id": "stand/t5/r1/n1l0/90s",
+			"replay": "npx tsx tools/invid/swarm/runner.ts --scenario stand --town 5 --rng 1 --scouts 1",
+			"summary": {
+				"end": "horizon",
+				"ticks": 5400,
+				"ms": 90000,
+				"started": {
+					"scouts": 1,
+					"soldiers": 0
+				},
+				"left": {
+					"scouts": 1,
+					"soldiers": 0
+				},
+				"down": [],
+				"firstContactMs": 7633.333333333334,
+				"touched": 1,
+				"contacts": 77,
+				"landed": 76,
+				"beamed": 0,
+				"spotted": 1,
+				"metres": 49.861662997541195,
+				"digest": "8b251b872dac94f20a73e1403e67abb889e5d34cc17df7f9cf8796d1028eeed3",
+				"final": "59446f5cbd70dced116d6d14552e2e68789a72d653ba5a643fa073ea57ccd0eb"
+			}
+		},
+		{
+			"id": "stand/t5/r1/n5l0/90s",
+			"replay": "npx tsx tools/invid/swarm/runner.ts --scenario stand --town 5 --rng 1 --scouts 5",
+			"summary": {
+				"end": "horizon",
+				"ticks": 5400,
+				"ms": 90000,
+				"started": {
+					"scouts": 5,
+					"soldiers": 0
+				},
+				"left": {
+					"scouts": 5,
+					"soldiers": 0
+				},
+				"down": [],
+				"firstContactMs": 3750.0000000000005,
+				"touched": 5,
+				"contacts": 391,
+				"landed": 389,
+				"beamed": 0,
+				"spotted": 5,
+				"metres": 187.88388799675633,
+				"digest": "e49a15f297486f381b22608d5c1961145d5f9af69f9aed7ee2d18a8e9a5479b8",
+				"final": "49ad3b2903fc3d3f67c50a62878266c718884d647b11ce0180654a1ac934dcaf"
+			}
+		},
+		{
+			"id": "ride/t5/r1/n1l0/90s",
+			"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 1",
+			"summary": {
+				"end": "horizon",
+				"ticks": 5400,
+				"ms": 90000,
+				"started": {
+					"scouts": 1,
+					"soldiers": 0
+				},
+				"left": {
+					"scouts": 1,
+					"soldiers": 0
+				},
+				"down": [],
+				"firstContactMs": null,
+				"touched": 0,
+				"contacts": 0,
+				"landed": 0,
+				"beamed": 0,
+				"spotted": 0,
+				"metres": 508.41476628116317,
+				"digest": "0ef0a01a332114d455876c04279eee840479f3a2180563a33ad3ab03de2a5c18",
+				"final": "028e3959c5a824acecd6235983bbfa9b1d87b264171210ed642f4440cd0b3ddb"
+			}
+		},
+		{
+			"id": "ride/t5/r1/n5l0/90s",
+			"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 5",
+			"summary": {
+				"end": "horizon",
+				"ticks": 5400,
+				"ms": 90000,
+				"started": {
+					"scouts": 5,
+					"soldiers": 0
+				},
+				"left": {
+					"scouts": 5,
+					"soldiers": 0
+				},
+				"down": [],
+				"firstContactMs": null,
+				"touched": 0,
+				"contacts": 0,
+				"landed": 0,
+				"beamed": 0,
+				"spotted": 1,
+				"metres": 2525.4610149452774,
+				"digest": "5fc8d2b1a6b9c1934bfdc36f1202d3315a8b03ca4db147e37e6173c4d9cdc4ce",
+				"final": "cd78ec8c88ae77bcbff90673c067943de8f0ae95500ce914c976e10d37f7cb99"
+			}
+		}
+	]
+}

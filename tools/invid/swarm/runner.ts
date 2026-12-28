@@ -1,0 +1,422 @@
+/**
+ * A swarm of Invid in the real Earth town, without a screen (#3501): `stepRun` at
+ * 60 Hz under the rules a server builds, so its eyes, Protoculture, bodies, claws,
+ * Soldiers and deaths are the game's own and nothing of their minds is copied
+ * here. ./README.md has the commands; ./cases what a run is made of.
+ *
+ *   npx tsx tools/invid/swarm/runner.ts --scenario stand --town 5 --rng 1 --scouts 5
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
+import { dirname } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { citySim } from '../../../src/core/city/simCity';
+import { clearLine } from '../../../src/core/guide/alert';
+import { stepGuardian } from '../../../src/core/guardian/guardian';
+import { gunAim } from '../../../src/core/guardian/view';
+import { STEP_MS } from '../../../src/core/loop';
+import type { Vec3 } from '../../../src/core/math';
+import { buildCityRules } from '../../../src/core/net/cityRules';
+import { cityRulesData } from '../../../src/core/net/rules';
+import { startRun } from '../../../src/core/net/start';
+import * as onFoot from '../../../src/core/onfoot';
+import { placePilot } from '../../../src/core/onfoot/placePilot';
+import {
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../../../src/core/run';
+import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
+import { soldierAt } from '../../../src/core/earth/soldier';
+import {
+	caseOf,
+	faultsOf,
+	isStress,
+	misplaced,
+	SCENARIOS,
+	type Press,
+	type Role,
+	type ScenarioName,
+	type SwarmCase,
+	type Wanted
+} from './cases';
+
+const CODE = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
+
+/**
+ * The rules `c`'s town plays by. Built afresh for every run: a town keeps what
+ * has been broken in it and the ground worked out from that, so one shared
+ * between runs could let the last run into the next.
+ */
+export function rulesFor(
+	c: Pick<SwarmCase, 'town' | 'words' | 'rng' | 'death' | 'soldiers'>
+): RunRules {
+	const { town: seed } = c;
+	const led = c.soldiers ? '&bigger=waves' : '';
+	const search = `?biome=earth&cityseed=${seed}${c.death ? '' : '&death=off'}${led}${c.words}`;
+	// Without a start of its own the supplies' stream is a fresh one every time.
+	const data = cityRulesData(search, {
+		...{ seed, lowPower: false, arrival: false },
+		supplySeed: c.rng
+	});
+	const sim = citySim(data.search, seed, { lowPower: false, graze: data.graze });
+	return buildCityRules(data, CODE, { sim });
+}
+
+/** The run `c` starts as. Throws if its Invid are not all there, each where it was put. */
+export function beginRun(c: SwarmCase, rules: RunRules): Run {
+	const world = rules.scouts?.world;
+	if (!world) throw new Error(`${c.id}: this town has no Scouts (${c.words})`);
+	const wrong = [...faultsOf(c), ...misplaced(c, world)];
+	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
+	const scouts = c.invid.map((p, k) =>
+		(p.role === 'soldier' ? soldierAt : scoutAt)(world, p, p.heading, k + 1)
+	);
+	scouts.forEach(({ id, position: { x, z } }, k) => {
+		if (Math.hypot(x - c.invid[k]!.x, z - c.invid[k]!.z) > 1e-6)
+			throw new Error(`${c.id}: ${id} was moved to (${x}, ${z})`);
+	});
+	const { x, z, yaw, ride } = c.player;
+	const made = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+	const placed = placePilot(made, rules, { x, y: 0, z }, yaw);
+	return { ...(ride === undefined ? placed : riding(placed, rules, c)), scouts };
+}
+
+/** `run` with the player on the Cyclone, as earth/bunchPose seats them. */
+function riding(run: Run, rules: RunRules, { id, player }: SwarmCase): Run {
+	const kit = rules.drive;
+	const car = kit?.cars.find((o) => o.id === kit.standing?.[0]?.id);
+	if (!kit || !car || !run.foot || !rules.foot) throw new Error(`${id}: no Cyclone to ride`);
+	const { x, z, yaw, ride = 0 } = player;
+	const drive = {
+		...kit.code.boardCar({ car, runs: true }, run.cars, kit.tuning),
+		...{ x, y: 0, z, heading: yaw, vx: Math.sin(yaw) * ride, vz: Math.cos(yaw) * ride }
+	};
+	const foot = kit.code.seatedPilot(
+		{ ...run.foot, yaw, facing: yaw },
+		drive,
+		kit.code.STILL,
+		rules.foot.tuning
+	);
+	const tank = run.tank && { ...run.tank, level: run.tank.max };
+	return { ...run, foot, footBefore: foot, drive, ...(tank ? { tank } : {}) };
+}
+
+/** What `script` has the player's hands do on tick `t`: all it is given is the tick. */
+export function handsAt(script: SwarmCase['script'], t: number): RunInput {
+	const on = script.filter((b) => t >= b.from && t < b.from + b.ticks);
+	const pressed = (p: Press) => () => on.some((b) => b.from === t && !!b.press?.includes(p));
+	const foot = Object.assign({ ...onFoot.STAND_STILL }, ...on.map((b) => b.foot ?? {}));
+	return {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
+		foot: () => foot,
+		fire: () => on.some((b) => b.fire),
+		shoot: pressed('shoot'),
+		missile: pressed('missile'),
+		transform: pressed('transform'),
+		exit: pressed('exit'),
+		drop: pressed('drop')
+	};
+}
+
+/** One Invid after one tick. `id` is its own from start to end, alive or dead. */
+export interface Fact {
+	readonly id: number;
+	readonly role: Role;
+	readonly up: boolean;
+	readonly health: number;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly heading: number;
+	/** The speed it means to go at, m/s, and how far this tick really took it on plan, m: a body in the way tells them apart. */
+	readonly speed: number;
+	readonly moved: number;
+	readonly alert: Scout['alert']['state'];
+	/** Its own eyes have the player now; and where it believes them to be. */
+	readonly sees: boolean;
+	readonly believes: Vec3 | null;
+	/** Metres to the player's body on plan. Ours to know, never its. */
+	readonly off: number;
+	/** What is left of the way it has worked out, m, and where that ends; null while it is going nowhere. */
+	readonly left: number;
+	readonly goal: { readonly x: number; readonly z: number } | null;
+	/** The side of a house it searches (`ScoutPlaces.hiding`); else the place it is making for on its rounds. */
+	readonly place: number | null;
+	readonly round: number;
+	readonly tends: boolean;
+	readonly claw: 'raise' | 'swipe' | 'rest' | null;
+	/** Its claw went up this tick, at the player it sees, in reach with nothing between. */
+	readonly contact: boolean;
+	readonly flight: string | null;
+	/** What it has been told to do by a Soldier. */
+	readonly told: string | null;
+}
+
+/** One tick, as an observer has it. */
+export interface Tick {
+	/** From 1: the state after that many steps. */
+	readonly tick: number;
+	readonly ms: number;
+	readonly player: Vec3 & { readonly riding: boolean; readonly killed: boolean };
+	readonly invid: readonly Fact[];
+	/** Claws that came down on the player, and lasers that hit them. */
+	readonly landed: number;
+	readonly beamed: number;
+}
+/** Told every tick; whatever it returns is ignored. `was` and `step` are the game's own records: read them only. */
+export type Sink = (
+	tick: Tick,
+	game: { readonly was: Run; readonly step: RunStep; readonly rules: RunRules }
+) => void;
+
+export interface Summary {
+	/** `cleared`: every Invid is down. `killed`: the player is, with `death` on. */
+	readonly end: 'horizon' | 'cleared' | 'killed';
+	readonly ticks: number;
+	readonly ms: number;
+	/** Counted off the run itself. */
+	readonly started: { readonly scouts: number; readonly soldiers: number };
+	readonly left: { readonly scouts: number; readonly soldiers: number };
+	readonly down: readonly { readonly id: number; readonly ms: number }[];
+	/** When the first Scout made contact, how many of them ever did, and how often. */
+	readonly firstContactMs: number | null;
+	readonly touched: number;
+	readonly contacts: number;
+	readonly landed: number;
+	readonly beamed: number;
+	/** How many ever had the player in sight, and what all of them walked and flew, m. */
+	readonly spotted: number;
+	readonly metres: number;
+	/** SHA-256 of every tick's poses and states, and of the whole run as it ended. */
+	readonly digest: string;
+	readonly final: string;
+}
+
+const bodyOf = (run: Run): Vec3 => run.drive ?? run.foot!.position;
+const flat = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Whether `s`, whose claw has just gone up, has it up at the player, and not at a wall they are behind (#3418). */
+function atPlayer(s: Scout, player: Vec3, rules: RunRules): boolean {
+	// A tick of being kept apart from the others can have moved it since it judged.
+	const slack = (SCOUT.apart.give * STEP_MS) / 1000;
+	if (flat(s.position, player) > SCOUT.claw.reach + slack) return false;
+	const over = (p: Vec3, by: number) => ({ x: p.x, y: p.y + by, z: p.z });
+	const { sight } = rules.scouts!.world;
+	return [1.2, SCOUT.size.y].some((up) =>
+		clearLine(sight, over(s.position, up), over(player, 1.2))
+	);
+}
+
+function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
+	const { x, y, z } = s.position;
+	const { way } = s.mind;
+	const to = way.at(-1);
+	const sees = s.alert.state === 'spotted' && s.alert.sees;
+	const raised = s.claw?.phase === 'raise' && was.claw?.phase !== 'raise';
+	return {
+		...{ id: s.id, role: s.kind ?? 'scout', up: scoutUp(s), health: s.health.left },
+		...{ x, y, z, heading: s.heading, speed: s.speed, moved: flat(was.position, s.position) },
+		...{ alert: s.alert.state, sees, believes: s.alert.at ?? null },
+		off: flat(s.position, player),
+		left: way.reduce((d, p, k) => {
+			const from = k ? way[k - 1]! : s.position;
+			return d + Math.hypot(p.x - from.x, p.z - from.z);
+		}, 0),
+		goal: to ? { x: to.x, z: to.z } : null,
+		...{ place: s.mind.place, round: s.mind.next, tends: !!s.mind.tends },
+		claw: s.claw?.phase ?? null,
+		contact: raised && sees && atPlayer(s, player, rules),
+		...{ flight: s.flight?.phase ?? null, told: s.told?.phase ?? null }
+	};
+}
+
+/** Claws that came down this step and met the player: all that did, less those that met a wall or nothing. */
+function landedIn(was: Run, step: RunStep): number {
+	const came = step.run.scouts!.filter(
+		(s, k) => s.claw?.phase === 'rest' && was.scouts![k]!.claw?.phase === 'swipe'
+	).length;
+	return came - (step.invidHits ?? []).filter((h) => h.who === 'scout').length;
+}
+
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+
+/** `c` played to its end, which is never later than its horizon. `sink` is told every tick and can change nothing. */
+export function runCase(c: SwarmCase, sink?: Sink): Summary {
+	const rules = rulesFor(c);
+	let run = beginRun(c, rules);
+	const roster = run.scouts!.map((s) => s.id).join();
+	const count = () => {
+		const up = run.scouts!.filter(scoutUp);
+		const soldiers = up.filter((s) => s.kind === 'soldier').length;
+		return { scouts: up.length - soldiers, soldiers };
+	};
+	const started = count();
+	const hash = createHash('sha256');
+	const down: { id: number; ms: number }[] = [];
+	const touched = new Set<number>();
+	const spotted = new Set<number>();
+	let [contacts, landed, beamed, metres] = [0, 0, 0, 0];
+	let firstContactMs: number | null = null;
+	let end: Summary['end'] = 'horizon';
+	let ticks = 0;
+	while (ticks < c.horizon) {
+		const was = run;
+		const step = stepRun(run, handsAt(c.script, ticks), rules);
+		run = step.run;
+		ticks++;
+		const now = run.scouts!.map((s) => s.id).join();
+		if (now !== roster) throw new Error(`${c.id}: tick ${ticks} has ${now}, not ${roster}`);
+		const ms = ticks * STEP_MS;
+		const { x, y, z } = bodyOf(run);
+		const tick: Tick = {
+			...{ tick: ticks, ms },
+			player: { x, y, z, riding: !!run.drive, killed: !!run.death.mia },
+			invid: run.scouts!.map((s, k) => factOf(was.scouts![k]!, s, { x, y, z }, rules)),
+			landed: landedIn(was, step),
+			beamed: (step.scouts?.beams ?? []).filter((b) => b.hit).length
+		};
+		hash.update(JSON.stringify(tick));
+		for (const f of tick.invid) {
+			if (!f.up && !down.some((d) => d.id === f.id)) down.push({ id: f.id, ms });
+			if (f.sees) spotted.add(f.id);
+			metres += f.moved;
+			if (!f.contact) continue;
+			contacts++;
+			touched.add(f.id);
+			firstContactMs ??= ms;
+		}
+		landed += tick.landed;
+		beamed += tick.beamed;
+		sink?.(tick, { was, step, rules });
+		if (run.death.mia) end = 'killed';
+		else if (!run.scouts!.some(scoutUp)) end = 'cleared';
+		if (end !== 'horizon') break;
+	}
+	return {
+		...{ end, ticks, ms: ticks * STEP_MS, started, left: count(), down },
+		...{ firstContactMs, touched: touched.size, contacts, landed, beamed },
+		...{ spotted: spotted.size, metres },
+		...{ digest: hash.digest('hex'), final: sha(JSON.stringify(run)) }
+	};
+}
+
+/** `wanted` laid out on its own town. */
+export function make(wanted: Wanted): SwarmCase {
+	const { town, rng, words = '', death = false, soldiers = 0 } = wanted;
+	return caseOf(wanted, rulesFor({ town, rng, words, death, soldiers }).scouts!.world);
+}
+
+// ---- The command ----
+
+const HERE = fileURLToPath(import.meta.url);
+const GOLDEN = fileURLToPath(new URL('./golden.json', import.meta.url));
+const COMMAND = 'npx tsx tools/invid/swarm/runner.ts';
+
+/** The control: a still player and one riding off, one Scout and five. */
+export const BASELINE: readonly Wanted[] = (['stand', 'ride'] as const).flatMap((scenario) =>
+	[1, 5].map((scouts) => ({ scenario, town: 5, rng: 1, scouts }))
+);
+
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+/** The build a record was made by. `dirty`: files the commit does not have took part, so the revision alone does not replay it. */
+const revision = () => ({
+	revision: git('rev-parse', 'HEAD'),
+	dirty: !!git('status', '--porcelain', '--', 'src', 'tools/invid', 'package-lock.json'),
+	node: process.version
+});
+
+export const replayOf = (w: Wanted): string =>
+	[
+		`${COMMAND} --scenario ${w.scenario} --town ${w.town} --rng ${w.rng} --scouts ${w.scouts}`,
+		w.soldiers ? `--soldiers ${w.soldiers}` : '',
+		w.seconds === undefined ? '' : `--seconds ${w.seconds}`,
+		w.death ? '--death' : '',
+		w.words ? `--words "${w.words}"` : ''
+	]
+		.filter(Boolean)
+		.join(' ');
+
+const FLAGS = ['--death', '--twice', '--golden', '--check'];
+const VALUES = '--scenario --town --rng --scouts --soldiers --seconds --words --file --facts';
+
+function main(args: readonly string[]) {
+	const has = (name: string) => args.includes(`--${name}`);
+	const word = (name: string): string | undefined => {
+		const k = args.indexOf(`--${name}`);
+		return k < 0 ? undefined : args[k + 1];
+	};
+	for (let k = 0; k < args.length; k++) {
+		if (FLAGS.includes(args[k]!)) continue;
+		if (!VALUES.split(' ').includes(args[k]!)) throw new Error(`What is ${args[k]}?`);
+		if (args[++k] === undefined) throw new Error(`${args[k - 1]} wants a value`);
+	}
+	const whole = (name: string, or: number) => {
+		const n = Number(word(name) ?? or);
+		if (!Number.isSafeInteger(n) || n < 0) throw new Error(`--${name} wants a whole number`);
+		return n;
+	};
+	const wanted = (): Wanted => {
+		const scenario = (word('scenario') ?? 'stand') as ScenarioName;
+		if (!(scenario in SCENARIOS)) throw new Error(`No scenario called ${scenario}`);
+		return {
+			...{ scenario, town: whole('town', 5), rng: whole('rng', 1), scouts: whole('scouts', 5) },
+			...(word('soldiers') ? { soldiers: whole('soldiers', 0) } : {}),
+			...(word('seconds') ? { seconds: whole('seconds', 90) } : {}),
+			...(word('words') ? { words: word('words')! } : {}),
+			...(has('death') ? { death: true } : {})
+		};
+	};
+	const file = word('file');
+	const golden = has('golden') || has('check');
+	const list = golden ? BASELINE : file ? [] : [wanted()];
+	const cases = file
+		? ([JSON.parse(readFileSync(file, 'utf8'))].flat() as SwarmCase[]).map((c) => ({
+				c,
+				replay: `${COMMAND} --file "${file}"`
+			}))
+		: list.map((w) => ({ c: make(w), replay: replayOf(w) }));
+
+	const facts = word('facts');
+	if (facts !== undefined) mkdirSync(dirname(facts), { recursive: true });
+	const out = facts === undefined ? null : openSync(facts, 'w');
+	const by = revision();
+	const records = cases.map(({ c, replay }) => {
+		const began = performance.now();
+		const summary = runCase(
+			c,
+			out === null
+				? undefined
+				: (tick) => void writeSync(out, `${JSON.stringify({ case: c.id, ...tick })}\n`)
+		);
+		const took = performance.now() - began;
+		if (has('twice')) {
+			const again = runCase(c);
+			if (JSON.stringify(again) !== JSON.stringify(summary))
+				throw new Error(`${c.id}: played again, it went another way (${again.digest})`);
+		}
+		process.stderr.write(`${c.id}: ${summary.end}, ${(took / 1000).toFixed(1)} s\n`);
+		// `full`: the whole of stepRun, at any size. Nothing is stepped apart from the game.
+		return { id: c.id, ...by, fidelity: 'full', stress: isStress(c), replay, config: c, summary };
+	});
+	if (out !== null) closeSync(out);
+
+	const slim = records.map(({ id, replay, summary }) => ({ id, replay, summary }));
+	if (has('golden')) {
+		if (by.dirty) throw new Error('Commit first: the summaries name the revision they are of');
+		writeFileSync(GOLDEN, `${JSON.stringify({ ...by, cases: slim }, null, '\t')}\n`);
+	} else if (has('check')) {
+		const kept = JSON.parse(readFileSync(GOLDEN, 'utf8')) as { revision: string; cases: object[] };
+		const moved = slim.filter((r, k) => JSON.stringify(r) !== JSON.stringify(kept.cases[k]));
+		for (const r of moved) console.log(`${r.id} is not as it was at ${kept.revision}`);
+		if (moved.length) process.exitCode = 1;
+		else console.log(`All ${slim.length} are as they were at ${kept.revision}`);
+	} else for (const r of records) console.log(JSON.stringify(r));
+}
+
+if (process.argv[1] === HERE) main(process.argv.slice(2));
