@@ -153,3 +153,20 @@ Add to this each run; do not redo it. Link sources.
 - A flying Scout's ball is drawn only (`render/city/thrustView.ts`); weapons meet its body and legs (`scoutShapes`). One killed in the air falls by `dropOn` (`core/earth/scoutFly.ts`).
 - The bike's sideways slide dies at `grip` 12, against 4 to 6 for the cars checked (`core/drive`).
 - **Uploading a card's picture:** a script importing `uploadShot` must be `.mts`; as `.ts` outside the repo it fails on top-level await. Upload before filing.
+
+## Moves on Earth (2026-12-28)
+- **Source limits this run:** robotech.com, gamesradar.com and rideapart.com do not resolve from the cloud, so every line below is from search extracts or `Canon.md`. Recheck before building on a detail.
+- **The Invid and the Flower of Life:** that they "protect, tend to, and harvest the plants" is the fan essay's (`Canon.md`). The official page has them growing it on Earth. Holding fire for it is invented. (#3586)
+- **No source found** for a Cyclone landing on an Invid, or sliding sideways. Both invented. (#3585, #3587)
+- **Crushing what you land on:** a well-timed Titan drop kills whoever is under it. https://gamesradar.com/8-reasons-using-titanfalls-titans-just-brilliant (#3585)
+- **The Akira slide:** a compilation counts 75 homages from 1988 to 2021. https://www.rideapart.com/news/617842/akira-slide-homages-three-decades/ (#3587)
+- **The Invid Commander** (Corg's and Sera's mecha; its figures are in `Canon.md`). A Tower helper opened the official page and adds that its right-arm cannon fires beams or plasma discs and its arms carry shields (Roundtable 723010e9). https://robotech.com/roboverse/mecha/invid-commander
+- **No source found** for a Shock Trooper burrowing. Soldiers directing the others is David's choice; the official page gives command in the field to the Enforcer.
+
+## What the code already has (2026-12-28)
+- Coming down hard in armour bends its knees for 500 ms (`ARMOUR.jump`, `core/drive/armour.ts`); a Scout under it is only a body to be pushed off (`scoutBodiesNear`).
+- A dead Scout is one big fireball: several dying together fill the view from 15 m.
+- The Cyclone turns at `turn` 2.8, losing 0.7 of it at top speed: by those numbers about a 40 m radius at 34 m/s.
+- Its engine is felt 260 m off, so hiding a rider from the Invid's eyes (a dust screen, say) gains nothing while it runs. Dropped before filing for that.
+- Nothing an Invid shoots by knows of the Flowers of Life; only a Scout's rounds do.
+- **Pictures for cards:** a frame takes about a second with three shots at once in the cloud. `frameMs: 66` in a throwaway scenario covers the same time in a quarter of the frames.
