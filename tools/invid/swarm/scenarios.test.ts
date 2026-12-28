@@ -126,6 +126,23 @@ describe('a site', () => {
 	});
 });
 
+describe('an arm (#3507)', () => {
+	it('plays the case the shipped Scouts do, the Soldier muted, and is clean', () => {
+		const c = caseOf('pursuit', 3);
+		const led: Case = { ...c, total: 3, leaders: 1 };
+		const [was, a, b] = (['shipped', 'A', 'B'] as const).map((arm) => play(led, 'main', g, arm));
+		for (const p of [was!, a!, b!]) expect([p.row.outcome, p.row.faults]).toEqual(['played', []]);
+		expect(b!.encounter!.inputs).toBe(was!.encounter!.inputs);
+		expect(b!.encounter!.shared).toBe(was!.encounter!.shared);
+		expect([was, a, b].map((p) => p!.encounter!.weights === null)).toEqual([true, false, false]);
+		expect(b!.encounter!.weights).toBe(a!.encounter!.weights);
+		expect(b!.row.replay).toContain('--arm B');
+		expect(stage(led, 'main', siteOf('pursuit'), g.seed, 'B')).toMatchObject({
+			...{ mind: 'B', orders: 'muted' }
+		});
+	});
+});
+
 describe('what no Scout may have', () => {
 	const c = caseOf('sealed', 3);
 	const site = siteOf('sealed');
@@ -194,7 +211,7 @@ describe('the command', () => {
 			['--arm']
 		])
 			expect(() => planOf(args), args.join(' ')).toThrow();
-		expect(() => play(caseOf('decoy'), 'main', g, 'B')).toThrow('#3507');
+		expect(() => play(caseOf('decoy'), 'main', g, 'C')).toThrow('#3507');
 	});
 
 	it('sets a decoy and a pulse beside their controls, and the rest beside themselves', () => {
