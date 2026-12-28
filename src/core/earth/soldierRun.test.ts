@@ -11,7 +11,8 @@ import type { Vec3 } from '../math';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { SOLDIER, soldierAt } from './soldier';
-import { HEARS, noisesOf } from './soldierStep';
+import { fromSky } from './skyfall';
+import { blown, HEARS, noisesOf } from './soldierStep';
 import { invidCount, soldierCount } from './waveCounts';
 
 const OPEN = '&saddlegun=off';
@@ -171,6 +172,17 @@ describe('what a Soldier hears (#3424)', () => {
 		const far = play(mined(HEARS.blast + 10), 0.2);
 		expect(far.steps.some((s) => s.mines?.blew?.length)).toBe(true);
 		expect(far.run.scouts![0]!.alert.state).toBe('unaware');
+	});
+
+	it('nothing yet, on its way down out of the sky', () => {
+		const run = mined(40);
+		// The last of it: ten metres up, in easy earshot.
+		const chief = fromSky(run.scouts![0]!, 0);
+		expect(chief.flight?.sky).toBeDefined();
+		const falling = { ...run, scouts: [{ ...chief, position: at(0, 0, 10) }] };
+		const step = { run: falling, mines: { blew: [at(-40, 0)] } } as unknown as RunStep;
+		expect(blown(step).run.scouts![0]!.alert.state).toBe('unaware');
+		expect(blown({ ...step, run }).run.scouts![0]!.alert.state).toBe('heard');
 	});
 
 	it('the hand blaster, by where it was fired from', () => {
