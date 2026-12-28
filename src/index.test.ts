@@ -1,3 +1,4 @@
+import { LOADING_LINE_EARTH, LOADING_LINE_SHIP, loadingLine } from './core/biomeCard/card';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { biomeName } from './core/biomeCard/card';
@@ -26,6 +27,14 @@ describe('index.html text', () => {
 	it('is valid UTF-8 with no replacement characters (#104: "SDF-1�")', () => {
 		expect(html).not.toContain('�');
 		expect(html).toContain('Loading jet fighter and Star Defense Fortress 1 (SDF-1)…');
+	});
+
+	it('says Earth, not the Veritech or SDF-1, on an Earth first paint (#3645)', () => {
+		expect(html.split(LOADING_LINE_EARTH).length - 1).toBe(2);
+		expect(loadingLine('earth')).toBe('Loading Earth…');
+		expect(loadingLine('city')).toBe('Loading jet fighter and Star Defense Fortress 1 (SDF-1)…');
+		expect(loadingLine('space')).toBe('Loading jet fighter and Star Defense Fortress 1 (SDF-1)…');
+		expect(html).toContain(LOADING_LINE_SHIP);
 	});
 
 	it('declares its charset first thing in <head>', () => {
