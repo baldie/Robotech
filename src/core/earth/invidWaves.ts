@@ -33,14 +33,21 @@ import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
 import { NO_EVENTS, type Waves } from '../waves/waves';
 import { RINGS } from './land';
-import { royalAt } from './royal';
+import { royalAt, type RoyalHue } from './royal';
 import { SCOUT, scoutAt, scoutUp, type Scout, type ScoutWorld } from './scout';
 import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
 import { softGround } from './softGround';
 import { trooperAt } from './trooper';
 import { enforcerAt } from './enforcer';
-import { enforcerCount, invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+import {
+	enforcerCount,
+	greenCount,
+	invidCount,
+	pinkCount,
+	soldierCount,
+	trooperCount
+} from './waveCounts';
 
 export const INVID_WAVES = {
 	/** The lull (ms): one trip for a cell and one stop at a truck. The Ready press ends it. */
@@ -124,7 +131,7 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 		: first;
 }
 
-/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or an Enforcer (#3426) in the road; or the pink Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
+/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or an Enforcer (#3426) in the road; or either Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
 function guests(
 	world: ScoutWorld,
 	run: Run,
@@ -144,7 +151,7 @@ function guests(
 				? trooperAt(world, softBy(world, meet), -Math.PI / 2, from)
 				: who === 'enforcer'
 					? enforcerAt(world, meet, -Math.PI / 2, from)
-					: royalAt(world, meet, -Math.PI / 2, from, INVID_WAVES.meet.up);
+					: royalAt(world, meet, -Math.PI / 2, from, meet.up, who);
 	return [one, ...round].map((s) => ({ ...s, guest: true }));
 }
 
@@ -256,7 +263,11 @@ function arrivals(
 	const wanted = some ? Math.min(spots.length, soldierCount(index) - up('soldier')) : 0;
 	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;
 	const giant = some && enforcerCount(index) > up('enforcer');
-	const royals = some ? pinkCount(index) - up('royalCommand') : 0;
+	// One of each, and never two of one (#3432): what is up still is not sent again.
+	const lacks = (hue: RoyalHue, many: number) =>
+		some && many > 0 && !counted.some((s) => s.royal?.hue === hue);
+	const pink = lacks('pink', pinkCount(index));
+	const green = lacks('green', greenCount(index));
 	const came = spots.map((p, k) => {
 		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
 		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
@@ -270,12 +281,18 @@ function arrivals(
 					: k === spots.length - 2
 						? 2
 						: Infinity;
-		// The Royal Command Battloid (#3432), second in the first bunch: it never lands with them.
-		if (k === Math.min(1, spots.length - 1) && royals > 0) {
+		// The Royal Command Battloids (#3432), the pink one second in the first bunch, the green in the other: they never land with them.
+		const hue =
+			pink && k === Math.min(1, spots.length - 1)
+				? 'pink'
+				: green && k === Math.min(one.spots.length + 1, spots.length - 1)
+					? 'green'
+					: null;
+		if (hue) {
 			const far = Math.hypot(p.x, p.z) || 1;
-			const { out, up } = INVID_WAVES.royal;
+			const { out, up } = rules.invid!.tuning.royal;
 			const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
-			return royalAt(world, over, facing, next + k, up);
+			return royalAt(world, over, facing, next + k, up, hue);
 		}
 		const s =
 			nth < wanted

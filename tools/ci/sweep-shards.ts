@@ -26,6 +26,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/towerRelief.sweep.test.ts': 125,
 	'src/core/world/barriers.sweep.test.ts': 120,
 	'src/core/world/placement.sweep.test.ts': 92,
+	'src/core/earth/royalQuiet.sweep.test.ts': 90,
 	'src/core/city/alleys.sweep.test.ts': 91,
 	'src/core/onfoot/furniture.sweep.test.ts': 85,
 	'src/core/city/relief.ruin.sweep.test.ts': 84,

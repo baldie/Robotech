@@ -818,7 +818,7 @@ and pink one is Sera's, after the model's own name for it; the green and orange 
 Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429). On screen it is **Royal
 Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
 `royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
-and shields) and 3.82 deep. The pink one fights (#3432, off by default); the green one does not yet.
+and shields) and 3.82 deep. Both fight (#3432, off by default).
 
 - **It leads.** The same page: it "serves in command roles".
 - **Pink's hesitation is Sera's in the show.** In
@@ -833,7 +833,8 @@ and shields) and 3.82 deep. The pink one fights (#3432, off by default); the gre
   does not shoot if you don't, the green one does not hesitate and finds you less easily,
   both fly, both direct the others to you, and neither takes orders from a Soldier. None
   of the pages above says which finds you better.
-- **Invented:** that its swarm is ten missiles and not 106, that its pods must open first,
+- **Invented:** that the green one sends the others to look and fires at a house it thinks
+  somebody is in; and of both, that the swarm is ten missiles and not 106, that its pods must open first,
   and that a cracked cell of Protoculture fools it only once.
 
 ### The Soldier: armour the size of a person

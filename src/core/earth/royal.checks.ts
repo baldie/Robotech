@@ -4,7 +4,15 @@ import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { toldOn } from './invidOrders';
 import { openGroundOf } from './openGround';
-import { ROYAL, royalAt, stepRoyal, type RoyalSenses, type RoyalStep } from './royal';
+import {
+	HUES,
+	ROYAL,
+	royalAt,
+	stepRoyal,
+	type RoyalHue,
+	type RoyalSenses,
+	type RoyalStep
+} from './royal';
 import type { Scout, ScoutQuarry, ScoutWorld } from './scout';
 import { apart, at, townOf } from './scout.checks';
 import { skyOf } from './scoutFly';
@@ -52,28 +60,36 @@ export function strayed(w: ScoutWorld, steps: readonly Watched[]): string[] {
 		if (p.y < ground.height(p.x, p.z) - 1e-3) say('under the ground');
 		else if (sky.over(p, p) > p.y + 0.61) say('in something');
 		const far = Math.hypot(apart(p, before.position), p.y - before.position.y);
-		if (far > ((ROYAL.speed.hunts + ROYAL.climb) * STEP_MS) / 1000 + 1e-3) say('a leap');
+		if (far > ((ROYAL.speed.hunts * HUES.green.quick + ROYAL.climb) * STEP_MS) / 1000 + 1e-3)
+			say('a leap');
 	}
 	return wrong;
 }
 
 /** One in town `seed` for `minutes`, after somebody who shows up here and there and is gone again: what was wrong, how far it got, and how often it landed and took off. */
-export function roved(seed: number, minutes: number) {
+export function roved(seed: number, minutes: number, hue: RoyalHue = 'pink') {
 	const { world } = townOf(seed);
 	const rnd = seeded(seed);
 	const spot = () => at((rnd() * 2 - 1) * 200, (rnd() * 2 - 1) * 120);
 	let there = spot();
 	let since = 0;
-	const { steps } = watch(royalAt(world, { x: 60, z: 40 }, 0), world, minutes * 60, (ms) => {
-		if (ms - since > 26_000) [there, since] = [spot(), ms];
-		// Half the time there is nobody.
-		return ms - since < 13_000 ? there : null;
-	});
+	const { steps } = watch(
+		royalAt(world, { x: 60, z: 40 }, 0, 1, undefined, hue),
+		world,
+		minutes * 60,
+		(ms) => {
+			if (ms - since > 26_000) [there, since] = [spot(), ms];
+			// Half the time there is nobody.
+			return ms - since < 13_000 ? there : null;
+		}
+	);
 	let stuck = 0;
 	let still = 0;
 	for (const { scout: s } of steps) {
 		const goal = s.royal!.goal;
-		const wants = goal && s.royal!.phase !== 'ground' && apart(goal, s.position) > 3;
+		// Letting anything go it hangs still, and means to.
+		const lets = s.royal!.act && s.royal!.act.kind !== 'guard';
+		const wants = goal && !lets && s.royal!.phase !== 'ground' && apart(goal, s.position) > 3;
 		const moved =
 			apart(s.position, s.before.position) + Math.abs(s.position.y - s.before.position.y);
 		still = wants && moved < 0.002 ? still + STEP_MS : 0;
