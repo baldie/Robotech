@@ -662,7 +662,7 @@ export interface RunRules {
 	readonly decoy?: DecoyRules | null;
 	/** The Earth town's Flowers of Life (#3227, earth/flowerStep), whose pods are Protoculture too. Absent or null: none grow. */
 	readonly flowers?: FlowerRules | null;
-	/** The birds on the Earth town's roofs (#3239, earth/birdStep), behind their Experimental switch. Absent or null: none. */
+	/** The birds on the Earth town's roofs (#3239, standard since #3598, earth/birdStep). Absent or null: none. */
 	readonly birds?: BirdRules | null;
 	/** The Earth town's swing doors (#3366, earth/swingDoorStep). Absent or null: none, and the city's shutters are drawn. */
 	readonly swingDoors?: SwingDoorRules | null;

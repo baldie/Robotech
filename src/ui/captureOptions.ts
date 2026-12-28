@@ -46,7 +46,7 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
 export const LINK_SWITCHES = list(`
 	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour arrival at atrium
 	autopilot avenue bakedcollision barragewarn battle battloidpace bay beacon beaconcut beaconfire
-	beaconpose beam beams bigboom billboard biome biomecard boomat boostwake bossmoves bosszoom
+	beaconpose beam beams bigboom billboard biome biomecard birds boomat boostwake bossmoves bosszoom
 	breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
 	carblast carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
 	collapseshot contact corners crashtest crouch deadends deadradio death deckdetail depot
@@ -55,7 +55,7 @@ export const LINK_SWITCHES = list(`
 	fighterkeys film firesound flank floor flowers foeburn foeglass foepath foeshields foesound foot footjets footshake
 	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx
 	hand harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
-	insidesmoke interior interiors intro intruder jumpsfx kit kithud kitshow landing landmarks
+	insidesmoke interior interiors intro intruder invidbleed jumpsfx kit kithud kitshow landing landmarks
 	lanterns lasers learned liftdeckaudio light lightsout lookaround looktilt lootbeam meterbg meters miahush
 	miaturn missiles mission motes mouseaim mousefire mouseturn mpchat mpchatdemo mpghosts mphost muffle
 	newsfx occlusion office overheat panes perf pickupword pilot pilotlean pilotshadow pitch pods

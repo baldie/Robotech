@@ -70,7 +70,7 @@ export const HOLE_LOOK: Omit<HoleLook, 'hazeRange'> = {
 	earth: [0.2, 0.135, 0.075],
 	burnt: [0.05, 0.035, 0.022],
 	hot: [1, 0.55, 0.18],
-	// Bright neon green, David's word (#3236); the very shade a guess, not yet seen by him.
+	// Bright neon green, David's word (#3236); kept as built (#3598).
 	goo: [0.28, 1, 0.1],
 	gooShade: [0.08, 0.78, 0.14],
 	gooInk: [0.01, 0.07, 0.03]

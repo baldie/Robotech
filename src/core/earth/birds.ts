@@ -16,7 +16,7 @@
  * flock is the picture's own (render/city/birdView).
  *
  * Engine-free, on a random stream of its own, so nothing else in the town moves.
- * Every number is the builder's guess (taste:pacing), not yet seen by David.
+ * Kept by David, standard on Earth (#3598).
  */
 import { seeded } from '../breach/random';
 import type { Building, CityLayout, Part, Rect, Street } from '../city/layout';
@@ -278,6 +278,6 @@ export function stepFlocks(
 	return out ?? flocks;
 }
 
-/** `?birds=on` (Options > Experimental > Rooftop birds, ./birds.experiment): flocks on the Earth town's roofs. Off by default. A `sim` switch: they are part of the run. */
+/** Flocks on the Earth town's roofs: always on (kept, #3239, #3598); `?birds=off` is only a debug kill switch. A `sim` switch: they are part of the run. */
 export const pickBirds = (search: string): boolean =>
-	new URLSearchParams(search).get('birds')?.trim().toLowerCase() === 'on';
+	new URLSearchParams(search).get('birds')?.trim().toLowerCase() !== 'off';
