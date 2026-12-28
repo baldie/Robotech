@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isCraftCel } from '../craftCel';
 import { auditShadows } from '../shadowPolicy';
 import { isCityHazed } from './hazePlugin';
-import { amiss, royal, wrongs, type Royal } from './royal.checks';
+import { amiss, paintOn, royal, wrongs, type Royal } from './royal.checks';
 import { ROYAL_JOINTS, ROYAL_PAINTS } from './royalModel';
 import { ACTS, poseAt, ROYAL_ACTS, SHOTS, type RoyalAct } from './royalMoves';
 
@@ -76,6 +76,17 @@ describe('the Royal Command Battloid’s two paints (#3429)', () => {
 		const [sera, corg] = both;
 		expect(corg!.sheet).not.toBe(sera!.sheet);
 		expect({ ...corg, sheet: '' }).toEqual({ ...sera, sheet: '' });
+	});
+});
+
+describe('the maker’s navy (#3475)', () => {
+	// Seam paint leaves about 60 to 100 of 765 on a piece; the maker's own navy, lifted, 130 and up.
+	it.each([
+		['upper arms', 'Arm', 0],
+		['hips', 'Thigh', 5.3],
+		['head blade', 'Head', 8]
+	] as const)('shows on its %s, not the dark of a seam all over', async (_, joint, above) => {
+		expect(await paintOn(one, joint, above)).toBeGreaterThan(115);
 	});
 });
 

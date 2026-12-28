@@ -522,16 +522,16 @@ def colours(name):
 		near = np.array([ridge.find(p)[2] for p in points])
 		wear = np.clip(1.1 - near / .3, 0, 1)[:, None]
 		dark = c.sum(1) < 150
-		line = np.array([seams.find(p)[2] or 0 for p in points]) if len(made) else np.full(len(points), 9)
-		# A piece with no fold in it has no seam to find, and Sera's is dark all over for it (#3427).
-		folded = seams.find(points[0])[2] is not None
+		# A piece with no fold in it has no seam to find: all of it is far from one (#3475).
+		folded = made and seams.find(points[0])[2] is not None
+		line = np.array([seams.find(p)[2] for p in points]) if folded else np.full(len(points), 9)
 		open_sky = (sky[f[who]] * share).sum(1)
 
 		def finished(c, line):
 			c = c + (np.minimum(255, c * 1.25 + 24) - c) * wear * np.where(dark, .25, .7)[:, None]
 			c = c + (np.array(HOLLOW) - c) * np.clip(1.5 - line / .16, 0, 1)[:, None] * .85
 			return c / 255 * (.55 + .45 * np.clip(open_sky / .6, 0, 1) ** .8)[:, None]
-		return np.concatenate([finished(c, line), finished(corg, line if folded else np.full(len(points), 9))], 1)
+		return np.concatenate([finished(c, line), finished(corg, line)], 1)
 	return colour
 
 
