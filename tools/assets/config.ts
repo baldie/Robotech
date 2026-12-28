@@ -1,4 +1,5 @@
 import { BATTLOID_CLIP, BATTLOID_MARKS } from '../../src/render/transformMarks';
+import type { BackPack, Repaint } from './backPack';
 import type { TransformClip } from './transform';
 
 /**
@@ -20,7 +21,9 @@ export type VariantName =
 	| 'guardian-lite'
 	| 'battloid-lite'
 	/** Loaded only by a player who picks it (#3246), so outside the first load's budget. */
-	| 'picked';
+	| 'picked'
+	/** Loaded in the Earth biome alone (#3428): outside the first load's budget, inside Earth's own. */
+	| 'earth';
 
 export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' | 'occlusion';
 
@@ -86,6 +89,10 @@ export interface VariantConfig {
 	 * (#218, tools/assets/transform.ts). Needs bakePose.
 	 */
 	transform?: TransformClip;
+	/** What it carries on its back, put on a joint of its own (#3428, ./backPack). */
+	backPack?: BackPack;
+	/** One joint's faces painted over (#3428). */
+	repaint?: Repaint;
 	compress: 'draco' | 'meshopt' | 'none';
 	/**
 	 * Position quantization bits for `compress`; omitted means the library's 14.
@@ -191,6 +198,52 @@ const CYCLONE_SETTINGS = (maxTriangles: number): VariantConfig => ({
 	compress: 'draco',
 	textureCompress: 'webp'
 });
+
+/** What Rand's armour has on its back (#3428), by the colours rand_cyclone.py paints it. */
+const RAND_PACK: BackPack = {
+	from: 'chest',
+	to: 'pack',
+	machine: [
+		[28, 31, 52],
+		[187, 195, 228],
+		[74, 78, 94],
+		[215, 192, 169],
+		[234, 238, 252],
+		[217, 232, 239],
+		[40, 42, 60],
+		[22, 22, 28]
+	],
+	plates: [
+		[110, 124, 184],
+		[174, 197, 241],
+		[179, 202, 222],
+		[242, 226, 84],
+		[174, 66, 49]
+	],
+	wheel: { at: [0.28, 1.69, -0.24], reach: 0.3, half: 0.12 }
+};
+
+/**
+ * His helmet in the colours of the Earth rider's (#3428), so the helmet locking on last does
+ * not change its colour, and the visor dark: Scout's pick, not seen by David (Taste.md).
+ */
+const RAND_HELMET: Repaint = {
+	joint: 'head',
+	paints: [
+		[
+			[234, 238, 252],
+			[208, 52, 48]
+		],
+		[
+			[82, 113, 83],
+			[30, 30, 34]
+		]
+	],
+	keeps: [
+		[40, 42, 60],
+		[22, 22, 28]
+	]
+};
 
 // David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
@@ -638,7 +691,8 @@ export const MODELS: ModelConfig[] = [
 		realWorldLength: 2.063,
 		longestAxis: 'y',
 		variants: {
-			picked: CYCLONE_SETTINGS(32_500)
+			// The player's own on Earth since #3428, and in "Model preview".
+			earth: { ...CYCLONE_SETTINGS(32_500), backPack: RAND_PACK, repaint: RAND_HELMET }
 		}
 	},
 	{

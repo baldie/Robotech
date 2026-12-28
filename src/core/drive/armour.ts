@@ -99,7 +99,7 @@ export const ARMOUR = {
 	 * every slope and kerb, meets the same walls, jumps the same and never climbs.
 	 */
 	hover: { from: 1, down: 2.5 },
-	/** The gun on its right forearm (canon's EP-40), held down for steady fire. It heats, and locks when it is run out. */
+	/** The gun on its left forearm (#3428; the right has a blade), held down for steady fire. It heats, and locks when it is run out. */
 	gun: {
 		...BLASTER,
 		gun: { base: 7, roundsPerTick: 8, refillDelayMs: 500, refillPerSecond: 3, locks: true },
@@ -110,9 +110,9 @@ export const ARMOUR = {
 		speed: 260,
 		ping: 0,
 		outMs: 900,
-		muzzle: { right: 0.42, down: 0.45, ahead: 0.75 }
+		muzzle: { right: -0.42, down: 0.45, ahead: 0.75 }
 	} as Loose<BlasterTuning>,
-	/** Its missiles: the GR-97's, two on each forearm (Canon.md). They home on the Invid nearest the middle of the view. */
+	/** Its missiles: the GR-97's, two from each engine housing outside its shoulder wheels (#3428, Scout's pick, not seen by David). They home on the Invid nearest the middle of the view. */
 	missiles: {
 		...MISSILE,
 		salvo: 4,
@@ -136,10 +136,10 @@ export const ARMOUR = {
 		lifeMs: 1450,
 		fuse: 1.7,
 		hardpoints: [
-			{ x: -0.48, y: -0.1, z: 0.45 },
-			{ x: 0.48, y: -0.1, z: 0.45 },
-			{ x: -0.6, y: -0.1, z: 0.45 },
-			{ x: 0.6, y: -0.1, z: 0.45 }
+			{ x: -0.5, y: 0.22, z: 0 },
+			{ x: 0.5, y: 0.22, z: 0 },
+			{ x: -0.5, y: 0.08, z: 0 },
+			{ x: 0.5, y: 0.08, z: 0 }
 		]
 	} as Loose<MissileTuning>,
 	/** How far off the middle of the view one may be to be gone for (degrees), and how far up they leave when they go for one (radians): over the road, not into it. With nothing to go for, `level`: what they drop off the rail, made up. */

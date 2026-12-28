@@ -26,6 +26,7 @@ import {
 	cycloneStance,
 	STANDING,
 	type Stance,
+	type StanceArms,
 	type StanceJoint,
 	type StancePose
 } from './cycloneStance';
@@ -238,7 +239,11 @@ function reach({ toe: TOE }: RiderBuild, side: Side, leg: Leg, hips: JointAt, fo
 }
 
 /** What `strike` needs of a model, read off it as it stands in its file. */
-export function createRiderRig(model: ArmouredRiderModel, build = RIDER): RiderRig {
+export function createRiderRig(
+	model: Pick<ArmouredRiderModel, 'stands'>,
+	build = RIDER,
+	arms?: StanceArms
+): RiderRig {
 	const places = new Map<RiderJoint, Vec3>();
 	for (const j of RIDER_JOINTS) {
 		const { x, y, z } = model.stands(j).at;
@@ -294,7 +299,7 @@ export function createRiderRig(model: ArmouredRiderModel, build = RIDER): RiderR
 			turn: turns.get(j) ?? NONE
 		};
 	});
-	const stance = cycloneStance(joints);
+	const stance = cycloneStance(joints, arms);
 	if (!stance) throw new Error('The armoured rider has not every joint the armour’s stance needs');
 	const stands = stance.place('hips', STANDING).y;
 	return {

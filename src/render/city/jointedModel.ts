@@ -29,6 +29,8 @@ export interface JointedSpec<J extends string> {
 	readonly lights?: Readonly<Record<string, number>>;
 	/** Meshes this one goes without, by the end of their names: a gun it does not carry. */
 	readonly without?: readonly string[];
+	/** Whoever draws it sees to its shadow (./cycloneShadow). */
+	readonly ownShadow?: boolean;
 	/** Room for any reach or fall (m), as the skin leaves the mesh's own box. */
 	readonly room: {
 		readonly lo: readonly [number, number, number];
@@ -98,7 +100,8 @@ export function createJointedModel<J extends string>(
 	const shell = meshes.filter((m) => ![...lamps.values()].some((l) => l.mesh === m));
 	for (const mesh of shell) if (mesh.material) cityHaze(mesh.material);
 	celCraft(shell);
-	castShadow(scene, shell);
+	if (spec.ownShadow) casting(shell);
+	else castShadow(scene, shell);
 	// A light sits in its ring, so its shadow lies inside the shell's.
 	casting([...lamps.values()].map((l) => l.mesh));
 

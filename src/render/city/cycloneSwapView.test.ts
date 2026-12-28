@@ -1,0 +1,216 @@
+// The Cyclone in the town changing into the new armour (#3428): as its view draws it, going
+// along, off the ground, turned round half way and burnt out.
+import { readFileSync } from 'node:fs';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Scene } from '@babylonjs/core/scene';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadInBabylon } from '../../../tools/assets/babylon';
+import { ARMOUR, createArmour } from '../../core/drive/armour';
+import type { Drive } from '../../core/drive/drive';
+import { carCaster } from '../casters';
+import { auditShadows } from '../shadowPolicy';
+import { createArmourLook } from './cycloneArmour';
+import { PACK_JET } from './cycloneJet';
+import { CYCLONE_URLS, loadCyclone, type CycloneModels } from './cycloneModel';
+import {
+	createCycloneView,
+	settledAt,
+	WRECK,
+	type CyclonePose,
+	type CycloneView
+} from './cycloneView';
+import { CITY_LOOK } from './looks';
+import { loadRand, RAND_URL } from './randModel';
+
+const EYE = { x: 0, y: 2, z: -6 };
+const LEVEL = { pitch: 0, roll: 0, lift: 0 };
+const TICK = 1000 / 60;
+const STEP = TICK / ARMOUR.changeMs;
+
+describe('the new armour in the town (#3428)', () => {
+	const scene = new Scene(new NullEngine());
+	const data = (url: string) => `data:;base64,${readFileSync(`public${url}`).toString('base64')}`;
+	let files: CycloneModels;
+	let view: CycloneView;
+	let clock = 0;
+	const root = () => scene.transformNodes.find((n) => n.name === 'Cyclone' && !n.parent)!;
+	const nodes = (name: string) =>
+		root().getChildTransformNodes(false, (n) => n.name === name) as TransformNode[];
+	/** The rider's joint and the armour's have one name: the rider's hangs on their own seat. */
+	const joint = (name: string, whose: 'rider' | 'armour') =>
+		nodes(name).find((n) => {
+			let over: TransformNode | null = n;
+			while (over && over.name !== 'Cyclone rider' && over.name !== 'Rand')
+				over = over.parent as TransformNode | null;
+			return over?.name === (whose === 'rider' ? 'Cyclone rider' : 'Rand');
+		})!;
+	const at = (n: TransformNode) => {
+		for (const all of scene.transformNodes) all.computeWorldMatrix(true);
+		return n.getAbsolutePosition().clone();
+	};
+	const pose = (more: Partial<CyclonePose> = {}) => {
+		clock += TICK;
+		view.frame(
+			{
+				...{ at: { x: 0, y: 0, z: 0 }, heading: 0, steer: 0, stance: LEVEL, ridden: true },
+				...more
+			},
+			EYE,
+			clock
+		);
+	};
+	const mesh = (end: string) => view.meshes().find((m) => m.name.endsWith(end))!;
+
+	beforeAll(async () => {
+		await loadInBabylon(`public${CYCLONE_URLS.rider}`);
+		files = await loadCyclone(scene, {
+			cyclone: data(CYCLONE_URLS.cyclone),
+			rider: data(CYCLONE_URLS.rider)
+		});
+	});
+	afterAll(() => scene.getEngine().dispose());
+	beforeEach(async () => {
+		view?.dispose();
+		const armour = loadRand(scene, data(RAND_URL));
+		view = createCycloneView(scene, CITY_LOOK, Promise.resolve(files), armour);
+		await armour;
+		await new Promise((done) => setTimeout(done));
+		pose();
+	});
+
+	it('is a motorcycle as it was, and casts whole in either form', () => {
+		expect(mesh('Cyclone mesh').isEnabled()).toBe(true);
+		expect(mesh('shell').isEnabled()).toBe(false);
+		expect(auditShadows(scene)).toEqual([]);
+		expect(carCaster(scene)!.meshes).toContain(mesh('shell'));
+	});
+
+	it.each([
+		['stood still', { v: 0, heading: 0 }],
+		['at speed, into a skid (#3372)', { v: 25, heading: 0.7 }],
+		['thrown off a wheelie (#3378)', { v: 18, heading: -1, wheelie: 0.6, vy: 9 }]
+	] as const)('%s, keeps the hips over one spot of the machine, there and back', (_, how) => {
+		const { v, heading } = how;
+		const [wheelie, vy] = 'vy' in how ? [how.wheelie, how.vy] : [0, 0];
+		const look = createArmourLook();
+		const place = { x: 0, y: 0, z: 0 };
+		let last: Vector3 | null = null;
+		let t = 0;
+		const frame = (k: number, up: boolean) => {
+			place.x += (Math.sin(heading) * v * TICK) / 1000;
+			place.z += (Math.cos(heading) * v * TICK) / 1000;
+			place.y = Math.max(0, vy * t - 15 * t * t);
+			t += TICK / 1000;
+			const armour = look(
+				{ heading, vx: 0, vy: 0, vz: 0, armour: { ...createArmour(), k, up } } as unknown as Drive,
+				{ pitch: 0, stride: 0, gait: 0 },
+				clock
+			);
+			pose({ at: { ...place }, heading, stance: { ...LEVEL, wheelie: wheelie * (1 - k) }, armour });
+			// In the machine's own frame, whichever body is drawn there.
+			root().computeWorldMatrix(true);
+			const own = root().getWorldMatrix().clone().invert();
+			const hips = Vector3.TransformCoordinates(at(joint('hips', k > 0 ? 'armour' : 'rider')), own);
+			if (last) expect(Math.hypot(hips.x - last.x, hips.z - last.z), `at ${k}`).toBeLessThan(0.002);
+			last = hips;
+		};
+		for (let k = STEP; k < 1; k += STEP) frame(k, true);
+		frame(1, true);
+		for (let k = 1 - STEP; k > 0; k -= STEP) frame(k, false);
+	});
+
+	it('turned round half way, is where it was at each moment, and rides on', () => {
+		const wheel = nodes('Wheel.Front')[0]!;
+		const change = (k: number) => {
+			pose({ armour: { k, stance: null } });
+			return at(wheel);
+		};
+		const on = Array.from({ length: 22 }, (_, i) => change(i * STEP));
+		for (let i = 20; i >= 0; i--)
+			expect(Vector3.Distance(change(i * STEP), on[i]!)).toBeLessThan(1e-4);
+		pose();
+		expect(mesh('Cyclone mesh').isEnabled()).toBe(true);
+		expect(mesh('shell').isEnabled()).toBe(false);
+	});
+
+	it('stands where its rider sat, and walks and rolls the difference off unseen', () => {
+		const behind = 0.375;
+		// Nothing moves while it changes, nor as it stands or is put down elsewhere.
+		expect(settledAt(0, 0.5, behind, 0.4, 0.016)).toBe(0);
+		expect(settledAt(0, 1, behind, 0, 5)).toBe(0);
+		expect(settledAt(0.1, 1, behind, 300, 0.016)).toBe(behind);
+		expect(settledAt(0.1, 0, behind, 300, 0.016)).toBe(0);
+		// Walking 6 m, or riding off, it is gone, a little each step.
+		let [walks, rolls] = [0, behind];
+		for (let i = 0; i < 60; i++) {
+			const next = settledAt(walks, 1, behind, 0.1, 0.016);
+			expect(next - walks).toBeLessThan(0.1 * 0.2);
+			walks = next;
+			rolls = settledAt(rolls, 0, behind, 0.4, 0.016);
+		}
+		expect(behind - walks).toBeLessThan(0.02);
+		expect(rolls).toBeLessThan(0.001);
+
+		const hips = () => at(joint('hips', 'armour')).z;
+		const stance = createArmourLook();
+		const drive = (vz: number) =>
+			({
+				heading: 0,
+				vx: 0,
+				vy: 0,
+				vz,
+				armour: { ...createArmour(), k: 1, up: true }
+			}) as unknown as Drive;
+		const stand = (z: number, vz: number, stride: number) =>
+			pose({
+				at: { x: 0, y: 0, z },
+				armour: stance(drive(vz), { pitch: 0, stride, gait: 2.4 }, clock)
+			});
+		for (let i = 0; i < 30; i++) stand(0, 0, 0);
+		expect(hips()).toBeCloseTo(-behind, 1);
+		let z = 0;
+		for (let i = 0; i < 90; i++) stand((z += 10 / 60), 10, z / 2.4);
+		expect(hips() - z).toBeGreaterThan(-0.05);
+	});
+
+	it('burns its jets under the engines on its back, and they go with it', () => {
+		pose({ armour: { k: 1, stance: null, burn: 1 } });
+		const jet = view.meshes().find((m) => m.name === 'Cyclone afterburners')!;
+		expect(jet.isEnabled()).toBe(true);
+		at(root());
+		const nozzle = Vector3.TransformCoordinates(
+			Vector3.FromArray(jet.getVerticesData('position')!, 0),
+			jet.computeWorldMatrix(true)
+		);
+		const back = at(joint('hips', 'armour'));
+		expect(nozzle.y).toBeCloseTo(PACK_JET.up, 1);
+		expect(back.z - nozzle.z).toBeCloseTo(PACK_JET.behind, 1);
+		pose();
+		expect(jet.isEnabled()).toBe(false);
+	});
+
+	it('burnt out in armour or on its wheels, is the same wreck, and is put right after', () => {
+		pose({ armour: { k: 1, stance: null } });
+		pose({ ridden: false, wreck: true });
+		expect(mesh('shell').isEnabled()).toBe(false);
+		for (const name of WRECK.gone) expect(nodes(name)[0]!.scaling.length()).toBe(0);
+		pose();
+		for (const name of WRECK.gone) expect(nodes(name)[0]!.scaling.x).toBeCloseTo(1, 5);
+	});
+
+	it('keeps its maker’s own form where the armour cannot load', async () => {
+		view.dispose();
+		const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const none = Promise.reject(new Error('404'));
+		view = createCycloneView(scene, CITY_LOOK, Promise.resolve(files), none);
+		await none.catch(() => {});
+		await new Promise((done) => setTimeout(done));
+		pose({ armour: { k: 1, stance: null } });
+		expect(mesh('Cyclone mesh').isEnabled()).toBe(true);
+		expect(view.meshes().some((m) => m.name.endsWith('shell'))).toBe(false);
+		expect(said.mock.calls.filter(([what]) => String(what).includes('armour'))).toHaveLength(1);
+		said.mockRestore();
+	});
+});

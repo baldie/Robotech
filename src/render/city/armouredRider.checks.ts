@@ -40,6 +40,9 @@ export interface Rider {
 /** The light in its launchers is no piece of the armour. */
 const armour = (model: ArmouredRiderModel) => model.meshes.filter((m) => !m.name.endsWith('flash'));
 
+/** What Rand's has on its back (#3428, tools/assets/backPack.ts) is one piece with its chest. */
+const piece = (joint: string): string => (joint === 'pack' ? 'chest' : joint);
+
 /** A file under public/, as a link the loader takes with no server. */
 async function local(url: string): Promise<string> {
 	const file = `public${url}`;
@@ -86,7 +89,7 @@ export async function rider(who: Who): Promise<Rider> {
 			settle();
 			return { ...pose, short };
 		},
-		parts: () => partsOf(armour(model))
+		parts: () => partsOf(armour(model), piece)
 	};
 }
 
@@ -161,8 +164,8 @@ const SUNK = 0.02;
 export function amiss(t: Rider): string[] {
 	const meshes = armour(t.model);
 	return [
-		...clashes(meshes, t.meetings).map((pair) => `${pair} through`),
-		...gaps(meshes, t.meetings).map((pair) => `${pair} apart`),
+		...clashes(meshes, t.meetings, piece).map((pair) => `${pair} through`),
+		...gaps(meshes, t.meetings, piece).map((pair) => `${pair} apart`),
 		...[...t.parts()].flatMap(([name, { box }]) =>
 			box[1] < -SUNK ? [`${name} ${(-box[1]).toFixed(3)} m under`] : []
 		)

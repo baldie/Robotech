@@ -7,6 +7,7 @@ import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
 import { copyBrowserDecoders, DECODER_DIR } from './decoders';
+import { repaintJoint, splitBackPack } from './backPack';
 import { buildEarth } from './earth';
 import { buildKits } from './kit';
 import { KITS } from './kits';
@@ -110,11 +111,11 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *     `cyclone/slice`, `earth-rider/slice`, `invid-scout/slice`, `lunk-truck/slice`, `gallant/slice` and `canister/slice` are `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 25,072 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 26,291 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 9,381,658 budgeted is 9,657,719 bytes (9.66 MB) actually fetched, or
- * 9,919,330 (9.92 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 9,381,658 budgeted is 9,658,938 bytes (9.66 MB) actually fetched, or
+ * 9,920,549 (9.92 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -126,7 +127,8 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  * `guardian` (#218) and `battloid` (#219) variants are left out the same way: each loads
  * instead of the hero's slice, never as well. A `picked` variant (#3246) is not in
  * a first load at all: only a player who picks it in Options > Experimental > Model
- * preview fetches it. One that a wave starts to use needs a `slice` and its room here.
+ * preview fetches it. One that a wave starts to use needs a `slice` and its room here. An
+ * `earth` variant (#3428) is loaded in the Earth biome alone: `checkEarthBudget` weighs it.
  *
  * Every figure above is measured against the files on disk by
  * `budget.test.ts`, so it cannot rot into a wrong number quietly.
@@ -147,6 +149,38 @@ export function checkBudget(entries: ManifestEntry[], limitBytes: number): Findi
 			detail:
 				`slice-only total ${total} bytes is ${total - limitBytes} over the ${limitBytes} byte budget ` +
 				`(rig and lite variants excluded). Largest: ${largest}.`
+		}
+	];
+}
+
+/** The models only the Earth biome loads (render/city, src/render/gameAssets.ts), and the hero, which every biome does. */
+const EARTH_MODELS = [
+	...['cyclone', 'earth-rider', 'earth-pilot', 'invid-scout', 'lunk-truck', 'gallant', 'canister'],
+	'vermillion'
+] as const;
+
+/**
+ * Fails when what a player who goes to Earth fetches outweighs limitBytes (#3428): every
+ * `earth` variant, Earth's own slices, and the hero in the heaviest form it is loaded in.
+ * No ship of the space battle is among them, so the slice total says nothing of it.
+ */
+export function checkEarthBudget(entries: ManifestEntry[], limitBytes: number): Finding[] {
+	const heaviest = (id: string) =>
+		Math.max(
+			0,
+			...entries
+				.filter((e) => e.id === id && !['rig', 'picked', 'earth'].includes(e.variant))
+				.map((e) => e.bytes)
+		);
+	const total =
+		EARTH_MODELS.reduce((sum, id) => sum + heaviest(id), 0) +
+		entries.filter((e) => e.variant === 'earth').reduce((sum, e) => sum + e.bytes, 0);
+	if (total <= limitBytes) return [];
+	return [
+		{
+			severity: 'fail',
+			check: 'budget',
+			detail: `Earth's models ${total} bytes are ${total - limitBytes} over the ${limitBytes} byte budget`
 		}
 	];
 }
@@ -275,6 +309,11 @@ async function processVariant(
 	}
 	if (settings.join) await joinByMaterial(doc);
 	await weldVertices(doc);
+	if (settings.backPack) {
+		const faces = await splitBackPack(doc, settings.backPack);
+		console.log(`assets: ${model.id}/${variant} back pack: ${faces} faces of its own`);
+	}
+	if (settings.repaint) await repaintJoint(doc, settings.repaint);
 	if (settings.targetTriangles !== null) {
 		const { after } = await simplifyTo(doc, settings.targetTriangles);
 		// The simplifier overshoots its target by a model-dependent margin, so the
@@ -380,6 +419,7 @@ export async function runPipeline(opts: {
 	await writeManifest(entries, join(opts.outDir, 'manifest.json'));
 	const budget = [
 		...checkBudget(entries, opts.budgetBytes ?? SLICE_BUDGET_BYTES),
+		...checkEarthBudget(entries, opts.budgetBytes ?? SLICE_BUDGET_BYTES),
 		...checkLiteSizes(entries)
 	];
 	return { entries, findings, budget };

@@ -3,6 +3,9 @@
 import type { PreviewLoad } from './modelPreviews';
 import { ARMOUR } from '../../core/drive/armour';
 import { createCycloneModel, loadCyclone } from './cycloneModel';
+import { LOCKS } from './cycloneSwap';
+import { createCycloneSwapModel } from './cycloneSwapModel';
+import { loadRand } from './randModel';
 import { leanOf, STANDING, type StancePose } from './cycloneStance';
 
 const {
@@ -37,8 +40,16 @@ const MOVES: Readonly<
 };
 const POSES: readonly (readonly [string, string, number])[] = [
 	['The motorcycle', 'change', 0],
-	['Folding', 'change', 0.5],
-	['Folded', 'change', 1],
+	['Right boot', 'change', LOCKS.shin_R],
+	['Left boot', 'change', LOCKS.shin_L],
+	['Thighs', 'change', LOCKS.thigh],
+	['Hips', 'change', LOCKS.hips],
+	['Chest', 'change', LOCKS.chest],
+	['Right arm', 'change', LOCKS.arm_R],
+	['Left arm', 'change', LOCKS.arm_L],
+	['Wheels and engines', 'change', LOCKS.pack],
+	['Helmet', 'change', LOCKS.head],
+	['Changed', 'change', 1],
 	['Stands', 'stand', 0],
 	['Walks', 'walk', 0],
 	['Walks, passing', 'walk', 0.3],
@@ -57,7 +68,7 @@ const POSES: readonly (readonly [string, string, number])[] = [
 ];
 
 const load: PreviewLoad = async (scene) => {
-	const files = await loadCyclone(scene);
+	const [files, armour] = await Promise.all([loadCyclone(scene), loadRand(scene)]);
 	return {
 		acts: {
 			change: ARMOUR.changeMs / 1000,
@@ -65,7 +76,7 @@ const load: PreviewLoad = async (scene) => {
 		},
 		poses: POSES,
 		make() {
-			const model = createCycloneModel(scene, files);
+			const model = createCycloneSwapModel(scene, createCycloneModel(scene, files), armour);
 			return {
 				root: model.root,
 				meshes: model.meshes,
@@ -81,6 +92,7 @@ const load: PreviewLoad = async (scene) => {
 		dispose() {
 			files.cyclone.dispose();
 			files.rider.dispose();
+			armour.dispose();
 		}
 	};
 };

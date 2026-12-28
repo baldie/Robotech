@@ -909,7 +909,9 @@ the episodes show was not checked.
 
 - **In the game** (`rand-cyclone`, #3250) it stands 1.97 m, as the player's
   armour does. The model has a blade along the right forearm and a gun on the
-  left one. On screen it is **Blue Cyclone armour**, never Rand.
+  left one. On screen it is **Blue Cyclone armour**, never Rand. Since #3428 the
+  player's own Cyclone changes into it, its helmet red as the rider's: its rounds
+  leave the left forearm, its missiles the engines outside its shoulder wheels.
 - **Its colours are a drawing's** that David chose (#3392;
   `mecha/cyclone_blue_armour.jpg` in `Reference/README.md`): mid blue, pale
   forearms and thighs, red knee caps, a green visor. Where the drawing comes from
