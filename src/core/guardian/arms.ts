@@ -6,10 +6,21 @@
  */
 import { CAR_THROW } from './carThrow';
 import type { Carry } from './carry';
+import type { Vec3 } from '../math';
 import type { ModeState } from './mode';
 
 /** The car in the hand: which, and how far along (`Carry`, less what only its own player's step reads). */
 export type HeldCar = Pick<Carry, 'car' | 'ms' | 'from' | 'throwMs'>;
+
+/** A Battloid's left-hand reach (#701) or foe grapple (#2313, #2355) as another page draws it. */
+export interface SeenReach {
+	/** 0..1 how far the left hand is out (and the gun arm down). */
+	readonly amount: number;
+	/** Where in the world the left hand reaches to. */
+	readonly target: Vec3;
+	/** Metres the body leans forward along the nose (0 for a grapple). */
+	readonly lean: number;
+}
 
 export interface ArmsSeen {
 	/** Stood idle (`standsIdle`): the arms go to standing at ease (#2885). */
@@ -19,6 +30,8 @@ export interface ArmsSeen {
 	readonly carry?: HeldCar;
 	/** Ms since it let a car go: the follow-through. */
 	readonly threw?: number;
+	/** Left hand reaching into an opening (#701) or gripping a foe (#2313). */
+	readonly reach?: SeenReach;
 }
 
 /** The walk (`ModeState.gait`, 0..1) below which it counts as stood still. A taste guess (silhouettes). */
