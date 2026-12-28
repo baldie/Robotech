@@ -213,7 +213,9 @@ function lumpsOf(shapes: readonly Shape[]): number[] {
 export function openGround(
 	layout: CityLayout,
 	boxes: readonly WorldBox[],
-	fallen: readonly number[] = []
+	fallen: readonly number[] = [],
+	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs. A Scout's. */
+	by: { readonly body: number; readonly climb: number } = OPEN_GROUND
 ): OpenGround {
 	const { ground } = localeOf(layout);
 	const standing: Standing[] = [];
@@ -237,9 +239,9 @@ export function openGround(
 			...(building !== undefined ? { building } : {}),
 			...(plan ? { plan } : {})
 		};
-		const wall = Math.min(r.x, r.z) > 0.5 && top > OPEN_GROUND.climb && c.y - r.y <= 1;
+		const wall = Math.min(r.x, r.z) > 0.5 && top > by.climb && c.y - r.y <= 1;
 		const home = building !== undefined && !!layout.buildings[building]?.prefab;
-		if (home && !wall && top > OPEN_GROUND.climb) continue;
+		if (home && !wall && top > by.climb) continue;
 		if (home && wall) {
 			const had = homes.get(building) ?? it;
 			homes.set(building, {
@@ -253,8 +255,8 @@ export function openGround(
 			continue;
 		}
 		// Over its head: it walks under.
-		if (c.y - r.y > OPEN_GROUND.climb + 1) continue;
-		if (top - groundTop(layout, c.x, c.z) <= OPEN_GROUND.climb) low.push(it);
+		if (c.y - r.y > by.climb + 1) continue;
+		if (top - groundTop(layout, c.x, c.z) <= by.climb) low.push(it);
 		else if (!plan) standing.push(it);
 		else if (!plans.has(plan)) {
 			plans.add(plan);
@@ -265,7 +267,7 @@ export function openGround(
 	const piles: RubbleShape[] = fallen.map((id) => rubbleShape(layout, id));
 	return openFloor({
 		bounds: grown(ground, -OPEN_GROUND.edge),
-		body: OPEN_GROUND.body,
+		body: by.body,
 		standing,
 		height(x, z) {
 			let y = groundTop(layout, x, z);

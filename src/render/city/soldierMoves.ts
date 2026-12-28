@@ -5,7 +5,8 @@
 // reach the ground and do not bend at the ankle, so a leg tips up on its toe as a stiff
 // boot does. An arm comes up level before it fires: that is all the warning there is.
 //
-// Nothing here knows of a fight. Every number is a guess (Taste.md), not yet seen by David.
+// `poseAt` is for the show and knows of no fight; `liveAt` (#3424) is the same body doing what
+// one's core record says. Every number is a guess (Taste.md), not yet seen by David.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import {
@@ -47,6 +48,8 @@ export interface ArmPose {
 	/** Up, its gun level and straight ahead: 0 .. 1; and thrown back by a shot: 0 .. 1. */
 	readonly aim: number;
 	readonly kick: number;
+	/** The forearm turned up from there, out to its side (radians): a hand put up. */
+	readonly lift?: number;
 }
 export interface SoldierPose {
 	/** Where all of it has gone from where it began: m ahead of it, and radians to its left. */
@@ -70,6 +73,7 @@ export interface SoldierPose {
 export const ACTS = {
 	stand: 6,
 	notice: 2.4,
+	point: 2.8,
 	walk: 4.6,
 	fire: 4.8,
 	hit: 1.3,
@@ -123,12 +127,15 @@ const EASY: ArmPose = { swing: 0.05, out: 0.09, bend: 0.2, aim: 0, kick: 0 };
 const LIMP: ArmPose = { swing: -0.22, out: 0.24, bend: -0.25, aim: 0, kick: 0 };
 /** Flat on its back, its arms fallen open. */
 const FLUNG: ArmPose = { swing: -0.45, out: 0.55, bend: -0.5, aim: 0, kick: 0 };
+/** Its arm straight up and out to its side, as high as it goes with no part of it in its body (#3424). */
+const SIGNAL: ArmPose = { swing: 0.3, out: 1.1, bend: -0.5, aim: 0, kick: 0, lift: 0.75 };
 const armMix = (a: ArmPose, b: ArmPose, k: number): ArmPose => ({
 	swing: mix(a.swing, b.swing, k),
 	out: mix(a.out, b.out, k),
 	bend: mix(a.bend, b.bend, k),
 	aim: mix(a.aim, b.aim, k),
-	kick: mix(a.kick, b.kick, k)
+	kick: mix(a.kick, b.kick, k),
+	lift: mix(a.lift ?? 0, b.lift ?? 0, k)
 });
 
 const POSE: SoldierPose = {
@@ -240,6 +247,77 @@ function fallenAt(fall: number): SoldierPose {
 	};
 }
 
+/** Its right arm put `up` with its fist alight, and brought `down` to point straight ahead: 0 to 1 each. */
+function pointing(up: number, down: number, from: SoldierPose = POSE): SoldierPose {
+	const raised = armMix(from.arms.R, SIGNAL, up);
+	return {
+		...from,
+		body: { ...from.body, yaw: (from.body.yaw ?? 0) - 0.08 * up + 0.1 * down },
+		arms: { ...from.arms, R: armMix(raised, { ...EASY, aim: 1 }, down) },
+		flash: { ...from.flash, R: up > 0.6 ? 1 : 0 },
+		head: [from.head[0], from.head[1] - 0.06 * up],
+		eye: mix(from.eye, 1, Math.max(up, down))
+	};
+}
+
+/** One that walks and points for real (#3424), as its body is now: each 0 to 1 but `steps`. */
+export interface Living {
+	/** Footfalls so far, the left's the even ones; and how far it is into its walk. */
+	readonly steps: number;
+	readonly walk: number;
+	/** Its right arm up, then down on somebody; its left up to fire, its light, and thrown back by it. */
+	readonly up: number;
+	readonly down: number;
+	readonly aim: number;
+	readonly lit: number;
+	readonly kick: number;
+	/** A blow it is still coming out of, and how far it has fallen. */
+	readonly struck: number;
+	readonly fallen: number;
+}
+
+/** A walking foot is in the air for this much of a step, and goes this high (m). */
+const TREAD = { air: 0.8, high: 0.09 } as const;
+
+/** What its body does as it is in `m`, a footfall every `stride` (m): its feet stay where they come down. */
+export function liveAt(m: Living, stride: number): SoldierPose {
+	if (m.fallen > 0) return fallenAt(m.fallen);
+	const { walk } = m;
+	const far = ((2 - TREAD.air) / 2) * stride;
+	const foot = (late: 0 | 1): FootPlace => {
+		// Down on the whole number, and up `air` before the next one of its own.
+		const u = (((m.steps + late + TREAD.air) % 2) + 2) % 2;
+		if (u >= TREAD.air) return { z: walk * mix(far, -far, (u - TREAD.air) / (2 - TREAD.air)) };
+		const over = u / TREAD.air;
+		return {
+			z: walk * mix(-far, far, smooth(over)),
+			up: walk * TREAD.high * Math.sin(Math.PI * over),
+			hang: walk * 0.22 * Math.sin(Math.PI * over) ** 2
+		};
+	};
+	const sway = Math.sin((m.steps - 0.5) * Math.PI) * walk;
+	const arm = (side: 1 | -1): ArmPose => ({
+		...EASY,
+		swing: EASY.swing + side * 0.2 * sway,
+		out: EASY.out + 0.09 * walk
+	});
+	const left = armMix(arm(1), { ...EASY, aim: 1, kick: m.kick }, m.aim);
+	return pointing(m.up, m.down, {
+		...POSE,
+		body: {
+			side: -0.02 * sway,
+			up: -0.03 * m.struck,
+			ahead: -0.05 * m.struck,
+			pitch: 0.015 * walk - 0.15 * m.struck,
+			yaw: 0.16 * m.struck - 0.08 * m.aim
+		},
+		feet: { L: foot(0), R: foot(1) },
+		arms: { L: left, R: arm(-1) },
+		flash: { L: m.lit, R: 0 },
+		eye: mix(0.85, 1, m.aim) - 0.5 * m.struck
+	});
+}
+
 /** `act`, `k` (0 to 1) of the way through; every one starts as the last one ends. */
 export function poseAt(act: SoldierAct, k: number): SoldierPose {
 	const s = k * ACTS[act];
@@ -271,6 +349,11 @@ export function poseAt(act: SoldierAct, k: number): SoldierPose {
 				},
 				eye: mix(0.85, 1, eye)
 			};
+		}
+		case 'point': {
+			// Up, and held with a light at the fist; then down, straight at whoever it is for.
+			const up = step(s, 0.1, 0.45) * (1 - step(s, 1.2, 1.5));
+			return pointing(up, step(s, 1.2, 1.5) * (1 - step(s, 1.9, 2.6)));
 		}
 		case 'walk':
 		case 'turn':
@@ -525,11 +608,12 @@ export function strike(model: SoldierModel, asked: SoldierPose, rig: SoldierRig)
 	model.glow('eye', pose.eye);
 	let short = 0;
 	for (const side of SIDES) {
-		const { swing, out, bend, aim, kick } = pose.arms[side];
+		const { swing, out, bend, aim, kick, lift = 0 } = pose.arms[side];
 		const barrel = flip(BARREL, side);
 		const upper = slerp(upperArm(side, swing, out), upperArm(side, AIMED.swing, AIMED.out), aim);
 		const level = multiply(back(upperArm(side, AIMED.swing, AIMED.out)), between(barrel, Z));
-		const fore = slerp(turnAbout(X, -bend), level, aim);
+		const raised = multiply(turnAbout(Z, side === 'L' ? lift : -lift), turnAbout(X, -bend));
+		const fore = slerp(raised, level, aim);
 		model.set(`Arm.${side}`, babylon(upper));
 		model.set(`Fore.${side}`, babylon(fore));
 		const thrown = rotateVector(fore, scale(barrel, -KICK * kick));

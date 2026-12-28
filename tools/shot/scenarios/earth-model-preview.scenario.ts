@@ -93,6 +93,30 @@ export default {
 		'&previewat=fly,0.5&previewon=16',
 		{ camera: '-172:6.5:0,14,215,-2' }
 	),
+	'preview-royal-green': show(
+		'royalgreen',
+		'The Royal Command Battloid in dark green and orange (#3429)',
+		'',
+		{ hud: true }
+	),
+	'preview-royal-green-phone': show(
+		'royalgreen',
+		'The Royal Command Battloid in dark green and orange, on a phone (#3429)',
+		'',
+		{ hud: true, device: 'phone' }
+	),
+	'preview-royal-both': show(
+		'royal',
+		'Both paints of the Royal Command Battloid side by side: front (#3429)',
+		'&previewat=stand,0&previewon=16,-4&previewwith=royalgreen,0,8',
+		{ camera: '-172:4.6:0,14,90,0' }
+	),
+	'preview-royal-both-back': show(
+		'royal',
+		'Both paints of the Royal Command Battloid side by side: back (#3429)',
+		'&previewat=stand,0&previewon=16,-4&previewwith=royalgreen,0,8',
+		{ camera: '-172:4.6:0,14,270,0' }
+	),
 	'preview-soldier': show('soldier', 'The Invid Soldier in the Earth town (#3255)', '', {
 		hud: true
 	}),

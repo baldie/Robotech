@@ -19,6 +19,8 @@
 #    of the cannon, and the missiles and engines in the pods.
 #  - **Paint.** The maker's own, read off their picture with its edges drawn clean, and
 #    lifted, worn and shaded as the other Invid are.
+#  - **Paints it twice**, on two sheets laid out alike: navy and pink, the maker's own and
+#    Sera's; and dark green and orange, Corg's (#3429), the colours of the show.
 # The file's frame: metres, y = 0 the ground, front +z, its left +x.
 import os
 import sys
@@ -52,6 +54,18 @@ JOINT, HOLLOW, STEEL = (44, 42, 60), (20, 18, 30), (122, 112, 118)
 WARHEAD, SHOT, HEAT = (96, 104, 190), (255, 172, 226), (255, 226, 240)
 # How much brighter, and plus what: its dark paint and its pale.
 LIFT = (1.3, (9, 7, 15)), (1.05, (0, 0, 0))
+# Corg's, as they must be for the game's light to show them as the show does.
+GREEN, ORANGE, SLOT = (110, 142, 108), (242, 160, 92), (156, 84, 48)
+NIGHT, SHINE, LILAC = (34, 37, 58), (196, 200, 232), (180, 174, 186)
+IRIS, PUPIL = (150, 205, 250), (16, 26, 48)
+# The maker's navy and pink, and the dark pink of the slots.
+NAVY, PINK, DARK_PINK = (48, 41, 74), (218, 122, 164), (164, 90, 120)
+# The shine on its cockpit plate: how far down, how far to its left, and how wide (half).
+SHINES = (.1, .2, .3, .45, .6, .8, .92), (-1, .6, 1.6, .3, -.4, .5, .6), (0, 1.2, 1.1, .6, .8, .5, 0)
+# How far round its joint the shoulder is bare.
+SEAT = 7
+# How much of the green the maker's black keeps: on these pieces the show has none.
+BARE, PANEL = {'arm': 1, 'knee': 1, 'hip': .8, 'blade': 1, 'fore': .6, 'gun': .6}, .3
 LIGHTS = ('eye', 'muzzle', 'rounds', 'thrust')
 
 
@@ -429,6 +443,39 @@ def lifted(c):
 	return np.minimum(255, dark + (light - dark) * pale)
 
 
+def corgs(name, points, paint, sera):
+	"""
+	Corg's paint where the maker's is `paint` (nan where there is none, and it is ours, `sera`):
+	green for the navy, orange for the pink, each as light or dark as the maker has it there.
+	"""
+	if name == 'eye':
+		# Blue, a dark bar up it, a dark rim round it.
+		across, out = abs(points[:, 0]), np.hypot(points[:, 0], points[:, 1] - EYE[1])
+		dark = np.maximum(np.clip((.62 - across) / .12, 0, 1), np.clip((out - 1.95) / .12, 0, 1))[:, None]
+		return np.array(IRIS) * (1 - dark) + np.array(PUPIL) * dark
+	if name in ('thumb', 'palm', 'finger1', 'finger2', 'finger3', 'elbow'):
+		return np.repeat(np.array(LILAC, 'd')[None], len(points), 0)
+	ours = np.isnan(paint[:, 0])
+	p = np.where(ours[:, None], 0, paint)
+	pink = np.clip((p[:, 0] - p[:, 1] - 14) / 40, 0, 1)[:, None]
+	deep = np.clip((p[:, 0] - DARK_PINK[0]) / (PINK[0] - DARK_PINK[0]), 0, 1)[:, None]
+	bright = np.clip(p.sum(1) / sum(NAVY), BARE.get(name, PANEL), 1.25)[:, None]
+	c = np.array(GREEN) * bright * (1 - pink) + (np.array(SLOT) * (1 - deep) + np.array(ORANGE) * deep) * pink
+	if name == 'canopy':
+		# Near-black, with the one long shine the show draws down it.
+		x, y = points[:, 0], points[:, 1]
+		lo, hi = fine[name][0][:, 1].min(), fine[name][0][:, 1].max()
+		down = (hi - y) / (hi - lo)
+		middle, half = (np.interp(down, SHINES[0], k) for k in SHINES[1:])
+		lit = np.clip((half - abs(x - middle)) / .2 + .5, 0, 1) * (half > 0)
+		c = np.array(NIGHT) + (np.array(SHINE) - np.array(NIGHT)) * lit[:, None]
+	if name == 'arm':
+		cap = np.clip((SEAT - np.linalg.norm(points - np.array(SHOULDER), axis=1)) / .2 + .5, 0, 1)[:, None]
+		c = c + (np.array(LILAC) - c) * cap
+	c[ours] = sera[ours]
+	return c
+
+
 def colours(name):
 	v, f = fine[name]
 	if name in LAMP:
@@ -438,7 +485,7 @@ def colours(name):
 				# Each a dark ring round a pale nose.
 				c = c * np.clip((-points[:, 2] - 9.4) / 1.8, .35, 1)[:, None]
 				c[points[:, 2] < -11.05] = (200, 206, 255)
-			return c / 255
+			return np.concatenate([c, c], 1) / 255
 		return lamp
 	made, places, count = [], [], 0
 	for a, b, c in source.get(name, []):
@@ -452,6 +499,7 @@ def colours(name):
 
 	def colour(points, who, share):
 		c = np.repeat(np.array(OWN.get(name, HOLLOW), 'd')[None], len(points), 0)
+		theirs = np.full_like(c, np.nan)
 		if made:
 			hit = [skin.find_nearest(Vector(p)) for p in points]
 			ok = np.array([d < (4 if name == 'eye' else .3) for _, _, _, d in hit])
@@ -460,27 +508,36 @@ def colours(name):
 			w = np.stack([np.linalg.norm(np.cross(corners[:, y] - at_, corners[:, z] - at_), axis=1) for y, z in ((1, 2), (2, 0), (0, 1))], 1)
 			w /= np.maximum(w.sum(1), 1e-12)[:, None]
 			paint = seen((uv[tri] * w[..., None]).sum(1))
+			theirs[ok] = paint[ok]
 			c[ok] = paint[ok] if name == 'eye' else lifted(paint[ok])
+		corg = corgs(name, points, theirs, c)
 		if name == 'eye':
-			return np.minimum(1, c / 255 * 1.35)
+			return np.concatenate([np.minimum(1, c / 255 * 1.35), corg / 255], 1)
 		if name in ('leafo', 'leafi'):
 			inner = flat(v, f)[0][who][:, 2] > .3
-			c[inner] = JOINT
+			c[inner] = corg[inner] = JOINT
 		if name == 'engine':
-			c[np.linalg.norm(points - (np.array(ENGINE) + unit(ENGINE_WAY) * .9), axis=1) < 1.55] = HOLLOW
+			bore = np.linalg.norm(points - (np.array(ENGINE) + unit(ENGINE_WAY) * .9), axis=1) < 1.55
+			c[bore] = corg[bore] = HOLLOW
 		near = np.array([ridge.find(p)[2] for p in points])
 		wear = np.clip(1.1 - near / .3, 0, 1)[:, None]
 		dark = c.sum(1) < 150
-		c = c + (np.minimum(255, c * 1.25 + 24) - c) * wear * np.where(dark, .25, .7)[:, None]
 		line = np.array([seams.find(p)[2] or 0 for p in points]) if len(made) else np.full(len(points), 9)
-		c = c + (np.array(HOLLOW) - c) * np.clip(1.5 - line / .16, 0, 1)[:, None] * .85
+		# A piece with no fold in it has no seam to find, and Sera's is dark all over for it (#3427).
+		folded = seams.find(points[0])[2] is not None
 		open_sky = (sky[f[who]] * share).sum(1)
-		return c / 255 * (.55 + .45 * np.clip(open_sky / .6, 0, 1) ** .8)[:, None]
+
+		def finished(c, line):
+			c = c + (np.minimum(255, c * 1.25 + 24) - c) * wear * np.where(dark, .25, .7)[:, None]
+			c = c + (np.array(HOLLOW) - c) * np.clip(1.5 - line / .16, 0, 1)[:, None] * .85
+			return c / 255 * (.55 + .45 * np.clip(open_sky / .6, 0, 1) ** .8)[:, None]
+		return np.concatenate([finished(c, line), finished(corg, line if folded else np.full(len(points), 9))], 1)
 	return colour
 
 
 uvs = unwrapped(slim, SHEET)
-sheet, done = np.zeros((SHEET, SHEET, 3)), np.zeros((SHEET, SHEET), int)
+# Both paints at once: red, green and blue of Sera's, then of Corg's.
+sheet, done = np.zeros((SHEET, SHEET, 6)), np.zeros((SHEET, SHEET), int)
 for name in slim:
 	painted(sheet, done, uvs[name], *slim[name], *fine[name], colours(name))
 print('battloid: %.0f%% of the sheet used, %.0f s' % (100 * (done > 0).mean(), time.time() - BEGAN))
@@ -544,8 +601,10 @@ def dressed(names):
 	return [np.concatenate(x) for x in zip(*out)]
 
 
+# Corg's sheet rides on the thrust, whose own light is the same on both: the game gives
+# whichever sheet it wants to every piece (src/render/city/royalModel.ts).
 write_glb(os.path.join(OUT, 'battloid.glb'), NAME, 'tools/assets/blender/royal_command_battloid.py', joints, [
 	(NAME + ' shell', NAME, *dressed([n for n in slim if n not in LIGHTS])),
 	*((NAME + ' ' + n, NAME + n.capitalize(), *dressed([n])) for n in LIGHTS),
-], png(sheet, OUT))
+], {NAME: png(sheet[..., :3], OUT), NAME + 'Thrust': png(sheet[..., 3:], OUT)})
 print('battloid: done in %.0f s' % (time.time() - BEGAN))

@@ -22,6 +22,7 @@ import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
 import { heightAbove } from '../gear/gear';
 import { bleedPose, type BleedStage } from '../earth/bleedPose';
+import { isOff, soldierPose, type SoldierStage } from '../earth/soldierPose';
 import { bunchPose, isBunch, type BunchStage } from '../earth/bunchPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
@@ -112,6 +113,8 @@ export type StartStage =
 	| BleedStage
 	/** `?shotbunch=<n>` (#3417): on the Cyclone in the Earth town, `n` Scouts bunched ahead and coming. */
 	| BunchStage
+	/** `?shotsoldier=<m>` (#3424): on foot in the Earth town, a Soldier that far off with a few Scouts. */
+	| SoldierStage
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -325,6 +328,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return bleedPose(r, rules, stage);
 		case 'bunch':
 			return bunchPose(r, rules, stage);
+		case 'soldier':
+			return soldierPose(r, rules, stage);
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
@@ -616,6 +621,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['x']) && isFinite(x['z']) && isFinite(x['yaw']);
 		case 'bunch':
 			return isBunch(x['count']);
+		case 'soldier':
+			return isOff(x['off']);
 		case 'spareDeck':
 			return typeof x['aboard'] === 'boolean';
 		case 'repair': {
