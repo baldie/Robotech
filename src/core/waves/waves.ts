@@ -297,8 +297,6 @@ export interface Waves {
 	readonly endless?: Endless;
 	/** The rest of a wave too big to be in the city at once (#3034, ./crowd). Absent: all of it is in. */
 	readonly reserve?: Reserve;
-	/** On Earth (#2906, core/earth/invidWaves): the first wave's Invid has been on to the player. Absent: not yet, or not there. */
-	readonly met?: true;
 	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */
 	readonly kills?: number;
 	/** How many of those were Invid Scouts (#3417): each scores less. Absent for none. */

@@ -377,6 +377,9 @@ import type { SoldierStep } from './earth/soldier';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
+import type { EnforcerStep } from './earth/enforcer';
+import { enforcerTakes } from './earth/enforcerBody';
+import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
 import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
@@ -463,6 +466,7 @@ import {
 	type Shot
 } from './gun/gun';
 import {
+	TIERS,
 	createHealth,
 	healthFraction,
 	hitMany,
@@ -674,6 +678,8 @@ export interface RunRules {
 		readonly soldiers?: typeof SOLDIER_CODE;
 		/** The Shock Troopers' (#3425, earth/trooperStep). Absent: none come. */
 		readonly troopers?: typeof TROOPER_CODE;
+		/** The Enforcers' (#3426, earth/enforcerStep). Absent: none come. */
+		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
 		/** The swarm experiment (#3507, earth/swarm), put there by the tools alone. Absent: the Scouts as shipped. */
@@ -2036,7 +2042,11 @@ export interface RunStep {
 		readonly bursts?: readonly Vec3[];
 		/** What a disc of theirs met: a window's glass (`pane`) or the player (`hit`) among it. */
 		readonly discs?: readonly DiscLanded[];
-		/** How many of `down` were Soldiers, Shock Troopers or Royal Command Battloids, and how many the score takes no notice of. */
+		/** What an Enforcer did (#3426, earth/enforcerStep). */
+		readonly heavy?: HeavyStep;
+		/** What `down` is worth over that many Scouts (#3426, core/score): an Enforcer is worth ten. */
+		readonly worth?: number;
+		/** How many of `down` were no Scouts, and how many the score takes no notice of. */
 		readonly soldiers?: number;
 		readonly guests?: number;
 	};
@@ -5780,7 +5790,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				return { run, events: [], at: hit.at ?? run.craft.position, hull: false, shield: null };
 			// A Royal Command Battloid's shields, and where it is soft (#3432).
 			const taken = scout.royal ? (rules?.scouts?.royals?.takes(scout, hit) ?? 1) : 1;
-			const worn = hitMany(scout.health, hits, hit.damage * taken);
+			// An Enforcer's shell (#3426) shrugs off what does not find its eye or its back.
+			const damage = scout.enforcer ? enforcerTakes(scout, hit) : hit.damage * taken;
+			const worn = hitMany(scout.health, hits, damage);
 			// Shot from out of sight, it goes to see where that came from (#1486), as any foe.
 			const alert =
 				hit.shooter && worn.events.length ? shotFrom(scout.alert, hit.shooter) : scout.alert;
@@ -5868,10 +5880,11 @@ function machineHit(
 export const forwardOf = (craft: FlightState) =>
 	rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 
-/** `s` with the run held: a Shock Trooper as deep in the ground as it is, too (#3425). */
+/** `s` with the run held: a Shock Trooper as deep in the ground as it is, too (#3425), and an Enforcer's feet where they are (#3426). */
 function invidHeld(s: Scout): Scout {
-	const { trooper } = s;
+	const { trooper, enforcer } = s;
 	const held = scoutHeld(s);
+	if (enforcer) return { ...held, enforcer: { ...enforcer, treadBefore: enforcer.tread } };
 	return trooper ? { ...held, trooper: { ...trooper, sunkBefore: trooper.sunk } } : held;
 }
 
@@ -6149,7 +6162,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers, troopers, royals, swarm: trial } = rules.scouts;
+	const { world, soldiers, troopers, enforcers, royals, swarm: trial } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
@@ -6159,7 +6172,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
 	// The experiment (#3507) sees them all as the step began, and never `now`, which changes as each one goes.
 	const picks = trial?.code.picksOf(trial, run.scouts, world, rules.storm?.stormHides);
-	const went = now.map((s, k): SoldierStep & TrooperStep & RoyalStep => {
+	const went = now.map((s, k): SoldierStep & TrooperStep & EnforcerStep & RoyalStep => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
 		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
@@ -6172,24 +6185,26 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			rules.invid?.code.comesDown(s, run, rules, now) ??
 			(s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
-				: s.trooper && troopers
-					? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
-					: s.kind && soldiers
-						? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
-						: stepScout(
-								s,
-								seen,
-								world,
-								STEP_MS,
-								fallen,
-								pulses,
-								taken,
-								plants,
-								peeked,
-								others,
-								rumbles,
-								picks?.[k]
-							));
+				: s.enforcer && enforcers
+					? enforcers.stepOne(s, seen, world, pulses, fallen)
+					: s.trooper && troopers
+						? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
+						: s.kind && soldiers
+							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+							: stepScout(
+									s,
+									seen,
+									world,
+									STEP_MS,
+									fallen,
+									pulses,
+									taken,
+									plants,
+									peeked,
+									others,
+									rumbles,
+									picks?.[k]
+								));
 		now[k] = out.scout;
 		return out;
 	});
@@ -6221,6 +6236,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const launches = went.flatMap((w) => w.launches?.from ?? []);
 	const hums = went.flatMap((w) => w.hums ?? []);
 	const warns = went.flatMap((w) => w.warns ?? []);
+	const heaved = enforcers?.heaving(next, went, quarry, rules);
+	if (heaved) next = heaved.run;
+	const heavy = heaved?.heavy;
 	const fired = went.flatMap((w) => w.fires?.barrels[0] ?? []);
 	const [ridges, swells, breaks, digs] = (['ridged', 'swells', 'breaks', 'digs'] as const).map(
 		(what) => went.flatMap((w) => w[what] ?? [])
@@ -6240,13 +6258,22 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	);
 	const spotted = went.filter((w) => w.raised === 'spotted').length;
 	const touched = went.flatMap((w) => w.touched ?? []);
-	const tremors = went.flatMap(({ landed, scout }): Tremor[] =>
-		landed ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
-	);
+	const tremors = [
+		...went.flatMap(({ landed, scout }): Tremor[] =>
+			landed ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
+		),
+		...(heaved?.tremors ?? [])
+	];
 	const clawed = went.flatMap(({ clawed: at }): InvidHit[] =>
 		at ? [{ who: 'scout', at, damage: INVID_HARM.claw }] : []
 	);
-	const harm = [...clawed, ...(flown?.harm ?? []), ...(swarm?.harm ?? [])];
+	const harm = [...clawed, ...(flown?.harm ?? []), ...(swarm?.harm ?? []), ...(heaved?.harm ?? [])];
+	// What each that fell is worth over a Scout, by what it took to put down (#3426: an Enforcer alone, for now).
+	const worth = fell.reduce(
+		(sum, { scout: { enforcer, guest, health } }) =>
+			enforcer && !guest ? sum + health.max - TIERS.grunt : sum,
+		0
+	);
 	return {
 		...step,
 		run: next,
@@ -6268,6 +6295,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		breaks.length ||
 		digs.length ||
 		fired.length ||
+		heavy ||
 		bursts.length ||
 		launches.length ||
 		hums.length ||
@@ -6290,6 +6318,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(breaks.length ? { breaks } : {}),
 						...(digs.length ? { digs } : {}),
 						...(fired.length ? { fired } : {}),
+						...(heavy ? { heavy } : {}),
+						...(worth ? { worth } : {}),
 						...(bursts.length ? { bursts } : {}),
 						...(launches.length ? { launches } : {}),
 						...(hums.length ? { hums } : {}),

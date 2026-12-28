@@ -242,9 +242,10 @@ function atPlayer(s: Scout, player: Vec3, rules: RunRules): boolean {
 	);
 }
 
-/** The cases have Scouts, Soldiers and (in higher-rank fixtures, #3509) Royal Command Battloids; a Shock Trooper (#3425) would be a case gone wrong. */
+/** The cases have Scouts, Soldiers and (in higher-rank fixtures, #3509) Royal Command Battloids: a Shock Trooper (#3425) or an Enforcer (#3426) among them would be a case gone wrong. */
 export function roleOf(s: Pick<Scout, 'kind' | 'id'>): Role {
-	if (s.kind === 'shockTrooper') throw new Error(`Invid ${s.id} is a Shock Trooper`);
+	if (s.kind && s.kind !== 'soldier' && s.kind !== 'royalCommand')
+		throw new Error(`Invid ${s.id} is no Scout, Soldier or Royal Command Battloid: ${s.kind}`);
 	return s.kind ?? 'scout';
 }
 

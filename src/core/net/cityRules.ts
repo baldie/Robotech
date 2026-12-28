@@ -27,10 +27,12 @@ import { pickBigger } from '../earth/soldier';
 import { SOLDIER_CODE } from '../earth/soldierStep';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
+import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { pickSkid, SKID } from '../drive/skid';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
-import { homeDoorGaps, homeGaps } from '../earth/homeInterior';
+import { homeDoorGaps, homeGaps, homeRoofGaps } from '../earth/homeInterior';
+import type { HomeId } from '../earth/homePlans';
 import { isHomeId } from '../earth/homePrefabs';
 import { houseIndoors, type Indoors } from '../earth/indoors';
 import { peekInsides, pickSearchEye, type PeekInsides } from '../earth/peek';
@@ -119,6 +121,7 @@ import { cityStreet, type StreetSim } from '../city/street';
 import { cityRuins, type RuinSim } from '../city/ruinSim';
 import { Panes } from '../city/glass';
 import { cityGlass, type GlassSim } from '../city/glassSim';
+import type { Building } from '../city/layout';
 import { footprintOf } from '../city/ruin';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
@@ -461,20 +464,21 @@ const paned = new WeakMap<CitySim, PaneIndex>();
 /**
  * Every window of `sim`'s houses (#2896): what the hand blaster breaks and the pilot climbs through.
  * The homes' too (#3493), which no facade has: their broken ones, open already, and their
- * doorways, for what is fired in from the street (#3498). Made once.
+ * doorways and the holes in their roofs, for what is fired in from the street (#3498, #3544). Made once.
  */
 function housePanes(sim: CitySim): PaneIndex {
 	let index = paned.get(sim);
 	if (!index) {
 		const panes = sim.roam.panes ?? new Panes(sim.layout);
 		const { buildings } = sim.layout;
-		const ofHomes = (gaps: typeof homeGaps) =>
+		const ofHomes = <T>(gaps: (b: Building, id: HomeId, building: number) => T[]) =>
 			buildings.flatMap((b, id) =>
 				b.prefab && isHomeId(b.prefab.id) ? gaps(b, b.prefab.id, id) : []
 			);
 		index = {
 			...paneIndex([...buildings.flatMap((_, id) => panes.ofBuilding(id)), ...ofHomes(homeGaps)]),
-			doors: ofHomes(homeDoorGaps)
+			doors: ofHomes(homeDoorGaps),
+			roofs: ofHomes(homeRoofGaps)
 		};
 		paned.set(sim, index);
 	}
@@ -511,9 +515,14 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 	const bleeds = pickInvidBleed(search) ? { bleeds: true as const } : {};
 	// Soldiers among them (#3424, Experimental): off, none come.
 	const some = pickBigger(search) !== 'off';
-	// ...and the Shock Troopers (#3425), and the Royal Command Battloid (#3432).
+	// ...and the Shock Troopers (#3425), the Enforcer (#3426) and the Royal Command Battloid (#3432).
 	const soldiers = some
-		? { soldiers: SOLDIER_CODE, troopers: TROOPER_CODE, royals: ROYAL_CODE }
+		? {
+				soldiers: SOLDIER_CODE,
+				troopers: TROOPER_CODE,
+				enforcers: ENFORCER_CODE,
+				royals: ROYAL_CODE
+			}
 		: {};
 	// ...and the houses' insides, as the pilot meets them, for those to go in by.
 	const indoors = some ? { indoors: soldierIndoors(sim, search, insides) } : {};
