@@ -451,7 +451,14 @@ export function bodyTarget(center: Vec3, reach = 3): Target {
  * on the side it burst, so the wall shields what is behind it and nothing
  * else. With `?occlusion=off`, 1 (a blast's reach was its radius alone).
  */
-export function exposure(o: Occluders, at: Vec3, target: Target, use: Use = 'blast'): number {
+export function exposure(
+	o: Occluders,
+	at: Vec3,
+	target: Target,
+	use: Use = 'blast',
+	/** Whether a line gets there, where the caller knows of ways the boxes do not (#3543). */
+	gets: (from: Vec3, to: Vec3) => boolean = (from, to) => !ray(o, from, to, use, { short: 0.05 })
+): number {
 	if (o.masks[use].stop === 0) return 1;
 	const from = standOff(o, at, use);
 	const { center: c, reach: r } = target;
@@ -465,7 +472,7 @@ export function exposure(o: Occluders, at: Vec3, target: Target, use: Use = 'bla
 		{ x: c.x, y: c.y, z: c.z - r }
 	];
 	let reached = 0;
-	for (const p of points) if (!ray(o, from, p, use, { short: 0.05 })) reached++;
+	for (const p of points) if (gets(from, p)) reached++;
 	return reached / points.length;
 }
 

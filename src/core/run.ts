@@ -2799,7 +2799,7 @@ function glassRules(run: Run, rules: RunRules): RunRules {
 	return { ...rules, roam: { ...roam, broken: brokenSet(list) } };
 }
 
-function brokenSet(list: readonly string[]): ReadonlySet<string> {
+export function brokenSet(list: readonly string[]): ReadonlySet<string> {
 	let broken = brokenSets.get(list);
 	if (!broken) {
 		broken = new Set(list);

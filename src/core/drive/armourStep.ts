@@ -43,7 +43,7 @@ import {
 } from '../run';
 import { floorBelow } from '../collision/floor';
 import { reachOf } from '../collision/reach';
-import { bodyTarget, exposure, rayDistance } from '../world/occlusion';
+import { bodyTarget, exposure } from '../world/occlusion';
 import {
 	armourBusy,
 	burning,
@@ -75,6 +75,7 @@ import {
 	type Drive,
 	type DriveEvent
 } from './drive';
+import { missileWay } from './armourWay';
 import { skidOver, skidStep } from './skid';
 import { launched, launches } from './wheelie';
 
@@ -475,18 +476,18 @@ function targetsOf(
 	t: ArmourTuning
 ): readonly Mark[] {
 	const nose = noseOf(craft);
-	const occluders = occludersOf(rules);
+	const way = missileWay(run, rules);
 	const [cone, share] = [t.cone, t.share].map((deg) => Math.cos((deg * Math.PI) / 180));
 	const seen: (Mark & { readonly near: number })[] = [];
 	for (const s of (run.scouts ?? []).filter(scoutOut)) {
 		const at = scoutBody(s).center;
-		const way = sub(at, craft.position);
-		const far = length(way);
+		const off = sub(at, craft.position);
+		const far = length(off);
 		if (far > t.missiles.lockRange || far < 1e-3) continue;
-		const dir = scale(way, 1 / far);
+		const dir = scale(off, 1 / far);
 		const near = dot(dir, nose);
 		if (near < share!) continue;
-		if (occluders && rayDistance(occluders, craft.position, dir, far, 'missile') !== null) continue;
+		if (way(craft.position, dir, far, 'missile') !== null) continue;
 		seen.push({ id: s.id, at, near });
 	}
 	seen.sort((a, b) => b.near - a.near);
@@ -505,8 +506,10 @@ const scoutOut = (s: Scout) => scoutUp(s) && !buried(s);
 function missilesMeet(run: Run, rules: RunRules, id: number) {
 	const { cars } = rules.drive!;
 	const scouts = (run.scouts ?? []).filter(scoutOut);
+	const way = missileWay(run, rules);
 	return {
 		occluders: occludersOf(rules),
+		way: (from: Vec3, dir: Vec3, max: number) => way(from, dir, max, 'missile'),
 		cars: (run.cars ?? [])
 			.filter((c) => c.id !== id && c.drivenBy === undefined && cars[c.id])
 			.map((c) => carBox(cars[c.id]!, c)),
@@ -519,12 +522,18 @@ function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: Ru
 	if (!bursts.length) return run;
 	const shooter = (run.foot ?? run.craft).position;
 	const occluders = occludersOf(rules);
+	const way = missileWay(run, rules);
+	const gets = (from: Vec3, to: Vec3) => {
+		const off = sub(to, from);
+		const far = length(off);
+		return far <= 0.05 || way(from, scale(off, 1 / far), far - 0.05, 'blast') === null;
+	};
 	const { full, reach } = t.blast;
 	const share = (at: Vec3, s: Scout) => {
 		const { center } = scoutBody(s);
 		const off = length(sub(center, at));
 		if (off >= reach) return 0;
-		const open = occluders ? exposure(occluders, at, bodyTarget(center, 1)) : 1;
+		const open = occluders ? exposure(occluders, at, bodyTarget(center, 1), 'blast', gets) : 1;
 		return open * Math.min(1, (reach - off) / (reach - full));
 	};
 	for (const { foe, at } of bursts)
