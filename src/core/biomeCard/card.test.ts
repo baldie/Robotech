@@ -84,7 +84,10 @@ describe('the biome card (#1756)', () => {
 
 	it('names the biomes as David did', () => {
 		expect(biomeName('space')).toEqual({ name: 'Prometheus Deck', line: 'Low Earth orbit' });
-		expect(biomeName('city')).toEqual({ name: 'City Section 2', line: 'Inside Star Defense Fortress 1 (SDF-1)' });
+		expect(biomeName('city')).toEqual({
+			name: 'City Section 2',
+			line: 'Inside Star Defense Fortress 1 (SDF-1)'
+		});
 	});
 
 	it('says just Earth for the town, until David names it (#2889)', () => {
