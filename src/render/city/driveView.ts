@@ -242,6 +242,14 @@ export function createDriveView(
 	const stances = new Map<number, CarTilt>();
 	const eye = new Vector3();
 	let now = 0;
+	/** Moves the clock to `clock`; a clock gone back is a new run (#3565): no wreck carried over. */
+	const setNow = (clock: number) => {
+		if (clock < now) {
+			dents.clear();
+			alive.clear();
+		}
+		now = clock;
+	};
 	/** Each car's placement drawn shut (#1333), made once per id so the poser's map keeps it. */
 	const shutOnes = new Map<number, Placement>();
 	/** The placement a moved car is drawn as: its own, or its shut cut once core says the door is shut. */
@@ -421,7 +429,7 @@ export function createDriveView(
 			if (near?.at) near.view.fill(now);
 		},
 		frame(drive, cars, pose, at, clock = 0, faded = NONE, walker = null) {
-			now = clock;
+			setNow(clock);
 			smokeFrame(drive, cars, pose, at, clock);
 			headlights?.frame(lit(drive, cars, pose));
 			bikeFrame(drive, cars, pose, at, walker);
@@ -512,7 +520,7 @@ export function createDriveView(
 			set.updateFixed(eye);
 		},
 		stance(car, clock) {
-			now = clock;
+			setNow(clock);
 			return stanceOf(car);
 		},
 		drawn: (id) => stances.get(id) ?? null,
