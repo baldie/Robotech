@@ -118,6 +118,19 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 		expect(postRefusal(run(city + bigger + 1, 8), 'earth')).toBe('kills');
 	});
 
+	it("counts the pink Royal Command Battloid of Earth's thirteenth wave (#3432) as no Scout, and the only one there", () => {
+		const city = LINEUP.flat().length;
+		const kills = 200;
+		const run = (others: number, wave: number) =>
+			post({ kills, scouts: kills - others, worth: kills * TIERS.grunt, wave, ms: 9_000_000 });
+		const most = (wave: number) => {
+			let n = 0;
+			while (postRefusal(run(city + n + 1, wave), 'earth') === null) n++;
+			return n;
+		};
+		expect(most(13) - most(12)).toBe(1);
+	});
+
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {
 		expect(postRefusal(post({ ms: 1000 }))).toBe('pace');
 		expect(postRefusal(post({ ms: 0 }))).toBe('pace');

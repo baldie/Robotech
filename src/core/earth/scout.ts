@@ -76,6 +76,7 @@ import {
 	type Taken
 } from './scoutFly';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
+import type { RoyalMind } from './royal';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
 
@@ -159,6 +160,8 @@ export const SCOUT = {
 export const SOLDIER_SIZE = { x: 1.26, y: 2.28, z: 0.8 } as const;
 /** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms and all. */
 export const TROOPER_SIZE = { x: 3.4, y: 4.8, z: 2.8 } as const;
+/** A Royal Command Battloid's (#3432, ./royal), metres: its body and its arms, not the edges of its shields. */
+export const ROYAL_SIZE = { x: 5, y: 8.75, z: 3.4 } as const;
 /** Told to leave a cracked cell alone (#3424), it feels none this near the spot (m). */
 export const LEFT_ALONE = 8;
 
@@ -267,11 +270,13 @@ export interface Scout {
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
-	readonly kind?: 'soldier' | 'shockTrooper';
+	readonly kind?: 'soldier' | 'shockTrooper' | 'royalCommand';
 	/** A Soldier's own: its arm, its laser. */
 	readonly soldier?: SoldierMind;
 	/** A Shock Trooper's own (#3425): how deep it is, its ridge, its guns. */
 	readonly trooper?: TrooperMind;
+	/** A Royal Command Battloid's own (#3432, ./royal): how it flies, what it means to do. */
+	readonly royal?: RoyalMind;
 	/** What it has been told, and by whom (#3424, ./invidOrders). */
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
@@ -283,6 +288,8 @@ export interface ScoutQuarry {
 	/** Its soles. */
 	readonly position: Vec3;
 	readonly afoot: boolean;
+	/** Which way they face (radians), for one that sees them and would know (#3432). */
+	readonly facing?: number;
 }
 
 /** Somewhere to stand, and what to look at from there. */

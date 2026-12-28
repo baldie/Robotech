@@ -1,0 +1,269 @@
+// The pink Royal Command Battloid in a run of the Earth town (#3432): when it comes, what sets it off, and what it does to you and the houses.
+import { describe, expect, it } from 'vitest';
+import { RUIN } from '../city/ruin';
+import { buildCityRules } from '../net/cityRules';
+import { startRun } from '../net/start';
+import * as onFoot from '../onfoot';
+import { placePilot } from '../onfoot/placePilot';
+import { code, hands } from '../players/stepWorld.checks';
+import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import type { Vec3 } from '../math';
+import { ROYAL, royalAt, type RoyalMind } from './royal';
+import { scoutAt, scoutUp, type Scout } from './scout';
+import { apart, at, dataOf, townOf } from './scout.checks';
+import { tremorFelt } from './tremors';
+import { invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+
+const OPEN = '&saddlegun=off';
+const { sim, world } = townOf(5, OPEN);
+const rulesFor = (words: string): RunRules =>
+	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
+const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
+const rules = rulesFor('&bigger=waves');
+const isRoyal = (s: Scout) => s.kind === 'royalCommand';
+const STILL = hands();
+const EAST = Math.PI / 2;
+/** The hand blaster, once. */
+const shoots = hands({ shoot: () => true });
+const HERE = at(0, 0);
+
+function play(
+	run: Run,
+	seconds: number,
+	input: RunInput | ((t: number, run: Run) => RunInput) = STILL,
+	r = rules
+) {
+	const steps: RunStep[] = [];
+	for (let t = 0; t < seconds * 60 && !run.death.mia; t++) {
+		const step = stepRun(run, typeof input === 'function' ? input(t, run) : input, r);
+		steps.push(step);
+		run = step.run;
+	}
+	return { run, steps };
+}
+/** The pilot in the main street looking along it (`yaw`), the pink one hanging `off` m to the west of them. */
+function met(
+	off: number,
+	mind: Partial<RoyalMind> = {},
+	yaw = -EAST,
+	rest: Partial<Run> = {}
+): Run {
+	const run = placePilot(begin(rules), rules, HERE, yaw);
+	const s = royalAt(world, { x: -off, z: 0 }, EAST, 50, 5);
+	return { ...run, scouts: [{ ...s, royal: { ...s.royal!, ...mind } }], ...rest };
+}
+const did = (steps: readonly RunStep[]) => steps.flatMap((s) => (s.scouts ? [s.scouts] : []));
+const ROUSED = { roused: { ms: 5000, quietMs: 0 } } as const;
+
+describe('when it comes (#3432)', () => {
+	it('is first in the thirteenth wave with Scouts alone, then in every third from the nineteenth, one at a time', () => {
+		const counts = Array.from({ length: 40 }, (_, k) => pinkCount(k));
+		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([
+			13, 19, 22, 25, 28, 31, 34, 37, 40
+		]);
+		expect(Math.max(...counts)).toBe(1);
+		expect(soldierCount(12) + trooperCount(12)).toBe(0);
+		for (const k of counts.keys()) if (counts[k]) expect(soldierCount(k)).toBeLessThan(2);
+		for (const wave of [13, 14, 19]) {
+			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			expect(run.scouts).toHaveLength(invidCount(wave - 1));
+			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(pinkCount(wave - 1));
+			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
+			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
+		}
+		expect(begin(rulesFor('&at=chase&wave=13')).scouts!.some(isRoyal)).toBe(false);
+	});
+
+	it('comes in over the others, in the air all the way', () => {
+		const r = rulesFor('&at=chase&wave=13&bigger=waves');
+		const start = begin(r);
+		const one = start.scouts!.find(isRoyal);
+		expect(one).toBeDefined();
+		expect(one!.position.y).toBeGreaterThan(40);
+		const { run } = play(start, 12, STILL, r);
+		const now = run.scouts!.find(isRoyal)!;
+		expect(apart(now.position, HERE)).toBeLessThan(apart(one!.position, HERE) - 100);
+	});
+
+	it('Meet one now puts it in the first wave with a few Scouts, off the score', () => {
+		const run = begin(rulesFor('&at=chase&bigger=pink'));
+		const guests = run.scouts!.filter((s) => s.guest);
+		expect(guests.filter(isRoyal)).toHaveLength(1);
+		expect(guests.length).toBeGreaterThan(2);
+		expect(run.scouts!.some((s) => s.kind === 'soldier' || s.trooper)).toBe(false);
+	});
+});
+
+describe('the stand-off (#3432)', () => {
+	it('a pilot who holds their fire is looked at and never shot at; one who shoots is, and it warned them', () => {
+		const calm = play(met(26), 30);
+		expect(calm.run.death.mia).toBeNull();
+		const [s] = calm.run.scouts!;
+		expect(s!.alert.sees).toBe(true);
+		expect(did(calm.steps).some((x) => x.fired || x.launches)).toBe(false);
+		// One shot into the ground.
+		const shot = play(calm.run, 14, (t) => (t === 0 ? shoots : STILL));
+		const when = shot.steps.findIndex((x) => x.scouts?.fired || x.scouts?.launches);
+		expect(when).toBeGreaterThanOrEqual(60);
+		expect(shot.run.death.mia).not.toBeNull();
+	});
+
+	it('a shot at another Invid rouses it; a mine going off and a cell thrown do not', () => {
+		const scout = scoutAt(world, { x: -14, z: 0 }, EAST, 3);
+		const run = met(30);
+		const roused = (r: Run) => r.scouts!.find(isRoyal)!.royal!.roused;
+		const hit = play({ ...run, scouts: [...run.scouts!, scout] }, 0.5, (t) =>
+			t === 0 ? shoots : STILL
+		).run;
+		expect(roused(hit)).not.toBeNull();
+		const mine = { id: 0, at: at(40, 0), yaw: 0, setAt: run.clock, goesAt: run.clock };
+		const blew = play({ ...run, mines: { held: false, set: [mine], next: 1 } }, 0.5);
+		expect(blew.steps.some((x) => x.mines?.blew?.length)).toBe(true);
+		expect(roused(blew.run)).toBeNull();
+	});
+
+	it('sends the Scouts at them, and gets them turned the moment it calls', () => {
+		const crowd = [-34, -38].map((x, k) => scoutAt(world, { x, z: k ? 4 : -4 }, -EAST, k + 1));
+		const run = met(26);
+		const { run: after, steps } = play({ ...run, scouts: [...crowd, ...run.scouts!] }, 5);
+		expect(did(steps).filter((x) => x.calls)).toHaveLength(1);
+		for (const s of after.scouts!.filter((o) => !o.kind)) {
+			expect(s.told?.by === 50 || s.alert.sees).toBe(true);
+			expect(s.position.x).toBeGreaterThan(-34);
+		}
+	});
+});
+
+describe('getting away from it (#3432)', () => {
+	/** Off across its line from the moment there is something to see coming. */
+	const dodging = (sideways: 1 | -1) => (_t: number, run: Run) => {
+		const near = (run.swarm ?? []).some((m) => apart(m.at, run.foot!.position) < 34);
+		const go = near || !!run.discs?.length;
+		return go
+			? hands({ foot: () => ({ ...onFoot.STAND_STILL, right: sideways, sprint: true }) })
+			: STILL;
+	};
+	const only = (what: 'gun' | 'pods') =>
+		met(28, {
+			...ROUSED,
+			rest: { point: 0, gun: what === 'gun' ? 0 : 99_000, pods: what === 'pods' ? 0 : 99_000 }
+		});
+
+	it.each(['gun', 'pods'] as const)('its %s puts down whoever stands there for it', (what) => {
+		expect(play(only(what), 9).run.death.mia).not.toBeNull();
+	});
+
+	it.each([
+		['gun', 1],
+		['gun', -1],
+		['pods', 1],
+		['pods', -1]
+	] as const)('its %s misses somebody who breaks to the side as it comes (%i)', (what, side) => {
+		const { steps, run } = play(only(what), 5.5, dodging(side));
+		const let_go = did(steps).filter((x) => x.fired || x.launches).length;
+		expect(let_go).toBeGreaterThan(0);
+		expect(run.death.mia).toBeNull();
+	});
+
+	it('its missiles stop at a wall between, and harm the house', () => {
+		const { lot } = world.layout.buildings.at(-1)!;
+		const mid = { x: (lot.x0 + lot.x1) / 2, z: lot.z1 + 2.5 };
+		const start = placePilot(met(28), rules, { ...mid, y: 0 }, 0);
+		const front = royalAt(world, { x: mid.x, z: lot.z0 - 24 }, 0, 50, 1);
+		// It has just lost them behind there, its pods already open.
+		const last = { ...front.alert, state: 'spotted' as const, at: { ...mid, y: 0 }, seeMs: 900 };
+		const act = { kind: 'pods', ms: ROYAL.missiles.openMs - 20, gone: 0 } as const;
+		const one = { ...front, alert: last, royal: { ...front.royal!, ...ROUSED, act } };
+		const { run, steps } = play({ ...start, scouts: [one] }, 6);
+		expect(did(steps).flatMap((x) => x.launches ?? []).length).toBe(ROYAL.missiles.count);
+		expect(did(steps).flatMap((x) => x.bursts ?? []).length).toBe(ROYAL.missiles.count);
+		expect(run.death.mia).toBeNull();
+		expect(steps.flatMap((x) => x.invidHits ?? []).every((h) => h.who === 'royalCommand')).toBe(
+			true
+		);
+		expect(steps.some((x) => x.invidHits?.length)).toBe(true);
+	});
+
+	it('brings a house down by damage alone, with the whole warning first', () => {
+		const id = world.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
+		const { lot } = world.layout.buildings[id]!;
+		const wall = at(lot.x0 + 0.2, (lot.z0 + lot.z1) / 2, 1.5);
+		const r = rulesFor('&bigger=waves');
+		let run: Run = {
+			...placePilot(begin(r), r, at(-300, -300), 0),
+			scouts: [royalAt(world, { x: 0, z: 250 }, 0, 50)]
+		};
+		const events: { t: number; kind: string; stage?: string | undefined }[] = [];
+		for (let t = 0; t < 60 * 30; t++) {
+			const near = {
+				id: `h${t}`,
+				by: 50,
+				nth: 0,
+				aim: wall,
+				from: wall,
+				ageMs: 900,
+				blind: true as const
+			};
+			const p = { ...wall, x: wall.x - 2 };
+			const m = { ...near, at: p, before: p, dir: { x: 1, y: 0, z: 0 } };
+			const step = stepRun(t % 20 ? run : { ...run, swarm: [...(run.swarm ?? []), m] }, STILL, r);
+			run = step.run;
+			for (const e of step.ruins?.events ?? [])
+				if (e.building === id) events.push({ t, kind: e.kind });
+		}
+		const fell = events.find((e) => e.kind === 'fall');
+		expect(fell).toBeDefined();
+		expect(r.ruins!.fallen(id)).toBe(true);
+		expect(RUIN.rumbleS).toBeGreaterThan(3);
+	});
+});
+
+describe('what hurts it (#3432)', () => {
+	const mineAt = (run: Run, p: Vec3): Run => ({
+		...run,
+		mines: { held: false, set: [{ id: 0, at: p, yaw: 0, setAt: run.clock - 5000 }], next: 1 }
+	});
+
+	it('a mine where it lands, and none it flies over', () => {
+		const p = at(-30, 0);
+		const lands = mineAt(met(30, { phase: 'lands', goal: { x: -30, z: 0, up: 0 } }), p);
+		const { run, steps } = play(lands, 3);
+		expect(steps.some((s) => s.mines?.blew?.length)).toBe(true);
+		expect(run.scouts![0]!.health.left).toBeLessThan(ROYAL.health - 10);
+		const over = play(mineAt(met(30), p), 2);
+		expect(over.steps.some((s) => s.mines?.blew?.length)).toBe(false);
+	});
+
+	it('shot down, it falls, shakes the ground once, and counts as one, not as a Scout', () => {
+		const dead = applyHit(
+			met(30),
+			{ victim: { kind: 'scout', id: 50 }, damage: ROYAL.health },
+			rules
+		).run;
+		const { run, steps } = play(dead, 3);
+		expect(did(steps).flatMap((s) => s.down ?? [])).toHaveLength(1);
+		expect(did(steps).reduce((n, s) => n + (s.soldiers ?? 0), 0)).toBe(1);
+		const lands = steps.flatMap((s) => s.tremors ?? []);
+		expect(lands).toHaveLength(1);
+		expect(lands[0]!.who).toBe('royalCommand');
+		expect(tremorFelt(run, at(-28, 0), lands)).toBeGreaterThan(0);
+		// On sand, nothing.
+		expect(tremorFelt(run, at(2, 420), [{ ...lands[0]!, at: at(0, 420) }])).toBe(0);
+	});
+
+	it('its shields stop shots from in front, and its missiles go with it', () => {
+		const guard = { kind: 'guard', ms: 900, idleMs: 0 } as const;
+		const hit = { victim: { kind: 'scout' as const, id: 50 }, damage: 6 };
+		const left = (shooter: Vec3) =>
+			applyHit(met(30, { act: guard }), { ...hit, shooter }, rules).run.scouts![0]!.health.left;
+		expect(left(at(0, 0))).toBe(ROYAL.health);
+		expect(left(at(-70, 0))).toBeLessThan(ROYAL.health - 6);
+	});
+
+	it('is no Scout to walk through a fence, and takes no harm from a house it flies over', () => {
+		const run = met(26);
+		const { run: after } = play(run, 20);
+		expect(after.scouts!.every(scoutUp)).toBe(true);
+		expect(after.scouts![0]!.position).not.toEqual(run.scouts![0]!.position);
+	});
+});

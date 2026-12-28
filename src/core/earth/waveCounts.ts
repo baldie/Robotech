@@ -31,3 +31,6 @@ export const soldierCount = (index: number): number =>
  */
 export const trooperCount = (index: number): number =>
 	index < TROOPERS_FROM ? 0 : index < TROOPERS_FROM + 3 ? 2 : 3;
+
+/** How many are the pink Royal Command Battloid (#3432), in a Scout's place. */
+export const pinkCount = (_index: number): number => 0;

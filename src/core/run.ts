@@ -378,6 +378,8 @@ import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
 import type { Bled } from './earth/bleed';
+import type { ROYAL_CODE } from './earth/royalStep';
+import type { SwarmMissile } from './earth/royalSwarm';
 import type { Tremor } from './earth/tremors';
 import { INVID_HARM, type InvidHit, type Rumble } from './earth/houseHarm';
 import type { InvidWaveRules } from './earth/invidWaves';
@@ -669,6 +671,8 @@ export interface RunRules {
 		readonly soldiers?: typeof SOLDIER_CODE;
 		/** The Shock Troopers' (#3425, earth/trooperStep). Absent: none come. */
 		readonly troopers?: typeof TROOPER_CODE;
+		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
+		readonly royals?: typeof ROYAL_CODE;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -1495,6 +1499,8 @@ export interface Run {
 	readonly scouts?: readonly Scout[];
 	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
 	readonly discs?: readonly Disc[];
+	/** The missiles a Royal Command Battloid has in the air (#3432, earth/royalSwarm). Absent: none. */
+	readonly swarm?: readonly SwarmMissile[];
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
 	readonly others?: Others;
 	/** Whose run this is (#2428, core/players), for what they do to be theirs (`youOf`); absent: a player alone. */
@@ -2018,6 +2024,10 @@ export interface RunStep {
 		readonly digs?: readonly Vec3[];
 		/** ...and where it let a pair of discs go from. */
 		readonly fired?: readonly Vec3[];
+		/** A Royal Command Battloid (#3432, earth/royal): its engine, heard from here; and a missile leaving its pods, and going off. */
+		readonly hums?: readonly Vec3[];
+		readonly launches?: readonly Vec3[];
+		readonly bursts?: readonly Vec3[];
 		/** What a disc of theirs met: a window's glass (`pane`) or the player (`hit`) among it. */
 		readonly discs?: readonly DiscLanded[];
 		/** How many of `down` were Soldiers or Shock Troopers, and how many the score takes no notice of. */

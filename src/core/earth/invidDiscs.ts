@@ -53,6 +53,8 @@ export interface Disc {
 	readonly side: -1 | 0 | 1;
 	/** In the air so far. */
 	readonly ageMs: number;
+	/** A Royal Command Battloid's (#3432), which hits a house harder; absent, a Shock Trooper's. */
+	readonly who?: 'royalCommand';
 }
 
 export const discGun = (): DiscGun => ({ heldMs: null, gone: 0 });

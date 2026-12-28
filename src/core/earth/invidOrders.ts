@@ -193,6 +193,10 @@ export function give(invid: readonly Scout[], from: Caller, order: Order): reado
 	});
 }
 
+/** `invid` as `from`, who goes on seeing its quarry, says again where (#3432). */
+export const keepOn = (invid: readonly Scout[], _from: Caller, _order: Order): readonly Scout[] =>
+	invid;
+
 /** `invid` as `by`, who told some of them, goes down: those stop and look about, with only their own eyes to go by. */
 export const cutStrings = (invid: readonly Scout[], by: number): readonly Scout[] =>
 	invid.map((s) => {
