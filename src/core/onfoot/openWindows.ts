@@ -27,6 +27,15 @@ export const OPENING = {
 	onWall: 0.1
 } as const;
 
+/** A hole in a building's roof (#3544): on plan, and how high the flat top of its shell is there. */
+export interface RoofHole {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	readonly y: number;
+}
+
 /** The panes a place's broken windows open, looked up on plan. */
 export interface PaneIndex {
 	readonly all: readonly Pane[];
@@ -36,6 +45,8 @@ export interface PaneIndex {
 	 * it. The pilot needs none: near enough to walk in, its inside stands there.
 	 */
 	readonly doors?: readonly Pane[];
+	/** The holes in its roofs (#3544, the Earth town's hurt homes), for a round from out there as `doors` are. */
+	readonly roofs?: readonly RoofHole[];
 	/** The panes any of whose glass may be within `reach` of (x, z). */
 	near(x: number, z: number, reach: number): readonly Pane[];
 }
@@ -186,3 +197,9 @@ export function crossesPane(pane: Pane, from: Vec3, dir: Vec3): number | null {
 	if (Math.abs(u) > pane.width / 2) return null;
 	return Math.abs(from.y + dir.y * t - pane.y) > pane.height / 2 ? null : t;
 }
+
+/** Whether `at`, on a building's shell, is at one of the holes in its roof. */
+export const atRoofHole = (roofs: readonly RoofHole[], at: Vec3): boolean =>
+	roofs.some(
+		(r) => Math.abs(at.y - r.y) < 1e-3 && at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1
+	);
