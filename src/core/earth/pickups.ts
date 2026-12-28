@@ -36,9 +36,10 @@ export const PICKUP = {
 	/** A droplet lies as long as a dropped item does, and blinks as one before it goes (#924); it bursts out for `popMs`. */
 	lastMs: HAND.homeMs,
 	popMs: 350,
-	/** What a Scout leaves: so many ticks, in so many droplets. */
+	/** What a Scout leaves: so many ticks, in so many droplets, this far from its middle (m), out from under it. */
 	scout: 1 / 3,
-	scoutBeads: 3
+	scoutBeads: 3,
+	scoutOff: 2.4
 } as const;
 
 /** A loose bead of it on the ground. */
@@ -87,20 +88,22 @@ const RINGS = [0.55, 1, 1.7, 2.6, 4, 6, 8.5] as const;
 const PLACES = 9;
 
 /**
- * Where `n` droplets come to rest round `about`: the nearest places `open`
- * gives a floor for, spread round it. As many as there is room for, over again.
+ * Where `n` droplets come to rest round `about`, `clear` m from it or more: the
+ * nearest places `open` gives a floor for, spread round it. As many as there is
+ * room for, over again.
  */
 export function strewn(
 	about: Vec3,
 	n: number,
-	open: (x: number, z: number) => Vec3 | null
+	open: (x: number, z: number) => Vec3 | null,
+	clear = 0
 ): Vec3[] {
 	const turn = seeded(
 		(Math.round(about.x * 64) * 73_856_093) ^ (Math.round(about.z * 64) * 19_349_663)
 	);
 	const from = turn() * Math.PI * 2;
 	const out: Vec3[] = [];
-	for (const r of RINGS) {
+	for (const r of RINGS.filter((ring) => ring >= clear)) {
 		for (let k = 0; k < PLACES && out.length < n; k++) {
 			// Every fourth place, so the first few are well apart.
 			const a = from + ((k * 4) % PLACES) * ((2 * Math.PI) / PLACES);

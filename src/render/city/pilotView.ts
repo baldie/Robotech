@@ -36,6 +36,7 @@ import {
 } from '../../core/onfoot/pilotRig';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Quat, Vec3 } from '../../core/math';
+import type { Waist } from './cellView';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
 import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
 import { coplanar } from '../coplanar';
@@ -143,7 +144,7 @@ export interface PilotView {
 	 */
 	grip(): Vec3 | null;
 	/** The hips' joint in the scene (m) as last shown (#3436): the belt is there. Null as `grip` is. */
-	hips(): Vec3 | null;
+	hips(): Waist | null;
 	/** The hand blaster's muzzle in the scene (m) as last shown (#3245). Null with none drawn. */
 	muzzle(): Vec3 | null;
 	/**
@@ -429,7 +430,7 @@ export function createPilotView(
 	let disposed = false;
 	let wanted: PilotPose | null = null;
 	let fist: Vec3 | null = null;
-	let waist: Vec3 | null = null;
+	let waist: Waist | null = null;
 	let muzzle: Vec3 | null = null;
 	/** How much of the model draws (#1090): materials made later take it too. */
 	let faded = 1;
@@ -697,7 +698,9 @@ export function createPilotView(
 			hips.position.set(rest.x + body.lift.x, rest.y + body.lift.y, rest.z + body.lift.z);
 		}
 		fist = findGrip();
-		waist = inScene(joints.hips, Vector3.Zero());
+		const at = inScene(joints.hips, Vector3.Zero());
+		const { x, y, z, w } = root.rotationQuaternion!;
+		waist = at && { at, turn: { x, y, z, w } };
 		const side = pose.blaster;
 		if (side && blasters[side]) {
 			const out = side === 'R' ? -1 : 1;

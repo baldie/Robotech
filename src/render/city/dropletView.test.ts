@@ -58,7 +58,8 @@ describe('the droplets drawn (#3436)', () => {
 
 describe('the belt (#3436)', () => {
 	it('shows a canister for each on it, one part full too, and never more than three', () => {
-		const n = (ticks: number) => beltCells(ticks, at(0, 1), { x: 0, y: 0, z: 0, w: 1 }).length;
+		const n = (ticks: number) =>
+			beltCells(ticks, { at: at(0, 1), turn: { x: 0, y: 0, z: 0, w: 1 } }).length;
 		expect([0, 0.2, CELLS.cell, CELLS.cell + 0.1, 3 * CELLS.cell].map(n)).toEqual([0, 1, 1, 2, 3]);
 	});
 });

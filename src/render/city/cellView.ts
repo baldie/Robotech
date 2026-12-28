@@ -76,10 +76,21 @@ const BELT_AT = [
 	{ x: 0, y: -0.06, z: -0.19 }
 ] as const;
 
-/** So many ticks on a belt, as canisters on it (#3436): one part full is one. `turn` is the wearer's. */
-export function beltCells(ticks: number, hips: Vec3, turn: Quat): CellShown[] {
+/** A wearer's hips in the scene, how they are turned, and how far armour round them pushes a belt out, 0 to 1. */
+export interface Waist {
+	readonly at: Vec3;
+	readonly turn: Quat;
+	readonly wide?: number;
+}
+
+/** So many ticks on a belt, as canisters on it (#3436): one part full is one. */
+export function beltCells(ticks: number, { at: hips, turn, wide = 0 }: Waist): CellShown[] {
 	const n = Math.min(BELT_AT.length, Math.ceil(ticks / CELLS.cell - 1e-6));
-	return BELT_AT.slice(0, n).map((at) => ({ ...add(hips, rotateVector(turn, at)), yaw: 0, turn }));
+	const out = 1 + 0.6 * wide;
+	return BELT_AT.slice(0, n).map(({ x, y, z }) => {
+		const at = rotateVector(turn, { x: x * out, y, z: z * out });
+		return { ...add(hips, at), yaw: 0, turn };
+	});
 }
 
 type Drawn = { readonly mesh: Mesh; readonly buffer: Float32Array };

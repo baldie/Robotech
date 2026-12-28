@@ -12,9 +12,10 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { reared, type CarTilt } from '../../core/drive';
-import { multiply, type Quat, type Vec3 } from '../../core/math';
+import { multiply, type Vec3 } from '../../core/math';
 import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
+import type { Waist } from './cellView';
 import { stanceIn, type ArmourLook } from './cycloneArmour';
 import { fitCyclone } from './cycloneFittings';
 import { createCycloneJet, JET } from './cycloneJet';
@@ -78,7 +79,7 @@ export interface CycloneBody {
 	frame(pose: BodyPose, eye: Vec3): void;
 	/** The tip of its gun in the world, in armour. */
 	muzzle?(): Vec3 | null;
-	hips?(): Vec3 | null;
+	hips?(): { readonly at: Vec3; readonly wide: number } | null;
 	dispose(): void;
 }
 
@@ -94,7 +95,7 @@ export interface CycloneView {
 	/** The tip of its gun in the world, in armour (#2915), as last drawn; null for a motorcycle. */
 	muzzle(): Vec3 | null;
 	/** Its rider's hips in the world as last drawn, and how the machine is turned (#3436); null with nobody on it. */
-	hips(): { readonly at: Vec3; readonly turn: Quat } | null;
+	hips(): Waist | null;
 	/** Whether it draws its own rider, so no one else should. */
 	readonly rides: boolean;
 	dispose(): void;
@@ -148,7 +149,8 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		rides: true,
 		muzzle: () => model.muzzle(),
 		hips() {
-			waist ??= model.joint('hips');
+			// The rider's own: `joint` knows the machine's alone.
+			waist ??= model.root.getChildTransformNodes(false, (n) => n.name === 'hips')[0] ?? null;
 			if (!waist || !seated) return null;
 			// Posed since it was last drawn: every joint over it first.
 			const chain: TransformNode[] = [];
@@ -156,7 +158,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				chain.push(n);
 			for (const n of chain.reverse()) n.computeWorldMatrix(true);
 			const { x, y, z } = waist.absolutePosition;
-			return { x, y, z };
+			return { at: { x, y, z }, wide: changed };
 		},
 		frame({ at, steer, rolled, ridden, running, wreck: blown, filled, armour }) {
 			if (blown !== burnt) {
@@ -247,9 +249,9 @@ export function createCycloneView(
 		},
 		muzzle: () => body?.muzzle?.() ?? null,
 		hips() {
-			const at = body?.hips?.();
+			const on = body?.hips?.();
 			const { x, y, z, w } = root.rotationQuaternion!;
-			return at ? { at, turn: { x, y, z, w } } : null;
+			return on ? { ...on, turn: { x, y, z, w } } : null;
 		},
 		show(on) {
 			root.setEnabled(on);

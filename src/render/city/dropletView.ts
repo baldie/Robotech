@@ -23,8 +23,8 @@ import { faceEye, softLight } from './softLight';
 
 /** Metres. A bead is `size` across at the most one is worth, its light `light` out from its middle, and it bursts out over a hop `hop` high. A guess. */
 export const DROPLET_LOOK = { size: 0.13, light: 0.2, hop: 0.7 } as const;
-/** Further than this (m) one is under a pixel or two: not drawn. */
-const REACH = 70;
+/** Further than this (m) from the player's eye one is not drawn: as a cell is (./cellView). */
+const REACH = 90;
 /** The most drawn at once, nearest first: the biggest wave down at once is 48. */
 const SLOTS = 96;
 

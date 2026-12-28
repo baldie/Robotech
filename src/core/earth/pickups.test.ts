@@ -334,8 +334,12 @@ describe('what an Invid leaves (#3436)', () => {
 		const left = end.cells!.droplets ?? [];
 		expect(left).toHaveLength(6);
 		expect(left.reduce((n, d) => n + d.ticks, 0)).toBeCloseTo(2 / 3);
-		for (const d of left)
-			expect(Math.min(apart(d.at, at(-60, 0)), apart(d.at, at(-30, 0)))).toBeLessThan(2);
+		for (const d of left) {
+			// Out from under the wreck, and no further.
+			const off = Math.min(apart(d.at, at(-60, 0)), apart(d.at, at(-30, 0)));
+			expect(off).toBeGreaterThan(2);
+			expect(off).toBeLessThan(3.5);
+		}
 	});
 
 	it('the same whatever it was: a mine, a shot, or in the pile of a house', () => {

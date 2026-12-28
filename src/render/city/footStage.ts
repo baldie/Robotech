@@ -25,6 +25,7 @@ import {
 	type FootView
 } from '../../core/onfoot/camera';
 import { approach, smoothstep, type Vec3 } from '../../core/math';
+import type { Waist } from './cellView';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootSurroundings } from '../../core/onfoot/exit';
@@ -259,7 +260,7 @@ export interface FootStage {
 	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
 	readonly grip: Vec3 | null;
 	/** The pilot's hips in the scene as drawn this frame (#3436), or null as `grip` is. */
-	readonly hips: Vec3 | null;
+	readonly hips: Waist | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
 	readonly riding: number | null;
 	/**

@@ -175,13 +175,16 @@ function strew(
 	world: FootSurroundings,
 	about: Vec3,
 	amounts: readonly number[],
-	clock: number
+	clock: number,
+	/** No nearer it than this (m). */
+	clear = 0
 ): Droplet[] {
 	const from = lifted(about);
-	const spots = strewn(about, amounts.length, (x, z) => {
+	const open = (x: number, z: number) => {
 		const at = floorAt(world, x, about.y, z);
 		return at && clearWay(world, { ...from, y: from.y + 0.4 }, lifted(at)) ? at : null;
-	});
+	};
+	const spots = strewn(about, amounts.length, open, clear);
 	return amounts.map((ticks, k) => ({ at: spots[k]!, from, ticks, downAt: clock }));
 }
 
@@ -219,7 +222,10 @@ function left(step: RunStep, rules: RunRules, world: () => FootSurroundings): Dr
 		if (!about) return [];
 		// Out of the body itself, wherever that is.
 		const from = { ...body, y: body.y + 0.8 };
-		return strew(world(), about, each, step.run.clock).map((d) => ({ ...d, from }));
+		return strew(world(), about, each, step.run.clock, PICKUP.scoutOff).map((d) => ({
+			...d,
+			from
+		}));
 	});
 }
 

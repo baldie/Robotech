@@ -13,6 +13,8 @@
  * - **Swap to pick up (#1254):** with a hand full, the context press near
  *   another item drops what is held (where the drop control would put it)
  *   and takes the new one, in one press. No "drop first" prompt.
+ * - **On Earth, canisters of Protoculture are the exception** (#3436, David):
+ *   they fly to the pilot and clip on their belt (core/earth/pickups).
  * - **The item is the pilot's,** so it survives the Veritech's destruction
  *   (core/run raiseSpare no longer wipes the kit).
  *

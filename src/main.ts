@@ -3767,6 +3767,7 @@ function mineFrame(eye: Vec3) {
 /** The Earth town's cells of Protoculture (#2897): lying about, on the pilot's belt, and a pod in their fist; and the loose droplets (#3436). */
 let cellView: CellView | null = null;
 let dropletView: DropletView | null = null;
+let dropletsSaid: NonNullable<typeof run.cells>['droplets'];
 let beltCells: typeof import('./render/city/cellView').beltCells = () => [];
 let beadsShown: typeof import('./render/city/dropletView').beadsShown = () => [];
 let flownTo: typeof import('./render/city/dropletView').flownTo = (f) => f.at;
@@ -3789,15 +3790,8 @@ function cellFrame(eye: Vec3, alpha: number) {
 	if (carrier) cells.push({ ...cellView.carried(carrier), pod: true });
 	// What is on their belt (#3436), on foot, in the saddle and in armour.
 	const { belt, droplets, flying = [] } = run.cells;
-	if (belt > 0 && !run.death.mia) {
-		const facing = run.foot?.facing ?? 0;
-		const upright = { x: 0, y: Math.sin(facing / 2), z: 0, w: Math.cos(facing / 2) };
-		const hips = footStage?.hips;
-		const worn = run.drive
-			? cityHere()?.drive?.hips(run.drive.id)
-			: hips && { at: hips, turn: upright };
-		if (worn) cells.push(...beltCells(belt, worn.at, worn.turn));
-	}
+	const worn = run.drive ? cityHere()?.drive?.hips(run.drive.id) : footStage?.hips;
+	if (worn && belt > 0) cells.push(...beltCells(belt, worn));
 	// ...and on its way to them.
 	for (const f of flying) {
 		if (f.downAt !== undefined) continue;
@@ -3807,6 +3801,13 @@ function cellFrame(eye: Vec3, alpha: number) {
 	cellView.frame(cells, eye);
 	// The tank, whether a pod is in hand, what is on the belt and how many droplets lie about, for a headless check.
 	const said = `${run.tank?.level.toFixed(1)}:${run.cells.pod ? 'pod' : ''}:${belt.toFixed(1)}:${droplets?.length ?? 0}`;
+	// ...where those droplets are, as they come and go.
+	if (droplets !== dropletsSaid) {
+		dropletsSaid = droplets;
+		document.body.dataset['droplets'] = (droplets ?? [])
+			.map(({ at }) => `${at.x.toFixed(1)},${at.z.toFixed(1)}`)
+			.join('|');
+	}
 	// ...and what each one thrown is at.
 	const decoys = loose.map(({ lit }) => (lit === undefined ? 'flying' : lit ? 'calling' : 'spent'));
 	if (decoys.length || document.body.dataset['decoy'])
