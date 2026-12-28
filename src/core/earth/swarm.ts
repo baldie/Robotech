@@ -18,14 +18,17 @@
  *
  * **What it leaves alone.** Senses, claws, ways, flight, harm, a falling house, and
  * whatever a Soldier has told one to do. A quarry nearer than `SCOUT.sure` it is always
- * after. Soldiers and Shock Troopers never ask here. `muted` keeps a Soldier's words from
- * reaching anybody, whatever the mind.
+ * after. Only ordinary Scouts ever ask here. `muted` keeps the words of whoever leads
+ * them, a Soldier or a Royal Command Battloid, from reaching anybody, whatever the mind.
  *
  * **What every arm shares, and is no doing of the instincts.** Which hiding places the
  * others are looking in (`taken`), which plants they are seeing to (`mindedBy`), whose
  * house has a searching eye in it, where they land, and bodies kept apart (`scoutsApart`)
- * all come from ./scout and core/run without anybody seeing anything. The first two only
- * take choices away before they get here: they are never cues.
+ * all come from ./scout and core/run without anybody seeing anything. A hiding place
+ * another is looking in is only taken off the list. A plant another is seeing to is too,
+ * and it is also stamped as just been to (./scout `minding`, as shipped): once it is free
+ * again its `tending` cue starts from there, though this Scout may never have seen the
+ * other. That is the same in A and B, and no sign of either seeing anybody.
  *
  * Data in, data out: no state, no clock, nothing random. Every number is a guess.
  */
@@ -67,7 +70,7 @@ export interface SwarmPlan {
 	readonly mind: Mind;
 	/** The weights of A and B, as a file has them (./instincts `readInstincts`). Absent: the hand-made reference. */
 	readonly table?: unknown;
-	/** A Soldier's words reach nobody; it is still there, and calls. */
+	/** The words of whoever leads them reach nobody; it is still there, and calls. */
 	readonly orders?: 'muted';
 	/** Every step says what each Scout went by (`RunStep.minds`). */
 	readonly tells?: true;

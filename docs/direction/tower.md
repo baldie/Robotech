@@ -36,12 +36,12 @@ the rest (a broken live game first, then follow-ups for stuck PRs, then `critica
 oldest first). When a release breaks the live game, file a `bug` + `critical` whose title starts `Live game broken:`; that title is what puts it ahead of everything (#2793, `docs/deploy.md`). At most `LOCAL_CAP` = 2 of these are local builders (#1316): a ticket whose body says `Machine-only` or `Local builder`, or claimed or leased by `tower-local` or `tower-agy`; past that it is skipped as `local cap full` and cloud-able work fills the slot. A bug labelled `repro-failed` is skipped (#1437); when Tower starts a builder on an `agent-proposed` bug, its prompt names the repro-first rule in `tools/autonomy/CLAUDE.md`. A ticket David files mid-session is filed and reported with its
 queue position, never started in the same turn unless it is Next.
 Tower owns the queue and Keel the number of workers (David, 2026-12-28, #3487).
-Tower marks a ticket that suits AGY (Antigravity) with a line `Fits: AGY` in its
-body or a comment. With an AGY slot and a PC slot free, dispatch offers the first
-ready marked ticket as `[agy]`, past any unmarked ones; start AGY on that one
-only, and claim it as `tower-agy` (`--who tower-agy`) so it counts against AGY's
-slot. With no AGY slot, a marked ticket waits for a Claude slot like any other. A
-`bug` never goes to AGY, marked or not.
+AGY (Antigravity) takes any ticket, bugs included (David, 2026-12-28), except
+one with a line `Fits: Claude` in its body or a comment: Tower adds that with a
+reason, such as a ticket that must edit GitHub issues or `.github/workflows`, and
+the launcher adds it when an AGY try did not finish. With an AGY slot and a PC slot
+free, dispatch offers the first ready tickets as `[agy]`; start AGY on those only,
+claimed as `tower-agy` (`--who tower-agy`) so they count against AGY's slots.
 Its **Planned, not queued** section (#1293) lists closed `idea` cards answered A
 or C that were never reopened or closed by a PR, and spec `### Slice <n>` /
 `### N<k>` headings with no `#N` in the heading and no `CutList.md` row naming

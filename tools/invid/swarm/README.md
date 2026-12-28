@@ -24,7 +24,7 @@ npx tsx tools/invid/swarm/runner.ts --check
 | `--orders muted` | A Soldier's words reach nobody, whatever the mind |
 | `--minds` | Write what each Scout went by every tick there, a JSON line each |
 | `--words` | More of the page's own switches, such as `"&saddlegun=off"` |
-| `--file` | Cases of your own, one or a list: `SwarmCase` in `cases.ts` |
+| `--file` | Cases of your own, one or a list: `SwarmCase` in `cases.ts`. Each names its own mind, table and orders: `--mind`, `--weights` and `--orders` are not read |
 | `--facts` | Write every tick there, a JSON line each (about 130 MB for 90 s of 50 Scouts): never commit one |
 | `--twice` | Play each again and fail if it goes another way |
 
@@ -73,7 +73,8 @@ npx tsx tools/invid/swarm/scenarios.ts --kinds decoy,lost --sizes 5 --arm B
 - A bad table stops the runner. In the core it is the shipped Scout, with the reason.
 
 What every arm shares, and no arm may be given credit for: Scouts look in different
-hiding places and leave each other's plants alone without seeing one another, one
+hiding places and leave each other's plants alone without seeing one another (a plant
+left to another also scores lower for a while after), one
 searching eye goes to a house, and bodies are kept apart. An arm is only asked what
 it would rather at the moments a shipped Scout chooses, so A and B part seldom, and
 in a short run perhaps never.
