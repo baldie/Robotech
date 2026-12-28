@@ -376,6 +376,7 @@ import type { SoldierStep } from './earth/soldier';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { Bled } from './earth/bleed';
 import type { Tremor } from './earth/tremors';
+import { INVID_HARM, type InvidHit, type Rumble } from './earth/houseHarm';
 import type { InvidWaveRules } from './earth/invidWaves';
 import type { MesaRules, MesaRun } from './earth/mesaStep';
 import type { Opening } from './earth/opening';
@@ -1186,6 +1187,8 @@ export interface RunRules {
 		readonly stand: (ruined: Ruined | undefined, clock: number) => void;
 		readonly step: (was: Run, step: RunStep, rules: RunRules) => RunStep;
 		readonly fallen: (building: number) => boolean;
+		/** Those rumbling, about to fall (#3418). */
+		readonly rumbles: () => readonly Rumble[];
 		readonly open: (world: FootSurroundings, feet: Vec3) => FootSurroundings;
 		/** Whether `who`, dropping at `at`, falls with a building a teammate brought down (#3033): it is no fatal fall. */
 		readonly softens: (at: Vec3, who: PlayerId | undefined) => boolean;
@@ -2005,6 +2008,8 @@ export interface RunStep {
 	};
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
+	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
+	readonly invidHits?: readonly InvidHit[];
 	/**
 	 * The sandstorm turned the player round this step (#2899, core/earth/storm):
 	 * where to, and by how much. They could see nothing, and are told nothing.
@@ -6074,6 +6079,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { world, soldiers } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
+	const rumbles = rules.ruins?.rumbles();
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
 	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
 	const went = now.map((s, k): SoldierStep => {
@@ -6086,8 +6092,20 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const others = now.filter((o, i) => i !== k && scoutUp(o));
 		const out =
 			s.kind && soldiers
-				? soldiers.stepOne(s, seen, world, step, pulses, others, fallen)
-				: stepScout(s, seen, world, STEP_MS, fallen, pulses, taken, plants, peeked, others);
+				? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+				: stepScout(
+						s,
+						seen,
+						world,
+						STEP_MS,
+						fallen,
+						pulses,
+						taken,
+						plants,
+						peeked,
+						others,
+						rumbles
+					);
 		now[k] = out.scout;
 		return out;
 	});
@@ -6120,9 +6138,13 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const tremors = went.flatMap(({ landed }): Tremor[] =>
 		landed ? [{ kind: 'land', who: 'scout', ...landed }] : []
 	);
+	const clawed = went.flatMap(({ clawed: at }): InvidHit[] =>
+		at ? [{ who: 'scout', at, damage: INVID_HARM.claw }] : []
+	);
 	return {
 		...step,
 		run: next,
+		...(clawed.length ? { invidHits: [...(step.invidHits ?? []), ...clawed] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length ||
 		down.length ||

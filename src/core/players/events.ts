@@ -240,6 +240,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	brushed: theirs((at) => at),
 	rocks: worlds((at) => at),
 	tremors: worlds((t) => t[0]?.at),
+	invidHits: worlds((h) => h[0]?.at),
 	swings: worlds((s) => s[0]?.at)
 };
 

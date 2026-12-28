@@ -27,6 +27,7 @@ import type { Box } from '../collision/proxy';
 import { VERITECH } from '../combat/damage';
 import type { Vec3 } from '../math';
 import { topAt } from '../mind/world';
+import { FELLS, INVID_HARM, type Rumble } from '../earth/houseHarm';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { FootWorld } from '../onfoot/world';
 import type { PlayerId } from '../players/id';
@@ -37,6 +38,7 @@ import {
 	fallenBox,
 	fellHarms,
 	fellOn,
+	invidCrushed,
 	ON_ROOF,
 	withinPlan,
 	type FallenBox
@@ -51,6 +53,7 @@ import { shopfrontsOf } from './relief';
 import { NO_TEARS, ReliefDamage, type TearState } from './reliefRuin';
 import {
 	ALL_STAND,
+	footprintOf,
 	heightOf,
 	partBoxes,
 	pickDepotFall,
@@ -259,7 +262,8 @@ export class RuinSim {
 		for (const { kind, building } of events)
 			if (kind === 'fall') {
 				const by = this.ruins.felledBy(building);
-				run = buildingDownAt(run, rules, building, this.shapeOf(building).box, by);
+				const { box } = this.shapeOf(building);
+				run = invidCrushed(buildingDownAt(run, rules, building, box, by), rules, box);
 			} else if (kind === 'settle') this.scatter(building, run, rules);
 		// Down in another player's step of this tick (#3033): it is over this one's head too.
 		if (run.others)
@@ -369,6 +373,9 @@ export class RuinSim {
 		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at, { spare: roof, ...foes });
 		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
 		for (const { at } of step.street?.blasts ?? []) this.hit('missile', at, blew);
+		// The Invid's, by which of them it is (#3418).
+		for (const { who, at, damage } of step.invidHits ?? [])
+			this.ruins.wear(at, damage, INVID_HARM.reach, this.now, FELLS[who], foes.by);
 	}
 
 	/** `?shotruin=`: the rounds a gun would land on its wall, enough for the stage. */
@@ -399,6 +406,14 @@ export class RuinSim {
 
 	/** Whether building `id` has come down (or is on its way), in the run it stands at. */
 	readonly fallen = (id: number): boolean => this.ruins.fallen(id);
+
+	/** The buildings about to come down, in the run it stands at (#3418). */
+	readonly rumbles = (): readonly Rumble[] =>
+		this.ruins.hurtIds().flatMap((building) => {
+			const s = this.ruins.rumbling(building, this.now);
+			const plan = s === null ? null : footprintOf(this.sim.layout.buildings[building]!);
+			return plan ? [{ building, plan, ms: s! * 1000 }] : [];
+		});
 
 	/**
 	 * `world` as whoever has their feet at `feet` meets it: a building sinking

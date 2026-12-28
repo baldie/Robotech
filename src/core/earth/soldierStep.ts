@@ -6,6 +6,7 @@
  * Its laser hurts the player, breaks a window and stops at a wall, and that is all: a
  * house takes nothing from it, so it never brings one down.
  */
+import type { Rumble } from './houseHarm';
 import { FEEL, type Pulse } from './feel';
 import { STEP_MS } from '../loop';
 import type { Noise } from '../guide/alert';
@@ -54,11 +55,13 @@ export const stepOne = (
 	step: RunStep,
 	pulses: readonly Pulse[],
 	others: readonly Scout[],
-	fallen?: (building: number) => boolean
+	fallen?: (building: number) => boolean,
+	rumbles: readonly Rumble[] = []
 ): SoldierStep =>
 	stepSoldier(s, quarry, world, STEP_MS, {
 		noise: noisesOf(step, pulses),
 		others,
+		rumbles,
 		lures: pulses.flatMap((p) => (p.loose ? [p.at] : [])),
 		...(fallen ? { fallen } : {})
 	});

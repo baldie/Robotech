@@ -14,7 +14,7 @@
  * - **What it can do.** Walk, never faster than `walk`. Put an arm up, call, and
  *   as it drops tell every Invid near where that was (./invidOrders). Fire a thin,
  *   straight laser from the other forearm at somebody close.
- * - **What it cares about.** An order from higher up; keeping its quarry in sight
+ * - **What it cares about.** Getting clear of a house coming down (#3418, ./houseHarm); an order from higher up; keeping its quarry in sight
  *   from well behind its crowd; going to look where it lost it; going after its own
  *   when it sees them run at something; and its rounds of the streets, near them.
  *
@@ -34,6 +34,7 @@ import { INVID_SOLDIER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
 import { isGone, type World } from '../world/world';
+import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { heeds, ORDERS, RANK, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import { onGround, openGround, type OpenGround, type Spot } from './openGround';
@@ -135,6 +136,8 @@ export interface SoldierSenses {
 	/** Cracked cells the Scouts crowd round: it feels nothing of them, and may see them. */
 	readonly lures?: readonly Vec3[];
 	readonly fallen?: (building: number) => boolean;
+	/** The houses about to come down (#3418). */
+	readonly rumbles?: readonly Rumble[];
 }
 
 export interface SoldierStep extends ScoutStep {
@@ -245,7 +248,7 @@ export function stepSoldier(
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	{ noise, others = [], lures = [], fallen }: SoldierSenses = {}
+	{ noise, others = [], lures = [], fallen, rumbles = [] }: SoldierSenses = {}
 ): SoldierStep {
 	const { position: here, soldier: own = FRESH } = was;
 	const before = { position: here, heading: was.heading };
@@ -276,10 +279,16 @@ export function stepSoldier(
 	/** Whether it faces `p`, near enough. */
 	const faces = (p: Spot) => Math.abs(wrap(toward(here, p) - was.heading)) < 0.5;
 
+	// A house is coming down on it: that before anything (#3418).
+	const falls = shakenBy(rumbles, here, sees);
+	const flees = falls ? clearOfFall(falls, here, ground.free) : null;
+
 	// From higher up: called, it stands and looks; sent, it goes, with nothing of its own to say but what it sees.
 	const { told } = was;
 	// Something is there, and it has not made out what: it stops and looks.
-	const halts = told?.look ?? (alert.sees && !sees && quarry ? quarry.position : undefined);
+	const halts = flees
+		? undefined
+		: (told?.look ?? (alert.sees && !sees && quarry ? quarry.position : undefined));
 	const sent = told?.phase === 'go' ? told : null;
 
 	// Its arm.
@@ -317,12 +326,13 @@ export function stepSoldier(
 			laser = { phase: 'rest', ms: 0, at: laser.at };
 		}
 	} else if (laser && laser.ms >= t.laser.restMs) laser = null;
-	const close = sees && !!quarry && off < t.laser.reach;
+	if (flees) point = laser = null;
+	const close = !flees && sees && !!quarry && off < t.laser.reach;
 	if (!laser && !point && !halts && close && faces(known!))
 		laser = { phase: 'aim', ms: 0, at: over(quarry!.position, t.laser.at) };
 
 	// Something to say, and somebody to say it to.
-	if (!point && !rests && known && !halts && laser?.phase !== 'aim' && (sees || !sent)) {
+	if (!flees && !point && !rests && known && !halts && laser?.phase !== 'aim' && (sees || !sent)) {
 		const me = callerOf(was);
 		const hear = others.filter((s) => heeds(s, me));
 		const idle = (s: Scout) =>
@@ -353,7 +363,10 @@ export function stepSoldier(
 				);
 	let goal: Spot | null = null;
 	let look: Spot | null = halts ?? (laser?.phase === 'aim' ? laser.at : (point?.at ?? known));
-	if (busy) mind = { ...mind, dwellMs: 0 };
+	if (flees) {
+		goal = flees;
+		look = null;
+	} else if (busy) mind = { ...mind, dwellMs: 0 };
 	else if (sent && !sees) goal = off > t.there ? sent.at : null;
 	else if (sees) goal = off > (was.speed > 0.1 ? t.stand.near : t.stand.far) ? known : null;
 	else if (known) goal = off > t.look || !clearLine(w.sight, eye, over(known, 1.2)) ? known : null;
