@@ -11,10 +11,10 @@ import { scoutAt } from './scout';
 
 describe('one wave after another (#2906)', () => {
 	it('plays from the chase to the third wave and past it, no Invid stuck and no wave without an end', () => {
-		const { ended, run } = playWaves(330);
+		const { ended, run } = playWaves(360);
 		expect(ended).toEqual([0, 1, 2]);
-		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 12, scouts: 12 });
-		expect(run.waves!.worth).toBe(12 * TIERS.grunt);
+		expect(run.waves).toMatchObject({ index: 3, phase: 'fighting', kills: 13, scouts: 13 });
+		expect(run.waves!.worth).toBe(13 * TIERS.grunt);
 	}, 30_000);
 });
 

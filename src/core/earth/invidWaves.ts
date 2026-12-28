@@ -1,7 +1,7 @@
 /**
- * A wave on Earth (#2906; the design is #2746): one Invid chases you in. Lose it
- * or beat it, and there is a lull; then a bunch comes, then a crowd, and so on for
- * as long as you last. It ends when you do.
+ * A wave on Earth (#2906; the design is #2746): one Invid chases you in. Beat
+ * it, and there is a lull; then a bunch comes, then a crowd, and so on for as
+ * long as you last. It ends when you do.
  *
  * David: "I think that's primarily the loop, and then there's just more in
  * subsequent waves."
@@ -11,12 +11,11 @@
  * have (Decision 0021): a wave walks in off the sand on its rounds, knowing
  * nothing of the player, and what makes the fight start is the player.
  *
- * - **The first** ends when its Invid is down or has given up looking. One that
- *   gave up is still about, and is counted among the next wave's.
- * - **Every later one** ends when all of it is down. None ever flees or hides,
- *   each walks the whole town for as long as it lives, and the last of a wave
- *   that has gone on a while is on the radar (`strays`), so it can be found; and
- *   the hand blaster costs nothing, so it can be killed.
+ * - **Every wave, the first included (#3597),** ends only when all of its own
+ *   Invid are down ("Meet one now"'s guests are nobody's wave). None ever flees
+ *   or hides, each walks the whole town for as long as it lives, and the last of
+ *   a wave that has gone on a while is on the radar (`strays`), so it can be
+ *   found; and the hand blaster costs nothing, so it can be killed.
  * - **A Flower of Life pulled in the lull** (#3227) ends it as Ready does: the same
  *   wave comes, now, and makes for the torn plant first.
  * - **They come down out of the sky** (#3431, ./skyfall), in two bunches on two sides
@@ -40,7 +39,15 @@ import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
 import { softGround } from './softGround';
 import { trooperAt } from './trooper';
-import { greenCount, invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+import { enforcerAt } from './enforcer';
+import {
+	enforcerCount,
+	greenCount,
+	invidCount,
+	pinkCount,
+	soldierCount,
+	trooperCount
+} from './waveCounts';
 
 export const INVID_WAVES = {
 	/** The lull (ms): one trip for a cell and one stop at a truck. The Ready press ends it. */
@@ -124,7 +131,7 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 		: first;
 }
 
-/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or either Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
+/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or an Enforcer (#3426) in the road; or either Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
 function guests(
 	world: ScoutWorld,
 	run: Run,
@@ -142,7 +149,9 @@ function guests(
 			? soldierAt(world, meet, -Math.PI / 2, from)
 			: who === 'trooper'
 				? trooperAt(world, softBy(world, meet), -Math.PI / 2, from)
-				: royalAt(world, meet, -Math.PI / 2, from, meet.up, who);
+				: who === 'enforcer'
+					? enforcerAt(world, meet, -Math.PI / 2, from)
+					: royalAt(world, meet, -Math.PI / 2, from, meet.up, who);
 	return [one, ...round].map((s) => ({ ...s, guest: true }));
 }
 
@@ -253,6 +262,7 @@ function arrivals(
 	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
 	const wanted = some ? Math.min(spots.length, soldierCount(index) - up('soldier')) : 0;
 	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;
+	const giant = some && enforcerCount(index) > up('enforcer');
 	// One of each, and never two of one (#3432): what is up still is not sent again.
 	const lacks = (hue: RoyalHue, many: number) =>
 		some && many > 0 && !counted.some((s) => s.royal?.hue === hue);
@@ -287,9 +297,12 @@ function arrivals(
 		const s =
 			nth < wanted
 				? soldierAt(world, p, facing, next + k)
-				: last < diggers
-					? trooperAt(world, p, facing, next + k, true)
-					: scoutAt(world, p, facing, next + k);
+				: // The Enforcer (#3426) third in the first bunch, by the Royal Command Battloid: never two about.
+					giant && k === 2
+					? enforcerAt(world, p, facing, next + k)
+					: last < diggers
+						? trooperAt(world, p, facing, next + k, true)
+						: scoutAt(world, p, facing, next + k);
 		return fromSky(s, k < one.spots.length ? k : k - one.spots.length);
 	});
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
@@ -313,22 +326,20 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 					kills: (was.kills ?? 0) + fell,
 					// A Soldier (#3424) is no Scout: it counts as any foe does.
 					scouts: (was.scouts ?? 0) + fell - (step.scouts?.soldiers ?? 0),
-					worth: (was.worth ?? 0) + fell * TIERS.grunt
+					worth: (was.worth ?? 0) + fell * TIERS.grunt + (step.scouts?.worth ?? 0)
 				}
 			: {})
 	};
 	const is = (next: Partial<Waves>): Run => ({ ...run, waves: { ...waves, ...next } });
 	if (waves.phase === 'fighting') {
-		// The first has had them, if it ever has: only then can it have lost them.
-		const met = !waves.index && (was.met || scouts.some((s) => s.alert.state !== 'unaware'));
-		const lost = met && scouts.every((s) => s.fell || s.alert.state === 'unaware');
-		if (lost || scouts.every((s) => s.fell))
+		const wave = scouts.filter((s) => !s.guest);
+		if (wave.length && wave.every((s) => s.fell))
 			return {
 				...step,
 				run: is({ phase: 'quiet', phaseMs: 0 }),
 				waves: { ...NO_EVENTS, cleared: waves.index }
 			};
-		return { ...step, run: is(met ? { met } : {}) };
+		return { ...step, run: is({}) };
 	}
 	if (waves.phaseMs < kit.tuning.quietMs) return { ...step, run: is({}) };
 	const index = waves.index + 1;
@@ -361,7 +372,7 @@ function called(step: RunStep, rules: RunRules): RunStep {
 export function strays(run: Run, rules: RunRules): readonly Vec3[] {
 	const kit = rules.invid;
 	if (!kit || run.waves?.phase !== 'fighting' || run.waves.phaseMs < kit.tuning.strayMs) return [];
-	const up = (run.scouts ?? []).filter(scoutUp);
+	const up = (run.scouts ?? []).filter((s) => !s.guest && scoutUp(s));
 	return up.length === 1 ? [up[0]!.position] : [];
 }
 

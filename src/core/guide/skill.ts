@@ -237,6 +237,22 @@ export const INVID_TROOPER: Senses = {
 };
 
 /**
+ * The Invid Enforcer's (#3426, core/earth/enforcer): an eye over the low roofs that sees
+ * the length of a street and further, slow to be sure of what it sees, and no way of
+ * hearing anything. It feels protoculture as the Scout does (earth/feel). It holds on to a
+ * place until it has wrecked it. Taste call (pacing): guesses, not yet seen by David.
+ */
+export const INVID_ENFORCER: Senses = {
+	spotMs: 700,
+	sight: { foot: 100, machine: 160 },
+	cone: 50,
+	near: 4,
+	ear: 0,
+	lostMs: 1500,
+	heardMs: 60000
+};
+
+/**
  * The pink Royal Command Battloid's (#3432, core/earth/royal): the best eyes of any
  * Invid. What it feels of an engine or a shot, and from how far, is its own module's.
  * Taste call (pacing): guesses, not yet seen by David.

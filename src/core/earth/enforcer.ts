@@ -1,0 +1,507 @@
+/**
+ * The Invid Enforcer (#3426): a slow giant. Everything else on Earth is beaten by getting
+ * behind something; this shoots the something. David: "It's less about the number of
+ * beams and more about the damage done. Their beams have a slow wind up and should shake
+ * the ground if you're near where a beam hits. Enforcers also shake the ground as it
+ * walks."
+ *
+ * By Decision 0021 it is given senses, things it can do and things it cares about:
+ *
+ * - **What it senses.** Protoculture at work (./feel), as a Scout does, from right across
+ *   the town, and an eye 7.5 m up that sees over the low roofs (guide/skill
+ *   `INVID_ENFORCER`).
+ * - **What it knows.** Where it last saw or felt its quarry, or where somebody over it
+ *   pointed (./invidOrders). Never where a quarry it can neither see nor feel is.
+ * - **What it can do.** Walk down the middle of the roads (./enforcerWay), turn on the
+ *   spot, slower than any of them, and stop. Light the three rounds in each shoulder gun,
+ *   one after another, and let them all go as one thick beam (./enforcerBeam) that goes
+ *   through a house. Pulse small discs (./invidDiscs) from under its chin.
+ * - **What it cares about.** Wrecking whatever is where it has its quarry, from the first
+ *   spot on a road its beam gets there from. It gives a place it sees nothing more of so
+ *   many beams, and goes back to its rounds. It neither chases, searches nor hides.
+ *
+ * It turns after its quarry only till the first round is lit. From then until the beam
+ * has cooled it stands and faces that way, whatever anybody does: time to get out from in
+ * front, and round behind.
+ *
+ * It is one of `Run.scouts`, by `kind`, its own state on its record (`Scout.enforcer`).
+ * Its quarry is handed to `stepEnforcer`. Engine-free, on the fixed tick, nothing random.
+ *
+ * Taste call (taste:pacing): every number is a guess, not yet seen by David.
+ */
+import { TIERS } from '../combat/damage';
+import { ALERT, createAlert, stepAlert, type AlertTuning } from '../guide/alert';
+import { INVID_ENFORCER } from '../guide/skill';
+import { clamp, type Quat, type Vec3 } from '../math';
+import { beamLine, type BeamLine } from './enforcerBeam';
+import { ENFORCER_SIZE, outOf } from './enforcerBody';
+import { enforcerGround, roadsOf } from './enforcerWay';
+import { feltFrom, type Pulse } from './feel';
+import { discGun, stepDiscGun, type DiscGun } from './invidDiscs';
+import { sandAt } from './land';
+import { onGround, type OpenGround, type Spot } from './openGround';
+import {
+	bleeding,
+	LEFT_ALONE,
+	scoutAt,
+	scoutUp,
+	type Scout,
+	type ScoutMind,
+	type ScoutQuarry,
+	type ScoutStep,
+	type ScoutWorld
+} from './scout';
+
+export const ENFORCER = {
+	size: ENFORCER_SIZE,
+	/** What it takes to put down, and what that is worth to the score: as much as the toughest there is. */
+	health: TIERS.leader,
+	/** Its eye over its feet (m). */
+	eye: 7.5,
+	/** m/s, and up to it and to a stand (m/s²). Out on the bare sand it steps out. A pilot's walk is 3.2. */
+	walk: 2,
+	sand: 2.8,
+	accel: 1.2,
+	brake: 2,
+	/** Radians a second it turns on the spot; it walks only when it faces nearly the way it goes (radians). */
+	turn: 0.5,
+	true: 0.35,
+	/** m/s up or down over what it treads on. */
+	climb: 2,
+	/** A footfall every this many metres; turning on the spot, every this many radians. */
+	stride: 1.5,
+	pivot: 0.3,
+	/** It works out its way this often (ms), and where to fire from this often at the most. */
+	thinkMs: 500,
+	standMs: 1500,
+	/** At a place on its rounds inside this (m), where it stands and looks about this long (ms). */
+	there: 1.5,
+	dwellMs: 3500,
+	/** Getting nowhere for this long (ms), it goes somewhere else. */
+	stuckMs: 5000,
+	/**
+	 * Its shoulder guns: at a place this far off, near and far (m). Each of the three
+	 * lights takes `lightMs`, and it turns with its quarry through the first alone; the
+	 * beam lasts `beamMs`; it stands `coolMs` more; and is not at it again for `restMs`.
+	 */
+	beam: { near: 13, far: 75, lights: 3, lightMs: 700, beamMs: 2200, coolMs: 1300, restMs: 2000 },
+	/** Where the two of them meet, from its middle on the ground (m), and how far over its quarry's soles it aims (m). */
+	muzzle: { x: 0, y: 7.5, z: 3 },
+	at: 1.1,
+	/** Facing it this nearly (radians), it begins. */
+	aim: 0.04,
+	/** Beams it gives a place where it has seen and felt nothing since. */
+	tries: 2,
+	/** What its beam takes off one of its own in a second, and how often it can hurt its quarry (ms). */
+	burns: 24,
+	everyMs: 700,
+	/** Its chin guns: at somebody it sees this near (m), but not right under it; from there, and then a rest (ms). */
+	chin: { near: 4.5, reach: 13, barrels: { side: 0.28, up: 6.7, ahead: 0.95 }, restMs: 1600 }
+} as const;
+
+/** The wind-up, whole (ms). */
+export const LIGHTS_MS = ENFORCER.beam.lights * ENFORCER.beam.lightMs;
+
+export type EnforcerPhase = 'walk' | 'lights' | 'beam' | 'cool';
+
+/** What is an Enforcer's own. */
+export interface EnforcerMind {
+	readonly phase: EnforcerPhase;
+	/** Ms into it. */
+	readonly ms: number;
+	/** What it is about to fire at, or is firing at: where it had its quarry. */
+	readonly aim: Vec3 | null;
+	readonly line: BeamLine | null;
+	/** Ms until its shoulder guns, and its chin's, can go again. */
+	readonly restMs: number;
+	readonly chinMs: number;
+	/** Beams given to a place it has seen and felt nothing of since. */
+	readonly spent: number;
+	/** Ms until its beam can hurt its quarry again. */
+	readonly burntMs: number;
+	readonly gun: DiscGun;
+	readonly target: Vec3 | null;
+	readonly bursts: number;
+	/** Where it is walking to, by these corners. */
+	readonly goal: Spot | null;
+	readonly route: readonly Spot[];
+	/** Where it had its quarry when it chose that; null on its rounds. */
+	readonly after: Vec3 | null;
+	/** Ms until it looks for a better spot to stand, and since it last got any nearer. */
+	readonly standMs: number;
+	readonly stuckMs: number;
+	/** Footfalls so far, and a step ago. */
+	readonly tread: number;
+	readonly treadBefore: number;
+}
+export const FRESH: EnforcerMind = {
+	phase: 'walk',
+	ms: 0,
+	aim: null,
+	line: null,
+	restMs: 0,
+	chinMs: 0,
+	spent: 0,
+	burntMs: 0,
+	gun: discGun(),
+	target: null,
+	bursts: 0,
+	goal: null,
+	route: [],
+	after: null,
+	standMs: 0,
+	stuckMs: 0,
+	tread: 0,
+	treadBefore: 0
+};
+
+export interface EnforcerSenses {
+	/** The protoculture at work. */
+	readonly pulses?: readonly Pulse[];
+	readonly fallen?: (building: number) => boolean;
+}
+
+/** What one did this step, besides what any of them does. */
+export interface EnforcerStep extends ScoutStep {
+	/** A round has come on in each gun: the first, the second or the third. */
+	readonly lit?: 1 | 2 | 3;
+	/** Its beam is on, this step; `begins`: from this step. */
+	readonly sweeps?: BeamLine;
+	readonly begins?: true;
+	/** A pair of discs is let go from its chin: from here, at that. */
+	readonly fires?: { readonly shot: string; readonly barrels: readonly Vec3[]; readonly at: Vec3 };
+}
+
+/** Where its beam comes from, as it stands. */
+export const muzzleOf = (s: Pick<Scout, 'position' | 'heading'>): Vec3 => outOf(s, ENFORCER.muzzle);
+/** ...and its discs. */
+export const chinOf = (s: Pick<Scout, 'position' | 'heading'>): readonly Vec3[] => {
+	const { side, up, ahead } = ENFORCER.chin.barrels;
+	return [-side, side].map((x) => outOf(s, { x, y: up, z: ahead }));
+};
+
+/** How far the lights in its shoulder guns have come on, each 0 to 1. */
+export function lightsOf({ phase, ms }: EnforcerMind): readonly [number, number, number] {
+	const { lightMs, coolMs } = ENFORCER.beam;
+	const on = (n: number) =>
+		phase === 'lights'
+			? // Each comes on quickly, and burns.
+				Math.min(1, Math.max(0, (ms - n * lightMs) / 180))
+			: phase === 'beam'
+				? 1
+				: phase === 'cool'
+					? Math.max(0, 1 - ms / (coolMs / 2))
+					: 0;
+	return [on(0), on(1), on(2)];
+}
+
+const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
+const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, most);
+const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
+
+/** Its eye in guide/alert's words. */
+const EYES: AlertTuning = { ...ALERT, ...INVID_ENFORCER, lookMs: 0 };
+const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
+
+const streets = new WeakMap<ScoutWorld['places'], readonly number[]>();
+/** Which of the Scouts' places it goes round: the ends of the roads, and where they cross. */
+function roundsOf({ places, layout }: ScoutWorld): readonly number[] {
+	let mine = streets.get(places);
+	if (!mine) {
+		const on = (p: Spot) =>
+			layout.streets.some((r) => Math.abs((r.axis === 'x' ? p.z : p.x) - r.at) < 1e-6);
+		mine = places.rounds.flatMap((p, k) =>
+			p.plant === undefined && p.building === undefined && on(p) ? [k] : []
+		);
+		streets.set(places, mine);
+	}
+	return mine;
+}
+
+/** The place on its rounds most worth the walk: left long, and not far. */
+function nextRound(w: ScoutWorld, been: ScoutMind['been'], ms: number, here: Spot, not = -1) {
+	let best = 0;
+	let most = -Infinity;
+	for (const k of roundsOf(w)) {
+		if (k === not) continue;
+		const left = Math.min((ms - been[k]!) / 1000, 600);
+		const worth = left - apart(w.places.rounds[k]!, here) / ENFORCER.walk;
+		if (worth <= most) continue;
+		most = worth;
+		best = k;
+	}
+	return best;
+}
+
+/** One stood at `spot`, on its rounds, knowing nothing. */
+export function enforcerAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
+	const s = scoutAt(w, spot, heading, id);
+	const ground = enforcerGround(w.layout, w.world);
+	const position = onGround(ground, ground.free(spot));
+	return {
+		...s,
+		kind: 'enforcer',
+		enforcer: FRESH,
+		position,
+		before: { position, heading },
+		health: { max: ENFORCER.health, left: ENFORCER.health },
+		mind: { ...s.mind, next: nextRound(w, s.mind.been, 0, position) }
+	};
+}
+
+type Fallen = (building: number) => boolean;
+
+/** Whether, stood at `here`, its beam would get as far as `at`: through as many houses as it can, and no further. */
+function reaches(w: ScoutWorld, here: Vec3, at: Vec3, fallen?: Fallen): boolean {
+	const from = muzzleOf({ position: here, heading: toward(here, at) });
+	const target = over(at, ENFORCER.at);
+	const { to } = beamLine(w, from, target, fallen);
+	return apart(from, to) >= apart(from, target) - 0.5;
+}
+
+/** Spots it tries at a time, the nearest it first. */
+const TRIES = 40;
+/** The spot on a road, near where it is, to fire at `at` from; or the nearest to that it can get. */
+function standFor(w: ScoutWorld, ground: OpenGround, here: Spot, at: Vec3, fallen?: Fallen): Spot {
+	const { near, far } = ENFORCER.beam;
+	const free = roadsOf(w.layout).spots.filter((p) => apart(ground.free(p), p) < 1e-6);
+	const off = (p: Spot) => apart(p, at);
+	const good = free
+		.filter((p) => off(p) > near + 2 && off(p) < far - 3)
+		.sort((a, b) => apart(a, here) - apart(b, here))
+		.slice(0, TRIES)
+		.find((p) => reaches(w, onGround(ground, p), at, fallen));
+	return good ?? free.reduce((a, b) => (off(b) < off(a) ? b : a), free[0] ?? here);
+}
+
+/** One fixed step of `was` in `w`, after `quarry` (null: nobody it could see). */
+export function stepEnforcer(
+	was: Scout,
+	quarry: ScoutQuarry | null,
+	w: ScoutWorld,
+	dtMs: number,
+	{ pulses = [], fallen }: EnforcerSenses = {}
+): EnforcerStep {
+	const t = ENFORCER;
+	const { position: here, enforcer: own = FRESH, told } = was;
+	const before = { position: here, heading: was.heading };
+	if (!scoutUp(was)) {
+		if (was.fell) return { scout: was };
+		// Whatever it was about to do, or was doing, is over.
+		const enforcer = { ...FRESH, tread: own.tread, treadBefore: own.tread };
+		const scout: Scout = { ...was, before, speed: 0, enforcer, fell: true };
+		return { ...bleeding(was, scout, w, dtMs), down: here };
+	}
+	const dt = dtMs / 1000;
+	const ground = enforcerGround(w.layout, w.world, fallen);
+
+	// What it sees, and feels.
+	const eye = over(here, t.eye);
+	const looked = stepAlert(
+		was.alert,
+		w.sight,
+		eye,
+		upright(was.heading),
+		quarry ?? NOBODY,
+		dtMs,
+		EYES,
+		null
+	);
+	let { alert } = looked;
+	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
+	const left = (p: Vec3) => told?.leave.some((l) => apart(l, p) < LEFT_ALONE);
+	const felt = feltFrom(
+		eye,
+		pulses.filter((p) => !p.rooted && !(p.loose && left(p.at)))
+	);
+	if (felt && !sees) alert = { ...alert, state: 'heard', at: felt.at, ms: 0, unseenMs: 0 };
+	const lead = alert.state === 'unaware' ? null : alert.at;
+	const off = lead ? apart(lead, here) : Infinity;
+	// Right under it, it has nothing to do about them: it goes on its way.
+	const known = lead && off > t.chin.near ? lead : null;
+
+	let { phase, ms, aim, line, spent, restMs, chinMs, burntMs } = own;
+	let { gun, target, bursts, goal, route, after, standMs } = own;
+	ms += dtMs;
+	restMs = Math.max(0, restMs - dtMs);
+	chinMs = Math.max(0, chinMs - dtMs);
+	burntMs = Math.max(0, burntMs - dtMs);
+	standMs = Math.max(0, standMs - dtMs);
+	let more: Partial<EnforcerStep> = {};
+	let mind: ScoutMind = {
+		...was.mind,
+		ms: was.mind.ms + dtMs,
+		thinkMs: was.mind.thinkMs - dtMs
+	};
+
+	// Its chin, for somebody close.
+	const close = sees && !!known && off < t.chin.reach;
+	const firing = gun.heldMs !== null;
+	const faces = (p: Spot, by: number) => Math.abs(wrap(toward(here, p) - was.heading)) < by;
+	if (sees && quarry) target = over(quarry.position, t.at);
+	if (phase === 'walk') {
+		const pull = !firing && close && !chinMs && faces(known, 0.25);
+		if (pull) bursts++;
+		const shot = stepDiscGun(gun, { pull, up: true }, dtMs);
+		gun = shot.gun;
+		if (shot.pairs && target)
+			more = {
+				fires: { shot: `${was.id}.${bursts}.${mind.ms}`, barrels: chinOf(was), at: target }
+			};
+		if (firing && gun.heldMs === null) chinMs = t.chin.restMs;
+	}
+
+	// Where it goes. After somebody: to where its beam gets to them from, and there it stands.
+	const { lightMs, lights, beamMs, coolMs, near, far } = t.beam;
+	const idle = phase === 'walk' && gun.heldMs === null && !close;
+	const halts = told?.look;
+	const inReach = () =>
+		!!known && off >= (sees ? near : t.chin.near) && off <= far && reaches(w, here, known, fallen);
+	let stands = false;
+	if (idle && known && !halts) {
+		const moved = !after || apart(after, known) > 6;
+		if (mind.thinkMs <= 0) {
+			mind = { ...mind, way: [], thinkMs: t.thinkMs };
+			if (inReach()) [goal, route, after] = [null, [], known];
+			else if (!standMs && (moved || !goal)) {
+				const to = standFor(w, ground, here, known, fallen);
+				[goal, route, after] = [to, roadsOf(w.layout).route(here, to), known];
+				standMs = t.standMs;
+			}
+		}
+		stands = !!after && !goal;
+	} else if (idle && !halts) {
+		if (after) [goal, route, after] = [null, [], null];
+		const place = w.places.rounds[mind.next];
+		const there = !place || (goal !== null && apart(here, goal) < t.there);
+		if (there && mind.dwellMs < t.dwellMs) mind = { ...mind, dwellMs: mind.dwellMs + dtMs };
+		else if (there) {
+			const been = mind.been.map((at, k) => (k === mind.next ? mind.ms : at));
+			const next = nextRound(w, been, mind.ms, here, mind.next);
+			mind = { ...mind, been, next, dwellMs: 0, thinkMs: 0 };
+			goal = null;
+		}
+		if (!goal) {
+			goal = w.places.rounds[mind.next]!;
+			route = roadsOf(w.layout).route(here, goal);
+			mind = { ...mind, thinkMs: 0 };
+		}
+	}
+
+	// Its shoulder guns: three lights, the beam, and a while to cool.
+	const lined = known && stands && !restMs && faces(known, t.aim);
+	if (phase === 'walk' && lined && reaches(w, here, known, fallen)) {
+		[phase, ms] = ['lights', 0];
+		aim = known;
+		more = { ...more, lit: 1 };
+	} else if (phase === 'lights') {
+		if (ms <= lightMs && known) aim = known;
+		const n = Math.floor(ms / lightMs + 1e-9);
+		if (n > Math.floor((ms - dtMs) / lightMs + 1e-9) && n < lights)
+			more = { ...more, lit: (n + 1) as 2 | 3 };
+		if (ms >= LIGHTS_MS - 1e-6 && aim) {
+			[phase, ms, burntMs] = ['beam', 0, 0];
+			// Straight ahead, as far off as that is.
+			const at = outOf(was, { x: 0, y: aim.y - here.y + t.at, z: apart(aim, here) });
+			line = beamLine(w, muzzleOf(was), at, fallen);
+			more = { ...more, begins: true };
+		}
+	} else if (phase === 'beam' && ms >= beamMs - 1e-6) {
+		[phase, ms, line] = ['cool', 0, null];
+		// Nothing more seen or felt of them since: it gives a place so many.
+		const same = !!aim && !!lead && !sees && !felt && apart(aim, lead) < 1;
+		spent = same ? spent + 1 : 0;
+		if (spent >= t.tries) [alert, spent] = [createAlert(), 0];
+	} else if (phase === 'cool' && ms >= coolMs - 1e-6) {
+		[phase, ms, aim, restMs] = ['walk', 0, null, t.beam.restMs];
+		[goal, route, after] = [null, [], null];
+		mind = { ...mind, thinkMs: 0 };
+	}
+	if (phase === 'beam' && line) more = { ...more, sweeps: line };
+
+	// Its body: turned on the spot, and then straight on.
+	const walks = idle && phase === 'walk' && !halts && !stands && !!goal;
+	while (route.length > 1 && apart(route[0]!, here) < 0.3) {
+		route = route.slice(1);
+		mind = { ...mind, way: [] };
+	}
+	const corner = walks ? route[0] : undefined;
+	if (corner && (!mind.way.length || mind.thinkMs <= 0)) {
+		const way = ground.straight(here, corner) ? [corner] : ground.way(here, corner);
+		mind = { ...mind, way, thinkMs: known ? mind.thinkMs : t.thinkMs };
+	}
+	let { way } = mind;
+	while (way.length && apart(way[0]!, here) < 0.05) way = way.slice(1);
+	// As near as it can get to a corner something stands on: on to the next.
+	if (corner && !way.length && route.length > 1) route = route.slice(1);
+	mind = { ...mind, way: walks ? way : [] };
+	const next = walks ? way[0] : undefined;
+	const place = w.places.rounds[mind.next];
+	const face =
+		next ??
+		(phase === 'walk'
+			? (halts ?? (known && (stands || close || firing) ? known : (place?.look ?? null)))
+			: phase === 'lights' && ms <= lightMs
+				? aim
+				: null);
+	const turned =
+		face && apart(face, here) > 0.05
+			? clamp(wrap(toward(here, face) - was.heading), -t.turn * dt, t.turn * dt)
+			: 0;
+	const heading = turned ? wrap(was.heading + turned) : was.heading;
+	const long = next ? apart(next, here) : 0;
+	const ready = !!next && Math.abs(wrap(toward(here, next) - heading)) < t.true;
+	const top = sandAt(here.x, here.z) > 0.5 ? t.sand : t.walk;
+	const wish = ready ? Math.min(top, Math.max(0.4, Math.sqrt(2 * t.brake * long))) : 0;
+	const speed =
+		phase !== 'walk' ? 0 : eased(was.speed, wish, (wish > was.speed ? t.accel : t.brake) * dt);
+	const gone = ready ? Math.min(speed * dt, long) : 0;
+	const k = long > 0 ? gone / long : 0;
+	const x = next ? here.x + (next.x - here.x) * k : here.x;
+	const z = next ? here.z + (next.z - here.z) * k : here.z;
+	const position = { x, y: eased(here.y, ground.height(x, z), t.climb * dt), z };
+
+	// Getting nowhere: somewhere else, then.
+	let stuckMs = walks && gone < 1e-4 && !turned ? own.stuckMs + dtMs : 0;
+	if (stuckMs > t.stuckMs) {
+		stuckMs = 0;
+		if (after) alert = createAlert();
+		else {
+			const been = mind.been.map((at, n) => (n === mind.next ? mind.ms : at));
+			mind = { ...mind, been, next: nextRound(w, been, mind.ms, here, mind.next), dwellMs: 0 };
+		}
+		[goal, route, after] = [null, [], null];
+	}
+
+	const tread = own.tread + Math.max(gone / t.stride, Math.abs(turned) / t.pivot);
+	const steps = Math.floor(tread) > Math.floor(own.tread);
+	return {
+		...bleeding(
+			was,
+			{
+				...was,
+				before,
+				position,
+				heading,
+				speed: ready ? speed : 0,
+				walked: was.walked + gone,
+				alert,
+				mind,
+				enforcer: {
+					...{ phase, ms, aim, line, spent, restMs, chinMs, burntMs },
+					...{ gun, target, bursts, goal, route, after, standMs, stuckMs },
+					tread,
+					treadBefore: own.tread
+				}
+			},
+			w,
+			dtMs
+		),
+		...(steps ? { step: position } : {}),
+		...(looked.raised ? { raised: looked.raised } : {}),
+		...more
+	};
+}
