@@ -33,7 +33,7 @@ import { homeDoorGaps, homeGaps } from '../earth/homeInterior';
 import { isHomeId } from '../earth/homePrefabs';
 import { houseIndoors, type Indoors } from '../earth/indoors';
 import { peekInsides, pickSearchEye, type PeekInsides } from '../earth/peek';
-import { boxOf, furnitureBoxes } from '../onfoot/furniture';
+import { boxOf, furnitureBoxes, planFurniture } from '../onfoot/furniture';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { placeWorld } from '../place/place';
@@ -528,7 +528,8 @@ function soldierIndoors(sim: CitySim, search: string, insides: PeekInsides): Ind
 		(inside, k, wrecked) => [
 			...(offices ? furnitureBoxes(inside, k, wrecked) : []),
 			...(shelves ? shelvesOf(inside, k).flatMap((p) => boxOf(p, inside.floors[k]!) ?? []) : [])
-		]
+		],
+		planFurniture
 	);
 }
 
