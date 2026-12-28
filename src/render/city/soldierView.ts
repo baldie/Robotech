@@ -99,7 +99,10 @@ export function livingOf(m: Motion, s: Scout, alpha: number): Living | null {
 		aim: smooth(m.aim),
 		lit: rest < ARM.lit ? 1 : 0,
 		kick: Math.max(0, 1 - rest / ARM.kick) ** 2,
-		struck: Math.min(1, ((m.health - s.health.left) / SOLDIER.health) * 4),
+		struck: Math.max(
+			Math.min(1, ((m.health - s.health.left) / SOLDIER.health) * 4),
+			s.knocked ? Math.min(1, s.knocked.ms / 700) : 0
+		),
 		fallen: down ** 2.4,
 		duck: smooth(s.soldier?.duck ?? 0)
 	};
