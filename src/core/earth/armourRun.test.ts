@@ -138,12 +138,16 @@ describe('its glide at a sprint (#3393)', () => {
 	it('jumps out of it as from its feet, and is back in it as it lands', () => {
 		const run = after(armoured(OPEN.x, OPEN.z), 60, SPRINT);
 		const hop = hands({
-			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, jump: true })
+			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, jump: true, up: true })
+		});
+		const hold = hands({
+			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint: true, up: true })
 		});
 		const up = stepRun(run, hop, rules);
 		expect(up.armour?.jumped).toBe(true);
 		expect(glides(up.run)).toBe(false);
-		const steps = play(up.run, 200, SPRINT);
+		const burn = play(up.run, 35, hold);
+		const steps = [...burn, ...play(burn.at(-1)!.run, 165, SPRINT)];
 		const land = steps.findIndex((s) => s.armour?.landed);
 		expect(land).toBeGreaterThan(60);
 		for (const s of steps.slice(0, land)) expect(glides(s.run)).toBe(false);

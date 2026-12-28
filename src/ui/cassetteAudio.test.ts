@@ -1,11 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SONG_VOICE } from '../core/audio/cassetteSong';
+import { MINMEI_SONG_SECONDS, SONG_VOICE } from '../core/audio/cassetteSong';
 import { SONG_VERB, songImpulse } from '../core/audio/songVerb';
+import {
+	CASSETTE,
+	createCassette,
+	playDisc,
+	songDone,
+	songEnded,
+	songOn,
+	takeDisc
+} from '../core/cassette/cassette';
 import { createCassetteAudio, type SongElement } from './cassetteAudio';
 
 class FakeParam {
 	value = 0;
 	target: number | null = null;
+	rampEnd: number | null = null;
 	setTargetAtTime(target: number) {
 		this.target = target;
 	}
@@ -13,8 +23,9 @@ class FakeParam {
 	setValueAtTime(value: number) {
 		this.value = value;
 	}
-	linearRampToValueAtTime(value: number) {
+	linearRampToValueAtTime(value: number, endTime: number) {
 		this.target = value;
+		this.rampEnd = endTime;
 	}
 }
 class FakeNode {
@@ -296,5 +307,119 @@ describe("Minmei's cassette's song from the stereo (#569)", () => {
 		expect(made).toHaveLength(0);
 		expect(audio.frame(stereo, true, ear)).toBe(0);
 		audio.rewind();
+	});
+
+	describe('player-supplied disc song override (#3581)', () => {
+		it('loops a shorter custom file until core ends the song, and fades out a longer one when time is up', async () => {
+			vi.useFakeTimers();
+			try {
+				const { audio, elements, ctx, launch } = setup();
+				launch();
+				audio.setOverride('blob:short-or-long-song');
+				expect(elements[0]!.src).toBe('blob:short-or-long-song');
+				// Shorter custom files loop until core's MINMEI_SONG_SECONDS timer ends.
+				expect(elements[0]!.loop).toBe(true);
+
+				audio.frame(stereo, true, ear);
+				await vi.advanceTimersByTimeAsync(0);
+				expect(elements[0]!.paused).toBe(false);
+				// Street echo reverb and panner stay wired identically.
+				expect(ctx.convolvers).toHaveLength(1);
+
+				// Core ends the song on time (fadeOut = true): fades out smoothly over 0.5 s.
+				expect(audio.frame(stereo, false, ear, true)).toBe(0);
+				expect(ctx.gains[0]!.gain.target).toBe(0);
+				expect(ctx.gains[0]!.gain.rampEnd).toBeCloseTo(0.5);
+				await vi.advanceTimersByTimeAsync(600);
+				expect(elements[0]!.paused).toBe(true);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('falls back to the game track immediately when a custom file fails to play', async () => {
+			const { audio, elements, launch } = setup();
+			launch();
+			let broken = 0;
+			elements[0]!.refuse = 'NotSupportedError';
+			audio.setOverride('blob:broken-disc-song', () => broken++);
+
+			audio.frame(stereo, true, ear);
+			// First play fails on the custom blob; fallback switches to game track (refuse cleared).
+			elements[0]!.refuse = null;
+			await settle();
+
+			expect(broken).toBe(1);
+			expect(elements[0]!.src).toBe('song.ogg');
+			expect(elements[0]!.loop).toBe(false);
+			expect(elements[0]!.paused).toBe(false);
+		});
+
+		it('keeps a good custom song when a pause cuts its play short, and asks again', async () => {
+			const { audio, elements, launch } = setup();
+			launch();
+			let broken = 0;
+			audio.setOverride('blob:slow-to-load', () => broken++);
+			elements[0]!.refuse = 'AbortError';
+			audio.frame(stereo, true, ear);
+			await settle();
+			expect(broken).toBe(0);
+			expect(elements[0]!.src).toBe('blob:slow-to-load');
+
+			elements[0]!.refuse = null;
+			audio.frame(stereo, true, ear);
+			await settle();
+			expect(elements[0]!.paused).toBe(false);
+		});
+
+		it('switches live between custom and game track without reload', async () => {
+			const { audio, elements, launch } = setup();
+			launch();
+			audio.frame(stereo, true, ear);
+			await settle();
+			expect(elements[0]!.src).toBe('song.ogg');
+
+			audio.setOverride('blob:my-idol-song');
+			await settle();
+			expect(elements[0]!.src).toBe('blob:my-idol-song');
+			expect(elements[0]!.loop).toBe(true);
+			expect(elements[0]!.paused).toBe(false);
+
+			audio.setOverride(null);
+			await settle();
+			expect(elements[0]!.src).toBe('song.ogg');
+			expect(elements[0]!.loop).toBe(false);
+			expect(elements[0]!.paused).toBe(false);
+		});
+
+		it('a short custom file and a long custom file leave core song timing identical (MINMEI_SONG_SECONDS)', async () => {
+			// Core ends the song strictly on MINMEI_SONG_SECONDS, regardless of the player file's length.
+			const runWith = async (overrideUrl: string | null) => {
+				const { audio, elements, launch } = setup();
+				launch();
+				if (overrideUrl) audio.setOverride(overrideUrl);
+				let state = playDisc(takeDisc(createCassette(), 0), 0, 1000);
+				const stepMs = 1000;
+				const history: string[] = [];
+				for (let t = 1000; t <= 1000 + (MINMEI_SONG_SECONDS + 2) * 1000; t += stepMs) {
+					if (songDone(state, t, CASSETTE)) state = songEnded(state);
+					const on = songOn(state, t);
+					audio.frame(stereo, on, ear, !on);
+					history.push(`${t}:${state.phase}:${on}`);
+				}
+				return { state, history, loop: elements[0]!.loop };
+			};
+			const defaultRun = await runWith(null);
+			const shortCustom = await runWith('blob:short-10s-song');
+			const longCustom = await runWith('blob:long-900s-song');
+
+			expect(shortCustom.loop).toBe(true);
+			expect(longCustom.loop).toBe(true);
+			expect(defaultRun.loop).toBe(false);
+			expect(shortCustom.state).toEqual(defaultRun.state);
+			expect(longCustom.state).toEqual(defaultRun.state);
+			expect(shortCustom.history).toEqual(defaultRun.history);
+			expect(longCustom.history).toEqual(defaultRun.history);
+		});
 	});
 });

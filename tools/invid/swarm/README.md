@@ -92,3 +92,10 @@ names: both scenarios, 1 and 5 Scouts. Any retune of a Scout moves them, so CI
 does not hold anybody to the digests. `--check` plays them again and says which
 moved; `--golden` writes them anew, from a clean commit. To run the control as it
 was, check out that revision. `shipped` stays, whatever minds join it.
+
+## Runtime benchmark
+
+`bench.ts` (`npm run swarm:bench`, `bench.md`, #3508) budgets `shipped`, `A` and `B`
+across 1–50 ordinary Scouts in sparse streets and a tightly packed choke, checks that
+the disabled path avoids social queries, and verifies profiling does not alter simulated
+outcomes.

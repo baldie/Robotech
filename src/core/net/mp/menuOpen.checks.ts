@@ -28,6 +28,7 @@ export const busy = (t: number) =>
 			tilt: 0.1,
 			sprint: true,
 			jump: true,
+			up: true,
 			crouch: false,
 			use: true,
 			gas: true

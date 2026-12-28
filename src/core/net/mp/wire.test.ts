@@ -426,12 +426,31 @@ describe("the wire type's key lists against the page's intents (#1556)", () => {
 		expect(watch(hands({}, {}))).toBe(false);
 	});
 
+	it('carries up (held jump) on the wire, refuses any other word for it, and counts it as hands on (#3596)', () => {
+		const foot = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
+		const withHold = wire({ foot: { ...foot, up: true } }).stick!.foot! as unknown as Record<
+			string,
+			unknown
+		>;
+		const withoutHold = wire({ foot }).stick!.foot! as unknown as Record<string, unknown>;
+		expect(withHold['up']).toBe(true);
+		expect(withoutHold['up']).toBeUndefined();
+		expect(isRoomUp(input([hands({}, { up: true })]))).toBe(true);
+		expect(isRoomUp(input([hands({}, { up: false })]))).toBe(false);
+		expect(isRoomUp(input([hands({}, { up: 'yes' })]))).toBe(false);
+		const watch = createHandsWatch();
+		expect(watch(hands({}, { up: true }))).toBe(true);
+		expect(watch(hands({}, {}))).toBe(false);
+	});
+
 	it('puts exactly the hands on the wire', () => {
 		const hands = (sort: Record<string, string>) =>
 			Object.keys(sort)
 				.filter((k) => sort[k] === 'hands')
 				.sort();
-		const out = wire({ foot: { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false } });
+		const out = wire({
+			foot: { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false, up: true }
+		});
 		expect(out.stick?.foot).toBeTruthy();
 		expect(Object.keys(out.stick!.intent).sort()).toEqual(hands(INTENT_SORT));
 		expect(Object.keys(out.stick!.foot!).sort()).toEqual(hands(FOOT_SORT));

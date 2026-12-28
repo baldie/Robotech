@@ -21,7 +21,7 @@ import { SONG_VERB, songImpulse } from '../core/audio/songVerb';
 import type { Ear } from '../core/audio/intruder';
 import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
-import type { Track } from './music';
+import { clearSource, type Track } from './music';
 
 /** The cassette's song, `minmei_song_1` (#569, #3472). */
 const CASSETTE_SONG: Track = { ogg, aac };
@@ -30,15 +30,25 @@ const CASSETTE_SONG: Track = { ogg, aac };
 const FOLLOW_S = 0.05;
 /** Seconds the song takes to cut out when the stereo goes: a snap, not a click. */
 const CUT_S = 0.03;
+/** Seconds a longer custom file fades out over when core ends the song on the sim clock (#3581). */
+const FADE_OUT_S = 0.5;
 
 export interface CassetteAudio {
 	/**
 	 * Every frame: where the stereo is, whether it plays now, and the camera.
 	 * Returns the song's level as heard (0 when silent), for the soundtrack's duck.
+	 * `fadeOut`: true when core ended the song on time (stereo still stands), so a
+	 * longer custom file fades out smoothly instead of snapping off (#3581).
 	 */
-	frame(stereo: Vec3, playing: boolean, ear: Ear | null): number;
+	frame(stereo: Vec3, playing: boolean, ear: Ear | null, fadeOut?: boolean): number;
 	/** A restart (#181), or a new disc put in (#1969): the next play starts the song from the top. */
 	rewind(): void;
+	/**
+	 * Overrides the disc's song with a local player file (object URL), or reverts
+	 * to the game's track when `url` is null (#3581). Shorter custom files repeat
+	 * until core ends the song; unplayable custom files fall back to the game's track.
+	 */
+	setOverride(url: string | null, onBroken?: () => void): void;
 }
 
 /** What this needs of an <audio> element: a fake in the tests. */
@@ -53,6 +63,9 @@ export interface SongElement {
 	canPlayType(type: string): string;
 	play(): Promise<void>;
 	pause(): void;
+	addEventListener?(type: string, listener: () => void): void;
+	removeAttribute?(name: string): void;
+	load?(): void;
 }
 
 export interface CassetteAudioDeps {
@@ -67,6 +80,8 @@ export interface CassetteAudioDeps {
 	readonly verb?: boolean;
 	/** The recording; CASSETTE_SONG if absent. With null, the stereo is silent here. */
 	readonly song?: Track | null;
+	/** Optional player-supplied file override (#3581). */
+	readonly override?: { readonly url: string; readonly onBroken?: () => void } | null;
 }
 
 function nextGesture(retry: () => void) {
@@ -85,21 +100,43 @@ export function createCassetteAudio(
 		element = () => new Audio(),
 		onGesture = nextGesture,
 		verb = true,
-		song = CASSETTE_SONG
+		song = CASSETTE_SONG,
+		override = null
 	}: CassetteAudioDeps = {}
 ): CassetteAudio {
-	// No recording: nothing fetched, nothing heard, nothing ducked.
-	if (!song) return { frame: () => 0, rewind() {} };
-	const { ogg, aac } = song;
-	function fetchSong(): SongElement {
-		const el = element();
-		el.loop = false;
-		el.preload = 'auto';
-		el.src = el.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
-		return el;
+	let overrideUrl: string | null = override?.url ?? null;
+	let onOverrideBroken: (() => void) | null = override?.onBroken ?? null;
+
+	const defaultSrc = (target: SongElement) =>
+		song ? (target.canPlayType('audio/ogg; codecs="vorbis"') ? song.ogg : song.aac) : '';
+
+	function configure(target: SongElement) {
+		target.preload = 'auto';
+		if (overrideUrl !== null) {
+			// A shorter custom file repeats until core ends the song on the sim clock (#3581).
+			target.loop = true;
+			target.src = overrideUrl;
+		} else if (song) {
+			target.loop = false;
+			target.src = defaultSrc(target);
+		} else {
+			target.loop = false;
+			clearSource(target);
+		}
 	}
+
+	function fetchSong(): SongElement {
+		const target = element();
+		configure(target);
+		target.addEventListener?.('error', () => {
+			if (target === el && overrideUrl !== null) fallbackFromOverride();
+		});
+		return target;
+	}
+
 	// Made now, when the tape is picked up, so the file is on its way before the stereo.
-	let el = fetchSong();
+	// With an empty slot and no override (#2161), fetch nothing.
+	let el: SongElement | null = song || overrideUrl ? fetchSong() : null;
 	let route: {
 		ctx: AudioContext;
 		gain: GainNode;
@@ -112,10 +149,33 @@ export function createCassetteAudio(
 	let broken = false;
 	let pausing: ReturnType<typeof setTimeout> | null = null;
 
+	function fallbackFromOverride() {
+		if (overrideUrl === null) return;
+		const report = onOverrideBroken;
+		overrideUrl = null;
+		onOverrideBroken = null;
+		asking = false;
+		if (el) {
+			el.pause();
+			if (song) {
+				el.loop = false;
+				el.src = defaultSrc(el);
+				el.currentTime = 0;
+				if (wanted) start();
+			} else {
+				el.loop = false;
+				clearSource(el);
+			}
+		}
+		report?.();
+	}
+
 	function connect(ctx: AudioContext, out: AudioNode) {
 		// An element feeds one context for good: a new context needs a new element.
 		if (route) {
-			el.pause();
+			el?.pause();
+			el = fetchSong();
+		} else if (!el) {
 			el = fetchSong();
 		}
 		const source = ctx.createMediaElementSource(el as HTMLMediaElement);
@@ -149,52 +209,69 @@ export function createCassetteAudio(
 	}
 
 	function start() {
-		if (asking || broken) return;
+		if (asking || broken || !el || (!song && !overrideUrl)) return;
 		asking = true;
 		const mine = el;
+		const attempted = overrideUrl;
 		mine.play().then(
 			() => {
 				asking = false;
-				if (!wanted || mine !== el) mine.pause();
+				if (!wanted || mine !== el || attempted !== overrideUrl) mine.pause();
 			},
 			(error: unknown) => {
+				if (mine !== el || attempted !== overrideUrl) {
+					asking = false;
+					return;
+				}
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
 					onGesture(() => {
 						asking = false;
-						if (wanted && mine === el) start();
+						if (wanted && mine === el && attempted === overrideUrl) start();
 					});
 					return;
 				}
 				asking = false;
+				// A pause cut the play short (the menu opened, the song rewound): the file is fine,
+				// and the next frame that wants it asks again.
+				if (error instanceof DOMException && error.name === 'AbortError') return;
+				if (overrideUrl !== null) {
+					fallbackFromOverride();
+					return;
+				}
 				broken = true;
 				console.error("Minmei's cassette could not play", error);
 			}
 		);
 	}
 
-	function stop() {
+	function stop(fadeOut = false) {
 		wanted = false;
-		if (!route || el.paused || pausing) return;
+		if (!route || !el || el.paused || pausing) return;
+		const dur = fadeOut ? FADE_OUT_S : CUT_S;
 		const t = route.ctx.currentTime;
 		const g = route.gain.gain;
 		g.cancelScheduledValues(t);
 		g.setValueAtTime(g.value, t);
-		g.linearRampToValueAtTime(0, t + CUT_S);
+		g.linearRampToValueAtTime(0, t + dur);
 		const mine = el;
 		pausing = setTimeout(
 			() => {
 				pausing = null;
 				if (!wanted) mine.pause();
 			},
-			(CUT_S + 0.02) * 1000
+			(dur + 0.02) * 1000
 		);
 	}
 
 	return {
-		frame(stereo, playing, ear) {
+		frame(stereo, playing, ear, fadeOut = false) {
+			if (!song && !overrideUrl) {
+				stop(fadeOut);
+				return 0;
+			}
 			const bus = engine.bus();
 			if (!playing || !bus || bus.ctx.state !== 'running') {
-				stop();
+				stop(fadeOut);
 				return 0;
 			}
 			if (route?.ctx !== bus.ctx) connect(bus.ctx, bus.out);
@@ -208,12 +285,30 @@ export function createCassetteAudio(
 			const t = r.ctx.currentTime;
 			r.gain.gain.setTargetAtTime(heard.gain, t, FOLLOW_S);
 			r.pan?.pan.setTargetAtTime(heard.pan, t, FOLLOW_S);
-			if (el.paused && !el.ended) start();
+			if (el && el.paused && (overrideUrl !== null || !el.ended)) start();
 			return broken ? 0 : heard.gain;
 		},
 		rewind() {
 			stop();
+			if (el) el.currentTime = 0;
+		},
+		setOverride(url, onBroken) {
+			if (url === overrideUrl) {
+				onOverrideBroken = onBroken ?? null;
+				return;
+			}
+			overrideUrl = url;
+			onOverrideBroken = onBroken ?? null;
+			broken = false;
+			asking = false;
+			if (!el) {
+				if (overrideUrl || song) el = fetchSong();
+				return;
+			}
+			el.pause();
+			configure(el);
 			el.currentTime = 0;
+			if (wanted && (overrideUrl || song)) start();
 		}
 	};
 }

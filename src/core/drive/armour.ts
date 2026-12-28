@@ -67,8 +67,8 @@ export const ARMOUR = {
 		accelerate: 6.5,
 		friction: 4.5,
 		turnRate: 9,
-		// Its jump (#3299): a push from its feet, then `jump.burnMs` of thrust, then its own weight.
-		jumpSpeed: 12,
+		// Its jump (#3299, #3596): an immediate hop from its feet, then up to `jump.burnMs` of thrust while jump stays held.
+		jumpSpeed: 8.5,
 		gravity: 30,
 		// Enough to come down on the roof it jumped beside; no friction, so a run carries on.
 		airAccelerate: 1.5,
@@ -80,17 +80,18 @@ export const ARMOUR = {
 		walkStrideLength: 0.8
 	} as PilotTuning,
 	/**
-	 * The thrusters on its back (#3299, David: "jump with thrusters from their
-	 * back ... up to three stories high"): how long they burn from the push, and
-	 * how hard (m/s² up, against `legs.gravity`). With the push that is 13.7 m: over a
-	 * three-storey roof's parapet (13.2), and short of a fourth storey (16). Up in 1.1 s,
-	 * down in 1. A jump, never a hover: one burn, from its feet only.
+	 * The thrusters on its back (#3299, #3596, David: "jump with thrusters from their
+	 * back ... up to three stories high"): they burn for as long as jump stays held, up
+	 * to `burnMs`, at `thrust` m/s² up against `legs.gravity`. A quick tap is a short hop
+	 * (~1.2–2 m); releasing early cuts the burn at once; a full hold reaches ~13.8 m, over
+	 * a three-storey roof's parapet (13.2) and short of a fourth storey (16). A jump, never
+	 * a hover: one burn, from its feet only, and holding past `burnMs` adds nothing.
 	 *
 	 * Down from as fast as `hard` (m/s), its knees take it for `bentMs`, and it walks but
 	 * does not jump till they have. A Scout's claw is up and down in 560 ms, so nobody
 	 * hops on the spot over one for ever.
 	 */
-	jump: { burnMs: 530, thrust: 42, hard: 10, bentMs: 500 },
+	jump: { burnMs: 530, thrust: 51.5, hard: 10, bentMs: 500 },
 	/**
 	 * Its sprint is a glide just over the ground on its back's jets (#3393), no steps
 	 * taken. It is up once it goes faster than `from` (m/s); the stick let go, it glides
