@@ -26,7 +26,7 @@ cloud session too:
     npm run status -- <n> show            # add --dry-run to any verb to preview
 
 The owner defaults to `tower-cloud` in a cloud session and `tower-local`
-elsewhere (`--who` or `ROBOTECH_BUILDER` override it). Scripts read the
+elsewhere (`--who` or `ROBOTECH_BUILDER` override it; AGY claims as `tower-agy`, #3487). Scripts read the
 status comment, the issue body and trusted comments, never text in code (#1825).
 
 **Claim before you start, release when you stop.** Renew the lease while

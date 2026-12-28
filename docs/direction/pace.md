@@ -5,6 +5,8 @@ bug loop when the weekly usage burn runs high. Any run of those roles, from any
 provider or schedule, applies it. It sits after the shutdown check and before
 the role's own gate.
 
+The same file holds how many workers `npm run dispatch` may run ([Workers](#workers-3487)).
+
 ## The file
 
 Keel owns `pace.json` on the `keel-data` branch and refreshes it at least daily.
@@ -18,11 +20,12 @@ Read it with `git fetch origin keel-data` then `git show origin/keel-data:pace.j
     "mach": { "day_hours": 1, "night_hours": 3 },
     "lark": { "day_hours": 2, "night_hours": 3 },
     "bugloop": { "day_hours": 1, "night_hours": 2 }
-  }
+  },
+  "workers": { "claude": 4, "agy": 0, "review": 2 }
 }
 ```
 
-Each number is a whole count of hours, from 1 to 3.
+Each number under `agents` is a whole count of hours, from 1 to 3.
 
 ## The rule
 
@@ -39,3 +42,26 @@ Each number is a whole count of hours, from 1 to 3.
 
 Tower's 30-minute queue sweep is exempt (David, 2026-12-21). Keel is never
 gated on the pace.
+
+## Workers (#3487)
+
+Keel sets how many workers run; Tower owns the queue they work through (David,
+2026-12-28). Keel edits the `workers` block and `changed_at` and pushes, with no
+PR. `npm run dispatch` reads it on every run (`tools/autonomy/workers.ts`) and
+prints the numbers it used and where they came from.
+
+| Number | What it sets | Limits, in code |
+|---|---|---|
+| `claude` | Claude's building slots, fixers included | `claude` + `agy` from 3 to 8 |
+| `agy` | AGY's (Antigravity's) building slots | 0 or 1 |
+| `review` | Reviewers | 2 to 5 |
+
+- A whole number outside its limits is pulled back inside, and dispatch says so.
+  `agy` is settled first, then `claude` fills what is left.
+- At most two builders run on David's PC (`LOCAL_CAP`). The file cannot change
+  that, and an AGY builder always uses one of the two.
+- **Fallback:** if the file or the block is missing or broken (all three must be
+  whole numbers), or `changed_at` is more than 24 hours old, dispatch uses the
+  numbers in its code (`claude` 4, `agy` 0, `review` 2) and prints why. So
+  refresh `changed_at` daily even when nothing changes.
+- With `agy` at 0, tickets marked for AGY wait their turn for a Claude slot.

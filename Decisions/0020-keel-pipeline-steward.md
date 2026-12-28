@@ -55,3 +55,9 @@ David's ticket [#1943](https://github.com/baldie/Robotech/issues/1943) delegates
 | 70% or more | 10% |
 
 No critical regression is acceptable. Shipping less, moving work to another account or deferring fixes does not count as a saving. Buying credits, permissions, secrets, hosting and workflow edits still take a card. How cost and quality are measured is in section 7 of the [playbook](../docs/direction/keel-playbook.md).
+
+## Addendum, 2026-12-28: worker numbers and the queue
+
+David, in chat with Tower ([#3487](https://github.com/baldie/Robotech/issues/3487)): "Keel should not be in charge of selecting work - that's your jurisdiction. Keel should focus on balancing token spend by turning up or down the number of agents at play." And: "Keel is in charge of the pace file which serves as input into that function. You are in charge of the work queue that goes into that function."
+
+So Keel sets the worker numbers in `pace.json` on `keel-data`, with no PR, inside limits that stay in code ([pace.md](../docs/direction/pace.md)). Tower owns the queue, including which tickets suit AGY. Keel's other changes still go through reviewed PRs.
