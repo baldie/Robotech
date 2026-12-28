@@ -78,7 +78,7 @@ export function seatPose(
 			qz: 0,
 			qw: Math.cos(half),
 			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, ...smoke },
-			...(held && !held && { held }),
+			...(held && { held }),
 			// Sat in a car (#2489), the car's is the whole of it.
 			...(car ? { car } : stanceOf(foot))
 		};
