@@ -788,7 +788,8 @@ in episode 76, "Metamorphosis". The official pictures show two, piloted by Corg 
 - The pilot sits behind a see-through hull plate, less armoured than the rest.
 
 **Looks** (the official still): one green and orange, one purple and pink. The purple
-and pink one is the game's, after the model's own name for it, Sera's. On screen it is **Royal
+and pink one is Sera's, after the model's own name for it; the green and orange one is
+Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429). On screen it is **Royal
 Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
 `royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
 and shields) and 3.82 deep; model only, no fight yet.
