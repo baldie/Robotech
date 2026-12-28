@@ -132,6 +132,40 @@ describe('how it finds you (#3432)', () => {
 		expect(said).toBeGreaterThan(100);
 	});
 
+	it.each(['a running engine', 'their own shots'])(
+		'sends its missiles to where it last saw them, though %s tells it where they are',
+		(by) => {
+			const gone = at(60, -80);
+			let hidden = false;
+			let last: Vec3 = HERE;
+			const { steps } = watch(
+				over(-30, {
+					roused: { ms: 5000, quietMs: 0 },
+					rest: { point: 0, gun: 60_000, pods: 0 }
+				}),
+				world,
+				6,
+				(_, s) => {
+					// Off behind it all as its pods open.
+					hidden ||= s.royal!.act?.kind === 'pods' && s.royal!.act.ms > 300;
+					return hidden ? gone : HERE;
+				},
+				() =>
+					!hidden
+						? { shots: [HERE] }
+						: by === 'their own shots'
+							? { shots: [gone] }
+							: { pulses: [{ at: gone, reach: FEEL.engine, runs: true }] }
+			);
+			const away = steps.filter((s) => s.launches);
+			expect(away.length).toBe(SWARM.count);
+			for (const s of steps) if (s.scout.alert.sees) last = s.quarry!;
+			// It does know: it goes to look there.
+			expect(apart(steps.at(-1)!.scout.alert.at!, gone)).toBeLessThan(1);
+			for (const { launches } of away) expect(apart(launches!.at, last)).toBeLessThan(1);
+		}
+	);
+
 	it('looks about where it lost them, in other places too, then gives up', () => {
 		const start: Scout = { ...over(-30), alert: { ...over().alert, state: 'heard', at: HERE } };
 		const { steps, s } = watch(start, world, 90, () => null);
@@ -199,6 +233,23 @@ describe('who gives the orders (#3432)', () => {
 		}
 		for (const s of all) expect(s.told?.at).toEqual(place);
 		expect(Math.max(...near)).toBeLessThan(8);
+	});
+
+	it('does not keep them from making out somebody in front of them, by saying it over again', () => {
+		const quarry = { position: at(-20, 0), afoot: true };
+		/** How long one that is told so every `every` steps takes to be sure of them (ms). */
+		const takes = (every: number) => {
+			let all: readonly Scout[] = [scoutAt(world, { x: -45, z: 0 }, EAST, 1)];
+			for (let t = 0; t < 180; t++) {
+				if (t % every === 0) all = keepOn(all, boss, order(boss, quarry.position));
+				all = all.map((s) => stepScout(toldOn(s, STEP_MS), quarry, world, STEP_MS).scout);
+				if (all[0]!.alert.state === 'spotted') return t * STEP_MS;
+			}
+			return Infinity;
+		};
+		expect(takes(1000)).toBeLessThan(800);
+		// Said again just before it was sure, and over and over.
+		expect(takes(20)).toBe(takes(1000));
 	});
 
 	it('has one who comes later go too', () => {

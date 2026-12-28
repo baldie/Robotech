@@ -8,6 +8,7 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/stepWorld.checks';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import type { Vec3 } from '../math';
+import { invidCrushed } from '../worldStep';
 import { ROYAL, royalAt, type RoyalMind } from './royal';
 import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
@@ -128,6 +129,15 @@ describe('the stand-off (#3432)', () => {
 		const run = met(26);
 		const { run: after, steps } = play({ ...run, scouts: [...crowd, ...run.scouts!] }, 5);
 		expect(did(steps).filter((x) => x.calls)).toHaveLength(1);
+		// Called first, then sent to where the pilot is: neither has seen them.
+		const told = (id: number) =>
+			steps.flatMap(({ run: r }) => r.scouts!.find((s) => s.id === id)!.told ?? []);
+		for (const id of [1, 2]) {
+			expect(told(id)[0]).toMatchObject({ by: 50, phase: 'call' });
+			const sent = told(id).find((t) => t.phase === 'go');
+			expect(sent).toMatchObject({ by: 50 });
+			expect(apart(sent!.at, HERE)).toBeLessThan(1);
+		}
 		for (const s of after.scouts!.filter((o) => !o.kind)) {
 			expect(s.told?.by === 50 || s.alert.sees).toBe(true);
 			expect(s.position.x).toBeGreaterThan(-34);
@@ -207,7 +217,8 @@ describe('getting away from it (#3432)', () => {
 			...placePilot(begin(r), r, at(-300, -300), 0),
 			scouts: [royalAt(world, { x: 0, z: 250 }, 0, 50)]
 		};
-		const events: { t: number; kind: string; stage?: string | undefined }[] = [];
+		const events: { t: number; kind: string }[] = [];
+		let rumbles: number | null = null;
 		for (let t = 0; t < 60 * 30; t++) {
 			const near = {
 				id: `h${t}`,
@@ -222,13 +233,15 @@ describe('getting away from it (#3432)', () => {
 			const m = { ...near, at: p, before: p, dir: { x: 1, y: 0, z: 0 } };
 			const step = stepRun(t % 20 ? run : { ...run, swarm: [...(run.swarm ?? []), m] }, STILL, r);
 			run = step.run;
+			if (r.ruins!.rumbles().some((x) => x.building === id)) rumbles ??= t;
 			for (const e of step.ruins?.events ?? [])
 				if (e.building === id) events.push({ t, kind: e.kind });
 		}
 		const fell = events.find((e) => e.kind === 'fall');
 		expect(fell).toBeDefined();
 		expect(r.ruins!.fallen(id)).toBe(true);
-		expect(RUIN.rumbleS).toBeGreaterThan(3);
+		expect(rumbles).not.toBeNull();
+		expect((fell!.t - rumbles!) / 60).toBeGreaterThan(RUIN.rumbleS - 0.1);
 	});
 });
 
@@ -307,10 +320,14 @@ describe('what hurts it (#3432)', () => {
 		expect(salvo({ act: open, roused: { ms: 5000, quietMs: 0 } })).toBeGreaterThan(front + 5);
 	});
 
-	it('is no Scout to walk through a fence, and takes no harm from a house it flies over', () => {
-		const run = met(26);
-		const { run: after } = play(run, 20);
-		expect(after.scouts!.every(scoutUp)).toBe(true);
-		expect(after.scouts![0]!.position).not.toEqual(run.scouts![0]!.position);
+	it('takes no harm from a house coming down under it, and goes with one it stands against', () => {
+		const { x0, x1, z0, z1 } = world.layout.buildings[0]!.lot;
+		const house = { x0, x1, z0, z1, top: 6 };
+		const by = royalAt(world, { x: x0 - 2, z: (z0 + z1) / 2 }, 0, 50, 8);
+		const left = (s: Scout) => invidCrushed({ ...met(30), scouts: [s] }, rules, house).scouts![0]!;
+		expect(scoutUp(left(by))).toBe(true);
+		const { flight, ...stood } = by;
+		void flight;
+		expect(scoutUp(left({ ...stood, royal: { ...by.royal!, phase: 'ground' } }))).toBe(false);
 	});
 });
