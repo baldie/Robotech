@@ -53,8 +53,8 @@ describe('the Cyclone’s brake slide in a run (#3587)', () => {
 	});
 
 	it('goes through no wall and no car, wherever in the town it is done', () => {
-		const { slid, hit } = slideTown(5, 15);
-		expect(slid).toBeGreaterThan(10);
+		const { slid, hit } = slideTown(5, 40);
+		expect(slid).toBeGreaterThan(30);
 		expect(hit).toBeGreaterThan(0);
 	});
 

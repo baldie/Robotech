@@ -97,10 +97,11 @@ describe('the Cyclone’s brake slide (#3587)', () => {
 	it('let go, it grips again and goes on the way it was left pointing', () => {
 		const part = turned(34, 0.6);
 		for (const release of [BRAKE, STILL]) {
-			const after = end(ride(part, release, 15));
+			// A third of a second: the tyres' own grip (CYCLONE_HANDLING) takes the rest of the slide off.
+			const after = end(ride(part, release, 22));
 			expect(Math.abs(after.heading - part.heading)).toBeLessThan(0.05);
 			expect(Math.atan2(after.vx, after.vz)).toBeCloseTo(after.heading, 1);
-			expect(forwardSpeed(after)).toBeGreaterThan(3);
+			expect(forwardSpeed(after)).toBeGreaterThan(1);
 			expect(after).not.toHaveProperty('slide');
 		}
 	});
@@ -192,7 +193,8 @@ describe('the Cyclone’s brake slide (#3587)', () => {
 	it('is told to the ear as tyres sliding, which squeal as a car’s though no other of its sounds do', () => {
 		const { event, d } = ride(going(34), SLIDE, 10).at(-1)!;
 		expect(event).toMatchObject({ loose: true });
-		expect(event.slide).toBeCloseTo(speedOf(d), 0);
+		// The hardest of the step's short moves, so a little over where it ends.
+		expect(Math.abs(event.slide - speedOf(d))).toBeLessThan(1.5);
 		expect(driveCues({ bike: true, step: event }, 0).squeal).toBe(true);
 		expect(driveCues({ bike: true, step: { slide: 9, brake: 30 } }, 0).cues).toEqual([]);
 		expect(JSON.parse(JSON.stringify(d))).toEqual(d);

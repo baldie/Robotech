@@ -30,6 +30,7 @@ import { TROOPER_CODE } from '../earth/trooperStep';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
+import { BRAKE_SLIDE, pickBrakeSlide } from '../drive/brakeSlide';
 import { pickSkid, SKID } from '../drive/skid';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
 import { homeDoorGaps, homeGaps, homeRoofGaps } from '../earth/homeInterior';
@@ -739,7 +740,8 @@ function footRules(
 						pickGasButton(search) &&
 						!pickWheelie(search) &&
 						!pickSkid(search) &&
-						!pickBootDrop(search)
+						!pickBootDrop(search) &&
+						!pickBrakeSlide(search)
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
@@ -750,7 +752,9 @@ function footRules(
 									// Skid into armour (#3372, Experimental): off, it brakes before it stands up.
 									...(pickSkid(search) ? { skid: SKID } : {}),
 									// Boot drop (#3585, Experimental): off, a hard landing in armour does nothing to an Invid.
-									...(pickBootDrop(search) ? { bootDrop: BOOT_DROP } : {})
+									...(pickBootDrop(search) ? { bootDrop: BOOT_DROP } : {}),
+									// The Cyclone's brake slide (#3587, Experimental): off, it only brakes and steers.
+									...(pickBrakeSlide(search) ? { slide: BRAKE_SLIDE } : {})
 								},
 					code: driveCode
 				}

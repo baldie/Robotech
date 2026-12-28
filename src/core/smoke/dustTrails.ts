@@ -213,6 +213,11 @@ export function createDustTrails(
 			e.x = mix(s.at.x, from.x, back);
 			e.y = mix(s.at.y, from.y, back) + e.spec.size[0] * 0.6;
 			e.z = mix(s.at.z, from.z, back);
+			if (s.side) {
+				const along = rnd() * 2 - 1;
+				e.x += s.side.x * along;
+				e.z += s.side.z * along;
+			}
 			spawn(system, e, now - carry / rate);
 		}
 		owed.set(s.id, { carry, at: s.at, met: !!was?.met || gone > 0 });

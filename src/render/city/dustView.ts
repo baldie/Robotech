@@ -25,6 +25,7 @@ import { stormAir } from '../sky/stormAir';
 import { stormShows } from '../sky/stormEdge';
 import { createSmokeView, type SmokeLook } from '../smokeView';
 import type { CityLook } from './looks';
+import { createTyreMarks } from './tyreMarkView';
 
 /**
  * The sand's own colour (land.ts), warm in shade, hardly inked, so it never
@@ -66,6 +67,9 @@ export interface DustView {
 	dispose(): void;
 }
 
+/** A slide's dust against its speed's own (#3587). */
+const FAN = 2;
+
 /** Where a Cyclone's back wheel meets the ground. */
 export const backWheel = ({ position: p, facing }: { position: Vec3; facing: number }): Vec3 => ({
 	x: p.x - Math.sin(facing) * CYCLONE_SIZE.hd * 0.8,
@@ -81,7 +85,11 @@ export function createDustView(
 	 * `trails`: the tails behind wheels and Invid (#3238). Off, only an armour's skid (#3372) raises any.
 	 * `marks`: a sliding Cyclone's tyres (#3587) mark the road too.
 	 */
-	{ lowPower, trails: tails = true }: { lowPower: boolean; trails?: boolean; marks?: boolean }
+	{
+		lowPower,
+		trails: tails = true,
+		marks = false
+	}: { lowPower: boolean; trails?: boolean; marks?: boolean }
 ): DustView {
 	const trails = createDustTrails(layout, { lowPower, rnd: seeded(3238) });
 	claimFx('dustTrails', lowPower, 2 * trails.capacity);
@@ -92,15 +100,20 @@ export function createDustView(
 		hazeRange: look.hazeRange
 	});
 	noShadow([view.mesh], 'vfx');
+	const tyres = marks ? createTyreMarks(scene, layout, { lowPower }) : null;
 	const range = new Vector3();
 	const budget = lowPower ? BUDGET.lowPower : BUDGET.desktop;
 	let last = Number.NaN;
 	return {
-		meshes: [view.mesh],
+		meshes: [view.mesh, ...(tyres?.meshes ?? [])],
 		frame(drive, rider, scouts, alpha, clock, eye) {
 			const now = clock / 1000;
 			// The clock went back: a new run.
-			if (now < last) trails.reset();
+			if (now < last) {
+				trails.reset();
+				tyres?.reset();
+			}
+			tyres?.frame(drive, rider);
 			const dt = now >= last ? Math.min(now - last, 0.25) : 0;
 			last = now;
 			const sources: DustSource[] = [];
@@ -113,6 +126,18 @@ export function createDustView(
 					at: rider.position,
 					speed: Math.hypot(drive.vx, drive.vz),
 					cyclone: true
+				});
+			// Sliding round (#3587), its whole side throws it up, as if it went faster: a fan.
+			else if (tails && rides && drive.slide && !drive.slide.grips)
+				sources.push({
+					id: 'cyclone',
+					at: rider.position,
+					speed: Math.hypot(drive.vx, drive.vz) * FAN,
+					cyclone: true,
+					side: {
+						x: Math.sin(rider.facing) * CYCLONE_SIZE.hd * 0.8,
+						z: Math.cos(rider.facing) * CYCLONE_SIZE.hd * 0.8
+					}
 				});
 			else if (tails && rides && !inArmour(drive))
 				sources.push({
@@ -155,9 +180,11 @@ export function createDustView(
 		paved: (at) => onStreet(layout, at),
 		reset() {
 			trails.reset();
+			tyres?.reset();
 			view.mesh.isVisible = false;
 		},
 		dispose() {
+			tyres?.dispose();
 			view.dispose();
 		}
 	};
