@@ -1,0 +1,300 @@
+import { describe, expect, it } from 'vitest';
+import {
+	AGY_BUILDER,
+	AGY_CAP,
+	CAP,
+	fitsAgy,
+	LOCAL_CAP,
+	plan,
+	readGithub,
+	render,
+	REVIEW_CAP,
+	type AgentPr,
+	type Issue,
+	type IssueComment
+} from './dispatch.ts';
+import { readWorkers } from './workers.ts';
+
+const NOW = new Date('2026-12-28T12:00:00Z');
+const FRESH = '2026-12-28T02:25:00Z';
+const LATER = '2026-12-28T18:00:00Z';
+const APP = 'robotech-runner[bot]';
+/** Unlike any number in a test's file, so a fallback shows. */
+const CODE = { claude: 6, agy: 0, review: 4 };
+
+const pace = (workers: unknown, changed_at: unknown = FRESH) =>
+	JSON.stringify({ changed_at, reason: 'x', agents: {}, workers });
+const read = (text: string | null) => readWorkers(text, NOW, CODE);
+
+describe('worker numbers from the pace file (#3487)', () => {
+	it('reads the numbers and says where they came from', () => {
+		expect(read(pace({ claude: 3, agy: 1, review: 2 }))).toEqual({
+			claude: 3,
+			agy: 1,
+			review: 2,
+			from: `pace.json on keel-data, changed ${FRESH}`
+		});
+	});
+
+	it.each([
+		['no file', null, 'is missing'],
+		['not JSON', '{ "workers": ', 'is not valid JSON'],
+		['not an object', '[]', 'is not a JSON object'],
+		['no block', JSON.stringify({ changed_at: FRESH, agents: {} }), 'has no workers block'],
+		['a block that is not an object', pace(4), 'is not an object'],
+		['a missing number', pace({ claude: 3, agy: 1 }), 'needs whole numbers'],
+		['a number in quotes', pace({ claude: '3', agy: 1, review: 2 }), 'needs whole numbers'],
+		['a fraction', pace({ claude: 3.5, agy: 1, review: 2 }), 'needs whole numbers'],
+		['no date', pace({ claude: 3, agy: 1, review: 2 }, null), 'no valid changed_at'],
+		[
+			'a file over 24 hours old',
+			pace({ claude: 3, agy: 1, review: 2 }, '2026-12-27T11:59:00Z'),
+			'over 24 h old'
+		],
+		[
+			'a date far ahead',
+			pace({ claude: 3, agy: 1, review: 2 }, '2027-12-28T00:00:00Z'),
+			'in the future'
+		]
+	])('uses the numbers in the code and says why: %s', (_, text, why) => {
+		const w = read(text);
+		expect(w).toMatchObject(CODE);
+		expect(w.from).toContain('the code, because');
+		expect(w.from).toContain(why);
+	});
+
+	it('still counts at exactly 24 hours old', () => {
+		expect(read(pace({ claude: 3, agy: 1, review: 2 }, '2026-12-27T12:00:00Z')).claude).toBe(3);
+	});
+
+	it.each([
+		// asked: claude, agy, review -> used
+		[[9, 0, 2], [8, 0, 2], 'claude 9 to 8'],
+		[[8, 1, 2], [7, 1, 2], 'claude 8 to 7'],
+		[[1, 0, 2], [3, 0, 2], 'claude 1 to 3'],
+		[[1, 1, 2], [2, 1, 2], 'claude 1 to 2'],
+		[[4, 3, 2], [4, 1, 2], 'agy 3 to 1'],
+		[[4, -1, 2], [4, 0, 2], 'agy -1 to 0'],
+		[[4, 0, 1], [4, 0, 2], 'review 1 to 2'],
+		[[4, 0, 9], [4, 0, 5], 'review 9 to 5']
+	])('pulls %j back to %j', ([claude, agy, review], [c, a, r], said) => {
+		const w = read(pace({ claude, agy, review }));
+		expect(w).toMatchObject({ claude: c, agy: a, review: r });
+		expect(w.from).toContain(`pulled back inside the limits: ${said}`);
+	});
+
+	it('leaves the limits themselves alone: 3 and 8 builders, 2 and 5 reviews', () => {
+		for (const [claude, agy, review] of [
+			[2, 1, 2],
+			[3, 0, 5],
+			[7, 1, 5],
+			[8, 0, 2]
+		]) {
+			const w = read(pace({ claude, agy, review }));
+			expect(w).toMatchObject({ claude, agy, review });
+			expect(w.from).not.toContain('pulled back');
+		}
+	});
+});
+
+const issue = (number: number, labels: string[] = ['task'], over: Partial<Issue> = {}): Issue => ({
+	number,
+	title: `issue ${number}`,
+	author: APP,
+	labels,
+	body: '',
+	comments: [],
+	...over
+});
+const marked = (number: number, labels: string[] = ['task'], body = 'Do it.\n\nFits: AGY\n') =>
+	issue(number, labels, { body });
+const claimed = (number: number, who: string, body = ''): Issue =>
+	issue(number, ['task', 'in-progress'], {
+		body,
+		comments: [{ author: APP, body: `<!-- claim: ${who} run=r${number} until=${LATER} -->` }]
+	});
+const nums = (items: { number: number }[]) => items.map((i) => i.number);
+const agyOf = (items: { number: number; agy?: boolean }[]) => nums(items.filter((i) => i.agy));
+const run = (
+	issues: Issue[],
+	workers = { claude: 3, agy: 1, review: 2 },
+	prs: AgentPr[] = [],
+	stop?: Parameters<typeof plan>[0]['stop']
+) =>
+	plan({
+		issues,
+		prs,
+		open: new Set([...nums(issues), ...nums(prs)]),
+		now: NOW,
+		workers: { ...workers, from: 'a test' },
+		...(stop ? { stop } : {})
+	});
+
+describe('the AGY mark (#3487)', () => {
+	it('is a line of its own by a trusted author, not a mention in code', () => {
+		expect(fitsAgy(marked(1))).toBe(true);
+		expect(fitsAgy(marked(1, ['task'], 'x\r\nFits: AGY\r\ny'))).toBe(true);
+		expect(fitsAgy(marked(1, ['task'], '- **Fits: AGY.** Small and pure.'))).toBe(true);
+		expect(fitsAgy(marked(1, ['task'], '**Fits:** AGY'))).toBe(true);
+		expect(fitsAgy(issue(1, ['task'], { comments: [{ author: APP, body: 'Fits: AGY' }] }))).toBe(
+			true
+		);
+		expect(fitsAgy(marked(1, ['task'], '`Fits: AGY`'))).toBe(false);
+		expect(fitsAgy(marked(1, ['task'], '```\nFits: AGY\n```'))).toBe(false);
+		expect(fitsAgy(marked(1, ['task'], 'A line that says Fits: AGY marks it.'))).toBe(false);
+		expect(fitsAgy(marked(1, ['task'], "Fits: AGY's style"))).toBe(false);
+		expect(fitsAgy(issue(1, ['task'], { author: 'stranger', body: 'Fits: AGY' }))).toBe(false);
+		expect(
+			fitsAgy(issue(1, ['task'], { comments: [{ author: 'stranger', body: 'Fits: AGY' }] }))
+		).toBe(false);
+	});
+
+	it('never counts on a bug', () => {
+		expect(fitsAgy(marked(1, ['bug']))).toBe(false);
+		expect(fitsAgy(marked(1, ['task', 'bug', 'low-priority']))).toBe(false);
+	});
+});
+
+describe('AGY slots (#3487)', () => {
+	it('offers the first marked ticket past unmarked ones, and fills the Claude slots beside it', () => {
+		const p = run([issue(10), issue(11), issue(12), issue(13), marked(20), marked(21)]);
+		expect(agyOf(p.next)).toEqual([20]);
+		expect(nums(p.next.filter((i) => !i.agy))).toEqual([10, 11, 12]);
+		expect(nums(p.queue)).toEqual([13, 21]);
+		const text = render(p);
+		expect(text).toContain('#20 [task] [agy] issue 20');
+		expect(text).toContain('Workers: Claude 3, AGY 1, review 2, from a test');
+		expect(text).toContain('Free slots: 3 Claude, 1 AGY, 2 review');
+	});
+
+	it('takes queue order among marked tickets: a high one before an older task', () => {
+		expect(agyOf(run([marked(20), marked(30, ['task', 'high'])]).next)).toEqual([30]);
+	});
+
+	it('is offered with every Claude slot full', () => {
+		const p = run([...[1, 2, 3].map((n) => claimed(n, 'tower-cloud')), issue(10), marked(20)]);
+		expect(p.free).toBe(0);
+		expect(nums(p.next)).toEqual([20]);
+		expect(nums(p.queue)).toEqual([10]);
+	});
+
+	it('leaves unmarked tickets and marked bugs to Claude', () => {
+		const p = run([marked(5, ['bug']), issue(10)]);
+		expect(nums(p.next)).toEqual([5, 10]);
+		expect(agyOf(p.next)).toEqual([]);
+		expect(p.agyFree).toBe(1);
+	});
+
+	it('skips a marked ticket that is held', () => {
+		const held = marked(20, ['task', 'held']);
+		expect(agyOf(run([held, marked(21)]).next)).toEqual([21]);
+	});
+
+	it('with agy 0, a marked ticket waits its turn for a Claude slot', () => {
+		const p = run([issue(10), marked(20), issue(30), issue(40)], { claude: 3, agy: 0, review: 2 });
+		expect(nums(p.next)).toEqual([10, 20, 30]);
+		expect(agyOf(p.next)).toEqual([]);
+		expect(render(p)).toContain('Free slots: 3 building, 2 review');
+	});
+
+	it('offers nothing to AGY while the PC is full; Claude may take the marked ticket', () => {
+		const p = run([claimed(1, 'tower-local'), claimed(2, 'tower-local'), marked(20)]);
+		expect(p.agyFree).toBe(1);
+		expect(agyOf(p.next)).toEqual([]);
+		expect(nums(p.next)).toEqual([20]);
+	});
+
+	it('takes one of the two PC slots, so only one machine-only ticket starts beside it', () => {
+		const pc = (n: number) => issue(n, ['task'], { body: 'Machine-only.' });
+		const p = run([pc(10), pc(11), marked(20)]);
+		expect(nums(p.next).sort()).toEqual([10, 20]);
+		expect(p.next.filter((i) => i.local)).toHaveLength(LOCAL_CAP);
+		expect(nums(p.skipped)).toEqual([11]);
+	});
+
+	it('counts an AGY claim once: against agy and the PC, not against Claude', () => {
+		const p = run([
+			claimed(1, AGY_BUILDER, 'Machine-only.\nFits: AGY'),
+			...[10, 11, 12].map((n) => issue(n)),
+			marked(20)
+		]);
+		expect(p.inFlight).toHaveLength(1);
+		expect(p.free).toBe(3);
+		expect(p.agyFree).toBe(0);
+		expect(nums(p.next)).toEqual([10, 11, 12]);
+		expect(nums(p.queue)).toEqual([20]);
+		expect(render(p)).toContain('In flight: 1 building, 0 reviewing (local 1 of 2, AGY 1 of 1)');
+		expect(render(p)).toContain('#1 [agy] claimed: tower-agy');
+	});
+
+	it('keeps an AGY claim off the Claude slots after Keel sets agy to 0', () => {
+		const p = run([claimed(1, AGY_BUILDER), issue(10)], { claude: 3, agy: 0, review: 2 });
+		expect(p.free).toBe(3);
+		expect(p.agyFree).toBe(0);
+	});
+
+	it('counts an AGY fixer against agy, and leaves room for a Claude follow-up', () => {
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-agy run=fu-1 until=${LATER} -->`
+		};
+		const broken = (number: number, n: number, comments: IssueComment[] = []): AgentPr => ({
+			number,
+			headRef: `issue-${n}`,
+			labels: ['stuck'],
+			mergeableState: 'clean',
+			runs: [],
+			comments
+		});
+		const p = run(
+			[...[1, 2].map((n) => claimed(n, 'tower-cloud')), issue(70), marked(80)],
+			undefined,
+			[broken(101, 70, [lease]), broken(102, 80)]
+		);
+		expect(p.agyFree).toBe(0);
+		expect(nums(p.next)).toEqual([102]);
+		expect(agyOf(p.next)).toEqual([]);
+	});
+
+	it('offers AGY nothing while dispatch is stopped', () => {
+		const p = run([marked(20)], undefined, [], { kind: 'pause' } as never);
+		expect(p.next).toEqual([]);
+		expect(p.agyFree).toBe(0);
+	});
+});
+
+describe('dispatch reads the pace file (#3487)', () => {
+	/** A repo with nothing open; `file` answers the pace file's read. */
+	const dispatch = (file: () => Response) =>
+		readGithub('o/r', 't', NOW, async (url) => {
+			if (url.includes('/contents/')) {
+				expect(url).toBe('https://api.github.com/repos/o/r/contents/pace.json?ref=keel-data');
+				return file();
+			}
+			return /\/issues\/\d+$/.test(url)
+				? new Response('{}', { status: 404 })
+				: new Response('[]', { status: 200 });
+		});
+	const content = (text: string) =>
+		new Response(JSON.stringify({ content: Buffer.from(text).toString('base64') }));
+
+	it('and prints its numbers', async () => {
+		const p = await dispatch(() => content(pace({ claude: 5, agy: 1, review: 3 })));
+		expect([p.free, p.agyFree, p.reviewFree, p.localCap]).toEqual([5, 1, 3, LOCAL_CAP]);
+		expect(render(p)).toContain('CAP 6, LOCAL_CAP 2, REVIEW_CAP 3');
+		expect(render(p)).toContain(
+			`Workers: Claude 5, AGY 1, review 3, from pace.json on keel-data, changed ${FRESH}`
+		);
+	});
+
+	it.each([
+		['missing', () => new Response('Not Found', { status: 404 }), 'is missing'],
+		['unreadable', () => new Response('boom', { status: 500 }), 'could not be read'],
+		['without the block', () => content('{}'), 'has no workers block']
+	])('and keeps the slots in the code when it is %s', async (_, file, why) => {
+		const p = await dispatch(file);
+		expect([p.free, p.agyFree, p.reviewFree]).toEqual([CAP, AGY_CAP, REVIEW_CAP]);
+		expect(render(p)).toContain('Workers: Claude 4, AGY 0, review 2, from the code, because');
+		expect(render(p)).toContain(why);
+	});
+});

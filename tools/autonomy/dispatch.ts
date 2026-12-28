@@ -16,7 +16,12 @@
 //    PRs (`issue-*` heads) with a live follow-up lease (a follow-up builder
 //    is running on them, #1182), plus open agent PRs that are stuck, red or
 //    conflicting with neither (a follow-up builder will need a slot).
-// 2. Free slots = CAP - builders in flight; reviewers have REVIEW_CAP slots of their own.
+// 2. Free slots = builder slots - builders in flight; reviewers have slots of their own.
+//    Keel sets the numbers in the `workers` block of pace.json on `keel-data`
+//    (workers.ts, #3487); CAP, AGY_CAP and REVIEW_CAP stand in when it cannot be
+//    read. An AGY builder (AGY_BUILDER) uses an AGY slot, never a Claude one, and
+//    a PC slot. With both free, the first ready ticket Tower marked `Fits: AGY`
+//    is offered as `[agy]`, whatever unmarked tickets are ahead of it; never a bug.
 // 3. Next, in this order: follow-ups for those PRs (they already hold their
 //    slot in the count, so they come first and only new work uses the free
 //    slots), then PRs waiting on review (#1424: green, needing review, with no
@@ -102,6 +107,7 @@ import {
 	type TicketView
 } from './status.ts';
 import { HELD_LABEL, REPRO_FAILED } from './labels.ts';
+import { PACE_BRANCH, PACE_FILE, codeWorkers, readWorkers, type Workers } from './workers.ts';
 import { factoryStop, isCrewOwn, shutdownLine, type Stop } from './shutdown.ts';
 import {
 	failedTestsIn,
@@ -113,7 +119,8 @@ import {
 } from './red-main.ts';
 
 /**
- * Builder slots. David set 6 on 2026-12-13 (#1161); Keel paced it to 4 on
+ * Claude's builder slots when the pace file gives none (#3487): Keel now sets
+ * the live number there, with no PR. David set 6 on 2026-12-13 (#1161); Keel paced it to 4 on
  * 2026-12-20 (Keel H6-pool-pacing, David's "Yes" via Scout on Roundtable) so
  * the Claude weekly pool alone runs the crew all week, with a 15% floor, and
  * to 3 on 2026-12-21 (H6-pool-pacing/2: the 7d pool still burned ~0.9%/h at
@@ -122,9 +129,12 @@ import {
  * the pool burned ~0.36%/h at CAP 3. Back to 3 if it passes 0.5%/h.
  */
 export const CAP = 4;
+/** AGY's builder slots when the pace file gives none (#3487). */
+export const AGY_CAP = 0;
 /**
  * Of those, slots for local builders on David's PC (#1316, David 2026-12-13:
  * "cap local builders at two"): more at once made tests time out under load.
+ * The pace file cannot change it.
  */
 export const LOCAL_CAP = 2;
 /**
@@ -133,12 +143,17 @@ export const LOCAL_CAP = 2;
  * of the 6 slots building. A reviewer is a live `pending` review status, or a
  * follow-up lease whose run id starts `rv` (REVIEW_RUN). Fixers still count
  * against CAP. Paced from 3 to 2 with CAP (Keel H6-pool-pacing, 2026-12-20).
+ * Used when the pace file gives none (#3487).
  */
 export const REVIEW_CAP = 2;
 /** A follow-up lease run id that marks a reviewer, not a fixer. */
 export const REVIEW_RUN = /^rv/;
 /** The builder name a local (machine-only) claim or follow-up lease carries. */
 export const LOCAL_BUILDER = 'tower-local';
+/** The builder name an AGY (Antigravity) claim or lease carries (#3487); it runs on the PC too. */
+export const AGY_BUILDER = 'tower-agy';
+/** The builders that run on David's PC and hold its slots. */
+const onPc = (who: string) => who === LOCAL_BUILDER || who === AGY_BUILDER;
 /** Why a machine-only ticket past the local cap is not in Next. */
 export const LOCAL_FULL = 'local cap full: waiting for a local slot';
 export { TRUSTED_AUTHORS };
@@ -252,6 +267,22 @@ export function machineOnly(issue: Issue): boolean {
 		...issue.comments.filter((c) => TRUSTED_AUTHORS.includes(c.author)).map((c) => c.body)
 	];
 	return texts.some((t) => MACHINE_ONLY.test(t.replace(/`[^`\n]*`/g, '')));
+}
+
+const FITS_AGY = /^[ \t]*(?:[-*+][ \t]+)?[*_]*fits:[*_]*[ \t]*AGY\b[*_]*[ \t]*(?:[.,;:(–—-].*)?$/im;
+
+/**
+ * Whether Tower marked a ticket as right for AGY (#3487): its body or a trusted
+ * comment has a line `Fits: AGY` in plain text, with a reason after it if any
+ * (code does not count, as for `machineOnly`). Never a `bug`.
+ */
+export function fitsAgy(issue: Issue): boolean {
+	if (issue.labels.includes('bug')) return false;
+	const texts = [
+		...(TRUSTED_AUTHORS.includes(issue.author) ? [issue.body] : []),
+		...issue.comments.filter((c) => TRUSTED_AUTHORS.includes(c.author)).map((c) => c.body)
+	];
+	return texts.some((t) => FITS_AGY.test(prose(t.replace(/\r\n/g, '\n'))));
 }
 
 /** Ever claimed or released, live or not, by a trusted author or the status. */
@@ -826,6 +857,8 @@ export interface Slot {
 	detail: string;
 	/** A local builder holds (or will hold) it (#1316). */
 	local?: boolean;
+	/** AGY holds it: counts against AGY's slots, not Claude's (#3487). */
+	agy?: boolean;
 	/** A reviewer holds it: counts against REVIEW_CAP, not CAP. */
 	review?: boolean;
 }
@@ -841,6 +874,8 @@ export interface Item {
 	detail?: string;
 	/** Machine-only: needs a local slot (#1316). */
 	local?: boolean;
+	/** Offered to AGY, on the PC (#3487); only on `next` items. */
+	agy?: boolean;
 	/** Position in the queue, from 1; only on queued items. */
 	position?: number;
 }
@@ -859,13 +894,21 @@ export interface Plan {
 	 * ticks never shows in `backlog`, so the timer reads this too (#3149).
 	 */
 	claimed: { number: number; since: string | null }[];
+	/** Builder slots, Claude's and AGY's together. */
 	cap: number;
+	/** Of those, AGY's (#3487). */
+	agyCap: number;
 	localCap: number;
 	reviewCap: number;
+	/** Where the worker numbers came from (#3487); absent when the caller set them. */
+	workersFrom?: string;
+	/** AGY slots free. */
+	agyFree: number;
 	/** Review slots free: REVIEW_CAP less reviewers in flight. */
 	reviewFree: number;
 	at: string;
 	inFlight: Slot[];
+	/** Claude's builder slots free. */
 	free: number;
 	next: Item[];
 	queue: Item[];
@@ -891,6 +934,9 @@ export function plan(input: {
 	/** Numbers of every open issue and PR, for "after #N". */
 	open: ReadonlySet<number>;
 	now: Date;
+	/** The worker numbers, from the pace file or the code (#3487). */
+	workers?: Workers;
+	/** Builder slots, AGY's included; over `workers`, for tests. */
 	cap?: number;
 	localCap?: number;
 	reviewCap?: number;
@@ -905,9 +951,11 @@ export function plan(input: {
 	/** When the closed issues and PRs a hold names closed (#2016). */
 	closedAt?: ReadonlyMap<number, string>;
 }): Plan {
-	const cap = input.cap ?? CAP;
+	const agyCap = input.workers?.agy ?? AGY_CAP;
+	const cap = input.cap ?? (input.workers?.claude ?? CAP) + agyCap;
+	const claudeCap = cap - agyCap;
 	const localCap = input.localCap ?? LOCAL_CAP;
-	const reviewCap = input.reviewCap ?? REVIEW_CAP;
+	const reviewCap = input.reviewCap ?? input.workers?.review ?? REVIEW_CAP;
 	const byNumber = new Map(input.issues.map((i) => [i.number, i]));
 	const isLocal = (issue: number | null) => {
 		const i = byNumber.get(issue ?? -1);
@@ -928,11 +976,12 @@ export function plan(input: {
 				number: i.number,
 				issue: i.number,
 				detail: `${c.who} run=${c.run} until ${c.until}`,
-				local: c.who === LOCAL_BUILDER || machineOnly(i)
+				local: onPc(c.who) || machineOnly(i),
+				...(c.who === AGY_BUILDER ? { agy: true } : {})
 			});
 		}
 	}
-	const busy = inFlight.length;
+	const busy = inFlight.filter((s) => !s.agy).length;
 
 	const redBugs = redMainBugs(input.issues);
 	const redBugNumbers = new Set(redBugs.map((b) => b.number));
@@ -946,13 +995,15 @@ export function plan(input: {
 		if (issue !== null && claims.has(issue)) continue;
 		const running = liveFollowUp(pr.comments ?? [], input.now);
 		if (running) {
+			const review = REVIEW_RUN.test(running.run);
 			inFlight.push({
 				kind: 'running',
 				number: pr.number,
 				issue,
 				detail: `${running.who} run=${running.run} until ${running.until}`,
-				local: running.who === LOCAL_BUILDER || isLocal(issue),
-				review: REVIEW_RUN.test(running.run)
+				local: onPc(running.who) || isLocal(issue),
+				...(running.who === AGY_BUILDER && !review ? { agy: true } : {}),
+				review
 			});
 			continue;
 		}
@@ -1072,13 +1123,15 @@ export function plan(input: {
 	fresh.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.number - b.number);
 
 	const reviewers = inFlight.filter((s) => s.review).length;
-	const free = Math.max(0, cap - (inFlight.length - reviewers));
+	const agyBusy = inFlight.filter((s) => s.agy).length;
+	const free = Math.max(0, claudeCap - (inFlight.length - reviewers - agyBusy));
+	const agyFree = Math.max(0, agyCap - agyBusy);
 	const reviewFree = Math.max(0, reviewCap - reviewers);
 	// Follow-ups already hold their slots in the count; they start first, up
 	// to the cap less the builders at work (live claims and running follow-ups).
 	// New work fills the free slots.
-	const running = inFlight.filter((s) => s.kind === 'running' && !s.review).length;
-	const followRoom = Math.max(0, cap - busy - running);
+	const running = inFlight.filter((s) => s.kind === 'running' && !s.review && !s.agy).length;
+	const followRoom = Math.max(0, claudeCap - busy - running);
 	// Local builders already running hold local slots (#1316). A machine-only
 	// item with no local slot left is skipped, so cloud-able work moves up.
 	let localRoom = Math.max(
@@ -1125,8 +1178,19 @@ export function plan(input: {
 		[...reviews].sort((a, b) => Number(liveBug(b.issue)) - Number(liveBug(a.issue))),
 		reviewFree
 	);
+	// AGY's own slots (#3487): the first ready marked tickets, past any unmarked
+	// ones, while the PC has room. A marked ticket not taken here waits its turn
+	// below for a Claude slot.
+	const tickets = fresh.filter((i) => i.tier !== 'live-broken' && i.tier !== 'red-main');
+	const forAgy = input.stop
+		? []
+		: tickets
+				.filter((i) => fitsAgy(byNumber.get(i.number)!))
+				.slice(0, Math.min(agyFree, localRoom));
+	next.push(...forAgy.map((i) => ({ ...i, local: true, agy: true })));
+	localRoom -= forAgy.length;
 	take(
-		fresh.filter((i) => i.tier !== 'live-broken' && i.tier !== 'red-main'),
+		tickets.filter((i) => !forAgy.includes(i)),
 		redRoom - redTaken
 	);
 	const queue = queued.map((item, k) => ({
@@ -1135,8 +1199,11 @@ export function plan(input: {
 	}));
 	return {
 		cap,
+		agyCap,
 		localCap,
 		reviewCap,
+		...(input.workers ? { workersFrom: input.workers.from } : {}),
+		agyFree: input.stop ? 0 : agyFree,
 		reviewFree: input.stop ? 0 : reviewFree,
 		at: input.now.toISOString(),
 		inFlight,
@@ -1161,6 +1228,10 @@ export function plan(input: {
 	};
 }
 
+/** `[agy]` for AGY's work, `[local]` for any other on David's PC. */
+const pcTag = (x: { local?: boolean; agy?: boolean }) =>
+	x.agy ? ' [agy]' : x.local ? ' [local]' : '';
+
 function line(item: Item): string {
 	if (item.tier === 'follow-up') {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
@@ -1170,12 +1241,15 @@ function line(item: Item): string {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
 		return `PR #${item.number}${on}: review, review-brief.md (${item.detail}) ${item.title}`.trimEnd();
 	}
-	return `#${item.number} [${item.low ? 'bug, low-priority' : item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
+	return `#${item.number} [${item.low ? 'bug, low-priority' : item.tier}]${pcTag(item)} ${item.title}`;
 }
 
 export function render(p: Plan): string {
 	const local = p.inFlight.filter((s) => s.local && s.kind !== 'follow-up').length;
 	const reviewers = p.inFlight.filter((s) => s.review).length;
+	const agy = p.inFlight.filter((s) => s.agy).length;
+	// AGY is left out of the counts while it has no slot and no work.
+	const showAgy = p.agyCap > 0 || agy > 0;
 	const out = [
 		...(p.stop
 			? [
@@ -1185,14 +1259,19 @@ export function render(p: Plan): string {
 				]
 			: []),
 		`Dispatch at ${p.at}, CAP ${p.cap}, LOCAL_CAP ${p.localCap}, REVIEW_CAP ${p.reviewCap}`,
+		...(p.workersFrom
+			? [
+					`Workers: Claude ${p.cap - p.agyCap}, AGY ${p.agyCap}, review ${p.reviewCap}, from ${p.workersFrom}`
+				]
+			: []),
 		'',
-		`In flight: ${p.inFlight.length - reviewers} building, ${reviewers} reviewing (local ${local} of ${p.localCap})`
+		`In flight: ${p.inFlight.length - reviewers} building, ${reviewers} reviewing (local ${local} of ${p.localCap}${showAgy ? `, AGY ${agy} of ${p.agyCap}` : ''})`
 	];
 	for (const s of p.inFlight) {
-		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}${s.local ? ' [local]' : ''}`;
+		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}${pcTag(s)}`;
 		out.push(
 			s.kind === 'claim'
-				? `  #${s.number}${s.local ? ' [local]' : ''} claimed: ${s.detail}`
+				? `  #${s.number}${pcTag(s)} claimed: ${s.detail}`
 				: s.kind === 'running'
 					? `${pr} ${s.review ? 'review' : 'follow-up'} running: ${s.detail}`
 					: s.kind === 'reviewing'
@@ -1202,7 +1281,9 @@ export function render(p: Plan): string {
 	}
 	out.push(
 		'',
-		`Free slots: ${p.free} building, ${p.reviewFree} review`,
+		showAgy
+			? `Free slots: ${p.free} Claude, ${p.agyFree} AGY, ${p.reviewFree} review`
+			: `Free slots: ${p.free} building, ${p.reviewFree} review`,
 		'',
 		'Next (start these, nothing else):'
 	);
@@ -1427,6 +1508,7 @@ export async function readGithub(
 			...(r.created_at ? { createdAt: r.created_at } : {}),
 			...(r.closed_at ? { closedAt: r.closed_at } : {})
 		}));
+	const workers = await paceWorkers();
 	const commands = await pages<{
 		user: { login: string; id: number } | null;
 		body: string;
@@ -1447,12 +1529,29 @@ export async function readGithub(
 		prs,
 		open,
 		now,
+		workers,
 		closedCards,
 		mentions,
 		closedAt,
 		planned: plannedNotQueued(readPlans(await closedIdeas())),
 		toggles: await toggleIssues()
 	});
+
+	/** Keel's worker numbers (#3487); a failed read never stops dispatch. */
+	async function paceWorkers(): Promise<Workers> {
+		const code = { claude: CAP, agy: AGY_CAP, review: REVIEW_CAP };
+		try {
+			const file = await get<{ content?: string }>(`/contents/${PACE_FILE}?ref=${PACE_BRANCH}`);
+			return readWorkers(Buffer.from(file.content ?? '', 'base64').toString('utf8'), now, code);
+		} catch (e) {
+			const message = (e as Error).message;
+			if (/: 404 /.test(message)) return readWorkers(null, now, code);
+			return codeWorkers(
+				code,
+				`${PACE_FILE} on ${PACE_BRANCH} could not be read (${message.split('\n')[0]!.slice(0, 120)})`
+			);
+		}
+	}
 
 	/** Each Experimental entry's issue, read as the app (#1433). */
 	async function toggleIssues(): Promise<ToggleToSettle[]> {
