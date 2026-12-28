@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { check } from './guard';
 
@@ -92,8 +93,18 @@ describe('guard: refused commands', () => {
 });
 
 describe('guard: as the hook runs', () => {
+	// Read the exact node flags from `.claude/settings.json` so this tests the
+	// hook as Claude Code actually invokes it (including `--experimental-strip-types`
+	// for Node 22.6–22.17, where type stripping is not enabled by default).
+	const settings = JSON.parse(readFileSync('.claude/settings.json', 'utf8')) as {
+		hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
+	};
+	const hookCmd =
+		settings.hooks.PreToolUse.find((h) => h.matcher === 'Bash')?.hooks[0]?.command ?? '';
+	const hookFlags = hookCmd.split(/\s+/).slice(1, -1);
+
 	const run = (command: string, env: Record<string, string> = {}) =>
-		spawnSync('node', ['--no-warnings', 'tools/autonomy/guard.ts'], {
+		spawnSync(process.execPath, [...hookFlags, 'tools/autonomy/guard.ts'], {
 			input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
 			env: { ...process.env, ...env },
 			encoding: 'utf8'
@@ -116,7 +127,7 @@ describe('guard: as the hook runs', () => {
 	});
 
 	it('never blocks on input it cannot read', () => {
-		const r = spawnSync('node', ['--no-warnings', 'tools/autonomy/guard.ts'], {
+		const r = spawnSync(process.execPath, [...hookFlags, 'tools/autonomy/guard.ts'], {
 			input: 'not json',
 			encoding: 'utf8'
 		});

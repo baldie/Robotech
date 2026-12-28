@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -239,16 +239,20 @@ describe('pushLine', () => {
 		execFileSync('git', ['init', '-q', project]);
 		const gone = join(dir, 'SECRET-gone.git');
 		execFileSync('git', ['remote', 'add', 'origin', gone], { cwd: project });
+		// Read the exact node flags from `.claude/settings.json` so this tests the
+		// hook as Claude Code actually invokes it (including `--experimental-strip-types`
+		// for Node 22.6–22.17, where type stripping is not enabled by default).
+		const settings = JSON.parse(
+			readFileSync(resolve(import.meta.dirname, '../../.claude/settings.json'), 'utf8')
+		) as { hooks: { Stop: { hooks: { command: string }[] }[] } };
+		const hookCmd = settings.hooks.Stop[0]?.hooks[0]?.command ?? '';
+		const hookFlags = hookCmd.split(/\s+/).slice(1, -1);
 		const run = (remoteFlag: string) =>
-			spawnSync(
-				process.execPath,
-				['--no-warnings', resolve(import.meta.dirname, 'usage-hook.ts')],
-				{
-					encoding: 'utf8',
-					input: JSON.stringify({ session_id: 'test-gone', transcript_path: transcript }),
-					env: { ...process.env, CLAUDE_CODE_REMOTE: remoteFlag, CLAUDE_PROJECT_DIR: project }
-				}
-			);
+			spawnSync(process.execPath, [...hookFlags, resolve(import.meta.dirname, 'usage-hook.ts')], {
+				encoding: 'utf8',
+				input: JSON.stringify({ session_id: 'test-gone', transcript_path: transcript }),
+				env: { ...process.env, CLAUDE_CODE_REMOTE: remoteFlag, CLAUDE_PROJECT_DIR: project }
+			});
 		const cloud = run('true');
 		expect(cloud.status).toBe(0);
 		expect(JSON.parse(cloud.stdout).systemMessage).toMatch(/^Usage log not saved: [\w -]+\.$/);
