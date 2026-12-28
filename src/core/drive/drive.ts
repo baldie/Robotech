@@ -43,6 +43,7 @@ import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
+import type { BootDropTuning } from './bootDrop';
 import type { SkidTuning } from './skid';
 import { wheelieStep, type WheelieTuning } from './wheelie';
 
@@ -154,6 +155,8 @@ export interface DriveTuning {
 	readonly wheelie?: WheelieTuning;
 	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, `?skid=on`, ./skid). Absent: it brakes first. */
 	readonly skid?: SkidTuning;
+	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, `?bootdrop=on`, ./bootDrop). Absent: landing does nothing to them. */
+	readonly bootDrop?: BootDropTuning;
 }
 
 /**

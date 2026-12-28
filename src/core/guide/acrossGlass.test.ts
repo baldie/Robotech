@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { box } from '../collision/proxy';
 import { cityLayout, type Building, type CityLayout, type Part } from '../city/layout';
 import { createHealth } from '../combat/damage';
@@ -9,6 +10,7 @@ import { GLAUG } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
 import type { Role } from '../waves/waves';
 import { ALERT, createAlert, glimpse, sightLine, stepAlert, type Alert } from './alert';
+import { cityRoam } from './cityRoam';
 import { paneAt, roundEnd, type Windows } from './glassRounds';
 import type { Lead } from './lead';
 import {
@@ -395,5 +397,144 @@ describe('a pilot it sees inside, at a window: three responses (#1391, #2353)', 
 		expect(shots.length).toBeGreaterThan(0);
 		const atPilot = shots.filter((s) => s.shot.to.z > 50 && s.shot.to.z < 60);
 		expect(atPilot.length).toBeGreaterThan(0);
+	});
+});
+
+describe('coming round the building when unable to shoot through glass (#3635)', () => {
+	function groundedWalker(
+		rules: RoamRules,
+		at: { x: number; y: number; z: number },
+		extra: Partial<Lead> = {}
+	): Lead {
+		const position = eye(42);
+		const lead = startRoam(
+			{
+				id: 1,
+				travelled: 0,
+				position,
+				before: position,
+				orientation: lookRotation(north),
+				moving: true,
+				health: createHealth('grunt'),
+				role: 'tactical',
+				walker: { stand: EYE_Y, grounded: true, stride: 0, hopMs: 60_000 },
+				...extra
+			},
+			rules,
+			7
+		);
+		return {
+			...lead,
+			roam: {
+				...lead.roam!,
+				joined: true,
+				alert: { ...createAlert(), state: 'spotted', at, sees: true, glass: true }
+			}
+		};
+	}
+
+	function runFor(start: Lead, rules: RoamRules, quarry: Quarry, ms = 10_000) {
+		let lead = start;
+		let glassShots = 0;
+		let openShots = 0;
+		const actions = new Set<string>();
+		const broken = new Set<string>();
+		for (let t = 0; t < ms; t += STEP_MS) {
+			const out = stepRoam(lead, { ...rules, broken: new Set(broken) }, quarry, STEP_MS);
+			lead = out.lead;
+			if (lead.roam?.acted ?? lead.roam?.brain.action)
+				actions.add((lead.roam?.acted ?? lead.roam?.brain.action)!);
+			const a = lead.roam?.alert;
+			const glassOnly = !!a?.sees && !!a.glass;
+			for (const s of out.shots) {
+				if (s.kind !== 'pulse') continue;
+				if (glassOnly) glassShots++;
+				else openShots++;
+				if (s.pane) broken.add(s.pane);
+			}
+		}
+		return {
+			lead,
+			actions,
+			glassShots,
+			openShots,
+			moved: Math.hypot(lead.position.x - start.position.x, lead.position.z - start.position.z),
+			alongStreet: Math.abs(lead.position.x - start.position.x)
+		};
+	}
+
+	it('shipped Patient Gen 2: tactical pod spotting a pilot at a window walks along the street instead of freezing', () => {
+		const rules = cityRoam(world, CITY_BEHAVIOUR, '')!;
+		const pilot: Quarry = { position: { x: 42, y: 8.05, z: 53 }, afoot: true, forward: null };
+		const out = runFor(groundedWalker(rules, pilot.position), rules, pilot);
+		expect(out.glassShots).toBe(0);
+		expect(out.openShots).toBe(0);
+		expect(out.moved).toBeGreaterThan(10);
+	});
+
+	it('shipped Patient Gen 2: tactical pod spotting a Veritech across glass within 170 m comes round and fires in the open', () => {
+		const rules = cityRoam(world, CITY_BEHAVIOUR, '')!;
+		const craft = machine(beyond(42));
+		const out = runFor(groundedWalker(rules, craft.position), rules, craft);
+		expect(out.glassShots).toBe(0);
+		expect(out.alongStreet).toBeGreaterThan(10);
+		expect(out.openShots).toBeGreaterThan(0);
+	});
+
+	it('plain rules (Male Power Armor and ?regultlab=off): tactical walker spotting a Veritech across glass within 170 m comes round', () => {
+		const craft = machine(beyond(42));
+		const shipped = cityRoam(world, CITY_BEHAVIOUR, '')!;
+		const armour = runFor(
+			groundedWalker(shipped, craft.position, { look: 'battlesuit' }),
+			shipped,
+			craft
+		);
+		expect(armour.glassShots).toBe(0);
+		expect(armour.alongStreet).toBeGreaterThan(10);
+		expect(armour.openShots).toBeGreaterThan(0);
+
+		const plain = cityRoam(world, CITY_BEHAVIOUR, '?regultlab=off')!;
+		const regult = runFor(groundedWalker(plain, craft.position), plain, craft);
+		expect(regult.glassShots).toBe(0);
+		expect(regult.alongStreet).toBeGreaterThan(10);
+		expect(regult.openShots).toBeGreaterThan(0);
+	});
+
+	it('with ?foeglass=off a siege walker spotting a Veritech across glass within 170 m comes round instead of freezing', () => {
+		const rules = cityRoam(world, CITY_BEHAVIOUR, '?foeglass=off')!;
+		const craft = machine(beyond(42));
+		const out = runFor(
+			groundedWalker(rules, craft.position, { role: 'siege', health: createHealth('siege') }),
+			rules,
+			craft
+		);
+		expect(out.glassShots).toBe(0);
+		expect(out.alongStreet).toBeGreaterThan(10);
+		expect(out.openShots).toBeGreaterThan(0);
+	});
+
+	it('badly hurt tactical pod spotting a Veritech across glass still breaks off (wary)', () => {
+		const craft = machine(beyond(42));
+		for (const search of ['', '?regultlab=off']) {
+			const rules = cityRoam(world, CITY_BEHAVIOUR, search)!;
+			const base = groundedWalker(rules, craft.position);
+			const hurt: Lead = {
+				...base,
+				health: { ...base.health, left: base.health.max * 0.05 }
+			};
+			const startGap = Math.hypot(
+				hurt.position.x - craft.position.x,
+				hurt.position.z - craft.position.z
+			);
+			const out = runFor(hurt, rules, craft, 4000);
+			const endGap = Math.hypot(
+				out.lead.position.x - craft.position.x,
+				out.lead.position.z - craft.position.z
+			);
+			expect(out.actions.has('wary')).toBe(true);
+			expect(endGap).toBeGreaterThan(startGap + 30);
+			expect(out.glassShots).toBe(0);
+			expect(out.openShots).toBe(0);
+		}
 	});
 });
