@@ -32,6 +32,8 @@ import {
 	type PilotTuning
 } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
+import { stepSuitRadar } from '../onfoot/suitRadar';
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
@@ -1602,8 +1604,11 @@ export function seatedPilot(
 	// No jump is kept from before they sat in it (#3387): the Cyclone's armour would make it later.
 	const seated = { ...pilot };
 	delete (seated as { jumpBuffer?: number }).jumpBuffer;
+	// Nor the suit's radar held enlarged (#3395): nothing steps it here to see it let go.
+	const radar = stepSuitRadar(pilot.radar, false, false, STEP_MS);
 	return {
 		...seated,
+		...(radar ? { radar } : {}),
 		position: { x: d.x, y: d.y, z: d.z },
 		facing: d.heading,
 		yaw,

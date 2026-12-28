@@ -762,17 +762,21 @@ export function createFootStage(
 			// In a car (#810), the chase seat behind it: its own boom, its own walls.
 			if (inCar) {
 				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
-				walls = carSeat?.armour ? [...near, ...doorways] : near;
+				// In armour (#2915) it meets what the pilot's own does: the doors' leaves too (#3395).
+				const armour = carSeat?.armour;
+				const round = armour
+					? [...met.near(x, z, 10, y - 2, y + 6), ...leaves, ...moverBoxes]
+					: near;
+				walls = armour ? [...round, ...doorways] : near;
 				const seat = carSeat?.astride !== undefined ? BIKE_CAMERA : DRIVE_CAMERA;
 				const before = camera;
 				camera = driveCamera(pilot, before, dtMs, near, seat);
-				// In armour (#2915), the pilot's own shoulder camera at its size: what it fires is traced through that.
-				const armour = carSeat?.armour;
+				// The pilot's own shoulder camera at its size: what it fires is traced through that.
 				if (armour) {
 					// Off the ground (#3299) it stands further back, for the ground it comes down on.
 					aloft = approach(aloft, armour.air ? 1 : 0, dtMs, armour.air ? 0.3 : 0.2);
 					const further = aloft > 1e-3 ? aloft * SHOULDER.aloft : 0;
-					const over = footCamera(pilot, before, dtMs, armour.legs, near, doorways, further);
+					const over = footCamera(pilot, before, dtMs, armour.legs, round, doorways, further);
 					camera =
 						armour.k >= 1
 							? over
