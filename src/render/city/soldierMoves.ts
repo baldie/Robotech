@@ -274,17 +274,45 @@ export interface Living {
 	/** A blow it is still coming out of, and how far it has fallen. */
 	readonly struck: number;
 	readonly fallen: number;
+	/** Its head down and a shoulder first, to get through a narrow place. */
+	readonly duck?: number;
 }
 
+/**
+ * Through a doorway: all of it turned to its left, its right shoulder first (radians;
+ * the caller turns it), let down and leant (m, radians), its head still the way it
+ * goes, its arms out, its feet further apart (m), and its steps this much shorter, so they never cross.
+ */
+export const SIDLE = {
+	turn: 1.4,
+	down: 0.13,
+	lean: 0.04,
+	head: 0.8,
+	out: 0.14,
+	short: 0.6,
+	wide: 0.06
+} as const;
 /** A walking foot is in the air for this much of a step, and goes this high (m). */
 const TREAD = { air: 0.8, high: 0.09 } as const;
 
 /** What its body does as it is in `m`, a footfall every `stride` (m): its feet stay where they come down. */
 export function liveAt(m: Living, stride: number): SoldierPose {
 	if (m.fallen > 0) return fallenAt(m.fallen);
-	const { walk } = m;
+	const { walk, duck = 0 } = m;
 	const far = ((2 - TREAD.air) / 2) * stride;
+	const turn = SIDLE.turn * duck;
 	const foot = (late: 0 | 1): FootPlace => {
+		const { z = 0, ...rest } = ahead(late);
+		const by = z * (1 - SIDLE.short * duck);
+		return duck
+			? {
+					...rest,
+					z: by * Math.cos(turn),
+					x: -by * Math.sin(turn) + (late ? -1 : 1) * SIDLE.wide * duck
+				}
+			: { ...rest, z };
+	};
+	const ahead = (late: 0 | 1): FootPlace => {
 		// Down on the whole number, and up `air` before the next one of its own.
 		const u = (((m.steps + late + TREAD.air) % 2) + 2) % 2;
 		if (u >= TREAD.air) return { z: walk * mix(far, -far, (u - TREAD.air) / (2 - TREAD.air)) };
@@ -299,21 +327,23 @@ export function liveAt(m: Living, stride: number): SoldierPose {
 	const arm = (side: 1 | -1): ArmPose => ({
 		...EASY,
 		swing: EASY.swing + side * 0.2 * sway,
-		out: EASY.out + 0.09 * walk
+		out: EASY.out + 0.09 * walk + SIDLE.out * duck
 	});
 	const left = armMix(arm(1), { ...EASY, aim: 1, kick: m.kick }, m.aim);
 	return pointing(m.up, m.down, {
 		...POSE,
 		body: {
 			side: -0.02 * sway,
-			up: -0.03 * m.struck,
+			up: -0.03 * m.struck - SIDLE.down * duck,
 			ahead: -0.05 * m.struck,
-			pitch: 0.015 * walk - 0.15 * m.struck,
+			pitch: 0.015 * walk - 0.15 * m.struck + SIDLE.lean * duck,
 			yaw: 0.16 * m.struck - 0.08 * m.aim
 		},
 		feet: { L: foot(0), R: foot(1) },
 		arms: { L: left, R: arm(-1) },
 		flash: { L: m.lit, R: 0 },
+		// It goes on looking where it goes.
+		head: [-SIDLE.head * duck, 0],
 		eye: mix(0.85, 1, m.aim) - 0.5 * m.struck
 	});
 }
