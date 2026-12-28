@@ -52,7 +52,7 @@ import type { Vec3 } from '../math';
 import type { Role } from '../waves/waves';
 import { clearLine, createAlert, heard, onPlayer, type Alert, type Noise } from './alert';
 import type { Lead } from './lead';
-import { buildingsNear, shelterOf, type Quarry, type RoamWorld } from './roam';
+import { buildingsNear, isFallen, shelterOf, type Quarry, type RoamWorld } from './roam';
 
 export const TACTICS = {
 	/**
@@ -238,7 +238,7 @@ export function ambushPost(w: RoamWorld, door: Vec3, t: TacticsTuning = TACTICS)
 		if (inLot(w, x, z)) return;
 		let cover = 0;
 		for (const k of buildingsNear(w, x, z))
-			if (toRect(w.buildings[k]!.lot, { x, z }) <= a.hug) {
+			if (!isFallen(w, k) && toRect(w.buildings[k]!.lot, { x, z }) <= a.hug) {
 				cover = 1;
 				break;
 			}
@@ -301,7 +301,10 @@ function hunchOf(
 	t: TacticsTuning
 ) {
 	const w = i.world;
-	let hunch = was.hunch && { ...was.hunch, ms: was.hunch.ms + i.dtMs };
+	let hunch =
+		was.hunch && !isFallen(w, was.hunch.building)
+			? { ...was.hunch, ms: was.hunch.ms + i.dtMs }
+			: null;
 	const q = i.quarry;
 	const inside = q.afoot ? shelterOf(w, q.position) : -1;
 	const sees = !!i.alert?.sees && i.alert.state === 'spotted';
@@ -383,7 +386,8 @@ export function stepTactic(
 		// The ambush: it saw you go in; it takes a post with sight of that door.
 		let { post, door, postMs } = tactic;
 		let kept = hunch;
-		if (exposed || i.inView) post = door = null;
+		const collapsed = !!was.hunch && isFallen(w, was.hunch.building);
+		if (exposed || i.inView || collapsed) post = door = null;
 		else if (!post && hunch && certaintyOf(hunch, t) >= t.sure) {
 			post = ambushPost(w, hunch.door, t);
 			door = post && hunch.door;
@@ -401,8 +405,9 @@ export function stepTactic(
 	}
 
 	if (i.role === 'boss') {
-		// Sure you are inside: it brings the building down. Never a depot (#1955): a bunker.
-		const siege = hunch && !w.buildings[hunch.building]?.bunker ? hunch : null;
+		// Sure you are inside: it brings the building down. Never a depot (#1955): a bunker, nor one already down (#3634).
+		const siege =
+			hunch && !w.buildings[hunch.building]?.bunker && !isFallen(w, hunch.building) ? hunch : null;
 		if (siege && certaintyOf(siege, t) >= t.sure) {
 			const b = w.buildings[siege.building]!;
 			const goal = {
