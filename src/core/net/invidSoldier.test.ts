@@ -21,7 +21,7 @@ describe('`?shotsoldier=N`, for a capture (#3424)', () => {
 		expect(isRunStart(from({ kind: 'soldier', off: 'far' }))).toBe(false);
 	});
 
-	it('stands one that far down the street behind a few Scouts, and it calls', () => {
+	it('stands one that far down the street with a few Scouts round it, about to call', () => {
 		const rules = buildCityRules(dataOf(5, `${OPEN}&bigger=waves`), code, { sim });
 		let run = startRun(rules, from({ kind: 'soldier', off: 20 }));
 		const chief = run.scouts!.find((s) => s.kind === 'soldier');
