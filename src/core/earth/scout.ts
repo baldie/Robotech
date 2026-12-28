@@ -61,6 +61,7 @@ import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { closeness, feltFrom, type Pulse } from './feel';
+import type { Indoors } from './indoors';
 import type { Told } from './invidOrders';
 import {
 	dropOn,
@@ -315,6 +316,8 @@ export interface ScoutWorld {
 	readonly bare?: (p: Spot) => boolean;
 	/** The houses' insides, for its searching eye (#3237, Experimental). Absent: it looks in as it looks anywhere. */
 	readonly peek?: PeekInsides;
+	/** The houses' insides, for a Soldier to go in by (#3424, ./indoors). Absent: none does. */
+	readonly indoors?: Indoors;
 	/** The Invid bleed, and limp (#3236, Experimental). Absent: neither. */
 	readonly bleeds?: true;
 }

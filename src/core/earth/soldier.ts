@@ -116,6 +116,27 @@ export interface Lasing {
 	/** What it is on. */
 	readonly at: Vec3;
 }
+/** A house it goes over. */
+export interface HouseSearch {
+	readonly house: number;
+	/** On its way to a door; in there; or on its way out. */
+	readonly phase: 'to' | 'in' | 'out';
+	/** The door it goes by, of the house's. */
+	readonly door: number;
+	/** The last it knew of its quarry in there, and whether it has still to go and see. */
+	readonly at: Vec3;
+	readonly fresh: boolean;
+	/** The lookouts it has looked round from, and the one it is at or on its way to. */
+	readonly looked: readonly number[];
+	readonly next: number | null;
+	/** The spots left to walk through, and what they lead to; null: it has to think. */
+	readonly way: readonly Vec3[];
+	readonly bound: 'door' | 'quarry' | 'look' | 'out' | null;
+	/** Ms it has looked round from here. */
+	readonly dwellMs: number;
+	/** Whether the furniture was thrown about when it last thought. */
+	readonly wrecked: boolean;
+}
 /** What is a Soldier's own. */
 export interface SoldierMind {
 	readonly point: Pointing | null;
@@ -124,6 +145,9 @@ export interface SoldierMind {
 	/** Where it last sent them; null once it has lost interest. */
 	readonly said: Vec3 | null;
 	readonly laser: Lasing | null;
+	/** How far it has its head down and a shoulder turned, 0 to 1. */
+	readonly duck?: number;
+	readonly search?: HouseSearch | null;
 }
 const FRESH: SoldierMind = { point: null, restMs: 0, said: null, laser: null };
 
@@ -136,6 +160,8 @@ export interface SoldierSenses {
 	/** Cracked cells the Scouts crowd round: it feels nothing of them, and may see them. */
 	readonly lures?: readonly Vec3[];
 	readonly fallen?: (building: number) => boolean;
+	/** The houses whose furniture has been thrown about (#531). */
+	readonly wrecked?: (building: number) => boolean;
 	/** The houses about to come down (#3418). */
 	readonly rumbles?: readonly Rumble[];
 }
@@ -147,6 +173,8 @@ export interface SoldierStep extends ScoutStep {
 	readonly order?: Order;
 	/** Its laser fires, from here, that way (a unit vector). */
 	readonly beam?: { readonly from: Vec3; readonly dir: Vec3 };
+	/** It has done with a house: nobody need watch its doors. */
+	readonly over?: true;
 }
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);

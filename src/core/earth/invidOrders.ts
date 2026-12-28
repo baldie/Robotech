@@ -23,7 +23,7 @@
 import { createAlert } from '../guide/alert';
 import type { Vec3 } from '../math';
 import type { Spot } from './openGround';
-import { LEFT_ALONE, SCOUT, scoutUp, type Scout, type ScoutMind } from './scout';
+import { LEFT_ALONE, SCOUT, scoutUp, type Place, type Scout, type ScoutMind } from './scout';
 import type { InvidKind } from './tremors';
 
 export const ORDERS = {
@@ -58,6 +58,8 @@ export interface Order {
 	readonly rank: number;
 	readonly at: Vec3;
 	readonly leave: readonly Vec3[];
+	/** Their quarry is in a house: where to watch it from, its doors first. */
+	readonly posts?: readonly Place[];
 }
 
 /** What one has been told, as it keeps it. */
@@ -73,6 +75,8 @@ export interface Told {
 	/** It goes round by here first. */
 	readonly via?: Spot;
 	readonly leave: readonly Vec3[];
+	/** It stands here, and watches (`Order.posts`). */
+	readonly post?: Place;
 	/** It stands still and looks at this. */
 	readonly look?: Spot;
 	/** The way it faced as the strings were cut (radians). */

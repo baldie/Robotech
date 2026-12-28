@@ -274,6 +274,8 @@ export interface Living {
 	/** A blow it is still coming out of, and how far it has fallen. */
 	readonly struck: number;
 	readonly fallen: number;
+	/** Its head down and a shoulder first, to get through a narrow place. */
+	readonly duck?: number;
 }
 
 /** A walking foot is in the air for this much of a step, and goes this high (m). */

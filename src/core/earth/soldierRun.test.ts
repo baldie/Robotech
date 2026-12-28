@@ -11,6 +11,7 @@ import type { Vec3 } from '../math';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { SOLDIER, soldierAt } from './soldier';
+import { HEARS } from './soldierStep';
 import { invidCount, soldierCount } from './waveCounts';
 
 const OPEN = '&saddlegun=off';
@@ -159,6 +160,28 @@ describe('a crowd with a Soldier (#3424)', () => {
 		const after = play(alone, 2.2).run.scouts!.filter((s) => !isSoldier(s));
 		expect(after.map((s) => s.alert.state)).toEqual(after.map(() => 'unaware'));
 		expect(after.every((s) => !s.told)).toBe(true);
+	});
+});
+
+describe('what a Soldier hears (#3424)', () => {
+	/** One Soldier, the pilot 500 m off, and a mine about to go off this far from it. */
+	const mined = (off: number): Run => {
+		const run = placePilot(begin(rules), rules, { x: 0, y: 0, z: 560 }, 0);
+		const chief = soldierAt(world, { x: 0, z: 0 }, EAST, 50);
+		const mine = { id: 0, at: at(-off, 0), yaw: 0, setAt: run.clock, goesAt: run.clock };
+		return { ...run, scouts: [chief], mines: { held: false, set: [mine], next: 1 } };
+	};
+
+	it('a mine going off in earshot, and goes to look; one further off it does not', () => {
+		const { run, steps } = play(mined(40), 0.2);
+		expect(steps.some((s) => s.mines?.blew?.length)).toBe(true);
+		const { alert } = run.scouts![0]!;
+		expect(alert.state).toBe('heard');
+		expect(apart(alert.at!, { x: -40, z: 0 })).toBeLessThan(1);
+		expect(play(run, 6).run.scouts![0]!.position.x).toBeLessThan(-4);
+		const far = play(mined(HEARS.blast + 10), 0.2);
+		expect(far.steps.some((s) => s.mines?.blew?.length)).toBe(true);
+		expect(far.run.scouts![0]!.alert.state).toBe('unaware');
 	});
 });
 
