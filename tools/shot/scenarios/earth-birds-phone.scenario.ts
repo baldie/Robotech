@@ -11,7 +11,7 @@ export default {
 			{ frame: 22, up: ['KeyF'] }
 		],
 		frame: 90,
-		camera: '-149.3:15:16,24,75,14',
+		camera: '-173.5:17:-14,24,165,12',
 		device: 'phone'
 	}
 } satisfies Record<string, Scenario>;

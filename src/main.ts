@@ -495,6 +495,7 @@ import {
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
 import { fallShake, pickFootShake, pilotGroundShake, worldJolt } from './core/onfoot/footShake';
+import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -5090,6 +5091,12 @@ engine.runRenderLoop(() => {
 			if (amp > 0) graze.jolt(amp * footShakeScale);
 			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.
 			if (amp > 0) siftCeiling(amp);
+		}
+		// What the Invid do to the ground (#3421): on foot, in the Cyclone's armour, and a beam on the Cyclone.
+		const tremor = tremorFelt(run, ear, step.tremors) * footShakeScale;
+		if (tremor > 0) {
+			graze.jolt(tremor);
+			siftCeiling(tremor);
 		}
 		// A battle pod pushing off into a jump (#728): its thrusters.
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });

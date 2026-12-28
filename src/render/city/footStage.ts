@@ -14,7 +14,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
 import { FOOT_NEAR } from '../../core/camera/hull';
 import type { Box } from '../../core/collision/proxy';
-import { walkDoor, type StreetDoor } from '../../core/city/interior';
+import { hasLeaves, walkDoor, type StreetDoor } from '../../core/city/interior';
 import {
 	blendViews,
 	CAR_SWING,
@@ -643,7 +643,7 @@ export function createFootStage(
 				// A party-wall doorway (#1065) stands open: no shutter.
 				const near: ShutterNear[] = world.interiors
 					.doorsNear(x, z, SHUTTERS.reach)
-					.filter((n) => n.door.party === undefined)
+					.filter((n) => hasLeaves(n.door))
 					.map((n) => {
 						const key = shutterKey(n.door);
 						return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };

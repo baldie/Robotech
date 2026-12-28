@@ -73,7 +73,9 @@ export const FLY = {
 	legsMs: 1200,
 	feet: 2.5,
 	/** m/s² it falls by, killed in the air. */
-	fall: 20
+	fall: 20,
+	/** Coming down to the ground at somebody it sees, it lets go this far up (m) and drops, and lands hard (#3421). */
+	letGo: 2.2
 } as const;
 
 const ROOF = {
@@ -83,7 +85,9 @@ const ROOF = {
 	/** A parapet or a rail stands no higher than this over it (m). */
 	rim: 1.2,
 	/** Spots tried for room to stand are this far apart (m). */
-	grid: 1.5
+	grid: 1.5,
+	/** Level on a home's steep slants (#2912), it stands as high as the highest of them this far round its middle (m). */
+	feet: 1.4
 } as const;
 /** A tree's crown reaches further than its trunk's box: this much out, and up (m). */
 const CROWN = { out: 1.4, up: 1, from: 3 } as const;
@@ -104,13 +108,20 @@ export interface Flight {
 	readonly vy: number;
 	/** How far out straight behind it its legs are, 0 (under it) to 1. */
 	readonly legs: number;
+	/** It has let go, and drops the last of the way (#3421). */
+	readonly drops?: true;
+}
+
+/** A roof to get about on: how high it stands on it, and the roof itself, which a slant puts lower. */
+export interface Roof extends OpenGround {
+	surface(x: number, z: number): number;
 }
 
 /** A town as one that flies has it. */
 export interface Sky {
 	readonly ground: OpenGround;
 	/** What it gets about on up on a building's roof; null where there is no room to stand, or no roof any more. */
-	roof(id: number): OpenGround | null;
+	roof(id: number): Roof | null;
 	/** The highest thing it would be over, or in, on a straight line from `a` to `b`. */
 	over(a: Spot, b: Spot): number;
 	/** The building whose roof somebody at `p` is on or over; undefined for the ground. */
@@ -165,8 +176,8 @@ function makeSky(
 		if (!down.has(id)) for (const t of things) add(t, ROOF.body, t.top);
 	});
 
-	const roofs = new Map<number, OpenGround | null>();
-	const roof = (id: number): OpenGround | null => {
+	const roofs = new Map<number, Roof | null>();
+	const roof = (id: number): Roof | null => {
 		if (down.has(id)) return null;
 		let made = roofs.get(id);
 		if (made === undefined)
@@ -174,7 +185,8 @@ function makeSky(
 				id,
 				(made = roofFloor(
 					boxes.filter((e) => e.building === id).map((e) => e.box),
-					onRoofs[id] ?? []
+					onRoofs[id] ?? [],
+					!!layout.buildings[id]?.prefab
 				))
 			);
 		return made;
@@ -202,7 +214,7 @@ function makeSky(
 				({ lot }) => x > lot.x0 && x < lot.x1 && z > lot.z0 && z < lot.z1
 			);
 			const on = id < 0 ? null : roof(id);
-			return on && y > on.height(x, z) - 1 ? id : undefined;
+			return on && y > on.surface(x, z) - 1 ? id : undefined;
 		}
 	};
 }
@@ -231,15 +243,48 @@ function roofThings(layout: CityLayout): Standing[][] {
 /** The top of `parts` (a building's boxes) to get about on, with `standing` on it. Null where there is no room to. */
 function roofFloor(
 	parts: readonly World['boxes'][number]['box'][],
-	standing: readonly Standing[]
-): OpenGround | null {
+	standing: readonly Standing[],
+	/** A pre-built home (#2912): its roof is the slants either side of its ridge, and nothing under a hole. */
+	home = false
+): Roof | null {
 	const topOf = (b: (typeof parts)[number]) => b.center.y + b.half.y;
 	const [top] = [...parts].sort((a, b) => topOf(b) - topOf(a));
-	if (!top) return null;
-	const { center: c } = top;
-	const r = reachOf(top);
-	const bounds = grown({ x0: c.x - r.x, x1: c.x + r.x, z0: c.z - r.z, z1: c.z + r.z }, -ROOF.edge);
-	const height = (x: number, z: number) => c.y + localTop(top, x - c.x, z - c.z);
+	if (!top || (home && !top.slope)) return null;
+	const slants = home ? parts.filter((b) => b.slope) : [top];
+	const rects = slants.map((b): Rect => {
+		const r = reachOf(b);
+		const { x, z } = b.center;
+		return { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
+	});
+	const bounds = grown(
+		{
+			x0: Math.min(...rects.map((r) => r.x0)),
+			x1: Math.max(...rects.map((r) => r.x1)),
+			z0: Math.min(...rects.map((r) => r.z0)),
+			z1: Math.max(...rects.map((r) => r.z1))
+		},
+		-ROOF.edge
+	);
+	// Past every slant, over a hole in them or a corner, it is as the nearest one's edge.
+	const surface = (x: number, z: number) => {
+		let near = Infinity;
+		let y = 0;
+		slants.forEach((b, k) => {
+			const r = rects[k]!;
+			const p = home ? { x: clamp(x, r.x0, r.x1), z: clamp(z, r.z0, r.z1) } : { x, z };
+			const off = apart(p, { x, z });
+			const at = b.center.y + localTop(b, p.x - b.center.x, p.z - b.center.z);
+			if (off < near - 1e-6 || (off < near + 1e-6 && at > y)) [near, y] = [off, at];
+		});
+		return y;
+	};
+	const { feet } = ROOF;
+	const height = home
+		? (x: number, z: number) =>
+				Math.max(
+					...[-feet, 0, feet].flatMap((dx) => [-feet, 0, feet].map((dz) => surface(x + dx, z + dz)))
+				)
+		: surface;
 	const floor = openFloor({ bounds, body: ROOF.body, standing, height });
 	const wide = standing.map((s) => rectShape(grown(s, ROOF.body)));
 	const stands = (p: Spot) =>
@@ -248,18 +293,22 @@ function roofFloor(
 		p.z >= bounds.z0 &&
 		p.z <= bounds.z1 &&
 		!wide.some((s) => inside(s, p));
+	// It lands on a slant and makes for one; stepping over the corner between two, it is let.
+	const lands = (p: Spot) =>
+		stands(p) &&
+		(!home || rects.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1));
 	const spots: Spot[] = [];
 	for (let x = bounds.x0; x <= bounds.x1; x += ROOF.grid)
 		for (let z = bounds.z0; z <= bounds.z1; z += ROOF.grid)
-			if (stands({ x, z })) spots.push({ x, z });
+			if (lands({ x, z })) spots.push({ x, z });
 	if (!spots.length) return null;
 	// Never pushed over the edge by what stands near it.
-	const kept = (put: (p: Spot) => Spot) => (p: Spot) => {
+	const kept = (put: (p: Spot) => Spot, fits: (p: Spot) => boolean) => (p: Spot) => {
 		const q = put(p);
-		if (stands(q)) return q;
+		if (fits(q)) return q;
 		return spots.reduce((a, b) => (apart(b, p) < apart(a, p) ? b : a));
 	};
-	return { ...floor, free: kept(floor.free), out: kept(floor.out) };
+	return { ...floor, surface, free: kept(floor.free, lands), out: kept(floor.out, stands) };
 }
 
 const made = new WeakMap<OpenGround, Sky>();
@@ -420,16 +469,19 @@ const stopping = (d: number, by: number) => Math.sqrt(2 * by * Math.max(0, d));
 /**
  * One step in the air: along the line to where it lands, as high as everything
  * left on that line needs, and no nearer to any of it than that until it is.
- * `down`: its feet are on it.
+ * `down`: its feet are on it, at `hit` m/s. `pounces`: there is somebody down
+ * there it is after, so it drops the last of the way (#3421).
  */
 export function flyOn(
 	sky: Sky,
 	was: Flier,
 	taken: readonly Taken[],
-	dtMs: number
-): Flier & { readonly down: boolean } {
+	dtMs: number,
+	pounces = false
+): Flier & { readonly down: boolean; readonly hit: number } {
 	const dt = dtMs / 1000;
 	const ms = was.flight.ms + dtMs;
+	if (was.flight.drops) return dropping(sky, was, ms, dtMs);
 	const here = was.position;
 	const { accel, clear, speed: most } = FLY;
 	// Where it is going may be gone, or somebody's: it comes down on what is there, or beside them.
@@ -464,14 +516,39 @@ export function flyOn(
 	const vy = eased(was.flight.vy, pull, accel * 2 * dt);
 	const y = rise <= 0 ? Math.max(aim, here.y + vy * dt) : Math.min(aim, here.y + vy * dt);
 	const down = there && y <= end + 1e-6;
+	const drops = pounces && there && !down && to.roof === undefined && y - end <= FLY.letGo;
 	const out = clamp((left - gone + Math.max(0, y - end)) / FLY.feet, 0, 1);
 	const legs = Math.min(out, eased(was.flight.legs, out, dtMs / FLY.legsMs));
 	return {
 		position: { x: at.x, y, z: at.z },
 		heading: was.heading,
 		speed,
-		flight: down ? { phase: 'out', ms: 0, to, vy: 0, legs: 0 } : { phase: 'air', ms, to, vy, legs },
-		down
+		flight: down
+			? { phase: 'out', ms: 0, to, vy: 0, legs: 0 }
+			: { phase: 'air', ms, to, vy, legs, ...(drops ? { drops } : {}) },
+		down,
+		hit: down ? Math.max(0, -vy) : 0
+	};
+}
+
+/** ...having let go over where it lands (#3421): straight down, faster all the way, its legs coming under it. */
+function dropping(sky: Sky, was: Flier, ms: number, dtMs: number): ReturnType<typeof flyOn> {
+	const dt = dtMs / 1000;
+	const { position: here, heading, flight } = was;
+	const vy = flight.vy - FLY.fall * dt;
+	const end = sky.ground.height(here.x, here.z);
+	const y = Math.max(end, here.y + vy * dt);
+	const down = y <= end + 1e-6;
+	const legs = Math.min(flight.legs, clamp((y - end) / FLY.feet, 0, 1));
+	return {
+		position: { ...here, y },
+		heading,
+		speed: 0,
+		flight: down
+			? { phase: 'out', ms: 0, to: flight.to, vy: 0, legs: 0 }
+			: { ...flight, ms, vy, legs },
+		down,
+		hit: down ? -vy : 0
 	};
 }
 
@@ -481,14 +558,16 @@ export function dropOn(
 	here: Vec3,
 	drop: number,
 	dtMs: number
-): { position: Vec3; drop: number; roof?: number; down: boolean } {
+): { position: Vec3; drop: number; roof?: number; down: boolean; hit: number } {
 	const dt = dtMs / 1000;
 	const roof = sky.roofUnder(here);
 	const floor = roof === undefined ? sky.ground : sky.roof(roof)!;
 	const to = floor.out(here);
 	const d = apart(here, to);
 	const at = d > 1e-9 ? lerp(here, to, Math.min(1, (6 * dt) / d)) : here;
-	const v = drop + FLY.fall * dt;
+	// Sliding clear along what it already hit, it gathers no more.
+	const slides = drop > 0 && here.y <= floor.height(here.x, here.z) + 1e-6;
+	const v = slides ? drop : drop + FLY.fall * dt;
 	const end = floor.height(at.x, at.z);
 	const y = Math.max(end, here.y - v * dt);
 	const down = y <= end && d < 0.02;
@@ -496,6 +575,8 @@ export function dropOn(
 		position: { x: at.x, y, z: at.z },
 		drop: down ? 0 : v,
 		...(roof === undefined ? {} : { roof }),
-		down
+		down,
+		/** How fast it hit it, m/s. */
+		hit: down ? v : 0
 	};
 }

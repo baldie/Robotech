@@ -50,6 +50,7 @@ import {
 	type RoofPlantItem,
 	type KitId
 } from '../../src/core/city/kits';
+import { HOME_IDS, YARD_IDS } from '../../src/core/earth/homePlans';
 import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
 import { CHECKPOST_RULES, EH98_PACKS, EH98_ROOT, EH98_RULES } from './eh98';
@@ -2332,6 +2333,53 @@ Model License:
 			TC_Leaf: { drop: true },
 			TC_LeafDark: { drop: true }
 		}
+	},
+	// The Earth town's homes (#2912, core/earth/homePrefabs): the Low Poly Suburb's houses and the
+	// Post-Apocalyptic City's ruin, worn, boarded, overgrown and holed by tools/assets/homes
+	// (run it first: it writes the source here), their rooms out so the game's own inside
+	// shows through their broken windows. Every one a model of its own, stood once in a
+	// town, with a coarse copy (`<id>.far`) past its reach.
+	{
+		id: 'homes',
+		source: EH98_PACKS.homes,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Suburb and Low Poly Post-Apocalyptic City',
+			'houses worn down: rooms cut away, windows boarded or broken, roofs opened, ivy added, recoloured'
+		),
+		sealed: {
+			title: 'Worn suburban homes, from Low Poly Suburb and Low Poly Post-Apocalyptic City (EH98)'
+		},
+		scale: 1,
+		origin: 'pack',
+		items: HOME_IDS.flatMap((id): KitItem[] => [
+			{ id, file: `${id}.glb` },
+			{ id: `${id}.far`, file: `${id}.far.glb` }
+		]),
+		maxTextureSize: 64,
+		// The script's own colours, as they are.
+		pastel: 0,
+		saturation: 1,
+		rules: EH98_RULES.homes
+	},
+	// What those homes' yards hold (#2912), worn by the same script, at our size.
+	{
+		id: 'yards',
+		source: EH98_PACKS.homes,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Suburb',
+			'fences broken and fallen, a mailbox, a bike, a swing set and a trampoline in long grass, recoloured'
+		),
+		sealed: { title: 'What was left in the yards, from Low Poly Suburb (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: YARD_IDS.map((id): KitItem => ({ id, file: `yard-${id}.glb` })),
+		maxTextureSize: 64,
+		// The script's own colours, as they are.
+		pastel: 0,
+		saturation: 1,
+		rules: EH98_RULES.homes
 	},
 	// River City's landmark towers (#1294, core/city/prefabs): the twist, the sail,
 	// the diagrid and the town hall, whole, each on a downtown lot in place of a

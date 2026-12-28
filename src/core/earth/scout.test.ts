@@ -31,7 +31,8 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 			const been = new Set<number>();
 			let still = 0;
 			let furthest = 0;
-			for (let minute = 0; minute < 8; minute++) {
+			// (Ten minutes: at its slower walk, #3417, round the homes, #2912, eight are too few.)
+			for (let minute = 0; minute < 10; minute++) {
 				const { scout: after, steps } = hunt(scout!, world, 60, null);
 				for (const { scout: s } of steps) {
 					been.add(s.mind.next);

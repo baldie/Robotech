@@ -4,10 +4,10 @@ export const order = 1716;
 
 export default {
 	'earth-flower-tended': {
-		about: 'An Invid Scout on its rounds, bent over the Flower of Life in the yard (#3228)',
+		about: 'An Invid Scout on its rounds, bent over the Flower of Life out in the ruins (#3228)',
 		query: `${EARTH}&shotpilot=0:0:-400:0`,
-		camera: '66.4:1.2:-32.6,8,45,-10',
-		frame: 245,
+		camera: '244:1.2:-141.8,8,45,-10',
+		frame: 575,
 		frameMs: 100
 	}
 } satisfies Record<string, Scenario>;

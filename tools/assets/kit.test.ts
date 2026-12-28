@@ -7,6 +7,7 @@ import {
 	PICKUP_KITS,
 	FOE_KITS,
 	SPACE_KITS,
+	TOWN_KITS,
 	STRIKE_KITS,
 	VIEWER_KITS,
 	ITEM_SIZES,
@@ -178,6 +179,8 @@ describe('the prop kits (#318)', () => {
 				!FOE_KITS.includes(e.id as KitId) &&
 				// The Prometheus's deck hardware (#2457): the space run's, never a street's.
 				!SPACE_KITS.includes(e.id as KitId) &&
+				// The Earth town's homes (#2912): held to their own below.
+				!TOWN_KITS.includes(e.id as KitId) &&
 				// The old trees are no longer fetched: the grove replaced them (#632, #750).
 				e.id !== 'trees'
 		);
@@ -218,6 +221,12 @@ describe('the prop kits (#318)', () => {
 							? 200_000
 							: 80_000
 			);
+	});
+
+	it("ship the Earth town's homes in 500 KB (#2912): 19 houses with their insides, fetched only there", () => {
+		const size = (id: KitId) => statSync(join(SEALED_OUT, id, SEALED_FILE)).size;
+		expect(TOWN_KITS.reduce((n, id) => n + size(id), 0)).toBeLessThan(500_000);
+		expect(size('homes') / 19, 'a home').toBeLessThan(25_000);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {

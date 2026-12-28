@@ -21,7 +21,7 @@ const AT = { x: -40, z: 0, yaw: Math.PI / 2 } as const;
 const BUNCH = { off: 78, apart: 4, abreast: 3 } as const;
 
 /** The canister, so far down the street and across it. */
-const LYING = { off: 74.4, across: -6.5 } as const;
+const LYING = { off: 75.2, across: -4.3 } as const;
 
 /** Whether `n` is a bunch that can be staged. */
 export const isBunch = (n: unknown): n is number =>

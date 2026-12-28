@@ -80,7 +80,11 @@ const REACH: Readonly<Record<string, number>> = {
 	towers: 700,
 	// The pre-built buildings you can walk into (#1381): see-through, so whole only as far as
 	// their insides are drawn (core/city/stream ALL_INTERIORS); past it a copy with opaque glass.
-	openprefabs: 180
+	openprefabs: 180,
+	// The Earth town's homes (#2912): each stands once, see-through, so whole as far as its
+	// inside is drawn; past it a copy with its windows dark.
+	homes: 150,
+	yards: 90
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -121,7 +125,9 @@ const STAND_INS: Readonly<Record<string, readonly StandInRule[]>> = {
 	// their coarse copies reach across the city (2,400 m wide), then the shell's stand-in.
 	towers: [{ suffix: '.far', reach: 2400 }],
 	// The walk-in prefabs (#1381): their glass opaque past their insides' reach, as the sealed ones' reach.
-	openprefabs: [{ suffix: '.far', reach: 600 }]
+	openprefabs: [{ suffix: '.far', reach: 600 }],
+	// Seen from the ruins, the mesa and the air over them: a town with a hole in its middle would show.
+	homes: [{ suffix: '.far', reach: 1400 }]
 };
 
 /**

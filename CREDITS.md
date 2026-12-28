@@ -602,6 +602,19 @@ facade pieces, recoloured toward the city's pastels, stored as Draco and drawn
 in its inked cel shader. The packs are kept out of git
 (`assets/private/eh98/`, `assets/private.md`); only baked kits ship.
 
+### The Earth town's homes: Low Poly Suburb and Low Poly Post-Apocalyptic City by EH98 (#2912)
+
+| Models | Author | Licence | Source |
+|---|---|---|---|
+| Six houses (ranch, colonial, bungalow, cape cod, farmhouse, mobile home), their fences and yard things | EH98 | The pack's own licence: royalty-free in commercial and non-commercial projects, modifiable; the models never resold or redistributed as-is or repacked as an asset pack | Low Poly Suburb, by EH98 (downloaded by David) |
+| `ruin_house` | EH98 | The same terms: royalty-free, modifiable, never redistributed as an asset pack | Low Poly Post-Apocalyptic City, by EH98 (downloaded by David) |
+
+**Modified versions**: every house is worn down (faded and stained paint, broken
+and boarded windows, ivy, doors open or gone, holes in some roofs and others
+gone), cut into walls, floors and stairs the game can break, stored as Draco,
+sealed, and drawn in the inked cel shader. Both packs are kept out of git, as
+the bundle above is.
+
 ### The depots' store console: Low Poly Sci-Fi Station by EH98 (#2176)
 
 | Model | Author | Licence | Source |

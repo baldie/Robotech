@@ -26,6 +26,7 @@ import { localeOf } from '../world/locale';
 import { view } from '../world/world';
 import { checkTown } from './town.checks';
 import { garagePlan, within } from './garage';
+import { isHomeId } from './homePrefabs';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
 import { truckBoxes } from './trucks';
 import { mesaBoxes } from './mesaWorld';
@@ -80,7 +81,10 @@ describe('the Earth town (#2889)', () => {
 		expect(layout.highway).toBeNull();
 		expect([layout.gantries, layout.bridges, layout.signs]).toEqual([[], [], []]);
 		for (const b of layout.buildings)
-			expect(b.depot ?? b.prefab ?? b.whiteDragon, 'depot, pre-built or landmark').toBeUndefined();
+			expect(b.depot ?? b.whiteDragon, 'depot or landmark').toBeUndefined();
+		// Nothing pre-built but the middle's homes (#2912).
+		for (const b of layout.buildings)
+			if (b.prefab) expect(isHomeId(b.prefab.id), b.prefab.id).toBe(true);
 		// No wall, ceiling or dressing of a hold: one floor, and what rises from it (land.test.ts).
 		expect(world.biome).toBe('earth');
 		expect(view(world, LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);

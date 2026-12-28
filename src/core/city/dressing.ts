@@ -616,7 +616,11 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const roof = roofCar(layout);
 	if (roof) lifted.push(roof);
 	if (!localeOf(layout).abandoned) return lifted;
-	const left = leftStreets(layout, lifted);
+	const left = [
+		...leftStreets(layout, lifted),
+		// The homes' yards (#2912), laid off all of it by the layout.
+		...(layout.yards ?? []).map((p) => onPaving(layout, p))
+	];
 	// The crates by the houses (#2896): last, so nothing above moves.
 	// ...and what stands in the yard before the way in (#2905).
 	const all = [...left, ...leftCrates(layout, left), ...(layout.mesa?.stores ?? [])];

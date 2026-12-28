@@ -84,7 +84,9 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	const ways = layout.ways ?? [];
 	const along = layout.streets.filter((s) => s.axis === 'x').sort((a, b) => a.at - b.at);
 	const across = layout.streets.filter((s) => s.axis === 'z').sort((a, b) => a.at - b.at);
-	for (let i = 0; i + 1 < across.length; i++) {
+	// A small town's blocks (#2912) are yards: grass from kerb to kerb.
+	const paved = !localeOf(layout).smallTown;
+	for (let i = 0; paved && i + 1 < across.length; i++) {
 		for (let k = 0; k + 1 < along.length; k++) {
 			const x0 = across[i]!.at + across[i]!.width / 2;
 			const x1 = across[i + 1]!.at - across[i + 1]!.width / 2;

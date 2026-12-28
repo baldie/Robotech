@@ -6,9 +6,8 @@ export default {
 	'earth-searching-eye': {
 		about:
 			'Indoors on Earth, an Invid outside peeking in with its searching eye (#3237): its light on the wall',
-		query: `${EARTH}&shotpeek=8:1&shotpilot=-111.5:0.3:40:0`,
-		camera: '-99.5:1.4:42,4.6,294,-3',
-		frame: 32,
-		frameMs: 100
+		query: `${EARTH}&shotpeek=3:1&shotpilot=-142.5:0.3:48:0`,
+		camera: '-128:1.7:55,0,288,-3',
+		frame: 32
 	}
 } satisfies Record<string, Scenario>;

@@ -23,7 +23,7 @@ export default {
 		camera: '32:0.4:0,9,-75,-16'
 	}),
 	'earth-droplets-canister': after('Droplets beside a canister (#3436), close', 110, {
-		camera: '34.2:0.05:-6.1,1.7,180,-30',
+		camera: '35:0.05:-3.8,1.7,180,-30',
 		hud: false
 	}),
 	'earth-belt': after('Three canisters on the rider’s belt (#3436), on foot by the Cyclone', 20, {

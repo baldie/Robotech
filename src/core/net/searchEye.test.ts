@@ -1,7 +1,7 @@
 // The searching eye in a run's rules and its start (#3237): what core/net wires
 // up. How it looks and sees is core/earth/peek's tests.
 import { describe, expect, it } from 'vitest';
-import { HOUSE, sim } from '../earth/peek.checks';
+import { eastSide, HOUSE, peeker, sim, world } from '../earth/peek.checks';
 import { pickShotPeek, scoutPeeking } from '../earth/peekPose';
 import { dataOf } from '../earth/scout.checks';
 import { STEP_MS } from '../loop';
@@ -52,8 +52,9 @@ describe('the searching eye in a run (#3237)', () => {
 			}
 			return peeked > 60 ? 'passed over' : 'never looked for';
 		};
-		// Its windows there are at z 43.9 to 45.6 and 48.4 to 50.1, a wall behind the second.
-		expect([play(44.7), play(47)]).toEqual(['found', 'passed over']);
+		const { windowAt, besideWindow } = eastSide(world.peek!.inside(HOUSE));
+		const pane = windowAt(peeker().position.z);
+		expect([play(pane), play(besideWindow(pane))]).toEqual(['found', 'passed over']);
 	});
 
 	it('lets one eye at a time into a house, so the one light drawn is every one there is', () => {
