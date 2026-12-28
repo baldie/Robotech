@@ -374,8 +374,8 @@ export class RuinSim {
 		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
 		for (const { at } of step.street?.blasts ?? []) this.hit('missile', at, blew);
 		// The Invid's, by which of them it is (#3418).
-		for (const { who, at, damage } of step.invidHits ?? [])
-			this.ruins.wear(at, damage, INVID_HARM.reach, this.now, FELLS[who], foes.by);
+		for (const { who, at, damage, spares } of step.invidHits ?? [])
+			this.ruins.wear(at, damage, INVID_HARM.reach, this.now, FELLS[who] && !spares, foes.by);
 	}
 
 	/** `?shotruin=`: the rounds a gun would land on its wall, enough for the stage. */

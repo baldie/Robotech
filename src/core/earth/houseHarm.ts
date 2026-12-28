@@ -16,8 +16,7 @@
  *   (`shakenBy`), but one with its eyes on its quarry stays too long.
  *
  * Whoever does the harm says so on the step (`RunStep.invidHits`), a beam on
- * every tick it is on a wall (`beamHarm`). The Enforcer does not fight
- * yet: its is here for it.
+ * every tick it is on a wall (`beamHarm`): the Enforcer's is ./enforcerStep's.
  *
  * Engine-free. Taste call (pacing): every number is a guess, not yet seen by
  * David (Taste.md).
@@ -32,6 +31,8 @@ export interface InvidHit {
 	readonly who: InvidKind;
 	readonly at: Vec3;
 	readonly damage: number;
+	/** Not now, whoever it is: enough of them are coming down already (#3426, ./enforcerBeam `spared`). */
+	readonly spares?: true;
 }
 
 /** Which of them can bring a house down. */

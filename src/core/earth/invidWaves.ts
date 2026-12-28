@@ -40,7 +40,8 @@ import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
 import { softGround } from './softGround';
 import { trooperAt } from './trooper';
-import { invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+import { enforcerAt } from './enforcer';
+import { enforcerCount, invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
 
 export const INVID_WAVES = {
 	/** The lull (ms): one trip for a cell and one stop at a truck. The Ready press ends it. */
@@ -124,7 +125,7 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 		: first;
 }
 
-/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or the pink Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
+/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or an Enforcer (#3426) in the road; or the pink Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
 function guests(
 	world: ScoutWorld,
 	run: Run,
@@ -142,7 +143,9 @@ function guests(
 			? soldierAt(world, meet, -Math.PI / 2, from)
 			: who === 'trooper'
 				? trooperAt(world, softBy(world, meet), -Math.PI / 2, from)
-				: royalAt(world, meet, -Math.PI / 2, from, INVID_WAVES.meet.up);
+				: who === 'enforcer'
+					? enforcerAt(world, meet, -Math.PI / 2, from)
+					: royalAt(world, meet, -Math.PI / 2, from, INVID_WAVES.meet.up);
 	return [one, ...round].map((s) => ({ ...s, guest: true }));
 }
 
@@ -253,6 +256,7 @@ function arrivals(
 	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
 	const wanted = some ? Math.min(spots.length, soldierCount(index) - up('soldier')) : 0;
 	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;
+	const giant = some && enforcerCount(index) > up('enforcer');
 	const royals = some ? pinkCount(index) - up('royalCommand') : 0;
 	const came = spots.map((p, k) => {
 		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
@@ -277,9 +281,12 @@ function arrivals(
 		const s =
 			nth < wanted
 				? soldierAt(world, p, facing, next + k)
-				: last < diggers
-					? trooperAt(world, p, facing, next + k, true)
-					: scoutAt(world, p, facing, next + k);
+				: // The Enforcer (#3426) third in the first bunch, by the Royal Command Battloid: never two about.
+					giant && k === 2
+					? enforcerAt(world, p, facing, next + k)
+					: last < diggers
+						? trooperAt(world, p, facing, next + k, true)
+						: scoutAt(world, p, facing, next + k);
 		return fromSky(s, k < one.spots.length ? k : k - one.spots.length);
 	});
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
@@ -303,7 +310,7 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 					kills: (was.kills ?? 0) + fell,
 					// A Soldier (#3424) is no Scout: it counts as any foe does.
 					scouts: (was.scouts ?? 0) + fell - (step.scouts?.soldiers ?? 0),
-					worth: (was.worth ?? 0) + fell * TIERS.grunt
+					worth: (was.worth ?? 0) + fell * TIERS.grunt + (step.scouts?.worth ?? 0)
 				}
 			: {})
 	};
