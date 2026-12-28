@@ -5,9 +5,9 @@ A small seeded evolution (#3506) over the six numbers of `Instincts`
 an encounter has the same one. Offline, on the CPU, with no service and no model.
 Training a neural mind is another thing, and keeps its own CUDA workflow.
 
-`protocol.md` says how a vector is scored and what the budget is. So far only a toy
-evaluator exists: it proves the search and says nothing about Invid. The Earth
-adapter is a later ticket.
+`protocol.md` says how a vector is scored and what the budget is. `toy` proves the
+search and says nothing about Invid; `earth` (`earth.ts`, #3512) plays the real game.
+`first.md` has the first search on it, and what came of it.
 
 ```
 npx tsx tools/invid/swarm/optimize.cli.ts smoke --dir test-results/swarm/smoke
@@ -18,8 +18,8 @@ npx tsx tools/invid/swarm/optimize.cli.ts export --dir test-results/swarm/first 
 
 | Command | What it does |
 |---|---|
-| `smoke` | 2 generations of 4 vectors in one town each, 240 encounters. Prints the measured rate and what the plan would take by it. `--evaluator`, `--seed` |
-| `search` | The plan. It wants a finished smoke run of the same code and evaluator, and prints the estimate first. `--generations --vectors --encounters --minutes --workers --seed` make it smaller; past the frozen ceilings of #3499 (one worker, one hour) it refuses |
+| `smoke` | 2 generations of 4 vectors in one town each, 240 encounters. Prints the measured rate and what the plan would take by it. `--evaluator`, `--seed`, `--generations`, `--vectors` |
+| `search` | The plan. It wants a finished smoke run of the same code and evaluator, and prints the estimate first. `--generations --vectors --towns --encounters --minutes --workers --seed` make it smaller; past the frozen ceilings of #3499 (one worker, one hour) it refuses |
 | `resume` | Goes on after a stop, a failure or a kill. A search at the end of its budget stays as it is |
 | `export` | Writes one vector as the table `readInstincts` reads, and prints its SHA-256 (the `artifact` for `seedsOf`), score, lineage and origin. `--place 2` or `3` for the next best |
 
@@ -70,6 +70,13 @@ A batch that throws, times out, lacks a case or has one too many is thrown away 
 stops the search; `resume` asks again. A whole batch with a leak, an illegal act or a
 replay that went another way is kept, and its vector gets no score: it is never kept
 as an elite nor bred from.
+
+## The Earth evaluator
+
+One encounter, both plays, took 5.4 s of a cloud core over the first searches, those proved
+counted in; played ones alone 8.6 s with three processes going. So a smoke run as it stands
+(240 encounters) runs into its own 10 minutes: ask for `--generations 1 --vectors 2`, or
+raise the limit. How it does not play the same run twice is in `first.md`.
 
 ## What it leaves
 
