@@ -91,7 +91,9 @@ export function saddleFires(step: RunStep, press: boolean, rules: RunRules): Run
 		t.muzzle.ahead,
 		carsWorld(kit.world, rules.drive!.cars, run.cars, d.id),
 		targets.boxes,
-		gun
+		gun,
+		rules.windows ?? null,
+		run.broken?.length ? new Set(run.broken) : null
 	);
 	const struck = shot.body === undefined ? undefined : targets.whose[shot.body];
 	if (struck)
