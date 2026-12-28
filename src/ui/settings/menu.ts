@@ -23,6 +23,7 @@ import {
 	type StartPlace
 } from '../../core/startBiome';
 import { mountBuild } from './build';
+import { mountCustomMusic, type CustomMusicMenuOptions } from './customMusic';
 import { mountHiscores, type Fetch } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
 import { padLine } from './padLine';
@@ -94,6 +95,8 @@ export interface SettingsMenuOptions {
 	hiscores?: { url: string | null; fetch: Fetch };
 	/** The Dev section (#2024, #2160): Start in biome picker, on David's unlocked devices only. */
 	dev?: DevOptions;
+	/** Player-supplied local music (#3581): next to Mute music in Settings. */
+	customMusic?: CustomMusicMenuOptions;
 }
 
 export interface DevOptions {
@@ -163,6 +166,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	let saved = { ...options.saved };
 	mountGraphics(dialog, options.graphics);
 	const experiments = mountExperiments(dialog, options.experiments);
+	const customMusic = options.customMusic ? mountCustomMusic(dialog, options.customMusic) : null;
 	if (options.dev) mountDev(dialog, options.dev);
 	const build = mountBuild(dialog);
 	const hiscores = options.hiscores
@@ -196,6 +200,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		const tiltAbout = document.getElementById(toggles.tilt.getAttribute('aria-describedby')!);
 		if (tiltAbout) tiltAbout.hidden = !touch;
 		experiments.render();
+		customMusic?.render();
 		crash.render();
 		if (endRun) endRun.hidden = !options.endRun?.shown();
 		if (skipOpening) skipOpening.hidden = !options.skipOpening?.shown();

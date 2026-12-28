@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startMusic as startSilent, type Track } from './music';
+import { clearSource, startMusic as startSilent, type Track } from './music';
 import type { Sfx } from './engineAudio';
 
 /** Just enough of <audio> for startMusic: play() resolves or rejects as told. */
@@ -8,6 +8,8 @@ class FakeAudio {
 	static allow = false;
 	/** Set to fail play() the way a broken or missing file does. */
 	static broken = false;
+	/** Optional substring that makes only a matching src fail play(). */
+	static brokenSrc: string | null = null;
 	src = '';
 	loop = false;
 	muted = false;
@@ -23,7 +25,9 @@ class FakeAudio {
 	}
 	play() {
 		this.plays++;
-		if (FakeAudio.broken) return Promise.reject(new DOMException('no source', 'NotSupportedError'));
+		if (FakeAudio.broken || (FakeAudio.brokenSrc && this.src.includes(FakeAudio.brokenSrc))) {
+			return Promise.reject(new DOMException('no source', 'NotSupportedError'));
+		}
 		// A muted element may autoplay with no gesture (#2052).
 		if (!FakeAudio.allow && !this.muted) {
 			return Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
@@ -61,6 +65,7 @@ describe('startMusic', () => {
 		FakeAudio.instances = [];
 		FakeAudio.allow = false;
 		FakeAudio.broken = false;
+		FakeAudio.brokenSrc = null;
 		win = new EventTarget();
 		vi.stubGlobal('Audio', FakeAudio);
 		vi.stubGlobal('window', win);
@@ -444,5 +449,116 @@ describe('startMusic', () => {
 		button.dispatchEvent(new Event('click'));
 		expect(button.textContent).toBe('Unmute music');
 		expect(saved).toHaveLength(1);
+	});
+
+	describe('player-supplied local music override (#3581)', () => {
+		it('fills an empty slot immediately after launch, loops, ducks, mutes and clears back to silent', async () => {
+			const button = fakeButton();
+			const music = startSilent(button as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+			expect(audio.src).toBe('');
+
+			music.setOverride('blob:my-start-song');
+			await settle();
+			expect(audio.src).toBe('blob:my-start-song');
+			expect(audio.loop).toBe(true);
+			expect(audio.paused).toBe(false);
+
+			// Ducks and mutes as the game soundtrack does.
+			for (let i = 0; i < 40; i++) music.duck(0.2);
+			expect(audio.volume).toBe(0.2);
+			button.dispatchEvent(new Event('click'));
+			expect(audio.muted).toBe(true);
+
+			// One press back to game music clears the empty slot cleanly.
+			music.setOverride(null);
+			expect(audio.src).toBe('');
+			expect(audio.paused).toBe(true);
+			expect(button.disabled).toBe(false);
+		});
+
+		it('takes the file off an empty slot without pointing it at the page', () => {
+			const calls: string[] = [];
+			const el = {
+				src: 'blob:mine',
+				removeAttribute: (name: string) => void calls.push(`remove ${name}`),
+				load: () => void calls.push('load')
+			};
+			clearSource(el);
+			expect(calls).toEqual(['remove src', 'load']);
+			expect(el.src).toBe('blob:mine');
+		});
+
+		it('keeps a good custom song when a pause cuts its play short', async () => {
+			const button = fakeButton();
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+			vi.spyOn(audio, 'play').mockRejectedValueOnce(new DOMException('paused', 'AbortError'));
+			let broken = 0;
+			music.setOverride('blob:slow-to-load', () => broken++);
+			await settle();
+			expect(broken).toBe(0);
+			expect(audio.src).toBe('blob:slow-to-load');
+			expect(button.disabled).toBe(false);
+		});
+
+		it('falls back to the game track when a custom file cannot play, without disabling Mute music', async () => {
+			const button = fakeButton();
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+			expect(audio.src).toBe('track.ogg');
+
+			let brokenCalls = 0;
+			FakeAudio.brokenSrc = 'corrupt-song';
+			music.setOverride('blob:corrupt-song', () => brokenCalls++);
+			await settle();
+			// Immediately reverts to the game's track and notifies the caller.
+			expect(brokenCalls).toBe(1);
+			expect(audio.src).toBe('track.ogg');
+			expect(audio.paused).toBe(false);
+			expect(button.disabled).toBe(false);
+			expect(button.textContent).toBe('Mute music');
+		});
+
+		it('switches live between a custom song and the game track with no reload', async () => {
+			const button = fakeButton();
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+			expect(audio.src).toBe('track.ogg');
+
+			music.setOverride('blob:player-theme');
+			await settle();
+			expect(audio.src).toBe('blob:player-theme');
+			expect(audio.paused).toBe(false);
+
+			music.setOverride(null);
+			await settle();
+			expect(audio.src).toBe('track.ogg');
+			expect(audio.paused).toBe(false);
+		});
 	});
 });

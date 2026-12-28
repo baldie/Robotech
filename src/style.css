@@ -545,13 +545,55 @@ body[data-usekey='old'] #drop {
 #settings section {
 	margin-top: var(--ui-space-4);
 }
-#settings section > button {
+#settings section > button,
+#settings #own-music > button {
 	display: flex;
 	width: 100%;
 	justify-content: space-between;
 	align-items: center;
 	gap: var(--ui-space-4);
 	margin-top: var(--ui-space-3);
+}
+#settings #own-music[hidden],
+#settings #own-music [hidden] {
+	display: none;
+}
+#own-music-panel {
+	margin-top: var(--ui-space-2);
+}
+#own-music-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+#own-music-list li {
+	padding: var(--ui-space-1) 0;
+}
+.own-music-row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: var(--ui-space-1) var(--ui-space-3);
+}
+.own-music-state {
+	overflow-wrap: anywhere;
+}
+.own-music-file {
+	display: block;
+	overflow-wrap: anywhere;
+}
+#own-music-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-2);
+}
+#own-music-actions > button {
+	flex: 1 1 10rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 }
 #settings .settings-about {
 	margin: var(--ui-space-1) 0 0;
