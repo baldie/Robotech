@@ -38,8 +38,8 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	// The same, for #3504.
 	'tools/invid/swarm/scenarios.sweep.test.ts': 50,
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
-	// One run on David's PC, not CI's median (#3509).
-	'tools/invid/swarm/directed.sweep.test.ts': 33,
+	// One CI run, not the median (#3509).
+	'tools/invid/swarm/directed.sweep.test.ts': 74,
 	// The same, for #3570.
 	'src/core/earth/armourJump.sweep.test.ts': 185,
 	'src/core/earth/soldierIndoors.sweep.test.ts': 90,
