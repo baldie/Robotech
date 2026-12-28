@@ -247,7 +247,7 @@ export function drawArt(ctx: CanvasRenderingContext2D): void {
 		glow(ctx, x, y, w, h, x + w / 2, y + h * 0.95, 'rgba(255, 214, 170, 0.75)');
 		inked(ctx, 'MISS IDOL', x + w / 2, y + 92, w - 56, 100);
 		band(ctx, x + 40, y + 168, w - 80, 46);
-		small(ctx, 'MACROSS CITY PAGEANT  2009', x + w / 2, y + 192, w - 160, 24, CREAM);
+		small(ctx, 'CITY SECTION 2 PAGEANT  2009', x + w / 2, y + 192, w - 160, 24, CREAM);
 		microphone(ctx, x + 64, y + 191);
 		microphone(ctx, x + w - 64, y + 191);
 		border(ctx, x, y, w, h, 10);
@@ -293,7 +293,7 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D): void {
 	glow(ctx, 0, 0, w, h, w / 2, h, 'rgba(255, 214, 170, 0.75)');
 	inked(ctx, 'MISS IDOL', w / 2, 74, w - 36, 60);
 	band(ctx, 22, 112, w - 44, 26);
-	small(ctx, 'MACROSS CITY PAGEANT  2009', w / 2, 125, w - 70, 15, CREAM);
+	small(ctx, 'CITY SECTION 2 PAGEANT  2009', w / 2, 125, w - 70, 15, CREAM);
 	// The LIVE mark, top left: a rose tab with a cream dot.
 	ctx.fillStyle = ROSE;
 	ctx.fillRect(14, 12, 58, 22);
