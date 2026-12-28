@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { apart, dataOf, townOf } from '../earth/scout.checks';
 import { pickShotEnforcer } from '../earth/enforcerPose';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun } from '../run';
 import { buildCityRules } from './cityRules';
 import { isRunStart, startRun, type RunStart } from './start';

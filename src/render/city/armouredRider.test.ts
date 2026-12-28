@@ -1,10 +1,10 @@
 // The riders in Cyclone armour (#3248, Rook #3249 and Rand #3250) and their moves, as the game loads them. Every moment of
-// every act is `armouredRider.sweep.test.ts`'s; this takes a few of each.
+// every act is `armouredRider.sweep.test.ts`'s; this takes the middle of each.
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isCraftCel } from '../craftCel';
 import { auditShadows } from '../shadowPolicy';
-import { amiss, rider, WHO, wrongs, type Rider } from './armouredRider.checks';
+import { amiss, rider, WHO, wrongsAt, type Rider } from './armouredRider.checks';
 import { RIDER_JOINTS } from './armouredRiderModel';
 import { actsOf, poseAt, RIDER_ACTS, type RiderAct } from './armouredRiderMoves';
 import { isCityHazed } from './hazePlugin';
@@ -52,7 +52,7 @@ describe.each(WHO)('%s', (who) => {
 
 	describe('the moves', () => {
 		it.each(RIDER_ACTS)('%s never passes a plate through another, or parts or sinks one', (act) =>
-			expect(wrongs(one, act, 4)).toEqual([])
+			expect(wrongsAt(one, act, 0.5)).toEqual([])
 		);
 
 		it('would fail that if an arm came off or went through its chest', () => {
@@ -121,10 +121,10 @@ describe.each(WHO)('%s', (who) => {
 						if (!before) continue;
 						planted[side]!++;
 						// Some of it was down there a moment ago.
-						let near = Infinity;
-						for (const [x, z] of down)
-							for (const [bx, bz] of before) near = Math.min(near, Math.hypot(x - bx, z - bz));
-						expect(near, when).toBeLessThan(0.01);
+						const held = down.some(([x, z]) =>
+							before.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 0.01)
+						);
+						expect(held, when).toBe(true);
 					}
 				}
 				expect(planted.L).toBeGreaterThan(20);

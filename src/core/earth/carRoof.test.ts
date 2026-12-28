@@ -1,12 +1,13 @@
 // The Cyclone's armour folded on a car's roof (#3564), as the game plays it: the bike stays
 // up there on its wheels, never thrown off sideways, and rides down off it.
 import { describe, expect, it } from 'vitest';
-import { carsWorld, type Drive } from '../drive';
+import { carNow, carsWorld, type Drive } from '../drive';
 import { inArmour } from '../drive/armour';
+import { overlap, rectOf } from '../drive/impact';
 import { pushClear } from '../onfoot/pilot';
 import { stepRun, type Run, type RunStep } from '../run';
 import { STAND_STILL } from '../onfoot';
-import { hands } from '../players/stepWorld.checks';
+import { hands } from '../players/hands.checks';
 import { armoured, CHANGE, go, play, rulesOf, STILL } from './armourJump.checks';
 
 const rules = rulesOf(5);
@@ -67,6 +68,45 @@ describe("the Cyclone's armour folded on a car's roof (#3564)", () => {
 			checkFold(car, up, `${cls} ${car.id}, turned ${turn.toFixed(2)}`);
 		}
 	});
+
+	it('rolls slowly off sedan 4, let go after ten ticks, and is not put aside as it lands (#3582)', () => {
+		const car = cars[4]!;
+		expect(car.cls).toBe('sedan');
+		const on = armoured(rules, car.x, car.z, car.heading + 1.2, car.y + car.h);
+		const up = fold(play(rules, on, 10, STILL).at(-1)!.run).at(-1)!.run;
+		const rides = play(rules, up, 10, RIDE);
+		rides.push(...play(rules, rides.at(-1)!.run, 240, STILL));
+		expect(rides.at(-1)!.run.drive!.y).toBeLessThan(car.y + 0.1);
+		expect(leap(up.drive!, rides)).toBeLessThan(0.05);
+	});
+
+	// Let go after so many ticks of the throttle (#3582): off the edge at a walk, it lands half in the car.
+	it.each(kinds.map((c) => [c.cls, c] as const))(
+		'rolls off a %s at any throttle, never put aside in one step',
+		(cls, car) => {
+			let down = 0;
+			for (const turn of [0, 0.6, 1.2, 1.8, 2.4, 3]) {
+				const on = armoured(rules, car.x, car.z, car.heading + turn, car.y + car.h);
+				const up = fold(play(rules, on, 10, STILL).at(-1)!.run).at(-1)!.run;
+				for (const held of [5, 10, 15, 20, 30, 60]) {
+					const it = `${cls} ${car.id}, turned ${turn.toFixed(2)}, ${held} ticks of throttle`;
+					const rides = play(rules, up, held, RIDE);
+					rides.push(...play(rules, rides.at(-1)!.run, 240, STILL));
+					expect(leap(up.drive!, rides), it).toBeLessThan(0.05);
+					const end = rides.at(-1)!.run.drive!;
+					if (end.y > car.y + car.h - 1) continue;
+					down++;
+					// And it does not stay in the car.
+					const { hw, hd } = cars[end.id]!;
+					const bike = rectOf(end.x, end.z, end.heading, hw, hd);
+					const now = carNow(car, rides.at(-1)!.run.cars);
+					const into = overlap(bike, rectOf(now.x, now.z, now.heading, car.hw, car.hd));
+					expect(into?.depth ?? 0, `${it}: clear of it`).toBeLessThan(0.05);
+				}
+			}
+			expect(down).toBeGreaterThan(5);
+		}
+	);
 
 	it('stays up on one that was moved', () => {
 		for (const car of kinds) {

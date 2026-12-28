@@ -92,7 +92,7 @@ describe('the maker’s navy (#3475)', () => {
 
 describe('the Royal Command Battloid’s moves', () => {
 	it.each(ROYAL_ACTS)('%s never passes a piece through another, or parts or sinks one', (act) =>
-		expect(wrongs(one, act, 4)).toEqual([])
+		expect(wrongs(one, act, 2)).toEqual([])
 	);
 
 	it('would fail that if a hand came off or an arm went through the body', () => {

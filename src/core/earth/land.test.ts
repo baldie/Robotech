@@ -12,7 +12,7 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { pushClear } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput } from '../run';
 import { checkLand } from './land.checks';
 import { DUNES, greenAt, landTop, outwards, RINGS, sandAt, type MoundKind } from './land';

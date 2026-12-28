@@ -140,6 +140,7 @@ import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
+import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
@@ -2148,6 +2149,9 @@ function chaseStages(): StartStage[] {
 		// `?shotenforcer=<m>` (#3426, capture only; `sim`): on foot in the street, an Enforcer that far down it.
 		const enforcer = pickShotEnforcer(search);
 		if (enforcer) lost.push(enforcer);
+		// `?shotroyal=<m>` (#3432, capture only; `sim`): on foot, a Royal Command Battloid that far up the street.
+		const royal = pickShotRoyal(search);
+		if (royal) lost.push(royal);
 		// `?shotsky=<s>` (#3431, capture only; `sim`): the wave it opens on, that far down out of the sky.
 		const sky = pickShotSky(search);
 		if (sky) lost.push(sky);

@@ -271,3 +271,19 @@ describe('a driven car into a parked car (#1343)', () => {
 		expect(crash(0, 12, 0.6)).toEqual(crash(0, 12, 0.6));
 	});
 });
+
+describe('a car already in another when the step begins (#3582)', () => {
+	it.each([
+		['the Cyclone', 'cyclone'],
+		['a car', 'car']
+	] as const)('puts %s out of it a little at a time, and all the way', (_, cls) => {
+		const others = nearCars(parked, [], whole, { id: 0, x: 0.6, y: 0, z: 12 }, 8);
+		let d: Drive = { ...rolling(0, 0.6, 12, 0), cls };
+		for (let i = 0; i < 120; i++) {
+			const next = shoveCars(d, parked[0]!, others, DRIVE, d).drive;
+			expect(Math.hypot(next.x - d.x, next.z - d.z)).toBeLessThan(0.05 + 1e-9);
+			d = next;
+		}
+		expect(Math.abs(d.x)).toBeGreaterThan(parked[0]!.hw * 2 - 0.06);
+	});
+});

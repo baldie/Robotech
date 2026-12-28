@@ -7,7 +7,7 @@ import { pickShotBleed } from '../earth/bleedPose';
 import { dataOf, townOf } from '../earth/scout.checks';
 import { placePilot } from '../onfoot/placePilot';
 import { stepEvents } from '../players/events';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, type Run, type RunRules, type RunStep } from '../run';
 import { buildCityRules } from './cityRules';
 import { isRunStart, startRun, type RunStart } from './start';

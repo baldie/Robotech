@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { placePilot } from '../onfoot/placePilot';
-import { hands, use } from '../players/stepWorld.checks';
+import { hands, use } from '../players/hands.checks';
 import { activeHold, driveOffer, heldBy, useOffer, type Run, type RunRules } from '../run';
 import { CELLS } from './cells';
 import { calling, DECOY } from './decoy';

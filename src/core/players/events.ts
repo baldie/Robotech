@@ -241,6 +241,8 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	rocks: worlds((at) => at),
 	tremors: worlds((t) => t[0]?.at),
 	invidHits: worlds((h) => h[0]?.at),
+	// A tool's alone (#3507): no player is ever told what a Scout was thinking.
+	minds: () => [],
 	swings: worlds((s) => s[0]?.at)
 };
 

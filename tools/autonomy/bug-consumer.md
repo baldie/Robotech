@@ -68,7 +68,7 @@ all of it (#2793): a `[live-broken]` bug in `Next`, taken as in 3.
    If it belongs to your runner, claim the review lease
    (`npm run status -- <pr> follow-up --run rv-<pr> --who <who>`), run step 5,
    end the lease, and stop.
-3. **Next open `bug` issue:** if capacity allows (a building slot free, never AGY's: it takes no bugs, and
+3. **Next open `bug` issue:** if capacity allows (a building slot free, never AGY's: its launcher fills those, and
    `local < 2` for local runners), scan `dispatch`'s `Next` list then `Queue`
    list for the FIRST eligible open issue labelled `bug` (never take non-bug
    `task` issues; skip anything `repro-failed`, `held`, claimed, or with an

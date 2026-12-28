@@ -380,6 +380,7 @@ import type { TROOPER_CODE } from './earth/trooperStep';
 import type { EnforcerStep } from './earth/enforcer';
 import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
+import type { ScoutTold, Swarm } from './earth/swarm';
 import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
@@ -681,6 +682,8 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
+		/** The swarm experiment (#3507, earth/swarm), put there by the tools alone. Absent: the Scouts as shipped. */
+		readonly swarm?: Swarm;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -2047,6 +2050,8 @@ export interface RunStep {
 		readonly soldiers?: number;
 		readonly guests?: number;
 	};
+	/** What each Scout went by this step (#3507, earth/swarm), where a tool asks for it: never in play. */
+	readonly minds?: readonly ScoutTold[];
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
@@ -6155,7 +6160,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers, troopers, enforcers, royals } = rules.scouts;
+	const { world, soldiers, troopers, enforcers, royals, swarm: trial } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
@@ -6163,6 +6168,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
 	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
+	// The experiment (#3507) sees them all as the step began, and never `now`, which changes as each one goes.
+	const picks = trial?.code.picksOf(trial, run.scouts, world, rules.storm?.stormHides);
 	const went = now.map((s, k): SoldierStep & TrooperStep & EnforcerStep & RoyalStep => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
@@ -6193,13 +6200,17 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									plants,
 									peeked,
 									others,
-									rumbles
+									rumbles,
+									picks?.[k]
 								));
 		now[k] = out.scout;
 		return out;
 	});
-	const told = soldiers?.relay(now, went) ?? now;
+	const told = (trial?.muted ? null : soldiers?.relay(now, went)) ?? now;
 	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen) };
+	const minds = trial?.code.toldOf(trial, run.scouts, next.scouts!, world, {
+		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
+	});
 	const killer = went.find((w) => w.struck);
 	if (killer)
 		next = applyHit(
@@ -6260,6 +6271,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	return {
 		...step,
 		run: next,
+		...(minds ? { minds } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length ||

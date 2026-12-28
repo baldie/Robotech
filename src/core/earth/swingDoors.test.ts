@@ -5,7 +5,7 @@ import type { Drive } from '../drive';
 import { ARMOUR, createArmour } from '../drive/armour';
 import { STEP_MS } from '../loop';
 import { createWorld, joinWorld, seatOf, stepWorld } from '../players/world';
-import { use } from '../players/stepWorld.checks';
+import { use } from '../players/hands.checks';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run } from '../run';
 import {

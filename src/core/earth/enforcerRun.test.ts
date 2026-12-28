@@ -5,7 +5,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
@@ -16,7 +16,7 @@ import { beamLine } from './enforcerBeam';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
-import { enforcerCount, invidCount, soldierCount, trooperCount } from './waveCounts';
+import { enforcerCount, invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
 
 const OPEN = '&saddlegun=off';
 const { sim, world } = townOf(5, OPEN);
@@ -62,10 +62,12 @@ describe('when it comes (#3426)', () => {
 		expect(counts.slice(0, 10)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
 		expect(Math.max(...counts)).toBe(1);
 		expect([soldierCount(9), trooperCount(9)]).toEqual([0, 0]);
-		for (const wave of [9, 10, 11, 14]) {
+		// None in the thirteenth, the Royal Command Battloid's own; both, from the nineteenth.
+		for (const wave of [9, 10, 11, 13, 14, 19]) {
 			const all = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`)).scouts!;
 			expect(all).toHaveLength(invidCount(wave - 1));
-			expect(all.filter(isOne), `wave ${wave}`).toHaveLength(wave < 10 ? 0 : 1);
+			expect(all.filter(isOne), `wave ${wave}`).toHaveLength(wave < 10 || wave === 13 ? 0 : 1);
+			expect(all.filter((s) => s.royal)).toHaveLength(pinkCount(wave - 1));
 			expect(all.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 			expect(all.filter((s) => s.trooper)).toHaveLength(trooperCount(wave - 1));
 		}

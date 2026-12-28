@@ -8,7 +8,7 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { homesOf, type Home } from './homes.checks';
 import { firing } from './soldierStep';

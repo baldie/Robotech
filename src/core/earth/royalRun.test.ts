@@ -1,4 +1,4 @@
-// The pink Royal Command Battloid in a run of the Earth town (#3432): what sets it off, and what it does to you and the houses.
+// The pink Royal Command Battloid in a run of the Earth town (#3432): when it comes, what sets it off, and what it does to you and the houses.
 import { describe, expect, it } from 'vitest';
 import { RUIN } from '../city/ruin';
 import { buildCityRules } from '../net/cityRules';
@@ -10,19 +10,16 @@ import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep
 import type { Vec3 } from '../math';
 import { invidCrushed } from '../worldStep';
 import { ROYAL, royalAt, type RoyalMind } from './royal';
-import { ROYAL_CODE } from './royalStep';
 import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
+import { invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
 
 const OPEN = '&saddlegun=off';
 const { sim, world } = townOf(5, OPEN);
-/** The town's rules with its code in them: they do not bring it themselves till its waves do. */
-const rulesFor = (words: string): RunRules => {
-	const r = buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
-	return { ...r, scouts: { ...r.scouts!, royals: ROYAL_CODE } };
-};
+const rulesFor = (words: string): RunRules =>
+	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
 const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
 const rules = rulesFor('&bigger=waves');
 const isRoyal = (s: Scout) => s.kind === 'royalCommand';
@@ -59,6 +56,45 @@ function met(
 }
 const did = (steps: readonly RunStep[]) => steps.flatMap((s) => (s.scouts ? [s.scouts] : []));
 const ROUSED = { roused: { ms: 5000, quietMs: 0 } } as const;
+
+describe('when it comes (#3432)', () => {
+	it('is first in the thirteenth wave with Scouts alone, then in every third from the nineteenth, one at a time', () => {
+		const counts = Array.from({ length: 40 }, (_, k) => pinkCount(k));
+		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([
+			13, 19, 22, 25, 28, 31, 34, 37, 40
+		]);
+		expect(Math.max(...counts)).toBe(1);
+		expect(soldierCount(12) + trooperCount(12)).toBe(0);
+		for (const k of counts.keys()) if (counts[k]) expect(soldierCount(k)).toBeLessThan(2);
+		for (const wave of [13, 14, 19]) {
+			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			expect(run.scouts).toHaveLength(invidCount(wave - 1));
+			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(pinkCount(wave - 1));
+			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
+			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
+		}
+		expect(begin(rulesFor('&at=chase&wave=13')).scouts!.some(isRoyal)).toBe(false);
+	});
+
+	it('comes in over the others, in the air all the way', () => {
+		const r = rulesFor('&at=chase&wave=13&bigger=waves');
+		const start = begin(r);
+		const one = start.scouts!.find(isRoyal);
+		expect(one).toBeDefined();
+		expect(one!.position.y).toBeGreaterThan(40);
+		const { run } = play(start, 12, STILL, r);
+		const now = run.scouts!.find(isRoyal)!;
+		expect(apart(now.position, HERE)).toBeLessThan(apart(one!.position, HERE) - 100);
+	});
+
+	it('Meet one now puts it in the first wave with a few Scouts, off the score', () => {
+		const run = begin(rulesFor('&at=chase&bigger=pink'));
+		const guests = run.scouts!.filter((s) => s.guest);
+		expect(guests.filter(isRoyal)).toHaveLength(1);
+		expect(guests.length).toBeGreaterThan(2);
+		expect(run.scouts!.some((s) => s.kind === 'soldier' || s.trooper)).toBe(false);
+	});
+});
 
 describe('the stand-off (#3432)', () => {
 	it('a pilot who holds their fire is looked at and never shot at; one who shoots is, and it warned them', () => {

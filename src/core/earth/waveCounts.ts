@@ -14,6 +14,9 @@ const MOST = 16;
 const TROOPERS_FROM = 6;
 /** The first with an Enforcer (#3426): the tenth. */
 const ENFORCER_FROM = 9;
+/** The first with a Royal Command Battloid (#3432), the pink one, with Scouts alone: the thirteenth. From the nineteenth, every third. */
+const PINK_FROM = 12;
+const ROYALS_FROM = 18;
 
 /** Wave `index`'s Invid, 0 the first. */
 export const invidCount = (index: number): number =>
@@ -26,9 +29,12 @@ export const invidCount = (index: number): number =>
  * with Scouts alone. A guess.
  */
 export const soldierCount = (index: number): number =>
-	index < FIRST.length - 1 || index === TROOPERS_FROM || index === ENFORCER_FROM
+	index < FIRST.length - 1 ||
+	index === TROOPERS_FROM ||
+	index === ENFORCER_FROM ||
+	index === PINK_FROM
 		? 0
-		: invidCount(index) < 14
+		: invidCount(index) < 14 || pinkCount(index)
 			? 1
 			: 2;
 
@@ -38,7 +44,23 @@ export const soldierCount = (index: number): number =>
  * and never more than three. A guess.
  */
 export const trooperCount = (index: number): number =>
-	index < TROOPERS_FROM || index === ENFORCER_FROM ? 0 : index < ENFORCER_FROM ? 2 : 3;
+	index < TROOPERS_FROM || index === ENFORCER_FROM || index === PINK_FROM
+		? 0
+		: index < ENFORCER_FROM
+			? 2
+			: 3;
 
-/** How many are Enforcers (#3426): one from the tenth wave on, and never two. A guess. */
-export const enforcerCount = (index: number): number => (index < ENFORCER_FROM ? 0 : 1);
+/**
+ * How many are Enforcers (#3426): one from the tenth wave on, and never two. None in the
+ * Royal Command Battloid's first (#3432), which has Scouts alone. A guess.
+ */
+export const enforcerCount = (index: number): number =>
+	index < ENFORCER_FROM || index === PINK_FROM ? 0 : 1;
+
+/**
+ * How many are the pink Royal Command Battloid (#3432), in a Scout's place: one in the
+ * thirteenth wave, whose others are all Scouts, and one in every third from the
+ * nineteenth, with one Soldier there at most. Never two. Scout's picks.
+ */
+export const pinkCount = (index: number): number =>
+	index === PINK_FROM || (index >= ROYALS_FROM && (index - ROYALS_FROM) % 3 === 0) ? 1 : 0;
