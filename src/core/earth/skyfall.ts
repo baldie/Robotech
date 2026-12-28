@@ -177,8 +177,9 @@ export function comesDown(
 	const world = rules.scouts!.world;
 	const fallen = rules.ruins?.fallen;
 	const flight = skyOn(was);
-	// A Soldier has no flying of its own: shot down, it falls as any other does.
-	const wreck = !scoutUp(was) && (!!flight || (!!was.kind && was.drop !== undefined));
+	// A Shock Trooper has no falling of its own: shot down, it falls as a Scout does.
+	const wreck =
+		!scoutUp(was) && (!!flight || (was.kind === 'shockTrooper' && was.drop !== undefined));
 	if (wreck) return stepScout(was, null, world, STEP_MS, fallen);
 	if (!flight) return null;
 	const kind = was.kind ?? 'scout';
