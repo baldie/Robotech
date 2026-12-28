@@ -10,7 +10,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { pushClear } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands, use } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/hands.checks';
 import { besideBike, driveOffer, offersBike, stepRun, type Run } from '../run';
 import type { CarClass, ParkedCar } from './drive';
 
