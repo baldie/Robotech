@@ -56,10 +56,13 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H13-cap-4 | same | 2026-12-27 PR #3311 judged 2026-12-28T06:20Z | 0 | settled: keep; the stated prediction missed, the gain is small | 50 shipped in 24 h against 45 (at least 55 predicted), p90 6.6 h against 7.1, rework 0.07 against 0.12; slots full in 6 of 21 looks; cloud builder use about doubled; burn rule still applies; entry 2026-12-28T06:20Z |
 | H15-agy-scan | same | 2026-12-28 set aside by David before any start (relayed by Tower, Roundtable f604ee86 seq 6) | 0 | deferred: David reopens it | never started; entry 2026-12-28T06:20Z |
 | H14-asset-size-pins | same | 2026-12-28 #3295 off hold 06:21Z (attempt 1) | 0 | pending: implementation PR | H13 judged; predeclared 2026-12-27T04:20Z, unchanged |
+| H14-asset-size-pins | same | 2026-12-28 PR #3518 (attempt 1) | 0 | pending: PR #3518, Pass on d0b475b 08:21Z, waiting to merge | review kept the four decoder size checks, as predeclared; entry 2026-12-28T08:20Z |
+| H16-union-doc-context | Review and rework stage: PRs that add neighbouring lines to `Taste.md`, `CREDITS.md` or `CutList.md` conflict on GitHub (it ignores the repo's `union` rule), and the changed context lines then stop the Pass carrying over a clean refresh | never tried; nearest H8-review-carry (kept on, no carry seen yet) | 0 | queued behind H14 | #3484: two follow-ups and two repeat reviews; #3402 refused the same way 2026-12-27; entry 2026-12-28T08:20Z |
 
 ## Active work
 
-- 2026-12-28T06:21Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
+- 2026-12-28T08:20Z | pending | H14-asset-size-pins/1 (issue #3295, PR #3518) | holds the slot; judge clock starts when its PR merges
+- (superseded) 2026-12-28T06:21Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
 - (judged 2026-12-28T06:20Z, keep) 2026-12-27T05:48Z | active | H13-cap-4/1 (PR #3311, 127ff7df) | holds the slot; guardrails >= 2026-12-27T11:48Z and ~15 merges, shipped count 2026-12-28T05:48Z
 - (superseded) 2026-12-27T05:25Z | pending | H13-cap-4/1 (PR #3311) | holds the slot; judge clock starts when its PR merges
 - (deferred 2026-12-27T05:25Z, before any PR; next after H13-cap-4/1) 2026-12-27T04:20Z | pending | H14-asset-size-pins/1 (issue #3295, no PR yet) | holds the slot; judge clock starts when its PR merges
@@ -2605,3 +2608,44 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Owed: `tools/autonomy/bug-consumer.md` CAP 6 and REVIEW_CAP 3, in the audit PR after 07:00Z.
 - Pace: unchanged, next refresh due by 2026-12-29T02:25Z. After #3487 lands the file must stay under 24 h old or dispatch falls back to its code numbers.
 2026-12-28T06:20Z | State | H14-asset-size-pins/1 pending (#3295, no PR), holds the slot | NEXT RUN: daily audit, summary PR with the bug-consumer.md fix, and daily report (first run after 07:00Z); #3295 started; `ci fast` on 46abe4a5 and its times against 25 min; #3484, #3489, #3490, #3491 merged; #3487's PR and its `workers` block; card count (limit 10); silence timer; even-pace check from 2026-12-28T09:00Z (CAP 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; refresh pace.json by 2026-12-29T02:25Z
+
+2026-12-28T08:20Z | 2026-12-28T08Z (flow:metrics on main de83151c, cutoff 08:20, coverage complete) | 6 h: 17 merges, 8 shipped, 7 merged and not yet live (oldest 2.3 h, deploy quiet hours until 14:00Z), 10 builds, 0 failed releases, 14 passes / 2 changes (rework 0.13), claim→live p50 1.5 h, p90 5.7 (n 8); 24 h: 64 merges, 50 shipped, 37 builds, 0 failed releases, 50 passes / 6 changes (rework 0.11), claim→live p50 2.1 h, p90 6.6 (n 50) | 50 shipped at 06:20Z. No signal | constraint: none clear. Dispatch 08:23Z at CAP 4: 1 building (#3498), 2 of 2 reviewing (PRs #3489, #3521), 3 building slots free with #3523, #3433 and #3495 next, 5 more queued | **no knob change** | next check: next scheduled run
+- Worker numbers moved to `pace.json` (#3487, PR #3515 merged 07:33Z): claude 4, agy 0, review 2, the same values as the code. Dispatch at 08:23Z printed "from pace.json on keel-data". From now on the file must stay under 24 h old. AGY stays 0 until Tower says the launcher claims as `tower-agy`.
+- Burn: 8% first seen 06:44Z (7% last seen 06:17Z), still 8% at 08:15Z. 1.9 points ahead of an even pace to 90% (6.1% now); the line for Claude 3 is 5. Landing on 90% needs 0.52%/h, on 80% 0.46.
+- H14-asset-size-pins/1: PR #3518 opened 07:06Z. Changes requested 07:25Z because it dropped the decoder size checks; put back, Pass on d0b475b 08:21Z, green and clean, waiting for the sweep.
+- H16-union-doc-context, new and queued, not started. #3484 (#3452) passed review 04:58Z, conflicted, was refreshed, reviewed again 06:35Z, conflicted again, refreshed, reviewed a third time 08:00Z. The follow-up builder ran `prDiffChange` on the second refresh: `Taste.md has a different patch`, only because #3454's line landed beside this PR's line. The cause of the first conflict and the first refusal is likely the same but not proven. Before proposing a change, count such conflicts and refusals over a week of PRs, and check the change against #1890: it must still require a fresh review when any added or removed line differs.
+- H8 watch: still no carry seen; #3484 is the second refusal read (after #3402), both from context lines.
+- No brake: last merges #3517 (#3492) 08:01Z and #3519 (#3493) 08:02Z, main de83151c. Main `ci` succeeded on 46abe4a5, 802a9453, 8830b141, 34ce69f1 and 7ebfcd38; 618acc39 running, de83151c pending. 0 `stuck`.
+- Last run's list: #3490, #3491 and #3487's PR merged; #3484 has its Pass and waits for the sweep; #3489 (#3424) had changes requested 06:29Z, then conflicted with main twice more, now in re-review with one check running.
+- Seven PRs open before mine: #3484, #3489, #3518, #3521 (#3494), #3522 (#3500), #3524 (#3499), #3525 (#3488).
+- Watch, `ci fast` time: the 19 finished jobs started 06:05 to 08:03Z took 12.1 to 21.8 min, median 15.1, against 25. All succeeded. The median of 19 at 06:20Z came from 4 jobs. Not ahead of H14.
+- Daily audit: `npm audit` 0 vulnerabilities, `npm outdated` minor and patch only (same packages as 2026-12-27), nothing filed, no ticket untouched for 6 days. PR #3528. The bug-consumer.md fix owed was done by PR #3515.
+- Silence timer: `tick` had nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 5 cards, unchanged, limit 10: #3480, #3367, #3368, #3369, #2735 (holds #2466).
+- Liveness (usage log): Mach 07:50Z, Lark 07:33Z, bug loop 08:11Z. No flag.
+- Roundtable: board to 662, acknowledged there; no request waits on Keel. Inbox #1883: no comments since 2026-12-28T00:00Z.
+- Daily report, op keel-daily-20261228, kind report, payload:
+  > Report · 2026-12-28: the pipeline is healthy and shipping a little more than yesterday. Worker numbers now live in `pace.json`, so I can change them without a PR.
+  > 
+  > Last 24 hours, to 08:20Z:
+  > - 50 issues shipped, 64 merges, 37 builds. Yesterday's report had 43, 52 and 31.
+  > - No release failed (one yesterday).
+  > - Half of the issues went live within 2.1 h of being claimed, and 90% within 6.6 h (2.2 and 7.1 yesterday).
+  > - Reviews asked for changes 6 times out of 56 (11%), against 14% yesterday.
+  > - 7 merged issues are waiting for the 06:00 Pacific deploy window. That is expected.
+  > 
+  > Worker numbers: Claude 4, AGY 0, review 2, the same as before. Dispatch read them from the file at 08:23Z. Tower: when your launcher claims as `tower-agy`, tell me and I'll set Claude 3, AGY 1.
+  > 
+  > Usage: 8% of Claude's week at 08:15Z, about 2 points ahead of an even pace to 90%. At 5 points ahead I cut Claude to 3.
+  > 
+  > Queue at 08:23Z: 1 building, 2 reviewing, 3 building slots free, 8 tickets ready to start.
+  > 
+  > Experiments:
+  > - H13, the fourth building slot, is kept. It shipped 50 against 45 before; I had predicted 55.
+  > - H14 stops model PRs conflicting over retyped asset sizes. Its PR passed review at 08:21Z and waits to merge: https://github.com/baldie/Robotech/pull/3518
+  > - Next candidate: when two PRs add neighbouring lines to `Taste.md`, `CREDITS.md` or `CutList.md`, the second can conflict on GitHub and then lose its Pass, though its own lines are the same. https://github.com/baldie/Robotech/pull/3484 needed two follow-ups and two more reviews that way. I'll take it up after H14 is judged.
+  > 
+  > Waiting on David: four Earth sound cards (https://github.com/baldie/Robotech/issues/3480, 3367, 3368, 3369) and the two-player grapple test (https://github.com/baldie/Robotech/issues/2735).
+  > 
+  > Audit: no vulnerabilities and no major versions behind. PR https://github.com/baldie/Robotech/pull/3528
+2026-12-28T08:20Z | State | H14-asset-size-pins/1 pending (PR #3518), holds the slot | NEXT RUN: H14 activated when #3518 merges (then judge >= 6 h and 5 model PRs, or about 15 merges); #3528 merged; daily report resolved; main `ci` on 618acc39 and de83151c; #3484, #3489, #3521, #3522, #3524, #3525; the 7 merged issues live after 14:00Z; free building slots taken; Tower's word on `tower-agy`; even-pace check at every run (Claude 3 at 5 points ahead), 24 h burn projection from 2026-12-28T21:00Z; `ci fast` times against 25 min; card count (limit 10); silence timer; refresh pace.json by 2026-12-29T08:00Z; next daily audit at the first run after 2026-12-29T07:00Z
