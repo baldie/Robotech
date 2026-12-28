@@ -18,8 +18,12 @@ const wave = (about: string, s: number, spot = STREET, more: Partial<Scenario> =
 export default {
 	'earth-skyfall-stars': wave('A wave out of the sky: stars, from the street (#3431)', 6),
 	'earth-skyfall-shapes': wave('...shapes coming out of them (#3431)', 18),
-	'earth-skyfall-touchdown': wave('...touching down out on the sand (#3431)', 30),
-	'earth-skyfall-in': wave('...and on their way in (#3431)', 40),
+	'earth-skyfall-touchdown': wave('...touching down out on the sand (#3431)', 30, STREET, {
+		camera: 'pilot,0,~0,4,2'
+	}),
+	'earth-skyfall-in': wave('...and on their way in (#3431)', 40, STREET, {
+		camera: 'pilot,0,~0,0,2'
+	}),
 	'earth-skyfall-roof-stars': wave('A wave out of the sky, from a roof: stars (#3431)', 6, ROOF),
 	'earth-skyfall-roof-shapes': wave('...shapes, from the roof (#3431)', 18, ROOF),
 	'earth-skyfall-roof-touchdown': wave('...touching down, from the roof (#3431)', 30, ROOF, {

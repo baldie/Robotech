@@ -25,13 +25,6 @@ export default {
 		frame: 30,
 		device: 'phone-landscape'
 	},
-	'earth-desert-wave': {
-		about: 'A wave coming in off the sand, out of the horizon a little at a time (#3445)',
-		query: `${EARTH}&at=chase&wave=4&death=off`,
-		frame: 40,
-		frameMs: 100,
-		camera: '-600:3:-132,0,258,0'
-	},
 	'earth-desert-sunk': {
 		about: "In the storm's soft sand, a little way down in it (#3445)",
 		query: `${EARTH}&scout=off&shotpilot=497:0:549:37`,
