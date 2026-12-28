@@ -225,9 +225,13 @@ export function keepOn(invid: readonly Scout[], from: Caller, order: Order): rea
 	});
 }
 
-/** Whether `s` has nothing on: it knows of nobody, and nobody but `by` has told it anything. */
+/**
+ * Whether `by` can send `s` to look about: it knows of nobody, and nobody else has told it
+ * anything. Never an Enforcer (#3426): it does not look at a place, it fires at it.
+ */
 export const idle = (s: Scout, by: number): boolean =>
-	s.told ? s.told.by === by && s.told.phase === 'call' : s.alert.state === 'unaware';
+	s.kind !== 'enforcer' &&
+	(s.told ? s.told.by === by && s.told.phase === 'call' : s.alert.state === 'unaware');
 
 /** `invid` with `say` said to those of them that are `whom` alone. */
 export function among(

@@ -683,10 +683,8 @@ export function stepRoyal(
 		alert = createAlert();
 		known = null;
 	}
-	// What it hears is where they are now: only where it saw them last is a house they went into.
-	const lost = !!known && !!saw && apart(saw, known) < 1;
-	if (hue.drives && !razes && !sees && !breaks && (lost || !known) && was.mind.thinkMs <= 0) {
-		const house = besieged(w, known, mates, fallen);
+	if (hue.drives && !razes && !sees && !breaks && was.mind.thinkMs <= 0) {
+		const house = besieged(w, known && saw ? { saw, known } : null, known ? [] : mates, fallen);
 		if (house !== null) razes = { house, ms: 0 };
 	}
 	/** Where on its wall it fires, if there is nothing else in the way. */
@@ -1137,21 +1135,21 @@ function wallOf(w: ScoutWorld, sky: Sky, house: number, here: Spot): Vec3 {
 const onto = ({ alert, mind: { felt } }: Scout): boolean =>
 	alert.state === 'spotted' || (!!felt && !felt.rooted && felt.quietMs < ROYAL.razes.feltMs);
 
-/** The house it has reason to think somebody is in, whom it does not see (`ROYAL.razes`): where it last saw them, `lost`, or with nothing of its own to go on, where its crowd has them. */
+/** The house it has reason to think somebody is in, whom it does not see (`ROYAL.razes`): where it last saw them, if what it has heard or felt of them since is there too (`lost`), or with nothing of its own to go on, where its crowd has them. */
 function besieged(
 	w: ScoutWorld,
-	lost: Vec3 | null,
+	lost: { readonly saw: Vec3; readonly known: Vec3 } | null,
 	mates: readonly Scout[],
 	fallen: ((building: number) => boolean) | undefined
 ): number | null {
 	const { by, crowd } = ROYAL.razes;
-	const after = lost ? [] : mates.filter(onto);
+	const after = mates.filter(onto);
 	if (!lost && after.length < crowd) return null;
 	const at = w.layout.buildings.findIndex(
 		({ lot }, id) =>
 			!fallen?.(id) &&
 			(lost
-				? beside(lot, lost, by)
+				? beside(lot, lost.saw, by) && beside(lot, lost.known, by)
 				: after.filter((s) => beside(lot, s.position, by)).length >= crowd)
 	);
 	return at < 0 ? null : at;
