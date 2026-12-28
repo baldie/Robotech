@@ -225,6 +225,16 @@ export class RuinSim {
 			sinkBoxes(layout, this.boxes, id, this.shapeOf(id).shape, drop);
 			sunk.set(id, { drop, was });
 		}
+		// Keep `world.fallen` in step with `down` (#3634) so sight, shelter and tactics drop ghost buildings.
+		const { fallen } = world;
+		if (fallen) {
+			if (!down.length) {
+				if (fallen.size) fallen.clear();
+			} else {
+				for (const id of fallen) if (!down.includes(id)) fallen.delete(id);
+				for (const id of down) fallen.add(id);
+			}
+		}
 	}
 
 	/** One foot world's insides: a fallen building's closed (#454), a badly hurt one's wrecked (#531). */

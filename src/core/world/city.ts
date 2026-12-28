@@ -280,7 +280,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		slabs: 1 + rest.length,
 		bounds: cityBounds(layout),
 		tunnel: tunnel ?? null,
-		gone: new Set()
+		gone: new Set(),
+		fallen: new Set()
 	};
 }
 
