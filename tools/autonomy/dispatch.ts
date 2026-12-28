@@ -8,6 +8,10 @@
 // Read-only on GitHub: it lists issues, comments, PRs and check runs as the
 // Robotech Runner app and writes nothing. Exit 0 always.
 //
+// It keeps ticket comments between runs in `.dispatch-cache.json` and reads a
+// ticket again only when it changed (ticket-cache.ts, #3488); the plan is the
+// same with it or without. `--no-cache` neither reads nor writes it.
+//
 // Ticket state comes from each ticket's one status comment and its body
 // (status.ts, #1414), outside code; old claim, release, hold and follow-up
 // tags are still read until a status supersedes them.
@@ -81,6 +85,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
 import { countCalls, plainFetch, type Send } from './github-calls.ts';
 import { patientFetch } from './rate-limit.ts';
+import {
+	loadCache,
+	saveCache,
+	TicketReads,
+	type RawComment,
+	type TicketCache
+} from './ticket-cache.ts';
 import {
 	checksGreen,
 	githubDeps,
@@ -1334,13 +1345,22 @@ export function render(p: Plan): string {
 
 // --- GitHub, read-only --------------------------------------------------------
 
+/** What the last run kept (null: nothing), and where this run's goes. */
+export interface Remembered {
+	cache: TicketCache | null;
+	keep(cache: TicketCache): void;
+}
+
 export async function readGithub(
 	repo: string,
 	token: string,
 	now: Date,
-	raw: Send = plainFetch
+	raw: Send = plainFetch,
+	remembered?: Remembered
 ): Promise<Plan> {
 	const send = patientFetch(raw);
+	/** GitHub's clock at its latest answer, so a wrong local one cannot matter. */
+	let clock = 0;
 	async function get<T>(path: string): Promise<T> {
 		const res = await send(`https://api.github.com/repos/${repo}${path}`, {
 			headers: {
@@ -1351,6 +1371,7 @@ export async function readGithub(
 			}
 		});
 		if (!res.ok) throw new Error(`GET ${path}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+		clock = Date.parse(res.headers.get('date') ?? '') || clock;
 		return (await res.json()) as T;
 	}
 	async function pages<T>(path: string): Promise<T[]> {
@@ -1372,15 +1393,20 @@ export async function readGithub(
 		labels: { name: string }[];
 		pull_request?: unknown;
 		created_at?: string;
+		updated_at?: string;
 		closed_at?: string | null;
+		/** How many comments it has. */
+		comments?: number;
 	};
-	type RawComment = { user: { login: string } | null; body?: string; created_at?: string };
 	const toComment = (c: RawComment): IssueComment => ({
 		author: c.user?.login ?? '',
 		body: c.body ?? '',
 		...(c.created_at ? { at: c.created_at } : {})
 	});
 	const rows = await pages<RawIssue>('/issues?state=open');
+	const reads = new TicketReads(repo, pages, () => clock, remembered?.cache ?? null);
+	await reads.start(rows);
+	const byNumber = new Map(rows.map((r) => [r.number, r]));
 	const open = new Set(rows.map((r) => r.number));
 	const titles = new Map(rows.map((r) => [r.number, r.title]));
 	const opened = new Map(rows.map((r) => [r.number, r.created_at]));
@@ -1388,7 +1414,7 @@ export async function readGithub(
 	for (const r of rows.filter((r) => !r.pull_request)) {
 		const author = r.user?.login ?? '';
 		const comments = TRUSTED_AUTHORS.includes(author)
-			? (await pages<RawComment>(`/issues/${r.number}/comments`)).map(toComment)
+			? (await reads.comments(r)).map(toComment)
 			: [];
 		issues.push({
 			number: r.number,
@@ -1421,7 +1447,9 @@ export async function readGithub(
 		if (pr.headRepo !== repo || !isAgentBranch(pr.headRef ?? '')) continue;
 		const title = titles.get(pr.number);
 		const createdAt = opened.get(pr.number);
-		const comments = (await pages<RawComment>(`/issues/${pr.number}/comments`)).map(toComment);
+		const comments = (await reads.comments(byNumber.get(pr.number) ?? { number: pr.number })).map(
+			toComment
+		);
 		const base = {
 			number: pr.number,
 			headRef: pr.headRef ?? '',
@@ -1482,7 +1510,7 @@ export async function readGithub(
 			author,
 			labels,
 			body: r.body ?? '',
-			comments: (await pages<RawComment>(`/issues/${r.number}/comments`)).map(toComment),
+			comments: (await reads.comments(r)).map(toComment),
 			...(r.created_at ? { createdAt: r.created_at } : {}),
 			...(r.closed_at ? { closedAt: r.closed_at } : {})
 		});
@@ -1515,6 +1543,10 @@ export async function readGithub(
 		created_at: string;
 		performed_via_github_app?: { slug: string } | null;
 	}>('/issues/43/comments');
+	const planned = plannedNotQueued(readPlans(await closedIdeas()));
+	const toggles = await toggleIssues();
+	const kept = reads.kept();
+	if (kept) remembered?.keep(kept);
 	return plan({
 		stop: factoryStop(
 			commands.map((c) => ({
@@ -1533,8 +1565,8 @@ export async function readGithub(
 		closedCards,
 		mentions,
 		closedAt,
-		planned: plannedNotQueued(readPlans(await closedIdeas())),
-		toggles: await toggleIssues()
+		planned,
+		toggles
 	});
 
 	/** Keel's worker numbers (#3487); a failed read never stops dispatch. */
@@ -1557,9 +1589,14 @@ export async function readGithub(
 	async function toggleIssues(): Promise<ToggleToSettle[]> {
 		const read = new Map<number, ToggleIssue>();
 		const unread = new Map<number, string>();
+		const listed = new Map(closedRows.map((r) => [r.number, r]));
 		for (const n of new Set(EXPERIMENTS.map((e) => e.issue))) {
 			try {
-				const r = await get<RawIssue & { state: 'open' | 'closed' }>(`/issues/${n}`);
+				// The lists above answer most; only an older closed one takes a call.
+				const row = byNumber.get(n) ?? listed.get(n);
+				const r = row
+					? { ...row, state: open.has(n) ? ('open' as const) : ('closed' as const) }
+					: await get<RawIssue & { state: 'open' | 'closed' }>(`/issues/${n}`);
 				read.set(n, {
 					number: n,
 					state: r.state,
@@ -1582,16 +1619,8 @@ export async function readGithub(
 		for (const r of await pages<RawIssue>('/issues?state=closed&labels=idea')) {
 			const labels = r.labels.map((l) => l.name);
 			if (r.pull_request || !labels.some((l) => l === 'decided:a' || l === 'decided:c')) continue;
-			const events = await pages<{ event: string; commit_id?: string | null }>(
-				`/issues/${r.number}/events`
-			);
-			const comments = (
-				await pages<{
-					user: { login: string; id: number } | null;
-					body?: string;
-					performed_via_github_app?: { slug?: string } | null;
-				}>(`/issues/${r.number}/comments`)
-			).map((c) => ({
+			const events = await reads.events(r);
+			const comments = (await reads.comments(r)).map((c) => ({
 				author: c.user?.login ?? '',
 				userId: c.user?.id ?? 0,
 				body: c.body ?? '',
@@ -1622,10 +1651,29 @@ function readPlans(ideas: ClosedIdea[]) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const json = process.argv.includes('--json');
+	const file = fileURLToPath(new URL('../../.dispatch-cache.json', import.meta.url));
+	const remembered: Remembered = {
+		cache: loadCache(file, APP.repo),
+		keep(cache) {
+			try {
+				saveCache(file, cache);
+			} catch (e) {
+				// The next run reads everything again.
+				console.error(`dispatch cache not saved: ${(e as Error).message}`);
+			}
+		}
+	};
+	const noCache = process.argv.includes('--no-cache');
 	const calls = countCalls();
 	try {
 		const { token } = await mintInstallationToken();
-		const p = await readGithub(APP.repo, token, new Date(), calls.send);
+		const p = await readGithub(
+			APP.repo,
+			token,
+			new Date(),
+			calls.send,
+			noCache ? undefined : remembered
+		);
 		console.log(json ? JSON.stringify(p, null, 2) : render(p));
 	} catch (e) {
 		const error = (e as Error).message;

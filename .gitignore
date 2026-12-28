@@ -49,6 +49,9 @@ test-results/
 # npm run latest (#1378): its builds, state and log, inside Robotech-latest
 .latest/
 
+# npm run dispatch (#3488): the ticket comments it keeps between runs
+.dispatch-cache.json*
+
 # Vercel
 .vercel/
 
