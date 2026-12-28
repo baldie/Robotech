@@ -107,6 +107,8 @@ const atHand = (s: Scout) =>
 /** Whether `s` would hear `by` call, and heed it. */
 export const heeds = (s: Scout, by: Caller): boolean =>
 	scoutUp(s) &&
+	// On its way down out of the sky (#3431) it hears nobody.
+	!s.flight?.sky &&
 	s.id !== by.id &&
 	rankOf(s) < by.rank &&
 	!(s.told && s.told.phase !== 'lost' && s.told.rank > by.rank) &&

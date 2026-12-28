@@ -66,8 +66,10 @@ export function decodedHash(file: string): string {
  * stripped, `+faststart` for MP4, not one audio packet changed. Kept only if
  * smaller and only if it decodes to exactly the same samples: an Ogg remux
  * can drop the end trim its last page's granule carries, so the decode runs
- * a few samples long, and that file is left as it was. Returns the bytes
- * saved (0 when left).
+ * a few samples long, and that file is left as it was. So is one whose length
+ * the remux gets wrong (#3454): an Ogg of a single audio page can come out
+ * saying it is a day long, every sample the same. Returns the bytes saved (0
+ * when left).
  */
 export function squeeze(file: string): number {
 	const ext = file.slice(file.lastIndexOf('.'));
@@ -91,6 +93,7 @@ export function squeeze(file: string): number {
 		const after = statSync(tmp).size;
 		if (after >= before) return 0;
 		if (decodedHash(tmp) !== decodedHash(file)) return 0;
+		if (Math.abs(probe(tmp).seconds - probe(file).seconds) > 0.001) return 0;
 		renameSync(tmp, file);
 		return before - after;
 	} finally {

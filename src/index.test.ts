@@ -25,7 +25,7 @@ const html = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 describe('index.html text', () => {
 	it('is valid UTF-8 with no replacement characters (#104: "SDF-1�")', () => {
 		expect(html).not.toContain('�');
-		expect(html).toContain('Loading Veritech and SDF-1…');
+		expect(html).toContain('Loading jet fighter and Star Defense Fortress 1 (SDF-1)…');
 	});
 
 	it('declares its charset first thing in <head>', () => {
@@ -324,7 +324,7 @@ describe('a load that fails before the game can say so (#115)', () => {
 	});
 
 	it('takes the next level’s card off what it says (#2907)', () => {
-		const loading = { textContent: 'Loading Veritech and SDF-1…' };
+		const loading = { textContent: 'Loading jet fighter and Star Defense Fortress 1 (SDF-1)…' };
 		const card = { textContent: '', hidden: false };
 		armFallback({ loading, card })(OWN_SCRIPT);
 		expect(loading.textContent).toBe(LOAD_FAILED);
@@ -346,7 +346,7 @@ describe('a load that fails before the game can say so (#115)', () => {
 	});
 
 	it('uses the loading line when ?intro=0 removed the title', () => {
-		const loading = { textContent: 'Loading Veritech and SDF-1…' };
+		const loading = { textContent: 'Loading jet fighter and Star Defense Fortress 1 (SDF-1)…' };
 		armFallback({ loading })(OWN_SCRIPT);
 		expect(loading.textContent).toBe(LOAD_FAILED);
 	});

@@ -300,3 +300,21 @@ describe('a hit on the building the pilot hides in (#719)', () => {
 		expect(outside.plays[0]).not.toHaveProperty('inside');
 	});
 });
+
+describe('a wooden house hit (#3454)', () => {
+	it('takes the three splinters by turns, a round and a blast between them, never one twice running', () => {
+		let state = CITY_IDLE;
+		const clips: string[] = [];
+		let n = 0;
+		const dice = () => ((n = (n * 37 + 11) % 101), n / 101);
+		for (let i = 0; i < 60; i++) {
+			const event = i % 3 ? 'timber' : 'timberBurst';
+			const step = stepCity(state, i * 200, [{ event, distance: 5 }], dice);
+			state = step.state;
+			clips.push(...step.plays.map((p) => p.clip));
+		}
+		expect(clips).toHaveLength(60);
+		expect(new Set(clips).size).toBe(3);
+		for (let i = 1; i < clips.length; i++) expect(clips[i]).not.toBe(clips[i - 1]);
+	});
+});

@@ -1,0 +1,194 @@
+// Every wave from the second comes down out of the sky (#3431).
+import { describe, expect, it } from 'vitest';
+import { createAlert } from '../guide/alert';
+import { placePilot } from '../onfoot/placePilot';
+import { stepRun, type Run } from '../run';
+import { hands } from '../players/stepWorld.checks';
+import { ARRIVALS, inSky, shapesOf } from './arrivals';
+import { call } from './invidOrders';
+import { outwards } from './land';
+import { scoutAt, scoutUp, type Scout } from './scout';
+import { apart } from './scout.checks';
+import { heightAt, landsAt, openSand, SKYFALL } from './skyfall';
+import { kill, play, skyRules, skyRun, untilDown } from './skyfall.checks';
+import { stormDepth } from './storm';
+import { tremorShake } from './tremors';
+import { invidCount } from './waveCounts';
+
+const third = skyRules(5, '&wave=3');
+const crowd = skyRules(5, '&wave=8&bigger=waves');
+const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
+const spots = (run: Run) => (run.cars ?? []).map(({ x, z }) => ({ x, z }));
+
+describe('a wave out of the sky (#3431)', () => {
+	it('starts as so many lights high up, on two sides, and none out in the storm', () => {
+		const run = skyRun(third);
+		expect(up(run)).toHaveLength(invidCount(2));
+		for (const s of up(run)) {
+			expect(inSky(s)).toBe(true);
+			expect(s.position.y).toBeGreaterThan(200);
+			expect(stormDepth(s.position.x, s.position.z)).toBe(0);
+		}
+		const ways = up(run).map((s) => Math.atan2(s.position.x, s.position.z));
+		const off = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+		const near = ways.filter((w) => off(w, ways[0]!) < 0.4);
+		expect(near).toHaveLength(invidCount(2) / 2);
+		for (const w of ways) if (!near.includes(w)) expect(off(w, ways[0]!)).toBeGreaterThan(1);
+	});
+
+	it('comes down on open sand, clear of the player and each other, sinking all the way and never jumping', () => {
+		const run = skyRun(crowd, { x: -170, z: 0 });
+		const { downs, left } = untilDown(run, crowd, (now) => {
+			for (const s of up(now)) {
+				if (!inSky(s)) continue;
+				const { position: a } = s.before;
+				const { position: b } = s;
+				expect(b.y).toBeLessThanOrEqual(a.y);
+				expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(0.7);
+			}
+		});
+		expect(left).toBe(0);
+		expect(downs).toHaveLength(invidCount(7));
+		downs.forEach((d, i) => {
+			expect(d.at).toBeGreaterThan(20);
+			expect(openSand(crowd, spots(d.run), d), JSON.stringify([d.x, d.z])).toBe(true);
+			expect(outwards(d.x, d.z)).toBeGreaterThan(335);
+			expect(stormDepth(d.x, d.z)).toBe(0);
+			expect(apart(d, d.run.foot!.position)).toBeGreaterThan(SKYFALL.clear);
+			for (const e of downs.slice(i + 1)) expect(apart(d, e)).toBeGreaterThan(SKYFALL.apart - 1);
+		});
+	});
+
+	it('knows nothing of the player as it lands, whatever they do in plain view of it', () => {
+		// Out on the sand, right between the two bunches, an Invid dying of their shots included.
+		const at = { x: 150, z: 200 };
+		const { downs } = untilDown(skyRun(crowd, at), crowd);
+		expect(downs).toHaveLength(invidCount(7));
+		for (const d of downs) {
+			const s = d.run.scouts!.find((o) => o.id === d.id)!;
+			expect(s.alert).toEqual(createAlert());
+			expect([s.told, s.mind.felt, s.mind.search]).toEqual([undefined, undefined, undefined]);
+		}
+		// The same way down wherever they are, so long as nobody is under it.
+		const paths = [at, { x: 0, z: 0 }].map((spot) => {
+			const run = placePilot(skyRun(crowd), crowd, { ...spot, y: 0 }, 0);
+			return play(run, 20, crowd).scouts!.map((s) => s.position);
+		});
+		expect(paths[0]).toEqual(paths[1]);
+	});
+
+	it('comes down somewhere else when you are where it was going to', () => {
+		const run = skyRun(third);
+		const to = landsAt(up(run)[0]!);
+		expect(to).not.toBeNull();
+		const { downs } = untilDown(placePilot(run, third, { ...to!, y: 0 }, 0), third);
+		expect(downs).toHaveLength(invidCount(2));
+		for (const d of downs) {
+			expect(apart(d, d.run.foot!.position)).toBeGreaterThan(SKYFALL.clear - 1);
+			expect(openSand(third, spots(d.run), d)).toBe(true);
+		}
+	});
+
+	it('can be shot out of the sky: one that is hit falls, and counts', () => {
+		for (const [rules, kind] of [
+			[third, undefined],
+			[crowd, 'soldier']
+		] as const) {
+			const high = play(skyRun(rules), 24, rules);
+			const s = up(high).find((o) => o.kind === kind)!;
+			expect(inSky(s)).toBe(true);
+			// Not enough to kill it on its feet.
+			const hit = play(kill(high, rules, s.id, 0.25), 0.05, rules);
+			const now = (run: Run): Scout => run.scouts!.find((o) => o.id === s.id)!;
+			expect(scoutUp(now(hit))).toBe(false);
+			expect(hit.waves!.kills).toBe(1);
+			const later = play(hit, 1, rules);
+			const steady = s.position.y - now(play(high, 1, rules)).position.y;
+			expect(s.position.y - now(later).position.y).toBeGreaterThan(steady);
+			const still = now(play(later, 8, rules));
+			expect(still.position.y).toBeLessThan(2);
+			expect(still.flight ?? still.drop).toBeUndefined();
+		}
+	});
+
+	it('takes no orders on the way down', () => {
+		const s = up(skyRun(third))[0]!;
+		const by = { id: 99, rank: 2, position: { ...s.position, y: 0 } };
+		expect(call([s], by)[0]).toBe(s);
+		const stood = scoutAt(third.scouts!.world, s.position, 0, 7);
+		expect(call([stood], by)[0]!.told).toBeDefined();
+	});
+
+	it('brings a Soldier down among the Scouts, that lands on its feet and walks in', () => {
+		const run = skyRun(crowd, { x: 0, z: 560 });
+		const chief = up(run).find((s) => s.kind === 'soldier')!;
+		expect(inSky(chief)).toBe(true);
+		expect(up(run).some((s) => !s.kind && apart(s.position, chief.position) < 25)).toBe(true);
+		const { run: down } = untilDown({ ...run, scouts: [chief] }, crowd);
+		const landed = play(down, 1, crowd).scouts![0]!;
+		expect(landed.flight).toBeUndefined();
+		const later = play(down, 30, crowd).scouts![0]!;
+		expect(later.speed).toBeCloseTo(1.5, 1);
+		const out = (s: Scout) => outwards(s.position.x, s.position.z);
+		expect(out(landed) - out(later)).toBeGreaterThan(35);
+	});
+
+	it('is lights first, then shapes: no body till well on the way down, and all of them before they land', () => {
+		const run = skyRun(third);
+		expect(shapesOf(play(run, 8, third).scouts!)).toEqual([]);
+		expect(shapesOf(play(run, 25, third).scouts!)).toHaveLength(invidCount(2));
+	});
+
+	it('says where each came down, for its dust and its thud', () => {
+		let touched = 0;
+		play(skyRun(third), 45, third, (step) => void (touched += step.scouts?.touched?.length ?? 0));
+		expect(touched).toBe(invidCount(2));
+	});
+
+	it('leaves "Meet one now"’s guests out of the count: the second wave still brings its four (#3424)', () => {
+		const rules = skyRules(5, '&bigger=soldier');
+		const run = skyRun(rules, { x: 0, z: 560 });
+		const first = up(run).find((s) => !s.guest)!;
+		const guests = up(run).filter((s) => s.guest);
+		expect(guests.length).toBeGreaterThan(2);
+		const lull = play(kill(run, rules, first.id), 0.1, rules);
+		const quiet: Run = { ...lull, waves: { ...lull.waves!, phase: 'quiet', phaseMs: 0 } };
+		const next = stepRun(
+			stepRun(quiet, hands({ ready: () => true }), rules).run,
+			hands(),
+			rules
+		).run;
+		expect(next.waves).toMatchObject({ index: 1, phase: 'fighting' });
+		expect(up(next).filter((s) => !s.guest)).toHaveLength(invidCount(1));
+		expect(up(next).filter((s) => s.guest)).toHaveLength(guests.length);
+	});
+});
+
+describe('how each of them arrives (#3431)', () => {
+	it('is by its kind: the Enforcer last and brightest, a Shock Trooper gone into the sand, the Battloid still flying', () => {
+		const { scout, soldier, shockTrooper, enforcer, royalCommand } = ARRIVALS;
+		expect([scout, soldier, shockTrooper, enforcer, royalCommand].map((a) => a.then)).toEqual([
+			'walks',
+			'walks',
+			'digs',
+			'walks',
+			'flies'
+		]);
+		for (const other of [scout, soldier, shockTrooper, royalCommand]) {
+			expect(enforcer.ms).toBeGreaterThan(other.ms + 4000);
+			expect(enforcer.light).toBeGreaterThan(other.light);
+		}
+		const aware = Object.entries(ARRIVALS).filter(([, a]) => a.aware);
+		expect(aware.map(([kind]) => kind)).toEqual(['royalCommand']);
+	});
+
+	it('shakes the ground for the Enforcer alone: by the rule of #3421, on sand too', () => {
+		const at = { x: 0, y: 0, z: SKYFALL.out };
+		const speed = (heightAt(100) - heightAt(0)) / 0.1;
+		expect(speed).toBeGreaterThan(3);
+		const felt = (who: 'scout' | 'soldier' | 'enforcer') =>
+			tremorShake({ ...at, z: at.z - 150 }, { kind: 'land', who, at, speed });
+		expect([felt('scout'), felt('soldier')]).toEqual([0, 0]);
+		expect(felt('enforcer')).toBeGreaterThan(0);
+	});
+});

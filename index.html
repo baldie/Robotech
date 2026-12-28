@@ -22,7 +22,7 @@
 		<meta property="og:image:height" content="630" />
 		<meta
 			property="og:image:alt"
-			content="A Veritech fighter banks over the towers of Macross City, inside the SDF-1."
+			content="A jet fighter banks over the towers of Macross City, inside Star Defense Fortress 1 (SDF-1)."
 		/>
 		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="canonical" href="https://robocross.vercel.app/" />
@@ -154,12 +154,15 @@
 	     intro.css hides everything but the covers until main.ts says a picture shows. -->
 	<body data-intro="title" data-covered="boot">
 		<section id="intro" aria-labelledby="intro-title">
-			<p class="intro-eyebrow">SDF-1 · Prometheus flight deck</p>
+			<p class="intro-eyebrow">
+				<span>Star Defense Fortress 1 (SDF-1)</span><span class="intro-dot"> · </span
+				><span>Prometheus flight deck</span>
+			</p>
 			<h1 id="intro-title">
 				Robocross<span class="visually-hidden">:</span>
 				<span class="intro-title-sub">City Adrift</span>
 			</h1>
-			<p class="intro-sub">Veritech launch</p>
+			<p class="intro-sub">Jet fighter launch</p>
 			<div
 				class="intro-progress"
 				role="progressbar"
@@ -249,7 +252,7 @@
 				aria-label="Flight controls"
 				aria-describedby="controls"
 			></canvas>
-			<p role="status" id="loading">Loading Veritech and SDF-1…</p>
+			<p role="status" id="loading">Loading jet fighter and Star Defense Fortress 1 (SDF-1)…</p>
 			<div id="sight" aria-hidden="true"></div>
 			<div id="reticle" aria-hidden="true"></div>
 			<nav aria-label="Flight options">
@@ -542,7 +545,7 @@
 				<!-- Minmei's disc (#450, #548, #555): while the pilot carries it, a flat drawing
 			     of the pickup (the #539 kit, in its colours) and its name, just above the
 			     instruments' panel on its left edge. Shown by src/ui/hud/discMark.ts. -->
-				<div id="disc" role="img" aria-label="Carrying Minmei's disc" hidden>
+				<div id="disc" role="img" aria-label="Carrying the idol's disc" hidden>
 					<svg class="art" viewBox="0 0 52 40" aria-hidden="true">
 						<rect class="face" x="2" y="2" width="48" height="36" rx="4" />
 						<path class="panel" d="M2 11h34a4 4 0 0 1 4 4v15H2z" />
@@ -551,11 +554,11 @@
 						<rect class="spine" x="2" y="30" width="38" height="8" />
 						<rect class="spine-end" x="40" y="30" width="10" height="8" />
 						<rect class="label" x="6" y="31.4" width="27" height="5.2" rx="0.6" />
-						<text class="pen" x="19.5" y="35.5" text-anchor="middle">MINMEI</text>
+						<text class="pen" x="19.5" y="35.5" text-anchor="middle">IDOL</text>
 						<path class="crease" d="M2 30h48" />
 						<rect class="edge" x="2" y="2" width="48" height="36" rx="4" />
 					</svg>
-					<span class="name">Minmei's disc</span>
+					<span class="name">Idol's disc</span>
 				</div>
 				<!-- The repair kit (#446, #620, standard since #605 A): while the
 			     pilot carries one, a flat drawing of it (render/city/depotView's red steel

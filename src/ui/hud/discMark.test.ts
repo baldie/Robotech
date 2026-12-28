@@ -141,7 +141,7 @@ describe('outside the panel, the pilot’s own (#555, #552)', () => {
 		expect(telemetryRules).not.toContain('#disc');
 	});
 	it('says disc, never cassette or tape, to the player', () => {
-		expect(DISC_NAME).toBe("Minmei's disc");
+		expect(DISC_NAME).toBe("Idol's disc");
 		const mark = html.slice(
 			html.indexOf('id="disc"'),
 			html.indexOf('</div>', html.indexOf('id="disc"'))

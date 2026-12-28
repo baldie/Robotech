@@ -209,7 +209,7 @@ describe('the Join click shows the loading at once (#2876)', () => {
 	});
 });
 
-const CITY = { name: 'City Section 2', line: 'Inside the SDF-1' };
+const CITY = { name: 'City Section 2', line: 'Inside Star Defense Fortress 1 (SDF-1)' };
 const DECK = { name: 'Prometheus Deck', line: 'Low Earth orbit' };
 
 describe('the join cover (#2876)', () => {

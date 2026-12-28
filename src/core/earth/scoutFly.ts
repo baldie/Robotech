@@ -110,6 +110,8 @@ export interface Flight {
 	readonly legs: number;
 	/** It has let go, and drops the last of the way (#3421). */
 	readonly drops?: true;
+	/** It is one of a wave coming down out of the sky (#3431, ./skyfall): ms until it lands. */
+	readonly sky?: { readonly leftMs: number };
 }
 
 /** A roof to get about on: how high it stands on it, and the roof itself, which a slant puts lower. */

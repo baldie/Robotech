@@ -33,7 +33,11 @@ export const CITY_CLIPS = {
 	 * A building coming down (#581): David's own, -6.3 LUFS and +0.5 dBTP as
 	 * supplied, loud from the start, peaking 1 to 1.75 s in, gone by 2.75 s.
 	 */
-	building_collapse: { lufs: -10.5, seconds: 3.48 }
+	building_collapse: { lufs: -10.5, seconds: 3.48 },
+	/** A wooden house hit (#3454): David's own, three takes. */
+	wood_splinter_1: { lufs: -17.7, seconds: 1.28 },
+	wood_splinter_2: { lufs: -22.5, seconds: 1.28 },
+	wood_splinter_3: { lufs: -22.8, seconds: 0.81 }
 } as const;
 export type CityClip = keyof typeof CITY_CLIPS;
 export const CITY_CLIP_NAMES = Object.keys(CITY_CLIPS) as CityClip[];
@@ -69,7 +73,11 @@ export type CityEvent =
 	| 'transformerPop'
 	/** A street lamp dying after its transformer popped (#1055). */
 	| 'lampFizz'
-	| 'goodsFall';
+	| 'goodsFall'
+	/** A round, or a scrape, on one of the Earth town's wooden homes (#3454, ./timber). */
+	| 'timber'
+	/** A blast, a slam or an Invid's claws on one, or its windows all going. */
+	| 'timberBurst';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -87,6 +95,8 @@ export interface CityUse {
 	 */
 	readonly halfAt?: number;
 	readonly farthest?: number;
+	/** The event whose takes these are too: they go by turns together, so none plays twice running. */
+	readonly turnsWith?: CityEvent;
 }
 
 /**
@@ -143,6 +153,17 @@ export const CITY_USES = {
 		vary: 0.25,
 		halfAt: 6,
 		farthest: 30
+	},
+	/**
+	 * A wooden house hit (#3454), splintering: a round as loud as one on the
+	 * street, a blast or a claw over it, a little under the concrete's slam.
+	 * Taste call (audio): the sounds are David's, the levels a guess.
+	 */
+	timber: { clips: ['wood_splinter_1', 'wood_splinter_2', 'wood_splinter_3'], lufs: -26 },
+	timberBurst: {
+		clips: ['wood_splinter_1', 'wood_splinter_2', 'wood_splinter_3'],
+		lufs: -23,
+		turnsWith: 'timber'
 	}
 } as const satisfies Record<CityEvent, CityUse>;
 
@@ -164,7 +185,8 @@ export type CityClass =
 	| 'collapse'
 	| 'transformer'
 	| 'fizz'
-	| 'goods';
+	| 'goods'
+	| 'timber';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -180,7 +202,9 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	collapse: 'collapse',
 	transformerPop: 'transformer',
 	lampFizz: 'fizz',
-	goodsFall: 'goods'
+	goodsFall: 'goods',
+	timber: 'timber',
+	timberBurst: 'timber'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -204,7 +228,9 @@ export const CITY_LIMITS: Readonly<
 	// The lamps die 120 ms apart: every other one fizzes, never a buzz.
 	fizz: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
 	// A handful of goods landing at once (#1061): a patter, never a wash.
-	goods: { gapMs: 60, voices: { desktop: 3, lowPower: 1 } }
+	goods: { gapMs: 60, voices: { desktop: 3, lowPower: 1 } },
+	// As a wall's: the armour's gun, or a beam, on one house.
+	timber: { gapMs: 140, voices: { desktop: 3, lowPower: 2 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
@@ -287,11 +313,12 @@ export function stepCity(
 		// Two takes or more of one sound: at random, never the same one twice in a row
 		// (two takes, the cars, therefore alternate).
 		const n = use.clips.length;
-		const last = lastClip[h.event] ?? -1;
+		const turns = use.turnsWith ?? h.event;
+		const last = lastClip[turns] ?? -1;
 		let turn = Math.min(n - 1, Math.floor(random() * n));
 		if (n > 1 && turn === last) turn = (turn + 1 + Math.floor(random() * (n - 1))) % n;
 		const clip: CityClip = use.clips[turn]!;
-		lastClip = { ...lastClip, [h.event]: turn };
+		lastClip = { ...lastClip, [turns]: turn };
 		lastAt = { ...lastAt, [cls]: now };
 		const force = Math.min(1, Math.max(0, h.force ?? 1));
 		const halfAt = use.halfAt ?? CITY_DISTANCE.halfAt;

@@ -63,17 +63,6 @@ describe('who comes (#3424)', () => {
 		expect(first(4, '').scouts!.some(isSoldier)).toBe(false);
 	});
 
-	it('is out of the player’s sight as it comes, and near enough to walk in', () => {
-		const r = rulesFor('&at=chase&wave=4&bigger=waves');
-		const run = begin(r);
-		const chief = run.scouts!.find(isSoldier);
-		expect(chief).toBeDefined();
-		const { steps } = play({ ...run, scouts: [chief!] }, 100, r);
-		expect(
-			Math.hypot(steps.at(-1)!.run.scouts![0]!.position.x, steps.at(-1)!.run.scouts![0]!.position.z)
-		).toBeLessThan(170);
-	});
-
 	it('Meet one now puts one in the first wave with Scouts to lead, and none of them counts for the score', () => {
 		const run = begin(rulesFor('&at=chase&bigger=soldier'));
 		expect(run.waves!.index).toBe(0);

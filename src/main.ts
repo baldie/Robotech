@@ -128,9 +128,11 @@ import type { ScoutView } from './render/city/scoutView';
 import type { SoldierView } from './render/city/soldierView';
 import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder } from './core/earth/scout';
+import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
+import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
@@ -544,6 +546,7 @@ import {
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
+import { isTimber, timberHit, timberStrikes } from './core/audio/timber';
 import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
 import {
@@ -2052,8 +2055,12 @@ const touchdownPuffs = createPuffs(TOUCHDOWN_DUST);
 const touchdownView = createSmokeView(game.scene, touchdownPuffs);
 /** Its ring: this many puffs, this far out from its centre on plan, metres. */
 const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
-function touchdownDust(feet: Vec3) {
-	const { puffs, radius } = TOUCHDOWN_RING;
+/** ...an Invid's (#3431), a twelfth the weight, and a crowd of them one on another's heels. */
+const INVID_LANDS_DUST = { puffs: 2, radius: 1.5 } as const;
+function touchdownDust(
+	feet: Vec3,
+	{ puffs, radius }: { readonly puffs: number; readonly radius: number } = TOUCHDOWN_RING
+) {
 	for (let i = 0; i < puffs; i++) {
 		const a = (i / puffs) * Math.PI * 2;
 		touchdownPuffs.last = null;
@@ -2127,6 +2134,9 @@ function chaseStages(): StartStage[] {
 		// `?shotsoldier=<m>` (#3424, capture only; `sim`): on foot, a Soldier that far off with a few Scouts.
 		const soldier = pickShotSoldier(search);
 		if (soldier) lost.push(soldier);
+		// `?shotsky=<s>` (#3431, capture only; `sim`): the wave it opens on, that far down out of the sky.
+		const sky = pickShotSky(search);
+		if (sky) lost.push(sky);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -2894,10 +2904,14 @@ function cityHit(): CityHit | null {
 		// And where a round lands off the buildings (#561), the player's or the foe's:
 		// the street, a lawn, a tree, from its side of the ear.
 		if (!cityAudio || cause === 'burner') return;
+		// One of Earth's wooden homes splinters instead (#3454).
+		const timber = onTree ? null : timberHit(kit.layout, cause, at);
 		const surface = surfaceAt(parts, at);
-		const event = impactSound
-			? impactEvent(cause, surface, groundSurface(kit.layout, at), onTree)
-			: surface && buildingEvent(cause, surface);
+		const event = timber
+			? timber.event
+			: impactSound
+				? impactEvent(cause, surface, groundSurface(kit.layout, at), onTree)
+				: surface && buildingEvent(cause, surface);
 		if (!event) return;
 		const ear = earAt ?? run.craft.position;
 		cityAudio.hear(
@@ -2905,7 +2919,7 @@ function cityHit(): CityHit | null {
 				{
 					event,
 					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
-					force: strength ?? 1,
+					force: (strength ?? 1) * (timber?.force ?? 1),
 					...(impactSound ? { pan: alarmVoice(at, heardFrom()).pan } : {}),
 					// On the building the pilot hides in (#719): a thump through it, not muffled.
 					...(muffleHome && landsOn(muffleHome.world.buildings[muffleHome.building]!, at)
@@ -2979,6 +2993,8 @@ const SCOUT_STEP_LOUD = 0.3;
 const SOLDIER_STEP_LOUD = 0.2;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
+/** An Invid out of the sky coming down on the sand (#3431), a few hundred metres off: as loud as a pod's foot there. A guess (taste:audio). */
+const INVID_LANDS_LOUD = 1.5;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 /** The other players' guns and feet since the last frame, and their engines (#3034, core/audio/mates). */
@@ -3353,7 +3369,9 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	if (e.kind === 'wounded') {
-		cityAudio?.hear([{ event: 'heavy', distance: d, force: 0.7 }]);
+		const layout = cityHere()?.layout;
+		const event = layout && isTimber(layout, e.building) ? 'timberBurst' : 'heavy';
+		cityAudio?.hear([{ event, distance: d, force: 0.7 }]);
 		return;
 	}
 	if (e.kind === 'rumble') {
@@ -4971,6 +4989,10 @@ engine.runRenderLoop(() => {
 			gunShots === treeShots ? new Set() : new Set(gunShots.filter((s, i) => s !== treeShots[i]));
 		const streetHit = cityHit();
 		if (streetHit) showHits(streetHit, step, gunShots);
+		// The armour's rounds and the Invid's claws on a wooden home (#3454).
+		const timbers = streetHit && cityHere()?.layout;
+		if (timbers)
+			for (const s of timberStrikes(step, timbers)) streetHit(s.cause, s.at, 1, s.delayMs);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
 		marks.holeShots(step, gunShots);
 		// What the machine ran over slowed it (#413, core/city/street): the jolt.
@@ -5065,6 +5087,11 @@ engine.runRenderLoop(() => {
 			for (const beam of step.scouts.beams ?? []) {
 				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
 				soldierView?.fire(beam);
+			}
+			// One of a wave down on the sand out there (#3431): a far thud, and what it throws up. A stand-in sound.
+			for (const at of step.scouts.touched ?? []) {
+				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
+				touchdownDust(at, INVID_LANDS_DUST);
 			}
 			if (step.scouts.spotted) soundAlert();
 			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
@@ -6504,6 +6531,8 @@ engine.runRenderLoop(() => {
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
 				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				// Its wooden homes' splinters (#3454): a hit gives no warning, so they come with the rest.
+				if (onEarth) cityAudio.prime('timber');
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}
@@ -6750,12 +6779,14 @@ engine.runRenderLoop(() => {
 			camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
+		// High in the sky (#3431) one is a light and no more: its body comes out of that.
+		const shapes = shapesOf(run.scouts ?? []);
 		scoutView?.frame(
-			(run.scouts ?? []).filter((s) => !s.kind),
+			shapes.filter((s) => !s.kind),
 			alpha,
 			fxClock
 		);
-		soldierView?.frame(run.scouts ?? [], alpha, fxClock);
+		soldierView?.frame(shapes, alpha, fxClock);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;
