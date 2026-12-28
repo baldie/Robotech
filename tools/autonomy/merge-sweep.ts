@@ -303,6 +303,85 @@ export interface MainState {
 	green: boolean;
 	/** The latest run's status or conclusion, for the log; `none` with no run. */
 	ci: string;
+	/** True when main's own `ci` already completed (or a `ci`/`visual` part already failed). */
+	settled?: boolean;
+}
+
+export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
+
+/** A workflow run of `ci.yml`, read to check whether main's tree already passed (#3647). */
+export interface CiWorkflowRun {
+	id: number;
+	/** Workflow file path in the repo, e.g. `.github/workflows/ci.yml`. */
+	path: string;
+	/** `owner/name` of the repository the run belongs to. */
+	repo: string;
+	/** `owner/name` of the head branch's repository; null when a fork was deleted. */
+	headRepo: string | null;
+	/** Head branch name; null or empty when not on a branch. */
+	headBranch: string | null;
+	headSha: string;
+	/** Full 40-char git tree SHA of `headSha`, or null when absent. */
+	treeSha: string | null;
+	status: string;
+	conclusion: string | null;
+}
+
+/** One job (and its steps) of a `ci.yml` workflow run (#3647). */
+export interface WorkflowJob {
+	id: number;
+	name: string;
+	status: string;
+	conclusion: string | null;
+	steps: { name: string; status: string; conclusion: string | null }[];
+}
+
+/** An earlier full `ci.yml` run that already passed on the exact same git tree (#3647). */
+export interface TreeGreenHit {
+	runId: number;
+	headSha: string;
+	headBranch: string;
+	treeSha: string;
+}
+
+/** Reads used to check whether main's tree already passed full `ci` and `visual` (#3647). */
+export interface MainTreeDeps {
+	/** Full 40-char git tree SHA of commit `sha`. */
+	treeOf(sha: string): Promise<string>;
+	/** Recent `ci.yml` workflow runs for this repo. */
+	recentCiRuns(): Promise<CiWorkflowRun[]>;
+	/** Jobs (with steps) of `ci.yml` workflow run `runId`, latest attempt. */
+	workflowJobs(runId: number): Promise<WorkflowJob[]>;
+}
+
+/**
+ * Every job and full-run step that `.github/workflows/ci.yml` runs on a push
+ * to `main` (#3647). Stubbed until implemented.
+ */
+export const FULL_CI_STEPS: Readonly<Record<string, readonly string[]>> = {};
+
+export function sameTreeCiCandidates(
+	runs: readonly CiWorkflowRun[],
+	treeSha: string,
+	repo: string
+): CiWorkflowRun[] {
+	void [runs, treeSha, repo];
+	return [];
+}
+
+export function isFullCiRun(jobs: readonly WorkflowJob[]): { full: boolean; reason: string } {
+	void jobs;
+	return { full: false, reason: 'not implemented' };
+}
+
+export async function findGreenTreeRun(
+	deps: MainTreeDeps,
+	head: string,
+	repo: string,
+	log: (line: string) => void
+): Promise<TreeGreenHit | null> {
+	void [deps, head, repo, log];
+	return null;
 }
 
 export function mainState(head: string, runs: CheckRun[]): MainState {
@@ -860,6 +939,8 @@ export interface SweepDeps {
 	mainHead?(): Promise<string>;
 	containsMain?(sha: string, mainSha: string): Promise<boolean>;
 	openRedBugs?(): Promise<RedBug[]>;
+	/** Same-tree green check for main (#3647). Absent: waits on main's own `ci` as before. */
+	mainTree?: MainTreeDeps;
 	/**
 	 * Merge batches (#1776). Absent (older callers and tests), or without
 	 * `mainHead`: one at a time, as #1678 left it.
