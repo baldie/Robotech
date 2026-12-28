@@ -13,7 +13,7 @@ import { skyOf } from './scoutFly';
 import { kill, play, skyRules, skyRun } from './skyfall.checks';
 
 const KINDS = ['scout', 'soldier', 'shockTrooper'] as const;
-const crowd = skyRules(5, '&wave=8&bigger=waves&invidbleed=on');
+const crowd = skyRules(5, '&wave=8&bigger=waves');
 const high = play(skyRun(crowd), 24, crowd);
 const falling = (s: Scout) => !scoutUp(s) && (s.flight?.phase === 'air' || !!s.drop);
 
@@ -59,7 +59,7 @@ describe('an Invid shot out of the sky (#3545)', () => {
 
 describe('an Invid killed in a flight of its own (#3545)', () => {
 	it('lies in one pool, where it lands', () => {
-		const rules = skyRules(5, '&invidbleed=on');
+		const rules = skyRules(5, '');
 		const world = rules.scouts!.world;
 		const stood = scoutAt(world, { x: -60, z: 0 }, 0, 1);
 		const { position: p } = stood;
@@ -76,7 +76,7 @@ describe('an Invid killed in a flight of its own (#3545)', () => {
 	});
 
 	it('lies in one pool where it lands: a Royal Command Battloid (#3432)', () => {
-		const town = skyRules(5, '&bigger=waves&invidbleed=on');
+		const town = skyRules(5, '&bigger=waves');
 		// The town's rules do not bring its code themselves till its waves do.
 		const rules: RunRules = { ...town, scouts: { ...town.scouts!, royals: ROYAL_CODE } };
 		const s = royalAt(rules.scouts!.world, { x: -60, z: 0 }, 0, 50, 14);

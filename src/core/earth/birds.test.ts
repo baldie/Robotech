@@ -13,7 +13,7 @@ import { after, begin, last, play, rulesFor, STAND, world } from './flowers.chec
 import { scoutAt, type Scout } from './scout';
 import { apart, at } from './scout.checks';
 
-const rules = rulesFor('&birds=on');
+const rules = rulesFor();
 const perches = rules.birds?.at ?? [];
 const SECOND = 1000;
 const walk = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });

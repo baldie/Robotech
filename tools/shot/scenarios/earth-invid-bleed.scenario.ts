@@ -3,12 +3,12 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1724;
 
 /**
- * What the Invid bleed (#3236, Options > Experimental > Invid bleed green), on the ground
+ * What the Invid bleed (#3236, standard since #3598), on the ground
  * and with no Invid in the picture: the dead one has sunk away and the hurt one gone on.
  */
 const bled = (about: string, at: string, camera: string, frame = 110): Scenario => ({
 	about,
-	query: `${EARTH}&invidbleed=on&shotbleed=${at}&shotpilot=180:0:100:0`,
+	query: `${EARTH}&shotbleed=${at}&shotpilot=180:0:100:0`,
 	camera,
 	frame,
 	frameMs: 100

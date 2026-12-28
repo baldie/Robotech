@@ -303,7 +303,7 @@ export interface CityBiome {
 	readonly trucks: TruckView | null;
 	/** ...and its Flowers of Life (#3227). */
 	readonly flowers: FlowerView | null;
-	/** ...and the birds on its roofs (#3239, Experimental). */
+	/** ...and the birds on its roofs (#3239, standard since #3598; `?birds=off` is a debug kill switch). */
 	readonly birds: BirdView | null;
 	/** ...and its houses' own doors (#3366); null elsewhere, where the shutters are drawn. */
 	readonly swingDoors: SwingDoorView | null;

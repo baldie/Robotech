@@ -111,6 +111,21 @@ describe('the view (#3426)', () => {
 		expect(bodies()).toHaveLength(0);
 	});
 
+	it('waits with the shader its beam will show with, so none is built when it first fires (#3625)', () => {
+		const rods = () => scene.meshes.filter((m) => m.name === 'Invid Enforcer beam');
+		// Babylon's own word for a mesh whose shader is built for uneven scale.
+		const stretched = () => rods().map((m) => m.nonUniformScaling);
+		const waiting = stretched();
+		const s = one();
+		const line = beamLine(world, muzzleOf(s), { x: 20, y: 1.1, z: 0 });
+		view.frame([one({ phase: 'beam', ms: 500, aim: { x: 20, y: 0, z: 0 }, line })], 1, 0);
+		for (const m of rods()) m.computeWorldMatrix(true);
+		expect(waiting).toEqual(rods().map(() => true));
+		expect(stretched()).toEqual(waiting);
+		view.frame([], 1, 16);
+		expect(beams()).toHaveLength(0);
+	});
+
 	it('has its beam for as long as core has it on, where core has it, and then none', () => {
 		const s = one();
 		const line = beamLine(world, muzzleOf(s), { x: 20, y: 1.1, z: 0 });

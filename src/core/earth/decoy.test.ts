@@ -235,7 +235,7 @@ describe('a cracked cell (#2900)', () => {
 		const far = scoutAt(world, { x: STREET.x + 40 + FEEL.engine, z: 0 }, EAST);
 		let alone = far;
 		for (const s of play({ ...run, scouts: [far] }, 3000)) {
-			alone = stepScout(alone, null, world, STEP_MS).scout;
+			alone = stepScout(alone, null, rules.scouts!.world, STEP_MS).scout;
 			expect(s.run.scouts![0]).toEqual(alone);
 		}
 	});
