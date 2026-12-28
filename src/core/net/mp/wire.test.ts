@@ -448,7 +448,9 @@ describe("the wire type's key lists against the page's intents (#1556)", () => {
 			Object.keys(sort)
 				.filter((k) => sort[k] === 'hands')
 				.sort();
-		const out = wire({ foot: { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false } });
+		const out = wire({
+			foot: { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false, up: true }
+		});
 		expect(out.stick?.foot).toBeTruthy();
 		expect(Object.keys(out.stick!.intent).sort()).toEqual(hands(INTENT_SORT));
 		expect(Object.keys(out.stick!.foot!).sort()).toEqual(hands(FOOT_SORT));

@@ -11,6 +11,12 @@ export interface HopPresses {
 }
 
 export function bindHopButton(button: HTMLElement, input: HopPresses, refocus: () => void) {
+	let held = false;
+	const hold = (down: boolean) => {
+		if (down === held) return;
+		held = down;
+		input.holdHop?.(down);
+	};
 	const cancel = (event: Event) => event.preventDefault();
 	button.addEventListener('touchstart', cancel, { passive: false });
 	button.addEventListener('mousedown', cancel);
@@ -19,9 +25,16 @@ export function bindHopButton(button: HTMLElement, input: HopPresses, refocus: (
 	button.addEventListener('dragstart', cancel);
 	button.addEventListener('pointerdown', (event) => {
 		event.preventDefault();
+		button.setPointerCapture?.((event as PointerEvent).pointerId);
 		input.pressHop();
+		hold(true);
 	});
-	button.addEventListener('pointerup', refocus);
+	button.addEventListener('pointerup', () => {
+		hold(false);
+		refocus();
+	});
+	for (const type of ['pointercancel', 'lostpointercapture'])
+		button.addEventListener(type, () => hold(false));
 	// Enter or Space on the focused button (no pointer behind it): a tap.
 	button.addEventListener('click', (event) => {
 		if ((event as MouseEvent).detail === 0) input.pressHop();
@@ -31,6 +44,7 @@ export function bindHopButton(button: HTMLElement, input: HopPresses, refocus: (
 		show(on: boolean) {
 			if (button.hidden === !on) return;
 			button.hidden = !on;
+			if (!on) hold(false);
 		}
 	};
 }

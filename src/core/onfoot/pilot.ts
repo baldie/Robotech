@@ -575,6 +575,7 @@ export function scopeIntent(intent: FootIntent, dt: number): FootIntent {
 		tilt: clamp(intent.tilt, -most, most),
 		sprint: false,
 		jump: false,
+		up: false,
 		crouch: false
 	};
 }

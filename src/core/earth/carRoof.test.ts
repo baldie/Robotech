@@ -93,7 +93,7 @@ describe("the Cyclone's armour folded on a car's roof (#3564)", () => {
 				if (spot.x !== x || spot.z !== z) return [];
 				const from = armoured(rules, x, z, car.heading - (Math.PI / 2) * side, car.y);
 				// Ahead only till it is over the middle of the roof, then pulled up.
-				const steps = [stepRun(from, go({ forward: 1, jump: true }), rules)];
+				const steps = [stepRun(from, go({ forward: 1, jump: true, up: true }), rules)];
 				for (let t = 0; t < 240 && !steps.at(-1)!.run.foot!.grounded; t++) {
 					const last = steps.at(-1)!.run;
 					const d = last.drive!;
@@ -101,7 +101,7 @@ describe("the Cyclone's armour folded on a car's roof (#3564)", () => {
 					const gone = (d.x - x) * ax + (d.z - z) * az;
 					const speed = d.vx * ax + d.vz * az;
 					const forward = gone < off * 0.6 ? 1 : speed > 0.3 ? -1 : 0;
-					steps.push(stepRun(last, go({ forward }), rules));
+					steps.push(stepRun(last, go({ forward, up: t < 35 }), rules));
 				}
 				const up = play(rules, steps.at(-1)!.run, 60, STILL).at(-1)!.run;
 				return Math.abs(up.drive!.y - (car.y + car.h)) < 0.01 ? [{ car, up }] : [];
