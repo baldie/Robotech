@@ -116,6 +116,8 @@ export class GlassSim {
 		if (shot?.pane) hit('round', shot.to, 1, shot.travelMs);
 		// ...and a Soldier's laser (#3424).
 		for (const b of step.scouts?.beams ?? []) if (b.pane) hit('round', b.to);
+		// ...and a Shock Trooper's discs (#3425).
+		for (const d of step.scouts?.discs ?? []) if (d.pane) hit('round', d.at);
 		// The Cyclone's guns, in armour (#2915).
 		const { shot: round, bursts } = step.armour ?? {};
 		if (round?.lands === 'world') hit('round', round.to, 1, round.travelMs);

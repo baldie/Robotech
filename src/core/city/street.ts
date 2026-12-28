@@ -24,6 +24,7 @@
  *
  * Its own module, in the city's chunk with core/net/cityRules, never the boot's.
  */
+import { buried } from '../earth/scout';
 import {
 	CAR_ALARM,
 	CAR_ALARM_SHARE,
@@ -594,11 +595,11 @@ export class StreetSim {
 		return shots;
 	}
 
-	/** An Invid Scout on its feet walks straight through a yard's fence (#2912), and over it goes. */
+	/** An Invid Scout on its feet walks straight through a yard's fence (#2912), and over it goes; a Shock Trooper (#3425) goes by under it. */
 	private trample(was: Run, run: Run): void {
 		for (const s of run.scouts ?? []) {
 			const from = was.scouts?.find((o) => o.id === s.id)?.position;
-			if (!from || s.flight?.phase === 'air') continue;
+			if (!from || s.flight?.phase === 'air' || buried(s)) continue;
 			for (const p of this.breaks.crossed(from, s.position, SCOUT_BODY))
 				if (isPanel(p.item)) this.breaks.knock(p, from, this.now);
 		}

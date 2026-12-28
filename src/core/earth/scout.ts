@@ -77,6 +77,7 @@ import {
 } from './scoutFly';
 import { onGround, openGroundOf, type OpenGround, type Spot, type Standing } from './openGround';
 import type { SoldierMind } from './soldier';
+import type { TrooperMind } from './trooper';
 
 export const SCOUT = {
 	/** Its body, metres (Canon.md, official): 2.5 high, 3.75 wide, 3.25 deep. */
@@ -156,6 +157,8 @@ export const SCOUT = {
 
 /** A Soldier's body (#3424, ./soldier), metres: 1.26 wide, 2.28 high, 0.8 deep. */
 export const SOLDIER_SIZE = { x: 1.26, y: 2.28, z: 0.8 } as const;
+/** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms and all. */
+export const TROOPER_SIZE = { x: 3.4, y: 4.8, z: 2.8 } as const;
 /** Told to leave a cracked cell alone (#3424), it feels none this near the spot (m). */
 export const LEFT_ALONE = 8;
 
@@ -264,9 +267,11 @@ export interface Scout {
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
-	readonly kind?: 'soldier';
+	readonly kind?: 'soldier' | 'shockTrooper';
 	/** A Soldier's own: its arm, its laser. */
 	readonly soldier?: SoldierMind;
+	/** A Shock Trooper's own (#3425): how deep it is, its ridge, its guns. */
+	readonly trooper?: TrooperMind;
 	/** What it has been told, and by whom (#3424, ./invidOrders). */
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
@@ -354,6 +359,12 @@ const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Ma
 const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
 const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
+/** Whether it is under the ground (#3425), nothing of it to see, hit or walk into. */
+export const buried = (s: Scout): boolean => outOf(s) < 0.3;
+/** How much of it is over the ground (m). */
+const outOf = (s: Scout): number =>
+	s.trooper ? Math.max(0, TROOPER_SIZE.y - s.trooper.sunk) : Infinity;
+
 export const scoutUp = (s: Scout): boolean => !isDown(s.health);
 
 /** Whether it goes at a limp (#3236): badly hurt, where the Invid bleed. */
@@ -389,6 +400,13 @@ const indoors = (s: Scout) => !!s.soldier?.search && s.soldier.search.phase !== 
 
 /** The one box round its body, where it is: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
+	if (s.kind === 'shockTrooper') {
+		// What of it is out of the ground (#3425).
+		const { x, z } = TROOPER_SIZE;
+		const y = outOf(s);
+		const c = { x: s.position.x, y: s.position.y + y / 2, z: s.position.z };
+		return box(c, { x: x / 2, y: y / 2, z: z / 2 }, upright(s.heading));
+	}
 	const { x, y, z } = s.kind ? slimmed(s.soldier?.duck ?? 0) : SCOUT.size;
 	const k = s.flight?.legs ?? 0;
 	const low = FLOWN.low * k;
@@ -398,6 +416,7 @@ export function scoutBody(s: Scout): Box {
 
 /** All a weapon can hit of it: its body, and in the air its legs out behind (#3301). */
 export function scoutShapes(s: Scout): Box[] {
+	if (buried(s)) return [];
 	const k = s.flight?.legs ?? 0;
 	const body = scoutBody(s);
 	const { wide, thick, y, to } = FLOWN.legs;
@@ -1208,11 +1227,12 @@ export function scoutsApart(
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
-		if (!scoutUp(a) || a.flight?.sky) return;
+		if (!scoutUp(a) || a.flight?.sky || buried(a)) return;
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
-			if (!scoutUp(b) || b.flight?.sky || d >= least || indoors(a) || indoors(b)) continue;
+			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
+				continue;
 			// One clear over the other (#3301).
 			if (Math.abs(a.position.y - b.position.y) >= SCOUT.size.y) continue;
 			any = true;
@@ -1222,7 +1242,7 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			// A Soldier (#3424) is never shoved along: whoever is by it gives way.
+			// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along: whoever is by it gives way.
 			const [mine, theirs] = [a.kind ? 0 : b.kind ? 1 : 0.5, b.kind ? 0 : a.kind ? 1 : 0.5];
 			const [p, q] = [(least - d) * mine, (least - d) * theirs];
 			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };

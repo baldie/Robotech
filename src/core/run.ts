@@ -372,8 +372,11 @@ import {
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
+import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
 import type { SOLDIER_CODE } from './earth/soldierStep';
+import type { TrooperStep } from './earth/trooper';
+import type { TROOPER_CODE } from './earth/trooperStep';
 import type { Bled } from './earth/bleed';
 import type { Tremor } from './earth/tremors';
 import { INVID_HARM, type InvidHit, type Rumble } from './earth/houseHarm';
@@ -664,6 +667,8 @@ export interface RunRules {
 		readonly start: readonly Scout[];
 		/** The Soldiers' code (#3424, earth/soldierStep), where any may come. Absent: none do. */
 		readonly soldiers?: typeof SOLDIER_CODE;
+		/** The Shock Troopers' (#3425, earth/trooperStep). Absent: none come. */
+		readonly troopers?: typeof TROOPER_CODE;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -1488,6 +1493,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
+	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
+	readonly discs?: readonly Disc[];
 	/** The world's other players, as this one meets them (#2427, core/players); absent alone. */
 	readonly others?: Others;
 	/** Whose run this is (#2428, core/players), for what they do to be theirs (`youOf`); absent: a player alone. */
@@ -2004,7 +2011,16 @@ export interface RunStep {
 		readonly calls?: readonly Vec3[];
 		/** ...and what its laser met, if it fired. */
 		readonly beams?: readonly SoldierBeam[];
-		/** How many of `down` were Soldiers, and how many the score takes no notice of. */
+		/** A Shock Trooper (#3425, earth/trooper): its ridge gone on a stretch, the ground swelling, it breaking out, it digging in. */
+		readonly ridges?: readonly Vec3[];
+		readonly swells?: readonly Vec3[];
+		readonly breaks?: readonly Vec3[];
+		readonly digs?: readonly Vec3[];
+		/** ...and where it let a pair of discs go from. */
+		readonly fired?: readonly Vec3[];
+		/** What a disc of theirs met: a window's glass (`pane`) or the player (`hit`) among it. */
+		readonly discs?: readonly DiscLanded[];
+		/** How many of `down` were Soldiers or Shock Troopers, and how many the score takes no notice of. */
 		readonly soldiers?: number;
 		readonly guests?: number;
 	};
@@ -2029,6 +2045,13 @@ export interface RunStep {
 export interface SoldierBeam {
 	readonly from: Vec3;
 	readonly to: Vec3;
+	readonly pane?: string;
+	readonly hit?: true;
+}
+
+/** Where one of an Invid's discs landed (#3425). */
+export interface DiscLanded {
+	readonly at: Vec3;
 	readonly pane?: string;
 	readonly hit?: true;
 }
@@ -2609,7 +2632,12 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// The pilot has moved: up against a Flower of Life (#3371), or clear of it.
 	const flown = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
 	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
-	const blasted = rules.scouts?.soldiers?.blown ?? ((s: RunStep) => s);
+	// ...and a Shock Trooper feels (#3425).
+	const { soldiers, troopers } = rules.scouts ?? {};
+	const blasted = (s: RunStep) => {
+		const told = soldiers?.blown(s) ?? s;
+		return troopers?.blown(told) ?? told;
+	};
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
 		? flown
@@ -6079,13 +6107,15 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers } = rules.scouts;
+	const { world, soldiers, troopers } = rules.scouts;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
+	const shakes =
+		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
 	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
-	const went = now.map((s, k): SoldierStep & { readonly touched?: Vec3 } => {
+	const went = now.map((s, k): SoldierStep & TrooperStep & { readonly touched?: Vec3 } => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
 		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
 		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
@@ -6096,21 +6126,23 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const out =
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
-			(s.kind && soldiers
-				? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
-				: stepScout(
-						s,
-						seen,
-						world,
-						STEP_MS,
-						fallen,
-						pulses,
-						taken,
-						plants,
-						peeked,
-						others,
-						rumbles
-					));
+			(s.trooper && troopers
+				? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
+				: s.kind && soldiers
+					? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+					: stepScout(
+							s,
+							seen,
+							world,
+							STEP_MS,
+							fallen,
+							pulses,
+							taken,
+							plants,
+							peeked,
+							others,
+							rumbles
+						));
 		now[k] = out.scout;
 		return out;
 	});
@@ -6123,9 +6155,16 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			{ victim: { kind: 'pilot' }, damage: 1, source: killer.scout.position },
 			rules
 		).run;
-	const fired = soldiers?.firing(next, went, quarry, rules);
-	if (fired) next = fired.run;
-	const beams = fired?.beams ?? [];
+	const lased = soldiers?.firing(next, went, quarry, rules);
+	if (lased) next = lased.run;
+	const beams = lased?.beams ?? [];
+	const flown = troopers?.flying(next, went, quarry, rules);
+	if (flown) next = flown.run;
+	const discs = flown?.landed ?? [];
+	const fired = went.flatMap((w) => w.fires?.barrels[0] ?? []);
+	const [ridges, swells, breaks, digs] = (['ridged', 'swells', 'breaks', 'digs'] as const).map(
+		(what) => went.flatMap((w) => w[what] ?? [])
+	) as [Vec3[], Vec3[], Vec3[], Vec3[]];
 	const feet = (kind?: 'soldier') =>
 		went.flatMap((w) => (w.step && w.scout.kind === kind ? w.step : []));
 	const steps = feet();
@@ -6147,10 +6186,11 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const clawed = went.flatMap(({ clawed: at }): InvidHit[] =>
 		at ? [{ who: 'scout', at, damage: INVID_HARM.claw }] : []
 	);
+	const harm = [...clawed, ...(flown?.harm ?? [])];
 	return {
 		...step,
 		run: next,
-		...(clawed.length ? { invidHits: [...(step.invidHits ?? []), ...clawed] } : {}),
+		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length ||
 		down.length ||
@@ -6159,7 +6199,13 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		spotted ||
 		walks.length ||
 		calls.length ||
-		beams.length
+		beams.length ||
+		discs.length ||
+		ridges.length ||
+		swells.length ||
+		breaks.length ||
+		digs.length ||
+		fired.length
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
@@ -6171,6 +6217,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(walks.length ? { walks } : {}),
 						...(calls.length ? { calls } : {}),
 						...(beams.length ? { beams } : {}),
+						...(discs.length ? { discs } : {}),
+						...(ridges.length ? { ridges } : {}),
+						...(swells.length ? { swells } : {}),
+						...(breaks.length ? { breaks } : {}),
+						...(digs.length ? { digs } : {}),
+						...(fired.length ? { fired } : {}),
 						...(chiefs ? { soldiers: chiefs } : {}),
 						...(guests ? { guests } : {})
 					}

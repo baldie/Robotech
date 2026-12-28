@@ -1,0 +1,184 @@
+// A Shock Trooper as the game draws it (#3425): out of the ground as core has it, whole at every moment, its balls where its discs leave from.
+import { readFileSync } from 'node:fs';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Scene } from '@babylonjs/core/scene';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { discsFrom } from '../../core/earth/invidDiscs';
+import { scoutAt, type Scout } from '../../core/earth/scout';
+import { townOf } from '../../core/earth/scout.checks';
+import { barrelsAt, TROOPER, trooperAt, type TrooperMind } from '../../core/earth/trooper';
+import { auditShadows } from '../shadowPolicy';
+import { barrelsOf } from './barrels';
+import { clashes, gaps } from './modelParts.checks';
+import { createRidgeView, RIDGE } from './ridgeView';
+import { trooper, trooperFile, type Trooper } from './shockTrooper.checks';
+import { liveAt, type TrooperLiving } from './shockTrooperLive';
+import { loadShockTrooper, SHOCK_TROOPER_URL } from './shockTrooperModel';
+import { strike } from './shockTrooperMoves';
+import { trooperMeetings, trooperPiece } from './shockTrooperParts.checks';
+import { createShockTrooperView } from './shockTrooperView';
+
+const { world } = townOf(5);
+const SITS: TrooperLiving = {
+	out: 1,
+	climbs: true,
+	aim: 0,
+	kick: 0,
+	lit: 0,
+	struck: 0,
+	fallen: 0,
+	look: 0
+};
+const one = (mind: Partial<TrooperMind> = {}): Scout => {
+	const s = trooperAt(world, { x: 0, z: 420 }, 0, 3);
+	return { ...s, trooper: { ...s.trooper!, ...mind } };
+};
+
+describe('the Shock Trooper’s body in a fight (#3425)', () => {
+	let scene: Scene;
+	let file: AssetContainer;
+	let t: Trooper;
+	beforeAll(async () => {
+		({ scene, file } = await trooperFile());
+		t = trooper(scene, file, true);
+	});
+	afterAll(() => scene.getEngine().dispose());
+	const hold = (now: Partial<TrooperLiving>) => {
+		strike(t.model, liveAt({ ...SITS, ...now }), t.legs);
+		t.model.root.computeWorldMatrix(true);
+		for (const n of t.model.root.getChildTransformNodes(false)) n.computeWorldMatrix(true);
+	};
+
+	it.each([
+		['breaks out', (k: number) => ({ out: k })],
+		['digs in', (k: number) => ({ out: 1 - k, climbs: false })],
+		['brings its guns down', (k: number) => ({ aim: k, look: 0.4 * k })],
+		['fires', (k: number) => ({ aim: 1, kick: 1 - k, lit: k })],
+		['is hurt', (k: number) => ({ struck: 1 - k, aim: k })],
+		['slumps over', (k: number) => ({ fallen: k, aim: 1 - k })]
+	] as const)('%s with no piece through another, or off it', (_, at) => {
+		const meetings = trooperMeetings(true);
+		for (let n = 0; n <= 12; n++) {
+			hold(at(n / 12));
+			const wrong = [
+				...clashes(t.model.meshes, meetings, trooperPiece).map((p) => `${p} through`),
+				...gaps(t.model.meshes, meetings, trooperPiece).map((p) => `${p} apart`)
+			];
+			expect(wrong, `${n}/12`).toEqual([]);
+		}
+	});
+
+	it('has its barrels where core lets its discs go from', () => {
+		hold({ aim: 1 });
+		const drawn = barrelsOf(t.model, 'muzzles', ['Gun.L', 'Gun.R'])();
+		const cores = barrelsAt({ ...one({ sunk: 0 }), position: { x: 0, y: 0, z: 0 } });
+		drawn.forEach((b, k) => {
+			const c = cores[k]!;
+			expect(Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z)).toBeLessThan(0.08);
+		});
+	});
+});
+
+describe('the Shock Troopers drawn (#3425)', () => {
+	it('draws nothing under the ground, the body out of it as deep as it is, and the ball and discs', async () => {
+		const scene = new Scene(new NullEngine());
+		const url = `data:;base64,${readFileSync(`public${SHOCK_TROOPER_URL}`).toString('base64')}`;
+		const view = createShockTrooperView(scene, { lowPower: false }, loadShockTrooper(scene, url));
+		await view.ready;
+		let clock = 0;
+		const on = (s: Scout, ms = 100, discs?: Parameters<typeof view.frame>[1]) => {
+			for (let n = 0; n < ms; n += 100)
+				view.frame([scoutAt(world, { x: 9, z: 0 }, 0, 1), s], discs, 1, (clock += 100));
+		};
+		const bodies = () =>
+			scene.transformNodes.filter((n) => n.name === 'Invid Shock Trooper' && n.isEnabled(false));
+		const shots = () => scene.meshes.find((m) => m.name === 'Invid discs')!;
+		on(one());
+		expect(bodies()).toHaveLength(0);
+		const { sits } = TROOPER.sunk;
+		const up = { phase: 'up' as const, sunk: sits, sunkBefore: sits };
+		on(one(up), 600);
+		expect(bodies()).toHaveLength(1);
+		expect(bodies()[0]!.position.y).toBeCloseTo(one().position.y - sits);
+		expect(shots().isEnabled(false)).toBe(false);
+		on(one({ ...up, gun: { heldMs: 800, gone: 0 } }));
+		expect(shots().isEnabled(false)).toBe(true);
+		on(one(up));
+		expect(shots().isEnabled(false)).toBe(false);
+		on(one(up), 100, discsFrom('a', barrelsAt(one(up)), { x: 0, y: 1, z: 400 }));
+		expect(shots().isEnabled(false)).toBe(true);
+		expect(auditShadows(scene)).toEqual([]);
+		const dead = one(up);
+		on({ ...dead, health: { ...dead.health, left: 0 } }, 8300);
+		expect(bodies()).toHaveLength(0);
+		view.dispose();
+		scene.getEngine().dispose();
+	});
+});
+
+describe('the ground over one (#3425)', () => {
+	const start = (lowPower = false) => {
+		const scene = new Scene(new NullEngine());
+		const view = createRidgeView(scene, { lowPower });
+		return { scene, view };
+	};
+	/** One dug along for `ms`, at its hunting pace. */
+	const along = (
+		view: ReturnType<typeof start>['view'],
+		ms: number,
+		mind: Partial<TrooperMind>
+	) => {
+		let most = 0;
+		for (let t = 0; t <= ms; t += 16) {
+			const s = one(mind);
+			const position = { ...s.position, x: (t / 1000) * TROOPER.speed.hunt };
+			view.frame([{ ...s, position, before: { position, heading: 0 } }], 1, t);
+			most = Math.max(most, view.drawn);
+		}
+		return most;
+	};
+
+	it('pushes up a line of mounds behind it, that sink back once it has gone', () => {
+		const { scene, view } = start();
+		expect(along(view, 2000, { ridge: true })).toBeGreaterThan(20);
+		view.frame([], 1, 2000 + RIDGE.standMs + RIDGE.sinkMs + 100);
+		expect(view.drawn).toBe(0);
+		expect(view.mesh.isEnabled(false)).toBe(false);
+		scene.getEngine().dispose();
+	});
+
+	it('is lit from above: every face of a lump looks up or out', () => {
+		const { scene, view } = start();
+		const at = view.mesh.getVerticesData('position')!;
+		const n = view.mesh.getVerticesData('normal')!;
+		for (let i = 0; i < at.length; i += 3) {
+			const out = n[i]! * at[i]! + n[i + 1]! * (at[i + 1]! + 0.5) + n[i + 2]! * at[i + 2]!;
+			expect(out, `corner ${i / 3}`).toBeGreaterThan(0);
+		}
+		scene.getEngine().dispose();
+	});
+
+	it('shows nothing where it runs deep, and never more than its pool', () => {
+		const { scene, view } = start(true);
+		expect(along(view, 1000, { ridge: false })).toBe(0);
+		view.frame([], 1, 0);
+		expect(along(view, 20_000, { ridge: true })).toBeLessThanOrEqual(RIDGE.slots.lowPower);
+		expect(auditShadows(scene)).toEqual([]);
+		scene.getEngine().dispose();
+	});
+
+	it('swells, and throws dirt', () => {
+		const { scene, view } = start();
+		for (let t = 0; t < 1000; t += 16) {
+			const s = one({ phase: 'swell', ridge: true, ms: t });
+			view.frame([s], 1, t);
+		}
+		expect(view.drawn).toBeGreaterThan(6);
+		// Clear over the heap it comes off.
+		const at = view.mesh.thinInstanceGetWorldMatrices().map((m) => m.getTranslation().y);
+		const heap = RIDGE.tall * RIDGE.swell;
+		expect(at.filter((y) => y > one().position.y + heap + 0.2).length).toBeGreaterThan(3);
+		scene.getEngine().dispose();
+	});
+});

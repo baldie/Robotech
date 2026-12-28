@@ -37,7 +37,9 @@ import { RINGS } from './land';
 import { SCOUT, scoutAt, scoutUp, type Scout, type ScoutWorld } from './scout';
 import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
-import { invidCount, soldierCount } from './waveCounts';
+import { softGround } from './softGround';
+import { trooperAt } from './trooper';
+import { invidCount, soldierCount, trooperCount } from './waveCounts';
 
 export const INVID_WAVES = {
 	/** The lull (ms): one trip for a cell and one stop at a truck. The Ready press ends it. */
@@ -110,20 +112,45 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 		riding.drive && rules.scouts
 			? { ...riding, scouts: [chaser(rules.scouts.world, riding.drive, tuning)] }
 			: riding;
-	return rules.invid!.bigger === 'soldier' && rules.scouts
-		? { ...first, scouts: [...(first.scouts ?? []), ...guests(rules.scouts.world, first, tuning)] }
+	const { bigger } = rules.invid!;
+	return (bigger === 'soldier' || bigger === 'trooper') && rules.scouts
+		? {
+				...first,
+				scouts: [...(first.scouts ?? []), ...guests(rules.scouts.world, first, tuning, bigger)]
+			}
 		: first;
 }
 
-/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds. The score takes no notice of them. */
-function guests(world: ScoutWorld, run: Run, { meet }: InvidWaveTuning): readonly Scout[] {
+/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there. The score takes no notice of them. */
+function guests(
+	world: ScoutWorld,
+	run: Run,
+	{ meet }: InvidWaveTuning,
+	who: 'soldier' | 'trooper'
+): readonly Scout[] {
 	const from = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
 	const round = Array.from({ length: meet.scouts }, (_, k) => {
 		const a = ((k + 0.5) / meet.scouts) * 2 * Math.PI;
 		const at = { x: meet.x + Math.sin(a) * meet.apart, z: meet.z + Math.cos(a) * meet.apart };
 		return scoutAt(world, at, a, from + 1 + k);
 	});
-	return [soldierAt(world, meet, -Math.PI / 2, from), ...round].map((s) => ({ ...s, guest: true }));
+	const one =
+		who === 'soldier'
+			? soldierAt(world, meet, -Math.PI / 2, from)
+			: trooperAt(world, softBy(world, meet), -Math.PI / 2, from);
+	return [one, ...round].map((s) => ({ ...s, guest: true }));
+}
+
+/** The nearest soft ground (#3425) to `p` with room for one to lie under. */
+function softBy(world: ScoutWorld, p: { readonly x: number; readonly z: number }) {
+	const soft = softGround(world.layout, world.world);
+	for (let off = 0; off < 120; off += 3)
+		for (let k = 0; k < 16; k++) {
+			const a = (k / 16) * 2 * Math.PI;
+			const at = { x: p.x + Math.sin(a) * off, z: p.z + Math.cos(a) * off };
+			if (soft.at(at, 1.5)) return at;
+		}
+	return p;
 }
 
 /** The pilot on the Cyclone beside them, under way. The same run with none. */
@@ -217,13 +244,29 @@ function arrivals(
 	const other = bunch(Math.floor(n / 2), () => one.way + Math.PI * (0.5 + rnd()));
 	const spots = [...one.spots, ...other.spots];
 	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
-	const chiefs = rules.invid!.bigger && rules.invid!.bigger !== 'off' ? soldierCount(index) : 0;
-	const wanted = Math.min(spots.length, chiefs - counted.filter((s) => s.kind).length);
+	const some = !!rules.invid!.bigger && rules.invid!.bigger !== 'off';
+	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
+	const wanted = some ? Math.min(spots.length, soldierCount(index) - up('soldier')) : 0;
+	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;
 	const came = spots.map((p, k) => {
 		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
 		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
-		const at = nth >= wanted ? scoutAt : soldierAt;
-		const s = at(world, p, Math.atan2(-p.x, -p.z), next + k);
+		const facing = Math.atan2(-p.x, -p.z);
+		// The Shock Troopers (#3425), at the far end of one bunch and of the other in turn: they dig in where they land.
+		const last =
+			k === spots.length - 1
+				? 0
+				: k === one.spots.length - 1
+					? 1
+					: k === spots.length - 2
+						? 2
+						: Infinity;
+		const s =
+			nth < wanted
+				? soldierAt(world, p, facing, next + k)
+				: last < diggers
+					? trooperAt(world, p, facing, next + k, true)
+					: scoutAt(world, p, facing, next + k);
 		return fromSky(s, k < one.spots.length ? k : k - one.spots.length);
 	});
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).

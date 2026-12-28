@@ -108,6 +108,16 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 		expect(postRefusal(run(city + 2, 4), 'earth')).toBe('kills');
 	});
 
+	it("counts the Shock Troopers of Earth's waves (#3425) as no Scouts either: two in the eighth beside two Soldiers", () => {
+		const city = LINEUP.flat().length;
+		// Three Soldiers in waves 4 to 6, two Shock Troopers alone in the seventh, two of each in the eighth.
+		const bigger = 3 + 2 + 4;
+		const run = (others: number, wave: number) =>
+			post({ kills: 30, scouts: 30 - others, worth: 30 * TIERS.grunt, wave, ms: 1_200_000 });
+		expect(postRefusal(run(city + bigger, 8), 'earth')).toBeNull();
+		expect(postRefusal(run(city + bigger + 1, 8), 'earth')).toBe('kills');
+	});
+
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {
 		expect(postRefusal(post({ ms: 1000 }))).toBe('pace');
 		expect(postRefusal(post({ ms: 0 }))).toBe('pace');

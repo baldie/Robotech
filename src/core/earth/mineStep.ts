@@ -21,7 +21,7 @@ import {
 	type Mine,
 	type Mines
 } from './mines';
-import { SCOUT, scoutUp, type Scout } from './scout';
+import { buried, SCOUT, scoutUp, type Scout } from './scout';
 
 /** The mines as a run starts: none planted, and the town's own lying at `spots`. */
 export function minesAtStart(spots: readonly Vec3[], hand: Hand) {
@@ -82,6 +82,11 @@ export function settingMine(run: Run, rules: RunRules): boolean {
 /** A Scout's middle, and how far either way of it a blast has to reach. */
 const middleOf = ({ position: p }: Scout): Vec3 => ({ ...p, y: p.y + SCOUT.size.y / 2 });
 const scoutTarget = (s: Scout) => bodyTarget(middleOf(s), 1);
+/** A Shock Trooper under the ground (#3425): right under a mine where its ridge runs, and no other way. */
+const under = (m: Mine, { position: p, trooper }: Scout, t: { readonly under: number }) =>
+	!!trooper?.ridge &&
+	Math.hypot(p.x - m.at.x, p.z - m.at.z) <= t.under &&
+	Math.abs(p.y - m.at.y) < 0.6;
 
 const off = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -101,7 +106,11 @@ export function minesGo(step: RunStep, rules: RunRules): RunStep {
 	const goes = (m: Mine) =>
 		(m.goesAt !== undefined && m.goesAt <= clock) ||
 		(mineArmed(m, clock, t) &&
-			up.some((s) => mineFeels(m, s.position, t) && share(mineBlast(m, t), scoutTarget(s)) > 0));
+			up.some((s) =>
+				buried(s)
+					? under(m, s, t)
+					: mineFeels(m, s.position, t) && share(mineBlast(m, t), scoutTarget(s)) > 0
+			));
 	const gone = mines.set.filter(goes);
 	if (!gone.length) return step;
 	const blew = gone.map((m) => mineBlast(m, t));
@@ -111,7 +120,12 @@ export function minesGo(step: RunStep, rules: RunRules): RunStep {
 	};
 	for (const at of blew) {
 		for (const s of up) {
-			const damage = mineDamage(off(at, middleOf(s)), t) * share(at, scoutTarget(s));
+			// The ground over a buried one is no shelter where its ridge is; deep under, it feels nothing.
+			const damage = buried(s)
+				? s.trooper?.ridge
+					? mineDamage(off(at, s.position), t)
+					: 0
+				: mineDamage(off(at, middleOf(s)), t) * share(at, scoutTarget(s));
 			if (damage > 0)
 				run = applyHit(run, { victim: { kind: 'scout', id: s.id }, damage, source: at }, rules).run;
 		}

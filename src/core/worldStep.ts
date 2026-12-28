@@ -4,6 +4,7 @@
 // asks `breakThroughStreet` here what running over them costs), and so are the
 // buildings that come down (core/city/ruinSim, which asks `buildingDownAt`
 // what a fall does to a pilot under it). The glass (core/city/glassSim) breaks last.
+import { buried } from './earth/scout';
 import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
 import type { CityLayout, Part } from './city/layout';
@@ -275,10 +276,10 @@ export function buildingDownAt(
 	return buildingFell(fellOn(run, rules, building, box, by), rules, building);
 }
 
-/** A house starting to come down on the Invid in it, on it or right against it: they go with it. One in the air is clear. */
+/** A house starting to come down on the Invid in it, on it or right against it: they go with it. One in the air is clear, and one under the ground (#3425). */
 export function invidCrushed(run: Run, rules: RunRules, box: FallenBox): Run {
 	for (const s of run.scouts ?? []) {
-		if (s.health.left <= 0 || s.flight?.phase === 'air') continue;
+		if (s.health.left <= 0 || s.flight?.phase === 'air' || buried(s)) continue;
 		if (!beside(box, s.position, HOUSE_FALL.near)) continue;
 		const hit = { victim: { kind: 'scout', id: s.id }, damage: s.health.max } as const;
 		run = applyHit(run, hit, rules).run;
