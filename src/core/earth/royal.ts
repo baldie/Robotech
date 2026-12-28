@@ -125,9 +125,11 @@ export const ROYAL = {
 	/**
 	 * Bringing a house down (`Hue.drives`): it saw somebody at its walls, no further off than
 	 * `by` (m), and has lost them; or this many of its own are after somebody that near it. It
-	 * gives up on one after `lastsMs`, fires at this high on its wall and from this far off (m).
+	 * gives up on one after `lastsMs`, fires at this high on its wall and from this far off (m),
+	 * with nothing in the way till this near it (`short`, m). One of its own that feels an engine
+	 * has it for `feltMs` after.
 	 */
-	razes: { by: 4, crowd: 3, lastsMs: 60_000, up: 2, off: 26 },
+	razes: { by: 4, crowd: 3, feltMs: 3000, lastsMs: 60_000, up: 2, off: 26, short: 0.6 },
 	/** What a blow on a house takes off its 80: the big gun's disc, and each missile. */
 	harm: { disc: 8, missile: 4 },
 	/** Its engine is heard every so often (ms). */
@@ -177,6 +179,8 @@ export type RoyalAct =
 			readonly kind: 'gun';
 			readonly ms: number;
 			readonly at: Vec3;
+			/** It is a wall it is for. */
+			readonly wall?: true;
 			readonly fired?: true;
 	  }
 	/** `at`: the wall it is for, if not whoever it last saw. */
@@ -251,6 +255,8 @@ export interface RoyalSenses {
 export interface RoyalStep extends ScoutStep {
 	/** Its arm has just gone up, and it calls. */
 	readonly calls?: true;
+	/** ...only to those with nothing to do: it has seen nobody, and sends them to look. */
+	readonly looks?: true;
 	/** It says where they are. */
 	readonly order?: Order;
 	/** It has lost interest: nobody need watch a house's doors for it. */
@@ -269,6 +275,8 @@ export interface RoyalStep extends ScoutStep {
 		readonly from: Vec3;
 		readonly at: Vec3;
 		readonly heading: number;
+		/** At a wall, and not at somebody. */
+		readonly close?: true;
 	};
 	/** It has begun to: its pods opening, or the ball at its gun. Heard from here. */
 	readonly warns?: Vec3;
@@ -398,6 +406,8 @@ interface Choosing {
 	readonly crowd: Spot | null;
 	/** Where it is hanging now, in a fight: long enough. */
 	readonly stale: Spot | null;
+	/** It is this house it wants a clear shot at, and not somebody at `lead`. */
+	readonly wall?: number;
 }
 
 /** How much each thing matters to it, out of a fight and in one. */
@@ -418,7 +428,7 @@ const CLOSELY = 6;
 function hangs(
 	w: ScoutWorld,
 	sky: Sky,
-	{ here, lead, facing, off, up, fights, crowd, stale }: Choosing
+	{ here, lead, facing, off, up, fights, crowd, stale, wall }: Choosing
 ): NonNullable<RoyalMind['goal']> {
 	const cares = fights ? CARES.fight : CARES.calm;
 	const from = toward(lead, here);
@@ -443,7 +453,8 @@ function hangs(
 		}
 	spots.sort((a, b) => b.worth - a.worth);
 	const theirs = over(lead, 1.4);
-	const seen = (p: Vec3) => clearLine(w.sight, p, theirs);
+	const seen = (p: Vec3) =>
+		clearLine(w.sight, p, wall === undefined ? theirs : short(wallOf(w, sky, wall, p), p));
 	let best = spots[0]!.p;
 	let most = -Infinity;
 	for (const { p, worth } of spots.slice(0, CLOSELY)) {
@@ -661,22 +672,37 @@ export function stepRoyal(
 	/** A house to bring down: till it falls, or it sees whoever it is after somewhere else. */
 	let razes = own.razes && { ...own.razes, ms: own.razes.ms + dtMs };
 	const felled = !!razes && !!fallen?.(razes.house);
+	const lot = razes && w.layout.buildings[razes.house]!.lot;
+	// It sees them out of it, or hears them somewhere else.
 	const elsewhere =
-		!!razes && sees && !beside(w.layout.buildings[razes.house]!.lot, quarry.position, 0);
+		!!lot &&
+		(sees ? !beside(lot, quarry.position, 0) : !!known && !beside(lot, known, 2 * t.razes.by));
 	if (razes && (felled || elsewhere || razes.ms > t.razes.lastsMs)) razes = undefined;
 	// Whoever was in it is under it now, for all it knows.
 	if (felled && !sees) {
 		alert = createAlert();
 		known = null;
 	}
-	if (hue.drives && !razes && !sees && !breaks && was.mind.thinkMs <= 0) {
-		const house = besieged(w, known ? saw : null, mates, fallen);
+	// What it hears is where they are now: only where it saw them last is a house they went into.
+	const lost = !!known && !!saw && apart(saw, known) < 1;
+	if (hue.drives && !razes && !sees && !breaks && (lost || !known) && was.mind.thinkMs <= 0) {
+		const house = besieged(w, known, mates, fallen);
 		if (house !== null) razes = { house, ms: 0 };
 	}
-	/** Where on its wall it fires. */
-	const wall = razes && !sees ? wallOf(w, sky, razes.house, here) : null;
+	/** Where on its wall it fires, if there is nothing else in the way. */
+	const face = razes && !sees ? wallOf(w, sky, razes.house, here) : null;
+	const wall =
+		face &&
+		clearLine(w.sight, muzzleAt(was), short(face, muzzleAt(was))) &&
+		clearLine(w.sight, podAt(was, 1), short(face, podAt(was, 1))) &&
+		clearLine(w.sight, podAt(was, -1), short(face, podAt(was, -1)))
+			? face
+			: null;
 	let act = own.act && { ...own.act, ms: own.act.ms + dtMs };
 	if (act && act.kind !== 'guard' && (!fights || breaks)) act = null;
+	// Something has come between it and the wall it was about to fire at, or it is down.
+	if ((act?.kind === 'gun' && act.wall && !act.fired) || (act?.kind === 'pods' && act.at))
+		if (!wall) act = null;
 	const coming = inbound.some((p) => apart(p, here) < t.guard.sees && faces(p) < t.guard.arc);
 	if (act?.kind === 'guard') {
 		act = { ...act, idleMs: coming ? 0 : act.idleMs + dtMs };
@@ -710,7 +736,8 @@ export function stepRoyal(
 					nth,
 					from,
 					at: act.at ?? over(saw ?? round3(here, was.heading), 1),
-					heading: was.heading
+					heading: was.heading,
+					...(act.at ? { close: true as const } : {})
 				}
 			};
 			act = { ...act, gone: nth + 1 };
@@ -744,7 +771,7 @@ export function stepRoyal(
 			(!sees || clearLine(w.sight, muzzle, chest, 'enemyRound'));
 		// With them loading it comes in with the gun; else its missiles first.
 		if (gun && (spentMs !== null || !pods)) {
-			act = { kind: 'gun', ms: 0, at: chest };
+			act = { kind: 'gun', ms: 0, at: chest, ...(sees ? {} : { wall: true as const }) };
 			more = { ...more, warns: over(here, t.eye) };
 		} else if (pods) {
 			act = { kind: 'pods', ms: 0, gone: 0, ...(sees ? {} : { at: chest }) };
@@ -765,7 +792,8 @@ export function stepRoyal(
 		if (point.ms >= t.point.raiseMs) {
 			more = {
 				...more,
-				order: { by: was.id, rank: RANK.royalCommand, at: point.at, leave: [] }
+				order: { by: was.id, rank: RANK.royalCommand, at: point.at, leave: [] },
+				looks: true
 			};
 			rest.point = t.sends.restMs;
 			point = null;
@@ -901,7 +929,9 @@ export function stepRoyal(
 				const { lot } = w.layout.buildings[razes.house]!;
 				const middle = { x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 };
 				look = { ...middle, y: sky.ground.height(here.x, here.z) };
-				if (mind.thinkMs <= 0 && (!goal || !chose || apart(chose.by, look) > 1)) {
+				// Something stands in its way from here: it tries another side.
+				const blocked = !wall && !!chose && mind.ms - chose.ms > t.shiftMs && !act;
+				if (mind.thinkMs <= 0 && (!goal || !chose || blocked || apart(chose.by, look) > 1)) {
 					goal = hangs(w, sky, {
 						here,
 						lead: look,
@@ -909,7 +939,8 @@ export function stepRoyal(
 						up: t.high.fights,
 						fights: false,
 						crowd: null,
-						stale: null
+						stale: blocked ? goal : null,
+						wall: razes.house
 					});
 					chose = { by: look, ms: mind.ms };
 					mind = { ...mind, thinkMs: t.thinkMs };
@@ -967,7 +998,7 @@ export function stepRoyal(
 					if (hue.drives && p && !point && !rest.point) {
 						const at = { x: p.x, y: sky.ground.height(p.x, p.z), z: p.z };
 						point = { phase: 'raise', ms: 0, at, sends: true };
-						more = { ...more, calls: true };
+						more = { ...more, calls: true, looks: true };
 					}
 				}
 				const p = w.places.rounds[mind.next];
@@ -1082,6 +1113,16 @@ export function stepRoyal(
 	};
 }
 
+/** `p` as seen from `from`, but for the last of the way to it: the wall it is on is in nobody's way. */
+function short(p: Vec3, from: Vec3): Vec3 {
+	const far = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z) || 1;
+	const k = Math.max(0, 1 - ROYAL.razes.short / far);
+	return {
+		x: from.x + (p.x - from.x) * k,
+		y: from.y + (p.y - from.y) * k,
+		z: from.z + (p.z - from.z) * k
+	};
+}
 /** The spot on `house`'s nearest wall it fires at from `here`. */
 function wallOf(w: ScoutWorld, sky: Sky, house: number, here: Spot): Vec3 {
 	const { x0, x1, z0, z1 } = w.layout.buildings[house]!.lot;
@@ -1089,20 +1130,29 @@ function wallOf(w: ScoutWorld, sky: Sky, house: number, here: Spot): Vec3 {
 	return { x: p.x, y: sky.ground.height(here.x, here.z) + ROYAL.razes.up, z: p.z };
 }
 
-/** The house it has reason to think somebody is in, whom it does not see (`ROYAL.razes`): where it last saw them, or where its crowd is. */
+/**
+ * Whether what `s` is after is more than somebody's word (#3432): it has seen them itself a
+ * moment ago, or feels their engine. One that was only sent somewhere has found nobody.
+ */
+const onto = ({ alert, mind: { felt } }: Scout): boolean =>
+	alert.state === 'spotted' || (!!felt && !felt.rooted && felt.quietMs < ROYAL.razes.feltMs);
+
+/** The house it has reason to think somebody is in, whom it does not see (`ROYAL.razes`): where it last saw them, `lost`, or with nothing of its own to go on, where its crowd has them. */
 function besieged(
 	w: ScoutWorld,
-	saw: Vec3 | null,
+	lost: Vec3 | null,
 	mates: readonly Scout[],
 	fallen: ((building: number) => boolean) | undefined
 ): number | null {
 	const { by, crowd } = ROYAL.razes;
-	const after = mates.filter((s) => s.alert.state !== 'unaware');
+	const after = lost ? [] : mates.filter(onto);
+	if (!lost && after.length < crowd) return null;
 	const at = w.layout.buildings.findIndex(
 		({ lot }, id) =>
 			!fallen?.(id) &&
-			((saw && beside(lot, saw, by)) ||
-				after.filter((s) => beside(lot, s.position, by)).length >= crowd)
+			(lost
+				? beside(lot, lost, by)
+				: after.filter((s) => beside(lot, s.position, by)).length >= crowd)
 	);
 	return at < 0 ? null : at;
 }

@@ -225,6 +225,20 @@ export function keepOn(invid: readonly Scout[], from: Caller, order: Order): rea
 	});
 }
 
+/** Whether `s` has nothing on: it knows of nobody, and nobody but `by` has told it anything. */
+export const idle = (s: Scout, by: number): boolean =>
+	s.told ? s.told.by === by && s.told.phase === 'call' : s.alert.state === 'unaware';
+
+/** `invid` with `say` said to those of them that are `whom` alone. */
+export function among(
+	invid: readonly Scout[],
+	whom: (s: Scout) => boolean,
+	say: (some: readonly Scout[]) => readonly Scout[]
+): readonly Scout[] {
+	const said = new Map(say(invid.filter(whom)).map((s) => [s.id, s]));
+	return invid.map((s) => said.get(s.id) ?? s);
+}
+
 /** `invid` as `by`, who told some of them, goes down: those stop and look about, with only their own eyes to go by. */
 export const cutStrings = (invid: readonly Scout[], by: number): readonly Scout[] =>
 	invid.map((s) => {

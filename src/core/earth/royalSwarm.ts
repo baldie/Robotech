@@ -26,6 +26,8 @@ export const SWARM = {
 	/** How far up it leaves, and the first and last of them to each side (radians): out rather than up, so that whoever they are for sees them all the way. */
 	up: 0.04,
 	fan: 0.8,
+	/** The same for a swarm at a wall, which gets out of nobody's way: tight, so as to strike nothing beside it. */
+	close: 0.12,
 	/** Each goes for somewhere this near the spot (m), a ring of them. */
 	ring: 0.4,
 	/** What it strikes with, its middle to its edge (m). */
@@ -58,18 +60,21 @@ export function launched(
 		nth,
 		from,
 		at,
-		heading
+		heading,
+		close
 	}: {
 		readonly id: string;
 		readonly nth: number;
 		readonly from: Vec3;
 		readonly at: Vec3;
 		readonly heading: number;
+		/** At a wall, and not at somebody. */
+		readonly close?: true;
 	},
 	by: number
 ): SwarmMissile {
 	// Fanned from its left to its right, every other one a little steeper.
-	const yaw = heading + SWARM.fan * ((2 * nth) / (SWARM.count - 1) - 1);
+	const yaw = heading + (close ? SWARM.close : SWARM.fan) * ((2 * nth) / (SWARM.count - 1) - 1);
 	const up = SWARM.up + (nth % 2 ? 0.2 : 0);
 	const flat = Math.cos(up);
 	return {

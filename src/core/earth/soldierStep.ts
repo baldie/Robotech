@@ -20,8 +20,9 @@ import {
 	type RunStep,
 	type SoldierBeam
 } from '../run';
-import { call, cutStrings, dismiss, give, keepOn, toldOn } from './invidOrders';
+import { among, call, cutStrings, dismiss, give, idle, keepOn, toldOn } from './invidOrders';
 import { scoutUp, type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
+import type { RoyalStep } from './royal';
 import { callerOf, SOLDIER, stepSoldier, type SoldierStep } from './soldier';
 
 /** How far off it hears what the player does (m): far less than a Zentraedi, who has a city of noise to hear it over. Guesses. */
@@ -93,13 +94,21 @@ export const heeding = (invid: readonly Scout[]): readonly Scout[] =>
 	invid.map((s) => toldOn(s, STEP_MS));
 
 /** What those who lead them did in `went`, passed on to `now`: one down, one calling, an arm come down, or a Royal Command Battloid (#3432) saying again where. */
-export function relay(now: readonly Scout[], went: readonly SoldierStep[]): readonly Scout[] {
-	for (const { scout, down, calls, order, over } of went) {
+export function relay(
+	now: readonly Scout[],
+	went: readonly (SoldierStep & Pick<RoyalStep, 'looks'>)[]
+): readonly Scout[] {
+	for (const { scout, down, calls, order, over, looks } of went) {
 		if (scout.kind !== 'soldier' && scout.kind !== 'royalCommand') continue;
 		if (down) now = cutStrings(now, scout.id);
 		if (over) now = dismiss(now, scout.id);
-		if (calls) now = call(now, callerOf(scout));
-		if (order) now = (scout.royal ? keepOn : give)(now, callerOf(scout), order);
+		const me = callerOf(scout);
+		const say = (invid: readonly Scout[]) => {
+			if (calls) invid = call(invid, me);
+			return order ? (scout.royal ? keepOn : give)(invid, me, order) : invid;
+		};
+		// Sent only to look about (#3432), those who are after somebody or have been told already are left be.
+		now = looks ? among(now, (s) => idle(s, me.id), say) : say(now);
 	}
 	return now;
 }
