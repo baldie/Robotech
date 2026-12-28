@@ -38,8 +38,10 @@ import type { Snapshot } from '../snapshots';
  * down: a version 18 page would predict neither as the room does.
  * 20 (#3294): a record says whether the Accelerate button is held (`gas`), and it
  * is what drives: a version 19 page would push its car along with the stick.
+ * 21 (#3596): a record says whether jump is held (`up`), so Cyclone
+ * armour's thrusters burn while held: a version 20 room refuses it at the door.
  */
-export const MP_VERSION = 20;
+export const MP_VERSION = 21;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -219,6 +221,8 @@ export interface WireFoot {
 	readonly tilt: number;
 	readonly sprint: boolean;
 	readonly jump: boolean;
+	/** Jump held this step (#3596): Cyclone armour's thrusters burn while held. Absent: not held. */
+	readonly up?: true;
 	readonly crouch: boolean;
 	readonly use: boolean;
 	readonly radar: boolean;

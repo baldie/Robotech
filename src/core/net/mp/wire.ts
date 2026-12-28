@@ -42,6 +42,7 @@ export const FOOT_SORT: Readonly<Record<keyof Required<FootIntent>, Sort>> = {
 	tilt: 'hands',
 	sprint: 'hands',
 	jump: 'hands',
+	up: 'hands',
 	crouch: 'hands',
 	use: 'hands',
 	radar: 'hands',
@@ -94,7 +95,8 @@ export function toWire(record: InputRecord): WireRecord {
 									crouch: f.crouch ?? false,
 									use: f.use ?? false,
 									radar: f.radar ?? false,
-									gas: f.gas ?? false
+									gas: f.gas ?? false,
+									...(f.up ? { up: true as const } : {})
 								}
 							: null
 					}
@@ -176,18 +178,21 @@ const isIntent = shaped({
 	hop: bool,
 	crouch: bool
 });
-const isFoot = shaped({
-	forward: num,
-	right: num,
-	turn: num,
-	tilt: num,
-	sprint: bool,
-	jump: bool,
-	crouch: bool,
-	use: bool,
-	radar: bool,
-	gas: bool
-});
+const isFoot = shaped(
+	{
+		forward: num,
+		right: num,
+		turn: num,
+		tilt: num,
+		sprint: bool,
+		jump: bool,
+		crouch: bool,
+		use: bool,
+		radar: bool,
+		gas: bool
+	},
+	{ up: (x) => x === true }
+);
 export const isWireRecord = shaped({
 	tick,
 	presses: (x) => Array.isArray(x) && x.length <= PRESSES.length && x.every(press),
@@ -450,6 +455,7 @@ function handsOn(r: WireRecord): boolean {
 			Math.abs(f.tilt) > ACTIVE_EPS ||
 			f.sprint ||
 			f.jump ||
+			f.up ||
 			f.crouch ||
 			f.use ||
 			f.radar ||

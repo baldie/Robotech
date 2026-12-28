@@ -7,7 +7,7 @@ import { traceBeam } from '../onfoot/blaster';
 import { SHOULDER } from '../onfoot/camera';
 import { hands } from '../players/stepWorld.checks';
 import { stepRun, type Run } from '../run';
-import { armoured, JUMP, layoutOf, openingOf, play, rulesOf, STILL } from './armourJump.checks';
+import { armoured, go, layoutOf, openingOf, play, rulesOf } from './armourJump.checks';
 import { openFloor } from './homeInterior';
 import type { HomeId } from './homePlans';
 import { homesOf } from './homes.checks';
@@ -45,13 +45,13 @@ const floorOf = ({ b, id, hole }: Opened, n: number): Vec3[] =>
 		z: hole.z0 + ((hole.z1 - hole.z0) * (Math.floor(k / n) + 0.5)) / n
 	}));
 
-/** The armour at the top of its jump from `at`. */
+/** The armour at the top of its full jump from `at`, jump held all the way up (#3596). */
 function aloft(at: { x: number; z: number; heading: number }): Run {
 	const up = play(
 		rules,
-		stepRun(armoured(rules, at.x, at.z, at.heading), JUMP, rules).run,
+		stepRun(armoured(rules, at.x, at.z, at.heading), go({ jump: true, up: true }), rules).run,
 		90,
-		STILL
+		go({ up: true })
 	);
 	const { run } = up.reduce((a, s) => (s.run.foot!.position.y > a.run.foot!.position.y ? s : a));
 	expect(run.foot!.position.y).toBeGreaterThan(3);
