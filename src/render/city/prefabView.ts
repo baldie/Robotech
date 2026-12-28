@@ -72,7 +72,9 @@ export function createPrefabView(
 							? 'Landmark towers'
 							: id === 'openprefabs'
 								? 'Walk-in prefab buildings'
-								: 'Prefab buildings',
+								: id === 'homes'
+									? 'Worn homes'
+									: 'Prefab buildings',
 					look,
 					parent: root,
 					shaded: true,

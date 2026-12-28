@@ -55,10 +55,10 @@ export default {
 	),
 	'scout-fly-roof': {
 		about: 'An Invid Scout that saw you on a roof, on its way up (#3301)',
-		query: `${EARTH}&shotpilot=49.5:4:11.5:226&shotbleed=37.5:0:46`,
+		query: `${EARTH}&shotpilot=-136.5:4:47.5:226&shotbleed=-148.5:36:46`,
 		frame: 36,
 		frameMs: 100,
-		camera: '47:3.5:8,15,20,-8'
+		camera: '-139:3.5:44,15,20,-8'
 	},
 	'scout-front': show('stand', '-175:1.35:1,6,90,-4', 'The Invid Scout (#3119) from the front'),
 	'scout-side': show('stand', '-175:1.35:1,6,0,-4', 'The Invid Scout (#3119) from its side'),

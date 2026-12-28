@@ -59,6 +59,11 @@ const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
 	'jsprops/mailbox': 60,
 	'megaprops/bin': 30,
 	'jsprops/bicycle': 15,
+	'yards/picket': 20,
+	'yards/picket-gap': 15,
+	'yards/privacy': 40,
+	'yards/mailbox': 15,
+	'yards/bike': 10,
 	// The heaps (#1210): what a full crate or a pallet weighs; the barrier is concrete.
 	'breakprops/crate': 25,
 	'breakprops/crate-large': 60,

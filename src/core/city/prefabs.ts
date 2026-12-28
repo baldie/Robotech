@@ -42,6 +42,8 @@
  * #1310) the generated towers in the landmarks' place. `sim`: the parts are
  * solid. Engine-free and seeded.
  */
+import type { HomeId } from '../earth/homePlans';
+import { homePrefab, isHomeId } from '../earth/homePrefabs';
 import { seeded } from '../breach/random';
 import { localeOf } from '../world/locale';
 import { frontOf, withoutDressingOf, type Side } from '../depot/depots';
@@ -79,8 +81,8 @@ const mm = (v: number) => Math.round(v * 1000) / 1000;
 export type PrefabKind = PrefabId | TowerId;
 
 /** The kit a prefab's model is an item of. */
-export const prefabKit = (id: PrefabKind): KitId =>
-	(TOWER_IDS as readonly string[]).includes(id) ? 'towers' : 'prefabs';
+export const prefabKit = (id: PrefabKind | HomeId): KitId =>
+	isHomeId(id) ? 'homes' : (TOWER_IDS as readonly string[]).includes(id) ? 'towers' : 'prefabs';
 
 /** A box of a prefab's part list, in its own frame, the pack's (metres, front +z, ground y = 0; x as in the pack's file, not yet negated as drawn). */
 export interface PrefabBox extends Rect {
@@ -131,6 +133,8 @@ export interface Prefab {
 	 * draws none, its walls and steps stand on y = 0, seated there on the paving.
 	 */
 	readonly floor?: { readonly top: number; readonly rect: Rect };
+	/** How high its model's y = 0 stands (m), given outright (#2912, a home's: its floor at our ground floor's). */
+	readonly seat?: number;
 }
 
 /**
@@ -139,7 +143,7 @@ export interface Prefab {
  * pavement it is walked in from, never under it. Its parts go with it.
  */
 export function seatOf(p: Prefab): number {
-	return mm(KERB - (p.floor?.top ?? 0));
+	return p.seat ?? mm(KERB - (p.floor?.top ?? 0));
 }
 
 /**
@@ -779,16 +783,17 @@ export const BAKED_PREFABS: Readonly<Record<PrefabId, Prefab>> = Object.fromEntr
 
 /** What a prefab building is: its kind's sealed prefab (baked, #1525, or hand-made), or the one you can walk into (#1381). */
 export function prefabOf(place: {
-	readonly id: PrefabKind;
+	readonly id: PrefabKind | HomeId;
 	readonly open?: unknown;
 	readonly baked?: boolean;
 }): Prefab {
+	if (isHomeId(place.id)) return homePrefab(place.id);
 	if (place.open) return OPEN_PREFABS[place.id as OpenPrefabId];
-	return place.baked ? BAKED_PREFABS[place.id as PrefabId] : PREFABS[place.id];
+	return place.baked ? BAKED_PREFABS[place.id as PrefabId] : PREFABS[place.id as PrefabKind];
 }
 
 /** Whether a prefab of `kind` (walk-in with `open`) takes its baked collision when asked for it: the sealed Tactical City ones (#1525, slice 1). */
-const bakes = (kind: PrefabKind, open: boolean) =>
+const bakes = (kind: PrefabKind | HomeId, open: boolean) =>
 	!open && (PREFAB_IDS as readonly string[]).includes(kind);
 
 /**
@@ -804,7 +809,7 @@ export function pickBakedCollision(search: string): 'baked' | 'off' {
 
 /** The kit item a prefab building's model is (#1381: a walk-in one's from `openprefabs`). */
 export function prefabItem(place: Pick<PrefabPlace, 'id' | 'open'>): ItemRef {
-	return `${place.open ? 'openprefabs' : prefabKit(place.id)}/${place.id}` as ItemRef;
+	return `${place.open && !isHomeId(place.id) ? 'openprefabs' : prefabKit(place.id)}/${place.id}` as ItemRef;
 }
 
 /**
@@ -1043,8 +1048,8 @@ export function pickPrefabLots(layout: CityLayout, t = PREFAB): number[] {
  * unless `baked` is false, where it has one (the sealed Tactical City kinds).
  */
 export function prefabBuilding(
-	b: Building,
-	id: PrefabKind,
+	b: Pick<Building, 'lot'>,
+	id: PrefabKind | HomeId,
 	side: Side,
 	open = false,
 	baked = true

@@ -298,6 +298,8 @@ function reachOut(
 /** `wall_window`'s sill under each pane of the floor's outer walls, inside, as wide as the pane. */
 export function shellSills(site: FloorSite): Placement[] {
 	const floor = site.floor;
+	// A measured house's (#2912) windows are its model's, sills and all.
+	if (floor.rooms) return [];
 	const [sw, sh, sd] = itemSize(shellItem('sill'));
 	const out: Placement[] = [];
 	for (const w of floor.perimeter) {

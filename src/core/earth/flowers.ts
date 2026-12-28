@@ -190,8 +190,9 @@ export function layFlowers(town: FlowerTown): Patch[] {
 	const rnd = seeded((town.seed ^ 0x3227_0f1) >>> 0);
 	const range = (from: number, to: number) => from + (to - from) * rnd();
 	const clear = clearIn(town);
-	const [main, ...sides] = town.streets;
+	const [main, ...rest] = town.streets;
 	if (!main) return [];
+	const sides = rest.filter((s) => s.axis !== main.axis);
 	const nearest = (rects: readonly Rect[], { x, z }: Spot) =>
 		Math.min(...rects.map((r) => toRect(r, x, z)));
 

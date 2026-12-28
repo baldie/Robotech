@@ -1727,6 +1727,365 @@
 		"sealed": true
 	},
 	{
+		"id": "homes",
+		"source": "assets/private/eh98/WornHomes/",
+		"private": true,
+		"sourceHash": "8eafe05ec0a68a5b",
+		"configHash": "1fe47f5d4531e85f",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 497,
+		"sourceTriangles": 101771,
+		"triangles": 101771,
+		"primitives": 38,
+		"items": [
+			{
+				"id": "ranch-a",
+				"triangles": 3915,
+				"size": [
+					18.9,
+					4.9,
+					12.45
+				]
+			},
+			{
+				"id": "ranch-a.far",
+				"triangles": 578,
+				"size": [
+					18.9,
+					4.9,
+					12.45
+				]
+			},
+			{
+				"id": "ranch-b",
+				"triangles": 3969,
+				"size": [
+					18.9,
+					4.9,
+					12.45
+				]
+			},
+			{
+				"id": "ranch-b.far",
+				"triangles": 576,
+				"size": [
+					18.9,
+					4.9,
+					12.45
+				]
+			},
+			{
+				"id": "ranch-hurt",
+				"triangles": 4316,
+				"size": [
+					18.585,
+					4.9,
+					12.45
+				]
+			},
+			{
+				"id": "ranch-hurt.far",
+				"triangles": 744,
+				"size": [
+					18.5,
+					4.9,
+					12.45
+				]
+			},
+			{
+				"id": "colonial-a",
+				"triangles": 4771,
+				"size": [
+					11.21,
+					9.15,
+					10.35
+				]
+			},
+			{
+				"id": "colonial-a.far",
+				"triangles": 790,
+				"size": [
+					11.21,
+					8.92,
+					10.35
+				]
+			},
+			{
+				"id": "colonial-b",
+				"triangles": 4780,
+				"size": [
+					11.21,
+					9.15,
+					10.35
+				]
+			},
+			{
+				"id": "colonial-b.far",
+				"triangles": 780,
+				"size": [
+					11.21,
+					8.92,
+					10.35
+				]
+			},
+			{
+				"id": "colonial-hurt",
+				"triangles": 5182,
+				"size": [
+					11.21,
+					9.15,
+					10.35
+				]
+			},
+			{
+				"id": "colonial-hurt.far",
+				"triangles": 959,
+				"size": [
+					11.21,
+					8.92,
+					10.35
+				]
+			},
+			{
+				"id": "bungalow-a",
+				"triangles": 4265,
+				"size": [
+					10.5,
+					5.45,
+					15.35
+				]
+			},
+			{
+				"id": "bungalow-a.far",
+				"triangles": 584,
+				"size": [
+					10.5,
+					5.22,
+					15.35
+				]
+			},
+			{
+				"id": "bungalow-b",
+				"triangles": 4302,
+				"size": [
+					10.5,
+					5.45,
+					15.35
+				]
+			},
+			{
+				"id": "bungalow-b.far",
+				"triangles": 583,
+				"size": [
+					10.5,
+					5.22,
+					15.35
+				]
+			},
+			{
+				"id": "bungalow-hurt",
+				"triangles": 4505,
+				"size": [
+					10.5,
+					5.1,
+					15.17
+				]
+			},
+			{
+				"id": "bungalow-hurt.far",
+				"triangles": 598,
+				"size": [
+					10.5,
+					5.1,
+					15.17
+				]
+			},
+			{
+				"id": "cape-a",
+				"triangles": 2828,
+				"size": [
+					9.7,
+					7.15,
+					9.4
+				]
+			},
+			{
+				"id": "cape-a.far",
+				"triangles": 475,
+				"size": [
+					9.7,
+					6.92,
+					9.4
+				]
+			},
+			{
+				"id": "cape-b",
+				"triangles": 2847,
+				"size": [
+					9.7,
+					7.15,
+					9.47
+				]
+			},
+			{
+				"id": "cape-b.far",
+				"triangles": 461,
+				"size": [
+					9.7,
+					6.92,
+					9.47
+				]
+			},
+			{
+				"id": "cape-hurt",
+				"triangles": 4052,
+				"size": [
+					9.7,
+					7.251,
+					15.957
+				]
+			},
+			{
+				"id": "cape-hurt.far",
+				"triangles": 839,
+				"size": [
+					9.7,
+					7.021,
+					15.169
+				]
+			},
+			{
+				"id": "farmhouse-a",
+				"triangles": 6378,
+				"size": [
+					13.85,
+					9.55,
+					11.562
+				]
+			},
+			{
+				"id": "farmhouse-a.far",
+				"triangles": 1365,
+				"size": [
+					13.85,
+					9.32,
+					11.562
+				]
+			},
+			{
+				"id": "farmhouse-b",
+				"triangles": 6298,
+				"size": [
+					13.85,
+					9.55,
+					11.57
+				]
+			},
+			{
+				"id": "farmhouse-b.far",
+				"triangles": 1349,
+				"size": [
+					13.85,
+					9.32,
+					11.57
+				]
+			},
+			{
+				"id": "farmhouse-hurt",
+				"triangles": 8054,
+				"size": [
+					13.85,
+					9.32,
+					12.512
+				]
+			},
+			{
+				"id": "farmhouse-hurt.far",
+				"triangles": 1410,
+				"size": [
+					13.85,
+					9.2,
+					12.512
+				]
+			},
+			{
+				"id": "mobile-a",
+				"triangles": 3364,
+				"size": [
+					17.035,
+					3.509,
+					8
+				]
+			},
+			{
+				"id": "mobile-a.far",
+				"triangles": 526,
+				"size": [
+					16.2,
+					3.509,
+					8
+				]
+			},
+			{
+				"id": "mobile-b",
+				"triangles": 3443,
+				"size": [
+					17.194,
+					3.509,
+					8
+				]
+			},
+			{
+				"id": "mobile-b.far",
+				"triangles": 518,
+				"size": [
+					16.2,
+					3.509,
+					8
+				]
+			},
+			{
+				"id": "mobile-hurt",
+				"triangles": 3891,
+				"size": [
+					17.07,
+					5.291,
+					8
+				]
+			},
+			{
+				"id": "mobile-hurt.far",
+				"triangles": 637,
+				"size": [
+					16.15,
+					5.291,
+					8
+				]
+			},
+			{
+				"id": "ruin",
+				"triangles": 5246,
+				"size": [
+					9.531,
+					9.35,
+					9.776
+				]
+			},
+			{
+				"id": "ruin.far",
+				"triangles": 1593,
+				"size": [
+					9.419,
+					9.35,
+					9.776
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "jsprops",
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
 		"private": true,
@@ -5007,6 +5366,104 @@
 					7.68,
 					1.45,
 					0.86
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
+		"id": "yards",
+		"source": "assets/private/eh98/WornHomes/",
+		"private": true,
+		"sourceHash": "d14994f84e48b82a",
+		"configHash": "3a6a79f3d3902c0b",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 465,
+		"sourceTriangles": 4086,
+		"triangles": 4086,
+		"primitives": 9,
+		"items": [
+			{
+				"id": "picket",
+				"triangles": 316,
+				"size": [
+					3.012,
+					1.392,
+					0.138
+				]
+			},
+			{
+				"id": "picket-gap",
+				"triangles": 188,
+				"size": [
+					3.045,
+					1.391,
+					0.236
+				]
+			},
+			{
+				"id": "picket-down",
+				"triangles": 364,
+				"size": [
+					3.012,
+					0.461,
+					1.667
+				]
+			},
+			{
+				"id": "privacy",
+				"triangles": 264,
+				"size": [
+					3,
+					2.22,
+					0.192
+				]
+			},
+			{
+				"id": "privacy-down",
+				"triangles": 360,
+				"size": [
+					3,
+					0.528,
+					2.4
+				]
+			},
+			{
+				"id": "mailbox",
+				"triangles": 166,
+				"size": [
+					0.833,
+					1.448,
+					0.72
+				]
+			},
+			{
+				"id": "swings",
+				"triangles": 576,
+				"size": [
+					7.2,
+					2.713,
+					2.291
+				]
+			},
+			{
+				"id": "trampoline",
+				"triangles": 1176,
+				"size": [
+					5.045,
+					3.07,
+					5.247
+				]
+			},
+			{
+				"id": "bike",
+				"triangles": 676,
+				"size": [
+					1.389,
+					0.76,
+					1.781
 				]
 			}
 		],

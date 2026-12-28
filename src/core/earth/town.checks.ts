@@ -24,9 +24,10 @@ export function checkTown(seed: number): void {
 	});
 	t.buildings.forEach((b, i) => {
 		const at = `seed ${seed}, house ${i}`;
-		expect([4, 8, 12], `${at}, one to three storeys`).toContain(
-			Math.max(...b.parts.map((p) => p.y1))
-		);
+		// (The middle's homes, #2912, are the pack's own heights: a storey or two under a ridge.)
+		const tall = Math.max(...b.parts.map((p) => p.y1));
+		if (b.prefab) expect(tall, `${at}, one or two storeys`).toBeLessThan(13);
+		else expect([4, 8, 12], `${at}, one to three storeys`).toContain(tall);
 		// Open land all round the town.
 		const inland = Math.min(
 			b.lot.x0 - ground.x0,

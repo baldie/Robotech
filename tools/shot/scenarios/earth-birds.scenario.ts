@@ -6,7 +6,7 @@ export default {
 	'earth-birds': {
 		about: 'Birds on the roof beside the start of the Earth town (#3239), sitting',
 		query: `${EARTH}&scout=off&birds=on`,
-		camera: '-149.3:8.2:20,4.5,150,-12',
+		camera: '-173.5:12.2:-10.3,4.5,120,-12',
 		frame: 16
 	}
 } satisfies Record<string, Scenario>;

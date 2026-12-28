@@ -146,12 +146,12 @@ describe('pushing through a Flower of Life (#3371)', () => {
 	it('holds back the Cyclone’s armour on its legs as it does the pilot', () => {
 		const riding = tapped(bikeBeside(facing(street.x, street.z, 0, 30))).run;
 		const armour = { ...createArmour(), k: 1, up: true };
-		const stood = (off: number): Run => {
-			const [x, z] = [street.x, street.z - off];
+		const stood = (off: number, by: { x: number; z: number } = street): Run => {
+			const [x, z] = [by.x, by.z - off];
 			const drive = { ...riding.drive!, x, z, heading: 0, vx: 0, vz: 0, armour };
 			return { ...riding, drive, foot: { ...riding.foot!, position: at(x, z), yaw: 0, facing: 0 } };
 		};
-		const free = speedOf(last(play(stood(14), 700, WALK)));
+		const free = speedOf(last(play(stood(20, patches.at(-1)!), 700, WALK)));
 		const steps = play(stood(6), 3000, WALK);
 		const among = inside(steps, street).map((s) => speedOf(s.run));
 		expect(among.length).toBeGreaterThan(5);

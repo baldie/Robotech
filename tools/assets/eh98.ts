@@ -32,7 +32,10 @@ export type Eh98Pack =
 	| 'checkpoint'
 	| 'destructible'
 	| 'tactical'
-	| 'station';
+	| 'station'
+	| 'suburb'
+	| 'ruins'
+	| 'homes';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -52,7 +55,13 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	// (#1295), its whole `buildings/` as sealed prefab lots (core/city/prefabs).
 	tactical: `${EH98_ROOT}LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/`,
 	// Low Poly Sci-Fi Station (#2176): its `props/console` only, the depots' store console.
-	station: `${EH98_ROOT}LowPolySciFiStation_FBX_GLB_OBJ/LowPolySciFiStation/`
+	station: `${EH98_ROOT}LowPolySciFiStation_FBX_GLB_OBJ/LowPolySciFiStation/`,
+	// Low Poly Suburb and Low Poly Post-Apocalyptic City (#2912): the first's houses, yards and
+	// fences, the second's `ruin_house` alone.
+	suburb: `${EH98_ROOT}LowPolySuburb_FBX_GLB_OBJ/LowPolySuburb/`,
+	ruins: `${EH98_ROOT}LowPolyPostApocalypticCity_FBX_GLB_OBJ/LowPolyPostApocalypticCity/`,
+	// Not a pack: those houses worn down (tools/assets/homes), the `homes` kit's source.
+	homes: `${EH98_ROOT}WornHomes/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -123,7 +132,11 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	tactical: [],
 	// Low Poly Sci-Fi Station (#2176): every name prefixed SF_. Its screens and buttons
 	// glow in the pack and stay lit (kit.ts); its greys keep their colours, pastel-lifted.
-	station: []
+	station: [],
+	// The Earth town's homes and yards (#2912): worn by tools/assets/homes, or recoloured by the kit.
+	suburb: [],
+	ruins: [],
+	homes: []
 };
 
 /**

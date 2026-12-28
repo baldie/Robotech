@@ -21,7 +21,7 @@ export default {
 	}),
 	'earth-gallant-left': {
 		about: 'The Gallant H-90 in the left hand, a cell of Protoculture in the right (#3245)',
-		query: `${EARTH}&scout=off&shotpilot=-75.4:0:-18:0&shotcam=pilot,1.8,~-100,8,1.1`,
+		query: `${EARTH}&scout=off&shotpilot=128.6:0:12.6:290&shotcam=pilot,1.8,~-100,8,1.1`,
 		steps: [
 			{ frame: 20, down: ['KeyF'] },
 			{ frame: 24, up: ['KeyF'] },

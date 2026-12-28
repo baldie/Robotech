@@ -62,6 +62,9 @@ import { groundAt, levelsOf, tramStairRects } from './levels';
 import { bunkerInterior } from './bunker';
 import type { Placement } from './dressing';
 import { placedDoorways } from './prefabs';
+import { homeInterior } from '../earth/homeInterior';
+import { isHomeId } from '../earth/homePrefabs';
+import type { HomeUse } from './rooms';
 
 export {
 	cellsAround,
@@ -207,6 +210,17 @@ export interface Floor {
 	 * Absent on every other floor.
 	 */
 	readonly dress?: readonly Placement[];
+	/**
+	 * Its rooms, wall to wall, and what each is for (#2912, a measured house's):
+	 * core/city/office `siteOf` furnishes these and nothing else, with no spine
+	 * or stair core of the city's own. Absent: read off the walls and the spine.
+	 */
+	readonly rooms?: readonly FloorRoom[];
+}
+
+/** A room of a floor that names its own (#2912); no `use`, a hall or a bathroom, left bare. */
+export interface FloorRoom extends Rect {
+	readonly use?: HomeUse;
 }
 
 /**
@@ -368,7 +382,12 @@ export interface StreetDoor {
 	 * (#996, core/city/openings), and what it opens onto. Absent on a street door.
 	 */
 	readonly onto?: StoreyOpening['onto'];
+	/** A doorway with no leaves of ours (#2912): its door is gone, or hangs open in the model. */
+	readonly bare?: true;
 }
+
+/** Whether a street door has leaves to hang, swing or draw: not a party wall's doorway (#1065), nor a `bare` one. */
+export const hasLeaves = (d: StreetDoor): boolean => d.party === undefined && !d.bare;
 
 /**
  * A door a pilot on foot uses (#996): a street door, or one onto a footbridge
@@ -1726,7 +1745,7 @@ const TREAD = STAIR.tread;
 const WELL_RISERS = 10;
 
 /** A rail stands this far off the edge it guards. */
-const RAIL_OFF = 0.06;
+export const RAIL_OFF = 0.06;
 
 /** A plan rectangle in the frame, in the world. */
 const planRect = (frame: Frame, r: { a0: number; a1: number; b0: number; b1: number }) =>
@@ -1871,7 +1890,7 @@ export const RAIL = 1.05;
 const RAIL_THICK = 0.08;
 
 /** A level rail's collision: one thin wall, its full height. */
-function railBoxes(r: Rail): Box[] {
+export function railBoxes(r: Rail): Box[] {
 	return [wallBox(r.a, r.b, RAIL_THICK, Math.min(r.y0, r.y1), Math.max(r.y0, r.y1) + r.height)];
 }
 
@@ -1883,7 +1902,7 @@ function railBoxes(r: Rail): Box[] {
  * (-1 and 1: either edge), where its rail is drawn: RAIL_OFF in from the edge
  * (#1089; it stood on the edge, so the body went that far into the rail).
  */
-function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
+export function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 	const d = sub(f.to, f.from);
 	const run = len(d);
 	const dir: XZ = [d[0] / run, d[1] / run];
@@ -2082,7 +2101,7 @@ function wallBoxesWithGaps(
 	return out;
 }
 
-function floorBoxes(
+export function floorBoxes(
 	floor: Omit<Floor, 'boxes'>,
 	roof: boolean,
 	wells: { readonly floor: readonly Rect[]; readonly ceiling: readonly Rect[] }
@@ -2203,6 +2222,12 @@ function* buildingInside(
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
 	// A pre-built building you can walk into (#1381): the inside of its body, its doors the model's.
+	if (b.prefab?.open && isHomeId(b.prefab.id)) {
+		// The Earth town's homes (#2912): as their models were measured, every slice at once.
+		const inside = homeInterior(b, b.prefab.id, id, interiorSeed(layout.seed, id));
+		yield inside.doors;
+		return inside;
+	}
 	if (b.prefab?.open) return yield* openPrefabInterior(layout, b, id, b.prefab.open);
 	// A pre-built building (#1295): sealed, no door and no inside, its walls the model's.
 	if (b.prefab) {
