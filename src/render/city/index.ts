@@ -512,6 +512,9 @@ export function createCity(
 		creepers
 	});
 	warmShader(scene, holed, { kinds: CITY_KINDS });
+	// And the uncut one kept: where only the tiles wear it, as on Earth, an open door leaves
+	// it unused, Babylon drops it, and the next building to sink compiles it again mid-play (#3562).
+	warmShader(scene, material, { kinds: CITY_KINDS });
 	let cut = false;
 	const holeData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);
 	const axesData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);
