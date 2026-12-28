@@ -57,7 +57,9 @@ export function blown(step: RunStep): RunStep {
 	if (!blew?.length || !scouts) return step;
 	const noise = blew.map((at): Noise => ({ at, reach: HEARS.blast, fire: true }));
 	const now = scouts.map((s) => {
-		if (!s.kind || !scoutUp(s) || s.alert.state === 'spotted' || s.alert.shot) return s;
+		// On its way down out of the sky (#3431) it hears nothing.
+		if (!s.kind || !scoutUp(s) || s.flight?.sky) return s;
+		if (s.alert.state === 'spotted' || s.alert.shot) return s;
 		const ear = { ...s.position, y: s.position.y + SOLDIER.eye };
 		const at = heard(ear, noise, INVID_SOLDIER.ear)?.at;
 		if (!at) return s;
