@@ -40,6 +40,11 @@ of path (reads of a URL already read in brackets), and the last
 `x-ratelimit-used`. A new `fetch` in them goes through the counter's `send`.
 The red-ci pass reads each commit's check runs once for `ci` and `visual` both;
 that memo lives in `runRedCi`, never in `githubDeps`, whose reads decide merges.
+Dispatch keeps ticket comments between runs in the git-ignored
+`.dispatch-cache.json` (#3488, `ticket-cache.ts`) and reads a ticket again when
+its `updated_at` or comment count moved, or when the repo's comment feed shows a
+comment the copy lacks: the ticket list shows an edit up to 3 s late. PR state,
+reviews and checks are never kept. `npm run dispatch -- --no-cache` ignores it.
 
 **Red main holds merges** (#1678). While the newest completed `ci` on main's
 head is `failure` (cancelled is not), the sweep merges only the fix: a
