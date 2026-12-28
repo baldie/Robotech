@@ -40,6 +40,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
 	// The same, for #3570.
 	'src/core/earth/armourJump.sweep.test.ts': 185,
+	'src/core/earth/soldierIndoors.sweep.test.ts': 90,
 	'src/render/city/armouredRider.sweep.test.ts': 129,
 	'src/core/net/mp/menuOpen.sweep.test.ts': 60,
 	'src/render/city/enforcer.sweep.test.ts': 45,
