@@ -419,7 +419,8 @@ function below(
 	const lead = alert.at;
 	let { mind } = was;
 	const said = (scout: Scout, more: Partial<TrooperStep> = {}): TrooperStep => ({
-		...bleeding(was, scout, w, dtMs),
+		// Its way under here drips nothing on the ground over it.
+		...bleeding({ ...was, walked: scout.walked }, scout, w, dtMs),
 		...more
 	});
 
