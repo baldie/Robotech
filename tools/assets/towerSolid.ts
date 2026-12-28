@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NodeIO, type Node } from '@gltf-transform/core';
+import { NodeIO, type Document, type Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { unseal } from '../../src/core/sealed';
@@ -19,6 +19,16 @@ export async function towerTriangles(): Promise<Map<TowerId, Triangles>> {
 	return (await kitTriangles('towers')) as Map<TowerId, Triangles>;
 }
 
+/** A committed sealed kit, opened in memory. */
+export async function openKit(kit: KitId): Promise<Document> {
+	const blob = new Uint8Array(readFileSync(join(PUBLIC, 'sealed', kit, 'model.bin')));
+	const glb = await unseal(blob, kit);
+	const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+		'draco3d.decoder': await draco3d.createDecoderModule()
+	});
+	return io.readBinary(glb);
+}
+
 /**
  * Each item of a committed sealed kit as triangles in its own frame, the
  * pack's (glTF: not mirrored in x as render/city/kitView draws it), by item id;
@@ -26,12 +36,7 @@ export async function towerTriangles(): Promise<Map<TowerId, Triangles>> {
  * too (#1413, core/city/prefabs).
  */
 export async function kitTriangles(kit: KitId): Promise<Map<string, Triangles>> {
-	const blob = new Uint8Array(readFileSync(join(PUBLIC, 'sealed', kit, 'model.bin')));
-	const glb = await unseal(blob, kit);
-	const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
-		'draco3d.decoder': await draco3d.createDecoderModule()
-	});
-	const doc = await io.readBinary(glb);
+	const doc = await openKit(kit);
 	const out = new Map<string, Triangles>();
 	const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0]!;
 	for (const top of scene.listChildren()) {

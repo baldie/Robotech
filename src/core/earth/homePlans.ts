@@ -579,20 +579,19 @@ export const HOME_PLANS: Readonly<Record<HomeKind | 'ruin', HomePlan>> = {
 	ruin: RUIN
 };
 
-/** The ruin's windows the pack has sheeted over: from the outside its other boards leave gaps. */
+/**
+ * The ruin's windows the pack has sheeted over: from the outside its other boards leave gaps.
+ * Held to the model by tools/assets/homeOpenings.test.ts (#3496).
+ */
 const RUIN_SHUT: ReadonlySet<string> = new Set([
 	'z1:-3.975:0.95',
 	'z1:2.775:0.95',
-	'z0:2.775:0.95',
 	'z0:-3.975:0.95',
-	'x1:0.45:0.95',
 	'x1:-3.35:0.95',
 	'x1:2.35:3.75',
 	'x1:0.45:3.75',
 	'x1:-1.45:3.75',
 	'x0:0.45:0.95',
-	'x0:-3.35:0.95',
-	'x0:-1.45:3.75',
 	'z0:0.525:3.75'
 ]);
 
