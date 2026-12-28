@@ -95,6 +95,17 @@ describe('a Soldier in a house (#3424)', () => {
 		(_, out) => expect(oneOfEach.flatMap(({ id }) => porchOf(town, id, out as boolean))).toEqual([])
 	);
 
+	it.each([
+		['in', false],
+		['out', true]
+	])('nor when what it hears there moves on, on its way %s', (_, out) =>
+		expect(
+			houses.flatMap(({ id }) =>
+				[5, 20, 40].flatMap((ticks) => porchOf(town, id, out as boolean, ticks))
+			)
+		).toEqual([])
+	);
+
 	it('leaves a house another of them is in to that one', () => {
 		const first = within(colonial, waysOf(town, colonial).lookouts[0]!, 0);
 		const second = { ...sentIn(town, colonial, first.position), id: 8 };

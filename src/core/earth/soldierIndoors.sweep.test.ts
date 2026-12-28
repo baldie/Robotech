@@ -17,7 +17,7 @@ describe('the Invid Soldier indoors (#3424)', () => {
 		(seed) => {
 			const town = openTown(seed);
 			const all = town.layout.buildings.flatMap((_, id) =>
-				[false, true].flatMap((out) => porchOf(town, id, out))
+				[false, true].flatMap((out) => [0, 20].flatMap((ticks) => porchOf(town, id, out, ticks)))
 			);
 			expect(all).toEqual([]);
 		},

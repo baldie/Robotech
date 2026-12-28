@@ -97,19 +97,20 @@ export function searchOf(w: ScoutWorld, house: number, thrown = Infinity): strin
 
 /**
  * What is wrong with the way a Soldier on `house`'s porch goes when it hears something:
- * past each other door, or back inside. `out`: on its way out, not in.
+ * past each other door, or back inside; and again, 2 m further off, `moves` steps later while it is
+ * still out there. `out`: on its way out, not in.
  */
-export function porchOf(w: ScoutWorld, house: number, out: boolean): string[] {
+export function porchOf(w: ScoutWorld, house: number, out: boolean, moves = 0): string[] {
 	const ways = waysOf(w, house);
 	const { doors, lookouts, solids } = ways;
 	const bad: string[] = [];
 	const leads: Vec3[] = [
-		...doors.map(({ gate, out: o }) => ({ x: gate.x + o.x * 12, y: 0, z: gate.z + o.z * 12 })),
+		...doors.map(({ gate, out: o }) => ({ x: gate.x + o.x * 6, y: 0, z: gate.z + o.z * 6 })),
 		...lookouts.slice(-1)
 	];
 	doors.forEach((door, k) => {
 		for (const lead of leads)
-			for (const along of [0.15, 0.5, 0.85]) {
+			for (const along of [0.15, 0.3, 0.5, 0.85]) {
 				const { gate, at } = door;
 				const position = {
 					x: gate.x + (at.x - gate.x) * along,
@@ -138,6 +139,13 @@ export function porchOf(w: ScoutWorld, house: number, out: boolean): string[] {
 					soldier: { ...from.soldier!, search }
 				};
 				for (let t = 0; t < 25 * 60 && s.soldier!.search; t++) {
+					// Once, a moment after the first.
+					if (moves && t === moves) {
+						const off = { x: lead.x - position.x, z: lead.z - position.z };
+						const far = Math.hypot(off.x, off.z) || 1;
+						const now = { ...lead, x: lead.x + (2 * off.x) / far, z: lead.z + (2 * off.z) / far };
+						s = { ...s, alert: { ...s.alert, state: 'heard', at: now } };
+					}
 					s = stepSoldier(s, null, w, STEP_MS).scout;
 					const p = s.position;
 					// Its middle in anything solid at its waist.
