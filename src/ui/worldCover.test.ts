@@ -79,7 +79,8 @@ function openPage(search: string, session: Record<string, string> = {}) {
 	const remove = () => (titled = false);
 	const nodes: Record<string, unknown> = {
 		intro: Object.assign(intro, { remove }),
-		'biome-card': card
+		'biome-card': card,
+		loading: new El()
 	};
 	const page = {
 		body: Object.assign(body, {
