@@ -8,8 +8,10 @@ the idea. On the previous project the cut list existed only in David's head,
 which made months of good scope decisions invisible in the retrospective.
 
 **Agents: append here whenever you cut something, defer it, or ship it
-disabled.** Do not ask first — recording a cut is not the same as making one,
-and an unrecorded cut is the thing we are trying to prevent. Add a line, keep it
+disabled.** Do not ask before *recording* a cut: that is not the same as making
+one, and an unrecorded cut is the thing we are trying to prevent. *Making* one
+that takes out something David put in needs his yes first (`CLAUDE.md`, "Ask
+before removing what David put in"). Add a line, keep it
 short, and say *why* rather than *what*. **Add the row to the bottom of the
 table, not the bottom of the file** — the status key lives below it, and rows
 appended past that heading stop rendering as a table.
@@ -63,6 +65,7 @@ appended past that heading stop rendering as a table.
 | 2026-12-23 | Idea #2740: a hit on the SDF-1 makes the gravity hiccup: parked cars float, hang, then crash down | David dropped it (B) on its idea card. | No |
 | 2026-12-23 | Idea #2743: bring a building down and it rains inside the ship: the hold's fire sprinklers open over the wreck | David dropped it (B) on its idea card. | No |
 | 2026-12-23 | Silence before the boom and its Experimental toggle (#2741, #2774, `?boomsilence=on`) | David: "Keep the white flash, lose the silence before the boom" (#2846). The rule, the gates after the sound masters and the barrage's `first` event went with it; the flash and the boom are as they were. Restore from git history before that PR if wanted back. | No |
+| 2026-12-28 | A merge-time check for a PR that deletes a file `CREDITS.md` credits to David (#3455, optional there) | `CREDITS.md` is prose and tables, not a file-to-owner list, so the check would need one kept by hand, and it would still miss an emptied slot or a swap. The rule and the reviewer's checklist carry it. | If something of his goes missing again |
 
 ## Back in scope
 

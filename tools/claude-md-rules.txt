@@ -6,6 +6,7 @@
 #   reason naming David without `--card <n>` (tools/autonomy/status.ts).
 
 ## Acting on idea cards
+## Ask before removing what David put in
 ## Commands
 ## Decision cards
 ## Deploys
@@ -92,6 +93,10 @@
 **Visual baselines**
 **Waiting on David**
 **What a PR re-checks**
+**What it covers:**
+**What counts as his yes:**
+**No such quote:**
+**Not covered:**
 **What a run costs**
 **`in-progress` shows from the start until the work lands**
 **`npm run status`**

@@ -71,6 +71,28 @@ first and refuse others (printing the PID).
 
 **Shots and baselines** (#1315, #1444, #107). A PR changing how something looks or plays includes `npm run shot -- … --upload` captures, each read first; a `bug` PR shows before and after, or says `No shot: <reason>`. Only `tools/visual/baselines/linux/` is committed. Details: `.claude/skills/shots-and-baselines/SKILL.md`.
 
+## Ask before removing what David put in
+
+David, 2026-12-27: "From now on make sure you get my explicit approval before
+pulling content that I put in." Scout's reading of it, not David's words
+(Decision 0024 has worked cases):
+
+- **What it covers:** anything he supplied, made or picked (sounds, music,
+  models, art, text), however it goes (deleted, switched off, slot emptied,
+  swapped for something else) and whatever the reason, rights, size and speed
+  included.
+- **What counts as his yes:** his own words, or his letter on a card, naming
+  the thing that goes, quoted in the ticket with where and when he said it.
+  "David wants", "Filed for David" or a yes to the bigger job is not one. A
+  removal gets its own ticket or its own clearly named question.
+- **No such quote:** build the rest, leave his thing in and working, file a
+  `blocking` card naming it with keeping it as an option, and say so in the PR.
+  Not sure it is his? Check `CREDITS.md`, `Taste.md` and the ticket that
+  brought it in; still unsure, ask.
+- **Not covered:** a newer file he sent for the same thing; re-encoding,
+  resizing or tuning what stays in; removing what agents made; material he
+  names under `docs/distribution-pause.md`.
+
 ## Features go behind Options toggles
 
 A feature David should try or choose (off by default, or an A/B look for an

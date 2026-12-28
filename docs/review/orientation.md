@@ -69,6 +69,7 @@ Only "no Babylon import in `src/core`" is linted. Everything below passes CI whe
 | 18 | Taste guesses are logged; expensive ones wait | A look changed in `materials`, `ui` or `audio` with neither a decision card nor an off-by-default toggle. A change to the title, first screen, controls, camera or `assets/source/` with no `blocking` card. A `Taste.md` line stating a guess as David's verdict |
 | 19 | Cuts are recorded | A feature or ticket item dropped with no `CutList.md` line |
 | 20 | Blast radius | A diff much wider than its ticket: a refactor of `run.ts`, a changed default, a removed mechanic. Say so even if the code is good |
+| 21 | Nothing David put in comes out without his yes (`CLAUDE.md`, "Ask before removing what David put in") | A sound, song, model, picture or text of his deleted, switched off, swapped or its slot emptied, and the ticket does not quote him naming that thing. "David wants" is not a quote. A Blocker, even when the ticket asks for the removal |
 
 ## 4. Recurring bug classes
 
