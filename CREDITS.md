@@ -143,7 +143,10 @@ of its own under its own licence.
 The name is the downloaded file's; the maker's own page is not known. The files
 here and in the game are a **modified version** of that 3D-printing file: turned
 from one solid figure into a game model, taken apart along its plates, slimmed
-down, painted blue, rigged and made to move. That modified version is shared
+down, painted blue, rigged and made to move. Since #3428 it is what the player's
+Cyclone changes into on Earth, its helmet painted red and its visor dark, its
+parts taking the place of danyelon's bike and EricBlend's rider (both above) one
+by one. That modified version is shared
 under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
 it says. The NonCommercial term fits this project, which is permanently
 non-commercial (`CONSTITUTION.md` §1). **If the game ever makes money, this model

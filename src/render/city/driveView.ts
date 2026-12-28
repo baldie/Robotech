@@ -79,6 +79,7 @@ import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 import { createDrivenCaster } from './drivenCaster';
 import { loadCyclone } from './cycloneModel';
+import { loadRand } from './randModel';
 import { createArmourLook, type Walker } from './cycloneArmour';
 import { createCycloneView, PARKED_LEAN } from './cycloneView';
 
@@ -142,7 +143,8 @@ export function createDriveView(
 		wrecked = () => false,
 		fires = null,
 		tunnel = null,
-		cyclones = []
+		cyclones = [],
+		newArmour = true
 	}: {
 		lowPower?: boolean;
 		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
@@ -153,6 +155,8 @@ export function createDriveView(
 		tunnel?: Tunnel | null;
 		/** The Earth town's Cyclones (#2894), as the rules count them, its spares (#2902) after it: drawn here. */
 		cyclones?: readonly ParkedCar[];
+		/** Whether they change into the armour of #3428 (./cycloneSwapModel `pickNewArmour`), or the form their maker gave them. */
+		newArmour?: boolean;
 	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
@@ -177,9 +181,10 @@ export function createDriveView(
 		hazeRange: look.hazeRange
 	});
 	const cycloneFiles = cyclones.length ? loadCyclone(scene) : null;
+	const armourFile = cyclones.length && newArmour ? loadRand(scene) : null;
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
-		view: createCycloneView(scene, look, cycloneFiles),
+		view: createCycloneView(scene, look, cycloneFiles, armourFile),
 		armour: createArmourLook(),
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null
@@ -393,7 +398,7 @@ export function createDriveView(
 	};
 	return {
 		meshes: [smoke.mesh, damageSmoke.mesh, ...(headlights ? [headlights.mesh] : [])],
-		ready: cycloneFiles?.catch(() => null) ?? null,
+		ready: cycloneFiles ? Promise.allSettled([cycloneFiles, armourFile]) : null,
 		rides: (id) => !!bikes.find((b) => b.cyclone.id === id)?.view.rides,
 		muzzle() {
 			for (const { view } of bikes) {
@@ -520,6 +525,10 @@ export function createDriveView(
 					files.cyclone.dispose();
 					files.rider.dispose();
 				},
+				() => {}
+			);
+			void armourFile?.then(
+				(file) => file.dispose(),
 				() => {}
 			);
 			caster.dispose();

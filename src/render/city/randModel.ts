@@ -2,23 +2,30 @@
 // jointed by tools/assets/blender/rand_cyclone.py as the other armoured riders are
 // (./armouredRiderModel), so they share their moves (./armouredRiderMoves). A blade on his
 // right arm and a gun on his left, both part of the armour. One draw, and one more while
-// the gun fires.
+// the gun fires. It is what the player's Cyclone changes into (#3428, ./cycloneSwapModel): the
+// bake (tools/assets/backPack.ts) puts what is on its back on a joint of its own, `pack`.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
-import { PICKED_VARIANT, RAND_CYCLONE_MODEL, variantRoot } from '../gameAssets';
-import { RIDER_JOINTS, type ArmouredRiderModel } from './armouredRiderModel';
-import { createJointedModel } from './jointedModel';
+import { EARTH_VARIANT, RAND_CYCLONE_MODEL, variantRoot } from '../gameAssets';
+import { RIDER_JOINTS, type ArmouredRiderModel, type RiderJoint } from './armouredRiderModel';
+import { createJointedModel, type JointedSpec } from './jointedModel';
 
-export const RAND_URL = `${variantRoot(RAND_CYCLONE_MODEL, PICKED_VARIANT)}rand.glb`;
+export const RAND_URL = `${variantRoot(RAND_CYCLONE_MODEL, EARTH_VARIANT)}rand.glb`;
 
 /** The file; `url` is a test's. */
 export const loadRand = (scene: Scene, url = RAND_URL): Promise<AssetContainer> =>
 	LoadAssetContainerAsync(url, scene, { pluginExtension: '.glb' });
 
-export const createRandModel = (scene: Scene, from: AssetContainer): ArmouredRiderModel =>
+/** `own`: the player's (#3428), ./jointedModel. */
+export const createRandModel = (
+	scene: Scene,
+	from: AssetContainer,
+	{ own }: Pick<JointedSpec<RiderJoint>, 'own'> = {}
+): ArmouredRiderModel =>
 	createJointedModel(scene, from, {
+		...(own ? { own } : {}),
 		name: 'Rand',
 		joints: RIDER_JOINTS,
 		body: 'hips',

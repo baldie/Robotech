@@ -29,6 +29,7 @@ import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
 import { CycloneBurnPlugin } from './cycloneBurn';
+import { flashOf } from './cycloneFlash';
 import { riderHold, type JointAt } from './cycloneRider';
 import { cycloneStance, type StanceJoint, type StancePose } from './cycloneStance';
 
@@ -84,6 +85,8 @@ export interface CycloneModel {
 	/** The machine's own mesh, and its rider's. */
 	readonly bike: readonly AbstractMesh[];
 	readonly rider: readonly AbstractMesh[];
+	/** The machine's joints, and its rider's, by their names in the files. */
+	readonly nodes: Readonly<Record<'bike' | 'rider', ReadonlyMap<string, TransformNode>>>;
 	/** Whether its rider is on it. They are, to begin with. */
 	seat(on: boolean): void;
 	/** 0 its own paint .. 1 burnt out: only of a model made `ofItsOwn`. */
@@ -115,7 +118,7 @@ export interface CycloneModelOptions {
 }
 
 /** `paint` over again, on the very same sheet: a clone of Babylon's own would load it twice. */
-function repaint(paint: PBRMaterial): PBRMaterial {
+export function repaint(paint: PBRMaterial): PBRMaterial {
 	const sheet = paint.albedoTexture;
 	paint.albedoTexture = null;
 	const own = paint.clone(`${paint.name}, its own`);
@@ -154,6 +157,8 @@ function figure(
 		casting(meshes);
 	} else castShadow(scene, meshes);
 	celCraft(meshes);
+	// Before it is ever drawn: a paint takes no plugin after (#3428).
+	for (const mesh of meshes) if (mesh.material) flashOf(mesh.material);
 	const clip: AnimationGroup | undefined = made.animationGroups.find((g) => g.name === CHANGE_CLIP);
 	if (!clip) console.warn(`Cyclone: no '${CHANGE_CLIP}' clip in ${meshes[0]?.name ?? 'the model'}`);
 	return {
@@ -178,7 +183,7 @@ function scrub(clip: AnimationGroup, k: number): void {
 }
 
 /** Where a node stands in its parent, as plain records. */
-function jointAt(node: TransformNode): JointAt {
+export function nodeAt(node: TransformNode): JointAt {
 	const { x, y, z } = node.position;
 	const q = node.rotationQuaternion ?? Quaternion.Identity();
 	return { at: { x, y, z }, turn: { x: q.x, y: q.y, z: q.z, w: q.w } };
@@ -189,9 +194,12 @@ function stanceJoints(joints: ReadonlyMap<string, TransformNode>): StanceJoint[]
 	return [...joints].map(([name, node]) => ({
 		name,
 		parent: node.parent && joints.has(node.parent.name) ? node.parent.name : null,
-		...jointAt(node)
+		...nodeAt(node)
 	}));
 }
+
+const named = (nodes: readonly TransformNode[], is: (name: string) => boolean) =>
+	new Map(nodes.filter((n) => is(n.name)).map((n) => [n.name, n]));
 
 export function createCycloneModel(
 	scene: Scene,
@@ -237,8 +245,8 @@ export function createCycloneModel(
 	const hold =
 		steer &&
 		riderHold({
-			rest: new Map(rider.nodes.map((n) => [n.name, jointAt(n)])),
-			bars: jointAt(steer)
+			rest: new Map(rider.nodes.map((n) => [n.name, nodeAt(n)])),
+			bars: nodeAt(steer)
 		});
 	if (!hold) console.warn('Cyclone: the rider has no hold on the bars');
 	const limbs = new Map(rider.nodes.map((n) => [n.name, n]));
@@ -308,6 +316,13 @@ export function createCycloneModel(
 		meshes: [...bike.meshes, ...rider.meshes],
 		bike: bike.meshes,
 		rider: rider.meshes,
+		nodes: {
+			bike: named(bike.nodes, (n) => /^(Part\.|Steer|Hub|Wheel)/.test(n)),
+			rider: named(
+				rider.nodes,
+				(n) => n === 'hips' || limbs.get(n)!.isDescendantOf(limbs.get('hips')!)
+			)
+		},
 		seat: (on) => seat.setEnabled(on),
 		burn: (k) => burns.forEach((b) => (b.burnt = k)),
 		joint,
