@@ -5,10 +5,11 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/stepWorld.checks';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { armoured } from './armourJump.checks';
 import { ENFORCER, enforcerAt, FRESH, LIGHTS_MS, type EnforcerMind } from './enforcer';
 import { outOf } from './enforcerBody';
 import { beamLine } from './enforcerBeam';
@@ -171,16 +172,37 @@ describe('what its beam does (#3426)', () => {
 	});
 
 	it('takes the armour a hit at a time, not all of it at once', () => {
-		const run = met(at(0, 0), [firing({ x: 45, z: 0 }, at(0, 0))]);
-		const hits = play(run, 0.2).steps.length;
-		expect(hits).toBeGreaterThan(0);
-		const s = play({ ...run, foot: { ...run.foot!, position: at(0, 5) } }, 0.5).run.scouts!;
-		expect(s[0]!.enforcer!.burntMs).toBe(0);
-		expect(s[0]!.enforcer!.ms).toBeGreaterThan(400);
+		const run = armoured(rules, 0, 0, 0);
+		const whole = run.drive!.health;
+		const s = firing({ x: 45, z: 0 }, at(0, 0));
+		const { steps } = play({ ...run, scouts: [s] }, 1);
+		const lost = (seconds: number) => whole - steps[Math.round(seconds * 60)]!.run.drive!.health;
+		expect(lost(0.1)).toBe(1);
+		expect(lost(0.6)).toBe(1);
+		expect(lost(0.9)).toBe(2);
 	});
 });
 
 describe('beating it (#3426)', () => {
+	it('is not done with the Cyclone’s saddle gun, which hurts no Invid, from behind or in front', () => {
+		const more = '&bigger=waves';
+		const r = buildCityRules(dataOf(5, more), code, { sim: townOf(5, more).sim });
+		const start = startRun(r, { from: 'deck', speed: 0, stages: [] });
+		const left = start.cars![0]!;
+		const on = stepRun(placePilot(start, r, { x: left.x, y: 0, z: left.z - 0.9 }, 0), use, r).run;
+		expect(on.drive?.cls).toBe('cyclone');
+		for (const facing of [0, Math.PI]) {
+			// Straight ahead of the saddle, one leg in the line of it.
+			const drive = { ...on.drive!, x: 1.7, y: 0, z: SAND.z, heading: 0, vx: 0, vz: 0 };
+			const foot = { ...on.foot!, yaw: 0, facing: 0, pitch: 0 };
+			const one = enforcerAt(world, { x: 0, z: SAND.z + 14 }, facing, 50);
+			const run = { ...on, drive, foot, scouts: [one] };
+			const { run: after, steps } = play(run, 1, r, hands({ shoot: () => true }));
+			expect(steps.filter((s) => s.blaster?.shot?.lands === 'target').length).toBeGreaterThan(1);
+			expect(after.scouts![0]!.health.left).toBe(ENFORCER.health);
+		}
+	});
+
 	it('is worth ten of a Scout to the score, and counted once', () => {
 		const r = rulesFor('&at=chase&wave=10&bigger=waves');
 		const run = begin(r);

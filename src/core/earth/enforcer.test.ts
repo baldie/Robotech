@@ -239,6 +239,18 @@ describe('what it knows (#3426)', () => {
 		expect(beam?.sweeps && inBeam(beam.sweeps, spot, 0.35, 1.8)).toBe(true);
 	});
 
+	it('told to leave a decoy alone, still feels an engine running beside it', () => {
+		const spot = at(0, 0);
+		const by = { id: 1, rank: RANK.soldier, position: at(80, 0) };
+		const order = { by: 1, rank: RANK.soldier, at: at(-20, 0), leave: [spot] };
+		const [sent] = give([stood()], by, order);
+		const feels = (pulse: object) =>
+			watch(sent!, world, 0.1, never, () => ({ pulses: [{ at: at(3, 0), reach: 260, ...pulse }] }))
+				.s.alert.at;
+		expect(feels({ loose: true })).toEqual(order.at);
+		expect(feels({ runs: true })).toEqual(at(3, 0));
+	});
+
 	it('fires through the house they were seen to go behind', () => {
 		// The house between its spot on a road and where it has them.
 		const road = layout.streets.find((r) => r.axis === 'x' && mid.x > r.from && mid.x < r.to)!;
