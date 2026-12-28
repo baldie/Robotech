@@ -2,7 +2,8 @@
  * The Invid bleed (#3236, David's C with a note: bright neon green, and a heavily
  * damaged one limps and moves slower). A hit splashes; one badly hurt (combat/damage
  * `isSmoking`, half its health or less) drips as it walks, so it leaves a trail, and
- * goes at a limp; one that goes down lies in a pool.
+ * goes at a limp; one that goes down lies in a pool, once: killed up in the air, where
+ * it lands (#3545).
  *
  * What a Scout has bled is on its own record (./scout `Scout.bleed`), stepped on the
  * tick; `ScoutStep.bled` says what fell where, and render only draws it
@@ -34,6 +35,8 @@ export interface Bleeding {
 	readonly left: number;
 	/** Ms until it can splash again. */
 	readonly restMs: number;
+	/** It lies in its pool: there is never another. */
+	readonly pooled?: true;
 }
 
 /** Something it bled, and the ground it was over. */
@@ -49,6 +52,10 @@ interface Body {
 	readonly health: Health;
 	readonly walked: number;
 	readonly bleed?: Bleeding;
+	/** It is flying (./scoutFly)... */
+	readonly flight?: { readonly phase: string };
+	/** ...or was killed doing it, and falls: m/s down, 0 as it lands. */
+	readonly drop?: number;
 }
 
 /** One step of `body`'s bleeding, now at `at` having walked `walked`: what it keeps, and what fell. */
@@ -61,16 +68,23 @@ export function stepBleed(
 	const { health } = body;
 	const was = body.bleed ?? { left: health.max, restMs: 0 };
 	const down = isDown(health);
+	const falls = body.flight?.phase === 'air' || !!body.drop;
+	const pools = down && !falls && !was.pooled;
 	const restMs = Math.max(0, was.restMs - dtMs);
 	const lost = was.left - health.left;
 	const splashes = lost > 0 && (down || restMs === 0);
 	const drips = (m: number) => Math.floor(m / BLEED.drip);
 	const bled: Bled[] = [];
 	if (splashes) bled.push({ kind: 'splash', at, lost });
-	if (down) bled.push({ kind: 'pool', at });
-	else if (isSmoking(health) && drips(walked) > drips(body.walked)) bled.push({ kind: 'drip', at });
+	if (pools) bled.push({ kind: 'pool', at });
+	if (!down && isSmoking(health) && drips(walked) > drips(body.walked))
+		bled.push({ kind: 'drip', at });
 	return {
-		bleed: splashes ? { left: health.left, restMs: BLEED.splashMs } : { ...was, restMs },
+		bleed: {
+			...was,
+			...(splashes ? { left: health.left, restMs: BLEED.splashMs } : { restMs }),
+			...(pools ? { pooled: true as const } : {})
+		},
 		bled
 	};
 }
