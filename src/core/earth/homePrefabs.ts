@@ -15,6 +15,7 @@ import {
 	HOME_IDS,
 	HOME_PLANS,
 	HOME_SCALE,
+	footOf,
 	kindOf,
 	solidsOf,
 	type HomeId
@@ -52,6 +53,7 @@ function make(id: HomeId): Prefab {
 		y0: up(s.y0),
 		y1: up(s.y1),
 		solidOnly: true,
+		...(s.outlying ? { outlying: true as const } : {}),
 		...(s.slope ? { slope: { side: s.slope.side, drop: mm(s.slope.drop * HOME_SCALE) } } : {})
 	}));
 	const body: PrefabBox = {
@@ -60,7 +62,7 @@ function make(id: HomeId): Prefab {
 		y1: mm(plan.storeys.at(-1)!.ceiling * HOME_SCALE + LID)
 	};
 	return {
-		foot: scaled(plan.foot),
+		foot: scaled(footOf(id)),
 		// What stands on the ground first, as every building's.
 		parts: [...parts.sort((p, q) => p.y0 - q.y0), body],
 		color: 2,

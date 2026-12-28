@@ -1,6 +1,6 @@
 import type { Vec3 } from '../math';
 import type { Building, CityLayout, Part, Rect } from './layout';
-import { footprintOf, heightOf, pileLieAt, rubbleShape, sinkPose, type RubbleShape } from './ruin';
+import { coverOf, heightOf, pileLieAt, rubbleShape, sinkPose, type RubbleShape } from './ruin';
 import { wallTopAt } from './stairFrame';
 import type { PlaceDef } from '../place/kinds';
 import { grassAreas, overGrass } from './grass';
@@ -71,7 +71,7 @@ function buildingsOver(layout: CityLayout, x: number, z: number): readonly Over[
 		grid = new Map();
 		const cell = (v: number) => Math.floor(v / PART_CELL);
 		for (const [id, b] of layout.buildings.entries()) {
-			const foot = footprintOf(b);
+			const foot = coverOf(b);
 			for (let i = cell(foot.x0); i <= cell(foot.x1); i++) {
 				let column = grid.get(i);
 				if (!column) grid.set(i, (column = new Map()));

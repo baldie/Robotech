@@ -28,6 +28,7 @@ import { seeded } from '../../src/core/breach/random';
 import {
 	HOME_HOLES,
 	HOME_IDS,
+	CAPE_TREE,
 	HOME_PLANS,
 	kindOf,
 	windowFate,
@@ -811,7 +812,8 @@ const HURTS: Readonly<Record<HomeKind, Hurt>> = {
 			// The tree that did it: its trunk through the roof, its head on the floor inside.
 			const bark = '#7a6a58';
 			const limb = (a: V3, b: V3, w: number) => m.beam(a, b, w, w, bark);
-			limb([3.1, 0.1, -9.6], [2.5, 3.3, -3.9], 0.46);
+			const { trunk, roots } = CAPE_TREE;
+			limb([...trunk.from], [...trunk.to], trunk.w);
 			limb([2.5, 3.3, -3.9], [2.1, 4.3, -2], 0.34);
 			limb([2.1, 4.3, -2], [1.5, 5.8, -1.2], 0.16);
 			limb([2.3, 3.8, -2.9], [3.5, 5.4, -2.4], 0.15);
@@ -819,13 +821,7 @@ const HURTS: Readonly<Record<HomeKind, Hurt>> = {
 			limb([2.6, 2.8, -4.8], [1.1, 4.4, -5.4], 0.15);
 			limb([2.8, 1.8, -6.5], [4.3, 3.2, -6.9], 0.14);
 			// Its roots, torn up.
-			for (const [x, y, z] of [
-				[3.9, 0.9, -10.1],
-				[2.4, 1, -10.2],
-				[3.2, 1.3, -10.3],
-				[3.3, 0.1, -10.5]
-			] as V3[])
-				limb([3.1, 0.2, -9.6], [x, y, z], 0.15);
+			for (const r of roots) limb([...r.from], [...r.to], r.w);
 		}
 	},
 	farmhouse: {

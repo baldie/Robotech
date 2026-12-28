@@ -16,6 +16,7 @@ import { doorwayAt } from '../city/doorways';
 import type { Placement } from '../city/dressing';
 import { SIDEWALK, type CityLayout, type Rect } from '../city/layout';
 import { streetDoorsOf } from '../city/interior';
+import { builtOn } from '../city/ruin';
 import { atFlowers } from './flowers';
 import { atGarage, moundRect, toRect } from './garage';
 import type { HomePlot } from './homeBlocks';
@@ -55,7 +56,11 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 	const rnd = seeded((layout.seed ^ 0x2912_b1) >>> 0);
 	const between = ([a, b]: readonly [number, number]) => a + (b - a) * rnd();
 	const out: Placement[] = [];
-	const homes = layout.buildings.map((b) => b.lot);
+	const homes = layout.buildings.map((b) => builtOn(b));
+	// The lots a tree fallen on the house reaches out over (#3495).
+	const felled = layout.buildings.filter((b) => b.parts.some((p) => p.outlying)).map((b) => b.lot);
+	const underTree = (x: number, z: number, r: number) =>
+		felled.some((q) => toRect(q, x, z) < r * 0.8);
 	const mounds = (layout.land ?? []).filter((m) => m.kind !== 'dune').map(moundRect);
 	const props = layout.props.filter((p) => p.y <= 0);
 	const roads = layout.streets.map((s): Rect => {
@@ -92,7 +97,8 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 			// Every draw is made whatever comes of it, so one panel never moves another.
 			const [there, state, lean, turn] = [rnd() >= gone, rnd(), rnd() * 2 - 1, rnd() < 0.5];
 			const [px, pz] = axis === 'x' ? [x + from + i * panel, z] : [x, z + from + i * panel];
-			if (!there || open(px, pz) || !free(px, pz, panel / 2)) continue;
+			if (!there || open(px, pz) || !free(px, pz, panel / 2) || underTree(px, pz, panel / 2))
+				continue;
 			const yaw = (axis === 'x' ? 0 : Math.PI / 2) + (turn ? Math.PI : 0);
 			if (state < YARDS.down) put(`${kind}-down`, px, pz, yaw + lean * 0.12);
 			else if (kind === 'picket' && state < YARDS.down + YARDS.slats)
@@ -110,6 +116,8 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 
 	plots.forEach(({ building, yard, front, corner }, k) => {
 		const id = layout.buildings.indexOf(building);
+		// Measured from the house, not a tree fallen out behind it (#3495): that only keeps its own ground.
+		const house = builtOn(building);
 		const door = streetDoorsOf(layout, id).find((d) => !d.back)!;
 		const way = (door.a[0] + door.b[0]) / 2;
 		// Into the yard from the street.
@@ -136,7 +144,7 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 			fence('privacy', [x0, back], 'x', x1 - x0, between(YARDS.gone));
 		// ...and one runs down from it between this home and the next.
 		if (!corner[1]) {
-			const wall = front === 'z0' ? building.lot.z1 : building.lot.z0;
+			const wall = front === 'z0' ? house.z1 : house.z0;
 			fence(
 				'privacy',
 				[yard.x1, Math.min(wall, back)],
@@ -157,19 +165,26 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 		const toy = toys[k];
 		if (!toy) return;
 		const r = REACH[toy];
-		const wall = front === 'z0' ? building.lot.z1 : building.lot.z0;
+		const wall = front === 'z0' ? house.z1 : house.z0;
 		// A swing set and a trampoline are out the back, a bike dropped anywhere on the front grass.
 		const [a, b] = toy === 'bike' ? [street + inward, building.lot[front]] : [wall, back];
+		// Put out of a tree's way it is dealt again off a stream of its own, so nothing after it moves.
+		let deal = rnd;
+		const spot = (lo: number, hi: number) => lo + (hi - lo) * deal();
 		for (let n = 0; n < 60; n++) {
-			const x = between([yard.x0 + r, yard.x1 - r]);
-			const z = between([Math.min(a, b), Math.max(a, b)]);
-			const yaw = toy === 'swings' ? (rnd() - 0.5) * 0.5 : rnd() * Math.PI * 2;
+			const x = spot(yard.x0 + r, yard.x1 - r);
+			const z = spot(Math.min(a, b), Math.max(a, b));
+			const yaw = toy === 'swings' ? (deal() - 0.5) * 0.5 : deal() * Math.PI * 2;
 			const deep = toy === 'swings' ? 1.6 : r;
 			if (Math.min(Math.abs(z - a), Math.abs(z - b)) < Math.min(deep, Math.abs(a - b) / 2 - 0.1))
 				continue;
 			if (!free(x, z, toy === 'swings' ? 3 : r) || doorwayAt(layout, x, z, r + 1)) continue;
 			if (out.some((p) => Math.hypot(p.x - x, p.z - z) < r + (toy === 'bike' ? 0.6 : 1.7)))
 				continue;
+			if (underTree(x, z, r)) {
+				if (deal === rnd) deal = seeded((layout.seed ^ 0x3495) >>> 0);
+				continue;
+			}
 			// On its side, it rests on half its width.
 			put(
 				toy,
