@@ -190,8 +190,12 @@ function flight(
 			return { at: add(from, scale(dir, through.t)), lands: 'world', pane: through.pane.id };
 		// A shell met at a window that is gone: on from just inside it, where its rooms stand.
 		if (t < through.t - 1e-3 || n === MOST) return { at, lands: 'world' };
-		const box = boxes.find((b) => rayBox(b, o, dir, d) === d);
-		shell = box && Math.min(box.half.x, box.half.z) > OPENING.thin ? { box, at } : null;
+		const box = boxes.find(
+			(b) => Math.min(b.half.x, b.half.z) > OPENING.thin && rayBox(b, o, dir, d) === d
+		);
+		// A wall has its opening cut already: what it met is the frame's side, or a room's wall behind (#3532).
+		if (!box) return { at, lands: 'world' };
+		shell = { box, at };
 		gone = t + 0.02;
 	}
 	return { at: end, lands: 'none' };

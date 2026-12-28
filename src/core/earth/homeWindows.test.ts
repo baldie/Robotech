@@ -79,35 +79,45 @@ function before(p: Window, side: Side, off: number, left: number, up = 0): Run {
 	return { ...run, scouts: [], foot: { ...run.foot!, pitch } };
 }
 /**
+ * Where across a window, in widths from its middle, one is fired at. A room's
+ * wall ends right behind the middle of a bungalow's: a round there stops on it
+ * (#3532), and one to either side goes on into the room.
+ */
+const ACROSS = [0, 0.25] as const;
+/**
  * Whether the hand blaster's round gets through, fired from before the window
- * at its middle. The reticle is over the right shoulder, less so where a wall
+ * at its middle, or beside it (ACROSS). The reticle is over the right shoulder, less so where a wall
  * behind them tucks the camera in: where a round lands beside or under the
  * middle they shift that much and fire again, as anybody would.
  */
 const shoots = (p: Window, side: Side): boolean =>
-	[side === 1 ? 2.5 : 2, 1.2].some((off) => {
-		const m = middle(p);
-		let left: number = SHOULDER.right;
-		let up = 0;
-		for (let n = 0; n < 12; n++) {
-			const { from, to } = stepRun(
-				before(p, side, off, left, up),
-				hands({ shoot: () => true }),
-				rules
-			).blaster!.shot!;
-			// Where it met the wall, or went through it: the wall is 0.35 m thick, its outer face on the window's plane.
-			const [was, now] = [past(p, side, from), past(p, side, to)];
-			const k = now > 0.5 ? -was / (now - was) : 1;
-			const met = (axis: 'x' | 'y' | 'z') => from[axis] + (to[axis] - from[axis]) * k - m[axis];
-			const beside = met('x') * p.out[1] - met('z') * p.out[0];
-			const width = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
-			// Through this one, never the next along.
-			if (now > 0.5 && Math.abs(beside) < width / 2) return true;
-			left -= beside * side * 0.6;
-			up -= met('y') * 0.6;
+	ACROSS.flatMap((k) => [side === 1 ? 2.5 : 2, 1.2].map((off) => [k, off] as const)).some(
+		([k, off]) => {
+			const c = middle(p);
+			const m = { ...c, x: c.x + (p.b[0] - p.a[0]) * k, z: c.z + (p.b[1] - p.a[1]) * k };
+			let left: number = SHOULDER.right;
+			let up = 0;
+			for (let n = 0; n < 12; n++) {
+				const { from, to } = stepRun(
+					before(p, side, off, left, up),
+					hands({ shoot: () => true }),
+					rules
+				).blaster!.shot!;
+				// Where it met the wall, or went through it: the wall is 0.35 m thick, its outer face on the window's plane.
+				const [was, now] = [past(p, side, from), past(p, side, to)];
+				const k = now > 0.5 ? -was / (now - was) : 1;
+				const met = (axis: 'x' | 'y' | 'z') => from[axis] + (to[axis] - from[axis]) * k - m[axis];
+				const beside = met('x') * p.out[1] - met('z') * p.out[0];
+				const width = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+				// Through this one, never the next along.
+				const aside = beside + ((p.b[0] - p.a[0]) * p.out[1] - (p.b[1] - p.a[1]) * p.out[0]) * k;
+				if (now > 0.5 && Math.abs(aside) < width / 2) return true;
+				left -= beside * side * 0.6;
+				up -= met('y') * 0.6;
+			}
+			return false;
 		}
-		return false;
-	});
+	);
 
 const play = (run: Run, ticks: number, input: (t: number) => RunInput): Run[] => {
 	const runs: Run[] = [];
@@ -158,20 +168,32 @@ describe('the broken windows of the Earth town’s homes (#3493)', () => {
 			const m = middle(p);
 			const [ox, oz] = [p.out[0] * side, p.out[1] * side];
 			const off = side === 1 ? 2 : 0.6;
-			const from = { x: m.x + ox * off, y: m.y, z: m.z + oz * off };
 			const broken = new Set(base.broken);
 			const { world } = rules.foot!;
 			const windows = rules.windows ?? null;
-			const met = traceBeam(from, { x: -ox, y: 0, z: -oz }, 40, world, windows, broken, []);
-			return past(p, side, met.at) > 0.5;
+			return ACROSS.map((k) => {
+				const x = m.x + (p.b[0] - p.a[0]) * k + ox * off;
+				const from = { x, y: m.y, z: m.z + (p.b[1] - p.a[1]) * k + oz * off };
+				const met = traceBeam(from, { x: -ox, y: 0, z: -oz }, 40, world, windows, broken, []);
+				return past(p, side, met.at) > 0.5;
+			});
 		};
+		const ends: string[] = [];
 		const wrong = homes.flatMap((h) =>
 			SIDES.flatMap((side) => [
-				...brokenOf(h).flatMap((p, i) => (beam(p, side) ? [] : [`${h.id} ${i} ${side}: stopped`])),
-				...boardedOf(h).flatMap((p, i) => (beam(p, side) ? [`${h.id} ${i} ${side}: open`] : []))
+				...brokenOf(h).flatMap((p, i) => {
+					const [mid, aside] = beam(p, side);
+					if (!mid && aside) ends.push(`${h.id} ${i} ${side}`);
+					return mid || aside ? [] : [`${h.id} ${i} ${side}: stopped`];
+				}),
+				...boardedOf(h).flatMap((p, i) =>
+					beam(p, side).includes(true) ? [`${h.id} ${i} ${side}: open`] : []
+				)
 			])
 		);
 		expect(wrong).toEqual([]);
+		// The one window with a room's wall end behind its middle, which stops it there.
+		expect(ends.sort()).toEqual(['bungalow-a 1 1', 'bungalow-b 1 1']);
 	});
 
 	it('let the pilot jump through at every home, and there is no glass in them to knock out', () => {
