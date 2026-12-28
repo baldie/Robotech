@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { macrossCity } from '../../core/city/levels';
+import { builtOn } from '../../core/city/ruin';
 import { greenAt, landTop, RINGS } from '../../core/earth/land';
 import { townLayout } from '../../core/earth/town';
 import { buildCity } from './build';
@@ -105,9 +106,11 @@ describe('the wild grass (#2891)', () => {
 
 	it('grows out of the ground, in no house, and only a weed here and there on the road', () => {
 		let onRoad = 0;
+		// Its lot, but for the ground under a tree fallen on it (#3495).
+		const built = town.buildings.map((b) => builtOn(b));
 		for (const [x, y, z] of roots) {
 			expect(Math.abs(y - landTop(town, x, z))).toBeLessThan(0.3);
-			for (const { lot } of town.buildings)
+			for (const lot of built)
 				expect(x > lot.x0 + 0.2 && x < lot.x1 - 0.2 && z > lot.z0 + 0.2 && z < lot.z1 - 0.2).toBe(
 					false
 				);
