@@ -6,7 +6,7 @@
  *
  * Plain records on the sim clock. A `DiscGun` lives on the record of the Invid that has it;
  * a `Disc` is the run's own once it is let go, so its Invid's death does not take it back.
- * Nothing in the run has either yet: the Shock Trooper is a model in "Model preview" only.
+ * The Shock Trooper is the first with one (#3425, ./trooper, ./trooperStep).
  * A fight steps them in this order: `stepDiscs` with what the discs can strike, then each
  * gun, then `discsFrom` for any it let go. The look is render/city/discView.
  */

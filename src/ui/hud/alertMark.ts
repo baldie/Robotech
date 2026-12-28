@@ -11,7 +11,7 @@
  * so a bare stroke still reads at range.
  */
 import { allFoes, type FoeHolder } from '../../core/body/foes';
-import { scoutUp, type Scout } from '../../core/earth/scout';
+import { buried, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Awareness } from '../../core/guide/alert';
 import { leadAlive, tellOf, type Lead } from '../../core/guide/lead';
 import type { Projected } from './targetMarker';
@@ -49,14 +49,16 @@ export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[]
 	return marks;
 }
 
-/** The same over each Invid Scout (#2895) that has its quarry, or is looking for it, less those `hidden`. */
+/** The same over each Invid Scout (#2895) that has its quarry, or is looking for it, less those `hidden`, or under the ground (#3425): that shows in the ground. */
 export function scoutMarks(
 	scouts: readonly Scout[] | undefined,
 	hidden: (scout: Scout) => boolean = () => false
 ): { readonly scout: Scout; readonly glyph: '?' | '!' }[] {
 	return (scouts ?? []).flatMap((scout) => {
 		const glyph =
-			scoutUp(scout) && !hidden(scout) ? alertGlyph(scout.alert.state, scout.alert.ms) : null;
+			scoutUp(scout) && !buried(scout) && !hidden(scout)
+				? alertGlyph(scout.alert.state, scout.alert.ms)
+				: null;
 		return glyph ? [{ scout, glyph }] : [];
 	});
 }

@@ -213,6 +213,12 @@ function atPlayer(s: Scout, player: Vec3, rules: RunRules): boolean {
 	);
 }
 
+/** The cases have Scouts and Soldiers alone: a Shock Trooper (#3425) among them would be a case gone wrong. */
+export function roleOf(s: Pick<Scout, 'kind' | 'id'>): Role {
+	if (s.kind === 'shockTrooper') throw new Error(`Invid ${s.id} is a Shock Trooper`);
+	return s.kind ?? 'scout';
+}
+
 function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
 	const { x, y, z } = s.position;
 	const { way } = s.mind;
@@ -220,7 +226,7 @@ function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
 	const sees = s.alert.state === 'spotted' && s.alert.sees;
 	const raised = s.claw?.phase === 'raise' && was.claw?.phase !== 'raise';
 	return {
-		...{ id: s.id, role: s.kind ?? 'scout', up: scoutUp(s), health: s.health.left },
+		...{ id: s.id, role: roleOf(s), up: scoutUp(s), health: s.health.left },
 		...{ x, y, z, heading: s.heading, speed: s.speed, moved: flat(was.position, s.position) },
 		...{ alert: s.alert.state, sees, believes: s.alert.at ?? null },
 		off: flat(s.position, player),

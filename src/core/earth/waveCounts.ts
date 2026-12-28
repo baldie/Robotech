@@ -10,6 +10,8 @@
  */
 const FIRST = [1, 4, 8, 10] as const;
 const MOST = 16;
+/** The first wave with Shock Troopers: the seventh. */
+const TROOPERS_FROM = 6;
 
 /** Wave `index`'s Invid, 0 the first. */
 export const invidCount = (index: number): number =>
@@ -17,10 +19,15 @@ export const invidCount = (index: number): number =>
 
 /**
  * How many of wave `index`'s Invid are Soldiers (#3424), each in a Scout's place: none
- * before the fourth wave, then one to a crowd, and never more than two. A guess.
+ * before the fourth wave, then one to a crowd, and never more than two. None in the wave
+ * that first has Shock Troopers (#3425), so those are met with Scouts alone. A guess.
  */
 export const soldierCount = (index: number): number =>
-	index < FIRST.length - 1 ? 0 : invidCount(index) < 14 ? 1 : 2;
+	index < FIRST.length - 1 || index === TROOPERS_FROM ? 0 : invidCount(index) < 14 ? 1 : 2;
 
-/** How many are Shock Troopers (#3425), each in a Scout's place too. */
-export const trooperCount = (index: number): number => 0 * index;
+/**
+ * How many are Shock Troopers (#3425), each in a Scout's place too: none before the seventh
+ * wave, two there with nobody else new among them, and never more than three. A guess.
+ */
+export const trooperCount = (index: number): number =>
+	index < TROOPERS_FROM ? 0 : index < TROOPERS_FROM + 3 ? 2 : 3;

@@ -112,7 +112,7 @@ describe('what it feels (#3425)', () => {
 
 describe('a Shock Trooper in the town (#3425)', () => {
 	it('sprinted past, comes up behind or beside and puts down a pilot who stands there for it, and never shakes the view', () => {
-		const first = play(met(60), 1, going(1, true)).run;
+		const first = play(met(48), 1, going(1, true)).run;
 		const { run, steps } = play(first, 14);
 		const did = steps.flatMap((s) => (s.scouts ? [s.scouts] : []));
 		expect(did.some((s) => s.ridges)).toBe(true);
@@ -123,7 +123,7 @@ describe('a Shock Trooper in the town (#3425)', () => {
 	});
 
 	it('is dodged by a step aside as the discs come', () => {
-		const first = play(met(60), 1, going(1, true)).run;
+		const first = play(met(48), 1, going(1, true)).run;
 		let run = first;
 		let landed = 0;
 		for (let t = 0; t < 60 * 14 && !run.death.mia; t++) {
@@ -150,7 +150,7 @@ describe('a Shock Trooper in the town (#3425)', () => {
 			set: [{ id: 0, at: p, yaw: 0, setAt: run.clock - 5000 }],
 			next: 1
 		});
-		const start = play({ ...run, mines: armed(at(38, SAND.z)) }, 0.5, going(1)).run;
+		const start = play({ ...run, mines: armed(at(38, SAND.z + 1)) }, 0.5, going(1, true)).run;
 		const { run: after, steps } = play(start, 4);
 		expect(steps.some((s) => s.mines?.blew?.length)).toBe(true);
 		expect(after.scouts![0]!.health.left).toBeLessThanOrEqual(TROOPER.health - 6);

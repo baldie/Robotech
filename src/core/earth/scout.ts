@@ -360,7 +360,10 @@ const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
 const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
 /** Whether it is under the ground (#3425), nothing of it to see, hit or walk into. */
-export const buried = (s: Scout): boolean => s.id < 0;
+export const buried = (s: Scout): boolean => outOf(s) < 0.3;
+/** How much of it is over the ground (m). */
+const outOf = (s: Scout): number =>
+	s.trooper ? Math.max(0, TROOPER_SIZE.y - s.trooper.sunk) : Infinity;
 
 export const scoutUp = (s: Scout): boolean => !isDown(s.health);
 
@@ -397,6 +400,13 @@ const indoors = (s: Scout) => !!s.soldier?.search && s.soldier.search.phase !== 
 
 /** The one box round its body, where it is: what the pilot walks into, and a weapon hits. */
 export function scoutBody(s: Scout): Box {
+	if (s.kind === 'shockTrooper') {
+		// What of it is out of the ground (#3425).
+		const { x, z } = TROOPER_SIZE;
+		const y = outOf(s);
+		const c = { x: s.position.x, y: s.position.y + y / 2, z: s.position.z };
+		return box(c, { x: x / 2, y: y / 2, z: z / 2 }, upright(s.heading));
+	}
 	const { x, y, z } = s.kind ? slimmed(s.soldier?.duck ?? 0) : SCOUT.size;
 	const k = s.flight?.legs ?? 0;
 	const low = FLOWN.low * k;
@@ -406,6 +416,7 @@ export function scoutBody(s: Scout): Box {
 
 /** All a weapon can hit of it: its body, and in the air its legs out behind (#3301). */
 export function scoutShapes(s: Scout): Box[] {
+	if (buried(s)) return [];
 	const k = s.flight?.legs ?? 0;
 	const body = scoutBody(s);
 	const { wide, thick, y, to } = FLOWN.legs;
@@ -1216,11 +1227,12 @@ export function scoutsApart(
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
-		if (!scoutUp(a) || a.flight?.sky) return;
+		if (!scoutUp(a) || a.flight?.sky || buried(a)) return;
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
-			if (!scoutUp(b) || b.flight?.sky || d >= least || indoors(a) || indoors(b)) continue;
+			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
+				continue;
 			// One clear over the other (#3301).
 			if (Math.abs(a.position.y - b.position.y) >= SCOUT.size.y) continue;
 			any = true;
@@ -1230,7 +1242,7 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			// A Soldier (#3424) is never shoved along: whoever is by it gives way.
+			// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along: whoever is by it gives way.
 			const [mine, theirs] = [a.kind ? 0 : b.kind ? 1 : 0.5, b.kind ? 0 : a.kind ? 1 : 0.5];
 			const [p, q] = [(least - d) * mine, (least - d) * theirs];
 			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };

@@ -86,7 +86,7 @@ function bodiesOf(was: Run, run: Run, rules: RunRules): Body[] {
 /** The Invid that go in at a door (#3424): the Soldiers, as wide as they are gone sideways. */
 const invidBodies = (run: Run): Body[] =>
 	(run.scouts ?? []).flatMap((s) => {
-		if (!s.kind || !scoutUp(s)) return [];
+		if (s.kind !== 'soldier' || !scoutUp(s)) return [];
 		const { position: p, before } = s;
 		return [
 			{

@@ -120,7 +120,8 @@ export function createDustView(
 				});
 			const foes: Vec3[] = [];
 			for (const s of scouts) {
-				if (!scoutUp(s)) continue;
+				// A Shock Trooper (#3425) raises its own (./ridgeView).
+				if (!scoutUp(s) || s.trooper) continue;
 				const { position: a } = s.before;
 				const { position: b } = s;
 				const at = {

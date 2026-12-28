@@ -123,7 +123,7 @@ const EYES: AlertTuning = { ...ALERT, ...INVID_SOLDIER, lookMs: 0 };
 export type Bigger = 'off' | 'waves' | 'soldier' | 'trooper';
 export function pickBigger(search: string): Bigger {
 	const word = new URLSearchParams(search).get('bigger')?.trim().toLowerCase();
-	return word === 'waves' || word === 'soldier' ? word : 'off';
+	return word === 'waves' || word === 'soldier' || word === 'trooper' ? word : 'off';
 }
 
 /** Its arm up, or coming down. */
