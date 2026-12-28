@@ -1,8 +1,8 @@
 # The swarm's obstacle course
 
 Every case of the frozen protocol (`protocol.md`), staged on the real town and
-played by the runner, with its events for the scorecard (#3504). What ships is
-the only arm there is so far; the others come with #3507.
+played by the runner, with its events for the scorecard (#3504). `--arm A` and
+`--arm B` play the reference weights (#3507, `README.md`); C is still to come.
 
 ```
 npx tsx tools/invid/swarm/scenarios.ts                                # 1 town, 1 and 5 Scouts

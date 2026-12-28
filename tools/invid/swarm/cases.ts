@@ -9,6 +9,8 @@ import { BUNCH_MOST } from '../../../src/core/earth/bunchPose';
 import { EDGE_WIDE, openGroundOf, STANDS, type Spot } from '../../../src/core/earth/openGround';
 import { SCOUT, type ScoutWorld } from '../../../src/core/earth/scout';
 import { SOLDIER, soldierGround } from '../../../src/core/earth/soldier';
+import { readInstincts, type InstinctTable } from '../../../src/core/earth/instincts';
+import { MINDS, type Mind } from '../../../src/core/earth/swarm';
 import { clearLine } from '../../../src/core/guide/alert';
 import { STEP_MS } from '../../../src/core/loop';
 import type { FootIntent } from '../../../src/core/onfoot';
@@ -46,8 +48,12 @@ export interface SwarmCase {
 	readonly words: string;
 	/** The run's random stream: what the town's cells and mines are drawn from. */
 	readonly rng: number;
-	/** Whose mind the Scouts have. `shipped` is the control, and stays here whatever else joins it. */
-	readonly mind: 'shipped';
+	/** Whose mind the Scouts have (#3507, core/earth/swarm). `shipped` is the control, and stays here whatever else joins it. */
+	readonly mind: Mind;
+	/** The weights of `A` and `B`. Absent: the hand-made reference. */
+	readonly table?: InstinctTable;
+	/** The Soldiers' words reach nobody, whatever the mind. */
+	readonly orders?: 'muted';
 	/** Whether a claw kills the player and so ends the run (`?death=`). */
 	readonly death: boolean;
 	/** How many of each, checked against `invid`: a list cut short is no case. */
@@ -88,7 +94,15 @@ export function faultsOf(c: SwarmCase): string[] {
 	] as const)
 		if (count(role) !== asked) out.push(`${asked} ${role}s asked for, ${count(role)} placed`);
 	if (!c.invid.length) out.push('nobody to run');
-	if (c.mind !== 'shipped') out.push(`no mind called ${String(c.mind)}`);
+	if (!MINDS.includes(c.mind)) out.push(`no mind called ${String(c.mind)}`);
+	if (c.orders !== undefined && c.orders !== 'muted')
+		out.push(`orders are muted or left out, not ${String(c.orders)}`);
+	// A bad table is the shipped Scout in the game. Here it is no case: it would be put down as what it is not.
+	if (c.table !== undefined) {
+		const read = readInstincts(c.table);
+		if (c.mind === 'shipped') out.push('the shipped mind has no table');
+		else if (!read.ok) out.push(`its table: ${read.why}`);
+	}
 	if (!(Number.isInteger(c.horizon) && c.horizon > 0 && c.horizon <= LONGEST))
 		out.push(`a horizon of ${c.horizon} ticks: a whole number up to ${LONGEST}`);
 	const seeds = [c.town, c.rng];
@@ -163,6 +177,9 @@ export interface Wanted {
 	readonly seconds?: number;
 	readonly death?: boolean;
 	readonly words?: string;
+	readonly mind?: Mind;
+	readonly table?: InstinctTable;
+	readonly orders?: 'muted';
 }
 
 /** Between starts (m): more than what keeps two of them apart, so none is shoved on the first tick. */
@@ -203,10 +220,11 @@ function shuffled<T>(list: readonly T[], rnd: () => number): T[] {
  */
 export function caseOf(wanted: Wanted, world: ScoutWorld): SwarmCase {
 	const { scenario, town, rng, scouts, soldiers = 0, seconds = 90 } = wanted;
-	const { death = false, words = '' } = wanted;
+	const { death = false, words = '', mind = 'shipped', table, orders } = wanted;
 	const s: Scenario = SCENARIOS[scenario];
 	const total = scouts + soldiers;
-	const id = `${scenario}/t${town}${words}/r${rng}/n${scouts}l${soldiers}${death ? '/death' : ''}/${seconds}s`;
+	const arm = `${mind === 'shipped' ? '' : `/${mind}`}${table ? `:${table.id}` : ''}${orders ? '/muted' : ''}`;
+	const id = `${scenario}/t${town}${words}/r${rng}/n${scouts}l${soldiers}${death ? '/death' : ''}/${seconds}s${arm}`;
 	const [street] = world.layout.streets
 		.filter((o) => o.axis === 'x')
 		.sort((a, b) => Math.abs(a.at) - Math.abs(b.at));
@@ -226,7 +244,9 @@ export function caseOf(wanted: Wanted, world: ScoutWorld): SwarmCase {
 		most = Math.max(most, poses.length);
 		if (poses.length < total) continue;
 		return {
-			...{ id, scenario, town, words, rng, mind: 'shipped', death, scouts, soldiers },
+			...{ id, scenario, town, words, rng, mind, death, scouts, soldiers },
+			...(table ? { table } : {}),
+			...(orders ? { orders } : {}),
 			horizon: Math.round((seconds * 1000) / STEP_MS),
 			player: {
 				...{ x: p.x, z: p.z, yaw: cm((p.way * Math.PI) / 2) },

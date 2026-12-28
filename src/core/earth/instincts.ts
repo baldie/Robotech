@@ -1,6 +1,6 @@
 /**
  * What an Invid Scout would rather do, of the few things it could (#3505, the Earth
- * swarm experiment). Not wired into the game: nothing calls it yet but its tests.
+ * swarm experiment). ./swarm asks it (#3507), from the tools alone: nothing that ships does.
  *
  * A choice's score is a plain sum, one line for each of TERMS:
  *
@@ -11,7 +11,7 @@
  * By Decision 0021 it only weighs. The two halves are kept apart:
  *
  * - **Innate, never trained.** What a Scout can sense, do and be ordered to: the caller
- *   (./scout) finds the choices, says which are `feasible`, and fills in only cues the
+ *   (./swarm) finds the choices, says which are `feasible`, and fills in only cues the
  *   Scout has perceived itself. Its claw, its timing, its harm and its orders are not
  *   asked about here at all. Innate here: which way each term pulls (TERMS), how far a
  *   weight may go (RANGES), and which of two equal choices it takes (DOES, then `goal`).
@@ -39,7 +39,7 @@ export const TERMS = [
 	'protoculture',
 	/** For it: it saw or felt its quarry about there, by how lately. */
 	'evidence',
-	/** For it: a plant of its own, by how long it has been left. */
+	/** For it: a place on its rounds, by how long it has been left, a plant of its own counting for more. */
 	'tending',
 	/** Against it: others it sees standing that way. */
 	'crowd',
@@ -192,9 +192,12 @@ export const RANGES: Readonly<Record<Term, { readonly least: number; readonly mo
 		alignment: Object.freeze({ least: 0, most: 2 })
 	});
 
-/** What a table says it is. Any change to what a term means or how they are summed is a new version. */
+/**
+ * What a table says it is. Any change to what a term means or how they are summed is a new version.
+ * 2 (#3507): `tending` is for any place on its rounds, not its plants alone. No table of version 1 was ever played.
+ */
 export const INSTINCT_SCHEMA = 'invid-scout-instincts';
-export const INSTINCT_VERSION = 1;
+export const INSTINCT_VERSION = 2;
 
 /** Weights as they are kept in a file. */
 export interface InstinctTable {
