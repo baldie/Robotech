@@ -37,6 +37,32 @@ describe('index.html text', () => {
 		expect(html).toContain(LOADING_LINE_SHIP);
 	});
 
+	it('says Earth on first paint for a link or a stored Start in pick (#3645)', () => {
+		const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+			.map((m) => m[1]!)
+			.find((c) => c.includes('robotech.startbiome') && c.includes(LOADING_LINE_EARTH))!;
+		const paint = (search: string, store: Record<string, string> = {}) => {
+			const line = { textContent: LOADING_LINE_SHIP };
+			new Function('location', 'document', 'localStorage', code)(
+				{ search },
+				{ getElementById: () => line },
+				{ getItem: (key: string) => store[key] ?? null }
+			);
+			return line.textContent;
+		};
+		const unlocked = { 'robotech.dev': '1' };
+		expect(paint('?biome=earth')).toBe(LOADING_LINE_EARTH);
+		for (const start of ['earth', 'yard', 'opening'])
+			expect(paint('', { ...unlocked, 'robotech.startbiome': start })).toBe(LOADING_LINE_EARTH);
+		// Not Earth: no pick, a locked device, the city pick, or a link word that wins.
+		expect(paint('')).toBe(LOADING_LINE_SHIP);
+		expect(paint('', { 'robotech.startbiome': 'earth' })).toBe(LOADING_LINE_SHIP);
+		expect(paint('', { ...unlocked, 'robotech.startbiome': 'city' })).toBe(LOADING_LINE_SHIP);
+		expect(paint('?biome=city', { ...unlocked, 'robotech.startbiome': 'earth' })).toBe(
+			LOADING_LINE_SHIP
+		);
+	});
+
 	it('declares its charset first thing in <head>', () => {
 		const head = html.slice(html.indexOf('<head>'));
 		expect(head).toMatch(/^<head>\s*<meta charset="utf-8" \/>/);
