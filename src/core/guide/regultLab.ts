@@ -79,9 +79,13 @@ export function decide(
 	last: Decision | undefined,
 	dt: number,
 	evidence?: BuildingEvidence,
-	gates?: Gates
+	gates?: Gates,
+	glassAim = false
 ): Decision {
-	const seen = alert.sees && alert.state === 'spotted' && !!alert.at;
+	const spotted = alert.sees && alert.state === 'spotted' && !!alert.at;
+	// Seen only through glass it cannot shoot through (#2353, #3635): walk round instead of attacking,
+	// while still counting visual contact as live so Gen 2 does not treat it as lost.
+	const seen = spotted && (!alert.glass || glassAim);
 	const track = !!alert.at && !seen;
 	let nearest: Vec3 | null = null;
 	let distance = 450;
@@ -110,7 +114,7 @@ export function decide(
 	for (let i = 0; i < 5; i++) if (legal[i] && (best < 0 || scores[i]! > scores[best]!)) best = i;
 	const ruled = choices[best]!;
 	const gen2 = lab.gen2
-		? lostContact(lab.gen2, seen, track, alert, last, dt, evidence, gates)
+		? lostContact(lab.gen2, spotted, track && !spotted, alert, last, dt, evidence, gates)
 		: null;
 	const choice = gen2?.gaveUp ? 'patrol' : ruled;
 	return {
