@@ -67,8 +67,13 @@ export const PREVIEWS: readonly Preview[] = [
 	},
 	{
 		word: 'royal',
-		label: 'Royal Command Battloid',
-		load: async (scene) => (await import('./royalPreview')).default(scene)
+		label: 'Royal Command Battloid, purple',
+		load: async (scene) => (await import('./royalPreview')).default('Sera')(scene)
+	},
+	{
+		word: 'royalgreen',
+		label: 'Royal Command Battloid, green',
+		load: async (scene) => (await import('./royalPreview')).default('Corg')(scene)
 	},
 	{
 		word: 'soldier',

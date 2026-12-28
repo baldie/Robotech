@@ -4,7 +4,13 @@ import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { loadInBabylon } from '../../../tools/assets/babylon';
-import { createRoyalModel, ROYAL_URL, loadRoyal, type RoyalModel } from './royalModel';
+import {
+	createRoyalModel,
+	ROYAL_URL,
+	loadRoyal,
+	type RoyalModel,
+	type RoyalPaint
+} from './royalModel';
 import { createRoyalRig, poseAt, strike, type RoyalAct, type RoyalPose } from './royalMoves';
 import { ROYAL_MEETINGS, royalPiece } from './royalParts.checks';
 import { clashes, gaps, partsOf, type Part } from './modelParts.checks';
@@ -19,12 +25,12 @@ export interface Royal {
 	parts(): Map<string, Part>;
 }
 
-export async function royal(): Promise<Royal> {
+export async function royal(paint: RoyalPaint = 'Sera'): Promise<Royal> {
 	// The pipeline's loader sets the decoders to the local ones: no network.
 	await loadInBabylon(FILE);
 	const scene = new Scene(new NullEngine());
 	const url = `data:;base64,${readFileSync(FILE).toString('base64')}`;
-	const model = createRoyalModel(scene, await loadRoyal(scene, url));
+	const model = createRoyalModel(scene, await loadRoyal(scene, paint, url));
 	const rig = createRoyalRig(model);
 	const settle = () => {
 		model.root.computeWorldMatrix(true);

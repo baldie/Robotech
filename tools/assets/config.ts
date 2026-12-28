@@ -592,7 +592,8 @@ export const MODELS: ModelConfig[] = [
 		// used with the maker's permission, rounded, cut at its joints, painted from its own
 		// picture and jointed by tools/assets/blender/royal_command_battloid.py. Its shell, its
 		// eye, the light in its cannon, the missiles in its pods and the balls of thrust under
-		// them are a mesh each, on one skeleton of 22 joints. 8.75 m high. Its origin is the
+		// them are a mesh each, on one skeleton of 22 joints, with a sheet for each of its two
+		// paints (#3429). 8.75 m high. Its origin is the
 		// ground under its hips, so its pivot stays.
 		id: 'royal-command-battloid',
 		source: 'assets/source/royal-command-battloid/battloid.glb',

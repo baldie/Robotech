@@ -615,16 +615,16 @@
 		"id": "royal-command-battloid",
 		"variant": "picked",
 		"source": "assets/source/royal-command-battloid/battloid.glb",
-		"sourceHash": "c2b27d42a6d6228f",
+		"sourceHash": "8080a7e8561c6cf3",
 		"outputs": [
 			"battloid.glb",
 			"license.txt"
 		],
-		"bytes": 240511,
+		"bytes": 392579,
 		"sourceTriangles": 20710,
 		"triangles": 20710,
 		"primitives": 5,
-		"images": 1,
+		"images": 2,
 		"settings": {
 			"targetTriangles": null,
 			"maxTriangles": 22000,
