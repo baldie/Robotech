@@ -75,14 +75,57 @@ const fallen = (h: Home): Run => ({
 	} as unknown as NonNullable<Run['ruins']>
 });
 
+/** The home doorways a laser gets through the wall right beside: none. */
+function besideDoors(): string[] {
+	return HOME_DOORS.filter(({ d }) => {
+		const width = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
+		const [ux, uz] = [(d.b[0] - d.a[0]) / width, (d.b[1] - d.a[1]) / width];
+		// A hand past its frame: the round's own line, nobody's eye to bring it back in.
+		const from = {
+			x: d.b[0] + ux * 0.15 + d.out[0] * 7,
+			y: 1.4,
+			z: d.b[1] + uz * 0.15 + d.out[1] * 7
+		};
+		const { world } = rules.foot!;
+		const dir = { x: -d.out[0], y: 0, z: -d.out[1] };
+		const met = onFoot.traceBeam(from, dir, 40, world, rules.windows ?? null, null, []);
+		return past(d, met.at) > 0.5;
+	}).map((x) => x.name);
+}
+/** The fallen homes whose rubble a laser gets further into at an old doorway than the heap itself lets it: none. */
+function throughRubble(): string[] {
+	return homes.flatMap((h) => {
+		const down = fallen(h);
+		rules.ruins!.stand(down.ruins, down.clock);
+		const { world } = rules.foot!;
+		return doorsOf(h.building).flatMap((d) => {
+			// Low, into the heap, at whatever of it lies across the doorway.
+			const from = spot(d, 7, 0, 0.45);
+			const dir = { x: -d.out[0], y: 0, z: -d.out[1] };
+			const args = [from, dir, 9, world] as const;
+			const wall = onFoot.traceBeam(...args, null, null, []);
+			const met = onFoot.traceBeam(...args, rules.windows ?? null, null, []);
+			return past(d, met.at) > past(d, wall.at) + 1e-3
+				? [`${h.id}: ${past(d, wall.at)} ${past(d, met.at)}`]
+				: [];
+		});
+	});
+}
+
 describe('the open doorways of the Earth town’s homes (#3498)', () => {
 	// The buildings are the city's own: whole again for the next.
 	afterEach(() => rules.ruins!.stand(undefined, 0));
 
-	it.each([2, 3, 5, 7])('let the hand blaster’s round in from %i m', (off) => {
+	it.each([3, 5, 7])('let the hand blaster’s round in from %i m', (off) => {
 		expect(HOME_DOORS.length).toBeGreaterThan(30);
 		const stopped = HOME_DOORS.filter(({ d }) => shoots(d, off) < 0.5).map((x) => x.name);
 		expect(stopped).toEqual([]);
+		// As it always did from beside one.
+		expect(HOME_DOORS.filter(({ d }) => shoots(d, 2) < 0.5)).toEqual([]);
+		// A generated house's door is drawn shut, and is.
+		const houses = sim.layout.buildings.flatMap((b, id) => (b.prefab ? [] : doorsOf(id)));
+		expect(houses.length).toBeGreaterThan(5);
+		expect(houses.filter((d) => shoots(d, off) > 0.5)).toEqual([]);
 	});
 
 	it.each([7, 10])('let a Soldier’s laser in at a pilot just inside, from %i m', (off) => {
@@ -102,6 +145,9 @@ describe('the open doorways of the Earth town’s homes (#3498)', () => {
 		}).map((x) => x.name);
 		expect(missed).toEqual([]);
 		expect(fenced).toBeLessThan(3);
+		// Never through the wall beside a doorway, nor the rubble of a home that has come down.
+		expect(besideDoors()).toEqual([]);
+		expect(throughRubble()).toEqual([]);
 	});
 
 	it('let the Cyclone’s saddle gun in from 7 m', () => {
@@ -129,47 +175,5 @@ describe('the open doorways of the Earth town’s homes (#3498)', () => {
 			return past(d, step.blaster!.shot!.to) < 0.5;
 		}).map((x) => x.name);
 		expect(stopped).toEqual([]);
-	});
-
-	it('are no way through the wall beside them, nor a generated house’s shut door', () => {
-		const beside = HOME_DOORS.filter(({ d }) => {
-			const width = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
-			const [ux, uz] = [(d.b[0] - d.a[0]) / width, (d.b[1] - d.a[1]) / width];
-			// A hand past its frame: the round's own line, nobody's eye to bring it back in.
-			const from = {
-				x: d.b[0] + ux * 0.15 + d.out[0] * 7,
-				y: 1.4,
-				z: d.b[1] + uz * 0.15 + d.out[1] * 7
-			};
-			const { world } = rules.foot!;
-			const dir = { x: -d.out[0], y: 0, z: -d.out[1] };
-			const met = onFoot.traceBeam(from, dir, 40, world, rules.windows ?? null, null, []);
-			return past(d, met.at) > 0.5;
-		}).map((x) => x.name);
-		expect(beside).toEqual([]);
-
-		const houses = sim.layout.buildings.flatMap((b, id) => (b.prefab ? [] : doorsOf(id)));
-		expect(houses.length).toBeGreaterThan(5);
-		expect(houses.filter((d) => shoots(d, 7) > 0.5)).toEqual([]);
-	});
-
-	it('are gone with a home that has come down: its rubble stops a round', () => {
-		const through = homes.flatMap((h) => {
-			const down = fallen(h);
-			rules.ruins!.stand(down.ruins, down.clock);
-			const { world } = rules.foot!;
-			return doorsOf(h.building).flatMap((d) => {
-				// Low, into the heap, at whatever of it lies across the doorway.
-				const from = spot(d, 7, 0, 0.45);
-				const dir = { x: -d.out[0], y: 0, z: -d.out[1] };
-				const args = [from, dir, 9, world] as const;
-				const wall = onFoot.traceBeam(...args, null, null, []);
-				const met = onFoot.traceBeam(...args, rules.windows ?? null, null, []);
-				return past(d, met.at) > past(d, wall.at) + 1e-3
-					? [`${h.id}: ${past(d, wall.at)} ${past(d, met.at)}`]
-					: [];
-			});
-		});
-		expect(through).toEqual([]);
 	});
 });
