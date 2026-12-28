@@ -37,6 +37,7 @@ export { createLifts, rideLift, type Lifts } from './lift';
 export {
 	blasterOut,
 	createBlaster,
+	opensAt,
 	squareUp,
 	stepBlaster,
 	traceBeam,
