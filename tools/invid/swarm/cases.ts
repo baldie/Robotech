@@ -34,6 +34,8 @@ export interface Beat {
 	readonly press?: readonly Press[];
 	/** The trigger held. */
 	readonly fire?: true;
+	/** The Use held: what throws a cell (#3504). Press `exit` the tick before. */
+	readonly hold?: true;
 }
 
 export interface SwarmCase {
@@ -54,7 +56,14 @@ export interface SwarmCase {
 	/** The run is over after this many 60 Hz ticks, whatever has happened. */
 	readonly horizon: number;
 	/** Where the player starts: on foot, or on the Cyclone, its tank full, under way at `ride` m/s. */
-	readonly player: Spot & { readonly yaw: number; readonly ride?: number };
+	readonly player: Spot & {
+		readonly yaw: number;
+		readonly ride?: number;
+		/** Canisters on their belt (#3504). */
+		readonly cells?: number;
+	};
+	/** The control's twin of a stimulus (#3504, ./scenarios): a thrown cell that never calls, or a shot felt by all. */
+	readonly cue?: 'sealed' | 'common';
 	readonly invid: readonly Pose[];
 	readonly script: readonly Beat[];
 }
@@ -84,8 +93,14 @@ export function faultsOf(c: SwarmCase): string[] {
 		out.push(`a horizon of ${c.horizon} ticks: a whole number up to ${LONGEST}`);
 	const seeds = [c.town, c.rng];
 	if (!seeds.every((n) => Number.isSafeInteger(n) && n >= 0)) out.push('a seed is no whole number');
-	const { x, z, yaw, ride = 0 } = c.player;
-	if (![x, z, yaw, ride, ...c.invid.flatMap((p) => [p.x, p.z, p.heading])].every(Number.isFinite))
+	const { x, z, yaw, ride = 0, cells = 0 } = c.player;
+	if (c.cue !== undefined && !['sealed', 'common'].includes(c.cue))
+		out.push(`no cue called ${String(c.cue)}`);
+	if (
+		![x, z, yaw, ride, cells, ...c.invid.flatMap((p) => [p.x, p.z, p.heading])].every(
+			Number.isFinite
+		)
+	)
 		out.push('a pose is not a number');
 	for (const b of c.script) {
 		if (![b.from, b.ticks].every((n) => Number.isInteger(n) && n >= 0))
