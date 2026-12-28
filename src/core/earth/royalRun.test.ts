@@ -9,7 +9,6 @@ import { code, hands, use } from '../players/stepWorld.checks';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import type { Vec3 } from '../math';
 import { ROYAL, royalAt, type RoyalMind } from './royal';
-import { ROYAL_CODE } from './royalStep';
 import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
@@ -18,11 +17,8 @@ import { invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts'
 
 const OPEN = '&saddlegun=off';
 const { sim, world } = townOf(5, OPEN);
-/** The town's rules with its code in them: they do not bring it themselves till its waves do. */
-const rulesFor = (words: string): RunRules => {
-	const r = buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
-	return { ...r, scouts: { ...r.scouts!, royals: ROYAL_CODE } };
-};
+const rulesFor = (words: string): RunRules =>
+	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
 const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
 const rules = rulesFor('&bigger=waves');
 const isRoyal = (s: Scout) => s.kind === 'royalCommand';
