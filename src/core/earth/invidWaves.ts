@@ -34,13 +34,12 @@ import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
 import { NO_EVENTS, type Waves } from '../waves/waves';
 import { RINGS } from './land';
-import { royalAt } from './royal';
 import { SCOUT, scoutAt, scoutUp, type Scout, type ScoutWorld } from './scout';
 import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
 import { softGround } from './softGround';
 import { trooperAt } from './trooper';
-import { invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+import { invidCount, soldierCount, trooperCount } from './waveCounts';
 
 export const INVID_WAVES = {
 	/** The lull (ms): one trip for a cell and one stop at a truck. The Ready press ends it. */
@@ -54,10 +53,8 @@ export const INVID_WAVES = {
 	chase: { out: 270, speed: 25, gap: 30 },
 	/** No wave picks a side to come down on nearer the player than this (m). */
 	clear: 250,
-	/** "Meet one now" (#3424): the first wave's Soldier is here, this many Scouts so far round it (m); one that flies is this high. */
-	meet: { x: 60, z: 0, scouts: 3, apart: 9, up: 30 },
-	/** A Royal Command Battloid (#3432) comes in over the others from this much further out than they land (m), this high. */
-	royal: { out: 150, up: 60 },
+	/** "Meet one now" (#3424): the first wave's Soldier is here, this many Scouts so far round it (m). */
+	meet: { x: 60, z: 0, scouts: 3, apart: 9 },
 	/** The last one of a wave this old (ms) is on the radar. */
 	strayMs: 90_000
 } as const;
@@ -116,7 +113,7 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 			? { ...riding, scouts: [chaser(rules.scouts.world, riding.drive, tuning)] }
 			: riding;
 	const { bigger } = rules.invid!;
-	return bigger && bigger !== 'off' && bigger !== 'waves' && rules.scouts
+	return (bigger === 'soldier' || bigger === 'trooper') && rules.scouts
 		? {
 				...first,
 				scouts: [...(first.scouts ?? []), ...guests(rules.scouts.world, first, tuning, bigger)]
@@ -124,12 +121,12 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 		: first;
 }
 
-/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or the pink Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
+/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there. The score takes no notice of them. */
 function guests(
 	world: ScoutWorld,
 	run: Run,
 	{ meet }: InvidWaveTuning,
-	who: Exclude<Bigger, 'off' | 'waves'>
+	who: 'soldier' | 'trooper'
 ): readonly Scout[] {
 	const from = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
 	const round = Array.from({ length: meet.scouts }, (_, k) => {
@@ -140,9 +137,7 @@ function guests(
 	const one =
 		who === 'soldier'
 			? soldierAt(world, meet, -Math.PI / 2, from)
-			: who === 'trooper'
-				? trooperAt(world, softBy(world, meet), -Math.PI / 2, from)
-				: royalAt(world, meet, -Math.PI / 2, from, INVID_WAVES.meet.up);
+			: trooperAt(world, softBy(world, meet), -Math.PI / 2, from);
 	return [one, ...round].map((s) => ({ ...s, guest: true }));
 }
 
@@ -253,7 +248,6 @@ function arrivals(
 	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
 	const wanted = some ? Math.min(spots.length, soldierCount(index) - up('soldier')) : 0;
 	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;
-	const royals = some ? pinkCount(index) - up('royalCommand') : 0;
 	const came = spots.map((p, k) => {
 		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
 		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
@@ -267,13 +261,6 @@ function arrivals(
 					: k === spots.length - 2
 						? 2
 						: Infinity;
-		// The Royal Command Battloid (#3432), second in the first bunch: it never lands with them.
-		if (k === Math.min(1, spots.length - 1) && royals > 0) {
-			const far = Math.hypot(p.x, p.z) || 1;
-			const { out, up } = INVID_WAVES.royal;
-			const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
-			return royalAt(world, over, facing, next + k, up);
-		}
 		const s =
 			nth < wanted
 				? soldierAt(world, p, facing, next + k)
