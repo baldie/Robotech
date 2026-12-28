@@ -42,7 +42,7 @@ sizes, the stage's cap and the wire's limits are as they were.
 
 `runCase(case, sink)` tells `sink` each tick: a `Fact` for each Invid by its own
 id, and the game's own `was`, `step` and `rules` for anything a `Fact` lacks. The
-scorecard (#3499) and the scenarios (#3504) are to make their events from these.
+scenarios (`scenarios.md`, #3504) make the scorecard's events (#3499) from these.
 `off` and the player's place are the observer's; what an Invid believes is
 `believes`. `off` is measured after bodies have been kept apart, so at a
 `contact` it can be up to 0.09 m past the claw's reach.

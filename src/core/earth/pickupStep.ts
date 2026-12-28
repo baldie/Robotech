@@ -170,6 +170,10 @@ function floorAt(world: FootSurroundings, x: number, y: number, z: number): Vec3
 	return Math.abs(at.y - y) < 0.5 - 1e-3 ? at : null;
 }
 
+/** What is straight under `at`, however far down. A world may hand out one list over and over, and `settled` reads two at once: each is a copy. */
+const landed = (at: Vec3, world: FootSurroundings): Vec3 =>
+	settled(at, { near: (...by) => [...world.near(...by)] });
+
 /** `amounts` loose on the ground round `about`, on its own level and with nothing between. */
 function strew(
 	world: FootSurroundings,
@@ -262,7 +266,7 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 		const at = { x: along('x'), y: along('y'), z: along('z') };
 		if (!taker || !clearWay(world(), f.at, at)) {
 			// Something has come between: it falls where it had got to.
-			const down = settled(f.at, world());
+			const down = landed(f.at, world());
 			if (f.downAt !== undefined)
 				lay.push({ at: down, from: f.at, ticks: f.ticks, downAt: f.downAt });
 			else {
@@ -284,9 +288,13 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 		}
 		if (can) got.cans++;
 		else got.beads++;
-		// The rest of one that only part fitted is loose at their feet.
+		// The rest of one that only part fitted is loose at their feet, or falls from there to what is under them (#3546).
 		const rest = f.ticks - taken;
-		if (rest > 1e-6) lay.push(...strew(world(), taker.feet, beadsOf(rest), clock));
+		if (rest > 1e-6) {
+			const from = lifted(taker.feet);
+			const under = landed(taker.feet, world());
+			lay.push(...strew(world(), under, beadsOf(rest), clock).map((d) => ({ ...d, from })));
+		}
 	}
 
 	// What comes to them now, with the room there is once all that has arrived.

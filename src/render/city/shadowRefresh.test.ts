@@ -1,6 +1,6 @@
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { describe, expect, it } from 'vitest';
-import { MapState, type Drawn } from './shadowRefresh';
+import { MapState, vertexEdited, type Drawn } from './shadowRefresh';
 
 function mesh(over: Partial<{ enabled: boolean; visible: boolean; count: number }> = {}) {
 	const m = { enabled: true, visible: true, count: 0, ...over };
@@ -50,6 +50,17 @@ describe('MapState (#795)', () => {
 		a.state.visible = false;
 		expect(state.changed(light, 1, drawn)).toBe(true);
 		expect(state.changed(light, 1, drawn)).toBe(false);
+	});
+
+	it('redraws for a caster that rewrote its vertices, and only then (#3526)', () => {
+		const a = mesh();
+		const drawn: Drawn[] = [{ mesh: a.mesh, world: [...I] }];
+		const state = new MapState();
+		state.changed(I, 0, drawn);
+		expect(state.changed(I, 0, drawn)).toBe(false);
+		vertexEdited(a.mesh);
+		expect(state.changed(I, 0, drawn)).toBe(true);
+		expect(state.changed(I, 0, drawn)).toBe(false);
 	});
 
 	it('notices a mesh in, out, or swapped for another', () => {
