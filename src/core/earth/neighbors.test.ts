@@ -176,4 +176,16 @@ describe('what a Scout sees of the others (#3500)', () => {
 		expect(neighborView(all[1]!, all, world.sight).neighbors).toHaveLength(3);
 		expect(all).toEqual(was);
 	});
+
+	it('counts views, candidate checks, occlusion rays, and admitted neighbors without changing the view (#3508)', () => {
+		const all = [me, off(2, 6), off(3, 12), off(4, -20), off(5, 8), off(6, 15), off(7, 22)];
+		const plain = neighborView(me, all, world.sight);
+		const probe = { views: 0, checks: 0, rays: 0, seen: 0 };
+		const probed = neighborView(me, all, world.sight, undefined, NEIGHBORS, probe);
+		expect(probed).toEqual(plain);
+		expect(probe.views).toBe(1);
+		expect(probe.checks).toBe(6);
+		expect(probe.rays).toBe(NEIGHBORS.most);
+		expect(probe.seen).toBe(NEIGHBORS.most);
+	});
 });

@@ -45,6 +45,7 @@
 		"visual:accept": "tsx tools/visual/accept.ts",
 		"audio:check": "tsx tools/release/audio-check.ts",
 		"ai:bench": "tsx tools/ai-bench.ts",
+		"swarm:bench": "node --expose-gc --import tsx tools/invid/swarm/bench.ts",
 		"perf": "tsx tools/perf/perf.ts",
 		"perf:city": "tsx tools/perf/city.ts",
 		"perf:same": "tsx tools/perf/same.ts",
