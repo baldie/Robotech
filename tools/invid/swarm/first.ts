@@ -28,8 +28,9 @@ import {
 	TERMS,
 	type InstinctTable
 } from '../../../src/core/earth/instincts';
-import { flips, Runs, type How, type Kept } from './earth';
-import { finalists } from './optimize';
+import { earth, flips, Runs, type How, type Kept } from './earth';
+import { finalists, PLAN, search } from './optimize';
+import { TOY } from './optimize.toy';
 import {
 	codeNow,
 	keyOf,
@@ -59,10 +60,9 @@ import type { Site } from './scenarios.sites';
 
 const MIN = 60_000;
 /** When each part has to be over, from the start (min). ./first.md. */
-export const CLOCK = { search: 26, begin: 53, all: 60 } as const;
+export const CLOCK = { search: 35, begin: 53, all: 60 } as const;
 export const SEEDS = [3506, 3512] as const;
-const SEARCH = { vectors: 8, towns: 1, generations: 6, encounters: 1600, minutes: 21 } as const;
-const PILOT = { generations: 1, vectors: 3 } as const;
+const SEARCH = { vectors: 8, towns: 1, generations: 6, encounters: 1600, minutes: 26 } as const;
 
 // ---- What is played beside the search ----
 
@@ -87,7 +87,7 @@ const unitsOf = (split: Split, town: string, totals: readonly number[], leaders:
 			).filter((c) => c.kind === kind),
 			arms: leaders ? ['B', 'C'] : ['B', 'A']
 		}));
-/** In the order they are played: six towns, the Soldiers, two more to make a verdict of, and then what there is time for. */
+/** In the order they are played: four towns, the Soldiers, four more to make a verdict of, and then what there is time for. */
 export function queue(rehearse = false): readonly Unit[] {
 	if (rehearse)
 		return [
@@ -98,7 +98,7 @@ export function queue(rehearse = false): readonly Unit[] {
 		unitsOf('validation', t, CONTRASTS.overall.totals, 0)
 	);
 	const led = unitsOf('development', townNames('development').at(-1)!, [5], 1);
-	return [...towns.slice(0, 6).flat(), ...led, ...towns.slice(6).flat()];
+	return [...towns.slice(0, 4).flat(), ...led, ...towns.slice(4).flat()];
 }
 
 interface Filed {
@@ -234,6 +234,8 @@ interface Begun {
 	readonly revision: string;
 	readonly code: string;
 	readonly rehearse: boolean;
+	/** What an earlier go in the same hour left: said in the ledger. */
+	readonly before?: unknown;
 }
 const HERE = fileURLToPath(import.meta.url);
 const CLI = fileURLToPath(new URL('./optimize.cli.ts', import.meta.url));
@@ -281,28 +283,15 @@ async function run(dir: string, rehearse: boolean) {
 	const worker = (n: number) => start(dir, `worker-${n}`, HERE, ['work', '--dir', dir]);
 	const workers = [worker(1), worker(2)];
 
-	const pilot = join(dir, 'pilot');
-	if (loaded(pilot)?.stop?.why !== 'generations') {
-		rmSync(pilot, { recursive: true, force: true });
-		const words = Object.entries(PILOT).flatMap(([k, v]) => [`--${k}`, String(v)]);
-		const args = ['smoke', '--dir', pilot, '--evaluator', rehearse ? 'toy' : 'earth', ...words];
-		const code = await start(dir, 'pilot', CLI, args).over;
-		say(`the pilot is over (${code})`);
-	}
-	if (loaded(pilot)?.stop?.why === 'generations') {
-		const left = Math.min(SEARCH.minutes, (at(CLOCK.search) - Date.now()) / MIN);
-		const searches = SEEDS.map((seed) => {
-			const own = searchDir(dir, seed);
-			if (loaded(own)) return start(dir, `search-${seed}`, CLI, ['resume', '--dir', own]);
-			const { minutes: _m, ...plan } = SEARCH;
-			void _m;
-			const words = Object.entries({ ...plan, seed, minutes: left.toFixed(2) });
-			const args = words.flatMap(([k, v]) => [`--${k}`, String(v)]);
-			return start(dir, `search-${seed}`, CLI, ['search', '--after', pilot, '--dir', own, ...args]);
-		});
-		for (const s of searches) await s.over;
-		say('the searches are over');
-	}
+	const left = Math.min(SEARCH.minutes, (at(CLOCK.search) - Date.now()) / MIN);
+	const searches = SEEDS.map((seed) => {
+		const own = searchDir(dir, seed);
+		if (loaded(own)) return start(dir, `search-${seed}`, CLI, ['resume', '--dir', own]);
+		const words = ['search', '--dir', dir, String(seed), left.toFixed(2)];
+		return start(dir, `search-${seed}`, HERE, words);
+	});
+	const codes = await Promise.all(searches.map((s) => s.over));
+	say(`the searches are over (${codes.join()})`);
 	const found: InstinctTable[] = [];
 	for (const seed of SEEDS) {
 		const own = searchDir(dir, seed);
@@ -331,6 +320,22 @@ async function run(dir: string, rehearse: boolean) {
 	if (counted) throw new Error('It could not be counted up: see logs/report.log');
 	say(`reported, ${Date.now() < at(CLOCK.all) ? 'inside' : 'PAST'} the hour`);
 	writeWhole(join(dir, 'over.json'), JSON.stringify({ minutes: (Date.now() - begun.at) / MIN }));
+}
+
+/** One of the two searches, in this process. */
+async function seek(dir: string, seed: number, minutes: number, rehearse: boolean) {
+	const { minutes: _m, ...plan } = SEARCH;
+	void _m;
+	const state = await search(
+		{ ...PLAN, ...plan, seed, wallMs: Math.round(minutes * MIN) },
+		{
+			...{ dir: searchDir(dir, seed), evaluator: rehearse ? TOY : earth() },
+			...{ made: codeNow(), log: console.log }
+		}
+	);
+	if (state.stop?.why === 'failed') process.exitCode = 1;
+	// An evaluator that was given up on may still be holding on.
+	else process.exit();
 }
 
 // ---- What it came to ----
@@ -496,7 +501,7 @@ function report(dir: string) {
 	};
 
 	const searches = Object.fromEntries(
-		[join(dir, 'pilot'), ...SEEDS.map((s) => searchDir(dir, s))].map((d) => {
+		SEEDS.map((s) => searchDir(dir, s)).map((d) => {
 			const s = loaded(d);
 			return [
 				d.split('/').at(-1)!,
@@ -529,6 +534,7 @@ function report(dir: string) {
 	const ledger = tidy({
 		...{ revision: begun.revision, code: begun.code, node: process.version },
 		...(begun.rehearse ? { rehearsal: true } : {}),
+		...(begun.before ? { before: begun.before } : {}),
 		...{ protocol: protocolHash(), begun: new Date(begun.at).toISOString(), clock: CLOCK },
 		command: 'npx tsx tools/invid/swarm/first.ts run --dir <dir>',
 		searches,
@@ -566,11 +572,15 @@ function report(dir: string) {
 	console.log(`picked ${ledger.picked}; ${towns.length} whole towns; ${choices.length} choices`);
 }
 
+const rehearsing = (dir: string) =>
+	(JSON.parse(readFileSync(join(dir, 'begun.json'), 'utf8')) as Begun).rehearse;
+
 async function main([command, ...rest]: readonly string[]) {
 	const dir = rest[0] === '--dir' ? rest[1] : undefined;
 	if (!dir) throw new Error('Say run, rehearse or report, and --dir');
 	if (command === 'run' || command === 'rehearse') return run(dir, command === 'rehearse');
 	if (command === 'report') return report(dir);
+	if (command === 'search') return seek(dir, Number(rest[2]), Number(rest[3]), rehearsing(dir));
 	if (command !== 'work') throw new Error(`What is ${command}?`);
 	const { at, rehearse }: Begun = JSON.parse(readFileSync(join(dir, 'begun.json'), 'utf8'));
 	await work(dir, at + CLOCK.begin * MIN, rehearse);

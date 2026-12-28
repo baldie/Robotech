@@ -12,8 +12,8 @@ npx tsx tools/invid/swarm/first.ts report --dir test-results/swarm/first
 
 ## Rules, written before it ran
 
-- **Search.** A pilot of 3 vectors, then two searches apart, seeds 3506 and 3512, one
-  worker each: 8 vectors and one town a generation, up to 6 generations or 21 minutes.
+- **Search.** Two searches apart, seeds 3506 and 3512, one
+  worker each: 8 vectors and one town a generation, up to 6 generations or 26 minutes.
   One town and not the plan's three, because three would leave time for one
   generation. No Soldiers. The second search is the replication.
 - **Who goes to validation.** Each search's best of its last whole generation, if it beat
@@ -26,10 +26,20 @@ npx tsx tools/invid/swarm/first.ts report --dir test-results/swarm/first
   the frozen verdict **and** the 95% range of its utility less the reference's is above 0.
   Two that do: the larger gain. None: the reference is locked, and called hand-made.
 - **Under 8 whole towns** nothing can be positive: underpowered, and said so.
-- **Soldiers.** After six towns, every scored kind in one development town with one
+- **Soldiers.** After four towns, every scored kind in one development town with one
   Soldier among five, B beside C. It is reported and decides nothing.
-- **Time.** Searches end by minute 26, no unit of validation is begun after 53. What is
+- **Time.** Searches end by minute 35, no unit of validation is begun after 53. What is
   not whole is counted and not judged.
+
+### Changed 9 minutes in
+
+The pilot (3 vectors, one town) hit the smoke run's own limit of 10 minutes: 48
+encounters at 8.6 s each, and no generation whole, so no score. The driver then went
+on without a search. It was stopped and mended, and the clock was **not** set back.
+The searches now start at once by that measured rate and end at 35, not 26; the
+Soldiers come after four towns, not six. No score, and nothing of validation, had been
+read. The eight units already played for shipped and the reference were kept: nothing
+that plays a case changed.
 
 ## A run stands for all who would play it alike
 
