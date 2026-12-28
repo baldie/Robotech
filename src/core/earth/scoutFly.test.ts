@@ -19,6 +19,8 @@ import {
 	type ScoutStep
 } from './scout';
 import { apart, hunt, townOf } from './scout.checks';
+import { housePosts, RANK } from './invidOrders';
+import { openTown } from './soldierIndoors.checks';
 import { PILOT } from '../onfoot/pilot';
 import { FLY, skyOf, thrustOf } from './scoutFly';
 
@@ -212,6 +214,61 @@ describe('an Invid Scout that sees its quarry up on a roof (#3301)', () => {
 		expect(again * STEP_MS, 'rested').toBeGreaterThan(FLY.restMs * 0.8);
 		expect(steps.at(-1)!.scout.roof).toBeUndefined();
 		expect(steps.at(-1)!.struck).toBe(true);
+	});
+});
+
+describe('a Scout posted to watch a house, its quarry not in it (#3619)', () => {
+	const town = townWith(5);
+	const open = openTown(5);
+	/** `s`, told to watch house `id` from the post nearest it. */
+	const posted = (s: Scout, id: number, at: Vec3): Scout => {
+		const [post] = housePosts(open, id, [], 4, 8).sort(
+			(a, b) => apart(a, s.position) - apart(b, s.position)
+		);
+		expect(post, `a post at house ${id}`).toBeDefined();
+		return {
+			...s,
+			told: { by: 7, rank: RANK.soldier, phase: 'go', ms: 0, at, leave: [], post: post! }
+		};
+	};
+	const strikes = (s: Scout, p: Vec3) =>
+		!!hunt(s, open, 40, p, (step) => !!step.struck).steps.at(-1)!.struck;
+
+	it('goes up after a pilot it sees on the roof, flat or slanted', () => {
+		// Under a tall house's wall it loses sight of them and goes back to its post, whatever that is
+		// for: so against one whose post names no house, which nothing has watch for them inside.
+		const tried = rooftops(5).found.map(({ id, p, scout }) => {
+			const s = posted(scout, id, p);
+			const { x, z, look } = s.told!.post!;
+			const free = { ...s, told: { ...s.told!, post: { x, z, look } } };
+			return { id, free: strikes(free, p), watching: strikes(s, p) };
+		});
+		expect(tried.filter((t) => t.free).length, 'roofs it gets to').toBeGreaterThanOrEqual(18);
+		expect(
+			tried.filter((t) => t.free && !t.watching).map((t) => t.id),
+			'houses whose roof it never went for'
+		).toEqual([]);
+	});
+
+	it('goes for a pilot it sees in the open on the lot of a home', () => {
+		const { layout } = town.sim;
+		const spots = layout.buildings.flatMap(({ prefab, lot }, id) => {
+			if (!prefab) return [];
+			const corners = [lot.x0 + 0.6, lot.x1 - 0.6].flatMap((x) =>
+				[lot.z0 + 0.6, lot.z1 - 0.6].map((z) => ({ x, y: 0, z }))
+			);
+			for (const p of corners) {
+				if (open.indoors!.at(p) !== undefined || apart(town.ground.free(p), p) > 0.01) continue;
+				const scout = watching(town, p, 14);
+				if (scout) return [{ id, p, scout }];
+			}
+			return [];
+		});
+		expect(spots.length, 'homes with open ground on their lot').toBeGreaterThan(5);
+		const failed = spots
+			.filter(({ id, p, scout }) => !strikes(posted(scout, id, p), p))
+			.map(({ id }) => id);
+		expect(failed, 'homes on whose lot it never went for them').toEqual([]);
 	});
 });
 

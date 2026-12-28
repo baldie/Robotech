@@ -783,6 +783,22 @@ function inLot(w: ScoutWorld, id: number, { x, z }: Spot): boolean {
 }
 
 /**
+ * Whether one posted at `post`, outside a standing house, has its quarry in there (#3619): it
+ * holds the post and watches. One on the roof, or in the open on the lot, it goes for.
+ */
+export function watchesHouse(
+	w: ScoutWorld,
+	{ state, at }: Alert,
+	post: Place | undefined,
+	fallen?: (building: number) => boolean
+): boolean {
+	const house = post?.building;
+	if (house === undefined || state !== 'spotted' || !at || fallen?.(house)) return false;
+	// By its height alone, the low eaves of a slanted roof are as good as indoors.
+	return w.indoors?.at(at) === house && skyOf(w.layout, w.world, fallen).roofUnder(at) !== house;
+}
+
+/**
  * What it sees of `q` with its searching eye out (#3237): in the house, only
  * what the light is on; out of it, only what is in the cone in plain view.
  */
@@ -953,11 +969,13 @@ export function stepScout(
 
 	// Where it felt an engine there is a Cyclone: it stops short of that, as of its quarry.
 	const atEngine = (p: Spot) => !!felt && apart(p, felt.at) < 0.01;
+	const watchingHouse = !engine && watchesHouse(w, alert, post, fallen);
 	// What it is after now, and whether it has got there and looked.
 	const goalOf = (m: ScoutMind): { at: Spot | Vec3; look: Spot | null } => {
 		if (flees) return { at: flees, look: null };
 		if (glimpsed) return { at: here, look: glimpsed };
 		if (detour) return { at: detour, look: null };
+		if (watchingHouse) return { at: post!, look: alert.at! };
 		if (alert.state === 'spotted' && alert.at)
 			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
 		// Told to watch a door (#3424), it does, but for what it sees or feels itself.
@@ -1111,14 +1129,15 @@ export function stepScout(
 	const near =
 		flees || !level(goal.at)
 			? Infinity
-			: has
+			: has && !watchingHouse
 				? apart(here, alert.at!)
 				: atPlant || (!glimpsed && atEngine(goal.at))
 					? apart(here, goal.at)
 					: Infinity;
 	const short = atPlant ? tend.off : SCOUT.stand;
 	const { fled } = mind;
-	const going = !was.flight && near > short && left > (has ? 0.05 : SCOUT.there * 0.5);
+	const going =
+		!was.flight && near > short && left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
 		? apart(was.flight.to, here) > 1
 			? toward(here, was.flight.to)
@@ -1142,7 +1161,7 @@ export function stepScout(
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
-		has && !flees && fled
+		has && !watchingHouse && !flees && fled
 			? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading))
 			: 0;
 	const wish = going
