@@ -414,6 +414,15 @@ export function scoutBody(s: Scout): Box {
 		const c = { x: s.position.x, y: s.position.y + y / 2, z: s.position.z };
 		return box(c, { x: x / 2, y: y / 2, z: z / 2 }, upright(s.heading));
 	}
+	if (s.kind === 'royalCommand') {
+		// Leaning into its flight about its own middle (#3432), as it is drawn (render/city/royalLive).
+		const { x, y, z } = ROYAL_SIZE;
+		const { x: px, y: py, z: pz } = s.position;
+		const [a, b] = [(s.royal?.lean ?? 0) / 2, s.heading / 2];
+		const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+		const turn = { x: cb * sa, y: sb * ca, z: -sb * sa, w: cb * ca };
+		return box({ x: px, y: py + y / 2, z: pz }, { x: x / 2, y: y / 2, z: z / 2 }, turn);
+	}
 	const { x, y, z } = s.kind ? slimmed(s.soldier?.duck ?? 0) : SCOUT.size;
 	const k = s.flight?.legs ?? 0;
 	const low = FLOWN.low * k;

@@ -1,4 +1,4 @@
-// A Royal Command Battloid's missiles in the air (#3432): out and up, then in; and how to be somewhere else.
+// A Royal Command Battloid's missiles in the air (#3432): out to the sides, then in; and how to be somewhere else.
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { length, sub, type Vec3 } from '../math';
@@ -35,14 +35,15 @@ function flown(where: (ms: number) => Vec3, sees: (ms: number) => Vec3 | null = 
 }
 
 describe('the swarm (#3432)', () => {
-	it('fans out and up, curls in, and is on somebody who stands there', () => {
+	it('fans out, curls in, and is on somebody who stands there', () => {
 		const { near, landed, paths, ms } = flown(() => at(0, 0, 1));
 		expect(near).toBeLessThan(1);
 		expect(landed.length).toBe(10);
 		expect(ms).toBeGreaterThan(1200);
 		expect(Math.max(...paths.flat().map((p) => p.x))).toBeGreaterThan(5);
 		expect(Math.min(...paths.flat().map((p) => p.x))).toBeLessThan(-5);
-		expect(Math.max(...paths.flat().map((p) => p.y))).toBeGreaterThan(FROM.y + 2);
+		// Never far over their heads, where nobody would see them coming.
+		expect(Math.max(...paths.flat().map((p) => p.y))).toBeLessThan(FROM.y + 3);
 	});
 
 	it('is not on somebody who breaks to the side as it comes', () => {

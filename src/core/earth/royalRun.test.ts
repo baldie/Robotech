@@ -5,10 +5,11 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/stepWorld.checks';
+import { code, hands, use } from '../players/stepWorld.checks';
 import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import type { Vec3 } from '../math';
 import { ROYAL, royalAt, type RoyalMind } from './royal';
+import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
@@ -173,10 +174,14 @@ describe('getting away from it (#3432)', () => {
 		// It has just lost them behind there, its pods already open.
 		const last = { ...front.alert, state: 'spotted' as const, at: { ...mid, y: 0 }, seeMs: 900 };
 		const act = { kind: 'pods', ms: ROYAL.missiles.openMs - 20, gone: 0 } as const;
-		const one = { ...front, alert: last, royal: { ...front.royal!, ...ROUSED, act } };
+		const one = {
+			...front,
+			alert: last,
+			royal: { ...front.royal!, ...ROUSED, act, rest: { point: 0, gun: 0, pods: 60_000 } }
+		};
 		const { run, steps } = play({ ...start, scouts: [one] }, 6);
-		expect(did(steps).flatMap((x) => x.launches ?? []).length).toBe(ROYAL.missiles.count);
-		expect(did(steps).flatMap((x) => x.bursts ?? []).length).toBe(ROYAL.missiles.count);
+		expect(did(steps).flatMap((x) => x.launches ?? []).length).toBe(SWARM.count);
+		expect(did(steps).flatMap((x) => x.bursts ?? []).length).toBe(SWARM.count);
 		expect(run.death.mia).toBeNull();
 		expect(steps.flatMap((x) => x.invidHits ?? []).every((h) => h.who === 'royalCommand')).toBe(
 			true
@@ -258,6 +263,39 @@ describe('what hurts it (#3432)', () => {
 			applyHit(met(30, { act: guard }), { ...hit, shooter }, rules).run.scouts![0]!.health.left;
 		expect(left(at(0, 0))).toBe(ROYAL.health);
 		expect(left(at(-70, 0))).toBeLessThan(ROYAL.health - 6);
+	});
+
+	/** In the Cyclone's armour in the street, the pink one 30 m up it (`mind`), and a salvo let go at it. */
+	const salvo = (mind: Partial<RoyalMind>, heading = EAST) => {
+		const change = hands({ transform: () => true });
+		const begun = begin(rules);
+		const left = begun.cars![0]!;
+		const beside = placePilot(begun, rules, { x: left.x, y: 0, z: left.z - 0.9 }, 0);
+		const on = stepRun(beside, use, rules).run;
+		const at = { x: 0, z: 0, heading: -EAST, vx: 0, vz: 0 };
+		const rides: Run = {
+			...on,
+			drive: { ...on.drive!, ...at },
+			foot: { ...on.foot!, yaw: -EAST, facing: -EAST, pitch: 0 },
+			scouts: []
+		};
+		const armoured = play(rides, 1.2, (t) => (t === 0 ? change : STILL)).run;
+		expect(armoured.drive!.armour!.k).toBe(1);
+		const [s] = met(30, { roused: null, ...mind }).scouts!;
+		const one = { ...s!, heading, position: { ...s!.position, y: 1.6 } };
+		const { run, steps } = play({ ...armoured, scouts: [one] }, 1.5, (t) =>
+			t === 0 ? hands({ missile: () => true }) : STILL
+		);
+		expect(steps.flatMap((x) => x.armour?.bursts ?? []).length).toBeGreaterThan(2);
+		return ROYAL.health - run.scouts![0]!.health.left;
+	};
+
+	it('a salvo from in front is stopped but for the first of it; one from behind, or into its open pods, is not', () => {
+		const open = { kind: 'pods', ms: 500, gone: 0 } as const;
+		const front = salvo({});
+		expect(front).toBeLessThanOrEqual(12);
+		expect(salvo({}, -EAST)).toBeGreaterThan(front + 5);
+		expect(salvo({ act: open, roused: { ms: 5000, quietMs: 0 } })).toBeGreaterThan(front + 5);
 	});
 
 	it('is no Scout to walk through a fence, and takes no harm from a house it flies over', () => {

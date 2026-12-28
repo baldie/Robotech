@@ -4,7 +4,24 @@
 // its feet, its knees taking it; and on its face where it was killed. Built of the poses of
 // ./royalMoves, worked out from what core says it is doing. Every number is a guess (taste:
 // pacing, silhouettes), not yet seen by David.
-import { poseAt, type RoyalPose } from './royalMoves';
+import { clamp, mix, step } from './jointedMoves';
+import {
+	arm,
+	armMix,
+	BRACE,
+	drift,
+	flying,
+	GUARD,
+	HALF,
+	leaving,
+	LEVEL,
+	LIMP,
+	POINT,
+	poseAt,
+	with_,
+	type ArmPose,
+	type RoyalPose
+} from './royalMoves';
 
 export interface RoyalLiving {
 	/** 0 on its feet to 1 hanging in the air, and how far it leans into its flight (0 to 1). */
@@ -31,4 +48,55 @@ export interface RoyalLiving {
 	readonly fallen: number;
 }
 
-export const liveAt = (_now: RoyalLiving): RoyalPose => poseAt('stand', 0);
+/** Its arms drawn back as its pods open. */
+const BACK: ArmPose = arm([0.22, 0, 0.16], [-0.5, 0, 0]);
+
+export function liveAt(now: RoyalLiving): RoyalPose {
+	const { air, lean, bank, s, crouch, guard, pods, struck, hurt, fallen } = now;
+	if (fallen > 0) return poseAt('down', fallen);
+	const base = air < 1 ? leaving(air, crouch, air > 0 ? 1 : 0, s, 0) : flying(lean, s, 0);
+	// Flat out its arms are swept back: what they do is done hanging, or on its feet.
+	const free = 1 - step(lean, 0.25, 0.8);
+	const [point, waver, aim] = [now.point * free, now.waver * free, now.aim * free];
+	const up = guard * free;
+	const kicks = now.kick * aim;
+	const recoil: ArmPose = {
+		...LEVEL,
+		arm: [LEVEL.arm[0] + 0.2 * kicks, 0, LEVEL.arm[2]],
+		fore: [LEVEL.fore[0] - 0.24 * kicks, 0, LEVEL.fore[2]]
+	};
+	const both = (a: ArmPose): ArmPose => {
+		const way = armMix(armMix(a, BACK, pods * free), GUARD, up);
+		const [back, roll, out] = way.arm;
+		// Out round its chest on the way up.
+		return { ...way, arm: [back, roll, out + 2.8 * up * (1 - up)] };
+	};
+	const left = armMix(armMix(base.arms.L, BRACE, aim * (1 - point)), POINT, point);
+	const right = armMix(armMix(base.arms.R, HALF, waver), recoil, aim);
+	const body = with_(
+		with_(base.body, drift(s), step(air, 0.8, 1) * (1 - 0.7 * lean)),
+		{
+			up: -0.05 * kicks - 0.08 * struck,
+			ahead: 0.1 * aim - 0.16 * kicks + 0.1 * pods * free - 0.3 * struck,
+			pitch: 0.03 * aim - 0.04 * kicks + 0.5 * pods * free + 0.1 * up + 0.06 * hurt - 0.14 * struck,
+			yaw: 0.16 * aim - 0.2 * point * (1 - aim) + 0.12 * struck,
+			roll: bank - 0.05 * hurt
+		},
+		1
+	);
+	const fails = hurt && Math.sin(s * 27) * Math.sin(s * 11) > 0.3 ? 0.5 : 0;
+	return {
+		...base,
+		body,
+		arms: { L: armMix(both(left), LIMP, 0.5 * hurt * (1 - Math.max(up, point))), R: both(right) },
+		// Its eye stays on them.
+		head: [
+			base.head[0] + (0.1 * up - 0.42 * pods - 0.12 * struck) * free,
+			base.head[1] + (0.2 * point * (1 - aim) - 0.16 * aim - 0.15 * struck) * free
+		],
+		pods,
+		eye: clamp(mix(0.85, 1, Math.max(aim, point, air)) * (1 - fails) - 0.4 * struck),
+		muzzle: Math.max(0.28 * waver, now.lit),
+		rounds: pods > 0.02 ? 0.55 + 0.45 * now.kick : 0
+	};
+}

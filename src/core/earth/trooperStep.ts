@@ -19,6 +19,7 @@ import {
 	type RunStep
 } from '../run';
 import type { InvidHit, Rumble } from './houseHarm';
+import { ROYAL } from './royal';
 import { DISCS, discsFrom, stepDiscs, type Disc } from './invidDiscs';
 import { type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import { shaken, stepTrooper, TROOPER, type Shake, type TrooperStep } from './trooper';
@@ -116,7 +117,11 @@ export function flying(
 	readonly harm: readonly InvidHit[];
 } {
 	const fresh = went.flatMap(({ fires }) =>
-		fires ? discsFrom(fires.shot, fires.barrels, fires.at) : []
+		fires
+			? discsFrom(fires.shot, fires.barrels, fires.at).map((d) =>
+					fires.who ? { ...d, who: fires.who } : d
+				)
+			: []
 	);
 	const kit = rules.foot;
 	if (!kit || (!run.discs?.length && !fresh.length)) return { run, landed: [], harm: [] };
@@ -158,6 +163,7 @@ export function flying(
 					...(hit ? { hit: true as const } : {})
 				});
 				if (hit) from.set(disc.id, disc.from);
+				else if (disc.who) harm.push({ who: disc.who, at: met.at, damage: ROYAL.harm.disc });
 				else harm.push({ who: 'shockTrooper', at: met.at, damage: DISC_HARM });
 				return met.at;
 			},

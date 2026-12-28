@@ -4,7 +4,10 @@
  * Scouts under it that have seen nobody. `?shotroyal=<m>:roused`: they have just fired.
  * With `?bigger=waves`, or it is nothing.
  */
+import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
+import { ROYAL, royalAt } from './royal';
+import { scoutAt } from './scout';
 
 export interface RoyalStage {
 	readonly kind: 'royal';
@@ -12,13 +15,38 @@ export interface RoyalStage {
 	readonly roused: boolean;
 }
 
-export const isRoyalOff = (_n: unknown): _n is number => false;
+/** Where the pilot stands, looking up the street; and the Scouts, from under it: nearer them, across, and turned. */
+const AT = { x: 0, y: 0, z: 0 } as const;
+const UP = -Math.PI / 2;
+const CROWD = [
+	[2, -5, 0.4],
+	[3, 5, 2.6],
+	[-6, -4, 0],
+	[-7, 4, Math.PI],
+	[-12, 0, 0.2]
+] as const;
 
-export function pickShotRoyal(_search: string): RoyalStage | null {
-	return null;
+const isOff = (n: unknown): n is number =>
+	typeof n === 'number' && Number.isFinite(n) && n >= 14 && n <= 120;
+export const isRoyalStage = (x: Readonly<Record<string, unknown>>): boolean =>
+	isOff(x['off']) && typeof x['roused'] === 'boolean';
+
+export function pickShotRoyal(search: string): RoyalStage | null {
+	const [far, word, ...rest] = (new URLSearchParams(search).get('shotroyal') ?? '').split(':');
+	const off = Number(far || NaN);
+	if (!isOff(off) || rest.length || (word !== undefined && word !== 'roused')) return null;
+	return { kind: 'royal', off, roused: word === 'roused' };
 }
 
 /** `run` staged so; the same run where there are none. */
-export function royalPose(run: Run, _rules: RunRules, _stage: RoyalStage): Run {
-	return run;
+export function royalPose(run: Run, rules: RunRules, { off, roused }: RoyalStage): Run {
+	const kit = rules.scouts;
+	if (!kit?.royals) return run;
+	const crowd = CROWD.map(([ahead, across, yaw], k) =>
+		scoutAt(kit.world, { x: AT.x - off + ahead, z: AT.z + across }, yaw, k + 1)
+	);
+	const spot = { x: AT.x - off, z: AT.z };
+	const one = royalAt(kit.world, spot, -UP, crowd.length + 1, ROYAL.high.watches);
+	const royal = { ...one.royal!, roused: roused ? { ms: 0, quietMs: 0 } : null };
+	return { ...placePilot(run, rules, AT, UP), scouts: [...crowd, { ...one, royal }] };
 }

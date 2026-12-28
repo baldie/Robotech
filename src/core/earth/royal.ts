@@ -29,21 +29,36 @@
  * Taste call (taste:pacing): every number is a guess, not yet seen by David.
  */
 import { TIERS } from '../combat/damage';
-import type { Senses } from '../guide/skill';
-import { INVID_ROYAL_PINK } from '../guide/skill';
-import type { Vec3 } from '../math';
-import type { Pulse } from './feel';
-import type { Rumble } from './houseHarm';
-import type { Order } from './invidOrders';
-import type { Spot } from './openGround';
 import {
+	ALERT,
+	clearLine,
+	createAlert,
+	stepAlert,
+	type AlertTuning,
+	type Noise
+} from '../guide/alert';
+import { INVID_ROYAL_PINK, type Senses } from '../guide/skill';
+import { clamp, type Quat, type Vec3 } from '../math';
+import type { Pulse } from './feel';
+import { beside, shakenBy, type Rumble } from './houseHarm';
+import { RANK, type Order } from './invidOrders';
+import { outwards, RINGS } from './land';
+import type { Spot } from './openGround';
+import { flyStep } from './royalFly';
+import { SWARM } from './royalSwarm';
+import {
+	bleeding,
 	ROYAL_SIZE,
 	scoutAt,
+	scoutUp,
+	sidesOf,
 	type Scout,
+	type ScoutMind,
 	type ScoutQuarry,
 	type ScoutStep,
 	type ScoutWorld
 } from './scout';
+import { skyOf, type Sky } from './scoutFly';
 
 export const ROYAL = {
 	size: ROYAL_SIZE,
@@ -53,9 +68,9 @@ export const ROYAL = {
 	eye: 7.4,
 	/** What it takes to put down: the most of any Invid. Five missiles, or a mine as it lands and two more. */
 	health: 5 * TIERS.grunt,
-	/** Its big gun's mouth held level, and its two pods: to its right, up from its feet and ahead (m). */
+	/** Its big gun's mouth held level, and its two pods as it bows to open them: to its right, up from its feet and ahead (m). */
 	muzzle: { side: 1.77, up: 5.9, ahead: 4.97 },
-	pods: { side: 1, up: 6.8, ahead: -1.5 },
+	pods: { side: 1, up: 7.2, ahead: 0 },
 	/** The plate over its chest: this far either side of its middle, from and to this high (m). */
 	plate: { side: 1.1, from: 4.9, to: 7.2 },
 	/** m/s along: looking for somebody, in a fight, hanging about whoever it watches. */
@@ -69,12 +84,14 @@ export const ROYAL = {
 	turn: 2,
 	/** It clears what it flies over by this (m), and hangs this high over the ground: on its rounds, watching, and in a fight. */
 	clear: 1.2,
-	high: { rounds: 14, watches: 4, fights: 5.5 },
-	/** How far off it hangs (m): watching, in a fight, and with its quarry's missiles spent. */
-	off: { watches: 20, fights: 27, bold: 15 },
+	high: { rounds: 14, watches: 1.6, fights: 2.2 },
+	/** How far off it hangs (m), all of it in the player's view when it is in front of them: watching, in a fight, and with its quarry's missiles spent. */
+	off: { watches: 28, fights: 30, bold: 17 },
 	/** It works out where to go this often (ms), and hangs in one place in a fight this long. */
 	thinkMs: 500,
 	shiftMs: 4500,
+	/** It goes round them this far off (m), and never over their head. */
+	skirts: 15,
 	/** Its quarry this far from where it was when it chose (m), it chooses again. */
 	anew: 9,
 	/** At a place it looks about for this long (ms), and at this many before it gives up. */
@@ -87,8 +104,8 @@ export const ROYAL = {
 	point: { raiseMs: 900, againMs: 500, restMs: 2500 },
 	/** The big gun: inside this (m), a ball that grows `warnMs`, following them for all but the last `lockMs`; then a rest. */
 	gun: { reach: 48, warnMs: 1100, lockMs: 250, afterMs: 350, restMs: 1500 },
-	/** The pods: open `openMs`, `count` missiles `everyMs` apart, shut in `shutMs`, and `restMs` to load. */
-	missiles: { near: 14, far: 75, openMs: 950, count: 10, everyMs: 70, shutMs: 550, restMs: 9000 },
+	/** The pods: open `openMs`, a missile every `everyMs` (./royalSwarm `SWARM.count`), shut in `shutMs`, and `restMs` to load. */
+	missiles: { near: 21, far: 75, openMs: 950, everyMs: 70, shutMs: 550, restMs: 9000 },
 	/** Both shields: missiles nearer than `sees` (m) in front of it, `reactMs` to put them up, down again `keepMs` after the last. They cover this far either side (radians). */
 	guard: { sees: 60, reactMs: 220, keepMs: 450, arc: 1.2 },
 	/** A blow's worth: with its pods open, from behind, as it lands or takes off, and on the plate. The best of these counts. */
@@ -97,8 +114,8 @@ export const ROYAL = {
 	loadingMs: 5000,
 	/** Down to each of these shares of its health it breaks off, for this long (ms), this far (m). */
 	breaks: { at: [0.6, 0.3], ms: 6000, far: 65 },
-	/** On the ground: this long since the last time (ms), for this long, this far from its quarry (m); its knees take `kneesMs`, and it comes down at `speed` (m/s). */
-	land: { everyMs: 21_000, ms: 4200, near: 14, far: 34, kneesMs: 900, speed: 7 },
+	/** On the ground: this long since the last time (ms), for this long, this far from its quarry (m); its knees take `kneesMs`, and it lets itself down from this high (`from`, m) at `speed` (m/s). */
+	land: { everyMs: 21_000, ms: 4200, near: 14, far: 34, kneesMs: 900, from: 5, speed: 7 },
 	/** What a blow on a house takes off its 80: the big gun's disc, and each missile. */
 	harm: { disc: 8, missile: 4 },
 	/** Its engine is heard every so often (ms). */
@@ -212,6 +229,8 @@ export interface RoyalStep extends ScoutStep {
 		readonly at: Vec3;
 		readonly heading: number;
 	};
+	/** It has begun to: its pods opening, or the ball at its gun. Heard from here. */
+	readonly warns?: Vec3;
 	/** Its feet came down here. */
 	readonly touched?: Vec3;
 	/** Its engine, heard from here. */
@@ -274,13 +293,686 @@ function placed(
 	return { x: p.x + sin * ahead + cos * side, y: p.y + up, z: p.z + cos * ahead - sin * side };
 }
 
+const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
+const eyesOf = new Map<Hue, AlertTuning>();
+/** Its senses in guide/alert's words. */
+function eyesFor(hue: Hue): AlertTuning {
+	let eyes = eyesOf.get(hue);
+	if (!eyes) eyesOf.set(hue, (eyes = { ...ALERT, ...hue.eyes, lookMs: 0 }));
+	return eyes;
+}
+
+const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
+const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, most);
+const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
+const round = (p: Spot, a: number, by: number): Spot => ({
+	x: p.x + Math.sin(a) * by,
+	z: p.z + Math.cos(a) * by
+});
+/** Down for a while: on the ground, or its knees bent to leave it. */
+const grounded = (phase: RoyalMind['phase']) => phase === 'ground' || phase === 'lifts';
+
+const streets = new WeakMap<ScoutWorld['places'], readonly number[]>();
+/** Which of the Scouts' places it goes round: those among the houses, and no Flower of Life. */
+function roundsOf({ places }: ScoutWorld): readonly number[] {
+	let mine = streets.get(places);
+	if (!mine) {
+		mine = places.rounds.flatMap((p, k) =>
+			p.plant === undefined && outwards(p.x, p.z) < RINGS.green[1] ? [k] : []
+		);
+		streets.set(places, mine);
+	}
+	return mine;
+}
+
+/** The place on its rounds most worth going to: left long, and not far. */
+function nextRound(w: ScoutWorld, { been, ms, next }: ScoutMind, here: Spot): number {
+	let best = next;
+	let most = -Infinity;
+	for (const k of roundsOf(w)) {
+		if (k === next) continue;
+		const left = Math.min((ms - been[k]!) / 1000, 600);
+		const worth = left - apart(w.places.rounds[k]!, here) / 2;
+		if (worth <= most) continue;
+		most = worth;
+		best = k;
+	}
+	return best;
+}
+
+/** What it goes by in choosing where to hang. */
+interface Choosing {
+	readonly here: Vec3;
+	/** Where it has whoever it is after, or whatever it goes to look at, and which way they face. */
+	readonly lead: Vec3;
+	readonly facing?: number | undefined;
+	readonly off: number;
+	readonly up: number;
+	readonly fights: boolean;
+	/** The middle of the crowd it leads, if there is one near them. */
+	readonly crowd: Spot | null;
+	/** Where it is hanging now, in a fight: long enough. */
+	readonly stale: Spot | null;
+}
+
+/** How much each thing matters to it, out of a fight and in one. */
+const CARES = {
+	calm: { behind: -0.8, crowd: 0.2, hidden: 0 },
+	fight: { behind: 1.2, crowd: 0.7, hidden: 0.4 },
+	/** The same in both: a clear line to them, each metre from here, each over the height it likes, and somewhere it has just been. */
+	clear: 2.5,
+	metre: 1 / 40,
+	higher: 1 / 8,
+	stale: 1.6
+} as const;
+const WAYS = 14;
+/** As many of the best of them it looks into closely. */
+const CLOSELY = 6;
+
+/** Where round `lead` it would rather hang. */
+function hangs(
+	w: ScoutWorld,
+	sky: Sky,
+	{ here, lead, facing, off, up, fights, crowd, stale }: Choosing
+): NonNullable<RoyalMind['goal']> {
+	const cares = fights ? CARES.fight : CARES.calm;
+	const from = toward(lead, here);
+	const crowded = crowd && apart(crowd, lead) > 3 ? toward(lead, crowd) : null;
+	const spots: { readonly p: Spot & { readonly up: number }; readonly worth: number }[] = [];
+	for (const share of [0.75, 1, 1.3])
+		for (let k = 0; k < WAYS; k++) {
+			const a = from + (k / WAYS) * 2 * Math.PI;
+			const p = round(lead, a, off * share);
+			const floor = sky.ground.height(p.x, p.z);
+			const high = Math.max(floor + up, sky.over(p, p) + ROYAL.clear);
+			spots.push({
+				p: { ...p, up: high },
+				worth:
+					(facing === undefined ? 0 : -cares.behind * Math.cos(a - facing)) -
+					(crowded === null ? 0 : cares.crowd * Math.cos(a - crowded)) -
+					apart(here, p) * CARES.metre -
+					(high - floor - up) * CARES.higher -
+					Math.abs(share - 1) -
+					(stale && apart(stale, p) < 12 ? CARES.stale : 0)
+			});
+		}
+	spots.sort((a, b) => b.worth - a.worth);
+	const theirs = over(lead, 1.4);
+	const seen = (p: Vec3) => clearLine(w.sight, p, theirs);
+	let best = spots[0]!.p;
+	let most = -Infinity;
+	for (const { p, worth } of spots.slice(0, CLOSELY)) {
+		let sum = worth + (seen({ x: p.x, y: p.up + ROYAL.eye, z: p.z }) ? CARES.clear : 0);
+		if (cares.hidden)
+			for (const k of [0.35, 0.7]) {
+				const on = { x: here.x + (p.x - here.x) * k, z: here.z + (p.z - here.z) * k };
+				if (!seen({ ...on, y: p.up + ROYAL.eye })) sum += cares.hidden;
+			}
+		if (sum > most) [best, most] = [p, sum];
+	}
+	return best;
+}
+
+/** On its way from `here` to `goal` it goes round whoever is at `lead`, and never over their head: where to make for now. */
+function skirts(here: Spot, goal: Spot, lead: Spot): Spot {
+	const long = apart(here, goal);
+	if (long < 1) return goal;
+	const [ux, uz] = [(goal.x - here.x) / long, (goal.z - here.z) / long];
+	const along = (lead.x - here.x) * ux + (lead.z - here.z) * uz;
+	/** How far to its right they are as it goes by. */
+	const across = (lead.x - here.x) * uz - (lead.z - here.z) * ux;
+	const { skirts: by } = ROYAL;
+	if (along <= 0 || along >= long || Math.abs(across) >= by) return goal;
+	const side = across > 0 ? -1 : 1;
+	return { x: lead.x + uz * side * by * 1.3, z: lead.z - ux * side * by * 1.3 };
+}
+
+/** Somewhere near `lead` it can come down: open all round, on the level, and on nobody. */
+function lands(
+	sky: Sky,
+	here: Spot,
+	lead: Spot | null,
+	taken: readonly Spot[]
+): NonNullable<RoyalMind['goal']> | null {
+	const { near, far } = ROYAL.land;
+	let best: NonNullable<RoyalMind['goal']> | null = null;
+	for (const off of lead ? [near + 2, (near + far) / 2, far - 2] : [0, 8, 16, 24])
+		for (let k = 0; k < WAYS; k++) {
+			const p = round(lead ?? here, (k / WAYS) * 2 * Math.PI, off);
+			const up = stood(sky, p);
+			if (up === null || taken.some((q) => apart(p, q) < 7)) continue;
+			if (!best || apart(p, here) < apart(best, here)) best = { ...p, up };
+		}
+	return best;
+}
+/** How high its feet are, stood at `p`; null where it cannot. */
+function stood(sky: Sky, p: Spot): number | null {
+	const up = sky.over(p, p);
+	return up - sky.ground.height(p.x, p.z) < 0.3 ? up : null;
+}
+
+/** Out of reach of whoever is at `lead`: past its own crowd, or straight off, and over no sand. */
+function away(here: Spot, lead: Spot, crowd: Spot | null): Spot {
+	const { far } = ROYAL.breaks;
+	const from = crowd && apart(crowd, lead) > 8 ? toward(lead, crowd) : toward(lead, here);
+	const tries = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8].map((a) => round(lead, from + a, far));
+	return tries.find((p) => outwards(p.x, p.z) < RINGS.sand[0]) ?? tries[0]!;
+}
+
+/** Where it looks next for somebody it lost at `lead`, going `fled`'s way. */
+function nextPlace(
+	w: ScoutWorld,
+	lead: Spot,
+	here: Spot,
+	fled: Spot | null,
+	looked: readonly number[]
+): number | null {
+	let best: number | null = null;
+	let least = Infinity;
+	w.places.hiding.forEach((p, k) => {
+		const off = apart(p, lead);
+		if (off > 50 || looked.some((i) => apart(w.places.hiding[i]!, p) < 12)) return;
+		const ahead = fled && off > 1 ? ((p.x - lead.x) * fled.x + (p.z - lead.z) * fled.z) / off : 0;
+		const cost = off + apart(p, here) / 2 - 22 * ahead;
+		if (cost < least) [best, least] = [k, cost];
+	});
+	return best;
+}
+
+/** Killed: down it comes, onto whatever is under it, and lies there. */
+function dead(was: Scout, w: ScoutWorld, sky: Sky, dtMs: number): RoyalStep {
+	const { position: here, flight, ...rest } = was;
+	const before = { position: here, heading: was.heading };
+	if (was.fell && !flight) return { scout: was };
+	const down = was.fell ? {} : { down: here };
+	const own = was.royal!;
+	const lies: Scout = {
+		...rest,
+		position: here,
+		before,
+		speed: 0,
+		fell: true,
+		royal: { ...own, act: null, point: null, goal: null, v: { x: 0, y: 0, z: 0 } }
+	};
+	if (!flight) return { ...bleeding(was, lies, w, dtMs), ...down };
+	const dt = dtMs / 1000;
+	const vy = Math.min(own.v.y, 0) - ROYAL.fall * dt;
+	const floor = sky.over(here, here);
+	const y = Math.max(floor, here.y + vy * dt);
+	const hit = y <= floor;
+	const position = { ...here, y };
+	const falls: Scout = {
+		...lies,
+		position,
+		...(hit ? {} : { flight: { ...flight, vy } }),
+		royal: { ...lies.royal!, v: { x: 0, y: hit ? 0 : vy, z: 0 } }
+	};
+	return {
+		...bleeding(was, falls, w, dtMs, { ...here, y: floor }),
+		...down,
+		...(hit ? { landed: { at: position, speed: -vy } } : {})
+	};
+}
+
 /** One fixed step of `was` in `w`, after `quarry` (null: nobody it could see). */
 export function stepRoyal(
 	was: Scout,
-	_quarry: ScoutQuarry | null,
-	_w: ScoutWorld,
-	_dtMs: number,
-	_senses: RoyalSenses = {}
+	quarry: ScoutQuarry | null,
+	w: ScoutWorld,
+	dtMs: number,
+	{
+		pulses = [],
+		shots = [],
+		salvo = false,
+		inbound = [],
+		others = [],
+		parked = [],
+		fallen,
+		rumbles = []
+	}: RoyalSenses = {}
 ): RoyalStep {
-	return { scout: was };
+	// What it comes down on is under its middle, not its elbows.
+	if (!scoutUp(was)) return dead(was, w, skyOf(w.layout, w.world, fallen, 0.5), dtMs);
+	const t = ROYAL;
+	const own = was.royal!;
+	const hue: Hue = HUES[own.hue];
+	const { position: here } = was;
+	const dt = dtMs / 1000;
+	const sky = skyOf(w.layout, w.world, fallen, t.reach);
+	const eye = over(here, t.eye);
+	/** As low as it hangs here in a fight. */
+	const hung = Math.max(
+		sky.ground.height(here.x, here.z) + t.high.fights,
+		sky.over(here, here) + t.clear
+	);
+
+	// What it sees, and what it feels and hears.
+	const lures = pulses.filter((p) => p.loose);
+	const noise: Noise[] = [
+		...pulses
+			.filter((p) => p.runs && !(own.wise && p.loose))
+			.map((p) => ({ at: p.at, reach: p.reach * hue.feels })),
+		...shots.map((at) => ({ at, reach: hue.hears }))
+	];
+	const looked = stepAlert(
+		was.alert,
+		w.sight,
+		eye,
+		upright(was.heading),
+		{ ...(quarry ?? NOBODY), ...(noise.length ? { noise } : {}) },
+		dtMs,
+		eyesFor(hue)
+	);
+	let { alert } = looked;
+	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
+	let { wise } = own;
+	// It has come to look, and there is only a cracked cell there.
+	const fooledBy = (p: Pulse) =>
+		apart(p.at, alert.at!) < 1 &&
+		apart(p.at, here) < 30 &&
+		clearLine(w.sight, eye, over(p.at, 0.6));
+	if (!wise && !sees && alert.at && lures.some(fooledBy)) {
+		wise = true;
+		alert = createAlert();
+	}
+	let known = alert.state === 'unaware' ? null : alert.at;
+	const off = known ? apart(known, here) : Infinity;
+
+	// Somebody has fired, as far as it can tell.
+	const heard = shots.some((at) => sees || apart(at, here) <= hue.hears);
+	const quietMs = heard ? 0 : (own.roused?.quietMs ?? 0) + dtMs;
+	const roused =
+		(own.roused || heard) && quietMs < t.calmMs
+			? { ms: own.roused ? own.roused.ms + dtMs : 0, quietMs }
+			: null;
+	const fights = !!roused || !hue.waits;
+	const spentMs =
+		salvo && sees
+			? 0
+			: own.spentMs !== null && own.spentMs + dtMs < t.loadingMs
+				? own.spentMs + dtMs
+				: null;
+
+	// Badly hurt, it breaks off: once for each share of its health.
+	const share = was.health.left / was.health.max;
+	const broke = Math.max(own.broke, t.breaks.at.filter((k) => share <= k).length);
+	const breaksMs = broke > own.broke ? t.breaks.ms : Math.max(0, own.breaksMs - dtMs);
+	const breaks = breaksMs > 0;
+
+	let { phase, ms, upMs, goal, chose, place, looked: seen, shots: fired, posted } = own;
+	ms += dtMs;
+	upMs = grounded(phase) ? 0 : upMs + dtMs;
+	const rest = {
+		point: Math.max(0, own.rest.point - dtMs),
+		gun: Math.max(0, own.rest.gun - dtMs),
+		pods: Math.max(0, own.rest.pods - dtMs)
+	};
+	let more: Partial<RoyalStep> = {};
+	const faces = (p: Spot) => Math.abs(wrap(toward(here, p) - was.heading));
+
+	// What it does with its arms and its back: one thing at a time.
+	let act = own.act && { ...own.act, ms: own.act.ms + dtMs };
+	if (act && act.kind !== 'guard' && (!fights || breaks)) act = null;
+	const coming = inbound.some((p) => apart(p, here) < t.guard.sees && faces(p) < t.guard.arc);
+	if (act?.kind === 'guard') {
+		act = { ...act, idleMs: coming ? 0 : act.idleMs + dtMs };
+		if (act.idleMs > t.guard.keepMs) act = null;
+	} else if (act?.kind === 'gun') {
+		if (sees && act.ms < t.gun.warnMs - t.gun.lockMs)
+			act = { ...act, at: over(quarry.position, 1.1) };
+		if (!act.fired && act.ms >= t.gun.warnMs) {
+			fired++;
+			more = {
+				fires: {
+					shot: `r${was.id}.${fired}`,
+					barrels: [muzzleAt(was)],
+					at: act.at,
+					who: 'royalCommand'
+				}
+			};
+			act = { ...act, fired: true };
+		} else if (act.ms >= t.gun.warnMs + t.gun.afterMs) {
+			act = null;
+			rest.gun = t.gun.restMs;
+		}
+	} else if (act?.kind === 'pods') {
+		const { openMs, everyMs, shutMs } = t.missiles;
+		if (act.gone < SWARM.count && act.ms >= openMs + act.gone * everyMs) {
+			const from = podAt(was, act.gone % 2 ? 1 : -1);
+			const nth = act.gone;
+			more = {
+				launches: {
+					id: `s${was.id}.${fired}`,
+					nth,
+					from,
+					at: over(known ?? round3(here, was.heading), 1),
+					heading: was.heading
+				}
+			};
+			act = { ...act, gone: nth + 1 };
+			if (act.gone === SWARM.count) fired++;
+		} else if (act.ms >= openMs + SWARM.count * everyMs + shutMs) act = null;
+	} else if (coming && phase !== 'lifts') act = { kind: 'guard', ms: 0, idleMs: 0 };
+	else if (fights && !breaks && sees && (roused?.ms ?? Infinity) >= t.doubtMs) {
+		const chest = over(quarry.position, 1.1);
+		const muzzle = muzzleAt(was);
+		// Down where they can see it, over whatever is under it.
+		const low = here.y < hung + 1.5;
+		const pods =
+			phase === 'air' &&
+			low &&
+			!rest.pods &&
+			off > t.missiles.near &&
+			off < t.missiles.far &&
+			faces(chest) < 0.6;
+		const gun =
+			((phase === 'air' && low) || phase === 'ground') &&
+			!rest.gun &&
+			off < t.gun.reach &&
+			off > t.muzzle.ahead + 2 &&
+			faces(chest) < 0.25 &&
+			clearLine(w.sight, muzzle, chest, 'enemyRound');
+		// With them loading it comes in with the gun; else its missiles first.
+		if (gun && (spentMs !== null || !pods)) {
+			act = { kind: 'gun', ms: 0, at: chest };
+			more = { ...more, warns: over(here, t.eye) };
+		} else if (pods) {
+			act = { kind: 'pods', ms: 0, gone: 0 };
+			more = { ...more, warns: over(here, t.eye) };
+			const { openMs, everyMs, shutMs, restMs } = t.missiles;
+			rest.pods = openMs + SWARM.count * everyMs + shutMs + restMs;
+		}
+	}
+
+	// Its other arm: at them, for as long as it sees them.
+	const house =
+		sees && known
+			? w.layout.buildings.findIndex((b, id) => !fallen?.(id) && beside(b.lot, known!, 0))
+			: -1;
+	let point = own.point && { ...own.point, ms: own.point.ms + dtMs };
+	if (!sees || breaks || act?.kind === 'guard') {
+		if (point) rest.point = t.point.restMs;
+		point = null;
+	} else if (!point) {
+		if (!rest.point) {
+			point = { phase: 'raise', ms: 0, at: known! };
+			more = { ...more, calls: true };
+		}
+	} else {
+		point = { ...point, at: known! };
+		if (point.ms >= (point.phase === 'raise' ? t.point.raiseMs : t.point.againMs)) {
+			point = { phase: 'hold', ms: 0, at: known! };
+			const posts =
+				house < 0
+					? null
+					: sidesOf(w.layout.buildings[house]!.lot, 4).map((p) => ({ ...p, building: house }));
+			more = {
+				...more,
+				order: {
+					by: was.id,
+					rank: RANK.royalCommand,
+					at: known!,
+					leave: wise ? lures.map((p) => p.at) : [],
+					...(posts ? { posts } : {})
+				}
+			};
+			if (posts) posted = house;
+			else if (posted !== undefined) {
+				more = { ...more, over: true };
+				posted = undefined;
+			}
+		}
+	}
+
+	// Where it goes.
+	let mind: ScoutMind = { ...was.mind, ms: was.mind.ms + dtMs, thinkMs: was.mind.thinkMs - dtMs };
+	if (sees) {
+		const { at } = was.alert;
+		const [dx, dz] = at ? [quarry.position.x - at.x, quarry.position.z - at.z] : [0, 0];
+		const gone = Math.hypot(dx, dz);
+		const goes = was.alert.sees && gone > 0.02 && gone < 2;
+		mind = { ...mind, fled: goes ? { x: dx / gone, z: dz / gone } : null, dwellMs: 0 };
+		place = null;
+		seen = [];
+	}
+	const mates = others.filter((s) => !s.royal && !s.flight?.sky);
+	const crowdBy = (p: Spot): Spot | null => {
+		const near = mates.filter((s) => apart(s.position, p) < 80);
+		if (!near.length) return null;
+		const mean = (a: 'x' | 'z') => near.reduce((d, s) => d + s.position[a], 0) / near.length;
+		return { x: mean('x'), z: mean('z') };
+	};
+	let top: number = t.speed.hunts;
+	let gaze: Spot | null = known;
+	let scans = !sees;
+	if (phase === 'ground') {
+		if (ms >= t.land.ms && act?.kind !== 'gun') [phase, ms] = ['lifts', 0];
+		if (breaks || shakenBy(rumbles, here, false)) [phase, ms] = ['lifts', 0];
+	} else if (phase === 'lifts') {
+		if (ms >= t.land.kneesMs) [phase, ms, goal, chose] = ['air', 0, null, null];
+	} else if (phase === 'lands') {
+		const spoiled =
+			!goal ||
+			breaks ||
+			stood(sky, goal) === null ||
+			(sees && apart(known!, goal) < t.land.near - 4);
+		if (spoiled) [phase, ms, upMs, goal, chose] = ['air', 0, t.land.everyMs / 2, null, null];
+		top = t.speed.fights;
+	}
+	if (phase === 'air') {
+		if (breaks) {
+			if (broke > own.broke || !goal) {
+				const p = away(here, known ?? round3(here, was.heading), known && crowdBy(known));
+				goal = { ...p, up: sky.over(p, p) + t.high.rounds };
+				chose = null;
+			}
+			gaze = goal;
+			scans = false;
+		} else if (sees) {
+			// Roused where it hangs, it begins from there, in plain view: it moves about after.
+			const begins = fights && (roused?.ms === 0 || !chose) && here.y < hung + 1.5;
+			if (begins && off > t.missiles.near && off < t.gun.reach) {
+				goal = { x: here.x, z: here.z, up: hung };
+				chose = { by: known!, ms: mind.ms };
+			}
+			const stale = fights && !!chose && mind.ms - chose.ms > t.shiftMs && !act;
+			const moved = !chose || apart(chose.by, known!) > t.anew;
+			if (mind.thinkMs <= 0 && (moved || stale || !goal)) {
+				goal = hangs(w, sky, {
+					here,
+					lead: known!,
+					facing: quarry.facing,
+					off: !fights ? t.off.watches : spentMs !== null ? t.off.bold : t.off.fights,
+					up: fights ? t.high.fights : t.high.watches,
+					fights,
+					crowd: crowdBy(known!),
+					stale: stale ? goal : null
+				});
+				chose = { by: known!, ms: mind.ms };
+				mind = { ...mind, thinkMs: t.thinkMs };
+			}
+			// It drifts and stops, while it waits.
+			top = fights || off > 45 ? t.speed.fights : t.speed.watches;
+		} else {
+			// Where it lost them, then the places near there; or where its own have somebody; or its rounds.
+			const chaser = known
+				? undefined
+				: mates.find(
+						(s) =>
+							s.alert.sees &&
+							s.alert.state === 'spotted' &&
+							apart(s.position, here) < 200 &&
+							clearLine(w.sight, eye, over(s.position, 1.5))
+					);
+			// Felt again, somewhere else: it starts from there.
+			if (known && chose && place === null && apart(chose.by, known) > t.anew) goal = null;
+			if (known && place !== null && noise.length > 0 && alert.ms === 0) {
+				place = null;
+				seen = [];
+				goal = null;
+			}
+			const there = !!goal && apart(goal, here) < 1.5 && Math.abs(goal.up - here.y) < 1.5;
+			mind = { ...mind, dwellMs: there ? mind.dwellMs + dtMs : 0 };
+			const done = there && mind.dwellMs >= t.dwellMs;
+			let look: Vec3 | null;
+			if (known) {
+				if (done) {
+					if (place !== null) seen = [...seen, place];
+					place = seen.length < t.places ? nextPlace(w, known, here, mind.fled, seen) : null;
+					if (place === null) {
+						alert = createAlert();
+						known = null;
+						seen = [];
+						goal = null;
+					}
+				}
+				const at = place === null ? null : w.places.hiding[place]!;
+				look = at ? { ...at, y: sky.ground.height(at.x, at.z) } : known;
+				if (look && (!goal || done) && mind.thinkMs <= 0) {
+					goal = hangs(w, sky, {
+						here,
+						lead: look,
+						off: place === null ? t.off.watches : t.off.bold,
+						up: t.high.fights,
+						fights: false,
+						crowd: null,
+						stale: null
+					});
+					chose = { by: look, ms: mind.ms };
+					mind = { ...mind, thinkMs: t.thinkMs, dwellMs: 0 };
+				}
+			} else if (chaser) {
+				look = chaser.position;
+				if (mind.thinkMs <= 0 && (!chose || !goal || apart(chose.by, look) > t.anew)) {
+					goal = hangs(w, sky, {
+						here,
+						lead: look,
+						off: t.off.watches,
+						up: t.high.fights,
+						fights: false,
+						crowd: null,
+						stale: null
+					});
+					chose = { by: look, ms: mind.ms };
+					mind = { ...mind, thinkMs: t.thinkMs };
+				}
+			} else {
+				if (done || !goal) {
+					const been = mind.been.map((v, k) => (k === mind.next ? mind.ms : v));
+					mind = { ...mind, been, dwellMs: 0 };
+					mind = { ...mind, next: nextRound(w, mind, here) };
+					const p = w.places.rounds[mind.next];
+					if (p) goal = { x: p.x, z: p.z, up: sky.over(p, p) + t.high.rounds };
+					chose = null;
+				}
+				const p = w.places.rounds[mind.next];
+				look = p ? { ...p.look, y: 0 } : null;
+			}
+			gaze = look;
+		}
+		// Down for a while, now and then.
+		if (upMs > t.land.everyMs && !act && !breaks && mind.thinkMs <= 0) {
+			const taken = [...parked, ...others.map((s) => s.position), ...(known ? [known] : [])];
+			const spot = lands(sky, here, sees ? known : null, taken);
+			mind = { ...mind, thinkMs: t.thinkMs };
+			if (spot) [phase, ms, goal, chose] = ['lands', 0, spot, null];
+		}
+	}
+
+	// Its body.
+	let position = here;
+	let { v } = own;
+	const spot = phase === 'lands' ? goal : null;
+	// Letting anything go it hangs where it is: that is when to have at it.
+	const commits = !!act && act.kind !== 'guard';
+	if (
+		spot &&
+		!commits &&
+		apart(spot, here) < 0.06 &&
+		(v.y < -1 || here.y - spot.up > t.land.from - 0.5)
+	) {
+		// Over its spot, it lets itself down hard.
+		const vy = eased(v.y, -t.land.speed, t.accel * 2 * dt);
+		const y = Math.max(spot.up, here.y + vy * dt);
+		position = { x: spot.x, y, z: spot.z };
+		v = { x: 0, y: vy, z: 0 };
+		if (y <= spot.up + 1e-6) {
+			more = { ...more, touched: position, landed: { at: position, speed: -vy } };
+			[phase, ms, goal, chose, v] = ['ground', 0, null, null, { x: 0, y: 0, z: 0 }];
+		}
+	} else if (!grounded(phase)) {
+		const to = commits || !goal ? here : known && !breaks ? skirts(here, goal, known) : goal;
+		const up = commits ? hung : !goal ? here.y : spot ? goal.up + t.land.from : goal.up;
+		({ position, v } = flyStep(sky, here, v, { x: to.x, z: to.z, up }, top, t, dtMs));
+	}
+	const pace = Math.hypot(v.x, v.z);
+	const facing =
+		(sees && !breaks) || act
+			? toward(here, gaze && !breaks ? gaze : round3(here, was.heading))
+			: pace > 4
+				? Math.atan2(v.x, v.z)
+				: gaze && apart(gaze, here) > 1
+					? toward(here, gaze) + (scans ? 0.7 * Math.sin(mind.dwellMs / 270) : 0)
+					: was.heading;
+	const heading = wrap(was.heading + clamp(wrap(facing - was.heading), -t.turn * dt, t.turn * dt));
+	const along = v.x * Math.sin(heading) + v.z * Math.cos(heading);
+	const lean = eased(own.lean, clamp((along - 7) / 13, 0, 1), dt * 1.6);
+	if (alert.state === 'unaware' && posted !== undefined) {
+		more = { ...more, over: true };
+		posted = undefined;
+	}
+	const hums =
+		!grounded(phase) && Math.floor(mind.ms / t.humMs) > Math.floor(was.mind.ms / t.humMs);
+
+	const { posted: _was, ...kept } = own;
+	void _was;
+	const { flight: _flight, ...body } = was;
+	void _flight;
+	const now: Scout = {
+		...body,
+		position,
+		heading,
+		before: { position: here, heading: was.heading },
+		speed: pace,
+		alert,
+		mind,
+		...(grounded(phase)
+			? {}
+			: { flight: { phase: 'air', ms: upMs, to: goal ?? position, vy: v.y, legs: 0 } }),
+		royal: {
+			...kept,
+			phase,
+			ms,
+			upMs,
+			v,
+			lean,
+			goal,
+			chose,
+			roused,
+			point,
+			act,
+			rest,
+			spentMs,
+			wise,
+			looked: seen,
+			place,
+			breaksMs,
+			broke,
+			shots: fired,
+			...(posted === undefined ? {} : { posted })
+		}
+	};
+	const floor = { ...position, y: sky.ground.height(position.x, position.z) };
+	return {
+		...bleeding(was, now, w, dtMs, floor),
+		...(looked.raised ? { raised: looked.raised } : {}),
+		...(hums ? { hums: over(position, 5) } : {}),
+		...more
+	};
 }
+
+/** Well ahead of one at `p` that faces `yaw`. */
+const round3 = (p: Vec3, yaw: number): Vec3 => ({ ...round(p, yaw, 20), y: p.y });

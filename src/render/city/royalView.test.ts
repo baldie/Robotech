@@ -1,6 +1,8 @@
 // A Royal Command Battloid as the game draws it (#3432): whole at every moment of a fight, where core has it, its shot leaving the gun it is drawn with.
 import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { muzzleAt, podAt, royalAt, type RoyalMind } from '../../core/earth/royal';
@@ -32,6 +34,12 @@ const HANGS: RoyalLiving = {
 	struck: 0,
 	hurt: 0,
 	fallen: 0
+};
+/** The same with its feet on the ground: in the air no more. */
+const stood = (more: Partial<Scout> = {}): Scout => {
+	const { flight, ...s } = one({ phase: 'ground' });
+	void flight;
+	return { ...s, position: { ...s.position, y: 0 }, ...more };
 };
 const one = (mind: Partial<RoyalMind> = {}, more: Partial<Scout> = {}): Scout => {
 	const s = royalAt(world, { x: 0, z: 40 }, 0, 3, 6);
@@ -122,14 +130,32 @@ describe('drawn (#3432)', () => {
 		);
 		on(one(), 100, [m]);
 		expect(missiles().length).toBeGreaterThan(0);
+		// Its nose the way it goes, its tail behind it, and thickest where the two meet.
+		const spread = (name: string) => {
+			const mesh = missiles().find((x) => x.name === name) as Mesh;
+			const [world] = mesh.thinInstanceGetWorldMatrices();
+			const at = mesh.getVerticesData('position')!;
+			const along: { by: number; off: number }[] = [];
+			for (let k = 0; k < at.length; k += 3) {
+				const p = Vector3.TransformCoordinates(Vector3.FromArray(at, k), world!);
+				const by = [p.x - m.at.x, p.y - m.at.y, p.z - m.at.z] as const;
+				const on = by[0] * m.dir.x + by[1] * m.dir.y + by[2] * m.dir.z;
+				along.push({ by: on, off: Math.sqrt(Math.max(0, Math.hypot(...by) ** 2 - on ** 2)) });
+			}
+			const widest = along.reduce((a, b) => (b.off > a.off ? b : a)).by;
+			return { widest, front: Math.max(...along.map((a) => a.by)) };
+		};
+		const [body, tail] = [spread('Royal missile'), spread('Royal missile tail')];
+		expect(body.front).toBeGreaterThan(0.4);
+		expect(body.widest).toBeCloseTo(-body.front, 2);
+		expect(tail.front).toBeCloseTo(body.widest, 2);
+		expect(tail.widest).toBeCloseTo(tail.front, 2);
 		on(one());
 		expect(missiles()).toHaveLength(0);
-		const stood = one({ phase: 'ground' });
-		on({ ...stood, position: { ...stood.position, y: 0 } }, 1500);
+		on(stood(), 1500);
 		expect(bodies()[0]!.position.y).toBeCloseTo(0, 1);
 		expect(auditShadows(scene)).toEqual([]);
-		const dead = { ...stood, position: { ...stood.position, y: 0 } };
-		on({ ...dead, health: { ...dead.health, left: 0 }, fell: true }, 12_000);
+		on(stood({ health: { max: 30, left: 0 }, fell: true }), 12_000);
 		expect(bodies()).toHaveLength(0);
 		view.dispose();
 		scene.getEngine().dispose();

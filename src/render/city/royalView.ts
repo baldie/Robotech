@@ -3,11 +3,152 @@
 // changes nothing: where one is, what it does and what it hits are core's
 // (core/earth/royal, royalStep), drawn between steps. The ball at its gun's mouth is
 // handed on (`balls`), to be drawn with the other Invid's (./discView).
+//
+// The missiles' look is a guess (colour-lighting, silhouettes), not yet seen by David.
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import type { SwarmMissile } from '../../core/earth/royalSwarm';
-import type { Scout } from '../../core/earth/scout';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { ROYAL } from '../../core/earth/royal';
+import { SWARM, type SwarmMissile } from '../../core/earth/royalSwarm';
+import { scoutUp, type Scout } from '../../core/earth/scout';
+import { isSmoking } from '../../core/combat/damage';
+import { WORLD_GROUP } from '../groups';
+import { noShadow } from '../shadowPolicy';
+import { barrelsOf } from './barrels';
 import type { Ball } from './discView';
-import { loadRoyal } from './royalModel';
+import { liveAt, type RoyalLiving } from './royalLive';
+import { createRoyalModel, loadRoyal, type RoyalModel } from './royalModel';
+import { createRoyalRig, FLIGHT, strike, type RoyalRig } from './royalMoves';
+
+/** How soon it takes up a pose and lets it go (ms); its gun coming half up and sinking again, over and over, as it waits; a kick; and down: how long it falls over, and lies before it is gone. */
+const EASE = {
+	arm: 380,
+	guard: ROYAL.guard.reactMs,
+	pods: 420,
+	air: 650,
+	crouch: 380,
+	bank: 300,
+	hit: 200,
+	waverMs: 5200,
+	kick: 260,
+	down: 2100,
+	gone: 9000
+} as const;
+/** A missile: how long and thick it is, and the hot trail behind it (m); and their colours. */
+const MISSILE = {
+	long: 0.95,
+	thick: 0.24,
+	trail: 3.2,
+	wide: 0.34,
+	body: [0.16, 0.12, 0.26],
+	hot: [1, 0.55, 0.78]
+} as const;
+/** Two swarms in the air at once, and some. */
+const SLOTS = SWARM.count * 3;
+
+/** What a body is still coming out of: eased here, never read by the rules. */
+interface Motion {
+	air: number;
+	crouch: number;
+	bank: number;
+	point: number;
+	aim: number;
+	guard: number;
+	pods: number;
+	waver: number;
+	waits: number;
+	health: number;
+	since: number;
+	gone: number;
+	/** Ms since it came to lie; 0 till then. */
+	fallen: number;
+	s: number;
+}
+const settledOn = (s: Scout): Motion => ({
+	air: s.flight ? 1 : 0,
+	crouch: 0,
+	bank: 0,
+	point: 0,
+	aim: 0,
+	guard: 0,
+	pods: 0,
+	waver: 0,
+	waits: 0,
+	health: s.health.left,
+	since: Infinity,
+	gone: 0,
+	fallen: scoutUp(s) ? 0 : EASE.gone,
+	s: s.id * 1.7
+});
+
+const toward = (v: number, to: number, by: number) =>
+	v < to ? Math.min(to, v + by) : Math.max(to, v - by);
+const smooth = (k: number) => k * k * (3 - 2 * k);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** `m` `ms` on, after `s`. */
+function follow(m: Motion, s: Scout, ms: number): void {
+	m.s += ms / 1000;
+	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
+	if (!scoutUp(s)) {
+		if (!s.flight) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		return;
+	}
+	const { phase, act, point, roused, ms: into } = s.royal!;
+	const down = phase === 'ground' || phase === 'lifts';
+	m.air = toward(m.air, down ? 0 : 1, ms / EASE.air);
+	const bent = phase === 'lifts' || (phase === 'ground' && into < 450);
+	m.crouch = toward(m.crouch, bent ? 1 : 0, ms / EASE.crouch);
+	const turning = ms > 0 ? wrap(s.heading - s.before.heading) * 60 : 0;
+	const bank = s.speed > 5 ? Math.max(-0.4, Math.min(0.4, -0.18 * turning)) : 0;
+	m.bank += (bank - m.bank) * (1 - Math.exp(-ms / EASE.bank));
+	const on = (v: number, up: boolean, over: number) => toward(v, up ? 1 : 0, ms / over);
+	m.point = on(m.point, !!point && act?.kind !== 'pods', EASE.arm);
+	m.aim = on(m.aim, act?.kind === 'gun', EASE.arm);
+	m.guard = on(m.guard, act?.kind === 'guard', EASE.guard);
+	const opens =
+		act?.kind === 'pods' &&
+		act.ms < ROYAL.missiles.openMs + SWARM.count * ROYAL.missiles.everyMs + 100;
+	m.pods = on(m.pods, opens, EASE.pods);
+	// Waiting with them in its eye: up it comes, half way, and sinks again.
+	const waits = !roused && s.alert.state === 'spotted' && s.alert.sees && !act;
+	m.waits = waits ? m.waits + ms : 0;
+	const k = (m.waits % EASE.waverMs) / EASE.waverMs;
+	m.waver = on(m.waver, waits && k > 0.12 && k < 0.62, EASE.arm * 1.8);
+	const count = act?.kind === 'pods' ? act.gone : act?.kind === 'gun' && act.fired ? 1 : 0;
+	m.since = count > m.gone ? 0 : m.since + ms;
+	m.gone = count;
+}
+
+/** `m` and `s` as a body to pose; null once it is gone. */
+function livingOf(m: Motion, s: Scout): RoyalLiving | null {
+	if (m.fallen >= EASE.gone) return null;
+	const { act, lean } = s.royal!;
+	const warms = act?.kind === 'gun' && !act.fired ? act.ms / ROYAL.gun.warnMs : 0;
+	const kick = Math.max(0, 1 - m.since / EASE.kick) ** 2;
+	return {
+		air: m.air,
+		lean: smooth(lean),
+		bank: m.bank,
+		s: m.s,
+		crouch: smooth(m.crouch),
+		point: smooth(m.point),
+		waver: smooth(m.waver),
+		aim: smooth(m.aim),
+		guard: smooth(m.guard),
+		pods: smooth(m.pods),
+		kick,
+		lit: act?.kind === 'gun' ? Math.max(0.7 * warms, kick) : 0,
+		struck: Math.min(1, ((m.health - s.health.left) / ROYAL.health) * 6),
+		hurt: isSmoking(s.health) || !scoutUp(s) ? 1 : 0,
+		fallen: Math.min(1, m.fallen / EASE.down)
+	};
+}
 
 export interface RoyalView {
 	/**
@@ -27,12 +168,174 @@ export interface RoyalView {
 	dispose(): void;
 }
 
+interface Drawn {
+	readonly model: RoyalModel;
+	readonly rig: RoyalRig;
+	readonly mouth: ReturnType<typeof barrelsOf>;
+	motion: Motion;
+	up: boolean;
+}
+
 /** `file` is a test's; the game fetches it. */
-export function createRoyalView(_scene: Scene, file = loadRoyal(_scene, 'Sera')): RoyalView {
+export function createRoyalView(scene: Scene, file = loadRoyal(scene, 'Sera')): RoyalView {
+	let from: AssetContainer | null = null;
+	let disposed = false;
+	let last: number | null = null;
+	let balls: Ball[] = [];
+	const drawn = new Map<number, Drawn>();
+	const spare: Drawn[] = [];
+	const ready = file.then(
+		(it) => {
+			if (disposed) it.dispose();
+			else from = it;
+		},
+		(error: unknown) => console.error('The Royal Command Battloid could not load', error)
+	);
+	const missiles = createMissiles(scene);
+	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
+		const old = spare.pop();
+		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
+		const model = createRoyalModel(scene, container);
+		return {
+			model,
+			rig: createRoyalRig(model),
+			mouth: barrelsOf(model, 'muzzle', ['Fore.R']),
+			motion: settledOn(s),
+			up: scoutUp(s)
+		};
+	};
 	return {
-		ready: file.then(() => undefined),
-		frame: () => undefined,
-		balls: () => [],
-		dispose: () => undefined
+		ready,
+		balls: () => balls,
+		frame(invid, swarm, alpha, clock) {
+			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
+			last = clock;
+			missiles.frame(swarm ?? [], alpha);
+			balls = [];
+			if (!from) return;
+			const royals = invid.filter((s) => s.royal);
+			for (const [id, d] of drawn)
+				if (!royals.some((s) => s.id === id)) {
+					d.model.root.setEnabled(false);
+					spare.push(d);
+					drawn.delete(id);
+				}
+			for (const s of royals) {
+				let d = drawn.get(s.id);
+				if (!d) drawn.set(s.id, (d = bodyFor(s, from)));
+				const up = scoutUp(s);
+				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
+				d.up = up;
+				follow(d.motion, s, ms);
+				const { root } = d.model;
+				const living = livingOf(d.motion, s);
+				if (root.isEnabled(false) !== !!living) root.setEnabled(!!living);
+				if (!living) continue;
+				const { position: a, heading: h } = s.before;
+				const { position: b } = s;
+				// In the air the model hangs this far over its own middle; core has its feet.
+				const hangs = living.fallen > 0 ? 0 : FLIGHT.high * living.air;
+				root.position.set(
+					a.x + (b.x - a.x) * alpha,
+					a.y + (b.y - a.y) * alpha - hangs,
+					a.z + (b.z - a.z) * alpha
+				);
+				root.rotation.y = h + wrap(s.heading - h) * alpha;
+				strike(d.model, liveAt(living), d.rig);
+				const act = s.royal!.act;
+				if (up && act?.kind === 'gun' && !act.fired)
+					balls.push(
+						...d.mouth().map((at) => ({ at, swell: Math.min(1, act.ms / ROYAL.gun.warnMs) }))
+					);
+			}
+		},
+		dispose() {
+			disposed = true;
+			for (const { model } of [...drawn.values(), ...spare]) model.dispose();
+			drawn.clear();
+			spare.length = 0;
+			missiles.dispose();
+			from?.dispose();
+		}
+	};
+}
+
+/** The missiles in the air: a dark body each, and the hot tail behind it. Two draws, and none while there are none. */
+function createMissiles(scene: Scene) {
+	const paint = (name: string, colour: readonly [number, number, number]) => {
+		const it = new StandardMaterial(name, scene);
+		it.diffuseColor = Color3.Black();
+		it.specularColor = Color3.Black();
+		it.emissiveColor = new Color3(...colour);
+		it.disableLighting = true;
+		return it;
+	};
+	const pool = (name: string, colour: readonly [number, number, number], mesh: Mesh) => {
+		// Along its own way: its top end ahead, its middle at 0.
+		mesh.rotation.x = Math.PI / 2;
+		mesh.bakeCurrentTransformIntoVertices();
+		mesh.material = paint(name, colour);
+		mesh.renderingGroupId = WORLD_GROUP;
+		mesh.isPickable = false;
+		mesh.alwaysSelectAsActiveMesh = true;
+		const at = new Float32Array(SLOTS * 16);
+		mesh.thinInstanceSetBuffer('matrix', at, 16, false);
+		mesh.thinInstanceCount = 0;
+		mesh.setEnabled(false);
+		noShadow([mesh], 'vfx');
+		return { mesh, at };
+	};
+	const { long, thick, trail, wide, body, hot } = MISSILE;
+	const cone = (name: string, height: number, front: number, back: number) =>
+		CreateCylinder(
+			name,
+			{ height, diameterTop: front, diameterBottom: back, tessellation: 7 },
+			scene
+		);
+	const bodies = pool('Royal missile', body, cone('Royal missile', long, thick * 0.3, thick));
+	const tails = pool('Royal missile tail', hot, cone('Royal missile tail', 1, wide, 0.02));
+	const [at, way, size, turn, one] = [
+		new Vector3(),
+		new Vector3(),
+		new Vector3(),
+		new Quaternion(),
+		new Matrix()
+	];
+	return {
+		frame(swarm: readonly SwarmMissile[], alpha: number) {
+			const n = Math.min(SLOTS, swarm.length);
+			for (let k = 0; k < n; k++) {
+				const m = swarm[k]!;
+				const on = (c: 'x' | 'y' | 'z') => m.before[c] + (m.at[c] - m.before[c]) * alpha;
+				way.set(m.dir.x, m.dir.y, m.dir.z);
+				Quaternion.RotationYawPitchRollToRef(
+					Math.atan2(m.dir.x, m.dir.z),
+					-Math.asin(Math.max(-1, Math.min(1, m.dir.y))),
+					0,
+					turn
+				);
+				at.set(on('x'), on('y'), on('z'));
+				size.setAll(1);
+				Matrix.ComposeToRef(size, turn, at, one);
+				one.copyToArray(bodies.at, k * 16);
+				// It grows out behind as it gathers speed.
+				const tail = trail * Math.min(1, 0.25 + m.ageMs / 700);
+				at.subtractInPlace(way.scaleInPlace((long + tail) / 2));
+				size.set(1, 1, tail);
+				Matrix.ComposeToRef(size, turn, at, one);
+				one.copyToArray(tails.at, k * 16);
+			}
+			for (const { mesh } of [bodies, tails]) {
+				mesh.thinInstanceCount = n;
+				if (n) mesh.thinInstanceBufferUpdated('matrix');
+				if (mesh.isEnabled(false) !== n > 0) mesh.setEnabled(n > 0);
+			}
+		},
+		dispose() {
+			for (const { mesh } of [bodies, tails]) {
+				mesh.material?.dispose();
+				mesh.dispose();
+			}
+		}
 	};
 }

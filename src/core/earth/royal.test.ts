@@ -8,6 +8,7 @@ import { call, give, keepOn, RANK, toldOn, type Caller, type Order } from './inv
 import { ROYAL, royalAt, type RoyalMind } from './royal';
 import { attacks, watch, type Watched } from './royal.checks';
 import { takes } from './royalStep';
+import { SWARM } from './royalSwarm';
 import { scoutAt, scoutShapes, stepScout, type Scout } from './scout';
 import { apart, at, townOf } from './scout.checks';
 import { SOLDIER, soldierAt, stepSoldier } from './soldier';
@@ -56,7 +57,8 @@ describe('the pink one waits (#3432)', () => {
 		for (const shot of [6000, 32_000]) {
 			const after = steps.filter((s) => s.ms > shot - STEP_MS && (s.fires || s.launches));
 			expect(after[0]!.ms - shot).toBeGreaterThanOrEqual(1000);
-			expect(after[0]!.ms - shot).toBeLessThan(6000);
+			// On its way down to land, it is down first.
+			expect(after[0]!.ms - shot).toBeLessThan(8000);
 		}
 	});
 
@@ -189,14 +191,14 @@ describe('who gives the orders (#3432)', () => {
 	it('keeps them on somebody who moves, each round its own side only the once', () => {
 		const place = at(60, 0);
 		let all: readonly Scout[] = give(call(crowd(), boss), boss, order(boss, at(20, 0)));
-		for (let t = 0; t < 60 * 22; t++) {
+		const near = all.map(() => Infinity);
+		for (let t = 0; t < 60 * 32; t++) {
 			if (t % 30 === 0) all = keepOn(all, boss, order(boss, place));
 			all = all.map((s) => stepScout(toldOn(s, STEP_MS), null, world, STEP_MS).scout);
+			all.forEach((s, k) => (near[k] = Math.min(near[k]!, apart(s.position, place))));
 		}
-		for (const s of all) {
-			expect(s.told?.at).toEqual(place);
-			expect(apart(s.position, place)).toBeLessThan(15);
-		}
+		for (const s of all) expect(s.told?.at).toEqual(place);
+		expect(Math.max(...near)).toBeLessThan(8);
 	});
 
 	it('has one who comes later go too', () => {
@@ -239,9 +241,11 @@ describe('how it fights (#3432)', () => {
 		const { steps } = fight(12, { rest: { point: 0, gun: 60_000, pods: 0 } });
 		const opened = first(steps, (s) => s.scout.royal!.act?.kind === 'pods');
 		const gone = steps.filter((s) => s.launches);
-		expect(gone.length).toBe(ROYAL.missiles.count);
+		expect(gone.length).toBe(SWARM.count);
 		expect(gone[0]!.ms - opened!).toBeGreaterThanOrEqual(ROYAL.missiles.openMs - 2 * STEP_MS);
-		expect(new Set(gone.map((s) => s.launches!.nth)).size).toBe(ROYAL.missiles.count);
+		// Heard as they open, since it may be behind them.
+		expect(steps.find((s) => s.warns)!.ms).toBe(opened);
+		expect(new Set(gone.map((s) => s.launches!.nth)).size).toBe(SWARM.count);
 	});
 
 	it('grows a ball for a second before its big gun fires one disc, at where it saw them just before', () => {
@@ -313,6 +317,13 @@ describe('how it fights (#3432)', () => {
 		expect(steps.slice(0, 60 * 4).some((x) => x.fires || x.launches)).toBe(false);
 		expect(Math.min(...off.slice(60 * 10))).toBeLessThan(45);
 		expect(s.royal!.broke).toBe(1);
+	});
+
+	it('goes round them to get there, never over their head', () => {
+		const { steps } = watch(over(-45, roused), world, 20, stays, () => ({ shots: [HERE] }));
+		const off = steps.map((x) => apart(x.scout.position, HERE));
+		expect(steps.some((x) => x.scout.position.x > 5 || x.scout.position.z < -10)).toBe(true);
+		expect(Math.min(...off)).toBeGreaterThan(8);
 	});
 
 	it('in a fight would be behind them, and out of one before them', () => {
