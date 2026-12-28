@@ -806,7 +806,7 @@ and pink one is Sera's, after the model's own name for it; the green and orange 
 Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429). On screen it is **Royal
 Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
 `royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
-and shields) and 3.82 deep. The pink one's fight is built (#3432) but no wave brings it yet; the green one has none.
+and shields) and 3.82 deep. The pink one fights (#3432, off by default); the green one does not yet.
 
 - **It leads.** The same page: it "serves in command roles".
 - **Pink's hesitation is Sera's in the show.** In
