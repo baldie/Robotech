@@ -107,13 +107,23 @@ export interface HomePane {
 
 /** What sight passes through in a home's walls: its broken windows and its open doorways, never a boarded one. */
 export function homePanes(b: Building, id: HomeId): HomePane[] {
+	return panesFor(b, id, [...HOME_PLANS[kindOf(id)].doors, ...brokenWindows(id)]);
+}
+
+/** Its broken windows alone: what a hurt one smokes and burns from (#3418). */
+export const homeWindows = (b: Building, id: HomeId): HomePane[] =>
+	panesFor(b, id, brokenWindows(id));
+
+const brokenWindows = (id: HomeId): HomeHole[] =>
+	HOME_PLANS[kindOf(id)].storeys.flatMap((s) =>
+		s.windows.filter((w) => windowFate(id, w) === 'broken')
+	);
+
+function panesFor(b: Building, id: HomeId, holes: readonly HomeHole[]): HomePane[] {
 	const plan = HOME_PLANS[kindOf(id)];
 	const frame = frameOf(b);
 	const { facet } = sidesOf(b, frame);
-	return [
-		...plan.doors,
-		...plan.storeys.flatMap((s) => s.windows.filter((w) => windowFate(id, w) === 'broken'))
-	].map((h) => {
+	return holes.map((h) => {
 		const f = facet(h[0]);
 		const s = spanOf(frame, f, h, plan.body);
 		return { a: pointOn(f, s.u0), b: pointOn(f, s.u1), out: f.out, y0: s.y0, y1: s.y1 };

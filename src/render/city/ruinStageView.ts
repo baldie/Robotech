@@ -12,10 +12,9 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
 import type { CityLayout } from '../../core/city/layout';
-import { burnWindows, fireWindows } from '../../core/city/burnWindows';
+import { burnWindows, fireWindows, smokeWindows } from '../../core/city/burnWindows';
 import {
 	rubbleShape,
-	topWindows,
 	type DamageStage,
 	type RubblePhase,
 	type RuinEvent
@@ -107,7 +106,7 @@ export function createRuinStageView(
 	let drawn = 0;
 	/** Piles still pouring their heavy column. */
 	const piles = new Set<number>();
-	const top = (id: number) => topWindows(layout, id, STAGE_SMOKE.top);
+	const top = (id: number) => smokeWindows(layout, id, STAGE_SMOKE.top);
 
 	function stage(id: number, s: DamageStage) {
 		if (s === 'light') smoke.set('light', id, top(id), seconds);
