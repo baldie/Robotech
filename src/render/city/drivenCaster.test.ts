@@ -192,7 +192,7 @@ describe('the driven car’s own shadow map (#2766)', () => {
 			expect(cascades.length).toBeGreaterThan(0);
 			for (const t of cascades) {
 				const rtt = t as RenderTargetTexture;
-				expect(rtt.getCustomRenderList?.(0, [], []) ?? []).not.toContain(body);
+				expect(rtt.getCustomRenderList?.(0, [], 0) ?? []).not.toContain(body);
 			}
 			setCarCaster(scene, null);
 			rig.dispose();

@@ -407,7 +407,7 @@ export function createShadowRig(
 				list.push(m);
 			}
 			// Everything else that stands and casts (#1650, shadowPolicy castShadow), through the foes' shaders.
-			for (const m of gatherWorldCasters(scene, focus, worldBudget, worldList, inSquare)) {
+			for (const m of gatherWorldCasters(scene, focus, worldBudget, worldList, inSquareUnmapped)) {
 				castFoe(m);
 				list.push(m);
 			}
