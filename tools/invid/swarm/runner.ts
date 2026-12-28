@@ -38,7 +38,7 @@ import { royalAt } from '../../../src/core/earth/royal';
 import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
 import { readInstincts, type InstinctTable } from '../../../src/core/earth/instincts';
-import { MINDS, withSwarm, type Mind } from '../../../src/core/earth/swarm';
+import { MINDS, withSwarm, type Mind, type SwarmProfile } from '../../../src/core/earth/swarm';
 import {
 	caseOf,
 	faultsOf,
@@ -283,13 +283,19 @@ function landedIn(was: Run, step: RunStep): number {
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** `c`'s rules with the mind it asks for (#3507, #3509). `tells`: every step says what each Scout went by (`RunStep.minds`). `orderLog`: every step logs issued and received leader commands (`RunStep.orders`). */
-export function mindedRules(c: SwarmCase, tells = false, orderLog = false): RunRules {
+export function mindedRules(
+	c: SwarmCase,
+	tells = false,
+	orderLog = false,
+	profile?: SwarmProfile
+): RunRules {
 	const { mind, table, orders } = c;
 	const plan = {
 		...{ mind, table },
 		...(orders ? { orders } : {}),
 		...(tells ? { tells: true as const } : {}),
-		...(orderLog ? { orderLog: true as const } : {})
+		...(orderLog ? { orderLog: true as const } : {}),
+		...(profile ? { profile } : {})
 	};
 	const { rules, why } = withSwarm(rulesFor(c), plan);
 	if (why) throw new Error(`${c.id}: ${why}`);
@@ -297,10 +303,16 @@ export function mindedRules(c: SwarmCase, tells = false, orderLog = false): RunR
 }
 
 /** `c` played to its end, which is never later than its horizon. `sink` is told every tick and can change nothing. */
-export function runCase(c: SwarmCase, sink?: Sink, tells = false, orderLog = false): Summary {
+export function runCase(
+	c: SwarmCase,
+	sink?: Sink,
+	tells = false,
+	orderLog = false,
+	profile?: SwarmProfile
+): Summary {
 	const wrong = faultsOf(c);
 	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
-	const rules = mindedRules(c, tells, orderLog);
+	const rules = mindedRules(c, tells, orderLog, profile);
 	let run = beginRun(c, rules);
 	const roster = run.scouts!.map((s) => s.id).join();
 	const hasRoyals = (c.royals ?? 0) > 0;

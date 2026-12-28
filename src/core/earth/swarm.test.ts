@@ -16,7 +16,14 @@ import { royalAt } from './royal';
 import { SCOUT, scoutAt, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { soldierAt } from './soldier';
-import { SWARM_CODE, withSwarm, type OrderEvent, type Swarm, type SwarmPlan } from './swarm';
+import {
+	createSwarmProfile,
+	SWARM_CODE,
+	withSwarm,
+	type OrderEvent,
+	type Swarm,
+	type SwarmPlan
+} from './swarm';
 
 const MORE = '&saddlegun=off&death=off&bigger=waves';
 const { sim, world } = townOf(5, '&saddlegun=off');
@@ -382,5 +389,51 @@ describe('kept, and begun again', () => {
 		SWARM_CODE.picksOf(swarm, scouts, world, undefined)![0]!.round([{ k: 3, worth: 9 }]);
 		play(with_(scouts), B, 30);
 		expect(scouts).toEqual(kept);
+	});
+});
+
+describe('profiling and disabled path (#3508)', () => {
+	it('avoids social queries on shipped and A, counts them on B, and changes no simulated outcome', () => {
+		const scouts = [done(1, 0, 0), passing(2, ahead(done(1, 0, 0), 8), { x: 2, z: 0 })];
+		const run = with_(scouts);
+
+		const pShipped = createSwarmProfile();
+		const rShipped = minded({ mind: 'shipped', profile: pShipped });
+		const outShipped = last(run, rShipped, 60);
+		expect(outShipped).toEqual(last(run, shipped, 60));
+		expect(pShipped).toEqual(createSwarmProfile());
+
+		const pA = createSwarmProfile();
+		const rA = minded({ mind: 'A', profile: pA });
+		const outA = last(run, rA, 60);
+		expect(outA).toEqual(last(run, minded({ mind: 'A' }), 60));
+		expect(pA.steps).toBe(60);
+		expect(pA.policyCalls).toBeGreaterThan(0);
+		expect(pA.neighbors).toEqual({ views: 0, checks: 0, rays: 0, seen: 0 });
+
+		const pB = createSwarmProfile();
+		const rB = minded({ mind: 'B', profile: pB });
+		const outB = last(run, rB, 60);
+		expect(outB).toEqual(last(run, minded({ mind: 'B' }), 60));
+		expect(pB.steps).toBe(60);
+		expect(pB.policyCalls).toBeGreaterThan(0);
+		expect(pB.neighbors.views).toBeGreaterThan(0);
+		expect(pB.neighbors.checks).toBeGreaterThan(0);
+	});
+
+	it('adds no serialized fields to Run or Scout in A or B', () => {
+		const scouts = [done(1, 0, 0), passing(2, ahead(done(1, 0, 0), 8))];
+		const run = with_(scouts);
+		const endShipped = last(run, shipped, 30);
+		const endA = last(run, minded({ mind: 'A' }), 30);
+		const endB = last(run, minded({ mind: 'B' }), 30);
+		expect(Object.keys(endA).sort()).toEqual(Object.keys(endShipped).sort());
+		expect(Object.keys(endB).sort()).toEqual(Object.keys(endShipped).sort());
+		expect(Object.keys(endA.scouts![0]!).sort()).toEqual(
+			Object.keys(endShipped.scouts![0]!).sort()
+		);
+		expect(Object.keys(endB.scouts![0]!).sort()).toEqual(
+			Object.keys(endShipped.scouts![0]!).sort()
+		);
 	});
 });

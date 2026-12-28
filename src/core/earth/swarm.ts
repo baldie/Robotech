@@ -49,7 +49,14 @@ import {
 	type Way
 } from './instincts';
 import { call, cutStrings, dismiss, give, keepOn, rankOf } from './invidOrders';
-import { neighborIds, neighborView, NO_NEIGHBORS, type NeighborView } from './neighbors';
+import {
+	NEIGHBORS,
+	neighborIds,
+	neighborView,
+	NO_NEIGHBORS,
+	type NeighborProbe,
+	type NeighborView
+} from './neighbors';
 import type { Spot } from './openGround';
 import {
 	HIDING,
@@ -69,7 +76,37 @@ import { INVID_SCOUT } from '../guide/skill';
 export const MINDS = ['shipped', 'A', 'B'] as const;
 export type Mind = (typeof MINDS)[number];
 
-/** What a tool asks for: plain data. */
+/**
+ * Tools-only simulation counters (#3508). Filled only when passed on `SwarmPlan.profile`;
+ * never affects decisions or run state, and never serialized.
+ */
+export interface SwarmProfile {
+	/** Steps in which an active table prepared Scout pickers (`0` on `shipped`). */
+	steps: number;
+	/** Total calls to `choose` across all ordinary Scouts. */
+	policyCalls: number;
+	readonly byKind: {
+		stays: number;
+		place: number;
+		round: number;
+	};
+	/** Total candidate choices scored by `choose`. */
+	choicesEvaluated: number;
+	/** Local neighbor queries (`0` on `shipped` and `A`). */
+	readonly neighbors: NeighborProbe;
+}
+
+export function createSwarmProfile(): SwarmProfile {
+	return {
+		steps: 0,
+		policyCalls: 0,
+		byKind: { stays: 0, place: 0, round: 0 },
+		choicesEvaluated: 0,
+		neighbors: { views: 0, checks: 0, rays: 0, seen: 0 }
+	};
+}
+
+/** What a tool asks for: plain data (except an optional tools-only `profile` counter sink). */
 export interface SwarmPlan {
 	readonly mind: Mind;
 	/** The weights of A and B, as a file has them (./instincts `readInstincts`). Absent: the hand-made reference. */
@@ -80,6 +117,8 @@ export interface SwarmPlan {
 	readonly tells?: true;
 	/** Every step logs leader command events issued and received (`RunStep.orders`). */
 	readonly orderLog?: true;
+	/** Tools-only query and policy counters (#3508); omitted in normal runs. */
+	readonly profile?: SwarmProfile;
 }
 
 /** The experiment as a run's rules have it. */
@@ -90,6 +129,7 @@ export interface Swarm {
 	readonly muted: boolean;
 	readonly tells: boolean;
 	readonly orderLog: boolean;
+	readonly profile?: SwarmProfile;
 	readonly code: typeof SWARM_CODE;
 }
 
@@ -180,7 +220,7 @@ function wayTo({ position, heading }: Scout, to: Spot): Way {
 
 /** Who settles things for `me`, one of `all` as the step began. Nothing is looked at until it has a choice. */
 function picksFor(
-	{ mind, tells }: Swarm,
+	{ mind, tells, profile }: Swarm,
 	weights: Instincts,
 	me: Scout,
 	all: readonly Scout[],
@@ -190,7 +230,17 @@ function picksFor(
 	const weighed: Weighed[] = [];
 	let view: NeighborView | undefined;
 	const pick = (over: Weighed['over'], choices: readonly Choice[]): Choice | null => {
-		view ??= mind === 'B' ? neighborView(me, all, world.sight, hides) : NO_NEIGHBORS;
+		view ??=
+			mind === 'B'
+				? neighborView(me, all, world.sight, hides, NEIGHBORS, profile?.neighbors)
+				: NO_NEIGHBORS;
+		if (profile) {
+			profile.policyCalls++;
+			profile.choicesEvaluated += choices.length;
+			if (over === 'quarry or cell') profile.byKind.stays++;
+			else if (over === 'place') profile.byKind.place++;
+			else profile.byKind.round++;
+		}
 		const took = choose(weights, choices, view);
 		if (tells && took) {
 			const all = explain(weights, choices, view).filter((e) => e.choice.feasible);
@@ -259,8 +309,9 @@ function picksOf(
 	world: ScoutWorld,
 	hides: Hides
 ): readonly (Picks | undefined)[] | undefined {
-	const { weights } = swarm;
+	const { weights, profile } = swarm;
 	if (!weights) return undefined;
+	if (profile) profile.steps++;
 	return all.map((s) => (s.kind ? undefined : picksFor(swarm, weights, s, all, world, hides)));
 }
 
@@ -429,7 +480,7 @@ export function withSwarm(
 	rules: RunRules,
 	plan: SwarmPlan
 ): { readonly rules: RunRules; readonly why: string | null } {
-	const { mind, table = REFERENCE, orders, tells, orderLog } = plan;
+	const { mind, table = REFERENCE, orders, tells, orderLog, profile } = plan;
 	const refused = (why: string) => ({ rules, why });
 	if (!rules.scouts) return refused('there are no Scouts here');
 	if (!MINDS.includes(mind)) return refused(`no mind called ${String(mind)}`);
@@ -442,13 +493,14 @@ export function withSwarm(
 		({ weights } = read.table);
 	} else if (plan.table !== undefined) return refused('the shipped mind has no table');
 	const muted = orders === 'muted';
-	if (!weights && !muted && !tells && !orderLog) return { rules, why: null };
+	if (!weights && !muted && !tells && !orderLog && !profile) return { rules, why: null };
 	const swarm: Swarm = {
 		mind,
 		weights,
 		muted,
 		tells: !!tells,
 		orderLog: !!orderLog,
+		...(profile ? { profile } : {}),
 		code: SWARM_CODE
 	};
 	return { rules: { ...rules, scouts: { ...rules.scouts, swarm } }, why: null };

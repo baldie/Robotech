@@ -751,8 +751,46 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 /* Reload to apply (#255): shows only while a change waits, lit to be seen. */
 #settings #graphics-reload:not(:focus-visible),
 #settings #experiments-reload:not(:focus-visible),
-#settings #dev-reload:not(:focus-visible) {
+#settings #dev-reload:not(:focus-visible),
+#settings #own-music-allow:not(:focus-visible) {
 	color: var(--ui-amber);
+}
+/* Player-supplied local music (#3581): per-moment status list and active lamp. */
+#own-music-pick b {
+	font-weight: var(--ui-weight);
+	color: var(--ui-amber);
+}
+#own-music-pick:focus-visible b {
+	color: #000;
+}
+#own-music-status {
+	color: var(--ui-amber);
+}
+#own-music-list {
+	border-top: 1px solid var(--ui-frame-dim);
+	border-bottom: 1px solid var(--ui-frame-dim);
+	padding: var(--ui-space-1) 0;
+}
+#own-music-list li + li {
+	border-top: 1px solid var(--ui-ghost);
+}
+.own-music-moment {
+	font-weight: var(--ui-weight);
+	color: var(--ui-phos);
+}
+.own-music-state {
+	font-size: var(--ui-step--1);
+	color: var(--ui-phos-dim);
+	text-transform: none;
+}
+#own-music-list li.own-music-custom .own-music-state {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+.own-music-file {
+	font-size: var(--ui-step--1);
+	color: var(--ui-phos-dim);
+	text-transform: none;
 }
 #settings .settings-about {
 	font-size: var(--ui-step--1);
