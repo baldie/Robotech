@@ -239,8 +239,8 @@ describe('a Scout posted to watch a house, its quarry not in it (#3619)', () => 
 		// for: so against one whose post names no house, which nothing has watch for them inside.
 		const tried = rooftops(5).found.map(({ id, p, scout }) => {
 			const s = posted(scout, id, p);
-			const { building: _, ...bare } = s.told!.post!;
-			const free = { ...s, told: { ...s.told!, post: bare } };
+			const { x, z, look } = s.told!.post!;
+			const free = { ...s, told: { ...s.told!, post: { x, z, look } } };
 			return { id, free: strikes(free, p), watching: strikes(s, p) };
 		});
 		expect(tried.filter((t) => t.free).length, 'roofs it gets to').toBeGreaterThanOrEqual(18);
