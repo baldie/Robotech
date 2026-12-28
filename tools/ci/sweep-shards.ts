@@ -38,6 +38,17 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	// The same, for #3504.
 	'tools/invid/swarm/scenarios.sweep.test.ts': 50,
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
+	// The same, for #3570.
+	'src/core/earth/armourJump.sweep.test.ts': 185,
+	'src/render/city/armouredRider.sweep.test.ts': 129,
+	'src/core/net/mp/menuOpen.sweep.test.ts': 60,
+	'src/render/city/enforcer.sweep.test.ts': 45,
+	'src/core/earth/cycloneRam.sweep.test.ts': 34,
+	'src/render/city/shockTrooper.sweep.test.ts': 32,
+	'src/core/earth/cells.sweep.test.ts': 24,
+	'src/core/players/felled.sweep.test.ts': 19,
+	'src/core/net/mp/heldItem.sweep.test.ts': 18,
+	'src/core/earth/invidWaves.sweep.test.ts': 15,
 	'src/core/city/tunnel.sweep.test.ts': 68,
 	'src/core/city/spacyHangarFoot.sweep.test.ts': 65,
 	'src/core/city/stairwell.sweep.test.ts': 64,
