@@ -12,6 +12,7 @@ import { applyHit, type Run, type RunRules } from '../run';
 import { ENFORCER, muzzleOf, stepEnforcer, type EnforcerStep } from './enforcer';
 import { inBeam, spared, type BeamLine } from './enforcerBeam';
 import type { Pulse } from './feel';
+import type { Shelter } from './flowers';
 import { beamHarm, type InvidHit } from './houseHarm';
 import { buried, scoutUp, type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import type { Tremor } from './tremors';
@@ -33,9 +34,14 @@ export const stepOne = (
 	quarry: ScoutQuarry | null,
 	world: ScoutWorld,
 	pulses: readonly Pulse[],
-	fallen?: (building: number) => boolean
+	fallen?: (building: number) => boolean,
+	shelter?: Shelter
 ): EnforcerStep =>
-	stepEnforcer(s, quarry, world, STEP_MS, { pulses, ...(fallen ? { fallen } : {}) });
+	stepEnforcer(s, quarry, world, STEP_MS, {
+		pulses,
+		...(fallen ? { fallen } : {}),
+		...(shelter ? { shelter } : {})
+	});
 
 /** The heaviest of whoever is in it: as wide and as tall as a body of the Invid's is taken to be (m). */
 const INVID = { wide: 1.2, tall: 2.5 } as const;

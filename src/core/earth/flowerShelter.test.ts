@@ -121,6 +121,14 @@ describe('Flower shelter (#3586)', () => {
 		expect(wrongs(play(met(OFF, BEHIND, [one(kind, BEHIND)]), 12, OFF).steps)).not.toEqual([]);
 		const { steps } = play(met(ON, BEHIND, [one(kind, BEHIND)]), 25);
 		expect(wrongs(steps)).toEqual([]);
+		// From all round, near and far, and with them near its edge.
+		for (const far of [7, 11, 24])
+			for (const a of across(far).filter((_, k) => k % 6 === 0))
+				for (const side of [-0.3, 0, 0.3]) {
+					const p = way(a + Math.PI + side, 3);
+					const all = play(met(ON, p, [one(kind, p, a, far)]), 5).steps;
+					expect(wrongs(all), `${far} m off at ${a.toFixed(1)}, ${side}`).toEqual([]);
+				}
 	});
 
 	it.each(HOLDS)('shoots once they step out from it, and once it is torn: %s', (kind) => {
