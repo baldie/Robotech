@@ -13,7 +13,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
-import { ROYAL } from '../../core/earth/royal';
+import { ROYAL, type RoyalHue } from '../../core/earth/royal';
 import { SWARM, type SwarmMissile } from '../../core/earth/royalSwarm';
 import { scoutUp, type Scout } from '../../core/earth/scout';
 import { isSmoking } from '../../core/combat/damage';
@@ -22,7 +22,7 @@ import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import type { Ball } from './discView';
 import { liveAt, type RoyalLiving } from './royalLive';
-import { createRoyalModel, loadRoyal, type RoyalModel } from './royalModel';
+import { createRoyalModel, loadRoyal, type RoyalModel, type RoyalPaint } from './royalModel';
 import { createRoyalRig, FLIGHT, strike, type RoyalRig } from './royalMoves';
 
 /** How soon it takes up a pose and lets it go (ms); its gun coming half up and sinking again, over and over, as it waits; a kick; and down: how long it falls over, and lies before it is gone. */
@@ -172,31 +172,44 @@ interface Drawn {
 	readonly model: RoyalModel;
 	readonly rig: RoyalRig;
 	readonly mouth: ReturnType<typeof barrelsOf>;
+	readonly hue: RoyalHue;
 	motion: Motion;
 	up: boolean;
 }
+/** Whose paint each is in. */
+const PAINT = { pink: 'Sera', green: 'Corg' } as const satisfies Record<RoyalHue, RoyalPaint>;
 
-/** `file` is a test's; the game fetches it. */
-export function createRoyalView(scene: Scene, file = loadRoyal(scene, 'Sera')): RoyalView {
-	let from: AssetContainer | null = null;
+/** `load` is a test's; the game fetches them. */
+export function createRoyalView(
+	scene: Scene,
+	load: (paint: RoyalPaint) => Promise<AssetContainer> = (paint) => loadRoyal(scene, paint)
+): RoyalView {
+	const from = new Map<RoyalHue, AssetContainer>();
 	let disposed = false;
 	let last: number | null = null;
 	let balls: Ball[] = [];
 	const drawn = new Map<number, Drawn>();
-	const spare: Drawn[] = [];
-	const ready = file.then(
-		(it) => {
-			if (disposed) it.dispose();
-			else from = it;
-		},
-		(error: unknown) => console.error('The Royal Command Battloid could not load', error)
-	);
+	/** Bodies let go of, in each paint. */
+	const spare: Record<RoyalHue, Drawn[]> = { pink: [], green: [] };
+	const ready = Promise.all(
+		(['pink', 'green'] as const).map((hue) =>
+			load(PAINT[hue]).then(
+				(it) => {
+					if (disposed) it.dispose();
+					else from.set(hue, it);
+				},
+				(error: unknown) => console.error('The Royal Command Battloid could not load', error)
+			)
+		)
+	).then(() => undefined);
 	const missiles = createMissiles(scene);
 	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
-		const old = spare.pop();
+		const { hue } = s.royal!;
+		const old = spare[hue].pop();
 		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
 		const model = createRoyalModel(scene, container);
 		return {
+			hue,
 			model,
 			rig: createRoyalRig(model),
 			mouth: barrelsOf(model, 'muzzle', ['Fore.R']),
@@ -212,17 +225,18 @@ export function createRoyalView(scene: Scene, file = loadRoyal(scene, 'Sera')): 
 			last = clock;
 			missiles.frame(swarm ?? [], alpha);
 			balls = [];
-			if (!from) return;
 			const royals = invid.filter((s) => s.royal);
 			for (const [id, d] of drawn)
 				if (!royals.some((s) => s.id === id)) {
 					d.model.root.setEnabled(false);
-					spare.push(d);
+					spare[d.hue].push(d);
 					drawn.delete(id);
 				}
 			for (const s of royals) {
 				let d = drawn.get(s.id);
-				if (!d) drawn.set(s.id, (d = bodyFor(s, from)));
+				const file = from.get(s.royal!.hue);
+				if (!d && !file) continue;
+				if (!d) drawn.set(s.id, (d = bodyFor(s, file!)));
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
@@ -251,11 +265,11 @@ export function createRoyalView(scene: Scene, file = loadRoyal(scene, 'Sera')): 
 		},
 		dispose() {
 			disposed = true;
-			for (const { model } of [...drawn.values(), ...spare]) model.dispose();
+			for (const { model } of [...drawn.values(), ...spare.pink, ...spare.green]) model.dispose();
 			drawn.clear();
-			spare.length = 0;
+			spare.pink.length = spare.green.length = 0;
 			missiles.dispose();
-			from?.dispose();
+			for (const it of from.values()) it.dispose();
 		}
 	};
 }

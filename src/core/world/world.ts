@@ -55,6 +55,13 @@ export interface World {
 	 * adds to it; a new run clears it.
 	 */
 	readonly gone?: Set<Placement>;
+	/**
+	 * Buildings that have come down this run (#3634): kept in step by
+	 * `RuinSim.stand` alongside `sinkBoxes`, so sight, shelter, tactics and
+	 * glass rounds stop treating a collapsed building as standing. The run adds
+	 * to it; a new run clears it.
+	 */
+	readonly fallen?: Set<number>;
 }
 
 /** Whether a box has left the world (#1044): its prop is gone, blown to rubble. */

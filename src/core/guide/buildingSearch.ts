@@ -16,7 +16,7 @@
 import type { Rect } from '../city/layout';
 import type { Vec3 } from '../math';
 import { clearLine } from './alert';
-import { buildingsNear, type RoamWorld } from './roam';
+import { buildingsNear, isFallen, type RoamWorld } from './roam';
 import { doorOf, toRect } from './tactics';
 
 export const BUILDING_SEARCH = {
@@ -182,7 +182,8 @@ export function witnessedCrossing(
 	shelteredBuilding: number | null,
 	t: BuildingSearchTuning = BUILDING_SEARCH
 ): { readonly building: number; readonly entrance: Vec3 } | null {
-	if (!wasSeeing || sees || !wasAt || shelteredBuilding === null) return null;
+	if (!wasSeeing || sees || !wasAt || shelteredBuilding === null || isFallen(w, shelteredBuilding))
+		return null;
 	const b = w.buildings[shelteredBuilding];
 	if (!b) return null;
 	if (toRect(b.lot, wasAt) > t.entryReach) return null;
@@ -217,6 +218,7 @@ export function stepBuildingSearch(
 ): BuildingSearch | undefined {
 	// Danger, orders, or a direct re-sighting (e.g. witnessed exit) interrupts.
 	if (i.interrupted) return undefined;
+	if (was && isFallen(i.world, was.building)) return undefined;
 	if (i.now === 'spotted' && i.sees) return undefined;
 	if (
 		was &&

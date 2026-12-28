@@ -128,8 +128,14 @@ export function roundEnd(
 				: null;
 		if (got) {
 			if (got.body) return { ...done(got.point), body: got.body };
-			// A car, a deck, the hull: it stops there.
-			if (!windows || !got.entry || got.entry.building === undefined) return done(got.point);
+			// A car, a deck, the hull, or a fallen building's rubble: it stops there.
+			if (
+				!windows ||
+				!got.entry ||
+				got.entry.building === undefined ||
+				o.world.fallen?.has(got.entry.building)
+			)
+				return done(got.point);
 			const pane = paneAt(windows.panes, got.point, dir);
 			if (!pane) return done(got.point);
 			if (!windows.broken.has(pane.id)) return done(got.point, pane.id);

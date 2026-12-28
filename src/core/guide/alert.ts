@@ -30,7 +30,7 @@ import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
 import { acrossWindows, holds, intoWindow } from '../city/windowSight';
 import { overFloor, ray } from '../world/occlusion';
 import type { WorldBox } from '../world/world';
-import { buildingsNear, sheltered, type RoamWorld } from './roam';
+import { buildingsNear, isFallen, sheltered, type RoamWorld } from './roam';
 import { heardWorld } from './worldNoise';
 
 export const ALERT = {
@@ -320,8 +320,10 @@ export function sightLine(
 	const dir = { x: line.x / reach, y: line.y / reach, z: line.z / reach };
 	// The building `to` stands in, if any: looked up once, so every other line costs what it did.
 	let home = -1;
-	for (const b of buildingsNear(w, to.x, to.z))
+	for (const b of buildingsNear(w, to.x, to.z)) {
+		if (isFallen(w, b)) continue;
 		for (const g of glazing[b] ?? []) if (holds(g, to.x, to.y, to.z)) home = b;
+	}
 	// Buildings it sees across (#2353), and the next thing in its way, the home building aside (#971 S2).
 	const crossed: number[] = [];
 	const skip = (e: WorldBox) =>
@@ -365,12 +367,15 @@ function acrossBuilding(
 	dir: Vec3,
 	reach: number
 ): boolean {
+	if (isFallen(w, b)) return false;
 	const parts = w.glazing?.[b];
 	const building = w.buildings[b];
 	if (!parts || !building) return false;
 	// A part, of this building or the one abutting it, just past a crossing: a seam, not a window.
 	const solid = (x: number, y: number, z: number) =>
-		buildingsNear(w, x, z).some((k) => w.glazing?.[k]?.some((g) => holds(g, x, y, z)));
+		buildingsNear(w, x, z).some(
+			(k) => !isFallen(w, k) && w.glazing?.[k]?.some((g) => holds(g, x, y, z))
+		);
 	let met = false;
 	for (let j = 0; j < parts.length; j++) {
 		const box = building.boxes[j];
