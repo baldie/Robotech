@@ -99,6 +99,44 @@ function* lines(h: Opened, off: number, n: number) {
 			}
 }
 
+/** The fallen homes whose rubble a laser at the old hole gets any further into than the heap itself lets it: none. */
+function throughRubble(): string[] {
+	const { ruins } = rules;
+	return OPENED.flatMap((h) => {
+		const building = layoutOf(SEED).buildings.indexOf(h.b);
+		ruins!.stand(fallen(building), 100_000);
+		const none = { ...windows, roofs: [] };
+		const further = [...lines(h, 3, 4)].filter(({ from, dir }) => {
+			const met = traceBeam(from, dir, 40, world, windows, null, []).at;
+			const heap = traceBeam(from, dir, 40, world, none, null, []).at;
+			return Math.hypot(met.x - heap.x, met.y - heap.y, met.z - heap.z) > 1e-3;
+		});
+		ruins!.stand(undefined, 0);
+		return further.length ? [`${h.id}: ${further.length}`] : [];
+	});
+}
+/** A town where that building has long been rubble. */
+const fallen = (building: number) =>
+	({
+		buildings: {
+			hurt: {
+				[building]: {
+					hp: 0,
+					level: 4,
+					wound: true,
+					hits: [],
+					lastLegAt: 1,
+					rumbleAt: 5,
+					fallAt: 10,
+					settled: true
+				}
+			},
+			pending: []
+		},
+		tears: {},
+		thrown: []
+	}) as unknown as NonNullable<Run['ruins']>;
+
 describe('the hole in a hurt home’s roof (#3544)', () => {
 	it.each([1.6, 2, 4])('lets the armour’s gun in on a jump, %d m off the lot', (off) => {
 		expect(OPENED.length).toBe(6);
@@ -131,5 +169,7 @@ describe('the hole in a hurt home’s roof (#3544)', () => {
 		});
 		expect(through).toBeGreaterThan(100);
 		expect(wrong.length, wrong.slice(0, 5).join('\n')).toBe(0);
+		// A home that has come down has no roof to have a hole in: its heap stops a line as it did.
+		expect(throughRubble()).toEqual([]);
 	});
 });
