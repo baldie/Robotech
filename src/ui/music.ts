@@ -29,6 +29,12 @@ export interface Music {
 	 * element's volume, so there it does not dip.)
 	 */
 	duck(volume: number): void;
+	/**
+	 * Overrides the soundtrack with a local player file (object URL), or clears
+	 * back to the game's track when `url` is null (#3581). Applies at once when
+	 * the run has started; falls back to the game's track if the file fails.
+	 */
+	setOverride(url: string | null, onBroken?: () => void): void;
 }
 
 /** One recording, in both codecs: OGG Vorbis where it plays, else AAC. */
@@ -68,10 +74,19 @@ export function startMusic(
 	const musicLabel = () => (mutes.music ? 'Unmute music' : 'Mute music');
 	soundButton.textContent = soundLabel();
 	button.textContent = musicLabel();
+	const defaultSrc = track
+		? music.canPlayType('audio/ogg; codecs="vorbis"')
+			? track.ogg
+			: track.aac
+		: '';
 	// No track (#2161): the element never gets a source and never plays.
-	if (track) music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? track.ogg : track.aac;
+	if (defaultSrc) music.src = defaultSrc;
 	music.loop = true;
-	const unlock = new AbortController();
+	let overrideUrl: string | null = null;
+	let onOverrideBroken: (() => void) | null = null;
+	let launched = !onLaunch;
+	const hasSource = () => Boolean(overrideUrl || defaultSrc);
+	let unlock = new AbortController();
 	const GESTURES = ['click', 'keydown', 'pointerup', 'touchend'];
 	// The sound effects keep their own listener (#2052): muted music may
 	// autoplay with no gesture, so "the music played" does not mean the
@@ -91,6 +106,11 @@ export function startMusic(
 	}
 	let resuming = false;
 	let musicBroken = false;
+	function resetUnlock() {
+		unlock.abort();
+		unlock = new AbortController();
+		resuming = false;
+	}
 	function resumeOnInput() {
 		if (resuming) return;
 		resuming = true;
@@ -102,21 +122,60 @@ export function startMusic(
 		}
 	}
 
+	function pauseElement() {
+		if (typeof music.pause === 'function') music.pause();
+		else (music as { paused: boolean }).paused = true;
+	}
+
+	function fallbackFromOverride() {
+		if (overrideUrl === null) return;
+		const report = onOverrideBroken;
+		overrideUrl = null;
+		onOverrideBroken = null;
+		musicBroken = false;
+		button.disabled = false;
+		button.textContent = musicLabel();
+		resetUnlock();
+		if (defaultSrc) {
+			music.src = defaultSrc;
+			music.loop = true;
+			music.currentTime = 0;
+			if (launched) play();
+		} else {
+			pauseElement();
+			music.src = '';
+			music.currentTime = 0;
+		}
+		report?.();
+	}
+
+	if (typeof music.addEventListener === 'function') {
+		music.addEventListener('error', () => {
+			if (overrideUrl !== null) fallbackFromOverride();
+		});
+	}
+
 	function play() {
+		launched = true;
 		sfx.resume();
 		armSfx();
-		if (!track) return;
+		if (!hasSource()) return;
+		const attempted = overrideUrl;
 		void music.play().then(
 			() => {
-				unlock.abort();
+				if (attempted !== overrideUrl) return;
+				resetUnlock();
 				button.textContent = musicLabel();
 			},
 			(error: unknown) => {
+				if (attempted !== overrideUrl) return;
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
 					button.textContent = 'Play music';
 					resumeOnInput();
+				} else if (overrideUrl !== null) {
+					fallbackFromOverride();
 				} else {
-					unlock.abort();
+					resetUnlock();
 					// The music is gone; the sound effects still play on their own button.
 					musicBroken = true;
 					button.textContent = 'Music unavailable';
@@ -128,10 +187,10 @@ export function startMusic(
 	function resume(event: Event) {
 		if (event.target !== button) play();
 	}
-	if (!onLaunch && track) resumeOnInput();
+	if (!onLaunch && hasSource()) resumeOnInput();
 	button.addEventListener('click', () => {
 		if (musicBroken) return;
-		if (track && music.paused) {
+		if (hasSource() && music.paused) {
 			play();
 			return;
 		}
@@ -158,5 +217,28 @@ export function startMusic(
 		music.volume =
 			Math.abs(target - now) <= DUCK_STEP ? target : now + Math.sign(target - now) * DUCK_STEP;
 	}
-	return { play, restart, duck };
+	function setOverride(url: string | null, onBroken?: () => void) {
+		if (url === overrideUrl) {
+			onOverrideBroken = onBroken ?? null;
+			return;
+		}
+		overrideUrl = url;
+		onOverrideBroken = onBroken ?? null;
+		musicBroken = false;
+		button.disabled = false;
+		button.textContent = musicLabel();
+		resetUnlock();
+		const nextSrc = overrideUrl ?? defaultSrc;
+		if (!nextSrc) {
+			pauseElement();
+			music.src = '';
+			music.currentTime = 0;
+			return;
+		}
+		music.src = nextSrc;
+		music.loop = true;
+		music.currentTime = 0;
+		if (launched) play();
+	}
+	return { play, restart, duck, setOverride };
 }

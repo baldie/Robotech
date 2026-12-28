@@ -188,6 +188,8 @@ import {
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
+import { createCustomMusic } from './ui/customMusic';
+import { customMusicShown } from './core/audio/customMusic';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -956,6 +958,16 @@ const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
+// Player-supplied local music (#3581): never blocks boot; overrides tracks locally when picked.
+const customMusic = createCustomMusic();
+function syncCustomMusic() {
+	soundtrack.setOverride(customMusic.urlFor('start'), () => customMusic.reportUnplayable('start'));
+	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
+		customMusic.reportUnplayable('disc')
+	);
+}
+customMusic.subscribe(syncCustomMusic);
+void customMusic.restore();
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
@@ -4115,6 +4127,8 @@ let songFrom: Vec3 | null = null;
 const radioShow = pickRadioShow(search);
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
+/** Boombox index last heard playing, to distinguish natural song end from stereo destruction (#3581). */
+let lastStereoOn: number | null = null;
 /** The disc just went into the boombox (#881): its click plays at the next frame, heard from the camera. */
 let discInserted = false;
 // Minmei's disc (#548, #555): while it is carried, its drawing and name just
@@ -4184,7 +4198,18 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
-				cassetteAudio = createCassetteAudio(engineSound, { verb: songVerbOn });
+				const discUrl = customMusic.urlFor('disc');
+				cassetteAudio = createCassetteAudio(engineSound, {
+					verb: songVerbOn,
+					...(discUrl
+						? {
+								override: {
+									url: discUrl,
+									onBroken: () => customMusic.reportUnplayable('disc')
+								}
+							}
+						: {})
+				});
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
@@ -4197,8 +4222,15 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		const click = insertVoice(songFrom, ear);
 		engineSound.film.discInsert(click.scale, click.pan);
 	}
-	const heard =
-		(songFrom && cassetteAudio?.frame(songFrom, live && songOn(c, run.clock), ear)) ?? 0;
+	const playingNow = live && songOn(c, run.clock);
+	const endedNaturally =
+		!playingNow &&
+		lastStereoOn !== null &&
+		c.phase !== 'playing' &&
+		(c.stereos[lastStereoOn]?.standing ?? false);
+	if (playingNow && c.on !== null) lastStereoOn = c.on;
+	else if (!playingNow) lastStereoOn = null;
+	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, endedNaturally)) ?? 0;
 	// The soundtrack dips under the song near the stereo.
 	soundtrack.duck(musicDuck(heard));
 }
@@ -4566,6 +4598,10 @@ const menu = createSettingsMenu({
 			markSkipIntroOnce(sessionStore());
 			location.reload();
 		}
+	},
+	customMusic: {
+		shown: customMusicShown(deviceUnlocked),
+		controller: customMusic
 	},
 	dev: {
 		unlocked: deviceUnlocked,

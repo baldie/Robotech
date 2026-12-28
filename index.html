@@ -417,6 +417,46 @@
 						<p id="tilt-steer-about" class="settings-about" hidden>Drag a finger to steer</p>
 						<button id="music" type="button">Mute music</button>
 						<p class="settings-about">The soundtrack: silent for now</p>
+						<!-- Player-supplied local music (#3581): shown in Settings, never in Experimental. -->
+						<div id="own-music" hidden>
+							<button id="own-music-pick" type="button" aria-describedby="own-music-about">
+								<span>Play your own music</span><b aria-hidden="true" hidden></b>
+							</button>
+							<p id="own-music-about" class="settings-about"></p>
+							<p
+								id="own-music-status"
+								class="settings-about"
+								role="status"
+								aria-live="polite"
+								hidden
+							></p>
+							<div id="own-music-panel" hidden>
+								<ul id="own-music-list"></ul>
+								<div id="own-music-actions">
+									<button id="own-music-allow" type="button" hidden>Allow folder access</button>
+									<button id="own-music-files" type="button">Pick files</button>
+									<button id="own-music-reset" type="button" hidden>Use game music</button>
+								</div>
+							</div>
+							<input
+								id="own-music-dir-input"
+								type="file"
+								webkitdirectory
+								multiple
+								hidden
+								tabindex="-1"
+								aria-hidden="true"
+							/>
+							<input
+								id="own-music-files-input"
+								type="file"
+								accept="audio/*"
+								multiple
+								hidden
+								tabindex="-1"
+								aria-hidden="true"
+							/>
+						</div>
 						<button id="sound" type="button">Mute sound</button>
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
 					</section>
