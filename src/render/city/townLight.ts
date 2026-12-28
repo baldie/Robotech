@@ -36,6 +36,7 @@ export const TOWN_LIGHT = {
 	haze: [0.95, 0.84, 0.72],
 	// Clear down the length of the main street, and the town barely there from the ground's far edge.
 	hazeRange: [110, 700, 0.92],
+	edge: true,
 	inkFade: 600,
 	sun: {
 		lit: [1.09, 1, 0.88],

@@ -9,19 +9,10 @@
  * not yet seen by David (Taste.md).
  */
 import { stormDepth } from '../../core/earth/storm';
+import type { V3 } from './stormEdge';
 
-export type V3 = readonly [number, number, number];
-
-/** How tall it stands (m), its ragged crest and all. */
+/** How tall the one round the yard (./storm) is drawn before it is made smaller (m), its ragged crest and all. */
 export const STORM_TALL = 200;
-
-export const DUST = {
-	/** What everything fades to in the thick of it, and what the storm's foot is. */
-	thick: [0.79, 0.63, 0.44],
-	/** Its billows where the low sun lands on them, and where it does not. */
-	lit: [0.94, 0.79, 0.58],
-	shade: [0.64, 0.5, 0.38]
-} as const satisfies Record<string, V3>;
 
 const AIR = {
 	/** The haze's near and far where the dust is thickest (m). */
