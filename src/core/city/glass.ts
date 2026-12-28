@@ -170,6 +170,11 @@ export interface Pane {
 	/** Which of the broken looks (0..VARIANTS-1), and a 0..1 seed for its details. */
 	readonly variant: number;
 	readonly seed: number;
+	/**
+	 * No glass in it, ever: an opening its house was built with (#3493, a home's
+	 * broken window). It is open whatever `Run.broken` says, and never in it.
+	 */
+	readonly open?: true;
 }
 
 /** How many broken looks a pane can take (render/city/glassView.ts draws each). */

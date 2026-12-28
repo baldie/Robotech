@@ -47,9 +47,9 @@ forward cleanly.
 
 ## 1. Inspect the queue and capacity
 
-Run `npm run dispatch` from the repo root. Stop on PAUSED or a failed dispatch read before looking for work. Read the `In flight` line (`building`
-against `CAP = 6`, `local` against `LOCAL_CAP = 2`, `reviewing` against
-`REVIEW_CAP = 3`). If your runner maintains local consumer lockfiles, count
+Run `npm run dispatch` from the repo root. Stop on PAUSED or a failed dispatch read before looking for work. Read the `Free slots`
+line, and `local` on the `In flight` line against `LOCAL_CAP = 2`. The slot
+numbers change without notice (Keel sets them, #3487), so use the ones printed. If your runner maintains local consumer lockfiles, count
 active locks (ignore locks older than 180 minutes) alongside `dispatch`.
 
 Pick **at most one** item in this strict priority order. One thing comes before
@@ -68,7 +68,7 @@ all of it (#2793): a `[live-broken]` bug in `Next`, taken as in 3.
    If it belongs to your runner, claim the review lease
    (`npm run status -- <pr> follow-up --run rv-<pr> --who <who>`), run step 5,
    end the lease, and stop.
-3. **Next open `bug` issue:** if capacity allows (`building < 6`, and
+3. **Next open `bug` issue:** if capacity allows (a building slot free, never AGY's: it takes no bugs, and
    `local < 2` for local runners), scan `dispatch`'s `Next` list then `Queue`
    list for the FIRST eligible open issue labelled `bug` (never take non-bug
    `task` issues; skip anything `repro-failed`, `held`, claimed, or with an
@@ -80,7 +80,7 @@ all of it (#2793): a `[live-broken]` bug in `Next`, taken as in 3.
 1. **Claim immediately** before creating a worktree or running `npm ci` (so
    fast-cadence ticks never race on the same ticket):
    `npm run status -- <N> claim --run <run-id> --who <who>` (use `tower-local`
-   locally so `dispatch` counts it accurately against `LOCAL_CAP = 2`, or
+   locally so `dispatch` counts it accurately, or
    `tower-cloud` in cloud runs). Write any local lockfile if your runner uses
    one; always delete it on exit. Renew the claim if work runs past 2 hours.
 2. **Isolated checkout:** never edit a human's main working tree. Fetch

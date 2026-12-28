@@ -38,10 +38,10 @@ decay the constitution warns about — only backwards.
 | Robotechnology | Overtechnology |
 | Protoculture | — (different meaning entirely in Macross) |
 
-**On screen, four names are replaced (David, 2026-12-27, #3479,
-`Decisions/0025-davids-names-on-screen.md`).** A player reads "jet fighter" for
-Veritech, "idol" for Minmei, "Miss Idol" for Miss Macross and "Star Defense
-Fortress 1 (SDF-1)" for the SDF-1. The facts in this file keep the show's names.
+**On screen, five names are replaced (David, 2026-12-27, #3479, and 2026-12-28
+UTC, #3492; `Decisions/0025-davids-names-on-screen.md`).** A player reads "jet
+fighter" for Veritech, "idol" for Minmei, "Miss Idol" for Miss Macross, "Star
+Defense Fortress 1 (SDF-1)" for the SDF-1 and "City Section 2" for Macross City. The facts in this file keep the show's names.
 
 The three mecha modes, in Robotech names, are **Fighter**, **Guardian** and
 **Battloid**. [solid]
@@ -666,8 +666,8 @@ What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
   - **In the game (#271, Options > Experimental):** a rooftop billboard by the
     boulevard and a few posters at street level, still up from the pageant.
     They carry only the name (on screen MISS IDOL since #3479, see
-    Terminology), "MACROSS CITY PAGEANT 2009" and "FINAL NIGHT"
-    (invented), and an abstract sunburst. They show no character, no likeness
+    Terminology), "CITY SECTION 2 PAGEANT 2009" (the city's name on screen
+    since #3492) and "FINAL NIGHT" (invented), and an abstract sunburst. They show no character, no likeness
     and nothing copied from the show.
   - **On a TV left on (#1059, Options > Experimental):** the broadcast's title
     card in an office break room, the same name, year and sunburst with a
@@ -1250,4 +1250,5 @@ agents must treat it as settled rather than reinventing it.
   orbit (the carrier's deck and the battle round the SDF-1), and **City
   Section 2**, Macross City inside the SDF-1. Canon names no sections of
   Macross City; "City Section 2" is David's own invention, kept exactly as he
-  wrote it. The Prometheus is canon (the carrier docked to the SDF-1's arm).
+  wrote it. Since #3492 it is the place's name everywhere on screen, not only
+  on the card. The Prometheus is canon (the carrier docked to the SDF-1's arm).

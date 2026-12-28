@@ -26,7 +26,7 @@ Implement one read-only `npm run -s flow:metrics` through a normal PR. Emit one 
 | Stage | Start and end | What to check |
 | --- | --- | --- |
 | Intake | Issue opened → first actual claim | Separate eligible backlog, holds and owner decisions. A renewal never resets the clock. |
-| Build | First claim → first linked implementation PR | Include elapsed waits. Count live leases separately. Builders and fixers share CAP. `in-progress` can outlive the worker. |
+| Build | First claim → first linked implementation PR | Include elapsed waits. Count live leases separately. Builders and fixers share the builder slots, AGY’s counted apart. `in-progress` can outlive the worker. |
 | CI | Each pushed head → required `ci` and `visual` results | Split queue delay from execution. Use the last required finish for elapsed time. Count cancellations, failures and retries separately. |
 | Review | Eligible green head → reviewer start → verdict → gate recorded | Use review leases or pending status when available. Match comments and statuses to SHA. A cloud verdict awaiting sweep recording is a handoff delay. |
 | Rework | Requested change, failed check or confirmed conflict → corrected head | Track each cause and visit. A clean refresh from main is not a conflict. Record invalidated reviews separately. |
@@ -62,7 +62,7 @@ Use this table only after the charter’s signal test. Existing safeguards such 
 | Refreshes and re-reviews rise | Compare the PR’s own diff across heads, overlap by file and time waiting | Reduce simultaneous edits to hot files or shorten merge wait. Apply #1890 only as implemented. Require fresh review for changed or uncertain diffs. |
 | CI p90 rises | Separate runner wait, cold imports, repeated failures and long execution | Target the dominant cause. Reproduce flakes at the same SHA. Cache, isolate or rewrite first where practical. For #1893 retirement, show evidence, behavior at risk and residual coverage in the PR. Never suppress a real failure. |
 | More starts, flat deliveries | Compare queue ages, retries and ticket intake with departures | Limit upstream admissions or slow ticket producers. Keep a small ready buffer so the constraint stays fed. |
-| Usage failures recur | Distinguish worker limits from GitHub API throttling | Lower the affected worker cap within its range. Back off API reads on throttling. At a hard floor, pause new starts if needed and route the decision through Tower. |
+| Usage failures recur | Distinguish worker limits from GitHub API throttling | Lower the affected worker number in the pace file, within its range. Back off API reads on throttling. At a hard floor, pause new starts if needed and route the decision through Tower. |
 | Old work gets bypassed | New arrivals repeatedly pass eligible older peers | Age within the owner’s priority class. Keep compatible work in a shared queue. Reserve local capacity for machine-only work. |
 
 **Example from [#1883](https://github.com/baldie/Robotech/issues/1883) and [#1889](https://github.com/baldie/Robotech/pull/1889).** Fifteen PRs were ready while multi-member batches repeatedly failed. Check whether the same test-first check compared unrelated members against one test commit. If so, preserve each member’s test-first proof and verify the exact combined tree. A branch name alone proves nothing. Test that a mislabeled ordinary PR still fails. Judge the fix by successful multi-member batches, falling ready age and recovered delivery, with no gate bypass. Adding builders would feed the blocked stage.

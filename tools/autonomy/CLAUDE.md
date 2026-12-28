@@ -80,7 +80,7 @@ Gemini Neon / Carbon / Pro, GPT-5 / Codex), an agent PR with no such line, and a
 diff touches `src/core/` merge only once a `review` commit status on the head
 commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
 A new push needs a new review, except a clean main refresh (#2438): when every commit since a trusted Pass is a `pr:refresh` merge of main with no "Resolved without a builder" note and the PR's own diff against main has the same patches, the sweep copies the Pass to the green head, naming the passed SHA. A re-accept, a new edit or a hand-resolved merge needs a fresh review. Every builder PR body states its `Built by:` line.
-`npm run dispatch` lists green PRs waiting on review under Next, in up to 3 review slots of their own outside the builder cap, after
+`npm run dispatch` lists green PRs waiting on review under Next, in review slots of their own outside the builder slots (Keel sets both numbers in the pace file, `docs/direction/pace.md`), after
 follow-ups and before new tickets; Tower starts each reviewer on Opus or an equivalent frontier model with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
 first (a `pending` status also holds the slot for two hours). A cloud session

@@ -30,6 +30,7 @@ import {
 	type Span,
 	type StreetDoor
 } from '../city/interior';
+import type { Pane } from '../city/glass';
 import type { Building, Rect } from '../city/layout';
 import { placeRect, placeSide } from '../city/prefabs';
 import { facetsOf, outlineOf, type Facet, type XZ } from '../city/stairFrame';
@@ -113,6 +114,31 @@ export function homePanes(b: Building, id: HomeId): HomePane[] {
 /** Its broken windows alone: what a hurt one smokes and burns from (#3418). */
 export const homeWindows = (b: Building, id: HomeId): HomePane[] =>
 	panesFor(b, id, brokenWindows(id));
+
+/**
+ * The broken windows of home `id`, building `building`, as the panes a round, a
+ * throw and the pilot go through (`RunRules.windows`, #3493): the same openings
+ * sight has (`homePanes`), each open from the start. A boarded one is none.
+ */
+export const homeGaps = (b: Building, id: HomeId, building: number): Pane[] =>
+	homeWindows(b, id).map(({ a, b: end, out, y0, y1 }, i) => {
+		const width = Math.hypot(end[0] - a[0], end[1] - a[1]);
+		return {
+			id: `${building}.home.${i}`,
+			x: (a[0] + end[0]) / 2,
+			y: (y0 + y1) / 2,
+			z: (a[1] + end[1]) / 2,
+			along: [(end[0] - a[0]) / width, (end[1] - a[1]) / width],
+			out,
+			width,
+			height: y1 - y0,
+			shop: false,
+			ground: b.parts[0]!.y0,
+			variant: 0,
+			seed: 0,
+			open: true
+		};
+	});
 
 const brokenWindows = (id: HomeId): HomeHole[] =>
 	HOME_PLANS[kindOf(id)].storeys.flatMap((s) =>
