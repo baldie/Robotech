@@ -1,0 +1,67 @@
+// What the tests of a house's map being worked out share (#3569): a town whose houses nobody has been in, and how much work a step is.
+import { createInteriors } from '../city/interior';
+import { STEP_MS } from '../loop';
+import { furnitureBoxes } from '../onfoot/furniture';
+import { houseIndoors } from './indoors';
+import type { Scout, ScoutWorld } from './scout';
+import { townOf } from './scout.checks';
+import { openTown, sentIn, waysOf } from './soldierIndoors.checks';
+import { stepSoldier, type SoldierSenses } from './soldier';
+
+/** `seed`'s town with nothing of its houses' insides worked out yet. */
+export function coldTown(seed: number): ScoutWorld {
+	const { world: shut } = townOf(seed);
+	const insides = createInteriors(shut.layout, shut.layout.buildings.length);
+	return {
+		...shut,
+		indoors: houseIndoors(shut.layout, shut.world, (id) => insides.interiorFor(id), furnitureBoxes)
+	};
+}
+
+const COUNTED = ['hypot', 'floor', 'abs', 'min', 'max', 'cos'] as const;
+/** How much work `f` is, in calls of Math: the same on every machine, as its milliseconds are not. */
+export function workOf(f: () => void): number {
+	const own = COUNTED.map((name) => [name, Math[name]] as const);
+	let n = 0;
+	for (const [name, as] of own)
+		Math[name] = (...args: number[]) => {
+			n++;
+			return (as as (...v: number[]) => number)(...args);
+		};
+	try {
+		f();
+	} finally {
+		for (const [name, as] of own) Math[name] = as as (...v: number[]) => number;
+	}
+	return n;
+}
+
+/** Each step of a Soldier that hears somebody in `house` of `w`, for `seconds`, and the work it was. */
+export function hears(
+	w: ScoutWorld,
+	seed: number,
+	house: number,
+	seconds: number,
+	senses: SoldierSenses = {}
+): { readonly states: readonly Scout[]; readonly work: readonly number[] } {
+	const open = openTown(seed);
+	let s = sentIn(open, house, waysOf(open, house).lookouts[0]!);
+	const states: Scout[] = [];
+	const work: number[] = [];
+	for (let t = 0; t < (seconds * 1000) / STEP_MS; t++) {
+		work.push(workOf(() => (s = stepSoldier(s, null, w, STEP_MS, senses).scout)));
+		states.push(s);
+	}
+	return { states, work };
+}
+
+/** The largest share of `house`'s map that is worked out in one step, the first time it is heard in; NaN for no work at all. */
+export function largestShare(seed: number, house: number, wrecked: boolean): number {
+	const w = coldTown(seed);
+	const senses = { wrecked: () => wrecked };
+	const cold = hears(w, seed, house, 4, senses);
+	const warm = hears(w, seed, house, 4, senses);
+	// What is left of each step without what a second time does as well is the map.
+	const map = cold.work.map((n, t) => n - warm.work[t]!);
+	return Math.max(...map) / map.reduce((a, b) => a + b, 0);
+}
