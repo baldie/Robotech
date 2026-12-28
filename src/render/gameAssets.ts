@@ -31,14 +31,17 @@ export const GAME_VARIANT = 'slice';
 export const PILOT_MODELS: Readonly<Record<PilotModel, string>> = {
 	trellis: 'pilot-trellis',
 	old: 'pilot',
-	// On Earth, in CVR-3 armour (#2911).
-	cvr3: 'pilot-cvr3'
+	// On Earth, in CVR-3 armour (#2911, #3401).
+	cvr3: 'earth-pilot'
 };
 /** Its file: the pipeline keeps the source's name, a .glb. */
 export const PILOT_FILE = 'pilot.glb';
-/** The Cyclone and its rider (#3068), skinned, loaded by render/city/cycloneModel on Earth only. */
+/**
+ * The Cyclone (#3068) and its rider, the pilot's own body again (#3401), skinned, loaded
+ * by render/city/cycloneModel on Earth only.
+ */
 export const CYCLONE_MODEL = 'cyclone';
-export const CYCLONE_RIDER_MODEL = 'cyclone-rider';
+export const CYCLONE_RIDER_MODEL = 'earth-rider';
 /** The Invid Scout (#3119), skinned, loaded by render/city/scoutModel on Earth only. */
 export const INVID_SCOUT_MODEL = 'invid-scout';
 /**

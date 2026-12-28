@@ -20,9 +20,9 @@ describe('config', () => {
 		for (const m of MODELS) {
 			for (const v of Object.values(m.variants))
 				expect(v.pivot, m.id).toBe(
-					m.id.startsWith('pilot')
+					m.id.startsWith('pilot') || m.id === 'earth-pilot'
 						? 'base'
-						: /^cyclone|^invid-|^lunk-truck|^armoured-rider|^rook-cyclone|^rand-cyclone|^alpha-fighter|^beta-fighter|^gallant|^canister/.test(
+						: /^cyclone|^earth-rider|^invid-|^lunk-truck|^armoured-rider|^rook-cyclone|^rand-cyclone|^alpha-fighter|^beta-fighter|^gallant|^canister/.test(
 									m.id
 							  )
 							? 'source'

@@ -140,31 +140,62 @@
 		}
 	},
 	{
-		"id": "cyclone-rider",
+		"id": "earth-pilot",
 		"variant": "slice",
-		"source": "assets/source/cyclone-rider/rider.glb",
-		"sourceHash": "bb759951a323594e",
+		"source": "assets/source/earth-pilot/pilot.glb",
+		"sourceHash": "fea35ecd340cd28e",
 		"outputs": [
+			"README.md",
 			"license.txt",
-			"rider.glb"
+			"pilot.glb"
 		],
-		"bytes": 442431,
-		"sourceTriangles": 10003,
-		"triangles": 10003,
+		"bytes": 253778,
+		"sourceTriangles": 27988,
+		"triangles": 27988,
 		"primitives": 1,
 		"images": 1,
 		"settings": {
 			"targetTriangles": null,
-			"maxTriangles": 12000,
-			"pivot": "source",
-			"maxTextureSize": 2048,
+			"maxTriangles": 30000,
+			"pivot": "base",
+			"maxTextureSize": 1024,
 			"keepMaps": [
 				"baseColor"
 			],
 			"join": false,
 			"bakePose": false,
 			"compress": "draco",
+			"positionBits": 12,
 			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "earth-rider",
+		"variant": "slice",
+		"source": "assets/source/earth-rider/rider.glb",
+		"sourceHash": "eaae775e4b5a007d",
+		"outputs": [
+			"license.txt",
+			"rider.glb"
+		],
+		"bytes": 264921,
+		"sourceTriangles": 27988,
+		"triangles": 27988,
+		"primitives": 1,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 30000,
+			"pivot": "source",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp",
+			"positionBits": 12
 		}
 	},
 	{
@@ -493,35 +524,6 @@
 			"bakePose": false,
 			"compress": "draco",
 			"textureCompress": "none"
-		}
-	},
-	{
-		"id": "pilot-cvr3",
-		"variant": "slice",
-		"source": "assets/source/pilot-cvr3/pilot.glb",
-		"sourceHash": "9cec791d5969d253",
-		"outputs": [
-			"README.md",
-			"license.txt",
-			"pilot.glb"
-		],
-		"bytes": 117585,
-		"sourceTriangles": 10003,
-		"triangles": 10003,
-		"primitives": 1,
-		"images": 1,
-		"settings": {
-			"targetTriangles": null,
-			"maxTriangles": 12000,
-			"pivot": "base",
-			"maxTextureSize": 1024,
-			"keepMaps": [
-				"baseColor"
-			],
-			"join": false,
-			"bakePose": false,
-			"compress": "draco",
-			"textureCompress": "webp"
 		}
 	},
 	{

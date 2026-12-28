@@ -24,9 +24,19 @@ describe('the drawing size cap (#3365)', () => {
 		expect(drawScale(0, 0)).toBe(1);
 	});
 
-	it('is off unless asked for', () => {
-		expect(pickDrawCap('')).toBe(false);
-		expect(pickDrawCap('?drawcap=off')).toBe(false);
-		expect(pickDrawCap('?drawcap=on')).toBe(true);
+	it('caps a large phone or tablet page by default', () => {
+		expect(pickDrawCap('', true)).toBe(true);
+		expect(drawScale(1464, 2722)).toBeGreaterThan(1);
+	});
+
+	it('never caps a desktop computer, whatever the link says', () => {
+		expect(pickDrawCap('', false)).toBe(false);
+		expect(pickDrawCap('?drawcap=on', false)).toBe(false);
+	});
+
+	it('turns off with ?drawcap=off, and an old ?drawcap=on still works', () => {
+		expect(pickDrawCap('?drawcap=off', true)).toBe(false);
+		expect(pickDrawCap('?drawcap=OFF', true)).toBe(false);
+		expect(pickDrawCap('?drawcap=on', true)).toBe(true);
 	});
 });

@@ -43,15 +43,15 @@ export const HELMET_STRIPE: AtlasRegion = {
 };
 
 /**
- * The CVR-3 helmet's sheet on the Earth pilot's atlas (assets/source/pilot-cvr3,
- * #2911; tools/pilot/cvr3.ts prints it): its shell is the red in it.
+ * The helmet's square of the Earth pilot's sheet (assets/source/earth-pilot, #3401;
+ * SQUARES in tools/assets/blender/earth_pilot.py): its shell is the red in it.
  */
 export const CVR3_SHELL: AtlasRegion = {
 	name: 'CVR-3 helmet shell',
-	u0: 0.0039,
-	v0: 0.0039,
-	u1: 0.3232,
-	v1: 0.5605
+	u0: 0,
+	v0: 0.56,
+	u1: 0.44,
+	v1: 1
 };
 
 /** A stripe texel's least chroma (max - min): the visor's slate and the white are under it. */
