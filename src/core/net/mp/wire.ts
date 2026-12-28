@@ -245,8 +245,13 @@ const listOf = (check: (x: unknown) => boolean, most: number) => (x: unknown) =>
 const carMid: Shape = { mid: num };
 const isCarsUp = listOf(shaped(carUp, carMid), CARS_UP);
 const isCarsDown = listOf(shaped({ ...carUp, by: tick }, carMid), CARS_A_SNAP);
-/** A Battloid's arms (#3006). */
+/** A Battloid's arms (#3006), plus building reach and foe grapple (#3646). */
 const ms = (x: unknown) => num(x) && (x as number) >= 0;
+const isReach = shaped({
+	amount: unit,
+	target: shaped({ x: num, y: num, z: num }),
+	lean: ms
+});
 const isArms = shaped(
 	{ idle: bool, fired: tick },
 	{
@@ -254,12 +259,14 @@ const isArms = shaped(
 			{ key: carName, ms },
 			{ from: shaped({ x: num, y: num, z: num, heading: num }), throwMs: ms }
 		),
-		threw: ms
+		threw: ms,
+		reach: isReach
 	}
 );
 /** What a pilot can hold (#3037): every kind of item there is. */
 const HELD: Readonly<Record<ItemKind, true>> = { kit: true, tape: true, beacon: true };
 const isHeld = (x: unknown) => typeof x === 'string' && Object.hasOwn(HELD, x);
+const flagOn = (x: unknown) => x === true;
 export const isPose = shaped(
 	{
 		tick,
@@ -280,8 +287,12 @@ export const isPose = shaped(
 		parked: isParked,
 		stance: (x) => x === 'crouch' || x === 'air',
 		held: isHeld,
+		radar: flagOn,
 		smokes,
 		car: isRide,
+		boost: flagOn,
+		air: flagOn,
+		crouch: unit,
 		arms: isArms
 	}
 ) as (x: unknown) => x is Pose;

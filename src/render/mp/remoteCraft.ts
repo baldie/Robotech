@@ -18,8 +18,11 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { gearPose, type GearPose, type GearState } from '../../core/gear/gear';
+import type { Gait } from '../../core/guardian/guardian';
+import { defaultGuardianTuning } from '../../core/guardian/mode';
 import type { Pod } from '../../core/gun/casings';
-import type { Vec3 } from '../../core/math';
+import { STEP_MS } from '../../core/loop';
+import { clamp, type Vec3 } from '../../core/math';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import { drawnFaded, type ParkedCraft, type Pose, type SeatBody } from '../../core/net/mp/messages';
 import {
@@ -33,7 +36,9 @@ import { addRemoteCaster } from '../casters';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 import { HELD_ALPHA } from '../heldAlpha';
+import { stepWingSweep, sweepAngle, wingsBack } from '../wingSweep';
 import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
+import { createRemoteCraftGait, type RemoteCraftGait } from './remoteCraftGait';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
@@ -48,7 +53,18 @@ export interface CraftCopy {
 	 * at ease or with a car (#3006; without it, as the clip has them). Absent on a copy
 	 * whose model has no transform clip: it can draw the Fighter only.
 	 */
-	form?(progress: number, stand: number, park: number, arms?: ArmPose): void;
+	form?(
+		progress: number,
+		stand: number,
+		park: number,
+		arms?: ArmPose,
+		gait?: Gait,
+		crouch?: number
+	): void;
+	/** Swings a Fighter's wings back on boost (#2978, #3646), radians. Absent without transform. */
+	sweep?(angle: number): void;
+	/** Opens the cockpit canopy (0..1) and hides the seated pilot when out on foot (#398, #3646). */
+	cockpit?(open: number, seated: boolean): void;
 	/** Turns the craft's landing gear (#2501). Absent on a copy whose model has no gear pivots. */
 	gear?(pose: GearPose): void;
 	/** Its gun pod as it is posed now (#3007). Absent on a copy whose model has no gun. */
@@ -162,7 +178,11 @@ function poseCraft(
 	copy: CraftCopy,
 	at: ParkedCraft,
 	gear: GearState | null,
-	arms: ArmPose | null
+	arms: ArmPose | null,
+	gait: Gait | null = null,
+	crouch = 0,
+	sweep = 0,
+	canopy: { readonly open: number; readonly seated: boolean } | null = null
 ): void {
 	const root = copy.root;
 	root.position.set(at.x, at.y, at.z);
@@ -176,9 +196,13 @@ function poseCraft(
 	// it transforms (as render/scene.ts has it), the gear's on a Fighter at rest.
 	const atRest = at.progress <= 0 && at.stand <= 0;
 	if (turned && !atRest) copy.gear!(turned);
-	if (shape && arms) shape(at.progress, at.stand, at.park, arms);
+	if (canopy) copy.cockpit?.(canopy.open, canopy.seated);
+	const moving = !!gait && (gait.right !== 0 || gait.left !== 0 || gait.bob !== 0);
+	if (shape && (arms || moving || crouch > 0))
+		shape(at.progress, at.stand, at.park, arms ?? undefined, gait ?? undefined, crouch);
 	else if (shape) shape(at.progress, at.stand, at.park);
 	if (turned && atRest) copy.gear!(turned);
+	copy.sweep?.(sweep);
 	root.setEnabled(!!shape || (at.progress === 0 && at.stand === 0));
 }
 
@@ -189,10 +213,21 @@ function poseCraft(
 export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	const copies = new Map<
 		number,
-		{ copy: CraftCopy; body: SeatBody; colour: string; gear: RemoteGear; arms: RemoteArms }
+		{
+			copy: CraftCopy;
+			body: SeatBody;
+			colour: string;
+			gear: RemoteGear;
+			arms: RemoteArms;
+			gait: RemoteCraftGait;
+			sweep: number;
+			sweepTick: number | null;
+		}
 	>();
 	/** The Veritech each seat on foot left parked (#1737). */
 	const parkedCopies = new Map<number, { copy: CraftCopy; colour: string }>();
+	/** Per-seat cockpit canopy openness (0 shut .. 1 open) across exiting and reboarding (#398, #3646). */
+	const canopies = new Map<number, { open: number; tick: number }>();
 	const drop = (id: number) => {
 		copies.get(id)?.copy.dispose();
 		copies.delete(id);
@@ -200,6 +235,20 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	const dropParked = (id: number) => {
 		parkedCopies.get(id)?.copy.dispose();
 		parkedCopies.delete(id);
+	};
+	const stepCanopy = (id: number, tick: number, out: boolean): number => {
+		const prev = canopies.get(id);
+		if (!prev) {
+			// First seen already on foot: canopy is already open; seated, already shut.
+			const open = out ? 1 : 0;
+			canopies.set(id, { open, tick });
+			return open;
+		}
+		const dt = Math.max(0, (tick - prev.tick) * STEP_MS) / 1000;
+		const open = clamp(prev.open + (out ? dt : -dt) / defaultGuardianTuning.canopySeconds, 0, 1);
+		prev.open = open;
+		prev.tick = tick;
+		return open;
 	};
 	return {
 		update(remotes, height = null) {
@@ -215,6 +264,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 					held = undefined;
 				}
 				const alpha = drawnFaded(remote) ? HELD_ALPHA : 1;
+				const canopyOpen = stepCanopy(id, pose.tick, pose.body === 'pilot');
 				// The parked Veritech (#1737), while on foot with one to draw.
 				const parked = pose.body === 'pilot' ? pose.parked : undefined;
 				let left = parkedCopies.get(id);
@@ -228,7 +278,10 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 				}
 				if (parked && left) {
 					const arms = parked.stand >= 1 ? AT_EASE : null;
-					poseCraft(left.copy, parked, height && parkedGear(parked), arms);
+					poseCraft(left.copy, parked, height && parkedGear(parked), arms, null, 0, 0, {
+						open: canopyOpen,
+						seated: false
+					});
 					left.copy.fade?.(alpha);
 				}
 				if (!held) {
@@ -239,14 +292,41 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 						body: pose.body,
 						colour,
 						gear: createRemoteGear(),
-						arms: createRemoteArms()
+						arms: createRemoteArms(),
+						gait: createRemoteCraftGait(),
+						sweep: 0,
+						sweepTick: null
 					};
 					copies.set(id, held);
 				}
 				held.copy.fade?.(alpha);
-				if (held.body === 'craft')
-					poseCraft(held.copy, pose, height && held.gear.step(pose, height), held.arms.step(pose));
-				else {
+				if (held.body === 'craft') {
+					const gearState = height && held.gear.step(pose, height);
+					const back = wingsBack({
+						inCity: true,
+						form: pose.form,
+						onWheels: !!gearState?.down,
+						boost: !!pose.boost
+					});
+					if (held.sweepTick === null) held.sweep = back ? 1 : 0;
+					else
+						held.sweep = stepWingSweep(
+							held.sweep,
+							back,
+							Math.max(0, (pose.tick - held.sweepTick) * STEP_MS)
+						);
+					held.sweepTick = pose.tick;
+					poseCraft(
+						held.copy,
+						pose,
+						gearState,
+						held.arms.step(pose),
+						held.gait.step(pose),
+						pose.crouch ?? 0,
+						sweepAngle(held.sweep),
+						{ open: canopyOpen, seated: true }
+					);
+				} else {
 					const root = held.copy.root;
 					root.position.set(pose.x, pose.y, pose.z);
 					root.rotationQuaternion ??= new Quaternion();
@@ -256,6 +336,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 			}
 			for (const id of [...copies.keys()]) if (!seen.has(id)) drop(id);
 			for (const id of [...parkedCopies.keys()]) if (!seen.has(id)) dropParked(id);
+			for (const id of [...canopies.keys()]) if (!seen.has(id)) canopies.delete(id);
 		},
 		pod: (id) => copies.get(id)?.copy.pod?.() ?? null,
 		grip: (id) => copies.get(id)?.copy.grip?.() ?? null,
@@ -267,6 +348,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 			for (const left of parkedCopies.values()) left.copy.dispose();
 			copies.clear();
 			parkedCopies.clear();
+			canopies.clear();
 		}
 	};
 }

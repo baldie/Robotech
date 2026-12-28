@@ -40,8 +40,11 @@ import type { Snapshot } from '../snapshots';
  * is what drives: a version 19 page would push its car along with the stick.
  * 21 (#3596): a record says whether jump is held (`up`), so Cyclone
  * armour's thrusters burn while held: a version 20 room refuses it at the door.
+ * 22 (#3646): a pose may carry craft `crouch`, `air`, `boost`, `arms.reach`
+ * (for building reach and foe grapple) and pilot `radar`, which a version 21
+ * room refuses at the door.
  */
-export const MP_VERSION = 21;
+export const MP_VERSION = 22;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
