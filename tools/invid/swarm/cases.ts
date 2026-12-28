@@ -16,12 +16,18 @@ import { STEP_MS } from '../../../src/core/loop';
 import type { FootIntent } from '../../../src/core/onfoot';
 import { isGone } from '../../../src/core/world/world';
 
-export type Role = 'scout' | 'soldier';
+export type Role = 'scout' | 'soldier' | 'royalCommand';
 
 /** Where one stands as the run begins, and which way it faces (radians, 0 is +z). Its id is its place in the list, from 1. */
 export interface Pose extends Spot {
 	readonly role: Role;
 	readonly heading: number;
+}
+
+/** A scheduled leader kill in the harness (#3509), applied via `applyHit` before `stepRun` on `tick`. */
+export interface ScheduledKill {
+	readonly id: number;
+	readonly tick: number;
 }
 
 /** Buttons the script may press: each is down for its beat's first tick alone. */
@@ -59,6 +65,10 @@ export interface SwarmCase {
 	/** How many of each, checked against `invid`: a list cut short is no case. */
 	readonly scouts: number;
 	readonly soldiers: number;
+	/** Optional Royal Command Battloids (#3432, #3509), for higher-rank precedence fixtures. */
+	readonly royals?: number;
+	/** Optional scheduled harness kills (#3509), for matched commander-loss comparisons. */
+	readonly kills?: readonly ScheduledKill[];
 	/** The run is over after this many 60 Hz ticks, whatever has happened. */
 	readonly horizon: number;
 	/** Where the player starts: on foot, or on the Cyclone, its tank full, under way at `ride` m/s. */
@@ -78,8 +88,8 @@ export interface SwarmCase {
 const LONGEST = 36_000;
 export const SIZES = [1, 3, 5, 10, 16, 20, 50] as const;
 /** More than the game ever has at once: offline alone, and says nothing of what it plays or draws like. */
-export const isStress = (c: Pick<SwarmCase, 'scouts' | 'soldiers'>) =>
-	c.scouts + c.soldiers > BUNCH_MOST;
+export const isStress = (c: Pick<SwarmCase, 'scouts' | 'soldiers' | 'royals'>) =>
+	c.scouts + c.soldiers + (c.royals ?? 0) > BUNCH_MOST;
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const at = (p: Spot) => `(${p.x}, ${p.z})`;
@@ -90,7 +100,8 @@ export function faultsOf(c: SwarmCase): string[] {
 	const count = (role: Role) => c.invid.filter((p) => p.role === role).length;
 	for (const [role, asked] of [
 		['scout', c.scouts],
-		['soldier', c.soldiers]
+		['soldier', c.soldiers],
+		['royalCommand', c.royals ?? 0]
 	] as const)
 		if (count(role) !== asked) out.push(`${asked} ${role}s asked for, ${count(role)} placed`);
 	if (!c.invid.length) out.push('nobody to run');
@@ -120,6 +131,12 @@ export function faultsOf(c: SwarmCase): string[] {
 		if (![b.from, b.ticks].every((n) => Number.isInteger(n) && n >= 0))
 			out.push('a beat is not on whole ticks');
 		for (const p of b.press ?? []) if (!PRESSES.includes(p)) out.push(`no button called ${p}`);
+	}
+	for (const k of c.kills ?? []) {
+		if (!(Number.isInteger(k.id) && k.id >= 1 && k.id <= c.invid.length))
+			out.push(`kill id ${k.id} is not in the roster`);
+		if (!(Number.isInteger(k.tick) && k.tick >= 0 && k.tick < c.horizon))
+			out.push(`kill tick ${k.tick} is outside the horizon`);
 	}
 	return out;
 }

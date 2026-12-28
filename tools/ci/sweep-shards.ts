@@ -111,7 +111,9 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/acUnits.sweep.test.ts': 16,
 	'src/core/city/bridgeWalk.sweep.test.ts': 16,
 	'src/render/city/bridgeJoin.sweep.test.ts': 16,
-	'src/core/city/roofPlant.sweep.test.ts': 15
+	'src/core/city/roofPlant.sweep.test.ts': 15,
+	// One CI run, not the median (#3509).
+	'tools/invid/swarm/directed.sweep.test.ts': 74
 };
 
 /** The mean of the files not listed. */

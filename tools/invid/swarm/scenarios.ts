@@ -17,7 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { REFERENCE } from '../../../src/core/earth/instincts';
+import { REFERENCE, type InstinctTable } from '../../../src/core/earth/instincts';
 import { SCOUT } from '../../../src/core/earth/scout';
 import { STEP_MS } from '../../../src/core/loop';
 import { BLASTER } from '../../../src/core/onfoot/blaster';
@@ -109,7 +109,8 @@ export function stage(
 	side: Side,
 	site: Site,
 	seed: number,
-	arm: Exclude<Arm, 'C'> = 'shipped'
+	arm: Arm = 'shipped',
+	table?: InstinctTable
 ): SwarmCase {
 	const id = nameOf(c, side);
 	const starts = site.starts.slice(0, c.total);
@@ -117,8 +118,10 @@ export function stage(
 		throw new Error(`${id}: ${c.total} Invid, and room for ${starts.length}`);
 	const scouts = c.total - c.leaders;
 	const cue = side !== 'twin' ? {} : ({ cue: c.kind === 'decoy' ? 'sealed' : 'common' } as const);
+	const mind = arm === 'C' ? 'B' : arm;
 	return {
-		...{ id, scenario: c.family, town: seed, words: '', rng: c.rng, mind: arm },
+		...{ id, scenario: c.family, town: seed, words: '', rng: c.rng, mind },
+		...(mind !== 'shipped' && table ? { table } : {}),
 		...(ARMS[arm].orders ? {} : { orders: 'muted' as const }),
 		...{ death: false, scouts, soldiers: c.leaders, horizon: HORIZON, player: site.player },
 		invid: starts.map((p, k) => ({ role: k < scouts ? 'scout' : 'soldier', ...p })),
@@ -311,9 +314,9 @@ export function play(
 	side: Side,
 	g: Ground,
 	arm: Arm = 'shipped',
-	site: Site | null = siteFor(c, side, g).site
+	site: Site | null = siteFor(c, side, g).site,
+	table?: InstinctTable
 ): Played {
-	if (arm === 'C') throw new Error('Arm C is for a ticket of its own (#3507)');
 	const id = nameOf(c, side);
 	const own: Case = { ...c, id, mirror: side === 'mirror' ? !c.mirror : c.mirror };
 	const base = {
@@ -333,13 +336,13 @@ export function play(
 
 	const runs = (played: SwarmCase) => {
 		const { sink, done } = watcher(c);
-		const summary = runCase(played, sink);
+		const summary = runCase(played, sink, false, true);
 		return { summary, watched: done(summary) };
 	};
 	let staged: SwarmCase;
 	let first: ReturnType<typeof runs>;
 	try {
-		staged = stage(c, side, site, g.seed, arm);
+		staged = stage(c, side, site, g.seed, arm, table);
 		first = runs(staged);
 	} catch (e) {
 		return over('invalid', [e instanceof Error ? e.message : String(e)]);
@@ -347,14 +350,17 @@ export function play(
 	const { summary, watched } = first;
 	const encounter: Encounter = {
 		...{ case: id, arm, protocol: protocolHash(), rng: c.rng },
-		weights: arm === 'shipped' ? null : sha(REFERENCE),
+		weights: arm === 'shipped' ? null : sha(table ?? REFERENCE),
 		inputs: sha([staged.player, staged.invid, staged.script, staged.cue ?? null]),
 		// What every arm has alike: who tends which plant, and bodies keeping apart.
 		shared: sha([SCOUT.apart, SCOUT.tend, SCOUT.stand, staged.words]),
 		digest: summary.digest,
 		again: runCase(staged).digest,
 		...{ end: watched.end, endMs: watched.endMs, events: watched.events },
-		roster: staged.invid.map(({ role }, k) => ({ id: k + 1, role }))
+		roster: staged.invid.map(({ role }, k) => ({
+			id: k + 1,
+			role: role === 'scout' ? 'scout' : 'soldier'
+		}))
 	};
 	const { faults, measures } = reduce(own, encounter);
 	const all = [...unstaged(c, side, watched, site), ...faults];
@@ -381,8 +387,10 @@ export interface Pair {
 	readonly main: Row;
 	readonly beside: Row;
 }
-export function playPair(c: Case, g: Ground, arm: Arm = 'shipped'): Pair {
-	const [main, beside] = (['main', besideOf(c)] as const).map((side) => play(c, side, g, arm).row);
+export function playPair(c: Case, g: Ground, arm: Arm = 'shipped', table?: InstinctTable): Pair {
+	const [main, beside] = (['main', besideOf(c)] as const).map(
+		(side) => play(c, side, g, arm, undefined, table).row
+	);
 	return { pair: c.id, main: main!, beside: beside! };
 }
 

@@ -135,6 +135,8 @@ interface Track {
 	/** Where it has been, every stretch. */
 	readonly path: Spot[];
 	flew: boolean;
+	/** Sent on a scripted flank (`told.via`) during this approach (#3509): kept after `via` drops near the quarry. */
+	orderedFlank: boolean;
 	/** What it was drawn by, and how near it has come by its own walking. */
 	lure: { readonly cell: number; readonly from: number; told: boolean } | null;
 }
@@ -198,6 +200,10 @@ export interface Agents {
 	readonly goalsAtOnce: number;
 	readonly mostOnOne: number;
 	readonly routes: Readonly<Record<string, number>>;
+	/** First-contact Scouts that swung off-line: scripted (`told.via`) vs spontaneous (#3509). */
+	readonly flanking: { readonly scripted: number; readonly spontaneous: number };
+	/** Leader command events observed during the run (#3509): issued, delivered recipients, and muted issues. */
+	readonly orders: { readonly issued: number; readonly received: number; readonly muted: number };
 	/** Each drawn to a cell: when it set off, and how long after the cell went quiet it was over it (null: never). */
 	readonly lured: readonly {
 		readonly id: number;
@@ -233,8 +239,10 @@ export function watcher(c: Pick<Case, 'role' | 'total'>): {
 	const downs = new Set<number>();
 	const sums = {
 		...{ seeingMs: 0, recentMs: 0, unawareMs: 0, metres: 0, movingMs: 0, jammedMs: 0 },
-		...{ tendingMs: 0, attempts: 0, wallClaws: 0, hits: 0, goals: 0, looks: 0, mostOnOne: 0 }
+		...{ tendingMs: 0, attempts: 0, wallClaws: 0, hits: 0, goals: 0, looks: 0, mostOnOne: 0 },
+		...{ scriptedFlank: 0, spontaneousSplit: 0, ordersIssued: 0, ordersReceived: 0, ordersMuted: 0 }
 	};
+	const firstContacted = new Set<number>();
 	const thrown: { id: number; ms: number; by: number }[] = [];
 	let nearest = Infinity;
 	let unsensedMs = 0;
@@ -320,6 +328,11 @@ export function watcher(c: Pick<Case, 'role' | 'total'>): {
 		let sensed = false;
 		const goals = new Map<string, number>();
 		const landers = landed ? clawsLanded(was, step) : [];
+		for (const ev of step.orders ?? []) {
+			sums.ordersIssued++;
+			sums.ordersReceived += ev.received.length;
+			if (ev.muted) sums.ordersMuted++;
+		}
 		now.forEach((s, k) => {
 			const before = was.scouts![k]!;
 			const fact = invid[k]!;
@@ -345,11 +358,17 @@ export function watcher(c: Pick<Case, 'role' | 'total'>): {
 				const path = track?.path ?? [];
 				const route = track?.flew ? 'air' : routeOf(path, s.position);
 				routes[route] = (routes[route] ?? 0) + 1;
+				const ordered = !!(s.told?.via || before.told?.via || track?.orderedFlank);
+				if (!s.kind && !firstContacted.has(s.id)) {
+					firstContacted.add(s.id);
+					if (ordered) sums.scriptedFlank++;
+					else if (route === 'left' || route === 'right') sums.spontaneousSplit++;
+				}
 				events.push({
 					...{ type: 'contact', t: ms, id: s.id, sees: fact.sees },
 					// The runner has held it to its reach as it judged it, before it was shoved (./README.md, "Ticks").
 					off: Math.min(fact.off, NUMBERS.reach),
-					...{ bearing: toward(player, s.position), route, ordered: !!s.told?.via }
+					...{ bearing: toward(player, s.position), route, ordered }
 				});
 			}
 			if (landers.includes(s.id)) events.push({ type: 'hurt', t: ms, id: s.id, amount: 1 });
@@ -372,10 +391,16 @@ export function watcher(c: Pick<Case, 'role' | 'total'>): {
 				const path = [{ x: before.position.x, z: before.position.z }];
 				tracks.set(
 					s.id,
-					(t = { open: null, goal: null, goals: new Map(), path, flew: false, lure: null })
+					(t = {
+						...{ open: null, goal: null, goals: new Map(), path, flew: false },
+						orderedFlank: false,
+						lure: null
+					})
 				);
 			}
 			if (s.flight?.phase === 'air') t.flew = true;
+			if (s.told?.via || before.told?.via) t.orderedFlank = true;
+			else if (!s.told && s.alert.state === 'unaware') t.orderedFlank = false;
 			const goal = goalOf(s, rules, lures);
 			const act = actOf(s);
 			const jammed = act === 'move' && isJammed(before, s, now);
@@ -471,6 +496,12 @@ export function watcher(c: Pick<Case, 'role' | 'total'>): {
 				...{ tendingMs: sums.tendingMs, attempts: sums.attempts, wallClaws: sums.wallClaws },
 				goalsAtOnce: sums.looks ? sums.goals / sums.looks : 0,
 				...{ mostOnOne: sums.mostOnOne, routes },
+				flanking: { scripted: sums.scriptedFlank, spontaneous: sums.spontaneousSplit },
+				orders: {
+					issued: sums.ordersIssued,
+					received: sums.ordersReceived,
+					muted: sums.ordersMuted
+				},
 				lured: [...lured].map(([id, { ms, cell, over }]) => {
 					const { crackedMs, calledMs } = cells.get(cell)!;
 					return { id, ms, afterMs: over === null ? null : over - crackedMs - calledMs };

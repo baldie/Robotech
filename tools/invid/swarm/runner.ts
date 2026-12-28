@@ -13,6 +13,7 @@ import { dirname } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { citySim } from '../../../src/core/city/simCity';
+import { TIERS } from '../../../src/core/combat/damage';
 import { clearLine } from '../../../src/core/guide/alert';
 import { stepGuardian } from '../../../src/core/guardian/guardian';
 import { gunAim } from '../../../src/core/guardian/view';
@@ -24,6 +25,7 @@ import { startRun } from '../../../src/core/net/start';
 import * as onFoot from '../../../src/core/onfoot';
 import { placePilot } from '../../../src/core/onfoot/placePilot';
 import {
+	applyHit,
 	stepRun,
 	type Run,
 	type RunInput,
@@ -32,6 +34,7 @@ import {
 } from '../../../src/core/run';
 import { CELLS } from '../../../src/core/earth/cellTuning';
 import { FEEL } from '../../../src/core/earth/feel';
+import { royalAt } from '../../../src/core/earth/royal';
 import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
 import { readInstincts, type InstinctTable } from '../../../src/core/earth/instincts';
@@ -57,10 +60,10 @@ const CODE = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
  * between runs could let the last run into the next.
  */
 export function rulesFor(
-	c: Pick<SwarmCase, 'town' | 'words' | 'rng' | 'death' | 'soldiers' | 'cue'>
+	c: Pick<SwarmCase, 'town' | 'words' | 'rng' | 'death' | 'soldiers' | 'royals' | 'cue'>
 ): RunRules {
 	const { town: seed } = c;
-	const led = c.soldiers ? '&bigger=waves' : '';
+	const led = c.soldiers || c.royals ? '&bigger=waves' : '';
 	const search = `?biome=earth&cityseed=${seed}${c.death ? '' : '&death=off'}${led}${c.words}`;
 	// Without a start of its own the supplies' stream is a fresh one every time.
 	const data = cityRulesData(search, {
@@ -85,7 +88,9 @@ export function beginRun(c: SwarmCase, rules: RunRules): Run {
 	const wrong = [...faultsOf(c), ...misplaced(c, world)];
 	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
 	const scouts = c.invid.map((p, k) =>
-		(p.role === 'soldier' ? soldierAt : scoutAt)(world, p, p.heading, k + 1)
+		p.role === 'royalCommand'
+			? royalAt(world, p, p.heading, k + 1)
+			: (p.role === 'soldier' ? soldierAt : scoutAt)(world, p, p.heading, k + 1)
 	);
 	scouts.forEach(({ id, position: { x, z } }, k) => {
 		if (Math.hypot(x - c.invid[k]!.x, z - c.invid[k]!.z) > 1e-6)
@@ -197,8 +202,16 @@ export interface Summary {
 	readonly ticks: number;
 	readonly ms: number;
 	/** Counted off the run itself. */
-	readonly started: { readonly scouts: number; readonly soldiers: number };
-	readonly left: { readonly scouts: number; readonly soldiers: number };
+	readonly started: {
+		readonly scouts: number;
+		readonly soldiers: number;
+		readonly royals?: number;
+	};
+	readonly left: {
+		readonly scouts: number;
+		readonly soldiers: number;
+		readonly royals?: number;
+	};
 	readonly down: readonly { readonly id: number; readonly ms: number }[];
 	/** When the first Scout made contact, how many of them ever did, and how often. */
 	readonly firstContactMs: number | null;
@@ -229,10 +242,10 @@ function atPlayer(s: Scout, player: Vec3, rules: RunRules): boolean {
 	);
 }
 
-/** The cases have Scouts and Soldiers alone: a Shock Trooper (#3425), an Enforcer (#3426) or a Royal Command Battloid (#3432) among them would be a case gone wrong. */
+/** The cases have Scouts, Soldiers and (in higher-rank fixtures, #3509) Royal Command Battloids: a Shock Trooper (#3425) or an Enforcer (#3426) among them would be a case gone wrong. */
 export function roleOf(s: Pick<Scout, 'kind' | 'id'>): Role {
-	if (s.kind && s.kind !== 'soldier')
-		throw new Error(`Invid ${s.id} is no Scout or Soldier: ${s.kind}`);
+	if (s.kind && s.kind !== 'soldier' && s.kind !== 'royalCommand')
+		throw new Error(`Invid ${s.id} is no Scout, Soldier or Royal Command Battloid: ${s.kind}`);
 	return s.kind ?? 'scout';
 }
 
@@ -269,13 +282,19 @@ function landedIn(was: Run, step: RunStep): number {
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
-/** `c`'s rules with the mind it asks for (#3507). `tells`: every step says what each Scout went by (`RunStep.minds`). */
-export function mindedRules(c: SwarmCase, tells = false, profile?: SwarmProfile): RunRules {
+/** `c`'s rules with the mind it asks for (#3507, #3509). `tells`: every step says what each Scout went by (`RunStep.minds`). `orderLog`: every step logs issued and received leader commands (`RunStep.orders`). */
+export function mindedRules(
+	c: SwarmCase,
+	tells = false,
+	orderLog = false,
+	profile?: SwarmProfile
+): RunRules {
 	const { mind, table, orders } = c;
 	const plan = {
 		...{ mind, table },
 		...(orders ? { orders } : {}),
 		...(tells ? { tells: true as const } : {}),
+		...(orderLog ? { orderLog: true as const } : {}),
 		...(profile ? { profile } : {})
 	};
 	const { rules, why } = withSwarm(rulesFor(c), plan);
@@ -284,16 +303,28 @@ export function mindedRules(c: SwarmCase, tells = false, profile?: SwarmProfile)
 }
 
 /** `c` played to its end, which is never later than its horizon. `sink` is told every tick and can change nothing. */
-export function runCase(c: SwarmCase, sink?: Sink, tells = false, profile?: SwarmProfile): Summary {
+export function runCase(
+	c: SwarmCase,
+	sink?: Sink,
+	tells = false,
+	orderLog = false,
+	profile?: SwarmProfile
+): Summary {
 	const wrong = faultsOf(c);
 	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
-	const rules = mindedRules(c, tells, profile);
+	const rules = mindedRules(c, tells, orderLog, profile);
 	let run = beginRun(c, rules);
 	const roster = run.scouts!.map((s) => s.id).join();
+	const hasRoyals = (c.royals ?? 0) > 0;
 	const count = () => {
 		const up = run.scouts!.filter(scoutUp);
 		const soldiers = up.filter((s) => s.kind === 'soldier').length;
-		return { scouts: up.length - soldiers, soldiers };
+		const royals = up.filter((s) => s.kind === 'royalCommand').length;
+		return {
+			scouts: up.length - soldiers - royals,
+			soldiers,
+			...(hasRoyals ? { royals } : {})
+		};
 	};
 	const started = count();
 	const hash = createHash('sha256');
@@ -304,7 +335,24 @@ export function runCase(c: SwarmCase, sink?: Sink, tells = false, profile?: Swar
 	let firstContactMs: number | null = null;
 	let end: Summary['end'] = 'horizon';
 	let ticks = 0;
+	const killsByTick = new Map<number, number[]>();
+	for (const k of c.kills ?? []) {
+		const ids = killsByTick.get(k.tick);
+		if (ids) ids.push(k.id);
+		else killsByTick.set(k.tick, [k.id]);
+	}
 	while (ticks < c.horizon) {
+		const killIds = killsByTick.get(ticks);
+		if (killIds)
+			for (const id of killIds) {
+				const who = run.scouts!.find((s) => s.id === id);
+				if (who && scoutUp(who))
+					run = applyHit(
+						run,
+						{ victim: { kind: 'scout', id }, damage: Math.max(TIERS.grunt, who.health.max * 4) },
+						rules
+					).run;
+			}
 		const was = run;
 		const step = stepRun(run, handsAt(c.script, ticks), rules);
 		run = step.run;
@@ -385,9 +433,9 @@ export const replayOf = (w: Wanted): string =>
 
 const FLAGS = ['--death', '--twice', '--golden', '--check'];
 const VALUES =
-	'--scenario --town --rng --scouts --soldiers --seconds --words --mind --weights --orders --file --facts --minds';
+	'--scenario --town --rng --scouts --soldiers --seconds --words --mind --weights --orders --orders-log --directed --file --facts --minds';
 
-function main(args: readonly string[]) {
+async function main(args: readonly string[]) {
 	const has = (name: string) => args.includes(`--${name}`);
 	const word = (name: string): string | undefined => {
 		const k = args.indexOf(`--${name}`);
@@ -409,6 +457,53 @@ function main(args: readonly string[]) {
 		if (!read.ok) throw new Error(`${path}: ${read.why}`);
 		return read.table;
 	};
+	const directed = word('directed');
+	if (directed !== undefined) {
+		const mod = await import('./directed');
+		if (directed === 'list') {
+			for (const name of mod.DIRECTED_NAMES) console.log(name);
+			return;
+		}
+		const names = directed === 'all' ? mod.DIRECTED_NAMES : directed.split(',');
+		for (const n of names)
+			if (!(mod.DIRECTED_NAMES as readonly string[]).includes(n))
+				throw new Error(`No directed case called ${n}; try: ${mod.DIRECTED_NAMES.join(', ')}`);
+		const town = word('town')
+			? whole('town', mod.DEFAULT_DIRECTED_TOWN)
+			: mod.DEFAULT_DIRECTED_TOWN;
+		const table = weights === undefined ? undefined : tableIn(weights);
+		const orderFile = word('orders-log');
+		const orderOut =
+			orderFile === undefined
+				? null
+				: (mkdirSync(dirname(orderFile), { recursive: true }), openSync(orderFile, 'w'));
+		const by = revision();
+		const opts = { town, ...(table ? { table } : {}) };
+		for (const name of names as readonly (typeof mod.DIRECTED_NAMES)[number][]) {
+			const began = performance.now();
+			const result = mod.runDirected(name, opts);
+			if (has('twice')) {
+				const again = mod.runDirected(name, opts);
+				if (
+					JSON.stringify(again.runs.map((r) => r.digest)) !==
+					JSON.stringify(result.runs.map((r) => r.digest))
+				)
+					throw new Error(`directed/${name}: played again, it went another way`);
+			}
+			if (orderOut !== null)
+				for (const run of result.runs)
+					for (const line of run.orders.log)
+						writeSync(
+							orderOut,
+							`${JSON.stringify({ case: run.case.id, label: run.label, arm: run.arm, ...line })}\n`
+						);
+			const took = ((performance.now() - began) / 1000).toFixed(1);
+			process.stderr.write(`directed/${name}: ${result.runs.length} runs, ${took} s\n`);
+			console.log(JSON.stringify({ ...by, ...mod.compactResult(result) }));
+		}
+		if (orderOut !== null) closeSync(orderOut);
+		return;
+	}
 	const wanted = (): Wanted => {
 		const scenario = (word('scenario') ?? 'stand') as ScenarioName;
 		if (!(scenario in SCENARIOS)) throw new Error(`No scenario called ${scenario}`);
@@ -444,22 +539,37 @@ function main(args: readonly string[]) {
 		mkdirSync(dirname(path), { recursive: true });
 		return openSync(path, 'w');
 	};
-	const [out, minds] = [opened(word('facts')), opened(word('minds'))];
+	const [out, minds, orderLog] = [
+		opened(word('facts')),
+		opened(word('minds')),
+		opened(word('orders-log'))
+	];
 	const write = (to: number, line: object) => void writeSync(to, `${JSON.stringify(line)}\n`);
 	const by = revision();
 	const records = cases.map(({ c, replay }) => {
 		const began = performance.now();
 		const summary = runCase(
 			c,
-			out === null && minds === null
+			out === null && minds === null && orderLog === null
 				? undefined
 				: (tick, { step }) => {
 						if (out !== null) write(out, { case: c.id, ...tick });
-						if (minds === null) return;
-						for (const told of step.minds ?? [])
-							write(minds, { case: c.id, tick: tick.tick, mind: c.mind, ...told });
+						if (minds !== null)
+							for (const told of step.minds ?? [])
+								write(minds, { case: c.id, tick: tick.tick, mind: c.mind, ...told });
+						if (orderLog !== null)
+							for (const event of step.orders ?? [])
+								write(orderLog, {
+									case: c.id,
+									tick: tick.tick,
+									ms: tick.ms,
+									mind: c.mind,
+									orders: c.orders ?? 'live',
+									event
+								});
 					},
-			minds !== null
+			minds !== null,
+			orderLog !== null
 		);
 		const took = performance.now() - began;
 		if (has('twice')) {
@@ -471,7 +581,7 @@ function main(args: readonly string[]) {
 		// `full`: the whole of stepRun, at any size. Nothing is stepped apart from the game.
 		return { id: c.id, ...by, fidelity: 'full', stress: isStress(c), replay, config: c, summary };
 	});
-	for (const f of [out, minds]) if (f !== null) closeSync(f);
+	for (const f of [out, minds, orderLog]) if (f !== null) closeSync(f);
 
 	const slim = records.map(({ id, replay, summary }) => ({ id, replay, summary }));
 	if (has('golden')) {
@@ -486,4 +596,4 @@ function main(args: readonly string[]) {
 	} else for (const r of records) console.log(JSON.stringify(r));
 }
 
-if (process.argv[1] === HERE) main(process.argv.slice(2));
+if (process.argv[1] === HERE) void main(process.argv.slice(2));
