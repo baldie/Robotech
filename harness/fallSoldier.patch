@@ -1,0 +1,99 @@
+diff --git a/src/core/city/ruinPose.ts b/src/core/city/ruinPose.ts
+index b9df532d2..8cd891a65 100644
+--- a/src/core/city/ruinPose.ts
++++ b/src/core/city/ruinPose.ts
+@@ -40,17 +40,18 @@ export type ShotRuinStage = (typeof SHOT_RUIN_STAGES)[number];
+ export interface ShotRuin {
+ 	readonly building: number | 'near';
+ 	readonly stage: ShotRuinStage;
++	readonly also?: number;
+ }
+ 
+ export function pickShotRuin(search: string): ShotRuin | null {
+ 	const raw = new URLSearchParams(search).get('shotruin')?.trim().toLowerCase();
+ 	if (!raw) return null;
+-	const [who, stage] = raw.split(':');
++	const [who, stage, more] = raw.split(':');
+ 	const s = SHOT_RUIN_STAGES.find((k) => k === stage);
+ 	if (!s) return null;
+ 	if (who === 'near') return { building: 'near', stage: s };
+ 	const id = Number(who);
+-	return Number.isInteger(id) && id >= 0 ? { building: id, stage: s } : null;
++	return Number.isInteger(id) && id >= 0 ? { building: id, stage: s, ...(more ? { also: Number(more) } : {}) } : null;
+ }
+ 
+ /** The building whose lot's middle is nearest `at` on plan, or -1. */
+diff --git a/src/core/city/ruinSim.ts b/src/core/city/ruinSim.ts
+index 0c8482c00..51cc8b297 100644
+--- a/src/core/city/ruinSim.ts
++++ b/src/core/city/ruinSim.ts
+@@ -379,7 +379,8 @@ export class RuinSim {
+ 	}
+ 
+ 	/** `?shotruin=`: the rounds a gun would land on its wall, enough for the stage. */
+-	private shoot({ building, stage }: ShotRuin, run: Run): void {
++	private shoot({ building, stage, also }: ShotRuin, run: Run): void {
++		if (also !== undefined) this.shoot({ building: also, stage }, run);
+ 		const { layout } = this.sim;
+ 		const id =
+ 			building === 'near'
+diff --git a/src/core/earth/indoors.ts b/src/core/earth/indoors.ts
+index 2cb235ed5..5d22cc7a7 100644
+--- a/src/core/earth/indoors.ts
++++ b/src/core/earth/indoors.ts
+@@ -536,6 +536,7 @@ export function houseIndoors(
+ 			const key = `${id}${wrecked}`;
+ 			let ways = made.get(key);
+ 			if (ways) return ways;
++			const g = globalThis as any, t0 = g.__realNow?.() ?? 0;
+ 			const house = inside(id);
+ 			const { lot } = layout.buildings[id]!;
+ 			const by = INDOORS.porch + 1;
+@@ -562,6 +563,7 @@ export function houseIndoors(
+ 				ground
+ 			);
+ 			made.set(key, ways);
++			if (g.document) g.document.body.dataset.house = `${key}:${((g.__realNow?.() ?? 0) - t0).toFixed(1)}`;
+ 			return ways;
+ 		}
+ 	};
+diff --git a/src/core/earth/soldierPose.ts b/src/core/earth/soldierPose.ts
+index 3e29242aa..fe076b8ef 100644
+--- a/src/core/earth/soldierPose.ts
++++ b/src/core/earth/soldierPose.ts
+@@ -36,6 +36,22 @@ export function pickShotSoldier(search: string): SoldierStage | null {
+ export function soldierPose(run: Run, rules: RunRules, { off }: SoldierStage): Run {
+ 	const kit = rules.scouts;
+ 	if (!kit?.soldiers) return run;
++	if (off === 119 && kit.world.indoors) {
++		const door = { out: { x: 0, z: -1 }, gate: { x: -22.234, z: 15.522 } };
++		const at = { x: -27.034, y: 4.302, z: 22.922, yaw: 1.066 };
++		const spot = { x: door.gate.x, z: door.gate.z - 3 };
++		const yaw = Math.atan2(-door.out.x, -door.out.z);
++		const wave = Array.from({ length: 15 }, (_, k) =>
++			scoutAt(
++				kit.world,
++				{ x: spot.x - 12 + (k % 5) * 6, z: spot.z + (Math.floor(k / 5) + 1) * 5 * Math.sign(door.out.z || 1) },
++				yaw + Math.PI,
++				k + 1
++			)
++		);
++		const chief = soldierAt(kit.world, spot, yaw + Math.PI, 16);
++		return { ...placePilot(run, rules, at, at.yaw), scouts: [...wave, chief] };
++	}
+ 	const crowd = CROWD.map(([ahead, across, yaw], k) =>
+ 		scoutAt(kit.world, { x: AT.x - off + ahead, z: AT.z + across }, yaw, k + 1)
+ 	);
+diff --git a/src/main.ts b/src/main.ts
+index cd6e95fe6..c8637ae7f 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -6848,6 +6848,8 @@ engine.runRenderLoop(() => {
+ 			const said = run.scouts
+ 				.map(({ alert, position: p }) => `${alert.state}:${p.x.toFixed(1)},${p.z.toFixed(1)}`)
+ 				.join('|');
++			const sg = run.scouts.flatMap((x) => (x.kind ? [`${x.soldier?.search?.phase ?? 'none'}:${x.position.y.toFixed(0)}`] : [])).join('|');
++			if (sg && document.body.dataset['sg'] !== sg) document.body.dataset['sg'] = sg;
+ 			if (document.body.dataset['scouts'] !== said) document.body.dataset['scouts'] = said;
+ 		}
+ 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);

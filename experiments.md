@@ -59,6 +59,10 @@
 | Babylon walks every mesh each frame, about 700 of 1,000 switched off in the city (#3365) → offer it only the switched-on ones | 1 | kept (PR #3410, `daa5b52d`): whole frame `-0.49 ± 0.22` and `-0.34 ± 0.34 ms` of about 10, cloud phone settings | E35 |
 | The HUD reads `window.innerWidth` after writing styles, forcing 3 layouts a frame (#3365) → cache the size | 1 | rejected: layouts `3 -> 1`, but the whole frame `+0.11 ± 0.28` and `-0.31 ± 0.35 ms`: the work moves after the callback | E35 |
 | Sixteen Scouts at once on Earth (#3443, `MOST`) break the frame budget | 0 | open: fits on cloud CPU (`+2.5 ms` middle frame, `+30` draws, 0 shaders in play); real GPU and real phone unmeasured | E36 |
+| One or two houses falling with 16 Scouts in view break the frame budget (#3418) | 0 | closed on cloud CPU: two at once 12.8-16.1 ms p95; dust overdraw close up needs a real phone | E37 |
+| The town's plain wall shader is dropped while a door is open on Earth, so the first house to fall compiles it again (#3562) → keep one unseen triangle on it | 1 | open until merged (PR #3567): links in play `1 -> 0`, first drawn frame `1302-1428 -> 172-184 ms` on the software renderer | E37 |
+| An Invid Soldier's house map is worked out in one step when it first hears you (#3424, #3569) | 0 | open, filed for a builder: frame 67-102 ms, 32-59 of it the map | E38 |
+| Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
 
 ## Experiments
 
@@ -959,3 +963,46 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Transform:** one 12-27 ms frame at the key in both arms, 0 links.
 - **Harness lessons:** Earth takes no input until `card=open` (about 116 frames), so a plan must wait. `perf:city --live` with a long settle ends in MIA. In the cloud, a 4 s settle samples a half-loaded town (49 draws).
 - **Next action:** read the PC and phone numbers when they come (Tower asked on the board). Then E35's next step, drawing meshes in the city.
+
+### E36 update — PC run
+
+- Main `aa5e8dcf`, RTX 4070 SUPER, 2560x1305 (#3443): 16 Scouts still 2.7 ms, p95 4.9; live 4.5 ms, p95 10.9, one 3 s sample. Fits. Only David's phone is left.
+
+### E37 — One or two houses falling with a full wave in view (#3418)
+
+- **Status:** measurement closed on cloud; the fix found on the way is PR #3567, open.
+- **Commit:** `860b2bea`, and the same with PR #3559 merged in · **PR:** #3567 (#3562)
+- **Device / profile:** cloud, headless Chromium, phone profile at DPR 0.5, GL draws skipped, V8 profiler on, fake clock at 17 ms a frame
+- **Scenario:** `?biome=earth&cityseed=5&saddlegun=off&shotbunch=16&shotruin=11:falling:22`. The second house needs `harness/fallSoldier.patch` (scratch build, never merge). Rumble starts at the card, the fall at f354, rubble at about f560. Three loads an arm, alternating.
+- **Prior attempts:** never tried.
+- **Rejection criterion:** none set before the run.
+- **Result, the 3.5 s sink (ms, range of the loads):**
+
+| | None | One | Two | One, #3559 | Two, #3559 |
+| --- | --- | --- | --- | --- | --- |
+| p50 | 7.4-9.1 | 7.5-10.4 | 9.0-11.2 | 6.4-10.1 | 6.1-7.0 |
+| p95 | 9.4-13.2 | 10.6-14.4 | 12.8-16.1 | 9.6-14.2 | 8.2-10.3 |
+| Longest | 19-23 | 25-37 | 31-38 | 22-39 | 21-28 |
+| Draws, usual / most | 175 / 175 | 178 / 192 | 177 / 191 | 180 / 194 | 181 / 195 |
+
+- **Sets are not comparable:** the #3559 set ran later and quieter (two houses on plain main in that set: p95 8.9-13.1). Compare inside a set only.
+- **Fall frame:** 1 shader linked, the same one already linked at load. With a door open the tiles swap to the holed material; on Earth nothing else wears the plain one, so Babylon releases it. Fixed by a `warmShader` on it.
+- **Before / after the fix, three loads each, alternating:** links in play 1 -> 0; first drawn frame 1428 / 1333 / 1302 -> 183 / 172 / 184 ms; fall frame CPU 21.0 / 27.7 / 23.6 -> 18.4 / 17.0 / 23.1.
+- **The frame after:** 20 to 37 ms, unchanged: `openGroundOf` and the Scouts' roofs made again, cold code. In Node the ground is about 1 ms once warm. Once a fall; not filed.
+- **Pixel work, software renderer, draws on (`PIX=`):** far off about +10%; 20 m in front of house 19 about 125-140 -> 170-200 ms, for about 1.5 s.
+- **Wider suite:** `ci:fast` green. `perf:same` not run.
+- **Harness lessons:** GL is muted, so a compile stall hides from the CPU numbers: unmute and time a real frame (`PIX=`). `PIX` steps the clock 17 ms four times, which moves later events 4 frames earlier each time. `fastForward(1)` draws nothing. On NullEngine a shader is only released at `engine.endFrame()`, not `scene.render()`.
+- **Rollback:** revert PR #3567.
+- **Next action:** David's phone capture on #3418; time #3426 and #3432 when they have a build.
+
+### E38 — A Soldier searching a house (#3424)
+
+- **Status:** measurement done; #3569 filed for a builder.
+- **Commit:** `860b2bea` · **PR:** none
+- **Device / profile:** as E37
+- **Scenario:** `?bigger=waves&shotsoldier=119` on the scratch build: pilot upstairs in house 19, Soldier 3 m from the door, 15 Scouts outside; one blaster shot at f151 sets it off. Three loads, against the same crowd with no shot.
+- **Prior attempts:** never tried.
+- **Result (ms):** searching p50 6.9-11.1, p95 9.9-14.2, draws 171; nobody heard p50 7.5-8.7, p95 10.2-12.3, draws 159. Shot frame 67 / 102 / 75, of it the house map 32 / 59 / 41; the same shot with no Soldier 19 / 18 / 24.
+- **Node, all 26 houses:** first map p50 32, p95 115, sum 1279 ms, building the inside included; wrecked map p50 5, p95 26.
+- **Harness lesson:** a pose that asks for the house's ways itself warms the cache and hides the freeze.
+- **Next action:** re-run when #3569 lands.

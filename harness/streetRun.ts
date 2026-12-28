@@ -42,13 +42,15 @@ const frame = async () => {
   rows.push({ f: ++f, phase, cpu: a.cpu - b.cpu, from: b.ts, to: a.ts, heap: a.heap, ...s.gl, draws: s.draws, ch });
 };
 fNow = () => f;
-const run = async (p: string, n: number) => { phase = p; for (let i = 0; i < n; i++) await frame(); };
+const PIX = new Set((process.env.PIX ?? '').split(',').map(Number)); const pix: any[] = [];
+const wall = async () => { await page.evaluate('window.__mute = false'); const o: number[] = []; for (let i = 0; i < 4; i++) { const t = Date.now(); await page.clock.fastForward(17); await page.evaluate(`(() => { const g = document.querySelector('#scene').getContext('webgl2'); g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(4)); })()`); o.push(Date.now() - t); } await page.evaluate('window.__mute = true'); pix.push([f, ...o]); if (process.env.SHOT) { await page.evaluate('window.__mute = false'); await page.clock.fastForward(17); await page.screenshot({ path: `${out}-${f}.png` }); await page.evaluate('window.__mute = true'); } };
+const run = async (p: string, n: number) => { phase = p; for (let i = 0; i < n; i++) { await frame(); if (PIX.has(f)) await wall(); } };
 await page.locator('#scene').focus(); await run('warm', 10);
 await page.evaluate('window.__mute = true'); await run('mute', 10);
 await cdp.send('Profiler.start');
 // PLAN: comma list of name:frames:+Key:-Key...
 for (const part of (process.env.PLAN ?? 'smash:300:+KeyW:+KeyQ').split(',')) { const [n, k, ...keys] = part.split(':'); for (const key of keys) await (key[0] === '+' ? page.keyboard.down(key.slice(1)) : key[0] === '-' ? page.keyboard.up(key.slice(1)) : page.keyboard.press(key)); await run(n!, Number(k)); }
-const died = !!last.runOver;
+const died = !!last.runOver; if (pix.length) console.log('PIX', JSON.stringify(pix));
 const { profile } = await cdp.send('Profiler.stop'); await page.evaluate('window.__mute = false'); await frame();
 await page.screenshot({ path: `${out}.png` });
 // Split the profile per slow frame: self time by function, and the heaviest named callers (inclusive).
