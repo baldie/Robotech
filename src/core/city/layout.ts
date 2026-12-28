@@ -192,6 +192,8 @@ export interface Part extends Rect {
 	 * Absent: closed at both corners.
 	 */
 	readonly openEnds?: true;
+	/** Out on the ground past its walls and porch (#3495, a tree fallen on it): solid, but no part of its plan or its pile. */
+	readonly outlying?: true;
 }
 
 /**
