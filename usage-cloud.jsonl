@@ -820,3 +820,4 @@
 {"v":1,"at":"2026-12-28T22:04:59.406Z","session":"a170ac4d-5501-5676-ac3e-bb6ba5e71da6","role":"follow-up","run":null,"model":"claude-opus-5-6","input":41,"output":19608,"cache_write":113789,"cache_read":2474266,"messages":22}
 {"v":1,"at":"2026-12-28T22:13:43.021Z","session":"8de80a6a-c61e-5181-9e2c-e5be9f246a23","role":"builder","run":null,"model":"claude-opus-5-6","input":46,"output":63377,"cache_write":264848,"cache_read":4767408,"messages":24}
 {"v":1,"at":"2026-12-28T22:17:17.536Z","session":"a66ae1bb-367e-5ab1-9e22-9cefea5b6619","role":"builder","run":null,"model":"claude-opus-5-6","input":79,"output":54228,"cache_write":318982,"cache_read":9989410,"messages":40}
+{"v":1,"at":"2026-12-28T22:17:35.636Z","session":"6de2ddd1-7f4e-5bd9-b3a1-313589cfcc66","role":"builder","run":null,"model":"claude-sonnet-5-5","input":80,"output":10261,"cache_write":61595,"cache_read":2978590,"messages":42}
