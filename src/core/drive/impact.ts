@@ -135,7 +135,8 @@ interface Rect {
 	readonly hd: number;
 }
 
-function rectOf(x: number, z: number, heading: number, hw: number, hd: number): Rect {
+/** A footprint on plan: its middle, its heading and its half sizes. */
+export function rectOf(x: number, z: number, heading: number, hw: number, hd: number): Rect {
 	const c = Math.cos(heading),
 		s = Math.sin(heading);
 	return { x, z, r: { x: c, z: -s }, f: { x: s, z: c }, hw, hd };
