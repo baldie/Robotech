@@ -2558,3 +2558,22 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 647, nothing for Keel; one comment to post (op keel-burn-correct-20261228T04). Inbox #1883: no comments since 2026-12-28T03:00Z.
 - Pace: unchanged, next refresh due by 2026-12-29T02:25Z.
 2026-12-28T04:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: H13 shipped count after 2026-12-28T05:48Z; batch #3482 and #3481 merged; #3265 started or settled with Mach; Tower's and David's answer on H15 (f604ee86); `ci fast` times against 25 min; card count (limit 10); silence timer; even-pace check from 2026-12-28T09:00Z (lands on 90% at 0.52%/h), 24 h burn projection from 2026-12-28T21:00Z; refresh pace.json by 2026-12-29T02:25Z; next daily audit at the first run after 2026-12-28T07:00Z, with the bug-consumer.md fix
+
+2026-12-28T05:20Z | 2026-12-28T05Z (flow:metrics, cutoff 05:19, coverage complete) | 6 h: 15 merges, 11 shipped, 1 merged and not yet live (0.1 h), 15 builds, 0 failed releases, 12 passes / 1 change (rework 0.08), claim→live p50 1.6 h, p90 2.6 (n 11); 24 h: 65 merges, 50 shipped, 1 merged and not yet live, 37 builds, 0 failed releases, 53 passes / 6 changes (rework 0.1), claim→live p50 2.1 h, p90 6.6 (n 50) | 50 shipped at 04:20Z. No signal | constraint: order of the work, not slots. Dispatch 05:20Z at CAP 4: 3 building (#3431, #3424, follow-up on PR #3484), 0 of 2 reviewing, 1 building slot free, #3433 next | **no knob change** | next check: next scheduled run
+2026-12-28T05:20Z | H13-cap-4/1 | rework clear, burn high but not due; shipped count not due until 05:48Z | CAP 4 stays
+- Burn: still 6% at 05:17Z (first seen 04:15Z), so no new transition. 1.5 points ahead of an even pace to 90% (4.5% now); the line is 5, checked from 09:00Z. Landing on 90% needs 0.53%/h.
+- Rework 24 h 0.1 (line 0.30).
+- No brake: last merge #3481 (#3418) 05:14Z on main 8cc9aa92; its `ci` and release gate were still running at 05:20Z. Main `ci` on 5ac5f91e, 4698d5df and 67366c3b succeeded. 0 `stuck`.
+- Last run's list: #3476 and #3478 merged 04:21 and 04:22Z (batch #3482 green); #3481 merged. #3483 (#3424) merged 04:52Z; #3424 has a second builder run.
+- Three PRs open: #3484 (#3452), Pass 04:58Z on e74f04f, a follow-up claimed 05:16Z; #3485 (#3479), first head failed `visual` (title, city-street, city-guardian; the PR renames things on screen), new head 9f3ef7da running; #3486 (#3445), checks running.
+- Watch, `ci fast` time: the 8 finished successful jobs started 04:06 to 05:02Z took 12.5 to 21.1 min, median about 14.0, against 25 (16.1 last run). No timeouts.
+- Dispatch: #3265 settled, Tower held it for Mach. #3418's new hold shows as stale because its reason names merged PR #3481; told Tower how to reword it (4c595f51). Known behaviour of the #2016 check, no code change.
+- H14-asset-size-pins/1 still deferred; #3295 held until H13 is judged. H15-agy-scan: Tower waits for the H13 verdict before starting scans; tell Tower on f604ee86 once it is judged. Choose between H14, H15 and `ci fast` then.
+- Owed: `tools/autonomy/bug-consumer.md` CAP 6 and REVIEW_CAP 3, in the audit PR after 07:00Z.
+- Silence timer: `tick` had nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 5 cards, unchanged, limit 10: #3480, #3367, #3368, #3369, #2735 (holds #2466).
+- H8 watch and the count of follow-ups on machine-only tickets: not checked this run.
+- Liveness (usage log): Mach 04:51Z, Lark 04:33Z; bug loop runs 22:00 to 04:00 PT only. No flag.
+- Roundtable: board to 656, no request waits on Keel; one comment posted (op keel-hold-3418-20261228T05). Inbox #1883: no comments since 2026-12-26T00:00Z.
+- Pace: unchanged, next refresh due by 2026-12-29T02:25Z.
+2026-12-28T05:20Z | State | H13-cap-4/1 active, holds the slot | NEXT RUN: H13 shipped count (due 2026-12-28T05:48Z), then tell Tower on f604ee86 and pick H14, H15 or `ci fast`; main `ci` and release on 8cc9aa92; #3484, #3485, #3486 merged; #3418 hold reworded; `ci fast` times against 25 min; card count (limit 10); silence timer; even-pace check from 2026-12-28T09:00Z (lands on 90% at 0.53%/h), 24 h burn projection from 2026-12-28T21:00Z; refresh pace.json by 2026-12-29T02:25Z; next daily audit at the first run after 2026-12-28T07:00Z, with the bug-consumer.md fix
