@@ -250,7 +250,7 @@ export interface KitConfig {
 	readonly private: boolean;
 	/**
 	 * Repaints its base colour texture at full size, before it is shrunk and
-	 * restyled (the tape's MINMEI label, #539). Takes and returns a PNG.
+	 * restyled (the tape's IDOL label, #539). Takes and returns a PNG.
 	 */
 	readonly repaint?: (png: Uint8Array) => Promise<Uint8Array>;
 	/**
@@ -1404,7 +1404,7 @@ export const KITS: readonly KitConfig[] = [
 	// a few hundred triangles at most, one texture, one draw call; fetched only
 	// when a run lays its pickups out (PICKUP_KITS).
 	//
-	// Minmei's tape (#450): "Holotape" by C.U.V, re-lettered MINMEI and tinted
+	// Minmei's tape (#450): "Holotape" by C.U.V, re-lettered IDOL and tinted
 	// (tools/assets/tape.ts), half again a real tape's size.
 	{
 		id: 'doll',

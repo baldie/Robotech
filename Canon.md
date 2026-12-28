@@ -38,6 +38,11 @@ decay the constitution warns about — only backwards.
 | Robotechnology | Overtechnology |
 | Protoculture | — (different meaning entirely in Macross) |
 
+**On screen, four names are replaced (David, 2026-12-27, #3479,
+`Decisions/0025-davids-names-on-screen.md`).** A player reads "jet fighter" for
+Veritech, "idol" for Minmei, "Miss Idol" for Miss Macross and "Star Defense
+Fortress 1 (SDF-1)" for the SDF-1. The facts in this file keep the show's names.
+
 The three mecha modes, in Robotech names, are **Fighter**, **Guardian** and
 **Battloid**. [solid]
 
@@ -660,7 +665,8 @@ What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
     Earth, so 2009. The episode list gives no date. [unverified]
   - **In the game (#271, Options > Experimental):** a rooftop billboard by the
     boulevard and a few posters at street level, still up from the pageant.
-    They carry only the name, "MACROSS CITY PAGEANT 2009" and "FINAL NIGHT"
+    They carry only the name (on screen MISS IDOL since #3479, see
+    Terminology), "MACROSS CITY PAGEANT 2009" and "FINAL NIGHT"
     (invented), and an abstract sunburst. They show no character, no likeness
     and nothing copied from the show.
   - **On a TV left on (#1059, Options > Experimental):** the broadcast's title
