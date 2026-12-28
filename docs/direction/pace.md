@@ -53,7 +53,7 @@ prints the numbers it used and where they came from.
 | Number | What it sets | Limits, in code |
 |---|---|---|
 | `claude` | Claude's building slots, fixers included | `claude` + `agy` from 3 to 8 |
-| `agy` | AGY's (Antigravity's) building slots | 0 or 1 |
+| `agy` | AGY's (Antigravity's) building slots | 0 to 2 |
 | `review` | Reviewers | 2 to 5 |
 
 - A whole number outside its limits is pulled back inside, and dispatch says so.
@@ -64,4 +64,4 @@ prints the numbers it used and where they came from.
   whole numbers), or `changed_at` is more than 24 hours old, dispatch uses the
   numbers in its code (`claude` 4, `agy` 0, `review` 2) and prints why. So
   refresh `changed_at` daily even when nothing changes.
-- With `agy` at 0, tickets marked for AGY wait their turn for a Claude slot.
+- With `agy` at 0, every ticket waits its turn for a Claude slot.
