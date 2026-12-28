@@ -29,7 +29,7 @@ import {
 import { scoutAt } from './scout';
 import { at } from './scout.checks';
 
-const POD = { kind: 'cell', pod: true } as const;
+const POD = { kind: 'cell', pod: 8 } as const;
 const street = patchOf('street');
 /** The step of `steps` a plant tore on, in ms from the first; -1 for none. */
 const toreAt = (steps: ReturnType<typeof play>) => {
@@ -37,10 +37,10 @@ const toreAt = (steps: ReturnType<typeof play>) => {
 	return k < 0 ? -1 : k * STEP_MS;
 };
 const KEY_UP = hands({ exitDown: () => false, exitUp: () => true });
-/** `run` with a cell in hand, or a pod. */
+/** `run` with a pod in hand, or a canister on the belt. */
 const holding = (run: Run, pod: boolean): Run => ({
 	...run,
-	cells: { ...run.cells!, held: true, ...(pod ? { pod: true as const } : {}) }
+	cells: { ...run.cells!, ...(pod ? { pod: 8 } : { belt: 3, whole: 3 }) }
 });
 
 describe('pulling a pod (#3227)', () => {
@@ -90,12 +90,13 @@ describe('pulling a pod (#3227)', () => {
 		}
 	});
 
-	it('wants empty hands, and what lies at the feet takes the tap', () => {
-		const full = holding(before('street'), false);
+	it('wants an empty hand, canisters on the belt or not, and what lies at the feet takes the tap', () => {
+		expect(heldBy(last(pulled(holding(before('street'), false))), rules)).toEqual(POD);
+		const full = { ...before('street'), cells: { ...begin().cells!, pod: 5 } };
 		expect(useOffer(full, rules)).toBe('throw');
 		const down = after(full, STEP_MS, DROP);
 		expect(useOffer(down, rules)).toBe('pickPull');
-		expect(heldBy(tapped(down).run, rules)).toEqual({ kind: 'cell' });
+		expect(heldBy(tapped(down).run, rules)).toEqual({ kind: 'cell', pod: 5 });
 		expect(heldBy(last(pulled(down)), rules)).toEqual(POD);
 	});
 
@@ -121,7 +122,7 @@ describe('pulling a pod (#3227)', () => {
 		expect(offers(after(by, 1000, held(Infinity)))).toEqual(['pull', 'in']);
 		expect(offers({ ...by, tank: { ...by.tank!, level: 0 } })).toEqual(['pull', null]);
 		// Something at the pilot's feet has the tap.
-		const lying = bikeBeside(after(holding(before('street'), false), STEP_MS, DROP));
+		const lying = bikeBeside(after(holding(before('street'), true), STEP_MS, DROP));
 		expect(offers(lying)).toEqual(['pickPull', null]);
 		expect(tapped(lying).run.drive).toBeUndefined();
 		// `?usekey=old` never taps, so the key put down and let go gets nobody on here.
@@ -166,24 +167,22 @@ describe('the pod (#3227)', () => {
 		const run = placePilot(begin(), rules, at(bike.x, bike.z - 0.9), 0);
 		return { ...holding(run, pod), scouts: [], tank: { level, max: CELLS.tank } };
 	};
-	const poured = (run: Run) => play(run, STEP_MS, use)[0]!;
+	const poured = (run: Run) => after(run, 2000, HOLD);
 
-	it('pours in like a canister and fills most of the tank; what does not fit is lost', () => {
-		expect(poured(atBike(true, 0.5)).run.tank!.level).toBeCloseTo(8.5);
-		expect(poured(atBike(false, 0.5)).run.tank!.level).toBeCloseTo(3.5);
-		const { run, cells } = poured(atBike(true, 5));
-		expect([cells, run.tank!.level]).toEqual([{ filled: true }, 10]);
-		expect([heldBy(run, rules), run.cells!.pod]).toEqual([null, undefined]);
+	it('pours in like a canister and fills most of the tank; what does not fit stays in it', () => {
+		expect(poured(atBike(true, 0.5)).tank!.level).toBeCloseTo(8.5);
+		expect(poured(atBike(false, 0.5)).tank!.level).toBeCloseTo(3.5);
+		expect(heldBy(poured(atBike(true, 0.5)), rules)).toBeNull();
+		const run = poured(atBike(true, 5));
+		expect(run.tank!.level).toBe(10);
+		expect(run.cells!.pod).toBeCloseTo(3);
 	});
 
-	it('goes down with G and comes up a pod, and the next canister up is a canister', () => {
+	it('goes down with G and comes up a pod', () => {
 		const down = after(holding(before('street'), true), STEP_MS, DROP);
 		expect(down.hand!.dropped.at(-1)!.item).toEqual(POD);
-		expect([down.cells!.held, down.cells!.pod]).toEqual([false, undefined]);
+		expect(down.cells!.pod).toBeUndefined();
 		expect(heldBy(tapped(down).run, rules)).toEqual(POD);
-		// The hand is empty of it: a canister dropped after it is no pod.
-		const can = after({ ...down, cells: { ...down.cells!, held: true } }, STEP_MS, DROP);
-		expect(can.hand!.dropped.at(-1)!.item).toEqual({ kind: 'cell' });
 	});
 
 	it('thrown, calls for twice as long as a canister', () => {

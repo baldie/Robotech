@@ -1067,6 +1067,10 @@ use the official page.
 refines it first), the Invid feeling a plant tear, a thrown pod calling them, and
 growing back in minutes (the essay says a year to flower).
 
+**Invented for this game** (#3436): Protoculture flying to whoever is near it, and
+the loose beads of it that a dead Invid leaves. That there is some in one to spill
+is not ours: a Scout takes six canisters (fan, above).
+
 - **Its stamens reach toward any warm body that comes near** (the essay, fan):
   where the flowers' leaning comes from (#3228, which quotes it; not opened again).
 - **Tending is the Workers' job** (the essay, fan). **Invented for this game**

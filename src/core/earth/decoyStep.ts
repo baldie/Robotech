@@ -6,7 +6,9 @@
 import {
 	besideBike,
 	handNow,
+	heldBy,
 	lyingWorld,
+	repairNow,
 	windowed,
 	type Run,
 	type RunRules,
@@ -15,9 +17,10 @@ import {
 import { HAND, settled } from '../hand/hand';
 import { fromPress, stepHold, type Hold } from '../hold/hold';
 import { STEP_MS } from '../loop';
-import { emptied, type Cells } from './cells';
+import { CELLS, withCells, type Cells } from './cells';
 import { calling, flyCell, throwSpeed, type DecoyTuning, type ThrownCell } from './decoy';
 import { FEEL, type Pulse } from './feel';
+import { grown } from './flowers';
 import { scoutBodiesNear } from './scout';
 
 /** The decoy's rules, on Earth alone. */
@@ -31,18 +34,34 @@ export interface DecoyRules {
 const LEFT = 6;
 
 /**
- * Whether the hold throws now: a cell in hand, on their feet, and well clear of
- * the Cyclone, where a hold is the tank's (`tankNow`) or came a step too early.
- * With a Use that never taps (`useAtOnce`) nothing tells a hold from a press: no throw.
+ * Whether the hold throws now: a pod in hand, or a full canister on the belt
+ * and the hand free (#3436); on their feet, and clear of whatever else takes a
+ * hold. A throw is the last thing one does: not near the Cyclone, where a hold
+ * is the tank's (`fillNow`) or came a step too early, nor a ripe flower. With a Use that never taps (`useAtOnce`) nothing tells a hold from a press: no throw.
  */
 function throwNow(run: Run, rules: RunRules): boolean {
 	const kit = rules.decoy;
 	const pilot = run.foot;
-	if (!kit || !run.cells?.held || !pilot?.grounded || rules.useAtOnce) return false;
+	const { cells } = run;
+	if (!kit || !cells || !pilot?.grounded || rules.useAtOnce) return false;
+	if (!cells.pod && (cells.belt < CELLS.cell - 1e-6 || heldBy(run, rules))) return false;
 	if (run.drive || run.tramRide || run.lift || run.death.mia) return false;
 	// The opening (#2913) has one, and it is for the Cyclone.
 	if (run.opening) return false;
+	if (repairNow(run, rules) || (!cells.pod && byFlower(run, rules))) return false;
 	return !besideBike(run, rules, kit.tuning.bike);
+}
+
+/** Whether a ripe Flower of Life is near enough that a hold is likely meant for it, faced or not. */
+function byFlower(run: Run, rules: RunRules): boolean {
+	const kit = rules.flowers;
+	const p = run.foot?.position;
+	if (!kit || !p) return false;
+	const near = kit.tuning.near + (rules.decoy?.tuning.flower ?? 0);
+	return kit.at.some(
+		(f, k) =>
+			Math.hypot(f.x - p.x, f.z - p.z) <= near && grown(run.flowers, k, run.clock, kit.tuning) >= 1
+	);
 }
 
 /** What the Use says of it: the hold alone, or a tap for what lies at the pilot's feet as well. */
@@ -82,12 +101,12 @@ function holdThrow(
 	return { run: { ...run, cells }, offered, throws, taps };
 }
 
-/** The cell in hand thrown where the pilot looks, from their shoulder: their own middle, always clear of a wall. */
+/** The pod in hand, or a canister off the belt, thrown where the pilot looks, from their shoulder: their own middle, always clear of a wall. */
 function throwCell(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const kit = rules.decoy;
 	const { cells, foot: pilot } = run;
-	if (!kit || !rules.foot || !pilot || !cells?.held) return step;
+	if (!kit || !rules.foot || !pilot || !cells) return step;
 	const { head } = rules.foot.code.lookFrom(pilot, rules.foot.tuning);
 	const at = { ...head, y: head.y - 0.15 };
 	const thrown = cells.thrown ?? [];
@@ -98,11 +117,20 @@ function throwCell(step: RunStep, rules: RunRules): RunStep {
 		yaw: pilot.yaw,
 		v: throwSpeed(pilot.yaw, pilot.pitch, kit.tuning),
 		thrownAt: run.clock,
-		...(cells.pod && rules.flowers ? { pod: rules.flowers.tuning.thrown } : {})
+		// Part poured, it calls for as much less.
+		...(cells.pod && rules.flowers
+			? { pod: (rules.flowers.tuning.thrown * cells.pod) / rules.flowers.tuning.pod }
+			: {})
 	};
+	const less = cells.pod
+		? { pod: undefined }
+		: { belt: Math.max(0, cells.belt - CELLS.cell), whole: Math.max(0, cells.whole - CELLS.cell) };
 	return {
 		...step,
-		run: { ...run, cells: { ...emptied(cells), thrown: [...thrown, cell].slice(-LEFT) } },
+		run: {
+			...run,
+			cells: withCells(cells, { ...less, deaf: 'held', thrown: [...thrown, cell].slice(-LEFT) })
+		},
 		cells: { ...step.cells, thrown: true }
 	};
 }

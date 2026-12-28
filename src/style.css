@@ -1034,6 +1034,19 @@ body[data-storm='thick'] #radar {
 	   to a second line, so the panel never grows across a landscape phone. */
 	max-width: 15rem;
 }
+/* The canisters the pilot carries (#3436), beside the tank: taller than its ticks. */
+#meters .cans {
+	display: flex;
+	flex: none;
+	gap: 3px;
+	margin-left: 0.15rem;
+}
+#meters .can {
+	display: block;
+	width: 0.5rem;
+	height: 0.8rem;
+	border-radius: 2px;
+}
 /* The hull's ticks in the shield's row (#1823): hidden with no hull. The
    row's own gap parts them from the shield's. */
 #meters .ticks[hidden] {

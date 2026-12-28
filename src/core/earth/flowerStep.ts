@@ -12,7 +12,7 @@ import { STEP_MS } from '../loop';
 import { clamp, type Vec3 } from '../math';
 import type { FootIntent } from '../onfoot/pilot';
 import { facesPlace, handNow, heldBy, type Run, type RunRules, type RunStep } from '../run';
-import type { Cells } from './cells';
+import { withCells, type Cells } from './cells';
 import type { Pulse } from './feel';
 import {
 	atFlowers,
@@ -36,7 +36,7 @@ export interface FlowerRules {
 
 const foot = ({ x, z }: Patch): Vec3 => ({ x, y: 0, z });
 
-/** The ripe patch the pilot can pull at now, on their feet with empty hands, beside it and facing it. Null for none. */
+/** The ripe patch the pilot can pull at now, on their feet with an empty hand, beside it and facing it. Null for none. */
 function patchNow(run: Run, rules: RunRules): number | null {
 	const kit = rules.flowers;
 	const pilot = run.foot;
@@ -129,7 +129,11 @@ function tear(step: RunStep, k: number, rules: RunRules): RunStep {
 	const flowers = { torn: run.flowers.torn.map((was, i) => (i === k ? run.clock : was)) };
 	const next: RunStep = {
 		...step,
-		run: { ...run, flowers, cells: { ...run.cells, held: true, pod: true } },
+		run: {
+			...run,
+			flowers,
+			cells: withCells(run.cells, { pod: rules.flowers.tuning.pod, deaf: 'held' })
+		},
 		flowers: { torn: foot(patch) }
 	};
 	return rules.invid?.code.called(next, rules) ?? next;

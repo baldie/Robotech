@@ -16,6 +16,7 @@ import { reared, type CarTilt } from '../../core/drive';
 import { multiply, type Vec3 } from '../../core/math';
 import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
+import type { Waist } from './cellView';
 import { stanceIn, type ArmourLook } from './cycloneArmour';
 import { fitCyclone } from './cycloneFittings';
 import { createCycloneJet, JET, PACK_JET, type CycloneJet } from './cycloneJet';
@@ -85,6 +86,7 @@ export interface CycloneBody {
 	takes?(armour: AssetContainer): void;
 	/** The tip of its gun in the world, in armour. */
 	muzzle?(): Vec3 | null;
+	hips?(): { readonly at: Vec3; readonly wide: number } | null;
 	dispose(): void;
 }
 
@@ -99,6 +101,8 @@ export interface CycloneView {
 	fill(clock: number): void;
 	/** The tip of its gun in the world, in armour (#2915), as last drawn; null for a motorcycle. */
 	muzzle(): Vec3 | null;
+	/** Its rider's hips in the world as last drawn, and how the machine is turned (#3436); null with nobody on it. */
+	hips(): Waist | null;
 	/** Whether it draws its own rider, so no one else should. */
 	readonly rides: boolean;
 	dispose(): void;
@@ -210,6 +214,19 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		fallen: WRECK.fallen,
 		rides: true,
 		muzzle: () => model.muzzle(),
+		hips() {
+			// Changed into armour of its own (#3428), it is that which moves.
+			const suited = model !== bare && changed > 0.5;
+			const waist = suited ? model.joint('hips') : bare.nodes.rider.get('hips');
+			if (!waist || !seated) return null;
+			// Posed since it was last drawn: every joint over it first.
+			const chain: TransformNode[] = [];
+			for (let n: TransformNode | null = waist; n; n = n.parent as TransformNode | null)
+				chain.push(n);
+			for (const n of chain.reverse()) n.computeWorldMatrix(true);
+			const { x, y, z } = waist.absolutePosition;
+			return { at: { x, y, z }, wide: changed };
+		},
 		frame({ at, steer, rolled, ridden, running, wreck: blown, filled, armour }) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
@@ -318,6 +335,11 @@ export function createCycloneView(
 			return body?.rides ?? false;
 		},
 		muzzle: () => body?.muzzle?.() ?? null,
+		hips() {
+			const on = body?.hips?.();
+			const { x, y, z, w } = root.rotationQuaternion!;
+			return on ? { ...on, turn: { x, y, z, w } } : null;
+		},
 		show(on) {
 			root.setEnabled(on);
 		},

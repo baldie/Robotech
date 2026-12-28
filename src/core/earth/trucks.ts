@@ -18,7 +18,7 @@
  */
 import type { Rect } from '../city/layout';
 import { box, type Box } from '../collision/proxy';
-import { CELLS } from './cells';
+import { CELLS } from './cellTuning';
 import {
 	garageApron,
 	garagePlan,

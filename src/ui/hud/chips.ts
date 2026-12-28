@@ -120,7 +120,7 @@ export function useChips(
 	if (offer === 'mine') return [chip('Plant mine', 'pressHold', { fill, held })];
 	// The car beside a hold that leaves the tap over (#3343): a dead one is got into too.
 	const ride = drive === 'in' || drive === 'dead' ? [chip(driveLabel(drive, bike), 'tap')] : [];
-	// A cell in hand (#2900), the same, under a tap's pick-up when something lies there, or the car's.
+	// A canister to throw (#2900), the same, under a tap's pick-up when something lies there, or the car's.
 	const thrown = chip('Throw', 'pressHold', { fill, held });
 	if (offer === 'throw') return [...ride, thrown];
 	if (offer === 'pickThrow') return [chip('Pick up', 'tap'), thrown];
@@ -129,6 +129,11 @@ export function useChips(
 		const pull = chip('Pull', 'pressHold', { fill, held });
 		if (offer === 'pickPull') return [chip('Pick up', 'tap'), pull];
 		return [...ride, pull];
+	}
+	// Beside the Cyclone with something to pour (#3436): a tap gets on, or picks up what lies there.
+	if (offer === 'fill' || offer === 'pickFill') {
+		const pour = chip('Fill tank', 'hold', { fill, held });
+		return offer === 'pickFill' ? [chip('Pick up', 'tap'), pour] : [...ride, pour];
 	}
 	const split = SPLIT[offer];
 	if (split) {

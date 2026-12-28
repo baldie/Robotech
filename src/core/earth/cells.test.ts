@@ -1,5 +1,5 @@
 // Protoculture on Earth (#2897), played as the game plays it: the pilot's hands
-// through `stepRun`, riding, walking, carrying and filling.
+// through `stepRun`, riding, walking, carrying and filling. ./pickups.test has what flies to them.
 import { describe, expect, it } from 'vitest';
 import type { RuinSim } from '../city/ruinSim';
 import { reachOf } from '../collision/reach';
@@ -48,15 +48,15 @@ function play(run: Run, ticks: number, input: RunInput): RunStep[] {
 }
 const after = (run: Run, ticks: number, input: RunInput) => play(run, ticks, input).at(-1)!.run;
 
-/** Beside the Cyclone and facing it, with `level` in the tank and a cell in hand or not. */
-function beside(run: Run, level: number, held: boolean): Run {
+/** Beside the Cyclone and facing it, with `level` in the tank and `belt` ticks on them. */
+function beside(run: Run, level: number, belt = 0): Run {
 	const { x, y, z } = bikeOf(run);
 	expect(run.tank, 'a tank').toBeDefined();
 	expect(run.cells, 'cells').toBeDefined();
 	return {
 		...placePilot(run, rules, { x, y, z: z - 0.9 }, 0),
 		tank: { ...run.tank!, level },
-		cells: { ...run.cells!, held }
+		cells: { ...run.cells!, belt, whole: belt }
 	};
 }
 
@@ -117,7 +117,7 @@ function onFootFrom({ world, spawn }: typeof sim): (s: Spot) => boolean {
 
 describe('Protoculture on Earth (#2897)', () => {
 	it('ridden dry, walked for, carried back and poured in, the Cyclone rides again', () => {
-		let run = beside(begin(), CELLS.start, false);
+		let run = beside(begin(), CELLS.start);
 		run = after(run, 1, use);
 		expect(run.drive?.id).toBe(bikeId);
 		// Down the main street until it dies under them, and they are off it.
@@ -139,14 +139,14 @@ describe('Protoculture on Earth (#2897)', () => {
 		const cell = lying(run).sort((a, b) => apart(a.at, here) - apart(b.at, here))[0]!;
 		const there = walked(run, cell.at, 1.2, 90);
 		expect(there, 'at the cell').not.toBeNull();
-		run = after(there!, 1, use);
-		expect(heldBy(run, rules)).toEqual({ kind: 'cell' });
+		run = after(there!, 60, STILL);
+		expect(run.cells!.belt).toBe(CELLS.cell);
 		expect(lying(run).some((d) => d.id === cell.id)).toBe(false);
 		// Back to the bike with it, poured in, and away.
 		const back = walked(run, bikeOf(run), 1.8, 90);
 		expect(back, 'back at the bike').not.toBeNull();
-		run = after(back!, 1, use);
-		expect(heldBy(run, rules)).toBeNull();
+		run = after(back!, 45, hands({ exitHeld: () => true }));
+		expect(run.cells!.belt).toBe(0);
 		expect(levelOf(run)).toBeCloseTo(CELLS.cell);
 		run = after(run, 1, use);
 		expect(run.drive?.id).toBe(bikeId);
@@ -154,16 +154,16 @@ describe('Protoculture on Earth (#2897)', () => {
 	}, 30_000);
 
 	it('burns a full tank in about two minutes, moving or not, and nothing on foot', () => {
-		const on = after(beside(begin(), CELLS.tank, false), 1, use);
+		const on = after(beside(begin(), CELLS.tank), 1, use);
 		const full = levelOf(on)!;
 		for (const input of [STILL, drive(1)])
 			expect(full - levelOf(after(on, 600, input))!).toBeCloseTo(CELLS.tank / 12, 3);
-		const afoot = beside(begin(), 5, false);
+		const afoot = beside(begin(), 5);
 		expect(levelOf(after(afoot, 600, STILL))).toBe(5);
 	});
 
 	it('dry, still steers and brakes as it rolls, and never pulls', () => {
-		const on = after(beside(begin(), 1, false), 1, use);
+		const on = after(beside(begin(), 1), 1, use);
 		const fast = { ...on.drive!, x: -300, z: 300, heading: 0, vx: 0, vz: 20 };
 		const rolling = after({ ...on, tank: { ...on.tank!, level: 1e-4 }, drive: fast }, 1, STILL);
 		expect(rolling.drive?.dry).toBe(true);
@@ -176,40 +176,55 @@ describe('Protoculture on Earth (#2897)', () => {
 	});
 
 	it('takes nobody on with nothing in it', () => {
-		const run = beside(begin(), 0, false);
+		const run = beside(begin(), 0);
 		expect(driveOffer(run, rules)).toBeNull();
 		const step = play(run, 1, use)[0]!;
 		expect(step.run.drive ?? null).toBeNull();
 		expect(step.cells?.refused).toBe('empty');
 	});
 
-	it('full, takes no cell: the press gets on, and the cell is left on the ground', () => {
-		const run = beside(begin(), CELLS.tank, true);
+	it('full, takes none: the press gets on, and what the pilot has stays on them', () => {
+		const run = beside(begin(), CELLS.tank, 6);
 		expect(useOffer(run, rules)).toBeNull();
 		expect(driveOffer(run, rules)).toBe('in');
 		const step = play(run, 1, use)[0]!;
-		expect(step.cells?.refused).toBe('full');
 		expect(step.run.drive?.id).toBe(bikeId);
-		expect(heldBy(step.run, rules)).toBeNull();
-		expect(lying(step.run)).toHaveLength(lying(run).length + 1);
-		// Got off beside it again, that cell never comes between the pilot and the bike.
-		const again = after(after(step.run, 1, use), 1, STILL);
+		expect(step.run.cells!.belt).toBe(6);
+		expect(lying(step.run)).toHaveLength(lying(run).length);
+	});
+
+	it('full, a pod in hand goes down behind the pilot as they get on, and is in nobody’s way after', () => {
+		const full = beside(begin(), CELLS.tank);
+		const run = { ...full, cells: { ...full.cells!, pod: 8 } };
+		const on = after(run, 1, use);
+		expect(on.drive?.id).toBe(bikeId);
+		expect(heldBy(on, rules)).toBeNull();
+		expect(lying(on).at(-1)!.item).toEqual({ kind: 'cell', pod: 8 });
+		// Got off beside it again, that pod never comes between the pilot and the bike.
+		const again = after(after(on, 1, use), 1, STILL);
 		expect(again.drive ?? null).toBeNull();
 		const mounted = after({ ...again, tank: { level: CELLS.tank, max: CELLS.tank } }, 1, use);
 		expect(mounted.drive?.id).toBe(bikeId);
 	});
 
 	it('never holds more than its most, and offers to fill until the bar reads full', () => {
-		const run = beside(begin(), CELLS.tank - 1.5, true);
+		const run = beside(begin(), CELLS.tank - 1.5, 3);
 		expect(useOffer(run, rules)).toBe('fill');
-		const step = play(run, 1, use)[0]!;
-		expect(step.cells?.filled).toBe(true);
-		expect(step.run.drive ?? null).toBeNull();
-		expect(levelOf(step.run)).toBe(CELLS.tank);
+		const end = after(run, 60, hands({ exitHeld: () => true }));
+		expect(end.drive ?? null).toBeNull();
+		expect(levelOf(end)).toBe(CELLS.tank);
+		expect(useOffer(end, rules)).toBeNull();
 	});
 
-	it('leaves a cell where it was dropped, for good, and carries one at a time', () => {
-		let run = beside(begin(), 3, true);
+	it('leaves a pod where it was dropped, for good, and has nothing of the belt to drop', () => {
+		let run = beside(begin(), 3, 3);
+		const kept = after(
+			placePilot(run, rules, { x: -250, y: 0, z: 40 }, 0),
+			1,
+			hands({ drop: () => true })
+		);
+		expect([kept.cells!.belt, lying(kept).length]).toEqual([3, lying(run).length]);
+		run = { ...run, cells: { ...run.cells!, pod: 8 } };
 		run = placePilot(run, rules, { x: -250, y: 0, z: 40 }, 0);
 		run = after(run, 1, hands({ drop: () => true }));
 		const mine = lying(run).at(-1)!;
@@ -218,14 +233,15 @@ describe('Protoculture on Earth (#2897)', () => {
 		run = after({ ...run, clock: run.clock + 10 * 60_000 }, 5, STILL);
 		expect(lying(run).find((d) => d.id === mine.id)?.at).toEqual(mine.at);
 		// Taking it with one in hand swaps them.
-		const both = { ...run, cells: { ...run.cells!, held: true } };
-		const swapped = after(both, 1, use);
-		expect(heldBy(swapped, rules)).toEqual({ kind: 'cell' });
+		const both = { ...run, cells: { ...run.cells!, pod: 5 } };
+		const down = after(both, 1, use);
+		const swapped = after(down, 1, hands({ exitTap: () => true }));
+		expect(heldBy(swapped, rules)).toEqual({ kind: 'cell', pod: 8 });
 		expect(lying(swapped)).toHaveLength(lying(both).length);
 	});
 
 	it('is always there to find: with none left, one turns up at once, away from the pilot', () => {
-		let run = beside(begin(), 0, false);
+		let run = beside(begin(), 0);
 		for (let n = 0; n < 60; n++) {
 			run = after({ ...run, hand: { ...run.hand!, dropped: [] } }, 1, STILL);
 			const [cell, ...more] = lying(run);
@@ -311,7 +327,7 @@ describe('Protoculture on Earth (#2897)', () => {
 		expect(marks.every(takesBeam)).toBe(true);
 	});
 
-	it('loses its beam once taken, has it back put down, and none thrown (#3185)', () => {
+	it('loses its beam once taken, and has none thrown (#3185)', () => {
 		const beams = (run: Run) =>
 			itemLoot(run, {})
 				.filter(takesBeam)
@@ -321,13 +337,10 @@ describe('Protoculture on Earth (#2897)', () => {
 		// Clear of the bike, facing it.
 		const run = placePilot(begin(), rules, { x, y, z: z - 1 }, 0);
 		expect(beams(run)).toContainEqual(first!.at);
-		const held = after(run, 1, use);
-		expect(heldBy(held, rules)).toEqual({ kind: 'cell' });
+		const held = after(run, 60, STILL);
+		expect(held.cells!.belt).toBe(CELLS.cell);
 		expect(beams(held)).toHaveLength(CELLS.out - 1);
 		expect(beams(held)).not.toContainEqual(first!.at);
-		const down = after(held, 1, hands({ drop: () => true }));
-		expect(beams(down)).toHaveLength(CELLS.out);
-		expect(beams(down)).toContainEqual(lying(down).at(-1)!.at);
 		// In the air, calling or spent, it is no pickup.
 		const open = placePilot(held, rules, { x: -60, y: 0, z: 0 }, Math.PI / 2);
 		let gone = after(open, 1, use);
@@ -368,8 +381,8 @@ describe('Protoculture on Earth (#2897)', () => {
 			const { lot } = sim.layout.buildings[house]!;
 			const [dx, dz] = [out(lot.x0, lot.x1, at.x), out(lot.z0, lot.z1, at.z)];
 			const feet = { x: at.x + dx, y: at.y, z: at.z + dz };
-			run = after(placePilot(run, rules, feet, Math.atan2(-dx, -dz)), 1, use);
-			expect(heldBy(run, rules), `house ${house}`).toEqual({ kind: 'cell' });
+			run = after(placePilot(run, rules, feet, Math.atan2(-dx, -dz)), 60, STILL);
+			expect(run.cells!.belt, `house ${house}`).toBe(CELLS.cell);
 		}
 	}, 30_000);
 
