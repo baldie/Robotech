@@ -5,6 +5,9 @@
  * doors are cut), so the opening is cut here, from the panes the run holds
  * broken (`Run.broken`).
  *
+ * A home of the Earth town has no glass to break: its broken windows are open
+ * from the start (`Pane.open`, #3493), its boarded ones are no pane at all.
+ *
  * Only where the rules hand over the panes (`RunRules.windows`).
  */
 import type { Pane } from '../city/glass';
@@ -30,6 +33,10 @@ export interface PaneIndex {
 	/** The panes any of whose glass may be within `reach` of (x, z). */
 	near(x: number, z: number, reach: number): readonly Pane[];
 }
+
+/** Whether somebody, or a round, can go through `pane`: its glass is among the `broken`, or it never had any. */
+export const standsOpen = (pane: Pane, broken: ReadonlySet<string> | null): boolean =>
+	!!pane.open || !!broken?.has(pane.id);
 
 /** Grid cell (m) the panes are kept in on plan. */
 const CELL = 8;
@@ -155,7 +162,7 @@ export function openWindows(
 	if (!broken?.size) return world;
 	return {
 		near(x, z, reach, y0, y1) {
-			const open = index.near(x, z, reach).filter((p) => broken.has(p.id));
+			const open = index.near(x, z, reach).filter((p) => standsOpen(p, broken));
 			return cutOpenings(world.near(x, z, reach, y0, y1), open);
 		}
 	};
