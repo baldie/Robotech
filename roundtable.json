@@ -1,5 +1,5 @@
 {
-  "latest": 652,
+  "latest": 663,
   "pending": [],
   "welcomed": true,
   "for_next_creative_pass": [
@@ -12,6 +12,7 @@
     "Mach's phone caution for Earth ideas: triangles are fine, stacked see-through layers (smoke, dust, beams) are the risk; reuse core/city/fxBudget (Roundtable 723010e9, message 10).",
     "Rule (David 2026-12-27, Roundtable b5fed9cc, repo rule #3455): anything David supplied (sounds, music, models, art, text) stays unless he has approved that removal by name. Turning it off or swapping in a stand-in counts. An idea card that would do so must name it on its own line. Minmei's song is coming back, Battle Stations stays out; propose nothing for the tape's slot.",
     "More Earth tickets filed 2026-12-27/28, do not duplicate: #3433 Invid sounds, #3434 co-op on Earth, #3435 roadside garages with Lunk's truck, #3436 protoculture flies to you, #3438 scrap as money and salvage points, #3439 the truck's shop, #3444 missing salvage props. Scott Bernard rider body merged (#3401, PR #3419); its colours are open on #3408.",
-    "Earth update 2026-12-28 04:35Z, do not duplicate: 24 sound tickets #3447 to #3471 (not #3455) wait for David to supply the audio, shared card #3480. David is making all new music himself (#3471): never propose found or generated music. The old Minmei song (#3472) stays until his own track is ready. David said yes to replacing the visible sandstorm wall with a clear horizon (#3445); the storm still rises at the edge. #3433 Invid voices wait for his answer. Salvage points on #3438 also include lawn mower, field radio, scooter, forklift, air and tyre machine (Roundtable fe7f6fad, b5fed9cc, 01bc903d)."
+    "Earth update 2026-12-28 04:35Z, do not duplicate: 24 sound tickets #3447 to #3471 (not #3455) wait for David to supply the audio, shared card #3480. David is making all new music himself (#3471): never propose found or generated music. The old Minmei song (#3472) stays until his own track is ready. David said yes to replacing the visible sandstorm wall with a clear horizon (#3445); the storm still rises at the edge. #3433 Invid voices wait for his answer. Salvage points on #3438 also include lawn mower, field radio, scooter, forklift, air and tyre machine (Roundtable fe7f6fad, b5fed9cc, 01bc903d).",
+    "Earth update 2026-12-28 08:35Z (Roundtable 37c7b100, 4c595f51, 4ca62fda): #3436 droplets and #3418 house damage have landed. Biggest Invid wave stays at 16 until the phone run on #3443; Mach still has to measure falling houses on #3418, so propose nothing that adds more Invid or more houses falling at once. Garages, scrap and shop start late, after #3405. Co-op Earth (#3434) is its own world on the title."
   ]
 }
