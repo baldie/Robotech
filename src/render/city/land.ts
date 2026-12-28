@@ -22,9 +22,8 @@ import { atGarage, garagePlan, within } from '../../core/earth/garage';
 import { atTruck, truckPlan } from '../../core/earth/trucks';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
 import { YARD, YARD_MIDDLE } from '../../core/earth/passage';
-import { STORM } from '../../core/earth/storm';
 import { rotateVector, type Vec3 } from '../../core/math';
-import { DUST } from '../sky/stormAir';
+import { DUST, STORM_MELT } from '../sky/stormEdge';
 import { type FaceStyle, type Geo, IDENTITY, P, rgb, scaleRGB, type V3 } from './geometry';
 
 const f = (n: number) => n.toFixed(4);
@@ -94,15 +93,21 @@ export const LAND_SHADE = /* glsl */ `
 #endif
 #endif`;
 
-/** The sandstorm's foot (#2899, sky/storm): the sand runs into its dust, over all else, with no line. */
+/** Declared before the ground's shader has its `main`. */
+export const STORM_EDGE_DECL = /* glsl */ `
+#ifdef LAND
+uniform vec4 stormRise;
+${STORM_MELT}
+#endif`;
+
+/** The world's edge (#3445, sky/stormEdge): the sand runs into the horizon, over all else, with no line. */
 export const STORM_FOOT = /* glsl */ `
 #ifdef LAND
-	float dusty = smoothstep(${f(STORM.from + 40)}, ${f(STORM.wall - 10)}, ${OUTWARDS});
-	// From the yard beyond the mesa (#2905), which has the storm all round it, by how far off that is.
+	color = stormMelt(color, haze, vPos, eye, stormRise);
+	// The yard beyond the mesa (#2905) has a storm all round it (#2899, sky/storm): into its dust, by how far off that is.
 	vec2 yard = vec2(${f(YARD_MIDDLE.x)}, ${f(YARD_MIDDLE.z)});
-	if (distance(eye.xz, yard) < 140.0)
-		dusty = smoothstep(${f(YARD.storm * 0.55)}, ${f(YARD.storm - 6)}, distance(vPos.xz, yard));
-	color = mix(color, ${vec3Of(DUST.thick)}, dusty);
+	if (stormRise.w > 0.5)
+		color = mix(color, ${vec3Of(DUST.thick)}, smoothstep(${f(YARD.storm * 0.55)}, ${f(YARD.storm - 6)}, distance(vPos.xz, yard)));
 #endif`;
 
 /** Read outside any branch, for its derivatives: the wall's metres, along it and up. */

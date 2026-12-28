@@ -49,6 +49,8 @@ export interface CityLook {
 	readonly rough?: CityRough;
 	/** An open place's sun (#2890, townLight.ts): its colour, and its shade's. Absent: the ceiling's white daylight. */
 	readonly sun?: SunLight;
+	/** Its world ends in the sandstorm (#3445, sky/stormEdge): what is out there runs into the horizon. */
+	readonly edge?: true;
 }
 
 /** What a low sun does to a colour: multiplied in. */

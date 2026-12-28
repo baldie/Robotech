@@ -64,6 +64,7 @@ import {
 	type MovedCar,
 	type ParkedCar
 } from '../../core/drive';
+import { sinkAt } from '../../core/earth/softSand';
 import { claimFx } from '../../core/city/fxBudget';
 import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
 import { carSmokeSources, createCarSmoke } from '../../core/smoke/carSmoke';
@@ -362,7 +363,8 @@ export function createDriveView(
 			bike.at = left;
 			if (!left) return;
 			const wreck = 'blown' in left && !!left.blown;
-			const at = (ridden && pose?.position) || left;
+			// Left in the storm's soft sand (#3445), it stays as deep as it was ridden.
+			const at = (ridden && pose?.position) || { ...left, y: left.y - sinkAt(left) };
 			const heading = (ridden && pose?.facing) ?? left.heading;
 			const on = ('tilt' in left && left.tilt) || { pitch: 0, roll: 0, lift: 0 };
 			const stance = wreck

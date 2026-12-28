@@ -3178,6 +3178,13 @@ function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof 
 	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
 	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
+/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
+function sunk<P extends { readonly position: Vec3 }>(pilot: P): P {
+	const down = rules.storm?.sinkAt(pilot.position) ?? 0;
+	if (!down) return pilot;
+	const { x, y, z } = pilot.position;
+	return { ...pilot, position: { x, y: y - down, z } };
+}
 /**
  * The run's cars as drawn between steps (#2843): the one in the Battloid's
  * hand by the machine's own drawn pose, so the hand and the car move as one.
@@ -5625,7 +5632,7 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
 	const pilotNow =
 		run.foot && run.footBefore
-			? easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)
+			? sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased))
 			: null;
 	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
 	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
@@ -5748,7 +5755,9 @@ engine.runRenderLoop(() => {
 						engine: engineHeard(
 							d,
 							!!d && rules.drive.code.engineOn(d),
-							rules.drive.tuning.classes.cyclone.top
+							rules.drive.tuning.classes.cyclone.top,
+							// Labouring in the soft sand (#3445).
+							d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
 						),
 						noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
 					}
