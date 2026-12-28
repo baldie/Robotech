@@ -148,7 +148,7 @@
     "judged": "2026-12-28T22:35Z missed, change stays (H17-fast-suite-regrowth/1: ratio 48.4 against 41 or less); card #3664"
   },
   "CREW_PACE": {
-    "value": "mach 2/3, lark 3/3, bugloop 2/3 (day/night hours)",
+    "value": "mach 2/3, lark 3/3, bugloop 1/2 (day/night hours)",
     "range": [
       1,
       3

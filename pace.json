@@ -1,6 +1,6 @@
 {
-  "changed_at": "2026-12-28T22:23:54Z",
-  "reason": "Mach day 1 to 2, Lark day 2 to 3, bug loop 1/2 to 2/3: Claude's last 24 h used 15 points (1% at 2026-12-27T22:17Z, 16% at 2026-12-28T22:14Z), which lands the week at about 105%, over the 90% ceiling for the second run in a row. The burn rule slows the crew before it cuts builders. Workers unchanged at Claude 4, AGY 2, review 2; Claude 3 is next, from 2026-12-29T04:22Z if still over, or at once at 5 points ahead of an even pace (2.6 now).",
+  "changed_at": "2026-12-28T22:36:33Z",
+  "reason": "Mach day 1 to 2, Lark day 2 to 3, bug loop stays 1/2 (3 at night would have left it one run of four): Claude's last 24 h used 15 points (1% at 2026-12-27T22:17Z, 16% at 2026-12-28T22:14Z), which lands the week at about 105%, over the 90% ceiling for the second run in a row. The burn rule slows the crew before it cuts builders. Workers unchanged at Claude 4, AGY 2, review 2; Claude 3 is next, from 2026-12-29T04:22Z if still over, or at once at 5 points ahead of an even pace (2.5 now).",
   "agents": {
     "mach": {
       "day_hours": 2,
@@ -11,8 +11,8 @@
       "night_hours": 3
     },
     "bugloop": {
-      "day_hours": 2,
-      "night_hours": 3
+      "day_hours": 1,
+      "night_hours": 2
     }
   },
   "workers": {
