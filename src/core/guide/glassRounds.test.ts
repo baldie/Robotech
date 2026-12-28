@@ -495,4 +495,110 @@ describe('foes and glass (#1391)', () => {
 			expect(demolishes({ foeGlass: false }, 'tactical')).toBe(true);
 		});
 	});
+
+	describe('opening hunt bursts do not terminate in mid-air (#3637)', () => {
+		function firstBurstFor(
+			role: Role,
+			from: { x: number; y: number; z: number },
+			quarry: Quarry,
+			glass = false
+		) {
+			const rules = rulesOf(world);
+			let lead: Lead = startRoam(
+				{
+					travelled: 0,
+					position: from,
+					before: from,
+					orientation: lookRotation(north),
+					moving: true,
+					health: createHealth(role === 'boss' ? 'leader' : 'heavy'),
+					role,
+					...(role === 'boss'
+						? {}
+						: { walker: { stand: GLAUG.stand, grounded: true, stride: 0, hopMs: 60_000 } })
+				},
+				rules,
+				7
+			);
+			lead = {
+				...lead,
+				roam: {
+					...lead.roam!,
+					alert: {
+						...createAlert(),
+						state: 'spotted',
+						at: quarry.position,
+						sees: true,
+						...(glass ? { glass: true } : {})
+					}
+				}
+			};
+			const shots: RoamShot[] = [];
+			for (let t = 0; t < 5000 && shots.length < 10; t += STEP_MS) {
+				const out = stepRoam(lead, rules, quarry, STEP_MS);
+				lead = out.lead;
+				for (const s of out.shots) if (s.kind === 'pulse') shots.push(s);
+			}
+			return shots;
+		}
+
+		it('officer firing at a 2nd-storey pilot through a window does not burst opening rounds in empty mid-air outside the facade', () => {
+			const shots = firstBurstFor('officer', street(GLASS_X), afoot(soles(GLASS_X)), true);
+			expect(shots.length).toBeGreaterThan(0);
+			const midAir = shots.filter(
+				(s) => s.lands === 'world' && s.to.z < WALL_Z - 0.5 && s.to.y > 0.5
+			);
+			expect(midAir).toEqual([]);
+			// Rounds that miss past the edge of the lone block into empty air terminate without a world impact.
+			const missedPast = shots.filter((s) => s.to.x < part.x0 - 0.5 && s.to.y > 0.5);
+			for (const s of missedPast) expect(s.lands).toBe('none');
+		});
+
+		it('officer centred on the glazed facade reaches the building on its opening burst instead of stopping short in mid-air', () => {
+			// Mid-facade window at x = 55.5: opening burst sweeps across the south wall at z = 50.
+			const midX = 55.5;
+			const shots = firstBurstFor('officer', street(midX), afoot(soles(midX)), true);
+			expect(shots.length).toBeGreaterThan(0);
+			const midAir = shots.filter(
+				(s) => s.lands === 'world' && s.to.z < WALL_Z - 0.5 && s.to.y > 0.5
+			);
+			expect(midAir).toEqual([]);
+			expect(shots.some((s) => s.lands === 'world' && Math.abs(s.to.z - WALL_Z) < 0.1)).toBe(true);
+		});
+
+		it('rooftop pilot hunted from the street: upward opening rounds do not burst in mid-air off the roof edge', () => {
+			const rooftop = { x: 55, y: part.y1, z: WALL_Z + 2 };
+			const shots = firstBurstFor('officer', street(55), afoot(rooftop));
+			expect(shots.length).toBeGreaterThan(0);
+			const midAir = shots.filter(
+				(s) => s.lands === 'world' && s.to.z < WALL_Z - 0.5 && s.to.y > 0.5
+			);
+			expect(midAir).toEqual([]);
+			expect(shots.some((s) => s.lands === 'none')).toBe(true);
+		});
+
+		it('rooftop pilot hunted from above: downward opening rounds carry on to the facade or street instead of stopping at roof height in mid-air', () => {
+			const rooftop = { x: 55, y: part.y1, z: WALL_Z + 2 };
+			const aloft = { x: 55, y: 80, z: street(55).z };
+			const shots = firstBurstFor('boss', aloft, afoot(rooftop));
+			expect(shots.length).toBeGreaterThan(0);
+			const midAir = shots.filter(
+				(s) => s.lands === 'world' && s.to.z < WALL_Z - 0.5 && s.to.y > 0.5
+			);
+			expect(midAir).toEqual([]);
+		});
+
+		it('machine in open air: rounds flying past into empty sky carry lands: none instead of popping mid-air world impacts', () => {
+			const highCraft: Quarry = {
+				position: { x: 55, y: 90, z: street(55).z + 40 },
+				afoot: false,
+				forward: { x: 0, y: 0, z: -1 }
+			};
+			const shots = firstBurstFor('officer', street(55), highCraft);
+			expect(shots.length).toBeGreaterThan(0);
+			const sky = shots.filter((s) => s.to.y > part.y1 + 1);
+			expect(sky.length).toBeGreaterThan(0);
+			for (const s of sky) expect(s.lands).toBe('none');
+		});
+	});
 });
