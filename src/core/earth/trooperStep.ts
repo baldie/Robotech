@@ -46,7 +46,7 @@ const GLASS = 0.5;
 /** Off the ground by more than this (m), on a floor or a roof, feet are not felt in it. */
 const OFF = 1;
 
-/** What this step shook the ground with, before the Invid moved: a mine goes off after (`blown`). */
+/** What this step shook the ground with, before the Invid moved: a mine or a car goes off after (`blown`). */
 export function shakesOf(step: RunStep, rules: RunRules): Shake[] {
 	const { foot, drive: d } = step.run;
 	const out: Shake[] = [];
@@ -68,16 +68,22 @@ export function shakesOf(step: RunStep, rules: RunRules): Shake[] {
 			out.push({ at, reach: SHAKES.jog + (SHAKES.sprint - SHAKES.jog) * k });
 		}
 	}
-	for (const { at } of [...(step.armour?.bursts ?? []), ...(step.carBlasts ?? [])])
-		out.push({ at, reach: SHAKES.blast });
+	for (const { at } of step.armour?.bursts ?? []) out.push({ at, reach: SHAKES.blast });
 	return out;
 }
 
-/** `step` once its mines have gone off (./mineStep), after everybody has moved: those under the ground feel them. */
+/**
+ * `step`, all of it done: those under the ground feel what went off after they had moved,
+ * its mines (./mineStep), the cars that were driven (core/run `carFuses`) and the street's
+ * own (city/street).
+ */
 export function blown(step: RunStep): RunStep {
 	const { scouts } = step.run;
-	const blew = step.mines?.blew;
-	if (!blew?.length || !scouts?.some((s) => s.trooper)) return step;
+	const blew = [
+		...(step.mines?.blew ?? []),
+		...[...(step.carBlasts ?? []), ...(step.street?.blasts ?? [])].map(({ at }) => at)
+	];
+	if (!blew.length || !scouts?.some((s) => s.trooper)) return step;
 	const shakes = blew.map((at): Shake => ({ at, reach: SHAKES.blast }));
 	return { ...step, run: { ...step.run, scouts: scouts.map((s) => shaken(s, shakes)) } };
 }
