@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { floorBelow } from '../collision/floor';
 import { ARMOUR } from '../drive/armour';
+import { bootDropTargets } from '../drive/bootDrop';
 import { EXPERIMENTS } from '../experiments';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
@@ -10,10 +11,11 @@ import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/worl
 import { stepRun, type Run, type RunRules } from '../run';
 import { code } from '../players/hands.checks';
 import { armoured, besides, JUMP, layoutOf, play, STILL, storeysOf } from './armourJump.checks';
+import { enforcerAt } from './enforcer';
 import { apart, dataOf, townOf } from './scout.checks';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { softGround } from './softGround';
-import { soldierAt } from './soldier';
+import { soldierAt, stepSoldier } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
 
 const SEED = 5;
@@ -204,6 +206,27 @@ describe('Boot drop (#3585)', () => {
 		const bEnd = bSteps.at(-1)!.run.scouts![0]!;
 		expect(scoutUp(bEnd)).toBe(true);
 		expect(bEnd.trooper!.phase).toBe('under');
+	});
+
+	it('leaves an Enforcer beside the landing unhurt and on its feet', () => {
+		const giant = enforcerAt(world, OPEN, -Math.PI / 2, 1);
+		const { x, z } = giant.position;
+		const { crush, knock } = bootDropTargets({ x: x + 1, y: 0, z }, [giant]);
+		expect(crush).toBeNull();
+		expect(knock).toEqual([]);
+	});
+
+	it('kills a Soldier while it is thrown back, and it lies there without its knockback', () => {
+		const soldier = soldierAt(world, OPEN, -Math.PI / 2, 1);
+		const shot: Scout = {
+			...soldier,
+			health: { ...soldier.health, left: 0 },
+			knocked: { vx: 11, vz: 0, ms: 1000 }
+		};
+		const { scout, down } = stepSoldier(shot, null, world, 1000 / 60);
+		expect(down).toEqual(soldier.position);
+		expect(scout.fell).toBe(true);
+		expect(scout.knocked).toBeUndefined();
 	});
 
 	it('keeps knees bent for half a second after a boot drop and does not double-trigger when dropping off a Soldier', () => {

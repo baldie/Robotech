@@ -11,15 +11,7 @@
  * Every number is a guess (taste:pacing), to change by playing it.
  */
 import type { Vec3 } from '../math';
-import {
-	buried,
-	ROYAL_SIZE,
-	SCOUT,
-	scoutUp,
-	SOLDIER_SIZE,
-	TROOPER_SIZE,
-	type Scout
-} from '../earth/scout';
+import { buried, SCOUT, scoutUp, SOLDIER_SIZE, TROOPER_SIZE, type Scout } from '../earth/scout';
 
 export interface BootDropTuning {
 	/** Horizontal reach (m) from the boots to a Scout's middle to crush it. */
@@ -66,7 +58,6 @@ export function crushableInFall(
 function heightOf(s: Scout): number {
 	if (s.kind === 'soldier') return SOLDIER_SIZE.y;
 	if (s.kind === 'shockTrooper') return TROOPER_SIZE.y - (s.trooper?.sunk ?? 0);
-	if (s.kind === 'royalCommand') return ROYAL_SIZE.y;
 	return SCOUT.size.y;
 }
 
@@ -104,8 +95,8 @@ export function bootDropTargets(
 	const knock: { readonly scout: Scout; readonly vx: number; readonly vz: number }[] = [];
 	for (const s of scouts) {
 		if (s === crush || !scoutUp(s) || buried(s)) continue;
-		// Only Scouts, Soldiers and surfaced Shock Troopers: a Royal Command Battloid is unaffected.
-		if (s.kind === 'royalCommand') continue;
+		// Only Scouts, Soldiers and surfaced Shock Troopers: a Royal Command Battloid or an Enforcer is unaffected.
+		if (s.kind === 'royalCommand' || s.kind === 'enforcer') continue;
 		// Mid-air flying Scouts are not knocked back along the ground.
 		if (s.flight?.phase === 'air') continue;
 		const dx = s.position.x - at.x;
