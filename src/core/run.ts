@@ -501,6 +501,7 @@ import type {
 	CarBlew,
 	CarBurst,
 	CarCondition,
+	CarOffer,
 	CarRound,
 	CarSeat,
 	CarStrike,
@@ -4073,6 +4074,20 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	return lying ? 'pick' : null;
 }
 
+/** The car the pilot on foot could get into (drive `carOffer`), across nothing solid to them (#3563): the prompt and the press both ask here. */
+function offeredCar(
+	run: Run,
+	rules: RunRules,
+	pilot: Pilot,
+	tuning = rules.drive!.tuning,
+	cars = rules.drive!.cars
+): CarOffer | null {
+	const kit = rules.drive!;
+	const street = streetWorld(run, rules);
+	const world = windowed(rules.ruins?.open(street, pilot.position) ?? street, run, rules);
+	return kit.code.carOffer(cars, run.cars, kit.condition, pilot, tuning, world);
+}
+
 /** Whether the pilot on foot stands beside the Cyclone, as getting on it asks (#2897), or within `reach` m of it. */
 export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
 	const kit = rules.drive;
@@ -4082,7 +4097,7 @@ export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
 	// Within a reach of its own (#2900), whatever other car is nearer.
 	const isBike = (c: ParkedCar) => !!kit.tuning.classes[c.cls].bike;
 	const cars = reach === undefined ? kit.cars : kit.cars.filter(isBike);
-	const offer = kit.code.carOffer(cars, run.cars, kit.condition, pilot, tuning);
+	const offer = offeredCar(run, rules, pilot, tuning, cars);
 	return !!offer?.runs && !!kit.tuning.classes[offer.car.cls].bike;
 }
 
@@ -8995,7 +9010,7 @@ function drive(
 		};
 	}
 	if (!press || !pilot.grounded) return null;
-	const offer = code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
+	const offer = offeredCar(run, rules, pilot);
 	if (!offer) return null;
 	const boarded = code.gasHeld(
 		code.boardCar(offer, run.cars, tuning, run.clock),
@@ -9224,7 +9239,7 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 		!boardable(run, rules);
 	if (other && other !== 'roof' && !spare) return null;
 	if (bikeDry(run, rules)) return null;
-	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
+	const offer = offeredCar(run, rules, pilot);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
 }
 
@@ -9233,9 +9248,7 @@ export function offersBike(run: Run, rules: RunRules): boolean {
 	const kit = rules.drive;
 	const { foot: pilot } = run;
 	if (!kit || !pilot) return false;
-	const cls =
-		run.drive?.cls ??
-		kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning)?.car.cls;
+	const cls = run.drive?.cls ?? offeredCar(run, rules, pilot)?.car.cls;
 	return !!cls && !!kit.tuning.classes[cls].bike;
 }
 
