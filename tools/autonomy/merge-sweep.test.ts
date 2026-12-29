@@ -1578,6 +1578,26 @@ describe('merge batches (#1776)', () => {
 		expect(w.members()).toEqual([1, 5]);
 	});
 
+	it('skips a held, green, up-to-date PR when it is the only one ready (#3672)', async () => {
+		const w = world({ prs: [p(1, { labels: ['held'] })] });
+		w.deps.containsMain = async () => true;
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.merges).toEqual([]);
+		expect(w.lines).toContain('#1: skip, held');
+	});
+
+	it('skips a held PR on a red main, even when it fixes main (#3672)', async () => {
+		const w = world({
+			prs: [p(1, { labels: ['held'] }), p(2, { headRef: 'fix-main-x', labels: ['held'] })],
+			mainRuns: [run('ci', 'failure')]
+		});
+		w.deps.containsMain = async () => true;
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.merges).toEqual([]);
+		expect(w.lines).toContain('#1: skip, held');
+		expect(w.lines).toContain('#2: skip, held');
+	});
+
 	it('red main (#1678): closes the open batch and merges only the fix', async () => {
 		const w = world({ prs: [p(1), p(2), p(3, { headRef: 'fix-main-x' })] });
 		await runSweep(w.deps);
