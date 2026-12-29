@@ -90,8 +90,12 @@ function standingOut(world: World) {
 }
 
 /** Whether a spot is open sand as things stand now, for a few looks at once: `cars` are where the ones that move are. */
-function sandOf({ layout, world }: ScoutWorld, cars: readonly Spot[]): (p: Spot) => boolean {
-	const ground = openGroundOf(layout, world);
+function sandOf(
+	{ layout, world }: ScoutWorld,
+	cars: readonly Spot[],
+	fallen?: (building: number) => boolean
+): (p: Spot) => boolean {
+	const ground = openGroundOf(layout, world, fallen);
 	const standing = standingOut(world);
 	const { room } = SKYFALL;
 	return (p) =>
@@ -108,10 +112,10 @@ function sandOf({ layout, world }: ScoutWorld, cars: readonly Spot[]): (p: Spot)
 }
 /** Whether one could come down at `p`. */
 export const openSand = (rules: RunRules, cars: readonly Spot[], p: Spot): boolean =>
-	sandOf(rules.scouts!.world, cars)(p);
+	sandOf(rules.scouts!.world, cars, rules.ruins?.fallen)(p);
 /** ...any of `run`'s. */
 export const sandIn = (run: Run, rules: RunRules): ((p: Spot) => boolean) =>
-	sandOf(rules.scouts!.world, run.cars ?? []);
+	sandOf(rules.scouts!.world, run.cars ?? [], rules.ruins?.fallen);
 
 /** `s`, that would stand at its own spot, up in the sky over it instead: the `nth` of its bunch. */
 export function fromSky(s: Scout, nth: number): Scout {
