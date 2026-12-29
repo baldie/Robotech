@@ -144,11 +144,6 @@ export const atTruck = (
 ): boolean =>
 	!!trucks?.some((t) => within(truckPlan(t), x, z, by) || within(truckApron(t), x, z, by));
 
-/** What the trucks are laid clear of: what the garages are, and the garages. */
-export interface TruckTown extends GarageTown {
-	readonly garages: readonly Garage[];
-}
-
 /** Lunk's truck parked beside garage `g` at a shared roadside stop (#3435): same facing, tailgate to the street, blue pole on the far side. */
 export function truckBeside(g: Garage): Truck {
 	const { right, out } = TRUCK.besideGarage;
@@ -236,61 +231,6 @@ export function layStops(town: GarageTown): { garages: Garage[]; trucks: Truck[]
 	while (kept.length && kept.length < TRUCK.count)
 		kept.push(best(spots, ({ g }) => Math.min(...kept.map((k) => apart(k.g, g)))));
 	return { garages: kept.map((s) => s.g), trucks: kept.map((s) => s.t) };
-}
-
-/** The town's trucks, along its streets: one down the first street, near where the pilot starts, and the rest as far apart as they can be. */
-export function layTrucks(town: TruckTown): Truck[] {
-	const keptOff: readonly (readonly [readonly Rect[], number])[] = [
-		[town.houses, TRUCK.houses],
-		[town.land.map(moundRect), TRUCK.things],
-		[town.garages.flatMap((g) => [garagePlan(g), garageApron(g)]), TRUCK.garages]
-	];
-	const free = (t: Truck) => {
-		const own = [truckPlan(t), truckApron(t)];
-		const off = (x: number, z: number) => Math.min(...own.map((r) => toRect(r, x, z)));
-		return (
-			off(town.start.x, town.start.z) >= TRUCK.start &&
-			town.roads.every((r) => rectApart(r, own[0]!) >= 0) &&
-			keptOff.every(([rects, by]) =>
-				rects.every((r) => own.every((mine) => rectApart(r, mine) >= by))
-			) &&
-			town.props.every(
-				(p) => p.y > 0 || off(p.x, p.z) >= (p.kind === 'lamp' ? TRUCK.lamps : TRUCK.things + 1)
-			)
-		);
-	};
-	const along = town.streets.map((s) => {
-		const out: Truck[] = [];
-		const reach = s.width / 2 + town.pavement + TRUCK.back + HALF.wide;
-		for (let a = s.from + HALF.long; a <= s.to - HALF.long; a += 2)
-			for (const side of [-1, 1])
-				for (const way of [-1, 1]) {
-					// Along the kerb, facing either way; the pole on the side away from the road.
-					const across = s.at + side * reach;
-					const at =
-						s.axis === 'x'
-							? { x: a, z: across, yaw: (way * Math.PI) / 2 }
-							: { x: across, z: a, yaw: way > 0 ? 0 : Math.PI };
-					const right = side * way * (s.axis === 'x' ? -1 : 1);
-					const { off, in: inward } = TRUCK.pole;
-					const pole = spotFrom(at, right * (HALF.wide + off), HALF.long - inward);
-					out.push({ ...at, pole });
-				}
-		return out.filter(free);
-	});
-	const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
-		Math.hypot(a.x - b.x, a.z - b.z);
-	const spots = along.flat();
-	const best = (of: readonly Truck[], score: (t: Truck) => number) =>
-		of.reduce((a, b) => (score(b) > score(a) ? b : a));
-	// The first on the street the pilot starts down, where that has room.
-	const near = along[0]?.length ? along[0] : spots;
-	const kept = near.length
-		? [best(near, (t) => -Math.abs(apart(t, town.start) - TRUCK.first))]
-		: [];
-	while (kept.length && kept.length < TRUCK.count)
-		kept.push(best(spots, (t) => Math.min(...kept.map((k) => apart(k, t)))));
-	return kept;
 }
 
 /** A truck's nose, cab and loaded bed, solid to the ground and right through though it is open, and its pole. */

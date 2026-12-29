@@ -113,8 +113,10 @@ function buildGarageShell(shells: ReturnType<typeof geometry>, g: Garage, index:
 	const plinth = 0.65;
 	const wallTop = tall - wall;
 
-	// Concrete bay floor pad & side apron under the workbench (kept within garagePlan).
-	localBox(shells, g, [-w, w + awning.out], [0.005, 0.045], [-d, d], L.slab);
+	// Concrete bay floor pad inside the walls, and the side apron under the workbench (kept
+	// within garagePlan): neither shares a wall's outer plane, or the two would flicker.
+	localBox(shells, g, [-half, half], [0.005, 0.045], [-d + wall, d], L.slab);
+	localBox(shells, g, [w, w + awning.out], [0.005, 0.045], [-d + 0.14, d], L.slab);
 
 	// Back, left, and right walls: darker weathered plinth below, faded sandstone stucco above.
 	localBox(shells, g, [-w, w], [0, plinth], [-d, -d + wall], L.plinth);
@@ -130,8 +132,14 @@ function buildGarageShell(shells: ReturnType<typeof geometry>, g: Garage, index:
 	localBox(shells, g, [-half, half], [door, wallTop], [d - wall, d], L.lintel);
 
 	// Dark steel bay jambs & drip header framing the door opening.
-	localBox(shells, g, [-w, -half], [0, wallTop], [d, d + 0.05], L.trim);
-	localBox(shells, g, [half, w], [0, wallTop], [d, d + 0.05], L.trim);
+	// The jambs break at the header, which stands barely prouder than they do.
+	for (const up of [
+		[0, door],
+		[door + 0.1, wallTop]
+	] as const) {
+		localBox(shells, g, [-w, -half], up, [d, d + 0.05], L.trim);
+		localBox(shells, g, [half, w], up, [d, d + 0.05], L.trim);
+	}
 	localBox(shells, g, [-w, w], [door, door + 0.1], [d, d + 0.06], L.trim);
 
 	// Rear corner trim columns for silhouette definition.
@@ -193,8 +201,13 @@ function buildGarageShell(shells: ReturnType<typeof geometry>, g: Garage, index:
 	localBox(shells, g, [-0.1, 0.1], [peak + rt - 0.02, peak + rt + 0.08], [-ed, ed], L.roofRib);
 
 	// Boarded-up workshop window on the -right (left) side wall so it reads as an abandoned garage.
-	localBox(shells, g, [-w - 0.04, -w], [1.55, 2.45], [-0.95, 0.95], L.trim);
-	localBox(shells, g, [-w - 0.05, -w - 0.04], [1.62, 2.38], [-0.87, 0.87], L.glass);
+	// Four frame pieces round the glass, each layer more than FIGHT_GAP (render/coplanar) off the next.
+	const frame = [-w - 0.05, -w] as const;
+	localBox(shells, g, frame, [1.55, 1.62], [-0.95, 0.95], L.trim);
+	localBox(shells, g, frame, [2.38, 2.45], [-0.95, 0.95], L.trim);
+	localBox(shells, g, frame, [1.62, 2.38], [-0.95, -0.87], L.trim);
+	localBox(shells, g, frame, [1.62, 2.38], [0.87, 0.95], L.trim);
+	localBox(shells, g, [-w - 0.025, -w], [1.62, 2.38], [-0.87, 0.87], L.glass);
 	localBox(shells, g, [-w - 0.09, -w - 0.05], [1.74, 1.9], [-1.02, 1.02], L.benchTop);
 	localBox(shells, g, [-w - 0.09, -w - 0.05], [2.08, 2.24], [-1.02, 1.02], L.benchShelf);
 
@@ -332,6 +345,7 @@ export function createGarageView(
 	const shells = geometry();
 	made.forEach(({ g }, k) => buildGarageShell(shells, g, k));
 	const walls = mesh('Garages', shells);
+	walls.freezeWorldMatrix();
 	const doors = made.map(({ g, door: { center: c, half: h } }, k) => {
 		// Hung from its top edge, so that rolling it up is a scale.
 		const geom = geometry();

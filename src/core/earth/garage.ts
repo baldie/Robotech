@@ -98,10 +98,6 @@ const HALF = { wide: GARAGE.wide / 2, deep: GARAGE.deep / 2 };
 export const garagePlan = (g: Garage): Rect =>
 	rectFrom(g, [-HALF.wide, HALF.wide + GARAGE.awning.out], [-HALF.deep, HALF.deep]);
 
-/** Just `g`'s four walls on plan, without the side awning. */
-export const garageShellPlan = (g: Garage): Rect =>
-	rectFrom(g, [-HALF.wide, HALF.wide], [-HALF.deep, HALF.deep]);
-
 /** Where `g`'s outdoor repair kit workbench sits, on its +right wall facing the truck (#3435). */
 export const garageRack = (g: Garage): Vec3 => {
 	const { x, z } = spotFrom(g, HALF.wide + GARAGE.rack.deep / 2, GARAGE.rack.out);
@@ -155,49 +151,6 @@ export interface GarageTown {
 	readonly land: readonly Mound[];
 	readonly pavement: number;
 	readonly start: { readonly x: number; readonly z: number };
-}
-
-/** The town's garages: of everywhere one could front a street, the few that stand furthest apart. */
-export function layGarages(town: GarageTown): Garage[] {
-	const mounds = town.land.map(moundRect);
-	const free = (g: Garage) => {
-		const plan = garagePlan(g);
-		const apron = garageApron(g);
-		const clear = (r: Rect, by: number) => rectApart(r, plan) >= by && rectApart(r, apron) >= by;
-		const off = (x: number, z: number) => Math.min(toRect(plan, x, z), toRect(apron, x, z));
-		return (
-			off(town.start.x, town.start.z) >= GARAGE.start &&
-			town.roads.every((r) => rectApart(r, plan) >= 0) &&
-			town.houses.every((r) => clear(r, GARAGE.houses)) &&
-			mounds.every((r) => clear(r, GARAGE.things)) &&
-			town.props.every(
-				(p) => p.y > 0 || off(p.x, p.z) >= (p.kind === 'lamp' ? GARAGE.lamps : GARAGE.things + 1)
-			)
-		);
-	};
-	const spots = town.streets.flatMap((s) => {
-		const out: Garage[] = [];
-		const reach = s.width / 2 + town.pavement + GARAGE.back + HALF.deep;
-		for (let a = s.from + HALF.wide; a <= s.to - HALF.wide; a += 2)
-			for (const side of [-1, 1]) {
-				const across = s.at + side * reach;
-				out.push(
-					s.axis === 'x'
-						? { x: a, z: across, yaw: side > 0 ? Math.PI : 0 }
-						: { x: across, z: a, yaw: (-side * Math.PI) / 2 }
-				);
-			}
-		return out.filter(free);
-	});
-	const kept: Garage[] = [];
-	while (kept.length < GARAGE.count && spots.length) {
-		const from = kept.length ? kept : [town.start];
-		const least = (g: Garage) => Math.min(...from.map((k) => Math.hypot(k.x - g.x, k.z - g.z)));
-		const far = spots.reduce((a, b) => (least(b) > least(a) ? b : a));
-		if (kept.length && least(far) < GARAGE.wide * 2) break;
-		kept.push(far);
-	}
-	return kept;
 }
 
 /** A garage's walls, roof, side workbench and awning, and its door, shut. */

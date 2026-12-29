@@ -9469,10 +9469,13 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (!pilot.grounded) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227) or a throw (#2900) alone only
 	// the hold, its tap left over (#3343; `useAtOnce` has no taps, and a Veritech in reach comes
-	// first): the car may have it.
+	// first): the car may have it. A repair's tap is the car's on Earth alone (#3435), as in `stepBody`.
 	const other = useOffer(run, rules);
 	const spare =
-		(other === 'pull' || other === 'throw' || other === 'fill' || other === 'repair') &&
+		(other === 'pull' ||
+			other === 'throw' ||
+			other === 'fill' ||
+			(other === 'repair' && !!run.noMachine)) &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
 	if (other && other !== 'roof' && !spare) return null;

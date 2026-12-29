@@ -145,7 +145,7 @@ describe('cars on the Use (#1383)', () => {
 		};
 		expect(mending.noMachine).toBeFalsy();
 		// The car is there for the taking without the repair.
-		expect(driveOffer({ ...mending, repair: run.repair }, rules)).toBe('in');
+		expect(driveOffer({ ...mending, repair: null }, rules)).toBe('in');
 		expect(useOffer(mending, rules)).toBe('repair');
 		const tapped = stepRun(mending, { ...still, exitTap: () => true }, rules).run;
 		expect(tapped.drive ?? null).toBeNull();
