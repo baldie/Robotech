@@ -12,8 +12,8 @@ taking the player's ways out. By Decision 0021 it scores outcomes, never tactics
 | `protocol.judge.ts` | Measures to a fitness, a ranking and a verdict |
 
 The runner (#3501) and the scenarios (#3504) produce the events; the types to
-fill are `Encounter` and `Event`. No real encounter has been scored yet, so every
-bar is a guess made without results, and provisional.
+fill are `Encounter` and `Event`. Every bar was a guess made before any real encounter
+had been scored, and is provisional. `first.md` has the first results.
 
 ## Arms
 

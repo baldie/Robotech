@@ -7093,7 +7093,7 @@ engine.runRenderLoop(() => {
 			[spareBaySample(bay, bayRise), garageDoor, truckGate],
 			hearer.eye
 		);
-		liftDeckAudio?.frame(activeLift, hearer);
+		liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);
 	}
 	if (run.spacy) {
 		// For the capture and the checks: the lift's door, deck, light and ride.
