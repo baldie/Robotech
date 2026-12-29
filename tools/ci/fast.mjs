@@ -15,62 +15,27 @@
 import { spawn } from 'node:child_process';
 import process from 'node:process';
 
-const CACHE = 'node_modules/.cache';
+import { parseShard, planTasks } from './fast-plan.mjs';
 
-/** name, then the script and its arguments, run with this node. */
-const TASKS = [
-	[
-		'typecheck (game)',
-		'node_modules/typescript7/bin/tsc',
-		'--noEmit',
-		'--incremental',
-		'--tsBuildInfoFile',
-		`${CACHE}/tsc/game.tsbuildinfo`
-	],
-	[
-		'typecheck (tools)',
-		'node_modules/typescript7/bin/tsc',
-		'--noEmit',
-		'-p',
-		'tsconfig.tools.json',
-		'--incremental',
-		'--tsBuildInfoFile',
-		`${CACHE}/tsc/tools.tsbuildinfo`
-	],
-	['prettier', 'node_modules/prettier/bin/prettier.cjs', '--check', '--cache', '.'],
-	[
-		'eslint',
-		'node_modules/eslint/bin/eslint.js',
-		'--cache',
-		'--cache-location',
-		`${CACHE}/eslint/`,
-		'.'
-	],
-	[
-		'tests (no bakes or sweeps)',
-		'tools/vitest.mjs',
-		'run',
-		'--passWithNoTests',
-		'--exclude',
-		'**/*.bake.test.ts',
-		'--exclude',
-		'**/*.sweep.test.ts'
-	]
-];
-
-// The TDD gate (#1557, tools/ci/tdd-gate.ts): only on a pull request in CI,
-// which hands it the PR's range and body, or locally with `--tdd` (the
-// arguments after it go to the gate: `--base`, `--head`, `--body-file`). It
-// fetches and makes worktrees, so the edit loop never pays for it.
-const tdd = process.argv.indexOf('--tdd');
-if (process.env.GITHUB_EVENT_NAME === 'pull_request' || tdd >= 0) {
-	TASKS.push([
-		'tdd gate',
-		'--no-warnings',
-		'tools/ci/tdd-gate.ts',
-		...(tdd >= 0 ? process.argv.slice(tdd + 1) : [])
-	]);
+// `--shard <n>/<count>` (#3680) runs one slice of the quick tests, so CI can
+// split them over machines; the other checks run on shard 1 only. Without it
+// everything runs, as before. The plan is tools/ci/fast-plan.mjs.
+const argv = process.argv.slice(2);
+const tdd = argv.indexOf('--tdd');
+let shard;
+try {
+	// Whatever follows `--tdd` belongs to the gate.
+	shard = parseShard(tdd >= 0 ? argv.slice(0, tdd) : argv);
+} catch (e) {
+	console.error(`ci:fast: ${e.message}`);
+	process.exit(2);
 }
+const TASKS = planTasks({
+	shard,
+	tdd: tdd >= 0 ? argv.slice(tdd + 1) : null,
+	pullRequest: process.env.GITHUB_EVENT_NAME === 'pull_request'
+});
+const NAME = shard ? `ci:fast shard ${shard.index}/${shard.count}` : 'ci:fast';
 
 const started = Date.now();
 const seconds = (since) => ((Date.now() - since) / 1000).toFixed(1);
@@ -100,8 +65,10 @@ const results = await Promise.all(
 const failed = results.filter((ok) => !ok).length;
 console.log(
 	failed
-		? `ci:fast: ${failed} of ${TASKS.length} failed (${seconds(started)}s)`
-		: `ci:fast: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
+		? `${NAME}: ${failed} of ${TASKS.length} failed (${seconds(started)}s)`
+		: shard
+			? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Only this shard's tests: the others run the rest`
+			: `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
 );
 // Not process.exit(): on a pipe (CI) stdout is written asynchronously, and exiting
 // at once cut a failing stage's output off before its failure was printed (#1315).

@@ -324,6 +324,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { CycloneRideAudio } from './ui/cycloneRideAudio';
 import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
 import type { EarthCellAudio } from './ui/earthCellAudio';
@@ -336,6 +337,7 @@ import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
 import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
+import { pickCycloneSound } from './core/audio/cycloneRide';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { SwingDoorAudio } from './ui/swingDoorAudio';
@@ -2831,6 +2833,20 @@ function cycloneHumWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
 }
+// The Cyclone's tyres, brakes, mount and landings on Earth (#3450). `?cyclonesound=off` (`view`).
+const cycloneSoundOn = pickCycloneSound(search);
+let cycloneRide: CycloneRideAudio | null = null;
+let cycloneRideAsked = false;
+function cycloneRideWanted(): void {
+	if (cycloneRideAsked) return;
+	cycloneRideAsked = true;
+	void import('./ui/cycloneRideAudio')
+		.then(({ createCycloneRideAudio }) => {
+			cycloneRide = createCycloneRideAudio(engineSound);
+			cycloneRide.warm();
+		})
+		.catch((error: unknown) => console.warn('The Cyclone ride sounds are unavailable:', error));
+}
 /** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
 let cycloneWarning: CycloneWarningAudio | null = null;
 let cycloneWarningAsked = false;
@@ -5174,9 +5190,16 @@ engine.runRenderLoop(() => {
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
+		// On Earth, the Cyclone's tyres, brakes, mount/dismount and landings (#3450).
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
-			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
+			const pick = Math.round(step.run.clock / STEP_MS);
+			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
+			if (cycloneSoundOn && (step.drive.bike || step.drive.in?.bike)) {
+				cycloneRideWanted();
+				const { drive: ridden, foot: rider } = step.run;
+				cycloneRide?.step(step.drive, cityHere()?.layout, ridden ?? rider?.position, pick);
+			}
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
@@ -6093,8 +6116,20 @@ engine.runRenderLoop(() => {
 		const now = cycloneHum?.sounding;
 		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
 		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+		// The Cyclone's rolling tyres on road, grass and sand (#3450).
+		if (cycloneSoundOn) {
+			cycloneRideWanted();
+			cycloneRide?.frame(paused ? null : d, cityHere()?.layout);
+			const rollSaid = cycloneRide?.rolling ?? '';
+			if (document.body.dataset['cycloneRide'] !== rollSaid)
+				document.body.dataset['cycloneRide'] = rollSaid;
+		}
 	} else {
 		earthCellAudio?.frame(null);
+		if (cycloneRide?.rolling) {
+			cycloneRide.frame(null, null);
+			document.body.dataset['cycloneRide'] = '';
+		}
 	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
