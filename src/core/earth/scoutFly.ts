@@ -148,7 +148,25 @@ const lerp = (a: Spot, b: Spot, k: number): Spot => ({
 interface Solid {
 	readonly shape: Shape;
 	readonly top: number;
+	/** The box round it on plan, a hair over, for telling at once what a line never comes near. */
+	readonly round: Rect;
 }
+
+const solidOf = (shape: Shape, top: number): Solid => {
+	const xs = shape.corners.map((c) => c.x);
+	const zs = shape.corners.map((c) => c.z);
+	const hair = 1e-3;
+	return {
+		shape,
+		top,
+		round: {
+			x0: Math.min(...xs) - hair,
+			x1: Math.max(...xs) + hair,
+			z0: Math.min(...zs) - hair,
+			z1: Math.max(...zs) + hair
+		}
+	};
+};
 
 function makeSky(
 	layout: CityLayout,
@@ -160,7 +178,7 @@ function makeSky(
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
 	const solids: Solid[] = [];
 	const add = (r: Rect, by: number, top: number) =>
-		solids.push({ shape: rectShape(grown(r, by)), top });
+		solids.push(solidOf(rectShape(grown(r, by)), top));
 	for (const { box, layers, building, plan } of boxes) {
 		if (!(layers & STANDS)) continue;
 		if (building !== undefined && down.has(building)) continue;
@@ -171,7 +189,7 @@ function makeSky(
 		const crown = !!(layers & LAYER.POST) && r.y * 2 > CROWN.from;
 		const by = body + (crown ? CROWN.out : 0);
 		const top = y + r.y + (crown ? CROWN.up : 0) + (building === undefined ? 0 : ROOF.rim);
-		if (plan) solids.push({ shape: planShape(plan, by), top });
+		if (plan) solids.push(solidOf(planShape(plan, by), top));
 		else add(rect, by, top);
 	}
 	// What stands on each roof, which is in no box of the world's: the stair's head, tanks, aerials.
@@ -205,9 +223,15 @@ function makeSky(
 				const p = lerp(a, b, n ? k / n : 0);
 				top = Math.max(top, ground.height(p.x, p.z));
 			}
+			const [x0, x1] = a.x < b.x ? [a.x, b.x] : [b.x, a.x];
+			const [z0, z1] = a.z < b.z ? [a.z, b.z] : [b.z, a.z];
 			for (const s of solids)
 				if (
 					s.top > top &&
+					s.round.x0 <= x1 &&
+					s.round.x1 >= x0 &&
+					s.round.z0 <= z1 &&
+					s.round.z1 >= z0 &&
 					(inside(s.shape, a) || inside(s.shape, b) || (d > 1e-6 && enters(s.shape, a, b) !== null))
 				)
 					top = s.top;
