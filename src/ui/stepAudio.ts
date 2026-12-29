@@ -12,6 +12,8 @@ import indoorOgg from '../../assets/audio/sfx/footsteps_indoor.ogg?url';
 import indoorAac from '../../assets/audio/sfx/footsteps_indoor.m4a?url';
 import metalOgg from '../../assets/audio/sfx/footsteps_metal.ogg?url';
 import metalAac from '../../assets/audio/sfx/footsteps_metal.m4a?url';
+import woodOgg from '../../assets/audio/sfx/earth_footstep_wood_loop.ogg?url';
+import woodAac from '../../assets/audio/sfx/earth_footstep_wood_loop.m4a?url';
 import pilotJumpOgg from '../../assets/audio/sfx/pilot_jump.ogg?url';
 import pilotJumpAac from '../../assets/audio/sfx/pilot_jump.m4a?url';
 import {
@@ -32,8 +34,12 @@ export const STEP_URLS: Readonly<Record<StepClip, { ogg: string; aac: string }>>
 	single_footstep_on_broken_glass: { ogg: glassOgg, aac: glassAac },
 	footsteps_indoor: { ogg: indoorOgg, aac: indoorAac },
 	footsteps_metal: { ogg: metalOgg, aac: metalAac },
+	earth_footstep_wood_loop: { ogg: woodOgg, aac: woodAac },
 	pilot_jump: { ogg: pilotJumpOgg, aac: pilotJumpAac }
 };
+
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = STEP_URLS;
 
 /** This page's own pilot. */
 const HERE = { gain: 1, pan: 0 };

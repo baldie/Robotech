@@ -35,6 +35,7 @@ import { HAZARDS } from '../../core/city/hazards';
 import { CAR_WRECK } from '../../core/city/breakables';
 import { SIGNALS } from '../../core/city/signals';
 import { LIVERY_GLSL } from './pilotLivery';
+import { EARTH_HELMET_GLSL } from './earthHelmet';
 import { GLINT_GLSL, GLINT_RGB, INK_GLSL } from './sheen';
 import { LAMP_WARM, WARM_THROUGH } from './cityLights';
 
@@ -68,6 +69,9 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
+#ifdef EARTH_HELMET
+varying float vEarthHelmet;
+#endif
 #ifdef SLOT_TINT
 varying vec4 vPaint;
 varying float vHazard;
@@ -161,6 +165,9 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
+#ifdef EARTH_HELMET
+varying float vEarthHelmet;
+#endif
 #ifdef SLOT_TINT
 varying vec4 vPaint;
 varying float vHazard;
@@ -179,7 +186,11 @@ uniform vec3 key;
 uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
-uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}${LIVERY_GLSL}${DAYLIGHT_DECL}
+uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}${LIVERY_GLSL}
+#ifdef EARTH_HELMET
+${EARTH_HELMET_GLSL}
+#endif
+${DAYLIGHT_DECL}
 ${INK_GLSL}
 ${GLINT_GLSL}
 // 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
@@ -249,6 +260,10 @@ void main() {
 	float glint = ceilingGlint(vPos, n);
 #endif
 	vec3 albedo = texture2D(map, vUV).rgb;
+#ifdef EARTH_HELMET
+	// The Earth rider's helmet (#3685): dark blue upper dome and white side/chin panels.
+	albedo = earthHelmet(albedo, vEarthHelmet);
+#endif
 #ifdef LIVERY
 	// The pilot's helmet stripe in the player's colour (#1578, pilotLivery): never on for red.
 	albedo = livery(albedo, vUV);

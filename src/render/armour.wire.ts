@@ -1,7 +1,8 @@
 /**
  * What the Cyclone's armour (#2915) looks and sounds like as it happens: core's
  * word (`RunStep.armour`) handed to the sounds, the booms and the shake the
- * Veritech and the pilot already have. Render only reads.
+ * Veritech and the pilot already have. Its own steps, landings, blows and skids
+ * sound from ui/armourAudio.wire (#3448). Render only reads.
  */
 import type { ArmourEvent } from '../core/drive/armourStep';
 import type { Vec3 } from '../core/math';
@@ -26,13 +27,13 @@ export const ARMOUR_FELT = {
 export interface ArmourWireDeps {
 	/** Its parts moving, for this many ms (#3298), `way` into armour or back to the bike (#3447). */
 	readonly change: (ms: number, way: 'up' | 'down') => void;
-	/** A foot came down (#3448). */
-	readonly footfall: () => void;
 	/** Its back thrusters lit (#3299): how loud, and the shake (m). */
 	readonly jump: (strength: number, shake: number) => void;
-	/** Coming down from a jump or fall (#3448): landing speed (m/s), and the shake (m). */
-	readonly land: (landed: number, shake: number) => void;
+	/** Coming down from a jump or fall: the shake (m). */
+	readonly land: (shake: number) => void;
 	readonly launch: () => void;
+	/** A missile press while the next salvo loads (#3470): David's `empty_missiles`, once. */
+	readonly empty: () => void;
 	/** One bursting, `struck` on an Invid or on the street. */
 	readonly burst: (at: Vec3, size: number, struck: boolean) => void;
 	readonly blow: (shake: number) => void;
@@ -43,11 +44,10 @@ export interface ArmourWireDeps {
 export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): void {
 	if (!event) return;
 	if (event.moves) to.change(event.moves, event.way ?? event.change ?? 'up');
-	if (event.footfall) to.footfall();
 	if (event.jumped) to.jump(ARMOUR_FELT.jump, ARMOUR_FELT.push);
 	if (event.landed) {
 		const hard = Math.min(1, event.landed / ARMOUR_FELT.landFull);
-		to.land(event.landed, ARMOUR_FELT.landShake * hard ** 2);
+		to.land(ARMOUR_FELT.landShake * hard ** 2);
 	}
 	if (event.hurt) to.blow(ARMOUR_FELT.blow);
 	if (event.shot || event.cue)
@@ -56,5 +56,6 @@ export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): 
 			...(event.cue ? { cue: event.cue } : {})
 		});
 	if (event.salvo) to.launch();
+	if (event.empty) to.empty();
 	for (const { at, foe } of event.bursts ?? []) to.burst(at, ARMOUR_FELT.boom, foe !== undefined);
 }

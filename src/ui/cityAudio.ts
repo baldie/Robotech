@@ -79,6 +79,9 @@ export const CITY_LAZY: ReadonlySet<CityClip> = new Set<CityClip>([
 /** The city's bed (#225): both codecs, and where its loop sits. */
 export const BED = { ogg: bedOgg, aac: bedAac, at: loops.city_ambiance_loop };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = { city_ambiance_loop: BED, ...CITY_URLS } as const;
+
 /** Seconds a voice let go for a newer one fades over, so it never clicks. */
 const STEAL_FADE_S = 0.04;
 

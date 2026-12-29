@@ -42,7 +42,11 @@ import {
 } from '../core/audio/armour';
 import type { EngineAudio } from './engineAudio';
 
-/** Each reused city clip's built URLs: the OGG and its AAC twin for Safari. */
+/**
+ * Each reused city clip's built URLs: the OGG and its AAC twin for Safari. No
+ * `lazySfx` export: stepAudio, cityAudio, driveAudio and filmAudio already
+ * register these files with the audio check (#3721).
+ */
 export const ARMOUR_URLS: Readonly<
 	Record<ArmourClip, { readonly ogg: string; readonly aac: string }>
 > = {

@@ -110,9 +110,11 @@ export interface DriveHeard {
 		readonly bike?: true;
 	};
 	readonly out?: true;
+	/** Thrown off on a wheelie wipeout (#3378): not a voluntary dismount. */
+	readonly thrown?: true;
 	/**
-	 * It is a bike's (#2894): no door shuts, its tyres squeal only in a slide of its own (#3587), and its engine is a hum of its
-	 * own (#2904, ./cycloneHum), with no key, revs or sputter of a car's.
+	 * It is a bike's (#2894): no door shuts, its tyres are its own (#3450, ./cycloneRide), its brake slide's (#3587) too, and
+	 * its engine is a hum of its own (#2904, ./cycloneHum), with no key, revs or sputter of a car's.
 	 */
 	readonly bike?: true;
 	readonly step?: DriveEvent;
@@ -173,8 +175,8 @@ export function driveCues(
 			);
 		if (
 			!squealing &&
-			// A bike's only as it slides round (#3587), until its own recording is in (#3450).
-			(!heard.bike || s.loose) &&
+			// A bike's tyres, sliding round (#3587) too, are ./cycloneRide's (#3450): never both at once.
+			!heard.bike &&
 			((s.brake ?? 0) > DRIVE_SOUND.brakeSqueal || s.slide > DRIVE_SOUND.slideSqueal)
 		) {
 			cues.push(cue(take(['tire_squeal_1', 'tire_squeal_2'] as const, pick), L.squeal));
