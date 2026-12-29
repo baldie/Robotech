@@ -6329,7 +6329,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const lifts = went.flatMap(({ scout: { flight, position } }, k) =>
 		flight?.phase === 'swell' && !run.scouts![k]!.flight ? [position] : []
 	);
-	const spotted = went.flatMap((w) => (w.raised === 'spotted' ? [w.scout.position] : []));
+	// Where the step leaves them, pushed apart and all, as `invidActs` tells it (#3692).
+	const spotted = went.flatMap((w, k) =>
+		w.raised === 'spotted' ? [next.scouts![k]!.position] : []
+	);
 	const touched = went.flatMap((w) => w.touched ?? []);
 	const tremors = [
 		...went.flatMap(({ landed, scout }): Tremor[] =>

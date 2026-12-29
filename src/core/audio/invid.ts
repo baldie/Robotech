@@ -39,6 +39,7 @@ interface Carries {
 export const INVID_HEARD = {
 	sounds: {
 		step: { near: 5, far: 75, voices: { desktop: 6, lowPower: 4 }, gapMs: 25 },
+		// Only `voices` counts here: how far it carries, and how often, is `INVID_ALERT`'s (#3692).
 		notice: {
 			near: 10,
 			far: 160,

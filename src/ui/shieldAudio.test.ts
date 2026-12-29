@@ -753,4 +753,14 @@ describe('distance-scaled alert sting (#3692)', () => {
 		);
 		expect(scaledPeak).toBeCloseTo(fullPeak * 0.3, 4);
 	});
+
+	it('dies away under its peak however faint it starts', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.sting(0.002);
+		const voices = ctx().gains.filter((g) => g.gain.events.length === 3);
+		expect(voices).toHaveLength(5);
+		for (const { gain } of voices) expect(gain.events[2]![0]).toBeLessThan(gain.events[1]![0]);
+	});
 });

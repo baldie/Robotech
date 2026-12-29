@@ -51,11 +51,13 @@ export function playSting(ctx: BaseAudioContext, out: AudioNode, at: number, sca
 		voices.push(o);
 		return o;
 	};
+	// What a voice dies away to: always under its peak, however faint a far one is (#3692).
+	const hush = (peak: number) => Math.min(0.0005, peak / 10);
 	const thump = (when: number, peak: number) => {
 		const v = gain(0);
 		v.gain.setValueAtTime(0, when);
 		v.gain.linearRampToValueAtTime(peak, when + 0.006);
-		v.gain.exponentialRampToValueAtTime(0.0005, when + 0.28);
+		v.gain.exponentialRampToValueAtTime(hush(peak), when + 0.28);
 		v.connect(out);
 		const o = tone('sine', s.thumpHz * 2, v);
 		o.frequency.setValueAtTime(s.thumpHz * 2, when);
@@ -71,8 +73,9 @@ export function playSting(ctx: BaseAudioContext, out: AudioNode, at: number, sca
 	// A thin shimmer: two clashing notes two octaves up, quiet, swelling and gone.
 	const v = gain(0);
 	v.gain.setValueAtTime(0, at);
-	v.gain.linearRampToValueAtTime(base * 0.18, at + 0.05);
-	v.gain.exponentialRampToValueAtTime(0.0005, at + 0.9);
+	const shimmer = base * 0.18;
+	v.gain.linearRampToValueAtTime(shimmer, at + 0.05);
+	v.gain.exponentialRampToValueAtTime(hush(shimmer), at + 0.9);
 	v.connect(out);
 	for (const hz of s.notes) {
 		const o = tone('triangle', hz * 4, v);
