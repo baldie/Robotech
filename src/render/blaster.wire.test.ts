@@ -44,6 +44,10 @@ describe('the hand blaster’s shots', () => {
 		wire.reset();
 		frame(muzzle);
 		expect(fire).toHaveBeenCalledTimes(2);
+		wire.step({ cue: 'overheat' });
+		wire.step({ cue: 'dry' });
+		expect(sound.overheat).toHaveBeenCalledOnce();
+		expect(sound.dry).toHaveBeenCalledOnce();
 		vi.unstubAllGlobals();
 	});
 });
