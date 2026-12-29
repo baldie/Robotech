@@ -4,7 +4,8 @@
 // turn, droplet grouping, pour pitch and crack pan apply; this fetches,
 // decodes and keeps the active voices.
 import pickupOgg from '../../assets/audio/sfx/earth_canister_pickup.ogg?url';
-import pickupAac from '../../assets/audio/sfx/earth_canister_pickup.m4a?url';
+// Under Vite's 4 KB inline limit: kept a file so audio:check can fetch it.
+import pickupAac from '../../assets/audio/sfx/earth_canister_pickup.m4a?url&no-inline';
 import dropletsOgg from '../../assets/audio/sfx/earth_droplets.ogg?url';
 import dropletsAac from '../../assets/audio/sfx/earth_droplets.m4a?url';
 import pourOgg from '../../assets/audio/sfx/earth_pour_loop.ogg?url';
