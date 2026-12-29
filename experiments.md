@@ -1142,3 +1142,10 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Visual evidence:** last pictures byte-identical in 6 of 9 `ride` loads after the change and 2 of 2 `town`. The two looked into differ by 11 and 151 pixels of 86,520, by at most 7 of 255: the harness clock moves with real time inside a frame, and the drawn position differs by 1 cm. Two "before" town loads differ from each other by the same 1 cm.
 - **Not covered:** a real phone; a house past 110 m (not held, built whole on demand); Macross City, left as it was but for shop fixtures near a pilot on foot.
 - **Rollback:** revert the PR.
+
+### E45 update — review passed, 2026-12-29
+
+- PR #3803: every `ci` and `visual` check green, independent review passed with no blockers. Merge not yet confirmed.
+- **Follow-up 1, a test that proves less than its name:** `warmEarth.test.ts` says "shop fixtures and all", but the town's one shop is 156 m from its rider, past the 110 m held. With the shop part of `warmAround` disabled it still passes. The code is right (the reviewer checked it beside the shop). Move the rider there.
+- **Follow-up 2, a gap:** `floorsAt` plans only floors near the rider's height. At 8 m up, none of the 16 held houses is planned, so a house first reached while the armour is high can still stall the salvo's frame. On Earth, plan every floor.
+- **Not timed:** a salvo straight after a long boost. On low power nothing is planned above 40 m/s, and the Cyclone's boost reaches about 56.
