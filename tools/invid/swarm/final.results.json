@@ -1,0 +1,4848 @@
+{
+	"at": 1798512263623,
+	"revision": "85bf5ad82479dd08f1a33a0d75e1aa4cf7da099c",
+	"code": "fb087fd8952a9d8609b68cf04f6f2475fe0c394d56955531d06dfd0c0078d55e",
+	"node": "v22.24.0",
+	"protocol": "28bbea3a0c10b9bd",
+	"artifact": "29544dc3600b117efd4bebc361352d4f07d9e9eeb1a94bf6587f402606dcac50",
+	"learned": false,
+	"rehearse": null,
+	"checks": [
+		"the protocol is the one frozen in #3499",
+		"the table is the one frozen in #3512, by its SHA-256",
+		"no town is in two splits",
+		"no script is in two splits",
+		"3368 encounters are planned, of 3456 at most",
+		"a rehearsal was played by this very code",
+		"the rehearsal is whole: 60 units",
+		"every encounter asked for is there: 180",
+		"none failed, leaked, did what a body cannot, or went another way when played again"
+	],
+	"plan": "8bc4d1e83ac69b12aa51bb21a177a88cceab299bef549e38c2b97005ed768ce4",
+	"begun": "2026-12-29T02:44:23.623Z",
+	"coverage": {
+		"towns": [
+			"final-01",
+			"final-02",
+			"final-03",
+			"final-04",
+			"final-05",
+			"final-06",
+			"final-07",
+			"final-08",
+			"final-09"
+		],
+		"planned": 3368,
+		"units": 340,
+		"unitsDone": 340,
+		"asked": 3263,
+		"how": {
+			"played": 3045,
+			"proved": 218
+		},
+		"outcomes": {
+			"played": 3181,
+			"failed": 34,
+			"noRoom": 48,
+			"timeouts": 0
+		},
+		"bySet": {
+			"judged": 2349,
+			"stress": 348,
+			"twin": 270,
+			"loss": 276,
+			"parity": 20
+		},
+		"impossible": ["final-03/blocked-late", "final-04/choke-side", "final-05/blocked-late"],
+		"cpuMinutes": 465.9317,
+		"failures": [
+			{
+				"case": "final-02/decoy-throw-over/n5l0",
+				"set": "judged",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n5l0",
+				"set": "judged",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n10l0",
+				"set": "judged",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n10l0",
+				"set": "judged",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n16l0",
+				"set": "judged",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n16l0",
+				"set": "judged",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n10l1",
+				"set": "judged",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n16l1",
+				"set": "judged",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n20l0",
+				"set": "stress",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n20l0",
+				"set": "stress",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n50l0",
+				"set": "stress",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n50l0",
+				"set": "stress",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n20l1",
+				"set": "stress",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n50l1",
+				"set": "stress",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n5l0",
+				"set": "twin",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n5l0",
+				"set": "twin",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n10l0",
+				"set": "twin",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n10l0",
+				"set": "twin",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n16l0",
+				"set": "twin",
+				"arm": "A",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-02/decoy-throw-over/n16l0",
+				"set": "twin",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n10l0",
+				"set": "judged",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n16l0",
+				"set": "judged",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n10l1",
+				"set": "judged",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n10l1",
+				"set": "judged",
+				"arm": "C",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n10l1",
+				"set": "judged",
+				"arm": "shipped",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n16l1",
+				"set": "judged",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n16l1",
+				"set": "judged",
+				"arm": "C",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n20l0",
+				"set": "stress",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n20l1",
+				"set": "stress",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n20l1",
+				"set": "stress",
+				"arm": "C",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n10l0",
+				"set": "twin",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n16l0",
+				"set": "twin",
+				"arm": "B",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n10l1",
+				"set": "loss",
+				"arm": "C",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			},
+			{
+				"case": "final-03/decoy-throw-over/n16l1",
+				"set": "loss",
+				"arm": "C",
+				"outcome": "failed",
+				"why": ["it cracked 24.7 m off"]
+			}
+		]
+	},
+	"verdicts": {
+		"overall": {
+			"contrast": "overall",
+			"split": "final",
+			"outcome": "inconclusive",
+			"why": ["5 planned cases missing, final-02/decoy-throw-over/n5l0 first"],
+			"pairs": 430,
+			"planned": 435,
+			"ineligible": 3,
+			"gain": {
+				"mean": -0.0003,
+				"low": -0.0013,
+				"high": 0.0008,
+				"towns": 9
+			},
+			"bars": {
+				"soon": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"many": {
+					"mean": -0.0013,
+					"low": -0.0031,
+					"high": 0.0004,
+					"towns": 9
+				},
+				"productive": {
+					"mean": 0.0004,
+					"low": -0.0033,
+					"high": 0.0041,
+					"towns": 9
+				},
+				"escape": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"decoy": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"jammed": {
+					"mean": 0.0005,
+					"low": -0.004,
+					"high": 0.005,
+					"towns": 9
+				},
+				"casualties": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				}
+			},
+			"sizes": [
+				{
+					"total": 1,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 3,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"stress": false,
+					"gain": {
+						"mean": -0.0014,
+						"low": -0.0037,
+						"high": 0.0009,
+						"towns": 9
+					}
+				},
+				{
+					"total": 16,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": -0.0042,
+						"high": 0.0042,
+						"towns": 9
+					}
+				},
+				{
+					"total": 20,
+					"stress": true,
+					"gain": {
+						"mean": 0.0012,
+						"low": -0.0375,
+						"high": 0.0398,
+						"towns": 3
+					}
+				},
+				{
+					"total": 50,
+					"stress": true,
+					"gain": {
+						"mean": 0.0003,
+						"low": -0.0361,
+						"high": 0.0367,
+						"towns": 3
+					}
+				}
+			]
+		},
+		"instincts": {
+			"contrast": "instincts",
+			"split": "final",
+			"outcome": "inconclusive",
+			"why": ["3 planned cases missing, final-02/decoy-throw-over/n5l0 first"],
+			"pairs": 432,
+			"planned": 435,
+			"ineligible": 3,
+			"gain": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"bars": {
+				"soon": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"many": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"productive": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"escape": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"decoy": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"jammed": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"casualties": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				}
+			},
+			"sizes": [
+				{
+					"total": 1,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 3,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 16,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 20,
+					"stress": true,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					}
+				},
+				{
+					"total": 50,
+					"stress": true,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					}
+				}
+			]
+		},
+		"neighbors": {
+			"contrast": "neighbors",
+			"split": "final",
+			"outcome": "inconclusive",
+			"why": ["5 planned cases missing, final-02/decoy-throw-over/n5l0 first"],
+			"pairs": 343,
+			"planned": 348,
+			"ineligible": 3,
+			"gain": {
+				"mean": -0.0003,
+				"low": -0.0017,
+				"high": 0.001,
+				"towns": 9
+			},
+			"bars": {
+				"soon": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"many": {
+					"mean": -0.0017,
+					"low": -0.0039,
+					"high": 0.0005,
+					"towns": 9
+				},
+				"productive": {
+					"mean": 0.0005,
+					"low": -0.0041,
+					"high": 0.0051,
+					"towns": 9
+				},
+				"escape": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"decoy": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"jammed": {
+					"mean": 0.0006,
+					"low": -0.005,
+					"high": 0.0062,
+					"towns": 9
+				},
+				"casualties": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				}
+			},
+			"sizes": [
+				{
+					"total": 3,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"stress": false,
+					"gain": {
+						"mean": -0.0014,
+						"low": -0.0037,
+						"high": 0.0009,
+						"towns": 9
+					}
+				},
+				{
+					"total": 16,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": -0.0042,
+						"high": 0.0042,
+						"towns": 9
+					}
+				},
+				{
+					"total": 20,
+					"stress": true,
+					"gain": {
+						"mean": 0.0012,
+						"low": -0.0375,
+						"high": 0.0398,
+						"towns": 3
+					}
+				},
+				{
+					"total": 50,
+					"stress": true,
+					"gain": {
+						"mean": 0.0003,
+						"low": -0.0361,
+						"high": 0.0367,
+						"towns": 3
+					}
+				}
+			]
+		},
+		"orders": {
+			"contrast": "orders",
+			"split": "final",
+			"outcome": "inconclusive",
+			"why": ["2 planned cases missing, final-03/decoy-throw-over/n10l1 first"],
+			"pairs": 346,
+			"planned": 348,
+			"ineligible": 3,
+			"gain": {
+				"mean": -0.0193,
+				"low": -0.0259,
+				"high": -0.0128,
+				"towns": 9
+			},
+			"bars": {
+				"soon": {
+					"mean": -0.041,
+					"low": -0.05,
+					"high": -0.032,
+					"towns": 9
+				},
+				"many": {
+					"mean": 0.0169,
+					"low": -0.0024,
+					"high": 0.0362,
+					"towns": 9
+				},
+				"productive": {
+					"mean": -0.0266,
+					"low": -0.0388,
+					"high": -0.0144,
+					"towns": 9
+				},
+				"escape": {
+					"mean": -0.375,
+					"low": -0.4429,
+					"high": -0.3071,
+					"towns": 9
+				},
+				"decoy": {
+					"mean": -0.0556,
+					"low": -0.1403,
+					"high": 0.0292,
+					"towns": 9
+				},
+				"jammed": {
+					"mean": 0.0339,
+					"low": 0,
+					"high": 0.0679,
+					"towns": 9
+				},
+				"casualties": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				}
+			},
+			"sizes": [
+				{
+					"total": 3,
+					"stress": false,
+					"gain": {
+						"mean": -0.0262,
+						"low": -0.0324,
+						"high": -0.0199,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"stress": false,
+					"gain": {
+						"mean": -0.0244,
+						"low": -0.0319,
+						"high": -0.0168,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"stress": false,
+					"gain": {
+						"mean": -0.0227,
+						"low": -0.0415,
+						"high": -0.004,
+						"towns": 9
+					}
+				},
+				{
+					"total": 16,
+					"stress": false,
+					"gain": {
+						"mean": -0.0041,
+						"low": -0.029,
+						"high": 0.0208,
+						"towns": 9
+					}
+				},
+				{
+					"total": 20,
+					"stress": true,
+					"gain": {
+						"mean": -0.0042,
+						"low": -0.0489,
+						"high": 0.0405,
+						"towns": 3
+					}
+				},
+				{
+					"total": 50,
+					"stress": true,
+					"gain": {
+						"mean": -0.0101,
+						"low": -0.1966,
+						"high": 0.1763,
+						"towns": 3
+					}
+				}
+			]
+		},
+		"directed": {
+			"contrast": "directed",
+			"split": "final",
+			"outcome": "inconclusive",
+			"why": [
+				"4 planned cases missing, final-02/decoy-throw-over/n10l1 first",
+				"escape: the control gave the chance 8% of the time"
+			],
+			"pairs": 344,
+			"planned": 348,
+			"ineligible": 3,
+			"gain": {
+				"mean": -0.0003,
+				"low": -0.0011,
+				"high": 0.0005,
+				"towns": 9
+			},
+			"bars": {
+				"soon": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"many": {
+					"mean": 0.0002,
+					"low": -0.0015,
+					"high": 0.002,
+					"towns": 9
+				},
+				"productive": {
+					"mean": -0.0012,
+					"low": -0.003,
+					"high": 0.0006,
+					"towns": 9
+				},
+				"escape": {
+					"mean": -0.0139,
+					"low": -0.0459,
+					"high": 0.0181,
+					"towns": 9
+				},
+				"decoy": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				},
+				"jammed": {
+					"mean": -0.0055,
+					"low": -0.0115,
+					"high": 0.0005,
+					"towns": 9
+				},
+				"casualties": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				}
+			},
+			"sizes": [
+				{
+					"total": 3,
+					"stress": false,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"stress": false,
+					"gain": {
+						"mean": -0.0007,
+						"low": -0.0023,
+						"high": 0.001,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"stress": false,
+					"gain": {
+						"mean": 0.0006,
+						"low": -0.0011,
+						"high": 0.0022,
+						"towns": 9
+					}
+				},
+				{
+					"total": 16,
+					"stress": false,
+					"gain": {
+						"mean": -0.001,
+						"low": -0.0028,
+						"high": 0.0008,
+						"towns": 9
+					}
+				},
+				{
+					"total": 20,
+					"stress": true,
+					"gain": {
+						"mean": 0.0017,
+						"low": -0.0065,
+						"high": 0.01,
+						"towns": 3
+					}
+				},
+				{
+					"total": 50,
+					"stress": true,
+					"gain": {
+						"mean": -0.0339,
+						"low": -0.1243,
+						"high": 0.0565,
+						"towns": 3
+					}
+				}
+			]
+		},
+		"replacement": {
+			"contrast": "replacement",
+			"split": "final",
+			"outcome": "invalid",
+			"why": [
+				"B and C final-01/pursuit-weave/n3l1: other inputs",
+				"B and C final-01/pursuit-weave/n5l1: other inputs",
+				"B and C final-01/pursuit-weave/n10l1: other inputs",
+				"B and C final-01/pursuit-weave/n16l1: other inputs",
+				"B and C final-01/pursuit-weave/n20l1: other inputs",
+				"B and C final-01/pursuit-weave/n50l1: other inputs",
+				"395 in all"
+			],
+			"pairs": 346,
+			"planned": 348,
+			"ineligible": 3,
+			"gain": {
+				"mean": -0.0196,
+				"low": -0.0265,
+				"high": -0.0127,
+				"towns": 9
+			},
+			"bars": {
+				"soon": {
+					"mean": -0.042,
+					"low": -0.0507,
+					"high": -0.0334,
+					"towns": 9
+				},
+				"many": {
+					"mean": 0.018,
+					"low": 0.0007,
+					"high": 0.0354,
+					"towns": 9
+				},
+				"productive": {
+					"mean": -0.0274,
+					"low": -0.0434,
+					"high": -0.0115,
+					"towns": 9
+				},
+				"escape": {
+					"mean": -0.4306,
+					"low": -0.4812,
+					"high": -0.3799,
+					"towns": 9
+				},
+				"decoy": {
+					"mean": -0.0556,
+					"low": -0.1403,
+					"high": 0.0292,
+					"towns": 9
+				},
+				"jammed": {
+					"mean": 0.0494,
+					"low": 0.0251,
+					"high": 0.0736,
+					"towns": 9
+				},
+				"casualties": {
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 9
+				}
+			},
+			"sizes": [
+				{
+					"total": 3,
+					"stress": false,
+					"gain": {
+						"mean": -0.0273,
+						"low": -0.0331,
+						"high": -0.0216,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"stress": false,
+					"gain": {
+						"mean": -0.0243,
+						"low": -0.0319,
+						"high": -0.0167,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"stress": false,
+					"gain": {
+						"mean": -0.0169,
+						"low": -0.0447,
+						"high": 0.0109,
+						"towns": 9
+					}
+				},
+				{
+					"total": 16,
+					"stress": false,
+					"gain": {
+						"mean": -0.0099,
+						"low": -0.033,
+						"high": 0.0131,
+						"towns": 9
+					}
+				},
+				{
+					"total": 20,
+					"stress": true,
+					"gain": {
+						"mean": -0.0186,
+						"low": -0.0484,
+						"high": 0.0112,
+						"towns": 3
+					}
+				},
+				{
+					"total": 50,
+					"stress": true,
+					"gain": {
+						"mean": -0.0092,
+						"low": -0.1909,
+						"high": 0.1725,
+						"towns": 3
+					}
+				}
+			]
+		}
+	},
+	"promotes": false,
+	"parity": {
+		"cIsNotB": [],
+		"aIsNotB": []
+	},
+	"population": {
+		"overall": {
+			"rows": [
+				{
+					"total": 1,
+					"scouts": 1,
+					"pairs": 87,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.9626,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 3,
+					"scouts": 3,
+					"pairs": 87,
+					"otherRuns": 25,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.9641,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"scouts": 5,
+					"pairs": 86,
+					"otherRuns": 47,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.962,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0.025,
+						"low": -0.0341,
+						"high": 0.0841,
+						"towns": 8
+					}
+				},
+				{
+					"total": 10,
+					"scouts": 10,
+					"pairs": 85,
+					"otherRuns": 79,
+					"gain": {
+						"mean": -0.0014,
+						"low": -0.0037,
+						"high": 0.0009,
+						"towns": 9
+					},
+					"control": 0.9453,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 7
+					}
+				},
+				{
+					"total": 16,
+					"scouts": 16,
+					"pairs": 85,
+					"otherRuns": 82,
+					"gain": {
+						"mean": 0,
+						"low": -0.0042,
+						"high": 0.0042,
+						"towns": 9
+					},
+					"control": 0.9364,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0.0089,
+						"low": -0.0129,
+						"high": 0.0308,
+						"towns": 7
+					}
+				},
+				{
+					"total": 20,
+					"scouts": 20,
+					"simulationOnly": true,
+					"pairs": 26,
+					"otherRuns": 25,
+					"gain": {
+						"mean": 0.0012,
+						"low": -0.0375,
+						"high": 0.0398,
+						"towns": 3
+					},
+					"control": 0.9364,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0.05,
+						"low": null,
+						"high": null,
+						"towns": 1
+					}
+				},
+				{
+					"total": 50,
+					"scouts": 50,
+					"simulationOnly": true,
+					"pairs": 21,
+					"otherRuns": 21,
+					"gain": {
+						"mean": 0.0003,
+						"low": -0.0361,
+						"high": 0.0367,
+						"towns": 3
+					},
+					"control": 0.8859,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0.01,
+						"low": -0.1171,
+						"high": 0.1371,
+						"towns": 2
+					}
+				}
+			],
+			"slope": {
+				"mean": -0.0002,
+				"low": -0.001,
+				"high": 0.0007,
+				"towns": 9
+			}
+		},
+		"instincts": {
+			"rows": [
+				{
+					"total": 1,
+					"scouts": 1,
+					"pairs": 87,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.9626,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 3,
+					"scouts": 3,
+					"pairs": 87,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.9641,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"scouts": 5,
+					"pairs": 86,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.962,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 8
+					}
+				},
+				{
+					"total": 10,
+					"scouts": 10,
+					"pairs": 86,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.9453,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 8
+					}
+				},
+				{
+					"total": 16,
+					"scouts": 16,
+					"pairs": 86,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.9364,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 8
+					}
+				},
+				{
+					"total": 20,
+					"scouts": 20,
+					"simulationOnly": true,
+					"pairs": 27,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"control": 0.9364,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 2
+					}
+				},
+				{
+					"total": 50,
+					"scouts": 50,
+					"simulationOnly": true,
+					"pairs": 21,
+					"otherRuns": 0,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"control": 0.8859,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 2
+					}
+				}
+			],
+			"slope": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			}
+		},
+		"neighbors": {
+			"rows": [
+				{
+					"total": 3,
+					"scouts": 3,
+					"pairs": 87,
+					"otherRuns": 25,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.9641,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"scouts": 5,
+					"pairs": 86,
+					"otherRuns": 47,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.962,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0.025,
+						"low": -0.0341,
+						"high": 0.0841,
+						"towns": 8
+					}
+				},
+				{
+					"total": 10,
+					"scouts": 10,
+					"pairs": 85,
+					"otherRuns": 79,
+					"gain": {
+						"mean": -0.0014,
+						"low": -0.0037,
+						"high": 0.0009,
+						"towns": 9
+					},
+					"control": 0.9453,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 7
+					}
+				},
+				{
+					"total": 16,
+					"scouts": 16,
+					"pairs": 85,
+					"otherRuns": 82,
+					"gain": {
+						"mean": 0,
+						"low": -0.0042,
+						"high": 0.0042,
+						"towns": 9
+					},
+					"control": 0.9364,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0.0089,
+						"low": -0.0129,
+						"high": 0.0308,
+						"towns": 7
+					}
+				},
+				{
+					"total": 20,
+					"scouts": 20,
+					"simulationOnly": true,
+					"pairs": 26,
+					"otherRuns": 25,
+					"gain": {
+						"mean": 0.0012,
+						"low": -0.0375,
+						"high": 0.0398,
+						"towns": 3
+					},
+					"control": 0.9364,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0.05,
+						"low": null,
+						"high": null,
+						"towns": 1
+					}
+				},
+				{
+					"total": 50,
+					"scouts": 50,
+					"simulationOnly": true,
+					"pairs": 21,
+					"otherRuns": 21,
+					"gain": {
+						"mean": 0.0003,
+						"low": -0.0361,
+						"high": 0.0367,
+						"towns": 3
+					},
+					"control": 0.8859,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0.01,
+						"low": -0.1171,
+						"high": 0.1371,
+						"towns": 2
+					}
+				}
+			],
+			"slope": {
+				"mean": -0.0002,
+				"low": -0.0018,
+				"high": 0.0014,
+				"towns": 9
+			}
+		},
+		"orders": {
+			"rows": [
+				{
+					"total": 3,
+					"scouts": 2,
+					"pairs": 87,
+					"otherRuns": 77,
+					"gain": {
+						"mean": -0.0262,
+						"low": -0.0324,
+						"high": -0.0199,
+						"towns": 9
+					},
+					"control": 0.963,
+					"escaped": {
+						"mean": -0.2222,
+						"low": -0.4248,
+						"high": -0.0197,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"scouts": 4,
+					"pairs": 87,
+					"otherRuns": 79,
+					"gain": {
+						"mean": -0.0244,
+						"low": -0.0319,
+						"high": -0.0168,
+						"towns": 9
+					},
+					"control": 0.9621,
+					"escaped": {
+						"mean": -0.2778,
+						"low": -0.4803,
+						"high": -0.0752,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": -0.1944,
+						"low": -0.4949,
+						"high": 0.106,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"scouts": 9,
+					"pairs": 86,
+					"otherRuns": 81,
+					"gain": {
+						"mean": -0.0227,
+						"low": -0.0415,
+						"high": -0.004,
+						"towns": 9
+					},
+					"control": 0.9495,
+					"escaped": {
+						"mean": -0.5,
+						"low": -0.5,
+						"high": -0.5,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": -0.1111,
+						"low": -0.3739,
+						"high": 0.1517,
+						"towns": 8
+					}
+				},
+				{
+					"total": 16,
+					"scouts": 15,
+					"pairs": 86,
+					"otherRuns": 82,
+					"gain": {
+						"mean": -0.0041,
+						"low": -0.029,
+						"high": 0.0208,
+						"towns": 9
+					},
+					"control": 0.9317,
+					"escaped": {
+						"mean": -0.5,
+						"low": -0.5,
+						"high": -0.5,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 8
+					}
+				},
+				{
+					"total": 20,
+					"scouts": 19,
+					"simulationOnly": true,
+					"pairs": 27,
+					"otherRuns": 26,
+					"gain": {
+						"mean": -0.0042,
+						"low": -0.0489,
+						"high": 0.0405,
+						"towns": 3
+					},
+					"control": 0.9239,
+					"escaped": {
+						"mean": -0.3333,
+						"low": -1.0505,
+						"high": 0.3838,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 2
+					}
+				},
+				{
+					"total": 50,
+					"scouts": 49,
+					"simulationOnly": true,
+					"pairs": 22,
+					"otherRuns": 20,
+					"gain": {
+						"mean": -0.0101,
+						"low": -0.1966,
+						"high": 0.1763,
+						"towns": 3
+					},
+					"control": 0.8878,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					}
+				}
+			],
+			"slope": {
+				"mean": 0.008,
+				"low": -0.0014,
+				"high": 0.0173,
+				"towns": 9
+			}
+		},
+		"directed": {
+			"rows": [
+				{
+					"total": 3,
+					"scouts": 2,
+					"pairs": 87,
+					"otherRuns": 9,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"control": 0.937,
+					"escaped": {
+						"mean": -0.0556,
+						"low": -0.1837,
+						"high": 0.0726,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"scouts": 4,
+					"pairs": 87,
+					"otherRuns": 32,
+					"gain": {
+						"mean": -0.0007,
+						"low": -0.0023,
+						"high": 0.001,
+						"towns": 9
+					},
+					"control": 0.9385,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"scouts": 9,
+					"pairs": 85,
+					"otherRuns": 73,
+					"gain": {
+						"mean": 0.0006,
+						"low": -0.0011,
+						"high": 0.0022,
+						"towns": 9
+					},
+					"control": 0.9261,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 7
+					}
+				},
+				{
+					"total": 16,
+					"scouts": 15,
+					"pairs": 85,
+					"otherRuns": 80,
+					"gain": {
+						"mean": -0.001,
+						"low": -0.0028,
+						"high": 0.0008,
+						"towns": 9
+					},
+					"control": 0.9269,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0.0095,
+						"low": -0.0138,
+						"high": 0.0328,
+						"towns": 7
+					}
+				},
+				{
+					"total": 20,
+					"scouts": 19,
+					"simulationOnly": true,
+					"pairs": 26,
+					"otherRuns": 25,
+					"gain": {
+						"mean": 0.0017,
+						"low": -0.0065,
+						"high": 0.01,
+						"towns": 3
+					},
+					"control": 0.9172,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0,
+						"low": null,
+						"high": null,
+						"towns": 1
+					}
+				},
+				{
+					"total": 50,
+					"scouts": 49,
+					"simulationOnly": true,
+					"pairs": 21,
+					"otherRuns": 21,
+					"gain": {
+						"mean": -0.0339,
+						"low": -0.1243,
+						"high": 0.0565,
+						"towns": 3
+					},
+					"control": 0.9152,
+					"escaped": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0.0204,
+						"low": 0.0204,
+						"high": 0.0204,
+						"towns": 2
+					}
+				}
+			],
+			"slope": {
+				"mean": -0.0002,
+				"low": -0.0009,
+				"high": 0.0005,
+				"towns": 9
+			}
+		},
+		"replacement": {
+			"rows": [
+				{
+					"total": 3,
+					"scouts": 2,
+					"pairs": 87,
+					"otherRuns": 87,
+					"gain": {
+						"mean": -0.0273,
+						"low": -0.0331,
+						"high": -0.0216,
+						"towns": 9
+					},
+					"control": 0.9641,
+					"escaped": {
+						"mean": -0.2222,
+						"low": -0.4248,
+						"high": -0.0197,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 9
+					}
+				},
+				{
+					"total": 5,
+					"scouts": 4,
+					"pairs": 87,
+					"otherRuns": 87,
+					"gain": {
+						"mean": -0.0243,
+						"low": -0.0319,
+						"high": -0.0167,
+						"towns": 9
+					},
+					"control": 0.962,
+					"escaped": {
+						"mean": -0.5,
+						"low": -0.5,
+						"high": -0.5,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": -0.1944,
+						"low": -0.4949,
+						"high": 0.106,
+						"towns": 9
+					}
+				},
+				{
+					"total": 10,
+					"scouts": 9,
+					"pairs": 86,
+					"otherRuns": 86,
+					"gain": {
+						"mean": -0.0169,
+						"low": -0.0447,
+						"high": 0.0109,
+						"towns": 9
+					},
+					"control": 0.9439,
+					"escaped": {
+						"mean": -0.5,
+						"low": -0.5,
+						"high": -0.5,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": -0.1111,
+						"low": -0.3739,
+						"high": 0.1517,
+						"towns": 8
+					}
+				},
+				{
+					"total": 16,
+					"scouts": 15,
+					"pairs": 86,
+					"otherRuns": 86,
+					"gain": {
+						"mean": -0.0099,
+						"low": -0.033,
+						"high": 0.0131,
+						"towns": 9
+					},
+					"control": 0.9364,
+					"escaped": {
+						"mean": -0.5,
+						"low": -0.5,
+						"high": -0.5,
+						"towns": 9
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 8
+					}
+				},
+				{
+					"total": 20,
+					"scouts": 19,
+					"simulationOnly": true,
+					"pairs": 27,
+					"otherRuns": 27,
+					"gain": {
+						"mean": -0.0186,
+						"low": -0.0484,
+						"high": 0.0112,
+						"towns": 3
+					},
+					"control": 0.9363,
+					"escaped": {
+						"mean": -0.5,
+						"low": -0.5,
+						"high": -0.5,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 2
+					}
+				},
+				{
+					"total": 50,
+					"scouts": 49,
+					"simulationOnly": true,
+					"pairs": 22,
+					"otherRuns": 22,
+					"gain": {
+						"mean": -0.0092,
+						"low": -0.1909,
+						"high": 0.1725,
+						"towns": 3
+					},
+					"control": 0.8872,
+					"escaped": {
+						"mean": -0.6667,
+						"low": -1.3838,
+						"high": 0.0505,
+						"towns": 3
+					},
+					"drawn": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 3
+					}
+				}
+			],
+			"slope": {
+				"mean": 0.0072,
+				"low": -0.0007,
+				"high": 0.0151,
+				"towns": 9
+			}
+		}
+	},
+	"differences": {
+		"overall": {
+			"utility": {
+				"mean": -0.0003,
+				"low": -0.0013,
+				"high": 0.0008,
+				"towns": 9
+			},
+			"many": {
+				"mean": -0.0041,
+				"low": -0.0144,
+				"high": 0.0063,
+				"towns": 9
+			},
+			"productive": {
+				"mean": -0.0004,
+				"low": -0.0032,
+				"high": 0.0024,
+				"towns": 9
+			},
+			"casualtiesAScout": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": 0.003,
+				"low": -0.0046,
+				"high": 0.0106,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": -0.0002,
+				"low": -0.003,
+				"high": 0.0026,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": 0.1026,
+				"low": 0.0266,
+				"high": 0.1787,
+				"towns": 9
+			},
+			"routes": {
+				"mean": 0.0028,
+				"low": -0.0079,
+				"high": 0.0135,
+				"towns": 9
+			},
+			"spread": {
+				"mean": 0.0191,
+				"low": 0.0078,
+				"high": 0.0304,
+				"towns": 9
+			},
+			"goalsAtOnce": {
+				"mean": 0.0173,
+				"low": -0.0758,
+				"high": 0.1105,
+				"towns": 9
+			},
+			"mostOnOne": {
+				"mean": 0.0161,
+				"low": -0.0326,
+				"high": 0.0648,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": 0.0058,
+				"low": -0.0045,
+				"high": 0.0162,
+				"towns": 9
+			},
+			"recoveryS": {
+				"mean": 1.5949,
+				"low": -0.2195,
+				"high": 3.4094,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"hits": {
+				"mean": -4.6536,
+				"low": -12.0342,
+				"high": 2.7271,
+				"towns": 9
+			},
+			"attempts": {
+				"mean": -4.7387,
+				"low": -12.2096,
+				"high": 2.7321,
+				"towns": 9
+			},
+			"ordered": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"ordersReceived": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			}
+		},
+		"instincts": {
+			"utility": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"many": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"productive": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"casualtiesAScout": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"routes": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"spread": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"goalsAtOnce": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"mostOnOne": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"recoveryS": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"hits": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"attempts": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"ordered": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"ordersReceived": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			}
+		},
+		"neighbors": {
+			"utility": {
+				"mean": -0.0003,
+				"low": -0.0017,
+				"high": 0.001,
+				"towns": 9
+			},
+			"many": {
+				"mean": -0.0051,
+				"low": -0.018,
+				"high": 0.0079,
+				"towns": 9
+			},
+			"productive": {
+				"mean": -0.0005,
+				"low": -0.004,
+				"high": 0.003,
+				"towns": 9
+			},
+			"casualtiesAScout": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": 0.0038,
+				"low": -0.0057,
+				"high": 0.0133,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": -0.0003,
+				"low": -0.0038,
+				"high": 0.0032,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": 0.1283,
+				"low": 0.0332,
+				"high": 0.2234,
+				"towns": 9
+			},
+			"routes": {
+				"mean": 0.0035,
+				"low": -0.0099,
+				"high": 0.0168,
+				"towns": 9
+			},
+			"spread": {
+				"mean": 0.0191,
+				"low": 0.0078,
+				"high": 0.0304,
+				"towns": 9
+			},
+			"goalsAtOnce": {
+				"mean": 0.0217,
+				"low": -0.0948,
+				"high": 0.1381,
+				"towns": 9
+			},
+			"mostOnOne": {
+				"mean": 0.0201,
+				"low": -0.0408,
+				"high": 0.081,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": 0.0073,
+				"low": -0.0056,
+				"high": 0.0202,
+				"towns": 9
+			},
+			"recoveryS": {
+				"mean": 2.0152,
+				"low": -0.2421,
+				"high": 4.2725,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"hits": {
+				"mean": -5.817,
+				"low": -15.0428,
+				"high": 3.4089,
+				"towns": 9
+			},
+			"attempts": {
+				"mean": -5.9234,
+				"low": -15.2619,
+				"high": 3.4152,
+				"towns": 9
+			},
+			"ordered": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"ordersReceived": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			}
+		},
+		"orders": {
+			"utility": {
+				"mean": -0.0193,
+				"low": -0.0259,
+				"high": -0.0128,
+				"towns": 9
+			},
+			"many": {
+				"mean": 0.1405,
+				"low": 0.1195,
+				"high": 0.1616,
+				"towns": 9
+			},
+			"productive": {
+				"mean": 0.0348,
+				"low": 0.0285,
+				"high": 0.0412,
+				"towns": 9
+			},
+			"casualtiesAScout": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": -0.0916,
+				"low": -0.1054,
+				"high": -0.0778,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": -0.0188,
+				"low": -0.0374,
+				"high": -0.0003,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": -3.3095,
+				"low": -3.8442,
+				"high": -2.7748,
+				"towns": 9
+			},
+			"routes": {
+				"mean": 0.1634,
+				"low": 0.1077,
+				"high": 0.2191,
+				"towns": 9
+			},
+			"spread": {
+				"mean": 0.1767,
+				"low": 0.1395,
+				"high": 0.2138,
+				"towns": 9
+			},
+			"goalsAtOnce": {
+				"mean": -0.5035,
+				"low": -0.5883,
+				"high": -0.4186,
+				"towns": 9
+			},
+			"mostOnOne": {
+				"mean": 4.1356,
+				"low": 3.9028,
+				"high": 4.3685,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": -0.0733,
+				"low": -0.1587,
+				"high": 0.0121,
+				"towns": 9
+			},
+			"recoveryS": {
+				"mean": -7.0506,
+				"low": -10.974,
+				"high": -3.1272,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": -0.375,
+				"low": -0.4429,
+				"high": -0.3071,
+				"towns": 9
+			},
+			"hits": {
+				"mean": 52.3566,
+				"low": 34.8556,
+				"high": 69.8577,
+				"towns": 9
+			},
+			"attempts": {
+				"mean": 54.0169,
+				"low": 36.668,
+				"high": 71.3658,
+				"towns": 9
+			},
+			"ordered": {
+				"mean": 4.4048,
+				"low": 3.9446,
+				"high": 4.865,
+				"towns": 9
+			},
+			"ordersReceived": {
+				"mean": 28.5633,
+				"low": 26.1452,
+				"high": 30.9813,
+				"towns": 9
+			}
+		},
+		"directed": {
+			"utility": {
+				"mean": -0.0003,
+				"low": -0.0011,
+				"high": 0.0005,
+				"towns": 9
+			},
+			"many": {
+				"mean": 0.0063,
+				"low": -0.0079,
+				"high": 0.0204,
+				"towns": 9
+			},
+			"productive": {
+				"mean": 0.002,
+				"low": -0.0056,
+				"high": 0.0096,
+				"towns": 9
+			},
+			"casualtiesAScout": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": -0.0039,
+				"low": -0.0129,
+				"high": 0.0052,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": 0.0002,
+				"low": -0.0083,
+				"high": 0.0087,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": -0.7963,
+				"low": -1.7919,
+				"high": 0.1994,
+				"towns": 9
+			},
+			"routes": {
+				"mean": 0.0145,
+				"low": -0.0202,
+				"high": 0.0492,
+				"towns": 9
+			},
+			"spread": {
+				"mean": 0.0093,
+				"low": -0.0112,
+				"high": 0.0298,
+				"towns": 9
+			},
+			"goalsAtOnce": {
+				"mean": -0.0282,
+				"low": -0.1048,
+				"high": 0.0485,
+				"towns": 9
+			},
+			"mostOnOne": {
+				"mean": 0.0485,
+				"low": -0.0256,
+				"high": 0.1226,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": 0.0019,
+				"low": -0.0024,
+				"high": 0.0061,
+				"towns": 9
+			},
+			"recoveryS": {
+				"mean": 1.0642,
+				"low": -0.7372,
+				"high": 2.8656,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": -0.0139,
+				"low": -0.0459,
+				"high": 0.0181,
+				"towns": 9
+			},
+			"hits": {
+				"mean": 2.2604,
+				"low": -10.9292,
+				"high": 15.4499,
+				"towns": 9
+			},
+			"attempts": {
+				"mean": 2.4115,
+				"low": -10.6763,
+				"high": 15.4993,
+				"towns": 9
+			},
+			"ordered": {
+				"mean": 0.1491,
+				"low": -0.0984,
+				"high": 0.3966,
+				"towns": 9
+			},
+			"ordersReceived": {
+				"mean": 0.602,
+				"low": -0.6114,
+				"high": 1.8155,
+				"towns": 9
+			}
+		},
+		"replacement": {
+			"utility": {
+				"mean": -0.0196,
+				"low": -0.0265,
+				"high": -0.0127,
+				"towns": 9
+			},
+			"many": {
+				"mean": 0.1444,
+				"low": 0.1265,
+				"high": 0.1624,
+				"towns": 9
+			},
+			"productive": {
+				"mean": 0.0435,
+				"low": 0.0353,
+				"high": 0.0518,
+				"towns": 9
+			},
+			"casualtiesAScout": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": -0.0912,
+				"low": -0.1046,
+				"high": -0.0778,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": -0.0296,
+				"low": -0.0431,
+				"high": -0.0161,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": -2.8515,
+				"low": -3.5649,
+				"high": -2.1382,
+				"towns": 9
+			},
+			"routes": {
+				"mean": 0.0369,
+				"low": -0.0407,
+				"high": 0.1144,
+				"towns": 9
+			},
+			"spread": {
+				"mean": 0.1598,
+				"low": 0.1232,
+				"high": 0.1964,
+				"towns": 9
+			},
+			"goalsAtOnce": {
+				"mean": -0.6878,
+				"low": -0.7744,
+				"high": -0.6011,
+				"towns": 9
+			},
+			"mostOnOne": {
+				"mean": 3.9966,
+				"low": 3.7599,
+				"high": 4.2333,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": -0.0733,
+				"low": -0.1587,
+				"high": 0.0121,
+				"towns": 9
+			},
+			"recoveryS": {
+				"mean": -6.8101,
+				"low": -11.0032,
+				"high": -2.617,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": -0.4306,
+				"low": -0.4812,
+				"high": -0.3799,
+				"towns": 9
+			},
+			"hits": {
+				"mean": 15.6299,
+				"low": 0.3301,
+				"high": 30.9296,
+				"towns": 9
+			},
+			"attempts": {
+				"mean": 14.0055,
+				"low": -1.3289,
+				"high": 29.3398,
+				"towns": 9
+			},
+			"ordered": {
+				"mean": 4.4048,
+				"low": 3.9446,
+				"high": 4.865,
+				"towns": 9
+			},
+			"ordersReceived": {
+				"mean": 28.5633,
+				"low": 26.1452,
+				"high": 30.9813,
+				"towns": 9
+			}
+		}
+	},
+	"arms": {
+		"shipped l0": {
+			"runs": 432,
+			"all": {
+				"utility": 0.9541,
+				"many": 0.7585,
+				"productive": 0.8479,
+				"casualtiesAScout": 0,
+				"unaware": 0.1551,
+				"jammed": 0.0855,
+				"firstS": 20.4902,
+				"routes": 1.6072,
+				"spread": 0.2236,
+				"goalsAtOnce": 2.2089,
+				"mostOnOne": 1.2842,
+				"drawn": 0.9899,
+				"recoveryS": 23.2304,
+				"escaped": 0.5556,
+				"hits": 292.876,
+				"attempts": 297.0646,
+				"ordered": 0,
+				"ordersReceived": 0
+			},
+			"kinds": {
+				"pursuit": {
+					"utility": 0.943,
+					"many": 0.9625,
+					"productive": 0.9688,
+					"casualtiesAScout": 0,
+					"unaware": 0.0049,
+					"jammed": 0.1326,
+					"firstS": 8.1952,
+					"routes": 2.2222,
+					"spread": 0.1744,
+					"goalsAtOnce": 1.0006,
+					"mostOnOne": 0.0889,
+					"hits": 346.4667,
+					"attempts": 351.4889,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"routes": {
+					"utility": 0.9405,
+					"many": 0.9583,
+					"productive": 0.957,
+					"casualtiesAScout": 0,
+					"unaware": 0.0066,
+					"jammed": 0.1572,
+					"firstS": 7.6637,
+					"routes": 1.7778,
+					"spread": 0.4831,
+					"goalsAtOnce": 1.1312,
+					"mostOnOne": 0.2889,
+					"hits": 299.3778,
+					"attempts": 304.0222,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"choke": {
+					"utility": 0.976,
+					"many": 0.9891,
+					"productive": 0.9621,
+					"casualtiesAScout": 0,
+					"unaware": 0.0057,
+					"jammed": 0.1427,
+					"firstS": 2.1042,
+					"routes": 1.85,
+					"spread": 0.1755,
+					"goalsAtOnce": 1.0212,
+					"mostOnOne": 0.05,
+					"hits": 393.55,
+					"attempts": 399.075,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"blocked": {
+					"utility": 0.9367,
+					"many": 0.9793,
+					"productive": 0.9294,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1203,
+					"firstS": 8.081,
+					"routes": 1.0286,
+					"spread": 0.1106,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 383.2571,
+					"attempts": 387.8286,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"tend": {
+					"utility": 0.9729,
+					"many": 1,
+					"productive": 0.9639,
+					"casualtiesAScout": 0,
+					"unaware": 0,
+					"jammed": 0.017,
+					"firstS": 3.6726,
+					"routes": 2.2444,
+					"spread": 0.1815,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 533.6889,
+					"attempts": 543.6,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"lost": {
+					"many": 0,
+					"productive": 0.2212,
+					"casualtiesAScout": 0,
+					"unaware": 0.5441,
+					"jammed": 0.0985,
+					"firstS": 90,
+					"routes": 0,
+					"goalsAtOnce": 3.5968,
+					"mostOnOne": 1.5333,
+					"escaped": 1,
+					"hits": 0,
+					"attempts": 0,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"escape": {
+					"many": 0.5864,
+					"productive": 0.8488,
+					"casualtiesAScout": 0,
+					"unaware": 0.182,
+					"jammed": 0.0312,
+					"firstS": 29.15,
+					"routes": 1.5778,
+					"spread": 0.1629,
+					"goalsAtOnce": 3.1542,
+					"mostOnOne": 1.2,
+					"escaped": 0.1111,
+					"hits": 215.6889,
+					"attempts": 217.7556,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"decoy": {
+					"many": 0.8277,
+					"productive": 0.8351,
+					"casualtiesAScout": 0,
+					"unaware": 0.1426,
+					"jammed": 0.078,
+					"firstS": 27.2425,
+					"routes": 1.6667,
+					"spread": 0.1807,
+					"goalsAtOnce": 2.8715,
+					"mostOnOne": 6.7619,
+					"drawn": 0.9899,
+					"recoveryS": 23.2304,
+					"hits": 256.7381,
+					"attempts": 260.7857,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"cascade": {
+					"many": 0.6028,
+					"productive": 0.9747,
+					"casualtiesAScout": 0,
+					"unaware": 0.4544,
+					"jammed": 0.0055,
+					"firstS": 3.9522,
+					"routes": 2,
+					"spread": 0.3009,
+					"goalsAtOnce": 4.7485,
+					"mostOnOne": 1.5778,
+					"hits": 235.9778,
+					"attempts": 238.1111,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"sealed": {}
+			}
+		},
+		"A l0": {
+			"runs": 432,
+			"all": {
+				"utility": 0.9541,
+				"many": 0.7585,
+				"productive": 0.8479,
+				"casualtiesAScout": 0,
+				"unaware": 0.1551,
+				"jammed": 0.0855,
+				"firstS": 20.4902,
+				"routes": 1.6072,
+				"spread": 0.2236,
+				"goalsAtOnce": 2.2089,
+				"mostOnOne": 1.2842,
+				"drawn": 0.9899,
+				"recoveryS": 23.2304,
+				"escaped": 0.5556,
+				"hits": 292.876,
+				"attempts": 297.0646,
+				"ordered": 0,
+				"ordersReceived": 0
+			},
+			"kinds": {
+				"pursuit": {
+					"utility": 0.943,
+					"many": 0.9625,
+					"productive": 0.9688,
+					"casualtiesAScout": 0,
+					"unaware": 0.0049,
+					"jammed": 0.1326,
+					"firstS": 8.1952,
+					"routes": 2.2222,
+					"spread": 0.1744,
+					"goalsAtOnce": 1.0006,
+					"mostOnOne": 0.0889,
+					"hits": 346.4667,
+					"attempts": 351.4889,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"routes": {
+					"utility": 0.9405,
+					"many": 0.9583,
+					"productive": 0.957,
+					"casualtiesAScout": 0,
+					"unaware": 0.0066,
+					"jammed": 0.1572,
+					"firstS": 7.6637,
+					"routes": 1.7778,
+					"spread": 0.4831,
+					"goalsAtOnce": 1.1312,
+					"mostOnOne": 0.2889,
+					"hits": 299.3778,
+					"attempts": 304.0222,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"choke": {
+					"utility": 0.976,
+					"many": 0.9891,
+					"productive": 0.9621,
+					"casualtiesAScout": 0,
+					"unaware": 0.0057,
+					"jammed": 0.1427,
+					"firstS": 2.1042,
+					"routes": 1.85,
+					"spread": 0.1755,
+					"goalsAtOnce": 1.0212,
+					"mostOnOne": 0.05,
+					"hits": 393.55,
+					"attempts": 399.075,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"blocked": {
+					"utility": 0.9367,
+					"many": 0.9793,
+					"productive": 0.9294,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1203,
+					"firstS": 8.081,
+					"routes": 1.0286,
+					"spread": 0.1106,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 383.2571,
+					"attempts": 387.8286,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"tend": {
+					"utility": 0.9729,
+					"many": 1,
+					"productive": 0.9639,
+					"casualtiesAScout": 0,
+					"unaware": 0,
+					"jammed": 0.017,
+					"firstS": 3.6726,
+					"routes": 2.2444,
+					"spread": 0.1815,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 533.6889,
+					"attempts": 543.6,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"lost": {
+					"many": 0,
+					"productive": 0.2212,
+					"casualtiesAScout": 0,
+					"unaware": 0.5441,
+					"jammed": 0.0985,
+					"firstS": 90,
+					"routes": 0,
+					"goalsAtOnce": 3.5968,
+					"mostOnOne": 1.5333,
+					"escaped": 1,
+					"hits": 0,
+					"attempts": 0,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"escape": {
+					"many": 0.5864,
+					"productive": 0.8488,
+					"casualtiesAScout": 0,
+					"unaware": 0.182,
+					"jammed": 0.0312,
+					"firstS": 29.15,
+					"routes": 1.5778,
+					"spread": 0.1629,
+					"goalsAtOnce": 3.1542,
+					"mostOnOne": 1.2,
+					"escaped": 0.1111,
+					"hits": 215.6889,
+					"attempts": 217.7556,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"decoy": {
+					"many": 0.8277,
+					"productive": 0.8351,
+					"casualtiesAScout": 0,
+					"unaware": 0.1426,
+					"jammed": 0.078,
+					"firstS": 27.2425,
+					"routes": 1.6667,
+					"spread": 0.1807,
+					"goalsAtOnce": 2.8715,
+					"mostOnOne": 6.7619,
+					"drawn": 0.9899,
+					"recoveryS": 23.2304,
+					"hits": 256.7381,
+					"attempts": 260.7857,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"cascade": {
+					"many": 0.6028,
+					"productive": 0.9747,
+					"casualtiesAScout": 0,
+					"unaware": 0.4544,
+					"jammed": 0.0055,
+					"firstS": 3.9522,
+					"routes": 2,
+					"spread": 0.3009,
+					"goalsAtOnce": 4.7485,
+					"mostOnOne": 1.5778,
+					"hits": 235.9778,
+					"attempts": 238.1111,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"sealed": {}
+			}
+		},
+		"B l0": {
+			"runs": 433,
+			"all": {
+				"utility": 0.9538,
+				"many": 0.7541,
+				"productive": 0.8475,
+				"casualtiesAScout": 0,
+				"unaware": 0.1583,
+				"jammed": 0.0845,
+				"firstS": 20.5995,
+				"routes": 1.6108,
+				"spread": 0.2436,
+				"goalsAtOnce": 2.2345,
+				"mostOnOne": 1.3119,
+				"drawn": 1,
+				"recoveryS": 25.0981,
+				"escaped": 0.5556,
+				"hits": 288.5077,
+				"attempts": 292.5851,
+				"ordered": 0,
+				"ordersReceived": 0
+			},
+			"kinds": {
+				"pursuit": {
+					"utility": 0.943,
+					"many": 0.9625,
+					"productive": 0.9688,
+					"casualtiesAScout": 0,
+					"unaware": 0.0049,
+					"jammed": 0.1326,
+					"firstS": 8.1952,
+					"routes": 2.2222,
+					"spread": 0.1744,
+					"goalsAtOnce": 1.0006,
+					"mostOnOne": 0.0889,
+					"hits": 346.4667,
+					"attempts": 351.4889,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"routes": {
+					"utility": 0.9388,
+					"many": 0.9506,
+					"productive": 0.959,
+					"casualtiesAScout": 0,
+					"unaware": 0.0085,
+					"jammed": 0.1609,
+					"firstS": 7.6637,
+					"routes": 1.7778,
+					"spread": 0.4909,
+					"goalsAtOnce": 1.1631,
+					"mostOnOne": 0.2889,
+					"hits": 286.6,
+					"attempts": 290.8444,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"choke": {
+					"utility": 0.9764,
+					"many": 0.9906,
+					"productive": 0.962,
+					"casualtiesAScout": 0,
+					"unaware": 0.0057,
+					"jammed": 0.1346,
+					"firstS": 2.1042,
+					"routes": 1.85,
+					"spread": 0.1871,
+					"goalsAtOnce": 1.0219,
+					"mostOnOne": 0.05,
+					"hits": 406.975,
+					"attempts": 412.775,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"blocked": {
+					"utility": 0.9367,
+					"many": 0.9793,
+					"productive": 0.9294,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1203,
+					"firstS": 8.081,
+					"routes": 1.0286,
+					"spread": 0.1106,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 383.2571,
+					"attempts": 387.8286,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"tend": {
+					"utility": 0.9729,
+					"many": 1,
+					"productive": 0.9639,
+					"casualtiesAScout": 0,
+					"unaware": 0,
+					"jammed": 0.017,
+					"firstS": 3.6726,
+					"routes": 2.2444,
+					"spread": 0.1815,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 533.6889,
+					"attempts": 543.6,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"lost": {
+					"many": 0,
+					"productive": 0.2212,
+					"casualtiesAScout": 0,
+					"unaware": 0.5441,
+					"jammed": 0.0987,
+					"firstS": 90,
+					"routes": 0,
+					"goalsAtOnce": 3.4782,
+					"mostOnOne": 1.7333,
+					"escaped": 1,
+					"hits": 0,
+					"attempts": 0,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"escape": {
+					"many": 0.6075,
+					"productive": 0.8452,
+					"casualtiesAScout": 0,
+					"unaware": 0.1683,
+					"jammed": 0.0393,
+					"firstS": 29.15,
+					"routes": 1.6,
+					"spread": 0.1751,
+					"goalsAtOnce": 3.0404,
+					"mostOnOne": 1.1778,
+					"escaped": 0.1111,
+					"hits": 208.5778,
+					"attempts": 210.8667,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"decoy": {
+					"many": 0.7877,
+					"productive": 0.8324,
+					"casualtiesAScout": 0,
+					"unaware": 0.1638,
+					"jammed": 0.0636,
+					"firstS": 28.0721,
+					"routes": 1.6512,
+					"spread": 0.2796,
+					"goalsAtOnce": 3.1198,
+					"mostOnOne": 6.7209,
+					"drawn": 1,
+					"recoveryS": 25.0981,
+					"hits": 247.3256,
+					"attempts": 250.4884,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"cascade": {
+					"many": 0.5869,
+					"productive": 0.9755,
+					"casualtiesAScout": 0,
+					"unaware": 0.474,
+					"jammed": 0.0061,
+					"firstS": 3.9522,
+					"routes": 2.0222,
+					"spread": 0.3301,
+					"goalsAtOnce": 4.9165,
+					"mostOnOne": 1.5556,
+					"hits": 216.0667,
+					"attempts": 218.0222,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"sealed": {}
+			}
+		},
+		"shipped l1": {
+			"runs": 345,
+			"all": {
+				"utility": 0.9321,
+				"many": 0.8815,
+				"productive": 0.8956,
+				"casualtiesAScout": 0,
+				"unaware": 0.0875,
+				"jammed": 0.077,
+				"firstS": 17.0471,
+				"routes": 1.8382,
+				"spread": 0.4068,
+				"goalsAtOnce": 1.8859,
+				"mostOnOne": 5.466,
+				"drawn": 0.916,
+				"recoveryS": 16.8748,
+				"escaped": 0.0833,
+				"hits": 357.3657,
+				"attempts": 360.521,
+				"ordered": 4.2136,
+				"ordersReceived": 27.7346
+			},
+			"kinds": {
+				"pursuit": {
+					"utility": 0.892,
+					"many": 0.9981,
+					"productive": 0.9075,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.0942,
+					"firstS": 17.9324,
+					"routes": 1.9722,
+					"spread": 0.5671,
+					"goalsAtOnce": 1.159,
+					"mostOnOne": 6.1944,
+					"hits": 356.1111,
+					"attempts": 361.6667,
+					"ordered": 6.2778,
+					"ordersReceived": 44.6944
+				},
+				"routes": {
+					"utility": 0.9116,
+					"many": 0.9698,
+					"productive": 0.9036,
+					"casualtiesAScout": 0,
+					"unaware": 0.0149,
+					"jammed": 0.0952,
+					"firstS": 11.3347,
+					"routes": 1.9444,
+					"spread": 0.5397,
+					"goalsAtOnce": 1.3031,
+					"mostOnOne": 6.6111,
+					"hits": 377.75,
+					"attempts": 375.8889,
+					"ordered": 6.3611,
+					"ordersReceived": 39.4444
+				},
+				"choke": {
+					"utility": 0.9607,
+					"many": 0.9764,
+					"productive": 0.9328,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1533,
+					"firstS": 2.7193,
+					"routes": 2.0313,
+					"spread": 0.2067,
+					"goalsAtOnce": 1.021,
+					"mostOnOne": 0.9688,
+					"hits": 430.8438,
+					"attempts": 434,
+					"ordered": 0.9688,
+					"ordersReceived": 15.8438
+				},
+				"blocked": {
+					"utility": 0.9257,
+					"many": 0.9921,
+					"productive": 0.936,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.0811,
+					"firstS": 11.85,
+					"routes": 1.9643,
+					"spread": 0.63,
+					"goalsAtOnce": 1.066,
+					"mostOnOne": 7.5,
+					"hits": 436.8929,
+					"attempts": 441.2857,
+					"ordered": 7.4286,
+					"ordersReceived": 18.8571
+				},
+				"tend": {
+					"utility": 0.9723,
+					"many": 1,
+					"productive": 0.9631,
+					"casualtiesAScout": 0,
+					"unaware": 0,
+					"jammed": 0.0165,
+					"firstS": 3.7361,
+					"routes": 1.5556,
+					"spread": 0.216,
+					"goalsAtOnce": 1.0613,
+					"mostOnOne": 3.1111,
+					"hits": 565.8333,
+					"attempts": 572.7778,
+					"ordered": 3.1944,
+					"ordersReceived": 17.2778
+				},
+				"lost": {
+					"many": 0.4539,
+					"productive": 0.7026,
+					"casualtiesAScout": 0,
+					"unaware": 0.3902,
+					"jammed": 0.0524,
+					"firstS": 52.3292,
+					"routes": 1.1667,
+					"spread": 0.4846,
+					"goalsAtOnce": 4.077,
+					"mostOnOne": 7.5,
+					"escaped": 0.1667,
+					"hits": 95.25,
+					"attempts": 97.6944,
+					"ordered": 3.4444,
+					"ordersReceived": 64.0833
+				},
+				"escape": {
+					"many": 0.7304,
+					"productive": 0.9182,
+					"casualtiesAScout": 0,
+					"unaware": 0.1535,
+					"jammed": 0.0664,
+					"firstS": 23.7167,
+					"routes": 1.7222,
+					"spread": 0.1815,
+					"goalsAtOnce": 2.7403,
+					"mostOnOne": 4.75,
+					"escaped": 0,
+					"hits": 228.9722,
+					"attempts": 230.5,
+					"ordered": 3.5278,
+					"ordersReceived": 22.2222
+				},
+				"decoy": {
+					"many": 0.9214,
+					"productive": 0.8627,
+					"casualtiesAScout": 0,
+					"unaware": 0.092,
+					"jammed": 0.0893,
+					"firstS": 22.5323,
+					"routes": 1.7879,
+					"spread": 0.3499,
+					"goalsAtOnce": 2.2676,
+					"mostOnOne": 7.1818,
+					"drawn": 0.916,
+					"recoveryS": 16.8748,
+					"hits": 321.6061,
+					"attempts": 325.7273,
+					"ordered": 2.2121,
+					"ordersReceived": 7.4545
+				},
+				"cascade": {
+					"many": 0.9296,
+					"productive": 0.9447,
+					"casualtiesAScout": 0,
+					"unaware": 0.0948,
+					"jammed": 0.0553,
+					"firstS": 4.9833,
+					"routes": 2.4444,
+					"spread": 0.4993,
+					"goalsAtOnce": 2.0314,
+					"mostOnOne": 5.4722,
+					"hits": 425.8889,
+					"attempts": 428.3611,
+					"ordered": 4.6944,
+					"ordersReceived": 14.75
+				},
+				"sealed": {}
+			}
+		},
+		"B l1": {
+			"runs": 346,
+			"all": {
+				"utility": 0.9516,
+				"many": 0.7481,
+				"productive": 0.8639,
+				"casualtiesAScout": 0,
+				"unaware": 0.1757,
+				"jammed": 0.095,
+				"firstS": 19.5575,
+				"routes": 1.6871,
+				"spread": 0.2335,
+				"goalsAtOnce": 2.3622,
+				"mostOnOne": 1.3968,
+				"drawn": 1,
+				"recoveryS": 24.5991,
+				"escaped": 0.4444,
+				"hits": 309.3935,
+				"attempts": 311.0226,
+				"ordered": 0,
+				"ordersReceived": 0
+			},
+			"kinds": {
+				"pursuit": {
+					"utility": 0.9423,
+					"many": 0.958,
+					"productive": 0.9714,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1239,
+					"firstS": 8.219,
+					"routes": 2.3333,
+					"spread": 0.1497,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0.0556,
+					"hits": 396.3889,
+					"attempts": 400.6667,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"routes": {
+					"utility": 0.9339,
+					"many": 0.9383,
+					"productive": 0.9546,
+					"casualtiesAScout": 0,
+					"unaware": 0.0139,
+					"jammed": 0.1981,
+					"firstS": 7.644,
+					"routes": 1.8889,
+					"spread": 0.5122,
+					"goalsAtOnce": 1.2297,
+					"mostOnOne": 0.3056,
+					"hits": 296.5556,
+					"attempts": 290.2778,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"choke": {
+					"utility": 0.9754,
+					"many": 0.9938,
+					"productive": 0.9554,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1489,
+					"firstS": 2.1042,
+					"routes": 1.9375,
+					"spread": 0.1701,
+					"goalsAtOnce": 1.0004,
+					"mostOnOne": 0.0313,
+					"hits": 437.7188,
+					"attempts": 437.8438,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"blocked": {
+					"utility": 0.9316,
+					"many": 0.9738,
+					"productive": 0.9171,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1398,
+					"firstS": 8.0315,
+					"routes": 1.0714,
+					"spread": 0.087,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 398.1429,
+					"attempts": 403.2143,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"tend": {
+					"utility": 0.9729,
+					"many": 1,
+					"productive": 0.9624,
+					"casualtiesAScout": 0,
+					"unaware": 0,
+					"jammed": 0.0197,
+					"firstS": 3.5722,
+					"routes": 2.4167,
+					"spread": 0.1628,
+					"goalsAtOnce": 1,
+					"mostOnOne": 0,
+					"hits": 575.1944,
+					"attempts": 582.8056,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"lost": {
+					"many": 0,
+					"productive": 0.3253,
+					"casualtiesAScout": 0,
+					"unaware": 0.5816,
+					"jammed": 0.1018,
+					"firstS": 90,
+					"routes": 0,
+					"goalsAtOnce": 3.7912,
+					"mostOnOne": 1.8333,
+					"escaped": 0.8611,
+					"hits": 0,
+					"attempts": 0,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"escape": {
+					"many": 0.6091,
+					"productive": 0.8972,
+					"casualtiesAScout": 0,
+					"unaware": 0.2156,
+					"jammed": 0.0477,
+					"firstS": 24.1241,
+					"routes": 1.5833,
+					"spread": 0.1655,
+					"goalsAtOnce": 3.2833,
+					"mostOnOne": 1.3333,
+					"escaped": 0.0278,
+					"hits": 222,
+					"attempts": 223.4167,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"decoy": {
+					"many": 0.8203,
+					"productive": 0.8357,
+					"casualtiesAScout": 0,
+					"unaware": 0.1531,
+					"jammed": 0.0829,
+					"firstS": 24.1662,
+					"routes": 1.7059,
+					"spread": 0.2395,
+					"goalsAtOnce": 3.372,
+					"mostOnOne": 7.2353,
+					"drawn": 1,
+					"recoveryS": 24.5991,
+					"hits": 255.3235,
+					"attempts": 258.8529,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"cascade": {
+					"many": 0.5211,
+					"productive": 0.9766,
+					"casualtiesAScout": 0,
+					"unaware": 0.5442,
+					"jammed": 0.0075,
+					"firstS": 3.9116,
+					"routes": 2.1389,
+					"spread": 0.3628,
+					"goalsAtOnce": 5.1852,
+					"mostOnOne": 1.6389,
+					"hits": 234.1944,
+					"attempts": 233.8056,
+					"ordered": 0,
+					"ordersReceived": 0
+				},
+				"sealed": {}
+			}
+		},
+		"C l1": {
+			"runs": 346,
+			"all": {
+				"utility": 0.9318,
+				"many": 0.8874,
+				"productive": 0.8983,
+				"casualtiesAScout": 0,
+				"unaware": 0.0839,
+				"jammed": 0.0769,
+				"firstS": 16.2459,
+				"routes": 1.8516,
+				"spread": 0.4228,
+				"goalsAtOnce": 1.8553,
+				"mostOnOne": 5.5194,
+				"drawn": 0.9224,
+				"recoveryS": 17.1446,
+				"escaped": 0.0694,
+				"hits": 360.6742,
+				"attempts": 363.9677,
+				"ordered": 4.4032,
+				"ordersReceived": 28.3355
+			},
+			"kinds": {
+				"pursuit": {
+					"utility": 0.892,
+					"many": 0.9981,
+					"productive": 0.9075,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.0942,
+					"firstS": 17.9324,
+					"routes": 1.9722,
+					"spread": 0.5671,
+					"goalsAtOnce": 1.159,
+					"mostOnOne": 6.1944,
+					"hits": 356.1111,
+					"attempts": 361.6667,
+					"ordered": 6.2778,
+					"ordersReceived": 44.6944
+				},
+				"routes": {
+					"utility": 0.9103,
+					"many": 0.971,
+					"productive": 0.8977,
+					"casualtiesAScout": 0,
+					"unaware": 0.0151,
+					"jammed": 0.1211,
+					"firstS": 11.3282,
+					"routes": 1.9722,
+					"spread": 0.5465,
+					"goalsAtOnce": 1.2935,
+					"mostOnOne": 6.5833,
+					"hits": 348.8333,
+					"attempts": 347,
+					"ordered": 6.3056,
+					"ordersReceived": 39.8889
+				},
+				"choke": {
+					"utility": 0.9607,
+					"many": 0.9764,
+					"productive": 0.9328,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.1533,
+					"firstS": 2.7193,
+					"routes": 2.0313,
+					"spread": 0.2067,
+					"goalsAtOnce": 1.021,
+					"mostOnOne": 0.9688,
+					"hits": 430.8438,
+					"attempts": 434,
+					"ordered": 0.9688,
+					"ordersReceived": 15.8438
+				},
+				"blocked": {
+					"utility": 0.9257,
+					"many": 0.9921,
+					"productive": 0.936,
+					"casualtiesAScout": 0,
+					"unaware": 0.0048,
+					"jammed": 0.0811,
+					"firstS": 11.85,
+					"routes": 1.9643,
+					"spread": 0.63,
+					"goalsAtOnce": 1.066,
+					"mostOnOne": 7.5,
+					"hits": 436.8929,
+					"attempts": 441.2857,
+					"ordered": 7.4286,
+					"ordersReceived": 18.8571
+				},
+				"tend": {
+					"utility": 0.9723,
+					"many": 1,
+					"productive": 0.9631,
+					"casualtiesAScout": 0,
+					"unaware": 0,
+					"jammed": 0.0165,
+					"firstS": 3.7361,
+					"routes": 1.5556,
+					"spread": 0.216,
+					"goalsAtOnce": 1.0613,
+					"mostOnOne": 3.1111,
+					"hits": 565.8333,
+					"attempts": 572.7778,
+					"ordered": 3.1944,
+					"ordersReceived": 17.2778
+				},
+				"lost": {
+					"many": 0.5323,
+					"productive": 0.7147,
+					"casualtiesAScout": 0,
+					"unaware": 0.3492,
+					"jammed": 0.0478,
+					"firstS": 45.3769,
+					"routes": 1.3333,
+					"spread": 0.6179,
+					"goalsAtOnce": 3.7776,
+					"mostOnOne": 7.5,
+					"escaped": 0.1389,
+					"hits": 126.4444,
+					"attempts": 129.8889,
+					"ordered": 4.1111,
+					"ordersReceived": 67.1111
+				},
+				"escape": {
+					"many": 0.709,
+					"productive": 0.9164,
+					"casualtiesAScout": 0,
+					"unaware": 0.1643,
+					"jammed": 0.0602,
+					"firstS": 23.7167,
+					"routes": 1.6944,
+					"spread": 0.1729,
+					"goalsAtOnce": 2.786,
+					"mostOnOne": 4.7778,
+					"escaped": 0,
+					"hits": 233.6389,
+					"attempts": 234.8611,
+					"ordered": 3.5,
+					"ordersReceived": 22.3056
+				},
+				"decoy": {
+					"many": 0.9054,
+					"productive": 0.8712,
+					"casualtiesAScout": 0,
+					"unaware": 0.0983,
+					"jammed": 0.083,
+					"firstS": 22.4338,
+					"routes": 1.7059,
+					"spread": 0.4207,
+					"goalsAtOnce": 2.3726,
+					"mostOnOne": 7.2353,
+					"drawn": 0.9224,
+					"recoveryS": 17.1446,
+					"hits": 320.1765,
+					"attempts": 324.1176,
+					"ordered": 2.9412,
+					"ordersReceived": 8.9118
+				},
+				"cascade": {
+					"many": 0.9364,
+					"productive": 0.9563,
+					"casualtiesAScout": 0,
+					"unaware": 0.0881,
+					"jammed": 0.0444,
+					"firstS": 4.9833,
+					"routes": 2.4722,
+					"spread": 0.462,
+					"goalsAtOnce": 1.9209,
+					"mostOnOne": 5.8333,
+					"hits": 449.7778,
+					"attempts": 452.8611,
+					"ordered": 5.1111,
+					"ordersReceived": 15.5556
+				},
+				"sealed": {}
+			}
+		}
+	},
+	"worst": {
+		"overall": {
+			"pairs": [
+				{
+					"case": "final-01/routes-circle/n20l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.9353,
+					"now": 0.8743,
+					"by": -0.061
+				},
+				{
+					"case": "final-04/routes-circle/n16l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.9266,
+					"now": 0.8845,
+					"by": -0.0421
+				},
+				{
+					"case": "final-09/routes-circle/n10l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.9434,
+					"now": 0.905,
+					"by": -0.0385
+				},
+				{
+					"case": "final-03/pursuit-weave/n50l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.7306,
+					"now": 0.7018,
+					"by": -0.0288
+				},
+				{
+					"case": "final-02/routes-circle/n10l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.9475,
+					"now": 0.9224,
+					"by": -0.0251
+				}
+			],
+			"best": [
+				{
+					"case": "final-03/routes-circle/n20l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.883,
+					"now": 0.9557,
+					"by": 0.0727
+				},
+				{
+					"case": "final-02/routes-circle/n50l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.7925,
+					"now": 0.8611,
+					"by": 0.0686
+				},
+				{
+					"case": "final-05/routes-circle/n16l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.8973,
+					"now": 0.9305,
+					"by": 0.0332
+				},
+				{
+					"case": "final-01/routes-circle/n16l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.8809,
+					"now": 0.9123,
+					"by": 0.0314
+				},
+				{
+					"case": "final-06/choke-side/n16l0",
+					"control": "shipped",
+					"treatment": "B",
+					"was": 0.9539,
+					"now": 0.9718,
+					"by": 0.018
+				}
+			],
+			"towns": [
+				{
+					"town": "final-01",
+					"gain": -0.0016
+				},
+				{
+					"town": "final-02",
+					"gain": 0.0004
+				},
+				{
+					"town": "final-03",
+					"gain": 0.0016
+				},
+				{
+					"town": "final-04",
+					"gain": -0.0024
+				},
+				{
+					"town": "final-05",
+					"gain": 0.0017
+				},
+				{
+					"town": "final-06",
+					"gain": 0.0007
+				},
+				{
+					"town": "final-07",
+					"gain": 0
+				},
+				{
+					"town": "final-08",
+					"gain": -0.0005
+				},
+				{
+					"town": "final-09",
+					"gain": -0.0015
+				}
+			],
+			"chances": []
+		},
+		"neighbors": {
+			"pairs": [
+				{
+					"case": "final-01/routes-circle/n20l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.9353,
+					"now": 0.8743,
+					"by": -0.061
+				},
+				{
+					"case": "final-04/routes-circle/n16l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.9266,
+					"now": 0.8845,
+					"by": -0.0421
+				},
+				{
+					"case": "final-09/routes-circle/n10l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.9434,
+					"now": 0.905,
+					"by": -0.0385
+				},
+				{
+					"case": "final-03/pursuit-weave/n50l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.7306,
+					"now": 0.7018,
+					"by": -0.0288
+				},
+				{
+					"case": "final-02/routes-circle/n10l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.9475,
+					"now": 0.9224,
+					"by": -0.0251
+				}
+			],
+			"best": [
+				{
+					"case": "final-03/routes-circle/n20l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.883,
+					"now": 0.9557,
+					"by": 0.0727
+				},
+				{
+					"case": "final-02/routes-circle/n50l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.7925,
+					"now": 0.8611,
+					"by": 0.0686
+				},
+				{
+					"case": "final-05/routes-circle/n16l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.8973,
+					"now": 0.9305,
+					"by": 0.0332
+				},
+				{
+					"case": "final-01/routes-circle/n16l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.8809,
+					"now": 0.9123,
+					"by": 0.0314
+				},
+				{
+					"case": "final-06/choke-side/n16l0",
+					"control": "A",
+					"treatment": "B",
+					"was": 0.9539,
+					"now": 0.9718,
+					"by": 0.018
+				}
+			],
+			"towns": [
+				{
+					"town": "final-01",
+					"gain": -0.0019
+				},
+				{
+					"town": "final-02",
+					"gain": 0.0005
+				},
+				{
+					"town": "final-03",
+					"gain": 0.0019
+				},
+				{
+					"town": "final-04",
+					"gain": -0.0029
+				},
+				{
+					"town": "final-05",
+					"gain": 0.0021
+				},
+				{
+					"town": "final-06",
+					"gain": 0.0008
+				},
+				{
+					"town": "final-07",
+					"gain": 0
+				},
+				{
+					"town": "final-08",
+					"gain": -0.0006
+				},
+				{
+					"town": "final-09",
+					"gain": -0.0019
+				}
+			],
+			"chances": []
+		},
+		"orders": {
+			"pairs": [
+				{
+					"case": "final-09/routes-circle/n16l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.8689,
+					"now": 0.5074,
+					"by": -0.3615
+				},
+				{
+					"case": "final-03/routes-circle/n50l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.9639,
+					"now": 0.782,
+					"by": -0.1819
+				},
+				{
+					"case": "final-06/choke-side/n10l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.9414,
+					"now": 0.8044,
+					"by": -0.1369
+				},
+				{
+					"case": "final-03/choke-side/n10l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.9828,
+					"now": 0.8531,
+					"by": -0.1296
+				},
+				{
+					"case": "final-06/routes-circle/n5l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.9515,
+					"now": 0.827,
+					"by": -0.1246
+				}
+			],
+			"best": [
+				{
+					"case": "final-06/blocked-late/n16l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.767,
+					"now": 0.9231,
+					"by": 0.1561
+				},
+				{
+					"case": "final-01/blocked-late/n50l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.7878,
+					"now": 0.932,
+					"by": 0.1442
+				},
+				{
+					"case": "final-05/routes-circle/n10l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.8237,
+					"now": 0.9333,
+					"by": 0.1096
+				},
+				{
+					"case": "final-07/blocked-late/n16l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.8116,
+					"now": 0.9191,
+					"by": 0.1075
+				},
+				{
+					"case": "final-03/routes-circle/n16l1",
+					"control": "B",
+					"treatment": "C",
+					"was": 0.843,
+					"now": 0.9395,
+					"by": 0.0964
+				}
+			],
+			"towns": [
+				{
+					"town": "final-01",
+					"gain": -0.0118
+				},
+				{
+					"town": "final-02",
+					"gain": -0.0135
+				},
+				{
+					"town": "final-03",
+					"gain": -0.0276
+				},
+				{
+					"town": "final-04",
+					"gain": -0.0148
+				},
+				{
+					"town": "final-05",
+					"gain": -0.0014
+				},
+				{
+					"town": "final-06",
+					"gain": -0.0299
+				},
+				{
+					"town": "final-07",
+					"gain": -0.0137
+				},
+				{
+					"town": "final-08",
+					"gain": -0.0199
+				},
+				{
+					"town": "final-09",
+					"gain": -0.026
+				}
+			],
+			"chances": [
+				{
+					"case": "final-01/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-01/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-01/lost-dust-wait/n20l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-02/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-02/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-03/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-03/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-03/escape-cut-double/n3l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-03/lost-dust-wait/n20l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-04/lost-dust-wait/n5l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-04/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-04/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-05/lost-dust-wait/n5l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-05/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-05/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-06/lost-dust-wait/n3l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-06/lost-dust-wait/n5l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-06/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-06/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-06/decoy-throw-over/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-07/lost-dust-wait/n3l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-07/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-07/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-07/decoy-throw-over/n5l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-08/lost-dust-wait/n5l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-08/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-08/lost-dust-wait/n16l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-09/lost-dust-wait/n3l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-09/lost-dust-wait/n5l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-09/lost-dust-wait/n10l1",
+					"chance": "lost"
+				},
+				{
+					"case": "final-09/lost-dust-wait/n16l1",
+					"chance": "lost"
+				}
+			]
+		},
+		"directed": {
+			"pairs": [
+				{
+					"case": "final-03/pursuit-weave/n50l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.8504,
+					"now": 0.6335,
+					"by": -0.217
+				},
+				{
+					"case": "final-01/routes-circle/n50l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.9355,
+					"now": 0.8155,
+					"by": -0.12
+				},
+				{
+					"case": "final-07/routes-circle/n16l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.9336,
+					"now": 0.8986,
+					"by": -0.035
+				},
+				{
+					"case": "final-06/routes-circle/n5l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.8589,
+					"now": 0.827,
+					"by": -0.0319
+				},
+				{
+					"case": "final-06/routes-circle/n16l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.9356,
+					"now": 0.9263,
+					"by": -0.0093
+				}
+			],
+			"best": [
+				{
+					"case": "final-08/routes-circle/n10l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.8702,
+					"now": 0.9007,
+					"by": 0.0305
+				},
+				{
+					"case": "final-03/pursuit-weave/n20l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.7715,
+					"now": 0.7937,
+					"by": 0.0222
+				},
+				{
+					"case": "final-01/pursuit-weave/n50l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.8999,
+					"now": 0.9025,
+					"by": 0.0026
+				},
+				{
+					"case": "final-08/routes-circle/n5l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.9366,
+					"now": 0.9379,
+					"by": 0.0013
+				},
+				{
+					"case": "final-09/routes-circle/n16l1",
+					"control": "shipped",
+					"treatment": "C",
+					"was": 0.5072,
+					"now": 0.5074,
+					"by": 0.0002
+				}
+			],
+			"towns": [
+				{
+					"town": "final-01",
+					"gain": -0.0041
+				},
+				{
+					"town": "final-02",
+					"gain": -0.0001
+				},
+				{
+					"town": "final-03",
+					"gain": -0.0085
+				},
+				{
+					"town": "final-04",
+					"gain": -0.0001
+				},
+				{
+					"town": "final-05",
+					"gain": 0
+				},
+				{
+					"town": "final-06",
+					"gain": -0.0021
+				},
+				{
+					"town": "final-07",
+					"gain": -0.0018
+				},
+				{
+					"town": "final-08",
+					"gain": 0.0016
+				},
+				{
+					"town": "final-09",
+					"gain": 0
+				}
+			],
+			"chances": [
+				{
+					"case": "final-06/lost-dust-wait/n3l1",
+					"chance": "lost"
+				}
+			]
+		}
+	},
+	"cues": {
+		"shipped": {
+			"oneAloneOrCracked": [
+				{
+					"total": 1,
+					"towns": 9,
+					"stirredByPulse": 0.8889,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 1
+				},
+				{
+					"total": 3,
+					"towns": 9,
+					"stirredByPulse": 0.2963,
+					"stirredBySight": 0.1111,
+					"stirredByOthers": 0.0741,
+					"contact": 0.5556,
+					"drawnByCell": 1
+				},
+				{
+					"total": 5,
+					"towns": 9,
+					"stirredByPulse": 0.1778,
+					"stirredBySight": 0.2,
+					"stirredByOthers": 0.0444,
+					"contact": 0.4444,
+					"drawnByCell": 0.975
+				},
+				{
+					"total": 10,
+					"towns": 9,
+					"stirredByPulse": 0.0889,
+					"stirredBySight": 0.3,
+					"stirredByOthers": 0.1111,
+					"contact": 0.5,
+					"drawnByCell": 0.9875
+				},
+				{
+					"total": 16,
+					"towns": 9,
+					"stirredByPulse": 0.0556,
+					"stirredBySight": 0.3333,
+					"stirredByOthers": 0.1319,
+					"contact": 0.5139,
+					"drawnByCell": 0.9844
+				}
+			],
+			"allAtOnceOrSealed": [
+				{
+					"total": 1,
+					"towns": 9,
+					"stirredByPulse": 0.8889,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 3,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 5,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 10,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 16,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				}
+			]
+		},
+		"A": {
+			"oneAloneOrCracked": [
+				{
+					"total": 1,
+					"towns": 9,
+					"stirredByPulse": 0.8889,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 1
+				},
+				{
+					"total": 3,
+					"towns": 9,
+					"stirredByPulse": 0.2963,
+					"stirredBySight": 0.1111,
+					"stirredByOthers": 0.0741,
+					"contact": 0.5556,
+					"drawnByCell": 1
+				},
+				{
+					"total": 5,
+					"towns": 9,
+					"stirredByPulse": 0.1778,
+					"stirredBySight": 0.2,
+					"stirredByOthers": 0.0444,
+					"contact": 0.4444,
+					"drawnByCell": 0.975
+				},
+				{
+					"total": 10,
+					"towns": 9,
+					"stirredByPulse": 0.0889,
+					"stirredBySight": 0.3,
+					"stirredByOthers": 0.1111,
+					"contact": 0.5,
+					"drawnByCell": 0.9875
+				},
+				{
+					"total": 16,
+					"towns": 9,
+					"stirredByPulse": 0.0556,
+					"stirredBySight": 0.3333,
+					"stirredByOthers": 0.1319,
+					"contact": 0.5139,
+					"drawnByCell": 0.9844
+				}
+			],
+			"allAtOnceOrSealed": [
+				{
+					"total": 1,
+					"towns": 9,
+					"stirredByPulse": 0.8889,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 3,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 5,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 10,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 16,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				}
+			]
+		},
+		"B": {
+			"oneAloneOrCracked": [
+				{
+					"total": 1,
+					"towns": 9,
+					"stirredByPulse": 0.8889,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 1
+				},
+				{
+					"total": 3,
+					"towns": 9,
+					"stirredByPulse": 0.2963,
+					"stirredBySight": 0.1111,
+					"stirredByOthers": 0.0741,
+					"contact": 0.5556,
+					"drawnByCell": 1
+				},
+				{
+					"total": 5,
+					"towns": 9,
+					"stirredByPulse": 0.1778,
+					"stirredBySight": 0.1778,
+					"stirredByOthers": 0.0667,
+					"contact": 0.4222,
+					"drawnByCell": 1
+				},
+				{
+					"total": 10,
+					"towns": 9,
+					"stirredByPulse": 0.0889,
+					"stirredBySight": 0.3111,
+					"stirredByOthers": 0.0778,
+					"contact": 0.4778,
+					"drawnByCell": 1
+				},
+				{
+					"total": 16,
+					"towns": 9,
+					"stirredByPulse": 0.0556,
+					"stirredBySight": 0.3264,
+					"stirredByOthers": 0.1458,
+					"contact": 0.4792,
+					"drawnByCell": 1
+				}
+			],
+			"allAtOnceOrSealed": [
+				{
+					"total": 1,
+					"towns": 9,
+					"stirredByPulse": 0.8889,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 3,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 5,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 10,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				},
+				{
+					"total": 16,
+					"towns": 9,
+					"stirredByPulse": 1,
+					"stirredBySight": 0,
+					"stirredByOthers": 0,
+					"contact": 1,
+					"drawnByCell": 0
+				}
+			]
+		}
+	},
+	"loss": {
+		"runs": 274,
+		"lessLiving": {
+			"pairs": 274,
+			"utility": {
+				"mean": -0.0541,
+				"low": -0.0737,
+				"high": -0.0345,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": 7.157,
+				"low": 5.575,
+				"high": 8.7391,
+				"towns": 9
+			},
+			"many": {
+				"mean": -0.211,
+				"low": -0.2465,
+				"high": -0.1756,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": -0.0264,
+				"low": -0.0417,
+				"high": -0.0111,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": 0.4583,
+				"low": 0.3904,
+				"high": 0.5263,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": 0.0733,
+				"low": -0.0121,
+				"high": 0.1587,
+				"towns": 9
+			},
+			"hits": {
+				"mean": -63.3624,
+				"low": -84.8599,
+				"high": -41.865,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": 0.2085,
+				"low": 0.1864,
+				"high": 0.2306,
+				"towns": 9
+			}
+		},
+		"lessMuted": {
+			"pairs": 274,
+			"utility": {
+				"mean": -0.0734,
+				"low": -0.0958,
+				"high": -0.051,
+				"towns": 9
+			},
+			"firstS": {
+				"mean": 3.2703,
+				"low": 1.9013,
+				"high": 4.6393,
+				"towns": 9
+			},
+			"many": {
+				"mean": -0.1062,
+				"low": -0.1395,
+				"high": -0.073,
+				"towns": 9
+			},
+			"jammed": {
+				"mean": -0.0526,
+				"low": -0.0645,
+				"high": -0.0406,
+				"towns": 9
+			},
+			"escaped": {
+				"mean": 0.0833,
+				"low": 0.0154,
+				"high": 0.1513,
+				"towns": 9
+			},
+			"drawn": {
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 9
+			},
+			"hits": {
+				"mean": -32.2517,
+				"low": -59.5259,
+				"high": -4.9774,
+				"towns": 9
+			},
+			"unaware": {
+				"mean": 0.1644,
+				"low": 0.1429,
+				"high": 0.1858,
+				"towns": 9
+			}
+		}
+	}
+}
