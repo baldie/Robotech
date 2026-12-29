@@ -318,9 +318,23 @@ describe('MIA slow motion on the screen only (#1604)', () => {
 		expect(source).toContain(
 			'startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);'
 		);
-		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow());');
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
 		expect(source).toContain('const fxClock = fxNow();');
 		expect(source).not.toMatch(/startBoom\([^;]*run\.clock/);
+	});
+});
+
+describe('individual Invid explosions (#3693)', () => {
+	it('passes BOOM_SIZE.invid for step.scouts.down and keeps intruder kills at BOOM_SIZE.kill', () => {
+		expect(source).toContain(
+			'function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill)'
+		);
+		expect(source).toContain('gunView.kill(at, size);');
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
+		expect(source).toMatch(
+			/for \(const at of step\.scouts\.down \?\? \[\]\)\s+intruderDown\([\s\S]*?BOOM_SIZE\.invid\s*\);/
+		);
+		expect(source).toContain('intruderDown(e.at);');
 	});
 });
 
