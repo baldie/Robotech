@@ -56,6 +56,7 @@ import {
 	type ScoreBoard,
 	type ScoreStore
 } from './scores';
+import type { TimingsFiles } from './timings';
 
 export interface MpServerOptions {
 	/** 0 for a port the OS picks (tests). */
@@ -77,6 +78,8 @@ export interface MpServerOptions {
 	readonly scores?: ScoreStore;
 	/** ...and Earth's, a list of its own at `/scores/earth` (#2906). */
 	readonly earthScores?: ScoreStore;
+	/** Where David's sessions are kept (#3864, src/server/timings); absent, in memory. */
+	readonly timings?: TimingsFiles;
 	/** Maximum number of concurrent rooms before answering `busy` (#2214). */
 	readonly maxRooms?: number;
 	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */
