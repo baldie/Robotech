@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	ALWAYS_SHOWN,
+	CYCLONE_LOOK,
 	FOE_LOOK,
 	radarLook,
 	type RadarKind,
@@ -142,6 +143,37 @@ describe('the pickups by kind (#556)', () => {
 					`${name}: stereo / ${k}`
 				).toBeGreaterThan(13);
 			}
+	});
+
+	it('gives the parked Cyclone (#3730) its own shape and colour, apart from every other mark and foe red with every vision', () => {
+		const shapes = [
+			...LOOT_KINDS.map((k) => LOOT_LOOK[k].shape),
+			FOE_LOOK.shape,
+			SPARE_LOOK.shape,
+			STEREO_LOOK.shape,
+			'garage'
+		];
+		expect(shapes).not.toContain(CYCLONE_LOOK.shape);
+		const others = [
+			...LOOT_KINDS.map((k) => [k, LOOT_LOOK[k].colour]),
+			['foe', FOE_LOOK.colour],
+			['spare', SPARE_LOOK.colour],
+			['stereo', STEREO_LOOK.colour]
+		];
+		for (const [name, m] of Object.entries(CVD))
+			for (const [k, colour] of others) {
+				const p = lab(CYCLONE_LOOK.colour, m),
+					q = lab(colour!, m);
+				expect(
+					Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
+					`${name}: cyclone / ${k}`
+				).toBeGreaterThan(13);
+			}
+		expect(lab(CYCLONE_LOOK.colour, CVD.none)[0] - lab('#04150b', CVD.none)[0]).toBeGreaterThan(40);
+		const [, fa, fb] = lab(FOE_LOOK.colour, CVD.none);
+		const [, a, b] = lab(CYCLONE_LOOK.colour, CVD.none);
+		const d = Math.abs(Math.atan2(b, a) - Math.atan2(fb, fa));
+		expect((Math.min(d, 2 * Math.PI - d) * 180) / Math.PI).toBeGreaterThan(FOE_HUE_APART);
 	});
 
 	it('has no fuel (#1135): no loot kind, and no supply, is fuel', () => {

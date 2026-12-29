@@ -197,7 +197,10 @@ function wireRecord(random: Random, tick: number): WireRecord {
 			look: axis(),
 			aim: chance(random, 0.5)
 				? { x: between(random, -AIM_LIMIT, AIM_LIMIT), y: between(random, -AIM_LIMIT, AIM_LIMIT) }
-				: null
+				: null,
+			...(chance(random, 0.3)
+				? { zoom: { scale: between(random, 0, 3), firstPerson: chance(random, 0.3) } }
+				: {})
 		}
 	};
 }
@@ -283,6 +286,8 @@ const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', '
 
 /** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft, smoke (#3038), car, arms (#3006), crouch/air/boost/radar/reach (#3646), a car's roll height (#2992). */
 const OPTIONAL = [
+	// A record's camera zoom (#3396).
+	'zoom',
 	'cars',
 	'parked',
 	'smokes',

@@ -7,6 +7,7 @@
  * `INTENT_SORT` and `FOOT_SORT` name every field of the page's intents and say
  * where it goes, and a test fails on a field neither names.
  */
+import { CAMERA_ZOOM, isDefaultCameraZoom } from '../../camera/zoom';
 import type { InputIntent } from '../../input/intent';
 import type { ItemKind } from '../../hand/hand';
 import type { FootIntent } from '../../onfoot';
@@ -106,7 +107,10 @@ export function toWire(record: InputRecord): WireRecord {
 			transformDown: held.transformDown,
 			exitDown: held.exitDown,
 			look: held.look,
-			aim: held.aim ? { x: held.aim.point.x, y: held.aim.point.y } : null
+			aim: held.aim ? { x: held.aim.point.x, y: held.aim.point.y } : null,
+			...(held.zoom && !isDefaultCameraZoom(held.zoom)
+				? { zoom: { scale: held.zoom.scale, firstPerson: held.zoom.firstPerson } }
+				: {})
 		}
 	};
 }
@@ -132,7 +136,12 @@ export function clampWire(record: WireRecord): WireRecord {
 			aim: held.aim && {
 				x: clamp(held.aim.x, -AIM_LIMIT, AIM_LIMIT),
 				y: clamp(held.aim.y, -AIM_LIMIT, AIM_LIMIT)
-			}
+			},
+			...(held.zoom
+				? {
+						zoom: { ...held.zoom, scale: clamp(held.zoom.scale, CAMERA_ZOOM.min, CAMERA_ZOOM.max) }
+					}
+				: {})
 		}
 	};
 }
@@ -197,13 +206,16 @@ export const isWireRecord = shaped({
 	tick,
 	presses: (x) => Array.isArray(x) && x.length <= PRESSES.length && x.every(press),
 	stick: nullOr(shaped({ intent: isIntent, foot: nullOr(isFoot) })),
-	held: shaped({
-		fire: bool,
-		transformDown: bool,
-		exitDown: bool,
-		look: num,
-		aim: nullOr(shaped({ x: num, y: num }))
-	})
+	held: shaped(
+		{
+			fire: bool,
+			transformDown: bool,
+			exitDown: bool,
+			look: num,
+			aim: nullOr(shaped({ x: num, y: num }))
+		},
+		{ zoom: shaped({ scale: num, firstPerson: bool }) }
+	)
 }) as (x: unknown) => x is WireRecord;
 const form = (x: unknown) => x === 'fighter' || x === 'guardian' || x === 'battloid';
 /** A damaged hull's smoke (#3038): said, or not there. */

@@ -6,6 +6,7 @@ import { pickupFloors, pickupGuess } from '../city/protoculture';
 import {
 	ALWAYS_SHOWN,
 	ALWAYS_SHOWN_KINDS,
+	CYCLONE_LOOK,
 	LOOT_KINDS,
 	radarLook,
 	type LootKind,
@@ -435,6 +436,40 @@ describe('the parked Veritech on the scope (#1507)', () => {
 
 	it('honours the ?spareradar=off kill switch', () => {
 		expect(veritechOnRadar({ ...out, enabled: false })).toBeNull();
+	});
+
+	it('carries a spare override shape and colour (the parked Cyclone, #3730) on scope and rim, heading-up', () => {
+		const radar = create(nothing, world, guess);
+		const bike = { x: c.x, y: 12, z: c.z + 30, ...CYCLONE_LOOK };
+		const north = spareOf(radar.foot(at, 0, 16, [], bike))[0]!;
+		expect(north).toMatchObject({
+			id: 'spare',
+			kind: 'spare',
+			shape: 'cyclone',
+			colour: CYCLONE_LOOK.colour,
+			rim: false,
+			held: true,
+			level: 0,
+			lit: 1
+		});
+		expect(north.ahead).toBeCloseTo(30 / RADAR.range);
+		expect(north.right).toBeCloseTo(0);
+		// Turning east puts the bike on the left.
+		const east = spareOf(radar.foot(at, Math.PI / 2, 16, [], bike))[0]!;
+		expect(east.ahead).toBeCloseTo(0);
+		expect(east.right).toBeCloseTo(-30 / RADAR.range);
+		// Far away: held on the rim with its own shape and colour.
+		const far = spareOf(
+			radar.foot(at, 0, 16, [], { x: c.x + 250, y: 0, z: c.z, ...CYCLONE_LOOK })
+		)[0]!;
+		expect(far).toMatchObject({
+			rim: true,
+			held: true,
+			shape: 'cyclone',
+			colour: CYCLONE_LOOK.colour,
+			lit: 1
+		});
+		expect(far.right).toBeCloseTo(1);
 	});
 });
 
