@@ -316,6 +316,7 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 		// Space presses a button as it comes up: only one that went down here.
 		if (!pressed.delete(event.code)) event.preventDefault();
 	});
+	// eslint-disable-next-line robotech/input-through-presses -- scores dialog keys stay inside the dialog
 	screen.addEventListener('keypress', (event) => event.stopPropagation());
 
 	function edit(act: NameEditAct) {
