@@ -54,7 +54,7 @@ function fakeContext(state: AudioContextState = 'running') {
 	};
 }
 
-describe('createCycloneWarningAudio (#3462)', () => {
+describe('createCycloneWarningAudio (#3462, #3737)', () => {
 	beforeEach(() => {
 		vi.stubGlobal('Audio', function () {
 			return { canPlayType: () => 'probably' };
@@ -71,24 +71,26 @@ describe('createCycloneWarningAudio (#3462)', () => {
 		const audio = createCycloneWarningAudio({ bus: () => ({ ctx, out }) as never });
 		audio.warm();
 		audio.warm();
-		await vi.waitFor(() => expect(decoded).toHaveBeenCalledTimes(3));
+		await vi.waitFor(() => expect(decoded).toHaveBeenCalledTimes(Object.keys(WARNING_URLS).length));
 		await new Promise((r) => setTimeout(r));
 		return { audio, started };
 	}
 
-	it('plays the two notes as the tank runs low, and the grinding with its alarm as it is badly hurt', async () => {
+	it('does not fetch the tram chime, plays a lower softer pulse when nearly empty, and keeps scrape + alarm when badly hurt', async () => {
+		expect(WARNING_URLS).not.toHaveProperty('arrival_and_departure_chime');
 		const { audio, started } = await ready();
 		audio.step({ cells: { low: true } });
 		const [low] = CYCLONE_WARNING.low;
 		expect(started).toEqual([
 			{
-				url: WARNING_URLS.arrival_and_departure_chime.ogg,
+				url: WARNING_URLS.veritech_damage_warning.ogg,
 				args: [10, low.from, low.take],
 				rate: low.rate,
 				level: warningGain(low),
-				filtered: true
+				filtered: false
 			}
 		]);
+		expect(started[0]!.rate).toBeLessThan(1);
 		started.length = 0;
 		audio.step({ armour: { hurt: true, last: true } });
 		expect(started.map((s) => s.url)).toEqual([
