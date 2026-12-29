@@ -1,0 +1,13 @@
+{
+	"schema": "invid-scout-instincts",
+	"version": 2,
+	"id": "reference",
+	"weights": {
+		"contact": 1,
+		"protoculture": 0.95,
+		"evidence": 0.6,
+		"tending": 0.35,
+		"crowd": 0.8,
+		"alignment": 0.3
+	}
+}

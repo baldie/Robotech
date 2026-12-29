@@ -77,6 +77,16 @@ import { INVID_SCOUT } from '../guide/skill';
 export const MINDS = ['shipped', 'A', 'B'] as const;
 export type Mind = (typeof MINDS)[number];
 
+/** One choice a Scout came to, whole (#3512): by these alone it can be put to other weights without the run. */
+export interface Asked {
+	readonly id: number;
+	readonly over: 'quarry or cell' | 'place' | 'round';
+	readonly choices: readonly Choice[];
+	readonly view: NeighborView;
+	/** Its place among `choices`; -1 for none. */
+	readonly took: number;
+}
+
 /**
  * Tools-only simulation counters (#3508). Filled only when passed on `SwarmPlan.profile`;
  * never affects decisions or run state, and never serialized.
@@ -95,6 +105,8 @@ export interface SwarmProfile {
 	choicesEvaluated: number;
 	/** Local neighbor queries (`0` on `shipped` and `A`). */
 	readonly neighbors: NeighborProbe;
+	/** Every choice put to the table, in order, where a tool wants them (#3512). */
+	readonly asked?: Asked[];
 }
 
 export function createSwarmProfile(): SwarmProfile {
@@ -243,6 +255,10 @@ function picksFor(
 			else profile.byKind.round++;
 		}
 		const took = choose(weights, choices, view);
+		profile?.asked?.push({
+			...{ id: me.id, over, choices, view },
+			took: took ? choices.indexOf(took) : -1
+		});
 		if (tells && took) {
 			const all = explain(weights, choices, view).filter((e) => e.choice.feasible);
 			const first = (e: Explained) => Number(e.choice === took);
