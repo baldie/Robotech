@@ -50,6 +50,7 @@ import {
 	type BatchDeps,
 	type WorkflowJob
 } from './merge-sweep.ts';
+import { ciDrift } from './ci-drift.ts';
 import { countCalls } from './github-calls.ts';
 import { patientFetch } from './rate-limit.ts';
 import {
@@ -1885,8 +1886,16 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 		treeSha: TREE_A,
 		status: 'completed',
 		conclusion: 'success',
+		createdAt: '2026-12-28T20:55:36Z',
 		...over
 	});
+	/** Main's moves around that run: 796e714 was its head when the run started. */
+	const MAIN_BEFORE = '796e714e00000000000000000000000000000000';
+	const MOVES = [
+		{ at: '2026-12-28T21:16:51Z', sha: MAIN_SHA },
+		{ at: '2026-12-28T20:49:41Z', sha: MAIN_BEFORE },
+		{ at: '2026-12-28T20:10:00Z', sha: 'older' }
+	];
 
 	/** Full (non-reduced) job list matching `.github/workflows/ci.yml` on a push to main. */
 	function fullJobs(
@@ -1951,6 +1960,7 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 		let treeLookups = 0;
 		let runsLookups = 0;
 		let jobsLookups = 0;
+		const compared: string[] = [];
 		const mainTree: MainTreeDeps = {
 			treeOf: async (sha) => {
 				treeLookups++;
@@ -1963,6 +1973,11 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			workflowJobs: async (id) => {
 				jobsLookups++;
 				return o.mainTree?.workflowJobs ? o.mainTree.workflowJobs(id) : fullJobs();
+			},
+			mainMoves: async () => (o.mainTree?.mainMoves ? o.mainTree.mainMoves() : MOVES),
+			contains: async (sha, mainSha) => {
+				compared.push(`${mainSha}...${sha}`);
+				return o.mainTree?.contains ? o.mainTree.contains(sha, mainSha) : true;
 			}
 		};
 		const deps: SweepDeps = {
@@ -1992,6 +2007,7 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			deps,
 			merges,
 			lines,
+			compared,
 			counts: () => ({ treeLookups, runsLookups, jobsLookups })
 		};
 	}
@@ -2239,7 +2255,75 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 		).toBe(true);
 	});
 
-	it('githubDeps wires mainTree through the counted client and costs 3 calls on a match', async () => {
+	it("the run's head did not contain main when it was tested: waits; one that did merges", async () => {
+		// GitHub tested the merge of the head with main, so a stale head's own tree was never tested.
+		const stale = setup({ mainRuns: [], mainTree: { contains: async () => false } });
+		expect(await runSweep(stale.deps)).toEqual([]);
+		expect(stale.compared).toEqual([`${MAIN_BEFORE}...${BATCH_SHA}`]);
+		expect(
+			stale.lines.some(
+				(l) =>
+					l.includes('ignoring same-tree ci.yml run 52383774843') &&
+					l.includes('did not contain main 796e714')
+			)
+		).toBe(true);
+
+		const current = setup({
+			mainRuns: [],
+			mainTree: { contains: async (_sha, mainSha) => mainSha === MAIN_BEFORE }
+		});
+		expect(await runSweep(current.deps)).toEqual([3615]);
+		expect(current.compared).toEqual([`${MAIN_BEFORE}...${BATCH_SHA}`]);
+	});
+
+	it('a stale newer run does not hide an older one whose head contained main', async () => {
+		const f = setup({
+			mainRuns: [],
+			mainTree: {
+				recentCiRuns: async () => [ciRun({ id: 9002, headSha: 'stale' }), ciRun({ id: 9001 })],
+				contains: async (sha) => sha !== 'stale'
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([3615]);
+		expect(f.lines.some((l) => l.includes('#3615: merged') && l.includes('run 9001'))).toBe(true);
+	});
+
+	it('main moved within a minute of the run: the head must contain the newer main', async () => {
+		const f = setup({
+			mainRuns: [],
+			mainTree: {
+				mainMoves: async () => [{ at: '2026-12-28T20:55:50Z', sha: 'newer' }, ...MOVES.slice(1)],
+				contains: async (_sha, mainSha) => mainSha !== 'newer'
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.compared).toEqual([`newer...${BATCH_SHA}`]);
+	});
+
+	it('main at the time of the run cannot be read: waits', async () => {
+		const fail = async () => {
+			throw new Error('502');
+		};
+		const unread: Partial<MainTreeDeps>[] = [
+			{ mainMoves: fail },
+			{ contains: fail },
+			{ mainMoves: async () => [] },
+			// The moves listed do not reach back to the run.
+			{ mainMoves: async () => MOVES.slice(0, 1) },
+			{ mainMoves: async () => [{ at: 'not a time', sha: MAIN_BEFORE }] },
+			{ recentCiRuns: async () => [ciRun({ createdAt: '' })] }
+		];
+		for (const [i, mainTree] of unread.entries()) {
+			const f = setup({ mainRuns: [], mainTree });
+			expect(await runSweep(f.deps), `case ${i}`).toEqual([]);
+			expect(
+				f.lines.some((l) => l.includes('could not read main as of ci.yml run 52383774843')),
+				`case ${i}`
+			).toBe(true);
+		}
+	});
+
+	it('githubDeps wires mainTree through the counted client and costs 5 calls on a match', async () => {
 		const seen: string[] = [];
 		const calls = countCalls(async (url) => {
 			seen.push(url);
@@ -2260,7 +2344,8 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 								head_sha: BATCH_SHA,
 								head_commit: { id: BATCH_SHA, tree_id: TREE_A },
 								status: 'completed',
-								conclusion: 'success'
+								conclusion: 'success',
+								created_at: '2026-12-28T20:55:36Z'
 							}
 						]
 					})
@@ -2268,6 +2353,15 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			}
 			if (path === `/repos/${REPO}/actions/runs/52383774843/jobs`) {
 				return new Response(JSON.stringify({ jobs: fullJobs() }));
+			}
+			if (path === `/repos/${REPO}/activity`) {
+				expect(new URL(url).searchParams.get('ref')).toBe('refs/heads/main');
+				return new Response(
+					JSON.stringify(MOVES.map((m) => ({ timestamp: m.at, after: m.sha, before: 'x' })))
+				);
+			}
+			if (path === `/repos/${REPO}/compare/${MAIN_BEFORE}...${BATCH_SHA}`) {
+				return new Response(JSON.stringify({ behind_by: 0 }));
 			}
 			return new Response('not found', { status: 404 });
 		});
@@ -2280,21 +2374,66 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			headBranch: 'batch/796e714-3616-3622',
 			treeSha: TREE_A
 		});
-		expect(seen).toHaveLength(3);
-		expect(calls.line()).toContain('GitHub calls: 3 (0 repeat reads)');
+		expect(seen).toHaveLength(5);
+		expect(calls.line()).toContain('GitHub calls: 5 (0 repeat reads)');
 	});
 
-	it('FULL_CI_STEPS matches the jobs and full steps defined in .github/workflows/ci.yml', () => {
+	describe('FULL_CI_STEPS matches .github/workflows/ci.yml', () => {
 		const yml = readFileSync(join(process.cwd(), '.github/workflows/ci.yml'), 'utf8');
-		expect(Object.keys(FULL_CI_STEPS)).toHaveLength(12);
-		for (const steps of Object.values(FULL_CI_STEPS)) {
-			for (const step of steps) {
-				// GitHub prefixes unnamed `run:` steps with `Run `; named steps appear verbatim.
-				const needle = step.startsWith('Run ')
-					? step.slice(4).replace(/--shard [123]\/3/, '--shard ${{ matrix.shard }}/3')
-					: step;
-				expect(yml, `ci.yml should define "${step}"`).toContain(needle);
-			}
-		}
+		/** Drift after replacing the one `from` in ci.yml. */
+		const after = (from: string, to: string) => {
+			expect(yml.split(from), `ci.yml should hold "${from}" once`).toHaveLength(2);
+			return ciDrift(
+				yml.replace(from, () => to),
+				FULL_CI_STEPS
+			).join('\n');
+		};
+
+		it('today: every job and conditional step is listed or a known exception', () => {
+			expect(ciDrift(yml, FULL_CI_STEPS)).toEqual([]);
+		});
+
+		it('fails on a new conditional step, named or not', () => {
+			const at = '      - name: First-play budget\n';
+			expect(
+				after(
+					at,
+					`      - name: Relay\n        if: steps.scope.outputs.relay == 'true'\n        run: npm run relay\n${at}`
+				)
+			).toContain('ci build: conditional step "Relay"');
+			expect(
+				after(
+					at,
+					`      - if: steps.scope.outputs.relay == 'true'\n        run: npm run relay\n${at}`
+				)
+			).toContain('ci build: conditional step "Run npm run relay"');
+		});
+
+		it('fails on a new job and on a new matrix shard', () => {
+			const at = '  # The build and credits:verify; skipped for a docs-only PR.\n';
+			expect(
+				after(
+					at,
+					`  ci-relay:\n    name: ci relay\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm run relay\n${at}`
+				)
+			).toContain('job "ci relay"');
+			const shards = yml.replaceAll('shard: [1, 2, 3]', 'shard: [1, 2, 3, 4]');
+			expect(ciDrift(shards, FULL_CI_STEPS).join('\n')).toContain('job "ci sweep 4/3"');
+		});
+
+		it('fails on a renamed job or step, even when a comment still holds the old text', () => {
+			const job = after('    name: visual shadows\n', '    name: visual shade\n');
+			expect(job).toContain('job "visual shade"');
+			expect(job).toContain('job "visual shadows"');
+			expect(after('        run: npm run ci:fast\n', '        run: npm run ci:quick\n')).toContain(
+				'"Run npm run ci:fast"'
+			);
+			expect(after('- name: Accessibility\n', '- name: A11y\n')).toContain('"Accessibility"');
+		});
+
+		it('fails on a layout it cannot read', () => {
+			expect(ciDrift('name: CI\n', FULL_CI_STEPS)).not.toEqual([]);
+			expect(after('    name: ci assets\n', '    name: ${{ matrix.tier }}\n')).not.toBe('');
+		});
 	});
 });

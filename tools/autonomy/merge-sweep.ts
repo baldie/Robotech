@@ -329,6 +329,14 @@ export interface CiWorkflowRun {
 	treeSha: string | null;
 	status: string;
 	conclusion: string | null;
+	/** ISO time the run was created; a re-run keeps it, and tests the same merge. */
+	createdAt: string;
+}
+
+/** One move of `main`: when, and the head it moved to (#3647). */
+export interface MainMove {
+	at: string;
+	sha: string;
 }
 
 /** One job (and its steps) of a `ci.yml` workflow run (#3647). */
@@ -356,6 +364,10 @@ export interface MainTreeDeps {
 	recentCiRuns(): Promise<CiWorkflowRun[]>;
 	/** Jobs (with steps) of `ci.yml` workflow run `runId`, latest attempt. */
 	workflowJobs(runId: number): Promise<WorkflowJob[]>;
+	/** The latest moves of `main`, newest first. */
+	mainMoves(): Promise<MainMove[]>;
+	/** Whether commit `sha` contains every commit of `mainSha`. */
+	contains(sha: string, mainSha: string): Promise<boolean>;
 }
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
@@ -1782,7 +1794,8 @@ export function githubDeps(
 					treeSha:
 						r.head_commit && r.head_commit.id === headSha ? (r.head_commit.tree_id ?? null) : null,
 					status: r.status ?? '',
-					conclusion: r.conclusion ?? null
+					conclusion: r.conclusion ?? null,
+					createdAt: ''
 				};
 			});
 		},
@@ -1817,7 +1830,9 @@ export function githubDeps(
 				if (rows.length < 100) break;
 			}
 			return out;
-		}
+		},
+		mainMoves: async () => [],
+		contains: async () => false
 	};
 
 	const batch: BatchDeps = {
