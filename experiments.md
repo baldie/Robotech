@@ -71,7 +71,7 @@
 | What merged on 2026-12-29 (Earth's credits, the pale Cyclone paint and helmet, new sounds, brake slide, boot drop, flower shelter) hitches or slows Earth on a phone | 0 | closed on cloud CPU: 0 shaders in play, medians as before, longest frame in the credits 25 ms; paint's graphics-card cost unmeasured | E44 |
 | The armour's first salvo into an open house plans all its furniture in that step (#3800) → plan the held houses ahead in the insides' unused time | 1 | kept (PR #3803, merged 2026-12-29): that frame `30-35 -> 11-16 ms` | E45 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
-| A house first reached while the armour is high has no ground floor planned, so a salvo from up there could still plan it in one step (#3810) → on Earth plan every floor of the held houses | 1 | open: test proves the planning; ride timing shows no regression, no gain seen | E46 |
+| A house first reached while the armour is high has no ground floor planned, so a salvo from up there could still plan it in one step (#3810) → on Earth plan every floor of the held houses | 1 | kept (PR #3856, merged 2026-12-29): test proves the planning; ride timing shows no regression, no gain seen | E46 |
 
 ## Experiments
 
@@ -1175,3 +1175,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Shop test:** the rider now stands beside the town's shop. With the shop part disabled the test fails.
 - **Rollback:** revert the PR.
 - **Next action:** the first blaster shot and the first mine in the hand (E44).
+
+### E46 update — kept, merged
+
+- PR #3856 merged as `88b87f1d` (2026-12-29T23:13:19Z), #3810 closed. Independent review passed with no findings.
