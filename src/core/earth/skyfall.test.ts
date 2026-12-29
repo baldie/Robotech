@@ -1,13 +1,18 @@
 // Every wave from the second comes down out of the sky (#3431).
 import { describe, expect, it } from 'vitest';
+import { RUIN, RUIN_STAGES } from '../city/ruin';
 import { createAlert } from '../guide/alert';
 import { placePilot } from '../onfoot/placePilot';
-import { stepRun, type Run } from '../run';
+import { endlessRun, stepRun, type Run, type RunRules } from '../run';
 import { hands } from '../players/hands.checks';
 import { ARRIVALS, inSky, shapesOf } from './arrivals';
+import { enforcerGround } from './enforcerWay';
 import { call } from './invidOrders';
 import { outwards } from './land';
+import { openGroundOf } from './openGround';
 import { scoutAt, scoutUp, type Scout } from './scout';
+import { skyOf } from './scoutFly';
+import { soldierGround } from './soldier';
 import { apart } from './scout.checks';
 import { heightAt, landsAt, openSand, SKYFALL } from './skyfall';
 import { kill, play, skyRules, skyRun, untilDown } from './skyfall.checks';
@@ -19,6 +24,50 @@ const third = skyRules(5, '&wave=3');
 const crowd = skyRules(5, '&wave=8&bigger=waves');
 const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
 const spots = (run: Run) => (run.cars ?? []).map(({ x, z }) => ({ x, z }));
+
+/** Bring `house` down with mines via `stepRun`, using only the game's own rules. */
+function fellHouse(run: Run, rules: RunRules, house: number): Run {
+	const { lot } = rules.scouts!.world.layout.buildings[house]!;
+	const wallMine = { x: (lot.x0 + lot.x1) / 2, y: 0, z: lot.z0 - 1 };
+	const blast = (r: Run, n: number): Run => ({
+		...r,
+		mines: {
+			held: false,
+			set: Array.from({ length: n }, (_, id) => ({
+				id,
+				at: wallMine,
+				yaw: 0,
+				setAt: r.clock,
+				goesAt: r.clock
+			})),
+			next: n
+		}
+	});
+	const wounded = play(blast(run, 10), RUIN_STAGES.floorS + 0.2, rules);
+	const felled = play(blast(wounded, 2), RUIN.rumbleS + 1, rules);
+	expect(rules.ruins!.fallen(house)).toBe(true);
+	return felled;
+}
+
+/** Count `world.boxes.filter` calls made while `fn` runs (every openGround/sky/soldier/enforcer ground rebuild calls it). */
+function countGroundBuilds<T>(
+	rules: RunRules,
+	fn: () => T
+): { readonly builds: number; readonly result: T } {
+	const boxes = rules.scouts!.world.world.boxes;
+	const orig = boxes.filter;
+	let builds = 0;
+	boxes.filter = function (this: typeof boxes, ...args: Parameters<typeof orig>) {
+		builds++;
+		return orig.apply(this, args);
+	} as typeof boxes.filter;
+	try {
+		const result = fn();
+		return { builds, result };
+	} finally {
+		boxes.filter = orig;
+	}
+}
 
 describe('a wave out of the sky (#3431)', () => {
 	it('starts as so many lights high up, on two sides, and none out in the storm', () => {
@@ -111,6 +160,60 @@ describe('a wave out of the sky (#3431)', () => {
 		}
 	});
 
+	it('drops an Enforcer shot dead on its way down, shakes the ground on impact, and clears drop (#3773)', () => {
+		const tenth = skyRules(5, '&wave=10&bigger=waves');
+		const mid = play(skyRun(tenth), 25, tenth);
+		const low = play(mid, 12, tenth);
+		const enforcerIn = (run: Run): Scout => run.scouts!.find((o) => o.kind === 'enforcer')!;
+
+		// Tough: a chip does not bring it down.
+		const chipped = play(kill(mid, tenth, enforcerIn(mid).id, 0.25), 0.1, tenth);
+		expect(scoutUp(enforcerIn(chipped))).toBe(true);
+		expect(inSky(enforcerIn(chipped))).toBe(true);
+
+		for (const [label, start, minY] of [
+			['high (25 s)', mid, 100],
+			['low (37 s)', low, 10]
+		] as const) {
+			const e = enforcerIn(start);
+			expect(inSky(e), label).toBe(true);
+			expect(e.position.y, label).toBeGreaterThan(minY);
+			const landTremors: {
+				readonly at: { x: number; y: number; z: number };
+				readonly speed: number;
+			}[] = [];
+			const stepTremors: number[] = [];
+			const heavySteps: number[] = [];
+			const touched: { x: number; y: number; z: number }[] = [];
+			const end = play(kill(start, tenth, e.id, e.health.max), 10, tenth, (step) => {
+				for (const t of step.tremors ?? []) {
+					if (t.who !== 'enforcer') continue;
+					if (t.kind === 'land') landTremors.push({ at: t.at, speed: t.speed });
+					if (t.kind === 'step') stepTremors.push(step.run.clock);
+				}
+				if (step.scouts?.heavy?.steps?.length) heavySteps.push(step.run.clock);
+				for (const p of step.scouts?.touched ?? []) if (apart(p, e.position) < 1) touched.push(p);
+			});
+			const still = enforcerIn(end);
+			expect(scoutUp(still), label).toBe(false);
+			expect(still.fell, label).toBe(true);
+			expect(end.waves!.kills, label).toBe(1);
+			expect(still.position.y, label).toBeLessThan(2);
+			expect(still.flight ?? still.drop, label).toBeUndefined();
+			expect(landTremors, label).toHaveLength(1);
+			expect(
+				tremorShake(
+					{ ...landTremors[0]!.at, z: landTremors[0]!.at.z - 50 },
+					{ kind: 'land', who: 'enforcer', ...landTremors[0]! }
+				),
+				label
+			).toBeGreaterThan(0);
+			expect(stepTremors, label).toEqual([]);
+			expect(heavySteps, label).toEqual([]);
+			expect(touched, label).toHaveLength(1);
+		}
+	});
+
 	it('takes no orders on the way down', () => {
 		const s = up(skyRun(third))[0]!;
 		const by = { id: 99, rank: 2, position: { ...s.position, y: 0 } };
@@ -161,6 +264,77 @@ describe('a wave out of the sky (#3431)', () => {
 		expect(next.waves).toMatchObject({ index: 1, phase: 'fighting' });
 		expect(up(next).filter((s) => !s.guest)).toHaveLength(invidCount(1));
 		expect(up(next).filter((s) => s.guest)).toHaveLength(guests.length);
+	});
+
+	it('does not rebuild open ground or sky when a descending wave re-picks after a house has come down (#3774)', () => {
+		const rules = skyRules(5, '');
+		const world = rules.scouts!.world;
+		const fallen = rules.ruins!.fallen;
+		const first = up(skyRun(rules))[0]!;
+		const lull = play(kill(skyRun(rules), rules, first.id), 0.1, rules);
+		expect(lull.waves).toMatchObject({ index: 0, phase: 'quiet' });
+
+		const afterFall = fellHouse(lull, rules, 2);
+		const wave2 = stepRun(
+			stepRun(afterFall, hands({ ready: () => true }), rules).run,
+			hands(),
+			rules
+		).run;
+		expect(wave2.waves).toMatchObject({ index: 1, phase: 'fighting' });
+		// Step once in town so the fallen-house ground cache is warm, and warm skyOf too.
+		const inTown = stepRun(wave2, hands(), rules).run;
+		const skyBefore = skyOf(world.layout, world.world, fallen);
+		const before = up(inTown).map((s) => landsAt(s)!);
+		expect(before.every(Boolean)).toBe(true);
+		const out = placePilot(inTown, rules, { ...before[0]!, y: 0 }, 0);
+
+		const { builds, result: next } = countGroundBuilds(
+			rules,
+			() => stepRun(out, hands(), rules).run
+		);
+		const moved = up(next).filter((s, k) => apart(landsAt(s)!, before[k]!) > 1).length;
+		expect(moved).toBeGreaterThan(0);
+		expect(builds).toBe(0);
+		expect(skyOf(world.layout, world.world, fallen)).toBe(skyBefore);
+	});
+
+	it('does not rebuild ground caches when a later wave arrives after a house has come down (#3774)', () => {
+		const rules = skyRules(5, '&bigger=waves');
+		const world = rules.scouts!.world;
+		const fallen = rules.ruins!.fallen;
+		let run = skyRun(rules);
+		const clearToQuiet = (r: Run): Run => {
+			const dead = up(r).reduce((acc, s) => kill(acc, rules, s.id, s.health.max), r);
+			const after = play(dead, 0.1, rules);
+			return after.waves!.phase === 'won' ? endlessRun(after) : after;
+		};
+		run = fellHouse(clearToQuiet(run), rules, 2);
+		// Reach the lull before wave 19 (index 18), which spawns Scouts, Soldier, Shock Troopers, Enforcer and Royals.
+		while (run.waves!.index < 17) {
+			const fighting = stepRun(
+				stepRun(run, hands({ ready: () => true }), rules).run,
+				hands(),
+				rules
+			).run;
+			run = clearToQuiet(fighting);
+		}
+		expect(run.waves).toMatchObject({ index: 17, phase: 'quiet' });
+		openGroundOf(world.layout, world.world, fallen);
+		soldierGround(world.layout, world.world, fallen);
+		enforcerGround(world.layout, world.world, fallen);
+		const skyBefore = skyOf(world.layout, world.world, fallen);
+
+		const { builds, result: spawned } = countGroundBuilds(rules, () => {
+			const r1 = stepRun(run, hands({ ready: () => true }), rules).run;
+			return stepRun(r1, hands(), rules).run;
+		});
+		expect(spawned.waves).toMatchObject({ index: 18, phase: 'fighting' });
+		const kinds = new Set(up(spawned).map((s) => s.kind ?? 'scout'));
+		expect(kinds).toEqual(
+			new Set(['scout', 'soldier', 'shockTrooper', 'enforcer', 'royalCommand'])
+		);
+		expect(builds).toBe(0);
+		expect(skyOf(world.layout, world.world, fallen)).toBe(skyBefore);
 	});
 });
 

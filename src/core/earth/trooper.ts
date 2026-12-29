@@ -190,9 +190,10 @@ export function trooperAt(
 	spot: Spot,
 	heading: number,
 	id = 1,
-	standing = false
+	standing = false,
+	fallen?: (building: number) => boolean
 ): Scout {
-	const s = scoutAt(w, spot, heading, id);
+	const s = scoutAt(w, spot, heading, id, fallen);
 	const sunk = standing ? 0 : TROOPER.sunk.under;
 	return {
 		...s,
