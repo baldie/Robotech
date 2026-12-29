@@ -36,6 +36,12 @@ const HELD: readonly (ItemKind | undefined)[] = [undefined, 'kit', 'tape', 'beac
 const HELD_STEP = 32;
 /** Over all of those (#3038): the Veritech smokes, flown or, for a pilot out of it, parked. */
 const SMOKES = HELD.length * HELD_STEP;
+/** Craft and pilot animation bits (#3646), over SMOKES: zero cost when absent. */
+const BOOST = SMOKES * 2;
+const CRAFT_AIR = BOOST * 2;
+const CROUCH = CRAFT_AIR * 2;
+const RADAR = CROUCH * 2;
+const FLAGS_MAX = RADAR * 2;
 /** Numbers a car adds (#2489): its key, the seat, pitch, roll, lift, health, and its state's bits. */
 const PER_CAR = 7;
 const SEATS: readonly CarRide['seat'][] = ['driver', 'passenger'];
@@ -46,6 +52,7 @@ const BLOWN = 2;
 export function encodeSnap(snap: Snap): number[] {
 	const out = [snap.tick, snap.players.length];
 	for (const { id, pose: p } of snap.players) {
+		const crouch = p.crouch ?? 0;
 		out.push(
 			id,
 			p.tick,
@@ -66,7 +73,11 @@ export function encodeSnap(snap: Snap): number[] {
 				(p.car ? CAR : 0) +
 				(p.arms ? ARMS : 0) +
 				HELD.indexOf(p.held) * HELD_STEP +
-				((p.body === 'craft' ? p.smokes : p.parked?.smokes) ? SMOKES : 0)
+				((p.body === 'craft' ? p.smokes : p.parked?.smokes) ? SMOKES : 0) +
+				(p.boost ? BOOST : 0) +
+				(p.air ? CRAFT_AIR : 0) +
+				(crouch > 0 ? CROUCH : 0) +
+				(p.radar ? RADAR : 0)
 		);
 		const k = p.parked;
 		if (k)
@@ -95,6 +106,7 @@ export function encodeSnap(snap: Snap): number[] {
 				(c.dead ? DEAD : 0) + (c.blown ? BLOWN : 0)
 			);
 		if (p.arms) out.push(...encodeArms(p.arms));
+		if (crouch > 0) out.push(crouch);
 	}
 	return out;
 }
@@ -116,9 +128,15 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const body = BODIES[b!];
 		const form = FORMS[f!];
 		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
-		if (flags! < 0 || flags! >= 2 * SMOKES) return null;
-		const smokes = flags! >= SMOKES;
+		if (!Number.isInteger(flags!) || flags! < 0 || flags! >= FLAGS_MAX) return null;
+		const radar = (flags! & RADAR) !== 0;
+		const hasCrouch = (flags! & CROUCH) !== 0;
+		const air = (flags! & CRAFT_AIR) !== 0;
+		const boost = (flags! & BOOST) !== 0;
+		const smokes = (flags! & SMOKES) !== 0;
 		const flag = flags! % SMOKES;
+		if ((boost || air || hasCrouch) && body !== 'craft') return null;
+		if (radar && body !== 'pilot') return null;
 		// Of the craft they fly, or the one parked: with neither, of nothing.
 		if (smokes && body !== 'craft' && !(flag & PARKED)) return null;
 		const held = HELD[Math.floor(flag / HELD_STEP)];
@@ -174,6 +192,12 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 			if (!said) return null;
 			at = said.end;
 		}
+		let crouch: number | undefined;
+		if (hasCrouch) {
+			if (at >= data.length) return null;
+			crouch = data[at++]!;
+			if (!unit(crouch) || crouch <= 0) return null;
+		}
 		players.push({
 			id: id!,
 			pose: {
@@ -194,7 +218,11 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				...(smokes && body === 'craft' && { smokes }),
 				...(stance && { stance }),
 				...(held && { held }),
+				...(radar && { radar: true as const }),
 				...(car && { car }),
+				...(boost && { boost: true as const }),
+				...(air && { air: true as const }),
+				...(crouch !== undefined && { crouch }),
 				...(said && { arms: said.arms })
 			}
 		});

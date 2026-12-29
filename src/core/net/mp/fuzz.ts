@@ -77,9 +77,13 @@ function pose(random: Random): Pose {
 		...(parked && { parked }),
 		// Its hull damaged (#3038), now and then.
 		...(body === 'craft' && chance(random, 0.3) && { smokes: true as const }),
+		...(body === 'craft' && chance(random, 0.25) && { boost: true as const }),
+		...(body === 'craft' && chance(random, 0.25) && { air: true as const }),
+		...(body === 'craft' && chance(random, 0.25) && { crouch: between(random, 0.05, 1) }),
 		// Something in the hand (#3037), now and then.
 		...(body === 'pilot' &&
 			chance(random, 0.4) && { held: pick(random, ['kit', 'tape', 'beacon'] as const) }),
+		...(body === 'pilot' && chance(random, 0.25) && { radar: true as const }),
 		// Sat in a car (#2489), now and then.
 		...(body === 'pilot' &&
 			chance(random, 0.4) && {
@@ -89,12 +93,25 @@ function pose(random: Random): Pose {
 	};
 }
 
-/** A Battloid's arms (#3006): idle, a car on its way up or pitched, or one just thrown. */
+/** A Battloid's arms (#3006): idle, a car on its way up or pitched, one just thrown, or reaching/grappling (#3646). */
 function arms(random: Random): PoseArms {
 	const said = { idle: chance(random, 0.5), fired: int(random, 500) };
 	const roll = random();
-	if (roll < 0.3) return said;
-	if (roll < 0.5) return { ...said, threw: between(random, 0, 600) };
+	if (roll < 0.25) return said;
+	if (roll < 0.45) return { ...said, threw: between(random, 0, 600) };
+	if (roll < 0.65)
+		return {
+			...said,
+			reach: {
+				amount: between(random, 0, 1),
+				target: {
+					x: between(random, -3000, 3000),
+					y: between(random, 0, 30),
+					z: between(random, -3000, 3000)
+				},
+				lean: between(random, 0, 5.5)
+			}
+		};
 	const from = {
 		x: between(random, -3000, 3000),
 		y: between(random, 0, 20),
@@ -264,18 +281,24 @@ function places(root: { value: unknown }): Node[] {
 /** Names no message has, among them the object prototype's own. */
 const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'];
 
-/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft, smoke (#3038), car and arms (#3006), a car's roll height (#2992). */
+/** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft, smoke (#3038), car, arms (#3006), crouch/air/boost/radar/reach (#3646), a car's roll height (#2992). */
 const OPTIONAL = [
 	'cars',
 	'parked',
 	'smokes',
+	'held',
+	'radar',
 	'car',
 	'mid',
+	'boost',
+	'air',
+	'crouch',
 	'arms',
 	'carry',
 	'from',
 	'throwMs',
-	'threw'
+	'threw',
+	'reach'
 ];
 const optional = (o: Record<string, unknown>): readonly string[] =>
 	o['kind'] === 'hello' ? ['seed'] : OPTIONAL;
