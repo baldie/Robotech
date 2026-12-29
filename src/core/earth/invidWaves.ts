@@ -34,16 +34,18 @@ import type { Run, RunRules, RunStep } from '../run';
 import { NO_EVENTS, type Waves } from '../waves/waves';
 import { RINGS } from './land';
 import { royalAt, type RoyalHue } from './royal';
-import { SCOUT, scoutAt, scoutUp, type Scout, type ScoutWorld } from './scout';
+import { SCOUT, scoutAt, scoutUp, withEdge, type Scout, type ScoutWorld } from './scout';
 import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
 import { softGround } from './softGround';
 import { trooperAt } from './trooper';
 import { enforcerAt } from './enforcer';
 import {
+	EARTH_WAVES,
 	enforcerCount,
 	greenCount,
 	invidCount,
+	invidEdge,
 	pinkCount,
 	soldierCount,
 	trooperCount
@@ -78,8 +80,13 @@ export interface InvidWaveRules {
 	readonly code: typeof INVID_WAVE_CODE;
 	/** Whether a run starts riding in, with the first behind. */
 	readonly chase: boolean;
-	/** The wave it opens on, 0 the first, and whether in the lull after it (`pickOpening`). */
-	readonly opening: { readonly index: number; readonly lull: boolean };
+	/** The wave it opens on, 0 the first, and whether in the lull, won, or endless (`pickOpening`). */
+	readonly opening: {
+		readonly index: number;
+		readonly lull: boolean;
+		readonly won?: boolean;
+		readonly endless?: boolean;
+	};
 	/** Who comes besides Scouts (#3424, Experimental). Absent: nobody. */
 	readonly bigger?: Bigger;
 	/** The run's seed for them: its place in the rules' own sequence. */
@@ -96,10 +103,12 @@ const startWord = (search: string) =>
 /** Where a run that opens with the chase starts (#2734 beat 8): on the sand, west of the ruins, the town ahead. */
 export const chaseStart = () => ({ x: -RINGS.spine - INVID_WAVES.chase.out, z: 0 });
 
-/** `?wave=3` (capture and test only; `sim`) opens on that wave as it sets out, `?wave=lull` in the lull after the first. */
+/** `?wave=3` (capture and test only; `sim`) opens on that wave, `?wave=lull` in the lull after wave 1, `?wave=won` on Victory after wave 3, `?wave=endless` on wave 4 endless. */
 export function pickOpening(search: string): InvidWaveRules['opening'] {
 	const word = new URLSearchParams(search).get('wave')?.trim().toLowerCase();
 	if (word === 'lull') return { index: 0, lull: true };
+	if (word === 'won') return { index: EARTH_WAVES - 1, lull: false, won: true };
+	if (word === 'endless') return { index: EARTH_WAVES, lull: false, endless: true };
 	const n = Math.floor(Number(word));
 	return { index: n >= 2 && n <= 99 ? n - 1 : 0, lull: false };
 }
@@ -107,16 +116,19 @@ export function pickOpening(search: string): InvidWaveRules['opening'] {
 /** `run` as it starts, its waves begun: with the chase, on the Cyclone and hunted. `chase`: as the opening leaves it (#2913), too. */
 function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.chase): Run {
 	const { opening, tuning } = rules.invid!;
+	const waveSeed = seed >>> 0;
+	const endless = opening.endless || opening.index >= EARTH_WAVES;
 	const waves: Waves = {
 		index: opening.index,
-		phase: opening.lull ? 'quiet' : 'fighting',
+		phase: opening.won ? 'won' : opening.lull ? 'quiet' : 'fighting',
 		phaseMs: 0,
 		escorts: [],
-		endless: { seed: seed >>> 0 }
+		seed: waveSeed,
+		...(endless ? { endless: { seed: waveSeed } } : {})
 	};
 	const waving = { ...run, waves };
 	const riding = chase ? saddled(waving, rules, tuning) : waving;
-	if (opening.lull) return { ...riding, scouts: [] };
+	if (opening.lull || opening.won) return { ...riding, scouts: [] };
 	if (opening.index) return { ...riding, scouts: arrivals(riding, rules, opening.index, []) };
 	const first =
 		riding.drive && rules.scouts
@@ -227,7 +239,8 @@ function arrivals(
 	// "Meet one now"'s (#3424) are nobody's wave: they take no one's place in this one.
 	const counted = about.filter((s) => !s.guest);
 	const n = Math.max(0, invidCount(index) - counted.length);
-	const rnd = seeded((run.waves!.endless!.seed ^ Math.imul(index + 1, 0x9e37_79b1)) >>> 0);
+	const baseSeed = run.waves!.endless?.seed ?? run.waves!.seed ?? 0;
+	const rnd = seeded((baseSeed ^ Math.imul(index + 1, 0x9e37_79b1)) >>> 0);
 	const player = run.drive ?? run.foot?.position ?? { x: 0, z: 0 };
 	const abreast = (many: number, turn: number) => {
 		const [ux, uz] = [Math.sin(turn), Math.cos(turn)];
@@ -268,6 +281,7 @@ function arrivals(
 		some && many > 0 && !counted.some((s) => s.royal?.hue === hue);
 	const pink = lacks('pink', pinkCount(index));
 	const green = lacks('green', greenCount(index));
+	const edge = invidEdge(index);
 	const came = spots.map((p, k) => {
 		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
 		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
@@ -292,7 +306,7 @@ function arrivals(
 			const far = Math.hypot(p.x, p.z) || 1;
 			const { out, up } = rules.invid!.tuning.royal;
 			const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
-			return royalAt(world, over, facing, next + k, up, hue);
+			return withEdge(royalAt(world, over, facing, next + k, up, hue), edge);
 		}
 		const s =
 			nth < wanted
@@ -303,7 +317,7 @@ function arrivals(
 					: last < diggers
 						? trooperAt(world, p, facing, next + k, true)
 						: scoutAt(world, p, facing, next + k);
-		return fromSky(s, k < one.spots.length ? k : k - one.spots.length);
+		return fromSky(withEdge(s, edge), k < one.spots.length ? k : k - one.spots.length);
 	});
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
 	const plant = rules.flowers?.code.tornPulses(run, rules)[0]?.at;
@@ -331,14 +345,18 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 			: {})
 	};
 	const is = (next: Partial<Waves>): Run => ({ ...run, waves: { ...waves, ...next } });
+	if (waves.phase === 'won') return { ...step, run: is({}) };
 	if (waves.phase === 'fighting') {
 		const wave = scouts.filter((s) => !s.guest);
-		if (wave.length && wave.every((s) => s.fell))
+		if (wave.length && wave.every((s) => s.fell)) {
+			// Earth is won after wave 3 (#3411); endless waves have no last wave.
+			const last = !waves.endless && waves.index >= EARTH_WAVES - 1;
 			return {
 				...step,
-				run: is({ phase: 'quiet', phaseMs: 0 }),
-				waves: { ...NO_EVENTS, cleared: waves.index }
+				run: is({ phase: last ? 'won' : 'quiet', phaseMs: 0 }),
+				waves: { ...NO_EVENTS, cleared: waves.index, won: last }
 			};
+		}
 		return { ...step, run: is({}) };
 	}
 	if (waves.phaseMs < kit.tuning.quietMs) return { ...step, run: is({}) };

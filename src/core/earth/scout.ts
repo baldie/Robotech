@@ -202,6 +202,107 @@ const EYES_DOWN: AlertTuning = { ...EYES, cone: SCOUT.tend.cone, near: 0 };
 /** ...peeking in with its searching eye (#3237): only what is in the cone, and quick to know it. */
 const EYES_PEEK: AlertTuning = { ...EYES, cone: PEEK.half, near: 0, spotMs: PEEK.spotMs };
 
+/**
+ * Endless scaling past the phone cap (#3411, Decision 0021): Scouts notice, chase
+ * and strike better first (edges 1..`sharpFull`), purely through sharper senses,
+ * speed and claw timing — never given the player's position. From `hullFrom` on,
+ * every edge level also adds `hullStep` of base health, with no ceiling, as in the
+ * city (core/waves `HULL`). Taste call (taste:pacing): guesses, not yet seen by David.
+ */
+export const SCOUT_EDGE = {
+	/** Edge level at which notice, chase and strike reach their sharpest cap. */
+	sharpFull: 6,
+	/** Sharpest senses (Decision 0021: pure eyes and search persistence, no omniscience). */
+	eyes: {
+		spotMs: 220,
+		sight: { foot: 110, machine: 180 },
+		cone: 75,
+		near: 5.5,
+		lostMs: 3200,
+		heardMs: 60_000
+	},
+	/** Max extra share of ground speed, acceleration and turn speed at `sharpFull`. */
+	speedMost: 0.25,
+	turnMost: 0.3,
+	/** Sharpest claw raise and rest timings (ms): quicker strike, still telegraphed and dodgeable. */
+	claw: { raiseMs: 280, restMs: 260 },
+	/** First edge level where hulls grow, and the extra share per level with no ceiling. */
+	hullFrom: 5,
+	hullStep: 0.1
+} as const;
+
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** Notice tuning for a Scout at endless `edge` (0: base `EYES`). */
+export function scoutEdgeEyes(edge = 0): AlertTuning {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return EYES;
+	const k = Math.min(1, e / SCOUT_EDGE.sharpFull);
+	const top = SCOUT_EDGE.eyes;
+	return {
+		...EYES,
+		spotMs: Math.round(mix(INVID_SCOUT.spotMs, top.spotMs, k)),
+		sight: {
+			foot: Math.round(mix(INVID_SCOUT.sight.foot, top.sight.foot, k)),
+			machine: Math.round(mix(INVID_SCOUT.sight.machine, top.sight.machine, k))
+		},
+		cone: Math.round(mix(INVID_SCOUT.cone, top.cone, k)),
+		near: mix(INVID_SCOUT.near, top.near, k),
+		lostMs: Math.round(mix(INVID_SCOUT.lostMs, top.lostMs, k)),
+		heardMs: Math.round(mix(INVID_SCOUT.heardMs, top.heardMs, k))
+	};
+}
+
+/** Chase and turn speeds for a Scout at endless `edge` (0: base `SCOUT`). */
+export function scoutEdgeSpeed(edge = 0): {
+	readonly rounds: number;
+	readonly search: number;
+	readonly chase: number;
+	readonly turn: number;
+	readonly accel: number;
+} {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return { ...SCOUT.speed, turn: SCOUT.turn, accel: SCOUT.accel };
+	const k = Math.min(1, e / SCOUT_EDGE.sharpFull);
+	const move = 1 + SCOUT_EDGE.speedMost * k;
+	return {
+		rounds: SCOUT.speed.rounds * move,
+		search: SCOUT.speed.search * move,
+		chase: SCOUT.speed.chase * move,
+		turn: SCOUT.turn * (1 + SCOUT_EDGE.turnMost * k),
+		accel: SCOUT.accel * move
+	};
+}
+
+/** Claw wind-up and recovery timings for a Scout at endless `edge` (0: base `SCOUT.claw`). */
+export function scoutEdgeClaw(edge = 0): { readonly raiseMs: number; readonly restMs: number } {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return { raiseMs: SCOUT.claw.raiseMs, restMs: SCOUT.claw.restMs };
+	const k = Math.min(1, e / SCOUT_EDGE.sharpFull);
+	return {
+		raiseMs: Math.round(mix(SCOUT.claw.raiseMs, SCOUT_EDGE.claw.raiseMs, k)),
+		restMs: Math.round(mix(SCOUT.claw.restMs, SCOUT_EDGE.claw.restMs, k))
+	};
+}
+
+/** Hull hits to kill at endless `edge` (#3411): base until `hullFrom`, then climbing with no ceiling. */
+export function invidHull(baseMax: number, edge = 0): number {
+	const past = Math.max(0, Math.floor(edge) - SCOUT_EDGE.hullFrom + 1);
+	return past > 0 ? Math.round(baseMax * (1 + SCOUT_EDGE.hullStep * past)) : baseMax;
+}
+
+/** Applies endless `edge` (#3411) to a newly spawned Invid: records `edge` and scales hull from `hullFrom` on. */
+export function withEdge(s: Scout, edge: number): Scout {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return s;
+	const max = invidHull(s.health.max, e);
+	return {
+		...s,
+		edge: e,
+		...(max !== s.health.max ? { health: { max, left: max } } : {})
+	};
+}
+
 /** Its claw going up, coming down, or on its way back. */
 export interface Claw {
 	readonly phase: 'raise' | 'swipe' | 'rest';
@@ -320,6 +421,8 @@ export interface Scout {
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
 	readonly guest?: true;
+	/** Endless edge past the phone cap (#3411): sharper senses/chase/strike first, tougher hull later. Absent or 0: base. */
+	readonly edge?: number;
 	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
 	readonly knocked?: Knocked;
 }
@@ -439,9 +542,9 @@ export const scoutUp = (s: Scout): boolean => !isDown(s.health);
 export const limps = (s: Scout): boolean => !!s.bleed && isSmoking(s.health);
 
 /** How far up its claw is, 0 to 1: up over the raise, down in the swipe. */
-export function clawLift(claw: Claw | null): number {
+export function clawLift(claw: Claw | null, edge = 0): number {
 	if (!claw || claw.phase === 'rest') return 0;
-	if (claw.phase === 'raise') return Math.min(1, claw.ms / SCOUT.claw.raiseMs);
+	if (claw.phase === 'raise') return Math.min(1, claw.ms / scoutEdgeClaw(edge).raiseMs);
 	return Math.max(0, 1 - claw.ms / SCOUT.claw.swipeMs);
 }
 
@@ -821,12 +924,13 @@ function eyesOf(
 	w: ScoutWorld,
 	light: PeekLight | null,
 	eye: Vec3,
-	q: ScoutQuarry | null
+	q: ScoutQuarry | null,
+	openEyes: AlertTuning
 ): (() => 'open' | 'glass' | null) | undefined {
 	if (!w.peek || s.alert.state !== 'heard') return undefined;
 	if (!q) return () => null;
 	if (light) return () => peeked(w, light, q);
-	return () => (glimpse(w.sight, eye, upright(s.heading), q, EYES) === 'open' ? 'open' : null);
+	return () => (glimpse(w.sight, eye, upright(s.heading), q, openEyes) === 'open' ? 'open' : null);
 }
 
 /** Nobody to see: out past the end of any look. */
@@ -914,6 +1018,12 @@ export function stepScout(
 		apart(here, quarry.position) > SCOUT.sure &&
 		!(had && picks?.stays(had, pulse));
 	if (drawn) quarry = null;
+	const edge = was.edge ?? 0;
+	const openEyes = scoutEdgeEyes(edge);
+	const downEyes = edge ? { ...openEyes, cone: SCOUT.tend.cone, near: 0 } : EYES_DOWN;
+	const peekEyes = edge
+		? { ...openEyes, cone: PEEK.half, near: 0, spotMs: Math.min(PEEK.spotMs, openEyes.spotMs) }
+		: EYES_PEEK;
 	const looked = stepAlert(
 		plantBound(was) ? { ...was.alert, ms: 0 } : was.alert,
 		w.sight,
@@ -921,9 +1031,9 @@ export function stepScout(
 		upright(was.heading),
 		{ ...(quarry ?? NOBODY), ...(pulse ? { noise: [pulse] } : {}) },
 		dtMs,
-		was.mind.tends ? EYES_DOWN : light ? EYES_PEEK : EYES,
+		was.mind.tends ? downEyes : light ? peekEyes : openEyes,
 		null,
-		eyesOf(was, w, light, eye, quarry)
+		eyesOf(was, w, light, eye, quarry, openEyes)
 	);
 	let { alert } = looked;
 	let mind: ScoutMind = {
@@ -1075,7 +1185,8 @@ export function stepScout(
 	const atPlant = plantOf(mind) !== undefined;
 	if (atPlant && !bare && mind.dwellMs > 0) mind = { ...mind, tends: true };
 
-	const { rounds, search, chase } = SCOUT.speed;
+	const speedTuning = scoutEdgeSpeed(edge);
+	const { rounds, search, chase } = speedTuning;
 	// Over the bare sand it hurries, on its rounds or to a torn plant (#3227).
 	const hurries =
 		!!w.bare?.(here) && (alert.state === 'unaware' || plantBound({ alert, mind, position: here }));
@@ -1085,7 +1196,7 @@ export function stepScout(
 			: engine
 				? search + (chase - search) * closeness(eye, engine)
 				: hurries
-					? SCOUT.sand
+					? Math.max(SCOUT.sand, chase)
 					: alert.state === 'heard' || post
 						? search
 						: rounds;
@@ -1156,7 +1267,7 @@ export function stepScout(
 					: was.heading + (sweeping(mind.dwellMs) - sweeping(Math.max(0, mind.dwellMs - dtMs)));
 	const off = wrap(facing - was.heading);
 	const committed = !!was.claw && was.claw.phase !== 'rest';
-	const turn = SCOUT.turn * (committed ? SCOUT.claw.turn : 1) * dt;
+	const turn = speedTuning.turn * (committed ? SCOUT.claw.turn : 1) * dt;
 	const heading = wrap(was.heading + clamp(off, -turn, turn));
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
@@ -1168,7 +1279,7 @@ export function stepScout(
 		? Math.min(goes, pull + Math.sqrt(2 * SCOUT.brake * room)) *
 			Math.max(SCOUT.about, Math.cos(wrap(toward(here, to) - heading)))
 		: 0;
-	const speed = eased(was.speed, wish, (wish > was.speed ? SCOUT.accel : SCOUT.brake) * dt);
+	const speed = eased(was.speed, wish, (wish > was.speed ? speedTuning.accel : SCOUT.brake) * dt);
 	const gone = Math.min(speed * dt, going ? left : 0);
 	const ahead = {
 		x: here.x + Math.sin(heading) * gone,
@@ -1213,6 +1324,7 @@ export function stepScout(
 	let struck = false;
 	let clawed: Vec3 | undefined;
 	const tears = () => !going && level(goal.at) && wallInReach(moved, quarry!, w, fallen);
+	const clawTiming = scoutEdgeClaw(edge);
 	if (
 		!claw &&
 		!moved.flight &&
@@ -1222,13 +1334,13 @@ export function stepScout(
 		(inReach(moved, quarry, w, 0) || tears())
 	)
 		claw = { phase: 'raise', ms: 0 };
-	else if (claw?.phase === 'raise' && claw.ms >= SCOUT.claw.raiseMs)
+	else if (claw?.phase === 'raise' && claw.ms >= clawTiming.raiseMs)
 		claw = { phase: 'swipe', ms: 0 };
 	else if (claw?.phase === 'swipe' && claw.ms >= SCOUT.claw.swipeMs) {
 		struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack);
 		if (!struck) clawed = clawTip(moved);
 		claw = { phase: 'rest', ms: 0 };
-	} else if (claw?.phase === 'rest' && claw.ms >= SCOUT.claw.restMs) claw = null;
+	} else if (claw?.phase === 'rest' && claw.ms >= clawTiming.restMs) claw = null;
 
 	return {
 		...bleeding(was, { ...moved, claw }, w, dtMs),
