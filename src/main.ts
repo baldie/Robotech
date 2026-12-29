@@ -3179,18 +3179,14 @@ function showHits(
 		if (burst.dumb) hit('dumbfire', burst.at);
 		else if (!burst.onTarget) hit('missile', burst.at);
 }
-/** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
+/** The Cyclone's armour (#2915), as core says it happens: booms, shake and shared sounds; its own are armourAudio.wire's (#3448). */
 const armourWire: ArmourWireDeps = {
 	change: (ms, way) => armourChange.change(ms, way, rules.drive!.code.ARMOUR.changeMs),
-	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
 		if (!armourJets.jump(Math.round(run.clock / STEP_MS))) engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
-	land: (strength, shake) => {
-		engineSound.film.footfall(strength, true);
-		graze.jolt(shake);
-	},
+	land: (shake) => graze.jolt(shake),
 	launch: () => engineSound.missileLaunch(),
 	empty: () => shieldSound.emptyMissiles(),
 	burst: (at, size, struck) => {
@@ -3198,10 +3194,7 @@ const armourWire: ArmourWireDeps = {
 		engineSound.film.missileBurst();
 		if (!struck) cityHit()?.('missile', at);
 	},
-	blow: (shake) => {
-		shieldSound.hit(1);
-		graze.jolt(shake);
-	},
+	blow: (shake) => graze.jolt(shake),
 	gun: (blaster) => blasterView?.step(blaster)
 };
 /** Whether the saddle gun (#3270) has heat to show. */
