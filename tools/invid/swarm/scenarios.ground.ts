@@ -111,6 +111,14 @@ export function townOf(
 			}),
 		lane: (a, b, wide = 0.8) =>
 			solid.every((r) => {
+				// A town is thousands of boxes, nearly all of them nowhere near: those need no shape made (#3405).
+				if (
+					Math.max(a.x, b.x) < r.x0 - wide ||
+					Math.min(a.x, b.x) > r.x1 + wide ||
+					Math.max(a.z, b.z) < r.z0 - wide ||
+					Math.min(a.z, b.z) > r.z1 + wide
+				)
+					return true;
 				const s = rectShape(grown(r, wide));
 				return !inside(s, a) && enters(s, a, b) === null;
 			})
