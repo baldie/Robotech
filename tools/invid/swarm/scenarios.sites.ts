@@ -54,24 +54,24 @@ export interface Builder<P = unknown> {
 }
 
 /** A pilot's jog, m/s (onfoot `jog`): what `forward: 1` alone does. */
-const JOG = 5.2;
-const ticks = (seconds: number) => Math.round((seconds * 1000) / STEP_MS);
+export const JOG = 5.2;
+export const ticks = (seconds: number) => Math.round((seconds * 1000) / STEP_MS);
 /** Jogging straight on for `metres`, from tick `at`. */
-const jog = (at: number, metres: number): Beat => ({
+export const jog = (at: number, metres: number): Beat => ({
 	...{ from: at, ticks: ticks(metres / JOG), foot: { forward: 1 } }
 });
 /** Turned `by` radians to the right over half a second. */
-const turned = (at: number, by: number): Beat => ({
+export const turned = (at: number, by: number): Beat => ({
 	...{ from: at, ticks: 30, foot: { turn: by / 30 } }
 });
-const EAST = Math.PI / 2;
-const least = (list: readonly number[]) => cm(Math.min(...list));
-const most = (list: readonly number[]) => cm(Math.max(...list));
-const facing = (list: readonly Spot[], q: Spot): Start[] =>
+export const EAST = Math.PI / 2;
+export const least = (list: readonly number[]) => cm(Math.min(...list));
+export const most = (list: readonly number[]) => cm(Math.max(...list));
+export const facing = (list: readonly Spot[], q: Spot): Start[] =>
 	list.map((o) => ({ ...o, heading: cm(toward(o, q)) }));
-const enough = (list: readonly Spot[]) => list.length >= CROWD;
+export const enough = (list: readonly Spot[]) => list.length >= CROWD;
 /** Up to 50 of `list` that `ok` takes, given up on as soon as there cannot be enough: for what is slow to ask. */
-function those(list: readonly Spot[], ok: (o: Spot) => boolean): Spot[] {
+export function those(list: readonly Spot[], ok: (o: Spot) => boolean): Spot[] {
 	const out: Spot[] = [];
 	for (const [k, o] of list.entries()) {
 		if (out.length === 50 || out.length + list.length - k < CROWD) break;
@@ -87,13 +87,13 @@ export function swing(a: Spot, b: Spot, way: readonly Spot[]): number {
 	return off.reduce((far, d) => (Math.abs(d) > Math.abs(far) ? d : far), 0);
 }
 
-const mainStreet = (t: Town) =>
+export const mainStreet = (t: Town) =>
 	t.world.layout.streets
 		.filter((s) => s.axis === 'x')
 		.sort((a, b) => Math.abs(a.at) - Math.abs(b.at))[0];
 
 /** Spots down every street, 5 m apart, with which way it runs. */
-function streetSpots(t: Town): (Spot & { readonly yaw: number })[] {
+export function streetSpots(t: Town): (Spot & { readonly yaw: number })[] {
 	return t.world.layout.streets.flatMap((s) => {
 		const n = Math.floor((s.to - s.from) / 5);
 		return Array.from({ length: n }, (_, k) => {
@@ -104,12 +104,12 @@ function streetSpots(t: Town): (Spot & { readonly yaw: number })[] {
 }
 
 /** The four fronts of every house: its middle, which way its back lies from there, and half its size that way and across. */
-interface Front extends Spot {
+export interface Front extends Spot {
 	readonly yaw: number;
 	readonly deep: number;
 	readonly wide: number;
 }
-const fronts = (t: Town): Front[] =>
+export const fronts = (t: Town): Front[] =>
 	t.world.layout.buildings.flatMap(({ lot }) => {
 		const mid = { x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 };
 		const [x, z] = [(lot.x1 - lot.x0) / 2, (lot.z1 - lot.z0) / 2];
@@ -149,7 +149,7 @@ const pursuit: Builder<Spot> = {
 };
 
 /** They see the quarry beside a house; it goes in behind, and stands there. */
-const routes: Builder<Front> = {
+export const routes: Builder<Front> = {
 	places: fronts,
 	lay(t, { yaw, deep, wide, ...mid }, hand) {
 		const hid = from(mid, yaw, deep + 4);
@@ -183,7 +183,7 @@ const routes: Builder<Front> = {
  */
 export const CHOKE = { least: 5.1, most: 8.4, round: 1.3 } as const;
 /** The mirror comes at the same opening from its other end. */
-const choke: Builder<Gap & { readonly back: number; readonly side: number }> = {
+export const choke: Builder<Gap & { readonly back: number; readonly side: number }> = {
 	places: (t) =>
 		gapsOf(t, CHOKE.least, CHOKE.most).flatMap((g) =>
 			[4, 6].flatMap((back) => [0, -2, 2].map((side) => ({ ...g, back, side })))
@@ -221,7 +221,7 @@ export const BLOCKED = { least: 1.15, most: 3 } as const;
  * The block is something they see past and cannot walk past: a barricade, a trunk, a
  * post, and what stands too near it to squeeze between. The mirror is the other side of it.
  */
-const blocked: Builder<Spot & { readonly half: number; readonly yaw: number }> = {
+export const blocked: Builder<Spot & { readonly half: number; readonly yaw: number }> = {
 	places: (t) =>
 		t.ground.standing.flatMap(({ x0, x1, z0, z1, building, plan }) => {
 			const mid = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
@@ -322,8 +322,8 @@ const lost: Builder<number> = {
  * was last felt, the second leg of the walk is out of sight.
  */
 export const RIDE = { speed: 6, roll: 4.5, cut: 95, on: 75, near: 85, far: 115 } as const;
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const escape: Builder<Front> = {
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+export const escape: Builder<Front> = {
 	places: fronts,
 	lay(t, { yaw, deep, ...mid }, hand) {
 		const stop = from(mid, yaw, deep + 6);
@@ -365,7 +365,7 @@ const ASIDE = 1.4;
  * would see, nor anybody looking about there where it ends: the first there is,
  * away from the front.
  */
-function walkOff(t: Town, stop: Spot, yaw: number, hand: Hand, all: readonly Spot[]) {
+export function walkOff(t: Town, stop: Spot, yaw: number, hand: Hand, all: readonly Spot[]) {
 	const round = (k: number) => yaw + hand * (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12);
 	const about = [15, 30].flatMap((d) =>
 		Array.from({ length: 8 }, (_, k) => from(stop, (k * Math.PI) / 4, d)).filter((o) => t.stands(o))
@@ -423,7 +423,7 @@ const decoy: Builder<Spot & { readonly yaw: number }> = {
 
 /** A shot from behind cover that the nearest alone is near enough to feel (m); the next is this much further than it is felt. */
 export const PULSE = { near: 16, far: BLASTER.ping - 4, clear: 7, at: 30 } as const;
-const cascade: Builder<Front> = {
+export const cascade: Builder<Front> = {
 	places: fronts,
 	lay(t, { yaw, deep, ...mid }, hand) {
 		const q = from(mid, yaw, deep + 1.5, hand * 2);
@@ -450,7 +450,7 @@ const cascade: Builder<Front> = {
 
 /** In a house's front room, seen through its window, and further from any ground they can stand on than a claw reaches. */
 export const SEALED = { least: SCOUT.claw.reach + SCOUT.claw.slack + 0.2 } as const;
-const sealed: Builder<Spot & { readonly yaw: number; readonly wide: number }> = {
+export const sealed: Builder<Spot & { readonly yaw: number; readonly wide: number }> = {
 	places: (t) =>
 		fronts(t)
 			.filter((_, k) => !t.world.layout.buildings[Math.floor(k / 4)]!.prefab)
@@ -474,7 +474,7 @@ const sealed: Builder<Spot & { readonly yaw: number; readonly wide: number }> = 
 	}
 };
 
-/** By kind (./protocol `KINDS`), the development family's own. No other split's has been written: see ./scenarios.md. */
+/** By kind (./protocol `KINDS`), the development family's own. ./scenarios.validation has validation's; the last two splits' are not written. */
 export const BUILDERS: Readonly<Record<string, Builder<never>>> = {
 	...{ pursuit, routes, choke, blocked, tend },
 	...{ lost, escape, decoy, cascade, sealed }
@@ -506,9 +506,9 @@ export function findSites(
 	t: Town,
 	rng: number,
 	/** Whether the script goes as laid with nobody about: the last thing asked of a site, and only of one with an `ends`. */
-	rehearsed: (site: Site) => boolean = () => true
+	rehearsed: (site: Site) => boolean = () => true,
+	{ places, lay }: Builder<never> = BUILDERS[kind]!
 ): Readonly<Record<Hand, Found>> {
-	const { places, lay } = BUILDERS[kind]!;
 	const all = shuffled(places(t), seeded(rng));
 	const got = new Map<Hand, Found>();
 	for (const [k, p] of all.entries()) {

@@ -1,0 +1,1256 @@
+{
+	"revision": "c4739b46e358e6d31ab825c82e0b157b957d0d10",
+	"code": "78f8a1a294a5ba3324663460fd1a12f66173aee1281f93bd5b7e4d29945410c6",
+	"node": "v22.24.0",
+	"before": {
+		"revision": "fd74251a30d771e1d398cedea1983d680376ce6a",
+		"code": "14b1716d87c574ba6840336767041162b418063677278cd398192a94c02d9230",
+		"failure": "the pilot hit the smoke limit; the driver went on without a search",
+		"pilot": {
+			"config": {
+				"seed": 3506,
+				"elites": 1,
+				"parents": 2,
+				"step": 0.35,
+				"cool": 0.8,
+				"generations": 1,
+				"vectors": 3,
+				"towns": 1,
+				"encounters": 240,
+				"wallMs": 600000,
+				"workers": 1
+			},
+			"spent": {
+				"encounters": 48,
+				"played": 48,
+				"playedMs": 412077.9848,
+				"longestMs": 216093.7981,
+				"ms": 427552.0334
+			},
+			"stop": {
+				"why": "wall",
+				"what": "600000 ms are up"
+			},
+			"wholeGenerations": 0
+		},
+		"unitsKept": 8
+	},
+	"protocol": "28bbea3a0c10b9bd",
+	"begun": "2026-12-28T22:12:13.836Z",
+	"clock": {
+		"search": 35,
+		"begin": 53,
+		"all": 60
+	},
+	"command": "npx tsx tools/invid/swarm/first.ts run --dir <dir>",
+	"searches": {
+		"search-3506": {
+			"config": {
+				"seed": 3506,
+				"elites": 2,
+				"parents": 3,
+				"step": 0.35,
+				"cool": 0.8,
+				"generations": 6,
+				"vectors": 8,
+				"towns": 1,
+				"encounters": 1600,
+				"wallMs": 1560000,
+				"workers": 1
+			},
+			"identity": {
+				"code": "78f8a1a294a5ba3324663460fd1a12f66173aee1281f93bd5b7e4d29945410c6",
+				"evaluator": "earth@1",
+				"node": "v22.24.0",
+				"protocol": "28bbea3a0c10b9bd",
+				"manifest": "062826f3121da8102aab270ec9c9c2ef6ad9703bfee4ab67495de18eaca6c407",
+				"split": "72b3189a889064c357b3d602be915336fbdb6b39e16a71ebbcf3ee2aa1273dd2",
+				"scorer": "invid-scout-instincts@2",
+				"weights": "3bfc47a4d2eb8232faeccc75b3a37cc32442675dbdfe20ac858827f4bcbe3be8"
+			},
+			"spent": {
+				"encounters": 240,
+				"played": 240,
+				"playedMs": 1316578.5067,
+				"longestMs": 285403.2321,
+				"ms": 1364217.9475
+			},
+			"stop": {
+				"why": "wall",
+				"what": "1560000 ms are up"
+			},
+			"unfinished": {
+				"generation": 1,
+				"jobsDone": 1
+			},
+			"generations": [
+				{
+					"generation": 0,
+					"towns": ["development-01"],
+					"ineligible": [],
+					"ranked": [
+						{
+							"key": "4aae3c352014d8d7",
+							"vector": [0.9206, 0.95, 0.4142, 0.1952, 0.3795, 0.3],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9248,
+							"utility": 0.9248,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "95310610d92939a5",
+							"vector": [0.0486, 0.9068, 0.1439, 0.4766, 0.8791, 0.7053],
+							"lineage": "random@0",
+							"from": null,
+							"score": 0.9248,
+							"utility": 0.9248,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "b984648fc2540ba3",
+							"vector": [0.0028, 0.2455, 0.371, 0.7765, 0.3624, 0.789],
+							"lineage": "random@0",
+							"from": null,
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "e51becd5ffb55fb4",
+							"vector": [1, 0.95, 0.6, 0.35, 0.8, 0.3],
+							"lineage": "reference@0",
+							"from": null,
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "73f49033762d68b4",
+							"vector": [0.9528, 0.907, 0.47, 0.4365, 1.1389, 0.3],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "7926d544c57c732b",
+							"vector": [0.9424, 0.8246, 0.6, 0.35, 1.2871, 0.3303],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "23b0f9df3b242e04",
+							"vector": [0.8713, 0.95, 0.4275, 0.5748, 0.7092, 0.3],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "0f019472a9a4dc56",
+							"vector": [0.9184, 0.3636, 0.5476, 0.5386, 1.1349, 1.7712],
+							"lineage": "random@0",
+							"from": null,
+							"score": 0.257,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0.6667
+							}
+						}
+					]
+				}
+			],
+			"vectors": 8,
+			"finalists": ["4aae3c352014d8d7", "95310610d92939a5", "b984648fc2540ba3"]
+		},
+		"search-3512": {
+			"config": {
+				"seed": 3512,
+				"elites": 2,
+				"parents": 3,
+				"step": 0.35,
+				"cool": 0.8,
+				"generations": 6,
+				"vectors": 8,
+				"towns": 1,
+				"encounters": 1600,
+				"wallMs": 1560000,
+				"workers": 1
+			},
+			"identity": {
+				"code": "78f8a1a294a5ba3324663460fd1a12f66173aee1281f93bd5b7e4d29945410c6",
+				"evaluator": "earth@1",
+				"node": "v22.24.0",
+				"protocol": "28bbea3a0c10b9bd",
+				"manifest": "062826f3121da8102aab270ec9c9c2ef6ad9703bfee4ab67495de18eaca6c407",
+				"split": "72b3189a889064c357b3d602be915336fbdb6b39e16a71ebbcf3ee2aa1273dd2",
+				"scorer": "invid-scout-instincts@2",
+				"weights": "3bfc47a4d2eb8232faeccc75b3a37cc32442675dbdfe20ac858827f4bcbe3be8"
+			},
+			"spent": {
+				"encounters": 264,
+				"played": 264,
+				"playedMs": 1394821.7611,
+				"longestMs": 280400.1458,
+				"ms": 1438916.0281
+			},
+			"stop": {
+				"why": "wall",
+				"what": "1560000 ms are up"
+			},
+			"unfinished": {
+				"generation": 1,
+				"jobsDone": 2
+			},
+			"generations": [
+				{
+					"generation": 0,
+					"towns": ["development-01"],
+					"ineligible": [],
+					"ranked": [
+						{
+							"key": "e51becd5ffb55fb4",
+							"vector": [1, 0.95, 0.6, 0.35, 0.8, 0.3],
+							"lineage": "reference@0",
+							"from": null,
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "32599d918a28d1eb",
+							"vector": [1, 0.95, 0.5097, 0.35, 0.8, 0.3],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "dec6ea87c5813b15",
+							"vector": [0.9616, 0.8068, 0.4795, 0.3154, 0.7943, 0.2984],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "d34a1e9422d849ea",
+							"vector": [0.8403, 0.9474, 0.6051, 0.4054, 1.0959, 0.2633],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "c8f60b90c5029c7f",
+							"vector": [0.9576, 0.7432, 0.6, 0.35, 0.9735, 0.1903],
+							"lineage": "mutation@0",
+							"from": "e51becd5ffb55fb4",
+							"score": 0.9236,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "2280281090ccc4e8",
+							"vector": [0.4366, 0.3884, 0.6485, 0.1354, 0.2393, 1.7882],
+							"lineage": "random@0",
+							"from": null,
+							"score": 0.9224,
+							"utility": 0.9224,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "b08cf6db69333332",
+							"vector": [0.2618, 0.7307, 0.623, 0.1555, 0.5523, 1.9819],
+							"lineage": "random@0",
+							"from": null,
+							"score": 0.9224,
+							"utility": 0.9224,
+							"lost": {
+								"escape": 0,
+								"decoy": 0
+							}
+						},
+						{
+							"key": "92c9a280ae81211a",
+							"vector": [0.6607, 0.0077, 0.8105, 0.2939, 0.3864, 0.5933],
+							"lineage": "random@0",
+							"from": null,
+							"score": 0,
+							"utility": 0.9236,
+							"lost": {
+								"escape": 0,
+								"decoy": 1
+							}
+						}
+					]
+				}
+			],
+			"vectors": 8,
+			"finalists": []
+		}
+	},
+	"validation": {
+		"towns": [
+			"validation-01",
+			"validation-02",
+			"validation-03",
+			"validation-04",
+			"validation-05",
+			"validation-06"
+		],
+		"cases": 300,
+		"ineligible": ["validation-02/choke-back", "validation-04/choke-back"],
+		"begunNotWhole": ["validation-07"],
+		"sides": {
+			"reference": {
+				"vector": "e51becd5ffb55fb4",
+				"weights": {
+					"contact": 1,
+					"protoculture": 0.95,
+					"evidence": 0.6,
+					"tending": 0.35,
+					"crowd": 0.8,
+					"alignment": 0.3
+				},
+				"overall": {
+					"contrast": "overall",
+					"split": "validation",
+					"outcome": "inconclusive",
+					"why": ["gain: 6 towns, not 8", "escape: 6 towns, not 8", "decoy: 6 towns, not 8"],
+					"pairs": 290,
+					"planned": 290,
+					"ineligible": 2,
+					"gain": {
+						"mean": -0.0004,
+						"low": -0.0024,
+						"high": 0.0015,
+						"towns": 6
+					},
+					"bars": {
+						"soon": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"many": {
+							"mean": 0.0011,
+							"low": -0.0019,
+							"high": 0.0041,
+							"towns": 6
+						},
+						"productive": {
+							"mean": -0.0026,
+							"low": -0.0086,
+							"high": 0.0035,
+							"towns": 6
+						},
+						"escape": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"decoy": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"jammed": {
+							"mean": -0.0024,
+							"low": -0.0095,
+							"high": 0.0047,
+							"towns": 6
+						},
+						"casualties": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						}
+					},
+					"sizes": [
+						{
+							"total": 1,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 3,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 5,
+							"stress": false,
+							"gain": {
+								"mean": -0.0019,
+								"low": -0.0068,
+								"high": 0.003,
+								"towns": 6
+							}
+						},
+						{
+							"total": 10,
+							"stress": false,
+							"gain": {
+								"mean": -0.0018,
+								"low": -0.0063,
+								"high": 0.0028,
+								"towns": 6
+							}
+						},
+						{
+							"total": 16,
+							"stress": false,
+							"gain": {
+								"mean": 0.0015,
+								"low": -0.0041,
+								"high": 0.0072,
+								"towns": 6
+							}
+						},
+						{
+							"total": 20,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						},
+						{
+							"total": 50,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						}
+					]
+				},
+				"neighbors": {
+					"contrast": "neighbors",
+					"split": "validation",
+					"outcome": "inconclusive",
+					"why": ["gain: 6 towns, not 8", "escape: 6 towns, not 8", "decoy: 6 towns, not 8"],
+					"pairs": 232,
+					"planned": 232,
+					"ineligible": 2,
+					"gain": {
+						"mean": -0.0005,
+						"low": -0.003,
+						"high": 0.0019,
+						"towns": 6
+					},
+					"bars": {
+						"soon": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"many": {
+							"mean": 0.0014,
+							"low": -0.0023,
+							"high": 0.0052,
+							"towns": 6
+						},
+						"productive": {
+							"mean": -0.0032,
+							"low": -0.0108,
+							"high": 0.0044,
+							"towns": 6
+						},
+						"escape": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"decoy": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"jammed": {
+							"mean": -0.003,
+							"low": -0.0119,
+							"high": 0.0059,
+							"towns": 6
+						},
+						"casualties": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						}
+					},
+					"sizes": [
+						{
+							"total": 3,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 5,
+							"stress": false,
+							"gain": {
+								"mean": -0.0019,
+								"low": -0.0068,
+								"high": 0.003,
+								"towns": 6
+							}
+						},
+						{
+							"total": 10,
+							"stress": false,
+							"gain": {
+								"mean": -0.0018,
+								"low": -0.0063,
+								"high": 0.0028,
+								"towns": 6
+							}
+						},
+						{
+							"total": 16,
+							"stress": false,
+							"gain": {
+								"mean": 0.0015,
+								"low": -0.0041,
+								"high": 0.0072,
+								"towns": 6
+							}
+						},
+						{
+							"total": 20,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						},
+						{
+							"total": 50,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						}
+					]
+				},
+				"instincts": {
+					"contrast": "instincts",
+					"split": "validation",
+					"outcome": "inconclusive",
+					"why": ["gain: 6 towns, not 8", "escape: 6 towns, not 8", "decoy: 6 towns, not 8"],
+					"pairs": 290,
+					"planned": 290,
+					"ineligible": 2,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 6
+					},
+					"bars": {
+						"soon": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"many": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"productive": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"escape": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"decoy": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"jammed": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"casualties": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						}
+					},
+					"sizes": [
+						{
+							"total": 1,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 3,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 5,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 10,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 16,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 20,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						},
+						{
+							"total": 50,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						}
+					]
+				},
+				"beyondReference": null,
+				"parity": [],
+				"decoysDrawn": {
+					"shipped": 1,
+					"A": 1,
+					"B": 1
+				},
+				"individuality": {
+					"shipped": {
+						"goalsAtOnce": 2.6764,
+						"mostOnOne": 1.5517,
+						"routes": 1.6638
+					},
+					"A": {
+						"goalsAtOnce": 2.6764,
+						"mostOnOne": 1.5517,
+						"routes": 1.6638
+					},
+					"B": {
+						"goalsAtOnce": 2.6759,
+						"mostOnOne": 1.5603,
+						"routes": 1.6552
+					}
+				},
+				"clipped": ["contact"],
+				"choices": {
+					"asked": 4519,
+					"encountersWithAny": 236,
+					"runsOtherThanWithoutNeighbors": 140,
+					"runsOtherThanReference": 0,
+					"ofRuns": 290
+				}
+			},
+			"earth@1-s3506-4aae3c352014d8d7": {
+				"vector": "4aae3c352014d8d7",
+				"weights": {
+					"contact": 0.9206,
+					"protoculture": 0.95,
+					"evidence": 0.4142,
+					"tending": 0.1952,
+					"crowd": 0.3795,
+					"alignment": 0.3
+				},
+				"overall": {
+					"contrast": "overall",
+					"split": "validation",
+					"outcome": "inconclusive",
+					"why": ["gain: 6 towns, not 8", "escape: 6 towns, not 8", "decoy: 6 towns, not 8"],
+					"pairs": 290,
+					"planned": 290,
+					"ineligible": 2,
+					"gain": {
+						"mean": -0.0001,
+						"low": -0.0016,
+						"high": 0.0013,
+						"towns": 6
+					},
+					"bars": {
+						"soon": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"many": {
+							"mean": 0.0011,
+							"low": -0.0019,
+							"high": 0.0041,
+							"towns": 6
+						},
+						"productive": {
+							"mean": -0.0016,
+							"low": -0.0054,
+							"high": 0.0022,
+							"towns": 6
+						},
+						"escape": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"decoy": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"jammed": {
+							"mean": -0.0021,
+							"low": -0.0091,
+							"high": 0.005,
+							"towns": 6
+						},
+						"casualties": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						}
+					},
+					"sizes": [
+						{
+							"total": 1,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 3,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 5,
+							"stress": false,
+							"gain": {
+								"mean": -0.0009,
+								"low": -0.0033,
+								"high": 0.0014,
+								"towns": 6
+							}
+						},
+						{
+							"total": 10,
+							"stress": false,
+							"gain": {
+								"mean": -0.0018,
+								"low": -0.0063,
+								"high": 0.0028,
+								"towns": 6
+							}
+						},
+						{
+							"total": 16,
+							"stress": false,
+							"gain": {
+								"mean": 0.0019,
+								"low": -0.0031,
+								"high": 0.007,
+								"towns": 6
+							}
+						},
+						{
+							"total": 20,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						},
+						{
+							"total": 50,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						}
+					]
+				},
+				"neighbors": {
+					"contrast": "neighbors",
+					"split": "validation",
+					"outcome": "inconclusive",
+					"why": ["gain: 6 towns, not 8", "escape: 6 towns, not 8", "decoy: 6 towns, not 8"],
+					"pairs": 232,
+					"planned": 232,
+					"ineligible": 2,
+					"gain": {
+						"mean": -0.0002,
+						"low": -0.002,
+						"high": 0.0016,
+						"towns": 6
+					},
+					"bars": {
+						"soon": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"many": {
+							"mean": 0.0014,
+							"low": -0.0023,
+							"high": 0.0052,
+							"towns": 6
+						},
+						"productive": {
+							"mean": -0.002,
+							"low": -0.0068,
+							"high": 0.0027,
+							"towns": 6
+						},
+						"escape": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"decoy": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"jammed": {
+							"mean": -0.0026,
+							"low": -0.0113,
+							"high": 0.0062,
+							"towns": 6
+						},
+						"casualties": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						}
+					},
+					"sizes": [
+						{
+							"total": 3,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 5,
+							"stress": false,
+							"gain": {
+								"mean": -0.0009,
+								"low": -0.0033,
+								"high": 0.0014,
+								"towns": 6
+							}
+						},
+						{
+							"total": 10,
+							"stress": false,
+							"gain": {
+								"mean": -0.0018,
+								"low": -0.0063,
+								"high": 0.0028,
+								"towns": 6
+							}
+						},
+						{
+							"total": 16,
+							"stress": false,
+							"gain": {
+								"mean": 0.0019,
+								"low": -0.0031,
+								"high": 0.007,
+								"towns": 6
+							}
+						},
+						{
+							"total": 20,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						},
+						{
+							"total": 50,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						}
+					]
+				},
+				"instincts": {
+					"contrast": "instincts",
+					"split": "validation",
+					"outcome": "inconclusive",
+					"why": ["gain: 6 towns, not 8", "escape: 6 towns, not 8", "decoy: 6 towns, not 8"],
+					"pairs": 290,
+					"planned": 290,
+					"ineligible": 2,
+					"gain": {
+						"mean": 0,
+						"low": 0,
+						"high": 0,
+						"towns": 6
+					},
+					"bars": {
+						"soon": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"many": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"productive": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"escape": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"decoy": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"jammed": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						},
+						"casualties": {
+							"mean": 0,
+							"low": 0,
+							"high": 0,
+							"towns": 6
+						}
+					},
+					"sizes": [
+						{
+							"total": 1,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 3,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 5,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 10,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 16,
+							"stress": false,
+							"gain": {
+								"mean": 0,
+								"low": 0,
+								"high": 0,
+								"towns": 6
+							}
+						},
+						{
+							"total": 20,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						},
+						{
+							"total": 50,
+							"stress": true,
+							"gain": {
+								"mean": 0,
+								"low": null,
+								"high": null,
+								"towns": 0
+							}
+						}
+					]
+				},
+				"beyondReference": {
+					"mean": 0.0003,
+					"low": -0.0004,
+					"high": 0.001,
+					"towns": 6
+				},
+				"parity": [],
+				"decoysDrawn": {
+					"shipped": 1,
+					"A": 1,
+					"B": 1
+				},
+				"individuality": {
+					"shipped": {
+						"goalsAtOnce": 2.6764,
+						"mostOnOne": 1.5517,
+						"routes": 1.6638
+					},
+					"A": {
+						"goalsAtOnce": 2.6764,
+						"mostOnOne": 1.5517,
+						"routes": 1.6638
+					},
+					"B": {
+						"goalsAtOnce": 2.6644,
+						"mostOnOne": 1.6034,
+						"routes": 1.6552
+					}
+				},
+				"clipped": [],
+				"choices": {
+					"asked": 4490,
+					"encountersWithAny": 236,
+					"runsOtherThanWithoutNeighbors": 140,
+					"runsOtherThanReference": 57,
+					"ofRuns": 290
+				}
+			}
+		}
+	},
+	"soldiers": {
+		"town": "development-24",
+		"total": 5,
+		"units": 8,
+		"of": 8,
+		"shipped": {
+			"utility": 0.9246,
+			"escaped": 0.5,
+			"drawn": 0.75
+		},
+		"reference": {
+			"B": {
+				"utility": 0.925,
+				"escaped": 0.5,
+				"drawn": 1
+			},
+			"C": {
+				"utility": 0.9246,
+				"escaped": 0.5,
+				"drawn": 0.75
+			}
+		},
+		"earth@1-s3506-4aae3c352014d8d7": {
+			"B": {
+				"utility": 0.925,
+				"escaped": 0.5,
+				"drawn": 1
+			},
+			"C": {
+				"utility": 0.9246,
+				"escaped": 0.5,
+				"drawn": 0.75
+			}
+		}
+	},
+	"encounters": {
+		"played": 853,
+		"proved": 694,
+		"audited": 43
+	},
+	"failed": [],
+	"picked": "reference"
+}

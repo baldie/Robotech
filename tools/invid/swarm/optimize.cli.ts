@@ -30,14 +30,20 @@ import {
 	type Config,
 	type State
 } from './optimize.checkpoint';
+import { earth } from './earth';
 import { TOY } from './optimize.toy';
 
-/** Who can play an encounter. The Earth adapter joins here. */
-const EVALUATORS: Readonly<Record<string, Evaluator>> = { toy: TOY };
+/** Who can play an encounter. */
+const EVALUATORS: Readonly<Record<string, Evaluator>> = { toy: TOY, earth: earth() };
 
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
-	smoke: ['dir', 'evaluator', 'seed'],
-	search: ['dir', 'after', 'seed', 'generations', 'vectors', 'encounters', 'minutes', 'workers'],
+	smoke: ['dir', 'evaluator', 'seed', 'generations', 'vectors'],
+	search: [
+		'dir',
+		'after',
+		'seed',
+		...['generations', 'vectors', 'towns', 'encounters', 'minutes', 'workers']
+	],
 	resume: ['dir'],
 	export: ['dir', 'out', 'place']
 };
@@ -86,7 +92,12 @@ export async function main(
 	});
 
 	if (command === 'smoke') {
-		const config = { ...SMOKE, seed: number('seed', SMOKE.seed) };
+		const config: Config = {
+			...SMOKE,
+			seed: number('seed', SMOKE.seed),
+			generations: number('generations', SMOKE.generations),
+			vectors: number('vectors', SMOKE.vectors)
+		};
 		const state = await search(config, options(evaluatorOf(words.get('evaluator') ?? 'toy')));
 		if (state.spent.played) say(forecast(state, PLAN));
 		return state;
@@ -102,6 +113,7 @@ export async function main(
 			seed: number('seed', PLAN.seed),
 			generations: number('generations', PLAN.generations),
 			vectors: number('vectors', PLAN.vectors),
+			towns: number('towns', PLAN.towns),
 			encounters: number('encounters', PLAN.encounters),
 			wallMs: number('minutes', PLAN.wallMs / 60_000) * 60_000,
 			workers: number('workers', PLAN.workers)
