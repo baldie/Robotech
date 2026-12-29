@@ -5,14 +5,16 @@
  * in the seat, the craft's, in its form and partway through a transform as
  * core has it (#1644).
  */
+import { foeById, type FoeHolder } from '../../body/foes';
 import { hullSmokes, type DeathState } from '../../death/death';
 import type { FlightState } from '../../flight/model';
-import { armsSeen } from '../../guardian/arms';
+import { armsSeen, reachSeen } from '../../guardian/arms';
 import type { ModeState } from '../../guardian/mode';
 import type { GunState } from '../../gun/gun';
 import type { Drive, ParkedCar } from '../../drive';
 import { heldOf } from '../../hand/hand';
 import type { Pilot } from '../../onfoot/pilot';
+import { suitPressOf } from '../../onfoot/suitRadar';
 import { packArms } from './arms';
 import { carName, rideOf } from './cars';
 import type { PilotStance, Pose } from './messages';
@@ -26,6 +28,11 @@ export interface SeatSource {
 	readonly foot: Pilot | null;
 	/** The craft's form and its transform (#1644); null for a craft with no modes. */
 	readonly mode: ModeState | null;
+	/** Thrusters boosting (#2978, #3646): Fighter wing sweep; Guardian/Battloid dash skate. */
+	readonly boost?: boolean;
+	/** Foes in the run, to locate a foe held in a Battloid's grapple (#3646). */
+	readonly lead?: FoeHolder['lead'];
+	readonly waves?: FoeHolder['waves'];
 	/** The car the pilot sits in (#2489). */
 	readonly drive?: Drive | null;
 	/** The gun: its count brings a Battloid's arms out of standing at ease (#3006). */
@@ -66,6 +73,7 @@ export function seatPose(
 		const { x, y, z } = foot.position;
 		const half = foot.facing / 2;
 		const held = heldOf(seat.repair, seat.cassette, seat.beacon)?.kind;
+		const radar = suitPressOf(foot.radar) > 0.01;
 		return {
 			tick,
 			body: 'pilot',
@@ -79,11 +87,20 @@ export function seatPose(
 			qw: Math.cos(half),
 			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, ...smoke },
 			...(held && { held }),
+			...(radar && { radar: true as const }),
 			// Sat in a car (#2489), the car's is the whole of it.
 			...(car ? { car } : stanceOf(foot))
 		};
 	}
-	const arms = packArms(armsSeen(m, seat.gun?.fired ?? 0), (id) => carName(cars, id));
+	const foeAt =
+		m?.grip && (seat.lead || seat.waves)
+			? (foeById({ lead: seat.lead ?? null, waves: seat.waves ?? null }, m.grip.foe)?.position ??
+				null)
+			: null;
+	const reach = reachSeen(m, seat.craft, foeAt);
+	const arms = packArms(armsSeen(m, seat.gun?.fired ?? 0, reach), (id) => carName(cars, id));
+	const crouch = m?.crouch ? Math.round(m.crouch * 10000) / 10000 : 0;
+	const air = !!m && m.progress > 0 && !m.grounded;
 	return {
 		tick,
 		body: 'craft',
@@ -96,6 +113,9 @@ export function seatPose(
 		qz: q.z,
 		qw: q.w,
 		...smoke,
+		...(seat.boost && { boost: true as const }),
+		...(air && { air: true as const }),
+		...(crouch > 0 && { crouch }),
 		...(arms && { arms })
 	};
 }
