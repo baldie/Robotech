@@ -11,6 +11,7 @@ import { TRAM_CLIP } from '../core/audio/tram';
 import { SHELL_CLIP_NAMES } from '../core/audio/casings';
 import { FIRE_CLIP } from '../core/audio/fire';
 import { ARMOUR_CHANGE_CLIP_NAMES } from '../core/audio/armourChange';
+import { MINE_CLIP_NAMES } from '../core/audio/mines';
 import { DRIVE_CLIP_NAMES, IDLE_CLIP_NAMES } from '../core/audio/drive';
 
 describe('lazySfxFiles (#570)', () => {
@@ -36,6 +37,8 @@ describe('lazySfxFiles (#570)', () => {
 			FIRE_CLIP.name,
 			// The Cyclone's armour change on Earth (#3447): loaded on Earth only.
 			...ARMOUR_CHANGE_CLIP_NAMES,
+			// The proximity mines on Earth (#3458): loaded on Earth only.
+			...MINE_CLIP_NAMES,
 			// The shop's purchase feedback (#2178): loaded when a run has the economy.
 			'purchase_completed',
 			'purchase_failed',
