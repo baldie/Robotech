@@ -302,6 +302,8 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import type { FireAudio } from './ui/fireAudio';
+import type { InvidAudio } from './ui/invidAudio';
+import { pickInvidVoice } from './core/audio/invidPick';
 import { pickFireSound } from './core/audio/fire';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
@@ -2008,10 +2010,13 @@ let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0)
  * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
  * with the big boom (#797) the fireball, its smoke and the shake.
  */
-function intruderDown(at: Vec3) {
+function intruderDown(at: Vec3, voiced = false) {
 	gunView.kill(at);
-	engineSound.film.kill();
-	hullBangs.push({ of: 'kill', at });
+	// One with a voice of its own (#3433) goes down in it.
+	if (!voiced) {
+		engineSound.film.kill();
+		hullBangs.push({ of: 'kill', at });
+	}
 	// Intruders down so far, for a headless check.
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
@@ -3122,6 +3127,15 @@ function fireAudioWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The fire sound is unavailable:', error));
 }
+/** The Scouts' own voice (#3433, Experimental): null for today's sounds, and until its own are made. */
+const invidVoice = onEarth ? pickInvidVoice(search) : null;
+let invidAudio: InvidAudio | null = null;
+if (invidVoice)
+	void import('./ui/invidAudio')
+		.then(({ createInvidAudio }) => {
+			invidAudio = createInvidAudio(engineSound, invidVoice, { lowPower: isLowPower() });
+		})
+		.catch((error: unknown) => console.warn('The Invid voice is unavailable:', error));
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -5235,10 +5249,13 @@ engine.runRenderLoop(() => {
 		});
 		// The Earth town's Scout (#2895): its feet, light and quick, the sting as it finds you,
 		// and the kill's burst where it went down.
+		// ...or, with a voice picked (#3433), its own for all of that.
+		const voiced = invidAudio?.ready ? (step.invidActs ?? []) : null;
+		if (voiced) invidAudio?.step(voiced);
 		if (step.scouts) {
-			for (const at of step.scouts.steps ?? [])
+			for (const at of (!voiced && step.scouts.steps) || [])
 				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
-			for (const at of step.scouts.lifts ?? [])
+			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
 			// A Soldier's feet, its arm going up with its call, and its laser (#3424): stand-ins, till #3433.
 			for (const at of step.scouts.walks ?? [])
@@ -5289,8 +5306,14 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
-			if (step.scouts.spotted) soundAlert();
-			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
+			// One of the bigger ones finding you, or going down, sounds as it did.
+			const told = voiced?.filter((a) => a.what === 'notice').length ?? 0;
+			if ((step.scouts.spotted ?? 0) > told) soundAlert();
+			for (const at of step.scouts.down ?? [])
+				intruderDown(
+					{ ...at, y: at.y + 1 },
+					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01)
+				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
 		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
@@ -6988,6 +7011,20 @@ engine.runRenderLoop(() => {
 		// How many sound, for a headless check.
 		const said = String(fireAudio.playing);
 		if (document.body.dataset['fires'] !== said) document.body.dataset['fires'] = said;
+	}
+	// The Scouts' own voice (#3433).
+	if (invidAudio) {
+		invidAudio.frame(
+			run.clock,
+			inCity && ended === null && !paused ? (run.scouts ?? []) : null,
+			hearer
+		);
+		// What has played of it and how many go on, for a headless check.
+		const { plays, loops } = invidAudio.heard;
+		const said = `${Object.entries(plays)
+			.map(([k, n]) => `${k}:${n}`)
+			.join(' ')} loops:${loops}`;
+		if (document.body.dataset['invidVoice'] !== said) document.body.dataset['invidVoice'] = said;
 	}
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
