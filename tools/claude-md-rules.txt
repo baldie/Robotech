@@ -129,3 +129,4 @@
 **Day 7 and day 13.**
 **Restart.**
 **Start.**
+**`ci:fast --shard <n>/<count>`**
