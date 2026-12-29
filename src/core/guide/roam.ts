@@ -86,7 +86,8 @@ import { FOE_MUZZLES, muzzleAt, rauMuzzles } from '../foes/muzzles';
 import { rauAttitude } from '../foes/rauRig';
 import { FOE_LOOKS, foeModel, type FoeModelId, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
-import { aimedOver, inCone, missScale, overTop } from './aimCone';
+import { aimedOver, inCone, missScale, overPilot, overTop } from './aimCone';
+import { segmentDistance } from '../death/death';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
 import {
@@ -1697,21 +1698,10 @@ export function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3, bodies: readonly 
 	return ray(w.occluders, muzzle, aim, 'enemyRound', { bodies })?.point ?? aim;
 }
 
-/** `landing`, through the run's windows (#1391, guide/glassRounds): in through broken glass, stopped by intact. */
-function landingEnd(
-	w: RoamWorld,
-	muzzle: Vec3,
-	aim: Vec3,
-	bodies: readonly Box[],
-	windows: Windows | null
-): RoundEnd {
-	return roundEnd(w.occluders, muzzle, aim, 'enemyRound', windows, bodies);
-}
-
 /**
- * Where a round aimed at `aim`, at a machine that may be in the air (#585),
- * stops: it flies `past` metres beyond, and lands on the first thing in its
- * way (as `landing`), or the street, or flies on out of sight.
+ * Where a round aimed at `aim`, at a quarry that may be elevated or in the air
+ * (#585, #3637), stops: it flies `past` metres beyond, and lands on the first
+ * thing in its way (as `landing`), or the street, or flies on out of sight.
  */
 export function through(
 	w: RoamWorld,
@@ -1723,25 +1713,37 @@ export function through(
 	return throughEnd(w, muzzle, aim, past, bodies, null).point;
 }
 
-/** `through`, through the run's windows (#1391, guide/glassRounds). */
-function throughEnd(
+/** `through`, through the run's windows (#1391, guide/glassRounds), with whether it hit a surface (`lands`). */
+export function throughEnd(
 	w: RoamWorld,
 	muzzle: Vec3,
 	aim: Vec3,
 	past: number,
-	bodies: readonly Box[],
-	windows: Windows | null
-): RoundEnd {
-	const dir = unit(sub(aim, muzzle));
-	let reach = length(sub(aim, muzzle)) + past;
+	bodies: readonly Box[] = [],
+	windows: Windows | null = null
+): RoundEnd & { readonly lands: 'world' | 'none' } {
+	const span = sub(aim, muzzle);
+	const dist = length(span);
+	if (dist <= 1e-9) return { point: aim, reached: true, lands: 'none' };
+	const dir = { x: span.x / dist, y: span.y / dist, z: span.z / dist };
+	let reach = dist + past;
+	let onFloor = false;
+	const floorY = Math.min(0, aim.y);
 	// The street, where the hold's slab is not in the world (a layout made by hand).
-	if (dir.y < -1e-6) reach = Math.min(reach, muzzle.y / -dir.y);
+	if (dir.y < -1e-6 && muzzle.y > floorY) {
+		const toFloor = (muzzle.y - floorY) / -dir.y;
+		if (toFloor <= reach) {
+			reach = toFloor;
+			onFloor = true;
+		}
+	}
 	const end = {
 		x: muzzle.x + dir.x * reach,
 		y: muzzle.y + dir.y * reach,
 		z: muzzle.z + dir.z * reach
 	};
-	return roundEnd(w.occluders, muzzle, end, 'enemyRound', windows, bodies);
+	const hit = roundEnd(w.occluders, muzzle, end, 'enemyRound', windows, bodies);
+	return { ...hit, lands: !hit.reached || onFloor ? 'world' : 'none' };
 }
 
 /** What it knows of you (#449) this step, by `t`; null or absent without the alert model. */
@@ -3447,19 +3449,32 @@ function fire(
 		// Its guns take turns, round by round (#1331).
 		const gun = muzzleOf(position, orientation, guns, left);
 		// Every round stops on the first thing in its way (#971 S2): up a wall,
-		// on its mark, at the pilot or past the machine.
+		// on its mark, or continuing past the aim to the surface behind (#3637).
 		// A havoc round that meets nothing on its way lands on the wall it was
 		// aimed at, seen from the middle of its guns (#1331): from a forearm
 		// at its side, a point at a facade's edge can lie just past the corner.
 		// Through the run's windows (#1391): in through broken glass, stopped by intact, which it breaks.
 		let end: RoundEnd;
+		let lands: RoamShot['lands'] = 'world';
 		if (action === 'havoc') {
 			const onTo = roundEnd(w.occluders, gun, onward(gun, aim, 1), 'enemyRound', windows, bodies);
 			end = onTo.reached ? { ...onTo, point: aim } : onTo;
-		} else
-			end = machine
-				? throughEnd(w, gun, aim, t.charge.past, bodies, windows)
-				: landingEnd(w, gun, aim, bodies, windows);
+		} else {
+			let hit = throughEnd(w, gun, aim, t.charge.past, bodies, windows);
+			// Laid short of an elevated pilot, a wide burst flies on at them (#3637):
+			// one that would pass too near goes over them, across the line of fire.
+			const q = quarry.position;
+			if (quarry.afoot && q.y > 0) {
+				const by = overPilot(t.firstMiss - t.missStep * (bursts - 1), length(sub(q, position)));
+				const middle = { x: q.x, y: q.y + PILOT_MIDDLE, z: q.z };
+				if (by > 0 && segmentDistance(gun, hit.point, middle) < by) {
+					const over = { ...aim, y: aimedOver(gun, middle, flat(gun, aim), by) };
+					hit = throughEnd(w, gun, over, t.charge.past, bodies, windows);
+				}
+			}
+			end = hit;
+			lands = hit.lands;
+		}
 		const to = end.point;
 		const foe = end.body && rules.bodyIds?.get(end.body);
 		const travelMs = (length(sub(to, gun)) / t.roundSpeed) * 1000;
@@ -3467,7 +3482,7 @@ function fire(
 			from: gun,
 			to,
 			travelMs,
-			lands: 'world',
+			lands,
 			kind: 'pulse',
 			...(left === t.burstRounds ? { opens: true } : {}),
 			...(end.hit ? { pane: end.hit } : {}),
@@ -3513,6 +3528,9 @@ function fire(
 
 /** How far over a pilot's soles (m) it aims in through a window (#1391): their chest. */
 const WINDOW_AIM = 1.3;
+
+/** A pilot's middle over their soles (m), as core/death `pilotKiller` measures a round's pass. */
+const PILOT_MIDDLE = 0.9;
 
 /** What a step's fire knows of glass (#1391): see `RoamRules.foeGlass`. */
 interface FireGlass {
