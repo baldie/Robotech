@@ -61,8 +61,6 @@ export interface Cells {
 	readonly pressed?: true;
 	/** Those thrown, calling or spent (#2900, ./decoy). Absent: none yet. */
 	readonly thrown?: readonly ThrownCell[];
-	/** The tank ran low under its rider (#3462), and has not been filled since. */
-	readonly low?: true;
 	/** Until the next turns up (ms); it waits while there are enough. */
 	readonly nextMs: number;
 	/** How many the town has laid so far: each one's place in the run's random stream. */
@@ -88,25 +86,6 @@ export function withCells(
 	const out = { ...cells, ...changes } as Record<string, unknown>;
 	for (const k in out) if (out[k] === undefined) delete out[k];
 	return out as unknown as Cells;
-}
-
-/**
- * `cells` with the ridden Cyclone's `tank` at this level, and whether it is now that
- * it runs low (#3462): once, till it has been filled again, so a droplet caught at
- * the mark does not say it twice.
- */
-export function runsLow(
-	cells: Cells,
-	tank: Bar,
-	t: CellTuning = CELLS
-): { readonly cells: Cells; readonly now: boolean } {
-	if (cells.low)
-		return {
-			cells: tank.level >= t.lowAgain ? withCells(cells, { low: undefined }) : cells,
-			now: false
-		};
-	const now = tank.level <= t.low;
-	return { cells: now ? { ...cells, low: true } : cells, now };
 }
 
 /** `cells` with no pod in the hand. */

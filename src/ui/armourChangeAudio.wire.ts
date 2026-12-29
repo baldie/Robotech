@@ -9,6 +9,8 @@ import type { SoundWire } from './soundWire';
 
 export interface ArmourChangeWire extends SoundWire {
 	change(ms: number, way: ArmourChangeWay, changeMs: number): void;
+	/** Cuts the recording short: a new run, or Earth's ending falling silent (#3411). */
+	stop(): void;
 }
 
 export function wireArmourChangeAudio(engine: EngineAudio): ArmourChangeWire {
@@ -20,6 +22,7 @@ export function wireArmourChangeAudio(engine: EngineAudio): ArmourChangeWire {
 		'The Cyclone armour change sound is unavailable:',
 		{ onReady: (audio) => audio.warm() }
 	);
+	const stop = () => armourChange.current?.stop();
 	return {
 		change(ms, way, changeMs) {
 			const audio = armourChange.want();
@@ -33,8 +36,7 @@ export function wireArmourChangeAudio(engine: EngineAudio): ArmourChangeWire {
 		frame({ run, rules }) {
 			if (run.tank && rules.drive) armourChange.want()?.warm();
 		},
-		reset() {
-			armourChange.current?.stop();
-		}
+		stop,
+		reset: stop
 	};
 }

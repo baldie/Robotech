@@ -30,8 +30,9 @@ or a shot the PR never accepted comes back to its author.
 
 **The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
 merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
-`visual` green, under the deploy cap. It skips drafts, so a stray draft never
-merges until marked ready.
+`visual` green, under the deploy cap. It skips drafts and PRs labelled `held`
+(#3672), so a stray draft or a held PR never merges until marked ready and
+unheld.
 
 **What a run costs** (#2975, `github-calls.ts`). The app's 5,000 GitHub calls an
 hour are shared by the whole crew. The sweep, its refresh job and
@@ -40,6 +41,9 @@ of path (reads of a URL already read in brackets), and the last
 `x-ratelimit-used`. A new `fetch` in them goes through the counter's `send`.
 The red-ci pass reads each commit's check runs once for `ci` and `visual` both;
 that memo lives in `runRedCi`, never in `githubDeps`, whose reads decide merges.
+It also lists main's `ci.yml` push runs for the 24 h window (100 to a page) and
+skips the per-commit check-run read for any merge whose latest attempt completed
+`success`, falling back to per-commit reads if the list cannot be read (#3752).
 Dispatch keeps ticket comments between runs in the git-ignored
 `.dispatch-cache.json` (#3488, `ticket-cache.ts`) and reads a ticket again when
 its `updated_at` or comment count moved, or when the repo's comment feed shows a

@@ -302,3 +302,16 @@ export function wavFloat32(pcm: Pcm): Uint8Array {
 	}
 	return bytes;
 }
+
+/** Vorbis's long-block hop and AAC's frame: both 1024 samples. */
+export const CODEC_BLOCK = 1024;
+
+/**
+ * The crossfade nearest `fade` frames, rounded up, that leaves a loop of whole
+ * CODEC_BLOCKs. The guard bands repeat the loop's ends, so the encoder then
+ * sees the same samples in the same block positions either side of the seam,
+ * codes them alike, and the decoded wrap is as continuous as the source.
+ */
+export function blockAlignedFade(frames: number, fade: number): number {
+	return frames - CODEC_BLOCK * Math.floor((frames - fade) / CODEC_BLOCK);
+}

@@ -12,6 +12,7 @@ import { BLAST_CLIP } from '../core/audio/blastDoors';
 import { REPAIR_CLIP } from '../core/audio/repair';
 import { BEACON_CLIP } from '../core/audio/beacon';
 import { TRAM_CLIP } from '../core/audio/tram';
+import { ARMOUR_JETS_LOOP_CLIP, ARMOUR_JUMP_CLIP_NAMES } from '../core/audio/armourJets';
 import { SHELL_CLIP_NAMES } from '../core/audio/casings';
 import { FIRE_CLIP } from '../core/audio/fire';
 import { WIND_CLIP } from '../core/audio/wind';
@@ -36,6 +37,9 @@ const BASELINE_NAMES = [
 	REPAIR_CLIP.name,
 	BEACON_CLIP.name,
 	TRAM_CLIP.name,
+	// The Cyclone armour's back jets on Earth (#3449): loaded on Earth.
+	ARMOUR_JETS_LOOP_CLIP.name,
+	...ARMOUR_JUMP_CLIP_NAMES,
 	// The driven car's (#810): loaded only once you get in one.
 	...DRIVE_CLIP_NAMES,
 	...IDLE_CLIP_NAMES,

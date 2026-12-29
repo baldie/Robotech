@@ -19,7 +19,15 @@ import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm'
 import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
 import { WIND_CLIP, WIND_HEADROOM_DB } from '../../src/core/audio/wind';
 import { DRIVE_HEADROOM_DB, IDLE_CLIP_NAMES, IDLE_CLIPS } from '../../src/core/audio/drive';
-import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
+import {
+	blockAlignedFade,
+	CODEC_BLOCK,
+	compress,
+	crossfadeLoop,
+	grainLoop,
+	mono,
+	type Pcm
+} from './loops';
 import { TODAY_BEFORE_1187 } from './encode-settings';
 import {
 	assembleLoops,
@@ -29,6 +37,9 @@ import {
 	type SfxLoop,
 	type SfxOneShot
 } from './sfxEntry';
+
+// In ./loops so an `sfx/*.sfx.ts` loop can use them without importing this file.
+export { blockAlignedFade, CODEC_BLOCK } from './loops';
 
 export {
 	assembleLoops,
@@ -234,19 +245,6 @@ export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES.filter(
 	(name) => !SFX_ONESHOTS.some((shot) => shot.name === name)
 );
 export const FILM_AAC_BITRATE = '128k';
-
-/** Vorbis's long-block hop and AAC's frame: both 1024 samples. */
-export const CODEC_BLOCK = 1024;
-
-/**
- * The crossfade nearest `fade` frames, rounded up, that leaves a loop of whole
- * CODEC_BLOCKs. The guard bands repeat the loop's ends, so the encoder then
- * sees the same samples in the same block positions either side of the seam,
- * codes them alike, and the decoded wrap is as continuous as the source.
- */
-export function blockAlignedFade(frames: number, fade: number): number {
-	return frames - CODEC_BLOCK * Math.floor((frames - fade) / CODEC_BLOCK);
-}
 
 /** The two encodings every loop ships in, as src/ui/engineAudio.ts loads them. */
 export const SFX_EXTENSIONS = ['ogg', 'm4a'] as const;

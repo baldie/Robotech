@@ -5,6 +5,7 @@ import {
 	failedShotsIn,
 	failedTestsIn,
 	failingRun,
+	greenMainShas,
 	redBugFor,
 	redDeps,
 	firstParentChain,
@@ -14,6 +15,7 @@ import {
 	visualRunMarker,
 	trustedRunIds,
 	type ClosedBug,
+	type MainCiRun,
 	type RedDeps
 } from './red-main.ts';
 import type { CheckRun, MainCommit, OpenPr } from './merge-sweep.ts';
@@ -38,6 +40,7 @@ const TEST = 'src/core/haze.test.ts > haze > fades';
 
 interface World {
 	commits?: MainCommit[];
+	mainCiRuns?: MainCiRun[] | (() => Promise<MainCiRun[]>);
 	runs?: Record<string, CheckRun[]>;
 	prs?: OpenPr[];
 	tests?: Record<string, string[]>;
@@ -50,12 +53,23 @@ interface World {
 function fake(w: World) {
 	const filed: { title: string; body: string }[] = [];
 	const comments: { n: number; body: string }[] = [];
+	const logs: string[] = [];
 	const bugs = [...(w.bugs ?? [])];
 	const deps: RedDeps = {
 		repo: REPO,
 		now: () => NOW,
-		log: () => {},
+		log: (line) => {
+			logs.push(line);
+		},
 		mainCommits: async () => ({ headSha: w.commits?.[0]?.sha ?? 'h', commits: w.commits ?? [] }),
+		...(w.mainCiRuns !== undefined
+			? {
+					mainCiRuns:
+						typeof w.mainCiRuns === 'function'
+							? w.mainCiRuns
+							: async () => w.mainCiRuns as MainCiRun[]
+				}
+			: {}),
 		checkRuns: async (sha) => w.runs?.[sha] ?? [],
 		listOpenPrs: async () => w.prs ?? [],
 		failedTests: async (job) => w.tests?.[job.name] ?? [],
@@ -72,7 +86,7 @@ function fake(w: World) {
 			comments.push({ n, body });
 		}
 	};
-	return { deps, filed, comments };
+	return { deps, filed, comments, logs };
 }
 
 const redMain = (runId: number) => [
@@ -436,6 +450,63 @@ describe('the REST adapter (redDeps), with fetch stubbed', () => {
 		const got = await redDeps(base, 't').reportedRuns(new Date(NOW.getTime() - 86_400_000));
 		expect(got.has(99)).toBe(true);
 	});
+
+	it('lists main ci.yml push runs for the window, 100 to a page (#3752)', async () => {
+		const since = new Date(NOW.getTime() - 86_400_000);
+		const seenUrls: string[] = [];
+		const page1 = Array.from({ length: 100 }, (_, i) => ({
+			id: 1000 + i,
+			head_sha: `sha${String(i).padStart(3, '0')}`,
+			status: 'completed',
+			conclusion: 'success',
+			run_attempt: 1,
+			event: 'push',
+			head_branch: 'main',
+			path: '.github/workflows/ci.yml'
+		}));
+		const page2 = [
+			{
+				id: 2000,
+				head_sha: 'sha100',
+				status: 'completed',
+				conclusion: 'failure',
+				run_attempt: 2,
+				event: 'push',
+				head_branch: 'main',
+				path: '.github/workflows/ci.yml'
+			}
+		];
+		vi.stubGlobal('fetch', async (url: string) => {
+			seenUrls.push(url);
+			if (url.endsWith('&page=1')) return json({ workflow_runs: page1 });
+			if (url.endsWith('&page=2')) return json({ workflow_runs: page2 });
+			return json({ workflow_runs: [] });
+		});
+		const got = await redDeps(base, 't').mainCiRuns!(since);
+		expect(got).toHaveLength(101);
+		expect(got[0]).toEqual({
+			id: 1000,
+			headSha: 'sha000',
+			status: 'completed',
+			conclusion: 'success',
+			runAttempt: 1,
+			event: 'push',
+			headBranch: 'main',
+			path: '.github/workflows/ci.yml'
+		});
+		expect(got[100]).toMatchObject({
+			id: 2000,
+			headSha: 'sha100',
+			status: 'completed',
+			conclusion: 'failure',
+			runAttempt: 2
+		});
+		const expectedCreated = encodeURIComponent(`>=${since.toISOString()}`);
+		expect(seenUrls).toEqual([
+			`https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&event=push&created=${expectedCreated}&per_page=100&page=1`,
+			`https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&event=push&created=${expectedCreated}&per_page=100&page=2`
+		]);
+	});
 });
 
 describe('a run split across the cap', () => {
@@ -717,5 +788,161 @@ describe("one read of a commit's check runs per pass (#2975)", () => {
 		await w.deps.checkRuns('main000001');
 		await w.deps.checkRuns('main000001');
 		expect(reads['main000001']).toBe(4);
+	});
+});
+
+describe('skipping per-commit check runs for green main merges (#3752)', () => {
+	const ciRun = (
+		id: number,
+		headSha: string,
+		status: string,
+		conclusion: string | null,
+		extra: Partial<MainCiRun> = {}
+	): MainCiRun => ({
+		id,
+		headSha,
+		status,
+		conclusion,
+		event: 'push',
+		headBranch: 'main',
+		path: '.github/workflows/ci.yml',
+		...extra
+	});
+
+	it('marks only commits whose latest main ci.yml push run completed with success', () => {
+		const runs: MainCiRun[] = [
+			ciRun(1, 'green-one', 'completed', 'success'),
+			ciRun(2, 'red-one', 'completed', 'failure'),
+			ciRun(3, 'cancelled-one', 'completed', 'cancelled'),
+			ciRun(4, 'running-one', 'in_progress', null),
+			ciRun(5, 'queued-one', 'queued', null),
+			ciRun(6, 'skipped-one', 'completed', 'skipped'),
+			// Older success superseded by newer failure -> not green.
+			ciRun(7, 'regressed', 'completed', 'success'),
+			ciRun(8, 'regressed', 'completed', 'failure'),
+			// Older failure superseded by newer success -> green.
+			ciRun(9, 'recovered', 'completed', 'failure'),
+			ciRun(10, 'recovered', 'completed', 'success'),
+			// Same run id, newer attempt succeeded -> green; newer attempt failed -> not green.
+			ciRun(11, 'rerun-green', 'completed', 'failure', { runAttempt: 1 }),
+			ciRun(11, 'rerun-green', 'completed', 'success', { runAttempt: 2 }),
+			ciRun(12, 'rerun-red', 'completed', 'success', { runAttempt: 1 }),
+			ciRun(12, 'rerun-red', 'completed', 'failure', { runAttempt: 2 }),
+			// Non-push, non-main or other workflow -> ignored.
+			ciRun(13, 'pr-event', 'completed', 'success', { event: 'pull_request' }),
+			ciRun(14, 'other-branch', 'completed', 'success', { headBranch: 'issue-1' }),
+			ciRun(15, 'other-workflow', 'completed', 'success', { path: '.github/workflows/perf.yml' })
+		];
+		expect([...greenMainShas(runs)].sort()).toEqual(['green-one', 'recovered', 'rerun-green']);
+	});
+
+	it('skips green merges, while still reading red ci, red visual, cancelled, unfinished and missing merges', async () => {
+		const shas = [
+			'm_missing',
+			'm_running',
+			'm_cancel',
+			'm_red_vis',
+			'm_red_ci',
+			'm_green_2',
+			'm_green_1'
+		];
+		const commits = shas.map((sha, i) => ({ ...commit(sha), parents: [shas[i + 1] ?? 'base'] }));
+		const w = fake({
+			commits,
+			mainCiRuns: [
+				ciRun(901, 'm_green_1', 'completed', 'success'),
+				ciRun(902, 'm_green_2', 'completed', 'success'),
+				ciRun(903, 'm_red_ci', 'completed', 'failure'),
+				ciRun(904, 'm_red_vis', 'completed', 'failure'),
+				ciRun(905, 'm_cancel', 'completed', 'cancelled'),
+				ciRun(906, 'm_running', 'in_progress', null)
+				// m_missing is intentionally absent from the list.
+			],
+			prs: [{ number: 7, draft: false, headSha: 'm_green_1', headRepo: REPO }],
+			runs: {
+				m_green_1: [check('ci', 'success', 901), check('visual', 'success', 901)],
+				m_green_2: [check('ci', 'success', 902), check('visual', 'success', 902)],
+				m_red_ci: redMain(903),
+				m_red_vis: [
+					check('ci', 'success', 904),
+					check('visual', 'failure', 904),
+					check('visual 2/3', 'failure', 904)
+				],
+				m_cancel: [check('ci', 'cancelled', 905), check('visual', 'cancelled', 905)],
+				m_running: [check('ci', null, 906, 'in_progress')],
+				m_missing: [
+					check('ci', 'failure', 907),
+					check('ci fast', 'failure', 907),
+					check('visual', 'success', 907)
+				]
+			},
+			tests: { 'ci fast': [TEST] },
+			shots: { 'visual 2/3': ['deck'] }
+		});
+		const reads: Record<string, number> = {};
+		const read = w.deps.checkRuns;
+		w.deps.checkRuns = async (sha) => {
+			reads[sha] = (reads[sha] ?? 0) + 1;
+			return read(sha);
+		};
+
+		const actions = await runRedCi(w.deps);
+
+		// m_green_2 was never read; m_green_1 was read only because PR #7 shares its headSha.
+		expect(reads).toEqual({
+			m_red_ci: 1,
+			m_red_vis: 1,
+			m_cancel: 1,
+			m_running: 1,
+			m_missing: 1,
+			m_green_1: 1
+		});
+		expect(reads['m_green_2']).toBeUndefined();
+		// Same red reports filed/commented for ci (m_red_ci + m_missing) and visual (m_red_vis).
+		expect(actions).toEqual([
+			{ kind: 'filed', bug: 901, runId: 903 },
+			{ kind: 'commented', bug: 901, runId: 907 },
+			{ kind: 'filed', bug: 902, runId: 904 }
+		]);
+	});
+
+	it('falls back to per-commit check-run reads when listing main ci.yml runs fails', async () => {
+		const commits = [
+			{ ...commit('fb_red_vis'), parents: ['fb_red_ci'] },
+			{ ...commit('fb_red_ci'), parents: ['fb_green'] },
+			commit('fb_green')
+		];
+		const w = fake({
+			commits,
+			mainCiRuns: async () => {
+				throw new Error('GET /actions/workflows/ci.yml/runs: 502');
+			},
+			runs: {
+				fb_green: [check('ci', 'success', 910), check('visual', 'success', 910)],
+				fb_red_ci: redMain(911),
+				fb_red_vis: [
+					check('ci', 'success', 912),
+					check('visual', 'failure', 912),
+					check('visual 2/3', 'failure', 912)
+				]
+			},
+			tests: { 'ci fast': [TEST] },
+			shots: { 'visual 2/3': ['deck'] }
+		});
+		const reads: Record<string, number> = {};
+		const read = w.deps.checkRuns;
+		w.deps.checkRuns = async (sha) => {
+			reads[sha] = (reads[sha] ?? 0) + 1;
+			return read(sha);
+		};
+
+		const actions = await runRedCi(w.deps);
+
+		expect(reads).toEqual({ fb_green: 1, fb_red_ci: 1, fb_red_vis: 1 });
+		expect(actions).toEqual([
+			{ kind: 'filed', bug: 901, runId: 911 },
+			{ kind: 'filed', bug: 902, runId: 912 }
+		]);
+		expect(w.logs.some((l) => l.includes('502'))).toBe(true);
 	});
 });
