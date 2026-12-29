@@ -518,7 +518,7 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 	const out = new Map<Box, Placement>();
 	for (const p of placements) {
 		const kind = breakKindOf(p.item);
-		if (kind !== 'pole' && kind !== 'tree') continue;
+		if ((kind !== 'pole' && kind !== 'tree') || p.solid) continue;
 		// Down for years (#2893): it lies there, a step high, and stands in nobody's way.
 		if (p.left && (p.still || p.tip)) continue;
 		const [w, h, d] = itemSize(p.item);

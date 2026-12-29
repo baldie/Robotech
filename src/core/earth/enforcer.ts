@@ -268,8 +268,8 @@ type Fallen = (building: number) => boolean;
 
 /** Whether, stood at `here`, its beam would get as far as `at`: through as many houses as it can, and no further, and never through its own plant (`shelter`). */
 function reaches(w: ScoutWorld, here: Vec3, at: Vec3, fallen?: Fallen, shelter?: Shelter): boolean {
-	if (shelter?.(here, at)) return false;
 	const from = muzzleOf({ position: here, heading: toward(here, at) });
+	if (shelter?.(here, at) || shelter?.(from, at)) return false;
 	const target = over(at, ENFORCER.at);
 	const { to } = beamLine(w, from, target, fallen);
 	return apart(from, to) >= apart(from, target) - 0.5;
@@ -361,10 +361,10 @@ export function stepEnforcer(
 		thinkMs: was.mind.thinkMs - dtMs
 	};
 
-	// Never through its own plant (#3586): the lights in its guns go out, and the ball at its chin.
+	// Never through its own plant (#3586, #3733): the lights in its guns go out, and the ball at its chin.
 	const barred = holdsFire(
 		shelter,
-		[here],
+		[here, muzzleOf(was), ...chinOf(was)],
 		[lead, phase === 'lights' ? aim : null, gun.heldMs === null ? null : target]
 	);
 	if (barred) {

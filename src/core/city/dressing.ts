@@ -62,8 +62,10 @@ import { offDoorways } from './doorways';
 import { roofCar } from './roofCar';
 import { leftCrates } from '../earth/crates';
 import { leftBarricades } from '../earth/debris';
+import { leftScrap } from '../earth/scrapLeft';
 import { leftCar, leftStreets } from '../earth/leftStreets';
 import { layEarthNature, pickEarthTree } from '../earth/nature';
+import { isNatureOpen } from '../earth/naturePlans';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -96,6 +98,8 @@ export interface Placement {
 	 * but the alleys are `view`: they change nothing the pilot meets.
 	 */
 	readonly still?: true;
+	/** It stands whatever hits it, and is solid as it is drawn, on its side too (#3438, core/earth/scrapLeft). */
+	readonly solid?: true;
 	/** Metres its origin sits over `y` (#531): a piece on its side rests on its depth. */
 	readonly rise?: number;
 	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
@@ -637,8 +641,23 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const all = [...left, ...leftCrates(layout, left), ...(layout.mesa?.stores ?? [])];
 	// ...the town's plants and rocks, ring by ring (#3407), clear of all of it.
 	const withNature = [...all, ...layEarthNature(layout, all, { lowPower })];
-	// ...and the barricades (#3270) last of all, so nothing above moves and every bypass clears rocks/trees.
-	return [...withNature, ...leftBarricades(layout, withNature)];
+	// ...and the barricades (#3270), so nothing above moves and every bypass clears rocks/trees.
+	const barred = [...withNature, ...leftBarricades(layout, withNature)];
+	// ...and what is worth salvaging (#3438), clear of those. A bush is no reason not to
+	// leave a thing by a wall: the bushes, ferns and flowers in its place go instead.
+	const scrap = leftScrap(
+		layout,
+		barred.filter((p) => !isNatureOpen(p.item))
+	);
+	const inScrap = (p: Placement) =>
+		isNatureOpen(p.item) &&
+		// A vine is outside the wall a shop's printer stands inside of.
+		p.hungOn === undefined &&
+		scrap.some((o) => {
+			const m = bodyMiddle(o, itemSize(o.item)[1]);
+			return Math.hypot(m.x - p.x, m.z - p.z) < 1.5;
+		});
+	return [...barred.filter((p) => !inScrap(p)), ...scrap];
 }
 
 /**

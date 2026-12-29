@@ -151,6 +151,7 @@ export function wireWaves(deps: WavesWireDeps) {
 		const device = deps.device();
 		return {
 			dolls: null,
+			...(r.scrap ? { scrap: r.scrap.have } : {}),
 			left,
 			readyKey: left === null ? null : readyKey(device),
 			store:

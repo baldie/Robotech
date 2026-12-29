@@ -577,7 +577,7 @@ export class Breakables {
 			const kind = breakKindOf(p.item);
 			// Already knocked over (Placement.tip: #1212's cart on its side): nothing left to topple.
 			// Or drawn only (Placement.still, #1280: an alley's garbage can).
-			if (!kind || p.tip || p.still) continue;
+			if (!kind || p.tip || p.still || p.solid) continue;
 			total[kind]++;
 			if (kind === 'car') {
 				bottom = Math.min(bottom, p.y);

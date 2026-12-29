@@ -156,6 +156,25 @@ export function enters(s: Shape, a: Spot, b: Spot): number | null {
 	return t1 - t0 > 1e-6 ? t0 : null;
 }
 
+/** The rect `s` is in, as x0, x1, z0, z1: a line or a spot that keeps out of that keeps out of it. */
+export function aboutOf(s: Shape): number[] {
+	const r = boundsOf(s.corners);
+	// A rect's sides are exact. A plan's corners are rounded.
+	const by = s.plan ? 1e-6 : 0;
+	return [r.x0 - by, r.x1 + by, r.z0 - by, r.z1 + by];
+}
+
+/** Whether the line a→b keeps right out of the rect at `i` in `about` (`aboutOf`, one after another), so nothing in there is met. */
+export const misses = (about: readonly number[], i: number, a: Spot, b: Spot): boolean =>
+	(a.x <= about[i]! && b.x <= about[i]!) ||
+	(a.x >= about[i + 1]! && b.x >= about[i + 1]!) ||
+	(a.z <= about[i + 2]! && b.z <= about[i + 2]!) ||
+	(a.z >= about[i + 3]! && b.z >= about[i + 3]!);
+
+/** In `openFloor`'s `seen`, for a lump: not looked yet, and nothing in the way. */
+const UNSEEN = -2;
+const CLEAR = -1;
+
 /** Where two sides cross; null when they run alongside each other. */
 function crossing(a: Edge, b: Edge): Spot | null {
 	const det = a.x * b.z - a.z * b.x;
@@ -228,7 +247,12 @@ const within = (q: Spot, reach: Reach | undefined) =>
  * notch, where two of their sides cross (#3554): a side of one alone could be right
  * through to its far one. A shape met on the way out counts as one it is in.
  */
-function pushed(holding: ShapeIndex['holding'], p: Spot, pad: number, reach?: Reach): Spot | null {
+function pushedOut(
+	holding: ShapeIndex['holding'],
+	p: Spot,
+	pad: number,
+	reach?: Reach
+): Spot | null {
 	const held = holding(p);
 	if (!held.length) return p;
 	for (;;) {
@@ -255,6 +279,10 @@ function pushed(holding: ShapeIndex['holding'], p: Spot, pad: number, reach?: Re
 		held.push(...met);
 	}
 }
+
+/** `pushedOut` of `shapes`, each of them looked at: what the quicker look is held to (./openGround.checks). */
+export const pushed = (shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach) =>
+	pushedOut((q) => shapes.filter((o) => inside(o, q)), p, pad, reach);
 
 /**
  * Where one at `from` that would go to `to` ends up on `floor`, no more than `most` metres
@@ -284,13 +312,13 @@ interface Corner extends Spot {
 	readonly lump: number;
 }
 
-/** Which shapes overlap, as one number a lump. */
-function lumpsOf(shapes: readonly Shape[], { meet }: ShapeIndex): number[] {
+/** Which shapes overlap, as one number a lump. Every two are looked at, or those `near` says could. */
+export function lumpsOf(shapes: readonly Shape[], near?: Pick<ShapeIndex, 'meet'>): number[] {
 	const lump = shapes.map((_, k) => k);
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
 	shapes.forEach((a, i) => {
 		for (let j = i + 1; j < shapes.length; j++)
-			if (meet(i, j) && overlap(a, shapes[j]!)) lump[root(j)] = root(i);
+			if ((!near || near.meet(i, j)) && overlap(a, shapes[j]!)) lump[root(j)] = root(i);
 	});
 	return shapes.map((_, k) => root(k));
 }
@@ -396,6 +424,7 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 			.filter((c) => inside(boundary, c) && !wideAt.holding(c).length)
 			.map((c) => ({ ...c, lump: lumps[k]! }))
 	);
+	const seen: (Int32Array | undefined)[] = [];
 	const byLump = new Map<number, number[]>();
 	corners.forEach((c, k) => {
 		const list = byLump.get(c.lump);
@@ -416,13 +445,19 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		});
 		return hit;
 	};
+	/** `blocker` from one corner to another, each worked out once: what stands here never moves. */
+	const between = (from: number, to: number): number | null => {
+		const row = (seen[from] ??= new Int32Array(corners.length).fill(UNSEEN));
+		if (row[to] === UNSEEN) row[to] = blocker(corners[from]!, corners[to]!) ?? CLEAR;
+		return row[to] === CLEAR ? null : row[to]!;
+	};
 	const bounded = (p: Spot): Spot => ({
 		x: Math.min(Math.max(p.x, bounds.x0), bounds.x1),
 		z: Math.min(Math.max(p.z, bounds.z0), bounds.z1)
 	});
 	/** Out of the shapes `at`, wherever that is; where there is no way out of them at all, where it was. */
 	const clear = ({ holding }: ShapeIndex, p: Spot, pad: number, reach?: Reach) =>
-		pushed(holding, p, pad, reach) ?? (reach && pushed(holding, p, pad)) ?? p;
+		pushedOut(holding, p, pad, reach) ?? (reach && pushedOut(holding, p, pad)) ?? p;
 	const free = (p: Spot) => clear(wideAt, bounded(p), 1e-3);
 
 	const way = (from: Spot, to: Spot): Spot[] => {
@@ -434,48 +469,53 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		// the corners in sight of the lumps in the way to it.
 		const g = new Map<number, number>();
 		const back = new Map<number, number>();
-		const open = new Set<number>();
+		// Those to try, in the order they were first met, and how long the way by each would be at the least.
+		const open: number[] = [];
+		const least: number[] = [];
 		const done = new Set<number>();
 		const START = -1;
 		const GOAL = -2;
 		const at = (k: number): Spot => (k === START ? a : k === GOAL ? b : corners[k]!);
 		g.set(START, 0);
-		open.add(START);
+		open.push(START);
+		least.push(apart(a, b));
 		let nearest = START;
-		for (let n = 0; open.size && n < OPEN_GROUND.most; n++) {
-			let best = START;
-			let least = Infinity;
-			for (const k of open) {
-				const f = g.get(k)! + apart(at(k), b);
-				if (f < least) {
-					least = f;
-					best = k;
-				}
-			}
+		let nearestOff = apart(a, b);
+		for (let n = 0; open.length && n < OPEN_GROUND.most; n++) {
+			let first = 0;
+			for (let i = 1; i < open.length; i++) if (least[i]! < least[first]!) first = i;
+			const best = open[first]!;
 			if (best === GOAL) break;
-			open.delete(best);
+			open.splice(first, 1);
+			least.splice(first, 1);
 			done.add(best);
 			const here = at(best);
-			if (apart(here, b) < apart(at(nearest), b)) nearest = best;
+			const off = apart(here, b);
+			if (off < nearestOff) [nearest, nearestOff] = [best, off];
+			const sofar = g.get(best)!;
 			const reach = (k: number) => {
 				if (done.has(k)) return;
-				const cost = g.get(best)! + apart(here, at(k));
-				if (cost < (g.get(k) ?? Infinity) - 1e-9) {
-					g.set(k, cost);
-					back.set(k, best);
-					open.add(k);
-				}
+				const cost = sofar + apart(here, at(k));
+				const was = g.get(k);
+				if (cost >= (was ?? Infinity) - 1e-9) return;
+				g.set(k, cost);
+				back.set(k, best);
+				const f = cost + apart(at(k), b);
+				if (was === undefined) {
+					open.push(k);
+					least.push(f);
+				} else least[open.indexOf(k)] = f;
 			};
-			const first = blocker(here, b);
-			if (first === null) {
+			const met = blocker(here, b);
+			if (met === null) {
 				reach(GOAL);
 				continue;
 			}
-			const lumpsMet = [first];
+			const lumpsMet = [met];
 			for (let i = 0; i < lumpsMet.length; i++)
 				for (const k of byLump.get(lumpsMet[i]!) ?? []) {
 					if (k === best) continue;
-					const other = blocker(here, corners[k]!);
+					const other = best === START ? blocker(here, corners[k]!) : between(best, k);
 					if (other === null) reach(k);
 					else if (!lumpsMet.includes(other)) lumpsMet.push(other);
 				}

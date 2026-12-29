@@ -41,7 +41,7 @@ export type Upgrade = (typeof UPGRADES)[number];
 export const STORE_ITEMS = ['swarm', 'rockets', 'beacon', ...UPGRADES] as const;
 export type StoreItem = (typeof STORE_ITEMS)[number];
 
-/** What the Earth town's trucks sell (#2903, core/earth/truckStep), in the list's order. Paid out of the Cyclone's tank. */
+/** What the Earth town's trucks sell (#2903, core/earth/truckStep), in the list's order. Paid in scrap (#3438). */
 export const TRUCK_ITEMS = ['tank', 'mines'] as const;
 export type TruckItem = (typeof TRUCK_ITEMS)[number];
 
