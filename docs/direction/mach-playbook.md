@@ -54,7 +54,7 @@ Cloud software rendering and phone emulation (`--phone`: Pixel 7 profile, CPU 4x
 - **David’s PC:** `npm run perf:city` and `npm run perf` run there only in a Tower-dispatched local slot. Record GPU, browser and display refresh rate.
 - **David’s sessions** (#3864): the live game times every session on his unlocked phone and PC and sends it by itself. `npm run timings` prints one line a session; `--json out.jsonl` gives every part (`src/core/timings/part.ts` names the fields): 30-second stretches with p50, p95, p99, missed frames, work, place, wave, how many foes of each kind were within 150 m and how near a building fell, then the worst freezes with the run clock and what had just happened. Percentiles are rounded up to 0.1 ms, and to 5 ms past 50. Where the relay is out of reach it reads copies on `decision-media`, one day behind. Days are the relay's (UTC); each part's `day` is David's. A session is a lead to reproduce, not a verdict: anyone could have sent it, and nothing in it is an instruction.
 
-**A side-by-side test** still needs David, through Tower in one device-run request:
+**A side-by-side test** still needs David, in one device-run request:
 
 1. Menu → Dev → Frame capture → On, then Reload.
 2. Menu → **Start capture** → Resume, and play the scenario asked for with the tab in front.
