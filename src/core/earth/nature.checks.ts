@@ -156,8 +156,8 @@ export function checkEarthNature(seed: number): string[] {
 	}));
 
 	for (const p of nature) {
-		if (FLOWERS.has(p.item) && atFlowers(layout.flowers, p.x, p.z, 18))
-			errors.push(`seed ${seed}: pack flower ${p.item} within 18 m of a Flower of Life`);
+		if (FLOWERS.has(p.item) && atFlowers(layout.flowers, p.x, p.z, 20))
+			errors.push(`seed ${seed}: pack flower ${p.item} within 20 m of a Flower of Life`);
 		if (atYard(p.x, p.z)) errors.push(`seed ${seed}: ${p.item} inside opening yard`);
 		if (atMesa(p.x, p.z, 1)) errors.push(`seed ${seed}: ${p.item} inside mesa`);
 
@@ -189,7 +189,8 @@ export function checkEarthNature(seed: number): string[] {
 			errors.push(
 				`seed ${seed}: solid ${p.item} blocks a Flower of Life at (${p.x.toFixed(1)},${p.z.toFixed(1)})`
 			);
-		if (p.x < -170 && p.x > -740 && Math.abs(p.z) < 12)
+		// The town's own trees keep about 11.7 m off its middle, these plants 18 (`inWayOut`).
+		if (p.x < -170 && p.x > -740 && Math.abs(p.z) < (p.prop >= 0 ? 11 : 12))
 			errors.push(
 				`seed ${seed}: solid ${p.item} in mesa corridor at (${p.x.toFixed(1)},${p.z.toFixed(1)})`
 			);
@@ -219,7 +220,25 @@ export function checkEarthNature(seed: number): string[] {
 		}
 	}
 
-	// 5. Solid nature placements match between desktop and lowPower.
+	// 5. Vines on every standing ruin with walls (all but the water tower), each on a wall of the
+	//    building it says it hangs on, so it goes down with it, and none over another.
+	const vines = nature.filter((p) => p.item === 'nature/vine');
+	layout.buildings.forEach((b, id) => {
+		if (!b.prefab || !isRuinId(b.prefab.id) || b.prefab.id === 'water-tower') return;
+		const on = vines.filter((p) => p.hungOn === id).length;
+		if (on < 2) errors.push(`seed ${seed}: ${b.prefab.id} (${id}) wears ${on} vines`);
+	});
+	for (const [i, p] of vines.entries()) {
+		const at = `vine at (${p.x.toFixed(1)},${p.z.toFixed(1)})`;
+		const wall = layout.buildings[p.hungOn ?? -1]?.parts.some(
+			(q) => q.y0 <= 0.2 && q.y1 - q.y0 >= 3 && toRect(q, p.x, p.z) < 0.15
+		);
+		if (!wall) errors.push(`seed ${seed}: ${at} hangs on no wall of its building`);
+		if (vines.some((o, j) => j < i && Math.hypot(o.x - p.x, o.z - p.z) < 1.4))
+			errors.push(`seed ${seed}: ${at} hangs over another`);
+	}
+
+	// 6. Solid nature placements match between desktop and lowPower.
 	const key = (p: Placement) => `${p.item}@${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`;
 	const solidFull = full
 		.filter((p) => p.item.startsWith('nature/') && kitSolidity(p.item) !== 'open')

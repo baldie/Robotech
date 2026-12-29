@@ -116,6 +116,11 @@ export interface Placement {
 	 */
 	readonly topScale?: number;
 	/**
+	 * The building it hangs on, by its index in the layout (#3407: a ruin's
+	 * vines): drawn sinking with it as it falls, and gone once it is rubble.
+	 */
+	readonly hungOn?: number;
+	/**
 	 * Left for years (#2893, core/earth/leftStreets): a car is rusted and never
 	 * starts, a street light has no power. Absent: no.
 	 */

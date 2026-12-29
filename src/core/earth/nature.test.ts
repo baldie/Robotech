@@ -41,7 +41,8 @@ function soloWorld(id: NatureId, yaw = 0, scale = 1) {
 }
 
 describe('Earth town plants and rocks, ring by ring (#3407)', () => {
-	it.each([1, 5, 42])(
+	// 131: once grew a yellow flower 6.6 m off a Flower of Life. 1118: a town tree 11.7 m off the mesa road's middle.
+	it.each([1, 5, 42, 131, 1118])(
 		'places all three rings cleanly, thinning with no hard line and blocking nothing (seed %i)',
 		(seed) => {
 			expect(checkEarthNature(seed)).toEqual([]);

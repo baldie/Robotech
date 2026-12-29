@@ -187,89 +187,98 @@ function inWayOut(layout: CityLayout, x: number, z: number, r: number): boolean 
 	return false;
 }
 
-/** Hanging vines draped along solid exterior wall piers of standing ruins. */
-function ruinVines(layout: CityLayout, rnd: Rnd, lowPower: boolean): Placement[] {
-	const out: Placement[] = [];
-	for (const b of layout.buildings) {
-		if (!b.prefab || !isRuinId(b.prefab.id) || b.prefab.id === 'water-tower') continue;
-		const lot = builtOn(b);
-		const wallCandidates: {
-			x: number;
-			z: number;
-			yTop: number;
-			yaw: number;
-			span: number;
-		}[] = [];
-		for (const p of b.parts) {
-			if (p.outlying || p.slope) continue;
-			const dx = p.x1 - p.x0;
-			const dz = p.z1 - p.z0;
-			const dy = p.y1 - p.y0;
-			if (dy < 3.0 || p.y0 > 0.2) continue;
-			// Wall running along X on the north or south outer face.
-			if (dz >= 0.2 && dz <= 0.5 && dx >= 1.3) {
-				if (p.z1 >= lot.z1 - 0.6) {
-					wallCandidates.push({
-						x: (p.x0 + p.x1) / 2,
-						z: p.z1 + 0.14,
-						yTop: Math.min(p.y1, 5.2),
-						yaw: 0,
-						span: dx
-					});
-				} else if (p.z0 <= lot.z0 + 0.6) {
-					wallCandidates.push({
-						x: (p.x0 + p.x1) / 2,
-						z: p.z0 - 0.14,
-						yTop: Math.min(p.y1, 5.2),
-						yaw: Math.PI,
-						span: dx
-					});
-				}
-			}
-			// Wall running along Z on the east or west outer face.
-			if (dx >= 0.2 && dx <= 0.5 && dz >= 1.3) {
-				if (p.x1 >= lot.x1 - 0.6) {
-					wallCandidates.push({
-						x: p.x1 + 0.14,
-						z: (p.z0 + p.z1) / 2,
-						yTop: Math.min(p.y1, 5.2),
-						yaw: Math.PI / 2,
-						span: dz
-					});
-				} else if (p.x0 <= lot.x0 + 0.6) {
-					wallCandidates.push({
-						x: p.x0 - 0.14,
-						z: (p.z0 + p.z1) / 2,
-						yTop: Math.min(p.y1, 5.2),
-						yaw: -Math.PI / 2,
-						span: dz
-					});
-				}
-			}
-		}
-		if (!wallCandidates.length) continue;
-		const count = Math.min(wallCandidates.length, 4 + Math.floor(rnd() * 4));
-		for (let i = 0; i < count; i++) {
-			const c = wallCandidates[Math.floor(rnd() * wallCandidates.length)]!;
-			const slide = (rnd() - 0.5) * Math.max(0, c.span - 1.2);
-			const scale = between(rnd, 1.0, 1.35);
-			const vineH = itemSize('nature/vine')[1] * scale;
-			const y = Math.max(0.15, Math.min(c.yTop - vineH + 0.15, between(rnd, 0.5, 2.2)));
-			const alongX = Math.abs(Math.sin(c.yaw)) < 0.5;
-			const vx = c.x + (alongX ? slide : 0);
-			const vz = c.z + (alongX ? 0 : slide);
-			if (lowPower && i % 2 === 1) continue;
+/** Vines a standing ruin wears, fewest and most, and the least gap (m) between two on one wall. */
+const VINES = { least: 3, most: 5, apart: 1.5 } as const;
+
+/** One outside wall face a vine can hang on: its middle on plan, which way it faces, how long and how tall. */
+interface WallFace {
+	readonly x: number;
+	readonly z: number;
+	readonly yaw: number;
+	readonly span: number;
+	readonly top: number;
+}
+
+/**
+ * The outside faces of `b`'s solid ground-floor walls. A face is outside if
+ * nothing of the building stands or lies in the half metre before it: indoors
+ * the floor slab does, and rubble or a counter against a wall rules it out too.
+ */
+function outsideWalls(b: Building): WallFace[] {
+	const out: WallFace[] = [];
+	const width = itemSize('nature/vine')[0];
+	for (const p of b.parts) {
+		if (p.outlying || p.slope || p.y0 > 0.2 || p.y1 - p.y0 < 3) continue;
+		const alongX = p.x1 - p.x0 > p.z1 - p.z0;
+		const thick = alongX ? p.z1 - p.z0 : p.x1 - p.x0;
+		const span = alongX ? p.x1 - p.x0 : p.z1 - p.z0;
+		if (thick < 0.2 || thick > 0.5 || span < width) continue;
+		const top = Math.min(p.y1, 5.2);
+		for (const side of [-1, 1]) {
+			const face = alongX ? (side > 0 ? p.z1 : p.z0) : side > 0 ? p.x1 : p.x0;
+			const [near, far] = [face + side * 0.05, face + side * 0.5];
+			const [a, c] = [Math.min(near, far), Math.max(near, far)];
+			const before: Rect = alongX
+				? { x0: p.x0, x1: p.x1, z0: a, z1: c }
+				: { x0: a, x1: c, z0: p.z0, z1: p.z1 };
+			const covered = b.parts.some(
+				(q) =>
+					q !== p &&
+					q.y0 < top &&
+					q.x0 < before.x1 &&
+					q.x1 > before.x0 &&
+					q.z0 < before.z1 &&
+					q.z1 > before.z0
+			);
+			if (covered) continue;
 			out.push({
-				item: 'nature/vine',
-				x: vx,
-				y,
-				z: vz,
-				yaw: c.yaw,
-				scale,
-				prop: -1
+				x: alongX ? (p.x0 + p.x1) / 2 : face + side * 0.14,
+				z: alongX ? face + side * 0.14 : (p.z0 + p.z1) / 2,
+				yaw: alongX ? (side > 0 ? 0 : Math.PI) : (side * Math.PI) / 2,
+				span,
+				top
 			});
 		}
 	}
+	return out;
+}
+
+/**
+ * Hanging vines draped down the outside walls of every standing ruin that has
+ * walls (the water tower stands on legs), each `hungOn` its building so it goes
+ * down with it. `clear` says whether a spot is free of what stands there already.
+ */
+function ruinVines(
+	layout: CityLayout,
+	rnd: Rnd,
+	lowPower: boolean,
+	clear: (x: number, z: number) => boolean
+): Placement[] {
+	const out: Placement[] = [];
+	const [width, height] = itemSize('nature/vine');
+	layout.buildings.forEach((b, building) => {
+		if (!b.prefab || !isRuinId(b.prefab.id)) return;
+		const walls = outsideWalls(b);
+		if (!walls.length) return;
+		const want = VINES.least + Math.floor(rnd() * (VINES.most - VINES.least + 1));
+		const hung: { x: number; z: number }[] = [];
+		for (let k = 0; k < 40 && hung.length < want; k++) {
+			const w = pick(rnd, walls);
+			// No wider than its wall, and no taller, so none hangs over a window or the roof's edge.
+			const scale = Math.min(between(rnd, 1.0, 1.35), w.span / width, (w.top + 0.1) / height);
+			const slide = (rnd() - 0.5) * (w.span - width * scale);
+			const low = between(rnd, 0.5, 2.2);
+			const y = Math.max(0.05, Math.min(w.top - height * scale + 0.15, low));
+			const alongX = Math.abs(Math.sin(w.yaw)) < 0.5;
+			const x = w.x + (alongX ? slide : 0);
+			const z = w.z + (alongX ? 0 : slide);
+			if (hung.some((o) => Math.hypot(o.x - x, o.z - z) < VINES.apart) || !clear(x, z)) continue;
+			hung.push({ x, z });
+			// Every other one on low power.
+			if (lowPower && hung.length % 2 === 0) continue;
+			out.push({ item: 'nature/vine', x, y, z, yaw: w.yaw, scale, prop: -1, hungOn: building });
+		}
+	});
 	return out;
 }
 
@@ -289,6 +298,9 @@ export function layEarthNature(
 	let rnd = greenRnd;
 	const out: Placement[] = [];
 	const solids = new SpotGrid();
+	// What stands on a street or its pavement, apart: low power has other lamps and fewer
+	// bins there, and every solid plant and rock keeps off the pavement whatever stands on it.
+	const kerbside = new SpotGrid();
 
 	const homes: { readonly rect: Rect; readonly ruin: boolean; readonly b: Building }[] =
 		layout.buildings.map((b) => ({
@@ -308,34 +320,35 @@ export function layEarthNature(
 	// Track existing props, crates, and fallen/lying poles (leftStreets.test keeps 0.5 m clear of fallen shafts,
 	// crates.test keeps every non-heap prop outside each crate's footprint).
 	const crates: { x: number; z: number; r: number }[] = [];
-	const fallenShafts: { ax: number; az: number; bx: number; bz: number }[] = [];
+	const fallenShafts: { ax: number; az: number; bx: number; bz: number; small: boolean }[] = [];
 	for (const p of standing) {
 		const [w, h, d] = itemSize(p.item);
 		const r = (Math.hypot(w, d) / 2) * p.scale;
-		solids.add(p.x, p.z, Math.max(0.6, r * 0.75));
+		const onRoad = roads.some((q) => toRect(q, p.x, p.z) <= 0);
+		(onRoad ? kerbside : solids).add(p.x, p.z, Math.max(0.6, r * 0.75));
 		if (breakKindOf(p.item) === 'heap')
 			crates.push({ x: p.x, z: p.z, r: footprint(p.item, p.scale) });
 		if (p.still || p.tip) {
-			// Conservative shaft length along the direction the fallen prop extends.
+			// Where it lies, a little longer than it is: forward of its foot if tipped, to either side if rolled.
 			const len = h * p.scale + 0.5;
+			const [sin, cos] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+			const [ux, uz] = p.roll ? [cos, -sin] : [sin, cos];
+			const back = p.roll ? len : 0.5;
 			fallenShafts.push({
-				ax: p.x - Math.sin(p.yaw) * 0.5,
-				az: p.z - Math.cos(p.yaw) * 0.5,
-				bx: p.x + Math.sin(p.yaw) * len,
-				bz: p.z + Math.cos(p.yaw) * len
-			});
-			// Also cover roll-tipped shafts (lamps tipped via roll on x).
-			fallenShafts.push({
-				ax: p.x - Math.cos(p.yaw) * len,
-				az: p.z + Math.sin(p.yaw) * len,
-				bx: p.x + Math.cos(p.yaw) * len,
-				bz: p.z - Math.sin(p.yaw) * len
+				ax: p.x - ux * back,
+				az: p.z - uz * back,
+				bx: p.x + ux * len,
+				bz: p.z + uz * len,
+				// A sign flat on the pavement, which low power leaves out: no solid comes near the pavement.
+				small: onRoad && len < 2.5
 			});
 		}
 	}
 
-	const nearFallen = (x: number, z: number, pad = 1.0) =>
-		fallenShafts.some((s) => distToSegment(x, z, s.ax, s.az, s.bx, s.bz) < pad);
+	const nearFallen = (x: number, z: number, pad: number, solid = false) =>
+		fallenShafts.some(
+			(s) => !(solid && s.small) && distToSegment(x, z, s.ax, s.az, s.bx, s.bz) < pad
+		);
 
 	const nearCrate = (x: number, z: number, pad = 0.25) =>
 		crates.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + pad);
@@ -353,7 +366,7 @@ export function layEarthNature(
 		if (atFlowers(layout.flowers, x, z, r + 4.5)) return false;
 		if (doorwayAt(layout, x, z, r + 3.0)) return false;
 		if (nearCrate(x, z, r + 1.0)) return false;
-		if (nearFallen(x, z, r + 1.2)) return false;
+		if (nearFallen(x, z, r + 1.2, true)) return false;
 		if (!solids.clear(x, z, r, pad)) return false;
 		return true;
 	};
@@ -539,8 +552,8 @@ export function layEarthNature(
 					? 'flower-yellow'
 					: 'flower-white'
 				: pick(rnd, GRASS);
-			if (!canPlaceSoft(fx, fz, { allowRoad: true, isFlower }) || !solids.clear(fx, fz, 0.55, 0.35))
-				continue;
+			if (!canPlaceSoft(fx, fz, { allowRoad: true, isFlower })) continue;
+			if (!solids.clear(fx, fz, 0.55, 0.35) || !kerbside.clear(fx, fz, 0.55, 0.35)) continue;
 			pushSoft(id, fx, fz, yaw, isFlower ? scale * 0.85 : scale, 0);
 		}
 	}
@@ -554,15 +567,15 @@ export function layEarthNature(
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 1.05, 1.5);
 		if (rnd() > g * 0.95) continue;
-		const isFlower = pickRoll > 0.78 && g > 0.35;
+		const isFlower = pickRoll > 0.78;
 		const id: NatureId =
 			pickRoll < 0.3
 				? pick(rnd, BUSHES)
 				: pickRoll < 0.56
 					? pick(rnd, FERNS)
-					: pickRoll < 0.78
-						? pick(rnd, GRASS)
-						: pick(rnd, FLOWERS);
+					: isFlower
+						? pick(rnd, FLOWERS)
+						: pick(rnd, GRASS);
 		if (!canPlaceSoft(x, z, { isFlower })) continue;
 		pushSoft(id, x, z, yaw, scale);
 		// Wildflowers grow in tiny natural clumps of 2-3, never solo dots.
@@ -583,7 +596,9 @@ export function layEarthNature(
 	rnd = ruinRnd;
 
 	// 2a. Hanging vines draped along solid exterior walls of standing ruins.
-	out.push(...ruinVines(layout, rnd, lowPower));
+	//     On a stream of their own, so how many there are moves no tree or rock.
+	const vineRnd = seeded((layout.seed ^ 0x3407_d4) >>> 0);
+	out.push(...ruinVines(layout, vineRnd, lowPower, (x, z) => !nearCrate(x, z, 0.8)));
 
 	// 2b. Dead trees across the ruins ring, overlapping gently into the green edge and the sand edge.
 	for (let k = 0, laid = 0; laid < 48 && k < 1400; k++) {
