@@ -62,10 +62,10 @@
 			"scans": 2
 		},
 		"net-and-loopback": {
-			"at": "2026-12-26T10:13:03.655Z",
-			"sha": "6f4cd156ac9b4544bc29ceac204c78f37ad55496",
-			"result": "2 filed (#3216, #3217), 0 dropped by verifier, 2 by gate",
-			"scans": 2
+			"at": "2026-12-29T12:14:02.343Z",
+			"sha": "3a55b6a9db5b6eac07d2f358fa11a9ca6eb93a91",
+			"result": "1 filed (#3802), 1 added to #3777, 0 dropped by verifier, 2 by gate",
+			"scans": 3
 		},
 		"hearing-and-alerts": {
 			"at": "2026-12-28T20:17:03.293Z",
