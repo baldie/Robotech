@@ -3187,7 +3187,11 @@ const armourWire: ArmourWireDeps = {
 		if (!armourJets.jump(Math.round(run.clock / STEP_MS))) engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
-	land: (shake) => graze.jolt(shake),
+	land: (shake, strength) => {
+		graze.jolt(shake);
+		if (run.drive && rules.drive?.code.standsArmoured(run.drive))
+			cityHere()?.dust?.land({ x: run.drive.x, y: run.drive.y, z: run.drive.z }, strength, fxNow());
+	},
 	launch: () => engineSound.missileLaunch(),
 	empty: () => shieldSound.emptyMissiles(),
 	burst: (at, size, struck) => {
