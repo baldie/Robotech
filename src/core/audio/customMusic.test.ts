@@ -5,6 +5,7 @@ import {
 	AUDIO_EXTENSIONS,
 	CUSTOM_MUSIC_PUBLIC,
 	MUSIC_MOMENTS,
+	MUSIC_MOMENT_BY_ID,
 	customMusicAbout,
 	customMusicBadge,
 	customMusicNoticeText,
@@ -19,8 +20,8 @@ import {
 	type MusicMomentId
 } from './customMusic';
 
-describe('customMusic catalog (#3581, #3719)', () => {
-	it('holds all music moments in one list, with the ten wired slots active', () => {
+describe('customMusic catalog (#3581, #3719, #3744)', () => {
+	it('holds all music moments in one list, with only wired moments active (Hallucination waits for #3713)', () => {
 		expect(MUSIC_MOMENTS.map((m) => m.id)).toEqual([
 			'start',
 			'disc',
@@ -32,6 +33,7 @@ describe('customMusic catalog (#3581, #3719)', () => {
 			'earthBattle',
 			'earthDanger',
 			'earthTriumph',
+			'earthHallucination',
 			'earthOpening',
 			'earthRide',
 			'credits'
@@ -48,6 +50,7 @@ describe('customMusic catalog (#3581, #3719)', () => {
 			'earthDanger',
 			'earthTriumph'
 		]);
+		expect(ACTIVE_MUSIC_MOMENTS.some((m) => m.id === 'earthHallucination')).toBe(false);
 		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.fileName)).toEqual([
 			'game_music_start_loop',
 			'idol_song',
@@ -62,9 +65,38 @@ describe('customMusic catalog (#3581, #3719)', () => {
 		]);
 	});
 
-	it('keeps the option off locked devices while using working names', () => {
-		expect(CUSTOM_MUSIC_PUBLIC).toBe(false);
-		expect(customMusicShown(false)).toBe(false);
+	it("holds David's eight empty-slot placeholders letter for letter, and leaves the other slots empty (#3744)", () => {
+		const expected: Readonly<Record<MusicMomentId, string>> = {
+			earthDanger: 'Enemy Attack',
+			earthNewWave: 'RobotechnoIogy',
+			earthHallucination: 'The lnvid',
+			earthStealth: 'Boobytrap',
+			cityIntruders: 'Zentr\u00e6di',
+			earthTriumph: 'CycIone',
+			waveComplete: 'Eyecatch',
+			earthCalm: 'Victory',
+			earthBattle: '',
+			start: '',
+			disc: '',
+			earthOpening: '',
+			earthRide: '',
+			credits: ''
+		};
+
+		for (const moment of MUSIC_MOMENTS) {
+			expect(moment.placeholder, moment.id).toBe(expected[moment.id]);
+		}
+
+		// Guard the exact homoglyph / ligature characters so nobody "corrects" them.
+		expect(MUSIC_MOMENT_BY_ID.earthNewWave.placeholder.charCodeAt(10)).toBe(0x49); // capital I
+		expect(MUSIC_MOMENT_BY_ID.earthHallucination.placeholder.charCodeAt(4)).toBe(0x6c); // small l
+		expect(MUSIC_MOMENT_BY_ID.cityIntruders.placeholder.charCodeAt(5)).toBe(0xe6); // æ
+		expect(MUSIC_MOMENT_BY_ID.earthTriumph.placeholder.charCodeAt(3)).toBe(0x49); // capital I
+	});
+
+	it('is on for everyone in Settings (#3744)', () => {
+		expect(CUSTOM_MUSIC_PUBLIC).toBe(true);
+		expect(customMusicShown(false)).toBe(true);
 		expect(customMusicShown(true)).toBe(true);
 	});
 });
@@ -200,23 +232,32 @@ describe('Settings menu formatting', () => {
 		notice: 'none'
 	};
 
-	it('lists the expected file names in the helper line before picking', () => {
+	it('explains per-slot picking without listing internal file names (#3744)', () => {
 		const about = customMusicAbout(empty);
-		for (const moment of ACTIVE_MUSIC_MOMENTS) {
-			expect(about, moment.id).toContain(moment.fileName);
-		}
+		expect(about).toContain('any moment');
+		expect(about).not.toContain('earth_music_danger_loop');
+		expect(customMusicAbout({ ...empty, active: true })).toContain('Press any slot');
 		expect(customMusicBadge(empty)).toBe('');
 	});
 
-	it('describes custom, default, missing, unplayable and pending permission slots for every active moment', () => {
+	it('describes custom, folder, default, lost, missing, unplayable and pending permission slots', () => {
 		const snapshot: CustomMusicSnapshot = {
 			active: true,
 			needsPermission: false,
 			showPanel: true,
 			slots: {
-				start: { kind: 'custom', fileName: '01 - Game Music Start Loop.mp3' },
+				start: {
+					kind: 'custom',
+					fileName: '01 - Game Music Start Loop.mp3',
+					source: 'manual'
+				},
 				disc: { kind: 'unplayable', fileName: 'idol_song.mp3' },
-				earthBattle: { kind: 'custom', fileName: 's_earth_music_battle.mp3' }
+				earthBattle: {
+					kind: 'custom',
+					fileName: 's_earth_music_battle.mp3',
+					source: 'folder'
+				},
+				earthDanger: { kind: 'lost' }
 			},
 			notice: 'none'
 		};
@@ -226,23 +267,46 @@ describe('Settings menu formatting', () => {
 		expect(rows[0]).toEqual({
 			id: 'start',
 			label: 'Start of the game',
+			placeholder: '',
 			fileName: 'game_music_start_loop',
 			status: 'Your file: 01 - Game Music Start Loop.mp3',
-			isCustom: true
+			trackName: '01 - Game Music Start Loop.mp3',
+			isCustom: true,
+			needsAttention: false,
+			canReset: true
 		});
 		expect(rows[1]).toEqual({
 			id: 'disc',
 			label: "Idol's disc",
+			placeholder: '',
 			fileName: 'idol_song',
-			status: "Couldn't play — game's track",
-			isCustom: false
+			status: "Couldn't play — pick again (game's track)",
+			trackName: '',
+			isCustom: false,
+			needsAttention: true,
+			canReset: true
 		});
 		expect(rows.find((r) => r.id === 'earthBattle')).toEqual({
 			id: 'earthBattle',
-			label: 'Transforming to do battle',
+			label: 'Battle',
+			placeholder: '',
 			fileName: 'earth_music_battle_loop',
-			status: 'Your file: s_earth_music_battle.mp3',
-			isCustom: true
+			status: 'Folder: s_earth_music_battle.mp3',
+			trackName: 's_earth_music_battle.mp3',
+			isCustom: true,
+			needsAttention: false,
+			canReset: true
+		});
+		expect(rows.find((r) => r.id === 'earthDanger')).toEqual({
+			id: 'earthDanger',
+			label: 'Danger',
+			placeholder: 'Enemy Attack',
+			fileName: 'earth_music_danger_loop',
+			status: "Saved song lost — pick again (game's track (silent))",
+			trackName: '',
+			isCustom: false,
+			needsAttention: true,
+			canReset: true
 		});
 	});
 

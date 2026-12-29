@@ -565,29 +565,49 @@ body[data-usekey='old'] #drop {
 	list-style: none;
 	margin: 0;
 	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-2);
 }
-#own-music-list li {
-	padding: var(--ui-space-1) 0;
+.own-music-slot {
+	display: flex;
+	align-items: stretch;
+	gap: var(--ui-space-2);
 }
-.own-music-row {
+#settings .own-music-slot-pick {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: stretch;
+	gap: 0.15rem;
+	padding: var(--ui-space-2) var(--ui-space-3);
+	text-align: left;
+}
+.own-music-slot-top {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: baseline;
-	gap: var(--ui-space-1) var(--ui-space-3);
+	gap: 0.15rem var(--ui-space-3);
 }
-.own-music-state {
-	overflow-wrap: anywhere;
-}
-.own-music-file {
+.own-music-slot-sub {
 	display: block;
 	overflow-wrap: anywhere;
+}
+#settings .own-music-slot-reset {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 var(--ui-space-3);
 }
 #own-music-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--ui-space-2);
-	margin-top: var(--ui-space-2);
+	margin-top: var(--ui-space-3);
 }
 #own-music-actions > button {
 	flex: 1 1 10rem;
