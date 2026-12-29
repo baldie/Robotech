@@ -6,6 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
+import { SWING_DOOR_CLIP_NAMES } from '../../src/core/audio/swingDoors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
 import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
 import {
@@ -26,6 +27,7 @@ import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../sr
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
+import { WIND_CLIP, WIND_HEADROOM_DB } from '../../src/core/audio/wind';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import {
 	DRIVE_CLIP_NAMES,
@@ -155,6 +157,18 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 			const one = mono(pcm);
 			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.5 * pcm.rate));
 		}
+	},
+	{
+		// The sandstorm's wind on Earth (#3464): David's own 8.00 s, 48 kHz
+		// stereo (wide, correlation 0.52), -11.3 LUFS, LRA 0.9 LU, true peak
+		// +0.1 dBFS, steady all through with a ~2 dB dip at the ends. Kept in
+		// stereo so the storm closes in from every side; a 1 s block-aligned
+		// crossfade blends both ends evenly into a 7.00 s seamless loop, 6 dB
+		// down for codec headroom. core/audio/wind sets its level from stormWind.
+		name: WIND_CLIP.name,
+		master: 'earth_storm_loop.wav',
+		gainDb: -WIND_HEADROOM_DB,
+		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 1.0 * pcm.rate))
 	},
 	// David's two car alarms (#430, his verdict D on #470), his own files:
 	// 2.25 s each, the alarm already going at the first sample and still going
@@ -286,8 +300,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's footsteps on foot (#416): concrete and grass runs of steps, and
 	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
 	// The indoor and metal runs (#1257) are time-stretched to the concrete's
-	// cadence (core/audio/steps STEP_STRETCH) and sliced by times measured on
-	// their masters, so they are never trimmed.
+	// cadence (core/audio/steps STEP_STRETCH), and the Earth wooden floor run
+	// (`earth_footstep_wood_loop`, #3456: 3.08 s, 48 kHz stereo folded to mono,
+	// five isolated steps, peak -11.9 dBFS) is sliced by times measured on its
+	// master, so none of those three are trimmed.
 	...STEP_CLIP_NAMES.map((name) => ({
 		name,
 		master: `${name}.wav`,
@@ -446,7 +462,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's proximity mine arming click on Earth (#3458): 0.486 s master (48 kHz
 	// stereo), shipped whole, -11.4 LUFS (Ogg), true peak -6.92 dBFS (AAC -3.09 dBFS);
 	// core/audio/mines levels and places it.
-	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' }
+	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' },
+	// David's Earth wooden door sounds (#3456): 48 kHz stereo masters, auto-trimmed to
+	// 0.890 s (earth_door_open, 1.000 s master, peak -4.8 dBFS) and 0.685 s
+	// (earth_door_close, 0.8065 s master, peak -7.4 dBFS); core/audio/swingDoors levels them.
+	...SWING_DOOR_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` }))
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

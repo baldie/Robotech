@@ -1,28 +1,21 @@
 /**
- * The wind of the sandstorm at the edge of the Earth town's world (#2899,
- * core/earth/storm `stormWind`): a low rush with a thin whistle over it, rising
- * as you near it. Synthesised, as the raid hole's howl is (ui/airRushAudio), so
- * nothing is downloaded; on the engine's bus, so Sound mute, the hidden tab and
- * MIA's hush cover it.
+ * The wind of the sandstorm at the edge of the Earth town's world (#3464,
+ * #2899, core/earth/storm `stormWind`): David's `earth_storm_loop`, fetched the
+ * first time you near it and looped seamlessly inside its guard bands. Plays on
+ * the engine's outside bus, so Sound mute, the hidden tab, MIA's hush and
+ * indoor muffling (#719) all cover it.
  *
- * A placeholder until David hears it (taste:audio): every number a guess.
+ * core/audio/wind sets the level; this fetches, decodes and keeps the one voice.
  */
-import { seeded } from '../core/breach/random';
+import windOgg from '../../assets/audio/sfx/earth_storm_loop.ogg?url';
+import windAac from '../../assets/audio/sfx/earth_storm_loop.m4a?url';
+import loops from '../../assets/audio/sfx/loops.json';
+import { WIND, windGain } from '../core/audio/wind';
 import type { EngineAudio } from './engineAudio';
 
-export const WIND = {
-	/** Level in the thick of it. */
-	gain: 0.3,
-	/** Seconds it takes to follow where you are. */
-	glideS: 0.5,
-	/** The noise loop's length, seconds. */
-	loopS: 5,
-	/** The bands: centre (Hz), sharpness, share of the level, and how far (Hz) and how fast (Hz) the centre wanders. */
-	bands: [
-		{ type: 'lowpass', hz: 300, q: 0.5, gain: 1.5, wander: 130, rate: 0.11 },
-		{ type: 'bandpass', hz: 620, q: 5, gain: 0.7, wander: 210, rate: 0.17 }
-	]
-} as const;
+/** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
+export const WIND_URLS = { earth_storm_loop: { ogg: windOgg, aac: windAac } } as const;
+const LOOP = loops.earth_storm_loop;
 
 export interface WindAudio {
 	/** Every frame: how hard it blows where you are, 0 (silence) to 1. */
@@ -32,70 +25,81 @@ export interface WindAudio {
 interface Voice {
 	readonly ctx: AudioContext;
 	readonly gain: GainNode;
-	readonly sources: readonly AudioScheduledSourceNode[];
-	readonly nodes: readonly AudioNode[];
+	readonly source: AudioBufferSourceNode;
 }
 
 export function createWindAudio(engine: Pick<EngineAudio, 'bus'>): WindAudio {
 	let voice: Voice | null = null;
+	let buffer: AudioBuffer | null = null;
+	let made: AudioContext | null = null;
 
-	function start(ctx: AudioContext, out: AudioNode): Voice {
+	function decode(ctx: AudioContext): Promise<AudioBuffer> {
+		const { ogg, aac } = WIND_URLS.earth_storm_loop;
+		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
+		const get = async (url: string) => {
+			const response = await fetch(url);
+			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+			return ctx.decodeAudioData(await response.arrayBuffer());
+		};
+		// If the codec canPlayType chose will not decode, the other gets one try.
+		return get(vorbis ? ogg : aac).catch((first: unknown) =>
+			get(vorbis ? aac : ogg).catch(() => Promise.reject(first))
+		);
+	}
+
+	function load(ctx: AudioContext) {
+		if (made === ctx) return;
+		made = ctx;
+		buffer = null;
+		decode(ctx)
+			.then((decoded) => {
+				if (made === ctx) buffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('The storm wind is unavailable:', error));
+	}
+
+	function start(ctx: AudioContext, out: AudioNode, audio: AudioBuffer): Voice {
+		const t = ctx.currentTime;
 		const gain = ctx.createGain();
-		gain.gain.setValueAtTime(0, ctx.currentTime);
+		gain.gain.setValueAtTime(0, t);
 		gain.connect(out);
-		const buffer = ctx.createBuffer(1, Math.round(WIND.loopS * ctx.sampleRate), ctx.sampleRate);
-		const data = buffer.getChannelData(0);
-		const rnd = seeded(2899);
-		for (let i = 0; i < data.length; i++) data[i] = rnd() * 2 - 1;
 		const source = ctx.createBufferSource();
-		source.buffer = buffer;
+		source.buffer = audio;
 		source.loop = true;
-		const sources: AudioScheduledSourceNode[] = [source];
-		const nodes: AudioNode[] = [gain];
-		for (const b of WIND.bands) {
-			const filter = ctx.createBiquadFilter();
-			filter.type = b.type;
-			filter.frequency.value = b.hz;
-			filter.Q.value = b.q;
-			const level = ctx.createGain();
-			level.gain.value = b.gain;
-			source.connect(filter).connect(level).connect(gain);
-			const lfo = ctx.createOscillator();
-			lfo.frequency.value = b.rate;
-			const depth = ctx.createGain();
-			depth.gain.value = b.wander;
-			lfo.connect(depth).connect(filter.frequency);
-			sources.push(lfo);
-			nodes.push(filter, level, depth);
-		}
-		for (const s of sources) s.start();
-		return { ctx, gain, sources, nodes };
+		source.loopStart = LOOP.start;
+		source.loopEnd = LOOP.end;
+		source.connect(gain);
+		source.start(t, LOOP.start);
+		return { ctx, gain, source };
 	}
 
 	function stop(v: Voice) {
 		const t = v.ctx.currentTime;
 		v.gain.gain.cancelScheduledValues(t);
 		v.gain.gain.setTargetAtTime(0, t, WIND.glideS / 3);
-		v.sources[0]!.onended = () => {
-			for (const n of [...v.sources, ...v.nodes]) n.disconnect();
+		v.source.onended = () => {
+			v.source.disconnect();
+			v.gain.disconnect();
 		};
-		for (const s of v.sources) s.stop(t + WIND.glideS * 2);
+		v.source.stop(t + WIND.glideS * 2);
 	}
 
 	return {
 		frame(wind) {
-			const bus = wind > 0 ? engine.bus() : null;
+			const level = windGain(wind);
+			const bus = level > 0 ? engine.bus() : null;
 			if (voice && voice.ctx !== bus?.ctx) {
 				stop(voice);
 				voice = null;
 			}
 			if (!bus) return;
-			voice ??= start(bus.ctx, bus.outside ?? bus.out);
-			voice.gain.gain.setTargetAtTime(
-				WIND.gain * Math.min(1, wind),
-				bus.ctx.currentTime,
-				WIND.glideS / 3
-			);
+			const { ctx } = bus;
+			load(ctx);
+			// A suspended context (a hidden tab) changes nothing; it picks up where it was.
+			if (ctx.state !== 'running') return;
+			if (!buffer) return;
+			voice ??= start(ctx, bus.outside ?? bus.out, buffer);
+			voice.gain.gain.setTargetAtTime(level, ctx.currentTime, WIND.glideS / 3);
 		}
 	};
 }
