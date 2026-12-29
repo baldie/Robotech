@@ -697,7 +697,7 @@ import {
 	pickContinue
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
-import { seatLivery, type Livery } from './core/livery/livery';
+import { seatColour, seatLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
 
@@ -1265,8 +1265,10 @@ if (overlay) {
 									wayIn?.city ??
 									cityMod.loadCityBiome(game.scene, joinedSearch(sharedMod), options);
 								// The picture as it will be, before it is drawn once (#3010): the own
-								// Veritech that transforms, and no space. The rules move over in `enter`.
+								// Veritech that transforms, in this seat's accent colour (#3649), and no space.
+								// The rules move over in `enter`.
 								if (guardian && !guardianCode) guardian.swap();
+								syncOwnCraftColour(seatColour(joined.client));
 								game.showSpace(false);
 								// The views the world's run will ask for, under the wait below, not after it (#3221).
 								if (viewsMod) {
@@ -1321,8 +1323,9 @@ if (overlay) {
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
 									joined.link.onClose(() => location.reload());
 								}
-								// The pilot's helmet in this seat's colour (#2343), as the others see it (#1737).
+								// The pilot's helmet (#2343) and Veritech accents (#3649) in this seat's colour, as the others see them (#1737).
 								ownLivery = seatLivery(joined.client);
+								syncOwnCraftColour(seatColour(joined.client));
 								footStage?.dispose();
 								footStage = null;
 								offerGuardian(!!rules.guardian);
@@ -1390,6 +1393,7 @@ if (overlay) {
 							others?.rest();
 							arrivals.stop();
 							// In the city already, there is no title to go back to.
+							if (!joinedCity) syncOwnCraftColour(null);
 							if (joinedCity) joined.client.close();
 							else
 								abandonJoin(
@@ -2567,6 +2571,13 @@ const padReplay = createPadReplay();
 let footStage: FootStage | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
+/** The local Veritech's accent colour (#3649): the seat's colour in multiplayer, else null (original yellow). */
+let ownCraftColour: string | null = null;
+function syncOwnCraftColour(colour: string | null): void {
+	if (colour === ownCraftColour) return;
+	ownCraftColour = colour;
+	game.setCraftColour(colour);
+}
 /** The supplies' view (#443): the city's, once a run has supplies in it. */
 let supplyView: SupplyView | null = null;
 /** The loot beams (#556), made the first time the run is in the city. */
@@ -7198,6 +7209,11 @@ engine.runRenderLoop(() => {
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
 		// Down in a hangar (#1771), its own: nobody below is drawn, and from below nobody at all.
 		// Their tags fade with distance from the eye (#2241).
+		// Keep the local Veritech's accent colour aligned with this seat's colour across re-seats (#3649).
+		if (mpTabs?.client) {
+			const colour = seatColour(mpTabs.client);
+			if (colour) syncOwnCraftColour(colour);
+		}
 		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(
 			othersAt,

@@ -4,9 +4,11 @@
 // gathered with an unlimited budget, where a whole Veritech always fits; the
 // lite model (vermillion/battloid-lite) is 151k triangles, 105k of them in
 // parts under the foes' part cap, and the pass takes whole foes only.
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -18,6 +20,7 @@ import type { RemotePlayer } from '../../core/net/mp/client';
 import { addFoeCaster } from '../casters';
 import { gatherFoeCasters } from '../city/foeCasters';
 import { FOE_BUDGET, FOE_BUDGET_LOW_POWER } from '../city/shadowMath';
+import { craftAccentOf } from '../craftAccent';
 import { celCraft, isCraftCel, setCraftCel } from '../craftCel';
 import { castingCopy, createRemoteCraft, createRemoteSeats, type CraftCopy } from './remoteCraft';
 
@@ -125,20 +128,32 @@ describe("the other player's Veritech is lit as yours is (#2237)", () => {
 			qw: 1
 		}
 	});
-	/** Copies sharing one white PBR paint, as instantiateModelsToScene shares the container's. */
+	/**
+	 * Copies sharing PBR paints as `vermillion/battloid-lite` does: one vertex-coloured
+	 * hull material (carrying white armour and yellow accents) plus a textured decal.
+	 */
 	function maker() {
-		const paint = new PBRMaterial('Aircraft_BASE_color', scene);
+		const paint = new PBRMaterial('Aircraft_BASE_color.010', scene);
 		paint.albedoColor = Color3.White();
+		const decal = new PBRMaterial('housing2.004_5', scene);
+		decal.albedoColor = Color3.White();
+		decal.albedoTexture = new Texture(null, scene);
 		const made: CraftCopy[] = [];
 		const make = (): CraftCopy => {
 			const root = new TransformNode('mp-craft', scene);
 			const hull = part('hull', 12, 4, root);
+			hull.setVerticesData(
+				VertexBuffer.ColorKind,
+				[0.839, 0.745, 0.01, 1, 0.8, 0.8, 0.8, 1, 0.013, 0.013, 0.013, 1]
+			);
 			hull.material = paint;
-			const copy = { root, meshes: [hull], dispose: () => root.dispose() };
+			const mark = part('mark', 4, 1, root);
+			mark.material = decal;
+			const copy = { root, meshes: [hull, mark], dispose: () => root.dispose() };
 			made.push(copy);
 			return copy;
 		};
-		return { paint, made, make };
+		return { paint, decal, made, make };
 	}
 
 	it('paints no unlit colour over its armour', () => {
@@ -147,20 +162,23 @@ describe("the other player's Veritech is lit as yours is (#2237)", () => {
 		expect(made[0]!.meshes[0]!.renderOverlay).toBeFalsy();
 	});
 
-	it("wears the seat's colour in its own lit paint, the shared paint untouched", () => {
-		const { paint, made, make } = maker();
+	it('recolours only its yellow accents to the seat colour, preserving the rest of the paint scheme (#3649)', () => {
+		const { paint, decal, made, make } = maker();
 		const view = createRemoteCraft(make);
 		view.update([player('#2f6fe0')]);
-		const hull = made[0]!.meshes[0]!;
-		const worn = hull.material as PBRMaterial;
+		const [hull, mark] = made[0]!.meshes;
+		const worn = hull!.material as PBRMaterial;
+		const wornMark = mark!.material as PBRMaterial;
 		expect(worn).toBeInstanceOf(PBRMaterial);
 		expect(worn).not.toBe(paint);
+		// Shared container materials and base white paint stay untouched (no whole-hull tint).
 		expect(paint.albedoColor.equals(Color3.White())).toBe(true);
-		// Blue: a cool white, never darker than the armour's own paint in its brightest channel.
-		const c = worn.albedoColor;
-		expect(c.b).toBeCloseTo(1, 6);
-		expect(c.r).toBeLessThan(c.b);
-		expect(c.r).toBeGreaterThan(0.6);
+		expect(craftAccentOf(paint)).toBeNull();
+		expect(worn.albedoColor.equals(Color3.White())).toBe(true);
+		expect(craftAccentOf(worn)).toBe('#2f6fe0');
+		// Textured markings keep their own paint without accent replacement.
+		expect(craftAccentOf(wornMark)).toBeNull();
+		expect(craftAccentOf(decal)).toBeNull();
 		// Gone with the copy.
 		view.dispose();
 		expect(scene.materials).not.toContain(worn);
@@ -182,6 +200,7 @@ describe("the other player's Veritech is lit as yours is (#2237)", () => {
 		expect(made).toHaveLength(1);
 		expect(isCraftCel(worn), 'the remote hull is in cel bands').toBe(true);
 		expect(isCraftCel(canopy!.material)).toBe(false);
+		expect(craftAccentOf(canopy!.material)).toBeNull();
 		// The one shader yours wears: same plugin, same code.
 		const own = new PBRMaterial('own', scene);
 		const mine = part('mine', 12, 4, new TransformNode('own', scene));
@@ -190,24 +209,27 @@ describe("the other player's Veritech is lit as yours is (#2237)", () => {
 		const code = (m: PBRMaterial) =>
 			m.pluginManager!.getPlugin('CraftCel')!.getCustomCode('fragment');
 		expect(code(worn)).toEqual(code(own));
-		// The bands never cost it its colour, nor the paint it shares.
-		expect(worn.albedoColor.b).toBeCloseTo(1, 6);
-		expect(worn.albedoColor.r).toBeLessThan(1);
+		// The bands preserve its accent colour, its white base, and the paint it shares.
+		expect(craftAccentOf(worn)).toBe('#2f6fe0');
+		expect(worn.albedoColor.equals(Color3.White())).toBe(true);
 		expect(paint.albedoColor.equals(Color3.White())).toBe(true);
 	});
 
-	it('keeps its bands parked, after a transform and in a new colour (#2839)', () => {
+	it('keeps its bands and accent colour parked, after a transform and in a new colour (#2839, #3649)', () => {
 		const { make } = maker();
 		const view = createRemoteSeats({ craft: make, pilot: make });
 		const hulls = () => scene.meshes.filter((m) => m.name === 'hull' && !m.isDisposed());
 		const at = player('#2f6fe0');
 		view.update([{ ...at, pose: { ...at.pose, form: 'battloid', progress: 1, stand: 1 } }]);
 		expect(hulls().map((m) => isCraftCel(m.material))).toEqual([true]);
+		expect(hulls().map((m) => craftAccentOf(m.material))).toEqual(['#2f6fe0']);
 		view.update([player('#8a4fd6')]);
 		expect(hulls().map((m) => isCraftCel(m.material))).toEqual([true]);
+		expect(hulls().map((m) => craftAccentOf(m.material))).toEqual(['#8a4fd6']);
 		const spot = at.pose;
 		view.update([{ ...at, pose: { ...at.pose, body: 'pilot', parked: spot } }]);
 		expect(hulls().map((m) => isCraftCel(m.material))).toEqual([true, true]);
+		expect(hulls().map((m) => craftAccentOf(m.material))).toEqual(['#2f6fe0', '#2f6fe0']);
 	});
 
 	it('?craftcel=off leaves it smooth, as yours', () => {

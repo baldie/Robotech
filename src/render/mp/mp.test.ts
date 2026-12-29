@@ -3,23 +3,19 @@ import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { importClosure } from '../../../tools/ci/scope.ts';
 import type { RemotePlayer } from '../../core/net/mp/client';
+import { craftAccentOf } from '../craftAccent';
 import { placeTag } from './nameTags';
 import { pickPipe } from './pipe';
 import { WORLD_GROUP } from '../groups';
 import { watchLoad } from './loadNotice';
-import {
-	createRemoteCraft,
-	createRemoteSeats,
-	tagLift,
-	tintOf,
-	type CraftCopy
-} from './remoteCraft';
+import { createRemoteCraft, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (path: string): string | null => {
@@ -89,10 +85,15 @@ describe("other players' craft (#1556)", () => {
 		const made: CraftCopy[] = [];
 		const make = (): CraftCopy => {
 			const root = new TransformNode('remote', s);
-			const mesh = MeshBuilder.CreateBox('hull', {}, s);
-			mesh.material = new PBRMaterial('paint', s);
-			mesh.parent = root;
-			const copy = { root, meshes: [mesh], dispose: () => root.dispose() };
+			const hull = MeshBuilder.CreateBox('hull', {}, s);
+			hull.material = new PBRMaterial('Aircraft_BASE_color.010', s);
+			hull.parent = root;
+			const stripe = MeshBuilder.CreateBox('stripe', {}, s);
+			const yellow = new PBRMaterial('Pilot_COLOR.006', s);
+			yellow.albedoColor = new Color3(0.839, 0.745, 0.01);
+			stripe.material = yellow;
+			stripe.parent = root;
+			const copy = { root, meshes: [hull, stripe], dispose: () => root.dispose() };
 			made.push(copy);
 			return copy;
 		};
@@ -119,7 +120,7 @@ describe("other players' craft (#1556)", () => {
 		}
 	});
 
-	it('makes one copy a player, posed from the snapshot and tinted by its colour', () => {
+	it('makes one copy a player, posed from the snapshot with accents in its seat colour', () => {
 		const s = scene();
 		const { made, make } = copies(s);
 		const view = createRemoteCraft(make);
@@ -129,10 +130,13 @@ describe("other players' craft (#1556)", () => {
 		const [red, blue] = made as [CraftCopy, CraftCopy];
 		expect(red.root.position.asArray()).toEqual([10, 50, -20]);
 		expect(red.root.rotationQuaternion?.asArray()).toEqual([0, Math.SQRT1_2, 0, Math.SQRT1_2]);
-		const mesh = blue.meshes[0]!;
-		// Lit, in its own paint (#2237): never an unlit overlay.
-		expect(mesh.renderOverlay).toBeFalsy();
-		expect((mesh.material as PBRMaterial).albedoColor.equals(tintOf('#2f6fe0'))).toBe(true);
+		const [hull, stripe] = blue.meshes;
+		// Lit, never an unlit overlay, white hull preserved, yellow accents recoloured (#3649).
+		expect(hull!.renderOverlay).toBeFalsy();
+		expect((hull!.material as PBRMaterial).albedoColor.equals(Color3.White())).toBe(true);
+		expect(craftAccentOf(hull!.material)).toBeNull();
+		expect(craftAccentOf(stripe!.material)).toBe('#2f6fe0');
+		expect(craftAccentOf(red.meshes[1]!.material)).toBe('#d8322c');
 	});
 
 	it('moves a copy rather than making another, and removes a player who left', () => {
@@ -328,7 +332,9 @@ describe("each other seat's parked Veritech drawn while they are on foot (#1737)
 		const craft = (): CraftCopy => {
 			const root = new TransformNode('remote craft', s);
 			const mesh = MeshBuilder.CreateBox('craft', {}, s);
-			mesh.material = new PBRMaterial('paint', s);
+			const yellow = new PBRMaterial('Pilot_COLOR.006', s);
+			yellow.albedoColor = new Color3(0.839, 0.745, 0.01);
+			mesh.material = yellow;
 			mesh.parent = root;
 			const forms: [number, number][] = [];
 			const copy = {
@@ -350,7 +356,7 @@ describe("each other seat's parked Veritech drawn while they are on foot (#1737)
 		return { crafts, pilots, craft, pilot };
 	};
 
-	it('draws the pilot and, where they left it, their Veritech in its form and tint', () => {
+	it('draws the pilot and, where they left it, their Veritech in its form and accent colour', () => {
 		const s = new Scene(new NullEngine());
 		const m = makers(s);
 		const view = createRemoteSeats({ craft: m.craft, pilot: m.pilot });
@@ -363,9 +369,7 @@ describe("each other seat's parked Veritech drawn while they are on foot (#1737)
 		expect(left.forms.at(-1)).toEqual([1, 1]);
 		expect(left.root.isEnabled()).toBe(true);
 		expect(left.meshes[0]!.renderingGroupId).toBe(WORLD_GROUP);
-		expect((left.meshes[0]!.material as PBRMaterial).albedoColor.equals(tintOf('#2f6fe0'))).toBe(
-			true
-		);
+		expect(craftAccentOf(left.meshes[0]!.material)).toBe('#2f6fe0');
 		// The next frame moves it, never makes another.
 		view.update([seat('pilot', true)]);
 		expect(m.crafts).toHaveLength(1);

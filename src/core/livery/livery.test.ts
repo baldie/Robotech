@@ -4,6 +4,7 @@ import {
 	HELMET_STRIPE,
 	LIVERY_NAMES,
 	liveryOf,
+	seatColour,
 	seatLivery,
 	liveryShift,
 	onStripe,
@@ -124,5 +125,24 @@ describe('seatLivery: the local pilot wears its own seat colour (#2343)', () => 
 		expect(seatLivery(null)).toBe('red');
 		expect(seatLivery({ you: null, roster })).toBe('red');
 		expect(seatLivery({ you: 99, roster })).toBe('red');
+	});
+});
+
+describe('seatColour: the local Veritech wears its own seat colour in multiplayer (#3649)', () => {
+	const roster = [
+		...SEAT_COLOURS.map((c, i) => ({ id: i + 1, name: c.name, colour: c.hex })),
+		{ id: 6, name: 'extra', colour: '#38b8b0' }
+	];
+
+	it('returns the exact hex colour for every seat, including generated seats past five', () => {
+		for (const [i, c] of SEAT_COLOURS.entries())
+			expect(seatColour({ you: i + 1, roster })).toBe(c.hex);
+		expect(seatColour({ you: 6, roster })).toBe('#38b8b0');
+	});
+
+	it('is null in single player, before a seat, or for a seat not on the roster', () => {
+		expect(seatColour(null)).toBeNull();
+		expect(seatColour({ you: null, roster })).toBeNull();
+		expect(seatColour({ you: 99, roster })).toBeNull();
 	});
 });
