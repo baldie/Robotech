@@ -103,9 +103,10 @@ export interface ArmourEvent {
 	/** The gun's round, and its heat's sound. */
 	readonly shot?: BlasterShot;
 	readonly cue?: 'overheat' | 'dry';
-	/** Missiles that left the forearms, whether a salvo began, and where each that burst did. */
+	/** Missiles that left the forearms, whether a salvo began, a press while they reload (#3470), and where each that burst did. */
 	readonly launched?: number;
 	readonly salvo?: true;
+	readonly empty?: true;
 	readonly bursts?: readonly Burst[];
 }
 
@@ -656,6 +657,8 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 		cue
 	} = kit.code.stepBlaster(d.armour.gun, fire, ready, STEP_MS, guns);
 	const missiles = copyMissiles(d.armour.missiles);
+	// Pressed while the next salvo loads (#3470): once per press, never mid-ripple or out of armour.
+	const empty = launch && ready && d.armour.missiles.reloadMs > 0;
 	const bodies = scoutTargets((run.scouts ?? []).filter(scoutUp));
 	const shot =
 		fires || (ready && (launch || missiles.queued > 0))
@@ -705,6 +708,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 			...(cue ? { cue } : {}),
 			...(flew.launched ? { launched: flew.launched } : {}),
 			...(flew.salvo ? { salvo: true as const } : {}),
+			...(empty ? { empty: true as const } : {}),
 			...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
 		}
 	);
