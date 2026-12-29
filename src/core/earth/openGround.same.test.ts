@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { localeOf } from '../world/locale';
 import { grown, OPEN_GROUND, openFloor, openGround, type Floor, type Spot } from './openGround';
-import { plainFloor } from './openGround.checks';
+import { plainFloor, plainOver } from './openGround.checks';
 import { townOf } from './scout.checks';
+import { skyOf } from './scoutFly';
 
 const floorOf = (seed: number, fallen: readonly number[] = []): Floor => {
 	const { sim } = townOf(seed);
@@ -52,5 +53,25 @@ describe('the ways round a town, worked out quickly (#3414)', () => {
 			expect(quick.out(a, held), `${k} out, held`).toEqual(plain.out(a, held));
 		});
 		expect(bent).toBeGreaterThan(20);
+	});
+
+	it('is as high over a line as the plain look has it, near or far', () => {
+		for (const seed of [5, 42]) {
+			const { sim } = townOf(seed);
+			const sky = skyOf(sim.layout, sim.world);
+			expect(sky.solids.length).toBeGreaterThan(50);
+			const spots = spotsOf(seed + 1, 300);
+			let high = 0;
+			spots.forEach((a, k) => {
+				const far = spots[(k * 7 + 3) % spots.length]!;
+				const near = { x: a.x + 0.4, z: a.z - 0.3 };
+				for (const b of [far, near, a]) {
+					const top = sky.over(a, b);
+					if (top > 3) high++;
+					expect(top, `${seed}: ${k}`).toBe(plainOver(sky, a, b));
+				}
+			});
+			expect(high).toBeGreaterThan(50);
+		}
 	});
 });

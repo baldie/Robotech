@@ -127,6 +127,8 @@ export interface Sky {
 	roof(id: number): Roof | null;
 	/** The highest thing it would be over, or in, on a straight line from `a` to `b`. */
 	over(a: Spot, b: Spot): number;
+	/** All that `over` counts but the ground. */
+	readonly solids: readonly Solid[];
 	/** The building whose roof somebody at `p` is on or over; undefined for the ground. */
 	roofUnder(p: Vec3): number | undefined;
 }
@@ -145,7 +147,7 @@ const lerp = (a: Spot, b: Spot, k: number): Spot => ({
 });
 
 /** What it could run into in the air: a shape on plan as far off as its body reaches, and its top. */
-interface Solid {
+export interface Solid {
 	readonly shape: Shape;
 	readonly top: number;
 }
@@ -198,6 +200,7 @@ function makeSky(
 	return {
 		ground,
 		roof,
+		solids,
 		over(a, b) {
 			const d = apart(a, b);
 			let top = -Infinity;

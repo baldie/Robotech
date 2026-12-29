@@ -18,6 +18,7 @@ import {
 	type Spot
 } from './openGround';
 import { apart } from './scout.checks';
+import type { Sky } from './scoutFly';
 
 export function plainFloor({
 	bounds,
@@ -104,4 +105,18 @@ export function plainFloor({
 			return [...lead, ...out];
 		}
 	};
+}
+
+/** `Sky.over`, every solid of it tried. */
+export function plainOver({ ground, solids }: Sky, a: Spot, b: Spot): number {
+	const d = apart(a, b);
+	const n = Math.ceil(d / 2);
+	const along = Array.from({ length: n + 1 }, (_, k) => {
+		const share = n ? k / n : 0;
+		return ground.height(a.x + (b.x - a.x) * share, a.z + (b.z - a.z) * share);
+	});
+	const met = solids.filter(
+		({ shape: s }) => inside(s, a) || inside(s, b) || (d > 1e-6 && enters(s, a, b) !== null)
+	);
+	return Math.max(...along, ...met.map((s) => s.top));
 }
