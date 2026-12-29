@@ -1115,11 +1115,12 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Commit:** `f483dbfb` against `13d49f45` · **PR:** none
 - **Device / profile:** cloud, headless Chromium, phone profile at DPR 0.5, GL draws skipped, V8 profiler on, fake clock at 17 ms a frame, two loads side by side
 - **Scenario:** `harness/earthFirsts.sh`: `ride` (ride, brake, armour, jump, salvo, with `bootdrop=on&brakeslide=on`), `end` (Victory, Finish, credits, skip), `four`, `pull` (flower, `flowershelter=on`), `door`, `mine`. One load each, a scan.
-- **Result:** shaders in play 0 in all. p50 / p95, before -> after: ride 7.5 / 13.3 -> 7.9 / 13.1, wave four 6.3 / 10.2 -> 6.2 / 11.9, flower 6.6 / 11.6 -> 6.5 / 13.1, door 7.4 / 11.7 -> 7.2 / 13.2, mine 6.0 / 10.0 -> 7.1 / 11.6. The credits (new) 5.3 / 9.2, longest 25 ms as they open. p95 is one load each way, so its rise of about 1.5 ms in four scenes is not settled.
+- **Result:** shaders in play 0 in all. p50 / p95, before -> after: ride 7.5 / 13.3 -> 7.9 / 13.1, wave four 6.3 / 10.2 -> 6.2 / 11.9, flower 6.6 / 11.6 -> 6.5 / 13.1, door 7.4 / 11.7 -> 7.2 / 13.2, mine 6.0 / 10.0 -> 7.1 / 11.6. The credits (new) 5.3 / 9.2, longest 25 ms as they open. p95 in that scan was one load each way.
+- **Two more pairs each** (p95, before -> after): flower 12.3 10.2 -> 12.3 11.9, door 10.2 12.9 -> 10.2 11.6, mine 10.9 12.3 -> 11.4 11.7, wave four 8.8 10.1 -> 9.5 9.5. The ranges overlap: no regression.
 - **First uses, the same in both builds:** first blaster shot 40 ms, spread thin (step 10, sounds 6, drawing 6); first mine in the hand 28-32 ms, its model made as it shows; first salvo, E45.
 - **Not covered:** the paint is a longer pixel shader on the Cyclone and its armour, so it costs the graphics card only, and no real phone has drawn it. The new sounds' decoding.
 - **Harness lessons:** a run takes its first step at frame 117, and keys before it do nothing: lead with 100 frames. `@selector` in a PLAN clicks. The last frame is unmuted: leave it out.
-- **Next action:** repeat `pull`, `door` and `mine` three times each way to settle p95; then the first shot and the first mine.
+- **Next action:** the first shot (27-40 ms) and the first mine (28-55 ms) of a run.
 
 ### E45 — The armour's first salvo plans a house's furniture (#3800)
 
