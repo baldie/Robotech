@@ -12,6 +12,7 @@ import { BEACON_URLS } from './beaconAudio';
 import { DOOR_URLS } from './doorAudio';
 import { driveUrls } from './driveAudio';
 import { FIRE_URLS } from './fireAudio';
+import { FLOWER_URLS } from './flowerAudio';
 import { GEAR_URLS } from './gearAudio';
 import { SHELL_URLS } from './casingsAudio';
 import { SHOP_URLS } from './shopAudio';
@@ -47,6 +48,7 @@ export function lazySfxFiles(): Record<string, string> {
 		// The gear's own clip; its tire squeals are the driven car's, above.
 		landing_gear: GEAR_URLS.landing_gear,
 		...FIRE_URLS,
+		...FLOWER_URLS,
 		...ARMOUR_CHANGE_URLS,
 		...SHOP_URLS,
 		...SHELL_URLS

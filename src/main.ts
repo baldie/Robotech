@@ -149,6 +149,7 @@ import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
 import type { RustleAudio } from './ui/rustleAudio';
+import type { FlowerAudio } from './ui/flowerAudio';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
@@ -4018,13 +4019,32 @@ const askRustle = () =>
 			rustleAudio = loaded.createRustleAudio(engineSound);
 		})
 		.catch((error: unknown) => console.warn('The rustle is unavailable:', error)));
+/** The Flowers of Life's recorded brush and pull sounds on Earth (#3459, ui/flowerAudio): loaded on Earth only. */
+let flowerAudio: FlowerAudio | null = null;
+let flowerAudioAsked = false;
+function flowerAudioWanted(): void {
+	if (flowerAudioAsked) return;
+	flowerAudioAsked = true;
+	void import('./ui/flowerAudio')
+		.then(({ createFlowerAudio }) => {
+			flowerAudio = createFlowerAudio(engineSound);
+			flowerAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('Flower of Life sounds unavailable:', error));
+}
 /** The Earth town's Flowers of Life (#3227), each leaning to the nearest pilot or Invid by it (#3228), and heard as they turn. */
 function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
 	const flowers = cityHere()?.flowers;
-	if (!flowers) return;
+	if (!flowers) {
+		flowerAudio?.pull(false);
+		return;
+	}
+	flowerAudioWanted();
+	flowerAudio?.warm();
 	const invid = (run.scouts ?? []).filter((s) => s.health.left > 0);
 	const warm = [bodyAt(run), ...invid.map((s) => s.position)];
 	flowers.frame(run.flowers, run.cells?.pull, clock, eye, warm);
+	flowerAudio?.pull(live && (run.cells?.pull?.heldMs ?? 0) > 0);
 	const turning = live && ear ? flowers.turning() : null;
 	if (turning) void askRustle();
 	const off = turning && ear ? Math.hypot(turning.at.x - ear.eye.x, turning.at.z - ear.eye.z) : 0;
@@ -4465,6 +4485,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
+	flowerAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5316,8 +5337,11 @@ engine.runRenderLoop(() => {
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
-		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
-		if (step.brushed) void askRustle().then(() => rustleAudio?.push());
+		// Up against a Flower of Life (#3371, #3459): David's brush takes in turn, or the rustle before they decode.
+		if (step.brushed) {
+			flowerAudioWanted();
+			if (!flowerAudio?.brush()) void askRustle().then(() => rustleAudio?.push());
+		}
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
 		if (step.opening?.landed) {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
