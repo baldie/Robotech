@@ -233,6 +233,7 @@ describe('the shield hit sound (#190)', () => {
 			expect.stringContaining('shield_hit'),
 			expect.stringContaining('radar_blip'),
 			expect.stringContaining('gun_barrel_overheat'),
+			expect.stringContaining('earth_gun_overheat'),
 			expect.stringContaining('trigger_pulled_but_not_cooled'),
 			expect.stringContaining('empty_missiles'),
 			expect.stringContaining('suit_button'),
@@ -385,6 +386,8 @@ describe('the shield probe for the audio check (#241)', () => {
 	it('lists both codecs of the hit, for the check to decode', () => {
 		const { probe } = probed();
 		expect(Object.keys(probe().files).sort()).toEqual([
+			'earth_gun_overheat.m4a',
+			'earth_gun_overheat.ogg',
 			'empty_missiles.m4a',
 			'empty_missiles.ogg',
 			'gun_barrel_overheat.m4a',
@@ -518,37 +521,58 @@ describe('the protoculture radar blip (#415)', () => {
 	});
 });
 
-describe("the gun's overheat sounds (#799)", () => {
-	it("plays David's overheat and dry click once each, at their levels, through the master", async () => {
+describe("the gun's overheat sounds (#799, #3451)", () => {
+	it("plays David's overheat, Earth overheat and dry click once each, at their levels, through the master", async () => {
 		const { audio, ctx } = setup();
 		audio.resume();
 		await settle();
 		audio.overheat();
+		audio.earthOverheat();
 		audio.dry();
-		const [hot, dry] = voices(ctx());
+		const [hot, earthHot, dry] = voices(ctx());
 		expect((hot!.source.buffer as { data: { url: string } }).data.url).toMatch(
 			/gun_barrel_overheat/
+		);
+		expect((earthHot!.source.buffer as { data: { url: string } }).data.url).toMatch(
+			/earth_gun_overheat/
 		);
 		expect((dry!.source.buffer as { data: { url: string } }).data.url).toMatch(
 			/trigger_pulled_but_not_cooled/
 		);
 		expect(hot!.gain.gain.value).toBeCloseTo(overheatGain('gun_barrel_overheat'), 9);
+		expect(earthHot!.gain.gain.value).toBeCloseTo(overheatGain('earth_gun_overheat'), 9);
 		expect(dry!.gain.gain.value).toBeCloseTo(overheatGain('trigger_pulled_but_not_cooled'), 9);
 		expect(hot!.gain.connected).toContain(ctx().gains[0]!);
+		expect(earthHot!.gain.connected).toContain(ctx().gains[0]!);
+	});
+
+	it('falls back to the other codec for earth_gun_overheat when the first will not decode', async () => {
+		const { audio, ctx } = setup({}, ['earth_gun_overheat.ogg']);
+		audio.resume();
+		await settle();
+		await settle();
+		audio.earthOverheat();
+		const [voice] = voices(ctx());
+		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(
+			/earth_gun_overheat.*m4a|m4a/
+		);
 	});
 
 	it('makes nothing before the press, while muted, or while hushed', async () => {
 		const { audio, made, ctx } = setup();
 		audio.overheat();
+		audio.earthOverheat();
 		expect(made).toHaveLength(0);
 		audio.resume();
 		await settle();
 		audio.setMuted(true);
 		audio.overheat();
+		audio.earthOverheat();
 		audio.dry();
 		audio.setMuted(false);
 		audio.hush(true);
 		audio.overheat();
+		audio.earthOverheat();
 		audio.dry();
 		expect(ctx().sources).toHaveLength(0);
 	});

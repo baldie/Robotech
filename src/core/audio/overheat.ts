@@ -1,13 +1,15 @@
 /**
- * The gun pod's overheat (#799): when its charge (core/meters) runs fully out
- * it sounds David's `gun_barrel_overheat.wav` once and locks until the charge
- * is full again; every trigger press while it is locked sounds his
+ * Gun overheat sounds (#799, #3451): when a gun's charge (core/meters) runs
+ * fully out it sounds David's overheat clip once and locks until the charge is
+ * full again — `gun_barrel_overheat.wav` on the Veritech gun pod, and
+ * `earth_gun_overheat.wav` on Earth's hand blaster, saddle gun and Cyclone
+ * armour gun; every trigger press while it is locked sounds his
  * `trigger_pulled_but_not_cooled.wav` once and fires nothing. The rule is
  * core/meters (`stepGunLock`); this is only the sounds' levels. Played by
  * src/ui/shieldAudio on its own bus, so the Sound mute and the MIA hush cover
- * them. `?overheat=old` restores the gun as it was: no lock, no sounds.
+ * them. `?overheat=old` restores the gun pod as it was: no lock, no sounds.
  *
- * Taste call (taste:audio): both sounds are David's; the levels are guesses,
+ * Taste call (taste:audio): the sounds are David's; the levels are guesses,
  * cheap to change.
  */
 
@@ -19,13 +21,15 @@
  */
 export const OVERHEAT_CLIPS = {
 	gun_barrel_overheat: { lufs: -6, peakDb: 0.6, seconds: 2 },
-	trigger_pulled_but_not_cooled: { lufs: -18.9, peakDb: -0.6, seconds: 0.4865 }
+	trigger_pulled_but_not_cooled: { lufs: -18.9, peakDb: -0.6, seconds: 0.4865 },
+	/** Earth's hand blaster, saddle gun and Cyclone armour gun (#3451): David's own hiss. */
+	earth_gun_overheat: { lufs: -17.9, peakDb: -0.8, seconds: 0.6065 }
 } as const;
 
 export type OverheatClip = keyof typeof OVERHEAT_CLIPS;
 export const OVERHEAT_CLIP_NAMES = Object.keys(OVERHEAT_CLIPS) as OverheatClip[];
 
-/** dB taken off both before encoding, against codec overshoot: the game gives it back. */
+/** dB taken off before encoding, against codec overshoot: the game gives it back. */
 export const OVERHEAT_HEADROOM_DB = 3;
 
 /**
@@ -35,7 +39,8 @@ export const OVERHEAT_HEADROOM_DB = 3;
  */
 export const OVERHEAT_LUFS: Readonly<Record<OverheatClip, number>> = {
 	gun_barrel_overheat: -20,
-	trigger_pulled_but_not_cooled: -24
+	trigger_pulled_but_not_cooled: -24,
+	earth_gun_overheat: -20
 };
 
 /** The linear gain that lands `clip`, as decoded from the encoded file, at OVERHEAT_LUFS. */

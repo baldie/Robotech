@@ -6442,7 +6442,15 @@ engine.runRenderLoop(() => {
 	if (rules.blaster && !blasterAsked) {
 		blasterAsked = true;
 		void import('./render/blaster.wire').then((m) => {
-			blasterView = m.wireBlaster({ scene: game.scene, gunFx, sound: shieldSound });
+			blasterView = m.wireBlaster({
+				scene: game.scene,
+				gunFx,
+				sound: {
+					blaster: () => shieldSound.blaster(),
+					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
+					dry: () => shieldSound.dry()
+				}
+			});
 		});
 	}
 	fire.show(
