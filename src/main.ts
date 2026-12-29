@@ -3114,6 +3114,7 @@ const armourWire: ArmourWireDeps = {
 		graze.jolt(shake);
 	},
 	launch: () => engineSound.missileLaunch(),
+	empty: () => shieldSound.emptyMissiles(),
 	burst: (at, size, struck) => {
 		boom(at, { size: BOOM_SIZE.missile * size });
 		engineSound.film.missileBurst();
