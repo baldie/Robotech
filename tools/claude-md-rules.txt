@@ -69,6 +69,7 @@
 **Press edges come from the input record**
 **Read the constitution first. It is binding and it is short.**
 **Red main holds merges**
+**Same tree already green**
 **Merge batches**
 **Pipeline lane**
 **Releasing a claim without a PR:**
