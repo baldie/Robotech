@@ -284,6 +284,7 @@ function arrivals(
 	const pink = lacks('pink', pinkCount(index));
 	const green = lacks('green', greenCount(index));
 	const edge = invidEdge(index);
+	const fallen = rules.ruins?.fallen;
 	const came = spots.map((p, k) => {
 		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
 		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
@@ -308,17 +309,17 @@ function arrivals(
 			const far = Math.hypot(p.x, p.z) || 1;
 			const { out, up } = rules.invid!.tuning.royal;
 			const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
-			return withEdge(royalAt(world, over, facing, next + k, up, hue), edge);
+			return withEdge(royalAt(world, over, facing, next + k, up, hue, fallen), edge);
 		}
 		const s =
 			nth < wanted
-				? soldierAt(world, p, facing, next + k)
+				? soldierAt(world, p, facing, next + k, fallen)
 				: // The Enforcer (#3426) third in the first bunch, by the Royal Command Battloid: never two about.
 					giant && k === 2
-					? enforcerAt(world, p, facing, next + k)
+					? enforcerAt(world, p, facing, next + k, fallen)
 					: last < diggers
-						? trooperAt(world, p, facing, next + k, true)
-						: scoutAt(world, p, facing, next + k);
+						? trooperAt(world, p, facing, next + k, true, fallen)
+						: scoutAt(world, p, facing, next + k, fallen);
 		return fromSky(withEdge(s, edge), k < one.spots.length ? k : k - one.spots.length);
 	});
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
