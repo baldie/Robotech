@@ -14,7 +14,7 @@ import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
 import { CARS_A_SNAP, CARS_UP } from './cars';
 import { CHAT_MAX, CHAT_WIRE_MAX } from './chat';
-import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
+import type { Pose, RoomDown, RoomUp, SeatBody, WireRecord } from './messages';
 import { isPhraseId } from './phrases';
 
 /**
@@ -245,8 +245,13 @@ const listOf = (check: (x: unknown) => boolean, most: number) => (x: unknown) =>
 const carMid: Shape = { mid: num };
 const isCarsUp = listOf(shaped(carUp, carMid), CARS_UP);
 const isCarsDown = listOf(shaped({ ...carUp, by: tick }, carMid), CARS_A_SNAP);
-/** A Battloid's arms (#3006). */
+/** A Battloid's arms (#3006), plus building reach and foe grapple (#3646). */
 const ms = (x: unknown) => num(x) && (x as number) >= 0;
+const isReach = shaped({
+	amount: unit,
+	target: shaped({ x: num, y: num, z: num }),
+	lean: ms
+});
 const isArms = shaped(
 	{ idle: bool, fired: tick },
 	{
@@ -254,37 +259,52 @@ const isArms = shaped(
 			{ key: carName, ms },
 			{ from: shaped({ x: num, y: num, z: num, heading: num }), throwMs: ms }
 		),
-		threw: ms
+		threw: ms,
+		reach: isReach
 	}
 );
 /** What a pilot can hold (#3037): every kind of item there is. */
 const HELD: Readonly<Record<ItemKind, true>> = { kit: true, tape: true, beacon: true };
 const isHeld = (x: unknown) => typeof x === 'string' && Object.hasOwn(HELD, x);
-export const isPose = shaped(
-	{
-		tick,
-		body: (x) => x === 'craft' || x === 'pilot',
-		form,
-		progress: unit,
-		stand: unit,
-		park: unit,
-		x: num,
-		y: num,
-		z: num,
-		qx: num,
-		qy: num,
-		qz: num,
-		qw: num
-	},
-	{
-		parked: isParked,
-		stance: (x) => x === 'crouch' || x === 'air',
-		held: isHeld,
-		smokes,
-		car: isRide,
-		arms: isArms
-	}
-) as (x: unknown) => x is Pose;
+const flagOn = (x: unknown) => x === true;
+const poseOf = (body: SeatBody, own: Shape) =>
+	shaped(
+		{
+			tick,
+			body: (x) => x === body,
+			form,
+			progress: unit,
+			stand: unit,
+			park: unit,
+			x: num,
+			y: num,
+			z: num,
+			qx: num,
+			qy: num,
+			qz: num,
+			qw: num
+		},
+		own
+	);
+const isCraftPose = poseOf('craft', {
+	smokes,
+	boost: flagOn,
+	air: flagOn,
+	crouch: unit,
+	arms: isArms
+});
+const isPilotPose = poseOf('pilot', {
+	parked: isParked,
+	stance: (x) => x === 'crouch' || x === 'air',
+	held: isHeld,
+	radar: flagOn,
+	car: isRide
+});
+/**
+ * A pose with only its own body's fields (#3646): a snapshot carries every seat,
+ * so one pose `decodeSnap` refuses would lose the whole room that snapshot.
+ */
+export const isPose = (x: unknown): x is Pose => isCraftPose(x) || isPilotPose(x);
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
 const colour = (x: unknown) => typeof x === 'string' && /^#[0-9a-f]{6}$/.test(x);

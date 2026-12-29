@@ -9,15 +9,18 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { GEAR_PARTS } from '../../core/gear/gear';
+import type { Gait } from '../../core/guardian/guardian';
 import { MUZZLE_REACH, type Pod } from '../../core/gun/casings';
 import type { Quat } from '../../core/math';
+import { createCockpitView, GLASS_NODE, PILOT_NODES } from '../cockpit';
 import { createGearView } from '../gear';
 import { createTransformView } from '../transform';
 import type { ArmPose } from './remoteArms';
 import type { CraftCopy } from './remoteCraft';
 
-/** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
-const STILL = { right: 0, left: 0, bob: 0 } as const;
+/** The legs at rest when no walking gait is passed. */
+const STILL: Gait = { right: 0, left: 0, bob: 0 };
+const COCKPIT_PARTS: readonly string[] = [GLASS_NODE, ...PILOT_NODES];
 const PREFIX = 'mp-';
 
 /** Where `gun`'s barrels end and point (#3007), as render/scene `muzzle` has the player's own, posed this frame. */
@@ -59,19 +62,38 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 	const parts: readonly string[] = GEAR_PARTS;
 	for (const node of nodes)
 		if (parts.includes(unprefixed(node.name))) node.name = unprefixed(node.name);
+	const meshes = root.getChildMeshes();
+	for (const mesh of meshes)
+		if (COCKPIT_PARTS.includes(unprefixed(mesh.name))) mesh.name = unprefixed(mesh.name);
 	// The local Veritech's own transform (#1644): the seat's form, partway too. With no
 	// clip it stays a Fighter, and the remote seats hide it in any other form.
 	const forms = createTransformView(entries.animationGroups);
 	const gear = createGearView(nodes);
+	const cockpit = createCockpitView(meshes);
 	const gun = nodes.find((node) => /GUN_Bone/.test(node.name));
 	return {
 		root,
-		meshes: root.getChildMeshes(),
+		meshes,
 		...(forms && {
-			form: (progress: number, stand: number, park: number, arms?: ArmPose, airStrafe?: number) =>
-				forms.pose(progress, STILL, stand, park, 0, arms?.reach, arms?.rest, airStrafe)
+			form: (
+				progress: number,
+				stand: number,
+				park: number,
+				arms?: ArmPose,
+				gait: Gait = STILL,
+				crouch = 0,
+				airStrafe?: number
+			) => {
+				// Leaning in after the hand (#701) before the pose, bobbing onto footfalls after (#3646),
+				// matching render/scene.ts.
+				align.position.z = arms?.reach?.lean ?? 0;
+				forms.pose(progress, gait, stand, park, crouch, arms?.reach, arms?.rest, airStrafe);
+				align.position.y = gait.bob;
+			},
+			sweep: (angle: number) => forms.sweep(angle)
 		}),
 		...(gear && { gear: gear.pose }),
+		...(cockpit && { cockpit: (open: number, seated: boolean) => cockpit.pose(open, seated) }),
 		...(gun && { pod: () => podOf(gun, root) }),
 		dispose() {
 			entries.dispose();

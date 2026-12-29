@@ -17,6 +17,8 @@ import '@babylonjs/loaders/glTF/2.0';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import { CAR_THROW, shownThrow, throwReach } from '../../core/guardian/carThrow';
 import { standsIdle } from '../../core/guardian/arms';
+import { gait as craftGait } from '../../core/guardian/guardian';
+import { defaultGuardianTuning } from '../../core/guardian/mode';
 import { STEP_MS } from '../../core/loop';
 import { ROOMS, watched, type Frame } from '../../core/net/mp/carThrower.checks';
 import { headingOf } from '../../core/onfoot/shape';
@@ -100,16 +102,20 @@ describe("another player's Battloid's arms on this screen (#3006)", () => {
 			local.rotationQuaternion = null;
 			const heading = headingOf({ position: o.at, orientation: o.orientation, speed: 0 });
 			local.rotation.y = heading;
-			for (const n of [local]) n.computeWorldMatrix(true);
+			const localAlign = local.getChildTransformNodes().find((n) => n.name === 'mp-align')!;
+			localAlign.position.set(0, 0, 0);
+			for (const n of [local, localAlign]) n.computeWorldMatrix(true);
+			const localGait = craftGait(o.mode, defaultGuardianTuning);
 			mine.pose(
 				1,
-				{ left: 0, right: 0, bob: 0 },
+				localGait,
 				1,
 				0,
 				0,
 				throwReach(shownThrow(o.mode, back), local.position, heading),
 				rest
 			);
+			localAlign.position.y = localGait.bob;
 			const theirs = scene.transformNodes.find((n) => n.name === 'mp-craft' && !n.parent)!;
 			for (const [part, re] of Object.entries(PARTS))
 				off[part] = Math.max(off[part] ?? 0, Vector3.Distance(at(theirs, re), at(local, re)));
