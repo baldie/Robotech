@@ -148,6 +148,7 @@ import { CELLS } from './core/earth/cells';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
 import type { WindAudio } from './ui/windAudio';
+import type { WaveSoundAudio } from './ui/waveSoundAudio';
 import type { RustleAudio } from './ui/rustleAudio';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
@@ -2955,6 +2956,17 @@ function windFrame(wind: number): void {
 	}
 	windAudio?.frame(wind);
 }
+/** An Invid wave setting out, and one being over (#3453), on Earth alone: asked for with its first frame. */
+let waveSound: WaveSoundAudio | null = null;
+let waveSoundAsked = false;
+function waveSoundWanted(): void {
+	waveSound?.warm();
+	if (waveSoundAsked) return;
+	waveSoundAsked = true;
+	void import('./ui/waveSoundAudio')
+		.then(({ createWaveSoundAudio }) => (waveSound = createWaveSoundAudio(engineSound)))
+		.catch((error: unknown) => console.warn("The waves' sounds are unavailable:", error));
+}
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
@@ -5692,6 +5704,11 @@ engine.runRenderLoop(() => {
 			] as const)
 				boom(out(u, v), { size: BOOM_SIZE.breach });
 		}
+		// Earth's waves (#3453): something far off as one sets out, a long breath as one is over.
+		if (step.waves && rules.invid) {
+			waveSound?.step(step);
+			document.body.dataset['waveSounds'] = String(waveSound?.played ?? 0);
+		}
 		// The waves (#447): the hold's rumble warns, then the next wave comes in: through
 		// the doors high on the end wall (#594), which open for it (above); or, with
 		// `?entry=ceiling`, tearing through the ceiling. Felt in a car too (#1628).
@@ -7342,6 +7359,8 @@ engine.runRenderLoop(() => {
 			const quiet = frozen || paused || ended !== null;
 			windFrame(quiet ? 0 : stormView.wind);
 		}
+		// The waves' two sounds on Earth (#3453): fetched ahead of the first.
+		if (rules.invid) waveSoundWanted();
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn =
 			seen === cutEye ||
