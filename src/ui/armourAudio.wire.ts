@@ -10,7 +10,7 @@ import {
 	skidHeard,
 	type ArmourGround
 } from '../core/audio/armour';
-import { bodyAt } from '../core/run';
+import { bodyAt } from '../core/playerMode';
 import { lazySound } from './lazySound';
 import type { SoundStepCtx, SoundWire, SoundWireDeps } from './soundWire';
 
