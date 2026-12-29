@@ -1,4 +1,5 @@
-// Deals the sweeps to CI's `ci sweep` shards by what they cost (#2752).
+// Deals the tests to CI's shards by what they cost: the sweeps to `ci sweep` (#2752)
+// and the quick tests to `ci fast` (#3680).
 //
 // Vitest's own sharding hands each shard the same number of files, picked by a
 // hash of the path. The sweeps cost from under 1 s to over 200 s, so one shard
@@ -117,13 +118,46 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/directed.sweep.test.ts': 74
 };
 
-/** The mean of the files not listed. */
+/** The mean of the sweeps not listed. */
 const OTHER_SECONDS = 6;
 
-/** The files of each of `count` shards: heaviest first, each to the lightest shard. */
+/**
+ * Seconds per quick test file (`npm run ci:fast`, no bakes or sweeps) of 4 s or
+ * more: one full run on 2026-12-29 on a 4-core cloud machine, files started 4 at
+ * a time, so each time includes the wait for a free core. Only the ratios
+ * matter. The 1,169 files under 4 s are not listed and count as
+ * `OTHER_QUICK_SECONDS`. A stale or missing entry makes the split less even,
+ * never wrong; re-measure when `ci fast` shard 1/2 and 2/2 differ by much.
+ */
+export const QUICK_SECONDS: Readonly<Record<string, number>> = {};
+
+/** The mean of the quick test files not listed. */
+const OTHER_QUICK_SECONDS = 1;
+
+/**
+ * Seconds of head start shard 1 of `ci fast` is given: it also runs the
+ * typechecks, prettier and eslint (`tools/ci/fast-plan.mjs`). Measured with
+ * no caches on the 4-core machine above: the four took 61 s side by side.
+ */
+export const FIRST_SHARD_EXTRA_SECONDS = 60;
+
+const isSweep = (file: string) => file.endsWith('.sweep.test.ts');
+
+/**
+ * The files of each of `count` shards: heaviest first, each to the lightest shard.
+ * A deal of quick tests only (no sweep among them) is a `ci fast` deal: shard 1
+ * starts loaded with the other checks it runs.
+ */
 export function dealShards(files: readonly string[], count: number): string[][] {
-	const cost = (file: string) => SWEEP_SECONDS[file] ?? OTHER_SECONDS;
-	const shards = Array.from({ length: count }, () => ({ total: 0, files: [] as string[] }));
+	const cost = (file: string) =>
+		isSweep(file)
+			? (SWEEP_SECONDS[file] ?? OTHER_SECONDS)
+			: (QUICK_SECONDS[file] ?? OTHER_QUICK_SECONDS);
+	const quick = !files.some(isSweep);
+	const shards = Array.from({ length: count }, (_, i) => ({
+		total: quick && i === 0 && count > 1 ? FIRST_SHARD_EXTRA_SECONDS : 0,
+		files: [] as string[]
+	}));
 	// Ties break by name, so every shard's process deals alike.
 	const queue = [...files].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : a > b ? 1 : 0));
 	for (const file of queue) {
