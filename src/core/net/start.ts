@@ -112,9 +112,9 @@ export type StartStage =
 	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full and scrap on them, stopped behind the Earth town's truck N. */
 	| { readonly kind: 'truck'; readonly truck: number }
 	/** `?shotflower=N:<state>` (#3227): the pilot before the Earth town's Flower of Life N, torn `tornMs` ago; null for a ripe one. */
+	| { readonly kind: 'flower'; readonly patch: number; readonly tornMs: number | null }
 	/** `?shotscrap=<kind>[:<state>]` (#3438, earth/scrapPose). */
 	| ScrapStage
-	| { readonly kind: 'flower'; readonly patch: number; readonly tornMs: number | null }
 	/** `?shotpeek=<house>:<side>` (#3237): the Earth town's Scout just come to that side of that house, to peek in. */
 	| PeekStage
 	/** `?shotbleed=<x>:<z>:<yaw>` (#3236): the Earth town's Scouts one badly hurt there, and one dead beside it. */

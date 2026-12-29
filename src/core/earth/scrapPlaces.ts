@@ -67,7 +67,7 @@ export function scrapPlaces(
 		const [, tall, deep] = itemSize(p.item);
 		const mid = bodyMiddle(p, tall);
 		const face = ahead(mid, p.yaw, ((p.tip ? tall : deep) * p.scale) / 2 + PROUD);
-		const building = shops.find(({ b }) => toRect(b.lot, p.x, p.z) < 0)?.building;
+		const building = shops.find(({ b }) => toRect(b.lot, p.x, p.z) === 0)?.building;
 		out.push({
 			part: { kind: on.kind, ...face, y: p.y + on.up, yaw: p.yaw, floor: p.y },
 			...(building === undefined ? {} : { building })
