@@ -2,6 +2,7 @@
 # one.sh <N|O> <scene> <rep>
 B=$1; W=/tmp/h/old; EX="&biomecard=on"
 case $2 in
+ high) P="lead:100,go:90:+KeyW:+ShiftLeft,x:4:-KeyW:-ShiftLeft:+KeyX,armour:75:-KeyX,jump:18:+Space,fire:3:+KeyZ,after:70:-KeyZ:-Space"; Q="&shotdrive=whole&saddlegun=off";;
  ride) P='lead:100,go:90:+KeyW:+ShiftLeft,brake:40:-KeyW:+KeyS,x:4:-KeyS:-ShiftLeft:+KeyX,armour:75:-KeyX,jump:4:+Space,air:60:-Space,fire:3:+KeyZ,after:70:-KeyZ'; Q='&shotdrive=whole&saddlegun=off&bootdrop=on&brakeslide=on';;
  end) P='won:290,click:90:@#victory button[data-choice="finish"],skip:60:Space,rest:1'; Q='&at=chase&wave=won&shotkills=13&scores=off';;
  four) P='set:200'; Q='&at=chase&wave=4&bigger=waves';;

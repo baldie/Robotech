@@ -71,6 +71,7 @@
 | What merged on 2026-12-29 (Earth's credits, the pale Cyclone paint and helmet, new sounds, brake slide, boot drop, flower shelter) hitches or slows Earth on a phone | 0 | closed on cloud CPU: 0 shaders in play, medians as before, longest frame in the credits 25 ms; paint's graphics-card cost unmeasured | E44 |
 | The armour's first salvo into an open house plans all its furniture in that step (#3800) → plan the held houses ahead in the insides' unused time | 1 | kept (PR #3803, merged 2026-12-29): that frame `30-35 -> 11-16 ms` | E45 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
+| A house first reached while the armour is high has no ground floor planned, so a salvo from up there could still plan it in one step (#3810) → on Earth plan every floor of the held houses | 1 | open: test proves the planning; ride timing shows no regression, no gain seen | E46 |
 
 ## Experiments
 
@@ -1153,3 +1154,24 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E45 update — kept, merged
 
 - PR #3803 merged as `9ae6a80d` (2026-12-29T13:24:56Z), #3800 closed. The two follow-ups above need a ticket of their own.
+
+### E46 — Every floor of the held houses planned on Earth (#3810)
+
+- **Status:** open until merged
+- **Commit:** `8df5acee` · **PR:** #3856 · **Ticket:** #3810
+- **Device / profile:** as E44; pairs side by side
+- **Scenario:** `earthFirsts.sh` `ride`, and a new scene `high` (salvo 18 frames after a jump, straight out of the armour change).
+- **Prior attempts:** E45, whose review found both gaps.
+- **Hypothesis:** `floorsAt` leaves out floors away from the rider's height -> plan them after the near ones, in the same time share.
+- **Rejection criterion:** the ride's salvo frame, longest other frame or p95 worse than main beyond the spread. (Written down here after the builds, before the pairs were read; not posted first.)
+- **Before / after**, `ride`, three pairs (ms):
+
+| | Salvo's frame | Longest other | p50 | p95 |
+| --- | --- | --- | --- | --- |
+| Before | 17.4 12.6 12.1 | 24.2 25.9 19.3 | 7.0 7.0 7.0 | 11.9 12.5 12.7 |
+| After | 12.1 13.6 12.9 | 16.7 20.5 19.4 | 7.2 6.9 7.5 | 12.7 12.7 12.2 |
+
+- `high`, one pair: 23.7 -> 26.1. No gain: the houses there were planned before the jump. The gap needs a house first reached while high, which no browser run here covers. The unit test does.
+- **Shop test:** the rider now stands beside the town's shop. With the shop part disabled the test fails.
+- **Rollback:** revert the PR.
+- **Next action:** the first blaster shot and the first mine in the hand (E44).

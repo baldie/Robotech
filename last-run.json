@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261229T1151Z",
-  "started": "2026-12-29T11:51:31Z",
-  "ended": "2026-12-29T12:30:27Z",
-  "commit": "f483dbfbd",
-  "outcome": "E44: a day of Earth merges fits on cloud CPU, no regression. E45: PR #3803 open, the armour's first salvo 30-35 -> 11-16 ms."
+  "run": "mach-20261229T1851Z",
+  "started": "2026-12-29T18:51:36Z",
+  "ended": "2026-12-29T19:13:42Z",
+  "commit": "8df5acee4",
+  "outcome": "E46: PR #3856 open, every floor of the held houses planned on Earth (#3810). No regression on the ride; the gain rests on the test. Trend draws flat at 328-329, p95 flags are slow runners."
 }
