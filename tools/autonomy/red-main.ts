@@ -92,11 +92,36 @@ export function namesTest(body: string, key: string): boolean {
 	return body.includes(parts[0]!) && body.includes(parts[parts.length - 1]!);
 }
 
+/** One `ci.yml` push run on `main`, as the workflow-runs list returns it (#3752). */
+export interface MainCiRun {
+	id: number;
+	headSha: string;
+	status: string;
+	conclusion: string | null;
+	/** Attempt number if present; ties on `id` go to the higher attempt. */
+	runAttempt?: number;
+	/** Optional filters; when present, only main `push` runs of `ci.yml` count. */
+	event?: string;
+	headBranch?: string | null;
+	path?: string;
+}
+
+/**
+ * Main merge SHAs whose latest `ci.yml` push run completed with `success`
+ * (#3752). Stubbed until implemented.
+ */
+export function greenMainShas(runs: readonly MainCiRun[]): Set<string> {
+	void runs;
+	return new Set();
+}
+
 export interface RedDeps {
 	repo: string;
 	now(): Date;
 	log(line: string): void;
 	mainCommits: SweepDeps['mainCommits'];
+	/** Main's `ci.yml` push runs for the window, to skip per-commit check-run reads on green merges (#3752). */
+	mainCiRuns?(since: Date): Promise<MainCiRun[]>;
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	listOpenPrs(): Promise<OpenPr[]>;
 	/** Test names a failed job's log reports; [] when it cannot be read. */
@@ -495,6 +520,10 @@ export function redDeps(
 		now: base.now,
 		log: base.log,
 		mainCommits: base.mainCommits,
+		async mainCiRuns(since) {
+			void since;
+			return [];
+		},
 		checkRuns: base.checkRuns,
 		listOpenPrs: base.listOpenPrs,
 		async failedTests(job) {
