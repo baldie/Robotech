@@ -5,6 +5,8 @@
 // only by the check's probe (engineAudio AudioProbe.lazyFiles).
 import { BED, CITY_URLS } from './cityAudio';
 import { ALARM_URLS } from './carAlarmAudio';
+import { ARMOUR_CHANGE_URLS } from './armourChangeAudio';
+import { MINE_URLS } from './mineAudio';
 import { BLAST_URLS } from './blastDoorAudio';
 import { REPAIR_URLS } from './repairAudio';
 import { BEACON_URLS } from './beaconAudio';
@@ -46,6 +48,8 @@ export function lazySfxFiles(): Record<string, string> {
 		// The gear's own clip; its tire squeals are the driven car's, above.
 		landing_gear: GEAR_URLS.landing_gear,
 		...FIRE_URLS,
+		...ARMOUR_CHANGE_URLS,
+		...MINE_URLS,
 		...SHOP_URLS,
 		...SHELL_URLS
 	});

@@ -38,6 +38,30 @@ export default {
 		frame: 20,
 		camera: BOTH
 	},
+	'mp-battloid-walk': {
+		about: "Another player's Battloid walking beside yours on the wide boulevard (#3646)",
+		query: IDLE,
+		frameMs: 100,
+		steps: [
+			{ frame: 2, down: ['KeyX'] },
+			{ frame: 8, up: ['KeyX'] },
+			{ frame: 22, down: ['KeyW'] }
+		],
+		frame: 31,
+		camera: 'craft,48,~198,5'
+	},
+	'mp-battloid-crouch': {
+		about: "Another player's Battloid kneeling on one knee beside yours (#3646, #689)",
+		query: IDLE,
+		frameMs: 100,
+		steps: [
+			{ frame: 2, down: ['KeyX'] },
+			{ frame: 8, up: ['KeyX'] },
+			{ frame: 22, down: ['KeyC'] }
+		],
+		frame: 30,
+		camera: BOTH
+	},
 	'mp-battloid-hold': thrown(
 		"Another player's Battloid holding a car over its head (#3006, #2843)",
 		26,

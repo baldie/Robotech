@@ -201,9 +201,10 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 				]
 			: [])
 	],
-	// Planting one is the player's; its going off is the world's.
-	mines: ({ planted, blew }, run) => [
+	// Planting one is the player's; arming (#3458) and going off are the world's.
+	mines: ({ planted, armed, blew }, run) => [
 		...(planted ? [{ whose: 'player' as const, at: bodyAt(run), said: { planted } }] : []),
+		...(armed ? [{ whose: 'world' as const, at: armed[0] ?? null, said: { armed } }] : []),
 		...(blew ? [{ whose: 'world' as const, at: blew[0] ?? null, said: { blew } }] : [])
 	],
 	// Its zone is everybody's, but whether you stand in it is yours. The siren starts
@@ -234,6 +235,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	ruins: worlds(),
 	glass: worlds(),
 	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]),
+	invidActs: worlds((a) => a[0]?.at),
 	storm: theirs(),
 	opening: worlds((o) => o.landed),
 	flowers: worlds((f) => f.torn),

@@ -88,6 +88,8 @@ export interface ArmourEvent {
 	readonly change?: 'up' | 'down';
 	/** Its parts began to move this step, that way: how long they have to go (ms). At speed it brakes first, so this comes after `change`. */
 	readonly moves?: number;
+	/** Which way the parts set off this step (`up` into armour, `down` back to the bike; #3447): set beside `moves`. */
+	readonly way?: 'up' | 'down';
 	/** A foot came down. */
 	readonly footfall?: true;
 	/** It jumped (#3299), or was thrown up off a wheelie (#3378): its back thrusters lit. */
@@ -96,6 +98,8 @@ export interface ArmourEvent {
 	readonly landed?: number;
 	/** It took a blow meant for its rider. */
 	readonly hurt?: true;
+	/** ...and the next one gets through to its rider (#3462). */
+	readonly last?: true;
 	/** The gun's round, and its heat's sound. */
 	readonly shot?: BlasterShot;
 	readonly cue?: 'overheat' | 'dry';
@@ -335,7 +339,8 @@ export function moveArmour(
 	const {
 		armour: changed,
 		change,
-		moves
+		moves,
+		way: moving
 	} = stepChange(
 		d.armour,
 		keeps ? !d.armour?.up : press,
@@ -358,6 +363,7 @@ export function moveArmour(
 	const event = {
 		...(change ? { change } : {}),
 		...(moves ? { moves } : {}),
+		...(moving ? { way: moving } : {}),
 		...(flung ? { jumped: true as const } : {})
 	};
 	if (!stands)
@@ -709,7 +715,8 @@ export function armourHurt(was: Run, step: RunStep): RunStep {
 	const [before, now] = [was.drive, step.run.drive];
 	if (!before || !now || step.run.death.mia || now.health >= before.health || !inArmour(now))
 		return step;
-	return told(step, { hurt: true });
+	// As `armourHit` has it: with one left, it shrugs off no more.
+	return told(step, { hurt: true, ...(now.health <= 1 ? { last: true as const } : {}) });
 }
 
 /** The Cyclone standing whole again, a cell poured in its tank: `run` with its blows mended. */
