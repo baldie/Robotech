@@ -69,6 +69,17 @@ describe('a part of a session (#3864)', () => {
 		expect(isPart(part({ stretches: [] }))).toBe(false);
 	});
 
+	it('says how the device paced itself, what was on screen and what plays it again (Mach, #3864)', () => {
+		expect(isPart(part({ seed: 5, firstFrame: 'unknown' }))).toBe(true);
+		for (const bad of [
+			part({ seed: 'the shared one' as never }),
+			part({ stretches: [stretch({ drawn: 'a big window' })] }),
+			part({ stretches: [stretch({ shown: -1 })] }),
+			part({ freezes: [freeze({ since: Number.NaN })] })
+		])
+			expect(isPart(bad)).toBe(false);
+	});
+
 	it('fits its limit at its largest', () => {
 		const near = Object.fromEntries(KINDS.map((k) => [k, 100])) as Near;
 		const big = part({

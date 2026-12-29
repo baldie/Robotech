@@ -2,7 +2,7 @@
  * Send timings to Mach (#3864): what David's own devices run beside the live
  * game (core/timings/switch), in a chunk no other device downloads. It times
  * the frames (render/timingsRecorder), keeps a copy on the device as each
- * stretch closes and when the tab hides, and sends a part about every ten
+ * stretch closes and when the tab hides, and sends a part about every five
  * minutes (ui/timingsQueue). Nothing is drawn and nothing is said if it fails.
  */
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
@@ -17,9 +17,11 @@ import {
 	dayOf,
 	isPart,
 	optionWords,
+	type Measured,
 	type PlayLook,
 	type TimingsPart
 } from '../core/timings/part';
+import type { Vec3 } from '../core/math';
 import type { TimingsRecorder, TimingsStore } from '../core/timings/switch';
 import { isPhone } from '../render/devices/phone';
 import { createSessionRecorder } from '../render/timingsRecorder';
@@ -43,14 +45,31 @@ export interface TimingsPage {
 	/** The relay's address (core/net/host). */
 	readonly relay: string;
 	booted(): BootedOptions;
-	look(): PlayLook;
+	look(onScreen: (at: Vec3) => boolean): PlayLook;
+	/** The city's seed, playing alone; else null. */
+	seed(): number | null;
+	/** From opening the page to the game's first frame, ms. */
+	firstFrame(): Measured;
 	/** The frame probe is on (`?perf=`) and owns the graphics timer. */
 	readonly probed: boolean;
 }
 
 export function mountTimings(page: TimingsPage): TimingsRecorder {
 	const { engine, scene } = page;
-	const recorder = createSessionRecorder(page.look);
+	/** Whether a point is inside the picture, as last drawn. */
+	const onScreen = ({ x, y, z }: Vec3) => {
+		const m = scene.getTransformMatrix().m;
+		const w = x * m[3]! + y * m[7]! + z * m[11]! + m[15]!;
+		return (
+			w > 0 &&
+			Math.abs(x * m[0]! + y * m[4]! + z * m[8]! + m[12]!) <= w &&
+			Math.abs(x * m[1]! + y * m[5]! + z * m[9]! + m[13]!) <= w
+		);
+	};
+	const recorder = createSessionRecorder(
+		() => page.look(onScreen),
+		() => `${engine.getRenderWidth()}x${engine.getRenderHeight()}`
+	);
 	const queue = createTimingsQueue({
 		store: page.store,
 		url: `${page.relay.replace(/^ws/, 'http')}/timings`,
@@ -83,7 +102,9 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 			...facts,
 			part: number,
 			day,
-			screen: `${innerWidth}x${innerHeight} at ${dpr}, drawn ${engine.getRenderWidth()}x${engine.getRenderHeight()}`,
+			screen: `${innerWidth}x${innerHeight} at ${dpr}`,
+			seed: page.seed(),
+			firstFrame: page.firstFrame(),
 			...recorder.part()
 		};
 		return isPart(part) ? part : null;

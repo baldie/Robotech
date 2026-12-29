@@ -9,12 +9,19 @@ import type { Vec3 } from '../math';
 import type { Run } from '../run';
 import { TIMINGS, type Body, type Kind, type Place, type PlayLook } from './part';
 
-export function lookAt(run: Run, place: Place, players: number): PlayLook {
+export function lookAt(
+	run: Run,
+	place: Place,
+	players: number,
+	onScreen: (at: Vec3) => boolean = () => false
+): PlayLook {
 	const me = (run.foot ?? run.craft).position;
+	let shown = 0;
 	const near: Partial<Record<Kind, number>> = {};
 	const count = (at: Vec3, kind: Kind) => {
-		if (Math.hypot(at.x - me.x, at.y - me.y, at.z - me.z) <= TIMINGS.nearM)
-			near[kind] = (near[kind] ?? 0) + 1;
+		if (Math.hypot(at.x - me.x, at.y - me.y, at.z - me.z) > TIMINGS.nearM) return;
+		near[kind] = (near[kind] ?? 0) + 1;
+		if (onScreen(at)) shown++;
 	};
 	for (const foe of allFoes(run))
 		if (leadAlive(foe)) count(foe.position, foe.look ?? foe.role ?? 'intruder');
@@ -24,7 +31,8 @@ export function lookAt(run: Run, place: Place, players: number): PlayLook {
 		body: bodyOf(run),
 		wave: run.waves ? run.waves.index + 1 : null,
 		players,
-		near
+		near,
+		shown
 	};
 }
 

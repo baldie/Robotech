@@ -1142,6 +1142,8 @@ const frameCapture = perf
 	: null;
 /** How many play in this world: a number, never who. */
 let playersHere = () => 1;
+/** The game's first frame, ms after the page was opened. */
+let firstFrameAt: number | null = null;
 // Send timings to Mach (#3864, Dev section): on by itself on David's unlocked devices, on the
 // live game only. Its chunk is fetched only then, and not waited for; `?timings=off`, `view`.
 const timings = createTimingsSwitch(
@@ -1162,11 +1164,15 @@ const timings = createTimingsSwitch(
 				renderer: engine.getGlInfo().renderer,
 				relay: mpServerUrl(true),
 				booted: bootedOptions,
-				look: () =>
+				firstFrame: () => firstFrameAt ?? 'unknown',
+				// Alone only: a shared world's seed could say which it is.
+				seed: () => (sharedWorld || joinedCity ? null : (cityHere()?.layout.seed ?? null)),
+				look: (onScreen) =>
 					lookAt(
 						run,
 						onEarth ? 'earth' : cityHere() && rules !== spaceRules ? 'city' : 'space',
-						playersHere()
+						playersHere(),
+						onScreen
 					),
 				probed: !!perf
 			})
@@ -4985,6 +4991,7 @@ function pixelAngle(): number {
 }
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
+	firstFrameAt ??= Math.round(performance.now());
 	// A hit-stop (#263) holds the player's screen for an instant: the last frame drawn
 	// stays up and the VFX hold, while the sim steps on at 60 Hz under it (#1604).
 	// The bench's hold (#795, `?perf=hold`) freezes the run, and the VFX with it.

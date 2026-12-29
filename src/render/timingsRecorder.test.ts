@@ -5,11 +5,18 @@ import { TIMINGS, type PlayLook } from '../core/timings/part';
 import { createSessionRecorder } from './timingsRecorder';
 
 const SMOOTH = 1000 / 60;
-const LOOK: PlayLook = { place: 'earth', body: 'foot', wave: 9, players: 1, near: { scout: 4 } };
+const LOOK: PlayLook = {
+	place: 'earth',
+	body: 'foot',
+	wave: 9,
+	players: 1,
+	near: { scout: 4 },
+	shown: 3
+};
 const NO_GPU = Number.NaN;
 
 function setup(look: () => PlayLook = () => LOOK) {
-	const r = createSessionRecorder(look);
+	const r = createSessionRecorder(look, () => '824x1830');
 	/** Plays `seconds` at `ms` a frame; how many stretches closed. */
 	const play = (seconds: number, ms = SMOOTH) => {
 		let closed = 0;
@@ -29,7 +36,7 @@ describe('the session recorder (#3864)', () => {
 		expect(stretches[0]).toMatchObject({ p50: 16.7, p95: 16.7, p99: 16.7, missed: 0, slowRun: 0 });
 		expect(stretches[1]!.p95).toBeGreaterThanOrEqual(40);
 		expect(stretches[1]!.p95).toBeLessThan(41);
-		expect(stretches[1]!.missed).toBeGreaterThan(300);
+		expect(stretches[1]!.missed).toBeGreaterThan(200);
 		expect(stretches[1]).toMatchObject({ cpu: 8.1, step: 2.1, render: 6.1, gpu: 'unknown' });
 	});
 
@@ -46,12 +53,49 @@ describe('the session recorder (#3864)', () => {
 		r.frame(SMOOTH, 90, 60, NO_GPU);
 		r.frame(120, 8, 6, NO_GPU);
 		play(1);
-		expect(r.part().freezes).toEqual([{ ...LOOK, ms: 120, clock: 31.5, after: ['ruins'] }]);
+		expect(r.part().freezes).toEqual([
+			{ ...LOOK, ms: 120, clock: 31.5, after: ['ruins'], since: 2 }
+		]);
 		for (let i = 0; i < 50; i++) r.frame(60 + i, 8, 6, NO_GPU);
 		const { freezes } = r.part();
-		expect(freezes).toHaveLength(TIMINGS.freezes);
+		expect(freezes).toHaveLength(TIMINGS.freezesEach);
 		expect(freezes[0]!.ms).toBe(120);
 		expect(Math.min(...freezes.map((f) => f.ms))).toBeGreaterThan(98);
+	});
+
+	it('keeps the worst few of each stretch, so the first seconds cannot fill the list (Mach, #3864)', () => {
+		const { r, play } = setup();
+		for (let i = 0; i < 20; i++) r.frame(400, 8, 6, NO_GPU);
+		play(TIMINGS.stretchS + 2);
+		r.frame(90, 8, 6, NO_GPU);
+		const { freezes } = r.part();
+		expect(freezes.map((f) => f.ms)).toContain(90);
+		expect(freezes.filter((f) => f.ms === 400).length).toBeLessThanOrEqual(2 * TIMINGS.freezesEach);
+	});
+
+	it('names what happened in the second before a freeze, newest first, and no earlier (Mach, #3864)', () => {
+		const { r } = setup();
+		const one = (clock: number, step: object, ms = SMOOTH) => {
+			r.step(clock, step);
+			r.frame(ms, 8, 6, NO_GPU);
+		};
+		one(1000, { glass: [1] });
+		one(2100, { ruins: { events: [1] } });
+		one(2900, { scouts: { down: [1] } });
+		one(3000, { gun: { shots: [1] } }, 200);
+		for (let i = 0; i < 70; i++) r.frame(SMOOTH, 8, 6, NO_GPU);
+		expect(r.part().freezes[0]?.after).toEqual(['scouts', 'ruins']);
+	});
+
+	it('shows a phone held to 30 frames a second, and a 120 Hz screen that drops, for what they are (Mach, #3864)', () => {
+		const held = setup();
+		held.play(5, 1000 / 30);
+		expect(held.r.part().stretches[0]).toMatchObject({ p5: 33.4, p50: 33.4, dropped: 0, cpu: 8.1 });
+		const fast = setup();
+		fast.play(4, 1000 / 120);
+		for (let i = 0; i < 10; i++) fast.r.frame(SMOOTH, 8, 6, NO_GPU);
+		expect(fast.r.part().stretches[0]).toMatchObject({ p5: 8.4, dropped: 10, missed: 0 });
+		expect(fast.r.part().stretches[0]!.drawn).toBe('824x1830');
 	});
 
 	it('leaves out paused time and time away', () => {
@@ -73,14 +117,14 @@ describe('the session recorder (#3864)', () => {
 	it('files a stretch under where it was played, every body, the busiest look and the nearest fall', () => {
 		let look = LOOK;
 		const { r, play } = setup(() => look);
-		play(5);
+		play(3);
 		look = { ...LOOK, body: 'cyclone', near: { scout: 16, soldier: 1 } };
 		r.fell(90);
 		r.fell(38.4);
 		r.fell(200);
-		play(5);
+		play(3);
 		look = LOOK;
-		play(5);
+		play(3);
 		expect(r.part().stretches[0]).toMatchObject({
 			place: 'earth',
 			bodies: ['foot', 'cyclone'],
@@ -89,7 +133,7 @@ describe('the session recorder (#3864)', () => {
 			fell: 38
 		});
 		look = { ...LOOK, place: 'city' };
-		play(5);
+		play(3);
 		expect(r.part().stretches.map((s) => s.place)).toEqual(['earth', 'city']);
 		r.fell(TIMINGS.fallM + 1);
 		expect(r.part().stretches[1]!.fell).toBeNull();

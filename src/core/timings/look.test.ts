@@ -33,8 +33,15 @@ describe('what is being played (#3864)', () => {
 			body: 'foot',
 			wave: 9,
 			players: 1,
-			near: { scout: 16, soldier: 1 }
+			near: { scout: 16, soldier: 1 },
+			shown: 0
 		});
+	});
+
+	it('counts how many of those near are on screen (Mach, #3864)', () => {
+		const scouts = [scout(10), scout(20), scout(-10), scout(900)];
+		expect(lookAt(run({ scouts }), 'earth', 1, (p) => p.x > 0).shown).toBe(2);
+		expect(lookAt(run({ scouts }), 'earth', 1).shown).toBe(0);
 	});
 
 	it("counts the city's foes by their part in the wave", () => {
@@ -63,7 +70,7 @@ describe('what is being played (#3864)', () => {
 		const others = { around: [{ id: 'seat-2', name: 'Minmei', quarry: {} }], playing: 2 };
 		const seen = lookAt(run({ others, you: 'seat-1' }), 'city', 3);
 		expect(seen.players).toBe(3);
-		expect(Object.keys(seen).sort()).toEqual(['body', 'near', 'place', 'players', 'wave']);
+		expect(Object.keys(seen).sort()).toEqual(['body', 'near', 'place', 'players', 'shown', 'wave']);
 		expect(JSON.stringify(seen)).not.toMatch(/Minmei|seat/);
 	});
 });

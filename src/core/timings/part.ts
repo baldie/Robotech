@@ -1,5 +1,5 @@
 /**
- * What David's devices send Mach (#3864): one **part** of a session, about ten
+ * What David's devices send Mach (#3864): one **part** of a session, about five
  * minutes of play cut into short stretches. The page builds it
  * (render/timingsRecorder, ui/timings), the relay keeps it (server/timings) and
  * `npm run timings` reads it; all three hold it to `isPart`.
@@ -13,11 +13,12 @@ import { VSYNC_MS } from './vsync';
 
 export const TIMINGS = {
 	/** Seconds of play in one stretch. */
-	stretchS: 30,
-	/** Stretches in one part: ten minutes. */
-	stretches: 20,
-	/** The worst freezes a part names. */
-	freezes: 10,
+	stretchS: 10,
+	/** Stretches in one part: five minutes. */
+	stretches: 30,
+	/** The worst freezes a part names, and of any one stretch. */
+	freezes: 12,
+	freezesEach: 3,
 	/** A frame this long is a freeze: two vsyncs missed. */
 	freezeMs: VSYNC_MS * 2.5,
 	/** A foe this close (m) counts as near. */
@@ -25,7 +26,7 @@ export const TIMINGS = {
 	/** A building falling this close (m) is noted. */
 	fallM: 400,
 	/** A part's most bytes, as JSON. */
-	bytes: 16_384
+	bytes: 24_576
 } as const;
 
 /** Where the live game is served: the only pages that send, and the only origins the relay takes one from. */
@@ -67,6 +68,8 @@ export interface PlayLook {
 	readonly wave: number | null;
 	readonly players: number;
 	readonly near: Near;
+	/** How many of those are on screen. */
+	readonly shown: number;
 }
 
 export interface Stretch {
@@ -75,7 +78,8 @@ export interface Stretch {
 	/** Seconds of play in it, paused and hidden time left out. */
 	readonly seconds: number;
 	readonly frames: number;
-	/** Frame interval, ms, to 0.1 and rounded up. */
+	/** Frame interval, ms, to 0.1 and rounded up. `p5` is the device's own pace: 33.4 is a phone held to 30 a second. */
+	readonly p5: number;
 	readonly p50: number;
 	readonly p95: number;
 	readonly p99: number;
@@ -83,6 +87,8 @@ export interface Stretch {
 	/** Whole 60 Hz vsyncs missed, and the most frames in a row that missed one. */
 	readonly missed: number;
 	readonly slowRun: number;
+	/** Frames half as long again as `p5`: drops from the device's own pace, whatever its screen's rate. */
+	readonly dropped: number;
 	/** Work, p95 ms: the loop's CPU, its step and render parts, and the graphics chip. */
 	readonly cpu: Measured;
 	readonly step: Measured;
@@ -94,6 +100,10 @@ export interface Stretch {
 	readonly players: number;
 	/** The foes near at the busiest look. */
 	readonly near: Near;
+	/** The most of them on screen at one look. */
+	readonly shown: number;
+	/** Pixels drawn: turning a phone changes it. */
+	readonly drawn: string;
 	/** How near the nearest building that fell was, m; null when none did. */
 	readonly fell: number | null;
 }
@@ -102,7 +112,9 @@ export interface Freeze extends PlayLook {
 	readonly ms: number;
 	/** The run's clock at the frame that ran long, s. */
 	readonly clock: number;
-	/** The core events of that frame (`RunStep` field names). */
+	/** Seconds of play since the place opened or the body last changed. */
+	readonly since: number;
+	/** The core events of the second before it (`RunStep` field names), newest first. */
 	readonly after: readonly string[];
 }
 
@@ -118,8 +130,12 @@ export interface TimingsPart {
 	readonly device: 'phone' | 'pc';
 	readonly browser: string;
 	readonly chip: string;
-	/** CSS pixels, their ratio, and the size drawn. */
+	/** CSS pixels and their ratio. */
 	readonly screen: string;
+	/** The city's seed, playing alone; null in a shared world, or with no city. */
+	readonly seed: number | null;
+	/** From opening the page to the game's first frame, ms. */
+	readonly firstFrame: Measured;
 	/** Link words that differ from the default (`optionWords`). */
 	readonly options: readonly string[];
 	readonly stretches: readonly Stretch[];
@@ -181,24 +197,28 @@ const look = {
 	place: oneOf(PLACES),
 	wave: or(null, whole(9999)),
 	players: whole(99),
-	near
+	near,
+	shown: whole(999)
 };
 const isStretch = record<Stretch>({
 	...look,
 	clock: number(1e6),
 	seconds: number(3600),
 	frames: whole(1e6),
+	p5: ms,
 	p50: ms,
 	p95: ms,
 	p99: ms,
 	worst: ms,
 	missed: whole(1e6),
 	slowRun: whole(1e6),
+	dropped: whole(1e6),
 	cpu: measured,
 	step: measured,
 	render: measured,
 	gpu: measured,
 	bodies: listOf(oneOf(BODIES), BODIES.length),
+	drawn: text(/^\d{1,5}x\d{1,5}$/),
 	fell: or(null, whole(9999))
 });
 const isFreeze = record<Freeze>({
@@ -206,6 +226,7 @@ const isFreeze = record<Freeze>({
 	ms,
 	clock: number(1e6),
 	body: oneOf(BODIES),
+	since: number(1e6),
 	after: listOf(text(/^[a-zA-Z]{1,24}$/), EVENTS_MOST)
 });
 const checkPart = record<TimingsPart>({
@@ -219,7 +240,9 @@ const checkPart = record<TimingsPart>({
 		/^(unknown|(Chrome|Edge|Firefox|Safari|Samsung|Opera) \d{1,4} on (Android|iOS|Windows|macOS|Linux|ChromeOS))$/
 	),
 	chip: text(/^(?!.*\/\/)[\w .,:()/+-]{1,120}$/),
-	screen: text(/^\d{1,5}x\d{1,5} at \d{1,2}(\.\d{1,2})?, drawn \d{1,5}x\d{1,5}$/),
+	screen: text(/^\d{1,5}x\d{1,5} at \d{1,2}(\.\d{1,2})?$/),
+	seed: or(null, whole(2 ** 32)),
+	firstFrame: measured,
 	options: listOf(text(OPTION), OPTIONS_MOST),
 	stretches: listOf(isStretch, TIMINGS.stretches, 1),
 	freezes: listOf(isFreeze, TIMINGS.freezes)

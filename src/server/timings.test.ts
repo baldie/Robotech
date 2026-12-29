@@ -86,6 +86,18 @@ describe('the relay keeps a session for Mach (#3864)', () => {
 		expect(await files.list()).toHaveLength(1);
 	});
 
+	it('is read with a plain GET, no origin said; a post still says one (Mach, #3864)', async () => {
+		const { say } = setup();
+		expect((await say()).status).toBe(201);
+		const days = await say({ method: 'GET', origin: undefined });
+		expect(days.status).toBe(200);
+		expect(days.headers['access-control-allow-origin']).toBeUndefined();
+		expect((await say({ method: 'GET', day: '2026-12-30', origin: undefined })).status).toBe(200);
+		expect((await say({ origin: undefined, body: JSON.stringify(part({ part: 1 })) })).status).toBe(
+			403
+		);
+	});
+
 	it('refuses what is no part, too large, or from a day it cannot be', async () => {
 		const { say, files } = setup();
 		for (const body of [
