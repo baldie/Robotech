@@ -91,10 +91,11 @@ describe('the options a capture ran with (#2817)', () => {
 
 describe('the switches of decided toggles (#3020, #3021, #3598)', () => {
 	it('still names each kill switch in the link, off the Experimental list', () => {
+		// With `?bootdrop=off`..`?wheelie=off` (#3731) too.
 		const link =
-			'?mpchat=off&crouch=off&feetsteer=off&meterbg=black&wingsweep=off&birds=off&invidbleed=off';
+			'?mpchat=off&crouch=off&feetsteer=off&meterbg=black&wingsweep=off&birds=off&invidbleed=off&bootdrop=off&brakeslide=off&skid=off&wheelie=off';
 		expect(line({ link, registry: EXPERIMENTS })).toBe(
-			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black, wingsweep=off, birds=off, invidbleed=off'
+			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black, wingsweep=off, birds=off, invidbleed=off, bootdrop=off, brakeslide=off, skid=off, wheelie=off'
 		);
 	});
 });

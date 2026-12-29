@@ -12,9 +12,8 @@ import { riding, rulesOf, speedOf, steps } from './armourSkid.checks';
 export const slideHands = (side = 1) =>
 	hands({ foot: () => ({ ...STAND_STILL, forward: -1, right: side }) });
 
-/** The town's rules with the slide on, its main street open from end to end (#3270). */
-export const slideRules = (seed: number, more = '&brakeslide=on') =>
-	rulesOf(seed, `${more}&saddlegun=off`);
+/** The town's rules with the slide on by default (#3731), its main street open from end to end (#3270). */
+export const slideRules = (seed: number, more = '') => rulesOf(seed, `${more}&saddlegun=off`);
 
 /** How far (m) the Cyclone's wheels are into a wall or a car, on plan. */
 export function sunkIn(run: Run, rules: RunRules): number {
