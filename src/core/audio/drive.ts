@@ -110,6 +110,8 @@ export interface DriveHeard {
 		readonly bike?: true;
 	};
 	readonly out?: true;
+	/** Thrown off on a wheelie wipeout (#3378): not a voluntary dismount. */
+	readonly thrown?: true;
 	/**
 	 * It is a bike's (#2894): no door shuts, its tyres do not squeal, and its engine is a hum of its
 	 * own (#2904, ./cycloneHum), with no key, revs or sputter of a car's.
