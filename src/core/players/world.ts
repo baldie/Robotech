@@ -100,6 +100,7 @@ export const OWNER = {
 	trucks: 'world',
 	flowers: 'world',
 	brushing: 'player',
+	hallucination: 'player',
 	birds: 'world',
 	swingDoors: 'world',
 	mesa: 'world',

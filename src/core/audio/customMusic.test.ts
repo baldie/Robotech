@@ -16,19 +16,21 @@ import {
 } from './customMusic';
 
 describe('customMusic catalog (#3581)', () => {
-	it('holds all six #3471 moments in one list, with only the two wired slots active', () => {
+	it('holds all music moments in one list, with wired slots active', () => {
 		expect(MUSIC_MOMENTS.map((m) => m.id)).toEqual([
 			'start',
 			'disc',
 			'earthOpening',
 			'earthRide',
 			'earthFight',
+			'earthHallucination',
 			'credits'
 		]);
-		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.id)).toEqual(['start', 'disc']);
+		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.id)).toEqual(['start', 'disc', 'earthHallucination']);
 		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.fileName)).toEqual([
 			'game_music_start_loop',
-			'idol_song'
+			'idol_song',
+			'earth_music_invid_hallucination'
 		]);
 	});
 
@@ -116,6 +118,7 @@ describe('Settings menu formatting', () => {
 	it('lists the expected file names in the helper line before picking', () => {
 		expect(customMusicAbout(empty)).toContain('game_music_start_loop');
 		expect(customMusicAbout(empty)).toContain('idol_song');
+		expect(customMusicAbout(empty)).toContain('earth_music_invid_hallucination');
 		expect(customMusicBadge(empty)).toBe('');
 	});
 
@@ -130,7 +133,7 @@ describe('Settings menu formatting', () => {
 			},
 			notice: 'none'
 		};
-		expect(customMusicBadge(snapshot)).toBe('1 of 2');
+		expect(customMusicBadge(snapshot)).toBe('1 of 3');
 		expect(customMusicRows(snapshot)).toEqual([
 			{
 				id: 'start',
@@ -144,6 +147,13 @@ describe('Settings menu formatting', () => {
 				label: "Idol's disc",
 				fileName: 'idol_song',
 				status: "Couldn't play — game's track",
+				isCustom: false
+			},
+			{
+				id: 'earthHallucination',
+				label: 'Flowers of Life',
+				fileName: 'earth_music_invid_hallucination',
+				status: "Game's track (silent for now)",
 				isCustom: false
 			}
 		]);

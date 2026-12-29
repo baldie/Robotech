@@ -8,7 +8,7 @@
  */
 
 export type MusicMomentId =
-	'start' | 'disc' | 'earthOpening' | 'earthRide' | 'earthFight' | 'credits';
+	'start' | 'disc' | 'earthOpening' | 'earthRide' | 'earthFight' | 'earthHallucination' | 'credits';
 
 export interface MusicMoment {
 	readonly id: MusicMomentId;
@@ -28,10 +28,9 @@ export interface MusicMoment {
 }
 
 /**
- * The six music moments from #3471 in one list.
- * Only the two slots that exist in the game today (`start` and `disc`) have
- * `inGame: true`; each Earth/credits moment joins when its slot lands with
- * #3471 or #3411.
+ * The music moments in one list (#3471, #3713).
+ * Active slots have `inGame: true`; each remaining Earth/credits moment joins
+ * when its slot lands with #3471 or #3411.
  */
 export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 	{
@@ -67,6 +66,13 @@ export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 		label: 'Fights on Earth',
 		fileName: 'earth_music_fight_loop',
 		inGame: false,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthHallucination',
+		label: 'Flowers of Life',
+		fileName: 'earth_music_invid_hallucination',
+		inGame: true,
 		hasDefaultTrack: false
 	},
 	{

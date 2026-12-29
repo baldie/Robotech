@@ -308,6 +308,11 @@ import type { TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
 import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
+import {
+	hallucinationDisarms,
+	type HallucinationEvent,
+	type HallucinationState
+} from './earth/hallucination';
 import type { Flock } from './earth/birds';
 import type { BirdRules } from './earth/birdStep';
 import type { DoorSwing, SwingDoor } from './earth/swingDoors';
@@ -1497,6 +1502,8 @@ export interface Run {
 	readonly flowers?: Flowers;
 	/** The pilot is in among one's vines (#3371, earth/flowerStep `brushes`). Absent: clear of them. */
 	readonly brushing?: true;
+	/** The Flowers of Life hallucination spell (#3713, earth/hallucination). Absent: clear. */
+	readonly hallucination?: HallucinationState;
 	/** The flocks on the Earth town's roofs (#3239, earth/birds): where each sits, or flies to. Absent without their rules. */
 	readonly birds?: readonly Flock[];
 	/** The Earth town's street doors on the move (#3366, earth/swingDoors). Absent: every one is shut. */
@@ -1925,6 +1932,8 @@ export interface RunStep {
 	readonly flowers?: { readonly torn: Vec3 };
 	/** The pilot came up against a Flower of Life's foliage this step (#3371), on foot or riding: where they were. */
 	readonly brushed?: Vec3;
+	/** Flowers of Life hallucination transitions this step (#3713). */
+	readonly hallucination?: HallucinationEvent;
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -2673,8 +2682,13 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const crossed = moveWorld ? crossfired(step, rules) : step;
 	// Both hands on a car (#2356): the gun and the missiles are quiet, as is the step that hurled it.
 	// So in a grip (#2418): both hands on the foe, from the grab to the throw.
+	// So under the Flowers of Life hallucination spell or recovery (#3713): combat is temporarily disabled.
 	const armed =
-		was.mode?.carry || step.run.mode?.carry || was.mode?.grip || step.run.mode?.grip
+		was.mode?.carry ||
+		step.run.mode?.carry ||
+		was.mode?.grip ||
+		step.run.mode?.grip ||
+		hallucinationDisarms(step.run.hallucination)
 			? unarmed(input)
 			: input;
 	// The Cyclone's own guns, in armour (#2915).
@@ -2697,8 +2711,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const weathered = (!turned.run.opening && rules.mesa?.code.mesaStep(turned, rules)) || turned;
 	// A cell thrown (#2900) flies, before the Scouts feel it.
 	const thrown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
-	// The pilot has moved: up against a Flower of Life (#3371), or clear of it.
-	const flown = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
+	// The pilot has moved: up against a Flower of Life (#3371), or clear of it,
+	// and lingering in its shelter zone advances the hallucination spell (#3713).
+	const brushed = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
+	const flown = rules.flowers?.code.hallucinate(brushed, rules) ?? brushed;
 	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
 	const blasted = (s: RunStep) => rules.scouts?.soldiers?.blown(s) ?? s;
 	// In the opening (#2913) they walk its rounds.
@@ -4253,7 +4269,14 @@ function tankStep(
 export function mineNow(run: Run, rules: RunRules): boolean {
 	const { foot: pilot } = run;
 	if (!rules.mines || !run.mines?.held || !pilot?.grounded) return false;
-	if (run.drive || run.tramRide || run.lift || run.death.mia) return false;
+	if (
+		run.drive ||
+		run.tramRide ||
+		run.lift ||
+		run.death.mia ||
+		hallucinationDisarms(run.hallucination)
+	)
+		return false;
 	return !handNow(run, rules) && !besideBike(run, rules);
 }
 
@@ -9624,6 +9647,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
 		!run.lift &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
+		!hallucinationDisarms(run.hallucination) &&
 		flying(run.mission) &&
 		canShootNow(run.places);
 	const { blaster, fires, cue } = code.stepBlaster(

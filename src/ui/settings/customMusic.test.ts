@@ -238,9 +238,9 @@ describe('mountCustomMusic Settings UI (#3581)', () => {
 
 			expect(dom.panel.hidden).toBe(false);
 			expect(dom.pickSpan.textContent).toBe('Change music folder');
-			expect(dom.pickLamp.textContent).toBe('1 of 2');
+			expect(dom.pickLamp.textContent).toBe('1 of 3');
 			expect(dom.reset.hidden).toBe(false);
-			expect(dom.list.children).toHaveLength(2);
+			expect(dom.list.children).toHaveLength(3);
 
 			// Reset moves focus back to pick button when panel hides.
 			dom.reset.focus();

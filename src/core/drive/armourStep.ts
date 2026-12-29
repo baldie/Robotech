@@ -2,6 +2,7 @@
  * The Cyclone's armour (#2915) in `stepRun`: the change, its walk, its guns and
  * the blows it takes. The rules are ./armour's; the order is `stepRun`'s own.
  */
+import { hallucinationDisarms } from '../earth/hallucination';
 import { discGun } from '../earth/invidDiscs';
 import {
 	SCOUT,
@@ -649,7 +650,12 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 	if (!d?.armour || !t || !pilot || !kit || !armourBusy(d.armour)) return step;
 	const fire = input.fire?.() ?? false;
 	const launch = input.missile?.() ?? false;
-	const ready = standsArmoured(d) && !d.dry && !run.death.mia && canShootNow(run.places);
+	const ready =
+		standsArmoured(d) &&
+		!d.dry &&
+		!run.death.mia &&
+		!hallucinationDisarms(run.hallucination) &&
+		canShootNow(run.places);
 	const guns = t.gun as BlasterTuning;
 	const {
 		blaster: gun,

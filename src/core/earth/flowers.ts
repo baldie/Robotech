@@ -161,6 +161,13 @@ export const atFlowers = (
 export type Shelter = (from: Spot, at: Vec3) => boolean;
 
 /**
+ * Horizontal radius (m) of a Flower of Life's shelter zone (#3586, #3713, #3733).
+ * Shared by `shelterOf`, `inFlowerShelter` and `flowerShelterDistance` so the
+ * hallucination spell always covers the entire shelter zone with no safe ring.
+ */
+export const shelterRadius = (): number => PATCH.spread;
+
+/**
  * What `patches` hide from the Invid's guns at `clock`: whoever is in among the vines of
  * one that is not bare, or has it between them and the gun. That is by the plan alone, so
  * one that looks down over a plant spares whoever is behind it too; somebody up over the
@@ -174,6 +181,7 @@ export function shelterOf(
 ): Shelter | undefined {
 	const up = patches.filter((_, k) => grown(f, k, clock, t) >= t.shelters);
 	if (!up.length) return undefined;
+	const radius = shelterRadius();
 	return (from, at) => {
 		if (at.y >= PATCH.tall[1]) return false;
 		const [dx, dz] = [at.x - from.x, at.z - from.z];
@@ -181,9 +189,47 @@ export function shelterOf(
 		return up.some((p) => {
 			const along = long && ((p.x - from.x) * dx + (p.z - from.z) * dz) / long;
 			const k = Math.min(1, Math.max(0, along));
-			return gap(p, { x: from.x + dx * k, z: from.z + dz * k }) < PATCH.spread;
+			return gap(p, { x: from.x + dx * k, z: from.z + dz * k }) < radius;
 		});
 	};
+}
+
+/**
+ * Whether `at` is inside the shelter zone of any untorn Flower of Life at `clock`
+ * (#3586, #3713, #3733): delegates directly to `shelterOf` so any enlargement of
+ * the shelter zone is covered automatically with no ring safe from both.
+ */
+export function inFlowerShelter(
+	patches: readonly Patch[] | undefined,
+	f: Flowers | undefined,
+	clock: number,
+	at: Vec3,
+	t: FlowerTuning = FLOWERS
+): boolean {
+	return !!patches?.length && !!shelterOf(patches, f, clock, t)?.(at, at);
+}
+
+/**
+ * Metres from `at` to the nearest untorn Flower of Life's shelter boundary
+ * (0 when inside `inFlowerShelter`, Infinity when no patch is active).
+ */
+export function flowerShelterDistance(
+	patches: readonly Patch[] | undefined,
+	f: Flowers | undefined,
+	clock: number,
+	at: Vec3,
+	t: FlowerTuning = FLOWERS
+): number {
+	if (!patches?.length) return Infinity;
+	if (inFlowerShelter(patches, f, clock, at, t)) return 0;
+	const radius = shelterRadius();
+	let best = Infinity;
+	for (let k = 0; k < patches.length; k++) {
+		if (grown(f, k, clock, t) < t.shelters) continue;
+		const d = Math.max(0, gap(patches[k]!, at) - radius);
+		if (d < best) best = d;
+	}
+	return best;
 }
 
 /** Whether `shelter` keeps an Invid with its guns at `from` from firing at any of `at`: where it has its quarry, and what it is already on. */

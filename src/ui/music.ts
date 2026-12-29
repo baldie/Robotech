@@ -41,6 +41,8 @@ export interface Music {
 	 * the run has started; falls back to the game's track if the file fails.
 	 */
 	setOverride(url: string | null, onBroken?: () => void): void;
+	/** Whether the player has muted music (#3713). */
+	isMuted(): boolean;
 }
 
 /** One recording, in both codecs: OGG Vorbis where it plays, else AAC. */
@@ -283,5 +285,5 @@ export function startMusic(
 		music.currentTime = 0;
 		if (launched && !silenced) play();
 	}
-	return { play, restart, duck, silence, setOverride };
+	return { play, restart, duck, silence, setOverride, isMuted: () => mutes.music };
 }
