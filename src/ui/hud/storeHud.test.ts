@@ -57,7 +57,7 @@ describe('a truck’s list on Earth (#2903)', () => {
 		{ item: 'mines', level: null, price: 3 }
 	] as const;
 
-	it('has a depot’s look and keys, its own goods, and dims what the pilot’s scrap cannot pay for', () => {
+	it('has a depot’s look and keys, its own goods, and dims what the tank cannot pay for', () => {
 		const chips = truckChips(lines, (i) => (i === 'tank' ? 'short' : null), 'mouse');
 		expect(chips.map((c) => [c.item, c.key, c.level, priceText(c), c.dim])).toEqual([
 			['tank', '1', '1/2', 'next 9', true],

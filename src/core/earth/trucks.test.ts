@@ -204,15 +204,6 @@ describe('spending scrap (#3438)', () => {
 		}
 	});
 
-	it('rides on for longer with a bigger tank full', () => {
-		const run = mounted(tank(open(), TRUCK.sizes[2], TRUCK.sizes[2]));
-		const burnt = last(play(run, 60));
-		const small = mounted(tank(open(), TRUCK.sizes[0]));
-		const used = (a: Run, b: Run) => a.tank!.level - b.tank!.level;
-		expect(used(run, burnt)).toBeGreaterThan(0);
-		expect(used(run, burnt)).toBeCloseTo(used(small, last(play(small, 60))), 6);
-	});
-
 	it('sets a pair of mines down by the tail for scrap, to be picked up, and no more than there is room for', () => {
 		const run = scrap(open(), 10);
 		expect(mines(run)).toEqual([]);
@@ -245,6 +236,18 @@ describe('spending scrap (#3438)', () => {
 		expect(sold).toBeLessThan(20);
 		const spots = mines(more).map((d) => `${d.at.x.toFixed(2)}:${d.at.z.toFixed(2)}`);
 		expect(new Set(spots).size).toBe(sold * TRUCK.pair);
+	});
+});
+
+// (The group's name is #2903's: it is scrap that pays now, above.)
+describe('spending out of the tank (#2903)', () => {
+	it('rides on for longer with a bigger tank full', () => {
+		const run = mounted(tank(open(), TRUCK.sizes[2], TRUCK.sizes[2]));
+		const burnt = last(play(run, 60));
+		const small = mounted(tank(open(), TRUCK.sizes[0]));
+		const used = (a: Run, b: Run) => a.tank!.level - b.tank!.level;
+		expect(used(run, burnt)).toBeGreaterThan(0);
+		expect(used(run, burnt)).toBeCloseTo(used(small, last(play(small, 60))), 6);
 	});
 
 	it('is where mines come from now: none lie about as a run starts', () => {
