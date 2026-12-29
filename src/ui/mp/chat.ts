@@ -41,6 +41,8 @@ export interface ChatOptions {
 	readonly client: Pick<MpClient, 'say' | 'chat' | 'slowed' | 'phrase' | 'typing'>;
 	/** Hands the keys back to the game once the field closes (the canvas's focus). */
 	readonly refocus: () => void;
+	/** Called as the field opens (e.g. to release on-foot pointer lock, #3757). */
+	readonly onOpen?: () => void;
 	/** Whether the touch layout is up: the chat button shows. */
 	readonly touch: () => boolean;
 }
@@ -133,6 +135,9 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		if (open) return;
 		open = true;
 		lastKeyMs = null;
+		// On foot the canvas holds the pointer lock (#3757): release it so phrases and the field can be clicked.
+		if (options.onOpen) options.onOpen();
+		else if (doc.pointerLockElement) doc.exitPointerLock?.();
 		form.hidden = false;
 		phrases.hidden = false;
 		panel.classList.add('mp-chat-typing');

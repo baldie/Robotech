@@ -10,6 +10,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { EARTH_VARIANT, RAND_CYCLONE_MODEL, variantRoot } from '../gameAssets';
 import { RIDER_JOINTS, type ArmouredRiderModel, type RiderJoint } from './armouredRiderModel';
+import { dressEarthHelmet } from './earthHelmet';
 import { createJointedModel, type JointedSpec } from './jointedModel';
 
 export const RAND_URL = `${variantRoot(RAND_CYCLONE_MODEL, EARTH_VARIANT)}rand.glb`;
@@ -23,8 +24,8 @@ export const createRandModel = (
 	scene: Scene,
 	from: AssetContainer,
 	{ own }: Pick<JointedSpec<RiderJoint>, 'own'> = {}
-): ArmouredRiderModel =>
-	createJointedModel(scene, from, {
+): ArmouredRiderModel => {
+	const model = createJointedModel(scene, from, {
 		...(own ? { own } : {}),
 		name: 'Rand',
 		joints: RIDER_JOINTS,
@@ -32,3 +33,6 @@ export const createRandModel = (
 		lights: { flash: 0 },
 		room: { lo: [-1.6, -0.3, -1.4], hi: [1.6, 2.9, 1.9] }
 	});
+	dressEarthHelmet(model.meshes, 'head');
+	return model;
+};

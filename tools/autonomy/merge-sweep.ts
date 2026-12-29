@@ -2,8 +2,8 @@
 // (.github/workflows/merge-sweep.yml) so a nightly Windows Update restart no
 // longer stops it. Every 5 minutes it merges each green PR, oldest first:
 //
-//   1. open PRs, not drafts (Tower holds a PR by marking it draft), head in
-//      this repo (a fork's head is never merged unattended);
+//   1. open PRs, not drafts and not labelled `held` (either holds a PR), head
+//      in this repo (a fork's head is never merged unattended);
 //   2. mergeable_state `clean`, and the check runs `ci` and `visual` on the
 //      head SHA both `success`;
 //   3. under Vercel's daily deploy cap: the production builds Vercel actually
@@ -884,7 +884,9 @@ export interface StuckDeps {
 	now(): Date;
 	log(line: string): void;
 	listOpenPrs(): Promise<OpenPr[]>;
-	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	getPr(
+		n: number
+	): Promise<{ headSha: string; mergeableState: string; draft: boolean; labels?: string[] }>;
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	/** The head commit's committer date and the PR's comments, oldest first. */
 	prActivity(
@@ -1099,7 +1101,9 @@ export interface SweepDeps {
 	sleep(ms: number): Promise<void>;
 	log(line: string): void;
 	listOpenPrs(): Promise<OpenPr[]>;
-	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	getPr(
+		n: number
+	): Promise<{ headSha: string; mergeableState: string; draft: boolean; labels?: string[] }>;
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	mainCommits(since: Date): Promise<{ headSha: string; commits: MainCommit[] }>;
 	/** Production builds Vercel made since then; absent without Vercel credentials. */
@@ -1309,10 +1313,18 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 
 	const merged: number[] = [];
 	for (const pr of list) {
+		if ((pr.labels ?? []).includes(HELD_LABEL)) {
+			deps.log(`#${pr.number}: skip, held`);
+			continue;
+		}
 		// Read it fresh: an earlier merge can make it behind or conflicting.
 		const fresh = await deps.getPr(pr.number);
 		if (fresh.draft) {
 			deps.log(`#${pr.number}: skip, now a draft`);
+			continue;
+		}
+		if ((fresh.labels ?? []).includes(HELD_LABEL)) {
+			deps.log(`#${pr.number}: skip, held`);
 			continue;
 		}
 		const input = {
@@ -1646,7 +1658,7 @@ async function readyForBatch(
 		const full = suspects.length === 0 && ready.filter((r) => !r.pipeline).length >= cap;
 		if (full && !pipeline) continue;
 		const fresh = await deps.getPr(pr.number);
-		if (fresh.draft) continue;
+		if (fresh.draft || (fresh.labels ?? []).some((l) => KEEP_OUT.includes(l))) continue;
 		const runs = await deps.checkRuns(pr.headSha);
 		const verdict = await gatedVerdict(deps, pr, {
 			mergeableState: fresh.mergeableState,
@@ -1697,6 +1709,10 @@ async function mergeMembers(
 		const fresh = await deps.getPr(m.number);
 		if (fresh.draft) {
 			stopped = `#${m.number} is now a draft`;
+			break;
+		}
+		if ((fresh.labels ?? []).includes(HELD_LABEL)) {
+			stopped = `#${m.number} is now held`;
 			break;
 		}
 		const verdict = await gatedVerdict(deps, pr, {
@@ -1997,7 +2013,8 @@ export function githubDeps(
 			return {
 				headSha: pr.head.sha,
 				mergeableState: pr.mergeable_state ?? 'unknown',
-				draft: pr.draft
+				draft: pr.draft,
+				labels: (pr.labels ?? []).map((l) => l.name)
 			};
 		},
 		async checkRuns(sha) {

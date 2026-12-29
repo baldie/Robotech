@@ -12,8 +12,9 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
+import { heardBy } from '../players/events';
 import { code, hands, rules as macross, start, use } from '../players/stepWorld.checks';
-import { createWorld, seatOf, SOLO, stepWorld } from '../players/world';
+import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL } from './feel';
 import { scoutAt, scoutUp } from './scout';
@@ -379,6 +380,124 @@ describe('its guns (#2915)', () => {
 		expect(steps.at(-1)!.run.scouts![0]!.health.left).toBeLessThan(TIERS.grunt);
 		const again = play(armoured(), 60 * 7, MISSILES);
 		expect(again.filter((s) => s.armour?.salvo).length).toBe(2);
+	});
+
+	describe('pressing for missiles while they reload (#3470)', () => {
+		/** Run `armoured()` through a salvo, then press at the given ticks after launch. */
+		const afterSalvo = () => {
+			const launched = stepRun(armoured(), MISSILES, rules);
+			expect(launched.armour?.salvo).toBe(true);
+			expect(launched.armour?.empty).toBeUndefined();
+			// Step until the last missile of the salvo leaves and the reload starts.
+			let run = launched.run;
+			let rippleTicks = 0;
+			while (run.drive!.armour!.missiles.reloadMs <= 0) {
+				const s = stepRun(run, MISSILES, rules);
+				// Quiet while the current salvo is still rippling out.
+				expect(s.armour?.empty, `ripple tick ${rippleTicks}`).toBeUndefined();
+				expect(s.armour?.salvo).toBeUndefined();
+				run = s.run;
+				rippleTicks++;
+			}
+			expect(rippleTicks).toBeGreaterThan(0);
+			return run;
+		};
+
+		it('says empty once per press while reloading, including the final reload tick, then fires again', () => {
+			let run = afterSalvo();
+			// No press: silent.
+			const idle = stepRun(run, STILL, rules);
+			expect(idle.armour?.empty).toBeUndefined();
+			run = idle.run;
+
+			// Press mid-reload: empty, once per press.
+			const first = stepRun(run, MISSILES, rules);
+			expect(first.armour?.empty).toBe(true);
+			expect(first.armour?.salvo).toBeUndefined();
+			const quiet = stepRun(first.run, STILL, rules);
+			expect(quiet.armour?.empty).toBeUndefined();
+			const second = stepRun(quiet.run, MISSILES, rules);
+			expect(second.armour?.empty).toBe(true);
+
+			// Step down to the very last tick before reload finishes (0 < reloadMs <= STEP_MS).
+			run = second.run;
+			while (run.drive!.armour!.missiles.reloadMs > 1000 / 60 + 1e-6) {
+				run = stepRun(run, STILL, rules).run;
+			}
+			expect(run.drive!.armour!.missiles.reloadMs).toBeGreaterThan(0);
+			// On that last reload tick, the press still cannot fire, so it says empty.
+			const lastReload = stepRun(run, MISSILES, rules);
+			expect(lastReload.armour?.empty).toBe(true);
+			expect(lastReload.armour?.salvo).toBeUndefined();
+			expect(lastReload.run.drive!.armour!.missiles.reloadMs).toBe(0);
+
+			// Next tick: loaded, so a press launches the next salvo and does not say empty.
+			const ready = stepRun(lastReload.run, MISSILES, rules);
+			expect(ready.armour?.salvo).toBe(true);
+			expect(ready.armour?.empty).toBeUndefined();
+		});
+
+		it('stays quiet in the saddle, mid-transform, dry, MIA, or on foot even while reloading', () => {
+			const reloading = afterSalvo();
+			expect(reloading.drive!.armour!.missiles.reloadMs).toBeGreaterThan(3000);
+
+			// Mid-transform folding back to motorcycle.
+			const folding = stepRun(reloading, change, rules).run;
+			expect(inArmour(folding.drive)).toBe(true);
+			expect(standsArmoured(folding.drive)).toBe(false);
+			expect(stepRun(folding, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// Folded back into the saddle while reloadMs is still > 0.
+			const saddle = after(folding, CHANGE, STILL);
+			expect(inArmour(saddle.drive)).toBe(false);
+			expect(saddle.drive!.armour!.missiles.reloadMs).toBeGreaterThan(2000);
+			expect(stepRun(saddle, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// On foot.
+			const onFootRun = after(saddle, 1, use);
+			expect(onFootRun.drive ?? null).toBeNull();
+			expect(stepRun(onFootRun, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// Tank dry while standing in armour.
+			const dry = {
+				...reloading,
+				drive: { ...reloading.drive!, dry: true as const },
+				tank: { level: 0, max: 10 }
+			};
+			expect(stepRun(dry, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// MIA while standing in armour.
+			const mia = clawed(reloading, { building: 3 });
+			expect(mia.death.mia).not.toBeNull();
+			expect(stepRun(mia, MISSILES, rules).armour?.empty).toBeUndefined();
+		});
+
+		it('still says empty after getting off and back on while the pods are still loading', () => {
+			const reloading = afterSalvo();
+			const folded = after(after(reloading, 1, change), CHANGE, STILL);
+			const off = after(folded, 1, use);
+			expect(off.drive ?? null).toBeNull();
+			const backOn = after(off, 1, use);
+			const upAgain = after(after(backOn, 1, change), CHANGE, STILL);
+			expect(standsArmoured(upAgain.drive)).toBe(true);
+			expect(upAgain.drive!.armour!.missiles.reloadMs).toBeGreaterThan(1000);
+			const pressed = stepRun(upAgain, MISSILES, rules);
+			expect(pressed.armour?.empty).toBe(true);
+			expect(pressed.armour?.salvo).toBeUndefined();
+		});
+
+		it('is heard only by the player who pressed in a shared world', () => {
+			const reloading = afterSalvo();
+			const friend = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+			const world = joinWorld(createWorld(reloading, SOLO), 'ben', friend);
+			const out = stepWorld(world, { [SOLO]: MISSILES, ben: STILL }, rules);
+			expect(
+				heardBy(SOLO, { run: seatOf(out.world, SOLO), events: out.events }).armour?.empty
+			).toBe(true);
+			expect(
+				heardBy('ben', { run: seatOf(out.world, 'ben'), events: out.events }).armour?.empty
+			).toBeUndefined();
+		});
 	});
 
 	/** `run` with Scouts at these spots ahead of it (m) and to its side, all after it. */

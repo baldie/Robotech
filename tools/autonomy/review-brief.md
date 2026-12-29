@@ -110,7 +110,7 @@ flags: you post one comment yourself and change no code). Otherwise walk
 `docs/review/orientation.md` §2 directly; state in your comment which you did.
 
 If the PR touches multiplayer code, read the TDD gate's failing messages (the
-`tdd gate` stage of `ci fast`, and the failing run in the body) and judge
+`tdd gate` stage of `ci fast` (or `ci fast 1/2`, #3680), and the failing run in the body) and judge
 whether each case failed for the right reason: the missing behaviour, not a
 typo or a stub that cannot pass.
 

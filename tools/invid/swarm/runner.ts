@@ -12,7 +12,9 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync 
 import { dirname } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import type { Rect } from '../../../src/core/city/layout';
 import { citySim } from '../../../src/core/city/simCity';
+import { box } from '../../../src/core/collision/proxy';
 import { TIERS } from '../../../src/core/combat/damage';
 import { clearLine } from '../../../src/core/guide/alert';
 import { stepGuardian } from '../../../src/core/guardian/guardian';
@@ -32,6 +34,8 @@ import {
 	type RunRules,
 	type RunStep
 } from '../../../src/core/run';
+import { LAYER } from '../../../src/core/world/layers';
+import type { WorldBox } from '../../../src/core/world/world';
 import { CELLS } from '../../../src/core/earth/cellTuning';
 import { FEEL } from '../../../src/core/earth/feel';
 import { royalAt } from '../../../src/core/earth/royal';
@@ -302,6 +306,22 @@ export function mindedRules(
 	return rules;
 }
 
+/** `rules` with something standing on `rect`, on the ground the Invid go by and nowhere else (#3513, `SwarmCase.shuts`). */
+function shutTo(rules: RunRules, rect: Rect): RunRules {
+	const scouts = rules.scouts!;
+	const { world } = scouts.world;
+	const plug: WorldBox = {
+		box: box(
+			{ x: (rect.x0 + rect.x1) / 2, y: 1.5, z: (rect.z0 + rect.z1) / 2 },
+			{ x: (rect.x1 - rect.x0) / 2, y: 1.5, z: (rect.z1 - rect.z0) / 2 }
+		),
+		layers: LAYER.STRUCTURE
+	};
+	// Another world by name, so nothing worked out for the open one is kept; what has gone or fallen in it is shared.
+	const shut = { ...world, boxes: [...world.boxes, plug] };
+	return { ...rules, scouts: { ...scouts, world: { ...scouts.world, world: shut } } };
+}
+
 /** `c` played to its end, which is never later than its horizon. `sink` is told every tick and can change nothing. */
 export function runCase(
 	c: SwarmCase,
@@ -312,7 +332,7 @@ export function runCase(
 ): Summary {
 	const wrong = faultsOf(c);
 	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
-	const rules = mindedRules(c, tells, orderLog, profile);
+	let rules = mindedRules(c, tells, orderLog, profile);
 	let run = beginRun(c, rules);
 	const roster = run.scouts!.map((s) => s.id).join();
 	const hasRoyals = (c.royals ?? 0) > 0;
@@ -353,6 +373,7 @@ export function runCase(
 						rules
 					).run;
 			}
+		if (c.shuts?.tick === ticks) rules = shutTo(rules, c.shuts.rect);
 		const was = run;
 		const step = stepRun(run, handsAt(c.script, ticks), rules);
 		run = step.run;

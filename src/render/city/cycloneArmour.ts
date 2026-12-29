@@ -13,7 +13,8 @@ const EASE = {
 	down: 0.25,
 	settle: 0.12,
 	lean: 0.12,
-	air: 0.07,
+	air: 0.08,
+	airLand: 0.08,
 	squat: 0.05,
 	skid: 0.07,
 	light: 0.03,
@@ -56,8 +57,9 @@ export function createArmourLook() {
 	let aim = 0;
 	let launch = 0;
 	let settle = 0;
-	// Off the ground, and on its knees after (#3299).
+	// Off the ground, and on its knees after (#3299, #3694).
 	let air = 0;
+	let rise = 0;
 	let airStrafe = 0;
 	let squat = 0;
 	let burn = 0;
@@ -76,7 +78,7 @@ export function createArmourLook() {
 		last = clock;
 		const a = drive?.armour;
 		if (!drive || !a || !inArmour(drive)) {
-			aim = launch = settle = air = airStrafe = squat = burn = skid = hover = ran = 0;
+			aim = launch = settle = air = rise = airStrafe = squat = burn = skid = hover = ran = 0;
 			steps = 1;
 			lean = { ahead: 0, right: 0 };
 			return null;
@@ -85,7 +87,7 @@ export function createArmourLook() {
 		// Folding, it goes out of its stance as it goes into the change: never at once.
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
-			aim = launch = settle = air = airStrafe = squat = burn = skid = hover = ran = 0;
+			aim = launch = settle = air = rise = airStrafe = squat = burn = skid = hover = ran = 0;
 			steps = 1;
 			lean = { ahead: 0, right: 0 };
 			return { k: a.k, stance: null };
@@ -98,7 +100,10 @@ export function createArmourLook() {
 		aim = toward(aim, fires ? 1 : 0);
 		launch = toward(launch, launches ? 1 : 0);
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
-		air = approach(air, drive.air ? 1 : 0, dt, EASE.air);
+		const riseWant = drive.air ? smoothstep(-RISING, RISING, drive.vy) : 0;
+		rise = drive.air && air < 1e-3 ? riseWant : approach(rise, riseWant, dt, EASE.air);
+		air = approach(air, drive.air ? 1 : 0, dt, drive.air ? EASE.air : EASE.airLand);
+		if (!drive.air && air < 1e-3) air = 0;
 		squat = approach(squat, (a.bent?.ms ?? 0) / ARMOUR.jump.bentMs, dt, EASE.squat);
 		// Into its glide from a stand, a landing or a skid, its legs never start to run.
 		if (a.hover && ran < 0.2) steps = 0;
@@ -140,7 +145,7 @@ export function createArmourLook() {
 				kick: gun.fired ? settle * Math.min(1, gun.waitMs / ARMOUR.gun.gapMs) : 0,
 				launch: settle * launch,
 				air: settle * air,
-				rise: smoothstep(-RISING, RISING, drive.vy),
+				rise,
 				...(airStrafe !== 0 ? { airStrafe: settle * airStrafe } : {}),
 				squat: settle * squat,
 				skid: settle * skid,

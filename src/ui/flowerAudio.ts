@@ -27,7 +27,7 @@ import {
 } from '../core/audio/flowers';
 import type { EngineAudio } from './engineAudio';
 
-/** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
+/** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx/earth_flowers.sfx). */
 export const FLOWER_URLS: Readonly<
 	Record<FlowerClip, { readonly ogg: string; readonly aac: string }>
 > = {
@@ -37,6 +37,9 @@ export const FLOWER_URLS: Readonly<
 	earth_flower_pull_1: { ogg: pull1Ogg, aac: pull1Aac },
 	earth_flower_pull_2: { ogg: pull2Ogg, aac: pull2Aac }
 };
+
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = FLOWER_URLS;
 
 export interface FlowerAudio {
 	/** Fetches the clips once the bus exists, ahead of the first patch on Earth. */
