@@ -9,13 +9,17 @@
 import { seeded } from '../breach/random';
 import { doorwayAt } from '../city/doorways';
 import type { Placement } from '../city/dressing';
+import { Panes } from '../city/glass';
 import { groundTop } from '../city/ground';
 import { isCar, itemSize, type ItemRef } from '../city/kits';
 import { SIDEWALK, type Building, type CityLayout } from '../city/layout';
 import { placeRect } from '../city/prefabs';
+import { isLampItem } from '../city/streetProps';
 import { reachOf } from '../collision/reach';
 import { atFlowers } from './flowers';
 import { atGarage, toRect } from './garage';
+import { homeGaps } from './homeInterior';
+import { isHomeId } from './homePrefabs';
 import { isRuinId, type RuinId } from './ruinPlans';
 import { atTruck } from './trucks';
 
@@ -24,6 +28,10 @@ const LEFT = {
 	dumpster: 4,
 	generator: 3,
 	transformer: 3,
+	/** Nothing stands before a window lower than `low`, nor within `by` of either side of it (m): it is a way in. */
+	window: { low: 3, by: 0.4 },
+	/** A street light down in the road lies this far from its foot (m). */
+	light: 8.5,
 	/** Off the wall (m), clear of everything else that stands by this, and room before it for a pilot. */
 	off: 0.35,
 	clear: 1,
@@ -37,7 +45,7 @@ export const ahead = (p: Spot, yaw: number, by: number): Spot => ({
 });
 
 /** A point of ruin `b`'s own plan where it stands in the town. */
-export function ruinSpot(b: Building, x: number, z: number): Spot {
+export function onRuin(b: Building, x: number, z: number): Spot {
 	const { prefab: p } = b;
 	const r = placeRect({ x0: x, x1: x, z0: z, z1: z }, p!.x, p!.z, p!.yaw);
 	return { x: r.x0, z: r.z0 };
@@ -48,7 +56,7 @@ export const ruinYaw = (
 	[x, z]: readonly [number, number],
 	to: readonly [number, number]
 ) => {
-	const [p, q] = [ruinSpot(b, x, z), ruinSpot(b, ...to)];
+	const [p, q] = [onRuin(b, x, z), onRuin(b, ...to)];
 	return Math.atan2(q.x - p.x, q.z - p.z);
 };
 
@@ -67,7 +75,7 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 	const rnd = seeded((layout.seed ^ 0x3438_1e) >>> 0);
 	const out: Placement[] = [];
 	for (const { b } of ruinsOf(layout, 'ruin-shop')) {
-		const { x, z } = ruinSpot(b, COPIER.x, COPIER.z);
+		const { x, z } = onRuin(b, COPIER.x, COPIER.z);
 		out.push({
 			item: 'office/copier',
 			x,
@@ -99,15 +107,30 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 			);
 		}) &&
 		[...standing, ...out].every(
-			(o) => Math.hypot(o.x - p.x, o.z - p.z) > r + LEFT.clear + (isCar(o.item) ? 1.5 : 0)
+			(o) =>
+				Math.hypot(o.x - p.x, o.z - p.z) >
+				r + LEFT.clear + (isCar(o.item) ? 1.5 : isLampItem(o.item) && o.roll ? LEFT.light : 0)
 		);
-	const houses = layout.buildings.filter((b) => !b.prefab || !isRuinId(b.prefab.id));
+	const panes = new Panes(layout);
+	const houses = layout.buildings.flatMap((b, id) =>
+		b.prefab && isRuinId(b.prefab.id)
+			? []
+			: [
+					{
+						lot: b.lot,
+						windows: (b.prefab && isHomeId(b.prefab.id)
+							? homeGaps(b, b.prefab.id, id)
+							: panes.ofBuilding(id)
+						).filter((w) => w.y < LEFT.window.low)
+					}
+				]
+	);
 	const lay = (item: ItemRef, many: number, tipped: boolean) => {
 		const [wide, tall, deep] = itemSize(item);
 		const long = tipped ? tall : deep;
 		const reach = Math.hypot(wide, long) / 2;
 		for (let n = 0, tries = 0; n < many && tries < 600; tries++) {
-			const { lot } = houses[Math.floor(rnd() * houses.length)]!;
+			const { lot, windows } = houses[Math.floor(rnd() * houses.length)]!;
 			const side = Math.floor(rnd() * 4);
 			const f = 0.12 + 0.76 * rnd();
 			const askew = (rnd() - 0.5) * (tipped ? 0.5 : 0.12);
@@ -117,6 +140,15 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 					? { x: side ? lot.x1 + by : lot.x0 - by, z: lot.z0 + (lot.z1 - lot.z0) * f }
 					: { x: lot.x0 + (lot.x1 - lot.x0) * f, z: side === 3 ? lot.z1 + by : lot.z0 - by };
 			const yaw = [-Math.PI / 2, Math.PI / 2, Math.PI, 0][side]! + askew;
+			// No window has it before it.
+			const [ox, oz] = [Math.round(Math.sin(yaw)), Math.round(Math.cos(yaw))];
+			const before = windows.some(
+				(w) =>
+					w.out[0] * ox + w.out[1] * oz > 0.9 &&
+					Math.abs((w.x - mid.x) * oz - (w.z - mid.z) * ox) <
+						w.width / 2 + wide / 2 + LEFT.window.by
+			);
+			if (before) continue;
 			// Room for it, and for somebody before it.
 			if (!free(mid, reach) || !free(ahead(mid, yaw, long / 2 + LEFT.room / 2), LEFT.room / 2))
 				continue;

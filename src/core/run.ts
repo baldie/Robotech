@@ -671,7 +671,7 @@ export interface RunRules {
 	readonly swingDoors?: SwingDoorRules | null;
 	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
 	readonly garages?: GarageRules | null;
-	/** The Earth town's trucks (#2903, earth/truckStep), where Protoculture is spent. Absent or null: none. */
+	/** The Earth town's trucks (#2903, earth/truckStep), where scrap is spent (#3438). Absent or null: none. */
 	readonly trucks?: TruckRules | null;
 	/** Scrap (#3438, earth/scrapStep), Earth's money. Absent or null: there is none. */
 	readonly scrap?: ScrapRules | null;
@@ -5286,7 +5286,7 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const ready = input.ready?.() ?? false;
 	// Earth's lull ends on Ready too (#2906).
 	if (ready && rules.invid) step = rules.invid.code.called(step, rules);
-	// Earth's trucks (#2903) sell out of the Cyclone's tank: no wallet there, nor a depot.
+	// Earth's trucks (#2903) sell for scrap (#3438): no wallet there, nor a depot.
 	if (rules.trucks) return rules.trucks.code.trucksStep(step, atTruck, rules);
 	if (!economy || !step.run.wallet) return step;
 	let run = beaconClaim(step.run);

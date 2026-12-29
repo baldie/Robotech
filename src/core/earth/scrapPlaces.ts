@@ -28,7 +28,7 @@ import { atGarage, toRect } from './garage';
 import type { HouseWays, Indoors } from './indoors';
 import { isRuinId } from './ruinPlans';
 import { type ScrapKind, type ScrapPart, type ScrapPlace } from './scrap';
-import { ahead, ruinSpot, ruinsOf, ruinYaw, type Spot } from './scrapLeft';
+import { ahead, onRuin, ruinsOf, ruinYaw, type Spot } from './scrapLeft';
 import { atTruck } from './trucks';
 
 /** How many a house has at the most. */
@@ -80,7 +80,7 @@ export function scrapPlaces(
 		to: readonly [number, number],
 		up = 0
 	) => {
-		const at = ruinSpot(b, x, z);
+		const at = onRuin(b, x, z);
 		const floor = groundTop(layout, at.x, at.z) + up;
 		const part = { kind, ...at, y: floor + y, yaw: ruinYaw(b, [x, z], to), floor };
 		out.push({ part, building });
