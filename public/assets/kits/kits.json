@@ -4429,6 +4429,113 @@
 		"sealed": true
 	},
 	{
+		"id": "ruins",
+		"source": "assets/private/eh98/WornRuins/",
+		"private": true,
+		"sourceHash": "4704171aa4faf1d2",
+		"configHash": "814e57e20ee2cb6f",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 486,
+		"sourceTriangles": 20936,
+		"triangles": 20932,
+		"primitives": 10,
+		"items": [
+			{
+				"id": "ruin-shop",
+				"triangles": 2936,
+				"size": [
+					13.042,
+					6.6,
+					11.061
+				]
+			},
+			{
+				"id": "ruin-shop.far",
+				"triangles": 691,
+				"size": [
+					12.909,
+					6.6,
+					10.943
+				]
+			},
+			{
+				"id": "ruin-shell",
+				"triangles": 6019,
+				"size": [
+					12.265,
+					10.047,
+					9.267
+				]
+			},
+			{
+				"id": "ruin-shell.far",
+				"triangles": 928,
+				"size": [
+					12.12,
+					9.633,
+					9.129
+				]
+			},
+			{
+				"id": "ruin-warehouse",
+				"triangles": 4642,
+				"size": [
+					20.8,
+					8.584,
+					13.705
+				]
+			},
+			{
+				"id": "ruin-warehouse.far",
+				"triangles": 660,
+				"size": [
+					20.8,
+					8.54,
+					13.704
+				]
+			},
+			{
+				"id": "ruin-gas",
+				"triangles": 2677,
+				"size": [
+					16.341,
+					6.6,
+					14.668
+				]
+			},
+			{
+				"id": "ruin-gas.far",
+				"triangles": 522,
+				"size": [
+					16.341,
+					6.6,
+					14.588
+				]
+			},
+			{
+				"id": "water-tower",
+				"triangles": 1384,
+				"size": [
+					6.7,
+					17.3,
+					6.803
+				]
+			},
+			{
+				"id": "water-tower.far",
+				"triangles": 473,
+				"size": [
+					6.7,
+					17.3,
+					6.7
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,

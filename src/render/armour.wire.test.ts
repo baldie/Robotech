@@ -40,10 +40,15 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 	});
 	it('burns as it jumps, and shakes as hard as it lands (#3299)', () => {
 		expect(seen({ jumped: true })).toEqual({ jump: [[ARMOUR_FELT.jump, ARMOUR_FELT.push]] });
-		const land = (landed: number) => seen({ landed })['land']![0]![0] as number;
+		const land = (landed: number) => seen({ landed })['land']![0] as [number, number, number];
 		expect(ARMOUR_FELT.landFull).toBe(ARMOUR.legs.landFull);
-		expect(land(28)).toBe(ARMOUR_FELT.landShake);
-		expect(land(7)).toBeLessThan(land(20));
+		expect(land(28)[0]).toBe(ARMOUR_FELT.landShake);
+		expect(land(28)[1]).toBe(1);
+		expect(land(7)[0]).toBeLessThan(land(20)[0]);
+		expect(land(7)[1]).toBeCloseTo(7 / 28, 5);
+		// Core's own speed, whole, for the knees (#3695).
+		expect(land(7)[2]).toBe(7);
+		expect(land(40)[2]).toBe(40);
 	});
 	it('bursts each missile where core says, on an Invid or on the street', () => {
 		const at = { x: 1, y: 2, z: 3 };

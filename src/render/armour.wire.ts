@@ -29,8 +29,8 @@ export interface ArmourWireDeps {
 	readonly change: (ms: number, way: 'up' | 'down') => void;
 	/** Its back thrusters lit (#3299): how loud, and the shake (m). */
 	readonly jump: (strength: number, shake: number) => void;
-	/** Coming down from a jump or fall: the shake (m). */
-	readonly land: (shake: number) => void;
+	/** Coming down from a jump or fall: the shake (m), normalized impact strength (0..1) and core's touchdown speed (m/s, #3695). */
+	readonly land: (shake: number, strength: number, speed: number) => void;
 	readonly launch: () => void;
 	/** A missile press while the next salvo loads (#3470): David's `empty_missiles`, once. */
 	readonly empty: () => void;
@@ -47,7 +47,7 @@ export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): 
 	if (event.jumped) to.jump(ARMOUR_FELT.jump, ARMOUR_FELT.push);
 	if (event.landed) {
 		const hard = Math.min(1, event.landed / ARMOUR_FELT.landFull);
-		to.land(ARMOUR_FELT.landShake * hard ** 2);
+		to.land(ARMOUR_FELT.landShake * hard ** 2, hard, event.landed);
 	}
 	if (event.hurt) to.blow(ARMOUR_FELT.blow);
 	if (event.shot || event.cue)

@@ -1964,7 +1964,8 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 		const spec: [string, string[]][] = [
 			['ci', []],
 			['visual', []],
-			['ci fast', ['Run npm run ci:fast']],
+			['ci fast 1/2', ['Run npm run ci:fast -- --shard 1/2']],
+			['ci fast 2/2', ['Run npm run ci:fast -- --shard 2/2']],
 			['ci sweep 1/3', ['Sweeps (every one)']],
 			['ci sweep 2/3', ['Sweeps (every one)']],
 			['ci sweep 3/3', ['Sweeps (every one)']],
@@ -2172,7 +2173,9 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			[
 				'docs-only ci fast',
 				fullJobs({
-					'ci fast': { steps: { 'Run npm run ci:fast': { conclusion: 'skipped' } } }
+					'ci fast 2/2': {
+						steps: { 'Run npm run ci:fast -- --shard 2/2': { conclusion: 'skipped' } }
+					}
 				})
 			],
 			[
@@ -2478,9 +2481,9 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			const job = after('    name: visual shadows\n', '    name: visual shade\n');
 			expect(job).toContain('job "visual shade"');
 			expect(job).toContain('job "visual shadows"');
-			expect(after('        run: npm run ci:fast\n', '        run: npm run ci:quick\n')).toContain(
-				'"Run npm run ci:fast"'
-			);
+			const fast = after('        run: npm run ci:fast -- ', '        run: npm run ci:quick -- ');
+			expect(fast).toContain('"Run npm run ci:fast -- --shard 1/2"');
+			expect(fast).toContain('"Run npm run ci:fast -- --shard 2/2"');
 			expect(after('- name: Accessibility\n', '- name: A11y\n')).toContain('"Accessibility"');
 		});
 
