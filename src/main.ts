@@ -137,6 +137,7 @@ import { pickShotFlower } from './core/earth/flowers';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
+import { pickShotSwarm } from './core/earth/swarmPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
@@ -241,6 +242,7 @@ import { biomeReady, firstFrames, WORLD_FRAMES } from './render/biomeReady';
 import { countArrivals } from './render/arrivals';
 import {
 	biomeName,
+	loadingLine,
 	arrivalBlack,
 	cardCover,
 	cardOnEntry,
@@ -990,6 +992,8 @@ const overlay = intro
 
 const flightTuning = { ...defaultTuning, lag: 0.12 };
 const loading = document.querySelector<HTMLElement>('#loading')!;
+// Earth has no jet fighter or SDF-1 to name (#3645); the page's own line stays for the others.
+loading.textContent = loadingLine(biome);
 /** Say why the game stopped, on the title and on the loading line (?intro=0). */
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
@@ -1799,6 +1803,9 @@ const arrivalFlow = createArrivalFlow({
 		built.city.city.foot?.around?.clear();
 		// `show(false)` dropped the views the city built on use (#3194); forget ours.
 		depotView = cassetteView = spacyView = null;
+		// The beacon and Destroid strike view lives on game.scene, outside the city (#3654).
+		strikeView?.dispose();
+		strikeView = null;
 		rules = spaceRules;
 		offerGuardian(!!spaceRules.guardian);
 		built.city.show(false);
@@ -2171,6 +2178,9 @@ function chaseStages(): StartStage[] {
 		// `?shotsky=<s>` (#3431, capture only; `sim`): the wave it opens on, that far down out of the sky.
 		const sky = pickShotSky(search);
 		if (sky) lost.push(sky);
+		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
+		const swarm = pickShotSwarm(search);
+		if (swarm) lost.push(swarm);
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -4008,7 +4018,18 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 	const b = run.beacon;
 	const br = rules.beacon;
 	if (!b || !br) {
+		strikeView?.frame({
+			eye,
+			ms: 0,
+			beacons: [],
+			lamp: null,
+			destroid: null,
+			rounds: [],
+			marks: [],
+			hatch: null
+		});
 		beaconAudio?.frame(null, false, null);
+		if (document.body.dataset['beacon'] !== undefined) delete document.body.dataset['beacon'];
 		return;
 	}
 	strikeView ??= createStrikeViewNow();
@@ -7056,7 +7077,7 @@ engine.runRenderLoop(() => {
 			[spareBaySample(bay, bayRise), garageDoor, truckGate],
 			hearer.eye
 		);
-		liftDeckAudio?.frame(activeLift, hearer);
+		liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);
 	}
 	if (run.spacy) {
 		// For the capture and the checks: the lift's door, deck, light and ride.

@@ -56,8 +56,9 @@ scenarios (`scenarios.md`, #3504) make the scorecard's events (#3499) from these
 
 ## Arms
 
-`src/core/earth/swarm.ts` (#3507) puts another mind in the ordinary Scouts. Nothing
-in the game, its menus, its links or its server can: only the tools.
+`src/core/earth/swarm.ts` (#3507) puts another mind in the ordinary Scouts: from these
+tools, or in a solo Earth run from Options > Experimental > Invid swarm (#3511), off
+unless picked. `playtest.md` has its links and what to look for.
 
 ```
 npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 5 --mind A
@@ -97,6 +98,13 @@ A line of `--minds` has the tick, the id, the first thing its senses had
 what it `weighed` (the three best, each term's part in the score), whose `order` it is
 under, what had its body whatever it would rather (`override`), and how far it really
 went (`moved`, m).
+
+## The first search, and what is frozen
+
+`first.md` (#3512) has the first search on the real game: nothing better than the
+hand-made reference was found. `frozen.ts` gives the table the final evaluation is to play
+(`frozen('first')`: the reference, `learned: false`), checked against its SHA-256, with the ledger
+beside it in `frozen/`. It needs none of the search's own files.
 
 ## The control
 
