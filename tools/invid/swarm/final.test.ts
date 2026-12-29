@@ -59,21 +59,12 @@ describe('the final scripts', () => {
 		expect(Object.keys(FINAL).sort()).toEqual(Object.keys(KINDS).sort());
 	});
 
-	it.each(['pursuit', 'tend', 'blocked', 'lost', 'sealed'])('come off for %s', (kind) => {
-		const c = theirs(kind);
+	it('come off, as pursuit does: ./final.sweep.test.ts has them all', () => {
+		const c = theirs('pursuit');
 		const { site } = siteFor(c, 'main', g);
 		expect(site!.starts.length).toBeGreaterThanOrEqual(CROWD);
 		const { row } = play(c, 'main', g);
 		expect([row.outcome, row.faults]).toEqual(['played', []]);
-	});
-
-	it('shut the way behind the quarry, and only then', () => {
-		const { site } = siteFor(theirs('blocked'), 'main', g);
-		const { shuts, starts, player, ends } = site!;
-		const over = g.town.plugged(shuts!.rect);
-		expect(g.town.ground.straight(player, ends!)).toBe(true);
-		expect(over.straight(player, ends!)).toBe(false);
-		for (const o of starts) expect(over.way(o, ends!).length).toBeGreaterThan(1);
 	});
 });
 

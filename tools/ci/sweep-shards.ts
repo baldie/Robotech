@@ -39,6 +39,8 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	// The same, for #3504.
 	'tools/invid/swarm/scenarios.sweep.test.ts': 50,
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
+	// The same, for #3513.
+	'tools/invid/swarm/final.sweep.test.ts': 40,
 	// The same, for #3510.
 	'tools/invid/swarm/course.shipped.sweep.test.ts': 66,
 	'tools/invid/swarm/course.a.sweep.test.ts': 66,
@@ -49,7 +51,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/earth/soldierIndoors.sweep.test.ts': 90,
 	'src/render/city/armouredRider.sweep.test.ts': 129,
 	'src/core/net/mp/menuOpen.sweep.test.ts': 60,
-	'src/render/city/enforcer.sweep.test.ts': 45,
+	'src/render/city/enforcer.sweep.test.ts': 40,
 	'src/core/earth/cycloneRam.sweep.test.ts': 34,
 	'src/render/city/shockTrooper.sweep.test.ts': 32,
 	'src/core/earth/cells.sweep.test.ts': 24,
@@ -67,7 +69,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/golden.sweep.test.ts': 49,
 	'src/core/net/delta.sweep.test.ts': 48,
 	'src/core/net/view.sweep.test.ts': 46,
-	'src/core/camera/footClip.sweep.test.ts': 45,
+	'src/core/camera/footClip.sweep.test.ts': 40,
 	'src/core/city/skyBattle.sweep.test.ts': 44,
 	'src/core/city/shopFit.sweep.test.ts': 43,
 	// One run on David's PC, not CI's median (#3427).
