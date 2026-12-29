@@ -52,6 +52,7 @@ import {
 	deathTuningOf,
 	dollShown,
 	gearGround,
+	wonOver,
 	type Run,
 	type RunInput,
 	type RunOver,
@@ -325,6 +326,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { ArmourJetsAudio } from './ui/armourJetsAudio';
 import type { CycloneRideAudio } from './ui/cycloneRideAudio';
 import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
@@ -336,6 +338,7 @@ import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
 import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
+import { armourGlideGain, pickArmourJetsSound } from './core/audio/armourJets';
 import { pickCycloneSound } from './core/audio/cycloneRide';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
@@ -537,6 +540,7 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { createNameEntry } from './ui/hud/nameEntry';
+import { createEarthEnding } from './ui/hud/earthEnding';
 import {
 	fetchBoard,
 	pickScoresUrl,
@@ -698,11 +702,13 @@ import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 import {
 	carriedOf,
+	clearForTitle,
 	consumeContinue,
 	continueSearch,
 	markContinue,
 	nextBiome,
-	pickContinue
+	pickContinue,
+	titleReturnUrl
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
 import { seatColour, seatLivery, type Livery } from './core/livery/livery';
@@ -2194,6 +2200,9 @@ function chaseStages(): StartStage[] {
 		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
 		const swarm = pickShotSwarm(search);
 		if (swarm) lost.push(swarm);
+		// `?shotkills=N` (#1589, #3411, capture only; `sim`): N kills already down, for Earth score shots.
+		const kills = shotKills(search);
+		if (kills) lost.push({ kind: 'tally', kills });
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -2338,8 +2347,8 @@ function shotCamView(
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
-	// The high score's name entry (#1589) holds the retry until it is saved or skipped.
-	if (menu.open || nameEntry.open) return false;
+	// The high score's name entry (#1589) and Earth's ending (#3411) hold the retry while up.
+	if (menu.open || nameEntry.open || earthEnding.open) return false;
 	// Where the end of the wave brings them back (#3032), no press does.
 	if (downed) return false;
 	// After the boss (#447): the victory stamp, then one press goes again.
@@ -2368,8 +2377,41 @@ const nameEntry = createNameEntry(hud, {
 	saved: (name) => saveScore(name),
 	skipped: () => canvas.focus({ preventScroll: true })
 });
-/** The name entry holds the menu shut, and the frame its Start closed it (#3222). */
-const entryGate = createEntryGate(nameEntry);
+// Earth's ending (#3411): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores -> title;
+// or dying / End run on Earth -> Earth scores -> title.
+const earthEnding = createEarthEnding(hud, {
+	scoresUrl,
+	fetch: pageFetch,
+	fetchCredits: async () => {
+		try {
+			const res = await pageFetch('/credits.txt', { cache: 'no-store' });
+			return res.ok ? await res.text() : null;
+		} catch {
+			return null;
+		}
+	},
+	buildLabel: () => buildLabel(runningBuild()),
+	onSilence() {
+		soundtrack.duck(0);
+		engineSound.stopDoors();
+		engineSound.film.stop();
+		armourChangeAudio?.stop();
+		shieldSound.stop();
+	},
+	onTitle: returnToTitle
+});
+/** The name entry and Earth's ending hold the menu shut, and the frame Start closed them (#3222, #3411). */
+const entryGate = createEntryGate({
+	get open() {
+		return nameEntry.open || earthEnding.open;
+	},
+	pollPads(pads) {
+		nameEntry.pollPads(pads);
+		earthEnding.pollPads(pads);
+	}
+});
+/** An Earth run-over waiting for the MIA / Run over stamp to land before opening Earth's scores (#3411). */
+let earthOverPending: RunOver | null = null;
 /** The run over the name entry is for (#1589): what its Save posts. */
 let scoreFor: RunOver | null = null;
 /** Each run over asks the board afresh; a late answer for an earlier one is dropped. */
@@ -2436,6 +2478,12 @@ const waves = wireWaves({
 		return to && biomeName(to).name;
 	},
 	onward: goOnward,
+	earth: onEarth && !!rules.invid,
+	finish: () => {
+		const over = wonOver(run);
+		if (over) earthEnding.startFinish(over, hudDevice());
+	},
+	endingActive: () => earthEnding.open,
 	act: actOn,
 	refocus: () => canvas.focus({ preventScroll: true }),
 	input
@@ -2466,6 +2514,24 @@ function goOnward() {
 			})
 		);
 	});
+}
+/**
+ * Return to the title screen as a fresh visit (#3411): releases GPU memory and
+ * clears session marks so the next run starts from the beginning with nothing carried over.
+ */
+function returnToTitle() {
+	if (leaving) return;
+	leaving = true;
+	clearForTitle(sessionStore());
+	worldCover.leave();
+	engine.stopRenderLoop();
+	const url = titleReturnUrl(location.pathname, location.search);
+	requestAnimationFrame(() =>
+		requestAnimationFrame(() => {
+			canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+			location.assign(url);
+		})
+	);
 }
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
@@ -2833,6 +2899,20 @@ function cycloneHumWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
 }
+// The Cyclone armour's back jets on Earth (#3449): glide loop and jump kick. `?armourjets=off` (`view`).
+const armourJetsOn = pickArmourJetsSound(search);
+let armourJetsAudio: ArmourJetsAudio | null = null;
+let armourJetsAsked = false;
+function armourJetsWanted(): void {
+	if (armourJetsAsked) return;
+	armourJetsAsked = true;
+	void import('./ui/armourJetsAudio')
+		.then(({ createArmourJetsAudio }) => {
+			armourJetsAudio = createArmourJetsAudio(engineSound);
+			armourJetsAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('The armour jets sound is unavailable:', error));
+}
 // The Cyclone's tyres, brakes, mount and landings on Earth (#3450). `?cyclonesound=off` (`view`).
 const cycloneSoundOn = pickCycloneSound(search);
 let cycloneRide: CycloneRideAudio | null = null;
@@ -2847,7 +2927,7 @@ function cycloneRideWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone ride sounds are unavailable:', error));
 }
-/** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
+/** The Cyclone's badly-hurt warning (#3462): loaded with its hum. */
 let cycloneWarning: CycloneWarningAudio | null = null;
 let cycloneWarningAsked = false;
 function cycloneWarningWanted(): void {
@@ -2857,7 +2937,7 @@ function cycloneWarningWanted(): void {
 		.then(({ createCycloneWarningAudio }) => {
 			cycloneWarning = createCycloneWarningAudio(engineSound);
 		})
-		.catch((error: unknown) => console.warn('The Cyclone warnings are unavailable:', error));
+		.catch((error: unknown) => console.warn('The Cyclone warning is unavailable:', error));
 }
 /** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
 let armourChangeAudio: ArmourChangeAudio | null = null;
@@ -3236,7 +3316,10 @@ const armourWire: ArmourWireDeps = {
 	},
 	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
-		engineSound.film.hop(strength);
+		if (armourJetsOn) {
+			armourJetsWanted();
+			armourJetsAudio?.jump(Math.round(run.clock / STEP_MS));
+		} else engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
 	land: (strength, shake) => {
@@ -4496,8 +4579,10 @@ function reset(again = false, inWorld = false) {
 	if (!inWorld) netClient.clear();
 	delete document.body.dataset['runOver'];
 	scorePending = null;
+	earthOverPending = null;
 	scoreAsk++;
 	nameEntry.close();
+	earthEnding.close();
 	input.reset();
 	input.setFoot(false);
 	thud = createShake();
@@ -4799,7 +4884,7 @@ document.addEventListener('visibilitychange', suspend);
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
-	if (nameEntry.open) return;
+	if (nameEntry.open || earthEnding.open) return;
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
 	else if (replay && !event.repeat && !menu.open && retryDue()) reset(true);
 	else if (replay && !event.repeat && !menu.open) downed?.next();
@@ -4995,10 +5080,15 @@ engine.runRenderLoop(() => {
 	const pads = gamepads();
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
 	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
-	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry.open;
+	const padRestart =
+		padReplay.pressed(pads) &&
+		!waves.victoryScreen.choosing &&
+		!nameEntry.open &&
+		!earthEnding.open;
 	// The entry polls first, the menu gets the real pads: Start that closed it is not the menu's (#3222).
 	entryGate.frame(pads, menu);
-	waves.victoryScreen.pollPads(nameEntry.open ? [] : pads);
+	waves.victoryScreen.pollPads(nameEntry.open || earthEnding.open ? [] : pads);
+	earthEnding.step(dt, hudDevice());
 	overlay?.pollPads(pads);
 	// A pad can never be stuck in the chat field (#2239): any new press closes it.
 	mpChat?.pollPads(pads);
@@ -5034,8 +5124,10 @@ engine.runRenderLoop(() => {
 		if (step.over) {
 			document.body.dataset['runOver'] =
 				`${step.over.why}:${step.over.kills}:${step.over.ms}:${step.over.score}`;
+			// On Earth (#3411): dying or ending endless goes to Earth's scores screen (no credits), then the title.
+			if (onEarth && rules.invid && !sharedWorld) earthOverPending = step.over;
 			// A shared world's score is nobody's own: its board comes with phase 6 (#3030).
-			if (step.over.score > 0 && !sharedWorld) offerScore(step.over);
+			else if (step.over.score > 0 && !sharedWorld) offerScore(step.over);
 		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
@@ -5548,7 +5640,7 @@ engine.runRenderLoop(() => {
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
-		// The Cyclone's warnings (#3462): its tank nearly empty, or one blow from its last.
+		// The Cyclone's warning (#3462): one blow from its last.
 		cycloneWarning?.step(step);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
@@ -6103,6 +6195,13 @@ engine.runRenderLoop(() => {
 		const now = cycloneHum?.sounding;
 		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
 		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+		// The Cyclone armour's back jets gliding at a sprint (#3449, #3393).
+		if (armourJetsOn) {
+			armourJetsWanted();
+			armourJetsAudio?.frame(
+				paused || ended !== null ? 0 : armourGlideGain(run.drive, rules.drive.code.ARMOUR.legs.jog)
+			);
+		}
 		// The Cyclone's rolling tyres on road, grass and sand (#3450).
 		if (cycloneSoundOn) {
 			cycloneRideWanted();
@@ -6111,9 +6210,12 @@ engine.runRenderLoop(() => {
 			if (document.body.dataset['cycloneRide'] !== rollSaid)
 				document.body.dataset['cycloneRide'] = rollSaid;
 		}
-	} else if (cycloneRide?.rolling) {
-		cycloneRide.frame(null, null);
-		document.body.dataset['cycloneRide'] = '';
+	} else {
+		armourJetsAudio?.frame(0);
+		if (cycloneRide?.rolling) {
+			cycloneRide.frame(null, null);
+			document.body.dataset['cycloneRide'] = '';
+		}
 	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
@@ -7699,6 +7801,11 @@ engine.runRenderLoop(() => {
 		scoreFor = scorePending;
 		nameEntry.show(scorePending);
 		scorePending = null;
+	}
+	// Earth's post-run scores (#3411) once the MIA / Run over stamp has landed.
+	if (earthOverPending && retryDue()) {
+		earthEnding.startOver(earthOverPending);
+		earthOverPending = null;
 	}
 	miaScreen.update(down, input.device, retryDue(), downed?.wait(run) ?? null);
 	// Restart pass (#1597): David's devices only, never in a shared world; a locked

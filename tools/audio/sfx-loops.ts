@@ -21,6 +21,12 @@ import {
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
 import { TRAM_CLIP } from '../../src/core/audio/tram';
+import {
+	ARMOUR_JETS_LOOP_CLIP,
+	ARMOUR_JUMP_CLIP_NAMES,
+	ARMOUR_JUMP_HEADROOM_DB,
+	ARMOUR_JUMP_TRIM
+} from '../../src/core/audio/armourJets';
 import { STEP_CLIP_NAMES, STEP_UNTRIMMED } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
@@ -132,6 +138,19 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		name: TRAM_CLIP.name,
 		master: 'monorail_movement.wav',
 		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
+	},
+	{
+		// The Cyclone armour's back jets gliding on Earth (#3449): David's own
+		// 1.50 s, 48 kHz stereo (redundant stereo), steady throughout, -15.6 LUFS,
+		// true peak -3.0 dBFS. Folded to mono and crossfaded over a block-aligned
+		// quarter second so the loop has no audible seam. core/audio/armourJets
+		// plays it while the armour glides at a sprint (#3393).
+		name: ARMOUR_JETS_LOOP_CLIP.name,
+		master: 'earth_armour_jets_loop.wav',
+		make: (pcm) => {
+			const one = mono(pcm);
+			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.25 * pcm.rate));
+		}
 	},
 	// David's idle loops for drivable cars (#810), his own files: car_idling
 	// (10 s, -32.1 LUFS, peak -19.2 dBFS) and truck_idling (6 s, -21.2 LUFS,
@@ -451,6 +470,17 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// 1.87 s (shells_1, peak -5.4 dBFS) and 2.01 s (shells_2, peak -11.9 dBFS); core/audio/casings levels them.
 	{ name: 'shells_1', master: 'shells_1.wav' },
 	{ name: 'shells_2', master: 'shells_2.wav' },
+	// David's Cyclone armour jump on Earth (#3449): supplied as 44.1 kHz stereo Ogg
+	// (2.22 s, -10.2 LUFS, true peak -0.0 dBFS), decoded to float WAV by audio:add.
+	// Trimmed to ARMOUR_JUMP_TRIM to drop the 0.34 s lead-in click/silence so the
+	// kick lands on the jump press, and encoded ARMOUR_JUMP_HEADROOM_DB down for
+	// codec headroom. core/audio/armourJets plays it when leaving the ground.
+	...ARMOUR_JUMP_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -ARMOUR_JUMP_HEADROOM_DB,
+		trim: ARMOUR_JUMP_TRIM
+	})),
 	// David's Cyclone armour-off sound on Earth (#3447): 1.718 s master (44.1 kHz,
 	// identical stereo channels folded to mono), auto-trimmed to 1.693 s (from 0.025 s),
 	// -21.8 LUFS (mono Ogg), true peak -7.9 dBFS (AAC -7.85 dBFS); core/audio/armourChange levels it.

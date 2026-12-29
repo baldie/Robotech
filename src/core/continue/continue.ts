@@ -107,6 +107,9 @@ export function consumeContinue(store: Store | null | undefined): Carried | null
 /** Words that stage a start: the link's are for the level it named, not the next. */
 const STAGED = /^(wave|interior|shot.*)$/;
 
+/** Words stripped when returning from Earth's ending to a fresh title visit (#3411). */
+const TITLE_STRIP = /^(biome|at|wave|intro|interior|kit|shot.*)$/;
+
 /**
  * The query the next level boots with: Earth's opening (#2913, core/earth/opening),
  * which ends riding into town, hunted.
@@ -117,4 +120,26 @@ export function continueSearch(search: string): string {
 	params.set('biome', 'earth');
 	params.set('at', 'opening');
 	return `?${params.toString()}`;
+}
+
+/**
+ * The URL to return to the title screen as a fresh visit (#3411): strips biome
+ * and staging query words so the next run begins on the title with nothing
+ * carried over, while keeping non-staging options such as `scores`.
+ */
+export function titleReturnUrl(pathname: string, search: string): string {
+	const params = new URLSearchParams(search);
+	for (const word of [...params.keys()]) if (TITLE_STRIP.test(word)) params.delete(word);
+	const qs = params.toString();
+	return qs ? `${pathname}?${qs}` : pathname;
+}
+
+/** Clears any continue or skip-intro mark before returning to the title (#3411). */
+export function clearForTitle(store: Store | null | undefined): void {
+	try {
+		store?.removeItem(CONTINUE_KEY);
+		store?.removeItem('robotech.skipIntro');
+	} catch {
+		// Blocked storage: nothing was kept either.
+	}
 }
