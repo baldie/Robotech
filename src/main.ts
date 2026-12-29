@@ -325,6 +325,8 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
+import type { EarthCellAudio } from './ui/earthCellAudio';
+import { isPouring, pourVoice, tankFullChimeDue } from './core/audio/earthCells';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -2842,6 +2844,19 @@ function armourChangeAudioWanted(): void {
 			console.warn('The Cyclone armour change sound is unavailable:', error)
 		);
 }
+/** Protoculture canisters and droplets on Earth (#3457, ui/earthCellAudio): loaded on Earth only. */
+let earthCellAudio: EarthCellAudio | null = null;
+let earthCellAudioAsked = false;
+function earthCellAudioWanted(): void {
+	if (earthCellAudioAsked) return;
+	earthCellAudioAsked = true;
+	void import('./ui/earthCellAudio')
+		.then(({ createEarthCellAudio }) => {
+			earthCellAudio = createEarthCellAudio(engineSound);
+			earthCellAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('Earth Protoculture sounds are unavailable:', error));
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -3175,6 +3190,7 @@ const armourWire: ArmourWireDeps = {
 			return;
 		}
 		armourChangeAudio?.stop();
+		earthCellAudio?.stop();
 		engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs);
 	},
 	footfall: (strength) => engineSound.film.footfall(strength, false),
@@ -4465,6 +4481,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
+	earthCellAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5074,11 +5091,25 @@ engine.runRenderLoop(() => {
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no.
-		// So does a pod pulled off a Flower of Life (#3227).
-		if (step.hand?.picked === 'cell' || step.cells?.filled || step.flowers) shieldSound.chime();
-		// ...and what flies to the pilot (#3436): a stream of it is one rising sound.
-		if (step.cells?.gathered) shieldSound.gather(step.cells.gathered.cans > 0);
+		// Protoculture on Earth (#2897, #3457): David's canister/droplet/pour/throw/crack clips.
+		// A Flower of Life pod and tank full (pending earth_tank_full) keep today's chime.
+		if (step.cells) earthCellAudioWanted();
+		const cellPlayed = earthCellAudio?.step(
+			step.cells,
+			Math.round(step.run.clock / STEP_MS),
+			heardFrom()
+		);
+		if (
+			step.hand?.picked === 'cell' ||
+			step.flowers ||
+			tankFullChimeDue(step, !!earthCellAudio?.pourReady)
+		)
+			shieldSound.chime();
+		// ...and what flies to the pilot (#3436): David's pickup & droplets on Earth, synth gather before decode.
+		if (step.cells?.gathered) {
+			if (step.cells.gathered.cans > 0 && !cellPlayed?.pickup) shieldSound.gather(true);
+			if (step.cells.gathered.beads > 0 && !cellPlayed?.droplet) shieldSound.gather(false);
+		}
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
@@ -5999,6 +6030,10 @@ engine.runRenderLoop(() => {
 		cycloneHumWanted();
 		armourChangeAudioWanted();
 		armourChangeAudio?.warm();
+		earthCellAudioWanted();
+		earthCellAudio?.warm();
+		const pouring = isPouring(run, !paused && ended === null);
+		earthCellAudio?.frame(pourVoice(pouring, run.tank.max > 0 ? run.tank.level / run.tank.max : 0));
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
 			paused
@@ -6018,6 +6053,8 @@ engine.runRenderLoop(() => {
 		const now = cycloneHum?.sounding;
 		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
 		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+	} else {
+		earthCellAudio?.frame(null);
 	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
