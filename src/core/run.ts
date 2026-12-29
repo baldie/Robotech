@@ -381,6 +381,7 @@ import type { EnforcerStep } from './earth/enforcer';
 import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
+import { acted, type InvidAct } from './earth/invidActs';
 import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
@@ -2054,6 +2055,8 @@ export interface RunStep {
 	readonly minds?: readonly ScoutTold[];
 	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
 	readonly orders?: readonly OrderEvent[];
+	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
+	readonly invidActs?: readonly InvidAct[];
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
@@ -2493,7 +2496,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// A Shock Trooper under the ground feels every mine and car that went off (#3425).
 	const felt = rules.scouts?.troopers?.blown(swung) ?? swung;
 	// The birds go up from any of it (#3239), last: nothing in the step answers to them.
-	return downed(run, rules.birds?.code.startled(felt, rules) ?? felt, rules);
+	const startled = rules.birds?.code.startled(felt, rules) ?? felt;
+	// What each Scout did, whatever made it (#3433).
+	return downed(run, acted(run.scouts, startled), rules);
 }
 
 /**
