@@ -625,6 +625,13 @@ describe('a refresh that moved only the lines around a note (#3857)', () => {
 		});
 	});
 
+	it.each(['\r', '\u2028'])('an edit after a stray %j inside the PR line is seen', (stray) => {
+		const line = (end: string) => own.replace('+- one', `+- one${stray}${end}`);
+		expect(prDiffChange(noteDiff('Taste.md', line('x')), noteDiff('Taste.md', line('y')))).toBe(
+			'Taste.md has a different patch'
+		);
+	});
+
 	it.each([
 		'src/core/experiments.ts',
 		'src/core/a2.ts',
