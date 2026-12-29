@@ -38,6 +38,12 @@ export interface Site {
 	readonly stop?: Spot;
 	/** Where the script leaves them, within `NEAR_ENOUGH`, if that hangs on more than a straight walk. */
 	readonly ends?: Spot;
+	/** Ground that shuts to all of the Invid on this tick (#3513, `blocked-late`). */
+	readonly shuts?: SwarmCase['shuts'];
+	/** A thrown cell has to crack this far from the quarry (m): asked of the script before it is a site. */
+	readonly lands?: { readonly near: number; readonly far: number };
+	/** How far the quarry goes to and fro where it is sealed in (m). */
+	readonly paces?: number;
 }
 
 /** A script that ends this near where it was to (m) went as laid: they get off a Cyclone to one side of it. */
@@ -365,12 +371,20 @@ const ASIDE = 1.4;
  * would see, nor anybody looking about there where it ends: the first there is,
  * away from the front.
  */
-export function walkOff(t: Town, stop: Spot, yaw: number, hand: Hand, all: readonly Spot[]) {
+export function walkOff(
+	t: Town,
+	stop: Spot,
+	yaw: number,
+	hand: Hand,
+	all: readonly Spot[],
+	/** How many headings to try for the first leg, 15 degrees apart, the nearest to `yaw` first. */
+	fan = 13
+) {
 	const round = (k: number) => yaw + hand * (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12);
 	const about = [15, 30].flatMap((d) =>
 		Array.from({ length: 8 }, (_, k) => from(stop, (k * Math.PI) / 4, d)).filter((o) => t.stands(o))
 	);
-	for (let i = 0; i < 13; i++)
+	for (let i = 0; i < fan; i++)
 		for (const first of [14, 20, 28, 36]) {
 			const corner = from(stop, round(i), first);
 			if (!t.lane(stop, corner, ASIDE)) continue;
@@ -474,7 +488,7 @@ export const sealed: Builder<Spot & { readonly yaw: number; readonly wide: numbe
 	}
 };
 
-/** By kind (./protocol `KINDS`), the development family's own. ./scenarios.validation has validation's; the last two splits' are not written. */
+/** By kind (./protocol `KINDS`), the development family's own. ./scenarios.validation has validation's and ./scenarios.final the final towns'; the reserve's are not written. */
 export const BUILDERS: Readonly<Record<string, Builder<never>>> = {
 	...{ pursuit, routes, choke, blocked, tend },
 	...{ lost, escape, decoy, cascade, sealed }
@@ -486,6 +500,9 @@ export interface Found {
 	readonly tried: number;
 	readonly places: number;
 }
+
+/** Whether the script has to come off, played, before `site` is one. */
+export const asksRehearsal = (site: Site) => !!(site.ends || site.lands || site.paces);
 
 /** `list` in an order of `rnd`'s. */
 function shuffled<T>(list: readonly T[], rnd: () => number): T[] {
@@ -505,7 +522,7 @@ export function findSites(
 	kind: string,
 	t: Town,
 	rng: number,
-	/** Whether the script goes as laid with nobody about: the last thing asked of a site, and only of one with an `ends`. */
+	/** Whether the script goes as laid with nobody about: the last thing asked of a site, and only of one that says where it ends. */
 	rehearsed: (site: Site) => boolean = () => true,
 	{ places, lay }: Builder<never> = BUILDERS[kind]!
 ): Readonly<Record<Hand, Found>> {
@@ -514,7 +531,7 @@ export function findSites(
 	for (const [k, p] of all.entries()) {
 		const two = ([1, -1] as const).map((hand) => {
 			const site = lay(t, p, hand);
-			return [hand, site && (!site.ends || rehearsed(site)) ? site : null] as const;
+			return [hand, site && (!asksRehearsal(site) || rehearsed(site)) ? site : null] as const;
 		});
 		const found = (site: Site) => ({ site, tried: k + 1, places: all.length });
 		if (two.every(([, site]) => site)) {
