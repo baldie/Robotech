@@ -89,6 +89,7 @@ describe.skipIf(process.platform === 'win32')('the checks a refresh runs (#3805)
 		mainSha = git('rev-parse', 'main');
 	});
 	afterEach(() => {
+		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
 		rmSync(tmp, { recursive: true, force: true });
 	});
@@ -111,6 +112,8 @@ describe.skipIf(process.platform === 'win32')('the checks a refresh runs (#3805)
 	it.each(['typecheck (game)', 'typecheck (tools)', 'prettier', 'eslint'])(
 		"a red %s still stops the sweep's refresh for a builder, with nothing pushed",
 		async (stage) => {
+			// The refresh echoes the check's output: keep these made-up FAILs out of the log.
+			vi.spyOn(process.stdout, 'write').mockReturnValue(true);
 			const before = pushed();
 			vi.stubEnv('FAKE_NPM_STATUS', '1');
 			vi.stubEnv('FAKE_NPM_OUT', `FAIL ${stage} (3.1s)`);
