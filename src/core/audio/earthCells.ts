@@ -7,6 +7,10 @@
  * this says on the engine's bus, so the Sound mute, hidden-tab suspend and MIA
  * hush cover every one.
  *
+ * Loaded with the sounds, on Earth only. What the page asks of the run each frame
+ * is in ./earthPour: importing core/run's values here would split it out of the
+ * first load's chunks and slow the first flight (#1432).
+ *
  * Two files on #3457 have not landed yet (`earth_canister_fly` and
  * `earth_tank_full`): a canister leaving the ground stays silent as today, and
  * filling the tank to full keeps today's Protoculture chime until
@@ -16,9 +20,8 @@
  * cooldown, pour pitch climb and crack falloff are guesses, not yet heard by
  * him.
  */
-import { tankFull } from '../earth/cells';
 import { clamp, type Vec3 } from '../math';
-import { worldHeld, type Run, type RunRules, type RunStep } from '../run';
+import type { RunStep } from '../run';
 import { alarmVoice } from './carAlarm';
 import type { Ear } from './intruder';
 
@@ -171,37 +174,6 @@ export function pourVoice(pouring: boolean, fillFraction: number): PourVoice | n
 		gain: earthCellGain('earth_pour_loop', EARTH_CELL_SOUND.lufs.pour),
 		rate: empty + (full - empty) * f
 	};
-}
-
-/**
- * Whether the pilot is actively pouring Protoculture into the Cyclone's tank right now.
- * A run that stops mid-pour (MIA, the victory stamp, End run, a cutscene) keeps its last
- * `pourMs`, so a held one is never pouring. MIA is asked on its own: in a shared world
- * the rest play on and `worldHeld` says no.
- */
-export function isPouring(run: Run, rules: RunRules, active: boolean): boolean {
-	if (!active || !run.cells || !run.tank) return false;
-	if (run.death.mia || worldHeld(run, rules)) return false;
-	if (run.cells.pourMs === undefined) return false;
-	if (tankFull(run.tank)) return false;
-	return run.cells.belt > 0 || !!run.cells.pod;
-}
-
-/**
- * Whether `step.cells?.filled` should keep today's Protoculture chime: always
- * before `earth_pour_loop` has decoded, and once it has, only when the tank
- * reaches full (holding the place of the not-yet-supplied `earth_tank_full`).
- */
-export function tankFullChimeDue(
-	step: {
-		readonly run: Pick<Run, 'tank'>;
-		readonly cells?: Pick<NonNullable<RunStep['cells']>, 'filled'>;
-	},
-	pourReady: boolean
-): boolean {
-	if (!step.cells?.filled) return false;
-	if (!pourReady) return true;
-	return !!step.run.tank && tankFull(step.run.tank);
 }
 
 /** One non-spatial one-shot cue to play. */

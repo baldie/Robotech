@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import loops from '../../assets/audio/sfx/loops.json';
-import {
-	EARTH_CELL_SOUND,
-	earthCellGain,
-	isPouring,
-	pourVoice,
-	tankFullChimeDue
-} from '../core/audio/earthCells';
+import { EARTH_CELL_SOUND, earthCellGain, pourVoice } from '../core/audio/earthCells';
+import { isPouring, tankFullChimeDue } from '../core/audio/earthPour';
 import type { Ear } from '../core/audio/intruder';
 import { beads, bike, canister, rules, standing, STREET } from '../core/earth/pickups.checks';
 import { HOLDS } from '../core/hold/hold';
@@ -195,7 +190,7 @@ describe('createEarthCellAudio (#3457)', () => {
 		expect(audio.pouring).toBe(false);
 
 		ctx.currentTime = 3;
-		audio.frame(pourVoice(true, 0.2));
+		audio.frame(0.2);
 		expect(audio.pouring).toBe(true);
 		expect(ctx.sources).toHaveLength(1);
 		const [pour] = ctx.sources;
@@ -215,7 +210,7 @@ describe('createEarthCellAudio (#3457)', () => {
 		// Pitch rises as tank fills.
 		ctx.currentTime = 3.2;
 		const higher = pourVoice(true, 0.8)!;
-		audio.frame(higher);
+		audio.frame(0.8);
 		expect(pour!.playbackRate.events.at(-1)).toEqual([
 			'target',
 			higher.rate,
@@ -297,11 +292,10 @@ describe('createEarthCellAudio (#3457)', () => {
 			const input = t === 0 ? use : t >= HOLDS.press ? HOLD : STAND;
 			const step = stepRun(pourRun, input, rules);
 			pourRun = step.run;
-			const voice = pourVoice(
-				isPouring(pourRun, rules, true),
-				pourRun.tank!.level / pourRun.tank!.max
-			);
-			audio.frame(voice);
+			const fill = pourRun.tank!.level / pourRun.tank!.max;
+			const pouring = isPouring(pourRun, rules, true);
+			const voice = pourVoice(pouring, fill);
+			audio.frame(pouring ? fill : null);
 			if (audio.pouring && voice) {
 				if (!sawPouring) firstRate = voice.rate;
 				lastRate = voice.rate;

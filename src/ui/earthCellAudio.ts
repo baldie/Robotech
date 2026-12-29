@@ -24,9 +24,9 @@ import {
 	EARTH_CELL_TURNS_IDLE,
 	dropletStreamDue,
 	earthCellStepCues,
+	pourVoice,
 	type EarthCellClip,
-	type EarthCellTurns,
-	type PourVoice
+	type EarthCellTurns
 } from '../core/audio/earthCells';
 import type { Ear } from '../core/audio/intruder';
 import type { RunStep } from '../core/run';
@@ -66,8 +66,8 @@ export interface EarthCellAudio {
 	 * before decode finishes.
 	 */
 	step(cells: RunStep['cells'], pick: number, ear: Ear | null): EarthCellStepHandled;
-	/** Every frame: the active pour loop voice, or null to fade it out. */
-	frame(pour: PourVoice | null): void;
+	/** Every frame: how full the tank is (0..1) while pouring, or null to fade the loop out. */
+	frame(fill: number | null): void;
 	/** Stops any active pour loop or droplet voice (on run restart). */
 	stop(): void;
 	/** Whether `earth_pour_loop` has decoded and is ready to play. */
@@ -231,11 +231,12 @@ export function createEarthCellAudio(engine: Pick<EngineAudio, 'bus'>): EarthCel
 
 			return { pickup, droplet };
 		},
-		frame(voice) {
+		frame(fill) {
 			const bus = engine.bus();
 			if (!bus) return;
 			const { ctx, out } = bus;
 			load(ctx);
+			const voice = pourVoice(fill !== null, fill ?? 0);
 			if (!voice) {
 				stopPour(ctx);
 				return;

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const audio = vi.hoisted(() => ({
@@ -15,7 +16,7 @@ vi.mock('./earthCellAudio', () => ({
 	}
 }));
 
-import { pourVoice } from '../core/audio/earthCells';
+import { staticClosure } from '../../tools/budget/bootChunk';
 import type { RunStep } from '../core/run';
 import { wireEarthCellAudio } from './earthCellAudio.wire';
 import type { SoundFrameCtx, SoundWireDeps } from './soundWire';
@@ -46,7 +47,7 @@ describe('wireEarthCellAudio (#3457, #3721)', () => {
 		w.frame!(ctx({ paused: true }));
 		w.frame!(ctx({ ended: 0 }));
 		w.frame!(ctx({ run: { death: {} } }));
-		expect(audio.frame.mock.calls).toEqual([[pourVoice(true, 0.25)], [null], [null], [null]]);
+		expect(audio.frame.mock.calls).toEqual([[0.25], [null], [null], [null]]);
 		expect(audio.made).toHaveBeenCalledTimes(1);
 		w.reset!();
 		expect(audio.stop).toHaveBeenCalledTimes(1);
@@ -69,5 +70,15 @@ describe('wireEarthCellAudio (#3457, #3721)', () => {
 			cans: false,
 			beads: false
 		});
+	});
+
+	it('shares no core/run between the first load and the sounds, which would split its chunk (#1432)', () => {
+		const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
+		const sounds = staticClosure('src/ui/earthCellAudio.ts', read);
+		expect(sounds).toContain('src/core/audio/earthCells.ts');
+		expect(sounds).not.toContain('src/core/run.ts');
+		const wiring = staticClosure('src/ui/earthCellAudio.wire.ts', read);
+		expect(wiring).toContain('src/core/run.ts');
+		expect(wiring).not.toContain('src/core/audio/earthCells.ts');
 	});
 });

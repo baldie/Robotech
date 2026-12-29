@@ -2,7 +2,7 @@
  * Page wiring for Protoculture canisters and droplets on Earth (#3457, #3721):
  * David's pickup, droplet, pour, throw and crack recordings.
  */
-import { isPouring, pourVoice, tankFullChimeDue } from '../core/audio/earthCells';
+import { isPouring, tankFullChimeDue } from '../core/audio/earthPour';
 import type { Ear } from '../core/audio/intruder';
 import type { RunStep } from '../core/run';
 import { lazySound } from './lazySound';
@@ -49,7 +49,7 @@ export function wireEarthCellAudio(deps: SoundWireDeps): EarthCellWire {
 			const audio = cells.want();
 			audio?.warm();
 			const pouring = isPouring(run, rules, !paused && ended === null);
-			audio?.frame(pourVoice(pouring, run.tank.max > 0 ? run.tank.level / run.tank.max : 0));
+			audio?.frame(pouring ? run.tank.level / run.tank.max : null);
 		},
 		reset() {
 			cells.current?.stop();
