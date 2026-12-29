@@ -1,14 +1,15 @@
 /**
- * The Cyclone's two warnings (#3462): its tank nearly empty, and one blow from
- * its last. Each is said once, by core's word in the step (`cells.low`,
- * `armour.last`), which only comes with somebody riding it: never on foot.
- * Engine-free; src/ui/cycloneWarningAudio plays what this says.
+ * The Cyclone's two warnings (#3462, #3737): its tank nearly empty, and one
+ * blow from its last. Each is said once, by core's word in the step
+ * (`cells.low`, `armour.last`), which only comes with somebody riding it: never
+ * on foot. Engine-free; src/ui/cycloneWarningAudio plays what this says.
  *
  * David brought no file for either and said to use the city's sounds
  * (#3480 A), so both are cut from his own:
  *
- * - Nearly empty: the two falling notes of his tram chime, without the station
- *   under them and quicker, so they are about a second.
+ * - Nearly empty (#3737): one pulse of his Veritech damage warning, pitched
+ *   lower and played softer without the scrape, about 1.1 s. Replaced #3462's
+ *   tram chime, which David rejected as sounding like a doorbell.
  * - Badly hurt: his car scrape, for something loose and grinding, with the first
  *   pulse of his Veritech damage warning in it.
  *
@@ -17,8 +18,7 @@
  */
 import type { RunStep } from '../run';
 
-export type WarningClip =
-	'arrival_and_departure_chime' | 'veritech_damage_warning' | 'car_scrape_1';
+export type WarningClip = 'veritech_damage_warning' | 'car_scrape_1';
 
 /** One piece of a warning: a stretch of a clip, and how it is played. */
 export interface WarningPart {
@@ -28,8 +28,6 @@ export interface WarningPart {
 	readonly take: number;
 	/** How much faster it is played, and higher with it. */
 	readonly rate: number;
-	/** Nothing below this (Hz). Absent: all of it. */
-	readonly above?: number;
 	/** Loudness of the shipped Ogg's stretch so played (LUFS, ffmpeg's ebur128), and where it lands. */
 	readonly measured: number;
 	readonly lufs: number;
@@ -39,18 +37,21 @@ export interface WarningPart {
 }
 
 export const CYCLONE_WARNING = {
-	/** Over the hum riding flat out (-17, ./cycloneHum), and above its note. */
+	/**
+	 * One pulse of the damage warning, lower (~a fifth down) and softer than
+	 * `hurt`, clean of its scrape: about 1.1 s, still clear over the hum riding
+	 * flat out (-17, ./cycloneHum).
+	 */
 	low: [
 		{
-			clip: 'arrival_and_departure_chime',
-			from: 0.3,
-			take: 1.65,
-			rate: 1.5,
-			above: 500,
-			measured: -30.6,
-			lufs: -16,
+			clip: 'veritech_damage_warning',
+			from: 0,
+			take: 0.75,
+			rate: 0.68,
+			measured: -7.7,
+			lufs: -20,
 			delayS: 0,
-			fadeS: 0.25
+			fadeS: 0.22
 		}
 	],
 	/** After the blow's own thump. */

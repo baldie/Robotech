@@ -1,9 +1,8 @@
-// The Cyclone's two warnings (#3462): its tank nearly empty, and badly hurt. Cut
-// from three of David's city sounds, on the engine's bus so the Sound mute, the
-// MIA hush and the hidden-tab suspend cover them. core/audio/cycloneWarning says
-// what plays for each step's word; this fetches, decodes and plays.
-import chimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg?url';
-import chimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
+// The Cyclone's two warnings (#3462, #3737): its tank nearly empty, and badly
+// hurt. Cut from two of David's city sounds, on the engine's bus so the Sound
+// mute, the MIA hush and the hidden-tab suspend cover them.
+// core/audio/cycloneWarning says what plays for each step's word; this fetches,
+// decodes and plays.
 import scrapeOgg from '../../assets/audio/sfx/car_scrape_1.ogg?url';
 import scrapeAac from '../../assets/audio/sfx/car_scrape_1.m4a?url';
 import alarmOgg from '../../assets/audio/sfx/veritech_damage_warning.ogg?url';
@@ -20,7 +19,6 @@ import type { EngineAudio } from './engineAudio';
 
 /** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const WARNING_URLS: Readonly<Record<WarningClip, { ogg: string; aac: string }>> = {
-	arrival_and_departure_chime: { ogg: chimeOgg, aac: chimeAac },
 	car_scrape_1: { ogg: scrapeOgg, aac: scrapeAac },
 	veritech_damage_warning: { ogg: alarmOgg, aac: alarmAac }
 };
@@ -71,16 +69,9 @@ export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): Cyc
 		gain.gain.setValueAtTime(level, end - part.fadeS);
 		gain.gain.linearRampToValueAtTime(0, end);
 		gain.connect(out);
-		let filter: BiquadFilterNode | null = null;
-		if (part.above) {
-			filter = ctx.createBiquadFilter();
-			filter.type = 'highpass';
-			filter.frequency.value = part.above;
-			source.connect(filter);
-			filter.connect(gain);
-		} else source.connect(gain);
+		source.connect(gain);
 		source.onended = () => {
-			for (const node of [source, filter, gain]) node?.disconnect();
+			for (const node of [source, gain]) node.disconnect();
 		};
 		source.start(at, part.from, part.take);
 	}
