@@ -67,6 +67,7 @@ appended past that heading stop rendering as a table.
 | 2026-12-23 | Silence before the boom and its Experimental toggle (#2741, #2774, `?boomsilence=on`) | David: "Keep the white flash, lose the silence before the boom" (#2846). The rule, the gates after the sound masters and the barrage's `first` event went with it; the flash and the boom are as they were. Restore from git history before that PR if wanted back. | No |
 | 2026-12-28 | A merge-time check for a PR that deletes a file `CREDITS.md` credits to David (#3455, optional there) | `CREDITS.md` is prose and tables, not a file-to-owner list, so the check would need one kept by hand, and it would still miss an emptied slot or a swap. The rule and the reviewer's checklist carry it. | If something of his goes missing again |
 | 2026-12-28 | The Cyclone's low-fuel warning sound on Earth, and core's word for a tank running low (#3462, removed in #3737) | David: "It sounds like a doorbell now which I don't want", then "remove the warning sound." No sound in its place. The tram's chime it borrowed stays in Macross City. | No |
+| 2026-12-28 | Hits ring sound and its Experimental switch (#3128, `?hitring=on`, removed in #3735) | David, in chat with Tower, 2026-12-28: "Remove hits ring". The switch, `hitRing`, `hitRingAudio` and `RunStep.gun.landed` went with it; David's `car_damage_1` and `car_damage_2` sounds stay in the game for car crashes. | No |
 
 ## Back in scope
 

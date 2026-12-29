@@ -13,7 +13,7 @@ import { type Sight } from './aim';
 import { allFoes, idOf, slotOf } from '../body/foes';
 import { foeBody } from '../foes/bodies';
 import { struckAt } from '../foes/mien';
-import { leadAlive, type Lead } from '../guide/lead';
+import type { Lead } from '../guide/lead';
 import {
 	aimAt,
 	clipAim,
@@ -23,8 +23,7 @@ import {
 	stepGun,
 	type Aim,
 	type FiredLine,
-	type GunTuning,
-	type RoundsLanded
+	type GunTuning
 } from './gun';
 import { damageScale, podTicks, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
@@ -174,8 +173,6 @@ export function fireInSpace(
 		gun: {
 			shots: shot.shots,
 			events: worn?.events ?? [],
-			// It wears no shield (#3128).
-			...(worn ? { landed: [{ at: worn.at, on: 'hull' as const }] } : {}),
 			...(cue ? { cue } : {})
 		}
 	};
@@ -245,7 +242,6 @@ export function fire(
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
 	let hull: Vec3 | null = null;
-	const landed: RoundsLanded[] = [];
 	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
 	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
 	const on = new Map<number, number>();
@@ -280,9 +276,6 @@ export function fire(
 		hitRun = struck.run;
 		events = events.length ? [...events, ...struck.events] : struck.events;
 		if (struck.hull) hull ??= struck.at;
-		// A bare foe (`?foeshields=off`) says so only by its health's events. A wreck rings for nobody.
-		if (leadAlive(victim))
-			landed.push({ at: struck.at, on: struck.hull || struck.events.length ? 'hull' : 'shield' });
 	}
 	const { meters, cue } = spendCharge(run, trigger, shot.shots.length, armed, rules);
 	return {
@@ -294,7 +287,6 @@ export function fire(
 			...(shot.shots.length && line?.muzzle ? { muzzle: line.muzzle } : {}),
 			events,
 			...(hull ? { hull: [hull] } : {}),
-			...(landed.length ? { landed } : {}),
 			...(cue ? { cue } : {})
 		}
 	};
