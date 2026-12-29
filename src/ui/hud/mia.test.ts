@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { miaPrompt, miaScreenShown, miaWaitLine } from './mia';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFlightInput } from '../../render/devices/flightInput';
+import { createMia, miaPrompt, miaScreenShown, miaWaitLine } from './mia';
 
 describe('the MIA prompt (#441)', () => {
 	it('names the press for the device in hand', () => {
@@ -92,5 +93,83 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 
 	it('keeps MENU on touch, the one way to the menu without a keyboard', () => {
 		expect(hidden).toContain('body.mia-screen:not(.mia-touch) #menu');
+	});
+});
+
+describe('releases on-foot pointer lock on MIA (#3757)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	class FakeEl {
+		id = '';
+		className = '';
+		textContent = '';
+		innerHTML = '';
+		readonly classList = { toggle: () => {} };
+		readonly listeners = new Map<string, () => void>();
+		setAttribute() {}
+		append() {}
+		addEventListener(type: string, fn: () => void) {
+			this.listeners.set(type, fn);
+		}
+	}
+
+	it('exits pointer lock when dying on foot (single player and multiplayer watching)', () => {
+		const canvas = Object.assign(new EventTarget(), {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+			focus() {
+				page.activeElement = canvas;
+			},
+			requestPointerLock() {
+				page.pointerLockElement = canvas;
+				page.dispatchEvent(new Event('pointerlockchange'));
+				return Promise.resolve();
+			}
+		});
+		const page = Object.assign(new EventTarget(), {
+			activeElement: canvas as unknown,
+			hidden: false,
+			hasFocus: () => true,
+			pointerLockElement: null as unknown,
+			exitPointerLock: vi.fn(() => {
+				page.pointerLockElement = null;
+				page.dispatchEvent(new Event('pointerlockchange'));
+			}),
+			createElement: () => new FakeEl(),
+			createElementNS: () => new FakeEl(),
+			body: new FakeEl()
+		});
+		vi.stubGlobal('document', page);
+		vi.stubGlobal('window', new EventTarget());
+		vi.stubGlobal('navigator', { getGamepads: () => [] });
+
+		const input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		const onRetry = vi.fn();
+		const mia = createMia(new FakeEl() as unknown as HTMLElement, onRetry);
+
+		input.setMode('foot');
+		expect(page.pointerLockElement).toBe(canvas);
+
+		// Dying on foot releases the lock immediately.
+		mia.update(0, 'mouse', false);
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(1);
+
+		// Multiplayer watching after re-locking also releases the lock.
+		mia.update(null, 'mouse', false);
+		canvas.requestPointerLock();
+		expect(page.pointerLockElement).toBe(canvas);
+		mia.update(3000, 'mouse', false, {
+			lostAt: null,
+			watching: 'Ben',
+			many: true,
+			cleared: false
+		});
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(2);
+
+		input.dispose();
 	});
 });

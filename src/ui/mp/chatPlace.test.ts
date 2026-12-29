@@ -4,8 +4,9 @@
  * The page itself is measured by the `chat-button-*` shots (tools/shot).
  */
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TOUCH_CONTROLS } from '../../../tools/visual/touchLayout';
+import { createFlightInput } from '../../render/devices/flightInput';
 import { mountChat } from './chat';
 
 /** Just enough of an element to mount the panel on. */
@@ -112,5 +113,62 @@ describe('the chat styles keep off the radar (#3364)', () => {
 		const size = radar.match(/height: (clamp\([^)]*\))/)![1]!;
 		expect(rule('.mp-chat')).toMatch(/\ttop:/);
 		expect(rule('.mp-chat')).toContain(size);
+	});
+});
+
+describe('releases on-foot pointer lock when chat opens (#3757)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('exits pointer lock so quick phrases and the field can be clicked on foot', () => {
+		const canvas = Object.assign(new EventTarget(), {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+			focus() {
+				doc.activeElement = canvas;
+			},
+			requestPointerLock() {
+				doc.pointerLockElement = canvas;
+				doc.dispatchEvent(new Event('pointerlockchange'));
+				return Promise.resolve();
+			}
+		});
+		const doc = Object.assign(new EventTarget(), {
+			activeElement: canvas as unknown,
+			hidden: false,
+			hasFocus: () => true,
+			pointerLockElement: null as unknown,
+			exitPointerLock: vi.fn(() => {
+				doc.pointerLockElement = null;
+				doc.dispatchEvent(new Event('pointerlockchange'));
+			}),
+			createElement: (tag: string) => new FakeEl(tag),
+			querySelector: () => null,
+			defaultView: null
+		});
+		vi.stubGlobal('document', doc);
+		vi.stubGlobal('window', new EventTarget());
+		vi.stubGlobal('navigator', { getGamepads: () => [] });
+
+		const root = new FakeEl('body');
+		root.ownerDocument = doc;
+		const input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		const panel = mountChat({
+			root: root as unknown as HTMLElement,
+			client: { chat: [], slowed: 0, say: () => {}, phrase: () => {}, typing: () => {} } as never,
+			refocus: () => canvas.focus(),
+			touch: () => false
+		});
+
+		input.setMode('foot');
+		expect(doc.pointerLockElement).toBe(canvas);
+
+		panel.show();
+		expect(doc.pointerLockElement).toBeNull();
+		expect(doc.exitPointerLock).toHaveBeenCalledTimes(1);
+
+		panel.dispose();
+		input.dispose();
 	});
 });

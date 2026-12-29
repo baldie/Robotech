@@ -22,6 +22,7 @@ import { buildCityRules } from '../../core/net/cityRules';
 import { startRun } from '../../core/net/start';
 import { placePilot } from '../../core/onfoot/placePilot';
 import { code, hands } from '../../core/players/hands.checks';
+import { createFlightInput } from '../../render/devices/flightInput';
 import { wireWaves } from './waves.wire';
 
 /** As much of an element as the waves' HUD uses. */
@@ -236,5 +237,128 @@ describe('Continue to next level (#2907)', () => {
 		page.choices()[1]!.on.get('click')!();
 		expect(page.onward).toHaveBeenCalledTimes(1);
 		expect(page.again).not.toHaveBeenCalled();
+	});
+});
+
+describe('releases on-foot pointer lock on Victory and Run over (#3757)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	function lockEnv() {
+		const canvas = Object.assign(new EventTarget(), {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+			focus() {
+				page.activeElement = canvas;
+			},
+			requestPointerLock() {
+				page.pointerLockElement = canvas;
+				page.dispatchEvent(new Event('pointerlockchange'));
+				return Promise.resolve();
+			}
+		});
+		const page = Object.assign(new EventTarget(), {
+			activeElement: canvas as unknown,
+			hidden: false,
+			hasFocus: () => true,
+			pointerLockElement: null as unknown,
+			exitPointerLock: vi.fn(() => {
+				page.pointerLockElement = null;
+				page.dispatchEvent(new Event('pointerlockchange'));
+			}),
+			createElement: () => new El(),
+			body: new El()
+		});
+		vi.stubGlobal('document', page);
+		vi.stubGlobal('window', new EventTarget());
+		vi.stubGlobal('navigator', { getGamepads: () => [] });
+		const input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		return { canvas, page, input };
+	}
+
+	it('releases pointer lock and clears pending look when Victory appears on foot', () => {
+		const { canvas, page, input } = lockEnv();
+		const hud = new El();
+		const { rules, run: base } = stood('chase', '&wave=won', () => []);
+		let currentRun: Run = { ...base, waves: { ...base.waves!, phase: 'fighting', phaseMs: 0 } };
+		let retry = false;
+		const again = vi.fn();
+		const waves = wireWaves({
+			hud: hud as unknown as HTMLElement,
+			waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+			run: () => currentRun,
+			rules: () => rules,
+			device: () => 'mouse',
+			retryDue: () => retry,
+			again,
+			nextBiome: () => null,
+			onward: () => {},
+			act() {},
+			refocus: () => canvas.focus(),
+			input
+		});
+
+		input.setMode('foot');
+		expect(page.pointerLockElement).toBe(canvas);
+		canvas.dispatchEvent(
+			Object.assign(new Event('pointermove'), {
+				pointerType: 'mouse',
+				movementX: 40,
+				movementY: -10
+			})
+		);
+		expect(input.pendingLook().turn).toBeGreaterThan(0);
+
+		// Boss falls while still on foot (`run.foot` kept): Victory stamp appears, then choices.
+		currentRun = {
+			...base,
+			waves: { ...base.waves!, phase: 'won', phaseMs: rules.waves!.victoryMs }
+		};
+		waves.frame({ ended: null, down: null });
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(1);
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+
+		// Victory buttons appear and respond to a click.
+		retry = true;
+		currentRun = { ...base, waves: { ...base.waves!, phase: 'won', phaseMs: 60_000 } };
+		waves.frame({ ended: null, down: null });
+		const flyAgain = hud.all((e) => e.dataset['choice'] === 'again')[0]!;
+		flyAgain.on.get('click')!();
+		expect(again).toHaveBeenCalledTimes(1);
+
+		input.dispose();
+	});
+
+	it('releases pointer lock when Run over appears on foot', () => {
+		const { canvas, page, input } = lockEnv();
+		const hud = new El();
+		const { rules, run: base } = stood('chase', '&wave=won', () => []);
+		let currentRun: Run = { ...base, waves: { ...base.waves!, phase: 'fighting', phaseMs: 0 } };
+		const waves = wireWaves({
+			hud: hud as unknown as HTMLElement,
+			waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+			run: () => currentRun,
+			rules: () => rules,
+			device: () => 'mouse',
+			retryDue: () => true,
+			again: () => {},
+			nextBiome: () => null,
+			onward: () => {},
+			act() {},
+			refocus: () => canvas.focus(),
+			input
+		});
+
+		input.setMode('foot');
+		expect(page.pointerLockElement).toBe(canvas);
+
+		currentRun = { ...base, waves: { ...base.waves!, over: 'quit', phaseMs: 60_000 } };
+		waves.frame({ ended: null, down: null });
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(1);
+
+		input.dispose();
 	});
 });
