@@ -33,9 +33,8 @@ put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
 push to `main` runs them all (#1118). The shards share the work by the costs in
 `tools/ci/sweep-shards.ts` (#2752): add a new sweep of 15 s or more there.
 
-**`ci:fast --shard <n>/<count>`** (#3680) runs one slice of the quick tests, so CI can split
-`ci fast` over machines (the job names become `ci fast 1/2`, `ci fast 2/2`; the workflow is a
-separate ticket). The typechecks, prettier, eslint and the TDD gate run on shard 1 only; a bad
+**`ci:fast --shard <n>/<count>`** (#3680) runs one slice of the quick tests. CI splits them
+over two machines, jobs `ci fast 1/2` and `ci fast 2/2` (#3681). The typechecks, prettier, eslint and the TDD gate run on shard 1 only; a bad
 value exits 2. Plain `ci:fast` is unchanged. The slices are dealt by `QUICK_SECONDS` in
 `sweep-shards.ts` (files of 4 s or more; the rest count 1 s), and shard 1 starts
 `FIRST_SHARD_EXTRA_SECONDS` loaded for its extra checks. Re-measure when the halves drift apart.

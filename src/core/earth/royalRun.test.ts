@@ -10,6 +10,7 @@ import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep
 import type { Vec3 } from '../math';
 import { invidCrushed } from '../worldStep';
 import { ROYAL, royalAt, type RoyalMind } from './royal';
+import { isRuinId } from './ruinPlans';
 import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
@@ -209,7 +210,9 @@ describe('getting away from it (#3432)', () => {
 	});
 
 	it('its missiles stop at a wall between, and harm the house', () => {
-		const { lot } = world.layout.buildings.at(-1)!;
+		const { lot } = world.layout.buildings
+			.filter((b) => !b.prefab || !isRuinId(b.prefab.id))
+			.at(-1)!;
 		const mid = { x: (lot.x0 + lot.x1) / 2, z: lot.z1 + 2.5 };
 		const start = placePilot(met(28), rules, { ...mid, y: 0 }, 0);
 		const front = royalAt(world, { x: mid.x, z: lot.z0 - 24 }, 0, 50, 1);
