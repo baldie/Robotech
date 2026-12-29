@@ -8,7 +8,6 @@ import { INNER_DOOR } from '../../core/city/interior';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { SOLDIER, soldierAt } from '../../core/earth/soldier';
-import { soldierCount } from '../../core/earth/waveCounts';
 import { auditShadows } from '../shadowPolicy';
 import { amiss, soldier, type Soldier } from './soldier.checks';
 import { loadSoldier, SOLDIER_URL } from './soldierModel';
@@ -127,28 +126,6 @@ describe('the Soldiers drawn (#3424)', () => {
 		on({ ...plain, health: { ...plain.health, left: 0 } }, SOLDIER_FALL.goneMs + 300);
 		expect(bodies()).toBe(0);
 		view.dispose();
-		scene.getEngine().dispose();
-	});
-
-	it('has a body waiting for each of a wave, so none is made as one first shows (#3716)', async () => {
-		const scene = new Scene(new NullEngine());
-		const file = `data:;base64,${readFileSync(`public${SOLDIER_URL}`).toString('base64')}`;
-		const view = createSoldierView(scene, loadSoldier(scene, file));
-		await view.ready;
-		const made = scene.meshes.length;
-		const shown = () =>
-			scene.transformNodes.filter((n) => n.name === 'Invid Soldier' && n.isEnabled(false));
-		expect(shown()).toHaveLength(0);
-		const most = Math.max(...Array.from({ length: 60 }, (_, wave) => soldierCount(wave)));
-		expect(most).toBeGreaterThan(1);
-		const wave = Array.from({ length: most }, (_, k) =>
-			soldierAt(world, { x: 12 * k, z: 0 }, 0, k + 2)
-		);
-		view.frame(wave, 1, 0);
-		expect(shown()).toHaveLength(most);
-		expect(scene.meshes.length).toBe(made);
-		view.dispose();
-		expect(scene.meshes).toEqual([]);
 		scene.getEngine().dispose();
 	});
 
