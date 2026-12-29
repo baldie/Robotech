@@ -122,6 +122,16 @@ const EXPECTED: Readonly<
 	// Standing ruins prepared for the outer Earth town (#3405): every colour is already set.
 	wornRuins: {
 		Ruin_b67658: null
+	},
+	// Low Poly Nature Biomes (#3407): no rules; tools/assets/nature harmonizes its palette.
+	nature: {
+		NB_Bark: null,
+		NB_Leaf: null,
+		NB_SandstoneOrange: null
+	},
+	// Nature Biomes models prepared for the Earth town (#3407): every colour is already set.
+	earthNature: {
+		Nature_6a9942: null
 	}
 };
 
@@ -130,7 +140,8 @@ const LEAST_MATERIALS: Partial<Record<Eh98Pack, number>> = {
 	kitbash: 5,
 	utilities: 45,
 	station: 6,
-	wornRuins: 10
+	wornRuins: 10,
+	earthNature: 20
 };
 
 const roleOf = (pack: Eh98Pack, name: string) => {

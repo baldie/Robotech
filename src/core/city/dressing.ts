@@ -63,6 +63,7 @@ import { roofCar } from './roofCar';
 import { leftCrates } from '../earth/crates';
 import { leftBarricades } from '../earth/debris';
 import { leftCar, leftStreets } from '../earth/leftStreets';
+import { layEarthNature, pickEarthTree } from '../earth/nature';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -380,7 +381,12 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				return;
 			}
 			case 'tree': {
-				const { item, clearAs } = pickTree(rnd);
+				const picked = pickTree(rnd);
+				// Earth town (#3407): pack oaks, birches and dead trees replace the grove; Macross City keeps the grove.
+				const item = localeOf(layout).abandoned
+					? pickEarthTree(GROVE.indexOf(picked.item) / GROVE.length, p.x, p.z)
+					: picked.item;
+				const clearAs = picked.clearAs;
 				// Where it was drawn (#2274): a tree a park's plan moved spends that spot's draws.
 				const [ax, az] = p.drawnAt ?? [p.x, p.z];
 				const inPark = layout.open.some(
@@ -624,8 +630,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// The crates by the houses (#2896): last, so nothing above moves.
 	// ...and what stands in the yard before the way in (#2905).
 	const all = [...left, ...leftCrates(layout, left), ...(layout.mesa?.stores ?? [])];
-	// ...and the barricades (#3270), clear of all of it.
-	return [...all, ...leftBarricades(layout, all)];
+	// ...the town's plants and rocks, ring by ring (#3407), clear of all of it.
+	const withNature = [...all, ...layEarthNature(layout, all, { lowPower })];
+	// ...and the barricades (#3270) last of all, so nothing above moves and every bypass clears rocks/trees.
+	return [...withNature, ...leftBarricades(layout, withNature)];
 }
 
 /**

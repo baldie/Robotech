@@ -924,6 +924,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'earth/leftStreets.ts#leftStreets': 'earth/leftStreets.test.ts',
 	// The yards of the town's homes (#2912): off every house, doorway and street, a fence for each.
 	'earth/yards.ts#layYards': 'earth/homes.test.ts',
+	// The town's plants and rocks, ring by ring (#3407): clear of doors, streets, trucks, garages and ways out.
+	'earth/nature.ts#layEarthNature': 'earth/nature.test.ts',
 	// The town's cells (#2897): against the houses and in the yards, clear of all that stands there.
 	'earth/cells.ts#cellSpots': 'earth/cells.test.ts',
 	// The Cyclone (#2894), beside wherever the pilot starts: held clear of all that stands there.

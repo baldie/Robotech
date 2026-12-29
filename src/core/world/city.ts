@@ -31,7 +31,8 @@ import {
 	passageSolids,
 	type SpacyPassage
 } from '../city/spacyPassage';
-import { furnitureBoxes, standing, streetPropBoxes } from '../city/solids';
+import { furnitureBoxes, standing, streetPropBoxes, structureBoxes } from '../city/solids';
+import { isNatureTree, NATURE_TRUNK_RADIUS, type NatureTreeId } from '../earth/naturePlans';
 import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { depotsOf } from '../depot/depots';
 import { depotMastSolids } from '../depot/mast';
@@ -250,6 +251,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// (Its Flowers of Life are no solid, #3371: whatever comes to one pushes through, core/earth/flowerStep.)
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
+	// Large Earth rocks and formations (#3407): boulders, mesa rocks, sandstone outcrops, rock arches.
+	for (const b of structureBoxes(placements)) out.push({ box: b, layers: LAYER.STRUCTURE });
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
 	// its largest piece stays the floor, so the slabs stay last (core/city/biome colliderOver).
 	const [floor, ...rest] = placeSlabs(layout);
@@ -524,7 +527,10 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 			out.set(standing(p.x, p.z, p.yaw, w / 2, d / 2, p.y, p.y + h), p);
 			continue;
 		}
-		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
+		const trunk = isNatureTree(p.item)
+			? NATURE_TRUNK_RADIUS[p.item.slice('nature/'.length) as NatureTreeId]
+			: TRUNK;
+		const r = kind === 'tree' ? trunk * p.scale : Math.min(w, d) * 0.5 * p.scale;
 		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
 		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
 	}
