@@ -75,3 +75,22 @@ it('shoots along the camera’s line with a closed doorway behind the pilot (#32
 	// Untold of it, the round would land wide of the reticle.
 	expect(shoot([]).x - eye.x).toBeGreaterThan(0.4);
 });
+
+it('traces from the pilot’s head in first person so shots land on the centred reticle (#3396)', () => {
+	const pilot = { ...createPilot({ x: 0, y: 0, z: 0 }, 0), pitch: 0 };
+	const wall = box({ x: 0, y: 2, z: 8 }, { x: 8, y: 2, z: 0.1 });
+	const shot = traceBlaster(
+		pilot,
+		PILOT,
+		{ near: () => [wall] },
+		null,
+		null,
+		[],
+		1,
+		BLASTER,
+		[],
+		true
+	);
+	expect(shot.to.x).toBeCloseTo(0, 2);
+	expect(shot.to.y).toBeCloseTo(PILOT.height - 0.12, 2);
+});

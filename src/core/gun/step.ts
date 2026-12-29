@@ -149,7 +149,7 @@ export function fireInSpace(
 	const rawLine = !ready
 		? null
 		: walker
-			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
+			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, sight?.zoom)
 			: aimOf(run.craft);
 	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	const shot = stepGun(
@@ -210,7 +210,7 @@ export function fire(
 		? null
 		: run.mode!.form === 'fighter'
 			? fighterAim!(run.craft)
-			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
+			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, sight?.zoom);
 	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	// The rate of fire upgrade (#1822): the pod's rate a fifth faster a level.
 	const tuning = gunTuningOf(run, rules);

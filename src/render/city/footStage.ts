@@ -12,6 +12,7 @@ import { BIKE_CAMERA, DRIVE_CAMERA, driveCamera } from '../../core/drive/camera'
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
+import type { CameraZoom } from '../../core/camera/zoom';
 import { FOOT_NEAR } from '../../core/camera/hull';
 import type { Box } from '../../core/collision/proxy';
 import { hasLeaves, walkDoor, type StreetDoor } from '../../core/city/interior';
@@ -175,7 +176,7 @@ export interface FootStage {
 	 * This frame: the pilot drawn at `pilot` (between steps), or null with the
 	 * pilot in the machine, which puts everything away. Returns the camera.
 	 */
-	frame(pilot: Pilot | null, dtMs: number): ChaseView | null;
+	frame(pilot: Pilot | null, dtMs: number, zoom?: CameraZoom): ChaseView | null;
 	/**
 	 * A doll the run picked up at `at` (#2425, core/run `pickedUp`): its burst,
 	 * drawn on the next frame on foot. Render only: the step took it.
@@ -544,7 +545,7 @@ export function createFootStage(
 		get hips() {
 			return pilotView?.hips() ?? null;
 		},
-		frame(pilot, dtMs) {
+		frame(pilot, dtMs, zoom) {
 			if (!pilot) {
 				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
 				bursts.length = 0;
@@ -716,15 +717,19 @@ export function createFootStage(
 			// In the tram (#932) too.
 			if (inTram) aboard = true;
 			// Aboard, the model is put away and the camera swings in to the eyes (#634).
+			// In first person (#3396), the pilot model is hidden immediately too.
+			const fp = !!zoom?.firstPerson;
 			swing = Math.max(0, Math.min(1, swing + ((aboard ? 1 : -1) * dtMs) / 1000 / CAR_SWING));
 			bounds =
-				swing >= 0.5 ? null : pilotBounds(pilot.position, heightAt(pilot.crouch ?? 0, tuning));
+				swing >= 0.5 || fp
+					? null
+					: pilotBounds(pilot.position, heightAt(pilot.crouch ?? 0, tuning));
 			pilotView.show(
 				carSeat
-					? carSeat.hidden
+					? carSeat.hidden || fp
 						? null
 						: seatedPose(x, y, z, pilot.facing, carSeat)
-					: swing >= 0.5 || inCar
+					: swing >= 0.5 || inCar || fp
 						? null
 						: {
 								x,
@@ -776,13 +781,13 @@ export function createFootStage(
 				walls = armour ? [...round, ...doorways] : near;
 				const seat = carSeat?.astride !== undefined ? BIKE_CAMERA : DRIVE_CAMERA;
 				const before = camera;
-				camera = driveCamera(pilot, before, dtMs, near, seat);
+				camera = driveCamera(pilot, before, dtMs, near, seat, zoom, carSeat ?? undefined);
 				// The pilot's own shoulder camera at its size: what it fires is traced through that.
 				if (armour) {
 					// Off the ground (#3299) it stands further back, for the ground it comes down on.
 					aloft = approach(aloft, armour.air ? 1 : 0, dtMs, armour.air ? 0.3 : 0.2);
 					const further = aloft > 1e-3 ? aloft * SHOULDER.aloft : 0;
-					const over = footCamera(pilot, before, dtMs, armour.legs, round, doorways, further);
+					const over = footCamera(pilot, before, dtMs, armour.legs, round, doorways, further, zoom);
 					camera =
 						armour.k >= 1
 							? over
@@ -790,7 +795,16 @@ export function createFootStage(
 				}
 				bounds = null;
 			} else
-				camera = footCamera(pilot, rideY !== null ? null : camera, dtMs, tuning, boxes, doorways);
+				camera = footCamera(
+					pilot,
+					rideY !== null ? null : camera,
+					dtMs,
+					tuning,
+					boxes,
+					doorways,
+					0,
+					zoom
+				);
 			const k = swing * swing * (3 - 2 * swing);
 			const view = k > 0 ? blendViews(camera, carCamera(pilot, tuning), k) : camera;
 			// The buttons on the car's wall (#577), on the floor the car is at, and the one the reticle is on.

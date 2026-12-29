@@ -15,6 +15,7 @@ import {
 	type BoomCast,
 	type ChaseView
 } from './core/camera/chase';
+import { isDefaultCameraZoom, type CameraZoom } from './core/camera/zoom';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import { craftFades } from './core/camera/bodyFade';
 import { keepCutInHull } from './core/camera/cut';
@@ -1851,7 +1852,12 @@ const runInput: RunInput = hushInput(
 		transformUp: () => input.consumeTransformUp(),
 		battloid: () => input.consumeBattloid(),
 		fire: () => input.firing,
-		aim: () => sightNow(),
+		aim: () => {
+			const s = sightNow();
+			if (s) return s;
+			const z = liveCameraZoom();
+			return z?.firstPerson ? { point: { x: 0, y: 0 }, limits: { x: 0, y: 0 }, zoom: z } : null;
+		},
 		look: () => input.lookTilt,
 		missile: () => input.consumeMissile(),
 		shoot: () => input.consumeShoot(),
@@ -4876,6 +4882,21 @@ const menu = createSettingsMenu({
 });
 // No browser menu, callout or selection wherever a finger goes in play (#324).
 guardPlaySurface(document, () => !menu.open);
+// Mouse-wheel camera zoom (#3396) runs only in active third-person gameplay, never over menus or overlays.
+input.setCanZoom(
+	() =>
+		!menu.up &&
+		!nameEntry.open &&
+		!earthEnding.open &&
+		!worldCover.on &&
+		!(mpChat?.open ?? false) &&
+		!cutPlaying &&
+		!run.intro &&
+		arrivalOver(run.arrival) &&
+		msSinceEnd(run) === null &&
+		!run.death.mia &&
+		!document.querySelector('dialog[open]')
+);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
@@ -4915,10 +4936,23 @@ let feetSteer = pickFeetSteer(search) ? FEET_LEVEL : null;
  * down the gun's own line from the street seat, whatever eye is drawing. A pad
  * shows no reticle, so there it is the line its rounds take.
  */
+/** Mouse-wheel camera zoom (#3396) during live gameplay; undefined during composed intros, arrivals and door holds. */
+function liveCameraZoom(): CameraZoom | undefined {
+	if (run.intro || !arrivalOver(run.arrival)) return undefined;
+	const ended = msSinceEnd(run);
+	if (run.doors && (run.autopilot || ended !== null)) return undefined;
+	return input.cameraZoom;
+}
 function headTarget(at: { x: number; y: number }): Vec3 | null {
 	if (!guardianCode || !run.mode) return null;
 	const point = input.device === 'gamepad' ? null : screenToAim(at, lens());
-	const line = guardianCode.view.gunAim(run.craft, run.mode.stand, point, run.look ?? 0);
+	const line = guardianCode.view.gunAim(
+		run.craft,
+		run.mode.stand,
+		point,
+		run.look ?? 0,
+		liveCameraZoom()
+	);
 	const world = rules.occluders ?? rules.roam?.world.occluders ?? null;
 	const hit = world
 		? rayDistance(world, line.origin, line.direction, GUN.range, 'playerRound')
@@ -4963,16 +4997,18 @@ function sightNow(): Sight | null {
 	const at = input.cursor;
 	if (!at) return null;
 	const l = lens();
+	const zoom = liveCameraZoom();
 	// Inside the play area (#983), then inside the gun's arc (#929), with the
 	// reach that leaves each way, which the edge turn and tilt read (#1025).
-	return heldSight(at, l, playNow(), arcHold(aimLimits(l)), mouseTurn);
+	const held = heldSight(at, l, playNow(), arcHold(aimLimits(l), zoom), mouseTurn);
+	return zoom && !isDefaultCameraZoom(zoom) ? { ...held, zoom } : held;
 }
 /** The aim held inside the gun's arc (#929), on the seat and tilt the gun fires from. */
-function arcHold(limits: AimPoint): ((p: AimPoint) => AimPoint) | null {
+function arcHold(limits: AimPoint, zoom?: CameraZoom): ((p: AimPoint) => AimPoint) | null {
 	const mode = run.mode;
 	if (!aimArc || !guardianCode || !guardianTuning || !mode) return null;
 	const foot = tuningAt(guardianTuning, mode.stand).footHeight;
-	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot);
+	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot, zoom);
 	return (p) => arcAim(p, limits, g);
 }
 /** The reticle's half size, CSS pixels (#837's size). */
@@ -6007,6 +6043,11 @@ engine.runRenderLoop(() => {
 	// Slipstream (#267): the streaks lengthen with the wake.
 	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
 	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
+	const camZoom = liveCameraZoom();
+	{
+		const zoomSaid = camZoom?.firstPerson ? 'fp' : (camZoom?.scale ?? 1).toFixed(2);
+		if (document.body.dataset['camZoom'] !== zoomSaid) document.body.dataset['camZoom'] = zoomSaid;
+	}
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		// Down through the ceiling, then round into the chase seat (#215).
@@ -6018,7 +6059,7 @@ engine.runRenderLoop(() => {
 				pose,
 				chaseCamera(pose, null, fxDt, flightTuning.lag)
 			)) ||
-		chaseCamera(pose, camera, fxDt, flightTuning.lag);
+		chaseCamera(pose, camera, fxDt, flightTuning.lag, camZoom);
 	// The autopilot flies the craft in; the camera eases to a halt in space to
 	// watch it go and the doors close (#200, #343). Before the street seat and
 	// the orbit, which build on it: held after them, it never reached the eye.
@@ -6107,7 +6148,7 @@ engine.runRenderLoop(() => {
 	);
 	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
 	footStage?.downed(playerMode === 'foot' && down !== null);
-	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
+	const footFrame = footStage?.frame(pilotNow, dt, camZoom) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
@@ -6144,7 +6185,8 @@ engine.runRenderLoop(() => {
 		fxClock,
 		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
 		mpTabs?.fadedCars,
-		pilotNow
+		pilotNow,
+		!!camZoom?.firstPerson && caps.observer === 'shoulder' && seat === null && !cutPlaying
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
@@ -6349,7 +6391,8 @@ engine.runRenderLoop(() => {
 						pose,
 						run.mode.progress,
 						run.mode.stand,
-						lookBefore + ((run.look ?? 0) - lookBefore) * alpha
+						lookBefore + ((run.look ?? 0) - lookBefore) * alpha,
+						camZoom
 					)
 				)
 			: camera;
@@ -7424,11 +7467,8 @@ engine.runRenderLoop(() => {
 					)
 				: miaView(seen, miaSeat);
 		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
-		const drawn = caughtUp(
-			shotCamView(alpha, pilotNow) ?? gated,
-			hitStopCatchUp(hitStop),
-			holdFrame
-		);
+		const shotEye = shotCamView(alpha, pilotNow);
+		const drawn = caughtUp(shotEye ?? gated, hitStopCatchUp(hitStop), holdFrame);
 		// Window dolls (#1483): their glints and the dolls, faced to the eye that draws.
 		windowGlint.frame(drawn, frozen || paused ? 0 : fxDt, inCity);
 		// The battle over the skyline (#1013): in the city, tipped up over the roofs
@@ -7646,7 +7686,8 @@ engine.runRenderLoop(() => {
 					},
 				enginesLit,
 				// Not on the launch's deck move nor the way down into the city: their shots are composed.
-				craftFades(seen === view, run)
+				craftFades(seen === view, run),
+				!shotEye && seen === view && !!camZoom?.firstPerson
 			);
 		// How much of the pilot and of the machine drew (#1090), for a headless check.
 		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;

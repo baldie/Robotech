@@ -638,7 +638,13 @@ function fliesOn(step: RunStep, rules: RunRules): RunStep {
  * `was`: the run before this step. Missiles in the air as its rider got off it
  * this step fly on without it (`Run.aloft`).
  */
-export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: RunRules): RunStep {
+export function armourFires(
+	was: Run,
+	stepped: RunStep,
+	input: RunInput,
+	rules: RunRules,
+	firstPerson = false
+): RunStep {
 	const left = leftAloft(was, stepped.run);
 	const step = fliesOn(left === stepped.run ? stepped : { ...stepped, run: left }, rules);
 	const { run } = step;
@@ -671,7 +677,8 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 					bodies.boxes,
 					1,
 					guns,
-					kit.world.doorways?.(pilot.position.x, pilot.position.z)
+					kit.world.doorways?.(pilot.position.x, pilot.position.z),
+					firstPerson
 				)
 			: null;
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);

@@ -7,6 +7,7 @@
  *
  * Engine-free.
  */
+import { CAMERA_ZOOM, type CameraZoom } from '../camera/zoom';
 import type { Box } from '../collision/proxy';
 import { approach } from '../math';
 import { boomClear, type FootView } from '../onfoot/camera';
@@ -49,18 +50,67 @@ export const DRIVE_CAMERA: DriveCamera = {
 /** Behind the Cyclone (#2894): closer and lower, as it is a quarter of a car's size and the ground should rush. */
 export const BIKE_CAMERA: DriveCamera = { ...DRIVE_CAMERA, back: 4.6, up: 2.1 };
 
+/** First-person eye heights over the street for a car driver/passenger and Cyclone rider (#3396). Taste guess (pacing, Taste.md). */
+export const DRIVE_FIRST_PERSON = { carUp: 1.35, bikeUp: 1.45 } as const;
+
+/** Closest third-person camera behind a car (#3396): clears a tall van's rear doors and roof before switching to first person. Taste guess (pacing, Taste.md). */
+export const CAR_MIN_ZOOM = { back: 5, up: 2.6 } as const;
+
+/** Optional seat placement in the vehicle's frame, for first-person car views (#3396). */
+export interface DriveSeat {
+	readonly right: number;
+	readonly ahead: number;
+	readonly astride?: number;
+}
+
 /** The camera this frame: `pilot` sits in the car where it is between steps. */
 export function driveCamera(
 	pilot: Pilot,
 	previous: FootView | null,
 	dtMs: number,
 	boxes: readonly Box[],
-	c: DriveCamera = DRIVE_CAMERA
+	c: DriveCamera = DRIVE_CAMERA,
+	zoom?: CameraZoom,
+	seat?: DriveSeat
 ): FootView {
 	const { x, z } = pilot.position;
 	const floor = previous
 		? approach(previous.floor, pilot.position.y, dtMs, c.lag)
 		: pilot.position.y;
+	if (zoom?.firstPerson) {
+		const bike = seat ? seat.astride !== undefined : c === BIKE_CAMERA;
+		let ex = x;
+		let ez = z;
+		if (!bike && seat) {
+			const s = Math.sin(pilot.facing);
+			const co = Math.cos(pilot.facing);
+			ex += co * seat.right + s * seat.ahead;
+			ez += -s * seat.right + co * seat.ahead;
+		}
+		const eye = {
+			x: ex,
+			y: floor + (bike ? DRIVE_FIRST_PERSON.bikeUp : DRIVE_FIRST_PERSON.carUp),
+			z: ez
+		};
+		const cp = Math.cos(pilot.pitch);
+		const dir = {
+			x: Math.sin(pilot.yaw) * cp,
+			y: Math.sin(pilot.pitch),
+			z: Math.cos(pilot.yaw) * cp
+		};
+		return {
+			eye,
+			target: {
+				x: eye.x + dir.x * c.aim,
+				y: eye.y + dir.y * c.aim,
+				z: eye.z + dir.z * c.aim
+			},
+			up: { x: 0, y: 1, z: 0 },
+			boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+			pivot: eye,
+			floor
+		};
+	}
 	// Along the look, tilted by it: the eye rises as the look goes down, and
 	// once it is as low as it goes, the aim lifts as the look goes up (#1496).
 	const lean = -pilot.pitch - 0.12;
@@ -68,11 +118,23 @@ export function driveCamera(
 	const lift = Math.tan(Math.min(1.3, Math.max(0, c.tilt.up - lean))) * c.aim;
 	const dx = Math.sin(pilot.yaw),
 		dz = Math.cos(pilot.yaw);
+	const scale = zoom?.scale ?? 1;
+	const isCar = seat ? seat.astride === undefined : c === DRIVE_CAMERA;
+	let back: number;
+	let up: number;
+	if (isCar && scale < CAMERA_ZOOM.default) {
+		const k = (scale - CAMERA_ZOOM.min) / (CAMERA_ZOOM.default - CAMERA_ZOOM.min);
+		back = CAR_MIN_ZOOM.back + (c.back - CAR_MIN_ZOOM.back) * k;
+		up = CAR_MIN_ZOOM.up + (c.up - CAR_MIN_ZOOM.up) * k;
+	} else {
+		back = c.back * scale;
+		up = c.root + (c.up - c.root) * scale;
+	}
 	const from = { x, y: floor + c.root, z };
 	const want = {
-		x: x - dx * c.back,
-		y: floor + c.up + tilt * c.back * 0.5,
-		z: z - dz * c.back
+		x: x - dx * back,
+		y: floor + up + tilt * back * 0.5,
+		z: z - dz * back
 	};
 	const t = boomClear(from, want, boxes, c.clear);
 	const eye = {

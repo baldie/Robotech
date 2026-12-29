@@ -297,7 +297,9 @@ export function traceBlaster(
 	side: 1 | -1 = 1,
 	t: BlasterTuning = BLASTER,
 	/** The doorways the camera is kept from too (#3288, FootSurroundings `doorways`). */
-	doorways: readonly Box[] = []
+	doorways: readonly Box[] = [],
+	/** First-person camera view (#3396): aim ray leaves the head instead of the offset shoulder eye. */
+	firstPerson = false
 ): BlasterShot {
 	const { head, dir } = lookFrom(pilot, tuning);
 	const across = rightOf(pilot.yaw);
@@ -309,11 +311,15 @@ export function traceBlaster(
 		scale(dir, m.ahead)
 	);
 	const crossing = (o: Vec3, d: Vec3) => crossings(windows, broken, t.range, o, d);
-	// What the reticle is on: along the eye's line, from beside the pilot.
-	const p = pilot.position;
-	const near = world.near(p.x, p.z, 5, p.y - 1, p.y + tuning.height + 4);
-	const { eye } = footCamera(pilot, null, 0, tuning, near, doorways);
-	const start = add(eye, scale(dir, Math.max(0, dot(sub(head, eye), dir))));
+	// What the reticle is on: in first person from the head, else along the shoulder camera's line.
+	let start: Vec3;
+	if (firstPerson) start = head;
+	else {
+		const p = pilot.position;
+		const near = world.near(p.x, p.z, 5, p.y - 1, p.y + tuning.height + 4);
+		const { eye } = footCamera(pilot, null, 0, tuning, near, doorways);
+		start = add(eye, scale(dir, Math.max(0, dot(sub(head, eye), dir))));
+	}
 	const aimed = flight(start, dir, t.range, world, bodies, crossing(start, dir), windows?.roofs);
 	// ...and the round's own way there from the hand, a hair past it so it lands on it.
 	const way = sub(aimed.at, hand);
