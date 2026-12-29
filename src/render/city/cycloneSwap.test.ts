@@ -362,9 +362,11 @@ describe('the change (#3428)', () => {
 
 		it('lifts off in a jump, sits in a skid and glides with its legs still', () => {
 			model.stand(STANDING);
-			const [foot, head] = [at(suit('foot_L')), at(suit('head'))];
+			const [foot, footR, head] = [at(suit('foot_L')), at(suit('foot_R')), at(suit('head'))];
 			goes(4, 0, { air: 1, rise: 1 });
-			expect(at(suit('foot_L')).y).toBeGreaterThan(foot.y + 0.08);
+			expect(at(suit('foot_R')).y).toBeGreaterThan(footR.y + 0.3);
+			expect(at(suit('foot_L')).y).toBeLessThan(at(suit('foot_R')).y - 0.25);
+			expect(at(suit('foot_L')).y).toBeGreaterThan(foot.y);
 			goes(18, 0, { skid: 1 });
 			expect(at(suit('head')).y).toBeLessThan(head.y - 0.1);
 			goes(sprint, 0, { hover: 1, steps: 0, stride: 0.2 });

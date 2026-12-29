@@ -40,6 +40,9 @@ export function driveUrls(
 	return out;
 }
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = () => driveUrls();
+
 /** The car's damage crunch on a crash or a hit: the city's car clips (core/audio/city). */
 const CRUNCH: readonly CityClip[] = ['car_damage_1', 'car_damage_2'];
 /** Where the crunch lands at the ear, LUFS: the city's car crumpling is -22 from the street. */

@@ -11,13 +11,16 @@ import down2Aac from '../../assets/audio/sfx/earth_pilot_down_2.m4a?url';
 import { PILOT_DOWN_SOUND, pilotDownCue, type PilotDownClip } from '../core/audio/pilotDown';
 import type { EngineAudio } from './engineAudio';
 
-/** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
+/** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx/earth_pilot_down.sfx). */
 export const PILOT_DOWN_URLS: Readonly<
 	Record<PilotDownClip, { readonly ogg: string; readonly aac: string }>
 > = {
 	earth_pilot_down_1: { ogg: down1Ogg, aac: down1Aac },
 	earth_pilot_down_2: { ogg: down2Ogg, aac: down2Aac }
 };
+
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = PILOT_DOWN_URLS;
 
 export interface PilotDownAudio {
 	/** Fetches the clips once the bus exists, ahead of the first death on Earth. */

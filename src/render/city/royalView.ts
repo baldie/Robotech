@@ -196,26 +196,32 @@ export function createRoyalView(
 			load(PAINT[hue]).then(
 				(it) => {
 					if (disposed) it.dispose();
-					else from.set(hue, it);
+					else {
+						from.set(hue, it);
+						// Copied now, and not in the frame it first flies in (#3716): a wave never has two of a colour.
+						const body = make(hue, it);
+						body.model.root.setEnabled(false);
+						spare[hue].push({ ...body, motion: null!, up: false });
+					}
 				},
 				(error: unknown) => console.error('The Royal Command Battloid could not load', error)
 			)
 		)
 	).then(() => undefined);
 	const missiles = createMissiles(scene);
-	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
-		const { hue } = s.royal!;
-		const old = spare[hue].pop();
-		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
+	const make = (hue: RoyalHue, container: AssetContainer) => {
 		const model = createRoyalModel(scene, container);
 		return {
 			hue,
 			model,
 			rig: createRoyalRig(model),
-			mouth: barrelsOf(model, 'muzzle', ['Fore.R']),
-			motion: settledOn(s),
-			up: scoutUp(s)
+			mouth: barrelsOf(model, 'muzzle', ['Fore.R'])
 		};
+	};
+	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
+		const { hue } = s.royal!;
+		const body = spare[hue].pop() ?? make(hue, container);
+		return Object.assign(body, { motion: settledOn(s), up: scoutUp(s) });
 	};
 	return {
 		ready,

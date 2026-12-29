@@ -471,6 +471,49 @@ describe('up and down (#3432)', () => {
 			);
 	});
 
+	it('lands from a low hover without hanging over its spot (#3772)', () => {
+		for (const hue of ['pink', 'green'] as const) {
+			for (const up of [ROYAL.high.fights, ROYAL.high.watches]) {
+				const s = royalAt(world, { x: -40, z: 0 }, EAST, 7, up, hue);
+				const { steps } = watch(
+					{ ...s, royal: { ...s.royal!, upMs: ROYAL.land.everyMs } },
+					world,
+					20,
+					() => null,
+					() => ({}),
+					(x) => !!x.touched
+				);
+				const hit = steps.at(-1);
+				expect(hit?.touched, `${hue} at ${up}m`).toBeDefined();
+				expect(steps.length * STEP_MS, `${hue} at ${up}m`).toBeLessThan(3500);
+				expect(hit!.landed!.speed, `${hue} at ${up}m`).toBeGreaterThan(6);
+			}
+		}
+		// Spot 0..3 m off on plan from low fight height: never hangs at 4.5 m, and fights promptly once down.
+		for (const dx of [0, 2, 3]) {
+			const s = royalAt(world, { x: -40, z: 0 }, EAST, 7, ROYAL.high.fights);
+			const { steps } = watch(
+				{
+					...s,
+					royal: {
+						...s.royal!,
+						phase: 'lands',
+						goal: { x: -40 + dx, z: 0, up: 0 },
+						roused: { ms: 5000, quietMs: 0 }
+					}
+				},
+				world,
+				20,
+				() => at(-10, 0),
+				() => ({ shots: [at(-10, 0)] }),
+				(x) => !!x.fires || !!x.launches
+			);
+			const landMs = steps.filter((x) => x.scout.royal?.phase === 'lands').length * STEP_MS;
+			expect(landMs, `spot ${dx}m away`).toBeLessThan(3500);
+			expect(steps.at(-1)!.ms, `first attack, spot ${dx}m away`).toBeLessThan(5000);
+		}
+	});
+
 	it('is off the ground before a house comes down on it', () => {
 		const { lot } = world.layout.buildings[0]!;
 		const s = royalAt(world, { x: lot.x0 - 4, z: (lot.z0 + lot.z1) / 2 }, 0, 7, 0);
