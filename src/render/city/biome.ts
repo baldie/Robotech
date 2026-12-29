@@ -16,7 +16,7 @@ import {
 	standingCity,
 	streetOf
 } from '../../core/net/cityRules';
-import { drivablePlacements, pickSkid } from '../../core/drive';
+import { drivablePlacements, pickBrakeSlide, pickSkid } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
 import { createBirdView, type BirdView } from './birdView';
@@ -775,8 +775,13 @@ export function loadCityBiome(
 	// The Cyclone's model (#2910), behind the biome card.
 	if (drive?.ready) props.holdSettle?.(drive.ready);
 	const dust =
-		!aboard && (pickDustTrails(search) || (pickSkid(search) && cyclones.length))
-			? createDustView(scene, layout, look, { lowPower, trails: pickDustTrails(search) })
+		!aboard &&
+		(pickDustTrails(search) || ((pickSkid(search) || pickBrakeSlide(search)) && cyclones.length))
+			? createDustView(scene, layout, look, {
+					lowPower,
+					trails: pickDustTrails(search),
+					marks: pickBrakeSlide(search) && !!cyclones.length
+				})
 			: null;
 	const garages = createGarageView(scene, layout.garages ?? [], look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);

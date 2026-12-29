@@ -373,6 +373,7 @@ export function walkedTo(
 	};
 	delete drive.tilt;
 	delete drive.wheelie;
+	delete drive.slide;
 	if (air && !pilot.grounded) drive.air = true;
 	else delete drive.air;
 	return { drive, pilot };
