@@ -1,0 +1,4 @@
+// node cmp.cjs <scene> <reps..>: per load p50/p95 and the longest frames after the run starts (f>118), last frame dropped
+const fs=require('fs');const [,,s,...R]=process.argv;const q=(a,p)=>a[Math.floor(a.length*p)];
+for(const b of ['N','W'])for(const i of R){const f=`r/${b}-${s}-${i}.json`;if(!fs.existsSync(f))continue;const j=JSON.parse(fs.readFileSync(f));const r=j.rows.slice(0,-1).filter(x=>x.f>118);const c=r.map(x=>x.cpu).sort((a,b)=>a-b);
+console.log(b,s,i,'p50',q(c,.5).toFixed(1),'p95',q(c,.95).toFixed(1),'links',r.reduce((a,x)=>a+x.link,0),'draws',Math.round(r.reduce((a,x)=>a+x.draws,0)/r.length),'over16.7',c.filter(x=>x>16.7).length,'long',[...r].sort((a,b)=>b.cpu-a.cpu).slice(0,6).map(x=>x.f+':'+x.cpu.toFixed(0)).join(' '),'f394',s==='ride'?r.find(x=>x.f===394).cpu.toFixed(1):'')}

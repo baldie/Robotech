@@ -49,7 +49,7 @@ await page.locator('#scene').focus(); await run('warm', 10);
 await page.evaluate('window.__mute = true'); await run('mute', 10);
 await cdp.send('Profiler.start');
 // PLAN: comma list of name:frames:+Key:-Key...
-for (const part of (process.env.PLAN ?? 'smash:300:+KeyW:+KeyQ').split(',')) { const [n, k, ...keys] = part.split(':'); for (const key of keys) await (key[0] === '+' ? page.keyboard.down(key.slice(1)) : key[0] === '-' ? page.keyboard.up(key.slice(1)) : page.keyboard.press(key)); await run(n!, Number(k)); }
+for (const part of (process.env.PLAN ?? 'smash:300:+KeyW:+KeyQ').split(',')) { const [n, k, ...keys] = part.split(':'); for (const key of keys) await (key[0] === '@' ? page.evaluate((s) => { const e = document.querySelector(s) as HTMLElement | null; console.log('CLICK', s, !!e); e?.click(); (window as any).__clicked = !!e; }, key.slice(1)) : key[0] === '+' ? page.keyboard.down(key.slice(1)) : key[0] === '-' ? page.keyboard.up(key.slice(1)) : page.keyboard.press(key)); await run(n!, Number(k)); }
 const died = !!last.runOver; if (pix.length) console.log('PIX', JSON.stringify(pix));
 const { profile } = await cdp.send('Profiler.stop'); await page.evaluate('window.__mute = false'); await frame();
 await page.screenshot({ path: `${out}.png` });

@@ -68,6 +68,8 @@
 | Both Royal Command Battloids, a Soldier and a full wave break the frame budget, with or without a house falling (#3432) | 0 | closed on cloud CPU: p95 9.3-10.4 ms; one 31-34 ms frame after the fall (E37's); real phone unmeasured | E42 |
 | A Royal Command Battloid's body is made in the frame its wave sets out (#3716) → make one of each colour at load | 1 | kept (PR #3724, merged 2026-12-29): that frame `118-129 -> 21-28 ms` (wave 19), `64-82 -> 10-11 ms` (wave 16) | E43 |
 | A Soldier's body made at load shortens its wave's first frame (#3716) | 1 | rejected: `19-20 -> 17-22 ms` | E43 |
+| What merged on 2026-12-29 (Earth's credits, the pale Cyclone paint and helmet, new sounds, brake slide, boot drop, flower shelter) hitches or slows Earth on a phone | 0 | closed on cloud CPU: 0 shaders in play, medians as before, longest frame in the credits 25 ms; paint's graphics-card cost unmeasured | E44 |
+| The armour's first salvo into an open house plans all its furniture in that step (#3800) → plan the held houses ahead in the insides' unused time | 1 | passes its rule, PR open: that frame `30-35 -> 11-16 ms` | E45 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
 
 ## Experiments
@@ -1102,3 +1104,40 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E43 update — 2026-12-29
 
 - PR #3724 merged 2026-12-29. Kept.
+
+### Trend note, 2026-12-29
+
+- Reviewed through `7811a1c0`: draws 329, meshes 188, flat, nothing flagged. p95 3.0 to 8.0 s, the runner groups again.
+
+### E44 — What merged since `13d49f45`, on Earth
+
+- **Status:** closed on cloud CPU. Measurement only.
+- **Commit:** `f483dbfb` against `13d49f45` · **PR:** none
+- **Device / profile:** cloud, headless Chromium, phone profile at DPR 0.5, GL draws skipped, V8 profiler on, fake clock at 17 ms a frame, two loads side by side
+- **Scenario:** `harness/earthFirsts.sh`: `ride` (ride, brake, armour, jump, salvo, with `bootdrop=on&brakeslide=on`), `end` (Victory, Finish, credits, skip), `four`, `pull` (flower, `flowershelter=on`), `door`, `mine`. One load each, a scan.
+- **Result:** shaders in play 0 in all. p50 / p95, before -> after: ride 7.5 / 13.3 -> 7.9 / 13.1, wave four 6.3 / 10.2 -> 6.2 / 11.9, flower 6.6 / 11.6 -> 6.5 / 13.1, door 7.4 / 11.7 -> 7.2 / 13.2, mine 6.0 / 10.0 -> 7.1 / 11.6. The credits (new) 5.3 / 9.2, longest 25 ms as they open. p95 is one load each way, so its rise of about 1.5 ms in four scenes is not settled.
+- **First uses, the same in both builds:** first blaster shot 40 ms, spread thin (step 10, sounds 6, drawing 6); first mine in the hand 28-32 ms, its model made as it shows; first salvo, E45.
+- **Not covered:** the paint is a longer pixel shader on the Cyclone and its armour, so it costs the graphics card only, and no real phone has drawn it. The new sounds' decoding.
+- **Harness lessons:** a run takes its first step at frame 117, and keys before it do nothing: lead with 100 frames. `@selector` in a PLAN clicks. The last frame is unmuted: leave it out.
+- **Next action:** repeat `pull`, `door` and `mine` three times each way to settle p95; then the first shot and the first mine.
+
+### E45 — The armour's first salvo plans a house's furniture (#3800)
+
+- **Status:** open until merged
+- **Commit:** `f483dbfb` · **Ticket:** #3800
+- **Device / profile:** as E44
+- **Scenario:** `earthFirsts.sh` `ride`, frame 394, where the salvo leaves; `town` for the ride alone. Pairs run side by side.
+- **Prior attempts:** E27 (the drawn furniture), E38 / #3577 (a Soldier's house map). Never tried for missiles.
+- **Cause:** `missileWay` goes in at open doorways through `FootWorld.near`, which wants the furniture. `warmAround` planned it only for a pilot on foot within 30 m, and never the shop fixtures. House 18, 77 m off and held, took 19-21 ms.
+- **Rule, set in #3800 before measuring:** salvo's frame at least 30% shorter in the middle load, no other frame longer and p95 no higher, beyond the spread.
+- **First version** (called beside `warmAround`'s old place and in `biome.ts`), six pairs: salvo 30.0 33.6 28.5 36.2 25.5 30.9 -> 10.8 13.2 14.4 12.8 12.4 15.5. p95 11.6-13.4 -> 12.3-13.8, higher in 5 of 6. Three pairs were planned; three more were added because p95 was unclear.
+- **Final version** (in `allInsides.frame`), three pairs:
+
+| | Salvo's frame | p50 | p95 | Longest other |
+| --- | --- | --- | --- | --- |
+| Before | 34.7 30.3 31.9 | 7.2 6.9 7.2 | 12.6 11.8 11.7 | 19 20 24 |
+| After | 11.4 11.7 16.1 | 7.5 7.2 7.5 | 12.3 11.9 11.6 | 20 18 18 |
+
+- **Visual evidence:** last pictures byte-identical in 6 of 9 `ride` loads after the change and 2 of 2 `town`. The two looked into differ by 11 and 151 pixels of 86,520, by at most 7 of 255: the harness clock moves with real time inside a frame, and the drawn position differs by 1 cm. Two "before" town loads differ from each other by the same 1 cm.
+- **Not covered:** a real phone; a house past 110 m (not held, built whole on demand); Macross City, left as it was but for shop fixtures near a pilot on foot.
+- **Rollback:** revert the PR.
