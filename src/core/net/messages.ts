@@ -81,7 +81,7 @@ export interface InputRecord {
 		readonly exitDown: boolean;
 		readonly look: number;
 		readonly aim: Sight | null;
-		/** The camera's zoom (#3396). Absent: the default camera. */
+		/** The camera's zoom (#3396), which the guns' lines follow. Absent: the default camera. */
 		readonly zoom?: CameraZoom;
 	};
 }

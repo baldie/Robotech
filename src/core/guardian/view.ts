@@ -3,7 +3,7 @@
  * camera, and the thuds of its feet. Engine-free; main.ts applies them.
  */
 import type { ChaseView } from '../camera/chase';
-import type { CameraZoom } from '../camera/zoom';
+import { CAMERA_ZOOM, type CameraZoom } from '../camera/zoom';
 import type { FlightState } from '../flight/model';
 import { aimRay, type AimPoint, type Gunner } from '../gun/aim';
 import type { Aim } from '../gun/gun';
@@ -29,6 +29,19 @@ export const STREET_SEAT = { back: 22, up: 6.5, aimAhead: 12, aimUp: 2.5, side: 
  */
 export const BATTLOID_SEAT = { back: 19, up: 3, aimAhead: 30, aimUp: -2, side: 5.5 } as const;
 
+/**
+ * First-person eye heights over the pivot in Guardian (cockpit) and Battloid
+ * (head/visor) (#3396). Taste guess (pacing, Taste.md).
+ */
+export const WALKER_FIRST_PERSON = { guardianUp: 1.5, battloidUp: 2.5, aimAhead: 30 } as const;
+
+/**
+ * Closest third-person distance behind Guardian and Battloid (m, #3396): stays
+ * outside `BODY_FADE.craft`'s fade band so the machine stays solid right up to
+ * the first-person switch. Taste guess (pacing, Taste.md).
+ */
+export const WALKER_MIN_BACK = { guardian: 16.5, battloid: 14.5 } as const;
+
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 	x: a.x + (b.x - a.x) * t,
 	y: a.y + (b.y - a.y) * t,
@@ -38,24 +51,54 @@ const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 /**
  * The seat at `stand` (0 Guardian .. 1 Battloid), and the eye it puts the
  * camera at; its target tilted `tilt` radians up about the eye (#546).
+ * Scales distance with `zoom` and moves into the cockpit/head in first person (#3396).
  */
-function seatAt(pose: FlightState, stand: number, tilt = 0) {
+function seatAt(pose: FlightState, stand: number, tilt = 0, zoom?: CameraZoom) {
 	const k = smoothstep(0, 1, stand);
-	const mix = (key: keyof typeof STREET_SEAT) =>
-		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
-	const seat = {
-		back: mix('back'),
-		up: mix('up'),
-		aimAhead: mix('aimAhead'),
-		aimUp: mix('aimUp'),
-		side: mix('side')
-	};
+	const fpUp =
+		WALKER_FIRST_PERSON.guardianUp +
+		(WALKER_FIRST_PERSON.battloidUp - WALKER_FIRST_PERSON.guardianUp) * k;
 	const f = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
 	const flat = Math.hypot(f.x, f.z) || 1;
 	const ahead = { x: f.x / flat, y: 0, z: f.z / flat };
+	const p = pose.position;
+	if (zoom?.firstPerson) {
+		const seat = {
+			back: 0,
+			up: fpUp,
+			aimAhead: WALKER_FIRST_PERSON.aimAhead,
+			aimUp: fpUp,
+			side: 0
+		};
+		const eye = { x: p.x, y: p.y + fpUp, z: p.z };
+		const level = {
+			x: p.x + ahead.x * seat.aimAhead,
+			y: p.y + fpUp,
+			z: p.z + ahead.z * seat.aimAhead
+		};
+		return { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
+	}
+	const mix = (key: keyof typeof STREET_SEAT) =>
+		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
+	const scale = zoom?.scale ?? 1;
+	const baseBack = mix('back');
+	const minBack =
+		WALKER_MIN_BACK.guardian + (WALKER_MIN_BACK.battloid - WALKER_MIN_BACK.guardian) * k;
+	const back =
+		scale < CAMERA_ZOOM.default
+			? minBack +
+				((baseBack - minBack) * (scale - CAMERA_ZOOM.min)) / (CAMERA_ZOOM.default - CAMERA_ZOOM.min)
+			: baseBack * scale;
+	const baseUp = mix('up');
+	const seat = {
+		back,
+		up: fpUp + (baseUp - fpUp) * scale,
+		aimAhead: mix('aimAhead'),
+		aimUp: mix('aimUp'),
+		side: mix('side') * Math.min(1, scale)
+	};
 	// To the machine's right, as seen from behind it.
 	const right = { x: ahead.z, z: -ahead.x };
-	const p = pose.position;
 	const eye = {
 		x: p.x - ahead.x * seat.back + right.x * seat.side,
 		y: p.y + seat.up,
@@ -123,9 +166,9 @@ export function gunAim(
 	stand = 0,
 	point: AimPoint | null = null,
 	tilt = 0,
-	_zoom?: CameraZoom
+	zoom?: CameraZoom
 ): Aim {
-	const { ahead, eye, target } = seatAt(pose, stand, tilt);
+	const { ahead, eye, target } = seatAt(pose, stand, tilt, zoom);
 	const muzzle = walkerMuzzle(pose, stand);
 	const pivot = pose.position;
 	if (point) return { ...aimRay(eye, target, point), muzzle, pivot };
@@ -146,8 +189,14 @@ export function gunAim(
  * hand), the machine's facing, and the ground under its soles, `footHeight`
  * below the pivot.
  */
-export function gunner(pose: FlightState, stand: number, tilt: number, footHeight: number): Gunner {
-	const { ahead, eye, target } = seatAt(pose, stand, tilt);
+export function gunner(
+	pose: FlightState,
+	stand: number,
+	tilt: number,
+	footHeight: number,
+	zoom?: CameraZoom
+): Gunner {
+	const { ahead, eye, target } = seatAt(pose, stand, tilt, zoom);
 	return {
 		eye,
 		target,
@@ -169,15 +218,16 @@ export function streetView(
 	progress: number,
 	stand = 0,
 	tilt = 0,
-	_zoom?: CameraZoom
+	zoom?: CameraZoom
 ): ChaseView {
 	const t = smoothstep(0, 1, progress);
 	if (t === 0) return chase;
-	const { eye, target } = seatAt(pose, stand, tilt);
+	const { eye, target } = seatAt(pose, stand, tilt, zoom);
 	return {
 		...chase,
 		eye: lerp(chase.eye, eye, t),
-		target: lerp(chase.target, target, t)
+		target: lerp(chase.target, target, t),
+		...(zoom?.firstPerson ? { pivot: pose.position } : {})
 	};
 }
 

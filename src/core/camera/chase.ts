@@ -47,13 +47,45 @@ export interface ChaseView {
  */
 export const CHASE_BOOM = { back: 32, up: 8 } as const;
 
+/**
+ * First-person Fighter cockpit eye (#3396): ahead along the nose and up over
+ * the craft's pivot, looking straight down the nose along `pose.orientation`.
+ * Taste guess (pacing, Taste.md).
+ */
+export const FIGHTER_COCKPIT = { ahead: 2.5, up: 1.4, aimAhead: 100 } as const;
+
+/** First-person view from the Fighter's cockpit (#3396): moves rigidly with the craft. */
+export function cockpitCamera(pose: FlightState): ChaseView {
+	const forward = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
+	const up = rotateVector(pose.orientation, { x: 0, y: 1, z: 0 });
+	const { x, y, z } = pose.position;
+	const { ahead, up: lift, aimAhead } = FIGHTER_COCKPIT;
+	const eye = {
+		x: x + ahead * forward.x + lift * up.x,
+		y: y + ahead * forward.y + lift * up.y,
+		z: z + ahead * forward.z + lift * up.z
+	};
+	return {
+		eye,
+		target: {
+			x: eye.x + aimAhead * forward.x,
+			y: eye.y + aimAhead * forward.y,
+			z: eye.z + aimAhead * forward.z
+		},
+		up,
+		boomOrientation: pose.orientation,
+		pivot: { x, y, z }
+	};
+}
+
 export function chaseCamera(
 	pose: FlightState,
 	previous: ChaseView | null,
 	dtMs: number,
 	lagSeconds: number,
-	_zoom?: CameraZoom
+	zoom?: CameraZoom
 ): ChaseView {
+	if (zoom?.firstPerson) return cockpitCamera(pose);
 	// Damp the boom around the ship. Translating the ship always translates the camera
 	// immediately, preserving framing even at full boost.
 	// Limit the initial arc before damping. This bounds framing through high-rate loops
@@ -78,7 +110,9 @@ export function chaseCamera(
 			? { x: projected.x / length, y: projected.y / length, z: projected.z / length }
 			: craftUp;
 	const { x, y, z } = pose.position;
-	const { back, up: lift } = CHASE_BOOM;
+	const scale = zoom?.scale ?? 1;
+	const back = CHASE_BOOM.back * scale;
+	const lift = CHASE_BOOM.up * scale;
 	return {
 		eye: {
 			x: x - back * forward.x + lift * up.x,
