@@ -1,6 +1,6 @@
 {
-  "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-29T04:17:12.284Z",
+  "source": "tower-local: status line, or a headless sweep's rate_limit_event",
+  "updated_at": "2026-12-29T04:17:16.861Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 18,
@@ -9,13 +9,13 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-29T03:45:56.725Z",
+    "updated_at": "2026-12-29T04:17:16.872Z",
     "five_hour": {
-      "remaining_percentage": 60,
+      "remaining_percentage": 55,
       "resets_at": "2026-12-29T05:58:19Z"
     },
     "seven_day": {
-      "remaining_percentage": 84,
+      "remaining_percentage": 82,
       "resets_at": "2027-01-02T23:00:24Z"
     },
     "note": "Gemini models only, percent REMAINING (not used). Read once per Tower sweep, about every 30 min."
@@ -24,7 +24,7 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-28T04:17:16.709Z",
+      "since": "2026-12-28T04:17:19.733Z",
       "by_agent": {
         "tower": {
           "input": 1704,
