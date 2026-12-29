@@ -19,6 +19,7 @@ import { HEAD_PART, legOf, WING_PART } from './craftPose';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
 import {
+	AIR_STRAFE,
 	BATTLOID_CLIP,
 	BATTLOID_MARKS,
 	FIST,
@@ -29,7 +30,7 @@ import {
 	STANCE
 } from './transformMarks';
 
-export { BATTLOID_CLIP, BATTLOID_MARKS, FIST, GUARDIAN_CLIP, KNEEL, STANCE };
+export { AIR_STRAFE, BATTLOID_CLIP, BATTLOID_MARKS, FIST, GUARDIAN_CLIP, KNEEL, STANCE };
 
 /** The left hand's reach (#701): how far out (0..1) toward a point in the world. */
 export interface ArmReach {
@@ -55,8 +56,9 @@ export interface TransformView {
 	 * standing pose: feet down under the body, as a parked Guardian stands.
 	 * `crouch`, 0..1 (#689), takes a Battloid down onto one knee (KNEEL).
 	 * `reach` (#701) carries a Battloid's free left hand out toward a point in
-	 * the world: a window, a doorway, a pickup on rubble. `rest`, 0..1 (#2885),
-	 * takes a Battloid's arms from the clip's pose to standing at ease.
+	 * `rest`, 0..1 (#2885), takes a Battloid's arms from the clip's pose to
+	 * standing at ease. `airStrafe`, -1..1 (#3657, + right, - left), poses a
+	 * Battloid's legs asymmetrically while strafing in the air.
 	 */
 	pose(
 		progress: number,
@@ -65,7 +67,8 @@ export interface TransformView {
 		park?: number,
 		crouch?: number,
 		reach?: ArmReach | null,
-		rest?: number
+		rest?: number,
+		airStrafe?: number
 	): void;
 	/**
 	 * Turns a Battloid's head toward a point in the world (#2603), eased, on top
@@ -168,14 +171,25 @@ export function kneelAmount(stand: number, crouch: number): number {
 /**
  * How far a foot is planted flat (#2573), 0..1: in as it stands up into
  * Battloid, out as its leg swings `angle` radians off the stance in the walk,
- * and as it kneels, whose own pose sets the feet (KNEEL).
+ * as it kneels (KNEEL), and as it strafes in the air (#3657).
  */
-export function plantAmount(stand: number, crouch: number, angle: number): number {
+export function plantAmount(stand: number, crouch: number, angle: number, strafe = 0): number {
 	const ease = (x: number) => {
 		const k = Math.max(0, Math.min(1, x));
 		return k * k * (3 - 2 * k);
 	};
-	return ease(stand) * (1 - kneelAmount(stand, crouch)) * ease(1 - Math.abs(angle) / PLANT_SWING);
+	return (
+		ease(stand) *
+		(1 - kneelAmount(stand, crouch)) *
+		ease(1 - Math.abs(angle) / PLANT_SWING) *
+		ease(1 - Math.abs(strafe) / 0.25)
+	);
+}
+
+/** How much of the airborne strafe leg pose applies at `stand` and `crouch` (#3657), 0..1. */
+export function strafeAmount(stand: number, crouch: number): number {
+	const s = Math.max(0, Math.min(1, (stand - 0.5) * 2));
+	return s * s * (3 - 2 * s) * (1 - kneelAmount(stand, crouch));
 }
 
 /** A leg part's flap of the foot (SOLES), or null for anything else. */
@@ -331,6 +345,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const knees = { R: knee('R'), L: knee('L') };
 	const kneeAt = { R: new Vector3(), L: new Vector3() };
 	const hipTurn = new Quaternion();
+	const rollTurn = new Quaternion();
 	const kneeTurn = new Quaternion();
 	const last = group.to;
 	const swing = new Quaternion();
@@ -341,15 +356,19 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	/**
 	 * Turns a leg part on top of the clip: the foot about itself (`ankle`),
 	 * the shin about the knee, then the whole leg about the hip, each a turn of
-	 * -value about the wing axis.
+	 * -value about the wing axis, plus optional sideways abduction (`roll` about +Z).
 	 */
-	const bend = (track: Track, leg: 'R' | 'L', hip: number, kneeBy: number, ankle = 0) => {
+	const bend = (track: Track, leg: 'R' | 'L', hip: number, kneeBy: number, ankle = 0, roll = 0) => {
 		const { node } = track;
 		if (ankle !== 0 && isFoot(node.name)) {
 			Quaternion.RotationAxisToRef(Vector3.Right(), -ankle, ankleTurn);
 			ankleTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 		}
 		Quaternion.RotationAxisToRef(Vector3.Right(), -hip, hipTurn);
+		if (roll !== 0) {
+			Quaternion.RotationAxisToRef(Vector3.Forward(), roll, rollTurn);
+			rollTurn.multiplyToRef(hipTurn, hipTurn);
+		}
 		const c = centre[leg];
 		if (belowKnee(node.name)) {
 			// The shin turns about the knee first, then goes with the thigh.
@@ -591,7 +610,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				wingTurn.multiplyToRef(clip, node.rotationQuaternion!);
 			}
 		},
-		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null, rest = 0) {
+		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null, rest = 0, airStrafe = 0) {
 			fistAt = null;
 			const seconds = clipSeconds(battloid, progress, stand);
 			const frame =
@@ -608,6 +627,9 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			const eased = stanceAmount(stand, park);
 			// Down on one knee in cover (#689): only on the Battloid pose.
 			const kneel = kneelAmount(stand, crouch);
+			// Sideways leg pose while strafing in the air (#3657): Battloid only.
+			const strafe =
+				airStrafe === 0 ? 0 : Math.max(-1, Math.min(1, airStrafe)) * strafeAmount(stand, crouch);
 			for (const track of tracks) {
 				const { node } = track;
 				const q = track.rotation?.evaluate(frame);
@@ -616,7 +638,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				if (p) node.position.copyFrom(p);
 				const angle = track.leg ? (track.leg === 'R' ? gait.right : gait.left) : 0;
 				// Its soles flat on the street (#2573): before the walk swings the legs.
-				const planted = track.plant ? plantAmount(stand, crouch, angle) : 0;
+				const planted = track.plant ? plantAmount(stand, crouch, angle, strafe) : 0;
 				if (planted > 0 && track.plant) {
 					Quaternion.SlerpToRef(LEVEL, track.plant.turn, planted, plantTurn);
 					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
@@ -627,6 +649,21 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				if (kneel > 0 && track.leg && hips[track.leg]) {
 					const k = KNEEL[track.leg];
 					bend(track, track.leg, k.hip * kneel, k.knee * kneel, k.ankle * kneel);
+				}
+				if (strafe !== 0 && track.leg && hips[track.leg]) {
+					const k = Math.abs(strafe);
+					// Strafing right (+): left leg extends diagonally left, right leg bends under torso; mirrored for left (-).
+					const extended = strafe > 0 === (track.leg === 'L');
+					const legPose = extended ? AIR_STRAFE.extended : AIR_STRAFE.bent;
+					const sideSign = track.leg === 'R' ? 1 : -1;
+					bend(
+						track,
+						track.leg,
+						legPose.hip * k,
+						legPose.knee * k,
+						0,
+						sideSign * legPose.abduct * k
+					);
 				}
 				if (angle === 0 || !hips[track.leg!]) continue;
 				// About the wing axis (glTF x) through the hip. The nose is glTF -z, so

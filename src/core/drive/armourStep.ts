@@ -88,6 +88,8 @@ export interface ArmourEvent {
 	readonly change?: 'up' | 'down';
 	/** Its parts began to move this step, that way: how long they have to go (ms). At speed it brakes first, so this comes after `change`. */
 	readonly moves?: number;
+	/** Which way the parts set off this step (`up` into armour, `down` back to the bike; #3447): set beside `moves`. */
+	readonly way?: 'up' | 'down';
 	/** A foot came down. */
 	readonly footfall?: true;
 	/** It jumped (#3299), or was thrown up off a wheelie (#3378): its back thrusters lit. */
@@ -337,7 +339,8 @@ export function moveArmour(
 	const {
 		armour: changed,
 		change,
-		moves
+		moves,
+		way: moving
 	} = stepChange(
 		d.armour,
 		keeps ? !d.armour?.up : press,
@@ -360,6 +363,7 @@ export function moveArmour(
 	const event = {
 		...(change ? { change } : {}),
 		...(moves ? { moves } : {}),
+		...(moving ? { way: moving } : {}),
 		...(flung ? { jumped: true as const } : {})
 	};
 	if (!stands)
@@ -373,9 +377,10 @@ export function moveArmour(
 	const reach = 2.5 + (Math.hypot(d.vx, d.vz) * STEP_MS) / 1000;
 	const [low, high] = [y - 3, y + t.legs.height + 3];
 	// Boot drop (#3585): falling fast enough to crush, smash straight through grounded Scouts to the floor.
-	const falling = !!rules.drive?.tuning.bootDrop && !!d.air && d.vy < 0 && !armour.bent;
+	const drop = rules.drive?.tuning.bootDrop;
+	const falling = !!drop && !!d.air && d.vy < 0 && !armour.bent;
 	const solidScouts = falling
-		? (run.scouts ?? []).filter((s) => !crushableInFall(s, y, d.vy, t.legs.gravity, t.jump.hard))
+		? (run.scouts ?? []).filter((s) => !crushableInFall(s, y, d.vy, t.legs.gravity, drop.hard))
 		: run.scouts;
 	const met = [
 		...world.near(x, z, reach, low, high),
@@ -534,17 +539,11 @@ function missilesMeet(run: Run, rules: RunRules, id: number) {
  * Boot drop (#3585, Experimental): a hard landing in armour crushes one Scout
  * under the boots and throws nearby Invid back off their feet to recover.
  */
-function bootDropped(
-	was: Run,
-	run: Run,
-	landed: number | undefined,
-	t: ArmourTuning,
-	rules: RunRules
-): Run {
+function bootDropped(was: Run, run: Run, landed: number | undefined, rules: RunRules): Run {
 	const drop = rules.drive?.tuning.bootDrop;
 	const d = run.drive;
 	if (!drop || !d || !standsArmoured(d) || run.death.mia || !run.scouts?.length) return run;
-	if ((landed ?? 0) < t.jump.hard || was.drive?.armour?.bent) return run;
+	if ((landed ?? 0) < drop.hard || was.drive?.armour?.bent) return run;
 	const at: Vec3 = { x: d.x, y: d.y, z: d.z };
 	const way = missileWay(run, rules);
 	const from = { x: at.x, y: at.y + 1, z: at.z };
@@ -698,7 +697,7 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 		next = applyHit(next, hit, rules).run;
 	}
 	next = struckBy(next, flew.bursts, t, rules);
-	next = bootDropped(was, next, step.armour?.landed, t, rules);
+	next = bootDropped(was, next, step.armour?.landed, rules);
 	return told(
 		{ ...step, run: next },
 		{

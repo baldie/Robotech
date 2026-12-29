@@ -46,6 +46,16 @@ export const STANCE = {
 	 * toes hang (radians). And how far down on its knees it lands (m).
 	 */
 	air: { up: [0.3, 0.14], behind: [-0.12, 0.2], fall: 0.45, toes: 0.45 },
+	/**
+	 * Sideways strafe pose while airborne (#3657): the trailing leg extends diagonally
+	 * out to the side (`angle` radians from vertical, `reach` share of full leg length,
+	 * `behind` share of leg length back) while the leading leg stays closer under the
+	 * torso with a bent knee (`out`, `drop` and `behind` as shares of leg length).
+	 */
+	airStrafe: {
+		extended: { angle: 0.68, reach: 0.95, behind: 0.06 },
+		bent: { out: 0.04, drop: 0.6, behind: 0.14 }
+	},
 	squat: 0.3,
 	/**
 	 * Skidding to a stop (#3372): how far it leans back against the way it goes
@@ -91,6 +101,8 @@ export interface StancePose {
 	/** Off the ground in a jump (#3299): 0 .. 1, and still going up: 1 .. 0. Absent: on it. */
 	readonly air?: number;
 	readonly rise?: number;
+	/** Sideways strafe while airborne (#3657): -1 left .. +1 right. Absent: none. */
+	readonly airStrafe?: number;
 	/** On its knees from a hard landing: 1 .. 0. */
 	readonly squat?: number;
 	/** Skidding on its heels (#3372): 0 .. 1. Absent: it is not. */
@@ -174,6 +186,7 @@ const ELBOW = unit({ x: -0.42, y: -0.72, z: 0.55 });
 
 const X = { x: 1, y: 0, z: 0 };
 const Y = { x: 0, y: 1, z: 0 };
+const Z = { x: 0, y: 0, z: 1 };
 const NONE: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const flip = ({ x, y, z }: Vec3): Vec3 => ({ x: -x, y, z });
 
@@ -337,7 +350,10 @@ export function cycloneStance(
 			// Ahead of it skidding, behind it gliding, whichever way it goes.
 			const dug = STANCE.skid.reach[k]! * skid - STANCE.hover.trail[k]! * hover;
 			const clears = Math.sin(Math.abs(toe)) * (toe > 0 ? arms.sole.toe : arms.sole.heel);
-			const to = {
+			const from = moved(hip, thigh);
+			const [la, lb] = [length(sub(knee, thigh)), length(sub(ankle, knee))];
+			const legLen = la + lb;
+			const baseTo = {
 				x: ankle.x + way.x * (along * reach * going + dug),
 				y:
 					ankle.y +
@@ -347,8 +363,33 @@ export function cycloneStance(
 					STANCE.air.up[k]! * tuck,
 				z: ankle.z + way.z * (along * reach * going + dug) - STANCE.air.behind[k]! * tuck
 			};
-			const from = moved(hip, thigh);
-			const [la, lb] = [length(sub(knee, thigh)), length(sub(ankle, knee))];
+			// Airborne sideways strafe (#3657): trailing leg extended diagonally out, leading leg bent under torso.
+			const strafe = clamp(p.airStrafe ?? 0, -1, 1) * air;
+			const strafeAmt = Math.abs(strafe);
+			const outSign = side === 'L' ? 1 : -1;
+			const extended = strafe > 0 === (side === 'L');
+			let to = baseTo;
+			let footRoll = 0;
+			if (strafeAmt > 0) {
+				const cfg = STANCE.airStrafe;
+				const strafeTo = extended
+					? {
+							x: from.x + outSign * Math.sin(cfg.extended.angle) * cfg.extended.reach * legLen,
+							y: from.y - Math.cos(cfg.extended.angle) * cfg.extended.reach * legLen,
+							z: from.z - cfg.extended.behind * legLen
+						}
+					: {
+							x: from.x + outSign * cfg.bent.out * legLen,
+							y: from.y - cfg.bent.drop * legLen,
+							z: from.z - cfg.bent.behind * legLen
+						};
+				to = {
+					x: baseTo.x + (strafeTo.x - baseTo.x) * strafeAmt,
+					y: baseTo.y + (strafeTo.y - baseTo.y) * strafeAmt,
+					z: baseTo.z + (strafeTo.z - baseTo.z) * strafeAmt
+				};
+				if (extended) footRoll = outSign * cfg.extended.angle * strafeAmt;
+			}
 			const span = sub(to, from);
 			const far = clamp(length(span), Math.abs(la - lb) + 1e-3, la + lb - 1e-3);
 			const u = unit(span);
@@ -370,7 +411,9 @@ export function cycloneStance(
 			);
 			out.set(`upper_leg_${side}`, upper);
 			out.set(`lower_leg_${side}`, lower);
-			const flat = multiply(turnAbout(X, toe), back(lower.turn));
+			const footTilt =
+				footRoll !== 0 ? multiply(turnAbout(Z, footRoll), turnAbout(X, toe)) : turnAbout(X, toe);
+			const flat = multiply(footTilt, back(lower.turn));
 			const foot = about(lower, ankle, flat);
 			out.set(`foot_${side}`, foot);
 			out.set(`toe_${side}`, foot);

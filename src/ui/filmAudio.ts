@@ -182,6 +182,8 @@ export interface FilmControls {
 	transform(): void;
 	/** The Cyclone's parts moving (#3298), `ms` of its change's `of` to go: the transform's sound, over as they stop. */
 	fold(ms: number, of: number): void;
+	/** Cuts an in-progress Cyclone fold sound when its own Earth recording takes over (#3447). */
+	stopFold(): void;
 	/** Back to Fighter from Guardian or Battloid (#728, core/audio/film tookOff): the takeoff. */
 	takeoff(): void;
 	/** The pilot gets out of the Veritech (#728). */
@@ -591,6 +593,11 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			const rate = ((to - from) * 1000) / of;
 			const duration = ((to - from) * ms) / of;
 			folding = playUse('transform', { clip, rate, offset: to - duration, duration });
+		},
+		stopFold() {
+			if (!folding) return;
+			fade(folding, FILM_FADE_OUT_S);
+			folding = null;
 		},
 		takeoff() {
 			playUse('takeoff');

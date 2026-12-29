@@ -11,6 +11,7 @@ import { createCraftHold } from './craftHold';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 import { createCraftFade } from './bodyFade';
 import { offerEnabledMeshes } from './enabledMeshes';
+import { accentCraft } from './craftAccent';
 import { celCraft, pickCraftCel, setCraftCel } from './craftCel';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
@@ -145,6 +146,8 @@ export interface GameScene {
 			readonly reach?: ArmReach | null;
 			/** 0..1 (#2885, render/armRest): Battloid's arms at ease, the gun angled up. */
 			readonly rest?: number;
+			/** -1..1 (#3657, render/airStrafe): Battloid airborne sideways leg pose (+ right, - left). */
+			readonly airStrafe?: number;
 			/** What Battloid's head faces (#2603, render/headLook); absent: it stays as the clip has it. */
 			readonly look?: HeadLook | null;
 			/** Radians the wings are swept back (#2978, render/wingSweep); absent: spread. */
@@ -181,6 +184,12 @@ export interface GameScene {
 	tiltBattle(radians: number): void;
 	/** Draws the player's machine, with its plumes and shadow, or none of it: a run without one (#2889). */
 	showCraft(on: boolean): void;
+	/**
+	 * Replaces the Veritech's yellow painted accents with `colour` (`#rrggbb`) in
+	 * multiplayer (#3649), or restores its original yellow when null (single player).
+	 * Persists across `loadCraft` swaps and applies to both live and snapshot draws.
+	 */
+	setCraftColour(colour: string | null): void;
 	/**
 	 * Fetches another variant of the player's craft, out of the scene: Guardian's
 	 * (#302), for a run that arrives in the city after booting in space. The
@@ -513,6 +522,7 @@ export async function createScene(
 	let steered = FEET_LEVEL;
 	const canopyLook = pickCanopy(search, lowPower, biome !== 'space');
 	let heroMeshes: readonly AbstractMesh[] = [];
+	let craftColour: string | null = null;
 	let dropCanopy = () => {};
 	let gearView: GearView | null = null;
 	let transform: TransformView | null = null;
@@ -568,7 +578,8 @@ export async function createScene(
 		const meshes = parted?.meshes ?? parts;
 		heroMeshes = meshes;
 		narrowIndices(meshes);
-		// Its paint in the cel bands every Veritech wears (#2839).
+		// Its paint in the cel bands every Veritech wears (#2839), and the pilot's accents in multiplayer (#3649).
+		if (craftColour) accentCraft(meshes, craftColour);
 		celCraft(meshes);
 		craftFade.fit(meshes);
 		dropCanopy();
@@ -677,6 +688,10 @@ export async function createScene(
 			const behind = projected.z <= 0;
 			Vector3.TransformCoordinatesToRef(projectWorld, scene.getTransformMatrix(), projected);
 			return { x: projected.x, y: projected.y, behind };
+		},
+		setCraftColour(colour) {
+			craftColour = colour;
+			accentCraft(heroMeshes, colour);
 		},
 		async loadCraft(variant, make) {
 			const root = variantRoot(craftModel, variant);
@@ -802,7 +817,8 @@ export async function createScene(
 					form?.park ?? 0,
 					form?.crouch ?? 0,
 					form?.reach ?? null,
-					form?.rest ?? 0
+					form?.rest ?? 0,
+					form?.airStrafe ?? 0
 				);
 				aircraftHeading.position.y = gait.bob;
 			}

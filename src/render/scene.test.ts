@@ -9,9 +9,11 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Animation } from '@babylonjs/core/Animations/animation';
 import { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import { Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { craftAccentOf } from './craftAccent';
 import { createTransformView, GUARDIAN_CLIP } from './transform';
 import { createScene, intruderLoads } from './scene';
 import { createMission } from '../core/mission/sequencer';
@@ -575,6 +577,45 @@ describe('the hero swapped in on the arrival (#302, #332)', () => {
 		game.render(pose, chase, 0, null, { progress: 0, gait: atRest });
 		const q = wing!.rotationQuaternion!;
 		expect(Math.abs(q.w)).toBeCloseTo(1, 6);
+		game.scene.dispose();
+	});
+
+	it('applies setCraftColour to yellow accents, persists across loadCraft, and keeps single player untouched (#3649)', async () => {
+		const game = await createScene(engine);
+		let yellowMat: PBRMaterial | null = null;
+		let whiteMat: PBRMaterial | null = null;
+		loader.fill = (container, scene) => {
+			const root = new Mesh('__root__', scene);
+			const stripe = CreateBox('stripe', {}, scene);
+			stripe.parent = root;
+			yellowMat = new PBRMaterial('Pilot_COLOR.006', scene);
+			yellowMat.albedoColor = new Color3(0.839, 0.745, 0.01);
+			stripe.material = yellowMat;
+			const hull = CreateBox('hull', {}, scene);
+			hull.parent = root;
+			whiteMat = new PBRMaterial('Aircraft_BASE_color.010', scene);
+			whiteMat.albedoColor = new Color3(0.8, 0.8, 0.8);
+			hull.material = whiteMat;
+			container.meshes.push(root, stripe, hull);
+		};
+		// Single-player default: no accent plugin attached on swap.
+		const swapSp = await game.loadCraft('battloid', createTransformView);
+		swapSp();
+		expect(craftAccentOf(yellowMat)).toBeNull();
+		expect(craftAccentOf(whiteMat)).toBeNull();
+
+		// Set multiplayer colour before swapping again: persists onto the swapped craft.
+		game.setCraftColour('#2f6fe0');
+		expect(craftAccentOf(yellowMat)).toBe('#2f6fe0');
+		expect(craftAccentOf(whiteMat)).toBeNull();
+		const swapMp = await game.loadCraft('battloid', createTransformView);
+		swapMp();
+		expect(craftAccentOf(yellowMat)).toBe('#2f6fe0');
+		expect(craftAccentOf(whiteMat)).toBeNull();
+
+		// Clearing back to null (e.g. abandoned join -> single player) restores original yellow.
+		game.setCraftColour(null);
+		expect(craftAccentOf(yellowMat)).toBeNull();
 		game.scene.dispose();
 	});
 });

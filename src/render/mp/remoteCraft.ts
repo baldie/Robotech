@@ -1,9 +1,10 @@
 /**
  * Other seats' bodies (#1556, #1607): one copy per player of the body they are
  * in right now, posed each frame from the room's snapshots
- * (core/net/mp/client `remotes`): the low-power Veritech, its paint tinted by
- * join order (#2237: lit, not painted over) while they fly, the pilot on foot once they are out of it, with
- * their Veritech parked where they left it (#1737). The Veritech takes the form its seat is in, partway through a
+ * (core/net/mp/client `remotes`): the low-power Veritech, its yellow painted
+ * accents recoloured to the seat's colour (#3649) while they fly, the pilot on
+ * foot once they are out of it, with their Veritech parked where they left it
+ * (#1737). The Veritech takes the form its seat is in, partway through a
  * transform too (#1644). Every copy draws in the world's rendering group: left in
  * Babylon's default group 0 (the backdrop's), the city drawn after it, its
  * depth cleared, painted over it (#1607). Render only reads: it draws what the
@@ -12,7 +13,6 @@
 import type { Material } from '@babylonjs/core/Materials/material';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -30,10 +30,12 @@ import {
 } from '../../core/net/mp/remoteGear';
 import { BodyFadePlugin } from '../bodyFadePlugin';
 import { addRemoteCaster } from '../casters';
+import { accentCraft } from '../craftAccent';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 import { HELD_ALPHA } from '../heldAlpha';
 import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
+import { createRemoteStrafe, type RemoteStrafe } from './remoteStrafe';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
@@ -45,10 +47,11 @@ export interface CraftCopy {
 	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
 	 * Guardian, `stand` 0 Guardian .. 1 Battloid, `park` 0 .. 1 a stopped
 	 * Guardian's legs down into the planted stance (#2244), `arms` a Battloid's
-	 * at ease or with a car (#3006; without it, as the clip has them). Absent on a copy
-	 * whose model has no transform clip: it can draw the Fighter only.
+	 * at ease or with a car (#3006; without it, as the clip has them), `airStrafe`
+	 * a Battloid's airborne sideways leg pose (#3657, -1 left .. +1 right). Absent
+	 * on a copy whose model has no transform clip: it can draw the Fighter only.
 	 */
-	form?(progress: number, stand: number, park: number, arms?: ArmPose): void;
+	form?(progress: number, stand: number, park: number, arms?: ArmPose, airStrafe?: number): void;
 	/** Turns the craft's landing gear (#2501). Absent on a copy whose model has no gear pivots. */
 	gear?(pose: GearPose): void;
 	/** Its gun pod as it is posed now (#3007). Absent on a copy whose model has no gun. */
@@ -77,27 +80,11 @@ export function tagLift(body: SeatBody): number {
 	return TAG_LIFT[body];
 }
 
-/**
- * How far the seat's colour tints the armour's own paint (#2237): multiplied
- * into the paint, so the copy is lit, shaded and shadowed as the player's own
- * craft is. It stands in for the recolour (spec section 7.1) until the
- * Veritech's red parts take the colour. Before #2237 it was an unlit overlay
- * at 55%, which drew the other player's Veritech darker in the sun.
- */
-export const TINT_STRENGTH = 0.35;
 export { HELD_ALPHA };
-
-/** The paint's tint for a seat colour (`#rrggbb`): the colour at full brightness, part of the way from white. */
-export function tintOf(colour: string): Color3 {
-	const c = Color3.FromHexString(colour);
-	const top = Math.max(c.r, c.g, c.b) || 1;
-	const toward = (v: number) => 1 + (v / top - 1) * TINT_STRENGTH;
-	return new Color3(toward(c.r), toward(c.g), toward(c.b));
-}
 
 export interface RemoteCraft {
 	/**
-	 * This frame's other players: copies made, posed and tinted; gone players'
+	 * This frame's other players: copies made, posed and accent-recoloured; gone players'
 	 * copies removed. `height`, the clearance over this page's surfaces, works
 	 * out their landing gear (#2501); without it the gear stays as modelled.
 	 */
@@ -111,7 +98,8 @@ export interface RemoteCraft {
 }
 
 /**
- * A copy in the world group, its paint tinted by the seat's colour (#2237):
+ * A copy in the world group, its yellow painted accents recoloured to the seat's
+ * colour (#3649) while keeping the rest of its paint scheme and markings intact:
  * its own clones of the paints it shares with every other copy, in the cel
  * bands every Veritech wears (#2839), with the screen door it fades by (#3049),
  * there from the start so that a stall compiles nothing, and let go with it.
@@ -119,7 +107,6 @@ export interface RemoteCraft {
 export function dressedCopy(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 	const copy = make(colour);
 	tagWorld(copy.meshes);
-	const tint = tintOf(colour);
 	const worn = new Map<Material, Material>();
 	const doors: BodyFadePlugin[] = [];
 	for (const mesh of copy.meshes) {
@@ -127,16 +114,14 @@ export function dressedCopy(make: (colour: string) => CraftCopy, colour: string)
 		if (!(paint instanceof PBRMaterial || paint instanceof StandardMaterial)) continue;
 		let own = worn.get(paint);
 		if (!own) {
-			const clone = paint.clone(`${paint.name} ${colour}`);
-			if (clone instanceof PBRMaterial) clone.albedoColor.multiplyInPlace(tint);
-			else clone.diffuseColor.multiplyInPlace(tint);
-			own = clone;
+			own = paint.clone(`${paint.name} ${colour}`);
 			worn.set(paint, own);
 			doors.push(new BodyFadePlugin(own));
 		}
 		mesh.material = own;
 	}
-	// The tinted paints, in the same cel bands as the player's own craft (#2839).
+	// Replace only the yellow painted accents (#3649), then band in the same cel bands (#2839).
+	accentCraft(copy.meshes, colour);
 	celCraft(copy.meshes);
 	if (!worn.size) return copy;
 	return {
@@ -162,7 +147,8 @@ function poseCraft(
 	copy: CraftCopy,
 	at: ParkedCraft,
 	gear: GearState | null,
-	arms: ArmPose | null
+	arms: ArmPose | null,
+	airStrafe = 0
 ): void {
 	const root = copy.root;
 	root.position.set(at.x, at.y, at.z);
@@ -176,8 +162,11 @@ function poseCraft(
 	// it transforms (as render/scene.ts has it), the gear's on a Fighter at rest.
 	const atRest = at.progress <= 0 && at.stand <= 0;
 	if (turned && !atRest) copy.gear!(turned);
-	if (shape && arms) shape(at.progress, at.stand, at.park, arms);
-	else if (shape) shape(at.progress, at.stand, at.park);
+	if (shape) {
+		if (airStrafe !== 0) shape(at.progress, at.stand, at.park, arms ?? undefined, airStrafe);
+		else if (arms) shape(at.progress, at.stand, at.park, arms);
+		else shape(at.progress, at.stand, at.park);
+	}
 	if (turned && atRest) copy.gear!(turned);
 	root.setEnabled(!!shape || (at.progress === 0 && at.stand === 0));
 }
@@ -189,7 +178,14 @@ function poseCraft(
 export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	const copies = new Map<
 		number,
-		{ copy: CraftCopy; body: SeatBody; colour: string; gear: RemoteGear; arms: RemoteArms }
+		{
+			copy: CraftCopy;
+			body: SeatBody;
+			colour: string;
+			gear: RemoteGear;
+			arms: RemoteArms;
+			strafe: RemoteStrafe;
+		}
 	>();
 	/** The Veritech each seat on foot left parked (#1737). */
 	const parkedCopies = new Map<number, { copy: CraftCopy; colour: string }>();
@@ -239,13 +235,20 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 						body: pose.body,
 						colour,
 						gear: createRemoteGear(),
-						arms: createRemoteArms()
+						arms: createRemoteArms(),
+						strafe: createRemoteStrafe()
 					};
 					copies.set(id, held);
 				}
 				held.copy.fade?.(alpha);
 				if (held.body === 'craft')
-					poseCraft(held.copy, pose, height && held.gear.step(pose, height), held.arms.step(pose));
+					poseCraft(
+						held.copy,
+						pose,
+						height && held.gear.step(pose, height),
+						held.arms.step(pose),
+						held.strafe.step(pose, height)
+					);
 				else {
 					const root = held.copy.root;
 					root.position.set(pose.x, pose.y, pose.z);
