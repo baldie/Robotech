@@ -9,6 +9,7 @@ const deps = () => ({
 	jump: vi.fn(),
 	land: vi.fn(),
 	launch: vi.fn(),
+	empty: vi.fn(),
 	burst: vi.fn(),
 	blow: vi.fn(),
 	gun: vi.fn()
@@ -35,6 +36,7 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
 		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });
 		expect(seen({ salvo: true, launched: 1 })).toEqual({ launch: [[]] });
+		expect(seen({ empty: true })).toEqual({ empty: [[]] });
 	});
 	it('burns as it jumps, and lands as hard as it came down (#3299)', () => {
 		expect(seen({ jumped: true })).toEqual({ jump: [[ARMOUR_FELT.jump, ARMOUR_FELT.push]] });

@@ -129,18 +129,43 @@ describe('a mine in the hand (#2901)', () => {
 });
 
 describe('a mine in the ground (#2901)', () => {
-	it('takes a second to arm', () => {
-		const run: Run = {
+	it('takes a second to arm, and reports the arming tick once as its light comes on (#3458)', () => {
+		const run = planted(away(), [at(-60, 0)], 0);
+		const steps = play(run, MINE.armMs + 500);
+		const armedSteps = steps
+			.map((s, k) => ({ k, armed: s.mines?.armed, run: s.run }))
+			.filter((x) => x.armed?.length);
+		expect(armedSteps).toHaveLength(1);
+		const [{ k, armed, run: armedRun }] = armedSteps as [
+			{ k: number; armed: readonly Vec3[]; run: Run }
+		];
+		expect(armed).toEqual([at(-60, 0)]);
+		const before = k > 0 ? steps[k - 1]!.run : run;
+		expect(before.clock - before.mines!.set[0]!.setAt).toBeLessThan(MINE.armMs);
+		expect(armedRun.clock - armedRun.mines!.set[0]!.setAt).toBeGreaterThanOrEqual(MINE.armMs);
+		const worldEvents = stepEvents('ada', before, steps[k]!, rules).filter(
+			(e) => e.kind === 'mines'
+		);
+		expect(worldEvents).toMatchObject([
+			{ who: null, at: at(-60, 0), said: { armed: [at(-60, 0)] } }
+		]);
+
+		// If an Invid is already standing on it at armMs, it detonates immediately without emitting armed.
+		const hot: Run = {
 			...planted(away(), [at(-60, 0)], 0),
 			scouts: [{ ...scoutAt(world, at(-60, 0), 0) }]
 		};
-		// Held where it stands.
-		let now = run;
+		let now = hot;
 		let ms = 0;
-		for (; !now.mines || now.mines.set.length; ms += STEP_MS)
-			now = { ...stepRun({ ...now, scouts: run.scouts! }, STAND, rules).run };
+		const hotArmed: Vec3[] = [];
+		for (; !now.mines || now.mines.set.length; ms += STEP_MS) {
+			const step = stepRun({ ...now, scouts: hot.scouts! }, STAND, rules);
+			hotArmed.push(...(step.mines?.armed ?? []));
+			now = step.run;
+		}
 		expect(ms).toBeGreaterThan(MINE.armMs - 2 * STEP_MS);
 		expect(ms).toBeLessThan(MINE.armMs + 2 * STEP_MS);
+		expect(hotArmed).toEqual([]);
 	});
 
 	it('kills the Invid Scout that the pilot leads over it down the street', () => {

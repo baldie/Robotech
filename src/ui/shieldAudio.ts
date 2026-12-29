@@ -4,6 +4,8 @@ import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
 import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
 import overheatOgg from '../../assets/audio/sfx/gun_barrel_overheat.ogg?url';
 import overheatAac from '../../assets/audio/sfx/gun_barrel_overheat.m4a?url';
+import earthOverheatOgg from '../../assets/audio/sfx/earth_gun_overheat.ogg?url';
+import earthOverheatAac from '../../assets/audio/sfx/earth_gun_overheat.m4a?url';
 import dryOgg from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.ogg?url';
 import dryAac from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.m4a?url';
 import emptyOgg from '../../assets/audio/sfx/empty_missiles.ogg?url';
@@ -48,6 +50,8 @@ export interface ShieldAudio extends Sfx {
 	blip(): void;
 	/** The gun pod ran fully out (#799): David's gun_barrel_overheat, once. */
 	overheat(): void;
+	/** Earth's hand blaster, saddle gun or armour gun overheated (#3451): David's earth_gun_overheat, once. */
+	earthOverheat(): void;
 	/** The trigger pulled while the pod cools (#799): David's trigger_pulled_but_not_cooled, once. */
 	dry(): void;
 	/** The pilot's hand blaster fires (#2896): synthesised (ui/blasterAudio). */
@@ -157,6 +161,7 @@ const silent: ShieldAudio = {
 	gather() {},
 	blip() {},
 	overheat() {},
+	earthOverheat() {},
 	dry() {},
 	blaster() {},
 	emptyMissiles() {},
@@ -187,12 +192,15 @@ export function createShieldAudio(
 	const blipFile = load(ogg ? blipOgg : blipAac);
 	blipFile.catch(() => {});
 	let blipBuffer: AudioBuffer | null = null;
-	// David's gun overheat sounds (#799): loaded with the hit, decoded the same way.
+	// David's gun overheat sounds (#799, #3451): loaded with the hit, decoded the same way.
 	const overheatFile = load(ogg ? overheatOgg : overheatAac);
 	overheatFile.catch(() => {});
+	const earthOverheatFile = load(ogg ? earthOverheatOgg : earthOverheatAac);
+	earthOverheatFile.catch(() => {});
 	const dryFile = load(ogg ? dryOgg : dryAac);
 	dryFile.catch(() => {});
 	let overheatBuffer: AudioBuffer | null = null;
+	let earthOverheatBuffer: AudioBuffer | null = null;
 	let dryBuffer: AudioBuffer | null = null;
 	// David's out-of-missiles click (#989): loaded with the hit, decoded the same way.
 	const emptyFile = load(ogg ? emptyOgg : emptyAac);
@@ -262,6 +270,15 @@ export function createShieldAudio(
 				overheatBuffer = decoded;
 			})
 			.catch((error: unknown) => console.warn('Gun overheat sound unavailable:', error));
+		void earthOverheatFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() =>
+				load(ogg ? earthOverheatAac : earthOverheatOgg).then((data) => c.decodeAudioData(data))
+			)
+			.then((decoded) => {
+				earthOverheatBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Earth gun overheat sound unavailable:', error));
 		void dryFile
 			.then((data) => c.decodeAudioData(data))
 			.catch(() => load(ogg ? dryAac : dryOgg).then((data) => c.decodeAudioData(data)))
@@ -321,6 +338,8 @@ export function createShieldAudio(
 			'radar_blip.m4a': blipAac,
 			'gun_barrel_overheat.ogg': overheatOgg,
 			'gun_barrel_overheat.m4a': overheatAac,
+			'earth_gun_overheat.ogg': earthOverheatOgg,
+			'earth_gun_overheat.m4a': earthOverheatAac,
 			'trigger_pulled_but_not_cooled.ogg': dryOgg,
 			'trigger_pulled_but_not_cooled.m4a': dryAac,
 			'empty_missiles.ogg': emptyOgg,
@@ -450,6 +469,9 @@ export function createShieldAudio(
 		},
 		overheat() {
 			once(overheatBuffer, overheatGain('gun_barrel_overheat'));
+		},
+		earthOverheat() {
+			once(earthOverheatBuffer, overheatGain('earth_gun_overheat'));
 		},
 		dry() {
 			once(dryBuffer, overheatGain('trigger_pulled_but_not_cooled'));

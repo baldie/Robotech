@@ -52,6 +52,14 @@ export function runText(kills: number, ms: number): string {
 	return `${kills} down · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** "3:05.4" (#3411): a run's time to the tenth, never rounded up to one it did not make. */
+export function timeText(ms: number): string {
+	// The clock is a sum of 60ths: a hair under a tenth is that tenth.
+	const tenths = Math.max(0, Math.floor(ms / 100 + 1e-6));
+	const s = Math.floor(tenths / 10);
+	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${tenths % 10}`;
+}
+
 /** Pad buttons and axes the letter editor reads beyond the menu's (core/input/menu). */
 const PAD_LEFT = 14;
 const PAD_RIGHT = 15;
@@ -68,6 +76,8 @@ export function createNameEntry(
 		saved(name: string): Promise<string | null>;
 		/** Closed without a name. */
 		skipped(): void;
+		/** Called as the dialog opens (e.g. to release on-foot pointer lock, #3757). */
+		onOpen?(): void;
 	}
 ) {
 	const screen = document.createElement('div');
@@ -201,6 +211,9 @@ export function createNameEntry(
 	return {
 		/** Opens on a run's score, the name pre-filled. */
 		show(view: NameEntryView) {
+			// On foot the canvas holds the pointer lock (#3757): release it so the field and buttons can be clicked.
+			if (options.onOpen) options.onOpen();
+			else if (document.pointerLockElement) document.exitPointerLock?.();
 			score.textContent = scoreText(view.score);
 			detail.textContent = runText(view.kills, view.ms);
 			field.value = prefillName(stored(JOIN_NAME_KEY), stored(LAST_NAME_KEY));

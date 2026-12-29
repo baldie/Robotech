@@ -232,8 +232,13 @@ describe('the settings menu pause (#128)', () => {
 		expect(body).toContain("actOn({ kind: 'suspend' });");
 		expect(body).not.toContain('discardDelta');
 		// The pad is the menu's while it is up, paused or not.
-		expect(source).toContain('padRestart && !menu.up && canReplay(run)) reset();');
-		expect(source).toContain('padRestart && !menu.up && retryDue()) reset(true);');
+		const pad = source.slice(source.indexOf('const padAct = replayAction('));
+		const padBlock = pad.slice(0, pad.indexOf("else if (padAct === 'next')"));
+		expect(padBlock).toContain('menuUp: menu.up,');
+		expect(padBlock).toContain('canReplay: canReplay(run),');
+		expect(padBlock).toContain('retryDue: retryDue()');
+		expect(padBlock).toContain("if (padAct === 'replay') reset();");
+		expect(padBlock).toContain("else if (padAct === 'retry') reset(true);");
 	});
 	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
 		expect(source).toContain(
@@ -317,17 +322,60 @@ describe('MIA slow motion on the screen only (#1604)', () => {
 		expect(source).toContain(
 			'startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);'
 		);
-		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow());');
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
 		expect(source).toContain('const fxClock = fxNow();');
 		expect(source).not.toMatch(/startBoom\([^;]*run\.clock/);
 	});
 });
 
+describe('individual Invid explosions (#3693)', () => {
+	it('passes BOOM_SIZE.invid for step.scouts.down and keeps intruder kills at BOOM_SIZE.kill', () => {
+		expect(source).toContain(
+			'function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill)'
+		);
+		expect(source).toContain('gunView.kill(at, size);');
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
+		expect(source).toMatch(
+			/for \(const at of step\.scouts\.down \?\? \[\]\)\s+intruderDown\([\s\S]*?BOOM_SIZE\.invid\s*\);/
+		);
+		expect(source).toContain('intruderDown(e.at);');
+	});
+});
+
 describe('instant replay', () => {
 	it('waits for the prompt on the keyboard and the pad alike, and leaves a press meant for the menu', () => {
-		// R is also throttle up: a tap while crossing the portal skipped the door flash.
-		expect(source).toContain('!event.repeat && !menu.open && canReplay(run)) reset();');
-		expect(source).toContain('padRestart && !menu.up && canReplay(run)) reset();');
+		// The Use key is also a play key (#3683): repeats and menu presses never restart the run.
+		const keyStart = source.indexOf("window.addEventListener('keydown', (event) => {");
+		const keyBlock = source.slice(keyStart, source.indexOf('\n});', keyStart));
+		expect(keyBlock).toContain(
+			'!event.repeat && (KEYS.replay as readonly string[]).includes(event.code)'
+		);
+		expect(keyBlock).toContain('menuUp: menu.open,');
+		expect(keyBlock).toContain('canReplay: canReplay(run),');
+		expect(keyBlock).toContain("if (action === 'replay') reset();");
+		const padStart = source.indexOf('const padAct = replayAction(');
+		const padBlock = source.slice(
+			padStart,
+			source.indexOf("else if (padAct === 'next')", padStart)
+		);
+		expect(padBlock).toContain('menuUp: menu.up,');
+		expect(padBlock).toContain('canReplay: canReplay(run),');
+		expect(padBlock).toContain("if (padAct === 'replay') reset();");
+	});
+
+	it('does not let the replay key bypass the Victory or Run over choice screen (#3756)', () => {
+		const start = source.indexOf("window.addEventListener('keydown', (event) => {");
+		expect(start).toBeGreaterThan(-1);
+		const block = source.slice(start, source.indexOf('\n});', start));
+		expect(block).toContain('replayAction(');
+		expect(block).toContain('waves.victoryScreen.choosing');
+		expect(block).toContain('canGoAgain(run.waves, rules.waves)');
+	});
+
+	it("leaves a press meant for the name entry or Earth's ending, on the keyboard and the pad (#3411)", () => {
+		expect(source).toContain('entryOpen: nameEntry.open || earthEnding.open,');
+		expect(source).toContain('const padEntryOpen = nameEntry.open || earthEnding.open;');
+		expect(source).toContain('entryOpen: padEntryOpen,');
 	});
 });
 
@@ -499,8 +547,11 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 		expect(garageDoorGain(5)).toBeGreaterThan(0);
 
 		// Earth garage doors and truck tailgates play David's files via earthDoorAudio from heardFrom() / hearer (#3460).
-		expect(source).toContain('if (step.garageDoors || step.tailgates)');
-		expect(source).toContain('earthDoorAudio?.frame(hearer);');
+		// Its wire (ui/earthDoorAudio.wire) gets those ears from the shared sound wires (#3721).
+		const stepCall = source.slice(source.indexOf('earthSounds.step({'));
+		expect(stepCall.slice(0, stepCall.indexOf('});'))).toContain('ear: heardFrom(),');
+		const frameCall = source.slice(source.indexOf('earthSounds.frame({'));
+		expect(frameCall.slice(0, frameCall.indexOf('});'))).toContain('ear: hearer,');
 		expect(source).not.toContain('garageSample');
 		expect(source).not.toContain('truckSample');
 
@@ -537,5 +588,30 @@ describe('liftDeckAudio pause and run-end gate (#3655)', () => {
 		const block = source.slice(start, end);
 		expect(block).toContain('ended === null && !paused');
 		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);');
+	});
+});
+
+describe('releases on-foot pointer lock on end-of-run and chat screens (#3757)', () => {
+	it('wires input.releaseLook() into miaScreen, nameEntry, earthEnding, and mpChat in main.ts', () => {
+		const miaStart = source.indexOf('const miaScreen = createMia(');
+		expect(miaStart).toBeGreaterThan(-1);
+		const miaEnd = source.indexOf('\n// The shared high-score board', miaStart);
+		expect(miaEnd).toBeGreaterThan(miaStart);
+		expect(source.slice(miaStart, miaEnd)).toContain('input.releaseLook()');
+
+		const nameStart = source.indexOf('const nameEntry = createNameEntry(');
+		expect(nameStart).toBeGreaterThan(-1);
+		const nameEnd = source.indexOf('});', nameStart);
+		expect(source.slice(nameStart, nameEnd)).toContain('input.releaseLook()');
+
+		const endingStart = source.indexOf('const earthEnding = createEarthEnding(');
+		expect(endingStart).toBeGreaterThan(-1);
+		const endingEnd = source.indexOf('\n});', endingStart);
+		expect(source.slice(endingStart, endingEnd)).toContain('onOpen: () => input.releaseLook()');
+
+		const chatStart = source.indexOf('mpChat = mountChat({');
+		expect(chatStart).toBeGreaterThan(-1);
+		const chatEnd = source.indexOf('});', chatStart);
+		expect(source.slice(chatStart, chatEnd)).toContain('input.releaseLook()');
 	});
 });

@@ -32,6 +32,9 @@ export const EARTH_DOOR_URLS: Readonly<
 	earth_tailgate_up: { ogg: upOgg, aac: upAac }
 };
 
+/** The audio check's list of these files (#3721, ui/lazySfxFiles). */
+export const lazySfx = EARTH_DOOR_URLS;
+
 /** Smoothing time constant for live pan and distance updates (s). */
 const FOLLOW_TAU = 0.05;
 /** Seconds a cue waits for its buffer to finish decoding before giving up. */

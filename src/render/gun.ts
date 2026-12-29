@@ -207,8 +207,8 @@ const copy = (into: Vec3, from: Vec3) => {
 export interface GunView {
 	/** The rounds core/gun fired this step, from the pod's muzzle (null: the craft's centre). */
 	fire(shots: readonly Shot[], muzzle: Vec3 | null): void;
-	/** The intruder is down (core/combat/damage 'killed'), where it fell. */
-	kill(at: Vec3): void;
+	/** The intruder is down (core/combat/damage 'killed'), where it fell; `size` scales the star (1 is the intruder's). */
+	kill(at: Vec3, size?: number): void;
 	/** Every frame: advance by `dtMs` and redraw, facing `eye`; `pixel` is radians per pixel. */
 	frame(dtMs: number, eye: Vec3, pixel: number): void;
 	/** A restart: nothing left in the air. */
@@ -606,8 +606,8 @@ export function createGunView(
 				if (noise(rounds, 3) >= KANADA.muzzleHolds) muzzleSeed = rounds;
 			}
 		},
-		kill(at) {
-			pop(KILL, at, look.killRadius, look.killMs, true);
+		kill(at, size = 1) {
+			pop(KILL, at, look.killRadius * size, look.killMs, true);
 		},
 		frame(dtMs, eye, pixel) {
 			if (kanada) tickDrawing(clock, dtMs, reducedMotion());

@@ -91,11 +91,17 @@ const under = (m: Mine, { position: p, trooper }: Scout, t: { readonly under: nu
 const off = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /**
- * The mines that go off this step, once everybody has moved: set going a moment
- * ago, or armed with an Invid beside them. Each hurts the Invid and the pilot it
- * reaches, by the one damage path; the city takes `RunStep.mines` after.
+ * The mines that arm or go off this step, once everybody has moved: set going a
+ * moment ago, or armed with an Invid beside them. Each hurts the Invid and the
+ * pilot it reaches, by the one damage path; the city takes `RunStep.mines`
+ * after. Any mine that crosses `armMs` this tick without going off is reported
+ * in `step.mines.armed` so its click lands as its light comes on (#3458).
  */
-export function minesGo(step: RunStep, rules: RunRules): RunStep {
+export function minesGo(
+	step: RunStep,
+	rules: RunRules,
+	prevClock = step.run.clock - STEP_MS
+): RunStep {
 	const t = rules.mines?.tuning;
 	const { mines, clock, scouts, death } = step.run;
 	if (!t || !mines?.set.length || death.mia) return step;
@@ -112,7 +118,10 @@ export function minesGo(step: RunStep, rules: RunRules): RunStep {
 					: mineFeels(m, s.position, t) && share(mineBlast(m, t), scoutTarget(s)) > 0
 			));
 	const gone = mines.set.filter(goes);
-	if (!gone.length) return step;
+	const armed = mines.set
+		.filter((m) => !gone.includes(m) && !mineArmed(m, prevClock, t) && mineArmed(m, clock, t))
+		.map((m) => m.at);
+	if (!gone.length) return armed.length ? { ...step, mines: { ...step.mines, armed } } : step;
 	const blew = gone.map((m) => mineBlast(m, t));
 	let run: Run = {
 		...step.run,
@@ -138,7 +147,7 @@ export function minesGo(step: RunStep, rules: RunRules): RunStep {
 	return {
 		...step,
 		run,
-		mines: { ...step.mines, blew },
+		mines: { ...step.mines, ...(armed.length ? { armed } : {}), blew },
 		...(run.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {})
 	};
 }
