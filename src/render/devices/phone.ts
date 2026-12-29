@@ -1,3 +1,5 @@
+import { matchesMedia } from './media';
+
 /**
  * Two device tests, kept together so they are chosen on purpose:
  *
@@ -10,20 +12,10 @@
 export const PHONE_QUERY = '(hover: none) and (pointer: coarse)';
 export const LOW_POWER_QUERY = '(pointer: coarse)';
 
-function matches(query: string): boolean {
-	try {
-		// Its type spelt out: the tools' typecheck, which reads this through the model previews, has no DOM.
-		const page = globalThis as { matchMedia?: (query: string) => { readonly matches: boolean } };
-		return page.matchMedia?.(query).matches ?? false;
-	} catch {
-		return false;
-	}
-}
-
 export function isPhone(): boolean {
-	return matches(PHONE_QUERY);
+	return matchesMedia(PHONE_QUERY);
 }
 
 export function isLowPower(): boolean {
-	return matches(LOW_POWER_QUERY);
+	return matchesMedia(LOW_POWER_QUERY);
 }

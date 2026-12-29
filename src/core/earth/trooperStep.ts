@@ -18,6 +18,7 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import type { Pulse } from './feel';
 import type { Shelter } from './flowers';
 import type { InvidHit, Rumble } from './houseHarm';
 import type { InvidKind } from './tremors';
@@ -101,12 +102,15 @@ export const stepOne = (
 	others: readonly Scout[],
 	fallen?: (building: number) => boolean,
 	rumbles: readonly Rumble[] = [],
-	shelter?: Shelter
+	shelter?: Shelter,
+	pulses: readonly Pulse[] = []
 ): TrooperStep =>
 	stepTrooper(s, quarry, world, STEP_MS, {
 		shakes,
+		pulses,
 		others,
 		rumbles,
+		quarryAt: body,
 		crowded: (p) => Math.hypot(p.x - body.x, p.z - body.z) < TROOPER.spot.near,
 		...(fallen ? { fallen } : {}),
 		...(shelter ? { shelter } : {})

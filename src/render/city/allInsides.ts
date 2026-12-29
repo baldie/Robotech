@@ -125,11 +125,12 @@ export function createAllInsides(
 			views.frame(current, lobbies, viewsShare(budgetMs, now() - t0), now, lobbyTriangles, around);
 			tell();
 			// On Earth the armour's missiles look in at open doorways down the street (#3800):
-			// the houses' furniture planned ahead, in what is left of the frame's share.
+			// the houses' furniture planned ahead, every floor (#3810), in what is left of the frame's share.
 			if (onEarth && !busy)
 				warmAround(world.interiors, null, x, y, z, budgetMs - (now() - t0), {
 					offices,
 					reach: Infinity,
+					everyFloor: true,
 					now
 				});
 			spent.push(now() - t0);
