@@ -45,9 +45,10 @@ export interface CraftFade {
 	/**
 	 * This frame, before the draw: `eye` the drawn eye, or null when the eye
 	 * follows something else (on foot, a cutscene). `near` and `fov` are the
-	 * lens's; `dtMs` the frame's.
+	 * lens's; `dtMs` the frame's. `hide` forces the craft hidden at once
+	 * (first-person view, #3396) while keeping its shadow and bone matrices.
 	 */
-	frame(eye: Vec3 | null, near: number, fov: number, dtMs: number): void;
+	frame(eye: Vec3 | null, near: number, fov: number, dtMs: number, hide?: boolean): void;
 	/** 1 .. 0: how much of the craft draws, for a headless check. */
 	readonly shown: number;
 }
@@ -114,8 +115,12 @@ export function createCraftFade(pivot: TransformNode): CraftFade {
 			await load;
 			if (code) attach(code);
 		},
-		frame(eye, near, fov, dtMs) {
-			shown = eye ? easeFade(shown, want(eye, near, fov), dtMs, BODY_FADE.craft) : null;
+		frame(eye, near, fov, dtMs, hide = false) {
+			shown = hide
+				? easeFade(shown, 0, dtMs, BODY_FADE.craft)
+				: eye
+					? easeFade(shown, want(eye, near, fov), dtMs, BODY_FADE.craft)
+					: null;
 			const k = shown ?? 1;
 			if (k === set || !code) return;
 			set = k;

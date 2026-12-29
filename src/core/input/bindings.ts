@@ -545,9 +545,15 @@ export function controlRows(
 		},
 		{
 			action: 'Throttle',
-			keys: `Wheel · ${keyOf('throttleUp')} / ${keyOf('throttleDown')}`,
+			keys: `${keyOf('throttleUp')} / ${keyOf('throttleDown')}`,
 			pad: `${padOf('throttleDown')} / ${padOf('throttleUp')}`,
 			touch: tilt ? 'Two fingers brake' : 'Left thumb up / down'
+		},
+		{
+			action: 'Camera zoom / first person',
+			keys: 'Mouse wheel',
+			pad: '—',
+			touch: '—'
 		},
 		{
 			action: 'Boost',
