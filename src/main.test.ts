@@ -233,8 +233,13 @@ describe('the settings menu pause (#128)', () => {
 		expect(body).toContain("actOn({ kind: 'suspend' });");
 		expect(body).not.toContain('discardDelta');
 		// The pad is the menu's while it is up, paused or not.
-		expect(source).toContain('padRestart && !menu.up && canReplay(run)) reset();');
-		expect(source).toContain('padRestart && !menu.up && retryDue()) reset(true);');
+		const pad = source.slice(source.indexOf('const padAct = replayAction('));
+		const padBlock = pad.slice(0, pad.indexOf("else if (padAct === 'next')"));
+		expect(padBlock).toContain('menuUp: menu.up,');
+		expect(padBlock).toContain('canReplay: canReplay(run),');
+		expect(padBlock).toContain('retryDue: retryDue()');
+		expect(padBlock).toContain("if (padAct === 'replay') reset();");
+		expect(padBlock).toContain("else if (padAct === 'retry') reset(true);");
 	});
 	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
 		expect(source).toContain(
@@ -326,9 +331,23 @@ describe('MIA slow motion on the screen only (#1604)', () => {
 
 describe('instant replay', () => {
 	it('waits for the prompt on the keyboard and the pad alike, and leaves a press meant for the menu', () => {
-		// R is also throttle up: a tap while crossing the portal skipped the door flash.
-		expect(source).toContain('!event.repeat && !menu.open && canReplay(run)) reset();');
-		expect(source).toContain('padRestart && !menu.up && canReplay(run)) reset();');
+		// The Use key is also a play key (#3683): repeats and menu presses never restart the run.
+		const keyStart = source.indexOf("window.addEventListener('keydown', (event) => {");
+		const keyBlock = source.slice(keyStart, source.indexOf('\n});', keyStart));
+		expect(keyBlock).toContain(
+			'!event.repeat && (KEYS.replay as readonly string[]).includes(event.code)'
+		);
+		expect(keyBlock).toContain('menuUp: menu.open,');
+		expect(keyBlock).toContain('canReplay: canReplay(run),');
+		expect(keyBlock).toContain("if (action === 'replay') reset();");
+		const padStart = source.indexOf('const padAct = replayAction(');
+		const padBlock = source.slice(
+			padStart,
+			source.indexOf("else if (padAct === 'next')", padStart)
+		);
+		expect(padBlock).toContain('menuUp: menu.up,');
+		expect(padBlock).toContain('canReplay: canReplay(run),');
+		expect(padBlock).toContain("if (padAct === 'replay') reset();");
 	});
 
 	it('does not let the replay key bypass the Victory or Run over choice screen (#3756)', () => {

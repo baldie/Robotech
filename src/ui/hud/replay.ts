@@ -34,11 +34,11 @@ export interface ReplayState {
 }
 
 /**
- * Decides what a fresh replay press does, shared by keyboard and gamepad (#3756).
- * Stub for test-first: mirrors main.ts before the fix (ignores `choosing`).
+ * Decides what a fresh replay press does, shared by keyboard and gamepad (#3756),
+ * so neither bypasses the Victory / Run over choice screen or the name entry dialog.
  */
 export function replayAction(state: ReplayState): ReplayAction {
-	if (!state.pressed || state.menuUp || state.nameEntryOpen) return null;
+	if (!state.pressed || state.menuUp || state.nameEntryOpen || state.choosing) return null;
 	if (state.canReplay) return 'replay';
 	if (state.retryDue) return 'retry';
 	return 'next';

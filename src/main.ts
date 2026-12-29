@@ -495,7 +495,7 @@ import { mountFps } from './ui/hud/fps';
 import { driftLine, showDrift } from './ui/hud/drift';
 import { easePilot, easePose } from './core/net/ease';
 import { loadPerfCapture, perfCaptureSearch, pickPerf, savePerfCapture } from './core/perf';
-import { createPadReplay } from './ui/hud/replay';
+import { createPadReplay, replayAction } from './ui/hud/replay';
 import {
 	consumeSkipIntroOnce,
 	introCamera,
@@ -4793,14 +4793,21 @@ guardPlaySurface(document, () => !menu.open);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
-// Instant replay (spec, "Settled after the builder check"): the Use key (#3683) once the prompt shows.
+// Instant replay (spec, "Settled after the builder check"): the Use key (#3683) once the prompt shows,
+// never while the Victory or Run over choice screen is up (#3756).
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
-	const replay = (KEYS.replay as readonly string[]).includes(event.code);
-	if (nameEntry.open) return;
-	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
-	else if (replay && !event.repeat && !menu.open && retryDue()) reset(true);
-	else if (replay && !event.repeat && !menu.open) downed?.next();
+	const action = replayAction({
+		pressed: !event.repeat && (KEYS.replay as readonly string[]).includes(event.code),
+		menuUp: menu.open,
+		nameEntryOpen: nameEntry.open,
+		choosing: waves.victoryScreen.choosing || canGoAgain(run.waves, rules.waves),
+		canReplay: canReplay(run),
+		retryDue: retryDue()
+	});
+	if (action === 'replay') reset();
+	else if (action === 'retry') reset(true);
+	else if (action === 'next') downed?.next();
 });
 canvas.focus({ preventScroll: true });
 /**
@@ -4993,16 +5000,26 @@ engine.runRenderLoop(() => {
 	const pads = gamepads();
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
 	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
-	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry.open;
+	const padPressed = padReplay.pressed(pads);
+	const padChoosing = waves.victoryScreen.choosing || canGoAgain(run.waves, rules.waves);
+	const padEntryOpen = nameEntry.open;
 	// The entry polls first, the menu gets the real pads: Start that closed it is not the menu's (#3222).
 	entryGate.frame(pads, menu);
 	waves.victoryScreen.pollPads(nameEntry.open ? [] : pads);
 	overlay?.pollPads(pads);
 	// A pad can never be stuck in the chat field (#2239): any new press closes it.
 	mpChat?.pollPads(pads);
-	if (padRestart && !menu.up && canReplay(run)) reset();
-	else if (padRestart && !menu.up && retryDue()) reset(true);
-	else if (padRestart && !menu.up) downed?.next();
+	const padAct = replayAction({
+		pressed: padPressed,
+		menuUp: menu.up,
+		nameEntryOpen: padEntryOpen,
+		choosing: padChoosing,
+		canReplay: canReplay(run),
+		retryDue: retryDue()
+	});
+	if (padAct === 'replay') reset();
+	else if (padAct === 'retry') reset(true);
+	else if (padAct === 'next') downed?.next();
 	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
