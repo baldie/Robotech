@@ -322,6 +322,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -2808,6 +2809,18 @@ function cycloneHumWanted(): void {
 			cycloneHum = createCycloneHumAudio(engineSound);
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
+}
+/** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
+let cycloneWarning: CycloneWarningAudio | null = null;
+let cycloneWarningAsked = false;
+function cycloneWarningWanted(): void {
+	if (cycloneWarningAsked) return;
+	cycloneWarningAsked = true;
+	void import('./ui/cycloneWarningAudio')
+		.then(({ createCycloneWarningAudio }) => {
+			cycloneWarning = createCycloneWarningAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The Cyclone warnings are unavailable:', error));
 }
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
@@ -5414,6 +5427,8 @@ engine.runRenderLoop(() => {
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
+		// The Cyclone's warnings (#3462): its tank nearly empty, or one blow from its last.
+		cycloneWarning?.step(step);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
@@ -5934,6 +5949,8 @@ engine.runRenderLoop(() => {
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {
 		cycloneHumWanted();
+		cycloneWarningWanted();
+		cycloneWarning?.warm();
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
 			paused
