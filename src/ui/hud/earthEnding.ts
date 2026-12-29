@@ -16,6 +16,8 @@ export interface EarthEndingOptions {
 	readonly fetch: Fetch;
 	readonly fetchCredits: () => Promise<string | null>;
 	readonly buildLabel: () => string;
+	/** Called as the credits or scores open: releases the on-foot pointer lock (#3757). */
+	readonly onOpen: () => void;
 	readonly onSilence: () => void;
 	readonly onTitle: () => void;
 }
@@ -56,6 +58,7 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 			if (phase !== 'idle') return;
 			pendingOver = over;
 			phase = 'credits';
+			options.onOpen();
 			options.onSilence();
 			credits.show(device);
 		},
@@ -64,6 +67,7 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 			if (phase !== 'idle') return;
 			pendingOver = null;
 			phase = 'scores';
+			options.onOpen();
 			scores.show(over);
 		},
 		step(dtMs: number, device: InputDevice) {

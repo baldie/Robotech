@@ -2396,6 +2396,7 @@ const earthEnding = createEarthEnding(hud, {
 		}
 	},
 	buildLabel: () => buildLabel(runningBuild()),
+	onOpen: () => input.releaseLook(),
 	onSilence() {
 		soundtrack.duck(0);
 		engineSound.stopDoors();
