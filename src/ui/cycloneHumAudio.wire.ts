@@ -4,7 +4,7 @@
  */
 import { engineHeard, noticing, pickNoticedHum } from '../core/audio/cycloneHum';
 import { lazySound } from './lazySound';
-import { setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
+import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 	const noticedHumOn = pickNoticedHum(deps.search);
@@ -19,10 +19,16 @@ export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 		step({ step }) {
 			if (step.cells?.refused) hum.current?.fail();
 		},
-		frame({ run, rules, paused, ended }) {
+		frame(ctx) {
+			const { run, rules, paused } = ctx;
 			if (!run.tank || !rules.drive) return;
+			if (frameSoundEnded(ctx)) {
+				hum.current?.stop();
+				setDataset('cycloneHum', '');
+				return;
+			}
 			const audio = hum.want();
-			const d = ended === null ? run.drive : null;
+			const d = run.drive;
 			audio?.frame(
 				paused
 					? null
@@ -34,11 +40,15 @@ export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 								// Labouring in the soft sand (#3445).
 								d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
 							),
-							noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
+							noticed: noticedHumOn && !d ? noticing(run.scouts) : 0
 						}
 			);
 			const now = audio?.sounding;
 			setDataset('cycloneHum', now?.engine ? 'engine' : now?.noticed ? 'noticed' : '');
+		},
+		reset() {
+			hum.current?.stop();
+			setDataset('cycloneHum', '');
 		}
 	};
 }

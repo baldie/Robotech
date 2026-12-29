@@ -42,7 +42,7 @@ describe('Model preview (#3246)', () => {
 			expect(experimentSearch('', stored)).toBe('');
 			expect(pickPreview(experimentSearch('', { preview: word }))).toBeNull();
 		}
-		expect(PREVIEWS.find((p) => p.word === 'rand')?.label).toBe('Blue Cyclone armour');
+		expect(PREVIEWS.find((p) => p.word === 'rand')?.label).toBe('Pale Cyclone armour');
 		const read = EXPERIMENTS.flatMap((e) => [e.label, e.about, ...e.options.map((o) => o.label)]);
 		expect(read.filter((text) => /\b(rand|rook)\b/i.test(text))).toEqual([]);
 	});
