@@ -58,7 +58,11 @@ export type Walker = Pick<Pilot, 'pitch' | 'stride' | 'gait'>;
 /** Rising at this (m/s) it is all in its jump's push; falling at it, all reaching for the ground. */
 const RISING = 6;
 
-/** The armour of one Cyclone, eased frame to frame; null for a motorcycle. */
+/**
+ * The armour of one Cyclone, eased frame to frame; null for a motorcycle.
+ * `landed` is core's word that it came down (`RunStep.armour.landed`, m/s): the
+ * next frame's knees bend for it.
+ */
 export function createArmourLook() {
 	let aim = 0;
 	let brace = 0;
@@ -69,8 +73,8 @@ export function createArmourLook() {
 	let rise = 0;
 	let airStrafe = 0;
 	let squat = 0;
-	let wasAir = false;
-	let fallSpeed = 0;
+	// Core's landing (m/s) not yet drawn, and the knee bend it set going (#3695).
+	let touched = 0;
 	let landMs = 0;
 	let landDur = 1;
 	let landPeak = 0;
@@ -87,13 +91,12 @@ export function createArmourLook() {
 	let last = Number.NaN;
 	const clear = () => {
 		aim = brace = launch = settle = air = rise = airStrafe = squat = burn = skid = hover = ran = 0;
-		wasAir = false;
-		fallSpeed = landMs = landPeak = 0;
+		touched = landMs = landPeak = 0;
 		landDur = 1;
 		steps = 1;
 		lean = { ahead: 0, right: 0 };
 	};
-	return (drive: Drive | null, pilot: Walker | null, clock: number): ArmourLook | null => {
+	const at = (drive: Drive | null, pilot: Walker | null, clock: number): ArmourLook | null => {
 		if (clock < last) clear();
 		const dt = Math.min(100, Math.max(0, clock - last)) || 0;
 		last = clock;
@@ -120,21 +123,19 @@ export function createArmourLook() {
 		launch = toward(launch, launches ? 1 : 0);
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
 		if (drive.air) {
-			wasAir = true;
-			fallSpeed = Math.max(fallSpeed, -drive.vy);
-			landMs = 0;
-		} else if (wasAir) {
-			// Touchdown from a jump (#3695): brief knee bend & hip drop even on short hops.
-			wasAir = false;
+			// Off again already: a jump never waits for the knees.
+			touched = landMs = 0;
+		} else if (touched) {
+			// Brief knee bend & hip drop even on short hops (#3695).
 			const impact = clamp(
-				(fallSpeed - LAND.minSpeed) / (ARMOUR.legs.landFull - LAND.minSpeed),
+				(touched - LAND.minSpeed) / (ARMOUR.legs.landFull - LAND.minSpeed),
 				0,
 				1
 			);
 			landPeak = LAND.soft + (LAND.hard - LAND.soft) * impact;
 			landDur = LAND.ms + LAND.extraMs * impact;
 			landMs = landDur;
-			fallSpeed = 0;
+			touched = 0;
 		} else if (landMs > 0) {
 			landMs = Math.max(0, landMs - dt);
 		}
@@ -199,4 +200,9 @@ export function createArmourLook() {
 			}
 		};
 	};
+	return Object.assign(at, {
+		landed(speed: number) {
+			touched = Math.max(touched, speed);
+		}
+	});
 }

@@ -63,6 +63,7 @@ function simulateJump(burnTicks: number, settleTicks = 60) {
 	let leftBurn = burnTicks > 0 ? burnMs : 0;
 	const airFrames: Drive[] = [];
 	const groundFrames: Drive[] = [];
+	let landed = 0;
 	for (let i = 0; i < 220; i++) {
 		const burning = i < burnTicks && leftBurn > 0 && vy > 0;
 		const acc = burning ? thrust - gravity : -gravity;
@@ -70,8 +71,8 @@ function simulateJump(burnTicks: number, settleTicks = 60) {
 		vy += acc * dt;
 		y += vy * dt;
 		if (y <= 0) {
-			const landedSpeed = Math.abs(vy);
-			const bent = landedSpeed >= hard ? { ms: bentMs } : undefined;
+			landed = Math.abs(vy);
+			const bent = landed >= hard ? { ms: bentMs } : undefined;
 			let rem = bent?.ms ?? 0;
 			for (let g = 0; g < settleTicks; g++) {
 				groundFrames.push(armouredDrive({ y: 0, vy: 0 }, rem > 0 ? { bent: { ms: rem } } : {}));
@@ -81,7 +82,7 @@ function simulateJump(burnTicks: number, settleTicks = 60) {
 		}
 		airFrames.push(armouredDrive({ y, vy, air: true }, burning ? { burnMs: leftBurn } : {}));
 	}
-	return { airFrames, groundFrames };
+	return { airFrames, groundFrames, landed };
 }
 
 describe('Cyclone armor soft jump landings and braced firing stance (#3695)', () => {
@@ -138,8 +139,9 @@ describe('Cyclone armor soft jump landings and braced firing stance (#3695)', ()
 			};
 			for (let i = 0; i < 30; i++) step(armouredDrive());
 
-			const { airFrames, groundFrames } = simulateJump(burnTicks, 75);
+			const { airFrames, groundFrames, landed } = simulateJump(burnTicks, 75);
 			for (const d of airFrames) step(d);
+			look.landed(landed);
 
 			// Short hop must NOT have core's hard-landing bent lock, yet still softens visually.
 			if (label === 'short hop') expect(groundFrames[0]!.armour!.bent).toBeUndefined();
@@ -189,6 +191,46 @@ describe('Cyclone armor soft jump landings and braced firing stance (#3695)', ()
 
 		// Full jump absorbs deeper than a short hop.
 		expect(peaks['full jump']!.drop).toBeGreaterThan(peaks['short hop']!.drop + 0.06);
+	});
+
+	it('bends for core’s landing alone, never for what the frames show', () => {
+		const pilot = { pitch: 0, stride: 0, gait: 0 };
+		const start = () => {
+			const look = createArmourLook();
+			let clock = 0;
+			const step = (drive: Drive, ms = TICK) => look(drive, pilot, (clock += ms))!.stance!.squat!;
+			for (let i = 0; i < 30; i++) step(armouredDrive());
+			const deepest = () => Math.max(...Array.from({ length: 40 }, () => step(armouredDrive())));
+			return { look, step, deepest };
+		};
+		const falling = armouredDrive({ y: 1, vy: -12, air: true });
+
+		// Down softly, core says nothing (no dust, no shake): the knees stay straight too.
+		const soft = start();
+		for (let i = 0; i < 10; i++) soft.step(falling);
+		expect(soft.deepest()).toBe(0);
+
+		// A hop over between two frames, never seen in the air, still bends them.
+		const unseen = start();
+		unseen.look.landed(8.5);
+		const hop = unseen.deepest();
+		expect(hop).toBeGreaterThan(0.25);
+		expect(unseen.deepest()).toBeLessThan(0.01);
+
+		// As deep as core's speed says, whatever fall speed the frames caught.
+		const seen = start();
+		for (let i = 0; i < 10; i++) seen.step(falling);
+		seen.look.landed(8.5);
+		const slow = start();
+		slow.step(armouredDrive({ y: 1, vy: -2, air: true }), 100);
+		slow.look.landed(28);
+		expect(seen.deepest()).toBeLessThan(slow.deepest() - 0.1);
+
+		// Off again before it is drawn: the landing is not kept for the next one.
+		const again = start();
+		again.look.landed(28);
+		for (let i = 0; i < 10; i++) again.step(falling);
+		expect(again.deepest()).toBe(0);
 	});
 
 	it('plants feet wide, bends knees, angles torso toward target, raises weapon arm, and holds free arm low and out', () => {
@@ -366,7 +408,7 @@ describe('Cyclone armor soft jump landings and braced firing stance (#3695)', ()
 		};
 		for (let i = 0; i < 30; i++) step(armouredDrive());
 
-		const { airFrames, groundFrames } = simulateJump(0, 55);
+		const { airFrames, groundFrames, landed } = simulateJump(0, 55);
 		const firing = (d: Drive): Drive => ({
 			...d,
 			armour: {
@@ -385,6 +427,7 @@ describe('Cyclone armor soft jump landings and braced firing stance (#3695)', ()
 			prevFootR = rig.stance.place('foot_R', stance);
 		}
 
+		look.landed(landed);
 		const standHips = rig.stance.place('hips', STANDING);
 		const braceHips = rig.stance.place('hips', { ...STANDING, aim: 1, brace: 1 });
 		let lowestHipY = Infinity;

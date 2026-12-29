@@ -136,7 +136,9 @@ export function createCycloneSwapModel(
 		for (const side of ['L', 'R'] as const) {
 			// Its arms held clear of what comes up between them, easing off as the braced firing stance places both arms (#3695).
 			const arm = all.get(`upper_arm_${side}`)!;
-			const hold = side === 'L' ? 1 - pose.aim : 1 - (pose.brace ?? pose.aim);
+			// A skid has no brace, so its free arm keeps its clearance.
+			const braced = (pose.brace ?? pose.aim) * (1 - (pose.skid ?? 0));
+			const hold = 1 - (side === 'L' ? pose.aim : braced);
 			const out = RAND.arms * (side === 'L' ? 1 : -1) * hold;
 			all.set(`upper_arm_${side}`, {
 				at: arm.at,
