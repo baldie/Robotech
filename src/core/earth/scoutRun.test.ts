@@ -4,6 +4,7 @@ import {
 	INVID_ALERT,
 	INVID_ALERT_IDLE,
 	stepInvidAlert,
+	unvoicedSpotted,
 	type InvidAlertPlay
 } from '../audio/invidAlert';
 import { DAMAGE } from '../combat/damage';
@@ -303,5 +304,18 @@ describe('grouped, distance-attenuated Invid alerts in a real Earth run (#3692)'
 		run = { ...run, scouts: [facingAt(35, 0, 2)] };
 		for (let t = 0; t < 90; t++) stepOne();
 		expect(plays).toHaveLength(2);
+	});
+
+	it('tells where a bunched pack spotted them as its notices do, so none sounds twice under ?invidvoice', () => {
+		const base = placePilot(begin(), rules, { x: -20, y: 0, z: 0 }, 0);
+		// Closer together than `SCOUT.apart.least`: pushed apart on the tick they spot the pilot.
+		const pack = [-0.3, 0, 0.3].map((z, k) => scoutAt(world, { x: -40, z }, Math.PI / 2, k + 1));
+		const found = play({ ...base, scouts: pack }, 90, STAND).filter((s) => s.scouts?.spotted);
+		expect(found.flatMap((s) => s.scouts!.spotted!)).toHaveLength(3);
+		for (const { scouts, invidActs, run } of found) {
+			const near = run.scouts!.map((s) => apart(s.position, run.scouts![1]!.position));
+			expect(Math.max(...near), 'still bunched').toBeLessThan(SCOUT.apart.least);
+			expect(unvoicedSpotted(scouts!.spotted!, invidActs ?? [])).toEqual([]);
+		}
 	});
 });
