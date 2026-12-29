@@ -2,7 +2,16 @@
 // wires up. How the wheel lifts is core/drive/wheelie's tests.
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
-import { DRIVE, WHEELIE, pickWheelie, standsArmoured } from '../drive';
+import {
+	BOOT_DROP,
+	BRAKE_SLIDE,
+	DRIVE,
+	SKID,
+	WHEELIE,
+	pickWheelie,
+	standsArmoured
+} from '../drive';
+import { EXPERIMENTS } from '../experiments';
 import { goingOver, lies } from '../drive/wipeout';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
@@ -59,24 +68,31 @@ function steps(run: Run, inputs: readonly (readonly [number, RunInput])[], rules
 }
 
 describe('the Cyclone’s wheelie in a run (#3235)', () => {
-	it('is only with the toggle on', () => {
-		expect(['?wheelie=on', '', '?wheelie=off'].map(pickWheelie)).toEqual([true, false, false]);
-		expect(rulesFor('&wheelie=on').drive!.tuning).toEqual({ ...DRIVE, wheelie: WHEELIE });
-		expect(rulesFor().drive!.tuning).toBe(DRIVE);
+	it('is on by default on Earth, off with ?wheelie=off, and off the Experimental menu', () => {
+		expect(['?wheelie=on', '', '?wheelie=off'].map(pickWheelie)).toEqual([true, true, false]);
+		expect(rulesFor().drive!.tuning).toEqual({
+			...DRIVE,
+			wheelie: WHEELIE,
+			skid: SKID,
+			bootDrop: BOOT_DROP,
+			slide: BRAKE_SLIDE
+		});
+		expect(rulesFor('&wheelie=off').drive!.tuning).not.toHaveProperty('wheelie');
+		expect(EXPERIMENTS.find((e) => e.param === 'wheelie')).toBeUndefined();
 	});
 
 	it('lifts the wheel by the hands on the input record, and is plain data', () => {
-		const { drive } = pulled(rulesFor('&wheelie=on'), 25);
+		const { drive } = pulled(rulesFor(), 25);
 		expect(drive!.wheelie ?? 0).toBeGreaterThan(WHEELIE.front.low);
 		expect(drive!.vx).toBeGreaterThan(25);
 		expect(JSON.parse(JSON.stringify(drive))).toEqual(drive);
-		const off = pulled(rulesFor(), 25).drive!;
+		const off = pulled(rulesFor('&wheelie=off'), 25).drive!;
 		expect(off).not.toHaveProperty('wheelie');
 		expect(off.vx).toBeLessThan(15);
 	});
 });
 
-const ON = rulesFor('&wheelie=on');
+const ON = rulesFor();
 const speedOf = (r: Run) => Math.hypot(r.drive!.vx, r.drive!.vz);
 
 describe('Transform with the front wheel up (#3378)', () => {
@@ -111,7 +127,7 @@ describe('Transform with the front wheel up (#3378)', () => {
 
 	it('with both wheels down, a run dry tank or the toggle off, it changes on the ground as ever', () => {
 		const level = riding(ON, 25);
-		const off = rulesFor();
+		const off = rulesFor('&wheelie=off');
 		const [on, plain] = [ON, off].map((r) =>
 			steps(
 				level,

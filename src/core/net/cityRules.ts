@@ -778,27 +778,30 @@ function footRules(
 					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
 					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
 					// A held button accelerates (#3294): `?gasbutton=off` (sim) has the stick forward do it.
-					tuning:
-						pickCarAir(search) &&
-						pickGasButton(search) &&
-						!pickWheelie(search) &&
-						!pickSkid(search) &&
-						!pickBootDrop(search) &&
-						!pickBrakeSlide(search)
+					// The four Cyclone moves (#3235, #3372, #3378, #3585, #3587) are standard on Earth since #3731.
+					tuning: (() => {
+						const air = pickCarAir(search);
+						const gasButton = pickGasButton(search);
+						const wheelie = !!bike && pickWheelie(search);
+						const skid = !!bike && pickSkid(search);
+						const bootDrop = !!bike && pickBootDrop(search);
+						const slide = !!bike && pickBrakeSlide(search);
+						return air && gasButton && !wheelie && !skid && !bootDrop && !slide
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
-									air: pickCarAir(search),
-									gasButton: pickGasButton(search),
-									// The Cyclone's wheelie (#3235, Experimental): off, both its wheels stay down.
-									...(pickWheelie(search) ? { wheelie: WHEELIE } : {}),
-									// Skid into armour (#3372, Experimental): off, it brakes before it stands up.
-									...(pickSkid(search) ? { skid: SKID } : {}),
-									// Boot drop (#3585, Experimental): off, a hard landing in armour does nothing to an Invid.
-									...(pickBootDrop(search) ? { bootDrop: BOOT_DROP } : {}),
-									// The Cyclone's brake slide (#3587, Experimental): off, it only brakes and steers.
-									...(pickBrakeSlide(search) ? { slide: BRAKE_SLIDE } : {})
-								},
+									air,
+									gasButton,
+									// The Cyclone's wheelie (#3235, #3378; `?wheelie=off`): off, both its wheels stay down.
+									...(wheelie ? { wheelie: WHEELIE } : {}),
+									// Skid into armour (#3372; `?skid=off`): off, it brakes before it stands up.
+									...(skid ? { skid: SKID } : {}),
+									// Boot drop (#3585; `?bootdrop=off`): off, a hard landing in armour does nothing to an Invid.
+									...(bootDrop ? { bootDrop: BOOT_DROP } : {}),
+									// The Cyclone's brake slide (#3587; `?brakeslide=off`): off, it only brakes and steers.
+									...(slide ? { slide: BRAKE_SLIDE } : {})
+								};
+					})(),
 					code: driveCode
 				}
 			: null

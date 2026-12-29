@@ -164,19 +164,23 @@ async function listen(page: Page, ms: number, layer?: 'ambience'): Promise<Phase
 	return { level: fold(levels), params };
 }
 
-/** Rolls the mouse wheel (#123) from the canvas centre, where it holds no turn. */
+/** Holds ↑ or ↓ (#920, #3396) until the throttle readout reaches `text`. */
 async function throttleTo(page: Page, direction: 'up' | 'down', text: string): Promise<void> {
 	await page.locator('#scene').focus();
 	const view = page.viewportSize();
 	if (view) await page.mouse.move(view.width / 2, view.height / 2);
-	// 5% a click: 25 clicks cross the whole range from anywhere.
-	for (let i = 0; i < 25; i++) await page.mouse.wheel(0, direction === 'up' ? -100 : 100);
-	// A string, not a function: tools have no DOM types.
-	await page.waitForFunction(
-		`document.querySelector('#throttle')?.textContent === ${JSON.stringify(text)}`,
-		null,
-		{ timeout: STEP_TIMEOUT_MS }
-	);
+	const key = direction === 'up' ? 'ArrowUp' : 'ArrowDown';
+	await page.keyboard.down(key);
+	try {
+		// A string, not a function: tools have no DOM types.
+		await page.waitForFunction(
+			`document.querySelector('#throttle')?.textContent === ${JSON.stringify(text)}`,
+			null,
+			{ timeout: STEP_TIMEOUT_MS }
+		);
+	} finally {
+		await page.keyboard.up(key);
+	}
 }
 
 /**
