@@ -964,3 +964,4 @@
 {"v":1,"at":"2026-12-29T17:41:14.111Z","session":"6ad834a7-189b-5ac0-a131-abe505b06158","role":"follow-up","run":null,"model":"claude-opus-5-6","input":25,"output":4649,"cache_write":78624,"cache_read":980012,"messages":12}
 {"v":1,"at":"2026-12-29T17:47:51.375Z","session":"81c59943-b938-5a0a-b50f-33907e47a54b","role":"reviewer","run":null,"model":"claude-opus-5-6","input":40,"output":21904,"cache_write":203413,"cache_read":3280821,"messages":20}
 {"v":1,"at":"2026-12-29T17:48:35.842Z","session":"af05d573-951b-568b-a0ea-9fdf3993ce52","role":"follow-up","run":null,"model":"claude-opus-5-6","input":70,"output":21159,"cache_write":179257,"cache_read":5788958,"messages":35}
+{"v":1,"at":"2026-12-29T17:51:33.362Z","session":"56066bae-fe8a-5ebd-8e3e-088929877aff","role":"mach-cloud","run":null,"model":"claude-opus-5-6","input":13,"output":2651,"cache_write":59473,"cache_read":384800,"messages":6}
