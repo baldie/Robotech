@@ -26,6 +26,8 @@ export const BIRD_URLS: Readonly<Record<BirdClip, { readonly ogg: string; readon
 		earth_birds_2: { ogg: birds2Ogg, aac: birds2Aac }
 	};
 
+export const lazySfx = BIRD_URLS;
+
 export interface BirdAudio {
 	/** Fetches the clips once the bus exists, ahead of the first startled flock on Earth. */
 	warm(): void;

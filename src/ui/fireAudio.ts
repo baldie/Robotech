@@ -22,6 +22,9 @@ import type { EngineAudio } from './engineAudio';
 
 /** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const FIRE_URLS = { fire_crackle_loop: { ogg: fireOgg, aac: fireAac } } as const;
+
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = FIRE_URLS;
 const LOOP = loops.fire_crackle_loop;
 
 /** Seconds the level and the side follow the ear over. */
