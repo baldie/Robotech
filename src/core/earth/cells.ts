@@ -4,8 +4,9 @@
  * tank. Dry, the bike rolls to a stop and its rider is on foot, looking for a
  * cell to bring back.
  *
- * David: "I like the simplicity of keeping it the same thing." It is what the
- * Cyclone runs on now, and what the trucks will take (#2903). It is not the
+ * It is power and nothing else: the trucks take scrap (#3438, ./scrap), David's
+ * change of 2026-12-27 to "I like the simplicity of keeping it the same thing", so
+ * that a pilot can save. It is not the
  * city's Protoculture, which is Minmei's dolls and a wallet (core/economy).
  *
  * A cell near the pilot flies to them (#3436, ./pickups): on to their belt, or

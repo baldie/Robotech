@@ -2088,6 +2088,10 @@ body[data-telemetry='boot'] #lock {
 	font-size: 0.7em;
 	color: var(--ui-phos-dim);
 }
+/* A truck's prices are in scrap (#3438). */
+#economy[data-money='scrap'] .chip .price:not(.word)::after {
+	content: ' scrap';
+}
 #economy .chip:active,
 #economy .chip:hover {
 	background: var(--ui-fill-hover);

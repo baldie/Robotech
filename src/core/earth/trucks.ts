@@ -1,8 +1,8 @@
 /**
  * The trucks of the Earth town (#2903; the design is #2746): three of them left
  * at the roadside, each beside a blue pole with a blue light on top. Pull up at
- * the back of one on the Cyclone and its tailgate drops, and what is in the tank
- * buys a bigger tank, or mines.
+ * the back of one on the Cyclone and its tailgate drops, and the scrap the pilot has
+ * on them (#3438, ./scrap) buys a bigger tank, or mines.
  *
  * David: the poles are blue "so that we carry over that notion from the SDF-1
  * biome that here's where you go to do your purchasing." And no safe room:
@@ -74,10 +74,8 @@ export const TRUCK = {
 	gateMs: 900,
 	/** The tanks, in ticks of the bar (Scout: three in all): the first is the one a run starts with. */
 	sizes: [CELLS.tank, 14, 18],
-	/** Out of the tank: the next size up, and a pair of mines. */
-	prices: { tank: [6, 9], mines: 3 },
-	/** What a sale always leaves in it (ticks): six seconds' riding. */
-	left: 0.5,
+	/** In scrap (#3438): the next size up, and a pair of mines. */
+	prices: { tank: [6, 10], mines: 3 },
 	/** Mines sold at a time. */
 	pair: 2
 } as const;
