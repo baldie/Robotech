@@ -69,7 +69,7 @@
 | A Royal Command Battloid's body is made in the frame its wave sets out (#3716) → make one of each colour at load | 1 | kept (PR #3724, merged 2026-12-29): that frame `118-129 -> 21-28 ms` (wave 19), `64-82 -> 10-11 ms` (wave 16) | E43 |
 | A Soldier's body made at load shortens its wave's first frame (#3716) | 1 | rejected: `19-20 -> 17-22 ms` | E43 |
 | What merged on 2026-12-29 (Earth's credits, the pale Cyclone paint and helmet, new sounds, brake slide, boot drop, flower shelter) hitches or slows Earth on a phone | 0 | closed on cloud CPU: 0 shaders in play, medians as before, longest frame in the credits 25 ms; paint's graphics-card cost unmeasured | E44 |
-| The armour's first salvo into an open house plans all its furniture in that step (#3800) → plan the held houses ahead in the insides' unused time | 1 | passes its rule, PR open: that frame `30-35 -> 11-16 ms` | E45 |
+| The armour's first salvo into an open house plans all its furniture in that step (#3800) → plan the held houses ahead in the insides' unused time | 1 | kept (PR #3803, merged 2026-12-29): that frame `30-35 -> 11-16 ms` | E45 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
 
 ## Experiments
@@ -1149,3 +1149,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Follow-up 1, a test that proves less than its name:** `warmEarth.test.ts` says "shop fixtures and all", but the town's one shop is 156 m from its rider, past the 110 m held. With the shop part of `warmAround` disabled it still passes. The code is right (the reviewer checked it beside the shop). Move the rider there.
 - **Follow-up 2, a gap:** `floorsAt` plans only floors near the rider's height. At 8 m up, none of the 16 held houses is planned, so a house first reached while the armour is high can still stall the salvo's frame. On Earth, plan every floor.
 - **Not timed:** a salvo straight after a long boost. On low power nothing is planned above 40 m/s, and the Cyclone's boost reaches about 56.
+
+### E45 update — kept, merged
+
+- PR #3803 merged as `9ae6a80d` (2026-12-29T13:24:56Z), #3800 closed. The two follow-ups above need a ticket of their own.
