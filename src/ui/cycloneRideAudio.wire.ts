@@ -4,7 +4,7 @@
  */
 import { pickCycloneSound } from '../core/audio/cycloneRide';
 import { lazySound } from './lazySound';
-import { setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
+import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export default function wireCycloneRideAudio(deps: SoundWireDeps): SoundWire {
 	const cycloneSoundOn = pickCycloneSound(deps.search);
@@ -24,17 +24,26 @@ export default function wireCycloneRideAudio(deps: SoundWireDeps): SoundWire {
 			const { drive: ridden, foot: rider } = step.run;
 			ride.want()?.step(step.drive, layout, ridden ?? rider?.position, pick);
 		},
-		frame({ run, rules, paused, ended, layout }) {
+		frame(ctx) {
+			const { run, rules, paused, layout } = ctx;
 			if (run.tank && rules.drive) {
 				if (!cycloneSoundOn) return;
-				const d = ended === null ? run.drive : null;
+				if (frameSoundEnded(ctx)) {
+					ride.current?.frame(null, null);
+					setDataset('cycloneRide', '');
+					return;
+				}
 				const audio = ride.want();
-				audio?.frame(paused ? null : d, layout);
+				audio?.frame(paused ? null : run.drive, layout);
 				setDataset('cycloneRide', audio?.rolling ?? '');
 			} else if (ride.current?.rolling) {
 				ride.current.frame(null, null);
 				setDataset('cycloneRide', '');
 			}
+		},
+		reset() {
+			ride.current?.frame(null, null);
+			setDataset('cycloneRide', '');
 		}
 	};
 }

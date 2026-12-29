@@ -7,13 +7,17 @@
 //   1. Plan: each open `issue-*` PR, oldest first, whose mergeable_state is
 //      `behind` or `dirty` (or `unstable` with every red check `cancelled`,
 //      #1443), that does not already hold main's head, has no live
-//      follow-up builder on it (#1182), and was not already tried at this PR
-//      head and this main head. At most MAX_PER_RUN a run.
+//      follow-up builder on it (#1182), was not already tried at this PR head
+//      and this main head, and whose `ci` and `visual` are not still running
+//      (#3805: a push would cancel them). At most MAX_PER_RUN a run.
 //   2. Refresh each in one full checkout (refresh-merge.ts, shared with
 //      pr:refresh): merge main's planned head, take main's baseline PNGs, keep
-//      both sides of the append-only files, run ci:fast (installing the deps
-//      when the lockfile changed), commit, push. Never a rebase or a force.
-//   3. A code conflict or a red ci:fast stops it (pr:refresh's exit 2): the PR
+//      both sides of the append-only files, typecheck, format and lint
+//      (`ci:fast --no-tests`, installing the deps when the lockfile changed),
+//      commit, push. Never a rebase or a force. The tests are left to the CI
+//      the push starts, which must be green to merge anyway: running them here
+//      too took 18 min a PR and the job was killed on its second (#3805).
+//   3. A code conflict or a red check stops it (pr:refresh's exit 2): the PR
 //      gets `stuck` at once, with the cause, so Tower starts a follow-up. Any
 //      other failure gets a short note and no label; it is tried again when
 //      main or the branch moves.
@@ -38,10 +42,13 @@ import { ensureDeps } from './deps-stamp.ts';
 import {
 	githubDeps,
 	isAgentPr,
+	LONG_WAIT_MS,
 	onlyCancelledRed,
+	REQUIRED_CHECKS,
 	type CheckRun,
 	type OpenPr
 } from './merge-sweep.ts';
+import { settledRun } from './merge-batch.ts';
 import { countCalls, plainFetch, type Send } from './github-calls.ts';
 import { patientFetch } from './rate-limit.ts';
 import { checkOutBranch, mergeMain, pushBranch, Stop } from './refresh-merge.ts';
@@ -89,6 +96,32 @@ export function followUpLive(comments: readonly PrComment[], now: Date): boolean
 
 // --- The decision -------------------------------------------------------------
 
+/**
+ * The required check still running on a head, or null (#3805). `ci` and
+ * `visual` are created only once all their parts (`ci fast`, `visual 1/3`) are
+ * done (#1116), so parts with no required check yet also mean it is running.
+ * A check that never started is not waited for (GitHub runs no CI on a head
+ * that conflicts), nor one older than LONG_WAIT_MS, which GitHub left hanging
+ * (#1973).
+ */
+export function runningCheck(runs: readonly CheckRun[], now: Date): string | null {
+	const newest = new Map<string, CheckRun>();
+	for (const r of runs) {
+		const seen = newest.get(r.name);
+		if (!seen || r.id > seen.id) newest.set(r.name, r);
+	}
+	const recent = [...newest.values()]
+		.map(settledRun)
+		.filter((r) => !r.startedAt || !(now.getTime() - Date.parse(r.startedAt) > LONG_WAIT_MS));
+	for (const name of REQUIRED_CHECKS) {
+		const family = recent.filter((r) => r.name === name || r.name.startsWith(`${name} `));
+		const going = family.find((r) => r.status !== 'completed');
+		if (going) return `${going.name} ${going.status}`;
+		if (family.length > 0 && !newest.has(name)) return `${name} not reported yet`;
+	}
+	return null;
+}
+
 export type RefreshPlan = { kind: 'refresh'; reason: string } | { kind: 'skip'; reason: string };
 
 /** Whether the sweep should refresh one PR now. */
@@ -109,6 +142,8 @@ export function decideRefresh(input: {
 	 * needs only a push to run its checks again, so it is refreshed too.
 	 */
 	cancelledOnly?: boolean;
+	/** The required check still running on the head (`runningCheck`, #3805). */
+	running?: string | null;
 }): RefreshPlan {
 	if (!isAgentPr(input.pr, input.repo) || input.draft) {
 		return { kind: 'skip', reason: 'not an agent PR' };
@@ -122,6 +157,9 @@ export function decideRefresh(input: {
 	if (input.followUp) return { kind: 'skip', reason: 'a follow-up builder is on it' };
 	if (input.marks.some((m) => m.head === input.headSha && m.main === input.mainSha)) {
 		return { kind: 'skip', reason: 'already tried at this head and this main' };
+	}
+	if (input.running) {
+		return { kind: 'skip', reason: `its checks are still running (${input.running})` };
 	}
 	if (unstableCancelled) {
 		return {
@@ -199,7 +237,7 @@ export interface RefreshDeps {
 	mainSha(): Promise<string>;
 	behindBy(sha: string): Promise<number>;
 	prComments(n: number): Promise<PrComment[]>;
-	/** The head's check runs, read only for an `unstable` PR (#1443). */
+	/** The head's check runs, read only for an `unstable` PR (#1443) or one to refresh (#3805). */
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	ensureLabel(): Promise<void>;
 	addLabel(n: number): Promise<void>;
@@ -234,9 +272,8 @@ export async function runRefreshPass(
 		try {
 			const fresh = await deps.getPr(pr.number);
 			// The cheap reads first: most PRs are neither behind nor dirty.
-			const cancelledOnly =
-				fresh.mergeableState === 'unstable' &&
-				onlyCancelledRed(await deps.checkRuns(fresh.headSha));
+			let runs = fresh.mergeableState === 'unstable' ? await deps.checkRuns(fresh.headSha) : null;
+			const cancelledOnly = runs !== null && onlyCancelledRed(runs);
 			const quick = decideRefresh({
 				pr,
 				repo: deps.repo,
@@ -250,6 +287,7 @@ export async function runRefreshPass(
 				cancelledOnly
 			});
 			if (quick.kind === 'skip') continue;
+			runs ??= await deps.checkRuns(fresh.headSha);
 			const comments = await deps.prComments(pr.number);
 			const plan = decideRefresh({
 				pr,
@@ -261,7 +299,8 @@ export async function runRefreshPass(
 				behindBy: await deps.behindBy(fresh.headSha),
 				marks: refreshMarks(comments),
 				followUp: followUpLive(comments, now),
-				cancelledOnly
+				cancelledOnly,
+				running: runningCheck(runs, now)
 			});
 			if (plan.kind === 'skip') {
 				deps.log(`#${pr.number}: no refresh, ${plan.reason}`);
@@ -339,14 +378,13 @@ export function localRefresh(cwd: string, log: (line: string) => void) {
 			ref,
 			base: mainSha,
 			log,
+			check: 'npm run ci:fast -- --no-tests',
 			ciFast: () => {
 				ensureDeps((cmd, args) => sh(cmd, args).status, cwd);
-				return sh('npm', ['run', 'ci:fast']);
+				return sh('npm', ['run', 'ci:fast', '--', '--no-tests']);
 			},
-			runAlone: (file) => {
-				const t = sh('npm', ['test', '--', file]);
-				return { status: t.status, output: t.out };
-			}
+			// No test runs, so none can time out: a red check is always a stop.
+			runAlone: () => ({ status: 1, output: '' })
 		});
 		if (r.merged) pushBranch(cwd, ref);
 		return r.merged ? { merged: true, resolved: r.resolved } : { merged: false };
