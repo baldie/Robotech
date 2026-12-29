@@ -322,6 +322,7 @@ import type { DriveAudio } from './ui/driveAudio';
 import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
 import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
+import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
@@ -2392,6 +2393,7 @@ const earthEnding = createEarthEnding(hud, {
 		engineSound.stopDoors();
 		engineSound.film.stop();
 		armourChange.stop();
+		riderLaser.stop();
 		shieldSound.stop();
 	},
 	onTitle: returnToTitle
@@ -2886,9 +2888,16 @@ let stepAudio: StepAudio | null = null;
 const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: isLowPower };
 const armourChange = wireArmourChangeAudio(engineSound);
 const armourJets = wireArmourJetsAudio(earthSoundDeps);
+const riderLaser = wireRiderLaserAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
-const earthSounds = wireSounds(earthSoundDeps, [armourChange, armourJets, rustle, invidVoiceWire]);
+const earthSounds = wireSounds(earthSoundDeps, [
+	armourChange,
+	armourJets,
+	riderLaser,
+	rustle,
+	invidVoiceWire
+]);
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -6478,7 +6487,9 @@ engine.runRenderLoop(() => {
 				scene: game.scene,
 				gunFx,
 				sound: {
-					blaster: () => shieldSound.blaster(),
+					blaster: () => {
+						if (!riderLaser.fire()) shieldSound.blaster();
+					},
 					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
 					dry: () => shieldSound.dry()
 				}
