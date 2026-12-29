@@ -1,6 +1,7 @@
 // The Cyclone's brake slide (#3587): brake and full steer together, at speed, turn it right round as it goes on.
 import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../collision/proxy';
+import { CYCLONE_TAKES_IDLE, cycloneRideCues } from '../audio/cycloneRide';
 import { driveCues } from '../audio/drive';
 import { STEP_MS } from '../loop';
 import type { FootIntent } from '../onfoot/pilot';
@@ -190,13 +191,18 @@ describe('the Cyclone’s brake slide (#3587)', () => {
 		}
 	});
 
-	it('is told to the ear as tyres sliding, which squeal as a car’s though no other of its sounds do', () => {
+	it('is told to the ear as tyres sliding, heard once: its own squeal on road, a scrub on sand (#3450)', () => {
 		const { event, d } = ride(going(34), SLIDE, 10).at(-1)!;
 		expect(event).toMatchObject({ loose: true });
 		// The hardest of the step's short moves, so a little over where it ends.
 		expect(Math.abs(event.slide - speedOf(d))).toBeLessThan(1.5);
-		expect(driveCues({ bike: true, step: event }, 0).squeal).toBe(true);
-		expect(driveCues({ bike: true, step: { slide: 9, brake: 30 } }, 0).cues).toEqual([]);
+		const heard = { bike: true, step: event } as const;
+		const kinds = (on: 'road' | 'sand') =>
+			cycloneRideCues(heard, on, CYCLONE_TAKES_IDLE, 0).cues.map((c) => c.kind);
+		expect(kinds('road')).toEqual(['skidRoad']);
+		expect(kinds('sand')).toEqual(['skidDirt']);
+		// The cars' squeal it borrowed till then stays out of it, or the road would hear two.
+		expect(driveCues(heard, 0).cues).toEqual([]);
 		expect(JSON.parse(JSON.stringify(d))).toEqual(d);
 	});
 });
