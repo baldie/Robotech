@@ -1,11 +1,14 @@
 /**
  * Page wiring for the Flowers of Life's rustle as they turn (#3228) and as the
- * player pushes through them (#3371, #3721).
+ * player pushes through them (#3371, #3721). David's brush and pull recordings
+ * (#3459, `flowerAudio.wire.ts`) come first; the rustle covers a brush until
+ * they decode.
  */
 import type { Ear } from '../core/audio/intruder';
 import { tramChimePan } from '../core/audio/tram';
 import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
+import { wireFlowerAudio } from './flowerAudio.wire';
 import { lazySound } from './lazySound';
 import type { SoundWire } from './soundWire';
 
@@ -25,10 +28,14 @@ export function wireRustleAudio(engine: EngineAudio): RustleWire {
 			})),
 		'The rustle is unavailable:'
 	);
+	const flower = wireFlowerAudio(engine);
 	return {
 		step({ step }) {
-			if (step.brushed) void rustle.load().then((loaded) => loaded?.audio.push());
+			if (step.brushed && !flower.brush())
+				void rustle.load().then((loaded) => loaded?.audio.push());
 		},
+		frame: flower.frame,
+		reset: flower.reset,
 		frameTurning(turning, ear) {
 			if (turning) void rustle.load();
 			const loaded = rustle.current;
