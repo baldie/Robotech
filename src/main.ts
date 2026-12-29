@@ -6188,7 +6188,8 @@ engine.runRenderLoop(() => {
 			onFoot: !!pilotNow,
 			mia: !!run.death.mia,
 			craft: run.craft.position
-		}) ?? (radarSpare && pilotNow ? (rules.garages?.code.waitingGarage(run, rules) ?? null) : null),
+		}) ??
+			(radarSpare && pilotNow ? (rules.garages?.code.earthBikeOnRadar(run, rules) ?? null) : null),
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
 		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : [],
 		// Their names on the enlarged map (#3004): on foot, never in a car.
