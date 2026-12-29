@@ -115,7 +115,8 @@ function buildGarageShell(shells: ReturnType<typeof geometry>, g: Garage, index:
 
 	// Concrete bay floor pad inside the walls, and the side apron under the workbench (kept
 	// within garagePlan): neither shares a wall's outer plane, or the two would flicker.
-	localBox(shells, g, [-half, half], [0.005, 0.045], [-d + wall, d], L.slab);
+	// The floor's underside is sunk clear of the shut door's.
+	localBox(shells, g, [-half, half], [-0.02, 0.045], [-d + wall, d], L.slab);
 	localBox(shells, g, [w, w + awning.out], [0.005, 0.045], [-d + 0.14, d], L.slab);
 
 	// Back, left, and right walls: darker weathered plinth below, faded sandstone stucco above.
