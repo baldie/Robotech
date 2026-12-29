@@ -1,6 +1,6 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-29T06:28:33.809Z",
+  "updated_at": "2026-12-29T06:47:23.989Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 19,
@@ -9,10 +9,10 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-29T05:49:13.835Z",
+    "updated_at": "2026-12-29T06:28:35.674Z",
     "five_hour": {
-      "remaining_percentage": 39,
-      "resets_at": "2026-12-29T05:58:19Z"
+      "remaining_percentage": 99,
+      "resets_at": "2026-12-29T10:58:19Z"
     },
     "seven_day": {
       "remaining_percentage": 79,
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-28T06:28:35.496Z",
+      "since": "2026-12-28T06:47:31.186Z",
       "by_agent": {
         "tower": {
-          "input": 1768,
-          "output": 763013,
-          "cache_write": 6762380,
-          "cache_read": 126684159,
-          "messages": 812
+          "input": 1790,
+          "output": 769049,
+          "cache_write": 6858763,
+          "cache_read": 128327979,
+          "messages": 822
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 2697,
-          "output": 1157969,
-          "cache_write": 10665749,
-          "cache_read": 189557757,
-          "messages": 1219
+          "input": 2719,
+          "output": 1164005,
+          "cache_write": 10762132,
+          "cache_read": 191201577,
+          "messages": 1229
         }
       }
     }
