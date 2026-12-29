@@ -306,6 +306,8 @@ import type { GarageDoorEvent, GarageRules } from './earth/garageStep';
 import type { Trucks } from './earth/trucks';
 import type { TailgateEvent, TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
+import type { Scrap } from './earth/scrap';
+import type { ScrapRules, ScrapTold } from './earth/scrapStep';
 import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
 import type { Flock } from './earth/birds';
@@ -671,6 +673,8 @@ export interface RunRules {
 	readonly garages?: GarageRules | null;
 	/** The Earth town's trucks (#2903, earth/truckStep), where Protoculture is spent. Absent or null: none. */
 	readonly trucks?: TruckRules | null;
+	/** Scrap (#3438, earth/scrapStep), Earth's money. Absent or null: there is none. */
+	readonly scrap?: ScrapRules | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: {
 		readonly world: ScoutWorld;
@@ -1493,6 +1497,8 @@ export interface Run {
 	readonly garages?: Garages;
 	/** The Earth town's trucks (#2903, earth/trucks): how far down each tailgate is. Absent without their rules. */
 	readonly trucks?: Trucks;
+	/** Scrap (#3438, earth/scrap): what the pilot has, and the spots that have shone. Absent without its rules. */
+	readonly scrap?: Scrap;
 	/** The Earth town's Flowers of Life (#3227, earth/flowers): when each was last torn. Absent without their rules. */
 	readonly flowers?: Flowers;
 	/** The pilot is in among one's vines (#3371, earth/flowerStep `brushes`). Absent: clear of them. */
@@ -1921,6 +1927,8 @@ export interface RunStep {
 		readonly cracked?: readonly Vec3[];
 		readonly gathered?: { readonly cans: number; readonly beads: number };
 	};
+	/** What scrap did this step (#3438, earth/scrapStep). */
+	readonly scrap?: ScrapTold;
 	/** A pod came off a Flower of Life this step (#3227): where the plant tore. */
 	readonly flowers?: { readonly torn: Vec3 };
 	/** The pilot came up against a Flower of Life's foliage this step (#3371), on foot or riding: where they were. */
@@ -3930,6 +3938,9 @@ export type UseOffer =
 	// The Cyclone's tank (#3436): a hold pours in what the pilot carries, with something at their feet for a tap or not.
 	| 'fill'
 	| 'pickFill'
+	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
+	| 'salvage'
+	| 'pickSalvage'
 	| null;
 
 /**

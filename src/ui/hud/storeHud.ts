@@ -174,6 +174,12 @@ const WHY: Record<StoreRefusal, string> = {
 	maxed: 'Maxed'
 };
 
+/** What a list's prices are in: the pilot's scrap at a truck (#3438), else Protoculture. */
+export function currencyOf(view: { readonly scrap?: number }): { word: string; short: string } {
+	void view;
+	return { word: '', short: '' };
+}
+
 export function createStoreHud(
 	parent: HTMLElement,
 	presses: { buy(item: Goods): void; ready(): void }

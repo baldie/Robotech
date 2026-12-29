@@ -81,7 +81,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pickPull: 'Pick up · Hold: Pull',
 	// The Cyclone's tank (#3436): a hold pours in what the pilot carries.
 	fill: 'Hold: Fill tank',
-	pickFill: 'Pick up · Hold: Fill tank'
+	pickFill: 'Pick up · Hold: Fill tank',
+	// A shining part (#3438): a hold takes the scrap in it.
+	salvage: 'Hold: Salvage',
+	pickSalvage: 'Pick up · Hold: Salvage'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
