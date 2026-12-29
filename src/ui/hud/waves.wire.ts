@@ -53,6 +53,8 @@ export interface WavesWireDeps {
 		pressReady(): void;
 		/** The line the pad's cursor is on in the store (#1822). */
 		storeCursor(): number;
+		/** Releases the on-foot pointer lock when Victory or Run over opens (#3757). */
+		releaseLook?(): void;
 	};
 }
 
@@ -81,14 +83,18 @@ export function wireWaves(deps: WavesWireDeps) {
 	});
 	// The Victory choice (#1590, #3411): endless waves for a high score, or fly again;
 	// on to the next biome (#2907); or Finish on Earth (credits, scores, title).
-	const victoryScreen = createVictory(hud, (choice) => {
-		if (choice === 'finish' && deps.retryDue()) deps.finish?.();
-		else if (choice === 'endless' && canGoEndless(run().waves, rules().waves))
-			deps.act({ kind: 'endless' });
-		else if (choice === 'next' && deps.retryDue()) deps.onward();
-		else if (choice === 'again' && deps.retryDue()) deps.again();
-		if (choice !== 'finish') deps.refocus();
-	});
+	const victoryScreen = createVictory(
+		hud,
+		(choice) => {
+			if (choice === 'finish' && deps.retryDue()) deps.finish?.();
+			else if (choice === 'endless' && canGoEndless(run().waves, rules().waves))
+				deps.act({ kind: 'endless' });
+			else if (choice === 'next' && deps.retryDue()) deps.onward();
+			else if (choice === 'again' && deps.retryDue()) deps.again();
+			if (choice !== 'finish') deps.refocus();
+		},
+		input.releaseLook ? () => input.releaseLook!() : undefined
+	);
 	/** The victory screen's view (#447, #1590, #3411): the Victory choice, or End run's screen in endless. */
 	function victoryView(): VictoryView | null {
 		if (deps.endingActive?.()) return null;
