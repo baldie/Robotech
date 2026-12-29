@@ -14,6 +14,7 @@ import {
 	type Scout
 } from '../earth/scout';
 import { shotFrom } from '../guide/alert';
+import type { CameraZoom } from '../camera/zoom';
 import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
@@ -639,7 +640,14 @@ function fliesOn(step: RunStep, rules: RunRules): RunStep {
  * `was`: the run before this step. Missiles in the air as its rider got off it
  * this step fly on without it (`Run.aloft`).
  */
-export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: RunRules): RunStep {
+export function armourFires(
+	was: Run,
+	stepped: RunStep,
+	input: RunInput,
+	rules: RunRules,
+	/** The player's camera (#3396), whose line its fire goes down. */
+	zoom?: CameraZoom
+): RunStep {
 	const left = leftAloft(was, stepped.run);
 	const step = fliesOn(left === stepped.run ? stepped : { ...stepped, run: left }, rules);
 	const { run } = step;
@@ -677,7 +685,8 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 					bodies.boxes,
 					1,
 					guns,
-					kit.world.doorways?.(pilot.position.x, pilot.position.z)
+					kit.world.doorways?.(pilot.position.x, pilot.position.z),
+					zoom
 				)
 			: null;
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);

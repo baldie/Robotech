@@ -147,26 +147,28 @@ function readouts(page: Page) {
 	};
 }
 
-/** The desktop's flight: the throttle on the wheel, a held left turn on A. */
+/** The desktop's flight: the throttle on ↑/↓ (#920, #3396), a held left turn on A. */
 function keyHelm(page: Page, flightMs: number): Helm {
 	return {
 		...readouts(page),
-		lever: 'The mouse wheel',
+		lever: 'The up arrow',
 		async fly() {
 			await page.locator('#scene').focus();
-			// Throttle is on the mouse wheel (#123): open it up from the centre of the
-			// canvas, where the mouse holds no turn, then fly a held left turn (A in Fighter, #908).
+			// Throttle is on ↑/↓ (#920, #3396; mouse wheel zooms camera): hold ↑ with a held left turn (A in Fighter, #908).
 			const view = page.viewportSize();
 			if (view) await page.mouse.move(view.width / 2, view.height / 2);
-			for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
+			await page.keyboard.down('ArrowUp');
 			await page.keyboard.down('KeyA');
 			const flight = await pollFrames(page, (p) => flightWait(p, flightMs));
 			await page.keyboard.up('KeyA');
+			await page.keyboard.up('ArrowUp');
 			return flight;
 		},
 		async easeOff() {
-			// Few, big notches: each event costs a slow runner several frames.
-			for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 300);
+			// Hold ↓ until the throttle drops from full.
+			await page.keyboard.down('ArrowDown');
+			await pollFrames(page, (p) => flightWait(p, 900));
+			await page.keyboard.up('ArrowDown');
 		}
 	};
 }

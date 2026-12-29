@@ -122,8 +122,10 @@ export interface Contact {
 	readonly lit: number;
 	/** What it is (#556): its colour and shape on the scope; `foe` an enemy (#654), `spare` the spare Veritech (#676). */
 	readonly kind: RadarKind;
-	/** Drawn as this and not its kind's own shape: the garage a spare Cyclone waits in (#2902). */
+	/** Drawn as this and not its kind's own shape: the garage a spare Cyclone waits in (#2902) or a parked Cyclone (#3730). */
 	readonly shape?: LootShape;
+	/** Drawn in this colour rather than its kind's own: the parked Cyclone (#3730). */
+	readonly colour?: string;
 	/**
 	 * Held on the edge in its direction at any distance, solid where the other
 	 * pips are dim, and steady: a kind always shown (#998, loot ALWAYS_SHOWN).
@@ -174,7 +176,7 @@ export interface Radar {
 		yaw: number,
 		dtMs: number,
 		foes?: readonly FoeAt[],
-		spare?: (FoeAt & { readonly shape?: LootShape }) | null,
+		spare?: (FoeAt & { readonly shape?: LootShape; readonly colour?: string }) | null,
 		range?: number
 	): RadarFrame;
 	/**
@@ -492,7 +494,8 @@ export function createRadar(
 					lit,
 					kind,
 					held: still,
-					...(spareIt && spare?.shape ? { shape: spare.shape } : {})
+					...(spareIt && spare?.shape ? { shape: spare.shape } : {}),
+					...(spareIt && spare?.colour ? { colour: spare.colour } : {})
 				});
 			}
 			for (const id of [...since.keys()]) if (!seen.has(id)) since.delete(id);
