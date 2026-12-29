@@ -63,8 +63,11 @@
 | The town's plain wall shader is dropped while a door is open on Earth, so the first house to fall compiles it again (#3562) → keep one unseen triangle on it | 1 | kept (PR #3567): links in play `1 -> 0`, first drawn frame `1302-1428 -> 172-184 ms` on the software renderer | E37 |
 | An Invid Soldier's house map is worked out in one step when it first hears you (#3424, #3569) | 0 | kept (a builder's PR #3577, checked by Mach): the shot frame `67-102 -> 28-58 ms`, none of it the map | E38 |
 | A Shock Trooper, an Enforcer or a pink Royal Command Battloid with a crowd of Scouts breaks the frame budget (#3425, #3426, #3432) | 0 | closed on cloud CPU: p95 within the spread of the crowd alone; real phone unmeasured | E39 |
-| The Enforcer's beam waits at an even scale, so its shader is built in the frame it first fires (#3625) → stretch it before it is compiled | 1 | open until merged: links in play `1 -> 0`, 3 of 3 | E40 |
-| A Shock Trooper's body is copied from the model in the frame it first climbs out (#3627) → make three at load | 1 | open until merged: that frame `27-59 -> 14-18 ms` | E41 |
+| The Enforcer's beam waits at an even scale, so its shader is built in the frame it first fires (#3625) → stretch it before it is compiled | 1 | kept (PR #3630, merged 2026-12-28): links in play `1 -> 0`, 3 of 3 | E40 |
+| A Shock Trooper's body is copied from the model in the frame it first climbs out (#3627) → make three at load | 1 | kept (PR #3631, merged 2026-12-28): that frame `27-59 -> 14-18 ms` | E41 |
+| Both Royal Command Battloids, a Soldier and a full wave break the frame budget, with or without a house falling (#3432) | 0 | closed on cloud CPU: p95 9.3-10.4 ms; one 31-34 ms frame after the fall (E37's); real phone unmeasured | E42 |
+| A Royal Command Battloid's body is made in the frame its wave sets out (#3716) → make one of each colour at load | 1 | open until merged: that frame `118-129 -> 21-28 ms` (wave 19), `64-82 -> 10-11 ms` (wave 16) | E43 |
+| A Soldier's body made at load shortens its wave's first frame (#3716) | 1 | rejected: `19-20 -> 17-22 ms` | E43 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
 
 ## Experiments
@@ -1055,4 +1058,43 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Hypothesis:** copying the model takes 15-27 ms of that frame → three made at load takes it out. **Rejection:** a body still made in play, or no drop in all three pairs.
 - **Result (ms):** 32.0 59.1 27.0 -> 18.0 13.7 14.3, alternating. Draws the same. The load's cost was not timed.
 - **Harness lesson:** the body shows about 25 frames after the climb begins, not at its start.
+- **Rollback:** revert the PR.
+
+### E40 and E41 update — 2026-12-29
+
+- PR #3630 and PR #3631 merged 2026-12-28. Both kept.
+
+### E42 — Both Royal Command Battloids with a full wave (#3432)
+
+- **Status:** closed on cloud CPU. Measurement only.
+- **Commit:** `13d49f450` · **PR:** none
+- **Device / profile:** as E39
+- **Scenario:** scratch build with `harness/bigInvid.patch` (never merge). `shotroyal=40.6` is 16 Scouts, `40.1:green` the green one and 15, `40.2:roused` both with a Soldier and 13; `shotruin=near:rumbling` brings a house down at frame 340 or 354; `shotenforcer=45,crowd` with it. `harness/royalFight.sh`, `royalSum.cjs`. Three loads an arm, alternating, 420 frames.
+- **Prior attempts:** E39 (the pink one with five Scouts).
+- **Rejection criterion:** none set before the run; the budget is 16.7 ms p95.
+- **Result (ms, one number a load):**
+
+| | p50 | p95 | Longest | Draws, usual / most |
+| --- | --- | --- | --- | --- |
+| 16 Scouts | 4.7 5.2 5.1 | 6.4 8.1 7.3 | 8 10 11 | 202 / 202 |
+| Green, 15 Scouts | 6.5 6.5 7.1 | 8.5 8.6 10.3 | 13 11 14 | 205 / 208 |
+| Both, Soldier, 13 Scouts | 6.8 7.0 7.3 | 9.4 9.6 10.4 | 16 17 16 | 207 / 209 |
+| The same, a house falls | 8.0 7.0 7.8 | 10.4 9.3 10.4 | 33 31 34 | 209 / 225 |
+| 16 Scouts, a house falls | 5.8 5.8 5.1 | 8.5 8.1 7.1 | 20 23 22 | 205 / 220 |
+| Enforcer firing, 15 Scouts, a house falls | 5.7 6.2 5.8 | 7.9 8.9 8.5 | 22 17 19 | 211 / 230 |
+
+- **Shaders in play:** 0. **The longest frame** is the one after the fall: `openGround` made again for Scouts, for the Soldier's size, and `skyOf` for the fliers, all in one step. E37 found it at 20-37 ms with Scouts alone and filed nothing; same call here. Spreading the three over steps is the obvious try if a phone capture shows it.
+- **Not covered:** a real phone or card; the beam itself bringing the house down (`shotenforcer=45.1,house`: one beam did not, in 560 frames).
+- **Outcome:** #3432 closed.
+
+### E43 — A Royal Command Battloid made as its wave sets out (#3716)
+
+- **Status:** open until merged. **Commit:** `13d49f450` · **PR:** #3724 · **Prior attempts:** E41, the same cause in the Shock Trooper.
+- **Device / profile:** as E39. **Scenario:** `at=yard&bigger=waves&wave=lull<n>`, the patch's own word: the lull before wave n+2 with 4 s left, so the wave sets out in play at frame 338 or 352. `harness/arriveAB.sh`.
+- **Hypothesis:** the copy and `createRoyalRig` (71 of 123 ms in one profile) leave that frame if a body of each colour waits. **Rejection:** no drop in all three pairs.
+- **Result (that frame / the next, ms):** wave 19 `118/22 129/22 121/19 -> 28/23 23/19 21/21`; wave 16 `82/21 64/17 65/19 -> 10/17 11/18 10/19`. The before loads alternated with a build that also made Soldiers at load (26 23 23, 13 10 10); the after column is the final code, run straight after.
+- **Rejected half:** two Soldiers at load, wave 4: `19 20 19 -> 22 17 20`. Taken out. A wave of 16 Scouts with Bigger Invid off is 10 9 10: no need to make Scouts early.
+- **What is left:** `soldierGround` 8 ms and `makeSky` 3 ms, first use of each ground map.
+- **Load:** time behind the card 4.3-5.4 s before, 4.2-4.7 s after, nine loads each.
+- **Harness lessons:** an unminified build needs `tools/budget/boot-chunk.json` raised in the scratch copy. `ci:fast` took 15 min on this cold container. Never fetch `decision-media`: read `perf/main.jsonl` through the contents API.
 - **Rollback:** revert the PR.

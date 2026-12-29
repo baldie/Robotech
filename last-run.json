@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261228T1853Z",
-  "started": "2026-12-28T18:53:00Z",
-  "ended": "2026-12-28T19:40:05Z",
-  "commit": "06a1e8d7",
-  "outcome": "E39: Shock Trooper, Enforcer and pink Battloid fit with a crowd on cloud CPU. E40/E41: PR #3630 (beam shader) and PR #3631 (Shock Troopers made at load) open. #3569 checked: freeze gone."
+  "run": "mach-20261229T0250Z",
+  "started": "2026-12-29T02:50:20Z",
+  "ended": "2026-12-29T03:31:13Z",
+  "commit": "13d49f450",
+  "outcome": "E42: both Battloids with a full wave and a falling house fit on cloud CPU (p95 up to 10.4 ms); #3432 closed. E43: PR #3724 open, the freeze as a Battloid's wave sets out 118-129 -> 21-28 ms."
 }

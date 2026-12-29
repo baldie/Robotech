@@ -1,5 +1,5 @@
 diff --git a/src/core/city/ruinPose.ts b/src/core/city/ruinPose.ts
-index b9df532d..8cd891a6 100644
+index b9df532d2..8cd891a65 100644
 --- a/src/core/city/ruinPose.ts
 +++ b/src/core/city/ruinPose.ts
 @@ -40,17 +40,18 @@ export type ShotRuinStage = (typeof SHOT_RUIN_STAGES)[number];
@@ -24,10 +24,10 @@ index b9df532d..8cd891a6 100644
  
  /** The building whose lot's middle is nearest `at` on plan, or -1. */
 diff --git a/src/core/city/ruinSim.ts b/src/core/city/ruinSim.ts
-index 80d8269c..153a7a7d 100644
+index cb5974e68..f17327993 100644
 --- a/src/core/city/ruinSim.ts
 +++ b/src/core/city/ruinSim.ts
-@@ -379,7 +379,8 @@ export class RuinSim {
+@@ -395,7 +395,8 @@ export class RuinSim {
  	}
  
  	/** `?shotruin=`: the rounds a gun would land on its wall, enough for the stage. */
@@ -38,7 +38,7 @@ index 80d8269c..153a7a7d 100644
  		const id =
  			building === 'near'
 diff --git a/src/core/earth/enforcerPose.ts b/src/core/earth/enforcerPose.ts
-index 5f3c30d6..1b12951e 100644
+index 5f3c30d6f..f4471d9c1 100644
 --- a/src/core/earth/enforcerPose.ts
 +++ b/src/core/earth/enforcerPose.ts
 @@ -53,7 +53,7 @@ export function enforcerPose(run: Run, rules: RunRules, { off, where }: Enforcer
@@ -46,23 +46,72 @@ index 5f3c30d6..1b12951e 100644
  		return {
  			...placePilot(run, rules, pilot, yaw),
 -			scouts: [knows ? { ...one, alert } : one, ...(where === 'crowd' ? crowd(world, off) : [])]
-+			scouts: [...(off % 1 === 0.5 ? [] : [knows ? { ...one, alert } : one]), ...(where === 'crowd' ? crowd(world, off) : [])]
++			scouts: [...(off % 1 === 0.5 ? [] : [knows ? { ...one, alert } : one]), ...(where === 'crowd' || Math.round((off % 1) * 10) === 1 ? crowd(world, off).map((c, k) => where === 'crowd' ? c : scoutAt(world, { x: spot.x + 6 + 5 * Math.floor(k / 3), z: spot.z + [-4, 0, 4][k % 3]! }, -UP, k + 2)) : [])]
  		};
  	};
  	if (where !== 'house') {
+diff --git a/src/core/earth/invidWaves.ts b/src/core/earth/invidWaves.ts
+index b57e46f74..32033e40b 100644
+--- a/src/core/earth/invidWaves.ts
++++ b/src/core/earth/invidWaves.ts
+@@ -99,7 +99,7 @@ export const chaseStart = () => ({ x: -RINGS.spine - INVID_WAVES.chase.out, z: 0
+ /** `?wave=3` (capture and test only; `sim`) opens on that wave as it sets out, `?wave=lull` in the lull after the first. */
+ export function pickOpening(search: string): InvidWaveRules['opening'] {
+ 	const word = new URLSearchParams(search).get('wave')?.trim().toLowerCase();
+-	if (word === 'lull') return { index: 0, lull: true };
++	if (word?.startsWith('lull')) return { index: Number(word.slice(4)) || 0, lull: true };
+ 	const n = Math.floor(Number(word));
+ 	return { index: n >= 2 && n <= 99 ? n - 1 : 0, lull: false };
+ }
+@@ -110,7 +110,7 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
+ 	const waves: Waves = {
+ 		index: opening.index,
+ 		phase: opening.lull ? 'quiet' : 'fighting',
+-		phaseMs: 0,
++		phaseMs: opening.lull ? tuning.quietMs - 4000 : 0,
+ 		escorts: [],
+ 		endless: { seed: seed >>> 0 }
+ 	};
 diff --git a/src/core/earth/royalPose.ts b/src/core/earth/royalPose.ts
-index c4d258c8..ce4479cf 100644
+index 2470af812..377824c57 100644
 --- a/src/core/earth/royalPose.ts
 +++ b/src/core/earth/royalPose.ts
-@@ -48,5 +48,5 @@ export function royalPose(run: Run, rules: RunRules, { off, roused }: RoyalStage
+@@ -8,6 +8,7 @@ import { placePilot } from '../onfoot/placePilot';
+ import type { Run, RunRules } from '../run';
+ import { HUES, ROYAL, royalAt, type RoyalHue } from './royal';
+ import { scoutAt } from './scout';
++import { soldierAt } from './soldier';
+ 
+ export interface RoyalStage {
+ 	readonly kind: 'royal';
+@@ -56,7 +57,22 @@ export function royalPose(
+ 		scoutAt(kit.world, { x: AT.x - off + ahead, z: AT.z + across }, yaw, k + 1)
+ 	);
  	const spot = { x: AT.x - off, z: AT.z };
- 	const one = royalAt(kit.world, spot, -UP, crowd.length + 1, ROYAL.high.watches);
- 	const royal = { ...one.royal!, roused: roused ? { ms: 0, quietMs: 0 } : null };
+-	const one = royalAt(kit.world, spot, -UP, crowd.length + 1, ROYAL.high.watches, hue);
+-	const royal = { ...one.royal!, roused: roused ? { ms: 0, quietMs: 0 } : null };
 -	return { ...placePilot(run, rules, AT, UP), scouts: [...crowd, { ...one, royal }] };
-+	return { ...placePilot(run, rules, AT, UP), scouts: [...crowd, ...(off % 1 === 0.5 ? [] : [{ ...one, royal }])] };
++	const tenth = Math.round((off % 1) * 10);
++	const rouse = roused ? { ms: 0, quietMs: 0 } : null;
++	const big = (h: RoyalHue, id: number, z = 0) => {
++		const o = royalAt(kit.world, { x: spot.x, z: spot.z + z }, -UP, id, ROYAL.high.watches, h);
++		return { ...o, royal: { ...o.royal!, roused: rouse } };
++	};
++	const full = (n: number) =>
++		Array.from({ length: n }, (_, k) =>
++			scoutAt(kit.world, { x: 8 - off - 5 * Math.floor(k / 3), z: [-9, 9, 13][k % 3]! }, -UP, k + 1)
++		);
++	// Mach scratch: .1 the one and 15 Scouts; .6 16 Scouts; .2 both, a Soldier and 13 Scouts.
++	const who =
++		tenth === 1 ? [...full(15), big(hue, 16)]
++		: tenth === 6 ? full(16)
++		: tenth === 2 ? [...full(13), big('pink', 14, -6), big('green', 15, 6), soldierAt(kit.world, { x: 20 - off, z: 0 }, -UP, 16)]
++		: tenth === 5 ? crowd
++		: [...crowd, big(hue, crowd.length + 1)];
++	return { ...placePilot(run, rules, AT, UP), scouts: who };
  }
 diff --git a/src/core/earth/soldierPose.ts b/src/core/earth/soldierPose.ts
-index 3e29242a..fe076b8e 100644
+index 3e29242aa..fe076b8ef 100644
 --- a/src/core/earth/soldierPose.ts
 +++ b/src/core/earth/soldierPose.ts
 @@ -36,6 +36,22 @@ export function pickShotSoldier(search: string): SoldierStage | null {
@@ -89,7 +138,7 @@ index 3e29242a..fe076b8e 100644
  		scoutAt(kit.world, { x: AT.x - off + ahead, z: AT.z + across }, yaw, k + 1)
  	);
 diff --git a/src/core/earth/trooperPose.ts b/src/core/earth/trooperPose.ts
-index 1315b52d..a0898acd 100644
+index 1315b52d8..a0898acdd 100644
 --- a/src/core/earth/trooperPose.ts
 +++ b/src/core/earth/trooperPose.ts
 @@ -7,6 +7,7 @@ import { SIDEWALK } from '../city/layout';
@@ -126,10 +175,10 @@ index 1315b52d..a0898acd 100644
  	return run;
  }
 diff --git a/src/core/run.ts b/src/core/run.ts
-index 8b4ceaed..580d8c13 100644
+index 085195666..51db4e684 100644
 --- a/src/core/run.ts
 +++ b/src/core/run.ts
-@@ -5735,6 +5735,9 @@ function grudged(foe: Lead, hit: Hit, hits: number, clock: number): Lead {
+@@ -5756,6 +5756,9 @@ function grudged(foe: Lead, hit: Hit, hits: number, clock: number): Lead {
  export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
  	const v = hit.victim;
  	const hits = hit.hits ?? 1;
@@ -140,10 +189,10 @@ index 8b4ceaed..580d8c13 100644
  		case 'foe': {
  			const slot = slotOf(allFoes(run), v.id);
 diff --git a/src/main.ts b/src/main.ts
-index ab04fcff..e7091a22 100644
+index 6c257ac29..7f3d41c90 100644
 --- a/src/main.ts
 +++ b/src/main.ts
-@@ -6939,6 +6939,12 @@ engine.runRenderLoop(() => {
+@@ -7073,6 +7073,14 @@ engine.runRenderLoop(() => {
  			const said = run.scouts
  				.map(({ alert, position: p }) => `${alert.state}:${p.x.toFixed(1)},${p.z.toFixed(1)}`)
  				.join('|');
@@ -151,95 +200,10 @@ index ab04fcff..e7091a22 100644
 +			if (sg && document.body.dataset['sg'] !== sg) document.body.dataset['sg'] = sg;
 +			const tp = run.scouts.map((x) => x.trooper ? `${x.trooper.phase}${x.trooper.ridge ? '~' : ''}` : x.enforcer ? `E${x.enforcer.phase}` : '').filter(Boolean).join('|');
 +			if (document.body.dataset['tp'] !== tp) document.body.dataset['tp'] = tp;
++			const rp = run.scouts.map((x) => (x.royal ? `${x.royal.hue[0]}${x.royal.act?.kind ?? x.royal.phase}` : '')).join('') + (run.waves ? run.waves.phase + run.waves.index : '');
++			if (document.body.dataset['rp'] !== rp) document.body.dataset['rp'] = rp;
 +			const nd = `${run.scouts.length}n${run.discs?.length ? 'D' : ''}`;
 +			if (document.body.dataset['nd'] !== nd) document.body.dataset['nd'] = nd;
  			if (document.body.dataset['scouts'] !== said) document.body.dataset['scouts'] = said;
  		}
  		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
-diff --git a/src/render/city/enforcerView.ts b/src/render/city/enforcerView.ts
-index 8869660d..2bc53b5f 100644
---- a/src/render/city/enforcerView.ts
-+++ b/src/render/city/enforcerView.ts
-@@ -180,11 +180,20 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
- 	};
- 	const rods: Mesh[] = [];
- 	const balls: Mesh[] = [];
--	const rod = (k: number, paint: StandardMaterial) =>
--		(rods[k] ??= vfx(
--			CreateCylinder('Invid Enforcer beam', { height: 1, diameter: 1, tessellation: 12 }, scene),
--			paint
--		));
-+	const rod = (k: number, paint: StandardMaterial): Mesh => {
-+		const old = rods[k];
-+		if (old) return old;
-+		const mesh = CreateCylinder(
-+			'Invid Enforcer beam',
-+			{ height: 1, diameter: 1, tessellation: 12 },
-+			scene
-+		);
-+		// Stretched before its shader is built (#3625): Babylon builds another for a mesh
-+		// scaled unevenly, as every rod of the beam is once it is laid (as ./gazeView, #3283).
-+		mesh.scaling.set(1, 2, 1);
-+		mesh.computeWorldMatrix(true);
-+		return (rods[k] = vfx(mesh, paint));
-+	};
- 	const ball = (k: number) =>
- 		(balls[k] ??= vfx(
- 			CreateSphere('Invid Enforcer glare', { diameter: 2, segments: 10 }, scene),
-diff --git a/src/render/city/shockTrooperView.ts b/src/render/city/shockTrooperView.ts
-index 51500b24..add8e83d 100644
---- a/src/render/city/shockTrooperView.ts
-+++ b/src/render/city/shockTrooperView.ts
-@@ -19,6 +19,9 @@ import { poseAt, strike } from './shockTrooperMoves';
- /** Its guns' way down and up, a pair's kick, how long it feels a blow (ms); down: how long it slumps, and lies before it sinks away. */
- const EASE = { aim: 420, kick: 160, hit: 180, slump: 700, gone: 8000, sink: 2000 } as const;
- 
-+/** Bodies made at the load: as many as a wave ever has (core/earth/waveCounts `trooperCount`). */
-+const WAITING = 3;
-+
- /** What a body is still coming out of: eased here, never read by the rules. */
- interface Motion {
- 	aim: number;
-@@ -109,25 +112,29 @@ export function createShockTrooperView(
- 	const spare: Drawn[] = [];
- 	// Built now, so the first shot builds no shader.
- 	const shots = createDiscView(scene, { lowPower });
--	const loaded = file.then(
--		(it) => {
--			if (disposed) it.dispose();
--			else from = it;
--		},
--		(error: unknown) => console.error('The Invid Shock Trooper could not load', error)
--	);
--	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
--		const old = spare.pop();
--		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
-+	const make = (container: AssetContainer) => {
- 		const model = createTrooperModel(scene, container, true);
- 		return {
- 			model,
- 			legs: createTrooperLegs(model),
--			barrels: barrelsOf(model, 'muzzles', ['Gun.L', 'Gun.R']),
--			motion: settledOn(s),
--			up: scoutUp(s)
-+			barrels: barrelsOf(model, 'muzzles', ['Gun.L', 'Gun.R'])
- 		};
- 	};
-+	const loaded = file.then(
-+		(it) => {
-+			if (disposed) return it.dispose();
-+			from = it;
-+			// Copied now, and not in the frame each first climbs out (#3627).
-+			for (let k = 0; k < WAITING; k++) {
-+				const body = make(it);
-+				body.model.root.setEnabled(false);
-+				spare.push({ ...body, motion: null!, up: false });
-+			}
-+		},
-+		(error: unknown) => console.error('The Invid Shock Trooper could not load', error)
-+	);
-+	const bodyFor = (s: Scout, container: AssetContainer): Drawn =>
-+		Object.assign(spare.pop() ?? make(container), { motion: settledOn(s), up: scoutUp(s) });
- 	return {
- 		ready: Promise.all([loaded, shots.ready]).then(() => undefined),
- 		frame(invid, discs, alpha, clock, more = []) {
