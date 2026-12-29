@@ -3,6 +3,7 @@ import { createHealth } from '../combat/damage';
 import type { InvidAct, InvidDeed } from '../earth/invidActs';
 import type { Scout } from '../earth/scout';
 import { carries, hearInvid, INVID_HEARD, INVID_UNHEARD } from './invid';
+import { INVID_ALERT, invidAlertFalloff } from './invidAlert';
 import { INVID_VOICE_NAMES, pickInvidVoice } from './invidPick';
 import { loudness } from './invidSynth';
 import { LOUD, TAKES, voiceParts, type InvidSound } from './invidVoices';
@@ -90,6 +91,32 @@ describe('how the Scouts are heard (#3433)', () => {
 		expect(moan('spotted').rate).toBeGreaterThan(moan('unaware').rate);
 		expect(moan('spotted').gain).toBeGreaterThan(moan('unaware').gain);
 		expect(hearInvid(INVID_UNHEARD, 0, [], [scout(1, 0, 8)], EAR, opts).loops).toEqual([]);
+	});
+
+	it('groups overlapping Scout notices by nearest distance and cools down between encounters (#3692)', () => {
+		const far = scout(1, -140, 0);
+		const near = scout(2, 12, 0);
+		const mid = scout(3, 0, 50);
+		const all = [far, near, mid];
+		let state = INVID_UNHEARD;
+		const notices: { ms: number; gain: number; pan: number }[] = [];
+		const events = new Map<number, InvidAct[]>([
+			[0, [act('notice', far)]],
+			[40, [act('notice', near)]],
+			[300, [act('notice', mid)]],
+			[INVID_ALERT.groupMs + INVID_ALERT.cooldownMs, [act('notice', mid)]]
+		]);
+		for (let ms = 0; ms <= INVID_ALERT.groupMs + INVID_ALERT.cooldownMs + 200; ms += 20) {
+			const out = hearInvid(state, ms, events.get(ms) ?? [], all, EAR, opts);
+			state = out.state;
+			for (const p of out.plays)
+				if (p.sound === 'notice') notices.push({ ms, gain: p.gain, pan: p.pan });
+		}
+		expect(notices).toHaveLength(2);
+		expect(notices[0]!.gain).toBeCloseTo(invidAlertFalloff(12), 6);
+		expect(notices[0]!.pan).toBeGreaterThan(0.3);
+		expect(notices[1]!.gain).toBeCloseTo(invidAlertFalloff(50), 6);
+		expect(notices[1]!.gain).toBeLessThan(notices[0]!.gain);
 	});
 });
 

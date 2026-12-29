@@ -724,8 +724,14 @@ export function scoutWorld(
 }
 
 /** A Scout stood at `spot`, on its rounds, knowing nothing. */
-export function scoutAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
-	const ground = openGroundOf(w.layout, w.world);
+export function scoutAt(
+	w: ScoutWorld,
+	spot: Spot,
+	heading: number,
+	id = 1,
+	fallen?: (building: number) => boolean
+): Scout {
+	const ground = openGroundOf(w.layout, w.world, fallen);
 	const position = onGround(ground, ground.free(spot));
 	// The order of its first round: as if it had last been round them at odd times.
 	const rnd = seeded((w.layout.seed ^ 0x2895_0a ^ (id - 1)) >>> 0);

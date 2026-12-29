@@ -76,8 +76,9 @@ glTF. Not drawn in the game yet (#282).
 
 The files here and in the game are a **modified version**, converted and slimmed
 down: fewer triangles, one texture atlas, one skeleton each and no morphs,
-scaled to the bike's true length, the rider's head left out and the visor
-painted dark.
+scaled to the bike's true length, the rider's head left out, the visor
+painted dark and the bike's teal fairing panels painted pale blue-green in the
+game (#3408).
 
 `assets/source/pilot-cvr3` — CC-BY-4.0, the same work by danyelon: the pilot on
 foot on Earth (#2911) is a **modified version** of that rider, fitted to the
@@ -143,10 +144,11 @@ of its own under its own licence.
 The name is the downloaded file's; the maker's own page is not known. The files
 here and in the game are a **modified version** of that 3D-printing file: turned
 from one solid figure into a game model, taken apart along its plates, slimmed
-down, painted blue, rigged and made to move. Since #3428 it is what the player's
-Cyclone changes into on Earth, its helmet painted red and its visor dark, its
-parts taking the place of danyelon's bike and EricBlend's rider (both above) one
-by one. That modified version is shared
+down, painted blue (and repainted pale blue-green in the game since #3408),
+rigged and made to move. Since #3428 it is what the player's Cyclone changes
+into on Earth, its helmet painted dark blue and white (#3685), its parts taking
+the place of danyelon's bike and EricBlend's rider (both above) one by one. That
+modified version is shared
 under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
 it says. The NonCommercial term fits this project, which is permanently
 non-commercial (`CONSTITUTION.md` §1). **If the game ever makes money, this model
@@ -803,6 +805,7 @@ and the copyright lines stay in each file's name table.
 | Earth house doors and wooden floor footsteps (`assets/audio/sfx/`): `earth_door_open`, `earth_door_close`, `earth_footstep_wood_loop` | Made by David, most with ElevenLabs (per David on #3652, 2026-12-29) | Owned by David, no attribution required | User-supplied WAV masters (#3456), brought in by `npm run audio:add`; `earth_door_open` and `earth_door_close` ship auto-trimmed as OGG and M4A one-shots for the Earth town's wooden swing doors, and `earth_footstep_wood_loop` ships untrimmed, folded to mono, sliced per step for the wooden floors inside the Earth town's homes |
 | Earth gun overheat, `earth_gun_overheat.wav` (`assets/audio/sfx/`) | Made by David, most with ElevenLabs (#3652, 2026-12-29) | Owned by David, no attribution required | User-supplied WAV master (#3451), brought in by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from it by `npm run audio:sfx`, silence trimmed, 3 dB down for codec headroom. Plays once when Earth's hand blaster, saddle gun or Cyclone armour gun overheats |
 | The Cyclone folding back from armour into the bike on Earth, `earth_armour_off.wav` (`assets/audio/sfx/`) | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied Ogg Vorbis (#3447), brought in by `npm run audio:add` (decoded to WAV master, auto-trimmed to 1.693 s, folded to mono); the shipped OGG and M4A one-shots are encoded from it by `npm run audio:sfx`. Plays whole when the Cyclone changes from armour back to the bike on Earth |
+| The Flowers of Life on Earth (`assets/audio/sfx/`): `earth_flower_brush_1`, `earth_flower_brush_2`, `earth_flower_brush_3`, `earth_flower_pull_1`, `earth_flower_pull_2` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied WAV masters (#3459), brought in by `npm run audio:add` (auto-trimmed; `brush_1` and `brush_2` folded to mono, `pull_2` encoded 3 dB down for AAC headroom); the shipped OGG and M4A one-shots are encoded from them by `npm run audio:sfx`. Play in non-repeating turns when brushing through a patch or holding to pull a pod on Earth |
 | The sandstorm's wind on Earth, `earth_storm_loop.wav` (`assets/audio/sfx/`) | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied 8.00 s stereo WAV master (#3464), brought in by `npm run audio:add`; the shipped OGG and M4A stereo loops are cut from it by `npm run audio:sfx` with a 1 s block-aligned crossfade (7.00 s loop), 6 dB down for codec headroom. Rises from silence in town as you ride out toward the dust at the edge of the Earth biome (`?sandstorm=off` turns the storm off) |
 | Proximity mine planting and arming on Earth, `earth_mine_plant.wav`, `earth_mine_arm.wav` (`assets/audio/sfx/`) | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied WAV masters (#3458), brought in by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from them by `npm run audio:sfx` (`earth_mine_plant` auto-trimmed to 0.465 s, `earth_mine_arm` whole at 0.486 s). Play when planting a mine and a second later when it arms on Earth |
 | The Cyclone's hum, Glass (no file: `src/core/audio/cycloneHum.ts`) | This project, synthesised in code from oscillators (#2904) | This project's own | No recording, sample or generator behind it, and nothing from the show or a game. `tools/audio/hum-clips.ts` renders it to a file from the same code |
