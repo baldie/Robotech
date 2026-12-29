@@ -185,6 +185,11 @@ export interface Mia {
 	readonly building?: number;
 	/** In a world of several (#2424): the wave they were lost in, and are out for (`Waves.index`). */
 	readonly wave?: number;
+	/**
+	 * In a world of several (#3648): whoever was still up has gone, not died, so
+	 * nobody is left to end that wave. They are due back at once. Absent: they wait for its end.
+	 */
+	readonly deserted?: true;
 }
 
 export interface DeathState {

@@ -34,6 +34,7 @@ import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 import { HELD_ALPHA } from '../heldAlpha';
 import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
+import { createRemoteStrafe, type RemoteStrafe } from './remoteStrafe';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
@@ -45,10 +46,11 @@ export interface CraftCopy {
 	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
 	 * Guardian, `stand` 0 Guardian .. 1 Battloid, `park` 0 .. 1 a stopped
 	 * Guardian's legs down into the planted stance (#2244), `arms` a Battloid's
-	 * at ease or with a car (#3006; without it, as the clip has them). Absent on a copy
-	 * whose model has no transform clip: it can draw the Fighter only.
+	 * at ease or with a car (#3006; without it, as the clip has them), `airStrafe`
+	 * a Battloid's airborne sideways leg pose (#3657, -1 left .. +1 right). Absent
+	 * on a copy whose model has no transform clip: it can draw the Fighter only.
 	 */
-	form?(progress: number, stand: number, park: number, arms?: ArmPose): void;
+	form?(progress: number, stand: number, park: number, arms?: ArmPose, airStrafe?: number): void;
 	/** Turns the craft's landing gear (#2501). Absent on a copy whose model has no gear pivots. */
 	gear?(pose: GearPose): void;
 	/** Its gun pod as it is posed now (#3007). Absent on a copy whose model has no gun. */
@@ -162,7 +164,8 @@ function poseCraft(
 	copy: CraftCopy,
 	at: ParkedCraft,
 	gear: GearState | null,
-	arms: ArmPose | null
+	arms: ArmPose | null,
+	airStrafe = 0
 ): void {
 	const root = copy.root;
 	root.position.set(at.x, at.y, at.z);
@@ -176,8 +179,11 @@ function poseCraft(
 	// it transforms (as render/scene.ts has it), the gear's on a Fighter at rest.
 	const atRest = at.progress <= 0 && at.stand <= 0;
 	if (turned && !atRest) copy.gear!(turned);
-	if (shape && arms) shape(at.progress, at.stand, at.park, arms);
-	else if (shape) shape(at.progress, at.stand, at.park);
+	if (shape) {
+		if (airStrafe !== 0) shape(at.progress, at.stand, at.park, arms ?? undefined, airStrafe);
+		else if (arms) shape(at.progress, at.stand, at.park, arms);
+		else shape(at.progress, at.stand, at.park);
+	}
 	if (turned && atRest) copy.gear!(turned);
 	root.setEnabled(!!shape || (at.progress === 0 && at.stand === 0));
 }
@@ -189,7 +195,14 @@ function poseCraft(
 export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	const copies = new Map<
 		number,
-		{ copy: CraftCopy; body: SeatBody; colour: string; gear: RemoteGear; arms: RemoteArms }
+		{
+			copy: CraftCopy;
+			body: SeatBody;
+			colour: string;
+			gear: RemoteGear;
+			arms: RemoteArms;
+			strafe: RemoteStrafe;
+		}
 	>();
 	/** The Veritech each seat on foot left parked (#1737). */
 	const parkedCopies = new Map<number, { copy: CraftCopy; colour: string }>();
@@ -239,13 +252,20 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 						body: pose.body,
 						colour,
 						gear: createRemoteGear(),
-						arms: createRemoteArms()
+						arms: createRemoteArms(),
+						strafe: createRemoteStrafe()
 					};
 					copies.set(id, held);
 				}
 				held.copy.fade?.(alpha);
 				if (held.body === 'craft')
-					poseCraft(held.copy, pose, height && held.gear.step(pose, height), held.arms.step(pose));
+					poseCraft(
+						held.copy,
+						pose,
+						height && held.gear.step(pose, height),
+						held.arms.step(pose),
+						held.strafe.step(pose, height)
+					);
 				else {
 					const root = held.copy.root;
 					root.position.set(pose.x, pose.y, pose.z);

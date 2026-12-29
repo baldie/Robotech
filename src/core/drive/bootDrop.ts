@@ -3,10 +3,10 @@
  * armour and come down boots first on an Invid Scout to crush it, throwing
  * nearby Invid back off their feet to recover.
  *
- * A hard landing (already defined by `ARMOUR.jump.hard`) kills at most one
- * Scout directly under the boots and knocks back other Scouts, Soldiers and
- * surfaced Shock Troopers within about 4 m without hurting them. Knees still
- * bend for `ARMOUR.jump.bentMs`, so a missed drop leaves you open.
+ * Landing at `hard` or faster kills at most one Scout directly under the boots
+ * and knocks back other Scouts, Soldiers and surfaced Shock Troopers within
+ * about 4 m without hurting them. A quick tap of jump lands softer than that
+ * and does nothing (#3653). Knees still bend for `ARMOUR.jump.bentMs`, so a missed drop leaves you open.
  *
  * Every number is a guess (taste:pacing), to change by playing it.
  */
@@ -14,6 +14,8 @@ import type { Vec3 } from '../math';
 import { buried, SCOUT, scoutUp, SOLDIER_SIZE, TROOPER_SIZE, type Scout } from '../earth/scout';
 
 export interface BootDropTuning {
+	/** Lands at least this fast (m/s down) to count. Above `ARMOUR.jump.hard`, which only bends its knees (#3653). */
+	readonly hard: number;
 	/** Horizontal reach (m) from the boots to a Scout's middle to crush it. */
 	readonly crush: number;
 	/** Horizontal reach (m) from the boots to knock back nearby Invid. */
@@ -27,6 +29,8 @@ export interface BootDropTuning {
 }
 
 export const BOOT_DROP: BootDropTuning = {
+	// Jump tapped for 150 ms (#3596) lands at 14.4, a fall of one storey (4 m) at 15.5 and a full jump at 28.9.
+	hard: 15,
 	// Scout half-width is 1.875 m + armour radius 0.45 m ≈ 2.325 m.
 	crush: 2.3,
 	// Scouts keep 3.6–4 m apart, so 4.5 m reliably catches the immediate neighbours around a crushed Scout.

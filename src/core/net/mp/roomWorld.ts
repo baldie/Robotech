@@ -11,6 +11,7 @@
 import type { WorldEvent } from '../../players/events';
 import {
 	createWorld,
+	deserted,
 	joinWorld,
 	leaveWorld,
 	playerIdOf,
@@ -18,6 +19,7 @@ import {
 	stepWorld,
 	withSeat,
 	seatOf,
+	waitsAgain,
 	type PlayerId,
 	type World
 } from '../../players/world';
@@ -66,13 +68,14 @@ export interface RoomWorld {
 	holds(seat: SeatId): boolean;
 	/**
 	 * The room's tick, stepped once: each seat in `reads` on what it read, hands
-	 * off (null), or waiting where they are ('held', #3011). A player whose seat
-	 * is not in it stands still. Those in `late` first step on a record for a
-	 * tick they waited through.
+	 * off (null), waiting where they are ('held', #3011), or 'gone', their seat
+	 * held for them (#3648). One gone stands still, as does a player whose seat
+	 * is not in it. Those in `late` first step on a record for a tick they
+	 * waited through.
 	 */
 	step(
 		tick: number,
-		reads: ReadonlyMap<SeatId, SeatRead | null | 'held'>,
+		reads: ReadonlyMap<SeatId, SeatRead | null | 'held' | 'gone'>,
 		late?: ReadonlyMap<SeatId, SeatRead>
 	): void;
 	/** What to send `seat` at `tick`; null while it is not in the world. */
@@ -129,8 +132,12 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			const player = playerIdOf(token);
 			if (!rules.waves && world?.players[player]?.mia) world = leaveWorld(world, player, rules);
 			if (!world) world = createWorld(start(rules), player);
-			else if (!world.players[player])
-				world = joinWorld(world, player, fallen.get(token) ?? start(rules));
+			else if (!world.players[player]) {
+				const was = fallen.get(token);
+				world = joinWorld(world, player, was ?? start(rules));
+				// Everybody who was up went while they were away (#3648).
+				if (was) world = deserted(world);
+			}
 			fallen.delete(token);
 			latches.clear(player);
 			seats.set(seat, { player, token, screen: cleanScreen(screen), sender: sender() });
@@ -144,8 +151,13 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			latches.clear(inside.player);
 			const { player, token } = inside;
 			// What they had about them stays in the world: the car, and what they held.
-			if (rules.waves && world.players[player]?.mia)
-				fallen.set(token, { ...seatOf(world, player), drive: null });
+			const mia = world.players[player]?.mia;
+			if (rules.waves && mia) {
+				const run = seatOf(world, player);
+				// Whether anybody is up is asked again as they come back (#3648).
+				const death = { ...run.death, mia: waitsAgain(mia) };
+				fallen.set(token, { ...run, death, drive: null });
+			}
 			world = leaveWorld(world, player, rules);
 			forget();
 		},
@@ -178,14 +190,16 @@ export function createRoomWorld(options: RoomWorldOptions): RoomWorld {
 			const inputs: Record<PlayerId, RunInput> = {};
 			const idle = new Set<PlayerId>();
 			const waiting = new Set<PlayerId>();
+			const gone = new Set<PlayerId>();
 			for (const [seat, inside] of seats) {
 				const read = reads.get(seat);
-				if (read === undefined) idle.add(inside.player);
+				if (read === undefined || read === 'gone') idle.add(inside.player);
 				else if (read === 'held') waiting.add(inside.player);
 				else if (read) inputs[inside.player] = handsOf(inside, read);
+				if (read === 'gone') gone.add(inside.player);
 			}
 			still = idle;
-			const out = stepWorld(world, inputs, rules, still, waiting);
+			const out = stepWorld(world, inputs, rules, still, waiting, gone);
 			world = out.world;
 			if (fallen.size) forget();
 			events.push(...out.events);
