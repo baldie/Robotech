@@ -5,7 +5,7 @@
  */
 import { armourGlideGain, pickArmourJetsSound } from '../core/audio/armourJets';
 import { lazySound } from './lazySound';
-import type { SoundWire, SoundWireDeps } from './soundWire';
+import { frameSoundEnded, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export interface ArmourJetsWire extends SoundWire {
 	/** Plays the jump kick for step `pick`; false when switched off, so the caller plays the old hop. */
@@ -28,19 +28,21 @@ export function wireArmourJetsAudio(deps: SoundWireDeps): ArmourJetsWire {
 			jets.want()?.jump(pick);
 			return true;
 		},
-		frame({ run, rules, paused, ended }) {
+		frame(ctx) {
+			const { run, rules, paused } = ctx;
 			if (!run.tank || !rules.drive) {
 				jets.current?.frame(0);
 				return;
 			}
 			if (!on) return;
-			jets
-				.want()
-				?.frame(
-					paused || ended !== null
-						? 0
-						: armourGlideGain(run.drive, rules.drive.code.ARMOUR.legs.jog)
-				);
+			if (paused || frameSoundEnded(ctx)) {
+				jets.current?.frame(0);
+				return;
+			}
+			jets.want()?.frame(armourGlideGain(run.drive, rules.drive.code.ARMOUR.legs.jog));
+		},
+		reset() {
+			jets.current?.frame(0);
 		}
 	};
 }

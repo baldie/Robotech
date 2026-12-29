@@ -3,7 +3,7 @@
  * the first time it is near enough to hear.
  */
 import { lazySound } from './lazySound';
-import type { SoundWire, SoundWireDeps } from './soundWire';
+import { frameSoundEnded, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export default function wireWindAudio(deps: SoundWireDeps): SoundWire {
 	const wind = lazySound(
@@ -12,9 +12,10 @@ export default function wireWindAudio(deps: SoundWireDeps): SoundWire {
 		{ warn: (message, error) => console.error(message, error) }
 	);
 	return {
-		frame({ stormWind, frozen, paused, ended }) {
+		frame(ctx) {
+			const { stormWind, frozen, paused } = ctx;
 			if (stormWind === null) return;
-			const level = frozen || paused || ended !== null ? 0 : stormWind;
+			const level = frozen || paused || frameSoundEnded(ctx) ? 0 : stormWind;
 			if (level > 0) wind.want();
 			wind.current?.frame(level);
 		}
