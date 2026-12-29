@@ -2007,10 +2007,15 @@ export interface RunStep {
 	/** The panes of the city's glass this step broke (#2425, core/city/glassSim); absent for none. */
 	readonly glass?: GlassStep;
 	/**
-	 * The Earth town's mines this step (#2901): one planted, and where any went
-	 * off, which the street, the buildings and the glass take as a missile's burst.
+	 * The Earth town's mines this step (#2901, #3458): one planted, where any
+	 * finished arming (light coming on), and where any went off, which the
+	 * street, the buildings and the glass take as a missile's burst.
 	 */
-	readonly mines?: { readonly planted?: true; readonly blew?: readonly Vec3[] };
+	readonly mines?: {
+		readonly planted?: true;
+		readonly armed?: readonly Vec3[];
+		readonly blew?: readonly Vec3[];
+	};
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, how many
 	 * of them just found their quarry, and where any went down. Absent: nothing.
@@ -2677,7 +2682,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? flown
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: blasted(minesGo(scouted(flown, rules), rules));
+			: blasted(minesGo(scouted(flown, rules), rules, was.clock));
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
