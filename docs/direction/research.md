@@ -170,3 +170,16 @@ Add to this each run; do not redo it. Link sources.
 - Its engine is felt 260 m off, so hiding a rider from the Invid's eyes (a dust screen, say) gains nothing while it runs. Dropped before filing for that.
 - Nothing an Invid shoots by knows of the Flowers of Life; only a Scout's rounds do.
 - **Pictures for cards:** a frame takes about a second with three shots at once in the cloud. `frameMs: 66` in a throwaway scenario covers the same time in a quarter of the frames.
+
+## Engine and blade (2026-12-29)
+- **Source limits this run:** robotech.com does not resolve from the cloud, so every line below is from search extracts or `Canon.md`. Recheck before building on a detail.
+- **A Cyclone with forearm blades:** the VR-041 Saber Cyclone has ceramic ones on its forearm guards, made to pierce Invid armour and hive walls, and deadly up close (official). https://robotech.com/roboverse/mecha/veritech-cyclone-vr-041 . A fan role-playing page has a sister type use its blades in armour, and to ram with as a motorcycle: https://www.oocities.org/tokyo/spa/6749/vr064.html (#3817)
+- **No source found** for a riderless Cyclone as bait, or for rolling past Invid with the engine cut. Both invented; that they sense a Cyclone switched on is the show's (`Canon.md`). (#3816, #3818)
+- **Push forward combat,** the *Doom* team's name for keeping the player moving at the enemy: https://gdconf.com/news/speaker-qa-kurt-loudy-jake-campbell-break-combat-philosophy-doom (#3817)
+
+## What the code already has (2026-12-29)
+- The Cyclone's engine counts as running while anybody is on it, standing still too (`engineOn`, `core/drive/drive.ts`); let go, it slows at only 4 m/s², so from flat out it rolls about 380 m.
+- Get off is refused at speed (`slowEnoughToLeave`). A bike left with a velocity already rolls on (`slideCars`, `core/drive/impact.ts`), and the Invid feel only a ridden one (`pulsesOf`, `core/run.ts`).
+- The blue armour's right forearm has a steel blade that never moves (`render/city/armouredRiderMoves.ts`).
+- Pressing Transform in the air already folds the armour back into the bike, so that is no idea.
+- **Pictures for cards:** `frameMs: 66` with a quarter of the frames, four shots at once, took 80 s.
