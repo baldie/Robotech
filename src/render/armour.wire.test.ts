@@ -5,7 +5,6 @@ import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './armour.wire';
 
 const deps = () => ({
 	change: vi.fn(),
-	footfall: vi.fn(),
 	jump: vi.fn(),
 	land: vi.fn(),
 	launch: vi.fn(),
@@ -32,18 +31,19 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 		expect(seen({ change: 'down', moves: 300, way: 'down' })).toEqual({ change: [[300, 'down']] });
 		// Braking before standing up (#3447): `moves` and `way` come on a later step without `change`.
 		expect(seen({ moves: 750, way: 'up' })).toEqual({ change: [[750, 'up']] });
-		expect(seen({ footfall: true })).toEqual({ footfall: [[ARMOUR_FELT.step]] });
+		// Heard from ui/armourAudio.wire (#3448).
+		expect(seen({ footfall: true })).toEqual({});
 		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
 		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });
 		expect(seen({ salvo: true, launched: 1 })).toEqual({ launch: [[]] });
 		expect(seen({ empty: true })).toEqual({ empty: [[]] });
 	});
-	it('burns as it jumps, and lands as hard as it came down (#3299)', () => {
+	it('burns as it jumps, and shakes as hard as it lands (#3299)', () => {
 		expect(seen({ jumped: true })).toEqual({ jump: [[ARMOUR_FELT.jump, ARMOUR_FELT.push]] });
-		const strength = (landed: number) => seen({ landed })['land']![0]![0] as number;
+		const land = (landed: number) => seen({ landed })['land']![0]![0] as number;
 		expect(ARMOUR_FELT.landFull).toBe(ARMOUR.legs.landFull);
-		expect(strength(28)).toBeCloseTo(ARMOUR_FELT.land, 6);
-		expect(strength(7)).toBeLessThan(strength(20));
+		expect(land(28)).toBe(ARMOUR_FELT.landShake);
+		expect(land(7)).toBeLessThan(land(20));
 	});
 	it('bursts each missile where core says, on an Invid or on the street', () => {
 		const at = { x: 1, y: 2, z: 3 };
