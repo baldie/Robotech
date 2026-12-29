@@ -530,6 +530,7 @@ import { fuseDelayed, type CarFire } from './drive/fuse';
 import type { Aloft, ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
+import type { PilotDownEvent } from './audio/pilotDown';
 import {
 	createDeath,
 	fireOnMachine,
@@ -1874,6 +1875,11 @@ export interface RunStep {
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
 	/**
+	 * Killed on foot on Earth this step (#3461): David's pilot-down sound plays
+	 * instead of the Zentraedi explosion, or under the blast when `blast` is true.
+	 */
+	readonly pilotDown?: PilotDownEvent;
+	/**
 	 * The parked Veritech this step (#451): the intruder fired on it, a round
 	 * or shell hit it, or it was destroyed (`lost`: where; the spare's bay
 	 * opens in `run.hangar` unless that was the last machine, and MIA).
@@ -2094,6 +2100,8 @@ export interface RunStep {
 	readonly rocks?: Vec3;
 	/** What the town's swing doors did this step (#3366, earth/swingDoors): shoved open, clapped shut, hit a stop. */
 	readonly swings?: readonly DoorSwing[];
+	/** Flocks of rooftop birds startled off their perches this step (#3467, earth/birdStep): where each took off from. */
+	readonly birds?: { readonly startled: readonly Vec3[] };
 	/** Earth garages whose doors began rolling up this step (#3460), on the sim clock. Absent: none. */
 	readonly garageDoors?: readonly GarageDoorEvent[];
 	/** Lunk's truck tailgates that began dropping or closing this step (#3460). Absent: none. */
@@ -6325,8 +6333,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const beams = lased?.beams ?? [];
 	const flown = troopers?.flying(next, went, quarry, rules);
 	if (flown) next = flown.run;
+	const beforeSwarm = next.death.mia;
 	const swarm = royals?.swarming(next, went, quarry, rules);
 	if (swarm) next = swarm.run;
+	const swarmKilled = !beforeSwarm && !!next.death.mia;
 	const bursts = (swarm?.landed ?? []).map((l) => l.at);
 	const discs = [...(flown?.landed ?? []), ...(swarm?.landed ?? [])];
 	const launches = went.flatMap((w) => w.launches?.from ?? []);
@@ -6431,7 +6441,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 					}
 				}
 			: {}),
-		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {})
+		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+		...(!run.death.mia && next.death.mia && next.noMachine && !run.drive && !next.drive
+			? { pilotDown: { blast: swarmKilled } }
+			: {})
 	};
 }
 
@@ -8706,7 +8719,15 @@ function stepBody(
 			...(driven?.armour ? { armour: driven.armour } : {}),
 			...(grappled ? { grapple: grappled } : {}),
 			...(carried ? { carried } : {}),
-			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
+			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {}),
+			...('death' in fellDead &&
+			fellDead.death.mia &&
+			!run.death.mia &&
+			run.noMachine &&
+			!run.drive &&
+			!driven?.drive
+				? { pilotDown: { blast: false } }
+				: {})
 		};
 		const harmed = rammedHarm(stepped, rules);
 		const reached = windowReach(

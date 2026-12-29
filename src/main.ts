@@ -324,6 +324,7 @@ import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
 import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
+import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
@@ -2892,12 +2893,14 @@ const armourJets = wireArmourJetsAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
 const earthCells = wireEarthCellAudio(earthSoundDeps);
+const pilotDown = wirePilotDownAudio(earthSoundDeps);
 const earthSounds = wireSounds(earthSoundDeps, [
 	armourChange,
 	armourJets,
 	rustle,
 	invidVoiceWire,
-	earthCells
+	earthCells,
+	pilotDown
 ]);
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
@@ -5770,7 +5773,8 @@ engine.runRenderLoop(() => {
 		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
 		if (step.death?.mia) {
 			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
-			engineSound.film.kill();
+			// On foot on Earth (#3461) David's take plays instead, or under the blast that did it.
+			if (!pilotDown.killed(step) || step.pilotDown?.blast) engineSound.film.kill();
 			graze.jolt(shieldTuning.downShake * 1.5);
 			hitStop = startHitStop(
 				hitStop,
@@ -5779,6 +5783,10 @@ engine.runRenderLoop(() => {
 				prefersReducedMotion()
 			);
 			continue;
+		}
+		if (step.pilotDown) {
+			pilotDown.killed(step);
+			if (step.pilotDown.blast && !collapseShotPlays()) engineSound.film.kill();
 		}
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.

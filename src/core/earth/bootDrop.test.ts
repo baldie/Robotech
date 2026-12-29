@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { floorBelow } from '../collision/floor';
 import { ARMOUR } from '../drive/armour';
-import { BOOT_DROP, bootDropTargets } from '../drive/bootDrop';
+import { BOOT_DROP, bootDropTargets, pickBootDrop } from '../drive/bootDrop';
 import { EXPERIMENTS } from '../experiments';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
@@ -27,9 +27,9 @@ function makeRules(more = ''): RunRules {
 	return buildCityRules(dataOf(SEED, extra), code, { sim: townOf(SEED, extra).sim });
 }
 
-const offRules = makeRules();
-const onRules = makeRules('&bootdrop=on');
-const biggerOnRules = makeRules('&bootdrop=on&bigger=waves');
+const offRules = makeRules('&bootdrop=off');
+const onRules = makeRules();
+const biggerOnRules = makeRules('&bigger=waves');
 const world = townOf(SEED, '&saddlegun=off').world;
 
 /** Put the Cyclone in armour airborne at `(x, y, z)` with vertical velocity `vy` and play until grounded + `after` ticks. */
@@ -62,17 +62,14 @@ function dropAt(
 }
 
 describe('Boot drop (#3585)', () => {
-	it('ships behind Options > Experimental > Boot drop, off by default', () => {
-		const entry = EXPERIMENTS.find((e) => e.param === 'bootdrop');
-		expect(entry).toBeDefined();
-		expect(entry!.label).toBe('Boot drop');
-		expect(entry!.kind).toBe('switch');
-		expect(entry!.issue).toBe(3585);
-		expect(entry!.options[0]).toEqual({ value: null, label: 'Off' });
-		expect(entry!.options[1]).toEqual({ value: 'on', label: 'On' });
+	it('is on by default on Earth, off with ?bootdrop=off, and off the Experimental menu', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'bootdrop')).toBeUndefined();
+		expect(['?bootdrop=on', '', '?bootdrop=off'].map(pickBootDrop)).toEqual([true, true, false]);
+		expect(onRules.drive!.tuning.bootDrop).toEqual(BOOT_DROP);
+		expect(offRules.drive!.tuning).not.toHaveProperty('bootDrop');
 	});
 
-	it('does nothing with the toggle off, and kills a Scout under your boots with ?bootdrop=on', () => {
+	it('kills a Scout under your boots by default, and does nothing with ?bootdrop=off', () => {
 		const makeScout = () => scoutAt(world, { x: OPEN.x, z: OPEN.z }, -Math.PI / 2, 1);
 
 		const offSteps = dropAt(offRules, OPEN.x, 10, OPEN.z, [makeScout()], 0, 5);

@@ -1,6 +1,16 @@
 // Skidding into armour (#3372) in a run's rules and its steps: what core/net wires up.
 import { describe, expect, it } from 'vitest';
-import { CYCLONE_FLAT_OUT, DRIVE, SKID, WHEELIE, pickSkid, standsArmoured } from '../drive';
+import {
+	BOOT_DROP,
+	BRAKE_SLIDE,
+	CYCLONE_FLAT_OUT,
+	DRIVE,
+	SKID,
+	WHEELIE,
+	pickSkid,
+	standsArmoured
+} from '../drive';
+import { EXPERIMENTS } from '../experiments';
 import {
 	CHANGE,
 	checkSkid,
@@ -20,8 +30,8 @@ import { stepRun, type Run, type RunInput } from '../run';
 import { startRun } from './start';
 
 // The main street open from end to end: no barricade (#3270).
-const ON = rulesOf(5, '&skid=on&saddlegun=off');
-const OFF = rulesOf(5, '&saddlegun=off');
+const ON = rulesOf(5, '&saddlegun=off');
+const OFF = rulesOf(5, '&skid=off&saddlegun=off');
 const EAST = Math.PI / 2;
 /** Down the main street. */
 const street = (speed: number, rules = ON) => riding(rules, -120, 0, EAST, speed);
@@ -45,10 +55,17 @@ const skidding = (speed: number) => {
 };
 
 describe('Transform at speed (#3372)', () => {
-	it('is only with the toggle on', () => {
-		expect(['?skid=on', '', '?skid=off'].map(pickSkid)).toEqual([true, false, false]);
-		expect(ON.drive!.tuning).toEqual({ ...DRIVE, skid: SKID });
-		expect(OFF.drive!.tuning).toBe(DRIVE);
+	it('is on by default on Earth, off with ?skid=off, and off the Experimental menu', () => {
+		expect(['?skid=on', '', '?skid=off'].map(pickSkid)).toEqual([true, true, false]);
+		expect(ON.drive!.tuning).toEqual({
+			...DRIVE,
+			wheelie: WHEELIE,
+			skid: SKID,
+			bootDrop: BOOT_DROP,
+			slide: BRAKE_SLIDE
+		});
+		expect(OFF.drive!.tuning).not.toHaveProperty('skid');
+		expect(EXPERIMENTS.find((e) => e.param === 'skid')).toBeUndefined();
 	});
 
 	it('has it on its feet in the change’s own time, still going, where today it brakes first', () => {
@@ -213,7 +230,7 @@ describe('running into something (#3372)', () => {
 });
 
 describe('with what else the Cyclone does (#3372)', () => {
-	const BOTH = rulesOf(5, '&skid=on&wheelie=on&saddlegun=off');
+	const BOTH = ON;
 	it('is thrown up by its wheelie as ever, and skids with the wheel down', () => {
 		const level = street(30, BOTH);
 		const up = { ...level, drive: { ...level.drive!, wheelie: 0.6 } };

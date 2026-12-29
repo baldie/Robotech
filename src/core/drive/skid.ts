@@ -1,5 +1,5 @@
 /**
- * Skidding into armour (#3372, Experimental): Transform at speed no longer
+ * Skidding into armour (#3372, standard on Earth since #3731): Transform at speed no longer
  * waits for the brakes. The Cyclone folds round its rider while it runs on, its
  * boots come down on the road, and it skids to a stop on them, its guns its own
  * from the first moment of it.
@@ -36,9 +36,9 @@ export const SKID: SkidTuning = {
 	bump: 3
 };
 
-/** `?skid=on` (Options > Experimental > Skid into armour, #3372): `sim`. Off, it brakes before it stands up. */
+/** `?skid=off` (standard on Earth since #3731; #3372): `sim`. Off, it brakes before it stands up. */
 export function pickSkid(search: string): boolean {
-	return new URLSearchParams(search).get('skid')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('skid')?.trim().toLowerCase() !== 'off';
 }
 
 interface Flat {
