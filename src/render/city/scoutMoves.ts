@@ -3,7 +3,7 @@
 // from across a street. It decides nothing. Every number is a guess (taste:
 // pacing, silhouettes), not yet seen by David.
 import { isSmoking } from '../../core/combat/damage';
-import { clawLift, limps, SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
+import { clawLift, limps, SCOUT, scoutEdgeClaw, scoutUp, type Scout } from '../../core/earth/scout';
 import { between, type BodyMove, type LegTurns, type ScoutLegs } from './scoutLegs';
 import type { ScoutModel } from './scoutModel';
 
@@ -268,8 +268,9 @@ export const strikesWith = (s: Scout): 'L' | 'R' => (s.id % 2 ? 'L' : 'R');
 /** How far through its reach a claw is: out as it comes down, then back to its side. */
 export function clawOut(s: Scout): number {
 	const { claw } = s;
-	if (claw?.phase === 'swipe') return 1 - clawLift(claw);
-	if (claw?.phase === 'rest') return 1 - smooth(Math.min(1, claw.ms / SCOUT.claw.restMs));
+	if (claw?.phase === 'swipe') return 1 - clawLift(claw, s.edge);
+	if (claw?.phase === 'rest')
+		return 1 - smooth(Math.min(1, claw.ms / scoutEdgeClaw(s.edge).restMs));
 	return 0;
 }
 
@@ -303,7 +304,7 @@ export function moveScout(
 	const limp = limps(s) ? walks : 0;
 	const sag = limp * sagAt(round + bad / 2);
 	const out = clawOut(s);
-	const lift = clawLift(s.claw);
+	const lift = clawLift(s.claw, s.edge);
 	// Low over its feet it lifts them less: its knees are close under its shell.
 	const low = Math.min(0, c.up) - 0.08 * hurt - 0.12 * (out + lift) - LIMP.sag * sag;
 	const high = Math.max(LEAST, mix(...STEP.high, m.run) + low) * walks;

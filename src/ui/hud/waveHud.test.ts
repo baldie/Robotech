@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { victoryChoices, waveCounter, wavePips } from './waveHud';
+import { earthVictoryChoices, victoryChoices, waveCounter, wavePips } from './waveHud';
 
 describe('the wave pips (#447)', () => {
 	it('light the wave on, fill the cleared ones, and blink the next while the ceiling rumbles', () => {
@@ -28,5 +28,12 @@ describe('the Victory choice (#1590)', () => {
 	it('counts the wave in endless, from one', () => {
 		expect(waveCounter(3)).toBe('Wave 4');
 		expect(waveCounter(6)).toBe('Wave 7');
+	});
+
+	it('on Earth (#3411), offers Finish and Endless, with no Continue to next level or Fly again', () => {
+		expect(earthVictoryChoices()).toEqual([
+			{ id: 'finish', label: 'Finish' },
+			{ id: 'endless', label: 'Go for high score (Endless wave)' }
+		]);
 	});
 });

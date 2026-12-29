@@ -16,7 +16,13 @@ import {
 } from '../../core/economy/economy';
 import type { InputDevice } from '../../core/input/intent';
 import { canGoEndless, msSinceVictory } from '../../core/waves/waves';
-import { createVictory, victoryChoices, type createWaveHud, type VictoryView } from './waveHud';
+import {
+	createVictory,
+	earthVictoryChoices,
+	victoryChoices,
+	type createWaveHud,
+	type VictoryView
+} from './waveHud';
 import { createStoreHud, readyKey, storeChips, truckChips, type StoreHudView } from './storeHud';
 
 export interface WavesWireDeps {
@@ -32,6 +38,12 @@ export interface WavesWireDeps {
 	readonly nextBiome: () => string | null;
 	/** On to it. */
 	readonly onward: () => void;
+	/** True on Earth with waves (#3411): Victory offers Finish and Endless, no Continue or Fly again. */
+	readonly earth?: boolean;
+	/** Earth's Victory "Finish" (#3411): rolls credits, then scores, then title. */
+	readonly finish?: () => void;
+	/** True while Earth's ending screens (credits or scores) are open: hides Victory behind them. */
+	readonly endingActive?: () => boolean;
 	readonly act: (act: RunAct) => void;
 	readonly refocus: () => void;
 	readonly input: {
@@ -69,38 +81,42 @@ export function wireWaves(deps: WavesWireDeps) {
 			deps.refocus();
 		}
 	});
-	// The Victory choice (#1590): endless waves for a high score, or fly again;
-	// or on to the next biome, where there is one (#2907).
+	// The Victory choice (#1590, #3411): endless waves for a high score, or fly again;
+	// on to the next biome (#2907); or Finish on Earth (credits, scores, title).
 	const victoryScreen = createVictory(
 		hud,
 		(choice) => {
-			if (choice === 'endless' && canGoEndless(run().waves, rules().waves))
+			if (choice === 'finish' && deps.retryDue()) deps.finish?.();
+			else if (choice === 'endless' && canGoEndless(run().waves, rules().waves))
 				deps.act({ kind: 'endless' });
 			else if (choice === 'next' && deps.retryDue()) deps.onward();
 			else if (choice === 'again' && deps.retryDue()) deps.again();
-			deps.refocus();
+			if (choice !== 'finish') deps.refocus();
 		},
 		input.releaseLook ? () => input.releaseLook!() : undefined
 	);
-	/** The victory screen's view (#447, #1590): the Victory choice, or End run's screen in endless. */
+	/** The victory screen's view (#447, #1590, #3411): the Victory choice, or End run's screen in endless. */
 	function victoryView(): VictoryView | null {
+		if (deps.endingActive?.()) return null;
 		const w = run().waves;
 		if (w?.over === 'quit') {
 			const kills = w.kills ?? 0;
 			return {
 				stamp: 'Run over',
 				detail: `Wave ${w.index + 1} · ${kills} down`,
-				choices: deps.retryDue() ? victoryChoices(null).filter((c) => c.id === 'again') : null
+				choices:
+					!deps.earth && deps.retryDue()
+						? victoryChoices(null).filter((c) => c.id === 'again')
+						: null
 			};
 		}
 		if (msSinceVictory(w, rules().waves) === null) return null;
 		const endless = canGoEndless(w, rules().waves);
+		const list = deps.earth ? earthVictoryChoices() : victoryChoices(deps.nextBiome());
 		return {
 			stamp: 'Victory',
 			detail: '',
-			choices: deps.retryDue()
-				? victoryChoices(deps.nextBiome()).filter((c) => c.id !== 'endless' || endless)
-				: null
+			choices: deps.retryDue() ? list.filter((c) => c.id !== 'endless' || endless) : null
 		};
 	}
 	/** The economy's HUD this frame (#1616): the wallet, the countdown, the store at a depot. */

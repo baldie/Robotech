@@ -1432,6 +1432,161 @@ body.ended #carried {
 	display: flex;
 	gap: var(--ui-space-3);
 }
+/* Earth's ending credits roll (#3411): full-screen dark stage with scrolling credits and a skip hint. */
+#credits-roll {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	overflow: hidden;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+#credits-roll[hidden] {
+	display: none;
+}
+#credits-roll .credits-stage {
+	position: relative;
+	flex: 1 1 auto;
+	width: 100%;
+	overflow: hidden;
+	display: flex;
+	justify-content: center;
+}
+#credits-roll .credits-track {
+	width: min(44rem, calc(100% - 2.5rem));
+	padding: 0 0 6rem;
+	will-change: transform;
+}
+#credits-roll .credits-head {
+	text-align: center;
+	margin-bottom: var(--ui-space-6);
+}
+#credits-roll .credits-section {
+	margin: var(--ui-space-5) 0;
+}
+#credits-roll .credits-list {
+	margin: var(--ui-space-2) 0 0;
+}
+#credits-roll .credits-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+	gap: var(--ui-space-1) var(--ui-space-4);
+	padding: var(--ui-space-1) 0;
+}
+#credits-roll .credits-row dt,
+#credits-roll .credits-row dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+#credits-roll .credits-end {
+	text-align: center;
+	margin: var(--ui-space-6) 0 0;
+}
+#credits-roll .credits-skip {
+	flex: 0 0 auto;
+	width: 100%;
+	box-sizing: border-box;
+	text-align: center;
+	margin: 0;
+	padding: var(--ui-space-2) var(--ui-space-3) max(var(--ui-space-3), env(safe-area-inset-bottom));
+	pointer-events: none;
+	white-space: nowrap;
+}
+@media (max-width: 600px) {
+	#credits-roll .credits-row {
+		grid-template-columns: 1fr;
+		gap: 0.15rem;
+	}
+}
+/* Earth's post-run scores screen (#3411): score, optional inline name entry, Earth's top 10, Return to title. */
+#earth-scores {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: max(var(--ui-space-4), env(safe-area-inset-top)) var(--ui-space-4)
+		max(var(--ui-space-4), env(safe-area-inset-bottom));
+	overflow-y: auto;
+	box-sizing: border-box;
+	touch-action: manipulation;
+}
+#earth-scores[hidden] {
+	display: none;
+}
+#earth-scores .earth-scores-card {
+	width: min(34rem, 100%);
+	max-height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-3);
+	margin: auto;
+}
+#earth-scores p {
+	margin: 0;
+	text-align: center;
+}
+#earth-scores .scores-entry {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-2);
+}
+#earth-scores .scores-entry[hidden] {
+	display: none;
+}
+#earth-scores .scores-entry input {
+	width: min(18ch, 100%);
+	box-sizing: border-box;
+}
+#earth-scores .choices {
+	display: flex;
+	gap: var(--ui-space-3);
+	flex-wrap: wrap;
+	justify-content: center;
+}
+#earth-scores .scores-board {
+	width: 100%;
+	padding: var(--ui-space-3);
+	box-sizing: border-box;
+}
+#earth-scores .scores-board h3 {
+	margin: 0 0 var(--ui-space-2);
+	text-align: center;
+}
+#earth-scores .scores-status[hidden],
+#earth-scores .scores-list[hidden] {
+	display: none;
+}
+#earth-scores .scores-list {
+	margin: 0;
+	padding-left: 2.2em;
+	max-height: min(36vh, 18rem);
+	overflow-y: auto;
+}
+#earth-scores .scores-list li {
+	padding: var(--ui-space-1) 0;
+}
+#earth-scores .scores-list b {
+	float: right;
+	font-variant-numeric: tabular-nums;
+}
+#earth-scores .scores-list small {
+	display: block;
+	font-size: var(--ui-step--1);
+	text-transform: none;
+}
+#earth-scores .scores-list .hiscore-name {
+	text-transform: none;
+	overflow-wrap: anywhere;
+}
 #settings .settings-actions > #end-run[hidden],
 #settings .settings-actions > #skip-opening[hidden],
 #settings .settings-actions > #leave-world[hidden] {

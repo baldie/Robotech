@@ -10,6 +10,10 @@
  */
 const FIRST = [1, 4, 8, 10] as const;
 const MOST = 16;
+/** Earth is won after this many waves (#3411); past it, the player may finish or go endless. */
+export const EARTH_WAVES = 3;
+/** The first wave index (0-based) that reaches the phone cap `MOST` (wave 9: 16 Invid). */
+export const CAP_INDEX = 8;
 /** The first wave with Shock Troopers: the seventh. */
 const TROOPERS_FROM = 6;
 /** The first with an Enforcer (#3426): the tenth. */
@@ -23,6 +27,14 @@ const ROYALS_FROM = 18;
 /** Wave `index`'s Invid, 0 the first. */
 export const invidCount = (index: number): number =>
 	FIRST[index] ?? Math.min(MOST, FIRST.at(-1)! + 2 * (Math.floor(index / 2) - 1));
+
+/**
+ * Wave `index`'s endless edge (#3411): 0 while waves still grow in count up to
+ * the phone cap (`MOST`, reached at `CAP_INDEX`), then +1 every wave past the
+ * cap with no ceiling. Scouts notice, chase and strike better first, then get
+ * tougher later, as in the city.
+ */
+export const invidEdge = (index: number): number => Math.max(0, Math.floor(index) - CAP_INDEX);
 
 /**
  * How many of wave `index`'s Invid are Soldiers (#3424), each in a Scout's place: none
