@@ -9,6 +9,7 @@
  */
 import type { MovedCar, ParkedCar } from '../drive';
 import type { Vec3 } from '../math';
+import { CYCLONE_LOOK } from '../onfoot/loot';
 import { applyHit, type Run, type RunRules, type RunStep } from '../run';
 import type { FallenBox } from '../worldStep';
 import {
@@ -175,10 +176,66 @@ export function waitingGarage(
 		: null;
 }
 
+/**
+ * The player's parked Cyclone on Earth (#3730), for the radar while on foot:
+ * null while riding, MIA, blown/burning, driven by another player, or still
+ * behind a shut garage door before `waitMs` elapses.
+ */
+export function parkedCyclone(
+	run: Run,
+	rules: RunRules
+): (Vec3 & { readonly shape: 'cyclone'; readonly colour: string }) | null {
+	if (!rules.drive || run.drive || run.death.mia || !run.foot || !run.cars?.length) return null;
+	const kit = rules.garages;
+	const hidden = new Set<number>();
+	if (kit && run.garages?.open.length) {
+		for (let i = 0; i < run.garages.open.length; i++) {
+			const opened = run.garages.open[i]!;
+			const spareId = kit.spares[i]?.id;
+			if (spareId !== undefined && run.clock < opened.atMs) hidden.add(spareId);
+		}
+	}
+	const { position } = run.foot;
+	let best: MovedCar | null = null;
+	let bestD = Infinity;
+	for (const car of run.cars) {
+		if (!isBike(rules, car.id)) continue;
+		if (car.blown || car.dead || car.burning || car.drivenBy !== undefined) continue;
+		if (hidden.has(car.id)) continue;
+		const d = Math.hypot(car.x - position.x, car.z - position.z);
+		if (d < bestD) {
+			bestD = d;
+			best = car;
+		}
+	}
+	return best
+		? {
+				x: best.x,
+				y: best.y,
+				z: best.z,
+				shape: CYCLONE_LOOK.shape,
+				colour: CYCLONE_LOOK.colour
+			}
+		: null;
+}
+
+/**
+ * The Earth radar's vehicle mark while on foot: an opened spare garage (#2902)
+ * while its Cyclone waits inside, else the player's parked Cyclone (#3730).
+ */
+export function earthBikeOnRadar(
+	run: Run,
+	rules: RunRules
+): (Vec3 & { readonly shape: 'garage' | 'cyclone'; readonly colour?: string }) | null {
+	return waitingGarage(run, rules) ?? parkedCyclone(run, rules);
+}
+
 /** What `RunRules.garages` brings with it, for `stepRun` and the page. */
 export const GARAGE_CODE = {
 	shutGarages,
 	cycloneCrushed,
 	cycloneLost,
-	waitingGarage
+	waitingGarage,
+	parkedCyclone,
+	earthBikeOnRadar
 } as const;
