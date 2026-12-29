@@ -3213,3 +3213,24 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness (usage log): Mach 16:51Z, Lark 16:34Z. Bug loop 12:14Z, as at 15:20Z, not flagged.
 - Roundtable: board to 781, acknowledged, nothing asked of Keel. #3839 will drop `latest` from roundtable.json. Told Tower about Claude 5 on 0950cfa4. Inbox #1883: no comments since 2026-12-29T00:00Z.
 2026-12-29T17:20Z | State | H21-sound-registry/1 active, holds the slot; H25-cap-5/1 active beside it; H20-fast-split, H23-refresh-light/1 and H24-local-slot/1 live, clocks wait; H26-self-check/1 (#3834, being built) | NEXT RUN: CI machine waits by hour against H25's lines; main `ci` on a79cbfe8; is the fifth Claude slot used; judge H21 from 20:23Z; AGY used (1 slot at 60%, 0 at 85%); Claude projection; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T17:00Z; judge H25 at the first run after 2026-12-30T17:25Z; next daily audit at the first run after 2026-12-30T07:00Z
+
+2026-12-29T18:20Z | 2026-12-29T18Z (flow:metrics on main 8726c065, cutoff 18:19, coverage complete) | 6 h: 16 merges, 31 shipped, 10 builds, 0 failed releases, 24 passes / 3 changes (rework 0.11), claim→live p50 7.2 h, p90 12.3 (n 31, held by the night pause); 24 h: 86 merges, 68 shipped, 44 builds, 0 failed releases, 88 passes / 14 changes (rework 0.14), claim→live p50 3.2 h, p90 10.2 (n 68) | level with 17:20Z | constraint: reviews at this reading (3 wait, both reviewers busy), with CI machines close behind | **no worker, pace or knob change** | next check: next scheduled run
+- **H25-cap-5/1: Claude stays at 5.** CI and perf job waits by creation time, skipped jobs left out, queued ones at their wait so far (18:21:29Z):
+  - 16:22 to 17:22Z, before the change, now complete: median 3.4 min, p90 15.8, max 21.1 (185 jobs). That is over the 15 min p90 line, which the partial reading at 17:22Z (11.5) did not show.
+  - 17:22 to 18:21Z, the first hour after it: median 3.6, p90 9.8, max 19.5 (161 jobs, 16 still queued, so floors). Under both lines.
+  - One hour over, then one under, so the two-hours-running rule is not met. Re-read this hour complete next run.
+  - The fifth slot is in use: 5 of 5 Claude (2 builds, 3 fixes), 2 of 2 AGY, no fix waiting.
+- **Reviews, new:** #3806, #3812 and #3840 are green and wait for a review; #3742 and #3751 are being reviewed. Below the H6 guardrail (more than 8 merge-ready or a wait over 6 h). Planned: REVIEW_CAP 2 to 3 if 3 or more still wait at the next run. Not now: one reading, and H21 and H25 are both running.
+- **H20-fast-split:** all finished half jobs since 16:41Z passed, 13.4 min at most. No timeout.
+- **H21, still against it:** #3812 x #3728 clash in the import lines of `src/main.ts`: each sound adds its import at the same spot. Judge from 20:23Z.
+- **Open PRs merged locally at about 18:22Z, 10 checked:** against main only #3822 clashes (`menu.png`, changed by #3396). Pairs: #3812 x #3728, #3813 x #3822 (custom music files, main.ts), #3822 x #3841 (`menu.png`). Append-only logs left out. Told Tower on 0950cfa4, with a suggested review order.
+- **H26-self-check:** PR #3846 has a Pass and is in batch #3849 with #3728, checks running.
+- Real red checks: #3813 and #3822 `visual`, #3841 `ci sweep 3/3`. Each has a fixer running.
+- Claude: 23% at 17:45Z, about 1 point behind an even pace to 90%. AGY 48% used at 17:45Z (43% at 16:16Z), about 3.3 points an hour: 60% comes at about 21:20Z, then AGY goes to 1.
+- H8 watch: not checked this run.
+- No brake: main `ci` passed on a79cbfe8; d3b2d4b5 and 8726c065 are waiting for machines, not judged. Last merge 18:12Z (#3838).
+- Silence timer: `tick` says nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 3 open cards, limit 10: #3691, #3748, #3824.
+- Liveness (usage log): Mach 17:51Z, Lark 17:32Z. Bug loop 12:14Z, its last run of the day on each of the last 4 days, not flagged.
+- Roundtable: board to 784, acknowledged, nothing asked of Keel. Inbox #1883: no comments since 2026-12-29T14:00Z.
+2026-12-29T18:20Z | State | H21-sound-registry/1 active, holds the slot; H25-cap-5/1 active beside it; H20-fast-split, H23-refresh-light/1 and H24-local-slot/1 live, clocks wait; H26-self-check/1 (PR #3846, batch #3849) | NEXT RUN: reviews waiting (3 or more: REVIEW_CAP 3); CI machine waits by hour against H25's lines, 17:22 to 18:22Z complete; main `ci` on 8726c065; batch #3849 merged; judge H21 from 20:23Z; AGY used (1 slot at 60%, 0 at 85%); Claude projection; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T17:00Z; judge H25 at the first run after 2026-12-30T17:25Z; next daily audit at the first run after 2026-12-30T07:00Z
