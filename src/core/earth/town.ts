@@ -29,6 +29,7 @@ import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
 import { layGarages } from './garage';
 import { lanesOf, layHomes, middleOf } from './homeBlocks';
+import { layRuins } from './ruinBlocks';
 import { layYards } from './yards';
 import { LEFT } from './leftStreets';
 import { layFlowers } from './flowers';
@@ -282,20 +283,24 @@ export function townLayout(
 	const plan = streetsOf(rnd);
 	const { streets } = plan;
 	const plots = layHomes(seed, plan.main, plan.sides);
-	const buildings = housesOf(
+	const roads = streets.map(roadOf);
+	const residential = housesOf(
 		rnd,
 		plan,
 		plots.map((p) => p.building)
 	);
+	// Standing ruins further out (#3405): appended after the houses so house indices stay intact,
+	// and laid before props, land, garages, trucks, flowers and yards so all keep clear of them.
+	const ruins = layRuins(seed, plan.main, plan.sides, roads, residential);
+	const buildings = [...residential, ...ruins];
 	const memory: RoofMemory = [];
 	const roofs = buildings
 		.flatMap((b, i) =>
-			// A home's roof is its model's own (#2912).
+			// A pre-built home or ruin's roof is its model's own (#2912, #3405).
 			b.prefab ? [] : roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length)
 		)
 		.filter((p) => ROOF_KINDS.has(p.kind));
 	const left = propsOf(seed, rnd, streets, buildings);
-	const roads = streets.map(roadOf);
 	const houses = buildings.map((b) => b.lot);
 	const land = townLand(seed, EARTH_TOWN.ground, roads, houses, left).filter(
 		// No dune in the mesa, nor before its mouth (#2905).

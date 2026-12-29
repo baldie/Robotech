@@ -532,10 +532,40 @@ describe('the local cap (#1316)', () => {
 		expect(p.skipped).toContainEqual({ number: 30, reason: LOCAL_FULL });
 	});
 
-	it('holds back a follow-up on a machine-only ticket when the local cap is full', () => {
-		const p = run([local(1), local(2), machine(70), issue(40)], [red(101, 70)]);
-		expect(nums(p.next)).toEqual([40]);
-		expect(p.skipped).toContainEqual({ number: 101, reason: LOCAL_FULL });
+	it('a cloud fixer on a machine-only ticket holds no local slot, so AGY keeps its slot', () => {
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-cloud run=fx-101 until=${LATER} -->`
+		};
+		const issues = [
+			issue(1, ['task', 'in-progress'], { comments: [claim(LATER, 'tower-agy')] }),
+			machine(70),
+			issue(40),
+			issue(41)
+		];
+		const p = plan({
+			issues,
+			prs: [pr(101, 70, { labels: ['stuck'], comments: [lease] })],
+			open: new Set([...issues.map((i) => i.number), 101]),
+			now: NOW,
+			workers: { claude: 1, agy: 2, review: 2, from: 'pace.json' }
+		});
+		expect(p.inFlight.map((s) => [s.kind, s.local])).toEqual([
+			['claim', true],
+			['running', false]
+		]);
+		expect(p.next.map((i) => [i.number, i.agy])).toEqual([[40, true]]);
+		expect(render(p)).toContain('(local 1 of 2, AGY 1 of 2)');
+	});
+
+	it('a waiting follow-up on a machine-only ticket needs no local slot and takes none', () => {
+		const full = run([local(1), local(2), machine(70), issue(40)], [red(101, 70)]);
+		expect(nums(full.next)).toEqual([101, 40]);
+		expect(full.skipped.map((s) => s.number)).not.toContain(101);
+
+		const room = run([local(1), machine(70), machine(30)], [red(101, 70)]);
+		expect(nums(room.next)).toEqual([101, 30]);
+		expect(render(room)).not.toContain('#101 [local]');
 	});
 
 	it('leaves machine-only tickets in the queue while a local slot stays free', () => {

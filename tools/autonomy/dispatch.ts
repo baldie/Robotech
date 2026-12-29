@@ -41,7 +41,8 @@
 //    the `held` label goes under Skipped with its reason, and so does a bug
 //    labelled `repro-failed` (#1437: its builder could not reproduce it). At most LOCAL_CAP machine-only builders
 //    run at once (#1316): a machine-only ticket past that is skipped as
-//    `local cap full` and cloud-able work takes its slot.
+//    `local cap full` and cloud-able work takes its slot. A follow-up counts
+//    as local only while `tower-local` or `tower-agy` holds its lease.
 // 3b. A red main (#1678): while an open red-ci bug (filed by the merge sweep,
 //    red-main.ts) names failing tests, an agent PR whose only trouble is a
 //    red `ci` failing just those tests is listed under Skipped as
@@ -970,10 +971,6 @@ export function plan(input: {
 	const localCap = input.localCap ?? LOCAL_CAP;
 	const reviewCap = input.reviewCap ?? input.workers?.review ?? REVIEW_CAP;
 	const byNumber = new Map(input.issues.map((i) => [i.number, i]));
-	const isLocal = (issue: number | null) => {
-		const i = byNumber.get(issue ?? -1);
-		return i !== undefined && machineOnly(i);
-	};
 	const claims = new Map<number, Claim>();
 	for (const i of input.issues) {
 		const c = liveClaim(i.comments, input.now);
@@ -1014,7 +1011,9 @@ export function plan(input: {
 				number: pr.number,
 				issue,
 				detail: `${running.who} run=${running.run} until ${running.until}`,
-				local: onPc(running.who) || isLocal(issue),
+				// By who runs it, not by its ticket: a machine-only ticket's fixer
+				// works in the cloud and leaves the PC's slots alone.
+				local: onPc(running.who),
 				...(running.who === AGY_BUILDER && !review ? { agy: true } : {}),
 				review
 			});
@@ -1028,15 +1027,13 @@ export function plan(input: {
 			continue;
 		}
 		const detail = trouble.join(', ');
-		const local = isLocal(issue);
-		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail, local });
+		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail });
 		followUps.push({
 			tier: 'follow-up',
 			number: pr.number,
 			issue,
 			title: pr.title ?? byNumber.get(issue ?? -1)?.title ?? '',
-			detail,
-			local
+			detail
 		});
 	}
 
@@ -1147,10 +1144,7 @@ export function plan(input: {
 	const followRoom = Math.max(0, claudeCap - busy - running);
 	// Local builders already running hold local slots (#1316). A machine-only
 	// item with no local slot left is skipped, so cloud-able work moves up.
-	let localRoom = Math.max(
-		0,
-		localCap - inFlight.filter((s) => s.local && s.kind !== 'follow-up').length
-	);
+	let localRoom = Math.max(0, localCap - inFlight.filter((s) => s.local).length);
 	const next: Item[] = [];
 	const queued: Item[] = [];
 	const take = (items: Item[], room: number): number => {
@@ -1258,7 +1252,7 @@ function line(item: Item): string {
 }
 
 export function render(p: Plan): string {
-	const local = p.inFlight.filter((s) => s.local && s.kind !== 'follow-up').length;
+	const local = p.inFlight.filter((s) => s.local).length;
 	const reviewers = p.inFlight.filter((s) => s.review).length;
 	const agy = p.inFlight.filter((s) => s.agy).length;
 	// AGY is left out of the counts while it has no slot and no work.

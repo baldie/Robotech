@@ -66,6 +66,20 @@ export const STANCE = {
 	},
 	squat: 0.3,
 	/**
+	 * Braced firing stance (#3695): feet planted wide with a staggered stride,
+	 * hips lowered slightly so both knees bend, torso angled so the weapon
+	 * shoulder leads toward the target, weapon arm raised to aim, and free arm
+	 * held low and out for balance.
+	 */
+	brace: {
+		sink: 0.105,
+		wide: { gun: 0.2, free: 0.16 },
+		stagger: { gun: -0.09, free: 0.12 },
+		splay: { gun: 0.28, free: 0.2 },
+		yaw: { hips: 0.14, chest: 0.24 },
+		lean: 0.07
+	},
+	/**
 	 * Skidding to a stop (#3372): how far it leans back against the way it goes
 	 * (radians), how far down it sits and how far that way each heel is dug in (m),
 	 * its toes up (radians).
@@ -102,6 +116,8 @@ export interface StancePose {
 	/** The gun on the look: 0 .. 1; and its kick, 1 as it fires .. 0. */
 	readonly aim: number;
 	readonly kick: number;
+	/** Braced firing stance (#3695): 0 .. 1. Absent: follows `aim`. */
+	readonly brace?: number;
 	/** The launchers on the look: 0 .. 1. */
 	readonly launch: number;
 	/** A blow just landed: 1 .. 0. */
@@ -191,6 +207,10 @@ const SIDED = new Set(['upper_arm', 'lower_arm', 'upper_leg']);
 const BARREL = unit({ x: -0.41, y: -0.73, z: 0.54 });
 /** The upper arm, up: the elbow forward of the side it hangs on. */
 const ELBOW = unit({ x: -0.42, y: -0.72, z: 0.55 });
+/** Braced firing stance arms (right side; mirrored for left, #3695): weapon arm raised to aim, free arm low and out for balance. */
+const AIM_ELBOW = unit({ x: -0.26, y: -0.18, z: 0.95 });
+const FREE_UPPER = unit({ x: -0.74, y: -0.64, z: -0.2 });
+const FREE_FORE = unit({ x: -0.76, y: -0.64, z: -0.1 });
 
 const X = { x: 1, y: 0, z: 0 };
 const Y = { x: 0, y: 1, z: 0 };
@@ -301,6 +321,13 @@ export function cycloneStance(
 		};
 		const jolt = STANCE.jolt * p.hurt * p.hurt;
 		const sway = STANCE.sway * going * Math.sin(Math.PI * p.stride);
+		// Braced firing stance (#3695): full wide stance when grounded & still; upper body still aims on the move or in the air.
+		const brace = clamp(p.brace ?? p.aim, 0, 1) * (1 - skid) * p.settle;
+		const planted = brace * (1 - air) * (1 - hover) * (1 - going);
+		const gunSign = arms.gun === 'L' ? 1 : -1;
+		const squat = clamp(p.squat ?? 0, 0, 1);
+		const squatDrop = STANCE.squat * squat * (1 - hover);
+		const braceDrop = STANCE.brace.sink * planted * (1 - 0.6 * squat);
 		const sink: Move = {
 			turn: NONE,
 			by: {
@@ -314,17 +341,20 @@ export function cycloneStance(
 					STANCE.crouch * run -
 					STANCE.low * over * (1 - air) * (1 - skid) * (1 - hover) -
 					STANCE.skid.sink * skid -
-					STANCE.squat * (p.squat ?? 0) -
+					squatDrop -
+					braceDrop -
 					0.06 * p.hurt,
 				z: -jolt * 0.2
 			}
 		};
-		const tilt = multiply(turnAbout(X, lean.ahead * 0.4), turnAbout(Y, sway));
+		const hipYaw = sway - gunSign * STANCE.brace.yaw.hips * planted;
+		const tilt = multiply(turnAbout(X, lean.ahead * 0.4), turnAbout(Y, hipYaw));
 		const hip = about(sink, hips, tilt);
 		out.set('hips', hip);
-		const bend = lean.ahead * 0.6 - p.pitch * STANCE.bend - jolt;
+		const bend = lean.ahead * 0.6 + STANCE.brace.lean * brace - p.pitch * STANCE.bend - jolt;
+		const chestYaw = -2 * sway - gunSign * STANCE.brace.yaw.chest * brace * (1 - 0.45 * going);
 		const twist = multiply(
-			turnAbout(Y, -2 * sway),
+			turnAbout(Y, chestYaw),
 			multiply(turnAbout(X, bend), turnAbout({ x: 0, y: 0, z: 1 }, lean.right * 0.6))
 		);
 		const chest = about(hip, place('spine'), twist);
@@ -366,12 +396,15 @@ export function cycloneStance(
 			const from = moved(hip, thigh);
 			const [la, lb] = [length(sub(knee, thigh)), length(sub(ankle, knee))];
 			const legLen = la + lb;
-			const groundTo = {
-				x: ankle.x + way.x * (along * reach * going + dug),
-				y: ankle.y + high * going + STANCE.hover.lift * hover + clears * (1 - air),
-				z: ankle.z + way.z * (along * reach * going + dug)
-			};
 			const outSign = side === 'L' ? 1 : -1;
+			const isGun = side === arms.gun;
+			const wideOff = outSign * (isGun ? STANCE.brace.wide.gun : STANCE.brace.wide.free) * planted;
+			const stagOff = (isGun ? STANCE.brace.stagger.gun : STANCE.brace.stagger.free) * planted;
+			const groundTo = {
+				x: ankle.x + way.x * (along * reach * going + dug) + wideOff,
+				y: ankle.y + high * going + STANCE.hover.lift * hover + clears * (1 - air),
+				z: ankle.z + way.z * (along * reach * going + dug) + stagOff
+			};
 			let baseTo = groundTo;
 			if (air > 0) {
 				const { raised, extended: ext, fall } = STANCE.air;
@@ -422,8 +455,8 @@ export function cycloneStance(
 			const span = sub(to, from);
 			const far = clamp(length(span), Math.abs(la - lb) + 1e-3, la + lb - 1e-3);
 			const u = unit(span);
-			// The knee goes the way the body faces, and a little out.
-			const pole = { x: side === 'L' ? 0.25 : -0.25, y: 0, z: 1 };
+			// The knee goes the way the body faces, and a little out (wider over splayed feet when braced).
+			const pole = { x: outSign * (0.25 + 0.35 * planted), y: 0, z: 1 };
 			const out0 = unit(sub(pole, scale(u, dot(pole, u))));
 			const near = (la * la - lb * lb + far * far) / (2 * far);
 			const bent = add(scale(u, near), scale(out0, Math.sqrt(Math.max(0, la * la - near * near))));
@@ -440,8 +473,11 @@ export function cycloneStance(
 			);
 			out.set(`upper_leg_${side}`, upper);
 			out.set(`lower_leg_${side}`, lower);
-			const footTilt =
+			const footYaw =
+				outSign * (isGun ? STANCE.brace.splay.gun : STANCE.brace.splay.free) * planted;
+			let footTilt =
 				footRoll !== 0 ? multiply(turnAbout(Z, footRoll), turnAbout(X, toe)) : turnAbout(X, toe);
+			if (footYaw !== 0) footTilt = multiply(turnAbout(Y, footYaw), footTilt);
 			const flat = multiply(footTilt, back(lower.turn));
 			const foot = about(lower, ankle, flat);
 			out.set(`foot_${side}`, foot);
@@ -455,22 +491,47 @@ export function cycloneStance(
 			const guns = side === arms.gun;
 			const launch = arms.launchers ? p.launch : 0;
 			const mine = guns ? Math.max(p.aim, launch) : launch;
+			const freeBrace = guns ? 0 : brace * (1 - mine);
 			const held = STANCE.ready * (guns ? 1 : 0.7) * p.settle;
 			const up = held + (1 - held) * mine;
 			const idle =
-				(1 - mine) * going * 0.35 * Math.sin(Math.PI * p.stride) * (side === 'L' ? -1 : 1);
+				(1 - mine) *
+				(1 - freeBrace) *
+				going *
+				0.35 *
+				Math.sin(Math.PI * p.stride) *
+				(side === 'L' ? -1 : 1);
 			const [arm, barrel] = side === 'R' ? [ELBOW, BARREL] : [flip(ELBOW), flip(BARREL)];
-			const raised = least(unit(sub(elbow, shoulder)), arm);
-			const upArm = about(chest, shoulder, multiply(turnAbout(X, idle), part(raised, up)));
+			const bone = sub(elbow, shoulder);
+			const raised = least(unit(bone), arm);
+			const baseUpArm = about(chest, shoulder, multiply(turnAbout(X, idle), part(raised, up)));
+			let upArm = baseUpArm;
+			if (guns && p.aim > 0) {
+				const aimArm = rotateVector(
+					turnAbout(X, -p.pitch * 0.6),
+					side === 'R' ? AIM_ELBOW : flip(AIM_ELBOW)
+				);
+				const baseDir = unit(rotateVector(baseUpArm.turn, bone));
+				const wantDir = unit(add(scale(baseDir, 1 - p.aim), scale(aimArm, p.aim)));
+				upArm = about(baseUpArm, shoulder, least(baseDir, wantDir));
+			} else if (freeBrace > 0) {
+				const freeUpper = side === 'R' ? FREE_UPPER : flip(FREE_UPPER);
+				const baseDir = unit(rotateVector(baseUpArm.turn, bone));
+				const wantDir = unit(add(scale(baseDir, 1 - freeBrace), scale(freeUpper, freeBrace)));
+				upArm = about(baseUpArm, shoulder, least(baseDir, wantDir));
+			}
 			const look = { x: 0, y: Math.sin(p.pitch), z: Math.cos(p.pitch) };
-			// Not quite up, it points at the ground ahead.
+			// Not quite up, it points at the ground ahead; in a braced stance, the free arm stays low and out.
 			const low = unit({ x: 0, y: -0.75, z: 0.66 });
-			const point = unit(add(scale(look, mine), scale(low, 1 - mine)));
+			const freeFore = side === 'R' ? FREE_FORE : flip(FREE_FORE);
+			const restPoint =
+				freeBrace > 0 ? unit(add(scale(low, 1 - freeBrace), scale(freeFore, freeBrace))) : low;
+			const point = unit(add(scale(look, mine), scale(restPoint, 1 - mine)));
 			const turn = least(barrel, point);
 			const fore = about(
 				upArm,
 				elbow,
-				multiply(part(turn, Math.max(0.75 * p.settle, mine)), back(upArm.turn))
+				multiply(part(turn, Math.max(0.75 * p.settle, mine, freeBrace)), back(upArm.turn))
 			);
 			const kick = guns ? p.kick * STANCE.kick : 0;
 			const lowerArm = { turn: fore.turn, by: add(fore.by, scale(point, -kick)) };

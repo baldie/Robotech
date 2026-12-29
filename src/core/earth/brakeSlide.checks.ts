@@ -56,9 +56,10 @@ export function slideTown(seed: number, spots: number): { slid: number; hit: num
 		for (const [t, { run: now }] of seen.entries()) {
 			expect(now.death.mia, it).toBeNull();
 			const [a, b] = [was.drive!, now.drive!];
-			expect(Math.hypot(b.x - a.x, b.z - a.z), `${it}, tick ${t}: no leap`).toBeLessThan(
-				speedOf(was) / 60 + 0.6
-			);
+			const moved = Math.hypot(b.x - a.x, b.z - a.z);
+			expect(moved, `${it}, tick ${t}: no leap`).toBeLessThan(speedOf(was) / 60 + 0.6);
+			if (moved < 1e-4)
+				expect(speedOf(now), `${it}, tick ${t}: speed matches standing still`).toBeLessThan(0.1);
 			expect(sunkIn(now, rules), `${it}, tick ${t}: in nothing`).toBeLessThan(0.1);
 			was = now;
 		}

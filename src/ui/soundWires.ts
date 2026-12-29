@@ -6,6 +6,7 @@
  */
 /// <reference types="vite/client" />
 import type {
+	SoundFootstep,
 	SoundFrameCtx,
 	SoundStepCtx,
 	SoundWire,
@@ -39,6 +40,9 @@ export function wireSounds(
 		},
 		reset() {
 			for (const wire of wires) wire.reset?.();
+		},
+		footstep(foot: SoundFootstep) {
+			return wires.some((wire) => wire.footstep?.(foot) ?? false);
 		}
 	};
 }

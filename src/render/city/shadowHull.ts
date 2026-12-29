@@ -94,12 +94,14 @@ const rectRing = (x0: number, x1: number, z0: number, z1: number): [number, numb
 	[x0, z1]
 ];
 
-/** The part's footprint as a ring, pulled in by INSET. */
+/** The part's footprint as a ring, pulled in by INSET (clamped on thin ruin walls so they never invert). */
 function ringOf(p: Part): [number, number][] {
-	const x0 = p.x0 + INSET,
-		x1 = p.x1 - INSET,
-		z0 = p.z0 + INSET,
-		z1 = p.z1 - INSET;
+	const ix = Math.min(INSET, (p.x1 - p.x0) * 0.2),
+		iz = Math.min(INSET, (p.z1 - p.z0) * 0.2);
+	const x0 = p.x0 + ix,
+		x1 = p.x1 - ix,
+		z0 = p.z0 + iz,
+		z1 = p.z1 - iz;
 	if (p.shape === 'cylinder') {
 		const cx = (x0 + x1) / 2,
 			cz = (z0 + z1) / 2,
@@ -116,7 +118,8 @@ function ringOf(p: Part): [number, number][] {
 /** The height a part's hull stops at: a wedge to its low edge, anything else under its roof. */
 function topOf(p: Part): number {
 	const drop = p.shape === 'wedge' && p.slope ? p.slope.drop : 0;
-	return p.y1 - drop - INSET * 0.5;
+	const iy = Math.min(INSET * 0.5, (p.y1 - p.y0 - drop) * 0.2);
+	return p.y1 - drop - Math.max(0, iy);
 }
 
 const tileIndex = (g: Rect, x: number, z: number): number => {

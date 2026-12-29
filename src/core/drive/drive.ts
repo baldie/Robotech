@@ -1547,7 +1547,7 @@ function stepOnce(
 		const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
 		if (Math.abs(off) < Math.PI / 2 && !loose) heading += off * Math.min(1, dt * 4);
 	}
-	// No room to swing there (#3587): one end pushed clear puts the other into something. It stays as it stood.
+	// No room to swing there (#3587): one end pushed clear puts the other into something. It stops where it stood (#3703).
 	if (swung && walled) {
 		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
 			const was = { x: c.x, z: c.z };
@@ -1556,7 +1556,12 @@ function stepOnce(
 			return Math.hypot(c.x - was.x, c.z - was.z) > SNUG;
 		});
 		if (into) {
+			const stopped = Math.hypot(vx, vz);
+			if (stopped > 0) bump = Math.max(bump ?? 0, stopped);
 			({ x, z, heading } = d);
+			vx = 0;
+			vz = 0;
+			scrape = undefined;
 			swung = 0;
 		}
 	}
@@ -1652,11 +1657,12 @@ function stepOnce(
 	else delete drive.wheelie;
 	if (slide) drive.slide = swung ? { ...slide, left: slide.left - Math.abs(swung) } : slide;
 	else delete drive.slide;
+	const slip = loose ? Math.hypot(vx, vz) : Math.abs(vr);
 	return {
 		drive,
 		event: {
-			slide: air ? 0 : loose ? going : Math.abs(vr),
-			...(loose && going > 0 ? { loose: true } : {}),
+			slide: air ? 0 : slip,
+			...(loose && slip > 0 ? { loose: true } : {}),
 			...(bump ? { bump } : {}),
 			...(died ? { died: true } : {}),
 			...(brake ? { brake } : {}),

@@ -229,16 +229,51 @@ describe('dust trails (#3238)', () => {
 	});
 
 	it('never raises a flame or a soot-dark puff, and is on unless switched off', () => {
-		for (const kind of ['cyclone', 'near', 'far'] as const) {
+		for (const kind of ['cyclone', 'land', 'near', 'far'] as const) {
 			const s = dustSpec(kind, 1);
 			expect(s.flame).toBe(false);
 			expect(Math.max(...s.tone)).toBeLessThan(0.3);
-			expect(dustDrive(kind === 'cyclone' ? kind : 'near', 5.5)).toBe(0);
+			if (kind !== 'land') expect(dustDrive(kind === 'cyclone' ? kind : 'near', 5.5)).toBe(0);
 		}
 		expect(['', '?dusttrails=off', '?dusttrails=on'].map(pickDustTrails)).toEqual([
 			true,
 			false,
 			true
 		]);
+	});
+
+	it('kicks up a small short-lived landing puff at the feet on any surface (#3695)', () => {
+		const town = townLayout(5, false);
+		const road = town.streets.find((s) => s.axis === 'x')!;
+		const streetSpot = { x: (road.from + road.to) / 2, y: 0, z: road.at };
+		const hop = createDustTrails(town, { lowPower: false, rnd: seeded(3695) });
+		hop.burst(1, streetSpot, 0.25);
+		expect(hop.busy).toBe(true);
+		const hopCount = hop.system.liveCount;
+		expect(hopCount).toBeGreaterThanOrEqual(DUST_TRAILS.land.desktop[0]);
+		const hopSprites = Array.from({ length: hopCount }, (_, i) => ({
+			...sample(hop.system, hop.system.live[i]!, 1.15, newSprite())
+		}));
+		// Stays small and low around the boots (not a Battloid-sized cloud).
+		for (const p of hopSprites) {
+			expect(p.radius).toBeLessThan(1.2);
+			expect(p.y).toBeLessThan(1.2);
+			expect(Math.hypot(p.x - streetSpot.x, p.z - streetSpot.z)).toBeLessThan(1.2);
+		}
+		// Dissipates cleanly within a second.
+		hop.step(2.2, 1.2, [], EYE);
+		expect(hop.busy).toBe(false);
+
+		// A full hard landing raises at least as many, slightly wider puffs.
+		const full = createDustTrails(town, { lowPower: false, rnd: seeded(3695) });
+		full.burst(1, streetSpot, 1);
+		expect(full.system.liveCount).toBeGreaterThanOrEqual(hopCount);
+		const fullRadius = mean(
+			Array.from(
+				{ length: full.system.liveCount },
+				(_, i) => sample(full.system, full.system.live[i]!, 1.2, newSprite()).radius
+			)
+		);
+		expect(fullRadius).toBeGreaterThan(mean(hopSprites.map((p) => p.radius)));
 	});
 });

@@ -223,10 +223,12 @@ describe('the prop kits (#318)', () => {
 			);
 	});
 
-	it("ship the Earth town's homes in 500 KB (#2912): 19 houses with their insides, fetched only there", () => {
+	it("ship the Earth town's homes in 500 KB (#2912) and standing ruins in 100 KB (#3405), fetched only there", () => {
 		const size = (id: KitId) => statSync(join(SEALED_OUT, id, SEALED_FILE)).size;
-		expect(TOWN_KITS.reduce((n, id) => n + size(id), 0)).toBeLessThan(500_000);
+		expect(size('homes') + size('yards'), 'homes + yards').toBeLessThan(500_000);
 		expect(size('homes') / 19, 'a home').toBeLessThan(25_000);
+		expect(size('ruins'), 'standing ruins').toBeLessThan(100_000);
+		expect(TOWN_KITS.reduce((n, id) => n + size(id), 0)).toBeLessThan(600_000);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {
