@@ -95,17 +95,46 @@ describe("the Cyclone's hum played (#2904)", () => {
 		expect(audio.sounding.engine).toBe(false);
 	});
 
-	it('is very low on foot, and only while you are noticed', () => {
+	it('plays a lower, rising noticed hum on foot from step() and tears it down when clear (#3468)', () => {
 		const { fake, audio, run } = ride();
 		run(3, { engine: ON, noticed: 0 });
+		const engineFreqs = fake.nodes
+			.filter((n) => n.frequency.value > 0)
+			.map((n) => n.frequency.value);
 		const idle = fake.loud();
 		run(1, { engine: ENGINE_OFF, noticed: 0 });
-		run(3, { engine: ENGINE_OFF, noticed: 1 });
+		expect(audio.sounding).toEqual({ engine: false, noticed: false });
+
+		audio.step(0.3);
+		run(1, { engine: ENGINE_OFF });
 		expect(audio.sounding).toEqual({ engine: false, noticed: true });
-		expect(fake.loud()).toBeGreaterThan(0);
-		expect(fake.loud()).toBeLessThan(idle / 3);
-		run(3, { engine: ENGINE_OFF, noticed: 0 });
+		const early = fake.loud();
+		const earlyFilter = fake.nodes.filter((n) => n.type === 'lowpass').at(-1)!.frequency.value;
+		expect(early).toBeGreaterThan(0);
+
+		audio.step(1);
+		run(1, { engine: ENGINE_OFF });
+		const full = fake.loud();
+		const fullFilter = fake.nodes.filter((n) => n.type === 'lowpass').at(-1)!.frequency.value;
+		expect(full).toBeGreaterThan(early);
+		expect(full).toBeLessThan(idle);
+		expect(fullFilter).toBeGreaterThan(earlyFilter);
+		// Built with NOTICED_HUM's lower fundamental (sub-octave 73-82 Hz), well below Glass's engine partials.
+		const noticedMinHz = Math.min(
+			...fake.nodes
+				.filter((n) => n.to.length > 0 && n.type === 'sine' && n.frequency.value > 20)
+				.map((n) => n.frequency.value)
+		);
+		expect(noticedMinHz).toBeLessThan(Math.min(...engineFreqs.filter((f) => f > 20)));
+
+		// Paused holds it silent without dropping the voice; clear tears it down cleanly.
+		run(0.5, null);
+		expect(fake.loud()).toBe(0);
+		expect(audio.sounding.noticed).toBe(true);
+		audio.step(0);
+		run(3, { engine: ENGINE_OFF });
 		expect(audio.sounding.noticed).toBe(false);
+		expect(fake.nodes.every((n) => n.to.length === 0)).toBe(true);
 	});
 
 	it('tries and gives up on an empty tank', () => {

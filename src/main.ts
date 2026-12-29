@@ -333,7 +333,7 @@ import type { DecoyHumAudio } from './ui/decoyHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
-import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
+import { engineHeard, pickNoticedHum } from './core/audio/cycloneHum';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { SwingDoorAudio } from './ui/swingDoorAudio';
@@ -2815,8 +2815,8 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
-// The Cyclone's hum (#2904): Glass. `?noticedhum=off` (`view`) is the kill switch of the same
-// hum, very low, on foot while you are being noticed.
+// The Cyclone's hum (#2904): Glass. `?noticedhum=off` (`view`) is the kill switch of the low
+// Protoculture hum on foot while an Invid is noticing you (#3468).
 const noticedHumOn = pickNoticedHum(search);
 let cycloneHum: CycloneHumAudio | null = null;
 let cycloneHumAsked = false;
@@ -4493,6 +4493,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
 	mineAudio?.stop();
+	cycloneHum?.step(0);
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5348,6 +5349,8 @@ engine.runRenderLoop(() => {
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
+		// On foot on Earth (#3468): how far any live Invid is noticing the pilot this step.
+		if (run.tank) cycloneHum?.step(step.noticed ?? 0);
 		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
 		if (step.brushed) void askRustle().then(() => rustleAudio?.push());
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
@@ -6052,7 +6055,7 @@ engine.runRenderLoop(() => {
 							// Labouring in the soft sand (#3445).
 							d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
 						),
-						noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
+						...(noticedHumOn && ended === null ? {} : { noticed: 0 })
 					}
 		);
 		// Which of the two sounds, for a headless check.

@@ -1,17 +1,20 @@
-// The Cyclone's hum (#2904): core/audio/cycloneHum's, played with a few
-// oscillators on the engine's bus, so the Sound mute, the MIA hush, the tunnel
-// and the hidden-tab suspend cover them. No file is fetched. One voice while it
-// is ridden, another, very low, while somebody on foot is being noticed; each
-// is made when it is first heard and taken down once silent.
+// The Cyclone's hum (#2904) and the low noticed hum on foot (#3468):
+// core/audio/cycloneHum's, played with oscillators on the engine's bus, so the
+// Sound mute, the MIA hush, the tunnel and the hidden-tab suspend cover them.
+// No file is fetched. One voice while the Cyclone is ridden (Glass), another,
+// lower kin of Glass while somebody on foot is being noticed (`RunStep.noticed`);
+// each is made when it is first heard and taken down once silent.
 import {
 	GLASS,
 	HUM,
-	NOTICED_SHARE,
+	NOTICED_HUM,
 	STOPPED,
 	failStart,
 	humMix,
+	noticedMix,
 	stepSpool,
 	type EngineHeard,
+	type Hum,
 	type HumMix
 } from '../core/audio/cycloneHum';
 import type { EngineAudio } from './engineAudio';
@@ -24,11 +27,13 @@ const MOST_S = 0.1;
 export interface CycloneHumAudio {
 	/** The starter pressed with nothing in the tank. */
 	fail(): void;
+	/** This sim step's noticed level on foot (`RunStep.noticed ?? 0`, #3468). */
+	step(noticed: number): void;
 	/**
-	 * Every frame: the engine as heard, and how far whoever is on foot is being
-	 * noticed (0..1). Null holds both, silent, where they are: paused.
+	 * Every frame: the engine as heard, and optionally a noticed override (0..1;
+	 * omitted to follow the last `step()`). Null holds both, silent, where they are: paused.
 	 */
-	frame(heard: { readonly engine: EngineHeard; readonly noticed: number } | null): void;
+	frame(heard: { readonly engine: EngineHeard; readonly noticed?: number } | null): void;
 	/** Which voices sound now, for the checks. */
 	readonly sounding: { readonly engine: boolean; readonly noticed: boolean };
 }
@@ -38,8 +43,16 @@ export interface Voice {
 	stop(): void;
 }
 
-export function voice(ctx: BaseAudioContext, out: AudioNode, first: HumMix): Voice {
-	const hum = GLASS;
+export type VoiceShape = Pick<Hum, 'partials' | 'q'> & {
+	readonly pulse: { readonly wave: OscillatorType };
+};
+
+export function voice(
+	ctx: BaseAudioContext,
+	out: AudioNode,
+	first: HumMix,
+	hum: VoiceShape = GLASS
+): Voice {
 	const t0 = ctx.currentTime;
 	const oscillators: OscillatorNode[] = [];
 	const nodes: AudioNode[] = [];
@@ -113,12 +126,16 @@ export function createCycloneHumAudio(engine: {
 	/** The engine's speed as last heard: it dies from there. */
 	let ridden: EngineHeard | null = null;
 	let noticed = 0;
+	let noticedTarget = 0;
 	let riding: Voice | null = null;
 	let watched: Voice | null = null;
 
 	return {
 		fail() {
 			spool = failStart(spool);
+		},
+		step(level) {
+			noticedTarget = level > 0 ? Math.min(1, level) : 0;
 		},
 		frame(heard) {
 			const bus = engine.bus();
@@ -135,10 +152,11 @@ export function createCycloneHumAudio(engine: {
 				spool = stepSpool(spool, heard.engine.engine, dt);
 				if (heard.engine.engine !== 'off') ridden = heard.engine;
 				const { in: inS, out: outS } = HUM.noticeS;
+				const target = heard.noticed ?? noticedTarget;
 				noticed =
-					heard.noticed > noticed
-						? Math.min(heard.noticed, noticed + dt / inS)
-						: Math.max(heard.noticed, noticed - dt / outS);
+					target > noticed
+						? Math.min(target, noticed + dt / inS)
+						: Math.max(target, noticed - dt / outS);
 			}
 			const hush = heard ? 1 : 0;
 			if (spool.up > 0) {
@@ -146,16 +164,16 @@ export function createCycloneHumAudio(engine: {
 					spool.failing ? { speed: 0, boost: 0 } : (ridden ?? { speed: 0, boost: 0 }),
 					spool.up
 				);
-				riding ??= voice(ctx, out, mix);
+				riding ??= voice(ctx, out, mix, GLASS);
 				riding.set(mix, hush);
 			} else if (riding) {
 				riding.stop();
 				riding = null;
 			}
 			if (noticed > 0) {
-				const mix = humMix({ speed: 0, boost: 0 }, 1);
-				watched ??= voice(ctx, out, mix);
-				watched.set(mix, hush * noticed * NOTICED_SHARE);
+				const mix = noticedMix(noticed);
+				watched ??= voice(ctx, out, mix, NOTICED_HUM);
+				watched.set(mix, hush);
 			} else if (watched) {
 				watched.stop();
 				watched = null;

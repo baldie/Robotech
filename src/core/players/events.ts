@@ -236,6 +236,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	glass: worlds(),
 	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]),
 	invidActs: worlds((a) => a[0]?.at),
+	noticed: theirs(),
 	storm: theirs(),
 	opening: worlds((o) => o.landed),
 	flowers: worlds((f) => f.torn),
