@@ -76,8 +76,9 @@ glTF. Not drawn in the game yet (#282).
 
 The files here and in the game are a **modified version**, converted and slimmed
 down: fewer triangles, one texture atlas, one skeleton each and no morphs,
-scaled to the bike's true length, the rider's head left out and the visor
-painted dark.
+scaled to the bike's true length, the rider's head left out, the visor
+painted dark and the bike's teal fairing panels painted pale blue-green in the
+game (#3408).
 
 `assets/source/pilot-cvr3` — CC-BY-4.0, the same work by danyelon: the pilot on
 foot on Earth (#2911) is a **modified version** of that rider, fitted to the
@@ -143,10 +144,11 @@ of its own under its own licence.
 The name is the downloaded file's; the maker's own page is not known. The files
 here and in the game are a **modified version** of that 3D-printing file: turned
 from one solid figure into a game model, taken apart along its plates, slimmed
-down, painted blue, rigged and made to move. Since #3428 it is what the player's
-Cyclone changes into on Earth, its helmet painted red and its visor dark, its
-parts taking the place of danyelon's bike and EricBlend's rider (both above) one
-by one. That modified version is shared
+down, painted blue (and repainted pale blue-green in the game since #3408),
+rigged and made to move. Since #3428 it is what the player's Cyclone changes
+into on Earth, its helmet painted dark blue and white (#3685), its parts taking
+the place of danyelon's bike and EricBlend's rider (both above) one by one. That
+modified version is shared
 under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
 it says. The NonCommercial term fits this project, which is permanently
 non-commercial (`CONSTITUTION.md` §1). **If the game ever makes money, this model
