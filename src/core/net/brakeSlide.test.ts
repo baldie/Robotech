@@ -1,7 +1,15 @@
 // The Cyclone's brake slide (#3587) in a run's rules and its steps: what core/net
 // wires up. How it slides is core/drive/brakeSlide's tests.
 import { describe, expect, it } from 'vitest';
-import { BRAKE_SLIDE, DRIVE, pickBrakeSlide, standsArmoured } from '../drive';
+import {
+	BOOT_DROP,
+	BRAKE_SLIDE,
+	DRIVE,
+	pickBrakeSlide,
+	SKID,
+	standsArmoured,
+	WHEELIE
+} from '../drive';
 import { CHANGE, riding, steps, STILL } from '../earth/armourSkid.checks';
 import { slideHands, slideRules, slideTown } from '../earth/brakeSlide.checks';
 import { EXPERIMENTS } from '../experiments';
@@ -9,20 +17,26 @@ import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/worl
 import { stepRun, type Run } from '../run';
 import { startRun } from './start';
 
-const ON = slideRules(5);
+const ON = slideRules(5, '');
 const EAST = Math.PI / 2;
 const street = (speed: number, rules = ON) => riding(rules, -120, 0, EAST, speed);
 
 describe('the Cyclone’s brake slide in a run (#3587)', () => {
-	it('is only with its Experimental toggle on', () => {
+	it('is on by default on Earth, off with ?brakeslide=off, and off the Experimental menu', () => {
 		expect(['?brakeslide=on', '', '?brakeslide=off'].map(pickBrakeSlide)).toEqual([
 			true,
-			false,
+			true,
 			false
 		]);
-		expect(ON.drive!.tuning).toEqual({ ...DRIVE, slide: BRAKE_SLIDE });
-		expect(slideRules(5, '').drive!.tuning).toBe(DRIVE);
-		expect(EXPERIMENTS.find((e) => e.param === 'brakeslide')?.issue).toBe(3587);
+		expect(ON.drive!.tuning).toEqual({
+			...DRIVE,
+			wheelie: WHEELIE,
+			skid: SKID,
+			bootDrop: BOOT_DROP,
+			slide: BRAKE_SLIDE
+		});
+		expect(slideRules(5, '&brakeslide=off').drive!.tuning).not.toHaveProperty('slide');
+		expect(EXPERIMENTS.find((e) => e.param === 'brakeslide')).toBeUndefined();
 	});
 
 	it('turns bike and rider right round by the hands on the input record, the look with them', () => {
