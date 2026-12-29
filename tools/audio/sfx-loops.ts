@@ -434,7 +434,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's GU-11 brass clatters (#2310, #2327): 3 s masters, 48 kHz stereo, auto-trimmed to
 	// 1.87 s (shells_1, peak -5.4 dBFS) and 2.01 s (shells_2, peak -11.9 dBFS); core/audio/casings levels them.
 	{ name: 'shells_1', master: 'shells_1.wav' },
-	{ name: 'shells_2', master: 'shells_2.wav' }
+	{ name: 'shells_2', master: 'shells_2.wav' },
+	// David's Cyclone armour-off sound on Earth (#3447): 1.718 s master (44.1 kHz,
+	// identical stereo channels folded to mono), auto-trimmed to 1.693 s (from 0.025 s),
+	// -21.8 LUFS (mono Ogg), true peak -7.9 dBFS (AAC -7.85 dBFS); core/audio/armourChange levels it.
+	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

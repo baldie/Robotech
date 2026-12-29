@@ -151,6 +151,12 @@ export const OVERLAYS = {
 		on: ['lanePaint', 'glassFlake', 'evacuation', 'sign', 'shutter', 'farDoor'],
 		slope: 2
 	},
+	tyreMark: {
+		about: "A sliding Cyclone's tyre marks on the road",
+		issue: 3587,
+		on: ['lanePaint', 'glassFlake', 'evacuation'],
+		slope: 2
+	},
 	bulletHole: {
 		about: 'Bullet holes',
 		issue: 483,
