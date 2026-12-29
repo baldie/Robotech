@@ -92,7 +92,7 @@ export function createScoutBlocks(scene: Scene): ScoutBlocks {
 				);
 				const turn = s.heading - h;
 				root.rotation.y = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
-				for (const shoulder of shoulders) shoulder.rotation.x = -TIP * clawLift(s.claw);
+				for (const shoulder of shoulders) shoulder.rotation.x = -TIP * clawLift(s.claw, s.edge);
 			});
 		},
 		dispose() {

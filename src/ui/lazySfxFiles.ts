@@ -12,6 +12,7 @@ import { REPAIR_URLS } from './repairAudio';
 import { BEACON_URLS } from './beaconAudio';
 import { DOOR_URLS } from './doorAudio';
 import { driveUrls } from './driveAudio';
+import { ARMOUR_JETS_URLS } from './armourJetsAudio';
 import { FIRE_URLS } from './fireAudio';
 import { GEAR_URLS } from './gearAudio';
 import { SHELL_URLS } from './casingsAudio';
@@ -47,6 +48,8 @@ export function lazySfxFiles(): Record<string, string> {
 		...REPAIR_URLS,
 		...BEACON_URLS,
 		...TRAM_URLS,
+		// The Cyclone armour's back jets on Earth (#3449).
+		...ARMOUR_JETS_URLS,
 		...driveUrls(),
 		// The gear's own clip; its tire squeals are the driven car's, above.
 		landing_gear: GEAR_URLS.landing_gear,

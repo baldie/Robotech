@@ -238,3 +238,55 @@ describe('Continue to next level (#2907)', () => {
 		expect(page.again).not.toHaveBeenCalled();
 	});
 });
+
+describe("Earth's Victory choices (#3411)", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('shows Finish and Endless (no Continue or Fly again), calls finish, and hides while ending screens are open', () => {
+		vi.stubGlobal('document', { createElement: () => new El(), body: new El() });
+		const hud = new El();
+		const search = '?biome=earth&cityseed=5&at=chase&wave=won';
+		const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+		const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+		const rules = buildCityRules(data, code, { sim });
+		const run = {
+			...startRun(rules, { from: 'deck', speed: 0, stages: [] }),
+			waves: {
+				index: 2,
+				phase: 'won' as const,
+				phaseMs: 60_000,
+				escorts: []
+			}
+		};
+		const finish = vi.fn();
+		const act = vi.fn();
+		let ending = false;
+		const waves = wireWaves({
+			hud: hud as unknown as HTMLElement,
+			waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+			run: () => run,
+			rules: () => rules,
+			device: () => 'mouse',
+			retryDue: () => !ending,
+			again: vi.fn(),
+			nextBiome: () => 'Earth',
+			onward: vi.fn(),
+			earth: true,
+			finish,
+			endingActive: () => ending,
+			act,
+			refocus: vi.fn(),
+			input: { pressBuy: vi.fn(), pressReady: vi.fn(), storeCursor: () => 0, setStock() {} }
+		});
+		waves.frame({ ended: null, down: null });
+		const buttons = hud.all((e) => !!e.dataset['choice']);
+		expect(buttons.map((b) => b.dataset['choice'])).toEqual(['finish', 'endless']);
+		buttons[0]!.on.get('click')!();
+		expect(finish).toHaveBeenCalledTimes(1);
+		buttons[1]!.on.get('click')!();
+		expect(act).toHaveBeenCalledWith({ kind: 'endless' });
+		ending = true;
+		waves.frame({ ended: null, down: null });
+		expect(hud.all((e) => !!e.dataset['choice'])).toEqual([]);
+	});
+});
