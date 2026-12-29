@@ -160,22 +160,25 @@ describe('the change (#2915)', () => {
 		expect(k(again.run) - k(folding)).toBeCloseTo(1000 / 60 / 750, 5);
 	});
 
-	it('says as its parts begin to move, and how long they will: for the sound (#3298)', () => {
+	it('says as its parts begin to move, which way, and how long they will: for the sound (#3298, #3447)', () => {
 		const said = (steps: RunStep[]) => steps.flatMap((s) => s.armour?.moves ?? []);
 		const up = [stepRun(riding(), change, rules)];
 		expect(up[0]!.armour?.moves).toBeCloseTo(750, 5);
+		expect(up[0]!.armour?.way).toBe('up');
 		up.push(...play(up[0]!.run, CHANGE, STILL));
 		expect(said(up), 'once').toHaveLength(1);
 		// Turned round part way, only what it has come is left.
 		const part = after(up[0]!.run, 14, STILL);
 		const back = stepRun(part, change, rules);
 		expect(back.armour?.moves).toBeCloseTo(part.drive!.armour!.k * 750, 5);
+		expect(back.armour?.way).toBe('down');
 		// At speed it brakes first, with nothing moving yet.
 		const fast = play(riding(30, Math.PI / 2, -120), 1, change);
 		expect(fast[0]!.armour).toEqual({ change: 'up' });
 		fast.push(...play(fast[0]!.run, 180, STILL));
 		const off = fast.findIndex((s) => s.armour?.moves);
 		expect(fast[off]!.armour!.moves).toBeCloseTo(750, 5);
+		expect(fast[off]!.armour!.way).toBe('up');
 		expect(fast[off - 1]!.run.drive!.armour!.k).toBe(0);
 		expect(fast[off]!.run.drive!.armour!.k).toBeGreaterThan(0);
 	});

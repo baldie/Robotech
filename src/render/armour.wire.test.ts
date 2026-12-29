@@ -28,7 +28,9 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 	it('says each thing once', () => {
 		// Heard as its parts move (#3298), not as it is asked: at speed it brakes first.
 		expect(seen({ change: 'up' })).toEqual({});
-		expect(seen({ change: 'down', moves: 300 })).toEqual({ change: [[300]] });
+		expect(seen({ change: 'down', moves: 300, way: 'down' })).toEqual({ change: [[300, 'down']] });
+		// Braking before standing up (#3447): `moves` and `way` come on a later step without `change`.
+		expect(seen({ moves: 750, way: 'up' })).toEqual({ change: [[750, 'up']] });
 		expect(seen({ footfall: true })).toEqual({ footfall: [[]] });
 		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
 		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });

@@ -24,8 +24,8 @@ export const ARMOUR_FELT = {
 } as const;
 
 export interface ArmourWireDeps {
-	/** Its parts moving, for this many ms (#3298). */
-	readonly change: (ms: number) => void;
+	/** Its parts moving, for this many ms (#3298), `way` into armour or back to the bike (#3447). */
+	readonly change: (ms: number, way: 'up' | 'down') => void;
 	/** A foot came down (#3448). */
 	readonly footfall: () => void;
 	/** Its back thrusters lit (#3299): how loud, and the shake (m). */
@@ -42,7 +42,7 @@ export interface ArmourWireDeps {
 
 export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): void {
 	if (!event) return;
-	if (event.moves) to.change(event.moves);
+	if (event.moves) to.change(event.moves, event.way ?? event.change ?? 'up');
 	if (event.footfall) to.footfall();
 	if (event.jumped) to.jump(ARMOUR_FELT.jump, ARMOUR_FELT.push);
 	if (event.landed) {
