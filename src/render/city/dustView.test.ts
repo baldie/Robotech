@@ -80,3 +80,22 @@ it('raises it at the boots of an armour skidding on the sand, tails or none (#33
 	expect(view.paved({ x: (street.from + street.to) / 2, y: 0, z: street.at })).toBe(true);
 	expect(view.paved(EYE)).toBe(false);
 });
+
+it('fans off the side of a Cyclone sliding round, bigger than its tail, and marks the road (#3587)', () => {
+	const widest = (over: Partial<Drive>) => {
+		const view = createDustView(scene, TOWN, CITY_LOOK, {
+			lowPower: true,
+			trails: true,
+			marks: true
+		});
+		const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 15, ...over } as Drive;
+		for (let ms = 0; ms <= 600; ms += 20) {
+			const rider = { position: { x: -400, y: 0, z: (15 * ms) / 1000 }, facing: Math.PI / 2 };
+			view.frame(drive, rider, [], 1, ms, EYE);
+		}
+		return { puffs: view.meshes[0]!.thinInstanceCount, meshes: view.meshes.length };
+	};
+	const [rides, slides] = [widest({}), widest({ slide: { side: 1, left: 1 } })];
+	expect(slides.meshes).toBe(2);
+	expect(slides.puffs).toBeGreaterThan(rides.puffs);
+});

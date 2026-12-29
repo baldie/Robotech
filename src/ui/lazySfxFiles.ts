@@ -5,6 +5,7 @@
 // only by the check's probe (engineAudio AudioProbe.lazyFiles).
 import { BED, CITY_URLS } from './cityAudio';
 import { ALARM_URLS } from './carAlarmAudio';
+import { ARMOUR_CHANGE_URLS } from './armourChangeAudio';
 import { BLAST_URLS } from './blastDoorAudio';
 import { REPAIR_URLS } from './repairAudio';
 import { BEACON_URLS } from './beaconAudio';
@@ -48,6 +49,7 @@ export function lazySfxFiles(): Record<string, string> {
 		landing_gear: GEAR_URLS.landing_gear,
 		...FIRE_URLS,
 		...ARMOUR_JETS_URLS,
+		...ARMOUR_CHANGE_URLS,
 		...SHOP_URLS,
 		...SHELL_URLS
 	});

@@ -302,6 +302,8 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import type { FireAudio } from './ui/fireAudio';
+import type { InvidAudio } from './ui/invidAudio';
+import { pickInvidVoice } from './core/audio/invidPick';
 import { pickFireSound } from './core/audio/fire';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
@@ -323,6 +325,8 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { ArmourJetsAudio } from './ui/armourJetsAudio';
+import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
+import type { ArmourChangeAudio } from './ui/armourChangeAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -699,7 +703,7 @@ import {
 	pickContinue
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
-import { seatLivery, type Livery } from './core/livery/livery';
+import { seatColour, seatLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
 
@@ -1267,8 +1271,10 @@ if (overlay) {
 									wayIn?.city ??
 									cityMod.loadCityBiome(game.scene, joinedSearch(sharedMod), options);
 								// The picture as it will be, before it is drawn once (#3010): the own
-								// Veritech that transforms, and no space. The rules move over in `enter`.
+								// Veritech that transforms, in this seat's accent colour (#3649), and no space.
+								// The rules move over in `enter`.
 								if (guardian && !guardianCode) guardian.swap();
+								syncOwnCraftColour(seatColour(joined.client));
 								game.showSpace(false);
 								// The views the world's run will ask for, under the wait below, not after it (#3221).
 								if (viewsMod) {
@@ -1323,8 +1329,9 @@ if (overlay) {
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
 									joined.link.onClose(() => location.reload());
 								}
-								// The pilot's helmet in this seat's colour (#2343), as the others see it (#1737).
+								// The pilot's helmet (#2343) and Veritech accents (#3649) in this seat's colour, as the others see them (#1737).
 								ownLivery = seatLivery(joined.client);
+								syncOwnCraftColour(seatColour(joined.client));
 								footStage?.dispose();
 								footStage = null;
 								offerGuardian(!!rules.guardian);
@@ -1392,6 +1399,7 @@ if (overlay) {
 							others?.rest();
 							arrivals.stop();
 							// In the city already, there is no title to go back to.
+							if (!joinedCity) syncOwnCraftColour(null);
 							if (joinedCity) joined.client.close();
 							else
 								abandonJoin(
@@ -2005,10 +2013,13 @@ let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0)
  * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
  * with the big boom (#797) the fireball, its smoke and the shake.
  */
-function intruderDown(at: Vec3) {
+function intruderDown(at: Vec3, voiced = false) {
 	gunView.kill(at);
-	engineSound.film.kill();
-	hullBangs.push({ of: 'kill', at });
+	// One with a voice of its own (#3433) goes down in it.
+	if (!voiced) {
+		engineSound.film.kill();
+		hullBangs.push({ of: 'kill', at });
+	}
 	// Intruders down so far, for a headless check.
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
@@ -2569,6 +2580,13 @@ const padReplay = createPadReplay();
 let footStage: FootStage | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
+/** The local Veritech's accent colour (#3649): the seat's colour in multiplayer, else null (original yellow). */
+let ownCraftColour: string | null = null;
+function syncOwnCraftColour(colour: string | null): void {
+	if (colour === ownCraftColour) return;
+	ownCraftColour = colour;
+	game.setCraftColour(colour);
+}
 /** The supplies' view (#443): the city's, once a run has supplies in it. */
 let supplyView: SupplyView | null = null;
 /** The loot beams (#556), made the first time the run is in the city. */
@@ -2825,6 +2843,33 @@ function armourJetsWanted(): void {
 			armourJetsAudio.warm();
 		})
 		.catch((error: unknown) => console.warn('The armour jets sound is unavailable:', error));
+}
+/** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
+let cycloneWarning: CycloneWarningAudio | null = null;
+let cycloneWarningAsked = false;
+function cycloneWarningWanted(): void {
+	if (cycloneWarningAsked) return;
+	cycloneWarningAsked = true;
+	void import('./ui/cycloneWarningAudio')
+		.then(({ createCycloneWarningAudio }) => {
+			cycloneWarning = createCycloneWarningAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The Cyclone warnings are unavailable:', error));
+}
+/** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
+let armourChangeAudio: ArmourChangeAudio | null = null;
+let armourChangeAudioAsked = false;
+function armourChangeAudioWanted(): void {
+	if (armourChangeAudioAsked) return;
+	armourChangeAudioAsked = true;
+	void import('./ui/armourChangeAudio')
+		.then(({ createArmourChangeAudio }) => {
+			armourChangeAudio = createArmourChangeAudio(engineSound);
+			armourChangeAudio.warm();
+		})
+		.catch((error: unknown) =>
+			console.warn('The Cyclone armour change sound is unavailable:', error)
+		);
 }
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
@@ -3111,6 +3156,15 @@ function fireAudioWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The fire sound is unavailable:', error));
 }
+/** The Scouts' own voice (#3433, Experimental): null for today's sounds, and until its own are made. */
+const invidVoice = onEarth ? pickInvidVoice(search) : null;
+let invidAudio: InvidAudio | null = null;
+if (invidVoice)
+	void import('./ui/invidAudio')
+		.then(({ createInvidAudio }) => {
+			invidAudio = createInvidAudio(engineSound, invidVoice, { lowPower: isLowPower() });
+		})
+		.catch((error: unknown) => console.warn('The Invid voice is unavailable:', error));
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -3143,7 +3197,15 @@ function showHits(
 }
 /** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
 const armourWire: ArmourWireDeps = {
-	change: (ms) => engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs),
+	change: (ms, way) => {
+		armourChangeAudioWanted();
+		if (armourChangeAudio?.play(way)) {
+			engineSound.film.stopFold();
+			return;
+		}
+		armourChangeAudio?.stop();
+		engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs);
+	},
 	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
 		if (armourJetsOn) {
@@ -4434,6 +4496,7 @@ function reset(again = false, inWorld = false) {
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
+	armourChangeAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -4705,7 +4768,7 @@ guardPlaySurface(document, () => !menu.open);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
-// Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
+// Instant replay (spec, "Settled after the builder check"): the Use key (#3683) once the prompt shows.
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
@@ -5218,10 +5281,13 @@ engine.runRenderLoop(() => {
 		});
 		// The Earth town's Scout (#2895): its feet, light and quick, the sting as it finds you,
 		// and the kill's burst where it went down.
+		// ...or, with a voice picked (#3433), its own for all of that.
+		const voiced = invidAudio?.ready ? (step.invidActs ?? []) : null;
+		if (voiced) invidAudio?.step(voiced);
 		if (step.scouts) {
-			for (const at of step.scouts.steps ?? [])
+			for (const at of (!voiced && step.scouts.steps) || [])
 				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
-			for (const at of step.scouts.lifts ?? [])
+			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
 			// A Soldier's feet, its arm going up with its call, and its laser (#3424): stand-ins, till #3433.
 			for (const at of step.scouts.walks ?? [])
@@ -5272,8 +5338,14 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
-			if (step.scouts.spotted) soundAlert();
-			for (const at of step.scouts.down ?? []) intruderDown({ ...at, y: at.y + 1 });
+			// One of the bigger ones finding you, or going down, sounds as it did.
+			const told = voiced?.filter((a) => a.what === 'notice').length ?? 0;
+			if ((step.scouts.spotted ?? 0) > told) soundAlert();
+			for (const at of step.scouts.down ?? [])
+				intruderDown(
+					{ ...at, y: at.y + 1 },
+					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01)
+				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
 		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
@@ -5437,6 +5509,8 @@ engine.runRenderLoop(() => {
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
+		// The Cyclone's warnings (#3462): its tank nearly empty, or one blow from its last.
+		cycloneWarning?.step(step);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
@@ -5957,6 +6031,10 @@ engine.runRenderLoop(() => {
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {
 		cycloneHumWanted();
+		cycloneWarningWanted();
+		cycloneWarning?.warm();
+		armourChangeAudioWanted();
+		armourChangeAudio?.warm();
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
 			paused
@@ -6977,6 +7055,20 @@ engine.runRenderLoop(() => {
 		const said = String(fireAudio.playing);
 		if (document.body.dataset['fires'] !== said) document.body.dataset['fires'] = said;
 	}
+	// The Scouts' own voice (#3433).
+	if (invidAudio) {
+		invidAudio.frame(
+			run.clock,
+			inCity && ended === null && !paused ? (run.scouts ?? []) : null,
+			hearer
+		);
+		// What has played of it and how many go on, for a headless check.
+		const { plays, loops } = invidAudio.heard;
+		const said = `${Object.entries(plays)
+			.map(([k, n]) => `${k}:${n}`)
+			.join(' ')} loops:${loops}`;
+		if (document.body.dataset['invidVoice'] !== said) document.body.dataset['invidVoice'] = said;
+	}
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	{
@@ -7224,6 +7316,11 @@ engine.runRenderLoop(() => {
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
 		// Down in a hangar (#1771), its own: nobody below is drawn, and from below nobody at all.
 		// Their tags fade with distance from the eye (#2241).
+		// Keep the local Veritech's accent colour aligned with this seat's colour across re-seats (#3649).
+		if (mpTabs?.client) {
+			const colour = seatColour(mpTabs.client);
+			if (colour) syncOwnCraftColour(colour);
+		}
 		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(
 			othersAt,

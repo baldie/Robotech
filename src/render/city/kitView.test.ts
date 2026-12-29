@@ -6,6 +6,9 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import type { ItemRef } from '../../core/city/kits';
+import { interiorFor } from '../../core/city/interior';
+import { townLayout } from '../../core/earth/town';
+import { dayMapSteps, type DayMap } from './daylightView';
 import { InstanceSet, instanceMatrix, placementMatrix, type KitItems } from './kitView';
 import { CITY_LOOK } from './looks';
 
@@ -354,5 +357,126 @@ describe('InstanceSet made again and again (#675)', () => {
 		expect(glass!.disableDepthWrite).toBe(true);
 		expect(body!.disableDepthWrite).toBe(false);
 		expect(glass).not.toBe(body);
+	});
+
+	it('frees a shared material when one set has several items sharing it (#3686)', () => {
+		const { scene, box } = setup();
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const items = ['rooms/sofa', 'rooms/armchair', 'rooms/sill'] as ItemRef[];
+		const sources: KitItems = new Map(
+			items.map((item) => {
+				const mesh = box.clone(item);
+				mesh.makeGeometryUnique();
+				mesh.setEnabled(false);
+				return [item, { parts: [{ mesh, map }], triangles: 12 }] as const;
+			})
+		);
+		const placements = items.map((item, i) => ({
+			item,
+			x: i * 2,
+			y: 0,
+			z: 0,
+			yaw: 0,
+			scale: 1,
+			prop: -1
+		}));
+		const before = scene.materials.length;
+		const set = new InstanceSet(scene, sources, placements, {
+			name: 'Offices',
+			look: CITY_LOOK,
+			parent: null,
+			reach: () => 400,
+			shadow: 'interior-only'
+		});
+		// All three items share one material.
+		expect(scene.materials.length).toBe(before + 1);
+		set.dispose();
+		// Disposing the set releases every part's claim on that material, not just one.
+		expect(scene.materials.length).toBe(before);
+	});
+
+	it('rebinds every item of an abandoned home to the new daylight map after leaving and re-entering (#3686)', () => {
+		const { scene, box } = setup();
+		const white = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const paperTex = RawTexture.CreateRGBATexture(
+			new Uint8Array([255, 255, 255, 255]),
+			1,
+			1,
+			scene
+		);
+		const items: readonly (readonly [ItemRef, RawTexture])[] = [
+			['rooms/sofa', white],
+			['rooms/armchair', white],
+			['rooms/sill', white],
+			['rooms/floor-wood', white],
+			['rooms/floor-tiles', white],
+			['office/paper', paperTex]
+		];
+		const sources: KitItems = new Map(
+			items.map(([item, map]) => {
+				const mesh = box.clone(item);
+				mesh.makeGeometryUnique();
+				mesh.setEnabled(false);
+				return [item, { parts: [{ mesh, map }], triangles: 12 }] as const;
+			})
+		);
+		const placements = items.map(([item], i) => ({
+			item,
+			x: i,
+			y: 0,
+			z: 0,
+			yaw: 0,
+			scale: 1,
+			prop: -1
+		}));
+		const house = interiorFor(townLayout(5), 0);
+		const makeDay = (): DayMap => {
+			const steps = dayMapSteps(scene, house);
+			for (;;) {
+				const r = steps.next();
+				if (r.done) return r.value!;
+			}
+		};
+		const makeSet = (day: DayMap) =>
+			new InstanceSet(scene, sources, placements, {
+				name: 'Offices',
+				look: CITY_LOOK,
+				parent: null,
+				reach: (item) =>
+					item === 'office/paper' ? 24 : item.startsWith('rooms/floor-') ? 38 : 400,
+				charrable: () => true,
+				shadow: 'interior-only',
+				day
+			});
+
+		// First visit, then leaving far enough that the house's furniture and daylight map are disposed.
+		const day1 = makeDay();
+		const set1 = makeSet(day1);
+		set1.updateFixed(new Vector3(0, 0, 0));
+		const dayMapOf = (mesh: Mesh) => {
+			const mat = mesh.material as unknown as {
+				_textures?: Record<string, { _texture: unknown }>;
+			};
+			return mat._textures?.['dayMap'];
+		};
+		const day1Tex = dayMapOf(set1.meshes()[0]!);
+		expect(day1Tex).toBeDefined();
+		expect(day1Tex!._texture).not.toBeNull();
+		set1.dispose();
+		day1.dispose();
+		expect(day1Tex!._texture).toBeNull();
+
+		// Re-entering the same house: a fresh daylight map and fresh set.
+		const day2 = makeDay();
+		const set2 = makeSet(day2);
+		set2.updateFixed(new Vector3(0, 0, 0));
+		for (const mesh of set2.meshes()) {
+			const dayMap = dayMapOf(mesh);
+			expect(dayMap, `${mesh.name} has a dayMap`).toBeDefined();
+			expect(dayMap, `${mesh.name} does not reuse the disposed dayMap`).not.toBe(day1Tex);
+			expect(dayMap!._texture, `${mesh.name}'s dayMap GPU texture is live`).not.toBeNull();
+		}
+		set2.dispose();
+		day2.dispose();
 	});
 });

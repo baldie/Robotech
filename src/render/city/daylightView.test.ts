@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { interiorFor } from '../../core/city/interior';
 import { macrossCity } from '../../core/city/levels';
 import { townLayout } from '../../core/earth/town';
-import { DAY_LOOK, dayMapSteps, dayToneAt, type DayMap } from './daylightView';
+import { DAY_LOOK, dayMapSteps, dayToneAt, unlitDay, type DayMap } from './daylightView';
 
 const drained = (scene: Scene, inside: Parameters<typeof dayMapSteps>[1]): DayMap | null => {
 	const steps = dayMapSteps(scene, inside);
@@ -31,4 +31,18 @@ it('shades the pilot in a drawn abandoned house, and nowhere else (#2892)', () =
 	expect(dayToneAt(scene, x, y, z)).toEqual([1, 1, 1]);
 	// A city's building has none.
 	expect(drained(scene, interiorFor(macrossCity(5), 0))).toBeNull();
+});
+
+it('gives each GPU daylight map its own id, even for the same house or unlitDay (#3686)', () => {
+	const scene = new Scene(new NullEngine());
+	const house = interiorFor(townLayout(5), 0);
+	const a = drained(scene, house)!;
+	const b = drained(scene, house)!;
+	const u1 = unlitDay(scene);
+	const u2 = unlitDay(scene);
+	expect(new Set([a.id, b.id, u1.id, u2.id]).size).toBe(4);
+	a.dispose();
+	b.dispose();
+	u1.dispose();
+	u2.dispose();
 });

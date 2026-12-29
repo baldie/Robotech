@@ -117,6 +117,21 @@ export function liveryOf(hex: string): Livery {
 }
 
 /**
+ * This page's own seat colour (`#rrggbb`) from the roster (#3649), as the other
+ * pages see it: null in single player, before a seat, or for a seat not on the
+ * roster (so single player keeps the Veritech's original yellow accents).
+ */
+export function seatColour(
+	seat: {
+		readonly you: number | null;
+		readonly roster: readonly { readonly id: number; readonly colour: string }[];
+	} | null
+): string | null {
+	const mine = seat && seat.you !== null ? seat.roster.find((r) => r.id === seat.you) : undefined;
+	return mine?.colour ?? null;
+}
+
+/**
  * This page's own livery (#2343): its seat's colour from the roster, as the
  * other pages see it (#1737), so the local pilot's helmet matches. Red, today's,
  * in single player, before a seat, or for a seat not on the roster.
@@ -127,8 +142,8 @@ export function seatLivery(
 		readonly roster: readonly { readonly id: number; readonly colour: string }[];
 	} | null
 ): Livery {
-	const mine = seat && seat.you !== null ? seat.roster.find((r) => r.id === seat.you) : undefined;
-	return mine ? liveryOf(mine.colour) : 'red';
+	const colour = seatColour(seat);
+	return colour ? liveryOf(colour) : 'red';
 }
 
 /** `rgb` in the livery's colour: its hue turned as red's would be, lightness and saturation kept. */

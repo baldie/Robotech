@@ -1,0 +1,18 @@
+import { choice } from '../experimentEntry';
+
+// `?invidvoice=crab|walker|hive` (core/audio/invidPick pickInvidVoice): `view`. Sound only: they do what they did.
+export const order = 279.7;
+
+export default choice({
+	param: 'invidvoice',
+	label: 'Invid voice',
+	about:
+		'On Earth, what a Scout sounds like: walking, noticing you, its claw going up, and the rest. The bigger Invid keep their stand-ins until you pick one',
+	issue: 3433,
+	options: [
+		{ value: 'today', label: "Today's sounds" },
+		{ value: 'crab', label: 'A · Crab' },
+		{ value: 'walker', label: 'B · Walker' },
+		{ value: 'hive', label: 'C · Hive' }
+	]
+});

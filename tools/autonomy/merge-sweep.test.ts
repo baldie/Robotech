@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+	CI_WORKFLOW_PATH,
 	DEPLOY_CAP,
+	FULL_CI_STEPS,
 	MERGE_GAP_MS,
 	candidates,
 	capAllows,
@@ -9,6 +13,9 @@ import {
 	decide,
 	deploysAdded,
 	deploysInLastDay,
+	findGreenTreeRun,
+	githubDeps,
+	isFullCiRun,
 	readReviewGate,
 	runSweep,
 	mainState,
@@ -18,6 +25,7 @@ import {
 	isAgentPr,
 	isIdle,
 	runIdOf,
+	sameTreeCiCandidates,
 	stuckCauses,
 	stuckComment,
 	stuckKey,
@@ -31,14 +39,20 @@ import {
 	runAsDavidPass,
 	unsignedAgentComments,
 	type AsDavidDeps,
+	type CiWorkflowRun,
+	type MainTreeDeps,
 	type RecentComment,
 	type StuckDeps,
 	type CheckRun,
 	type MainCommit,
 	type OpenPr,
 	type SweepDeps,
-	type BatchDeps
+	type BatchDeps,
+	type WorkflowJob
 } from './merge-sweep.ts';
+import { ciDrift } from './ci-drift.ts';
+import { countCalls } from './github-calls.ts';
+import { patientFetch } from './rate-limit.ts';
 import {
 	batchBody,
 	batchOutcome,
@@ -1848,5 +1862,578 @@ describe('pipeline-only PRs (#1970)', () => {
 		// Pipeline PRs never ride in a game batch, nor in a bisect.
 		expect(planLane([ready[0]!, ready[2]!], [1, 3, 5])).toEqual({ batch: [1] });
 		expect(planLane([{ number: 4, pipeline: false }], [])).toEqual({ batch: [] });
+	});
+});
+
+// --- Same-tree green batch/PR result for main (#3647) ------------------------
+
+describe('same-tree green ci.yml fallback for main (#3647)', () => {
+	const TREE_A = '3dc531fb8da3193f93a1cabfa8b04d29bb3872f6';
+	const TREE_B = '4a8da91d43111a7cae0375afadadde474df7bcfc';
+	const MAIN_SHA = '9decc92d860fd2e9d55eaca54dff53a729c4e16c';
+	const BATCH_SHA = '29f63cab9f0a4abacf67642fd75a01fea6d0f4a7';
+	const OPUS = 'Built by: Opus 5.5 (Opus tier)';
+	const p = (n: number, over: Partial<OpenPr> = {}) =>
+		pr(n, { headRef: `issue-${n}`, body: OPUS, ...over });
+
+	const ciRun = (over: Partial<CiWorkflowRun> = {}): CiWorkflowRun => ({
+		id: 52383774843,
+		path: CI_WORKFLOW_PATH,
+		repo: REPO,
+		headRepo: REPO,
+		headBranch: 'batch/796e714-3616-3622',
+		headSha: BATCH_SHA,
+		treeSha: TREE_A,
+		status: 'completed',
+		conclusion: 'success',
+		createdAt: '2026-12-28T20:55:36Z',
+		...over
+	});
+	/** Main's moves around that run: 796e714 was its head when the run started. */
+	const MAIN_BEFORE = '796e714e00000000000000000000000000000000';
+	const MOVES = [
+		{ at: '2026-12-28T21:16:51Z', sha: MAIN_SHA },
+		{ at: '2026-12-28T20:49:41Z', sha: MAIN_BEFORE },
+		{ at: '2026-12-28T20:10:00Z', sha: 'older' }
+	];
+
+	/** Full (non-reduced) job list matching `.github/workflows/ci.yml` on a push to main. */
+	function fullJobs(
+		override?: Record<
+			string,
+			{
+				status?: string;
+				conclusion?: string | null;
+				steps?: Record<string, { status?: string; conclusion?: string | null }>;
+			}
+		>
+	): WorkflowJob[] {
+		const spec: [string, string[]][] = [
+			['ci', []],
+			['visual', []],
+			['ci fast', ['Run npm run ci:fast']],
+			['ci sweep 1/3', ['Sweeps (every one)']],
+			['ci sweep 2/3', ['Sweeps (every one)']],
+			['ci sweep 3/3', ['Sweeps (every one)']],
+			['ci assets', ['Asset pipeline (tests, bake, drift check)']],
+			[
+				'ci build',
+				['Run npm run build', 'Run npm run credits:verify', 'First-play budget', 'Accessibility']
+			],
+			['visual 1/3', ['Run npm run build', 'Run npm run visual -- --shard 1/3']],
+			['visual 2/3', ['Run npm run build', 'Run npm run visual -- --shard 2/3']],
+			['visual 3/3', ['Run npm run build', 'Run npm run visual -- --shard 3/3']],
+			['visual shadows', ['Run npm run build', 'Run npm run shadows']]
+		];
+		let jid = 100;
+		return spec.map(([name, steps]) => {
+			const ov = override?.[name];
+			return {
+				id: jid++,
+				name,
+				status: ov?.status ?? 'completed',
+				conclusion: ov && 'conclusion' in ov ? ov.conclusion! : 'success',
+				steps: steps.map((s) => {
+					const sov = ov?.steps?.[s];
+					return {
+						name: s,
+						status: sov?.status ?? 'completed',
+						conclusion: sov && 'conclusion' in sov ? sov.conclusion! : 'success'
+					};
+				})
+			};
+		});
+	}
+
+	function setup(o: {
+		mainRuns?: CheckRun[];
+		prs?: OpenPr[];
+		contains?: Record<string, string[]>;
+		bugs?: { number: number; body: string }[];
+		mainTree?: Partial<MainTreeDeps>;
+		files?: Record<number, string[]>;
+		batch?: BatchDeps;
+	}) {
+		const merges: number[] = [];
+		const lines: string[] = [];
+		let head = MAIN_SHA;
+		let treeLookups = 0;
+		let runsLookups = 0;
+		let jobsLookups = 0;
+		const compared: string[] = [];
+		const mainTree: MainTreeDeps = {
+			treeOf: async (sha) => {
+				treeLookups++;
+				return o.mainTree?.treeOf ? o.mainTree.treeOf(sha) : TREE_A;
+			},
+			recentCiRuns: async () => {
+				runsLookups++;
+				return o.mainTree?.recentCiRuns ? o.mainTree.recentCiRuns() : [ciRun()];
+			},
+			workflowJobs: async (id) => {
+				jobsLookups++;
+				return o.mainTree?.workflowJobs ? o.mainTree.workflowJobs(id) : fullJobs();
+			},
+			mainMoves: async () => (o.mainTree?.mainMoves ? o.mainTree.mainMoves() : MOVES),
+			contains: async (sha, mainSha) => {
+				compared.push(`${mainSha}...${sha}`);
+				return o.mainTree?.contains ? o.mainTree.contains(sha, mainSha) : true;
+			}
+		};
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date('2026-12-28T21:19:00Z'),
+			sleep: async () => {},
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => o.prs ?? [p(3615)],
+			getPr: async (n) => ({ headSha: `sha${n}`, mergeableState: 'clean', draft: false }),
+			checkRuns: async (sha) =>
+				sha === MAIN_SHA ? (o.mainRuns ?? []) : sha.startsWith('m') ? [] : GREEN(),
+			mainCommits: async () => ({ headSha: MAIN_SHA, commits: [] }),
+			merge: async (n) => {
+				merges.push(n);
+				head = `m${merges.length}`;
+			},
+			prFiles: async (n) => o.files?.[n] ?? ['src/render/x.ts'],
+			reviewStatuses: async () => [],
+			issueLabels: async () => [],
+			mainHead: async () => head,
+			containsMain: async (sha, main) => (o.contains?.[sha] ?? []).includes(main),
+			openRedBugs: async () => o.bugs ?? [],
+			mainTree,
+			...(o.batch ? { batch: o.batch } : {})
+		};
+		return {
+			deps,
+			merges,
+			lines,
+			compared,
+			counts: () => ({ treeLookups, runsLookups, jobsLookups })
+		};
+	}
+
+	it('same tree green: merges one untested PR and names the relied-on run in the sweep log', async () => {
+		const f = setup({ mainRuns: [], prs: [p(3615), p(3616)] });
+		expect(await runSweep(f.deps)).toEqual([3615]);
+		expect(f.lines.some((l) => l.includes('52383774843') && l.includes('3dc531fb'))).toBe(true);
+		expect(f.lines.some((l) => l.includes('#3615: merged') && l.includes('52383774843'))).toBe(
+			true
+		);
+		// Still at most one untested combination per run, and none on top of an untested merge.
+		expect(
+			f.lines.some((l) => l.startsWith('#3616: skip, untested combination: waits on main ci at m1'))
+		).toBe(true);
+		expect(f.counts()).toEqual({ treeLookups: 1, runsLookups: 1, jobsLookups: 1 });
+	});
+
+	it('pipeline lane also accepts a same-tree green run instead of opening a batch of one', async () => {
+		let batchOpened = false;
+		const f = setup({
+			mainRuns: [],
+			prs: [p(3615), p(3616)],
+			files: { 3615: ['tools/autonomy/merge-sweep.ts'] },
+			batch: {
+				openBatches: async () => [],
+				createBranch: async () => {
+					batchOpened = true;
+				},
+				mergeInto: async () => 'merged',
+				deleteBranch: async () => {},
+				openPr: async () => {
+					batchOpened = true;
+					return 999;
+				},
+				closeBatch: async () => {},
+				culpritMarks: async () => [],
+				comment: async () => {}
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([3615]);
+		expect(batchOpened).toBe(false);
+		expect(
+			f.lines.some(
+				(l) =>
+					l.includes('#3615: merged') && l.includes('52383774843') && l.includes('pipeline lane')
+			)
+		).toBe(true);
+	});
+
+	it('different tree (and non-full hash): waits, while an exact full tree hash merges', async () => {
+		expect(sameTreeCiCandidates([ciRun({ treeSha: TREE_B })], TREE_A, REPO)).toEqual([]);
+		expect(sameTreeCiCandidates([ciRun({ treeSha: TREE_A.slice(0, 8) })], TREE_A, REPO)).toEqual(
+			[]
+		);
+		expect(sameTreeCiCandidates([ciRun({ treeSha: TREE_A })], TREE_A, REPO)).toHaveLength(1);
+
+		const wait = setup({
+			mainRuns: [],
+			prs: [p(3615), p(3616)],
+			mainTree: { recentCiRuns: async () => [ciRun({ treeSha: TREE_B })] }
+		});
+		expect(await runSweep(wait.deps)).toEqual([]);
+		expect(wait.lines).toContain(
+			'#3615: skip, untested combination: waits on main ci at 9decc92 (none)'
+		);
+		// Memoized per main head within the sweep: two waiting PRs still cost only one lookup.
+		expect(wait.counts()).toEqual({ treeLookups: 1, runsLookups: 1, jobsLookups: 0 });
+	});
+
+	it('same tree but failed or unfinished: waits', async () => {
+		for (const bad of [
+			ciRun({ conclusion: 'failure' }),
+			ciRun({ conclusion: 'cancelled' }),
+			ciRun({ status: 'in_progress', conclusion: null }),
+			ciRun({ status: 'queued', conclusion: null })
+		]) {
+			const f = setup({ mainRuns: [], mainTree: { recentCiRuns: async () => [bad] } });
+			expect(await runSweep(f.deps)).toEqual([]);
+		}
+		// Run header claims success, but visual job is not completed success.
+		const redVisual = setup({
+			mainRuns: [],
+			mainTree: { workflowJobs: async () => fullJobs({ visual: { conclusion: 'failure' } }) }
+		});
+		expect(await runSweep(redVisual.deps)).toEqual([]);
+		expect(
+			redVisual.lines.some((l) => l.includes('ignoring same-tree ci.yml run 52383774843'))
+		).toBe(true);
+	});
+
+	it('a reduced run: waits (any skipped tier or subset sweep), while a full run passes', async () => {
+		expect(isFullCiRun(fullJobs()).full).toBe(true);
+		const reducedCases: [string, WorkflowJob[]][] = [
+			[
+				'subset sweeps',
+				fullJobs({
+					'ci sweep 2/3': { steps: { 'Sweeps (every one)': { conclusion: 'skipped' } } }
+				})
+			],
+			[
+				'assets skipped',
+				fullJobs({
+					'ci assets': {
+						steps: { 'Asset pipeline (tests, bake, drift check)': { conclusion: 'skipped' } }
+					}
+				})
+			],
+			[
+				'docs-only ci fast',
+				fullJobs({
+					'ci fast': { steps: { 'Run npm run ci:fast': { conclusion: 'skipped' } } }
+				})
+			],
+			[
+				'visual skipped in ci build',
+				fullJobs({
+					'ci build': { steps: { 'First-play budget': { conclusion: 'skipped' } } }
+				})
+			],
+			[
+				'visual shard skipped',
+				fullJobs({
+					'visual 3/3': {
+						steps: { 'Run npm run visual -- --shard 3/3': { conclusion: 'skipped' } }
+					}
+				})
+			],
+			[
+				'shadows skipped',
+				fullJobs({
+					'visual shadows': { steps: { 'Run npm run shadows': { conclusion: 'skipped' } } }
+				})
+			],
+			['missing visual job', fullJobs().filter((j) => j.name !== 'visual')]
+		];
+		for (const [label, jobs] of reducedCases) {
+			expect(isFullCiRun(jobs).full, label).toBe(false);
+			const f = setup({ mainRuns: [], mainTree: { workflowJobs: async () => jobs } });
+			expect(await runSweep(f.deps), label).toEqual([]);
+			expect(
+				f.lines.some((l) => l.includes('ignoring same-tree ci.yml run 52383774843')),
+				label
+			).toBe(true);
+		}
+		// If the newest matching run was reduced, an older full matching run still counts.
+		const fallback = setup({
+			mainRuns: [],
+			mainTree: {
+				recentCiRuns: async () => [ciRun({ id: 9002 }), ciRun({ id: 9001 })],
+				workflowJobs: async (id) =>
+					id === 9002
+						? fullJobs({
+								'ci assets': {
+									steps: { 'Asset pipeline (tests, bake, drift check)': { conclusion: 'skipped' } }
+								}
+							})
+						: fullJobs()
+			}
+		});
+		expect(await runSweep(fallback.deps)).toEqual([3615]);
+		expect(fallback.lines.some((l) => l.includes('run 9001'))).toBe(true);
+	});
+
+	it('a fork run (or another workflow / no branch): waits', async () => {
+		const badRuns = [
+			ciRun({ headRepo: 'stranger/Robotech' }),
+			ciRun({ headRepo: null }),
+			ciRun({ repo: 'stranger/Robotech' }),
+			ciRun({ headBranch: null }),
+			ciRun({ headBranch: '' }),
+			ciRun({ path: '.github/workflows/other.yml' })
+		];
+		for (const bad of badRuns) {
+			const f = setup({ mainRuns: [], mainTree: { recentCiRuns: async () => [bad] } });
+			expect(await runSweep(f.deps)).toEqual([]);
+			expect(f.counts().jobsLookups).toBe(0);
+		}
+		// Same run on this repo's own branch merges.
+		const own = setup({ mainRuns: [], mainTree: { recentCiRuns: async () => [ciRun()] } });
+		expect(await runSweep(own.deps)).toEqual([3615]);
+	});
+
+	it("main's own ci red (or already completed / failing part): holds, never overridden by a same-tree run", async () => {
+		const redMain = setup({
+			mainRuns: [run('ci', 'failure')],
+			bugs: [{ number: 1670, body: '<!-- red-ci-test: x -->' }]
+		});
+		expect(await runSweep(redMain.deps)).toEqual([]);
+		expect(redMain.lines).toContain('#3615: skip, main red (#1670)');
+		expect(redMain.counts()).toEqual({ treeLookups: 0, runsLookups: 0, jobsLookups: 0 });
+
+		// Even a completed cancelled main ci or an already-failed ci part wins over tree reuse.
+		const cancelledMain = setup({ mainRuns: [run('ci', 'cancelled')] });
+		expect(await runSweep(cancelledMain.deps)).toEqual([]);
+		expect(cancelledMain.counts()).toEqual({ treeLookups: 0, runsLookups: 0, jobsLookups: 0 });
+
+		const failedPart = setup({ mainRuns: [run('ci fast', 'failure')] });
+		expect(await runSweep(failedPart.deps)).toEqual([]);
+		expect(failedPart.counts()).toEqual({ treeLookups: 0, runsLookups: 0, jobsLookups: 0 });
+
+		// Meanwhile an in-progress main ci with no failure yet uses the same-tree run.
+		const runningMain = setup({ mainRuns: [run('ci', null, 'in_progress')] });
+		expect(await runSweep(runningMain.deps)).toEqual([3615]);
+	});
+
+	it('a read error (tree, runs, or jobs): waits as today without throwing', async () => {
+		const errTree = setup({
+			mainRuns: [],
+			mainTree: {
+				treeOf: async () => {
+					throw new Error('502');
+				}
+			}
+		});
+		expect(await runSweep(errTree.deps)).toEqual([]);
+		expect(errTree.lines.some((l) => l.includes('could not check same-tree ci runs (502)'))).toBe(
+			true
+		);
+
+		const errRuns = setup({
+			mainRuns: [],
+			mainTree: {
+				recentCiRuns: async () => {
+					throw new Error('503');
+				}
+			}
+		});
+		expect(await runSweep(errRuns.deps)).toEqual([]);
+		expect(errRuns.lines.some((l) => l.includes('could not check same-tree ci runs (503)'))).toBe(
+			true
+		);
+
+		const errJobs = setup({
+			mainRuns: [],
+			mainTree: {
+				workflowJobs: async () => {
+					throw new Error('504');
+				}
+			}
+		});
+		expect(await runSweep(errJobs.deps)).toEqual([]);
+		expect(
+			errJobs.lines.some((l) => l.includes('could not read jobs for ci.yml run 52383774843 (504)'))
+		).toBe(true);
+	});
+
+	it("the run's head did not contain main when it was tested: waits; one that did merges", async () => {
+		// GitHub tested the merge of the head with main, so a stale head's own tree was never tested.
+		const stale = setup({ mainRuns: [], mainTree: { contains: async () => false } });
+		expect(await runSweep(stale.deps)).toEqual([]);
+		expect(stale.compared).toEqual([`${MAIN_BEFORE}...${BATCH_SHA}`]);
+		expect(
+			stale.lines.some(
+				(l) =>
+					l.includes('ignoring same-tree ci.yml run 52383774843') &&
+					l.includes('did not contain main 796e714')
+			)
+		).toBe(true);
+
+		const current = setup({
+			mainRuns: [],
+			mainTree: { contains: async (_sha, mainSha) => mainSha === MAIN_BEFORE }
+		});
+		expect(await runSweep(current.deps)).toEqual([3615]);
+		expect(current.compared).toEqual([`${MAIN_BEFORE}...${BATCH_SHA}`]);
+	});
+
+	it('a stale newer run does not hide an older one whose head contained main', async () => {
+		const f = setup({
+			mainRuns: [],
+			mainTree: {
+				recentCiRuns: async () => [ciRun({ id: 9002, headSha: 'stale' }), ciRun({ id: 9001 })],
+				contains: async (sha) => sha !== 'stale'
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([3615]);
+		expect(f.lines.some((l) => l.includes('#3615: merged') && l.includes('run 9001'))).toBe(true);
+	});
+
+	it('main moved within a minute of the run: the head must contain the newer main', async () => {
+		const f = setup({
+			mainRuns: [],
+			mainTree: {
+				mainMoves: async () => [{ at: '2026-12-28T20:55:50Z', sha: 'newer' }, ...MOVES.slice(1)],
+				contains: async (_sha, mainSha) => mainSha !== 'newer'
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.compared).toEqual([`newer...${BATCH_SHA}`]);
+	});
+
+	it('main at the time of the run cannot be read: waits', async () => {
+		const fail = async () => {
+			throw new Error('502');
+		};
+		const unread: Partial<MainTreeDeps>[] = [
+			{ mainMoves: fail },
+			{ contains: fail },
+			{ mainMoves: async () => [] },
+			// The moves listed do not reach back to the run.
+			{ mainMoves: async () => MOVES.slice(0, 1) },
+			{ mainMoves: async () => [{ at: 'not a time', sha: MAIN_BEFORE }] },
+			{ recentCiRuns: async () => [ciRun({ createdAt: '' })] }
+		];
+		for (const [i, mainTree] of unread.entries()) {
+			const f = setup({ mainRuns: [], mainTree });
+			expect(await runSweep(f.deps), `case ${i}`).toEqual([]);
+			expect(
+				f.lines.some((l) => l.includes('could not read main as of ci.yml run 52383774843')),
+				`case ${i}`
+			).toBe(true);
+		}
+	});
+
+	it('githubDeps wires mainTree through the counted client and costs 5 calls on a match', async () => {
+		const seen: string[] = [];
+		const calls = countCalls(async (url) => {
+			seen.push(url);
+			const path = new URL(url).pathname;
+			if (path === `/repos/${REPO}/commits/${MAIN_SHA}`) {
+				return new Response(JSON.stringify({ commit: { tree: { sha: TREE_A } } }));
+			}
+			if (path === `/repos/${REPO}/actions/workflows/ci.yml/runs`) {
+				return new Response(
+					JSON.stringify({
+						workflow_runs: [
+							{
+								id: 52383774843,
+								path: CI_WORKFLOW_PATH,
+								repository: { full_name: REPO },
+								head_repository: { full_name: REPO },
+								head_branch: 'batch/796e714-3616-3622',
+								head_sha: BATCH_SHA,
+								head_commit: { id: BATCH_SHA, tree_id: TREE_A },
+								status: 'completed',
+								conclusion: 'success',
+								created_at: '2026-12-28T20:55:36Z'
+							}
+						]
+					})
+				);
+			}
+			if (path === `/repos/${REPO}/actions/runs/52383774843/jobs`) {
+				return new Response(JSON.stringify({ jobs: fullJobs() }));
+			}
+			if (path === `/repos/${REPO}/activity`) {
+				expect(new URL(url).searchParams.get('ref')).toBe('refs/heads/main');
+				return new Response(
+					JSON.stringify(MOVES.map((m) => ({ timestamp: m.at, after: m.sha, before: 'x' })))
+				);
+			}
+			if (path === `/repos/${REPO}/compare/${MAIN_BEFORE}...${BATCH_SHA}`) {
+				return new Response(JSON.stringify({ behind_by: 0 }));
+			}
+			return new Response('not found', { status: 404 });
+		});
+		const deps = githubDeps(REPO, 'tok', undefined, patientFetch(calls.send));
+		expect(deps.mainTree).toBeDefined();
+		const hit = await findGreenTreeRun(deps.mainTree!, MAIN_SHA, REPO, () => {});
+		expect(hit).toEqual({
+			runId: 52383774843,
+			headSha: BATCH_SHA,
+			headBranch: 'batch/796e714-3616-3622',
+			treeSha: TREE_A
+		});
+		expect(seen).toHaveLength(5);
+		expect(calls.line()).toContain('GitHub calls: 5 (0 repeat reads)');
+	});
+
+	describe('FULL_CI_STEPS matches .github/workflows/ci.yml', () => {
+		const yml = readFileSync(join(process.cwd(), '.github/workflows/ci.yml'), 'utf8');
+		/** Drift after replacing the one `from` in ci.yml. */
+		const after = (from: string, to: string) => {
+			expect(yml.split(from), `ci.yml should hold "${from}" once`).toHaveLength(2);
+			return ciDrift(
+				yml.replace(from, () => to),
+				FULL_CI_STEPS
+			).join('\n');
+		};
+
+		it('today: every job and conditional step is listed or a known exception', () => {
+			expect(ciDrift(yml, FULL_CI_STEPS)).toEqual([]);
+		});
+
+		it('fails on a new conditional step, named or not', () => {
+			const at = '      - name: First-play budget\n';
+			expect(
+				after(
+					at,
+					`      - name: Relay\n        if: steps.scope.outputs.relay == 'true'\n        run: npm run relay\n${at}`
+				)
+			).toContain('ci build: conditional step "Relay"');
+			expect(
+				after(
+					at,
+					`      - if: steps.scope.outputs.relay == 'true'\n        run: npm run relay\n${at}`
+				)
+			).toContain('ci build: conditional step "Run npm run relay"');
+		});
+
+		it('fails on a new job and on a new matrix shard', () => {
+			const at = '  # The build and credits:verify; skipped for a docs-only PR.\n';
+			expect(
+				after(
+					at,
+					`  ci-relay:\n    name: ci relay\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm run relay\n${at}`
+				)
+			).toContain('job "ci relay"');
+			const shards = yml.replaceAll('shard: [1, 2, 3]', 'shard: [1, 2, 3, 4]');
+			expect(ciDrift(shards, FULL_CI_STEPS).join('\n')).toContain('job "ci sweep 4/3"');
+		});
+
+		it('fails on a renamed job or step, even when a comment still holds the old text', () => {
+			const job = after('    name: visual shadows\n', '    name: visual shade\n');
+			expect(job).toContain('job "visual shade"');
+			expect(job).toContain('job "visual shadows"');
+			expect(after('        run: npm run ci:fast\n', '        run: npm run ci:quick\n')).toContain(
+				'"Run npm run ci:fast"'
+			);
+			expect(after('- name: Accessibility\n', '- name: A11y\n')).toContain('"Accessibility"');
+		});
+
+		it('fails on a layout it cannot read', () => {
+			expect(ciDrift('name: CI\n', FULL_CI_STEPS)).not.toEqual([]);
+			expect(after('    name: ci assets\n', '    name: ${{ matrix.tier }}\n')).not.toBe('');
+		});
 	});
 });

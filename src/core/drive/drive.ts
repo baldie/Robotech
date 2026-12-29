@@ -38,12 +38,19 @@ import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
-import { holdsWheels, stillLoading, type Armour, type ArmourTuning } from './armour';
+import { holdsWheels, inArmour, stillLoading, type Armour, type ArmourTuning } from './armour';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
 import type { BootDropTuning } from './bootDrop';
+import {
+	slideNow,
+	slideSpeed,
+	slideTurn,
+	type BrakeSlide,
+	type BrakeSlideTuning
+} from './brakeSlide';
 import type { SkidTuning } from './skid';
 import { wheelieStep, type WheelieTuning } from './wheelie';
 
@@ -157,6 +164,8 @@ export interface DriveTuning {
 	readonly skid?: SkidTuning;
 	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, `?bootdrop=on`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
+	/** Brake and full steer at speed slides the Cyclone round (#3587, `?brakeslide=on`, ./brakeSlide). Absent: it brakes and steers. */
+	readonly slide?: BrakeSlideTuning;
 }
 
 /**
@@ -483,6 +492,8 @@ export interface Drive extends MovedCar {
 	readonly boost: number;
 	/** A wheel up (#3235, ./wheelie): radians, + the front one, pulled up and balanced (#3378); - the back one, braking. Absent: both down. */
 	readonly wheelie?: number;
+	/** Its back wheel loose under the brake and full steer, or gripping again (#3587, ./brakeSlide). Absent: neither. */
+	readonly slide?: BrakeSlide;
 	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
 	readonly air?: true;
 	/** The Accelerate button was held already as they got in, or as its wheels took over from its armour (#3294): it does nothing till it is let go. Absent: it works. */
@@ -1019,6 +1030,8 @@ export interface DriveEvent {
 	readonly died?: true;
 	/** Sliding sideways this fast (m/s): the tyres' squeal. */
 	readonly slide: number;
+	/** That is the Cyclone's own slide (#3587, ./brakeSlide), which squeals as a car's tyres do. */
+	readonly loose?: true;
 	/** Braking this step from this speed (m/s), the stick held against the roll: a hard one squeals. */
 	readonly brake?: number;
 	/** Pulled away this step: under throttle, past a walking pace from near a stop. The engine revs. */
@@ -1204,9 +1217,13 @@ function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
 		...(smashed.length ? { smashed } : {}),
 		...(ram ? { ram } : {}),
 		...(struck.length ? { struck } : {}),
-		...(scrape ? { scrape } : {})
+		...(scrape ? { scrape } : {}),
+		...(a.loose || b.loose ? { loose: true } : {})
 	};
 }
+
+/** A sliding Cyclone's end further into something than this (m) had no room to swing there (#3587). */
+const SNUG = 0.02;
 
 /** How many looks at the ground `climbed` takes from the middle out to a wheel, under 0.25 m apart. */
 const CLIMB_LOOKS = 4;
@@ -1275,8 +1292,20 @@ function stepOnce(
 	const asked = pedals(intent, t, !!lifts);
 	const pedal = off ? (braking ? Math.max(-1, intent.forward) : 0) : asked.pedal;
 	const throttle = air ? 0 : pedal;
-	const want = off && !d.dry ? 0 : clamp(intent.right, -1, 1);
-	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
+	// The brake slide (#3587): its back wheel loose, or let go and gripping again. In the air it waits.
+	const able = (!off || !!d.dry) && !inArmour(d) && !((d.wheelie ?? 0) > 0);
+	const slide =
+		!k.bike || !t.slide
+			? undefined
+			: air
+				? d.slide
+				: slideNow(d.slide, intent, forwardSpeed(d), able, t.slide);
+	const loose = !!slide && !slide.grips && !air;
+	const grips = !!slide?.grips && !air;
+	// Sliding, a round stick's corner is the bars all the way over; let go, they are straight.
+	const want = off && !d.dry ? 0 : loose ? slide.side : clamp(intent.right, -1, 1);
+	const bars = d.slide && !loose && !air ? 0 : d.steer;
+	const steer = grips ? 0 : bars + (want - bars) * Math.min(1, dt * 8);
 	// Flooring it (#1393): the engine running.
 	const boost = boostStep(d.boost, asked.floored && !off, dt, t);
 	// The roof car (#1857) runs faster than its class: its top, boosted or not, by its scale.
@@ -1287,7 +1316,14 @@ function stepOnce(
 	let vf = d.vx * sin + d.vz * cos;
 	let vr = d.vx * cos - d.vz * sin;
 	const rolled = vf;
-	if (throttle > 0.05) {
+	if (loose) {
+		// It goes on the way it was going, whichever way it points: no engine, no brake, no grip.
+		const speed = Math.hypot(vf, vr);
+		const kept = speed > 0 ? slideSpeed(speed, dt, t.slide!) / speed : 0;
+		vf *= kept;
+		vr *= kept;
+	} else if (grips) vf = toward0(vf, k.brake * dt);
+	else if (throttle > 0.05) {
 		if (vf < -0.5) vf = Math.min(0, vf + k.brake * throttle * dt);
 		else if (vf <= top * throttle) vf = Math.min(top * throttle, vf + accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
@@ -1299,7 +1335,9 @@ function stepOnce(
 	} else if (!air) vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
 	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
 	const brake =
-		(throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5) ? Math.abs(rolled) : 0;
+		!loose && ((throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5))
+			? Math.abs(rolled)
+			: 0;
 	// Kicking the boost in (#1393) revs it too: the same roar, the foot to the floor. On the button
 	// (#3294) every start is floored, and pulling away is the one roar.
 	const rev =
@@ -1308,8 +1346,9 @@ function stepOnce(
 	// The engine pulling (#1334): the throttle gaining speed the way it points, not
 	// braking, and not holding a speed it has reached (CRUISE under it is holding).
 	const gas =
-		(throttle > 0.05 && rolled >= -0.5 && rolled < top * throttle - CRUISE) ||
-		(throttle < -0.05 && rolled <= 0.5 && rolled > k.reverse * throttle + CRUISE)
+		!loose &&
+		((throttle > 0.05 && rolled >= -0.5 && rolled < top * throttle - CRUISE) ||
+			(throttle < -0.05 && rolled <= 0.5 && rolled > k.reverse * throttle + CRUISE))
 			? Math.abs(throttle)
 			: 0;
 	// A wheel up (#3235): the front pulled up on the throttle, the back light under the brake.
@@ -1318,18 +1357,26 @@ function stepOnce(
 	const hands = {
 		gas: pulls,
 		pull: pulls ? pulledBack(intent.forward) : 0,
-		brake: pulledBack(throttle)
+		brake: loose ? 0 : pulledBack(throttle)
 	};
 	const wheelie = lifts ? wheelieStep(d.wheelie ?? 0, hands, rolled, dt, lifts) : 0;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
-	if (!air) vr *= Math.exp(-k.grip * dt);
+	if (!air && !loose) vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
 	const lost = (k.turnLoss ?? TURN_LOSS) * clamp(Math.abs(vf) / k.top, 0, 1);
 	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - lost);
-	const yawRate = air ? 0 : steer * k.turn * roll * Math.sign(vf);
-	let heading = d.heading + yawRate * dt;
+	const yawRate = air || loose || grips ? 0 : steer * k.turn * roll * Math.sign(vf);
+	const going = Math.hypot(vf, vr);
+	let swung = loose ? slideTurn(slide, steer, going, dt, t.slide!) : 0;
+	let heading = d.heading + yawRate * dt + swung;
 	// The springs (#1342): read from the turn and the throttle, never the walls' shove.
-	const lean = dt > 0 ? leanStep(d, vf * yawRate, (vf - rolled) / dt, k, dt) : d;
+	// Sliding (#3587), it leans in to the way it turns, off the way it goes, until it has stopped.
+	const lean =
+		dt > 0
+			? loose
+				? leanStep(d, slide.side * going * t.slide!.turn, 0, k, dt)
+				: leanStep(d, vf * yawRate, (vf - rolled) / dt, k, dt)
+			: d;
 	// The velocity in the old frame: next step reads it against the turned nose, which is the slide.
 	let vx = air ? d.vx : sin * vf + cos * vr;
 	let vz = air ? d.vz : cos * vf - sin * vr;
@@ -1486,7 +1533,20 @@ function stepOnce(
 		const side = nose.x * -nz + nose.z * nx >= 0 ? 1 : -1;
 		const along = Math.atan2(-nz * side, nx * side);
 		const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
-		if (Math.abs(off) < Math.PI / 2) heading += off * Math.min(1, dt * 4);
+		if (Math.abs(off) < Math.PI / 2 && !loose) heading += off * Math.min(1, dt * 4);
+	}
+	// No room to swing there (#3587): one end pushed clear puts the other into something. It stays as it stood.
+	if (swung && walled) {
+		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
+			const was = { x: c.x, z: c.z };
+			const own = climbed(walls, { x, y: d.y, z }, c, t.kerb);
+			pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
+			return Math.hypot(c.x - was.x, c.z - was.z) > SNUG;
+		});
+		if (into) {
+			({ x, z, heading } = d);
+			swung = 0;
+		}
 	}
 	// The ground under the body: up a kerb or a ramp, down off one under gravity.
 	const ground = floorBelow(walls, x, d.y + t.kerb, z);
@@ -1571,10 +1631,13 @@ function stepOnce(
 	else delete drive.air;
 	if (wheelie) drive.wheelie = wheelie;
 	else delete drive.wheelie;
+	if (slide) drive.slide = swung ? { ...slide, left: slide.left - Math.abs(swung) } : slide;
+	else delete drive.slide;
 	return {
 		drive,
 		event: {
-			slide: air ? 0 : Math.abs(vr),
+			slide: air ? 0 : loose ? going : Math.abs(vr),
+			...(loose && going > 0 ? { loose: true } : {}),
 			...(bump ? { bump } : {}),
 			...(died ? { died: true } : {}),
 			...(brake ? { brake } : {}),

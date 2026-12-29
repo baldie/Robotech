@@ -162,6 +162,25 @@ describe('Protoculture on Earth (#2897)', () => {
 		expect(levelOf(after(afoot, 600, STILL))).toBe(5);
 	});
 
+	it('says once that it runs low, under its rider only, and again only once filled (#3462)', () => {
+		const lows = (steps: RunStep[]) => steps.filter((s) => s.cells?.low).length;
+		const at = (run: Run, level: number): Run => ({ ...run, tank: { ...run.tank!, level } });
+		const afoot = beside(begin(), CELLS.low - 0.1);
+		expect(lows(play(afoot, 60, STILL))).toBe(0);
+		const on = after(beside(begin(), 5), 1, use);
+		const ride = play(at(on, CELLS.low + 0.02), 120, STILL);
+		expect(lows(ride)).toBe(1);
+		expect(ride.find((s) => s.cells?.low)!.run.tank!.level).toBeCloseTo(CELLS.low, 1);
+		// A droplet caught at the mark lifts it over, and it falls past it again.
+		const beaded = play(at(ride.at(-1)!.run, CELLS.low + 0.02), 120, STILL);
+		expect(lows(beaded)).toBe(0);
+		// One canister in an empty tank is a filling.
+		const filled = play(at(beaded.at(-1)!.run, CELLS.cell), 5, STILL).at(-1)!.run;
+		expect(lows(play(at(filled, CELLS.low + 0.02), 120, STILL))).toBe(1);
+		// Got on with it low already, nothing yet said of it.
+		expect(lows(play(afoot, 1, use).concat(play(after(afoot, 1, use), 60, STILL)))).toBe(1);
+	});
+
 	it('dry, still steers and brakes as it rolls, and never pulls', () => {
 		const on = after(beside(begin(), 1), 1, use);
 		const fast = { ...on.drive!, x: -300, z: 300, heading: 0, vx: 0, vz: 20 };

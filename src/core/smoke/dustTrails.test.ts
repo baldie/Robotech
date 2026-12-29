@@ -89,6 +89,31 @@ describe('dust trails (#3238)', () => {
 		expect(trails.busy).toBe(false);
 	});
 
+	it('comes off the whole side of a Cyclone sliding, with no more puffs than its tail (#3587)', () => {
+		/** Five seconds of its tail, then `side` on for 0.6 s: the new puffs by then, and the most in the air. */
+		const slide = (side?: { x: number; z: number }) => {
+			const trails = createDustTrails(OPEN, { lowPower: false, rnd: seeded(7) });
+			let most = 0;
+			for (let k = 1; k <= 336; k++) {
+				const at = { x: 400, y: 0, z: 40 * k * DT };
+				const slides = side && k > 300 ? { side } : {};
+				trails.step(k * DT, DT, [{ id: 0, at, speed: 40, cyclone: true, ...slides }], EYE);
+				most = Math.max(most, trails.system.liveCount);
+			}
+			const { system } = trails;
+			const fresh = Array.from({ length: system.liveCount }, (_, n) => ({
+				...sample(system, system.live[n]!, 336 * DT, newSprite())
+			})).filter((p) => p.z > 40 * 300 * DT);
+			return { fresh, most, wide: mean(fresh.map((p) => p.radius)) };
+		};
+		const [tail, fan] = [slide(), slide({ x: 1, z: 0 })];
+		const spread = ({ fresh }: typeof fan) =>
+			Math.max(...fresh.map((p) => p.x)) - Math.min(...fresh.map((p) => p.x));
+		expect(spread(fan)).toBeGreaterThan(spread(tail) + 0.8);
+		expect(fan.wide).toBeGreaterThan(tail.wide * 1.3);
+		expect(fan.most).toBeLessThanOrEqual(DUST_TRAILS.puffs.desktop.cyclone);
+	});
+
 	it('lies on sand and bare concrete alone: none on grass, a street, or over the ground', () => {
 		const town = townLayout(5, false);
 		const at = (x: number, z: number, y = 0) => dustGround(town, { x, y, z });
