@@ -327,9 +327,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// it whole while the hold repairs (core/audio/repair), so it is never
 	// trimmed: the loop's length is REPAIR_CLIP.seconds (#1187).
 	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav`, autoTrim: false },
-	// David's gun overheat (#799), his own files: the barrel's overheat (2 s,
-	// true peak +0.6 dBFS since its 2026-12-12 replacement, #1092) and the
-	// trigger pulled while it cools (0.49 s, true peak -0.6 dBFS). Encoded
+	// David's gun overheat (#799, #3451), his own files: the barrel's overheat (2 s,
+	// true peak +0.6 dBFS since its 2026-12-12 replacement, #1092), the trigger
+	// pulled while it cools (0.49 s, true peak -0.6 dBFS), and Earth's gun
+	// overheat (0.61 s, auto-trimmed to 0.32 s, -17.9 LUFS, true peak -0.8 dBFS;
+	// at full level Vorbis decoded +0.15 dBFS past full scale). Encoded
 	// OVERHEAT_HEADROOM_DB down; core/audio/overheat gives it back.
 	...OVERHEAT_CLIP_NAMES.map((name) => ({
 		name,
@@ -449,7 +451,15 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's Cyclone armour-off sound on Earth (#3447): 1.718 s master (44.1 kHz,
 	// identical stereo channels folded to mono), auto-trimmed to 1.693 s (from 0.025 s),
 	// -21.8 LUFS (mono Ogg), true peak -7.9 dBFS (AAC -7.85 dBFS); core/audio/armourChange levels it.
-	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' }
+	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' },
+	// David's proximity mine plant thunk on Earth (#3458): 1.480 s master (48 kHz
+	// stereo), auto-trimmed to 0.465 s (0.030-0.495 s), -33.8 LUFS (Ogg), true
+	// peak -9.92 dBFS (AAC -9.90 dBFS); core/audio/mines levels it.
+	{ name: 'earth_mine_plant', master: 'earth_mine_plant.wav' },
+	// David's proximity mine arming click on Earth (#3458): 0.486 s master (48 kHz
+	// stereo), shipped whole, -11.4 LUFS (Ogg), true peak -6.92 dBFS (AAC -3.09 dBFS);
+	// core/audio/mines levels and places it.
+	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
