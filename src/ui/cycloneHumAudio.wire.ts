@@ -5,7 +5,7 @@
  */
 import { engineHeard, pickNoticedHum } from '../core/audio/cycloneHum';
 import { lazySound } from './lazySound';
-import { setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
+import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 	const noticedHumOn = pickNoticedHum(deps.search);
@@ -22,10 +22,16 @@ export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 			// How far any live Invid is noticing the pilot on foot this step.
 			if (run.tank) hum.current?.step(step.noticed ?? 0);
 		},
-		frame({ run, rules, paused, ended }) {
+		frame(ctx) {
+			const { run, rules, paused } = ctx;
 			if (!run.tank || !rules.drive) return;
+			if (frameSoundEnded(ctx)) {
+				hum.current?.stop();
+				setDataset('cycloneHum', '');
+				return;
+			}
 			const audio = hum.want();
-			const d = ended === null ? run.drive : null;
+			const d = run.drive;
 			audio?.frame(
 				paused
 					? null
@@ -37,14 +43,15 @@ export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 								// Labouring in the soft sand (#3445).
 								d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
 							),
-							...(noticedHumOn && ended === null ? {} : { noticed: 0 })
+							...(noticedHumOn ? {} : { noticed: 0 })
 						}
 			);
 			const now = audio?.sounding;
 			setDataset('cycloneHum', now?.engine ? 'engine' : now?.noticed ? 'noticed' : '');
 		},
 		reset() {
-			hum.current?.step(0);
+			hum.current?.stop();
+			setDataset('cycloneHum', '');
 		}
 	};
 }

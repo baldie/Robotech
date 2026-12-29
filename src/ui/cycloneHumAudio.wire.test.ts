@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const hum = vi.hoisted(() => ({ made: vi.fn(), fail: vi.fn(), step: vi.fn(), frame: vi.fn() }));
+const hum = vi.hoisted(() => ({
+	made: vi.fn(),
+	fail: vi.fn(),
+	step: vi.fn(),
+	frame: vi.fn(),
+	stop: vi.fn()
+}));
 vi.mock('./cycloneHumAudio', () => ({
 	createCycloneHumAudio: () => {
 		hum.made();
@@ -49,10 +55,11 @@ describe('the noticed hum, wired (#3468, #3721)', () => {
 		expect(heard()).not.toHaveProperty('noticed');
 	});
 
-	it('is held at nothing with `?noticedhum=off` and once the run has ended', async () => {
+	it('is held at nothing with `?noticedhum=off`, and cut once the run has ended (#3791)', async () => {
 		const wire = await loaded();
 		wire.frame!(frame({ ended: 0 }));
-		expect(heard()?.noticed).toBe(0);
+		expect(hum.stop).toHaveBeenCalledOnce();
+		expect(hum.frame).not.toHaveBeenCalled();
 		wire.frame!(frame({ paused: true }));
 		expect(heard()).toBeNull();
 		const off = await loaded('?noticedhum=off');
@@ -60,10 +67,10 @@ describe('the noticed hum, wired (#3468, #3721)', () => {
 		expect(heard()?.noticed).toBe(0);
 	});
 
-	it('is cleared on a restart, and loads nothing outside Earth', async () => {
+	it('is cut on a restart, and loads nothing outside Earth', async () => {
 		const wire = await loaded();
 		wire.reset!();
-		expect(hum.step.mock.calls).toEqual([[0]]);
+		expect(hum.stop).toHaveBeenCalledOnce();
 		vi.clearAllMocks();
 		const city = wireCycloneHumAudio({ engine: {}, search: '' } as unknown as SoundWireDeps);
 		city.frame!(frame({ run: {} }));

@@ -137,6 +137,19 @@ describe("the Cyclone's hum played (#2904)", () => {
 		expect(fake.nodes.every((n) => n.to.length === 0)).toBe(true);
 	});
 
+	it('cuts the noticed hum on stop(), and never brings the old level back (#3468, #3791)', () => {
+		const { fake, audio, run } = ride();
+		audio.step(1);
+		run(1, { engine: ENGINE_OFF });
+		// Restarted from Pause while spotted: the calm new run starts silent.
+		run(0.5, null);
+		audio.stop();
+		expect(fake.nodes.every((n) => n.to.length === 0)).toBe(true);
+		run(1, { engine: ENGINE_OFF });
+		expect(audio.sounding).toEqual({ engine: false, noticed: false });
+		expect(fake.loud()).toBe(0);
+	});
+
 	it('tries and gives up on an empty tank', () => {
 		const { audio, run } = ride();
 		audio.fail();

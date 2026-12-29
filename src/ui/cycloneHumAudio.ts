@@ -34,6 +34,8 @@ export interface CycloneHumAudio {
 	 * omitted to follow the last `step()`). Null holds both, silent, where they are: paused.
 	 */
 	frame(heard: { readonly engine: EngineHeard; readonly noticed?: number } | null): void;
+	/** Cuts and releases both voices, the spool and the last `step()`: run ended or reset (#3791). */
+	stop(): void;
 	/** Which voices sound now, for the checks. */
 	readonly sounding: { readonly engine: boolean; readonly noticed: boolean };
 }
@@ -178,6 +180,15 @@ export function createCycloneHumAudio(engine: {
 				watched.stop();
 				watched = null;
 			}
+		},
+		stop() {
+			spool = STOPPED;
+			ridden = null;
+			noticed = noticedTarget = 0;
+			riding?.stop();
+			riding = null;
+			watched?.stop();
+			watched = null;
 		},
 		get sounding() {
 			return { engine: !!riding, noticed: !!watched };

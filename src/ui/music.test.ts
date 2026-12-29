@@ -366,6 +366,46 @@ describe('startMusic', () => {
 			expect(FakeAudio.instances[0]!.volume).toBe(1);
 		});
 	});
+
+	describe('silence for silent screens such as Earth credits (#3791)', () => {
+		it('stops playback immediately and stays silent across per-frame duck(1) calls, even with Sound muted', async () => {
+			const soundButton = fakeButton();
+			const music = startMusic(
+				fakeButton() as unknown as HTMLButtonElement,
+				soundButton as unknown as HTMLButtonElement,
+				{ onLaunch: true, sfx: quiet }
+			);
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+			expect(audio.paused).toBe(false);
+			expect(audio.volume).toBe(1);
+
+			// Silence on Earth Finish -> credits, then cassetteFrame calls duck(1) every frame.
+			music.silence();
+			expect(audio.paused).toBe(true);
+			expect(audio.volume).toBe(0);
+			for (let i = 0; i < 30; i++) music.duck(1);
+			expect(audio.paused).toBe(true);
+			expect(audio.volume).toBe(0);
+
+			// Also works when Sound is muted (which makes duck() ignore 0) and ignores late overrides/clicks.
+			music.restart();
+			await settle();
+			expect(audio.paused).toBe(false);
+			expect(audio.volume).toBe(1);
+			soundButton.dispatchEvent(new Event('click'));
+			music.silence();
+			expect(audio.paused).toBe(true);
+			expect(audio.volume).toBe(0);
+			music.setOverride('blob:player-theme');
+			win.dispatchEvent(new Event('click'));
+			await settle();
+			expect(audio.paused).toBe(true);
+			expect(audio.volume).toBe(0);
+		});
+	});
 	describe('the sound effects unlock on a gesture even when muted music autoplays (#2052)', () => {
 		/** True only while a real click, key or tap is being dispatched. */
 		let gesture = false;
