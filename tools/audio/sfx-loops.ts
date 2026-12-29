@@ -314,9 +314,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// it whole while the hold repairs (core/audio/repair), so it is never
 	// trimmed: the loop's length is REPAIR_CLIP.seconds (#1187).
 	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav`, autoTrim: false },
-	// David's gun overheat (#799), his own files: the barrel's overheat (2 s,
-	// true peak +0.6 dBFS since its 2026-12-12 replacement, #1092) and the
-	// trigger pulled while it cools (0.49 s, true peak -0.6 dBFS). Encoded
+	// David's gun overheat (#799, #3451), his own files: the barrel's overheat (2 s,
+	// true peak +0.6 dBFS since its 2026-12-12 replacement, #1092), the trigger
+	// pulled while it cools (0.49 s, true peak -0.6 dBFS), and Earth's gun
+	// overheat (0.61 s, auto-trimmed to 0.32 s, -17.9 LUFS, true peak -0.8 dBFS;
+	// at full level Vorbis decoded +0.15 dBFS past full scale). Encoded
 	// OVERHEAT_HEADROOM_DB down; core/audio/overheat gives it back.
 	...OVERHEAT_CLIP_NAMES.map((name) => ({
 		name,
