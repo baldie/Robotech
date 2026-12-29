@@ -11,6 +11,7 @@
  * On Earth (#3800) every house held has it done, the player on foot or riding
  * (render/city/allInsides): a missile or a beam that goes in at an open doorway
  * down the street meets the furniture there, and planned it all in that step.
+ * Every floor of them (#3810): the armour jumps, and looks up from the street.
  * Engine-free.
  */
 import type { Interior } from '../city/interior';
@@ -35,10 +36,17 @@ function floorsAt(inside: Interior, y: number): number[] {
 		.map(({ k }) => k);
 }
 
+/** The floors `floorsAt` leaves out: those higher and lower than the pilot meets. */
+function floorsAway(inside: Interior, y: number): number[] {
+	const at = floorsAt(inside, y);
+	return inside.floors.map((_, k) => k).filter((k) => !at.includes(k));
+}
+
 /**
  * One frame's work ahead from the pilot's feet at (x, y, z), within
  * `budgetMs`: at least one slice if any is waiting and the budget is not
- * spent. Returns the slices run.
+ * spent. With `everyFloor`, the floors away from the pilot's own height follow
+ * once every house has its near ones. Returns the slices run.
  */
 export function warmAround(
 	stream: Pick<InteriorStream, 'held' | 'peek' | 'lotDistance'>,
@@ -50,9 +58,10 @@ export function warmAround(
 	{
 		offices = false,
 		reach = WARM_REACH,
+		everyFloor = false,
 		// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 		now = () => performance.now()
-	}: { offices?: boolean; reach?: number; now?: () => number } = {}
+	}: { offices?: boolean; reach?: number; everyFloor?: boolean; now?: () => number } = {}
 ): number {
 	if (budgetMs <= 0 || (!offices && !protoculture)) return 0;
 	const near = stream
@@ -63,23 +72,27 @@ export function warmAround(
 	const t0 = now();
 	let slices = 0;
 	const spent = () => slices > 0 && now() - t0 >= budgetMs;
+	/** Plans these floors, a slice at a time: false once the budget is spent with some left. */
+	const plan = (inside: Interior, floors: readonly number[]): boolean => {
+		for (const k of floors) {
+			// A floor's plan itself a slice at a time (#795): the rest next frame. Then its shop's fixtures (#3162).
+			if (!officePlanned(inside, k)) {
+				if (spent()) return false;
+				slices++;
+				if (!planOfficeWithin(inside, k, t0 + budgetMs, now)) return false;
+			}
+			if (!shopFitPlanned(inside, k)) {
+				if (spent()) return false;
+				slices++;
+				if (!planShopFitWithin(inside, k, t0 + budgetMs, now)) return false;
+			}
+		}
+		return true;
+	};
 	for (const { id } of near) {
 		const inside = stream.peek(id);
 		if (!inside) continue;
-		if (offices)
-			for (const k of floorsAt(inside, y)) {
-				// A floor's plan itself a slice at a time (#795): the rest next frame. Then its shop's fixtures (#3162).
-				if (!officePlanned(inside, k)) {
-					if (spent()) return slices;
-					slices++;
-					if (!planOfficeWithin(inside, k, t0 + budgetMs, now)) return slices;
-				}
-				if (!shopFitPlanned(inside, k)) {
-					if (spent()) return slices;
-					slices++;
-					if (!planShopFitWithin(inside, k, t0 + budgetMs, now)) return slices;
-				}
-			}
+		if (offices && !plan(inside, floorsAt(inside, y))) return slices;
 		if (protoculture && !protoculture.known(id)) {
 			if (spent()) return slices;
 			const left = Math.max(budgetMs - (now() - t0), 0);
@@ -87,5 +100,10 @@ export function warmAround(
 			slices++;
 		}
 	}
+	if (offices && everyFloor)
+		for (const { id } of near) {
+			const inside = stream.peek(id);
+			if (inside && !plan(inside, floorsAway(inside, y))) return slices;
+		}
 	return slices;
 }
