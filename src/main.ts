@@ -4749,7 +4749,7 @@ guardPlaySurface(document, () => !menu.open);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
-// Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
+// Instant replay (spec, "Settled after the builder check"): the Use key (#3683) once the prompt shows.
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
