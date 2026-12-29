@@ -1,4 +1,4 @@
-// The Cyclone's two warnings (#3462): nearly out of fuel, and badly hurt. Cut
+// The Cyclone's two warnings (#3462): its tank nearly empty, and badly hurt. Cut
 // from three of David's city sounds, on the engine's bus so the Sound mute, the
 // MIA hush and the hidden-tab suspend cover them. core/audio/cycloneWarning says
 // what plays for each step's word; this fetches, decodes and plays.
