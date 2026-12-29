@@ -19,6 +19,7 @@ A run is healthy when p95 interval holds 16.67 ms, critical-path p95 is ≤13.33
 | Question | Tool | Notes |
 | --- | --- | --- |
 | Did main get slower? | `perf/main.jsonl` on `decision-media`, written by the `Perf trend` job and its run summary. Review each new flagged range once against the persistence rule, store the last reviewed SHA on mach-data and share confirmed changes on Roundtable | p95 frame time and draw calls against the median of the last 10 comparable main runs, 25% threshold. Runner timing is noisy: a lead only. Keep a known-good reference (ledger `reference.json`) so small cumulative losses stay visible. |
+| Will an open PR slow the game? | `npm run perf`, or `npm run perf:city` with `--dist <other build>` | One PR a pass, the riskiest; this repo’s own branches only, never a fork’s. Build the PR and its merge base with main, then run both back to back, repeated: same scene, same settings. Comment on the PR: one line saying whether it got slower, by how much and where, then the numbers with their spread, marked as cloud numbers. Advice only: it never blocks, delays or holds a merge. Time a PR that merges first on main, as usual. If most merge before you reach them, say so in the daily report. |
 | How does motion feel? | `npm run perf` | Fixed seeded route, fake clock, real rendering. `--phone`, `--ghosts 0\|1\|7` (#1808: scripted remote craft measure rendering cost only), `--json` for every frame. |
 | What does a fixed view cost? | `npm run perf:city` | Steady-state poses (`roofs`, `street`, `canyon`, `towers`, `breakables`, `spare`…): interval, step and render CPU, GPU where available, draw calls, meshes, triangles. `--reps`, `--query <switch>`, `--breakdown`, `--live`, `--phone`, `--dist <other build>`. |
 | Is the change lossless? | `npm run perf:same -- --before <dist>` | Pixel diff per pose against a noise floor of two loads of the same build. |
@@ -66,7 +67,7 @@ The line opens with `options` (#2817): what differed from the default as the pag
 
 Mach records the pasted line in `snapshots.jsonl` as it is, changing only `device` from `on-device` to `david-phone` (or `david-pc`) and adding `run`'s ledger context in `notes`.
 
-Ask David for a device run only through Tower, batched, with the exact steps.
+Ask David for a device run only through Scout, batched, with the exact steps.
 
 ## 6. Is a quality trade acceptable?
 

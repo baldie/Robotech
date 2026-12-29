@@ -145,6 +145,39 @@ describe('createCustomMusic (#3581)', () => {
 		expect(storage.record?.kind).toBe('directory');
 	});
 
+	it('prefers s_ swap-in files over non-s_ files across the new Earth and wave moments (#3719)', async () => {
+		const storage = memoryStorage();
+		const urls = urlStubs();
+		const dir = fakeDirectory('SwapMusic', {
+			'earth_music_battle_loop.mp3': fakeFile('earth_music_battle_loop.mp3'),
+			's_earth_music_battle.ogg': fakeFile('s_earth_music_battle.ogg', 128, 'audio/ogg'),
+			's_biome_wave_complete.wav': fakeFile('s_biome_wave_complete.wav', 128, 'audio/wav'),
+			'city_music_intruders_loop.mp3': fakeFile('city_music_intruders_loop.mp3')
+		});
+		const music = createCustomMusic({
+			storage,
+			showDirectoryPicker: async () => dir,
+			...urls
+		});
+
+		expect(await music.pickDirectory()).toBe('picked');
+		expect(music.urlFor('earthBattle')).not.toBeNull();
+		expect(music.urlFor('waveComplete')).not.toBeNull();
+		expect(music.urlFor('cityIntruders')).not.toBeNull();
+		expect(music.snapshot().slots.earthBattle).toEqual({
+			kind: 'custom',
+			fileName: 's_earth_music_battle.ogg'
+		});
+		expect(music.snapshot().slots.waveComplete).toEqual({
+			kind: 'custom',
+			fileName: 's_biome_wave_complete.wav'
+		});
+		expect(music.snapshot().slots.cityIntruders).toEqual({
+			kind: 'custom',
+			fileName: 'city_music_intruders_loop.mp3'
+		});
+	});
+
 	it('handles picker cancel and falls back when showDirectoryPicker is absent or refused', async () => {
 		const cancelled = createCustomMusic({
 			storage: memoryStorage(),

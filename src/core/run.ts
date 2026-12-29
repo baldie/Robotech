@@ -383,6 +383,7 @@ import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
 import { acted, type InvidAct } from './earth/invidActs';
+import { noticing } from './earth/noticed';
 import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
@@ -2084,6 +2085,12 @@ export interface RunStep {
 	readonly orders?: readonly OrderEvent[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
+	/**
+	 * How far any live Invid is noticing the pilot on foot this step (#3468,
+	 * earth/noticed), 0..1. Omitted when 0, riding, in Cyclone armour, MIA, or
+	 * outside Earth.
+	 */
+	readonly noticed?: number;
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
@@ -2099,6 +2106,8 @@ export interface RunStep {
 	readonly rocks?: Vec3;
 	/** What the town's swing doors did this step (#3366, earth/swingDoors): shoved open, clapped shut, hit a stop. */
 	readonly swings?: readonly DoorSwing[];
+	/** Flocks of rooftop birds startled off their perches this step (#3467, earth/birdStep): where each took off from. */
+	readonly birds?: { readonly startled: readonly Vec3[] };
 	/** Earth garages whose doors began rolling up this step (#3460), on the sim clock. Absent: none. */
 	readonly garageDoors?: readonly GarageDoorEvent[];
 	/** Lunk's truck tailgates that began dropping or closing this step (#3460). Absent: none. */
@@ -2552,8 +2561,20 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const felt = rules.scouts?.troopers?.blown(swung) ?? swung;
 	// The birds go up from any of it (#3239), last: nothing in the step answers to them.
 	const startled = rules.birds?.code.startled(felt, rules) ?? felt;
-	// What each Scout did, whatever made it (#3433).
-	return downed(run, acted(run.scouts, startled), rules);
+	// What each Scout did, whatever made it (#3433), and whether any is noticing the pilot on foot (#3468).
+	return noticedStep(downed(run, acted(run.scouts, startled), rules));
+}
+
+/**
+ * Reports how far any live Invid is noticing the pilot on foot this step
+ * (#3468, earth/noticed) on the fixed sim tick, without changing rules or state.
+ */
+function noticedStep(step: RunStep): RunStep {
+	const { run } = step;
+	if (!run.scouts?.length || run.drive || run.death.mia || playerModeOf(run) !== 'foot')
+		return step;
+	const level = noticing(run.scouts);
+	return level > 0 ? { ...step, noticed: level } : step;
 }
 
 /**

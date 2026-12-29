@@ -172,6 +172,7 @@ describe('a car left for years (#2893)', () => {
 	it("leaves the city's cars starting", () => {
 		const city = cityLayout('?biome=city', 5);
 		expect(drive.drivableCars(parkedCars(city)).some((c) => c.seized)).toBe(false);
-		expect(tuning).toBe(drive.DRIVE);
+		// Earth adds the four standard Cyclone moves (#3731), keeping DRIVE's car rules intact.
+		expect(tuning).toMatchObject(drive.DRIVE);
 	});
 });

@@ -1,7 +1,7 @@
 /**
  * Page wiring for the Cyclone armour's own sounds on Earth (#3448, #3721):
- * steps, landings, blows and the boot skid (behind Options > Experimental >
- * Skid into armour, #3372). `?armoursfx=off` is its `view` kill switch.
+ * steps, landings, blows and the boot skid (#3372, standard on Earth since
+ * #3731). `?armoursfx=off` is its `view` kill switch.
  */
 import {
 	armourGround,
