@@ -451,15 +451,24 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 
 const made = new WeakMap<World, { readonly key: string; readonly ground: OpenGround }>();
 
-/** `world`'s open ground as it stands now: made again only when a building comes down or a prop goes. */
+const doors = new WeakMap<World, readonly WorldBox[]>();
+
+/** `world`'s garage doors, found once: every foe asks for the ground every step, and a town has thousands of boxes. */
+function doorsOf(world: World): readonly WorldBox[] {
+	let found = doors.get(world);
+	if (!found) doors.set(world, (found = world.boxes.filter((e) => e.garage !== undefined)));
+	return found;
+}
+
+/** `world`'s open ground as it stands now: made again only when a building comes down, a prop goes or a garage opens. */
 export function openGroundOf(
 	layout: CityLayout,
 	world: World,
 	fallen: (building: number) => boolean = () => false
 ): OpenGround {
 	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
-	const openDoors = world.boxes
-		.flatMap((e) => (e.garage !== undefined && e.box.center.y < 0 ? [e.garage] : []))
+	const openDoors = doorsOf(world)
+		.flatMap((e) => (e.box.center.y < 0 ? [e.garage] : []))
 		.join();
 	const key = `${down.join()}:${world.gone?.size ?? 0}:${openDoors}`;
 	const kept = made.get(world);
