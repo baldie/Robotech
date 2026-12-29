@@ -27,6 +27,7 @@ import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../sr
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
+import { WIND_CLIP, WIND_HEADROOM_DB } from '../../src/core/audio/wind';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import {
 	DRIVE_CLIP_NAMES,
@@ -156,6 +157,18 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 			const one = mono(pcm);
 			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.5 * pcm.rate));
 		}
+	},
+	{
+		// The sandstorm's wind on Earth (#3464): David's own 8.00 s, 48 kHz
+		// stereo (wide, correlation 0.52), -11.3 LUFS, LRA 0.9 LU, true peak
+		// +0.1 dBFS, steady all through with a ~2 dB dip at the ends. Kept in
+		// stereo so the storm closes in from every side; a 1 s block-aligned
+		// crossfade blends both ends evenly into a 7.00 s seamless loop, 6 dB
+		// down for codec headroom. core/audio/wind sets its level from stormWind.
+		name: WIND_CLIP.name,
+		master: 'earth_storm_loop.wav',
+		gainDb: -WIND_HEADROOM_DB,
+		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 1.0 * pcm.rate))
 	},
 	// David's two car alarms (#430, his verdict D on #470), his own files:
 	// 2.25 s each, the alarm already going at the first sample and still going
