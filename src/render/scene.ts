@@ -11,6 +11,7 @@ import { createCraftHold } from './craftHold';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 import { createCraftFade } from './bodyFade';
 import { offerEnabledMeshes } from './enabledMeshes';
+import { accentCraft } from './craftAccent';
 import { celCraft, pickCraftCel, setCraftCel } from './craftCel';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
@@ -181,6 +182,12 @@ export interface GameScene {
 	tiltBattle(radians: number): void;
 	/** Draws the player's machine, with its plumes and shadow, or none of it: a run without one (#2889). */
 	showCraft(on: boolean): void;
+	/**
+	 * Replaces the Veritech's yellow painted accents with `colour` (`#rrggbb`) in
+	 * multiplayer (#3649), or restores its original yellow when null (single player).
+	 * Persists across `loadCraft` swaps and applies to both live and snapshot draws.
+	 */
+	setCraftColour(colour: string | null): void;
 	/**
 	 * Fetches another variant of the player's craft, out of the scene: Guardian's
 	 * (#302), for a run that arrives in the city after booting in space. The
@@ -513,6 +520,7 @@ export async function createScene(
 	let steered = FEET_LEVEL;
 	const canopyLook = pickCanopy(search, lowPower, biome !== 'space');
 	let heroMeshes: readonly AbstractMesh[] = [];
+	let craftColour: string | null = null;
 	let dropCanopy = () => {};
 	let gearView: GearView | null = null;
 	let transform: TransformView | null = null;
@@ -568,7 +576,8 @@ export async function createScene(
 		const meshes = parted?.meshes ?? parts;
 		heroMeshes = meshes;
 		narrowIndices(meshes);
-		// Its paint in the cel bands every Veritech wears (#2839).
+		// Its paint in the cel bands every Veritech wears (#2839), and the pilot's accents in multiplayer (#3649).
+		if (craftColour) accentCraft(meshes, craftColour);
 		celCraft(meshes);
 		craftFade.fit(meshes);
 		dropCanopy();
@@ -677,6 +686,10 @@ export async function createScene(
 			const behind = projected.z <= 0;
 			Vector3.TransformCoordinatesToRef(projectWorld, scene.getTransformMatrix(), projected);
 			return { x: projected.x, y: projected.y, behind };
+		},
+		setCraftColour(colour) {
+			craftColour = colour;
+			accentCraft(heroMeshes, colour);
 		},
 		async loadCraft(variant, make) {
 			const root = variantRoot(craftModel, variant);

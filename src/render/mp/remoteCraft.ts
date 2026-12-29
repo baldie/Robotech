@@ -1,9 +1,10 @@
 /**
  * Other seats' bodies (#1556, #1607): one copy per player of the body they are
  * in right now, posed each frame from the room's snapshots
- * (core/net/mp/client `remotes`): the low-power Veritech, its paint tinted by
- * join order (#2237: lit, not painted over) while they fly, the pilot on foot once they are out of it, with
- * their Veritech parked where they left it (#1737). The Veritech takes the form its seat is in, partway through a
+ * (core/net/mp/client `remotes`): the low-power Veritech, its yellow painted
+ * accents recoloured to the seat's colour (#3649) while they fly, the pilot on
+ * foot once they are out of it, with their Veritech parked where they left it
+ * (#1737). The Veritech takes the form its seat is in, partway through a
  * transform too (#1644). Every copy draws in the world's rendering group: left in
  * Babylon's default group 0 (the backdrop's), the city drawn after it, its
  * depth cleared, painted over it (#1607). Render only reads: it draws what the
@@ -12,7 +13,6 @@
 import type { Material } from '@babylonjs/core/Materials/material';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -30,6 +30,7 @@ import {
 } from '../../core/net/mp/remoteGear';
 import { BodyFadePlugin } from '../bodyFadePlugin';
 import { addRemoteCaster } from '../casters';
+import { accentCraft } from '../craftAccent';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 import { HELD_ALPHA } from '../heldAlpha';
@@ -77,27 +78,11 @@ export function tagLift(body: SeatBody): number {
 	return TAG_LIFT[body];
 }
 
-/**
- * How far the seat's colour tints the armour's own paint (#2237): multiplied
- * into the paint, so the copy is lit, shaded and shadowed as the player's own
- * craft is. It stands in for the recolour (spec section 7.1) until the
- * Veritech's red parts take the colour. Before #2237 it was an unlit overlay
- * at 55%, which drew the other player's Veritech darker in the sun.
- */
-export const TINT_STRENGTH = 0.35;
 export { HELD_ALPHA };
-
-/** The paint's tint for a seat colour (`#rrggbb`): the colour at full brightness, part of the way from white. */
-export function tintOf(colour: string): Color3 {
-	const c = Color3.FromHexString(colour);
-	const top = Math.max(c.r, c.g, c.b) || 1;
-	const toward = (v: number) => 1 + (v / top - 1) * TINT_STRENGTH;
-	return new Color3(toward(c.r), toward(c.g), toward(c.b));
-}
 
 export interface RemoteCraft {
 	/**
-	 * This frame's other players: copies made, posed and tinted; gone players'
+	 * This frame's other players: copies made, posed and accent-recoloured; gone players'
 	 * copies removed. `height`, the clearance over this page's surfaces, works
 	 * out their landing gear (#2501); without it the gear stays as modelled.
 	 */
@@ -111,7 +96,8 @@ export interface RemoteCraft {
 }
 
 /**
- * A copy in the world group, its paint tinted by the seat's colour (#2237):
+ * A copy in the world group, its yellow painted accents recoloured to the seat's
+ * colour (#3649) while keeping the rest of its paint scheme and markings intact:
  * its own clones of the paints it shares with every other copy, in the cel
  * bands every Veritech wears (#2839), with the screen door it fades by (#3049),
  * there from the start so that a stall compiles nothing, and let go with it.
@@ -119,7 +105,6 @@ export interface RemoteCraft {
 export function dressedCopy(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
 	const copy = make(colour);
 	tagWorld(copy.meshes);
-	const tint = tintOf(colour);
 	const worn = new Map<Material, Material>();
 	const doors: BodyFadePlugin[] = [];
 	for (const mesh of copy.meshes) {
@@ -127,16 +112,14 @@ export function dressedCopy(make: (colour: string) => CraftCopy, colour: string)
 		if (!(paint instanceof PBRMaterial || paint instanceof StandardMaterial)) continue;
 		let own = worn.get(paint);
 		if (!own) {
-			const clone = paint.clone(`${paint.name} ${colour}`);
-			if (clone instanceof PBRMaterial) clone.albedoColor.multiplyInPlace(tint);
-			else clone.diffuseColor.multiplyInPlace(tint);
-			own = clone;
+			own = paint.clone(`${paint.name} ${colour}`);
 			worn.set(paint, own);
 			doors.push(new BodyFadePlugin(own));
 		}
 		mesh.material = own;
 	}
-	// The tinted paints, in the same cel bands as the player's own craft (#2839).
+	// Replace only the yellow painted accents (#3649), then band in the same cel bands (#2839).
+	accentCraft(copy.meshes, colour);
 	celCraft(copy.meshes);
 	if (!worn.size) return copy;
 	return {
