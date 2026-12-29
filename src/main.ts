@@ -3147,8 +3147,16 @@ let invidAlert = INVID_ALERT_IDLE;
 const SCOUT_STEP_LOUD = 0.3;
 /** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
 const SOLDIER_STEP_LOUD = 0.2;
-/** A Shock Trooper (#3425): its ridge going by, the ground growling as it swells, it breaking out and digging in, a pair of discs. Stand-ins, till #3433. Guesses (taste:audio). */
-const TROOPER_LOUD = { ridge: 0.45, growl: 0.9, breaks: 1.4, digs: 0.8, discs: 0.8 } as const;
+/** A Shock Trooper (#3425, #3732): its footfalls on foot, taking off, ridge, swell, breaking out, digging in, and discs. Stand-ins, till #3433. Guesses (taste:audio). */
+const TROOPER_LOUD = {
+	step: 0.55,
+	lift: 0.3,
+	ridge: 0.45,
+	growl: 0.9,
+	breaks: 1.4,
+	digs: 0.8,
+	discs: 0.8
+} as const;
 /** An Enforcer (#3426): 28 t a foot, a round coming on in its guns, its beam. Stand-ins, till #3433. Guesses (taste:audio). */
 const ENFORCER_LOUD = { step: 2.2, light: 2.5, beam: 2 } as const;
 /** A Royal Command Battloid (#3432): its engine, over and over; its pods opening or its gun coming up, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433. Guesses (taste:audio). */
@@ -5349,7 +5357,11 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
 				soldierView?.fire(beam);
 			}
-			// A Shock Trooper (#3425), heard from the side it is on: never a shake of the view.
+			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
+			for (const at of step.scouts.stomps ?? [])
+				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.step });
+			for (const at of step.scouts.takeoffs ?? [])
+				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
 			for (const at of step.scouts.ridges ?? [])
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.ridge });
 			for (const at of step.scouts.swells ?? [])
@@ -6892,7 +6904,8 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				// On Earth (#3689, #3368 A), David's earth_ambiance_loop plays in place of Macross City's bed.
+				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower(), bed: !onEarth });
 				// Its wooden homes' splinters (#3454): a hit gives no warning, so they come with the rest.
 				if (onEarth) cityAudio.prime('timber');
 			})

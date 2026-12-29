@@ -16,8 +16,17 @@ import { liveAt, type TrooperLiving } from './shockTrooperLive';
 import { createTrooperModel, loadShockTrooper, type TrooperModel } from './shockTrooperModel';
 import { poseAt, strike } from './shockTrooperMoves';
 
-/** Its guns' way down and up, a pair's kick, how long it feels a blow (ms); down: how long it slumps, and lies before it sinks away. */
-const EASE = { aim: 420, kick: 160, hit: 180, slump: 700, gone: 8000, sink: 2000 } as const;
+/** Its guns' way down and up, a pair's kick, walk/air easing, how long it feels a blow (ms); down: how long it slumps, and lies before it sinks away. */
+const EASE = {
+	aim: 420,
+	walk: 160,
+	air: 220,
+	kick: 160,
+	hit: 180,
+	slump: 700,
+	gone: 8000,
+	sink: 2000
+} as const;
 
 /** Bodies made at the load: as many as a wave ever has (core/earth/waveCounts `trooperCount`). */
 const WAITING = 3;
@@ -25,6 +34,8 @@ const WAITING = 3;
 /** What a body is still coming out of: eased here, never read by the rules. */
 interface Motion {
 	aim: number;
+	walk: number;
+	air: number;
 	health: number;
 	/** Ms since it fell; 0 while it is up. */
 	fallen: number;
@@ -34,8 +45,10 @@ interface Motion {
 }
 const settledOn = (s: Scout): Motion => ({
 	aim: 0,
+	walk: s.flight ? 0 : Math.min(1, s.speed / TROOPER.walk.chase),
+	air: s.flight?.phase === 'air' ? 1 : 0,
 	health: s.health.left,
-	fallen: scoutUp(s) ? 0 : EASE.gone,
+	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone,
 	sincePair: Infinity,
 	pairs: 0
 });
@@ -45,25 +58,39 @@ const smooth = (k: number) => k * k * (3 - 2 * k);
 /** `m` `ms` on, after `s`. */
 function follow(m: Motion, s: Scout, ms: number): void {
 	if (!scoutUp(s)) {
-		m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		m.air += (0 - m.air) * (1 - Math.exp(-ms / EASE.air));
 		return;
 	}
 	const { phase, gun } = s.trooper!;
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
+	const inAir = s.flight?.phase === 'air' ? 1 : 0;
+	m.air += (inAir - m.air) * (1 - Math.exp(-ms / EASE.air));
+	const pace = phase === 'up' && !s.flight ? Math.min(1, s.speed / TROOPER.walk.chase) : 0;
+	m.walk += (pace - m.walk) * (1 - Math.exp(-ms / EASE.walk));
 	const by = ms / EASE.aim;
-	m.aim = phase === 'up' ? Math.min(1, m.aim + by) : Math.max(0, m.aim - by);
+	const wantsAim =
+		phase === 'up' &&
+		!s.flight &&
+		(gun.heldMs !== null || (s.alert.state === 'spotted' && s.alert.sees));
+	m.aim = wantsAim ? Math.min(1, m.aim + by) : Math.max(0, m.aim - by);
 	m.sincePair += ms;
 	if (gun.gone > m.pairs || (m.pairs > 0 && gun.heldMs === null)) m.sincePair = 0;
 	m.pairs = gun.heldMs === null ? 0 : gun.gone;
 }
 
-/** `s` as a body to pose, `sunk` under the ground (m). */
-export function livingOf(m: Motion, s: Scout, sunk: number): TrooperLiving {
-	const { under, sits } = TROOPER.sunk;
+/** `s` as a body to pose, `sunk` under the ground (m), `alpha` of the way through the step. */
+export function livingOf(m: Motion, s: Scout, sunk: number, alpha = 1): TrooperLiving {
+	const { under } = TROOPER.sunk;
 	const { gun, phase, ms } = s.trooper!;
+	const { position: a } = s.before;
+	const back = Math.hypot(s.position.x - a.x, s.position.z - a.z) * (1 - alpha);
 	return {
-		out: Math.min(1, Math.max(0, (under - sunk) / (under - sits))),
+		out: Math.min(1, Math.max(0, (under - sunk) / under)),
 		climbs: phase === 'climb' || phase === 'up',
+		steps: (s.walked - back) / TROOPER.stride,
+		walk: m.walk,
+		air: smooth(m.air),
 		aim: smooth(m.aim),
 		kick: Math.max(0, 1 - m.sincePair / EASE.kick) ** 2,
 		lit: swell(gun),
@@ -72,7 +99,10 @@ export function livingOf(m: Motion, s: Scout, sunk: number): TrooperLiving {
 			s.knocked ? Math.min(1, s.knocked.ms / 700) : 0
 		),
 		fallen: smooth(Math.min(1, m.fallen / EASE.slump)),
-		look: phase === 'up' && gun.heldMs === null ? 0.4 * Math.sin((ms / 900) * Math.PI) : 0
+		look:
+			phase === 'up' && !s.flight && gun.heldMs === null && m.walk < 0.2
+				? 0.4 * Math.sin((ms / 900) * Math.PI)
+				: 0
 	};
 }
 
@@ -179,8 +209,8 @@ export function createShockTrooperView(
 				);
 				const turn = s.heading - h;
 				root.rotation.y = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
-				const living = livingOf(d.motion, s, deep);
-				// Killed stood on the ground, on its way down out of the sky, it falls as the model does.
+				const living = livingOf(d.motion, s, deep, alpha);
+				// Killed stood on the ground, on its way down out of the sky or from flight, it falls as the model does.
 				const pose = !up && sunk < 1 ? poseAt('down', Math.min(1, fallen / 1700)) : liveAt(living);
 				strike(d.model, pose, d.legs);
 				if (up && living.lit > 0)

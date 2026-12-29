@@ -8,7 +8,7 @@ import { cityProxies } from '../../core/city/biome';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { officePlanned } from '../../core/city/office';
-import { planShopFitWithin } from '../../core/city/shopFit';
+import { shopFitPlanned } from '../../core/city/shopFit';
 import { ALL_INTERIORS } from '../../core/city/stream';
 import { townLayout } from '../../core/earth/town';
 import { furnitureBoxes } from '../../core/onfoot/furniture';
@@ -37,8 +37,8 @@ describe('the houses round a rider on Earth (#3800)', () => {
 		engine.dispose();
 	});
 
-	/** The insides round (0, 0), nobody on foot, after `FRAMES` frames of a clock that never reads the wall (#817). */
-	function ridden(layout: CityLayout) {
+	/** The insides round (x, z), nobody on foot, the feet at `y`, after `FRAMES` frames of a clock that never reads the wall (#817). */
+	function ridden(layout: CityLayout, { x, y, z } = { x: 0, y: 0, z: 0 }) {
 		const tuning = ALL_INTERIORS.lowPower;
 		const world = createFootWorld(layout, cityProxies(layout), { offices: true, stream: tuning });
 		const city = { meshes: [], stats: { triangles: 0, meshes: 0 } };
@@ -48,21 +48,49 @@ describe('the houses round a rider on Earth (#3800)', () => {
 			lowPower: true,
 			now: () => (t += 0.5)
 		});
-		for (let i = 0; i < FRAMES; i++) all.frame(0, 0, 0, BUDGET_MS);
+		for (let i = 0; i < FRAMES; i++) all.frame(x, y, z, BUDGET_MS);
 		const { interiors } = world;
 		const held = interiors.held().map((id) => ({
 			inside: interiors.peek(id)!,
-			far: interiors.lotDistance(id, 0, 0)
+			far: interiors.lotDistance(id, x, z)
 		}));
 		all.dispose();
 		return held;
 	}
 
-	it('have their furniture planned before a missile looks in, shop fixtures and all', () => {
+	/** The rider in the street beside the town's shop. */
+	function besideShop(layout: CityLayout, y = 0) {
+		const shop = layout.buildings.findIndex((b) => b.parts[0]!.shops);
+		const { lot } = layout.buildings[shop]!;
+		return { shop, at: { x: lot.x1 + 5, y, z: (lot.z0 + lot.z1) / 2 } };
+	}
+
+	it('have their furniture planned before a missile looks in', () => {
 		const held = ridden(townLayout(5));
 		expect(held.filter((h) => h.far > 30).length).toBeGreaterThan(0);
 		expect(held.filter((h) => !officePlanned(h.inside, 0)).map((h) => h.inside.id)).toEqual([]);
-		for (const { inside } of held) expect(planShopFitWithin(inside, 0, -Infinity)).toBe(true);
+	});
+
+	it("have the shop's fixtures planned too (#3810)", () => {
+		const town = townLayout(5);
+		const { shop, at } = besideShop(town);
+		const held = ridden(town, at);
+		expect(held.map((h) => h.inside.id)).toContain(shop);
+		expect(held.filter((h) => !shopFitPlanned(h.inside, 0)).map((h) => h.inside.id)).toEqual([]);
+	});
+
+	it('have every floor planned, however high the armour is (#3810)', () => {
+		const town = townLayout(5);
+		const { at } = besideShop(town, 8);
+		const held = ridden(town, at);
+		expect(held.length).toBeGreaterThan(0);
+		const left = held.flatMap(({ inside }) =>
+			inside.floors
+				.map((_, k) => k)
+				.filter((k) => !officePlanned(inside, k) || !shopFitPlanned(inside, k))
+				.map((k) => `${inside.id}:${k}`)
+		);
+		expect(left).toEqual([]);
 	});
 
 	it('have the furniture they would have had, planned all at once', () => {
