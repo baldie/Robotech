@@ -18,7 +18,7 @@ export const CHANGE = hands({ transform: () => true });
 
 const made = new Map<string, RunRules>();
 /** The rules of a run of `seed`'s town by the switches `more`. */
-export function rulesOf(seed: number, more = '&skid=on'): RunRules {
+export function rulesOf(seed: number, more = ''): RunRules {
 	const key = `${seed}${more}`;
 	let r = made.get(key);
 	if (!r) made.set(key, (r = buildCityRules(dataOf(seed, more), code, { sim: townOf(seed).sim })));

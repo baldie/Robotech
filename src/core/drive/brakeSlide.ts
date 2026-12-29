@@ -1,5 +1,5 @@
 /**
- * The Cyclone's brake slide (#3587, Experimental): at speed, brake and full
+ * The Cyclone's brake slide (#3587, standard on Earth since #3731): at speed, brake and full
  * steer together break its back wheel loose. The bike turns quickly round to
  * that side while it goes on the way it was going, and slides to a stop facing
  * back the way it came. Let go of the brake or the bars and it grips again,
@@ -42,9 +42,9 @@ export interface BrakeSlide {
 	readonly grips?: true;
 }
 
-/** `?brakeslide=on` (Options > Experimental > Cyclone brake slide, #3587): `sim`. Off, brake and steer together only brake and steer. */
+/** `?brakeslide=off` (standard on Earth since #3731; #3587): `sim`. Off, brake and steer together only brake and steer. */
 export function pickBrakeSlide(search: string): boolean {
-	return new URLSearchParams(search).get('brakeslide')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('brakeslide')?.trim().toLowerCase() !== 'off';
 }
 
 /**
