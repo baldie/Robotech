@@ -22,7 +22,7 @@ import type { SwarmProfile } from '../../../src/core/earth/swarm';
 import { SCOUT } from '../../../src/core/earth/scout';
 import { STEP_MS } from '../../../src/core/loop';
 import { BLASTER } from '../../../src/core/onfoot/blaster';
-import { SIZES, type SwarmCase } from './cases';
+import { SIZES, type ScheduledKill, type SwarmCase } from './cases';
 import {
 	ARMS,
 	casesOf,
@@ -55,6 +55,7 @@ import {
 	type Hand,
 	type Site
 } from './scenarios.sites';
+import { FINAL } from './scenarios.final';
 import { DROPPED, PACE, VALIDATION } from './scenarios.validation';
 
 /** Beside each case: its control, or itself left for right. */
@@ -64,10 +65,10 @@ const HORIZON = Math.round(NUMBERS.horizonMs / STEP_MS);
 
 // ---- Staging ----
 
-/** Who lays out `kind` for `split`. The last two splits have none yet. */
+/** Who lays out `kind` for `split`. The reserve has none yet. */
 function builderOf(kind: string, split: Split): Builder<never> {
-	const all = split === 'development' ? BUILDERS : split === 'validation' ? VALIDATION : {};
-	const own = (all as Readonly<Record<string, Builder<never>>>)[kind];
+	const by = { development: BUILDERS, validation: VALIDATION, final: FINAL, reserve: {} };
+	const own = (by[split] as Readonly<Record<string, Builder<never>>>)[kind];
 	if (!own) throw new Error(`Nobody has written the ${split} script for ${kind}`);
 	return own;
 }
@@ -98,16 +99,27 @@ export function groundOf(seed: number): Ground {
 	return ground;
 }
 
-/** Whether `site`'s script leaves the quarry where it says, played with one Scout, off at the edge of the town. */
-function rehearsed({ player, script, ends }: Site, seed: number): boolean {
-	const horizon = Math.max(...script.map((b) => b.from + b.ticks));
+/** Whether `site`'s script does what it says, played with one Scout, off at the edge of the town. */
+function rehearsed({ player, script, ends, lands, paces }: Site, seed: number): boolean {
+	const over = Math.max(...script.map((b) => b.from + b.ticks));
+	// A cell has to come down as well.
+	const horizon = over + (lands ? 240 : 0);
+	let went = 0;
 	let at = { x: player.x, z: player.z };
 	const alone: SwarmCase = {
 		...{ id: 'rehearsal', scenario: 'rehearsal', town: seed, words: '', rng: 1, mind: 'shipped' },
 		...{ death: false, scouts: 1, soldiers: 0, horizon, player, script },
 		invid: [{ role: 'scout', x: 0, z: 560, heading: 0 }]
 	};
-	runCase(alone, (t) => (at = t.player));
+	let cracked: number | null = null;
+	runCase(alone, (t, { step }) => {
+		at = t.player;
+		went = Math.max(went, apart(at, player));
+		const cell = step.run.cells?.thrown?.find((c) => c.crackedAt !== undefined);
+		if (cell) cracked ??= apart(cell.at, at);
+	});
+	if (lands && (cracked === null || cracked < lands.near || cracked > lands.far)) return false;
+	if (paces && (went < 0.8 * paces || apart(at, player) > 0.75)) return false;
 	return !ends || apart(at, ends) <= NEAR_ENOUGH;
 }
 
@@ -125,7 +137,8 @@ export function stage(
 	site: Site,
 	seed: number,
 	arm: Arm = 'shipped',
-	table?: InstinctTable
+	table?: InstinctTable,
+	kills?: readonly ScheduledKill[]
 ): SwarmCase {
 	const id = nameOf(c, side);
 	const starts = site.starts.slice(0, c.total);
@@ -141,6 +154,8 @@ export function stage(
 		...{ death: false, scouts, soldiers: c.leaders, horizon: HORIZON, player: site.player },
 		invid: starts.map((p, k) => ({ role: k < scouts ? 'scout' : 'soldier', ...p })),
 		script: site.script,
+		...(site.shuts ? { shuts: site.shuts } : {}),
+		...(kills ? { kills } : {}),
 		...cue
 	};
 }
@@ -164,9 +179,16 @@ export function unproven(kind: string, t: Town, site: Site): string[] {
 		if (off < SEALED.least) out.push(`a Scout can stand ${off.toFixed(2)} m from the quarry`);
 		none('cannot see the quarry', (o) => t.spies(o, q));
 	} else if (kind === 'blocked') {
-		none('nothing in the way', (o) => !t.ground.straight(o, q));
-		none('no way there', (o) => t.way(o, q).there);
-		none('the way round is too long', (o) => t.way(o, q).long <= BLOCKED.most * apart(o, q));
+		// One that shuts later is looked at shut, from where the quarry ends up.
+		const over = site.shuts ? t.plugged(site.shuts.rect) : t.ground;
+		const end = site.shuts ? site.ends! : q;
+		none('nothing in the way', (o) => !over.straight(o, end));
+		none('no way there', (o) => t.way(o, end, over).there);
+		none(
+			'the way round is too long',
+			(o) => t.way(o, end, over).long <= BLOCKED.most * apart(o, end)
+		);
+		if (site.shuts && !t.ground.straight(q, end)) out.push('it is shut from the start');
 	} else if (kind === 'choke') {
 		// The opening on the way of the first is what all of them have to have.
 		const gap = gapsOf(t, CHOKE.least, CHOKE.most).find((g) => {
@@ -217,11 +239,13 @@ export function unstaged(c: Case, side: Side, w: Watched, site: Site): string[] 
 	if (c.kind === 'escape') {
 		if (engineOffMs === null) out.push('the engine never ran');
 		else if (engineOffMs > 4000) out.push('the engine was never cut');
+	} else if (c.family === 'tend-ride-by') {
+		if (engineOffMs === null) out.push('the engine never ran');
 	} else if (engineOffMs !== null) out.push('an engine nobody asked for');
 	// Up against them, a Scout may shove the quarry along; behind a sealed wall nobody can.
-	const paces = c.family === 'sealed-walk';
-	if (paces && w.truth.quarryWent < PACE) out.push('the quarry was to walk about, and did not');
-	if (paces && quarryMoved > 2 * PACE) out.push('the quarry left its place');
+	const paces = c.family === 'sealed-walk' ? PACE : site.paces;
+	if (paces && w.truth.quarryWent < paces) out.push('the quarry was to walk about, and did not');
+	if (paces && quarryMoved > 2 * paces) out.push('the quarry left its place');
 	const moved = paces ? 0 : c.kind === 'sealed' ? quarryMoved : site.script.length ? 0 : quarrySoon;
 	if (moved > 0.5) out.push(`the quarry was to stand, and moved ${moved.toFixed(1)} m`);
 	return out;
@@ -336,7 +360,9 @@ export function play(
 	site: Site | null = siteFor(c, side, g).site,
 	table?: InstinctTable,
 	/** Told what the first of its two runs asked of the table (#3512). */
-	profile?: SwarmProfile
+	profile?: SwarmProfile,
+	/** Who is taken out, and when: a control the protocol's own arms do not have (#3513). */
+	kills?: readonly ScheduledKill[]
 ): Played {
 	const id = nameOf(c, side);
 	const own: Case = { ...c, id, mirror: side === 'mirror' ? !c.mirror : c.mirror };
@@ -363,7 +389,7 @@ export function play(
 	let staged: SwarmCase;
 	let first: ReturnType<typeof runs>;
 	try {
-		staged = stage(c, side, site, g.seed, arm, table);
+		staged = stage(c, side, site, g.seed, arm, table, kills);
 		first = runs(staged, profile);
 	} catch (e) {
 		return over('invalid', [e instanceof Error ? e.message : String(e)]);
@@ -372,7 +398,11 @@ export function play(
 	const encounter: Encounter = {
 		...{ case: id, arm, protocol: protocolHash(), rng: c.rng },
 		weights: arm === 'shipped' ? null : sha(table ?? REFERENCE),
-		inputs: sha([staged.player, staged.invid, staged.script, staged.cue ?? null]),
+		inputs: sha([
+			...[staged.player, staged.invid, staged.script, staged.cue ?? null],
+			...(staged.shuts ? [staged.shuts] : []),
+			...(kills ? [kills] : [])
+		]),
 		// What every arm has alike: who tends which plant, and bodies keeping apart.
 		shared: sha([SCOUT.apart, SCOUT.tend, SCOUT.stand, staged.words]),
 		digest: summary.digest,

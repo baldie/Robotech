@@ -4,12 +4,14 @@ import { CITY_CLIP_NAMES, GLASS_SHATTER_NAMES } from '../core/audio/city';
 import { ALARM_CLIP_NAMES } from '../core/audio/carAlarm';
 import { STEP_CLIP_NAMES } from '../core/audio/steps';
 import { DOOR_CLIP_NAMES } from '../core/audio/doors';
+import { SWING_DOOR_CLIP_NAMES } from '../core/audio/swingDoors';
 import { BLAST_CLIP } from '../core/audio/blastDoors';
 import { REPAIR_CLIP } from '../core/audio/repair';
 import { BEACON_CLIP } from '../core/audio/beacon';
 import { TRAM_CLIP } from '../core/audio/tram';
 import { SHELL_CLIP_NAMES } from '../core/audio/casings';
 import { FIRE_CLIP } from '../core/audio/fire';
+import { WIND_CLIP } from '../core/audio/wind';
 import { ARMOUR_CHANGE_CLIP_NAMES } from '../core/audio/armourChange';
 import { EARTH_CELL_CLIP_NAMES } from '../core/audio/earthCells';
 import { MINE_CLIP_NAMES } from '../core/audio/mines';
@@ -25,6 +27,7 @@ describe('lazySfxFiles (#570)', () => {
 			...GLASS_SHATTER_NAMES,
 			...STEP_CLIP_NAMES,
 			...DOOR_CLIP_NAMES,
+			...SWING_DOOR_CLIP_NAMES,
 			BLAST_CLIP.name,
 			REPAIR_CLIP.name,
 			BEACON_CLIP.name,
@@ -36,6 +39,8 @@ describe('lazySfxFiles (#570)', () => {
 			'landing_gear',
 			// The fires on Earth (#3452): fetched at the first one near.
 			FIRE_CLIP.name,
+			// The sandstorm's wind on Earth (#3464): fetched once you near the edge.
+			WIND_CLIP.name,
 			// The Cyclone's armour change on Earth (#3447): loaded on Earth only.
 			...ARMOUR_CHANGE_CLIP_NAMES,
 			// Protoculture canisters and droplets on Earth (#3457): loaded on Earth only.
