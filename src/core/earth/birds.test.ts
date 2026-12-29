@@ -5,6 +5,7 @@ import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { hands, use } from '../players/hands.checks';
+import { heardBy, stepEvents } from '../players/events';
 import { stepRun, type Run, type RunRules, type RunStep } from '../run';
 import { aloft, BIRDS, flightAt, flightMs, stepFlocks, type Flock, type Perch } from './birds';
 import { BIRD_CODE } from './birdStep';
@@ -219,5 +220,49 @@ describe('the Invid (#3239)', () => {
 		const [without, among] = [seconds(off), seconds(rules)];
 		expect(up(among)).toContain(1);
 		expect(among.scouts).toEqual(without.scouts);
+	});
+});
+
+describe('startled-bird step events (#3467)', () => {
+	it('reports each perch a flock burst off this step, and nothing when none did', () => {
+		const run = quiet();
+		const idle = stepRun(run, STAND, rules);
+		expect(idle.birds).toBeUndefined();
+
+		const p1 = sits(1);
+		const step = stepRun({ ...run, scouts: [scoutBy(1, 6)] }, STAND, rules);
+		expect(step.birds).toEqual({ startled: [{ x: p1.x, y: p1.y, z: p1.z }] });
+
+		// Already aloft on the next tick: no repeat event.
+		const next = stepRun(step.run, STAND, rules);
+		expect(next.birds).toBeUndefined();
+	});
+
+	it('reports every flock startled in the same step and forwards them as world events', () => {
+		const run = quiet();
+		const p0 = sits(0);
+		const p1 = sits(1);
+		const both = BIRD_CODE.startled(
+			{
+				run,
+				contact: null,
+				hit: null,
+				mines: {
+					blew: [
+						{ x: p0.x, y: 0, z: p0.z },
+						{ x: p1.x, y: 0, z: p1.z }
+					]
+				}
+			},
+			rules
+		);
+		expect(both.birds?.startled).toContainEqual({ x: p0.x, y: p0.y, z: p0.z });
+		expect(both.birds?.startled).toContainEqual({ x: p1.x, y: p1.y, z: p1.z });
+
+		const worldEvents = stepEvents('ada', run, both, rules);
+		const birdEvents = worldEvents.filter((e) => e.kind === 'birds');
+		expect(birdEvents).toHaveLength(1);
+		expect(birdEvents[0]!.who).toBeNull();
+		expect(heardBy('ben', { run: both.run, events: worldEvents }).birds).toEqual(both.birds);
 	});
 });
