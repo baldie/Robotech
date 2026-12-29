@@ -330,6 +330,15 @@ describe('instant replay', () => {
 		expect(source).toContain('!event.repeat && !menu.open && canReplay(run)) reset();');
 		expect(source).toContain('padRestart && !menu.up && canReplay(run)) reset();');
 	});
+
+	it('does not let the replay key bypass the Victory or Run over choice screen (#3756)', () => {
+		const start = source.indexOf("window.addEventListener('keydown', (event) => {");
+		expect(start).toBeGreaterThan(-1);
+		const block = source.slice(start, source.indexOf('\n});', start));
+		expect(block).toContain('replayAction(');
+		expect(block).toContain('waves.victoryScreen.choosing');
+		expect(block).toContain('canGoAgain(run.waves, rules.waves)');
+	});
 });
 
 describe('the arrival in the city (#215)', () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createPadReplay, replayPrompt } from './replay';
+import { KEYS, setUseKeyScheme } from '../../core/input/bindings';
+import { canGoAgain, canGoEndless, WAVES, type Waves } from '../../core/waves/waves';
+import { createPadReplay, replayAction, replayPrompt, type ReplayState } from './replay';
 
 const pad = (pressed: number[]) =>
 	({
@@ -50,5 +52,74 @@ describe('replayPrompt after a city that could not load (#904)', () => {
 			expect(said).toContain(replayPrompt(device));
 		}
 		expect(replayPrompt('mouse')).not.toContain('city');
+	});
+});
+
+describe('replayAction (#3756)', () => {
+	const base: ReplayState = {
+		pressed: true,
+		menuUp: false,
+		nameEntryOpen: false,
+		choosing: false,
+		canReplay: false,
+		retryDue: false
+	};
+	const wonAtChoice: Waves = {
+		index: WAVES.lineup.length - 1,
+		phase: 'won',
+		phaseMs: WAVES.victoryMs + WAVES.promptMs,
+		escorts: []
+	};
+	const quitAtChoice: Waves = {
+		index: 4,
+		phase: 'fighting',
+		phaseMs: WAVES.promptMs,
+		escorts: [],
+		endless: { seed: 1 },
+		over: 'quit'
+	};
+
+	it('does nothing while the Victory choice is up, even though retryDue is true', () => {
+		expect(canGoAgain(wonAtChoice, WAVES)).toBe(true);
+		expect(canGoEndless(wonAtChoice, WAVES)).toBe(true);
+		// Repro: pressing the replay key (Use: F, or G under ?usekey=old) on Victory must not reset.
+		for (const scheme of ['new', 'old'] as const) {
+			setUseKeyScheme(scheme);
+			try {
+				const code = KEYS.replay[0]!;
+				expect(
+					replayAction({
+						...base,
+						pressed: (KEYS.replay as readonly string[]).includes(code),
+						choosing: canGoAgain(wonAtChoice, WAVES),
+						retryDue: true
+					})
+				).toBeNull();
+			} finally {
+				setUseKeyScheme('new');
+			}
+		}
+	});
+
+	it('does nothing while End run’s Run over choice screen is up, matching gamepad', () => {
+		expect(canGoAgain(quitAtChoice, WAVES)).toBe(true);
+		expect(canGoEndless(quitAtChoice, WAVES)).toBe(false);
+		expect(
+			replayAction({ ...base, choosing: canGoAgain(quitAtChoice, WAVES), retryDue: true })
+		).toBeNull();
+	});
+
+	it('retries on the MIA screen (#3683), replays at space ending, and cycles downed teammates', () => {
+		expect(replayAction({ ...base, retryDue: true })).toBe('retry');
+		expect(replayAction({ ...base, canReplay: true })).toBe('replay');
+		expect(replayAction({ ...base, canReplay: true, retryDue: true })).toBe('replay');
+		expect(replayAction(base)).toBe('next');
+	});
+
+	it('ignores repeats/unpressed keys and presses while the menu or name entry is up', () => {
+		expect(replayAction({ ...base, pressed: false, retryDue: true })).toBeNull();
+		expect(replayAction({ ...base, menuUp: true, retryDue: true })).toBeNull();
+		expect(replayAction({ ...base, nameEntryOpen: true, retryDue: true })).toBeNull();
+		expect(replayAction({ ...base, choosing: true, canReplay: true })).toBeNull();
 	});
 });
