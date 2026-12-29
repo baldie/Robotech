@@ -23,7 +23,7 @@ import type { PostGate } from './scores';
 export const KEEP = {
 	days: 30,
 	bytes: 50 * 1024 * 1024,
-	/** Ten hours of play. A month of it, at two writes a file, is under the free 5,000. */
+	/** Five hours of play. A month of it, at two writes a file, is under the free 5,000. */
 	partsADay: 64,
 	/** Files read a day: a month of it is under the free 50,000. */
 	readsADay: 1500,
@@ -219,15 +219,19 @@ export async function answerTimings(
 	gate: PostGate
 ): Promise<HttpAnswer> {
 	const posting = ask.method === 'POST';
-	// Only the live game sends; the game's other addresses may read.
-	if (posting ? !LIVE_ORIGINS.includes(ask.origin ?? '') : !allowed(ask.origin))
+	// Only the live game sends. The game's other pages may read, and so may a plain GET that names no page.
+	if (
+		posting
+			? !LIVE_ORIGINS.includes(ask.origin ?? '')
+			: ask.origin !== undefined && !allowed(ask.origin)
+	)
 		return { status: 403, headers: TEXT, body: 'origin not allowed' };
 	const say = (status: number, body: string, type: Readonly<Record<string, string>> = TEXT) => ({
 		status,
 		headers: {
 			...type,
 			'cache-control': 'no-store',
-			'access-control-allow-origin': ask.origin!,
+			...(ask.origin !== undefined && { 'access-control-allow-origin': ask.origin }),
 			vary: 'Origin'
 		},
 		body

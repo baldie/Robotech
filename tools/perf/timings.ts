@@ -16,13 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { MP_RELAY_URL } from '../../src/core/net/host.ts';
-import {
-	isDay,
-	isPart,
-	LIVE_ORIGINS,
-	type Kind,
-	type TimingsPart
-} from '../../src/core/timings/part.ts';
+import { isDay, isPart, type Kind, type TimingsPart } from '../../src/core/timings/part.ts';
 import { listMedia, putMedia, readMedia } from './store.ts';
 
 /** Where the copies are, on the decision-media branch: one file a day. */
@@ -100,11 +94,11 @@ export function copyPlan(
 /** Asks the relay, by curl: it goes through a session's proxy. */
 function ask(query = ''): string {
 	const url = `${MP_RELAY_URL.replace(/^ws/, 'http')}/timings${query}`;
-	return execFileSync(
-		'curl',
-		['-sS', '--fail', '--max-time', '40', '-H', `Origin: ${LIVE_ORIGINS[0]}`, url],
-		{ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
-	);
+	return execFileSync('curl', ['-sS', '--fail', '--max-time', '40', url], {
+		encoding: 'utf8',
+		maxBuffer: 64 * 1024 * 1024,
+		stdio: ['ignore', 'pipe', 'pipe']
+	});
 }
 function relayDays(): string[] {
 	const read = JSON.parse(ask()) as { days?: { day?: unknown }[] };
