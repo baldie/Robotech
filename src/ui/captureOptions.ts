@@ -66,7 +66,7 @@ export const LINK_SWITCHES = list(`
 	shopmark shotbleed shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotroyal shotruin shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skill skybattle slantroof smoketime songnote songrun songverb spacetransform
-	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies tactics
+	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies swarm tactics
 	takeoffhint tapeshow telemetry thing tiltall touch trampose tramride treefire tunnel tvs unhangar
 	unstick usekey wave waves wheel whoosh windowsight wingsweep worldnoise wounded wreck
 `);
@@ -74,7 +74,7 @@ export const LINK_SWITCHES = list(`
 /** The values a capture may show, beside plain numbers and the Experimental options' own words. */
 export const LINK_WORDS = list(`
 	a all always arrival b backtohull backtowall bay big black blown box breach building bunker bunkerstair
-	c cars carside ceiling chase checkpoint city classic clean close craft cut d dead deck deckin
+	c cars carside ceiling chase checkpoint city classic clean close craft current cut d dead deck deckin
 	depotair destroid doors drag dumbfire dying e endless evening false fighter fire flank flat foe
 	gen gen2 grid guardianstreet hangar high highway hit hold hullbulge hunt inside invert kanada keys
 	landing landingroof last lineup low lowrise near new ng no normal off old on open outside pad patient
