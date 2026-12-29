@@ -207,6 +207,10 @@ const fitted = new WeakMap<Interior, Map<number, readonly Placement[]>>();
 const begun = new WeakMap<Interior, Map<number, FitPlan>>();
 type FitPlan = Generator<void, Placement[], void>;
 
+/** Are this floor's fixtures laid out already (#3800)? Then `shopFitOf` costs nothing. */
+export const shopFitPlanned = (inside: Interior, k: number): boolean =>
+	fitted.get(inside)?.has(k) ?? false;
+
 /**
  * Lays a floor's fixtures out a slice at a time (#3162), as `planOfficeWithin`
  * plans its offices: a fixture a slice or less, until `deadline` (a `now()` time)
