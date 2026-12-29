@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createWallet, STORE_ITEMS, type Wallet } from '../../core/economy/economy';
-import { priceText, readyKey, storeChips, storeKey, truckChips } from './storeHud';
+import { currencyOf, priceText, readyKey, storeChips, storeKey, truckChips } from './storeHud';
 
 describe('the store’s glyphs (#1616, #1687)', () => {
 	it('1 to 7 and N on the keyboard; the cursor’s right and Back on a pad; none on touch', () => {
@@ -75,5 +75,10 @@ describe('a truck’s list on Earth (#2903)', () => {
 			['▶', true]
 		]);
 		expect(truckChips(lines, () => null, 'touch').map((c) => c.key)).toEqual([null, null]);
+	});
+
+	it('counts and refuses in scrap (#3438), a depot in Protoculture', () => {
+		expect(currencyOf({ scrap: 7 })).toEqual({ word: 'scrap', short: 'Not enough scrap' });
+		expect(currencyOf({})).toEqual({ word: 'Protoculture', short: 'Not enough Protoculture' });
 	});
 });

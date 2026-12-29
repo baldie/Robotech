@@ -24,9 +24,13 @@ import { townOf } from './scout.checks';
 // The main street open from end to end: no barricade (#3270), so no saddle gun (saddleGun.test).
 const SEARCH = '?biome=earth&cityseed=5&saddlegun=off';
 const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false });
-const rules = buildCityRules(data, code, {
-	sim: citySim(SEARCH, 5, { lowPower: false, graze: data.graze })
-});
+const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
+const rules = buildCityRules(data, code, { sim });
+const noSkidRules = buildCityRules(
+	cityRulesData(`${SEARCH}&skid=off`, { seed: 5, lowPower: false, arrival: false }),
+	code,
+	{ sim }
+);
 const { world } = townOf(5, '&saddlegun=off');
 const STILL = hands();
 const change = hands({ transform: () => true });
@@ -35,15 +39,16 @@ const stick = (forward: number, right = 0, more: Partial<RunInput> = {}) =>
 const FIRE = hands({ fire: () => true });
 const MISSILES = hands({ missile: () => true });
 
-function play(run: Run, ticks: number, input: RunInput): RunStep[] {
+function play(run: Run, ticks: number, input: RunInput, r = rules): RunStep[] {
 	const steps: RunStep[] = [];
 	for (let t = 0; t < ticks; t++) {
-		steps.push(stepRun(steps.at(-1)?.run ?? run, input, rules));
+		steps.push(stepRun(steps.at(-1)?.run ?? run, input, r));
 		if (steps.at(-1)!.run.death.mia) break;
 	}
 	return steps;
 }
-const after = (run: Run, ticks: number, input: RunInput) => play(run, ticks, input).at(-1)!.run;
+const after = (run: Run, ticks: number, input: RunInput, r = rules) =>
+	play(run, ticks, input, r).at(-1)!.run;
 const CHANGE = Math.ceil(ARMOUR.changeMs / (1000 / 60)) + 2;
 
 /** In the saddle on the main street, facing `heading`, with nothing else about. */
@@ -173,10 +178,13 @@ describe('the change (#2915)', () => {
 		const back = stepRun(part, change, rules);
 		expect(back.armour?.moves).toBeCloseTo(part.drive!.armour!.k * 750, 5);
 		expect(back.armour?.way).toBe('down');
-		// At speed it brakes first, with nothing moving yet.
-		const fast = play(riding(30, Math.PI / 2, -120), 1, change);
+		// At speed it folds at once by default (#3731); with `?skid=off` it brakes first, with nothing moving yet.
+		const skids = play(riding(30, Math.PI / 2, -120), 1, change);
+		expect(skids[0]!.armour?.moves).toBeCloseTo(750, 5);
+		expect(skids[0]!.armour?.way).toBe('up');
+		const fast = play(riding(30, Math.PI / 2, -120), 1, change, noSkidRules);
 		expect(fast[0]!.armour).toEqual({ change: 'up' });
-		fast.push(...play(fast[0]!.run, 180, STILL));
+		fast.push(...play(fast[0]!.run, 180, STILL, noSkidRules));
 		const off = fast.findIndex((s) => s.armour?.moves);
 		expect(fast[off]!.armour!.moves).toBeCloseTo(750, 5);
 		expect(fast[off]!.armour!.way).toBe('up');
@@ -203,10 +211,10 @@ describe('the change (#2915)', () => {
 	});
 
 	it('at speed, brakes first and then stands up', () => {
-		const run = after(riding(30, Math.PI / 2, -120), 1, change);
-		const early = after(run, 10, stick(1));
+		const run = after(riding(30, Math.PI / 2, -120), 1, change, noSkidRules);
+		const early = after(run, 10, stick(1), noSkidRules);
 		expect(early.drive!.armour!.k).toBe(0);
-		const later = after(early, 180, STILL);
+		const later = after(early, 180, STILL, noSkidRules);
 		expect(standsArmoured(later.drive)).toBe(true);
 	});
 

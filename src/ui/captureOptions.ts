@@ -46,8 +46,8 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
 export const LINK_SWITCHES = list(`
 	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets arrival at atrium
 	autopilot avenue bakedcollision barragewarn battle battloidpace bay beacon beaconcut beaconfire
-	beaconpose beam beams bigboom billboard biome biomecard birds boomat boostwake bossmoves bosszoom
-	breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
+	beaconpose beam beams bigboom billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
+	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
 	carblast carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
 	collapseshot contact corners crashtest crouch deadends deadradio death deckdetail depot
 	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthres
@@ -64,11 +64,11 @@ export const LINK_SWITCHES = list(`
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
 	shopmark shotbleed shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
-	shotlift shotmastmarks shotmines shotpeek shotpilot shotroyal shotruin shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
-	signals signband skill skybattle slantroof smoketime songnote songrun songverb spacetransform
+	shotlift shotmastmarks shotmines shotpeek shotpilot shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
+	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies tactics
 	takeoffhint tapeshow telemetry thing tiltall touch trampose tramride treefire tunnel tvs unhangar
-	unstick usekey wave waves wheel whoosh windowsight wingsweep worldnoise wounded wreck
+	unstick usekey wave waves wheel wheelie whoosh windowsight wingsweep worldnoise wounded wreck
 `);
 
 /** The values a capture may show, beside plain numbers and the Experimental options' own words. */

@@ -111,7 +111,11 @@ interface Voice {
  */
 export function createCityAudio(
 	engine: Pick<EngineAudio, 'bus'>,
-	{ lowPower, random = Math.random }: { lowPower: boolean; random?: () => number }
+	{
+		lowPower,
+		bed: playBed = true,
+		random = Math.random
+	}: { lowPower: boolean; bed?: boolean; random?: () => number }
 ): CityAudio {
 	const cap = lowPower ? CITY_VOICES.lowPower : CITY_VOICES.desktop;
 	let state: CityState = CITY_IDLE;
@@ -162,9 +166,10 @@ export function createCityAudio(
 		asked.clear();
 		for (const clip of Object.keys(CITY_URLS) as CityClip[])
 			if (!CITY_LAZY.has(clip) || wanted.has(clip)) fetchClip(ctx, clip);
-		decode(ctx, BED)
-			.then((buffer) => (bed = buffer))
-			.catch((error: unknown) => console.warn('City bed unavailable:', error));
+		if (playBed)
+			decode(ctx, BED)
+				.then((buffer) => (bed = buffer))
+				.catch((error: unknown) => console.warn('City bed unavailable:', error));
 	}
 
 	function release(v: Voice) {
@@ -294,7 +299,7 @@ export function createCityAudio(
 				else i++;
 			}
 			if (due.length) sound(bus, due);
-			keepBed(bus, cityBedTarget(inCity, ended));
+			if (playBed) keepBed(bus, cityBedTarget(inCity, ended));
 		}
 	};
 }

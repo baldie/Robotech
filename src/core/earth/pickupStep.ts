@@ -62,7 +62,9 @@ export function holdFill(
 		readonly holding: boolean;
 		readonly tapped: boolean;
 		readonly up: boolean;
-	}
+	},
+	/** Something else has the Use (#3438). */
+	taken = false
 ): Filling {
 	const { cells, tank } = run;
 	if (!cells || !tank) return { run, offered: false, taps: false, told: {} };
@@ -71,7 +73,7 @@ export function holdFill(
 	const { deaf: was } = cells;
 	const over = used || up || (was === 'held' && !holding);
 	const deaf = !was || over ? undefined : holding ? 'held' : was;
-	const offered = fillNow(run, rules);
+	const offered = !taken && fillNow(run, rules);
 	const taps = offered && tapped;
 	if (!offered || !holding || deaf) {
 		const still = cells.pourMs === undefined && was === deaf;
