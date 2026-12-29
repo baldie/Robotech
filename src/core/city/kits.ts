@@ -44,6 +44,7 @@ export const KIT_IDS = [
 	'openprefabs',
 	'homes',
 	'yards',
+	'ruins',
 	'parkedvf1',
 	'torrak',
 	'storeconsole',
@@ -131,6 +132,7 @@ export const SEALED_KITS: readonly KitId[] = [
 	'openprefabs',
 	'homes',
 	'yards',
+	'ruins',
 	'storeconsole',
 	'deckgear'
 ];
@@ -405,8 +407,8 @@ export type DeckGearItem = (typeof DECK_GEAR_ITEMS)[number];
 /** Kits the space run draws, never the city: outside the street's fetch and its budget. */
 export const SPACE_KITS: readonly KitId[] = ['deckgear'];
 
-/** Kits only the Earth town draws (#2912, core/earth/homeBlocks): fetched there and nowhere else, on a budget of their own. */
-export const TOWN_KITS: readonly KitId[] = ['homes', 'yards'];
+/** Kits only the Earth town draws (#2912, #3405): fetched there and nowhere else, on a budget of their own. */
+export const TOWN_KITS: readonly KitId[] = ['homes', 'yards', 'ruins'];
 
 /**
  * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
@@ -1086,6 +1088,16 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'yards/swings': [7.2, 2.713, 2.291],
 	'yards/trampoline': [5.045, 3.07, 5.247],
 	'yards/bike': [1.389, 0.76, 1.781],
+	'ruins/ruin-shop': [13.042, 6.6, 11.061],
+	'ruins/ruin-shop.far': [12.909, 6.6, 10.943],
+	'ruins/ruin-shell': [12.265, 10.047, 9.267],
+	'ruins/ruin-shell.far': [12.12, 9.633, 9.129],
+	'ruins/ruin-warehouse': [20.8, 8.584, 13.705],
+	'ruins/ruin-warehouse.far': [20.8, 8.54, 13.704],
+	'ruins/ruin-gas': [16.341, 6.6, 14.668],
+	'ruins/ruin-gas.far': [16.341, 6.6, 14.588],
+	'ruins/water-tower': [6.7, 17.3, 6.803],
+	'ruins/water-tower.far': [6.7, 17.3, 6.7],
 	'towers/twist': [33.236, 155.2, 33.236],
 	'towers/twist.far': [32.952, 155.2, 32.951],
 	'towers/sail': [36.095, 140.8, 23.812],
@@ -1588,6 +1600,16 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'yards/swings': 576,
 	'yards/trampoline': 1176,
 	'yards/bike': 676,
+	'ruins/ruin-shop': 2936,
+	'ruins/ruin-shop.far': 691,
+	'ruins/ruin-shell': 6019,
+	'ruins/ruin-shell.far': 928,
+	'ruins/ruin-warehouse': 4642,
+	'ruins/ruin-warehouse.far': 660,
+	'ruins/ruin-gas': 2677,
+	'ruins/ruin-gas.far': 522,
+	'ruins/water-tower': 1384,
+	'ruins/water-tower.far': 473,
 	'towers/twist': 5512,
 	'towers/twist.far': 1132,
 	'towers/sail': 8088,

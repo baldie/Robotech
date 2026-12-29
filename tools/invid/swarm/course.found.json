@@ -120,9 +120,9 @@
 			},
 			{
 				"role": "scout",
-				"x": -125,
+				"x": -124,
 				"z": -15,
-				"heading": 1.21
+				"heading": 1.2
 			},
 			{
 				"role": "scout",
@@ -151,8 +151,8 @@
 			{
 				"role": "scout",
 				"x": -135,
-				"z": -20,
-				"heading": 1.19
+				"z": -25,
+				"heading": 1.11
 			},
 			{
 				"role": "scout",

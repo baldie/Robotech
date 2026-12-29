@@ -22,6 +22,8 @@ import type { Vec3 } from '../math';
 import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { isGone, type World, type WorldBox } from '../world/world';
+import { isHomeId } from './homePrefabs';
+import { isRuinId } from './ruinPlans';
 
 /** A spot on plan. */
 export interface Spot {
@@ -276,10 +278,15 @@ export function openGround(
 			...(building !== undefined ? { building } : {}),
 			...(plan ? { plan } : {})
 		};
-		const wall = Math.min(r.x, r.z) > 0.5 && top > by.climb && c.y - r.y <= 1;
-		const home = building !== undefined && !!layout.buildings[building]?.prefab;
-		if (home && !wall && top > by.climb) continue;
-		if (home && wall) {
+		const prefab = building !== undefined ? layout.buildings[building]?.prefab : undefined;
+		const home = !!prefab && isHomeId(prefab.id);
+		const ruin = !!prefab && isRuinId(prefab.id);
+		const wall =
+			(ruin || Math.min(r.x, r.z) > 0.5) &&
+			top > by.climb &&
+			c.y - r.y <= (ruin ? by.climb + 1 : 1);
+		if ((home || ruin) && !wall && top > by.climb) continue;
+		if (building !== undefined && (home || ruin) && wall) {
 			const had = homes.get(building) ?? it;
 			homes.set(building, {
 				building,
