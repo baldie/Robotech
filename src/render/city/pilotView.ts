@@ -65,6 +65,7 @@ import { rigOf } from './shadowRig';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { coverMaterial, coverOptions } from './cover';
 import { pilotLivery } from './pilotLivery';
+import { EARTH_HELMET_ATTR, earthHelmetParts } from './earthHelmet';
 import { CVR3_SHELL, HELMET_STRIPE, type AtlasRegion, type Livery } from '../../core/livery/livery';
 
 export interface PilotPose {
@@ -167,6 +168,9 @@ attribute vec3 normal;
 attribute vec4 color;
 attribute vec2 uv;
 attribute vec3 bary;
+#ifdef EARTH_HELMET
+attribute float ${EARTH_HELMET_ATTR};
+#endif
 #include<bonesDeclaration>
 uniform mat4 world;
 uniform mat4 viewProjection;
@@ -178,6 +182,9 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;${full ? '\nvarying float vBase;' : ''}
+#ifdef EARTH_HELMET
+varying float vEarthHelmet;
+#endif
 void main() {
 	mat4 finalWorld = world;
 #include<bonesVertex>
@@ -187,6 +194,9 @@ void main() {
 	vUV = uv;
 	vColor = vec4(color.rgb * tint, color.a);
 	vBary = bary;
+#ifdef EARTH_HELMET
+	vEarthHelmet = ${EARTH_HELMET_ATTR};
+#endif
 	// The camera close in (#1090): the screen door dissolves the pilot, 1 whole .. 0 gone.
 	vFade = vec2(fade, 1.0);${full ? '\n\t// No contact band at the feet: they have a shadow on the ground (#935).\n\tvBase = 1.0;' : ''}
 	gl_Position = viewProjection * p;
@@ -256,7 +266,8 @@ function pilotMaterial(
 	tint: readonly [number, number, number],
 	map: BaseTexture,
 	livery: Livery,
-	helmet: AtlasRegion
+	helmet: AtlasRegion,
+	earthHelmet = false
 ): ShaderMaterial {
 	// On foot in the tunnel, under its roof (#1085, cover.ts).
 	const cover = coverOptions(scene);
@@ -271,7 +282,14 @@ function pilotMaterial(
 		scene,
 		{ vertexSource: pilotVertex(full), fragmentSource: pilotFragment(mode) },
 		{
-			attributes: ['position', 'normal', 'color', 'uv', 'bary'],
+			attributes: [
+				'position',
+				'normal',
+				'color',
+				'uv',
+				'bary',
+				...(earthHelmet ? [EARTH_HELMET_ATTR] : [])
+			],
 			uniforms: [
 				'world',
 				'viewProjection',
@@ -289,7 +307,11 @@ function pilotMaterial(
 				...paint.uniforms
 			],
 			samplers: full ? ['map', ...SHADOW_SAMPLERS] : ['map'],
-			defines: [...cover.defines, ...paint.defines]
+			defines: [
+				...cover.defines,
+				...paint.defines,
+				...(earthHelmet ? ['#define EARTH_HELMET'] : [])
+			]
 		}
 	);
 	if (rig && full) {
@@ -450,7 +472,12 @@ export function createPilotView(
 	let lastPose: PilotPose | null = null;
 
 	/** A mesh on the pilot's rig, drawn with `material`. */
-	function skinned(name: string, part: PilotPart, material: ShaderMaterial): Mesh {
+	function skinned(
+		name: string,
+		part: PilotPart,
+		material: ShaderMaterial,
+		earthHelmet = false
+	): Mesh {
 		const mesh = new Mesh(name, scene);
 		const data = new VertexData();
 		data.positions = part.positions;
@@ -460,6 +487,8 @@ export function createPilotView(
 		data.indices = part.indices;
 		data.applyToMesh(mesh);
 		mesh.setVerticesData('bary', part.bary, false, 3);
+		if (earthHelmet)
+			mesh.setVerticesData(EARTH_HELMET_ATTR, earthHelmetParts(part.uvs, part.indices), false, 1);
 		mesh.setVerticesData('matricesIndices', part.joints, false, 4);
 		mesh.setVerticesData('matricesWeights', part.weights, false, 4);
 		mesh.parent = rigged?.parent ?? null;
@@ -527,6 +556,7 @@ export function createPilotView(
 		const parent = from[0]?.parent ?? null;
 		rigged = { skeleton, parent };
 		for (const part of pilotParts(prims)) {
+			const earthHelmet = model === 'cvr3' && part.slot === 'body';
 			const material = pilotMaterial(
 				scene,
 				`Pilot ${part.slot}`,
@@ -534,10 +564,11 @@ export function createPilotView(
 				part.tint,
 				texture,
 				livery,
-				helmet
+				helmet,
+				earthHelmet
 			);
 			materials.set(part.slot, material);
-			skinned(`Pilot ${part.slot}`, part, material);
+			skinned(`Pilot ${part.slot}`, part, material, earthHelmet);
 		}
 		remoteCaster?.add(meshes);
 		// The loader's own meshes and their PBR materials are not drawn.
