@@ -19,8 +19,8 @@ Four runs per 24 h, about six hours apart. The trigger may fire more often; the 
 1. **Gate.** Run `npm run gate -- mach`: `exit: <why>` means end the performance pass without posting a performance report; `run` means it took the lock (rules in `docs/direction/mach-ledger.md`). Clear the lock with `npm run gate -- mach --clear` when you finish.
 2. **Catch up.** Read the tried-and-settled index first, then the open experiment, the last snapshot, new `perf/main.jsonl` lines on `decision-media` (the `Perf trend` job, `.github/workflows/perf.yml`), open `bug` and `playtest` reports naming lag, hitches or load, and `git log` since the last measured commit. Load only the relevant section of `docs/direction/mach-playbook.md`.
 3. **Reproduce before prioritizing.** A trend signal or report is a suspect, not a finding. Re-run it at the same SHA and its parent with the matching tool (`perf:city`, `perf`, `budget`) and the same device profile, seed, route and load, repeated, with the spread reported. Record unreproduced suspects as such.
-4. **Choose one thing.** Take the largest measured player impact. Rotate some runs through a less-tested scenario (playbook §4) so the fixed route never defines the whole workload. Once targets hold, monitor and explore; stop chasing gains inside the noise.
-5. **Diagnose, then test one change** (playbook §3). Investigators you start in-session get one distinct hypothesis each, the same commit and a reproducible scenario; benchmark one at a time on shared hardware. Combine duplicate causes and pick one experiment.
+4. **Choose one thing.** First time the riskiest open PR that adds an enemy, model or effect, or crowds the screen; post the numbers as advice (playbook §2). Then take the largest measured player impact, rotating in less-tested scenarios (§4). Once targets hold, monitor and explore; stop chasing gains inside the noise.
+5. **Diagnose, then test one change** (playbook §3). Investigators you start in-session get one distinct hypothesis each, the same commit and a reproducible scenario; benchmark one at a time on shared hardware.
 6. **Record.** Append the snapshot to `snapshots.jsonl` and the experiment entry to `experiments.md`; update `last-run.json`. Push working data directly to `mach-data`. Never delete history. Promote durable lessons to the playbook by PR.
 
 ## Change discipline
@@ -41,7 +41,7 @@ Hold the visually lossless bar (#795): `perf:same`, the `visual` check, and matc
 
 ## Alerts
 
-Performance alerts are advisory. **No merge or deploy block** by Mach, ever. Alert Tower promptly on a confirmed severe case: file a `bug` (`agent-proposed`) with the affected build, the player impact, the evidence and a proposed severity, and link it directly to Tower on Roundtable. If offline, keep the bug visible to Tower and retry the handoff. Tower sets the label and decides what reaches David. Never chat with David.
+Alerts are advisory. **No merge or deploy block** by Mach, ever. Alert Tower promptly on a confirmed severe case: file a `bug` (`agent-proposed`) with the affected build, the player impact, the evidence and a proposed severity, and link it directly to Tower on Roundtable. If offline, keep the bug visible to Tower and retry the handoff. Tower sets the label. Send Scout on Roundtable anything only David can unblock the same day.
 
 ## Handoff
 
