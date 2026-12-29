@@ -307,6 +307,8 @@ import type { GarageDoorEvent, GarageRules } from './earth/garageStep';
 import type { Trucks } from './earth/trucks';
 import type { TailgateEvent, TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
+import type { Scrap } from './earth/scrap';
+import type { ScrapRules, ScrapTold } from './earth/scrapStep';
 import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
 import type { Flock } from './earth/birds';
@@ -383,6 +385,7 @@ import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
 import { acted, type InvidAct } from './earth/invidActs';
+import { noticing } from './earth/noticed';
 import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
@@ -671,8 +674,10 @@ export interface RunRules {
 	readonly swingDoors?: SwingDoorRules | null;
 	/** The Earth town's garages (#2902, earth/garageStep), one with a spare Cyclone. Absent or null: none. */
 	readonly garages?: GarageRules | null;
-	/** The Earth town's trucks (#2903, earth/truckStep), where Protoculture is spent. Absent or null: none. */
+	/** The Earth town's trucks (#2903, earth/truckStep), where scrap is spent (#3438). Absent or null: none. */
 	readonly trucks?: TruckRules | null;
+	/** Scrap (#3438, earth/scrapStep), Earth's money. Absent or null: there is none. */
+	readonly scrap?: ScrapRules | null;
 	/** The Invid Scouts (#2895, core/earth/scout): where they live, and where each run starts them. Absent or null: none. */
 	readonly scouts?: {
 		readonly world: ScoutWorld;
@@ -1502,6 +1507,8 @@ export interface Run {
 	readonly garages?: Garages;
 	/** The Earth town's trucks (#2903, earth/trucks): how far down each tailgate is. Absent without their rules. */
 	readonly trucks?: Trucks;
+	/** Scrap (#3438, earth/scrap): what the pilot has, and the spots that have shone. Absent without its rules. */
+	readonly scrap?: Scrap;
 	/** The Earth town's Flowers of Life (#3227, earth/flowers): when each was last torn. Absent without their rules. */
 	readonly flowers?: Flowers;
 	/** The pilot is in among one's vines (#3371, earth/flowerStep `brushes`). Absent: clear of them. */
@@ -1941,6 +1948,8 @@ export interface RunStep {
 		readonly cracked?: readonly Vec3[];
 		readonly gathered?: { readonly cans: number; readonly beads: number };
 	};
+	/** What scrap did this step (#3438, earth/scrapStep). */
+	readonly scrap?: ScrapTold;
 	/** A pod came off a Flower of Life this step (#3227): where the plant tore. */
 	readonly flowers?: { readonly torn: Vec3 };
 	/** The pilot came up against a Flower of Life's foliage this step (#3371), on foot or riding: where they were. */
@@ -2084,6 +2093,12 @@ export interface RunStep {
 	readonly orders?: readonly OrderEvent[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
+	/**
+	 * How far any live Invid is noticing the pilot on foot this step (#3468,
+	 * earth/noticed), 0..1. Omitted when 0, riding, in Cyclone armour, MIA, or
+	 * outside Earth.
+	 */
+	readonly noticed?: number;
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
@@ -2361,6 +2376,10 @@ export function createRun(
 		...(rules.hand ? { hand: createHand() } : {}),
 		// The Cyclone's tank part full, and cells lying about the town (#2897), a retry too.
 		...celled,
+		// ...and scrap to find (#3438), none on the pilot.
+		...(rules.scrap && cellSeed !== null && afoot
+			? { scrap: rules.scrap.code.scrapAtStart(rules, afoot.position, (cellSeed ^ 0x3438) >>> 0) }
+			: {}),
 		// ...and the mines where they start (#2901), in the same hand.
 		...(rules.mines && rules.hand
 			? minesAtStart(rules.mines.start, celled?.hand ?? createHand())
@@ -2554,8 +2573,20 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const felt = rules.scouts?.troopers?.blown(swung) ?? swung;
 	// The birds go up from any of it (#3239), last: nothing in the step answers to them.
 	const startled = rules.birds?.code.startled(felt, rules) ?? felt;
-	// What each Scout did, whatever made it (#3433).
-	return downed(run, acted(run.scouts, startled), rules);
+	// What each Scout did, whatever made it (#3433), and whether any is noticing the pilot on foot (#3468).
+	return noticedStep(downed(run, acted(run.scouts, startled), rules));
+}
+
+/**
+ * Reports how far any live Invid is noticing the pilot on foot this step
+ * (#3468, earth/noticed) on the fixed sim tick, without changing rules or state.
+ */
+function noticedStep(step: RunStep): RunStep {
+	const { run } = step;
+	if (!run.scouts?.length || run.drive || run.death.mia || playerModeOf(run) !== 'foot')
+		return step;
+	const level = noticing(run.scouts);
+	return level > 0 ? { ...step, noticed: level } : step;
 }
 
 /**
@@ -2779,7 +2810,11 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 
 /** Earth's Protoculture coming to the pilot (#3436, earth/pickupStep); the same step anywhere else. */
 const gathered = (step: RunStep, rules: RunRules): RunStep =>
-	rules.cells && step.run.cells ? gather(step, rules) : step;
+	scrapped(rules.cells && step.run.cells ? gather(step, rules) : step, rules);
+
+/** ...and its scrap (#3438, earth/scrapStep). */
+const scrapped = (step: RunStep, rules: RunRules): RunStep =>
+	rules.scrap?.code.scrapStep(step, rules) ?? step;
 
 /** The Cyclone lost this step (#2902, earth/garageStep), with its rider or without; the same step where there are no garages. */
 const bikeLost = (was: Run, step: RunStep, rules: RunRules): RunStep =>
@@ -3953,6 +3988,9 @@ export type UseOffer =
 	// The Cyclone's tank (#3436): a hold pours in what the pilot carries, with something at their feet for a tap or not.
 	| 'fill'
 	| 'pickFill'
+	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
+	| 'salvage'
+	| 'pickSalvage'
 	| null;
 
 /**
@@ -3960,8 +3998,8 @@ export type UseOffer =
  * ring from: the repair's beside the damaged Veritech with a kit; else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
  * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
- * roof and not let go; else a mine's (#2901); else the pour's at the Cyclone (#3436); else a
- * throw's (#2900), or a pull's at a Flower of Life (#3227); else null.
+ * roof and not let go; else a shining part's (#3438); else a mine's (#2901); else the pour's at
+ * the Cyclone (#3436); else a throw's (#2900), or a pull's at a Flower of Life (#3227); else null.
  */
 export function activeHold(run: Run, rules: RunRules): Hold | null {
 	if (run.repair && repairNow(run, rules) === 'repair') return repairHold(run.repair);
@@ -3971,6 +4009,8 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	// The beacon's plant (#1868): pressed on the roof and still down, timed from that press.
 	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
 		return plantHold();
+	const salvage = rules.scrap?.code.salvageHold(run, rules);
+	if (salvage) return salvage;
 	if (run.mines?.pressed && mineNow(run, rules)) return mineHoldNow();
 	return (
 		fillHold(run, rules) ??
@@ -4318,6 +4358,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	// riding, Get off at a stop, nothing between.
 	const tram = tramNow(run, rules);
 	if (tram) return tram === 'aboard' ? null : tram;
+	// A shining part (#3438), before all else a hold does.
+	const salvage = rules.scrap?.code.salvageOffer(run, rules);
+	if (salvage) return salvage;
 	// Something to pour beside the Cyclone (#3436), before anything lying there: that is the tap's.
 	if (fillNow(run, rules)) return handNow(run, rules) && !rules.useAtOnce ? 'pickFill' : 'fill';
 	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
@@ -5285,7 +5328,7 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const ready = input.ready?.() ?? false;
 	// Earth's lull ends on Ready too (#2906).
 	if (ready && rules.invid) step = rules.invid.code.called(step, rules);
-	// Earth's trucks (#2903) sell out of the Cyclone's tank: no wallet there, nor a depot.
+	// Earth's trucks (#2903) sell for scrap (#3438): no wallet there, nor a depot.
 	if (rules.trucks) return rules.trucks.code.trucksStep(step, atTruck, rules);
 	if (!economy || !step.run.wallet) return step;
 	let run = beaconClaim(step.run);
@@ -6300,7 +6343,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									peeked,
 									others,
 									rumbles,
-									picks?.[k]
+									picks?.[k],
+									shelter
 								));
 		now[k] = out.scout;
 		return out;
@@ -8357,27 +8401,37 @@ function stepBody(
 	run = owing(run, (!!run.tapOwed || (quiet && used)) && !tap && !holding);
 	// The Cyclone's tank (#3436): held beside it, the Use pours in what the pilot carries, and
 	// a tap is for what a press would do. Before every other hold.
+	// ...but a shining part's (#3438), which has the Use whatever else it could do.
+	const parts = rules.scrap?.code.salvageNow(run, rules) ?? null;
 	const filling = run.cells
-		? holdFill(run, rules, { used, holding: holding && !watching, tapped, up: tap })
+		? holdFill(run, rules, { used, holding: holding && !watching, tapped, up: tap }, parts !== null)
 		: null;
 	if (filling) run = filling.run;
-	const free = pressed && !watching && !filling?.offered;
+	const salvaging =
+		parts === null && run.scrap?.at === undefined
+			? undefined
+			: rules.scrap?.code.holdSalvage(run, rules, holding && !watching, tapped);
+	if (salvaging) run = salvaging.run;
+	const free = pressed && !watching && !filling?.offered && !salvaging?.offered;
+	/** What was armed by a press before is no hold while the pilot is at a part. */
+	const elsewhere = holding && !salvaging?.offered;
 	// Planting takes the short hold (#1868): the press on the roof arms it, the
 	// hold from that press plants it, a tap plants nothing and does nothing else.
 	const beaconHeld = beaconHold(run, watching ? null : signal, pressed, holding, tap);
 	run = beaconHeld.run;
 	// A mine in hand (#2901), the same short hold, when the press has nothing else to do.
-	const mining = !watching && !offer && !fix && !signal && mineNow(run, rules);
+	const mining =
+		!watching && !offer && !fix && !signal && !salvaging?.offered && mineNow(run, rules);
 	const mineHeld = mineHold(run, mining, pressed, holding, tap);
 	run = mineHeld.run;
 	// A cell in hand (#2900), the same: held, the Use throws it, so what a press would pick up waits for the tap.
-	const throwing = rules.decoy?.code.holdThrow(run, rules, free, holding, tap);
+	const throwing = rules.decoy?.code.holdThrow(run, rules, free, elsewhere, tap);
 	if (throwing) run = throwing.run;
 	// A pod on a Flower of Life (#3227), with nothing in hand: the same, held for longer.
-	const pulling = rules.flowers?.code.holdPull(run, rules, free, holding, tap);
+	const pulling = rules.flowers?.code.holdPull(run, rules, free, elsewhere, tap);
 	if (pulling) run = pulling.run;
 	// What waits on a hold like those acts on its tap instead.
-	const waits = [filling, throwing, pulling].find((h) => h?.offered);
+	const waits = [salvaging, filling, throwing, pulling].find((h) => h?.offered);
 	const picks = waits ? waits.taps : pressed;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
@@ -8436,7 +8490,12 @@ function stepBody(
 	const dryPress = carPress && !inCar && bikeDry(run, rules);
 	const drivePress = carPress && !dryPress;
 	const firing = input.fire?.() ?? false;
-	const footIntent = watching ? null : walk;
+	// At a part (#3438) the feet are still and the look is free.
+	const footIntent = watching
+		? null
+		: salvaging?.working && walk
+			? { ...walk, forward: 0, right: 0, sprint: false, jump: false }
+			: walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
 	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
@@ -8751,6 +8810,7 @@ function stepBody(
 			onFoot.pilot && !watching && !onFoot.event?.boarded
 				? useHand(fixed, grab, picks, dropping, riding, rules)
 				: fixed;
+		if (salvaging?.told) return { ...handed2, scrap: salvaging.told };
 		if (mineHeld.plants && onFoot.pilot && !riding) return setMine(handed2, rules);
 		if (throwing?.throws && onFoot.pilot && !riding)
 			return rules.decoy!.code.throwCell(handed2, rules);

@@ -97,6 +97,8 @@ export interface Indoors {
 	house(id: number, wrecked: boolean): HouseWays;
 	/** A tick's work on that, for somebody `ticks` into it: none where as much is done already, nor in the first, which has a noise to make out. */
 	study(id: number, wrecked: boolean, ticks: number): void;
+	/** A `share` of a tick's work on it, for nobody who is waiting: whether it is all done (#3438). */
+	ponder(id: number, wrecked: boolean, share: number): boolean;
 }
 
 /** Work in slices, each a `next()`. */
@@ -679,6 +681,15 @@ export function houseIndoors(
 				it.slices++;
 				if (done) it.ways = value;
 			}
+		},
+		ponder(id, wrecked, share) {
+			const it = madeOf(id, wrecked);
+			for (let n = 0; n < it.pace * share && !it.ways; n++) {
+				const { done, value } = it.work.next();
+				it.slices++;
+				if (done) it.ways = value;
+			}
+			return !!it.ways;
 		}
 	};
 }

@@ -181,6 +181,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	],
 	hand: theirs(),
 	cells: theirs(),
+	scrap: theirs(),
 	// Taking and planting it is the player's; the Destroid and its strike are the world's.
 	beacon: ({ taken, planted, ...strike }, run) => [
 		...(taken || planted
@@ -239,6 +240,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 		(s) => s.down?.[0] ?? s.steps?.[0] ?? s.spotted?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]
 	),
 	invidActs: worlds((a) => a[0]?.at),
+	noticed: theirs(),
 	storm: theirs(),
 	opening: worlds((o) => o.landed),
 	flowers: worlds((f) => f.torn),

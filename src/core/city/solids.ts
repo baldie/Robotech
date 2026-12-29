@@ -220,11 +220,18 @@ export function kitSolidity(item: ItemRef): KitSolidity {
 /**
  * A street-furniture placement's boxes in the world: its baked box (or the
  * pieces `KIT_SHAPES` gives it), scaled, turned to its heading, on its
- * surface. Nothing for one knocked over (#531): it lies where it fell.
+ * surface. Nothing for one knocked over (#531): it lies where it fell. But for one
+ * put there on its face (`Placement.solid`, #3438), which is as solid as it was.
  */
 export function kitBoxes(p: Placement): Box[] {
-	if (p.tip) return [];
 	const [w, h, d] = itemSize(p.item).map((v) => v * p.scale) as [number, number, number];
+	if (p.tip) {
+		if (!p.solid) return [];
+		// It runs on from its foot by its height, the way it faces (dressing.ts bodyMiddle).
+		const on = (Math.sin(p.tip) * h) / 2;
+		const mid = { x: p.x + Math.sin(p.yaw) * on, y: p.y + d / 2, z: p.z + Math.cos(p.yaw) * on };
+		return [box(mid, { x: w / 2, y: d / 2, z: h / 2 }, yawQuat(p.yaw))];
+	}
 	const local = KIT_SHAPES[p.item]?.(w, h, d) ?? [
 		box({ x: 0, y: h / 2, z: 0 }, { x: w / 2, y: h / 2, z: d / 2 })
 	];
@@ -282,6 +289,7 @@ export function streetPropBoxes(props: readonly Prop[]): Box[] {
 /** The street furniture's boxes among `placements`, for the world's DRESSING layer. */
 export function furnitureBoxes(placements: readonly Placement[]): Box[] {
 	const out: Box[] = [];
-	for (const p of placements) if (kitSolidity(p.item) === 'dressing') out.push(...kitBoxes(p));
+	for (const p of placements)
+		if (p.solid || kitSolidity(p.item) === 'dressing') out.push(...kitBoxes(p));
 	return out;
 }

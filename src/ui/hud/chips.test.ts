@@ -150,6 +150,20 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		}
 	});
 
+	it('a shining part’s chip (#3438) says Salvage, a hold with a ring, on every device, over nothing a tap does', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const salvage = { word: 'Salvage', hold: true, fill: 0.4, held: true, role: 'pressHold' };
+			expect(useChips('salvage', null, device, true, 0.4)).toMatchObject([salvage]);
+			expect(useChips('pickSalvage', null, device, true, 0.4)).toMatchObject([
+				{ word: 'Pick up', role: 'tap' },
+				salvage
+			]);
+			const [ride, ...rest] = useChips('salvage', 'in', device, true, 0.4, null, true);
+			expect([ride!.role, ride!.hold]).toEqual(['tap', false]);
+			expect(rest).toMatchObject([salvage]);
+		}
+	});
+
 	it('beside a ripe Flower of Life and the Cyclone, the run’s own offers draw Get on over Pull (#3343)', () => {
 		const drawn = (run: Run) => {
 			const drive = driveOffer(run, rules);

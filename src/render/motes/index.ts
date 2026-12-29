@@ -19,17 +19,14 @@ import {
 	stepMoteMotion,
 	type MoteSpec
 } from '../../core/motes/field';
+import { matchesMedia } from '../devices/media';
 import { WORLD_GROUP } from '../groups';
 
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /** The page's `prefers-reduced-motion`; false where it cannot be asked. */
 export function prefersReducedMotion(): boolean {
-	try {
-		return globalThis.matchMedia?.(REDUCED_MOTION_QUERY).matches ?? false;
-	} catch {
-		return false;
-	}
+	return matchesMedia(REDUCED_MOTION_QUERY);
 }
 
 const vertex = /* glsl */ `
