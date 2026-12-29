@@ -174,6 +174,16 @@ export interface CardName {
 	readonly line: string;
 }
 
+/**
+ * The page's first loading line (#3645). City and Space keep the jet fighter and SDF-1 line
+ * (index.html's own); Earth has no Veritech and no ship, so it says only where it is going.
+ */
+export const LOADING_LINE_SHIP = 'Loading jet fighter and Star Defense Fortress 1 (SDF-1)…';
+export const LOADING_LINE_EARTH = 'Loading Earth…';
+export function loadingLine(biome: Biome): string {
+	return biome === 'earth' ? LOADING_LINE_EARTH : LOADING_LINE_SHIP;
+}
+
 export function biomeName(biome: Biome): CardName {
 	// Just this until David names the place (#2734), with no second line.
 	if (biome === 'earth') return { name: 'Earth', line: '' };
