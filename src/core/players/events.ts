@@ -239,6 +239,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 		(s) => s.down?.[0] ?? s.steps?.[0] ?? s.spotted?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]
 	),
 	invidActs: worlds((a) => a[0]?.at),
+	invidWeapons: worlds((w) => w.find((e) => e.kind !== 'cancel')?.at),
 	storm: theirs(),
 	opening: worlds((o) => o.landed),
 	flowers: worlds((f) => f.torn),

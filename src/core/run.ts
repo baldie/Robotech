@@ -383,6 +383,12 @@ import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
 import { acted, type InvidAct } from './earth/invidActs';
+import {
+	invidShotsOf,
+	invidWeaponEvents,
+	type InvidWeaponEvent,
+	type InvidWeaponFire
+} from './earth/invidWeaponEvents';
 import type { Bled } from './earth/bleed';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
@@ -2063,7 +2069,7 @@ export interface RunStep {
 		readonly digs?: readonly Vec3[];
 		/** ...and where it let a pair of discs go from. */
 		readonly fired?: readonly Vec3[];
-		/** A Royal Command Battloid (#3432, earth/royal): its engine, heard from here; its pods opening or its gun's ball beginning; and a missile leaving, and going off. */
+		/** A Royal Command Battloid (#3432, earth/royal): its engine, heard from here; its pods opening (its gun's charge is in `invidWeapons`, #3747); and a missile leaving, and going off. */
 		readonly hums?: readonly Vec3[];
 		readonly warns?: readonly Vec3[];
 		readonly launches?: readonly Vec3[];
@@ -2084,6 +2090,8 @@ export interface RunStep {
 	readonly orders?: readonly OrderEvent[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
+	/** What every armed Invid's weapons did this step (#3747, earth/invidWeaponEvents): charges, cancels and shots. */
+	readonly invidWeapons?: readonly InvidWeaponEvent[];
 	/** What came down on the ground of any Invid's this step (#3421, earth/tremors): who feels it is worked out from this. */
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
@@ -2554,8 +2562,20 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const felt = rules.scouts?.troopers?.blown(swung) ?? swung;
 	// The birds go up from any of it (#3239), last: nothing in the step answers to them.
 	const startled = rules.birds?.code.startled(felt, rules) ?? felt;
-	// What each Scout did, whatever made it (#3433).
-	return downed(run, acted(run.scouts, startled), rules);
+	// What each Scout did, whatever made it (#3433), and every armed Invid weapon charge/cancel/shot (#3747).
+	const withActs = acted(run.scouts, startled);
+	const weaponShots = (withActs.invidWeapons ?? []).filter(
+		(e): e is InvidWeaponFire => e.kind === 'fire'
+	);
+	const invidWeapons = invidWeaponEvents(run.scouts, withActs.run.scouts, weaponShots);
+	let withWeapons: RunStep = withActs;
+	if (invidWeapons.length) withWeapons = { ...withActs, invidWeapons };
+	else if (withActs.invidWeapons) {
+		const { invidWeapons: _, ...rest } = withActs;
+		void _;
+		withWeapons = rest;
+	}
+	return downed(run, withWeapons, rules);
 }
 
 /**
@@ -6339,10 +6359,13 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const discs = [...(flown?.landed ?? []), ...(swarm?.landed ?? [])];
 	const launches = went.flatMap((w) => w.launches?.from ?? []);
 	const hums = went.flatMap((w) => w.hums ?? []);
-	const warns = went.flatMap((w) => w.warns ?? []);
+	const warns = went.flatMap((w) =>
+		w.warns && w.scout.royal?.act?.kind === 'pods' ? [w.warns] : []
+	);
 	const heaved = enforcers?.heaving(next, went, quarry, rules);
 	if (heaved) next = heaved.run;
 	const heavy = heaved?.heavy;
+	const invidShots = invidShotsOf(went, beams.length);
 	const fired = went.flatMap((w) => w.fires?.barrels[0] ?? []);
 	const [ridges, swells, breaks, digs] = (['ridged', 'swells', 'breaks', 'digs'] as const).map(
 		(what) => went.flatMap((w) => w[what] ?? [])
@@ -6386,6 +6409,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		run: next,
 		...(minds ? { minds } : {}),
 		...(orders ? { orders } : {}),
+		...(invidShots.length ? { invidWeapons: invidShots } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length ||

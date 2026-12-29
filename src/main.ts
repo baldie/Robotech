@@ -3114,11 +3114,11 @@ let invidAlert = INVID_ALERT_IDLE;
 const SCOUT_STEP_LOUD = 0.3;
 /** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
 const SOLDIER_STEP_LOUD = 0.2;
-/** A Shock Trooper (#3425): its ridge going by, the ground growling as it swells, it breaking out and digging in, a pair of discs. Stand-ins, till #3433. Guesses (taste:audio). */
-const TROOPER_LOUD = { ridge: 0.45, growl: 0.9, breaks: 1.4, digs: 0.8, discs: 0.8 } as const;
-/** An Enforcer (#3426): 28 t a foot, a round coming on in its guns, its beam. Stand-ins, till #3433. Guesses (taste:audio). */
-const ENFORCER_LOUD = { step: 2.2, light: 2.5, beam: 2 } as const;
-/** A Royal Command Battloid (#3432): its engine, over and over; its pods opening or its gun coming up, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433. Guesses (taste:audio). */
+/** A Shock Trooper (#3425): its ridge going by, the ground growling as it swells, it breaking out and digging in. Stand-ins, till #3433; its discs play David's shot (#3747). Guesses (taste:audio). */
+const TROOPER_LOUD = { ridge: 0.45, growl: 0.9, breaks: 1.4, digs: 0.8 } as const;
+/** An Enforcer (#3426): 28 t a foot. Stand-in, till #3433; its charge and beam play David's sounds (#3747). Guesses (taste:audio). */
+const ENFORCER_LOUD = { step: 2.2 } as const;
+/** A Royal Command Battloid (#3432): its engine, over and over; its missile pods opening, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433; its arm gun plays David's sounds (#3747). Guesses (taste:audio). */
 const ROYAL_LOUD = { hums: 0.35, warns: 2, launches: 0.5 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
@@ -5295,14 +5295,11 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
 			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
-			// A Soldier's feet, its arm going up with its call, and its laser (#3424): stand-ins, till #3433.
+			// A Soldier's feet and its arm going up with its call (#3424): stand-ins, till #3433; its laser plays David's sounds (#3747).
 			for (const at of step.scouts.walks ?? [])
 				foeHeard.push({ kind: 'step', at, loud: SOLDIER_STEP_LOUD });
 			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
-			for (const beam of step.scouts.beams ?? []) {
-				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
-				soldierView?.fire(beam);
-			}
+			for (const beam of step.scouts.beams ?? []) soldierView?.fire(beam);
 			// A Shock Trooper (#3425), heard from the side it is on: never a shake of the view.
 			for (const at of step.scouts.ridges ?? [])
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.ridge });
@@ -5316,17 +5313,11 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.digs });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
-			for (const at of step.scouts.fired ?? [])
-				foeHeard.push({ kind: 'gun', at, loud: TROOPER_LOUD.discs });
 			for (const d of step.scouts.discs ?? []) if (!d.hit) graze.spark(d.at, 3);
-			// An Enforcer (#3426): its feet, its three lights, and its beam for as long as it is on.
+			// An Enforcer (#3426): its feet (charge and beam play David's sounds via invidWeaponAudio, #3747) and beam impact sparks.
 			const { heavy } = step.scouts;
 			for (const at of heavy?.steps ?? [])
 				foeHeard.push({ kind: 'step', at, loud: ENFORCER_LOUD.step });
-			if (heavy?.lit)
-				foeHeard.push({ kind: 'actuator', at: heavy.lit.at, loud: ENFORCER_LOUD.light });
-			if (heavy?.begins && heavy.beam)
-				foeHeard.push({ kind: 'gun', at: heavy.beam.from, loud: ENFORCER_LOUD.beam });
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
 				const { to, through } = heavy.beam;
 				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);
