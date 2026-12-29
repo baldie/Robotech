@@ -99,6 +99,25 @@ describe('runRedCi', () => {
 		expect(w.comments).toHaveLength(0);
 	});
 
+	it('reads the split ci fast jobs (#3680) like the one job', async () => {
+		const w = fake({
+			commits: [commit('abc7654321')],
+			runs: {
+				abc7654321: [
+					check('ci', 'failure', 503),
+					check('ci fast 1/2', 'success', 503),
+					check('ci fast 2/2', 'failure', 503),
+					check('visual', 'success', 77)
+				]
+			},
+			tests: { 'ci fast 2/2': [TEST] }
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(1);
+		expect(w.filed[0]!.title).toContain(TEST);
+		expect(w.filed[0]!.body).toContain('<!-- red-ci-run: 503 -->');
+	});
+
 	it('comments on the open bug when the same test fails again', async () => {
 		const w = fake({
 			commits: [commit('def1234567')],
