@@ -38,7 +38,7 @@ export function waveCounter(index: number): string {
 	return `Wave ${index + 1}`;
 }
 
-export type VictoryChoiceId = 'endless' | 'next' | 'again';
+export type VictoryChoiceId = 'finish' | 'endless' | 'next' | 'again';
 
 export interface VictoryChoice {
 	readonly id: VictoryChoiceId;
@@ -56,6 +56,18 @@ export function victoryChoices(nextBiome: string | null): VictoryChoice[] {
 		{ id: 'endless', label: 'Go for high score (Endless wave)' },
 		...(nextBiome ? [{ id: 'next' as const, label: 'Continue to next level' }] : []),
 		{ id: 'again', label: 'Fly again' }
+	];
+}
+
+/**
+ * Earth's Victory screen choices (#3411): Earth is the end of the game, so
+ * beating wave 3 offers Finish (credits, scores, title) or Endless waves,
+ * with no Continue to next level and no Fly again.
+ */
+export function earthVictoryChoices(): VictoryChoice[] {
+	return [
+		{ id: 'finish', label: 'Finish' },
+		{ id: 'endless', label: 'Go for high score (Endless wave)' }
 	];
 }
 

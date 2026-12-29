@@ -59,7 +59,7 @@ describe('replayAction (#3756)', () => {
 	const base: ReplayState = {
 		pressed: true,
 		menuUp: false,
-		nameEntryOpen: false,
+		entryOpen: false,
 		choosing: false,
 		canReplay: false,
 		retryDue: false
@@ -119,7 +119,7 @@ describe('replayAction (#3756)', () => {
 	it('ignores repeats/unpressed keys and presses while the menu or name entry is up', () => {
 		expect(replayAction({ ...base, pressed: false, retryDue: true })).toBeNull();
 		expect(replayAction({ ...base, menuUp: true, retryDue: true })).toBeNull();
-		expect(replayAction({ ...base, nameEntryOpen: true, retryDue: true })).toBeNull();
+		expect(replayAction({ ...base, entryOpen: true, retryDue: true })).toBeNull();
 		expect(replayAction({ ...base, choosing: true, canReplay: true })).toBeNull();
 	});
 });

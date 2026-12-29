@@ -358,6 +358,12 @@ describe('instant replay', () => {
 		expect(block).toContain('waves.victoryScreen.choosing');
 		expect(block).toContain('canGoAgain(run.waves, rules.waves)');
 	});
+
+	it("leaves a press meant for the name entry or Earth's ending, on the keyboard and the pad (#3411)", () => {
+		expect(source).toContain('entryOpen: nameEntry.open || earthEnding.open,');
+		expect(source).toContain('const padEntryOpen = nameEntry.open || earthEnding.open;');
+		expect(source).toContain('entryOpen: padEntryOpen,');
+	});
 });
 
 describe('the arrival in the city (#215)', () => {

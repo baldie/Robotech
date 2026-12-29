@@ -52,6 +52,14 @@ export function runText(kills: number, ms: number): string {
 	return `${kills} down · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** "3:05.4" (#3411): a run's time to the tenth, never rounded up to one it did not make. */
+export function timeText(ms: number): string {
+	// The clock is a sum of 60ths: a hair under a tenth is that tenth.
+	const tenths = Math.max(0, Math.floor(ms / 100 + 1e-6));
+	const s = Math.floor(tenths / 10);
+	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${tenths % 10}`;
+}
+
 /** Pad buttons and axes the letter editor reads beyond the menu's (core/input/menu). */
 const PAD_LEFT = 14;
 const PAD_RIGHT = 15;

@@ -24,7 +24,8 @@ export interface ReplayState {
 	/** Fresh press (not a key repeat, not a held pad button). */
 	readonly pressed: boolean;
 	readonly menuUp: boolean;
-	readonly nameEntryOpen: boolean;
+	/** The high score's name entry (#1589) or Earth's credits and scores (#3411) are up. */
+	readonly entryOpen: boolean;
 	/** Victory or End run's "Run over" screen is up (or due): its buttons own the input (#3756). */
 	readonly choosing: boolean;
 	/** Space ending's replay prompt is due (`canReplay`). */
@@ -35,10 +36,10 @@ export interface ReplayState {
 
 /**
  * Decides what a fresh replay press does, shared by keyboard and gamepad (#3756),
- * so neither bypasses the Victory / Run over choice screen or the name entry dialog.
+ * so neither bypasses the Victory / Run over choice screen, the name entry or Earth's ending.
  */
 export function replayAction(state: ReplayState): ReplayAction {
-	if (!state.pressed || state.menuUp || state.nameEntryOpen || state.choosing) return null;
+	if (!state.pressed || state.menuUp || state.entryOpen || state.choosing) return null;
 	if (state.canReplay) return 'replay';
 	if (state.retryDue) return 'retry';
 	return 'next';
