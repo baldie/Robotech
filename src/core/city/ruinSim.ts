@@ -381,7 +381,8 @@ export class RuinSim {
 					this.hit('missile', burst.at, { weight: VERITECH.missile, ...mine });
 		}
 		for (const shot of step.intruderFire?.shots ?? [])
-			if (shot.kind === 'pulse') this.hit('round', shot.to, { delayMs: shot.travelMs, ...foes });
+			if (shot.kind === 'pulse' && shot.lands !== 'none')
+				this.hit('round', shot.to, { delayMs: shot.travelMs, ...foes });
 		for (const at of step.intruderFire?.blasts ?? []) this.hit('missile', at, foes);
 		// The roof the beacon stands on never takes it (#927): the player's roof is safe.
 		const roof = run.beacon?.planted?.building ?? -1;

@@ -29,10 +29,15 @@
 //      head is `failure`, it merges nothing but the fix (a `fix-main-*`
 //      branch, or a PR whose body closes an open red-ci bug), one per run.
 //      A PR whose head does not contain main's head is an untested
-//      combination: it merges only while main's latest `ci` is green, so one
-//      a run, and the next waits for main's `ci` on that merge. A PR already
-//      up to date merges at once. Main unreadable: it merges nothing; a
-//      containment check that fails reads as stale;
+//      combination: it merges only while main's latest `ci` is green — or,
+//      while main's own `ci` has not completed yet (and no `ci`/`visual` part
+//      has failed), a completed, successful, non-reduced run of this repo's
+//      `ci.yml` on a branch in this repo already passed `ci` and `visual` on
+//      the exact same full git tree, with a head that contained main when it
+//      was tested (#3647) — one a run, and the next waits for main's `ci` on
+//      that merge. A PR already up to date merges at once.
+//      Main unreadable: it merges nothing; a containment check that fails
+//      reads as stale; a same-tree read error waits on main's `ci`;
 //   7. a merge commit, pinned to the head SHA we checked, 30 s between merges;
 //   8. merge batches (#1776, merge-batch.ts): when two or more PRs pass 1-6,
 //      it tests them together first, on a `batch/*` branch (main plus each,
@@ -303,6 +308,255 @@ export interface MainState {
 	green: boolean;
 	/** The latest run's status or conclusion, for the log; `none` with no run. */
 	ci: string;
+	/** True when main's own `ci` already completed (or a `ci`/`visual` part already failed). */
+	settled?: boolean;
+}
+
+export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
+
+/** A workflow run of `ci.yml`, read to check whether main's tree already passed (#3647). */
+export interface CiWorkflowRun {
+	id: number;
+	/** Workflow file path in the repo, e.g. `.github/workflows/ci.yml`. */
+	path: string;
+	/** `owner/name` of the repository the run belongs to. */
+	repo: string;
+	/** `owner/name` of the head branch's repository; null when a fork was deleted. */
+	headRepo: string | null;
+	/** Head branch name; null or empty when not on a branch. */
+	headBranch: string | null;
+	headSha: string;
+	/** Full 40-char git tree SHA of `headSha`, or null when absent. */
+	treeSha: string | null;
+	status: string;
+	conclusion: string | null;
+	/** ISO time the run was created; a re-run keeps it, and tests the same merge. */
+	createdAt: string;
+}
+
+/** One move of `main`: when, and the head it moved to (#3647). */
+export interface MainMove {
+	at: string;
+	sha: string;
+}
+
+/** One job (and its steps) of a `ci.yml` workflow run (#3647). */
+export interface WorkflowJob {
+	id: number;
+	name: string;
+	status: string;
+	conclusion: string | null;
+	steps: { name: string; status: string; conclusion: string | null }[];
+}
+
+/** An earlier full `ci.yml` run that already passed on the exact same git tree (#3647). */
+export interface TreeGreenHit {
+	runId: number;
+	headSha: string;
+	headBranch: string;
+	treeSha: string;
+}
+
+/** Reads used to check whether main's tree already passed full `ci` and `visual` (#3647). */
+export interface MainTreeDeps {
+	/** Full 40-char git tree SHA of commit `sha`. */
+	treeOf(sha: string): Promise<string>;
+	/** Recent `ci.yml` workflow runs for this repo. */
+	recentCiRuns(): Promise<CiWorkflowRun[]>;
+	/** Jobs (with steps) of `ci.yml` workflow run `runId`, latest attempt. */
+	workflowJobs(runId: number): Promise<WorkflowJob[]>;
+	/** The latest moves of `main`, newest first. */
+	mainMoves(): Promise<MainMove[]>;
+	/** Whether commit `sha` contains every commit of `mainSha`. */
+	contains(sha: string, mainSha: string): Promise<boolean>;
+}
+
+const FULL_SHA = /^[0-9a-f]{40}$/i;
+/** Cap on how many matching-tree runs have their jobs fetched in one lookup (#3647). */
+const MAX_TREE_RUN_CHECKS = 3;
+
+/**
+ * Every job and full-run step that `.github/workflows/ci.yml` runs on a push
+ * to `main` (#3647). A PR run that `tools/ci/scope.ts` reduced skips one or
+ * more of these steps (their conclusion is `skipped`, not `success`), so
+ * requiring every one to have completed `success` proves the run was full.
+ */
+export const FULL_CI_STEPS: Readonly<Record<string, readonly string[]>> = {
+	ci: [],
+	visual: [],
+	'ci fast': ['Run npm run ci:fast'],
+	'ci sweep 1/3': ['Sweeps (every one)'],
+	'ci sweep 2/3': ['Sweeps (every one)'],
+	'ci sweep 3/3': ['Sweeps (every one)'],
+	'ci assets': ['Asset pipeline (tests, bake, drift check)'],
+	'ci build': [
+		'Run npm run build',
+		'Run npm run credits:verify',
+		'First-play budget',
+		'Accessibility'
+	],
+	'visual 1/3': ['Run npm run build', 'Run npm run visual -- --shard 1/3'],
+	'visual 2/3': ['Run npm run build', 'Run npm run visual -- --shard 2/3'],
+	'visual 3/3': ['Run npm run build', 'Run npm run visual -- --shard 3/3'],
+	'visual shadows': ['Run npm run build', 'Run npm run shadows']
+};
+
+/**
+ * Completed, successful `ci.yml` runs on a branch in `repo` whose commit has
+ * the exact same full 40-char git tree hash as `treeSha`, newest (highest id)
+ * first (#3647). Rejects forks, other workflows, unfinished or non-success
+ * runs, and missing or non-full tree hashes.
+ */
+export function sameTreeCiCandidates(
+	runs: readonly CiWorkflowRun[],
+	treeSha: string,
+	repo: string
+): CiWorkflowRun[] {
+	if (!FULL_SHA.test(treeSha)) return [];
+	const want = treeSha.toLowerCase();
+	return runs
+		.filter(
+			(r) =>
+				r.path === CI_WORKFLOW_PATH &&
+				r.repo === repo &&
+				r.headRepo === repo &&
+				Boolean(r.headBranch) &&
+				r.status === 'completed' &&
+				r.conclusion === 'success' &&
+				r.treeSha !== null &&
+				FULL_SHA.test(r.treeSha) &&
+				r.treeSha.toLowerCase() === want
+		)
+		.sort((a, b) => b.id - a.id);
+}
+
+/**
+ * Whether a `ci.yml` workflow run ran every job and step a push to `main`
+ * runs, and every one succeeded (#3647). Fails closed: a missing job, a
+ * skipped step, or an unknown layout returns false.
+ */
+export function isFullCiRun(jobs: readonly WorkflowJob[]): { full: boolean; reason: string } {
+	const byName = new Map<string, WorkflowJob>();
+	for (const job of jobs) {
+		const prev = byName.get(job.name);
+		if (!prev || job.id > prev.id) byName.set(job.name, job);
+	}
+	for (const [jobName, requiredSteps] of Object.entries(FULL_CI_STEPS)) {
+		const job = byName.get(jobName);
+		if (!job) return { full: false, reason: `missing job ${jobName}` };
+		if (job.status !== 'completed' || job.conclusion !== 'success') {
+			return {
+				full: false,
+				reason: `${jobName} ${job.status !== 'completed' ? job.status : (job.conclusion ?? 'no conclusion')}`
+			};
+		}
+		for (const stepName of requiredSteps) {
+			const step = job.steps.find((s) => s.name === stepName);
+			if (!step) return { full: false, reason: `${jobName} missing step "${stepName}"` };
+			if (step.status !== 'completed' || step.conclusion !== 'success') {
+				return {
+					full: false,
+					reason: `${jobName} step "${stepName}" ${step.status !== 'completed' ? step.status : (step.conclusion ?? 'no conclusion')}`
+				};
+			}
+		}
+	}
+	return { full: true, reason: 'full ci and visual run' };
+}
+
+/** Slack for GitHub's clocks when placing a run among main's moves (#3647). */
+const MAIN_MOVE_SLACK_MS = 60_000;
+
+/**
+ * Main's head when a run created at `createdAt` was tested (#3647): the newest
+ * move no later than a minute after it. A move inside that minute counts, as
+ * the run may have tested it, and a head that contains the newer main contains
+ * the older one too. Throws when `moves` (newest first) cannot say.
+ */
+export function mainAsOf(moves: readonly MainMove[], createdAt: string): string {
+	const created = Date.parse(createdAt);
+	if (Number.isNaN(created)) throw new Error('run has no creation time');
+	for (const m of moves) {
+		const at = Date.parse(m.at);
+		if (Number.isNaN(at) || !m.sha) throw new Error('unreadable move of main');
+		if (at <= created + MAIN_MOVE_SLACK_MS) return m.sha;
+	}
+	throw new Error("main's listed moves do not reach back to the run");
+}
+
+/**
+ * Looks for an already-green, full (non-reduced) `ci.yml` run on a branch in
+ * `repo` whose commit has the exact same full git tree as `head` (#3647), and
+ * contained main when it was tested: a pull request's run tests GitHub's merge
+ * of its head with main, which is the head's own tree only then.
+ * Never throws: on any read error it logs and returns null so the sweep waits
+ * for main's own `ci` as before.
+ */
+export async function findGreenTreeRun(
+	deps: MainTreeDeps,
+	head: string,
+	repo: string,
+	log: (line: string) => void
+): Promise<TreeGreenHit | null> {
+	let treeSha: string;
+	let runs: CiWorkflowRun[];
+	try {
+		treeSha = await deps.treeOf(head);
+		if (!FULL_SHA.test(treeSha)) {
+			log(`main ${head.slice(0, 7)}: invalid tree hash; waiting on main ci`);
+			return null;
+		}
+		runs = await deps.recentCiRuns();
+	} catch (e) {
+		log(
+			`main ${head.slice(0, 7)}: could not check same-tree ci runs (${(e as Error).message}); waiting on main ci`
+		);
+		return null;
+	}
+	const matches = sameTreeCiCandidates(runs, treeSha, repo);
+	let moves: MainMove[] | null = null;
+	for (const candidate of matches.slice(0, MAX_TREE_RUN_CHECKS)) {
+		let jobs: WorkflowJob[];
+		try {
+			jobs = await deps.workflowJobs(candidate.id);
+		} catch (e) {
+			log(
+				`main ${head.slice(0, 7)}: could not read jobs for ci.yml run ${candidate.id} (${(e as Error).message}); waiting on main ci`
+			);
+			return null;
+		}
+		const check = isFullCiRun(jobs);
+		if (check.full) {
+			let mainThen: string;
+			let contained: boolean;
+			try {
+				moves ??= await deps.mainMoves();
+				mainThen = mainAsOf(moves, candidate.createdAt);
+				contained = await deps.contains(candidate.headSha, mainThen);
+			} catch (e) {
+				log(
+					`main ${head.slice(0, 7)}: could not read main as of ci.yml run ${candidate.id} (${(e as Error).message}); waiting on main ci`
+				);
+				return null;
+			}
+			if (!contained) {
+				log(
+					`main ${head.slice(0, 7)}: ignoring same-tree ci.yml run ${candidate.id} (its head did not contain main ${mainThen.slice(0, 7)} when tested)`
+				);
+				continue;
+			}
+			return {
+				runId: candidate.id,
+				headSha: candidate.headSha,
+				headBranch: candidate.headBranch!,
+				treeSha: treeSha.toLowerCase()
+			};
+		}
+		log(
+			`main ${head.slice(0, 7)}: ignoring same-tree ci.yml run ${candidate.id} (${check.reason})`
+		);
+	}
+	return null;
 }
 
 export function mainState(head: string, runs: CheckRun[]): MainState {
@@ -311,11 +565,21 @@ export function mainState(head: string, runs: CheckRun[]): MainState {
 		rs.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
 	const done = newest(ci.filter((r) => r.status === 'completed'));
 	const last = newest(ci);
+	const ownPartFailed = latestRuns(runs).some(
+		(r) =>
+			(r.name === 'ci' ||
+				r.name === 'visual' ||
+				r.name.startsWith('ci ') ||
+				r.name.startsWith('visual ')) &&
+			r.status === 'completed' &&
+			r.conclusion === 'failure'
+	);
 	return {
 		head,
 		red: done?.conclusion === 'failure',
 		green: last?.status === 'completed' && last.conclusion === 'success',
-		ci: !last ? 'none' : last.status !== 'completed' ? last.status : (last.conclusion ?? 'none')
+		ci: !last ? 'none' : last.status !== 'completed' ? last.status : (last.conclusion ?? 'none'),
+		settled: done !== null || ownPartFailed
 	};
 }
 
@@ -860,6 +1124,8 @@ export interface SweepDeps {
 	mainHead?(): Promise<string>;
 	containsMain?(sha: string, mainSha: string): Promise<boolean>;
 	openRedBugs?(): Promise<RedBug[]>;
+	/** Same-tree green check for main (#3647). Absent: waits on main's own `ci` as before. */
+	mainTree?: MainTreeDeps;
 	/**
 	 * Merge batches (#1776). Absent (older callers and tests), or without
 	 * `mainHead`: one at a time, as #1678 left it.
@@ -1001,10 +1267,36 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			return [];
 		}
 	}
+	// Memoized per main head within one sweep (#3647): read only when a ready
+	// stale-base PR would otherwise wait on an unfinished main ci.
+	const treeHits = new Map<string, Promise<TreeGreenHit | null>>();
+	const sameTreeGreen = (m: MainState): Promise<TreeGreenHit | null> => {
+		if (!deps.mainTree || m.green || m.red || m.settled) return Promise.resolve(null);
+		let pending = treeHits.get(m.head);
+		if (!pending) {
+			pending = findGreenTreeRun(deps.mainTree, m.head, deps.repo, deps.log).then((hit) => {
+				if (hit) {
+					deps.log(
+						`main ${m.head.slice(0, 7)}: tree ${hit.treeSha.slice(0, 8)} already passed in ci.yml run ${hit.runId} (${hit.headBranch} @ ${hit.headSha.slice(0, 7)})`
+					);
+				}
+				return hit;
+			});
+			treeHits.set(m.head, pending);
+		}
+		return pending;
+	};
+
 	// Merge batches (#1776): when two or more are ready, test them together.
 	if (deps.batch && main) {
 		try {
-			const r = await runBatchPass({ ...deps, batch: deps.batch }, list, main, deploys);
+			const r = await runBatchPass(
+				{ ...deps, batch: deps.batch },
+				list,
+				main,
+				deploys,
+				sameTreeGreen
+			);
 			if (r.handled) return r.merged;
 		} catch (e) {
 			deps.log(`batch pass failed (${(e as Error).message}); merging nothing this run`);
@@ -1034,7 +1326,9 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 		if (verdict.merge && (await culpritNow(deps, pr))) {
 			verdict = { merge: false, reason: 'named culprit of a red merge batch (#1776)' };
 		}
-		if (verdict.merge && main) verdict = await mainAllows(deps, pr, main, redBugs, untested);
+		if (verdict.merge && main) {
+			verdict = await mainAllows(deps, pr, main, redBugs, untested, sameTreeGreen);
+		}
 		if (!verdict.merge) {
 			deps.log(`#${pr.number}: skip, ${verdict.reason}`);
 			if (verdict.stop) break;
@@ -1053,9 +1347,15 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			untested = untested || verdict.reason.includes('untested');
 			if (main.red) untested = true;
 			try {
-				main = { ...main, head: await deps.mainHead!(), green: false, ci: 'not run yet' };
+				main = {
+					...main,
+					head: await deps.mainHead!(),
+					green: false,
+					ci: 'not run yet',
+					settled: true
+				};
 			} catch {
-				main = { ...main, green: false, ci: 'not run yet' };
+				main = { ...main, green: false, ci: 'not run yet', settled: true };
 			}
 		}
 		if (!isQuietHour(pacificHour(deps.now()))) {
@@ -1067,16 +1367,19 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 }
 
 /**
- * Main's say on a PR that could merge now (#1678): on a red main only the fix,
- * once a run; a PR whose head does not contain main's head only while main's
- * latest ci is green, once a run; an up-to-date PR always.
+ * Main's say on a PR that could merge now (#1678, #3647): on a red main only
+ * the fix, once a run; a PR whose head does not contain main's head only while
+ * main's latest ci is green (or main's exact tree already passed a full in-repo
+ * ci.yml run while main's own ci has not finished), once a run; an up-to-date
+ * PR always.
  */
 async function mainAllows(
 	deps: SweepDeps,
 	pr: OpenPr,
 	main: MainState,
 	redBugs: number[],
-	untested: boolean
+	untested: boolean,
+	sameTreeGreen: (m: MainState) => Promise<TreeGreenHit | null> = () => Promise.resolve(null)
 ): Promise<Verdict> {
 	const fix = main.red && fixesMain(pr, redBugs, deps.repo);
 	if (main.red && !fix) {
@@ -1091,6 +1394,15 @@ async function mainAllows(
 	if (current && !main.red) return { merge: true, reason: 'up to date with main' };
 	if (fix && !untested) return { merge: true, reason: 'fixes red main, untested' };
 	if (main.green && !untested) return { merge: true, reason: 'untested combination, main green' };
+	if (!main.red && !main.settled && !untested) {
+		const hit = await sameTreeGreen(main);
+		if (hit) {
+			return {
+				merge: true,
+				reason: `untested combination, main tree green (run ${hit.runId})`
+			};
+		}
+	}
 	return {
 		merge: false,
 		reason: `untested combination: waits on main ci at ${main.head.slice(0, 7)} (${main.ci})`
@@ -1114,7 +1426,8 @@ async function runBatchPass(
 	deps: SweepDeps & { batch: BatchDeps },
 	list: OpenPr[],
 	main: MainState,
-	deploys: number
+	deploys: number,
+	sameTreeGreen: (m: MainState) => Promise<TreeGreenHit | null> = () => Promise.resolve(null)
 ): Promise<{ handled: boolean; merged: number[] }> {
 	const b = deps.batch;
 	const d = deps as BatchSweepDeps;
@@ -1218,7 +1531,7 @@ async function runBatchPass(
 		// A bisect under way keeps its suspects in the batch body, so the lane rides one.
 		const verdict: Verdict = suspects.length
 			? { merge: false, reason: 'a red batch is being bisected' }
-			: await mainAllows(deps, pr, main, [], false);
+			: await mainAllows(deps, pr, main, [], false, sameTreeGreen);
 		if (verdict.merge) {
 			try {
 				await deps.merge(n, pr.headSha);
@@ -1492,6 +1805,91 @@ export function githubDeps(
 	const postComment = async (n: number, body: string) => {
 		await api(`/issues/${n}/comments`, { method: 'POST', body: { body } });
 	};
+	const treeOf = async (sha: string) =>
+		(await api<{ commit: { tree: { sha: string } } }>(`/commits/${sha}`)).commit.tree.sha;
+	const containsMain = async (sha: string, mainSha: string) => {
+		// behind_by 0: every commit of main's head is in the PR's head.
+		const c = await api<{ behind_by: number }>(`/compare/${mainSha}...${sha}`);
+		return c.behind_by === 0;
+	};
+	const mainTree: MainTreeDeps = {
+		treeOf,
+		async recentCiRuns() {
+			type RawWorkflowRun = {
+				id: number;
+				path?: string | null;
+				repository?: { full_name?: string | null } | null;
+				head_repository?: { full_name?: string | null } | null;
+				head_branch?: string | null;
+				head_sha?: string | null;
+				head_commit?: { id?: string | null; tree_id?: string | null } | null;
+				status?: string | null;
+				conclusion?: string | null;
+				created_at?: string | null;
+			};
+			const body = await api<{ workflow_runs: RawWorkflowRun[] }>(
+				'/actions/workflows/ci.yml/runs?status=completed&per_page=50'
+			);
+			return (body.workflow_runs ?? []).map((r) => {
+				const headSha = r.head_sha ?? '';
+				return {
+					id: r.id,
+					path: r.path ?? '',
+					repo: r.repository?.full_name ?? '',
+					headRepo: r.head_repository?.full_name ?? null,
+					headBranch: r.head_branch ?? null,
+					headSha,
+					treeSha:
+						r.head_commit && r.head_commit.id === headSha ? (r.head_commit.tree_id ?? null) : null,
+					status: r.status ?? '',
+					conclusion: r.conclusion ?? null,
+					createdAt: r.created_at ?? ''
+				};
+			});
+		},
+		async workflowJobs(runId) {
+			type RawStep = { name: string; status: string; conclusion: string | null };
+			type RawJob = {
+				id: number;
+				name: string;
+				status: string;
+				conclusion: string | null;
+				steps?: RawStep[];
+			};
+			const out: WorkflowJob[] = [];
+			for (let page = 1; page <= 3; page++) {
+				const body = await api<{ jobs: RawJob[] }>(
+					`/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`
+				);
+				const rows = body.jobs ?? [];
+				for (const j of rows) {
+					out.push({
+						id: j.id,
+						name: j.name,
+						status: j.status,
+						conclusion: j.conclusion,
+						steps: (j.steps ?? []).map((s) => ({
+							name: s.name,
+							status: s.status,
+							conclusion: s.conclusion
+						}))
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async mainMoves() {
+			// The repo's activity log, not main's push runs: a merge made with
+			// GITHUB_TOKEN starts no run, which would hide that move.
+			const rows = await api<{ timestamp: string; after: string }[]>(
+				'/activity?ref=refs/heads/main&per_page=100'
+			);
+			return rows.map((m) => ({ at: m.timestamp, sha: m.after }));
+		},
+		contains: containsMain
+	};
+
 	const batch: BatchDeps = {
 		async openBatches() {
 			const out: BatchPr[] = [];
@@ -1559,14 +1957,13 @@ export function githubDeps(
 			return culpritShas(out);
 		},
 		comment: postComment,
-		async treeOf(sha) {
-			return (await api<{ commit: { tree: { sha: string } } }>(`/commits/${sha}`)).commit.tree.sha;
-		}
+		treeOf
 	};
 
 	return {
 		repo,
 		batch,
+		mainTree,
 		now: () => new Date(),
 		sleep: (ms) => sleep(ms),
 		log: (line) => console.log(line),
@@ -1669,11 +2066,7 @@ export function githubDeps(
 		async mainHead() {
 			return (await api<{ sha: string }>('/commits/main')).sha;
 		},
-		async containsMain(sha, mainSha) {
-			// behind_by 0: every commit of main's head is in the PR's head.
-			const c = await api<{ behind_by: number }>(`/compare/${mainSha}...${sha}`);
-			return c.behind_by === 0;
-		},
+		containsMain,
 		async prActivity(n, sha) {
 			const commit = await api<{ commit: { committer: { date: string } | null } }>(
 				`/commits/${sha}`

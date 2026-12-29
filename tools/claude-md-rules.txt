@@ -32,6 +32,7 @@
 **B:**
 **C:**
 **Chromium for the Playwright tools**
+**A live claim is refused**
 **Claim before you start, release when you stop.**
 **Deploy batching**
 **The relay follows the page**
@@ -69,6 +70,7 @@
 **Press edges come from the input record**
 **Read the constitution first. It is binding and it is short.**
 **Red main holds merges**
+**Same tree already green**
 **Merge batches**
 **Pipeline lane**
 **Releasing a claim without a PR:**

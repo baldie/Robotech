@@ -623,7 +623,8 @@ export class StreetSim {
 	private takeFire(step: RunStep, rules: RunRules): void {
 		for (const { cause, at, strength } of foeLandings(step)) this.hit(cause, at, strength);
 		for (const shot of step.intruderFire?.shots ?? []) {
-			if (shot.kind === 'pulse') this.hit('round', shot.to, 1, shot.travelMs);
+			if (shot.kind === 'pulse' && shot.lands !== 'none')
+				this.hit('round', shot.to, 1, shot.travelMs);
 			// Its fire blows up cars as the player's does (#479).
 			this.shoot(shot.from, shot.to, shot.travelMs);
 		}

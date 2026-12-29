@@ -98,7 +98,7 @@ export const GOLDEN: Readonly<Record<string, Readonly<Record<number, string>>>> 
 		2700: '9874a5d8:6451',
 		3000: '54cc6711:6809',
 		3300: '63e9121c:7365',
-		3600: 'eee95b25:7835'
+		3600: 'f54a6252:7835'
 	},
 	beacon: {
 		0: '16f02df9:1065',
