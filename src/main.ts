@@ -325,6 +325,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { ArmourJetsAudio } from './ui/armourJetsAudio';
 import type { CycloneRideAudio } from './ui/cycloneRideAudio';
 import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
@@ -336,6 +337,7 @@ import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
 import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
+import { armourGlideGain, pickArmourJetsSound } from './core/audio/armourJets';
 import { pickCycloneSound } from './core/audio/cycloneRide';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
@@ -2832,6 +2834,20 @@ function cycloneHumWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
 }
+// The Cyclone armour's back jets on Earth (#3449): glide loop and jump kick. `?armourjets=off` (`view`).
+const armourJetsOn = pickArmourJetsSound(search);
+let armourJetsAudio: ArmourJetsAudio | null = null;
+let armourJetsAsked = false;
+function armourJetsWanted(): void {
+	if (armourJetsAsked) return;
+	armourJetsAsked = true;
+	void import('./ui/armourJetsAudio')
+		.then(({ createArmourJetsAudio }) => {
+			armourJetsAudio = createArmourJetsAudio(engineSound);
+			armourJetsAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('The armour jets sound is unavailable:', error));
+}
 // The Cyclone's tyres, brakes, mount and landings on Earth (#3450). `?cyclonesound=off` (`view`).
 const cycloneSoundOn = pickCycloneSound(search);
 let cycloneRide: CycloneRideAudio | null = null;
@@ -3235,7 +3251,10 @@ const armourWire: ArmourWireDeps = {
 	},
 	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
-		engineSound.film.hop(strength);
+		if (armourJetsOn) {
+			armourJetsWanted();
+			armourJetsAudio?.jump(Math.round(run.clock / STEP_MS));
+		} else engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
 	land: (strength, shake) => {
@@ -6101,6 +6120,13 @@ engine.runRenderLoop(() => {
 		const now = cycloneHum?.sounding;
 		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
 		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+		// The Cyclone armour's back jets gliding at a sprint (#3449, #3393).
+		if (armourJetsOn) {
+			armourJetsWanted();
+			armourJetsAudio?.frame(
+				paused || ended !== null ? 0 : armourGlideGain(run.drive, rules.drive.code.ARMOUR.legs.jog)
+			);
+		}
 		// The Cyclone's rolling tyres on road, grass and sand (#3450).
 		if (cycloneSoundOn) {
 			cycloneRideWanted();
@@ -6109,9 +6135,12 @@ engine.runRenderLoop(() => {
 			if (document.body.dataset['cycloneRide'] !== rollSaid)
 				document.body.dataset['cycloneRide'] = rollSaid;
 		}
-	} else if (cycloneRide?.rolling) {
-		cycloneRide.frame(null, null);
-		document.body.dataset['cycloneRide'] = '';
+	} else {
+		armourJetsAudio?.frame(0);
+		if (cycloneRide?.rolling) {
+			cycloneRide.frame(null, null);
+			document.body.dataset['cycloneRide'] = '';
+		}
 	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
