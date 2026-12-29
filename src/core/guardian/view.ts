@@ -3,6 +3,7 @@
  * camera, and the thuds of its feet. Engine-free; main.ts applies them.
  */
 import type { ChaseView } from '../camera/chase';
+import type { CameraZoom } from '../camera/zoom';
 import type { FlightState } from '../flight/model';
 import { aimRay, type AimPoint, type Gunner } from '../gun/aim';
 import type { Aim } from '../gun/gun';
@@ -117,7 +118,13 @@ export function walkerMuzzle(pose: FlightState, stand = 0): Vec3 {
  * inside a building box and stops rounds whenever a wall stands between the
  * gun pod and the aim point.
  */
-export function gunAim(pose: FlightState, stand = 0, point: AimPoint | null = null, tilt = 0): Aim {
+export function gunAim(
+	pose: FlightState,
+	stand = 0,
+	point: AimPoint | null = null,
+	tilt = 0,
+	_zoom?: CameraZoom
+): Aim {
 	const { ahead, eye, target } = seatAt(pose, stand, tilt);
 	const muzzle = walkerMuzzle(pose, stand);
 	const pivot = pose.position;
@@ -161,7 +168,8 @@ export function streetView(
 	pose: FlightState,
 	progress: number,
 	stand = 0,
-	tilt = 0
+	tilt = 0,
+	_zoom?: CameraZoom
 ): ChaseView {
 	const t = smoothstep(0, 1, progress);
 	if (t === 0) return chase;

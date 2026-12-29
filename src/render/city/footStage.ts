@@ -12,6 +12,7 @@ import { BIKE_CAMERA, DRIVE_CAMERA, driveCamera } from '../../core/drive/camera'
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
+import type { CameraZoom } from '../../core/camera/zoom';
 import { FOOT_NEAR } from '../../core/camera/hull';
 import type { Box } from '../../core/collision/proxy';
 import { hasLeaves, walkDoor, type StreetDoor } from '../../core/city/interior';
@@ -175,7 +176,7 @@ export interface FootStage {
 	 * This frame: the pilot drawn at `pilot` (between steps), or null with the
 	 * pilot in the machine, which puts everything away. Returns the camera.
 	 */
-	frame(pilot: Pilot | null, dtMs: number): ChaseView | null;
+	frame(pilot: Pilot | null, dtMs: number, zoom?: CameraZoom): ChaseView | null;
 	/**
 	 * A doll the run picked up at `at` (#2425, core/run `pickedUp`): its burst,
 	 * drawn on the next frame on foot. Render only: the step took it.

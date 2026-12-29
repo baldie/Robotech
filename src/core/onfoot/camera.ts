@@ -11,6 +11,7 @@
  * Engine-free. The numbers are taste guesses (pacing, ship-and-log).
  */
 import type { ChaseView } from '../camera/chase';
+import type { CameraZoom } from '../camera/zoom';
 import type { Partition } from '../city/interior';
 import type { Box } from '../collision/proxy';
 import { approach, rotateVector, type Quat, type Vec3 } from '../math';
@@ -115,7 +116,8 @@ export function footCamera(
 	boxes: readonly Box[],
 	doorways: readonly Box[] = [],
 	/** Metres further back than `SHOULDER.back`. */
-	further = 0
+	further = 0,
+	_zoom?: CameraZoom
 ): FootView {
 	const { head, dir } = lookFrom(pilot, tuning);
 	// The feet step at once; the eye's height follows over a moment, never

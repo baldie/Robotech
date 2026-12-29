@@ -10,6 +10,7 @@
  * sends the room its input records (so the seat's queue, latch and checks run
  * for real) and its craft's pose.
  */
+import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
 import type { Press } from '../messages';
@@ -260,6 +261,8 @@ export interface WireRecord {
 		readonly exitDown: boolean;
 		readonly look: number;
 		readonly aim: { readonly x: number; readonly y: number } | null;
+		/** The camera's zoom (#3396). Absent: the default camera. */
+		readonly zoom?: CameraZoom;
 	};
 }
 

@@ -1,6 +1,7 @@
 import type { FlightState } from '../flight/model';
 import { raycast, type Box } from '../collision/proxy';
 import { decay, dot, rotateVector, slerp, type Quat, type Vec3 } from '../math';
+import type { CameraZoom } from './zoom';
 
 export function interpolatePose(
 	previous: FlightState,
@@ -50,7 +51,8 @@ export function chaseCamera(
 	pose: FlightState,
 	previous: ChaseView | null,
 	dtMs: number,
-	lagSeconds: number
+	lagSeconds: number,
+	_zoom?: CameraZoom
 ): ChaseView {
 	// Damp the boom around the ship. Translating the ship always translates the camera
 	// immediately, preserving framing even at full boost.

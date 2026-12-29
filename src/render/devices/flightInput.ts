@@ -10,6 +10,7 @@ import {
 import { createButton } from '../../core/input/tapHold';
 import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
+import { defaultCameraZoom, type CameraZoom } from '../../core/camera/zoom';
 import { keyYawRoll } from '../../core/input/fighterKeys';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { STORE_ITEMS, type Goods } from '../../core/economy/economy';
@@ -1217,6 +1218,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			throttle = 0.5;
 			recentre();
 		},
+		/** Current mouse-wheel camera distance scale and first-person flag (#3396). */
+		get cameraZoom(): CameraZoom {
+			const { scale, firstPerson } = defaultCameraZoom();
+			return { scale, firstPerson };
+		},
+		/** Whether wheel events on the canvas may move the gameplay camera (#3396). */
+		setCanZoom(_allowed: () => boolean) {},
 		calibrate,
 		/** A press of the transform that is a tap outright (#218: a keyboard click, or no Guardian), once. */
 		consumeTransform(): boolean {

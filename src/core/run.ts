@@ -25,6 +25,7 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import { fnv } from './world/fingerprint';
+import type { CameraZoom } from './camera/zoom';
 import { alarmCause, alarmDue } from './death/alarm';
 import { cardHolds, stepRunCard, type BiomeCard } from './biomeCard/card';
 import {
@@ -1648,6 +1649,8 @@ export interface RunInput {
 	 * consumed; only Guardian or Battloid with the gun ready use it.
 	 */
 	aim?(): Sight | null;
+	/** The player's camera zoom (#3396). Absent is the default camera. */
+	zoom?(): CameraZoom | undefined;
 	/**
 	 * The look's tilt from a stick (#546, the pad's right stick in Guardian
 	 * and Battloid), -1..1, up positive; held, not consumed. Absent reads as none.

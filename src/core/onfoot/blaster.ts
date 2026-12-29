@@ -20,6 +20,7 @@
  * Engine-free, on the run's fixed steps, loaded with the on-foot code. Every
  * number is a pacing guess, not yet seen by David.
  */
+import type { CameraZoom } from '../camera/zoom';
 import type { Pane } from '../city/glass';
 import { rayBox, type Box } from '../collision/proxy';
 import { add, clamp, dot, length, scale, sub, type Vec3 } from '../math';
@@ -297,7 +298,8 @@ export function traceBlaster(
 	side: 1 | -1 = 1,
 	t: BlasterTuning = BLASTER,
 	/** The doorways the camera is kept from too (#3288, FootSurroundings `doorways`). */
-	doorways: readonly Box[] = []
+	doorways: readonly Box[] = [],
+	_zoom?: CameraZoom
 ): BlasterShot {
 	const { head, dir } = lookFrom(pilot, tuning);
 	const across = rightOf(pilot.yaw);

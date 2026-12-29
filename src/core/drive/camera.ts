@@ -7,6 +7,7 @@
  *
  * Engine-free.
  */
+import type { CameraZoom } from '../camera/zoom';
 import type { Box } from '../collision/proxy';
 import { approach } from '../math';
 import { boomClear, type FootView } from '../onfoot/camera';
@@ -49,13 +50,24 @@ export const DRIVE_CAMERA: DriveCamera = {
 /** Behind the Cyclone (#2894): closer and lower, as it is a quarter of a car's size and the ground should rush. */
 export const BIKE_CAMERA: DriveCamera = { ...DRIVE_CAMERA, back: 4.6, up: 2.1 };
 
+export const DRIVE_FIRST_PERSON = { carUp: 1.35, bikeUp: 1.45 } as const;
+export const CAR_MIN_ZOOM = { back: 5, up: 2.6 } as const;
+/** Optional seat placement in the vehicle's frame, for first-person car views (#3396). */
+export interface DriveSeat {
+	readonly right: number;
+	readonly ahead: number;
+	readonly astride?: number;
+}
+
 /** The camera this frame: `pilot` sits in the car where it is between steps. */
 export function driveCamera(
 	pilot: Pilot,
 	previous: FootView | null,
 	dtMs: number,
 	boxes: readonly Box[],
-	c: DriveCamera = DRIVE_CAMERA
+	c: DriveCamera = DRIVE_CAMERA,
+	_zoom?: CameraZoom,
+	_seat?: DriveSeat
 ): FootView {
 	const { x, z } = pilot.position;
 	const floor = previous
