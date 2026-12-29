@@ -21,6 +21,9 @@ import type { EngineAudio } from './engineAudio';
 /** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const BLAST_URLS = { blast_doors: { ogg: blastOgg, aac: blastAac } } as const;
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = BLAST_URLS;
+
 /** Seconds of ramp at the start: the play begins mid-file, so it fades in, never a click. */
 const FADE_IN_S = 0.01;
 /** The time constant the level and pan follow the camera with: smooth, never zippered. */
