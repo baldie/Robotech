@@ -80,15 +80,15 @@ describe('sending a session (#3864)', () => {
 	});
 
 	it('a part first kept while a send is under way is left to grow, not sent half made', async () => {
-		let answer = (_: { status: number }) => {};
+		let answer: (said: { status: number }) => void = () => {};
 		const s = setup(() => new Promise((done) => (answer = done)));
 		const q = s.make();
-		let open: ReturnType<typeof nth> | undefined;
+		const growing: { part?: ReturnType<typeof nth> } = {};
 		q.keep(nth(0));
-		const sending = q.send(() => open);
+		const sending = q.send(() => growing.part);
 		// The relay is slow to wake, and the first stretch of this visit closes meanwhile.
-		open = nth(1);
-		q.keep(open);
+		growing.part = nth(1);
+		q.keep(growing.part);
 		answer({ status: 201 });
 		await new Promise((done) => setTimeout(done, 5));
 		answer({ status: 201 });
