@@ -1,4 +1,5 @@
 import type { HomeId } from '../earth/homePlans';
+import type { RuinId } from '../earth/ruinPlans';
 import type { Placement } from './dressing';
 import type { Bunker } from './bunker';
 import type { PrefabId, TowerId } from './kits';
@@ -328,8 +329,8 @@ export const claimable = (b: Building): boolean => !b.depot && !b.prefab && !b.w
 
 /** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
 export interface PrefabPlace {
-	/** Or one of the Earth town's homes (#2912, core/earth/homePrefabs): walked into, its `open` always set. */
-	readonly id: PrefabId | TowerId | HomeId;
+	/** Or one of the Earth town's homes (#2912, core/earth/homePrefabs), or a standing ruin (#3405, core/earth/ruinPlans). */
+	readonly id: PrefabId | TowerId | HomeId | RuinId;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
