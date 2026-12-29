@@ -1,6 +1,6 @@
 {
-  "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-29T05:44:26.985Z",
+  "source": "tower-local: status line, or a headless sweep's rate_limit_event",
+  "updated_at": "2026-12-29T05:49:13.827Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 19,
@@ -9,13 +9,13 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-29T05:15:17.959Z",
+    "updated_at": "2026-12-29T05:49:13.835Z",
     "five_hour": {
-      "remaining_percentage": 44,
+      "remaining_percentage": 39,
       "resets_at": "2026-12-29T05:58:19Z"
     },
     "seven_day": {
-      "remaining_percentage": 80,
+      "remaining_percentage": 79,
       "resets_at": "2027-01-02T23:00:24Z"
     },
     "note": "Gemini models only, percent REMAINING (not used). Read once per Tower sweep, about every 30 min."
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-28T05:44:27.243Z",
+      "since": "2026-12-28T05:49:16.798Z",
       "by_agent": {
         "tower": {
-          "input": 1776,
-          "output": 764799,
-          "cache_write": 6726358,
-          "cache_read": 125395049,
-          "messages": 810
+          "input": 1821,
+          "output": 781753,
+          "cache_write": 6860908,
+          "cache_read": 129852983,
+          "messages": 832
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 2614,
-          "output": 1123716,
-          "cache_write": 10381356,
-          "cache_read": 182463197,
-          "messages": 1179
+          "input": 2659,
+          "output": 1140670,
+          "cache_write": 10515906,
+          "cache_read": 186921131,
+          "messages": 1201
         }
       }
     }
