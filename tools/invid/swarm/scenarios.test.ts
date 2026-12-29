@@ -20,6 +20,7 @@ import {
 } from './scenarios';
 import { illegal, leaks } from './scenarios.events';
 import { BUILDERS, CROWD, type Site } from './scenarios.sites';
+import { VALIDATION } from './scenarios.validation';
 
 const TOWN = 'development-01';
 const g = groundOf(seedsOf('development', { purpose: 'course' }).get(TOWN)!);
@@ -123,6 +124,29 @@ describe('a site', () => {
 		const { row } = play(c, 'main', g, 'shipped', { ...site, starts: site.starts.slice(0, 16) });
 		expect(row).toMatchObject({ outcome: 'invalid', measures: null });
 		expect(row.faults[0]).toContain('20 Invid, and room for 16');
+	});
+});
+
+// On development ground: no test opens a validation town (#3512).
+describe("validation's scripts", () => {
+	const theirs = (kind: string) =>
+		casesOf('validation', ['validation-01'], [{ total: 1, leaders: 0 }]).find(
+			(c) => c.kind === kind
+		)!;
+
+	it('are there for every kind, and no script of the last two splits is', () => {
+		expect(Object.keys(VALIDATION).sort()).toEqual(Object.keys(KINDS).sort());
+		const [shut] = casesOf('final', ['final-01'], [{ total: 1, leaders: 0 }]);
+		expect(() => siteFor(shut!, 'main', g)).toThrow('Nobody has written the final script');
+	});
+
+	it.each(['pursuit', 'tend', 'lost', 'decoy', 'sealed'])('come off for %s', (kind) => {
+		const c = theirs(kind);
+		const { site } = siteFor(c, 'main', g);
+		expect(site!.starts.length).toBeGreaterThanOrEqual(CROWD);
+		const { row } = play(c, 'main', g);
+		expect([row.outcome, row.faults]).toEqual(['played', []]);
+		expect(site!.script).not.toEqual(siteOf(kind).script);
 	});
 });
 

@@ -49,11 +49,11 @@ export function createDowned(mp: Pick<MpClient, 'remotes' | 'roster'>): Downed {
 			return watch.who;
 		},
 		next: () => watch.next(),
-		wait: ({ waves }) => ({
+		wait: ({ waves, death }) => ({
 			lostAt: waves?.over === 'mia' ? waves.index + 1 : null,
 			watching: watch.who?.name ?? null,
 			many: watch.many,
-			cleared: !!waves && waves.phase !== 'fighting'
+			cleared: (!!waves && waves.phase !== 'fighting') || !!death.mia?.deserted
 		})
 	};
 }

@@ -1,0 +1,37 @@
+{
+	"version": "first",
+	"learned": false,
+	"origin": "hand-made (REFERENCE in src/core/earth/instincts.ts): the first search found nothing that met the rule of first.md",
+	"table": "first.table.json",
+	"choices": "first.choices.json",
+	"ledger": "first.ledger.json",
+	"made": {
+		"revision": "c4739b46e358e6d31ab825c82e0b157b957d0d10",
+		"code": "78f8a1a294a5ba3324663460fd1a12f66173aee1281f93bd5b7e4d29945410c6",
+		"node": "v22.24.0",
+		"protocol": "28bbea3a0c10b9bd",
+		"identity": [
+			{
+				"seed": 3506,
+				"manifest": "062826f3121da8102aab270ec9c9c2ef6ad9703bfee4ab67495de18eaca6c407",
+				"split": "72b3189a889064c357b3d602be915336fbdb6b39e16a71ebbcf3ee2aa1273dd2",
+				"scorer": "invid-scout-instincts@2",
+				"weights": "3bfc47a4d2eb8232faeccc75b3a37cc32442675dbdfe20ac858827f4bcbe3be8",
+				"evaluator": "earth@1"
+			},
+			{
+				"seed": 3512,
+				"manifest": "062826f3121da8102aab270ec9c9c2ef6ad9703bfee4ab67495de18eaca6c407",
+				"split": "72b3189a889064c357b3d602be915336fbdb6b39e16a71ebbcf3ee2aa1273dd2",
+				"scorer": "invid-scout-instincts@2",
+				"weights": "3bfc47a4d2eb8232faeccc75b3a37cc32442675dbdfe20ac858827f4bcbe3be8",
+				"evaluator": "earth@1"
+			}
+		]
+	},
+	"files": {
+		"first.table.json": "29544dc3600b117efd4bebc361352d4f07d9e9eeb1a94bf6587f402606dcac50",
+		"first.ledger.json": "db5a720877a663b1db8169077bb2291b4146ad5cd77e3c36113bb32dc34ac289",
+		"first.choices.json": "ab7cbd1440c5f7297ff9022b563ad51f1149e0af1bb13ce0d47f0d98de3a32cb"
+	}
+}
