@@ -188,6 +188,11 @@ describe('createFilmAudio (#310)', () => {
 		const back = ctx.sources[1]!;
 		expect(lasts(back)).toEqual(['ramp', 0, expect.closeTo(3.5, 6)]);
 		expect(back.playbackRate.value).toBe(whole!.playbackRate.value);
+		// Handing off to Earth's own recording (#3447) fades the fold out cleanly.
+		ctx.currentTime = 3.3;
+		film.stopFold();
+		expect(back.stoppedAt).toBeGreaterThan(3.3);
+		expect(back.stoppedAt).toBeLessThan(3.45);
 	});
 
 	it('fades every clip in from silence to its use’s gain: they are cut hard', async () => {
