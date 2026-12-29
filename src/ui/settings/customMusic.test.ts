@@ -238,9 +238,25 @@ describe('mountCustomMusic Settings UI (#3581)', () => {
 
 			expect(dom.panel.hidden).toBe(false);
 			expect(dom.pickSpan.textContent).toBe('Change music folder');
-			expect(dom.pickLamp.textContent).toBe('1 of 3');
+			expect(dom.pickLamp.textContent).toBe('1 of 11');
 			expect(dom.reset.hidden).toBe(false);
-			expect(dom.list.children).toHaveLength(3);
+			expect(dom.list.children).toHaveLength(11);
+			const listedNames = dom.list.children.map((li) => li.querySelector('small')?.textContent);
+			for (const expected of [
+				'game_music_start_loop',
+				'idol_song',
+				'city_music_intruders',
+				'biome_wave_complete',
+				'earth_music_calm_loop',
+				'earth_music_stealth_loop',
+				'earth_music_new_wave',
+				'earth_music_battle_loop',
+				'earth_music_danger_loop',
+				'earth_music_triumph',
+				'earth_music_invid_hallucination'
+			]) {
+				expect(listedNames).toContain(`File name: ${expected}`);
+			}
 
 			// Reset moves focus back to pick button when panel hides.
 			dom.reset.focus();

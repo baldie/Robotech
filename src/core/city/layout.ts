@@ -606,7 +606,7 @@ export interface CityLayout {
 	readonly spacyHangars?: readonly SpacyHangar[];
 	/** The Earth town's garages (#2902, core/earth/garage), one of which holds a spare Cyclone. Absent elsewhere. */
 	readonly garages?: readonly Garage[];
-	/** The Earth town's trucks (#2903, core/earth/trucks), where Protoculture is spent. Absent elsewhere. */
+	/** The Earth town's trucks (#2903, core/earth/trucks), where scrap is spent (#3438). Absent elsewhere. */
 	readonly trucks?: readonly Truck[];
 	/** The Earth town's Flowers of Life (#3227, core/earth/flowers), each with a pod of Protoculture. Absent elsewhere. */
 	readonly flowers?: readonly Patch[];

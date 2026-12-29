@@ -729,7 +729,7 @@ export function stepRoyal(
 	// Never through its own plant: the ball goes out, or its pods shut on what is left in them.
 	const barred = holdsFire(
 		shelter,
-		[here, muzzleAt(was)],
+		[here, muzzleAt(was), podAt(was, 1), podAt(was, -1)],
 		[saw, act?.kind === 'gun' ? act.at : null]
 	);
 	if (barred && act?.kind === 'gun' && !act.fired) {

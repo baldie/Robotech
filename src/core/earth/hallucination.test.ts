@@ -100,6 +100,15 @@ describe('Flowers of Life hallucination (#3713)', () => {
 		expect(end.hallucination?.visual).toBeGreaterThan(0);
 	});
 
+	it('takes hold outside the drawn vines too, as far out as the plant shelters anybody (#3733)', () => {
+		const linger = (off: number) =>
+			play(pilotAt(at(street.x, street.z + off)), HALLUCINATION.graceMs + 500, STAND);
+		const ring = (PATCH.spread + FLOWERS.shelterRadius) / 2;
+		expect(ring).toBeGreaterThan(PATCH.spread + 0.5);
+		expect(linger(ring).filter((s) => s.hallucination?.started)).toHaveLength(1);
+		expect(last(linger(FLOWERS.shelterRadius + 0.2)).hallucination).toBeUndefined();
+	});
+
 	it('handles overlapping patches with a single timer and no duplicate start events', () => {
 		const overlapping: RunRules = {
 			...rules,
@@ -186,10 +195,13 @@ describe('Flowers of Life hallucination (#3713)', () => {
 
 	it('cancels the lethal outcome when escaping even one tick before the final beat', () => {
 		// Place right at the outer edge of the patch, 1 tick before 172 s, stepping out.
-		const nearEdge = at(street.x, street.z + PATCH.spread - 0.02);
+		const nearEdge = at(street.x, street.z + FLOWERS.shelterRadius - 0.02);
 		const run = trappedAt(HALLUCINATION.durationMs - STEP_MS, nearEdge);
 		const out = stepRun(
-			{ ...run, foot: { ...run.foot!, position: at(street.x, street.z + PATCH.spread + 0.5) } },
+			{
+				...run,
+				foot: { ...run.foot!, position: at(street.x, street.z + FLOWERS.shelterRadius + 0.5) }
+			},
 			STAND,
 			rules
 		);
@@ -203,7 +215,7 @@ describe('Flowers of Life hallucination (#3713)', () => {
 	});
 
 	it('scales recovery duration and slowdown by depth at escape and clears faster when moving away', () => {
-		const outside = at(street.x, street.z + PATCH.spread + 0.5);
+		const outside = at(street.x, street.z + FLOWERS.shelterRadius + 0.5);
 		const escapeFrom = (depth: number) => {
 			const trapped: HallucinationState = {
 				phase: 'trapped',
@@ -230,7 +242,7 @@ describe('Flowers of Life hallucination (#3713)', () => {
 		// Moving farther from the flowers clears visuals & restores speed faster than lingering nearby.
 		let near = late;
 		let far = late;
-		const farSpot = at(street.x, street.z + PATCH.spread + 20);
+		const farSpot = at(street.x, street.z + FLOWERS.shelterRadius + 20);
 		for (let i = 0; i < 120; i++) {
 			near = stepHallucination(
 				near,
@@ -261,7 +273,7 @@ describe('Flowers of Life hallucination (#3713)', () => {
 			{
 				...trappedAt(HALLUCINATION.durationMs * 0.2),
 				foot: {
-					...pilotAt(at(street.x, street.z + PATCH.spread + 2)).foot!
+					...pilotAt(at(street.x, street.z + FLOWERS.shelterRadius + 2)).foot!
 				},
 				mines: { held: true, set: [], next: 0 }
 			},
@@ -292,7 +304,7 @@ describe('Flowers of Life hallucination (#3713)', () => {
 			drive: {
 				...riding.drive!,
 				x: street.x,
-				z: street.z + PATCH.spread + 4,
+				z: street.z + FLOWERS.shelterRadius + 4,
 				armour: { ...createArmour(), k: 1, up: true }
 			},
 			hallucination: escapedRun.hallucination!
@@ -377,13 +389,25 @@ describe('Flowers of Life hallucination (#3713)', () => {
 	it('covers the exact shelter zone of untorn flowers and spares torn bare flowers', () => {
 		const ripe = begin().flowers;
 		const shelter = shelterOf(patches, ripe, 0, FLOWERS)!;
-		for (const r of [0, 0.8, PATCH.spread - 0.05, PATCH.spread + 0.05, PATCH.spread + 1]) {
+		for (const r of [
+			0,
+			0.8,
+			FLOWERS.shelterRadius - 0.05,
+			FLOWERS.shelterRadius + 0.05,
+			FLOWERS.shelterRadius + 1
+		]) {
 			const p = at(street.x + r, street.z);
 			expect(inFlowerShelter(patches, ripe, 0, p, FLOWERS)).toBe(shelter(p, p));
 		}
 		expect(flowerShelterDistance(patches, ripe, 0, center, FLOWERS)).toBe(0);
 		expect(
-			flowerShelterDistance(patches, ripe, 0, at(street.x + PATCH.spread + 5, street.z), FLOWERS)
+			flowerShelterDistance(
+				patches,
+				ripe,
+				0,
+				at(street.x + FLOWERS.shelterRadius + 5, street.z),
+				FLOWERS
+			)
 		).toBeCloseTo(5, 5);
 
 		// A freshly torn flower is bare: neither shelters nor starts a hallucination.

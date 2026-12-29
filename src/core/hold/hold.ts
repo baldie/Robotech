@@ -59,7 +59,12 @@ export const HOLDS = {
 	 * while the Use stays down. A tap gets on, as beside the Veritech (#920).
 	 * Scout's pick (taste:pacing), a guess.
 	 */
-	fill: 500
+	fill: 500,
+	/**
+	 * A part salvaged for its scrap (#3438), **from the press**: long enough to think
+	 * about the street behind you. Let go, it keeps what is done. Scout's pick (taste:pacing), a guess.
+	 */
+	salvage: 2500
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */
@@ -94,10 +99,10 @@ export function holdProgress(h: Hold | null | undefined): number {
 }
 
 /**
- * The holds timed from the press (#1842, #1868, #2901, #2900, #3227): their first `press` ms are
+ * The holds timed from the press (#1842, #1868, #2901, #2900, #3227, #3438): their first `press` ms are
  * the press becoming a hold, before the input record's `held` is true.
  */
-const FROM_PRESS: readonly HoldAction[] = ['lift', 'beacon', 'mine', 'throw', 'pull'];
+const FROM_PRESS: readonly HoldAction[] = ['lift', 'beacon', 'mine', 'throw', 'pull', 'salvage'];
 
 /**
  * A hold timed from the press, with the press's share counted (#1842): the

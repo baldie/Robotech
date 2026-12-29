@@ -86,6 +86,7 @@ export const OWNER = {
 	beacon: 'split',
 	tank: 'world',
 	cells: 'player',
+	scrap: 'player',
 	hand: 'world',
 	broken: 'world',
 	clearedPanes: 'world',
