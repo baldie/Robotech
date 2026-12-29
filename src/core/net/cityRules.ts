@@ -42,6 +42,10 @@ import { peekInsides, pickSearchEye, type PeekInsides } from '../earth/peek';
 import { boxOf, furnitureBoxes, planFurniture } from '../onfoot/furniture';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
+import { SCRAP } from '../earth/scrap';
+import { houseParts, scrapPlaces } from '../earth/scrapPlaces';
+import { SCRAP_CODE } from '../earth/scrapStep';
+import { STANDS } from '../earth/openGround';
 import { placeWorld } from '../place/place';
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { barrageWarn } from '../beacon/barrage';
@@ -369,13 +373,14 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 			: null
 	};
 	const invid = invidRules(search, draw);
-	return pickBiome(search) === 'earth'
+	const insides = pickBiome(search) === 'earth' ? townInsides(sim, search) : null;
+	return insides
 		? {
 				...rules,
 				...ON_EARTH,
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
 				windows: housePanes(sim),
-				scouts: scoutRules(sim, search),
+				scouts: scoutRules(sim, search, insides),
 				...invid,
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
@@ -383,6 +388,13 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				trucks: pickDrive(search)
 					? { tuning: TRUCK, code: TRUCK_CODE, at: sim.layout.trucks ?? [] }
 					: null,
+				// ...and what is spent there (#3438), found on foot.
+				scrap: {
+					tuning: SCRAP,
+					code: SCRAP_CODE,
+					places: scrapPlaces(sim.layout, sim.dressing, rules.drive?.cars ?? []),
+					houses: houseParts(sim.layout, insides.indoors, (id) => standingBut(sim, id))
+				},
 				// The way in (#2905): open for a run that starts beyond it, else shut long ago.
 				mesa: {
 					code: MESA_CODE,
@@ -513,7 +525,11 @@ function cityPanes(sim: CitySim): PaneIndex {
 }
 
 /** The Earth town's one Invid Scout (#2895), away from where the pilot starts; null with `?scout=off`. */
-function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts']> | null {
+function scoutRules(
+	sim: CitySim,
+	search: string,
+	{ insides, indoors: rooms }: TownInsides
+): NonNullable<RunRules['scouts']> | null {
 	if (!pickScout(search)) return null;
 	const world = scoutWorld(
 		sim.layout,
@@ -523,7 +539,6 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 	);
 	const start = startScouts(world, sim.spawn.position);
 	// Peeking in with a searching eye (#3237, Experimental): off, each looks in as it always did.
-	const insides = peekInsides(sim.layout);
 	const peek = pickSearchEye(search) ? { peek: insides } : {};
 	// Bleeding, and limping once badly hurt (#3236, Experimental): off, none do either.
 	const bleeds = pickInvidBleed(search) ? { bleeds: true as const } : {};
@@ -539,9 +554,25 @@ function scoutRules(sim: CitySim, search: string): NonNullable<RunRules['scouts'
 			}
 		: {};
 	// ...and the houses' insides, as the pilot meets them, for those to go in by.
-	const indoors = some ? { indoors: soldierIndoors(sim, search, insides) } : {};
+	const indoors = some ? { indoors: rooms } : {};
 	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers };
 }
+
+/** The insides of the Earth town's houses: as an Invid peeks in at them (#3237), and as somebody walks about in them (#3424, #3438). */
+interface TownInsides {
+	readonly insides: PeekInsides;
+	readonly indoors: Indoors;
+}
+function townInsides(sim: CitySim, search: string): TownInsides {
+	const insides = peekInsides(sim.layout);
+	return { insides, indoors: soldierIndoors(sim, search, insides) };
+}
+
+/** What stands in `sim`'s town but for building `id`. */
+const standingBut = (sim: CitySim, id: number) =>
+	sim.world.boxes
+		.filter((e) => e.layers & STANDS && e.building !== id && !(e.box.half.x > 100))
+		.map((e) => e.box);
 
 /** The insides of `sim`'s houses for a Soldier (#3424): the pilot's own walls, furniture and shop shelves (city/simFoot). */
 function soldierIndoors(sim: CitySim, search: string, insides: PeekInsides): Indoors {
@@ -747,27 +778,30 @@ function footRules(
 					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
 					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
 					// A held button accelerates (#3294): `?gasbutton=off` (sim) has the stick forward do it.
-					tuning:
-						pickCarAir(search) &&
-						pickGasButton(search) &&
-						!pickWheelie(search) &&
-						!pickSkid(search) &&
-						!pickBootDrop(search) &&
-						!pickBrakeSlide(search)
+					// The four Cyclone moves (#3235, #3372, #3378, #3585, #3587) are standard on Earth since #3731.
+					tuning: (() => {
+						const air = pickCarAir(search);
+						const gasButton = pickGasButton(search);
+						const wheelie = !!bike && pickWheelie(search);
+						const skid = !!bike && pickSkid(search);
+						const bootDrop = !!bike && pickBootDrop(search);
+						const slide = !!bike && pickBrakeSlide(search);
+						return air && gasButton && !wheelie && !skid && !bootDrop && !slide
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
-									air: pickCarAir(search),
-									gasButton: pickGasButton(search),
-									// The Cyclone's wheelie (#3235, Experimental): off, both its wheels stay down.
-									...(pickWheelie(search) ? { wheelie: WHEELIE } : {}),
-									// Skid into armour (#3372, Experimental): off, it brakes before it stands up.
-									...(pickSkid(search) ? { skid: SKID } : {}),
-									// Boot drop (#3585, Experimental): off, a hard landing in armour does nothing to an Invid.
-									...(pickBootDrop(search) ? { bootDrop: BOOT_DROP } : {}),
-									// The Cyclone's brake slide (#3587, Experimental): off, it only brakes and steers.
-									...(pickBrakeSlide(search) ? { slide: BRAKE_SLIDE } : {})
-								},
+									air,
+									gasButton,
+									// The Cyclone's wheelie (#3235, #3378; `?wheelie=off`): off, both its wheels stay down.
+									...(wheelie ? { wheelie: WHEELIE } : {}),
+									// Skid into armour (#3372; `?skid=off`): off, it brakes before it stands up.
+									...(skid ? { skid: SKID } : {}),
+									// Boot drop (#3585; `?bootdrop=off`): off, a hard landing in armour does nothing to an Invid.
+									...(bootDrop ? { bootDrop: BOOT_DROP } : {}),
+									// The Cyclone's brake slide (#3587; `?brakeslide=off`): off, it only brakes and steers.
+									...(slide ? { slide: BRAKE_SLIDE } : {})
+								};
+					})(),
 					code: driveCode
 				}
 			: null

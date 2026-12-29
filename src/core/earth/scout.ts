@@ -62,6 +62,7 @@ import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { closeness, feltFrom, type Pulse } from './feel';
+import { FLOWERS, holdsFire, shelterBetween, shelteredIn, type Shelter } from './flowers';
 import type { Indoors } from './indoors';
 import type { Told } from './invidOrders';
 import {
@@ -154,6 +155,8 @@ export const SCOUT = {
 	sure: 12,
 	/** It comes no nearer than this to what it is after, middle to middle (m). */
 	stand: 2.35,
+	/** Waiting at the edge of a Flower of Life its quarry shelters in (#3733): this far from the plant's middle (m). */
+	shelter: 4.5,
 	/**
 	 * At a Flower of Life of its own (#3228): one is this many times what another
 	 * place on its rounds is to it, so it comes by more often. It stands this far
@@ -608,8 +611,9 @@ export function scoutBody(s: Scout): Box {
 export function scoutShapes(s: Scout): Box[] {
 	if (buried(s)) return [];
 	if (s.enforcer) return enforcerShapes(s);
-	const k = s.flight?.legs ?? 0;
 	const body = scoutBody(s);
+	if (s.kind) return [body];
+	const k = s.flight?.legs ?? 0;
 	const { wide, thick, y, to } = FLOWN.legs;
 	const long = to * k - SCOUT.size.z / 2;
 	if (long <= 0) return [body];
@@ -991,7 +995,8 @@ export function stepScout(
 	peeked: readonly number[] = [],
 	others: readonly Scout[] = [],
 	rumbles: readonly Rumble[] = [],
-	picks?: ScoutPicks
+	picks?: ScoutPicks,
+	shelter?: Shelter
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
@@ -1100,12 +1105,48 @@ export function stepScout(
 	// Where it felt an engine there is a Cyclone: it stops short of that, as of its quarry.
 	const atEngine = (p: Spot) => !!felt && apart(p, felt.at) < 0.01;
 	const watchingHouse = !engine && watchesHouse(w, alert, post, fallen);
+	/** The Flower of Life its spotted quarry shelters inside (#3733): it comes up to the edge and waits. */
+	const shelteredAt =
+		!flees && !watchingHouse && alert.state === 'spotted'
+			? shelteredIn(w.layout.flowers, shelter, alert.at)
+			: null;
+	/** Shoved inside the shelter edge by the crowd: step back out to the edge so the plant stays clear. */
+	const edgeOut =
+		shelteredAt && !glimpsed && !detour && apart(here, shelteredAt) < FLOWERS.shelterRadius + 0.6
+			? (() => {
+					const a = apart(shelteredAt, here) > 1e-3 ? toward(shelteredAt, here) : was.id * 2.4;
+					return ground.free({
+						x: shelteredAt.x + Math.sin(a) * SCOUT.shelter,
+						z: shelteredAt.z + Math.cos(a) * SCOUT.shelter
+					});
+				})()
+			: null;
+	/** A Flower of Life standing between it and a quarry outside the zone: it goes round the edge for a clear line. */
+	const blockedBy =
+		!flees && !glimpsed && !detour && !watchingHouse && !shelteredAt && has
+			? shelterBetween(w.layout.flowers, shelter, here, alert.at)
+			: null;
+	const skirtOf = (p: Spot, to: Spot): Spot => {
+		const aHere = apart(p, here) > 1e-3 ? toward(p, here) : wrap(toward(p, to) + Math.PI);
+		const aTarget = toward(p, to);
+		const diff = wrap(aTarget - aHere);
+		const side =
+			Math.abs(Math.abs(diff) - Math.PI) < 0.05 ? (was.id % 2 ? 1 : -1) : Math.sign(diff) || 1;
+		const a = aHere + side * Math.min(Math.abs(diff), 0.75);
+		return ground.free({
+			x: p.x + Math.sin(a) * SCOUT.shelter,
+			z: p.z + Math.cos(a) * SCOUT.shelter
+		});
+	};
 	// What it is after now, and whether it has got there and looked.
 	const goalOf = (m: ScoutMind): { at: Spot | Vec3; look: Spot | null } => {
 		if (flees) return { at: flees, look: null };
 		if (glimpsed) return { at: here, look: glimpsed };
 		if (detour) return { at: detour, look: null };
 		if (watchingHouse) return { at: post!, look: alert.at! };
+		if (edgeOut && alert.at) return { at: edgeOut, look: alert.at };
+		if (shelteredAt && alert.at) return { at: shelteredAt, look: alert.at };
+		if (blockedBy && alert.at) return { at: skirtOf(blockedBy, alert.at), look: alert.at };
 		if (alert.state === 'spotted' && alert.at)
 			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
 		// Told to watch a door (#3424), it does, but for what it sees or feels itself.
@@ -1226,6 +1267,8 @@ export function stepScout(
 	/** Whom it keeps clear of where it lands: the rest of them, and its quarry. */
 	const clearOf: Taken[] = !was.flight && was.flyMs !== undefined ? [] : others.flatMap(landsBy);
 	if (has) clearOf.push({ ...alert.at!, by: SCOUT.stand + 0.8 });
+	if (shelteredAt)
+		clearOf.push({ x: shelteredAt.x, y: 0, z: shelteredAt.z, by: FLOWERS.shelterRadius + 0.8 });
 
 	// The way there.
 	let flies: Landing | null = null;
@@ -1256,19 +1299,27 @@ export function stepScout(
 	// Its body: turned the way it goes, or at what it looks at once it is there.
 	const to = way[0] ?? here;
 	const left = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : here), 0);
-	// It never climbs onto its quarry: close enough to reach is close enough.
+	// It never climbs onto its quarry, nor into a sacred Flower of Life it shelters in (#3733).
+	const waitingEdge = !!shelteredAt && !edgeOut && !flees && !glimpsed && !detour && !watchingHouse;
 	const near =
-		flees || !level(goal.at)
+		flees || !level(goal.at) || !!blockedBy || !!edgeOut
 			? Infinity
-			: has && !watchingHouse
-				? apart(here, alert.at!)
-				: atPlant || (!glimpsed && atEngine(goal.at))
-					? apart(here, goal.at)
-					: Infinity;
+			: waitingEdge
+				? Math.min(apart(here, shelteredAt) - SCOUT.shelter, apart(here, alert.at!) - SCOUT.stand) +
+					SCOUT.stand
+				: has && !watchingHouse
+					? apart(here, alert.at!)
+					: atPlant || (!glimpsed && atEngine(goal.at))
+						? apart(here, goal.at)
+						: Infinity;
 	const short = atPlant ? tend.off : SCOUT.stand;
 	const { fled } = mind;
+	// Hysteresis at the shelter edge so neighbor shoves do not make waiting Scouts twitch.
+	const edgeGap = waitingEdge && was.speed < 0.2 ? 0.3 : 0;
 	const going =
-		!was.flight && near > short && left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
+		!was.flight &&
+		near > short + edgeGap &&
+		left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
 		? apart(was.flight.to, here) > 1
 			? toward(here, was.flight.to)
@@ -1292,7 +1343,7 @@ export function stepScout(
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
-		has && !watchingHouse && !flees && fled
+		has && !watchingHouse && !flees && !waitingEdge && !blockedBy && fled
 			? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading))
 			: 0;
 	const wish = going
@@ -1340,13 +1391,17 @@ export function stepScout(
 		...standing(sky, was, position, flies, dtMs),
 		...(on === undefined ? {} : { roof: on })
 	};
+	// Never claw at somebody in or behind its own Flower of Life (#3733): a claw going up is called off.
+	const barred = holdsFire(shelter, [moved.position], [quarry?.position, has ? alert.at : null]);
 	let claw = was.claw && { ...was.claw, ms: was.claw.ms + dtMs };
+	if (barred && claw && claw.phase !== 'rest') claw = null;
 	let struck = false;
 	let clawed: Vec3 | undefined;
 	const tears = () => !going && level(goal.at) && wallInReach(moved, quarry!, w, fallen);
 	const clawTiming = scoutEdgeClaw(edge);
 	if (
 		!claw &&
+		!barred &&
 		!moved.flight &&
 		!flees &&
 		has &&

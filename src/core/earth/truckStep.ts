@@ -1,7 +1,7 @@
 /**
  * The trucks' part of `stepRun` (#2903, #3847; they are ./trucks): the tailgate
  * that drops when the player waits at its back — on foot, riding the Cyclone, or
- * wearing Cyclone armor — and what is bought there, out of the Cyclone's tank.
+ * wearing Cyclone armor — and what is bought there, for the pilot's scrap (#3438).
  * `stepRun` calls `trucksStep`; the order is its own.
  *
  * Sold between waves alone, without requiring a dismount or transform.
@@ -112,26 +112,26 @@ export function truckRefusal(run: Run, rules: RunRules, item: TruckItem): StoreR
 	if (k === null || !run.tank) return 'closed';
 	const price = truckLines(run, rules).find((l) => l.item === item)!.price;
 	if (price === null) return 'maxed';
-	// Never the last of it: enough is left to ride off on.
-	if (run.tank.level < price + rules.trucks!.tuning.left - 1e-9) return 'short';
+	if ((run.scrap?.have ?? 0) < price) return 'short';
 	return item === 'mines' && (!run.hand || !minePlaces(run, rules, k)) ? 'full' : null;
 }
 
 /** `item` paid for and handed over; `truckRefusal` has said it can be. */
 function sold(run: Run, rules: RunRules, item: TruckItem): Run {
 	const line = truckLines(run, rules).find((l) => l.item === item)!;
-	const tank = { ...run.tank!, level: run.tank!.level - line.price! };
+	const scrap = { ...run.scrap!, have: run.scrap!.have - line.price! };
 	if (item === 'tank')
 		return {
 			...run,
-			tank: { ...tank, max: rules.trucks!.tuning.sizes[line.level!.now + 1]! }
+			scrap,
+			tank: { ...run.tank!, max: rules.trucks!.tuning.sizes[line.level!.now + 1]! }
 		};
 	const { yaw } = rules.trucks!.at[truckNow(run, rules)!]!;
 	const hand = minePlaces(run, rules, truckNow(run, rules)!)!.reduce(
 		(h, at) => drop(h, { kind: 'mine' }, at, yaw, run.clock),
 		run.hand!
 	);
-	return { ...run, tank, hand };
+	return { ...run, scrap, hand };
 }
 
 /** The trucks a step on, everybody having moved: their tailgates, then what was `asked` for. */

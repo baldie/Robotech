@@ -58,6 +58,8 @@ const tank = (run: Run, level: number, max = run.tank!.max): Run => ({
 	...run,
 	tank: { level, max }
 });
+/** `run` with `have` scrap on the pilot. */
+const scrap = (run: Run, have: number): Run => ({ ...run, scrap: { ...run.scrap!, have } });
 const mines = (run: Run) => run.hand!.dropped.filter((d) => d.item.kind === 'mine');
 
 describe('where the trucks stand (#2903)', () => {
@@ -102,7 +104,7 @@ describe('riding up to one (#2903)', () => {
 		const falling = steps.find((s) => s.run.trucks!.gates[0]! > 0 && s.run.trucks!.gates[0]! < 1)!;
 		expect(truckNow(falling.run, rules)).toBeNull();
 		expect(truckNow(run, rules)).toBe(0);
-		const bought = play(run, 1, buying('tank'))[0]!;
+		const bought = play({ ...run, scrap: { ...run.scrap!, have: 6 } }, 1, buying('tank'))[0]!;
 		expect(bought.store).toEqual({ bought: 'tank' });
 		// Off again, and it shuts with one closing event.
 		const gone = { ...run, drive: { ...run.drive!, ...truckTail(at!, 20) } };
@@ -174,18 +176,22 @@ describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone ar
 		...run,
 		waves: { index: 0, phase: 'fighting', phaseMs: 0, escorts: [] }
 	});
-	const fullTank = (run: Run): Run => tank(run, TRUCK.sizes[0], TRUCK.sizes[0]);
+	/** Enough for the first bigger tank and a pair of mines, and one over. */
+	const HAVE = TRUCK.prices.tank[0] + TRUCK.prices.mines + 1;
 
 	it('opens on foot even with the Cyclone parked elsewhere, buys once, closes on leaving and reopens', () => {
 		const at = trucks[0]!;
 		const parked = behind(0, waving);
 		// Cyclone left far down the street; pilot approaches the tailgate on foot during the intermission.
 		const onFoot = inBreak(
-			fullTank({
-				...parked,
-				cars: parked.cars!.map((c) => ({ ...c, ...truckTail(at, 30) })),
-				trucks: { gates: trucks.map(() => 0) }
-			})
+			scrap(
+				{
+					...parked,
+					cars: parked.cars!.map((c) => ({ ...c, ...truckTail(at, 30) })),
+					trucks: { gates: trucks.map(() => 0) }
+				},
+				HAVE
+			)
 		);
 		const atGate = placePilot(onFoot, waving, { ...truckTail(at, 1.5), y: 0 }, at.yaw + Math.PI);
 		// Closed during a wave; opens during the break.
@@ -199,16 +205,13 @@ describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone ar
 		const boughtTank = play(opened, 1, buying('tank'), waving)[0]!;
 		expect(boughtTank.store).toEqual({ bought: 'tank' });
 		expect(boughtTank.run.drive).toBeFalsy();
-		expect(boughtTank.run.tank).toEqual({
-			level: TRUCK.sizes[0] - TRUCK.prices.tank[0],
-			max: TRUCK.sizes[1]
-		});
+		expect(boughtTank.run.tank).toEqual({ level: opened.tank!.level, max: TRUCK.sizes[1] });
+		expect(boughtTank.run.scrap!.have).toBe(HAVE - TRUCK.prices.tank[0]);
 
 		// Buy mines: granted and deducted once.
-		const refilled = tank(boughtTank.run, 8, TRUCK.sizes[1]);
-		const boughtMines = play(refilled, 1, buying('mines'), waving)[0]!;
+		const boughtMines = play(boughtTank.run, 1, buying('mines'), waving)[0]!;
 		expect(boughtMines.store).toEqual({ bought: 'mines' });
-		expect(boughtMines.run.tank!.level).toBeCloseTo(8 - TRUCK.prices.mines, 6);
+		expect(boughtMines.run.scrap!.have).toBe(1);
 		expect(mines(boughtMines.run)).toHaveLength(TRUCK.pair);
 
 		// Walk away: shop closes and movement controls stay active; walk back: reopens during the break.
@@ -235,7 +238,7 @@ describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone ar
 
 	it('opens while riding the Cyclone without dismounting, buys once, closes on riding off and reopens', () => {
 		const at = trucks[0]!;
-		const rider = inBreak(fullTank(mounted(behind(0, waving), waving)));
+		const rider = inBreak(scrap(mounted(behind(0, waving), waving), HAVE));
 		const stopped = {
 			...rider,
 			trucks: { gates: trucks.map(() => 0) },
@@ -247,15 +250,12 @@ describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone ar
 		expect(inArmour(opened.drive)).toBe(false);
 		expect(truckNow(opened, waving)).toBe(0);
 
-		const beforeBuy = opened.tank!.level;
 		const bought = play(opened, 1, buying('mines'), waving)[0]!;
 		expect(bought.store).toEqual({ bought: 'mines' });
 		expect(bought.run.drive?.cls).toBe('cyclone');
 		expect(inArmour(bought.run.drive)).toBe(false);
 		expect(mines(bought.run)).toHaveLength(TRUCK.pair);
-		// Deducted once (plus one tick of normal bike burn).
-		expect(beforeBuy - bought.run.tank!.level).toBeGreaterThan(TRUCK.prices.mines - 0.01);
-		expect(beforeBuy - bought.run.tank!.level).toBeLessThan(TRUCK.prices.mines + 0.05);
+		expect(bought.run.scrap!.have).toBe(HAVE - TRUCK.prices.mines);
 
 		// Ride away and come back during the same break.
 		const away = last(
@@ -280,7 +280,7 @@ describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone ar
 
 	it('opens while wearing Cyclone armor without transforming, buys once, closes on leaving and reopens', () => {
 		const at = trucks[0]!;
-		const rider = inBreak(fullTank(mounted(behind(0, waving), waving)));
+		const rider = inBreak(scrap(mounted(behind(0, waving), waving), HAVE));
 		const spot = truckTail(at, 0.4, -1.8);
 		const armour = { ...createArmour(), k: 1, up: true };
 		const suited: Run = {
@@ -312,22 +312,18 @@ describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone ar
 		expect(truckNow(opened, waving)).toBe(0);
 
 		// Buy a bigger tank without transforming or dismounting.
-		const beforeTank = opened.tank!.level;
 		const boughtTank = play(opened, 1, buying('tank'), waving)[0]!;
 		expect(boughtTank.store).toEqual({ bought: 'tank' });
 		expect(standsArmoured(boughtTank.run.drive)).toBe(true);
 		expect(boughtTank.run.tank!.max).toBe(TRUCK.sizes[1]);
-		expect(beforeTank - boughtTank.run.tank!.level).toBeGreaterThan(TRUCK.prices.tank[0] - 0.01);
-		expect(beforeTank - boughtTank.run.tank!.level).toBeLessThan(TRUCK.prices.tank[0] + 0.05);
+		expect(boughtTank.run.scrap!.have).toBe(HAVE - TRUCK.prices.tank[0]);
 
 		// Buy mines without transforming or dismounting.
-		const refilled = tank(boughtTank.run, 8, TRUCK.sizes[1]);
-		const boughtMines = play(refilled, 1, buying('mines'), waving)[0]!;
+		const boughtMines = play(boughtTank.run, 1, buying('mines'), waving)[0]!;
 		expect(boughtMines.store).toEqual({ bought: 'mines' });
 		expect(standsArmoured(boughtMines.run.drive)).toBe(true);
 		expect(mines(boughtMines.run)).toHaveLength(TRUCK.pair);
-		expect(8 - boughtMines.run.tank!.level).toBeGreaterThan(TRUCK.prices.mines - 0.01);
-		expect(8 - boughtMines.run.tank!.level).toBeLessThan(TRUCK.prices.mines + 0.05);
+		expect(boughtMines.run.scrap!.have).toBe(1);
 
 		// Leave the tailgate in Cyclone armor, then walk back during the break.
 		const far = truckTail(at, 12);
@@ -362,55 +358,59 @@ describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone ar
 	});
 });
 
-describe('spending out of the tank (#2903)', () => {
-	it('takes the price of a bigger tank out of this one, twice, and then has none bigger', () => {
-		let run = open();
+describe('spending scrap (#3438)', () => {
+	it('takes the price of a bigger tank out of the pilot’s scrap, twice, and then has none bigger', () => {
+		let run = scrap(open(), 20);
 		const [small, middle, big] = TRUCK.sizes;
 		const [first, second] = TRUCK.prices.tank;
+		expect([first, second]).toEqual([6, 10]);
 		expect(truckLines(run, rules)[0]).toEqual({
 			item: 'tank',
 			level: { now: 0, of: 2 },
 			price: first
 		});
+		const was = run.tank!.level;
 		run = last(play(run, 1, buying('tank')));
-		expect(run.tank).toEqual({ level: small - first, max: middle });
-		// It holds more now, and a cell still fills what a cell fills.
-		run = last(play(tank(run, middle), 1, buying('tank')));
-		expect(run.tank).toEqual({ level: middle - second, max: big });
-		const full = tank(run, big);
-		expect(truckRefusal(full, rules, 'tank')).toBe('maxed');
-		const none = play(full, 1, buying('tank'))[0]!;
+		expect(run.tank).toEqual({ level: was, max: middle });
+		expect(small).toBeLessThan(middle);
+		expect(run.scrap!.have).toBe(20 - first);
+		run = last(play(run, 1, buying('tank')));
+		expect(run.tank).toEqual({ level: was, max: big });
+		expect(run.scrap!.have).toBe(20 - first - second);
+		const rich = scrap(run, 99);
+		expect(truckRefusal(rich, rules, 'tank')).toBe('maxed');
+		const none = play(rich, 1, buying('tank'))[0]!;
 		expect(none.store).toEqual({ refused: { item: 'tank', why: 'maxed' } });
-		expect(none.run.tank).toEqual(full.tank);
+		expect(none.run.scrap!.have).toBe(99);
 	});
 
-	it('never takes the last of it: one short of the price and a little over sells nothing', () => {
-		const run = open();
+	it('sells for the last piece, and nothing for one short, however full the tank', () => {
+		const run = tank(open(), TRUCK.sizes[0]);
 		const price = TRUCK.prices.tank[0];
-		const short = play(tank(run, price + TRUCK.left - 0.01), 1, buying('tank'))[0]!;
+		const short = play(scrap(run, price - 1), 1, buying('tank'))[0]!;
 		expect(short.store).toEqual({ refused: { item: 'tank', why: 'short' } });
 		expect(short.run.tank!.max).toBe(TRUCK.sizes[0]);
-		const just = play(tank(run, price + TRUCK.left), 1, buying('tank'))[0]!;
+		const just = play(scrap(run, price), 1, buying('tank'))[0]!;
 		expect(just.store).toEqual({ bought: 'tank' });
-		expect(just.run.tank!.level).toBeCloseTo(TRUCK.left);
-		expect(just.run.tank!.level).toBeGreaterThan(0);
+		expect(just.run.scrap!.have).toBe(0);
 	});
 
-	it('rides on for longer with a bigger tank full', () => {
-		const run = mounted(tank(open(), TRUCK.sizes[2], TRUCK.sizes[2]));
-		const burnt = last(play(run, 60));
-		const small = mounted(tank(open(), TRUCK.sizes[0]));
-		const used = (a: Run, b: Run) => a.tank!.level - b.tank!.level;
-		expect(used(run, burnt)).toBeGreaterThan(0);
-		expect(used(run, burnt)).toBeCloseTo(used(small, last(play(small, 60))), 6);
+	it('never touches the tank, whatever is sold, even a dry one', () => {
+		for (const item of ['tank', 'mines'] as const) {
+			const run = scrap(tank(open(), 0), 10);
+			const step = play(run, 1, buying(item))[0]!;
+			expect(step.store).toEqual({ bought: item });
+			expect(step.run.tank!.level).toBe(0);
+			expect(step.run.scrap!.have).toBeLessThan(10);
+		}
 	});
 
-	it('sets a pair of mines down by the tail, to be picked up, and no more than there is room for', () => {
-		const run = open();
+	it('sets a pair of mines down by the tail for scrap, to be picked up, and no more than there is room for', () => {
+		const run = scrap(open(), 10);
 		expect(mines(run)).toEqual([]);
 		const step = play(run, 1, buying('mines'))[0]!;
 		expect(step.store).toEqual({ bought: 'mines' });
-		expect(step.run.tank!.level).toBe(run.tank!.max - TRUCK.prices.mines);
+		expect(step.run.scrap!.have).toBe(10 - TRUCK.prices.mines);
 		const lying = mines(step.run);
 		expect(lying).toHaveLength(TRUCK.pair);
 		for (const { at } of lying) {
@@ -426,10 +426,10 @@ describe('spending out of the tank (#2903)', () => {
 		let more = step.run;
 		let sold = 1;
 		for (; sold < 20; sold++) {
-			const next = play(tank(more, 10), 1, buying('mines'))[0]!;
+			const next = play(scrap(more, 10), 1, buying('mines'))[0]!;
 			if (next.store?.refused) {
 				expect(next.store.refused).toEqual({ item: 'mines', why: 'full' });
-				expect(next.run.tank!.level).toBe(10);
+				expect(next.run.scrap!.have).toBe(10);
 				break;
 			}
 			more = next.run;
@@ -437,6 +437,18 @@ describe('spending out of the tank (#2903)', () => {
 		expect(sold).toBeLessThan(20);
 		const spots = mines(more).map((d) => `${d.at.x.toFixed(2)}:${d.at.z.toFixed(2)}`);
 		expect(new Set(spots).size).toBe(sold * TRUCK.pair);
+	});
+});
+
+// (The group's name is #2903's: it is scrap that pays now, above.)
+describe('spending out of the tank (#2903)', () => {
+	it('rides on for longer with a bigger tank full', () => {
+		const run = mounted(tank(open(), TRUCK.sizes[2], TRUCK.sizes[2]));
+		const burnt = last(play(run, 60));
+		const small = mounted(tank(open(), TRUCK.sizes[0]));
+		const used = (a: Run, b: Run) => a.tank!.level - b.tank!.level;
+		expect(used(run, burnt)).toBeGreaterThan(0);
+		expect(used(run, burnt)).toBeCloseTo(used(small, last(play(small, 60))), 6);
 	});
 
 	it('is where mines come from now: none lie about as a run starts', () => {
@@ -458,7 +470,7 @@ describe('spending out of the tank (#2903)', () => {
 	});
 
 	it('is gone with the run: a retry has the first tank back, and every truck shut', () => {
-		const spent = last(play(open(), 1, buying('tank')));
+		const spent = last(play(scrap(open(), 6), 1, buying('tank')));
 		expect(spent.tank!.max).toBe(TRUCK.sizes[1]);
 		const again = startRun(rules, { from: 'deck', speed: 0, stages: [] });
 		expect(again.tank!.max).toBe(TRUCK.sizes[0]);

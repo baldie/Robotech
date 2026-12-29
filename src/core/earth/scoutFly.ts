@@ -33,11 +33,13 @@ import { clamp, type Vec3 } from '../math';
 import { LAYER } from '../world/layers';
 import { isGone, type World } from '../world/world';
 import {
+	aboutOf,
 	boundsOf,
 	EDGE_WIDE,
 	enters,
 	grown,
 	inside,
+	misses,
 	OPEN_GROUND,
 	openFloor,
 	openGroundOf,
@@ -127,6 +129,8 @@ export interface Sky {
 	roof(id: number): Roof | null;
 	/** The highest thing it would be over, or in, on a straight line from `a` to `b`. */
 	over(a: Spot, b: Spot): number;
+	/** All that `over` counts but the ground. */
+	readonly solids: readonly Solid[];
 	/** The building whose roof somebody at `p` is on or over; undefined for the ground. */
 	roofUnder(p: Vec3): number | undefined;
 }
@@ -145,7 +149,7 @@ const lerp = (a: Spot, b: Spot, k: number): Spot => ({
 });
 
 /** What it could run into in the air: a shape on plan as far off as its body reaches, and its top. */
-interface Solid {
+export interface Solid {
 	readonly shape: Shape;
 	readonly top: number;
 }
@@ -195,9 +199,11 @@ function makeSky(
 			);
 		return made;
 	};
+	const about = solids.flatMap((s) => aboutOf(s.shape));
 	return {
 		ground,
 		roof,
+		solids,
 		over(a, b) {
 			const d = apart(a, b);
 			let top = -Infinity;
@@ -205,12 +211,15 @@ function makeSky(
 				const p = lerp(a, b, n ? k / n : 0);
 				top = Math.max(top, ground.height(p.x, p.z));
 			}
-			for (const s of solids)
+			for (let k = 0; k < solids.length; k++) {
+				const s = solids[k]!;
 				if (
 					s.top > top &&
+					!misses(about, k * 4, a, b) &&
 					(inside(s.shape, a) || inside(s.shape, b) || (d > 1e-6 && enters(s.shape, a, b) !== null))
 				)
 					top = s.top;
+			}
 			return top;
 		},
 		roofUnder({ x, y, z }) {
@@ -359,9 +368,26 @@ const floorAt = (sky: Sky, { roof }: Landing): OpenGround =>
 	(roof === undefined ? null : sky.roof(roof)) ?? sky.ground;
 const heightAt = (sky: Sky, to: Landing): number => floorAt(sky, to).height(to.x, to.z);
 
+/** Flight speed, climb, clearance and limits: `FLY` for Scouts, or a bigger Invid's own (#3732). */
+export type FlyTuning = Readonly<
+	Record<
+		| 'speed'
+		| 'climb'
+		| 'sink'
+		| 'accel'
+		| 'clear'
+		| 'longestMs'
+		| 'feet'
+		| 'legsMs'
+		| 'letGo'
+		| 'fall',
+		number
+	>
+>;
+
 /** The most a flight from `from` to `to` can take in the air, ms: up, then along, then down, one after another. */
-export function flightMs(sky: Sky, from: Vec3, to: Landing): number {
-	const { climb, sink, speed, accel, clear } = FLY;
+export function flightMs(sky: Sky, from: Vec3, to: Landing, t: FlyTuning = FLY): number {
+	const { climb, sink, speed, accel, clear } = t;
 	const end = heightAt(sky, to);
 	const top = Math.max(from.y, end, sky.over(from, to)) + clear;
 	const rise = (top - from.y) / climb + climb / accel;
@@ -371,7 +397,7 @@ export function flightMs(sky: Sky, from: Vec3, to: Landing): number {
 }
 
 /** Whether nothing hangs over it at `p`, on `on`, so it can go straight up. */
-const opens = (sky: Sky, p: Spot, on: Landing['roof']): boolean =>
+export const skyOpen = (sky: Sky, p: Spot, on: Landing['roof']): boolean =>
 	on !== undefined || sky.over(p, p) <= sky.ground.height(p.x, p.z) + OPEN_GROUND.climb;
 
 /** Whom it keeps clear of as it lands: others, by where they are or are about to be, each by so much. */
@@ -380,7 +406,7 @@ export interface Taken extends Vec3 {
 }
 
 /** The spot nearest `to` it can land on with nobody there; null where there is none. */
-function roomAt(sky: Sky, to: Landing, taken: readonly Taken[]): Landing | null {
+export function roomAt(sky: Sky, to: Landing, taken: readonly Taken[]): Landing | null {
 	const floor = floorAt(sky, to);
 	const free = (p: Spot) => {
 		const y = floor.height(p.x, p.z);
@@ -431,7 +457,7 @@ export function flightTo(sky: Sky, trip: Trip): { from: Spot; to: Landing } | nu
 	let least = walks ? long / pace : Infinity;
 	const stops: Spot[] = [here, ...way];
 	const weigh = (from: Spot, before: number, to: Landing, after: number) => {
-		if (!opens(sky, from, on)) return;
+		if (!skyOpen(sky, from, on)) return;
 		const y = floorAt(sky, on === undefined ? from : { ...from, roof: on }).height(from.x, from.z);
 		const at = { x: from.x, y, z: from.z };
 		// Never sooner than the straight line, so most are done with here.
@@ -503,20 +529,21 @@ export function flyOn(
 	was: Flier,
 	taken: readonly Taken[],
 	dtMs: number,
-	pounces = false
+	pounces = false,
+	t: FlyTuning = FLY
 ): Flier & { readonly down: boolean; readonly hit: number } {
 	const dt = dtMs / 1000;
 	const ms = was.flight.ms + dtMs;
-	if (was.flight.drops) return dropping(sky, was, ms, dtMs);
+	if (was.flight.drops) return dropping(sky, was, ms, dtMs, t);
 	const here = was.position;
-	const { accel, clear, speed: most } = FLY;
+	const { accel, clear, speed: most } = t;
 	// Where it is going may be gone, or somebody's: it comes down on what is there, or beside them.
 	let to = was.flight.to;
 	if (to.roof !== undefined && !sky.roof(to.roof)) to = { x: to.x, z: to.z };
 	const free = floorAt(sky, to).free(to);
 	if (apart(free, to) > 0.01) to = { ...to, ...free };
 	const room = roomAt(sky, to, taken);
-	if (room && room !== to && ms + flightMs(sky, here, room) <= FLY.longestMs) to = room;
+	if (room && room !== to && ms + flightMs(sky, here, room, t) <= t.longestMs) to = room;
 
 	const left = apart(here, to);
 	const [ux, uz] = left > 1e-6 ? [(to.x - here.x) / left, (to.z - here.z) / left] : [0, 0];
@@ -537,14 +564,14 @@ export function flyOn(
 	const rise = aim - here.y;
 	const pull =
 		rise > 0
-			? Math.min(FLY.climb, stopping(rise, accel))
-			: -Math.min(FLY.sink, Math.max(0.4, stopping(-rise, accel)));
+			? Math.min(t.climb, stopping(rise, accel))
+			: -Math.min(t.sink, Math.max(0.4, stopping(-rise, accel)));
 	const vy = eased(was.flight.vy, pull, accel * 2 * dt);
 	const y = rise <= 0 ? Math.max(aim, here.y + vy * dt) : Math.min(aim, here.y + vy * dt);
 	const down = there && y <= end + 1e-6;
-	const drops = pounces && there && !down && to.roof === undefined && y - end <= FLY.letGo;
-	const out = clamp((left - gone + Math.max(0, y - end)) / FLY.feet, 0, 1);
-	const legs = Math.min(out, eased(was.flight.legs, out, dtMs / FLY.legsMs));
+	const drops = pounces && there && !down && to.roof === undefined && y - end <= t.letGo;
+	const out = clamp((left - gone + Math.max(0, y - end)) / t.feet, 0, 1);
+	const legs = Math.min(out, eased(was.flight.legs, out, dtMs / t.legsMs));
 	return {
 		position: { x: at.x, y, z: at.z },
 		heading: was.heading,
@@ -558,14 +585,20 @@ export function flyOn(
 }
 
 /** ...having let go over where it lands (#3421): straight down, faster all the way, its legs coming under it. */
-function dropping(sky: Sky, was: Flier, ms: number, dtMs: number): ReturnType<typeof flyOn> {
+function dropping(
+	sky: Sky,
+	was: Flier,
+	ms: number,
+	dtMs: number,
+	t: FlyTuning = FLY
+): ReturnType<typeof flyOn> {
 	const dt = dtMs / 1000;
 	const { position: here, heading, flight } = was;
-	const vy = flight.vy - FLY.fall * dt;
+	const vy = flight.vy - t.fall * dt;
 	const end = sky.ground.height(here.x, here.z);
 	const y = Math.max(end, here.y + vy * dt);
 	const down = y <= end + 1e-6;
-	const legs = Math.min(flight.legs, clamp((y - end) / FLY.feet, 0, 1));
+	const legs = Math.min(flight.legs, clamp((y - end) / t.feet, 0, 1));
 	return {
 		position: { ...here, y },
 		heading,

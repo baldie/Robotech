@@ -158,13 +158,13 @@ export interface DriveTuning {
 	readonly air: boolean;
 	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
 	readonly gasButton: boolean;
-	/** A bike lifts a wheel for its rider's hands (#3235, `?wheelie=on`, ./wheelie). Absent: both stay down. */
+	/** A bike lifts a wheel for its rider's hands (#3235, #3378, standard on Earth since #3731, `?wheelie=off`, ./wheelie). Absent: both stay down. */
 	readonly wheelie?: WheelieTuning;
-	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, `?skid=on`, ./skid). Absent: it brakes first. */
+	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, standard on Earth since #3731, `?skid=off`, ./skid). Absent: it brakes first. */
 	readonly skid?: SkidTuning;
-	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, `?bootdrop=on`, ./bootDrop). Absent: landing does nothing to them. */
+	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, standard on Earth since #3731, `?bootdrop=off`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
-	/** Brake and full steer at speed slides the Cyclone round (#3587, `?brakeslide=on`, ./brakeSlide). Absent: it brakes and steers. */
+	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
 }
 

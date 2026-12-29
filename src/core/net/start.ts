@@ -30,6 +30,7 @@ import { enforcerPose, isEnforcerStage, type EnforcerStage } from '../earth/enfo
 import { bunchPose, isBunch, type BunchStage } from '../earth/bunchPose';
 import { isSwarmStage, swarmPose, type SwarmStage } from '../earth/swarmPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
+import { isScrapStage, scrapPose, type ScrapStage } from '../earth/scrapPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
@@ -108,10 +109,12 @@ export type StartStage =
 	  }
 	/** `?shotgarage=on` (#2902): the Earth town's Cyclone about to blow where it stands, so a garage opens. */
 	| { readonly kind: 'garage' }
-	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full, stopped behind the Earth town's truck N. */
+	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full and scrap on them, stopped behind the Earth town's truck N. */
 	| { readonly kind: 'truck'; readonly truck: number }
 	/** `?shotflower=N:<state>` (#3227): the pilot before the Earth town's Flower of Life N, torn `tornMs` ago; null for a ripe one. */
 	| { readonly kind: 'flower'; readonly patch: number; readonly tornMs: number | null }
+	/** `?shotscrap=<kind>[:<state>]` (#3438, earth/scrapPose). */
+	| ScrapStage
 	/** `?shotpeek=<house>:<side>` (#3237): the Earth town's Scout just come to that side of that house, to peek in. */
 	| PeekStage
 	/** `?shotbleed=<x>:<z>:<yaw>` (#3236): the Earth town's Scouts one badly hurt there, and one dead beside it. */
@@ -335,6 +338,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return bikeGoing(r, rules);
 		case 'truck':
 			return atTruckBack(r, rules, stage.truck);
+		case 'scrap':
+			return scrapPose(r, rules, stage);
 		case 'flower':
 			return atFlower(r, rules, stage.patch, stage.tornMs);
 		case 'peek':
@@ -380,7 +385,13 @@ function atTruckBack(r: Run, rules: RunRules, k: number): Run {
 	const cars = r.cars.map((c) =>
 		c.id === id ? { ...c, ...kit.code.truckTail(t, 3), heading } : c
 	);
-	const parked = { ...r, cars, tank: { ...r.tank, level: r.tank.max } };
+	const parked = {
+		...r,
+		cars,
+		tank: { ...r.tank, level: r.tank.max },
+		// ...with enough on them for all that is sold (#3438).
+		...(r.scrap ? { scrap: { ...r.scrap, have: 20 } } : {})
+	};
 	const beside = { ...kit.code.truckTail(t, 3, 0.9), y: 0 };
 	return placePilot(parked, rules, beside, t.yaw - Math.PI / 2);
 }
@@ -638,6 +649,8 @@ function isStage(x: unknown): x is StartStage {
 			return true;
 		case 'truck':
 			return isFinite(x['truck']);
+		case 'scrap':
+			return isScrapStage(x);
 		case 'flower':
 			return isFinite(x['patch']) && (x['tornMs'] === null || isFinite(x['tornMs']));
 		case 'peek':
