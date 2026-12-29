@@ -118,6 +118,8 @@ export interface DriveView {
 	 * burn-out, in the fire that burnt on it.
 	 */
 	blew(id: number, at: Vec3): void;
+	/** Cyclone `id`'s armour came down at `speed` (m/s, core's `RunStep.armour.landed`): its knees bend (#3695). */
+	landed(id: number, speed: number): void;
 	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
 	filled(): void;
 	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
@@ -420,6 +422,9 @@ export function createDriveView(
 			return null;
 		},
 		hips: (id) => bikes.find((b) => b.cyclone.id === id)?.view.hips() ?? null,
+		landed(id, speed) {
+			bikes.find((b) => b.cyclone.id === id)?.armour.landed(speed);
+		},
 		filled() {
 			const by = playerFocus(scene);
 			if (!by) return;

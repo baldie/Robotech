@@ -215,7 +215,10 @@ function roundsOf({ places, layout }: ScoutWorld): readonly number[] {
 	let mine = streets.get(places);
 	if (!mine) {
 		const on = (p: Spot) =>
-			layout.streets.some((r) => Math.abs((r.axis === 'x' ? p.z : p.x) - r.at) < 1e-6);
+			layout.streets.some((r) => {
+				const [along, across] = r.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
+				return Math.abs(across - r.at) < 1e-6 && along >= r.from - 1e-6 && along <= r.to + 1e-6;
+			});
 		mine = places.rounds.flatMap((p, k) =>
 			p.plant === undefined && p.building === undefined && on(p) ? [k] : []
 		);

@@ -1,4 +1,6 @@
 // The house-post jam and shuttle cases (#3619): Scouts sent to watch a door settle without shoving each other off.
+// Scouts 3 and 8 of the shuttle start 1 m and 5 m from where they were found: a ruin stands there now (#3405).
+// Without the #3619 fix the case still has suspects going for a post.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SwarmCase } from './cases';

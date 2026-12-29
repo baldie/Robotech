@@ -2,17 +2,22 @@
 import { expect } from 'vitest';
 import { streetDoorsOf } from '../city/interior';
 import { SIDEWALK, type Rect } from '../city/layout';
+import { RUIN_ROSTER } from './ruinBlocks';
+import { isRuinId } from './ruinPlans';
 import { EARTH_TOWN, TOWN, townLayout } from './town';
 
 /** How far apart two rects stand on plan: negative where they overlap. */
 export const apart = (a: Rect, b: Rect) =>
 	Math.max(a.x0 - b.x1, b.x0 - a.x1, a.z0 - b.z1, b.z0 - a.z1);
 
-/** The town of `seed`: small, low, spread out, off its own roads, and open front and back. */
+/** The town of `seed`: small, low, spread out, off its own roads, houses open front and back, standing ruins further out. */
 export function checkTown(seed: number): void {
 	const t = townLayout(seed);
 	const { ground } = EARTH_TOWN;
-	expect(t.buildings.length, `seed ${seed}, houses`).toBe(TOWN.houses);
+	const houses = t.buildings.filter((b) => !b.prefab || !isRuinId(b.prefab.id));
+	const ruins = t.buildings.filter((b) => b.prefab && isRuinId(b.prefab.id));
+	expect(houses.length, `seed ${seed}, houses`).toBe(TOWN.houses);
+	expect(ruins.length, `seed ${seed}, standing ruins`).toBe(RUIN_ROSTER.length);
 	expect(t.streets.length, `seed ${seed}, a main street and side streets`).toBeGreaterThan(2);
 	// For a bike and a person on foot: the city's narrowest is 26 m.
 	for (const s of t.streets) expect(s.width, `seed ${seed}, street`).toBeLessThanOrEqual(8);
@@ -23,10 +28,12 @@ export function checkTown(seed: number): void {
 			: { x0: s.at - half, x1: s.at + half, z0: s.from, z1: s.to };
 	});
 	t.buildings.forEach((b, i) => {
-		const at = `seed ${seed}, house ${i}`;
-		// (The middle's homes, #2912, are the pack's own heights: a storey or two under a ridge.)
+		const ruin = !!b.prefab && isRuinId(b.prefab.id);
+		const at = `seed ${seed}, ${ruin ? b.prefab!.id : 'house'} ${i}`;
+		// (The middle's homes, #2912, are under 13 m; standing ruins include the 17.3 m water tower, #3405.)
 		const tall = Math.max(...b.parts.map((p) => p.y1));
-		if (b.prefab) expect(tall, `${at}, one or two storeys`).toBeLessThan(13);
+		if (ruin) expect(tall, `${at}, ruin height`).toBeLessThan(20);
+		else if (b.prefab) expect(tall, `${at}, one or two storeys`).toBeLessThan(13);
 		else expect([4, 8, 12], `${at}, one to three storeys`).toContain(tall);
 		// Open land all round the town.
 		const inland = Math.min(
@@ -39,6 +46,7 @@ export function checkTown(seed: number): void {
 		for (const [k, o] of t.buildings.entries())
 			if (k > i) expect(apart(b.lot, o.lot), `${at} and ${k}`).toBeGreaterThanOrEqual(TOWN.gap);
 		for (const r of roads) expect(apart(b.lot, r), `${at}, off the road`).toBeGreaterThanOrEqual(0);
+		if (ruin) return;
 		const doors = streetDoorsOf(t, i);
 		expect(doors.filter((d) => !d.back).length, `${at}, a street door`).toBeGreaterThan(0);
 		expect(doors.length, `${at}, a second way out`).toBeGreaterThan(1);
