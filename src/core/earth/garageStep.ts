@@ -11,6 +11,7 @@ import type { MovedCar, ParkedCar } from '../drive';
 import type { Vec3 } from '../math';
 import { applyHit, type Run, type RunRules, type RunStep } from '../run';
 import type { FallenBox } from '../worldStep';
+import { withCells } from './cells';
 import {
 	garageFor,
 	garageFront,
@@ -155,7 +156,9 @@ function spareOpened(run: Run, wreck: Vec3, kit: GarageRules, rules: RunRules): 
 		},
 		cars: [...(run.cars ?? []), stood],
 		// The tank is the bike's: what was in the old one went with it, and how big it is did not.
-		...(run.tank ? { tank: { ...run.tank, level: Math.min(tuning.tank, run.tank.max) } } : {})
+		...(run.tank ? { tank: { ...run.tank, level: Math.min(tuning.tank, run.tank.max) } } : {}),
+		// ...and it has yet to say it runs low (#3462).
+		...(run.cells ? { cells: withCells(run.cells, { low: undefined }) } : {})
 	};
 }
 

@@ -328,6 +328,7 @@ import {
 	createTank,
 	emptied,
 	firstCells,
+	runsLow,
 	stepCells,
 	tankFull,
 	type Cells,
@@ -1909,7 +1910,7 @@ export interface RunStep {
 	/**
 	 * The Cyclone's tank this step (#2897, earth/cells): a canister beginning to
 	 * pour in, and one all in (#3436); a rider refused, it being empty; run dry
-	 * under its rider. A cell thrown (#2900), or cracked where it struck. And what
+	 * under its rider; `low`, nearly so (#3462). A cell thrown (#2900), or cracked where it struck. And what
 	 * flew to the pilot and is theirs (#3436). Absent: none of it.
 	 */
 	readonly cells?: {
@@ -1917,6 +1918,7 @@ export interface RunStep {
 		readonly filled?: true;
 		readonly refused?: 'empty';
 		readonly dry?: true;
+		readonly low?: true;
 		readonly thrown?: true;
 		readonly cracked?: readonly Vec3[];
 		readonly gathered?: { readonly cans: number; readonly beads: number };
@@ -4214,7 +4216,11 @@ function tankStep(
 	// In armour (#2915) it drinks.
 	const thirst = code.inArmour(d) ? (rules.drive?.tuning.classes[d.cls].armour?.burn ?? 1) : 1;
 	const tank = burn(run.tank, STEP_MS * thirst, kit.tuning);
-	if (tank.level > 0) return { ...step, run: { ...run, tank } };
+	if (tank.level > 0) {
+		const { cells, now } = runsLow(run.cells!, tank, kit.tuning);
+		const said = now ? { cells: { ...step.cells, low: true as const } } : {};
+		return { ...step, run: { ...run, tank, cells }, ...said };
+	}
 	return { ...step, run: { ...run, tank, drive: { ...d, dry: true } }, cells: { dry: true } };
 }
 

@@ -686,6 +686,16 @@ describe('winning and losing (#2915)', () => {
 		expect(lost.death.mia).not.toBeNull();
 	});
 
+	it('says which blow was the last it can take, and only that one (#3462)', () => {
+		// Clawed by one it lets be, till it is lost.
+		const steps = play(facing(armoured(), 5), 60 * 40, STILL);
+		expect(steps.at(-1)!.run.death.mia).not.toBeNull();
+		const blows = steps.filter((s) => s.armour?.hurt);
+		expect(blows).toHaveLength(DRIVE.classes.cyclone.health - 1);
+		expect(blows.map((s) => !!s.armour!.last)).toEqual(blows.map((s) => s.run.drive!.health === 1));
+		expect(steps.filter((s) => s.armour?.last)).toHaveLength(1);
+	});
+
 	it('in the saddle one is still enough', () => {
 		expect(clawed(riding()).death.mia).not.toBeNull();
 	});

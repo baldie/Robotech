@@ -36,7 +36,7 @@ describe('createPadReplay', () => {
 describe('replayPrompt', () => {
 	it('names the control the player is holding', () => {
 		expect(replayPrompt('gamepad')).toContain('Press A');
-		expect(replayPrompt('mouse')).toContain('Press R');
+		expect(replayPrompt('mouse')).toContain('Press F');
 		// A phone has no R key; the Restart pass button is on screen.
 		expect(replayPrompt('touch')).toBe('Tap Restart pass to fly again');
 	});

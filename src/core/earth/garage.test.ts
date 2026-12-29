@@ -224,6 +224,16 @@ describe('losing the Cyclone while off it (#2902)', () => {
 		expect(waitingGarage(on, rules)).toBeNull();
 	});
 
+	it('says its own tank is nearly empty, whatever the lost one had said (#3462)', () => {
+		const run = placePilot(begin(), rules, { x: 0, y: 0, z: 0 }, 0);
+		const said: Run = { ...run, cells: { ...run.cells!, low: true } };
+		const lost = last(play(doomed(said), 1));
+		const open = last(play(lost, seconds((GARAGE.waitMs + GARAGE.doorMs) / 1000) + 30));
+		const on = mounted(open, spare!.id);
+		expect(on.run.drive?.id).toBe(spare!.id);
+		expect([on, ...play(on.run, 60)].filter((s) => s.cells?.low)).toHaveLength(1);
+	});
+
 	it('is plain data, and nobody finds the spare before its door opens', () => {
 		const run = begin();
 		expect(run.garages).toEqual({ spares: 1, open: [] });
