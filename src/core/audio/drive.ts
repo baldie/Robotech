@@ -111,7 +111,7 @@ export interface DriveHeard {
 	};
 	readonly out?: true;
 	/**
-	 * It is a bike's (#2894): no door shuts, its tyres do not squeal, and its engine is a hum of its
+	 * It is a bike's (#2894): no door shuts, its tyres squeal only in a slide of its own (#3587), and its engine is a hum of its
 	 * own (#2904, ./cycloneHum), with no key, revs or sputter of a car's.
 	 */
 	readonly bike?: true;
@@ -173,7 +173,8 @@ export function driveCues(
 			);
 		if (
 			!squealing &&
-			!heard.bike &&
+			// A bike's only as it slides round (#3587), until its own recording is in (#3450).
+			(!heard.bike || s.loose) &&
 			((s.brake ?? 0) > DRIVE_SOUND.brakeSqueal || s.slide > DRIVE_SOUND.slideSqueal)
 		) {
 			cues.push(cue(take(['tire_squeal_1', 'tire_squeal_2'] as const, pick), L.squeal));
