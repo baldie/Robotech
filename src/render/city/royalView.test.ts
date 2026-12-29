@@ -9,6 +9,7 @@ import { muzzleAt, podAt, royalAt, type RoyalMind } from '../../core/earth/royal
 import { launched } from '../../core/earth/royalSwarm';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
+import { greenCount, pinkCount } from '../../core/earth/waveCounts';
 import { auditShadows } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import { amiss, royal, type Royal } from './royal.checks';
@@ -125,6 +126,26 @@ describe('drawn (#3432)', () => {
 		view.frame([green, { ...green, id: 5 }], undefined, 1, 300);
 		expect(sheets()).toEqual([both[1], both[1]]);
 		view.dispose();
+		scene.getEngine().dispose();
+	});
+
+	it('has one of each colour waiting, as many as a wave ever has, so none is made as it flies in (#3716)', async () => {
+		const scene = new Scene(new NullEngine());
+		const url = `data:;base64,${readFileSync(`public${ROYAL_URL}`).toString('base64')}`;
+		const view = createRoyalView(scene, (paint) => loadRoyal(scene, paint, url));
+		await view.ready;
+		const made = scene.meshes.length;
+		const shown = () =>
+			scene.transformNodes.filter((n) => n.name === 'Royal Command Battloid' && n.isEnabled(false));
+		expect(shown()).toHaveLength(0);
+		const waves = Array.from({ length: 60 }, (_, wave) => wave);
+		expect(Math.max(...waves.map(pinkCount))).toBe(1);
+		expect(Math.max(...waves.map(greenCount))).toBe(1);
+		view.frame([one(), { ...one({ hue: 'green' }), id: 4 }], undefined, 1, 0);
+		expect(shown()).toHaveLength(2);
+		expect(scene.meshes.length).toBe(made);
+		view.dispose();
+		expect(scene.meshes).toEqual([]);
 		scene.getEngine().dispose();
 	});
 
