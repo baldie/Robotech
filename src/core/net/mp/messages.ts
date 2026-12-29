@@ -10,6 +10,7 @@
  * sends the room its input records (so the seat's queue, latch and checks run
  * for real) and its craft's pose.
  */
+import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
 import type { Press } from '../messages';
@@ -43,8 +44,10 @@ import type { Snapshot } from '../snapshots';
  * 22 (#3646): a pose may carry craft `crouch`, `air`, `boost`, `arms.reach`
  * (for building reach and foe grapple) and pilot `radar`, which a version 21
  * room refuses at the door.
+ * 23 (#3396): a record may say how the wheel has zoomed the camera (`zoom`), which
+ * the guns fire along: a version 22 room refuses it at the door.
  */
-export const MP_VERSION = 22;
+export const MP_VERSION = 23;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -260,6 +263,8 @@ export interface WireRecord {
 		readonly exitDown: boolean;
 		readonly look: number;
 		readonly aim: { readonly x: number; readonly y: number } | null;
+		/** The camera's zoom (#3396): the room fires down the line of the player's own eye. Absent: the default. */
+		readonly zoom?: CameraZoom;
 	};
 }
 
