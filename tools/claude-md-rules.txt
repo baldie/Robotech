@@ -131,3 +131,4 @@
 **Restart.**
 **Start.**
 **`ci:fast --shard <n>/<count>`**
+**`ci:fast --no-tests`**

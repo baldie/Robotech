@@ -15,27 +15,37 @@
 import { spawn } from 'node:child_process';
 import process from 'node:process';
 
-import { parseShard, planTasks } from './fast-plan.mjs';
+import { parseNoTests, parseShard, planTasks } from './fast-plan.mjs';
 
 // `--shard <n>/<count>` (#3680) runs one slice of the quick tests, so CI can
 // split them over machines; the other checks run on shard 1 only. Without it
 // everything runs, as before. The plan is tools/ci/fast-plan.mjs.
+// `--no-tests` (#3805) leaves the tests out: the merge sweep's refresh, whose
+// push starts the PR's CI, which runs them.
 const argv = process.argv.slice(2);
 const tdd = argv.indexOf('--tdd');
 let shard;
+let noTests;
 try {
 	// Whatever follows `--tdd` belongs to the gate.
-	shard = parseShard(tdd >= 0 ? argv.slice(0, tdd) : argv);
+	const own = tdd >= 0 ? argv.slice(0, tdd) : argv;
+	shard = parseShard(own);
+	noTests = parseNoTests(own);
 } catch (e) {
 	console.error(`ci:fast: ${e.message}`);
 	process.exit(2);
 }
 const TASKS = planTasks({
 	shard,
+	tests: !noTests,
 	tdd: tdd >= 0 ? argv.slice(tdd + 1) : null,
 	pullRequest: process.env.GITHUB_EVENT_NAME === 'pull_request'
 });
-const NAME = shard ? `ci:fast shard ${shard.index}/${shard.count}` : 'ci:fast';
+const NAME = shard
+	? `ci:fast shard ${shard.index}/${shard.count}`
+	: noTests
+		? 'ci:fast --no-tests'
+		: 'ci:fast';
 
 const started = Date.now();
 const seconds = (since) => ((Date.now() - since) / 1000).toFixed(1);
@@ -68,7 +78,9 @@ console.log(
 		? `${NAME}: ${failed} of ${TASKS.length} failed (${seconds(started)}s)`
 		: shard
 			? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Only this shard's tests: the others run the rest`
-			: `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
+			: noTests
+				? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). No test ran`
+				: `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
 );
 // Not process.exit(): on a pipe (CI) stdout is written asynchronously, and exiting
 // at once cut a failing stage's output off before its failure was printed (#1315).
