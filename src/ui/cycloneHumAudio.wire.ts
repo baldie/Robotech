@@ -1,8 +1,9 @@
 /**
- * Page wiring for the Cyclone's hum (#2904, #3721): Glass, plus the noticed hum
- * on foot (`?noticedhum=off`, `view` kill switch).
+ * Page wiring for the Cyclone's hum (#2904, #3721): Glass, plus the low
+ * Protoculture hum on foot while an Invid is noticing you (#3468), off core's
+ * `RunStep.noticed` (`?noticedhum=off`, `view` kill switch).
  */
-import { engineHeard, noticing, pickNoticedHum } from '../core/audio/cycloneHum';
+import { engineHeard, pickNoticedHum } from '../core/audio/cycloneHum';
 import { lazySound } from './lazySound';
 import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
@@ -16,8 +17,10 @@ export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 		'The Cyclone hum is unavailable:'
 	);
 	return {
-		step({ step }) {
+		step({ step, run }) {
 			if (step.cells?.refused) hum.current?.fail();
+			// How far any live Invid is noticing the pilot on foot this step.
+			if (run.tank) hum.current?.step(step.noticed ?? 0);
 		},
 		frame(ctx) {
 			const { run, rules, paused } = ctx;
@@ -40,7 +43,7 @@ export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 								// Labouring in the soft sand (#3445).
 								d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
 							),
-							noticed: noticedHumOn && !d ? noticing(run.scouts) : 0
+							...(noticedHumOn ? {} : { noticed: 0 })
 						}
 			);
 			const now = audio?.sounding;
