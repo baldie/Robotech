@@ -11,6 +11,9 @@ import type { EngineAudio } from './engineAudio';
 /** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const BEACON_URLS = { beacon_loop: { ogg: beaconOgg, aac: beaconAac } } as const;
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = BEACON_URLS;
+
 export interface BeaconAudio {
 	/**
 	 * Each frame: where the beacon sounds from (null: silent), whether it is in

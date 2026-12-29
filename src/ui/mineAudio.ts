@@ -20,6 +20,9 @@ export const MINE_URLS: Readonly<Record<MineClip, { readonly ogg: string; readon
 		earth_mine_arm: { ogg: armOgg, aac: armAac }
 	};
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = MINE_URLS;
+
 export interface MineAudio {
 	/** Fetches the clips once the bus exists, ahead of the first mine planted on Earth. */
 	warm(): void;
