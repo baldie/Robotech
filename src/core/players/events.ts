@@ -249,7 +249,9 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	minds: () => [],
 	orders: () => [],
 	swings: worlds((s) => s[0]?.at),
-	birds: worlds((b) => b.startled[0])
+	birds: worlds((b) => b.startled[0]),
+	garageDoors: worlds((g) => g[0]?.at),
+	tailgates: worlds((t) => t[0]?.at)
 };
 
 const FIELDS = Object.keys(TOLD) as Field[];
