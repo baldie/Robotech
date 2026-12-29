@@ -2,7 +2,7 @@
 // what a post must look like, the light anti-cheat, and the top 100.
 import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
-import { soldierCount, trooperCount } from '../earth/waveCounts';
+import { enforcerCount, soldierCount, trooperCount } from '../earth/waveCounts';
 import { ENDLESS, LINEUP } from '../waves/waves';
 import {
 	BOARD,
@@ -130,6 +130,32 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 			post({ kills: 40, scouts: 40 - others, worth: 40 * TIERS.grunt, wave, ms: 1_200_000 });
 		expect(postRefusal(run(city + upTo(9) + 1, 10), 'earth')).toBeNull();
 		expect(postRefusal(run(city + upTo(9) + 2, 10), 'earth')).toBe('kills');
+	});
+
+	it('accepts the heaviest non-Royal wave (wave 11: Soldiers, Shock Troopers, and Enforcer together) at its exact limits, and refuses one over (#3414)', () => {
+		const city = LINEUP.flat().length;
+		const bigger = Array.from(
+			{ length: 11 },
+			(_, k) => soldierCount(k) + trooperCount(k) + enforcerCount(k)
+		).reduce((a, b) => a + b);
+		const total = killsMost(11, 'earth');
+		const scouts = total - city - bigger;
+		const worth =
+			city * TIERS.grunt +
+			scouts * TIERS.grunt +
+			Array.from(
+				{ length: 11 },
+				(_, k) =>
+					soldierCount(k) * TIERS.grunt +
+					trooperCount(k) * 2 * TIERS.grunt +
+					enforcerCount(k) * TIERS.leader
+			).reduce((a, b) => a + b);
+		const full = post({ kills: total, scouts, worth, wave: 11, ms: total * 5_000 });
+		expect(postRefusal(full, 'earth')).toBeNull();
+		expect(postRefusal({ ...full, scouts: scouts - 1 }, 'earth')).toBe('kills');
+		expect(postRefusal({ ...full, kills: total + 1, worth: worth + TIERS.grunt }, 'earth')).toBe(
+			'kills'
+		);
 	});
 
 	it("counts the pink Royal Command Battloid of Earth's thirteenth wave (#3432) as no Scout, and the only one there", () => {
