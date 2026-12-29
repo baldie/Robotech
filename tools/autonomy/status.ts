@@ -479,11 +479,11 @@ export function waitsOnOwner(reason: string): boolean {
 }
 
 export type Command =
-	| { kind: 'claim'; who: string; run: string; until: string }
+	| { kind: 'claim'; who: string; run: string; until: string; takeOver?: boolean }
 	| { kind: 'release'; who?: string; run?: string; card?: number; note?: string }
 	| { kind: 'hold'; reason: string; card?: number; on?: number[] }
 	| { kind: 'unhold' }
-	| { kind: 'follow-up'; who: string; run: string; until: string }
+	| { kind: 'follow-up'; who: string; run: string; until: string; takeOver?: boolean }
 	| { kind: 'follow-up-done'; run?: string }
 	| { kind: 'overtaken'; by: number }
 	| { kind: 'stuck'; key: string }
