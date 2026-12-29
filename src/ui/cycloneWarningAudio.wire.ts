@@ -19,6 +19,9 @@ export default function wireCycloneWarningAudio(deps: SoundWireDeps): SoundWire 
 		},
 		frame({ run, rules }) {
 			if (run.tank && rules.drive) warning.want()?.warm();
+		},
+		reset() {
+			warning.current?.stop();
 		}
 	};
 }

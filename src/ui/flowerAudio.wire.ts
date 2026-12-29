@@ -6,7 +6,7 @@
  */
 import type { EngineAudio } from './engineAudio';
 import { lazySound } from './lazySound';
-import type { SoundFrameCtx, SoundWire } from './soundWire';
+import { frameSoundEnded, type SoundFrameCtx, type SoundWire } from './soundWire';
 
 export interface FlowerWire extends SoundWire {
 	/** Plays the next brush take; false before it decodes, so the caller plays the rustle. */
@@ -23,15 +23,16 @@ export function wireFlowerAudio(engine: EngineAudio): FlowerWire {
 	);
 	return {
 		brush: () => flower.want()?.brush() ?? false,
-		frame({ run, inCity, paused, ended, layout }) {
+		frame(ctx) {
+			const { run, inCity, paused, layout } = ctx;
 			// Only the Earth town grows them, so nowhere else fetches a clip.
-			if (!layout?.flowers?.length) {
+			if (!layout?.flowers?.length || frameSoundEnded(ctx)) {
 				flower.current?.pull(false);
 				return;
 			}
 			const audio = flower.want();
 			audio?.warm();
-			const live = inCity && ended === null && !paused;
+			const live = inCity && !paused;
 			audio?.pull(live && (run.cells?.pull?.heldMs ?? 0) > 0);
 		},
 		reset() {

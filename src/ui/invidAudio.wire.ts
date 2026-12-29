@@ -6,7 +6,7 @@ import { pickInvidVoice } from '../core/audio/invidPick';
 import type { InvidAct } from '../core/earth/invidActs';
 import type { RunStep } from '../core/run';
 import { lazySound } from './lazySound';
-import { setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
+import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export interface InvidAudioWire extends SoundWire {
 	stepVoiced(step: RunStep): readonly InvidAct[] | null;
@@ -29,10 +29,15 @@ export function wireInvidAudio(deps: SoundWireDeps): InvidAudioWire {
 			if (voiced) audio?.step(voiced);
 			return voiced;
 		},
-		frame({ run, inCity, paused, ended, ear }) {
+		frame(ctx) {
+			const { run, inCity, paused, ear } = ctx;
 			const audio = invid.current;
 			if (!audio) return;
-			audio.frame(run.clock, inCity && ended === null && !paused ? (run.scouts ?? []) : null, ear);
+			audio.frame(
+				run.clock,
+				inCity && !frameSoundEnded(ctx) && !paused ? (run.scouts ?? []) : null,
+				ear
+			);
 			const { plays, loops } = audio.heard;
 			const said = `${Object.entries(plays)
 				.map(([k, n]) => `${k}:${n}`)
