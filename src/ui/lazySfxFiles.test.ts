@@ -4,6 +4,7 @@ import { CITY_CLIP_NAMES, GLASS_SHATTER_NAMES } from '../core/audio/city';
 import { ALARM_CLIP_NAMES } from '../core/audio/carAlarm';
 import { STEP_CLIP_NAMES } from '../core/audio/steps';
 import { DOOR_CLIP_NAMES } from '../core/audio/doors';
+import { SWING_DOOR_CLIP_NAMES } from '../core/audio/swingDoors';
 import { BLAST_CLIP } from '../core/audio/blastDoors';
 import { REPAIR_CLIP } from '../core/audio/repair';
 import { BEACON_CLIP } from '../core/audio/beacon';
@@ -24,6 +25,7 @@ describe('lazySfxFiles (#570)', () => {
 			...GLASS_SHATTER_NAMES,
 			...STEP_CLIP_NAMES,
 			...DOOR_CLIP_NAMES,
+			...SWING_DOOR_CLIP_NAMES,
 			BLAST_CLIP.name,
 			REPAIR_CLIP.name,
 			BEACON_CLIP.name,

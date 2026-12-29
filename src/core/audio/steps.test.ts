@@ -90,6 +90,39 @@ describe('indoors and on metal (#1257)', () => {
 	});
 });
 
+describe('wooden floors on Earth (#3456)', () => {
+	it('plays slices of David’s wood run without repeating the same step back to back', () => {
+		let state: StepState = STEPS_IDLE;
+		const seen = new Set<number>();
+		let last = -1;
+		for (let i = 0; i < 40; i++) {
+			const r = stepSound(state, 'wood', () => (i * 0.37) % 1);
+			expect(r.play.clip).toBe('earth_footstep_wood_loop');
+			expect(r.play.offset).not.toBe(last);
+			expect(r.play.offset + r.play.duration).toBeLessThanOrEqual(
+				STEP_CLIPS.earth_footstep_wood_loop.seconds + 1e-9
+			);
+			seen.add(r.play.offset);
+			last = r.play.offset;
+			state = r.state;
+		}
+		expect(seen.size).toBe(STEP_SLICES.wood.starts.length);
+	});
+
+	it('sits a shade over indoor concrete and lands heavier after a jump', () => {
+		const at = (s: StepSurface) => {
+			const { play } = stepSound(STEPS_IDLE, s, fixed(0.5));
+			return STEP_CLIPS[play.clip].lufs + 20 * Math.log10(play.gain);
+		};
+		expect(at('wood')).toBeGreaterThan(at('indoor'));
+		expect(at('wood')).toBeLessThan(at('glass') + 1e-9);
+		const step = stepSound(STEPS_IDLE, 'wood', fixed(0.5)).play;
+		const landed = stepSound(STEPS_IDLE, 'wood', fixed(0.5), 6).play;
+		expect(landed.gain).toBeGreaterThan(step.gain);
+		expect(landed.rate).toBeLessThan(step.rate);
+	});
+});
+
 describe('the pilot’s jump (#757)', () => {
 	it('plays David’s whole file, level with the concrete footstep', () => {
 		const play = jumpSound(fixed(0.5));

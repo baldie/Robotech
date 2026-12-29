@@ -18,6 +18,7 @@ import { SHELL_URLS } from './casingsAudio';
 import { SHOP_URLS } from './shopAudio';
 import { glassFiles } from './glassAudio';
 import { STEP_URLS } from './stepAudio';
+import { SWING_DOOR_URLS } from './swingDoorAudio';
 import { TRAM_URLS } from './tramAudio';
 
 type Urls = { readonly ogg: string | null; readonly aac: string | null };
@@ -40,6 +41,7 @@ export function lazySfxFiles(): Record<string, string> {
 		...Object.fromEntries(glassFiles().map(({ name, ogg, aac }) => [name, { ogg, aac }])),
 		...STEP_URLS,
 		...DOOR_URLS,
+		...SWING_DOOR_URLS,
 		...BLAST_URLS,
 		...REPAIR_URLS,
 		...BEACON_URLS,

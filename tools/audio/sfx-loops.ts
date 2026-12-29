@@ -6,6 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
+import { SWING_DOOR_CLIP_NAMES } from '../../src/core/audio/swingDoors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
 import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
 import {
@@ -286,8 +287,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's footsteps on foot (#416): concrete and grass runs of steps, and
 	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
 	// The indoor and metal runs (#1257) are time-stretched to the concrete's
-	// cadence (core/audio/steps STEP_STRETCH) and sliced by times measured on
-	// their masters, so they are never trimmed.
+	// cadence (core/audio/steps STEP_STRETCH), and the Earth wooden floor run
+	// (`earth_footstep_wood_loop`, #3456: 3.08 s, 48 kHz stereo folded to mono,
+	// five isolated steps, peak -11.9 dBFS) is sliced by times measured on its
+	// master, so none of those three are trimmed.
 	...STEP_CLIP_NAMES.map((name) => ({
 		name,
 		master: `${name}.wav`,
@@ -446,7 +449,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's proximity mine arming click on Earth (#3458): 0.486 s master (48 kHz
 	// stereo), shipped whole, -11.4 LUFS (Ogg), true peak -6.92 dBFS (AAC -3.09 dBFS);
 	// core/audio/mines levels and places it.
-	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' }
+	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' },
+	// David's Earth wooden door sounds (#3456): 48 kHz stereo masters, auto-trimmed to
+	// 0.890 s (earth_door_open, 1.000 s master, peak -4.8 dBFS) and 0.685 s
+	// (earth_door_close, 0.8065 s master, peak -7.4 dBFS); core/audio/swingDoors levels them.
+	...SWING_DOOR_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` }))
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

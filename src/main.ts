@@ -2929,8 +2929,9 @@ const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
-/** The Earth town's wooden doors' (#3366), made with the footsteps. */
+/** The Earth town's wooden doors' (#3366, #3456), loaded on Earth. */
 let swingDoorAudio: SwingDoorAudio | null = null;
+let swingDoorAudioAsked = false;
 /** The blast doors' sound (#658), loaded with the first doors. */
 let blastDoorAudio: BlastDoorAudio | null = null;
 let blastDoorAsked = false;
@@ -6882,16 +6883,19 @@ engine.runRenderLoop(() => {
 				doorAudio = createDoorAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Door sounds could not load', error));
-		if (rules.swingDoors)
-			void import('./ui/swingDoorAudio')
-				.then(({ createSwingDoorAudio }) => {
-					swingDoorAudio = createSwingDoorAudio(engineSound);
-				})
-				.catch((error: unknown) => console.error('Swing door sounds could not load', error));
+	}
+	if (rules.swingDoors && !swingDoorAudioAsked) {
+		swingDoorAudioAsked = true;
+		void import('./ui/swingDoorAudio')
+			.then(({ createSwingDoorAudio }) => {
+				swingDoorAudio = createSwingDoorAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('Swing door sounds could not load', error));
 	}
 	if (run.foot) {
 		stepAudio?.warm();
 		doorAudio?.warm();
+		swingDoorAudio?.warm();
 	}
 	cityClock += frozen || paused ? 0 : fxDt;
 	if (gunBrassOn) {
