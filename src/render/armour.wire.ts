@@ -34,6 +34,8 @@ export interface ArmourWireDeps {
 	readonly jump: (strength: number, shake: number) => void;
 	readonly land: (strength: number, shake: number) => void;
 	readonly launch: () => void;
+	/** A missile press while the next salvo loads (#3470): David's `empty_missiles`, once. */
+	readonly empty: () => void;
 	/** One bursting, `struck` on an Invid or on the street. */
 	readonly burst: (at: Vec3, size: number, struck: boolean) => void;
 	readonly blow: (shake: number) => void;
@@ -57,5 +59,6 @@ export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): 
 			...(event.cue ? { cue: event.cue } : {})
 		});
 	if (event.salvo) to.launch();
+	if (event.empty) to.empty();
 	for (const { at, foe } of event.bursts ?? []) to.burst(at, ARMOUR_FELT.boom, foe !== undefined);
 }
