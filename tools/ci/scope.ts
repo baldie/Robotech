@@ -125,7 +125,11 @@ const ASSETS = [
 ];
 
 /** The sound wiring: it hands what it imports from the audio layer to the players, never to a pixel. */
-const WIRING = [/^src\/main\.ts$/, /^src\/ui\/[A-Za-z]+Audio\.ts$/];
+const WIRING = [
+	/^src\/main\.ts$/,
+	/^src\/ui\/[A-Za-z]+Audio(\.wire)?\.ts$/,
+	/^src\/ui\/soundWires\.ts$/
+];
 
 /** A sound file, which the game imports only as a URL for a player. */
 const SOUND = /\.(ogg|m4a|mp3|wav)$/;

@@ -1,9 +1,7 @@
-// The Cyclone's two warnings (#3462): its tank nearly empty, and badly hurt. Cut
-// from three of David's city sounds, on the engine's bus so the Sound mute, the
-// MIA hush and the hidden-tab suspend cover them. core/audio/cycloneWarning says
-// what plays for each step's word; this fetches, decodes and plays.
-import chimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg?url';
-import chimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
+// The Cyclone's badly-hurt warning (#3462). Cut from two of David's city sounds, on
+// the engine's bus so the Sound mute, the MIA hush and the hidden-tab suspend cover
+// it. core/audio/cycloneWarning says what plays for each step's word; this fetches,
+// decodes and plays.
 import scrapeOgg from '../../assets/audio/sfx/car_scrape_1.ogg?url';
 import scrapeAac from '../../assets/audio/sfx/car_scrape_1.m4a?url';
 import alarmOgg from '../../assets/audio/sfx/veritech_damage_warning.ogg?url';
@@ -11,7 +9,6 @@ import alarmAac from '../../assets/audio/sfx/veritech_damage_warning.m4a?url';
 import {
 	warningGain,
 	warningParts,
-	warningSeconds,
 	type WarningClip,
 	type WarningPart
 } from '../core/audio/cycloneWarning';
@@ -20,7 +17,6 @@ import type { EngineAudio } from './engineAudio';
 
 /** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const WARNING_URLS: Readonly<Record<WarningClip, { ogg: string; aac: string }>> = {
-	arrival_and_departure_chime: { ogg: chimeOgg, aac: chimeAac },
 	car_scrape_1: { ogg: scrapeOgg, aac: scrapeAac },
 	veritech_damage_warning: { ogg: alarmOgg, aac: alarmAac }
 };
@@ -28,8 +24,8 @@ export const WARNING_URLS: Readonly<Record<WarningClip, { ogg: string; aac: stri
 export interface CycloneWarningAudio {
 	/** Fetches the clips once the bus exists; asked again, nothing. */
 	warm(): void;
-	/** One step's word: its warnings, once each. */
-	step(step: Pick<RunStep, 'cells' | 'armour'>): void;
+	/** One step's word: its warning, once. */
+	step(step: Pick<RunStep, 'armour'>): void;
 }
 
 export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): CycloneWarningAudio {
@@ -61,26 +57,18 @@ export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): Cyc
 		const buffer = buffers.get(part.clip);
 		if (!buffer) return;
 		const at = ctx.currentTime + part.delayS;
-		const end = at + warningSeconds(part);
+		const end = at + part.take;
 		const source = ctx.createBufferSource();
 		source.buffer = buffer;
-		source.playbackRate.value = part.rate;
 		const gain = ctx.createGain();
 		const level = warningGain(part);
 		gain.gain.setValueAtTime(level, at);
 		gain.gain.setValueAtTime(level, end - part.fadeS);
 		gain.gain.linearRampToValueAtTime(0, end);
 		gain.connect(out);
-		let filter: BiquadFilterNode | null = null;
-		if (part.above) {
-			filter = ctx.createBiquadFilter();
-			filter.type = 'highpass';
-			filter.frequency.value = part.above;
-			source.connect(filter);
-			filter.connect(gain);
-		} else source.connect(gain);
+		source.connect(gain);
 		source.onended = () => {
-			for (const node of [source, filter, gain]) node?.disconnect();
+			for (const node of [source, gain]) node.disconnect();
 		};
 		source.start(at, part.from, part.take);
 	}

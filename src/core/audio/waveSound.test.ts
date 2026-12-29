@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { begin, hidden, killAll, play, READY, RIDE, STILL } from '../earth/invidWaves.checks';
+import { endlessRun } from '../run';
 import { NO_EVENTS } from '../waves/waves';
 import { WAVE_SOUND, waveCue, waveSeconds, type WaveCue } from './waveSound';
 
@@ -16,6 +17,8 @@ describe('waveCue (#3453)', () => {
 		run = hidden(run);
 		for (let wave = 0; wave < 3; wave++) {
 			run = play(killAll(run), 1, STILL, listen);
+			// The third is Earth's last (#3411), over as any is: on into the endless ones.
+			run = endlessRun(run);
 			run = play(run, 1, READY, listen);
 		}
 		const { start, over } = WAVE_SOUND;

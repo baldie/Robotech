@@ -1,0 +1,69 @@
+/**
+ * What an Earth or Cyclone sound's `*.wire.ts` module receives and returns
+ * (#3721, following #1812). Each `*Audio.wire.ts` file beside its sound imports
+ * types from here — never from `soundWires.ts`, which gathers those files.
+ *
+ * Render only reads: wires react to `RunStep` and read `run`/`rules` each frame,
+ * never writing into `run`.
+ */
+import type { Ear } from '../core/audio/intruder';
+import type { Placement } from '../core/city/dressing';
+import type { CityLayout } from '../core/city/layout';
+import type { Ruins } from '../core/city/ruin';
+import type { MovedCar } from '../core/drive';
+import type { Run, RunRules, RunStep } from '../core/run';
+import type { EngineAudio } from './engineAudio';
+
+export interface SoundWireDeps {
+	readonly engine: EngineAudio;
+	readonly search: string;
+	readonly onEarth: boolean;
+	readonly lowPower: () => boolean;
+}
+
+export interface SoundStepCtx {
+	readonly step: RunStep;
+	readonly run: Run;
+	readonly rules: RunRules;
+	readonly stepMs: number;
+	readonly ear: Ear | null;
+	readonly layout: CityLayout | null;
+}
+
+export interface SoundFrameCtx {
+	readonly run: Run;
+	readonly rules: RunRules;
+	readonly inCity: boolean;
+	readonly paused: boolean;
+	readonly ended: number | null;
+	readonly frozen: boolean;
+	/** Camera listener ear (used by fireAudio, invidAudio, etc.). */
+	readonly ear: Ear | null;
+	/** Drawn-eye ear (used by decoyHumAudio, etc.). */
+	readonly seenEar: Ear | null;
+	readonly layout: CityLayout | null;
+	readonly placements: readonly Placement[];
+	readonly ruins: Ruins | null;
+	readonly carsDrawn: readonly MovedCar[];
+	/** Current sandstorm wind (0..1), or null when there is no storm view. */
+	readonly stormWind: number | null;
+}
+
+export interface SoundWire {
+	step?(ctx: SoundStepCtx): void;
+	frame?(ctx: SoundFrameCtx): void;
+	reset?(): void;
+}
+
+export type SoundWireFactory = (deps: SoundWireDeps) => SoundWire;
+
+/** One `*Audio.wire.ts` file's exports when auto-registered by `soundWires.ts`. */
+export interface SoundWireModule {
+	readonly default?: SoundWireFactory;
+}
+
+/** Updates a `document.body.dataset` check hook when running in a browser. */
+export function setDataset(key: string, value: string): void {
+	if (typeof document === 'undefined') return;
+	if (document.body.dataset[key] !== value) document.body.dataset[key] = value;
+}

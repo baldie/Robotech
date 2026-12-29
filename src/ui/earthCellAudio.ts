@@ -44,6 +44,9 @@ export const EARTH_CELL_URLS: Readonly<
 	earth_canister_crack_2: { ogg: crack2Ogg, aac: crack2Aac }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = EARTH_CELL_URLS;
+
 const POUR_LOOP = loops.earth_pour_loop;
 
 /** Which gathered events David's recordings covered on this step (false falls back to synth). */
