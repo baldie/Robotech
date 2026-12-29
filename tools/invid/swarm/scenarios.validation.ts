@@ -36,7 +36,10 @@ import {
 import type { Beat } from './cases';
 
 /** Jogs `metres`, turns `by`, and so on, from tick `at`. */
-function legs(at: number, ...list: readonly (readonly [metres: number, turn: number])[]): Beat[] {
+export function legs(
+	at: number,
+	...list: readonly (readonly [metres: number, turn: number])[]
+): Beat[] {
 	let t = at;
 	return list.flatMap(([metres, by]) => {
 		const out: Beat[] = [];

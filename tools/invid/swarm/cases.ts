@@ -4,6 +4,7 @@
  * scenarios on a town's own ground; a case written by hand is as good.
  */
 import { seeded } from '../../../src/core/breach/random';
+import type { Rect } from '../../../src/core/city/layout';
 import { reachOf } from '../../../src/core/collision/reach';
 import { BUNCH_MOST } from '../../../src/core/earth/bunchPose';
 import { EDGE_WIDE, openGroundOf, STANDS, type Spot } from '../../../src/core/earth/openGround';
@@ -82,6 +83,11 @@ export interface SwarmCase {
 	readonly cue?: 'sealed' | 'common';
 	readonly invid: readonly Pose[];
 	readonly script: readonly Beat[];
+	/**
+	 * A way that shuts (#3513): from this tick (0 the first) `rect` stands on the ground of
+	 * every Invid, whatever its mind. Nothing in the game shuts one. They see past it, and fly over it.
+	 */
+	readonly shuts?: { readonly rect: Rect; readonly tick: number };
 }
 
 /** The longest a run may be asked to last: ten minutes. */
@@ -137,6 +143,12 @@ export function faultsOf(c: SwarmCase): string[] {
 			out.push(`kill id ${k.id} is not in the roster`);
 		if (!(Number.isInteger(k.tick) && k.tick >= 0 && k.tick < c.horizon))
 			out.push(`kill tick ${k.tick} is outside the horizon`);
+	}
+	if (c.shuts) {
+		const { rect, tick } = c.shuts;
+		if (!(Number.isInteger(tick) && tick >= 0 && tick < c.horizon))
+			out.push(`it shuts on tick ${tick}, outside the horizon`);
+		if (!(rect.x1 > rect.x0 && rect.z1 > rect.z0)) out.push('what shuts has no size');
 	}
 	return out;
 }
