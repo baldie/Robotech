@@ -77,7 +77,9 @@ export function hushInput(source: RunInput, hushed: () => boolean): RunInput {
 		exitDown: held(source.exitDown?.bind(source), false),
 		look: held(source.look?.bind(source), 0),
 		// Where the sight sits is not a hand on a control: kept, so nothing snaps when the field closes.
-		aim: source.aim?.bind(source)
+		aim: source.aim?.bind(source),
+		// ...nor is where the camera stands (#3396).
+		zoom: source.zoom?.bind(source)
 	};
 	for (const [key, read] of Object.entries(presses))
 		if (read) (out as unknown as Record<string, unknown>)[key] = read;

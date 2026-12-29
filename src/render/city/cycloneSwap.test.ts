@@ -360,6 +360,14 @@ describe('the change (#3428)', () => {
 			expect(model.muzzle()).toBeNull();
 		});
 
+		it('keeps its free arm as clear firing in a skid as in one without (#3695)', () => {
+			const hand = (more: Partial<StancePose>) => {
+				model.stand({ ...STANDING, skid: 1, ...more });
+				return at(suit('hand_R'));
+			};
+			expect(Vector3.Distance(hand({ aim: 1, brace: 1 }), hand({}))).toBeLessThan(0.02);
+		});
+
 		it('lifts off in a jump, sits in a skid and glides with its legs still', () => {
 			model.stand(STANDING);
 			const [foot, footR, head] = [at(suit('foot_L')), at(suit('foot_R')), at(suit('head'))];

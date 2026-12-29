@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Radar, RadarFrame } from '../../core/onfoot/radar';
-import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK, SPARE_LOOK, STEREO_LOOK } from '../../core/onfoot/loot';
+import {
+	CYCLONE_LOOK,
+	FOE_LOOK,
+	LOOT_KINDS,
+	LOOT_LOOK,
+	SPARE_LOOK,
+	STEREO_LOOK
+} from '../../core/onfoot/loot';
 import { RADAR } from '../../core/onfoot/radar';
 import { createRadarHud, drawRadar, radarRangeAt } from './radar';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
@@ -308,6 +315,30 @@ describe('the enemy on the scope (#654)', () => {
 		const { g, used } = recorder();
 		drawRadar(g, 120, { contacts: [spare(true)], phase: 0.2, blip: false }, p, false);
 		expect(used).toContain(SPARE_LOOK.colour);
+	});
+
+	it('draws the parked Cyclone (#3730) in its own colour and bike silhouette on scope and rim, even with pickups amber', () => {
+		for (const kinds of [true, false])
+			for (const rim of [false, true]) {
+				const { g, ops } = tracer();
+				drawRadar(
+					g,
+					120,
+					{
+						contacts: [{ ...spare(rim), shape: 'cyclone', colour: CYCLONE_LOOK.colour, lit: 1 }],
+						phase: 0.9,
+						blip: false
+					},
+					p,
+					kinds
+				);
+				const fills = ops.filter((o) => o.op === 'fill').map((o) => o.fill);
+				expect(fills, `${rim ? 'rim' : 'scope'} ${kinds}`).toContain(CYCLONE_LOOK.colour);
+				expect(fills, `${rim ? 'rim' : 'scope'} ${kinds}`).not.toContain(SPARE_LOOK.colour);
+				// Two wheels + two dark hubs = at least 4 arcs drawn inside the bike mark (beyond scope outline/rings).
+				const arcs = ops.filter((o) => o.op === 'arc');
+				expect(arcs.length).toBeGreaterThanOrEqual(6);
+			}
 	});
 
 	const steady = (kind: 'cassette' | 'stereo', rim: boolean) => ({
@@ -857,5 +888,87 @@ describe('names over the dots on the enlarged map (#3004)', () => {
 		expect(t.dotOf(MATES[0]!.colour), 'the dots stay').toBeDefined();
 		expect(run(held, [], true), 'alone').toBe(0);
 		expect(run(small, walking(3), true), 'small again').toBe(0);
+	});
+});
+
+describe('parked Cyclone HUD cache and dataset (#3730)', () => {
+	it('redraws when the spare mark switches between garage and cyclone at the same position', () => {
+		let draws = 0;
+		const g = new Proxy(
+			{},
+			{
+				get: (_, k) => (k === 'clearRect' ? () => draws++ : () => {}),
+				set: () => true
+			}
+		) as unknown as CanvasRenderingContext2D;
+		const el = {
+			id: '',
+			hidden: false,
+			clientWidth: 120,
+			offsetLeft: 12,
+			offsetTop: 40,
+			width: 0,
+			height: 0,
+			style: { width: '', height: '' },
+			setAttribute() {},
+			getContext: () => g
+		};
+		const data: Record<string, string> = {};
+		const doc = {
+			body: { dataset: data, appendChild: () => {} },
+			documentElement: {},
+			defaultView: {
+				innerWidth: 1600,
+				innerHeight: 1000,
+				devicePixelRatio: 1,
+				getComputedStyle: () => null
+			},
+			createElement: () => el,
+			querySelectorAll: () => []
+		} as unknown as Document;
+		let current: RadarFrame = {
+			contacts: [
+				{
+					id: 'spare',
+					right: 0.3,
+					ahead: 0.2,
+					level: 0,
+					rim: false,
+					lit: 1,
+					kind: 'spare',
+					shape: 'garage',
+					held: true
+				}
+			],
+			phase: 0.9,
+			blip: false
+		};
+		const kit = {
+			protoculture: null,
+			cells: true,
+			radar: () => ({
+				guessed: 0,
+				foot: () => current,
+				craft: () => false,
+				rest() {}
+			})
+		};
+		const hud = createRadarHud(doc, () => {});
+		const at = { position: { x: 0, y: 0, z: 0 }, yaw: 0 };
+		hud.frame(kit, at, null, 16);
+		expect(draws).toBe(1);
+		expect(data['radarSpare']).toBe('scope');
+		// Same position and kind, but switched to the Cyclone shape & colour -> must redraw.
+		current = {
+			...current,
+			contacts: [{ ...current.contacts[0]!, shape: 'cyclone', colour: CYCLONE_LOOK.colour }]
+		};
+		hud.frame(kit, at, null, 16);
+		expect(draws).toBe(2);
+		// Remounted -> spare contact gone -> dataset clears and radar redraws.
+		current = { ...current, contacts: [] };
+		hud.frame(kit, at, null, 16);
+		expect(draws).toBe(3);
+		expect(data['radarSpare']).toBe('');
 	});
 });
