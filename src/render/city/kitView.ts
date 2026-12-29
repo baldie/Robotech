@@ -607,7 +607,8 @@ interface Planned {
  */
 export class InstanceSet {
 	private readonly groups: Group[] = [];
-	private readonly materials = new Set<ShaderMaterial>();
+	/** Each shared material this set uses, and how many parts claimed it (#3686). */
+	private readonly materials = new Map<ShaderMaterial, number>();
 	private readonly slack: number;
 	private readonly casters: Caster[] = [];
 	private poser: Poser | null = null;
@@ -745,7 +746,7 @@ export class InstanceSet {
 				options.day ?? null,
 				!!chars && isCarItem(drawn) && fixed.some((p) => p.left)
 			);
-			this.materials.add(material);
+			this.materials.set(material, (this.materials.get(material) ?? 0) + 1);
 			if (options.lazy) material.setVector3('eye', this.eye);
 			m.material = material;
 			m.renderingGroupId = WORLD_GROUP;
@@ -930,7 +931,7 @@ export class InstanceSet {
 	/** Every material's eye, for the ink's fade, the haze and the reach. */
 	setEye(eye: Vector3): void {
 		this.eye.copyFrom(eye);
-		for (const m of this.materials) m.setVector3('eye', eye);
+		for (const m of this.materials.keys()) m.setVector3('eye', eye);
 	}
 
 	/** Every mesh the set draws with (#1747: the strike's Destroid, drawn through the hatch's portal). */
@@ -965,7 +966,7 @@ export class InstanceSet {
 		this.claims.length = 0;
 		for (const g of this.groups) for (const m of g.meshes) m.dispose(false, false);
 		for (const c of this.casters) for (const m of c.meshes) m.dispose(false, false);
-		for (const m of this.materials) releaseMaterial(m.getScene(), m);
+		for (const [m, count] of this.materials) releaseMaterial(m.getScene(), m, count);
 		this.materials.clear();
 	}
 }
@@ -1059,14 +1060,14 @@ function sharedMaterial(
 	return shared.material;
 }
 
-/** One user fewer of a shared prop material: disposed with the last. */
-function releaseMaterial(scene: Scene, material: ShaderMaterial): void {
+/** Releases `count` claims on a shared prop material: disposed with the last (#3686). */
+function releaseMaterial(scene: Scene, material: ShaderMaterial, count = 1): void {
 	const entry = sharedByMaterial.get(material);
 	if (!entry) {
 		material.dispose();
 		return;
 	}
-	if (--entry.shared.users > 0) return;
+	if ((entry.shared.users -= count) > 0) return;
 	sharedMaterials.get(scene)?.delete(entry.key);
 	sharedByMaterial.delete(material);
 	material.dispose();

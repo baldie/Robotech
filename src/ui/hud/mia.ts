@@ -14,7 +14,7 @@ import { miaPhase } from '../../core/death/death';
  * each cut by the bridges a stencil plate needs. The look is in ../theme.css,
  * the layout in src/style.css.
  *
- * A tap or click on it retries, as R and the pad's A or Start do (main.ts).
+ * A tap or click on it retries, as the Use key and the pad's A or Start do (main.ts).
  *
  * Once the frame is a panel, the green phosphor HUD goes (#1286): the body
  * carries `mia-screen` and src/style.css hides every instrument, mark and
@@ -24,10 +24,10 @@ import { miaPhase } from '../../core/death/death';
  */
 
 export function miaPrompt(device: InputDevice): string {
-	if (device === 'touch') return 'Tap to fly again';
+	if (device === 'touch') return 'Tap to try again';
 	return device === 'gamepad'
-		? `Press ${padOf('replay')} to fly again`
-		: `Press ${keyOf('replay')} to fly again`;
+		? `Press ${padOf('replay')} to try again`
+		: `Press ${keyOf('replay')} to try again`;
 }
 
 /** What a player who is down in a world of several waits on (#3032). */

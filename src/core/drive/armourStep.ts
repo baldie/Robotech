@@ -98,6 +98,8 @@ export interface ArmourEvent {
 	readonly landed?: number;
 	/** It took a blow meant for its rider. */
 	readonly hurt?: true;
+	/** ...and the next one gets through to its rider (#3462). */
+	readonly last?: true;
 	/** The gun's round, and its heat's sound. */
 	readonly shot?: BlasterShot;
 	readonly cue?: 'overheat' | 'dry';
@@ -713,7 +715,8 @@ export function armourHurt(was: Run, step: RunStep): RunStep {
 	const [before, now] = [was.drive, step.run.drive];
 	if (!before || !now || step.run.death.mia || now.health >= before.health || !inArmour(now))
 		return step;
-	return told(step, { hurt: true });
+	// As `armourHit` has it: with one left, it shrugs off no more.
+	return told(step, { hurt: true, ...(now.health <= 1 ? { last: true as const } : {}) });
 }
 
 /** The Cyclone standing whole again, a cell poured in its tank: `run` with its blows mended. */
