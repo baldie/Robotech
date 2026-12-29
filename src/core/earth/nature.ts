@@ -34,7 +34,7 @@ import { atGarage, moundRect, toRect } from './garage';
 import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
 import { isNatureOpen, type NatureId } from './naturePlans';
-import { isRuinId } from './ruinPlans';
+import { isRuinId, type RuinId } from './ruinPlans';
 import { atTruck } from './trucks';
 
 type Rnd = () => number;
@@ -190,6 +190,9 @@ function inWayOut(layout: CityLayout, x: number, z: number, r: number): boolean 
 /** Vines a standing ruin wears, fewest and most, and the least gap (m) between two on one wall. */
 const VINES = { least: 3, most: 5, apart: 1.5 } as const;
 
+/** The ruins vines hang on: the water tower stands on legs, and the brick shells' model has ivy of its own. */
+const VINED: ReadonlySet<string> = new Set<RuinId>(['ruin-shop', 'ruin-warehouse', 'ruin-gas']);
+
 /** One outside wall face a vine can hang on: its middle on plan, which way it faces, how long and how tall. */
 interface WallFace {
 	readonly x: number;
@@ -203,10 +206,13 @@ interface WallFace {
  * The outside faces of `b`'s solid ground-floor walls. A face is outside if
  * nothing of the building stands or lies in the half metre before it: indoors
  * the floor slab does, and rubble or a counter against a wall rules it out too.
+ * Never its front: the shop's sign and the warehouse's sliding door are drawn
+ * standing off it, and are no part of its boxes.
  */
 function outsideWalls(b: Building): WallFace[] {
 	const out: WallFace[] = [];
 	const width = itemSize('nature/vine')[0];
+	const [frontX, frontZ] = [Math.sin(b.prefab!.yaw), Math.cos(b.prefab!.yaw)];
 	for (const p of b.parts) {
 		if (p.outlying || p.slope || p.y0 > 0.2 || p.y1 - p.y0 < 3) continue;
 		const alongX = p.x1 - p.x0 > p.z1 - p.z0;
@@ -215,6 +221,7 @@ function outsideWalls(b: Building): WallFace[] {
 		if (thick < 0.2 || thick > 0.5 || span < width) continue;
 		const top = Math.min(p.y1, 5.2);
 		for (const side of [-1, 1]) {
+			if ((alongX ? frontZ : frontX) * side > 0.5) continue;
 			const face = alongX ? (side > 0 ? p.z1 : p.z0) : side > 0 ? p.x1 : p.x0;
 			const [near, far] = [face + side * 0.05, face + side * 0.5];
 			const [a, c] = [Math.min(near, far), Math.max(near, far)];
@@ -244,9 +251,8 @@ function outsideWalls(b: Building): WallFace[] {
 }
 
 /**
- * Hanging vines draped down the outside walls of every standing ruin that has
- * walls (the water tower stands on legs), each `hungOn` its building so it goes
- * down with it. `clear` says whether a spot is free of what stands there already.
+ * Hanging vines draped down the outside walls of the `VINED` standing ruins,
+ * each `hungOn` its building so it goes down with it. `clear` says whether a spot is free of what stands there already.
  */
 function ruinVines(
 	layout: CityLayout,
@@ -257,7 +263,7 @@ function ruinVines(
 	const out: Placement[] = [];
 	const [width, height] = itemSize('nature/vine');
 	layout.buildings.forEach((b, building) => {
-		if (!b.prefab || !isRuinId(b.prefab.id)) return;
+		if (!b.prefab || !VINED.has(b.prefab.id)) return;
 		const walls = outsideWalls(b);
 		if (!walls.length) return;
 		const want = VINES.least + Math.floor(rnd() * (VINES.most - VINES.least + 1));
@@ -265,10 +271,10 @@ function ruinVines(
 		for (let k = 0; k < 40 && hung.length < want; k++) {
 			const w = pick(rnd, walls);
 			// No wider than its wall, and no taller, so none hangs over a window or the roof's edge.
-			const scale = Math.min(between(rnd, 1.0, 1.35), w.span / width, (w.top + 0.1) / height);
+			const scale = Math.min(between(rnd, 1.0, 1.35), w.span / width, (w.top - 0.1) / height);
 			const slide = (rnd() - 0.5) * (w.span - width * scale);
 			const low = between(rnd, 0.5, 2.2);
-			const y = Math.max(0.05, Math.min(w.top - height * scale + 0.15, low));
+			const y = Math.max(0.05, Math.min(w.top - height * scale - 0.05, low));
 			const alongX = Math.abs(Math.sin(w.yaw)) < 0.5;
 			const x = w.x + (alongX ? slide : 0);
 			const z = w.z + (alongX ? 0 : slide);

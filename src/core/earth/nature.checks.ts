@@ -220,18 +220,22 @@ export function checkEarthNature(seed: number): string[] {
 		}
 	}
 
-	// 5. Vines on every standing ruin with walls (all but the water tower), each on a wall of the
+	// 5. Vines on every shop, warehouse and gas station (the brick shells have ivy of their own,
+	//    the water tower no walls), none poking over its roof, each on a wall of the
 	//    building it says it hangs on, so it goes down with it, and none over another.
 	const vines = nature.filter((p) => p.item === 'nature/vine');
 	layout.buildings.forEach((b, id) => {
-		if (!b.prefab || !isRuinId(b.prefab.id) || b.prefab.id === 'water-tower') return;
+		if (!b.prefab || !isRuinId(b.prefab.id) || /shell|tower/.test(b.prefab.id)) return;
 		const on = vines.filter((p) => p.hungOn === id).length;
-		if (on < 2) errors.push(`seed ${seed}: ${b.prefab.id} (${id}) wears ${on} vines`);
+		// A crate against one of a shop's two free walls can leave it a single vine.
+		if (on < (b.prefab.id === 'ruin-shop' ? 1 : 2))
+			errors.push(`seed ${seed}: ${b.prefab.id} (${id}) wears ${on} vines`);
 	});
 	for (const [i, p] of vines.entries()) {
 		const at = `vine at (${p.x.toFixed(1)},${p.z.toFixed(1)})`;
 		const wall = layout.buildings[p.hungOn ?? -1]?.parts.some(
-			(q) => q.y0 <= 0.2 && q.y1 - q.y0 >= 3 && toRect(q, p.x, p.z) < 0.15
+			(q) =>
+				q.y0 <= 0.2 && q.y1 >= p.y + itemSize(p.item)[1] * p.scale && toRect(q, p.x, p.z) < 0.15
 		);
 		if (!wall) errors.push(`seed ${seed}: ${at} hangs on no wall of its building`);
 		if (vines.some((o, j) => j < i && Math.hypot(o.x - p.x, o.z - p.z) < 1.4))
