@@ -64,7 +64,7 @@ const settledOn = (s: Scout): Motion => ({
 	bows: 0,
 	health: s.health.left,
 	fired: Infinity,
-	fallen: scoutUp(s) ? 0 : EASE.gone
+	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone
 });
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -75,7 +75,7 @@ const smooth = (k: number) => k * k * (3 - 2 * k);
 /** `m` `ms` on, after `s`. */
 function follow(m: Motion, s: Scout, ms: number): void {
 	if (!scoutUp(s)) {
-		m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
 		return;
 	}
 	const { phase, ms: into, gun, tread, treadBefore } = s.enforcer!;

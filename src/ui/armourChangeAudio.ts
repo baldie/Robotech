@@ -20,6 +20,9 @@ export const ARMOUR_CHANGE_URLS: Readonly<
 	earth_armour_off: { ogg: offOgg, aac: offAac }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = ARMOUR_CHANGE_URLS;
+
 export interface ArmourChangeAudio {
 	/** Fetches the clips once the bus exists, ahead of the first change on Earth. */
 	warm(): void;

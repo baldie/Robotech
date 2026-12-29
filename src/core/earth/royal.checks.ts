@@ -85,6 +85,8 @@ export function roved(seed: number, minutes: number, hue: RoyalHue = 'pink') {
 	);
 	let stuck = 0;
 	let still = 0;
+	let hung = 0;
+	let landing = 0;
 	for (const { scout: s } of steps) {
 		const goal = s.royal!.goal;
 		// Letting anything go it hangs still, and means to.
@@ -94,12 +96,21 @@ export function roved(seed: number, minutes: number, hue: RoyalHue = 'pink') {
 			apart(s.position, s.before.position) + Math.abs(s.position.y - s.before.position.y);
 		still = wants && moved < 0.002 ? still + STEP_MS : 0;
 		stuck = Math.max(stuck, still);
+		// Already over its landing spot without descending, it should not hang there (#3772).
+		const overSpot =
+			s.royal!.phase === 'lands' &&
+			!!goal &&
+			apart(goal, s.position) <= 3 &&
+			s.before.position.y - s.position.y < 0.05;
+		landing = overSpot ? landing + STEP_MS : 0;
+		hung = Math.max(hung, landing);
 	}
 	const phases = steps.map(({ scout }) => scout.royal!.phase);
 	const times = (what: string) => phases.filter((p, k) => p === what && phases[k - 1] !== what);
 	return {
 		wrong: strayed(world, steps),
 		stuck,
+		hung,
 		landed: steps.filter((s) => s.touched).length,
 		left: times('lifts').length,
 		gone: steps.reduce((d, { scout: s }) => d + apart(s.position, s.before.position), 0)

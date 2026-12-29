@@ -240,9 +240,15 @@ function nextRound(w: ScoutWorld, been: ScoutMind['been'], ms: number, here: Spo
 }
 
 /** One stood at `spot`, on its rounds, knowing nothing. */
-export function enforcerAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
-	const s = scoutAt(w, spot, heading, id);
-	const ground = enforcerGround(w.layout, w.world);
+export function enforcerAt(
+	w: ScoutWorld,
+	spot: Spot,
+	heading: number,
+	id = 1,
+	fallen?: (building: number) => boolean
+): Scout {
+	const s = scoutAt(w, spot, heading, id, fallen);
+	const ground = enforcerGround(w.layout, w.world, fallen);
 	const position = onGround(ground, ground.free(spot));
 	return {
 		...s,

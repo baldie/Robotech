@@ -29,6 +29,8 @@ import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
 import { CycloneBurnPlugin } from './cycloneBurn';
+import { dressCyclonePaint } from './cyclonePaint';
+import { dressEarthHelmet } from './earthHelmet';
 import { flashOf } from './cycloneFlash';
 import { riderHold, type JointAt } from './cycloneRider';
 import { cycloneStance, type StanceJoint, type StancePose } from './cycloneStance';
@@ -214,9 +216,11 @@ export function createCycloneModel(
 		root,
 		ofItsOwn ? (paint) => burns.push(new CycloneBurnPlugin(paint)) : undefined
 	);
+	dressCyclonePaint(bike.meshes, 'cyclone');
 	const seat = new TransformNode('Cyclone rider', scene);
 	seat.parent = root;
 	const rider = figure(scene, from.rider, seat, ofItsOwn ? () => {} : undefined);
+	dressEarthHelmet(rider.meshes, 'cvr3');
 	const clips = [bike.clip, rider.clip].filter((c) => c !== undefined);
 	/** A joint the clip leaves alone, turned about one of its own axes from where it rests. */
 	const joint = (name: string): TransformNode | null => {
@@ -365,6 +369,7 @@ export function createRiderAlone(
 ): { readonly root: TransformNode; readonly meshes: readonly AbstractMesh[]; dispose(): void } {
 	const root = new TransformNode('Cyclone rider alone', scene);
 	const { dispose, meshes } = figure(scene, from.rider, root);
+	dressEarthHelmet(meshes, 'cvr3');
 	return {
 		root,
 		meshes,

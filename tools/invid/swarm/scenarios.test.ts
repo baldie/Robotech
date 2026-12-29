@@ -134,10 +134,10 @@ describe("validation's scripts", () => {
 			(c) => c.kind === kind
 		)!;
 
-	it('are there for every kind, and no script of the last two splits is', () => {
+	it('are there for every kind, and no script of the reserve is', () => {
 		expect(Object.keys(VALIDATION).sort()).toEqual(Object.keys(KINDS).sort());
-		const [shut] = casesOf('final', ['final-01'], [{ total: 1, leaders: 0 }]);
-		expect(() => siteFor(shut!, 'main', g)).toThrow('Nobody has written the final script');
+		const [shut] = casesOf('reserve', ['reserve-01'], [{ total: 1, leaders: 0 }]);
+		expect(() => siteFor(shut!, 'main', g)).toThrow('Nobody has written the reserve script');
 	});
 
 	it.each(['pursuit', 'tend', 'lost', 'decoy', 'sealed'])('come off for %s', (kind) => {

@@ -15,6 +15,9 @@ export const SHOP_URLS: Readonly<Record<ShopClip, { ogg: string; aac: string }>>
 	purchase_failed: { ogg: failedOgg, aac: failedAac }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = SHOP_URLS;
+
 export interface ShopAudio {
 	/** Fetches the clips once the bus exists, ahead of the first purchase. */
 	warm(): void;
