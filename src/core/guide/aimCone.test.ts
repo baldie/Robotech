@@ -9,7 +9,7 @@ import { rotateVector, type Vec3 } from '../math';
 import { REGULT } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
 import type { Role } from '../waves/waves';
-import { AIM_CONE, aimedOver, coneAt, inCone, missScale } from './aimCone';
+import { AIM_CONE, aimedOver, coneAt, inCone, missScale, overPilot } from './aimCone';
 import { cityRoam } from './cityRoam';
 import type { Lead } from './lead';
 import { roamWorld, startRoam, stepRoam, type Quarry } from './roam';
@@ -198,5 +198,15 @@ describe('the cone a foe aims in (#3018)', () => {
 			expect(Math.hypot(p.x, p.z - d)).toBeCloseTo(3.5);
 			expect(off(p)).toBeLessThanOrEqual(coneAt(d));
 		}
+	});
+
+	it('a burst laid wide of an elevated pilot clears them past footRadius; one meant for them is left alone (#3637)', () => {
+		expect(AIM_CONE.pilot).toBeGreaterThan(DEATH.footRadius);
+		expect(AIM_CONE.onPilot).toBe(DEATH.footRadius);
+		expect(overPilot(26, 36)).toBe(AIM_CONE.pilot);
+		// Up close the miss shrinks to its share, and still counts as wide.
+		expect(overPilot(6, 5)).toBe(AIM_CONE.pilot);
+		expect(overPilot(1, 100)).toBe(0);
+		expect(overPilot(-4, 100)).toBe(0);
 	});
 });

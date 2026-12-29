@@ -140,6 +140,18 @@ describe('glass breaks in the step (#2425)', () => {
 		expect(landed.length).toBeGreaterThanOrEqual(foot.length);
 	});
 
+	it('a foe’s pulse round that missed into open air (lands: none) breaks no glass (#3637)', () => {
+		const pane = panes.near(at, 2)[0]!.pane;
+		const on = { x: pane.x, y: pane.y, z: pane.z };
+		const missed = stepped(flying, {
+			intruderFire: {
+				shots: [{ kind: 'pulse', from: HIGH, to: on, travelMs: 0, lands: 'none' }],
+				blasts: []
+			}
+		});
+		expect(ids(missed)).toEqual([]);
+	});
+
 	it('the pilot out of the machine breaks none with it, but the wake it left still does', () => {
 		const afoot = placed(at, { boost: true, foot: onFoot.createPilot(HIGH, 0) });
 		const said = { ...missile(at), contact: { point: at, impactSpeed: 400 } as never };

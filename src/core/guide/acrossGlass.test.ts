@@ -3,7 +3,7 @@ import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { box } from '../collision/proxy';
 import { cityLayout, type Building, type CityLayout, type Part } from '../city/layout';
 import { createHealth } from '../combat/damage';
-import { deadlyRoam } from '../death/death';
+import { DEATH, deadlyRoam, pilotKiller } from '../death/death';
 import { STEP_MS } from '../loop';
 import { mindWorld, sightLine as mindSight } from '../mind/world';
 import { GLAUG } from '../mind/regult';
@@ -395,7 +395,11 @@ describe('a pilot it sees inside, at a window: three responses (#1391, #2353)', 
 		expect(demolishes(rules, 'officer')).toBe(false);
 		const { shots } = fight(world, 'officer', pilot, 20000);
 		expect(shots.length).toBeGreaterThan(0);
-		const atPilot = shots.filter((s) => s.shot.to.z > 50 && s.shot.to.z < 60);
+		const atPilot = shots.filter(
+			(s) =>
+				!!s.shot.through?.length &&
+				pilotKiller([s.shot], [], soles, DEATH, world.occluders) !== null
+		);
 		expect(atPilot.length).toBeGreaterThan(0);
 	});
 });
