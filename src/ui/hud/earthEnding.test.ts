@@ -415,7 +415,7 @@ describe('Earth ending flow (#3411)', () => {
 	});
 
 	// A click on the canvas during the stamp takes the on-foot lock back, so each way in lets it go (#3757).
-	it('tells the game as it opens, from Finish or from a run over, so the pointer lock is released', () => {
+	it('tells the game as it opens, from Finish or from a run over, so the pointer lock is released', async () => {
 		const won = setup();
 		won.ending.startFinish(WON, 'mouse');
 		expect(won.onOpen).toHaveBeenCalledTimes(1);
@@ -423,5 +423,6 @@ describe('Earth ending flow (#3411)', () => {
 		const lost = setup();
 		lost.ending.startOver({ ...WON, why: 'mia' });
 		expect(lost.onOpen).toHaveBeenCalledTimes(1);
+		await flush();
 	});
 });
