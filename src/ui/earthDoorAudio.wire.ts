@@ -6,7 +6,7 @@ import type { Ear } from '../core/audio/intruder';
 import type { TailgateEvent } from '../core/earth/truckStep';
 import type { Vec3 } from '../core/math';
 import { lazySound } from './lazySound';
-import type { SoundWire, SoundWireDeps } from './soundWire';
+import { frameSoundEnded, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export default function wireEarthDoorAudio(deps: SoundWireDeps): SoundWire {
 	let garages: Vec3[] = [];
@@ -28,6 +28,11 @@ export default function wireEarthDoorAudio(deps: SoundWireDeps): SoundWire {
 			}
 		}
 	);
+	function silence() {
+		garages = [];
+		tailgates = [];
+		doors.current?.stop();
+	}
 	return {
 		step({ step, ear }) {
 			if (!step.garageDoors && !step.tailgates) return;
@@ -42,15 +47,17 @@ export default function wireEarthDoorAudio(deps: SoundWireDeps): SoundWire {
 				else tailgates.push(gate);
 			}
 		},
-		frame({ run, rules, ear }) {
+		frame(ctx) {
+			const { run, rules, ear } = ctx;
 			lastEar = ear;
+			// Victory, the credits and End run cut a door still ringing, as the loops (#3791).
+			if (frameSoundEnded(ctx)) {
+				silence();
+				return;
+			}
 			if (run.tank && rules.drive && (rules.garages || rules.trucks)) doors.want()?.warm();
 			doors.current?.frame(ear);
 		},
-		reset() {
-			garages = [];
-			tailgates = [];
-			doors.current?.stop();
-		}
+		reset: silence
 	};
 }

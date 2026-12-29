@@ -20,8 +20,8 @@ const ear = (x: number): Ear => ({
 const door = { garage: 1, at: { x: 50, y: 2, z: 0 } };
 const gate = { truck: 0, kind: 'down', at: { x: 3, y: 1, z: 0 } } as const;
 const step = (told: object, at = ear(0)) => ({ step: told, ear: at }) as unknown as SoundStepCtx;
-const frame = (rules: object, tank: unknown = {}, at = ear(0)) =>
-	({ run: { tank }, rules, ear: at }) as unknown as SoundFrameCtx;
+const frame = (rules: object, tank: unknown = {}, at = ear(0), over: object = {}) =>
+	({ run: { tank }, rules, ear: at, ended: null, ...over }) as unknown as SoundFrameCtx;
 const loaded = () => vi.dynamicImportSettled();
 
 describe('wireEarthDoorAudio (#3460, #3721)', () => {
@@ -65,5 +65,28 @@ describe('wireEarthDoorAudio (#3460, #3721)', () => {
 		expect(audio.garage).not.toHaveBeenCalled();
 		w.reset!();
 		expect(audio.stop).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		['the run or the credits', { ended: 0 }],
+		['End run in endless', { run: { tank: {}, waves: { over: 'quit' } } }]
+	])('falls silent on %s, dropping held doors, and plays again after (#3791)', async (_, over) => {
+		const earth = { drive: {}, garages: {} };
+		const w = wire();
+		w.step!(step({ garageDoors: [door], tailgates: [gate] }));
+		w.frame!(frame(earth, {}, ear(0), over));
+		await loaded();
+		expect(audio.garage).not.toHaveBeenCalled();
+		expect(audio.tailgate).not.toHaveBeenCalled();
+
+		w.frame!(frame(earth, {}, ear(0), over));
+		expect(audio.stop).toHaveBeenCalledTimes(1);
+		expect(audio.frame).not.toHaveBeenCalled();
+
+		w.frame!(frame(earth));
+		w.step!(step({ garageDoors: [door] }));
+		expect(audio.stop).toHaveBeenCalledTimes(1);
+		expect(audio.frame).toHaveBeenCalledTimes(1);
+		expect(audio.garage).toHaveBeenCalledTimes(1);
 	});
 });
