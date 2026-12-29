@@ -12,7 +12,7 @@
  * fields is; a field added to `Run` does not compile until it is there.
  */
 import { ARRIVAL_GAP_MS } from '../arrival/arrival';
-import type { DeathState } from '../death/death';
+import type { DeathState, Mia } from '../death/death';
 import type { Drive, MovedCar } from '../drive/drive';
 import { parkCar, withMoved } from '../drive/left';
 import { cardHolds } from '../biomeCard/card';
@@ -384,13 +384,73 @@ export function leaveWorld(world: World, id: PlayerId, rules: RunRules): World {
 	const machines: Record<MachineId, Machine> = { ...world.machines };
 	delete players[id];
 	delete machines[machineOf(world, id).id];
-	return {
+	const left: World = {
 		...shared,
 		...(mine ? { cars: withMoved(shared.cars, parkCar(mine)) } : {}),
 		players,
 		machines,
 		machineSerial: world.machineSerial
 	};
+	return world.players[id].mia ? left : deserted(left);
+}
+
+/**
+ * `world`, whoever is MIA in it waiting for no wave if nobody is up (#3648). Only
+ * for a world whose last player up has left: where they died, it is lost (#1549).
+ */
+export function deserted(world: World): World {
+	return allUp(world).length ? world : markDeserted(world, Object.keys(world.players));
+}
+
+/**
+ * `world` as those `gone`, their seats held for them, leave it (#3648). Everybody
+ * up is `gone`: whoever is MIA and here waits for no wave. Somebody up is here:
+ * one MIA and `gone` waits for it again, whatever emptied the arena before.
+ */
+function desertedBy(world: World, gone: ReadonlySet<PlayerId>): World {
+	if (!gone.size) return world;
+	const up = allUp(world);
+	if (!up.length) return world;
+	if (up.some((id) => !gone.has(id))) return undeserted(world, gone);
+	return markDeserted(
+		world,
+		Object.keys(world.players).filter((id) => !gone.has(id))
+	);
+}
+
+/** `world` with those of `ids` who are MIA out for their wave as ever. */
+function undeserted(world: World, ids: ReadonlySet<PlayerId>): World {
+	let { players } = world;
+	for (const id of ids) {
+		const p = players[id];
+		if (p?.mia?.deserted) players = { ...players, [id]: { ...p, mia: waitsAgain(p.mia) } };
+	}
+	return players === world.players ? world : { ...world, players };
+}
+
+/** `mia`, not `deserted`: they wait for their wave's end. */
+export function waitsAgain(mia: Mia): Mia {
+	const out: { -readonly [K in keyof Mia]: Mia[K] } = { ...mia };
+	delete out.deserted;
+	return out;
+}
+
+/** Everybody in `world` who is not MIA. */
+const allUp = (world: World): PlayerId[] =>
+	Object.keys(world.players).filter((id) => !world.players[id]!.mia);
+
+function markDeserted(world: World, ids: readonly PlayerId[]): World {
+	const down = ids.filter((id) => {
+		const { mia } = world.players[id]!;
+		return !!mia && !mia.deserted;
+	});
+	if (!down.length || world.waves?.over) return world;
+	const players: Record<PlayerId, Player> = { ...world.players };
+	for (const id of down) {
+		const p = players[id]!;
+		players[id] = { ...p, mia: { ...p.mia!, deserted: true } };
+	}
+	return { ...world, players };
 }
 
 const NOBODY: ReadonlySet<PlayerId> = new Set();
@@ -416,7 +476,8 @@ function othersOf(
 		if (other === id) continue;
 		any = true;
 		if (!still.has(other)) playing++;
-		if (!p.mia) up = true;
+		// One on their way back (#3648) is as good as up: nothing is lost while they come.
+		if (!p.mia || p.mia.deserted) up = true;
 		if (p.foot && !p.drive && !p.tramRide) {
 			if (p.mia || still.has(other)) spared.push(onFoot.length);
 			onFoot.push(p.foot.position);
@@ -656,14 +717,19 @@ export function stillTill(
  *
  * `waiting` do step, hands off, and their body stays where it is (#3011,
  * ./held): players who can be held (`holdable`) and sent nothing for this tick.
+ *
+ * `gone` are those of `still` whose connection is lost (#3648): with nobody else
+ * up, whoever is MIA waits for no wave. One whose page has yet to begin is not.
  */
 export function stepWorld(
 	world: World,
 	inputs: Readonly<Record<PlayerId, RunInput>>,
 	rules: RunRules,
 	still: ReadonlySet<PlayerId> = NOBODY,
-	waiting: ReadonlySet<PlayerId> = NOBODY
+	waiting: ReadonlySet<PlayerId> = NOBODY,
+	gone: ReadonlySet<PlayerId> = NOBODY
 ): WorldStep {
+	world = desertedBy(world, gone);
 	for (const id of still)
 		if (world.players[id] && machineOf(world, id).mode?.grip)
 			world = withSeat(world, id, gripLoosed(seatOf(world, id)));
@@ -772,11 +838,11 @@ function allReady(world: World, rules: RunRules, still: ReadonlySet<PlayerId>): 
  * `world` with a player who is MIA and due back in it again (#2424,
  * ./comeBack). One a tick, and through the doors only `ARRIVAL_GAP_MS` behind
  * whoever came in last; the rest are due still. Nobody, once all are down:
- * the run is lost.
+ * the run is lost, but for those `deserted` (#3648).
  */
 function broughtBack(world: World, rules: RunRules, still: ReadonlySet<PlayerId>): World {
 	const all = Object.entries(world.players);
-	if (!all.some(([, p]) => p.mia) || all.every(([, p]) => p.mia)) return world;
+	if (!all.some(([, p]) => p.mia) || all.every(([, p]) => p.mia && !p.mia.deserted)) return world;
 	const doorsTaken = all.some(
 		([id, { arrival }]) =>
 			!still.has(id) && arrival?.phase === 'descent' && arrival.ms < ARRIVAL_GAP_MS

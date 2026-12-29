@@ -18,14 +18,16 @@ const RETURN_SPEED = 150;
 /**
  * Whether the pilot of `run`, who is MIA, is due back: the MIA screen has been
  * seen, and the wave they were lost in is over. Lost between two waves, they
- * are due at once. Not once the run is over, or won, but in a shared world, where
- * no Victory comes after the last wave and the world goes on (#3032, `coopRules`).
+ * are due at once, and so with nobody left up to end it (#3648). Not once the
+ * run is over, or won, but in a shared world, where no Victory comes after the
+ * last wave and the world goes on (#3032, `coopRules`).
  */
 export function dueBack(run: Run, rules: RunRules): boolean {
 	const w = run.waves;
 	const { mia } = run.death;
 	if (!mia || !w || w.over || w.quit || !rules.death || !rules.arrival) return false;
 	if (!canRetry(run.death, run.clock, rules.death, true)) return false;
+	if (mia.deserted) return true;
 	if (w.phase === 'fighting') return mia.wave !== undefined && mia.wave < w.index;
 	return w.phase !== 'won' || rules.waves?.victoryMs === Infinity;
 }

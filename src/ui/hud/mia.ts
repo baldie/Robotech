@@ -38,7 +38,7 @@ export interface MiaWait {
 	readonly watching: string | null;
 	/** There is another to watch: a press goes to them. */
 	readonly many: boolean;
-	/** The wave is cleared: they are next through the doors. */
+	/** The wave is cleared, or nobody is left up to clear it (#3648): they are next through the doors. */
 	readonly cleared: boolean;
 }
 
