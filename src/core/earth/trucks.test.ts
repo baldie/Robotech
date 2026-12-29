@@ -159,23 +159,26 @@ const scrap = (run: Run, have: number): Run => ({ ...run, scrap: { ...run.scrap!
 
 describe('spending scrap (#3438)', () => {
 	it('takes the price of a bigger tank out of the pilot’s scrap, twice, and then has none bigger', () => {
-		let run = scrap(open(), 20);
-		const [small, middle, big] = TRUCK.sizes;
-		const [first, second] = TRUCK.prices.tank;
-		expect([first, second]).toEqual([6, 10]);
+		let run = scrap(open(), 40);
+		const [small, middle, big, biggest] = TRUCK.sizes;
+		const [first, second, third] = TRUCK.prices.tank;
+		expect([first, second, third]).toEqual([6, 10, 14]);
 		expect(truckLines(run, rules)[0]).toEqual({
 			item: 'tank',
-			level: { now: 0, of: 2 },
+			level: { now: 0, of: 3 },
 			price: first
 		});
 		const was = run.tank!.level;
 		run = last(play(run, 1, buying('tank')));
 		expect(run.tank).toEqual({ level: was, max: middle });
 		expect(small).toBeLessThan(middle);
-		expect(run.scrap!.have).toBe(20 - first);
+		expect(run.scrap!.have).toBe(40 - first);
 		run = last(play(run, 1, buying('tank')));
 		expect(run.tank).toEqual({ level: was, max: big });
-		expect(run.scrap!.have).toBe(20 - first - second);
+		expect(run.scrap!.have).toBe(40 - first - second);
+		run = last(play(run, 1, buying('tank')));
+		expect(run.tank).toEqual({ level: was, max: biggest });
+		expect(run.scrap!.have).toBe(40 - first - second - third);
 		const rich = scrap(run, 99);
 		expect(truckRefusal(rich, rules, 'tank')).toBe('maxed');
 		const none = play(rich, 1, buying('tank'))[0]!;

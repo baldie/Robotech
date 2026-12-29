@@ -148,6 +148,7 @@ import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
+import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
 import type { ShopBoard } from './core/cassette/boards';
@@ -6810,7 +6811,12 @@ engine.runRenderLoop(() => {
 		gunView.tint(t.rim, t.core);
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
-	// In armour (#2915) the same sight reads its gun.
+	// In armour (#2915) the same sight reads its gun; shot colour follows the weapon's bought level (#3439).
+	const shotLevel = armoured
+		? truckLevel(run.trucks, 'gun')
+		: saddled
+			? 0
+			: truckLevel(run.trucks, 'blaster');
 	blasterView?.frame(
 		armoured
 			? { blaster: rider!.drive.armour!.gun }
@@ -6825,7 +6831,8 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		armoured ? (cityHere()?.drive?.muzzle() ?? null) : saddled ? null : (footStage?.muzzle ?? null)
+		armoured ? (cityHere()?.drive?.muzzle() ?? null) : saddled ? null : (footStage?.muzzle ?? null),
+		shotLevel
 	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
@@ -7738,9 +7745,14 @@ engine.runRenderLoop(() => {
 					// The gun's capacity is the pilot's (#1981): the wallet's ticks on the machine's bar.
 					podTicks(run.wallet, rules.economy)
 				)
-			: // The Cyclone's own, in armour (#2915).
+			: // The Cyclone's own, in armour (#2915, #3439).
 				rider && live && rules.drive!.code.inArmour(rider.drive)
-				? armourBars(rider.drive, rider.health, rider.armour)
+				? armourBars(
+						rider.drive,
+						rider.health,
+						rider.armour,
+						armourSalvoOf(run.trucks, rider.armour.missiles.salvo, rules.trucks?.tuning)
+					)
 				: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
 		(ended === null && down === null && run.tank) || null,

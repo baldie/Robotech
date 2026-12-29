@@ -12,8 +12,19 @@ import { drop, HAND, settled } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { lyingWorld, type Run, type RunRules, type RunStep, type StoreRefusal } from '../run';
+import { CELLS } from './cellTuning';
 import { isBike } from './garageStep';
-import { behindTruck, shutTrucks, truckTail, type Truck, type TruckTuning } from './trucks';
+import { BELT, fits, PICKUP } from './pickups';
+import {
+	behindTruck,
+	NO_TRUCK_LEVELS,
+	shutTrucks,
+	truckLevel,
+	truckTail,
+	type Truck,
+	type TruckTuning,
+	type TruckWeapon
+} from './trucks';
 
 /** A truck's tailgate started dropping or closing this step (#3460). */
 export interface TailgateEvent {
@@ -64,18 +75,70 @@ export function truckNow(run: Run, rules: RunRules): number | null {
 	return k < 0 ? null : k;
 }
 
-/** What they sell, as it stands for this run. */
+/** What they sell, as it stands for this run, in TRUCK_ITEMS order (#3439). */
 export function truckLines(run: Run, rules: RunRules): TruckLine[] {
 	const { sizes, prices } = rules.trucks!.tuning;
-	const now = sizes.filter((s) => s <= (run.tank?.max ?? 0)).length - 1;
+	const tankNow = Math.max(0, sizes.filter((s) => s <= (run.tank?.max ?? 0)).length - 1);
+	const weapon = (item: TruckWeapon): TruckLine => {
+		const now = truckLevel(run.trucks, item);
+		const list = prices[item];
+		return { item, level: { now, of: list.length }, price: list[now] ?? null };
+	};
 	return [
 		{
 			item: 'tank',
-			level: { now, of: sizes.length - 1 },
-			price: prices.tank[now] ?? null
+			level: { now: tankNow, of: sizes.length - 1 },
+			price: prices.tank[tankNow] ?? null
 		},
+		weapon('blaster'),
+		weapon('gun'),
+		weapon('missiles'),
+		{ item: 'canister', level: null, price: prices.canister },
 		{ item: 'mines', level: null, price: prices.mines }
 	];
+}
+
+/** Whether there is room for a bought canister (#3439): in the tank first, otherwise carried on the belt (#3436). */
+function canisterFits(run: Run): boolean {
+	const tankRoom = run.tank ? Math.max(0, run.tank.max - run.tank.level) : 0;
+	const beltRoom = run.cells ? Math.max(0, BELT - run.cells.belt) : 0;
+	return fits(CELLS.cell, true, tankRoom) || fits(CELLS.cell, true, beltRoom);
+}
+
+/** Delivers a bought canister (#3439): into the tank if there is room (overflow to belt), else onto the belt. Never repairs (#3435). */
+function deliverCanister(run: Run): Run {
+	const tank = run.tank!;
+	const tankRoom = Math.max(0, tank.max - tank.level);
+	let level = tank.level;
+	let toBelt: number;
+	if (fits(CELLS.cell, true, tankRoom)) {
+		const intoTank = Math.min(CELLS.cell, tankRoom);
+		level = tank.max - (level + intoTank) < 1e-6 ? tank.max : level + intoTank;
+		toBelt = CELLS.cell - intoTank;
+	} else {
+		toBelt = CELLS.cell;
+	}
+	const cells =
+		run.cells && toBelt > 1e-6
+			? { ...run.cells, belt: Math.min(BELT, run.cells.belt + toBelt) }
+			: run.cells;
+	const nextTank = level === tank.level ? tank : { ...tank, level };
+	// Run dry and refuelled in the saddle: clear dry once enough is in the tank (same as pickupStep `caught`).
+	const d = run.drive;
+	const drive =
+		d?.dry && nextTank.level >= PICKUP.catches
+			? (() => {
+					const { dry, ...rest } = d;
+					void dry;
+					return rest;
+				})()
+			: d;
+	return {
+		...run,
+		tank: nextTank,
+		...(cells ? { cells } : {}),
+		...(drive !== d ? { drive } : {})
+	};
 }
 
 /** Where a pair of mines goes: on the ground either side of truck `k`'s back, off the Cyclone and all that lies there. */
@@ -104,6 +167,7 @@ export function truckRefusal(run: Run, rules: RunRules, item: TruckItem): StoreR
 	const price = truckLines(run, rules).find((l) => l.item === item)!.price;
 	if (price === null) return 'maxed';
 	if ((run.scrap?.have ?? 0) < price) return 'short';
+	if (item === 'canister') return canisterFits(run) ? null : 'full';
 	return item === 'mines' && (!run.hand || !minePlaces(run, rules, k)) ? 'full' : null;
 }
 
@@ -117,6 +181,12 @@ function sold(run: Run, rules: RunRules, item: TruckItem): Run {
 			scrap,
 			tank: { ...run.tank!, max: rules.trucks!.tuning.sizes[line.level!.now + 1]! }
 		};
+	if (item === 'blaster' || item === 'gun' || item === 'missiles') {
+		const prev = run.trucks!.levels ?? NO_TRUCK_LEVELS;
+		const levels = { ...prev, [item]: prev[item] + 1 };
+		return { ...run, scrap, trucks: { ...run.trucks!, levels } };
+	}
+	if (item === 'canister') return deliverCanister({ ...run, scrap });
 	const { yaw } = rules.trucks!.at[truckNow(run, rules)!]!;
 	const hand = minePlaces(run, rules, truckNow(run, rules)!)!.reduce(
 		(h, at) => drop(h, { kind: 'mine' }, at, yaw, run.clock),
@@ -155,9 +225,10 @@ export function trucksStep(step: RunStep, asked: readonly TruckItem[], rules: Ru
 	const movingChanged = anyMoving
 		? !was.moving || moving.some((d, k) => d !== was.moving![k])
 		: was.moving !== undefined;
+	const kept = was.levels ? { levels: was.levels } : {};
 	let run =
 		gatesChanged || movingChanged
-			? { ...step.run, trucks: anyMoving ? { gates, moving } : { gates } }
+			? { ...step.run, trucks: anyMoving ? { ...kept, gates, moving } : { ...kept, gates } }
 			: step.run;
 	let store: RunStep['store'];
 	for (const item of asked) {

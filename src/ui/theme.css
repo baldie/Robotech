@@ -2130,7 +2130,8 @@ body[data-telemetry='boot'] #lock {
 		padding-right: 0.6rem;
 		font-size: clamp(0.7rem, 2.3vmin, 1rem);
 	}
-	#economy .chip .price::after {
+	#economy .chip .price::after,
+	#economy[data-money='scrap'] .chip .price:not(.word)::after {
 		content: none;
 	}
 	#economy .chip .note {

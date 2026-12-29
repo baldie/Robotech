@@ -27,7 +27,7 @@ import { isOff, soldierPose, type SoldierStage } from '../earth/soldierPose';
 import { isRoyalStage, royalPose, type RoyalStage } from '../earth/royalPose';
 import { isTrooperOff, trooperPose, type TrooperStage } from '../earth/trooperPose';
 import { enforcerPose, isEnforcerStage, type EnforcerStage } from '../earth/enforcerPose';
-import { bunchPose, isBunch, type BunchStage } from '../earth/bunchPose';
+import { bunchPose, isBunch, isBunchLevel, type BunchStage } from '../earth/bunchPose';
 import { isSwarmStage, swarmPose, type SwarmStage } from '../earth/swarmPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { isScrapStage, scrapPose, type ScrapStage } from '../earth/scrapPose';
@@ -658,7 +658,7 @@ function isStage(x: unknown): x is StartStage {
 		case 'bleed':
 			return isFinite(x['x']) && isFinite(x['z']) && isFinite(x['yaw']);
 		case 'bunch':
-			return isBunch(x['count']);
+			return isBunch(x['count']) && (x['level'] === undefined || isBunchLevel(x['level']));
 		case 'soldier':
 			return isOff(x['off']);
 		case 'trooper':
