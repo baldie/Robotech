@@ -14,6 +14,7 @@
  * they can be, ./scrapStep what a run does with them. Engine-free. Every number is
  * Scout's pick or the builder's guess (taste:pacing), not yet seen by David.
  */
+import { seeded } from '../breach/random';
 import type { Rect } from '../city/layout';
 import type { Vec3 } from '../math';
 
@@ -38,7 +39,7 @@ export const SCRAP = {
 	gapMs: 60,
 	flyMs: 340,
 	/** A house is thought about once the pilot is this near it (m), and its spots are certain this near. */
-	warm: 60,
+	warm: 90,
 	by: 3
 } as const;
 
@@ -57,10 +58,10 @@ export const SCRAP_WORTH = {
 	copier: 2,
 	dumpster: 2,
 	rubble: 2,
-	vending: 2,
 	car: 4,
 	pump: 4,
-	generator: 4
+	generator: 4,
+	transformer: 4
 } as const;
 export type ScrapKind = keyof typeof SCRAP_WORTH;
 
@@ -128,14 +129,115 @@ export interface ScrapTown {
 	readonly fallen: (building: number) => boolean;
 }
 
-/** `scrap` with about `want` more shining, as many indoors as out. */
+/** How far (x, z) is from place `p` on plan: a house's from its walls. */
+function off(p: ScrapPlace, at: { readonly x: number; readonly z: number }): number {
+	if ('part' in p) return Math.hypot(p.part.x - at.x, p.part.z - at.z);
+	const { x0, x1, z0, z1 } = p.lot;
+	return Math.hypot(Math.max(x0 - at.x, 0, at.x - x1), Math.max(z0 - at.z, 0, at.z - z1));
+}
+
+/**
+ * `scrap` with about `want` more shining: as many indoors as out, a mix of kinds,
+ * and in places that have never shone while there are any; then those emptied
+ * longest ago. At the `start` the first is in the wreck nearest the
+ * pilot, to be met early and out in the open; later ones keep off them.
+ */
 export function layScrap(
 	scrap: Scrap,
-	town: ScrapTown,
+	{ places, pilot, fallen }: ScrapTown,
 	want: number,
 	start = false,
 	t: ScrapTuning = SCRAP
 ): Scrap {
-	void [town, want, start, t];
-	return scrap;
+	const spots = [...scrap.spots];
+	let { laid } = scrap;
+	const inside = (n: number) => 'house' in places[n]!;
+	const stands = (p: ScrapPlace) => {
+		const building = 'house' in p ? p.house : p.building;
+		return building === undefined || !fallen(building);
+	};
+	for (let added = 0; added < want;) {
+		const lit = spots.filter(shining).map((s) => s.place);
+		if (lit.length >= t.most) break;
+		const wants = lit.filter(inside).length * 2 <= lit.length;
+		/** The places of `from` one may go in now, by how well they do: kept off the pilot, and off their like. */
+		const open = (from: readonly number[], indoors: boolean) =>
+			from.filter((n) => {
+				const p = places[n]!;
+				if (inside(n) !== indoors || !stands(p)) return false;
+				if (!start && off(p, pilot) < t.away) return false;
+				return lit.every((m) => {
+					const o = places[m]!;
+					if ('house' in p) return !('house' in o) || o.house !== p.house;
+					return !('part' in o) || o.part.kind !== p.part.kind || off(o, p.part) > t.alike;
+				});
+			});
+		const shone = new Set(spots.map((s) => s.place));
+		const fresh = places.flatMap((_, n) => (shone.has(n) ? [] : [n]));
+		const old = [...spots]
+			.filter((s) => !shining(s))
+			.sort((a, b) => a.emptiedAt! - b.emptiedAt!)
+			.map((s) => s.place);
+		const never = [open(fresh, wants), open(fresh, !wants)].find((l) => l.length);
+		const again = never ? null : [open(old, wants), open(old, !wants)].find((l) => l.length);
+		if (!never && !again) break;
+		const rnd = seeded((scrap.seed ^ Math.imul(laid + 1, 0x9e37_79b1)) >>> 0);
+		const pick = () => {
+			if (again) return again[0]!;
+			if (start && !laid) {
+				const early = fresh.filter((n) => isCarPlace(places[n]!));
+				if (!early.length) return fresh.find(inside)!;
+				return early.reduce((a, b) => (off(places[b]!, pilot) < off(places[a]!, pilot) ? b : a));
+			}
+			// Out of doors, of the kind there is least of.
+			const kindOf = (n: number) => {
+				const p = places[n]!;
+				return 'part' in p ? p.part.kind : null;
+			};
+			const many = (n: number) => lit.filter((m) => kindOf(m) === kindOf(n)).length;
+			const least = inside(never![0]!) ? 0 : Math.min(...never!.map(many));
+			const kinds = [...new Set(never!.map(kindOf))].filter(
+				(k) => k === null || lit.filter((m) => kindOf(m) === k).length === least
+			);
+			const kind = kinds[Math.floor(rnd() * kinds.length)];
+			const some = never!.filter((n) => kindOf(n) === kind);
+			return some[Math.floor(rnd() * some.length)]!;
+		};
+		const place = pick();
+		const was = spots.findIndex((s) => s.place === place);
+		if (was >= 0) spots.splice(was, 1);
+		spots.push({ place });
+		laid++;
+		added += worthOf(places[place]!);
+	}
+	return { ...scrap, spots, laid };
+}
+
+const isCarPlace = (p: ScrapPlace): boolean => 'part' in p && p.part.kind === 'car';
+
+/** The pieces worth `worth` that jump out of `part`, one apiece. */
+export const piecesOf = ({ x, y, z, yaw }: ScrapPart, worth: number, clock: number): ScrapPiece[] =>
+	Array.from({ length: worth }, (_, k) => ({
+		from: { x, y, z },
+		yaw: yaw + ((k + 0.5) / worth - 0.5) * 1.8,
+		worth: 1,
+		since: clock + k * SCRAP.gapMs
+	}));
+
+/** Whether a piece has got to the pilot. */
+export const landed = (p: ScrapPiece, clock: number): boolean =>
+	clock - p.since >= SCRAP.popMs + SCRAP.flyMs;
+
+/** Where a piece is at `clock`, on its way to `to`: out and up, and then in. */
+export function pieceAt({ from, yaw, since }: ScrapPiece, to: Vec3, clock: number): Vec3 {
+	const ms = Math.max(0, clock - since);
+	const pop = Math.min(1, ms / SCRAP.popMs);
+	const out = {
+		x: from.x + Math.sin(yaw) * 0.55 * pop,
+		y: from.y + 0.45 * Math.sin((pop * Math.PI) / 1.6),
+		z: from.z + Math.cos(yaw) * 0.55 * pop
+	};
+	const k = Math.min(1, Math.max(0, ms - SCRAP.popMs) / SCRAP.flyMs) ** 2;
+	const mid = (a: 'x' | 'y' | 'z') => out[a] + (to[a] - out[a]) * k;
+	return { x: mid('x'), y: mid('y'), z: mid('z') };
 }

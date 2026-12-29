@@ -8,6 +8,7 @@ import { calm } from '../players/stepWorld.checks';
 import { hands } from '../players/hands.checks';
 import { activeHold, useOffer, type Run } from '../run';
 import { CELLS } from './cells';
+import * as waves from './invidWaves.checks';
 import { MINE } from './mines';
 import { layScrap, SCRAP, shining, type Scrap, type ScrapKind } from './scrap';
 import {
@@ -77,7 +78,6 @@ describe('new scrap (#3438)', () => {
 		...run,
 		waves: { index: 0, phase: 'quiet', phaseMs: 0, escorts: [] }
 	});
-	const waving = rulesFor();
 
 	it('never comes from waiting: a minute in the lull brings none', () => {
 		const run = lull({ ...begin(), scouts: [] });
@@ -86,26 +86,23 @@ describe('new scrap (#3438)', () => {
 	}, 60_000);
 
 	it('comes with a wave beaten, away from the pilot, where none has shone before', () => {
-		const run = begin(waving);
-		const down = (run.scouts ?? []).map((s) => ({
-			...s,
-			fell: 1,
-			health: { ...s.health, left: 0 }
-		}));
-		expect(down.length).toBeGreaterThan(0);
-		const steps = play(
-			{ ...run, scouts: down as unknown as Run['scouts'] & {} },
-			200,
-			STAND,
-			waving
-		);
+		const run = waves.begin();
+		const steps = play(waves.killAll(run), 200, STAND, waves.rules);
 		expect(steps.filter((s) => s.waves?.cleared === 0)).toHaveLength(1);
 		const [was, now] = [run.scrap!, last(steps).scrap!];
 		expect(now.spots.slice(0, was.spots.length)).toEqual(was.spots);
 		expect(now.spots.length).toBeGreaterThan(was.spots.length + 3);
 		expect(new Set(now.spots.map((s) => s.place)).size).toBe(now.spots.length);
-		expect(worthOut(last(steps), waving) - worthOut(run, waving)).toBeGreaterThanOrEqual(12);
-		expect(worthOut(last(steps), waving) - worthOut(run, waving)).toBeLessThan(16);
+		expect(worthOut(last(steps), waves.rules) - worthOut(run, waves.rules)).toBeGreaterThanOrEqual(
+			12
+		);
+		expect(worthOut(last(steps), waves.rules) - worthOut(run, waves.rules)).toBeLessThan(16);
+		const { x, z } = run.drive!;
+		for (const { place } of now.spots.slice(was.spots.length)) {
+			const p = places(waves.rules)[place]!;
+			if ('part' in p)
+				expect(Math.hypot(p.part.x - x, p.part.z - z)).toBeGreaterThan(SCRAP.away - 5);
+		}
 	});
 
 	const town = { places: places(), pilot: { x: 0, y: 0, z: 0 }, fallen: () => false };
@@ -150,7 +147,7 @@ describe('taking it (#3438)', () => {
 		const run = at(place);
 		expect(useOffer(run, rules)).toBe('salvage');
 		const steps = taken(run);
-		const worth = kind === 'car' || kind === 'pump' || kind === 'generator' ? 4 : 2;
+		const worth = ['car', 'pump', 'generator', 'transformer'].includes(kind) ? 4 : 2;
 		const outs = steps.flatMap((s) => (s.scrap?.out ? [s.scrap.out] : []));
 		expect(outs).toHaveLength(1);
 		expect(outs[0]!.pieces).toBe(worth);
@@ -270,11 +267,13 @@ describe('beside a spot, whatever is in hand (#3438)', () => {
 
 	it('nor pours into the Cyclone standing there', () => {
 		const run = at(CAR);
+		// At their right hand, clear of the part.
 		const { x, z } = run.foot!.position;
+		const side = { x: x + Math.cos(run.foot!.yaw) * 0.95, z: z - Math.sin(run.foot!.yaw) * 0.95 };
 		const bike = rules.drive!.standing![0]!.id;
 		const by = {
 			...run,
-			cars: run.cars!.map((c) => (c.id === bike ? { ...c, x: x + 0.9, z } : c)),
+			cars: run.cars!.map((c) => (c.id === bike ? { ...c, ...side } : c)),
 			tank: { ...run.tank!, level: 1 },
 			cells: { ...run.cells!, belt: 9, whole: 9 }
 		};
@@ -367,6 +366,10 @@ describe('what comes down round it (#3438)', () => {
 		const now = partNow({ ...run, cars: [...run.cars!, moved] }, rules, CAR)!;
 		expect(now.x).toBeCloseTo(was.x + 3);
 		expect(now.z).toBeCloseTo(was.z);
+		// Blown up where it stands, it can still be salvaged, for as much.
+		const gone = { ...rules, drive: { ...rules.drive!, condition: () => 'gone' as const } };
+		expect(partNow(run, gone, CAR)!.y).toBeLessThan(was.y);
+		expect(have(last(taken(run, gone)))).toBe(4);
 	});
 
 	it('is worked at in core alone: a held Use with nothing there does nothing', () => {

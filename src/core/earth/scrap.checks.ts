@@ -23,7 +23,8 @@ import {
 	type ScrapPart,
 	type ScrapPlace
 } from './scrap';
-import { partNow } from './scrapStep';
+import { partNow, salvageNow } from './scrapStep';
+import { TOWN } from './town';
 import { atTruck } from './trucks';
 
 export const SEED = 5;
@@ -138,8 +139,8 @@ export const OUTDOORS: readonly ScrapKind[] = [
 	'rubble',
 	'copier',
 	'dumpster',
-	'vending',
-	'generator'
+	'generator',
+	'transformer'
 ];
 
 /** What is wrong with the places of `seed`'s town. `houses`: how many to go into. */
@@ -164,10 +165,23 @@ export function checkScrap(seed: number, houses = Infinity): string[] {
 		if (atTruck(town.layout.trucks, part.x, part.z)) say(`${it}, by a truck`);
 		if (outwards(part.x, part.z) > RINGS.sand[1]) say(`${it}, out on the sand`);
 	}
-	// Every house has some, no two alike, and each is walked to from a street door of it.
 	const ids = [...new Set(all.flatMap((p) => ('house' in p ? [p.house] : [])))];
-	const doors = town.layout.buildings.filter((b) => !b.prefab || b.prefab.id.length > 0).length;
-	if (ids.length < doors / 2) say(`${ids.length} houses with any`);
+	// What was left for it is solid, as it is drawn.
+	for (const item of [
+		'roofplant/transformer',
+		'alleyprops/dumpster',
+		'depotstores/generator',
+		'office/copier'
+	])
+		if (!town.world.boxes.some((b) => b.placement?.item === item)) say(`${item} is not solid`);
+	// Each is had from where a pilot would stand to it.
+	const run = begin(r);
+	all.forEach((p, n) => {
+		if ('house' in p && !(ids.indexOf(p.house) < houses)) return;
+		if (salvageNow(at(n, run, r), r) !== n) say(`${JSON.stringify(p)}, not to be had`);
+	});
+	// Every house has some, no two alike, and each is walked to from a street door of it.
+	if (ids.length < TOWN.houses - 1) say(`${ids.length} houses with any`);
 	for (const id of ids.slice(0, houses)) {
 		const parts = r.scrap!.houses.of(id);
 		const want = all.filter((p) => 'house' in p && p.house === id).length;

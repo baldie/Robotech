@@ -119,7 +119,7 @@ export function pickUse(
 		: { centre: offer, side: null };
 }
 
-/** The offers whose hold does something (the repair, #446; the lift, #1730; the beacon's plant, #1868; a mine's, #2901; a throw's, #2900; a pull's, #3227; the tank's, #3436): the ring is theirs. */
+/** The offers whose hold does something (the repair, #446; the lift, #1730; the beacon's plant, #1868; a mine's, #2901; a throw's, #2900; a pull's, #3227; the tank's, #3436; a part's scrap, #3438): the ring is theirs. */
 export const holdOffer = (offer: ExitOffer) =>
 	offer === 'repair' ||
 	offer === 'inRepair' ||
@@ -132,7 +132,9 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'pull' ||
 	offer === 'pickPull' ||
 	offer === 'fill' ||
-	offer === 'pickFill';
+	offer === 'pickFill' ||
+	offer === 'salvage' ||
+	offer === 'pickSalvage';
 
 /** The mash's words on touch (#2355), where the prompt itself is tapped. */
 export const TAP_TO_THROW = 'Tap fast to throw';

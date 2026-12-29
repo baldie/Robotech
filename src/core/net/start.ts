@@ -109,7 +109,7 @@ export type StartStage =
 	  }
 	/** `?shotgarage=on` (#2902): the Earth town's Cyclone about to blow where it stands, so a garage opens. */
 	| { readonly kind: 'garage' }
-	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full, stopped behind the Earth town's truck N. */
+	/** `?shottruck=N` (#2903): the pilot beside the Cyclone, its tank full and scrap on them, stopped behind the Earth town's truck N. */
 	| { readonly kind: 'truck'; readonly truck: number }
 	/** `?shotflower=N:<state>` (#3227): the pilot before the Earth town's Flower of Life N, torn `tornMs` ago; null for a ripe one. */
 	/** `?shotscrap=<kind>[:<state>]` (#3438, earth/scrapPose). */
@@ -385,7 +385,13 @@ function atTruckBack(r: Run, rules: RunRules, k: number): Run {
 	const cars = r.cars.map((c) =>
 		c.id === id ? { ...c, ...kit.code.truckTail(t, 3), heading } : c
 	);
-	const parked = { ...r, cars, tank: { ...r.tank, level: r.tank.max } };
+	const parked = {
+		...r,
+		cars,
+		tank: { ...r.tank, level: r.tank.max },
+		// ...with enough on them for all that is sold (#3438).
+		...(r.scrap ? { scrap: { ...r.scrap, have: 20 } } : {})
+	};
 	const beside = { ...kit.code.truckTail(t, 3, 0.9), y: 0 };
 	return placePilot(parked, rules, beside, t.yaw - Math.PI / 2);
 }

@@ -101,7 +101,7 @@ describe('riding up to one (#2903)', () => {
 		const falling = steps.find((s) => s.run.trucks!.gates[0]! > 0 && s.run.trucks!.gates[0]! < 1)!;
 		expect(truckNow(falling.run, rules)).toBeNull();
 		expect(truckNow(run, rules)).toBe(0);
-		const bought = play(run, 1, buying('tank'))[0]!;
+		const bought = play({ ...run, scrap: { ...run.scrap!, have: 6 } }, 1, buying('tank'))[0]!;
 		expect(bought.store).toEqual({ bought: 'tank' });
 		// Off again, and it shuts with one closing event.
 		const gone = { ...run, drive: { ...run.drive!, ...truckTail(at!, 20) } };
