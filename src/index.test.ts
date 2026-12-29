@@ -1,3 +1,4 @@
+import { LOADING_LINE_EARTH, LOADING_LINE_SHIP, loadingLine } from './core/biomeCard/card';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { biomeName } from './core/biomeCard/card';
@@ -26,6 +27,40 @@ describe('index.html text', () => {
 	it('is valid UTF-8 with no replacement characters (#104: "SDF-1�")', () => {
 		expect(html).not.toContain('�');
 		expect(html).toContain('Loading jet fighter and Star Defense Fortress 1 (SDF-1)…');
+	});
+
+	it('says Earth, not the Veritech or SDF-1, on an Earth first paint (#3645)', () => {
+		expect(html.split(LOADING_LINE_EARTH).length - 1).toBe(2);
+		expect(loadingLine('earth')).toBe('Loading Earth…');
+		expect(loadingLine('city')).toBe('Loading jet fighter and Star Defense Fortress 1 (SDF-1)…');
+		expect(loadingLine('space')).toBe('Loading jet fighter and Star Defense Fortress 1 (SDF-1)…');
+		expect(html).toContain(LOADING_LINE_SHIP);
+	});
+
+	it('says Earth on first paint for a link or a stored Start in pick (#3645)', () => {
+		const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+			.map((m) => m[1]!)
+			.find((c) => c.includes('robotech.startbiome') && c.includes(LOADING_LINE_EARTH))!;
+		const paint = (search: string, store: Record<string, string> = {}) => {
+			const line = { textContent: LOADING_LINE_SHIP };
+			new Function('location', 'document', 'localStorage', code)(
+				{ search },
+				{ getElementById: () => line },
+				{ getItem: (key: string) => store[key] ?? null }
+			);
+			return line.textContent;
+		};
+		const unlocked = { 'robotech.dev': '1' };
+		expect(paint('?biome=earth')).toBe(LOADING_LINE_EARTH);
+		for (const start of ['earth', 'yard', 'opening'])
+			expect(paint('', { ...unlocked, 'robotech.startbiome': start })).toBe(LOADING_LINE_EARTH);
+		// Not Earth: no pick, a locked device, the city pick, or a link word that wins.
+		expect(paint('')).toBe(LOADING_LINE_SHIP);
+		expect(paint('', { 'robotech.startbiome': 'earth' })).toBe(LOADING_LINE_SHIP);
+		expect(paint('', { ...unlocked, 'robotech.startbiome': 'city' })).toBe(LOADING_LINE_SHIP);
+		expect(paint('?biome=city', { ...unlocked, 'robotech.startbiome': 'earth' })).toBe(
+			LOADING_LINE_SHIP
+		);
 	});
 
 	it('declares its charset first thing in <head>', () => {

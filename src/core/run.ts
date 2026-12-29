@@ -682,7 +682,7 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
-		/** The swarm experiment (#3507, earth/swarm), put there by the tools alone. Absent: the Scouts as shipped. */
+		/** The swarm experiment (#3507, earth/swarm), put there by the tools or Options > Experimental > Invid swarm (#3511). Absent: the Scouts as shipped. */
 		readonly swarm?: Swarm;
 	} | null;
 	/**
@@ -2881,6 +2881,7 @@ function gunBroken(step: RunStep, rules: RunRules): RunStep {
 	const gun = step.gun;
 	const panes = rules.roam?.foeGlass ? rules.roam.world.panes : undefined;
 	if (!panes || !gun?.from || !gun.shots.length) return step;
+	const fallen = rules.roam?.world.occluders.world.fallen;
 	const ids: string[] = [];
 	for (const shot of gun.shots) {
 		if (shot.lands !== 'world' || shot.tree) continue;
@@ -2890,7 +2891,11 @@ function gunBroken(step: RunStep, rules: RunRules): RunStep {
 			continue;
 		}
 		const pane = paneAt(panes, shot.to, sub(shot.to, gun.from));
-		if (pane) ids.push(pane.id);
+		if (!pane) continue;
+		// A fallen building's rubble holds no glass (#3636).
+		const building = Number.parseInt(pane.id, 10);
+		if (rules.ruins?.fallen(building) || fallen?.has(building)) continue;
+		ids.push(pane.id);
 	}
 	const run = withBroken(step.run, ids);
 	return run === step.run ? step : { ...step, run };
@@ -6182,6 +6187,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
+	const shelter = rules.flowers?.code.shelterNow(run, rules);
 	const shakes =
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
@@ -6200,13 +6206,23 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
 			(s.royal && royals
-				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
-					? enforcers.stepOne(s, seen, world, pulses, fallen)
+					? enforcers.stepOne(s, seen, world, pulses, fallen, shelter)
 					: s.trooper && troopers
-						? troopers.stepOne(s, seen, quarry.position, world, shakes, others, fallen, rumbles)
+						? troopers.stepOne(
+								s,
+								seen,
+								quarry.position,
+								world,
+								shakes,
+								others,
+								fallen,
+								rumbles,
+								shelter
+							)
 						: s.kind && soldiers
-							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles)
+							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 							: stepScout(
 									s,
 									seen,

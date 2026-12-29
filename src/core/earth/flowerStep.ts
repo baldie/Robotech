@@ -20,8 +20,10 @@ import {
 	grown,
 	PATCH,
 	ripeFlowers,
+	shelterOf,
 	type FlowerTuning,
-	type Patch
+	type Patch,
+	type Shelter
 } from './flowers';
 import { mindedBy, NO_PLANTS, type Plants, type Scout } from './scout';
 
@@ -32,6 +34,8 @@ export interface FlowerRules {
 	readonly code: typeof FLOWER_CODE;
 	/** The town's patches, in `Flowers.torn`'s order. */
 	readonly at: readonly Patch[];
+	/** They hide whoever is in or behind one from the Invid's guns (#3586, Experimental). Absent: they do not. */
+	readonly shelter?: true;
 }
 
 const foot = ({ x, z }: Patch): Vec3 => ({ x, y: 0, z });
@@ -231,6 +235,10 @@ function brushes(step: RunStep, rules: RunRules): RunStep {
 	return { ...step, run: { ...run, brushing: true }, brushed: { x, y, z } };
 }
 
+/** What the plants hide from the Invid's guns this step (#3586): undefined with the switch off, or every one bare. */
+const shelterNow = (run: Run, { flowers: kit }: RunRules): Shelter | undefined =>
+	kit?.shelter && shelterOf(kit.at, run.flowers, run.clock, kit.tuning);
+
 /** What `RunRules.flowers` brings with it, for `stepRun` and the page. */
 export const FLOWER_CODE = {
 	ripeFlowers,
@@ -240,6 +248,7 @@ export const FLOWER_CODE = {
 	tear,
 	tornPulses,
 	plantsNow,
+	shelterNow,
 	wade,
 	brushes
 } as const;

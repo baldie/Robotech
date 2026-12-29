@@ -6,15 +6,20 @@ import { citySim } from '../city/simCity';
 import { defaultGrazeTuning } from '../collision/graze';
 import { createHealth } from '../combat/damage';
 import { scoutAt, scoutWorld, stepScout } from '../earth/scout';
+import { aimAt } from '../gun/gun';
 import { STEP_MS } from '../loop';
 import { length, scale, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { cityRulesData } from '../net';
+import { buildCityRules } from '../net/cityRules';
+import { startRun } from '../net/start';
+import { code } from '../players/hands.checks';
+import { stepRun, type Run } from '../run';
 import { createAlert, glimpse, sightLine } from './alert';
 import { stepBuildingSearch } from './buildingSearch';
 import { roundEnd } from './glassRounds';
 import type { Lead } from './lead';
-import { markLine, roamRules, senseRoam, sheltered, shelterOf, startRoam } from './roam';
+import { glassLine, markLine, roamRules, senseRoam, sheltered, shelterOf, startRoam } from './roam';
 import { createTactic, stepTactic } from './tactics';
 
 function fallenState(id: number, settled = true): Ruined {
@@ -252,6 +257,145 @@ describe('fallen building sight, shelter, and tactics (#3634)', () => {
 		expect(res.reached).toBe(false);
 		expect(res.hit).toBeUndefined();
 		expect(res.through).toBeUndefined();
+	});
+
+	it('Macross City: broken ground-floor panes of a fallen building do not let player or enemy rounds pass through rubble (#3636)', () => {
+		const { city, ruins, id, b, cx } = macrossFixture();
+		ruins.stand(fallenState(id), SETTLED_MS);
+		expect(ruins.fallen(id)).toBe(true);
+
+		const panes = city.roam.panes!;
+		const rubbleBox = city.roam.buildings[id]!.boxes[0]!;
+		const boxTop = rubbleBox.center.y + rubbleBox.half.y;
+		const ghost = panes
+			.near({ x: cx, y: Math.min(2, boxTop - 0.3), z: b.lot.z0 }, 20)
+			.find(
+				(p) =>
+					p.pane.id.startsWith(`${id}.`) &&
+					p.pane.y < boxTop - 0.2 &&
+					Math.abs(p.pane.z - b.lot.z0) < 0.5
+			)?.pane;
+		expect(ghost).toBeDefined();
+
+		// Wounding a building before collapse leaves its shattered panes in run.broken.
+		const broken = new Set([ghost!.id]);
+		const from = { x: ghost!.x, y: ghost!.y, z: b.lot.z0 - 15 };
+		const insideRubble = { x: ghost!.x, y: ghost!.y, z: b.lot.z0 + 4 };
+		const beyondRubble = { x: ghost!.x, y: ghost!.y, z: b.lot.z1 + 10 };
+
+		for (const use of ['playerRound', 'enemyRound'] as const) {
+			const end = roundEnd(city.roam.occluders, from, insideRubble, use, { panes, broken });
+			expect(end.reached).toBe(false);
+			expect(end.point.z).toBeLessThanOrEqual(b.lot.z0 + 0.2);
+			expect(end.hit).toBeUndefined();
+			expect(end.through).toBeUndefined();
+		}
+
+		// Gun-pod aimAt and enemy glassLine also stop on the collapsed rubble.
+		const shot = aimAt(
+			{
+				origin: from,
+				direction: { x: 0, y: 0, z: 1 },
+				muzzle: { x: from.x, y: from.y, z: from.z + 1 }
+			},
+			{ occluders: city.roam.occluders, target: beyondRubble, windows: { panes, broken } }
+		);
+		expect(shot.lands).toBe('world');
+		expect(shot.to.z).toBeLessThanOrEqual(b.lot.z0 + 0.2);
+		expect(shot.pane).toBeUndefined();
+		expect(
+			glassLine(city.roam, from, {
+				position: { x: beyondRubble.x, y: 0, z: beyondRubble.z },
+				afoot: true,
+				forward: null
+			})
+		).toBe(false);
+
+		// While still sinking (before settling), the rubble box still stops rounds.
+		ruins.stand(fallenState(id, false), (RUIN.rumbleS + RUIN.sinkS * 0.5) * 1000);
+		const sinking = roundEnd(city.roam.occluders, from, insideRubble, 'playerRound', {
+			panes,
+			broken
+		});
+		expect(sinking.reached).toBe(false);
+		expect(sinking.point.z).toBeLessThanOrEqual(b.lot.z0 + 0.2);
+
+		// Sanity check: on a standing building (after reset), the same broken pane lets the round through.
+		ruins.stand(undefined, 0);
+		const standing = roundEnd(city.roam.occluders, from, insideRubble, 'playerRound', {
+			panes,
+			broken
+		});
+		expect(standing.reached).toBe(true);
+		expect(standing.through).toEqual([ghost!.id]);
+	});
+
+	it('Macross City: gun-pod fire hitting a fallen building rubble pile does not record a ghost broken pane (#3636)', () => {
+		const { city, id, b, cx } = macrossFixture();
+		const data = cityRulesData('', { seed: 7, lowPower: false, arrival: true });
+		const rules = buildCityRules(data, code, { sim: city });
+		const fallen = fallenState(id);
+		rules.ruins!.stand(fallen, SETTLED_MS);
+
+		const rubbleBox = city.roam.buildings[id]!.boxes[0]!;
+		const boxTop = rubbleBox.center.y + rubbleBox.half.y;
+		const ghost = city.roam
+			.panes!.near({ x: cx, y: Math.min(2, boxTop - 0.3), z: b.lot.z0 }, 20)
+			.find(
+				(p) =>
+					p.pane.id.startsWith(`${id}.`) &&
+					p.pane.y < boxTop - 0.2 &&
+					Math.abs(p.pane.z - b.lot.z0) < 0.5
+			)?.pane;
+		expect(ghost).toBeDefined();
+
+		const idle = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
+			fire: () => false
+		};
+		let run: Run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		for (let k = 0; k < 400; k++) {
+			run = stepRun(run, idle, rules).run;
+			if (!run.opening && run.mission.phase === 'free-flight' && (run.gear?.extension ?? 0) === 0)
+				break;
+		}
+		expect(run.mission.phase).toBe('free-flight');
+		expect(run.gear?.extension ?? 0).toBe(0);
+
+		// Fly in the open street clear of the ground, pitched down onto the ghost shopfront pane below rubble top.
+		const dz = 15;
+		const startY = 3.6;
+		const pitch = Math.atan2(startY - 0.4 - 1.0, dz - 2.2);
+		const orientation = { x: Math.sin(pitch / 2), y: 0, z: 0, w: Math.cos(pitch / 2) };
+		const muzzle = rules.guardian!.fighterAim!({
+			position: { x: 0, y: 0, z: 0 },
+			orientation,
+			speed: 0
+		}).origin;
+		const aimed: Run = {
+			...run,
+			clock: SETTLED_MS,
+			ruins: fallen,
+			broken: [],
+			craft: {
+				position: {
+					x: ghost!.x - muzzle.x,
+					y: startY,
+					z: b.lot.z0 - dz
+				},
+				orientation,
+				speed: 0
+			}
+		};
+
+		const step = stepRun(aimed, { ...idle, fire: () => true }, rules);
+		expect(step.gun?.shots.length).toBeGreaterThan(0);
+		for (const s of step.gun!.shots) {
+			expect(s.lands).toBe('world');
+			expect(s.to.z).toBeLessThanOrEqual(b.lot.z0 + 0.2);
+		}
+		expect(step.run.broken ?? []).not.toContain(ghost!.id);
 	});
 
 	it('Earth: an Invid looking across a collapsed house sees a pilot standing in plain sight on its rubble', () => {

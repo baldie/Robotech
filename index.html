@@ -253,6 +253,25 @@
 				aria-describedby="controls"
 			></canvas>
 			<p role="status" id="loading">Loading jet fighter and Star Defense Fortress 1 (SDF-1)…</p>
+			<script>
+				// Earth has no jet fighter or SDF-1 to name (#3645): its first paint says Earth.
+				// Held to card.ts's LOADING_LINE_EARTH by index.test.ts. Reads the link, then the
+				// Start in pick (an unlocked device only), as the title script above does.
+				(function () {
+					var query = new URLSearchParams(location.search);
+					var earth = (query.get('biome') || '').trim().toLowerCase() === 'earth';
+					if (!earth && !query.has('biome') && !query.has('at')) {
+						try {
+							if (localStorage.getItem('robotech.dev') === '1')
+								earth =
+									['earth', 'yard', 'opening'].indexOf(
+										localStorage.getItem('robotech.startbiome')
+									) >= 0;
+						} catch (error) {}
+					}
+					if (earth) document.getElementById('loading').textContent = 'Loading Earth…';
+				})();
+			</script>
 			<div id="sight" aria-hidden="true"></div>
 			<div id="reticle" aria-hidden="true"></div>
 			<nav aria-label="Flight options">
@@ -322,6 +341,7 @@
 						return;
 					}
 					var card = document.getElementById('biome-card');
+					document.getElementById('loading').textContent = 'Loading Earth…';
 					card.querySelector('.biome-card-name').textContent = 'Earth';
 					card.querySelector('.biome-card-slow').hidden = false;
 					card.hidden = false;

@@ -19,6 +19,7 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
+import type { Vec3 } from '../math';
 import { atGarage, moundRect, toRect } from './garage';
 import { outwards, RINGS } from './land';
 import { atMesa } from './mesa';
@@ -38,6 +39,8 @@ export const FLOWERS = {
 	/** The pilot pulls from this near its middle (m), and no further than `level` over or under its foot. */
 	near: 2.3,
 	level: 1.5,
+	/** Torn, it hides nobody from the Invid's guns (#3586) till it is grown back this far (0 to 1), when its flowers start to open. */
+	shelters: 0.15,
 	/** Pushing through one (#3371): this share of their pace on their feet, in the Cyclone's armour too... */
 	wade: 0.45,
 	/** ...and whatever carries a pilot in faster than this (m/s), on foot or on its wheels, is dragged down toward it... */
@@ -150,6 +153,49 @@ export const atFlowers = (
 	z: number,
 	by = 0
 ): boolean => !!patches?.some((p) => gap(p, { x, z }) < PATCH.spread + by);
+
+/**
+ * Whether an Invid at `from` that would fire at `at` has one of its own plants in the way
+ * (#3586, Experimental), and so does not. Absent: nothing keeps it from firing.
+ */
+export type Shelter = (from: Spot, at: Vec3) => boolean;
+
+/**
+ * What `patches` hide from the Invid's guns at `clock`: whoever is in among the vines of
+ * one that is not bare, or has it between them and the gun. That is by the plan alone, so
+ * one that looks down over a plant spares whoever is behind it too; somebody up over the
+ * top of it is not hiding. Undefined where every one is bare.
+ */
+export function shelterOf(
+	patches: readonly Patch[],
+	f: Flowers | undefined,
+	clock: number,
+	t: FlowerTuning = FLOWERS
+): Shelter | undefined {
+	const up = patches.filter((_, k) => grown(f, k, clock, t) >= t.shelters);
+	if (!up.length) return undefined;
+	return (from, at) => {
+		if (at.y >= PATCH.tall[1]) return false;
+		const [dx, dz] = [at.x - from.x, at.z - from.z];
+		const long = dx * dx + dz * dz;
+		return up.some((p) => {
+			const along = long && ((p.x - from.x) * dx + (p.z - from.z) * dz) / long;
+			const k = Math.min(1, Math.max(0, along));
+			return gap(p, { x: from.x + dx * k, z: from.z + dz * k }) < PATCH.spread;
+		});
+	};
+}
+
+/** Whether `shelter` keeps an Invid with its guns at `from` from firing at any of `at`: where it has its quarry, and what it is already on. */
+export const holdsFire = (
+	shelter: Shelter | undefined,
+	from: readonly Spot[],
+	at: readonly (Vec3 | null | undefined)[]
+): boolean => !!shelter && at.some((p) => !!p && from.some((g) => shelter(g, p)));
+
+/** `?flowershelter=on` (#3586, Experimental): the plants hide whoever is in or behind one from the Invid's guns. A `sim` switch: it changes who is shot at. */
+export const pickFlowerShelter = (search: string): boolean =>
+	new URLSearchParams(search).get('flowershelter')?.trim().toLowerCase() === 'on';
 
 /** What the patches are laid clear of: the town as it stands, all else in it. */
 export interface FlowerTown extends Pick<

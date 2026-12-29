@@ -352,6 +352,22 @@ describe('the arrival in the city (#215)', () => {
 		expect(leave).toMatch(/rules = spaceRules;[\s\S]*game\.showSpace\(true\)/);
 	});
 
+	it('drops strikeView on leave and clears it in beaconFrame when no beacon is in play (#3654)', () => {
+		const leaveStart = source.indexOf('leave(built) {');
+		expect(leaveStart).toBeGreaterThan(-1);
+		const leaveEnd = source.indexOf('\n\t},', leaveStart);
+		const leaveBody = source.slice(leaveStart, leaveEnd);
+		expect(leaveBody).toContain('strikeView?.dispose();');
+		expect(leaveBody).toContain('strikeView = null;');
+
+		const bfStart = source.indexOf('function beaconFrame(');
+		expect(bfStart).toBeGreaterThan(-1);
+		const bfGuardEnd = source.indexOf('return;', bfStart);
+		const bfEarlyReturn = source.slice(bfStart, bfGuardEnd + 'return;'.length);
+		expect(bfEarlyReturn).toContain('strikeView?.frame(');
+		expect(bfEarlyReturn).toContain("delete document.body.dataset['beacon']");
+	});
+
 	it('clears the intruder wake on reset so a retry does not draw the dead run’s trail (#2095)', () => {
 		const reset = source.slice(source.indexOf('function reset('));
 		const body = reset.slice(0, reset.indexOf('\n}'));
