@@ -7,10 +7,12 @@
  * never writing into `run`.
  */
 import type { Ear } from '../core/audio/intruder';
+import type { StepSurface } from '../core/audio/steps';
 import type { Placement } from '../core/city/dressing';
 import type { CityLayout } from '../core/city/layout';
 import type { Ruins } from '../core/city/ruin';
 import type { MovedCar } from '../core/drive';
+import type { Vec3 } from '../core/math';
 import type { Run, RunRules, RunStep } from '../core/run';
 import { victorious, WAVES } from '../core/waves/waves';
 import type { EngineAudio } from './engineAudio';
@@ -50,10 +52,22 @@ export interface SoundFrameCtx {
 	readonly stormWind: number | null;
 }
 
+/** A pilot's foot coming down, this page's own or (with `from`) another player's. */
+export interface SoundFootstep {
+	readonly at: Vec3;
+	readonly surface: StepSurface;
+	readonly rules: RunRules;
+	/** Speed down (m/s) for a landing. */
+	readonly landed?: number | undefined;
+	readonly from?: { readonly gain: number; readonly pan: number } | undefined;
+}
+
 export interface SoundWire {
 	step?(ctx: SoundStepCtx): void;
 	frame?(ctx: SoundFrameCtx): void;
 	reset?(): void;
+	/** True when this sound played the footstep, so the floor's own stays quiet. */
+	footstep?(foot: SoundFootstep): boolean;
 }
 
 export type SoundWireFactory = (deps: SoundWireDeps) => SoundWire;
