@@ -347,6 +347,14 @@ describe('what comes down round it (#3438)', () => {
 		expect(have(last(play(back, TAKE_MS, held(Infinity), fell)))).toBe(2);
 	}, 60_000);
 
+	it('a ruined shop that falls leaves its printer’s scrap at the edge of the rubble', () => {
+		const n = placeOf('copier');
+		const { building } = places()[n] as { building?: number };
+		expect(building).toBeDefined();
+		const fell = { ...rules, ruins: { ...rules.ruins!, fallen: (id: number) => id === building } };
+		expect(partNow(at(n), fell, n)).toEqual(rules.scrap!.houses.edge(building!));
+	});
+
 	it('a wreck shoved along takes its scrap with it', () => {
 		expect(CAR).toBeGreaterThanOrEqual(0);
 		const place = places()[CAR]!;
