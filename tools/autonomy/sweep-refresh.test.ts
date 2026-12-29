@@ -293,6 +293,89 @@ describe('runRefreshPass (#1415)', () => {
 		expect(out.map((o) => o.outcome.kind)).toEqual(['pushed']);
 	});
 
+	// #3805: a refresh push cancels the PR's running CI and starts it over. `ci`
+	// and `visual` are created only once all their parts are done, so while CI
+	// runs a head shows parts such as `ci fast` and neither required check.
+	const at = (minutesAgo: number) => new Date(NOW.getTime() - minutesAgo * 60_000).toISOString();
+	const done = (id: number, name: string, conclusion = 'success', ago = 20): CheckRun => ({
+		id,
+		name,
+		status: 'completed',
+		conclusion,
+		startedAt: at(ago)
+	});
+	const going = (id: number, name: string, status = 'in_progress', ago = 10): CheckRun => ({
+		id,
+		name,
+		status,
+		conclusion: null,
+		startedAt: at(ago)
+	});
+	const refreshedWith = async (runs: CheckRun[], state = 'behind') => {
+		const f = fake([{ pr: pr(3), state, runs }], () => ({ merged: true }));
+		await runRefreshPass(f.deps);
+		return f.refreshed;
+	};
+
+	it.each<[string, CheckRun[]]>([
+		['visual itself is running', [done(1, 'ci'), going(2, 'visual')]],
+		['a part of ci is running and ci is not there yet', [going(1, 'ci fast'), done(2, 'visual')]],
+		['a part of visual is queued', [done(1, 'ci'), going(2, 'visual 1/3', 'queued')]],
+		['every part is done but ci has not reported', [done(1, 'ci fast'), done(2, 'visual')]],
+		[
+			'a failed part is being run again under an old red ci',
+			[done(1, 'ci', 'failure'), done(2, 'visual'), going(3, 'ci fast')]
+		],
+		[
+			'ci is running again after an older run that passed',
+			[done(1, 'ci'), done(2, 'visual'), going(3, 'ci')]
+		]
+	])('leaves a PR alone while its required checks run: %s (#3805)', async (_, runs) => {
+		expect(await refreshedWith(runs)).toEqual([]);
+		expect(await refreshedWith(runs, 'dirty')).toEqual([]);
+	});
+
+	it('refreshes it once they finish, green or red (#3805)', async () => {
+		const parts = [done(1, 'ci fast'), done(2, 'visual 1/3')];
+		expect(await refreshedWith([...parts, done(3, 'ci'), done(4, 'visual')])).toEqual(['issue-3']);
+		expect(await refreshedWith([...parts, done(3, 'ci', 'failure'), done(4, 'visual')])).toEqual([
+			'issue-3'
+		]);
+	});
+
+	it('does not wait for checks that never started, or that nobody requires (#3805)', async () => {
+		// GitHub starts no pull_request CI on a head that conflicts with main.
+		expect(await refreshedWith([], 'dirty')).toEqual(['issue-3']);
+		expect(
+			await refreshedWith([done(1, 'ci'), done(2, 'visual'), going(3, 'Vercel Preview Comments')])
+		).toEqual(['issue-3']);
+	});
+
+	it('does not wait for ever on a check GitHub left hanging (#1973, #3805)', async () => {
+		expect(await refreshedWith([done(1, 'ci'), going(2, 'visual', 'in_progress', 121)])).toEqual([
+			'issue-3'
+		]);
+		// Marked in_progress, but it carries a conclusion and an end: finished.
+		const ended = { ...going(2, 'visual'), conclusion: 'success', completedAt: at(1) };
+		expect(await refreshedWith([done(1, 'ci'), ended])).toEqual(['issue-3']);
+	});
+
+	it('a PR skipped for running checks takes no place in the cap (#3805)', async () => {
+		const running = [going(1, 'ci fast')];
+		const f = fake(
+			[
+				{ pr: pr(3), state: 'behind', runs: running },
+				{ pr: pr(4), state: 'behind' },
+				{ pr: pr(5), state: 'dirty', runs: running },
+				{ pr: pr(6), state: 'dirty' },
+				{ pr: pr(7), state: 'behind' }
+			],
+			() => ({ merged: true })
+		);
+		await runRefreshPass(f.deps);
+		expect(f.refreshed).toEqual(['issue-4', 'issue-6']);
+	});
+
 	it('does nothing with a cap of 0', async () => {
 		const f = fake([{ pr: pr(3), state: 'behind' }], () => ({ merged: true }));
 		expect(await runRefreshPass(f.deps, 0)).toEqual([]);
