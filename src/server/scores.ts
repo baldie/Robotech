@@ -79,6 +79,9 @@ export function fileStore(path: string, fs: FileStoreFs = NODE_FS): ScoreStore {
 /** Earth's board's file (#2906), beside the city's. */
 export const earthFile = (path: string): string => path.replace(/(\.json)?$/, '.earth$1');
 
+/** Fastest runs board's file (#3750), beside the city's. */
+export const speedFile = (path: string): string => path;
+
 export type PostResult =
 	| { readonly entry: BoardEntry; readonly rank: number | null; readonly view: BoardView }
 	| { readonly refused: PostRefusal };

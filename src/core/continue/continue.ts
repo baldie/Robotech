@@ -27,6 +27,12 @@ export interface Carried {
 	readonly worth: number;
 	/** How long it took on the sim clock, ms. */
 	readonly ms: number;
+	/**
+	 * True when the city leg started from the normal single-player start with a
+	 * clean link (#3750): eligible for the Fastest runs board if Earth is also
+	 * finished cleanly.
+	 */
+	readonly speedrun?: true;
 }
 
 const NOTHING: Carried = { kills: 0, worth: 0, ms: 0 };

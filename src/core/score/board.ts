@@ -16,8 +16,8 @@ import {
 import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
 
-/** The boards there are: Macross City's, and Earth's (#2906), whose waves are others and never compare. */
-export type BoardList = 'city' | 'earth';
+/** The boards there are: Macross City's, Earth's (#2906), and Fastest runs (#3750). */
+export type BoardList = 'city' | 'earth' | 'speed';
 
 /** How many the relay keeps, how many the menu shows, a build label's most characters. */
 export const BOARD = { keep: 100, show: 10, buildMost: 40 } as const;
@@ -203,7 +203,8 @@ function before(a: BoardEntry, b: BoardEntry): number {
 /** The board with `entry` on it, the top 100 kept, and the entry's rank (1 the top), null if it fell off. */
 export function rankOnBoard(
 	entries: readonly BoardEntry[],
-	entry: BoardEntry
+	entry: BoardEntry,
+	_list: BoardList = 'city'
 ): { readonly entries: readonly BoardEntry[]; readonly rank: number | null } {
 	const all = [...entries, entry].sort(before);
 	const at = all.indexOf(entry);
@@ -211,8 +212,8 @@ export function rankOnBoard(
 	return { entries: all.slice(0, BOARD.keep), rank: at + 1 };
 }
 
-/** What the menu reads: the top 10, and the 100th score once the board is full. */
-export function boardView(entries: readonly BoardEntry[]): BoardView {
+/** What the menu reads: the top 10, and the 100th score (or ms on speed) once the board is full. */
+export function boardView(entries: readonly BoardEntry[], _list: BoardList = 'city'): BoardView {
 	const sorted = [...entries].sort(before).slice(0, BOARD.keep);
 	return {
 		top: sorted.slice(0, BOARD.show),
@@ -220,10 +221,41 @@ export function boardView(entries: readonly BoardEntry[]): BoardView {
 	};
 }
 
-/** A score makes the top 100: above 0 and above the floor. Not knowing the board, the page may try. */
-export function makesBoard(score: number, view: BoardView | null): boolean {
+/** A score (or ms on speed) makes the top 100. Not knowing the board, the page may try. */
+export function makesBoard(
+	score: number,
+	view: BoardView | null,
+	_list: BoardList = 'city'
+): boolean {
 	if (!(score > 0)) return false;
 	return !view || view.floor === null || score > view.floor;
+}
+
+/** Least honest time (ms) for a full city + Earth speedrun (#3750). */
+export function speedLeastMs(): number {
+	return 0;
+}
+
+/** Where `ms` would rank in `view.top` on Fastest runs (1..10), or null if outside top 10 (#3750). */
+export function projectedRank(_ms: number, _view: BoardView | null): number | null {
+	return null;
+}
+
+/** True when `search` has no start, wave, debug, or `sim` switch (#3750). */
+export function cleanSpeedrunLink(_search: string): boolean {
+	return false;
+}
+
+/** True when a run over is eligible for the Fastest runs board (#3750). */
+export function isSpeedrunEligible(_input: {
+	readonly fromNormalStart: boolean;
+	readonly search: string;
+	readonly multiplayer: boolean;
+	readonly why: 'won' | 'mia' | 'quit';
+	readonly endless: boolean;
+	readonly wave: number;
+}): boolean {
+	return false;
 }
 
 /** The board's address on the multiplayer server (core/net/host): its origin over HTTP(S), at /scores. */

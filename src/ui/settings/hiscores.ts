@@ -29,7 +29,11 @@ export interface BoardRow {
 }
 
 /** The menu's rows: ranked from 1, this device's best line marked. */
-export function boardRows(view: BoardView, mine: ReadonlySet<string>): BoardRow[] {
+export function boardRows(
+	view: BoardView,
+	mine: ReadonlySet<string>,
+	_list: BoardList = 'city'
+): BoardRow[] {
 	let marked = false;
 	return view.top.map((e, i) => {
 		const own = !marked && mine.has(e.id);
@@ -125,8 +129,23 @@ export interface MineStore {
 }
 
 const MINE_KEY = 'robotech.hiscore.mine';
+/** Where this device keeps its own best speedrun time, ms (#3750). */
+export const BEST_SPEED_KEY = 'robotech.speed.best';
 /** The board keeps 100, so a device never needs more of its own. */
 const MINE_MOST = 100;
+
+/** This device's own best speedrun time in ms, or null if none stored (#3750). */
+export function bestSpeedMs(_store: MineStore | null): number | null {
+	return null;
+}
+
+/** Keeps a finished speedrun time if faster than this device's previous best (#3750). */
+export function recordBestSpeed(
+	_store: MineStore | null,
+	ms: number
+): { readonly best: number; readonly isNew: boolean } {
+	return { best: Math.round(ms), isNew: false };
+}
 
 /** This device's own lines' ids; none with no storage. */
 export function mineIds(store: MineStore | null): Set<string> {
@@ -182,13 +201,19 @@ const STATUS = {
 	empty: 'No scores yet. End a run with a kill to be the first'
 } as const;
 
+export type HiscoresSource =
+	| string
+	| null
+	| { readonly urls: Readonly<Record<BoardList, string | null>>; readonly initial?: BoardList };
+
 /**
- * The ESC menu's High scores (#1589): a button that shows the top 10, asked of
+ * The ESC menu's High scores (#1589, #3750): a button that shows the top 10, asked of
  * the relay each time it opens, this device's best line marked. Folded
  * whenever the menu opens. Never a blank list: it says loading, that the
  * board is empty, or that the relay can't be reached.
  */
-export function mountHiscores(dialog: HTMLElement, url: string | null, fetch: Fetch) {
+export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch: Fetch) {
+	const url = typeof source === 'object' && source !== null ? source.urls.city : source;
 	const button = dialog.querySelector<HTMLButtonElement>('#hiscores-show')!;
 	const board = dialog.querySelector<HTMLElement>('#hiscores-board')!;
 	const status = board.querySelector<HTMLElement>('#hiscores-status')!;

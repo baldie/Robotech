@@ -13,6 +13,7 @@ export type EarthEndingPhase = 'idle' | 'credits' | 'scores';
 
 export interface EarthEndingOptions {
 	readonly scoresUrl: string | null;
+	readonly speedScoresUrl?: string | null;
 	readonly fetch: Fetch;
 	readonly fetchCredits: () => Promise<string | null>;
 	readonly buildLabel: () => string;
@@ -54,7 +55,7 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 
 	return {
 		/** Finish chosen on Earth's Victory screen: silence game audio, roll credits, then scores. */
-		startFinish(over: RunOver, device: InputDevice) {
+		startFinish(over: RunOver, device: InputDevice, _speedrun = false) {
 			if (phase !== 'idle') return;
 			pendingOver = over;
 			phase = 'credits';

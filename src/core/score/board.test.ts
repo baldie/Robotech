@@ -1,18 +1,31 @@
 // The shared high-score board's rules (#1589, Slice 3, written first, #1527):
 // what a post must look like, the light anti-cheat, and the top 100.
 import { describe, expect, it } from 'vitest';
+import { ARRIVAL } from '../arrival/arrival';
+import { DOORS } from '../arrival/doors';
 import { TIERS } from '../combat/damage';
-import { enforcerCount, soldierCount, trooperCount } from '../earth/waveCounts';
-import { ENDLESS, LINEUP } from '../waves/waves';
+import {
+	EARTH_WAVES,
+	enforcerCount,
+	invidCount,
+	soldierCount,
+	trooperCount
+} from '../earth/waveCounts';
+import { RAID } from '../waves/raid';
+import { ENDLESS, LINEUP, WAVES } from '../waves/waves';
 import {
 	BOARD,
 	boardView,
+	CHECKS,
 	isScorePost,
 	killsMost,
+	listPath,
 	makesBoard,
-	rankOnBoard,
 	postRefusal,
+	projectedRank,
+	rankOnBoard,
 	scoresUrl,
+	speedLeastMs,
 	type BoardEntry,
 	type ScorePost
 } from './board';
@@ -305,5 +318,112 @@ describe("the board's address (#1589)", () => {
 		);
 		expect(scoresUrl('ws://localhost:4188')).toBe('http://localhost:4188/scores');
 		expect(scoresUrl('ws://192.168.1.5:4188/')).toBe('http://192.168.1.5:4188/scores');
+	});
+});
+
+describe('Fastest runs board (#3750)', () => {
+	const fullKills =
+		LINEUP.flat().length +
+		Array.from({ length: EARTH_WAVES }, (_, i) => invidCount(i)).reduce((a, b) => a + b, 0);
+	const earthScouts = Array.from({ length: EARTH_WAVES }, (_, i) => invidCount(i)).reduce(
+		(a, b) => a + b,
+		0
+	);
+
+	it('ranks fastest runs by lowest ms first, earlier date on ties, keeps top 100, and exposes the 100th ms as floor (#3750)', () => {
+		const slow = entry(12_000, { ms: 240_000, date: '2026-12-28T08:00:00.000Z' });
+		const fast = entry(9_000, { ms: 185_400, date: '2026-12-28T09:00:00.000Z' });
+		const tieLater = entry(15_000, { ms: 185_400, date: '2026-12-28T10:00:00.000Z' });
+
+		let list = rankOnBoard([], slow, 'speed').entries;
+		const second = rankOnBoard(list, fast, 'speed');
+		expect(second.rank).toBe(1);
+		list = second.entries;
+		const third = rankOnBoard(list, tieLater, 'speed');
+		expect(third.rank).toBe(2);
+		expect(third.entries.map((e) => e.id)).toEqual([fast.id, tieLater.id, slow.id]);
+
+		// Top 100 kept, 100th ms is floor; slower or later tie at #100 falls off.
+		let full: readonly BoardEntry[] = [];
+		for (let i = 1; i <= BOARD.keep; i++) {
+			full = rankOnBoard(
+				full,
+				entry(10_000, { ms: 100_000 + i * 1000, date: '2026-12-28T08:00:00.000Z' }),
+				'speed'
+			).entries;
+		}
+		expect(full).toHaveLength(BOARD.keep);
+		const view = boardView(full, 'speed');
+		expect(view.top).toHaveLength(BOARD.show);
+		expect(view.top[0]!.ms).toBe(101_000);
+		expect(view.floor).toBe(200_000);
+
+		const slower = rankOnBoard(full, entry(20_000, { ms: 205_000 }), 'speed');
+		expect(slower.rank).toBeNull();
+		const tieAt100 = rankOnBoard(
+			full,
+			entry(20_000, { ms: 200_000, date: '2026-12-28T12:00:00.000Z' }),
+			'speed'
+		);
+		expect(tieAt100.rank).toBeNull();
+		const faster = rankOnBoard(full, entry(10_000, { ms: 199_500 }), 'speed');
+		expect(faster.rank).toBe(BOARD.keep);
+		expect(faster.entries.at(-1)!.ms).toBe(199_500);
+	});
+
+	it('checks makesBoard for speed runs: faster than floor when full, any positive time when room or unknown (#3750)', () => {
+		const room = { top: [], floor: null };
+		const full = { top: [], floor: 200_000 };
+		expect(makesBoard(180_000, room, 'speed')).toBe(true);
+		expect(makesBoard(0, room, 'speed')).toBe(false);
+		expect(makesBoard(199_999, full, 'speed')).toBe(true);
+		expect(makesBoard(200_000, full, 'speed')).toBe(false);
+		expect(makesBoard(250_000, full, 'speed')).toBe(false);
+		expect(makesBoard(180_000, null, 'speed')).toBe(true);
+	});
+
+	it('works out the least honest speedrun time from the waves fixed waits and refuses impossible speed posts (#3750)', () => {
+		const expectedLeast =
+			Math.floor((ARRIVAL.length / ARRIVAL.speed[1]) * 1000) +
+			(WAVES.lineup.length - 1) * (WAVES.rumbleMs + Math.min(RAID.blastMs, DOORS.openMs)) +
+			WAVES.victoryMs +
+			fullKills * CHECKS.msPerKill;
+		expect(speedLeastMs()).toBe(expectedLeast);
+
+		const honest = post({
+			kills: fullKills,
+			scouts: earthScouts,
+			worth: fullKills * TIERS.grunt,
+			ms: expectedLeast,
+			wave: EARTH_WAVES
+		});
+		expect(postRefusal(honest, 'speed')).toBeNull();
+		expect(postRefusal({ ...honest, ms: expectedLeast - 1 }, 'speed')).toBe('pace');
+		expect(postRefusal({ ...honest, ms: 0 }, 'speed')).toBe('pace');
+		expect(postRefusal({ ...honest, wave: 2 }, 'speed')).toBe('wave');
+		expect(postRefusal({ ...honest, wave: 4 }, 'speed')).toBe('wave');
+		expect(postRefusal({ ...honest, kills: earthScouts, scouts: earthScouts }, 'speed')).toBe(
+			'kills'
+		);
+		expect(postRefusal({ ...honest, kills: fullKills + 1 }, 'speed')).toBe('kills');
+		expect(postRefusal({ ...honest, name: 'f u c k' }, 'speed')).toBe('vulgar');
+	});
+
+	it('projects a speedrun rank against a board view and routes speed to /speed (#3750)', () => {
+		const view = boardView(
+			[
+				entry(10_000, { ms: 180_000 }),
+				entry(10_000, { ms: 200_000 }),
+				entry(10_000, { ms: 220_000 })
+			],
+			'speed'
+		);
+		expect(listPath('speed')).toBe('/speed');
+		expect(projectedRank(170_000, view)).toBe(1);
+		// Tie goes to whoever got there first, so a new 180_000 ranks #2 behind the existing #1.
+		expect(projectedRank(180_000, view)).toBe(2);
+		expect(projectedRank(210_000, view)).toBe(3);
+		expect(projectedRank(250_000, view)).toBe(4);
+		expect(projectedRank(250_000, null)).toBeNull();
 	});
 });

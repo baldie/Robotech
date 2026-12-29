@@ -50,6 +50,8 @@ function stored(key: string): string | null {
 export interface EarthScoresOptions {
 	/** Earth's board URL on the relay, or null when `?scores=off`. */
 	readonly scoresUrl: string | null;
+	/** Fastest runs board URL on the relay, or null when `?scores=off` (#3750). */
+	readonly speedScoresUrl?: string | null;
 	readonly fetch: Fetch;
 	readonly buildLabel: () => string;
 	readonly onTitle: () => void;
@@ -330,7 +332,7 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	}
 
 	return {
-		show(over: RunOver) {
+		show(over: RunOver, _opts?: { readonly speedrun?: boolean }) {
 			const mine = ++askId;
 			activeOver = over;
 			pressed.clear();
