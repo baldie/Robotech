@@ -1,13 +1,13 @@
 {
-  "changed_at": "2026-12-29T04:24:05Z",
-  "reason": "No number changed. Claude stays at 4: its last 24 h used 12 points (6% at 2026-12-28T04:15Z, 18% at 2026-12-29T04:17Z), which lands the week at about 86%, under the 90% ceiling, so the planned cut to 3 is off. Mach 2/3, Lark 3/3 and bug loop 1/2 stay until it projects under 80%. AGY stays at 2, as David asked, but is using about 3 points an hour: to 1 at 60% used, to 0 at 85%, so it never runs into its limit mid-build.",
+  "changed_at": "2026-12-29T14:25:00Z",
+  "reason": "Crew pace back to normal: Mach 1/3, Lark 2/3, bug loop 1/2. Claude's week was 21% at 14:15Z, about 9 points in 24 h, which lands the week at about 70 to 75%, under the 80% line. Workers stay at Claude 4, AGY 2, review 2, because CI machines are the busy stage (middle wait 5 min). AGY to 1 at 60% used, to 0 at 85%.",
   "agents": {
     "mach": {
-      "day_hours": 2,
+      "day_hours": 1,
       "night_hours": 3
     },
     "lark": {
-      "day_hours": 3,
+      "day_hours": 2,
       "night_hours": 3
     },
     "bugloop": {
