@@ -6,6 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
+import { SWING_DOOR_CLIP_NAMES } from '../../src/core/audio/swingDoors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
 import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
 import {
@@ -20,18 +21,19 @@ import {
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
 import { TRAM_CLIP } from '../../src/core/audio/tram';
-import { STEP_CLIP_NAMES, STEP_UNTRIMMED } from '../../src/core/audio/steps';
-import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
-import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
-import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
-import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
-import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
 import {
 	ARMOUR_JETS_LOOP_CLIP,
 	ARMOUR_JUMP_CLIP_NAMES,
 	ARMOUR_JUMP_HEADROOM_DB,
 	ARMOUR_JUMP_TRIM
 } from '../../src/core/audio/armourJets';
+import { STEP_CLIP_NAMES, STEP_UNTRIMMED } from '../../src/core/audio/steps';
+import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
+import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
+import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
+import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
+import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
+import { WIND_CLIP, WIND_HEADROOM_DB } from '../../src/core/audio/wind';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import {
 	DRIVE_CLIP_NAMES,
@@ -137,6 +139,19 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		master: 'monorail_movement.wav',
 		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
 	},
+	{
+		// The Cyclone armour's back jets gliding on Earth (#3449): David's own
+		// 1.50 s, 48 kHz stereo (redundant stereo), steady throughout, -15.6 LUFS,
+		// true peak -3.0 dBFS. Folded to mono and crossfaded over a block-aligned
+		// quarter second so the loop has no audible seam. core/audio/armourJets
+		// plays it while the armour glides at a sprint (#3393).
+		name: ARMOUR_JETS_LOOP_CLIP.name,
+		master: 'earth_armour_jets_loop.wav',
+		make: (pcm) => {
+			const one = mono(pcm);
+			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.25 * pcm.rate));
+		}
+	},
 	// David's idle loops for drivable cars (#810), his own files: car_idling
 	// (10 s, -32.1 LUFS, peak -19.2 dBFS) and truck_idling (6 s, -21.2 LUFS,
 	// peak -8.2 dBFS), a steady engine throughout. A block-aligned crossfade
@@ -163,17 +178,16 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		}
 	},
 	{
-		// The Cyclone armour's back jets gliding on Earth (#3449): David's own
-		// 1.50 s, 48 kHz stereo (redundant stereo), steady throughout, -15.6 LUFS,
-		// true peak -3.0 dBFS. Folded to mono and crossfaded over a block-aligned
-		// quarter second so the loop has no audible seam. core/audio/armourJets
-		// plays it while the armour glides at a sprint (#3393).
-		name: ARMOUR_JETS_LOOP_CLIP.name,
-		master: 'earth_armour_jets_loop.wav',
-		make: (pcm) => {
-			const one = mono(pcm);
-			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.25 * pcm.rate));
-		}
+		// The sandstorm's wind on Earth (#3464): David's own 8.00 s, 48 kHz
+		// stereo (wide, correlation 0.52), -11.3 LUFS, LRA 0.9 LU, true peak
+		// +0.1 dBFS, steady all through with a ~2 dB dip at the ends. Kept in
+		// stereo so the storm closes in from every side; a 1 s block-aligned
+		// crossfade blends both ends evenly into a 7.00 s seamless loop, 6 dB
+		// down for codec headroom. core/audio/wind sets its level from stormWind.
+		name: WIND_CLIP.name,
+		master: 'earth_storm_loop.wav',
+		gainDb: -WIND_HEADROOM_DB,
+		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 1.0 * pcm.rate))
 	},
 	// David's two car alarms (#430, his verdict D on #470), his own files:
 	// 2.25 s each, the alarm already going at the first sample and still going
@@ -305,8 +319,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's footsteps on foot (#416): concrete and grass runs of steps, and
 	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
 	// The indoor and metal runs (#1257) are time-stretched to the concrete's
-	// cadence (core/audio/steps STEP_STRETCH) and sliced by times measured on
-	// their masters, so they are never trimmed.
+	// cadence (core/audio/steps STEP_STRETCH), and the Earth wooden floor run
+	// (`earth_footstep_wood_loop`, #3456: 3.08 s, 48 kHz stereo folded to mono,
+	// five isolated steps, peak -11.9 dBFS) is sliced by times measured on its
+	// master, so none of those three are trimmed.
 	...STEP_CLIP_NAMES.map((name) => ({
 		name,
 		master: `${name}.wav`,
@@ -476,7 +492,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's proximity mine arming click on Earth (#3458): 0.486 s master (48 kHz
 	// stereo), shipped whole, -11.4 LUFS (Ogg), true peak -6.92 dBFS (AAC -3.09 dBFS);
 	// core/audio/mines levels and places it.
-	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' }
+	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' },
+	// David's Earth wooden door sounds (#3456): 48 kHz stereo masters, auto-trimmed to
+	// 0.890 s (earth_door_open, 1.000 s master, peak -4.8 dBFS) and 0.685 s
+	// (earth_door_close, 0.8065 s master, peak -7.4 dBFS); core/audio/swingDoors levels them.
+	...SWING_DOOR_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` }))
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

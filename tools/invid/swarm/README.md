@@ -106,6 +106,11 @@ hand-made reference was found. `frozen.ts` gives the table the final evaluation 
 (`frozen('first')`: the reference, `learned: false`), checked against its SHA-256, with the ledger
 beside it in `frozen/`. It needs none of the search's own files.
 
+## The final evaluation
+
+`final.md` (#3513) has the one run on the final towns: seeing neighbors gained nothing at any
+size, the verdict is `inconclusive`, and nothing is promoted. `final.results.json` has the figures.
+
 ## The control
 
 `golden.json` has the summaries of what ships (`mind: 'shipped'`), at the revision it
