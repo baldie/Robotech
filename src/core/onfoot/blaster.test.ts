@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
+import type { CameraZoom } from '../camera/zoom';
 import { box } from '../collision/proxy';
 import { BLASTER, createBlaster, stepBlaster, traceBlaster, type Blaster } from './blaster';
 import { footCamera } from './camera';
@@ -76,21 +77,38 @@ it('shoots along the camera’s line with a closed doorway behind the pilot (#32
 	expect(shoot([]).x - eye.x).toBeGreaterThan(0.4);
 });
 
-it('traces from the pilot’s head in first person so shots land on the centred reticle (#3396)', () => {
+describe('the camera’s zoom (#3396)', () => {
 	const pilot = { ...createPilot({ x: 0, y: 0, z: 0 }, 0), pitch: 0 };
-	const wall = box({ x: 0, y: 2, z: 8 }, { x: 8, y: 2, z: 0.1 });
-	const shot = traceBlaster(
-		pilot,
-		PILOT,
-		{ near: () => [wall] },
-		null,
-		null,
-		[],
-		1,
-		BLASTER,
-		[],
-		true
-	);
-	expect(shot.to.x).toBeCloseTo(0, 2);
-	expect(shot.to.y).toBeCloseTo(PILOT.height - 0.12, 2);
+	const ahead = box({ x: 0, y: 2, z: 8 }, { x: 8, y: 2, z: 0.1 });
+	/** A world that gives only what is in reach, as the city's does (core/onfoot/world `near`). */
+	const world = (...boxes: (typeof ahead)[]) => ({
+		near: (x: number, z: number, reach: number) =>
+			boxes.filter(
+				(b) =>
+					Math.abs(b.center.x - x) <= b.half.x + reach &&
+					Math.abs(b.center.z - z) <= b.half.z + reach
+			)
+	});
+	const shoot = (zoom: CameraZoom | undefined, ...boxes: (typeof ahead)[]) =>
+		traceBlaster(pilot, PILOT, world(...boxes), null, null, [], 1, BLASTER, [], zoom).to;
+
+	it('traces from the pilot’s head in first person so shots land on the centred reticle', () => {
+		const to = shoot({ scale: 0.5, firstPerson: true }, ahead);
+		expect(to.x).toBeCloseTo(0, 2);
+		expect(to.y).toBeCloseTo(PILOT.height - 0.12, 2);
+	});
+
+	it.each([
+		['far', 1.5, 3.8],
+		['near', 0.5, 2.2]
+	])('zoomed %s with a wall behind, the round lands under the reticle', (_, scale, d) => {
+		const behind = box({ x: 0, y: 2, z: -d - 0.5 }, { x: 8, y: 2, z: 0.5 });
+		const zoom = { scale, firstPerson: false };
+		const { eye } = footCamera(pilot, null, 0, PILOT, [ahead, behind], [], 0, zoom);
+		const to = shoot(zoom, ahead, behind);
+		expect(to.x).toBeCloseTo(eye.x, 3);
+		expect(to.y).toBeCloseTo(eye.y, 3);
+		// The default camera's line is another.
+		expect(Math.abs(shoot(undefined, ahead, behind).x - eye.x)).toBeGreaterThan(0.02);
+	});
 });
