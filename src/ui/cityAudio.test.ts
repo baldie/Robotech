@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CITY_URLS, createCityAudio } from './cityAudio';
+import { BED, CITY_URLS, createCityAudio } from './cityAudio';
 import { CITY_BED_GAIN, CITY_LIMITS, CITY_VOICES } from '../core/audio/city';
 
 class Param {
@@ -50,7 +50,7 @@ const NAMES = Object.fromEntries(
 	Object.entries(CITY_URLS).map(([clip, u]) => [u.ogg, clip])
 ) as Record<string, string>;
 
-function world() {
+function world(options: { bed?: boolean } = {}) {
 	const out = new Node();
 	const sources: Source[] = [];
 	const gains: Gain[] = [];
@@ -72,7 +72,7 @@ function world() {
 	let bus: { ctx: typeof ctx; out: Node } | null = { ctx, out };
 	const audio = createCityAudio(
 		{ bus: () => bus as never },
-		{ lowPower: false, random: () => 0.5 }
+		{ lowPower: false, random: () => 0.5, ...options }
 	);
 	return {
 		audio,
@@ -310,6 +310,21 @@ describe('the city bed (#225)', () => {
 		w.audio.frame(20, true, true);
 		expect((bed.to as Gain).gain.targets.at(-1)).toBe(0);
 		expect(bed.stopped).toBe(true);
+	});
+
+	it('skips fetching and playing the city bed when bed is false (Earth, #3689)', async () => {
+		const w = world({ bed: false });
+		w.audio.prime('timber');
+		w.audio.frame(0, true, false);
+		await settle();
+		w.audio.frame(10, true, false);
+		const fetched = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
+		expect(fetched).not.toContain(BED.ogg);
+		expect(fetched).not.toContain(BED.aac);
+		expect(w.beds()).toEqual([]);
+		w.audio.hear([{ event: 'timber', distance: 5 }]);
+		w.audio.frame(20, true, false);
+		expect(w.clips()[0]).toMatch(/wood_splinter/);
 	});
 });
 
