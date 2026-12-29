@@ -194,6 +194,12 @@ import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createCustomMusic } from './ui/customMusic';
 import { customMusicShown } from './core/audio/customMusic';
+import {
+	finishMusicOneshot,
+	MUSIC_MOMENT_IDLE,
+	resolveMusicPlayback,
+	stepMusicMoment
+} from './core/audio/musicMoment';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -968,10 +974,31 @@ const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
-// Player-supplied local music (#3581): never blocks boot; overrides tracks locally when picked.
+// Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
+let musicMoment = MUSIC_MOMENT_IDLE;
+function syncSoundtrack() {
+	const plan = resolveMusicPlayback(musicMoment, (id) => customMusic.urlFor(id));
+	if (plan.oneshotUnfilled) {
+		musicMoment = finishMusicOneshot(musicMoment);
+	}
+	const activeId = plan.momentId;
+	soundtrack.setOverride(plan.url, {
+		loop: plan.loop,
+		...(!plan.loop ? { key: musicMoment.oneshotSeq } : {}),
+		...(activeId ? { onBroken: () => customMusic.reportUnplayable(activeId) } : {}),
+		...(!plan.loop
+			? {
+					onEnded: () => {
+						musicMoment = finishMusicOneshot(musicMoment);
+						syncSoundtrack();
+					}
+				}
+			: {})
+	});
+}
 function syncCustomMusic() {
-	soundtrack.setOverride(customMusic.urlFor('start'), () => customMusic.reportUnplayable('start'));
+	syncSoundtrack();
 	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
 		customMusic.reportUnplayable('disc')
 	);
@@ -4427,6 +4454,8 @@ function reset(again = false, inWorld = false) {
 	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
+	musicMoment = MUSIC_MOMENT_IDLE;
+	syncSoundtrack();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	cassetteAudio?.rewind();
@@ -5684,6 +5713,18 @@ engine.runRenderLoop(() => {
 			ear: heardFrom(),
 			layout: cityHere()?.layout ?? null
 		});
+		// Music moments (#3719): picked in core on the 60 Hz tick; render only switches tracks.
+		const nextMoment = stepMusicMoment(musicMoment, {
+			biome,
+			run,
+			step,
+			rules,
+			stepMs: STEP_MS
+		});
+		const momentChanged =
+			nextMoment.active !== musicMoment.active || nextMoment.oneshotSeq !== musicMoment.oneshotSeq;
+		musicMoment = nextMoment;
+		if (momentChanged) syncSoundtrack();
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
