@@ -20,8 +20,13 @@ const EASE = {
 	out: 0.08,
 	// Up into its glide, and its feet back down (#3393).
 	rise: 0.12,
-	set: 0.16
+	set: 0.16,
+	// Into and out of the airborne sideways leg pose (#3657).
+	strafe: 0.09,
+	strafeLand: 0.07
 } as const;
+/** Sideways speed (m/s) deadzone and full-pose threshold for airborne strafing (#3657). */
+const STRAFE = { dead: 0.4, full: 4.5 } as const;
 /** Ms after a round or a salvo with the arms still up. */
 const HOLD = { gun: 900, missiles: 700 } as const;
 
@@ -53,6 +58,7 @@ export function createArmourLook() {
 	let settle = 0;
 	// Off the ground, and on its knees after (#3299).
 	let air = 0;
+	let airStrafe = 0;
 	let squat = 0;
 	let burn = 0;
 	// Leaning back on its heels (#3372).
@@ -70,7 +76,7 @@ export function createArmourLook() {
 		last = clock;
 		const a = drive?.armour;
 		if (!drive || !a || !inArmour(drive)) {
-			aim = launch = settle = air = squat = burn = skid = hover = ran = 0;
+			aim = launch = settle = air = airStrafe = squat = burn = skid = hover = ran = 0;
 			steps = 1;
 			lean = { ahead: 0, right: 0 };
 			return null;
@@ -79,7 +85,7 @@ export function createArmourLook() {
 		// Folding, it goes out of its stance as it goes into the change: never at once.
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
-			aim = launch = settle = air = squat = burn = skid = hover = ran = 0;
+			aim = launch = settle = air = airStrafe = squat = burn = skid = hover = ran = 0;
 			steps = 1;
 			lean = { ahead: 0, right: 0 };
 			return { k: a.k, stance: null };
@@ -101,6 +107,11 @@ export function createArmourLook() {
 		const [sin, cos] = [Math.sin(drive.heading), Math.cos(drive.heading)];
 		const { jog, sprint } = ARMOUR.legs;
 		const [ahead, right] = [drive.vx * sin + drive.vz * cos, drive.vx * cos - drive.vz * sin];
+		const strafeWant = drive.air
+			? Math.sign(right) * smoothstep(STRAFE.dead, STRAFE.full, Math.abs(right))
+			: 0;
+		airStrafe = approach(airStrafe, strafeWant, dt, drive.air ? EASE.strafe : EASE.strafeLand);
+		if (strafeWant === 0 && Math.abs(airStrafe) < 1e-3) airStrafe = 0;
 		const leans = leanOf(ahead, right, jog, sprint);
 		lean = {
 			ahead: approach(lean.ahead, leans.ahead, dt, EASE.lean),
@@ -130,6 +141,7 @@ export function createArmourLook() {
 				launch: settle * launch,
 				air: settle * air,
 				rise: smoothstep(-RISING, RISING, drive.vy),
+				...(airStrafe !== 0 ? { airStrafe: settle * airStrafe } : {}),
 				squat: settle * squat,
 				skid: settle * skid,
 				hover: settle * hover,

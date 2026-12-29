@@ -574,6 +574,7 @@ import {
 import type { ShipHitAudio } from './ui/shipHitAudio';
 import type { LanternView } from './render/city/lanternView';
 import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
+import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
@@ -4685,6 +4686,8 @@ let bodyYaw = 0;
 /** The Battloid's arms at ease while it stands idle (#2885), eased frame by frame; and a round fired since the last. */
 let armRest = ARMS_OUT;
 let armFired = false;
+/** The Battloid's airborne sideways leg pose (#3657), eased frame by frame (-1 left .. +1 right). */
+let airStrafe = 0;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
 const headLookOn = pickHeadLook(search);
 /** The wings back on boost (#2978), 0 spread .. 1 swept, as drawn; null with `?wingsweep=off` (`view`). */
@@ -7240,6 +7243,13 @@ engine.runRenderLoop(() => {
 			dtMs: frozen || paused ? 0 : fxDt
 		});
 		armFired = false;
+		// The Battloid's legs while strafing in the air (#3657).
+		airStrafe = stepAirStrafe(
+			airStrafe,
+			battloidAirStrafeTarget(run.mode),
+			frozen || paused ? 0 : fxDt,
+			!!run.mode?.grounded
+		);
 		// The pilot out on foot (#398): the seat empty, every thruster dark.
 		const pilotOut = !!run.foot;
 		// The crouch before the catapult (#2980), timed between steps as the craft's pose is.
@@ -7296,6 +7306,7 @@ engine.runRenderLoop(() => {
 											craftHeading(pose)
 										),
 						rest: easedRest(armRest),
+						airStrafe,
 						// Its head toward the reticle (#2603); home while the gun is away.
 						look: headLookOn
 							? {
