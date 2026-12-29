@@ -1,8 +1,11 @@
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { GARAGE, garagePlan, type Garage } from '../../core/earth/garage';
 import { auditShadows } from '../shadowPolicy';
+import { coplanarOverlaps } from './coplanar';
 import { createGarageView } from './garageView';
 import { CITY_LOOK } from './looks';
 
@@ -51,5 +54,35 @@ describe('the garages, drawn (#2902)', () => {
 		expect(named('Garage lamp 1').isEnabled()).toBe(true);
 		view!.frame(shut, 0, EYE);
 		expect(named('Garage door 1').scaling.y).toBe(1);
+	});
+	it('has no two faces fighting over one plane, door and lamp included (#3435)', () => {
+		const scene = new Scene(new NullEngine());
+		// Three stops: the ivy's height differs with each.
+		const at: Garage[] = [...AT, { x: 60, z: -40, yaw: Math.PI }];
+		const view = createGarageView(scene, at, CITY_LOOK, 'old')!;
+		view.frame({ spares: 1, open: [] }, 0, EYE);
+		for (const m of view.meshes) if (m.name.startsWith('Garage lamp')) m.setEnabled(true);
+		const positions: number[] = [];
+		for (const m of view.meshes.filter((m) => m.isEnabled())) {
+			const world = m.computeWorldMatrix(true);
+			const p = m.getVerticesData(VertexBuffer.PositionKind)!;
+			for (const i of m.getIndices()!) {
+				positions.push(
+					...Vector3.TransformCoordinates(Vector3.FromArray(p, i * 3), world).asArray()
+				);
+			}
+		}
+		const found = coplanarOverlaps(
+			positions,
+			positions.slice(0, positions.length / 3).map((_, i) => i),
+			{ limit: 1000 }
+		).map(({ normal, at: p, area, apart }) => ({
+			normal: normal.map(Math.round),
+			at: p.map((v) => +v.toFixed(3)),
+			area: +area.toFixed(3),
+			apart: +apart.toFixed(4)
+		}));
+		expect(found).toEqual([]);
+		view.dispose();
 	});
 });
