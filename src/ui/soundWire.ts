@@ -14,6 +14,7 @@ import type { Ruins } from '../core/city/ruin';
 import type { MovedCar } from '../core/drive';
 import type { Vec3 } from '../core/math';
 import type { Run, RunRules, RunStep } from '../core/run';
+import { victorious, WAVES } from '../core/waves/waves';
 import type { EngineAudio } from './engineAudio';
 
 export interface SoundWireDeps {
@@ -80,4 +81,25 @@ export interface SoundWireModule {
 export function setDataset(key: string, value: string): void {
 	if (typeof document === 'undefined') return;
 	if (document.body.dataset[key] !== value) document.body.dataset[key] = value;
+}
+
+/**
+ * Whether the run's world has ended or frozen for a wave ending (#3791):
+ * space portal end, the Victory stamp down, or End run in endless.
+ */
+export function runSoundEnded(
+	run: Pick<Run, 'waves'> & Partial<Pick<Run, 'mission'>>,
+	rules?: Pick<RunRules, 'waves'> | null
+): boolean {
+	return (
+		run.mission?.phase === 'ended' ||
+		run.waves?.over === 'quit' ||
+		!!run.waves?.quit ||
+		victorious(run.waves ?? null, rules?.waves ?? WAVES)
+	);
+}
+
+/** Whether continuous world/vehicle sound in a frame should be silent (#3791). */
+export function frameSoundEnded(ctx: Pick<SoundFrameCtx, 'run' | 'rules' | 'ended'>): boolean {
+	return ctx.ended !== null || runSoundEnded(ctx.run, ctx.rules);
 }

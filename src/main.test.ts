@@ -600,8 +600,8 @@ describe('liftDeckAudio pause and run-end gate (#3655)', () => {
 		expect(start).toBeGreaterThan(-1);
 		const end = source.indexOf('\n\t}', start);
 		const block = source.slice(start, end);
-		expect(block).toContain('ended === null && !paused');
-		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);');
+		expect(block).toContain('!audioEnded && !paused');
+		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, !audioEnded && !paused);');
 	});
 });
 
@@ -627,5 +627,25 @@ describe('releases on-foot pointer lock on end-of-run and chat screens (#3757)',
 		expect(chatStart).toBeGreaterThan(-1);
 		const chatEnd = source.indexOf('});', chatStart);
 		expect(source.slice(chatStart, chatEnd)).toContain('input.releaseLook()');
+	});
+});
+
+describe('silences Earth loops, town bed, and soundtrack on Victory, credits, and End run (#3791)', () => {
+	it('silences soundtrack in onSilence instead of a single duck(0) undone by cassetteFrame', () => {
+		const start = source.indexOf('onSilence() {');
+		expect(start).toBeGreaterThan(-1);
+		const end = source.indexOf('\t},', start);
+		const body = source.slice(start, end);
+		expect(body).toContain('soundtrack.silence();');
+		expect(body).not.toContain('soundtrack.duck(0);');
+	});
+
+	it('gates town bed, drive audio, earthSounds, and SFX hush on wave ending and earthEnding.open', () => {
+		expect(source).toContain(
+			'const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;'
+		);
+		expect(source).toContain('cityAudio?.frame(cityClock, inCity, audioEnded);');
+		expect(source).toContain('const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;');
+		expect(source).toContain('!paused && !audioEnded && run.drive.cls !==');
 	});
 });

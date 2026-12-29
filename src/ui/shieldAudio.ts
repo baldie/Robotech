@@ -61,11 +61,11 @@ export interface ShieldAudio extends Sfx {
 	/** The suit's radar button pressed on foot (#1158): David's suit_button, once. */
 	suitButton(): void;
 	/**
-	 * A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting).
-	 * David's clip replaced it (#1007, core/audio/film alertSound); it plays
-	 * only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+	 * A Zentraedi or Invid has spotted you (#449, #3692): the sting, synthesised
+	 * (ui/sting). David's clip replaced it (#1007, core/audio/film alertSound);
+	 * it plays only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
 	 */
-	sting(): void;
+	sting(scale?: number): void;
 	/**
 	 * A Zentraedi bolt splashed against the SDF-1's pinpoint barrier (#2141):
 	 * a quiet, distance-attenuated discharge crackle and low thump, rate-limited
@@ -226,6 +226,8 @@ export function createShieldAudio(
 	let refused = false;
 	/** The hit still sounding, to cut when the next one starts. */
 	let last: GainNode | null = null;
+	/** Every sounding buffer voice (hit, damage warning, overheat, clicks, blip), to cut on restart (#3792). */
+	const live = new Set<{ source: AudioBufferSourceNode; voice: GainNode }>();
 	/** When the warning sounding now ends (context seconds): one voice at a time (#1173). */
 	let warnUntil = -Infinity;
 	/** When the last hit started (context seconds): the guard against rapid fire (#720). */
@@ -309,7 +311,7 @@ export function createShieldAudio(
 			.catch((error: unknown) => console.warn('Damage warning sound unavailable:', error));
 	}
 
-	/** One of David's empty-weapon files, once, at its level (#799, #989); not ready, or muted, nothing. */
+	/** One of David's one-shot files, once, at its level (#799, #989, #1269); not ready, or muted, nothing. */
 	function once(buffer: AudioBuffer | null, gain: number) {
 		if (!ctx || !master || !buffer || muted || quiet()) return;
 		const voice = ctx.createGain();
@@ -318,11 +320,14 @@ export function createShieldAudio(
 		const source = ctx.createBufferSource();
 		source.buffer = buffer;
 		source.connect(voice);
+		const playing = { source, voice };
 		source.onended = () => {
 			source.disconnect();
 			voice.disconnect();
+			live.delete(playing);
 		};
 		source.start(ctx.currentTime);
+		live.add(playing);
 	}
 
 	doc.addEventListener('visibilitychange', () => {
@@ -446,8 +451,18 @@ export function createShieldAudio(
 				master.gain.setTargetAtTime(masterLevel(muted, quiet()), ctx.currentTime, MIA_HUSH_TAU);
 		},
 		stop() {
-			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
+			if (ctx) {
+				const t = ctx.currentTime;
+				for (const playing of live) {
+					playing.voice.gain.setTargetAtTime(0, t, CUT / 3);
+					playing.source.stop(t + CUT * 2);
+				}
+			}
+			live.clear();
 			last = null;
+			warnUntil = -Infinity;
+			lastAt = null;
+			lastBarrierAt = null;
 		},
 		warn() {
 			// David's file, once and whole (#1269); before it is ready, or muted, nothing.
@@ -482,10 +497,10 @@ export function createShieldAudio(
 		suitButton() {
 			once(suitBuffer, suitButtonGain());
 		},
-		sting() {
-			// Synthesised: no decode; muted, it is not started at all.
-			if (!ctx || !master || muted || quiet()) return;
-			playSting(ctx, master, ctx.currentTime);
+		sting(scale = 1) {
+			// Synthesised: no decode; muted or silent, it is not started at all.
+			if (!ctx || !master || muted || quiet() || !(scale > 0)) return;
+			playSting(ctx, master, ctx.currentTime, scale);
 		},
 		blaster() {
 			if (!ctx || !master || muted || quiet()) return;
@@ -502,18 +517,7 @@ export function createShieldAudio(
 		},
 		blip() {
 			// David's file, at its own level; before it is ready, or muted, nothing.
-			if (!ctx || !master || !blipBuffer || muted || quiet()) return;
-			const voice = ctx.createGain();
-			voice.gain.value = BLIP.gain;
-			voice.connect(master);
-			const source = ctx.createBufferSource();
-			source.buffer = blipBuffer;
-			source.connect(voice);
-			source.onended = () => {
-				source.disconnect();
-				voice.disconnect();
-			};
-			source.start(ctx.currentTime);
+			once(blipBuffer, BLIP.gain);
 		},
 		hit(strength) {
 			// A hit before the sound is ready is dropped: late, it would not match the flare.
@@ -532,12 +536,15 @@ export function createShieldAudio(
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
 			source.connect(voice);
+			const playing = { source, voice };
 			source.onended = () => {
 				source.disconnect();
 				voice.disconnect();
+				live.delete(playing);
 				if (last === voice) last = null;
 			};
 			source.start(ctx.currentTime);
+			live.add(playing);
 			last = voice;
 			hits++;
 		}

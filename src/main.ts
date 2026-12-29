@@ -300,6 +300,7 @@ import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
+import { INVID_ALERT_IDLE, stepInvidAlert, unvoicedSpotted } from './core/audio/invidAlert';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { hangarLiftFalloff } from './core/audio/hangarLift';
@@ -322,6 +323,7 @@ import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
 import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
+import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
@@ -2386,7 +2388,7 @@ const earthEnding = createEarthEnding(hud, {
 	buildLabel: () => buildLabel(runningBuild()),
 	onOpen: () => input.releaseLook(),
 	onSilence() {
-		soundtrack.duck(0);
+		soundtrack.silence();
 		engineSound.stopDoors();
 		engineSound.film.stop();
 		armourChange.stop();
@@ -3083,15 +3085,18 @@ const podStep = pickPodStep(search);
 /** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
 const filmSet = pickFilmSet(search);
 /**
- * A Zentraedi heard or spotted you (#449, #1007): every alert sounds through
- * here, whatever spotted you, wherever, on foot or flying. David's clip, or
- * the synthesised sting under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+ * A Zentraedi or Invid heard or spotted you (#449, #1007, #3692): every alert
+ * sounds through here, whatever spotted you, wherever, on foot or flying.
+ * David's clip, or the synthesised sting under `?alertsfx=off`, `?newsfx=off`
+ * or `?film=off`. Zentraedi alerts play at full level; Invid alerts pass their
+ * distance-attenuated `scale` and `pan`.
  */
 const alertBy = alertSound(filmSet, pickFilmLevel(search));
-function soundAlert(): void {
-	if (alertBy === 'clip') engineSound.film.alert();
-	else shieldSound.sting();
+function soundAlert(scale = 1, pan = 0): void {
+	if (alertBy === 'clip') engineSound.film.alert(scale, pan);
+	else shieldSound.sting(scale);
 }
+let invidAlert = INVID_ALERT_IDLE;
 /** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
 const SCOUT_STEP_LOUD = 0.3;
 /** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
@@ -3176,18 +3181,14 @@ function showHits(
 		if (burst.dumb) hit('dumbfire', burst.at);
 		else if (!burst.onTarget) hit('missile', burst.at);
 }
-/** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
+/** The Cyclone's armour (#2915), as core says it happens: booms, shake and shared sounds; its own are armourAudio.wire's (#3448). */
 const armourWire: ArmourWireDeps = {
 	change: (ms, way) => armourChange.change(ms, way, rules.drive!.code.ARMOUR.changeMs),
-	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
 		if (!armourJets.jump(Math.round(run.clock / STEP_MS))) engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
-	land: (strength, shake) => {
-		engineSound.film.footfall(strength, true);
-		graze.jolt(shake);
-	},
+	land: (shake) => graze.jolt(shake),
 	launch: () => engineSound.missileLaunch(),
 	empty: () => shieldSound.emptyMissiles(),
 	burst: (at, size, struck) => {
@@ -3195,10 +3196,7 @@ const armourWire: ArmourWireDeps = {
 		engineSound.film.missileBurst();
 		if (!struck) cityHit()?.('missile', at);
 	},
-	blow: (shake) => {
-		shieldSound.hit(1);
-		graze.jolt(shake);
-	},
+	blow: (shake) => graze.jolt(shake),
 	gun: (blaster) => blasterView?.step(blaster)
 };
 /** Whether the saddle gun (#3270) has heat to show. */
@@ -4445,6 +4443,7 @@ function reset(again = false, inWorld = false) {
 	nearMiss = NEAR_MISS_IDLE;
 	hitRing = HIT_RING_IDLE;
 	hullEcho = HULL_ECHO_IDLE;
+	invidAlert = INVID_ALERT_IDLE;
 	hullBangs.length = 0;
 	missileView.reset();
 	wingtipTrails.reset();
@@ -5296,9 +5295,6 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
-			// One of the bigger ones finding you, or going down, sounds as it did.
-			const told = voiced?.filter((a) => a.what === 'notice').length ?? 0;
-			if ((step.scouts.spotted ?? 0) > told) soundAlert();
 			for (const at of step.scouts.down ?? [])
 				intruderDown(
 					{ ...at, y: at.y + 1 },
@@ -5306,6 +5302,18 @@ engine.runRenderLoop(() => {
 					BOOM_SIZE.invid
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
+		}
+		// Grouped, distance-attenuated Invid alerts (#3692): paced on the sim clock,
+		// outside `if (step.scouts)` so a coalesced alert flushes even on quiet ticks.
+		if (run.death.mia) {
+			invidAlert = INVID_ALERT_IDLE;
+		} else {
+			const spotted = unvoicedSpotted(step.scouts?.spotted ?? [], voiced);
+			if (spotted.length || invidAlert.pending) {
+				const alerted = stepInvidAlert(invidAlert, run.clock, spotted, ear, heardFrom());
+				invidAlert = alerted.state;
+				if (alerted.play) soundAlert(alerted.play.scale, alerted.play.pan);
+			}
 		}
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
 		if (step.opening?.landed) {
@@ -5761,7 +5769,8 @@ engine.runRenderLoop(() => {
 	/** ...as the picture and the sound hold by it. */
 	const fxDown = miaMs();
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
-	const hushed = miaHushed(miaHushOn, fxDown);
+	// Earth's credits and post-run scores stay silent too (#3411, #3791).
+	const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;
 	engineSound.hush(hushed);
 	shieldSound.hush(hushed);
 	const fxDt = dt * miaFxScale(fxDown);
@@ -5851,6 +5860,8 @@ engine.runRenderLoop(() => {
 	// watch it go and the doors close (#200, #343). Before the street seat and
 	// the orbit, which build on it: held after them, it never reached the eye.
 	const ended = msSinceEnd(run);
+	// Continuous world and vehicle loops also fall silent under Victory, End run, and Earth's ending (#3791).
+	const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;
 	if (run.doors && (run.autopilot || ended !== null)) {
 		const now = run.clock - STEP_MS + alpha * STEP_MS;
 		const breach = run.mission.ship.breach;
@@ -5978,7 +5989,7 @@ engine.runRenderLoop(() => {
 	// it (#1393, the car record's boost); quiet paused, over or dead.
 	if (rules.drive && run.foot) driveAudioWanted();
 	driveAudio?.frame(
-		run.drive && rules.drive && !paused && ended === null && run.drive.cls !== 'cyclone'
+		run.drive && rules.drive && !paused && !audioEnded && run.drive.cls !== 'cyclone'
 			? idleVoice(
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
@@ -6181,7 +6192,8 @@ engine.runRenderLoop(() => {
 					})
 					.catch((error: unknown) => console.error('Air rush sound could not load', error));
 			}
-			const howls = airRush && ear && !frozen && !paused && airRushing(airRush, fxClock);
+			const howls =
+				airRush && ear && !frozen && !paused && !audioEnded && airRushing(airRush, fxClock);
 			const at = howls ? airRush!.hole.hole : null;
 			airRushAudio?.frame(
 				at ? slamFalloff(Math.hypot(at.x - ear!.eye.x, at.y - ear!.eye.y, at.z - ear!.eye.z)) : 0,
@@ -6502,7 +6514,7 @@ engine.runRenderLoop(() => {
 	const reticleShown = reticleHow === 'world' && !watchEye && reticleVisible();
 	if (reticleShown) placeReticle(reticleAt);
 	else worldReticle?.hide();
-	engineSound.film.gun(armed && input.firing && !run.meters?.gunLocked);
+	engineSound.film.gun(armed && !audioEnded && input.firing && !run.meters?.gunLocked);
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
 		const said = `${run.gun.fired}:${run.lead ? run.lead.health.left : '-'}`;
@@ -6539,9 +6551,9 @@ engine.runRenderLoop(() => {
 				: missiles.lock.progress > 0
 					? 'seeking'
 					: 'off';
-	engineSound.lockTone(lockState, dt);
+	engineSound.lockTone(audioEnded ? 'off' : lockState, dt);
 	// The boss's lock on the player (#1395): the seeker's locked pips, from its lock to its salvo.
-	engineSound.warnTone(lockWarned(run) && ended === null && down === null, dt);
+	engineSound.warnTone(lockWarned(run) && !audioEnded && down === null, dt);
 	// Salvos, missiles launched and on target, the lock, and the intruder's hits
 	// left, for a headless check or a bug report.
 	if (missiles) {
@@ -6575,9 +6587,11 @@ engine.runRenderLoop(() => {
 	prevVoicedKey = voicedKey;
 	prevVoicedDist = voicedDist;
 	engineSound.intruder(
-		voiced
-			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff, radial), voiced.foe, voiced.model)
-			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff, radial)
+		audioEnded
+			? { gain: 0, pan: 0 }
+			: voiced
+				? podVoice(voiceAt(voiced.at, hearer, intruderRolloff, radial), voiced.foe, voiced.model)
+				: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff, radial)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
 	// the shoulder camera by the pilot, not the chase seat by the parked machine,
@@ -6947,7 +6961,7 @@ engine.runRenderLoop(() => {
 		};
 	carBlasts.length = 0;
 	ruinEvents.length = 0;
-	cityAudio?.frame(cityClock, inCity, ended !== null);
+	cityAudio?.frame(cityClock, inCity, audioEnded);
 	// Car alarms (#430, standard since #545, `?caralarm=off`): heard from the camera.
 	if (breakables && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
@@ -6962,7 +6976,7 @@ engine.runRenderLoop(() => {
 			breakables?.alarms() ?? [],
 			breakables?.takeChoked() ?? [],
 			hearer,
-			!!breakables && carAlarmsOn && inCity && ended === null && !paused
+			!!breakables && carAlarmsOn && inCity && !audioEnded && !paused
 		);
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
@@ -6977,7 +6991,7 @@ engine.runRenderLoop(() => {
 			(seat === null ? footView : null) ??
 			camera;
 		seenEar = seen;
-		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
+		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
 		const shapes = shapesOf(run.scouts ?? []);
@@ -7015,10 +7029,10 @@ engine.runRenderLoop(() => {
 				.join('|');
 			if (document.body.dataset['scouts'] !== said) document.body.dataset['scouts'] = said;
 		}
-		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
-		barrage.frame(seen, inCity && ended === null && !paused);
-		tramSoundFrame(seen, inCity && ended === null && !paused);
-		flowerFrame(eyeNow, seen, inCity && ended === null && !paused, fxClock);
+		beaconFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused, alpha);
+		barrage.frame(seen, inCity && !audioEnded && !paused);
+		tramSoundFrame(seen, inCity && !audioEnded && !paused);
+		flowerFrame(eyeNow, seen, inCity && !audioEnded && !paused, fxClock);
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;
@@ -7084,7 +7098,7 @@ engine.runRenderLoop(() => {
 			[spareBaySample(bay, bayRise), garageDoor, truckGate],
 			hearer.eye
 		);
-		liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);
+		liftDeckAudio?.frame(activeLift, hearer, !audioEnded && !paused);
 	}
 	if (run.spacy) {
 		// For the capture and the checks: the lift's door, deck, light and ride.
@@ -7203,7 +7217,7 @@ engine.runRenderLoop(() => {
 			rules,
 			inCity,
 			paused,
-			ended,
+			ended: audioEnded ? (ended ?? 0) : null,
 			frozen,
 			ear: hearer,
 			seenEar,
