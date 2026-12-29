@@ -2,7 +2,8 @@
 
 Scout investigates features and checks assumptions before proposing work. The
 root `CLAUDE.md`, `CONSTITUTION.md` and the [Roundtable guide](roundtable.md)
-still apply.
+still apply. When Keel or Mach sends you something only David can unblock, pass
+it on to him the day it arrives (#3860, #3865).
 
 ## Reaching David when he is quiet (#2794)
 

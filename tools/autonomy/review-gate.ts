@@ -194,6 +194,11 @@ export function reviewAllows(gate: ReviewGate): { ok: boolean; reason: string } 
 //     (changed and context lines; only the hunks' line numbers may move, as
 //     with `git patch-id`). A file with no patch (a binary such as a baseline
 //     PNG, or one too large to show) must have the same blob at both heads.
+//     In Taste.md and CutList.md alone (OWN_LINES_ONLY), only the changed lines
+//     are compared, in order (#3857): every PR adds its entry at the same spot,
+//     so another PR's entry landing beside it changed the context lines and
+//     cost a second full review of the same work (#3742, #3751). Both files are
+//     written notes, not game code. Context still counts in every other file.
 //
 // A re-accepted baseline or any new edit is a commit that is not such a merge,
 // and a hand-resolved conflict is either a merge without the refresh's message
@@ -250,6 +255,13 @@ export interface PrDiff {
 	complete: boolean;
 }
 
+/**
+ * The files compared by the PR's own lines, context ignored (#3857). Named
+ * here on purpose, not `APPEND_ONLY` (refresh.ts): that list also holds
+ * `src/core/experiments.ts`, which is code.
+ */
+const OWN_LINES_ONLY: readonly string[] = ['Taste.md', 'CutList.md'];
+
 /** Why the PR's own diff differs between two heads, or null when it is the same. */
 export function prDiffChange(before: PrDiff, after: PrDiff): string | null {
 	if (!before.complete || !after.complete) return 'a diff too large to compare';
@@ -268,7 +280,8 @@ export function prDiffChange(before: PrDiff, after: PrDiff): string | null {
 		const px = x.patch ?? null;
 		const py = y.patch ?? null;
 		if (px !== null && py !== null) {
-			if (hunks(px) !== hunks(py)) return `${x.filename} has a different patch`;
+			const compared = OWN_LINES_ONLY.includes(x.filename) ? ownLines : hunks;
+			if (compared(px) !== compared(py)) return `${x.filename} has a different patch`;
 			continue;
 		}
 		if (px !== null || py !== null) return `${x.filename} has a patch at only one head`;
@@ -285,6 +298,18 @@ export function prDiffChange(before: PrDiff, after: PrDiff): string | null {
  */
 export function hunks(patch: string): string {
 	return patch.replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/gm, '@@ @@');
+}
+
+/**
+ * A patch's added and removed lines, in order, each with its "No newline at
+ * end of file" marker if it has one.
+ */
+function ownLines(patch: string): string {
+	const own = (line: string | undefined) => line?.startsWith('+') || line?.startsWith('-');
+	return patch
+		.split('\n')
+		.filter((line, i, all) => own(line) || (line.startsWith('\\') && own(all[i - 1])))
+		.join('\n');
 }
 
 /** The reads a carry needs, all against one main head. */
