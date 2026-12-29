@@ -131,6 +131,7 @@ export const OWNER = {
 	noise: 'player',
 	worldNoise: 'world',
 	alarmAt: 'player',
+	pilotHurt: 'player',
 	tapOwed: 'player',
 	exitQuietUntil: 'player',
 	windowCut: 'player',

@@ -180,9 +180,10 @@ describe('who is in it', () => {
 });
 
 describe('how it ends', () => {
-	it('with the player, one claw in, when they can die', () => {
+	it('with the player, three damaging claws in, when they can die', () => {
 		const { summary, ticks } = watched({ ...five, death: true });
-		expect(summary).toMatchObject({ end: 'killed', landed: 1 });
+		expect(summary.end).toBe('killed');
+		expect(summary.landed).toBeGreaterThanOrEqual(3);
 		expect(ticks.at(-1)!.player.killed).toBe(true);
 		expect(summary.ticks).toBeLessThan(five.horizon);
 	});
