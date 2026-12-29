@@ -12,10 +12,6 @@ export const CELLS = {
 	cell: 3,
 	/** How long a full tank rides (ms), however hard. */
 	rideMs: 120_000,
-	/** Ridden down to this it is nearly empty (#3462): about 18 s left, 7 in armour. */
-	low: 1.5,
-	/** ...and that is not said again till it has held this much: less than one cell pours in. */
-	lowAgain: 2.5,
 	/** Cells lying about the town as a run starts, and the most there ever are. */
 	out: 5,
 	most: 6,

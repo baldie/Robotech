@@ -15,16 +15,17 @@
  * and a little slower, harder the faster it came down.
  *
  * Indoors (every floor inside a building, the depots' bunkers too) the foot
- * plays David's `footsteps_indoor`, and on metal (a lift car's floor) his
- * `footsteps_metal` (#1257): both runs time-stretched to the concrete's
- * cadence (STEP_STRETCH).
+ * plays David's `footsteps_indoor`, inside the Earth town's wooden homes
+ * (#2912, #3456) his `earth_footstep_wood_loop`, and on metal (a lift car's
+ * floor) his `footsteps_metal` (#1257): the indoor and metal runs are
+ * time-stretched to the concrete's cadence (STEP_STRETCH).
  *
  * Taste call (taste:audio): the sounds are David's; the levels, the slices and
  * the landing's weight are our guesses, cheap to change.
  */
 
 /** What the foot comes down on. */
-export type StepSurface = 'concrete' | 'grass' | 'glass' | 'indoor' | 'metal';
+export type StepSurface = 'concrete' | 'grass' | 'glass' | 'indoor' | 'metal' | 'wood';
 
 /**
  * The files as supplied (assets/audio/sfx/<name>.wav; 48 kHz stereo),
@@ -44,6 +45,12 @@ export const STEP_CLIPS = {
 	// on both speakers, like the concrete and metal runs.
 	footsteps_indoor: { lufs: -43.2, seconds: 2.826 },
 	footsteps_metal: { lufs: -27.1, seconds: 5.678 },
+	// David's wooden floor run on Earth (#3456): 3.08 s, 48 kHz stereo (folded
+	// to mono by the encoder, redundant stereo: the mono encode reads -36.6 LUFS
+	// in ebur128, the master's level less the fold's 3 dB, heard the same on both
+	// speakers like footsteps_indoor), five isolated steps on hollow boards with
+	// occasional creaks, peaking -11.9 dBFS. Never trimmed, for the slices below.
+	earth_footstep_wood_loop: { lufs: -33.5, seconds: 3.08 },
 	// The pilot's jump (#757): David's `pilot_jump.wav`, 1 s, the push itself
 	// in its first 0.31 s; peaks -10.8 dBFS. Rides with the steps: same bus, same fetch.
 	pilot_jump: { lufs: -24.7, seconds: 1 }
@@ -69,7 +76,8 @@ export const STEP_STRETCH = {
 /** The runs sliced at times measured on their masters, which the encode must not trim (tools/audio/sfx-loops). */
 export const STEP_UNTRIMMED: ReadonlySet<string> = new Set<StepClip>([
 	'footsteps_indoor',
-	'footsteps_metal'
+	'footsteps_metal',
+	'earth_footstep_wood_loop'
 ]);
 
 /**
@@ -107,6 +115,14 @@ export const STEP_SLICES: Readonly<
 			4.85, 5.13
 		],
 		length: 0.24
+	},
+	// David's wooden floor run (#3456): five isolated steps, each ~0.24-0.28 s
+	// long with >0.3 s of silence between them, so each slice lets the hollow
+	// board and creak ring out whole without touching the next.
+	wood: {
+		clip: 'earth_footstep_wood_loop',
+		starts: [0.01, 0.66, 1.27, 1.92, 2.56],
+		length: 0.34
 	}
 };
 
@@ -122,7 +138,10 @@ export const STEP_LUFS: Readonly<Record<StepSurface, number>> = {
 	glass: -29,
 	// Indoors (#1257) at the concrete's level; metal rings, a shade over it.
 	indoor: -31,
-	metal: -30
+	metal: -30,
+	// Wooden homes on Earth (#3456): a shade over indoor concrete so hollow
+	// boards and creaks carry clearly inside a quiet house and on a phone speaker.
+	wood: -30
 };
 
 /** A landing this fast (m/s down) and over is the heaviest (a drop of about 3 m). */

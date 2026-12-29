@@ -55,6 +55,19 @@ describe('an Invid shot out of the sky (#3545)', () => {
 		for (const { id } of two)
 			expect(pools.filter((p) => apart(p.at, still(end, id)) < 0.01)).toHaveLength(1);
 	});
+
+	it('lies in one pool, where it lands: an enforcer (#3773)', () => {
+		const tenth = skyRules(5, '&wave=10&bigger=waves');
+		const aloft = play(skyRun(tenth), 25, tenth);
+		const e = aloft.scouts!.find((o) => o.kind === 'enforcer')!;
+		expect(inSky(e)).toBe(true);
+		expect(e.position.y).toBeGreaterThan(30);
+		const { end, pools, splashes } = bledIn(kill(aloft, tenth, e.id, e.health.max), tenth, 8);
+		expect(still(end, e.id).y).toBeLessThan(2);
+		expect(pools).toHaveLength(1);
+		expect(pools[0]).toMatchObject({ at: still(end, e.id), early: false });
+		expect(splashes).toHaveLength(1);
+	});
 });
 
 describe('an Invid killed in a flight of its own (#3545)', () => {
