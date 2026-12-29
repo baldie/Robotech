@@ -34,6 +34,8 @@ class FakeEl {
 		toggle: (name: string, on?: boolean) =>
 			on ? this.classes.add(name) : this.classes.delete(name)
 	};
+	/** What the page has focused: a pad's A and Enter go to it, as a browser has it. */
+	static focused: FakeEl | null = null;
 	append(...els: (FakeEl | string)[]) {
 		for (const el of els) if (typeof el !== 'string') this.children.push(el);
 	}
@@ -43,7 +45,12 @@ class FakeEl {
 	}
 	setAttribute() {}
 	removeAttribute() {}
-	focus() {}
+	focus() {
+		FakeEl.focused = this;
+	}
+	click() {
+		this.fire('click');
+	}
 	select() {}
 	setSelectionRange() {}
 	addEventListener(type: string, fn: Listener) {
@@ -104,12 +111,15 @@ const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
 function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 	const winListeners = new Map<string, Listener[]>();
+	FakeEl.focused = null;
 	const body = new FakeEl();
 	const hud = new FakeEl();
 	vi.stubGlobal('document', {
 		createElement: () => new FakeEl(),
 		body,
-		activeElement: null
+		get activeElement() {
+			return FakeEl.focused;
+		}
 	});
 	vi.stubGlobal('window', {
 		addEventListener(type: string, fn: Listener) {
@@ -171,6 +181,49 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 		onTitle
 	});
 
+	const find = (id: string) => hud.all((e) => e.id === id)[0]!;
+	/**
+	 * A key event as a browser sends it: the window first, then the scores the focus is
+	 * in, then what it does by itself to a button, unless prevented: Enter clicks it on
+	 * every keydown, Space on its keyup if a keydown on that button came first.
+	 */
+	let armed: FakeEl | null = null;
+	const sendKey = (type: 'keydown' | 'keyup', key: string, repeat = false) => {
+		let [prevented, stopped] = [false, false];
+		const ev = {
+			key,
+			code: key === ' ' ? 'Space' : key,
+			repeat,
+			target: FakeEl.focused,
+			preventDefault: () => (prevented = true),
+			stopPropagation: () => (stopped = true)
+		};
+		const scores = find('earth-scores');
+		const target = FakeEl.focused;
+		for (const fn of winListeners.get(type) ?? []) fn(ev);
+		if (!stopped && !scores.hidden) for (const fn of scores.listeners.get(type) ?? []) fn(ev);
+		const button = target?.type === 'button' ? target : null;
+		if (type === 'keydown') {
+			if (prevented) return;
+			if (key === 'Enter') button?.click();
+			if (key === ' ') armed = button;
+		} else if (key === ' ') {
+			if (armed && armed === button && !prevented) button.click();
+			armed = null;
+		}
+	};
+	/** A finger down and up where "Return to title" stands: its click goes to what is there by then. */
+	const tapTitle = () => {
+		const at = () => {
+			if (!find('credits-roll').hidden) return find('credits-roll');
+			const scores = find('earth-scores');
+			return scores.hidden ? null : scores.all((e) => e.dataset['choice'] === 'title')[0]!;
+		};
+		at()?.fire('pointerdown');
+		at()?.fire('pointerup');
+		at()?.fire('click');
+	};
+
 	const fireKey = (key: string, repeat = false) => {
 		const ev = { key, repeat, preventDefault: vi.fn(), stopPropagation: vi.fn() };
 		for (const fn of winListeners.get('keydown') ?? []) fn(ev);
@@ -184,7 +237,7 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 			buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i) }))
 		}) as unknown as Gamepad;
 
-	return { ending, hud, body, onSilence, onTitle, fireKey, pad };
+	return { ending, hud, body, onSilence, onTitle, fireKey, sendKey, tapTitle, pad };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -248,7 +301,7 @@ describe('Earth ending flow (#3411)', () => {
 		// Pointer / phone tap skip
 		const touch = setup();
 		touch.ending.startFinish(WON, 'touch');
-		touch.hud.all((e) => e.id === 'credits-roll')[0]!.fire('pointerdown');
+		touch.hud.all((e) => e.id === 'credits-roll')[0]!.fire('click');
 		expect(touch.ending.phase).toBe('scores');
 
 		// Gamepad skip: held button from Victory does not skip, fresh button press does.
@@ -260,6 +313,83 @@ describe('Earth ending flow (#3411)', () => {
 		expect(gp.ending.phase).toBe('credits');
 		gp.ending.pollPads([gp.pad([0, 1])]);
 		expect(gp.ending.phase).toBe('scores');
+		await flush();
+	});
+
+	// The press that skips the credits is spent: "Return to title" has the focus by then (#3729 review).
+	describe('the press that skips the credits does nothing on the scores', () => {
+		const offline: Fetch = async () => Promise.reject(new TypeError('offline'));
+		const rolling = async () => {
+			const page = setup({ fetch: offline });
+			page.ending.startFinish(WON, 'mouse');
+			page.ending.pollPads([page.pad([])]);
+			await flush();
+			expect(page.ending.phase).toBe('credits');
+			return page;
+		};
+
+		it("a pad's A, held on: only the next press returns to the title", async () => {
+			const { ending, pad, onTitle } = await rolling();
+			for (let frame = 0; frame < 4; frame++) ending.pollPads([pad([0])]);
+			await flush();
+			for (let frame = 0; frame < 4; frame++) ending.pollPads([pad([0])]);
+			expect(ending.phase).toBe('scores');
+			expect(onTitle).not.toHaveBeenCalled();
+			ending.pollPads([pad([])]);
+			ending.pollPads([pad([0])]);
+			expect(onTitle).toHaveBeenCalledTimes(1);
+		});
+
+		it('a tap where the button will be: only the next tap returns to the title', async () => {
+			const { ending, tapTitle, onTitle } = await rolling();
+			tapTitle();
+			expect(ending.phase).toBe('scores');
+			expect(onTitle).not.toHaveBeenCalled();
+			tapTitle();
+			expect(onTitle).toHaveBeenCalledTimes(1);
+		});
+
+		for (const key of ['Enter', ' '])
+			it(`${key === ' ' ? 'Space' : key}, held into its repeats: only the next press returns to the title`, async () => {
+				const { ending, sendKey, onTitle } = await rolling();
+				sendKey('keydown', key);
+				expect(ending.phase).toBe('scores');
+				for (let n = 0; n < 3; n++) sendKey('keydown', key, true);
+				await flush();
+				for (let n = 0; n < 3; n++) sendKey('keydown', key, true);
+				sendKey('keyup', key);
+				expect(ending.phase).toBe('scores');
+				expect(onTitle).not.toHaveBeenCalled();
+				sendKey('keydown', key);
+				sendKey('keyup', key);
+				expect(onTitle).toHaveBeenCalledTimes(1);
+			});
+
+		it('nor is a key held since then a name saved, or typed over the one filled in', async () => {
+			const { ending, hud, sendKey } = setup();
+			ending.startFinish(WON, 'mouse');
+			await flush();
+			sendKey('keydown', 'Enter');
+			await flush();
+			const field = hud.all((e) => e.id === 'earth-name-field')[0]!;
+			expect(FakeEl.focused).toBe(field);
+			field.value = 'Rand';
+			sendKey('keydown', 'Enter', true);
+			await flush();
+			expect(hud.all((e) => e.className === 'scores-entry')[0]!.hidden).toBe(false);
+			sendKey('keyup', 'Enter');
+			sendKey('keydown', 'Enter');
+			await flush();
+			expect(hud.all((e) => e.className === 'scores-entry')[0]!.hidden).toBe(true);
+		});
+	});
+
+	it("shows the run's time to the tenth of a second", async () => {
+		const { ending, hud } = setup();
+		ending.startOver({ ...WON, ms: 485_460 });
+		await flush();
+		const said = hud.all((e) => e.className === 'prompt').map((e) => e.textContent);
+		expect(said).toContain('Wave 3 · 13 down · 8:05.4');
 	});
 
 	it('dying on Earth skips credits, shows scores directly, and never gets stuck when the relay is unreachable', async () => {

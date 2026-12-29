@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
 import { STEP_MS } from '../loop';
+import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
 import { applyHit, countdownLeft, endlessRun, quitRun, stepRun, wonOver, type Run } from '../run';
 import { canGoAgain, canGoEndless, victorious, WAVES } from '../waves/waves';
@@ -107,6 +108,30 @@ describe("Earth's ending after wave 3 (#3411)", () => {
 		expect(endlessStart.waves!.endless).toBeDefined();
 		expect(up(endlessStart)).toHaveLength(invidCount(3));
 	});
+});
+
+describe("the finished run's time (#3411)", () => {
+	const CITY = { kills: 7, worth: 7 * TIERS.grunt, ms: 240_000 };
+
+	it('is the city and Earth together, and stops at the last Invid of wave 3, however long Victory waits', () => {
+		const start = hidden(startRun(rules, { from: 'deck', speed: 0, stages: [], carried: CITY }));
+		let run = nextWave(nextWave(start));
+		expect(run.waves!.index).toBe(2);
+		// The step the last one falls on: that clock, and no later one, is the time.
+		let took: number | null = null;
+		run = play(killAll(run), 0.1, STILL, (step) => {
+			if (step.waves?.won) took = step.run.clock + CITY.ms;
+		});
+		expect(took).toBeGreaterThan(CITY.ms);
+		const atOnce = wonOver(run)!;
+		expect(atOnce.ms).toBe(took);
+		expect(atOnce.kills).toBe(CITY.kills + 13);
+		// The stamp comes down, then somebody makes tea: not a millisecond more, nor a point less.
+		const stamped = play(run, (WAVES.victoryMs + WAVES.promptMs) / 1000 + 0.1);
+		expect(victorious(stamped.waves, rules.waves)).toBe(true);
+		expect(wonOver(stamped)).toEqual(atOnce);
+		expect(wonOver(play(stamped, 30))).toEqual(atOnce);
+	}, 20_000);
 });
 
 describe('going endless from Earth Victory (#3411)', () => {
