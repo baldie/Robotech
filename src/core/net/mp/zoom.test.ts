@@ -89,30 +89,30 @@ describe('the camera zoom in the room (#3396)', () => {
 		expect(down(FP)).not.toBeCloseTo(down(), 2);
 	});
 
-	it.each([
-		['guardian', 0],
-		['battloid', 180]
-	] as const)('two pages in one world: %s first person, page and server agree', (form, _) => {
-		const h = createSharedRoom({
-			pipe: { delay: 50 },
-			world: { hashEvery: 30 },
-			script: (_i, t) => zoomed(record(t, { presses: PRESSED[form][t] ?? [], fire: t > 420 }), FP)
-		});
-		h.run(480);
-		const [page] = h.pages;
-		const shots = page!.heard.flatMap((s) => s.gun?.shots ?? []);
-		expect(shots.length).toBeGreaterThan(3);
-		const truth = h.inside.truth(page!.mp.you!)!;
-		const seen = gunAim(truth.craft, truth.mode!.stand, { x: 0, y: 0 }, truth.look ?? 0, FP);
-		// It stands still in the air's middle: every round was fired along one heading.
-		const last = shots.at(-1)!;
-		const from = page!.run!.craft.position;
-		const flat = Math.hypot(last.to.x - from.x, last.to.z - from.z);
-		const slope = (last.to.y - seen.origin.y) / flat;
-		expect(slope).toBeCloseTo(seen.direction.y, 2);
-		expect(page!.client.drift!.desyncs).toBe(0);
-		expect(page!.client.drift!.hashMisses).toBe(0);
-	});
+	it.each(['guardian', 'battloid'] as const)(
+		'two pages in one world: %s first person, page and server agree',
+		(form) => {
+			const h = createSharedRoom({
+				pipe: { delay: 50 },
+				world: { hashEvery: 30 },
+				script: (_i, t) => zoomed(record(t, { presses: PRESSED[form][t] ?? [], fire: t > 420 }), FP)
+			});
+			h.run(480);
+			const [page] = h.pages;
+			const shots = page!.heard.flatMap((s) => s.gun?.shots ?? []);
+			expect(shots.length).toBeGreaterThan(3);
+			const truth = h.inside.truth(page!.mp.you!)!;
+			const seen = gunAim(truth.craft, truth.mode!.stand, { x: 0, y: 0 }, truth.look ?? 0, FP);
+			// Every round was fired along one heading, level from the machine's own head.
+			const last = shots.at(-1)!;
+			const from = page!.run!.craft.position;
+			const flat = Math.hypot(last.to.x - from.x, last.to.z - from.z);
+			const slope = (last.to.y - seen.origin.y) / flat;
+			expect(slope).toBeCloseTo(seen.direction.y, 2);
+			expect(page!.client.drift!.desyncs).toBe(0);
+			expect(page!.client.drift!.hashMisses).toBe(0);
+		}
+	);
 });
 
 describe('the zoom on the wire (#3396)', () => {

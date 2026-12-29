@@ -15,7 +15,7 @@ import {
 	type BoomCast,
 	type ChaseView
 } from './core/camera/chase';
-import { isDefaultCameraZoom, type CameraZoom } from './core/camera/zoom';
+import type { CameraZoom } from './core/camera/zoom';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import { craftFades } from './core/camera/bodyFade';
 import { keepCutInHull } from './core/camera/cut';
@@ -1842,12 +1842,8 @@ const runInput: RunInput = hushInput(
 		transformUp: () => input.consumeTransformUp(),
 		battloid: () => input.consumeBattloid(),
 		fire: () => input.firing,
-		aim: () => {
-			const s = sightNow();
-			if (s) return s;
-			const z = liveCameraZoom();
-			return z?.firstPerson ? { point: { x: 0, y: 0 }, limits: { x: 0, y: 0 }, zoom: z } : null;
-		},
+		aim: () => sightNow(),
+		zoom: () => liveCameraZoom(),
 		look: () => input.lookTilt,
 		missile: () => input.consumeMissile(),
 		shoot: () => input.consumeShoot(),
@@ -4833,11 +4829,9 @@ function sightNow(): Sight | null {
 	const at = input.cursor;
 	if (!at) return null;
 	const l = lens();
-	const zoom = liveCameraZoom();
 	// Inside the play area (#983), then inside the gun's arc (#929), with the
 	// reach that leaves each way, which the edge turn and tilt read (#1025).
-	const held = heldSight(at, l, playNow(), arcHold(aimLimits(l), zoom), mouseTurn);
-	return zoom && !isDefaultCameraZoom(zoom) ? { ...held, zoom } : held;
+	return heldSight(at, l, playNow(), arcHold(aimLimits(l), liveCameraZoom()), mouseTurn);
 }
 /** The aim held inside the gun's arc (#929), on the seat and tilt the gun fires from. */
 function arcHold(limits: AimPoint, zoom?: CameraZoom): ((p: AimPoint) => AimPoint) | null {
@@ -5986,7 +5980,49 @@ engine.runRenderLoop(() => {
 	);
 	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
 	footStage?.downed(playerMode === 'foot' && down !== null);
-	const footFrame = footStage?.frame(pilotNow, dt, camZoom) ?? null;
+	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
+	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
+	const inHold = <V extends ChaseView>(shot: V | null): V | null =>
+		shot && camClipOn && cityNow
+			? keepCutInHull(shot, holdOf(cityNow), HOLD_CLEARANCE.craft)
+			: shot;
+	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
+	const tapeShot = inHold(cassetteShot(alpha));
+	// A raid's cutscene (#834): its eye, wherever the player is.
+	const raidEye = inHold(raidShot(alpha));
+	// The Destroid's cutscene (#1030) under the same letterbox.
+	const windowEye = raidEye ? null : inHold(windowShot(alpha));
+	const destroidEye = inHold(destroidShot(alpha));
+	// MIA under a collapsing building (#1518): the eye out on the street, watching it come down,
+	// held there under the MIA screen. Reads only the MIA's building (view).
+	const fallenOn = rules.death && collapseShotPlays() ? (run.death.mia?.building ?? null) : null;
+	const fallenLayout = cityNow?.layout ?? null;
+	if (fallenOn === null || !fallenLayout || !cityNow) collapseEyeMade = null;
+	else if (collapseEyeMade?.[0] !== fallenLayout || collapseEyeMade[1] !== fallenOn)
+		collapseEyeMade = [
+			fallenLayout,
+			fallenOn,
+			inHold(collapseShot(fallenLayout, fallenOn, holdOf(cityNow)))
+		];
+	const collapseEye = collapseEyeMade?.[2] ?? null;
+	// In first person (#3396) the player's own body or car is put away for their own eyes only: any
+	// other eye that draws this frame (a cut, a teammate's fight, a debug camera) sees it.
+	const ownEyes =
+		!!camZoom?.firstPerson &&
+		seat === null &&
+		!(
+			watchEye ??
+			tapeShot ??
+			raidEye ??
+			destroidEye ??
+			windowEye ??
+			collapseEye ??
+			openingWire?.view(run, alpha, null) ??
+			shotCamView(alpha, pilotNow) ??
+			city?.interior ??
+			city?.kitViewer
+		);
+	const footFrame = footStage?.frame(pilotNow, dt, camZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
@@ -6024,7 +6060,7 @@ engine.runRenderLoop(() => {
 		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
 		mpTabs?.fadedCars,
 		pilotNow,
-		!!camZoom?.firstPerson && caps.observer === 'shoulder' && seat === null && !cutPlaying
+		ownEyes && caps.observer === 'shoulder'
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
@@ -6060,33 +6096,9 @@ engine.runRenderLoop(() => {
 		const said = inside ? '1' : '0';
 		if (document.body.dataset['tunnelAudio'] !== said) document.body.dataset['tunnelAudio'] = said;
 	}
-	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
-	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
-	const inHold = <V extends ChaseView>(shot: V | null): V | null =>
-		shot && camClipOn && cityNow
-			? keepCutInHull(shot, holdOf(cityNow), HOLD_CLEARANCE.craft)
-			: shot;
-	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
-	const tapeShot = inHold(cassetteShot(alpha));
-	// A raid's cutscene (#834): its eye, wherever the player is.
-	const raidEye = inHold(raidShot(alpha));
-	// The Destroid's cutscene (#1030) under the same letterbox.
-	const windowEye = raidEye ? null : inHold(windowShot(alpha));
 	// The opening on Earth (#2913), while it holds the player.
 	const openingEye = openingWire?.view(run, alpha, footView) ?? null;
-	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye ?? openingEye?.shot ?? null;
-	// MIA under a collapsing building (#1518): the eye out on the street, watching it come down,
-	// held there under the MIA screen. Reads only the MIA's building (view).
-	const fallenOn = rules.death && collapseShotPlays() ? (run.death.mia?.building ?? null) : null;
-	const fallenLayout = cityNow?.layout ?? null;
-	if (fallenOn === null || !fallenLayout || !cityNow) collapseEyeMade = null;
-	else if (collapseEyeMade?.[0] !== fallenLayout || collapseEyeMade[1] !== fallenOn)
-		collapseEyeMade = [
-			fallenLayout,
-			fallenOn,
-			inHold(collapseShot(fallenLayout, fallenOn, holdOf(cityNow)))
-		];
-	const collapseEye = collapseEyeMade?.[2] ?? null;
+	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? null;
 	{
 		// For the capture and the checks: the building the shot watches, and from where.
 		const e = collapseEye?.eye;
@@ -7212,8 +7224,11 @@ engine.runRenderLoop(() => {
 					)
 				: miaView(seen, miaSeat);
 		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
-		const shotEye = shotCamView(alpha, pilotNow);
-		const drawn = caughtUp(shotEye ?? gated, hitStopCatchUp(hitStop), holdFrame);
+		const drawn = caughtUp(
+			shotCamView(alpha, pilotNow) ?? gated,
+			hitStopCatchUp(hitStop),
+			holdFrame
+		);
 		// Window dolls (#1483): their glints and the dolls, faced to the eye that draws.
 		windowGlint.frame(drawn, frozen || paused ? 0 : fxDt, inCity);
 		// The battle over the skyline (#1013): in the city, tipped up over the roofs
@@ -7445,7 +7460,8 @@ engine.runRenderLoop(() => {
 				enginesLit,
 				// Not on the launch's deck move nor the way down into the city: their shots are composed.
 				craftFades(seen === view, run),
-				!shotEye && seen === view && !!camZoom?.firstPerson
+				// The hangar lift's camera (#2419) looks down on it from outside.
+				ownEyes && seen === view && liftWeight === 0
 			);
 		// How much of the pilot and of the machine drew (#1090), for a headless check.
 		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;

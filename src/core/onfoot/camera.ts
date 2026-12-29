@@ -38,6 +38,20 @@ export const SHOULDER = {
 	floorClear: 0.4
 } as const;
 
+/**
+ * How far from the feet `footCamera`'s boom may go (m), its clearance with it:
+ * across the ground, and up. The boxes it is given must be all there are in
+ * that, or the eye goes into one it was not told of (#3396).
+ */
+export function footReach(tuning: PilotTuning, zoom?: CameraZoom, further = 0) {
+	const back = (SHOULDER.back + further) * (zoom?.scale ?? 1);
+	return {
+		reach: Math.hypot(back, SHOULDER.right) + SHOULDER.clear,
+		// The eased floor may stand a step over the feet.
+		up: tuning.height + tuning.stepUp + SHOULDER.up + back + SHOULDER.clear
+	};
+}
+
 /** Where the boom's line from the shoulder to the eye first meets a box, 0..1; 1 when clear. */
 export function boomClear(from: Vec3, to: Vec3, boxes: readonly Box[], pad: number): number {
 	let t = 1;

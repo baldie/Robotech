@@ -20,7 +20,6 @@
  * the reticle off the street behind the machine) is a taste guess (pacing).
  */
 import { clamp, cross, sub, type Vec3 } from '../math';
-import type { CameraZoom } from '../camera/zoom';
 
 export const AIM_CONE = {
 	/** Degrees either side of the view's centre the reticle may go: about the width of a 16:9 screen. */
@@ -99,8 +98,6 @@ export interface Sight {
 	readonly reach?: AimReach;
 	/** The cone's edge-turn numbers (#768); `AIM_CONE` when absent. */
 	readonly cone?: AimCone;
-	/** Camera distance / first-person zoom (#3396), when not at default: gun ray matches the eye. */
-	readonly zoom?: CameraZoom;
 }
 
 /**

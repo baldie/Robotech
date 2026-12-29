@@ -13,6 +13,7 @@ import {
 	type Scout
 } from '../earth/scout';
 import { shotFrom } from '../guide/alert';
+import type { CameraZoom } from '../camera/zoom';
 import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
@@ -643,7 +644,8 @@ export function armourFires(
 	stepped: RunStep,
 	input: RunInput,
 	rules: RunRules,
-	firstPerson = false
+	/** The player's camera (#3396), whose line its fire goes down. */
+	zoom?: CameraZoom
 ): RunStep {
 	const left = leftAloft(was, stepped.run);
 	const step = fliesOn(left === stepped.run ? stepped : { ...stepped, run: left }, rules);
@@ -678,7 +680,7 @@ export function armourFires(
 					1,
 					guns,
 					kit.world.doorways?.(pilot.position.x, pilot.position.z),
-					firstPerson
+					zoom
 				)
 			: null;
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);

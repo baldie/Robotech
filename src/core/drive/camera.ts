@@ -63,6 +63,27 @@ export interface DriveSeat {
 	readonly astride?: number;
 }
 
+/** The boom's length and the eye's height over the street, level, at `zoom`. */
+function boomOf(c: DriveCamera, isCar: boolean, scale: number): { back: number; up: number } {
+	if (isCar && scale < CAMERA_ZOOM.default) {
+		const k = (scale - CAMERA_ZOOM.min) / (CAMERA_ZOOM.default - CAMERA_ZOOM.min);
+		return {
+			back: CAR_MIN_ZOOM.back + (c.back - CAR_MIN_ZOOM.back) * k,
+			up: CAR_MIN_ZOOM.up + (c.up - CAR_MIN_ZOOM.up) * k
+		};
+	}
+	return { back: c.back * scale, up: c.root + (c.up - c.root) * scale };
+}
+
+/**
+ * How far from the car's middle `driveCamera`'s boom may go (m), its clearance
+ * with it: across the ground, and up. As core/onfoot/camera `footReach` (#3396).
+ */
+export function driveReach(c: DriveCamera, zoom?: CameraZoom) {
+	const { back, up } = boomOf(c, c === DRIVE_CAMERA, zoom?.scale ?? 1);
+	return { reach: back + c.clear, up: up + c.tilt.down * back * 0.5 + c.clear };
+}
+
 /** The camera this frame: `pilot` sits in the car where it is between steps. */
 export function driveCamera(
 	pilot: Pilot,
@@ -118,18 +139,8 @@ export function driveCamera(
 	const lift = Math.tan(Math.min(1.3, Math.max(0, c.tilt.up - lean))) * c.aim;
 	const dx = Math.sin(pilot.yaw),
 		dz = Math.cos(pilot.yaw);
-	const scale = zoom?.scale ?? 1;
 	const isCar = seat ? seat.astride === undefined : c === DRIVE_CAMERA;
-	let back: number;
-	let up: number;
-	if (isCar && scale < CAMERA_ZOOM.default) {
-		const k = (scale - CAMERA_ZOOM.min) / (CAMERA_ZOOM.default - CAMERA_ZOOM.min);
-		back = CAR_MIN_ZOOM.back + (c.back - CAR_MIN_ZOOM.back) * k;
-		up = CAR_MIN_ZOOM.up + (c.up - CAR_MIN_ZOOM.up) * k;
-	} else {
-		back = c.back * scale;
-		up = c.root + (c.up - c.root) * scale;
-	}
+	const { back, up } = boomOf(c, isCar, zoom?.scale ?? 1);
 	const from = { x, y: floor + c.root, z };
 	const want = {
 		x: x - dx * back,

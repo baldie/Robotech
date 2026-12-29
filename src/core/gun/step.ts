@@ -6,6 +6,7 @@
  */
 import { capsOf } from '../playerMode';
 import { grounded } from '../guardian/mode';
+import type { CameraZoom } from '../camera/zoom';
 import type { FlightState } from '../flight/model';
 import { STEP_MS } from '../loop';
 import { type Sight } from './aim';
@@ -135,7 +136,9 @@ export function fireInSpace(
 	trigger: boolean,
 	aimOf: (craft: FlightState) => Aim,
 	rules: RunRules,
-	sight: Sight | null
+	sight: Sight | null,
+	/** The player's camera (#3396): the walker's line is its. */
+	zoom?: CameraZoom
 ): RunStep {
 	const { run } = step;
 	if (!run.gun) return step;
@@ -149,7 +152,7 @@ export function fireInSpace(
 	const rawLine = !ready
 		? null
 		: walker
-			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, sight?.zoom)
+			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, zoom)
 			: aimOf(run.craft);
 	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	const shot = stepGun(
@@ -192,8 +195,9 @@ export function fire(
 ): RunStep {
 	const trigger = input.fire?.() ?? false;
 	const { run } = step;
+	const zoom = input.zoom?.();
 	const spaceAim = spaceGunOf(rules);
-	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight);
+	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight, zoom);
 	// Space with no gun (`?mousefire=off`): Guardian there holds its fire too (#905).
 	if (rules.guardian?.space) return step;
 	const aim = rules.guardian?.aim;
@@ -210,7 +214,7 @@ export function fire(
 		? null
 		: run.mode!.form === 'fighter'
 			? fighterAim!(run.craft)
-			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, sight?.zoom);
+			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, zoom);
 	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	// The rate of fire upgrade (#1822): the pod's rate a fifth faster a level.
 	const tuning = gunTuningOf(run, rules);
