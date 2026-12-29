@@ -740,14 +740,14 @@ describe('distance-scaled alert sting (#3692)', () => {
 		audio.resume();
 		await settle();
 		const c = ctx();
-		(audio.sting as (scale?: number) => void)(0);
+		audio.sting(0);
 		expect(c.oscillators).toHaveLength(0);
-		(audio.sting as (scale?: number) => void)(1);
+		audio.sting(1);
 		const fullOscs = c.oscillators.length;
 		expect(fullOscs).toBeGreaterThan(0);
 		const fullPeak = Math.max(...c.gains.flatMap((g) => g.gain.events.map((e) => e[0])));
 		const beforeScaled = c.gains.length;
-		(audio.sting as (scale?: number) => void)(0.3);
+		audio.sting(0.3);
 		const scaledPeak = Math.max(
 			...c.gains.slice(beforeScaled).flatMap((g) => g.gain.events.map((e) => e[0]))
 		);

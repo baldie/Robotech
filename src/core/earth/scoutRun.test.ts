@@ -238,8 +238,7 @@ describe('grouped, distance-attenuated Invid alerts in a real Earth run (#3692)'
 		for (let t = 0; t < ticks && !run.death.mia; t++) {
 			const step = stepRun(run, STAND, rules);
 			run = step.run;
-			const raw = step.scouts?.spotted;
-			const spotted = Array.isArray(raw) ? (raw as readonly Vec3[]) : [];
+			const spotted = step.scouts?.spotted ?? [];
 			const pos = bodyAt(run);
 			const ear = {
 				eye: pos,
@@ -289,8 +288,7 @@ describe('grouped, distance-attenuated Invid alerts in a real Earth run (#3692)'
 		const stepOne = () => {
 			const step = stepRun(run, STAND, rules);
 			run = step.run;
-			const raw = step.scouts?.spotted;
-			const spotted = Array.isArray(raw) ? (raw as readonly Vec3[]) : [];
+			const spotted = step.scouts?.spotted ?? [];
 			const pos = bodyAt(run);
 			const out = stepInvidAlert(state, run.clock, spotted, pos, null);
 			state = out.state;

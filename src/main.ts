@@ -304,6 +304,7 @@ import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import type { FireAudio } from './ui/fireAudio';
 import type { InvidAudio } from './ui/invidAudio';
+import { INVID_ALERT_IDLE, stepInvidAlert, unvoicedSpotted } from './core/audio/invidAlert';
 import { pickInvidVoice } from './core/audio/invidPick';
 import { pickFireSound } from './core/audio/fire';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
@@ -3107,15 +3108,18 @@ const podStep = pickPodStep(search);
 /** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
 const filmSet = pickFilmSet(search);
 /**
- * A Zentraedi heard or spotted you (#449, #1007): every alert sounds through
- * here, whatever spotted you, wherever, on foot or flying. David's clip, or
- * the synthesised sting under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+ * A Zentraedi or Invid heard or spotted you (#449, #1007, #3692): every alert
+ * sounds through here, whatever spotted you, wherever, on foot or flying.
+ * David's clip, or the synthesised sting under `?alertsfx=off`, `?newsfx=off`
+ * or `?film=off`. Zentraedi alerts play at full level; Invid alerts pass their
+ * distance-attenuated `scale` and `pan`.
  */
 const alertBy = alertSound(filmSet, pickFilmLevel(search));
-function soundAlert(): void {
-	if (alertBy === 'clip') engineSound.film.alert();
-	else shieldSound.sting();
+function soundAlert(scale = 1, pan = 0): void {
+	if (alertBy === 'clip') engineSound.film.alert(scale, pan);
+	else shieldSound.sting(scale);
 }
+let invidAlert = INVID_ALERT_IDLE;
 /** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
 const SCOUT_STEP_LOUD = 0.3;
 /** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
@@ -4529,6 +4533,7 @@ function reset(again = false, inWorld = false) {
 	nearMiss = NEAR_MISS_IDLE;
 	hitRing = HIT_RING_IDLE;
 	hullEcho = HULL_ECHO_IDLE;
+	invidAlert = INVID_ALERT_IDLE;
 	hullBangs.length = 0;
 	missileView.reset();
 	wingtipTrails.reset();
@@ -5375,15 +5380,24 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
-			// One of the bigger ones finding you, or going down, sounds as it did.
-			const told = voiced?.filter((a) => a.what === 'notice').length ?? 0;
-			if ((step.scouts.spotted ?? 0) > told) soundAlert();
 			for (const at of step.scouts.down ?? [])
 				intruderDown(
 					{ ...at, y: at.y + 1 },
 					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01)
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
+		}
+		// Grouped, distance-attenuated Invid alerts (#3692): paced on the sim clock,
+		// outside `if (step.scouts)` so a coalesced alert flushes even on quiet ticks.
+		if (run.death.mia) {
+			invidAlert = INVID_ALERT_IDLE;
+		} else {
+			const spotted = unvoicedSpotted(step.scouts?.spotted ?? [], voiced);
+			if (spotted.length || invidAlert.pending) {
+				const alerted = stepInvidAlert(invidAlert, run.clock, spotted, ear, heardFrom());
+				invidAlert = alerted.state;
+				if (alerted.play) soundAlert(alerted.play.scale, alerted.play.pan);
+			}
 		}
 		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
 		if (step.brushed) void askRustle().then(() => rustleAudio?.push());

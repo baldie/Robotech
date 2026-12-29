@@ -2019,12 +2019,12 @@ export interface RunStep {
 		readonly blew?: readonly Vec3[];
 	};
 	/**
-	 * What the Invid Scouts did this step (#2895): where feet came down, how many
-	 * of them just found their quarry, and where any went down. Absent: nothing.
+	 * What the Invid Scouts did this step (#2895): where feet came down, where
+	 * any just found their quarry (#3692), and where any went down. Absent: nothing.
 	 */
 	readonly scouts?: {
 		readonly steps?: readonly Vec3[];
-		readonly spotted?: number;
+		readonly spotted?: readonly Vec3[];
 		readonly down?: readonly Vec3[];
 		/** Where any began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
@@ -6311,7 +6311,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const lifts = went.flatMap(({ scout: { flight, position } }, k) =>
 		flight?.phase === 'swell' && !run.scouts![k]!.flight ? [position] : []
 	);
-	const spotted = went.filter((w) => w.raised === 'spotted').length;
+	const spotted = went.flatMap((w) => (w.raised === 'spotted' ? [w.scout.position] : []));
 	const touched = went.flatMap((w) => w.touched ?? []);
 	const tremors = [
 		...went.flatMap(({ landed, scout }): Tremor[] =>
@@ -6340,7 +6340,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		down.length ||
 		bled.length ||
 		lifts.length ||
-		spotted ||
+		spotted.length ||
 		walks.length ||
 		calls.length ||
 		beams.length ||
@@ -6359,7 +6359,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
-						...(spotted ? { spotted } : {}),
+						...(spotted.length ? { spotted } : {}),
 						...(down.length ? { down } : {}),
 						...(bled.length ? { bled } : {}),
 						...(lifts.length ? { lifts } : {}),

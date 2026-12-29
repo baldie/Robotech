@@ -236,11 +236,13 @@ export interface FilmControls {
 	 */
 	hangarLift(scale: number, pan: number): void;
 	/**
-	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, once,
-	 * at the ear. main.ts calls it only where core/audio/film alertSound says
-	 * 'clip'; elsewhere the synthesised sting (ui/shieldAudio) plays.
+	 * A Zentraedi or Invid has heard or spotted you (#449, #1007, #3692): David's
+	 * alert, once. Defaults to full level at the ear; Invid alerts pass `scale`
+	 * (0..1, distance falloff) and `pan`. main.ts calls it only where
+	 * core/audio/film alertSound says 'clip'; elsewhere the synthesised sting
+	 * (ui/shieldAudio) plays.
 	 */
-	alert(): void;
+	alert(scale?: number, pan?: number): void;
 	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
@@ -333,6 +335,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	/** The Cyclone's change sounding (#3298): one at a time, for it turns round part way. */
 	let folding: Voice | null = null;
 	let ignition: Voice | null = null;
+	/** The alert clip sounding (#3692): one at a time so an escalation never stacks over a quiet tail. */
+	let alertVoice: Voice | null = null;
 	let battle = BATTLE_IDLE;
 	/**
 	 * An alarm asked for before it could play: when, on `now`'s clock (ms).
@@ -512,6 +516,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			live.delete(voice);
 			if (ignition === voice) ignition = null;
 			if (folding === voice) folding = null;
+			if (alertVoice === voice) alertVoice = null;
 			gunVoices.delete(voice);
 			foeVoices.delete(voice);
 		};
@@ -671,8 +676,16 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			if (!(scale > 0)) return;
 			playUse('hangarLift', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
-		alert() {
-			playUse('alert');
+		alert(scale = 1, pan = 0) {
+			if (!(scale > 0)) return;
+			if (alertVoice) {
+				fade(alertVoice, 0.04);
+				alertVoice = null;
+			}
+			alertVoice = playUse('alert', {
+				scale: Math.min(1, scale),
+				pan: Math.max(-1, Math.min(1, pan))
+			});
 		},
 		gun(firing) {
 			if (!firing) {
@@ -741,6 +754,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			gunNext = null;
 			for (const voice of live) fade(voice, 0.05);
 			ignition = null;
+			alertVoice = null;
 		},
 		plays: () => ({ ...counts })
 	};

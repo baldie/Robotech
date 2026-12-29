@@ -61,11 +61,11 @@ export interface ShieldAudio extends Sfx {
 	/** The suit's radar button pressed on foot (#1158): David's suit_button, once. */
 	suitButton(): void;
 	/**
-	 * A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting).
-	 * David's clip replaced it (#1007, core/audio/film alertSound); it plays
-	 * only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+	 * A Zentraedi or Invid has spotted you (#449, #3692): the sting, synthesised
+	 * (ui/sting). David's clip replaced it (#1007, core/audio/film alertSound);
+	 * it plays only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
 	 */
-	sting(): void;
+	sting(scale?: number): void;
 	/**
 	 * A Zentraedi bolt splashed against the SDF-1's pinpoint barrier (#2141):
 	 * a quiet, distance-attenuated discharge crackle and low thump, rate-limited
@@ -482,10 +482,10 @@ export function createShieldAudio(
 		suitButton() {
 			once(suitBuffer, suitButtonGain());
 		},
-		sting() {
-			// Synthesised: no decode; muted, it is not started at all.
-			if (!ctx || !master || muted || quiet()) return;
-			playSting(ctx, master, ctx.currentTime);
+		sting(scale = 1) {
+			// Synthesised: no decode; muted or silent, it is not started at all.
+			if (!ctx || !master || muted || quiet() || !(scale > 0)) return;
+			playSting(ctx, master, ctx.currentTime, scale);
 		},
 		blaster() {
 			if (!ctx || !master || muted || quiet()) return;

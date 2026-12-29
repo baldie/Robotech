@@ -21,6 +21,7 @@ import type { Scout } from '../earth/scout';
 import type { Vec3 } from '../math';
 import { alarmVoice } from './carAlarm';
 import type { Ear } from './intruder';
+import { INVID_ALERT, INVID_ALERT_IDLE, stepInvidAlert, type InvidAlertState } from './invidAlert';
 import type { InvidVoice } from './invidPick';
 import { SOUNDS, TAKES, type InvidLoop, type InvidSound } from './invidVoices';
 
@@ -38,7 +39,12 @@ interface Carries {
 export const INVID_HEARD = {
 	sounds: {
 		step: { near: 5, far: 75, voices: { desktop: 6, lowPower: 4 }, gapMs: 25 },
-		notice: { near: 10, far: 160, voices: { desktop: 2, lowPower: 2 }, gapMs: 250 },
+		notice: {
+			near: 10,
+			far: 160,
+			voices: { desktop: 1, lowPower: 1 },
+			gapMs: INVID_ALERT.cooldownMs
+		},
 		// The claw reaches 3.3 m: one that can touch you is always at its full level.
 		raise: { near: 7, far: 60, voices: { desktop: 3, lowPower: 2 }, gapMs: 70 },
 		swipe: { near: 6, far: 80, voices: { desktop: 2, lowPower: 2 }, gapMs: 60 },
@@ -97,11 +103,17 @@ export interface InvidHearing {
 	readonly turns: Readonly<Record<InvidSound, number>>;
 	/** When each last did, ms. */
 	readonly lastMs: Readonly<Record<InvidSound, number>>;
+	/** Shared grouping and cooldown state for `notice` alerts (#3692). */
+	readonly alert?: InvidAlertState;
 }
 
 const each = (v: number) =>
 	Object.fromEntries(SOUNDS.map((s) => [s, v])) as Record<InvidSound, number>;
-export const INVID_UNHEARD: InvidHearing = { turns: each(0), lastMs: each(-Infinity) };
+export const INVID_UNHEARD: InvidHearing = {
+	turns: each(0),
+	lastMs: each(-Infinity),
+	alert: INVID_ALERT_IDLE
+};
 
 /** What is left of a level `d` m off, 0..1. */
 export function carries(d: number, { near, far }: { near: number; far: number }): number {
@@ -142,8 +154,9 @@ export function hearInvid(
 	const afoot = near.filter((n) => !n.aloft);
 	const singles = new Set(afoot.slice(0, INVID_HEARD.singles[kind]).map(({ s }) => s.id));
 
+	const noticeAt = acts.filter((a) => a.what === 'notice').map((a) => a.at);
 	const heard = acts
-		.filter((a) => a.what !== 'step' || singles.has(a.id))
+		.filter((a) => a.what !== 'notice' && (a.what !== 'step' || singles.has(a.id)))
 		.map((a) => ({ a, by: carries(off(a.at, ear), INVID_HEARD.sounds[a.what]) }))
 		.filter(({ by }) => by > 0)
 		// The warning first, then the nearest: what a gap leaves out is the far one.
@@ -160,6 +173,17 @@ export function hearInvid(
 			// The claw coming down is what the warning was of: that stays up too.
 			gain: by * (what !== 'raise' && what !== 'swipe' && ducked() ? INVID_HEARD.duck.to : 1),
 			pan: alarmVoice(a.at, ear).pan,
+			rate: 1 + (random() * 2 - 1) * INVID_HEARD.jitter
+		});
+	}
+	const alerted = stepInvidAlert(state.alert ?? INVID_ALERT_IDLE, nowMs, noticeAt, ear.eye, ear);
+	if (alerted.play) {
+		lastMs.notice = nowMs;
+		plays.push({
+			sound: 'notice',
+			take: turns.notice++ % TAKES.notice,
+			gain: alerted.play.scale * (ducked() ? INVID_HEARD.duck.to : 1),
+			pan: alerted.play.pan,
 			rate: 1 + (random() * 2 - 1) * INVID_HEARD.jitter
 		});
 	}
@@ -197,5 +221,5 @@ export function hearInvid(
 			pan: side / power,
 			rate: 1
 		});
-	return { state: { turns, lastMs }, plays, loops };
+	return { state: { turns, lastMs, alert: alerted.state }, plays, loops };
 }
