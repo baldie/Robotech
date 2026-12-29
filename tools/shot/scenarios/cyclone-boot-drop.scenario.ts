@@ -3,7 +3,7 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1588;
 
 /**
- * Boot drop (#3585, Experimental): transform on the Cyclone, sprint toward the
+ * Boot drop (#3585, standard on Earth since #3731): transform on the Cyclone, sprint toward the
  * six Scouts bunched down the street, hold jump from frame 150 to 182 (all its
  * burn, #3596), and land hard on the lead middle Scout at about frame 277, crushing it
  * and throwing its neighbours back.
@@ -12,7 +12,7 @@ const drop = (
 	about: string,
 	frame: number,
 	camera: string | null = 'pilot,12,~25,-32',
-	more = '&bootdrop=on'
+	more = ''
 ): Scenario => ({
 	about,
 	query: `${EARTH}&saddlegun=off&shotbunch=6${more}`,
@@ -44,6 +44,6 @@ export default {
 		'The same drop with Boot drop off: all six Scouts stay on their feet (#3585)',
 		281,
 		'pilot,12,~25,-32',
-		''
+		'&bootdrop=off'
 	)
 } satisfies Record<string, Scenario>;
