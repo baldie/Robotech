@@ -327,6 +327,7 @@ import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
+import type { MineAudio } from './ui/mineAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -2856,6 +2857,19 @@ function armourChangeAudioWanted(): void {
 			console.warn('The Cyclone armour change sound is unavailable:', error)
 		);
 }
+/** Proximity mine plant and arm sounds on Earth (#3458, ui/mineAudio): loaded on Earth only. */
+let mineAudio: MineAudio | null = null;
+let mineAudioAsked = false;
+function mineAudioWanted(): void {
+	if (mineAudioAsked) return;
+	mineAudioAsked = true;
+	void import('./ui/mineAudio')
+		.then(({ createMineAudio }) => {
+			mineAudio = createMineAudio(engineSound);
+			mineAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('Earth mine sounds are unavailable:', error));
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -4490,6 +4504,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
+	mineAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5171,8 +5186,12 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
-		// A mine in hand (#2901), and one going off: seen, heard and scorched as a car's blast is.
+		// A mine in hand (#2901), planted or arming (#3458), and going off: seen, heard and scorched as a car's blast is.
 		if (step.hand?.picked === 'mine') shieldSound.chime();
+		if (step.mines?.planted || step.mines?.armed?.length) {
+			mineAudioWanted();
+			mineAudio?.step(step.mines, heardFrom());
+		}
 		for (const at of step.mines?.blew ?? []) {
 			cityHit()?.('missile', at);
 			carBlasts.push(at);
@@ -6026,7 +6045,11 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
-	if (rules.invid) waveSoundWanted();
+	// Proximity mine sounds on Earth (#3458): warm once on Earth, ahead of the first plant.
+	if (run.mines) {
+		mineAudioWanted();
+		mineAudio?.warm();
+	}
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {
 		cycloneHumWanted();
@@ -6527,7 +6550,15 @@ engine.runRenderLoop(() => {
 	if (rules.blaster && !blasterAsked) {
 		blasterAsked = true;
 		void import('./render/blaster.wire').then((m) => {
-			blasterView = m.wireBlaster({ scene: game.scene, gunFx, sound: shieldSound });
+			blasterView = m.wireBlaster({
+				scene: game.scene,
+				gunFx,
+				sound: {
+					blaster: () => shieldSound.blaster(),
+					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
+					dry: () => shieldSound.dry()
+				}
+			});
 		});
 	}
 	fire.show(
@@ -7294,6 +7325,8 @@ engine.runRenderLoop(() => {
 			const quiet = frozen || paused || ended !== null;
 			windFrame(quiet ? 0 : stormView.wind);
 		}
+		// The waves' two sounds on Earth (#3453): fetched ahead of the first.
+		if (rules.invid) waveSoundWanted();
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn =
 			seen === cutEye ||
