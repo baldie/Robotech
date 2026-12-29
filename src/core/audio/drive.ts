@@ -180,9 +180,9 @@ export function driveCues(
 			squeal = true;
 		}
 		const bump = s.bump ?? 0;
-		// The Cyclone's boots on the road (#3372) are the same scrape, all the way.
-		const drags = !!s.skid && !!s.scrape;
-		if ((bump > DRIVE_SOUND.scrape || drags) && !scraping) {
+		// The Cyclone armour's boot skid (#3372) has its own road/dirt sounds (core/audio/armour, #3448);
+		// only a real wall bump during a skid plays the car's scrape/crunch here.
+		if (bump > DRIVE_SOUND.scrape && !scraping) {
 			cues.push(cue(take(['car_scrape_1', 'car_scrape_2'] as const, pick), L.scrape));
 			scrape = true;
 		}

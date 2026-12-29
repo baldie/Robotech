@@ -9,16 +9,13 @@ import type { RunStep } from '../core/run';
 
 /** Guesses (taste:audio, taste:pacing; Taste.md), not yet seen by David. */
 export const ARMOUR_FELT = {
-	/** Its footfall against a Battloid's: a man and a motorcycle. */
-	step: 0.22,
 	/** A blow it takes for its rider: the shake (m). */
 	blow: 0.35,
 	/** Its jump's push against a Battloid's hop (#3299), and its shake (m). */
 	jump: 0.6,
 	push: 0.15,
-	/** Coming down: how hard its feet are heard at its hardest (m/s, core's `legs.landFull`), and the shake (m). */
+	/** Coming down: speed (m/s, core's `legs.landFull`) at which the shake (m) reaches full. */
 	landFull: 28,
-	land: 0.7,
 	landShake: 0.4,
 	/** One of its missiles' blasts against the Veritech's: they burst metres off, not a block away. */
 	boom: 0.45,
@@ -29,10 +26,12 @@ export const ARMOUR_FELT = {
 export interface ArmourWireDeps {
 	/** Its parts moving, for this many ms (#3298). */
 	readonly change: (ms: number) => void;
-	readonly footfall: (strength: number) => void;
-	/** Its back thrusters lit (#3299), and it down again: how loud, and the shake (m). */
+	/** A foot came down (#3448). */
+	readonly footfall: () => void;
+	/** Its back thrusters lit (#3299): how loud, and the shake (m). */
 	readonly jump: (strength: number, shake: number) => void;
-	readonly land: (strength: number, shake: number) => void;
+	/** Coming down from a jump or fall (#3448): landing speed (m/s), and the shake (m). */
+	readonly land: (landed: number, shake: number) => void;
 	readonly launch: () => void;
 	/** One bursting, `struck` on an Invid or on the street. */
 	readonly burst: (at: Vec3, size: number, struck: boolean) => void;
@@ -44,11 +43,11 @@ export interface ArmourWireDeps {
 export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): void {
 	if (!event) return;
 	if (event.moves) to.change(event.moves);
-	if (event.footfall) to.footfall(ARMOUR_FELT.step);
+	if (event.footfall) to.footfall();
 	if (event.jumped) to.jump(ARMOUR_FELT.jump, ARMOUR_FELT.push);
 	if (event.landed) {
 		const hard = Math.min(1, event.landed / ARMOUR_FELT.landFull);
-		to.land(ARMOUR_FELT.land * hard, ARMOUR_FELT.landShake * hard ** 2);
+		to.land(event.landed, ARMOUR_FELT.landShake * hard ** 2);
 	}
 	if (event.hurt) to.blow(ARMOUR_FELT.blow);
 	if (event.shot || event.cue)

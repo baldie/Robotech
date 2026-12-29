@@ -322,6 +322,14 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { ArmourAudio } from './ui/armourAudio';
+import {
+	armourGround,
+	armourSkidSurface,
+	pickArmourSound,
+	skidHeard,
+	type ArmourGround
+} from './core/audio/armour';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -3124,16 +3132,42 @@ function showHits(
 		if (burst.dumb) hit('dumbfire', burst.at);
 		else if (!burst.onTarget) hit('missile', burst.at);
 }
-/** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
+/** The Cyclone armour's own sounds on Earth (#3448): steps, landings, blows and skids; `?armoursfx=off` silences them. */
+const armourSoundOn = onEarth && pickArmourSound(search);
+let armourAudio: ArmourAudio | null = null;
+let armourAudioAsked = false;
+function armourAudioWanted(): void {
+	if (!armourSoundOn || armourAudioAsked) return;
+	armourAudioAsked = true;
+	void import('./ui/armourAudio')
+		.then(({ createArmourAudio }) => {
+			armourAudio = createArmourAudio(engineSound);
+			armourAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('The armour sound is unavailable:', error));
+}
+function armourGroundHere(): ArmourGround {
+	const kit = cityHere();
+	const at = run.drive ?? bodyAt(run);
+	return kit ? armourGround(kit.layout, at) : 'hard';
+}
+/** The Cyclone's armour (#2915), as core says it happens: its own sounds (#3448), booms and shake. */
 const armourWire: ArmourWireDeps = {
 	change: (ms) => engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs),
-	footfall: (strength) => engineSound.film.footfall(strength, false),
+	footfall: () => {
+		if (!armourSoundOn) return;
+		armourAudioWanted();
+		armourAudio?.step(armourGroundHere());
+	},
 	jump: (strength, shake) => {
 		engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
-	land: (strength, shake) => {
-		engineSound.film.footfall(strength, true);
+	land: (landed, shake) => {
+		if (armourSoundOn) {
+			armourAudioWanted();
+			armourAudio?.land(landed, armourGroundHere());
+		}
 		graze.jolt(shake);
 	},
 	launch: () => engineSound.missileLaunch(),
@@ -3143,7 +3177,10 @@ const armourWire: ArmourWireDeps = {
 		if (!struck) cityHit()?.('missile', at);
 	},
 	blow: (shake) => {
-		shieldSound.hit(1);
+		if (armourSoundOn) {
+			armourAudioWanted();
+			armourAudio?.blow();
+		}
 		graze.jolt(shake);
 	},
 	gun: (blaster) => blasterView?.step(blaster)
@@ -4414,6 +4451,7 @@ function reset(again = false, inWorld = false) {
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
+	armourAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5067,6 +5105,16 @@ engine.runRenderLoop(() => {
 			driveAudioWanted();
 			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
 			carRams(step.drive.step);
+		}
+		// The Cyclone armour's boot skid (#3448, behind Options > Experimental > Skid into armour #3372):
+		// metal soles with sparks on a street, dirt spray off the road; fades out as soon as it stops.
+		if (armourSoundOn && rules.drive) {
+			const drag = skidHeard(step.drive);
+			const kit = drag ? cityHere() : null;
+			if (drag && kit) {
+				armourAudioWanted();
+				armourAudio?.skid({ surface: armourSkidSurface(kit.layout, drag.at), speed: drag.speed });
+			} else armourAudio?.skid(null);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
 		if (step.run.gear) gearAudioWanted();
@@ -5934,6 +5982,11 @@ engine.runRenderLoop(() => {
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {
 		cycloneHumWanted();
+		if (armourSoundOn) {
+			armourAudioWanted();
+			armourAudio?.warm();
+			if (paused || ended !== null) armourAudio?.skid(null);
+		}
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
 			paused

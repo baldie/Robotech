@@ -29,17 +29,18 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 		// Heard as its parts move (#3298), not as it is asked: at speed it brakes first.
 		expect(seen({ change: 'up' })).toEqual({});
 		expect(seen({ change: 'down', moves: 300 })).toEqual({ change: [[300]] });
-		expect(seen({ footfall: true })).toEqual({ footfall: [[ARMOUR_FELT.step]] });
+		expect(seen({ footfall: true })).toEqual({ footfall: [[]] });
 		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
 		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });
 		expect(seen({ salvo: true, launched: 1 })).toEqual({ launch: [[]] });
 	});
-	it('burns as it jumps, and lands as hard as it came down (#3299)', () => {
+	it('burns as it jumps, and lands with its speed and shake (#3299, #3448)', () => {
 		expect(seen({ jumped: true })).toEqual({ jump: [[ARMOUR_FELT.jump, ARMOUR_FELT.push]] });
-		const strength = (landed: number) => seen({ landed })['land']![0]![0] as number;
+		const land = (landed: number) => seen({ landed })['land']![0] as [number, number];
 		expect(ARMOUR_FELT.landFull).toBe(ARMOUR.legs.landFull);
-		expect(strength(28)).toBeCloseTo(ARMOUR_FELT.land, 6);
-		expect(strength(7)).toBeLessThan(strength(20));
+		expect(land(28)).toEqual([28, ARMOUR_FELT.landShake]);
+		expect(land(7)[0]).toBe(7);
+		expect(land(7)[1]).toBeLessThan(land(20)[1]);
 	});
 	it('bursts each missile where core says, on an Invid or on the street', () => {
 		const at = { x: 1, y: 2, z: 3 };
