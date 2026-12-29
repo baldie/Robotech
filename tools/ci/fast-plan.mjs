@@ -24,8 +24,13 @@ export function parseShard(args) {
 	return { index, count };
 }
 
+/** Stub (#3805). @param {string[]} _args @returns {boolean} */
+export function parseNoTests(_args) {
+	return false;
+}
+
 /**
- * @param {{ shard?: { index: number, count: number } | null, tdd?: string[] | null, pullRequest?: boolean }} [options]
+ * @param {{ shard?: { index: number, count: number } | null, tdd?: string[] | null, pullRequest?: boolean, tests?: boolean }} [options]
  * @returns {string[][]}
  *
  * name, then the script and its arguments, run with this node.

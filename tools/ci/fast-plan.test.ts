@@ -4,7 +4,7 @@ import { globSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { dealShards } from './sweep-shards';
-import { parseShard, planTasks } from './fast-plan.mjs';
+import { parseNoTests, parseShard, planTasks } from './fast-plan.mjs';
 
 type Shard = { index: number; count: number };
 const names = (tasks: string[][]) => tasks.map((t) => t[0]);
@@ -26,6 +26,19 @@ describe('parseShard', () => {
 		for (const bad of ['0/2', '3/2', 'x', '1', '1/0', '1/2/3', '-1/2', '1.5/2', '', '1/x'])
 			expect(() => parseShard(['--shard', bad]), bad).toThrow(/--shard/);
 		expect(() => parseShard(['--shard'])).toThrow(/needs a value/);
+	});
+});
+
+describe('parseNoTests (#3805)', () => {
+	it('is off unless asked for', () => {
+		expect(parseNoTests([])).toBe(false);
+		expect(parseNoTests(['--shard', '1/2'])).toBe(false);
+		expect(parseNoTests(['--no-tests'])).toBe(true);
+	});
+
+	it('refuses a shard with it: a shard is a slice of the tests it leaves out', () => {
+		expect(() => parseNoTests(['--no-tests', '--shard', '2/2'])).toThrow(/--no-tests/);
+		expect(() => parseNoTests(['--shard=1/2', '--no-tests'])).toThrow(/--no-tests/);
 	});
 });
 
@@ -55,6 +68,15 @@ describe('planTasks', () => {
 		expect(names(plan({ index: 2, count: 2 }, pr))).toEqual(['tests 2/2 (no bakes or sweeps)']);
 		expect(names(plan({ index: 2, count: 2 }, { tdd: ['--base', 'x'] }))).toEqual([
 			'tests 2/2 (no bakes or sweeps)'
+		]);
+	});
+
+	it('without the tests is typecheck, format and lint (#3805)', () => {
+		expect(names(plan(null, { tests: false }))).toEqual([
+			'typecheck (game)',
+			'typecheck (tools)',
+			'prettier',
+			'eslint'
 		]);
 	});
 
