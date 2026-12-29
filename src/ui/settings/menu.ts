@@ -144,7 +144,7 @@ export interface ExperimentOptions {
 
 const ABOUT = {
 	invertPitch: ['W noses down, S noses up', 'W noses up, S noses down'],
-	invertWheel: ['Scroll up to open the throttle', 'Natural scrolling: swipe up to open'],
+	invertWheel: ['Scroll up to zoom in', 'Natural scrolling: swipe up to zoom in'],
 	tilt: ['Drag a finger to steer', 'Tilt the device to steer']
 } as const;
 const KEYS: readonly PrefKey[] = ['invertPitch', 'invertWheel', 'tilt'];
