@@ -1598,6 +1598,39 @@ describe('merge batches (#1776)', () => {
 		expect(w.lines).toContain('#2: skip, held');
 	});
 
+	it('still merges a green, clean PR carrying stuck in the one-at-a-time loop (#3672)', async () => {
+		const w = world({ prs: [p(1, { labels: ['stuck'] })] });
+		w.deps.containsMain = async () => true;
+		expect(await runSweep(w.deps)).toEqual([1]);
+		expect(w.merges).toEqual([[1, 'sha1']]);
+		expect(w.open).toEqual([]);
+	});
+
+	it('skips a PR that becomes held mid-sweep in the one-at-a-time loop and in a green batch (#3672)', async () => {
+		const lone = world({ prs: [p(1)] });
+		lone.deps.containsMain = async () => true;
+		lone.deps.getPr = async (n) => ({
+			headSha: `sha${n}`,
+			mergeableState: 'clean',
+			draft: false,
+			labels: ['held']
+		});
+		expect(await runSweep(lone.deps)).toEqual([]);
+		expect(lone.lines).toContain('#1: skip, held');
+
+		const batch = world({ prs: [p(1), p(2)] });
+		await runSweep(batch.deps);
+		batch.setBatch(GREEN());
+		batch.deps.getPr = async (n) => ({
+			headSha: `sha${n}`,
+			mergeableState: 'clean',
+			draft: false,
+			labels: n === 2 ? ['held'] : []
+		});
+		expect(await runSweep(batch.deps)).toEqual([1]);
+		expect(batch.closed.at(-1)!.why).toContain('#2 is now held');
+	});
+
 	it('red main (#1678): closes the open batch and merges only the fix', async () => {
 		const w = world({ prs: [p(1), p(2), p(3, { headRef: 'fix-main-x' })] });
 		await runSweep(w.deps);

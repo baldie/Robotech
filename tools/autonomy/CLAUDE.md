@@ -30,8 +30,9 @@ or a shot the PR never accepted comes back to its author.
 
 **The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
 merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
-`visual` green, under the deploy cap. It skips drafts, so a stray draft never
-merges until marked ready.
+`visual` green, under the deploy cap. It skips drafts and PRs labelled `held`
+(#3672), so a stray draft or a held PR never merges until marked ready and
+unheld.
 
 **What a run costs** (#2975, `github-calls.ts`). The app's 5,000 GitHub calls an
 hour are shared by the whole crew. The sweep, its refresh job and
