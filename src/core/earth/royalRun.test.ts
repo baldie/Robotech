@@ -294,6 +294,38 @@ describe('the green one in the town (#3432)', () => {
 		expect(after).toBe(0);
 		expect(run.scouts![0]!.royal!.razes).toBeUndefined();
 	});
+
+	it('does not hang in lands when landing while besieging a house (#3772)', () => {
+		// Player-reachable shipped town with only the Bigger Invid Experimental toggle (`&bigger=green`).
+		const { sim: shippedSim, world: shippedWorld } = townOf(5);
+		const r = buildCityRules(dataOf(5, '&bigger=green'), code, { sim: shippedSim });
+		const id = shippedWorld.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
+		const { lot } = shippedWorld.layout.buildings[id]!;
+		const z = (lot.z0 + lot.z1) / 2;
+		const s = royalAt(shippedWorld, { x: lot.x0 - 28, z }, EAST, 50, 3, 'green');
+		const alert = { ...s.alert, state: 'spotted' as const, at: at(lot.x0 - 2, z), seeMs: 900 };
+		let run: Run = {
+			...placePilot(begin(r), r, at(-300, -300), 0),
+			scouts: [{ ...s, alert, royal: { ...s.royal!, saw: at(lot.x0 - 2, z) } }]
+		};
+		let cur = 0;
+		let maxLandMs = 0;
+		let landed = 0;
+		for (let t = 0; t < 60 * 40; t++) {
+			const step = stepRun(run, STILL, r);
+			run = step.run;
+			const royal = run.scouts!.find(isRoyal)!;
+			if (royal.royal!.phase === 'lands') {
+				cur += 1000 / 60;
+				maxLandMs = Math.max(maxLandMs, cur);
+			} else {
+				if (cur > 0) landed++;
+				cur = 0;
+			}
+		}
+		expect(landed).toBeGreaterThan(0);
+		expect(maxLandMs).toBeLessThan(4000);
+	});
 });
 
 describe('what hurts it (#3432)', () => {
