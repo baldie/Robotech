@@ -322,6 +322,7 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { ArmourChangeAudio } from './ui/armourChangeAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -2809,6 +2810,21 @@ function cycloneHumWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
 }
+/** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
+let armourChangeAudio: ArmourChangeAudio | null = null;
+let armourChangeAudioAsked = false;
+function armourChangeAudioWanted(): void {
+	if (armourChangeAudioAsked) return;
+	armourChangeAudioAsked = true;
+	void import('./ui/armourChangeAudio')
+		.then(({ createArmourChangeAudio }) => {
+			armourChangeAudio = createArmourChangeAudio(engineSound);
+			armourChangeAudio.warm();
+		})
+		.catch((error: unknown) =>
+			console.warn('The Cyclone armour change sound is unavailable:', error)
+		);
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -3126,7 +3142,15 @@ function showHits(
 }
 /** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
 const armourWire: ArmourWireDeps = {
-	change: (ms) => engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs),
+	change: (ms, way) => {
+		armourChangeAudioWanted();
+		if (armourChangeAudio?.play(way)) {
+			engineSound.film.stopFold();
+			return;
+		}
+		armourChangeAudio?.stop();
+		engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs);
+	},
 	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
 		engineSound.film.hop(strength);
@@ -4414,6 +4438,7 @@ function reset(again = false, inWorld = false) {
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
+	armourChangeAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5934,6 +5959,8 @@ engine.runRenderLoop(() => {
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {
 		cycloneHumWanted();
+		armourChangeAudioWanted();
+		armourChangeAudio?.warm();
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
 			paused
