@@ -18,7 +18,7 @@
  */
 import { tankFull } from '../earth/cells';
 import { clamp, type Vec3 } from '../math';
-import type { Run, RunStep } from '../run';
+import { worldHeld, type Run, type RunRules, type RunStep } from '../run';
 import { alarmVoice } from './carAlarm';
 import type { Ear } from './intruder';
 
@@ -173,9 +173,15 @@ export function pourVoice(pouring: boolean, fillFraction: number): PourVoice | n
 	};
 }
 
-/** Whether the pilot is actively pouring Protoculture into the Cyclone's tank right now. */
-export function isPouring(run: Pick<Run, 'cells' | 'tank'>, active: boolean): boolean {
+/**
+ * Whether the pilot is actively pouring Protoculture into the Cyclone's tank right now.
+ * A run that stops mid-pour (MIA, the victory stamp, End run, a cutscene) keeps its last
+ * `pourMs`, so a held one is never pouring. MIA is asked on its own: in a shared world
+ * the rest play on and `worldHeld` says no.
+ */
+export function isPouring(run: Run, rules: RunRules, active: boolean): boolean {
 	if (!active || !run.cells || !run.tank) return false;
+	if (run.death.mia || worldHeld(run, rules)) return false;
 	if (run.cells.pourMs === undefined) return false;
 	if (tankFull(run.tank)) return false;
 	return run.cells.belt > 0 || !!run.cells.pod;

@@ -297,7 +297,10 @@ describe('createEarthCellAudio (#3457)', () => {
 			const input = t === 0 ? use : t >= HOLDS.press ? HOLD : STAND;
 			const step = stepRun(pourRun, input, rules);
 			pourRun = step.run;
-			const voice = pourVoice(isPouring(pourRun, true), pourRun.tank!.level / pourRun.tank!.max);
+			const voice = pourVoice(
+				isPouring(pourRun, rules, true),
+				pourRun.tank!.level / pourRun.tank!.max
+			);
 			audio.frame(voice);
 			if (audio.pouring && voice) {
 				if (!sawPouring) firstRate = voice.rate;

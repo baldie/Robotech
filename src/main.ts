@@ -3217,7 +3217,6 @@ const armourWire: ArmourWireDeps = {
 			return;
 		}
 		armourChangeAudio?.stop();
-		earthCellAudio?.stop();
 		engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs);
 	},
 	footfall: (strength) => engineSound.film.footfall(strength, false),
@@ -6073,7 +6072,7 @@ engine.runRenderLoop(() => {
 		armourChangeAudio?.warm();
 		earthCellAudioWanted();
 		earthCellAudio?.warm();
-		const pouring = isPouring(run, !paused && ended === null);
+		const pouring = isPouring(run, rules, !paused && ended === null);
 		earthCellAudio?.frame(pourVoice(pouring, run.tank.max > 0 ? run.tank.level / run.tank.max : 0));
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
