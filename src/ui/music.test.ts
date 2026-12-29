@@ -3,7 +3,7 @@ import { clearSource, startMusic as startSilent, type Track } from './music';
 import type { Sfx } from './engineAudio';
 
 /** Just enough of <audio> for startMusic: play() resolves or rejects as told. */
-class FakeAudio {
+class FakeAudio extends EventTarget {
 	static instances: FakeAudio[] = [];
 	static allow = false;
 	/** Set to fail play() the way a broken or missing file does. */
@@ -18,6 +18,7 @@ class FakeAudio {
 	plays = 0;
 	currentTime = 0;
 	constructor() {
+		super();
 		FakeAudio.instances.push(this);
 	}
 	canPlayType() {
@@ -599,6 +600,63 @@ describe('startMusic', () => {
 			await settle();
 			expect(audio.src).toBe('track.ogg');
 			expect(audio.paused).toBe(false);
+		});
+
+		it('plays a one-shot moment without looping, notifies onEnded, honours key, and stays muted when Music is muted (#3719)', async () => {
+			const button = fakeButton();
+			const music = startSilent(button as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+
+			let ended = 0;
+			music.setOverride('blob:new-wave', {
+				loop: false,
+				key: 1,
+				onEnded: () => {
+					ended++;
+					music.setOverride('blob:calm', { loop: true });
+				}
+			});
+			await settle();
+			expect(audio.src).toBe('blob:new-wave');
+			expect(audio.loop).toBe(false);
+			expect(audio.plays).toBe(1);
+
+			// Calling again with the same key does not restart the playing one-shot.
+			music.setOverride('blob:new-wave', {
+				loop: false,
+				key: 1,
+				onEnded: () => {
+					ended++;
+					music.setOverride('blob:calm', { loop: true });
+				}
+			});
+			await settle();
+			expect(audio.plays).toBe(1);
+
+			// Mute music silences whatever moment plays, and persists across switches.
+			button.dispatchEvent(new Event('click'));
+			expect(audio.muted).toBe(true);
+
+			// Natural end returns cleanly to the continuous loop, still muted.
+			audio.dispatchEvent(new Event('ended'));
+			await settle();
+			expect(ended).toBe(1);
+			expect(audio.src).toBe('blob:calm');
+			expect(audio.loop).toBe(true);
+			expect(audio.muted).toBe(true);
+
+			// Re-triggering the same one-shot with a new key plays it again from the top.
+			music.setOverride('blob:new-wave', { loop: false, key: 2 });
+			await settle();
+			expect(audio.src).toBe('blob:new-wave');
+			expect(audio.loop).toBe(false);
+			expect(audio.currentTime).toBe(0);
 		});
 	});
 });
