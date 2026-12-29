@@ -191,6 +191,60 @@ describe('the Cyclone’s brake slide (#3587)', () => {
 		}
 	});
 
+	it('in a gap narrower than its length, never freezes in place while recorded as moving fast (#3703)', () => {
+		// Two walls 1.2 m apart along +z (inner faces at x = -0.6 and x = +0.6): wider than the bike, narrower than its length.
+		const walls = [
+			street,
+			box({ x: -1.6, y: 5, z: 0 }, { x: 1, y: 10, z: 80 }),
+			box({ x: 1.6, y: 5, z: 0 }, { x: 1, y: 10, z: 80 })
+		];
+		for (const side of [1, -1] as const) {
+			const seen = ride(going(34), hands(side), 90, { boxes: walls });
+			let stuckAt = -1;
+			for (let i = 1; i < seen.length; i++) {
+				const was = seen[i - 1]!.d;
+				const { d, event } = seen[i]!;
+				const moved = Math.hypot(d.x - was.x, d.z - was.z);
+				// Never goes through either wall.
+				const reach = bike.hw + (bike.hd - bike.hw) * Math.abs(Math.sin(d.heading));
+				expect(Math.abs(d.x) + reach, `side ${side}, tick ${i}`).toBeLessThan(0.6 + 0.05);
+				// Standing still in place must agree with its recorded speed and tyre squeal.
+				if (moved < 1e-4) {
+					if (stuckAt < 0) stuckAt = i;
+					expect(speedOf(d), `side ${side}, tick ${i}: speed while frozen`).toBeLessThan(0.05);
+					expect(event.slide, `side ${side}, tick ${i}: squeal while frozen`).toBeLessThan(0.05);
+					expect(event.loose, `side ${side}, tick ${i}: loose while frozen`).toBeUndefined();
+				}
+			}
+			expect(stuckAt, `side ${side}: reached the narrow-gap stop`).toBeGreaterThan(0);
+			// Letting go right after it stops in the gap must not launch it on leftover speed.
+			const released = ride(seen[stuckAt]!.d, STILL, 30, { boxes: walls });
+			expect(
+				Math.hypot(end(released).x - seen[stuckAt]!.d.x, end(released).z - seen[stuckAt]!.d.z),
+				`side ${side}: no leftover launch`
+			).toBeLessThan(0.05);
+			expect(speedOf(end(released)), `side ${side}: still stopped after release`).toBeLessThan(
+				0.05
+			);
+			// Pressing Accelerate afterwards still lets it straighten and ride out of the gap.
+			const out = ride(end(released), GAS, 90, { boxes: walls });
+			expect(end(out).z - end(released).z, `side ${side}: rides back out`).toBeGreaterThan(5);
+			for (const { d } of out) {
+				const reach = bike.hw + (bike.hd - bike.hw) * Math.abs(Math.sin(d.heading));
+				expect(Math.abs(d.x) + reach, `side ${side}: stays inside walls riding out`).toBeLessThan(
+					0.6 + 0.05
+				);
+			}
+		}
+		// With the toggle off (or with non-slide inputs), driving in the gap is unchanged and never crosses a wall.
+		const off = ride(going(34), SLIDE, 90, { t: DRIVE, boxes: walls });
+		expect(off.every((s) => !s.d.slide && Math.abs(s.d.x) < 0.6)).toBe(true);
+		for (const intent of [BRAKE, STEER])
+			expect(ride(going(34), intent, 90, { boxes: walls })).toEqual(
+				ride(going(34), intent, 90, { t: DRIVE, boxes: walls })
+			);
+	});
+
 	it('is told to the ear as tyres sliding, heard once: its own squeal on road, a scrub on sand (#3450)', () => {
 		const { event, d } = ride(going(34), SLIDE, 10).at(-1)!;
 		expect(event).toMatchObject({ loose: true });
