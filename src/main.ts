@@ -6747,7 +6747,8 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				// On Earth (#3689, #3368 A), David's earth_ambiance_loop plays in place of Macross City's bed.
+				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower(), bed: !onEarth });
 				// Its wooden homes' splinters (#3454): a hit gives no warning, so they come with the rest.
 				if (onEarth) cityAudio.prime('timber');
 			})

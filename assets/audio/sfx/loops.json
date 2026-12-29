@@ -50,5 +50,9 @@
 	"earth_storm_loop": {
 		"start": 0.1,
 		"end": 7.097333333333333
+	},
+	"earth_ambiance_loop": {
+		"start": 0.1,
+		"end": 13.092
 	}
 }
