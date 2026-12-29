@@ -1,0 +1,219 @@
+// Flower shelter (#3586, Experimental) in a run of the Earth town: no Invid that shoots begins a shot at somebody
+// in a Flower of Life or behind one, but the green Royal Command Battloid; and each goes round for a clear line.
+import { describe, expect, it } from 'vitest';
+import { clearLine } from '../guide/alert';
+import { placePilot } from '../onfoot/placePilot';
+import { hands } from '../players/hands.checks';
+import { stepRun, type Run, type RunRules, type RunStep } from '../run';
+import type { Vec3 } from '../math';
+import { ENFORCER, enforcerAt } from './enforcer';
+import { roadsOf } from './enforcerWay';
+import { begin, patches, patchOf, rulesFor, world } from './flowers.checks';
+import { PATCH } from './flowers';
+import { royalAt, type RoyalHue } from './royal';
+import { scoutAt, type Scout } from './scout';
+import { apart, at } from './scout.checks';
+import { soldierAt, soldierGround } from './soldier';
+import { TROOPER, trooperAt } from './trooper';
+
+const ON = rulesFor('&bigger=waves&flowershelter=on');
+const OFF = rulesFor('&bigger=waves');
+const STILL = hands();
+
+const { k: K, x: X, z: Z } = patchOf('street');
+const MID = at(X, Z);
+const ground = soldierGround(world.layout, world.world);
+const way = (a: number, by: number, y = 0) => at(X + Math.sin(a) * by, Z + Math.cos(a) * by, y);
+
+/** The bearings from the plant with open ground and a clear line right across it, `far` m out on one side and `near` on the other. */
+const across = (far: number, near = 3) =>
+	Array.from({ length: 48 }, (_, k) => (k / 48) * 2 * Math.PI).filter((a) => {
+		const [from, to] = [way(a, far), way(a + Math.PI, near)];
+		const open = [from, to].every((p) => apart(ground.free(p), p) < 0.01);
+		return open && clearLine(world.sight, { ...from, y: 2 }, { ...to, y: 1.1 });
+	});
+const [A = 0] = across(11);
+/** In among the vines; behind the plant from `A`; and out beside it, as far from `A` as the plant is. */
+const IN = way(A + Math.PI, 0.9);
+const BEHIND = way(A + Math.PI, 3);
+const BESIDE = way(A + Math.PI / 2, 4);
+
+type Kind = 'soldier' | 'trooper' | 'enforcer' | RoyalHue;
+/** One of `kind` `far` m from the plant on bearing `a`, facing it, that has seen somebody at `p`. */
+function one(kind: Kind, p: Vec3, a = A, far = 11): Scout {
+	const from = way(a, far);
+	const yaw = Math.atan2(p.x - from.x, p.z - from.z);
+	const made = (): Scout => {
+		if (kind === 'soldier') return soldierAt(world, from, yaw, 50);
+		if (kind === 'enforcer') return enforcerAt(world, from, yaw, 50);
+		if (kind === 'trooper') {
+			const s = trooperAt(world, from, yaw, 50);
+			const { sits } = TROOPER.sunk;
+			return { ...s, trooper: { ...s.trooper!, phase: 'up', sunk: sits, sunkBefore: sits } };
+		}
+		const s = royalAt(world, from, yaw, 50, 2.2, kind);
+		return { ...s, royal: { ...s.royal!, roused: { ms: 5000, quietMs: 0 } } };
+	};
+	const s = made();
+	return { ...s, alert: { ...s.alert, state: 'spotted', sees: true, at: p, seeMs: 900 } };
+}
+/** The pilot at `p`, stood still, and `scouts`; the plant torn `tornMs` ago, or ripe. */
+function met(r: RunRules, p: Vec3, scouts: readonly Scout[], tornMs: number | null = null): Run {
+	const run = placePilot({ ...begin(r), clock: 400_000 }, r, p, A);
+	const torn = patches.map((_, k) => (k === K && tornMs !== null ? run.clock - tornMs : null));
+	return { ...run, scouts, flowers: { torn } };
+}
+function play(run: Run, seconds: number, r = ON) {
+	const steps: RunStep[] = [];
+	for (let t = 0; t < seconds * 60 && !run.death.mia; t++) {
+		const step = stepRun(run, STILL, r);
+		steps.push(step);
+		run = step.run;
+	}
+	return { run, steps };
+}
+
+/** Whether `s` is firing, or winding up to. */
+const attacks = (s: Scout): boolean =>
+	s.soldier?.laser?.phase === 'aim' ||
+	(s.trooper?.gun.heldMs ?? null) !== null ||
+	(!!s.enforcer && (s.enforcer.phase === 'lights' || s.enforcer.gun.heldMs !== null)) ||
+	(!!s.royal?.act && s.royal.act.kind !== 'guard');
+const attacked = (steps: readonly RunStep[]) => steps.some((s) => s.run.scouts!.some(attacks));
+/** Whether the way from `s` to somebody at `p`, on plan, goes through the plant. Worked out here, not by ./flowers. */
+function through(s: Spotted, p: Vec3): boolean {
+	const [dx, dz] = [p.x - s.x, p.z - s.z];
+	const t = ((X - s.x) * dx + (Z - s.z) * dz) / (dx * dx + dz * dz);
+	const k = Math.min(1, Math.max(0, t));
+	return Math.hypot(s.x + dx * k - X, s.z + dz * k - Z) < PATCH.spread - 0.05;
+}
+type Spotted = Pick<Vec3, 'x' | 'z'>;
+/** Every time (s) one was firing, or winding up to, with the plant between them. */
+const wrongs = (steps: readonly RunStep[]): string[] =>
+	steps.flatMap(({ run }, k) =>
+		run
+			.scouts!.filter((s) => attacks(s) && through(s.position, run.foot!.position))
+			.map((s) => `${s.kind} at ${(k / 60).toFixed(1)}`)
+	);
+
+const HOLDS = ['soldier', 'trooper', 'enforcer', 'pink'] as const;
+
+describe('Flower shelter (#3586)', () => {
+	it('has a street patch with room to play it in', () => {
+		expect(across(11).length).toBeGreaterThan(0);
+		expect(ON.flowers).toHaveProperty('shelter', true);
+		expect(OFF.flowers).not.toHaveProperty('shelter');
+	});
+
+	it.each(HOLDS)(
+		'in the plant nobody is shot at by it: %s; with the switch off they are',
+		(kind) => {
+			expect(attacked(play(met(OFF, IN, [one(kind, IN)]), 12, OFF).steps)).toBe(true);
+			const { run, steps } = play(met(ON, IN, [one(kind, IN)]), 12);
+			expect(attacked(steps)).toBe(false);
+			expect(run.death.mia).toBeNull();
+			// It has not lost interest: it is that it will not.
+			expect(run.scouts![0]!.alert.state).not.toBe('unaware');
+		}
+	);
+
+	it.each(HOLDS)('behind the plant nobody is shot at through it: %s', (kind) => {
+		expect(wrongs(play(met(OFF, BEHIND, [one(kind, BEHIND)]), 12, OFF).steps)).not.toEqual([]);
+		const { steps } = play(met(ON, BEHIND, [one(kind, BEHIND)]), 25);
+		expect(wrongs(steps)).toEqual([]);
+		// From all round, near and far, and with them near its edge.
+		for (const far of [7, 11, 24])
+			for (const a of across(far).filter((_, k) => k % 6 === 0))
+				for (const side of [-0.3, 0, 0.3]) {
+					const p = way(a + Math.PI + side, 3);
+					const all = play(met(ON, p, [one(kind, p, a, far)]), 5).steps;
+					expect(wrongs(all), `${far} m off at ${a.toFixed(1)}, ${side}`).toEqual([]);
+				}
+	});
+
+	it.each(HOLDS)('shoots once they step out from it, and once it is torn: %s', (kind) => {
+		const held = play(met(ON, IN, [one(kind, IN)]), 2);
+		expect(attacked(held.steps)).toBe(false);
+		const out = placePilot(held.run, ON, BESIDE, A);
+		expect(attacked(play(out, 20).steps)).toBe(true);
+		const torn = patches.map((_, k) => (k === K ? held.run.clock : null));
+		expect(attacked(play({ ...held.run, flowers: { torn } }, 20).steps)).toBe(true);
+	});
+
+	it('a bare plant hides nobody; one growing back does', () => {
+		const shot = (ms: number) => attacked(play(met(ON, IN, [one('soldier', IN)], ms), 4).steps);
+		expect([0, 20_000, 210_000].map(shot)).toEqual([true, true, false]);
+	});
+
+	it('the green Royal Command Battloid shoots all the same, where the pink one will not', () => {
+		for (const p of [IN, BEHIND]) {
+			expect(wrongs(play(met(ON, p, [one('green', p)]), 8).steps)).not.toEqual([]);
+			expect(wrongs(play(met(ON, p, [one('pink', p)]), 8).steps)).toEqual([]);
+		}
+	});
+
+	it('the arm comes down, and the lights go out, as they dive in', () => {
+		for (const kind of HOLDS) {
+			let run = met(ON, BESIDE, [one(kind, BESIDE)]);
+			for (let t = 0; t < 1200 && !run.scouts!.some(attacks); t++) run = play(run, 1 / 60).run;
+			expect(run.scouts!.some(attacks), kind).toBe(true);
+			const { steps } = play(placePilot(run, ON, at(X, Z), A), 3);
+			expect(attacked(steps), kind).toBe(false);
+			expect(
+				steps.flatMap((s) => s.scouts?.beams ?? []),
+				kind
+			).toEqual([]);
+		}
+	});
+
+	it('a Soldier walks round to a clear line, and shoots from there', () => {
+		const { run, steps } = play(met(ON, BEHIND, [one('soldier', BEHIND)]), 25);
+		expect(wrongs(steps)).toEqual([]);
+		expect(steps.some((s) => s.scouts?.beams?.length)).toBe(true);
+		expect(apart(run.scouts![0]!.position, way(A, 11))).toBeGreaterThan(2);
+	});
+
+	it('a Soldier goes on round somebody in the plant, near and turned to them now and then', () => {
+		const { run, steps } = play(met(ON, IN, [one('soldier', IN)]), 30);
+		expect(attacked(steps)).toBe(false);
+		expect(run.scouts![0]!.walked).toBeGreaterThan(10);
+		for (const { run: r } of steps) expect(apart(r.scouts![0]!.position, IN)).toBeLessThan(18);
+		expect(steps.filter((s) => s.run.scouts![0]!.alert.sees).length).toBeGreaterThan(300);
+	});
+
+	it('a Shock Trooper digs in again and comes up where it has a clear line', () => {
+		const { steps } = play(met(ON, BEHIND, [one('trooper', BEHIND)]), 6);
+		expect(attacked(steps)).toBe(false);
+		expect(steps.some((s) => s.scouts?.digs)).toBe(true);
+	});
+
+	it('an Enforcer walks to where its beam reaches them past the plant', () => {
+		// Up the street from them, the plant between.
+		const road = roadsOf(world.layout).spots.filter((p) => {
+			const far = apart(p, MID);
+			const a = Math.atan2(p.x - X, p.z - Z);
+			const hid = way(a + Math.PI, 3);
+			return (
+				far > 20 &&
+				far < 40 &&
+				clearLine(world.sight, { ...p, y: ENFORCER.eye }, { ...hid, y: 1.1 })
+			);
+		});
+		expect(road.length).toBeGreaterThan(0);
+		const p = road[0]!;
+		const a = Math.atan2(p.x - X, p.z - Z);
+		const hid = way(a + Math.PI, 3);
+		const s = one('enforcer', hid, a, apart(p, MID));
+		expect(wrongs(play(met(OFF, hid, [s]), 5, OFF).steps)).not.toEqual([]);
+		const { steps } = play(met(ON, hid, [s]), 60);
+		expect(wrongs(steps)).toEqual([]);
+		expect(steps.some((x) => x.scouts?.heavy?.beam)).toBe(true);
+	});
+
+	it('Scouts still come in after them with their claws', () => {
+		const crowd = [0.6, -0.6].map((off, k) => scoutAt(world, way(A + off, 7), A + Math.PI, k + 1));
+		const { run, steps } = play(met(ON, IN, [...crowd, one('soldier', IN)]), 25);
+		expect(steps.flatMap((s) => s.scouts?.beams ?? [])).toEqual([]);
+		expect(run.death.mia).not.toBeNull();
+	});
+});

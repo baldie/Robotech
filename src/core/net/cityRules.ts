@@ -25,6 +25,7 @@ import {
 import { outwards, RINGS } from '../earth/land';
 import { pickBigger } from '../earth/soldier';
 import { SOLDIER_CODE } from '../earth/soldierStep';
+import { swarmed } from '../earth/swarmOption';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
@@ -67,7 +68,7 @@ import { DECOY } from '../earth/decoy';
 import { DECOY_CODE } from '../earth/decoyStep';
 import { birdPerches, BIRDS, pickBirds } from '../earth/birds';
 import { BIRD_CODE, type BirdRules } from '../earth/birdStep';
-import { atFlowers, FLOWERS } from '../earth/flowers';
+import { atFlowers, FLOWERS, pickFlowerShelter } from '../earth/flowers';
 import { FLOWER_CODE } from '../earth/flowerStep';
 import { atGarage, GARAGE, garageDoors } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
@@ -211,11 +212,7 @@ export interface CityBuilt {
  * built from the data reads its own protoculture, and roams by the rules (it does not load the minds'
  * chunk). The alarms are the street's own.
  */
-export function buildCityRules(
-	data: CityRulesData,
-	code: GuardianCode | null,
-	built: CityBuilt = {}
-): RunRules {
+function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: CityBuilt): RunRules {
 	const { search } = data;
 	const sim =
 		built.sim ?? citySim(search, data.seed, { lowPower: data.lowPower, graze: data.graze });
@@ -414,7 +411,13 @@ export function buildCityRules(
 				decoy: { tuning: DECOY, code: DECOY_CODE },
 				// ...or pulled off a Flower of Life, which brings them all (#3227).
 				flowers: sim.layout.flowers?.length
-					? { tuning: FLOWERS, code: FLOWER_CODE, at: sim.layout.flowers }
+					? {
+							tuning: FLOWERS,
+							code: FLOWER_CODE,
+							at: sim.layout.flowers,
+							// Hiding you from the Invid's guns (#3586, Experimental): off, they shoot through them.
+							...(pickFlowerShelter(search) ? { shelter: true as const } : {})
+						}
 					: null,
 				// The birds on its roofs (#3239), behind their switch.
 				birds: pickBirds(search) ? birdRules(sim) : null,
@@ -428,6 +431,15 @@ export function buildCityRules(
 				}
 			}
 		: rules;
+}
+
+/** The city's rules, or the Earth town's, with the Invid swarm experiment in them where the query asks for it (#3511). */
+export function buildCityRules(
+	data: CityRulesData,
+	code: GuardianCode | null,
+	built: CityBuilt = {}
+): RunRules {
+	return swarmed(cityRulesOf(data, code, built), data.search);
 }
 
 /**

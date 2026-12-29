@@ -412,7 +412,7 @@ export const BASELINE: readonly Wanted[] = (['stand', 'ride'] as const).flatMap(
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 /** The build a record was made by. `dirty`: files the commit does not have took part, so the revision alone does not replay it. */
-const revision = () => ({
+export const revision = () => ({
 	revision: git('rev-parse', 'HEAD'),
 	dirty: !!git('status', '--porcelain', '--', 'src', 'tools/invid', 'package-lock.json'),
 	node: process.version
