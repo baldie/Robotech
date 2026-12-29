@@ -33,11 +33,13 @@ import { clamp, type Vec3 } from '../math';
 import { LAYER } from '../world/layers';
 import { isGone, type World } from '../world/world';
 import {
+	aboutOf,
 	boundsOf,
 	EDGE_WIDE,
 	enters,
 	grown,
 	inside,
+	misses,
 	OPEN_GROUND,
 	openFloor,
 	openGroundOf,
@@ -197,6 +199,7 @@ function makeSky(
 			);
 		return made;
 	};
+	const about = solids.flatMap((s) => aboutOf(s.shape));
 	return {
 		ground,
 		roof,
@@ -208,12 +211,15 @@ function makeSky(
 				const p = lerp(a, b, n ? k / n : 0);
 				top = Math.max(top, ground.height(p.x, p.z));
 			}
-			for (const s of solids)
+			for (let k = 0; k < solids.length; k++) {
+				const s = solids[k]!;
 				if (
 					s.top > top &&
+					!misses(about, k * 4, a, b) &&
 					(inside(s.shape, a) || inside(s.shape, b) || (d > 1e-6 && enters(s.shape, a, b) !== null))
 				)
 					top = s.top;
+			}
 			return top;
 		},
 		roofUnder({ x, y, z }) {

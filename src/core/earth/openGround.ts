@@ -157,12 +157,19 @@ export function enters(s: Shape, a: Spot, b: Spot): number | null {
 }
 
 /** The rect `s` is in, as x0, x1, z0, z1: a line or a spot that keeps out of that keeps out of it. */
-function aboutOf(s: Shape): number[] {
+export function aboutOf(s: Shape): number[] {
 	const r = boundsOf(s.corners);
 	// A rect's sides are exact. A plan's corners are rounded.
 	const by = s.plan ? 1e-6 : 0;
 	return [r.x0 - by, r.x1 + by, r.z0 - by, r.z1 + by];
 }
+
+/** Whether the line a→b keeps right out of the rect at `i` in `about` (`aboutOf`, one after another), so nothing in there is met. */
+export const misses = (about: readonly number[], i: number, a: Spot, b: Spot): boolean =>
+	(a.x <= about[i]! && b.x <= about[i]!) ||
+	(a.x >= about[i + 1]! && b.x >= about[i + 1]!) ||
+	(a.z <= about[i + 2]! && b.z <= about[i + 2]!) ||
+	(a.z >= about[i + 3]! && b.z >= about[i + 3]!);
 
 /** In `openFloor`'s `seen`, for a lump: not looked yet, and nothing in the way. */
 const UNSEEN = -2;
@@ -370,12 +377,9 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 	const blocker = (a: Spot, b: Spot): number | null => {
 		let best = Infinity;
 		let hit: number | null = null;
-		const [x0, x1] = a.x < b.x ? [a.x, b.x] : [b.x, a.x];
-		const [z0, z1] = a.z < b.z ? [a.z, b.z] : [b.z, a.z];
 		for (let k = 0, i = 0; k < wide.length; k++, i += 4) {
 			// Most are nowhere near it.
-			if (x1 <= about[i]! || x0 >= about[i + 1]! || z1 <= about[i + 2]! || z0 >= about[i + 3]!)
-				continue;
+			if (misses(about, i, a, b)) continue;
 			const t = enters(wide[k]!, a, b);
 			if (t !== null && t < best) {
 				best = t;
@@ -404,12 +408,7 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 	) => {
 		let held = false;
 		for (let k = 0, i = 0; !held && k < shapes.length; k++, i += 4)
-			held =
-				p.x > near[i]! &&
-				p.x < near[i + 1]! &&
-				p.z > near[i + 2]! &&
-				p.z < near[i + 3]! &&
-				inside(shapes[k]!, p);
+			held = !misses(near, i, p, p) && inside(shapes[k]!, p);
 		if (!held) return p;
 		return pushed(shapes, p, pad, reach) ?? (reach && pushed(shapes, p, pad)) ?? p;
 	};
