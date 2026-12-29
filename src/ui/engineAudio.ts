@@ -299,6 +299,7 @@ const silentFilm: FilmControls = {
 	alarm() {},
 	transform() {},
 	fold() {},
+	stopFold() {},
 	takeoff() {},
 	exit() {},
 	hop() {},
