@@ -30,14 +30,22 @@ export interface CycloneWarningAudio {
 	stop(): void;
 }
 
+interface Voice {
+	readonly source: AudioBufferSourceNode;
+	readonly gain: GainNode;
+	readonly at: number;
+}
+
 export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): CycloneWarningAudio {
 	const buffers = new Map<WarningClip, AudioBuffer>();
+	const voices = new Set<Voice>();
 	let made: AudioContext | null = null;
 
 	function load(ctx: AudioContext) {
 		if (made === ctx) return;
 		made = ctx;
 		buffers.clear();
+		voices.clear();
 		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
 		const get = async (url: string) => {
 			const response = await fetch(url);
@@ -64,15 +72,19 @@ export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): Cyc
 		source.buffer = buffer;
 		const gain = ctx.createGain();
 		const level = warningGain(part);
+		gain.gain.value = 0;
 		gain.gain.setValueAtTime(level, at);
 		gain.gain.setValueAtTime(level, end - part.fadeS);
 		gain.gain.linearRampToValueAtTime(0, end);
 		gain.connect(out);
 		source.connect(gain);
+		const voice: Voice = { source, gain, at };
 		source.onended = () => {
+			voices.delete(voice);
 			for (const node of [source, gain]) node.disconnect();
 		};
 		source.start(at, part.from, part.take);
+		voices.add(voice);
 	}
 
 	return {
@@ -90,6 +102,22 @@ export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): Cyc
 			if (ctx.state !== 'running') return;
 			for (const part of parts) play(ctx, out, part);
 		},
-		stop() {}
+		stop() {
+			if (!made || !voices.size) return;
+			const t = made.currentTime;
+			for (const voice of voices) {
+				const param = voice.gain.gain;
+				param.cancelScheduledValues(t);
+				if (t < voice.at) {
+					param.setValueAtTime(0, t);
+					voice.source.stop(t);
+				} else {
+					param.setValueAtTime(param.value, t);
+					param.setTargetAtTime(0, t, 0.02);
+					voice.source.stop(t + 0.12);
+				}
+			}
+			voices.clear();
+		}
 	};
 }
