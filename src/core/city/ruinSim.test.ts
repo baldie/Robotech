@@ -221,6 +221,19 @@ describe('buildings come down in the step (#2425)', () => {
 		expect(step.run.ruins?.tears.torn).toContain(0);
 		expect(stepped(step.run, said).ruins?.torn).toBeUndefined();
 	});
+
+	it('a foe’s pulse round that missed into open air (lands: none) tears no shopfront (#3637)', () => {
+		const shops = cityRelief(layout).filter((p) => p.kind === 'shop');
+		const shop = shops[0]!;
+		const at = { x: shop.placement.x, y: (shop.up[0] + shop.up[1]) / 2, z: shop.placement.z };
+		const step = stepped(flying, {
+			intruderFire: {
+				shots: [{ kind: 'pulse', from: HIGH, to: at, travelMs: 0, lands: 'none' } as never],
+				blasts: []
+			}
+		});
+		expect(step.ruins?.torn).toBeUndefined();
+	});
 });
 
 describe('a falling building’s floors, for every pilot (#2425)', () => {

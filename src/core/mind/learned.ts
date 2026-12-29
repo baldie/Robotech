@@ -33,7 +33,7 @@ import {
 	faces,
 	startRoam,
 	stepRoam,
-	through,
+	throughEnd,
 	type LearnedRules,
 	type Quarry,
 	type RoamRules,
@@ -253,12 +253,13 @@ export function stepLearned(
 		const aim = faced
 			? at
 			: { x: muzzle.x + Math.sin(heading) * AHEAD, y: 1, z: muzzle.z + Math.cos(heading) * AHEAD };
-		const to = through(rules.world, muzzle, aim, PAST);
+		const end = throughEnd(rules.world, muzzle, aim, PAST);
+		const to = end.point;
 		shots.push({
 			from: muzzle,
 			to,
 			travelMs: (length(sub(to, muzzle)) / 1100) * 1000,
-			lands: 'world',
+			lands: end.lands,
 			kind: 'pulse',
 			...(quietMs === null || quietMs > BURST_GAP ? { opens: true } : {})
 		});
