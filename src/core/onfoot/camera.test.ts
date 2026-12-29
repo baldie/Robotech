@@ -162,3 +162,37 @@ describe('the camera in a lift car (#634)', () => {
 		expect(half.target.z).toBeCloseTo((out.target.z + inn.target.z) / 2, 9);
 	});
 });
+
+describe('on-foot camera distance zoom and first person (#3396)', () => {
+	it('scales third-person shoulder distance and switches to head-level first person', () => {
+		const pilot = { ...createPilot({ x: 0, y: 0, z: 0 }, 0), pitch: 0.2 };
+		const def = footCamera(pilot, null, STEP_MS, PILOT, []);
+		const near = footCamera(pilot, null, STEP_MS, PILOT, [], [], 0, {
+			scale: 0.5,
+			firstPerson: false
+		});
+		const far = footCamera(pilot, null, STEP_MS, PILOT, [], [], 0, {
+			scale: 1.5,
+			firstPerson: false
+		});
+		expect(near.eye.z).toBeGreaterThan(def.eye.z);
+		expect(far.eye.z).toBeLessThan(def.eye.z);
+
+		const fp = footCamera(pilot, null, STEP_MS, PILOT, [], [], 0, {
+			scale: 0.5,
+			firstPerson: true
+		});
+		const { head, dir } = lookFrom(pilot, PILOT);
+		expect(fp.eye).toEqual(head);
+		expect(fp.pivot).toEqual(head);
+		const look = {
+			x: fp.target.x - fp.eye.x,
+			y: fp.target.y - fp.eye.y,
+			z: fp.target.z - fp.eye.z
+		};
+		const l = Math.hypot(look.x, look.y, look.z);
+		expect(look.x / l).toBeCloseTo(dir.x, 9);
+		expect(look.y / l).toBeCloseTo(dir.y, 9);
+		expect(look.z / l).toBeCloseTo(dir.z, 9);
+	});
+});

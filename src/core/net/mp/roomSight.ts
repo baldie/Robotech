@@ -1,10 +1,12 @@
 /**
  * The hands a stepped room makes of a seat's record (#2434; multiplayer spec
- * section 4.4). The record's aim is a point and nothing more: how far that
+ * section 4.4). The record's aim is a point and nothing more, through the
+ * camera its `zoom` says (#3396): how far that
  * reticle can go, which turns and tilts the machine, is worked out here from
  * the seat's screen, the rules and the machine as it stands. The page's
  * prediction makes the same hands from the same record.
  */
+import type { CameraZoom } from '../../camera/zoom';
 import { aimLimits, aimToScreen, arcAim, type AimPoint, type Sight } from '../../gun/aim';
 import { gunReady } from '../../gun/gun';
 import { heldSight } from '../../gun/sight';
@@ -84,17 +86,24 @@ export function withSight(
 ): InputRecord {
 	const { aim } = record.held;
 	if (!aim) return record;
-	return { ...record, held: { ...record.held, aim: sightAt(aim.point, screen, run, rules) } };
+	const sight = sightAt(aim.point, screen, run, rules, record.held.zoom);
+	return { ...record, held: { ...record.held, aim: sight } };
 }
 
 /** The cursor at `point`, held in the seat's play area and the gun's arc; null with no gun to aim. */
-function sightAt(point: AimPoint, screen: Screen, run: Run, rules: RunRules): Sight | null {
+function sightAt(
+	point: AimPoint,
+	screen: Screen,
+	run: Run,
+	rules: RunRules,
+	zoom?: CameraZoom
+): Sight | null {
 	const { mode, craft } = run;
 	const g = rules.guardian;
 	if (!g?.aim || !mode || run.foot || !gunReady(mode)) return null;
 	const lens = { fov: screen.fov, aspect: screen.aspect, vertical: screen.aspect >= 1 };
 	const limits = aimLimits(lens);
 	const { footHeight } = tuningAt(g.tuning, mode.stand);
-	const from = gunner(craft, mode.stand, run.look ?? 0, footHeight);
+	const from = gunner(craft, mode.stand, run.look ?? 0, footHeight, zoom);
 	return heldSight(aimToScreen(point, lens), lens, screen, (p) => arcAim(p, limits, from));
 }

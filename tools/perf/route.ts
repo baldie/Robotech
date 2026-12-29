@@ -156,8 +156,8 @@ export async function flyRoute(
 		const renderer = String(await page.evaluate(RENDERER));
 		const probed = await page.evaluate('!!globalThis.__robotechPerf');
 		if (!probed) throw new Error('no frame probe on the page (?perf=on did not install it)');
-		// Throttle open (the wheel, #123), a held left turn (A in Fighter, #908).
-		for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
+		// Throttle open (↑, #920 / #3396), a held left turn (A in Fighter, #908).
+		await page.keyboard.down('ArrowUp');
 		await page.keyboard.down('KeyA');
 		await page.evaluate('globalThis.__robotechPerf.reset()');
 		if (o.capture) await page.evaluate('globalThis.__robotechCapture.start()');
@@ -165,7 +165,10 @@ export async function flyRoute(
 		const boostAt = Math.round(2000 / o.frameMs);
 		const frameMs: number[] = [];
 		for (let i = 0; i < total; i++) {
-			if (i === boostAt) await page.keyboard.down('ShiftLeft');
+			if (i === boostAt) {
+				await page.keyboard.up('ArrowUp');
+				await page.keyboard.down('ShiftLeft');
+			}
 			frameMs.push(await timedFrame(page, o.frameMs));
 			if ((i + 1) % 100 === 0) log(`  frame ${i + 1}/${total}`);
 		}
