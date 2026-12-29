@@ -121,7 +121,7 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 		day = dayOf(new Date());
 	};
 	const send = () => {
-		if (sends && !stopped) void queue.send(open);
+		if (sends && !stopped) void queue.send(() => open);
 	};
 	let stopped = false;
 

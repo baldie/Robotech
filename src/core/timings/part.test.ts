@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	BODIES,
+	firstFrameOf,
 	browserName,
 	chipName,
 	dayOf,
@@ -78,6 +79,13 @@ describe('a part of a session (#3864)', () => {
 			part({ freezes: [freeze({ since: Number.NaN })] })
 		])
 			expect(isPart(bad)).toBe(false);
+	});
+
+	it('a first frame the page waited for in the background is unknown, and never spoils the part', () => {
+		expect(firstFrameOf(2140, false)).toBe(2140);
+		expect(firstFrameOf(2140, true)).toBe('unknown');
+		expect(firstFrameOf(null, false)).toBe('unknown');
+		expect(isPart(part({ firstFrame: firstFrameOf(5e6, false) }))).toBe(true);
 	});
 
 	it('fits its limit at its largest', () => {

@@ -310,6 +310,11 @@ export function chipName(renderer: string): string {
 	return name || 'unknown';
 }
 
+/** The first frame's time, ms: unknown if the page was in the background before it, or it is past belief. */
+export function firstFrameOf(ms: number | null, hidden: boolean): Measured {
+	return ms === null || hidden ? 0 : ms;
+}
+
 /** The day on the device's own calendar. */
 export function dayOf(at: Date): string {
 	const two = (n: number) => String(n).padStart(2, '0');

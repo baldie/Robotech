@@ -74,7 +74,25 @@ describe('sending a session (#3864)', () => {
 		const q = s.make();
 		q.keep(nth(0));
 		q.keep(nth(1));
-		await q.send(nth(1));
+		await q.send(() => nth(1));
+		expect(s.sent().map((p) => p.part)).toEqual([0]);
+		expect(q.waiting).toBe(1);
+	});
+
+	it('a part first kept while a send is under way is left to grow, not sent half made', async () => {
+		let answer = (_: { status: number }) => {};
+		const s = setup(() => new Promise((done) => (answer = done)));
+		const q = s.make();
+		let open: ReturnType<typeof nth> | undefined;
+		q.keep(nth(0));
+		const sending = q.send(() => open);
+		// The relay is slow to wake, and the first stretch of this visit closes meanwhile.
+		open = nth(1);
+		q.keep(open);
+		answer({ status: 201 });
+		await new Promise((done) => setTimeout(done, 5));
+		answer({ status: 201 });
+		await sending;
 		expect(s.sent().map((p) => p.part)).toEqual([0]);
 		expect(q.waiting).toBe(1);
 	});

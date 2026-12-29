@@ -19,8 +19,8 @@ const HOPELESS: readonly number[] = [400, 413];
 export interface TimingsQueue {
 	/** Keeps a part, in place of an earlier copy of the same one. */
 	keep(part: TimingsPart): void;
-	/** Sends what waits, oldest first, one at a time; `but` is still growing and stays. */
-	send(but?: TimingsPart): Promise<void>;
+	/** Sends what waits, oldest first, one at a time; `growing` says which part is still being added to, and that one stays. */
+	send(growing?: () => TimingsPart | undefined): Promise<void>;
 	/** Drops everything, and whatever is on its way. */
 	stop(): void;
 	readonly waiting: number;
@@ -76,7 +76,8 @@ export function createTimingsQueue(options: {
 			else parts[at] = part;
 			write(parts.slice(-QUEUE.parts));
 		},
-		async send(but) {
+		async send(growing) {
+			const but = growing?.();
 			if (sending || off.signal.aborted) return;
 			sending = true;
 			try {
