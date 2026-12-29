@@ -396,8 +396,7 @@ async function main([command, ...rest]: readonly string[]) {
 	if (command === 'replay') return replay(args);
 	const dir = args.get('--dir');
 	if (!dir) throw new Error('Say rehearse, run, report or replay, and --dir');
-	if (command === 'rehearse')
-		return run(dir, { towns: 2, stress: 1, only: [1, 3, 16, 20] }, undefined);
+	if (command === 'rehearse') return run(dir, { towns: 1, stress: 1, only: [1, 3, 20] }, undefined);
 	if (command === 'run') return run(dir, null, args.get('--rehearsed'));
 	if (command === 'work') return work(dir);
 	if (command !== 'report') throw new Error(`What is ${command}?`);
@@ -405,4 +404,5 @@ async function main([command, ...rest]: readonly string[]) {
 	report(dir, queue(begunIn(dir).rehearse ?? PLAN));
 	console.log(readdirSync(dir).join(' '));
 }
-if (process.argv[1] === HERE) await main(process.argv.slice(2));
+// Not awaited: ./final.report imports this file, and would wait for it to end.
+if (process.argv[1] === HERE) void main(process.argv.slice(2));
