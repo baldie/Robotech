@@ -70,8 +70,10 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 			if (phase === 'credits') credits.step(dtMs, device);
 		},
 		pollPads(pads: readonly (Gamepad | null)[]) {
-			credits.pollPads(pads);
+			// The scores first: still shut, they note the press that skips the credits as held,
+			// so it is not also a fresh A on "Return to title" (#3729).
 			scores.pollPads(pads);
+			credits.pollPads(pads);
 		},
 		close() {
 			phase = 'idle';

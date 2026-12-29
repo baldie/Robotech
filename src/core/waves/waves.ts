@@ -297,6 +297,8 @@ export interface Waves {
 	readonly endless?: Endless;
 	/** On Earth (#3411): the run's wave seed, kept from wave 1 and handed to `goEndless`. */
 	readonly seed?: number;
+	/** On Earth (#3411): the run's clock as the last Invid of its last wave fell, ms: when a finished run ended. */
+	readonly wonAt?: number;
 	/** The rest of a wave too big to be in the city at once (#3034, ./crowd). Absent: all of it is in. */
 	readonly reserve?: Reserve;
 	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */

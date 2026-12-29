@@ -117,7 +117,9 @@ export function pickOpening(search: string): InvidWaveRules['opening'] {
 function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.chase): Run {
 	const { opening, tuning } = rules.invid!;
 	const waveSeed = seed >>> 0;
-	const endless = opening.endless || opening.index >= EARTH_WAVES;
+	// A shared world's (#3411, `coopRules`) go on from the first, as the city's do: nobody wins, nobody is asked.
+	const onward = !!rules.waves?.onward;
+	const endless = onward || opening.endless || opening.index >= EARTH_WAVES;
 	const waves: Waves = {
 		index: opening.index,
 		phase: opening.won ? 'won' : opening.lull ? 'quiet' : 'fighting',
@@ -353,7 +355,12 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 			const last = !waves.endless && waves.index >= EARTH_WAVES - 1;
 			return {
 				...step,
-				run: is({ phase: last ? 'won' : 'quiet', phaseMs: 0 }),
+				// Won, the time stops here (`wonOver`): the stamp and the choice after it are not the run's.
+				run: is({
+					phase: last ? 'won' : 'quiet',
+					phaseMs: 0,
+					...(last ? { wonAt: run.clock } : {})
+				}),
 				waves: { ...NO_EVENTS, cleared: waves.index, won: last }
 			};
 		}

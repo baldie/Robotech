@@ -28,7 +28,7 @@ import {
 	type Fetch
 } from '../settings/hiscores';
 import { padEdit, prefillName, type NameEditAct } from './nameEdit';
-import { runText, scoreText } from './nameEntry';
+import { scoreText, timeText } from './nameEntry';
 
 const JOIN_NAME_KEY = 'robotech.name';
 const LAST_NAME_KEY = 'robotech.hiscore.name';
@@ -144,6 +144,8 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	const focus = createMenuFocus(targets, () => document.activeElement);
 	const pad = createPadMenu();
 	const held = new Set<string>();
+	/** The keys that went down on this screen, by code. */
+	const pressed = new Set<string>();
 
 	let activeOver: RunOver | null = null;
 	let saving = false;
@@ -291,6 +293,14 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	// eslint-disable-next-line robotech/input-through-presses -- scores dialog keys stay inside the dialog
 	screen.addEventListener('keydown', (event) => {
 		event.stopPropagation();
+		// A key held since before this screen (the one that skipped the credits, #3729) does
+		// nothing on it, and Enter or Space held on it presses once.
+		if (!event.repeat) pressed.add(event.code);
+		const presses = event.key === 'Enter' || (event.key === ' ' && event.target !== field);
+		if (event.repeat && (presses || !pressed.has(event.code))) {
+			event.preventDefault();
+			return;
+		}
 		if (event.code === 'Tab') focus.trapTab(event);
 		else if (event.key === 'Escape' && !entryBox.hidden) {
 			event.preventDefault();
@@ -300,8 +310,13 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 			void trySave();
 		}
 	});
-	for (const type of ['keyup', 'keypress'] as const)
-		screen.addEventListener(type, (event) => event.stopPropagation());
+	// eslint-disable-next-line robotech/input-through-presses -- scores dialog keys stay inside the dialog
+	screen.addEventListener('keyup', (event) => {
+		event.stopPropagation();
+		// Space presses a button as it comes up: only one that went down here.
+		if (!pressed.delete(event.code)) event.preventDefault();
+	});
+	screen.addEventListener('keypress', (event) => event.stopPropagation());
 
 	function edit(act: NameEditAct) {
 		const next = padEdit(
@@ -317,10 +332,11 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 		show(over: RunOver) {
 			const mine = ++askId;
 			activeOver = over;
+			pressed.clear();
 			hideEntry();
 			stamp.textContent = over.why === 'won' ? 'Mission Complete' : 'Run Over';
 			scoreEl.textContent = scoreText(over.score);
-			detailEl.textContent = `Wave ${over.wave} · ${runText(over.kills, over.ms)}`;
+			detailEl.textContent = `Wave ${over.wave} · ${over.kills} down · ${timeText(over.ms)}`;
 			screen.hidden = false;
 			document.body.classList.add('earth-scores');
 			document.body.dataset['earthScores'] = 'loading';

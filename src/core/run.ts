@@ -2147,14 +2147,17 @@ export function quitRun(run: Run): Run {
 	return { ...run, waves: { ...w, quit: true } };
 }
 
-/** The score summary of a won run (#3411, Finish on Earth's Victory screen), or null unless won. */
+/**
+ * The score summary of a won run (#3411, Finish on Earth's Victory screen), or null unless won. Its
+ * time is to the last Invid (`Waves.wonAt`), the city's before it included, whenever Finish is pressed.
+ */
 export function wonOver(run: Run): RunOver | null {
 	const w = run.waves;
 	if (!w || w.phase !== 'won' || runLost(run)) return null;
 	const kills = w.kills ?? 0;
 	const scouts = w.scouts ?? 0;
 	const worth = w.worth ?? 0;
-	const ms = run.clock + (w.beforeMs ?? 0);
+	const ms = (w.wonAt ?? run.clock) + (w.beforeMs ?? 0);
 	return {
 		why: 'won',
 		kills,

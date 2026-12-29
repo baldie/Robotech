@@ -134,11 +134,11 @@ export function createCreditsRoll(parent: HTMLElement, options: CreditsRollOptio
 		delete document.body.dataset['credits'];
 	}
 
-	// Any tap or click on the credits screen skips them. Using `pointerdown` avoids
-	// double-firing from the Victory screen's Finish button click.
-	screen.addEventListener('pointerdown', (event) => {
-		if (!open) return;
-		event.preventDefault();
+	// Any tap or click on the credits skips them, on its `click`, the last a tap sends:
+	// gone at the `pointerdown`, they would leave that click to the button under them
+	// (#3729). The Finish click that opened them has been to its own button already.
+	screen.addEventListener('pointerdown', (event) => event.stopPropagation());
+	screen.addEventListener('click', (event) => {
 		event.stopPropagation();
 		finish();
 	});
