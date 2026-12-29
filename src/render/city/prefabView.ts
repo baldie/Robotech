@@ -96,7 +96,9 @@ export function createPrefabView(
 								? 'Walk-in prefab buildings'
 								: id === 'homes'
 									? 'Worn homes'
-									: 'Prefab buildings',
+									: id === 'ruins'
+										? 'Standing ruins'
+										: 'Prefab buildings',
 					look,
 					parent: root,
 					shaded: true,

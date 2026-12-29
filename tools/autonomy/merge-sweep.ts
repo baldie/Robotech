@@ -384,7 +384,8 @@ const MAX_TREE_RUN_CHECKS = 3;
 export const FULL_CI_STEPS: Readonly<Record<string, readonly string[]>> = {
 	ci: [],
 	visual: [],
-	'ci fast': ['Run npm run ci:fast'],
+	'ci fast 1/2': ['Run npm run ci:fast -- --shard 1/2'],
+	'ci fast 2/2': ['Run npm run ci:fast -- --shard 2/2'],
 	'ci sweep 1/3': ['Sweeps (every one)'],
 	'ci sweep 2/3': ['Sweeps (every one)'],
 	'ci sweep 3/3': ['Sweeps (every one)'],

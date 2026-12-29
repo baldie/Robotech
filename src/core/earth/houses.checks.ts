@@ -6,6 +6,7 @@ import { furnishOfficeFloor, planOfficeFloor, siteOf } from '../city/office';
 import { shopFitOf } from '../city/shopFit';
 import { furnitureBoxes } from '../onfoot/furniture';
 import { walkable } from '../city/walkable.checks';
+import { isRuinId } from './ruinPlans';
 import { TOWN, townLayout } from './town';
 
 /** Half the pilot's width, and the grid a house is walked on (m). */
@@ -73,6 +74,7 @@ export function checkHouses(seed: number): string[] {
 	const interiors = createInteriors(layout, TOWN.houses);
 	const bad: string[] = [];
 	layout.buildings.forEach((b, id) => {
+		if (b.prefab && isRuinId(b.prefab.id)) return;
 		const inside = interiors.interiorFor(id);
 		const uses = new Set<string>();
 		inside.floors.forEach((f, k) => {
