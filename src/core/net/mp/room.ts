@@ -741,12 +741,15 @@ export function createRoom(options: RoomOptions = {}): Room {
 				}
 			}
 			const reads = new Map<SeatId, SeatRead>();
-			const hands = new Map<SeatId, SeatRead | null | 'held'>();
+			const hands = new Map<SeatId, SeatRead | null | 'held' | 'gone'>();
 			const late = new Map<SeatId, SeatRead>();
 			const behind = lateSeats();
 			let turned = false;
 			for (const seat of seatsById.values()) {
-				if (seat.held) continue;
+				if (seat.held) {
+					hands.set(seat.id, 'gone');
+					continue;
+				}
 				if (world && !plays(seat)) continue;
 				if (world && stallTurned(seat)) turned = true;
 				if (world && !seat.queue.length && world.holds(seat.id)) {

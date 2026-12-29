@@ -271,6 +271,103 @@ describe('no way out of it (#3032, spec section 8.2)', () => {
 	});
 });
 
+describe('the last one up is gone, not down (#3648)', () => {
+	it('they leave: both who wait are back in the same wave, with no refresh and no new entry', () => {
+		const h = room(3, [1, 2], 1e9, { pipe: { delay: 50 } });
+		h.run(300);
+		expect([h.mia(1), h.mia(2)], 'one is still up').not.toContain(null);
+		h.pages[0]!.mp.close();
+		h.run(200);
+		expect([h.mia(1), h.mia(2)]).toEqual([null, null]);
+		for (const page of h.pages.slice(1)) {
+			expect(page.run!.death.mia).toBeNull();
+			expect(page.run!.waves!.over).toBeUndefined();
+			expect(page.client.entries).toBe(1);
+			expect(page.wrong).toBe(0);
+		}
+		expect(h.inside.world!.waves).toMatchObject({ phase: 'fighting', index: 0 });
+		expect(h.room.lost).toBe(false);
+	});
+
+	it('they drop: a blip changes nothing, a held seat lets whoever waits back in', () => {
+		const h = bare(starts([1]));
+		const ben = h.join({}, () => false);
+		h.run(30);
+		const ada = h.join({}, () => false);
+		h.run(300);
+		const mia = () => h.inside.world!.players[playerIdOf(ada.mp.token!)]!.mia;
+		ben.link.close();
+		h.run(60);
+		const again = h.join({}, () => false, ben.mp.token!);
+		h.run(300);
+		expect(again.client.entries).toBe(1);
+		expect(mia(), 'back within the coast').not.toBeNull();
+		again.link.close();
+		h.run(60);
+		expect(mia(), 'not held yet').not.toBeNull();
+		h.run(80);
+		expect(mia()).toBeNull();
+		expect(ada.run!.death.mia).toBeNull();
+		expect(h.room.roster.map((r) => !!r.held)).toEqual([true, false]);
+	});
+
+	it('they leave after one who was down did: coming back, that one is let in', () => {
+		const h = bare(starts([1]));
+		const ben = h.join({}, () => false);
+		h.run(30);
+		const ada = h.join({}, () => false);
+		h.run(300);
+		const token = ada.mp.token!;
+		ada.mp.close();
+		h.run(10);
+		ben.mp.close();
+		h.run(10);
+		expect(h.room.roster).toEqual([]);
+		const again = h.join({}, () => false, token);
+		h.run(60);
+		expect(again.mp.token).toBe(token);
+		expect(h.inside.world!.players[playerIdOf(token)]!.mia).toBeNull();
+		expect(again.run!.death.mia).toBeNull();
+		expect(h.room.lost).toBe(false);
+	});
+});
+
+describe('somebody new is up before one who was down and gone is back (#3648)', () => {
+	/** Ben up and Ada down, both long in; Ada's page is gone first, by `how`, then Ben leaves. */
+	const emptied = (how: 'drops' | 'leaves', newcomer = true) => {
+		const h = bare(starts([1]));
+		const ben = h.join({}, () => false);
+		h.run(30);
+		const ada = h.join({}, () => false);
+		h.run(300);
+		const token = ada.mp.token!;
+		ada.link.close();
+		h.run(150);
+		ben.mp.close();
+		// Held for 30 s, then freed.
+		h.run(how === 'drops' ? 10 : 2000);
+		expect(h.room.roster).toHaveLength(how === 'drops' ? 1 : 0);
+		if (newcomer) h.join({}, () => false);
+		h.run(60);
+		const again = h.join({}, () => false, token);
+		h.run(300);
+		expect(again.mp.token).toBe(token);
+		expect(h.inside.world!.waves!.phase).toBe('fighting');
+		return h.inside.world!.players[playerIdOf(token)]!.mia;
+	};
+
+	it('back in their held seat, they wait for the wave as ever', () => {
+		expect(emptied('drops')).not.toBeNull();
+		// With nobody new there, they are let in.
+		expect(emptied('drops', false)).toBeNull();
+	});
+
+	it('back after their seat was freed, they wait for the wave as ever', () => {
+		expect(emptied('leaves')).not.toBeNull();
+		expect(emptied('leaves', false)).toBeNull();
+	});
+});
+
 describe('the last one standing goes down (#3032, #1549)', () => {
 	it('the world ends for everybody: each page is told, and the room lets nobody else in', () => {
 		const h = room(2, [0, 1], 1e9, { pipe: { delay: 50 } });
