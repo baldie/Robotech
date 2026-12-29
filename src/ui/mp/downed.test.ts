@@ -10,6 +10,7 @@ import type { Pose } from '../../core/net/mp/messages';
 import { line } from '../../core/net/mp/script.checks';
 import { WATCH } from '../../core/net/mp/watch';
 import type { View } from '../../core/net/view';
+import { miaWaitLine } from '../hud/mia';
 import { createDowned } from './downed';
 
 const wreck: Vec3 = { x: 0, y: 0, z: 0 };
@@ -70,5 +71,15 @@ describe('the ear of a player who is down (#3193)', () => {
 		expect(flying.at).toMatchObject(FAR);
 		const afoot = watching(WATCH.afterMs, { body: 'pilot' }).listener;
 		expect(afoot.soles).toMatchObject(FAR);
+	});
+});
+
+describe('what a player who is down is told they wait on (#3648)', () => {
+	it('the end of the wave, until nobody is left up to end it', () => {
+		const downed = createDowned({ remotes: () => [], roster: [] });
+		const waits = (mia: object) =>
+			downed.wait({ waves: { phase: 'fighting', index: 0 }, death: { mia } } as unknown as View);
+		expect(miaWaitLine(waits({}), 'touch')).toBe('Back in when the wave is cleared');
+		expect(miaWaitLine(waits({ deserted: true }), 'touch')).toBe('Coming back in');
 	});
 });

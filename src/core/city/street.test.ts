@@ -198,6 +198,18 @@ describe('the street breaks in the step (#2425)', () => {
 		expect(missed).toEqual([]);
 	});
 
+	it('a foe’s pulse round that missed into open air (lands: none) does not knock down a pole at its endpoint (#3637)', () => {
+		const pole = alone('pole', 4);
+		const at = { x: pole.x + 0.5, y: 1, z: pole.z };
+		const step = stepped(flying, {
+			intruderFire: {
+				shots: [{ kind: 'pulse', from: HIGH, to: at, travelMs: 0, lands: 'none' } as never],
+				blasts: []
+			}
+		});
+		expect(down(step.run, pole)).toBeUndefined();
+	});
+
 	it('a felled utility pole pops its transformer once and cuts its street’s power for the run', () => {
 		const pole = props.find((p) => isTransformerPole(p.item))!;
 		expect(pole).toBeTruthy();

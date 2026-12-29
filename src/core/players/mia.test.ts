@@ -138,11 +138,6 @@ describe('MIA holds one player and not the world (#2424)', () => {
 			expect(both.waves!.over).toBe('mia');
 			expect([mia(both, 'ada'), mia(both, 'ben')]).not.toContain(null);
 		}
-		// A player who leaves is not down: the last one left, down, has lost it.
-		{
-			const world = two(lost(wave(start(), 'fighting'), 0), start());
-			expect(go(leaveWorld(world, 'ben', rules), 2).waves!.over).toBe('mia');
-		}
 	});
 
 	it('the countdown is everybody’s: a player who is down sees it run too', () => {
@@ -324,6 +319,74 @@ describe('they are back once the wave is cleared (#2424)', () => {
 		const car = after.cars!.find((c) => c.id === d.id)!;
 		expect(car).toMatchObject({ x: d.x, z: d.z });
 		expect(car.drivenBy).toBeUndefined();
+	});
+});
+
+describe('nobody is left up to end the wave (#3648)', () => {
+	/** The waves fighting on, a foe up far from everybody. */
+	const fighting = () => placeFoes(start(), rules, 1, 400);
+	const gone = (world: World, who: readonly string[], n: number): World => {
+		const away = new Set(who);
+		for (let t = 0; t < n; t++)
+			world = stepWorld(world, { ada: hands, cid: hands }, rules, away, new Set(), away).world;
+		return world;
+	};
+
+	it('the last one up leaves: whoever is down is back at once, the wave still on', () => {
+		const world = go(two(lost(fighting()), fighting()), 30);
+		expect(mia(world, 'ada'), 'one is still up').not.toBeNull();
+		const after = go(leaveWorld(world, 'ben', rules));
+		expect(mia(after, 'ada')).toBeNull();
+		expect(onRoute(seatOf(after, 'ada').arrival)).toBe(true);
+		expect(after.waves).toMatchObject({ phase: 'fighting', index: 0 });
+		expect(after.waves!.over).toBeUndefined();
+	});
+
+	it('several who are down keep nobody out: each is back, one behind the other', () => {
+		const world = go(joinWorld(two(lost(fighting()), fighting()), 'cid', lost(fighting())), 30);
+		expect([mia(world, 'ada'), mia(world, 'cid')]).not.toContain(null);
+		const after = go(leaveWorld(world, 'ben', rules), 130);
+		expect([mia(after, 'ada'), mia(after, 'cid')]).toEqual([null, null]);
+		expect(after.waves).toMatchObject({ phase: 'fighting', index: 0 });
+	});
+
+	it('the last one up is only held: not counted, though still in the world', () => {
+		const world = two(lost(fighting()), fighting());
+		// One whose page has yet to begin stands still too, and is no less here for it.
+		expect(mia(go(world, 30, new Set(['ben'])), 'ada')).not.toBeNull();
+		const after = gone(world, ['ben'], 1);
+		expect(mia(after, 'ada')).toBeNull();
+		expect(mia(after, 'ben')).toBeNull();
+	});
+
+	it('down with only a held one left up: back once the stamp is seen, the world not lost', () => {
+		const world = two(lost(fighting(), 0), fighting());
+		const ticks = Math.ceil(DEATH.promptMs / STEP_MS);
+		expect(mia(gone(world, ['ben'], ticks - 2), 'ada')).not.toBeNull();
+		const after = gone(world, ['ben'], ticks + 1);
+		expect(mia(after, 'ada')).toBeNull();
+		expect(after.waves!.over).toBeUndefined();
+	});
+});
+
+describe('one who is down and gone is let in by nobody’s leaving once somebody is up (#3648)', () => {
+	const away = new Set(['cid']);
+	const held = (world: World, n: number): World => {
+		for (let t = 0; t < n; t++)
+			world = stepWorld(world, { dave: hands }, rules, away, new Set(), away).world;
+		return world;
+	};
+	/** Cid down, their seat held; Ben, the last one up, leaves; then Dave joins. */
+	const joined = (): World => {
+		const foe = () => placeFoes(start(), rules, 1, 400);
+		const cid = joinWorld(createWorld(foe(), 'ben'), 'cid', lost(foe()));
+		return held(joinWorld(leaveWorld(held(cid, 5), 'ben', rules), 'dave', foe()), 5);
+	};
+
+	it('a newcomer who is killed has lost the world, and waits on no one who is gone', () => {
+		const world = joined();
+		const after = held(withSeat(world, 'dave', lost(seatOf(world, 'dave'), 0)), 5);
+		expect(after.waves!.over).toBe('mia');
 	});
 });
 

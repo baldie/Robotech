@@ -3,14 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import { floorBelow } from '../collision/floor';
 import { ARMOUR } from '../drive/armour';
-import { bootDropTargets } from '../drive/bootDrop';
+import { BOOT_DROP, bootDropTargets } from '../drive/bootDrop';
 import { EXPERIMENTS } from '../experiments';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { stepRun, type Run, type RunRules } from '../run';
 import { code } from '../players/hands.checks';
-import { armoured, besides, JUMP, layoutOf, play, STILL, storeysOf } from './armourJump.checks';
+import { armoured, besides, go, JUMP, layoutOf, play, STILL, storeysOf } from './armourJump.checks';
 import { enforcerAt } from './enforcer';
 import { apart, dataOf, townOf } from './scout.checks';
 import { scoutAt, scoutUp, type Scout } from './scout';
@@ -153,11 +153,46 @@ describe('Boot drop (#3585)', () => {
 		expect(scoutUp(soft.at(-1)!.run.scouts![0]!)).toBe(true);
 		expect(softNear.position.x - soft.at(-1)!.run.scouts![1]!.position.x).toBeLessThan(0.5);
 
-		// Rooftop-height drop (4.5 m -> ~16.4 m/s >= ARMOUR.jump.hard): crushes the Scout.
+		// Rooftop-height drop (4.5 m -> ~16.4 m/s >= BOOT_DROP.hard): crushes the Scout.
 		const hardScout = scoutAt(world, { x: OPEN.x, z: OPEN.z }, -Math.PI / 2, 1);
 		const hard = dropAt(onRules, OPEN.x, 4.5, OPEN.z, [hardScout], 0, 5);
-		expect(hard.some((s) => (s.armour?.landed ?? 0) >= ARMOUR.jump.hard)).toBe(true);
+		expect(hard.some((s) => (s.armour?.landed ?? 0) >= BOOT_DROP.hard)).toBe(true);
 		expect(scoutUp(hard.at(-1)!.run.scouts![0]!)).toBe(false);
+	});
+
+	it('does not count a quick tap of jump, and counts a full jump and a storey-high drop', () => {
+		/** Jump held for `held` ticks from the street; at the top of it, one Scout under the boots and one beside. */
+		const hop = (held: number) => {
+			const from = armoured(onRules, OPEN.x, OPEN.z, Math.PI / 2);
+			let cur = play(onRules, from, held, go({ jump: true, up: true })).at(-1)!.run;
+			while (cur.drive!.vy > 0) cur = stepRun(cur, STILL, onRules).run;
+			const under = scoutAt(world, { x: OPEN.x + 2, z: OPEN.z }, -Math.PI / 2, 1);
+			const beside = scoutAt(world, { x: OPEN.x - 4, z: OPEN.z }, Math.PI / 2, 2);
+			cur = { ...cur, scouts: [under, beside] };
+			for (let t = 0; t < 120; t++) {
+				const s = stepRun(cur, STILL, onRules);
+				if (s.armour?.landed) return { speed: s.armour.landed, scouts: s.run.scouts! };
+				cur = s.run;
+			}
+			throw new Error(`held ${held} ticks: never landed`);
+		};
+		// 17, 50, 133 and 150 ms: the last three land harder than the landing pose needs.
+		for (const held of [1, 3, 8, 9]) {
+			const { scouts } = hop(held);
+			expect(scouts.map(scoutUp), `held ${held} ticks: nobody crushed`).toEqual([true, true]);
+			expect(
+				scouts.map((s) => s.knocked),
+				`held ${held} ticks: nobody thrown back`
+			).toEqual([undefined, undefined]);
+		}
+		expect(hop(8).speed).toBeGreaterThan(ARMOUR.jump.hard);
+
+		const full = hop(40);
+		expect(full.scouts.map(scoutUp)).toEqual([false, true]);
+		expect(full.scouts[1]!.knocked).toBeDefined();
+
+		const storey = dropAt(onRules, OPEN.x, 4, OPEN.z, [scoutAt(world, OPEN, -Math.PI / 2, 1)]);
+		expect(scoutUp(storey.at(-1)!.run.scouts![0]!)).toBe(false);
 	});
 
 	it('knocks back a Soldier and a surfaced Shock Trooper without killing them, and leaves a buried Shock Trooper alone', () => {

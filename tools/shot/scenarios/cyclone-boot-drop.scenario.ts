@@ -4,13 +4,14 @@ export const order = 1588;
 
 /**
  * Boot drop (#3585, Experimental): transform on the Cyclone, sprint toward the
- * six Scouts bunched down the street, jump at frame 140, and land hard on the
- * lead middle Scout at frame 265, crushing it and throwing its neighbours back.
+ * six Scouts bunched down the street, hold jump from frame 150 to 182 (all its
+ * burn, #3596), and land hard on the lead middle Scout at about frame 277, crushing it
+ * and throwing its neighbours back.
  */
 const drop = (
 	about: string,
 	frame: number,
-	camera: string | null = 'pilot,11,~130,-16',
+	camera: string | null = 'pilot,12,~25,-32',
 	more = '&bootdrop=on'
 ): Scenario => ({
 	about,
@@ -19,10 +20,10 @@ const drop = (
 		{ frame: 2, down: ['KeyX'] },
 		{ frame: 4, up: ['KeyX'] },
 		{ frame: 60, down: ['KeyW', 'ShiftLeft'] },
-		{ frame: 140, down: ['Space'] },
-		{ frame: 143, up: ['Space'] },
-		{ frame: 145, up: ['ShiftLeft'] },
-		{ frame: 155, up: ['KeyW'] }
+		{ frame: 150, down: ['Space'] },
+		{ frame: 155, up: ['ShiftLeft'] },
+		{ frame: 165, up: ['KeyW'] },
+		{ frame: 182, up: ['Space'] }
 	].filter((s) => s.frame < frame),
 	frame,
 	...(camera ? { camera } : { hud: true })
@@ -31,18 +32,18 @@ const drop = (
 export default {
 	'cyclone-boot-drop-fall': drop(
 		'Coming down boots first over the Invid Scouts (#3585)',
-		252,
-		'pilot,12,~125,-14'
+		264,
+		'pilot,12,~25,-32'
 	),
 	'cyclone-boot-drop-land': drop(
 		'Right after landing: one Scout crushed, its neighbours thrown back (#3585)',
-		274,
-		'pilot,13,~130,-18'
+		281,
+		'pilot,12,~25,-32'
 	),
 	'cyclone-boot-drop-off': drop(
 		'The same drop with Boot drop off: all six Scouts stay on their feet (#3585)',
-		274,
-		'pilot,13,~130,-18',
+		281,
+		'pilot,12,~25,-32',
 		''
 	)
 } satisfies Record<string, Scenario>;

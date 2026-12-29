@@ -145,6 +145,8 @@ export interface GameScene {
 			readonly reach?: ArmReach | null;
 			/** 0..1 (#2885, render/armRest): Battloid's arms at ease, the gun angled up. */
 			readonly rest?: number;
+			/** -1..1 (#3657, render/airStrafe): Battloid airborne sideways leg pose (+ right, - left). */
+			readonly airStrafe?: number;
 			/** What Battloid's head faces (#2603, render/headLook); absent: it stays as the clip has it. */
 			readonly look?: HeadLook | null;
 			/** Radians the wings are swept back (#2978, render/wingSweep); absent: spread. */
@@ -802,7 +804,8 @@ export async function createScene(
 					form?.park ?? 0,
 					form?.crouch ?? 0,
 					form?.reach ?? null,
-					form?.rest ?? 0
+					form?.rest ?? 0,
+					form?.airStrafe ?? 0
 				);
 				aircraftHeading.position.y = gait.bob;
 			}

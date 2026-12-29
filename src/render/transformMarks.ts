@@ -44,6 +44,21 @@ export const KNEEL = {
 } as const;
 
 /**
+ * Battloid airborne sideways strafe pose (#3657): turns on top of the clip's
+ * Battloid pose, per role (`extended`: trailing leg out diagonally to the side;
+ * `bent`: leading leg closer under the torso with a bent knee). `hip` and
+ * `knee` use STANCE/KNEEL's convention (a turn of -value about the wing axis;
+ * negative hip carries the thigh forward, positive knee bends the shin back);
+ * `abduct` is radians outward from the body's centerline about the nose/aft
+ * axis (negative pulls the leg inward beneath the torso). Taste guesses
+ * (silhouettes).
+ */
+export const AIR_STRAFE = {
+	extended: { abduct: 0.48, hip: 0.06, knee: -0.08 },
+	bent: { abduct: -0.22, hip: -0.58, knee: 1.15 }
+} as const;
+
+/**
  * Battloid's feet planted flat (#2573). Each foot is a toe and a heel flap,
  * and the clip leaves all four tilted 20 to 24 degrees with the splayed legs,
  * one corner of the left toe alone on the street. Per flap, by its pivot's
