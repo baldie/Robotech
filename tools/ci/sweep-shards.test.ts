@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -39,6 +40,11 @@ describe('the quick test shards (#3680)', () => {
 		...Array.from({ length: 1169 }, (_, i) => `src/new/${i}.test.ts`)
 	];
 	const cost = (f: string) => QUICK_SECONDS[f] ?? 1;
+
+	it('lists real, costly quick test files', () => {
+		expect(Object.keys(QUICK_SECONDS).length).toBeGreaterThan(100);
+		for (const file of Object.keys(QUICK_SECONDS)) expect(existsSync(file), file).toBe(true);
+	});
 
 	it('puts every file in exactly one shard', () => {
 		for (const count of [1, 2, 3])
