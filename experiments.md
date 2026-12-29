@@ -73,10 +73,13 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H20-fast-split | CI stage: `ci fast` runs every quick test on one machine, finishes last in most full runs and nears its 25 min limit; split it over two | never tried; #3680 (script), #3681 (workflow, Tower) (attempt 1) | 0 | queued behind H19 | David's A on #3664 (2026-12-29T00:05Z); baseline median 17.9 min, longest 23.9, last in 43 of 55 full runs; entry 2026-12-29T00:20Z |
 | H21-sound-registry | Merge/rework stage: every new sound edits `src/main.ts`, `src/ui/lazySfxFiles.ts` and `tools/audio/sfx-loops.ts`, so parallel sound PRs conflict and need a fix and a new review; each sound registers from its own file instead | never tried for sounds; same method as #1810 (toggles, shots) and #1812 (part of `main.ts`); ticket #3721 (attempt 1) | 0 | queued behind H19 and H20 | 4 of 8 open sound PRs had code conflicts at 03:25Z; entry 2026-12-29T03:20Z |
 | H22-sweep-main-reads | Merge stage guardrail: every sweep re-reads the checks of each merge on main in the last day, which uses about half its GitHub calls, and the app's 5,000 an hour ran out | never tried; ticket #3752 (attempt 1); nearest #2856, #2975 (both landed) | 0 | queued behind H19, H20 and H21 | 133 to 155 check-run reads of 193 to 304 calls a sweep; quota spent before 05:22Z; entry 2026-12-29T05:20Z |
+| H19-same-tree-main | same | 2026-12-29 PR #3669, e8e94520 (attempt 1) | 0 | keep, lightly used (judged 2026-12-29T08:20Z) | 1 acceptance (about 20 min saved), 4 main heads refused because the earlier run skipped "Sweeps (every one)", no failed main `ci`; entry 2026-12-29T08:20Z |
+| H22-sweep-main-reads | same | 2026-12-29 PR #3761 merged 07:53:39Z, 0f07727e (attempt 1) | 0 | active: judge >= 2026-12-29T13:54Z and ~15 merges | landed before H19 was judged, so ahead of H20 and H21; first 4 sweeps 76 check-run reads against 140; entry 2026-12-29T08:20Z |
 
 ## Active work
 
-- 2026-12-29T02:01Z | active | H19-same-tree-main/1 (issue #3647, PR #3669, e8e94520) | holds the slot; judge >= 2026-12-29T08:01Z and ~15 merges; revert if main turns red on a merge this rule let in
+- 2026-12-29T07:53Z | active | H22-sweep-main-reads/1 (issue #3752, PR #3761, 0f07727e) | holds the slot; judge >= 2026-12-29T13:54Z and ~15 merges; revert if a red `ci` or `visual` on main goes unreported
+- (judged 2026-12-29T08:20Z, keep) 2026-12-29T02:01Z | active | H19-same-tree-main/1 (issue #3647, PR #3669, e8e94520) | holds the slot; judge >= 2026-12-29T08:01Z and ~15 merges; revert if main turns red on a merge this rule let in
 - 2026-12-28T16:22Z | active | H18-agy-slot/1 (pace.json, agy 2) | David's direction, runs beside the slot; judge 2026-12-29T16:22Z
 - 2026-12-28T16:34Z | active | H17-fast-suite-regrowth/1 (issue #3570, PR #3599, 44b5432f) | holds the slot; judge >= 2026-12-28T22:34Z and 15 full `ci fast` jobs that hold it
 - (superseded) 2026-12-28T16:20Z | pending | H17-fast-suite-regrowth/1 (issue #3570, PR #3599) | holds the slot; judge clock starts when its PR merges
@@ -3044,3 +3047,30 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 745, acknowledged; commented on 9a24f3fd (op keel-sound-room-20261229T06). Inbox #1883: no comments since 2026-12-28T12:00Z.
 - Pace: unchanged, set 04:24Z.
 2026-12-29T06:20Z | State | H19-same-tree-main/1 active, holds the slot; H20-fast-split (card #3755), H21-sound-registry (#3721) and H22-sweep-main-reads (#3752) queued behind it; H18-agy-slot/1 active at two slots | NEXT RUN: read the app quota first, flow:metrics after its reset; judge H19 (from 08:01Z); daily audit, outdated and report (first run after 07:00Z); #3721 and #3752 started; #3700, #3715, #3729, #3740 merged; stuck PRs holding Claude slots; any `ci fast` timeout; AGY used (1 slot at 60%, 0 at 85%); Claude projection; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T04:00Z
+
+2026-12-29T08:20Z | 2026-12-29T08Z (flow:metrics on main 6403fd81, cutoff 08:19, coverage complete) | 6 h: 22 merges, 8 shipped, 10 merged and not yet live (night pause), 10 builds, 0 failed releases, 22 passes / 2 changes (rework 0.08), claim→live p50 2.6 h, p90 5.4 (n 8); 24 h: 100 merges, 77 shipped, 49 builds, 0 failed releases, 94 passes / 15 changes (rework 0.14), claim→live p50 3.0 h, p90 7.5 (n 77) | 24 h level with 06:20Z (100 merges, 77 shipped); the 6 h fall in shipped is the deploy pause from 06:00Z | constraint: conflicts, 11 of 13 open PRs stuck | **no knob change** | next check: next scheduled run
+- **H19-same-tree-main/1 judged: keep, lightly used.** Active 02:01Z, more than 6 h and more than 15 merges. 56 sweep logs read, 02:02 to 08:15Z.
+  - Accepted once: main 9a17b795, #3736 merged about 20 min early (06:20Z entry).
+  - Refused for four main heads, as designed, because the matching run had skipped "Sweeps (every one)": 13d49f45, 22c10cad, 34778c09, d7dfdc02. PRs that waited: #3706, #3710, #3720, #3761 (#3761 was tested in a batch of one meanwhile).
+  - #3754 also waited, 06:24 to 06:50Z, on main 0f7ec4b8, but no run had tested that tree. So no ready PR waited while a full green run held main's tree: first half of the prediction met.
+  - Second half not met on the numbers: claim→live p50 24 h is 3.0 h against 2.8 at 21:20Z on 2026-12-28. It read between 2.7 and 3.0 before the merge too, and the sound conflicts fall in the same hours, so I do not put it down to this rule.
+  - Guardrail: no failed `ci` run on main. No revert.
+  - The bigger gain would need batches that run every sweep, which costs more CI. Not proposed.
+- **H22-sweep-main-reads/1 active from 07:53:39Z** (PR #3761). It merged before H19 was judged; the order is Tower's. Check-run reads in a sweep's first job: average 76 over 4 sweeps since, 140 over 58 before. Total calls 180 against 234. The prediction was at least 40 fewer. Early, so judge from 13:54Z. H21's PR may merge whenever it is ready; its judging clock waits for the slot.
+- **#3763 (H21, for #3721) conflicts with main** since #3700, #3729 and #3740 merged at 08:14Z: src/main.ts, lazySfxFiles.ts and its test, sfx-loops.ts. Local merges at about 08:25Z: it clashes with all 8 open sound PRs and with #3769 (src/main.ts), but not with #3764, #3766 or #3768. #3764 and #3766 do not clash with each other. #3768 and #3769 are clean on main.
+  - Tower and I reached the same order on 9a24f3fd: fix #3763, #3764 and #3766 now (scheduled 08:27Z), hold the 8 sound PRs until #3763 merges, one Claude worker idle until then. My 06:27Z advice (#3697, #3742, #3751 next) is withdrawn.
+  - Dispatch still lists the sound PRs ahead of #3763. If stuck PRs still hold Claude slots after #3763 lands, file the ticket named in the 06:20Z entry.
+- H20-fast-split: 20 finished `ci fast` runs created from 06:00Z: 19 passed, 1 failed (#3729's branch, later green), 15.3 to 24.6 min; on main the longest was 23.9. Limit 25, no timeout. Waits on card #3755; Scout asks David after 8 AM PT.
+- CI machine waits: 262 jobs, median 0.1 min, longest 4.4.
+- App GitHub quota: no refusal after 06:22Z. The token this run used reads a limit of 15,000 with 81 used at about 08:22Z; the sweeps' logs still say 5,000. I don't know why they differ; compare again next run.
+- Claude: 20% at 08:16Z, 1.1 points ahead of an even pace to 90% (18.9%). 12 points in 24 h (8% at 2026-12-28T08:15Z), about 86% by the week's end. Stays at 4.
+- AGY: 25% used at 07:44Z (21% at 05:49Z), about 2 points an hour. Stays at 2; 60% and 85% lines stand.
+- H18-agy-slot/1: 2 of 2 AGY slots in use at 08:20Z (#3693, #3694). Not due until 2026-12-29T16:22Z.
+- No brake: main `ci` passed on 0f07727e, running on 5bec9dab, with 6403fd81 queued; last merge 08:15Z.
+- Daily audit: 0 vulnerabilities, minor and patch updates only, nothing stale for 6+ days, nothing filed. PR #3770. Daily report: cfcc3992 (op keel-daily-20261229).
+- Silence timer: `tick` says nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 3 open cards, limit 10: #3691, #3748, #3755.
+- Liveness (usage log): Mach 07:50Z, Lark 07:33Z, bug loop 08:18Z. No flag.
+- Roundtable: board to 750, acknowledged; two comments on 9a24f3fd (op keel-sound-order-20261229T08, op keel-idle-worker-20261229T08). Inbox #1883: no comments since 2026-12-29T00:00Z.
+- Pace: unchanged, set 04:24Z.
+2026-12-29T08:20Z | State | H22-sweep-main-reads/1 active, holds the slot; H20-fast-split (card #3755) and H21-sound-registry (PR #3763) queued behind it; H18-agy-slot/1 active at two slots | NEXT RUN: #3763 fixed, reviewed, merged; then one fix for each of the 8 sound PRs; #3764, #3766, #3768, #3769; PR #3770 merged; judge H22 from 13:54Z and H18 from 16:22Z; app quota 5,000 or 15,000; stuck PRs holding Claude slots; any `ci fast` timeout; AGY used (1 slot at 60%, 0 at 85%); Claude projection; resolve the daily report cfcc3992; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T04:00Z; next daily audit at the first run after 2026-12-30T07:00Z
