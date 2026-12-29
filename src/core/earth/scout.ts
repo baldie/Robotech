@@ -41,6 +41,7 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
+import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, isSmoking, type Health } from '../combat/damage';
 import {
@@ -288,7 +289,10 @@ export function scoutEdgeClaw(edge = 0): { readonly raiseMs: number; readonly re
 /** Hull hits to kill at endless `edge` (#3411): base until `hullFrom`, then climbing with no ceiling. */
 export function invidHull(baseMax: number, edge = 0): number {
 	const past = Math.max(0, Math.floor(edge) - SCOUT_EDGE.hullFrom + 1);
-	return past > 0 ? Math.round(baseMax * (1 + SCOUT_EDGE.hullStep * past)) : baseMax;
+	if (past <= 0) return baseMax;
+	const scaled = baseMax * (1 + SCOUT_EDGE.hullStep * past);
+	// Sub-1 hulls (Invid Soldier, 0.4) keep two decimal places so early endless waves never round down to 0 (#3414).
+	return baseMax >= 1 ? Math.round(scaled) : Math.round(scaled * 100) / 100;
 }
 
 /** Applies endless `edge` (#3411) to a newly spawned Invid: records `edge` and scales hull from `hullFrom` on. */
@@ -299,7 +303,12 @@ export function withEdge(s: Scout, edge: number): Scout {
 	return {
 		...s,
 		edge: e,
-		...(max !== s.health.max ? { health: { max, left: max } } : {})
+		...(max !== s.health.max
+			? {
+					health: { max, left: max },
+					...(s.trooper ? { trooper: { ...s.trooper, health: max } } : {})
+				}
+			: {})
 	};
 }
 
@@ -671,23 +680,26 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 		z,
 		look: { x: x + dx, z: z + dz }
 	});
+	const yardSpot = (b: (typeof buildings)[number]) => {
+		const off = (p: Place) =>
+			Math.min(
+				...streets.map((s) => {
+					const [along, across] = s.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
+					return Math.hypot(Math.max(s.from - along, 0, along - s.to), across - s.at);
+				})
+			);
+		const sides = sidesOf(b.lot, PLACES.off).filter(stands);
+		return sides.sort((a, c) => off(c) - off(a)).slice(0, 1);
+	};
+	const houses = buildings.filter((b) => !b.prefab || !isRuinId(b.prefab.id));
+	const standingRuins = buildings.filter((b) => b.prefab && isRuinId(b.prefab.id));
 	const rounds: Place[] = [
 		// Every street's ends, looking back down it, and where they cross.
 		...main.flatMap((s) => [ahead(s.from, s.at, 9, 0), ahead(s.to, s.at, -9, 0)]),
 		...side.flatMap((s) => [ahead(s.at, s.from, 0, 9), ahead(s.at, s.to, 0, -9)]),
 		...main.flatMap((m) => side.map((s) => ahead(s.at, m.at, 9, 0))),
 		// Each house's yard: whichever side of it is furthest from a street.
-		...buildings.flatMap((b) => {
-			const off = (p: Place) =>
-				Math.min(
-					...streets.map((s) => {
-						const [along, across] = s.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
-						return Math.hypot(Math.max(s.from - along, 0, along - s.to), across - s.at);
-					})
-				);
-			const sides = sidesOf(b.lot, PLACES.off).filter(stands);
-			return sides.sort((a, c) => off(c) - off(a)).slice(0, 1);
-		})
+		...houses.flatMap(yardSpot)
 	];
 	// ...and a ring round it all, out on the open ground, looking in.
 	const xs = [...streets.flatMap((s) => (s.axis === 'x' ? [s.from, s.to] : [s.at]))];
@@ -709,6 +721,8 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 	);
 	// Each is a place on its rounds as well (#3228). Last, so the others are left up to as long as they ever were.
 	flowers.forEach(({ x, z }, plant) => rounds.push({ x, z, look: { x, z }, plant }));
+	// Standing ruins further out (#3405): patrolled too, appended last so earlier rounds keep their order.
+	rounds.push(...standingRuins.flatMap(yardSpot));
 	return { rounds: rounds.filter(stands), hiding: [...hiding, ...plants.filter(stands)] };
 }
 

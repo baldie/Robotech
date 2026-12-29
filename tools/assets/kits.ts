@@ -51,6 +51,7 @@ import {
 	type KitId
 } from '../../src/core/city/kits';
 import { HOME_IDS, YARD_IDS } from '../../src/core/earth/homePlans';
+import { RUIN_IDS } from '../../src/core/earth/ruinPlans';
 import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
 import { CHECKPOST_RULES, EH98_PACKS, EH98_ROOT, EH98_RULES } from './eh98';
@@ -2380,6 +2381,33 @@ Model License:
 		pastel: 0,
 		saturation: 1,
 		rules: EH98_RULES.homes
+	},
+	// Standing ruins further out in the Earth town (#3405, core/earth/ruinPlans): five models from
+	// Low Poly Post-Apocalyptic City prepared by tools/assets/ruins (run it first: it writes the
+	// source here), with walk-through gaps opened and warm cel colours applied, plus a coarse copy
+	// (`<id>.far`) past each ruin's reach.
+	{
+		id: 'ruins',
+		source: EH98_PACKS.wornRuins,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Post-Apocalyptic City',
+			'five standing ruins (shop, shell, warehouse, gas station, water tower), opened for walking and recoloured'
+		),
+		sealed: {
+			title: 'Standing ruins for the Earth town, from Low Poly Post-Apocalyptic City (EH98)'
+		},
+		scale: 1,
+		origin: 'pack',
+		items: RUIN_IDS.flatMap((id): KitItem[] => [
+			{ id, file: `${id}.glb` },
+			{ id: `${id}.far`, file: `${id}.far.glb` }
+		]),
+		maxTextureSize: 64,
+		// The script's own colours, as they are.
+		pastel: 0,
+		saturation: 1,
+		rules: EH98_RULES.wornRuins
 	},
 	// River City's landmark towers (#1294, core/city/prefabs): the twist, the sail,
 	// the diagrid and the town hall, whole, each on a downtown lot in place of a

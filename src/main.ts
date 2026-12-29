@@ -327,6 +327,7 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
 import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
+import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
@@ -2900,7 +2901,14 @@ const armourChange = wireArmourChangeAudio(engineSound);
 const armourJets = wireArmourJetsAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
-const earthSounds = wireSounds(earthSoundDeps, [armourChange, armourJets, rustle, invidVoiceWire]);
+const earthCells = wireEarthCellAudio(earthSoundDeps);
+const earthSounds = wireSounds(earthSoundDeps, [
+	armourChange,
+	armourJets,
+	rustle,
+	invidVoiceWire,
+	earthCells
+]);
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -2960,7 +2968,7 @@ let airRushAsked = false;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
- * A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing.
+ * A foot of the pilot's came down at `at`: the floor's step, deep sand's (#3463), or glass's; heavier for a landing.
  * On metal (#1257) in a lift car or `aboard` a tram car, indoors on a building's floors.
  */
 function pilotStep(
@@ -2970,11 +2978,12 @@ function pilotStep(
 	from?: { gain: number; pan: number }
 ) {
 	const kit = cityHere();
-	if (!stepAudio || !kit) return;
+	if (!kit) return;
 	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
 		? 'glass'
 		: footSurface(kit.layout, at, aboard || (footStage?.inCar ?? -1) >= 0);
-	stepAudio.step(surface, landed, from);
+	if (earthSounds.footstep({ at, surface, rules, landed, from })) return;
+	stepAudio?.step(surface, landed, from);
 }
 /**
  * A landing's speed as the footstep reads it (#1008): scaled so the feel's
@@ -3199,7 +3208,13 @@ const armourWire: ArmourWireDeps = {
 		if (!armourJets.jump(Math.round(run.clock / STEP_MS))) engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
-	land: (shake) => graze.jolt(shake),
+	land: (shake, strength, speed) => {
+		graze.jolt(shake);
+		if (!run.drive || !rules.drive?.code.standsArmoured(run.drive)) return;
+		const { id, x, y, z } = run.drive;
+		cityHere()?.dust?.land({ x, y, z }, strength, fxNow());
+		cityHere()?.drive?.landed(id, speed);
+	},
 	launch: () => engineSound.missileLaunch(),
 	empty: () => shieldSound.emptyMissiles(),
 	burst: (at, size, struck) => {
@@ -5078,11 +5093,13 @@ engine.runRenderLoop(() => {
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no.
-		// So does a pod pulled off a Flower of Life (#3227).
-		if (step.hand?.picked === 'cell' || step.cells?.filled || step.flowers) shieldSound.chime();
-		// ...and what flies to the pilot (#3436): a stream of it is one rising sound.
-		if (step.cells?.gathered) shieldSound.gather(step.cells.gathered.cans > 0);
+		// Protoculture on Earth (#2897, #3457): David's canister/droplet/pour/throw/crack clips.
+		// A Flower of Life pod and tank full (pending earth_tank_full) keep today's chime.
+		const cellsLeft = earthCells.stepCells(step, Math.round(step.run.clock / STEP_MS), heardFrom());
+		if (step.hand?.picked === 'cell' || step.flowers || cellsLeft.chime) shieldSound.chime();
+		// ...and what flies to the pilot (#3436): the synth gather until David's clips decode.
+		if (cellsLeft.cans) shieldSound.gather(true);
+		if (cellsLeft.beads) shieldSound.gather(false);
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {

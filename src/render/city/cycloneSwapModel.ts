@@ -134,9 +134,12 @@ export function createCycloneSwapModel(
 	const stanceOf = (pose: StancePose): Map<string, JointAt> => {
 		const all = new Map(rig.stance.at(pose));
 		for (const side of ['L', 'R'] as const) {
-			// Its arms held clear of what comes up between them, but for the one on the look.
+			// Its arms held clear of what comes up between them, easing off as the braced firing stance places both arms (#3695).
 			const arm = all.get(`upper_arm_${side}`)!;
-			const out = RAND.arms * (side === 'L' ? 1 - pose.aim : -1);
+			// A skid has no brace, so its free arm keeps its clearance.
+			const braced = (pose.brace ?? pose.aim) * (1 - (pose.skid ?? 0));
+			const hold = 1 - (side === 'L' ? pose.aim : braced);
+			const out = RAND.arms * (side === 'L' ? 1 : -1) * hold;
 			all.set(`upper_arm_${side}`, {
 				at: arm.at,
 				turn: multiply(turnAbout({ x: 0, y: 0, z: 1 }, out), arm.turn)
