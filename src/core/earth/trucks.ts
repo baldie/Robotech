@@ -52,17 +52,15 @@ export const TRUCK = {
 	bed: 0.75,
 	/** The blue pole: how tall, half its width, how far off the truck's side, and in from its tail (m). */
 	pole: { tall: 16, half: 0.12, off: 0.7, in: 0.5 },
-	/** It stands this far back from the pavement (m), with this much kept clear behind it, and this wide. */
-	back: 0.5,
+	/** This much is kept clear behind it (m), and this wide. */
 	apron: 8,
 	apronWide: 5.2,
 	/** How far right of its paired garage's middle Lunk's truck parks, and forward from its middle (#3435, m). */
 	besideGarage: { right: 6.1, out: 0.5 },
-	/** No house stands nearer than this (m), nor any tree or heap, light, or garage than the next. */
+	/** No house stands nearer than this (m), nor any tree or heap, or light, than the next. */
 	houses: 5,
 	things: 1.5,
 	lamps: 10,
-	garages: 2,
 	/** Nor does one stand this near where the pilot starts (m); the first is about `first` off, to be met early. */
 	start: 25,
 	first: 60,
