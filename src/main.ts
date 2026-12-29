@@ -326,6 +326,7 @@ import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
+import type { DeepSandAudio } from './ui/deepSandAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -333,6 +334,7 @@ import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
 import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
+import { DEEP_SAND, deepSandStepAt, deepSandWheelsVoice } from './core/audio/deepSand';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { SwingDoorAudio } from './ui/swingDoorAudio';
@@ -2916,6 +2918,19 @@ let airRushAsked = false;
 /** The storm's wind (#2899, ui/windAudio), fetched the first time it is near enough to hear. */
 let windAudio: WindAudio | null = null;
 let windAudioAsked = false;
+/** Deep sand under wheels and boots on Earth (#3463, ui/deepSandAudio): loaded ahead of the sand, Earth only. */
+let deepSandAudio: DeepSandAudio | null = null;
+let deepSandAudioAsked = false;
+function deepSandAudioWanted(): void {
+	if (deepSandAudioAsked) return;
+	deepSandAudioAsked = true;
+	void import('./ui/deepSandAudio')
+		.then(({ createDeepSandAudio }) => {
+			deepSandAudio = createDeepSandAudio(engineSound);
+			deepSandAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('The deep sand audio is unavailable:', error));
+}
 function windFrame(wind: number): void {
 	if (wind > 0 && !windAudioAsked) {
 		windAudioAsked = true;
@@ -2923,12 +2938,13 @@ function windFrame(wind: number): void {
 			.then(({ createWindAudio }) => (windAudio = createWindAudio(engineSound)))
 			.catch((error: unknown) => console.error('The wind could not load', error));
 	}
+	if (wind > 0 && rules.storm) deepSandAudioWanted();
 	windAudio?.frame(wind);
 }
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
- * A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing.
+ * A foot of the pilot's came down at `at`: the floor's step, deep sand's (#3463), or glass's; heavier for a landing.
  * On metal (#1257) in a lift car or `aboard` a tram car, indoors on a building's floors.
  */
 function pilotStep(
@@ -2938,11 +2954,19 @@ function pilotStep(
 	from?: { gain: number; pan: number }
 ) {
 	const kit = cityHere();
-	if (!stepAudio || !kit) return;
+	if (!kit) return;
 	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
 		? 'glass'
 		: footSurface(kit.layout, at, aboard || (footStage?.inCar ?? -1) >= 0);
-	stepAudio.step(surface, landed, from);
+	const bog = rules.storm?.bogAt(at.x, at.z) ?? 0;
+	if (deepSandStepAt(bog, surface)) {
+		deepSandAudioWanted();
+		if (deepSandAudio) {
+			deepSandAudio.step(landed, from);
+			return;
+		}
+	}
+	stepAudio?.step(surface, landed, from);
 }
 /**
  * A landing's speed as the footstep reads it (#1008): scaled so the feel's
@@ -3179,6 +3203,15 @@ function showHits(
 		if (burst.dumb) hit('dumbfire', burst.at);
 		else if (!burst.onTarget) hit('missile', burst.at);
 }
+/** Deep sand underfoot for the Cyclone's armour (#3463), when slogging through the storm's edge. */
+function armourSandStep(landed?: number): void {
+	const kit = cityHere();
+	const d = run.drive;
+	if (!kit || !d || !rules.storm) return;
+	if (!deepSandStepAt(rules.storm.bogAt(d.x, d.z), groundSurface(kit.layout, d))) return;
+	deepSandAudioWanted();
+	deepSandAudio?.step(landed, undefined, DEEP_SAND.step.armourWeight);
+}
 /** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
 const armourWire: ArmourWireDeps = {
 	change: (ms, way) => {
@@ -3190,13 +3223,17 @@ const armourWire: ArmourWireDeps = {
 		armourChangeAudio?.stop();
 		engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs);
 	},
-	footfall: (strength) => engineSound.film.footfall(strength, false),
+	footfall: (strength) => {
+		engineSound.film.footfall(strength, false);
+		armourSandStep();
+	},
 	jump: (strength, shake) => {
 		engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
 	land: (strength, shake) => {
 		engineSound.film.footfall(strength, true);
+		armourSandStep((strength / ARMOUR_FELT.land) * LANDING_FULL);
 		graze.jolt(shake);
 	},
 	launch: () => engineSound.missileLaunch(),
@@ -4478,6 +4515,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
+	deepSandAudio?.frame(null);
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -6035,6 +6073,16 @@ engine.runRenderLoop(() => {
 		const now = cycloneHum?.sounding;
 		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
 		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+	}
+	// Deep sand under the Cyclone's wheels (#3463): heavy churning, rising quickly on entry.
+	{
+		const d = !frozen && !paused && ended === null && rules.storm && rules.drive ? run.drive : null;
+		const wheels =
+			d && rules.storm && rules.drive
+				? deepSandWheelsVoice(d, rules.storm.bogAt(d.x, d.z), rules.drive.tuning.classes[d.cls].top)
+				: null;
+		if (wheels) deepSandAudioWanted();
+		deepSandAudio?.frame(wheels);
 	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {

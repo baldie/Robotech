@@ -802,6 +802,7 @@ and the copyright lines stay in each file's name table.
 | The Cyclone's hum, Glass (no file: `src/core/audio/cycloneHum.ts`) | This project, synthesised in code from oscillators (#2904) | This project's own | No recording, sample or generator behind it, and nothing from the show or a game. `tools/audio/hum-clips.ts` renders it to a file from the same code |
 | The Invid's three voices, Crab, Walker and Hive (no file: `src/core/audio/invidVoices.ts`) | This project, synthesised in code (#3433) | This project's own | No recording, sample or generator behind them, and nothing from the show or a game. Behind Options > Experimental > Invid voice. `tools/audio/invid-clips.ts` renders the card's clips from the same code |
 | A round cracking past the ear (no file: `src/ui/nearMissAudio.ts`) | This project, synthesised in code from noise (#3130) | This project's own | No recording, sample or generator behind it, and nothing from the show or a game. Behind Options > Experimental > Near misses |
+| Deep sand at the edge of Earth, wheels bogging down and boots (no file: `src/core/audio/deepSand.ts`) | This project, synthesised in code from noise (#3463) | This project's own | No recording, sample or generator behind them, and nothing from the show or a game. David brought no files for these (#3480 A) and no city clip fits churning deep sand or a soft sink-and-drag boot step |
 
 The game ships no soundtrack recording: Battle Stations was removed (#2161),
 and its slot stays silent (`CutList.md`).
