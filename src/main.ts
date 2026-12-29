@@ -7063,7 +7063,7 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
-	// The Earth town's garages (#2902), and the last to open, heard as the bay is.
+	// The Earth town's garages (#2902), their opening sound played by earthDoorAudio (#3460).
 	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
@@ -7071,14 +7071,12 @@ engine.runRenderLoop(() => {
 	cityHere()?.scoutShow?.frame(fxClock);
 	// ...and whichever new model "Model preview" has there (#3246, Experimental).
 	cityHere()?.modelPreview?.frame(fxClock);
-	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// ...and the birds on its roofs (#3239, standard since #3598).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
 	// ...and its houses' doors (#3366).
 	cityHere()?.swingDoors?.frame(run.swingDoors, eyeNow);
-	// ...and its trucks (#2903), their tailgates heard the same way, near by.
+	// ...and its trucks (#2903), their tailgates played by earthDoorAudio (#3460).
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
-	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
@@ -7091,10 +7089,11 @@ engine.runRenderLoop(() => {
 	const spacyKit = cityHere()?.spacy ?? null;
 	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
 	spacyView?.frame(run.spacy ?? null, eyeNow);
-	// #2228's synthesised groan, now for the spare's street bay alone: David's
-	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
-	// With neither, once more: a new run begun while one moves stops its groan.
-	if (liftDeckAudioOn && (bay || garageDoor || truckGate || liftDeckAudio)) {
+	// #2228's synthesised groan, now for Macross City's spare street bay alone:
+	// David's recordings cover the U.N. Spacy hangar lift (#2419) and Earth's
+	// garage door and truck tailgates (#3460).
+	// With none, once more: a new run begun while one moves stops its groan.
+	if (liftDeckAudioOn && (bay || liftDeckAudio)) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
@@ -7103,10 +7102,7 @@ engine.runRenderLoop(() => {
 				})
 				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
-		const activeLift = pickActiveLiftDeck(
-			[spareBaySample(bay, bayRise), garageDoor, truckGate],
-			hearer.eye
-		);
+		const activeLift = pickActiveLiftDeck([spareBaySample(bay, bayRise)], hearer.eye);
 		liftDeckAudio?.frame(activeLift, hearer, !audioEnded && !paused);
 	}
 	if (run.spacy) {
