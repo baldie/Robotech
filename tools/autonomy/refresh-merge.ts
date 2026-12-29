@@ -3,7 +3,8 @@
 //
 // Merges `origin/main` (or `base`) into the checked-out branch, resolving only
 // what needs no judgement: a baseline PNG takes main's, an append-only file
-// keeps both sides (refresh.ts). Then runs ci:fast and commits. It never pushes.
+// keeps both sides (refresh.ts). Then runs ci:fast (pr:refresh) or its checks
+// without the tests (the sweep, #3805) and commits. It never pushes.
 //
 // Note on GitHub's mergeability (#1415): `.gitattributes` gives Taste.md and
 // CutList.md git's `union` merge driver, so a local merge keeps both sides'
@@ -74,8 +75,10 @@ export interface MergeOpts {
 	ref: string;
 	/** What to merge in; default `origin/main`. A SHA pins the merge to the main head the sweep planned on. */
 	base?: string;
-	/** Runs `npm run ci:fast` on the merged tree. */
+	/** Runs `npm run ci:fast` on the merged tree, or the part of it `check` names. */
 	ciFast(): { status: number; out: string };
+	/** What `ciFast` runs, for the log and the reason it stopped; default `npm run ci:fast`. */
+	check?: string;
 	/** Runs one timed-out test file alone (#1356). */
 	runAlone(file: string): { status: number; output: string };
 	log(line: string): void;
@@ -87,6 +90,7 @@ export type MergeResult =
 
 export function mergeMain(o: MergeOpts): MergeResult {
 	const base = o.base ?? 'origin/main';
+	const check = o.check ?? 'npm run ci:fast';
 	const git = gitIn(o.cwd, o.env ?? DEFAULT_ENV());
 
 	if (git(['merge-base', '--is-ancestor', base, 'HEAD'], true).status === 0) {
@@ -125,7 +129,7 @@ export function mergeMain(o: MergeOpts): MergeResult {
 			git(['add', '--', file]);
 			o.log(`kept both sides of ${file}`);
 		}
-		o.log('npm run ci:fast …');
+		o.log(`${check} …`);
 		const fast = o.ciFast();
 		let retried: string[] = [];
 		if (fast.status !== 0) {
@@ -133,7 +137,7 @@ export function mergeMain(o: MergeOpts): MergeResult {
 				o.log(`ci:fast: ${file} only timed out; running it alone …`);
 				return o.runAlone(file);
 			});
-			if (!verdict.ok) abort(`npm run ci:fast failed on the merge: ${verdict.reason}`);
+			if (!verdict.ok) abort(`${check} failed on the merge: ${verdict.reason}`);
 			else retried = verdict.retried;
 			o.log(`ci:fast counted green: timed out under load, passed alone: ${retried.join(', ')}`);
 		}

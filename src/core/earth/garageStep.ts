@@ -7,13 +7,11 @@
  * burns before it blows as a car does (core/drive/fuse). The Invid never go for
  * one on purpose: nothing here is theirs to know.
  */
-import type { LiftDeckSample } from '../audio/liftDeck';
 import type { MovedCar, ParkedCar } from '../drive';
 import type { Vec3 } from '../math';
 import { applyHit, type Run, type RunRules, type RunStep } from '../run';
 import type { FallenBox } from '../worldStep';
 import {
-	doorUp,
 	garageFor,
 	garageFront,
 	shutGarages,
@@ -23,6 +21,12 @@ import {
 	type Garages,
 	type GarageTuning
 } from './garage';
+
+/** A spare's garage door started rolling up this step (#3460): which garage and its doorway. */
+export interface GarageDoorEvent {
+	readonly garage: number;
+	readonly at: Vec3;
+}
 
 /** The garages' rules, on Earth alone. */
 export interface GarageRules {
@@ -98,16 +102,40 @@ export function cycloneLost(was: Run, step: RunStep, rules: RunRules): RunStep {
 		};
 	}
 	const lost = step.carBlasts?.find((b) => isBike(rules, b.id));
-	if (!lost) return step;
-	const spare = spareOpened(run, lost.at, kit, rules);
-	if (spare) return { ...step, run: spare };
-	const ended = applyHit(
-		run,
-		{ victim: { kind: 'pilot' }, damage: 1, through: true, source: lost.at },
-		rules
-	).run;
-	if (!ended.death.mia) return step;
-	return { ...step, run: ended, death: { hull: !!step.death?.hull, mia: true } };
+	let out = step;
+	if (lost) {
+		const spare = spareOpened(run, lost.at, kit, rules);
+		if (spare) {
+			out = { ...step, run: spare };
+		} else {
+			const ended = applyHit(
+				run,
+				{ victim: { kind: 'pilot' }, damage: 1, through: true, source: lost.at },
+				rules
+			).run;
+			if (!ended.death.mia) return step;
+			return { ...step, run: ended, death: { hull: !!step.death?.hull, mia: true } };
+		}
+	}
+	const garageDoors = openedDoors(was, out.run, kit);
+	return garageDoors.length ? { ...out, garageDoors } : out;
+}
+
+/** Garages whose doors started rolling up on this sim tick (#3460). */
+function openedDoors(was: Run, now: Run, kit: GarageRules): GarageDoorEvent[] {
+	if (now.death.mia || !now.garages?.open.length) return [];
+	const out: GarageDoorEvent[] = [];
+	for (const o of now.garages.open) {
+		if (o.atMs > now.clock) continue;
+		const existed = was.garages?.open.some((w) => w.garage === o.garage) ?? false;
+		if (!existed || was.clock < o.atMs) {
+			const g = kit.at[o.garage];
+			if (!g) continue;
+			const { x, z } = garageFront(g, 0);
+			out.push({ garage: o.garage, at: { x, y: 2, z } });
+		}
+	}
+	return out;
 }
 
 /** The garage across town from `wreck` opening on the next spare, all but dry; null with none left. */
@@ -147,21 +175,10 @@ export function waitingGarage(
 		: null;
 }
 
-/** The last garage to open, for the ear: its door grinding up, then on its stops. The town is quiet, so it carries. */
-export function garageSample(run: Run, rules: RunRules, clock: number): LiftDeckSample | null {
-	const kit = rules.garages;
-	const last = run.garages?.open.at(-1);
-	if (!kit || !last || clock < last.atMs) return null;
-	const progress = doorUp(last, clock, kit.tuning);
-	const { x, z } = garageFront(kit.at[last.garage]!, 0);
-	return { phase: progress < 1 ? 'rising' : 'stopped', at: { x, y: 2, z }, progress, reach: 700 };
-}
-
 /** What `RunRules.garages` brings with it, for `stepRun` and the page. */
 export const GARAGE_CODE = {
 	shutGarages,
 	cycloneCrushed,
 	cycloneLost,
-	waitingGarage,
-	garageSample
+	waitingGarage
 } as const;

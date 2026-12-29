@@ -95,6 +95,8 @@ export interface Truck {
 /** The trucks this run (#2903): how far down each one's tailgate is, 0 shut, 1 down. */
 export interface Trucks {
 	readonly gates: readonly number[];
+	/** Last step's direction per gate (-1 closing, 0 still, 1 dropping), present only while any gate moves (#3460). */
+	readonly moving?: readonly (-1 | 0 | 1)[];
 }
 
 export const shutTrucks = (n: number): Trucks => ({ gates: Array.from({ length: n }, () => 0) });
