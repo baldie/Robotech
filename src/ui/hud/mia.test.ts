@@ -4,9 +4,9 @@ import { miaPrompt, miaScreenShown, miaWaitLine } from './mia';
 
 describe('the MIA prompt (#441)', () => {
 	it('names the press for the device in hand', () => {
-		expect(miaPrompt('touch')).toBe('Tap to fly again');
-		expect(miaPrompt('mouse')).toBe('Press R to fly again');
-		expect(miaPrompt('gamepad')).toMatch(/^Press \S+ to fly again$/);
+		expect(miaPrompt('touch')).toBe('Tap to try again');
+		expect(miaPrompt('mouse')).toBe('Press F to try again');
+		expect(miaPrompt('gamepad')).toMatch(/^Press \S+ to try again$/);
 	});
 });
 
@@ -20,7 +20,7 @@ describe('the MIA screen of a world of several (#3032)', () => {
 		expect(miaWaitLine(watching, 'touch')).toBe('Watching Ben · back in when the wave is cleared');
 		const many = { ...watching, many: true };
 		expect(miaWaitLine(many, 'touch')).toMatch(/ · tap for the next$/);
-		expect(miaWaitLine(many, 'mouse')).toMatch(/ · R for the next$/);
+		expect(miaWaitLine(many, 'mouse')).toMatch(/ · F for the next$/);
 		expect(miaWaitLine(many, 'gamepad')).toMatch(/ · \S+ for the next$/);
 	});
 
