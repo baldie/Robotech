@@ -1358,6 +1358,7 @@ if (overlay) {
 												root: document.body,
 												client: joined.client,
 												refocus: chatRefocus,
+												onOpen: () => input.releaseLook(),
 												touch: () => isPhone() || input.device === 'touch'
 											});
 											// The roster and Mute (#2241), in the pause menu.
@@ -2345,11 +2346,15 @@ function retryDue(): boolean {
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
 const frameClock = createFrameClock(engine, game.scene);
-const miaScreen = createMia(hud, () => {
-	if (downed) downed.next();
-	else if (retryDue()) reset(true);
-	canvas.focus({ preventScroll: true });
-});
+const miaScreen = createMia(
+	hud,
+	() => {
+		if (downed) downed.next();
+		else if (retryDue()) reset(true);
+		canvas.focus({ preventScroll: true });
+	},
+	() => input.releaseLook()
+);
 // The shared high-score board (#1589): on the multiplayer relay (core/net/host), `?scores=off` none.
 // Earth's runs have a list of their own (#2906).
 const scoresUrl = pickScoresUrl(
@@ -2362,7 +2367,8 @@ const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
 const nameEntry = createNameEntry(hud, {
 	saved: (name) => saveScore(name),
-	skipped: () => canvas.focus({ preventScroll: true })
+	skipped: () => canvas.focus({ preventScroll: true }),
+	onOpen: () => input.releaseLook()
 });
 // Earth's ending (#3411): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores -> title;
 // or dying / End run on Earth -> Earth scores -> title.
@@ -2378,6 +2384,7 @@ const earthEnding = createEarthEnding(hud, {
 		}
 	},
 	buildLabel: () => buildLabel(runningBuild()),
+	onOpen: () => input.releaseLook(),
 	onSilence() {
 		soundtrack.duck(0);
 		engineSound.stopDoors();
