@@ -2926,7 +2926,7 @@ function cycloneRideWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone ride sounds are unavailable:', error));
 }
-/** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
+/** The Cyclone's badly-hurt warning (#3462): loaded with its hum. */
 let cycloneWarning: CycloneWarningAudio | null = null;
 let cycloneWarningAsked = false;
 function cycloneWarningWanted(): void {
@@ -2936,7 +2936,7 @@ function cycloneWarningWanted(): void {
 		.then(({ createCycloneWarningAudio }) => {
 			cycloneWarning = createCycloneWarningAudio(engineSound);
 		})
-		.catch((error: unknown) => console.warn('The Cyclone warnings are unavailable:', error));
+		.catch((error: unknown) => console.warn('The Cyclone warning is unavailable:', error));
 }
 /** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
 let armourChangeAudio: ArmourChangeAudio | null = null;
@@ -5638,7 +5638,7 @@ engine.runRenderLoop(() => {
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
-		// The Cyclone's warnings (#3462): its tank nearly empty, or one blow from its last.
+		// The Cyclone's warning (#3462): one blow from its last.
 		cycloneWarning?.step(step);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.

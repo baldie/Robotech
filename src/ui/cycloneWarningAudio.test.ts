@@ -3,27 +3,18 @@ import { CYCLONE_WARNING, warningGain } from '../core/audio/cycloneWarning';
 import { WARNING_URLS, createCycloneWarningAudio } from './cycloneWarningAudio';
 
 function fakeContext(state: AudioContextState = 'running') {
-	const started: { url: string; args: number[]; rate: number; level: number; filtered: boolean }[] =
-		[];
+	const started: { url: string; args: number[]; level: number }[] = [];
 	const ctx = {
 		state,
 		currentTime: 10,
 		decodeAudioData: vi.fn(async (data: { url: string }) => data),
 		createBufferSource: () => {
-			let to: { gain?: { set: number }; next?: { gain: { set: number } } } = {};
+			let to = { gain: { set: 0 } };
 			const s = {
 				buffer: null as { url: string } | null,
-				playbackRate: { value: 1 },
 				connect: (node: typeof to) => (to = node),
 				disconnect: () => {},
-				start: (...args: number[]) =>
-					started.push({
-						url: s.buffer!.url,
-						args,
-						rate: s.playbackRate.value,
-						level: (to.gain ?? to.next!.gain).set,
-						filtered: !to.gain
-					})
+				start: (...args: number[]) => started.push({ url: s.buffer!.url, args, level: to.gain.set })
 			};
 			return s;
 		},
@@ -34,16 +25,6 @@ function fakeContext(state: AudioContextState = 'running') {
 				linearRampToValueAtTime: () => {}
 			};
 			return { gain, connect: () => {}, disconnect: () => {} };
-		},
-		createBiquadFilter: () => {
-			const f = {
-				type: '',
-				frequency: { value: 0 },
-				next: undefined as unknown,
-				connect: (node: unknown) => (f.next = node),
-				disconnect: () => {}
-			};
-			return f;
 		}
 	};
 	return {
@@ -71,39 +52,33 @@ describe('createCycloneWarningAudio (#3462)', () => {
 		const audio = createCycloneWarningAudio({ bus: () => ({ ctx, out }) as never });
 		audio.warm();
 		audio.warm();
-		await vi.waitFor(() => expect(decoded).toHaveBeenCalledTimes(3));
+		await vi.waitFor(() => expect(decoded).toHaveBeenCalledTimes(2));
 		await new Promise((r) => setTimeout(r));
 		return { audio, started };
 	}
 
-	it('plays the two notes as the tank runs low, and the grinding with its alarm as it is badly hurt', async () => {
+	it('plays the grinding with its alarm as it is badly hurt', async () => {
 		const { audio, started } = await ready();
-		audio.step({ cells: { low: true } });
-		const [low] = CYCLONE_WARNING.low;
-		expect(started).toEqual([
-			{
-				url: WARNING_URLS.arrival_and_departure_chime.ogg,
-				args: [10, low.from, low.take],
-				rate: low.rate,
-				level: warningGain(low),
-				filtered: true
-			}
-		]);
-		started.length = 0;
 		audio.step({ armour: { hurt: true, last: true } });
-		expect(started.map((s) => s.url)).toEqual([
-			WARNING_URLS.car_scrape_1.ogg,
-			WARNING_URLS.veritech_damage_warning.ogg
-		]);
-		expect(started.every((s) => !s.filtered)).toBe(true);
+		expect(started).toEqual(
+			CYCLONE_WARNING.hurt.map((part) => ({
+				url: WARNING_URLS[part.clip].ogg,
+				args: [10 + part.delayS, part.from, part.take],
+				level: warningGain(part)
+			}))
+		);
+	});
+
+	it('loads only the two clips it is cut from: not the tram chime (#3737)', () => {
+		expect(Object.keys(WARNING_URLS).sort()).toEqual(['car_scrape_1', 'veritech_damage_warning']);
 	});
 
 	it('says nothing at any other step, nor with the sound suspended', async () => {
 		const { audio, started } = await ready();
-		audio.step({ cells: { dry: true }, armour: { hurt: true } });
+		audio.step({ armour: { hurt: true } });
 		audio.step({});
 		const hidden = await ready('suspended');
-		hidden.audio.step({ cells: { low: true } });
+		hidden.audio.step({ armour: { hurt: true, last: true } });
 		expect([...started, ...hidden.started]).toEqual([]);
 	});
 });
