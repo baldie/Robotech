@@ -40,8 +40,11 @@ import type { Snapshot } from '../snapshots';
  * is what drives: a version 19 page would push its car along with the stick.
  * 21 (#3596): a record says whether jump is held (`up`), so Cyclone
  * armour's thrusters burn while held: a version 20 room refuses it at the door.
+ * 22 (#3646): a pose may carry craft `crouch`, `air`, `boost`, `arms.reach`
+ * (for building reach and foe grapple) and pilot `radar`, which a version 21
+ * room refuses at the door.
  */
-export const MP_VERSION = 21;
+export const MP_VERSION = 22;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -161,8 +164,16 @@ export interface Pose {
 	readonly stance?: PilotStance;
 	/** On foot only (#3037): the item in their right hand. Absent, an empty one. */
 	readonly held?: ItemKind;
+	/** On foot only (#1158): pressing the suit radar button on the left cuff. Absent: not. */
+	readonly radar?: true;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
+	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */
+	readonly boost?: true;
+	/** In the seat only (#3646): Guardian/Battloid off the ground (hopping or hovering). Absent: grounded or Fighter. */
+	readonly air?: true;
+	/** In the seat only (#689, #3646): Battloid kneeling on one knee (0..1). Absent: 0. */
+	readonly crouch?: number;
 	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
 	readonly arms?: PoseArms;
 }
@@ -193,6 +204,12 @@ export interface PoseArms {
 	};
 	/** Ms since it let a car go, till the arm is home. */
 	readonly threw?: number;
+	/** Left hand reaching into a building (#701) or gripping a foe (#2313, #3646). */
+	readonly reach?: {
+		readonly amount: number;
+		readonly target: { readonly x: number; readonly y: number; readonly z: number };
+		readonly lean: number;
+	};
 }
 
 /** A pilot on foot's stance on the wire (#2348): crouched, or in the air. */

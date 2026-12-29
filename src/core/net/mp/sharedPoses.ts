@@ -45,9 +45,17 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 	if (!p.foot) {
 		if (!m) return null;
 		const arms = packArms(m.arms, (car) => carName(rules.drive?.cars ?? [], car));
-		return { tick, body: 'craft', ...craftOf(m), ...(arms && { arms }) };
+		return {
+			tick,
+			body: 'craft',
+			...craftOf(m),
+			...(p.boost && { boost: true as const }),
+			...(m.air && { air: true as const }),
+			...(m.crouch && { crouch: m.crouch }),
+			...(arms && { arms })
+		};
 	}
-	const { position, facing, stance } = p.foot;
+	const { position, facing, stance, radar } = p.foot;
 	const car = rideOf(view, p.car, rules);
 	const half = facing / 2;
 	return {
@@ -63,6 +71,7 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 		qw: Math.cos(half),
 		...(m ? { parked: craftOf(m) } : {}),
 		...(p.held ? { held: p.held } : {}),
+		...(radar ? { radar: true as const } : {}),
 		...(car ? { car } : stance === 'stand' ? {} : { stance })
 	};
 }

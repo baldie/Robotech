@@ -233,6 +233,7 @@ export function stepChange(
 	readonly armour: Armour | undefined;
 	readonly change?: 'up' | 'down';
 	readonly moves?: number;
+	readonly way?: 'up' | 'down';
 } {
 	const up = !dry && (press ? !a?.up : !!a?.up);
 	if (!a && !up) return { armour: undefined };
@@ -246,7 +247,7 @@ export function stepChange(
 	return {
 		armour: same && a ? a : { ...was, up, k, graceMs },
 		...(up === was.up ? {} : { change: up ? 'up' : 'down' }),
-		...(setsOff ? { moves: (up ? 1 - was.k : was.k) * t.changeMs } : {})
+		...(setsOff ? { moves: (up ? 1 - was.k : was.k) * t.changeMs, way: up ? 'up' : 'down' } : {})
 	};
 }
 
@@ -373,6 +374,7 @@ export function walkedTo(
 	};
 	delete drive.tilt;
 	delete drive.wheelie;
+	delete drive.slide;
 	if (air && !pilot.grounded) drive.air = true;
 	else delete drive.air;
 	return { drive, pilot };

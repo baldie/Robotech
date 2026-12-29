@@ -10,7 +10,7 @@
  * Render only reads: this is the view's own easing, as footStage's is, and it
  * changes nothing in the run.
  */
-import { approach } from '../../core/math';
+import { approach, clamp } from '../../core/math';
 import type { Pose } from '../../core/net/mp/messages';
 import { PILOT, POSE_JUMP, strideLengthAt } from '../../core/onfoot/pilot';
 import {
@@ -22,6 +22,7 @@ import {
 	stepBreath,
 	type BreathState
 } from '../../core/onfoot/pilotRig';
+import { SUIT_PRESS } from '../../core/onfoot/suitRadar';
 import type { PilotPose } from '../city/pilotView';
 
 /** Milliseconds a sender tick lasts: the fixed 60 Hz step. */
@@ -63,6 +64,8 @@ export function createRemoteGait(): RemoteGait {
 	let breath: BreathState = BREATH_START;
 	/** 0 empty-handed .. 1 with an item in the right fist (#3037). */
 	let carry = 0;
+	/** 0 .. 1 pressing the suit radar button on the left cuff (#1158, #3646). */
+	let press = 0;
 	/** The sender's tick last drawn in the air; null for none. */
 	let airTick: number | null = null;
 	return {
@@ -77,8 +80,13 @@ export function createRemoteGait(): RemoteGait {
 			const aloft = pose.stance === 'air' || landing;
 			const facing = 2 * Math.atan2(pose.qy, pose.qw);
 			const dtMs = last ? (pose.tick - last.tick) * TICK_MS : 0;
-			// First seen holding it: it was in the hand already.
-			if (!last) carry = pose.held ? 1 : 0;
+			// First seen mid-animation (#3037, #3646): already in that stance/hold/press.
+			if (!last) {
+				carry = pose.held ? 1 : 0;
+				crouch = pose.stance === 'crouch' ? 1 : 0;
+				air = pose.stance === 'air' ? 1 : 0;
+				press = pose.radar ? 1 : 0;
+			}
 			// A held stall, or the same pose again: the legs hold where they are.
 			if (last && dtMs > 0) {
 				const dt = dtMs / 1000;
@@ -90,6 +98,10 @@ export function createRemoteGait(): RemoteGait {
 				air = approach(air, grounded ? 0 : 1, dtMs, AIR_EASE);
 				crouch = approach(crouch, pose.stance === 'crouch' ? 1 : 0, dtMs, PILOT.crouchTime / 3);
 				carry = approach(carry, pose.held ? 1 : 0, dtMs, CARRY_EASE);
+				const pressRate = pose.radar
+					? dtMs / SUIT_PRESS.reachMs
+					: -dtMs / (SUIT_PRESS.restMs - SUIT_PRESS.holdMs);
+				press = clamp(press + pressRate, 0, 1);
 				vy = rise;
 				// As core steps the local pilot's (core/onfoot/pilot): the gait toward the
 				// pace over the jog, the stride by the ground covered at that gait's length.
@@ -119,6 +131,7 @@ export function createRemoteGait(): RemoteGait {
 				travel,
 				pace,
 				carry,
+				...(press > 0 ? { press } : {}),
 				...(breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
 				// The soles' height as the floor (#1737), for the contact shadow. In the air
 				// there is none (#3003): what is under a jump does not cross the wire.
