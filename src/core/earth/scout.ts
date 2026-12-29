@@ -288,7 +288,10 @@ export function scoutEdgeClaw(edge = 0): { readonly raiseMs: number; readonly re
 /** Hull hits to kill at endless `edge` (#3411): base until `hullFrom`, then climbing with no ceiling. */
 export function invidHull(baseMax: number, edge = 0): number {
 	const past = Math.max(0, Math.floor(edge) - SCOUT_EDGE.hullFrom + 1);
-	return past > 0 ? Math.round(baseMax * (1 + SCOUT_EDGE.hullStep * past)) : baseMax;
+	if (past <= 0) return baseMax;
+	const scaled = baseMax * (1 + SCOUT_EDGE.hullStep * past);
+	// Sub-1 hulls (Invid Soldier, 0.4) keep two decimal places so early endless waves never round down to 0 (#3414).
+	return baseMax >= 1 ? Math.round(scaled) : Math.round(scaled * 100) / 100;
 }
 
 /** Applies endless `edge` (#3411) to a newly spawned Invid: records `edge` and scales hull from `hullFrom` on. */
@@ -299,7 +302,12 @@ export function withEdge(s: Scout, edge: number): Scout {
 	return {
 		...s,
 		edge: e,
-		...(max !== s.health.max ? { health: { max, left: max } } : {})
+		...(max !== s.health.max
+			? {
+					health: { max, left: max },
+					...(s.trooper ? { trooper: { ...s.trooper, health: max } } : {})
+				}
+			: {})
 	};
 }
 
