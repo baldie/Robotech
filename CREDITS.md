@@ -609,13 +609,16 @@ in its inked cel shader. The packs are kept out of git
 | Models | Author | Licence | Source |
 |---|---|---|---|
 | Six houses (ranch, colonial, bungalow, cape cod, farmhouse, mobile home), their fences and yard things | EH98 | The pack's own licence: royalty-free in commercial and non-commercial projects, modifiable; the models never resold or redistributed as-is or repacked as an asset pack | Low Poly Suburb, by EH98 (downloaded by David) |
-| `ruin_house` | EH98 | The same terms: royalty-free, modifiable, never redistributed as an asset pack | Low Poly Post-Apocalyptic City, by EH98 (downloaded by David) |
+| `ruin_house` (in the `homes` kit, #2912) and five standing ruins (`ruin_shop`, `ruin_shell`, `ruin_warehouse`, `ruin_gas_station`, `water_tower`, in the sealed `ruins` kit, #3405) | EH98 | The same terms: royalty-free, modifiable, never redistributed as an asset pack | Low Poly Post-Apocalyptic City, by EH98 (downloaded by David) |
 
 **Modified versions**: every house is worn down (faded and stained paint, broken
 and boarded windows, ivy, doors open or gone, holes in some roofs and others
-gone), cut into walls, floors and stairs the game can break, stored as Draco,
-sealed, and drawn in the inked cel shader. Both packs are kept out of git, as
-the bundle above is.
+gone), cut into walls, floors and stairs the game can break; the standing ruins
+have walk-through doorways and breaches opened, flat ground slabs and floating
+decals stripped, and warm cel colours applied (`tools/assets/ruins.ts`); all are
+stored as Draco, sealed (`public/assets/sealed/homes/`, `yards/`, `ruins/`), and
+drawn in the inked cel shader. Both packs are kept out of git, as the bundle
+above is.
 
 ### The depots' store console: Low Poly Sci-Fi Station by EH98 (#2176)
 
@@ -814,6 +817,7 @@ and the copyright lines stay in each file's name table.
 | The Cyclone's tyres, off-road skid, mount/dismount and landings on Earth (no new file: `src/core/audio/cycloneRide.ts`, `src/ui/cycloneRideAudio.ts`) | This project, synthesised in code from noise and oscillators (#3450); road braking/sliding reuses David's `tire_squeal_1` and `tire_squeal_2` above | This project's own (and David's squeals above) | Synthesised rolling tyre loops (road, grass, sand), off-road dirt/grass scrub, getting on/off and drop/wheelie landings; nothing taken from the show or a game |
 | The Invid's three voices, Crab, Walker and Hive (no file: `src/core/audio/invidVoices.ts`) | This project, synthesised in code (#3433) | This project's own | No recording, sample or generator behind them, and nothing from the show or a game. Behind Options > Experimental > Invid voice. `tools/audio/invid-clips.ts` renders the card's clips from the same code |
 | A round cracking past the ear (no file: `src/ui/nearMissAudio.ts`) | This project, synthesised in code from noise (#3130) | This project's own | No recording, sample or generator behind it, and nothing from the show or a game. Behind Options > Experimental > Near misses |
+| Deep sand at the edge of Earth, wheels bogging down and boots (no file: `src/core/audio/deepSand.ts`) | This project, synthesised in code from noise (#3463) | This project's own | No recording, sample or generator behind them, and nothing from the show or a game. David brought no files for these (#3480 A) and no city clip fits churning deep sand or a soft sink-and-drag boot step |
 
 The game ships no soundtrack recording: Battle Stations was removed (#2161),
 and its slot stays silent (`CutList.md`).
