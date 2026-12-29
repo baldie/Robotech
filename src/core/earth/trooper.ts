@@ -930,8 +930,11 @@ function below(
 		run >= t.ridge &&
 		!crowded(at) &&
 		soft.at(at, t.room);
-	// There, and it will not do: it goes and tries another.
-	const elsewhere = there && !swells && own.restMs <= 0;
+	// Its ridge broke too near the spot to push up another, over a sliver of hard ground `along`
+	// stepped across: going back to start it again would break it there again, for ever.
+	const broke = !!spot && goal === spot.at && !ridge && apart(at, spot.at) < t.ridge + 1;
+	// There, and it will not do, or no way to it: it goes and tries another.
+	const elsewhere = broke || (there && !swells && own.restMs <= 0);
 	const stretch = 4;
 	const ridged = ridge && Math.floor(walked / stretch) > Math.floor(was.walked / stretch);
 	return said(
@@ -949,7 +952,7 @@ function below(
 				run,
 				fled,
 				spot: elsewhere ? null : spot,
-				...(elsewhere ? { last: { x: at.x, z: at.z } } : {}),
+				...(elsewhere && spot ? { last: { x: spot.at.x, z: spot.at.z } } : {}),
 				...(swells ? { phase: 'swell' as const, ms: 0 } : {})
 			}
 		},

@@ -1,5 +1,6 @@
 // Shock Troopers after somebody about a whole town (#3425): shared by its test and its sweep.
 import { seeded } from '../breach/random';
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { at, townOf } from './scout.checks';
 import { trooperAt } from './trooper';
@@ -38,8 +39,17 @@ export function hunted(seed: number, minutes: number) {
 	const up = steps.filter((x) => x.scout.trooper!.phase === 'up').length;
 	const walking = steps.filter((x) => x.scout.trooper!.phase === 'up' && !x.scout.flight).length;
 	const flew = steps.filter((x) => x.landed).length;
+	// Its longest trip underground (s), from dug in to breaking out.
+	let trip = 0;
+	let under = 0;
+	for (const { scout } of steps) {
+		const { phase } = scout.trooper!;
+		trip = phase === 'under' || phase === 'swell' ? trip + STEP_MS / 1000 : 0;
+		under = Math.max(under, trip);
+	}
 	return {
 		...out,
+		under,
 		upShare: up / steps.length,
 		walkShare: walking / steps.length,
 		flew
