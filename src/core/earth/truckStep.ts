@@ -7,21 +7,21 @@
  * getting it there runs the engine, which the Invid feel (./feel). Sold from the
  * saddle or beside it, between waves alone.
  */
-import type { LiftDeckSample } from '../audio/liftDeck';
+import type { TailgateKind } from '../audio/earthDoors';
 import type { TruckItem } from '../economy/economy';
 import { drop, HAND, settled } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { lyingWorld, type Run, type RunRules, type RunStep, type StoreRefusal } from '../run';
 import { isBike } from './garageStep';
-import {
-	behindTruck,
-	shutTrucks,
-	truckTail,
-	type Truck,
-	type Trucks,
-	type TruckTuning
-} from './trucks';
+import { behindTruck, shutTrucks, truckTail, type Truck, type TruckTuning } from './trucks';
+
+/** A truck's tailgate started dropping or closing this step (#3460). */
+export interface TailgateEvent {
+	readonly truck: number;
+	readonly kind: TailgateKind;
+	readonly at: Vec3;
+}
 
 /** The trucks' rules, on Earth alone. */
 export interface TruckRules {
@@ -132,13 +132,34 @@ export function trucksStep(step: RunStep, asked: readonly TruckItem[], rules: Ru
 	const was = step.run.trucks;
 	if (!kit || !was) return step;
 	const by = STEP_MS / kit.tuning.gateMs;
-	const gates = kit.at.map((t, k) => {
-		const to = was.gates[k]! + (serves(step.run, rules, t) ? by : -by);
-		return Math.min(1, Math.max(0, to));
-	});
-	let run = gates.some((g, k) => g !== was.gates[k])
-		? { ...step.run, trucks: { gates } }
-		: step.run;
+	const gates: number[] = [];
+	const moving: (-1 | 0 | 1)[] = [];
+	const tailgates: TailgateEvent[] = [];
+	let anyMoving = false;
+	for (let k = 0; k < kit.at.length; k++) {
+		const t = kit.at[k]!;
+		const prev = was.gates[k]!;
+		const next = Math.min(1, Math.max(0, prev + (serves(step.run, rules, t) ? by : -by)));
+		gates.push(next);
+		const dir: -1 | 0 | 1 = next > prev ? 1 : next < prev ? -1 : 0;
+		moving.push(dir);
+		if (dir !== 0) {
+			anyMoving = true;
+			const prevDir = was.moving?.[k] ?? 0;
+			if (dir !== prevDir) {
+				const { x, z } = truckTail(t, 0);
+				tailgates.push({ truck: k, kind: dir > 0 ? 'down' : 'up', at: { x, y: 1, z } });
+			}
+		}
+	}
+	const gatesChanged = gates.some((g, k) => g !== was.gates[k]);
+	const movingChanged = anyMoving
+		? !was.moving || moving.some((d, k) => d !== was.moving![k])
+		: was.moving !== undefined;
+	let run =
+		gatesChanged || movingChanged
+			? { ...step.run, trucks: anyMoving ? { gates, moving } : { gates } }
+			: step.run;
 	let store: RunStep['store'];
 	for (const item of asked) {
 		const why = truckRefusal(run, rules, item);
@@ -148,19 +169,14 @@ export function trucksStep(step: RunStep, asked: readonly TruckItem[], rules: Ru
 			store = { ...store, bought: item };
 		}
 	}
-	if (store) return { ...step, run, store };
+	if (store || tailgates.length)
+		return {
+			...step,
+			run,
+			...(store ? { store } : {}),
+			...(tailgates.length ? { tailgates } : {})
+		};
 	return run === step.run ? step : { ...step, run };
-}
-
-/** A tailgate on its way, or down, for the ear: a small one, heard only from near by. */
-export function truckSample(run: Run, rules: RunRules): LiftDeckSample | null {
-	const { at } = rules.trucks ?? {};
-	const gates: Trucks['gates'] = run.trucks?.gates ?? [];
-	const k = gates.findIndex((g) => g > 0);
-	if (!at || k < 0) return null;
-	const { x, z } = truckTail(at[k]!, 0);
-	const progress = gates[k]!;
-	return { phase: progress < 1 ? 'rising' : 'stopped', at: { x, y: 1, z }, progress, reach: 60 };
 }
 
 /** What `RunRules.trucks` brings with it, for `stepRun` and the page. */
@@ -170,6 +186,5 @@ export const TRUCK_CODE = {
 	truckNow,
 	truckLines,
 	truckRefusal,
-	trucksStep,
-	truckSample
+	trucksStep
 } as const;
