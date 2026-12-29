@@ -81,12 +81,13 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 				park: number,
 				arms?: ArmPose,
 				gait: Gait = STILL,
-				crouch = 0
+				crouch = 0,
+				airStrafe?: number
 			) => {
 				// Leaning in after the hand (#701) before the pose, bobbing onto footfalls after (#3646),
 				// matching render/scene.ts.
 				align.position.z = arms?.reach?.lean ?? 0;
-				forms.pose(progress, gait, stand, park, crouch, arms?.reach, arms?.rest);
+				forms.pose(progress, gait, stand, park, crouch, arms?.reach, arms?.rest, airStrafe);
 				align.position.y = gait.bob;
 			},
 			sweep: (angle: number) => forms.sweep(angle)

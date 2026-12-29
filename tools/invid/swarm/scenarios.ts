@@ -18,6 +18,7 @@ import { dirname } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { REFERENCE, type InstinctTable } from '../../../src/core/earth/instincts';
+import type { SwarmProfile } from '../../../src/core/earth/swarm';
 import { SCOUT } from '../../../src/core/earth/scout';
 import { STEP_MS } from '../../../src/core/loop';
 import { BLASTER } from '../../../src/core/onfoot/blaster';
@@ -32,7 +33,8 @@ import {
 	townNames,
 	TWINS,
 	type Arm,
-	type Case
+	type Case,
+	type Split
 } from './protocol';
 import { reduce, type Encounter, type Measures } from './protocol.reduce';
 import { rulesFor, runCase } from './runner';
@@ -47,10 +49,13 @@ import {
 	PULSE,
 	SEALED,
 	THROW,
+	BUILDERS,
+	type Builder,
 	type Found,
 	type Hand,
 	type Site
 } from './scenarios.sites';
+import { DROPPED, PACE, VALIDATION } from './scenarios.validation';
 
 /** Beside each case: its control, or itself left for right. */
 export type Side = 'main' | 'mirror' | 'twin';
@@ -59,11 +64,19 @@ const HORIZON = Math.round(NUMBERS.horizonMs / STEP_MS);
 
 // ---- Staging ----
 
+/** Who lays out `kind` for `split`. The last two splits have none yet. */
+function builderOf(kind: string, split: Split): Builder<never> {
+	const all = split === 'development' ? BUILDERS : split === 'validation' ? VALIDATION : {};
+	const own = (all as Readonly<Record<string, Builder<never>>>)[kind];
+	if (!own) throw new Error(`Nobody has written the ${split} script for ${kind}`);
+	return own;
+}
+
 /** A town, opened once: its ground, and the sites found in it. */
 export interface Ground {
 	readonly seed: number;
 	readonly town: Town;
-	readonly sites: (kind: string, rng: number) => Readonly<Record<Hand, Found>>;
+	readonly sites: (kind: string, rng: number, split?: Split) => Readonly<Record<Hand, Found>>;
 }
 const opened = new Map<number, Ground>();
 export function groundOf(seed: number): Ground {
@@ -72,9 +85,11 @@ export function groundOf(seed: number): Ground {
 	const rules = rulesFor({ town: seed, words: '', rng: 1, death: false, soldiers: 0 });
 	const town = townOf(rules.scouts!.world, rules.drive?.cars);
 	const found = new Map<string, Readonly<Record<Hand, Found>>>();
-	const sites = (kind: string, rng: number) => {
-		const key = `${kind} ${rng}`;
-		const f = found.get(key) ?? findSites(kind, town, rng, (site) => rehearsed(site, seed));
+	const sites = (kind: string, rng: number, split: Split = 'development') => {
+		const key = `${split} ${kind} ${rng}`;
+		const f =
+			found.get(key) ??
+			findSites(kind, town, rng, (site) => rehearsed(site, seed), builderOf(kind, split));
 		found.set(key, f);
 		return f;
 	};
@@ -98,7 +113,7 @@ function rehearsed({ player, script, ends }: Site, seed: number): boolean {
 
 const handOf = (c: Case, side: Side): Hand => (c.mirror === (side === 'mirror') ? 1 : -1);
 export const siteFor = (c: Case, side: Side, g: Ground): Found =>
-	g.sites(c.kind, c.rng)[handOf(c, side)];
+	g.sites(c.kind, c.rng, c.split)[handOf(c, side)];
 
 /** `c`'s name, played on `side`. */
 export const nameOf = (c: Case, side: Side) => (side === 'main' ? c.id : `${c.id}/${side}`);
@@ -187,13 +202,14 @@ export function unstaged(c: Case, side: Side, w: Watched, site: Site): string[] 
 		const felt = shots[0]?.reached ?? [];
 		if (side === 'main' && felt.join() !== '1') out.push(`felt by ${felt.join() || 'nobody'}`);
 		if (side === 'twin' && felt.length !== all) out.push(`felt by ${felt.length} of ${all}`);
-	} else if (shots.length) out.push('a shot nobody asked for');
+	} else if (shots.length !== Number(c.family === 'tend-shot'))
+		out.push(shots.length ? 'a shot nobody asked for' : 'the shot was never fired');
 	if (c.kind === 'decoy') {
 		const [cell] = cells;
 		if (cells.length !== 1 || !cell) out.push(`${cells.length} cells cracked, not one`);
 		else {
-			if (cell.off < THROW.near || cell.off > THROW.far)
-				out.push(`it cracked ${cell.off.toFixed(1)} m off`);
+			const [near, far] = c.family === 'decoy-drop-run' ? [0, DROPPED] : [THROW.near, THROW.far];
+			if (cell.off < near || cell.off > far) out.push(`it cracked ${cell.off.toFixed(1)} m off`);
 			if (side === 'twin' && cell.calledMs) out.push('the sealed cell called');
 			if (side === 'main' && !cell.calledMs) out.push('the cracked cell never called');
 		}
@@ -203,7 +219,10 @@ export function unstaged(c: Case, side: Side, w: Watched, site: Site): string[] 
 		else if (engineOffMs > 4000) out.push('the engine was never cut');
 	} else if (engineOffMs !== null) out.push('an engine nobody asked for');
 	// Up against them, a Scout may shove the quarry along; behind a sealed wall nobody can.
-	const moved = c.kind === 'sealed' ? quarryMoved : site.script.length ? 0 : quarrySoon;
+	const paces = c.family === 'sealed-walk';
+	if (paces && w.truth.quarryWent < PACE) out.push('the quarry was to walk about, and did not');
+	if (paces && quarryMoved > 2 * PACE) out.push('the quarry left its place');
+	const moved = paces ? 0 : c.kind === 'sealed' ? quarryMoved : site.script.length ? 0 : quarrySoon;
 	if (moved > 0.5) out.push(`the quarry was to stand, and moved ${moved.toFixed(1)} m`);
 	return out;
 }
@@ -315,7 +334,9 @@ export function play(
 	g: Ground,
 	arm: Arm = 'shipped',
 	site: Site | null = siteFor(c, side, g).site,
-	table?: InstinctTable
+	table?: InstinctTable,
+	/** Told what the first of its two runs asked of the table (#3512). */
+	profile?: SwarmProfile
 ): Played {
 	const id = nameOf(c, side);
 	const own: Case = { ...c, id, mirror: side === 'mirror' ? !c.mirror : c.mirror };
@@ -334,16 +355,16 @@ export function play(
 	const wrong = unproven(c.kind, g.town, site);
 	if (wrong.length) return over('invalid', wrong);
 
-	const runs = (played: SwarmCase) => {
+	const runs = (played: SwarmCase, probe?: SwarmProfile) => {
 		const { sink, done } = watcher(c);
-		const summary = runCase(played, sink, false, true);
+		const summary = runCase(played, sink, false, true, probe);
 		return { summary, watched: done(summary) };
 	};
 	let staged: SwarmCase;
 	let first: ReturnType<typeof runs>;
 	try {
 		staged = stage(c, side, site, g.seed, arm, table);
-		first = runs(staged);
+		first = runs(staged, profile);
 	} catch (e) {
 		return over('invalid', [e instanceof Error ? e.message : String(e)]);
 	}

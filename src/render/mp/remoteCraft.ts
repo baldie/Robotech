@@ -39,6 +39,7 @@ import { HELD_ALPHA } from '../heldAlpha';
 import { stepWingSweep, sweepAngle, wingsBack } from '../wingSweep';
 import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
 import { createRemoteCraftGait, type RemoteCraftGait } from './remoteCraftGait';
+import { createRemoteStrafe, type RemoteStrafe } from './remoteStrafe';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
@@ -50,8 +51,9 @@ export interface CraftCopy {
 	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
 	 * Guardian, `stand` 0 Guardian .. 1 Battloid, `park` 0 .. 1 a stopped
 	 * Guardian's legs down into the planted stance (#2244), `arms` a Battloid's
-	 * at ease or with a car (#3006; without it, as the clip has them). Absent on a copy
-	 * whose model has no transform clip: it can draw the Fighter only.
+	 * at ease or with a car (#3006; without it, as the clip has them), `airStrafe`
+	 * a Battloid's airborne sideways leg pose (#3657, -1 left .. +1 right). Absent
+	 * on a copy whose model has no transform clip: it can draw the Fighter only.
 	 */
 	form?(
 		progress: number,
@@ -59,7 +61,8 @@ export interface CraftCopy {
 		park: number,
 		arms?: ArmPose,
 		gait?: Gait,
-		crouch?: number
+		crouch?: number,
+		airStrafe?: number
 	): void;
 	/** Swings a Fighter's wings back on boost (#2978, #3646), radians. Absent without transform. */
 	sweep?(angle: number): void;
@@ -182,7 +185,8 @@ function poseCraft(
 	gait: Gait | null = null,
 	crouch = 0,
 	sweep = 0,
-	canopy: { readonly open: number; readonly seated: boolean } | null = null
+	canopy: { readonly open: number; readonly seated: boolean } | null = null,
+	airStrafe = 0
 ): void {
 	const root = copy.root;
 	root.position.set(at.x, at.y, at.z);
@@ -198,8 +202,8 @@ function poseCraft(
 	if (turned && !atRest) copy.gear!(turned);
 	if (canopy) copy.cockpit?.(canopy.open, canopy.seated);
 	const moving = !!gait && (gait.right !== 0 || gait.left !== 0 || gait.bob !== 0);
-	if (shape && (arms || moving || crouch > 0))
-		shape(at.progress, at.stand, at.park, arms ?? undefined, gait ?? undefined, crouch);
+	if (shape && (arms || moving || crouch > 0 || airStrafe !== 0))
+		shape(at.progress, at.stand, at.park, arms ?? undefined, gait ?? undefined, crouch, airStrafe);
 	else if (shape) shape(at.progress, at.stand, at.park);
 	if (turned && atRest) copy.gear!(turned);
 	copy.sweep?.(sweep);
@@ -220,6 +224,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 			gear: RemoteGear;
 			arms: RemoteArms;
 			gait: RemoteCraftGait;
+			strafe: RemoteStrafe;
 			sweep: number;
 			sweepTick: number | null;
 		}
@@ -294,6 +299,7 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 						gear: createRemoteGear(),
 						arms: createRemoteArms(),
 						gait: createRemoteCraftGait(),
+						strafe: createRemoteStrafe(),
 						sweep: 0,
 						sweepTick: null
 					};
@@ -324,7 +330,8 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 						held.gait.step(pose),
 						pose.crouch ?? 0,
 						sweepAngle(held.sweep),
-						{ open: canopyOpen, seated: true }
+						{ open: canopyOpen, seated: true },
+						held.strafe.step(pose, height)
 					);
 				} else {
 					const root = held.copy.root;
