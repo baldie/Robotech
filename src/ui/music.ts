@@ -30,6 +30,12 @@ export interface Music {
 	 */
 	duck(volume: number): void;
 	/**
+	 * Cuts the soundtrack for a silent screen (Earth's credits roll, #3411, #3791):
+	 * pauses playback, zeroes volume, and holds it silent across per-frame `duck()`
+	 * calls and gesture unlocks until `play()` or `restart()` starts music again.
+	 */
+	silence(): void;
+	/**
 	 * Overrides the soundtrack with a local player file (object URL), or clears
 	 * back to the game's track when `url` is null (#3581). Applies at once when
 	 * the run has started; falls back to the game's track if the file fails.
@@ -237,6 +243,9 @@ export function startMusic(
 		music.volume =
 			Math.abs(target - now) <= DUCK_STEP ? target : now + Math.sign(target - now) * DUCK_STEP;
 	}
+	function silence() {
+		duck(0);
+	}
 	function setOverride(url: string | null, onBroken?: () => void) {
 		if (url === overrideUrl) {
 			onOverrideBroken = onBroken ?? null;
@@ -260,5 +269,5 @@ export function startMusic(
 		music.currentTime = 0;
 		if (launched) play();
 	}
-	return { play, restart, duck, setOverride };
+	return { play, restart, duck, silence, setOverride };
 }

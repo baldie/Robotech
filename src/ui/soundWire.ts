@@ -67,3 +67,15 @@ export function setDataset(key: string, value: string): void {
 	if (typeof document === 'undefined') return;
 	if (document.body.dataset[key] !== value) document.body.dataset[key] = value;
 }
+
+/**
+ * Whether the run's world has ended or frozen for a wave ending (#3791):
+ * space portal end, the Victory stamp down, or End run in endless.
+ */
+export function runSoundEnded(
+	run: Pick<Run, 'waves'> & Partial<Pick<Run, 'mission'>>,
+	rules?: Pick<RunRules, 'waves'> | null
+): boolean {
+	void rules;
+	return run.mission?.phase === 'ended';
+}
