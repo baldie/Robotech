@@ -1,6 +1,6 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-29T16:48:39.750Z",
+  "updated_at": "2026-12-29T17:31:30.306Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 22,
@@ -9,13 +9,13 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-29T16:16:25.946Z",
+    "updated_at": "2026-12-29T16:48:44.867Z",
     "five_hour": {
-      "remaining_percentage": 100,
+      "remaining_percentage": 96,
       "resets_at": "2026-12-29T20:58:19Z"
     },
     "seven_day": {
-      "remaining_percentage": 57,
+      "remaining_percentage": 56,
       "resets_at": "2027-01-02T23:00:24Z"
     },
     "note": "Gemini models only, percent REMAINING (not used). Read once per Tower sweep, about every 30 min."
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-28T16:48:44.817Z",
+      "since": "2026-12-28T17:31:44.437Z",
       "by_agent": {
         "tower": {
-          "input": 1722,
-          "output": 705859,
-          "cache_write": 6736969,
-          "cache_read": 120706219,
-          "messages": 801
+          "input": 1708,
+          "output": 708041,
+          "cache_write": 6680363,
+          "cache_read": 120124541,
+          "messages": 796
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 3335,
-          "output": 1403545,
-          "cache_write": 13373361,
-          "cache_read": 228057309,
-          "messages": 1516
+          "input": 3382,
+          "output": 1426904,
+          "cache_write": 13542388,
+          "cache_read": 231245691,
+          "messages": 1539
         }
       }
     }
