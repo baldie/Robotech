@@ -44,9 +44,13 @@ class FakeGain extends FakeNode {
 class FakeSource extends FakeNode {
 	buffer: unknown = null;
 	started: number | null = null;
+	stopped: number | null = null;
 	onended: (() => void) | null = null;
 	start(when: number) {
 		this.started = when;
+	}
+	stop(when?: number) {
+		this.stopped = when ?? 0;
 	}
 }
 class FakeOscillator extends FakeNode {
@@ -305,6 +309,37 @@ describe('the shield hit sound (#190)', () => {
 		expect(a!.gain.gain.target).toBe(0);
 		// Nothing sounding: a stop before any hit, or a second one, is harmless.
 		expect(() => audio.stop()).not.toThrow();
+	});
+
+	it('cuts a sounding damage warning on restart and clears its cooldown so a new run can warn again (#3792)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.warn();
+		audio.stop();
+		const [first] = voices(ctx());
+		expect(first!.gain.gain.target).toBe(0);
+		expect(first!.source.stopped).not.toBeNull();
+		// Inside the old clip's duration (fake decodes to 1 s), a new run's warning still sounds.
+		ctx().currentTime = 0.5;
+		audio.warn();
+		expect(voices(ctx())).toHaveLength(2);
+		expect(voices(ctx())[1]!.gain.gain.target).toBeNull();
+	});
+
+	it('cuts other sounding one-shots on restart (#3792)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.overheat();
+		audio.blip();
+		audio.stop();
+		const all = voices(ctx());
+		expect(all).toHaveLength(2);
+		for (const v of all) {
+			expect(v.gain.gain.target).toBe(0);
+			expect(v.source.stopped).not.toBeNull();
+		}
 	});
 
 	it('drops a hit that comes before the sound has decoded', () => {
