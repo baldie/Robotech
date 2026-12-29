@@ -14,7 +14,7 @@ import { royalAt, type RoyalHue } from './royal';
 import { scoutAt, type Scout } from './scout';
 import { apart, at } from './scout.checks';
 import { soldierAt, soldierGround } from './soldier';
-import { TROOPER, trooperAt } from './trooper';
+import { trooperAt } from './trooper';
 
 const ON = rulesFor('&bigger=waves&flowershelter=on');
 const OFF = rulesFor('&bigger=waves');
@@ -48,8 +48,7 @@ function one(kind: Kind, p: Vec3, a = A, far = 11): Scout {
 		if (kind === 'enforcer') return enforcerAt(world, from, yaw, 50);
 		if (kind === 'trooper') {
 			const s = trooperAt(world, from, yaw, 50);
-			const { sits } = TROOPER.sunk;
-			return { ...s, trooper: { ...s.trooper!, phase: 'up', sunk: sits, sunkBefore: sits } };
+			return { ...s, trooper: { ...s.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 } };
 		}
 		const s = royalAt(world, from, yaw, 50, 2.2, kind);
 		return { ...s, royal: { ...s.royal!, roused: { ms: 5000, quietMs: 0 } } };
@@ -181,10 +180,12 @@ describe('Flower shelter (#3586)', () => {
 		expect(steps.filter((s) => s.run.scouts![0]!.alert.sees).length).toBeGreaterThan(300);
 	});
 
-	it('a Shock Trooper digs in again and comes up where it has a clear line', () => {
-		const { steps } = play(met(ON, BEHIND, [one('trooper', BEHIND)]), 6);
-		expect(attacked(steps)).toBe(false);
-		expect(steps.some((s) => s.scouts?.digs)).toBe(true);
+	it('a Shock Trooper stays above ground, walks round to a clear line, and shoots from there', () => {
+		const { run, steps } = play(met(ON, BEHIND, [one('trooper', BEHIND)]), 25);
+		expect(wrongs(steps)).toEqual([]);
+		expect(steps.some((s) => s.scouts?.digs)).toBe(false);
+		expect(steps.some((s) => s.scouts?.fired?.length)).toBe(true);
+		expect(apart(run.scouts![0]!.position, way(A, 11))).toBeGreaterThan(2);
 	});
 
 	it('an Enforcer walks to where its beam reaches them past the plant', () => {

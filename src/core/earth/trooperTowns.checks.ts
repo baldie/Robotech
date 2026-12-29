@@ -34,5 +34,14 @@ export function hunted(seed: number, minutes: number) {
 			return k < long ? { shakes: [{ at: p, reach: SHAKES.engine }] } : {};
 		}
 	);
-	return surfacings(world, steps);
+	const out = surfacings(world, steps);
+	const up = steps.filter((x) => x.scout.trooper!.phase === 'up').length;
+	const walking = steps.filter((x) => x.scout.trooper!.phase === 'up' && !x.scout.flight).length;
+	const flew = steps.filter((x) => x.landed).length;
+	return {
+		...out,
+		upShare: up / steps.length,
+		walkShare: walking / steps.length,
+		flew
+	};
 }
