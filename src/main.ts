@@ -7070,8 +7070,18 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
-	// The Earth town's garages (#2902), their opening sound played by earthDoorAudio (#3460).
-	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
+	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
+	// and their roadside repair kits (racks, carried in fist, and lying dropped).
+	const garageRepair = run.repair;
+	const garageRacksOut = garageRepair ? racksOut(run) : [];
+	cityHere()?.garages?.frame(
+		run.garages,
+		fxClock,
+		eyeNow,
+		garageRepair ? inFist(garageRepair.toolkit) : null,
+		lyingOf('kit'),
+		(k) => !garageRacksOut.includes(k)
+	);
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
 	// ...and the Invid Scout's (#3119, Experimental).

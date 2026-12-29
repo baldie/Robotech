@@ -139,7 +139,8 @@ export function useChips(
 	if (split) {
 		const [tap, hold] = split;
 		const ring = chip(hold, 'hold', { fill, held });
-		return tap ? [chip(tap, 'tap'), ring] : [ring];
+		if (tap) return [chip(tap, 'tap'), ring];
+		return offer === 'repair' ? [...ride, ring] : [ring];
 	}
 	const word = useLabel(offer);
 	return word ? [chip(word, 'press')] : [];

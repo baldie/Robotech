@@ -47,9 +47,19 @@ export function checkTrucks(seed: number): void {
 					for (const z of [r.z0, (r.z0 + r.z1) / 2, r.z1])
 						expect(within(f, x, z, 2), `${at}, under house ${id}`).toBe(false);
 		});
-		for (const g of layout.garages ?? [])
-			for (const r of [garagePlan(g), garageApron(g)])
-				expect(Math.min(gap(plan, r), gap(apron, r)), `${at}, by a garage`).toBeGreaterThan(1);
+		(layout.garages ?? []).forEach((g, j) => {
+			if (j === k) {
+				// Paired at the same roadside stop (#3435): side by side, neither's footprint or apron in the other's way.
+				expect(apart(t, g), `${at}, paired with garage ${k}`).toBeLessThan(12);
+				expect(gap(plan, garagePlan(g)), `${at}, clear of its garage`).toBeGreaterThan(0);
+				expect(gap(apron, garageApron(g)), `${at}, apron clear of garage apron`).toBeGreaterThan(0);
+			} else {
+				for (const r of [garagePlan(g), garageApron(g)])
+					expect(Math.min(gap(plan, r), gap(apron, r)), `${at}, off garage ${j}`).toBeGreaterThan(
+						1
+					);
+			}
+		});
 		for (const [j, o] of trucks.entries())
 			if (j > k) expect(apart(t, o), `${at} and ${j}`).toBeGreaterThan(80);
 		expect(apart(t, start), `${at}, from the start`).toBeGreaterThan(20);

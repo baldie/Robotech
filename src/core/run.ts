@@ -3984,14 +3984,36 @@ export function mateToMend(run: Run, rules: RunRules): PlayerId | null {
 	return best?.id ?? null;
 }
 
-/** `repairNow` for the pilot's own Veritech, and the racks. */
+/** The standing, hurt Cyclone beside the pilot on foot (#3435); null with none. */
+function hurtBikeBeside(run: Run, rules: RunRules): MovedCar | null {
+	const kit = rules.drive;
+	const { foot: pilot } = run;
+	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.lift || run.death.mia)
+		return null;
+	const bikes = kit.cars.filter((c) => !!kit.tuning.classes[c.cls].bike);
+	const offer = offeredCar(run, rules, pilot, kit.tuning, bikes);
+	if (!offer?.runs) return null;
+	const car = run.cars?.find((c) => c.id === offer.car.id);
+	if (!car || car.dead || car.blown) return null;
+	return car.health < kit.tuning.classes[offer.car.cls].health ? car : null;
+}
+
+/** `repairNow` for the pilot's own Veritech (or Cyclone on Earth, #3435), and the racks. */
 function ownRepair(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
 	if (!r || !run.repair || run.death.mia) return null;
+	const { foot: pilot } = run;
+	if (run.noMachine) {
+		if (!pilot || run.drive || run.tramRide || run.lift) return null;
+		if (run.repair.toolkit) return hurtBikeBeside(run, rules) ? 'repair' : null;
+		return rackAt(r.racks, pilot.position, racksOut(run), r.tuning, facesSpot(run, rules))
+			? 'kit'
+			: null;
+	}
 	const offer = repairOffer(
 		run.repair,
 		r.racks,
-		run.foot?.position ?? null,
+		pilot?.position ?? null,
 		// Its feet, not its pivot (#2359): the hold never reaches through a floor.
 		run.mode && rules.guardian
 			? machineFeet(run.craft, run.mode, rules.guardian.tuning)
@@ -4537,6 +4559,21 @@ function useRepair(
 			run: { ...run, repair: held.repair },
 			repair: { taken: false, repaired: true, whose: mate }
 		};
+	// Earth's Cyclone (#3435): one kit mends every hit on it.
+	if (run.noMachine) {
+		const bike = hurtBikeBeside(run, rules);
+		if (!bike || !rules.drive) return step;
+		const full = rules.drive.tuning.classes[rules.drive.cars[bike.id]!.cls].health;
+		return {
+			...step,
+			run: {
+				...run,
+				repair: held.repair,
+				cars: run.cars!.map((c) => (c.id === bike.id ? { ...c, health: full } : c))
+			},
+			repair: { taken: false, repaired: true }
+		};
+	}
 	return {
 		...step,
 		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: null } },
@@ -8392,9 +8429,7 @@ function stepBody(
 	const carPress =
 		(used && inCar) ||
 		(!inCar &&
-			picks &&
 			!offer &&
-			!fix &&
 			!handPress &&
 			!signalling &&
 			!mining &&
@@ -8402,7 +8437,8 @@ function stepBody(
 			!reaching &&
 			!grappling &&
 			!watching &&
-			!boardable(run, rules));
+			!boardable(run, rules) &&
+			((picks && !fix) || (tapped && fix === 'repair' && !!run.noMachine)));
 	// Nobody gets on the Cyclone with nothing in its tank (#2897).
 	const dryPress = carPress && !inCar && bikeDry(run, rules);
 	const drivePress = carPress && !dryPress;
@@ -9401,7 +9437,7 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	// first): the car may have it.
 	const other = useOffer(run, rules);
 	const spare =
-		(other === 'pull' || other === 'throw' || other === 'fill') &&
+		(other === 'pull' || other === 'throw' || other === 'fill' || other === 'repair') &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
 	if (other && other !== 'roof' && !spare) return null;

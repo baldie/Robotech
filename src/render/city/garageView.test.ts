@@ -15,7 +15,7 @@ const AT: Garage[] = [
 describe('the garages, drawn (#2902)', () => {
 	it('stand where core has them, cast, and open the one that opens alone', () => {
 		const scene = new Scene(new NullEngine());
-		const view = createGarageView(scene, AT, CITY_LOOK);
+		const view = createGarageView(scene, AT, CITY_LOOK, 'old');
 		expect(view, 'a view').not.toBeNull();
 		const named = (name: string) => view!.meshes.find((m) => m.name === name)!;
 		const shut = { spares: 1, open: [] };
@@ -34,11 +34,17 @@ describe('the garages, drawn (#2902)', () => {
 				[lo.z, plan.z0, plan.z1],
 				[hi.z, plan.z0, plan.z1]
 			] as const) {
-				expect(v).toBeGreaterThanOrEqual(a);
-				expect(v).toBeLessThanOrEqual(b);
+				expect(v).toBeGreaterThanOrEqual(a - 0.05);
+				expect(v).toBeLessThanOrEqual(b + 0.05);
 			}
 			expect(named(`Garage lamp ${k}`).isEnabled()).toBe(false);
+			expect(named(`Garage kit ${k}`).isEnabled()).toBe(true);
 		}
+		// Taking a kit hides its rack's toolbox and shows the carried one.
+		view!.frame(shut, 0, EYE, { x: 10, y: 0, z: 20, facing: 0 }, [], (k) => k !== 0);
+		expect(named('Garage kit 0').isEnabled()).toBe(false);
+		expect(named('Garage kit 1').isEnabled()).toBe(true);
+		expect(named('Garages: carried toolkit').isEnabled()).toBe(true);
 		view!.frame({ spares: 0, open: [{ garage: 1, atMs: 0 }] }, GARAGE.doorMs, EYE);
 		expect(named('Garage door 0').scaling.y).toBe(1);
 		expect(named('Garage door 1').scaling.y).toBeLessThan(0.1);

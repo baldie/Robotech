@@ -32,15 +32,19 @@ export const GARAGE = {
 	/** A house coming down takes a Cyclone left this near its walls (m), this long after it starts to (ms). */
 	crush: 3,
 	crushMs: 1500,
-	/** How many stand in the town. */
-	count: 4,
-	/** A garage, outside (m): across its door, front to back, up; and its walls. */
-	wide: 4,
+	/** How many stand in the town (#3435: three roadside stops, each with a truck and a repair kit). */
+	count: 3,
+	/** A garage, outside (m): across its door, front to back, up; and its walls. Wide and tall enough that an open door lets an Invid Scout straight in (#3435). */
+	wide: 5.8,
 	deep: 6,
-	tall: 3,
+	tall: 3.55,
 	wall: 0.2,
-	/** Its door is this high, and as wide as there is room for between the walls (m). */
-	door: 2.5,
+	/** Its door is this high (above an Invid Scout's walk clearance), and as wide as there is room for between the walls (m). */
+	door: 3.15,
+	/** The outdoor repair kit workbench on the garage's +right side wall facing Lunk's truck (#3435, m). */
+	rack: { deep: 0.65, wide: 1.2, tall: 0.78, out: 1.7 },
+	/** The open corrugated awning overhanging the workbench (#3435, m): high enough that Invid see straight under it. */
+	awning: { out: 0.95, from: 0.8, to: 2.6, low: 2.55, high: 2.75 },
 	/** Its front stands this far back from the pavement (m), with this much kept clear before the door. */
 	back: 0.3,
 	apron: 8,
@@ -90,9 +94,23 @@ export function rectFrom(
 
 const HALF = { wide: GARAGE.wide / 2, deep: GARAGE.deep / 2 };
 
-/** What `g` stands on. */
+/** What `g` stands on, including its side workbench and awning (#3435). */
 export const garagePlan = (g: Garage): Rect =>
+	rectFrom(g, [-HALF.wide, HALF.wide + GARAGE.awning.out], [-HALF.deep, HALF.deep]);
+
+/** Just `g`'s four walls on plan, without the side awning. */
+export const garageShellPlan = (g: Garage): Rect =>
 	rectFrom(g, [-HALF.wide, HALF.wide], [-HALF.deep, HALF.deep]);
+
+/** Where `g`'s outdoor repair kit workbench sits, on its +right wall facing the truck (#3435). */
+export const garageRack = (g: Garage): Vec3 => {
+	const { x, z } = spotFrom(g, HALF.wide + GARAGE.rack.deep / 2, GARAGE.rack.out);
+	return { x, y: 0, z };
+};
+
+/** The repair kit racks for every garage in the town (#3435). */
+export const garageRacks = (garages: readonly Garage[]) =>
+	garages.map((g, building) => ({ building, at: garageRack(g) }));
 
 /** ...and what is kept clear before its door. */
 export const garageApron = (g: Garage): Rect =>
@@ -182,9 +200,9 @@ export function layGarages(town: GarageTown): Garage[] {
 	return kept;
 }
 
-/** A garage's walls and roof, and its door, shut. */
-export function garageBoxes(g: Garage): { shell: Box[]; door: Box } {
-	const { wall, tall, door } = GARAGE;
+/** A garage's walls, roof, side workbench and awning, and its door, shut. */
+export function garageBoxes(g: Garage): { shell: Box[]; door: Box; bench: Box; awning: Box } {
+	const { wall, tall, door, rack, awning } = GARAGE;
 	const made = (
 		right: readonly [number, number],
 		out: readonly [number, number],
@@ -198,15 +216,25 @@ export function garageBoxes(g: Garage): { shell: Box[]; door: Box } {
 	};
 	const [w, d, half] = [HALF.wide, HALF.deep, HALF.wide - wall];
 	const front = [d - wall, d] as const;
+	const bench = made(
+		[w, w + rack.deep],
+		[rack.out - rack.wide / 2, rack.out + rack.wide / 2],
+		[0, rack.tall]
+	);
+	const canopy = made([w, w + awning.out], [awning.from, awning.to], [awning.low, awning.high]);
 	return {
 		shell: [
 			made([-w, w], [-d, -d + wall], [0, tall - wall]),
 			made([-w, -w + wall], [-d + wall, d], [0, tall - wall]),
 			made([w - wall, w], [-d + wall, d], [0, tall - wall]),
 			made([-half, half], front, [door, tall - wall]),
-			made([-w, w], [-d, d], [tall - wall, tall])
+			made([-w, w], [-d, d], [tall - wall, tall]),
+			bench,
+			canopy
 		],
-		door: made([-half, half], [d - wall * 0.75, d - wall * 0.25], [0, door])
+		door: made([-half, half], [d - wall * 0.75, d - wall * 0.25], [0, door]),
+		bench,
+		awning: canopy
 	};
 }
 

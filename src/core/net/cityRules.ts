@@ -71,7 +71,7 @@ import { birdPerches, BIRDS, pickBirds } from '../earth/birds';
 import { BIRD_CODE, type BirdRules } from '../earth/birdStep';
 import { atFlowers, FLOWERS, pickFlowerShelter } from '../earth/flowers';
 import { FLOWER_CODE } from '../earth/flowerStep';
-import { atGarage, GARAGE, garageDoors } from '../earth/garage';
+import { atGarage, GARAGE, garageDoors, garageRacks } from '../earth/garage';
 import { GARAGE_CODE, type GarageRules } from '../earth/garageStep';
 import { SWING_DOOR_CODE, townDoors } from '../earth/swingDoorStep';
 import { atTruck, TRUCK } from '../earth/trucks';
@@ -379,6 +379,11 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				...invid,
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
+				// Repair kits at each roadside stop (#3435): there all run, in a wave too.
+				repair:
+					pickRepair(search) && pickDrive(search) && sim.layout.garages?.length
+						? { racks: garageRacks(sim.layout.garages), tuning: REPAIR }
+						: null,
 				// Where what is in its tank is spent (#2903): none with no Cyclone to pull up on.
 				trucks: pickDrive(search)
 					? { tuning: TRUCK, code: TRUCK_CODE, at: sim.layout.trucks ?? [] }
