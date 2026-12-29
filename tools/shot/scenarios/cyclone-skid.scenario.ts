@@ -7,7 +7,7 @@ const ride = (
 	about: string,
 	frame: number,
 	camera: string | null = 'pilot,5,~90,-5',
-	more = '&skid=on',
+	more = '',
 	steps: NonNullable<Scenario['steps']> = []
 ): Scenario => ({
 	about,
@@ -30,12 +30,12 @@ export default {
 		'The same skid from its own camera, firing (#3372)',
 		124,
 		null,
-		'&skid=on',
+		'',
 		FIRE
 	),
 	'cyclone-skid-sand': {
 		about: 'Skidding over the sand, its boots raising dust (#3372)',
-		query: `${EARTH}&at=edge&scout=off&shotdrive=whole&skid=on`,
+		query: `${EARTH}&at=edge&scout=off&shotdrive=whole`,
 		steps: [
 			{ frame: 5, down: ['ShiftLeft'] },
 			{ frame: 130, up: ['ShiftLeft'], down: ['KeyX'] },
@@ -49,6 +49,6 @@ export default {
 		'The same press with the toggle off: it is still braking (#3372)',
 		124,
 		'pilot,5,~90,-5',
-		''
+		'&skid=off'
 	)
 } satisfies Record<string, Scenario>;

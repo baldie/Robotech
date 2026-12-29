@@ -1,5 +1,5 @@
 /**
- * Boot drop (#3585, Experimental): jump or drop from height in the Cyclone's
+ * Boot drop (#3585, standard on Earth since #3731): jump or drop from height in the Cyclone's
  * armour and come down boots first on an Invid Scout to crush it, throwing
  * nearby Invid back off their feet to recover.
  *
@@ -40,9 +40,9 @@ export const BOOT_DROP: BootDropTuning = {
 	recoverMs: 1000
 };
 
-/** `?bootdrop=on` (Options > Experimental > Boot drop, #3585): `sim`. Off, a hard landing in armour does nothing to an Invid. */
+/** `?bootdrop=off` (standard on Earth since #3731; #3585): `sim`. Off, a hard landing in armour does nothing to an Invid. */
 export function pickBootDrop(search: string): boolean {
-	return new URLSearchParams(search).get('bootdrop')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('bootdrop')?.trim().toLowerCase() !== 'off';
 }
 
 /** Whether `s` is a grounded Scout the falling armour can smash straight through to the floor under it. */
