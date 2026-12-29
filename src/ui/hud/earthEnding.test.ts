@@ -137,6 +137,7 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 		setItem: () => {}
 	});
 
+	const onOpen = vi.fn();
 	const onSilence = vi.fn();
 	const onTitle = vi.fn();
 	const fetchFn: Fetch =
@@ -177,6 +178,7 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 		fetch: fetchFn,
 		fetchCredits: async () => SAMPLE_CREDITS,
 		buildLabel: () => '#3411',
+		onOpen,
 		onSilence,
 		onTitle
 	});
@@ -237,7 +239,7 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 			buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i) }))
 		}) as unknown as Gamepad;
 
-	return { ending, hud, body, onSilence, onTitle, fireKey, sendKey, tapTitle, pad };
+	return { ending, hud, body, onOpen, onSilence, onTitle, fireKey, sendKey, tapTitle, pad };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -410,5 +412,16 @@ describe('Earth ending flow (#3411)', () => {
 		// Player is never stuck: Return to title still works immediately.
 		scores.all((e) => e.dataset['choice'] === 'title')[0]!.fire('click');
 		expect(onTitle).toHaveBeenCalledTimes(1);
+	});
+
+	// A click on the canvas during the stamp takes the on-foot lock back, so each way in lets it go (#3757).
+	it('tells the game as it opens, from Finish or from a run over, so the pointer lock is released', () => {
+		const won = setup();
+		won.ending.startFinish(WON, 'mouse');
+		expect(won.onOpen).toHaveBeenCalledTimes(1);
+
+		const lost = setup();
+		lost.ending.startOver({ ...WON, why: 'mia' });
+		expect(lost.onOpen).toHaveBeenCalledTimes(1);
 	});
 });

@@ -558,7 +558,7 @@ describe('liftDeckAudio pause and run-end gate (#3655)', () => {
 });
 
 describe('releases on-foot pointer lock on end-of-run and chat screens (#3757)', () => {
-	it('wires input.releaseLook() into miaScreen, nameEntry, and mpChat in main.ts', () => {
+	it('wires input.releaseLook() into miaScreen, nameEntry, earthEnding, and mpChat in main.ts', () => {
 		const miaStart = source.indexOf('const miaScreen = createMia(');
 		expect(miaStart).toBeGreaterThan(-1);
 		const miaEnd = source.indexOf('\n// The shared high-score board', miaStart);
@@ -569,6 +569,11 @@ describe('releases on-foot pointer lock on end-of-run and chat screens (#3757)',
 		expect(nameStart).toBeGreaterThan(-1);
 		const nameEnd = source.indexOf('});', nameStart);
 		expect(source.slice(nameStart, nameEnd)).toContain('input.releaseLook()');
+
+		const endingStart = source.indexOf('const earthEnding = createEarthEnding(');
+		expect(endingStart).toBeGreaterThan(-1);
+		const endingEnd = source.indexOf('\n});', endingStart);
+		expect(source.slice(endingStart, endingEnd)).toContain('onOpen: () => input.releaseLook()');
 
 		const chatStart = source.indexOf('mpChat = mountChat({');
 		expect(chatStart).toBeGreaterThan(-1);
