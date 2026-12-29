@@ -14,11 +14,14 @@ import { boxOf } from '../onfoot/furniture';
 import { code } from '../players/hands.checks';
 import { GONE_PANES } from './brokenPanes';
 import { checkHouses } from './houses.checks';
+import { isRuinId } from './ruinPlans';
 import { TOWN, townLayout } from './town';
 
 const layout = townLayout(5);
 const interiors = createInteriors(layout, TOWN.houses);
-const houses = layout.buildings.map((_, id) => interiors.interiorFor(id));
+const houses = layout.buildings
+	.map((b, id) => (b.prefab && isRuinId(b.prefab.id) ? null : interiors.interiorFor(id)))
+	.filter((h): h is Interior => h !== null);
 const pieces = (id: number, k: number) =>
 	furnishOfficeFloor(houses[id]!, k).filter((p) => !isShell(p.item));
 
