@@ -51,16 +51,23 @@ head is `failure` (cancelled is not), the sweep merges only the fix: a
 `fix-main-*` branch, or a PR whose body closes an open red-ci bug, one a run;
 the rest log `skip, main red (#<bug>)`. A PR whose head does not contain main's
 head is an untested combination: it merges only while main's latest `ci` is
-green — or, while main's own `ci` has not completed yet (and no `ci` or `visual`
-part on main has failed), when a completed, successful, non-reduced run of this
-repo's `ci.yml` on a branch in this repo (never a fork) already passed `ci` and
-`visual` on the exact same full git tree hash, such as the merge batch that just
-landed (#3647; the sweep log names the run it relied on, main's own result wins
-as soon as it exists, and any read error waits as before) — one a run, so the
-next waits on main's `ci` for that merge; an up-to-date PR merges at once. A red
-PR failing only tests an open red-ci bug names is not labelled `stuck`, and
+green (or its tree already passed, below), one a run, so the next waits on
+main's `ci` for that merge; an up-to-date PR merges at once. A red PR failing
+only tests an open red-ci bug names is not labelled `stuck`, and
 `npm run dispatch` lists it under Skipped as `red main: waits on #<bug>` (no
 slot, no follow-up) and puts that bug first in Next.
+
+**Same tree already green** (#3647). While main's own `ci` has not completed
+(and no `ci` or `visual` part on main has failed), an earlier run can stand in
+for it, such as that of the merge batch that just landed. It must be a completed,
+successful run of this repo's `ci.yml` on a branch in this repo (never a fork);
+its head's full git tree hash must equal main's; it must have run every part
+(`FULL_CI_STEPS`); and its head must have contained main when it was tested,
+since a PR's run tests its merge with main, not the head alone. Main at that time
+comes from the repo's activity log. The sweep log names the run it relied on.
+Main's own result wins as soon as it exists, and anything that can't be read
+means wait. A new or renamed job or conditional step in `ci.yml` fails the
+`ciDrift` test until it is listed in `FULL_CI_STEPS` or excepted in `ci-drift.ts`.
 
 **Merge batches** (#1776, `merge-batch.ts`). When two or more PRs are ready
 (everything above passes), the sweep tests them together before merging:

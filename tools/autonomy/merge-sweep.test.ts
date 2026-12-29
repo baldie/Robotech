@@ -1920,10 +1920,10 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 				'ci build',
 				['Run npm run build', 'Run npm run credits:verify', 'First-play budget', 'Accessibility']
 			],
-			['visual 1/3', ['Run npm run visual -- --shard 1/3']],
-			['visual 2/3', ['Run npm run visual -- --shard 2/3']],
-			['visual 3/3', ['Run npm run visual -- --shard 3/3']],
-			['visual shadows', ['Run npm run shadows']]
+			['visual 1/3', ['Run npm run build', 'Run npm run visual -- --shard 1/3']],
+			['visual 2/3', ['Run npm run build', 'Run npm run visual -- --shard 2/3']],
+			['visual 3/3', ['Run npm run build', 'Run npm run visual -- --shard 3/3']],
+			['visual shadows', ['Run npm run build', 'Run npm run shadows']]
 		];
 		let jid = 100;
 		return spec.map(([name, steps]) => {

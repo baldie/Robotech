@@ -33,8 +33,9 @@
 //      while main's own `ci` has not completed yet (and no `ci`/`visual` part
 //      has failed), a completed, successful, non-reduced run of this repo's
 //      `ci.yml` on a branch in this repo already passed `ci` and `visual` on
-//      the exact same full git tree (#3647) — one a run, and the next waits
-//      for main's `ci` on that merge. A PR already up to date merges at once.
+//      the exact same full git tree, with a head that contained main when it
+//      was tested (#3647) — one a run, and the next waits for main's `ci` on
+//      that merge. A PR already up to date merges at once.
 //      Main unreadable: it merges nothing; a containment check that fails
 //      reads as stale; a same-tree read error waits on main's `ci`;
 //   7. a merge commit, pinned to the head SHA we checked, 30 s between merges;
@@ -394,10 +395,10 @@ export const FULL_CI_STEPS: Readonly<Record<string, readonly string[]>> = {
 		'First-play budget',
 		'Accessibility'
 	],
-	'visual 1/3': ['Run npm run visual -- --shard 1/3'],
-	'visual 2/3': ['Run npm run visual -- --shard 2/3'],
-	'visual 3/3': ['Run npm run visual -- --shard 3/3'],
-	'visual shadows': ['Run npm run shadows']
+	'visual 1/3': ['Run npm run build', 'Run npm run visual -- --shard 1/3'],
+	'visual 2/3': ['Run npm run build', 'Run npm run visual -- --shard 2/3'],
+	'visual 3/3': ['Run npm run build', 'Run npm run visual -- --shard 3/3'],
+	'visual shadows': ['Run npm run build', 'Run npm run shadows']
 };
 
 /**
@@ -463,9 +464,31 @@ export function isFullCiRun(jobs: readonly WorkflowJob[]): { full: boolean; reas
 	return { full: true, reason: 'full ci and visual run' };
 }
 
+/** Slack for GitHub's clocks when placing a run among main's moves (#3647). */
+const MAIN_MOVE_SLACK_MS = 60_000;
+
+/**
+ * Main's head when a run created at `createdAt` was tested (#3647): the newest
+ * move no later than a minute after it. A move inside that minute counts, as
+ * the run may have tested it, and a head that contains the newer main contains
+ * the older one too. Throws when `moves` (newest first) cannot say.
+ */
+export function mainAsOf(moves: readonly MainMove[], createdAt: string): string {
+	const created = Date.parse(createdAt);
+	if (Number.isNaN(created)) throw new Error('run has no creation time');
+	for (const m of moves) {
+		const at = Date.parse(m.at);
+		if (Number.isNaN(at) || !m.sha) throw new Error('unreadable move of main');
+		if (at <= created + MAIN_MOVE_SLACK_MS) return m.sha;
+	}
+	throw new Error("main's listed moves do not reach back to the run");
+}
+
 /**
  * Looks for an already-green, full (non-reduced) `ci.yml` run on a branch in
- * `repo` whose commit has the exact same full git tree as `head` (#3647).
+ * `repo` whose commit has the exact same full git tree as `head` (#3647), and
+ * contained main when it was tested: a pull request's run tests GitHub's merge
+ * of its head with main, which is the head's own tree only then.
  * Never throws: on any read error it logs and returns null so the sweep waits
  * for main's own `ci` as before.
  */
@@ -491,6 +514,7 @@ export async function findGreenTreeRun(
 		return null;
 	}
 	const matches = sameTreeCiCandidates(runs, treeSha, repo);
+	let moves: MainMove[] | null = null;
 	for (const candidate of matches.slice(0, MAX_TREE_RUN_CHECKS)) {
 		let jobs: WorkflowJob[];
 		try {
@@ -503,6 +527,24 @@ export async function findGreenTreeRun(
 		}
 		const check = isFullCiRun(jobs);
 		if (check.full) {
+			let mainThen: string;
+			let contained: boolean;
+			try {
+				moves ??= await deps.mainMoves();
+				mainThen = mainAsOf(moves, candidate.createdAt);
+				contained = await deps.contains(candidate.headSha, mainThen);
+			} catch (e) {
+				log(
+					`main ${head.slice(0, 7)}: could not read main as of ci.yml run ${candidate.id} (${(e as Error).message}); waiting on main ci`
+				);
+				return null;
+			}
+			if (!contained) {
+				log(
+					`main ${head.slice(0, 7)}: ignoring same-tree ci.yml run ${candidate.id} (its head did not contain main ${mainThen.slice(0, 7)} when tested)`
+				);
+				continue;
+			}
 			return {
 				runId: candidate.id,
 				headSha: candidate.headSha,
@@ -1765,6 +1807,11 @@ export function githubDeps(
 	};
 	const treeOf = async (sha: string) =>
 		(await api<{ commit: { tree: { sha: string } } }>(`/commits/${sha}`)).commit.tree.sha;
+	const containsMain = async (sha: string, mainSha: string) => {
+		// behind_by 0: every commit of main's head is in the PR's head.
+		const c = await api<{ behind_by: number }>(`/compare/${mainSha}...${sha}`);
+		return c.behind_by === 0;
+	};
 	const mainTree: MainTreeDeps = {
 		treeOf,
 		async recentCiRuns() {
@@ -1778,6 +1825,7 @@ export function githubDeps(
 				head_commit?: { id?: string | null; tree_id?: string | null } | null;
 				status?: string | null;
 				conclusion?: string | null;
+				created_at?: string | null;
 			};
 			const body = await api<{ workflow_runs: RawWorkflowRun[] }>(
 				'/actions/workflows/ci.yml/runs?status=completed&per_page=50'
@@ -1795,7 +1843,7 @@ export function githubDeps(
 						r.head_commit && r.head_commit.id === headSha ? (r.head_commit.tree_id ?? null) : null,
 					status: r.status ?? '',
 					conclusion: r.conclusion ?? null,
-					createdAt: ''
+					createdAt: r.created_at ?? ''
 				};
 			});
 		},
@@ -1831,8 +1879,15 @@ export function githubDeps(
 			}
 			return out;
 		},
-		mainMoves: async () => [],
-		contains: async () => false
+		async mainMoves() {
+			// The repo's activity log, not main's push runs: a merge made with
+			// GITHUB_TOKEN starts no run, which would hide that move.
+			const rows = await api<{ timestamp: string; after: string }[]>(
+				'/activity?ref=refs/heads/main&per_page=100'
+			);
+			return rows.map((m) => ({ at: m.timestamp, sha: m.after }));
+		},
+		contains: containsMain
 	};
 
 	const batch: BatchDeps = {
@@ -2011,11 +2066,7 @@ export function githubDeps(
 		async mainHead() {
 			return (await api<{ sha: string }>('/commits/main')).sha;
 		},
-		async containsMain(sha, mainSha) {
-			// behind_by 0: every commit of main's head is in the PR's head.
-			const c = await api<{ behind_by: number }>(`/compare/${mainSha}...${sha}`);
-			return c.behind_by === 0;
-		},
+		containsMain,
 		async prActivity(n, sha) {
 			const commit = await api<{ commit: { committer: { date: string } | null } }>(
 				`/commits/${sha}`
