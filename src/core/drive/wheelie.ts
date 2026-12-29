@@ -101,9 +101,9 @@ export const CYCLONE_AXLES = {
 	rear: { up: 0.368, ahead: -0.832 }
 } as const;
 
-/** `?wheelie=on` (Options > Experimental > Cyclone wheelie, #3235): `sim`. Off, pulling back brakes over a held button and no wheel leaves the road. */
+/** `?wheelie=off` (standard on Earth since #3731; #3235, #3378): `sim`. Off, pulling back brakes over a held button and no wheel leaves the road. */
 export function pickWheelie(search: string): boolean {
-	return new URLSearchParams(search).get('wheelie')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('wheelie')?.trim().toLowerCase() !== 'off';
 }
 
 /** Nearer the road than this (radians, under a millimetre at the tyre), it is down. */

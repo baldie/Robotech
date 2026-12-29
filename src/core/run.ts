@@ -2099,6 +2099,8 @@ export interface RunStep {
 	readonly rocks?: Vec3;
 	/** What the town's swing doors did this step (#3366, earth/swingDoors): shoved open, clapped shut, hit a stop. */
 	readonly swings?: readonly DoorSwing[];
+	/** Flocks of rooftop birds startled off their perches this step (#3467, earth/birdStep): where each took off from. */
+	readonly birds?: { readonly startled: readonly Vec3[] };
 	/** Earth garages whose doors began rolling up this step (#3460), on the sim clock. Absent: none. */
 	readonly garageDoors?: readonly GarageDoorEvent[];
 	/** Lunk's truck tailgates that began dropping or closing this step (#3460). Absent: none. */
