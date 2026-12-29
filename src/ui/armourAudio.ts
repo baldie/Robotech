@@ -98,6 +98,8 @@ export function createArmourAudio(
 	let activeBlow: ActiveVoice | null = null;
 	let activeSkid: { readonly surface: ArmourSkidSurface; readonly voice: ActiveVoice } | null =
 		null;
+	/** Skid takes still sounding: a new one starts over the last one's tail, and both stop together. */
+	const skidVoices = new Set<ActiveVoice>();
 	let skidNextAt = 0;
 
 	function decode(
@@ -123,6 +125,7 @@ export function createArmourAudio(
 		lastBlowAt = null;
 		activeBlow = null;
 		activeSkid = null;
+		skidVoices.clear();
 		skidNextAt = 0;
 		for (const clip of Object.keys(ARMOUR_URLS) as ArmourClip[])
 			decode(ctx, ARMOUR_URLS[clip])
@@ -303,8 +306,8 @@ export function createArmourAudio(
 	}
 
 	function stopSkid(fadeS: number) {
-		if (!activeSkid) return;
-		fadeOut(activeSkid.voice, fadeS);
+		for (const voice of skidVoices) fadeOut(voice, fadeS);
+		skidVoices.clear();
 		activeSkid = null;
 	}
 
@@ -467,12 +470,14 @@ export function createArmourAudio(
 			}
 			const voice: ActiveVoice = { ctx, master, sources, nodes };
 			activeSkid = { surface: active.surface, voice };
+			skidVoices.add(voice);
 			let left = sources.length;
 			for (const s of sources)
 				s.onended = () => {
 					if (--left > 0) return;
 					for (const src of sources) src.disconnect();
 					for (const n of nodes) n.disconnect();
+					skidVoices.delete(voice);
 					if (activeSkid?.voice === voice) activeSkid = null;
 				};
 		},

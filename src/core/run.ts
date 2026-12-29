@@ -2697,7 +2697,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 								was,
 								carFuses(
 									flewBy(
-										acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run),
+										acquired(was, alarmed(was, movedStruck(heard, rules), rules), rules, body.run),
 										rules
 									),
 									rules
@@ -3068,23 +3068,25 @@ export function blastsOnMoved(step: RunStep, rules: RunRules): RunStep {
 }
 
 /** First contact (#266): the step the mission went from free flight to contact. */
-function acquired(was: Run, step: RunStep, driven?: Run): RunStep {
+function acquired(was: Run, step: RunStep, rules: RunRules, driven?: Run): RunStep {
 	const first = firstContact(was.mission.phase, step.run.mission.phase)
 		? { ...step, acquired: true as const }
 		: step;
-	return driven ? carStruck(driven, first) : first;
+	return driven ? carStruck(driven, first, rules) : first;
 }
 
 /**
  * The driven car (#810) after the fight: hit by a foe's round or a blast since
  * its own step (`driven`, the run as the body left it), and whether that hit
  * killed it. The drive step only knows the deaths it caused (a crash); this
- * adds the rest, for the ear and the eye.
+ * adds the rest, for the ear and the eye. A blow the Cyclone's armour takes is
+ * no car hit (#3448): `armourHurt` tells that one, and it has its own sound.
  */
-export function carStruck(driven: Run, step: RunStep): RunStep {
+export function carStruck(driven: Run, step: RunStep, rules: Pick<RunRules, 'drive'>): RunStep {
 	const a = driven.drive;
 	const b = step.run.drive;
 	if (!a || !b || a.id !== b.id || b.health >= a.health) return step;
+	if (rules.drive?.code.inArmour(b)) return step;
 	const died = b.dead && !a.dead;
 	const was = step.drive ?? {};
 	return {

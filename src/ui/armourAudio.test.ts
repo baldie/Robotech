@@ -225,6 +225,20 @@ describe('createArmourAudio (#3448)', () => {
 		expect(dirtSources.every((s) => s.stopped)).toBe(true);
 	});
 
+	it('stopping while one skid take runs into the next fades both', async () => {
+		const w = fakeEngine();
+		w.audio.warm();
+		await settle();
+		w.audio.skid({ surface: 'road', speed: 25 });
+		const first = [...w.sources];
+		w.ctx.currentTime = ARMOUR_SOUND.skid.gapS + 0.01;
+		w.audio.skid({ surface: 'road', speed: 25 });
+		expect(w.sources.length).toBeGreaterThan(first.length);
+		expect(first.some((s) => s.stopped)).toBe(false);
+		w.audio.skid(null);
+		expect(w.sources.every((s) => s.stopped)).toBe(true);
+	});
+
 	it('is silent with no bus or a suspended context, and stop() halts active voices', async () => {
 		const silent = createArmourAudio({ bus: () => null });
 		silent.warm();

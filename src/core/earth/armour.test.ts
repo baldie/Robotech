@@ -1,6 +1,7 @@
 // Fighting with the Cyclone (#2915), as the game plays it: the pilot's hands
 // through `stepRun`, in the saddle, folding it into armour and back.
 import { describe, expect, it } from 'vitest';
+import { driveCues } from '../audio/drive';
 import { citySim } from '../city/simCity';
 import { TIERS, VERITECH } from '../combat/damage';
 import { CAR_FIRE, distanceToCar, DRIVE, forwardSpeed, type Drive, type MovedCar } from '../drive';
@@ -681,6 +682,13 @@ describe('winning and losing (#2915)', () => {
 		}
 		const lost = clawed(run);
 		expect(lost.death.mia).not.toBeNull();
+	});
+
+	it('a Scout’s blow is told as the armour’s, and never sounds a car crash as well (#3448)', () => {
+		const steps = play(facing(armoured(), 20), 60 * 20, STILL);
+		const blows = steps.filter((s) => s.armour?.hurt);
+		expect(blows.length).toBeGreaterThan(0);
+		for (const { drive } of blows) expect(!!drive && driveCues(drive, 0).crunch).toBe(false);
 	});
 
 	it('in the saddle one is still enough', () => {
