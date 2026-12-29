@@ -5,6 +5,7 @@
  * It only ever reads the step and writes the flocks. Nothing here makes a noise
  * or a pulse, so no Invid can learn anything from a bird.
  */
+import type { Vec3 } from '../math';
 import type { Run, RunRules, RunStep } from '../run';
 import { flocksAtStart, stepFlocks, type BirdTuning, type Perch, type Scare } from './birds';
 import { scoutUp } from './scout';
@@ -59,7 +60,7 @@ function scaresOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
 	return out;
 }
 
-/** `step` with every flock it scared gone up. */
+/** `step` with every flock it scared gone up, and where each burst from (#3467). */
 function startled(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const kit = rules.birds;
@@ -72,7 +73,20 @@ function startled(step: RunStep, rules: RunRules): RunStep {
 		run.clock,
 		kit.tuning
 	);
-	return birds === run.birds ? step : { ...step, run: { ...run, birds } };
+	if (birds === run.birds) return step;
+	const tookOff: Vec3[] = [];
+	for (let k = 0; k < birds.length; k++) {
+		const next = birds[k]!;
+		if (next !== run.birds[k] && next.from !== undefined) {
+			const { x, y, z } = kit.at[next.from]!;
+			tookOff.push({ x, y, z });
+		}
+	}
+	return {
+		...step,
+		run: { ...run, birds },
+		...(tookOff.length ? { birds: { startled: tookOff } } : {})
+	};
 }
 
 /** What `RunRules.birds` brings with it, for `stepRun`. */

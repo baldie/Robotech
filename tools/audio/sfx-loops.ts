@@ -446,7 +446,15 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's proximity mine arming click on Earth (#3458): 0.486 s master (48 kHz
 	// stereo), shipped whole, -11.4 LUFS (Ogg), true peak -6.92 dBFS (AAC -3.09 dBFS);
 	// core/audio/mines levels and places it.
-	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' }
+	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' },
+	// David's rooftop birds bursting up on Earth, take 1 (#3467): 2.280 s master (48 kHz
+	// stereo), auto-trimmed to 1.860 s (0.185-2.045 s), -26.1 LUFS (Ogg), true peak
+	// -3.6 dBFS (AAC -2.9 dBFS); core/audio/birds levels, pans and rotates takes.
+	{ name: 'earth_birds_1', master: 'earth_birds_1.wav' },
+	// David's rooftop birds bursting up on Earth, take 2 (#3467): 3.000 s master (48 kHz
+	// stereo), auto-trimmed to 2.845 s (0.000-2.845 s), -36.4 LUFS (Ogg), true peak
+	// -19.5 dBFS (AAC -20.9 dBFS); core/audio/birds levels, pans and rotates takes.
+	{ name: 'earth_birds_2', master: 'earth_birds_2.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

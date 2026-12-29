@@ -6,6 +6,7 @@
 import { BED, CITY_URLS } from './cityAudio';
 import { ALARM_URLS } from './carAlarmAudio';
 import { ARMOUR_CHANGE_URLS } from './armourChangeAudio';
+import { BIRD_URLS } from './birdAudio';
 import { MINE_URLS } from './mineAudio';
 import { BLAST_URLS } from './blastDoorAudio';
 import { REPAIR_URLS } from './repairAudio';
@@ -49,6 +50,7 @@ export function lazySfxFiles(): Record<string, string> {
 		landing_gear: GEAR_URLS.landing_gear,
 		...FIRE_URLS,
 		...ARMOUR_CHANGE_URLS,
+		...BIRD_URLS,
 		...MINE_URLS,
 		...SHOP_URLS,
 		...SHELL_URLS

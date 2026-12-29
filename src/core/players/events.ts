@@ -246,7 +246,8 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	// A tool's alone (#3507, #3509): no player is ever told what a Scout was thinking or the experiment's order log.
 	minds: () => [],
 	orders: () => [],
-	swings: worlds((s) => s[0]?.at)
+	swings: worlds((s) => s[0]?.at),
+	birds: worlds((b) => b.startled[0])
 };
 
 const FIELDS = Object.keys(TOLD) as Field[];

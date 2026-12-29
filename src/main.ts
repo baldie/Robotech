@@ -326,6 +326,7 @@ import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
+import type { BirdAudio } from './ui/birdAudio';
 import type { MineAudio } from './ui/mineAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
@@ -2869,6 +2870,19 @@ function mineAudioWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('Earth mine sounds are unavailable:', error));
 }
+/** Rooftop bird burst sounds on Earth (#3467, ui/birdAudio): loaded on Earth only. */
+let birdAudio: BirdAudio | null = null;
+let birdAudioAsked = false;
+function birdAudioWanted(): void {
+	if (birdAudioAsked) return;
+	birdAudioAsked = true;
+	void import('./ui/birdAudio')
+		.then(({ createBirdAudio }) => {
+			birdAudio = createBirdAudio(engineSound, { lowPower: isLowPower() });
+			birdAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('Earth bird sounds are unavailable:', error));
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -4492,6 +4506,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
+	birdAudio?.stop();
 	mineAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
@@ -5179,6 +5194,11 @@ engine.runRenderLoop(() => {
 		if (step.mines?.planted || step.mines?.armed?.length) {
 			mineAudioWanted();
 			mineAudio?.step(step.mines, heardFrom());
+		}
+		// Rooftop birds startled off a roof or tree on Earth (#3467): heard louder nearer, panned from their perch.
+		if (step.birds?.startled.length) {
+			birdAudioWanted();
+			birdAudio?.step(step.birds, heardFrom());
 		}
 		for (const at of step.mines?.blew ?? []) {
 			cityHit()?.('missile', at);
@@ -6032,6 +6052,11 @@ engine.runRenderLoop(() => {
 	if (run.mines) {
 		mineAudioWanted();
 		mineAudio?.warm();
+	}
+	// Rooftop bird sounds on Earth (#3467): warm once on Earth, ahead of the first startled flock.
+	if (run.birds) {
+		birdAudioWanted();
+		birdAudio?.warm();
 	}
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {

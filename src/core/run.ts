@@ -2081,6 +2081,8 @@ export interface RunStep {
 	readonly rocks?: Vec3;
 	/** What the town's swing doors did this step (#3366, earth/swingDoors): shoved open, clapped shut, hit a stop. */
 	readonly swings?: readonly DoorSwing[];
+	/** Flocks of rooftop birds startled off their perches this step (#3467, earth/birdStep): where each took off from. */
+	readonly birds?: { readonly startled: readonly Vec3[] };
 }
 
 /** A Soldier's laser as it fires (#3424): from its forearm to what it met, a window's glass (`pane`) or the player (`hit`) among it. */
