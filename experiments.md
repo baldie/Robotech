@@ -66,7 +66,7 @@
 | The Enforcer's beam waits at an even scale, so its shader is built in the frame it first fires (#3625) → stretch it before it is compiled | 1 | kept (PR #3630, merged 2026-12-28): links in play `1 -> 0`, 3 of 3 | E40 |
 | A Shock Trooper's body is copied from the model in the frame it first climbs out (#3627) → make three at load | 1 | kept (PR #3631, merged 2026-12-28): that frame `27-59 -> 14-18 ms` | E41 |
 | Both Royal Command Battloids, a Soldier and a full wave break the frame budget, with or without a house falling (#3432) | 0 | closed on cloud CPU: p95 9.3-10.4 ms; one 31-34 ms frame after the fall (E37's); real phone unmeasured | E42 |
-| A Royal Command Battloid's body is made in the frame its wave sets out (#3716) → make one of each colour at load | 1 | open until merged: that frame `118-129 -> 21-28 ms` (wave 19), `64-82 -> 10-11 ms` (wave 16) | E43 |
+| A Royal Command Battloid's body is made in the frame its wave sets out (#3716) → make one of each colour at load | 1 | kept (PR #3724, merged 2026-12-29): that frame `118-129 -> 21-28 ms` (wave 19), `64-82 -> 10-11 ms` (wave 16) | E43 |
 | A Soldier's body made at load shortens its wave's first frame (#3716) | 1 | rejected: `19-20 -> 17-22 ms` | E43 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
 
@@ -1098,3 +1098,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Load:** time behind the card 4.3-5.4 s before, 4.2-4.7 s after, nine loads each.
 - **Harness lessons:** an unminified build needs `tools/budget/boot-chunk.json` raised in the scratch copy. `ci:fast` took 15 min on this cold container. Never fetch `decision-media`: read `perf/main.jsonl` through the contents API.
 - **Rollback:** revert the PR.
+
+### E43 update — 2026-12-29
+
+- PR #3724 merged 2026-12-29. Kept.
