@@ -542,7 +542,13 @@ import {
 } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import { makesBoard } from './core/score/board';
+import {
+	cleanSpeedrunLink,
+	isSpeedrunEligible,
+	makesBoard,
+	type BoardList
+} from './core/score/board';
+import { scoreOf } from './core/score/score';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';
 import {
@@ -731,16 +737,16 @@ const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
 const experimentWords = experimentSearch(location.search, bootExperiments);
-const linkSearch = withSkipIntro(
-	perfCaptureSearch(
-		startBiomeSearch(
-			bootGraphicsSearch(location.search, experimentWords, bootGraphics),
-			bootStartBiome
-		),
-		bootPerfCapture
+/** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
+const speedrunCheckSearch = perfCaptureSearch(
+	startBiomeSearch(
+		bootGraphicsSearch(location.search, experimentWords, bootGraphics),
+		bootStartBiome
 	),
-	consumeSkipIntroOnce(sessionStore())
+	bootPerfCapture
 );
+const speedrunLinkOk = cleanSpeedrunLink(speedrunCheckSearch);
+const linkSearch = withSkipIntro(speedrunCheckSearch, consumeSkipIntroOnce(sessionStore()));
 /** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
 const continued = consumeContinue(sessionStore());
 // A title the page put away is none to launch from (#3304).
@@ -2361,13 +2367,23 @@ const miaScreen = createMia(
 	},
 	() => input.releaseLook()
 );
-// The shared high-score board (#1589): on the multiplayer relay (core/net/host), `?scores=off` none.
-// Earth's runs have a list of their own (#2906).
-const scoresUrl = pickScoresUrl(
-	search,
-	mpServerUrl(import.meta.env.PROD),
-	onEarth ? 'earth' : 'city'
-);
+// The shared high-score boards (#1589, #2906, #3750): City Section 2, Earth, and Fastest runs; `?scores=off` none.
+const scoresRelay = mpServerUrl(import.meta.env.PROD);
+const scoresUrls: Readonly<Record<BoardList, string | null>> = {
+	city: pickScoresUrl(search, scoresRelay, 'city'),
+	earth: pickScoresUrl(search, scoresRelay, 'earth'),
+	speed: pickScoresUrl(search, scoresRelay, 'speed')
+};
+const scoresUrl = onEarth ? scoresUrls.earth : scoresUrls.city;
+// Capture-only speedrun preview (`?shotspeed=<ms>`, `view`): only with `?scores=off` or a local relay,
+// never against the live production relay, and `cleanSpeedrunLink` rejects it.
+const rawShotSpeed = Number(new URLSearchParams(search).get('shotspeed'));
+const localOrOffScores = (url: string | null) =>
+	url === null || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
+const shotSpeedMs =
+	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed)
+		? Math.round(rawShotSpeed)
+		: null;
 const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // The high score's name entry (#1589): at a run's end, when the score makes the board's
 // top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
@@ -2376,10 +2392,11 @@ const nameEntry = createNameEntry(hud, {
 	skipped: () => canvas.focus({ preventScroll: true }),
 	onOpen: () => input.releaseLook()
 });
-// Earth's ending (#3411): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores -> title;
+// Earth's ending (#3411, #3750): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores (+ Fastest runs) -> title;
 // or dying / End run on Earth -> Earth scores -> title.
 const earthEnding = createEarthEnding(hud, {
 	scoresUrl,
+	speedScoresUrl: scoresUrls.speed,
 	fetch: pageFetch,
 	fetchCredits: async () => {
 		try {
@@ -2481,7 +2498,32 @@ const waves = wireWaves({
 	earth: onEarth && !!rules.invid,
 	finish: () => {
 		const over = wonOver(run);
-		if (over) earthEnding.startFinish(over, hudDevice());
+		if (!over) return;
+		if (shotSpeedMs !== null) {
+			const kills = Math.max(over.kills, 20);
+			const scouts = 13;
+			earthEnding.startFinish(
+				{
+					...over,
+					kills,
+					scouts,
+					ms: shotSpeedMs,
+					score: scoreOf({ kills, scouts, worth: over.worth, ms: shotSpeedMs })
+				},
+				hudDevice(),
+				true
+			);
+			return;
+		}
+		const speedrun = isSpeedrunEligible({
+			fromNormalStart: !!continued?.speedrun,
+			search: speedrunCheckSearch,
+			multiplayer: sharedWorld || !!joinedCity,
+			why: over.why,
+			endless: over.endless,
+			wave: over.wave
+		});
+		earthEnding.startFinish(over, hudDevice(), speedrun);
 	},
 	endingActive: () => earthEnding.open,
 	act: actOn,
@@ -2498,7 +2540,10 @@ let leaving = false;
  * while Earth is already loading: a phone may not have room for both.
  */
 function goOnward() {
-	if (leaving || !markContinue(sessionStore(), carriedOf(run))) return;
+	const fullRunEligible =
+		speedrunLinkOk && !sharedWorld && !joinedCity && biome === 'space' && !!rules.arrival;
+	const carried = fullRunEligible ? { ...carriedOf(run), speedrun: true as const } : carriedOf(run);
+	if (leaving || !markContinue(sessionStore(), carried)) return;
 	leaving = true;
 	worldCover.leave();
 	// This frame is the last: none after it takes the card down again.
@@ -4641,8 +4686,11 @@ const menu = createSettingsMenu({
 	canOpen: (via) =>
 		!worldCover.on &&
 		menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up()),
-	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
-	hiscores: { url: scoresUrl, fetch: pageFetch },
+	// The shared high-score boards (#1589, #3750): City Section 2, Earth, and Fastest runs, asked of the relay when shown.
+	hiscores: {
+		source: { urls: scoresUrls, initial: onEarth ? 'earth' : 'city' },
+		fetch: pageFetch
+	},
 	// End run (#1590): in an endless run not yet over.
 	endRun: {
 		shown: () =>

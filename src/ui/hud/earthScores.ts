@@ -15,7 +15,7 @@
  */
 import { createPadMenu } from '../../core/input/menu';
 import type { RunOver } from '../../core/run';
-import { makesBoard, type BoardView } from '../../core/score/board';
+import { makesBoard, projectedRank, type BoardView } from '../../core/score/board';
 import { NAME_MAX, nameRefusal, REFUSAL_TEXT } from '../../core/score/vulgar';
 import { createMenuFocus, type FocusTarget } from '../settings/controller';
 import {
@@ -24,8 +24,10 @@ import {
 	mineIds,
 	pageStore,
 	postScore,
+	recordBestSpeed,
 	rememberMine,
-	type Fetch
+	type Fetch,
+	type PostAnswer
 } from '../settings/hiscores';
 import { padEdit, prefillName, type NameEditAct } from './nameEdit';
 import { scoreText, timeText } from './nameEntry';
@@ -57,6 +59,8 @@ export interface EarthScoresOptions {
 	readonly onTitle: () => void;
 }
 
+type ShownBoard = 'earth' | 'speed';
+
 export function createEarthScores(parent: HTMLElement, options: EarthScoresOptions) {
 	const screen = document.createElement('div');
 	screen.id = 'earth-scores';
@@ -78,7 +82,12 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	const detailEl = document.createElement('p');
 	detailEl.className = 'prompt';
 
-	// Inline name entry (shown when the score makes Earth's board).
+	// Speedrun summary (#3750): shown for an eligible finished run (time, rank, personal best).
+	const speedEl = document.createElement('p');
+	speedEl.className = 'speed-summary';
+	speedEl.hidden = true;
+
+	// Inline name entry (shown once when the run makes either board).
 	const entryBox = document.createElement('div');
 	entryBox.className = 'scores-entry';
 	entryBox.hidden = true;
@@ -111,10 +120,26 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	entryActions.append(saveBtn, skipBtn);
 	entryBox.append(label, field, why, entryActions);
 
-	// Earth's top-10 board.
+	// Top-10 board: Earth High Scores, and beside it Fastest runs on an eligible finish (#3750).
 	const boardBox = document.createElement('section');
 	boardBox.className = 'scores-board';
 	boardBox.setAttribute('aria-labelledby', 'earth-board-title');
+	const boardTabs = document.createElement('div');
+	boardTabs.className = 'scores-tabs';
+	boardTabs.setAttribute('role', 'tablist');
+	boardTabs.setAttribute('aria-label', 'Leaderboard');
+	boardTabs.hidden = true;
+	const speedTab = document.createElement('button');
+	speedTab.type = 'button';
+	speedTab.setAttribute('role', 'tab');
+	speedTab.dataset['board'] = 'speed';
+	speedTab.textContent = 'Fastest runs';
+	const earthTab = document.createElement('button');
+	earthTab.type = 'button';
+	earthTab.setAttribute('role', 'tab');
+	earthTab.dataset['board'] = 'earth';
+	earthTab.textContent = 'Earth High Scores';
+	boardTabs.append(speedTab, earthTab);
 	const boardTitle = document.createElement('h3');
 	boardTitle.id = 'earth-board-title';
 	boardTitle.textContent = 'Earth High Scores';
@@ -124,7 +149,7 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	const boardList = document.createElement('ol');
 	boardList.className = 'scores-list';
 	boardList.hidden = true;
-	boardBox.append(boardTitle, boardStatus, boardList);
+	boardBox.append(boardTabs, boardTitle, boardStatus, boardList);
 
 	// Always-available exit to the title screen.
 	const footer = document.createElement('div');
@@ -135,13 +160,14 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	titleBtn.dataset['choice'] = 'title';
 	footer.append(titleBtn);
 
-	card.append(stamp, scoreEl, detailEl, entryBox, boardBox, footer);
+	card.append(stamp, scoreEl, detailEl, speedEl, entryBox, boardBox, footer);
 	screen.append(card);
 	parent.append(screen);
 
 	const targets = (): FocusTarget[] => {
 		if (screen.hidden) return [];
-		return entryBox.hidden ? [titleBtn] : [field, saveBtn, skipBtn, titleBtn];
+		const tabs: FocusTarget[] = boardTabs.hidden ? [] : [speedTab, earthTab];
+		return entryBox.hidden ? [...tabs, titleBtn] : [field, saveBtn, skipBtn, ...tabs, titleBtn];
 	};
 	const focus = createMenuFocus(targets, () => document.activeElement);
 	const pad = createPadMenu();
@@ -150,6 +176,16 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	const pressed = new Set<string>();
 
 	let activeOver: RunOver | null = null;
+	let isSpeedrun = false;
+	let activeBoard: ShownBoard = 'earth';
+	let earthView: BoardView | null = null;
+	let speedView: BoardView | null = null;
+	let speedRank: number | null = null;
+	let makesEarth = false;
+	let makesSpeed = false;
+	let savedEarth = false;
+	let savedSpeed = false;
+	let bestInfo: { readonly best: number; readonly isNew: boolean } | null = null;
 	let saving = false;
 	let askId = 0;
 
@@ -160,9 +196,10 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 		boardList.hidden = true;
 	}
 
-	function renderBoard(view: BoardView) {
-		const rows = boardRows(view, mineIds(pageStore()));
-		if (!rows.length) return sayBoard('No scores yet.');
+	function renderBoard(view: BoardView, which: ShownBoard) {
+		const rows = boardRows(view, mineIds(pageStore()), which);
+		if (!rows.length)
+			return sayBoard(which === 'speed' ? 'No fastest runs yet.' : 'No scores yet.');
 		boardStatus.hidden = true;
 		boardList.hidden = false;
 		boardList.replaceChildren(
@@ -182,6 +219,44 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 		);
 	}
 
+	function renderTabs() {
+		speedTab.setAttribute('aria-selected', String(activeBoard === 'speed'));
+		earthTab.setAttribute('aria-selected', String(activeBoard === 'earth'));
+	}
+
+	function renderActiveBoard() {
+		renderTabs();
+		const url = activeBoard === 'speed' ? (options.speedScoresUrl ?? null) : options.scoresUrl;
+		if (!url) return sayBoard('The board is off (?scores=off)');
+		const view = activeBoard === 'speed' ? speedView : earthView;
+		if (!view) return sayBoard("The board can't be reached right now.");
+		renderBoard(view, activeBoard);
+	}
+
+	function renderSpeedSummary() {
+		if (!isSpeedrun || !activeOver) {
+			speedEl.hidden = true;
+			speedEl.textContent = '';
+			return;
+		}
+		const parts = [`Time ${timeText(activeOver.ms)}`];
+		if (speedRank !== null) parts.push(`#${speedRank} on Fastest runs`);
+		else if (makesSpeed && speedView) parts.push('Makes Fastest runs');
+		if (bestInfo) {
+			parts.push(
+				bestInfo.isNew ? 'New personal best!' : `Personal best ${timeText(bestInfo.best)}`
+			);
+		}
+		speedEl.textContent = parts.join(' · ');
+		speedEl.hidden = false;
+	}
+
+	function switchBoard(next: ShownBoard) {
+		if (activeBoard === next) return;
+		activeBoard = next;
+		renderActiveBoard();
+	}
+
 	function hideEntry() {
 		saving = false;
 		saveBtn.removeAttribute('aria-disabled');
@@ -189,7 +264,14 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 		why.textContent = '';
 	}
 
+	function entryLabel(): string {
+		if (makesSpeed && makesEarth) return 'New high score & fastest run — your name';
+		if (makesSpeed) return 'Fastest run — your name';
+		return 'New high score — your name';
+	}
+
 	function showEntry() {
+		label.textContent = entryLabel();
 		field.value = prefillName(stored(JOIN_NAME_KEY), stored(LAST_NAME_KEY));
 		why.textContent = '';
 		entryBox.hidden = false;
@@ -201,6 +283,18 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	function close() {
 		askId++;
 		activeOver = null;
+		isSpeedrun = false;
+		earthView = null;
+		speedView = null;
+		speedRank = null;
+		makesEarth = false;
+		makesSpeed = false;
+		savedEarth = false;
+		savedSpeed = false;
+		bestInfo = null;
+		speedEl.hidden = true;
+		boardTabs.hidden = true;
+		boardTitle.hidden = false;
 		hideEntry();
 		screen.hidden = true;
 		document.body.classList.remove('earth-scores');
@@ -210,6 +304,18 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	function goTitle() {
 		close();
 		options.onTitle();
+	}
+
+	function postError(answer: PostAnswer | null): string | null {
+		if (!answer) return "Couldn't reach the board. Save to try again, or Skip";
+		if ('throttled' in answer) return 'One score at a time. Try again in a moment';
+		if ('refused' in answer) {
+			const r = answer.refused;
+			return r === 'empty' || r === 'long' || r === 'vulgar'
+				? REFUSAL_TEXT[r]
+				: 'The board refused this run';
+		}
+		return null;
 	}
 
 	async function trySave() {
@@ -226,7 +332,9 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 		} catch {
 			// Private window: pre-fill skipped.
 		}
-		if (!options.scoresUrl) {
+		const wantEarth = makesEarth && !savedEarth && !!options.scoresUrl;
+		const wantSpeed = isSpeedrun && makesSpeed && !savedSpeed && !!options.speedScoresUrl;
+		if (!wantEarth && !wantSpeed) {
 			hideEntry();
 			document.body.dataset['earthScores'] = 'saved';
 			titleBtn.focus({ preventScroll: true });
@@ -237,44 +345,55 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 		why.textContent = 'Saving…';
 		const over = activeOver;
 		const mine = askId;
-		const answer = await postScore(
-			options.scoresUrl,
-			{
-				name,
-				kills: over.kills,
-				scouts: over.scouts,
-				worth: over.worth,
-				ms: over.ms,
-				wave: over.wave,
-				build: options.buildLabel().slice(0, 40)
-			},
-			options.fetch
-		);
+		const payload = {
+			name,
+			kills: over.kills,
+			scouts: over.scouts,
+			worth: over.worth,
+			ms: over.ms,
+			wave: over.wave,
+			build: options.buildLabel().slice(0, 40)
+		};
+		const [earthAns, speedAns] = await Promise.all([
+			wantEarth
+				? postScore(options.scoresUrl!, payload, options.fetch)
+				: Promise.resolve(undefined),
+			wantSpeed
+				? postScore(options.speedScoresUrl!, payload, options.fetch)
+				: Promise.resolve(undefined)
+		]);
 		if (mine !== askId || !saving) return;
 		saving = false;
 		saveBtn.removeAttribute('aria-disabled');
-		if (!answer) {
-			why.textContent = "Couldn't reach the board. Save to try again, or Skip";
+
+		let firstErr: string | null = null;
+		if (earthAns !== undefined) {
+			const err = postError(earthAns);
+			if (err) firstErr ??= err;
+			else if (earthAns && 'id' in earthAns) {
+				savedEarth = true;
+				earthView = earthAns.view;
+				rememberMine(pageStore(), earthAns.id);
+			}
+		}
+		if (speedAns !== undefined) {
+			const err = postError(speedAns);
+			if (err) firstErr ??= err;
+			else if (speedAns && 'id' in speedAns) {
+				savedSpeed = true;
+				speedView = speedAns.view;
+				speedRank = speedAns.rank;
+				rememberMine(pageStore(), speedAns.id);
+			}
+		}
+		renderSpeedSummary();
+		renderActiveBoard();
+		if (firstErr) {
+			why.textContent = firstErr;
 			field.focus();
 			return;
 		}
-		if ('throttled' in answer) {
-			why.textContent = 'One score at a time. Try again in a moment';
-			field.focus();
-			return;
-		}
-		if ('refused' in answer) {
-			const r = answer.refused;
-			why.textContent =
-				r === 'empty' || r === 'long' || r === 'vulgar'
-					? REFUSAL_TEXT[r]
-					: 'The board refused this run';
-			field.focus();
-			return;
-		}
-		rememberMine(pageStore(), answer.id);
 		hideEntry();
-		renderBoard(answer.view);
 		document.body.dataset['earthScores'] = 'saved';
 		titleBtn.focus({ preventScroll: true });
 	}
@@ -288,6 +407,8 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	saveBtn.addEventListener('click', () => void trySave());
 	skipBtn.addEventListener('click', skipEntry);
 	titleBtn.addEventListener('click', goTitle);
+	speedTab.addEventListener('click', () => switchBoard('speed'));
+	earthTab.addEventListener('click', () => switchBoard('earth'));
 	field.addEventListener('input', () => {
 		if (why.textContent && !saving) why.textContent = '';
 	});
@@ -304,7 +425,16 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 			return;
 		}
 		if (event.code === 'Tab') focus.trapTab(event);
-		else if (event.key === 'Escape' && !entryBox.hidden) {
+		else if (
+			(event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+			!boardTabs.hidden &&
+			(event.target === speedTab || event.target === earthTab)
+		) {
+			event.preventDefault();
+			const next: ShownBoard = activeBoard === 'speed' ? 'earth' : 'speed';
+			switchBoard(next);
+			(next === 'speed' ? speedTab : earthTab).focus();
+		} else if (event.key === 'Escape' && !entryBox.hidden) {
 			event.preventDefault();
 			skipEntry();
 		} else if (event.key === 'Enter' && event.target === field) {
@@ -332,39 +462,66 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	}
 
 	return {
-		show(over: RunOver, _opts?: { readonly speedrun?: boolean }) {
+		show(over: RunOver, opts?: { readonly speedrun?: boolean }) {
 			const mine = ++askId;
 			activeOver = over;
+			isSpeedrun = !!opts?.speedrun && over.why === 'won' && !over.endless;
+			activeBoard = isSpeedrun ? 'speed' : 'earth';
+			earthView = null;
+			speedView = null;
+			speedRank = null;
+			makesEarth = false;
+			makesSpeed = false;
+			savedEarth = false;
+			savedSpeed = false;
+			bestInfo = isSpeedrun ? recordBestSpeed(pageStore(), over.ms) : null;
 			pressed.clear();
 			hideEntry();
 			stamp.textContent = over.why === 'won' ? 'Mission Complete' : 'Run Over';
 			scoreEl.textContent = scoreText(over.score);
 			detailEl.textContent = `Wave ${over.wave} · ${over.kills} down · ${timeText(over.ms)}`;
+			boardTabs.hidden = !isSpeedrun;
+			boardTitle.hidden = isSpeedrun;
+			renderTabs();
+			renderSpeedSummary();
 			screen.hidden = false;
 			document.body.classList.add('earth-scores');
 			document.body.dataset['earthScores'] = 'loading';
-			if (!options.scoresUrl) {
+
+			const earthUrl = options.scoresUrl;
+			const speedUrl = isSpeedrun ? (options.speedScoresUrl ?? null) : null;
+			if (!earthUrl && !speedUrl) {
 				sayBoard('The board is off (?scores=off)');
-				if (over.score > 0) showEntry();
+				makesEarth = over.score > 0;
+				makesSpeed = isSpeedrun && over.ms > 0;
+				if (makesEarth || makesSpeed) showEntry();
 				else {
 					document.body.dataset['earthScores'] = 'board';
 					titleBtn.focus({ preventScroll: true });
 				}
 				return;
 			}
-			sayBoard('Loading Earth high scores…');
+			sayBoard(isSpeedrun ? 'Loading Fastest runs…' : 'Loading Earth high scores…');
 			titleBtn.focus({ preventScroll: true });
-			void fetchBoard(options.scoresUrl, options.fetch, FETCH_TIMEOUT_MS).then((view) => {
+			void Promise.all([
+				earthUrl ? fetchBoard(earthUrl, options.fetch, FETCH_TIMEOUT_MS) : Promise.resolve(null),
+				speedUrl ? fetchBoard(speedUrl, options.fetch, FETCH_TIMEOUT_MS) : Promise.resolve(null)
+			]).then(([fetchedEarth, fetchedSpeed]) => {
 				if (mine !== askId || screen.hidden) return;
-				if (!view) {
-					sayBoard("The board can't be reached right now.");
+				earthView = fetchedEarth;
+				speedView = fetchedSpeed;
+				makesEarth =
+					!!fetchedEarth && over.score > 0 && makesBoard(over.score, fetchedEarth, 'earth');
+				makesSpeed = isSpeedrun && !!fetchedSpeed && makesBoard(over.ms, fetchedSpeed, 'speed');
+				speedRank = isSpeedrun && fetchedSpeed ? projectedRank(over.ms, fetchedSpeed) : null;
+				renderSpeedSummary();
+				renderActiveBoard();
+				if (makesEarth || makesSpeed) {
+					showEntry();
+				} else if (!fetchedEarth && !fetchedSpeed) {
 					document.body.dataset['earthScores'] = 'offline';
 					titleBtn.focus({ preventScroll: true });
-					return;
-				}
-				renderBoard(view);
-				if (over.score > 0 && makesBoard(over.score, view)) showEntry();
-				else {
+				} else {
 					document.body.dataset['earthScores'] = 'board';
 					titleBtn.focus({ preventScroll: true });
 				}

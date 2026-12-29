@@ -4,8 +4,11 @@
  * the top 100, of which the ESC menu shows the top 10. Pure core: the relay
  * (src/server/scores) and the page (ui/settings/hiscores) run the same code.
  */
+import { ARRIVAL } from '../arrival/arrival';
+import { DOORS } from '../arrival/doors';
 import { TIERS } from '../combat/damage';
 import {
+	EARTH_WAVES,
 	enforcerCount,
 	greenCount,
 	invidCount,
@@ -13,6 +16,7 @@ import {
 	soldierCount,
 	trooperCount
 } from '../earth/waveCounts';
+import { RAID } from '../waves/raid';
 import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
 
@@ -137,7 +141,7 @@ const COUNTED: Waves = {
  * Every kill is one of them.
  */
 export function killsMost(wave: number, list: BoardList = 'city'): number {
-	if (list === 'earth') return carriedMost() + scoutsMost(wave);
+	if (list === 'earth' || list === 'speed') return carriedMost() + scoutsMost(wave);
 	const n = Math.max(0, Math.floor(wave));
 	let most = 0;
 	for (let i = 0; i < n; i++) most += waveFoes(WAVES, i, COUNTED).length;
@@ -168,7 +172,7 @@ function biggerMost(wave: number): number {
  */
 export function scoutsIn(post: ScorePost, list: BoardList = 'city'): number {
 	if (post.scouts !== undefined) return post.scouts;
-	return list === 'earth' ? Math.min(post.kills, scoutsMost(post.wave)) : 0;
+	return list === 'city' ? 0 : Math.min(post.kills, scoutsMost(post.wave));
 }
 
 /** Whether a run that got as far as `post` says could have brought down what it says. */
@@ -177,6 +181,10 @@ function killsHold(post: ScorePost, list: BoardList): boolean {
 	const others = post.kills - scouts;
 	if (others < 0) return false;
 	if (list === 'city') return !scouts && others <= killsMost(post.wave);
+	if (list === 'speed')
+		return (
+			post.kills === carriedMost() + scoutsMost(EARTH_WAVES) && scouts === scoutsMost(EARTH_WAVES)
+		);
 	return (
 		post.kills <= killsMost(post.wave, list) &&
 		scouts <= scoutsMost(post.wave) &&
@@ -184,10 +192,34 @@ function killsHold(post: ScorePost, list: BoardList): boolean {
 	);
 }
 
+/**
+ * Least honest time (ms) for a finished full-game speedrun through Macross City
+ * and Earth (#3750), worked out from the waves' own unskippable fixed waits:
+ * arrival descent into the city, each city wave's rumble and breach delay,
+ * city victory hold, plus minimum kill pace across all required foes.
+ * Lulls (quietMs) can be skipped with Ready and Earth's opening is off the clock.
+ */
+export function speedLeastMs(): number {
+	const cityTransitions = Math.max(0, WAVES.lineup.length - 1);
+	const arrivalMs = Math.floor((ARRIVAL.length / ARRIVAL.speed[1]) * 1000);
+	const breachDelayMs = Math.min(RAID.blastMs, DOORS.openMs);
+	const fixedWaitsMs =
+		arrivalMs + cityTransitions * (WAVES.rumbleMs + breachDelayMs) + WAVES.victoryMs;
+	const kills = carriedMost() + scoutsMost(EARTH_WAVES);
+	return fixedWaitsMs + kills * CHECKS.msPerKill;
+}
+
 /** Why the relay won't keep a post, or null: the name first, then a run the game cannot make. */
 export function postRefusal(post: ScorePost, list: BoardList = 'city'): PostRefusal | null {
 	const name = nameRefusal(tidyName(post.name));
 	if (name) return name;
+	if (list === 'speed') {
+		if (post.wave !== EARTH_WAVES) return 'wave';
+		if (!killsHold(post, list)) return 'kills';
+		if (!(post.ms > 0) || post.ms < speedLeastMs()) return 'pace';
+		if (post.worth < post.kills * TIERS.grunt) return 'worth';
+		return null;
+	}
 	if (post.wave > CHECKS.waveMost) return 'wave';
 	if (!killsHold(post, list)) return 'kills';
 	if (!(post.ms > 0) || post.ms < post.kills * CHECKS.msPerKill) return 'pace';
@@ -196,58 +228,90 @@ export function postRefusal(post: ScorePost, list: BoardList = 'city'): PostRefu
 }
 
 /** Higher score first; of two equal, the earlier. */
-function before(a: BoardEntry, b: BoardEntry): number {
+function beforeScore(a: BoardEntry, b: BoardEntry): number {
 	return b.score - a.score || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
+
+/** Fastest time first (#3750); of two equal, the earlier. */
+function beforeSpeed(a: BoardEntry, b: BoardEntry): number {
+	return a.ms - b.ms || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+
+const beforeFor = (list: BoardList) => (list === 'speed' ? beforeSpeed : beforeScore);
 
 /** The board with `entry` on it, the top 100 kept, and the entry's rank (1 the top), null if it fell off. */
 export function rankOnBoard(
 	entries: readonly BoardEntry[],
 	entry: BoardEntry,
-	_list: BoardList = 'city'
+	list: BoardList = 'city'
 ): { readonly entries: readonly BoardEntry[]; readonly rank: number | null } {
-	const all = [...entries, entry].sort(before);
+	const all = [...entries, entry].sort(beforeFor(list));
 	const at = all.indexOf(entry);
 	if (at >= BOARD.keep) return { entries, rank: null };
 	return { entries: all.slice(0, BOARD.keep), rank: at + 1 };
 }
 
 /** What the menu reads: the top 10, and the 100th score (or ms on speed) once the board is full. */
-export function boardView(entries: readonly BoardEntry[], _list: BoardList = 'city'): BoardView {
-	const sorted = [...entries].sort(before).slice(0, BOARD.keep);
+export function boardView(entries: readonly BoardEntry[], list: BoardList = 'city'): BoardView {
+	const sorted = [...entries].sort(beforeFor(list)).slice(0, BOARD.keep);
+	const last = sorted.length >= BOARD.keep ? sorted[BOARD.keep - 1]! : null;
 	return {
 		top: sorted.slice(0, BOARD.show),
-		floor: sorted.length >= BOARD.keep ? sorted[BOARD.keep - 1]!.score : null
+		floor: last ? (list === 'speed' ? Math.round(last.ms) : last.score) : null
 	};
 }
 
 /** A score (or ms on speed) makes the top 100. Not knowing the board, the page may try. */
 export function makesBoard(
-	score: number,
+	value: number,
 	view: BoardView | null,
-	_list: BoardList = 'city'
+	list: BoardList = 'city'
 ): boolean {
-	if (!(score > 0)) return false;
-	return !view || view.floor === null || score > view.floor;
-}
-
-/** Least honest time (ms) for a full city + Earth speedrun (#3750). */
-export function speedLeastMs(): number {
-	return 0;
+	if (!(value > 0) || !Number.isFinite(value)) return false;
+	if (!view || view.floor === null) return true;
+	return list === 'speed' ? Math.round(value) < view.floor : value > view.floor;
 }
 
 /** Where `ms` would rank in `view.top` on Fastest runs (1..10), or null if outside top 10 (#3750). */
-export function projectedRank(_ms: number, _view: BoardView | null): number | null {
-	return null;
+export function projectedRank(ms: number, view: BoardView | null): number | null {
+	if (!view || !(ms > 0) || !Number.isFinite(ms)) return null;
+	const rounded = Math.round(ms);
+	let ahead = 0;
+	for (const e of view.top) if (Math.round(e.ms) <= rounded) ahead++;
+	return ahead < BOARD.show ? ahead + 1 : null;
 }
 
+/**
+ * URL words allowed on a speedrun-eligible start (#3750): player control prefs,
+ * Options > Graphics switches, the Earth continuation view toggle, and view-only
+ * board/HUD words. Any start, wave, seed, debug, or `sim` switch disqualifies the run.
+ */
+const SPEEDRUN_ALLOWED_PARAMS = new Set([
+	'pitch',
+	'wheel',
+	'touch',
+	'shadows',
+	'cityshadows',
+	'bloom',
+	'cityfilm',
+	'shafts',
+	'toearth',
+	'scores',
+	'fps',
+	'meterbg',
+	'glyphs'
+]);
+
 /** True when `search` has no start, wave, debug, or `sim` switch (#3750). */
-export function cleanSpeedrunLink(_search: string): boolean {
-	return false;
+export function cleanSpeedrunLink(search: string): boolean {
+	for (const [param] of new URLSearchParams(search)) {
+		if (!SPEEDRUN_ALLOWED_PARAMS.has(param.trim().toLowerCase())) return false;
+	}
+	return true;
 }
 
 /** True when a run over is eligible for the Fastest runs board (#3750). */
-export function isSpeedrunEligible(_input: {
+export function isSpeedrunEligible(input: {
 	readonly fromNormalStart: boolean;
 	readonly search: string;
 	readonly multiplayer: boolean;
@@ -255,7 +319,14 @@ export function isSpeedrunEligible(_input: {
 	readonly endless: boolean;
 	readonly wave: number;
 }): boolean {
-	return false;
+	return (
+		input.fromNormalStart &&
+		!input.multiplayer &&
+		input.why === 'won' &&
+		!input.endless &&
+		input.wave === EARTH_WAVES &&
+		cleanSpeedrunLink(input.search)
+	);
 }
 
 /** The board's address on the multiplayer server (core/net/host): its origin over HTTP(S), at /scores. */

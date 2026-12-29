@@ -76,7 +76,11 @@ const isAmount = (x: unknown): x is number => typeof x === 'number' && Number.is
 export function isCarried(x: unknown): x is Carried {
 	if (typeof x !== 'object' || x === null) return false;
 	const c = x as Record<string, unknown>;
-	return Number.isInteger(c['kills']) && ['kills', 'worth', 'ms'].every((k) => isAmount(c[k]));
+	return (
+		Number.isInteger(c['kills']) &&
+		['kills', 'worth', 'ms'].every((k) => isAmount(c[k])) &&
+		(c['speedrun'] === undefined || c['speedrun'] === true)
+	);
 }
 
 /** Leaves the mark for the next boot. False, never a throw, where storage is blocked. */
