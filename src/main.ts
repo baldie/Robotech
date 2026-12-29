@@ -2013,10 +2013,11 @@ function boom(at: Vec3, kind: BoomKind & { size: number }) {
 let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0);
 /**
  * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
- * with the big boom (#797) the fireball, its smoke and the shake.
+ * with the big boom (#797) the fireball, its smoke and the shake. `size` scales
+ * the visible star and fireball (BOOM_SIZE.invid for an Invid, #3693).
  */
-function intruderDown(at: Vec3, voiced = false) {
-	gunView.kill(at);
+function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill) {
+	gunView.kill(at, size);
 	// One with a voice of its own (#3433) goes down in it.
 	if (!voiced) {
 		engineSound.film.kill();
@@ -2025,7 +2026,7 @@ function intruderDown(at: Vec3, voiced = false) {
 	// Intruders down so far, for a headless check.
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
-	startBoom(bigBoom.booms, at, fxNow());
+	startBoom(bigBoom.booms, at, fxNow(), { size });
 	const ear = bodyAt(run);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	// Reduced motion quarters it where the jolt meets the view (#1435). Not in a car (#1628).
@@ -5381,7 +5382,8 @@ engine.runRenderLoop(() => {
 			for (const at of step.scouts.down ?? [])
 				intruderDown(
 					{ ...at, y: at.y + 1 },
-					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01)
+					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01),
+					BOOM_SIZE.invid
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}

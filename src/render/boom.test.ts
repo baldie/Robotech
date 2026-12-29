@@ -6,7 +6,15 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { BOOM, boomPuffs, clearBooms, createBooms, startBoom } from '../core/boom/boom';
+import {
+	BOOM,
+	BOOM_SIZE,
+	boomPuffs,
+	boomTime,
+	clearBooms,
+	createBooms,
+	startBoom
+} from '../core/boom/boom';
 import { NEAR_FADE, createBoomView, nearFade } from './boom';
 import { WORLD_GROUP } from './groups';
 
@@ -87,4 +95,38 @@ it('fades a puff out as the eye comes into it, so flying through never fills the
 	expect(nearFade(18 * 18, 10)).toBeLessThan(1);
 	expect(nearFade(NEAR_FADE * 10 * NEAR_FADE * 10, 10)).toBe(1);
 	expect(nearFade(1e6, 10)).toBe(1);
+});
+
+it('draws an Invid boom at half the intruder’s width and height (#3693)', () => {
+	const measure = (size: number) => {
+		const s = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, -30), s);
+		const booms = createBooms(BOOM);
+		const view = createBoomView(s, booms);
+		startBoom(booms, { x: 0, y: 0, z: 0 }, 0, { size });
+		view.frame(500 * boomTime(size), eye);
+		const pos = view.mesh.getVerticesData(VertexBuffer.PositionKind)!;
+		const params = view.mesh.getVerticesData('params')!;
+		let minX = Infinity,
+			maxX = -Infinity,
+			minY = Infinity,
+			maxY = -Infinity;
+		for (let k = 0; k < view.drawn; k++) {
+			const x = pos[k * 12]!;
+			const y = pos[k * 12 + 1]!;
+			const r = params[k * 16]!;
+			minX = Math.min(minX, x - r);
+			maxX = Math.max(maxX, x + r);
+			minY = Math.min(minY, y - r);
+			maxY = Math.max(maxY, y + r);
+		}
+		const drawn = view.drawn;
+		s.dispose();
+		return { drawn, width: maxX - minX, height: maxY - minY };
+	};
+	const full = measure(BOOM_SIZE.kill);
+	const invid = measure(BOOM_SIZE.invid);
+	expect(invid.drawn).toBe(full.drawn);
+	expect(invid.width / full.width).toBeCloseTo(0.5, 4);
+	expect(invid.height / full.height).toBeCloseTo(0.5, 4);
 });

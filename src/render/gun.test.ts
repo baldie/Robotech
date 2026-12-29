@@ -160,4 +160,38 @@ describe('the Kanada look (#588)', () => {
 		view.frame(120, eye, pixel);
 		expect(spread()).toBeGreaterThan(held * 2);
 	});
+
+	it.each(['kanada', 'clean'] as const)(
+		'scales the %s kill star width and height when a size is given (#3693)',
+		(fx) => {
+			const at = { x: 0, y: 40, z: 300 };
+			const measure = (size?: number) => {
+				const s = new Scene(engine);
+				const view = createGunView(s, GUN_LOOK, { fx });
+				view.kill(at, size);
+				view.frame(16, eye, pixel);
+				view.frame(180, eye, pixel);
+				const p = (s.getMeshByName('gun flashes') as Mesh).getVerticesData(
+					VertexBuffer.PositionKind
+				)!;
+				let minX = Infinity,
+					maxX = -Infinity,
+					minY = Infinity,
+					maxY = -Infinity;
+				for (let i = 0; i < p.length; i += 3) {
+					if (p[i] === 0 && p[i + 1] === 0 && p[i + 2] === 0) continue;
+					minX = Math.min(minX, p[i]!);
+					maxX = Math.max(maxX, p[i]!);
+					minY = Math.min(minY, p[i + 1]!);
+					maxY = Math.max(maxY, p[i + 1]!);
+				}
+				s.dispose();
+				return { width: maxX - minX, height: maxY - minY };
+			};
+			const full = measure();
+			const half = measure(0.5);
+			expect(half.width / full.width).toBeCloseTo(0.5, 4);
+			expect(half.height / full.height).toBeCloseTo(0.5, 4);
+		}
+	);
 });

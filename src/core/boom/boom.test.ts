@@ -143,6 +143,31 @@ describe('the big boom (#797)', () => {
 		expect(b.data[b.head * 7 + 6]).toBe(1);
 	});
 
+	it('scales an Invid explosion to half the intruder’s width and height (#3693)', () => {
+		const bounds = (size: number) => {
+			let width = 0;
+			let minY = Infinity;
+			let maxY = -Infinity;
+			const life = BOOM.lifeMs * Math.min(1.6, Math.max(0.55, Math.sqrt(size)));
+			for (let k = 0; k <= 40; k++) {
+				const ms = (k / 40) * life;
+				for (let i = 0; i < boomPuffs(BOOM); i++) {
+					const p = createBoomPuff();
+					if (!boomPuff(BOOM, 7, i, ms, p, size)) continue;
+					width = Math.max(width, Math.hypot(p.x, p.z) + p.radius);
+					minY = Math.min(minY, p.y - p.radius);
+					maxY = Math.max(maxY, p.y + p.radius);
+				}
+			}
+			return { width, height: maxY - minY };
+		};
+		const kill = bounds(BOOM_SIZE.kill);
+		const invid = bounds(BOOM_SIZE.invid);
+		expect(invid.width / kill.width).toBeCloseTo(0.5, 4);
+		expect(invid.height / kill.height).toBeCloseTo(0.5, 4);
+		expect(BOOM_SIZE.kill).toBe(1);
+	});
+
 	it('a short boom over before an older long one never cuts the long one off', () => {
 		const b = createBooms(BOOM);
 		startBoom(b, at, 0, { size: BOOM_SIZE.collapse });
