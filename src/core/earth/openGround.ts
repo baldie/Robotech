@@ -178,7 +178,7 @@ const within = (q: Spot, reach: Reach | undefined) =>
  * notch, where two of their sides cross (#3554): a side of one alone could be right
  * through to its far one. A shape met on the way out counts as one it is in.
  */
-function pushed(shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach): Spot | null {
+export function pushed(shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach): Spot | null {
 	const holding = (q: Spot) => shapes.filter((o) => inside(o, q));
 	const held = holding(p);
 	if (!held.length) return p;
@@ -236,7 +236,7 @@ interface Corner extends Spot {
 }
 
 /** Which shapes overlap, as one number a lump. */
-function lumpsOf(shapes: readonly Shape[]): number[] {
+export function lumpsOf(shapes: readonly Shape[]): number[] {
 	const lump = shapes.map((_, k) => k);
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
 	shapes.forEach((a, i) => {
