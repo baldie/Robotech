@@ -78,8 +78,8 @@ export const KEYS = {
 	ready: ['KeyN'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
-	/** Fly again, once the run has ended. */
-	replay: ['KeyR'],
+	/** Try again, once the run has ended (#3683): the action button, the Use key's own (F; G under `?usekey=old`). */
+	replay: ['KeyF'],
 	/** Launch from the title. */
 	launch: ['Space', 'Enter']
 } as const satisfies Record<string, readonly string[]>;
@@ -108,7 +108,9 @@ const OLD_KEYS: Partial<Record<KeyAction, readonly string[]>> = {
 	transform: ['KeyE', 'KeyX'],
 	exit: ['KeyG'],
 	// #924: G drops in the new scheme; here G uses, so drop falls back to V (#918's key).
-	drop: ['KeyV']
+	drop: ['KeyV'],
+	// #3683: the retry is the action button, so it follows the Use key.
+	replay: ['KeyG']
 };
 const NEW_KEYS: Partial<Record<KeyAction, readonly string[]>> = Object.fromEntries(
 	Object.keys(OLD_KEYS).map((action) => [action, KEYS[action as KeyAction]])

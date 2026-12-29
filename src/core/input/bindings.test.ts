@@ -307,7 +307,8 @@ describe('the Use key is F (#920)', () => {
 	it('F uses, G only drops (#924), and F is no other key’s', () => {
 		expect(KEYS.exit).toEqual(['KeyF']);
 		for (const [action, codes] of Object.entries(KEYS)) {
-			if (action !== 'exit') expect(codes).not.toContain('KeyF');
+			// The retry after MIA is the Use key too (#3683).
+			if (action !== 'exit' && action !== 'replay') expect(codes).not.toContain('KeyF');
 			if (action !== 'drop') expect(codes).not.toContain('KeyG');
 		}
 		// Taken only where Guardian and On foot are (the device layer), like before.
@@ -319,7 +320,17 @@ describe('the Use key is F (#920)', () => {
 		expect(KEYS.pitchForward).toEqual(['KeyW']);
 		expect(KEYS.pitchBack).toEqual(['KeyS']);
 		expect(FLIGHT_KEYS.has('KeyR')).toBe(false);
-		expect(KEYS.replay).toEqual(['KeyR']);
+		expect(KEYS.replay).toEqual(['KeyF']);
+	});
+	it('the retry follows the Use key under either scheme (#3683)', () => {
+		expect(KEYS.replay).toEqual(KEYS.exit);
+		setUseKeyScheme('old');
+		try {
+			expect(KEYS.replay).toEqual(KEYS.exit);
+			expect(KEYS.replay).toEqual(['KeyG']);
+		} finally {
+			setUseKeyScheme('new');
+		}
 	});
 	it('`?usekey=old` is the kill switch, read from the link', () => {
 		expect(pickUseKey('')).toBe('new');
