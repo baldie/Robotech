@@ -111,6 +111,60 @@ describe('a wave out of the sky (#3431)', () => {
 		}
 	});
 
+	it('drops an Enforcer shot dead on its way down, shakes the ground on impact, and clears drop (#3773)', () => {
+		const tenth = skyRules(5, '&wave=10&bigger=waves');
+		const mid = play(skyRun(tenth), 25, tenth);
+		const low = play(mid, 12, tenth);
+		const enforcerIn = (run: Run): Scout => run.scouts!.find((o) => o.kind === 'enforcer')!;
+
+		// Tough: a chip does not bring it down.
+		const chipped = play(kill(mid, tenth, enforcerIn(mid).id, 0.25), 0.1, tenth);
+		expect(scoutUp(enforcerIn(chipped))).toBe(true);
+		expect(inSky(enforcerIn(chipped))).toBe(true);
+
+		for (const [label, start, minY] of [
+			['high (25 s)', mid, 100],
+			['low (37 s)', low, 10]
+		] as const) {
+			const e = enforcerIn(start);
+			expect(inSky(e), label).toBe(true);
+			expect(e.position.y, label).toBeGreaterThan(minY);
+			const landTremors: {
+				readonly at: { x: number; y: number; z: number };
+				readonly speed: number;
+			}[] = [];
+			const stepTremors: number[] = [];
+			const heavySteps: number[] = [];
+			const touched: { x: number; y: number; z: number }[] = [];
+			const end = play(kill(start, tenth, e.id, e.health.max), 10, tenth, (step) => {
+				for (const t of step.tremors ?? []) {
+					if (t.who !== 'enforcer') continue;
+					if (t.kind === 'land') landTremors.push({ at: t.at, speed: t.speed });
+					if (t.kind === 'step') stepTremors.push(step.run.clock);
+				}
+				if (step.scouts?.heavy?.steps?.length) heavySteps.push(step.run.clock);
+				for (const p of step.scouts?.touched ?? []) if (apart(p, e.position) < 1) touched.push(p);
+			});
+			const still = enforcerIn(end);
+			expect(scoutUp(still), label).toBe(false);
+			expect(still.fell, label).toBe(true);
+			expect(end.waves!.kills, label).toBe(1);
+			expect(still.position.y, label).toBeLessThan(2);
+			expect(still.flight ?? still.drop, label).toBeUndefined();
+			expect(landTremors, label).toHaveLength(1);
+			expect(
+				tremorShake(
+					{ ...landTremors[0]!.at, z: landTremors[0]!.at.z - 50 },
+					{ kind: 'land', who: 'enforcer', ...landTremors[0]! }
+				),
+				label
+			).toBeGreaterThan(0);
+			expect(stepTremors, label).toEqual([]);
+			expect(heavySteps, label).toEqual([]);
+			expect(touched, label).toHaveLength(1);
+		}
+	});
+
 	it('takes no orders on the way down', () => {
 		const s = up(skyRun(third))[0]!;
 		const by = { id: 99, rank: 2, position: { ...s.position, y: 0 } };
