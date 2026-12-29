@@ -682,13 +682,15 @@ describe('the audio probe (#109)', () => {
 		names.delete('whoosh');
 		// The city's bed (#225) is loaded by ui/cityAudio, the car alarms
 		// (#430) by ui/carAlarmAudio, the trams' run (#1016) by ui/tramAudio, the
-		// driven car's idle (#810) by ui/driveAudio and the fires (#3452) by
-		// ui/fireAudio, not the engine.
+		// driven car's idle (#810) by ui/driveAudio, the fires (#3452) by
+		// ui/fireAudio and the Cyclone armour's glide (#3449) by
+		// ui/armourJetsAudio, not the engine.
 		const engine = Object.keys(loops).filter(
 			(n) =>
 				n !== 'city_ambiance_loop' &&
 				n !== 'monorail_movement_loop' &&
 				n !== 'fire_crackle_loop' &&
+				n !== 'earth_armour_jets_loop' &&
 				!n.startsWith('car_alarm_') &&
 				!n.endsWith('_idling_loop')
 		);

@@ -26,6 +26,12 @@ import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../sr
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
+import {
+	ARMOUR_JETS_LOOP_CLIP,
+	ARMOUR_JUMP_CLIP_NAMES,
+	ARMOUR_JUMP_HEADROOM_DB,
+	ARMOUR_JUMP_TRIM
+} from '../../src/core/audio/armourJets';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import {
 	DRIVE_CLIP_NAMES,
@@ -154,6 +160,19 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		make: (pcm) => {
 			const one = mono(pcm);
 			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.5 * pcm.rate));
+		}
+	},
+	{
+		// The Cyclone armour's back jets gliding on Earth (#3449): David's own
+		// 1.50 s, 48 kHz stereo (redundant stereo), steady throughout, -15.6 LUFS,
+		// true peak -3.0 dBFS. Folded to mono and crossfaded over a block-aligned
+		// quarter second so the loop has no audible seam. core/audio/armourJets
+		// plays it while the armour glides at a sprint (#3393).
+		name: ARMOUR_JETS_LOOP_CLIP.name,
+		master: 'earth_armour_jets_loop.wav',
+		make: (pcm) => {
+			const one = mono(pcm);
+			return crossfadeLoop(one, blockAlignedFade(one.channels[0]!.length, 0.25 * pcm.rate));
 		}
 	},
 	// David's two car alarms (#430, his verdict D on #470), his own files:
@@ -432,7 +451,18 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's GU-11 brass clatters (#2310, #2327): 3 s masters, 48 kHz stereo, auto-trimmed to
 	// 1.87 s (shells_1, peak -5.4 dBFS) and 2.01 s (shells_2, peak -11.9 dBFS); core/audio/casings levels them.
 	{ name: 'shells_1', master: 'shells_1.wav' },
-	{ name: 'shells_2', master: 'shells_2.wav' }
+	{ name: 'shells_2', master: 'shells_2.wav' },
+	// David's Cyclone armour jump on Earth (#3449): supplied as 44.1 kHz stereo Ogg
+	// (2.22 s, -10.2 LUFS, true peak -0.0 dBFS), decoded to float WAV by audio:add.
+	// Trimmed to ARMOUR_JUMP_TRIM to drop the 0.34 s lead-in click/silence so the
+	// kick lands on the jump press, and encoded ARMOUR_JUMP_HEADROOM_DB down for
+	// codec headroom. core/audio/armourJets plays it when leaving the ground.
+	...ARMOUR_JUMP_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -ARMOUR_JUMP_HEADROOM_DB,
+		trim: ARMOUR_JUMP_TRIM
+	}))
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
