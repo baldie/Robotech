@@ -68,8 +68,8 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 		root,
 		meshes: root.getChildMeshes(),
 		...(forms && {
-			form: (progress: number, stand: number, park: number, arms?: ArmPose) =>
-				forms.pose(progress, STILL, stand, park, 0, arms?.reach, arms?.rest)
+			form: (progress: number, stand: number, park: number, arms?: ArmPose, airStrafe?: number) =>
+				forms.pose(progress, STILL, stand, park, 0, arms?.reach, arms?.rest, airStrafe)
 		}),
 		...(gear && { gear: gear.pose }),
 		...(gun && { pod: () => podOf(gun, root) }),
