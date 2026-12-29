@@ -581,6 +581,16 @@ export function houseIndoors(
 	/** All that goes into house `id`'s ways: the town as it was built, whatever has come down or gone since. */
 	const work = function* (id: number, wrecked: boolean): Slices<HouseWays> {
 		const house = inside(id);
+		if (!house.floors.length)
+			return {
+				house: id,
+				inside: house,
+				doors: [],
+				lookouts: [],
+				way: () => null,
+				tight: () => false,
+				solids: []
+			};
 		const furniture: (readonly Box[])[] = [];
 		for (const k of house.floors.keys()) {
 			yield* plan(house, k);

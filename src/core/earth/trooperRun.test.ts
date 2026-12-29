@@ -19,6 +19,7 @@ import type { Vec3 } from '../math';
 import { FELLS } from './houseHarm';
 import { discAt, DISCS, discsFrom, type Disc } from './invidDiscs';
 import type { Scout } from './scout';
+import { isRuinId } from './ruinPlans';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { softGround } from './softGround';
 import { TROOPER, trooperAt } from './trooper';
@@ -221,7 +222,11 @@ describe('its discs (#3425)', () => {
 		scouts: [trooperAt(world, { x: 0, z: 500 }, 0, 50)],
 		discs
 	});
-	const lot = world.layout.buildings.at(-1)!.lot;
+	const houseId = world.layout.buildings
+		.map((b, i) => (b.prefab && isRuinId(b.prefab.id) ? -1 : i))
+		.filter((i) => i >= 0)
+		.at(-1)!;
+	const lot = world.layout.buildings[houseId]!.lot;
 	/** At a house's middle, from well out in front of one of its sides. */
 	const shots = (n: number) =>
 		discsFrom(`a${n}`, [at((lot.x0 + lot.x1) / 2, lot.z0 - 6, 2)], {
@@ -232,7 +237,7 @@ describe('its discs (#3425)', () => {
 
 	it('hurt a house up to its last leg and never bring it down', () => {
 		expect(FELLS.shockTrooper).toBe(false);
-		const id = world.layout.buildings.length - 1;
+		const id = houseId;
 		let run = flying(shots(0), SAND);
 		const first = play(run, 1);
 		expect(first.steps.flatMap((s) => s.scouts?.discs ?? [])).toHaveLength(1);
