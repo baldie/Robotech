@@ -40,6 +40,10 @@ export const AIM_CONE = {
 	clear: 7,
 	/** The most it clears a machine by, across the line of fire, with a miss the cone leaves no room for, metres: clear of it (core/death `craftRadius`). */
 	over: 10,
+	/** The least a burst laid wide of an elevated pilot clears their middle by, metres (#3637): past core/death `footRadius`. */
+	pilot: 2.5,
+	/** A burst laid this near an elevated pilot or nearer, metres, is meant for them (core/death `footRadius`): it is not lifted off. */
+	onPilot: 1.6,
 	/** The steepest it fires, up or down, to pass one, rad: with no room over it, it passes under. */
 	steep: 80 * DEG
 } as const;
@@ -67,6 +71,16 @@ export function overTop(
 	t: typeof AIM_CONE = AIM_CONE
 ): number {
 	return range * Math.tan(coneAt(d, t)) < t.over ? Math.min(t.over, miss) : 0;
+}
+
+/**
+ * How far a round laid to miss an elevated pilot by `wide` m, `range` along
+ * the line of fire, must clear their middle by, metres (#3637). It flies on
+ * past its aim, so a miss laid short of them is none. 0 once the walk has come
+ * in: that burst is meant for them.
+ */
+export function overPilot(wide: number, range: number, t: typeof AIM_CONE = AIM_CONE): number {
+	return wide * missScale(range, t) > t.onPilot ? t.pilot : 0;
 }
 
 /**

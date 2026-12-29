@@ -86,7 +86,8 @@ import { FOE_MUZZLES, muzzleAt, rauMuzzles } from '../foes/muzzles';
 import { rauAttitude } from '../foes/rauRig';
 import { FOE_LOOKS, foeModel, type FoeModelId, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
-import { aimedOver, inCone, missScale, overTop } from './aimCone';
+import { aimedOver, inCone, missScale, overPilot, overTop } from './aimCone';
+import { segmentDistance } from '../death/death';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
 import {
@@ -3459,7 +3460,18 @@ function fire(
 			const onTo = roundEnd(w.occluders, gun, onward(gun, aim, 1), 'enemyRound', windows, bodies);
 			end = onTo.reached ? { ...onTo, point: aim } : onTo;
 		} else {
-			const hit = throughEnd(w, gun, aim, t.charge.past, bodies, windows);
+			let hit = throughEnd(w, gun, aim, t.charge.past, bodies, windows);
+			// Laid short of an elevated pilot, a wide burst flies on at them (#3637):
+			// one that would pass too near goes over them, across the line of fire.
+			const q = quarry.position;
+			if (quarry.afoot && q.y > 0) {
+				const by = overPilot(t.firstMiss - t.missStep * (bursts - 1), length(sub(q, position)));
+				const middle = { x: q.x, y: q.y + PILOT_MIDDLE, z: q.z };
+				if (by > 0 && segmentDistance(gun, hit.point, middle) < by) {
+					const over = { ...aim, y: aimedOver(gun, middle, flat(gun, aim), by) };
+					hit = throughEnd(w, gun, over, t.charge.past, bodies, windows);
+				}
+			}
 			end = hit;
 			lands = hit.lands;
 		}
@@ -3516,6 +3528,9 @@ function fire(
 
 /** How far over a pilot's soles (m) it aims in through a window (#1391): their chest. */
 const WINDOW_AIM = 1.3;
+
+/** A pilot's middle over their soles (m), as core/death `pilotKiller` measures a round's pass. */
+const PILOT_MIDDLE = 0.9;
 
 /** What a step's fire knows of glass (#1391): see `RoamRules.foeGlass`. */
 interface FireGlass {
