@@ -321,6 +321,7 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
 import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
+import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
@@ -2888,7 +2889,14 @@ const armourChange = wireArmourChangeAudio(engineSound);
 const armourJets = wireArmourJetsAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
-const earthSounds = wireSounds(earthSoundDeps, [armourChange, armourJets, rustle, invidVoiceWire]);
+const earthCells = wireEarthCellAudio(earthSoundDeps);
+const earthSounds = wireSounds(earthSoundDeps, [
+	armourChange,
+	armourJets,
+	rustle,
+	invidVoiceWire,
+	earthCells
+]);
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -5065,11 +5073,13 @@ engine.runRenderLoop(() => {
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no.
-		// So does a pod pulled off a Flower of Life (#3227).
-		if (step.hand?.picked === 'cell' || step.cells?.filled || step.flowers) shieldSound.chime();
-		// ...and what flies to the pilot (#3436): a stream of it is one rising sound.
-		if (step.cells?.gathered) shieldSound.gather(step.cells.gathered.cans > 0);
+		// Protoculture on Earth (#2897, #3457): David's canister/droplet/pour/throw/crack clips.
+		// A Flower of Life pod and tank full (pending earth_tank_full) keep today's chime.
+		const cellsLeft = earthCells.stepCells(step, Math.round(step.run.clock / STEP_MS), heardFrom());
+		if (step.hand?.picked === 'cell' || step.flowers || cellsLeft.chime) shieldSound.chime();
+		// ...and what flies to the pilot (#3436): the synth gather until David's clips decode.
+		if (cellsLeft.cans) shieldSound.gather(true);
+		if (cellsLeft.beads) shieldSound.gather(false);
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
