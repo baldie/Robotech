@@ -116,7 +116,7 @@ function stampSvg(id: string): SVGSVGElement {
 	return svg;
 }
 
-export function createMia(parent: HTMLElement, onRetry: () => void) {
+export function createMia(parent: HTMLElement, onRetry: () => void, onOpen?: () => void) {
 	const screen = document.createElement('div');
 	screen.id = 'mia';
 	const panel = document.createElement('div');
@@ -157,6 +157,11 @@ export function createMia(parent: HTMLElement, onRetry: () => void) {
 			const next = `${phase ?? ''}|${watching}|${text}|${device}`;
 			if (next === state) return;
 			state = next;
+			// On foot the canvas holds the pointer lock (#3757): release it so MIA and Menu can be clicked.
+			if (phase !== null) {
+				if (onOpen) onOpen();
+				else if (document.pointerLockElement) document.exitPointerLock?.();
+			}
 			screen.classList.toggle('on', phase !== null);
 			screen.classList.toggle('panel', !watching && (phase === 'panel' || phase === 'stamped'));
 			screen.classList.toggle('stamped', !watching && phase === 'stamped');

@@ -131,7 +131,11 @@ export function createWaveHud(parent: HTMLElement) {
  * The buttons are the menu's controls (UI design language), reached by Tab, a
  * tap, a click, or a pad's up and down and A. Also End run's screen in endless.
  */
-export function createVictory(parent: HTMLElement, onChoose: (id: VictoryChoiceId) => void) {
+export function createVictory(
+	parent: HTMLElement,
+	onChoose: (id: VictoryChoiceId) => void,
+	onOpen?: () => void
+) {
 	const screen = document.createElement('div');
 	screen.id = 'victory';
 	const stamp = document.createElement('p');
@@ -167,6 +171,9 @@ export function createVictory(parent: HTMLElement, onChoose: (id: VictoryChoiceI
 				choices.replaceChildren();
 				return;
 			}
+			// On foot the canvas holds the pointer lock (#3757): release it so the buttons can be clicked.
+			if (onOpen) onOpen();
+			else if (document.pointerLockElement) document.exitPointerLock?.();
 			stamp.textContent = view.stamp;
 			if (detail.textContent !== view.detail) detail.textContent = view.detail;
 			buttons = (view.choices ?? []).map((c) => {

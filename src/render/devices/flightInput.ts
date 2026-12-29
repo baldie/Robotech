@@ -794,6 +794,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		options
 	);
+	document.addEventListener(
+		'pointerlockchange',
+		() => {
+			if (!locked()) mouseX = mouseY = 0;
+		},
+		options
+	);
 
 	function pollFrame() {
 		if (!flightFocused()) return;

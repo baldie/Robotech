@@ -68,6 +68,8 @@ export function createNameEntry(
 		saved(name: string): Promise<string | null>;
 		/** Closed without a name. */
 		skipped(): void;
+		/** Called as the dialog opens (e.g. to release on-foot pointer lock, #3757). */
+		onOpen?(): void;
 	}
 ) {
 	const screen = document.createElement('div');
@@ -201,6 +203,9 @@ export function createNameEntry(
 	return {
 		/** Opens on a run's score, the name pre-filled. */
 		show(view: NameEntryView) {
+			// On foot the canvas holds the pointer lock (#3757): release it so the field and buttons can be clicked.
+			if (options.onOpen) options.onOpen();
+			else if (document.pointerLockElement) document.exitPointerLock?.();
 			score.textContent = scoreText(view.score);
 			detail.textContent = runText(view.kills, view.ms);
 			field.value = prefillName(stored(JOIN_NAME_KEY), stored(LAST_NAME_KEY));
