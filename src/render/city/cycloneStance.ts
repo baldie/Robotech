@@ -41,11 +41,19 @@ export const STANCE = {
 	/** The back bends this share of the look's tilt; the arms do the rest. */
 	bend: 0.3,
 	/**
-	 * In a jump (#3299): each foot off where it stands (m: up, and behind), one knee
-	 * higher than the other going up, both reaching for the ground coming down; the
-	 * toes hang (radians). And how far down on its knees it lands (m).
+	 * In a jump (#3299, #3694): lift the right knee forward with its lower leg tucked
+	 * back while the left leg extends downward (leg-length shares from the hip, plus
+	 * `lift` m hip rise so the extended boot clears the ground as it blends). `fall` is
+	 * the share of the raised knee kept while descending; `toes` points the extended
+	 * foot down (radians) and `raised.toes` aligns the tucked boot with its shin.
 	 */
-	air: { up: [0.3, 0.14], behind: [-0.12, 0.2], fall: 0.45, toes: 0.45 },
+	air: {
+		lift: 0.12,
+		raised: { drop: 0.54, behind: 0.2, out: 0.09, toes: 0.85 },
+		extended: { drop: 0.95, behind: 0.04, out: 0.1 },
+		fall: 0.78,
+		toes: 0.5
+	},
 	/**
 	 * Sideways strafe pose while airborne (#3657): the trailing leg extends diagonally
 	 * out to the side (`angle` radians from vertical, `reach` share of full leg length,
@@ -300,6 +308,7 @@ export function cycloneStance(
 				y:
 					bob +
 					breath +
+					STANCE.air.lift * air +
 					STANCE.hover.lift * hover -
 					STANCE.sink * p.settle -
 					STANCE.crouch * run -
@@ -339,13 +348,17 @@ export function cycloneStance(
 			const high = Math.sin(Math.PI * swing) * (STANCE.lift.walk + STANCE.lift.run * run);
 			// Flat on the road; toes down as it is picked up, up as it comes down.
 			const tips = Math.min(1, swing / 0.12, (1 - swing) / 0.12);
+			const strafe = clamp(p.airStrafe ?? 0, -1, 1) * air;
+			const strafeAmt = Math.abs(strafe);
+			const airToe =
+				side === 'R'
+					? STANCE.air.raised.toes * (1 - strafeAmt) + STANCE.air.toes * strafeAmt
+					: STANCE.air.toes;
 			const toe =
 				going * tips * 0.5 * Math.cos(Math.PI * swing) * (0.4 + run * 0.6) * Math.sign(way.z || 1) +
-				STANCE.air.toes * air +
+				airToe * air +
 				STANCE.hover.toes * hover -
 				STANCE.skid.toes * skid * way.z;
-			// Off the ground its feet hang, one knee up as it rises.
-			const tuck = air * (STANCE.air.fall + (1 - STANCE.air.fall) * (p.rise ?? 0));
 			const k = side === 'L' ? 0 : 1;
 			// Ahead of it skidding, behind it gliding, whichever way it goes.
 			const dug = STANCE.skid.reach[k]! * skid - STANCE.hover.trail[k]! * hover;
@@ -353,20 +366,36 @@ export function cycloneStance(
 			const from = moved(hip, thigh);
 			const [la, lb] = [length(sub(knee, thigh)), length(sub(ankle, knee))];
 			const legLen = la + lb;
-			const baseTo = {
+			const groundTo = {
 				x: ankle.x + way.x * (along * reach * going + dug),
-				y:
-					ankle.y +
-					high * going +
-					STANCE.hover.lift * hover +
-					clears * (1 - air) +
-					STANCE.air.up[k]! * tuck,
-				z: ankle.z + way.z * (along * reach * going + dug) - STANCE.air.behind[k]! * tuck
+				y: ankle.y + high * going + STANCE.hover.lift * hover + clears * (1 - air),
+				z: ankle.z + way.z * (along * reach * going + dug)
 			};
-			// Airborne sideways strafe (#3657): trailing leg extended diagonally out, leading leg bent under torso.
-			const strafe = clamp(p.airStrafe ?? 0, -1, 1) * air;
-			const strafeAmt = Math.abs(strafe);
 			const outSign = side === 'L' ? 1 : -1;
+			let baseTo = groundTo;
+			if (air > 0) {
+				const { raised, extended: ext, fall } = STANCE.air;
+				const tuck = fall + (1 - fall) * (p.rise ?? 0);
+				// One-knee-up jump pose (#3694): right knee lifted forward with shin tucked back, left leg extended downward.
+				const jumpTo =
+					side === 'R'
+						? {
+								x: from.x + outSign * raised.out * legLen,
+								y: from.y - (ext.drop + (raised.drop - ext.drop) * tuck) * legLen,
+								z: from.z - (ext.behind + (raised.behind - ext.behind) * tuck) * legLen
+							}
+						: {
+								x: from.x + outSign * ext.out * legLen,
+								y: from.y - ext.drop * legLen,
+								z: from.z - ext.behind * legLen
+							};
+				baseTo = {
+					x: groundTo.x + (jumpTo.x - groundTo.x) * air,
+					y: groundTo.y + (jumpTo.y - groundTo.y) * air,
+					z: groundTo.z + (jumpTo.z - groundTo.z) * air
+				};
+			}
+			// Airborne sideways strafe (#3657): trailing leg extended diagonally out, leading leg bent under torso.
 			const extended = strafe > 0 === (side === 'L');
 			let to = baseTo;
 			let footRoll = 0;
