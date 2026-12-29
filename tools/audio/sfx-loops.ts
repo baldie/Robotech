@@ -26,6 +26,7 @@ import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../sr
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
+import { PILOT_DOWN_CLIP_NAMES, PILOT_DOWN_HEADROOM_DB } from '../../src/core/audio/pilotDown';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import {
 	DRIVE_CLIP_NAMES,
@@ -436,7 +437,17 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's Cyclone armour-off sound on Earth (#3447): 1.718 s master (44.1 kHz,
 	// identical stereo channels folded to mono), auto-trimmed to 1.693 s (from 0.025 s),
 	// -21.8 LUFS (mono Ogg), true peak -7.9 dBFS (AAC -7.85 dBFS); core/audio/armourChange levels it.
-	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' }
+	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' },
+	// David's killed-on-foot sounds on Earth (#3461): 1.216 s and 1.315 s masters
+	// (44.1 kHz, identical stereo channels folded to mono), hot (-4.4 and -4.9 LUFS,
+	// true peaks +1.2 and +1.0 dBFS), encoded PILOT_DOWN_HEADROOM_DB down for codec
+	// headroom (shipped mono Oggs: -11.5 and -12.0 LUFS, peaks -2.3 and -2.5 dBFS;
+	// AAC peaks -1.93 and -3.09 dBFS); core/audio/pilotDown levels them.
+	...PILOT_DOWN_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -PILOT_DOWN_HEADROOM_DB
+	}))
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

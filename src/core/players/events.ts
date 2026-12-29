@@ -141,6 +141,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	ram: theirs((r) => r.at),
 	contacts: worlds(),
 	death: theirs(),
+	pilotDown: theirs(),
 	alarm: theirs(),
 	// The mission is the world's, so whoever's step met the intruder, everybody's brackets fly in (#2429).
 	acquired: worlds(),

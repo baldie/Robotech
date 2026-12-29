@@ -13,6 +13,7 @@ import {
 } from './sfx-loops';
 import { FILM_CLIPS } from '../../src/core/audio/film';
 import { GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
+import { PILOT_DOWN_CLIPS, PILOT_DOWN_CLIP_NAMES } from '../../src/core/audio/pilotDown';
 import { LOOP_POINTS as points, oggSeconds, SFX_DIR as dir } from './sfx.checks';
 
 // The checks that read the wav masters (each loop's points, every one-shot's
@@ -102,4 +103,20 @@ describe("David's window shatters (#225)", () => {
 		for (const ext of SFX_EXTENSIONS)
 			expect(statSync(join(dir, `${name}.${ext}`)).size).toBeGreaterThan(1024);
 	});
+});
+
+describe("David's Earth pilot-down takes (#3461)", () => {
+	it.each(PILOT_DOWN_CLIP_NAMES)(
+		'%s ships in both codecs and matches its measured length',
+		(name) => {
+			expect(SFX_ONESHOTS.find((s) => s.name === name)).toBeDefined();
+			for (const ext of SFX_EXTENSIONS)
+				expect(statSync(join(dir, `${name}.${ext}`)).size).toBeGreaterThan(1024);
+			const ogg = readFileSync(join(dir, `${name}.ogg`));
+			expect(ogg.subarray(0, 4).toString('latin1')).toBe('OggS');
+			expect(Math.abs(oggSeconds(ogg) - PILOT_DOWN_CLIPS[name].seconds)).toBeLessThan(GUARD_S);
+			const m4a = readFileSync(join(dir, `${name}.m4a`));
+			expect(m4a.subarray(4, 8).toString('latin1')).toBe('ftyp');
+		}
+	);
 });

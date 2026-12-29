@@ -139,7 +139,10 @@ export function minesGo(step: RunStep, rules: RunRules): RunStep {
 		...step,
 		run,
 		mines: { ...step.mines, blew },
-		...(run.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {})
+		...(run.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+		...(!step.run.death.mia && run.death.mia && run.noMachine && !step.run.drive && !run.drive
+			? { pilotDown: { blast: true } }
+			: {})
 	};
 }
 

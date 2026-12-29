@@ -326,6 +326,7 @@ import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
+import type { PilotDownAudio } from './ui/pilotDownAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -2855,6 +2856,19 @@ function armourChangeAudioWanted(): void {
 			console.warn('The Cyclone armour change sound is unavailable:', error)
 		);
 }
+/** Being killed on foot on Earth (#3461, ui/pilotDownAudio): loaded on Earth only. */
+let pilotDownAudio: PilotDownAudio | null = null;
+let pilotDownAudioAsked = false;
+function pilotDownAudioWanted(): void {
+	if (pilotDownAudioAsked) return;
+	pilotDownAudioAsked = true;
+	void import('./ui/pilotDownAudio')
+		.then(({ createPilotDownAudio }) => {
+			pilotDownAudio = createPilotDownAudio(engineSound);
+			pilotDownAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('The Earth pilot down sound is unavailable:', error));
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -4478,6 +4492,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
+	pilotDownAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5726,7 +5741,9 @@ engine.runRenderLoop(() => {
 		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
 		if (step.death?.mia) {
 			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
-			engineSound.film.kill();
+			const down = step.pilotDown;
+			const played = down ? (pilotDownAudio?.play(down.blast) ?? false) : false;
+			if (!played || down?.blast) engineSound.film.kill();
 			graze.jolt(shieldTuning.downShake * 1.5);
 			hitStop = startHitStop(
 				hitStop,
@@ -5735,6 +5752,10 @@ engine.runRenderLoop(() => {
 				prefersReducedMotion()
 			);
 			continue;
+		}
+		if (step.pilotDown) {
+			pilotDownAudio?.play(step.pilotDown.blast);
+			if (step.pilotDown.blast && !collapseShotPlays()) engineSound.film.kill();
 		}
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
@@ -6009,6 +6030,11 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
+	// Being killed on foot on Earth (#3461): warm David's takes as soon as the bus exists.
+	if (onEarth) {
+		pilotDownAudioWanted();
+		pilotDownAudio?.warm();
+	}
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {
 		cycloneHumWanted();

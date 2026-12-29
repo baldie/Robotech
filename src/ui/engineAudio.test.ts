@@ -1159,6 +1159,7 @@ describe('the MIA hush (#637)', () => {
 		const env = shot!.connected[0] as FakeGain;
 		const own = env.connected[0] as FakeGain;
 		expect(own).not.toBe(nodes().master);
+		expect(audio.bus()?.own).toBe(own);
 		expect(own.connected).toEqual([ctx().destination]);
 		expect(own.gain.value).toBe(1);
 		audio.hush(true);
@@ -1225,7 +1226,9 @@ describe('muffled indoors (#719)', () => {
 		audio.resume();
 		await settle();
 		const master = ctx().gains[0]!;
-		expect(audio.bus()).toEqual({ ctx: ctx(), out: master });
+		expect(audio.bus()).toMatchObject({ ctx: ctx(), out: master });
+		expect(audio.bus()?.outside).toBeUndefined();
+		expect(audio.bus()?.thump).toBeUndefined();
 		expect(ctx().filters.some((f) => f.type === 'lowshelf')).toBe(false);
 		audio.muffle(true);
 		expect(ctx().gains.every((g) => g.gain.tau !== MUFFLE_TAU)).toBe(true);
@@ -1397,7 +1400,8 @@ describe('tunnel acoustics (#2225)', () => {
 		expect(delay.delayTime.value).toBeLessThanOrEqual(0.05);
 		const input = ctx().gains.find((g) => g.connected.includes(delay))!;
 		expect(input).toBeDefined();
-		expect(audio.bus()).toEqual({ ctx: ctx(), out: input });
+		expect(audio.bus()).toMatchObject({ ctx: ctx(), out: input });
+		expect(audio.bus()?.outside).toBeUndefined();
 		const dry = input.connected.find((n) => n !== delay) as FakeGain;
 		expect(dry.connected).toEqual([master]);
 		expect(dry.gain.value).toBe(1);
