@@ -308,9 +308,15 @@ function nextRound(
 }
 
 /** A Soldier stood at `spot`, on its rounds, knowing nothing. */
-export function soldierAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
-	const s = scoutAt(w, spot, heading, id);
-	const ground = soldierGround(w.layout, w.world);
+export function soldierAt(
+	w: ScoutWorld,
+	spot: Spot,
+	heading: number,
+	id = 1,
+	fallen?: (building: number) => boolean
+): Scout {
+	const s = scoutAt(w, spot, heading, id, fallen);
+	const ground = soldierGround(w.layout, w.world, fallen);
 	const position = onGround(ground, ground.free(spot));
 	return {
 		...s,
