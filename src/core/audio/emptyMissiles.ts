@@ -1,10 +1,11 @@
 /**
- * Out of missiles (#989): a missile press with nothing left in the bay sounds
- * David's `empty_missiles.wav` once and fires nothing. The rule is core/run
- * (`launch`: one press, whatever input made it, in any form that carries
- * missiles); this is only the sound's level. Played by src/ui/shieldAudio on
- * its own bus, beside #799's dry gun click, so the Sound mute and the MIA hush
- * cover it.
+ * Out of missiles (#989, #3470): a missile press with nothing left in the
+ * Veritech's bay — or on Earth, while the Cyclone armour's next salvo loads —
+ * sounds David's `empty_missiles.wav` once and fires nothing. The rule is
+ * core/missile/step (`launch`, Veritech) and core/drive/armourStep
+ * (`armourFires`, Cyclone armour): one press, whatever input made it; this is
+ * only the sound's level. Played by src/ui/shieldAudio on its own bus, beside
+ * #799's dry gun click, so the Sound mute and the MIA hush cover it.
  *
  * Taste call (taste:audio): the sound is David's; the level is a guess, cheap
  * to change.
