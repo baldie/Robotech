@@ -321,9 +321,10 @@ export function royalAt(
 	heading: number,
 	id = 1,
 	up: number = ROYAL.high.rounds,
-	hue: RoyalHue = 'pink'
+	hue: RoyalHue = 'pink',
+	fallen?: (building: number) => boolean
 ): Scout {
-	const s = scoutAt(w, spot, heading, id);
+	const s = scoutAt(w, spot, heading, id, fallen);
 	const position = { x: spot.x, y: s.position.y + up, z: spot.z };
 	return {
 		...s,
