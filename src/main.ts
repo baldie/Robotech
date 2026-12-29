@@ -687,6 +687,8 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
+import { lookAt } from './core/timings/look';
+import { createTimingsSwitch } from './core/timings/switch';
 import { pickGhostPark, pickGhostStall, pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
@@ -1109,6 +1111,14 @@ const perf =
 					console.warn('The frame probe could not start', error);
 					return null;
 				});
+/** What the page booted with, for a capture's options line and a session's (#2817, #3864). */
+const bootedOptions = () => ({
+	link: location.search,
+	registry: EXPERIMENTS,
+	experiments: bootExperiments,
+	graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
+	startBiome: bootStartBiome
+});
 // The on-device frame capture (#1993, #2122, Dev section, playbook §5): with the probe,
 // started and stopped from the pause menu. It only reads the frames and the steps.
 const frameCapture = perf
@@ -1116,13 +1126,7 @@ const frameCapture = perf
 			.then(({ mountPerfCapture }) =>
 				mountPerfCapture({
 					probe: perf,
-					booted: () => ({
-						link: location.search,
-						registry: EXPERIMENTS,
-						experiments: bootExperiments,
-						graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
-						startBiome: bootStartBiome
-					}),
+					booted: bootedOptions,
 					scenario: () => `play, biome=${biome}`,
 					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
 					renderer: () => engine.getGlInfo().renderer,
@@ -1136,6 +1140,38 @@ const frameCapture = perf
 				return null;
 			})
 	: null;
+/** How many play in this world: a number, never who. */
+let playersHere = () => 1;
+// Send timings to Mach (#3864, Dev section): on by itself on David's unlocked devices, on the
+// live game only. Its chunk is fetched only then, and not waited for; `?timings=off`, `view`.
+const timings = createTimingsSwitch(
+	{
+		unlocked: deviceUnlocked,
+		store: browserStore(),
+		origin: location.origin,
+		automated: navigator.webdriver,
+		search
+	},
+	(mode) =>
+		import('./ui/timings').then(({ mountTimings }) =>
+			mountTimings({
+				mode,
+				engine,
+				scene: game.scene,
+				store: browserStore(),
+				renderer: engine.getGlInfo().renderer,
+				relay: mpServerUrl(true),
+				booted: bootedOptions,
+				look: () =>
+					lookAt(
+						run,
+						onEarth ? 'earth' : cityHere() && rules !== spaceRules ? 'city' : 'space',
+						playersHere()
+					),
+				probed: !!perf
+			})
+		)
+);
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the wall (#594), to
@@ -1323,6 +1359,8 @@ if (overlay) {
 									netClient.close();
 									netClient = world.client;
 									sharedWorld = true;
+									playersHere = () =>
+										Math.max(1, joined.client.roster.filter((r) => !r.held).length);
 									hullHits = worldHits(seed);
 									if (rules.waves) downed = sharedMod?.createDowned(joined.client) ?? null;
 									sharedMod?.worldMenu(joined.client);
@@ -3497,6 +3535,7 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	}
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+	if (e.kind === 'fall') timings.live?.fell(d);
 	if (e.kind === 'wounded') {
 		const layout = cityHere()?.layout;
 		const event = layout && isTimber(layout, e.building) ? 'timberBurst' : 'heavy';
@@ -4674,6 +4713,7 @@ const menu = createSettingsMenu({
 		unlocked: deviceUnlocked,
 		lock: () => {
 			lockDevice(browserStore());
+			timings.forget();
 			markSkipIntroOnce(sessionStore());
 			location.reload();
 		},
@@ -4697,6 +4737,7 @@ const menu = createSettingsMenu({
 		save: (biome) => saveStartBiome(browserStore(), biome),
 		perfBooted: bootPerfCapture,
 		savePerf: (on) => savePerfCapture(browserStore(), on),
+		timings,
 		reload: () => {
 			markSkipIntroOnce(sessionStore());
 			location.reload();
@@ -4951,6 +4992,8 @@ engine.runRenderLoop(() => {
 	const held = !!perf?.held;
 	// Paused frames are not play: the capture drops them (#1993).
 	if (frameCapture) frameCapture.paused = paused;
+	if (timings.live)
+		timings.live.idle = paused || held || document.body.dataset['intro'] === 'title';
 	const flags = { paused, held, discard: discardDelta };
 	const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);
 	hitStop = screen.stop;
@@ -5048,6 +5091,7 @@ engine.runRenderLoop(() => {
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
+		timings.live?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).
 		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
 			cardArmed = false;

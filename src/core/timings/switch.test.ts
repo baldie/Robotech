@@ -132,7 +132,7 @@ describe('the switch (#3864)', () => {
 		expect(local.row().about).toMatch(/live game only/i);
 		// Stored text that is no day is not shown.
 		const odd = memory({ [TIMINGS_SENT_KEY]: '<b>hi' });
-		expect(createTimingsSwitch(where({ store: odd.store }), load).row().about).not.toContain('hi');
+		expect(createTimingsSwitch(where({ store: odd.store }), load).row().about).not.toContain('<b>');
 	});
 
 	it('locking the device leaves nothing of it behind', async () => {

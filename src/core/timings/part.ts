@@ -126,29 +126,169 @@ export interface TimingsPart {
 	readonly freezes: readonly Freeze[];
 }
 
-export const isDay = (x: unknown): x is string => typeof x === 'string' && x === '';
+type Check = (x: unknown) => boolean;
+
+const text =
+	(shape: RegExp): Check =>
+	(x) =>
+		typeof x === 'string' && shape.test(x);
+const oneOf =
+	(words: readonly string[]): Check =>
+	(x) =>
+		typeof x === 'string' && words.includes(x);
+const number =
+	(most: number): Check =>
+	(x) =>
+		typeof x === 'number' && x >= 0 && x <= most;
+const whole =
+	(most: number, least = 0): Check =>
+	(x) =>
+		Number.isInteger(x) && (x as number) >= least && (x as number) <= most;
+const or =
+	(other: unknown, check: Check): Check =>
+	(x) =>
+		x === other || check(x);
+const listOf =
+	(check: Check, most: number, least = 0): Check =>
+	(x) =>
+		Array.isArray(x) && x.length >= least && x.length <= most && x.every(check);
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+	typeof x === 'object' && x !== null && !Array.isArray(x);
+/** Exactly these fields, each as its check says. */
+const record =
+	<T>(fields: { readonly [K in keyof Required<T>]: Check }): Check =>
+	(x) => {
+		if (!isRecord(x)) return false;
+		const names = Object.keys(fields);
+		return (
+			Object.keys(x).length === names.length &&
+			names.every((k) => Object.hasOwn(x, k) && fields[k as keyof T](x[k]))
+		);
+	};
+
+const near: Check = (x) =>
+	isRecord(x) &&
+	Object.entries(x).every(([k, n]) => (KINDS as readonly string[]).includes(k) && whole(999, 1)(n));
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A link word and its value: a plain number, or one word. An address is neither; the unlock's `dev` is never one. */
+const OPTION = /^(?!dev=)[a-zA-Z0-9]{1,24}=(-?\d{1,10}(\.\d{1,4})?|[a-zA-Z][a-zA-Z0-9]{0,23})$/;
+const OPTIONS_MOST = 40;
+const EVENTS_MOST = 10;
+const ms = number(1e6);
+const measured = or('unknown', ms);
+
+const look = {
+	place: oneOf(PLACES),
+	wave: or(null, whole(9999)),
+	players: whole(99),
+	near
+};
+const isStretch = record<Stretch>({
+	...look,
+	clock: number(1e6),
+	seconds: number(3600),
+	frames: whole(1e6),
+	p50: ms,
+	p95: ms,
+	p99: ms,
+	worst: ms,
+	missed: whole(1e6),
+	slowRun: whole(1e6),
+	cpu: measured,
+	step: measured,
+	render: measured,
+	gpu: measured,
+	bodies: listOf(oneOf(BODIES), BODIES.length),
+	fell: or(null, whole(9999))
+});
+const isFreeze = record<Freeze>({
+	...look,
+	ms,
+	clock: number(1e6),
+	body: oneOf(BODIES),
+	after: listOf(text(/^[a-zA-Z]{1,24}$/), EVENTS_MOST)
+});
+const checkPart = record<TimingsPart>({
+	v: (x) => x === 1,
+	id: text(/^[0-9a-f]{12}$/),
+	part: whole(999),
+	day: (x) => isDay(x),
+	build: text(/^[\w#.-]{1,40}$/),
+	device: oneOf(['phone', 'pc']),
+	browser: text(
+		/^(unknown|(Chrome|Edge|Firefox|Safari|Samsung|Opera) \d{1,4} on (Android|iOS|Windows|macOS|Linux|ChromeOS))$/
+	),
+	chip: text(/^(?!.*\/\/)[\w .,:()/+-]{1,120}$/),
+	screen: text(/^\d{1,5}x\d{1,5} at \d{1,2}(\.\d{1,2})?, drawn \d{1,5}x\d{1,5}$/),
+	options: listOf(text(OPTION), OPTIONS_MOST),
+	stretches: listOf(isStretch, TIMINGS.stretches, 1),
+	freezes: listOf(isFreeze, TIMINGS.freezes)
+});
+
+export const isDay = (x: unknown): x is string =>
+	typeof x === 'string' && DAY.test(x) && !Number.isNaN(Date.parse(x));
 
 /** Whether `x` is a part and nothing more. */
 export function isPart(x: unknown): x is TimingsPart {
-	return x === null;
+	return checkPart(x);
 }
 
-/** The link words in a capture's options line (ui/captureOptions), one each. */
+/** The core events a freeze may name, at most as many as a part holds. */
+export const eventNames = (events: Iterable<string>): string[] => [...events].slice(0, EVENTS_MOST);
+
+/**
+ * The link words in a capture's options line (ui/captureOptions, which copies
+ * nothing typed), one each. A value a part may not hold is said to be hidden.
+ */
 export function optionWords(line: string): string[] {
-	return line === '' ? [''] : [];
+	const words = new Set<string>();
+	for (const [, name, value] of line.matchAll(/([a-zA-Z0-9]+)=(\(not shown\)|[^\s&,;)]+)/g)) {
+		const said = `${name}=${value}`;
+		const word = OPTION.test(said) ? said : `${name}=hidden`;
+		if (OPTION.test(word)) words.add(word);
+	}
+	return [...words].slice(0, OPTIONS_MOST);
 }
+
+const BROWSERS: readonly (readonly [string, RegExp])[] = [
+	['Edge', /Edg(?:A|iOS)?\/(\d{1,4})/],
+	['Opera', /OPR\/(\d{1,4})/],
+	['Samsung', /SamsungBrowser\/(\d{1,4})/],
+	['Firefox', /(?:Firefox|FxiOS)\/(\d{1,4})/],
+	['Chrome', /(?:Chrome|CriOS)\/(\d{1,4})/],
+	['Safari', /Version\/(\d{1,4}).*Safari/]
+];
+const SYSTEMS: readonly (readonly [string, RegExp])[] = [
+	['Android', /Android/],
+	['iOS', /iPhone|iPad|iPod/],
+	['Windows', /Windows/],
+	['ChromeOS', /CrOS/],
+	['macOS', /Mac OS X/],
+	['Linux', /Linux/]
+];
 
 /** `Chrome 143 on Android`, from the browser's own long line. */
 export function browserName(userAgent: string): string {
-	return userAgent.slice(0, 0);
+	const system = SYSTEMS.find(([, shape]) => shape.test(userAgent))?.[0];
+	for (const [name, shape] of BROWSERS) {
+		const version = shape.exec(userAgent)?.[1];
+		if (version && system) return `${name} ${version} on ${system}`;
+	}
+	return 'unknown';
 }
 
 /** The graphics chip's name, cut to the characters a part may hold. */
 export function chipName(renderer: string): string {
-	return renderer.slice(0, 0);
+	const name = renderer
+		.replace(/[^\w .,:()/+-]+/g, ' ')
+		.replace(/\/{2,}/g, ' ')
+		.trim()
+		.slice(0, 120);
+	return name || 'unknown';
 }
 
 /** The day on the device's own calendar. */
 export function dayOf(at: Date): string {
-	return at.getTime() === 0 ? '' : '-';
+	const two = (n: number) => String(n).padStart(2, '0');
+	return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 }

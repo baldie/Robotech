@@ -7,6 +7,8 @@
  * friend's device never records, never sends and never downloads the recorder.
  */
 
+import { isDay, LIVE_ORIGINS } from './part';
+
 /** Off when '0'; anything else, or nothing, is on. */
 export const TIMINGS_KEY = 'robotech.timings.send';
 /** The day of the last session the relay took. */
@@ -26,8 +28,25 @@ export interface TimingsWhere {
 	readonly search: string;
 }
 
-export function timingsMode(where: TimingsWhere): TimingsMode {
-	return where.unlocked ? 'off' : 'dry';
+/**
+ * Whether this page records. `view`: `?timings=dry` records and sends nothing,
+ * for a tool that measures what recording costs (tools/perf/timingsCost.ts), on
+ * an unlocked device only; `?timings=off` turns it off for the visit.
+ */
+export function timingsMode(where: TimingsWhere, on = storedOn(where.store)): TimingsMode {
+	if (!where.unlocked) return 'off';
+	const word = new URLSearchParams(where.search).get('timings')?.trim().toLowerCase();
+	if (word === 'dry') return 'dry';
+	if (word === 'off' || !on || where.automated) return 'off';
+	return LIVE_ORIGINS.includes(where.origin) ? 'send' : 'off';
+}
+
+function storedOn(store: TimingsStore | null): boolean {
+	try {
+		return store?.getItem(TIMINGS_KEY) !== '0';
+	} catch {
+		return true;
+	}
 }
 
 /** The running recorder, as the page feeds it. */
@@ -54,10 +73,64 @@ export function createTimingsSwitch(
 	where: TimingsWhere,
 	load: (mode: 'send' | 'dry') => Promise<TimingsRecorder>
 ): TimingsSwitch {
+	const { store } = where;
+	let on = storedOn(store);
+	let live: TimingsRecorder | null = null;
+	/** Counts starts and stops: a recorder that lands after a stop is not wanted. */
+	let turn = 0;
+	const attempt = (f: () => void) => {
+		try {
+			f();
+		} catch {
+			// A store that refuses: the change holds for this visit.
+		}
+	};
+	const start = () => {
+		const mode = timingsMode(where, on);
+		if (mode === 'off' || live) return;
+		const mine = ++turn;
+		load(mode).then(
+			(recorder) => {
+				if (mine === turn) live = recorder;
+				else recorder.stop();
+			},
+			// Offline, or a deploy took the chunk away: this visit is not recorded.
+			() => {}
+		);
+	};
+	const stop = () => {
+		turn++;
+		live?.stop();
+		live = null;
+		attempt(() => store?.removeItem(TIMINGS_QUEUE_KEY));
+	};
+	start();
 	return {
-		live: null,
-		row: () => ({ on: !load, about: where.origin.slice(0, 0) }),
-		set() {},
-		forget() {}
+		get live() {
+			return live;
+		},
+		row() {
+			let sent: string | null = null;
+			attempt(() => (sent = store?.getItem(TIMINGS_SENT_KEY) ?? null));
+			const words = [
+				'How the game ran on this device, for Mach: never names, chat or anything typed',
+				isDay(sent) ? `last sent ${sent}` : 'none sent yet'
+			];
+			if (!LIVE_ORIGINS.includes(where.origin))
+				words.push('from the live game only, not this copy');
+			words.push('#3864');
+			return { on, about: words.join(' · ') };
+		},
+		set(next) {
+			on = next;
+			attempt(() => (on ? store?.removeItem(TIMINGS_KEY) : store?.setItem(TIMINGS_KEY, '0')));
+			if (on) start();
+			else stop();
+		},
+		forget() {
+			stop();
+			attempt(() => store?.removeItem(TIMINGS_KEY));
+			attempt(() => store?.removeItem(TIMINGS_SENT_KEY));
+		}
 	};
 }

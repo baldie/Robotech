@@ -44,6 +44,7 @@ import {
 } from '../core/net/mp/worlds';
 import * as foot from '../core/onfoot';
 import type { Run, RunRules } from '../core/run';
+import { TIMINGS } from '../core/timings/part';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { listPath } from '../core/score/board';
 import { answerHttp, type WorldsList } from './http';
@@ -56,7 +57,7 @@ import {
 	type ScoreBoard,
 	type ScoreStore
 } from './scores';
-import type { TimingsFiles } from './timings';
+import { answerTimings, createTimingsBox, memoryFiles, type TimingsFiles } from './timings';
 
 export interface MpServerOptions {
 	/** 0 for a port the OS picks (tests). */
@@ -315,12 +316,15 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		[scores, earthScores].map((board) => [`/scores${listPath(board.list)}`, board])
 	);
 	const gate = createPostGate();
+	const timings = createTimingsBox(options.timings ?? memoryFiles());
+	const timingsGate = createPostGate();
 
 	const http = createServer((req, res) => {
 		const [path = '/', query = ''] = (req.url ?? '/').split('?');
 		const board = boards.get(path);
 		if (board) return void scoresRoute(req, res, board);
 		const asked = new URLSearchParams(query);
+		if (path === '/timings') return void timingsRoute(req, res, asked.get('day'));
 		const answer = answerHttp(
 			{
 				method: req.method ?? 'GET',
@@ -333,21 +337,28 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		res.writeHead(answer.status, answer.headers).end(answer.body);
 	});
 
-	/** `/scores` (#1589), or Earth's: the body read up to its cap (past it, drained and refused), then answered. */
-	function scoresRoute(req: IncomingMessage, res: ServerResponse, board: ScoreBoard) {
+	/** Reads a request's body up to `most` bytes, then hands it on: past it, drained, never kept, and refused by its size alone. */
+	function withBody(
+		req: IncomingMessage,
+		res: ServerResponse,
+		most: number,
+		then: (body: string) => void
+	) {
 		const chunks: Buffer[] = [];
 		let size = 0;
 		req.on('data', (chunk: Buffer) => {
 			size += chunk.length;
-			if (size <= SCORE_BODY_MOST) chunks.push(chunk);
+			if (size <= most) chunks.push(chunk);
 		});
 		req.on('error', () => res.destroy());
-		req.on('end', () => {
-			// Past the cap, a body the answer refuses by its size alone; the rest is never kept.
-			const body =
-				size > SCORE_BODY_MOST
-					? 'x'.repeat(SCORE_BODY_MOST + 1)
-					: Buffer.concat(chunks).toString('utf8');
+		req.on('end', () =>
+			then(size > most ? 'x'.repeat(most + 1) : Buffer.concat(chunks).toString('utf8'))
+		);
+	}
+
+	/** `/scores` (#1589), or Earth's. */
+	function scoresRoute(req: IncomingMessage, res: ServerResponse, board: ScoreBoard) {
+		withBody(req, res, SCORE_BODY_MOST, (body) => {
 			const answer = answerScores(
 				{
 					method: req.method ?? 'GET',
@@ -361,6 +372,25 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				gate
 			);
 			res.writeHead(answer.status, answer.headers).end(answer.body);
+		});
+	}
+
+	/** `/timings` (#3864): answered when the files are, while the rooms tick on. */
+	function timingsRoute(req: IncomingMessage, res: ServerResponse, day: string | null) {
+		withBody(req, res, TIMINGS.bytes, (body) => {
+			void answerTimings(
+				{
+					method: req.method ?? 'GET',
+					origin: req.headers.origin,
+					address: addressOf(req.headers),
+					body,
+					day,
+					now: Date.now()
+				},
+				timings,
+				allowed,
+				timingsGate
+			).then((answer) => res.writeHead(answer.status, answer.headers).end(answer.body));
 		});
 	}
 

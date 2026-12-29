@@ -16,6 +16,7 @@ import { experimentRows, focusAfterHide } from './experiments';
 import { graphicsRows, toggleGraphics, type GraphicsOff } from '../../render/graphics';
 import { experimentsShown } from '../../core/devDevice';
 import { perfCaptureRow } from '../../core/perf';
+import type { TimingsSwitch } from '../../core/timings/switch';
 import {
 	startBiomeRow,
 	startBiomeShown,
@@ -110,6 +111,8 @@ export interface DevOptions {
 	/** Frame capture (#1993, #2122) as stored when the page loaded: what is running. */
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
+	/** Send timings to Mach (#3864): takes hold at once, no reload. */
+	timings: Pick<TimingsSwitch, 'row' | 'set'>;
 	/** Applies either control: both are read at boot. */
 	reload(): void;
 }
@@ -167,7 +170,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	mountGraphics(dialog, options.graphics);
 	const experiments = mountExperiments(dialog, options.experiments);
 	const customMusic = options.customMusic ? mountCustomMusic(dialog, options.customMusic) : null;
-	if (options.dev) mountDev(dialog, options.dev);
+	const dev = options.dev && mountDev(dialog, options.dev);
 	const build = mountBuild(dialog);
 	const hiscores = options.hiscores
 		? mountHiscores(dialog, options.hiscores.url, options.hiscores.fetch)
@@ -249,6 +252,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 			build.fold();
 			hiscores?.fold();
 			render();
+			dev?.render();
 			opener.setAttribute('aria-expanded', 'true');
 			options.onOpen();
 		},
@@ -422,7 +426,8 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 }
 
 /**
- * The Dev section (#2024, #2122, #2160): Start in biome picker and Frame capture switch.
+ * The Dev section (#2024, #2122, #2160): Start in biome picker, Frame capture
+ * switch and Send timings to Mach (#3864).
  * A tap stores the pick; the Reload button shows while the next boot would differ.
  */
 function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
@@ -433,6 +438,9 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const perfButton = section.querySelector<HTMLButtonElement>('#perf-capture')!;
 	const perfLamp = perfButton.querySelector('b')!;
 	const perfAbout = section.querySelector<HTMLElement>('#perf-capture-about')!;
+	const timingsButton = section.querySelector<HTMLButtonElement>('#send-timings')!;
+	const timingsLamp = timingsButton.querySelector('b')!;
+	const timingsAbout = section.querySelector<HTMLElement>('#send-timings-about')!;
 	const reload = section.querySelector<HTMLButtonElement>('#dev-reload')!;
 	let stored = options.booted;
 	let perfStored = options.perfBooted;
@@ -450,8 +458,16 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		lastButton = perfButton;
 		render();
 	});
+	timingsButton.addEventListener('click', () => {
+		options.timings.set(!options.timings.row().on);
+		render();
+	});
 	reload.addEventListener('click', () => options.reload());
 	function render() {
+		const timings = options.timings.row();
+		timingsButton.setAttribute('aria-checked', String(timings.on));
+		timingsLamp.textContent = timings.on ? 'On' : 'Off';
+		timingsAbout.textContent = timings.about;
 		const row = startBiomeRow(options.search, options.booted, stored);
 		button.disabled = row.locked;
 		lamp.textContent = row.label;
@@ -467,6 +483,7 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		reload.hidden = !pending;
 	}
 	render();
+	return { render };
 }
 
 function renderControls(table: HTMLTableElement, rows: ReturnType<typeof controlRows>) {

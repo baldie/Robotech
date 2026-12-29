@@ -24,7 +24,7 @@ Mach’s working memory lives on the **`mach-data`** branch, which Mach pushes t
   "device": "cloud-swiftshader | cloud-phone-emulated | david-pc | david-phone",
   "browser": "<name and version>",
   "profile": "<resolution, DPR, build flags>",
-  "tool": "perf | perf:city | budget | capture",
+  "tool": "perf | perf:city | budget | capture | timings",
   "scenario": "<route id or pose, seed, ghosts>",
   "reps": 3,
   "intervalMs": { "p50": 0, "p95": 0, "p99": 0 },

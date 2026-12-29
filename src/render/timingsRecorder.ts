@@ -1,5 +1,61 @@
-/** A session's timings as they are taken (#3864). */
-import type { Freeze, PlayLook, Stretch } from '../core/timings/part';
+/**
+ * A session's timings as they are taken (#3864), on David's own devices only
+ * (core/timings/switch). Render only reads: it hears each frame's times and
+ * each step's events, and looks at the run about once a second.
+ *
+ * It times the game it runs in, so it stays out of the way: a frame adds to a
+ * few counts and allocates nothing unless it froze, the percentiles come from
+ * those counts with nothing sorted, and the size is the same after a minute and
+ * after three hours.
+ */
+import {
+	eventNames,
+	TIMINGS,
+	type Body,
+	type Freeze,
+	type Measured,
+	type PlayLook,
+	type Stretch
+} from '../core/timings/part';
+import { missedVsyncs } from '../core/timings/vsync';
+import { happened } from './frameCapture';
+
+/** Play between two looks at the run, ms. */
+const LOOK_MS = 1000;
+/** Frames dropped after a pause or a hidden tab: the menu closing, and the time away. */
+const SETTLE_FRAMES = 2;
+/** A stretch shorter than this says nothing: left out. */
+const LEAST_MS = 1000;
+
+/** Counts of times in ms: tenths up to 50, then fives up to a second. */
+const FINE = 500;
+const COARSE = 190;
+class Counts {
+	private readonly bins = new Uint32Array(FINE + COARSE);
+	private total = 0;
+	add(ms: number) {
+		if (!(ms >= 0)) return;
+		const i = ms < 50 ? Math.floor(ms * 10) : FINE + Math.floor((ms - 50) / 5);
+		this.bins[Math.min(i, FINE + COARSE - 1)]!++;
+		this.total++;
+	}
+	clear() {
+		this.bins.fill(0);
+		this.total = 0;
+	}
+	/** The q quantile, nearest rank, as its bin's upper edge; unknown with none counted. */
+	at(q: number): Measured {
+		if (!this.total) return 'unknown';
+		const rank = Math.min(this.total - 1, Math.floor(q * this.total));
+		let seen = 0;
+		let i = 0;
+		while ((seen += this.bins[i]!) <= rank) i++;
+		return i < FINE ? (i + 1) / 10 : 50 + (i - FINE + 1) * 5;
+	}
+}
+
+const tenth = (x: number) => Math.round(x * 10) / 10;
+const crowd = (look: PlayLook) => Object.values(look.near).reduce((a, b) => a + b, 0);
 
 export interface SessionRecorder {
 	idle: boolean;
@@ -13,22 +69,186 @@ export interface SessionRecorder {
 	part(): { readonly stretches: readonly Stretch[]; readonly freezes: readonly Freeze[] };
 	/** Seconds of play in the part so far. */
 	readonly seconds: number;
-	/** The part holds all it may. */
+	/** The part holds all it may: nothing more is taken until `next`. */
 	readonly full: boolean;
 	/** Starts the next part, empty. */
 	next(): void;
 }
 
 export function createSessionRecorder(look: () => PlayLook): SessionRecorder {
-	return {
-		idle: !look,
-		frame: () => false,
-		step() {},
-		fell() {},
-		gap() {},
-		part: () => ({ stretches: [], freezes: [] }),
-		seconds: -1,
-		full: false,
-		next() {}
+	const interval = new Counts();
+	const cpu = new Counts();
+	const step = new Counts();
+	const render = new Counts();
+	const gpu = new Counts();
+	const all = [interval, cpu, step, render, gpu];
+
+	let stretches: Stretch[] = [];
+	let freezes: Freeze[] = [];
+	/** Play in the closed stretches, ms. */
+	let closedMs = 0;
+	let settle = 0;
+
+	// The stretch under way.
+	let playedMs = 0;
+	let frames = 0;
+	let missed = 0;
+	let slow = 0;
+	let slowRun = 0;
+	let worst = 0;
+	let from = 0;
+	let nextLook = 0;
+	let now: PlayLook | null = null;
+	let busiest: PlayLook | null = null;
+	let players = 0;
+	const bodies = new Set<Body>();
+	let fell: number | null = null;
+
+	// This frame's events and clock, and the last frame's: a long interval is
+	// measured as the frame after the one that ran long begins.
+	let events = new Set<string>();
+	let before = new Set<string>();
+	let clock = 0;
+	let clockBefore = 0;
+	const roll = () => {
+		[events, before] = [before, events];
+		events.clear();
+		clockBefore = clock;
 	};
+
+	const begin = () => {
+		for (const counts of all) counts.clear();
+		playedMs = frames = missed = slow = slowRun = worst = nextLook = players = 0;
+		from = clock;
+		now = busiest = null;
+		bodies.clear();
+		fell = null;
+	};
+	const stretch = (): Stretch | null => {
+		if (!now || !busiest || playedMs < LEAST_MS) return null;
+		return {
+			clock: tenth(from / 1000),
+			seconds: tenth(playedMs / 1000),
+			frames,
+			p50: interval.at(0.5) as number,
+			p95: interval.at(0.95) as number,
+			p99: interval.at(0.99) as number,
+			worst: tenth(worst),
+			missed,
+			slowRun,
+			cpu: cpu.at(0.95),
+			step: step.at(0.95),
+			render: render.at(0.95),
+			gpu: gpu.at(0.95),
+			place: now.place,
+			bodies: [...bodies],
+			wave: now.wave,
+			players,
+			near: busiest.near,
+			fell
+		};
+	};
+	/** Closes the stretch under way; whether there was one to keep. */
+	const close = (): boolean => {
+		const done = stretch();
+		if (done) {
+			stretches.push(done);
+			closedMs += playedMs;
+		}
+		begin();
+		return done !== null;
+	};
+	const froze = (ms: number, at: PlayLook) => {
+		if (freezes.length >= TIMINGS.freezes) {
+			const least = freezes.reduce((a, b) => (b.ms < a.ms ? b : a));
+			if (least.ms >= ms) return;
+			freezes.splice(freezes.indexOf(least), 1);
+		}
+		freezes.push({
+			...at,
+			ms: tenth(ms),
+			clock: tenth(clockBefore / 1000),
+			after: eventNames(before)
+		});
+	};
+
+	const recorder: SessionRecorder = {
+		idle: false,
+		get full() {
+			return stretches.length >= TIMINGS.stretches;
+		},
+		get seconds() {
+			return (closedMs + playedMs) / 1000;
+		},
+		frame(intervalMs, loopMs, renderMs, gpuMs) {
+			if (recorder.full) return false;
+			if (recorder.idle) {
+				settle = SETTLE_FRAMES;
+				roll();
+				return false;
+			}
+			if (settle > 0 || !(intervalMs > 0)) {
+				settle = Math.max(0, settle - 1);
+				roll();
+				return false;
+			}
+			let closed = false;
+			if (playedMs >= nextLook) {
+				let seen = look();
+				if (now && now.place !== seen.place) {
+					closed = close();
+					if (recorder.full) return true;
+					seen = look();
+				}
+				now = seen;
+				if (!busiest || crowd(seen) > crowd(busiest)) busiest = seen;
+				bodies.add(seen.body);
+				players = Math.max(players, seen.players);
+				nextLook = playedMs + LOOK_MS;
+			}
+			interval.add(intervalMs);
+			cpu.add(loopMs);
+			step.add(Math.max(0, loopMs - renderMs));
+			render.add(renderMs);
+			gpu.add(gpuMs);
+			frames++;
+			playedMs += intervalMs;
+			worst = Math.max(worst, intervalMs);
+			const lost = missedVsyncs(intervalMs);
+			missed += lost;
+			slow = lost > 0 ? slow + 1 : 0;
+			slowRun = Math.max(slowRun, slow);
+			if (intervalMs >= TIMINGS.freezeMs) froze(intervalMs, now!);
+			roll();
+			if (playedMs >= TIMINGS.stretchS * 1000) closed = close() || closed;
+			return closed;
+		},
+		step(clockMs, stepped) {
+			if (recorder.idle) return;
+			clock = clockMs;
+			const fields = stepped as Record<string, unknown>;
+			for (const key in fields) if (key !== 'run' && happened(fields[key])) events.add(key);
+		},
+		fell(metres) {
+			if (recorder.idle || !(metres <= TIMINGS.fallM)) return;
+			fell = Math.min(fell ?? Infinity, Math.round(metres));
+		},
+		gap() {
+			settle = SETTLE_FRAMES;
+		},
+		part() {
+			const open = recorder.full ? null : stretch();
+			return {
+				stretches: open ? [...stretches, open] : [...stretches],
+				freezes: [...freezes].sort((a, b) => b.ms - a.ms)
+			};
+		},
+		next() {
+			stretches = [];
+			freezes = [];
+			closedMs = 0;
+			begin();
+		}
+	};
+	return recorder;
 }
