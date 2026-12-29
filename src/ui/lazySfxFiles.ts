@@ -7,6 +7,7 @@ import { BED, CITY_URLS } from './cityAudio';
 import { ALARM_URLS } from './carAlarmAudio';
 import { ARMOUR_CHANGE_URLS } from './armourChangeAudio';
 import { EARTH_CELL_URLS } from './earthCellAudio';
+import { MINE_URLS } from './mineAudio';
 import { BLAST_URLS } from './blastDoorAudio';
 import { REPAIR_URLS } from './repairAudio';
 import { BEACON_URLS } from './beaconAudio';
@@ -50,6 +51,7 @@ export function lazySfxFiles(): Record<string, string> {
 		...FIRE_URLS,
 		...ARMOUR_CHANGE_URLS,
 		...EARTH_CELL_URLS,
+		...MINE_URLS,
 		...SHOP_URLS,
 		...SHELL_URLS
 	});

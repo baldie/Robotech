@@ -328,6 +328,7 @@ import {
 	createTank,
 	emptied,
 	firstCells,
+	runsLow,
 	stepCells,
 	tankFull,
 	type Cells,
@@ -1909,7 +1910,7 @@ export interface RunStep {
 	/**
 	 * The Cyclone's tank this step (#2897, earth/cells): a canister beginning to
 	 * pour in, and one all in (#3436); a rider refused, it being empty; run dry
-	 * under its rider. A cell thrown (#2900), or cracked where it struck. And what
+	 * under its rider; `low`, nearly so (#3462). A cell thrown (#2900), or cracked where it struck. And what
 	 * flew to the pilot and is theirs (#3436). Absent: none of it.
 	 */
 	readonly cells?: {
@@ -1917,6 +1918,7 @@ export interface RunStep {
 		readonly filled?: true;
 		readonly refused?: 'empty';
 		readonly dry?: true;
+		readonly low?: true;
 		readonly thrown?: true;
 		readonly cracked?: readonly Vec3[];
 		readonly gathered?: { readonly cans: number; readonly beads: number };
@@ -2007,10 +2009,15 @@ export interface RunStep {
 	/** The panes of the city's glass this step broke (#2425, core/city/glassSim); absent for none. */
 	readonly glass?: GlassStep;
 	/**
-	 * The Earth town's mines this step (#2901): one planted, and where any went
-	 * off, which the street, the buildings and the glass take as a missile's burst.
+	 * The Earth town's mines this step (#2901, #3458): one planted, where any
+	 * finished arming (light coming on), and where any went off, which the
+	 * street, the buildings and the glass take as a missile's burst.
 	 */
-	readonly mines?: { readonly planted?: true; readonly blew?: readonly Vec3[] };
+	readonly mines?: {
+		readonly planted?: true;
+		readonly armed?: readonly Vec3[];
+		readonly blew?: readonly Vec3[];
+	};
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, how many
 	 * of them just found their quarry, and where any went down. Absent: nothing.
@@ -2677,7 +2684,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? flown
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: blasted(minesGo(scouted(flown, rules), rules));
+			: blasted(minesGo(scouted(flown, rules), rules, was.clock));
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -4210,7 +4217,11 @@ function tankStep(
 	// In armour (#2915) it drinks.
 	const thirst = code.inArmour(d) ? (rules.drive?.tuning.classes[d.cls].armour?.burn ?? 1) : 1;
 	const tank = burn(run.tank, STEP_MS * thirst, kit.tuning);
-	if (tank.level > 0) return { ...step, run: { ...run, tank } };
+	if (tank.level > 0) {
+		const { cells, now } = runsLow(run.cells!, tank, kit.tuning);
+		const said = now ? { cells: { ...step.cells, low: true as const } } : {};
+		return { ...step, run: { ...run, tank, cells }, ...said };
+	}
 	return { ...step, run: { ...run, tank, drive: { ...d, dry: true } }, cells: { dry: true } };
 }
 

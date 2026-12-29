@@ -324,9 +324,11 @@ import {
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
 import type { EarthCellAudio } from './ui/earthCellAudio';
 import { isPouring, pourVoice, tankFullChimeDue } from './core/audio/earthCells';
+import type { MineAudio } from './ui/mineAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -2829,6 +2831,18 @@ function cycloneHumWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
 }
+/** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
+let cycloneWarning: CycloneWarningAudio | null = null;
+let cycloneWarningAsked = false;
+function cycloneWarningWanted(): void {
+	if (cycloneWarningAsked) return;
+	cycloneWarningAsked = true;
+	void import('./ui/cycloneWarningAudio')
+		.then(({ createCycloneWarningAudio }) => {
+			cycloneWarning = createCycloneWarningAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The Cyclone warnings are unavailable:', error));
+}
 /** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
 let armourChangeAudio: ArmourChangeAudio | null = null;
 let armourChangeAudioAsked = false;
@@ -2856,6 +2870,19 @@ function earthCellAudioWanted(): void {
 			earthCellAudio.warm();
 		})
 		.catch((error: unknown) => console.warn('Earth Protoculture sounds are unavailable:', error));
+}
+/** Proximity mine plant and arm sounds on Earth (#3458, ui/mineAudio): loaded on Earth only. */
+let mineAudio: MineAudio | null = null;
+let mineAudioAsked = false;
+function mineAudioWanted(): void {
+	if (mineAudioAsked) return;
+	mineAudioAsked = true;
+	void import('./ui/mineAudio')
+		.then(({ createMineAudio }) => {
+			mineAudio = createMineAudio(engineSound);
+			mineAudio.warm();
+		})
+		.catch((error: unknown) => console.warn('Earth mine sounds are unavailable:', error));
 }
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
@@ -4482,6 +4509,7 @@ function reset(again = false, inWorld = false) {
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
 	earthCellAudio?.stop();
+	mineAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -4753,7 +4781,7 @@ guardPlaySurface(document, () => !menu.open);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
-// Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
+// Instant replay (spec, "Settled after the builder check"): the Use key (#3683) once the prompt shows.
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
@@ -5177,8 +5205,12 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
-		// A mine in hand (#2901), and one going off: seen, heard and scorched as a car's blast is.
+		// A mine in hand (#2901), planted or arming (#3458), and going off: seen, heard and scorched as a car's blast is.
 		if (step.hand?.picked === 'mine') shieldSound.chime();
+		if (step.mines?.planted || step.mines?.armed?.length) {
+			mineAudioWanted();
+			mineAudio?.step(step.mines, heardFrom());
+		}
 		for (const at of step.mines?.blew ?? []) {
 			cityHit()?.('missile', at);
 			carBlasts.push(at);
@@ -5508,6 +5540,8 @@ engine.runRenderLoop(() => {
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
+		// The Cyclone's warnings (#3462): its tank nearly empty, or one blow from its last.
+		cycloneWarning?.step(step);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
@@ -6025,9 +6059,16 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
+	// Proximity mine sounds on Earth (#3458): warm once on Earth, ahead of the first plant.
+	if (run.mines) {
+		mineAudioWanted();
+		mineAudio?.warm();
+	}
 	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
 	if (run.tank && rules.drive) {
 		cycloneHumWanted();
+		cycloneWarningWanted();
+		cycloneWarning?.warm();
 		armourChangeAudioWanted();
 		armourChangeAudio?.warm();
 		earthCellAudioWanted();
@@ -6529,7 +6570,15 @@ engine.runRenderLoop(() => {
 	if (rules.blaster && !blasterAsked) {
 		blasterAsked = true;
 		void import('./render/blaster.wire').then((m) => {
-			blasterView = m.wireBlaster({ scene: game.scene, gunFx, sound: shieldSound });
+			blasterView = m.wireBlaster({
+				scene: game.scene,
+				gunFx,
+				sound: {
+					blaster: () => shieldSound.blaster(),
+					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
+					dry: () => shieldSound.dry()
+				}
+			});
 		});
 	}
 	fire.show(
