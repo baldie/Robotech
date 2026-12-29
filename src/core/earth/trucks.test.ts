@@ -77,23 +77,53 @@ describe('riding up to one (#2903)', () => {
 		};
 		expect(last(play(run, 60)).trucks!.gates[0]).toBe(0);
 		// Up to it as a rider would, then the brake.
-		for (let t = 0; t < 300 && apart(run.drive!, truckTail(at!, 0)) > 4.4; t++)
-			run = last(play(run, 1, RIDE));
-		for (let t = 0; t < 120 && Math.hypot(run.drive!.vx, run.drive!.vz) > 0.3; t++)
-			run = last(play(run, 1, BRAKE));
+		const approach: RunStep[] = [];
+		for (let t = 0; t < 300 && apart(run.drive!, truckTail(at!, 0)) > 4.4; t++) {
+			const [s] = play(run, 1, RIDE);
+			approach.push(s!);
+			run = s!.run;
+		}
+		for (let t = 0; t < 120 && Math.hypot(run.drive!.vx, run.drive!.vz) > 0.3; t++) {
+			const [s] = play(run, 1, BRAKE);
+			approach.push(s!);
+			run = s!.run;
+		}
 		const steps = play(run, OPENS);
 		run = last(steps);
 		expect(run.drive, 'still in the saddle').toBeTruthy();
 		expect(run.trucks!.gates).toEqual([1, 0, 0]);
+		// One core event as the tailgate starts dropping (#3460), at the truck's tail.
+		const tail = truckTail(at!, 0);
+		expect([...approach, ...steps].flatMap((s) => s.tailgates ?? [])).toEqual([
+			{ truck: 0, kind: 'down', at: { x: tail.x, y: 1, z: tail.z } }
+		]);
 		// It comes down over a moment, and sells only once it is down.
 		const falling = steps.find((s) => s.run.trucks!.gates[0]! > 0 && s.run.trucks!.gates[0]! < 1)!;
 		expect(truckNow(falling.run, rules)).toBeNull();
 		expect(truckNow(run, rules)).toBe(0);
 		const bought = play(run, 1, buying('tank'))[0]!;
 		expect(bought.store).toEqual({ bought: 'tank' });
-		// Off again, and it shuts.
+		// Off again, and it shuts with one closing event.
 		const gone = { ...run, drive: { ...run.drive!, ...truckTail(at!, 20) } };
-		expect(last(play(gone, OPENS)).trucks!.gates[0]).toBe(0);
+		const shutSteps = play(gone, OPENS);
+		expect(last(shutSteps).trucks!.gates[0]).toBe(0);
+		expect(shutSteps.flatMap((s) => s.tailgates ?? [])).toEqual([
+			{ truck: 0, kind: 'up', at: { x: tail.x, y: 1, z: tail.z } }
+		]);
+		// Mid-travel reversal: leaving half-way down emits one closing event, returning emits one dropping event.
+		const half = play(behind(0), Math.floor(OPENS / 3));
+		expect(half.flatMap((s) => s.tailgates ?? [])).toEqual([
+			{ truck: 0, kind: 'down', at: { x: tail.x, y: 1, z: tail.z } }
+		]);
+		const leaveMid = placePilot(last(half), rules, { ...truckTail(at!, 14), y: 0 }, 0);
+		const reversed = play(leaveMid, 5);
+		expect(reversed.flatMap((s) => s.tailgates ?? [])).toEqual([
+			{ truck: 0, kind: 'up', at: { x: tail.x, y: 1, z: tail.z } }
+		]);
+		const backMid = placePilot(last(reversed), rules, { ...truckTail(at!, 2), y: 0 }, 0);
+		expect(play(backMid, 5).flatMap((s) => s.tailgates ?? [])).toEqual([
+			{ truck: 0, kind: 'down', at: { x: tail.x, y: 1, z: tail.z } }
+		]);
 	});
 
 	it('does not open for one riding past its back, nor for a pilot with no Cyclone there', () => {

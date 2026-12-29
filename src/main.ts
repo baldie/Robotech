@@ -325,6 +325,8 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
 import type { CycloneHumAudio } from './ui/cycloneHumAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
+import type { EarthDoorAudio } from './ui/earthDoorAudio';
+import type { TailgateEvent } from './core/earth/truckStep';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { DecoyHumAudio } from './ui/decoyHumAudio';
@@ -2842,6 +2844,28 @@ function armourChangeAudioWanted(): void {
 			console.warn('The Cyclone armour change sound is unavailable:', error)
 		);
 }
+/** Earth's spare garage door and Lunk's truck tailgate sounds (#3460, ui/earthDoorAudio): loaded on Earth only. */
+let earthDoorAudio: EarthDoorAudio | null = null;
+let earthDoorAudioAsked = false;
+let pendingEarthGarages: Vec3[] = [];
+let pendingEarthTailgates: TailgateEvent[] = [];
+function earthDoorAudioWanted(): void {
+	if (earthDoorAudioAsked) return;
+	earthDoorAudioAsked = true;
+	void import('./ui/earthDoorAudio')
+		.then(({ createEarthDoorAudio }) => {
+			earthDoorAudio = createEarthDoorAudio(engineSound);
+			earthDoorAudio.warm();
+			const ear = heardFrom();
+			for (const at of pendingEarthGarages) earthDoorAudio.garage(at, ear);
+			for (const gate of pendingEarthTailgates) earthDoorAudio.tailgate(gate, ear);
+			pendingEarthGarages = [];
+			pendingEarthTailgates = [];
+		})
+		.catch((error: unknown) =>
+			console.warn('Earth garage and tailgate sounds are unavailable:', error)
+		);
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -4465,6 +4489,9 @@ function reset(again = false, inWorld = false) {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	armourChangeAudio?.stop();
+	earthDoorAudio?.stop();
+	pendingEarthGarages = [];
+	pendingEarthTailgates = [];
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5005,6 +5032,19 @@ engine.runRenderLoop(() => {
 		if (step.mates) mateHeard.push(...step.mates);
 		// A house's door shoved open, or clapped shut (#3366).
 		if (step.swings) swingDoorAudio?.play(step.swings, heardFrom());
+		// The spare's garage door and Lunk's truck tailgate on Earth (#3460), from core's events.
+		if (step.garageDoors || step.tailgates) {
+			earthDoorAudioWanted();
+			const ear = heardFrom();
+			for (const opened of step.garageDoors ?? []) {
+				if (earthDoorAudio) earthDoorAudio.garage(opened.at, ear);
+				else pendingEarthGarages.push(opened.at);
+			}
+			for (const gate of step.tailgates ?? []) {
+				if (earthDoorAudio) earthDoorAudio.tailgate(gate, ear);
+				else pendingEarthTailgates.push(gate);
+			}
+		}
 		if (step.rocks) rocksDown(step.rocks);
 		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
@@ -5999,6 +6039,10 @@ engine.runRenderLoop(() => {
 		cycloneHumWanted();
 		armourChangeAudioWanted();
 		armourChangeAudio?.warm();
+		if (rules.garages || rules.trucks) {
+			earthDoorAudioWanted();
+			earthDoorAudio?.warm();
+		}
 		const d = ended === null ? run.drive : null;
 		cycloneHum?.frame(
 			paused
@@ -7101,7 +7145,7 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
-	// The Earth town's garages (#2902), and the last to open, heard as the bay is.
+	// The Earth town's garages (#2902), their opening sound played by earthDoorAudio (#3460).
 	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
@@ -7109,14 +7153,13 @@ engine.runRenderLoop(() => {
 	cityHere()?.scoutShow?.frame(fxClock);
 	// ...and whichever new model "Model preview" has there (#3246, Experimental).
 	cityHere()?.modelPreview?.frame(fxClock);
-	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// ...and the birds on its roofs (#3239, standard since #3598).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
 	// ...and its houses' doors (#3366).
 	cityHere()?.swingDoors?.frame(run.swingDoors, eyeNow);
-	// ...and its trucks (#2903), their tailgates heard the same way, near by.
+	// ...and its trucks (#2903), their tailgates played by earthDoorAudio (#3460).
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
-	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;
+	earthDoorAudio?.frame(hearer);
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
@@ -7129,10 +7172,11 @@ engine.runRenderLoop(() => {
 	const spacyKit = cityHere()?.spacy ?? null;
 	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
 	spacyView?.frame(run.spacy ?? null, eyeNow);
-	// #2228's synthesised groan, now for the spare's street bay alone: David's
-	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
-	// With neither, once more: a new run begun while one moves stops its groan.
-	if (liftDeckAudioOn && (bay || garageDoor || truckGate || liftDeckAudio)) {
+	// #2228's synthesised groan, now for Macross City's spare street bay alone:
+	// David's recordings cover the U.N. Spacy hangar lift (#2419) and Earth's
+	// garage door and truck tailgates (#3460).
+	// With none, once more: a new run begun while one moves stops its groan.
+	if (liftDeckAudioOn && (bay || liftDeckAudio)) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
@@ -7141,10 +7185,7 @@ engine.runRenderLoop(() => {
 				})
 				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
-		const activeLift = pickActiveLiftDeck(
-			[spareBaySample(bay, bayRise), garageDoor, truckGate],
-			hearer.eye
-		);
+		const activeLift = pickActiveLiftDeck([spareBaySample(bay, bayRise)], hearer.eye);
 		liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);
 	}
 	if (run.spacy) {

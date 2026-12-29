@@ -6,6 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
+import { EARTH_DOOR_CLIP_NAMES, EARTH_DOOR_HEADROOM_DB } from '../../src/core/audio/earthDoors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
 import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
 import {
@@ -436,7 +437,18 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's Cyclone armour-off sound on Earth (#3447): 1.718 s master (44.1 kHz,
 	// identical stereo channels folded to mono), auto-trimmed to 1.693 s (from 0.025 s),
 	// -21.8 LUFS (mono Ogg), true peak -7.9 dBFS (AAC -7.85 dBFS); core/audio/armourChange levels it.
-	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' }
+	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' },
+	// David's Earth garage door and Lunk's truck tailgate sounds (#3460): 48 kHz
+	// stereo masters (3.00 s, 0.88 s, 3.00 s), auto-trimmed to 2.250 s (stereo,
+	// -21.3 LUFS, peak -5.4 dBFS), 0.710 s (mono, -21.7 LUFS, peak -3.1 dBFS),
+	// and 2.665 s (mono, -24.0 LUFS, peak -5.4 dBFS), encoded
+	// EARTH_DOOR_HEADROOM_DB down for codec headroom (earth_tailgate_down's raw
+	// master peaks at +0.2 dBFS); core/audio/earthDoors levels them.
+	...EARTH_DOOR_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -EARTH_DOOR_HEADROOM_DB
+	}))
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

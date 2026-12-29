@@ -10,7 +10,7 @@ import { calm, code, hands, use } from '../players/stepWorld.checks';
 import { applyHit, stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { GARAGE, garageFront } from './garage';
 import { checkGarages } from './garage.checks';
-import { cycloneLost, garageSample, waitingGarage } from './garageStep';
+import { cycloneLost, waitingGarage } from './garageStep';
 import type { Spot } from './openGround';
 import { apart, dataOf, townOf } from './scout.checks';
 
@@ -195,19 +195,30 @@ describe('losing the Cyclone while off it (#2902)', () => {
 		expect(last(three).garages!.open).toHaveLength(1);
 	});
 
-	it('opens on a spare all but dry, heard across town and marked until it is ridden', () => {
+	it('opens on a spare all but dry, emitting one doorway event on the sim clock and marked until ridden', () => {
 		const run = placePilot(begin(), rules, { x: 0, y: 0, z: 0 }, 0);
 		expect(waitingGarage(run, rules)).toBeNull();
-		expect(garageSample(run, rules, run.clock)).toBeNull();
-		const lost = last(play(doomed(run), 1));
+		const blast = play(doomed(run), 1);
+		const lost = last(blast);
 		expect(lost.tank).toEqual({ level: GARAGE.tank, max: run.tank!.max });
-		// The bang first, then the door.
+		// The bang first, then the door: no event yet during waitMs.
+		expect(blast.flatMap((s) => s.garageDoors ?? [])).toEqual([]);
 		expect(waitingGarage(lost, rules)).toBeNull();
-		const opening = last(play(lost, seconds(GARAGE.waitMs / 1000) + 30));
+		const opened = play(lost, seconds(GARAGE.waitMs / 1000) + 30);
+		const opening = last(opened);
 		expect(waitingGarage(opening, rules)).not.toBeNull();
-		expect(garageSample(opening, rules, opening.clock)).toMatchObject({ phase: 'rising' });
-		const open = last(play(opening, seconds(GARAGE.doorMs / 1000)));
-		expect(garageSample(open, rules, open.clock)).toMatchObject({ phase: 'stopped' });
+		const cues = opened.flatMap((s) => s.garageDoors ?? []);
+		expect(cues).toHaveLength(1);
+		const openedGarage = lost.garages!.open[0]!.garage;
+		const doorway = garageFront(garages[openedGarage]!, 0);
+		expect(cues[0]).toEqual({
+			garage: openedGarage,
+			at: { x: doorway.x, y: 2, z: doorway.z }
+		});
+		// Never fires again while the door finishes rolling up or stays open.
+		const finish = play(opening, seconds(GARAGE.doorMs / 1000));
+		expect(finish.flatMap((s) => s.garageDoors ?? [])).toEqual([]);
+		const open = last(finish);
 		const on = mounted(open, spare!.id).run;
 		expect(on.drive?.id).toBe(spare!.id);
 		expect(waitingGarage(on, rules)).toBeNull();

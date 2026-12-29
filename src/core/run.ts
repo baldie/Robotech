@@ -302,9 +302,9 @@ import {
 	type HeldKind
 } from './hand/hand';
 import type { Garages } from './earth/garage';
-import type { GarageRules } from './earth/garageStep';
+import type { GarageDoorEvent, GarageRules } from './earth/garageStep';
 import type { Trucks } from './earth/trucks';
-import type { TruckRules } from './earth/truckStep';
+import type { TailgateEvent, TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
 import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
@@ -2074,6 +2074,10 @@ export interface RunStep {
 	readonly rocks?: Vec3;
 	/** What the town's swing doors did this step (#3366, earth/swingDoors): shoved open, clapped shut, hit a stop. */
 	readonly swings?: readonly DoorSwing[];
+	/** Earth garages whose doors began rolling up this step (#3460), on the sim clock. Absent: none. */
+	readonly garageDoors?: readonly GarageDoorEvent[];
+	/** Lunk's truck tailgates that began dropping or closing this step (#3460). Absent: none. */
+	readonly tailgates?: readonly TailgateEvent[];
 }
 
 /** A Soldier's laser as it fires (#3424): from its forearm to what it met, a window's glass (`pane`) or the player (`hit`) among it. */

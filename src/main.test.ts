@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LIFT_DECK_GAIN, liftDeckGain, spareBaySample } from './core/audio/liftDeck';
-import { GARAGE, garageFront, shutGarages } from './core/earth/garage';
-import { garageSample } from './core/earth/garageStep';
+import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
+import { spareBaySample } from './core/audio/liftDeck';
+import { garageFront } from './core/earth/garage';
 import { townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
-import { truckSample } from './core/earth/truckStep';
 import { riseOf, SPARE } from './core/spare/spare';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
@@ -469,7 +468,7 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 		return streetView(dummy, pose, 1, 0, 0).eye;
 	}
 
-	it('hears truck tailgates, spare garages and street spare bays from hearer, not watchEye ?? eye', () => {
+	it('hears Earth truck tailgates, spare garages and street spare bays from heardFrom/hearer, not watchEye ?? eye', () => {
 		// On Earth (`noMachine: true`), `run.craft` stays at `rules.spawn.position`, so `eye`
 		// (`streetView`) stays 22 m behind spawn for the whole run: > 60 m from every shop truck
 		// in all entry modes, and > 700 m from every garage after "Continue to next level" (`?at=opening`).
@@ -485,19 +484,25 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 				const tail = truckTail(t, 0);
 				const fromFrozenEye = length(sub({ x: tail.x, y: 1, z: tail.z }, eyeAtSpawn));
 				expect(fromFrozenEye).toBeGreaterThanOrEqual(60);
-				expect(liftDeckGain(fromFrozenEye, 60)).toBe(0);
+				expect(tailgateGain('down', fromFrozenEye)).toBe(0);
 			}
 		}
-		expect(liftDeckGain(3, 60)).toBe(LIFT_DECK_GAIN);
+		expect(tailgateGain('down', 3)).toBeGreaterThan(0);
 
 		const openingEye = frozenEarthEye('?biome=earth&at=opening');
 		for (const g of garages) {
 			const front = garageFront(g, 0);
 			const fromFrozenEye = length(sub({ x: front.x, y: 2, z: front.z }, openingEye));
 			expect(fromFrozenEye).toBeGreaterThanOrEqual(700);
-			expect(liftDeckGain(fromFrozenEye, 700)).toBe(0);
+			expect(garageDoorGain(fromFrozenEye)).toBe(0);
 		}
-		expect(liftDeckGain(5, 700)).toBe(LIFT_DECK_GAIN);
+		expect(garageDoorGain(5)).toBeGreaterThan(0);
+
+		// Earth garage doors and truck tailgates play David's files via earthDoorAudio from heardFrom() / hearer (#3460).
+		expect(source).toContain('if (step.garageDoors || step.tailgates)');
+		expect(source).toContain('earthDoorAudio?.frame(hearer);');
+		expect(source).not.toContain('garageSample');
+		expect(source).not.toContain('truckSample');
 
 		const start = source.indexOf('const activeLift = pickActiveLiftDeck(');
 		expect(start).toBeGreaterThan(-1);
@@ -519,30 +524,8 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 });
 
 describe('liftDeckAudio pause and run-end gate (#3655)', () => {
-	it('silences garage door, truck tailgate and street spare bay groans while paused or ended', () => {
-		// All three moving lift sources freeze in `phase: 'rising'` when pause freezes `fxClock` and sim steps.
-		const layout = townLayout(1);
-		const garages = layout.garages ?? [];
-		const trucks = layout.trucks ?? [];
-		const garageRules = {
-			garages: {
-				tuning: GARAGE,
-				at: garages,
-				spares: [],
-				house: () => null,
-				stand: () => {},
-				code: {}
-			}
-		} as never;
-		const garageRun = {
-			garages: { ...shutGarages(), open: [{ garage: 0, atMs: 1000 }] }
-		} as never;
-		expect(garageSample(garageRun, garageRules, 1000 + GARAGE.doorMs / 2)?.phase).toBe('rising');
-
-		const truckRules = { trucks: { at: trucks } } as never;
-		const truckRun = { trucks: { gates: [0.5, 0, 0] } } as never;
-		expect(truckSample(truckRun, truckRules)?.phase).toBe('rising');
-
+	it('silences Macross City street spare bay groans while paused or ended', () => {
+		// The moving street spare bay freezes in `phase: 'rising'` when pause freezes `fxClock` and sim steps.
 		const bay = { at: { x: 0, y: 0, z: 0 }, atMs: 1000 };
 		expect(spareBaySample(bay, riseOf(bay, 1000 + SPARE.doorsMs + 500, SPARE))?.phase).toBe(
 			'rising'
