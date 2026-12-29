@@ -6292,7 +6292,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									peeked,
 									others,
 									rumbles,
-									picks?.[k]
+									picks?.[k],
+									shelter
 								));
 		now[k] = out.scout;
 		return out;
