@@ -82,4 +82,14 @@ describe('countCalls (#2975)', () => {
 		await deps.checkRuns('a'.repeat(40));
 		expect(calls.line()).toContain('GitHub calls: 2 (1 repeat reads)');
 	});
+
+	it('counts redDeps.mainCiRuns through send with none past it (#3752)', async () => {
+		const past = vi.fn();
+		vi.stubGlobal('fetch', past);
+		const calls = countCalls(async () => answer({ workflow_runs: [] }));
+		const deps = githubDeps('baldie/Robotech', 't', undefined, patientFetch(calls.send));
+		await redDeps(deps, 't', false, calls.send).mainCiRuns!(new Date('2026-12-28T00:00:00Z'));
+		expect(calls.line()).toContain('1 actions/workflows/ci.yml/runs');
+		expect(past).not.toHaveBeenCalled();
+	});
 });
