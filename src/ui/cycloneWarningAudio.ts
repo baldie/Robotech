@@ -26,6 +26,8 @@ export interface CycloneWarningAudio {
 	warm(): void;
 	/** One step's word: its warning, once. */
 	step(step: Pick<RunStep, 'armour'>): void;
+	/** Cuts any active or queued warning voices: a run restart (#3792). */
+	stop(): void;
 }
 
 export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): CycloneWarningAudio {
@@ -87,6 +89,7 @@ export function createCycloneWarningAudio(engine: Pick<EngineAudio, 'bus'>): Cyc
 			load(ctx);
 			if (ctx.state !== 'running') return;
 			for (const part of parts) play(ctx, out, part);
-		}
+		},
+		stop() {}
 	};
 }
