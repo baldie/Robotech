@@ -1,6 +1,6 @@
 {
-  "changed_at": "2026-12-29T20:26:00Z",
-  "reason": "Claude 5 back to 4 (H25's own rule): test-machine waits passed my lines two hours running (middle 15.8 and p90 33.4 min for 18:22-19:22Z, then a middle of at least 5.3 for 19:22-20:22Z). All 20 machines were busy with up to 76 jobs in line. Card #3870 asks David about a plan with 40. Claude 24% at 19:45Z, about 1 point behind an even pace to 90%. AGY 2 (53% used), to 1 at 60%, 0 at 85%. Reviewers 2. Crew pace unchanged: Mach 1/3, Lark 2/3, bug loop 1/2.",
+  "changed_at": "2026-12-29T23:23:00Z",
+  "reason": "AGY 2 to 1: 62% of its week is used at 22:52Z, over the 60% line set on 2026-12-29T04:22Z (0 at 85%; week resets 2027-01-02T23:00Z). Running AGY work finishes. Claude stays 4 (26% at 23:18Z, about 1 point behind an even pace to 90%; cooling until 2026-12-30T08:26Z). Reviewers 2. Card #3870 asks David about a plan with 40 test machines. Crew pace unchanged: Mach 1/3, Lark 2/3, bug loop 1/2.",
   "agents": {
     "mach": {
       "day_hours": 1,
@@ -17,7 +17,7 @@
   },
   "workers": {
     "claude": 4,
-    "agy": 2,
+    "agy": 1,
     "review": 2
   }
 }
