@@ -31,6 +31,7 @@
 **B:**
 **C:**
 **Chromium for the Playwright tools**
+**A live claim is refused**
 **Claim before you start, release when you stop.**
 **Deploy batching**
 **The relay follows the page**

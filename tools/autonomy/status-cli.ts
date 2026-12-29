@@ -226,11 +226,12 @@ export async function runStatus(
 		// No new work after a shutdown (#2794); a run already going may renew.
 		const v = ticketView(comments);
 		const own = liveLease(cmd.kind === 'claim' ? v.claim : v.followUp, opts.now);
-		if (own && own.run !== cmd.run && !cmd.takeOver)
-			throw new Error(leaseTaken(p.number, cmd.kind, own));
 		if (own?.run !== cmd.run) {
 			const stop = await readStop(api).catch(() => null);
 			if (stop?.kind === 'shutdown') throw new Error(shutdownLine(stop));
+		}
+		if (own && own.run !== cmd.run && !cmd.takeOver) {
+			throw new Error(leaseTaken(p.number, cmd.kind, own));
 		}
 	}
 	const n = cmd.kind === 'hold' || cmd.kind === 'release' ? cmd.card : undefined;
