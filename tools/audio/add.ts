@@ -6,8 +6,8 @@
  *      byte for byte; anything else (24-bit WAV, an ElevenLabs MP3) is decoded
  *      once to 32-bit float WAV, which requantises nothing. The masters are
  *      Git LFS files (.gitattributes).
- *   2. Registers it as a one-shot in tools/audio/sfx-loops.ts, if it is not
- *      there already.
+ *   2. Registers it as a one-shot in its own file `tools/audio/sfx/<name>.sfx.ts`
+ *      (#3721), if it is not registered already.
  *   3. Runs `npm run audio:sfx -- <name>`: the silence trim, the encode at the
  *      current settings and the lossless squeeze, and prints the report.
  *
@@ -15,19 +15,15 @@
  * letters, digits and underscores made an underscore. A different master
  * already under that name is never overwritten: pick another name.
  *
- * Then wire the sound into the game, describe it on its SFX_ONESHOTS entry
- * (what it is, its length, its peak) and commit the master with its .ogg and
- * .m4a.
+ * Then wire the sound into the game, describe it in `tools/audio/sfx/<name>.sfx.ts`
+ * (what it is, its length, its peak) and commit the master with its .ogg and .m4a.
  */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { parseWav } from './loops';
 import { ffmpeg } from './ffmpeg';
-import { SFX_LOOPS, SFX_ONESHOTS } from './sfx-loops';
-
-/** Where `audio:add` adds a one-shot: the line it inserts above. */
-export const ADD_MARKER = '// `npm run audio:add` registers new one-shots above this line (#1187).';
+import { SFX_ENTRIES_DIR, SFX_ENTRY_SUFFIX, SFX_LOOPS, SFX_ONESHOTS } from './sfx-loops';
 
 /** A one-shot name for `file`: its base name, lower-cased, safe as a URL and an identifier. */
 export function oneShotName(file: string): string {
@@ -37,18 +33,21 @@ export function oneShotName(file: string): string {
 		.replace(/^_+|_+$/g, '');
 }
 
-/** `source` (sfx-loops.ts) with a one-shot entry for `name` added at ADD_MARKER. */
-export function registerOneShot(source: string, name: string, date: string): string {
-	if (new RegExp(`name: '${name}'`).test(source)) return source;
-	const at = source.indexOf(ADD_MARKER);
-	if (at < 0) throw new Error(`sfx-loops.ts has lost its audio:add marker: ${ADD_MARKER}`);
-	const indent = source.slice(source.lastIndexOf('\n', at) + 1, at);
-	const entry =
+/** Source of a new `tools/audio/sfx/<name>.sfx.ts` registration file (#3721). */
+export function oneShotFileSource(name: string, date: string): string {
+	return (
+		`import type { SfxOneShot } from '../sfxEntry';\n\n` +
 		`// ${name}: added by audio:add on ${date}. Say what it is, its length and peak.\n` +
-		`${indent}{ name: '${name}', master: '${name}.wav' }\n${indent}`;
-	// The element before it gains the comma it now needs (no trailing commas here).
-	const before = source.slice(0, at).replace(/([^\s,[])(\s*)$/, '$1,$2');
-	return before + entry + source.slice(at);
+		`export default { name: '${name}', master: '${name}.wav' } satisfies SfxOneShot;\n`
+	);
+}
+
+/** Writes `tools/audio/sfx/<name>.sfx.ts` in `dir` when it does not exist yet. Returns its path if created, else null. */
+export function writeOneShotFile(dir: string, name: string, date: string): string | null {
+	const file = join(dir, `${name}${SFX_ENTRY_SUFFIX}`);
+	if (existsSync(file)) return null;
+	writeFileSync(file, oneShotFileSource(name, date));
+	return file;
 }
 
 /** Whether `bytes` is a WAV the encoder reads as it is. */
@@ -95,13 +94,13 @@ function main(): void {
 		ffmpeg(['-i', source, '-map', '0:a', '-c:a', 'pcm_f32le', '-map_metadata', '-1', master]);
 		console.log(`Decoded ${source} to ${master} (32-bit float WAV)`);
 	}
-	const table = resolve(import.meta.dirname, 'sfx-loops.ts');
-	const was = readFileSync(table, 'utf8');
 	const known = [...SFX_LOOPS, ...SFX_ONESHOTS].some((s) => s.name === name);
-	const now = known ? was : registerOneShot(was, name, new Date().toISOString().slice(0, 10));
-	if (now !== was) {
-		writeFileSync(table, now);
-		console.log(`Registered ${name} in tools/audio/sfx-loops.ts: describe it there.`);
+	if (!known) {
+		const created = writeOneShotFile(SFX_ENTRIES_DIR, name, new Date().toISOString().slice(0, 10));
+		if (created)
+			console.log(
+				`Registered ${name} in tools/audio/sfx/${name}${SFX_ENTRY_SUFFIX}: describe it there.`
+			);
 	}
 	execFileSync(
 		process.execPath,

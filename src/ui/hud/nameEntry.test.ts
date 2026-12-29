@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NAME_STORAGE_KEY, saveName } from '../../core/net/mp/worlds';
+import { createFlightInput } from '../../render/devices/flightInput';
 import { createNameEntry } from './nameEntry';
 
 /** Just enough of an element for the dialog. */
@@ -99,5 +100,75 @@ describe('name entry pre-fill (#3224)', () => {
 
 	it('with no joined name it falls back to the last high-score name', () => {
 		expect(openWith({ 'robotech.hiscore.name': 'OldName' })).toBe('OldName');
+	});
+});
+
+describe('releases on-foot pointer lock when high-score name entry opens (#3757)', () => {
+	it('exits pointer lock so Save and Skip can be clicked after dying on foot', () => {
+		const made: FakeEl[] = [];
+		const listeners = new Map<FakeEl, Map<string, () => void>>();
+		const canvas = Object.assign(new EventTarget(), {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+			focus() {
+				page.activeElement = canvas;
+			},
+			requestPointerLock() {
+				page.pointerLockElement = canvas;
+				page.dispatchEvent(new Event('pointerlockchange'));
+				return Promise.resolve();
+			}
+		});
+		const page = Object.assign(new EventTarget(), {
+			activeElement: canvas as unknown,
+			hidden: false,
+			hasFocus: () => true,
+			pointerLockElement: null as unknown,
+			exitPointerLock: vi.fn(() => {
+				page.pointerLockElement = null;
+				page.dispatchEvent(new Event('pointerlockchange'));
+			}),
+			createElement: () => {
+				const e = new FakeEl();
+				e.addEventListener = (type?: string, fn?: () => void) => {
+					if (!type || !fn) return;
+					let map = listeners.get(e);
+					if (!map) {
+						map = new Map();
+						listeners.set(e, map);
+					}
+					map.set(type, fn);
+				};
+				made.push(e);
+				return e;
+			},
+			body: new FakeEl()
+		});
+		vi.stubGlobal('localStorage', fakeStorage({}));
+		vi.stubGlobal('document', page);
+		vi.stubGlobal('window', new EventTarget());
+		vi.stubGlobal('navigator', { getGamepads: () => [] });
+
+		const input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		const skipped = vi.fn();
+		const entry = createNameEntry(new FakeEl() as unknown as HTMLElement, {
+			saved: async () => null,
+			skipped
+		});
+
+		input.setMode('foot');
+		expect(page.pointerLockElement).toBe(canvas);
+
+		entry.show({ score: 5000, kills: 10, ms: 90_000 });
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(1);
+
+		const skipBtn = made.find((e) => e.dataset['choice'] === 'skip')!;
+		listeners.get(skipBtn)!.get('click')!();
+		expect(skipped).toHaveBeenCalledTimes(1);
+
+		input.dispose();
 	});
 });

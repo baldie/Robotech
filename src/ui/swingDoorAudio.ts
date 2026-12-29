@@ -28,6 +28,9 @@ export const SWING_DOOR_URLS: Readonly<Record<SwingDoorClip, { ogg: string; aac:
 	earth_door_close: { ogg: closeOgg, aac: closeAac }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = SWING_DOOR_URLS;
+
 export interface SwingDoorAudio {
 	/** Fetches the files once the bus exists: call while on Earth, before the first door swings. */
 	warm(): void;

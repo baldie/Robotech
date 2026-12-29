@@ -118,8 +118,17 @@ export const ROYAL = {
 	loadingMs: 5000,
 	/** Down to each of these shares of its health it breaks off, for this long (ms), this far (m). */
 	breaks: { at: [0.6, 0.3], ms: 6000, far: 65 },
-	/** On the ground: this long since the last time (ms), for this long, this far from its quarry (m); its knees take `kneesMs`, and it lets itself down from this high (`from`, m) at `speed` (m/s). */
-	land: { everyMs: 21_000, ms: 4200, near: 14, far: 34, kneesMs: 900, from: 5, speed: 7 },
+	/** On the ground: this long since the last time (ms), for this long, this far from its quarry (m); its knees take `kneesMs`, and it lets itself down from this high (`from`, m) at `speed` (m/s), giving up on a spot after `mostMs` if it has not begun to drop. */
+	land: {
+		everyMs: 21_000,
+		ms: 4200,
+		near: 14,
+		far: 34,
+		kneesMs: 900,
+		from: 5,
+		speed: 7,
+		mostMs: 12_000
+	},
 	/** Sending the others to look (`Hue.drives`): not again for this long (ms). */
 	sends: { restMs: 11_000 },
 	/**
@@ -197,6 +206,8 @@ export interface RoyalMind {
 	readonly hue: RoyalHue;
 	/** In the air; coming down to land; on the ground; its knees bent to leave it. */
 	readonly phase: 'air' | 'lands' | 'ground' | 'lifts';
+	/** Over its landing spot and already letting itself down (#3772). */
+	readonly drops?: true;
 	/** Ms into the phase, and since it was last on the ground. */
 	readonly ms: number;
 	readonly upMs: number;
@@ -673,6 +684,7 @@ export function stepRoyal(
 	const breaks = breaksMs > 0;
 
 	let { phase, ms, upMs, goal, chose, place, looked: seen, shots: fired, posted } = own;
+	let drops = phase === 'lands' && !!own.drops;
 	ms += dtMs;
 	upMs = grounded(phase) ? 0 : upMs + dtMs;
 	const rest = {
@@ -885,8 +897,10 @@ export function stepRoyal(
 			!goal ||
 			breaks ||
 			stood(sky, goal) === null ||
-			(sees && apart(known!, goal) < t.land.near - 4);
-		if (spoiled) [phase, ms, upMs, goal, chose] = ['air', 0, t.land.everyMs / 2, null, null];
+			(sees && apart(known!, goal) < t.land.near - 4) ||
+			(!drops && ms > t.land.mostMs);
+		if (spoiled)
+			[phase, ms, upMs, goal, chose, drops] = ['air', 0, t.land.everyMs / 2, null, null, false];
 		top = t.speed.fights;
 	}
 	if (phase === 'air') {
@@ -1047,17 +1061,17 @@ export function stepRoyal(
 	if (
 		spot &&
 		!commits &&
-		apart(spot, here) < 0.06 &&
-		(v.y < -1 || here.y - spot.up > t.land.from - 0.5)
+		(drops || (apart(spot, here) < 0.06 && (v.y < -1 || here.y - spot.up > t.land.from - 0.5)))
 	) {
-		// Over its spot, it lets itself down hard.
+		// Over its spot, it lets itself down hard, and stays committed once begun (#3772).
+		drops = true;
 		const vy = eased(v.y, -t.land.speed, t.accel * 2 * dt);
 		const y = Math.max(spot.up, here.y + vy * dt);
 		position = { x: spot.x, y, z: spot.z };
 		v = { x: 0, y: vy, z: 0 };
 		if (y <= spot.up + 1e-6) {
 			more = { ...more, touched: position, landed: { at: position, speed: -vy } };
-			[phase, ms, goal, chose, v] = ['ground', 0, null, null, { x: 0, y: 0, z: 0 }];
+			[phase, ms, goal, chose, v, drops] = ['ground', 0, null, null, { x: 0, y: 0, z: 0 }, false];
 		}
 	} else if (!grounded(phase)) {
 		const to = commits || !goal ? here : known && !breaks ? skirts(here, goal, known) : goal;
@@ -1086,9 +1100,10 @@ export function stepRoyal(
 	const hums =
 		!grounded(phase) && Math.floor(mind.ms / t.humMs) > Math.floor(was.mind.ms / t.humMs);
 
-	const { posted: _was, razes: _razed, ...kept } = own;
+	const { posted: _was, razes: _razed, drops: _dropped, ...kept } = own;
 	void _was;
 	void _razed;
+	void _dropped;
 	const { flight: _flight, ...body } = was;
 	void _flight;
 	const now: Scout = {
@@ -1123,6 +1138,7 @@ export function stepRoyal(
 			breaksMs,
 			broke,
 			shots: fired,
+			...(phase === 'lands' && drops ? { drops: true as const } : {}),
 			...(posted === undefined ? {} : { posted }),
 			...(razes ? { razes } : {})
 		}
