@@ -2056,6 +2056,8 @@ export interface RunStep {
 		readonly calls?: readonly Vec3[];
 		/** ...and what its laser met, if it fired. */
 		readonly beams?: readonly SoldierBeam[];
+		/** A Shock Trooper's above-ground feet (#3746), if it ever walks above ground. */
+		readonly trooperSteps?: readonly Vec3[];
 		/** A Shock Trooper (#3425, earth/trooper): its ridge gone on a stretch, the ground swelling, it breaking out, it digging in. */
 		readonly ridges?: readonly Vec3[];
 		readonly swells?: readonly Vec3[];
@@ -6351,6 +6353,11 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		went.flatMap((w) => (w.step && w.scout.kind === kind ? w.step : []));
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
+	const trooperSteps = troopers
+		? went.flatMap((w) =>
+				w.step && w.scout.kind === 'shockTrooper' && !w.scout.flight && !w.landed ? w.step : []
+			)
+		: [];
 	const calls = went.flatMap((w) => (w.calls ? w.scout.position : []));
 	const fell = went.filter((w) => w.down);
 	const guests = fell.filter((w) => w.scout.guest).length;
@@ -6394,6 +6401,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		lifts.length ||
 		spotted.length ||
 		walks.length ||
+		trooperSteps.length ||
 		calls.length ||
 		beams.length ||
 		discs.length ||
@@ -6417,6 +6425,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(lifts.length ? { lifts } : {}),
 						...(touched.length ? { touched } : {}),
 						...(walks.length ? { walks } : {}),
+						...(trooperSteps.length ? { trooperSteps } : {}),
 						...(calls.length ? { calls } : {}),
 						...(beams.length ? { beams } : {}),
 						...(discs.length ? { discs } : {}),
