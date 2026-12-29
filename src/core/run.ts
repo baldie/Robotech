@@ -2111,9 +2111,9 @@ export interface PickedUp {
  */
 export type StoreRefusal = 'short' | 'full' | 'closed' | 'maxed';
 
-/** A run over (#1590, core/waves): how it ended and what the score is made of. */
+/** A run over (#1590, core/waves; #3411 Earth finish): how it ended and what the score is made of. */
 export interface RunOver {
-	readonly why: 'mia' | 'quit';
+	readonly why: 'mia' | 'quit' | 'won';
 	/** Foes brought down over the run. */
 	readonly kills: number;
 	/** How many of them were Invid Scouts (#3417). */
@@ -2131,11 +2131,12 @@ export interface RunOver {
 }
 
 /**
- * The run gone endless (#1590): the Victory screen's "Go for high score".
+ * The run gone endless (#1590, #3411): the Victory screen's "Go for high score".
  * The run as it was unless the run is won (the waves' `goEndless`).
  */
 export function endlessRun(run: Run): Run {
-	const waves = run.waves && !runLost(run) ? goEndless(run.waves, run.raid?.seed ?? 0) : null;
+	const seed = run.waves?.seed ?? run.raid?.seed ?? 0;
+	const waves = run.waves && !runLost(run) ? goEndless(run.waves, seed) : null;
 	return waves ? { ...run, waves } : run;
 }
 
@@ -2146,8 +2147,31 @@ export function quitRun(run: Run): Run {
 	return { ...run, waves: { ...w, quit: true } };
 }
 
+/**
+ * The score summary of a won run (#3411, Finish on Earth's Victory screen), or null unless won. Its
+ * time is to the last Invid (`Waves.wonAt`), the city's before it included, whenever Finish is pressed.
+ */
+export function wonOver(run: Run): RunOver | null {
+	const w = run.waves;
+	if (!w || w.phase !== 'won' || runLost(run)) return null;
+	const kills = w.kills ?? 0;
+	const scouts = w.scouts ?? 0;
+	const worth = w.worth ?? 0;
+	const ms = (w.wonAt ?? run.clock) + (w.beforeMs ?? 0);
+	return {
+		why: 'won',
+		kills,
+		scouts,
+		worth,
+		score: scoreOf({ kills, scouts, worth, ms }),
+		ms,
+		wave: w.index + 1,
+		endless: !!w.endless
+	};
+}
+
 /** How the run ends this step (#1590), if it does: a death, or End run. */
-function overNow(run: Run): RunOver | null {
+function overNow(run: Run): (RunOver & { readonly why: 'mia' | 'quit' }) | null {
 	const w = run.waves;
 	// In a shared world (#2429) only the last one's death ends it, and one step says so.
 	const dead = runLost(run);
@@ -6323,10 +6347,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		at ? [{ who: 'scout', at, damage: INVID_HARM.claw }] : []
 	);
 	const harm = [...clawed, ...(flown?.harm ?? []), ...(swarm?.harm ?? []), ...(heaved?.harm ?? [])];
-	// What each that fell is worth over a Scout, by what it took to put down (#3426: an Enforcer alone, for now).
+	// What each that fell is worth over a Scout, by what it took to put down (#3426, #3411: bigger and tougher endless Invid).
 	const worth = fell.reduce(
-		(sum, { scout: { enforcer, guest, health } }) =>
-			enforcer && !guest ? sum + health.max - TIERS.grunt : sum,
+		(sum, { scout: { guest, health } }) =>
+			!guest && health.max > TIERS.grunt ? sum + health.max - TIERS.grunt : sum,
 		0
 	);
 	return {

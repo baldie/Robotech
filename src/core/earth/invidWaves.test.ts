@@ -222,17 +222,23 @@ describe('one wave after another (#2906)', () => {
 		expect(up(c)[0]!.position).not.toEqual(up(a)[0]!.position);
 	});
 
-	it('ends when you do: the score is what was brought down, and the menu can end it too', () => {
+	it('ends when you do: the score is what was brought down, and the menu can end an endless run too', () => {
 		const beaten = play(killAll(hidden(begin())), 0.1);
-		expect(beaten.waves).toMatchObject({ kills: 1, endless: {} });
+		expect(beaten.waves).toMatchObject({ kills: 1 });
+		expect(beaten.waves!.endless).toBeUndefined();
 		const dead = applyHit(beaten, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
 		expect(dead.death.mia).not.toBeNull();
 		const { over } = stepRun(dead, STILL, rules);
-		expect(over).toMatchObject({ why: 'mia', kills: 1, wave: 1, endless: true });
+		expect(over).toMatchObject({ why: 'mia', kills: 1, wave: 1, endless: false });
 		expect(over).toMatchObject({ scouts: 1 });
 		expect(over!.score).toBeGreaterThan(SCORE.perScout);
 		expect(over!.score).toBeLessThan(SCORE.perKill);
-		expect(stepRun(quitRun(beaten), STILL, rules).over).toMatchObject({ why: 'quit', kills: 1 });
+		// End run only applies once the player has chosen endless (#3411).
+		expect(quitRun(beaten)).toBe(beaten);
+		const endless = begin(rulesFor('&at=chase&wave=endless'));
+		expect(stepRun(quitRun(endless), STILL, rulesFor('&at=chase&wave=endless')).over).toMatchObject(
+			{ why: 'quit', wave: 4, endless: true }
+		);
 	});
 });
 
