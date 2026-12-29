@@ -9,7 +9,7 @@ const ride = (
 	{ on = true, frame = 108, camera = 'pilot,4.5,~100,-4' as string | null } = {}
 ): Scenario => ({
 	about,
-	query: `${EARTH}&scout=off&shotdrive=whole${on ? '&wheelie=on' : ''}`,
+	query: `${EARTH}&scout=off&shotdrive=whole${on ? '' : '&wheelie=off'}`,
 	steps: [{ frame: 5, down: ['ShiftLeft'] }, ...(then ?? [])],
 	frame,
 	...(camera ? { camera } : { hud: true })
