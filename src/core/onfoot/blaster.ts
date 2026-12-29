@@ -20,6 +20,7 @@
  * Engine-free, on the run's fixed steps, loaded with the on-foot code. Every
  * number is a pacing guess, not yet seen by David.
  */
+import type { CameraZoom } from '../camera/zoom';
 import type { Pane } from '../city/glass';
 import { rayBox, type Box } from '../collision/proxy';
 import { add, clamp, dot, length, scale, sub, type Vec3 } from '../math';
@@ -31,7 +32,7 @@ import {
 	type GunCue,
 	type GunMeter
 } from '../meters/meters';
-import { footCamera } from './camera';
+import { footCamera, footReach } from './camera';
 import type { FootSurroundings } from './exit';
 import {
 	atRoofHole,
@@ -297,7 +298,9 @@ export function traceBlaster(
 	side: 1 | -1 = 1,
 	t: BlasterTuning = BLASTER,
 	/** The doorways the camera is kept from too (#3288, FootSurroundings `doorways`). */
-	doorways: readonly Box[] = []
+	doorways: readonly Box[] = [],
+	/** The player's camera zoom (#3396): the shoulder eye's distance, or the head's own view. */
+	zoom?: CameraZoom
 ): BlasterShot {
 	const { head, dir } = lookFrom(pilot, tuning);
 	const across = rightOf(pilot.yaw);
@@ -309,11 +312,22 @@ export function traceBlaster(
 		scale(dir, m.ahead)
 	);
 	const crossing = (o: Vec3, d: Vec3) => crossings(windows, broken, t.range, o, d);
-	// What the reticle is on: along the eye's line, from beside the pilot.
-	const p = pilot.position;
-	const near = world.near(p.x, p.z, 5, p.y - 1, p.y + tuning.height + 4);
-	const { eye } = footCamera(pilot, null, 0, tuning, near, doorways);
-	const start = add(eye, scale(dir, Math.max(0, dot(sub(head, eye), dir))));
+	// What the reticle is on: in first person from the head, else along the shoulder camera's line.
+	let start: Vec3;
+	if (zoom?.firstPerson) start = head;
+	else {
+		const p = pilot.position;
+		const { reach, up } = footReach(tuning, zoom);
+		const near = world.near(
+			p.x,
+			p.z,
+			Math.max(5, reach),
+			p.y - 1,
+			p.y + Math.max(tuning.height + 4, up)
+		);
+		const { eye } = footCamera(pilot, null, 0, tuning, near, doorways, 0, zoom);
+		start = add(eye, scale(dir, Math.max(0, dot(sub(head, eye), dir))));
+	}
 	const aimed = flight(start, dir, t.range, world, bodies, crossing(start, dir), windows?.roofs);
 	// ...and the round's own way there from the hand, a hair past it so it lands on it.
 	const way = sub(aimed.at, hand);

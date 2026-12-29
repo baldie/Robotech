@@ -41,7 +41,8 @@ export type LootShape =
 	| 'fighter'
 	| 'boombox'
 	| 'cross'
-	| 'garage';
+	| 'garage'
+	| 'cyclone';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
@@ -90,6 +91,19 @@ export const FOE_LOOK: { readonly colour: string; readonly shape: LootShape } = 
 export const SPARE_LOOK: { readonly colour: string; readonly shape: LootShape } = {
 	colour: '#e08000',
 	shape: 'fighter'
+};
+
+/*
+ * Taste call (taste:ui, #3730; a guess not yet seen by David, Taste.md): the
+ * parked Cyclone on Earth's radar is a side-profile motorcycle silhouette in a
+ * bright sky-blue echoing the bike's pale blue-green paint (#3408). Distinct
+ * from amber protoculture cells, red-pink Invid and the deep-amber spare
+ * garage, and loot.test.ts holds it ΔE 13 from every other radar mark under
+ * all three colour-vision simulations and well off the foe's red hue.
+ */
+export const CYCLONE_LOOK: { readonly colour: string; readonly shape: 'cyclone' } = {
+	colour: '#3eb0ff',
+	shape: 'cyclone'
 };
 
 /*

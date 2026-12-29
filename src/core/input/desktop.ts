@@ -34,12 +34,12 @@ export interface WheelReading {
 }
 
 /**
- * The throttle change for one wheel event: scrolling forward (up) opens it.
- * Pixel deltas are taken continuously, so a trackpad's many small events add
- * up to the same travel a mouse's few big ones do.
+ * Wheel travel in mouse-wheel notches for one wheel event: scrolling forward
+ * (up) is positive. Pixel deltas are taken continuously, so a trackpad's many
+ * small events add up to the same travel a mouse's few big ones do.
  */
-export function wheelThrottle(event: WheelReading, invert = false): number {
-	// A trackpad pinch arrives as ctrl + wheel: not a throttle gesture.
+export function wheelNotches(event: WheelReading, invert = false): number {
+	// A trackpad pinch arrives as ctrl + wheel: not a game scroll gesture.
 	if (event.ctrlKey) return 0;
 	// deltaMode first: Firefox reports lines only to a reader that asks for the
 	// mode before the deltas, and pixels otherwise.
@@ -49,6 +49,12 @@ export function wheelThrottle(event: WheelReading, invert = false): number {
 	if (delta === 0) return 0;
 	const scale = mode === 1 ? PIXELS_PER_LINE : mode === 2 ? PIXELS_PER_PAGE : 1;
 	const notches = ((invert ? delta : -delta) * scale) / PIXELS_PER_NOTCH;
-	const capped = Math.max(-MAX_NOTCHES_PER_EVENT, Math.min(MAX_NOTCHES_PER_EVENT, notches));
-	return capped * WHEEL_STEP;
+	return Math.max(-MAX_NOTCHES_PER_EVENT, Math.min(MAX_NOTCHES_PER_EVENT, notches));
+}
+
+/**
+ * The throttle change for one wheel event: scrolling forward (up) opens it.
+ */
+export function wheelThrottle(event: WheelReading, invert = false): number {
+	return wheelNotches(event, invert) * WHEEL_STEP;
 }

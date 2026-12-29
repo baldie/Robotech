@@ -289,8 +289,15 @@ export class RuinSim {
 			...(events.length ? { events } : {}),
 			...(torn.length ? { torn } : {})
 		};
+		const killed =
+			!step.run.death.mia && !!run.death.mia && !!run.noMachine && !step.run.drive && !run.drive;
 		if (run === step.run && !events.length && !torn.length) return step;
-		return { ...step, run, ...(events.length || torn.length ? { ruins: said } : {}) };
+		return {
+			...step,
+			run,
+			...(events.length || torn.length ? { ruins: said } : {}),
+			...(killed ? { pilotDown: { blast: true } } : {})
+		};
 	}
 
 	/**

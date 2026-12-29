@@ -10,6 +10,7 @@
  */
 import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
+import type { CameraZoom } from '../camera/zoom';
 import type { Sight } from '../gun/aim';
 import type { Told } from '../players/events';
 import type { RunRules } from '../run';
@@ -80,6 +81,8 @@ export interface InputRecord {
 		readonly exitDown: boolean;
 		readonly look: number;
 		readonly aim: Sight | null;
+		/** The camera's zoom (#3396), which the guns' lines follow. Absent: the default camera. */
+		readonly zoom?: CameraZoom;
 	};
 }
 

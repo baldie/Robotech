@@ -25,6 +25,7 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import { fnv } from './world/fingerprint';
+import type { CameraZoom } from './camera/zoom';
 import { alarmCause, alarmDue } from './death/alarm';
 import { cardHolds, stepRunCard, type BiomeCard } from './biomeCard/card';
 import {
@@ -530,6 +531,7 @@ import { fuseDelayed, type CarFire } from './drive/fuse';
 import type { Aloft, ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
+import type { PilotDownEvent } from './audio/pilotDown';
 import {
 	createDeath,
 	fireOnMachine,
@@ -802,7 +804,14 @@ export interface RunRules {
 		 * the reticle. Tilted `tilt` radians up as the view is (#546). Absent: no gun.
 		 */
 		readonly aim?:
-			((craft: FlightState, stand: number, point: AimPoint | null, tilt?: number) => Aim) | null;
+			| ((
+					craft: FlightState,
+					stand: number,
+					point: AimPoint | null,
+					tilt?: number,
+					zoom?: CameraZoom
+			  ) => Aim)
+			| null;
 		/**
 		 * The same pod in Fighter (#547, core/gun fighterAim): from its muzzle
 		 * straight down the nose, never tilted (#546 is the walker's view).
@@ -1650,6 +1659,12 @@ export interface RunInput {
 	 */
 	aim?(): Sight | null;
 	/**
+	 * The player's camera zoom (#3396, core/camera/zoom): every gun's line is the
+	 * line of the camera it is seen through, sight or none. Read, not consumed;
+	 * absent is the default camera.
+	 */
+	zoom?(): CameraZoom | undefined;
+	/**
 	 * The look's tilt from a stick (#546, the pad's right stick in Guardian
 	 * and Battloid), -1..1, up positive; held, not consumed. Absent reads as none.
 	 */
@@ -1860,6 +1875,11 @@ export interface RunStep {
 	readonly contacts?: readonly ContactEvent[];
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
+	/**
+	 * Killed on foot on Earth this step (#3461): David's pilot-down sound plays
+	 * instead of the Zentraedi explosion, or under the blast when `blast` is true.
+	 */
+	readonly pilotDown?: PilotDownEvent;
 	/**
 	 * The parked Veritech this step (#451): the intruder fired on it, a round
 	 * or shell hit it, or it was destroyed (`lost`: where; the spare's bay
@@ -2661,6 +2681,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const moveWorld = !worldDone(run);
 	if (moveWorld) run = cellsTurnUp(itemsGoHome(run, rules), rules);
 	const sight = input.aim?.() ?? null;
+	const zoom = input.zoom?.();
 	const knocked = unknock(run, rules);
 	const holds = doorHolds(run, rules);
 	const moved = skidded(stepBody(knocked, input, rules, sight, holds), rules);
@@ -2701,11 +2722,11 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 			? unarmed(input)
 			: input;
 	// The Cyclone's own guns, in armour (#2915).
-	const suited = rules.drive?.code.armourFires(was, crossed, armed, rules) ?? crossed;
+	const suited = rules.drive?.code.armourFires(was, crossed, armed, rules, zoom) ?? crossed;
 	const fought = scavenge(
 		backblast(
 			reckon(
-				launch(handShot(fire(suited, armed, rules, sight), armed, rules), armed, rules),
+				launch(handShot(fire(suited, armed, rules, sight), armed, rules, zoom), armed, rules),
 				rules
 			),
 			rules
@@ -6327,8 +6348,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const beams = lased?.beams ?? [];
 	const flown = troopers?.flying(next, went, quarry, rules);
 	if (flown) next = flown.run;
+	const beforeSwarm = next.death.mia;
 	const swarm = royals?.swarming(next, went, quarry, rules);
 	if (swarm) next = swarm.run;
+	const swarmKilled = !beforeSwarm && !!next.death.mia;
 	const bursts = (swarm?.landed ?? []).map((l) => l.at);
 	const discs = [...(flown?.landed ?? []), ...(swarm?.landed ?? [])];
 	const launches = went.flatMap((w) => w.launches?.from ?? []);
@@ -6430,7 +6453,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 					}
 				}
 			: {}),
-		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {})
+		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+		...(!run.death.mia && next.death.mia && next.noMachine && !run.drive && !next.drive
+			? { pilotDown: { blast: swarmKilled } }
+			: {})
 	};
 }
 
@@ -7864,6 +7890,7 @@ export function pressesOf(input: RunInput): { input: RunInput; any: () => boolea
 		battloid: () => press(input.battloid?.()),
 		fire: () => press(input.fire?.()),
 		aim: () => input.aim?.() ?? null,
+		zoom: () => input.zoom?.(),
 		missile: () => press(input.missile?.()),
 		shoot: () => press(input.shoot?.()),
 		exit: () => press(input.exit?.()),
@@ -8704,7 +8731,15 @@ function stepBody(
 			...(driven?.armour ? { armour: driven.armour } : {}),
 			...(grappled ? { grapple: grappled } : {}),
 			...(carried ? { carried } : {}),
-			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
+			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {}),
+			...('death' in fellDead &&
+			fellDead.death.mia &&
+			!run.death.mia &&
+			run.noMachine &&
+			!run.drive &&
+			!driven?.drive
+				? { pilotDown: { blast: false } }
+				: {})
 		};
 		const harmed = rammedHarm(stepped, rules);
 		const reached = windowReach(
@@ -9630,7 +9665,7 @@ export function windowed(world: FootSurroundings, run: Run, rules: RunRules): Fo
  * step leaves them. Its press is read every step, so none banks up. No hand for
  * it: in a car, a lift or the tram, lost, or with the suit's radar button held.
  */
-function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
+function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZoom): RunStep {
 	const pressed = input.shoot?.() ?? false;
 	// In the Cyclone's saddle the same press is its gun's (#3270), and none of this one's.
 	const step = rules.drive?.code.saddleFires(was, pressed, rules) ?? was;
@@ -9673,7 +9708,8 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules): RunStep {
 				targets.boxes,
 				heldBy(run, rules) ? -1 : 1,
 				rules.blaster,
-				kit.world.doorways?.(pilot.position.x, pilot.position.z)
+				kit.world.doorways?.(pilot.position.x, pilot.position.z),
+				zoom
 			)
 		: null;
 	// It stings (#2896), and tells whoever it struck where it came from. At this range the bolt is there at once.
