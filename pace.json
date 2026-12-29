@@ -1,6 +1,6 @@
 {
-  "changed_at": "2026-12-28T22:36:33Z",
-  "reason": "Mach day 1 to 2, Lark day 2 to 3, bug loop stays 1/2 (3 at night would have left it one run of four): Claude's last 24 h used 15 points (1% at 2026-12-27T22:17Z, 16% at 2026-12-28T22:14Z), which lands the week at about 105%, over the 90% ceiling for the second run in a row. The burn rule slows the crew before it cuts builders. Workers unchanged at Claude 4, AGY 2, review 2; Claude 3 is next, from 2026-12-29T04:22Z if still over, or at once at 5 points ahead of an even pace (2.5 now).",
+  "changed_at": "2026-12-29T04:24:05Z",
+  "reason": "No number changed. Claude stays at 4: its last 24 h used 12 points (6% at 2026-12-28T04:15Z, 18% at 2026-12-29T04:17Z), which lands the week at about 86%, under the 90% ceiling, so the planned cut to 3 is off. Mach 2/3, Lark 3/3 and bug loop 1/2 stay until it projects under 80%. AGY stays at 2, as David asked, but is using about 3 points an hour: to 1 at 60% used, to 0 at 85%, so it never runs into its limit mid-build.",
   "agents": {
     "mach": {
       "day_hours": 2,
