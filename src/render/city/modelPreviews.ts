@@ -82,7 +82,7 @@ export const PREVIEWS: readonly Preview[] = [
 	},
 	{
 		word: 'rand',
-		label: 'Blue Cyclone armour',
+		label: 'Pale Cyclone armour',
 		load: async (scene) => (await import('./randPreview')).default(scene)
 	},
 	{

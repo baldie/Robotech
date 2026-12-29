@@ -29,6 +29,7 @@ import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
 import { CycloneBurnPlugin } from './cycloneBurn';
+import { dressCyclonePaint } from './cyclonePaint';
 import { dressEarthHelmet } from './earthHelmet';
 import { flashOf } from './cycloneFlash';
 import { riderHold, type JointAt } from './cycloneRider';
@@ -215,6 +216,7 @@ export function createCycloneModel(
 		root,
 		ofItsOwn ? (paint) => burns.push(new CycloneBurnPlugin(paint)) : undefined
 	);
+	dressCyclonePaint(bike.meshes, 'cyclone');
 	const seat = new TransformNode('Cyclone rider', scene);
 	seat.parent = root;
 	const rider = figure(scene, from.rider, seat, ofItsOwn ? () => {} : undefined);
