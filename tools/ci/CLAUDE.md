@@ -40,6 +40,10 @@ value exits 2. Plain `ci:fast` is unchanged. The slices are dealt by `QUICK_SECO
 `sweep-shards.ts` (files of 4 s or more; the rest count 1 s), and shard 1 starts
 `FIRST_SHARD_EXTRA_SECONDS` loaded for its extra checks. Re-measure when the halves drift apart.
 
+**`ci:fast --no-tests`** (#3805) runs the typechecks, prettier and eslint only, and exits 2 beside
+`--shard`. The merge sweep's refresh uses it, as its push starts the CI that runs the tests.
+Builders run plain `ci:fast`.
+
 **The TDD gate** (#1557, `tools/ci/tdd-gate.ts`, multiplayer spec §11 rule 5).
 A PR changing multiplayer code (`src/core/net/`, `src/server/`, any
 `multiplayer` path) needs a test-only commit (typed stubs allowed) before any

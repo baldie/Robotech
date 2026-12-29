@@ -24,9 +24,16 @@ export function parseShard(args) {
 	return { index, count };
 }
 
-/** Stub (#3805). @param {string[]} _args @returns {boolean} */
-export function parseNoTests(_args) {
-	return false;
+/**
+ * Whether `args` holds `--no-tests` (#3805): typecheck, format and lint only.
+ * Throws beside `--shard`, which picks a slice of the very tests it leaves out.
+ * @param {string[]} args
+ */
+export function parseNoTests(args) {
+	if (!args.includes('--no-tests')) return false;
+	if (args.some((a) => a === '--shard' || a.startsWith('--shard=')))
+		throw new Error('--no-tests does not go with --shard, which splits the tests');
+	return true;
 }
 
 /**
@@ -34,9 +41,10 @@ export function parseNoTests(_args) {
  * @returns {string[][]}
  *
  * name, then the script and its arguments, run with this node.
+ * `tests: false` leaves the quick tests out (`--no-tests`, #3805).
  * `tdd` is the arguments after `--tdd` (null: not asked for); `pullRequest` is a PR's CI run.
  */
-export function planTasks({ shard = null, tdd = null, pullRequest = false } = {}) {
+export function planTasks({ shard = null, tdd = null, pullRequest = false, tests = true } = {}) {
 	const first = !shard || shard.index === 1;
 	const tasks = [];
 	if (first) {
@@ -70,7 +78,7 @@ export function planTasks({ shard = null, tdd = null, pullRequest = false } = {}
 			]
 		);
 	}
-	tasks.push([
+	const quick = [
 		// Starts with `tests`: tools/autonomy/ci-retry.ts reads a failed stage by that word.
 		`tests${shard ? ` ${shard.index}/${shard.count}` : ''} (no bakes or sweeps)`,
 		'tools/vitest.mjs',
@@ -81,7 +89,8 @@ export function planTasks({ shard = null, tdd = null, pullRequest = false } = {}
 		'--exclude',
 		'**/*.sweep.test.ts',
 		...(shard ? ['--shard', `${shard.index}/${shard.count}`] : [])
-	]);
+	];
+	if (tests) tasks.push(quick);
 	// The TDD gate (#1557, tools/ci/tdd-gate.ts): only on a pull request in CI,
 	// which hands it the PR's range and body, or locally with `--tdd` (the
 	// arguments after it go to the gate). It fetches and makes worktrees, so the

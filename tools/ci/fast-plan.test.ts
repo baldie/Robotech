@@ -115,4 +115,13 @@ describe('ci:fast --shard on the command line', () => {
 		expect(run.stderr).toMatch(/ci:fast: --shard 3\/2/);
 		expect(run.stdout).not.toMatch(/ok |FAIL/);
 	});
+
+	it('exits 2 on --no-tests with a shard, before running anything (#3805)', () => {
+		const run = spawnSync(process.execPath, ['tools/ci/fast.mjs', '--no-tests', '--shard', '1/2'], {
+			encoding: 'utf8'
+		});
+		expect(run.status).toBe(2);
+		expect(run.stderr).toMatch(/ci:fast: --no-tests/);
+		expect(run.stdout).not.toMatch(/ok |FAIL/);
+	});
 });
