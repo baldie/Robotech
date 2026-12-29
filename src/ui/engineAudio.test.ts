@@ -685,10 +685,12 @@ describe('the audio probe (#109)', () => {
 		// driven car's idle (#810) by ui/driveAudio, the fires (#3452) by
 		// ui/fireAudio and the sandstorm's wind (#3464) by ui/windAudio, not the
 		// engine.
+		// The Cyclone armour's glide (#3449) is loaded by ui/armourJetsAudio.
 		const engine = Object.keys(loops).filter(
 			(n) =>
 				n !== 'city_ambiance_loop' &&
 				n !== 'monorail_movement_loop' &&
+				n !== 'earth_armour_jets_loop' &&
 				n !== 'fire_crackle_loop' &&
 				n !== 'earth_storm_loop' &&
 				!n.startsWith('car_alarm_') &&

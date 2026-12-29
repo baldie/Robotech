@@ -147,6 +147,64 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 		expect(most(16) - most(15)).toBe(1);
 	});
 
+	it('accepts a finished 3-wave Earth run and an endless Earth run past the cap, including tougher hulls (#3411)', () => {
+		const city = LINEUP.flat().length;
+		// Finished Earth run started directly on Earth: 1 + 4 + 8 = 13 Scouts on wave 3.
+		expect(
+			postRefusal(
+				post({ kills: 13, scouts: 13, worth: 13 * TIERS.grunt, wave: 3, ms: 240_000 }),
+				'earth'
+			)
+		).toBeNull();
+		// Finished Earth run continued from Macross City: 7 city foes + 13 Scouts = 20 kills on wave 3.
+		expect(
+			postRefusal(
+				post({
+					kills: city + 13,
+					scouts: 13,
+					worth: (city + 13) * TIERS.grunt,
+					wave: 3,
+					ms: 480_000
+				}),
+				'earth'
+			)
+		).toBeNull();
+		// Too many Scouts for a finished 3-wave Earth run is refused.
+		expect(
+			postRefusal(
+				post({ kills: 14, scouts: 14, worth: 14 * TIERS.grunt, wave: 3, ms: 240_000 }),
+				'earth'
+			)
+		).toBe('kills');
+		// Endless Earth run past the cap (wave 20) with tougher hulls (higher worth per kill).
+		const w20Most = killsMost(20, 'earth');
+		const w20Scouts = w20Most - city;
+		expect(
+			postRefusal(
+				post({
+					kills: w20Scouts,
+					scouts: w20Scouts,
+					worth: w20Scouts * TIERS.grunt * 2,
+					wave: 20,
+					ms: w20Scouts * 5_000
+				}),
+				'earth'
+			)
+		).toBeNull();
+		expect(
+			postRefusal(
+				post({
+					kills: w20Most + 1,
+					scouts: w20Scouts,
+					worth: (w20Most + 1) * TIERS.grunt,
+					wave: 20,
+					ms: (w20Most + 1) * 5_000
+				}),
+				'earth'
+			)
+		).toBe('kills');
+	});
+
 	it('refuses kills faster than the game allows, worth below the weakest foe, and an absurd wave', () => {
 		expect(postRefusal(post({ ms: 1000 }))).toBe('pace');
 		expect(postRefusal(post({ ms: 0 }))).toBe('pace');

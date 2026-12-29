@@ -8,7 +8,15 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/hands.checks';
-import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import {
+	applyHit,
+	endlessRun,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
 import { outwards } from './land';
 import { scoutUp } from './scout';
 import { apart, townOf } from './scout.checks';
@@ -63,7 +71,8 @@ export const killAll = (run: Run): Run => up(run).reduce((r, s) => kill(r, s.id)
 /** `run` with the lull called off: its next wave setting out. */
 export const READY = hands({ ready: () => true });
 export function nextWave(run: Run): Run {
-	const lulled = play(killAll(run), 0.1);
+	const after = play(killAll(run), 0.1);
+	const lulled = after.waves!.phase === 'won' ? endlessRun(after) : after;
 	expect(lulled.waves!.phase).toBe('quiet');
 	const out = play(lulled, 0.1, READY);
 	expect(out.waves!.phase).toBe('fighting');
@@ -90,6 +99,7 @@ export function playWaves(seconds: number): { readonly ended: number[]; readonly
 			if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
 		}
 		const { phase, phaseMs } = now.waves!;
+		if (phase === 'won') return endlessRun(now);
 		if (phase !== 'fighting' || phaseMs < 115_000) return undefined;
 		expect(up(now).every((s) => met.has(s.id))).toBe(true);
 		return killAll(now);

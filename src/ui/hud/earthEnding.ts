@@ -1,0 +1,91 @@
+/**
+ * Coordinates Earth's ending flow (#3411):
+ * - Beat wave 3 -> Victory -> Finish -> Credits roll (silent, #3471) -> Earth scores -> Title.
+ * - Die on Earth (waves 1-3 or endless) or End run in endless -> Earth scores (no credits) -> Title.
+ */
+import type { InputDevice } from '../../core/input/intent';
+import type { RunOver } from '../../core/run';
+import type { Fetch } from '../settings/hiscores';
+import { createCreditsRoll } from './creditsRoll';
+import { createEarthScores } from './earthScores';
+
+export type EarthEndingPhase = 'idle' | 'credits' | 'scores';
+
+export interface EarthEndingOptions {
+	readonly scoresUrl: string | null;
+	readonly fetch: Fetch;
+	readonly fetchCredits: () => Promise<string | null>;
+	readonly buildLabel: () => string;
+	readonly onSilence: () => void;
+	readonly onTitle: () => void;
+}
+
+export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptions) {
+	let phase: EarthEndingPhase = 'idle';
+	let pendingOver: RunOver | null = null;
+
+	const scores = createEarthScores(parent, {
+		scoresUrl: options.scoresUrl,
+		fetch: options.fetch,
+		buildLabel: options.buildLabel,
+		onTitle() {
+			phase = 'idle';
+			pendingOver = null;
+			options.onTitle();
+		}
+	});
+
+	const credits = createCreditsRoll(parent, {
+		fetchCredits: options.fetchCredits,
+		onDone() {
+			const over = pendingOver;
+			pendingOver = null;
+			if (!over) {
+				phase = 'idle';
+				options.onTitle();
+				return;
+			}
+			phase = 'scores';
+			scores.show(over);
+		}
+	});
+
+	return {
+		/** Finish chosen on Earth's Victory screen: silence game audio, roll credits, then scores. */
+		startFinish(over: RunOver, device: InputDevice) {
+			if (phase !== 'idle') return;
+			pendingOver = over;
+			phase = 'credits';
+			options.onSilence();
+			credits.show(device);
+		},
+		/** Died on Earth or ended an endless run: skip credits, open scores directly. */
+		startOver(over: RunOver) {
+			if (phase !== 'idle') return;
+			pendingOver = null;
+			phase = 'scores';
+			scores.show(over);
+		},
+		step(dtMs: number, device: InputDevice) {
+			if (phase === 'credits') credits.step(dtMs, device);
+		},
+		pollPads(pads: readonly (Gamepad | null)[]) {
+			// The scores first: still shut, they note the press that skips the credits as held,
+			// so it is not also a fresh A on "Return to title" (#3729).
+			scores.pollPads(pads);
+			credits.pollPads(pads);
+		},
+		close() {
+			phase = 'idle';
+			pendingOver = null;
+			credits.close();
+			scores.close();
+		},
+		get phase() {
+			return phase;
+		},
+		get open() {
+			return phase !== 'idle';
+		}
+	};
+}
