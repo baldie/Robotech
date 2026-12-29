@@ -30,6 +30,12 @@ export interface Music {
 	 */
 	duck(volume: number): void;
 	/**
+	 * Cuts the soundtrack for a silent screen (Earth's credits roll, #3411, #3791):
+	 * pauses playback, zeroes volume, and holds it silent across per-frame `duck()`
+	 * calls and gesture unlocks until `play()` or `restart()` starts music again.
+	 */
+	silence(): void;
+	/**
 	 * Overrides the soundtrack with a local player file (object URL), or clears
 	 * back to the game's track when `url` is null (#3581). Applies at once when
 	 * the run has started; falls back to the game's track if the file fails.
@@ -123,6 +129,7 @@ export function startMusic(
 	}
 	let resuming = false;
 	let musicBroken = false;
+	let silenced = false;
 	function resetUnlock() {
 		unlock.abort();
 		unlock = new AbortController();
@@ -157,7 +164,7 @@ export function startMusic(
 			music.src = defaultSrc;
 			music.loop = true;
 			music.currentTime = 0;
-			if (launched) play();
+			if (launched && !silenced) play();
 		} else {
 			pauseElement();
 			clearSource(music);
@@ -174,18 +181,22 @@ export function startMusic(
 
 	function play() {
 		launched = true;
+		if (silenced) {
+			silenced = false;
+			music.volume = 1;
+		}
 		sfx.resume();
 		armSfx();
 		if (!hasSource()) return;
 		const attempted = overrideUrl;
 		void music.play().then(
 			() => {
-				if (attempted !== overrideUrl) return;
+				if (attempted !== overrideUrl || silenced) return;
 				resetUnlock();
 				button.textContent = musicLabel();
 			},
 			(error: unknown) => {
-				if (attempted !== overrideUrl) return;
+				if (attempted !== overrideUrl || silenced) return;
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
 					button.textContent = 'Play music';
 					resumeOnInput();
@@ -229,13 +240,25 @@ export function startMusic(
 	function restart() {
 		if (musicBroken) return;
 		music.currentTime = 0;
+		if (silenced) {
+			silenced = false;
+			music.volume = 1;
+			if (launched && hasSource()) play();
+		}
 	}
 	function duck(volume: number) {
+		if (silenced) return;
 		const target = mutes.sound ? 1 : Math.min(1, Math.max(0, volume));
 		const now = music.volume;
 		if (now === target) return;
 		music.volume =
 			Math.abs(target - now) <= DUCK_STEP ? target : now + Math.sign(target - now) * DUCK_STEP;
+	}
+	function silence() {
+		silenced = true;
+		resetUnlock();
+		pauseElement();
+		music.volume = 0;
 	}
 	function setOverride(url: string | null, onBroken?: () => void) {
 		if (url === overrideUrl) {
@@ -258,7 +281,7 @@ export function startMusic(
 		music.src = nextSrc;
 		music.loop = true;
 		music.currentTime = 0;
-		if (launched) play();
+		if (launched && !silenced) play();
 	}
-	return { play, restart, duck, setOverride };
+	return { play, restart, duck, silence, setOverride };
 }
