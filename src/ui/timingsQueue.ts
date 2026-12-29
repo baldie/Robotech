@@ -77,12 +77,15 @@ export function createTimingsQueue(options: {
 			write(parts.slice(-QUEUE.parts));
 		},
 		async send(growing) {
-			const but = growing?.();
 			if (sending || off.signal.aborted) return;
 			sending = true;
 			try {
 				for (let first = true; ; first = false) {
-					const next = () => read().find((p) => !but || !same(p, but));
+					// Asked afresh each time: a part may be first kept while this one is on its way.
+					const next = () => {
+						const open = growing?.();
+						return read().find((p) => !open || !same(p, open));
+					};
 					if (!next()) return;
 					if (!first) await wait(QUEUE.gapMs);
 					const part = next();

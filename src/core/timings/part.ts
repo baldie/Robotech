@@ -312,7 +312,7 @@ export function chipName(renderer: string): string {
 
 /** The first frame's time, ms: unknown if the page was in the background before it, or it is past belief. */
 export function firstFrameOf(ms: number | null, hidden: boolean): Measured {
-	return ms === null || hidden ? 0 : ms;
+	return hidden || !measured(ms) ? 'unknown' : (ms as number);
 }
 
 /** The day on the device's own calendar. */

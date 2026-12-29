@@ -1164,7 +1164,7 @@ const timings = createTimingsSwitch(
 				renderer: engine.getGlInfo().renderer,
 				relay: mpServerUrl(true),
 				booted: bootedOptions,
-				firstFrame: () => firstFrameAt ?? 'unknown',
+				firstFrame: () => firstFrameAt,
 				// Alone only: a shared world's seed could say which it is.
 				seed: () => (sharedWorld || joinedCity ? null : (cityHere()?.layout.seed ?? null)),
 				look: (onScreen) =>

@@ -15,9 +15,9 @@ import {
 	browserName,
 	chipName,
 	dayOf,
+	firstFrameOf,
 	isPart,
 	optionWords,
-	type Measured,
 	type PlayLook,
 	type TimingsPart
 } from '../core/timings/part';
@@ -34,6 +34,12 @@ const BOOT_WAIT_MS = 15_000;
 /** Hidden with less play than this in the part, it is kept on the device and goes on when the tab is back. */
 const SEND_LEAST_S = 60;
 
+/** Whether the page was in the background before `ms`, where the browser keeps note of it (Chrome's do). */
+const awayBefore = (ms: number | null) =>
+	performance
+		.getEntriesByType('visibility-state')
+		.some((e) => e.name === 'hidden' && e.startTime < (ms ?? 0));
+
 export interface TimingsPage {
 	/** `dry` records and neither keeps nor sends (tools/perf/timingsCost.ts). */
 	readonly mode: 'send' | 'dry';
@@ -49,7 +55,7 @@ export interface TimingsPage {
 	/** The city's seed, playing alone; else null. */
 	seed(): number | null;
 	/** From opening the page to the game's first frame, ms. */
-	firstFrame(): Measured;
+	firstFrame(): number | null;
 	/** The frame probe is on (`?perf=`) and owns the graphics timer. */
 	readonly probed: boolean;
 }
@@ -104,7 +110,7 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 			day,
 			screen: `${innerWidth}x${innerHeight} at ${dpr}`,
 			seed: page.seed(),
-			firstFrame: page.firstFrame(),
+			firstFrame: firstFrameOf(page.firstFrame(), awayBefore(page.firstFrame())),
 			...recorder.part()
 		};
 		return isPart(part) ? part : null;

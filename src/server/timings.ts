@@ -7,7 +7,8 @@
  * Anyone could post one: the unlock is not security (core/devDevice). So a part
  * must be exactly the fixed list, and what comes in and goes out is counted: a
  * day takes `partsADay` from everybody together and gives out `readsADay`,
- * which stays inside the storage's free allowance whatever is thrown at it.
+ * which keeps ordinary use far inside the free allowances and slows a flood. The
+ * writes are counted from the files, so a restart does not reset them.
  *
  * It shares its process with live co-op worlds, so nothing here waits on the
  * disk in line: each file is small, one ask is worked on at a time, and past
@@ -25,10 +26,12 @@ export const KEEP = {
 	bytes: 50 * 1024 * 1024,
 	/** Five hours of play. A month of it, at two writes a file, is under the free 5,000. */
 	partsADay: 64,
-	/** Files read a day: a month of it is under the free 50,000. */
-	readsADay: 1500,
-	/** Bytes given out a day: a month of it is under the free 1 GiB. */
-	readBytesADay: 25 * 1024 * 1024,
+	/**
+	 * Files read a day, and the bytes given out: well inside the free allowances, over a
+	 * whole week's reading. Counted in memory, so a restart starts the day's count again.
+	 */
+	readsADay: 600,
+	readBytesADay: 10 * 1024 * 1024,
 	/** Asks being worked on at once. */
 	busy: 8
 } as const;
