@@ -2044,7 +2044,7 @@ export interface RunStep {
 		readonly steps?: readonly Vec3[];
 		readonly spotted?: readonly Vec3[];
 		readonly down?: readonly Vec3[];
-		/** Where any began to swell its ball of thrust, to fly (#3301). */
+		/** Where any Scout began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
 		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
 		readonly touched?: readonly Vec3[];
@@ -2058,6 +2058,8 @@ export interface RunStep {
 		readonly beams?: readonly SoldierBeam[];
 		/** A Shock Trooper (#3425, #3732, earth/trooper): its footfalls on foot, ridge, swell, breaking out, digging in. */
 		readonly stomps?: readonly Vec3[];
+		/** ...where it began to swell its ball of thrust, to fly: apart from `lifts`, which a Scouts' voice replaces (#3433). */
+		readonly takeoffs?: readonly Vec3[];
 		readonly ridges?: readonly Vec3[];
 		readonly swells?: readonly Vec3[];
 		readonly breaks?: readonly Vec3[];
@@ -6360,9 +6362,14 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const chiefs = fell.filter((w) => w.scout.kind && !w.scout.guest).length;
 	const down = went.flatMap((w) => w.down ?? []);
 	const bled = went.flatMap((w) => w.bled ?? []);
-	const lifts = went.flatMap(({ scout: { flight, position } }, k) =>
-		flight?.phase === 'swell' && !run.scouts![k]!.flight ? [position] : []
-	);
+	const rising = (kind?: 'shockTrooper') =>
+		went.flatMap(({ scout }, k) =>
+			scout.kind === kind && scout.flight?.phase === 'swell' && !run.scouts![k]!.flight
+				? [scout.position]
+				: []
+		);
+	const lifts = rising();
+	const takeoffs = troopers ? rising('shockTrooper') : [];
 	// Where the step leaves them, pushed apart and all, as `invidActs` tells it (#3692).
 	const spotted = went.flatMap((w, k) =>
 		w.raised === 'spotted' ? [next.scouts![k]!.position] : []
@@ -6398,6 +6405,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		spotted.length ||
 		walks.length ||
 		stomps.length ||
+		takeoffs.length ||
 		calls.length ||
 		beams.length ||
 		discs.length ||
@@ -6422,6 +6430,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(touched.length ? { touched } : {}),
 						...(walks.length ? { walks } : {}),
 						...(stomps.length ? { stomps } : {}),
+						...(takeoffs.length ? { takeoffs } : {}),
 						...(calls.length ? { calls } : {}),
 						...(beams.length ? { beams } : {}),
 						...(discs.length ? { discs } : {}),

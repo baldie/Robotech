@@ -7,7 +7,7 @@ import { trooperAt } from './trooper';
 import { surfacings, watch } from './trooper.checks';
 import { SHAKES } from './trooperStep';
 
-/** One in town `seed` after somebody who goes from place to place for `minutes`, felt from as far as a Cyclone is so it is at them most of the time: how often it came up, and what was wrong. */
+/** One in town `seed` after somebody who goes from place to place for `minutes`, felt from as far as a Cyclone is so it is at them most of the time, and who then leaves town for good: how often it came up, and what was wrong. */
 export function hunted(seed: number, minutes: number) {
 	const { world } = townOf(seed);
 	const rnd = seeded(seed);
@@ -15,11 +15,14 @@ export function hunted(seed: number, minutes: number) {
 	let from: Vec3 = spot();
 	let to = spot();
 	let set = 0;
+	// It keeps up with them while they are about, and burrows again only once they are far off (#3732).
+	const gone = minutes * 60_000;
 	const { steps } = watch(
 		trooperAt(world, { x: 60, z: 40 }, 0),
 		world,
-		minutes * 60,
+		minutes * 60 + 90,
 		(ms) => {
+			if (ms >= gone) return at(0, -900);
 			const long = Math.hypot(to.x - from.x, to.z - from.z);
 			const k = ((ms - set) / 1000) * 6;
 			// There, and stood a while.
@@ -28,6 +31,7 @@ export function hunted(seed: number, minutes: number) {
 			return at(from.x + (to.x - from.x) * f, from.z + (to.z - from.z) * f);
 		},
 		(ms) => {
+			if (ms >= gone) return {};
 			const long = Math.hypot(to.x - from.x, to.z - from.z);
 			const k = ((ms - set) / 1000) * 6;
 			const f = Math.min(1, k / Math.max(1, long));

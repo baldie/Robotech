@@ -3114,9 +3114,10 @@ let invidAlert = INVID_ALERT_IDLE;
 const SCOUT_STEP_LOUD = 0.3;
 /** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
 const SOLDIER_STEP_LOUD = 0.2;
-/** A Shock Trooper (#3425, #3732): its footfalls on foot, ridge, swell, breaking out, digging in, and discs. Stand-ins, till #3433. Guesses (taste:audio). */
+/** A Shock Trooper (#3425, #3732): its footfalls on foot, taking off, ridge, swell, breaking out, digging in, and discs. Stand-ins, till #3433. Guesses (taste:audio). */
 const TROOPER_LOUD = {
 	step: 0.55,
+	lift: 0.3,
 	ridge: 0.45,
 	growl: 0.9,
 	breaks: 1.4,
@@ -5313,6 +5314,8 @@ engine.runRenderLoop(() => {
 			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
 			for (const at of step.scouts.stomps ?? [])
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.step });
+			for (const at of step.scouts.takeoffs ?? [])
+				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
 			for (const at of step.scouts.ridges ?? [])
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.ridge });
 			for (const at of step.scouts.swells ?? [])

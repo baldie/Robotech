@@ -1270,19 +1270,24 @@ function above(
 		standOff = t.fly.standOff;
 	} else if (alert.state === 'heard' && alert.at) {
 		const place: Place | null = mind.place === null ? null : (w.places.hiding[mind.place] ?? null);
+		const { at: lead } = alert;
+		const nextPlace = () => nextHiding(w, lead, here, mind, fled);
+		// It can see from here that nobody is there: it looks about, then goes round the places
+		// near it to hide. With none of those it walks up to it, rather than stand here till it forgets.
 		const looksHere =
 			!place &&
 			!barred &&
-			apart(here, alert.at) <= t.fire.ideal &&
-			clearLine(w.sight, eye, { ...alert.at, y: alert.at.y + t.at });
+			apart(here, lead) <= t.fire.ideal &&
+			clearLine(w.sight, eye, { ...lead, y: lead.y + t.at }) &&
+			nextPlace() !== null;
 		goalAt = looksHere ? here : (place ?? alert.at);
 		goalLook = place?.look ?? alert.at;
 		standOff = place ? 0 : t.fly.standOff;
 		const arrived =
 			looksHere || (roofOf(sky, goalAt) === on && apart(ground.free(goalAt), here) < t.there);
 		mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
-		if (arrived && !looksHere && mind.dwellMs >= t.dwellMs.search) {
-			const next = nextHiding(w, alert.at, here, mind, fled);
+		if (arrived && mind.dwellMs >= t.dwellMs.search) {
+			const next = nextPlace();
 			if (next !== null) {
 				mind = {
 					...mind,
@@ -1294,6 +1299,10 @@ function above(
 				const p = w.places.hiding[next]!;
 				goalAt = p;
 				goalLook = p.look;
+			} else {
+				// It has looked everywhere there is, as a Scout has then: back to its rounds.
+				alert = createAlert();
+				mind = { ...mind, place: null, looked: [], dwellMs: 0, thinkMs: 0 };
 			}
 		}
 	} else {

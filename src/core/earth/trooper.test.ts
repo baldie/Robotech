@@ -1,6 +1,8 @@
 // The Invid Shock Trooper (#3425, #3732): mostly walks the town like a Scout, flies longer distances,
 // stays above ground while the player is nearby, and makes brief underground burrows only when far away.
 import { describe, expect, it } from 'vitest';
+import { clearLine } from '../guide/alert';
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { BLEED } from './bleed';
 import { DISCS } from './invidDiscs';
@@ -10,7 +12,7 @@ import { apart, at, townOf } from './scout.checks';
 import { softGround } from './softGround';
 import { pickBigger } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
-import { hardBy, surfacings, watch } from './trooper.checks';
+import { hardBy, surfacings, watch, type Watched } from './trooper.checks';
 
 const { world } = townOf(5, '&saddlegun=off');
 const soft = softGround(world.layout, world.world);
@@ -37,6 +39,38 @@ const felt =
 	(p: Vec3, ms = 200) =>
 	(t: number) => ({ shakes: t < ms ? [{ at: p, reach: 200 }] : [] });
 const far = at(0, -900);
+/** One on its feet that heard somebody by a hiding place, in plain view inside the range it fires from. */
+function clearLead(): { s: Scout; at: Vec3 } {
+	for (const { x, z } of world.places.hiding)
+		for (let k = 0; k < 16; k++) {
+			const a = (k / 16) * 2 * Math.PI;
+			const from = { x: x + Math.sin(a) * 15, z: z + Math.cos(a) * 15 };
+			const eye = at(from.x, from.z, TROOPER.eye);
+			if (!soft.at(from, 2.4) || !clearLine(world.sight, eye, at(x, z, TROOPER.at))) continue;
+			const s = trooperAt(world, from, a + Math.PI, 7);
+			const lead = at(x, z);
+			return {
+				at: lead,
+				s: {
+					...s,
+					alert: { ...s.alert, state: 'heard', at: lead },
+					trooper: { ...s.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 }
+				}
+			};
+		}
+	throw new Error('no hiding place in plain view');
+}
+/** The longest it stood in one place once up on its feet (s). */
+function longestStill(steps: readonly Watched[]): number {
+	let still = 0;
+	let most = 0;
+	for (const { scout: s } of steps) {
+		const stood = s.trooper!.phase === 'up' && apart(s.position, s.before.position) < 1e-6;
+		still = stood ? still + STEP_MS / 1000 : 0;
+		most = Math.max(most, still);
+	}
+	return most;
+}
 const nobody = () => null;
 
 describe('soft ground (#3425)', () => {
@@ -328,6 +362,25 @@ describe('its burst (#3425, #3732)', () => {
 		expect(steps.some((s) => s.fires)).toBe(false);
 		expect(steps.some((s) => s.digs)).toBe(false);
 		expect(steps.at(-1)!.scout.trooper!.phase).toBe('up');
+		// Nobody where it felt them: it goes and looks, and does not stand there.
+		expect(longestStill(steps)).toBeLessThan(4);
+	});
+
+	it('goes round the hiding places from a spot it can see is empty', () => {
+		const lead = clearLead();
+		const { steps } = watch(lead.s, world, 14, nobody);
+		expect(steps.at(-1)!.scout.mind.looked.length).toBeGreaterThan(1);
+		expect(longestStill(steps)).toBeLessThan(4);
+	});
+
+	it('walks to a spot it can see is empty when there is nowhere near it to hide', () => {
+		const bare = { ...world, places: { ...world.places, hiding: [] } };
+		const { s, at: lead } = clearLead();
+		const { steps } = watch(s, bare, 14, nobody);
+		expect(Math.min(...steps.map((x) => apart(x.scout.position, lead)))).toBeLessThan(
+			TROOPER.there
+		);
+		expect(longestStill(steps)).toBeLessThan(4);
 	});
 
 	it('walks clear on foot when a house by it starts to come down rather than burrowing nearby', () => {
