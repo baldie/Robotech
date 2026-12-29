@@ -1,8 +1,15 @@
 // The Scout in a run of the Earth town (#2895): one there, it can kill, and be killed.
 import { describe, expect, it } from 'vitest';
+import {
+	INVID_ALERT,
+	INVID_ALERT_IDLE,
+	stepInvidAlert,
+	type InvidAlertPlay
+} from '../audio/invidAlert';
 import { DAMAGE } from '../combat/damage';
 import { clearLine } from '../guide/alert';
 import type { Vec3 } from '../math';
+import { bodyAt } from '../playerMode';
 import { stepEvents } from '../players/events';
 import { code, hands } from '../players/hands.checks';
 import { buildCityRules } from '../net/cityRules';
@@ -221,5 +228,82 @@ describe('a crowd at a house (#3417)', () => {
 		expect([level, lastLegAt, rumbleAt], `house ${id}`).toEqual([3, undefined, undefined]);
 		expect(hp).toBeCloseTo(12.8);
 		expect(JSON.stringify(run.broken)).toBe(before);
+	});
+});
+
+describe('grouped, distance-attenuated Invid alerts in a real Earth run (#3692)', () => {
+	function collectAlerts(run: Run, ticks: number): InvidAlertPlay[] {
+		let state = INVID_ALERT_IDLE;
+		const plays: InvidAlertPlay[] = [];
+		for (let t = 0; t < ticks && !run.death.mia; t++) {
+			const step = stepRun(run, STAND, rules);
+			run = step.run;
+			const raw = step.scouts?.spotted;
+			const spotted = Array.isArray(raw) ? (raw as readonly Vec3[]) : [];
+			const pos = bodyAt(run);
+			const ear = {
+				eye: pos,
+				target: { x: pos.x - 1, y: pos.y, z: pos.z },
+				up: { x: 0, y: 1, z: 0 }
+			};
+			const out = stepInvidAlert(state, run.clock, spotted, pos, ear);
+			state = out.state;
+			if (out.play) plays.push(out.play);
+		}
+		return plays;
+	}
+
+	it('attenuates a lone Scout with distance, groups simultaneous and staggered squads by nearest distance, and alerts again on a later encounter', () => {
+		const pilot = { x: -20, y: 0, z: 0 };
+		const base = placePilot(begin(), rules, pilot, 0);
+		const facingAt = (off: number, z: number, id: number) =>
+			scoutAt(world, { x: pilot.x - off, z }, Math.PI / 2, id);
+
+		// 1. Lone Scout at near vs far distance.
+		const nearPlays = collectAlerts({ ...base, scouts: [facingAt(15, 0, 1)] }, 90);
+		const farPlays = collectAlerts({ ...base, scouts: [facingAt(55, 0, 1)] }, 90);
+		expect(nearPlays).toHaveLength(1);
+		expect(farPlays).toHaveLength(1);
+		expect(nearPlays[0]!.scale).toBeGreaterThan(farPlays[0]!.scale);
+
+		// 2. Group alerting simultaneously: one shared alert, volume matches lone nearest Scout.
+		const group = [facingAt(55, -2, 1), facingAt(35, 2, 2), facingAt(15, 0, 3)];
+		const groupPlays = collectAlerts({ ...base, scouts: group }, 90);
+		expect(groupPlays).toHaveLength(1);
+		expect(groupPlays[0]!.scale).toBeCloseTo(nearPlays[0]!.scale, 2);
+
+		// 3. Mixed-distance group alerting in quick succession (distant spots slightly before nearby).
+		const farFirst = facingAt(55, -2, 1);
+		const staggered = [
+			{ ...farFirst, alert: { ...farFirst.alert, sees: true, seeMs: 50 } },
+			facingAt(15, 0, 2)
+		];
+		const staggeredPlays = collectAlerts({ ...base, scouts: staggered }, 90);
+		expect(staggeredPlays).toHaveLength(1);
+		expect(staggeredPlays[0]!.scale).toBeCloseTo(nearPlays[0]!.scale, 2);
+
+		// 4. Later encounter after cooldown still produces an alert.
+		let run: Run = { ...base, scouts: [facingAt(45, 0, 1)] };
+		let state = INVID_ALERT_IDLE;
+		const plays: InvidAlertPlay[] = [];
+		const stepOne = () => {
+			const step = stepRun(run, STAND, rules);
+			run = step.run;
+			const raw = step.scouts?.spotted;
+			const spotted = Array.isArray(raw) ? (raw as readonly Vec3[]) : [];
+			const pos = bodyAt(run);
+			const out = stepInvidAlert(state, run.clock, spotted, pos, null);
+			state = out.state;
+			if (out.play) plays.push(out.play);
+		};
+		for (let t = 0; t < 90; t++) stepOne();
+		expect(plays).toHaveLength(1);
+		// Wait past the shared cooldown, then encounter a fresh Scout.
+		run = { ...run, scouts: [] };
+		const waitTicks = Math.ceil((INVID_ALERT.cooldownMs + 200) / (1000 / 60));
+		for (let t = 0; t < waitTicks; t++) stepOne();
+		run = { ...run, scouts: [facingAt(35, 0, 2)] };
+		for (let t = 0; t < 90; t++) stepOne();
+		expect(plays).toHaveLength(2);
 	});
 });

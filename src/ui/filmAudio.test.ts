@@ -640,6 +640,25 @@ describe('createFilmAudio (#310)', () => {
 			}
 		});
 
+		it('scales and pans an alert when given distance and side, skipping silence (#3692)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			(film.alert as (scale?: number, pan?: number) => void)(0, 0);
+			expect(played()).toEqual([]);
+			(film.alert as (scale?: number, pan?: number) => void)(0.35, 0.5);
+			expect(played()).toEqual(['intruder_alerted']);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('intruder_alerted', FILM_USES.alert.lufs) * 0.35,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(0.5);
+			// A new alert while the previous one is still sounding fades the earlier voice out.
+			(film.alert as (scale?: number, pan?: number) => void)(0.8, -0.4);
+			expect(played()).toEqual(['intruder_alerted', 'intruder_alerted']);
+			expect(ctx.sources[0]!.stoppedAt).not.toBeNull();
+		});
+
 		it('rings the lift’s arrival chime by its doors’ distance and side (#867)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();

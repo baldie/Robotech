@@ -733,3 +733,24 @@ describe('the world covered (#3304)', () => {
 		expect(ctx().sources).toHaveLength(1);
 	});
 });
+
+describe('distance-scaled alert sting (#3692)', () => {
+	it('scales sting gain by distance and starts nothing when silent', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		const c = ctx();
+		(audio.sting as (scale?: number) => void)(0);
+		expect(c.oscillators).toHaveLength(0);
+		(audio.sting as (scale?: number) => void)(1);
+		const fullOscs = c.oscillators.length;
+		expect(fullOscs).toBeGreaterThan(0);
+		const fullPeak = Math.max(...c.gains.flatMap((g) => g.gain.events.map((e) => e[0])));
+		const beforeScaled = c.gains.length;
+		(audio.sting as (scale?: number) => void)(0.3);
+		const scaledPeak = Math.max(
+			...c.gains.slice(beforeScaled).flatMap((g) => g.gain.events.map((e) => e[0]))
+		);
+		expect(scaledPeak).toBeCloseTo(fullPeak * 0.3, 4);
+	});
+});
