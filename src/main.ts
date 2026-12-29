@@ -2959,7 +2959,7 @@ let airRushAsked = false;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
- * A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing.
+ * A foot of the pilot's came down at `at`: the floor's step, deep sand's (#3463), or glass's; heavier for a landing.
  * On metal (#1257) in a lift car or `aboard` a tram car, indoors on a building's floors.
  */
 function pilotStep(
@@ -2969,11 +2969,12 @@ function pilotStep(
 	from?: { gain: number; pan: number }
 ) {
 	const kit = cityHere();
-	if (!stepAudio || !kit) return;
+	if (!kit) return;
 	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
 		? 'glass'
 		: footSurface(kit.layout, at, aboard || (footStage?.inCar ?? -1) >= 0);
-	stepAudio.step(surface, landed, from);
+	if (earthSounds.footstep({ at, surface, rules, landed, from })) return;
+	stepAudio?.step(surface, landed, from);
 }
 /**
  * A landing's speed as the footstep reads it (#1008): scaled so the feel's

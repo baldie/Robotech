@@ -44,6 +44,7 @@
  */
 import type { HomeId } from '../earth/homePlans';
 import { homePrefab, isHomeId } from '../earth/homePrefabs';
+import { isRuinId, ruinPrefab, type RuinId } from '../earth/ruinPlans';
 import { seeded } from '../breach/random';
 import { localeOf } from '../world/locale';
 import { frontOf, withoutDressingOf, type Side } from '../depot/depots';
@@ -81,8 +82,14 @@ const mm = (v: number) => Math.round(v * 1000) / 1000;
 export type PrefabKind = PrefabId | TowerId;
 
 /** The kit a prefab's model is an item of. */
-export const prefabKit = (id: PrefabKind | HomeId): KitId =>
-	isHomeId(id) ? 'homes' : (TOWER_IDS as readonly string[]).includes(id) ? 'towers' : 'prefabs';
+export const prefabKit = (id: PrefabKind | HomeId | RuinId): KitId =>
+	isHomeId(id)
+		? 'homes'
+		: isRuinId(id)
+			? 'ruins'
+			: (TOWER_IDS as readonly string[]).includes(id)
+				? 'towers'
+				: 'prefabs';
 
 /** A box of a prefab's part list, in its own frame, the pack's (metres, front +z, ground y = 0; x as in the pack's file, not yet negated as drawn). */
 export interface PrefabBox extends Rect {
@@ -785,17 +792,18 @@ export const BAKED_PREFABS: Readonly<Record<PrefabId, Prefab>> = Object.fromEntr
 
 /** What a prefab building is: its kind's sealed prefab (baked, #1525, or hand-made), or the one you can walk into (#1381). */
 export function prefabOf(place: {
-	readonly id: PrefabKind | HomeId;
+	readonly id: PrefabKind | HomeId | RuinId;
 	readonly open?: unknown;
 	readonly baked?: boolean;
 }): Prefab {
 	if (isHomeId(place.id)) return homePrefab(place.id);
+	if (isRuinId(place.id)) return ruinPrefab(place.id);
 	if (place.open) return OPEN_PREFABS[place.id as OpenPrefabId];
 	return place.baked ? BAKED_PREFABS[place.id as PrefabId] : PREFABS[place.id as PrefabKind];
 }
 
 /** Whether a prefab of `kind` (walk-in with `open`) takes its baked collision when asked for it: the sealed Tactical City ones (#1525, slice 1). */
-const bakes = (kind: PrefabKind | HomeId, open: boolean) =>
+const bakes = (kind: PrefabKind | HomeId | RuinId, open: boolean) =>
 	!open && (PREFAB_IDS as readonly string[]).includes(kind);
 
 /**
@@ -1051,7 +1059,7 @@ export function pickPrefabLots(layout: CityLayout, t = PREFAB): number[] {
  */
 export function prefabBuilding(
 	b: Pick<Building, 'lot'>,
-	id: PrefabKind | HomeId,
+	id: PrefabKind | HomeId | RuinId,
 	side: Side,
 	open = false,
 	baked = true

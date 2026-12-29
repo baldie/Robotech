@@ -13,6 +13,7 @@ import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { homeOpening } from './homeInterior';
 import { isHomeId } from './homePrefabs';
+import { isRuinId } from './ruinPlans';
 import { dataOf, townOf } from './scout.checks';
 import { TOWN } from './town';
 
@@ -174,6 +175,8 @@ export function checkRoofs(
 	const seen = new Map<string, number>();
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height).
+		if (b.prefab && isRuinId(b.prefab.id)) continue;
 		// A home (#2912) has porches and holes about its roof: from one side or another it is
 		// up there, and from every side it stands on what is drawn there, in nothing.
 		if (b.prefab) {
@@ -186,8 +189,8 @@ export function checkRoofs(
 				expect(end.foot!.grounded, it).toBe(true);
 				checkStands(seed, end, it);
 			}
-			// (The ruin's eaves hang low and wide: a jump from beside its wall meets them.)
-			if (ends.length > 2 && !openingOf(b) && b.prefab.id !== 'ruin')
+			// (The ruin's eaves hang low and wide; standing ruins include roofless shells and the 17 m water tower.)
+			if (ends.length > 2 && !openingOf(b) && b.prefab.id !== 'ruin' && !isRuinId(b.prefab.id))
 				expect(Math.max(...ends.map((e) => e.drive!.y)), it).toBeGreaterThan(3);
 			continue;
 		}
@@ -219,6 +222,8 @@ export function checkFolds(
 	const rules = rulesOf(seed);
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height).
+		if (b.prefab && isRuinId(b.prefab.id)) continue;
 		for (const p of besides(seed, b).slice(0, 2))
 			for (const at of ats) {
 				const it = `seed ${seed}, house ${i}, folded ${at} ticks up`;

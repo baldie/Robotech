@@ -11,6 +11,7 @@ import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/hands.checks';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
+import { isRuinId } from './ruinPlans';
 import { EARTH_TOWN, TOWN, townLayout } from './town';
 
 function earth(search: string, seed = 5) {
@@ -151,6 +152,8 @@ describe('the Cyclone (#2894)', () => {
 	it('never goes indoors, nor through a wall or a post, however fast, and keeps its rider', () => {
 		const { buildings } = townLayout(5);
 		for (const [i, b] of buildings.entries()) {
+			// Standing ruins (#3405) are meant to be entered through their open gaps, canopies and legs.
+			if (b.prefab && isRuinId(b.prefab.id)) continue;
 			// Under a home's porch roof (#2912) it may: its walls are its last part.
 			const lot = b.prefab ? b.parts.at(-1)! : b.lot;
 			const x = (lot.x0 + lot.x1) / 2;

@@ -11,6 +11,7 @@ import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, type Run, type RunStep } from '../run';
 import { HOUSE_FALL } from './houseHarm';
 import { INDOORS, seesFrom } from './indoors';
+import { isRuinId } from './ruinPlans';
 import { call, give, RANK, toldOn, type Order } from './invidOrders';
 import { SCOUT, scoutAt, scoutBody, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
@@ -19,7 +20,9 @@ import { SOLDIER, soldierAt, stepSoldier } from './soldier';
 
 const town = openTown(5);
 const { layout } = town;
-const houses = layout.buildings.map((b, id) => ({ b, id }));
+const houses = layout.buildings
+	.map((b, id) => ({ b, id }))
+	.filter(({ b }) => !b.prefab || !isRuinId(b.prefab.id));
 const kindOf = ({ b }: (typeof houses)[number]) => b.prefab?.id.replace(/-.*/, '') ?? 'built';
 /** One of each kind of the pack's homes, and a built one of each height, the shop among them. */
 const oneOfEach = houses.filter((h, k) => {

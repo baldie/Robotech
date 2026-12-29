@@ -102,8 +102,11 @@ export const OFFICE_REACH_SMALL = 12;
  * kit would stand solid in the pilot's way and never be drawn (#1251).
  */
 export function officeKits(
-	inside: Pick<Interior, 'shop' | 'home' | 'dragon' | 'tvs'>
+	inside: Pick<Interior, 'shop' | 'home' | 'dragon' | 'tvs'> & {
+		readonly floors?: readonly unknown[];
+	}
 ): readonly KitId[] {
+	if (inside.floors && !inside.floors.length) return [];
 	return [
 		'office',
 		'vending',

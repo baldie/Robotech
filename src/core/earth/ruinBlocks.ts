@@ -1,0 +1,198 @@
+/**
+ * Standing ruins further out in the Earth town (#3405): lays weathered shells,
+ * corner shops, warehouses, gas stations and a water tower (./ruinPlans) from
+ * the edge of the middle blocks (`middleOf`) outwards into the rubble ring.
+ *
+ * Placed right after the town's houses so props, rubble mounds, garages, trucks,
+ * Flowers of Life, yards and street barricades all keep clear of them. Every
+ * seed places all five kinds, spread round all sides of the middle blocks,
+ * clear of every street, sidewalk, approach corridor, house and the mesa.
+ *
+ * Engine-free, on a random stream of its own so none of the houses' draws move.
+ */
+import { seeded } from '../breach/random';
+import { SIDEWALK, type Building, type Rect, type Street } from '../city/layout';
+import { PREFAB, prefabBuilding } from '../city/prefabs';
+import type { Side } from '../depot/depots';
+import { middleOf } from './homeBlocks';
+import { outwards } from './land';
+import { atMesa } from './mesa';
+import { ruinFootSize, type RuinId } from './ruinPlans';
+
+/** Standing ruins laid per town: every kind present, big footprints placed first. */
+export const RUIN_ROSTER: readonly {
+	readonly id: RuinId;
+	readonly ring: 'edge' | 'outer';
+}[] = [
+	{ id: 'ruin-warehouse', ring: 'outer' },
+	{ id: 'ruin-warehouse', ring: 'outer' },
+	{ id: 'ruin-gas', ring: 'edge' },
+	{ id: 'ruin-gas', ring: 'outer' },
+	{ id: 'ruin-shell', ring: 'edge' },
+	{ id: 'ruin-shell', ring: 'outer' },
+	{ id: 'ruin-shell', ring: 'outer' },
+	{ id: 'ruin-shop', ring: 'edge' },
+	{ id: 'ruin-shop', ring: 'edge' },
+	{ id: 'ruin-shop', ring: 'outer' },
+	{ id: 'water-tower', ring: 'outer' }
+];
+
+export const RUIN_BOUNDS = {
+	/** Keeps edge pose (x = 195) beyond every lot and outside pose (x = -340) > 100 m west of every lot. */
+	x0: -232,
+	x1: 191,
+	z0: -210,
+	z1: 210,
+	/** Minimum gap (m) between any standing ruin and any house or other ruin. */
+	gap: 8,
+	/** Outer ring distance bounds (m, `outwards`). */
+	outerMin: 112,
+	outerMax: 210
+} as const;
+
+type Rnd = () => number;
+const cm = (v: number) => Math.round(v * 100) / 100;
+const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
+const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
+
+const close = (a: Rect, b: Rect, by: number) =>
+	a.x0 < b.x1 + by && a.x1 > b.x0 - by && a.z0 < b.z1 + by && a.z1 > b.z0 - by;
+
+function lotSize(id: RuinId, side: Side): { readonly dx: number; readonly dz: number } {
+	const { wide, deep } = ruinFootSize(id);
+	const room = 2 * PREFAB.margin;
+	const a = wide + room;
+	const d = deep + room;
+	return side === 'z0' || side === 'z1' ? { dx: a, dz: d } : { dx: d, dz: a };
+}
+
+/** A street-facing lot along the outer main street, north/south of the back lanes, or an outer side street. */
+function edgeCandidate(
+	rnd: Rnd,
+	id: RuinId,
+	main: Street,
+	sides: readonly Street[],
+	middle: Rect
+): { readonly lot: Rect; readonly side: Side } {
+	const band = Math.floor(rnd() * 3);
+	const setback = range(rnd, 1.5, 4.5);
+	if (band === 0) {
+		// Outer main street, west or east of the middle blocks.
+		const east = rnd() < 0.5;
+		const side: Side = rnd() < 0.5 ? 'z0' : 'z1';
+		const { dx, dz } = lotSize(id, side);
+		const xMin = east ? middle.x1 + 10 : main.from + 4;
+		const xMax = east ? main.to - 4 - dx : middle.x0 - 10 - dx;
+		const x0 = cm(xMin < xMax ? range(rnd, xMin, xMax) : xMin);
+		const roadEdge = main.width / 2 + SIDEWALK + setback;
+		const z0 = cm(side === 'z0' ? roadEdge : -roadEdge - dz);
+		return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
+	}
+	if (band === 1) {
+		// Just north or south of the back lanes, facing the lane.
+		const north = rnd() < 0.5;
+		const side: Side = north ? 'z0' : 'z1';
+		const { dx, dz } = lotSize(id, side);
+		const x0 = cm(range(rnd, middle.x0 - 45, middle.x1 + 45 - dx));
+		const z0 = cm(north ? middle.z1 + setback : middle.z0 - setback - dz);
+		return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
+	}
+	// Outer side street beyond the middle blocks.
+	const street = pick(rnd, [sides[0]!, sides.at(-1)!]);
+	const north = rnd() < 0.5;
+	const side: Side = rnd() < 0.5 ? 'x0' : 'x1';
+	const { dx, dz } = lotSize(id, side);
+	const roadEdge = street.width / 2 + SIDEWALK + setback;
+	const x0 = cm(side === 'x0' ? street.at + roadEdge : street.at - roadEdge - dx);
+	const zMin = north ? middle.z1 + 2 : street.from - 30;
+	const zMax = north ? street.to + 30 - dz : middle.z0 - 2 - dz;
+	const z0 = cm(zMin < zMax ? range(rnd, zMin, zMax) : zMin);
+	return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
+}
+
+/** An outskirts lot in one of four quadrants (`q`: 0..3) so standing ruins surround the town. */
+function outerCandidate(
+	rnd: Rnd,
+	id: RuinId,
+	q: number
+): { readonly lot: Rect; readonly side: Side } {
+	const sx = q & 1 ? 1 : -1;
+	const sz = q & 2 ? 1 : -1;
+	const side: Side = rnd() < 0.5 ? (sz > 0 ? 'z0' : 'z1') : sx > 0 ? 'x0' : 'x1';
+	const { dx, dz } = lotSize(id, side);
+	const xMin = sx > 0 ? 15 : RUIN_BOUNDS.x0;
+	const xMax = sx > 0 ? RUIN_BOUNDS.x1 - dx : -15 - dx;
+	const zMin = sz > 0 ? 18 : RUIN_BOUNDS.z0;
+	const zMax = sz > 0 ? RUIN_BOUNDS.z1 - dz : -18 - dz;
+	const x0 = cm(range(rnd, xMin, xMax));
+	const z0 = cm(range(rnd, zMin, zMax));
+	return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
+}
+
+/** Whether `lot` stands clear of the middle blocks, streets, approach corridor, mesa and other buildings. */
+function fits(
+	lot: Rect,
+	middle: Rect,
+	roads: readonly Rect[],
+	taken: readonly Rect[],
+	ring: 'edge' | 'outer'
+): boolean {
+	if (
+		lot.x0 < RUIN_BOUNDS.x0 ||
+		lot.x1 > RUIN_BOUNDS.x1 ||
+		lot.z0 < RUIN_BOUNDS.z0 ||
+		lot.z1 > RUIN_BOUNDS.z1
+	)
+		return false;
+	if (close(lot, middle, 0.5)) return false;
+	if (roads.some((r) => close(lot, r, 0.2))) return false;
+	// Keep the main street's west and east ends (spawn, chase entry, edge pose) wide open.
+	if ((lot.x0 < -172 || lot.x1 > 172) && lot.z0 < 15 && lot.z1 > -15) return false;
+	const mx = (lot.x0 + lot.x1) / 2;
+	const mz = (lot.z0 + lot.z1) / 2;
+	const d = outwards(mx, mz);
+	if (ring === 'outer' && (d < RUIN_BOUNDS.outerMin || d > RUIN_BOUNDS.outerMax)) return false;
+	if (ring === 'edge' && d > RUIN_BOUNDS.outerMax) return false;
+	const rad = Math.hypot(lot.x1 - lot.x0, lot.z1 - lot.z0) / 2;
+	if (atMesa(mx, mz, rad + 6)) return false;
+	if (taken.some((b) => close(lot, b, RUIN_BOUNDS.gap))) return false;
+	return true;
+}
+
+/** The standing ruins for `seed`'s town, laid outside `middleOf(sides)` and clear of `existing`. */
+export function layRuins(
+	seed: number,
+	main: Street,
+	sides: readonly Street[],
+	roads: readonly Rect[],
+	existing: readonly Building[]
+): Building[] {
+	const rnd = seeded((seed ^ 0x3405_a1) >>> 0);
+	const middle = middleOf(sides);
+	const taken: Rect[] = existing.map((b) => b.lot);
+	const out: Building[] = [];
+	// Spread outskirts ruins across all four quadrants in a shuffled cycle.
+	const quads = [0, 1, 2, 3];
+	for (let i = quads.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[quads[i], quads[j]] = [quads[j]!, quads[i]!];
+	}
+	let qTurn = 0;
+	for (const { id, ring } of RUIN_ROSTER) {
+		const q = quads[qTurn++ % quads.length]!;
+		let placed: { readonly lot: Rect; readonly side: Side } | null = null;
+		// First try the requested ring (and quadrant for outer), then fall back across any quadrant.
+		for (let k = 0; k < 500 && !placed; k++) {
+			const cand =
+				ring === 'edge' && k < 300
+					? edgeCandidate(rnd, id, main, sides, middle)
+					: outerCandidate(rnd, id, k < 250 ? q : Math.floor(rnd() * 4));
+			const checkRing = ring === 'edge' && k < 300 ? 'edge' : 'outer';
+			if (fits(cand.lot, middle, roads, taken, checkRing)) placed = cand;
+		}
+		if (!placed) continue;
+		taken.push(placed.lot);
+		out.push(prefabBuilding({ lot: placed.lot }, id, placed.side, false, false));
+	}
+	return out;
+}
