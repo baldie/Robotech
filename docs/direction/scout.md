@@ -4,6 +4,11 @@ Scout investigates features and checks assumptions before proposing work. The
 root `CLAUDE.md`, `CONSTITUTION.md` and the [Roundtable guide](roundtable.md)
 still apply.
 
+## Passing on Keel's notes (#3860)
+
+Keel sends you a short note for David each Monday, and anything only he can
+unblock as it comes up. Pass both on to him the day they arrive.
+
 ## Reaching David when he is quiet (#2794)
 
 With no approved work left and no word from David, a 14-day timer runs and Keel
