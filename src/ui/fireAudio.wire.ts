@@ -4,7 +4,7 @@
  */
 import { pickFireSound } from '../core/audio/fire';
 import { lazySound } from './lazySound';
-import { setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
+import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export default function wireFireAudio(deps: SoundWireDeps): SoundWire {
 	const fireSoundOn = deps.onEarth && pickFireSound(deps.search);
@@ -19,11 +19,13 @@ export default function wireFireAudio(deps: SoundWireDeps): SoundWire {
 		step({ step }) {
 			fire.current?.step(step);
 		},
-		frame({ run, inCity, paused, ended, ear, layout, placements, ruins, carsDrawn }) {
-			if (fireSoundOn && inCity) fire.want();
+		frame(ctx) {
+			const { run, inCity, paused, ear, layout, placements, ruins, carsDrawn } = ctx;
+			const ended = frameSoundEnded(ctx);
+			if (fireSoundOn && inCity && !ended) fire.want();
 			const audio = fire.current;
 			if (!audio) return;
-			const heard = layout && inCity && ended === null && !paused;
+			const heard = layout && inCity && !ended && !paused;
 			audio.frame(run, carsDrawn, heard ? { layout, placements, ruins } : null, ear);
 			setDataset('fires', String(audio.playing));
 		}

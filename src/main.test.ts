@@ -600,8 +600,8 @@ describe('liftDeckAudio pause and run-end gate (#3655)', () => {
 		expect(start).toBeGreaterThan(-1);
 		const end = source.indexOf('\n\t}', start);
 		const block = source.slice(start, end);
-		expect(block).toContain('ended === null && !paused');
-		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);');
+		expect(block).toContain('!audioEnded && !paused');
+		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, !audioEnded && !paused);');
 	});
 });
 
