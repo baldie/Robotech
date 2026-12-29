@@ -96,13 +96,16 @@ export interface EngineAudio extends Sfx {
 	/**
 	 * The context and the bus to play into, before the mute (#363's glass,
 	 * src/ui/glassAudio.ts); null before the launch press builds it, or with
-	 * no sound at all. `outside` (#719, core/audio/muffle) is where the world
-	 * outside a building plays, muffled with the pilot indoors; `thump` a hit
-	 * on the pilot's own building. Both absent with the muffle off: use `out`.
+	 * no sound at all. `own` (#637, #3461) is the killing blow's fader, past
+	 * the MIA hush and under the mute and world cover. `outside` (#719,
+	 * core/audio/muffle) is where the world outside a building plays, muffled
+	 * with the pilot indoors; `thump` a hit on the pilot's own building. Both
+	 * absent with the muffle off: use `out`.
 	 */
 	bus(): {
 		readonly ctx: AudioContext;
 		readonly out: AudioNode;
+		readonly own?: AudioNode;
 		readonly outside?: AudioNode;
 		readonly thump?: AudioNode;
 	} | null;
@@ -1021,7 +1024,8 @@ export function createEngineAudio(
 		bus() {
 			if (!ctx || !graph) return null;
 			const out = tunnelBus?.input ?? graph.master;
-			return walls ? { ctx, out, outside: walls.input, thump: walls.thump } : { ctx, out };
+			const base = own ? { ctx, out, own } : { ctx, out };
+			return walls ? { ...base, outside: walls.input, thump: walls.thump } : base;
 		},
 		muffle(value) {
 			if (!muffleOn || value === indoors) return;
