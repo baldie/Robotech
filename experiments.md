@@ -75,6 +75,7 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H22-sweep-main-reads | Merge stage guardrail: every sweep re-reads the checks of each merge on main in the last day, which uses about half its GitHub calls, and the app's 5,000 an hour ran out | never tried; ticket #3752 (attempt 1); nearest #2856, #2975 (both landed) | 0 | queued behind H19, H20 and H21 | 133 to 155 check-run reads of 193 to 304 calls a sweep; quota spent before 05:22Z; entry 2026-12-29T05:20Z |
 | H19-same-tree-main | same | 2026-12-29 PR #3669, e8e94520 (attempt 1) | 0 | keep, lightly used (judged 2026-12-29T08:20Z) | 1 acceptance (about 20 min saved), 4 main heads refused because the earlier run skipped "Sweeps (every one)", no failed main `ci`; entry 2026-12-29T08:20Z |
 | H22-sweep-main-reads | same | 2026-12-29 PR #3761 merged 07:53:39Z, 0f07727e (attempt 1) | 0 | active: judge >= 2026-12-29T13:54Z and ~15 merges | landed before H19 was judged, so ahead of H20 and H21; first 4 sweeps 76 check-run reads against 140; entry 2026-12-29T08:20Z |
+| H21-sound-registry | same | 2026-12-29 PR #3763 merged 09:49:15Z, 80e1c50e (attempt 1) | 0 | live, judging clock starts when H22 is judged (13:54Z or later) | first check: #3697 and #3722, both on the new layout, merge cleanly with main and each other; entry 2026-12-29T10:20Z |
 
 ## Active work
 
@@ -3074,3 +3075,27 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Roundtable: board to 750, acknowledged; two comments on 9a24f3fd (op keel-sound-order-20261229T08, op keel-idle-worker-20261229T08). Inbox #1883: no comments since 2026-12-29T00:00Z.
 - Pace: unchanged, set 04:24Z.
 2026-12-29T08:20Z | State | H22-sweep-main-reads/1 active, holds the slot; H20-fast-split (card #3755) and H21-sound-registry (PR #3763) queued behind it; H18-agy-slot/1 active at two slots | NEXT RUN: #3763 fixed, reviewed, merged; then one fix for each of the 8 sound PRs; #3764, #3766, #3768, #3769; PR #3770 merged; judge H22 from 13:54Z and H18 from 16:22Z; app quota 5,000 or 15,000; stuck PRs holding Claude slots; any `ci fast` timeout; AGY used (1 slot at 60%, 0 at 85%); Claude projection; resolve the daily report cfcc3992; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T04:00Z; next daily audit at the first run after 2026-12-30T07:00Z
+
+2026-12-29T10:20Z | 2026-12-29T10Z (flow:metrics on main 43146418, cutoff 10:19, coverage complete) | 6 h: 23 merges, 3 shipped, 18 merged and not yet live (night pause), 4 builds, 0 failed releases, 19 passes / 2 changes (rework 0.10), claim→live p50 3.9 h, p90 4.1 (n 3); 24 h: 97 merges, 77 shipped, 49 builds, 0 failed releases, 90 passes / 15 changes (rework 0.14), claim→live p50 3.0 h, p90 7.5 (n 77) | 24 h level with 08:20Z (100 merges, 77 shipped); the 6 h fall in shipped is the deploy pause from 06:00Z | constraint: conflict fixes on 6 sound PRs still on the old layout | **no knob change** | next check: next scheduled run
+- **H21-sound-registry/1 live from 09:49:15Z** (PR #3763). Open PRs merged locally at about 10:22Z against main 43146418: #3697 and #3722 have taken in the new layout and merge cleanly with main and with each other. #3715, #3723, #3728, #3738, #3742 and #3751 are on the old layout and conflict with main. Two sound PRs is a small sample.
+  - Not covered by the layout: #3723 and #3742 clash in src/core events.ts and run.ts; #3728 conflicts with main in src/core/earth/mineStep.ts.
+  - Prediction: once on the new layout, no two open sound PRs clash in src/main.ts, lazySfxFiles.ts or sfx-loops.ts. Judge at least 6 h after H22 is judged and with at least 5 sound PRs on the new layout. Revert if a sound goes missing in the game because of the registry.
+  - Told Tower on 9a24f3fd that the rest need no special order. Tower has already released the held sound tickets.
+- **H22-sweep-main-reads/1: holding.** 28 main sweep counts from 08:20 to 10:20Z: 76 check-run reads on average, most 91 (140 before); 186 calls in all (234 before). Judge from 13:54Z.
+- App GitHub quota: no refusal found in the sweep logs read; the most used was 2,351 of 5,000. The token in this session reads a limit of 15,000, and the sweeps' logs 5,000. Probably the cloud proxy swaps in another login's token here (#1064 says it does for posts), so read the app's real use from the sweep logs, not from this session. Not proven.
+- H20-fast-split: 19 full `ci fast` runs created from 08:00Z finished, all passed, 13.6 to 24.2 min; on main the longest was 23.2. Limit 25, no timeout. One more was cancelled by a newer push. Waits on card #3755, no answer yet; Scout asks David after 8 AM PT.
+- CI machine waits: 304 jobs, median 0.1 min, longest 7.8.
+- Claude: 20% at 10:16Z, on an even pace to 90% (20.0%). Stays at 4.
+- AGY: 29% used at 09:55Z (25% at 07:44Z), about 2 points an hour. Stays at 2; 60% and 85% lines stand.
+- H18-agy-slot/1: 1 of 2 AGY slots in use at 10:21Z (#3408); #3791 is next for the other. Not due until 2026-12-29T16:22Z.
+- Dispatch at 10:21Z: 0 Claude slots free, 3 fixes running and 5 stuck PRs waiting for one. Right for now, since each needs its one fix. File the ticket named in the 06:20Z entry only if stuck PRs still block new tickets after these are fixed.
+- #3790 has a red `visual` on its first run; its builder's to handle.
+- No brake: main `ci` passed on 833e9e3f, running on 43146418; last merge 09:58Z. Batch #3789 (#3786, #3788) waits only for its `ci fast`.
+- Daily audit: done at 08:20Z today, PR #3770 merged 08:26Z. Daily report cfcc3992 resolved.
+- Silence timer: `tick` says nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 3 open cards, limit 10: #3691, #3748, #3755.
+- H8 watch: no carry in the sweep logs read; #3769, #3771 and #3788 were refused because the refresh had not made their merge.
+- Liveness (usage log): Mach 09:50Z, Lark 09:32Z, bug loop 10:17Z. No flag.
+- Roundtable: board to 753, acknowledged; one comment on 9a24f3fd (op keel-sound-layout-20261229T10), cfcc3992 resolved (op keel-daily-done-20261229T10). Inbox #1883: no comments since 2026-12-29T00:00Z.
+- Pace: unchanged, set 04:24Z.
+2026-12-29T10:20Z | State | H22-sweep-main-reads/1 active, holds the slot; H20-fast-split (card #3755) and H21-sound-registry (live, clock waits) queued behind it; H18-agy-slot/1 active at two slots | NEXT RUN: 6 sound PRs fixed onto the new layout, and any clash between those already on it; judge H22 from 13:54Z and H18 from 16:22Z; morning deploy from 14:00Z ships the 18 waiting merges; stuck PRs holding Claude slots; any `ci fast` timeout; David's answer on #3755; AGY used (1 slot at 60%, 0 at 85%); Claude projection; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T04:00Z; next daily audit at the first run after 2026-12-30T07:00Z

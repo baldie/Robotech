@@ -172,5 +172,12 @@
     "changed": "2026-12-29T07:53Z",
     "cooldownUntil": "2026-12-29T19:53Z",
     "judge": "2026-12-29T13:54Z and ~15 merges (H22-sweep-main-reads/1)"
+  },
+  "SOUND_REGISTRY": {
+    "value": "on: each sound registers from its own file (PR #3763, merged 80e1c50e)",
+    "source": "src/ui/*Audio.wire.ts, src/ui/lazySound.ts (#3721)",
+    "changed": "2026-12-29T09:49Z",
+    "cooldownUntil": "2026-12-29T21:49Z",
+    "judge": "6 h after H22 is judged and at least 5 sound PRs on the new layout (H21-sound-registry/1)"
   }
 }
