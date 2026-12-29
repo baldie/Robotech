@@ -4,18 +4,21 @@
  * heard is the point. Made in code from oscillators: no recording, and nothing
  * taken from the show or a game.
  *
- * This says what a hum is and how it follows the bike; ui/cycloneHumAudio plays
- * it. Render only reacts: it reads the run (`engineHeard`, `noticing`) and
- * decides nothing.
+ * This says what a hum is and how it follows the bike, and defines the low
+ * Protoculture hum on foot while an Invid is noticing you (#3468);
+ * ui/cycloneHumAudio plays both. Render only reacts: it reads the run's engine
+ * and `RunStep.noticed` and decides nothing.
  *
- * Taste call (taste:audio): the sound is David's pick of three (#2904 B). The
- * hum on foot while you are being noticed is still a guess, not settled. If he
+ * Taste call (taste:audio): the engine sound is David's pick of three (#2904 B).
+ * The noticed hum (#3468) is a dedicated low kin of Glass (an octave under its
+ * idle, with Glass's own note woven in so a phone's speaker still hears it),
+ * synthesised in code because David brought no file and no city sound is kin to
+ * Glass (#3480 A). Every number on it is a guess, not yet heard by David; if he
  * brings a recording of his own, it wins.
  */
-import { isDown } from '../combat/damage';
 import type { CarClass, Drive } from '../drive';
-import type { Scout } from '../earth/scout';
 import { clamp } from '../math';
+export { noticing } from '../earth/noticed';
 
 /** A value standing still, and at the bike's top speed. */
 type Climb = readonly [still: number, top: number];
@@ -71,10 +74,11 @@ export const GLASS: Hum = {
 export const HUM = {
 	/**
 	 * Where it lands at the ear, LUFS, standing still and at the top: 7 LU over
-	 * a car's idle. ...and the most of the hum that says you are being noticed, on
-	 * foot: just over the desert's wind.
+	 * a car's idle. ...and the most of the low noticed hum on foot (#3468): 5 LU
+	 * under the idling engine, loud enough to feel on a phone's speaker without
+	 * competing with Invid footsteps or warnings.
 	 */
-	lufs: { still: -20, top: -17, noticed: -32 },
+	lufs: { still: -20, top: -17, noticed: -25 },
 	/** Flooring it, on top of the top: this much more note and pulse. */
 	boost: 0.3,
 	/** In the deepest sand (#3445) its speed winds it up by this much less. */
@@ -87,9 +91,54 @@ export const HUM = {
 	fail: { to: 0.4, upS: 0.25, downS: 0.5 },
 	/** A cracked cell's (#2900), heard from where it lies: the engine's own level this near (m), less with distance, none past `far`. */
 	loose: { near: 5, far: 140 },
-	/** Seconds the noticed hum takes to come in, and to go. */
-	noticeS: { in: 1.2, out: 2 }
+	/** Seconds the noticed hum takes to come in (quick enough to rise before a glimpse spots you), and to go. */
+	noticeS: { in: 0.45, out: 1.8 }
 } as const;
+
+/**
+ * The low Protoculture hum on foot while an Invid is noticing you (#3468):
+ * kin to Glass (an octave under its 294 Hz idle, with the same beating pairs
+ * and fifth, plus a sub-octave for chest pressure and Glass's own 294 Hz note
+ * at 2x so a phone's speaker still hears the low note by its overtones). Pure
+ * oscillators with no noise or vocal formants, so it is never mistaken for an
+ * Invid (#3433).
+ */
+export interface NoticedHum {
+	/** The note, Hz: low at first suspicion, creeping up a whole step at full notice. */
+	readonly hz: Climb;
+	readonly partials: Hum['partials'];
+	/** The low-pass over them, Hz, and its Q: dark at first, opening as an Invid closes in. */
+	readonly cutoff: Climb;
+	readonly q: number;
+	/** The pulse: slow and uneasy at first, quickening and deepening as suspicion climbs. */
+	readonly pulse: {
+		readonly hz: Climb;
+		readonly wave: 'sine' | 'triangle' | 'sawtooth';
+		readonly depth: Climb;
+	};
+	/** Gain that lands full notice (`noticed = 1`) at `HUM.lufs.noticed` (tools/audio/hum-clips measures). */
+	readonly gain: number;
+	/** Gain curve exponent (< 1 lifts early glimpses so you feel it before it has you). */
+	readonly curve: number;
+}
+
+export const NOTICED_HUM: NoticedHum = {
+	hz: [147, 165],
+	partials: [
+		{ wave: 'sine', ratio: 0.5, level: 0.55 },
+		{ wave: 'sine', ratio: 1, cents: -6, level: 0.5 },
+		{ wave: 'sine', ratio: 1, cents: 6, level: 0.5 },
+		{ wave: 'triangle', ratio: 1, level: 0.25 },
+		{ wave: 'sine', ratio: 1.5, cents: 4, level: 0.35 },
+		{ wave: 'sine', ratio: 2, cents: -5, level: 0.28 },
+		{ wave: 'sine', ratio: 2, cents: 5, level: 0.28 }
+	],
+	cutoff: [380, 920],
+	q: 0.8,
+	pulse: { hz: [0.65, 2.1], wave: 'triangle', depth: [0.28, 0.5] },
+	gain: 0.112,
+	curve: 0.75
+};
 
 /** `?noticedhum=off` (or 0, false): `view`. No hum on foot while you are being noticed; the engine keeps its own. */
 export function pickNoticedHum(search: string): boolean {
@@ -123,20 +172,6 @@ export function engineHeard(
 		speed: clamp(Math.hypot(d.vx, d.vz) / top, 0, 1) * (1 - HUM.bogged * bog),
 		boost: clamp(d.boost, 0, 1) * (1 - bog)
 	};
-}
-
-/**
- * How far you are being noticed, 0..1: the most any Invid makes of you. One has
- * you; one is looking for you; one has just caught a glimpse.
- */
-export function noticing(scouts: readonly Scout[] | undefined): number {
-	let most = 0;
-	for (const s of scouts ?? []) {
-		if (isDown(s.health)) continue;
-		const { state, sees } = s.alert;
-		most = Math.max(most, state === 'spotted' ? 1 : state === 'heard' ? 0.6 : sees ? 0.3 : 0);
-	}
-	return most;
 }
 
 /** How much of the engine's level a cracked cell (#2900) has `d` m off, 0..1. */
@@ -200,5 +235,15 @@ export function humMix(heard: Pick<EngineHeard, 'speed' | 'boost'>, up: number):
 	};
 }
 
-/** The noticed hum's share of the idling engine's gain, at its most. */
-export const NOTICED_SHARE = 10 ** ((HUM.lufs.noticed - HUM.lufs.still) / 20);
+/** The noticed hum at `level` (0..1, #3468): low and dark at first suspicion, rising, opening and quickening as an Invid closes in. */
+export function noticedMix(level: number): HumMix {
+	const k = clamp(level, 0, 1);
+	const at = ([low, high]: Climb) => low + (high - low) * k;
+	return {
+		hz: at(NOTICED_HUM.hz),
+		cutoff: at(NOTICED_HUM.cutoff),
+		pulseHz: at(NOTICED_HUM.pulse.hz),
+		pulseDepth: at(NOTICED_HUM.pulse.depth),
+		gain: k > 0 ? NOTICED_HUM.gain * k ** NOTICED_HUM.curve : 0
+	};
+}
