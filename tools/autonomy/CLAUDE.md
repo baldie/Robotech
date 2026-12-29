@@ -21,8 +21,10 @@ before the merge. The merge sweep (#1415, `tools/autonomy/sweep-refresh.ts`,
 sharing `refresh-merge.ts`) brings an `issue-*` PR that is `behind` or `dirty`
 up to date: it merges main's head, takes main's PNGs, keeps both sides of the
 append-only files (`Taste.md`, `CutList.md`, `CREDITS.md`), runs
-`ci:fast` and pushes with the Robotech Runner app token (so CI runs), at most 2
-PRs a run and once per PR head per main head. It trusts the real merge, not
+typecheck, format and lint (`ci:fast --no-tests`; the PR's CI runs the tests,
+#3805) and pushes with the Robotech Runner app token (so CI runs), at most 2
+PRs a run and once per PR head per main head. It leaves a PR alone while `ci` or
+`visual` still runs on its head, up to 2 h. It trusts the real merge, not
 GitHub's `dirty`, which ignores the `union` driver `.gitattributes` gives
 `Taste.md`, `CutList.md` and `CREDITS.md` (#1412). Shot re-accepts still need
 `npm run pr:refresh -- <pr>` (#1189) by hand. Only a code conflict, a red `ci`
@@ -137,7 +139,7 @@ comment naming the cause and failing run, and the stuck key recorded in the
 PR's status comment, #1414) every open `issue-*` PR that conflicts with `main`
 or has `ci` / `visual` red and has had no commit or PR comment for 30 minutes.
 The label comes off on a new commit or once green and clean. When the sweep's
-own refresh (#1415) hits a code conflict or a red `ci:fast`, it labels `stuck`
+own refresh (#1415) hits a code conflict or a red typecheck, format or lint, it labels `stuck`
 at once and its comment names the cause; a refresh that could not run gets a
 note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 `stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
