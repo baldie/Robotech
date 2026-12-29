@@ -85,6 +85,9 @@ Read this index first. Use one stable ID per causal hypothesis, even when the kn
 | H20-fast-split | same | 2026-12-29 PR #3832 (attempt 1) | 0 | pending: PR #3832, all checks green, needs a review | halves took 7.5 and 9.2 min; entry 2026-12-29T16:20Z |
 | H25-cap-5 | Dispatch capacity: all 4 Claude slots go to fixes while more wait; add one, then a second | nearest H13-cap-4 (3 to 4, kept, small gain); differs because CI is split first and AGY builds most tickets (attempt 1) | 0 | pending: starts at the first run after #3832 merges with a median machine wait under 5 min; runs beside the slot, David asked through Tower | entry 2026-12-29T16:20Z |
 | H26-self-check | Rework stage: builders push without checking for the faults reviews keep finding | never tried; ticket #3834 (attempt 1) | 0 | pending: ticket #3834 | 15 of 57 reviewed PRs sent back at least once; entry 2026-12-29T16:20Z |
+| H25-cap-5 | Dispatch capacity: Claude slots 4 to 5 once the quick tests run on two machines | 2026-12-29 pace.json 2026-12-29T17:23Z (attempt 1) | 0 | active, judge 24 h after start | asked by David through Tower (0950cfa4); lines and baseline in entries 2026-12-29T16:20Z and 17:20Z |
+| H20-fast-split | same | 2026-12-29 PR #3832 merged 16:41:13Z, 25796d1c (attempt 1) | 0 | live, judging clock waits for the slot | first 14 half jobs 7.4 to 12.1 min, no timeout; entry 2026-12-29T17:20Z |
+| H24-local-slot | same | 2026-12-29 PR #3828 merged 16:25:42Z, 064a9c43 (attempt 1) | 0 | live, judging clock waits for the slot | dispatch 17:21Z: AGY 2 of 2 with two cloud fixes running; entry 2026-12-29T17:20Z |
 
 ## Active work
 
@@ -3193,3 +3196,20 @@ At judgment, a missing expected effect triggers reversion. Keep the slot occupie
 - Liveness (usage log): Mach 15:52Z, Lark 15:32Z. Bug loop as at 15:20Z, not flagged.
 - Roundtable: board to 779, acknowledged; three requests answered. Inbox #1883: no comments since 2026-12-28T00:00Z.
 2026-12-29T16:20Z | State | H21-sound-registry/1 active, holds the slot; H20-fast-split (PR #3832, needs a review), H23-refresh-light/1 (live, clock waits), H24-local-slot/1 (batch #3833) and H26-self-check/1 (#3834) queued behind it; H25-cap-5/1 waits on #3832, runs beside the slot | NEXT RUN: #3832 reviewed and merged, then Claude 5 in pace.json if machine waits are under a 5 min median; #3828 merged and AGY slots filling; repeat clashes on #3728 and #3812; judge H21 from 20:23Z; Tower's reply on 0950cfa4; AGY used (1 slot at 60%, 0 at 85%); Claude projection; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T14:00Z; next daily audit at the first run after 2026-12-30T07:00Z
+
+2026-12-29T17:20Z | 2026-12-29T17Z (flow:metrics on main a79cbfe8, cutoff 17:19, coverage complete) | 6 h: 16 merges, 29 shipped, 9 builds, 0 failed releases, 21 passes / 3 changes (rework 0.13), claim→live p50 7.2 h, p90 12.7 (n 29, held by the night pause); 24 h: 90 merges, 71 shipped, 47 builds, 0 failed releases, 87 passes / 16 changes (rework 0.16), claim→live p50 3.2 h, p90 9.8 (n 71) | level with 16:20Z | constraint: fixes in Claude slots, with CI machines close behind | **Claude 4 to 5 at 2026-12-29T17:23Z (H25-cap-5/1 active)** | next check: next scheduled run
+- **H25-cap-5/1 started 2026-12-29T17:23Z.** Both start conditions held. #3832 merged 16:41:13Z. Of 185 CI and perf jobs created 16:22 to 17:22Z, 103 had started within 5 min, so the median is under 5 even if every job still queued waits longer. Judge 24 h after the start.
+  - **Thin margin.** Counting queued jobs at their wait so far (17:22:42Z): median 3.4, p90 11.5, max 18.4 min. These are floors: 34 jobs had not started. Jobs created 16:40 to 16:50Z waited a median of 5.8, p90 16.1 (70 jobs), when several PR runs, a batch and main started together. Read both lines at the next two runs, by hour, and go back to 4 if both hours pass either.
+  - Dispatch at 17:21Z, before the change: 0 Claude slots free, 4 in use (3 fixes, one of them waiting, and #3834). Prediction line, no more than one fix waiting: met at the start, so the gain has to show in merges.
+- **H20-fast-split live** since 16:41Z. The first 14 half jobs read all passed, in 7.4 to 12.1 min. No timeout. One unsplit job started 16:39Z took 24.1. Clock waits for the slot.
+- **H24-local-slot live** since 16:25Z (#3828). Dispatch at 17:21Z shows AGY 2 of 2 and PC 2 of 2 while two cloud fixes run. First sign it works; clock waits for the slot.
+- **H26-self-check:** #3834 claimed 17:20Z (cb-3834).
+- **H21, still against it:** #3728 and #3812 both needed a fixer for `src/main.ts`, finished 17:03Z; dispatch listed #3812 as in conflict again at 17:21Z, after three more merges. A new head (1e0f9b77) was up by 17:23Z. Judge from 20:23Z.
+- Claude: 22% at 16:48Z, about 2 points behind an even pace to 90%. AGY 43% used at 16:16Z, the latest reading.
+- H8 watch: not checked this run.
+- No brake: main `ci` passed on 25796d1c; f0f5d363 and a79cbfe8 are waiting for machines, not judged. Last merge 17:11Z (#3809).
+- Silence timer: `tick` says nothing to do, work is left to start. Shutdown check: run.
+- Waiting on David: 3 open cards, limit 10: #3691, #3748, #3824. #3816 and #3817 were answered A.
+- Liveness (usage log): Mach 16:51Z, Lark 16:34Z. Bug loop 12:14Z, as at 15:20Z, not flagged.
+- Roundtable: board to 781, acknowledged, nothing asked of Keel. #3839 will drop `latest` from roundtable.json. Told Tower about Claude 5 on 0950cfa4. Inbox #1883: no comments since 2026-12-29T00:00Z.
+2026-12-29T17:20Z | State | H21-sound-registry/1 active, holds the slot; H25-cap-5/1 active beside it; H20-fast-split, H23-refresh-light/1 and H24-local-slot/1 live, clocks wait; H26-self-check/1 (#3834, being built) | NEXT RUN: CI machine waits by hour against H25's lines; main `ci` on a79cbfe8; is the fifth Claude slot used; judge H21 from 20:23Z; AGY used (1 slot at 60%, 0 at 85%); Claude projection; card count (limit 10); silence timer; refresh pace.json by 2026-12-30T17:00Z; judge H25 at the first run after 2026-12-30T17:25Z; next daily audit at the first run after 2026-12-30T07:00Z
