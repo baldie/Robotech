@@ -11,6 +11,9 @@ import type { EngineAudio } from './engineAudio';
 /** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const REPAIR_URLS = { repair: { ogg: repairOgg, aac: repairAac } } as const;
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = REPAIR_URLS;
+
 export interface RepairAudio {
 	/** Fetches the file once the bus exists: call while a repair is on offer, before the hold. */
 	warm(): void;

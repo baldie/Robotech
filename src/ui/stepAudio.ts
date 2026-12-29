@@ -38,6 +38,9 @@ export const STEP_URLS: Readonly<Record<StepClip, { ogg: string; aac: string }>>
 	pilot_jump: { ogg: pilotJumpOgg, aac: pilotJumpAac }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = STEP_URLS;
+
 /** This page's own pilot. */
 const HERE = { gain: 1, pan: 0 };
 

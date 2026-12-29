@@ -15,6 +15,9 @@ import type { EngineAudio } from './engineAudio';
 
 /** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const WIND_URLS = { earth_storm_loop: { ogg: windOgg, aac: windAac } } as const;
+
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = WIND_URLS;
 const LOOP = loops.earth_storm_loop;
 
 export interface WindAudio {

@@ -147,9 +147,6 @@ import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
-import type { WindAudio } from './ui/windAudio';
-import type { WaveSoundAudio } from './ui/waveSoundAudio';
-import type { RustleAudio } from './ui/rustleAudio';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
@@ -302,10 +299,6 @@ import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
-import type { FireAudio } from './ui/fireAudio';
-import type { InvidAudio } from './ui/invidAudio';
-import { pickInvidVoice } from './core/audio/invidPick';
-import { pickFireSound } from './core/audio/fire';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { hangarLiftFalloff } from './core/audio/hangarLift';
@@ -324,22 +317,17 @@ import {
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
-import type { CycloneHumAudio } from './ui/cycloneHumAudio';
-import type { CycloneRideAudio } from './ui/cycloneRideAudio';
-import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
-import type { ArmourChangeAudio } from './ui/armourChangeAudio';
-import type { MineAudio } from './ui/mineAudio';
+import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
+import { wireInvidAudio } from './ui/invidAudio.wire';
+import { wireRustleAudio } from './ui/rustleAudio.wire';
+import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
-import type { DecoyHumAudio } from './ui/decoyHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
-import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
-import { pickCycloneSound } from './core/audio/cycloneRide';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
-import type { SwingDoorAudio } from './ui/swingDoorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
@@ -2818,74 +2806,13 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
-// The Cyclone's hum (#2904): Glass. `?noticedhum=off` (`view`) is the kill switch of the same
-// hum, very low, on foot while you are being noticed.
-const noticedHumOn = pickNoticedHum(search);
-let cycloneHum: CycloneHumAudio | null = null;
-let cycloneHumAsked = false;
-function cycloneHumWanted(): void {
-	if (cycloneHumAsked) return;
-	cycloneHumAsked = true;
-	void import('./ui/cycloneHumAudio')
-		.then(({ createCycloneHumAudio }) => {
-			cycloneHum = createCycloneHumAudio(engineSound);
-		})
-		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
-}
-// The Cyclone's tyres, brakes, mount and landings on Earth (#3450). `?cyclonesound=off` (`view`).
-const cycloneSoundOn = pickCycloneSound(search);
-let cycloneRide: CycloneRideAudio | null = null;
-let cycloneRideAsked = false;
-function cycloneRideWanted(): void {
-	if (cycloneRideAsked) return;
-	cycloneRideAsked = true;
-	void import('./ui/cycloneRideAudio')
-		.then(({ createCycloneRideAudio }) => {
-			cycloneRide = createCycloneRideAudio(engineSound);
-			cycloneRide.warm();
-		})
-		.catch((error: unknown) => console.warn('The Cyclone ride sounds are unavailable:', error));
-}
-/** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
-let cycloneWarning: CycloneWarningAudio | null = null;
-let cycloneWarningAsked = false;
-function cycloneWarningWanted(): void {
-	if (cycloneWarningAsked) return;
-	cycloneWarningAsked = true;
-	void import('./ui/cycloneWarningAudio')
-		.then(({ createCycloneWarningAudio }) => {
-			cycloneWarning = createCycloneWarningAudio(engineSound);
-		})
-		.catch((error: unknown) => console.warn('The Cyclone warnings are unavailable:', error));
-}
-/** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
-let armourChangeAudio: ArmourChangeAudio | null = null;
-let armourChangeAudioAsked = false;
-function armourChangeAudioWanted(): void {
-	if (armourChangeAudioAsked) return;
-	armourChangeAudioAsked = true;
-	void import('./ui/armourChangeAudio')
-		.then(({ createArmourChangeAudio }) => {
-			armourChangeAudio = createArmourChangeAudio(engineSound);
-			armourChangeAudio.warm();
-		})
-		.catch((error: unknown) =>
-			console.warn('The Cyclone armour change sound is unavailable:', error)
-		);
-}
-/** Proximity mine plant and arm sounds on Earth (#3458, ui/mineAudio): loaded on Earth only. */
-let mineAudio: MineAudio | null = null;
-let mineAudioAsked = false;
-function mineAudioWanted(): void {
-	if (mineAudioAsked) return;
-	mineAudioAsked = true;
-	void import('./ui/mineAudio')
-		.then(({ createMineAudio }) => {
-			mineAudio = createMineAudio(engineSound);
-			mineAudio.warm();
-		})
-		.catch((error: unknown) => console.warn('Earth mine sounds are unavailable:', error));
-}
+// Earth and Cyclone sounds (#3721): each registers from its own `*Audio.wire.ts`
+// beside its sound; the three with extra hooks in this file join the same lifecycle.
+const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: isLowPower };
+const armourChange = wireArmourChangeAudio(engineSound);
+const rustle = wireRustleAudio(engineSound);
+const invidVoiceWire = wireInvidAudio(earthSoundDeps);
+const earthSounds = wireSounds(earthSoundDeps, [armourChange, rustle, invidVoiceWire]);
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -2929,9 +2856,6 @@ const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
-/** The Earth town's wooden doors' (#3366, #3456), loaded on Earth. */
-let swingDoorAudio: SwingDoorAudio | null = null;
-let swingDoorAudioAsked = false;
 /** The blast doors' sound (#658), loaded with the first doors. */
 let blastDoorAudio: BlastDoorAudio | null = null;
 let blastDoorAsked = false;
@@ -2945,29 +2869,6 @@ const airRushOn = pickAirRush(search);
 let airRush: AirRush | null = null;
 let airRushAudio: AirRushAudio | null = null;
 let airRushAsked = false;
-/** The storm's wind (#2899, ui/windAudio), fetched the first time it is near enough to hear. */
-let windAudio: WindAudio | null = null;
-let windAudioAsked = false;
-function windFrame(wind: number): void {
-	if (wind > 0 && !windAudioAsked) {
-		windAudioAsked = true;
-		void import('./ui/windAudio')
-			.then(({ createWindAudio }) => (windAudio = createWindAudio(engineSound)))
-			.catch((error: unknown) => console.error('The wind could not load', error));
-	}
-	windAudio?.frame(wind);
-}
-/** An Invid wave setting out, and one being over (#3453), on Earth alone: asked for with its first frame. */
-let waveSound: WaveSoundAudio | null = null;
-let waveSoundAsked = false;
-function waveSoundWanted(): void {
-	waveSound?.warm();
-	if (waveSoundAsked) return;
-	waveSoundAsked = true;
-	void import('./ui/waveSoundAudio')
-		.then(({ createWaveSoundAudio }) => (waveSound = createWaveSoundAudio(engineSound)))
-		.catch((error: unknown) => console.warn("The waves' sounds are unavailable:", error));
-}
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
@@ -3170,28 +3071,6 @@ let flybys = 0;
 const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
-/** Fire heard on Earth (#3452): Macross City's burn silent, as they did. Its voices, fetched as the town is entered. */
-const fireSoundOn = onEarth && pickFireSound(search);
-let fireAudio: FireAudio | null = null;
-let fireAudioAsked = false;
-function fireAudioWanted(): void {
-	if (fireAudioAsked) return;
-	fireAudioAsked = true;
-	void import('./ui/fireAudio')
-		.then(({ createFireAudio }) => {
-			fireAudio = createFireAudio(engineSound, { lowPower: isLowPower() });
-		})
-		.catch((error: unknown) => console.warn('The fire sound is unavailable:', error));
-}
-/** The Scouts' own voice (#3433, Experimental): null for today's sounds, and until its own are made. */
-const invidVoice = onEarth ? pickInvidVoice(search) : null;
-let invidAudio: InvidAudio | null = null;
-if (invidVoice)
-	void import('./ui/invidAudio')
-		.then(({ createInvidAudio }) => {
-			invidAudio = createInvidAudio(engineSound, invidVoice, { lowPower: isLowPower() });
-		})
-		.catch((error: unknown) => console.warn('The Invid voice is unavailable:', error));
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -3224,15 +3103,7 @@ function showHits(
 }
 /** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
 const armourWire: ArmourWireDeps = {
-	change: (ms, way) => {
-		armourChangeAudioWanted();
-		if (armourChangeAudio?.play(way)) {
-			engineSound.film.stopFold();
-			return;
-		}
-		armourChangeAudio?.stop();
-		engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs);
-	},
+	change: (ms, way) => armourChange.change(ms, way, rules.drive!.code.ARMOUR.changeMs),
 	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
 		engineSound.film.hop(strength);
@@ -4047,33 +3918,6 @@ function cellFrame(eye: Vec3, alpha: number) {
 		document.body.dataset['decoy'] = decoys.join(' ');
 	if (document.body.dataset['tank'] !== said) document.body.dataset['tank'] = said;
 }
-/** A cracked cell's hum (#2900), and a torn Flower of Life's (#3227): the Cyclone's own (#2904), from where it is. */
-let decoyHum: DecoyHumAudio | null = null;
-let decoyHumAsked = false;
-function decoyHumFrame(ear: Ear | null, live: boolean) {
-	const calling = [
-		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
-		...(rules.flowers?.code.tornPulses(run, rules) ?? [])
-	];
-	if (calling.length && !decoyHumAsked) {
-		decoyHumAsked = true;
-		void import('./ui/decoyHumAudio')
-			.then(({ createDecoyHumAudio }) => (decoyHum = createDecoyHumAudio(engineSound)))
-			.catch((error: unknown) => console.warn('The decoy hum is unavailable:', error));
-	}
-	decoyHum?.frame(live ? calling.map((p) => p.at) : null, ear);
-}
-/** The Flowers of Life's rustle as they turn (#3228, ui/rustleAudio), fetched the first time some do; and as the player pushes in (#3371). */
-let rustleAudio: RustleAudio | null = null;
-let rustleShare: (d: number) => number = () => 0;
-let rustleLoad: Promise<void> | null = null;
-const askRustle = () =>
-	(rustleLoad ??= import('./ui/rustleAudio')
-		.then((loaded) => {
-			rustleShare = loaded.rustleShare;
-			rustleAudio = loaded.createRustleAudio(engineSound);
-		})
-		.catch((error: unknown) => console.warn('The rustle is unavailable:', error)));
 /** The Earth town's Flowers of Life (#3227), each leaning to the nearest pilot or Invid by it (#3228), and heard as they turn. */
 function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
 	const flowers = cityHere()?.flowers;
@@ -4081,11 +3925,7 @@ function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
 	const invid = (run.scouts ?? []).filter((s) => s.health.left > 0);
 	const warm = [bodyAt(run), ...invid.map((s) => s.position)];
 	flowers.frame(run.flowers, run.cells?.pull, clock, eye, warm);
-	const turning = live && ear ? flowers.turning() : null;
-	if (turning) void askRustle();
-	const off = turning && ear ? Math.hypot(turning.at.x - ear.eye.x, turning.at.z - ear.eye.z) : 0;
-	const level = turning ? turning.share * rustleShare(off) : 0;
-	rustleAudio?.frame(level, turning ? tramChimePan(turning.at, ear) : 0);
+	rustle.frameTurning(live && ear ? flowers.turning() : null, ear);
 }
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
@@ -4520,8 +4360,7 @@ function reset(again = false, inWorld = false) {
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
-	armourChangeAudio?.stop();
-	mineAudio?.stop();
+	earthSounds.reset();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
@@ -5060,8 +4899,6 @@ engine.runRenderLoop(() => {
 			engineSound.film.kill();
 		}
 		if (step.mates) mateHeard.push(...step.mates);
-		// A house's door shoved open, or clapped shut (#3366).
-		if (step.swings) swingDoorAudio?.play(step.swings, heardFrom());
 		if (step.rocks) rocksDown(step.rocks);
 		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
@@ -5139,8 +4976,6 @@ engine.runRenderLoop(() => {
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
-			// Empty: a starter that never catches.
-			cycloneHum?.fail();
 			meterHud.refuse(step.cells.refused);
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
@@ -5173,16 +5008,10 @@ engine.runRenderLoop(() => {
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
-		// On Earth, the Cyclone's tyres, brakes, mount/dismount and landings (#3450).
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
 			const pick = Math.round(step.run.clock / STEP_MS);
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
-			if (cycloneSoundOn && (step.drive.bike || step.drive.in?.bike)) {
-				cycloneRideWanted();
-				const { drive: ridden, foot: rider } = step.run;
-				cycloneRide?.step(step.drive, cityHere()?.layout, ridden ?? rider?.position, pick);
-			}
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
@@ -5210,12 +5039,8 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
-		// A mine in hand (#2901), planted or arming (#3458), and going off: seen, heard and scorched as a car's blast is.
+		// A mine in hand (#2901) and going off: seen, heard and scorched as a car's blast is.
 		if (step.hand?.picked === 'mine') shieldSound.chime();
-		if (step.mines?.planted || step.mines?.armed?.length) {
-			mineAudioWanted();
-			mineAudio?.step(step.mines, heardFrom());
-		}
 		for (const at of step.mines?.blew ?? []) {
 			cityHit()?.('missile', at);
 			carBlasts.push(at);
@@ -5318,8 +5143,7 @@ engine.runRenderLoop(() => {
 		// The Earth town's Scout (#2895): its feet, light and quick, the sting as it finds you,
 		// and the kill's burst where it went down.
 		// ...or, with a voice picked (#3433), its own for all of that.
-		const voiced = invidAudio?.ready ? (step.invidActs ?? []) : null;
-		if (voiced) invidAudio?.step(voiced);
+		const voiced = invidVoiceWire.stepVoiced(step);
 		if (step.scouts) {
 			for (const at of (!voiced && step.scouts.steps) || [])
 				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
@@ -5384,8 +5208,6 @@ engine.runRenderLoop(() => {
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
-		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
-		if (step.brushed) void askRustle().then(() => rustleAudio?.push());
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
 		if (step.opening?.landed) {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
@@ -5545,8 +5367,6 @@ engine.runRenderLoop(() => {
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
-		// The Cyclone's warnings (#3462): its tank nearly empty, or one blow from its last.
-		cycloneWarning?.step(step);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
@@ -5705,11 +5525,6 @@ engine.runRenderLoop(() => {
 			] as const)
 				boom(out(u, v), { size: BOOM_SIZE.breach });
 		}
-		// Earth's waves (#3453): something far off as one sets out, a long breath as one is over.
-		if (step.waves && rules.invid) {
-			waveSound?.step(step);
-			document.body.dataset['waveSounds'] = String(waveSound?.played ?? 0);
-		}
 		// The waves (#447): the hold's rumble warns, then the next wave comes in: through
 		// the doors high on the end wall (#594), which open for it (above); or, with
 		// `?entry=ceiling`, tearing through the ceiling. Felt in a car too (#1628).
@@ -5754,8 +5569,15 @@ engine.runRenderLoop(() => {
 		// The destructible city moves on with the step (#813), after every hit it took:
 		// the glass due bursts, the cars due blow and the buildings due come down.
 		stepCity(step);
-		// The fires heard (#3452): the cars it blew burn on for a while.
-		fireAudio?.step(step);
+		// Earth and Cyclone sounds (#3721): each `*Audio.wire.ts` reacts to the step.
+		earthSounds.step({
+			step,
+			run,
+			rules,
+			stepMs: STEP_MS,
+			ear: heardFrom(),
+			layout: cityHere()?.layout ?? null
+		});
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -6069,49 +5891,6 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
-	// Proximity mine sounds on Earth (#3458): warm once on Earth, ahead of the first plant.
-	if (run.mines) {
-		mineAudioWanted();
-		mineAudio?.warm();
-	}
-	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
-	if (run.tank && rules.drive) {
-		cycloneHumWanted();
-		cycloneWarningWanted();
-		cycloneWarning?.warm();
-		armourChangeAudioWanted();
-		armourChangeAudio?.warm();
-		const d = ended === null ? run.drive : null;
-		cycloneHum?.frame(
-			paused
-				? null
-				: {
-						engine: engineHeard(
-							d,
-							!!d && rules.drive.code.engineOn(d),
-							rules.drive.tuning.classes.cyclone.top,
-							// Labouring in the soft sand (#3445).
-							d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
-						),
-						noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
-					}
-		);
-		// Which of the two sounds, for a headless check.
-		const now = cycloneHum?.sounding;
-		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
-		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
-		// The Cyclone's rolling tyres on road, grass and sand (#3450).
-		if (cycloneSoundOn) {
-			cycloneRideWanted();
-			cycloneRide?.frame(paused ? null : d, cityHere()?.layout);
-			const rollSaid = cycloneRide?.rolling ?? '';
-			if (document.body.dataset['cycloneRide'] !== rollSaid)
-				document.body.dataset['cycloneRide'] = rollSaid;
-		}
-	} else if (cycloneRide?.rolling) {
-		cycloneRide.frame(null, null);
-		document.body.dataset['cycloneRide'] = '';
-	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
 		const world = listener.soles && cityNow ? roamWorldOf(cityNow) : null;
@@ -6884,18 +6663,9 @@ engine.runRenderLoop(() => {
 			})
 			.catch((error: unknown) => console.error('Door sounds could not load', error));
 	}
-	if (rules.swingDoors && !swingDoorAudioAsked) {
-		swingDoorAudioAsked = true;
-		void import('./ui/swingDoorAudio')
-			.then(({ createSwingDoorAudio }) => {
-				swingDoorAudio = createSwingDoorAudio(engineSound);
-			})
-			.catch((error: unknown) => console.error('Swing door sounds could not load', error));
-	}
 	if (run.foot) {
 		stepAudio?.warm();
 		doorAudio?.warm();
-		swingDoorAudio?.warm();
 	}
 	cityClock += frozen || paused ? 0 : fxDt;
 	if (gunBrassOn) {
@@ -7095,43 +6865,9 @@ engine.runRenderLoop(() => {
 			hearer,
 			!!breakables && carAlarmsOn && inCity && ended === null && !paused
 		);
-	// The fires near the ear (#3452, `?firesound=off`): cars, the Cyclone and rubble, on Earth.
-	if (fireSoundOn && inCity) fireAudioWanted();
-	if (fireAudio) {
-		const town = cityHere();
-		const heard = town && inCity && ended === null && !paused;
-		fireAudio.frame(
-			run,
-			carsDrawn ?? [],
-			heard
-				? {
-						layout: town.layout,
-						placements: town.street?.placements ?? [],
-						ruins: ruinsNow()?.ruins ?? null
-					}
-				: null,
-			hearer
-		);
-		// How many sound, for a headless check.
-		const said = String(fireAudio.playing);
-		if (document.body.dataset['fires'] !== said) document.body.dataset['fires'] = said;
-	}
-	// The Scouts' own voice (#3433).
-	if (invidAudio) {
-		invidAudio.frame(
-			run.clock,
-			inCity && ended === null && !paused ? (run.scouts ?? []) : null,
-			hearer
-		);
-		// What has played of it and how many go on, for a headless check.
-		const { plays, loops } = invidAudio.heard;
-		const said = `${Object.entries(plays)
-			.map(([k, n]) => `${k}:${n}`)
-			.join(' ')} loops:${loops}`;
-		if (document.body.dataset['invidVoice'] !== said) document.body.dataset['invidVoice'] = said;
-	}
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
+	let seenEar: Ear | null = null;
 	{
 		const seen =
 			city?.interior?.view(0) ??
@@ -7141,6 +6877,7 @@ engine.runRenderLoop(() => {
 			tapeShot ??
 			(seat === null ? footView : null) ??
 			camera;
+		seenEar = seen;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
@@ -7182,7 +6919,6 @@ engine.runRenderLoop(() => {
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
 		barrage.frame(seen, inCity && ended === null && !paused);
 		tramSoundFrame(seen, inCity && ended === null && !paused);
-		decoyHumFrame(seen, inCity && ended === null && !paused);
 		flowerFrame(eyeNow, seen, inCity && ended === null && !paused, fxClock);
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
@@ -7360,11 +7096,24 @@ engine.runRenderLoop(() => {
 			// The radar is lost in the thick of it (style.css).
 			const thick = stormView.thick ? 'thick' : '';
 			if ((document.body.dataset['storm'] ?? '') !== thick) document.body.dataset['storm'] = thick;
-			const quiet = frozen || paused || ended !== null;
-			windFrame(quiet ? 0 : stormView.wind);
 		}
-		// The waves' two sounds on Earth (#3453): fetched ahead of the first.
-		if (rules.invid) waveSoundWanted();
+		// Earth and Cyclone sounds (#3721): each `*Audio.wire.ts` updates from this frame's state.
+		const soundTown = cityHere();
+		earthSounds.frame({
+			run,
+			rules,
+			inCity,
+			paused,
+			ended,
+			frozen,
+			ear: hearer,
+			seenEar,
+			layout: soundTown?.layout ?? null,
+			placements: soundTown?.street?.placements ?? [],
+			ruins: ruinsNow()?.ruins ?? null,
+			carsDrawn: carsDrawn ?? [],
+			stormWind: stormView ? stormView.wind : null
+		});
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn =
 			seen === cutEye ||

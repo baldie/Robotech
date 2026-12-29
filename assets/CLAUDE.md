@@ -9,7 +9,7 @@ The asset pipeline, audio and Git LFS. The root `CLAUDE.md` and
 |---|---|
 | `npm run assets` | Rebuilds `public/assets/` from `assets/source/` |
 | `npm run assets:verify` | Fails if the committed output has drifted |
-| `npm run audio:add -- <file> [name]` | **All new audio comes in through this** (#1187). Copies the file (never moves it) into `assets/audio/sfx/` as the WAV master, registers it as a one-shot in `tools/audio/sfx-loops.ts`, then runs `audio:sfx` for it alone: silence trimmed at both ends (a hand-written `trim` wins; loops and `autoTrim: false` clips are left whole), encoded at the current settings (`tools/audio/encode-settings.ts`), the container squeezed losslessly, and a size report printed. Needs ffmpeg on PATH |
+| `npm run audio:add -- <file> [name]` | **All new audio comes in through this** (#1187). Copies the file (never moves it) into `assets/audio/sfx/` as the WAV master, registers it as a one-shot in `tools/audio/sfx/<name>.sfx.ts` (#3721), then runs `audio:sfx` for it alone: silence trimmed at both ends (a hand-written `trim` wins; loops and `autoTrim: false` clips are left whole), encoded at the current settings (`tools/audio/encode-settings.ts`), the container squeezed losslessly, and a size report printed. Needs ffmpeg on PATH |
 
 ## Git LFS detail
 

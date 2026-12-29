@@ -18,6 +18,9 @@ export const DOOR_URLS: Readonly<Record<DoorClip, { ogg: string; aac: string }>>
 	door_3: { ogg: door3Ogg, aac: door3Aac }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = DOOR_URLS;
+
 export interface DoorAudio {
 	/** Fetches the files once the bus exists: call while the pilot is out, before the first door. */
 	warm(): void;

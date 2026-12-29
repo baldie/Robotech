@@ -11,6 +11,9 @@ import type { EngineAudio } from './engineAudio';
 /** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const TRAM_URLS = { monorail_movement_loop: { ogg: tramOgg, aac: tramAac } } as const;
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = TRAM_URLS;
+
 /** A train as the sound reads it: where its middle is and how fast it goes. */
 export interface TrainHeard {
 	readonly at: Vec3;

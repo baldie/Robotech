@@ -28,6 +28,9 @@ export const ALARM_URLS: Readonly<
 	car_alarm_2: { ogg: alarm2Ogg, aac: alarm2Aac, at: loops.car_alarm_2 }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = ALARM_URLS;
+
 /** Seconds a let-go alarm fades over: one running out or stolen trails off, never clicks. */
 const FADE_S = 0.25;
 /** Seconds the level and pan follow the camera over. */

@@ -24,6 +24,9 @@ export const SHELL_URLS: Readonly<Record<ShellClip, { ogg: string; aac: string }
 	shells_2: { ogg: shells2Ogg, aac: shells2Aac }
 };
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = SHELL_URLS;
+
 export interface CasingsAudio {
 	/** Casings struck the floor this frame on `surface`, `heightM` below the pod. */
 	strikes(strikes: readonly CasingStrike[], surface: CasingSurface, heightM: number): void;

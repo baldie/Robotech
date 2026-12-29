@@ -4,58 +4,50 @@
  * tools/audio/encode-sfx.ts, which encodes them with ffmpeg, and by
  * sfx-loops.test.ts and sfx-loops.bake.test.ts, which check the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
+ *
+ * One-shot entries live in their own files under `tools/audio/sfx/*.sfx.ts`
+ * (#3721, following #1805 B) and are gathered here so new sound PRs stop
+ * conflicting on this file. New loops may also register via a `loops` export in
+ * a `tools/audio/sfx/*.sfx.ts` file.
  */
-import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
-import { SWING_DOOR_CLIP_NAMES } from '../../src/core/audio/swingDoors';
-import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
-import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
-import {
-	EMPTY_MISSILES_CLIP,
-	EMPTY_MISSILES_HEADROOM_DB
-} from '../../src/core/audio/emptyMissiles';
-import { SUIT_BUTTON_CLIP, SUIT_BUTTON_HEADROOM_DB } from '../../src/core/audio/suitButton';
-import {
-	DAMAGE_WARNING_CLIP,
-	DAMAGE_WARNING_HEADROOM_DB
-} from '../../src/core/audio/damageWarning';
-import { REPAIR_CLIP } from '../../src/core/audio/repair';
-import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
+import { fileURLToPath } from 'node:url';
 import { TRAM_CLIP } from '../../src/core/audio/tram';
-import { STEP_CLIP_NAMES, STEP_UNTRIMMED } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
-import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
+import { CITY_HEADROOM_DB } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { FIRE_CLIP, FIRE_HEADROOM_DB } from '../../src/core/audio/fire';
 import { WIND_CLIP, WIND_HEADROOM_DB } from '../../src/core/audio/wind';
-import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
+import { DRIVE_HEADROOM_DB, IDLE_CLIP_NAMES, IDLE_CLIPS } from '../../src/core/audio/drive';
+import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
+import { TODAY_BEFORE_1187 } from './encode-settings';
 import {
-	DRIVE_CLIP_NAMES,
-	DRIVE_HEADROOM_DB,
-	IDLE_CLIP_NAMES,
-	IDLE_CLIPS
-} from '../../src/core/audio/drive';
-import { compress, crossfadeLoop, grainLoop, mono, type LimitOptions, type Pcm } from './loops';
-import { TODAY_BEFORE_1187, type EncodeSettings } from './encode-settings';
-import type { ManualTrim } from './trim';
+	assembleLoops,
+	assembleOneShots,
+	loadSfxEntries,
+	type SfxEntryFile,
+	type SfxLoop,
+	type SfxOneShot
+} from './sfxEntry';
+
+export {
+	assembleLoops,
+	assembleOneShots,
+	DISC_INSERT_LIMIT,
+	loadSfxEntries,
+	SFX_ENTRY_SUFFIX,
+	type SfxEntryFile,
+	type SfxLoop,
+	type SfxOneShot
+} from './sfxEntry';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
 export const GUARD_S = 0.1;
 
-export interface SfxLoop {
-	readonly name: string;
-	readonly master: string;
-	readonly make: (pcm: Pcm) => Pcm;
-	/**
-	 * dB applied before encoding, for headroom against codec overshoot. The
-	 * game must give it back in its gain constant, or the mix changes.
-	 */
-	readonly gainDb?: number;
-	/** Its own encode settings over ENCODE_DEFAULT (tools/audio/encode-settings, #1187). */
-	readonly encode?: Partial<EncodeSettings>;
-}
+/** Where per-sound `*.sfx.ts` registration files live (#3721). */
+export const SFX_ENTRIES_DIR = fileURLToPath(new URL('./sfx/', import.meta.url));
 
-export const SFX_LOOPS: readonly SfxLoop[] = [
+const BASE_SFX_LOOPS: readonly SfxLoop[] = [
 	{
 		// Steady roar all the way through; a quarter-second crossfade hides the seam.
 		name: 'jet_engine_loop',
@@ -220,255 +212,14 @@ export const AMBIENCE_COMPRESSION = {
 	releaseS: 0.3
 } as const;
 
-/** A sound played once, whole, as recorded: no loop, no guard bands. */
-export interface SfxOneShot {
-	readonly name: string;
-	readonly master: string;
-	/** dB applied before encoding, as SfxLoop's. */
-	readonly gainDb?: number;
-	/**
-	 * Ship only this stretch of the master, seconds in: `from` to `to`, faded
-	 * in over `fadeInS` and out over `fadeOutS`. The master is never edited
-	 * (#850). It wins over the automatic trim.
-	 */
-	readonly trim?: ManualTrim;
-	/**
-	 * `false` ships the master whole, as it was before #1187: for a clip the
-	 * game seeks into at a measured offset, or loops whole, where cutting its
-	 * silence would move what it measured. Otherwise the silence at both ends
-	 * is cut automatically (tools/audio/trim, #1187).
-	 */
-	readonly autoTrim?: false;
-	/** Its own encode settings over ENCODE_DEFAULT (tools/audio/encode-settings, #1187). */
-	readonly encode?: Partial<EncodeSettings>;
-	/**
-	 * A peak limiter after the gain (#993, tools/audio/loops limit): brings a
-	 * click's peaks in so it plays louder inside the headroom every film use
-	 * keeps (core/audio/film), rather than an exception.
-	 */
-	readonly limit?: LimitOptions;
-}
+const ENTRY_FILES: Readonly<Record<string, SfxEntryFile>> = await loadSfxEntries(SFX_ENTRIES_DIR);
 
-/**
- * The disc's insert click (#993): up 14 dB into a -4 dBFS ceiling, its first
- * clack's spike brought in level with its second, the decay untouched. A
- * click is nearly all peak (21.7 dB from its peak to its loudness as
- * supplied); this takes about 4 dB off that, so it plays 4 LU louder inside
- * the headroom every film use keeps (core/audio/film FILM_USES.discInsert).
- * Limiting it to -20 LUFS inside that headroom took about 28 dB off its peaks
- * and flattened both clacks into one 0.1 s plateau: not a click any more.
- */
-export const DISC_INSERT_LIMIT = {
-	gainDb: 14,
-	limit: { ceilingDb: -4, lookaheadS: 0.001, releaseS: 0.005 }
-} as const satisfies Pick<SfxOneShot, 'gainDb' | 'limit'>;
+/** The per-sound `*.sfx.ts` files on disk, by file name. */
+export const SFX_ENTRY_FILES: readonly string[] = Object.keys(ENTRY_FILES);
 
-export const SFX_ONESHOTS: readonly SfxOneShot[] = [
-	// The catapult's kick (#168): 1.48 s, the shuttle's hit 30 ms in, peaking
-	// at -2.3 dBFS, decayed by 1.3 s. Encoded as recorded, whole: the game
-	// starts it CATAPULT_OFFSET in, measured on the master (#1187).
-	{ name: 'catapult', master: 'catapult.wav', autoTrim: false },
-	// The banking whoosh (#228): "Whoosh Fast Pass-By" by Qvantor (Freesound
-	// 877978, CC0), 1.31 s, an airy rush left to right, loudest 0.2-0.4 s in,
-	// peaking at -2.1 dBFS. Encoded as recorded.
-	{ name: 'whoosh', master: 'whoosh.wav' },
-	// The shield hit (#720): David's own shields_hit.wav, replacing #190's
-	// placeholder. 0.69 s, 48 kHz stereo, true peak -2.4 dBFS. Encoded as supplied.
-	{ name: 'shield_hit', master: 'shield_hit.wav' },
-	// David's city destruction sounds (#225), his own files. Most reach full
-	// scale, and AAC overshot concrete_damage to +1.5 dBFS, so each is
-	// encoded CITY_HEADROOM_DB down; core/audio/city's levels are measured on
-	// the files as shipped (that is, with this taken off).
-	// David's five window shatters (#225): src/ui/glassAudio picks every
-	// glass_*.ogg at build time. Encoded with the same headroom.
-	...GLASS_SHATTER_NAMES.map((name) => ({
-		name,
-		master: `${name}.wav`,
-		gainDb: -CITY_HEADROOM_DB
-	})),
-	// David's wood_splinter_1 to _3 (#3454), a timber house hit, are among them:
-	// 1.28, 1.28 and 0.81 s, 48 kHz stereo, -10.1, -15.1 and -18.5 LUFS, true peaks
-	// +0.3, +0.2 and -1.4 dBFS; at full level the first two decoded past full scale.
-	...CITY_CLIP_NAMES.map((name) => ({
-		name,
-		master: `${name}.wav`,
-		gainDb: -CITY_HEADROOM_DB
-	})),
-	// David's radar blip (#415), his own file: 1 s, peaking at -19.8 dBFS.
-	// Encoded with the city's headroom, like #225's.
-	{ name: 'radar_blip', master: 'radar_blip.wav', gainDb: -CITY_HEADROOM_DB },
-	// David's footsteps on foot (#416): concrete and grass runs of steps, and
-	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
-	// The indoor and metal runs (#1257) are time-stretched to the concrete's
-	// cadence (core/audio/steps STEP_STRETCH), and the Earth wooden floor run
-	// (`earth_footstep_wood_loop`, #3456: 3.08 s, 48 kHz stereo folded to mono,
-	// five isolated steps, peak -11.9 dBFS) is sliced by times measured on its
-	// master, so none of those three are trimmed.
-	...STEP_CLIP_NAMES.map((name) => ({
-		name,
-		master: `${name}.wav`,
-		...(STEP_UNTRIMMED.has(name) ? { autoTrim: false as const } : {})
-	})),
-	// David's door sounds for the shutters (#420), his own files: 1, 1 and 2 s,
-	// door_3 peaking at -1.9 dBFS. Encoded with headroom, like #225's.
-	...DOOR_CLIP_NAMES.map((name) => ({
-		name,
-		master: `${name}.wav`,
-		gainDb: -DOOR_HEADROOM_DB
-	})),
-	// David's blast doors (#658, decision #610), his own file: 3 s, true peak
-	// -0.9 dBFS. Encoded with the doors' headroom, whole: the game starts it
-	// BLAST_DOORS.offsetS in, measured on the master (#1187).
-	{
-		name: BLAST_CLIP.name,
-		master: `${BLAST_CLIP.name}.wav`,
-		gainDb: -BLAST_HEADROOM_DB,
-		autoTrim: false
-	},
-	// David's repair (#754), his own file: 3.28 s, 48 kHz stereo, true peak
-	// -3.2 dBFS, near silent at both ends. Encoded as supplied; the game loops
-	// it whole while the hold repairs (core/audio/repair), so it is never
-	// trimmed: the loop's length is REPAIR_CLIP.seconds (#1187).
-	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav`, autoTrim: false },
-	// David's gun overheat (#799, #3451), his own files: the barrel's overheat (2 s,
-	// true peak +0.6 dBFS since its 2026-12-12 replacement, #1092), the trigger
-	// pulled while it cools (0.49 s, true peak -0.6 dBFS), and Earth's gun
-	// overheat (0.61 s, auto-trimmed to 0.32 s, -17.9 LUFS, true peak -0.8 dBFS;
-	// at full level Vorbis decoded +0.15 dBFS past full scale). Encoded
-	// OVERHEAT_HEADROOM_DB down; core/audio/overheat gives it back.
-	...OVERHEAT_CLIP_NAMES.map((name) => ({
-		name,
-		master: `${name}.wav`,
-		gainDb: -OVERHEAT_HEADROOM_DB
-	})),
-	// The disc going into the boombox (#881), supplied by David: 0.69 s, 48 kHz
-	// stereo, peak -8 dBFS. Raised and limited (DISC_INSERT_LIMIT, #993); it
-	// plays as a film clip (core/audio/film FILM_USES.discInsert), so it is
-	// kept out of SFX_FILM's Ogg-to-AAC pass below.
-	// AAC 96k decoded it +0.9 dBFS past full scale (#1221): its AAC stays at
-	// today's 160k.
-	{
-		name: 'boombox_disc_insert',
-		master: 'boombox_disc_insert.wav',
-		...DISC_INSERT_LIMIT,
-		encode: { aacKbps: TODAY_BEFORE_1187.aacKbps }
-	},
-	// David's airlock close (#850 C), supplied by him: 4.08 s, 48 kHz stereo,
-	// true peak -0.9 dBFS. A pressure rush, then the clang 1.88 s in, then the
-	// hiss dying away by about 3.4 s. The raid shutter slams shut in RAID.shutMs
-	// (0.65 s), so only AIRLOCK_TRIM ships: from a slam's length before the
-	// clang, so it lands as the shutter hits the bottom, to the tail's end. It
-	// plays as a film clip (core/audio/film FILM_USES.shutterSlam), so it is
-	// kept out of SFX_FILM's Ogg-to-AAC pass below.
-	{ name: 'airlock_close', master: 'airlock_close.wav', trim: AIRLOCK_TRIM },
-	// David's lift arrival chime (#867), supplied by him: 2 s, 48 kHz stereo,
-	// true peak -2.8 dBFS, silent after about 1.3 s. Encoded as supplied; it
-	// plays as a film clip (core/audio/film FILM_USES.liftChime), so it is kept
-	// out of SFX_FILM's Ogg-to-AAC pass below.
-	{ name: 'elevator_has_arrived', master: 'elevator_has_arrived.wav' },
-	// David's tram chime (#1016), supplied by him: 5 s, 48 kHz stereo, -33.1
-	// LUFS, peak -17.6 dBFS. Encoded as supplied; it plays as a film clip
-	// (core/audio/film FILM_USES.tramChime), so it is kept out of SFX_FILM's
-	// Ogg-to-AAC pass below.
-	{ name: 'arrival_and_departure_chime', master: 'arrival_and_departure_chime.wav' },
-	// David's targeting beacon (#927), his own file: 3.4 s, 48 kHz stereo, peak
-	// -0.5 dBFS, near silent at both ends. Encoded BEACON_HEADROOM_DB down; the
-	// game loops it whole from the beacon (core/audio/beacon), so it is never
-	// trimmed (#1187).
-	{
-		name: BEACON_CLIP.name,
-		master: `${BEACON_CLIP.name}.wav`,
-		gainDb: -BEACON_HEADROOM_DB,
-		autoTrim: false
-	},
-	// David's out-of-missiles click (#989), his own file: 1 s, 48 kHz stereo,
-	// -23 LUFS, true peak -0.4 dBFS. Encoded EMPTY_MISSILES_HEADROOM_DB down;
-	// core/audio/emptyMissiles gives it back.
-	{
-		name: EMPTY_MISSILES_CLIP.name,
-		master: `${EMPTY_MISSILES_CLIP.name}.wav`,
-		gainDb: -EMPTY_MISSILES_HEADROOM_DB
-	},
-	// David's suit radar button (#1158), his own file: 1 s, 48 kHz stereo,
-	// -23.4 LUFS, true peak -2.7 dBFS. Encoded SUIT_BUTTON_HEADROOM_DB down;
-	// core/audio/suitButton gives it back.
-	{
-		name: SUIT_BUTTON_CLIP.name,
-		master: `${SUIT_BUTTON_CLIP.name}.wav`,
-		gainDb: -SUIT_BUTTON_HEADROOM_DB
-	},
-	// zentradi_chatter.wav (#1257), David's chatter cut to six call-outs (11.79 s,
-	// -13.6 LUFS), is no longer shipped (#1588): it stays as a master, the source
-	// zentradi_chatter_low and Miriya's voice were made from, so it has no entry
-	// and no .ogg or .m4a.
-	// Miriya's voice (#1462, card #1568: B): a pitch-shifted copy of
-	// zentradi_chatter.wav, made with ffmpeg's rubberband (channels together,
-	// pitch quality), 11.79 s like it so CHATTER_TAKES seek into the same call-outs,
-	// brought back to its -13.6 LUFS through a -4 dBFS limiter: peak -4.0 dBFS.
-	// +5 semitones, the formants raised 3 of them (a lighter speaker). Never
-	// trimmed, for the seeks.
-	{ name: 'zentradi_chatter_miriya_b', master: 'zentradi_chatter_miriya_b.wav', autoTrim: false },
-	// David's damage warning (#1269): six one-second pulses, 6 s, -4.4 LUFS, true
-	// peak +0.2 dBFS, no silence to trim. Encoded DAMAGE_WARNING_HEADROOM_DB down;
-	// core/audio/damageWarning gives it back.
-	{
-		name: DAMAGE_WARNING_CLIP.name,
-		master: `${DAMAGE_WARNING_CLIP.name}.wav`,
-		gainDb: -DAMAGE_WARNING_HEADROOM_DB
-	},
-	// David's car sounds for drivable cars (#810), ElevenLabs, his 2026-12-12
-	// files, all 48 kHz stereo, 0.6 to 3 s, -5.5 to -30.2 LUFS as supplied,
-	// several at full scale (car_door_slam, car_ignition_2, the fails and the
-	// scrapes; bus_air_brakes, not used: no bus drives). Each is encoded
-	// DRIVE_HEADROOM_DB down; core/audio/drive gives it back and evens their levels.
-	...DRIVE_CLIP_NAMES.map((name) => ({
-		name,
-		master: `${name}.wav`,
-		gainDb: -DRIVE_HEADROOM_DB
-	})),
-	// David's landing_gear (#1513), replaced 2026-12-16 by his new_landing_gear.wav
-	// (#1838): the fighter's gear swinging down or up, one clip for both. 48 kHz
-	// stereo, 2.0 s, the master peaking at full scale (-17.5 LUFS), so it is
-	// encoded 3 dB down for codec headroom; core/audio/gear sets its level.
-	{ name: 'landing_gear', master: 'landing_gear.wav', gainDb: -3 },
-	// The default Zentradi chatter (#1588): zentradi_chatter.wav pitched -2 semitones
-	// with the formants -1.5 (two rubberband passes), a gentle -3 dB high shelf at
-	// 3 kHz (spectral centroid -11.5%), then 3.3 dB up through a -4 dBFS limiter
-	// to the old -13.6 LUFS. 11.79 s, the call-outs at the same times (envelope lag
-	// 4 ms). Never trimmed, for CHATTER_TAKES' seeks. Miriya keeps her _b.
-	{ name: 'zentradi_chatter_low', master: 'zentradi_chatter_low.wav', autoTrim: false },
-	// David's shop purchase success chime (#2178): 1.080 s one-shot, encoded 3 dB down for codec headroom.
-	{ name: 'purchase_completed', master: 'purchase_completed.wav', gainDb: -3 },
-	// David's shop insufficient-Protoculture cue (#2178): 0.350 s one-shot (auto-trimmed from 1.000 s), peak -1.3 dBFS.
-	{ name: 'purchase_failed', master: 'purchase_failed.wav' },
-	// David's hangar lift (#2419), supplied by him: 8 s, 48 kHz stereo, true
-	// peak -0.9 dBFS; auto-trimmed to 7.385 s (from 0.075 s). The motor winds up,
-	// runs, and stops on a clunk 5.1 s in, then rings out. It plays as a film clip
-	// (core/audio/film FILM_USES.hangarLift) as the U.N. Spacy hangar's deck
-	// leaves a stop, both ways, so it is kept out of SFX_FILM's Ogg-to-AAC pass.
-	{ name: 'hangar_lift', master: 'hangar_lift.wav' },
-	// David's GU-11 brass clatters (#2310, #2327): 3 s masters, 48 kHz stereo, auto-trimmed to
-	// 1.87 s (shells_1, peak -5.4 dBFS) and 2.01 s (shells_2, peak -11.9 dBFS); core/audio/casings levels them.
-	{ name: 'shells_1', master: 'shells_1.wav' },
-	{ name: 'shells_2', master: 'shells_2.wav' },
-	// David's Cyclone armour-off sound on Earth (#3447): 1.718 s master (44.1 kHz,
-	// identical stereo channels folded to mono), auto-trimmed to 1.693 s (from 0.025 s),
-	// -21.8 LUFS (mono Ogg), true peak -7.9 dBFS (AAC -7.85 dBFS); core/audio/armourChange levels it.
-	{ name: 'earth_armour_off', master: 'earth_armour_off.wav' },
-	// David's proximity mine plant thunk on Earth (#3458): 1.480 s master (48 kHz
-	// stereo), auto-trimmed to 0.465 s (0.030-0.495 s), -33.8 LUFS (Ogg), true
-	// peak -9.92 dBFS (AAC -9.90 dBFS); core/audio/mines levels it.
-	{ name: 'earth_mine_plant', master: 'earth_mine_plant.wav' },
-	// David's proximity mine arming click on Earth (#3458): 0.486 s master (48 kHz
-	// stereo), shipped whole, -11.4 LUFS (Ogg), true peak -6.92 dBFS (AAC -3.09 dBFS);
-	// core/audio/mines levels and places it.
-	{ name: 'earth_mine_arm', master: 'earth_mine_arm.wav' },
-	// David's Earth wooden door sounds (#3456): 48 kHz stereo masters, auto-trimmed to
-	// 0.890 s (earth_door_open, 1.000 s master, peak -4.8 dBFS) and 0.685 s
-	// (earth_door_close, 0.8065 s master, peak -7.4 dBFS); core/audio/swingDoors levels them.
-	...SWING_DOOR_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` }))
-	// `npm run audio:add` registers new one-shots above this line (#1187).
-];
+export const SFX_LOOPS: readonly SfxLoop[] = assembleLoops(BASE_SFX_LOOPS, ENTRY_FILES);
+
+export const SFX_ONESHOTS: readonly SfxOneShot[] = assembleOneShots(ENTRY_FILES);
 
 /**
  * David's film clips (#310), supplied as Ogg Vorbis: each `<name>.ogg` is its

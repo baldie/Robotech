@@ -40,6 +40,10 @@ export function glassFiles(
 	return [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = () =>
+	Object.fromEntries(glassFiles().map(({ name, ogg, aac }) => [name, { ogg, aac }]));
+
 /** How many placeholder shatters there are. */
 export const PLACEHOLDERS = 4;
 /** The placeholders' level on the bus: a near shatter sits about with the footfalls. Taste call (audio). */
