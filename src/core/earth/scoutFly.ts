@@ -41,8 +41,10 @@ import {
 	OPEN_GROUND,
 	openFloor,
 	openGroundOf,
+	planGrid,
 	planShape,
 	rectShape,
+	shapeBounds,
 	STANDS,
 	type OpenGround,
 	type Reach,
@@ -179,6 +181,7 @@ function makeSky(
 	onRoofs.forEach((things, id) => {
 		if (!down.has(id)) for (const t of things) add(t, ROOF.body + body - OPEN_GROUND.body, t.top);
 	});
+	const solidGrid = planGrid(solids, (s) => shapeBounds(s.shape));
 
 	const roofs = new Map<number, Roof | null>();
 	const roof = (id: number): Roof | null => {
@@ -205,12 +208,23 @@ function makeSky(
 				const p = lerp(a, b, n ? k / n : 0);
 				top = Math.max(top, ground.height(p.x, p.z));
 			}
-			for (const s of solids)
-				if (
-					s.top > top &&
-					(inside(s.shape, a) || inside(s.shape, b) || (d > 1e-6 && enters(s.shape, a, b) !== null))
-				)
-					top = s.top;
+			if (d <= 1e-6) {
+				for (const s of solidGrid.at(a.x, a.z)) if (s.top > top && inside(s.shape, a)) top = s.top;
+				return top;
+			}
+			solidGrid.inRect(
+				Math.min(a.x, b.x),
+				Math.max(a.x, b.x),
+				Math.min(a.z, b.z),
+				Math.max(a.z, b.z),
+				(s) => {
+					if (
+						s.top > top &&
+						(inside(s.shape, a) || inside(s.shape, b) || enters(s.shape, a, b) !== null)
+					)
+						top = s.top;
+				}
+			);
 			return top;
 		},
 		roofUnder({ x, y, z }) {

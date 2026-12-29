@@ -38,7 +38,7 @@ const store = (value: string) => ({
 });
 
 describe('the menu entry', () => {
-	it('is one choice under Bigger Invid, Current first', () => {
+	it('is one choice in Experimental, Current first', () => {
 		expect(entry).toBeDefined();
 		expect(entry!.label).toBe('Invid swarm');
 		expect(entry!.options).toEqual([
@@ -48,7 +48,8 @@ describe('the menu entry', () => {
 			{ value: 'c', label: 'C · Directed' }
 		]);
 		const params = EXPERIMENTS.map((e) => e.param);
-		expect(params.indexOf('swarm')).toBe(params.indexOf('bigger') + 1);
+		expect(params).toContain('swarm');
+		expect(params).not.toContain('bigger');
 	});
 
 	it('names the weights that are really in force, and never calls them learned', () => {

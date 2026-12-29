@@ -7,8 +7,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TIERS } from '../core/combat/damage';
-import { BOARD, type BoardView, type ScorePost } from '../core/score/board';
+import {
+	enforcerCount,
+	greenCount,
+	pinkCount,
+	soldierCount,
+	trooperCount
+} from '../core/earth/waveCounts';
+import { BOARD, killsMost, type BoardView, type ScorePost } from '../core/score/board';
 import { scoreOf } from '../core/score/score';
+import { LINEUP } from '../core/waves/waves';
 import { startMpServer, type MpServer } from './host';
 import { originAllowed } from './origins';
 import {
@@ -84,6 +92,34 @@ describe("the relay's board (#1589)", () => {
 		expect(score({ scouts: 5 })).toBe(five);
 		// A page from before it says nothing: all it brought down there were Scouts.
 		expect(score({})).toBe(five);
+	});
+
+	it("accepts a wave 19 Earth run with all bigger Invid (Soldier, Troopers, Enforcer, both Royals) on the relay's Earth board (#3745)", () => {
+		const earth = createScoreBoard({ list: 'earth', newId: () => 'w19' });
+		const city = LINEUP.flat().length;
+		const bigger = Array.from(
+			{ length: 19 },
+			(_, k) => soldierCount(k) + trooperCount(k) + enforcerCount(k) + pinkCount(k) + greenCount(k)
+		).reduce((a, b) => a + b);
+		const kills = killsMost(19, 'earth');
+		const scouts = kills - city - bigger;
+		const worth =
+			(city + scouts) * TIERS.grunt +
+			Array.from(
+				{ length: 19 },
+				(_, k) =>
+					soldierCount(k) * TIERS.grunt +
+					trooperCount(k) * 2 * TIERS.grunt +
+					enforcerCount(k) * TIERS.leader +
+					(pinkCount(k) + greenCount(k)) * 5 * TIERS.grunt
+			).reduce((a, b) => a + b);
+		const run = post({ kills, scouts, worth, wave: 19, ms: kills * 5_000, build: '#3745' });
+		const res = earth.post(run, new Date(NOW));
+		expect('entry' in res).toBe(true);
+		if ('entry' in res) expect(res.entry.score).toBe(scoreOf(run));
+		expect(earth.post({ ...run, scouts: scouts - 1 }, new Date(NOW))).toEqual({
+			refused: 'kills'
+		});
 	});
 
 	it('trims and tidies the name it keeps, as the page does', () => {

@@ -308,6 +308,7 @@ describe('the experiment registry (#255)', () => {
 			'barrier',
 			'barrieraudio',
 			'battloid',
+			'bigger',
 			'billboard',
 			'biome',
 			'breakables',

@@ -816,6 +816,7 @@ let guardianTuning =
 	pickGuardian(search, biome) ?? (spaceTransform ? pickGuardian(search, 'city') : null);
 // The hero's lite transformable form (#258): a low-power device's.
 const heroLite = isLowPower();
+const phone = isPhone();
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
 // On foot (#222) comes with them, standard (`?foot=off` kills it):
@@ -2887,7 +2888,7 @@ type CityHit = (
 let stepAudio: StepAudio | null = null;
 // Earth and Cyclone sounds (#3721): each registers from its own `*Audio.wire.ts`
 // beside its sound; the ones with extra hooks in this file join the same lifecycle.
-const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: isLowPower };
+const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: () => heroLite };
 const armourChange = wireArmourChangeAudio(engineSound);
 const armourJets = wireArmourJetsAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
@@ -6488,7 +6489,7 @@ engine.runRenderLoop(() => {
 	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
 	// In a car (#810) the pilot neither jumps nor ducks: only the car's Get out (#1383).
 	const touching =
-		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
+		(phone || input.device === 'touch') && ended === null && down === null && !paused;
 	const thumbs = touching && !run.drive;
 	// What they have instead (#3294): the button that drives it, not while the opening does.
 	const wheel = rules.drive;
@@ -6569,11 +6570,11 @@ engine.runRenderLoop(() => {
 	fire.show(
 		armoured ||
 			(handArmed && thumbs) ||
-			(saddled && (isPhone() || input.device === 'touch')) ||
+			(saddled && (phone || input.device === 'touch')) ||
 			(armed &&
 				modeShows(playerMode, 'fire') &&
 				((!!rules.guardian && (!rules.guardian.space || playerMode !== 'fighter')) ||
-					((isPhone() || input.device === 'touch') && contact)))
+					((phone || input.device === 'touch') && contact)))
 	);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.
@@ -6697,7 +6698,7 @@ engine.runRenderLoop(() => {
 			);
 		foeEvents.played += heard.plays.length;
 		foeHeard.length = 0;
-		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+		if (heard.plays.length) engineSound.film.foes(heard.plays, heroLite);
 		// What the foes did, what was heard of it and the nearest (m), for a headless check.
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
@@ -6707,10 +6708,10 @@ engine.runRenderLoop(() => {
 		const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
 		mateSound = heard.state;
 		mateHeard.length = 0;
-		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+		if (heard.plays.length) engineSound.film.foes(heard.plays, heroLite);
 		for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
 		const theirs = mpTabs?.drawn ?? [];
-		engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+		engineSound.mates(mateEngines.step(theirs, hearer, heroLite ? 1 : undefined));
 	}
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
