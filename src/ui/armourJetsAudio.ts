@@ -22,6 +22,9 @@ export const ARMOUR_JETS_URLS = {
 	earth_armour_jump: { ogg: jumpOgg, aac: jumpAac }
 } as const;
 
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = ARMOUR_JETS_URLS;
+
 type Clip = keyof typeof ARMOUR_JETS_URLS;
 const LOOP = loops.earth_armour_jets_loop;
 /** Seconds a previous jump's tail fades over if another jump starts before it ends. */

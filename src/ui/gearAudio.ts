@@ -20,6 +20,9 @@ export const GEAR_URLS: Readonly<Record<GearClip, { ogg: string; aac: string }>>
 	tire_squeal_2: { ogg: squeal2Ogg, aac: squeal2Aac }
 };
 
+/** The gear's own clip for the audio check (ui/lazySfxFiles, #3721); tire squeals belong to driveAudio. */
+export const lazySfx = { landing_gear: GEAR_URLS.landing_gear } as const;
+
 export interface GearAudio {
 	/** Fetches the clips once the bus exists, ahead of the first landing. */
 	warm(): void;

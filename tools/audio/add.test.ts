@@ -1,12 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import * as prettier from 'prettier';
 import { describe, expect, it } from 'vitest';
-import { ADD_MARKER, oneShotName, registerOneShot } from './add';
+import { oneShotFileSource, oneShotName, writeOneShotFile } from './add';
+import { assembleOneShots, loadSfxEntries } from './sfxEntry';
 
-const table = readFileSync(resolve(import.meta.dirname, 'sfx-loops.ts'), 'utf8');
-
-describe('audio:add (#1187)', () => {
+describe('audio:add (#1187, #3721)', () => {
 	it('names a download the way the sfx are named', () => {
 		expect(oneShotName('C:/Users/x/Downloads/Laser Hit (v2).mp3')).toBe('laser_hit_v2');
 		expect(oneShotName('ElevenLabs_2026-12-12T10_00_00_Swoosh.wav')).toBe(
@@ -14,22 +14,25 @@ describe('audio:add (#1187)', () => {
 		);
 	});
 
-	it('keeps its marker in sfx-loops.ts, inside SFX_ONESHOTS', () => {
-		const at = table.indexOf(ADD_MARKER);
-		expect(at).toBeGreaterThan(table.indexOf('export const SFX_ONESHOTS'));
-		expect(table.slice(at).trimStart().slice(ADD_MARKER.length).trimStart().startsWith('];')).toBe(
-			true
-		);
-	});
+	it('writes a formatted per-sound *.sfx.ts file, once, and loadSfxEntries picks it up', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'robotech-audio-add-'));
+		try {
+			const created = writeOneShotFile(dir, 'laser_hit', '2026-12-29');
+			expect(created).toBe(join(dir, 'laser_hit.sfx.ts'));
+			// Second call is a no-op so an existing description is never overwritten.
+			expect(writeOneShotFile(dir, 'laser_hit', '2026-12-29')).toBeNull();
 
-	it('registers a one-shot as formatted source, once', async () => {
-		const added = registerOneShot(table, 'laser_hit', '2026-12-13');
-		expect(added).toContain("{ name: 'laser_hit', master: 'laser_hit.wav' }");
-		expect(registerOneShot(added, 'laser_hit', '2026-12-13')).toBe(added);
-		const options = await prettier.resolveConfig(resolve(import.meta.dirname, 'sfx-loops.ts'));
-		expect(await prettier.check(added, { ...options, parser: 'typescript' })).toBe(true);
-		// And a second one after it.
-		const twice = registerOneShot(added, 'laser_miss', '2026-12-13');
-		expect(await prettier.check(twice, { ...options, parser: 'typescript' })).toBe(true);
+			const source = readFileSync(created!, 'utf8');
+			expect(source).toBe(oneShotFileSource('laser_hit', '2026-12-29'));
+			expect(source).toContain("{ name: 'laser_hit', master: 'laser_hit.wav' }");
+
+			const options = await prettier.resolveConfig(resolve(import.meta.dirname, 'sfx-loops.ts'));
+			expect(await prettier.check(source, { ...options, parser: 'typescript' })).toBe(true);
+
+			const entries = await loadSfxEntries(dir);
+			expect(assembleOneShots(entries)).toEqual([{ name: 'laser_hit', master: 'laser_hit.wav' }]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
