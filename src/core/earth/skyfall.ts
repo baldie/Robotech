@@ -176,10 +176,15 @@ export function comesDown(
 	const world = rules.scouts!.world;
 	const fallen = rules.ruins?.fallen;
 	const flight = skyOn(was);
-	// A Shock Trooper has no falling of its own: shot down, it falls as a Scout does.
+	// A Shock Trooper or an Enforcer has no falling of its own: shot down, it falls as a Scout does.
 	const wreck =
-		!scoutUp(was) && (!!flight || (was.kind === 'shockTrooper' && was.drop !== undefined));
-	if (wreck) return stepScout(was, null, world, STEP_MS, fallen);
+		!scoutUp(was) &&
+		(!!flight ||
+			((was.kind === 'shockTrooper' || was.kind === 'enforcer') && was.drop !== undefined));
+	if (wreck) {
+		const out = stepScout(was, null, world, STEP_MS, fallen);
+		return out.landed ? { ...out, touched: out.landed.at } : out;
+	}
 	if (!flight) return null;
 	const kind = was.kind ?? 'scout';
 	if (flight.phase === 'air' && was.health.left < was.health.max && !ARRIVALS[kind].tough) {
