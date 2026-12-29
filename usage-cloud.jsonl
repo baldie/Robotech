@@ -841,3 +841,4 @@
 {"v":1,"at":"2026-12-29T00:50:17.289Z","session":"9d286821-49d1-5528-a1e5-8f01334b815a","role":"follow-up","run":null,"model":"claude-opus-5-6","input":59,"output":18031,"cache_write":129364,"cache_read":3470443,"messages":29}
 {"v":1,"at":"2026-12-29T00:50:40.776Z","session":"dd16d04c-5bbf-59f7-9d22-6b2b14ed2b76","role":"builder","run":null,"model":"claude-opus-5-6","input":176,"output":68706,"cache_write":322262,"cache_read":22832059,"messages":80}
 {"v":1,"at":"2026-12-29T00:51:32.693Z","session":"e822a003-4369-5641-ba71-aaf941edaa18","role":"mach-cloud","run":null,"model":"claude-opus-5-6","input":13,"output":3418,"cache_write":71001,"cache_read":397005,"messages":6}
+{"v":1,"at":"2026-12-29T00:58:06.118Z","session":"d93cccd9-fb04-51f4-aeda-8acd54e6282e","role":"reviewer","run":null,"model":"claude-opus-5-6","input":22,"output":6886,"cache_write":65862,"cache_read":781775,"messages":11}
