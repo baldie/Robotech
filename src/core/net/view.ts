@@ -17,17 +17,19 @@
  * the world's own, never written.
  */
 import type { Arrival } from '../arrival/arrival';
+import { foeById } from '../body/foes';
 import type { ShieldState } from '../collision/shield';
 import type { CarSeat } from '../drive/drive';
 import { hullSmokes } from '../death/death';
 import type { FlightState } from '../flight/model';
-import { armsSeen, type ArmsSeen } from '../guardian/arms';
+import { armsSeen, reachSeen, type ArmsSeen } from '../guardian/arms';
 import type { Form } from '../guardian/mode';
 import type { GunState } from '../gun/gun';
 import { tellOf, type Lead } from '../guide/lead';
 import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
+import { suitPressOf } from '../onfoot/suitRadar';
 import { placeAt } from '../place/place';
 import {
 	machineOf,
@@ -57,6 +59,8 @@ export interface PlayerView {
 		readonly position: Vec3;
 		readonly facing: number;
 		readonly stance: 'stand' | 'crouch' | 'air';
+		/** Pressing the suit radar button on the left cuff (#1158, #3646). Absent: not. */
+		readonly radar?: true;
 	} | null;
 	/** The car they are in, by its id in the world's `cars`; null for none. */
 	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
@@ -86,6 +90,10 @@ export interface MachineView {
 	readonly shield: ShieldState;
 	/** Its hull is damaged enough to smoke (#3038), flown or not. Absent: it is not. */
 	readonly smokes?: true;
+	/** Guardian or Battloid off the ground (#3646: hopping or hovering). Absent: grounded or Fighter. */
+	readonly air?: true;
+	/** Battloid kneeling on one knee (0..1, #689, #3646). Absent: 0. */
+	readonly crouch?: number;
 	/** What its arms are doing (#3006), its player in it: a Fighter's nothing, a Guardian's only the rounds fired (#3007). */
 	readonly arms?: ArmsSeen;
 }
@@ -152,7 +160,8 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 		foot: foot && {
 			position: foot.position,
 			facing: foot.facing,
-			stance: !foot.grounded ? 'air' : (foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand'
+			stance: !foot.grounded ? 'air' : (foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand',
+			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {})
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,
 		...(foot && held ? { held } : {}),
@@ -170,6 +179,7 @@ function machineSeen({
 	shield,
 	hull
 }: Machine): MachineView {
+	const crouch = mode?.crouch ? Math.round(mode.crouch * 10000) / 10000 : 0;
 	return {
 		owner,
 		reservedFor,
@@ -180,7 +190,9 @@ function machineSeen({
 		park: mode?.park ?? 0,
 		gear: gear?.extension ?? 0,
 		shield,
-		...(hullSmokes(hull) ? { smokes: true } : {})
+		...(hullSmokes(hull) ? { smokes: true } : {}),
+		...(mode && mode.progress > 0 && !mode.grounded ? { air: true as const } : {}),
+		...(crouch > 0 ? { crouch } : {})
 	};
 }
 
@@ -208,7 +220,9 @@ function othersSeen(
 		const below =
 			!!rules.places?.hangars.length && placeAt(rules.places, m.craft.position).kind === 'hangar';
 		if (aboard || below) continue;
-		const arms = p.foot ? undefined : armsSeen(m.mode, p.gun?.fired ?? 0);
+		const foeAt = m.mode?.grip ? (foeById(world, m.mode.grip.foe)?.position ?? null) : null;
+		const reach = p.foot ? undefined : reachSeen(m.mode, m.craft, foeAt);
+		const arms = p.foot ? undefined : armsSeen(m.mode, p.gun?.fired ?? 0, reach);
 		machines[m.id] = { ...machineSeen(m), ...(arms ? { arms } : {}) };
 	}
 	return { players, machines };

@@ -332,6 +332,7 @@ import {
 	skidHeard,
 	type ArmourGround
 } from './core/audio/armour';
+import type { CycloneWarningAudio } from './ui/cycloneWarningAudio';
 import type { ArmourChangeAudio } from './ui/armourChangeAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
@@ -2835,6 +2836,18 @@ function cycloneHumWanted(): void {
 		})
 		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
 }
+/** The Cyclone's two warnings (#3462), nearly out of fuel and badly hurt: loaded with its hum. */
+let cycloneWarning: CycloneWarningAudio | null = null;
+let cycloneWarningAsked = false;
+function cycloneWarningWanted(): void {
+	if (cycloneWarningAsked) return;
+	cycloneWarningAsked = true;
+	void import('./ui/cycloneWarningAudio')
+		.then(({ createCycloneWarningAudio }) => {
+			cycloneWarning = createCycloneWarningAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The Cyclone warnings are unavailable:', error));
+}
 /** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
 let armourChangeAudio: ArmourChangeAudio | null = null;
 let armourChangeAudioAsked = false;
@@ -4774,7 +4787,7 @@ guardPlaySurface(document, () => !menu.open);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
-// Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
+// Instant replay (spec, "Settled after the builder check"): the Use key (#3683) once the prompt shows.
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
@@ -5525,6 +5538,8 @@ engine.runRenderLoop(() => {
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
+		// The Cyclone's warnings (#3462): its tank nearly empty, or one blow from its last.
+		cycloneWarning?.step(step);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
@@ -6050,6 +6065,8 @@ engine.runRenderLoop(() => {
 			armourAudio?.warm();
 			if (paused || ended !== null) armourAudio?.skid(null);
 		}
+		cycloneWarningWanted();
+		cycloneWarning?.warm();
 		armourChangeAudioWanted();
 		armourChangeAudio?.warm();
 		const d = ended === null ? run.drive : null;

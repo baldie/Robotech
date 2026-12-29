@@ -83,7 +83,7 @@ export interface DayMap {
 
 const lit = new WeakMap<Scene, Set<Daylight>>();
 
-function onGpu(scene: Scene, d: Daylight): Omit<DayMap, 'id'> {
+function onGpu(scene: Scene, d: Daylight): DayMap {
 	const eye = searchLightOf(scene);
 	const texture = new RawTexture(
 		d.data,
@@ -100,6 +100,8 @@ function onGpu(scene: Scene, d: Daylight): Omit<DayMap, 'id'> {
 	const rect = new Vector4(d.x0, d.z0, 1 / (d.w * cell), 1 / (d.h * cell));
 	const grid = new Vector3(d.w, d.h, d.floors);
 	return {
+		// Unique per GPU texture (#3686): a rebuilt map for the same house never collides with a disposed one.
+		id: texture.uniqueId,
 		defines: [DAYLIGHT_DEFINE, ...(eye ? [SEARCH_DEFINE] : [])],
 		uniforms: [...DAYLIGHT_UNIFORMS, ...(eye ? SEARCH_UNIFORMS : [])],
 		samplers: [...DAYLIGHT_SAMPLERS, ...(eye ? SEARCH_SAMPLERS : [])],
@@ -114,10 +116,8 @@ function onGpu(scene: Scene, d: Daylight): Omit<DayMap, 'id'> {
 }
 
 /** A map of no house: what the shader is compiled ahead with (interiorView warmInteriorShaders). */
-export const unlitDay = (scene: Scene): DayMap => ({
-	id: -1,
-	...onGpu(scene, { x0: 0, z0: 0, w: 1, h: 1, floors: 1, data: new Uint8Array(1) })
-});
+export const unlitDay = (scene: Scene): DayMap =>
+	onGpu(scene, { x0: 0, z0: 0, w: 1, h: 1, floors: 1, data: new Uint8Array(1) });
 
 /** An abandoned house's light, worked out a slice a `next()`; null for any other building. */
 export function* dayMapSteps(scene: Scene, inside: Interior): Generator<void, DayMap | null, void> {
@@ -130,7 +130,6 @@ export function* dayMapSteps(scene: Scene, inside: Interior): Generator<void, Da
 	const houses = here;
 	houses.add(d);
 	return {
-		id: inside.id,
 		...map,
 		dispose() {
 			houses.delete(d);

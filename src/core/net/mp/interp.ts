@@ -85,6 +85,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	const qw = a.qw + (s * b.qw - a.qw) * t;
 	const n = Math.hypot(qx, qy, qz, qw) || 1;
 	const arms = blendArms(a.arms, b.arms, t, (b.tick - tick) * STEP_MS);
+	const crouch = (a.crouch ?? 0) + ((b.crouch ?? 0) - (a.crouch ?? 0)) * t;
 	const { x, z } = a.car && b.tick - a.tick > HOLE ? steered(a, b, t) : straight(a, b, t);
 	return {
 		tick,
@@ -108,8 +109,15 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(b.stance && { stance: b.stance }),
 		// What they hold (#3037): the newer pose's.
 		...(b.held && { held: b.held }),
+		// Suit radar cuff press (#1158, #3646): the newer pose's, eased on the page that draws it.
+		...(b.radar && { radar: b.radar }),
 		// Its hull's smoke (#3038): the newer pose's.
 		...(b.smokes && { smokes: b.smokes }),
+		// Thrusters boosting (#2978, #3646) and Guardian/Battloid airborne (#3646): the newer pose's.
+		...(b.boost && { boost: b.boost }),
+		...(b.air && { air: b.air }),
+		// Battloid kneeling on one knee (#689, #3646): blended smoothly between poses.
+		...(crouch > 0 && { crouch }),
 		// What a Battloid's arms are doing (#3006), at this moment.
 		...(arms && { arms }),
 		// The car they sit in (#2489): its lean eased, its state the newer pose's.
