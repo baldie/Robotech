@@ -194,7 +194,10 @@ export function stepHallucination(
 ): HallucinationStep {
 	if (!patches?.length || !at) return { state: undefined, kills: false };
 
-	const inside = inFlowerShelter(patches, flowers, clock, at, flowerTuning);
+	// Once it has begun to take hold, height is no way out: a jump straight up over the plant is still in it.
+	const held = was?.phase === 'grace' || was?.phase === 'trapped';
+	const where = held ? { ...at, y: 0 } : at;
+	const inside = inFlowerShelter(patches, flowers, clock, where, flowerTuning);
 
 	if (inside) {
 		if (!was) {

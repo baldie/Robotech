@@ -4252,16 +4252,15 @@ const discShow = discForced(search);
 const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
 if ((discEl || kitEl) && instrumentsPanel)
 	trackPanelHeight(instrumentsPanel, document.documentElement);
-/** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
-function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
+/** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. How loud its song is heard. */
+function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 	const c = run.cassette;
 	const kit = cityHere()?.cassette ?? null;
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c : null);
 	if (!c || !kit || !sites) {
 		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
-		soundtrack.duck(1);
-		return;
+		return 0;
 	}
 	cassetteView ??= kit.view();
 	// A shop's building fallen (#531): its fittings and signs go with it.
@@ -4325,8 +4324,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const playingNow = live && songOn(c, run.clock);
 	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)) ?? 0;
 	discSongEnded = false;
-	// The soundtrack dips under the song near the stereo.
-	soundtrack.duck(musicDuck(heard));
+	return heard;
 }
 /** The thumb buttons that show their key (#920 item 7). */
 const keyedButtons = {
@@ -7080,6 +7078,7 @@ engine.runRenderLoop(() => {
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	let seenEar: Ear | null = null;
+	let cassetteHeard: number;
 	{
 		const seen =
 			city?.interior?.view(0) ??
@@ -7090,7 +7089,7 @@ engine.runRenderLoop(() => {
 			(seat === null ? footView : null) ??
 			camera;
 		seenEar = seen;
-		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused);
+		cassetteHeard = cassetteFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
 		const shapes = shapesOf(run.scouts ?? []);
@@ -7133,7 +7132,7 @@ engine.runRenderLoop(() => {
 		tramSoundFrame(seen, inCity && !audioEnded && !paused);
 		flowerFrame(eyeNow, seen, inCity && !audioEnded && !paused, fxClock);
 	}
-	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape, ducks soundtrack.
+	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape.
 	{
 		const heard = hallucinationAudio.frame({
 			state: run.hallucination,
@@ -7142,7 +7141,8 @@ engine.runRenderLoop(() => {
 			ended: audioEnded || down !== null,
 			muted: soundtrack.isMuted()
 		});
-		if (heard > 0) soundtrack.duck(musicDuck(heard));
+		// The soundtrack dips under it, and under Minmei's song near the stereo: one call a frame for both.
+		soundtrack.duck(musicDuck(cassetteHeard), musicDuck(heard));
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;

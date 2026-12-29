@@ -4,10 +4,12 @@
 // reduced-motion visual uniforms, and multiplayer per-player isolation.
 import { describe, expect, it } from 'vitest';
 import { createArmour } from '../drive/armour';
+import { BOOT_DROP } from '../drive/bootDrop';
 import { STEP_MS } from '../loop';
 import { STAND_STILL, type FootIntent } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
 import { go, hands, kinds, two } from '../players/stepWorld.checks';
+import { armoured } from './armourJump.checks';
 import { mineNow, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import {
 	FLOWERS,
@@ -28,11 +30,14 @@ import {
 	type HallucinationState
 } from './hallucination';
 import { hallucinationUniforms } from './hallucinationLook';
-import { at } from './scout.checks';
+import { scoutAt, scoutUp } from './scout';
+import { at, townOf } from './scout.checks';
 
 const walk = (over: Partial<FootIntent> = {}): RunInput =>
 	hands({ foot: () => ({ ...STAND_STILL, forward: 1, ...over }) });
 const WALK = walk();
+/** Jump held, for a Cyclone's back thrusters. */
+const JUMP = walk({ forward: 0, jump: true, up: true });
 const SHOOT = hands({ shoot: () => true });
 
 const [street] = patches as [Patch, ...Patch[]];
@@ -299,6 +304,74 @@ describe('Flowers of Life hallucination (#3713)', () => {
 		);
 		expect(armourAttempt.armour?.shot).toBeUndefined();
 		expect(armourAttempt.armour?.launched).toBeUndefined();
+	});
+
+	it('holds a pilot who jumps straight up in Cyclone armour, at any depth', () => {
+		for (const progress of [0.5, 0.95]) {
+			const { hallucination } = trappedAt(HALLUCINATION.durationMs * progress);
+			const run: Run = { ...armoured(rules, street.x, street.z, 0), hallucination: hallucination! };
+			const steps = play(run, 2000, JUMP);
+			// Up over the plant's top, where it hides nobody from the Invid...
+			const top = Math.max(...steps.map((s) => s.run.drive!.y));
+			expect(top).toBeGreaterThan(PATCH.tall[1] + 1);
+			expect(inFlowerShelter(patches, run.flowers, 0, at(street.x, street.z, top), FLOWERS)).toBe(
+				false
+			);
+			// ...and under its spell all the same, the clock running on.
+			expect(steps.some((s) => s.hallucination?.escaped)).toBe(false);
+			expect(last(steps).hallucination!.elapsedMs).toBeGreaterThan(hallucination!.elapsedMs + 1900);
+		}
+	});
+
+	it('takes hold of a pilot who keeps jumping on the spot, and not of one who only passes over', () => {
+		const stood = armoured(rules, street.x, street.z, 0);
+		const hopped = play(stood, HALLUCINATION.graceMs + 500, JUMP);
+		expect(hopped.filter((s) => s.hallucination?.started)).toHaveLength(1);
+
+		const over = at(street.x, street.z, PATCH.tall[1] + 1);
+		expect(stepHallucination(undefined, patches, stood.flowers, 0, over, FLOWERS).state).toBe(
+			undefined
+		);
+	});
+
+	it('lets a boot drop hurt nobody until the pilot has recovered', () => {
+		expect(rules.drive!.tuning.bootDrop).toEqual(BOOT_DROP);
+		const spot = { x: 270, z: 0 };
+		const down = (hallucination?: HallucinationState) => {
+			const stood = armoured(rules, spot.x, spot.z, Math.PI / 2, 10);
+			const { world } = townOf(5);
+			const run: Run = {
+				...stood,
+				drive: { ...stood.drive!, air: true },
+				foot: { ...stood.foot!, grounded: false },
+				scouts: [
+					scoutAt(world, spot, -Math.PI / 2, 1),
+					scoutAt(world, { x: spot.x + 3.8, z: spot.z }, -Math.PI / 2, 2)
+				],
+				...(hallucination ? { hallucination } : {})
+			};
+			const steps = play(run, 3000);
+			const landed = steps.find((s) => s.armour?.landed);
+			expect(landed!.armour!.landed).toBeGreaterThan(BOOT_DROP.hard);
+			return landed!.run;
+		};
+		const free = down();
+		expect(scoutUp(free.scouts![0]!)).toBe(false);
+		expect(free.scouts![1]!.knocked).toBeDefined();
+
+		const dazed = down({
+			phase: 'recovering',
+			elapsedMs: 0,
+			depth: 0.9,
+			recoveryMs: recoveryDurationMs(0.9),
+			visual: 0.9,
+			impairment: 1
+		});
+		expect(dazed.hallucination?.phase).toBe('recovering');
+		for (const s of dazed.scouts!) {
+			expect(s.health.left).toBe(s.health.max);
+			expect(s.knocked).toBeUndefined();
+		}
 	});
 
 	it('covers the exact shelter zone of untorn flowers and spares torn bare flowers', () => {

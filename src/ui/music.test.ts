@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSource, startMusic as startSilent, type Track } from './music';
 import type { Sfx } from './engineAudio';
+import { musicDuck, SONG_VOICE } from '../core/audio/cassetteSong';
+import { createHallucinationAudio } from './hallucinationAudio';
+import mainSource from '../main.ts?raw';
 
 /** Just enough of <audio> for startMusic: play() resolves or rejects as told. */
 class FakeAudio {
@@ -364,6 +367,74 @@ describe('startMusic', () => {
 			soundButton.dispatchEvent(new Event('click'));
 			for (let i = 0; i < 40; i++) music.duck(0.2);
 			expect(FakeAudio.instances[0]!.volume).toBe(1);
+		});
+
+		describe("under Minmei's song and the hallucination's both (#3713)", () => {
+			const under = 1 - SONG_VOICE.duck;
+			/** A page's frames: the spell's song from its real player, Minmei's at `cassette`. */
+			function page() {
+				const soundButton = fakeButton();
+				const music = startMusic(
+					fakeButton() as unknown as HTMLButtonElement,
+					soundButton as unknown as HTMLButtonElement,
+					{ onLaunch: true, sfx: quiet }
+				);
+				const audio = FakeAudio.instances[0]!;
+				const spell = createHallucinationAudio({
+					element: () => Object.assign(new FakeAudio(), { preload: '', pause() {} })
+				});
+				spell.setOverride('blob:spell');
+				FakeAudio.allow = true;
+				const frames = (n: number, trapped: boolean, cassette = 0) => {
+					for (let i = 0; i < n; i++) {
+						const heard = spell.frame({
+							state: trapped
+								? {
+										phase: 'trapped',
+										elapsedMs: 0,
+										depth: 0,
+										recoveryMs: 0,
+										visual: 0,
+										impairment: 0
+									}
+								: undefined,
+							dt: 1 / 60,
+							paused: false,
+							ended: false,
+							muted: music.isMuted()
+						});
+						music.duck(musicDuck(cassette), musicDuck(heard));
+					}
+				};
+				return { audio, frames, soundButton };
+			}
+
+			it('stays down for as long as either is heard, and comes back after', () => {
+				const { audio, frames } = page();
+				// No cassette, or a silent one, does not lift it from under the spell's song.
+				frames(600, true);
+				expect(audio.volume).toBeCloseTo(under);
+				frames(1, true);
+				expect(audio.volume).toBeCloseTo(under);
+				// The spell over, Minmei's song keeps it down.
+				frames(300, false, SONG_VOICE.level);
+				expect(audio.volume).toBeCloseTo(under);
+				frames(300, false);
+				expect(audio.volume).toBe(1);
+			});
+
+			it("dips under the spell's song with Sound muted: that one is Music's", () => {
+				const { audio, frames, soundButton } = page();
+				soundButton.dispatchEvent(new Event('click'));
+				frames(100, true);
+				expect(audio.volume).toBeCloseTo(under);
+				frames(300, false, SONG_VOICE.level);
+				expect(audio.volume).toBe(1);
+			});
+
+			it('is asked once a frame by the page: two calls would undo each other', () => {
+				expect(mainSource.match(/soundtrack\.duck\(/g)).toHaveLength(1);
+			});
 		});
 	});
 
