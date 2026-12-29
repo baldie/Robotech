@@ -250,6 +250,13 @@ describe('switches David has decided (#302)', () => {
 		// No word reaches the link: the dust is on by default now.
 		expect(experimentSearch('', stored)).toBe('');
 	});
+	it('drops the removed Hits ring switch (#3735) and ignores an old link harmlessly', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ hitring: 'on' })));
+		expect(stored).toEqual({});
+		expect(experimentSearch('', stored)).toBe('');
+		expect(experimentSearch('?hitring=on', stored)).toBe('?hitring=on');
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('hitring');
+	});
 });
 
 describe('the experiment registry (#255)', () => {
@@ -327,6 +334,7 @@ describe('the experiment registry (#255)', () => {
 			'gunfx',
 			'guardian',
 			'herolite',
+			'hitring',
 			'impact',
 			'interiors',
 			'levels',
