@@ -566,9 +566,9 @@ describe('planCarry (#2438)', () => {
 	});
 });
 
-// --- Taste.md and CutList.md: only the PR's own lines count (#3857) ---------
+// --- Taste.md, CutList.md and CREDITS.md: only the PR's own lines count (#3857, #3880)
 
-const NOTES = ['Taste.md', 'CutList.md'] as const;
+const NOTES = ['Taste.md', 'CutList.md', 'CREDITS.md'] as const;
 /** The PR's entry in a list of notes, before main put another entry under it. */
 const NOTE = '@@ -467,4 +467,6 @@ earned and lost.\n \n ## audio\n \n+- mine\n+\n - older';
 /** The same entry after a clean refresh: main's entry is now the line below. */
@@ -635,9 +635,9 @@ describe('a refresh that moved only the lines around a note (#3857)', () => {
 	it.each([
 		'src/core/experiments.ts',
 		'src/core/a2.ts',
-		'CREDITS.md',
 		'Canon.md',
 		'docs/Taste.md',
+		'docs/CREDITS.md',
 		'taste.md'
 	])('a context-only change in %s does not keep the Pass', async (file) => {
 		expect(await carry(noteDiff(file, NOTE), noteDiff(file, NOTE_BESIDE))).toEqual({
@@ -645,6 +645,44 @@ describe('a refresh that moved only the lines around a note (#3857)', () => {
 			reason: `the PR's diff changed since passed: ${file} has a different patch`
 		});
 	});
+
+	// #3880: a clean merge can add or drop an empty line beside the PR's entry.
+	const blanks = [
+		['added', own.replace('+- two', '+- two\n+')],
+		['added, only spaces', own.replace('+- two', '+- two\n+  ')],
+		['removed', own.replace('-- old', '-- old\n-')],
+		[
+			'added at the end, without its newline',
+			own.replace('-- old\n z', '-- old\n+  \n\\ No newline at end of file')
+		]
+	] as const;
+
+	it.each(NOTES.flatMap((file) => blanks.map(([what, patch]) => [file, what, patch] as const)))(
+		'in %s, an empty line %s, coming or going, keeps the Pass',
+		async (file, _what, patch) => {
+			const kept = { carry: true, from: 'passed' };
+			expect(await carry(noteDiff(file, own), noteDiff(file, patch))).toMatchObject(kept);
+			expect(await carry(noteDiff(file, patch), noteDiff(file, own))).toMatchObject(kept);
+		}
+	);
+
+	it.each(NOTES)('in %s, an empty line does not hide an edit beside it', (file) => {
+		const edited = own.replace('+- two', '+\n+- Two');
+		expect(prDiffChange(noteDiff(file, own), noteDiff(file, edited))).toBe(
+			`${file} has a different patch`
+		);
+	});
+
+	it.each(['src/core/experiments.ts', 'Canon.md', 'docs/CREDITS.md'])(
+		'an empty line that comes or goes in %s does not keep the Pass',
+		(file) => {
+			for (const [, patch] of blanks) {
+				const why = `${file} has a different patch`;
+				expect(prDiffChange(noteDiff(file, own), noteDiff(file, patch))).toBe(why);
+				expect(prDiffChange(noteDiff(file, patch), noteDiff(file, own))).toBe(why);
+			}
+		}
+	);
 
 	it('a note whose surroundings moved does not excuse another file that changed', async () => {
 		const after = noteDiff('Taste.md', NOTE_BESIDE);
@@ -713,6 +751,119 @@ describe('a refresh that moved only the lines around a note (#3857)', () => {
 				[from]: noteDiff('Taste.md', patch(467, ['#3457', '#3460', '#3448'])),
 				[head]: noteDiff('Taste.md', patch(line, ['#3463', '#3457', '#3460']))
 			}
+		});
+		expect(await planCarry(deps, head)).toMatchObject({ carry: true, from, merges: [head] });
+	});
+
+	// The two refused on 2026-12-29 at 20:57Z, replayed from their recorded
+	// commits and patches (each line cut to its first words): main's row landed
+	// beside the PR's in CREDITS.md, and #3751 lost an empty line in Taste.md.
+	it.each([
+		{
+			pr: '#3751',
+			branch: 'issue-3468',
+			from: 'cfd6044',
+			head: '691589d',
+			credits: [
+				`@@ -815,6 +815,7 @@ and the copyright lines stay in each file's name table.
+ | The sandstorm's wind on Earth
+ | Proximity mine planting and arming on Earth
+ | The Cyclone's hum, Glass
++| The on-foot noticed hum on Earth
+ | The Cyclone's tyres
+ | The Invid's three voices
+ | A round cracking past the ear`,
+				`@@ -816,6 +816,7 @@ and the copyright lines stay in each file's name table.
+ | Proximity mine planting and arming on Earth
+ | Rooftop birds bursting up on Earth
+ | The Cyclone's hum, Glass
++| The on-foot noticed hum on Earth
+ | The Cyclone's tyres
+ | The Invid's three voices
+ | A round cracking past the ear`
+			],
+			taste: [
+				`@@ -471,6 +471,8 @@ The constitution §2 says how a category is earned and lost.
+ 
+ ## audio
+ 
++- **[#3468] The low hum on foot on Earth
++
+ - **[#3461]
+ - **[#3463]
+ - **[#3457]`,
+				`@@ -471,6 +471,7 @@ The constitution §2 says how a category is earned and lost.
+ 
+ ## audio
+ 
++- **[#3468] The low hum on foot on Earth
+ - **[#3467]
+ 
+ - **[#3461]`
+			]
+		},
+		{
+			pr: '#3806',
+			branch: 'issue-3689',
+			from: '0c0fa87',
+			head: '1cefcbf',
+			credits: [
+				`@@ -813,6 +813,7 @@ and the copyright lines stay in each file's name table.
+ | Earth's spare garage door
+ | The Flowers of Life on Earth
+ | The sandstorm's wind on Earth
++| The Earth biome's background sound
+ | Proximity mine planting and arming on Earth
+ | The Cyclone's hum, Glass
+ | The Cyclone's tyres`,
+				`@@ -813,6 +813,7 @@ and the copyright lines stay in each file's name table.
+ | Earth's spare garage door
+ | The Flowers of Life on Earth
+ | The sandstorm's wind on Earth
++| The Earth biome's background sound
+ | Proximity mine planting and arming on Earth
+ | Rooftop birds bursting up on Earth
+ | The Cyclone's hum, Glass`
+			],
+			taste: [
+				`@@ -471,6 +471,7 @@ The constitution §2 says how a category is earned and lost.
+ 
+ ## audio
+ 
++- **[#3689] The Earth biome's background loop
+ - **[#3461]
+ - **[#3463]
+ - **[#3457]`,
+				`@@ -471,6 +471,7 @@ The constitution §2 says how a category is earned and lost.
+ 
+ ## audio
+ 
++- **[#3689] The Earth biome's background loop
+ - **[#3467]
+ 
+ - **[#3461]`
+			]
+		}
+	])('replays $pr ($from → $head): kept', async ({ branch, from, head, credits, taste }) => {
+		const main = 'f262d7a';
+		const at = (i: number): PrDiff => ({
+			complete: true,
+			files: [
+				...noteDiff('CREDITS.md', credits[i]!, `credits-${i}`).files,
+				{ filename: 'Taste.md', status: 'modified', blobSha: `taste-${i}`, patch: taste[i]! }
+			]
+		});
+		const deps = carryDeps({
+			commits: [
+				{
+					sha: head,
+					parents: [from, main],
+					message: `Merge main (${main}) into ${branch} (pr:refresh, #1189)`
+				}
+			],
+			main: [main],
+			statuses: [pass(from)],
+			diffs: { [from]: at(0), [head]: at(1) }
 		});
 		expect(await planCarry(deps, head)).toMatchObject({ carry: true, from, merges: [head] });
 	});
