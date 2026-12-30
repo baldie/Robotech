@@ -7,7 +7,8 @@ import { raycast } from '../collision/proxy';
 import { sees } from '../guide/alert';
 import { STAND_STILL } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
-import { hands } from '../players/hands.checks';
+import { buildCityRules } from '../net/cityRules';
+import { code, hands } from '../players/hands.checks';
 import { pilotInvincible, stepRun, type Run, type RunRules } from '../run';
 import { LAYER } from '../world/layers';
 import { away, begin, rules, sim, world } from './flowers.checks';
@@ -16,7 +17,7 @@ import { grown, openGround } from './openGround';
 import { isRuinId, RUIN_CHECKS, RUIN_IDS, type RuinId } from './ruinPlans';
 import { checkRuins, ruinPoint } from './ruins.checks';
 import { SCOUT, scoutAt } from './scout';
-import { apart, at } from './scout.checks';
+import { apart, at, dataOf, townOf } from './scout.checks';
 
 const { layout } = sim;
 
@@ -226,6 +227,33 @@ describe('standing ruins in the Earth town (#3405)', () => {
 				SCOUT.claw.reach
 			);
 			expect(hit, `${kind}: Invid Scout hits pilot`).toBe(true);
+		}
+	);
+
+	it.each([1, 5, 7, 9])(
+		'one Invid Scout hits a pilot standing beside the gas station’s left rear pillar (#3995, seed %i)',
+		(seed) => {
+			const { sim } = townOf(seed);
+			const town = buildCityRules(dataOf(seed), code, { sim });
+			const b = sim.layout.buildings.find((x) => x.prefab?.id === 'ruin-gas')!;
+			// The pillar is between them and the nearest spot to them a Scout can stand on.
+			const pilotAt = ruinPoint(b, -3.5, 0, -2);
+			const from = ruinPoint(b, -3.5, 0, 20);
+			const yaw = Math.atan2(pilotAt.x - from.x, pilotAt.z - from.z);
+			const scout = scoutAt(town.scouts!.world, from, yaw);
+			const alert = { ...scout.alert, state: 'heard' as const, at: pilotAt };
+			let run: Run = {
+				...placePilot(begin(town), town, at(pilotAt.x, pilotAt.z), yaw + Math.PI),
+				scouts: [{ ...scout, alert }]
+			};
+			const still = hands();
+			let hit = false;
+			for (let t = 0; t < 20 * 60 && !hit; t++) {
+				run = stepRun(run, still, town).run;
+				// With a claw: a disc (#3895) does not make them safe for a while.
+				hit = pilotInvincible(run);
+			}
+			expect(hit, `seed ${seed}: Invid Scout hits pilot`).toBe(true);
 		}
 	);
 
