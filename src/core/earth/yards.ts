@@ -185,14 +185,8 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 				if (deal === rnd) deal = seeded((layout.seed ^ 0x3495) >>> 0);
 				continue;
 			}
-			// On its side, it rests on half its width.
-			put(
-				toy,
-				x,
-				z,
-				yaw,
-				toy === 'bike' ? { roll: Math.PI / 2, rise: 0.12, still: true, left: true } : {}
-			);
+			// The bike is already baked lying on its side (tools/assets/homes.ts), so no extra roll or rise (#3779).
+			put(toy, x, z, yaw, toy === 'bike' ? { still: true, left: true } : {});
 			break;
 		}
 	});
