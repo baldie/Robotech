@@ -541,6 +541,7 @@ import type {
 } from './drive';
 import type { DriveFence } from './drive/fence';
 import { fuseDelayed, type CarFire } from './drive/fuse';
+import { ruinsDelayed } from './city/ruin';
 import type { Aloft, ArmourEvent } from './drive/armourStep';
 import type { FootIntent, FootSurroundings, Lifts, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
@@ -6360,13 +6361,25 @@ function fusesWait(run: Run): Run {
 }
 
 /**
+ * Every building's time put back a step under a cutscene (#3987), as the cars'
+ * fuses are: a pilot held inside one has the rest of its rumble to get out. The
+ * world's, so once a tick, in the step that moves it (#2429).
+ */
+function ruinsWait(run: Run): Run {
+	const { ruins } = run;
+	if (!ruins || worldDone(run)) return run;
+	const buildings = ruinsDelayed(ruins.buildings, STEP_MS / 1000);
+	return buildings === ruins.buildings ? run : { ...run, ruins: { ...ruins, buildings } };
+}
+
+/**
  * `frozen` under a cutscene, with the trams running on (#2560): the pilot in a
  * car, and whatever lies in one, go with it as in play, so the scene never
  * leaves them behind on the beam; a pilot in a doorway holds its doors. The
  * classic ride (`tramRide`) finds its place again from the clock.
  */
 export function heldInCut(run: Run, input: RunInput, rules: RunRules, used = false): Run {
-	let still = fusesWait(frozen(run, input, used));
+	let still = ruinsWait(fusesWait(frozen(run, input, used)));
 	const kit = rules.foot;
 	if (!kit?.tram || kit.tramRide === 'classic') return still;
 	const holds = doorHolds(run, rules);

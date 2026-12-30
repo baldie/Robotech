@@ -264,7 +264,8 @@ export class RuinSim {
 
 	/** One fixed step: this step's hits land in their time, and every building moves on through its stages. */
 	step(was: Run, step: RunStep, rules: RunRules): RunStep {
-		this.stand(was.ruins, was.clock);
+		// As the step has them: a cutscene has put their times back (#3987).
+		this.stand(step.run.ruins, was.clock);
 		if (this.options.shot && was.clock === 0) this.shoot(this.options.shot, step.run);
 		this.takeHits(step, rules);
 		this.now = step.run.clock / 1000;
