@@ -5,18 +5,19 @@
  * page stays out until somebody is at the controls again. With the menu open,
  * see ./menuOpen.test.ts.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { InputIntent } from '../../input/intent';
 import type { FootIntent } from '../../onfoot';
 import { createMpClient } from './client';
 import { createManualClock } from './clock';
 import { createRoomHost } from './host';
 import { DELAY } from './menuOpen.checks';
-import type { RoomDown, RoomUp } from './messages';
+import { MP_VERSION, type RoomDown, type RoomUp } from './messages';
 import { createRoom } from './room';
 import { HANDS, line, record } from './script.checks';
 import { createSharedRoom } from './sharedRoom.checks';
 import { createSimTransport } from './sim';
+import { toWire } from './wire';
 
 const LIMITS = { idleWarnTicks: 600, idleKickTicks: 780 };
 const lever = (throttle: number): InputIntent => ({ ...HANDS, throttle });
@@ -144,5 +145,254 @@ describe('the same in the world each page steps for itself (#3216, `?mpworld=off
 		play(30, { intent: { ...HANDS, yaw: 1 } });
 		expect(room.roster).toHaveLength(1);
 		expect(mp.kicked).toBeNull();
+	});
+});
+
+describe('returning to a full or closed world after idling out (#3802)', () => {
+	const SHORT = { seats: 2, idleWarnTicks: 60, idleKickTicks: 120 };
+	const STEER: Hands = { intent: { ...HANDS, yaw: 0.2 } };
+	const JOIN_NEW: RoomUp = { kind: 'hello', v: MP_VERSION, name: 'New' };
+
+	/** Two-seat shared room: page 0 rests at throttle 0.5 until kicked, then `New` fills the seat. */
+	function filledWorld(room = SHORT) {
+		let hands: (tick: number) => Hands | null = () => ({ intent: lever(0.5) });
+		const h = createSharedRoom({
+			pipe: DELAY,
+			room,
+			script: (i, t) => {
+				if (i !== 0) return record(t, STEER);
+				const next = hands(t);
+				return next ? record(t, next) : null;
+			}
+		});
+		const page = h.pages[0]!;
+		h.run(room.idleKickTicks + 60);
+		expect(page.mp.kicked).toBe('idle');
+		expect(h.room.roster.map((r) => r.name)).toEqual(['Pilot 2']);
+		h.room.receive(999, JOIN_NEW);
+		expect(h.room.roster).toHaveLength(2);
+		return {
+			h,
+			page,
+			run: h.run,
+			does: (next: (tick: number) => Hands | null) => void (hands = next),
+			rests: () => void (hands = () => ({ intent: lever(0.5) }))
+		};
+	}
+
+	/** Counts `hello` and `input` messages the room receives from connection 1 (page 0). */
+	function countFromPage0(room: ReturnType<typeof createRoom>) {
+		const counts = { hellos: 0, inputs: 0 };
+		const orig = room.receive.bind(room);
+		vi.spyOn(room, 'receive').mockImplementation((conn, message) => {
+			if (conn === 1 && message && typeof message === 'object' && 'kind' in message) {
+				if (message.kind === 'hello') counts.hellos++;
+				if (message.kind === 'input') counts.inputs++;
+			}
+			return orig(conn, message);
+		});
+		return counts;
+	}
+
+	it('moving into a full world stands still, asks once, and does not fly about alone', () => {
+		const s = filledWorld({ seats: 2, ...LIMITS });
+		const counts = countFromPage0(s.h.room);
+		const tickBefore = s.page.client.tick;
+		const posBefore = { ...s.page.run!.craft.position };
+		s.does(() => STEER);
+		s.run(180);
+		expect(s.page.mp.refused).toBe('full');
+		expect(s.page.mp.kicked).toBe('idle');
+		expect(s.page.client.tick, 'must not predict while refused').toBe(tickBefore);
+		expect(s.page.run!.craft.position, 'craft must stand still').toEqual(posBefore);
+		expect(counts.hellos, 'asks once, not 20 times a second').toBe(1);
+		expect(counts.inputs, 'sends no input -> gone loop').toBe(0);
+	});
+
+	it('letting go stays out even when a seat opens; moving again brings them back in', () => {
+		const s = filledWorld();
+		s.does(() => STEER);
+		s.run(30);
+		expect(s.page.mp.refused).toBe('full');
+		s.rests();
+		s.run(90);
+		// A place opens while the player is away: they must not be seated without touching controls.
+		s.h.room.receive(999, { kind: 'bye' });
+		s.run(90);
+		expect(s.h.room.roster.map((r) => r.name)).toEqual(['Pilot 2']);
+		expect(s.page.mp.kicked).toBe('idle');
+		expect(s.page.client.entries).toBe(1);
+		// Coming back and moving now seats them cleanly.
+		s.does(() => STEER);
+		s.run(5);
+		s.rests();
+		s.run(60);
+		expect(s.h.room.roster).toHaveLength(2);
+		expect(s.page.mp.kicked).toBeNull();
+		expect(s.page.mp.refused).toBeNull();
+		expect(s.page.client.entries).toBe(2);
+	});
+
+	it('kicked with the menu open: closing it into a full world stands still and asks once', () => {
+		const h = createSharedRoom({
+			pipe: DELAY,
+			room: SHORT,
+			script: (i, t) => record(t, i === 0 ? { intent: lever(0.5) } : STEER)
+		});
+		const page = h.pages[0]!;
+		h.run(20);
+		h.letGo(0);
+		page.client.away(true);
+		h.run(SHORT.idleKickTicks + 60);
+		expect(page.mp.kicked).toBe('idle');
+		h.room.receive(999, JOIN_NEW);
+		const counts = countFromPage0(h.room);
+		const tickBefore = page.client.tick;
+		const posBefore = { ...page.run!.craft.position };
+		page.client.away(false);
+		h.run(120);
+		expect(page.mp.refused).toBe('full');
+		expect(page.mp.kicked).toBe('idle');
+		expect(page.client.tick).toBe(tickBefore);
+		expect(page.run!.craft.position).toEqual(posBefore);
+		expect(counts.hellos).toBe(1);
+		expect(counts.inputs).toBe(0);
+		// Seat opens while still resting: must stay out.
+		h.room.receive(999, { kind: 'bye' });
+		h.run(90);
+		expect(h.room.roster.map((r) => r.name)).toEqual(['Pilot 2']);
+		expect(page.client.entries).toBe(1);
+	});
+
+	it('in the relay world (`?mpworld=off`): full world asks once and stays out when hands let go', () => {
+		const clock = createManualClock();
+		const room = createRoom({ seed: 1, ...SHORT });
+		const host = createRoomHost(room);
+		const pipe = createSimTransport<RoomUp, RoomDown>(clock, { seed: 3, delay: 30 });
+		let hellos = 0;
+		const serverLink = {
+			...pipe.server,
+			onMessage(fn: (m: RoomUp) => void) {
+				return pipe.server.onMessage((m) => {
+					if (m.kind === 'hello') hellos++;
+					fn(m);
+				});
+			}
+		};
+		host.connect(serverLink);
+		const mp = createMpClient(pipe.client, { name: 'Rick' });
+		room.receive(998, { kind: 'hello', v: MP_VERSION, name: 'Pilot 2' });
+		let tick = 0;
+		const play = (ticks: number, hands: Hands = {}) => {
+			for (let i = 0; i < ticks; i++, tick++) {
+				mp.send(record(tick, hands), line(0, tick));
+				room.receive(998, { kind: 'input', records: [toWire(record(tick, STEER))], pose: null });
+				host.tick();
+				clock.advance(1000 / 60);
+			}
+		};
+		play(SHORT.idleKickTicks + 60);
+		expect(mp.kicked).toBe('idle');
+		room.receive(999, JOIN_NEW);
+		expect(room.roster).toHaveLength(2);
+		hellos = 0;
+		play(120, { intent: { ...HANDS, yaw: 1 } });
+		expect(mp.refused).toBe('full');
+		expect(mp.kicked).toBe('idle');
+		expect(hellos).toBe(1);
+		// Let go, then a seat opens: stays out until the stick moves again.
+		play(90);
+		room.receive(999, { kind: 'bye' });
+		play(120);
+		expect(room.roster.map((r) => r.name)).toEqual(['Pilot 2']);
+		play(30, { intent: { ...HANDS, yaw: 1 } });
+		expect(room.roster).toHaveLength(2);
+		expect(mp.kicked).toBeNull();
+		expect(mp.refused).toBeNull();
+	});
+
+	it('freed by silence (`silentTicks`) into a full world: stands still and stops looping', () => {
+		let silent = false;
+		let hands: Hands = STEER;
+		const h = createSharedRoom({
+			pipe: DELAY,
+			alive: false,
+			room: { seats: 2, silentTicks: 60 },
+			script: (i, t) => (i === 0 ? (silent ? null : record(t, hands)) : record(t, STEER))
+		});
+		const page = h.pages[0]!;
+		h.run(20);
+		silent = true;
+		h.run(100);
+		expect(page.mp.kicked).toBeNull();
+		expect(h.room.roster.map((r) => r.name)).toEqual(['Pilot 2']);
+		h.room.receive(999, JOIN_NEW);
+		// Page wakes up, gets `gone` -> `hello` -> `refused: full`.
+		silent = false;
+		h.run(30);
+		expect(page.mp.refused).toBe('full');
+		const counts = countFromPage0(h.room);
+		const tickAtRefusal = page.client.tick;
+		const posAtRefusal = { ...page.run!.craft.position };
+		h.run(120);
+		expect(page.client.tick).toBe(tickAtRefusal);
+		expect(page.run!.craft.position).toEqual(posAtRefusal);
+		expect(counts.hellos).toBe(0);
+		expect(counts.inputs).toBe(0);
+		// Rest, seat opens, stays out until a fresh touch brings it back in.
+		hands = { intent: lever(0.5) };
+		h.run(90);
+		h.room.receive(999, { kind: 'bye' });
+		h.run(120);
+		expect(h.room.roster.map((r) => r.name)).toEqual(['Pilot 2']);
+		hands = STEER;
+		h.run(10);
+		hands = { intent: lever(0.5) };
+		h.run(120);
+		expect(h.room.roster).toHaveLength(2);
+		expect(page.mp.refused).toBeNull();
+		expect(page.client.entries).toBe(2);
+	});
+
+	it('refused as busy (lost world) after idling out: asks once and does not retry or step', () => {
+		const clock = createManualClock();
+		const pipe = createSimTransport<RoomUp, RoomDown>(clock, { delay: 10 });
+		let welcomed = false;
+		let hellos = 0;
+		pipe.server.onMessage((m) => {
+			if (m.kind === 'hello') {
+				hellos++;
+				if (!welcomed) {
+					welcomed = true;
+					pipe.server.send({
+						kind: 'welcome',
+						v: MP_VERSION,
+						you: 1,
+						tick: 0,
+						roster: [{ id: 1, name: 'Rick', colour: '#d8322c' }],
+						seed: 1,
+						shared: true
+					});
+				} else {
+					pipe.server.send({ kind: 'refused', why: 'busy' });
+				}
+			}
+		});
+		const mp = createMpClient(pipe.client, { name: 'Rick' });
+		clock.advance(50);
+		pipe.server.send({ kind: 'bye', why: 'idle' });
+		clock.advance(50);
+		hellos = 0;
+		expect(mp.hands(toWire(record(1, STEER)))).toBe(false);
+		clock.advance(50);
+		expect(mp.refused).toBe('busy');
+		expect(hellos).toBe(1);
+		// Letting go, waiting past any cooldown, moving again and closing the menu never retry `busy`.
+		for (let t = 2; t < 90; t++) expect(mp.hands(toWire(record(t)))).toBe(false);
+		expect(mp.hands(toWire(record(90, STEER)))).toBe(false);
+		mp.comeBack();
+		clock.advance(50);
+		expect(hellos).toBe(1);
+		expect(mp.refused).toBe('busy');
 	});
 });
