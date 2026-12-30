@@ -15,7 +15,8 @@ import {
 	type Freeze,
 	type Measured,
 	type PlayLook,
-	type Stretch
+	type Stretch,
+	type SupplyAt
 } from '../core/timings/part';
 import { missedVsyncs } from '../core/timings/vsync';
 import { happened } from './frameCapture';
@@ -67,6 +68,8 @@ class Counts {
 }
 
 const tenth = (x: number) => Math.round(x * 10) / 10;
+const sameRun = (a: SupplyAt | null = null, b: SupplyAt | null = null) =>
+	a?.seed === b?.seed && a?.draw === b?.draw;
 const crowd = (look: PlayLook) => Object.values(look.near).reduce((a, b) => a + b, 0);
 
 export interface SessionRecorder {
@@ -170,7 +173,8 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 			near: busiest.near,
 			shown,
 			drawn: drawn(),
-			fell
+			fell,
+			supply: now.supply ?? null
 		};
 	};
 	/** Closes the stretch under way; whether there was one to keep. */
@@ -236,7 +240,8 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 			let closed = false;
 			if (playedMs >= nextLook) {
 				let seen = look();
-				if (now && now.place !== seen.place) {
+				// A stretch is of one place and one run: a new run has its own supplies.
+				if (now && (now.place !== seen.place || !sameRun(now.supply, seen.supply))) {
 					closed = close();
 					if (recorder.full) return true;
 					seen = look();

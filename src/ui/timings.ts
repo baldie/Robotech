@@ -18,9 +18,14 @@ import {
 	firstFrameOf,
 	isPart,
 	optionWords,
+	sharedOptions,
+	TIMINGS,
+	type Load,
+	type Place,
 	type PlayLook,
 	type TimingsPart
 } from '../core/timings/part';
+import { createLoadWatch } from '../core/timings/loads';
 import type { Vec3 } from '../core/math';
 import type { TimingsRecorder, TimingsStore } from '../core/timings/switch';
 import { isPhone } from '../render/devices/phone';
@@ -52,6 +57,11 @@ export interface TimingsPage {
 	readonly relay: string;
 	booted(): BootedOptions;
 	look(onScreen: (at: Vec3) => boolean): PlayLook;
+	place(): Place;
+	/** The page opened on the title. */
+	readonly titled: boolean;
+	/** Nobody else is, or could be, in this world. */
+	alone(): boolean;
 	/** The city's seed, playing alone; else null. */
 	seed(): number | null;
 	/** From opening the page to the game's first frame, ms. */
@@ -97,21 +107,33 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 		chip: chipName(page.renderer),
 		options: optionWords(captureOptions(page.booted()))
 	} as const;
+	const waits = createLoadWatch({
+		titled: page.titled,
+		place: () => page.place(),
+		hiddenBefore: awayBefore
+	});
+	/** The waits that ended in this part. */
+	let loads: Load[] = [];
 	let number = 0;
 	let day = dayOf(new Date());
 	/** The part still growing, as last kept. */
 	let open: TimingsPart | undefined;
 
 	const partNow = (): TimingsPart | null => {
+		const timed = recorder.part();
+		// Nothing played yet. The page may still be booting (a tab hidden while it loads), with nothing to ask it.
+		if (!timed.stretches.length) return null;
 		const dpr = Math.round(devicePixelRatio * 100) / 100;
 		const part = {
 			...facts,
+			options: page.alone() ? facts.options : sharedOptions(facts.options),
 			part: number,
 			day,
 			screen: `${innerWidth}x${innerHeight} at ${dpr}`,
 			seed: page.seed(),
 			firstFrame: firstFrameOf(page.firstFrame(), awayBefore(page.firstFrame())),
-			...recorder.part()
+			loads,
+			...timed
 		};
 		return isPart(part) ? part : null;
 	};
@@ -123,6 +145,7 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 		open = sealed ? undefined : (part ?? open);
 		if (!sealed) return;
 		recorder.next();
+		loads = [];
 		number++;
 		day = dayOf(new Date());
 	};
@@ -166,6 +189,7 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 	const onHide = () => {
 		recorder.gap();
 		if (document.visibilityState !== 'hidden') return;
+		waits.away();
 		keep(recorder.seconds >= SEND_LEAST_S);
 		send();
 	};
@@ -180,6 +204,10 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 		},
 		set idle(idle) {
 			recorder.idle = idle;
+		},
+		frame(frame) {
+			const load = waits.frame(frame, performance.now());
+			if (load && loads.length < TIMINGS.loads) loads.push(load);
 		},
 		step: recorder.step,
 		fell: recorder.fell,

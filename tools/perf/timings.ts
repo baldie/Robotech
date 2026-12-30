@@ -16,7 +16,14 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { MP_RELAY_URL } from '../../src/core/net/host.ts';
-import { isDay, isPart, type Kind, type TimingsPart } from '../../src/core/timings/part.ts';
+import {
+	isDay,
+	isPart,
+	type Kind,
+	type Load,
+	type TimingsPart
+} from '../../src/core/timings/part.ts';
+import { replayLink } from '../../src/core/timings/replay.ts';
 import { listMedia, putMedia, readMedia } from './store.ts';
 
 /** Where the copies are, on the decision-media branch: one file a day. */
@@ -57,6 +64,15 @@ export function sessionLines(parts: readonly TimingsPart[]): string[] {
 				for (const [kind, n] of Object.entries(s.near) as [Kind, number][])
 					near.set(kind, Math.max(near.get(kind) ?? 0, n));
 			const falls = stretches.map((s) => s.fell).filter((m) => m !== null);
+			const loads = of.flatMap((p) => p.loads ?? []);
+			const worst = of
+				.flatMap((p) => p.freezes.map((f) => ({ ms: f.ms, link: replayLink(p, f) })))
+				.reduce<{ ms: number; link: string | null } | null>(
+					(a, b) => (a && a.ms >= b.ms ? a : b),
+					null
+				);
+			const took = ({ from, place, ms }: Load) =>
+				`${place} ${ms === 'unknown' ? ms : `${(ms / 1000).toFixed(1)} s`} from ${from === 'play' ? from : `the ${from}`}`;
 			const said = [
 				first.day,
 				first.device,
@@ -70,6 +86,8 @@ export function sessionLines(parts: readonly TimingsPart[]): string[] {
 					: 'no freeze',
 				near.size ? `near at most ${[...near].map(([k, n]) => `${n} ${k}`).join(', ')}` : '',
 				falls.length ? `nearest building fell ${Math.min(...falls)} m off` : '',
+				loads.length ? `loaded ${loads.map(took).join(', ')}` : '',
+				worst?.link ? `worst freeze again: ${worst.link}` : '',
 				`build ${first.build}`,
 				`id ${first.id}`
 			];

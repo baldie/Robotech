@@ -139,6 +139,22 @@ describe('the session recorder (#3864)', () => {
 		expect(r.part().stretches[1]!.fell).toBeNull();
 	});
 
+	it('starts a new stretch with a new run, so each says which supplies it had (Mach, #3864)', () => {
+		let look: PlayLook = { ...LOOK, supply: { seed: 9, draw: 0 } };
+		const { r, play } = setup(() => look);
+		play(3);
+		look = { ...look, supply: { seed: 9, draw: 0 } };
+		play(3);
+		look = { ...look, supply: { seed: 9, draw: 2 } };
+		play(3);
+		r.frame(200, 8, 6, NO_GPU);
+		expect(r.part().stretches.map((s) => s.supply)).toEqual([
+			{ seed: 9, draw: 0 },
+			{ seed: 9, draw: 2 }
+		]);
+		expect(r.part().freezes[0]?.supply).toEqual({ seed: 9, draw: 2 });
+	});
+
 	it('fills one part and no more, however long the session, and starts the next empty', () => {
 		const { r, play } = setup();
 		play(TIMINGS.stretchS * (TIMINGS.stretches + 15), 25);
