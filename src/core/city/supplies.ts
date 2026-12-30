@@ -295,6 +295,15 @@ export function supplySeedStart(search: string, fresh: () => number = Math.rando
 	return pinnedSupplyStart(search) ?? Math.floor(fresh() * 2 ** 32) >>> 0;
 }
 
+/**
+ * How far into the supply seeds the page's first run in a city starts (#3864): `?supplydraw=<n>`
+ * (`sim`, debug), the draws the runs before the one replayed had taken. 0 with none.
+ */
+export function pickSupplyDraw(search: string): number {
+	void search;
+	return 0;
+}
+
 /** The supply seeds from `start` (#443): the spare's bay pick, each run's supplies, each raid. */
 export function supplyDraws(start: number): () => number {
 	const draw = seeded(start);

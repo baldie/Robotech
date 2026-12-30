@@ -83,6 +83,9 @@ describe('the options a capture ran with (#2817)', () => {
 	});
 
 	it('lists the other switches in the link, and a run held still', () => {
+		expect(line({ link: '?supplyseed=4294967295&supplydraw=2' })).toBe(
+			'in the link: supplyseed=4294967295, supplydraw=2'
+		);
 		expect(line({ link: '?cityseed=5&strafe=off&gravity=0.5&perf=hold' })).toBe(
 			'in the link: cityseed=5, strafe=off, gravity=0.5, perf=hold'
 		);

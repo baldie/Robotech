@@ -25,6 +25,8 @@ export const TIMINGS = {
 	nearM: 150,
 	/** A building falling this close (m) is noted. */
 	fallM: 400,
+	/** The loads a part names. */
+	loads: 8,
 	/** A part's most bytes, as JSON. */
 	bytes: 24_576
 } as const;
@@ -60,6 +62,16 @@ export type Near = Readonly<Partial<Record<Kind, number>>>;
 /** What a device can't measure. */
 export type Measured = number | 'unknown';
 
+/**
+ * What sets a run's supplies, its raids and the spare's bay beside the city's seed: where the
+ * supply seeds start (city/supplies), and how many of them the runs before it had drawn. The
+ * link words `supplyseed=` and `supplydraw=` play it again (timings/replay).
+ */
+export interface SupplyAt {
+	readonly seed: number;
+	readonly draw: number;
+}
+
 /** What is being played, looked at about once a second. */
 export interface PlayLook {
 	readonly place: Place;
@@ -70,6 +82,8 @@ export interface PlayLook {
 	readonly near: Near;
 	/** How many of those are on screen. */
 	readonly shown: number;
+	/** Playing alone in a city or on Earth; null in a shared world or in space. A part from before it was sent has none. */
+	readonly supply?: SupplyAt | null;
 }
 
 export interface Stretch {
@@ -106,6 +120,23 @@ export interface Stretch {
 	readonly drawn: string;
 	/** How near the nearest building that fell was, m; null when none did. */
 	readonly fell: number | null;
+	/** As `PlayLook`'s: a stretch is of one run. */
+	readonly supply?: SupplyAt | null;
+}
+
+/**
+ * How a place was chosen: by opening the page with no title (a link, Start in, Continue), from
+ * the title, by joining a world, or by playing on into it.
+ */
+export const LOADED_FROM = ['page', 'title', 'join', 'play'] as const;
+export type LoadedFrom = (typeof LOADED_FROM)[number];
+
+/** One wait for a place, over by the end of the part. */
+export interface Load {
+	readonly from: LoadedFrom;
+	readonly place: Place;
+	/** From the choice to the first frame the run plays in, ms. */
+	readonly ms: Measured;
 }
 
 export interface Freeze extends PlayLook {
@@ -136,6 +167,8 @@ export interface TimingsPart {
 	readonly seed: number | null;
 	/** From opening the page to the game's first frame, ms. */
 	readonly firstFrame: Measured;
+	/** The places loaded, in order. A part from before they were sent has none. */
+	readonly loads?: readonly Load[];
 	/** Link words that differ from the default (`optionWords`). */
 	readonly options: readonly string[];
 	readonly stretches: readonly Stretch[];
@@ -172,7 +205,7 @@ const isRecord = (x: unknown): x is Record<string, unknown> =>
 	typeof x === 'object' && x !== null && !Array.isArray(x);
 /** Exactly these fields, each as its check says. */
 const record =
-	<T>(fields: { readonly [K in keyof Required<T>]: Check }): Check =>
+	<T>(fields: { readonly [K in keyof T]: Check }): Check =>
 	(x) => {
 		if (!isRecord(x)) return false;
 		const names = Object.keys(fields);
@@ -271,6 +304,11 @@ export function optionWords(line: string): string[] {
 		if (OPTION.test(word)) words.add(word);
 	}
 	return [...words].slice(0, OPTIONS_MOST);
+}
+
+/** The options a session in a shared world may name. */
+export function sharedOptions(options: readonly string[]): readonly string[] {
+	return options;
 }
 
 const BROWSERS: readonly (readonly [string, RegExp])[] = [

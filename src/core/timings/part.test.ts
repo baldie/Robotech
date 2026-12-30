@@ -10,10 +10,11 @@ import {
 	isPart,
 	KINDS,
 	optionWords,
+	sharedOptions,
 	TIMINGS,
 	type Near
 } from './part';
-import { freeze, part, stretch } from './part.fixture';
+import { freeze, load, part, stretch } from './part.fixture';
 
 describe('a part of a session (#3864)', () => {
 	it('is the fixed list, and is refused with a field more or a field less, at any depth', () => {
@@ -81,6 +82,37 @@ describe('a part of a session (#3864)', () => {
 			expect(isPart(bad)).toBe(false);
 	});
 
+	it('says how long each place took and what sets the supplies, as numbers and set words only (Mach, #3864)', () => {
+		const { loads } = part();
+		expect(isPart(part({ loads: [load({ ms: 'unknown' }), load({ from: 'join' })] }))).toBe(true);
+		expect(isPart(part({ stretches: [stretch({ supply: null })] }))).toBe(true);
+		for (const bad of [
+			part({ loads: [load({ from: 'the shared world' as never })] }),
+			part({ loads: [load({ place: 'Friends' as never })] }),
+			part({ loads: [{ ...load(), world: 'Friends' } as never] }),
+			part({ loads: [load({ ms: -1 })] }),
+			part({ loads: Array.from({ length: TIMINGS.loads + 1 }, () => load()) }),
+			part({ loads: loads![0] as never }),
+			part({ stretches: [stretch({ supply: { seed: 1.5, draw: 0 } })] }),
+			part({ stretches: [stretch({ supply: { seed: 5, draw: 0, world: 'x' } as never })] }),
+			part({ freezes: [freeze({ supply: { seed: 5, draw: -1 } })] })
+		])
+			expect(isPart(bad), JSON.stringify(bad)).toBe(false);
+	});
+
+	it('still takes a part from before those were sent: one waiting on a device, or a copy kept', () => {
+		const { loads: _loads, ...rest } = part();
+		const { supply: _supply, ...older } = stretch();
+		const { supply: _supplied, ...froze } = freeze();
+		expect(isPart({ ...rest, stretches: [older], freezes: [froze] })).toBe(true);
+	});
+
+	it("leaves the link's seeds out of a shared world's options", () => {
+		expect(sharedOptions(['hotwire=on', 'cityseed=5', 'supplyseed=7', 'supplydraw=2'])).toEqual([
+			'hotwire=on'
+		]);
+	});
+
 	it('a first frame the page waited for in the background is unknown, and never spoils the part', () => {
 		expect(firstFrameOf(2140, false)).toBe(2140);
 		expect(firstFrameOf(2140, true)).toBe('unknown');
@@ -91,13 +123,25 @@ describe('a part of a session (#3864)', () => {
 	it('fits its limit at its largest', () => {
 		const near = Object.fromEntries(KINDS.map((k) => [k, 100])) as Near;
 		const big = part({
+			loads: Array.from({ length: TIMINGS.loads }, () => load({ ms: 123_456 })),
 			chip: 'x'.repeat(120),
 			options: Array.from({ length: 40 }, (_, i) => `someswitch${i}=somevalue${i}`),
 			stretches: Array.from({ length: TIMINGS.stretches }, () =>
-				stretch({ clock: 12345.6, near, bodies: BODIES, p99: 1234.5, worst: 12345.6 })
+				stretch({
+					clock: 12345.6,
+					near,
+					bodies: BODIES,
+					p99: 1234.5,
+					worst: 12345.6,
+					supply: { seed: 2 ** 32 - 1, draw: 999 }
+				})
 			),
 			freezes: Array.from({ length: TIMINGS.freezes }, () =>
-				freeze({ near, after: Array.from({ length: 10 }, () => 'intruderFire') })
+				freeze({
+					near,
+					supply: { seed: 2 ** 32 - 1, draw: 999 },
+					after: Array.from({ length: 10 }, () => 'intruderFire')
+				})
 			)
 		});
 		expect(isPart(big)).toBe(true);
