@@ -249,8 +249,7 @@ describe('wireInvidMomentAudio (#3956)', () => {
 	it.each([
 		['paused', { paused: true }, {}],
 		['the end', { ended: 0 }, {}],
-		['End run in endless', {}, { waves: { over: 'quit' } }],
-		['MIA', {}, { death: { mia: true } }]
+		['End run in endless', {}, { waves: { over: 'quit' } }]
 	])('falls silent on %s, and goes on after', async (_, over, run) => {
 		const w = wire();
 		await ready(w);
@@ -262,6 +261,13 @@ describe('wireInvidMomentAudio (#3956)', () => {
 		expect(live()).toHaveLength(1);
 		w.reset!();
 		expect(live()).toHaveLength(0);
+	});
+
+	it('goes on for one who is down and watches a teammate, whose fight runs on (#3032)', async () => {
+		const w = wire();
+		await ready(w);
+		w.frame!(frame([trooper(1, 9)], {}, { death: { mia: true } }));
+		expect(live()).toHaveLength(1);
 	});
 
 	it("a kill's hit-stop, which holds the picture and not the game, cuts nothing", async () => {

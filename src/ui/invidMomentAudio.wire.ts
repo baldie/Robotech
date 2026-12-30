@@ -37,7 +37,8 @@ export function wireInvidMomentAudio(deps: SoundWireDeps): InvidMomentWire {
 			const audio = moments.current;
 			if (!audio) return;
 			// Nothing moves on. Not `frozen`: a kill's hit-stop holds the picture, never the game.
-			if (paused || run.death.mia || frameSoundEnded(ctx)) audio.stop();
+			// Nor MIA: the engine's hush covers it alone (#637), and a teammate watched is heard (#3032).
+			if (paused || frameSoundEnded(ctx)) audio.stop();
 			else audio.frame(run.scouts ?? [], ear);
 			const said = Object.entries(audio.sounding);
 			setDataset('invidMoments', said.map(([k, n]) => `${k}:${n}`).join(' '));
