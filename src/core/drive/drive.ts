@@ -612,6 +612,8 @@ export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
 	const vx = (car.x - d.x) * perS,
 		vz = (car.z - d.z) * perS;
 	const carried = Math.hypot(vx, vz) <= RIDE_MOST;
+	// Driver left it in mid-air (#3777): keep its fall so it lands cleanly with its passenger.
+	const falling = car.drivenBy === undefined && car.vy !== undefined;
 	return {
 		...next,
 		x: car.x,
@@ -622,10 +624,11 @@ export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
 		dead: car.dead,
 		vx: carried ? vx : 0,
 		vz: carried ? vz : 0,
-		vy: 0,
+		vy: falling ? car.vy! : 0,
 		// The springs' lean crosses the wire in the tilt (core/net/mp/cars `rideOf`).
 		roll: 0,
 		pitch: 0,
+		...(falling ? { air: true as const } : {}),
 		...(car.tilt ? { tilt: car.tilt } : {}),
 		...(car.drivenBy !== undefined ? { drivenBy: car.drivenBy } : {}),
 		...fireOf(car)
@@ -1770,9 +1773,11 @@ export function seatedPilot(
  */
 export const GET_OUT_SPEED = 1.5;
 
-/** Slow enough to get out (#1344): its ground speed at or under `GET_OUT_SPEED`. */
-export function slowEnoughToLeave(d: Pick<Drive, 'vx' | 'vz'>): boolean {
-	return Math.hypot(d.vx, d.vz) <= GET_OUT_SPEED;
+/** Slow enough to get out (#1344, #3777): on the ground, with ground speed at or under `GET_OUT_SPEED`. */
+export function slowEnoughToLeave(
+	d: Pick<Drive, 'vx' | 'vz'> & Partial<Pick<Drive, 'vy' | 'air'>>
+): boolean {
+	return !d.air && !(d.vy ?? 0) && Math.hypot(d.vx, d.vz) <= GET_OUT_SPEED;
 }
 
 /**
