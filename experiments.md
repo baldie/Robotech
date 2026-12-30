@@ -1294,3 +1294,13 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Not covered:** the graphics driver's share, a real phone.
 - **Rollback:** revert the PR.
 - **Next action:** confirm the merge and lower draws on the trend. Then upload only the instances in view (fewer triangles), and look at other always-active sets.
+
+### E52 update — the clock fault confirmed, 2026-12-30
+
+- Tested alone: a 4 ms budget begun 60 ms into a frame ran past 500 ms on the old clock (stopped by hand) and 4.0 ms on the new one. The old one also ran backwards after a long frame; the new one does not.
+- Wave 11 on main with the new clock, 4 loads: longest frame 98 91 108 108 ms, `warmAround` at most 15 ms in a frame (`harness/warmSlices.cjs`). With the old clock 7 of 10 main loads had no 400+ ms frame either, and in these 4 it never began late, so the loads alone prove nothing: the test above does.
+- **New lead, not reproduced further:** a frame of 91-108 ms in all 4 loads (f1592-1783) is a Soldier's body made as it first shows: `bodyFor` in soldierView 84 of 108 ms, most of it `createSoldierRig`, which reads the model's vertices to find each joint's ends (soldierMoves.ts, `ends`). E43 rejected making it at load when its frame read 19-20 ms, so find out first why it now reads five times that. Working the ends out once per model, not per body, was never tried.
+
+### E54 update — checks green, 2026-12-30
+
+- PR #4035 at `07f3d902`: every `ci` and `visual` check green, no conflict. Merge not yet confirmed.
