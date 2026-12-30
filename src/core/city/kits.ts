@@ -45,6 +45,7 @@ export const KIT_IDS = [
 	'homes',
 	'yards',
 	'ruins',
+	'nature',
 	'salvage',
 	'parkedvf1',
 	'torrak',
@@ -134,6 +135,7 @@ export const SEALED_KITS: readonly KitId[] = [
 	'homes',
 	'yards',
 	'ruins',
+	'nature',
 	'salvage',
 	'storeconsole',
 	'deckgear'
@@ -409,8 +411,8 @@ export type DeckGearItem = (typeof DECK_GEAR_ITEMS)[number];
 /** Kits the space run draws, never the city: outside the street's fetch and its budget. */
 export const SPACE_KITS: readonly KitId[] = ['deckgear'];
 
-/** Kits only the Earth town draws (#2912, #3405): fetched there and nowhere else, on a budget of their own. */
-export const TOWN_KITS: readonly KitId[] = ['homes', 'yards', 'ruins', 'salvage'];
+/** Kits only the Earth town draws (#2912, #3405, #3407, #3444): fetched there and nowhere else, on a budget of their own. */
+export const TOWN_KITS: readonly KitId[] = ['homes', 'yards', 'ruins', 'nature', 'salvage'];
 
 /**
  * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
@@ -549,10 +551,17 @@ export const TREE_KITS: readonly KitId[] = ['trees', 'grove'];
 
 /** The accent trees (#1045), each with its `.mid` and `.far`. */
 const JS_TREE_ITEM = new RegExp(`^jsprops/(${JS_TREES.join('|')})(\\.mid|\\.far)?$`);
+/** The Earth town's trees (#3407, core/earth/naturePlans): oaks, birches, dead trees and Joshua trees. */
+const NATURE_TREE_ITEM = /^nature\/(oak-[abc]|birch-[ab]|dead-tree|dead-desert-tree|joshua-tree)$/;
 
 /** Whether an item is a tree, of any kit: it breaks, falls, burns and sounds as one. */
 export function isTreeItem(item: string): boolean {
-	return item.startsWith('trees/') || item.startsWith('grove/') || JS_TREE_ITEM.test(item);
+	return (
+		item.startsWith('trees/') ||
+		item.startsWith('grove/') ||
+		JS_TREE_ITEM.test(item) ||
+		NATURE_TREE_ITEM.test(item)
+	);
 }
 
 /** Where the game fetches a kit from. */
@@ -1100,6 +1109,45 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'ruins/ruin-gas.far': [16.341, 6.6, 14.588],
 	'ruins/water-tower': [6.7, 17.3, 6.803],
 	'ruins/water-tower.far': [6.7, 17.3, 6.7],
+	// The Earth town's plants and rocks (#3407, core/earth/naturePlans).
+	'nature/oak-a': [5.447, 6.38, 5.426],
+	'nature/oak-b': [4.984, 5.294, 3.675],
+	'nature/oak-c': [6.598, 8.167, 7.256],
+	'nature/birch-a': [3.141, 8.165, 3.043],
+	'nature/birch-b': [2.586, 7.065, 2.441],
+	'nature/dead-tree': [6.025, 7.522, 5.168],
+	'nature/dead-desert-tree': [3.931, 5.278, 3.339],
+	'nature/joshua-tree': [3.356, 4.065, 3.292],
+	'nature/boulder': [5.072, 3.144, 4.862],
+	'nature/rock-c': [4.361, 1.401, 3.593],
+	'nature/mesa-rock': [5.619, 6.054, 5.21],
+	'nature/rock-arch': [8.021, 5.054, 2.436],
+	'nature/sandstone-b': [3.127, 1.493, 2.509],
+	'nature/sandstone-c': [5.302, 2.174, 4.656],
+	'nature/saguaro-a': [2.635, 4.531, 0.884],
+	'nature/saguaro-b': [3.115, 6.031, 2.949],
+	'nature/saguaro-c': [0.93, 2.631, 0.509],
+	'nature/prickly-pear': [0.679, 1.148, 0.335],
+	'nature/rock-a': [1.219, 0.584, 1.096],
+	'nature/rock-b': [1.865, 1.113, 2.066],
+	'nature/rock-flat': [2.683, 0.592, 2.334],
+	'nature/sandstone-a': [1.756, 0.832, 1.465],
+	'nature/stump': [1.21, 0.513, 1.229],
+	'nature/log-a': [3.016, 0.712, 0.65],
+	'nature/log-b': [2.005, 0.521, 0.488],
+	'nature/bush-a': [1.387, 0.786, 1.661],
+	'nature/bush-b': [0.958, 0.544, 1.136],
+	'nature/fern-a': [1.378, 0.213, 1.289],
+	'nature/fern-b': [0.99, 0.146, 0.909],
+	'nature/grass-a': [0.311, 0.463, 0.426],
+	'nature/grass-b': [0.384, 0.343, 0.243],
+	'nature/flower-yellow': [0.388, 0.513, 0.428],
+	'nature/flower-white': [0.377, 0.445, 0.28],
+	'nature/flower-purple': [0.42, 0.496, 0.346],
+	'nature/vine': [1.2, 3.051, 0.335],
+	'nature/desert-shrub-a': [0.873, 0.648, 1.137],
+	'nature/desert-shrub-b': [0.667, 0.378, 0.743],
+	'nature/desert-grass': [0.519, 0.439, 0.276],
 	'salvage/car-hood': [1.32, 0.761, 0.86],
 	'salvage/engine-block': [1.023, 0.41, 0.75],
 	'salvage/alpha-wreck': [7.606, 5.008, 5.847],
@@ -1640,6 +1688,45 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'ruins/ruin-gas.far': 522,
 	'ruins/water-tower': 1384,
 	'ruins/water-tower.far': 473,
+	// The Earth town's plants and rocks (#3407, core/earth/naturePlans).
+	'nature/oak-a': 264,
+	'nature/oak-b': 218,
+	'nature/oak-c': 310,
+	'nature/birch-a': 204,
+	'nature/birch-b': 204,
+	'nature/dead-tree': 602,
+	'nature/dead-desert-tree': 602,
+	'nature/joshua-tree': 722,
+	'nature/boulder': 120,
+	'nature/rock-c': 140,
+	'nature/mesa-rock': 280,
+	'nature/rock-arch': 356,
+	'nature/sandstone-b': 60,
+	'nature/sandstone-c': 60,
+	'nature/saguaro-a': 406,
+	'nature/saguaro-b': 502,
+	'nature/saguaro-c': 310,
+	'nature/prickly-pear': 200,
+	'nature/rock-a': 40,
+	'nature/rock-b': 60,
+	'nature/rock-flat': 20,
+	'nature/sandstone-a': 60,
+	'nature/stump': 108,
+	'nature/log-a': 76,
+	'nature/log-b': 76,
+	'nature/bush-a': 100,
+	'nature/bush-b': 80,
+	'nature/fern-a': 252,
+	'nature/fern-b': 216,
+	'nature/grass-a': 48,
+	'nature/grass-b': 40,
+	'nature/flower-yellow': 438,
+	'nature/flower-white': 438,
+	'nature/flower-purple': 438,
+	'nature/vine': 604,
+	'nature/desert-shrub-a': 80,
+	'nature/desert-shrub-b': 80,
+	'nature/desert-grass': 48,
 	'salvage/car-hood': 168,
 	'salvage/engine-block': 508,
 	'salvage/alpha-wreck': 1045,

@@ -12,7 +12,7 @@
 		"horizon": 5400,
 		"player": {
 			"x": -85,
-			"z": 0,
+			"z": -1,
 			"yaw": -1.57
 		},
 		"invid": [
@@ -61,8 +61,8 @@
 			{
 				"role": "soldier",
 				"x": -135,
-				"z": 40,
-				"heading": 2.25
+				"z": 42,
+				"heading": 2.27
 			}
 		],
 		"script": [
@@ -78,6 +78,13 @@
 				"ticks": 500,
 				"foot": {
 					"forward": 1
+				}
+			},
+			{
+				"from": 960,
+				"ticks": 48,
+				"foot": {
+					"right": 1
 				}
 			},
 			{
@@ -169,8 +176,8 @@
 			{
 				"role": "soldier",
 				"x": -135,
-				"z": 40,
-				"heading": 2.25
+				"z": 42,
+				"heading": 2.27
 			}
 		],
 		"script": [
@@ -186,6 +193,13 @@
 				"ticks": 500,
 				"foot": {
 					"forward": 1
+				}
+			},
+			{
+				"from": 960,
+				"ticks": 60,
+				"foot": {
+					"right": 1
 				}
 			},
 			{

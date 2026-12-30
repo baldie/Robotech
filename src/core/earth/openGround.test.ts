@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { seeded } from '../breach/random';
 import type { Rect } from '../city/layout';
 import { LAYER } from '../world/layers';
 import type { Vec3 } from '../math';
-import { OPEN_GROUND, openGround, openGroundOf, type OpenGround, type Spot } from './openGround';
+import {
+	enters,
+	grown,
+	inside,
+	OPEN_GROUND,
+	openGround,
+	openGroundOf,
+	planShape,
+	rectShape,
+	type OpenGround,
+	type Spot
+} from './openGround';
 import { fromMesa, TUNNEL } from './passage';
 import { apart, townOf } from './scout.checks';
 
@@ -49,6 +61,31 @@ describe('getting about on open ground (#2895)', () => {
 			expect(bent).toBeGreaterThan(10);
 		}
 	);
+
+	it.each([5, 42])('misses nothing that stands anywhere in the town (seed %i, #3407)', (seed) => {
+		const { ground } = townOf(seed);
+		// Asked of every one of them in turn: what `free` and `straight` ask only of those near.
+		const shapes = ground.standing.map((r) => {
+			const by = OPEN_GROUND.body + OPEN_GROUND.clear;
+			return r.plan ? planShape(r.plan, by) : rectShape(grown(r, by));
+		});
+		const random = seeded(seed);
+		const spot = () => ({ x: random() * 640 - 320, z: random() * 480 - 240 });
+		let held = 0;
+		let blocked = 0;
+		for (let k = 0; k < 3000; k++) {
+			const [a, b] = [spot(), spot()];
+			const taken = shapes.some((s) => inside(s, a));
+			const shut = shapes.some((s) => enters(s, a, b) !== null);
+			expect(apart(ground.free(a), a) > 0, `stands at ${a.x}, ${a.z}`).toBe(taken);
+			expect(ground.straight(a, b), `${a.x}, ${a.z} to ${b.x}, ${b.z}`).toBe(!shut);
+			if (taken) held++;
+			if (shut) blocked++;
+		}
+		expect(held).toBeGreaterThan(100);
+		expect(blocked).toBeGreaterThan(100);
+		expect(blocked).toBeLessThan(3000);
+	});
 
 	it('goes round houses and trunks, and climbs over the cars', () => {
 		const { sim, ground } = townOf(5);

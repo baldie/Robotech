@@ -279,13 +279,17 @@ export function planGrid<T>(
 }
 
 /**
- * The nearest spot to `p` that is in none of `shapes` (`p` itself when it is in none), of
+ * The nearest spot to `p` that no shape is `holding` (`p` itself when it is in none), of
  * those in `reach`; null when none is. It is off a side of one it is inside, or, in a
  * notch, where two of their sides cross (#3554): a side of one alone could be right
  * through to its far one. A shape met on the way out counts as one it is in.
  */
-export function pushed(shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach): Spot | null {
-	const holding = (q: Spot) => shapes.filter((o) => inside(o, q));
+function pushedOut(
+	holding: (q: Spot) => Shape[],
+	p: Spot,
+	pad: number,
+	reach?: Reach
+): Spot | null {
 	const held = holding(p);
 	if (!held.length) return p;
 	for (;;) {
@@ -312,6 +316,10 @@ export function pushed(shapes: readonly Shape[], p: Spot, pad: number, reach?: R
 		held.push(...met);
 	}
 }
+
+/** `pushedOut` of `shapes`, each of them looked at: what the quicker look is held to (./openGround.checks). */
+export const pushed = (shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach) =>
+	pushedOut((q) => shapes.filter((o) => inside(o, q)), p, pad, reach);
 
 /**
  * Where one at `from` that would go to `to` ends up on `floor`, no more than `most` metres
@@ -341,12 +349,15 @@ interface Corner extends Spot {
 	readonly lump: number;
 }
 
-/** Which shapes overlap, as one number a lump. */
-export function lumpsOf(shapes: readonly Shape[]): number[] {
+/** Which shapes overlap, as one number a lump. Every two are looked at, or those whose rects in `about` (`aboutOf`, one after another) meet. */
+export function lumpsOf(shapes: readonly Shape[], about?: readonly number[]): number[] {
 	const lump = shapes.map((_, k) => k);
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
+	const meet = (r: readonly number[], i: number, j: number) =>
+		r[i]! <= r[j + 1]! && r[i + 1]! >= r[j]! && r[i + 2]! <= r[j + 3]! && r[i + 3]! >= r[j + 2]!;
 	shapes.forEach((a, i) => {
-		for (let j = i + 1; j < shapes.length; j++) if (overlap(a, shapes[j]!)) lump[root(j)] = root(i);
+		for (let j = i + 1; j < shapes.length; j++)
+			if ((!about || meet(about, i * 4, j * 4)) && overlap(a, shapes[j]!)) lump[root(j)] = root(i);
 	});
 	return shapes.map((_, k) => root(k));
 }
@@ -450,13 +461,13 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 	const wide = shaped(body + OPEN_GROUND.clear);
 	const hardGrid = planGrid(hard, shapeRect);
 	const wideGrid = planGrid(wide, shapeRect);
-	const lumps = lumpsOf(wide);
+	const about = wide.flatMap(aboutOf);
+	const lumps = lumpsOf(wide, about);
 	const corners: Corner[] = wide.flatMap((s, k) =>
 		s.corners
 			.filter((c) => inside(boundary, c) && !wideGrid.at(c.x, c.z).some((o) => inside(o, c)))
 			.map((c) => ({ ...c, lump: lumps[k]! }))
 	);
-	const about = wide.flatMap(aboutOf);
 	const seen: (Int32Array | undefined)[] = [];
 	const byLump = new Map<number, number[]>();
 	corners.forEach((c, k) => {
@@ -496,18 +507,12 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		x: Math.min(Math.max(p.x, bounds.x0), bounds.x1),
 		z: Math.min(Math.max(p.z, bounds.z0), bounds.z1)
 	});
-	/** Out of `shapes` (`grid` holds the same), wherever that is; where there is no way out of them at all, where it was. */
-	const clear = (
-		shapes: readonly Shape[],
-		grid: PlanGrid<Shape>,
-		p: Spot,
-		pad: number,
-		reach?: Reach
-	) => {
-		if (!grid.at(p.x, p.z).some((s) => inside(s, p))) return p;
-		return pushed(shapes, p, pad, reach) ?? (reach && pushed(shapes, p, pad)) ?? p;
+	/** Out of the shapes in `grid`, wherever that is; where there is no way out of them at all, where it was. */
+	const clear = (grid: PlanGrid<Shape>, p: Spot, pad: number, reach?: Reach) => {
+		const holding = (q: Spot) => grid.at(q.x, q.z).filter((s) => inside(s, q));
+		return pushedOut(holding, p, pad, reach) ?? (reach && pushedOut(holding, p, pad)) ?? p;
 	};
-	const free = (p: Spot) => clear(wide, wideGrid, bounded(p), 1e-3);
+	const free = (p: Spot) => clear(wideGrid, bounded(p), 1e-3);
 
 	const way = (from: Spot, to: Spot): Spot[] => {
 		const a = free(from);
@@ -583,7 +588,7 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		free,
 		way,
 		straight: (a, b) => blocker(a, b) === null,
-		out: (p, reach) => clear(hard, hardGrid, bounded(p), 0, reach),
+		out: (p, reach) => clear(hardGrid, bounded(p), 0, reach),
 		height
 	};
 }

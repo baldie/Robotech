@@ -351,6 +351,33 @@
 		}
 	},
 	{
+		"id": "nature",
+		"title": "Earth town plants and rocks, from Low Poly Nature Biomes (EH98)",
+		"source": "assets/private/eh98/EarthNature/",
+		"sourceHash": "dbbfeb632ea2edff",
+		"file": "model.bin",
+		"bytes": 54984,
+		"hash": "915ab52f6ee816f4",
+		"plainBytes": 54948,
+		"plainHash": "d5a642ab3d43dcdc",
+		"kit": true,
+		"runtime": {
+			"nodes": 38,
+			"meshes": 38,
+			"primitives": 38,
+			"triangles": 8862,
+			"vertices": 6084,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				8.02,
+				8.21,
+				7.26
+			]
+		}
+	},
+	{
 		"id": "openprefabs",
 		"title": "Pre-built buildings to walk into, from Low Poly Tactical City (EH98)",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",

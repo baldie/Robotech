@@ -367,7 +367,7 @@ import type { Ear } from './core/audio/intruder';
 import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
 import { HULL_ECHO_IDLE, pickHullEcho, stepHullEcho, type Bang } from './core/audio/hullEcho';
 import { crackVoice, NEAR_MISS_IDLE, pickNearMiss, stepNearMiss } from './core/audio/nearMiss';
-import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
+import { buildingEvent, impactEvent, pickImpactSound, type CityEvent } from './core/audio/city';
 import {
 	buildingParts,
 	groundSurface,
@@ -587,6 +587,7 @@ import { gunPodArmed, gunPodSoundOn } from './core/audio/playerGun';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import { isTimber, timberHit, timberStrikes } from './core/audio/timber';
+import { shotLandings } from './core/audio/shotLand';
 import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
 import {
@@ -3189,24 +3190,27 @@ function cityHit(): CityHit | null {
 			: impactSound
 				? impactEvent(cause, surface, groundSurface(kit.layout, at), onTree)
 				: surface && buildingEvent(cause, surface);
-		if (!event) return;
-		const ear = earAt ?? run.craft.position;
-		cityAudio.hear(
-			[
-				{
-					event,
-					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
-					force: (strength ?? 1) * (timber?.force ?? 1),
-					...(impactSound ? { pan: alarmVoice(at, heardFrom()).pan } : {}),
-					// On the building the pilot hides in (#719): a thump through it, not muffled.
-					...(muffleHome && landsOn(muffleHome.world.buildings[muffleHome.building]!, at)
-						? { inside: true }
-						: {})
-				}
-			],
-			delayMs
-		);
+		if (event) hearHit(event, at, (strength ?? 1) * (timber?.force ?? 1), delayMs);
 	};
+}
+/** A hit on the city, heard from where it landed: how far, from which side, and through whose walls. */
+function hearHit(event: CityEvent, at: Vec3, force: number, delayMs?: number) {
+	const ear = earAt ?? run.craft.position;
+	cityAudio?.hear(
+		[
+			{
+				event,
+				distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
+				force,
+				...(impactSound ? { pan: alarmVoice(at, heardFrom()).pan } : {}),
+				// On the building the pilot hides in (#719): a thump through it, not muffled.
+				...(muffleHome && landsOn(muffleHome.world.buildings[muffleHome.building]!, at)
+					? { inside: true }
+					: {})
+			}
+		],
+		delayMs
+	);
 }
 /** The city's sounds (#225): fetched the first time the run is in the city; the ear's place, and the clock (ms of play). */
 let cityAudio: CityAudio | null = null;
@@ -5378,10 +5382,14 @@ engine.runRenderLoop(() => {
 			gunShots === treeShots ? new Set() : new Set(gunShots.filter((s, i) => s !== treeShots[i]));
 		const streetHit = cityHit();
 		if (streetHit) showHits(streetHit, step, gunShots);
-		// The armour's rounds and the Invid's claws on a wooden home (#3454).
+		// The Invid's claws on a wooden home (#3454).
 		const timbers = streetHit && cityHere()?.layout;
 		if (timbers)
 			for (const s of timberStrikes(step, timbers)) streetHit(s.cause, s.at, 1, s.delayMs);
+		// The rider's shots on Earth, on a wall, the ground or a tree (#3451).
+		if (onEarth && timbers && impactSound)
+			for (const s of shotLandings(step, timbers, cityHere()?.street?.placements ?? [], rules))
+				hearHit(s.event, s.at, 1, s.delayMs);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
 		marks.holeShots(step, gunShots);
 		// What the machine ran over slowed it (#413, core/city/street): the jolt.

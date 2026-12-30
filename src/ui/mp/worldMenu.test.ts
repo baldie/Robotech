@@ -62,3 +62,80 @@ describe('the idle warning with the menu closed (#3216)', () => {
 		expect(shown()).toBe('');
 	});
 });
+
+describe('when the world is full or closed on return (#3802)', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	const state = (s: Pick<MpClient, 'idleWarning' | 'kicked' | 'refused'>) => s;
+
+	it('says the world is full, not to move to come back in, with the menu closed or open', () => {
+		const onScreen = idleLine(state({ idleWarning: null, kicked: 'idle', refused: 'full' }), false);
+		expect(onScreen).toMatch(/full/i);
+		expect(onScreen).toMatch(/menu/i);
+		expect(onScreen).not.toMatch(/move to come back in/i);
+
+		const inMenu = idleLine(state({ idleWarning: null, kicked: 'idle', refused: 'full' }), true);
+		expect(inMenu).toMatch(/full/i);
+		expect(inMenu).toMatch(/leave world/i);
+		expect(inMenu).not.toMatch(/close the menu to come back in/i);
+
+		// Silent timeout into a full world (no `kicked`): still says it is full.
+		const silent = idleLine(state({ idleWarning: null, kicked: null, refused: 'full' }), false);
+		expect(silent).toMatch(/full/i);
+	});
+
+	it('explains version, busy, gone and closed refusals instead of saying move to come back in', () => {
+		const ver = idleLine(state({ idleWarning: null, kicked: 'idle', refused: 'version' }), false);
+		expect(ver).toMatch(/version/i);
+		expect(ver).toMatch(/reload/i);
+
+		for (const s of [
+			state({ idleWarning: null, kicked: 'idle', refused: 'busy' }),
+			state({ idleWarning: null, kicked: 'idle', refused: 'gone' }),
+			state({ idleWarning: null, kicked: 'closed', refused: null })
+		]) {
+			const closed = idleLine(s, false);
+			expect(closed).toMatch(/menu/i);
+			expect(closed).not.toMatch(/move to come back in/i);
+			const open = idleLine(s, true);
+			expect(open).toMatch(/leave world/i);
+			expect(open).not.toMatch(/close the menu to come back in/i);
+		}
+	});
+
+	it('updates the on-screen and menu banners when refused as full, and clears on welcome', () => {
+		vi.useFakeTimers();
+		const element = () => ({ id: '', className: '', textContent: '', setAttribute: vi.fn() });
+		const settings = { open: false };
+		const inMenu = element();
+		const onScreen: ReturnType<typeof element>[] = [];
+		const found: Record<string, unknown> = { '#settings': settings, '#idle-line': inMenu };
+		vi.stubGlobal('document', {
+			querySelector: (q: string) => found[q] ?? null,
+			createElement: element,
+			body: { append: (e: ReturnType<typeof element>) => onScreen.push(e) }
+		});
+		const mp: {
+			idleWarning: number | null;
+			kicked: 'idle' | 'closed' | null;
+			refused: MpClient['refused'];
+		} = { idleWarning: null, kicked: 'idle', refused: null };
+		worldMenu(mp as unknown as MpClient);
+		const shown = () => {
+			vi.advanceTimersByTime(500);
+			return onScreen.map((e) => e.textContent).join('');
+		};
+		expect(shown()).toMatch(/move to come back in/i);
+		mp.refused = 'full';
+		expect(shown()).toMatch(/full/i);
+		expect(shown()).not.toMatch(/move to come back in/i);
+		expect(inMenu.textContent).toMatch(/leave world/i);
+		mp.kicked = null;
+		mp.refused = null;
+		expect(shown()).toBe('');
+		expect(inMenu.textContent).toBe('');
+	});
+});

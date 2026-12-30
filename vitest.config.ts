@@ -28,6 +28,9 @@ export default defineConfig({
 		// still short enough that a genuine hang fails rather than hangs CI.
 		testTimeout: 30_000,
 
+		// Sweep files get 120 s instead (#3971); a limit in a file still wins.
+		setupFiles: ['tools/ci/sweep-timeout.setup.ts'],
+
 		include: ['src/**/*.test.ts', 'tools/**/*.test.ts'],
 
 		// Only `--shard` runs use it: CI's `ci sweep` shards get even work (#2752).

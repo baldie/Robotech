@@ -21,6 +21,7 @@ function fakeProps(placements: Placement[]) {
 		setHazard: vi.fn(),
 		setGone: vi.fn(),
 		setCleared: vi.fn(),
+		hung: { fell: vi.fn(), move: vi.fn(), settle: vi.fn(), reset: vi.fn() },
 		rubbleOf: vi.fn(() => null),
 		refresh: vi.fn(),
 		dispose: vi.fn()
