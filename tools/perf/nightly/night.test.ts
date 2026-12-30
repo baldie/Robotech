@@ -23,6 +23,8 @@ interface World {
 	/** Added to one load by its number tonight. */
 	chance?: (n: number) => number;
 	loadMinutes: number;
+	/** How busy the PC is during a load, by its number tonight. */
+	busy: (n: number) => number;
 }
 
 function pc(world: Partial<World> = {}) {
@@ -33,6 +35,7 @@ function pc(world: Partial<World> = {}) {
 		renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 SUPER)',
 		machine: { card: 'RTX', driver: '1', browser: '150', windows: '10' },
 		loadMinutes: 0.1,
+		busy: () => 0.1,
 		...world
 	};
 	let nights: Night[] = [];
@@ -86,10 +89,12 @@ function pc(world: Partial<World> = {}) {
 				minutes += w.loadMinutes;
 				loads++;
 				w.onLoad?.(loads, stop);
+				const busy = w.busy(loads);
 				const ms = cost(dir, scene) + (w.chance?.(loads) ?? 0);
-				if (!scene.parts) return { renderer: w.renderer, frame: ms, also: {} };
+				if (!scene.parts) return { renderer: w.renderer, busy, frame: ms, also: {} };
 				return {
 					renderer: w.renderer,
+					busy,
 					frames: [ms, ms, ms],
 					marks: [{ name: 'all', from: 0, to: 3 }],
 					play:
@@ -186,6 +191,19 @@ describe('a night that ran', () => {
 		expect(p.old()!.sha).toBe('m0');
 		expect(new Set(Object.values(second.scenes!).map((s) => s.verdict))).toEqual(new Set(['ok']));
 		expect(nightWords(second)).toContain('nothing slower');
+	});
+
+	it('takes a load again when something else ran beside it, and keeps the quietest at worst', async () => {
+		const p = pc();
+		await p.run('2027-01-01');
+		// Every third load runs beside a build of main, and reads far too slow.
+		p.w.busy = (n) => (n % 3 ? 0.1 : 0.3);
+		p.w.chance = (n) => (n % 3 ? 0 : 9);
+		const night = await p.run('2027-01-02');
+		expect(new Set(Object.values(night.scenes!).map((s) => s.verdict))).toEqual(new Set(['ok']));
+		p.w.busy = () => 0.3;
+		p.w.chance = () => 0;
+		expect((await p.run('2027-01-03')).state).toBe('ran');
 	});
 
 	it('calls a slowness that does not repeat noise', async () => {

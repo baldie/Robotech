@@ -101,8 +101,8 @@ export function watchPc(stop: (why: string) => void): () => void {
 	};
 }
 
-/** Share of the processor in use over `ms`, 0 to 1. */
-export async function processorUse(ms = 1000): Promise<number> {
+/** Starts timing the processor; the answer is the share of it in use since, 0 to 1. */
+export function processorSince(): () => number {
 	const read = () =>
 		cpus().reduce(
 			(t, { times }) => {
@@ -112,7 +112,15 @@ export async function processorUse(ms = 1000): Promise<number> {
 			{ all: 0, idle: 0 }
 		);
 	const a = read();
+	return () => {
+		const b = read();
+		return 1 - (b.idle - a.idle) / Math.max(1, b.all - a.all);
+	};
+}
+
+/** Share of the processor in use over `ms`. */
+export async function processorUse(ms = 1000): Promise<number> {
+	const use = processorSince();
 	await new Promise((r) => setTimeout(r, ms));
-	const b = read();
-	return 1 - (b.idle - a.idle) / Math.max(1, b.all - a.all);
+	return use();
 }

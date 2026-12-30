@@ -50,14 +50,23 @@ export function nightlyDir(from: string): string {
 	return join(dirname(resolve(first)), NIGHTLY_DIR);
 }
 
-/** `%H%x09%P%x09%s` lines, newest first, as merges oldest first. */
+const MERGES = '%H%x09%P%x09%s%x09%b%x00';
+
+/** `git log` in MERGES' form, newest first, as merges oldest first: `#3955 Earth: free 35 MB`. */
 export function parseMerges(log: string): Merge[] {
 	return log
-		.split('\n')
+		.split('\0')
+		.map((entry) => entry.trim())
 		.filter(Boolean)
-		.map((line) => {
-			const [sha = '', parents = '', ...title] = line.split('\t');
-			return { sha, parent: parents.split(' ')[0]!, title: title.join('\t') };
+		.map((entry) => {
+			const [sha = '', parents = '', subject = '', body = ''] = entry.split('\t');
+			const pr = /^Merge pull request (#\d+)/.exec(subject)?.[1];
+			const about = body.trim().split('\n')[0]!.trim();
+			return {
+				sha,
+				parent: parents.split(' ')[0]!,
+				title: pr && about ? `${pr} ${about}` : subject
+			};
 		})
 		.reverse();
 }
@@ -183,7 +192,7 @@ export function openBuilds(from: string, dir = nightlyDir(from)): Builds {
 				git(dir, [
 					'log',
 					'--first-parent',
-					'--format=%H%x09%P%x09%s',
+					`--format=${MERGES}`,
 					`${good}..${bad}`,
 					'--',
 					...GAME_PATHS

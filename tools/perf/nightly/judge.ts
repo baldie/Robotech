@@ -5,6 +5,8 @@ import { SET_VERSION } from './scenes.ts';
 /** One fresh load of a scene. A still view gives `frame`; a fight gives `frames`, `marks`, `lines` and `play`. */
 export interface Load {
 	readonly renderer: string;
+	/** Share of the PC's processor in use while it ran, 0 to 1: other work shows here. */
+	readonly busy: number;
 	/** ms between frames, the median. */
 	readonly frame?: number;
 	/** ms of main-thread work, every timed frame in order. */
@@ -133,12 +135,20 @@ export interface Night {
 
 /** How far past its recent nights a number has to be (Mach, #3865): whichever is larger. */
 export const SLOWER = { share: 0.1, ms: 0.5 } as const;
+/**
+ * ...and one made of a few frames of a fight, its p95 or a longest frame. Those
+ * move more by chance: on 11 loads of one build, SLOWER called up to 15 in 100
+ * same-build nights slower, and this none.
+ */
+export const SLOWER_FEW = { share: 0.25, ms: 3 } as const;
+const marginOf = (name: string) => (/^(work p95|longest)/.test(name) ? SLOWER_FEW : SLOWER);
 export const RECENT_NIGHTS = 7;
 /** So many nights in a row with a slower PC, and that is how fast the PC is now. */
 export const PC_SETTLED = 3;
 
 const sorted = (xs: readonly number[]) => [...xs].sort((a, b) => a - b);
 export const median = (xs: readonly number[]) => sorted(xs)[Math.floor(xs.length / 2)] ?? 0;
+const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const p95 = (xs: readonly number[]) =>
 	sorted(xs)[Math.min(xs.length - 1, Math.floor(xs.length * 0.95))] ?? 0;
 const round = (ms: number) => Math.round(ms * 100) / 100;
@@ -153,7 +163,7 @@ const reading = (ms: number, loads: readonly number[]): Reading => ({
  * is looked for in each frame's middle load: a long frame counts only if it repeats.
  */
 export function summarise(loads: readonly Load[]): Measured {
-	const also: Record<string, number> = {};
+	const also: Record<string, number> = { busy: round(median(loads.map((l) => l.busy))) };
 	for (const key of Object.keys(loads[0]!.also))
 		also[key] = round(median(loads.map((l) => l.also[key] ?? 0)));
 	const first = loads[0]!;
@@ -164,7 +174,7 @@ export function summarise(loads: readonly Load[]): Measured {
 	const play = loads.every((l) => l.play === first.play) ? first.play! : DIFFERS;
 	const length = Math.min(...loads.map((l) => l.frames!.length));
 	const middle = Array.from({ length }, (_, i) => median(loads.map((l) => l.frames![i]!)));
-	const each = loads.map((l) => median(l.frames!));
+	const each = loads.map((l) => mean(l.frames!));
 	const eachP95 = loads.map((l) => p95(l.frames!));
 	const readings: Record<string, Reading> = {
 		work: reading(median(each), each),
@@ -190,7 +200,8 @@ export function slowerThan(now: Measured, before: readonly Measured[]): Over[] {
 		const was = Math.max(...past);
 		const by = r.ms - was;
 		// `hi - lo` holds a lone slow load: a value the middle load made is past it all the same.
-		if (by >= Math.max(SLOWER.ms, was * SLOWER.share) && by > (r.hi - r.lo) / 2)
+		const margin = marginOf(name);
+		if (by >= Math.max(margin.ms, was * margin.share) && by > (r.hi - r.lo) / 2)
 			over.push({ reading: name, ms: r.ms, was });
 	}
 	return over.sort((a, b) => b.ms / b.was - a.ms / a.was);
@@ -307,7 +318,7 @@ export function gaps(nights: readonly Night[], today: string): Night[] {
 }
 
 const pct = (o: Over) => `${Math.round((o.ms / o.was - 1) * 100)}%`;
-const short = (sha: string) => sha.slice(0, 9);
+const short = (sha: string) => (/^[0-9a-f]{40}$/.test(sha) ? sha.slice(0, 9) : sha);
 
 function searchWords(s: Search): string {
 	const what = (s.slowed ?? s.scenes).join(', ');

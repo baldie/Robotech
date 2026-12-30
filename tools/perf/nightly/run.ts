@@ -15,7 +15,7 @@ import type { Browser } from 'playwright';
 import { launchBench } from '../city.ts';
 import { serveDir, type Served } from '../../visual/serve.ts';
 import { openBuilds } from './builds.ts';
-import { lookOnce, mayNotStart, processorUse, watchPc } from './guard.ts';
+import { lookOnce, mayNotStart, processorSince, processorUse, watchPc } from './guard.ts';
 import type { Machine } from './judge.ts';
 import { loadScene } from './measure.ts';
 import { runNight } from './night.ts';
@@ -119,7 +119,10 @@ async function main(argv: readonly string[]): Promise<number> {
 					: builds.merges(good, bad),
 			load: async (dir, scene) => {
 				if (!served.has(dir)) served.set(dir, await serveDir(dir));
-				return loadScene(await open(), served.get(dir)!.url, scene);
+				const on = await open();
+				const use = processorSince();
+				const load = await loadScene(on, served.get(dir)!.url, scene);
+				return { ...load, busy: use() };
 			},
 			quiet: async () => {
 				for (let i = 0; i < QUIET_TRIES; i++) if ((await processorUse()) < QUIET) return true;

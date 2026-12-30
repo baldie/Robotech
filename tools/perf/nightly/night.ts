@@ -66,6 +66,13 @@ export const SET_MS = 20 * 60_000;
 /** The hunt for a cause ends this long after the start, and goes on the next night. */
 export const HUNT_MS = 100 * 60_000;
 
+/**
+ * A load of any scene uses 10 to 12.5% of this PC's processor; beside a build
+ * of main (`npm run latest`) or Tower's sweep it was 20%, and its times are off.
+ */
+export const STRAY = 0.16;
+const TRIES = 4;
+
 class Stopped extends Error {}
 /** The night cannot be had, for a reason worth writing down. */
 class NoNight extends Error {}
@@ -111,6 +118,16 @@ export async function runNight(d: NightDeps): Promise<Night> {
 	/** Why a scene could not be timed, by its name: one broken scene never costs the others. */
 	const broken = new Map<string, string>();
 	const time = async (dir: string, scene: Scene): Promise<Load | null> => {
+		// A load beside other work is taken again; at worst the quietest is kept, never a night lost.
+		let best: Load | null = null;
+		for (let i = 0; i < TRIES && (!best || best.busy > STRAY); i++) {
+			const load = await timeOnce(dir, scene);
+			if (!load) return null;
+			if (!best || load.busy < best.busy) best = load;
+		}
+		return best;
+	};
+	const timeOnce = async (dir: string, scene: Scene): Promise<Load | null> => {
 		if (broken.has(scene.name)) return null;
 		if (!(await go(d.quiet()))) throw new NoNight('something else kept the processor busy');
 		let load: Load;

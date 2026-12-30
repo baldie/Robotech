@@ -43,6 +43,7 @@ const names = (nights: readonly Night[]) => nights.map((n) => n.date);
 describe('a scene from its loads', () => {
 	const fight = (frames: number[], play = 'p'): Load => ({
 		renderer: 'RTX',
+		busy: 0.1,
 		frames,
 		marks: [
 			{ name: 'salvo', from: 0, to: 4 },
@@ -60,7 +61,7 @@ describe('a scene from its loads', () => {
 		]);
 		expect(m.readings['longest, after']).toEqual({ ms: 21, lo: 20, hi: 22 });
 		expect(m.readings['longest, salvo']!.ms).toBe(5);
-		expect(m.readings['work']!.ms).toBe(5);
+		expect(m.readings['work']!.ms).toBe(11.38);
 	});
 
 	it('says so when its own loads did not play alike', () => {
@@ -78,6 +79,16 @@ describe('slower than its recent nights', () => {
 		expect(slowerThan(at(3.6), [at(3)])).toEqual([{ reading: 'frame', ms: 3.6, was: 3 }]);
 		expect(slowerThan(at(21.5), [at(20)])).toEqual([]);
 		expect(slowerThan(at(22.5), [at(20)])).toHaveLength(1);
+	});
+
+	it('asks more of a number made of a few frames', () => {
+		const few = (ms: number): Measured => ({
+			readings: { 'longest, salvo': { ms, lo: ms, hi: ms } },
+			also: {}
+		});
+		expect(slowerThan(few(13), [few(10.5)])).toEqual([]);
+		expect(slowerThan(few(24), [few(20)])).toEqual([]);
+		expect(slowerThan(few(26), [few(20)])).toHaveLength(1);
 	});
 
 	it('is held against the slowest of them, and past its own spread', () => {

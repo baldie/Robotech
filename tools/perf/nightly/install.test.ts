@@ -55,9 +55,11 @@ describe('a night nobody wrote down', () => {
 	});
 });
 
-it('reads main’s merges oldest first, each with the commit before it', () => {
-	expect(parseMerges('b\ta x\tMerge two\na\t0 y\tMerge one')).toEqual([
-		{ sha: 'a', parent: '0', title: 'Merge one' },
-		{ sha: 'b', parent: 'a', title: 'Merge two' }
+it('reads main’s merges oldest first, by PR and title, each with the commit before it', () => {
+	const log =
+		'b\ta x\tMerge pull request #12 from baldie/issue-9\tTwo (#9)\n\0\na\t0\tA plain commit\t\0\n';
+	expect(parseMerges(log)).toEqual([
+		{ sha: 'a', parent: '0', title: 'A plain commit' },
+		{ sha: 'b', parent: 'a', title: '#12 Two (#9)' }
 	]);
 });

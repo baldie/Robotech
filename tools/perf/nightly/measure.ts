@@ -14,6 +14,9 @@ import type { PerfSample } from '../city.ts';
 import type { Load } from './judge.ts';
 import type { Scene } from './scenes.ts';
 
+/** What the page says of itself; the caller adds how busy the PC was. */
+type PageLoad = Omit<Load, 'busy'>;
+
 const VIEW = { width: 1920, height: 1080 };
 /** Kits and insides stream in over the first seconds; then what is timed. */
 const SETTLE_MS = 4000;
@@ -58,7 +61,7 @@ const RENDERER = `(() => {
 	return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'no WebGL 2';
 })()`;
 
-async function still(page: Page, url: string): Promise<Load> {
+async function still(page: Page, url: string): Promise<PageLoad> {
 	await page.goto(url, { waitUntil: 'load' });
 	const notReady = await waitForFrames(page, 30, WAIT_MS);
 	if (notReady) throw new Error(notReady);
@@ -80,7 +83,7 @@ async function still(page: Page, url: string): Promise<Load> {
 	};
 }
 
-async function fight(page: Page, url: string, scene: Scene): Promise<Load> {
+async function fight(page: Page, url: string, scene: Scene): Promise<PageLoad> {
 	await page.addInitScript(REAL_CLOCK);
 	await page.clock.install({ time: 0 });
 	await page.clock.pauseAt(1000);
@@ -122,7 +125,7 @@ async function fight(page: Page, url: string, scene: Scene): Promise<Load> {
 }
 
 /** One load: a browser context of its own, so nothing is left from the last. */
-export async function loadScene(browser: Browser, base: string, scene: Scene): Promise<Load> {
+export async function loadScene(browser: Browser, base: string, scene: Scene): Promise<PageLoad> {
 	const context = await browser.newContext({
 		viewport: VIEW,
 		deviceScaleFactor: 1,
