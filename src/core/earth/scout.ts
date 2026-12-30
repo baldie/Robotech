@@ -65,6 +65,7 @@ import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { closeness, feltFrom, type Pulse } from './feel';
 import { FLOWERS, holdsFire, shelterBetween, shelteredIn, type Shelter } from './flowers';
 import type { Indoors } from './indoors';
+import { soldierGround } from './soldierGround';
 import type { Told } from './invidOrders';
 import {
 	dropOn,
@@ -1708,12 +1709,15 @@ function apartSplit(a: Scout, b: Scout, held?: number): readonly [number, number
 	// One the Regis is in (#3916) stands where it is, but from under an Enforcer's feet.
 	if ((a.id === held && !b.enforcer) || (b.id === held && !a.enforcer))
 		return a.id === held ? [0, b.royal ? 0 : 1] : [a.royal ? 0 : 1, 0];
-	// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426), nor is a Royal Command Battloid (#3432) at all: whoever is by it gives way.
-	if (a.kind || b.kind) {
+	// A Royal Command Battloid (#3432) is never shoved along, nor is an Enforcer (#3426), which shoves the rest. A Soldier (#3424) or a Shock Trooper (#3425) gives way to neither a Scout nor a Royal.
+	if (a.enforcer || b.enforcer || a.royal || b.royal || !a.kind !== !b.kind) {
 		const yields = (s: Scout, o: Scout) =>
 			s.enforcer || s.royal ? 0 : o.enforcer ? 1 : s.kind ? 0 : 1;
 		return [yields(a, b), yields(b, a)];
 	}
+	// Two of those are as good as two Scouts to each other (#3967), but one half out of the ground stays over its hole.
+	const holed = (s: Scout) => !!s.trooper && s.trooper.phase !== 'up';
+	if (holed(a) || holed(b)) return [holed(a) ? 0 : 1, holed(b) ? 0 : 1];
 	// Stationary or airborne bodies share the shove symmetrically.
 	if (a.speed <= 0.1 || b.speed <= 0.1 || !a.mind.way.length || !b.mind.way.length)
 		return [0.5, 0.5];
@@ -1776,7 +1780,9 @@ export function scoutsApart(
 			return s.flight.drops || sky.over(s.position, to) > s.position.y
 				? s
 				: { ...s, position: { ...to, y: s.position.y } };
-		const floor = (s.roof === undefined ? null : sky.roof(s.roof)) ?? sky.ground;
+		// A Soldier goes between cars, where a Scout goes over them.
+		const street = s.kind === 'soldier' ? soldierGround(w.layout, w.world, fallen) : sky.ground;
+		const floor = (s.roof === undefined ? null : sky.roof(s.roof)) ?? street;
 		const spot = stepOn(floor, s.position, to, (give * dtMs) / 1000);
 		return { ...s, position: { ...spot, y: s.position.y } };
 	});
