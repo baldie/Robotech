@@ -43,6 +43,12 @@ export interface Step {
 	/** Clicks the centre of this element with the mouse once that frame is reached: a desktop's press (#2012). */
 	click?: string;
 	/**
+	 * Sets synthetic in-memory files on hidden `<input type="file">` controls once
+	 * that frame is reached (#3744): lets shots show filled music slots with zero
+	 * audio files in the repo.
+	 */
+	files?: { selector: string; name: string; mimeType?: string }[];
+	/**
 	 * One finger on the canvas (#1472): a point (a fraction of the viewport's
 	 * width and height) lands it the first time and drags it after; 'up' lifts it.
 	 * `{ at }` lands it on the centre of that element (#1477: a finger on the radar).
@@ -375,6 +381,13 @@ export async function capture(
 				const box = await page.locator(step.click).boundingBox();
 				if (!box) throw new Error(`nothing to click at ${step.click} on frame ${step.frame}`);
 				await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+			}
+			for (const file of step.files ?? []) {
+				await page.locator(file.selector).setInputFiles({
+					name: file.name,
+					mimeType: file.mimeType ?? 'audio/mpeg',
+					buffer: Buffer.alloc(16)
+				});
 			}
 		}
 		await reach(shot.frame);

@@ -449,9 +449,15 @@
 						<p id="tilt-steer-about" class="settings-about" hidden>Drag a finger to steer</p>
 						<button id="music" type="button">Mute music</button>
 						<p class="settings-about">The soundtrack: silent for now</p>
-						<!-- Player-supplied local music (#3581): shown in Settings, never in Experimental. -->
+						<!-- Player-supplied local music (#3581, #3744): shown in Settings, never in Experimental. -->
 						<div id="own-music" hidden>
-							<button id="own-music-pick" type="button" aria-describedby="own-music-about">
+							<button
+								id="own-music-pick"
+								type="button"
+								aria-expanded="false"
+								aria-controls="own-music-panel"
+								aria-describedby="own-music-about"
+							>
 								<span>Play your own music</span><b aria-hidden="true" hidden></b>
 							</button>
 							<p id="own-music-about" class="settings-about"></p>
@@ -462,14 +468,16 @@
 								aria-live="polite"
 								hidden
 							></p>
-							<!-- Outside the panel (#3600): a phone that cannot pick a folder needs it before anything is picked. -->
-							<button id="own-music-files" type="button" hidden>Pick files</button>
 							<div id="own-music-panel" hidden>
 								<ul id="own-music-list"></ul>
 								<div id="own-music-actions">
+									<button id="own-music-folder" type="button">Pick folder</button>
 									<button id="own-music-allow" type="button" hidden>Allow folder access</button>
-									<button id="own-music-reset" type="button">Use game music</button>
+									<button id="own-music-reset" type="button" hidden>Use game music</button>
 								</div>
+								<p id="own-music-folder-about" class="settings-about">
+									Or pick a folder to fill slots by file name. Slots picked above always win.
+								</p>
 							</div>
 							<input
 								id="own-music-dir-input"
@@ -520,6 +528,16 @@
 							<span>Frame capture</span> <b aria-hidden="true">Off</b>
 						</button>
 						<p id="perf-capture-about" class="settings-about"></p>
+						<button
+							id="send-timings"
+							type="button"
+							role="switch"
+							aria-checked="false"
+							aria-describedby="send-timings-about"
+						>
+							<span>Send timings to Mach</span> <b aria-hidden="true">Off</b>
+						</button>
+						<p id="send-timings-about" class="settings-about"></p>
 						<button id="dev-reload" type="button" hidden>Reload to apply</button>
 					</section>
 					<!-- Experimental (#255): one switch per feature still being tried,

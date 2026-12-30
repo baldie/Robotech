@@ -14,8 +14,9 @@
  *   GPU p95 only from a timer query, else `unknown`: never an estimate.
  */
 
-/** One 60 Hz vsync, the target's frame (playbook §1). */
-export const VSYNC_MS = 1000 / 60;
+import { missedVsyncs, VSYNC_MS } from '../core/timings/vsync';
+
+export { missedVsyncs, VSYNC_MS };
 
 /** A measurement the device cannot give (the ledger's word). */
 export type Unknown = 'unknown';
@@ -114,12 +115,6 @@ export function quantile(xs: ArrayLike<number>, count: number, q: number): numbe
 	if (!kept.length) return null;
 	kept.sort((a, b) => a - b);
 	return kept[Math.min(kept.length - 1, Math.floor(q * kept.length))]!;
-}
-
-/** Whole 60 Hz vsyncs an interval missed: none at or under 16.67 ms. */
-export function missedVsyncs(intervalMs: number): number {
-	if (intervalMs <= VSYNC_MS) return 0;
-	return Math.max(0, Math.round(intervalMs / VSYNC_MS) - 1);
 }
 
 export function summarizeCapture(f: CaptureFrames, ctx: CaptureContext): CaptureSnapshot {
