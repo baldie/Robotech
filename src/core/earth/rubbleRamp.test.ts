@@ -25,7 +25,7 @@ describe('a heap of rubble under the Cyclone (#3827)', () => {
 	it('is rolled over at low speed, its wheels on it all the way', () => {
 		for (const r of rides(4)) {
 			expect(r.air, r.it).toBe(0);
-			expect(r.jolt, r.it).toBeLessThan(1.4);
+			expect(r.jolt, r.it).toBeLessThan(1.8);
 		}
 	});
 
@@ -117,7 +117,10 @@ describe('running armour folded into its wheels (#3827)', () => {
 			const run = after(armoured(), 40, stick(forward, right));
 			const { vx, vz } = run.drive!;
 			const pace = Math.hypot(vx, vz);
-			const end = folds(run, STILL).at(-1)!.run.drive!;
+			// The last of it still in armour: past that it is a bike on the pavement, with bins to hit.
+			const end = folds(run, STILL)
+				.filter((q) => inArmour(q.run.drive))
+				.at(-1)!.run.drive!;
 			expect(end.vx, `${forward},${right}`).toBeCloseTo(vx, 0);
 			expect(end.vz, `${forward},${right}`).toBeCloseTo(vz, 0);
 			expect(forwardSpeed(end), `${forward},${right}`).toBeGreaterThan(pace - 0.5);

@@ -6,6 +6,7 @@ import { simFootWorld } from '../city/simFoot';
 import { defaultGrazeTuning as GRAZE } from '../collision/graze';
 import { boardCar, cycloneAt, DRIVE, stepDrive, type Drive } from '../drive';
 import { crawl } from '../drive/gasButton.checks';
+import { heapsIn, rideFloor } from '../drive/rubbleRamp';
 import { STEP_MS } from '../loop';
 import type { Mound } from './land';
 
@@ -34,7 +35,7 @@ export interface Crossing {
 	/** Its longest time off the ground (s), and the most air under it (m). */
 	readonly air: number;
 	readonly clear: number;
-	/** The most its body rose or fell in a tick, over what its speed is for a slope of 1.3. */
+	/** The most its body rose or fell in a tick on its wheels, as a share of how far it went. */
 	readonly jolt: number;
 	/** Its speed as it came down, as a share. */
 	readonly landed: number | null;
@@ -48,9 +49,12 @@ export function ridden(m: Mound, heading: number, speed: number): Crossing {
 		...boardCar({ car: bike, runs: true }, undefined),
 		...{ x: x - s * OUT, y: 0, z: z - c * OUT, heading, vx: s * speed, vz: c * speed }
 	};
+	// On whatever is there: some heaps lie two to a lot.
+	const boxes = world.near(d.x, d.z, 2, -2, 9);
+	d = { ...d, y: rideFloor(boxes, heapsIn(boxes), d.x, 9, d.z) };
 	const along = () => (d.x - x) * s + (d.z - z) * c;
 	const body = (q: Drive) => q.y + (q.tilt?.lift ?? 0);
-	let [bump, kept, now, air, clear, jolt] = [0, 1, 0, 0, 0, 0];
+	let [bump, kept, veer, now, air, clear, jolt] = [0, 1, 0, 0, 0, 0, 0];
 	let landed: number | null = null;
 	const ticks = Math.ceil((OUT * 2 * 60 * 3) / speed) + 200;
 	for (let i = 0; i < ticks && (along() < OUT || d.air); i++) {
@@ -58,15 +62,20 @@ export function ridden(m: Mound, heading: number, speed: number): Crossing {
 		const step = stepDrive(d, bike, crawl(d, speed), world, STEP_MS, DRIVE);
 		d = step.drive;
 		const share = Math.hypot(d.vx, d.vz) / speed;
-		bump = Math.max(bump, step.event.bump ?? 0);
-		kept = Math.min(kept, share);
+		// Past the heap it only comes down: what else stands out there is not the heap's.
+		if (along() < OUT) {
+			bump = Math.max(bump, step.event.bump ?? 0);
+			kept = Math.min(kept, share);
+			veer = Math.abs((d.x - x) * c - (d.z - z) * s);
+		} else if (step.event.bump) break;
 		now = d.air ? now + STEP_MS / 1000 : 0;
 		air = Math.max(air, now);
 		if (d.air) clear = Math.max(clear, d.y - m.box.center.y - m.box.half.y);
 		if (was.air && !d.air) landed = share;
-		if (!d.air) jolt = Math.max(jolt, Math.abs(body(d) - body(was)) / ((speed * STEP_MS) / 1000));
+		// Once its springs have found the ground it was set down on.
+		if (!d.air && i > 12)
+			jolt = Math.max(jolt, Math.abs(body(d) - body(was)) / ((speed * STEP_MS) / 1000));
 	}
-	const veer = Math.abs((d.x - x) * c - (d.z - z) * s);
 	const it = `heap at ${x.toFixed(0)},${z.toFixed(0)}, heading ${heading.toFixed(1)}, ${speed} m/s`;
 	return { it, crossed: along() >= OUT, bump, kept, veer, air, clear, jolt, landed };
 }

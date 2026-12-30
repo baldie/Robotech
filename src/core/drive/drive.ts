@@ -38,7 +38,16 @@ import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
-import { holdsWheels, inArmour, stillLoading, type Armour, type ArmourTuning } from './armour';
+import {
+	foldingAway,
+	foldTurn,
+	holdsWheels,
+	inArmour,
+	stillLoading,
+	type Armour,
+	type ArmourTuning
+} from './armour';
+import { crestThrow, heapsIn, heldDown, onHeap, rideFloor, RUBBLE_FROM } from './rubbleRamp';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
@@ -1243,12 +1252,12 @@ function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
 /** A sliding Cyclone's end further into something than this (m) had no room to swing there (#3587). */
 const SNUG = 0.02;
 
-/** How many looks at the ground `climbed` takes from the middle out to a wheel, under 0.25 m apart. */
-const CLIMB_LOOKS = 4;
+/** How many looks at the ground `climbed` takes from the middle out to a wheel, close enough that a heap of rubble's side and a slab's edge on it (#3827) come up under a kerb a look. */
+const CLIMB_LOOKS = 8;
 
 /** The floor under `to`, reached along the ground from `from`, no step of the way higher than `kerb` (#2894). */
 function climbed(
-	boxes: readonly Box[],
+	under: (x: number, y: number, z: number) => number,
 	from: Vec3,
 	to: { readonly x: number; readonly z: number },
 	kerb: number
@@ -1256,12 +1265,7 @@ function climbed(
 	let y = from.y;
 	for (let i = 1; i <= CLIMB_LOOKS; i++) {
 		const k = i / CLIMB_LOOKS;
-		const floor = floorBelow(
-			boxes,
-			from.x + (to.x - from.x) * k,
-			y + kerb,
-			from.z + (to.z - from.z) * k
-		);
+		const floor = under(from.x + (to.x - from.x) * k, y + kerb, from.z + (to.z - from.z) * k);
 		if (Number.isFinite(floor)) y = floor;
 	}
 	return y;
@@ -1304,12 +1308,17 @@ function stepOnce(
 	const off = !engineOn(d);
 	// In the air (#3267) the wheels touch nothing: no pull, no brake, no steering, no grip, till it lands.
 	const air = !!d.air;
+	// Folding out of its armour (#3827) it runs on as its legs had it: at that speed, the way it went,
+	// its nose coming round to that. More bike than not, its rider has the bars and the pedals again.
+	const folding = !d.dead && foldingAway(d.armour);
+	const carried = folding && !air && holdsWheels(d.armour);
+	const free = air || carried;
 	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
 	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
 	const lifts = k.bike && t.wheelie;
 	const asked = pedals(intent, t, !!lifts);
 	const pedal = off ? (braking ? Math.max(-1, intent.forward) : 0) : asked.pedal;
-	const throttle = air ? 0 : pedal;
+	const throttle = free ? 0 : pedal;
 	// The brake slide (#3587): its back wheel loose, or let go and gripping again. In the air it waits.
 	const able = (!off || !!d.dry) && !inArmour(d) && !((d.wheelie ?? 0) > 0);
 	const slide =
@@ -1350,7 +1359,7 @@ function stepOnce(
 		else if (vf > k.reverse * throttle)
 			vf = Math.max(k.reverse * throttle, vf + k.accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
-	} else if (!air) vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
+	} else if (!air && !folding) vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
 	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
 	const brake =
 		!loose && ((throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5))
@@ -1379,14 +1388,14 @@ function stepOnce(
 	};
 	const wheelie = lifts ? wheelieStep(d.wheelie ?? 0, hands, rolled, dt, lifts) : 0;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
-	if (!air && !loose) vr *= Math.exp(-k.grip * dt);
+	if (!free && !loose) vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
 	const lost = (k.turnLoss ?? TURN_LOSS) * clamp(Math.abs(vf) / k.top, 0, 1);
 	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - lost);
-	const yawRate = air || loose || grips ? 0 : steer * k.turn * roll * Math.sign(vf);
+	const yawRate = free || loose || grips ? 0 : steer * k.turn * roll * Math.sign(vf);
 	const going = Math.hypot(vf, vr);
 	let swung = loose ? slideTurn(slide, steer, going, dt, t.slide!) : 0;
-	let heading = d.heading + yawRate * dt + swung;
+	let heading = d.heading + yawRate * dt + swung + (folding && free ? foldTurn(d, dt) : 0);
 	// The springs (#1342): read from the turn and the throttle, never the walls' shove.
 	// Sliding (#3587), it leans in to the way it turns, off the way it goes, until it has stopped.
 	const lean =
@@ -1396,8 +1405,8 @@ function stepOnce(
 				: leanStep(d, vf * yawRate, (vf - rolled) / dt, k, dt)
 			: d;
 	// The velocity in the old frame: next step reads it against the turned nose, which is the slide.
-	let vx = air ? d.vx : sin * vf + cos * vr;
-	let vz = air ? d.vz : cos * vf - sin * vr;
+	let vx = free ? d.vx : sin * vf + cos * vr;
+	let vz = free ? d.vz : cos * vf - sin * vr;
 	let x = d.x + vx * dt;
 	let z = d.z + vz * dt;
 	// Walls, posts, parked cars: whatever stands taller than a kerb, the body pushed out of it.
@@ -1452,6 +1461,10 @@ function stepOnce(
 	const walls = street.bodies?.length
 		? [...boxes, ...street.bodies.flatMap((b) => b.boxes)]
 		: boxes;
+	// To the Cyclone a heap of rubble is a ramp, over the slabs in it too (#3827).
+	const heaps = k.bike ? heapsIn(walls) : [];
+	const rideOn = (ux: number, uy: number, uz: number) =>
+		heaps.length ? rideFloor(walls, heaps, ux, uy, uz) : floorBelow(walls, ux, uy, uz);
 	// Streets and sidewalks only (drive/fence): a lawn, a stair, a lobby, kept off as softly as a kerb.
 	const fenced = fence?.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1) ?? [];
 	// Knocked onto a lawn before it was boarded (#3325), it drives off it.
@@ -1477,7 +1490,7 @@ function stepOnce(
 		// read as a wall at every few metres and wrecked it. Never under the middle's.
 		// The Cyclone's is climbed to a step at a time (#2894): up a steep heap of rubble.
 		const own = k.bike
-			? climbed(walls, { x, y: d.y, z }, c, t.kerb)
+			? climbed(rideOn, { x, y: d.y, z }, c, t.kerb)
 			: floorBelow(walls, c.x, d.y + t.kerb, c.z);
 		pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
@@ -1557,7 +1570,7 @@ function stepOnce(
 	if (swung && walled) {
 		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
 			const was = { x: c.x, z: c.z };
-			const own = climbed(walls, { x, y: d.y, z }, c, t.kerb);
+			const own = climbed(rideOn, { x, y: d.y, z }, c, t.kerb);
 			pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 			return Math.hypot(c.x - was.x, c.z - was.z) > SNUG;
 		});
@@ -1572,19 +1585,29 @@ function stepOnce(
 		}
 	}
 	// The ground under the body: up a kerb or a ramp, down off one under gravity.
-	const ground = floorBelow(walls, x, d.y + t.kerb, z);
+	const ground = rideOn(x, d.y + t.kerb, z);
 	let y = d.y;
 	let vy = d.vy;
-	const held = Number.isFinite(ground) && ground >= y - 0.05;
+	// Slowly over a heap of rubble, down its far side too (#3827).
+	const heaped = heaps.length > 0 && !air && vy === 0 && onHeap(heaps, d.x, d.y, d.z);
+	const speed = Math.hypot(vx, vz);
+	const grip = heaped && speed < RUBBLE_FROM ? heldDown(speed * dt) : 0;
+	const held = Number.isFinite(ground) && ground >= y - 0.05 - grip;
+	const thrownUp =
+		t.air && heaped && held ? crestThrow({ x, y: ground, z }, vx, vz, t.gravity, rideOn) : 0;
 	// A slope behind it throws it up where it ends (#3267), if its speed carries it clear of the ground.
 	const thrown =
-		t.air && !air && vy === 0
+		t.air && !air && vy === 0 && !heaped
 			? takeOff({ x, y: held ? ground : y, z }, vx, vz, ground, walls, t.kerb, t.gravity)
 			: null;
 	let flying = air;
 	let landed = 0;
 	if (thrown) {
 		({ y, vy } = thrown);
+		flying = true;
+	} else if (thrownUp) {
+		y = ground;
+		vy = thrownUp;
 		flying = true;
 	} else if (air) {
 		// Its own arc, whole: the step's half of gravity counted, so it rises as high as its speed says.
@@ -1626,7 +1649,10 @@ function stepOnce(
 	const under = flying
 		? LEVEL
 		: groundTilt(
-				(wx, wy, wz) => floorBelow(walls, wx, wy, wz),
+				// Up a heap of rubble (#3827) a wheel is more than a kerb over the middle: out to it along the slope.
+				heaps.length
+					? (wx, _, wz) => climbed(rideOn, { x, y, z }, { x: wx, z: wz }, t.kerb)
+					: rideOn,
 				{ x, y, z, heading },
 				// Two wheels in line (#2894) stand on no slope across them.
 				k.bike ? { hw: 0, hd: car.hd } : car,

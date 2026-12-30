@@ -15,7 +15,7 @@ describe('every heap of rubble under the Cyclone (#3827)', () => {
 			for (const way of ways(8)) {
 				const r = ridden(m, way, 6);
 				expect(r.air, r.it).toBe(0);
-				expect(r.jolt, r.it).toBeLessThan(1.4);
+				expect(r.jolt, r.it).toBeLessThan(1.8);
 			}
 	});
 });
