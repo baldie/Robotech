@@ -151,7 +151,7 @@ import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
 import type { ShopBoard } from './core/cassette/boards';
-import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
+import { alertMarks, createAlertMarks, createMarkAges, scoutMarks } from './ui/hud/alertMark';
 import {
 	createSongMarks,
 	pickSongNote,
@@ -2747,6 +2747,7 @@ const lockReticle = createLockReticle(hud);
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMarkEls = createAlertMarks(hud);
+const alertMarkAges = createMarkAges();
 // The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
 const songNoteOn = pickSongNote(search);
 const songMarks = createSongMarks(songMarkElement(hud));
@@ -7861,22 +7862,26 @@ engine.runRenderLoop(() => {
 			y: was.y + (now.y - was.y) * alpha + up,
 			z: was.z + (now.z - was.z) * alpha
 		});
+	alertMarkAges.frame();
 	alertMarkEls.update([
-		...alertMarks(run, noted).map(({ foe, glyph }) => ({
+		...alertMarks(run, noted, alertMarkAges, run.clock).map(({ foe, glyph }) => ({
 			glyph,
 			at: overHead(foe.before, foe.position, 13)
 		})),
 		// ...and over the Earth town's Scout (#2895), just clear of its back, unless dust hides it (#2899).
-		...scoutMarks(run.scouts, (s) => !!rules.storm?.stormHides(s.position, eyeNow)).map(
-			({ scout, glyph }) => ({
-				glyph,
-				at: overHead(
-					scout.before.position,
-					scout.position,
-					scout.enforcer ? 10.6 : scout.royal ? ROYAL_SIZE.y + 0.9 : 3.4
-				)
-			})
-		)
+		...scoutMarks(
+			run.scouts,
+			(s) => !!rules.storm?.stormHides(s.position, eyeNow),
+			alertMarkAges,
+			run.clock
+		).map(({ scout, glyph }) => ({
+			glyph,
+			at: overHead(
+				scout.before.position,
+				scout.position,
+				scout.enforcer ? 10.6 : scout.royal ? ROYAL_SIZE.y + 0.9 : 3.4
+			)
+		}))
 	]);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =
