@@ -18,9 +18,9 @@ export type MusicMomentId =
 	| 'earthBattle'
 	| 'earthDanger'
 	| 'earthTriumph'
-	| 'earthHallucination'
 	| 'earthOpening'
 	| 'earthRide'
+	| 'earthHallucination'
 	| 'credits';
 
 export interface MusicMoment {
@@ -53,10 +53,11 @@ export interface MusicMoment {
 
 /**
  * Every music moment in one list (#3471, #3581, #3719, #3744).
- * Adding a new moment (or enabling `earthHallucination` in #3713) is flipping
- * `inGame: true` here and wiring its branch in `core/audio/musicMoment.ts`.
- * `earthHallucination`, `earthOpening`, `earthRide` and `credits` stay
- * `inGame: false` until their moments wire them into playback.
+ * Adding a new moment is adding one entry here and its branch in
+ * `core/audio/musicMoment.ts`. `earthHallucination` (#3713) has no branch there:
+ * it plays over the soundtrack from `ui/hallucinationAudio.ts`, on the spell's clock.
+ * `earthOpening`, `earthRide` and `credits` stay `inGame: false` until their
+ * #3471 / #3411 slots wire them.
  */
 export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 	{
@@ -155,16 +156,6 @@ export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 		hasDefaultTrack: false
 	},
 	{
-		id: 'earthHallucination',
-		label: 'Hallucination',
-		placeholder: 'The lnvid',
-		fileName: 'earth_music_invid_hallucination',
-		loop: true,
-		fallback: 'start',
-		inGame: false,
-		hasDefaultTrack: false
-	},
-	{
 		id: 'earthOpening',
 		label: "Earth's opening",
 		placeholder: '',
@@ -180,6 +171,15 @@ export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 		fileName: 'earth_music_ride',
 		loop: true,
 		inGame: false,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthHallucination',
+		label: 'Hallucination',
+		placeholder: 'The lnvid',
+		fileName: 'earth_music_invid_hallucination',
+		loop: false,
+		inGame: true,
 		hasDefaultTrack: false
 	},
 	{

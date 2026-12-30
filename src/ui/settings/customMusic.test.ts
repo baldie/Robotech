@@ -218,7 +218,7 @@ describe('mountCustomMusic Settings UI (#3581, #3744)', () => {
 			await settle();
 
 			expect(controller.urlFor('earthDanger')).toBe('blob:danger-1');
-			expect(dom.pickLamp.textContent).toBe('1 of 10');
+			expect(dom.pickLamp.textContent).toBe('1 of 11');
 			expect(dangerSub.textContent).toBe('whatever_song_i_like.mp3');
 			expect(dangerReset.disabled).toBe(false);
 
@@ -336,7 +336,7 @@ describe('mountCustomMusic Settings UI (#3581, #3744)', () => {
 			dom.dirInput.dispatchEvent(new Event('change'));
 			await settle();
 
-			expect(dom.pickLamp.textContent).toBe('1 of 10');
+			expect(dom.pickLamp.textContent).toBe('1 of 11');
 			expect(dom.folderBtn.textContent).toBe('Change folder');
 			expect(dom.reset.hidden).toBe(false);
 

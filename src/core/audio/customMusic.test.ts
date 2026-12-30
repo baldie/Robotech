@@ -20,8 +20,8 @@ import {
 	type MusicMomentId
 } from './customMusic';
 
-describe('customMusic catalog (#3581, #3719, #3744)', () => {
-	it('holds all music moments in one list, with only wired moments active (Hallucination waits for #3713)', () => {
+describe('customMusic catalog (#3581, #3713, #3719, #3744)', () => {
+	it('holds all music moments in one list, with the wired slots active', () => {
 		expect(MUSIC_MOMENTS.map((m) => m.id)).toEqual([
 			'start',
 			'disc',
@@ -33,9 +33,9 @@ describe('customMusic catalog (#3581, #3719, #3744)', () => {
 			'earthBattle',
 			'earthDanger',
 			'earthTriumph',
-			'earthHallucination',
 			'earthOpening',
 			'earthRide',
+			'earthHallucination',
 			'credits'
 		]);
 		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.id)).toEqual([
@@ -48,9 +48,9 @@ describe('customMusic catalog (#3581, #3719, #3744)', () => {
 			'earthNewWave',
 			'earthBattle',
 			'earthDanger',
-			'earthTriumph'
+			'earthTriumph',
+			'earthHallucination'
 		]);
-		expect(ACTIVE_MUSIC_MOMENTS.some((m) => m.id === 'earthHallucination')).toBe(false);
 		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.fileName)).toEqual([
 			'game_music_start_loop',
 			'idol_song',
@@ -61,7 +61,8 @@ describe('customMusic catalog (#3581, #3719, #3744)', () => {
 			'earth_music_new_wave',
 			'earth_music_battle_loop',
 			'earth_music_danger_loop',
-			'earth_music_triumph'
+			'earth_music_triumph',
+			'earth_music_invid_hallucination'
 		]);
 	});
 
@@ -307,6 +308,17 @@ describe('Settings menu formatting', () => {
 			isCustom: false,
 			needsAttention: true,
 			canReset: true
+		});
+		expect(rows.find((r) => r.id === 'earthHallucination')).toEqual({
+			id: 'earthHallucination',
+			label: 'Hallucination',
+			placeholder: 'The lnvid',
+			fileName: 'earth_music_invid_hallucination',
+			status: "Game's track (silent)",
+			trackName: '',
+			isCustom: false,
+			needsAttention: false,
+			canReset: false
 		});
 	});
 

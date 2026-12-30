@@ -55,6 +55,7 @@ import { pickBloom } from './bloom/looks';
 import { pickCityAir } from './city/cityAir';
 import { pickFilmPass } from '../core/city/pick';
 import { createFilmPass } from './city/filmPass';
+import { createHallucinationPass } from './city/hallucinationPass';
 import { pickCityLights } from './city/cityLights';
 import { cityLookOf, setCityAir } from './city/haze';
 import { TOWN_LIGHT } from './city/townLight';
@@ -171,6 +172,8 @@ export interface GameScene {
 	readonly craftShown: number;
 	/** Compiles the craft's close-camera fade ahead (render/bodyFade `arm`). */
 	armCraftFade(): Promise<void>;
+	/** Updates the Flowers of Life pink hallucination post-process (#3713). */
+	hallucination(intensity: number, clockMs: number, reducedMotion: boolean): void;
 	/** Shows or hides what only space has: the SDF-1's hull and its breach (#215).
 	 * Inside the city they are all around the fighter, never in view; a replay
 	 * brings them back as they were.
@@ -516,6 +519,8 @@ export async function createScene(
 	// Film contrast (#2441), over the bloomed frame, and only while the city is what is drawn.
 	const cityFilm = cityAir.film && pickFilmPass(search) ? createFilmPass(scene, camera) : null;
 	cityFilm?.show(biome !== 'space');
+	// Flowers of Life hallucination overlay (#3713): attached only while active (0 cost otherwise).
+	const flowerHallucination = createHallucinationPass(scene, camera, lowPower);
 	const headLook = pickHeadLook(search);
 	const wingSweep = pickWingSweep(search);
 	const catapultCrouch = pickCatapultCrouch(search);
@@ -737,6 +742,7 @@ export async function createScene(
 		},
 		showSpace(on) {
 			cityFilm?.show(!on);
+			if (on) flowerHallucination.frame(0, 0, false);
 			// The breach's smoke and sparks are not meshes: they stop with it.
 			mission.breachEffects(on);
 			if (!on && !hidden) {
@@ -755,6 +761,9 @@ export async function createScene(
 				for (const [mesh, enabled] of hidden) mesh.setEnabled(enabled);
 				hidden = null;
 			}
+		},
+		hallucination(intensity, clockMs, reducedMotion) {
+			flowerHallucination.frame(intensity, clockMs, reducedMotion);
 		},
 		deckStrobes(phase, phaseMs) {
 			deckStrobesView?.update(phase, phaseMs);
