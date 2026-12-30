@@ -4,7 +4,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/hands.checks';
+import { code, hands, use } from '../players/hands.checks';
 import {
 	applyHit,
 	stepRun,
@@ -228,6 +228,33 @@ describe('a Shock Trooper in the town (#3425)', () => {
 			expect(after.discs ?? []).toEqual([]);
 			expect(after.death.mia).toBeNull();
 		}
+	});
+
+	it('breaks out at a pilot sitting still on a running Cyclone instead of shuttling until the tank runs dry (#3776)', () => {
+		const { sim: sim8, world: w8 } = townOf(8);
+		const r8 = buildCityRules(dataOf(8, '&bigger=waves'), code, { sim: sim8 });
+		const base = begin(r8);
+		const bike0 = base.cars![0]!;
+		const mounted = stepRun(
+			placePilot(base, r8, { x: bike0.x, y: 0, z: bike0.z - 0.9 }, 0),
+			use,
+			r8
+		).run;
+		expect(mounted.drive?.cls).toBe('cyclone');
+		const q = at(-117.9, 25.8);
+		let run: Run = {
+			...mounted,
+			drive: { ...mounted.drive!, x: q.x, z: q.z, vx: 0, vz: 0 },
+			foot: { ...mounted.foot!, position: q },
+			scouts: [trooperAt(w8, { x: -70.7, z: 45.5 }, 0, 50)]
+		};
+		let broke = false;
+		for (let t = 0; t < 60 * 60 && !run.death.mia && !broke; t++) {
+			const step = stepRun(run, STILL, r8);
+			if (step.scouts?.breaks?.length) broke = true;
+			run = step.run;
+		}
+		expect(broke).toBe(true);
 	});
 });
 
