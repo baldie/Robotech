@@ -1,12 +1,21 @@
 // Scrap (#3438), played as the game plays it: the pilot's hands through `stepRun`.
 import { describe, expect, it } from 'vitest';
 import { HOLDS } from '../hold/hold';
+import { STEP_MS } from '../loop';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { calm } from '../players/stepWorld.checks';
-import { hands } from '../players/hands.checks';
-import { activeHold, repairNow, useOffer, type Run } from '../run';
+import { hands, use } from '../players/hands.checks';
+import {
+	activeHold,
+	driveOffer,
+	offersBike,
+	repairNow,
+	useOffer,
+	type Run,
+	type RunRules
+} from '../run';
 import { CELLS } from './cells';
 import * as waves from './invidWaves.checks';
 import { MINE } from './mines';
@@ -247,13 +256,19 @@ describe('taking it (#3438)', () => {
 
 const BIKE = rules.drive!.standing![0]!.id;
 const healthOf = (run: Run) => run.cars!.find((c) => c.id === BIKE)!.health;
-/** `run` with a repair kit in hand, `heldMs` of it used, and the Cyclone, hurt, at the pilot's right. */
-function besideHurt(run: Run, heldMs = 0): Run {
+/** `run` with the Cyclone standing in reach at the pilot's right. */
+function bikeBy(run: Run, r = rules): Run {
 	const { position, yaw } = run.foot!;
 	const side = { x: position.x + Math.cos(yaw) * 0.95, z: position.z - Math.sin(yaw) * 0.95 };
+	const bike = r.drive!.standing![0]!.id;
+	return { ...run, cars: run.cars!.map((c) => (c.id === bike ? { ...c, ...side } : c)) };
+}
+/** `run` with a repair kit in hand, `heldMs` of it used, and the Cyclone, hurt, at the pilot's right. */
+function besideHurt(run: Run, heldMs = 0): Run {
+	const by = bikeBy(run);
 	return {
-		...run,
-		cars: run.cars!.map((c) => (c.id === BIKE ? { ...c, ...side, health: 1 } : c)),
+		...by,
+		cars: by.cars!.map((c) => (c.id === BIKE ? { ...c, health: 1 } : c)),
 		repair: { ...run.repair!, toolkit: true, heldMs }
 	};
 }
@@ -330,6 +345,59 @@ describe('beside a spot, whatever is in hand (#3438)', () => {
 		expect(steps.some((s) => s.repair?.repaired)).toBe(false);
 		expect(last(steps).repair).toEqual(by.repair);
 		expect(healthOf(last(steps))).toBe(1);
+	});
+
+	it('says a tap gets on the Cyclone beside a part, or into a wrecked car, just when one does (#3942)', () => {
+		const offers = (run: Run, r = rules) => [useOffer(run, r), driveOffer(run, r)];
+		const pump = at(placeOf('pump'));
+		const by = bikeBy(pump);
+		expect(offers(pump)).toEqual(['salvage', null]);
+		expect(offers(by)).toEqual(['salvage', 'in']);
+		expect(offersBike(by, rules)).toBe(true);
+		// Still said as the salvage's ring fills.
+		expect(offers(last(play(by, 1000, held(Infinity))))).toEqual(['salvage', 'in']);
+		// Tapping gets on the Cyclone.
+		const [down] = play(by, 10, held(0));
+		expect(down!.run.drive ?? null).toBeNull();
+		expect(last(play(down!.run, 10, TAP)).drive?.id).toBe(BIKE);
+		// With an empty tank, the tap is refused and nothing says Get on.
+		const dry = { ...by, tank: { ...by.tank!, level: 0 } };
+		expect(offers(dry)).toEqual(['salvage', null]);
+		const [dryDown] = play(dry, 10, held(0));
+		const [dryTap] = play(dryDown!.run, 10, TAP);
+		expect(dryTap!.run.drive ?? null).toBeNull();
+		expect(dryTap!.cells).toEqual({ refused: 'empty' });
+		// Something lying at the pilot's feet takes the tap instead of the Cyclone.
+		const { x, y, z } = by.foot!.position;
+		const hand = by.hand!;
+		const lying: Run = {
+			...by,
+			hand: {
+				...hand,
+				dropped: [{ id: hand.next, item: { kind: 'mine' as const }, at: { x, y, z }, yaw: 0 }],
+				next: hand.next + 1
+			}
+		};
+		expect(offers(lying)).toEqual(['pickSalvage', null]);
+		const [lieDown] = play(lying, 10, held(0));
+		const lieTap = last(play(lieDown!.run, 10, TAP));
+		expect(lieTap.mines!.held).toBe(true);
+		expect(lieTap.drive ?? null).toBeNull();
+		// At a shining wrecked car with no bike near, a tap gets in and the offer says so.
+		const wreck = at(CAR);
+		expect(offers(wreck)).toEqual(['salvage', 'dead']);
+		expect(offersBike(wreck, rules)).toBe(false);
+		const [wreckDown] = play(wreck, 10, held(0));
+		expect(last(play(wreckDown!.run, 10, TAP)).drive).toBeTruthy();
+		// `?usekey=old` never taps, so the key put down and let go boards nothing and nothing is offered.
+		const old = rulesFor('&scout=off&usekey=old');
+		const oldBy = bikeBy(at(placeOf('pump'), begin(old), old), old);
+		const keyUp = hands({ exitDown: () => false, exitUp: () => true });
+		const keyed = (run: Run, r: RunRules) =>
+			last(play(last(play(run, STEP_MS, { ...use, exitDown: () => true }, r)), STEP_MS, keyUp, r));
+		expect(keyed(by, rules).drive?.id).toBe(BIKE);
+		expect(offers(oldBy, old)).toEqual(['salvage', null]);
+		expect(keyed(oldBy, old).drive ?? null).toBeNull();
 	});
 });
 
