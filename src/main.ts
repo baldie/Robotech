@@ -3353,7 +3353,8 @@ const armourWire: ArmourWireDeps = {
 		if (!struck) cityHit()?.('missile', at);
 	},
 	blow: (shake) => graze.jolt(shake),
-	gun: (blaster) => blasterView?.step(blaster)
+	gun: (blaster) =>
+		blasterView?.step(blaster, { weapon: 'armour', level: truckLevel(run.trucks, 'gun') })
 };
 /** Whether the saddle gun (#3270) has heat to show. */
 const saddleHot = (gun: NonNullable<Run['drive']>['saddle']): boolean =>
@@ -5679,8 +5680,13 @@ engine.runRenderLoop(() => {
 			if (step.gun.cue === 'overheat') shieldSound.overheat();
 			else if (step.gun.cue === 'dry') shieldSound.dry();
 		}
-		// The pilot's hand blaster (#2896).
-		blasterView?.step(step.blaster);
+		// The pilot's hand blaster (#2896) and Cyclone's saddle gun (#3270); level follows Lunk's truck (#3469).
+		blasterView?.step(
+			step.blaster,
+			step.blaster?.saddle
+				? { weapon: 'saddle', level: 0 }
+				: { weapon: 'blaster', level: truckLevel(step.run.trucks, 'blaster') }
+		);
 		armourSeen(step.armour, armourWire);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
@@ -6724,8 +6730,8 @@ engine.runRenderLoop(() => {
 				scene: game.scene,
 				gunFx,
 				sound: {
-					blaster: () => {
-						if (!riderLaser.fire()) shieldSound.blaster();
+					blaster: (shotSound) => {
+						if (!riderLaser.fire(shotSound?.weapon, shotSound?.level)) shieldSound.blaster();
 					},
 					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
 					dry: () => shieldSound.dry()
