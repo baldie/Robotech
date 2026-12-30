@@ -3,7 +3,7 @@
 // paid in scrap between waves, surviving the spare Cyclone and Victory into endless.
 import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
-import { ARMOUR, ARMOUR_SLOTS, standsArmoured } from '../drive/armour';
+import { ARMOUR, ARMOUR_SLOTS, createArmour, standsArmoured } from '../drive/armour';
 import { ECONOMY, STORE_ITEMS, TRUCK_ITEMS, type Goods } from '../economy/economy';
 import { applyAct } from '../net/acts';
 import { buildCityRules } from '../net/cityRules';
@@ -20,6 +20,7 @@ import { CELLS } from './cells';
 import { ENFORCER, enforcerAt } from './enforcer';
 import { enforcerTakes, outOf } from './enforcerBody';
 import { BELT, PICKUP } from './pickups';
+import { total } from './pickups.checks';
 import { ROYAL, royalAt } from './royal';
 import { scoutAt, scoutUp } from './scout';
 import { dataOf, townOf } from './scout.checks';
@@ -336,6 +337,79 @@ describe('Lunk’s truck shop on Earth (#3439)', () => {
 		};
 		expect(truckRefusal(tight, rules, 'canister' as Goods as never)).toBe('full');
 		expect(buyOne(tight, 'canister').run.scrap!.have).toBe(10);
+	});
+
+	it('leaves what a bought canister has no room for on the ground, never destroyed (#3966)', () => {
+		// [tank, belt] before, [tank, belt, ground] after.
+		const cases = [
+			[10, 8, 10, 9, 2],
+			[9, 9, 10, 9, 2],
+			[8.5, 9, 10, 9, 1.5],
+			[9.5, 7, 9.5, 9, 1],
+			[8.5, 7.5, 10, 9, 0]
+		] as const;
+		for (const [level, belt, toTank, toBelt, ground] of cases) {
+			const name = `tank ${level}, belt ${belt}`;
+			const base = scrap(tank(open(), level), 10);
+			const start: Run = { ...base, cells: { ...base.cells!, belt, whole: 0 } };
+			const { run, store } = buyOne(start, 'canister');
+			expect(store, name).toEqual({ bought: 'canister' });
+			expect(run.scrap!.have, name).toBe(10 - 3);
+			expect(total(run) - total(start), `${name}: every tick paid for`).toBeCloseTo(CELLS.cell, 6);
+			expect(run.tank!.level, name).toBeCloseTo(toTank, 6);
+			expect(run.cells!.belt, name).toBeCloseTo(toBelt, 6);
+			const loose = run.cells!.droplets ?? [];
+			expect(
+				loose.reduce((n, d) => n + d.ticks, 0),
+				name
+			).toBeCloseTo(ground, 6);
+			const feet = run.foot!.position;
+			for (const { at, ticks } of loose) {
+				expect(ticks, name).toBeLessThanOrEqual(PICKUP.bead + 1e-6);
+				expect(Math.hypot(at.x - feet.x, at.z - feet.z), name).toBeLessThan(PICKUP.foot);
+				expect(Math.abs(at.y - feet.y), name).toBeLessThan(0.5);
+			}
+			// With the belt emptied, they come to the pilot like any other droplet.
+			const roomy: Run = { ...run, cells: { ...run.cells!, belt: 0 } };
+			const later = last(play(roomy, 120));
+			expect(later.cells!.belt, `${name}: picked up again`).toBeCloseTo(ground, 6);
+		}
+	});
+
+	it('leaves the rest beside the Cyclone when bought in the saddle or in armour (#3966)', () => {
+		const at = trucks[0]!;
+		for (const armoured of [false, true]) {
+			const name = armoured ? 'in armour' : 'in the saddle';
+			const on = last(play(behind(), 1, use));
+			expect(on.drive?.cls, name).toBe('cyclone');
+			const armour = { ...createArmour(), k: 1, up: true };
+			const spot = armoured ? truckTail(at, 0.4, -1.8) : truckTail(at, 3);
+			const parked: Run = {
+				...on,
+				drive: {
+					...on.drive!,
+					...spot,
+					y: 0,
+					heading: at.yaw + Math.PI,
+					vx: 0,
+					vz: 0,
+					...(armoured ? { armour } : {})
+				},
+				foot: { ...on.foot!, position: { x: spot.x, y: 0, z: spot.z } }
+			};
+			const ready = scrap(tank(last(play(parked, OPENS)), 9), 10);
+			const start: Run = { ...ready, cells: { ...ready.cells!, belt: BELT, whole: 0 } };
+			const { run, store } = buyOne(start, 'canister');
+			expect(store, name).toEqual({ bought: 'canister' });
+			expect(total(run) - total(start), name).toBeCloseTo(CELLS.cell, 1);
+			const loose = run.cells!.droplets ?? [];
+			expect(
+				loose.reduce((n, d) => n + d.ticks, 0),
+				name
+			).toBeCloseTo(2, 1);
+			for (const d of loose)
+				expect(Math.hypot(d.at.x - spot.x, d.at.z - spot.z), name).toBeLessThan(PICKUP.ride);
+		}
 	});
 
 	it('keeps every level on the spare Cyclone and through Victory into endless, resets on a new run, and leaves Macross City alone', () => {
