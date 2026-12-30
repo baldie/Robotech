@@ -113,6 +113,8 @@ export interface DevOptions {
 	savePerf(on: boolean): void;
 	/** Send timings to Mach (#3864): takes hold at once, no reload. */
 	timings: Pick<TimingsSwitch, 'row' | 'set'>;
+	/** Keep Protoculture full (#4044, core/earth/fullTank): takes hold at once, no reload. */
+	fullTank: { on(): boolean; set(on: boolean): void };
 	/** Applies either control: both are read at boot. */
 	reload(): void;
 }
@@ -431,7 +433,7 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 
 /**
  * The Dev section (#2024, #2122, #2160): Start in biome picker, Frame capture
- * switch and Send timings to Mach (#3864).
+ * switch, Send timings to Mach (#3864) and Keep Protoculture full (#4044).
  * A tap stores the pick; the Reload button shows while the next boot would differ.
  */
 function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
@@ -445,6 +447,8 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const timingsButton = section.querySelector<HTMLButtonElement>('#send-timings')!;
 	const timingsLamp = timingsButton.querySelector('b')!;
 	const timingsAbout = section.querySelector<HTMLElement>('#send-timings-about')!;
+	const tankButton = section.querySelector<HTMLButtonElement>('#full-tank')!;
+	const tankLamp = tankButton.querySelector('b')!;
 	const reload = section.querySelector<HTMLButtonElement>('#dev-reload')!;
 	let stored = options.booted;
 	let perfStored = options.perfBooted;
@@ -466,8 +470,15 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		options.timings.set(!options.timings.row().on);
 		render();
 	});
+	tankButton.addEventListener('click', () => {
+		options.fullTank.set(!options.fullTank.on());
+		render();
+	});
 	reload.addEventListener('click', () => options.reload());
 	function render() {
+		const full = options.fullTank.on();
+		tankButton.setAttribute('aria-checked', String(full));
+		tankLamp.textContent = full ? 'On' : 'Off';
 		const timings = options.timings.row();
 		timingsButton.setAttribute('aria-checked', String(timings.on));
 		timingsLamp.textContent = timings.on ? 'On' : 'Off';
