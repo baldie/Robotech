@@ -8930,11 +8930,8 @@ function stepBody(
 		if (!lifted) step = keepOverFloor(craft, step, ride, guardian);
 		mode = step.mode;
 		const driven = drive(run, drivePress, footIntent, rules, (press || hold) && !watching);
-		// The cars a driven car shoved (#1343) skid on to a stop.
-		// In a shared world they skid on once a tick, whatever this player flies (`skidded`).
-		const slid = run.others
-			? driven?.cars
-			: slideMoved(driven?.cars ?? run.cars, rules, driven?.drive?.id ?? null);
+		// Shoved or falling cars skid on in `skidded` once a tick, whatever this player flies (#1343, #2429, #3777).
+		const slid = driven?.cars;
 		const onFoot = driven
 			? {
 					pilot: driven.pilot,
@@ -9694,10 +9691,10 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 	return { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
 }
 
-/** A shared world's shoved cars skid on (#2429), in the one step a tick that moves the world. */
+/** Shoved or falling cars skid on (#1343, #2429, #3777), once a tick, whatever this player flies. */
 function skidded(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
-	if (!run.others || worldDone(run)) return step;
+	if (worldDone(run)) return step;
 	const cars = slideMoved(run.cars, rules, run.drive?.id ?? null);
 	return cars === run.cars || !cars ? step : { ...step, run: { ...run, cars } };
 }
@@ -9709,7 +9706,11 @@ function skidded(step: RunStep, rules: RunRules): RunStep {
  */
 function rideAlong(run: Run, code: NonNullable<RunRules['drive']>['code']): Drive | null {
 	const d = run.drive ?? null;
-	const car = run.others && d?.seat === 'passenger' && run.cars?.find((c) => c.id === d.id);
+	// A shared world's passenger (`drivenBy` is a PlayerId string) still takes over the car if their driver leaves them alone.
+	const car =
+		(run.others || typeof d?.drivenBy === 'string') &&
+		d?.seat === 'passenger' &&
+		run.cars?.find((c) => c.id === d.id);
 	if (!d || !car) return d;
 	return code.rideNow(d, { ...car, seatFree: 'passenger' }, STEP_MS) ?? d;
 }

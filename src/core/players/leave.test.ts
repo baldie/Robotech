@@ -3,8 +3,10 @@
  * what was the player's goes, what they only had stays. On a real city.
  */
 import { describe, expect, it } from 'vitest';
+import { DRIVE } from '../drive/drive';
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
+import { STEP_MS } from '../loop';
 import { buildCityRules } from '../net/cityRules';
 import { cityRulesData } from '../net/rules';
 import { startRun, type StartStage } from '../net/start';
@@ -95,6 +97,51 @@ describe('leaving a world (#2434)', () => {
 		});
 		const after = leaveWorld(carrying, 'ada', rules);
 		expect(after.cars!.find((c) => c.id === id)!.y).toBeLessThan(parked.y + 1);
+	});
+
+	it('a car left in mid-air falls to the street for whoever stays (#3777)', () => {
+		const world = go(pair(start({ kind: 'drive', dying: false })), 60);
+		const ada = seatOf(world, 'ada');
+		const d = ada.drive!;
+		// Lift off a hop (rising), at the exact apex (vy = 0), and one tick below the apex (vy = g*dt).
+		for (const vy of [0.5, 0, DRIVE.gravity * (STEP_MS / 1000)]) {
+			const lifted = withSeat(world, 'ada', {
+				...ada,
+				drive: { ...d, y: d.y + 1.2, air: true, vy, vz: 12 }
+			});
+			const left = leaveWorld(lifted, 'ada', rules);
+			const end = go(left, 600);
+			const car = end.cars!.find((c) => c.id === d.id)!;
+			expect(car.y, `vy=${vy}`).toBeCloseTo(d.y, 3);
+			expect(car.vy, `vy=${vy}`).toBeUndefined();
+		}
+	});
+
+	it('a car left in mid-air with a passenger still in it lands cleanly with them (#3777)', () => {
+		const world = go(pair(start({ kind: 'drive', dying: false })), 60);
+		const ada = seatOf(world, 'ada');
+		const ben = seatOf(world, 'ben');
+		const d = ada.drive!;
+		const aloft = { ...d, y: d.y + 0.34, air: true as const, vy: -10, vx: 0, vz: 0 };
+		let riding = withSeat(world, 'ada', { ...ada, drive: aloft });
+		riding = withSeat(riding, 'ben', {
+			...ben,
+			mode: ada.mode,
+			foot: ada.foot,
+			footBefore: ada.footBefore,
+			drive: { ...aloft, seat: 'passenger', drivenBy: 'ada' }
+		});
+		// While ada is still driving in the air, stepping the world never strips drivenBy from ada's car.
+		const mid = go(riding, 1);
+		expect(mid.cars!.find((c) => c.id === d.id)!.drivenBy).toBe('ada');
+		const left = leaveWorld(riding, 'ada', rules);
+		// On the handoff tick, ben still cannot bail out in mid-air.
+		const handed = stepWorld(left, { ben: { ...hands(), exit: () => true } }, rules).world;
+		expect(handed.players['ben']!.drive).toBeTruthy();
+		const end = go(handed, 300);
+		const benDrive = end.players['ben']!.drive!;
+		expect(benDrive.y).toBeCloseTo(d.y, 3);
+		expect(benDrive.air).toBeUndefined();
 	});
 });
 
