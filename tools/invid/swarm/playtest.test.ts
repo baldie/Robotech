@@ -138,4 +138,11 @@ describe('the scenes in town 5', () => {
 			expect(town.way(s, player, shut).long).toBeGreaterThan(town.way(s, player).long);
 		}
 	});
+
+	it('escape: Scouts feel the running engine before the dismount cuts it', () => {
+		const got = capture(linkOf('escape', 'c'), 4);
+		expect(got.start).toHaveLength(5);
+		expect(got.events.some((e) => e.direct === 'engine')).toBe(true);
+		expect(got.events.some((e) => e.direct === 'quarry')).toBe(false);
+	});
 });
