@@ -3998,7 +3998,8 @@ export type UseOffer =
 
 /**
  * The player's hold on offer now (#1764), the one record the HUD draws its
- * ring from: the repair's beside the damaged Veritech with a kit; else the
+ * ring from: the repair's beside the damaged Veritech with a kit, but at a
+ * shining part (#3438, `repairNow`); else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
  * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
  * roof and not let go; else a shining part's (#3438); else a mine's (#2901); else the pour's at
@@ -4023,9 +4024,13 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	);
 }
 
-/** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
+/**
+ * What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing.
+ * Nothing at a shining part (#3438), whose hold comes first, as `useOffer` says.
+ */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
-	return ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	const fix = ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	return fix && rules.scrap && rules.scrap.code.salvageNow(run, rules) !== null ? null : fix;
 }
 
 /**
@@ -8854,7 +8859,8 @@ function stepBody(
 				: handed;
 		const fixed =
 			fix && !watching && onFoot.pilot && !barred
-				? useRepair(taped, fix, mate, pressed, holding, rules)
+				? // The Use still down from something else (./earth/cells `deaf`) mends nothing.
+					useRepair(taped, fix, mate, pressed, holding && !run.cells?.deaf, rules)
 				: taped;
 		const handed2 =
 			onFoot.pilot && !watching && !onFoot.event?.boarded

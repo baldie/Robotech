@@ -3844,7 +3844,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	// The shared hold's ring (#1764): drawn from core's one hold record.
 	const fill = holdProgress(activeHold(run, rules));
 	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
-	const held = offered && useHeld();
+	const held = offered && useHeld() && !run.cells?.deaf;
 	repairOffered = offered;
 	repairRing.show(offered ? fill : null);
 	// The new scheme's prompt (#920) is drawn with the other Use actions, in useFrame.
