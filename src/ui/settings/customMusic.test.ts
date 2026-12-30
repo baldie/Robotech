@@ -238,9 +238,9 @@ describe('mountCustomMusic Settings UI (#3581)', () => {
 
 			expect(dom.panel.hidden).toBe(false);
 			expect(dom.pickSpan.textContent).toBe('Change music folder');
-			expect(dom.pickLamp.textContent).toBe('1 of 10');
+			expect(dom.pickLamp.textContent).toBe('1 of 11');
 			expect(dom.reset.hidden).toBe(false);
-			expect(dom.list.children).toHaveLength(10);
+			expect(dom.list.children).toHaveLength(11);
 			const listedNames = dom.list.children.map((li) => li.querySelector('small')?.textContent);
 			for (const expected of [
 				'game_music_start_loop',
@@ -252,7 +252,8 @@ describe('mountCustomMusic Settings UI (#3581)', () => {
 				'earth_music_new_wave',
 				'earth_music_battle_loop',
 				'earth_music_danger_loop',
-				'earth_music_triumph'
+				'earth_music_triumph',
+				'earth_music_invid_hallucination'
 			]) {
 				expect(listedNames).toContain(`File name: ${expected}`);
 			}

@@ -1,6 +1,7 @@
 /** The Cyclone's saddle gun (#3270) in `stepRun`: when it fires, where it bears and what it lands on. The gun is ./saddleGun's. */
 import type { Placement } from '../city/dressing';
 import { itemSize } from '../city/kits';
+import { hallucinationDisarms } from '../earth/hallucination';
 import { scoutTargets, scoutUp } from '../earth/scout';
 import { STEP_MS } from '../loop';
 import { clamp, length, scale, sub, type Vec3 } from '../math';
@@ -24,6 +25,7 @@ export function saddled(run: Run, rules: RunRules): boolean {
 		// Put away in the opening, as the hand blaster is (#2913).
 		!run.opening &&
 		!run.death.mia &&
+		!hallucinationDisarms(run.hallucination) &&
 		flying(run.mission) &&
 		canShootNow(run.places)
 	);
