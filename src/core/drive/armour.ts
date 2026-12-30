@@ -23,6 +23,7 @@ import {
 	type BlasterTuning
 } from '../onfoot/blaster';
 import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '../onfoot/pilot';
+import type { Slash } from './armBlade';
 import type { Drive } from './drive';
 import type { SkidTuning } from './skid';
 
@@ -182,6 +183,8 @@ export interface Armour {
 	readonly skid?: { readonly jump?: true };
 	/** It glides over the ground at a sprint (#3393). Absent: it does not. */
 	readonly hover?: true;
+	/** Its arm blade swinging, or not ready to again (#3817, ./armBlade). Absent: it is ready. */
+	readonly slash?: Slash;
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;

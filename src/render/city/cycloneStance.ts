@@ -14,6 +14,7 @@
 import { clamp, smoothstep } from '../../core/math';
 import { add, cross, dot, length, multiply, rotateVector, scale, sub } from '../../core/math';
 import type { Quat, Vec3 } from '../../core/math';
+import { swingAt, swingWay } from './armBladeSwing';
 import { back, carry, turnAbout, unit, within, type JointAt } from './cycloneRider';
 
 export const STANCE = {
@@ -135,6 +136,8 @@ export interface StancePose {
 	readonly hover?: number;
 	/** How much of its run its legs do: 0 none .. 1 all of it. Absent: all that `hover` leaves. */
 	readonly steps?: number;
+	/** Ms since its right arm began to swing the blade (#3817). Absent: it does not. */
+	readonly slash?: number;
 	/** Seconds, for its breathing. */
 	readonly time: number;
 	/** Out of the change's last moment and into its own stance: 0 .. 1. */
@@ -311,6 +314,7 @@ export function cycloneStance(
 		const step = STANCE.step + (STANCE.sprintStep - STANCE.step) * over;
 		const reach = Math.min(step, p.pace * 0.6);
 		const down = clamp(reach / p.pace, 0.15, 0.6);
+		const slash = swingAt(p.slash);
 		const breath = Math.sin(p.time * 1.7) * 0.006 * (1 - going);
 		const bob = -STANCE.bob * going * Math.cos(2 * Math.PI * (p.stride - down));
 		const hips = place('hips');
@@ -352,7 +356,11 @@ export function cycloneStance(
 		const hip = about(sink, hips, tilt);
 		out.set('hips', hip);
 		const bend = lean.ahead * 0.6 + STANCE.brace.lean * brace - p.pitch * STANCE.bend - jolt;
-		const chestYaw = -2 * sway - gunSign * STANCE.brace.yaw.chest * brace * (1 - 0.45 * going);
+		const chestYaw =
+			-2 * sway -
+			gunSign * STANCE.brace.yaw.chest * brace * (1 - 0.45 * going) +
+			// Its shoulders go round with the blade (#3817).
+			slash.held * slash.yaw * 0.3;
 		const twist = multiply(
 			turnAbout(Y, chestYaw),
 			multiply(turnAbout(X, bend), turnAbout({ x: 0, y: 0, z: 1 }, lean.right * 0.6))
@@ -534,7 +542,18 @@ export function cycloneStance(
 				multiply(part(turn, Math.max(0.75 * p.settle, mine, freeBrace)), back(upArm.turn))
 			);
 			const kick = guns ? p.kick * STANCE.kick : 0;
-			const lowerArm = { turn: fore.turn, by: add(fore.by, scale(point, -kick)) };
+			let lowerArm: Move = { turn: fore.turn, by: add(fore.by, scale(point, -kick)) };
+			if (side === 'R' && slash.held > 0) {
+				// The blade's swing (#3817): the elbow a little behind it, the blade out along the way it points.
+				const { held: by, yaw } = slash;
+				const upWas = unit(rotateVector(upArm.turn, bone));
+				const upTo = swingWay(yaw * 0.7, 0.1);
+				upArm = about(upArm, shoulder, part(least(upWas, upTo), by));
+				const bladeWas = unit(rotateVector(lowerArm.turn, barrel));
+				const bladeTo = swingWay(yaw);
+				const turned = multiply(part(least(bladeWas, bladeTo), by), lowerArm.turn);
+				lowerArm = about(upArm, elbow, multiply(turned, back(upArm.turn)));
+			}
 			out.set(`upper_arm_${side}`, upArm);
 			out.set(`lower_arm_${side}`, lowerArm);
 			out.set(`hand_${side}`, lowerArm);

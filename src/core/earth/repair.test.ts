@@ -384,4 +384,81 @@ describe('Earth roadside stops and repair kits (#3435)', () => {
 		const reached = steps.some((s) => apart(s.run.scouts![0]!.position, back) < 3.4);
 		expect(reached, 'Invid reaches the pilot at the back wall').toBe(true);
 	});
+
+	it('taking a kit off a rack beside a Cyclone leaves the pilot on foot on release and lets a hold flow into repair (#3938)', () => {
+		const PRESS = hands({ exit: () => true, exitDown: () => true });
+		const KEPT = hands({ exitDown: () => true });
+		const UP = hands({ exitDown: () => false, exitUp: () => true });
+		const QUICK = hands({ exit: () => true, exitDown: () => false, exitUp: () => true });
+		const HOLD_TICKS = Math.ceil(HOLDS.press / STEP_MS);
+
+		const rack = rules.repair!.racks[0]!;
+		const t = sim.layout.trucks![0]!;
+		const dx = t.x - rack.at.x;
+		const dz = t.z - rack.at.z;
+		const d = Math.hypot(dx, dz) || 1;
+		const nx = dx / d;
+		const nz = dz / d;
+		const stand = { x: rack.at.x + nx * 1.1, y: 0, z: rack.at.z + nz * 1.1 };
+		const bikeSpot = { x: stand.x + nx * 1.2, y: 0, z: stand.z + nz * 1.2 };
+
+		const atRack = (health: number, tankLevel = 5, belt = 0): Run => {
+			const base = begin();
+			const withBike: Run = {
+				...base,
+				tank: { ...base.tank!, level: tankLevel },
+				cells: { ...base.cells!, belt, whole: belt },
+				cars: base.cars!.map((c) =>
+					c.id === bikeId ? { ...c, x: bikeSpot.x, y: bikeSpot.y, z: bikeSpot.z, health } : c
+				)
+			};
+			return placePilot(withBike, rules, stand, faceSpot(stand, rack.at));
+		};
+		const tapUse = (run: Run): Run =>
+			last(play(last(play(last(play(run, 1, PRESS)), 4, KEPT)), 1, UP));
+
+		// 1. Hurt Cyclone beside the rack: tapping Use takes the kit and leaves the pilot on foot.
+		const start = atRack(1);
+		expect(useOffer(start, rules)).toBe('kit');
+		const afterTap = tapUse(start);
+		expect(afterTap.repair!.toolkit).toBe(true);
+		expect(afterTap.drive ?? null, 'release of kit-take tap must not mount Cyclone').toBeNull();
+		expect(afterTap.foot).not.toBeNull();
+		expect(useOffer(afterTap, rules)).toBe('repair');
+		// Next tap mounts the Cyclone.
+		expect(tapUse(afterTap).drive?.id).toBe(bikeId);
+
+		// 2. Keeping Use held past the hold threshold after taking the kit flows on into repair,
+		// and releasing after the hold leaves the pilot on foot.
+		const held = last(play(last(play(start, 1, PRESS)), HOLD_TICKS + 15, KEPT));
+		expect(held.repair!.toolkit).toBe(true);
+		expect(held.drive ?? null).toBeNull();
+		expect(held.repair!.heldMs, 'continuing to hold flows into repair').toBeGreaterThan(0);
+		const released = last(play(held, 1, UP));
+		expect(released.drive ?? null).toBeNull();
+		expect(tapUse(released).drive?.id).toBe(bikeId);
+
+		// 3. Single-tick press+release (touch tap chip) leaves no owed tap behind.
+		const quick = last(play(start, 1, QUICK));
+		expect(quick.repair!.toolkit).toBe(true);
+		expect(quick.drive ?? null).toBeNull();
+		expect(quick.tapOwed).toBeFalsy();
+		expect(tapUse(quick).drive?.id).toBe(bikeId);
+
+		// 4. Undamaged Cyclone beside the rack with canisters on belt and room in tank:
+		// releasing the kit-take tap does not mount via fill's tap either.
+		const whole = atRack(DRIVE.classes.cyclone.health, 5, 3);
+		const wholeTap = tapUse(whole);
+		expect(wholeTap.repair!.toolkit).toBe(true);
+		expect(wholeTap.drive ?? null, 'release must not mount undamaged Cyclone via fill').toBeNull();
+		expect(tapUse(wholeTap).drive?.id).toBe(bikeId);
+
+		// 5. Swapping a held mine for the kit at the rack beside a hurt Cyclone also stays on foot.
+		const withMine: Run = { ...start, mines: { ...start.mines!, held: true } };
+		const swapped = tapUse(withMine);
+		expect(swapped.repair!.toolkit).toBe(true);
+		expect(swapped.mines!.held).toBe(false);
+		expect(swapped.drive ?? null, 'release of swap tap must not mount Cyclone').toBeNull();
+		expect(tapUse(swapped).drive?.id).toBe(bikeId);
+	});
 });

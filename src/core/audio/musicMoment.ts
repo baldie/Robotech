@@ -202,6 +202,7 @@ function playerFiredOnEarth(step: RunStep): boolean {
 	return (
 		!!step.blaster?.shot ||
 		!!step.armour?.shot ||
+		!!step.armour?.slash ||
 		(step.armour?.launched ?? 0) > 0 ||
 		(step.mines?.blew?.length ?? 0) > 0
 	);
