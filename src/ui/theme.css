@@ -1600,7 +1600,8 @@ body.impact #scene {
 	text-transform: uppercase;
 	letter-spacing: 0.14em;
 }
-#name-entry input {
+#name-entry input,
+#settings #start-wave {
 	min-height: var(--ui-target);
 	padding: 0 var(--ui-space-3);
 	font: inherit;
@@ -1612,7 +1613,8 @@ body.impact #scene {
 	border: var(--ui-line) solid var(--ui-frame);
 	border-radius: 0;
 }
-#name-entry input:focus-visible {
+#name-entry input:focus-visible,
+#settings #start-wave:focus-visible {
 	outline: 2px solid var(--ui-focus);
 	outline-offset: 2px;
 }

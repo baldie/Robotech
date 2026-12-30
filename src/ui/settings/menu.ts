@@ -467,6 +467,8 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	/** The wave picked before this typing: `2.5` is no wave, and must not leave its `2` behind. */
 	let waveBefore = waveStored;
 	waveField.addEventListener('focus', () => (waveBefore = waveStored));
+	// Typing takes the old number's place, wherever the click fell in it.
+	waveField.addEventListener('click', () => waveField.select());
 	waveField.addEventListener('input', () => {
 		waveStored = readStartWave(waveField.value) ?? waveBefore;
 		options.saveWave(waveStored);

@@ -568,9 +568,10 @@ body[data-usekey='old'] #drop {
 	min-height: 2.75rem;
 	padding: 0 var(--ui-space-3);
 	/* Under 16 px an iPhone zooms the page in on focus. */
-	font: inherit;
 	font-size: max(1rem, 16px);
 	text-align: right;
+	/* Its line under it in view too, once it is scrolled to. */
+	scroll-margin: 5rem;
 }
 #settings #own-music[hidden],
 #settings #own-music [hidden] {

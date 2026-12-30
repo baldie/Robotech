@@ -5,7 +5,7 @@ export const order = 144;
 const typed = (keys: string[]) => [
 	{ frame: 10, press: ['Escape'] },
 	{ frame: 14, click: '#start-wave' },
-	{ frame: 16, press: ['Backspace', ...keys] }
+	{ frame: 16, press: keys }
 ];
 
 export default {
