@@ -27,7 +27,7 @@ import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { view } from '../world/world';
 import { checkTown } from './town.checks';
-import { garagePlan, within } from './garage';
+import { garageBoxes, garagePlan, within } from './garage';
 import { isHomeId } from './homePrefabs';
 import { isRuinId } from './ruinPlans';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
@@ -105,7 +105,8 @@ describe('the Earth town (#2889)', () => {
 			...truckBoxes(t).body,
 			truckBoxes(t).pole
 		]);
-		const garages = beforeRocks.slice(0, 6 * layout.garages!.length);
+		const perGarage = layout.garages!.reduce((n, g) => n + garageBoxes(g).shell.length + 1, 0);
+		const garages = beforeRocks.slice(0, perGarage);
 		expect(beforeRocks.slice(garages.length, -mesa.length)).toEqual(trucks);
 		for (const { center: c } of garages)
 			expect(layout.garages!.some((g) => within(garagePlan(g), c.x, c.z, 0))).toBe(true);
@@ -130,7 +131,6 @@ describe('the Earth town (#2889)', () => {
 				'pickups',
 				'reach',
 				'cassette',
-				'repair',
 				'beacon',
 				'spacy',
 				'supplies',

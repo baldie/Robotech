@@ -611,8 +611,9 @@ export function scoutBody(s: Scout): Box {
 export function scoutShapes(s: Scout): Box[] {
 	if (buried(s)) return [];
 	if (s.enforcer) return enforcerShapes(s);
-	const k = s.flight?.legs ?? 0;
 	const body = scoutBody(s);
+	if (s.kind) return [body];
+	const k = s.flight?.legs ?? 0;
 	const { wide, thick, y, to } = FLOWN.legs;
 	const long = to * k - SCOUT.size.z / 2;
 	if (long <= 0) return [body];

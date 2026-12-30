@@ -350,6 +350,8 @@ export function openGround(
 		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) continue;
 		const { center: c } = box;
 		const top = c.y + r.y;
+		// A garage door sunk underground when open (#3435) is no obstacle at all.
+		if (top <= 0) continue;
 		const it: Standing = {
 			...(plan ? boundsOf(plan) : { x0: c.x - r.x, x1: c.x + r.x, z0: c.z - r.z, z1: c.z + r.z }),
 			top,
@@ -541,14 +543,26 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 
 const made = new WeakMap<World, { readonly key: string; readonly ground: OpenGround }>();
 
-/** `world`'s open ground as it stands now: made again only when a building comes down or a prop goes. */
+const doors = new WeakMap<World, readonly WorldBox[]>();
+
+/** `world`'s garage doors, found once: every foe asks for the ground every step, and a town has thousands of boxes. */
+function doorsOf(world: World): readonly WorldBox[] {
+	let found = doors.get(world);
+	if (!found) doors.set(world, (found = world.boxes.filter((e) => e.garage !== undefined)));
+	return found;
+}
+
+/** `world`'s open ground as it stands now: made again only when a building comes down, a prop goes or a garage opens. */
 export function openGroundOf(
 	layout: CityLayout,
 	world: World,
 	fallen: (building: number) => boolean = () => false
 ): OpenGround {
 	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
-	const key = `${down.join()}:${world.gone?.size ?? 0}`;
+	const openDoors = doorsOf(world)
+		.flatMap((e) => (e.box.center.y < 0 ? [e.garage] : []))
+		.join();
+	const key = `${down.join()}:${world.gone?.size ?? 0}:${openDoors}`;
 	const kept = made.get(world);
 	if (kept?.key === key) return kept.ground;
 	const ground = openGround(
