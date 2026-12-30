@@ -20,6 +20,7 @@ function fakeProps(placements: Placement[] = [car]) {
 		setHazard: vi.fn(),
 		setGone: vi.fn(),
 		setCleared: vi.fn(),
+		hung: { fell: vi.fn(), move: vi.fn(), settle: vi.fn(), reset: vi.fn() },
 		rubbleOf: vi.fn((p: Placement) =>
 			p.item.startsWith('rivercars/') ? ('rivercars/rubble-a' as const) : null
 		),

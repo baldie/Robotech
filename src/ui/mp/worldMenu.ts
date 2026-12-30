@@ -12,11 +12,20 @@ export const WORLD_MENU_TITLE = 'Menu';
 /** How often the warning is looked for, ms. */
 const LOOK_MS = 250;
 
-/** What the page says of idling, its menu open or not: '' while there is nothing to say. */
+/** What the page says of idling or a refused return, its menu open or not: '' while there is nothing to say. */
 export function idleLine(
-	{ idleWarning, kicked }: Pick<MpClient, 'idleWarning' | 'kicked'>,
+	{
+		idleWarning,
+		kicked,
+		refused
+	}: Pick<MpClient, 'idleWarning' | 'kicked'> & Partial<Pick<MpClient, 'refused'>>,
 	menuOpen: boolean
 ) {
+	if (refused === 'full')
+		return `Your place was given up and this world is full now. ${menuOpen ? 'Use Leave world to pick another, or close the menu to try again' : 'Open the menu to leave, or move again when a place opens'}`;
+	if (refused === 'version') return 'A new version is out. Reload to come back in';
+	if (refused || kicked === 'closed')
+		return `This world is no longer open. ${menuOpen ? 'Use Leave world to pick another' : 'Open the menu to leave'}`;
 	if (kicked === 'idle')
 		return `You were away too long, so your place was given up. ${menuOpen ? 'Close the menu' : 'Move'} to come back in`;
 	if (idleWarning === null) return '';

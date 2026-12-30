@@ -1,8 +1,9 @@
 // The house-post jam and shuttle cases (#3619) and narrow-opening wedging (#3618):
 // guarded under both pre-swarm (`shipped`) and Directed (`mind: 'B'`, orders live, #3514).
-// All of it 96 m west of where it was found: the homes' block moved that far as the town grew (#3815).
-// Scouts 3 and 8 of the shuttle start up to 6 m off that: a house and a ruin stand there now (#3405, #3815).
-// Without the #3619 fix the case still has suspects going for a post.
+// Found in the old, smaller town, and laid here at a home as far north of the main street as that house was,
+// 314 m ("stuck") and 314.8 m ("shuttle") east of it (#3815): a few of the Invid start up to 6 m off that, where
+// a house, a tree or a rock stands now. Both pilots sidestep to its door on the way over (from tick 960).
+// Without the #3619 fix each case still has suspects going for a post.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SwarmCase } from './cases';
@@ -28,6 +29,8 @@ describe('Scouts watching a house (#3619)', () => {
 				s.goals.some((g) => g.startsWith('post '))
 			);
 			expect(postSuspects).toEqual([]);
+			// The pilot did go in, and they did stand and watch the house.
+			expect(report.doing.post).toBeGreaterThan(0.1);
 		},
 		60_000
 	);
