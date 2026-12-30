@@ -30,6 +30,7 @@ import { unexpectedErrors } from '../release/console.ts';
 import { phoneChecksOn } from '../release/devices.ts';
 import { capture } from './capture.ts';
 import { compareImages, type CompareOptions, type Image } from './compare.ts';
+import { retriedReport, takeShot } from './retake.ts';
 import { parseShard, shardOf, type Shard } from './shard.ts';
 import { serveDir } from './serve.ts';
 import { shotSet } from './shots.ts';
@@ -132,15 +133,31 @@ export async function runVisual(opts: Options): Promise<boolean> {
 	const served = await serveDir(dist);
 	const browser = await launchChromium();
 	let ok = true;
+	const retried: { name: string; loads: string[] }[] = [];
 	try {
 		for (const shot of shots) {
 			const started = Date.now();
-			const { png, errors, layout, propsMs } = await capture(browser, served.url, shot);
+			const baseline = join(BASELINES, `${shot.name}.png`);
+			const compare = async (png: Buffer) =>
+				compareImages(await decode(readFileSync(baseline)), await decode(png), TOLERANCE);
+			// A slow load alone earns one fresh try (#3898, retake.ts); a missing
+			// desktop baseline is a failure already, a phone's is only not compared.
+			const { png, errors, layout, propsMs } = await takeShot(
+				() => capture(browser, served.url, shot),
+				async (taken) => {
+					if (opts.update) return true;
+					if (!existsSync(baseline)) return shot.device === 'phone';
+					return (await compare(taken.png)).pass;
+				},
+				(loads) => {
+					retried.push({ name: shot.name, loads });
+					console.log(`retry ${shot.name}: ${loads.join(', ')} not settled in time, one fresh try`);
+				}
+			);
 			// A city shot names its props' wait against the budget (#1692).
 			const seconds =
 				`${((Date.now() - started) / 1000).toFixed(0)}s` +
 				(propsMs !== undefined ? `, props ${(propsMs / 1000).toFixed(1)} s` : '');
-			const baseline = join(BASELINES, `${shot.name}.png`);
 			const unexpected = unexpectedErrors(errors);
 			if (unexpected.length > 0) {
 				ok = false;
@@ -173,8 +190,7 @@ export async function runVisual(opts: Options): Promise<boolean> {
 				);
 				continue;
 			}
-			const expected = readFileSync(baseline);
-			const result = compareImages(await decode(expected), await decode(png), TOLERANCE);
+			const result = await compare(png);
 			const line = `${shot.name}: worst block ${result.worstBlock}/255 (limit ${TOLERANCE.blockThreshold}), ${result.failedBlocks} block(s) over (${seconds})`;
 			if (result.pass) {
 				console.log(`ok   ${line}`);
@@ -182,12 +198,18 @@ export async function runVisual(opts: Options): Promise<boolean> {
 			}
 			ok = false;
 			const out = join(RESULTS, `${shot.name}.png`);
-			writeFileSync(out, await triptych(shot.name, expected, png, await encode(result.diff)));
+			writeFileSync(
+				out,
+				await triptych(shot.name, readFileSync(baseline), png, await encode(result.diff))
+			);
 			console.log(
 				`FAIL ${line}${result.sizeMismatch ? ' — size differs' : ''}\n  ${shot.about}\n  diff: ${out}`
 			);
 		}
 	} finally {
+		// A warning on the job too, so a scene that is always slow shows on a green run.
+		const report = retriedReport(retried);
+		if (report) console.log(process.env.GITHUB_ACTIONS ? `::warning::visual ${report}` : report);
 		await browser.close();
 		await served.close();
 	}
