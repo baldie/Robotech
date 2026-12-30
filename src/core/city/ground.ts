@@ -55,6 +55,12 @@ export interface GroundSlab {
 	 * x/z bounds are then the polygon's box.
 	 */
 	readonly poly?: readonly XZ[];
+	/**
+	 * Paving only: the whole block it is a piece of (or the esplanade's third),
+	 * before anything was cut out of it. What is one answer a block is asked of
+	 * this, not of the piece (#3781, core/city/roadMarks shotengaiPaving).
+	 */
+	readonly block?: Rect;
 	/** A turned rectangle's own frame (a way's median): its middle, half sizes, and yaw (local z along). */
 	readonly turned?: {
 		readonly x: number;
@@ -300,9 +306,16 @@ function openPaving(g: GroundSlab, pits: readonly Rect[]): GroundSlab[] {
 		const b = bounds(poly);
 		const rect = poly.length === 4 && sameRect(poly, b);
 		const at: [number, number] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
-		return rect
-			? { kind: 'paving' as const, ...b, y0: g.y0, y1: g.y1, at }
-			: { kind: 'paving' as const, ...b, y0: g.y0, y1: g.y1, at, poly };
+		const { kind, y0, y1, block } = g;
+		return {
+			kind,
+			...b,
+			y0,
+			y1,
+			at,
+			...(rect ? {} : { poly }),
+			...(block ? { block } : {})
+		};
 	});
 }
 
@@ -323,6 +336,7 @@ function bounds(poly: readonly XZ[]): { x0: number; x1: number; z0: number; z1: 
 function paving(layout: CityLayout, r: Rect): GroundSlab[] {
 	const ways = (layout.ways ?? []).filter((w) => w.kind !== 'hull');
 	const bent = layout.hull ? hullPaving(layout.hull, r) : null;
+	const block: Rect = { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 };
 	const square: XZ[] = [
 		[r.x0, r.z0],
 		[r.x0, r.z1],
@@ -345,14 +359,15 @@ function paving(layout: CityLayout, r: Rect): GroundSlab[] {
 				z1: r.z1,
 				y0: 0,
 				y1: KERB,
-				at: [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]
+				at: [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2],
+				block
 			}
 		];
 	return pieces.map((poly) => {
 		const b = bounds(poly);
 		const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length,
 			cz = poly.reduce((a, p) => a + p[1], 0) / poly.length;
-		return { kind: 'paving' as const, ...b, y0: 0, y1: KERB, at: [cx, cz] as const, poly };
+		return { kind: 'paving' as const, ...b, y0: 0, y1: KERB, at: [cx, cz] as const, poly, block };
 	});
 }
 
