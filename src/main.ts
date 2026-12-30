@@ -264,6 +264,7 @@ import {
 	loadingLine,
 	arrivalBlack,
 	cardCover,
+	cardHolds,
 	cardOnEntry,
 	loadingCovers,
 	cardTuningOf,
@@ -482,7 +483,7 @@ import {
 } from './ui/hud/discMark';
 import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, salvoLoaded } from './core/meters/meters';
-import { supplySeedStart, supplyVisit } from './core/city/supplies';
+import { pickSupplyDraw, supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
 import {
 	pickSpare,
@@ -553,20 +554,15 @@ import { createMia } from './ui/hud/mia';
 import { createNameEntry } from './ui/hud/nameEntry';
 import { createEarthEnding } from './ui/hud/earthEnding';
 import {
-	fetchBoard,
-	pickScoresUrl,
-	postScore,
-	rememberMine,
-	pageStore
-} from './ui/settings/hiscores';
+	createScoreOffer,
+	isRetryDue,
+	OFFER_BOARD_TIMEOUT_MS,
+	stampReady
+} from './ui/hud/scoreOffer';
+import { pickScoresUrl, postScore, rememberMine, pageStore } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import {
-	cleanSpeedrunLink,
-	isSpeedrunEligible,
-	makesBoard,
-	type BoardList
-} from './core/score/board';
+import { cleanSpeedrunLink, isSpeedrunEligible, type BoardList } from './core/score/board';
 import { scoreOf } from './core/score/score';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';
@@ -803,6 +799,8 @@ const reticleScale = pickReticleScale(search);
 applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, reticleScale);
 /** How many cities the page has built rules for: each later visit's supplies start somewhere new. */
 let cityVisits = 0;
+/** Where this visit's supply seeds start, and how many the runs before this one drew: a session's word on how to play it again (#3864). */
+const suppliesNow = { seed: 0, draw: 0 };
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 /** The hull's ticks in the shield's row (#1823); `?hullrow=off` leaves them out. */
 const hullRow = pickHullRow(search);
@@ -1152,6 +1150,8 @@ if (pickMpGhosts(search) > 0)
  * room's in a room (#1753): every window there finds the same supplies.
  */
 const supplyStart = supplySeedStart(search);
+/** The first run in a city draws from here on (#3864, `?supplydraw=`, debug): 0 but for a run played again. */
+const supplyDraw = pickSupplyDraw(search);
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
 const perfMode = pickPerf(search);
 const perf =
@@ -1195,6 +1195,11 @@ const frameCapture = perf
 	: null;
 /** How many play in this world: a number, never who. */
 let playersHere = () => 1;
+/** Where the player is, for a session (#3864). */
+const placeNow = () =>
+	onEarth && !joinedCity ? 'earth' : cityHere() && rules !== spaceRules ? 'city' : 'space';
+/** Nobody else is, or could be, in this world: only then may a session name its seeds (#3864). */
+const aloneHere = () => !sharedWorld && !joinedCity && !joinCover.up;
 /** The game's first frame, ms after the page was opened. */
 let firstFrameAt: number | null = null;
 // Send timings to Mach (#3864, Dev section): on by itself on David's unlocked devices, on the
@@ -1218,15 +1223,16 @@ const timings = createTimingsSwitch(
 				relay: mpServerUrl(true),
 				booted: bootedOptions,
 				firstFrame: () => firstFrameAt,
-				// Alone only: a shared world's seed could say which it is.
-				seed: () => (sharedWorld || joinedCity ? null : (cityHere()?.layout.seed ?? null)),
-				look: (onScreen) =>
-					lookAt(
-						run,
-						onEarth ? 'earth' : cityHere() && rules !== spaceRules ? 'city' : 'space',
-						playersHere(),
-						onScreen
-					),
+				place: placeNow,
+				titled: !!overlay,
+				alone: aloneHere,
+				// Alone only: a shared world's seeds could say which it is.
+				seed: () => (aloneHere() ? (cityHere()?.layout.seed ?? null) : null),
+				look: (onScreen) => {
+					const place = placeNow();
+					const supply = place !== 'space' && aloneHere() ? { ...suppliesNow } : null;
+					return { ...lookAt(run, place, playersHere(), onScreen), supply };
+				},
 				probed: !!perf
 			})
 		)
@@ -1664,14 +1670,15 @@ function sayMarked(word: string, mark: { shown(): boolean }, el: HTMLElement | n
  * server builds it; the page adds what it still holds on top.
  */
 function cityRules(city: CityBiome, arrival: boolean): RunRules {
+	// The run's supply seeds (#443): this visit's start, the first visit's the page's own.
+	const supplySeed = (suppliesNow.seed = supplyVisit(supplyStart, cityVisits++));
 	const data = cityRulesData(
 		search,
 		{
 			seed: city.seed,
 			lowPower: cityOptions.lowPower,
 			arrival,
-			// The run's supply seeds (#443): this visit's start, the first visit's the page's own.
-			supplySeed: supplyVisit(supplyStart, cityVisits++)
+			supplySeed
 		},
 		{
 			flight: flightTuning,
@@ -1898,6 +1905,7 @@ const arrivalFlow = createArrivalFlow({
 		accumulator = createAccumulator();
 		entrySpeed = from.craft.speed;
 		// With the ammo the chase left (#2611).
+		if (cityVisits === 1 && supplyDraw) return begin({ ...handoffStart(from), draw: supplyDraw });
 		return begin(handoffStart(from));
 	},
 	// A replay after the arrival goes back to space and the deck.
@@ -1998,6 +2006,7 @@ function acted(r: View, act: RunAct): View {
  * alike; the page never makes the run itself.
  */
 function begin(start: RunStart): View {
+	suppliesNow.draw = start.draw ?? 0;
 	return netClient.start(start, rules);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
@@ -2439,15 +2448,27 @@ function shotCamView(
 	}
 	return at && shotCamEye(cam(), at);
 }
-/** MIA (#441): one press goes again once the stamp has landed. */
+/** Post-run stamp has landed and no menu, entry, or co-op wait holds it (#441, #447). */
+function retryReady(): boolean {
+	return stampReady({
+		menuOpen: menu.open,
+		entryOpen: nameEntry.open || earthEnding.open,
+		downed: !!downed,
+		canGoAgain: canGoAgain(run.waves, rules.waves),
+		canRetry: !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays())
+	});
+}
+/** MIA (#441): one press goes again once the stamp has landed and no score offer is pending (#3939). */
 function retryDue(): boolean {
-	// The high score's name entry (#1589) and Earth's ending (#3411) hold the retry while up.
-	if (menu.open || nameEntry.open || earthEnding.open) return false;
-	// Where the end of the wave brings them back (#3032), no press does.
-	if (downed) return false;
-	// After the boss (#447): the victory stamp, then one press goes again.
-	if (canGoAgain(run.waves, rules.waves)) return true;
-	return !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays());
+	return isRetryDue({
+		menuOpen: menu.open,
+		entryOpen: nameEntry.open || earthEnding.open,
+		downed: !!downed,
+		scoreHolding: scoreOffer.holding,
+		earthPending: !!earthOverPending,
+		canGoAgain: canGoAgain(run.waves, rules.waves),
+		canRetry: !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays())
+	});
 }
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
@@ -2526,8 +2547,6 @@ const entryGate = createEntryGate({
 let earthOverPending: RunOver | null = null;
 /** The run over the name entry is for (#1589): what its Save posts. */
 let scoreFor: RunOver | null = null;
-/** Each run over asks the board afresh; a late answer for an earlier one is dropped. */
-let scoreAsk = 0;
 /** Posts the run over's score to the board under `name` (#1589): null once it is on, else what to say. */
 async function saveScore(name: string): Promise<string | null> {
 	const over = scoreFor;
@@ -2557,21 +2576,12 @@ async function saveScore(name: string): Promise<string | null> {
 	canvas.focus({ preventScroll: true });
 	return null;
 }
-/** How long `offerScore` waits for the relay before opening the name entry anyway (#2088). */
-const OFFER_BOARD_TIMEOUT_MS = 2_000;
-/** A run over with a score (#1589): the name entry waits for it if the score makes the board. */
-function offerScore(over: RunOver) {
-	const ask = ++scoreAsk;
-	const offer = (ok: boolean) => {
-		if (ok && ask === scoreAsk) scorePending = over;
-	};
-	if (!scoresUrl) return offer(true);
-	void fetchBoard(scoresUrl, pageFetch, OFFER_BOARD_TIMEOUT_MS).then((view) =>
-		offer(makesBoard(over.score, view))
-	);
-}
-/** The run over waiting for its name entry (#1589): it opens once the retry is due. */
-let scorePending: RunOver | null = null;
+/** A run over with a score (#1589, #3939): asks the board and holds retry until settled. */
+const scoreOffer = createScoreOffer({
+	scoresUrl,
+	fetch: pageFetch,
+	timeoutMs: OFFER_BOARD_TIMEOUT_MS
+});
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
 // The barrage warning (#1618): its alert, ring and siren (render/city/barrage.wire).
@@ -2684,9 +2694,13 @@ function arrivalStart(stages: readonly StartStage[]): RunStart {
 	const pose: StartStage[] = startSong ? [{ kind: 'song' }] : startDoors ? [{ kind: 'doors' }] : [];
 	return { from: startChase ? 'chase' : 'arrival', speed: 150, stages: [...pose, ...stages] };
 }
-const opening: RunStart = startArriving
-	? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
-	: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] };
+const opening: RunStart = {
+	...(startArriving
+		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
+		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }),
+	// From space, the city's run has it as the page gets there.
+	...(supplyDraw && onGround(biome) ? { draw: supplyDraw } : {})
+};
 // With the score of the level before, when this one was continued to (#2907).
 let run = begin(continued ? { ...opening, carried: continued } : opening);
 // With no title the boot itself raises the card (#1756), on the run (#2426).
@@ -4570,9 +4584,8 @@ function reset(again = false, inWorld = false) {
 	if (!inWorld) accumulator = createAccumulator();
 	if (!inWorld) netClient.clear();
 	delete document.body.dataset['runOver'];
-	scorePending = null;
+	scoreOffer.clear();
 	earthOverPending = null;
-	scoreAsk++;
 	nameEntry.close();
 	earthEnding.close();
 	input.reset();
@@ -5176,7 +5189,7 @@ engine.runRenderLoop(() => {
 			// On Earth (#3411): dying or ending endless goes to Earth's scores screen (no credits), then the title.
 			if (onEarth && rules.invid && !sharedWorld) earthOverPending = step.over;
 			// A shared world's score is nobody's own: its board comes with phase 6 (#3030).
-			else if (step.over.score > 0 && !sharedWorld) offerScore(step.over);
+			else if (step.over.score > 0 && !sharedWorld) scoreOffer.ask(step.over);
 		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
@@ -6039,13 +6052,25 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
 	// Everything that covers the world has moved for this frame: the one answer, before the picture (#3304).
-	worldCover.frame({
+	const covers = {
 		title: document.body.dataset['intro'] === 'title',
 		joining: joinCover.up,
 		loading: !!handoff.loading,
 		card: run.card ?? null,
 		black: run.arrival ? arrivalBlack(run.card ?? null, arrivalCover(run.arrival)) : 0
-	});
+	};
+	worldCover.frame(covers);
+	// How long the player waits for a place (#3864): over once nothing covers it and the run moves.
+	if (timings.live) {
+		const cardUp = cardHolds(covers.card);
+		timings.live.frame({
+			title: covers.title,
+			joining: covers.joining,
+			loading: covers.loading || cardUp,
+			playable: !worldCover.on && !cardUp,
+			paused
+		});
+	}
 	// Under the victory stamp (#3204) the clock holds, so its last step is drawn whole:
 	// between steps, whatever is placed by it (the trams) would shake back and forth.
 	const stampDown = clockHeld(run, rules);
@@ -7351,6 +7376,13 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
+	// The Earth corporate office's exterior stair (#3444), hidden once the office has fallen.
+	const stairBuilding = cityHere()?.layout.officeStair?.building;
+	if (stairBuilding !== undefined)
+		cityHere()?.officeStair?.frame(
+			eyeNow,
+			cityHere()?.ruins?.health(stairBuilding).stage === 'fallen'
+		);
 	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
 	// and their roadside repair kits (racks, carried in fist, and lying dropped).
 	const garageRepair = run.repair;
@@ -7870,14 +7902,16 @@ engine.runRenderLoop(() => {
 		lockAt ? length(sub(lockAt, run.craft.position)) : null,
 		lockOnLead || !run.waves
 	);
-	// The name entry (#1589) once the stamp has landed and the retry is due.
-	if (scorePending && retryDue()) {
-		scoreFor = scorePending;
-		nameEntry.show(scorePending);
-		scorePending = null;
+	// The name entry (#1589) once the stamp has landed and the board check has answered (#3939).
+	if (retryReady()) {
+		const over = scoreOffer.take();
+		if (over) {
+			scoreFor = over;
+			nameEntry.show(over);
+		}
 	}
 	// Earth's post-run scores (#3411) once the MIA / Run over stamp has landed.
-	if (earthOverPending && retryDue()) {
+	if (earthOverPending && retryReady()) {
 		earthEnding.startOver(earthOverPending);
 		earthOverPending = null;
 	}

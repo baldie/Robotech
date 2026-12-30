@@ -1,5 +1,5 @@
 /** Parts for the timings' tests (#3864). */
-import type { Freeze, Stretch, TimingsPart } from './part';
+import type { Freeze, Load, Stretch, TimingsPart } from './part';
 
 export const stretch = (over: Partial<Stretch> = {}): Stretch => ({
 	clock: 12,
@@ -25,6 +25,14 @@ export const stretch = (over: Partial<Stretch> = {}): Stretch => ({
 	shown: 11,
 	drawn: '824x1830',
 	fell: 38,
+	supply: { seed: 4021, draw: 2 },
+	...over
+});
+
+export const load = (over: Partial<Load> = {}): Load => ({
+	from: 'title',
+	place: 'earth',
+	ms: 6200,
 	...over
 });
 
@@ -39,6 +47,7 @@ export const freeze = (over: Partial<Freeze> = {}): Freeze => ({
 	near: { scout: 16 },
 	shown: 11,
 	since: 42,
+	supply: { seed: 4021, draw: 2 },
 	...over
 });
 
@@ -54,6 +63,7 @@ export const part = (over: Partial<TimingsPart> = {}): TimingsPart => ({
 	screen: '412x915 at 2.63',
 	seed: null,
 	firstFrame: 2140,
+	loads: [load()],
 	options: ['cityseed=5', 'mpserver=hidden'],
 	stretches: [stretch()],
 	freezes: [freeze()],

@@ -6,7 +6,7 @@
  */
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
-import { piecesOf, SCRAP_WORTH, worthOf, type ScrapKind, type ScrapSpot } from './scrap';
+import { piecesOf, SCRAP_WORTH, type ScrapKind, type ScrapSpot } from './scrap';
 
 const STATES = ['near', 'held', 'out', 'empty', 'far'] as const;
 export type ScrapState = (typeof STATES)[number];
@@ -50,8 +50,7 @@ export function scrapPose(run: Run, rules: RunRules, { part: kind, state }: Scra
 				? { place, emptiedAt: run.clock }
 				: { place };
 	const spots = [...run.scrap.spots.filter((s) => s.place !== place), spot];
-	const loose =
-		state === 'out' ? { loose: piecesOf(part, worthOf(kit.places[place]!), run.clock) } : {};
+	const loose = state === 'out' ? { loose: piecesOf(part, SCRAP_WORTH[part.kind], run.clock) } : {};
 	const off = state === 'far' ? OFF.far : OFF.near;
 	const at = {
 		x: part.x + Math.sin(part.yaw) * off,

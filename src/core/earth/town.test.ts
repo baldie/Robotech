@@ -28,6 +28,7 @@ import { checkTown } from './town.checks';
 import { garageBoxes, garagePlan, within } from './garage';
 import { isHomeId } from './homePrefabs';
 import { isRuinId } from './ruinPlans';
+import { officeStairBoxes } from './officeStair';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
 import { truckBoxes } from './trucks';
 import { mesaBoxes } from './mesaWorld';
@@ -94,14 +95,20 @@ describe('the Earth town (#2889)', () => {
 		const mesa = mesaBoxes(false).map((e) => e.box);
 		const built = view(world, LAYER.STRUCTURE);
 		expect(built.slice(-mesa.length)).toEqual(mesa);
-		// ...and between them its trucks, and their poles (#2903). (Its Flowers of Life, #3227, are no solid, #3371.)
+		// ...and between them its trucks, their poles (#2903), and the corporate office's exterior stair (#3444).
 		const trucks = (layout.trucks ?? []).flatMap((t) => [
 			...truckBoxes(t).body,
 			truckBoxes(t).pole
 		]);
+		const stair = layout.officeStair
+			? (() => {
+					const s = officeStairBoxes(layout.officeStair);
+					return [...s.walk, ...s.rails, ...s.posts];
+				})()
+			: [];
 		const perGarage = layout.garages!.reduce((n, g) => n + garageBoxes(g).shell.length + 1, 0);
 		const garages = built.slice(0, perGarage);
-		expect(built.slice(garages.length, -mesa.length)).toEqual(trucks);
+		expect(built.slice(garages.length, -mesa.length)).toEqual([...trucks, ...stair]);
 		for (const { center: c } of garages)
 			expect(layout.garages!.some((g) => within(garagePlan(g), c.x, c.z, 0))).toBe(true);
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);

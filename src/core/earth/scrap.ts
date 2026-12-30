@@ -47,21 +47,30 @@ export type ScrapTuning = typeof SCRAP;
 
 /** What each kind is worth: small things 2, big ones 4. */
 export const SCRAP_WORTH = {
-	// In the houses.
+	// In the houses and corporate office.
 	pipes: 2,
 	panel: 2,
+	floorpipes: 2,
 	fridge: 2,
 	stove: 2,
 	tv: 2,
 	sink: 2,
-	// In the streets and the ruins.
+	server: 4,
+	// In the streets, yards, roof and ruins.
 	copier: 2,
 	dumpster: 2,
 	rubble: 2,
+	mower: 2,
+	airstation: 2,
+	scooter: 2,
 	car: 4,
 	pump: 4,
 	generator: 4,
-	transformer: 4
+	transformer: 4,
+	ac: 4,
+	alpha: 4,
+	radio: 4,
+	forklift: 4
 } as const;
 export type ScrapKind = keyof typeof SCRAP_WORTH;
 

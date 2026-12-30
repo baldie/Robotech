@@ -1,12 +1,13 @@
-// Scrap in the Earth town (#3438): the part worth having on a wreck, a wall or a
-// machine, and the soft band of pale light that sweeps over it every few seconds.
-// The part and never the whole object, as David described it. Emptied, the part has
-// gone and the dark hole it was in is left; #3444 does that properly, and gives
-// each kind its own look.
+// Scrap in the Earth town (#3438, #3444): the part worth having on a wreck, a wall,
+// a floor, a roof or a machine, and the soft band of pale light that sweeps over it
+// every few seconds. The part and never the whole object, as David described it.
 //
-// Stand-ins, made here: an engine, a run of pipes and an open panel. No beam, no
-// dot on the radar and no flash: it is not a loot beam (#3185), glass in the sun
-// (#2415) or the glint on an enemy (#268).
+// Each salvage kind from #3444 draws its baked model from the sealed `salvage` kit:
+// an open car hood + Kitbash engine block, the Alpha's engine-bay core, torn wall
+// holes with wires or pipes, shallow floor pipes, server blades, fuel pump guts,
+// rooftop AC fan & coils, spilled dumpster hardware, mower engine, field radio unit,
+// forklift battery, air compressor and scooter motor. Emptied, the good part is gone
+// and only the open bay, bare brackets, raised empty hood or bare table remains.
 //
 // Render only reads: which shine, and where, are the run's (core/earth/scrapStep).
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -19,12 +20,14 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import type { ItemRef } from '../../core/city/kits';
 import type { ScrapKind, ScrapPart } from '../../core/earth/scrap';
 import type { ScrapShown } from '../../core/earth/scrapStep';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow, noShadow } from '../shadowPolicy';
 import { cityHaze } from './hazePlugin';
+import type { KitItems } from './kitView';
 
 /** The shine: every so often (ms), how long it takes to cross, and how wide it is (m). A guess (taste:colour-lighting), not yet seen by David. */
 export const SHINE = { everyMs: 4000, crossMs: 1100, wide: 0.24, holds: 9, slant: 0.32 } as const;
@@ -35,24 +38,146 @@ const SLOTS = 32;
 const PIECES = 32;
 
 type Shape = 'engine' | 'pipes' | 'panel';
-/** Which stand-in each kind is, and how wide and tall (m). */
-const LOOK: Readonly<
-	Record<ScrapKind, { readonly as: Shape; readonly w: number; readonly h: number }>
-> = {
-	car: { as: 'engine', w: 0.9, h: 0.42 },
+
+interface LookSpec {
+	/** Procedural stand-in used for legacy kinds (and while the `salvage` kit loads). */
+	readonly as: Shape;
+	readonly w: number;
+	readonly h: number;
+	/** Optional `salvage` kit shell drawn both full and emptied (open hood, torn wall/floor hole). */
+	readonly shell?: ItemRef;
+	/** Optional `salvage` kit good part drawn only while shining; absent when emptied. */
+	readonly good?: ItemRef;
+	/** Local z offset of the good part mesh relative to `ScrapPart` (m). */
+	readonly partZ?: number;
+	/** Local z offset of the sweeping shine band (m). */
+	readonly shineZ?: number;
+}
+
+const LOOK: Readonly<Record<ScrapKind, LookSpec>> = {
+	car: {
+		as: 'engine',
+		w: 0.95,
+		h: 0.48,
+		shell: 'salvage/car-hood',
+		good: 'salvage/engine-block',
+		shineZ: -0.25
+	},
+	alpha: {
+		as: 'engine',
+		w: 0.58,
+		h: 0.48,
+		good: 'salvage/alpha-core',
+		shineZ: 0.16
+	},
+	pipes: {
+		as: 'pipes',
+		w: 0.65,
+		h: 0.85,
+		shell: 'salvage/wall-hole',
+		good: 'salvage/wall-pipes',
+		shineZ: 0.18
+	},
+	panel: {
+		as: 'panel',
+		w: 0.65,
+		h: 0.72,
+		shell: 'salvage/wall-hole',
+		good: 'salvage/wall-wires',
+		shineZ: 0.24
+	},
+	floorpipes: {
+		as: 'pipes',
+		w: 0.9,
+		h: 0.48,
+		shell: 'salvage/floor-hole',
+		good: 'salvage/floor-pipes',
+		shineZ: 0.12
+	},
+	server: {
+		as: 'panel',
+		w: 0.62,
+		h: 0.7,
+		good: 'salvage/server-blades',
+		partZ: -0.06,
+		shineZ: 0.14
+	},
+	pump: {
+		as: 'engine',
+		w: 0.46,
+		h: 0.68,
+		good: 'salvage/fuel-pump-guts',
+		shineZ: 0.16
+	},
+	ac: {
+		as: 'engine',
+		w: 0.78,
+		h: 0.52,
+		good: 'salvage/ac-guts',
+		shineZ: 0.18
+	},
+	dumpster: {
+		as: 'pipes',
+		w: 0.52,
+		h: 0.36,
+		good: 'salvage/dumpster-scrap',
+		shineZ: 0.26
+	},
+	mower: {
+		as: 'engine',
+		w: 0.34,
+		h: 0.26,
+		good: 'salvage/mower-engine',
+		shineZ: 0.18
+	},
+	radio: {
+		as: 'panel',
+		w: 0.88,
+		h: 0.9,
+		good: 'salvage/radio-unit',
+		shineZ: 0.24
+	},
+	forklift: {
+		as: 'engine',
+		w: 0.66,
+		h: 0.52,
+		good: 'salvage/forklift-battery',
+		shineZ: 0.16
+	},
+	airstation: {
+		as: 'engine',
+		w: 0.28,
+		h: 0.58,
+		good: 'salvage/air-compressor',
+		shineZ: 0.14
+	},
+	scooter: {
+		as: 'engine',
+		w: 0.4,
+		h: 0.28,
+		good: 'salvage/scooter-motor',
+		shineZ: 0.16
+	},
+	// Legacy furniture, copiers, rubble, generators & transformers.
 	generator: { as: 'engine', w: 0.8, h: 0.6 },
-	pump: { as: 'engine', w: 0.42, h: 0.6 },
-	pipes: { as: 'pipes', w: 0.7, h: 0.95 },
 	sink: { as: 'pipes', w: 0.5, h: 0.42 },
 	rubble: { as: 'pipes', w: 0.85, h: 0.5 },
-	dumpster: { as: 'pipes', w: 1.1, h: 0.6 },
-	panel: { as: 'panel', w: 0.55, h: 0.75 },
 	copier: { as: 'panel', w: 0.7, h: 0.4 },
 	tv: { as: 'panel', w: 0.65, h: 0.4 },
 	fridge: { as: 'panel', w: 0.5, h: 0.5 },
 	stove: { as: 'panel', w: 0.55, h: 0.35 },
 	transformer: { as: 'panel', w: 0.7, h: 0.75 }
 };
+
+/** Every `salvage/*` item `ScrapView` can draw when the kit arrives. */
+const KIT_ITEMS: readonly ItemRef[] = [
+	...new Set(
+		Object.values(LOOK).flatMap((l) => [...(l.shell ? [l.shell] : []), ...(l.good ? [l.good] : [])])
+	)
+];
+
+/** Flat breaches that lie flush on a wall or floor: exempt from shadow casting. */
+const NO_SHADOW_ITEMS: ReadonlySet<ItemRef> = new Set(['salvage/wall-hole', 'salvage/floor-hole']);
 
 /** How far across its part a shine is at `clock`, 0 to 1; null between two. Neighbours are out of step. */
 export function shineAt(place: number, clock: number): number | null {
@@ -179,14 +304,23 @@ function bandMesh(scene: Scene): Mesh {
 export interface ScrapView {
 	/** This frame's parts and the pieces in the air, at the run's `clock` (ms). */
 	frame(parts: readonly ScrapShown[], pieces: readonly Vec3[], clock: number, eye: Vec3): void;
+	/** Attach the baked `salvage` kit items once loaded (#3444). */
+	attachKit(items: KitItems): void;
 	dispose(): void;
 }
 
-export function createScrapView(scene: Scene): ScrapView {
+export function createScrapView(scene: Scene, kit?: KitItems): ScrapView {
 	const metal = cityHaze(new StandardMaterial('Scrap', scene));
 	metal.diffuseColor = Color3.White();
 	metal.emissiveColor = new Color3(0.06, 0.06, 0.06);
 	metal.specularColor = Color3.Black();
+	// kitView's items wind the other way from Babylon's own shapes, and its material draws both
+	// sides: so does this one, or the near side of every part is culled.
+	const kitMetal = cityHaze(new StandardMaterial('Scrap: kit', scene));
+	kitMetal.diffuseColor = metal.diffuseColor;
+	kitMetal.emissiveColor = metal.emissiveColor;
+	kitMetal.specularColor = metal.specularColor;
+	kitMetal.backFaceCulling = false;
 	const hole = cityHaze(new StandardMaterial('Scrap: hole', scene));
 	hole.diffuseColor = new Color3(0.13, 0.12, 0.11);
 	hole.specularColor = Color3.Black();
@@ -200,6 +334,8 @@ export function createScrapView(scene: Scene): ScrapView {
 		mesh.thinInstanceSetBuffer('matrix', buffer, 16, false);
 		return { mesh, buffer, n: 0, slots };
 	};
+	type Slotted = ReturnType<typeof slotted>;
+
 	const shaped = (shape: Shape) => {
 		const made = Mesh.MergeMeshes(bitsOf(scene, shape), true)!;
 		made.name = `Scrap: ${shape}`;
@@ -223,14 +359,37 @@ export function createScrapView(scene: Scene): ScrapView {
 	);
 	// The hole is flat on what it is in; the pieces are in the air for half a second.
 	noShadow([plate.mesh, flying.mesh, band.mesh], 'vfx');
-	const all = [...Object.values(shapes), plate, flying, band];
+	const all: Slotted[] = [...Object.values(shapes), plate, flying, band];
+	const kitSlots = new Map<ItemRef, Slotted>();
+	let disposed = false;
+
+	const attachKit = (items: KitItems) => {
+		if (disposed || kitSlots.size > 0) return;
+		const casters: Mesh[] = [];
+		const flat: Mesh[] = [];
+		for (const ref of KIT_ITEMS) {
+			const src = items.get(ref);
+			const part = src?.parts[0];
+			if (!part) continue;
+			const clone = part.mesh.clone(`Scrap: ${ref}`, null, true);
+			if (!clone) continue;
+			clone.material = kitMetal;
+			const s = slotted(clone);
+			kitSlots.set(ref, s);
+			all.push(s);
+			if (NO_SHADOW_ITEMS.has(ref)) flat.push(clone);
+			else casters.push(clone);
+		}
+		if (casters.length) castShadow(scene, casters);
+		if (flat.length) noShadow(flat, 'vfx');
+	};
+	if (kit) attachKit(kit);
 
 	const at = new Vector3();
 	const turn = new Quaternion();
 	const size = new Vector3();
 	const matrix = new Matrix();
 	const local = new Vector3();
-	type Slotted = ReturnType<typeof slotted>;
 	/** One more of `s`, `off` from part `p`'s middle in its own frame. */
 	const put = (s: Slotted, p: ScrapPart, off: readonly [number, number, number], roll = 0) => {
 		if (s.n >= s.slots) return;
@@ -241,7 +400,9 @@ export function createScrapView(scene: Scene): ScrapView {
 		Matrix.ComposeToRef(size, turn, at, matrix);
 		matrix.copyToArray(s.buffer, s.n++ * 16);
 	};
+
 	return {
+		attachKit,
 		frame(parts, pieces, clock, eye) {
 			if (!parts.length && !pieces.length && all.every((s) => !s.mesh.isEnabled(false))) return;
 			const away = ({ part: p }: ScrapShown) => Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
@@ -253,18 +414,30 @@ export function createScrapView(scene: Scene): ScrapView {
 				.slice(0, SLOTS);
 			for (const { s, d } of near) {
 				const { part, place, shines } = s;
-				const { as, w, h } = LOOK[part.kind];
-				size.set(w * 1.05, h * 1.05, 1);
-				put(plate, part, [0, 0, 0]);
+				const look = LOOK[part.kind];
+				const { as, w, h, shell, good, partZ = 0, shineZ = 0.21 } = look;
+				const kitShell = shell ? kitSlots.get(shell) : undefined;
+				const kitGood = good ? kitSlots.get(good) : undefined;
+				const usesKit = !!kitGood || !!kitShell;
+				if (usesKit) {
+					size.setAll(1);
+					if (kitShell) put(kitShell, part, [0, 0, 0]);
+					if (shines && kitGood) put(kitGood, part, [0, 0, partZ]);
+				} else {
+					size.set(w * 1.05, h * 1.05, 1);
+					put(plate, part, [0, 0, 0]);
+					if (shines) {
+						size.set(w, h, 1);
+						put(shapes[as], part, [0, 0, 0]);
+					}
+				}
 				if (!shines) continue;
-				size.set(w, h, 1);
-				put(shapes[as], part, [0, 0, 0]);
 				const k = shineAt(place, clock);
 				if (k === null) continue;
 				// Thin as it comes and goes, and never too thin to see across a street.
 				const wide = SHINE.wide * Math.max(1, d / SHINE.holds) * Math.sin(Math.PI * k);
 				size.set(Math.min(wide, w), h * 0.92, 1);
-				put(band, part, [(k - 0.5) * w * 0.72, 0, 0.21], SHINE.slant);
+				put(band, part, [(k - 0.5) * w * 0.72, 0, shineZ], SHINE.slant);
 			}
 			pieces.slice(0, PIECES).forEach((p, k) => {
 				at.set(p.x, p.y, p.z);
@@ -279,9 +452,11 @@ export function createScrapView(scene: Scene): ScrapView {
 			}
 		},
 		dispose() {
+			disposed = true;
 			for (const { mesh } of all) mesh.dispose();
 			band.mesh.material?.dispose();
 			metal.dispose();
+			kitMetal.dispose();
 			hole.dispose();
 		}
 	};

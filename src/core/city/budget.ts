@@ -86,7 +86,9 @@ const REACH: Readonly<Record<string, number>> = {
 	homes: 150,
 	yards: 90,
 	// Standing ruins further out in the Earth town (#3405): whole near the eye, coarse silhouettes past it.
-	ruins: 180
+	ruins: 180,
+	// Earth town salvage props (#3444): streets, roofs, ruins and the wrecked Alpha.
+	salvage: 120
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -258,6 +260,8 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'jsprops/lantern': 100,
 	// River City's bench is 40 triangles, with no lighter copy: drawn whole as far as the others' copies.
 	'rcprops/bench': 180,
+	// The wrecked Alpha Fighter poking out of the ruins (#3444): seen from down the street.
+	'salvage/alpha-wreck': 260,
 	// The towers' relief (#1052, core/city/towerRelief): a tower is seen from farther than a
 	// shop's front, so its fins, bands and canopy reach twice the low rise's 120 m. Its crown,
 	// 12 triangles a wall and its own far copy, is drawn across the city with the skyline.

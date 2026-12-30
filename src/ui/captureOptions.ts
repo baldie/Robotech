@@ -66,7 +66,7 @@ export const LINK_SWITCHES = list(`
 	shopmark shotbleed shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
-	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies swarm tactics
+	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies supplydraw supplyseed swarm tactics
 	takeoffhint tapeshow telemetry thing tiltall timings touch trampose tramride treefire tunnel tvs unhangar
 	unstick usekey wave waves wheel wheelie whoosh windowsight wingsweep worldnoise wounded wreck
 `);

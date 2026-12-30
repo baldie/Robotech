@@ -4,7 +4,15 @@ import { SUPPLIES, SUPPLY_KINDS, type Supply, type SupplyKind } from '../meters/
 import { cityLayout } from './layout';
 import { macrossCity } from './levels';
 import { citySpawn } from './biome';
-import { clearOf, lineUp, placeSupplies, supplySeeds, wantsLineUp } from './supplies';
+import {
+	clearOf,
+	lineUp,
+	pickSupplyDraw,
+	placeSupplies,
+	supplySeeds,
+	supplySeedStart,
+	wantsLineUp
+} from './supplies';
 import { onAnyWay } from './ways';
 
 const city = cityLayout(1234);
@@ -113,6 +121,20 @@ describe('the capture line-up (?supplies=lineup)', () => {
 		let i = 0;
 		const fresh = supplySeeds('', () => [0.25, 0.5][i++]!);
 		expect([fresh(), fresh()]).toEqual([2 ** 29, 2 ** 30]);
+	});
+
+	it('starts from the supply seed in the link, over the city seed, and as far in as it says (#3864)', () => {
+		expect(supplySeedStart('?cityseed=5&supplyseed=4294967295')).toBe(4294967295);
+		expect(supplySeedStart('?supplyseed=0')).toBe(0);
+		expect(supplySeeds('?supplyseed=9')()).toBe(supplySeeds('?cityseed=5&supplyseed=9')());
+		for (const bad of ['', 'x', '-1', '1.5', '4294967296']) {
+			expect(supplySeedStart(`?cityseed=5&supplyseed=${bad}`), bad).toBe(
+				supplySeedStart('?cityseed=5')
+			);
+			expect(pickSupplyDraw(`?supplydraw=${bad}`), bad).toBe(0);
+		}
+		expect(pickSupplyDraw('?supplydraw=4')).toBe(4);
+		expect(pickSupplyDraw('')).toBe(0);
 	});
 });
 
