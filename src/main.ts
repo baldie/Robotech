@@ -282,7 +282,7 @@ import { bindDropButton } from './ui/hud/dropButton';
 import { bindDriveButton, type DriveOffer } from './ui/hud/driveButton';
 import type { InputDevice } from './core/input/intent';
 import { bindExitButton, bindExitPresses, type ExitOffer } from './ui/hud/exitButton';
-import { holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/usePrompt';
+import { cornerOffer, holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/usePrompt';
 import {
 	bindChipPresses,
 	chipRadial,
@@ -3491,7 +3491,7 @@ function sunk<P extends { readonly position: Vec3 }>(pilot: P): P {
  */
 function carsShown(pose: Parameters<typeof craftHeading>[0], alpha: number) {
 	const carry = run.mode && shownThrow(run.mode, (1 - alpha) * STEP_MS).carry;
-	if (!carry) return run.cars;
+	if (!carry) return rules.drive?.code.rollingShown(run.cars, alpha, STEP_MS) ?? run.cars;
 	const at = carriedCar(pose.position, craftHeading(pose), carry);
 	return run.cars?.map((c) => (c.id === carry.car ? stoodAt(c, at) : c));
 }
@@ -4519,6 +4519,7 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const view = useView(offer, device, held, fill, mash);
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
+	repairRadialEl?.classList.toggle('corner', !!view && cornerOffer(offer));
 	if (useShown && !view) usePresses?.release();
 	useShown = !!view;
 }
@@ -4545,6 +4546,11 @@ function chipFrame(
 	});
 	repairRadialEl?.classList.toggle('tap', !!views[0] && touch);
 	useHoldEl?.classList.toggle('tap', !!views[1] && touch);
+	// A canister's Throw (#3820) stands in the bottom right, clear of the reticle; its tap chip with it.
+	const corner = cornerOffer(offer);
+	repairRadialEl?.classList.toggle('corner', !!views[0] && corner);
+	repairRadialEl?.classList.toggle('above', !!views[0] && !!views[1] && corner);
+	useHoldEl?.classList.toggle('corner', !!views[1] && corner);
 	const form = run.mode?.form ?? 'fighter';
 	const transformFill = pressFill(run.presses?.transform);
 	const chips = transformChips(form, !battloidButton.hidden, device, transformFill);
@@ -5304,9 +5310,9 @@ engine.runRenderLoop(() => {
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// Protoculture on Earth (#2897, #3457): David's canister/droplet/pour/throw/crack clips.
-		// A Flower of Life pod and a full tank keep the city's chime.
+		// A full tank keeps the city's chime; a Flower's pod has its own snap (#3459).
 		const cellsLeft = earthCells.stepCells(step, Math.round(step.run.clock / STEP_MS), heardFrom());
-		if (step.hand?.picked === 'cell' || step.flowers || cellsLeft.chime) shieldSound.chime();
+		if (step.hand?.picked === 'cell' || cellsLeft.chime) shieldSound.chime();
 		// ...and what flies to the pilot (#3436): the synth gather until David's clips decode.
 		if (cellsLeft.cans) shieldSound.gather(true);
 		if (cellsLeft.beads) shieldSound.gather(false);
@@ -5351,6 +5357,7 @@ engine.runRenderLoop(() => {
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
 			carRams(step.drive.step);
 		}
+		carRams(step.bolted);
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
 		gearStepWarm(gearAudio, !!step.run.gear, gearAudioWanted);
 		if (step.landing) gearAudio?.step(step.landing, Math.round(step.run.clock / STEP_MS));
@@ -5377,8 +5384,7 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
-		// A mine in hand (#2901) and going off: seen, heard and scorched as a car's blast is.
-		if (step.hand?.picked === 'mine') shieldSound.chime();
+		// A mine going off (#2901): seen, heard and scorched as a car's blast is.
 		for (const at of step.mines?.blew ?? []) {
 			cityHit()?.('missile', at);
 			carBlasts.push(at);

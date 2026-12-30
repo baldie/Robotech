@@ -1,15 +1,18 @@
 // Proximity mine sounds on Earth (#3458): David's `earth_mine_plant` and
-// `earth_mine_arm` played on the engine's unmuffled bus (so planting or arming
+// `earth_mine_arm`, and his city's `boombox_disc_insert` for picking one up,
+// played on the engine's unmuffled bus (so planting or arming
 // inside a house doorway is never muffled, while Sound mute, hidden-tab suspend
 // and MIA hush all cover them). core/audio/mines decides which clips, gains and
-// stereo pan play from step.mines; this fetches, decodes, plays with click-free
+// stereo pan play from the step; this fetches, decodes, plays with click-free
 // end fades and stops cleanly on run reset.
 import plantOgg from '../../assets/audio/sfx/earth_mine_plant.ogg?url';
 import plantAac from '../../assets/audio/sfx/earth_mine_plant.m4a?url';
 import armOgg from '../../assets/audio/sfx/earth_mine_arm.ogg?url';
 import armAac from '../../assets/audio/sfx/earth_mine_arm.m4a?url';
+import discOgg from '../../assets/audio/sfx/boombox_disc_insert.ogg?url';
+import discAac from '../../assets/audio/sfx/boombox_disc_insert.m4a?url';
 import type { Ear } from '../core/audio/intruder';
-import { MINE_SOUND, mineStepCues, type MineClip } from '../core/audio/mines';
+import { MINE_SOUND, mineStepCues, type MineClip, type MinePlayClip } from '../core/audio/mines';
 import type { RunStep } from '../core/run';
 import type { EngineAudio } from './engineAudio';
 
@@ -20,14 +23,19 @@ export const MINE_URLS: Readonly<Record<MineClip, { readonly ogg: string; readon
 		earth_mine_arm: { ogg: armOgg, aac: armAac }
 	};
 
+/** Everything fetched here: the mines' own, and the disc, which ui/filmAudio registers. */
+export const MINE_PLAY_URLS: Readonly<
+	Record<MinePlayClip, { readonly ogg: string; readonly aac: string }>
+> = { ...MINE_URLS, boombox_disc_insert: { ogg: discOgg, aac: discAac } };
+
 /** Files registered with the audio check (ui/lazySfxFiles, #3721). */
 export const lazySfx = MINE_URLS;
 
 export interface MineAudio {
-	/** Fetches the clips once the bus exists, ahead of the first mine planted on Earth. */
+	/** Fetches the clips once the bus exists, ahead of the first mine picked up on Earth. */
 	warm(): void;
-	/** One step's `mines` event: plays the plant thunk and/or any arming clicks in earshot. */
-	step(mines: RunStep['mines'], ear: Ear | null): void;
+	/** One step's events: a mine taken, one planted, and any arming clicks in earshot. */
+	step(step: Pick<RunStep, 'mines' | 'hand'>, ear: Ear | null): void;
 	/** Fades out any active mine sounds (e.g. on run restart). */
 	stop(): void;
 }
@@ -39,7 +47,7 @@ interface Voice {
 }
 
 export function createMineAudio(engine: Pick<EngineAudio, 'bus'>): MineAudio {
-	const buffers = new Map<MineClip, AudioBuffer>();
+	const buffers = new Map<MinePlayClip, AudioBuffer>();
 	const voices = new Set<Voice>();
 	let made: AudioContext | null = null;
 
@@ -54,8 +62,8 @@ export function createMineAudio(engine: Pick<EngineAudio, 'bus'>): MineAudio {
 			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
 			return ctx.decodeAudioData(await response.arrayBuffer());
 		};
-		for (const clip of Object.keys(MINE_URLS) as MineClip[]) {
-			const u = MINE_URLS[clip];
+		for (const clip of Object.keys(MINE_PLAY_URLS) as MinePlayClip[]) {
+			const u = MINE_PLAY_URLS[clip];
 			get(vorbis ? u.ogg : u.aac)
 				.catch(() => get(vorbis ? u.aac : u.ogg))
 				.then((buffer) => {
@@ -83,8 +91,8 @@ export function createMineAudio(engine: Pick<EngineAudio, 'bus'>): MineAudio {
 			const bus = engine.bus();
 			if (bus) load(bus.ctx);
 		},
-		step(mines, ear) {
-			const cues = mineStepCues(mines, ear);
+		step(step, ear) {
+			const cues = mineStepCues(step, ear);
 			if (!cues.length) return;
 			const bus = engine.bus();
 			if (!bus) return;
@@ -98,11 +106,13 @@ export function createMineAudio(engine: Pick<EngineAudio, 'bus'>): MineAudio {
 				if (!buffer) continue;
 				const source = ctx.createBufferSource();
 				source.buffer = buffer;
+				const rate = cue.rate ?? 1;
+				if (rate !== 1) source.playbackRate.value = rate;
 				const env = ctx.createGain();
 				env.gain.value = 0;
 				env.gain.setValueAtTime(0, t);
 				env.gain.linearRampToValueAtTime(cue.gain, t + fadeInS);
-				const end = t + buffer.duration;
+				const end = t + (cue.take ?? buffer.duration) / rate;
 				env.gain.setValueAtTime(cue.gain, Math.max(t + fadeInS, end - fadeOutS));
 				env.gain.linearRampToValueAtTime(0, end);
 				const pan =
@@ -123,7 +133,8 @@ export function createMineAudio(engine: Pick<EngineAudio, 'bus'>): MineAudio {
 					pan?.disconnect();
 					voices.delete(voice);
 				};
-				source.start(t);
+				if (cue.take === undefined) source.start(t);
+				else source.start(t, 0, cue.take);
 			}
 		},
 		stop: stopAll

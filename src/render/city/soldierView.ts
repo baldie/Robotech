@@ -21,6 +21,7 @@ import { SOLDIER } from '../../core/earth/soldier';
 import type { SoldierBeam } from '../../core/run';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
+import { createLatePoses, reachOf } from './latePose';
 import { createSoldierModel, loadSoldier, type SoldierModel } from './soldierModel';
 import {
 	createSoldierRig,
@@ -121,6 +122,8 @@ export interface SoldierView {
 interface Drawn {
 	readonly model: SoldierModel;
 	readonly rig: SoldierRig;
+	/** The most any of it is from its root (m). */
+	readonly reach: number;
 	readonly light: Mesh;
 	/** Where its right fist's light is, as its forearm has it. */
 	readonly fist: { readonly node: TransformNode; readonly at: Vector3 } | null;
@@ -137,6 +140,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 	let last: number | null = null;
 	const drawn = new Map<number, Drawn>();
 	const spare: Drawn[] = [];
+	const poses = createLatePoses(scene);
 	const glowing = (name: string, colour: readonly [number, number, number]) => {
 		const paint = new StandardMaterial(name, scene);
 		paint.diffuseColor = Color3.Black();
@@ -188,6 +192,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		return {
 			model,
 			rig: createSoldierRig(model),
+			reach: reachOf(model.meshes),
 			light: hidden(light, lightPaint),
 			fist: fistOf(model),
 			muzzle: fistOf(model, 'L'),
@@ -200,6 +205,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		const on = scoutUp(s) && point?.phase === 'raise' && d.motion.up > 0.5 && !!d.fist;
 		if (d.light.isEnabled(false) !== on) d.light.setEnabled(on);
 		if (!on || !d.fist || !point) return;
+		poses.settle(d.model.root);
 		d.model.root.computeWorldMatrix(true);
 		// Its forearm and all that carries it.
 		const chain: TransformNode[] = [];
@@ -224,6 +230,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 			if (gap < near) [best, near] = [d, gap];
 		}
 		if (!best?.muzzle) return null;
+		poses.settle(best.model.root);
 		best.model.root.computeWorldMatrix(true);
 		const chain: TransformNode[] = [];
 		for (let n: TransformNode | null = best.muzzle.node; n; n = n.parent as TransformNode | null)
@@ -284,7 +291,8 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
 				follow(d.motion, s, ms);
-				const { root } = d.model;
+				const { model, rig } = d;
+				const { root } = model;
 				const { position: a, heading: h } = s.before;
 				const { position: b } = s;
 				root.position.set(
@@ -298,12 +306,14 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 				// A shoulder first through a doorway.
 				if (living && up) root.rotation.y += SIDLE.turn * (living.duck ?? 0);
 				if (root.isEnabled(false) !== !!living) root.setEnabled(!!living);
-				if (living) strike(d.model, liveAt(living, SOLDIER.stride), d.rig);
+				if (living)
+					poses.hold(root, d.reach, () => strike(model, liveAt(living, SOLDIER.stride), rig));
 				lit(d, s);
 			}
 		},
 		dispose() {
 			disposed = true;
+			poses.dispose();
 			for (const { model, light } of [...drawn.values(), ...spare]) {
 				model.dispose();
 				light.dispose();

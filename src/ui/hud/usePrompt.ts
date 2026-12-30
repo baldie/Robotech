@@ -136,6 +136,13 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'salvage' ||
 	offer === 'pickSalvage';
 
+/**
+ * The offers that move the prompt out of the screen's centre (#3820): a canister
+ * to throw covered the aiming reticle there. Its cap, ring and word go together
+ * to the bottom right; every other offer stays in the centre.
+ */
+export const cornerOffer = (offer: ExitOffer) => offer === 'throw' || offer === 'pickThrow';
+
 /** The mash's words on touch (#2355), where the prompt itself is tapped. */
 export const TAP_TO_THROW = 'Tap fast to throw';
 

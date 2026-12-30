@@ -397,6 +397,8 @@ function atRest(m: MovedCar, vx: number, vz: number, spin: number, vy?: number):
 /** Whether `m` is still skidding, or falling (#2881), or going over (#3378, ./wipeout). */
 const moving = (m: MovedCar) =>
 	m.drivenBy === undefined &&
+	// One rolling on by itself (#3816) goes by the ride's own step (./bail).
+	!m.loose &&
 	(m.vx !== undefined ||
 		m.vz !== undefined ||
 		m.spin !== undefined ||

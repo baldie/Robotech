@@ -79,6 +79,8 @@ interface Voice {
 
 export function createRustleAudio(engine: Pick<EngineAudio, 'bus'>): RustleAudio {
 	let voice: Voice | null = null;
+	/** How many times they have begun to turn. */
+	let turns = 0;
 	/** The last push's, while it sounds, and how many there have been. */
 	let pushes = 0;
 	let pushed: Voice | null = null;
@@ -127,7 +129,8 @@ export function createRustleAudio(engine: Pick<EngineAudio, 'bus'>): RustleAudio
 				voice = null;
 			}
 			if (!bus) return;
-			voice ??= start(bus.ctx, bus.outside ?? bus.out);
+			// Another stretch of the leaves each time they start, so no two turns are the same.
+			voice ??= start(bus.ctx, bus.outside ?? bus.out, (turns++ * 1.7) % RUSTLE.loopS);
 			const t = bus.ctx.currentTime;
 			voice.gain.gain.setTargetAtTime(RUSTLE.gain * Math.min(1, level), t, RUSTLE.glideS / 3);
 			voice.pan?.pan.setTargetAtTime(pan, t, 0.05);

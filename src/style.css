@@ -1292,6 +1292,40 @@ body:not([data-prompts])
 	-webkit-touch-callout: none;
 	-webkit-tap-highlight-color: transparent;
 }
+/* A canister's Throw (#3820): the Use prompt leaves the centre, where it covered
+   the reticle, for the bottom right, cap, ring and word together. It stands left of
+   the thumb column (its cap and word) so it never covers a button; the word runs to
+   the cap's left, so the whole prompt stays on screen. A tap chip over it (Pick up)
+   stacks above (.above). */
+:is(#repair-radial, #use-hold).corner {
+	--use-cap: clamp(4.75rem, 13vmin, 6.5rem);
+	left: auto;
+	top: auto;
+	right: calc(max(1rem, env(safe-area-inset-right)) + var(--hud-thumb, 56px) + 8.5rem);
+	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	transform: none;
+}
+#repair-radial.corner.above {
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + 0.92 * var(--use-cap));
+}
+:is(#repair-radial, #use-hold).corner .say {
+	left: auto;
+	right: calc(100% + 0.5rem);
+}
+/* Narrow screens: the instruments fill the bottom left, so the prompt rises over them. */
+@media (max-width: 640px) {
+	:is(#repair-radial, #use-hold).corner {
+		bottom: calc(
+			max(1.1rem, env(safe-area-inset-bottom)) + var(--instruments-height, 5.5rem) + 0.5rem
+		);
+	}
+	#repair-radial.corner.above {
+		bottom: calc(
+			max(1.1rem, env(safe-area-inset-bottom)) + var(--instruments-height, 5.5rem) + 0.5rem + 0.92 *
+				var(--use-cap)
+		);
+	}
+}
 /* The column's chips: the cap on the outer edge, the word inside it (mirrored,
    so the word never runs off screen). The button stays the press target, as
    tall as the cap. */
