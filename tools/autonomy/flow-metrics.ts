@@ -5,7 +5,13 @@
 //   npm run -s flow:metrics -- --cutoff 2026-12-17T08:00Z
 //   npm run -s flow:metrics -- --save-inputs in.json  # also stores what it read
 //   npm run -s flow:metrics -- --replay in.json       # same inputs, same line
+//   npm run -s flow:metrics -- --kept <file>          # what it read once, kept here
 //   ... --pretty
+//
+// Finished jobs and unchanged timelines are read once and kept, by default under
+// `node_modules/.cache`. A run from a fresh clone passes `--kept` with a file it
+// commits, such as `flow-kept.json` on `keel-data`. The last line, on stderr,
+// says how many GitHub calls the run made.
 //
 // Read-only (GET only), through the Robotech Runner app token. Windows are
 // half-open, `[cutoff − d, cutoff)`; nothing at or after the cutoff counts.
@@ -35,8 +41,12 @@
 // `now` is state at the cutoff (open PRs, clean and green ones, PRs whose
 // mergeability GitHub had not computed, labelled issues and PRs). It is read
 // when the run reads it, so with a past --cutoff `now.live` is true: live
-// state, not state at the cutoff. Not yet
-// measured, listed in `notMeasured`: the rest of playbook §2.
+// state, not state at the cutoff.
+//
+// `steps` is the wait at each step, in minutes, per window and at the cutoff
+// (#3860); flow-stages.ts says what each one counts. It is null for inputs saved
+// before it existed. Not measured, listed in `notMeasured`: the rest of
+// playbook §2, and the step times GitHub does not show.
 //
 // Coverage: every read that failed, 404'd or hit its page cap is a gap in
 // `coverage.gaps`, and `coverage.partial` is then true. A partial snapshot
@@ -45,9 +55,13 @@
 // is a gap too, so a stalled release gate never reads as a quiet one.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
+import { Kept, readFlow, timelineOf, type RawIssue, type RawPr, type Reads } from './flow-reads.ts';
+import { percentile, stages, type FlowInputs, type Stages } from './flow-stages.ts';
+import { countCalls, type Send } from './github-calls.ts';
 import { BATCH_PREFIX } from './merge-batch.ts';
 import { parseReviewComment, REVIEW_COMMENTERS } from './review-record.ts';
 
@@ -57,6 +71,8 @@ export const WINDOWS = { h6: 6 * HOUR, h24: 24 * HOUR } as const;
 type WindowKey = keyof typeof WINDOWS;
 /** How far back merges and releases are read, so a 24 h window sees releases of older merges. */
 export const SCAN_MS = 48 * HOUR;
+/** A commit this old with no build gets none: the morning deploy is at most 8 h after its merge. */
+const NO_BUILD_MS = 12 * HOUR;
 /** `now` read more than this after the cutoff is live state, not state at it. */
 const LIVE_SLACK_MS = 5 * 60_000;
 export const STALE_GAP = 'no verified release in the 48 h scan: older unverified merges unseen';
@@ -64,7 +80,8 @@ export const STALE_GAP = 'no verified release in the 48 h scan: older unverified
 const REPEAT_SLACK_MS = 5 * 60_000;
 
 export const NOT_MEASURED = [
-	'stage WIP and waits',
+	'when a conflict began',
+	'when a reviewer started',
 	'CI first-pass by head',
 	'repeat reviews per PR',
 	'conflicts per attempt',
@@ -118,6 +135,8 @@ export interface Inputs {
 	gaps: string[];
 	/** When the `now` block was read, epoch ms; absent in older saved inputs. */
 	nowReadAt?: number;
+	/** What the step times come from (#3860); absent in older saved inputs. */
+	flow?: FlowInputs;
 }
 
 // ---- Pure half ---------------------------------------------------------------
@@ -143,14 +162,6 @@ export function releaseJob(conclusion: string | null): 'none' | 'failed' | 'log'
 /** Half-open: `[cutoff − d, cutoff)`. */
 export function inWindow(t: number | null, cutoff: number, key: WindowKey): boolean {
 	return t !== null && t < cutoff && t >= cutoff - WINDOWS[key];
-}
-
-/** Nearest-rank percentile; null for no samples. */
-export function percentile(values: number[], p: number): number | null {
-	if (values.length === 0) return null;
-	const s = [...values].sort((a, b) => a - b);
-	const i = Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1));
-	return s[i] ?? null;
 }
 
 const round1 = (h: number | null): number | null => (h === null ? null : Math.round(h * 10) / 10);
@@ -248,6 +259,8 @@ export interface Snapshot {
 		live: boolean;
 	};
 	coverage: { partial: boolean; gaps: string[] };
+	/** The wait at each step (#3860); null for inputs saved before it. */
+	steps: Stages | null;
 	notMeasured: readonly string[];
 }
 
@@ -312,7 +325,15 @@ export function snapshot(inp: Inputs): Snapshot {
 			live: inp.nowReadAt !== undefined && inp.nowReadAt - cutoff > LIVE_SLACK_MS
 		},
 		coverage: { partial: gaps.length > 0, gaps: gaps.sort() },
-		notMeasured: NOT_MEASURED
+		steps: inp.flow
+			? stages(
+					inp.flow,
+					inp.merged.map((p) => ({ mergedAt: p.mergedAt, live: firstLive(p, inp) })),
+					cutoff,
+					WINDOWS
+				)
+			: null,
+		notMeasured: inp.flow ? NOT_MEASURED : [...NOT_MEASURED, 'step times (older saved inputs)']
 	};
 }
 
@@ -347,7 +368,14 @@ export function reader(
 	wait: (ms: number) => Promise<unknown> = sleep,
 	now: () => number = Date.now
 ) {
+	// The hourly limit ran out and comes back too late to wait for: every further
+	// read would only be refused, so none is sent (#3860).
+	let spentOut = false;
 	async function get<T>(path: string, raw = false): Promise<T | null> {
+		if (spentOut) {
+			gaps.push(`failed ${path}`);
+			return null;
+		}
 		for (let attempt = 0; attempt < 4; attempt++) {
 			let res: Awaited<ReturnType<Http>>;
 			try {
@@ -375,7 +403,10 @@ export function reader(
 			const reset = spent ? Number(res.headers.get('x-ratelimit-reset')) * 1000 - now() : 0;
 			const ms =
 				after > 0 ? after * 1000 : reset > 0 ? reset : 2 ** attempt * (limited ? 60_000 : 5000);
-			if (ms > 5 * 60_000) break;
+			if (ms > 5 * 60_000) {
+				spentOut ||= spent;
+				break;
+			}
 			await wait(ms);
 		}
 		gaps.push(`failed ${path}`);
@@ -441,36 +472,29 @@ export async function mapLimit<T, R>(
 
 /** Immutable answers (a finished job's outcome, a compare of two shas), kept across runs. */
 const CACHE_FILE = 'node_modules/.cache/flow-metrics.json';
-function loadCache(): Record<string, unknown> {
-	try {
-		return JSON.parse(readFileSync(CACHE_FILE, 'utf8')) as Record<string, unknown>;
-	} catch {
-		return {};
-	}
-}
-
 export async function gather(
 	http: Http,
 	cutoff: number,
-	now: () => number = Date.now
+	now: () => number = Date.now,
+	keptFile: string = CACHE_FILE
 ): Promise<Inputs> {
 	const gaps: string[] = [];
 	const { get, pages } = reader(http, gaps);
-	const cache = loadCache();
+	const kept = Kept.load(keptFile);
+	const reads: Reads = {
+		get,
+		pages,
+		each: (items, fn) => mapLimit(items, READERS, fn),
+		kept,
+		gaps
+	};
 	const scanStart = cutoff - SCAN_MS;
 	const iso = (t: number): string => new Date(t).toISOString();
 	const time = (s: string | null | undefined): number | null => (s ? Date.parse(s) : null);
 
 	// Merged member PRs, deduplicated by number (rows move between pages
 	// while they are paged by update time, so page 1 is read again at the end).
-	type Pr = {
-		number: number;
-		head: { ref: string };
-		body: string | null;
-		merged_at: string | null;
-		updated_at: string;
-		merge_commit_sha: string | null;
-	};
+	type Pr = RawPr & { merge_commit_sha: string | null };
 	const closed = await pages<Pr>(
 		'/pulls?state=closed&sort=updated&direction=desc',
 		(p) => Date.parse(p.updated_at) < scanStart,
@@ -533,16 +557,16 @@ export async function gather(
 			return;
 		}
 		const key = `log:${job.id}`;
-		let outcome = cache[key] as string | null | undefined;
+		let outcome = kept.get<string | null>(key);
 		if (outcome === undefined) {
 			const log = await get<string>(`/actions/jobs/${job.id}/logs`, true);
 			if (log === null) return;
 			outcome = releaseOutcome(log);
-			cache[key] = outcome;
-			cache[`sha:${job.id}`] = releasedSha(log);
+			kept.set(key, outcome);
+			kept.set(`sha:${job.id}`, releasedSha(log));
 		}
 		// Runs cached without a sha predate #3066, when only main's head shipped.
-		const sha = (cache[`sha:${job.id}`] as string | null | undefined) ?? run.head_sha;
+		const sha = kept.get<string | null>(`sha:${job.id}`) ?? run.head_sha;
 		if (outcome) releases.push({ sha, at, ok: true });
 	});
 	releases.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
@@ -554,12 +578,12 @@ export async function gather(
 		for (const r of releases) {
 			if (!r.ok || r.at < pr.mergedAt) continue;
 			const key = containsKey(pr.mergeSha, r.sha);
-			let yes = cache[`cmp:${key}`] as boolean | undefined;
+			let yes = kept.get<boolean>(`cmp:${key}`);
 			if (yes === undefined) {
 				const cmp = await get<{ status: string }>(`/compare/${pr.mergeSha}...${r.sha}`);
 				if (cmp === null) break;
 				yes = cmp.status === 'ahead' || cmp.status === 'identical';
-				cache[`cmp:${key}`] = yes;
+				kept.set(`cmp:${key}`, yes);
 			}
 			contains[key] = yes;
 			if (yes) break;
@@ -567,32 +591,24 @@ export async function gather(
 	});
 
 	// Issue facts: creation, first claim, first close.
-	type Ev = { event: string; label?: { name: string }; created_at: string };
 	const numbers = [...new Set(merged.flatMap((p) => p.issues))].sort((a, b) => a - b);
 	// A ticket its PR closed was updated in the scan, so the list has nearly all
 	// of them in a few reads; one it lacks is read alone (#2856).
-	type RawIssue = { number: number; created_at: string; labels: ({ name: string } | string)[] };
-	const listed = new Map<number, RawIssue>();
-	if (numbers.length > 0) {
-		const rows = await pages<RawIssue>(
-			`/issues?state=all&sort=updated&direction=desc&since=${iso(scanStart)}`,
-			() => false,
-			20
-		);
-		for (const r of rows) listed.set(r.number, r);
-	}
+	const rows = await pages<RawIssue>(
+		`/issues?state=all&sort=updated&direction=desc&since=${iso(scanStart)}`,
+		() => false,
+		20
+	);
+	const listed = new Map(rows.map((r) => [r.number, r]));
 	const issues = await mapLimit(numbers, READERS, async (n): Promise<IssueFacts> => {
 		const issue = listed.get(n) ?? (await get<RawIssue>(`/issues/${n}`));
-		const evs = issue ? await pages<Ev>(`/issues/${n}/events`, () => false, 5) : [];
-		const firstOf = (pred: (e: Ev) => boolean): number | null => {
-			const hits = evs.filter(pred).map((e) => Date.parse(e.created_at));
-			return hits.length ? Math.min(...hits) : null;
-		};
+		const line = issue ? await timelineOf(reads, issue, now()) : null;
+		const claims = (line?.labels ?? []).filter((e) => e.on && e.name === 'in-progress');
 		return {
 			number: n,
 			createdAt: time(issue?.created_at),
-			claimAt: firstOf((e) => e.event === 'labeled' && e.label?.name === 'in-progress'),
-			firstClosedAt: firstOf((e) => e.event === 'closed'),
+			claimAt: claims.length ? Math.min(...claims.map((e) => e.at)) : null,
+			firstClosedAt: line?.firstClosedAt ?? null,
 			...(issue?.labels.some((l) => (typeof l === 'string' ? l : l.name) === 'decision')
 				? { decision: true }
 				: {})
@@ -600,7 +616,7 @@ export async function gather(
 	});
 
 	// Production builds: Vercel statuses on main's merge commits.
-	type Commit = { sha: string; parents: unknown[] };
+	type Commit = { sha: string; parents: unknown[]; commit: { committer: { date: string } } };
 	const commits = await pages<Commit>(
 		`/commits?sha=main&since=${iso(scanStart)}&until=${iso(cutoff)}`,
 		() => false,
@@ -611,11 +627,18 @@ export async function gather(
 	const builds: Inputs['builds'] = [];
 	const merges = commits.filter((c) => c.parents.length > 1);
 	await mapLimit(merges, READERS, async (c) => {
-		const st = await get<{ statuses: Status[] }>(`/commits/${c.sha}/status`);
-		const v = st?.statuses.find((s) => s.context === 'Vercel');
-		if (!v || v.state === 'pending') return;
-		const at = Date.parse(v.updated_at);
-		if (at < cutoff) builds.push({ sha: c.sha, at, state: v.state });
+		// A finished build is final, and so is none on a commit past its night (#3860).
+		const key = `vercel:${c.sha}`;
+		let build = kept.get<[number, string] | null>(key);
+		if (build === undefined) {
+			const st = await get<{ statuses: Status[] }>(`/commits/${c.sha}/status`);
+			if (!st) return;
+			const v = st.statuses.find((s) => s.context === 'Vercel');
+			build = v && v.state !== 'pending' ? [Date.parse(v.updated_at), v.state] : null;
+			const old = now() - Date.parse(c.commit.committer.date) > NO_BUILD_MS;
+			if (build || (!v && old)) kept.set(key, build);
+		}
+		if (build && build[0] < cutoff) builds.push({ sha: c.sha, at: build[0], state: build[1] });
 	});
 	builds.sort((a, b) => a.at - b.at || a.sha.localeCompare(b.sha));
 
@@ -641,15 +664,10 @@ export async function gather(
 	// State now, read live (`nowReadAt`). GitHub computes mergeability lazily:
 	// retry once, else unknown.
 	const nowReadAt = now();
-	type Open = {
-		number: number;
-		head: { ref: string; sha: string };
-		created_at: string;
-		draft: boolean;
-	};
 	type Checks = { check_runs: { name: string; conclusion: string | null }[] };
-	const openRows = await pages<Open>('/pulls?state=open', () => false, 5);
+	const openRows = await pages<RawPr>('/pulls?state=open', () => false, 5);
 	const prs: Inputs['open']['prs'] = [];
+	const conflicts = new Set<number>();
 	for (const p of openRows) {
 		if (isBatch(p.head.ref) || p.draft) continue;
 		let state: string | undefined;
@@ -658,6 +676,7 @@ export async function gather(
 			if (state && state !== 'unknown') break;
 			if (i === 0) await sleep(2000);
 		}
+		if (state === 'dirty') conflicts.add(p.number);
 		let ready: boolean | null = null;
 		if (state && state !== 'unknown') {
 			ready = false;
@@ -686,11 +705,21 @@ export async function gather(
 		};
 	}
 
+	// A PR closed while this ran is in both lists; the later read wins.
+	const known = new Map([...closed, ...openRows].map((p) => [p.number, p]));
+	const flow = await readFlow(
+		reads,
+		{ rows, prs: [...known.values()].filter((p) => !isBatch(p.head.ref)), conflicts },
+		cutoff,
+		nowReadAt
+	);
+
 	try {
-		mkdirSync('node_modules/.cache', { recursive: true });
-		writeFileSync(CACHE_FILE, JSON.stringify(cache));
-	} catch {
-		// A cache that cannot be written only costs the next run more reads.
+		mkdirSync(dirname(keptFile), { recursive: true });
+		kept.save(keptFile, gaps.length === 0);
+	} catch (e) {
+		// It only costs the next run more reads, but a file meant for keel-data should not go missing.
+		console.error(`flow:metrics: ${keptFile} not saved: ${(e as Error).message}`);
 	}
 	return {
 		schema: SCHEMA,
@@ -703,13 +732,14 @@ export async function gather(
 		reviews,
 		open: { prs, labels },
 		gaps: gaps.sort(),
-		nowReadAt
+		nowReadAt,
+		flow
 	};
 }
 
-function httpFor(token: string): Http {
+function httpFor(token: string, send: Send): Http {
 	return async (path) => {
-		const res = await fetch(`https://api.github.com/repos/${APP.repo}${path}`, {
+		const res = await send(`https://api.github.com/repos/${APP.repo}${path}`, {
 			headers: {
 				Accept: 'application/vnd.github+json',
 				Authorization: `Bearer ${token}`,
@@ -744,7 +774,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 			inputs = JSON.parse(readFileSync(replay, 'utf8')) as Inputs;
 		} else {
 			const { token } = await mintInstallationToken();
-			inputs = await gather(httpFor(token), parseCutoff(args, Date.now()));
+			const calls = countCalls();
+			inputs = await gather(
+				httpFor(token, calls.send),
+				parseCutoff(args, Date.now()),
+				Date.now,
+				arg('--kept')
+			);
+			console.error(calls.line());
 		}
 		const save = arg('--save-inputs');
 		if (save) writeFileSync(save, JSON.stringify(inputs));
