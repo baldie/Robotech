@@ -21,6 +21,15 @@ Start at production and walk upstream. Pick the oldest unfinished issue in the a
 
 Implement one read-only `npm run -s flow:metrics` through a normal PR. Emit one versioned JSON line per UTC observation. Use a fixed cutoff, stable sorting and half-open windows `[cutoff − duration, cutoff)`. Cache immutable results by SHA, page through changes, overlap incremental reads and deduplicate by source ID. Respect API backoff. Store run time, source freshness, coverage and gaps. A partial result cannot establish a stall, a target miss or free capacity.
 
+### Step times
+
+`steps` in the line gives the wait at each step (#3860), so nobody counts it by hand: median, p90 and count per window, and who waits now with the oldest. Minutes throughout. `tools/autonomy/flow-stages.ts` says what each step counts.
+
+- **Keep what it read.** From a fresh clone, run `npm run -s flow:metrics -- --kept <keel-data checkout>/flow-kept.json` and commit that file with the other working data. Without it, each run reads a whole day of jobs again. The last line, on stderr, says how many GitHub calls the run made.
+- **`machineWait`** is grouped by when the job was created, and a job still queued counts at its wait so far (`queued`), so a recent window is a floor. Runs held back with no jobs yet are under `heldRuns`.
+- **`hold` and `afterTicket`** are never part of `builderWait`. `liveWait` leaves out the night pause, shown as `night`.
+- **`unknown`** counts visits GitHub does not show in full. A step with many of them has no trustworthy median.
+
 ### Events and boundaries
 
 | Stage | Start and end | What to check |
