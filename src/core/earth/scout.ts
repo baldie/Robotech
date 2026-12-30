@@ -1631,7 +1631,10 @@ function wayLeft(s: Scout): number {
  * each other against its corners (#3618): the one closer along its own way (tie-broken
  * by id) keeps its line and the other yields, forming a strict total order.
  */
-function apartSplit(a: Scout, b: Scout): readonly [number, number] {
+function apartSplit(a: Scout, b: Scout, held?: number): readonly [number, number] {
+	// One the Regis is in (#3916) stands where it is, but from under an Enforcer's feet.
+	if ((a.id === held && !b.enforcer) || (b.id === held && !a.enforcer))
+		return a.id === held ? [0, b.royal ? 0 : 1] : [a.royal ? 0 : 1, 0];
 	// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426), nor is a Royal Command Battloid (#3432) at all: whoever is by it gives way.
 	if (a.kind || b.kind) {
 		const yields = (s: Scout, o: Scout) =>
@@ -1655,7 +1658,9 @@ export function scoutsApart(
 	scouts: readonly Scout[],
 	w: ScoutWorld,
 	dtMs: number,
-	fallen?: (building: number) => boolean
+	fallen?: (building: number) => boolean,
+	/** The one the Regis is in (#3916), which nobody shoves along. */
+	held?: number
 ): readonly Scout[] {
 	const { least: one, giant, give } = SCOUT.apart;
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
@@ -1678,7 +1683,7 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			const [mine, theirs] = apartSplit(a, b);
+			const [mine, theirs] = apartSplit(a, b, held);
 			const [p, q] = [(least - d) * mine, (least - d) * theirs];
 			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };
 			by[j] = { x: by[j]!.x - x * q, z: by[j]!.z - z * q };

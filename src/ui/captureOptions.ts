@@ -16,7 +16,13 @@
  * neither list and must never be; whatever is not shown is counted.
  */
 import { experimentState, type Experiment, type StoredExperiments } from '../core/experiments';
-import { START_BIOMES, startBiomeLink, type StartPlace } from '../core/startBiome';
+import {
+	START_BIOMES,
+	startBiomeLink,
+	startBiomeSearch,
+	type StartPlace
+} from '../core/startBiome';
+import { FIRST_WAVE, startWaveSearch } from '../core/startWave';
 import { GRAPHICS, graphicsRows, type GraphicsOff } from '../render/graphics';
 
 /** What the header says with nothing switched: never empty, so it differs from a capture made before #2817. */
@@ -35,6 +41,8 @@ export interface BootedOptions {
 		readonly off: GraphicsOff;
 	};
 	readonly startBiome: StartPlace;
+	/** Start on Wave # (#4045); absent, the first. */
+	readonly startWave?: number;
 }
 
 const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
@@ -64,7 +72,7 @@ export const LINK_SWITCHES = list(`
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
 	shopmark shotbleed shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
-	shotlift shotmastmarks shotmines shotpeek shotpilot shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
+	shotlift shotmastmarks shotmines shotpeek shotpilot shotregis shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies supplydraw supplyseed swarm tactics
 	takeoffhint tapeshow telemetry thing tiltall timings touch trampose tramride treefire tunnel tvs unhangar
@@ -128,6 +136,11 @@ export function captureOptions(booted: BootedOptions): string {
 	const startWords = Object.entries(start?.words ?? {});
 	if (start && startWords.length > 0 && startBiomeLink(link) === null)
 		parts.push(`Start in: ${start.label} (?${startWords.map((w) => w.join('=')).join('&')})`);
+
+	const wave = booted.startWave ?? FIRST_WAVE;
+	const placed = startBiomeSearch(link, booted.startBiome);
+	if (startWaveSearch(placed, wave) !== placed)
+		parts.push(`Start on Wave #: ${wave} (?wave=${wave})`);
 
 	const known = new Set([
 		...LINK_SWITCHES,

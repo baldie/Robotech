@@ -23,6 +23,7 @@ import {
 	stepStartBiome,
 	type StartPlace
 } from '../../core/startBiome';
+import { NO_SUCH_WAVE, readStartWave, startWaveRow } from '../../core/startWave';
 import { mountBuild } from './build';
 import { mountCustomMusic, type CustomMusicMenuOptions } from './customMusic';
 import { mountHiscores, type Fetch, type HiscoresSource } from './hiscores';
@@ -108,11 +109,16 @@ export interface DevOptions {
 	/** Start in biome as stored when the page loaded: what is running. */
 	booted: StartPlace;
 	save(biome: StartPlace): void;
+	/** Start on Wave # (#4045) as stored when the page loaded: what is running. */
+	waveBooted: number;
+	saveWave(wave: number): void;
 	/** Frame capture (#1993, #2122) as stored when the page loaded: what is running. */
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
 	/** Send timings to Mach (#3864): takes hold at once, no reload. */
 	timings: Pick<TimingsSwitch, 'row' | 'set'>;
+	/** Keep Protoculture full (#4044, core/earth/fullTank): takes hold at once, no reload. */
+	fullTank: { on(): boolean; set(on: boolean): void };
 	/** Applies either control: both are read at boot. */
 	reload(): void;
 }
@@ -431,7 +437,7 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 
 /**
  * The Dev section (#2024, #2122, #2160): Start in biome picker, Frame capture
- * switch and Send timings to Mach (#3864).
+ * switch, Send timings to Mach (#3864) and Keep Protoculture full (#4044).
  * A tap stores the pick; the Reload button shows while the next boot would differ.
  */
 function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
@@ -439,21 +445,43 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const button = section.querySelector<HTMLButtonElement>('#start-biome')!;
 	const lamp = button.querySelector('b')!;
 	const about = section.querySelector<HTMLElement>('#start-biome-about')!;
+	// Start on Wave # (#4045), a number typed.
+	const waveField = section.querySelector<HTMLInputElement>('#start-wave')!;
+	const waveAbout = section.querySelector<HTMLElement>('#start-wave-about')!;
 	const perfButton = section.querySelector<HTMLButtonElement>('#perf-capture')!;
 	const perfLamp = perfButton.querySelector('b')!;
 	const perfAbout = section.querySelector<HTMLElement>('#perf-capture-about')!;
 	const timingsButton = section.querySelector<HTMLButtonElement>('#send-timings')!;
 	const timingsLamp = timingsButton.querySelector('b')!;
 	const timingsAbout = section.querySelector<HTMLElement>('#send-timings-about')!;
+	const tankButton = section.querySelector<HTMLButtonElement>('#full-tank')!;
+	const tankLamp = tankButton.querySelector('b')!;
 	const reload = section.querySelector<HTMLButtonElement>('#dev-reload')!;
 	let stored = options.booted;
 	let perfStored = options.perfBooted;
-	let lastButton = button;
+	let waveStored = options.waveBooted;
+	let lastButton: HTMLElement = button;
 	section.hidden = !startBiomeShown(options.unlocked);
 	button.addEventListener('click', () => {
 		stored = stepStartBiome(stored);
 		options.save(stored);
 		lastButton = button;
+		render();
+	});
+	/** The wave picked before this typing: `2.5` is no wave, and must not leave its `2` behind. */
+	let waveBefore = waveStored;
+	waveField.addEventListener('focus', () => (waveBefore = waveStored));
+	// Typing takes the old number's place, wherever the click fell in it.
+	waveField.addEventListener('click', () => waveField.select());
+	waveField.addEventListener('input', () => {
+		waveStored = readStartWave(waveField.value) ?? waveBefore;
+		options.saveWave(waveStored);
+		lastButton = waveField;
+		render();
+	});
+	// Left on something that is no wave, or empty: back to the one that is picked. (Another tab blurs it, still active.)
+	waveField.addEventListener('blur', () => {
+		waveField.value = String(waveStored);
 		render();
 	});
 	perfButton.addEventListener('click', () => {
@@ -466,8 +494,15 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		options.timings.set(!options.timings.row().on);
 		render();
 	});
+	tankButton.addEventListener('click', () => {
+		options.fullTank.set(!options.fullTank.on());
+		render();
+	});
 	reload.addEventListener('click', () => options.reload());
 	function render() {
+		const full = options.fullTank.on();
+		tankButton.setAttribute('aria-checked', String(full));
+		tankLamp.textContent = full ? 'On' : 'Off';
 		const timings = options.timings.row();
 		timingsButton.setAttribute('aria-checked', String(timings.on));
 		timingsLamp.textContent = timings.on ? 'On' : 'Off';
@@ -476,12 +511,23 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		button.disabled = row.locked;
 		lamp.textContent = row.label;
 		about.textContent = row.about;
+		const wave = startWaveRow(
+			options.search,
+			{ biome: options.booted, wave: options.waveBooted },
+			{ biome: stored, wave: waveStored }
+		);
+		waveField.disabled = wave.locked;
+		// Never under the player's typing: what is there may be half a number.
+		if (document.activeElement !== waveField) waveField.value = wave.value;
+		const refused = !wave.locked && readStartWave(waveField.value) === null;
+		waveField.setAttribute('aria-invalid', String(refused));
+		waveAbout.textContent = refused ? NO_SUCH_WAVE : wave.about;
 		const perf = perfCaptureRow(options.search, options.perfBooted, perfStored);
 		perfButton.setAttribute('aria-checked', String(perf.checked));
 		perfButton.disabled = perf.locked;
 		perfLamp.textContent = perf.checked ? 'On' : 'Off';
 		perfAbout.textContent = perf.about;
-		const pending = row.pending || perf.pending;
+		const pending = row.pending || wave.pending || perf.pending;
 		// Focus stays on the last-used control when the Reload button hides (#290).
 		if (!pending && reload.contains(document.activeElement)) lastButton.focus();
 		reload.hidden = !pending;

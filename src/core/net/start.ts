@@ -28,6 +28,7 @@ import { isRoyalStage, royalPose, type RoyalStage } from '../earth/royalPose';
 import { isTrooperOff, trooperPose, type TrooperStage } from '../earth/trooperPose';
 import { enforcerPose, isEnforcerStage, type EnforcerStage } from '../earth/enforcerPose';
 import { bunchPose, isBunch, isBunchLevel, type BunchStage } from '../earth/bunchPose';
+import { isRegisStage, regisPose, type RegisStage } from '../earth/regisPose';
 import { isSwarmStage, swarmPose, type SwarmStage } from '../earth/swarmPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { isScrapStage, scrapPose, type ScrapStage } from '../earth/scrapPose';
@@ -50,7 +51,6 @@ import {
 	type RunRules
 } from '../run';
 import { isLineId, type LineId } from '../nudge/lines';
-import { createNudge } from '../nudge/space';
 import { furthestHangar } from '../spare/spare';
 import { createLift } from '../spacy/lift';
 
@@ -135,6 +135,8 @@ export type StartStage =
 	| SkyStage
 	/** `?shotswarm=<scene>:<n>` (#3511): the Invid swarm comparison's own starts, `n` Scouts in one. */
 	| SwarmStage
+	/** `?shotregis=<kind>:<m>` (#3916): on foot in the Earth town, one Invid that far off with the Regis just come into it. */
+	| RegisStage
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
 	| { readonly kind: 'lift'; readonly deck: number; readonly hangar?: number }
 	/**
@@ -307,7 +309,7 @@ export function startRun(rules: RunRules, start: RunStart): Run {
 	}
 	// The opening (#2913) keeps it for the waves in town.
 	if (carried && run.opening) run = { ...run, opening: { ...run.opening, carried } };
-	if (start.told && run.nudge) run = { ...run, nudge: createNudge(start.told) };
+	if (start.told && run.nudge) run = { ...run, nudge: { ...run.nudge, told: start.told } };
 	if (start.opened) run = rules.opening?.code.skipped(run, rules) ?? run;
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
@@ -365,6 +367,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return skyPose(r, rules, stage);
 		case 'swarm':
 			return swarmPose(r, rules, stage);
+		case 'regis':
+			return regisPose(r, rules, stage);
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':
@@ -676,6 +680,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFallen(x['s']);
 		case 'swarm':
 			return isSwarmStage(x);
+		case 'regis':
+			return isRegisStage(x);
 		case 'spareDeck':
 			return typeof x['aboard'] === 'boolean';
 		case 'repair': {

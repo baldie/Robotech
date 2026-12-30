@@ -30,6 +30,7 @@ import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
+import { pickRegis, REGIS_CODE } from '../earth/regis';
 import { ARM_BLADE, pickArmBlade } from '../drive/armBlade';
 import { BAIL, pickBail } from '../drive/bail';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
@@ -376,6 +377,11 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 	};
 	const invid = invidRules(search, draw);
 	const insides = pickBiome(search) === 'earth' ? townInsides(sim, search) : null;
+	// The opening on Earth (#2913): none with no Cyclone to start, or nobody to hear it.
+	const opening =
+		pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
+			? { code: OPENING_CODE }
+			: null;
 	return insides
 		? {
 				...rules,
@@ -408,11 +414,9 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 					open: !!sim.layout.mesa?.yard,
 					stand: standRocks(sim.world.boxes)
 				},
-				// The opening there (#2913): none with no Cyclone to start, or nobody to hear it.
-				opening:
-					pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
-						? { code: OPENING_CODE }
-						: null,
+				opening,
+				// Mission text (#3830) is the opening's: none in town.
+				nudge: opening ? (rules.nudge ?? null) : null,
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,
@@ -560,9 +564,11 @@ function scoutRules(
 				royals: ROYAL_CODE
 			}
 		: {};
+	// The Regis, speaking through one of them at a time (#3916, Experimental: `?regis=on`): off, she never does.
+	const regis = pickRegis(search) ? { regis: REGIS_CODE } : {};
 	// ...and the houses' insides, as the pilot meets them, for those to go in by.
 	const indoors = some ? { indoors: rooms } : {};
-	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers };
+	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers, ...regis };
 }
 
 /** The insides of the Earth town's houses: as an Invid peeks in at them (#3237), and as somebody walks about in them (#3424, #3438). */

@@ -128,6 +128,7 @@ import type { DropletView } from './render/city/dropletView';
 import type { ScoutView } from './render/city/scoutView';
 import type { SoldierView } from './render/city/soldierView';
 import type { ShockTrooperView } from './render/city/shockTrooperView';
+import type { RegisView } from './render/city/regisView';
 import type { RoyalView } from './render/city/royalView';
 import type { RidgeView } from './render/city/ridgeView';
 import type { EnforcerView } from './render/city/enforcerView';
@@ -140,6 +141,7 @@ import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSwarm } from './core/earth/swarmPose';
+import { pickShotRegis } from './core/earth/regisPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
@@ -147,6 +149,7 @@ import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
+import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
@@ -721,6 +724,7 @@ import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
+import { loadStartWave, saveStartWave, startWaveSearch } from './core/startWave';
 import {
 	carriedOf,
 	clearForTitle,
@@ -756,18 +760,20 @@ const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // Start in (#2160) and Frame capture (#1993, #2122): the Dev section's controls,
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
+const bootStartWave = loadStartWave(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
+/** The Dev section's Keep Protoculture full (#4044), as it is now (`tellFullTank`). */
+let keepFull = loadFullTank(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
 const experimentWords = experimentSearch(location.search, bootExperiments);
-/** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
-const speedrunCheckSearch = perfCaptureSearch(
-	startBiomeSearch(
-		bootGraphicsSearch(location.search, experimentWords, bootGraphics),
-		bootStartBiome
-	),
-	bootPerfCapture
+const placedSearch = startBiomeSearch(
+	bootGraphicsSearch(location.search, experimentWords, bootGraphics),
+	bootStartBiome
 );
+const wavedSearch = startWaveSearch(placedSearch, bootStartWave);
+/** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
+const speedrunCheckSearch = perfCaptureSearch(wavedSearch, bootPerfCapture);
 const speedrunLinkOk = cleanSpeedrunLink(speedrunCheckSearch);
 const linkSearch = withSkipIntro(speedrunCheckSearch, consumeSkipIntroOnce(sessionStore()));
 /** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
@@ -1175,7 +1181,8 @@ const bootedOptions = () => ({
 	registry: EXPERIMENTS,
 	experiments: bootExperiments,
 	graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
-	startBiome: bootStartBiome
+	startBiome: bootStartBiome,
+	startWave: bootStartWave
 });
 // The on-device frame capture (#1993, #2122, Dev section, playbook §5): with the probe,
 // started and stopped from the pause menu. It only reads the frames and the steps.
@@ -2005,6 +2012,11 @@ function actOn(act: RunAct) {
 function acted(r: View, act: RunAct): View {
 	return netClient.act(r, act, rules);
 }
+/** Keep Protoculture full (#4044), told to a run that has not heard. Never a shared world's: its tank is everyone's. */
+function tellFullTank() {
+	if (run.tank && keepFull !== !!run.fullTank && aloneHere())
+		actOn({ kind: 'fullTank', on: keepFull });
+}
 /**
  * A new run (#835's no-amends slice, core/net/start): the boot, a replay, the
  * arrival's handoff. Core builds it from `start`, here and on the server
@@ -2309,6 +2321,9 @@ function chaseStages(): StartStage[] {
 		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
 		const swarm = pickShotSwarm(search);
 		if (swarm) lost.push(swarm);
+		// `?shotregis=<kind>:<m>` (#3916, capture only; `sim`): on foot, one Invid that far off with the Regis in it.
+		const regis = pickShotRegis(search);
+		if (regis) lost.push(regis);
 		// `?shotkills=N` (#1589, #3411, capture only; `sim`): N kills already down, for Earth score shots.
 		const kills = shotKills(search);
 		if (kills) lost.push({ kind: 'tally', kills });
@@ -2516,7 +2531,8 @@ const nameEntry = createNameEntry(hud, {
 // Earth's ending (#3411, #3750): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores (+ Fastest runs) -> title;
 // or dying / End run on Earth -> Earth scores -> title.
 const earthEnding = createEarthEnding(hud, {
-	scoresUrl,
+	// A run opened on a later wave from the Dev section (#4045) is a test: its score goes on no board.
+	scoresUrl: wavedSearch !== placedSearch && !continued ? null : scoresUrl,
 	speedScoresUrl: scoresUrls.speed,
 	fetch: pageFetch,
 	fetchCredits: async () => {
@@ -2627,7 +2643,8 @@ const waves = wireWaves({
 			return;
 		}
 		const speedrun = isSpeedrunEligible({
-			fromNormalStart: !!continued?.speedrun,
+			// A run whose tank was kept full (#4044, debug) is no speedrun, though it is off by now.
+			fromNormalStart: !!continued?.speedrun && run.fullTank === undefined,
 			search: speedrunCheckSearch,
 			multiplayer: sharedWorld || !!joinedCity,
 			why: over.why,
@@ -4111,6 +4128,12 @@ if (onEarth && rules.scouts?.enforcers)
 	void import('./render/city/enforcerView')
 		.then(({ createEnforcerView }) => (enforcerView = createEnforcerView(game.scene)))
 		.catch((error: unknown) => console.error('The Enforcer could not be drawn', error));
+/** The sign over the one the Regis speaks through (#3916, Experimental). */
+let regisView: RegisView | null = null;
+if (onEarth && rules.scouts?.regis)
+	void import('./render/city/regisView')
+		.then(({ createRegisView }) => (regisView = createRegisView(game.scene)))
+		.catch((error: unknown) => console.error('The Regis’s sign could not be drawn', error));
 /** ...and its Royal Command Battloids (#3432), with their missiles. */
 let royalView: RoyalView | null = null;
 if (onEarth && rules.scouts?.royals)
@@ -4894,9 +4917,19 @@ const menu = createSettingsMenu({
 		search: location.search,
 		booted: bootStartBiome,
 		save: (biome) => saveStartBiome(browserStore(), biome),
+		waveBooted: bootStartWave,
+		saveWave: (wave) => saveStartWave(browserStore(), wave),
 		perfBooted: bootPerfCapture,
 		savePerf: (on) => savePerfCapture(browserStore(), on),
 		timings,
+		fullTank: {
+			on: () => keepFull,
+			set: (on) => {
+				keepFull = on;
+				saveFullTank(browserStore(), on);
+				tellFullTank();
+			}
+		},
 		reload: () => {
 			markSkipIntroOnce(sessionStore());
 			location.reload();
@@ -5203,6 +5236,8 @@ engine.runRenderLoop(() => {
 		// The cars the other players moved or drive (#2489): this run's from now on.
 		const others = mpTabs?.cars(run, rules.drive?.cars);
 		if (others) run = netClient.act(run, others, rules);
+		// A new run hears of it too (#4044).
+		tellFullTank();
 		// What this page's player hears of the step (#2428, core/players/events): the world's
 		// events, the foes' and their own, by id. Every kick, chime and word below answers it.
 		const step = netClient.step(run, runInput, rules);
@@ -7347,19 +7382,27 @@ engine.runRenderLoop(() => {
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
 		const shapes = shapesOf(run.scouts ?? []);
+		// What the Regis says through one of them (#3916).
+		const said = run.regis?.speaks;
 		scoutView?.frame(
 			shapes.filter((s) => !s.kind),
 			alpha,
-			fxClock
+			fxClock,
+			said
 		);
-		soldierView?.frame(shapes, alpha, fxClock);
+		regisView?.frame(shapes, said, alpha, fxClock);
+		soldierView?.frame(shapes, alpha, fxClock, said);
 		royalView?.frame(shapes, run.swarm, alpha, fxClock);
-		trooperView?.frame(shapes, run.discs, alpha, fxClock, [
-			...(royalView?.balls() ?? []),
-			...(scoutView?.balls() ?? [])
-		]);
+		trooperView?.frame(
+			shapes,
+			run.discs,
+			alpha,
+			fxClock,
+			[...(royalView?.balls() ?? []), ...(scoutView?.balls() ?? [])],
+			said
+		);
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
-		enforcerView?.frame(shapes, alpha, fxClock);
+		enforcerView?.frame(shapes, alpha, fxClock, said);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;
@@ -7858,7 +7901,9 @@ engine.runRenderLoop(() => {
 		dt
 	);
 	// Mission text (#3829): the line core has up, clear of the marker just placed.
-	missionLine.update(sensors && ended === null ? (run.nudge?.line ?? null) : null);
+	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
+	const speaks = (sensors || !!run.opening) && ended === null;
+	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];
@@ -7908,10 +7953,12 @@ engine.runRenderLoop(() => {
 		}))
 	]);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
-	const machine =
-		run.hangar && spareTuning && !run.death.mia
-			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), true)
-			: null;
+	// ...or, on Earth, the Cyclone the mission text asks for (#3830), over its saddle.
+	const asked = run.nudge && 'bike' in run.nudge ? run.nudge.bike : null;
+	const askedBike = asked && { ...asked, y: asked.y + 1.9 };
+	const spares = run.hangar && spareTuning && !run.death.mia;
+	const attacked = !!spares && underAttack(run.hangar!, run.clock, spareTuning!);
+	const machine = machineMark(!!run.foot, attacked, !!spares, !!askedBike);
 	// The spare down on its hangar's deck is marked over its depot from the street (#2335).
 	const machineAt =
 		machine === 'spare'
@@ -7922,7 +7969,7 @@ engine.runRenderLoop(() => {
 					(i) => cityHere()?.layout.buildings[i]?.bunker,
 					run.foot?.position ?? null
 				)
-			: pose.position;
+			: (askedBike ?? pose.position);
 	machineMarker.update(machine, machine ? game.project(machineAt) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
 	// The targeting beacon too (#998), over where it lies or stands: every kind the radar always shows.

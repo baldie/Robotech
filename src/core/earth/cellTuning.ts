@@ -10,8 +10,12 @@ export const CELLS = {
 	start: 3.5,
 	/** What one cell fills. */
 	cell: 3,
-	/** How long a full tank rides (ms), however hard. */
-	rideMs: 120_000,
+	/**
+	 * How long a full tank rides (ms), however hard: just over three minutes, for
+	 * 0.65 of the drain it had at two (#4043). Armour's thirst (drive/armour `burn`)
+	 * multiplies this, so it drinks 0.65 of what it did too.
+	 */
+	rideMs: 120_000 / 0.65,
 	/** Cells lying about the town as a run starts, and the most there ever are. */
 	out: 5,
 	most: 6,

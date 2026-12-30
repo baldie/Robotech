@@ -159,6 +159,7 @@ import {
 } from './mission/slipstream';
 import type { LineId, MissionText } from './nudge/lines';
 import { createNudge, stepNudge, type Nudge } from './nudge/space';
+import type { YardNudge } from './nudge/yard';
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { GRAVITY_SCALE } from './gravityScale';
@@ -344,6 +345,7 @@ import {
 	type CellSpot,
 	type CellTuning
 } from './earth/cells';
+import { keptFull } from './earth/fullTank';
 import { fillHold, fillNow, gather, holdFill, type Filling } from './earth/pickupStep';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
@@ -385,6 +387,7 @@ import {
 } from './earth/scout';
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
+import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
@@ -495,6 +498,7 @@ import {
 	type Tier
 } from './combat/damage';
 import { armFoe, type FoeShieldTuning } from './combat/foeShield';
+import { flyingHeld } from './heldFlying';
 import {
 	AIM_UNNAMED,
 	createMissiles,
@@ -704,6 +708,8 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
+		/** The Regis, who speaks through one of them at a time (#3916, earth/regis; Experimental `?regis=on`). Absent: she never does. */
+		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
 	} | null;
@@ -789,7 +795,7 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
-	/** Mission text (#3829, core/nudge): null or absent is none. Space's; Earth's is #3830. */
+	/** Mission text (#3829, core/nudge): null or absent is none. Space's, and Earth's opening's (#3830). */
 	readonly nudge?: MissionText | null;
 	/**
 	 * The craft and the space intruder hit and bounce off each other (#903,
@@ -1288,7 +1294,7 @@ export interface Run {
 	/** How deep in the intruder's wake the craft rides, 0 to 1 (#267). Absent while Slipstream is off. */
 	readonly wake?: number;
 	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent while it is off. */
-	readonly nudge?: Nudge;
+	readonly nudge?: Nudge | YardNudge;
 	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
 	readonly shield: ShieldState;
 	/** Simulated time since the run began, ms: the shield's clock. Stops when the run is suspended. */
@@ -1464,6 +1470,8 @@ export interface Run {
 	readonly hand?: Hand | null;
 	/** What is in the Cyclone's tank (#2897, earth/cells); absent without its rules. */
 	readonly tank?: Bar;
+	/** Keep Protoculture Full (#4044, earth/fullTank, debug): that tank never goes down. False: it was on, earlier this run. */
+	readonly fullTank?: boolean;
 	/** The Earth town's cells (#2897): what the pilot has of them, the loose droplets, and when the next turns up; absent without their rules. */
 	readonly cells?: Cells;
 	/** The targeting beacon and its strike this run (#927); absent or null without its rules. */
@@ -1552,6 +1560,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
+	/** The Regis (#3916, earth/regis): the one of them she is in, and what she says through it. Absent without her rules. */
+	readonly regis?: Regis;
 	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
 	readonly discs?: readonly Disc[];
 	/** The missiles a Royal Command Battloid has in the air (#3432, earth/royalSwarm). Absent: none. */
@@ -2134,6 +2144,8 @@ export interface RunStep {
 	readonly minds?: readonly ScoutTold[];
 	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
 	readonly orders?: readonly OrderEvent[];
+	/** A line of the Regis's starting through one of the Invid (#3916, earth/regis), ending, or cut short. Absent: none did. */
+	readonly regis?: readonly RegisSaid[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
 	/** What every armed Invid's weapons did this step (#3747, earth/invidWeaponEvents): charges, cancels and shots. */
@@ -2369,7 +2381,7 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
-		...(rules.nudge ? { nudge: createNudge() } : {}),
+		...(rules.nudge && !rules.opening ? { nudge: createNudge() } : {}),
 		...(rules.street ? { street: rules.street.start } : {}),
 		mode: rules.guardian
 			? stood
@@ -2633,13 +2645,17 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		withWeapons = rest;
 	}
 	// ...and whether any is noticing the pilot on foot (#3468).
-	return missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
+	const told = missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
+	// ...and last, the tank the Dev section keeps full (#4044, debug).
+	return told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
 }
 
 /** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */
 function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || run.others) return step;
+	// Earth's yard (#3830) has its own.
+	if ('bike' in run.nudge) return rules.opening?.code.nudged(was, step, rules) ?? step;
 	const { mission, death, autopilot, foot } = run;
 	const nudge = stepNudge(
 		run.nudge,
@@ -6353,7 +6369,8 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	input.ready?.();
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
 	const still: Run = {
-		...owing(run, (exit || !!run.tapOwed) && !tap && !held),
+		// What they have in the air is theirs, so it holds even in a world that goes on (#3943).
+		...owing(flyingHeld(run), (exit || !!run.tapOwed) && !tap && !held),
 		craftBefore: run.craft,
 		footBefore: run.foot,
 		roll: 0,
@@ -6619,7 +6636,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers, troopers, enforcers, royals, swarm: trial } = rules.scouts;
+	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
+	// The one the Regis is in (#3916) stands and gestures.
+	const speaks = her && run.regis?.speaks;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
@@ -6641,6 +6660,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const out =
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
+			her?.holds(s, speaks, now, world, rumbles) ??
 			(s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
@@ -6683,7 +6703,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		? trial.code.relayOf(trial, now, went, soldiers?.relay)
 		: { scouts: soldiers?.relay(now, went) ?? now };
 	const told = relayed.scouts;
-	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen) };
+	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen, speaks?.who) };
 	const minds = trial?.code.toldOf(trial, run.scouts, next.scouts!, world, {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
@@ -6732,6 +6752,19 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
 	const stomps = troopers ? feet('shockTrooper') : [];
+	const said = her?.spoken(run.regis, {
+		was: run.scouts,
+		now: next.scouts!,
+		down: went.flatMap((w) => w.down ?? []),
+		ears: [bodyAt(run), ...(run.others?.around ?? []).map((a) => a.quarry.position)],
+		rumbles,
+		wave: {
+			index: run.waves?.index ?? -1,
+			fighting: run.waves?.phase === 'fighting',
+			seed: run.waves?.endless?.seed ?? run.waves?.seed ?? 0
+		}
+	});
+	if (said) next = { ...next, regis: said.regis };
 	const calls = went.flatMap((w) => (w.calls ? w.scout.position : []));
 	const fell = went.filter((w) => w.down);
 	const guests = fell.filter((w) => w.scout.guest).length;
@@ -6775,6 +6808,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		run: next,
 		...(minds ? { minds } : {}),
 		...(orders ? { orders } : {}),
+		...(said?.said ? { regis: [said.said] } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
