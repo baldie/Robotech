@@ -6,8 +6,9 @@ import type { Vec3 } from '../math';
 import { applyHit, type Run, type RunRules } from '../run';
 import { enforcerAt } from './enforcer';
 import type { Told } from './invidOrders';
-import { busy, chosen, LINES, QUIET, REGIS, spoken, type Regis, type RegisHears } from './regis';
+import { busy, chosen, QUIET, REGIS, spoken, type Regis, type RegisHears } from './regis';
 import { handRules, play, stageOf, start, world } from './regis.checks';
+import { cueOf } from './regisLines';
 import { royalAt } from './royal';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at } from './scout.checks';
@@ -15,6 +16,7 @@ import { soldierAt } from './soldier';
 import { trooperAt } from './trooper';
 
 const PLAYER = at(0, 0);
+const DOWN = [{ at: PLAYER, kind: 'scout' }] as const;
 const scout = (id: number, x = -20, z = 0) => scoutAt(world, { x, z }, 0, id);
 const soldier = (id: number, x = -20, z = 0) => soldierAt(world, { x, z }, 0, id);
 const enforcer = (id: number, x = -30, z = 0) => enforcerAt(world, { x, z }, 0, id);
@@ -199,7 +201,8 @@ const sees = (s: Scout): Scout => ({
 	alert: { ...s.alert, state: 'spotted', at: PLAYER, sees: true }
 });
 /** Her with nothing to keep her from speaking. */
-const ready: Regis = { ...QUIET, quietMs: 0 };
+const ready: Regis = { ...QUIET, quietMs: 0, restMs: 0 };
+const saidOf = (regis: Regis, of: RegisHears) => spoken(regis, of).said[0];
 
 describe('when she speaks (#3916)', () => {
 	it('is as somebody is spotted, or lost, or one of hers goes down', () => {
@@ -207,17 +210,17 @@ describe('when she speaks (#3916)', () => {
 		const cases = {
 			spotted: hears({ was: [a, b], now: [sees(a), b] }),
 			lost: hears({ was: [sees(a), b], now: [a, b] }),
-			down: hears({ was: [a, b], now: [a, b], down: [at(-26, 0)] })
+			down: hears({ was: [a, b], now: [a, b], down: [{ at: at(-26, 0), kind: 'scout' }] })
 		};
 		for (const [moment, of] of Object.entries(cases))
-			expect(spoken(ready, of).said, moment).toMatchObject({ kind: 'starts', moment });
+			expect(saidOf(ready, of), moment).toMatchObject({ kind: 'starts', moment });
 		// Another has them already, or still: that is no news.
 		for (const of of [
 			hears({ was: [a, sees(b)], now: [sees(a), sees(b)] }),
 			hears({ was: [sees(a), sees(b)], now: [a, sees(b)] }),
 			hears({ was: [a, b], now: [a, b] })
 		])
-			expect(spoken(ready, of).said).toBeUndefined();
+			expect(saidOf(ready, of)).toBeUndefined();
 	});
 
 	it('is of a new wave once one of it is near enough, and not again', () => {
@@ -227,33 +230,37 @@ describe('when she speaks (#3916)', () => {
 		const step = (now: readonly Scout[]) => {
 			const out = spoken(regis, hears({ was: now, now, wave: WAVE }));
 			regis = out.regis;
-			return out.said;
+			return out.said.find((x) => x.moment === 'wave');
 		};
 		for (let t = 0; t < 600; t++) expect(step(far)).toBeUndefined();
 		expect(step(near)).toMatchObject({ kind: 'starts', moment: 'wave' });
-		regis = { ...regis, speaks: null, quietMs: 0 };
+		regis = { ...regis, speaks: null, quietMs: 0, restMs: 0 };
 		for (let t = 0; t < 600; t++) expect(step(near)).toBeUndefined();
 		// One that comes while she speaks waits its turn.
-		const of = hears({ was: near, now: near, down: [PLAYER] });
+		const of = hears({ was: near, now: near, down: DOWN });
 		const speaks = spoken(ready, of).regis;
 		expect(speaks.speaks).toMatchObject({ moment: 'down' });
 		const next = spoken(speaks, hears({ was: near, now: near, wave: WAVE })).regis;
-		expect(next.waits).toMatchObject({ moment: 'wave' });
+		expect(next.waits).toEqual([expect.objectContaining({ moment: 'wave' })]);
 	});
 
 	it('is not in her quiet spell, and what happened then goes unsaid', () => {
 		const [a] = [scout(1)];
 		const news = hears({ was: [a], now: [sees(a)] });
-		const quiet = spoken({ ...ready, quietMs: 100 }, news);
-		expect(quiet.said).toBeUndefined();
+		const quiet = spoken({ ...ready, quietMs: 100, restMs: 100 }, news);
+		expect(quiet.said).toEqual([]);
 		let { regis } = quiet;
 		for (let t = 0; t < 60; t++) {
 			const out = spoken(regis, hears({ was: [sees(a)], now: [sees(a)] }));
-			expect(out.said).toBeUndefined();
+			expect(out.said).toEqual([]);
 			({ regis } = out);
 		}
 		expect(regis.quietMs).toBe(0);
-		expect(spoken(regis, news).said).toBeDefined();
+		expect(saidOf(regis, news)).toBeDefined();
+		// Of nothing urgent, till all her quiet is over.
+		const falls = hears({ was: [a], now: [a], down: DOWN });
+		expect(saidOf({ ...ready, quietMs: 100 }, falls)).toBeUndefined();
+		expect(saidOf({ ...ready, quietMs: 100 }, news)).toMatchObject({ moment: 'spotted' });
 	});
 
 	it('waits a moment for a Soldier that is busy, then lets it go', () => {
@@ -265,27 +272,54 @@ describe('when she speaks (#3916)', () => {
 			let regis = seen;
 			for (let t = 0; t * STEP_MS < ms; t++)
 				({ regis } = spoken(regis, hears({ was: [sees(now)], now: [sees(now)] })));
-			return spoken(regis, hears({ was: [sees(calls)], now: [sees(calls)] })).said;
+			return saidOf(regis, hears({ was: [sees(calls)], now: [sees(calls)] }));
 		};
 		expect(on(raised, 1500)).toMatchObject({ kind: 'starts', what: 'soldier' });
-		expect(on(raised, REGIS.freshMs.spotted + 100)).toBeUndefined();
+		expect(on(raised, cueOf('spotted').freshMs + 100)).toBeUndefined();
 	});
 
-	it('never says the same line twice running, and holds it as long as that line is', () => {
+	it('says no line again till the others for its moment have been, and holds it as long as it is', () => {
 		const a = scout(1);
+		const { lines } = cueOf('down');
 		let regis: Regis = ready;
-		let last = -1;
-		const met = new Set<number>();
-		for (let k = 0; k < 60; k++) {
-			const out = spoken(regis, hears({ was: [a], now: [a], down: [PLAYER] }));
-			expect(out.said).toMatchObject({ kind: 'starts' });
-			const { line: said, lastsMs } = out.regis.speaks!;
-			expect(said).not.toBe(last);
-			expect(lastsMs).toBe(LINES.down[said]);
-			met.add((last = said));
-			regis = { ...out.regis, speaks: null, quietMs: 0 };
+		const said: number[] = [];
+		for (let k = 0; k < 15 * lines.length; k++) {
+			const out = spoken(regis, hears({ was: [a], now: [a], down: DOWN }));
+			expect(out.said).toMatchObject([{ kind: 'starts' }]);
+			const { line: one, lastsMs } = out.regis.speaks!;
+			expect(one).not.toBe(said.at(-1));
+			expect(lastsMs).toBe(lines[one]!.ms);
+			said.push(one);
+			regis = { ...out.regis, speaks: null, quietMs: 0, restMs: 0 };
 		}
-		expect(met.size).toBe(LINES.down.length);
+		for (let k = 0; k < said.length; k += lines.length)
+			expect(new Set(said.slice(k, k + lines.length)).size).toBe(lines.length);
+	});
+
+	it('cuts a calm line short for an urgent one, through the same Invid, and never the reverse', () => {
+		const [a, b] = [scout(1), scout(2, -26)];
+		const mid = (moment: 'idle' | 'attack' | 'spotted'): Regis => ({
+			...ready,
+			speaks: { who: 2, moment, line: 0, at: null, ms: 500, lastsMs: 2000 }
+		});
+		const news = hears({ was: [a, b], now: [sees(a), b] });
+		const { said, regis } = spoken(mid('idle'), news);
+		expect(said).toMatchObject([
+			{ kind: 'cut', why: 'urgent', moment: 'idle', who: 2 },
+			{ kind: 'starts', moment: 'spotted', who: 2 }
+		]);
+		expect(regis.speaks).toMatchObject({ moment: 'spotted', ms: 0 });
+		// With nobody free to say it, what she was saying goes on.
+		const point = { phase: 'raise', ms: 0, at: PLAYER } as const;
+		const big = soldier(3);
+		const calls = { ...big, soldier: { ...big.soldier!, point } };
+		const only = { ...sees(calls), id: 2 };
+		expect(spoken(mid('idle'), hears({ was: [calls], now: [only] })).said).toEqual([
+			expect.objectContaining({ kind: 'cut', why: 'gone' })
+		]);
+		expect(spoken(mid('attack'), news).said).toEqual([]);
+		const calm = hears({ was: [a, b], now: [a, b], down: DOWN });
+		for (const m of ['idle', 'spotted'] as const) expect(spoken(mid(m), calm).said).toEqual([]);
 	});
 });
 
@@ -318,11 +352,16 @@ it('she is in one at a time, with a quiet spell between, and the same seed and i
 	const starts = got.said.filter((s) => s.kind === 'starts');
 	expect(starts.length).toBeGreaterThanOrEqual(2);
 	got.said.forEach((s, k) => {
+		const before = got.said[k - 1];
 		// A start, its end, and nothing in between.
-		if (k % 2) expect(s.who).toBe(got.said[k - 1]!.who);
+		if (k % 2) expect([s.who, s.line]).toEqual([before!.who, before!.line]);
 		expect(s.kind === 'starts').toBe(k % 2 === 0);
-		if (k && k % 2 === 0)
-			expect((s.tick - got.said[k - 1]!.tick) * STEP_MS).toBeGreaterThan(REGIS.quietMs[0]);
+		if (!before || k % 2) return;
+		const quiet = (s.tick - before.tick) * STEP_MS;
+		const { tone } = cueOf(s.moment);
+		if (before.kind === 'cut' && before.why === 'urgent')
+			expect([quiet, tone]).toEqual([0, 'urgent']);
+		else expect(quiet).toBeGreaterThan(tone === 'urgent' ? REGIS.restMs - 1 : REGIS.quietMs[0]);
 	});
 	const again = busyTown(rules, ticks);
 	expect(again.said).toEqual(got.said);

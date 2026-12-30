@@ -12,15 +12,15 @@ export const STILL = hands();
 /** The town's rules by the link's own words, nobody dying: she goes on whatever the Invid do. */
 export const regisRules = (more = '&regis=on'): RunRules =>
 	buildCityRules(dataOf(5, `&death=off${more}`), code, { sim });
-/** The same by hand, whatever the switch says. */
-export function handRules(): RunRules {
-	const rules = regisRules('');
+/** The same by hand, whatever the switch says; `safe` false, the player can go down. */
+export function handRules(safe = true): RunRules {
+	const rules = safe ? regisRules('') : buildCityRules(dataOf(5), code, { sim });
 	return { ...rules, scouts: { ...rules.scouts!, regis: REGIS_CODE } };
 }
 export const start = (rules: RunRules, stages: readonly unknown[] = []): Run =>
 	startRun(rules, { from: 'deck', speed: 0, stages } as Parameters<typeof startRun>[1]);
 /** ...with nothing to keep her from speaking. */
-export const talks = (run: Run): Run => ({ ...run, regis: { ...QUIET, quietMs: 0 } });
+export const talks = (run: Run): Run => ({ ...run, regis: { ...QUIET, quietMs: 0, restMs: 0 } });
 export const stageOf = (who: RegisStage['who'], off = 25): RegisStage => ({
 	kind: 'regis',
 	who,
