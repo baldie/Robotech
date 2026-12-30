@@ -213,6 +213,8 @@ export interface TrooperMind {
 	readonly last: Spot | null;
 	/** Which way its quarry was going (a unit), if it was. */
 	readonly fled: Spot | null;
+	/** Its lead as it picked the hiding place it is making for (`ScoutMind.place`): one that has moved on since is a new one. */
+	readonly searches?: Spot;
 	/** Ms until it can burrow again (above ground) or surface again (under ground). */
 	readonly restMs: number;
 	/** Ms until its plasma cannons can start another burst (above ground). */
@@ -1131,7 +1133,11 @@ function above(
 	}
 
 	let mind: ScoutMind = was.mind;
-	if (alert.state !== was.alert.state)
+	// Shot, or feeling an engine, somewhere else as it searches, it goes there: a new lead starts
+	// the looking over, as a Scout's does (#3964).
+	const newLead =
+		mind.place !== null && !!own.searches && !!alert.at && apart(alert.at, own.searches) > 1;
+	if (alert.state !== was.alert.state || newLead)
 		mind = { ...mind, place: null, looked: [], dwellMs: 0, thinkMs: 0 };
 
 	const clearOfTaken: Taken[] =
@@ -1207,7 +1213,7 @@ function above(
 	const detour = alert.state === 'unaware' ? undefined : via;
 
 	// Combat: disc gun bursts, cancelling on hurt-during-windup or flower shelter or fleeing.
-	let { gun, target, bursts, fireRestMs } = own;
+	let { gun, target, bursts, fireRestMs, searches } = own;
 	let more: Partial<TrooperStep> = {};
 	if (sees && quarry) target = { ...quarry.position, y: quarry.position.y + t.at };
 	const firing = gun.heldMs !== null;
@@ -1317,6 +1323,7 @@ function above(
 					dwellMs: 0,
 					thinkMs: 0
 				};
+				searches = { x: lead.x, z: lead.z };
 				const p = w.places.hiding[next]!;
 				goalAt = p;
 				goalLook = p.look;
@@ -1403,6 +1410,7 @@ function above(
 						target,
 						bursts,
 						fireRestMs,
+						...(searches ? { searches } : {}),
 						ridge: false
 					}
 				},
@@ -1491,6 +1499,7 @@ function above(
 			target,
 			bursts,
 			fireRestMs,
+			...(searches ? { searches } : {}),
 			ridge: false
 		}
 	};
