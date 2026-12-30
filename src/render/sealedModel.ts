@@ -47,7 +47,7 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	homes: 454_916,
 	yards: 28_404,
 	ruins: 70_200,
-	salvage: 46_064
+	salvage: 46_316
 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */
