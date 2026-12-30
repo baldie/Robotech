@@ -1245,3 +1245,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E51 update — PR open
 
 - PR #3983, opened 2026-12-30. `ci:fast` and the build pass; CI and `visual` pending.
+
+### E51 update — merged
+
+- PR #3983 merged 2026-12-30 about 10:12Z, all checks green, `visual` included. Still to do: read 131-132 MB of live heap on main (`harness/loadAlloc.ts`), then mark it kept.
