@@ -44,6 +44,11 @@ export const BOUNDS = { events: 2000, seconds: 120 } as const;
 /** What the player does in a capture of each scene: by the tick alone, so it is the same in every setting. */
 export const HANDS: Readonly<Record<SwarmScene, readonly Beat[]>> = {
 	gap: [],
+	// Idle briefly so Scouts feel the engine pulse, dismount to cut it, then jog away behind cover.
+	escape: [
+		{ from: 45, ticks: 1, press: ['exit'] },
+		{ from: 60, ticks: 900, foot: { forward: 1 } }
+	],
 	// A canister thrown down the street, then off the other way: ./scenarios.sites `decoy`'s.
 	lure: [
 		{ from: 0, ticks: 20, foot: { tilt: THROW.pitch / 20 } },

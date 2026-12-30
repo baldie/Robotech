@@ -6,6 +6,7 @@
  * | Scene | What is there |
  * |---|---|
  * | `gap` | An opening between two houses that one Scout fits through, the pilot at one end and the Scouts beyond the other |
+ * | `escape` | Behind a house on the running Cyclone; dismount to cut the engine and slip away behind the next block |
  * | `lure` | A long street, Scouts on both sides of it, and three canisters on the belt to throw |
  * | `soldier` | The main street, a Soldier down it with the Scouts round it. With `?bigger=waves`, or there is no Soldier |
  *
@@ -19,7 +20,7 @@ import { BELT } from './pickups';
 import { scoutAt } from './scout';
 import { soldierAt } from './soldier';
 
-export const SWARM_SCENES = ['gap', 'lure', 'soldier'] as const;
+export const SWARM_SCENES = ['gap', 'escape', 'lure', 'soldier'] as const;
 export type SwarmScene = (typeof SWARM_SCENES)[number];
 
 export interface SwarmStage {
@@ -35,6 +36,7 @@ const USUAL = 5;
 const WEST = -Math.PI / 2;
 interface Scene {
 	readonly pilot: Spot & { readonly yaw: number };
+	readonly ride?: true;
 	readonly soldier?: Spot;
 	/** x and z of each Scout, the first asked for first. */
 	readonly scouts: readonly (readonly [number, number])[];
@@ -49,6 +51,27 @@ const SCENES: Readonly<Record<SwarmScene, Scene>> = {
 			[-60.9, 59],
 			[-64.9, 59],
 			[-68.9, 59]
+		]
+	},
+	escape: {
+		pilot: { x: 171.6, z: 173.75, yaw: 0 },
+		ride: true,
+		scouts: [
+			[107.6, 117.75],
+			[115.6, 109.75],
+			[227.6, 109.75],
+			[235.6, 117.75],
+			[155.6, 89.75],
+			[187.6, 89.75],
+			[119.6, 105.75],
+			[223.6, 105.75],
+			[239.6, 121.75],
+			[95.6, 133.75],
+			[131.6, 97.75],
+			[211.6, 97.75],
+			[247.6, 133.75],
+			[91.6, 141.75],
+			[139.6, 93.75]
 		]
 	},
 	lure: {
@@ -120,7 +143,7 @@ export function pickShotSwarm(search: string): SwarmStage | null {
 export function swarmPose(run: Run, rules: RunRules, { scene, count }: SwarmStage): Run {
 	const kit = rules.scouts;
 	if (!kit) return run;
-	const { pilot, soldier, scouts: spots } = SCENES[scene];
+	const { pilot, ride, soldier, scouts: spots } = SCENES[scene];
 	const facing = ({ x, z }: Spot) => Math.atan2(pilot.x - x, pilot.z - z);
 	const scouts = spots.slice(0, count).map(([x, z], k) => {
 		const at = { x, z };
@@ -128,9 +151,28 @@ export function swarmPose(run: Run, rules: RunRules, { scene, count }: SwarmStag
 	});
 	const chief =
 		soldier && kit.soldiers ? [soldierAt(kit.world, soldier, facing(soldier), count + 1)] : [];
+	const base = seated(run, rules, pilot, !!ride);
 	return {
-		...placePilot(run, rules, { x: pilot.x, y: 0, z: pilot.z }, pilot.yaw),
+		...base,
 		scouts: [...scouts, ...chief],
 		...(run.cells && scene === 'lure' ? { cells: { ...run.cells, belt: BELT, whole: BELT } } : {})
 	};
+}
+
+function seated(run: Run, rules: RunRules, pilot: Scene['pilot'], ride: boolean): Run {
+	const placed = placePilot(run, rules, { x: pilot.x, y: 0, z: pilot.z }, pilot.yaw);
+	if (!ride) return placed;
+	const driveKit = rules.drive;
+	const car = driveKit?.cars.find((c) => c.id === driveKit.standing?.[0]?.id);
+	if (!driveKit || !car || !placed.foot || !rules.foot) return placed;
+	const boarded = driveKit.code.boardCar({ car, runs: true }, placed.cars, driveKit.tuning);
+	const drive = { ...boarded, x: pilot.x, y: 0, z: pilot.z, heading: pilot.yaw };
+	const foot = driveKit.code.seatedPilot(
+		{ ...placed.foot, yaw: pilot.yaw, facing: pilot.yaw },
+		drive,
+		driveKit.code.STILL,
+		rules.foot.tuning
+	);
+	const tank = placed.tank && { ...placed.tank, level: placed.tank.max };
+	return { ...placed, foot, footBefore: foot, drive, ...(tank ? { tank } : {}) };
 }
