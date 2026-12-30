@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+import { begin, openingOf, rulesAt, until } from '../earth/opening.checks';
 import { stepRun } from '../run';
+import { applyAct } from './acts';
 import { throughJson } from './json.checks';
 import { buildSpaceRules, spaceRulesData } from './rules';
 import { isRunStart, startRun, type RunStart } from './start';
@@ -29,4 +31,21 @@ it("the server's space rules carry the switch, and the run's line survives the w
 	const { run } = stepRun(startRun(rules, start), input, rules);
 	expect(run.nudge?.line?.id).toBe('chase');
 	expect(throughJson(run.nudge)).toEqual(run.nudge);
+});
+
+it("Earth's opening carries the switch, and what the device has been told, to its yard (#3830)", () => {
+	expect(isRunStart(throughJson({ ...start, told: ['fuel', 'refuel', 'board'] }))).toBe(true);
+	// Only where there is an opening, and only with the switch on.
+	expect(rulesAt('opening').nudge ?? null).toBeNull();
+	expect(rulesAt('chase', '&missiontext=every').nudge ?? null).toBeNull();
+	const rules = rulesAt('opening', '&missiontext=first');
+	expect(rules.nudge).toBe('first');
+	expect(begin(rules, { told: ['fuel'] }).nudge?.told).toEqual(['fuel']);
+	const run = until(begin(rules), (r) => !!r.nudge?.line, 600, rules).at(-1)!.run;
+	expect(openingOf(run).phase).toBe('yard');
+	expect(run.nudge?.line?.id).toBe('fuel');
+	expect(throughJson(run.nudge)).toEqual(run.nudge);
+	// Skipped, or seen this visit: none of it in town.
+	expect(applyAct(run, rules, { kind: 'skipOpening' }).nudge).toBeUndefined();
+	expect(begin(rules, { opened: true }).nudge).toBeUndefined();
 });
