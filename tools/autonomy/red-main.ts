@@ -105,6 +105,8 @@ export interface MainCiRun {
 	event?: string;
 	headBranch?: string | null;
 	path?: string;
+	/** When the run last changed; a re-run moves it (#3929). */
+	updatedAt?: string;
 }
 
 /**
