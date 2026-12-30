@@ -1878,6 +1878,8 @@ export interface RunStep {
 		readonly footfall: boolean;
 		/** It landed from a jump or a fall this fast (m/s down) (#416); absent for none. */
 		readonly landed?: number;
+		/** It ran into something this fast (m/s into its face, onfoot/pilot `BUMP` and over) (#3466); absent for none. */
+		readonly bump?: number;
 		/** It pushed off the ground this step (#757, #416): the jump's sound; absent for none. */
 		readonly jumped?: true;
 		/** It came down from a fall this far (m) (#1127); absent for none. */
@@ -9983,12 +9985,13 @@ function foot(
 		pilot: step.pilot,
 		before: run.foot,
 		event:
-			step.footfall || step.landed || step.jumped || fatal
+			step.footfall || step.landed || step.bump || step.jumped || fatal
 				? {
 						exited: false,
 						boarded: false,
 						footfall: step.footfall,
 						...(step.landed ? { landed: step.landed } : {}),
+						...(step.bump ? { bump: step.bump } : {}),
 						...(step.jumped ? { jumped: true as const } : {}),
 						...(step.fell && step.landed ? { fell: step.fell } : {}),
 						...(fatal ? { fell: step.fell!, fatal: true as const } : {}),

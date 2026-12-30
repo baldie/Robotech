@@ -246,12 +246,17 @@ export function turnBetween(a: number, b: number): number {
 	return d;
 }
 
+/** Into a wall slower than this (m/s) is walking against it: the push of a step or two, no bump. */
+export const BUMP = 2;
+
 export interface PilotStep {
 	readonly pilot: Pilot;
 	/** A foot came down this step. */
 	readonly footfall: boolean;
 	/** It landed this step from a jump or a fall, this fast (m/s down); null otherwise (#416). */
 	readonly landed?: number | null;
+	/** It ran into something this step, this fast (m/s into its face, `BUMP` and over); null otherwise (#3466). */
+	readonly bump?: number | null;
 	/** It jumped this step (#416). */
 	readonly jumped?: boolean;
 	/**
@@ -358,7 +363,7 @@ export function stepPilot(
 	);
 	const h = dt / pieces;
 	const start = pilot.position;
-	const body = { position: { ...start }, vy: pilot.vy, grounded: pilot.grounded };
+	const body = { position: { ...start }, vy: pilot.vy, grounded: pilot.grounded, into: 0 };
 	let landed: number | null = null;
 	// The fall (#1127): the highest point since it last stood on something,
 	// to where it comes down. Something it lands on part way breaks the fall.
@@ -420,6 +425,7 @@ export function stepPilot(
 		},
 		footfall,
 		landed,
+		bump: body.into >= BUMP ? body.into : null,
 		jumped,
 		fell
 	};
@@ -459,7 +465,13 @@ function accelerate(vx: number, vz: number, wantX: number, wantZ: number, rate: 
  * place; returns the landing speed if it came down in this piece.
  */
 function moveBody(
-	body: { position: { x: number; y: number; z: number }; vy: number; grounded: boolean },
+	body: {
+		position: { x: number; y: number; z: number };
+		vy: number;
+		grounded: boolean;
+		/** The fastest it has gone into a wall this step (m/s). */
+		into: number;
+	},
 	vx: number,
 	vz: number,
 	h: number,
@@ -494,6 +506,7 @@ function moveBody(
 	}
 
 	// Walls: anything between a step's height and the head, pushed out sideways.
+	const [wantX, wantZ] = [position.x, position.z];
 	pushClear(
 		boxes,
 		position,
@@ -501,6 +514,9 @@ function moveBody(
 		position.y + headroomAt(crouch, tuning),
 		tuning.radius
 	);
+	const [outX, outZ] = [position.x - wantX, position.z - wantZ];
+	const out = Math.hypot(outX, outZ);
+	if (out > 1e-6) body.into = Math.max(body.into, -(vx * outX + vz * outZ) / out);
 
 	// The ground, found from a step above where the feet were or are.
 	// The one floor query (#1039, collision/floor), as the glass's shards land on.

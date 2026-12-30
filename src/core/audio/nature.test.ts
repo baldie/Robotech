@@ -190,15 +190,32 @@ describe('stone on Earth (#3466)', () => {
 		expect(shotLandings(step, layout, dressing, rules)).toHaveLength(1);
 	});
 
-	it('is no knock to get off a moving bike beside one', () => {
-		const p = boulders[0]!;
-		const beside = walk(facing(p, 5), 150).at(-1)!;
-		const after = (who: 'foot' | number) => {
-			const from = { ...NATURE_IDLE, who, at: beside.run.foot!.position, vz: 20 };
-			return stepNature(from, beside, [p], rules, STEP_MS).hits;
-		};
-		expect(after('foot')).toHaveLength(1);
-		expect(after(0)).toEqual([]);
+	it('says nothing for riding past one without touching it, however close', () => {
+		let [past, touched] = [0, 0];
+		for (const p of dressing.filter((d) => isRock(d.item)).slice(0, 25))
+			for (const speed of [12, 30])
+				for (let side = -3; side <= 3; side += 0.4) {
+					const seen = walk(riding(rules, p.x + side, p.z - 5, 0, speed), 40, driving);
+					const met = seen.some((s) => (s.drive?.step?.bump ?? 0) >= NATURE_SOUND.rock.least);
+					const landed = seen.some((s) => s.drive?.step?.landed);
+					const knocks = heard(seen, [p]).filter((h) => h.kind === 'rock').length;
+					if (met || landed) touched += knocks ? 1 : 0;
+					else {
+						past++;
+						expect(knocks, `${p.item} at ${speed} m/s, ${side.toFixed(1)} m off`).toBe(0);
+					}
+				}
+		expect(past).toBeGreaterThan(100);
+		expect(touched).toBeGreaterThan(50);
+	});
+
+	it('says nothing for walking past one, brushing it or not', () => {
+		for (const p of boulders)
+			for (let side = 1.8; side <= 3.4; side += 0.2) {
+				const seen = walk(facing({ x: p.x + side, z: p.z }, 5), 150);
+				if (seen.some((s) => s.foot?.bump)) continue;
+				expect(heard(seen, [p])).toEqual([]);
+			}
 	});
 
 	it('hears nothing of being put somewhere, or of nobody there', () => {

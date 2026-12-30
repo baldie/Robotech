@@ -4,8 +4,10 @@
  * and only reads: the run, the step and what is drawn; src/ui/natureAudio plays
  * what this says. The sim is told nothing, and the Invid feel none of it.
  *
- * A bush is not in core's step because low power draws every other one: which
- * there is to push through is the page's own to know. A rock is the same for all.
+ * What the player ran into, and how hard, is core's word in the step (`bump`,
+ * `landed`), from the same push that stopped them; here is only whether it was a
+ * rock. A bush stops nobody, and low power draws every other one, so which there is
+ * to push through is the page's own to know.
  *
  * David brought no file for either and said to use the city's sounds (#3480 A), so
  * each take is cut from his own. A bush is his grass footsteps, close together and
@@ -259,14 +261,14 @@ const near = (placements: readonly Placement[], { x, z }: { x: number; z: number
 
 /**
  * From `p`, `up` m tall from there, to the nearest of a rock's stone: how far on
- * plan, how far over or under it, and the way to it on plan (0, 0 from inside).
+ * plan, how far over or under it, and how high its top is.
  */
 function toStone(rock: Thing, p: Vec3, up = 0) {
 	const { x, y, z, yaw } = rock.at;
 	const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
 	const [dx, dz] = [p.x - x, p.z - z];
 	const [u, v] = [dx * c - dz * s, dx * s + dz * c];
-	let best = { flat: Infinity, over: Infinity, x: 0, z: 0, top: -Infinity };
+	let best = { flat: Infinity, over: Infinity, top: -Infinity };
 	for (const { mid, half } of rock.stones) {
 		const du = mid.x + Math.min(half.x, Math.max(-half.x, u - mid.x)) - u;
 		const dv = mid.z + Math.min(half.z, Math.max(-half.z, v - mid.z)) - v;
@@ -274,8 +276,7 @@ function toStone(rock: Thing, p: Vec3, up = 0) {
 		const [low, top] = [y + mid.y - half.y, y + mid.y + half.y];
 		const over = Math.max(p.y - top, low - (p.y + up), 0);
 		if (Math.hypot(flat, over) >= Math.hypot(best.flat, best.over)) continue;
-		const by = flat || 1;
-		best = { flat, over, x: (du * c + dv * s) / by, z: (dv * c - du * s) / by, top };
+		best = { flat, over, top };
 	}
 	return best;
 }
@@ -293,25 +294,20 @@ export function onRock(placements: readonly Placement[], at: Vec3, by: number): 
 const BOLT = 0.3;
 /** A body pushed clear of a rock is this near it (m), its own width aside; up on one, its feet are. */
 const TOUCH = 0.15;
-/** Clear of a thing by this much (m), it can be met again. */
-const CLEAR = 0.4;
-/** A rock no higher over the feet than this is stepped up on, not run into (onfoot/pilot `stepUp`). */
-const STEP = 0.45;
+/** Clear of a thing by this much (m), it can be met again: a rock by more, as the bike bounces off one. */
+const CLEAR = { bush: 0.4, rock: 1 } as const;
 /** Moved further than this in a step (m), it was put there: no speed is read off it. */
 const PUT = 2.5;
 
-/** What the player is against, and how they were going. */
+/** Where the player was, and what they are against. */
 export interface NatureState {
 	/** Whose body: `foot`, or the ridden car's id. */
 	readonly who?: 'foot' | number;
 	readonly at?: Vec3;
-	/** m/s, over the last step. */
-	readonly vx: number;
-	readonly vz: number;
 	/** The bushes and rocks heard and not yet left, by placement. */
 	readonly met: readonly number[];
 }
-export const NATURE_IDLE: NatureState = { vx: 0, vz: 0, met: [] };
+export const NATURE_IDLE: NatureState = { met: [] };
 
 /** One thing met: what, where, how hard (0..1), and how long its bolt flies first. */
 export interface NatureHit {
@@ -357,9 +353,7 @@ export function stepNature(
 	const same = state.who === who && state.at;
 	const moved = same ? { x: at.x - same.x, z: at.z - same.z } : { x: 0, z: 0 };
 	const put = Math.hypot(moved.x, moved.z) > PUT;
-	const vx = put ? 0 : (moved.x * 1000) / stepMs;
-	const vz = put ? 0 : (moved.z * 1000) / stepMs;
-	const speed = Math.hypot(vx, vz);
+	const speed = put ? 0 : (Math.hypot(moved.x, moved.z) * 1000) / stepMs;
 
 	const car = drive ? rules.drive?.cars[drive.id] : undefined;
 	const legs = drive?.armour && rules.drive?.tuning.classes[drive.cls].armour?.legs;
@@ -378,6 +372,7 @@ export function stepNature(
 		step.armour?.landed ?? 0,
 		step.drive?.step?.landed ?? 0
 	);
+	const bump = Math.max(step.foot?.bump ?? 0, step.armour?.bump ?? 0, step.drive?.step?.bump ?? 0);
 
 	const hits: NatureHit[] = [];
 	const met: number[] = [];
@@ -388,7 +383,7 @@ export function stepNature(
 			const off = Math.min(...body.map((b) => Math.hypot(b.x - x, b.z - z))) - t.reach - wide;
 			const among = off < 0 && at.y < y + t.tall;
 			if (was) {
-				if (off < CLEAR) met.push(t.id);
+				if (off < CLEAR.bush) met.push(t.id);
 			} else if (among && speed >= NATURE_SOUND.bush.least) {
 				met.push(t.id);
 				hits.push({ kind: 'bush', at: { x, y, z }, force: forceOf('bush', speed), delayMs: 0 });
@@ -396,7 +391,6 @@ export function stepNature(
 			continue;
 		}
 		let into = 0;
-		let touches = false;
 		let off = Infinity;
 		for (const b of body) {
 			const to = toStone(t, b, tall);
@@ -404,18 +398,15 @@ export function stepNature(
 			// Come down on top of it.
 			if (landed && to.flat < wide && Math.abs(at.y - to.top) < TOUCH)
 				into = Math.max(into, landed);
-			if (to.over > 0 || to.flat - wide > TOUCH || at.y > to.top - STEP) continue;
-			touches = true;
-			// As they came at it, before it stopped them: this step's own speed is what was left.
-			// Never another body's: off the bike beside a rock is no knock.
-			if (same) into = Math.max(into, state.vx * to.x + state.vz * to.z);
+			// Stopped by something this step, with its stone right there.
+			else if (bump && !was && !to.over && to.flat - wide < TOUCH) into = Math.max(into, bump);
 		}
-		if (into >= NATURE_SOUND.rock.least && (!was || (landed && !touches))) {
+		if (into >= NATURE_SOUND.rock.least) {
 			met.push(t.id);
 			hits.push({ kind: 'rock', at, force: forceOf('rock', into), delayMs: 0 });
-		} else if (was && off < CLEAR) met.push(t.id);
+		} else if (was && off < CLEAR.rock) met.push(t.id);
 	}
-	return { state: { who, at, vx, vz, met }, hits };
+	return { state: { who, at, met }, hits };
 }
 
 /** One sound to play. */
