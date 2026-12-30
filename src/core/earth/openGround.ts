@@ -156,6 +156,31 @@ export function enters(s: Shape, a: Spot, b: Spot): number | null {
 	return t1 - t0 > 1e-6 ? t0 : null;
 }
 
+/** The rect `s` is in, as x0, x1, z0, z1: a line or a spot that keeps out of that keeps out of it. */
+export function aboutOf(s: Shape): number[] {
+	const r = boundsOf(s.corners);
+	// A rect's sides are exact. A plan's corners are rounded.
+	const by = s.plan ? 1e-6 : 0;
+	return [r.x0 - by, r.x1 + by, r.z0 - by, r.z1 + by];
+}
+
+/** `aboutOf`, as a rect: what `planGrid` files a shape under. */
+export const shapeRect = (s: Shape): Rect => {
+	const [x0, x1, z0, z1] = aboutOf(s) as [number, number, number, number];
+	return { x0, x1, z0, z1 };
+};
+
+/** Whether the line a→b keeps right out of the rect at `i` in `about` (`aboutOf`, one after another), so nothing in there is met. */
+export const misses = (about: readonly number[], i: number, a: Spot, b: Spot): boolean =>
+	(a.x <= about[i]! && b.x <= about[i]!) ||
+	(a.x >= about[i + 1]! && b.x >= about[i + 1]!) ||
+	(a.z <= about[i + 2]! && b.z <= about[i + 2]!) ||
+	(a.z >= about[i + 3]! && b.z >= about[i + 3]!);
+
+/** In `openFloor`'s `seen`, for a lump: not looked yet, and nothing in the way. */
+const UNSEEN = -2;
+const CLEAR = -1;
+
 /** Where two sides cross; null when they run alongside each other. */
 function crossing(a: Edge, b: Edge): Spot | null {
 	const det = a.x * b.z - a.z * b.x;
@@ -172,12 +197,6 @@ export interface Reach {
 const within = (q: Spot, reach: Reach | undefined) =>
 	!reach || apart(q, reach.from) <= reach.most + 1e-9;
 
-/**
- * The nearest spot to `p` that is in none of `shapes` (`p` itself when it is in none), of
- * those in `reach`; null when none is. It is off a side of one it is inside, or, in a
- * notch, where two of their sides cross (#3554): a side of one alone could be right
- * through to its far one. A shape met on the way out counts as one it is in.
- */
 /** A 2D cell grid over plan-space rects: exact same hits as a linear scan, without scanning the whole town. */
 export interface PlanGrid<T> {
 	/** Every item whose rect covers `(x, z)`, in insertion order. */
@@ -259,22 +278,14 @@ export function planGrid<T>(
 	};
 }
 
-export const shapeBounds = (s: Shape): Rect => {
-	let x0 = Infinity;
-	let x1 = -Infinity;
-	let z0 = Infinity;
-	let z1 = -Infinity;
-	for (const c of s.corners) {
-		if (c.x < x0) x0 = c.x;
-		if (c.x > x1) x1 = c.x;
-		if (c.z < z0) z0 = c.z;
-		if (c.z > z1) z1 = c.z;
-	}
-	return { x0, x1, z0, z1 };
-};
-
-function pushed(grid: PlanGrid<Shape>, p: Spot, pad: number, reach?: Reach): Spot | null {
-	const holding = (q: Spot) => grid.at(q.x, q.z).filter((o) => inside(o, q));
+/**
+ * The nearest spot to `p` that is in none of `shapes` (`p` itself when it is in none), of
+ * those in `reach`; null when none is. It is off a side of one it is inside, or, in a
+ * notch, where two of their sides cross (#3554): a side of one alone could be right
+ * through to its far one. A shape met on the way out counts as one it is in.
+ */
+export function pushed(shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach): Spot | null {
+	const holding = (q: Spot) => shapes.filter((o) => inside(o, q));
 	const held = holding(p);
 	if (!held.length) return p;
 	for (;;) {
@@ -331,7 +342,7 @@ interface Corner extends Spot {
 }
 
 /** Which shapes overlap, as one number a lump. */
-function lumpsOf(shapes: readonly Shape[]): number[] {
+export function lumpsOf(shapes: readonly Shape[]): number[] {
 	const lump = shapes.map((_, k) => k);
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
 	shapes.forEach((a, i) => {
@@ -435,14 +446,16 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		standing.map((r) => (r.plan ? planShape(r.plan, by) : rectShape(grown(r, by))));
 	const hard = shaped(body);
 	const wide = shaped(body + OPEN_GROUND.clear);
-	const hardGrid = planGrid(hard, shapeBounds);
-	const wideGrid = planGrid(wide, shapeBounds);
+	const hardGrid = planGrid(hard, shapeRect);
+	const wideGrid = planGrid(wide, shapeRect);
 	const lumps = lumpsOf(wide);
 	const corners: Corner[] = wide.flatMap((s, k) =>
 		s.corners
 			.filter((c) => inside(boundary, c) && !wideGrid.at(c.x, c.z).some((o) => inside(o, c)))
 			.map((c) => ({ ...c, lump: lumps[k]! }))
 	);
+	const about = wide.flatMap(aboutOf);
+	const seen: (Int32Array | undefined)[] = [];
 	const byLump = new Map<number, number[]>();
 	corners.forEach((c, k) => {
 		const list = byLump.get(c.lump);
@@ -460,6 +473,8 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		const z0 = Math.min(a.z, b.z);
 		const z1 = Math.max(a.z, b.z);
 		wideGrid.inRect(x0, x1, z0, z1, (shape, k) => {
+			// Many that share its cells are still nowhere near it.
+			if (misses(about, k * 4, a, b)) return;
 			const t = enters(shape, a, b);
 			if (t !== null && (t < best || (t === best && k < bestK))) {
 				best = t;
@@ -469,14 +484,28 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		});
 		return hit;
 	};
+	/** `blocker` from one corner to another, each worked out once: what stands here never moves. */
+	const between = (from: number, to: number): number | null => {
+		const row = (seen[from] ??= new Int32Array(corners.length).fill(UNSEEN));
+		if (row[to] === UNSEEN) row[to] = blocker(corners[from]!, corners[to]!) ?? CLEAR;
+		return row[to] === CLEAR ? null : row[to]!;
+	};
 	const bounded = (p: Spot): Spot => ({
 		x: Math.min(Math.max(p.x, bounds.x0), bounds.x1),
 		z: Math.min(Math.max(p.z, bounds.z0), bounds.z1)
 	});
-	/** Out of `grid`, wherever that is; where there is no way out of them at all, where it was. */
-	const clear = (grid: PlanGrid<Shape>, p: Spot, pad: number, reach?: Reach) =>
-		pushed(grid, p, pad, reach) ?? (reach && pushed(grid, p, pad)) ?? p;
-	const free = (p: Spot) => clear(wideGrid, bounded(p), 1e-3);
+	/** Out of `shapes` (`grid` holds the same), wherever that is; where there is no way out of them at all, where it was. */
+	const clear = (
+		shapes: readonly Shape[],
+		grid: PlanGrid<Shape>,
+		p: Spot,
+		pad: number,
+		reach?: Reach
+	) => {
+		if (!grid.at(p.x, p.z).some((s) => inside(s, p))) return p;
+		return pushed(shapes, p, pad, reach) ?? (reach && pushed(shapes, p, pad)) ?? p;
+	};
+	const free = (p: Spot) => clear(wide, wideGrid, bounded(p), 1e-3);
 
 	const way = (from: Spot, to: Spot): Spot[] => {
 		const a = free(from);
@@ -487,48 +516,53 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		// the corners in sight of the lumps in the way to it.
 		const g = new Map<number, number>();
 		const back = new Map<number, number>();
-		const open = new Set<number>();
+		// Those to try, in the order they were first met, and how long the way by each would be at the least.
+		const open: number[] = [];
+		const least: number[] = [];
 		const done = new Set<number>();
 		const START = -1;
 		const GOAL = -2;
 		const at = (k: number): Spot => (k === START ? a : k === GOAL ? b : corners[k]!);
 		g.set(START, 0);
-		open.add(START);
+		open.push(START);
+		least.push(apart(a, b));
 		let nearest = START;
-		for (let n = 0; open.size && n < OPEN_GROUND.most; n++) {
-			let best = START;
-			let least = Infinity;
-			for (const k of open) {
-				const f = g.get(k)! + apart(at(k), b);
-				if (f < least) {
-					least = f;
-					best = k;
-				}
-			}
+		let nearestOff = apart(a, b);
+		for (let n = 0; open.length && n < OPEN_GROUND.most; n++) {
+			let first = 0;
+			for (let i = 1; i < open.length; i++) if (least[i]! < least[first]!) first = i;
+			const best = open[first]!;
 			if (best === GOAL) break;
-			open.delete(best);
+			open.splice(first, 1);
+			least.splice(first, 1);
 			done.add(best);
 			const here = at(best);
-			if (apart(here, b) < apart(at(nearest), b)) nearest = best;
+			const off = apart(here, b);
+			if (off < nearestOff) [nearest, nearestOff] = [best, off];
+			const sofar = g.get(best)!;
 			const reach = (k: number) => {
 				if (done.has(k)) return;
-				const cost = g.get(best)! + apart(here, at(k));
-				if (cost < (g.get(k) ?? Infinity) - 1e-9) {
-					g.set(k, cost);
-					back.set(k, best);
-					open.add(k);
-				}
+				const cost = sofar + apart(here, at(k));
+				const was = g.get(k);
+				if (cost >= (was ?? Infinity) - 1e-9) return;
+				g.set(k, cost);
+				back.set(k, best);
+				const f = cost + apart(at(k), b);
+				if (was === undefined) {
+					open.push(k);
+					least.push(f);
+				} else least[open.indexOf(k)] = f;
 			};
-			const first = blocker(here, b);
-			if (first === null) {
+			const met = blocker(here, b);
+			if (met === null) {
 				reach(GOAL);
 				continue;
 			}
-			const lumpsMet = [first];
+			const lumpsMet = [met];
 			for (let i = 0; i < lumpsMet.length; i++)
 				for (const k of byLump.get(lumpsMet[i]!) ?? []) {
 					if (k === best) continue;
-					const other = blocker(here, corners[k]!);
+					const other = best === START ? blocker(here, corners[k]!) : between(best, k);
 					if (other === null) reach(k);
 					else if (!lumpsMet.includes(other)) lumpsMet.push(other);
 				}
@@ -547,7 +581,7 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		free,
 		way,
 		straight: (a, b) => blocker(a, b) === null,
-		out: (p, reach) => clear(hardGrid, bounded(p), 0, reach),
+		out: (p, reach) => clear(hard, hardGrid, bounded(p), 0, reach),
 		height
 	};
 }

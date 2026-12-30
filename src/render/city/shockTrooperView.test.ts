@@ -54,6 +54,8 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 	it.each([
 		['breaks out', (k: number) => ({ out: k })],
 		['digs in', (k: number) => ({ out: 1 - k, climbs: false })],
+		['walks', (k: number) => ({ walk: 1, steps: k * 2 })],
+		['flies', (k: number) => ({ air: k })],
 		['brings its guns down', (k: number) => ({ aim: k, look: 0.4 * k })],
 		['fires', (k: number) => ({ aim: 1, kick: 1 - k, lit: k })],
 		['is hurt', (k: number) => ({ struck: 1 - k, aim: k })],
@@ -97,11 +99,10 @@ describe('the Shock Troopers drawn (#3425)', () => {
 		const shots = () => scene.meshes.find((m) => m.name === 'Invid discs')!;
 		on(one());
 		expect(bodies()).toHaveLength(0);
-		const { sits } = TROOPER.sunk;
-		const up = { phase: 'up' as const, sunk: sits, sunkBefore: sits };
+		const up = { phase: 'up' as const, sunk: 0, sunkBefore: 0 };
 		on(one(up), 600);
 		expect(bodies()).toHaveLength(1);
-		expect(bodies()[0]!.position.y).toBeCloseTo(one().position.y - sits);
+		expect(bodies()[0]!.position.y).toBeCloseTo(one().position.y);
 		expect(shots().isEnabled(false)).toBe(false);
 		on(one({ ...up, gun: { heldMs: 800, gone: 0 } }));
 		expect(shots().isEnabled(false)).toBe(true);

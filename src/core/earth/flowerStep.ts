@@ -34,7 +34,7 @@ export interface FlowerRules {
 	readonly code: typeof FLOWER_CODE;
 	/** The town's patches, in `Flowers.torn`'s order. */
 	readonly at: readonly Patch[];
-	/** They hide whoever is in or behind one from the Invid's guns (#3586, Experimental). Absent: they do not. */
+	/** They hide whoever is in or behind one from Invid attacks (#3586, standard since #3733). Absent with `?flowershelter=off`. */
 	readonly shelter?: true;
 }
 
@@ -235,7 +235,7 @@ function brushes(step: RunStep, rules: RunRules): RunStep {
 	return { ...step, run: { ...run, brushing: true }, brushed: { x, y, z } };
 }
 
-/** What the plants hide from the Invid's guns this step (#3586): undefined with the switch off, or every one bare. */
+/** What the plants hide from the Invid this step (#3586, #3733): undefined with `?flowershelter=off`, or every one bare. */
 const shelterNow = (run: Run, { flowers: kit }: RunRules): Shelter | undefined =>
 	kit?.shelter && shelterOf(kit.at, run.flowers, run.clock, kit.tuning);
 

@@ -136,6 +136,7 @@ import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder, ROYAL_SIZE } from './core/earth/scout';
 import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
+import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
@@ -195,6 +196,12 @@ import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createCustomMusic } from './ui/customMusic';
 import { customMusicShown } from './core/audio/customMusic';
+import {
+	finishMusicOneshot,
+	MUSIC_MOMENT_IDLE,
+	resolveMusicPlayback,
+	stepMusicMoment
+} from './core/audio/musicMoment';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -287,6 +294,7 @@ import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
+import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
@@ -816,7 +824,6 @@ let guardianTuning =
 	pickGuardian(search, biome) ?? (spaceTransform ? pickGuardian(search, 'city') : null);
 // The hero's lite transformable form (#258): a low-power device's.
 const heroLite = isLowPower();
-const phone = isPhone();
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
 // On foot (#222) comes with them, standard (`?foot=off` kills it):
@@ -972,10 +979,31 @@ const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
-// Player-supplied local music (#3581): never blocks boot; overrides tracks locally when picked.
+// Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
+let musicMoment = MUSIC_MOMENT_IDLE;
+function syncSoundtrack() {
+	const plan = resolveMusicPlayback(musicMoment, (id) => customMusic.urlFor(id));
+	if (plan.oneshotUnfilled) {
+		musicMoment = finishMusicOneshot(musicMoment);
+	}
+	const activeId = plan.momentId;
+	soundtrack.setOverride(plan.url, {
+		loop: plan.loop,
+		...(!plan.loop ? { key: musicMoment.oneshotSeq } : {}),
+		...(activeId ? { onBroken: () => customMusic.reportUnplayable(activeId) } : {}),
+		...(!plan.loop
+			? {
+					onEnded: () => {
+						musicMoment = finishMusicOneshot(musicMoment);
+						syncSoundtrack();
+					}
+				}
+			: {})
+	});
+}
 function syncCustomMusic() {
-	soundtrack.setOverride(customMusic.urlFor('start'), () => customMusic.reportUnplayable('start'));
+	syncSoundtrack();
 	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
 		customMusic.reportUnplayable('disc')
 	);
@@ -2168,6 +2196,9 @@ function chaseStages(): StartStage[] {
 		// `?shotflower=N:ripe|torn|bare|growing` (#3227, capture only; `sim`): before Flower of Life N, as it stands then.
 		const flower = pickShotFlower(search);
 		if (flower) lost.push(flower);
+		// `?shotscrap=<kind>[:<state>]` (#3438, capture only; `sim`): before a part of that kind.
+		const part = pickShotScrap(search);
+		if (part) lost.push(part);
 		// `?shotpeek=<house>:<side>` (#3237, capture only; `sim`): a Scout just come to look in there.
 		const peek = pickShotPeek(search);
 		if (peek) lost.push(peek);
@@ -2888,7 +2919,7 @@ type CityHit = (
 let stepAudio: StepAudio | null = null;
 // Earth and Cyclone sounds (#3721): each registers from its own `*Audio.wire.ts`
 // beside its sound; the ones with extra hooks in this file join the same lifecycle.
-const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: () => heroLite };
+const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: isLowPower };
 const armourChange = wireArmourChangeAudio(engineSound);
 const armourJets = wireArmourJetsAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
@@ -3115,8 +3146,16 @@ let invidAlert = INVID_ALERT_IDLE;
 const SCOUT_STEP_LOUD = 0.3;
 /** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
 const SOLDIER_STEP_LOUD = 0.2;
-/** A Shock Trooper (#3425): its ridge going by, the ground growling as it swells, it breaking out and digging in, a pair of discs. Stand-ins, till #3433. Guesses (taste:audio). */
-const TROOPER_LOUD = { ridge: 0.45, growl: 0.9, breaks: 1.4, digs: 0.8, discs: 0.8 } as const;
+/** A Shock Trooper (#3425, #3732): its footfalls on foot, taking off, ridge, swell, breaking out, digging in, and discs. Stand-ins, till #3433. Guesses (taste:audio). */
+const TROOPER_LOUD = {
+	step: 0.55,
+	lift: 0.3,
+	ridge: 0.45,
+	growl: 0.9,
+	breaks: 1.4,
+	digs: 0.8,
+	discs: 0.8
+} as const;
 /** An Enforcer (#3426): 28 t a foot, a round coming on in its guns, its beam. Stand-ins, till #3433. Guesses (taste:audio). */
 const ENFORCER_LOUD = { step: 2.2, light: 2.5, beam: 2 } as const;
 /** A Royal Command Battloid (#3432): its engine, over and over; its pods opening or its gun coming up, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433. Guesses (taste:audio). */
@@ -3707,6 +3746,16 @@ const windowGlint = wireWindowGlint({
 	city: () => cityHere(),
 	fist: () => game.fist(),
 	pixelAngle
+});
+// Scrap on Earth (#3438): what shines, what flies to the pilot, and the count (render/city/scrap.wire).
+const scrap = wireScrap({
+	scene: game.scene,
+	run: () => run,
+	rules: () => rules,
+	meters: document.querySelector<HTMLElement>('#meters'),
+	say: (word, to) => {
+		if (announce) pickupWord?.show(word, to);
+	}
 });
 let depotView: DepotView | null = null;
 /** The kit hangs from the pilot's right fist (#862); `?carrypose=off`, at the side as #446 had it. */
@@ -4448,6 +4497,8 @@ function reset(again = false, inWorld = false) {
 	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
+	musicMoment = MUSIC_MOMENT_IDLE;
+	syncSoundtrack();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	cassetteAudio?.rewind();
@@ -5167,6 +5218,7 @@ engine.runRenderLoop(() => {
 		// The shop (#2178): distinct cues for a completed purchase and insufficient Protoculture.
 		if ((rules.economy && step.run.wallet) || rules.trucks) shopAudioWanted();
 		if (step.store) shopAudio?.step(step.store);
+		if (step.scrap) scrap.step(step);
 		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
 		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).
 		for (const struck of step.cars ?? []) {
@@ -5304,7 +5356,11 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
 				soldierView?.fire(beam);
 			}
-			// A Shock Trooper (#3425), heard from the side it is on: never a shake of the view.
+			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
+			for (const at of step.scouts.stomps ?? [])
+				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.step });
+			for (const at of step.scouts.takeoffs ?? [])
+				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
 			for (const at of step.scouts.ridges ?? [])
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.ridge });
 			for (const at of step.scouts.swells ?? [])
@@ -5735,6 +5791,18 @@ engine.runRenderLoop(() => {
 			ear: heardFrom(),
 			layout: cityHere()?.layout ?? null
 		});
+		// Music moments (#3719): picked in core on the 60 Hz tick; render only switches tracks.
+		const nextMoment = stepMusicMoment(musicMoment, {
+			biome,
+			run,
+			step,
+			rules,
+			stepMs: STEP_MS
+		});
+		const momentChanged =
+			nextMoment.active !== musicMoment.active || nextMoment.oneshotSeq !== musicMoment.oneshotSeq;
+		musicMoment = nextMoment;
+		if (momentChanged) syncSoundtrack();
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -6489,7 +6557,7 @@ engine.runRenderLoop(() => {
 	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
 	// In a car (#810) the pilot neither jumps nor ducks: only the car's Get out (#1383).
 	const touching =
-		(phone || input.device === 'touch') && ended === null && down === null && !paused;
+		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
 	const thumbs = touching && !run.drive;
 	// What they have instead (#3294): the button that drives it, not while the opening does.
 	const wheel = rules.drive;
@@ -6570,11 +6638,11 @@ engine.runRenderLoop(() => {
 	fire.show(
 		armoured ||
 			(handArmed && thumbs) ||
-			(saddled && (phone || input.device === 'touch')) ||
+			(saddled && (isPhone() || input.device === 'touch')) ||
 			(armed &&
 				modeShows(playerMode, 'fire') &&
 				((!!rules.guardian && (!rules.guardian.space || playerMode !== 'fighter')) ||
-					((phone || input.device === 'touch') && contact)))
+					((isPhone() || input.device === 'touch') && contact)))
 	);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.
@@ -6698,7 +6766,7 @@ engine.runRenderLoop(() => {
 			);
 		foeEvents.played += heard.plays.length;
 		foeHeard.length = 0;
-		if (heard.plays.length) engineSound.film.foes(heard.plays, heroLite);
+		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
 		// What the foes did, what was heard of it and the nearest (m), for a headless check.
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
@@ -6708,10 +6776,10 @@ engine.runRenderLoop(() => {
 		const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
 		mateSound = heard.state;
 		mateHeard.length = 0;
-		if (heard.plays.length) engineSound.film.foes(heard.plays, heroLite);
+		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
 		for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
 		const theirs = mpTabs?.drawn ?? [];
-		engineSound.mates(mateEngines.step(theirs, hearer, heroLite ? 1 : undefined));
+		engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
 	}
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
@@ -6829,7 +6897,8 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				// On Earth (#3689, #3368 A), David's earth_ambiance_loop plays in place of Macross City's bed.
+				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower(), bed: !onEarth });
 				// Its wooden homes' splinters (#3454): a hit gives no warning, so they come with the rest.
 				if (onEarth) cityAudio.prime('timber');
 			})
@@ -7114,6 +7183,7 @@ engine.runRenderLoop(() => {
 		barrage.frame(seen, inCity && !audioEnded && !paused);
 		tramSoundFrame(seen, inCity && !audioEnded && !paused);
 		flowerFrame(eyeNow, seen, inCity && !audioEnded && !paused, fxClock);
+		scrap.frame(eyeNow, fxClock);
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;

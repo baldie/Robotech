@@ -16,7 +16,7 @@ import { apart, dataOf, townOf } from './scout.checks';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { softGround } from './softGround';
 import { soldierAt, stepSoldier } from './soldier';
-import { TROOPER, trooperAt } from './trooper';
+import { trooperAt } from './trooper';
 
 const SEED = 5;
 /** Open flat ground past the town's end, soft enough for Shock Troopers too. */
@@ -220,8 +220,8 @@ describe('Boot drop (#3585)', () => {
 			trooper: {
 				...surfacedBase.trooper!,
 				phase: 'up',
-				sunk: TROOPER.sunk.sits,
-				sunkBefore: TROOPER.sunk.sits,
+				sunk: 0,
+				sunkBefore: 0,
 				gun: { heldMs: 200, gone: 1 }
 			}
 		};

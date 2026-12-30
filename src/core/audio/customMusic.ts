@@ -8,7 +8,19 @@
  */
 
 export type MusicMomentId =
-	'start' | 'disc' | 'earthOpening' | 'earthRide' | 'earthFight' | 'credits';
+	| 'start'
+	| 'disc'
+	| 'cityIntruders'
+	| 'waveComplete'
+	| 'earthCalm'
+	| 'earthStealth'
+	| 'earthNewWave'
+	| 'earthBattle'
+	| 'earthDanger'
+	| 'earthTriumph'
+	| 'earthOpening'
+	| 'earthRide'
+	| 'credits';
 
 export interface MusicMoment {
 	readonly id: MusicMomentId;
@@ -16,11 +28,17 @@ export interface MusicMoment {
 	readonly label: string;
 	/**
 	 * Expected file name stem (without extension), shown in the menu.
-	 * Working names from #3471 until David's final names arrive — keep all
-	 * names in this one list so replacing them updates matching and the UI
-	 * together.
+	 * Keep all names in this one list so replacing or adding a moment updates
+	 * matching, playback and the Settings UI together.
 	 */
 	readonly fileName: string;
+	/** Whether this moment loops (`true`) or plays once and returns to what fits (`false`). */
+	readonly loop: boolean;
+	/**
+	 * Continuous moment to fall back to when a looping moment has neither a
+	 * player file nor a game track yet (`undefined` falls back to `start` / game default).
+	 */
+	readonly fallback?: MusicMomentId;
 	/** Whether the game currently wires this slot into playback. */
 	readonly inGame: boolean;
 	/** Whether the game currently ships its own audio track for this slot. */
@@ -28,16 +46,18 @@ export interface MusicMoment {
 }
 
 /**
- * The six music moments from #3471 in one list.
- * Only the two slots that exist in the game today (`start` and `disc`) have
- * `inGame: true`; each Earth/credits moment joins when its slot lands with
- * #3471 or #3411.
+ * Every music moment in one list (#3471, #3581, #3719).
+ * Adding a new moment (e.g. `earth_music_invid_hallucination` in #3713) is adding
+ * one entry here and its branch in `core/audio/musicMoment.ts`.
+ * `earthOpening`, `earthRide` and `credits` stay `inGame: false` until their
+ * #3471 / #3411 slots wire them.
  */
 export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 	{
 		id: 'start',
 		label: 'Start of the game',
 		fileName: 'game_music_start_loop',
+		loop: true,
 		inGame: true,
 		hasDefaultTrack: false
 	},
@@ -45,13 +65,84 @@ export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 		id: 'disc',
 		label: "Idol's disc",
 		fileName: 'idol_song',
+		loop: true,
 		inGame: true,
 		hasDefaultTrack: true
+	},
+	{
+		id: 'cityIntruders',
+		label: 'Intruder waves (City Section 2)',
+		fileName: 'city_music_intruders',
+		loop: true,
+		fallback: 'start',
+		inGame: true,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'waveComplete',
+		label: 'Wave complete',
+		fileName: 'biome_wave_complete',
+		loop: false,
+		inGame: true,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthCalm',
+		label: 'Walking unthreatened between waves',
+		fileName: 'earth_music_calm_loop',
+		loop: true,
+		fallback: 'start',
+		inGame: true,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthStealth',
+		label: 'Invid prowling and looking in windows',
+		fileName: 'earth_music_stealth_loop',
+		loop: true,
+		fallback: 'start',
+		inGame: true,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthNewWave',
+		label: 'New wave of Invid',
+		fileName: 'earth_music_new_wave',
+		loop: false,
+		inGame: true,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthBattle',
+		label: 'Transforming to do battle',
+		fileName: 'earth_music_battle_loop',
+		loop: true,
+		fallback: 'start',
+		inGame: true,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthDanger',
+		label: 'Lots of powerful Invid around',
+		fileName: 'earth_music_danger_loop',
+		loop: true,
+		fallback: 'earthBattle',
+		inGame: true,
+		hasDefaultTrack: false
+	},
+	{
+		id: 'earthTriumph',
+		label: 'Multiple downed Invid',
+		fileName: 'earth_music_triumph',
+		loop: false,
+		inGame: true,
+		hasDefaultTrack: false
 	},
 	{
 		id: 'earthOpening',
 		label: "Earth's opening",
 		fileName: 'earth_music_opening',
+		loop: false,
 		inGame: false,
 		hasDefaultTrack: false
 	},
@@ -59,13 +150,7 @@ export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 		id: 'earthRide',
 		label: 'Ride into town',
 		fileName: 'earth_music_ride',
-		inGame: false,
-		hasDefaultTrack: false
-	},
-	{
-		id: 'earthFight',
-		label: 'Fights on Earth',
-		fileName: 'earth_music_fight_loop',
+		loop: true,
 		inGame: false,
 		hasDefaultTrack: false
 	},
@@ -73,10 +158,16 @@ export const MUSIC_MOMENTS: readonly MusicMoment[] = [
 		id: 'credits',
 		label: 'Credits',
 		fileName: 'earth_music_credits',
+		loop: true,
 		inGame: false,
 		hasDefaultTrack: false
 	}
 ] as const;
+
+/** Quick lookup of moment metadata by id. */
+export const MUSIC_MOMENT_BY_ID: Readonly<Record<MusicMomentId, MusicMoment>> = Object.fromEntries(
+	MUSIC_MOMENTS.map((m) => [m.id, m])
+) as Record<MusicMomentId, MusicMoment>;
 
 /** The slots currently wired in the game. */
 export const ACTIVE_MUSIC_MOMENTS: readonly MusicMoment[] = MUSIC_MOMENTS.filter((m) => m.inGame);
@@ -95,7 +186,7 @@ export function customMusicShown(unlocked: boolean): boolean {
 }
 
 /** Audio file extensions accepted when MIME type is empty or generic. */
-const AUDIO_EXTENSIONS = new Set([
+export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
 	'mp3',
 	'ogg',
 	'oga',
@@ -134,26 +225,44 @@ export function isAudioFileName(fileName: string, mimeType = ''): boolean {
 	return AUDIO_EXTENSIONS.has(ext);
 }
 
+const LEADING_TRACK_RE = /^(?:\d{1,3}(?:[-.]\d{1,3})?\s*[-_.)\]:]+\s*|\d{1,3}\s+)(?=\S)/;
+/** Personal swap-in prefix (#3719): `s_` (or `s-` / `s `, case-insensitive). */
+const SWAP_PREFIX_RE = /^s[_\s-]+(?=\S)/i;
+/** Trailing `_loop` (or `-loop` / ` loop`, case-insensitive) ignored when matching (#3719). */
+const LOOP_SUFFIX_RE = /[\s_-]+loop$/i;
+
+function stemOf(fileName: string): string {
+	const base = fileBaseName(fileName);
+	const dot = base.lastIndexOf('.');
+	return dot > 0 ? base.slice(0, dot) : base;
+}
+
+function withoutTrackNumber(stem: string): string {
+	const trimmed = stem.trim();
+	return trimmed.replace(LEADING_TRACK_RE, '') || trimmed;
+}
+
+/** Whether a file name carries David's personal `s_` swap-in prefix (#3719). */
+export function isSwapTrackFileName(fileName: string): boolean {
+	return SWAP_PREFIX_RE.test(withoutTrackNumber(stemOf(fileName)));
+}
+
 /**
  * Normalizes a track stem (no file extension) for forgiving matching:
- * ignores capitals, spaces, dashes, underscores, and a leading track number
- * (e.g. `01 - `, `1. `, `02_`, `03) `, `1-02 `, `01 `).
+ * ignores capitals, spaces, dashes, underscores, a leading track number
+ * (e.g. `01 - `, `1. `, `02_`, `03) `, `1-02 `, `01 `), a leading `s_`
+ * swap-in prefix (#3719), and a trailing `_loop` suffix (#3719).
  */
 export function normalizeTrackStem(stem: string): string {
-	const trimmed = stem.trim();
-	const withoutTrack = trimmed.replace(
-		/^(?:\d{1,3}(?:[-.]\d{1,3})?\s*[-_.)\]:]+\s*|\d{1,3}\s+)(?=\S)/,
-		''
-	);
-	return (withoutTrack || trimmed).toLowerCase().replace(/[\s_-]+/g, '');
+	const base = withoutTrackNumber(stem);
+	const withoutSwap = base.replace(SWAP_PREFIX_RE, '') || base;
+	const withoutLoop = withoutSwap.replace(LOOP_SUFFIX_RE, '') || withoutSwap;
+	return withoutLoop.toLowerCase().replace(/[\s_-]+/g, '');
 }
 
 /** Strips path and final file extension, then normalizes for matching. */
 export function normalizeTrackFileName(fileName: string): string {
-	const base = fileBaseName(fileName);
-	const dot = base.lastIndexOf('.');
-	const stem = dot > 0 ? base.slice(0, dot) : base;
-	return normalizeTrackStem(stem);
+	return normalizeTrackStem(stemOf(fileName));
 }
 
 export interface FileCandidate {
@@ -170,8 +279,9 @@ function pathDepth(path: string | undefined): number {
 
 /**
  * Matches candidate audio files against `moments` using forgiving names.
- * Prefers shallower paths (top-level folder over subfolders), then sorted
- * filename order so selection is deterministic.
+ * Prefers `s_` swap-in files over non-`s_` files (#3719), then shallower paths
+ * (top-level folder over subfolders), then sorted filename order so selection
+ * is deterministic.
  */
 export function matchMusicFiles<T extends FileCandidate>(
 	files: readonly T[],
@@ -184,6 +294,8 @@ export function matchMusicFiles<T extends FileCandidate>(
 	const audio = files
 		.filter((f) => isAudioFileName(f.name, f.type))
 		.sort((a, b) => {
+			const swap = Number(isSwapTrackFileName(b.name)) - Number(isSwapTrackFileName(a.name));
+			if (swap !== 0) return swap;
 			const depth = pathDepth(a.path) - pathDepth(b.path);
 			if (depth !== 0) return depth;
 			return a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });

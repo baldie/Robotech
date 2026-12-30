@@ -13,7 +13,6 @@ import {
 	add,
 	cross,
 	dot,
-	length,
 	multiply,
 	rotateVector,
 	scale,
@@ -22,7 +21,7 @@ import {
 	type Quat,
 	type Vec3
 } from '../../core/math';
-import { back, carry, turnAbout, unit, type JointAt } from './cycloneRider';
+import { back, carry, turnAbout, type JointAt } from './cycloneRider';
 import {
 	clamp,
 	feetOf,
@@ -36,6 +35,10 @@ import {
 	type Gait
 } from './jointedMoves';
 import { SOLDIER_JOINTS, type SoldierJoint, type SoldierModel } from './soldierModel';
+
+/** core/math's, without `Math.hypot`, which takes far longer: a leg asks for hundreds a frame (#3414). */
+const length = ({ x, y, z }: Vec3) => Math.sqrt(x * x + y * y + z * z);
+const unit = (v: Vec3): Vec3 => scale(v, 1 / Math.max(length(v), 1e-9));
 
 type Side = 'L' | 'R';
 const SIDES = ['L', 'R'] as const;
@@ -452,10 +455,21 @@ export function poseAt(act: SoldierAct, k: number): SoldierPose {
 }
 
 // ---- its limbs ----
+interface Lie {
+	readonly own: Vec3;
+	readonly across: Vec3;
+}
+const lieOf = (bone: Vec3): Lie => {
+	const own = unit(bone);
+	return { own, across: unit(sub(X, scale(own, dot(X, own)))) };
+};
 interface Leg {
 	readonly hip: Vec3;
 	readonly thigh: Vec3;
 	readonly shin: Vec3;
+	/** Which way each of those lies, and square across it. */
+	readonly thighLies: Lie;
+	readonly shinLies: Lie;
 	/** Where its ankle stands, in the model's frame. */
 	readonly ankle: Vec3;
 }
@@ -475,10 +489,13 @@ export function createSoldierRig(model: SoldierModel): SoldierRig {
 	};
 	const leg = (side: Side): Leg => {
 		const [hip, knee, ankle] = [at(`Thigh.${side}`), at(`Shin.${side}`), at(`Foot.${side}`)];
+		const [thigh, shin] = [sub(knee, hip), sub(ankle, knee)];
 		return {
 			hip: sub(hip, at('Body')),
-			thigh: sub(knee, hip),
-			shin: sub(ankle, knee),
+			thigh,
+			shin,
+			thighLies: lieOf(thigh),
+			shinLies: lieOf(shin),
 			ankle: add(ankle, flip({ x: STANCE.out, y: 0, z: STANCE.fore }, side))
 		};
 	};
@@ -511,67 +528,57 @@ const WAYS = Array.from({ length: 90 }, (_, n) => {
 	return new Vector3(r * Math.cos(a), y, r * Math.sin(a));
 });
 
-/** A leg from a body held `body` to an ankle held `foot`: each joint's turn in the one over it, and how far short it falls (m). */
-function reach(side: Side, leg: Leg, body: JointAt, foot: JointAt, full = true) {
+/** How far a leg must tip to stand (`stood`), from a body held `body` to an ankle held `foot`. Asked many times a frame (#3414): it works out no more than the answer needs. */
+function reach(side: Side, leg: Leg, body: JointAt, foot: JointAt) {
 	const from = add(body.at, rotateVector(body.turn, leg.hip));
 	const [la, lb] = [length(leg.thigh), length(leg.shin)];
 	const most = (la + lb) * TAUT;
 	const toe = rotateVector(foot.turn, flip(TOE, side));
 	const edge = rotateVector(foot.turn, X);
-	const bodyX = rotateVector(body.turn, X);
+	// The knee goes the way the body faces, and a little out over the foot.
 	const front = rotateVector(body.turn, flip({ x: 0.2, y: 0, z: 1 }, side));
-	const shinOwn = unit(leg.shin);
-	const shinAcross = unit(sub(X, scale(shinOwn, dot(X, shinOwn))));
-	const thighOwn = unit(leg.thigh);
-	const thighAcross = unit(sub(X, scale(thighOwn, dot(X, thighOwn))));
-	const ankleAt = (by: number) => {
+	const right = rotateVector(body.turn, X);
+	/** Its ankle, tipped `by`, and the line to it from the hip. */
+	const tipped = (by: number) => {
 		const turn = turnAbout(edge, by);
 		const at = add(foot.at, sub(toe, rotateVector(turn, toe)));
 		const line = sub(at, from);
-		const dist = length(line);
-		return { ankle: { at, turn: multiply(turn, foot.turn) }, line, dist };
+		return { turn, at, line, long: length(line) };
 	};
-	const lowerOf = (by: number) => {
-		const { ankle, line, dist } = ankleAt(by);
-		const span = Math.min(dist, most);
+	// How long that line is goes as the angle's cosine and sine: all most tries need.
+	const spun = scale(edge, dot(edge, toe));
+	const [arm, still] = [sub(toe, spun), sub(sub(add(foot.at, toe), from), spun)];
+	const [c, s] = [dot(still, arm), dot(still, cross(edge, toe))];
+	const nearest = (dot(still, still) + dot(arm, arm) - most * most) / 2;
+	const touches = (by: number) => c * Math.cos(by) + s * Math.sin(by) >= nearest;
+	type Tipped = ReturnType<typeof tipped>;
+	/** Its knee, and the pin through it, square to the leg's plane, which stays the pin. */
+	const bent = ({ line, long }: Tipped) => {
+		const span = Math.min(long, most);
 		const way = unit(line);
-		// The knee goes the way the body faces, and a little out over the foot.
 		const pole = unit(sub(front, scale(way, dot(front, way))));
 		const along = (la * la - lb * lb + span * span) / (2 * span);
 		const knee = add(
 			scale(way, along),
 			scale(pole, Math.sqrt(Math.max(0, la * la - along * along)))
 		);
-		// The knee's pin, square to the leg's plane, stays the pin.
 		const pin = unit(cross(way, pole));
-		const pinned = scale(pin, Math.sign(dot(pin, bodyX)) || 1);
-		const shinTo = unit(sub(scale(way, span), knee));
-		const lower = carry(
-			shinOwn,
-			shinAcross,
-			shinTo,
-			unit(sub(pinned, scale(shinTo, dot(pinned, shinTo))))
-		);
-		const up = rotateVector(multiply(back(ankle.turn), lower), Y);
 		return {
-			ankle,
 			knee,
-			pinned,
-			lower,
-			short: Math.max(0, dist - most),
-			lean: Math.atan2(up.z, up.y)
+			below: sub(scale(way, span), knee),
+			pinned: scale(pin, Math.sign(dot(pin, right)) || 1)
 		};
 	};
-	const solve = (by: number) => {
-		const { ankle, knee, pinned, lower, short, lean } = lowerOf(by);
-		const thighTo = unit(knee);
-		const upper = carry(
-			thighOwn,
-			thighAcross,
-			thighTo,
-			unit(sub(pinned, scale(thighTo, dot(pinned, thighTo))))
-		);
-		return { ankle, upper, lower, short, lean };
+	const turned = ({ own, across }: Lie, now: Vec3, pinned: Vec3): Quat => {
+		const to = unit(now);
+		return carry(own, across, to, unit(sub(pinned, scale(to, dot(pinned, to)))));
+	};
+	/** Whether its shin leans too far forward over its foot. */
+	const leans = (t: Tipped) => {
+		const { below, pinned } = bent(t);
+		const lower = turned(leg.shinLies, below, pinned);
+		const up = rotateVector(multiply(back(multiply(t.turn, foot.turn)), lower), Y);
+		return Math.atan2(up.z, up.y) > LEAN;
 	};
 	/** The least tip between two that will do, or the most if none does. */
 	const least = (from_: number, to: number, will: (by: number) => boolean) => {
@@ -588,45 +595,37 @@ function reach(side: Side, leg: Leg, body: JointAt, foot: JointAt, full = true) 
 	// tips until its shin's hem clears the ground.
 	const behind = dot(sub(from, foot.at), rotateVector(body.turn, Z));
 	const trails = TRAIL * smooth(behind / 0.2);
-	const reaches = least(0, trails, (by) => ankleAt(by).dist <= most);
-	const tip = least(reaches, TIP, (by) => lowerOf(by).lean <= LEAN);
-	if (!full) {
-		const { ankle } = ankleAt(tip);
-		return {
-			upper: NONE,
-			lower: NONE,
-			foot: NONE,
-			short: 0,
-			stiff: length(sub(ankle.at, from)) - most + SOFT * smooth(-behind / 0.3)
-		};
-	}
-	const { ankle, upper, lower, short } = solve(tip);
+	const reaches = least(0, trails, touches);
+	const stood = tipped(least(reaches, TIP, (by) => !leans(tipped(by))));
 	return {
-		upper: multiply(back(body.turn), upper),
-		lower: multiply(back(upper), lower),
-		foot: multiply(back(lower), ankle.turn),
-		short,
 		/** How much more the body must come down for its knee to be soft (m). */
-		stiff: length(sub(ankle.at, from)) - most + SOFT * smooth(-behind / 0.3)
+		stiff: stood.long - most + SOFT * smooth(-behind / 0.3),
+		/** Each joint's turn in the one over it, and how far short it falls (m). */
+		joints() {
+			const { knee, below, pinned } = bent(stood);
+			const upper = turned(leg.thighLies, knee, pinned);
+			const lower = turned(leg.shinLies, below, pinned);
+			return {
+				upper: multiply(back(body.turn), upper),
+				lower: multiply(back(upper), lower),
+				foot: multiply(back(lower), multiply(stood.turn, foot.turn)),
+				short: Math.max(0, stood.long - most)
+			};
+		}
 	};
 }
 
-const stand = (side: Side, { legs }: SoldierRig, body: JointAt, place: FootPlace, full = true) => {
+/** Where a foot put at `place` has its ankle. */
+const footAt = (side: Side, { legs }: SoldierRig, place: FootPlace): JointAt => {
 	const facing = turnAbout(Y, place.yaw ?? 0);
-	return reach(
-		side,
-		legs[side],
-		body,
-		{
-			at: add(rotateVector(facing, legs[side].ankle), {
-				x: place.x ?? 0,
-				y: place.up ?? 0,
-				z: place.z ?? 0
-			}),
-			turn: multiply(facing, turnAbout(X, place.hang ?? 0))
-		},
-		full
-	);
+	return {
+		at: add(rotateVector(facing, legs[side].ankle), {
+			x: place.x ?? 0,
+			y: place.up ?? 0,
+			z: place.z ?? 0
+		}),
+		turn: multiply(facing, turnAbout(X, place.hang ?? 0))
+	};
 };
 const bodyOf = (origin: Vec3, move: BodyMove): JointAt => {
 	const { x, y, z } = origin;
@@ -640,9 +639,10 @@ const bodyOf = (origin: Vec3, move: BodyMove): JointAt => {
 /** `pose`'s body, let down just as far as both legs need to reach their feet: over each planted foot it rises, between two it sinks. */
 function within(origin: Vec3, { body, feet }: SoldierPose, rig: SoldierRig): BodyMove {
 	const at = (dip: number): BodyMove => ({ ...body, up: (body.up ?? 0) - dip });
+	const stood = { L: footAt('L', rig, feet.L), R: footAt('R', rig, feet.R) };
 	const both = (dip: number) => {
 		const now = bodyOf(origin, at(dip));
-		return SIDES.every((side) => stand(side, rig, now, feet[side], false).stiff <= 1e-6);
+		return SIDES.every((side) => reach(side, rig.legs[side], now, stood[side]).stiff <= 1e-6);
 	};
 	if (both(0)) return body;
 	let [short, far] = [0, DIP];
@@ -686,7 +686,7 @@ export function strike(model: SoldierModel, asked: SoldierPose, rig: SoldierRig)
 		model.slide(`Fore.${side}`, new Vector3(thrown.x, thrown.y, thrown.z));
 		model.glow(`flash${side}`, pose.flash[side]);
 
-		const foot = stand(side, rig, body, pose.feet[side]);
+		const foot = reach(side, rig.legs[side], body, footAt(side, rig, pose.feet[side])).joints();
 		short = Math.max(short, foot.short);
 		model.set(`Thigh.${side}`, babylon(foot.upper));
 		model.set(`Shin.${side}`, babylon(foot.lower));
