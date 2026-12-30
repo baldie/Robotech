@@ -78,6 +78,10 @@
 | What merged `88b87f1d` to `45b8f426` slows Earth | 0 | closed on cloud CPU for frame times; live JS heap grew 146 -> 166 MB, 18 of it from #3884 (Bigger Invid standard) | E50 |
 | Babylon keeps one Vector3 per vertex on every skinned copy, for picking nobody does (#3976) → `updatePositionsArray: false` | 1 | open until merged: live heap `166 -> 131 MB` in 3 of 3 loads, frame times unchanged | E51 |
 | Planning one house's furniture in one piece freezes the ride through town for 190-275 ms now and then (frame 209-211) | 0 | open, a suspect: 3 of 24 loads at `45b8f426` and E51's fix, 0 of 12 at `88b87f1d` | E51 |
+| Dressing an Earth house in one piece makes a 190-900 ms frame (E50/E51's suspect) | 0 | closed: the harness's clock stopped 32.9 ms into a frame, so the planner's time budget never ran out; clock fixed | E52 |
+| PR #3977 (bigger Earth city) slows the town | 0 | closed on cloud: median +0.4 to +1.4 ms, +40 draws, +14 MB live heap | E52 |
+| The Earth plants and rocks are the town's cost at wave 11 | 0 | closed on cloud: 30 draws, about 50k triangles, 0.6-1.6 ms of 19 ms in town; not the main part | E53 |
+| Every `InstanceSet` item is drawn with all its instances out of view → a sphere per instance, asked per camera | 1 | open (PR #4035, #4028): draws -36% in town, -22% at wave 11, pictures the same | E54 |
 
 ## Experiments
 
@@ -1249,3 +1253,44 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E51 update — merged
 
 - PR #3983 merged 2026-12-30 about 10:12Z, all checks green, `visual` included. Still to do: read 131-132 MB of live heap on main (`harness/loadAlloc.ts`), then mark it kept.
+
+### E51 update — kept, 2026-12-30
+
+- Live heap on main `3314c7b32`: 135 MB (131-132 expected, 166 before). Kept. Its suspect, the rare long frame, is closed by E52.
+
+### E52 — PR #3977 (Earth city 2.5x), and the frame a house falls (#3999, thread 5b234487)
+
+- **Status:** closed on cloud CPU. Measurement only; #3977 merged during the run.
+- **Commit:** `3314c7b32` against the same with #3977 merged in (`5af75329`).
+- **Device / profile:** cloud, headless Chromium, phone profile at DPR 0.5, GL draws skipped, V8 profiler on, fake clock 17 ms a frame, two loads side by side. Unminified builds (a scratch Vite config without the boot guard), so profiles name functions.
+- **Scenario:** `harness/oneE52.sh` `town` and `fall` (`shotruin=near:falling`, 16 Scouts), 3 loads each.
+- **Town, main -> PR (ms):** p50 14.8 13.8 13.1 -> 16.2 14.2 14.2; p95 24.3 21.0 20.2 -> 23.7 20.7 20.5; draws 165 -> 205; triangles 428k -> 423k.
+- **Fall:** p50 21.1 14.2 14.7 -> 21.3 14.5 14.9; p95 29.6 20.8 21.3 -> 32.0 22.3 22.7; draws 182 -> 211.
+- **The fall itself:** two long frames in a row. f354, the house comes down: 50 36 34 -> 83 46 56. f355, the Invid maps are made again (`skyOf`, `openGround` in it): 43 36 49 -> 72 46 55, of which the maps 13.6 10.7 13.0 -> 13.8 13.1 15.4.
+- **Live heap (`loadAlloc.ts`, one load each):** 135 -> 149 MB.
+- **Not covered:** a different house falls in each town; a garage door opening; a graphics card.
+- **Harness fault found:** `streetRun.ts` capped `performance.now` at 32.9 ms past a frame's start. Work under a time budget that began later than that never ended. In all 6 loads with a 465-896 ms frame checked, `warmAround` began 48-197 ms into it. This is very likely E50/E51's suspect at f209-211 too. Fixed in `harness/streetRun.ts`; any older one-frame `warmAround` or `planOfficeWithin` finding from this harness is doubtful.
+- **Next action:** split f354 (what else is in the house's fall), then spread the map rebuild over frames.
+
+### E53 — What the plants cost at wave 11 (#3414, thread 5b524dd6)
+
+- **Status:** closed on cloud CPU. Measurement only.
+- **Commit:** `3314c7b32`; the other arm leaves `nature/` items out of the drawn props, still in the world.
+- **Scenario:** `oneE52.sh` `w11`: `at=chase&wave=11`, 2,400 frames for the wave to land, then 330 into town. 2 loads each.
+- **Into town, with -> without:** p50 19.3 19.0 -> 17.7 18.4; p95 29.8 34.6 -> 30.7 31.9; draws 152 -> 121; triangles 403k -> 353k. **Outside, landed:** p50 13.6 13.2 -> 13.1 12.6; draws 112 -> 88.
+- **Dead end:** the first try took the plants out of the world. The Invid then stood elsewhere and more of them were in view in one arm, which read as 1-5 ms. Thrown away.
+- **Reading:** the builder's count (23 draws outside) is right, but the plants are not why wave 11 misses 60.
+- **Next action:** split the wave 11 town frame by function: drawing about 9 of 18 ms, the step about 3.
+
+### E54 — Props out of every view are not drawn (#4028)
+
+- **Status:** open until merged
+- **Commit:** `3314c7b32` · **PR:** #4035
+- **Prior attempts:** never tried.
+- **Hypothesis:** `InstanceSet` marks every item always active -> a sphere round each instance and `isInFrustum` per camera should cut draws at least 5%.
+- **Rejection criterion (on #4028 first):** under 5% in any load, times worse beyond the spread, or any picture different.
+- **Before / after:** town draws 165 164 164 -> 106 106 98, p50 17.5 17.5 16.2 -> 17.1 17.5 14.8, p95 28.5 28.3 25.5 -> 28.2 26.8 23.3. Wave 11 into town, 5 loads: draws 152 -> 118, p50 20.1 17.8 19.6 19.6 19.7 -> 19.8 17.5 18.9 18.5 18.1, p95 32.6 31.7 31.7 31.9 31.9 -> 32.4 27.7 30.7 29.1 29.0. Outside: draws 112 -> 94, times level. The check costs about 0.1 ms a frame. Shaders in play 0.
+- **Visual evidence:** `harness/sameCull.ts`, clock stopped, cull on and off in one page: 0 pixels changed in 8 Earth poses (89%+ compared) and 3 city poses (under 4% compared, so CI's `visual` decides there).
+- **Not covered:** the graphics driver's share, a real phone.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge and lower draws on the trend. Then upload only the instances in view (fewer triangles), and look at other always-active sets.

@@ -1,0 +1,4 @@
+// node seg.cjs <files..>: per phase p50/p95/max cpu, draws, triangles, meshes (after frame 118; last frame dropped)
+const fs=require('fs');const q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor((a.length-1)*p)]};
+for(const f of process.argv.slice(2)){const j=JSON.parse(fs.readFileSync(f));const by={};for(const r of j.rows.slice(0,-1))if(r.f>118)(by[r.phase==='land'?(r.f>j.rows.length-900?'landed':'landing'):r.phase]??=[]).push(r);
+const n=f.split('/').pop().replace('.json','');by.all=Object.values(by).flat();for(const[p,v]of Object.entries(by))console.log(n.padEnd(18),p.padEnd(8),'n',v.length,'p50',q(v.map(r=>r.cpu),.5).toFixed(1),'p95',q(v.map(r=>r.cpu),.95).toFixed(1),'max',Math.max(...v.map(r=>r.cpu)).toFixed(0),'>16.7',v.filter(r=>r.cpu>16.7).length,'draws',q(v.map(r=>r.draws),.5),'ktris',Math.round(q(v.map(r=>r.tris??0),.5)/1000),'meshes',q(v.map(r=>r.meshes??0),.5),'links',v.reduce((a,r)=>a+(r.link||0),0),j.errors.join())}

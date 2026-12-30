@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261230T0851Z",
-  "started": "2026-12-30T08:51:42.214Z",
-  "ended": "2026-12-30T09:39:44Z",
-  "commit": "45b8f426e",
-  "outcome": "E50: Earth frame times level over 43 merges, live heap 146 -> 166 MB. E51: PR #3983 frees 35 MB (points kept on skinned copies). E49: PR #3973 not slower. Budget 58.5 s. Suspect: rare 190-275 ms frame while planning a house's furniture."
+  "run": "mach-20261230T1551Z",
+  "started": "2026-12-30T15:51:32.175Z",
+  "ended": "2026-12-30T17:02:00Z",
+  "commit": "3314c7b32",
+  "outcome": "E52: PR #3977 costs +0.4-1.4 ms median and +40 draws in town; a falling house gives two long frames. E53: Earth's plants cost 0.6-1.6 ms at wave 11, not the main part. E54: PR #4035 stops drawing props out of view, draws -36% in town, -22% at wave 11, pictures the same. The 190-900 ms suspect was our own clock."
 }

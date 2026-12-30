@@ -22,8 +22,8 @@ await page.addInitScript(`(() => { const P = WebGL2RenderingContext.prototype; c
  const GP = P.getProgramParameter; P.getProgramParameter = function (p, q) { const t = window.__realNow(); const r = GP.call(this, p, q); g.wait = (g.wait ?? 0) + window.__realNow() - t; return r; }; wrap('bufferData', (a) => g.buf += typeof a[1] === 'number' ? a[1] : a[1]?.byteLength ?? 0); wrap('bufferSubData', (a) => g.buf += a[2]?.byteLength ?? 0);
  wrap('texImage2D', () => g.texN++); wrap('texSubImage2D', () => g.texN++); })()`);
 await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000);
-// The clock moves inside a frame, as in play (#2704): work under a time budget must be able to run out.
-if (!process.env.FROZEN) await page.addInitScript(`(() => { const fake = performance.now.bind(performance); let base = -1, at = 0; performance.now = () => { const b = fake(); if (b !== base) { base = b; at = window.__realNow(); } return b + Math.min(window.__realNow() - at, 32.9); }; })()`);
+// The clock moves inside a frame, as in play (#2704): work under a time budget must be able to run out, however late in the frame it starts (E52: a cap at 32.9 ms froze it).
+if (!process.env.FROZEN) await page.addInitScript(`(() => { const fake = performance.now.bind(performance); let base = -1, at = 0, from = 0, last = 0; performance.now = () => { const b = fake(); if (b !== base) { base = b; at = window.__realNow(); from = Math.max(b, last); } return (last = from + window.__realNow() - at); }; })()`);
 await page.goto(`${served.url}?${noCard(`biome=${process.env.BIOME ?? "city"}&cityseed=5&intro=0&perf=on${extra}`)}`, { waitUntil: 'load', timeout: 120_000 });
 if (!(await waitForBackdrop(page))) errors.push('backdrop');
 if (!(await waitForFlag(page, CITY_PROPS_SETTLED, 30_000))) errors.push('props');
