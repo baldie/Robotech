@@ -117,6 +117,7 @@ export const OWNER = {
 	arrives: 'player',
 	arrival: 'player',
 	wake: 'player',
+	nudge: 'player',
 	flyby: 'player',
 	boostWake: 'player',
 	gun: 'player',

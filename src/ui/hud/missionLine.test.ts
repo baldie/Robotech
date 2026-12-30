@@ -1,0 +1,23 @@
+import { expect, it } from 'vitest';
+import { dodges, lineLook } from './missionLine';
+
+it('says the words the ticket settled, and only the breach flashes (#3829)', () => {
+	expect(lineLook({ id: 'chase', ms: 0 })).toEqual({ text: 'Chase the intruder', flash: false });
+	expect(lineLook({ id: 'breach', ms: 0 })).toEqual({
+		text: 'Star Defense Fortress breached. Fly in!',
+		flash: true
+	});
+	expect(lineLook(null)).toBeNull();
+});
+
+it('steps down out of the way of what is chased, and back only once that is well clear', () => {
+	const place = { left: 100, top: 50, right: 300, bottom: 90 };
+	const mark = (left: number, top: number) => ({ left, top, right: left + 38, bottom: top + 38 });
+	expect(dodges(place, mark(200, 60), false)).toBe(true);
+	expect(dodges(place, mark(200, 200), false)).toBe(false);
+	expect(dodges(place, mark(500, 60), false)).toBe(false);
+	expect(dodges(place, null, true)).toBe(false);
+	// Just clear of it: it stays where it is, up or down.
+	expect(dodges(place, mark(200, 100), true)).toBe(true);
+	expect(dodges(place, mark(200, 100), false)).toBe(false);
+});
