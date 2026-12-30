@@ -74,6 +74,10 @@
 | A house first reached while the armour is high has no ground floor planned, so a salvo from up there could still plan it in one step (#3810) → on Earth plan every floor of the held houses | 1 | kept (PR #3856, merged 2026-12-29): test proves the planning; ride timing shows no regression, no gain seen | E46 |
 | The boot's 205 JS files cost a slow phone 14 s of round trips (#3896) → join them into 4 (a builder's PR #3902) | 0 | open, checked by Mach: `72.4 -> 58.0 s` on `npm run budget` (HTTP/1.1), but `57.4 -> 55.6 s` over HTTP/2 and no measurable change on a phone line | E47 |
 | Ring-by-ring plants and rocks (#3407, PR #3851) slow the Earth town | 0 | closed on cloud CPU: p50 and p95 overlap, 5 to 7 fewer draws; graphics-card cost of +176k triangles unmeasured | E48 |
+| The arm blade (PR #3973) slows Earth on cloud CPU | 0 | closed on cloud CPU: p50, p95 and draws as its base, 0 shaders in play; graphics card and a crowd not tried | E49 |
+| What merged `88b87f1d` to `45b8f426` slows Earth | 0 | closed on cloud CPU for frame times; live JS heap grew 146 -> 166 MB, 18 of it from #3884 (Bigger Invid standard) | E50 |
+| Babylon keeps one Vector3 per vertex on every skinned copy, for picking nobody does (#3976) → `updatePositionsArray: false` | 1 | open until merged: live heap `166 -> 131 MB` in 3 of 3 loads, frame times unchanged | E51 |
+| Planning one house's furniture in one piece freezes the ride through town for 190-275 ms now and then (frame 209-211) | 0 | open, a suspect: 3 of 24 loads at `45b8f426` and E51's fix, 0 of 12 at `88b87f1d` | E51 |
 
 ## Experiments
 
@@ -1203,3 +1207,41 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Not covered:** the graphics card (+176k triangles in town, the PR's desktop count).
 - **Harness lesson:** `perf:city --poses earth-homes` or `--query biome=earth` silently opens Macross City. Identical counts in every row are the sign. It cannot count Earth's triangles as it stands.
 - **Next action:** Salvos' p95 is over 16.67 ms on both sides under a shared machine; time it alone.
+
+### E47 update — merged and confirmed on main
+
+- PR #3902 merged 2026-12-30 01:13Z. `npm run budget` on `45b8f426`: 58.5 s to fly, 9.28 MB, 126 requests (58.7 s at `b47c0eb8`). No creep over 40 merges.
+
+### E49 — PR #3973: the arm blade (#3817)
+
+- **Status:** closed on cloud CPU. Advice, posted at 09:23:12Z, 46 s after the PR merged.
+- **Commit:** `fc911271` against `5475c340` · **PR:** #3973
+- **Device / profile:** as E44, pairs side by side. `harness/pairOne.sh` with PLANX `lead:119,x:4:+KeyX,armour:64:-KeyX,go:188:+KeyW:+ShiftLeft,cut:20:+KeyQ,past:60:-KeyQ`, `shotbunch=1&armblade=on`.
+- **Result (ms), base -> PR:** p50 10.7 10.6 11.9 -> 11.0 10.3 12.2, p95 16.0 15.6 17.7 -> 16.3 15.6 17.8, draws 161 160 160 -> 159 161 159. Shaders in play 0. Load 1 used a shorter lead.
+- **Not covered:** the cut clearly landed in 1 of 3 loads; the arc's fill on a graphics card; a crowd.
+
+### E50 — What merged `88b87f1d` to `45b8f426`, on Earth
+
+- **Status:** closed on cloud CPU. Measurement only.
+- **Scenario:** `pairOne.sh` `town`, `four`, `ride` side by side, `salvos` one at a time; 3 loads each way.
+- **Result, p95 (ms), before -> after:** town 16.3 17.1 17.4 -> 16.7 16.4 18.7; four 12.1 11.1 15.1 -> 12.4 9.6 16.9; ride 18.4 18.2 18.2 -> 17.5 19.6 18.9; salvos alone 17.6 17.2 18.0 -> 17.4 17.1 20.3. Draws level. Shaders in play 0. Allocation in play level at about 1.6 MB a frame. No regression in frame times.
+- **Salvos alone** still sit just over 16.67 ms at p95 on both builds, with the V8 profiler on.
+- **Heap:** `harness/loadAlloc.ts` (live heap after a forced collection, Earth ready behind the card) reads 146 MB before and 166 after, within 0.5 MB in 3 of 3 loads: a far steadier number than any time. Bisected in 7 builds: 147 at `92b45d0e`, 164 at `9c1646d6` (#3884).
+- **Seen with it:** the big collection after loading landed in play in 5 of 13 loads (35-56 ms), 0 of 12 before.
+
+### E51 — Skinned copies keep their points (#3976)
+
+- **Status:** open until merged
+- **Commit:** `45b8f426` · **PR:** see the update below · **Ticket:** #3976
+- **Prior attempts:** never tried.
+- **Cause:** `Mesh.clone` and the glTF loader call `refreshBoundingInfo(true, true)`; with a skeleton Babylon stores a Vector3 per vertex in `_positions` for picking. 21 MB before #3884, 36 after. Nothing in src picks.
+- **Rule, on #3976 before measuring:** live heap down at least 20 MB in each of 3 loads, frame times no worse beyond the spread, pictures the same.
+- **Result:** live heap 166 166 168 -> 131 132 132 MB. p95 over 6 pairs each: town 16.8 17.5 16.2 17.0 18.6 17.0 -> 19.3 16.0 17.4 17.1 16.0 17.9; ride 19.0 17.1 18.0 18.8 19.5 18.9 -> 19.8 17.3 19.0 19.7 18.8 18.4. The first 3 pairs each leaned against the fix (5 of 6), so 3 more were run with the launch order swapped: level.
+- **Visual evidence:** last picture byte-identical to one of main's in 10 of 12 loads; main's own loads differ the same way.
+- **Not shown:** a shorter collection (32, 38 ms against 35-62). No real phone.
+- **Rollback:** revert the PR.
+- **Next action:** the rare long frame at 209-211 in `town` and `ride`: 230 and 275 ms (town), 193 ms (ride). One house's furniture planned in one piece (`fits`, 50-90 ms) plus 75-100 ms of young-generation collection in the same frame. Repeat `town` 12 times on main and on `88b87f1d`, alone; if it repeats, split the plan into smaller steps or make `fits` allocate less (it is the largest allocator while loading too, 171 MB).
+
+### E51 update — PR open
+
+- PR #3983, opened 2026-12-30. `ci:fast` and the build pass; CI and `visual` pending.

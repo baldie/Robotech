@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261230T0051Z",
-  "started": "2026-12-30T00:51:31.491Z",
-  "ended": "2026-12-30T01:07:37Z",
-  "commit": "88b87f1d6",
-  "outcome": "E47: PR #3902 (red main) checked, 72.4 -> 58.0 s to fly on the budget, about 2 s over HTTP/2, no harm to a returning player. E48: PR #3851 no slower on cloud CPU. Trend draws flat at 328, p95 flags are slow runners."
+  "run": "mach-20261230T0851Z",
+  "started": "2026-12-30T08:51:42.214Z",
+  "ended": "2026-12-30T09:39:44Z",
+  "commit": "45b8f426e",
+  "outcome": "E50: Earth frame times level over 43 merges, live heap 146 -> 166 MB. E51: PR #3983 frees 35 MB (points kept on skinned copies). E49: PR #3973 not slower. Budget 58.5 s. Suspect: rare 190-275 ms frame while planning a house's furniture."
 }
