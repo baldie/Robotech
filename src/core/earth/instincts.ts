@@ -1,6 +1,6 @@
 /**
- * What an Invid Scout would rather do, of the few things it could (#3505, the Earth
- * swarm experiment). ./swarm asks it (#3507), for the tools and an Experimental pick (#3511): no default does.
+ * What an Invid Scout would rather do, of the few things it could (#3505). ./swarm
+ * asks it (#3507), by default on Earth as Directed (#3734) and from the swarm tools.
  *
  * A choice's score is a plain sum, one line for each of TERMS:
  *
