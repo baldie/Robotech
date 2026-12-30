@@ -247,12 +247,14 @@ function part<T>(from: object, keys: readonly string[]): T {
  * its wheel is there to be taken.
  */
 function heldCar(d: Drive, id: PlayerId, seatFree: Drive['seat'] | null): MovedCar {
-	return {
+	const car: { -readonly [K in keyof MovedCar]: MovedCar[K] } = {
 		...parkCar(d),
 		drivenBy: id,
 		...(seatFree ? { seatFree } : {}),
 		speed: Math.hypot(d.vx, d.vz)
 	};
+	delete car.vy;
+	return car;
 }
 
 /** Whether somebody but `id` is in car `car`, in `seat`. */
