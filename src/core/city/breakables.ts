@@ -1,6 +1,7 @@
 import { drawFrom } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
+import { NATURE_COVER_IDS, NATURE_OPEN_IDS, NATURE_SOLID_DRESSING_IDS } from '../earth/naturePlans';
 import type { Placement } from './dressing';
 import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, type ItemRef } from './kits';
 
@@ -127,6 +128,22 @@ export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
 	'yards/privacy-down': 'a panel of fence down already, flat on the grass',
 	'yards/swings': 'a steel frame set in the ground: it stands',
 	'yards/trampoline': 'a steel ring on legs, wider than it is high: it stands',
+	// The Earth town's plants and rocks (#3407): rocks, boulders, cacti, logs, stumps and ground foliage.
+	...Object.fromEntries(
+		NATURE_COVER_IDS.map((id) => [`nature/${id}`, 'a rock formation in the Earth town: it stands'])
+	),
+	...Object.fromEntries(
+		NATURE_SOLID_DRESSING_IDS.map((id) => [
+			`nature/${id}`,
+			'solid rock, stump, log or cactus in the Earth town: it stands'
+		])
+	),
+	...Object.fromEntries(
+		NATURE_OPEN_IDS.map((id) => [
+			`nature/${id}`,
+			'soft foliage, grass, flowers or hanging vines: walked and ridden through'
+		])
+	),
 	// The heaps the breaking props leave (#1210): broken already, flat on the street.
 	...Object.fromEntries(
 		BREAK_PROPS.map((id) => [
@@ -449,7 +466,7 @@ export function distanceTo(p: Standing, at: Vec3): number {
 }
 
 /** Metres from `at` to `p`'s box as it stands, turned to its heading (0 inside). */
-function offBox(p: Standing, at: Vec3): number {
+export function offBox(p: Standing, at: Vec3): number {
 	const [w, h, d] = itemSize(p.item);
 	const c = Math.cos(p.yaw),
 		s = Math.sin(p.yaw);

@@ -78,17 +78,15 @@ export interface TimberStrike {
 }
 
 /**
- * The step's hits on the homes that nothing in the city sounds: the armoured
- * Cyclone's round, and the Invid's own (a Scout's claws). On anything but a home
- * they stay as they were, unheard.
+ * The step's hits on the homes that nothing in the city sounds: the Invid's own
+ * (a Scout's claws). On anything but a home they stay as they were, unheard. The
+ * rider's shots are ./shotLand's.
  */
 export function timberStrikes(
-	{ armour, invidHits }: Pick<RunStep, 'armour' | 'invidHits'>,
+	{ invidHits }: Pick<RunStep, 'invidHits'>,
 	layout: CityLayout
 ): TimberStrike[] {
-	const out: TimberStrike[] = [];
-	const shot = armour?.shot;
-	if (shot?.lands === 'world') out.push({ cause: 'round', at: shot.to, delayMs: shot.travelMs });
-	for (const { at } of invidHits ?? []) out.push({ cause: 'slam', at, delayMs: 0 });
-	return out.filter((s) => timberHit(layout, s.cause, s.at));
+	return (invidHits ?? [])
+		.map(({ at }): TimberStrike => ({ cause: 'slam', at, delayMs: 0 }))
+		.filter((s) => timberHit(layout, s.cause, s.at));
 }

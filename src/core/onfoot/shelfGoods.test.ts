@@ -6,6 +6,7 @@ import { interiorFor, type Interior } from '../city/interior';
 import { itemSize } from '../city/kits';
 import { macrossCity } from '../city/levels';
 import { furnishOfficeFloor } from '../city/office';
+import { townLayout } from '../earth/town';
 import {
 	knockedBy,
 	liftOf,
@@ -227,5 +228,29 @@ describe('shelves that shake (#1061)', () => {
 				);
 		expect(hit(on)).toBe(true);
 		expect(hit(off)).toBe(false);
+	});
+});
+
+describe("the Earth town's shops (#2892, #3456)", () => {
+	it('have bare shelves, so no goods ever fall there and nothing sounds', () => {
+		// Seed 3's town has a shop floor: most have none.
+		const town = townLayout(3);
+		const insides = town.buildings.flatMap((b, id) => (b.depot ? [] : [interiorFor(town, id)]));
+		const sold = insides.flatMap((inside) =>
+			inside.floors.flatMap((f, k) => (f.plan === 'shops' ? [{ inside, f, k }] : []))
+		);
+		expect(sold.length).toBeGreaterThan(0);
+		const held = new Map(insides.map((i) => [i.id, i]));
+		const g = new ShelfGoods(town, (id) => held.get(id) ?? null, 3);
+		for (const { inside, f, k } of sold) {
+			expect(shelvesOf(inside, k)).toEqual([]);
+			const { lot } = town.buildings[inside.id]!;
+			const feet = { x: (lot.x0 + lot.x1) / 2, y: f.y, z: (lot.z0 + lot.z1) / 2 };
+			expect(g.shake(feet, SHAKE.full)).toBe(0);
+		}
+		// The shop was visited, and holds nothing.
+		expect(g.stocked).toBeGreaterThan(0);
+		for (let t = 0; t < 180; t++) g.step(1 / 60);
+		expect(g.takeFalls()).toEqual([]);
 	});
 });
