@@ -220,5 +220,13 @@
     "cooldownUntil": "2026-12-30T22:12Z",
     "judge": "2026-12-30T16:12Z and ~15 merges (H32-sweep-test-limit/1)",
     "judged": "2026-12-30T16:20Z keep (H32-sweep-test-limit/1: 22 merges, 0 sweep tests red on a 30 s limit)"
+  },
+  "EARTH_SWEEP_COST": {
+    "value": "on: the four slowest sweeps cost about half and are split (PR #4092)",
+    "source": "sweep test files and tools/ci/sweep-shards.ts (#4032)",
+    "changed": "2026-12-30T19:20Z",
+    "cooldownUntil": "2026-12-31T07:20Z",
+    "judge": "first three full main runs with it (H33-earth-sweep-cost/1)",
+    "judged": "2026-12-30T20:23Z keep, target missed (H33-earth-sweep-cost/1: 19.8 and 18.2 min against 17; from 22.7)"
   }
 }
