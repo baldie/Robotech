@@ -117,6 +117,8 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/bridgeWalk.sweep.test.ts': 16,
 	'src/render/city/bridgeJoin.sweep.test.ts': 16,
 	'src/core/city/roofPlant.sweep.test.ts': 15,
+	// The same run: heavy ones nobody had listed, dealt as light ones till then.
+	'src/core/camera/roomClip.sweep.test.ts': 1092,
 	// One CI run, not the median, once the Earth town had grown (#3815); those listed above, too.
 	'src/core/earth/armourJump.folds.sweep.test.ts': 79,
 	'src/core/earth/armourJump.roofs.sweep.test.ts': 51,
