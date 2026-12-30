@@ -173,6 +173,28 @@ describe('the Invid Soldier walks (#3424)', () => {
 		expect(scout!.position.x).toBeGreaterThan(by.position.x);
 	});
 
+	it('is not shoved into a car by another (#3967)', () => {
+		const ground = soldierGround(world.layout, world.world);
+		const free = (p: { x: number; z: number }) => apart(ground.out(p), p) < 1e-6;
+		const cars = world.world.boxes.filter((b) => b.placement?.item.startsWith('rivercars/'));
+		let beside = 0;
+		for (const { box } of cars)
+			for (let k = 0; k < 8; k++) {
+				const a = (k / 8) * 2 * Math.PI;
+				const { x, z } = box.center;
+				const p = ground.free({ x: x + Math.sin(a) * 3, z: z + Math.cos(a) * 3 });
+				const by = { x: p.x + Math.sin(a), z: p.z + Math.cos(a) };
+				if (!free(p) || !free(by)) continue;
+				beside++;
+				let two: readonly Scout[] = [soldierAt(world, p, 0, 7), soldierAt(world, by, 0, 8)];
+				for (let t = 0; t < 60; t++) {
+					two = scoutsApart(two, world, STEP_MS);
+					for (const s of two) expect(free(s.position), `${x}, ${z} from ${k}`).toBe(true);
+				}
+			}
+		expect(beside).toBeGreaterThan(20);
+	});
+
 	it('is a person’s size: what a shot has to hit', () => {
 		const [box, ...rest] = scoutShapes(stood());
 		expect(rest).toEqual([]);
