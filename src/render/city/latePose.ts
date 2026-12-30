@@ -2,7 +2,7 @@
 // most of them behind the camera, and working out one's legs is dear on a phone. So a view
 // hands over how to pose a body, and it is done just before the draw, once the frame's
 // camera stands where it looks from, and only if the body or its shadow could be in the
-// picture. What is drawn is the same to the last bit; a body out of sight just waits, with
+// picture. What is drawn does not change; a body out of sight just waits, with
 // the latest it was given.
 //
 // Anything that asks where a part of a body is (a muzzle, a fist) calls `settle` first.
