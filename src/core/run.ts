@@ -3780,6 +3780,22 @@ function freshSong(run: Run): Run {
 }
 
 /**
+ * The playing boombox destroyed by what blew up beside it this step (#450):
+ * the song cuts out, and every held Zentraedi wakes. The same `step` if not.
+ * On its own, as the Destroid's cutscene has it too (#3941).
+ */
+function songBlown(step: RunStep, { sites, tuning }: CassetteRules): RunStep {
+	const { run } = step;
+	const stereo = run.cassette?.phase === 'playing' ? playingStereo(run.cassette, sites) : null;
+	if (!stereo) return step;
+	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
+	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
+	if (!stereoBlown(stereo.at, killed, dumbs, tuning)) return step;
+	const event = step.cassette ?? { taken: false, played: false, silenced: false };
+	return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+}
+
+/**
  * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
  * this step (the song cuts out, and every held Zentraedi wakes), or the song
  * played out in full (#1969, the same); else, while it plays and once it has
@@ -3788,6 +3804,8 @@ function freshSong(run: Run): Run {
  * nearest held is the cutscene's.
  */
 function song(step: RunStep, rules: CassetteRules): RunStep {
+	const blown = songBlown(step, rules);
+	if (blown !== step) return blown;
 	const { run } = step;
 	const c = run.cassette;
 	if (!c || c.phase !== 'playing') return step;
@@ -3797,11 +3815,7 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const stereo = playing.at;
 	const on = c.on ?? 0;
 	const spots = rules.spots?.[on] ?? [];
-	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
-	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
-	if (stereoBlown(stereo, killed, dumbs, tuning))
-		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
 	// The rest of it, once a tick (#2429).
 	if (worldDone(run)) return step;
 	// Played out in full (#1969): it stops, and every Zentraedi it still holds wakes.
@@ -4711,19 +4725,31 @@ function useRepair(
  */
 function sounded(step: RunStep, rules: RunRules): Run {
 	const { worldNoise: before, ...run } = step.run;
-	const t = rules.roam!.worldNoise;
-	const world = t
-		? worldNoises(
-				{ events: step.events, blasts: step.intruderFire?.blasts, strikes: step.beacon?.landed },
-				t
-			)
-		: [];
+	const world = worldRacket(step, rules);
 	const all = worldDone(step.run) && before ? [...before, ...world] : world;
 	return {
 		...run,
 		noise: playerRacket(step, rules),
 		...(all.length ? { worldNoise: all } : {})
 	};
+}
+
+/** What the world made heard this step (#1150): nothing with world noise off. */
+function worldRacket(step: RunStep, rules: RunRules): Noise[] {
+	const t = rules.roam?.alert && rules.roam.worldNoise;
+	if (!t) return [];
+	return worldNoises(
+		{ events: step.events, blasts: step.intruderFire?.blasts, strikes: step.beacon?.landed },
+		t
+	);
+}
+
+/** `step` with its world noise added to what is not yet heard (#3941): the foes held, none has listened. */
+function noiseKept(step: RunStep, rules: RunRules): RunStep {
+	const made = worldRacket(step, rules);
+	if (!made.length) return step;
+	const { run } = step;
+	return { ...step, run: { ...run, worldNoise: [...(run.worldNoise ?? []), ...made] } };
 }
 
 /** A foe's quarry with its own sounds left out (#1150): `foe` is its id (#1540, `idOf`). */
@@ -4967,7 +4993,8 @@ function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead
  * holds them, so nothing can hurt them; the foes held where they stand, guns
  * quiet; the strike plays on, its rounds landing as they would. A press
  * skips it: the volley fired if it has not, every round down at once, the
- * strike over.
+ * strike over. A kill beside the playing boombox takes it as in play, and what
+ * the strike made heard waits for the foes to move again (#3941).
  */
 function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const tapped = input.skip?.() ?? false;
@@ -4984,7 +5011,8 @@ function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules.beacon!
 	);
 	// Each foe the rounds hit or bring down reports it (#1098), as under any weapon: its sparks, its fall.
-	return reported(still, step, rules);
+	const seen = reported(still, step, rules);
+	return noiseKept(rules.cassette ? songBlown(seen, rules.cassette) : seen, rules);
 }
 
 /**
