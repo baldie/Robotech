@@ -333,6 +333,29 @@ describe('gun pod sound gate (#3758)', () => {
 		expect(gunPodSoundOn(emptyOld, oldOverheatRules, { armed: true, firing: true })).toBe(false);
 	});
 
+	it.each([
+		['grace', false],
+		['trapped', true],
+		['recovering', true]
+	] as const)('follows core through the hallucination spell: %s (#3713)', (phase, quiet) => {
+		const rules = cityRules();
+		const run: Run = {
+			...inForm(rules, 'guardian'),
+			hallucination: {
+				phase,
+				elapsedMs: 100,
+				depth: phase === 'grace' ? 0 : 0.5,
+				recoveryMs: phase === 'recovering' ? 5000 : 0,
+				visual: 0,
+				impairment: 0
+			}
+		};
+		const armed = gunPodArmed(run, rules, true);
+		expect(armed).toBe(!quiet);
+		expect(gunPodSoundOn(run, rules, { armed, firing: true })).toBe(!quiet);
+		expect((stepRun(run, firingInput(), rules).gun?.shots.length ?? 0) === 0).toBe(quiet);
+	});
+
 	it('respects on-foot, hangar, paused, and space mode gates', () => {
 		const rules = cityRules();
 		const guardian = inForm(rules, 'guardian');

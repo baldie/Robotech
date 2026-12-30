@@ -286,8 +286,9 @@ const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', '
 
 /** Fields a message or a pose may go without: a hello's city seed (#1753), the cars (#2489), a pose's parked craft, smoke (#3038), car, arms (#3006), crouch/air/boost/radar/reach (#3646), a car's roll height (#2992). */
 const OPTIONAL = [
-	// A record's camera zoom (#3396).
+	// A record's camera zoom (#3396), and foot jump held (#3596).
 	'zoom',
+	'up',
 	'cars',
 	'parked',
 	'smokes',

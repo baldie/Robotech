@@ -11,7 +11,14 @@ import type { Vec3 } from '../core/math';
 import { createBlaster, type BlasterShot, type BlasterTuning } from '../core/onfoot/blaster';
 import type { Run, RunStep } from '../core/run';
 import { createBlasterSight, type BlasterSight } from '../ui/hud/blasterSight';
-import { createGunView, GUN_LOOK, type GunLook, type GunView, type GunViewOptions } from './gun';
+import {
+	createGunView,
+	DAMAGE_TRACERS,
+	GUN_LOOK,
+	type GunLook,
+	type GunView,
+	type GunViewOptions
+} from './gun';
 
 /** The gun pod's fire at a hand's size (taste:colour-lighting, a guess not yet seen by David): the same amber, so it reads as yours. */
 export const HAND_LOOK: GunLook = {
@@ -57,7 +64,9 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 			dtMs: number,
 			eye: Vec3,
 			pixel: number,
-			muzzle: Vec3 | null
+			muzzle: Vec3 | null,
+			/** Earth weapon upgrade level (0..3, #3439): changes shot colours like the city's gun (#1822). */
+			level = 0
 		) {
 			if (tuning)
 				made ??= {
@@ -68,6 +77,8 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 					)
 				};
 			if (!made) return;
+			const t = DAMAGE_TRACERS[level] ?? DAMAGE_TRACERS[0]!;
+			made.bolts.tint(t.rim, t.core);
 			const now = run.blaster ?? (tuning ? createBlaster(tuning) : null);
 			made.sight.update(sighted ? now : null);
 			for (const shot of shots.splice(0)) made.bolts.fire([shot], muzzle ?? shot.from);

@@ -7,6 +7,7 @@
  * and gamepad trigger).
  */
 import { cardHolds } from '../biomeCard/card';
+import { hallucinationDisarms } from '../earth/hallucination';
 import { windowCutOn } from '../guardian/windowCut';
 import { gunReady } from '../gun/gun';
 import { gunCharged } from '../meters/meters';
@@ -21,6 +22,8 @@ import { flying, spaceGunReady, worldHeld, type Run, type RunRules } from '../ru
  */
 export function gunPodArmed(run: Run, rules: RunRules, live: boolean): boolean {
 	if (!live || !capsOf(run).gun || !canShootNow(run.places)) return false;
+	// The Flowers of Life hallucination spell and its recovery disable combat (#3713).
+	if (hallucinationDisarms(run.hallucination)) return false;
 	return (
 		(!rules.guardian?.space &&
 			gunReady(run.mode, !!rules.guardian?.fighterAim) &&

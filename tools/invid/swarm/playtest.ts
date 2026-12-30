@@ -175,7 +175,9 @@ export function capture(
 
 	const code = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 	const data = cityRulesData(link, { seed, lowPower: false, arrival: false });
-	const shipped = buildCityRules({ ...data, search: `${link}&swarm=` }, code);
+	const base = new URLSearchParams(link);
+	base.set('swarm', 'current');
+	const shipped = buildCityRules({ ...data, search: `?${base}` }, code);
 	const plan = swarmPlan(link, table);
 	// What was refused is Current: the same Scouts, still telling.
 	const telling = { tells: true, orderLog: true } as const;

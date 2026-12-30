@@ -34,46 +34,44 @@ describe('?invidvoice=', () => {
 describe('how the Scouts are heard (#3433)', () => {
 	it('says how far and on which side', () => {
 		const right = scout(1, 20, 0);
-		const { plays } = hearInvid(INVID_UNHEARD, 0, [act('step', right)], [right], EAR, opts);
+		const { plays } = hearInvid(INVID_UNHEARD, 0, [act('swipe', right)], [right], EAR, opts);
 		expect(plays[0]!.pan).toBeGreaterThan(0.3);
-		const spec = INVID_HEARD.sounds.step;
+		const spec = INVID_HEARD.sounds.swipe;
 		expect(carries(2, spec)).toBe(1);
 		expect(carries(20, spec)).toBeLessThan(carries(10, spec));
 		expect(carries(spec.far, spec)).toBe(0);
 	});
 
-	it('hears the nearest foot by foot, and the rest of sixteen as one', () => {
-		const heard = new Set<number>();
-		let state = INVID_UNHEARD;
-		crowd.forEach((s, k) => {
-			const out = hearInvid(state, k * 100, [act('step', s)], crowd, EAR, opts);
-			state = out.state;
-			if (out.plays.length) heard.add(s.id);
-			expect(out.loops.map((l) => l.key)).toEqual(['crowd']);
-		});
-		expect([...heard]).toEqual([1, 2, 3, 4, 5]);
-		const few = hearInvid(INVID_UNHEARD, 0, [], crowd.slice(0, 5), EAR, opts);
-		expect(few.loops).toEqual([]);
+	it('plays no made-up footsteps in any voice: steps always use the Zentraedi step (#3746)', () => {
+		for (const voice of INVID_VOICE_NAMES) {
+			const acts = crowd.map((s) => act('step', s));
+			const out = hearInvid(INVID_UNHEARD, 0, acts, crowd, EAR, { voice, random: () => 0.5 });
+			expect(out.plays).toEqual([]);
+			if (voice === 'hive') expect(out.loops.map((l) => l.loop)).toContain('crowd');
+			else expect(out.loops).toEqual([]);
+		}
 	});
 
-	it('never lets the crowd grow past its most, nor stand and be heard', () => {
+	it('caps Hive’s distant chorus at its most', () => {
 		const by = Array.from({ length: 60 }, (_, k) => scout(k + 1, 1, 1));
-		const { loops } = hearInvid(INVID_UNHEARD, 0, [], by, EAR, opts);
-		expect(loops[0]!.gain).toBe(INVID_HEARD.crowdMost);
-		const still = by.map((s) => ({ ...s, speed: 0 }));
-		expect(hearInvid(INVID_UNHEARD, 0, [], still, EAR, opts).loops).toEqual([]);
+		const { loops } = hearInvid(INVID_UNHEARD, 0, [], by, EAR, { ...opts, voice: 'hive' });
+		const chor = loops.find((l) => l.key === 'crowd')!;
+		expect(chor.gain).toBe(INVID_HEARD.crowdMost);
 	});
 
 	it('plays a claw going up over all of it, whatever else came in the same frame', () => {
-		const acts = [...crowd.map((s) => act('step', s)), act('raise', crowd[0]!)];
-		const { plays, state, loops } = hearInvid(INVID_UNHEARD, 1000, acts, crowd, EAR, opts);
+		const hive = { ...opts, voice: 'hive' as const };
+		const acts = [act('hurt', crowd[0]!), act('raise', crowd[0]!)];
+		const { plays, state, loops } = hearInvid(INVID_UNHEARD, 1000, acts, crowd, EAR, hive);
 		expect(plays[0]).toMatchObject({ sound: 'raise', gain: 1 });
 		const { to, ms } = INVID_HEARD.duck;
-		const quiet = hearInvid(INVID_UNHEARD, 1000, [], crowd, EAR, opts).loops[0]!.gain;
-		expect(loops[0]!.gain).toBeCloseTo(quiet * to);
+		const quiet = hearInvid(INVID_UNHEARD, 1000, [], crowd, EAR, hive).loops.find(
+			(l) => l.key === 'crowd'
+		)!.gain;
+		expect(loops.find((l) => l.key === 'crowd')!.gain).toBeCloseTo(quiet * to);
 		// ...and the rest comes back once it is down.
-		const after = hearInvid(state, 1000 + ms, [], crowd, EAR, opts);
-		expect(after.loops[0]!.gain).toBeCloseTo(quiet);
+		const after = hearInvid(state, 1000 + ms, [], crowd, EAR, hive);
+		expect(after.loops.find((l) => l.key === 'crowd')!.gain).toBeCloseTo(quiet);
 	});
 
 	it('hears a new run whose clock starts over', () => {
@@ -136,10 +134,12 @@ describe.each(INVID_VOICE_NAMES)('the voice %s (#3433)', (voice) => {
 	});
 
 	it("keeps its warnings on a phone's speaker, and over the rest", () => {
-		const onPhone = (name: InvidSound | 'crowd') =>
+		const onPhone = (name: InvidSound | 'fly' | 'crowd') =>
 			loudness(made.find((m) => m.name === name)!.pcm, 500);
 		for (const name of ['raise', 'notice'] as const)
 			expect(LOUD[name] - onPhone(name), name).toBeLessThan(5);
-		expect(onPhone('raise')).toBeGreaterThan(onPhone('crowd') + 9);
+		expect(made.some((m) => (m.name as string) === 'step')).toBe(false);
+		expect(onPhone('raise')).toBeGreaterThan(onPhone('fly') + 9);
+		if (voice === 'hive') expect(onPhone('raise')).toBeGreaterThan(onPhone('crowd') + 9);
 	});
 });

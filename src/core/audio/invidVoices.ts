@@ -28,15 +28,13 @@ import {
 } from './invidSynth';
 import type { InvidVoice } from './invidPick';
 
-/** What is played once. `raise` is the claw going up: the one that means move. */
-export type InvidSound =
-	'step' | 'notice' | 'raise' | 'swipe' | 'hurt' | 'down' | 'lift' | 'land' | 'lost';
-/** What goes on: one in the air, the many too far off to be heard one by one, and (Hive) its moan. */
+/** What is played once. `raise` is the claw going up: the one that means move. Footsteps use the Zentraedi step (#3746). */
+export type InvidSound = 'notice' | 'raise' | 'swipe' | 'hurt' | 'down' | 'lift' | 'land' | 'lost';
+/** What goes on: one in the air, and (Hive) its moan and distant chorus. */
 export type InvidLoop = 'fly' | 'crowd' | 'moan';
 
 /** How loud each is beside it (./invidSynth `loudness`, dB), in every voice. The warning is the loudest. */
 export const LOUD: Readonly<Record<InvidSound | InvidLoop, number>> = {
-	step: -25,
 	notice: -15,
 	raise: -11.5,
 	swipe: -13,
@@ -52,7 +50,6 @@ export const LOUD: Readonly<Record<InvidSound | InvidLoop, number>> = {
 
 /** How many of each are made. They take turns. */
 export const TAKES: Readonly<Record<InvidSound, number>> = {
-	step: 5,
 	notice: 3,
 	raise: 3,
 	swipe: 3,
@@ -73,7 +70,8 @@ interface Recipe {
 	readonly seconds: number;
 	readonly make: (s: Synth) => void;
 }
-type Recipes = Readonly<Record<InvidSound | 'fly' | 'crowd', Recipe>> & {
+type Recipes = Readonly<Record<InvidSound | 'fly', Recipe>> & {
+	readonly crowd?: Recipe;
 	readonly moan?: Recipe;
 };
 
@@ -105,20 +103,6 @@ const CHIT: readonly Mode[] = [
 ];
 
 const CRAB: Recipes = {
-	// Three tips down, none together, and a joint working.
-	step: {
-		seconds: 0.17,
-		make(s) {
-			const p = about(s, 0.12);
-			let t = 0.002;
-			for (const g of [1, 0.6, 0.8]) {
-				s.ring(t, scaled(TIP, p * about(s, 0.1)), g * 0.5, 0.9);
-				s.ring(t, scaled(SHELL, p), g * 0.12, 0);
-				t += 0.028 + s.rnd() * 0.022;
-			}
-			s.noise(0.02, 0.12, [[glide(700 * p, 1500 * p), 5, 0.1]], swell(0.3, 0.6));
-		}
-	},
 	// A chitter that gets quicker and higher, plates scraping under it.
 	notice: {
 		seconds: 0.95,
@@ -222,17 +206,6 @@ const CRAB: Recipes = {
 			s.rattle(0, 3 + FADE_S, (u) => 74 + 9 * Math.sin(u * 2 * Math.PI * 4), SHELL, beat, 1.05);
 			s.noise(0, 3 + FADE_S, [[1500, 1.5, 0.35]], beat);
 		}
-	},
-	// Hundreds of tips, softer than one of them.
-	crowd: {
-		seconds: 4 + FADE_S,
-		make(s) {
-			const len = 4 + FADE_S;
-			const surge = (u: number) => 0.6 + 0.4 * Math.sin(u * 2 * Math.PI * 3.3);
-			s.rattle(0, len, 34, TIP, surge, 0.8);
-			s.rattle(0, len, 21, SHELL, (u) => 0.45 * surge(1 - u), 0.9);
-			s.noise(0, len, [[1200, 1, 0.12]], surge);
-		}
 	}
 };
 
@@ -257,17 +230,6 @@ export const AIR: readonly Band[] = [
 ];
 
 const WALKER: Recipes = {
-	// A servo, a plate down, and the valve after it.
-	step: {
-		seconds: 0.26,
-		make(s) {
-			const p = about(s, 0.08);
-			s.tone(0, 0.055, glide(420 * p, 760 * p), swell(0.3, 0.3), 0.8);
-			s.ring(0.05, scaled(PLATE, p), 0.9, 0.6);
-			s.ring(0.085 + s.rnd() * 0.015, scaled(PLATE, 1.18 * p), 0.45, 0.4);
-			s.noise(0.09, 0.15, AIR, dies(4));
-		}
-	},
 	// A horn in its chest barks twice, the second up, and it blows out air.
 	notice: {
 		seconds: 1,
@@ -372,17 +334,6 @@ const WALKER: Recipes = {
 			s.tone(0, len, (u) => 610 * hunt(u), 0.22, 0.8);
 			s.noise(0, len, [[900, 1, 0.8] as const, [2600, 1.2, 0.5] as const], flutter);
 		}
-	},
-	// A yard full of plates and valves.
-	crowd: {
-		seconds: 4 + FADE_S,
-		make(s) {
-			const len = 4 + FADE_S;
-			const surge = (u: number) => 0.6 + 0.4 * Math.sin(u * 2 * Math.PI * 3.3);
-			s.rattle(0, len, 15, PLATE, surge, 0.95);
-			s.rattle(0, len, 13, TOOTH, 0.7);
-			s.noise(0, len, AIR, (u) => 0.2 + 0.25 * Math.abs(Math.sin(u * 2 * Math.PI * 7)));
-		}
 	}
 };
 
@@ -412,17 +363,6 @@ export const PAD: readonly Mode[] = [
 ];
 
 const HIVE: Recipes = {
-	// Something soft put down with care.
-	step: {
-		seconds: 0.24,
-		make(s) {
-			const p = about(s, 0.12);
-			s.ring(0.004, scaled(PAD, p), 0.8, 0.15, 0.008);
-			s.noise(0, 0.1, [[glide(1700 * p, 800 * p), 1.4, 1.3]], dies(4));
-			s.ring(0.09, scaled(PAD, 1.2 * p), 0.45, 0.1, 0.008);
-			s.noise(0.085, 0.13, [[glide(1400 * p, 700 * p), 1.4, 0.9]], dies(4));
-		}
-	},
 	// The moan opens and climbs.
 	notice: {
 		seconds: 1.35,
@@ -577,7 +517,7 @@ export interface Made {
 	readonly pcm: () => Float32Array;
 }
 
-/** Everything `voice` needs, the warning and the steps first. */
+/** Everything `voice` needs, the warning first. */
 export function voiceParts(voice: InvidVoice): readonly Made[] {
 	const recipes = INVID_VOICES[voice];
 	const once = SOUNDS.flatMap((name) =>
@@ -602,6 +542,6 @@ export function voiceParts(voice: InvidVoice): readonly Made[] {
 		};
 		return [{ name, take: 0, pcm }];
 	});
-	const first = (m: Made) => (m.name === 'raise' ? 0 : m.name === 'step' ? 1 : 2);
+	const first = (m: Made) => (m.name === 'raise' ? 0 : 1);
 	return [...once, ...loops].sort((a, b) => first(a) - first(b));
 }

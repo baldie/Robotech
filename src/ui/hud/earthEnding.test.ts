@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunOver } from '../../core/run';
 import type { BoardView } from '../../core/score/board';
-import type { Fetch } from '../settings/hiscores';
+import { BEST_SPEED_KEY, type Fetch } from '../settings/hiscores';
 import { createEarthEnding } from './earthEnding';
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -107,13 +107,41 @@ const BOARD: BoardView = {
 	floor: null
 };
 
+const SPEED_BOARD: BoardView = {
+	top: [
+		{
+			id: 'sp1',
+			name: 'Roy',
+			score: 14_200,
+			kills: 20,
+			ms: 195_000,
+			wave: 3,
+			date: '2026-12-28T00:00:00.000Z',
+			build: '#3750'
+		}
+	],
+	floor: null
+};
+
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
-function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
+function setup(
+	options: {
+		scoresUrl?: string | null;
+		speedScoresUrl?: string | null;
+		fetch?: Fetch;
+		storage?: Map<string, string>;
+	} = {}
+) {
 	const winListeners = new Map<string, Listener[]>();
 	FakeEl.focused = null;
 	const body = new FakeEl();
 	const hud = new FakeEl();
+	const store = options.storage ?? new Map<string, string>();
+	const storageApi = {
+		getItem: (k: string) => store.get(k) ?? null,
+		setItem: (k: string, v: string) => void store.set(k, v)
+	};
 	vi.stubGlobal('document', {
 		createElement: () => new FakeEl(),
 		body,
@@ -127,24 +155,45 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 			list.push(fn);
 			winListeners.set(type, list);
 		},
-		localStorage: {
-			getItem: () => null,
-			setItem: () => {}
-		}
+		localStorage: storageApi
 	});
-	vi.stubGlobal('localStorage', {
-		getItem: () => null,
-		setItem: () => {}
-	});
+	vi.stubGlobal('localStorage', storageApi);
 
 	const onOpen = vi.fn();
 	const onSilence = vi.fn();
 	const onTitle = vi.fn();
+	const postedUrls: string[] = [];
 	const fetchFn: Fetch =
 		options.fetch ??
-		(async (_url, init) => {
+		(async (url, init) => {
 			if (init?.method === 'POST') {
-				const posted = JSON.parse(String(init.body)) as { name: string };
+				postedUrls.push(url);
+				const posted = JSON.parse(String(init.body)) as { name: string; ms: number };
+				if (url.endsWith('/speed')) {
+					return new Response(
+						JSON.stringify({
+							id: 'mine-speed',
+							rank: 2,
+							view: {
+								top: [
+									...SPEED_BOARD.top,
+									{
+										id: 'mine-speed',
+										name: posted.name,
+										score: WON.score,
+										kills: 20,
+										ms: posted.ms,
+										wave: 3,
+										date: '2026-12-28T01:00:00.000Z',
+										build: '#3750'
+									}
+								],
+								floor: null
+							}
+						}),
+						{ status: 201 }
+					);
+				}
 				return new Response(
 					JSON.stringify({
 						id: 'mine1',
@@ -169,12 +218,18 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 					{ status: 201 }
 				);
 			}
-			return new Response(JSON.stringify(BOARD), { status: 200 });
+			return new Response(JSON.stringify(url.endsWith('/speed') ? SPEED_BOARD : BOARD), {
+				status: 200
+			});
 		});
 
 	const ending = createEarthEnding(hud as unknown as HTMLElement, {
 		scoresUrl:
 			options.scoresUrl === undefined ? 'http://localhost:4188/scores/earth' : options.scoresUrl,
+		speedScoresUrl:
+			options.speedScoresUrl === undefined
+				? 'http://localhost:4188/scores/speed'
+				: options.speedScoresUrl,
 		fetch: fetchFn,
 		fetchCredits: async () => SAMPLE_CREDITS,
 		buildLabel: () => '#3411',
@@ -239,7 +294,20 @@ function setup(options: { scoresUrl?: string | null; fetch?: Fetch } = {}) {
 			buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i) }))
 		}) as unknown as Gamepad;
 
-	return { ending, hud, body, onOpen, onSilence, onTitle, fireKey, sendKey, tapTitle, pad };
+	return {
+		ending,
+		hud,
+		body,
+		store,
+		postedUrls,
+		onOpen,
+		onSilence,
+		onTitle,
+		fireKey,
+		sendKey,
+		tapTitle,
+		pad
+	};
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -424,5 +492,132 @@ describe('Earth ending flow (#3411)', () => {
 		lost.ending.startOver({ ...WON, why: 'mia' });
 		expect(lost.onOpen).toHaveBeenCalledTimes(1);
 		await flush();
+	});
+});
+
+describe('Speedrun on Earth scores screen (#3750)', () => {
+	const SPEED_WON: RunOver = { ...WON, kills: 20, scouts: 13, worth: 120, ms: 214_560 };
+
+	it('shows speedrun time, rank, personal best, and submits once to both Earth and Fastest runs boards for an eligible finish (#3750)', async () => {
+		const { ending, hud, store, postedUrls } = setup();
+		ending.startFinish(SPEED_WON, 'mouse', true);
+		ending.step(30_000, 'mouse');
+		await flush();
+
+		const scores = hud.all((e) => e.id === 'earth-scores')[0]!;
+		const speedLine = scores.all((e) => e.className === 'speed-summary')[0];
+		expect(speedLine).toBeDefined();
+		expect(speedLine!.hidden).toBe(false);
+		expect(speedLine!.textContent).toContain('3:34.5');
+		expect(speedLine!.textContent).toContain('#2');
+		expect(speedLine!.textContent).toContain('personal best');
+		expect(store.get(BEST_SPEED_KEY)).toBe('214560');
+
+		// Entering a name once saves to both Earth high scores and Fastest runs.
+		const field = scores.all((e) => e.id === 'earth-name-field')[0]!;
+		field.value = 'Rick';
+		scores.all((e) => e.dataset['choice'] === 'save')[0]!.fire('click');
+		await flush();
+		expect(postedUrls.sort()).toEqual([
+			'http://localhost:4188/scores/earth',
+			'http://localhost:4188/scores/speed'
+		]);
+		expect(scores.all((e) => e.className === 'scores-entry')[0]!.hidden).toBe(true);
+		const listText = scores
+			.all((e) => e.className === 'scores-list')[0]!
+			.all(() => true)
+			.map((e) => e.textContent)
+			.join(' ');
+		expect(listText).toContain('Roy');
+		expect(listText).toContain('Rick');
+		expect(listText).toContain('3:34.5');
+	});
+
+	it('keeps showing the player time and device best on a finished speedrun when the relay is unreachable, and never gets stuck (#3750)', async () => {
+		const offline: Fetch = async () => Promise.reject(new TypeError('offline'));
+		const storage = new Map<string, string>([[BEST_SPEED_KEY, '190000']]);
+		const { ending, hud, onTitle } = setup({ fetch: offline, storage });
+		ending.startFinish(SPEED_WON, 'mouse', true);
+		ending.step(30_000, 'mouse');
+		await flush();
+
+		const scores = hud.all((e) => e.id === 'earth-scores')[0]!;
+		const speedLine = scores.all((e) => e.className === 'speed-summary')[0];
+		expect(speedLine).toBeDefined();
+		expect(speedLine!.hidden).toBe(false);
+		expect(speedLine!.textContent).toContain('3:34.5');
+		expect(speedLine!.textContent).toContain('3:10.0');
+		expect(scores.all((e) => e.className === 'scores-status')[0]!.textContent).toContain(
+			"can't be reached"
+		);
+		scores.all((e) => e.dataset['choice'] === 'title')[0]!.fire('click');
+		expect(onTitle).toHaveBeenCalledTimes(1);
+	});
+
+	it('offers Fastest runs only for an eligible finish, never for non-eligible starts, dying, or ending endless (#3750)', async () => {
+		// Non-eligible finish (e.g. direct Earth link): no speed post, no personal best saved.
+		const staged = setup();
+		staged.ending.startFinish(SPEED_WON, 'mouse', false);
+		staged.ending.step(30_000, 'mouse');
+		await flush();
+		const stagedField = staged.hud.all((e) => e.id === 'earth-name-field')[0]!;
+		stagedField.value = 'Rand';
+		staged.hud.all((e) => e.dataset['choice'] === 'save')[0]!.fire('click');
+		await flush();
+		expect(staged.postedUrls).toEqual(['http://localhost:4188/scores/earth']);
+		expect(staged.store.get(BEST_SPEED_KEY)).toBeUndefined();
+
+		// Dying or quitting endless: no speed post, no personal best saved.
+		const died = setup();
+		died.ending.startOver({ ...SPEED_WON, why: 'mia', endless: true });
+		await flush();
+		expect(died.store.get(BEST_SPEED_KEY)).toBeUndefined();
+
+		// Eligible finish: posts to both boards and records personal best.
+		const clean = setup();
+		clean.ending.startFinish(SPEED_WON, 'mouse', true);
+		clean.ending.step(30_000, 'mouse');
+		await flush();
+		const cleanField = clean.hud.all((e) => e.id === 'earth-name-field')[0]!;
+		cleanField.value = 'Max';
+		clean.hud.all((e) => e.dataset['choice'] === 'save')[0]!.fire('click');
+		await flush();
+		expect(clean.postedUrls).toContain('http://localhost:4188/scores/speed');
+		expect(clean.store.get(BEST_SPEED_KEY)).toBe('214560');
+	});
+
+	it('navigates the speedrun and Earth score tabs by keyboard, gamepad, and touch (#3750)', async () => {
+		const { ending, hud, pad } = setup();
+		ending.startFinish(SPEED_WON, 'mouse', true);
+		ending.step(30_000, 'mouse');
+		await flush();
+
+		const scores = hud.all((e) => e.id === 'earth-scores')[0]!;
+		const speedTab = scores.all((e) => e.dataset['board'] === 'speed')[0];
+		const earthTab = scores.all((e) => e.dataset['board'] === 'earth')[0];
+		expect(speedTab).toBeDefined();
+		expect(earthTab).toBeDefined();
+
+		// Touch / click switches to Earth board, showing Scott.
+		earthTab!.fire('click');
+		const earthText = scores
+			.all((e) => e.className === 'scores-list')[0]!
+			.all(() => true)
+			.map((e) => e.textContent)
+			.join(' ');
+		expect(earthText).toContain('Scott');
+
+		// Skip name entry, then use gamepad down + confirm to reach Fastest runs tab.
+		scores.all((e) => e.dataset['choice'] === 'skip')[0]!.fire('click');
+		ending.pollPads([pad([])]);
+		ending.pollPads([pad([13])]); // D-pad down cycles from titleBtn -> speedTab
+		ending.pollPads([pad([])]);
+		ending.pollPads([pad([0])]); // A activates speedTab
+		const speedText = scores
+			.all((e) => e.className === 'scores-list')[0]!
+			.all(() => true)
+			.map((e) => e.textContent)
+			.join(' ');
+		expect(speedText).toContain('Roy');
 	});
 });
