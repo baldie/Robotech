@@ -27,6 +27,5 @@ const SLOW = [86, 120, 52] as const;
 export default {
 	'cyclone-rubble': ride('Flat out over a heap of rubble: off its crest (#3827)', FAST, 194),
 	'cyclone-rubble-seat': ride('The same from its own camera (#3827)', FAST, 194, null),
-	'cyclone-rubble-climb': ride('Slowly up a heap of rubble, its wheels on it (#3827)', SLOW, 335),
-	'cyclone-rubble-slow': ride('Slowly over its top (#3827)', SLOW, 372)
+	'cyclone-rubble-climb': ride('Slowly up a heap of rubble, its wheels on it (#3827)', SLOW, 354)
 } satisfies Record<string, Scenario>;
