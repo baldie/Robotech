@@ -755,7 +755,7 @@ const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
-/** The Dev section's Keep Protoculture full (#4044), as it is now: each run is told before its next step. */
+/** The Dev section's Keep Protoculture full (#4044), as it is now (`tellFullTank`). */
 let keepFull = loadFullTank(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
@@ -2004,6 +2004,11 @@ function actOn(act: RunAct) {
 }
 function acted(r: View, act: RunAct): View {
 	return netClient.act(r, act, rules);
+}
+/** Keep Protoculture full (#4044), told to a run that has not heard. Never a shared world's: its tank is everyone's. */
+function tellFullTank() {
+	if (run.tank && keepFull !== !!run.fullTank && aloneHere())
+		actOn({ kind: 'fullTank', on: keepFull });
 }
 /**
  * A new run (#835's no-amends slice, core/net/start): the boot, a replay, the
@@ -4898,6 +4903,7 @@ const menu = createSettingsMenu({
 			set: (on) => {
 				keepFull = on;
 				saveFullTank(browserStore(), on);
+				tellFullTank();
 			}
 		},
 		reload: () => {
@@ -5206,9 +5212,8 @@ engine.runRenderLoop(() => {
 		// The cars the other players moved or drive (#2489): this run's from now on.
 		const others = mpTabs?.cars(run, rules.drive?.cars);
 		if (others) run = netClient.act(run, others, rules);
-		// Keep Protoculture full (#4044): a new run hears of it too. A shared world's tank is everyone's.
-		if (run.tank && keepFull !== !!run.fullTank && aloneHere())
-			run = netClient.act(run, { kind: 'fullTank', on: keepFull }, rules);
+		// A new run hears of it too (#4044).
+		tellFullTank();
 		// What this page's player hears of the step (#2428, core/players/events): the world's
 		// events, the foes' and their own, by id. Every kick, chime and word below answers it.
 		const step = netClient.step(run, runInput, rules);
