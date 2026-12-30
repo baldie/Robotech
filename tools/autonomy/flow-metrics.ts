@@ -519,12 +519,13 @@ export async function gather(
 	// or found its deployment already production.
 	type Run = {
 		id: number;
+		run_attempt?: number;
 		head_sha: string;
 		status: string;
 		conclusion: string | null;
 		created_at: string;
 	};
-	type Job = { id: number; name: string; conclusion: string | null; completed_at: string | null };
+	type Job = { id: number; conclusion: string | null; completed_at: string | null };
 	const created = encodeURIComponent(`${iso(scanStart)}..${iso(cutoff)}`);
 	const runs = new Map<number, Run>();
 	for (let page = 1; ; page++) {
@@ -545,8 +546,17 @@ export async function gather(
 		// A skipped run is one whose every job was skipped, `release` included:
 		// most runs, since the gate starts on every commit status (#2856).
 		if (run.status !== 'completed' || run.conclusion === 'skipped') return;
-		const jobs = await get<{ jobs: Job[] }>(`/actions/runs/${run.id}/jobs`);
-		const job = jobs?.jobs.find((j) => j.name === 'release');
+		const ran = `release:${run.id}:${run.run_attempt ?? 1}`;
+		let job = kept.get<Job | null>(ran);
+		if (job === undefined) {
+			const jobs = await get<{ jobs: (Job & { name: string })[] }>(`/actions/runs/${run.id}/jobs`);
+			if (!jobs) return;
+			const found = jobs.jobs.find((j) => j.name === 'release');
+			job = found
+				? { id: found.id, conclusion: found.conclusion, completed_at: found.completed_at }
+				: null;
+			kept.set(ran, job);
+		}
 		if (!job || !job.completed_at) return;
 		const kind = releaseJob(job.conclusion);
 		if (kind === 'none') return;

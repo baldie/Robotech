@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	closingIssues,
 	containsKey,
@@ -446,6 +449,13 @@ describe('mapLimit', () => {
 });
 
 describe('gather', () => {
+	// Its own kept file: the default one would carry answers from the last run of the tests.
+	let dir: string;
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'flow-'));
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
 	const at = (h: number): string => new Date(CUT - h * H).toISOString();
 	/** GitHub with one merged PR closing #7 and #8, and three release-gate runs. */
 	const github = (listed: number[]) => {
@@ -493,14 +503,18 @@ describe('gather', () => {
 
 	it('reads no jobs of a release run GitHub skipped (#2856)', async () => {
 		const { http, asked } = github([7, 8]);
-		const inputs = await gather(http, CUT, () => CUT);
+		const inputs = await gather(http, CUT, () => CUT, join(dir, 'kept.json'));
 		expect(asked.filter((p) => p.startsWith('/actions/runs/'))).toEqual(['/actions/runs/2/jobs']);
 		expect(inputs.releases).toEqual([{ sha: 'a', at: CUT - H, ok: false }]);
+		const again = github([7, 8]);
+		const second = await gather(again.http, CUT, () => CUT, join(dir, 'kept.json'));
+		expect(again.asked.filter((p) => p.startsWith('/actions/runs/'))).toEqual([]);
+		expect(second.releases).toEqual(inputs.releases);
 	});
 
 	it('takes ticket facts from the issue list, and reads one the list lacks (#2856)', async () => {
 		const { http, asked } = github([7]);
-		const inputs = await gather(http, CUT, () => CUT);
+		const inputs = await gather(http, CUT, () => CUT, join(dir, 'kept.json'));
 		expect(asked.filter((p) => /^\/issues\/\d+$/.test(p))).toEqual(['/issues/8']);
 		expect(inputs.issues.map((i) => [i.number, i.createdAt])).toEqual([
 			[7, CUT - 7 * H],
