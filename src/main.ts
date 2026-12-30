@@ -3252,18 +3252,15 @@ function soundAlert(scale = 1, pan = 0): void {
 	else shieldSound.sting(scale);
 }
 let invidAlert = INVID_ALERT_IDLE;
-/** A Shock Trooper (#3425, #3732): taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in, a pair of discs. Its footsteps go through core/audio/invidSteps (#3746). Stand-ins, till #3433. Guesses (taste:audio). */
+/** A Shock Trooper (#3425, #3732): taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in. Its footsteps go through core/audio/invidSteps (#3746); its discs play David's shot (#3747). Stand-ins, till #3433. Guesses (taste:audio). */
 const TROOPER_LOUD = {
 	lift: 0.3,
 	ridge: 0.45,
 	growl: 0.9,
 	breaks: 1.4,
-	digs: 0.8,
-	discs: 0.8
+	digs: 0.8
 } as const;
-/** An Enforcer (#3426): a round coming on in its guns, its beam. Its footsteps go through core/audio/invidSteps (#3746). Stand-ins, till #3433. Guesses (taste:audio). */
-const ENFORCER_LOUD = { light: 2.5, beam: 2 } as const;
-/** A Royal Command Battloid (#3432): its engine, over and over; its pods opening or its gun coming up, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433. Guesses (taste:audio). */
+/** A Royal Command Battloid (#3432): its engine, over and over; its missile pods opening, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433; its arm gun plays David's sounds (#3747). Guesses (taste:audio). */
 const ROYAL_LOUD = { hums: 0.35, warns: 2, launches: 0.5 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
@@ -5459,14 +5456,11 @@ engine.runRenderLoop(() => {
 				invidStepHeard.push({ kind: 'scout', at });
 			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
-			// A Soldier's feet (#3746), its arm going up with its call, and its laser (#3424).
+			// A Soldier's feet (#3746) and its arm going up with its call (#3424); its laser plays David's sounds (#3747).
 			for (const at of unvoicedScoutSteps(step.scouts.walks ?? [], null, step.scouts.touched))
 				invidStepHeard.push({ kind: 'soldier', at });
 			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
-			for (const beam of step.scouts.beams ?? []) {
-				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
-				soldierView?.fire(beam);
-			}
+			for (const beam of step.scouts.beams ?? []) soldierView?.fire(beam);
 			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
 			// Its feet on foot, and landing from a flight (#3746).
 			for (const at of unvoicedScoutSteps(step.scouts.stomps ?? [], null, step.scouts.touched))
@@ -5485,16 +5479,10 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.digs });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
-			for (const at of step.scouts.fired ?? [])
-				foeHeard.push({ kind: 'gun', at, loud: TROOPER_LOUD.discs });
 			for (const d of step.scouts.discs ?? []) if (!d.hit) graze.spark(d.at, 3);
-			// An Enforcer (#3426): its feet (#3746), its three lights, and its beam for as long as it is on.
+			// An Enforcer (#3426): its feet (#3746) and its beam's impact sparks; charge and beam play David's sounds (#3747).
 			const { heavy } = step.scouts;
 			for (const at of heavy?.steps ?? []) invidStepHeard.push({ kind: 'enforcer', at });
-			if (heavy?.lit)
-				foeHeard.push({ kind: 'actuator', at: heavy.lit.at, loud: ENFORCER_LOUD.light });
-			if (heavy?.begins && heavy.beam)
-				foeHeard.push({ kind: 'gun', at: heavy.beam.from, loud: ENFORCER_LOUD.beam });
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
 				const { to, through } = heavy.beam;
 				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);
