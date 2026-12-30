@@ -210,6 +210,12 @@ export const HIDING = {
  */
 const ROUNDS = { metresASecond: 5, most: 1200, first: 240 } as const;
 
+/**
+ * Looking for a spot to strike from (#3995): this many places round its quarry, each no
+ * more than `lean` (m) nearer what stands there than its way is laid (./openGround `clear`).
+ */
+const STRIKE = { round: 48, lean: 0.3 } as const;
+
 /** Its eyes: guide/alert's tuning with its senses. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SCOUT, lookMs: 0 };
 /** ...bent over a plant of its own (#3228). */
@@ -357,6 +363,8 @@ export interface ScoutMind {
 	readonly stuck?: true;
 	/** It sees its quarry, and nowhere it can get to is in a claw's reach of them (#3895). */
 	readonly shut?: true;
+	/** Its way ends at a spot off to the side that it could strike its quarry from (#3995). */
+	readonly aside?: true;
 	/** Bent over a Flower of Life (#3228), its eyes on it. */
 	readonly tends?: true;
 	/** The engine it feels, or last felt (#2898); gone once it has given up looking. */
@@ -1304,6 +1312,16 @@ export function stepScout(
 	/** What it is after is its quarry itself, there before its eyes. */
 	const hunts = has && !flees && !glimpsed && !detour && !shelteredAt && !blockedBy;
 	if (!hunts || watchingHouse) mind = shutOut(mind, hunts);
+	/** It goes for where it sees its quarry, or last did. */
+	const afterThem =
+		alert.state === 'spotted' &&
+		!!alert.at &&
+		!flees &&
+		!glimpsed &&
+		!detour &&
+		!watchingHouse &&
+		!shelteredAt &&
+		!blockedBy;
 
 	// The way there.
 	let flies: Landing | null = null;
@@ -1312,6 +1330,12 @@ export function stepScout(
 		const roof = roofOf(sky, goal.at);
 		const to: Landing = roof === undefined ? goal.at : { ...sky.roof(roof)!.free(goal.at), roof };
 		let way = ground.way(here, to);
+		// Where the way ends it could not strike them: it goes where it could, if there is anywhere (#3995).
+		const sideways =
+			afterThem && roof === on
+				? wayAside(was, way.at(-1) ?? here, alert.at!, ground, w)
+				: undefined;
+		if (sideways) way = sideways;
 		const rested = was.flyMs === undefined && !was.claw;
 		const trip = { here, on, goal: to, way, pace: goes, taken: clearOf };
 		const flight = rested ? flightTo(sky, trip) : null;
@@ -1328,7 +1352,13 @@ export function stepScout(
 			}
 		}
 		const stuck = roof !== on && rested && !flight;
-		mind = { ...unstuck(mind), way, thinkMs: SCOUT.thinkMs, ...(stuck ? { stuck } : {}) };
+		mind = {
+			...straightOn(unstuck(mind)),
+			way,
+			thinkMs: SCOUT.thinkMs,
+			...(stuck ? { stuck } : {}),
+			...(sideways && !flight ? { aside: true as const } : {})
+		};
 	}
 	let { way } = mind;
 	while (way.length > 1 && apart(way[0]!, here) < 0.6) way = way.slice(1);
@@ -1339,8 +1369,10 @@ export function stepScout(
 	const left = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : here), 0);
 	// It never climbs onto its quarry, nor into a sacred Flower of Life it shelters in (#3733).
 	const waitingEdge = !!shelteredAt && !edgeOut && !flees && !glimpsed && !detour && !watchingHouse;
+	/** Stepping to the side to get at its quarry (#3995): it faces the way it goes till it is there. */
+	const aside = !!mind.aside && afterThem;
 	const near =
-		flees || !level(goal.at) || !!blockedBy || !!edgeOut
+		flees || aside || !level(goal.at) || !!blockedBy || !!edgeOut
 			? Infinity
 			: waitingEdge
 				? Math.min(apart(here, shelteredAt) - SCOUT.shelter, apart(here, alert.at!) - SCOUT.stand) +
@@ -1358,7 +1390,7 @@ export function stepScout(
 		!was.flight &&
 		!scoutFiring(was) &&
 		near > short + edgeGap &&
-		left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
+		left > ((has && !watchingHouse) || aside ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
 		? apart(was.flight.to, here) > 1
 			? toward(here, was.flight.to)
@@ -1493,6 +1525,47 @@ function clawsFrom(
 ): boolean {
 	const position = onGround(ground, spot);
 	return inReach({ ...s, position, heading: toward(position, q.position) }, q, w, 0);
+}
+
+/**
+ * The way to where its claw would reach `at` with nothing between (#3995), when it would not
+ * from `end`, where its way there comes out: a pillar can be in the way at `end` and not a
+ * step to the side. None at all to go when here will do; undefined when `end` will, or
+ * nowhere will. It goes by `at`, where it believes its quarry is, and what stands there.
+ */
+function wayAside(
+	s: Scout,
+	end: Spot,
+	at: Vec3,
+	ground: OpenGround,
+	w: ScoutWorld
+): Spot[] | undefined {
+	const q: ScoutQuarry = { position: at, afoot: true };
+	const strikes = (p: Spot) => clawsFrom(s, p, ground, q, w);
+	if (strikes(end)) return undefined;
+	if (strikes(s.position)) return [];
+	const spots: Spot[] = [];
+	for (let k = 0; k < STRIKE.round; k++) {
+		const a = (k * 2 * Math.PI) / STRIKE.round;
+		// As near what stands there as its body goes, nearer than its way is laid.
+		const p = ground.out({
+			x: at.x + Math.sin(a) * SCOUT.stand,
+			z: at.z + Math.cos(a) * SCOUT.stand
+		});
+		if (apart(p, at) <= SCOUT.claw.reach && apart(ground.free(p), p) < STRIKE.lean) spots.push(p);
+	}
+	const spot = spots.sort((a, b) => apart(a, end) - apart(b, end)).find(strikes);
+	if (!spot) return undefined;
+	const way = ground.way(s.position, spot);
+	return apart(way.at(-1) ?? s.position, spot) < STRIKE.lean ? [...way, spot] : undefined;
+}
+
+/** `mind` with no step to the side to take (#3995). */
+function straightOn(mind: ScoutMind): ScoutMind {
+	if (!mind.aside) return mind;
+	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = { ...mind };
+	delete out.aside;
+	return out;
 }
 
 /** `mind` with its quarry out of its reach, or not (#3895). */
