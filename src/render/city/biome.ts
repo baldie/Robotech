@@ -83,7 +83,7 @@ import { glassCede } from '../../core/city/glassSim';
 import { streetProps, type StreetSim } from '../../core/city/street';
 import { birdPerches, pickBirds } from '../../core/earth/birds';
 import { townDoors } from '../../core/earth/swingDoorStep';
-import { alleyPlacements, alleysIn } from '../../core/city/alleys';
+import { alleyOwners, alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createGrassView } from './grassView';
 import { createEvacuationView } from './evacuationView';
@@ -550,8 +550,10 @@ export function loadCityBiome(
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = sim.evacuation;
 	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
-	// walked through, so the sim holds none of it.
-	const alleyProps = alleyPlacements(alleysIn(sim.world, { lowPower }));
+	// walked through, so the sim holds none of it. Each piece keeps its building (#3775)
+	// so a fallen building takes its pipes, boxes and wall clutter with it.
+	const cityAlleys = alleysIn(sim.world, { lowPower });
+	const alleyProps = alleyPlacements(cityAlleys);
 	// Signals still running (#2406, standard since #2669): drawn by the breakables' clock.
 	const signalsOn = pickSignalsRunning(search);
 	const props = createCityProps(scene, layout, {
@@ -567,7 +569,8 @@ export function loadCityBiome(
 			...alleyProps
 		],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
-		dressing: sim.dressing
+		dressing: sim.dressing,
+		owners: alleyOwners(cityAlleys)
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
 	// shots from the same pose show how far it moves.
@@ -701,6 +704,7 @@ export function loadCityBiome(
 					roofPlant: plantView,
 					prefabs,
 					hung: props.hung,
+					props,
 					// As core/city/ruinSim reads them, so a building's toughness reads the same;
 					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
 					options: {

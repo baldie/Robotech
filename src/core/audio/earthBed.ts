@@ -24,8 +24,8 @@ export const EARTH_BED_CLIP = { name: 'earth_ambiance_loop', lufs: -39.6 } as co
 export const EARTH_BED = {
 	/**
 	 * Loudness in town, the ruins and the open sand (LUFS): matches Macross
-	 * City's street bed (-38 LUFS), well under Invid footsteps (-25 dB near,
-	 * #3433), pilot footsteps (-30..-36 LUFS), fires (-22 LUFS) and the
+	 * City's street bed (-38 LUFS), well under Invid footsteps (-28 LUFS near
+	 * for the softest, #3746), pilot footsteps (-30..-36 LUFS), fires (-22 LUFS) and the
 	 * Cyclone's hum (-20 LUFS).
 	 */
 	lufs: -38,

@@ -1,8 +1,9 @@
 /**
  * The trucks of the Earth town (#2903; the design is #2746): three of them left
- * at the roadside, each beside a blue pole with a blue light on top. Pull up at
- * the back of one on the Cyclone and its tailgate drops, and the scrap the pilot has
- * on them (#3438, ./scrap) buys a bigger tank, or mines.
+ * at the roadside, each beside a blue pole with a blue light on top. Wait at
+ * the back of one, on foot, on the Cyclone or in its armor (#3847), and its tailgate
+ * drops, and the scrap the pilot has on them (#3438, ./scrap) buys a bigger tank, or
+ * mines.
  *
  * David: the poles are blue "so that we carry over that notion from the SDF-1
  * biome that here's where you go to do your purchasing." And no safe room:
@@ -18,6 +19,7 @@
  */
 import type { Rect } from '../city/layout';
 import { box, type Box } from '../collision/proxy';
+import { BLASTER } from '../onfoot/blaster';
 import { CELLS } from './cellTuning';
 import {
 	GARAGE,
@@ -73,15 +75,45 @@ export const TRUCK = {
 	slow: 1.5,
 	/** The tailgate drops, or shuts, in this long (ms). */
 	gateMs: 900,
-	/** The tanks, in ticks of the bar (Scout: three in all): the first is the one a run starts with. */
-	sizes: [CELLS.tank, 14, 18],
-	/** In scrap (#3438): the next size up, and a pair of mines. */
-	prices: { tank: [6, 10], mines: 3 },
+	/** The tanks, in ticks of the bar (#3439, Scout's picks): the start plus three bigger ones (10 -> 14 -> 18 -> 22). */
+	sizes: [CELLS.tank, 14, 18, 22],
+	/**
+	 * Hand blaster damage per shot by level (#3439, Scout's picks): a Scout (6 HP) takes
+	 * 60 -> 30 -> 18 -> 10 shots (two full charges of 6 at level 3, and no fewer).
+	 * Levels 2 and 3 sit slightly above exact 6/18 and 6/10 so repeated IEEE-754 subtractions
+	 * kill on the exact shot count (18 and 10) while 17 and 9 leave a Scout standing.
+	 */
+	blasterDamage: [BLASTER.damage, 0.2, 0.34, 0.605],
+	/** Armour's gun damage multiplier per level (#3439): +1/3 each level, double at level 3. */
+	gunScale: [1, 4 / 3, 5 / 3, 2],
+	/** Armour's missile salvo count per level (#3439): 4 -> 5 -> 6 -> 8; reload stays 5 s and free. */
+	salvos: [4, 5, 6, 8],
+	/** In scrap (#3438, #3439): three levels each for the four upgrades, plus a canister and two mines. */
+	prices: {
+		tank: [6, 10, 14],
+		blaster: [6, 10, 14],
+		gun: [8, 12, 16],
+		missiles: [8, 12, 16],
+		canister: 3,
+		mines: 3
+	},
 	/** Mines sold at a time. */
 	pair: 2
 } as const;
 
 export type TruckTuning = typeof TRUCK;
+
+/** The Earth pilot's bought weapon upgrades (#3439): tank size lives on `Run.tank.max`. */
+export type TruckWeapon = 'blaster' | 'gun' | 'missiles';
+
+/** Levels (0..3) of the Earth pilot's weapon upgrades (#3439). */
+export interface TruckLevels {
+	readonly blaster: number;
+	readonly gun: number;
+	readonly missiles: number;
+}
+
+export const NO_TRUCK_LEVELS: TruckLevels = { blaster: 0, gun: 0, missiles: 0 };
 
 /** One truck: its middle on plan, the way its tail faces (radians, 0 = +z), square to the streets, and its blue pole's foot. */
 export interface Truck {
@@ -91,14 +123,47 @@ export interface Truck {
 	readonly pole: { readonly x: number; readonly z: number };
 }
 
-/** The trucks this run (#2903): how far down each one's tailgate is, 0 shut, 1 down. */
+/** The trucks this run (#2903): how far down each one's tailgate is, 0 shut, 1 down, and the pilot's weapon levels (#3439). */
 export interface Trucks {
 	readonly gates: readonly number[];
 	/** Last step's direction per gate (-1 closing, 0 still, 1 dropping), present only while any gate moves (#3460). */
 	readonly moving?: readonly (-1 | 0 | 1)[];
+	/** Weapon upgrades bought this run (#3439): survive the spare Cyclone and Victory into endless. Absent while all 0. */
+	readonly levels?: TruckLevels;
 }
 
 export const shutTrucks = (n: number): Trucks => ({ gates: Array.from({ length: n }, () => 0) });
+
+/** The Earth pilot's bought level (0..3) of `item` (#3439). */
+export const truckLevel = (trucks: Trucks | undefined, item: TruckWeapon): number =>
+	trucks?.levels?.[item] ?? 0;
+
+/** Hand blaster damage at `trucks`'s level (#3439). */
+export const blasterDamageOf = (
+	trucks: Trucks | undefined,
+	base: number = BLASTER.damage,
+	t: TruckTuning = TRUCK
+): number => {
+	const lv = truckLevel(trucks, 'blaster');
+	return lv > 0 ? (t.blasterDamage[lv] ?? t.blasterDamage.at(-1)!) : base;
+};
+
+/** Armour gun damage at `trucks`'s level (#3439): +1/3 per level, 2x at level 3. */
+export const armourGunDamageOf = (
+	trucks: Trucks | undefined,
+	base: number,
+	t: TruckTuning = TRUCK
+): number => base * (t.gunScale[truckLevel(trucks, 'gun')] ?? t.gunScale.at(-1)!);
+
+/** Armour missile salvo count at `trucks`'s level (#3439): 4 -> 5 -> 6 -> 8. */
+export const armourSalvoOf = (
+	trucks: Trucks | undefined,
+	base: number,
+	t: TruckTuning = TRUCK
+): number => {
+	const lv = truckLevel(trucks, 'missiles');
+	return lv > 0 ? (t.salvos[lv] ?? t.salvos.at(-1)!) : base;
+};
 
 const HALF = { wide: TRUCK.wide / 2, long: TRUCK.long / 2 };
 

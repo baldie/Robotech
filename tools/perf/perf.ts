@@ -23,6 +23,7 @@ import { launchChromium } from '../release/chromium.ts';
 import { serveDir } from '../visual/serve.ts';
 import { DEFAULT_ROUTE, flyRoute, routeId, type RouteOptions } from './route.ts';
 import { appendRun, readStore, STORE_PATH } from './store.ts';
+import { copyTimings } from './timings.ts';
 import {
 	formatRun,
 	judge,
@@ -188,6 +189,12 @@ async function main(): Promise<number> {
 	}
 	appendRun(formatRun(verdict.run), `perf: ${run.sha.slice(0, 7)} (#1431)`);
 	console.log(`recorded on decision-media:${STORE_PATH}`);
+	// David's sessions (#3864): Mach's cloud session reads GitHub, not the relay. Never fails the trend.
+	try {
+		console.log(copyTimings());
+	} catch (e) {
+		console.warn(`David's sessions were not copied: ${(e as Error).message}`);
+	}
 	if (comment) {
 		console.log(comment);
 		const summary = process.env['GITHUB_STEP_SUMMARY'];

@@ -565,29 +565,49 @@ body[data-usekey='old'] #drop {
 	list-style: none;
 	margin: 0;
 	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-2);
 }
-#own-music-list li {
-	padding: var(--ui-space-1) 0;
+.own-music-slot {
+	display: flex;
+	align-items: stretch;
+	gap: var(--ui-space-2);
 }
-.own-music-row {
+#settings .own-music-slot-pick {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: stretch;
+	gap: 0.15rem;
+	padding: var(--ui-space-2) var(--ui-space-3);
+	text-align: left;
+}
+.own-music-slot-top {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: baseline;
-	gap: var(--ui-space-1) var(--ui-space-3);
+	gap: 0.15rem var(--ui-space-3);
 }
-.own-music-state {
-	overflow-wrap: anywhere;
-}
-.own-music-file {
+.own-music-slot-sub {
 	display: block;
 	overflow-wrap: anywhere;
+}
+#settings .own-music-slot-reset {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 var(--ui-space-3);
 }
 #own-music-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--ui-space-2);
-	margin-top: var(--ui-space-2);
+	margin-top: var(--ui-space-3);
 }
 #own-music-actions > button {
 	flex: 1 1 10rem;
@@ -620,11 +640,29 @@ body[data-usekey='old'] #drop {
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
-/* The high-score board (#1589): rank, name, score on one line, the run under it; this device's best marked. */
+/* The high-score boards (#1589, #3750): three tabs (City Section 2, Earth, Fastest runs), device best, rank/name/figure. */
 #hiscores-board[hidden],
 #hiscores-list[hidden],
-#hiscores-status[hidden] {
+#hiscores-status[hidden],
+#hiscores-best[hidden] {
 	display: none;
+}
+#hiscores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-2);
+}
+#hiscores-tabs button {
+	flex: 1 1 auto;
+	width: auto;
+	margin: 0;
+	padding: 0 var(--ui-space-3);
+	justify-content: center;
+}
+#hiscores-best {
+	margin: var(--ui-space-2) 0 0;
+	font-variant-numeric: tabular-nums;
 }
 #hiscores-list {
 	margin: var(--ui-space-2) 0 0;
@@ -1064,10 +1102,13 @@ body[data-storm='thick'] #radar {
 #meters .label {
 	min-width: 2.8rem;
 }
-/* The tank's name is longer than theirs, and a bigger tank (#2903) longer still:
-   on a phone its ticks take a second line before they run into its name. */
+/* The tank's name is longer than theirs, and a bigger tank (#2903, #3439) longer still:
+   on desktop all 22 ticks fit on one row; on a phone they sit cleanly on two rows of 11. */
 #meters .meter[data-meter='tank'] .label {
 	flex: none;
+}
+#meters .meter[data-meter='tank'] .ticks {
+	max-width: 17rem;
 }
 #meters .ticks {
 	display: flex;
@@ -1544,12 +1585,18 @@ body.ended #carried {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--ui-space-3);
+	gap: var(--ui-space-2);
 	margin: auto;
 }
 #earth-scores p {
 	margin: 0;
 	text-align: center;
+}
+#earth-scores .speed-summary[hidden] {
+	display: none;
+}
+#earth-scores .speed-summary {
+	font-variant-numeric: tabular-nums;
 }
 #earth-scores .scores-entry {
 	width: 100%;
@@ -1576,9 +1623,26 @@ body.ended #carried {
 	padding: var(--ui-space-3);
 	box-sizing: border-box;
 }
+#earth-scores .scores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	justify-content: center;
+	margin-bottom: var(--ui-space-2);
+}
+#earth-scores .scores-tabs[hidden] {
+	display: none;
+}
+#earth-scores .scores-tabs button {
+	flex: 1 1 auto;
+	padding: 0 var(--ui-space-3);
+}
 #earth-scores .scores-board h3 {
 	margin: 0 0 var(--ui-space-2);
 	text-align: center;
+}
+#earth-scores .scores-board h3[hidden] {
+	display: none;
 }
 #earth-scores .scores-status[hidden],
 #earth-scores .scores-list[hidden] {
@@ -1587,7 +1651,7 @@ body.ended #carried {
 #earth-scores .scores-list {
 	margin: 0;
 	padding-left: 2.2em;
-	max-height: min(36vh, 18rem);
+	max-height: min(30vh, 15rem);
 	overflow-y: auto;
 }
 #earth-scores .scores-list li {
@@ -1689,6 +1753,9 @@ body.ended #carried {
 		gap: 1.5px;
 		max-width: 9rem;
 	}
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		max-width: 6.2rem;
+	}
 	:root:root #meters .tick {
 		width: 0.42rem;
 		height: 0.42rem;
@@ -1723,6 +1790,18 @@ body.ended #carried {
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
+	}
+}
+
+/* Portrait phones (#3439): keep the 22-tick Cyclone tank compact in two clean rows of 11. */
+@media (pointer: coarse) and (max-width: 540px) {
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		gap: 1.5px;
+		max-width: 6.2rem;
+	}
+	:root:root #meters .meter[data-meter='tank'] .tick {
+		width: 0.42rem;
+		height: 0.42rem;
 	}
 }
 
@@ -1853,7 +1932,7 @@ body[data-intro='title'] main > h1.visually-hidden {
 }
 @media (orientation: landscape) and (max-height: 30rem) {
 	#economy .store {
-		grid-template-columns: repeat(3, max-content);
+		grid-template-columns: repeat(3, minmax(0, max-content));
 		gap: 0.25rem 0.4rem;
 		max-width: calc(100vw - 13rem);
 	}

@@ -13,6 +13,7 @@ export type EarthEndingPhase = 'idle' | 'credits' | 'scores';
 
 export interface EarthEndingOptions {
 	readonly scoresUrl: string | null;
+	readonly speedScoresUrl?: string | null;
 	readonly fetch: Fetch;
 	readonly fetchCredits: () => Promise<string | null>;
 	readonly buildLabel: () => string;
@@ -25,14 +26,17 @@ export interface EarthEndingOptions {
 export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptions) {
 	let phase: EarthEndingPhase = 'idle';
 	let pendingOver: RunOver | null = null;
+	let pendingSpeedrun = false;
 
 	const scores = createEarthScores(parent, {
 		scoresUrl: options.scoresUrl,
+		...(options.speedScoresUrl !== undefined && { speedScoresUrl: options.speedScoresUrl }),
 		fetch: options.fetch,
 		buildLabel: options.buildLabel,
 		onTitle() {
 			phase = 'idle';
 			pendingOver = null;
+			pendingSpeedrun = false;
 			options.onTitle();
 		}
 	});
@@ -41,22 +45,25 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 		fetchCredits: options.fetchCredits,
 		onDone() {
 			const over = pendingOver;
+			const speedrun = pendingSpeedrun;
 			pendingOver = null;
+			pendingSpeedrun = false;
 			if (!over) {
 				phase = 'idle';
 				options.onTitle();
 				return;
 			}
 			phase = 'scores';
-			scores.show(over);
+			scores.show(over, { speedrun });
 		}
 	});
 
 	return {
 		/** Finish chosen on Earth's Victory screen: silence game audio, roll credits, then scores. */
-		startFinish(over: RunOver, device: InputDevice) {
+		startFinish(over: RunOver, device: InputDevice, speedrun = false) {
 			if (phase !== 'idle') return;
 			pendingOver = over;
+			pendingSpeedrun = speedrun;
 			phase = 'credits';
 			options.onOpen();
 			options.onSilence();
@@ -66,9 +73,10 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 		startOver(over: RunOver) {
 			if (phase !== 'idle') return;
 			pendingOver = null;
+			pendingSpeedrun = false;
 			phase = 'scores';
 			options.onOpen();
-			scores.show(over);
+			scores.show(over, { speedrun: false });
 		},
 		step(dtMs: number, device: InputDevice) {
 			if (phase === 'credits') credits.step(dtMs, device);
@@ -82,6 +90,7 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 		close() {
 			phase = 'idle';
 			pendingOver = null;
+			pendingSpeedrun = false;
 			credits.close();
 			scores.close();
 		},

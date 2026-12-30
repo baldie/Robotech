@@ -140,6 +140,11 @@ export const SCOUT = {
 	 * further off, and takes `restMs` to come back. Once it is up it is committed,
 	 * and turns only `turn` as fast: running from it is no use, and a dive to the
 	 * side is.
+	 *
+	 * On a hit (#3739): `damage` is a third of an unarmoured pilot's health so
+	 * full health survives two swipes and falls on the third; a surviving swipe
+	 * knocks them away (`knock`, m/s) and grants `invincibleMs` across all
+	 * attackers.
 	 */
 	claw: {
 		reach: 3.3,
@@ -149,7 +154,10 @@ export const SCOUT = {
 		restMs: 500,
 		slack: 0.5,
 		arc: 0.8,
-		turn: 0.2
+		turn: 0.2,
+		damage: 1 / 3,
+		invincibleMs: 1500,
+		knock: { foot: 12, bike: 10, car: 6 }
 	},
 	/** A quarry in sight nearer than this (m) it is after, whatever it feels; past it, a cracked cell is worth more to it (#2900). */
 	sure: 12,
@@ -504,8 +512,8 @@ export interface Worth {
 
 /**
  * Who settles what a Scout does next where it has a real choice, in place of the
- * shipped order (#3507, ./swarm: never by default). It is handed what this Scout senses,
- * remembers and may do, and no more. Null, or nobody to ask: as shipped.
+ * pre-swarm order (#3507, ./swarm: Directed by default since #3734). It is handed what
+ * this Scout senses, remembers and may do, and no more. Null, or nobody to ask: as before #3734.
  */
 export interface ScoutPicks {
 	/** Whether it keeps after the quarry it has in its sight, `at` there, with a cell cracked open felt too. */
@@ -848,11 +856,22 @@ function likeliest(
 }
 
 /** Whether its claw, from where it is, would come down on `q`: in reach, in front, and nothing between. */
-function inReach(s: Scout, q: ScoutQuarry, w: ScoutWorld, slack: number): boolean {
+function inReach(
+	s: Scout,
+	q: ScoutQuarry,
+	w: ScoutWorld,
+	slack: number,
+	floorY = s.position.y
+): boolean {
 	const { claw } = SCOUT;
 	const { position: a } = s;
 	const { position: b } = q;
-	if (apart(a, b) > claw.reach + slack || Math.abs(b.y - a.y) > claw.high) return false;
+	if (
+		apart(a, b) > claw.reach + slack ||
+		b.y > a.y + claw.high ||
+		b.y < Math.min(a.y, floorY) - claw.high
+	)
+		return false;
 	if (Math.abs(wrap(toward(a, b) - s.heading)) > claw.arc) return false;
 	// Straight across, or down from as high as it stands, over what is low: a truck, its load
 	// (#3151). All the way to them, so a wall they stand just inside of still keeps it off.
@@ -1399,6 +1418,7 @@ export function stepScout(
 	let clawed: Vec3 | undefined;
 	const tears = () => !going && level(goal.at) && wallInReach(moved, quarry!, w, fallen);
 	const clawTiming = scoutEdgeClaw(edge);
+	const floorY = on === undefined ? position.y : sky.roof(on)!.surface(position.x, position.z);
 	if (
 		!claw &&
 		!barred &&
@@ -1406,13 +1426,13 @@ export function stepScout(
 		!flees &&
 		has &&
 		quarry &&
-		(inReach(moved, quarry, w, 0) || tears())
+		(inReach(moved, quarry, w, 0, floorY) || tears())
 	)
 		claw = { phase: 'raise', ms: 0 };
 	else if (claw?.phase === 'raise' && claw.ms >= clawTiming.raiseMs)
 		claw = { phase: 'swipe', ms: 0 };
 	else if (claw?.phase === 'swipe' && claw.ms >= SCOUT.claw.swipeMs) {
-		struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack);
+		struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack, floorY);
 		if (!struck) clawed = clawTip(moved);
 		claw = { phase: 'rest', ms: 0 };
 	} else if (claw?.phase === 'rest' && claw.ms >= clawTiming.restMs) claw = null;
