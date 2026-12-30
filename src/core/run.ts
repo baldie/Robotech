@@ -1458,6 +1458,8 @@ export interface Run {
 	readonly hand?: Hand | null;
 	/** What is in the Cyclone's tank (#2897, earth/cells); absent without its rules. */
 	readonly tank?: Bar;
+	/** Keep Protoculture Full (#4044, earth/fullTank, debug): that tank never goes down. False: it was on, earlier this run. */
+	readonly fullTank?: boolean;
 	/** The Earth town's cells (#2897): what the pilot has of them, the loose droplets, and when the next turns up; absent without their rules. */
 	readonly cells?: Cells;
 	/** The targeting beacon and its strike this run (#927); absent or null without its rules. */
