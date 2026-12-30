@@ -13,6 +13,6 @@
     "CARD CHECKS: #3817 (bug #3996 on the slash's look; do not check again unless it lands) and #3816 done 2026-12-30. Nothing left to check until whichever of #4017 to #4019 David says A to is live. Run one npm run shot at a time for a check: two in parallel drew old models.",
     "CREATIVE PASS 2026-12-30: filed #4017 (drop a mine off the Cyclone), #4018 (last wreck), #4019 (gas pumps blow up). Held back: the water tower topples when a leg is shot out. Ledger PR #4020. Report thread 099f5c9e: resolve once all three are answered. Next pass: record his answers in ideas.md.",
     "VERDICT 2026-12-30 16:47Z: David KEPT #3816 (card #4034, A): 'the player needs to slide after jumping off - not just appear stopped while the bike goes on.' Built as #4042, which also turns it on for everyone. Record as kept in ideas.md with that quote. Lesson: a body leaving something at speed keeps its momentum; say so in the card. If #4017 gets an A, it shares the Get off button, so it should follow #4042.",
-    "READ FIRST next pass: the Invid colony spec merged 2026-12-30 (#4049, docs/superpowers/specs); do not propose Invid behaviour it already plans."
+    "READ FIRST next pass: the Invid colony spec merged 2026-12-30 (#4049, tools/invid/swarm/colony-v2.md); do not propose Invid behaviour it already plans."
   ]
 }
