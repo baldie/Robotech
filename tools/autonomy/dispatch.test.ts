@@ -1336,6 +1336,39 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 		]);
 		expect(render(p)).toContain('#1670 [red-main] Red ci on main: bytes');
 	});
+	it('starts the red-main bug even when stuck PRs fill the cap', () => {
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const p = run(
+			[redBug, ...nums.map((k) => issue(70 + k)), issue(90)],
+			nums.map((k) => pr(101 + k, 70 + k, { mergeableState: 'dirty' }))
+		);
+		expect(p.free).toBe(0);
+		expect(p.next).toHaveLength(FIXTURE_CAP);
+		expect(p.next[0]).toMatchObject({ tier: 'red-main', number: 1670 });
+		// The last waiting PR gives up its place, and no new ticket starts.
+		expect(p.queue.map((i) => i.number)).toEqual([100 + FIXTURE_CAP, 90]);
+	});
+	it('starts the live-game bug, then the red-main bug, when stuck PRs fill the cap', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const p = run(
+			[redBug, live, ...nums.map((k) => issue(70 + k))],
+			nums.map((k) => pr(101 + k, 70 + k, { mergeableState: 'dirty' }))
+		);
+		expect(p.next).toHaveLength(FIXTURE_CAP);
+		expect(p.next.slice(0, 2).map((i) => i.number)).toEqual([2000, 1670]);
+	});
+	it('counts running follow-ups against the cap, for the red-main bug too', () => {
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-cloud run=fu-1 until=${LATER} -->`
+		};
+		const running = nums.map((k) => ({ ...red(101 + k, 70 + k), comments: [lease] }));
+		const p = run([redBug, ...nums.map((k) => issue(70 + k))], running);
+		expect(p.next).toEqual([]);
+		expect(p.queue.map((i) => i.number)).toContain(1670);
+	});
 	it('puts a broken live game ahead of everything, the red-main bug too (#2793)', () => {
 		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
 		const p = run(
