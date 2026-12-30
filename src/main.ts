@@ -5821,8 +5821,9 @@ engine.runRenderLoop(() => {
 			graze.jolt(shieldTuning.downShake * 0.6 * step.ram.strength);
 			document.body.dataset['rams'] = String(Number(document.body.dataset['rams'] ?? 0) + 1);
 		}
-		// Death (#441): a hull hit throws sparks; the killing blow bursts and stops the world.
+		// Death (#441): a hull hit throws sparks; a surviving Earth swipe jolts (#3739); the killing blow bursts and stops the world.
 		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
+		if (step.death?.pilot) graze.jolt(ARMOUR_FELT.blow);
 		if (step.death?.mia) {
 			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
 			// On foot on Earth (#3461) David's take plays instead, or under the blast that did it.
