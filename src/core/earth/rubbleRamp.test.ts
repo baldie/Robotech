@@ -11,6 +11,7 @@ import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/stepWorld.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
+import { TOWN } from './town';
 import { HEAPS, ridden, rough, ways } from './rubbleRamp.checks';
 
 const SOME = HEAPS.filter((_, i) => i % 8 === 0);
@@ -114,10 +115,11 @@ describe('running armour folded into its wheels (#3827)', () => {
 			[1, -1],
 			[0, 1]
 		] as const) {
-			const run = after(armoured(), 40, stick(forward, right));
+			// Past the end of the main street, with room to either side.
+			const run = after(armoured(TOWN.mainReach + 5), 40, stick(forward, right));
 			const { vx, vz } = run.drive!;
 			const pace = Math.hypot(vx, vz);
-			// The last of it still in armour: past that it is a bike on the pavement, with bins to hit.
+			// The last of it still in armour: past that it rolls as a bike does.
 			const end = folds(run, STILL)
 				.filter((q) => inArmour(q.run.drive))
 				.at(-1)!.run.drive!;
