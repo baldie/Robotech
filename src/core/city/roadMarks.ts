@@ -435,14 +435,17 @@ export function roadTest(
 /**
  * Whether a block's paving is a shopping street's (#1046, P.pavers): most of
  * its frontage, by length, on shotengai streets. Its kerbs are the streets'.
+ * Asked of the whole block, so every piece it was cut into (round a pre-built
+ * building's floor, a bunker's well, the hull, the avenue) is laid alike (#3781).
  */
 export function shotengaiPaving(layout: CityLayout, g: GroundSlab): boolean {
 	if (layout.gridPaving || g.kind !== 'paving') return false;
+	const b = g.block ?? g;
 	let on = 0,
 		all = 0;
 	for (const s of layout.streets) {
 		const half = s.width / 2;
-		const [lo, hi, a0, a1] = s.axis === 'x' ? [g.z0, g.z1, g.x0, g.x1] : [g.x0, g.x1, g.z0, g.z1];
+		const [lo, hi, a0, a1] = s.axis === 'x' ? [b.z0, b.z1, b.x0, b.x1] : [b.x0, b.x1, b.z0, b.z1];
 		const facing =
 			Math.abs(lo - (s.at + half)) < 0.5 || Math.abs(hi - (s.at - half)) < 0.5 ? true : false;
 		if (!facing) continue;
