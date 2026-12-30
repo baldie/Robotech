@@ -1,8 +1,9 @@
 /**
- * Where the city's planters stand (#3549). Each is laid out by its middle, but
- * its box is 3 to 4.8 m from there to a side, square to the grid: some reached
- * out over the avenue's or the hull road's kerb, stood in a street lamp or in
- * another planter, or left a shop door too little room to walk out of.
+ * Where the city's planters stand (#3549, #3778). Each is laid out by its
+ * middle, but its box is 3 to 4.8 m from there to a side, square to the grid:
+ * some reached out over the avenue's or the hull road's kerb, stood in a
+ * street lamp, tree, bench or another planter, or left a shop door too little
+ * room to walk out of.
  *
  * So once the street's props are all laid, each planter that does is stood on
  * the nearest spot where it does none of that, and nothing else moves: no draw
@@ -19,8 +20,15 @@ const KERB_GAP = 0.3;
 const WALL_GAP = 1.1;
 /** Between a planter's box and another's: a pilot walks between, or they stand apart enough to read as two. */
 const PLANTER_GAP = 1;
-/** Between a planter's box and a lamp's middle. */
-const LAMP_GAP = 0.6;
+/**
+ * Between a planter's box and the middle of a street prop it must not sit in or
+ * clip (#3549, #3778): each no wider than `ROOM` so a settled planter stays put.
+ */
+const KEEP_GAP: Partial<Record<PropKind, number>> = {
+	lamp: 0.6,
+	tree: 0.6,
+	bench: 1.5
+};
 /** The sizes a planter with no room at its own is tried at: the smallest laid, then a tub. */
 const SMALLER = [1, 0.7];
 /** How far a planter may be stood from where it was laid, and the steps it is tried in (m). */
@@ -30,7 +38,7 @@ const STEP = 0.5;
 const NEAR = REACH + 12;
 
 /** How much room a moved planter leaves round the middle of what stands there already (m); 1 for the rest. */
-const ROOM: Partial<Record<PropKind, number>> = { car: 2.5, sedan: 2.8, van: 2.8, bench: 1.2 };
+const ROOM: Partial<Record<PropKind, number>> = { car: 2.5, sedan: 2.8, van: 2.8, bench: 1.5 };
 
 type Ground = Pick<
 	CityLayout,
@@ -89,7 +97,7 @@ const OFFSETS: readonly (readonly [number, number])[] = (() => {
 	return out.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 })();
 
-/** `props` with every ground planter stood clear of the roads, the buildings, the lamps and the other planters. */
+/** `props` with every ground planter stood clear of the roads, the buildings, the lamps, the trees, the benches and the other planters. */
 export function settlePlanters(props: readonly Prop[], city: Ground): Prop[] {
 	const planters = props.filter((p) => p.kind === 'planter' && p.y === 0);
 	const others = props.filter((p) => p.kind !== 'planter' && p.y === 0);
@@ -107,11 +115,11 @@ export function settlePlanters(props: readonly Prop[], city: Ground): Prop[] {
 		const reach = boxOf(p.x, p.z, p.size, REACH + WALL_GAP);
 		const lots = walls.filter((r) => overlaps(r, reach));
 		const about = near(others);
-		const lamps = about.filter((q) => q.kind === 'lamp');
+		const kept = about.filter((q) => KEEP_GAP[q.kind] !== undefined);
 		const before = near(stood);
 		const clear = (x: number, z: number, size: number) =>
 			!lots.some((r) => overlaps(r, boxOf(x, z, size, WALL_GAP))) &&
-			!lamps.some((q) => holds(boxOf(x, z, size, LAMP_GAP), q.x, q.z)) &&
+			!kept.some((q) => holds(boxOf(x, z, size, KEEP_GAP[q.kind]!), q.x, q.z)) &&
 			!onRoad(city, boxOf(x, z, size, KERB_GAP));
 		const apart = (list: readonly Prop[], x: number, z: number, size: number, gap: number) =>
 			!list.some((q) => overlaps(boxOf(q.x, q.z, q.size), boxOf(x, z, size, gap)));
