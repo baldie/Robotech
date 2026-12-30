@@ -73,12 +73,17 @@ describe('who the Regis takes over (#3916)', () => {
 		const [s, big, dug, giant] = [scout(1), soldier(2), trooper(3), enforcer(4)];
 		for (const free of [s, big, dug, giant]) expect(busy(free), kindOf(free)).toBe(false);
 		const aims = { phase: 'aim', ms: 0, at: PLAYER } as const;
+		const fired = (ms: number) => ({ phase: 'rest', ms, at: PLAYER }) as const;
+		const rests = { ...big, soldier: { ...big.soldier!, laser: fired(900) } };
+		expect(busy(rests), 'its laser arm down again').toBe(false);
 		const all: Record<string, Scout> = {
 			'a claw up': { ...s, claw: { phase: 'raise', ms: 0 } },
 			'at a window': { ...s, mind: { ...s.mind, peek: 0 } },
 			'thrown off its feet': { ...s, knocked: { vx: 1, vz: 0, ms: 500 } },
 			down: { ...s, health: { ...s.health, left: 0 } },
 			'a laser aimed': { ...big, soldier: { ...big.soldier!, laser: aims } },
+			'its laser just fired': { ...big, soldier: { ...big.soldier!, laser: fired(100) } },
+			'its discs growing': { ...s, discs: { gun: { heldMs: 10, gone: 0 }, restMs: 0 } },
 			'under the ground': trooperAt(world, { x: -20, z: 0 }, 0, 3),
 			'its guns lit': { ...dug, trooper: { ...dug.trooper!, gun: { heldMs: 10, gone: 0 } } },
 			'its lights on': { ...giant, enforcer: { ...giant.enforcer!, phase: 'lights' } }
@@ -228,6 +233,12 @@ describe('when she speaks (#3916)', () => {
 		expect(step(near)).toMatchObject({ kind: 'starts', moment: 'wave' });
 		regis = { ...regis, speaks: null, quietMs: 0 };
 		for (let t = 0; t < 600; t++) expect(step(near)).toBeUndefined();
+		// One that comes while she speaks waits its turn.
+		const of = hears({ was: near, now: near, down: [PLAYER] });
+		const speaks = spoken(ready, of).regis;
+		expect(speaks.speaks).toMatchObject({ moment: 'down' });
+		const next = spoken(speaks, hears({ was: near, now: near, wave: WAVE })).regis;
+		expect(next.waits).toMatchObject({ moment: 'wave' });
 	});
 
 	it('is not in her quiet spell, and what happened then goes unsaid', () => {

@@ -37,6 +37,7 @@ import { ENFORCER } from './enforcer';
 import { shakenBy, type Rumble } from './houseHarm';
 import type { Spot } from './openGround';
 import { bleeding, limps, scoutUp, type Scout, type ScoutStep, type ScoutWorld } from './scout';
+import { scoutFiring } from './scoutDiscs';
 import { SOLDIER } from './soldier';
 import type { InvidKind } from './tremors';
 import { TROOPER } from './trooper';
@@ -56,6 +57,8 @@ export const REGIS = {
 	rare: 0.15,
 	/** She lets a moment go once it is this old (ms). A wave takes half a minute to come down, and then has to walk in. */
 	freshMs: { wave: 75_000, spotted: 4000, lost: 5000, down: 4000 },
+	/** A Soldier's laser arm is down again this long after it fired (ms). */
+	settleMs: 500,
 	/** How fast it turns to whoever she speaks of (radians a second). */
 	turn: {
 		scout: 2.4,
@@ -163,12 +166,13 @@ export function busy(s: Scout, rumbles: readonly Rumble[] = []): boolean {
 	const { soldier, trooper, enforcer, mind } = s;
 	if (soldier) {
 		const { point, laser, duck, search } = soldier;
-		return !!point || laser?.phase === 'aim' || duck > 0 || (!!search && search.phase !== 'to');
+		const lases = !!laser && (laser.phase === 'aim' || laser.ms < REGIS.settleMs);
+		return !!point || lases || duck > 0 || (!!search && search.phase !== 'to');
 	}
 	if (trooper) return trooper.phase !== 'up' || trooper.sunk > 0 || trooper.gun.heldMs !== null;
 	if (enforcer) return enforcer.phase !== 'walk' || enforcer.gun.heldMs !== null;
-	// At a window (#3237), or bent over a Flower of Life (#3228).
-	return mind.peek !== undefined || !!mind.tends;
+	// Its discs on their way (#3895), at a window (#3237), or bent over a Flower of Life (#3228).
+	return scoutFiring(s) || mind.peek !== undefined || !!mind.tends;
 }
 
 /** The one of `invid` she takes to speak to `it`, the players at `ears`; null: nobody, or nobody yet. */
@@ -279,7 +283,16 @@ export function spoken(
 		return Array.from({ length: many }, rnd);
 	};
 	const news = her.wave !== wave.index && wave.fighting;
-	if (news) her = { ...her, wave: wave.index };
+	/** `it` waits for one to be said through, if nothing more pressing does. */
+	const wait = (it: Happened) => {
+		if (!pressing(it, her.waits)) return;
+		const [sort, which] = draw(2) as [number, number];
+		her = { ...her, waits: { ...it, ms: 0, sort, which } };
+	};
+	if (news) {
+		her = { ...her, wave: wave.index };
+		wait({ moment: 'wave', at: null });
+	}
 
 	const { speaks } = her;
 	if (speaks) {
@@ -306,19 +319,11 @@ export function spoken(
 	}
 
 	const quietMs = Math.max(0, her.quietMs - STEP_MS);
-	let { waits } = her;
-	waits = waits && { ...waits, ms: waits.ms + STEP_MS };
-	if (waits && waits.ms > REGIS.freshMs[waits.moment]) waits = null;
-	const heard: readonly (Happened | null)[] = [
-		news ? { moment: 'wave', at: null } : null,
-		quietMs ? null : happened(hears)
-	];
-	for (const it of heard)
-		if (it && pressing(it, waits)) {
-			const [sort, which] = draw(2) as [number, number];
-			waits = { ...it, ms: 0, sort, which };
-		}
-	her = { ...her, waits, quietMs };
+	const old = her.waits && { ...her.waits, ms: her.waits.ms + STEP_MS };
+	her = { ...her, quietMs, waits: old && old.ms > REGIS.freshMs[old.moment] ? null : old };
+	const it = quietMs ? null : happened(hears);
+	if (it) wait(it);
+	const { waits } = her;
 	const s = waits && !quietMs ? chosen(waits, now, ears, rumbles) : null;
 	if (!waits || !s) return { regis: her };
 
