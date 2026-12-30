@@ -495,6 +495,7 @@ import {
 	type Tier
 } from './combat/damage';
 import { armFoe, type FoeShieldTuning } from './combat/foeShield';
+import { flyingHeld } from './heldFlying';
 import {
 	AIM_UNNAMED,
 	createMissiles,
@@ -6347,7 +6348,8 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	input.ready?.();
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
 	const still: Run = {
-		...owing(run, (exit || !!run.tapOwed) && !tap && !held),
+		// What they have in the air is theirs, so it holds even in a world that goes on (#3943).
+		...owing(flyingHeld(run), (exit || !!run.tapOwed) && !tap && !held),
 		craftBefore: run.craft,
 		footBefore: run.foot,
 		roll: 0,
