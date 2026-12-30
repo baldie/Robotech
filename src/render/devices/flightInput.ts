@@ -401,6 +401,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const machineCrouchKey = (code: string) =>
 		guardian && !foot && (KEYS.crouch as readonly string[]).includes(code);
 	let padMachineCrouch = false;
+	/**
+	 * Focus left with a pad held (#4003): the held sets keep their members, so a
+	 * trigger still down on return is no new press, but nothing reads them as held
+	 * until the first poll back with focus.
+	 */
+	let padBlind = false;
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -445,6 +451,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		radarLatch = false;
 		buttonFire = false;
 		padFire = false;
+		padMove = { x: 0, y: 0, sprint: false };
+		padLook = { x: 0, y: 0 };
+		padCrouch = false;
+		padMachineCrouch = false;
+		padBlind = true;
 		transformButton.clear();
 		keys.clear();
 		fingers.clear();
@@ -808,6 +819,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 
 	function pollFrame() {
 		if (!flightFocused()) return;
+		padBlind = false;
 		const pads = gamepads();
 		const connected = new Map<number, Commands>();
 		padMachineCrouch = false;
@@ -1078,7 +1090,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** The suit's radar button held this step (#1158): held now, or pressed since the last step. */
 	function readRadar() {
 		const mouse = mouseUse || mouseRadar;
-		const held = radarLatch || mouse || down('fire') || padUseHeld.size > 0 || touchRadarHeld();
+		const held =
+			radarLatch || mouse || down('fire') || (!padBlind && padUseHeld.size > 0) || touchRadarHeld();
 		radarLatch = false;
 		return held;
 	}
@@ -1159,7 +1172,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** Held now, whatever the scheme: the key, the pad's button or the on-screen one. */
 	function useHeldNow(): boolean {
 		if (!footOn || !guardian) return false;
-		if (buttonExitHeld || padExitHeld.size > 0) return true;
+		if (buttonExitHeld || (!padBlind && padExitHeld.size > 0)) return true;
 		return (KEYS.exit as readonly string[]).some((code) => keys.has(code));
 	}
 	function sampleStep(dtMs: number): InputIntent {
