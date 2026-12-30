@@ -81,7 +81,8 @@
 | Dressing an Earth house in one piece makes a 190-900 ms frame (E50/E51's suspect) | 0 | closed: the harness's clock stopped 32.9 ms into a frame, so the planner's time budget never ran out; clock fixed | E52 |
 | PR #3977 (bigger Earth city) slows the town | 0 | closed on cloud: median +0.4 to +1.4 ms, +40 draws, +14 MB live heap | E52 |
 | The Earth plants and rocks are the town's cost at wave 11 | 0 | closed on cloud: 30 draws, about 50k triangles, 0.6-1.6 ms of 19 ms in town; not the main part | E53 |
-| Every `InstanceSet` item is drawn with all its instances out of view → a sphere per instance, asked per camera | 1 | open (PR #4035, #4028): draws -36% in town, -22% at wave 11, pictures the same | E54 |
+| Every `InstanceSet` item is drawn with all its instances out of view → a sphere per instance, asked per camera | 1 | kept (PR #4035, merged 2026-12-30): draws -36% in town, -22% at wave 11, pictures the same; trend draws 328 -> 287 at its merge | E54 |
+| Each Scout's and Soldier's body is made in the frame it first lands, and a Soldier's corners are searched again for each (#4134) → make them at load, measure once | 1 | open (PR #4139): wave 11's arrival, longest frame `106-124 -> 13-15 ms`, frames over 16.67 `7 -> 0`, 3 of 3 | E55 |
 
 ## Experiments
 
@@ -1308,3 +1309,34 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E54 update — merged, 2026-12-30
 
 - PR #4035 merged as `21f88a7e` (17:42:21Z), #4028 closed. Still to do: read lower draws than 328 on the trend at or after that commit, then mark it kept.
+
+### E55 — The bodies a wave makes as it arrives (E52's lead)
+
+- **Status:** open until merged
+- **Commit:** `951bd799` · **PR:** #4139 (#4134)
+- **Prior attempts:** E43 made two Soldiers at load for wave 4: rejected, `19 20 19 -> 22 17 20`. Different here: the rig's corner search is remembered per file, the wave is 11, and Scouts are tried too.
+- **Predeclared:** profiler OFF, 3 loads an arm, two side by side, `land:1900` of `at=chase&wave=11`. Arms: main; one Soldier waiting with its rig remembered (S); S and 8 Scouts waiting (SC). **Rejection:** an arm is kept only if both the longest frame and the count of frames over 16.67 ms in the arrival window fall in all three pairs, and the wait behind the card does not grow beyond its spread.
+- **Amended before the final arm (2026-12-30 23:10Z):** wave 11 brings two Soldiers and ten Scouts, so S and SC were too few. Final arm F: two Soldiers and sixteen Scouts waiting (the most `waveCounts` ever asks for). The window was too wide and one SC load ran on a slow stretch of the machine (p50 10.1 against 8.4), so the count is now taken from the first body shown to the last (draws 78 to 94, the same steps in every build). Same rejection rule, fresh pairs.
+- **Reproduced:** 2 profiled loads on main: the first body frame 131 and 120 ms, of it the Soldier's corner search 80 and 71, its model copy 33 and 27; six later frames of 23-77 ms each copy one Scout.
+- **Before / after (arm F, `harness/arriveWave.py`):**
+
+| | main | F |
+|---|---|---|
+| Longest frame (ms) | 106 115 124 | 13 14 15 |
+| Frames over 16.67 ms | 7 7 7 | 0 0 0 |
+| Median, whole run (ms) | 7.7 7.4 7.9 | 7.8 7.3 7.9 |
+| Wait behind the card (s) | 12.7 11.3 10.6 | 11.1 11.2 11.6 |
+| JS heap at the end (MB, noisy) | 201 192 198 | 178 198 191 |
+
+- **Earlier arms, too few bodies:** S longest 36 37 43, SC 40 37 42, against main 111 110 122. SC's third load ran on a slow machine and failed the count as first written.
+- **The card waits:** with both files held back 25 s (`harness/lateRun.ts`, `LATE=25000`), the ready pass took 24.9 s. At 5 s the test proves nothing: the load is longer than that anyway.
+- **Visual evidence:** `shot earth-soldier-point`: main against itself 366 px of 921,600, main against the fix 268 and 313. One pose, desktop size. CI's `visual` decides the rest.
+- **My mistake on the way:** a filter that began at frame 1650 hid the long frame at f1600 and f1618, and I read that for a few minutes as "the profiler inflates it". It does not: 94-124 ms with it off, 120-131 with it on.
+- **E43's rejected half** (Soldiers at load, wave 4) was right for its frame, 19-20 ms; why that one did not show this cost is not explained.
+- **Not covered:** a real phone, a graphics card, waves other than 11.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge. Then the rest of the wave 11 town frame (drawing about 9 of 18 ms), and the frame a house falls (E52).
+
+### E54 update — kept, 2026-12-30
+
+- Trend draws read 328 through `d5cb9c29` and 287 from `21f88a7e` (its merge) on; active meshes 190 to 161. Kept. Trend reviewed to `53d7fa1e`: draws flat at 287, no flags.

@@ -47,11 +47,11 @@ const wall = async () => { await page.evaluate('window.__mute = false'); const o
 const run = async (p: string, n: number) => { phase = p; for (let i = 0; i < n; i++) { await frame(); if (PIX.has(f)) await wall(); } };
 await page.locator('#scene').focus(); await run('warm', 10);
 await page.evaluate('window.__mute = true'); await run('mute', 10);
-await cdp.send('Profiler.start');
+if (!process.env.NOPROF) await cdp.send('Profiler.start');
 // PLAN: comma list of name:frames:+Key:-Key...
 for (const part of (process.env.PLAN ?? 'smash:300:+KeyW:+KeyQ').split(',')) { const [n, k, ...keys] = part.split(':'); for (const key of keys) await (key[0] === '@' ? page.evaluate((s) => { const e = document.querySelector(s) as HTMLElement | null; console.log('CLICK', s, !!e); e?.click(); (window as any).__clicked = !!e; }, key.slice(1)) : key[0] === '+' ? page.keyboard.down(key.slice(1)) : key[0] === '-' ? page.keyboard.up(key.slice(1)) : page.keyboard.press(key)); await run(n!, Number(k)); }
 const died = !!last.runOver; if (pix.length) console.log('PIX', JSON.stringify(pix));
-const { profile } = await cdp.send('Profiler.stop'); await page.evaluate('window.__mute = false'); await frame();
+const { profile }: any = process.env.NOPROF ? { profile: { nodes: [], startTime: 0, samples: [], timeDeltas: [] } } : await cdp.send('Profiler.stop'); await page.evaluate('window.__mute = false'); await frame();
 await page.screenshot({ path: `${out}.png` });
 // Split the profile per slow frame: self time by function, and the heaviest named callers (inclusive).
 const N = new Map<number, any>(profile.nodes.map((n: any) => [n.id, n])); const par = new Map<number, number>(); for (const n of profile.nodes) for (const c of n.children ?? []) par.set(c, n.id);
