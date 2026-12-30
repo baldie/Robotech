@@ -33,6 +33,7 @@ import { introEnabled, pickIntroTuning } from '../intro/launch';
 import { NEW_SDF1_LAYOUT } from '../mission/breach';
 import { pickIntruderAi, type IntruderAi } from '../mission/tactics';
 import { SLIPSTREAM } from '../mission/slipstream';
+import { pickMissionText } from '../nudge/lines';
 import { occluders, pickOcclusion } from '../world/occlusion';
 import { spaceWorld } from '../world/space';
 import { pickContact } from '../world/contact';
@@ -143,6 +144,8 @@ export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null)
 		...(pickAimHelp(search) ? { gun: withAimHelp(GUN) } : {}),
 		// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
 		slipstream: SLIPSTREAM,
+		// Mission text (#3829), off until David has played it.
+		nudge: pickMissionText(search),
 		guardian:
 			guardianTuning && code
 				? {
