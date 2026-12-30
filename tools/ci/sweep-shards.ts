@@ -42,10 +42,12 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
 	// The same, for #3513.
 	'tools/invid/swarm/final.sweep.test.ts': 40,
-	// The same, for #3510.
-	'tools/invid/swarm/course.shipped.sweep.test.ts': 66,
-	'tools/invid/swarm/course.a.sweep.test.ts': 66,
-	'tools/invid/swarm/course.b.sweep.test.ts': 66,
+	// The same, for #3510 and #3514.
+	'tools/invid/swarm/course.shipped.sweep.test.ts': 75,
+	'tools/invid/swarm/course.a.sweep.test.ts': 75,
+	'tools/invid/swarm/course.b.sweep.test.ts': 75,
+	'tools/invid/swarm/course.c.sweep.test.ts': 75,
+	'tools/invid/swarm/course.found.sweep.test.ts': 18,
 	'tools/invid/swarm/course.broken.sweep.test.ts': 44,
 	// The same, for #3570.
 	'src/core/earth/armourJump.sweep.test.ts': 185,
@@ -169,6 +171,7 @@ export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/office.test.ts': 10,
 	'src/core/earth/homeSolids.test.ts': 10,
 	'src/core/players/held.test.ts': 9,
+	'tools/invid/swarm/verify.test.ts': 10,
 	'tools/invid/swarm/course.test.ts': 9,
 	'src/core/earth/skyfall.test.ts': 9,
 	'src/core/net/useElsewhere.test.ts': 9,
