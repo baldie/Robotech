@@ -171,8 +171,6 @@ export interface EnforcerStep extends ScoutStep {
 	/** Its beam is on, this step; `begins`: from this step. */
 	readonly sweeps?: BeamLine;
 	readonly begins?: true;
-	/** A pair of discs is let go from its chin: from here, at that. */
-	readonly fires?: { readonly shot: string; readonly barrels: readonly Vec3[]; readonly at: Vec3 };
 }
 
 /** Where its beam comes from, as it stands. */

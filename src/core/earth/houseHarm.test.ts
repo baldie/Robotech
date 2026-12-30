@@ -131,10 +131,10 @@ describe('who can bring a house down (#3418)', () => {
 });
 
 /** The run played on, whole steps, till `s` have gone. */
-function play(run: Run, s: number): RunStep[] {
+function play(run: Run, s: number, r = rules): RunStep[] {
 	const steps: RunStep[] = [];
 	for (let k = 0; k < (s * 1000) / STEP_MS; k++) {
-		const step = stepRun(run, STAND, rules);
+		const step = stepRun(run, STAND, r);
 		steps.push(step);
 		run = step.run;
 	}
@@ -144,6 +144,9 @@ const scoutBy = (off: number): Scout => scoutAt(world, { x: plan.x0 - off, z: mi
 
 describe('a Scout at a house (#3418)', () => {
 	it('tears at the wall between it and a pilot it sees inside, never past the last leg', () => {
+		// By its claws alone: with nothing to carry its discs (#3895) it fires none.
+		const { world: town, start: starts } = rules.scouts!;
+		const clawsOnly = { ...rules, scouts: { world: town, start: starts } };
 		// In at a ground floor window of each home, a pilot 3 m back from it.
 		const tore = homesOf(layout.buildings).flatMap(({ building, b, id }) => {
 			const w = homeWindows(b, id).find((p) => p.y0 < 3);
@@ -153,7 +156,7 @@ describe('a Scout at a house (#3418)', () => {
 			const facing = Math.atan2(-w.out[0], -w.out[1]);
 			const start = placePilot(away(), rules, off(-3), facing + Math.PI);
 			const s = scoutAt(world, off(6), facing);
-			const steps = play({ ...start, scouts: [s] }, 8);
+			const steps = play({ ...start, scouts: [s] }, 8, clawsOnly);
 			const end = steps.at(-1)!.run;
 			const clawed = steps.flatMap((x) => x.invidHits ?? []);
 			const took = end.ruins?.buildings.hurt[building];

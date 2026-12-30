@@ -5932,6 +5932,8 @@ export interface Hit {
 	readonly building?: number;
 	/** On the pilot: which Invid dealt the blow (#3571), carried onto a car it sets off. */
 	readonly invid?: InvidKind;
+	/** On the pilot: a Scout's disc (#3895), too light to knock them back, to make them safe after it, or to mark a car or the Cyclone's armour. */
+	readonly light?: true;
 }
 
 /** What a hit did. */
@@ -6134,6 +6136,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					: rules?.drive?.tuning.classes[run.drive.cls].armour;
 			const guarded =
 				!!armourTuning && !!run.drive?.armour && run.drive.armour.k >= armourTuning.guards;
+			const isBike = !!(run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike);
+			if (hit.light && (guarded || (run.drive && !isBike && !(rules?.death && wrecked(run.drive)))))
+				return { run, events: [], at, hull: false, shield: null };
 			if (guarded) {
 				const plated = rules!.drive!.code.armourHit(run.drive, hit.source);
 				if (plated) {
@@ -6156,7 +6161,6 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					};
 				}
 			}
-			const isBike = !!(run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike);
 			const car = isBike ? null : run.drive;
 			if (car && rules?.drive && !hit.through && !(rules.death && wrecked(car))) {
 				const struck = rules.drive.code.hitCar(car, 1, hit.invid);
@@ -6199,12 +6203,12 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				const pilotHurt: PilotHurt = {
 					damage: prevDamage + hit.damage,
 					safeUntil:
-						hit.invid === 'scout'
+						hit.invid === 'scout' && !hit.light
 							? run.clock + SCOUT.claw.invincibleMs
 							: (run.pilotHurt?.safeUntil ?? 0)
 				};
 				let { drive, foot } = run;
-				if (hit.source) {
+				if (hit.source && !hit.light) {
 					if (drive && isBike) {
 						const v = awayVelocity(
 							drive.vx,
@@ -6631,7 +6635,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									others,
 									rumbles,
 									picks?.[k],
-									shelter
+									shelter,
+									!!troopers
 								));
 		now[k] = out.scout;
 		return out;
@@ -6659,12 +6664,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			rules
 		).run;
 	}
-	const pilotHurt = !next.death.mia && (next.pilotHurt?.damage ?? 0) > beforeHarm;
 	const lased = soldiers?.firing(next, went, quarry, rules);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
 	const flown = troopers?.flying(next, went, quarry, rules);
 	if (flown) next = flown.run;
+	const pilotHurt = !next.death.mia && (next.pilotHurt?.damage ?? 0) > beforeHarm;
 	const beforeSwarm = next.death.mia;
 	const swarm = royals?.swarming(next, went, quarry, rules);
 	if (swarm) next = swarm.run;
