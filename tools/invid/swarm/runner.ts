@@ -64,7 +64,9 @@ const CODE = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
  * between runs could let the last run into the next.
  */
 export function rulesFor(
-	c: Pick<SwarmCase, 'town' | 'words' | 'rng' | 'death' | 'soldiers' | 'royals' | 'cue'>
+	c: Pick<SwarmCase, 'town' | 'words' | 'rng' | 'death' | 'soldiers' | 'royals' | 'cue'>,
+	/** Lays the town out: afresh, unless ./v2/scene has the same one, unchanged (#4051). */
+	lay: typeof citySim = citySim
 ): RunRules {
 	const { town: seed } = c;
 	const led = c.soldiers || c.royals ? '&bigger=waves' : '';
@@ -75,7 +77,7 @@ export function rulesFor(
 		...{ seed, lowPower: false, arrival: false },
 		supplySeed: c.rng
 	});
-	const sim = citySim(data.search, seed, { lowPower: false, graze: data.graze });
+	const sim = lay(data.search, seed, { lowPower: false, graze: data.graze });
 	const rules = buildCityRules(data, CODE, { sim });
 	// A twin's one difference (#3504): how long a thrown cell calls, or how far a shot is felt.
 	const { decoy, blaster } = rules;
@@ -292,7 +294,8 @@ export function mindedRules(
 	c: SwarmCase,
 	tells = false,
 	orderLog = false,
-	profile?: SwarmProfile
+	profile?: SwarmProfile,
+	lay?: typeof citySim
 ): RunRules {
 	const { mind, table, orders } = c;
 	const plan = {
@@ -302,7 +305,7 @@ export function mindedRules(
 		...(orderLog ? { orderLog: true as const } : {}),
 		...(profile ? { profile } : {})
 	};
-	const { rules, why } = withSwarm(rulesFor(c), plan);
+	const { rules, why } = withSwarm(rulesFor(c, lay), plan);
 	if (why) throw new Error(`${c.id}: ${why}`);
 	return rules;
 }
@@ -329,11 +332,12 @@ export function runCase(
 	sink?: Sink,
 	tells = false,
 	orderLog = false,
-	profile?: SwarmProfile
+	profile?: SwarmProfile,
+	lay?: typeof citySim
 ): Summary {
 	const wrong = faultsOf(c);
 	if (wrong.length) throw new Error(`${c.id}: ${wrong.join('; ')}`);
-	let rules = mindedRules(c, tells, orderLog, profile);
+	let rules = mindedRules(c, tells, orderLog, profile, lay);
 	let run = beginRun(c, rules);
 	const roster = run.scouts!.map((s) => s.id).join();
 	const hasRoyals = (c.royals ?? 0) > 0;

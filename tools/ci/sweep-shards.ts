@@ -146,7 +146,10 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/earth/soldierIndoors.porch1.sweep.test.ts': 137,
 	'src/core/earth/soldierIndoors.porch2.sweep.test.ts': 169,
 	// One CI run, not the median (#3509).
-	'tools/invid/swarm/directed.sweep.test.ts': 59
+	'tools/invid/swarm/directed.sweep.test.ts': 59,
+	// One cloud-session run, not CI's median (#4051).
+	'tools/invid/swarm/v2/parity.sweep.test.ts': 65,
+	'tools/invid/swarm/v2/batch.sweep.test.ts': 30
 };
 
 /** The mean of the sweeps not listed. */
@@ -162,7 +165,10 @@ const OTHER_SECONDS = 6;
  */
 export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/scenarios.test.ts': 46,
+	// One cloud-session run (#4051), and the next.
+	'tools/invid/swarm/v2/batch.test.ts': 25,
 	'tools/invid/swarm/earth.test.ts': 22,
+	'tools/invid/swarm/v2/scene.test.ts': 22,
 	'tools/invid/swarm/runner.test.ts': 21,
 	'src/core/earth/invidWaves.test.ts': 19,
 	'src/core/earth/scoutFly.test.ts': 18,
