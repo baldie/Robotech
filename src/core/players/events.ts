@@ -137,6 +137,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	drive: theirs(),
 	cars: worlds((c) => c[0]?.at),
 	carBlasts: worlds((c) => c[0]?.at),
+	bolted: worlds(),
 	foot: theirs(),
 	ram: theirs((r) => r.at),
 	contacts: worlds(),

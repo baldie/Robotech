@@ -72,6 +72,9 @@ export function shakesOf(step: RunStep, rules: RunRules): Shake[] {
 			out.push({ at, reach: SHAKES.jog + (SHAKES.sprint - SHAKES.jog) * k });
 		}
 	}
+	// A Cyclone its rider jumped off (#3816), rolling on.
+	for (const { x, y, z } of step.run.cars?.filter((c) => kit?.code.runsLoose(c)) ?? [])
+		out.push({ at: { x, y, z }, reach: SHAKES.engine });
 	for (const { at } of step.armour?.bursts ?? []) out.push({ at, reach: SHAKES.blast });
 	return out;
 }

@@ -3491,7 +3491,7 @@ function sunk<P extends { readonly position: Vec3 }>(pilot: P): P {
  */
 function carsShown(pose: Parameters<typeof craftHeading>[0], alpha: number) {
 	const carry = run.mode && shownThrow(run.mode, (1 - alpha) * STEP_MS).carry;
-	if (!carry) return run.cars;
+	if (!carry) return rules.drive?.code.rollingShown(run.cars, alpha, STEP_MS) ?? run.cars;
 	const at = carriedCar(pose.position, craftHeading(pose), carry);
 	return run.cars?.map((c) => (c.id === carry.car ? stoodAt(c, at) : c));
 }
@@ -5351,6 +5351,7 @@ engine.runRenderLoop(() => {
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
 			carRams(step.drive.step);
 		}
+		carRams(step.bolted);
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
 		gearStepWarm(gearAudio, !!step.run.gear, gearAudioWanted);
 		if (step.landing) gearAudio?.step(step.landing, Math.round(step.run.clock / STEP_MS));

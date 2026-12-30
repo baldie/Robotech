@@ -1867,6 +1867,11 @@ export interface RunStep {
 	 */
 	readonly cars?: readonly CarStruck[];
 	/**
+	 * What a Cyclone rolling on with nobody on it (#3816, drive/bail) ran into
+	 * this step, as `drive.step` says it of one ridden. Absent: nothing.
+	 */
+	readonly bolted?: DriveEvent;
+	/**
 	 * Cars whose fuse burnt down this step (#1853, drive/fuse): the driven car
 	 * or a moved one, each where it blew, for the fireball, the boom and the
 	 * knock on the street round it. Absent: none.
@@ -6511,7 +6516,7 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * The protoculture at work this step (#2898, core/earth/feel), all the Invid
- * feel: the Cyclone's engine while it runs, a cracked cell (#2900), a torn Flower of Life (#3227), and
+ * feel: the Cyclone's engine while it runs, ridden or not, a cracked cell (#2900), a torn Flower of Life (#3227), and
  * the hand blaster as it fires.
  */
 function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
@@ -6520,8 +6525,16 @@ function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 	const engine = !!kit && !!d && !!kit.tuning.classes[d.cls].bike && kit.code.engineOn(d);
 	// From further off in armour (#2915).
 	const reach = engine ? FEEL.engine * kit.code.feltAs(d, kit.tuning.classes[d.cls].armour) : 0;
+	const loose = (kit && run.cars?.filter(kit.code.runsLoose)) || [];
 	return [
 		...(engine ? [{ at: { x: d.x, y: d.y, z: d.z }, reach, runs: true } as const] : []),
+		// One its rider jumped off (#3816), until it stops.
+		...loose.map(({ x, y, z }): Pulse => ({
+			at: { x, y, z },
+			reach: FEEL.engine,
+			runs: true,
+			empty: true
+		})),
 		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
 		...(rules.flowers?.code.tornPulses(run, rules) ?? []),
 		...(blaster?.ping ? [blaster.ping] : [])
@@ -9489,15 +9502,18 @@ function drive(
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
 		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
 		// Nor up on a roof (#3299), where they could never get back to it.
+		// Jumped off at speed (#3816, Experimental), the Cyclone rolls on by itself.
+		const jumps = press && jumpsOffNow(run, d, kit);
 		if (
-			(press || d.dry) &&
-			code.slowEnoughToLeave(d) &&
+			(((press || d.dry) && code.slowEnoughToLeave(d)) || jumps) &&
 			!code.inArmour(d) &&
 			!code.perched(d, world, rules)
 		) {
-			const out = code.leaveCar(d, car, world, foot.tuning);
-			if (out) {
-				const parked = code.parkCar(d, run.clock);
+			const beside = code.leaveCar(d, car, world, foot.tuning);
+			if (beside) {
+				const parked = jumps ? code.sentOn(d, run.clock) : code.parkCar(d, run.clock);
+				// Mid-chase, they go on looking where they looked.
+				const out = jumps ? { ...beside, yaw: pilot.yaw, pitch: pilot.pitch } : beside;
 				return {
 					pilot: out,
 					before: out,
@@ -9747,10 +9763,58 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 	return reported(step.run, harmed, rules);
 }
 
+/** Whether Get off now is a jump off the Cyclone at speed (#3816, drive/bail). Never in the opening, whose ride is its own. */
+const jumpsOffNow = (run: Run, d: Drive, kit: NonNullable<RunRules['drive']>): boolean =>
+	!run.opening && kit.code.jumpsOff(d, kit.tuning);
+
+/** The Cyclones rolling on with nobody on them (#3816, drive/bail), one step on. */
+function rolledLoose(step: RunStep, rules: RunRules): RunStep {
+	const kit = rules.drive;
+	const foot = rules.foot;
+	if (!kit || !foot || !step.run.cars?.some((c) => c.loose)) return step;
+	const { code, tuning, cars } = kit;
+	for (const { id } of step.run.cars.filter((c) => c.loose)) {
+		const { run } = step;
+		const m = run.cars!.find((c) => c.id === id)!;
+		const near = code
+			.nearCars(cars, run.cars, kit.condition, m, NEAR_CARS, tuning, kit.fuse)
+			.filter((o) => o.car.id !== run.drive?.id);
+		const rolled = code.rollLoose(
+			m,
+			run.cars!,
+			{
+				cars,
+				world: foot.world,
+				fence: kit.fence ?? null,
+				street: {
+					props: kit.props ?? null,
+					smashed: run.smashed?.length ? new Set(run.smashed) : null
+				},
+				near,
+				ends: (at, heading) => !!rules.storm?.stormTurn(at, heading)
+			},
+			STEP_MS,
+			tuning
+		);
+		const broke = rolled.event?.smashed?.map((s) => s.id);
+		step = {
+			...step,
+			run: {
+				...run,
+				cars: rolled.cars,
+				...(broke?.length ? { smashed: [...(run.smashed ?? []), ...broke] } : {})
+			},
+			...(rolled.event ? { bolted: rolled.event } : {})
+		};
+	}
+	return step;
+}
+
 /** Shoved or falling cars skid on (#1343, #2429, #3777), once a tick, whatever this player flies. */
 function skidded(step: RunStep, rules: RunRules): RunStep {
+	if (worldDone(step.run)) return step;
+	step = rolledLoose(step, rules);
 	const { run } = step;
-	if (worldDone(run)) return step;
 	const cars = slideMoved(run.cars, rules, run.drive?.id ?? null);
 	return cars === run.cars || !cars ? step : { ...step, run: { ...run, cars } };
 }
@@ -9801,7 +9865,10 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (kit.code.inArmour(run.drive)) return null;
 	if (run.drive && rules.foot && kit.code.perched(run.drive, parkedStreet(run, rules), rules))
 		return null;
-	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
+	if (run.drive)
+		return kit.code.slowEnoughToLeave(run.drive) || jumpsOffNow(run, run.drive, kit)
+			? 'out'
+			: 'slow';
 	if (!pilot.grounded) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227), a throw (#2900), a fill (#3436)
 	// or a salvage (#3438, #3942) alone takes only the hold, its tap left over (#3343; `useAtOnce`
