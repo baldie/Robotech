@@ -1507,6 +1507,10 @@ body.ended #carried {
 	#mission-line {
 		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
 	}
+	/* On foot (#3830): under the radar (#radar's top and size). */
+	body[data-foot]:not([data-foot='in'], [data-foot='']) #mission-line {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
+	}
 }
 /* ...and on its side: at the top, between the corners. */
 @media (max-height: 540px) {

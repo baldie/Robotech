@@ -7,7 +7,7 @@ export default choice({
 	param: 'missiontext',
 	label: 'Mission text',
 	about:
-		'A short line of what to do in space: Chase the intruder, and where the breach is if you are lost',
+		'A short line of what to do next, in space and in the yard on Earth; it comes back if you are stuck',
 	issue: 3829,
 	options: [
 		{ value: 'off', label: 'Off' },

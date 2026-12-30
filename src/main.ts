@@ -7892,7 +7892,9 @@ engine.runRenderLoop(() => {
 		dt
 	);
 	// Mission text (#3829): the line core has up, clear of the marker just placed.
-	missionLine.update(sensors && ended === null ? (run.nudge?.line ?? null) : null);
+	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
+	const speaks = (sensors || !!run.opening) && ended === null;
+	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];
@@ -7942,10 +7944,12 @@ engine.runRenderLoop(() => {
 		}))
 	]);
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
-	const machine =
-		run.hangar && spareTuning && !run.death.mia
-			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), true)
-			: null;
+	// ...or, on Earth, the Cyclone the mission text asks for (#3830), over its saddle.
+	const asked = run.nudge && 'bike' in run.nudge ? run.nudge.bike : null;
+	const askedBike = asked && { ...asked, y: asked.y + 1.9 };
+	const spares = run.hangar && spareTuning && !run.death.mia;
+	const attacked = !!spares && underAttack(run.hangar!, run.clock, spareTuning!);
+	const machine = machineMark(!!run.foot, attacked, !!spares, !!askedBike);
 	// The spare down on its hangar's deck is marked over its depot from the street (#2335).
 	const machineAt =
 		machine === 'spare'
@@ -7956,7 +7960,7 @@ engine.runRenderLoop(() => {
 					(i) => cityHere()?.layout.buildings[i]?.bunker,
 					run.foot?.position ?? null
 				)
-			: pose.position;
+			: (askedBike ?? pose.position);
 	machineMarker.update(machine, machine ? game.project(machineAt) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
 	// The targeting beacon too (#998), over where it lies or stands: every kind the radar always shows.

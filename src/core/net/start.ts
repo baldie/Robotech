@@ -51,7 +51,6 @@ import {
 	type RunRules
 } from '../run';
 import { isLineId, type LineId } from '../nudge/lines';
-import { createNudge } from '../nudge/space';
 import { furthestHangar } from '../spare/spare';
 import { createLift } from '../spacy/lift';
 
@@ -310,7 +309,7 @@ export function startRun(rules: RunRules, start: RunStart): Run {
 	}
 	// The opening (#2913) keeps it for the waves in town.
 	if (carried && run.opening) run = { ...run, opening: { ...run.opening, carried } };
-	if (start.told && run.nudge) run = { ...run, nudge: createNudge(start.told) };
+	if (start.told && run.nudge) run = { ...run, nudge: { ...run.nudge, told: start.told } };
 	if (start.opened) run = rules.opening?.code.skipped(run, rules) ?? run;
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
