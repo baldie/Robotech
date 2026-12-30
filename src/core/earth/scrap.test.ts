@@ -10,7 +10,7 @@ import { activeHold, repairNow, useOffer, type Run } from '../run';
 import { CELLS } from './cells';
 import * as waves from './invidWaves.checks';
 import { MINE } from './mines';
-import { layScrap, SCRAP, shining, type Scrap, type ScrapKind } from './scrap';
+import { layScrap, SCRAP, SCRAP_WORTH, shining, type Scrap, type ScrapKind } from './scrap';
 import {
 	at,
 	before,
@@ -147,7 +147,7 @@ describe('taking it (#3438)', () => {
 		const run = at(place);
 		expect(useOffer(run, rules)).toBe('salvage');
 		const steps = taken(run);
-		const worth = ['car', 'pump', 'generator', 'transformer'].includes(kind) ? 4 : 2;
+		const worth = SCRAP_WORTH[kind];
 		const outs = steps.flatMap((s) => (s.scrap?.out ? [s.scrap.out] : []));
 		expect(outs).toHaveLength(1);
 		expect(outs[0]!.pieces).toBe(worth);

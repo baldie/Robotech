@@ -41,8 +41,16 @@ export function wireScrap({ scene, run, rules, meters, say }: ScrapWireDeps) {
 			if (!kit || !r.scrap) return view?.frame([], [], clock, eye);
 			if (!asked) {
 				asked = true;
-				import('./scrapView')
-					.then((m) => (view = m.createScrapView(scene)))
+				Promise.all([import('./scrapView'), import('./kitView')])
+					.then(async ([m, k]) => {
+						const v = m.createScrapView(scene);
+						view = v;
+						try {
+							v.attachKit(await k.loadKit(scene, 'salvage'));
+						} catch (error: unknown) {
+							console.error('The salvage kit could not be loaded', error);
+						}
+					})
 					.catch((error: unknown) => console.error('The scrap could not be drawn', error));
 			}
 			const shown = kit.code.scrapShown(r, rules());

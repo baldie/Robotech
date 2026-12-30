@@ -7351,6 +7351,13 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
+	// The Earth corporate office's exterior stair (#3444), hidden once the office has fallen.
+	const stairBuilding = cityHere()?.layout.officeStair?.building;
+	if (stairBuilding !== undefined)
+		cityHere()?.officeStair?.frame(
+			eyeNow,
+			cityHere()?.ruins?.health(stairBuilding).stage === 'fallen'
+		);
 	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
 	// and their roadside repair kits (racks, carried in fist, and lying dropped).
 	const garageRepair = run.repair;

@@ -19,6 +19,8 @@ import {
 import { drivablePlacements, pickBrakeSlide } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { officeOwners } from '../../core/earth/officeStair';
+import { createOfficeStairView, type OfficeStairView } from './officeStairView';
 import { createBirdView, type BirdView } from './birdView';
 import { createFlowerView, type FlowerView } from './flowerView';
 import { createTruckView, type TruckView } from './truckView';
@@ -299,6 +301,8 @@ export interface CityBiome {
 	readonly drive: DriveView | null;
 	/** The Earth town's garages (#2902); null elsewhere. */
 	readonly garages: GarageView | null;
+	/** The Earth town's corporate office exterior metal stair (#3444); null elsewhere. */
+	readonly officeStair: OfficeStairView | null;
 	/** ...and its trucks (#2903). */
 	readonly trucks: TruckView | null;
 	/** ...and its Flowers of Life (#3227). */
@@ -570,7 +574,8 @@ export function loadCityBiome(
 		],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
 		dressing: sim.dressing,
-		owners: alleyOwners(cityAlleys)
+		// And the office's rooftop AC cluster (#3444), which goes with the office.
+		owners: new Map([...alleyOwners(cityAlleys), ...officeOwners(layout, sim.dressing)])
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
 	// shots from the same pose show how far it moves.
@@ -787,6 +792,7 @@ export function loadCityBiome(
 				})
 			: null;
 	const garages = createGarageView(scene, layout.garages ?? [], look, pickRepairKit(search));
+	const officeStair = createOfficeStairView(scene, layout.officeStair, look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
 	if (garages) props.holdSettle?.(garages.ready);
 	if (trucks) props.holdSettle?.(trucks.ready);
@@ -836,6 +842,7 @@ export function loadCityBiome(
 			...(dust?.meshes ?? []),
 			...(thrust?.meshes ?? []),
 			...(garages?.meshes ?? []),
+			...(officeStair ? [officeStair.mesh] : []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
 			...(birds ? [birds.mesh] : []),
@@ -920,6 +927,7 @@ export function loadCityBiome(
 		acUnits,
 		drive,
 		garages,
+		officeStair,
 		trucks,
 		flowers,
 		birds,
