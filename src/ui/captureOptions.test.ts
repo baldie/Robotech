@@ -89,18 +89,20 @@ describe('the options a capture ran with (#2817)', () => {
 	});
 });
 
-describe('the switches of decided toggles (#3020, #3021, #3598, #3745)', () => {
+describe('the switches of decided toggles (#3020, #3021, #3598, #3734, #3745)', () => {
 	it('still names each kill switch in the link, off the Experimental list', () => {
 		// With `?bootdrop=off`..`?wheelie=off` (#3731) and `?bigger=off|soldier|...` (#3745) too.
 		const link =
-			'?mpchat=off&crouch=off&feetsteer=off&meterbg=black&wingsweep=off&birds=off&invidbleed=off&bootdrop=off&brakeslide=off&skid=off&wheelie=off&bigger=off';
+			'?mpchat=off&crouch=off&feetsteer=off&meterbg=black&wingsweep=off&birds=off&invidbleed=off&bootdrop=off&brakeslide=off&skid=off&wheelie=off&bigger=off&swarm=current';
 		expect(line({ link, registry: EXPERIMENTS })).toBe(
-			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black, wingsweep=off, birds=off, invidbleed=off, bootdrop=off, brakeslide=off, skid=off, wheelie=off, bigger=off'
+			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black, wingsweep=off, birds=off, invidbleed=off, bootdrop=off, brakeslide=off, skid=off, wheelie=off, bigger=off, swarm=current'
 		);
 		for (const word of ['waves', 'soldier', 'trooper', 'enforcer', 'pink', 'green'])
 			expect(line({ link: `?bigger=${word}`, registry: EXPERIMENTS })).toBe(
 				`in the link: bigger=${word}`
 			);
+		expect(line({ link: '?swarm=a', registry: EXPERIMENTS })).toBe('in the link: swarm=a');
+		expect(line({ link: '?swarm=b', registry: EXPERIMENTS })).toBe('in the link: swarm=b');
 	});
 });
 
