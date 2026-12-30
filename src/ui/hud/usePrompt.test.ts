@@ -6,6 +6,7 @@ import type { ExitOffer } from './exitButton';
 import { bindRepairRadial, type RadialElement } from './repairRadial';
 import {
 	buttonKey,
+	cornerOffer,
 	labelThumbButtons,
 	pickUse,
 	useGlyph,
@@ -306,5 +307,24 @@ describe('the grapple’s mash on touch (#2355)', () => {
 			label: 'Mash to throw'
 		});
 		expect(useView('grab', 'touch', false, 0)?.label).toBe('Grab');
+	});
+});
+
+describe('the canister Throw prompt (#3820)', () => {
+	it('moves to the corner only for a canister to throw', () => {
+		expect(cornerOffer('throw')).toBe(true);
+		expect(cornerOffer('pickThrow')).toBe(true);
+		for (const o of [
+			'out',
+			'in',
+			'repair',
+			'plant',
+			'mine',
+			'pull',
+			'wrestle',
+			'carry',
+			null
+		] as const)
+			expect(cornerOffer(o as ExitOffer)).toBe(false);
 	});
 });
