@@ -49,6 +49,7 @@ import {
 import { floorBelow } from '../collision/floor';
 import { reachOf } from '../collision/reach';
 import { bodyTarget, exposure } from '../world/occlusion';
+import { bladeTarget, stepSlash, type ArmBladeTuning, type BladeTarget } from './armBlade';
 import {
 	armourBusy,
 	burning,
@@ -672,11 +673,18 @@ export function armourFires(
 		!hallucinationDisarms(run.hallucination) &&
 		canShootNow(run.places);
 	const guns = t.gun as BlasterTuning;
+	// The arm blade (#3817): Fire swings it at what is close enough, and the gun is quiet while it does.
+	const blade = rules.drive?.tuning.blade;
+	const { slash: swung, ...unswung } = d.armour;
+	const arm = blade && stepSlash(swung, STEP_MS, blade);
+	const target = blade && fire && ready && !arm ? cutBy(run, d, pilot, rules, blade) : null;
+	const slash = target ? { ms: 0 } : arm;
+	const swings = !!slash && slash.ms < blade!.swingMs;
 	const {
 		blaster: gun,
 		fires,
 		cue
-	} = kit.code.stepBlaster(d.armour.gun, fire, ready, STEP_MS, guns);
+	} = kit.code.stepBlaster(d.armour.gun, fire && !swings, ready, STEP_MS, guns);
 	const missiles = copyMissiles(d.armour.missiles);
 	// Pressed while the next salvo loads (#3470): once per press, never mid-ripple or out of armour.
 	const empty = launch && ready && d.armour.missiles.reloadMs > 0;
@@ -699,7 +707,7 @@ export function armourFires(
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);
 	const arms = launcherAt(pilot, aim, t);
 	const targets = ready && (launch || missiles.queued > 0) ? targetsOf(run, rules, arms, t) : [];
-	const [target] = targets;
+	const [first] = targets;
 	const salvo = armourSalvoOf(run.trucks, t.missiles.salvo, rules.trucks?.tuning);
 	const missileTuning = (salvo === t.missiles.salvo
 		? t.missiles
@@ -708,17 +716,19 @@ export function armourFires(
 		missiles,
 		launch,
 		ready,
-		target ? launcherAt(pilot, target.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
+		first ? launcherAt(pilot, first.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
 		{
 			...missilesMeet(run, rules, d.id),
-			target: target?.at ?? null,
-			targetId: target?.id ?? null,
+			target: first?.at ?? null,
+			targetId: first?.id ?? null,
 			share: targets.map((s) => s.id)
 		},
 		STEP_MS,
 		missileTuning
 	);
-	let next: Run = { ...run, drive: { ...d, armour: { ...d.armour, gun, missiles } } };
+	const armour = { ...unswung, gun, missiles, ...(slash ? { slash } : {}) };
+	let next: Run = { ...run, drive: { ...d, armour } };
+	if (target) next = cut(next, target, pilot.position, rules, blade!);
 	const struck = fires && shot?.body !== undefined ? bodies.whose[shot.body] : undefined;
 	if (struck) {
 		const victim = { kind: 'scout' as const, id: struck.id };
@@ -731,6 +741,7 @@ export function armourFires(
 	return told(
 		{ ...step, run: next },
 		{
+			...(target ? { slash: target.at } : {}),
 			...(fires && shot ? { shot } : {}),
 			...(cue ? { cue } : {}),
 			...(flew.launched ? { launched: flew.launched } : {}),
@@ -739,6 +750,32 @@ export function armourFires(
 			...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
 		}
 	);
+}
+
+/** What the arm blade (#3817) cuts as Fire is held: gliding flat out, the nearest Invid in front, nothing between. */
+function cutBy(run: Run, d: Drive, pilot: Pilot, rules: RunRules, t: ArmBladeTuning) {
+	if (!d.armour?.hover || Math.hypot(d.vx, d.vz) < t.from || !run.scouts?.length) return null;
+	const way = missileWay(run, rules);
+	const open = (from: Vec3, to: Vec3) => {
+		const off = sub(to, from);
+		const far = length(off);
+		return far <= 0.05 || way(from, scale(off, 1 / far), far - 0.05, 'blast') === null;
+	};
+	return bladeTarget({ x: d.x, y: d.y, z: d.z }, pilot.yaw, run.scouts, t, open);
+}
+
+/** `run` with the blade's cut landed: a Scout or a Soldier dies of it, and nothing bigger does. */
+function cut(run: Run, { scout, at }: BladeTarget, from: Vec3, rules: RunRules, t: ArmBladeTuning) {
+	const { id, kind, health } = scout;
+	const damage = kind ? t.cut : health.max;
+	const hit = { victim: { kind: 'scout' as const, id }, damage, shooter: from, at };
+	const next = applyHit(run, hit, rules).run;
+	if (!kind || kind === 'soldier') return next;
+	const least = Math.min(health.left, t.leaves);
+	const scouts = next.scouts!.map((s) =>
+		s.id === id && s.health.left < least ? { ...s, health: { ...s.health, left: least } } : s
+	);
+	return { ...next, scouts };
 }
 
 /** Says that the armour took a blow this step, whatever dealt it. */

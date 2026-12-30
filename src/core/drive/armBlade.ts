@@ -6,8 +6,9 @@
  *
  * Every number is a guess (taste:pacing), to change by playing it.
  */
-import type { Vec3 } from '../math';
-import type { Scout } from '../earth/scout';
+import type { Box } from '../collision/proxy';
+import { scoutShapes, scoutUp, type Scout } from '../earth/scout';
+import { add, clamp, length, rotateVector, sub, type Vec3 } from '../math';
 
 export interface ArmBladeTuning {
 	/** From its chest to the nearest of the Invid's body (m). */
@@ -19,7 +20,7 @@ export interface ArmBladeTuning {
 	/** Ms from one swing to the next; and the gun is quiet for the first `swingMs` of them. */
 	readonly gapMs: number;
 	readonly swingMs: number;
-	/** What a cut takes off an Invid bigger than a Scout, and what it always leaves of one. */
+	/** What a cut takes off an Invid bigger than a Scout, and what it always leaves of one: a cut never kills one. A Scout, or a Soldier, dies of it. */
 	readonly cut: number;
 	readonly leaves: number;
 }
@@ -49,17 +50,55 @@ export interface BladeTarget {
 }
 
 /** `?armblade=on` (Experimental): `sim`. Off, Fire is always the gun. */
-export function pickArmBlade(_search: string): boolean {
-	return false;
+export function pickArmBlade(search: string): boolean {
+	return new URLSearchParams(search).get('armblade')?.trim().toLowerCase() === 'on';
+}
+
+/** The nearest point of `b` to `p`. */
+function nearestOn(b: Box, p: Vec3): Vec3 {
+	const { x, y, z, w } = b.orientation;
+	const off = rotateVector({ x: -x, y: -y, z: -z, w }, sub(p, b.center));
+	const { half } = b;
+	const on = {
+		x: clamp(off.x, -half.x, half.x),
+		y: clamp(off.y, -half.y, half.y),
+		z: clamp(off.z, -half.z, half.z)
+	};
+	return add(b.center, rotateVector(b.orientation, on));
 }
 
 /** The nearest Invid the blade reaches from `feet`, in front of `yaw`, with nothing between (`open`); null for none. */
 export function bladeTarget(
-	_feet: Vec3,
-	_yaw: number,
-	_scouts: readonly Scout[],
-	_t: ArmBladeTuning,
-	_open: (from: Vec3, to: Vec3) => boolean
+	feet: Vec3,
+	yaw: number,
+	scouts: readonly Scout[],
+	t: ArmBladeTuning,
+	open: (from: Vec3, to: Vec3) => boolean
 ): BladeTarget | null {
-	return null;
+	const from = { x: feet.x, y: feet.y + t.chest, z: feet.z };
+	const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+	let best: BladeTarget | null = null;
+	let near = t.reach;
+	for (const scout of scouts) {
+		if (!scoutUp(scout)) continue;
+		// None of one that is under the ground.
+		for (const b of scoutShapes(scout)) {
+			const at = nearestOn(b, from);
+			const off = sub(at, from);
+			const far = length(off);
+			if (far > near || off.x * sin + off.z * cos < 0 || !open(from, at)) continue;
+			[best, near] = [{ scout, at }, far];
+		}
+	}
+	return best;
+}
+
+/** `slash` a step on; undefined once the arm is ready again. */
+export function stepSlash(
+	slash: Slash | undefined,
+	dtMs: number,
+	t: ArmBladeTuning
+): Slash | undefined {
+	const ms = (slash?.ms ?? Infinity) + dtMs;
+	return ms < t.gapMs - 1e-6 ? { ms } : undefined;
 }

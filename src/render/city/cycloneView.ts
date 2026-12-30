@@ -201,7 +201,8 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	};
 	return {
 		get meshes() {
-			return [...model.meshes, ...fittings.meshes, coarse, jet.mesh];
+			const arc = model.arc ? [model.arc] : [];
+			return [...model.meshes, ...fittings.meshes, coarse, jet.mesh, ...arc];
 		},
 		get behind() {
 			return behind;
