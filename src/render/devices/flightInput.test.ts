@@ -1332,6 +1332,31 @@ describe('on foot (#222)', () => {
 		expect(input.sampleStep(16).throttle).toBe(before);
 	});
 
+	it('keeps the wheel zoom the same on foot, in armour and on the bike (#3395)', () => {
+		guardianInput();
+		const wheel = (deltaY: number) => emit(canvas, 'wheel', { deltaY, deltaMode: 0 });
+		for (const [foot, changes] of [
+			[true, false],
+			[true, true],
+			[false, false]
+		] as const) {
+			input.setFoot(foot);
+			input.setChanges(changes);
+			input.reset();
+			wheel(-100);
+			expect(input.cameraZoom).toEqual({ scale: 0.9, firstPerson: false });
+			for (let i = 0; i < 5; i++) wheel(-100);
+			expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: true });
+			wheel(100);
+			expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: false });
+		}
+		// A change of mode leaves the player's own distance where they set it.
+		wheel(100);
+		input.setFoot(true);
+		input.setChanges(true);
+		expect(input.cameraZoom).toEqual({ scale: 0.6, firstPerson: false });
+	});
+
 	it('runs on W/A/S/D, turns on the arrows, never on the mouse, and sprints on Shift', () => {
 		guardianInput();
 		input.setFoot(true);
