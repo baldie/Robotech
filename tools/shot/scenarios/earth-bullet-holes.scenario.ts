@@ -19,8 +19,8 @@ const holes = (where: string, spot: string, camera: string): Scenario => ({
 });
 
 export default {
-	'earth-holes-home': holes('a wooden home’s wall', '-124:0:7:0', '-126:1.5:8,0,0,-4'),
-	'earth-holes-house': holes('a town house’s wall', '117:0:95:0', '115:1.5:95,0,0,-4'),
+	'earth-holes-home': holes('a mobile home’s wall', '133:0:10:0', '134.5:1.6:11,0,0,-4'),
+	'earth-holes-house': holes('a town house’s wall', '-135:0:139:0', '-133:1.5:139.5,0,0,-4'),
 	'earth-holes-slant': holes(
 		'a ruined warehouse, fired along it at a slant',
 		'-284:0:-140:150',
