@@ -51,6 +51,12 @@ export function play(rules: RunRules, run: Run, ticks: number, input: RunInput):
 	return steps;
 }
 
+/** `run` after `ticks` of `input`, as `play` ends, its steps let go as they are made (#4032). */
+function after(rules: RunRules, run: Run, ticks: number, input: RunInput): Run {
+	for (let t = 0; t < ticks && !(t && run.death.mia); t++) run = stepRun(run, input, rules).run;
+	return run;
+}
+
 const mounts = new Map<RunRules, Run>();
 /** A run just got onto the Cyclone: the same for every start. */
 function mountedOf(rules: RunRules): Run {
@@ -317,6 +323,13 @@ export function checkOpened(seed: number, most = Infinity): number {
 /** What stands alone with a top one could come down on (#3387): the trees, the lamp posts and the water tanks. */
 const TOPS: ReadonlySet<Prop['kind']> = new Set(['tree', 'lamp', 'tank', 'stilt']);
 
+/** The towns gone over for them, a list to each armourJump.tops*.sweep.test.ts, so CI's jobs share them (#4032). */
+export const TOP_TOWNS = [
+	[1, 2, 3],
+	[5, 6, 7],
+	[10, 11, 19]
+] as const;
+
 /** Every one of those in `seed`'s town that is solid, and how high its top is. */
 export function topsOf(seed: number): { readonly p: Prop; readonly y: number }[] {
 	const { world } = rulesOf(seed).foot!;
@@ -345,12 +358,12 @@ export function checkLeaves(seed: number, { p, y }: ReturnType<typeof topsOf>[nu
 	const rules = rulesOf(seed);
 	for (const heading of [0, 1, Math.PI / 2, -2]) {
 		const it = `seed ${seed}, ${p.kind} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}, facing ${heading}`;
-		const feet = play(rules, armoured(rules, p.x, p.z, heading, y), 300, STILL).at(-1)!.run;
+		const feet = after(rules, armoured(rules, p.x, p.z, heading, y), 300, STILL);
 		expect(feet.death.mia, it).toBeNull();
 		expect(feet.drive!.y, `${it}: on its feet`).toBeLessThan(y - 0.45);
 		checkStands(seed, feet, it);
 		const down = foldsOver(rules, p.x, y, p.z, heading).at(-1)!.run;
-		const wheels = play(rules, down, 240, STILL).at(-1)!.run;
+		const wheels = after(rules, down, 240, STILL);
 		expect(wheels.death.mia, it).toBeNull();
 		expect(inArmour(wheels.drive), it).toBe(false);
 		expect(wheels.drive!.y, `${it}: on its wheels`).toBeLessThan(y - 0.45);
@@ -372,5 +385,13 @@ export function checkNoWayOff(seed: number, { p, y }: ReturnType<typeof topsOf>[
 		const it = `seed ${seed}, tank at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
 		if (!run.drive) expect(at.y, `${it}: got off up there`).toBeLessThan(1.6);
 		else expect(at.y, `${it}: still up there`).toBeLessThan(y - 0.45);
+	}
+}
+
+/** Every one of them in `seed`'s town, come down on every way. */
+export function checkTops(seed: number): void {
+	for (const top of topsOf(seed)) {
+		checkLeaves(seed, top);
+		if (top.p.kind === 'tank' || top.p.kind === 'stilt') checkNoWayOff(seed, top);
 	}
 }

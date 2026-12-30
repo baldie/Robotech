@@ -1,7 +1,7 @@
 /**
  * The shoulder camera in the houses of the Earth town (#3288), over every room
  * of a town's houses: shared by the sample (roomClip.test) and the sweep over
- * many towns (roomClip.sweep.test).
+ * many towns (roomClip.*.sweep.test).
  *
  * David: turning the camera beside a partition, near its doorway, part of the
  * wall went and the next room showed. The eye never touched a wall: it swung
@@ -15,9 +15,9 @@ import { insideConvex } from '../city/stairFrame';
 import type { Partition, XZ } from '../city/interior';
 import type { CityLayout } from '../city/layout';
 import type { Box } from '../collision/proxy';
-import type { Vec3 } from '../math';
+import { rotateVector, type Vec3 } from '../math';
 import { doorLeaves, footCamera, SHOULDER } from '../onfoot/camera';
-import { createPilot, PILOT } from '../onfoot/pilot';
+import { createPilot, lookFrom, PILOT } from '../onfoot/pilot';
 import { createFootWorld } from '../onfoot/world';
 import { STEP_MS } from '../loop';
 import { cityWorld, footBoxes, groundBoxes } from '../world/city';
@@ -79,8 +79,39 @@ function blocked(boxes: readonly Box[], x: number, y: number, z: number): boolea
 	});
 }
 
+/** The boom's length at its longest (m): from the head to the eye it wants. */
+const BOOM = SHOULDER.back + Math.hypot(SHOULDER.right, SHOULDER.up);
+
+/**
+ * Those of `boxes` a boom from a head over (x, z) could meet, whichever way it is swung.
+ * The rest are further off than it is long, so `footCamera` gives the same view without
+ * them, and need not be told of a whole house's again at every pose (#4032).
+ */
+export function inReach(boxes: readonly Box[], x: number, y: number, z: number): Box[] {
+	const head = lookFrom({ ...createPilot({ x, y, z }, 0), pitch: 0 }, PILOT).head;
+	return boxes.filter((b) => {
+		const q = b.orientation;
+		const o = rotateVector(
+			{ x: -q.x, y: -q.y, z: -q.z, w: q.w },
+			{ x: head.x - b.center.x, y: head.y - b.center.y, z: head.z - b.center.z }
+		);
+		const off = (at: number, half: number) => Math.max(0, Math.abs(at) - half - SHOULDER.clear);
+		return Math.hypot(off(o.x, b.half.x), off(o.y, b.half.y), off(o.z, b.half.z)) < BOOM + 0.01;
+	});
+}
+
 /** Every pose in `layout`'s houses whose eye is through a wall's line from the pilot, and how many were tried. */
-export function throughWalls(layout: CityLayout, s: RoomSample): { poses: number; bad: string[] } {
+export function throughWalls(
+	layout: CityLayout,
+	s: RoomSample,
+	/** Told each eye, and all there is round the pilot, whether the boom reaches it or not. */
+	each?: (
+		pilot: ReturnType<typeof createPilot>,
+		eye: Vec3,
+		all: readonly Box[],
+		doorways: readonly Box[]
+	) => void
+): { poses: number; bad: string[] } {
 	const city = cityWorld(layout);
 	const foot = createFootWorld(layout, footBoxes(city), {
 		ground: groundBoxes(city),
@@ -99,17 +130,20 @@ export function throughWalls(layout: CityLayout, s: RoomSample): { poses: number
 					const near = [...foot.near(x, z, 4, f.y - 2, f.y + 5)];
 					if (blocked(near, x, f.y, z) || f.walls.some((w) => inDoorway(w, x, z))) continue;
 					// The walls and the street doors, as render/city/footStage gathers them.
-					const boxes = [
+					const all = [
 						...near,
 						...foot.at(x, z, 4).flatMap((i) => doorLeaves(foot.interior(i).doors))
 					];
-					const doorways = foot.doorways(x, z);
+					const boxes = inReach(all, x, f.y, z);
+					const openings = foot.doorways(x, z);
+					const doorways = inReach(openings, x, f.y, z);
 					for (let i = 0; i < s.yaws; i++)
 						for (const pitch of s.pitches) {
 							poses++;
 							const yaw = (i / s.yaws) * Math.PI * 2;
 							const pilot = { ...createPilot({ x, y: f.y, z }, yaw), yaw, pitch };
 							const { eye, pivot } = footCamera(pilot, null, 16, PILOT, boxes, doorways);
+							each?.(pilot, eye, all, openings);
 							const wall = f.walls.find((w) => w.kind !== 'lift' && crosses(w, pivot, eye));
 							if (wall)
 								bad.push(
@@ -155,23 +189,40 @@ export function doorwayPasses(
 				const ux = (w.b[0] - w.a[0]) / l,
 					uz = (w.b[1] - w.a[1]) / l;
 				for (const g of w.gaps)
-					for (const way of [1, -1])
+					for (const way of [1, -1]) {
+						const m = (g.from + g.to) / 2;
+						const go = { x: uz * way, z: -ux * way };
+						// The spots walked over, and what is round each: the same however the pilot is turned.
+						const spots: {
+							d: number;
+							x: number;
+							z: number;
+							boxes: readonly Box[];
+							doorways: readonly Box[];
+						}[] = [];
+						for (let d = -1.2; d < 1.2; d += pace) {
+							const x = w.a[0] + ux * m + go.x * d,
+								z = w.a[1] + uz * m + go.z * d;
+							const boxes = [
+								...foot.near(x, z, 4, f.y - 2, f.y + 5),
+								...foot.at(x, z, 4).flatMap((i) => doorLeaves(foot.interior(i).doors))
+							];
+							spots.push({
+								d,
+								x,
+								z,
+								boxes: inReach(boxes, x, f.y, z),
+								doorways: inReach(foot.doorways(x, z), x, f.y, z)
+							});
+						}
 						for (const turn of TURNS) {
-							const m = (g.from + g.to) / 2;
-							const go = { x: uz * way, z: -ux * way };
 							const yaw = Math.atan2(go.x, go.z) + (backwards ? Math.PI : 0) + turn;
 							let view: ReturnType<typeof footCamera> | null = null;
 							let most = 0;
 							let heldByWall = false;
-							for (let d = -1.2; d < 1.2; d += pace) {
-								const x = w.a[0] + ux * m + go.x * d,
-									z = w.a[1] + uz * m + go.z * d;
-								const boxes = [
-									...foot.near(x, z, 4, f.y - 2, f.y + 5),
-									...foot.at(x, z, 4).flatMap((i) => doorLeaves(foot.interior(i).doors))
-								];
+							for (const { d, x, z, boxes, doorways } of spots) {
 								const pilot = { ...createPilot({ x, y: f.y, z }, yaw), yaw, pitch: 0 };
-								const next = footCamera(pilot, view, STEP_MS, PILOT, boxes, foot.doorways(x, z));
+								const next = footCamera(pilot, view, STEP_MS, PILOT, boxes, doorways);
 								// How far the walls alone let the boom out.
 								const wall = footCamera(pilot, null, STEP_MS, PILOT, boxes).reach!;
 								const byWall = wall <= next.reach! + 1e-9;
@@ -196,6 +247,7 @@ export function doorwayPasses(
 									`seed ${layout.seed} house ${id} floor ${k} ${w.kind} at ${(w.a[0] + ux * m).toFixed(2)}, ${(w.a[1] + uz * m).toFixed(2)} way ${way} turned ${turn}: ${most.toFixed(2)} m`
 								);
 						}
+					}
 			}
 		});
 	return { passes, worst, bad };
