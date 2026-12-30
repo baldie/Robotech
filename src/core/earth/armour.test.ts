@@ -874,7 +874,7 @@ describe('winning and losing (#2915)', () => {
 		expect(gap).toBeGreaterThan(40);
 	});
 
-	it('a canister poured in the tank mends it', () => {
+	it('a canister poured in the tank fills it without mending (#3435)', () => {
 		let run = clawed(armoured());
 		run = after(after(run, 1, change), CHANGE, STILL);
 		run = after(after(run, 1, use), 1, hands({ exitTap: () => true }));
@@ -888,7 +888,8 @@ describe('winning and losing (#2915)', () => {
 		};
 		const steps = play(held, 40, hands({ exitHeld: () => true }));
 		expect(steps.filter((s) => s.cells?.filled)).toHaveLength(1);
-		expect(steps.at(-1)!.run.cars![0]!.health).toBe(DRIVE.classes.cyclone.health);
+		expect(steps.at(-1)!.run.tank!.level).toBeCloseTo(5, 1);
+		expect(steps.at(-1)!.run.cars![0]!.health).toBe(DRIVE.classes.cyclone.health - 1);
 	});
 });
 

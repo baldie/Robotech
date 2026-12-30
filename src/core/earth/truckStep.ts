@@ -1,10 +1,10 @@
 /**
- * The trucks' part of `stepRun` (#2903; they are ./trucks): the tailgate that
- * drops for the Cyclone stopped at its back, and what is bought there, for
- * the pilot's scrap (#3438). `stepRun` calls `trucksStep`; the order is its own.
+ * The trucks' part of `stepRun` (#2903, #3847; they are ./trucks): the tailgate
+ * that drops when the player waits at its back — on foot, riding the Cyclone, or
+ * wearing Cyclone armor — and what is bought there, for the pilot's scrap (#3438).
+ * `stepRun` calls `trucksStep`; the order is its own.
  *
- * What is sold is the Cyclone's, so the Cyclone has to be there, and getting it there runs the engine, which the Invid feel (./feel). Sold from the
- * saddle or beside it, between waves alone.
+ * Sold between waves alone, without requiring a dismount or transform.
  */
 import type { TailgateKind } from '../audio/earthDoors';
 import type { TruckItem } from '../economy/economy';
@@ -37,15 +37,24 @@ export interface TruckLine {
 	readonly price: number | null;
 }
 
-/** Whether the Cyclone stands at the back of `t`, whole and all but stopped, with the pilot on it or beside it. */
+/** Whether the player waits at the back of `t`, whole and on the ground: on foot, riding the Cyclone, or wearing Cyclone armor (#2903, #3847). */
 function waitsAt(run: Run, rules: RunRules, t: Truck): boolean {
 	const { drive: d, foot: pilot } = run;
-	const { slow, pilot: near } = rules.trucks!.tuning;
-	const there = (c: { readonly id: number; readonly x: number; readonly z: number }) =>
-		isBike(rules, c.id) && behindTruck(t, c.x, c.z);
-	if (d) return !d.dead && there(d) && Math.hypot(d.vx, d.vz) <= slow;
-	if (!pilot || !behindTruck(t, pilot.position.x, pilot.position.z, near)) return false;
-	return !!run.cars?.some((c) => !c.dead && !c.blown && there(c));
+	const { slow, pilot: near, bed } = rules.trucks!.tuning;
+	if (d) {
+		if (d.dead || d.air || d.y > bed || !isBike(rules, d.id)) return false;
+		const reach = rules.drive?.code.inArmour(d) ? near : 0;
+		return behindTruck(t, d.x, d.z, reach) && Math.hypot(d.vx, d.vz) <= slow;
+	}
+	if (
+		!pilot ||
+		run.tramRide ||
+		run.lift ||
+		pilot.position.y > bed ||
+		!behindTruck(t, pilot.position.x, pilot.position.z, near)
+	)
+		return false;
+	return !!run.cars?.some((c) => isBike(rules, c.id) && !c.dead && !c.blown);
 }
 
 /** As the city's stores are: shut while a wave is on. A visit with no waves (#2906) finds them always open. */

@@ -69,7 +69,14 @@ function walked(run: Run, to: Spot, near: number, r = rules, straight = false): 
 		while (way.length > 1 && apart(way[0]!, p) < 0.7) way.shift();
 		const off = Math.atan2(way[0]!.x - p.x, way[0]!.z - p.z) - run.foot!.yaw;
 		const turn = Math.atan2(Math.sin(off), Math.cos(off));
-		const foot = () => ({ ...onFoot.STAND_STILL, forward: 1, right, sprint: true, turn });
+		const foot = () => ({
+			...onFoot.STAND_STILL,
+			forward: 1,
+			right,
+			sprint: true,
+			turn,
+			jump: right > 0
+		});
 		run = last(play(run, 1, hands({ foot }), r));
 	}
 	return null;

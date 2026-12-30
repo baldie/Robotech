@@ -6,6 +6,7 @@ import { fallenBox } from '../worldStep';
 import {
 	GARAGE,
 	garageApron,
+	garageBoxes,
 	garageFor,
 	garageFront,
 	garagePlan,
@@ -31,7 +32,9 @@ export function checkGarages(seed: number): void {
 	garages.forEach((g: Garage, k) => {
 		const at = `seed ${seed}, garage ${k}`;
 		const [plan, apron] = [garagePlan(g), garageApron(g)];
-		// Its own walls and door are the only things in it, and nothing is before it.
+		const { shell, door } = garageBoxes(g);
+		const own = new Set<string>([...shell, door].map((b) => JSON.stringify(b)));
+		// Its own walls, roof, side bench/awning and door are the only things in it, and nothing is before it.
 		const inIt = boxes.filter(({ box: b, layers }) => {
 			if (!(layers & solid) || b.center.y - b.half.y > GARAGE.tall) return false;
 			const r = reachOf(b);
@@ -44,7 +47,8 @@ export function checkGarages(seed: number): void {
 					b.center.z - r.z < a.z1 - 0.01
 			);
 		});
-		expect(inIt.length, `${at}, what stands in or before it`).toBe(6);
+		expect(inIt.length, `${at}, what stands in or before it`).toBe(own.size);
+		for (const { box: b } of inIt) expect(own.has(JSON.stringify(b)), at).toBe(true);
 		// Never the house that fell, nor under it.
 		sim.layout.buildings.forEach((_, id) => {
 			const f = fallenBox(sim.layout, id)!;
