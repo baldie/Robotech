@@ -210,7 +210,8 @@
     "source": "tools/autonomy/merge-sweep.ts (#3929)",
     "changed": "2026-12-30T06:42Z",
     "cooldownUntil": "2026-12-30T18:42Z",
-    "judge": "2026-12-30T12:42Z and ~15 merges; refused sweeps over 24 h to 2026-12-31T06:42Z (H31-sweep-cancelled-reads/1)"
+    "judge": "2026-12-30T12:42Z and ~15 merges; refused sweeps over 24 h to 2026-12-31T06:42Z (H31-sweep-cancelled-reads/1)",
+    "judged": "2026-12-30T14:20Z keep so far (H31-sweep-cancelled-reads/1: 16 to 26 check-run reads a sweep against 48); refused-sweep half closes 2026-12-31T06:42Z"
   },
   "SWEEP_TEST_LIMIT": {
     "value": "120 s default limit for sweep tests (PR #3980)",
