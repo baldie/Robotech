@@ -135,6 +135,8 @@ export interface StancePose {
 	readonly hover?: number;
 	/** How much of its run its legs do: 0 none .. 1 all of it. Absent: all that `hover` leaves. */
 	readonly steps?: number;
+	/** Ms since its right arm began to swing the blade (#3817). Absent: it does not. */
+	readonly slash?: number;
 	/** Seconds, for its breathing. */
 	readonly time: number;
 	/** Out of the change's last moment and into its own stance: 0 .. 1. */

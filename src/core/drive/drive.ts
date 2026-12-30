@@ -43,6 +43,7 @@ import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
+import type { ArmBladeTuning } from './armBlade';
 import type { BootDropTuning } from './bootDrop';
 import {
 	slideNow,
@@ -164,6 +165,8 @@ export interface DriveTuning {
 	readonly skid?: SkidTuning;
 	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, standard on Earth since #3731, `?bootdrop=off`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
+	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, Experimental, `?armblade=on`, ./armBlade). Absent: Fire is always the gun. */
+	readonly blade?: ArmBladeTuning;
 	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
 }

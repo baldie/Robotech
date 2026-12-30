@@ -103,6 +103,8 @@ export interface ArmourEvent {
 	readonly hurt?: true;
 	/** ...and the next one gets through to its rider (#3462). */
 	readonly last?: true;
+	/** Its arm blade cut an Invid this step (#3817), here. */
+	readonly slash?: Vec3;
 	/** The gun's round, and its heat's sound. */
 	readonly shot?: BlasterShot;
 	readonly cue?: 'overheat' | 'dry';
