@@ -13,7 +13,7 @@ import { buildCityRules } from './cityRules';
 import { isRunStart, startRun, type RunStart } from './start';
 
 const from = (stage: unknown) => ({ from: 'deck', speed: 0, stages: [stage] }) as RunStart;
-const MODES = ['', '&swarm=a', '&swarm=b', '&swarm=c'];
+const MODES = ['&swarm=current', '&swarm=a', '&swarm=b', '&swarm=c', ''];
 const { sim } = townOf(5);
 function begin(scene: SwarmScene, count: number, more = ''): { rules: RunRules; run: Run } {
 	const led = scene === 'soldier' ? '&bigger=waves' : '';
@@ -93,10 +93,10 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 		}
 	});
 
-	it('soldier: it calls in every setting; only Current and C have Scouts that hear', () => {
+	it('soldier: it calls in every setting; Current, C and the default have Scouts that hear', () => {
 		const told = MODES.map((more) => play(begin('soldier', 5, more), 300, still));
 		expect(told.every((t) => t.calls > 0)).toBe(true);
-		expect(told.map((t) => t.told > 0)).toEqual([true, false, false, true]);
+		expect(told.map((t) => t.told > 0)).toEqual([true, false, false, true, true]);
 	});
 
 	it('soldier: the hand blaster brings it down, and in C its word goes with it', () => {
@@ -126,11 +126,12 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 		expect(got.run.scouts!.some((s) => s.told && s.told.phase !== 'lost')).toBe(false);
 	});
 
-	it('C with nobody to give orders goes step for step as B', () => {
-		const [b, c] = ['&swarm=b', '&swarm=c'].map(
+	it('default and C with nobody to give orders go step for step as B', () => {
+		const [b, c, def] = ['&swarm=b', '&swarm=c', ''].map(
 			(more) => play(begin('gap', 8, more), 480, still).run
 		);
 		expect(b!.scouts).toHaveLength(8);
 		expect(JSON.stringify(c)).toBe(JSON.stringify(b));
+		expect(JSON.stringify(def)).toBe(JSON.stringify(b));
 	});
 });

@@ -15,7 +15,7 @@ import { sheenDefines } from './city/sheen';
 
 const ALL = GRAPHICS.map((effect) => effect.id);
 /** A stored experiment beside them, as David may have one: it must survive a switch. */
-const TRIED = '?hitring=on';
+const TRIED = '?skid=on';
 
 function memory(raw: string | null = null) {
 	let kept = raw;
@@ -52,7 +52,7 @@ describe('Options > Graphics (#2445)', () => {
 			for (const search of ['', TRIED])
 				for (const { id } of GRAPHICS) {
 					const booted = bootGraphicsSearch('', search, [id]);
-					if (search) expect(booted).toContain('hitring=on');
+					if (search) expect(booted).toContain('skid=on');
 					for (const other of GRAPHICS)
 						expect(other.drawn(booted, lowPower), `${other.id} with ${id} off`).toBe(
 							other.id !== id && other.drawn(search, lowPower)
