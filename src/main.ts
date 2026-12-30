@@ -7901,10 +7901,9 @@ engine.runRenderLoop(() => {
 	// ...or, on Earth, the Cyclone the mission text asks for (#3830), over its saddle.
 	const asked = run.nudge && 'bike' in run.nudge ? run.nudge.bike : null;
 	const askedBike = asked && { ...asked, y: asked.y + 1.9 };
-	const machine =
-		run.hangar && spareTuning && !run.death.mia
-			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), true)
-			: machineMark(!!run.foot, false, false, !!askedBike);
+	const spares = run.hangar && spareTuning && !run.death.mia;
+	const attacked = !!spares && underAttack(run.hangar!, run.clock, spareTuning!);
+	const machine = machineMark(!!run.foot, attacked, !!spares, !!askedBike);
 	// The spare down on its hangar's deck is marked over its depot from the street (#2335).
 	const machineAt =
 		machine === 'spare'
