@@ -218,6 +218,7 @@
     "source": "#3971",
     "changed": "2026-12-30T10:12Z",
     "cooldownUntil": "2026-12-30T22:12Z",
-    "judge": "2026-12-30T16:12Z and ~15 merges (H32-sweep-test-limit/1)"
+    "judge": "2026-12-30T16:12Z and ~15 merges (H32-sweep-test-limit/1)",
+    "judged": "2026-12-30T16:20Z keep (H32-sweep-test-limit/1: 22 merges, 0 sweep tests red on a 30 s limit)"
   }
 }
