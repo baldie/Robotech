@@ -19,7 +19,7 @@ const canvas = new FlightCanvas();
 const page = Object.assign(new EventTarget(), {
 	activeElement: canvas as EventTarget,
 	hidden: false,
-	hasFocus: () => true
+	hasFocus: (): boolean => true
 });
 let pads: (ReturnType<typeof pad> | null)[];
 let input: ReturnType<typeof createFlightInput>;
@@ -1423,6 +1423,85 @@ describe('on foot (#222)', () => {
 		expect(step.tilt).toBe(0);
 		emit(canvas, 'keydown', { code: 'ArrowRight' });
 		expect(input.sampleFoot(16).turn).toBeGreaterThan(0);
+	});
+
+	describe('a blur with the pad held (#4003)', () => {
+		const blur = () => {
+			page.hasFocus = () => false;
+			emit(canvas, 'blur');
+		};
+		const refocus = () => {
+			page.hasFocus = () => true;
+			emit(canvas, 'focus');
+		};
+		afterEach(() => {
+			page.hasFocus = () => true;
+		});
+
+		it('lets go of the sticks and the held buttons, though the page is still visible', () => {
+			guardianInput();
+			input.setFoot(true);
+			const p = pad(0, 0, -1);
+			p.axes[2] = 1;
+			p.buttons[0] = { pressed: true, value: 1 };
+			p.buttons[4] = { pressed: true, value: 1 };
+			p.buttons[7] = { pressed: true, value: 1 };
+			p.buttons[1] = { pressed: true, value: 1 };
+			pads = [p];
+			input.pollFrame();
+			expect(input.sampleFoot(16)).toMatchObject({ forward: 1, sprint: true, crouch: true });
+			expect(input.sampleFoot(16).turn).toBeGreaterThan(0);
+			blur();
+			// Let go while unfocused: nothing polls, so only the blur can have cleared it.
+			p.axes[0] = p.axes[1] = p.axes[2] = 0;
+			for (const i of [0, 1, 4, 7]) p.buttons[i] = { pressed: false, value: 0 };
+			input.pollFrame();
+			for (let i = 0; i < 60; i++) {
+				const step = input.sampleFoot(16);
+				expect(step.forward).toBe(0);
+				expect(step.turn).toBe(0);
+				expect(step.sprint).toBe(false);
+				expect(step.crouch).toBe(false);
+				expect(step.radar).toBe(false);
+			}
+			expect(input.exitDown()).toBe(false);
+		});
+
+		it('reads nothing as held while blurred, even with the pad still down', () => {
+			guardianInput();
+			input.setFoot(true);
+			const p = pad(0, 0, -1);
+			p.buttons[7] = { pressed: true, value: 1 };
+			p.buttons[1] = { pressed: true, value: 1 };
+			pads = [p];
+			input.pollFrame();
+			blur();
+			expect(input.sampleFoot(16)).toMatchObject({ forward: 0, radar: false });
+			expect(input.exitDown()).toBe(false);
+		});
+
+		it('a trigger or B still held when focus returns is not a new press', () => {
+			guardianInput();
+			input.setFoot(true);
+			const p = pad(0);
+			p.buttons[7] = { pressed: true, value: 1 };
+			p.buttons[1] = { pressed: true, value: 1 };
+			pads = [p];
+			input.pollFrame();
+			input.sampleFoot(16);
+			input.consumeExit();
+			blur();
+			refocus();
+			input.pollFrame();
+			expect(input.sampleFoot(16).use).toBe(false);
+			expect(input.consumeExit()).toBe(false);
+			// Let go and press again: that one counts.
+			p.buttons[7] = { pressed: false, value: 0 };
+			input.pollFrame();
+			p.buttons[7] = { pressed: true, value: 1 };
+			input.pollFrame();
+			expect(input.sampleFoot(16).use).toBe(true);
+		});
 	});
 
 	it('holds the Accelerate button by Shift, the pad’s A or the phone’s own, never by a thumb (#3294)', () => {
