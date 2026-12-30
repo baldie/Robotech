@@ -3,7 +3,16 @@ import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import { NATURE_COVER_IDS, NATURE_OPEN_IDS, NATURE_SOLID_DRESSING_IDS } from '../earth/naturePlans';
 import type { Placement } from './dressing';
-import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, postAt, type ItemRef } from './kits';
+import {
+	BREAK_PROPS,
+	brokenOf,
+	isCar,
+	isTreeItem,
+	ITEM_POSTS,
+	itemSize,
+	postAt,
+	type ItemRef
+} from './kits';
 
 /**
  * Breakable street props (#224): Macross City's cars are wrecked underfoot (a
@@ -1358,9 +1367,12 @@ export function writeBroken(
 		const tree = s.kind === 'tree';
 		const down = tree ? clamp01((theta / s.angle - 0.75) / 0.25) : 0;
 		const crush = 1 - (1 - BREAKABLES.tree.crush) * down * down;
+		// A post's own width, not its arm's or crossarm's (#4000).
+		const post = tree ? undefined : ITEM_POSTS[p.item];
+		const width = post ? Math.min(post.hx, post.hz) * 2 : Math.min(w, d);
 		lift = tree
-			? Math.min(w, d) * 0.5 * BREAKABLES.tree.lift * crush * p.scale * Math.sin(theta)
-			: Math.min(w, d) * 0.3 * p.scale * Math.sin(theta);
+			? width * 0.5 * BREAKABLES.tree.lift * crush * p.scale * Math.sin(theta)
+			: width * 0.3 * p.scale * Math.sin(theta);
 		const lean = (p.roll ?? 0) * (1 - clamp01(theta / s.angle));
 		// Axis up x direction: leans the top toward the direction.
 		const axis: V3 = [s.dirZ, 0, -s.dirX];
@@ -1375,7 +1387,15 @@ export function writeBroken(
 			const along = (yawed[0] * s.dirX + yawed[2] * s.dirZ) * (crush - 1);
 			e[i] = turn([yawed[0] + along * s.dirX, yawed[1], yawed[2] + along * s.dirZ], axis, theta);
 		}
-		out.set([...e[0]!, 0, ...e[1]!, 0, ...e[2]!, 0, p.x, p.y + lift, p.z, 1], at * 16);
+		let { x, z } = p;
+		if (post) {
+			// It turns about its shaft's foot, which a baked lamp has off its origin (#4000).
+			const foot = postAt(p);
+			x = foot.x - post.x * e[0]![0] - post.z * e[2]![0];
+			z = foot.z - post.x * e[0]![2] - post.z * e[2]![2];
+			lift -= post.x * e[0]![1] + post.z * e[2]![1];
+		}
+		out.set([...e[0]!, 0, ...e[1]!, 0, ...e[2]!, 0, x, p.y + lift, z, 1], at * 16);
 		return true;
 	}
 	// A car: yaw after the settle.
