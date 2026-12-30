@@ -3,6 +3,7 @@
 // Scouts 3 and 8 of the shuttle start 1 m and 5 m from where they were found: a ruin stands there now (#3405).
 // A log lies where the Soldier of both was found (#3407): it starts 2 m off. The pilot of "stuck" starts 1 m
 // off, or the rocks and plants send them past the door they went in by, and nobody has a house to watch.
+// That house is the office now (#3444), its door 3 m along: both pilots sidestep to it on the way over (from tick 960).
 // Without the #3619 fix each case still has suspects going for a post.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

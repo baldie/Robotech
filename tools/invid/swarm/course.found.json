@@ -81,6 +81,13 @@
 				}
 			},
 			{
+				"from": 960,
+				"ticks": 48,
+				"foot": {
+					"right": 1
+				}
+			},
+			{
 				"from": 1200,
 				"ticks": 900,
 				"foot": {
@@ -186,6 +193,13 @@
 				"ticks": 500,
 				"foot": {
 					"forward": 1
+				}
+			},
+			{
+				"from": 960,
+				"ticks": 60,
+				"foot": {
+					"right": 1
 				}
 			},
 			{
