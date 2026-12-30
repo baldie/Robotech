@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { footprintOf, RUIN, Ruins, type RuinCause } from '../city/ruin';
 import { homeWindows } from '../earth/homeInterior';
+import { INVID_HARM } from '../earth/houseHarm';
 import { homesOf } from '../earth/homes.checks';
 import { at, dataOf, townOf } from '../earth/scout.checks';
 import { scoutAt } from '../earth/scout';
@@ -107,5 +108,25 @@ describe('the hits nothing else sounded (#3454)', () => {
 			if (clawed > 3) break;
 		}
 		expect(clawed).toBeGreaterThan(3);
+	});
+
+	it('is heard exactly when the claw harms the home: a miss in the yard is silent', () => {
+		const { building } = HOME;
+		const f = footprintOf(layout.buildings[building]!);
+		let harmedAt = 0;
+		let missedAt = 0;
+		for (let d = 0; d <= 4; d += 0.2) {
+			const p = at(f.x0 - d, (f.z0 + f.z1) / 2, 1);
+			const ruins = new Ruins(layout);
+			if (ruins.near(p, 100)[0]!.id !== building) continue;
+			ruins.wear(p, INVID_HARM.claw, INVID_HARM.reach, 0, false);
+			const harmed = ruins.state.pending.some((h) => h.building === building);
+			const invidHits = [{ who: 'scout' as const, at: p, damage: INVID_HARM.claw }];
+			expect(timberStrikes({ invidHits }, layout), `${d} m`).toHaveLength(harmed ? 1 : 0);
+			if (harmed) harmedAt++;
+			else missedAt++;
+		}
+		expect(harmedAt).toBeGreaterThan(0);
+		expect(missedAt).toBeGreaterThan(5);
 	});
 });
