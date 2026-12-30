@@ -1,72 +1,247 @@
 /**
- * Scrap, heard (#3438): metal being worked at for as long as the hold lasts, and a
- * clatter as the pieces come out. Synthesised, so nothing is downloaded; on the
- * engine's bus, so Sound mute, the hidden tab and MIA's hush cover it. The Invid
- * hear none of it.
- *
- * Stand-ins until David brings recordings, which win (taste:audio): every number a guess.
+ * Salvaging scrap on Earth, heard (#3465): David's own recordings played on the
+ * engine's main bus (`bus.out`, so Sound mute, hidden-tab suspend and MIA hush
+ * cover them while indoor walls never muffle work at the pilot's hands).
+ * `core/audio/scrap` decides levels, non-repeating take order and pickup stream
+ * grouping; this fetches, decodes, loops seamlessly and manages active voices.
  */
-import { seeded } from '../core/breach/random';
+import loop1Ogg from '../../assets/audio/sfx/earth_salvage_loop_1.ogg?url';
+import loop1Aac from '../../assets/audio/sfx/earth_salvage_loop_1.m4a?url';
+import loop2Ogg from '../../assets/audio/sfx/earth_salvage_loop_2.ogg?url';
+import loop2Aac from '../../assets/audio/sfx/earth_salvage_loop_2.m4a?url';
+import done2Ogg from '../../assets/audio/sfx/earth_salvage_done_2.ogg?url';
+import done2Aac from '../../assets/audio/sfx/earth_salvage_done_2.m4a?url';
+import done3Ogg from '../../assets/audio/sfx/earth_salvage_done_3.ogg?url';
+import done3Aac from '../../assets/audio/sfx/earth_salvage_done_3.m4a?url';
+import done4Ogg from '../../assets/audio/sfx/earth_salvage_done_4.ogg?url';
+import done4Aac from '../../assets/audio/sfx/earth_salvage_done_4.m4a?url';
+import pickupOgg from '../../assets/audio/sfx/earth_scrap_pickup.ogg?url';
+import pickupAac from '../../assets/audio/sfx/earth_scrap_pickup.m4a?url';
+import loops from '../../assets/audio/sfx/loops.json';
+import {
+	nextScrapLoop,
+	SALVAGE_LOOP_TAKES,
+	SCRAP_AUDIO,
+	SCRAP_TURNS_IDLE,
+	scrapGain,
+	scrapPickupDue,
+	scrapStepCues,
+	type ScrapClip,
+	type ScrapLoopClip,
+	type ScrapTurns
+} from '../core/audio/scrap';
+import type { RunStep } from '../core/run';
 import type { EngineAudio } from './engineAudio';
 
-export const SCRAP_SOUND = {
-	/** Metal worked at: a tap or a scrape each so often (ms), and how loud. */
-	work: { everyMs: 230, gain: 0.13 },
-	/** What each piece of the clatter rings at (Hz), how long (s), and how loud. */
-	clatter: { hz: [1180, 1730, 2410, 3150], forS: 0.22, gapS: 0.055, gain: 0.16 }
-} as const;
+/** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
+export const SCRAP_URLS: Readonly<
+	Record<ScrapClip, { readonly ogg: string; readonly aac: string }>
+> = {
+	earth_salvage_loop_1: { ogg: loop1Ogg, aac: loop1Aac },
+	earth_salvage_loop_2: { ogg: loop2Ogg, aac: loop2Aac },
+	earth_salvage_done_2: { ogg: done2Ogg, aac: done2Aac },
+	earth_salvage_done_3: { ogg: done3Ogg, aac: done3Aac },
+	earth_salvage_done_4: { ogg: done4Ogg, aac: done4Aac },
+	earth_scrap_pickup: { ogg: pickupOgg, aac: pickupAac }
+};
+
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = SCRAP_URLS;
+
+const LOOP_POINTS: Readonly<
+	Record<ScrapLoopClip, { readonly start: number; readonly end: number }>
+> = {
+	earth_salvage_loop_1: loops.earth_salvage_loop_1,
+	earth_salvage_loop_2: loops.earth_salvage_loop_2
+};
 
 export interface ScrapAudio {
-	/** Each step of the sim: worked at, or not. */
-	work(working: boolean, clock: number): void;
-	/** `pieces` coming out. */
-	clatter(pieces: number): void;
+	/** Fetches and decodes the clips once the bus exists, ahead of the first salvage on Earth. */
+	warm(): void;
+	/** One sim step's `scrap` events: working loop, clatter as parts free, and bag-catch pickup. */
+	step(scrap: RunStep['scrap'], pick: number): void;
+	/** Fades out the working loop (on pause, MIA, run end, or release). */
+	stopWork(): void;
+	/** Stops all active voices and resets take state (on run reset or leaving Earth). */
+	stop(): void;
+	/** Whether the working loop is sounding right now, for checks. */
+	readonly working: boolean;
+}
+
+interface ActiveVoice {
+	readonly source: AudioBufferSourceNode;
+	readonly gain: GainNode;
 }
 
 export function createScrapAudio(engine: Pick<EngineAudio, 'bus'>): ScrapAudio {
-	const rnd = seeded(3438);
-	let next = 0;
-	/** One struck bit of metal: two partials that are no chord, dying away. */
-	function ring(at: number, hz: number, forS: number, gain: number) {
-		const bus = engine.bus();
-		if (!bus || bus.ctx.state !== 'running') return;
-		const { ctx, out } = bus;
-		const t = ctx.currentTime + at;
-		const env = ctx.createGain();
-		env.gain.setValueAtTime(0, t);
-		env.gain.linearRampToValueAtTime(gain, t + 0.003);
-		env.gain.exponentialRampToValueAtTime(0.0005, t + forS);
-		env.connect(out);
-		[1, 2.76].forEach((k, n) => {
-			const osc = ctx.createOscillator();
-			osc.type = n ? 'sine' : 'triangle';
-			osc.frequency.value = hz * k;
-			osc.connect(env);
-			osc.start(t);
-			osc.stop(t + forS + 0.02);
-			if (n) osc.onended = () => env.disconnect();
-		});
+	const buffers = new Map<ScrapClip, AudioBuffer>();
+	let made: AudioContext | null = null;
+	let turns: ScrapTurns = SCRAP_TURNS_IDLE;
+	let workVoice: ActiveVoice | null = null;
+	let pickupVoice: ActiveVoice | null = null;
+	let lastPickupAt: number | null = null;
+
+	function load(ctx: AudioContext) {
+		if (made === ctx) return;
+		made = ctx;
+		buffers.clear();
+		workVoice = null;
+		pickupVoice = null;
+		lastPickupAt = null;
+		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
+		const get = async (url: string) => {
+			const response = await fetch(url);
+			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+			return ctx.decodeAudioData(await response.arrayBuffer());
+		};
+		for (const clip of Object.keys(SCRAP_URLS) as ScrapClip[]) {
+			const u = SCRAP_URLS[clip];
+			get(vorbis ? u.ogg : u.aac)
+				.catch(() => get(vorbis ? u.aac : u.ogg))
+				.then((buffer) => {
+					if (made === ctx) buffers.set(clip, buffer);
+				})
+				.catch((error: unknown) => console.warn(`Earth salvage sound ${clip} unavailable:`, error));
+		}
 	}
+
+	function fadeVoice(ctx: AudioContext, voice: ActiveVoice, fadeS: number) {
+		const t = ctx.currentTime;
+		const g = voice.gain.gain;
+		g.cancelScheduledValues(t);
+		g.setValueAtTime(g.value, t);
+		g.linearRampToValueAtTime(0, t + fadeS);
+		voice.source.stop(t + fadeS + 0.01);
+	}
+
+	function stopWork() {
+		if (!workVoice || !made) return;
+		const active = workVoice;
+		workVoice = null;
+		fadeVoice(made, active, SCRAP_AUDIO.workFadeOutS);
+	}
+
+	function stopAll() {
+		stopWork();
+		if (pickupVoice && made) {
+			const active = pickupVoice;
+			pickupVoice = null;
+			fadeVoice(made, active, SCRAP_AUDIO.pickupCutS);
+		}
+		lastPickupAt = null;
+		turns = SCRAP_TURNS_IDLE;
+	}
+
+	function startWork(ctx: AudioContext, out: AudioNode, pick: number) {
+		const chosen = nextScrapLoop(turns, pick);
+		let clip: ScrapLoopClip = chosen.cue.clip;
+		let gainLevel = chosen.cue.gain;
+		let nextTurns = chosen.turns;
+		let buffer = buffers.get(clip);
+		if (!buffer) {
+			// Fall back to any other decoded loop while the preferred one is still decoding.
+			const readyIndex = SALVAGE_LOOP_TAKES.findIndex((name) => buffers.has(name));
+			if (readyIndex < 0) return;
+			clip = SALVAGE_LOOP_TAKES[readyIndex]!;
+			buffer = buffers.get(clip)!;
+			gainLevel = scrapGain(clip, SCRAP_AUDIO.lufs.work);
+			nextTurns = { ...turns, loopTake: readyIndex };
+		}
+		turns = nextTurns;
+		const pts = LOOP_POINTS[clip];
+		const t = ctx.currentTime;
+		const source = ctx.createBufferSource();
+		source.buffer = buffer;
+		source.loop = true;
+		source.loopStart = pts.start;
+		source.loopEnd = pts.end;
+		const gain = ctx.createGain();
+		gain.gain.value = 0;
+		gain.gain.setValueAtTime(0, t);
+		gain.gain.linearRampToValueAtTime(gainLevel, t + SCRAP_AUDIO.workFadeInS);
+		source.connect(gain);
+		gain.connect(out);
+		source.onended = () => {
+			source.disconnect();
+			gain.disconnect();
+		};
+		source.start(t, pts.start);
+		workVoice = { source, gain };
+	}
+
+	function playOneShot(
+		ctx: AudioContext,
+		out: AudioNode,
+		buffer: AudioBuffer,
+		level: number
+	): ActiveVoice {
+		const source = ctx.createBufferSource();
+		source.buffer = buffer;
+		const gain = ctx.createGain();
+		gain.gain.value = level;
+		source.connect(gain);
+		gain.connect(out);
+		source.onended = () => {
+			source.disconnect();
+			gain.disconnect();
+		};
+		source.start(ctx.currentTime);
+		return { source, gain };
+	}
+
 	return {
-		work(working, clock) {
-			if (!working) {
-				next = 0;
+		warm() {
+			const bus = engine.bus();
+			if (bus) load(bus.ctx);
+		},
+		step(scrap, pick) {
+			const bus = engine.bus();
+			if (!bus) {
+				stopWork();
 				return;
 			}
-			if (clock < next) return;
-			const { everyMs, gain } = SCRAP_SOUND.work;
-			next = clock + everyMs * (0.7 + 0.6 * rnd());
-			ring(0, 420 + 380 * rnd(), 0.07 + 0.05 * rnd(), gain * (0.6 + 0.4 * rnd()));
+			const { ctx, out } = bus;
+			load(ctx);
+			if (ctx.state !== 'running') {
+				if (!scrap?.working) stopWork();
+				return;
+			}
+
+			const now = ctx.currentTime;
+			const pickupDue = scrapPickupDue(lastPickupAt, now);
+			const cues = scrapStepCues(scrap, turns, pick, pickupDue);
+			turns = cues.turns;
+
+			if (cues.working) {
+				if (!workVoice) startWork(ctx, out, pick);
+			} else {
+				stopWork();
+			}
+
+			if (cues.done) {
+				const buffer = buffers.get(cues.done.clip);
+				if (buffer) playOneShot(ctx, out, buffer, cues.done.gain);
+			}
+
+			if (cues.pickup) {
+				const buffer = buffers.get(cues.pickup.clip);
+				if (buffer) {
+					if (pickupVoice) fadeVoice(ctx, pickupVoice, SCRAP_AUDIO.pickupCutS);
+					const voice = playOneShot(ctx, out, buffer, cues.pickup.gain);
+					pickupVoice = voice;
+					const prevOnEnded = voice.source.onended;
+					voice.source.onended = () => {
+						prevOnEnded?.call(voice.source, new Event('ended'));
+						if (pickupVoice === voice) pickupVoice = null;
+					};
+					lastPickupAt = now;
+				}
+			}
 		},
-		clatter(pieces) {
-			const { hz, forS, gapS, gain } = SCRAP_SOUND.clatter;
-			for (let k = 0; k < pieces + 2; k++)
-				ring(
-					k * gapS * (0.7 + 0.6 * rnd()),
-					hz[k % hz.length]! * (0.92 + 0.16 * rnd()),
-					forS * (0.7 + 0.5 * rnd()),
-					gain * (1 - k * 0.1)
-				);
+		stopWork,
+		stop: stopAll,
+		get working() {
+			return !!workVoice;
 		}
 	};
 }
