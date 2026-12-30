@@ -311,6 +311,11 @@ import type { Scrap } from './earth/scrap';
 import type { ScrapRules, ScrapTold } from './earth/scrapStep';
 import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
+import {
+	hallucinationDisarms,
+	type HallucinationEvent,
+	type HallucinationState
+} from './earth/hallucination';
 import type { Flock } from './earth/birds';
 import type { BirdRules } from './earth/birdStep';
 import type { DoorSwing, SwingDoor } from './earth/swingDoors';
@@ -1519,6 +1524,8 @@ export interface Run {
 	readonly flowers?: Flowers;
 	/** The pilot is in among one's vines (#3371, earth/flowerStep `brushes`). Absent: clear of them. */
 	readonly brushing?: true;
+	/** The Flowers of Life hallucination spell (#3713, earth/hallucination). Absent: clear. */
+	readonly hallucination?: HallucinationState;
 	/** The flocks on the Earth town's roofs (#3239, earth/birds): where each sits, or flies to. Absent without their rules. */
 	readonly birds?: readonly Flock[];
 	/** The Earth town's street doors on the move (#3366, earth/swingDoors). Absent: every one is shut. */
@@ -1960,6 +1967,8 @@ export interface RunStep {
 	readonly flowers?: { readonly torn: Vec3 };
 	/** The pilot came up against a Flower of Life's foliage this step (#3371), on foot or riding: where they were. */
 	readonly brushed?: Vec3;
+	/** Flowers of Life hallucination transitions this step (#3713). */
+	readonly hallucination?: HallucinationEvent;
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -2755,8 +2764,13 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const crossed = moveWorld ? crossfired(step, rules) : step;
 	// Both hands on a car (#2356): the gun and the missiles are quiet, as is the step that hurled it.
 	// So in a grip (#2418): both hands on the foe, from the grab to the throw.
+	// So under the Flowers of Life hallucination spell or recovery (#3713): combat is temporarily disabled.
 	const armed =
-		was.mode?.carry || step.run.mode?.carry || was.mode?.grip || step.run.mode?.grip
+		was.mode?.carry ||
+		step.run.mode?.carry ||
+		was.mode?.grip ||
+		step.run.mode?.grip ||
+		hallucinationDisarms(step.run.hallucination)
 			? unarmed(input)
 			: input;
 	// The Cyclone's own guns, in armour (#2915).
@@ -2779,8 +2793,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const weathered = (!turned.run.opening && rules.mesa?.code.mesaStep(turned, rules)) || turned;
 	// A cell thrown (#2900) flies, before the Scouts feel it.
 	const thrown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
-	// The pilot has moved: up against a Flower of Life (#3371), or clear of it.
-	const flown = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
+	// The pilot has moved: up against a Flower of Life (#3371), or clear of it,
+	// and lingering in its shelter zone advances the hallucination spell (#3713).
+	const brushed = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
+	const flown = rules.flowers?.code.hallucinate(brushed, rules) ?? brushed;
 	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
 	const blasted = (s: RunStep) => rules.scouts?.soldiers?.blown(s) ?? s;
 	// In the opening (#2913) they walk its rounds.
@@ -4019,7 +4035,8 @@ export type UseOffer =
 
 /**
  * The player's hold on offer now (#1764), the one record the HUD draws its
- * ring from: the repair's beside the damaged Veritech with a kit; else the
+ * ring from: the repair's beside the damaged Veritech with a kit, but at a
+ * shining part (#3438, `repairNow`); else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
  * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
  * roof and not let go; else a shining part's (#3438); else a mine's (#2901); else the pour's at
@@ -4044,9 +4061,13 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	);
 }
 
-/** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
+/**
+ * What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing.
+ * Nothing at a shining part (#3438), whose hold comes first, as `useOffer` says.
+ */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
-	return ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	const fix = ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	return fix && rules.scrap && rules.scrap.code.salvageNow(run, rules) !== null ? null : fix;
 }
 
 /**
@@ -4071,14 +4092,36 @@ export function mateToMend(run: Run, rules: RunRules): PlayerId | null {
 	return best?.id ?? null;
 }
 
-/** `repairNow` for the pilot's own Veritech, and the racks. */
+/** The standing, hurt Cyclone beside the pilot on foot (#3435); null with none. */
+function hurtBikeBeside(run: Run, rules: RunRules): MovedCar | null {
+	const kit = rules.drive;
+	const { foot: pilot } = run;
+	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.lift || run.death.mia)
+		return null;
+	const bikes = kit.cars.filter((c) => !!kit.tuning.classes[c.cls].bike);
+	const offer = offeredCar(run, rules, pilot, kit.tuning, bikes);
+	if (!offer?.runs) return null;
+	const car = run.cars?.find((c) => c.id === offer.car.id);
+	if (!car || car.dead || car.blown) return null;
+	return car.health < kit.tuning.classes[offer.car.cls].health ? car : null;
+}
+
+/** `repairNow` for the pilot's own Veritech (or Cyclone on Earth, #3435), and the racks. */
 function ownRepair(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
 	if (!r || !run.repair || run.death.mia) return null;
+	const { foot: pilot } = run;
+	if (run.noMachine) {
+		if (!pilot || run.drive || run.tramRide || run.lift) return null;
+		if (run.repair.toolkit) return hurtBikeBeside(run, rules) ? 'repair' : null;
+		return rackAt(r.racks, pilot.position, racksOut(run), r.tuning, facesSpot(run, rules))
+			? 'kit'
+			: null;
+	}
 	const offer = repairOffer(
 		run.repair,
 		r.racks,
-		run.foot?.position ?? null,
+		pilot?.position ?? null,
 		// Its feet, not its pivot (#2359): the hold never reaches through a floor.
 		run.mode && rules.guardian
 			? machineFeet(run.craft, run.mode, rules.guardian.tuning)
@@ -4344,7 +4387,14 @@ function tankStep(
 export function mineNow(run: Run, rules: RunRules): boolean {
 	const { foot: pilot } = run;
 	if (!rules.mines || !run.mines?.held || !pilot?.grounded) return false;
-	if (run.drive || run.tramRide || run.lift || run.death.mia) return false;
+	if (
+		run.drive ||
+		run.tramRide ||
+		run.lift ||
+		run.death.mia ||
+		hallucinationDisarms(run.hallucination)
+	)
+		return false;
 	return !handNow(run, rules) && !besideBike(run, rules);
 }
 
@@ -4627,6 +4677,21 @@ function useRepair(
 			run: { ...run, repair: held.repair },
 			repair: { taken: false, repaired: true, whose: mate }
 		};
+	// Earth's Cyclone (#3435): one kit mends every hit on it.
+	if (run.noMachine) {
+		const bike = hurtBikeBeside(run, rules);
+		if (!bike || !rules.drive) return step;
+		const full = rules.drive.tuning.classes[rules.drive.cars[bike.id]!.cls].health;
+		return {
+			...step,
+			run: {
+				...run,
+				repair: held.repair,
+				cars: run.cars!.map((c) => (c.id === bike.id ? { ...c, health: full } : c))
+			},
+			repair: { taken: false, repaired: true }
+		};
+	}
 	return {
 		...step,
 		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: null } },
@@ -8514,9 +8579,7 @@ function stepBody(
 	const carPress =
 		(used && inCar) ||
 		(!inCar &&
-			picks &&
 			!offer &&
-			!fix &&
 			!handPress &&
 			!signalling &&
 			!mining &&
@@ -8524,7 +8587,8 @@ function stepBody(
 			!reaching &&
 			!grappling &&
 			!watching &&
-			!boardable(run, rules));
+			!boardable(run, rules) &&
+			((picks && !fix) || (tapped && fix === 'repair' && !!run.noMachine)));
 	// Nobody gets on the Cyclone with nothing in its tank (#2897).
 	const dryPress = carPress && !inCar && bikeDry(run, rules);
 	const drivePress = carPress && !dryPress;
@@ -8843,7 +8907,8 @@ function stepBody(
 				: handed;
 		const fixed =
 			fix && !watching && onFoot.pilot && !barred
-				? useRepair(taped, fix, mate, pressed, holding, rules)
+				? // The Use still down from something else (./earth/cells `deaf`) mends nothing.
+					useRepair(taped, fix, mate, pressed, holding && !run.cells?.deaf, rules)
 				: taped;
 		const handed2 =
 			onFoot.pilot && !watching && !onFoot.event?.boarded
@@ -9534,10 +9599,13 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (!pilot.grounded) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227) or a throw (#2900) alone only
 	// the hold, its tap left over (#3343; `useAtOnce` has no taps, and a Veritech in reach comes
-	// first): the car may have it.
+	// first): the car may have it. A repair's tap is the car's on Earth alone (#3435), as in `stepBody`.
 	const other = useOffer(run, rules);
 	const spare =
-		(other === 'pull' || other === 'throw' || other === 'fill') &&
+		(other === 'pull' ||
+			other === 'throw' ||
+			other === 'fill' ||
+			(other === 'repair' && !!run.noMachine)) &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
 	if (other && other !== 'roof' && !spare) return null;
@@ -9764,6 +9832,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 		!run.lift &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
+		!hallucinationDisarms(run.hallucination) &&
 		flying(run.mission) &&
 		canShootNow(run.places);
 	const { blaster, fires, cue } = code.stepBlaster(

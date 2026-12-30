@@ -8,7 +8,8 @@
  * danger win immediately, and runs per-player so co-op teammates each hear
  * their own moment.
  *
- * Adding a new moment (such as `earth_music_invid_hallucination` in #3713):
+ * Adding a new moment (one that plays over the soundtrack on a clock of its own,
+ * as `earthHallucination` does from `ui/hallucinationAudio.ts`, needs only step 1):
  * 1. Add its entry to `MUSIC_MOMENTS` in `./customMusic`.
  * 2. Add its rank to `LOOP_RANK` (if looping) and its condition in
  *    `desiredEarthLoop` (or `stepEarthOneshot` if one-shot) below.

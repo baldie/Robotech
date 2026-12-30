@@ -285,9 +285,10 @@ consumers run `tools/autonomy/bug-consumer.md`.
 `agent-proposed` bug writes a test that reproduces it before any fix: the test
 fails on `main` for the reason the issue gives, on a path a player can reach in
 the shipped game (an off-by-default Experimental toggle counts, a URL-only
-debug switch does not). Commit it first, then fix until it passes. If it
-cannot be reproduced that way, add the `repro-failed` label, release the issue
-with one line on why (`npm run status -- <n> release --note "repro-failed: <why>"`),
+debug switch does not). Commit it first, then fix until it passes. For a Lark
+card check about a look no test can show, the shot from `main` that shows it is
+the repro. If it cannot be reproduced that way, add the `repro-failed` label,
+release the issue with one line on why (`npm run status -- <n> release --note "repro-failed: <why>"`),
 and fix nothing. Dispatch skips `repro-failed` issues; taking the label off
 queues the bug again.
 

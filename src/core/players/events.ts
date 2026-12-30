@@ -246,6 +246,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	opening: worlds((o) => o.landed),
 	flowers: worlds((f) => f.torn),
 	brushed: theirs((at) => at),
+	hallucination: theirs(),
 	rocks: worlds((at) => at),
 	tremors: worlds((t) => t[0]?.at),
 	invidHits: worlds((h) => h[0]?.at),

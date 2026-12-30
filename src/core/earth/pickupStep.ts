@@ -15,17 +15,26 @@ import { reachOf } from '../collision/reach';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { FootSurroundings } from '../onfoot/exit';
-import { besideBike, lyingWorld, windowed, type Run, type RunRules, type RunStep } from '../run';
+import {
+	besideBike,
+	lyingWorld,
+	repairNow,
+	windowed,
+	type Run,
+	type RunRules,
+	type RunStep
+} from '../run';
 import { fallenBox } from '../worldStep';
 import { CELLS, tankFull, withCells, type Cells } from './cells';
 import { beadsOf, BELT, fits, PICKUP, spent, strewn, type Droplet, type Flying } from './pickups';
 
 // ---- Filling the tank ----
 
-/** Whether the pilot, beside the Cyclone, has something to pour in it and there is room. */
+/** Whether the pilot, beside the Cyclone, has something to pour in it and there is room. With a repair kit in hand beside a hurt Cyclone (#3435), repair goes first. */
 export function fillNow(run: Run, rules: RunRules): boolean {
 	const { cells, tank } = run;
 	if (!cells || !tank || tankFull(tank)) return false;
+	if (repairNow(run, rules) === 'repair') return false;
 	return (cells.belt > 0 || !!cells.pod) && besideBike(run, rules);
 }
 
@@ -91,13 +100,10 @@ export function holdFill(
 			deaf
 		})
 	};
-	// Till #3435, a canister or a pod poured in mends what the armour took (#2915). Droplets never do.
-	const mends =
-		(!!pod && !left) ||
-		Math.ceil(cells.whole / CELLS.cell) > Math.ceil(poured.cells!.whole / CELLS.cell);
+	// Refuelling never mends the Cyclone (#3435): only fills the tank; a repair kit mends it.
 	const last = !fillNow(poured, rules);
 	return {
-		run: mends ? (rules.drive?.code.mended(poured, rules) ?? poured) : poured,
+		run: poured,
 		offered,
 		taps,
 		told: {
