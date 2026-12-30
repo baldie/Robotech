@@ -190,12 +190,15 @@ describe('standing ruins in the Earth town (#3405)', () => {
 			const yaw = Math.atan2(pilotAt.x - from.x, pilotAt.z - from.z);
 			const scouts = Array.from({ length: many }, (_, k) => {
 				const spot = ruinPoint(b, lx + (k - (many - 1) / 2) * 4, 0, lz + (many > 1 ? 14 : 22));
-				return scoutAt(
+				const scout = scoutAt(
 					rules.scouts!.world,
 					spot,
 					Math.atan2(pilotAt.x - spot.x, pilotAt.z - spot.z),
 					k + 1
 				);
+				// It has heard them: what stands on the forecourt hides some of these spots from where it
+				// starts, and its rounds need not bring it this way (#3815).
+				return { ...scout, alert: { ...scout.alert, state: 'heard' as const, at: pilotAt } };
 			});
 			let run: Run = {
 				...placePilot(begin(), rules, at(pilotAt.x, pilotAt.z), yaw + Math.PI),

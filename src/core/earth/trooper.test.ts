@@ -428,7 +428,8 @@ describe('its burst (#3425, #3732)', () => {
 	it('goes round the hiding places from a spot it can see is empty', () => {
 		const lead = clearLead();
 		const { steps } = watch(lead.s, world, 14, nobody);
-		expect(steps.at(-1)!.scout.mind.looked.length).toBeGreaterThan(1);
+		// At its most, not at the end: once it has been round them all it forgets them and goes back to its rounds.
+		expect(Math.max(...steps.map((x) => x.scout.mind.looked.length))).toBeGreaterThan(1);
 		expect(longestStill(steps)).toBeLessThan(4);
 	});
 
