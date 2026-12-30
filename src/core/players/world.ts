@@ -85,6 +85,7 @@ export const OWNER = {
 	cassette: 'split',
 	beacon: 'split',
 	tank: 'world',
+	fullTank: 'world',
 	cells: 'player',
 	scrap: 'player',
 	hand: 'world',
