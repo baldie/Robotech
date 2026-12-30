@@ -10,8 +10,9 @@ When David speaks to you in chat, on any subject, run
 and his silence shuts the factory down. It does nothing when no timer is running.
 
 Tower owns [Roundtable feature requests](roundtable.md#roundtable-feature-requests).
-Triage them each sweep and file decisions for David in `baldie/Roundtable`.
-Keep game work in this repository.
+Triage them each sweep and report material changes on the board for David to
+share. They never become issues here, and Tower needs no access to the tool's
+own repository.
 
 Honor a paused dispatch or a failed control read. Start no new work in
 either case, even from Queue. On a normal sweep, review changed reports
