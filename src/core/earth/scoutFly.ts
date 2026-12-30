@@ -32,10 +32,8 @@ import { localTop } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { clamp, type Vec3 } from '../math';
 import { LAYER } from '../world/layers';
-import { isGone, type World } from '../world/world';
+import { isGone, type World, type WorldBox } from '../world/world';
 import {
-	aboutOf,
-	boundsOf,
 	EDGE_WIDE,
 	enters,
 	grown,
@@ -157,6 +155,48 @@ export interface Solid {
 	readonly top: number;
 }
 
+/** A solid, and the rect it is filed under. */
+interface Filed extends Solid {
+	readonly rect: Rect;
+}
+const filed = (shape: Shape, top: number): Filed => ({ shape, top, rect: shapeRect(shape) });
+
+/** What a box was worked out from, and the solid it made. */
+interface FiledBox {
+	readonly reach: ReturnType<typeof reachOf>;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly solid: Filed;
+}
+/** Each box's solid, by how far off a body keeps. */
+const filedBoxes = new Map<number, WeakMap<WorldBox, FiledBox>>();
+
+/**
+ * What `e` is in the air to a body that keeps `body` off, worked out once while it stands
+ * where it is (#3999): a sky is made again whenever anything in the town breaks, and all but
+ * that one of its thousands of boxes are as they were. One that has moved (a house coming
+ * down, a garage door) is worked out again. Null for the place's own edge.
+ */
+function solidOf(e: WorldBox, body: number): Filed | null {
+	const { box, layers, building, plan } = e;
+	// The same one until its size or turn changes (collision/reach).
+	const r = reachOf(box);
+	if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) return null;
+	const { x, y, z } = box.center;
+	let kept = filedBoxes.get(body);
+	if (!kept) filedBoxes.set(body, (kept = new WeakMap()));
+	const had = kept.get(e);
+	if (had && had.reach === r && had.x === x && had.y === y && had.z === z) return had.solid;
+	const crown = !!(layers & LAYER.POST) && r.y * 2 > CROWN.from;
+	const by = body + (crown ? CROWN.out : 0);
+	const top = y + r.y + (crown ? CROWN.up : 0) + (building === undefined ? 0 : ROOF.rim);
+	const rect = { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
+	const solid = filed(plan ? planShape(plan, by) : rectShape(grown(rect, by)), top);
+	kept.set(e, { reach: r, x, y, z, solid });
+	return solid;
+}
+
 function makeSky(
 	layout: CityLayout,
 	world: World,
@@ -165,28 +205,21 @@ function makeSky(
 	body: number
 ): Sky {
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
-	const solids: Solid[] = [];
-	const add = (r: Rect, by: number, top: number) =>
-		solids.push({ shape: rectShape(grown(r, by)), top });
-	for (const { box, layers, building, plan } of boxes) {
-		if (!(layers & STANDS)) continue;
-		if (building !== undefined && down.has(building)) continue;
-		const r = reachOf(box);
-		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) continue;
-		const { x, y, z } = box.center;
-		const rect = plan ? boundsOf(plan) : { x0: x - r.x, x1: x + r.x, z0: z - r.z, z1: z + r.z };
-		const crown = !!(layers & LAYER.POST) && r.y * 2 > CROWN.from;
-		const by = body + (crown ? CROWN.out : 0);
-		const top = y + r.y + (crown ? CROWN.up : 0) + (building === undefined ? 0 : ROOF.rim);
-		if (plan) solids.push({ shape: planShape(plan, by), top });
-		else add(rect, by, top);
+	const solids: Filed[] = [];
+	for (const e of boxes) {
+		if (!(e.layers & STANDS)) continue;
+		if (e.building !== undefined && down.has(e.building)) continue;
+		const solid = solidOf(e, body);
+		if (solid) solids.push(solid);
 	}
 	// What stands on each roof, which is in no box of the world's: the stair's head, tanks, aerials.
 	const onRoofs = roofThings(layout);
 	onRoofs.forEach((things, id) => {
-		if (!down.has(id)) for (const t of things) add(t, ROOF.body + body - OPEN_GROUND.body, t.top);
+		if (!down.has(id))
+			for (const t of things)
+				solids.push(filed(rectShape(grown(t, ROOF.body + body - OPEN_GROUND.body)), t.top));
 	});
-	const solidGrid = planGrid(solids, (s) => shapeRect(s.shape));
+	const solidGrid = planGrid(solids, (s) => s.rect);
 
 	const roofs = new Map<number, Roof | null>();
 	const roof = (id: number): Roof | null => {
@@ -203,7 +236,8 @@ function makeSky(
 			);
 		return made;
 	};
-	const about = solids.flatMap((s) => aboutOf(s.shape));
+	const about: number[] = [];
+	for (const { rect: r } of solids) about.push(r.x0, r.x1, r.z0, r.z1);
 	return {
 		ground,
 		roof,
@@ -243,8 +277,15 @@ function makeSky(
 	};
 }
 
-/** What stands on each building's roof, by the building. */
-function roofThings(layout: CityLayout): Standing[][] {
+const onRoofsOf = new WeakMap<CityLayout, readonly (readonly Standing[])[]>();
+
+/** What stands on each building's roof, by the building: found once, as it goes only with its house. */
+function roofThings(layout: CityLayout): readonly (readonly Standing[])[] {
+	let found = onRoofsOf.get(layout);
+	if (!found) onRoofsOf.set(layout, (found = findRoofThings(layout)));
+	return found;
+}
+function findRoofThings(layout: CityLayout): Standing[][] {
 	const out: Standing[][] = layout.buildings.map(() => []);
 	for (const { building, x0, x1, z0, z1, y1 } of roofRooms(layout))
 		out[building]!.push({ x0, x1, z0, z1, top: y1 });
