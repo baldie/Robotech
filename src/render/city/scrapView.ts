@@ -314,6 +314,13 @@ export function createScrapView(scene: Scene, kit?: KitItems): ScrapView {
 	metal.diffuseColor = Color3.White();
 	metal.emissiveColor = new Color3(0.06, 0.06, 0.06);
 	metal.specularColor = Color3.Black();
+	// kitView's items wind the other way from Babylon's own shapes, and its material draws both
+	// sides: so does this one, or the near side of every part is culled.
+	const kitMetal = cityHaze(new StandardMaterial('Scrap: kit', scene));
+	kitMetal.diffuseColor = metal.diffuseColor;
+	kitMetal.emissiveColor = metal.emissiveColor;
+	kitMetal.specularColor = metal.specularColor;
+	kitMetal.backFaceCulling = false;
 	const hole = cityHaze(new StandardMaterial('Scrap: hole', scene));
 	hole.diffuseColor = new Color3(0.13, 0.12, 0.11);
 	hole.specularColor = Color3.Black();
@@ -366,7 +373,7 @@ export function createScrapView(scene: Scene, kit?: KitItems): ScrapView {
 			if (!part) continue;
 			const clone = part.mesh.clone(`Scrap: ${ref}`, null, true);
 			if (!clone) continue;
-			clone.material = metal;
+			clone.material = kitMetal;
 			const s = slotted(clone);
 			kitSlots.set(ref, s);
 			all.push(s);
@@ -449,6 +456,7 @@ export function createScrapView(scene: Scene, kit?: KitItems): ScrapView {
 			for (const { mesh } of all) mesh.dispose();
 			band.mesh.material?.dispose();
 			metal.dispose();
+			kitMetal.dispose();
 			hole.dispose();
 		}
 	};

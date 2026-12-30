@@ -1,5 +1,7 @@
 // Scrap as it is drawn (#3438).
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
@@ -85,6 +87,49 @@ describe('the shine (#3438)', () => {
 		expect(on()).toEqual(['Scrap: salvage/server-blades']);
 		view.frame([srv(false)], [], SHINE.crossMs + 1, EYE);
 		expect(on()).toEqual([]);
+		view.dispose();
+	});
+
+	it('draws the near side of every kit part, wound as kitView winds them (#3444)', () => {
+		const scene = new Scene(new NullEngine());
+		// kitView's items wind the other way from Babylon's own boxes, their normals still outward.
+		const wound = (ref: ItemRef) => {
+			const mesh = CreateBox(ref, { size: 0.5 }, scene);
+			const turned = [...mesh.getIndices()!];
+			for (let i = 0; i < turned.length; i += 3)
+				[turned[i + 1], turned[i + 2]] = [turned[i + 2]!, turned[i + 1]!];
+			mesh.setIndices(turned);
+			mesh.setEnabled(false);
+			return [ref, { parts: [{ mesh, map: null as never }], triangles: 12 }] as const;
+		};
+		const view = createScrapView(
+			scene,
+			new Map([wound('salvage/car-hood'), wound('salvage/engine-block')])
+		);
+		/** The faces whose outside the material would cull. */
+		const culled = (mesh: AbstractMesh) => {
+			const m = mesh.material!;
+			if (!m.backFaceCulling) return 0;
+			const [P, N, I] = [
+				mesh.getVerticesData('position')!,
+				mesh.getVerticesData('normal')!,
+				mesh.getIndices()!
+			];
+			const at = (from: ArrayLike<number>, i: number) => Vector3.FromArray(from, i * 3);
+			let n = 0;
+			for (let i = 0; i < I.length; i += 3) {
+				const a = at(P, I[i]!);
+				const over = at(P, I[i + 1]!)
+					.subtract(a)
+					.cross(at(P, I[i + 2]!).subtract(a));
+				// In Babylon's left-handed frame a front face's cross product points in.
+				if (over.dot(at(N, I[i]!)) > 0) n++;
+			}
+			return n;
+		};
+		const drawn = scene.meshes.filter((m) => m.name.startsWith('Scrap: ') && m.material);
+		expect(drawn.map((m) => m.name)).toContain('Scrap: salvage/engine-block');
+		expect(drawn.filter((m) => culled(m) > 0).map((m) => m.name)).toEqual([]);
 		view.dispose();
 	});
 });
