@@ -163,8 +163,8 @@ export const ARMOUR = {
 
 export type ArmourTuning = typeof ARMOUR;
 
-/** Slots for the missiles in the air: one salvo is gone before the next is loaded. */
-export const ARMOUR_SLOTS = ARMOUR.missiles.salvo * 2;
+/** Slots for the missiles in the air: two full upgraded salvos (8 x 2, #3439; fits inside MISSILE_SLOTS = 24). */
+export const ARMOUR_SLOTS = 16;
 
 /** What the armour of the ridden Cyclone is doing. Absent until first asked for. */
 export interface Armour {

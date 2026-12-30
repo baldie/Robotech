@@ -70,8 +70,8 @@ export const ROYAL = {
 	reach: 3.7,
 	/** Its eye over its feet (m). */
 	eye: 7.4,
-	/** What it takes to put down: the most of any Invid. Five missiles, or a mine as it lands and two more. */
-	health: 5 * TIERS.grunt,
+	/** What it takes to put down (#3432, #3439): the most of any Invid (TIERS.leader = 60), so it stays a real fight even against maxed truck upgrades. */
+	health: 10 * TIERS.grunt,
 	/** Its big gun's mouth held level, and its two pods as it bows to open them: to its right, up from its feet and ahead (m). */
 	muzzle: { side: 1.77, up: 5.9, ahead: 4.97 },
 	pods: { side: 1, up: 7.2, ahead: 0 },

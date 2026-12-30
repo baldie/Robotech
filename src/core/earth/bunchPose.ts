@@ -8,10 +8,13 @@ import type { Run, RunRules } from '../run';
 import { drop } from '../hand/hand';
 import { BELT } from './pickups';
 import { scoutAt } from './scout';
+import { TRUCK } from './trucks';
 
 export interface BunchStage {
 	readonly kind: 'bunch';
 	readonly count: number;
+	/** Optional Earth truck upgrade level (0..3, #3439): sets tank size and blaster/gun/missiles levels for shots. */
+	readonly level?: number;
 }
 
 /** The most it stages: the biggest wave's (./waveCounts). */
@@ -27,13 +30,23 @@ const LYING = { off: 75.2, across: -4.3 } as const;
 export const isBunch = (n: unknown): n is number =>
 	Number.isInteger(n) && (n as number) > 0 && (n as number) <= BUNCH_MOST;
 
+/** Whether `n` is a valid truck upgrade level (0..3, #3439). */
+export const isBunchLevel = (n: unknown): n is number =>
+	Number.isInteger(n) && (n as number) >= 0 && (n as number) < TRUCK.sizes.length;
+
 export function pickShotBunch(search: string): BunchStage | null {
-	const count = Number(new URLSearchParams(search).get('shotbunch') ?? NaN);
-	return isBunch(count) ? { kind: 'bunch', count } : null;
+	const raw = new URLSearchParams(search).get('shotbunch');
+	if (!raw) return null;
+	const [c, lv] = raw.split(':');
+	const count = Number(c ?? NaN);
+	if (!isBunch(count)) return null;
+	if (lv === undefined) return { kind: 'bunch', count };
+	const level = Number(lv);
+	return isBunchLevel(level) ? { kind: 'bunch', count, level } : null;
 }
 
 /** `run` staged so; the same run where there are no Scouts, or no Cyclone. */
-export function bunchPose(run: Run, rules: RunRules, { count }: BunchStage): Run {
+export function bunchPose(run: Run, rules: RunRules, { count, level }: BunchStage): Run {
 	const world = rules.scouts?.world;
 	const kit = rules.drive;
 	const car = kit?.cars.find((c) => c.id === kit.standing?.[0]?.id);
@@ -53,7 +66,12 @@ export function bunchPose(run: Run, rules: RunRules, { count }: BunchStage): Run
 		const spot = { x: x + BUNCH.off + back * BUNCH.apart, z: z + across * BUNCH.apart };
 		return scoutAt(world, spot, yaw + Math.PI, k + 1);
 	});
-	const tank = run.tank && { ...run.tank, level: run.tank.max };
+	const maxTank = level ? (TRUCK.sizes[level] ?? run.tank?.max ?? 10) : run.tank?.max;
+	const tank = run.tank && { ...run.tank, level: maxTank!, max: maxTank! };
+	const trucks =
+		run.trucks && level
+			? { ...run.trucks, levels: { blaster: level, gun: level, missiles: level } }
+			: run.trucks;
 	const at = { x: x + LYING.off, y: 0, z: z + LYING.across };
 	return {
 		...run,
@@ -62,6 +80,7 @@ export function bunchPose(run: Run, rules: RunRules, { count }: BunchStage): Run
 		drive,
 		scouts,
 		...(tank ? { tank } : {}),
+		...(trucks ? { trucks } : {}),
 		...(run.cells ? { cells: { ...run.cells, belt: BELT, whole: BELT } } : {}),
 		...(run.hand ? { hand: drop(run.hand, { kind: 'cell' }, at, 0.4, run.clock) } : {})
 	};

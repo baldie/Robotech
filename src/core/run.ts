@@ -304,7 +304,7 @@ import {
 } from './hand/hand';
 import type { Garages } from './earth/garage';
 import type { GarageDoorEvent, GarageRules } from './earth/garageStep';
-import type { Trucks } from './earth/trucks';
+import { blasterDamageOf, type Trucks } from './earth/trucks';
 import type { TailgateEvent, TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
 import type { Scrap } from './earth/scrap';
@@ -9994,7 +9994,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 				next,
 				{
 					victim: { kind: 'scout', id: struck.id },
-					damage: rules.blaster.damage,
+					damage: blasterDamageOf(run.trucks, rules.blaster.damage, rules.trucks?.tuning),
 					shooter: pilot.position,
 					at: shot!.to
 				},
