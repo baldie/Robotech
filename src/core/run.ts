@@ -386,6 +386,7 @@ import {
 } from './earth/scout';
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
+import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
@@ -705,6 +706,8 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
+		/** The Regis, who speaks through one of them at a time (#3916, earth/regis; Experimental `?regis=on`). Absent: she never does. */
+		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
 	} | null;
@@ -1555,6 +1558,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
+	/** The Regis (#3916, earth/regis): the one of them she is in, and what she says through it. Absent without her rules. */
+	readonly regis?: Regis;
 	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
 	readonly discs?: readonly Disc[];
 	/** The missiles a Royal Command Battloid has in the air (#3432, earth/royalSwarm). Absent: none. */
@@ -2135,6 +2140,8 @@ export interface RunStep {
 	readonly minds?: readonly ScoutTold[];
 	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
 	readonly orders?: readonly OrderEvent[];
+	/** A line of the Regis's starting through one of the Invid (#3916, earth/regis), ending, or cut short. Absent: none did. */
+	readonly regis?: readonly RegisSaid[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
 	/** What every armed Invid's weapons did this step (#3747, earth/invidWeaponEvents): charges, cancels and shots. */
@@ -6622,7 +6629,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers, troopers, enforcers, royals, swarm: trial } = rules.scouts;
+	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
+	// The one the Regis is in (#3916) stands and gestures.
+	const speaks = her && run.regis?.speaks;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
@@ -6644,6 +6653,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const out =
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
+			her?.holds(s, speaks, now, world, rumbles) ??
 			(s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
@@ -6686,7 +6696,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		? trial.code.relayOf(trial, now, went, soldiers?.relay)
 		: { scouts: soldiers?.relay(now, went) ?? now };
 	const told = relayed.scouts;
-	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen) };
+	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen, speaks?.who) };
 	const minds = trial?.code.toldOf(trial, run.scouts, next.scouts!, world, {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
@@ -6735,6 +6745,19 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
 	const stomps = troopers ? feet('shockTrooper') : [];
+	const said = her?.spoken(run.regis, {
+		was: run.scouts,
+		now: next.scouts!,
+		down: went.flatMap((w) => w.down ?? []),
+		ears: [bodyAt(run), ...(run.others?.around ?? []).map((a) => a.quarry.position)],
+		rumbles,
+		wave: {
+			index: run.waves?.index ?? -1,
+			fighting: run.waves?.phase === 'fighting',
+			seed: run.waves?.endless?.seed ?? run.waves?.seed ?? 0
+		}
+	});
+	if (said) next = { ...next, regis: said.regis };
 	const calls = went.flatMap((w) => (w.calls ? w.scout.position : []));
 	const fell = went.filter((w) => w.down);
 	const guests = fell.filter((w) => w.scout.guest).length;
@@ -6775,6 +6798,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		run: next,
 		...(minds ? { minds } : {}),
 		...(orders ? { orders } : {}),
+		...(said?.said ? { regis: [said.said] } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),

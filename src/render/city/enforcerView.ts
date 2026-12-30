@@ -18,12 +18,14 @@ import { chinOf, ENFORCER, lightsOf } from '../../core/earth/enforcer';
 import { BEAM, type BeamLine } from '../../core/earth/enforcerBeam';
 import { into } from '../../core/earth/enforcerBody';
 import { swell } from '../../core/earth/invidDiscs';
+import type { RegisLine } from '../../core/earth/regis';
 import { scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import { createLatePoses, reachOf } from './latePose';
+import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
 import { liveAt, type EnforcerLiving } from './enforcerLive';
 import { createEnforcerModel, loadEnforcer, type EnforcerModel } from './enforcerModel';
 import { ACTS, createEnforcerRig, poseAt, strike, type EnforcerRig } from './enforcerMoves';
@@ -57,6 +59,8 @@ interface Motion {
 	/** Ms since its beam came on; and since it fell, 0 while it is up. */
 	fired: number;
 	fallen: number;
+	/** The Regis speaking through it (#3916). */
+	readonly says: Says;
 }
 const settledOn = (s: Scout): Motion => ({
 	ahead: 0,
@@ -65,7 +69,8 @@ const settledOn = (s: Scout): Motion => ({
 	bows: 0,
 	health: s.health.left,
 	fired: Infinity,
-	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone
+	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone,
+	says: saysNothing()
 });
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -73,8 +78,9 @@ const near = (v: number, to: number, by: number) =>
 	v < to ? Math.min(to, v + by) : Math.max(to, v - by);
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
-/** `m` `ms` on, after `s`. */
-function follow(m: Motion, s: Scout, ms: number): void {
+/** `m` `ms` on, after `s`, the Regis speaking `line`. */
+function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void {
+	followSays(m.says, line, s.id, ms);
 	if (!scoutUp(s)) {
 		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
 		return;
@@ -124,13 +130,15 @@ export function livingOf(m: Motion, s: Scout, alpha: number, point = mergeOf(s))
 		chin: swell(gun),
 		bows: smooth(m.bows),
 		struck: Math.min(1, ((m.health - s.health.left) / ENFORCER.health) * 12),
-		look: phase === 'walk' && m.ahead < 0.1 ? 0.45 * Math.sin((s.mind.dwellMs / 1750) * Math.PI) : 0
+		look:
+			phase === 'walk' && m.ahead < 0.1 ? 0.45 * Math.sin((s.mind.dwellMs / 1750) * Math.PI) : 0,
+		says: armsOf(m.says)
 	};
 }
 
 export interface EnforcerView {
-	/** The Enforcers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does. */
-	frame(invid: readonly Scout[], alpha: number, clock: number): void;
+	/** The Enforcers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does; `line`: what the Regis says through one of them (#3916). */
+	frame(invid: readonly Scout[], alpha: number, clock: number, line?: RegisLine | null): void;
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
 	dispose(): void;
@@ -273,7 +281,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 	);
 	return {
 		ready,
-		frame(invid, alpha, clock) {
+		frame(invid, alpha, clock, said) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			if (!from) return;
@@ -292,7 +300,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms);
+				follow(d.motion, s, ms, said);
 				const { fallen } = d.motion;
 				const { model, rig, motion } = d;
 				const { root } = model;

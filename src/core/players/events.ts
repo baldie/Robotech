@@ -241,6 +241,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	scouts: worlds(
 		(s) => s.down?.[0] ?? s.steps?.[0] ?? s.spotted?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]
 	),
+	regis: worlds((r) => r[0]?.at),
 	invidActs: worlds((a) => a[0]?.at),
 	invidWeapons: worlds((w) => w.find((e) => e.kind !== 'cancel')?.at),
 	noticed: theirs(),
