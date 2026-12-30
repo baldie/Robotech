@@ -4,16 +4,20 @@
  * (`Run.nudge`), stepped on the tick; the HUD (ui/hud/missionLine) only shows it.
  *
  * A line is a row in `LINES`. What brings each up is its opening's own module:
- * `space.ts` for the chase. Earth's (#3830) adds its rows here and one like it.
+ * `space.ts` for the chase, `yard.ts` for Earth's yard (#3830).
  */
 
-/** What each line says. "Chase the intruder" is David's; the breach's is Scout's wording of his. */
+/**
+ * What each line says. "Chase the intruder" is David's; the breach's is Scout's
+ * wording of his. In the yard "Find protoculture canister" and "Refuel cyclone
+ * with protoculture" were his, the words here Scout's; the last is Scout's own.
+ */
 export const LINES = {
 	chase: 'Chase the intruder',
 	breach: 'Star Defense Fortress breached. Fly in!',
-	fuel: '',
-	refuel: '',
-	board: ''
+	fuel: 'Find fuel: a protoculture canister',
+	refuel: 'Refuel the Cyclone',
+	board: 'Get on the Cyclone'
 } as const;
 export type LineId = keyof typeof LINES;
 

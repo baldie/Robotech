@@ -790,7 +790,7 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
-	/** Mission text (#3829, core/nudge): null or absent is none. Space's; Earth's is #3830. */
+	/** Mission text (#3829, core/nudge): null or absent is none. Space's, and Earth's opening's (#3830). */
 	readonly nudge?: MissionText | null;
 	/**
 	 * The craft and the space intruder hit and bounce off each other (#903,
@@ -2368,7 +2368,7 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
-		...(rules.nudge ? { nudge: createNudge() } : {}),
+		...(rules.nudge && !rules.opening ? { nudge: createNudge() } : {}),
 		...(rules.street ? { street: rules.street.start } : {}),
 		mode: rules.guardian
 			? stood
@@ -2639,8 +2639,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || run.others) return step;
-	// Earth's yard (#3830).
-	if ('bike' in run.nudge) return step;
+	// Earth's yard (#3830) has its own.
+	if ('bike' in run.nudge) return rules.opening?.code.nudged(was, step, rules) ?? step;
 	const { mission, death, autopilot, foot } = run;
 	const nudge = stepNudge(
 		run.nudge,

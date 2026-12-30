@@ -376,6 +376,11 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 	};
 	const invid = invidRules(search, draw);
 	const insides = pickBiome(search) === 'earth' ? townInsides(sim, search) : null;
+	// The opening on Earth (#2913): none with no Cyclone to start, or nobody to hear it.
+	const opening =
+		pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
+			? { code: OPENING_CODE }
+			: null;
 	return insides
 		? {
 				...rules,
@@ -408,11 +413,9 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 					open: !!sim.layout.mesa?.yard,
 					stand: standRocks(sim.world.boxes)
 				},
-				// The opening there (#2913): none with no Cyclone to start, or nobody to hear it.
-				opening:
-					pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
-						? { code: OPENING_CODE }
-						: null,
+				opening,
+				// Mission text (#3830) is the opening's: none in town.
+				nudge: opening ? (rules.nudge ?? null) : null,
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,

@@ -8,6 +8,9 @@
  * - **the spare**: the machine was destroyed and the spare is up at its bay
  *   across the city. An amber mark over it, steady, until you are in it.
  *
+ * On Earth (#3830), the dry Cyclone in the yard, once the mission text has had to
+ * ask twice for it to be filled: the radar's own mark for it (#3730), steady.
+ *
  * The look is in src/ui/theme.css; a plain first version (Scout's call on the
  * issue), a taste:ui card for David once it is in play.
  */
@@ -23,10 +26,10 @@ export function machineMark(
 	/** Earth's mission text asks for the Cyclone (#3830). */
 	asked = false
 ): MachineMark | null {
-	void asked;
 	if (!afoot) return null;
 	if (attacked) return 'attack';
-	return seeking ? 'spare' : null;
+	if (seeking) return 'spare';
+	return asked ? 'cyclone' : null;
 }
 
 export function createMachineMark(parent: HTMLElement) {

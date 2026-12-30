@@ -14,6 +14,7 @@ import { createAlert } from '../guide/alert';
 import { INVID_SCOUT } from '../guide/skill';
 import { drop } from '../hand/hand';
 import { STEP_MS } from '../loop';
+import { createYardNudge, stepYard } from '../nudge/yard';
 import { heldInCut, pressesOf, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { approach, type Vec3 } from '../math';
 import { landTop } from './land';
@@ -105,6 +106,7 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 		foot: pilot,
 		footBefore: pilot,
 		tank: { ...tank, level: 0 },
+		...(rules.nudge ? { nudge: createYardNudge() } : {}),
 		hand: drop(hand, { kind: 'cell' }, openingCell(), 0.7, run.clock),
 		scouts: placed(scouts, opening, true)
 	};
@@ -165,6 +167,38 @@ function yardStep(step: RunStep, rules: RunRules): RunStep {
 	};
 	const scouts = placed(was, now);
 	return { ...step, run: { ...run, opening: now, scouts }, ...heard(was, scouts, null) };
+}
+
+// ---- Mission text (#3830) ----
+
+/** Whether they have something to pour. */
+const carries = ({ cells }: Run): boolean => !!cells && (cells.belt > 0 || !!cells.pod);
+const fuelled = ({ tank }: Run): boolean => !!tank && tank.level > 0;
+
+/** `step` with the yard's line that is due now (core/nudge/yard), and what of them was done in it. */
+function nudged(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!rules.nudge || !run.nudge || !('bike' in run.nudge)) return step;
+	const id = rules.drive?.standing?.[0]?.id;
+	const bike = run.cars?.find((c) => c.id === id);
+	const nudge = stepYard(
+		run.nudge,
+		{
+			free: run.opening?.phase === 'yard' && !run.death.mia,
+			carrying: carries(run),
+			fuelled: fuelled(run),
+			pouring: run.cells?.pourMs !== undefined,
+			riding: !!run.drive,
+			refused: step.cells?.refused === 'empty',
+			bike: bike ? { x: bike.x, y: bike.y, z: bike.z } : null
+		},
+		STEP_MS,
+		rules.nudge
+	);
+	const next = nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
+	if (was.opening?.phase !== 'yard') return next;
+	if (!fuelled(was) && fuelled(run)) return { ...next, learned: 'refuel' };
+	return !carries(was) && carries(run) ? { ...next, learned: 'fuel' } : next;
 }
 
 // ---- The ride (#2914) ----
@@ -308,7 +342,9 @@ function rideStep(run: Run, input: RunInput, rules: RunRules): RunStep {
 
 /** `step` with the opening over: in town, whatever they were at in the yard, as a run that starts with the chase. `rode`: they rode there, and are as they are. */
 function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
-	const { opening, ...rest } = step.run;
+	// The mission text is the yard's: it stays there.
+	const { opening, nudge, ...rest } = step.run;
+	void nudge;
 	const kit = rules.drive;
 	const bike = kit?.cars.find((c) => c.id === kit.standing?.[0]?.id);
 	if (!opening || !kit || !bike || !rules.invid) return step;
@@ -365,4 +401,4 @@ const skipped = (run: Run, rules: RunRules): Run =>
 	run.opening ? inTown({ run, contact: null, hit: null }, rules).run : run;
 
 /** What `RunRules.opening` brings with it. */
-export const OPENING_CODE = { begun, cutStep, yardStep, skipped } as const;
+export const OPENING_CODE = { begun, cutStep, yardStep, skipped, nudged } as const;

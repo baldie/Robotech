@@ -1011,6 +1011,15 @@ body[data-lock='locked'] #target > i::after {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
+/* The dry Cyclone in the yard on Earth, asked for twice (#3830): the radar's bike and its blue (#3730). */
+#machine-mark.box.cyclone {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M9 33L5 18l14 2L28 8l11 7-2 18-14 0z' fill='%233eb0ff' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3Ccircle cx='11' cy='33' r='8' fill='%233eb0ff' stroke='%23000' stroke-width='3' paint-order='stroke'/%3E%3Ccircle cx='37' cy='33' r='8' fill='%233eb0ff' stroke='%23000' stroke-width='3' paint-order='stroke'/%3E%3Ccircle cx='11' cy='33' r='3' fill='%23000'/%3E%3Ccircle cx='37' cy='33' r='3' fill='%23000'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#machine-mark.arrow.cyclone {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%233eb0ff' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
 /* Minmei's disc and the stereo while you fly (#690): the radar's own marks,
    the tape's pink star and the stereo's pink boombox, ink-outlined; the
    targeting beacon the radar's mint X (#998). Small and
