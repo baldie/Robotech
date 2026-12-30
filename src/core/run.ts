@@ -9688,7 +9688,9 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 	// Through to the hull with the shield down: told as any hull hit is, the spark, and the kill.
 	const hull = run.death.hits > before.hits || !!step.death?.hull;
 	const mia = (!!run.death.mia && !before.mia) || !!step.death?.mia;
-	return { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
+	const harmed = { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
+	// Told here (#3940): by the step's own report, the harm is already in its "before".
+	return reported(step.run, harmed, rules);
 }
 
 /** Shoved or falling cars skid on (#1343, #2429, #3777), once a tick, whatever this player flies. */
