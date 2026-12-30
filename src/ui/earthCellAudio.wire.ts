@@ -1,6 +1,7 @@
 /**
  * Page wiring for Protoculture canisters and droplets on Earth (#3457, #3721):
- * David's pickup, droplet, pour, throw and crack recordings.
+ * David's pickup, droplet, pour, throw and crack recordings, and the whoosh of
+ * a canister lifting off.
  */
 import { isPouring, tankFullChimeDue } from '../core/audio/earthPour';
 import type { Ear } from '../core/audio/intruder';

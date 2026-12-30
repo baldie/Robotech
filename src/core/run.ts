@@ -1954,8 +1954,9 @@ export interface RunStep {
 	/**
 	 * The Cyclone's tank this step (#2897, earth/cells): a canister beginning to
 	 * pour in, and one all in (#3436); a rider refused, it being empty; run dry
-	 * under its rider. A cell thrown (#2900), or cracked where it struck. And what
-	 * flew to the pilot and is theirs (#3436). Absent: none of it.
+	 * under its rider. A cell thrown (#2900), or cracked where it struck. What
+	 * flew to the pilot and is theirs (#3436), and a canister lifting off the
+	 * ground to come to them (#3457). Absent: none of it.
 	 */
 	readonly cells?: {
 		readonly poured?: true;
@@ -1965,6 +1966,7 @@ export interface RunStep {
 		readonly thrown?: true;
 		readonly cracked?: readonly Vec3[];
 		readonly gathered?: { readonly cans: number; readonly beads: number };
+		readonly lifted?: true;
 	};
 	/** What scrap did this step (#3438, earth/scrapStep). */
 	readonly scrap?: ScrapTold;

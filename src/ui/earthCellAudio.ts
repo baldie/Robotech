@@ -18,10 +18,16 @@ import crack1Ogg from '../../assets/audio/sfx/earth_canister_crack_1.ogg?url';
 import crack1Aac from '../../assets/audio/sfx/earth_canister_crack_1.m4a?url';
 import crack2Ogg from '../../assets/audio/sfx/earth_canister_crack_2.ogg?url';
 import crack2Aac from '../../assets/audio/sfx/earth_canister_crack_2.m4a?url';
+// The city's fly-by whoosh, already fetched with the engine: a canister lifting off.
+import whooshOgg from '../../assets/audio/sfx/whoosh.ogg?url';
+import whooshAac from '../../assets/audio/sfx/whoosh.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
 import {
+	CANISTER_FLY,
 	EARTH_CELL_SOUND,
 	EARTH_CELL_TURNS_IDLE,
+	canisterFlyDue,
+	canisterFlyGain,
 	dropletStreamDue,
 	earthCellStepCues,
 	pourVoice,
@@ -45,6 +51,9 @@ export const EARTH_CELL_URLS: Readonly<
 	earth_canister_crack_2: { ogg: crack2Ogg, aac: crack2Aac }
 };
 
+/** The whoosh's built URLs; the audio check has it already, from the engine. */
+export const CANISTER_FLY_URLS = { ogg: whooshOgg, aac: whooshAac } as const;
+
 /** Files registered with the audio check (ui/lazySfxFiles, #3721). */
 export const lazySfx = EARTH_CELL_URLS;
 
@@ -60,8 +69,8 @@ export interface EarthCellAudio {
 	/** Fetches the clips once the bus exists, ahead of the first pickup or pour on Earth. */
 	warm(): void;
 	/**
-	 * One sim step's `cells` events: plays pickup, droplet stream, non-repeating
-	 * throw whoosh, and spatial non-repeating crack. Reports whether David's
+	 * One sim step's `cells` events: plays canister lift-off, pickup, droplet stream,
+	 * non-repeating throw whoosh, and spatial non-repeating crack. Reports whether David's
 	 * pickup and droplet files handled those events so the caller can fall back
 	 * before decode finishes.
 	 */
@@ -82,12 +91,13 @@ interface ActiveVoice {
 }
 
 export function createEarthCellAudio(engine: Pick<EngineAudio, 'bus'>): EarthCellAudio {
-	const buffers = new Map<EarthCellClip, AudioBuffer>();
+	const buffers = new Map<EarthCellClip | 'whoosh', AudioBuffer>();
 	let made: AudioContext | null = null;
 	let turns: EarthCellTurns = EARTH_CELL_TURNS_IDLE;
 	let pour: ActiveVoice | null = null;
 	let dropletVoice: ActiveVoice | null = null;
 	let lastDropletAt: number | null = null;
+	let lastFlyAt: number | null = null;
 
 	function load(ctx: AudioContext) {
 		if (made === ctx) return;
@@ -96,14 +106,16 @@ export function createEarthCellAudio(engine: Pick<EngineAudio, 'bus'>): EarthCel
 		pour = null;
 		dropletVoice = null;
 		lastDropletAt = null;
+		lastFlyAt = null;
 		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
 		const get = async (url: string) => {
 			const response = await fetch(url);
 			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
 			return ctx.decodeAudioData(await response.arrayBuffer());
 		};
-		for (const clip of Object.keys(EARTH_CELL_URLS) as EarthCellClip[]) {
-			const u = EARTH_CELL_URLS[clip];
+		const all = { ...EARTH_CELL_URLS, whoosh: CANISTER_FLY_URLS };
+		for (const clip of Object.keys(all) as (keyof typeof all)[]) {
+			const u = all[clip];
 			get(vorbis ? u.ogg : u.aac)
 				.catch(() => get(vorbis ? u.aac : u.ogg))
 				.then((buffer) => {
@@ -156,6 +168,30 @@ export function createEarthCellAudio(engine: Pick<EngineAudio, 'bus'>): EarthCel
 		return { source, gain };
 	}
 
+	/** The whip of air as a canister leaves the ground: a slice of the whoosh, eased in and out. */
+	function playFly(ctx: AudioContext, out: AudioNode, buffer: AudioBuffer) {
+		const { from, length, rate, fadeInS, fadeOutS } = CANISTER_FLY;
+		const t = ctx.currentTime;
+		const end = t + length / rate;
+		const level = canisterFlyGain();
+		const source = ctx.createBufferSource();
+		source.buffer = buffer;
+		source.playbackRate.setValueAtTime(rate, t);
+		const gain = ctx.createGain();
+		gain.gain.setValueAtTime(0, t);
+		gain.gain.linearRampToValueAtTime(level, t + fadeInS);
+		gain.gain.setValueAtTime(level, end - fadeOutS);
+		gain.gain.linearRampToValueAtTime(0, end);
+		source.connect(gain);
+		gain.connect(out);
+		source.onended = () => {
+			source.disconnect();
+			gain.disconnect();
+		};
+		source.start(t, from);
+		source.stop(end);
+	}
+
 	function stopPour(ctx: AudioContext) {
 		if (!pour) return;
 		const active = pour;
@@ -172,6 +208,7 @@ export function createEarthCellAudio(engine: Pick<EngineAudio, 'bus'>): EarthCel
 			fadeVoice(made, active, EARTH_CELL_SOUND.dropletCutS);
 		}
 		lastDropletAt = null;
+		lastFlyAt = null;
 	}
 
 	return {
@@ -189,6 +226,12 @@ export function createEarthCellAudio(engine: Pick<EngineAudio, 'bus'>): EarthCel
 
 			const cues = earthCellStepCues(cells, turns, pick, ear);
 			turns = cues.turns;
+
+			const whoosh = cells.lifted && buffers.get('whoosh');
+			if (whoosh && canisterFlyDue(lastFlyAt, ctx.currentTime)) {
+				playFly(ctx, out, whoosh);
+				lastFlyAt = ctx.currentTime;
+			}
 
 			let pickup = false;
 			if (cues.pickup) {

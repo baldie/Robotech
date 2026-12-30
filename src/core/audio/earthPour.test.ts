@@ -60,7 +60,7 @@ describe('core/audio/earthPour (#3457)', () => {
 		expect(isPouring(won(victoryMs - 100), waved, true)).toBe(true);
 	});
 
-	it('keeps today’s chime on tank full until earth_tank_full lands, and suppresses mid-pour chimes once loop is ready', () => {
+	it('chimes on a full tank, and suppresses mid-pour chimes once loop is ready', () => {
 		const midPour = {
 			run: { tank: { level: 6, max: 10 } },
 			cells: { filled: true as const }

@@ -63,7 +63,7 @@ describe('wireEarthCellAudio (#3457, #3721)', () => {
 		audio.step.mockReturnValue({ pickup: true, droplet: false });
 		expect(w.stepCells(step(both), 7, null)).toEqual({ chime: false, cans: false, beads: true });
 		expect(audio.step).toHaveBeenLastCalledWith(both, 7, null);
-		// A full tank keeps today's chime until earth_tank_full arrives.
+		// A full tank chimes, once the pour loop has it to itself too.
 		expect(w.stepCells(step({ filled: true }, 4), 8, null).chime).toBe(true);
 		expect(w.stepCells(step(undefined), 9, null)).toEqual({
 			chime: false,
