@@ -723,6 +723,7 @@ import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
+import { loadStartWave, saveStartWave, startWaveSearch } from './core/startWave';
 import {
 	carriedOf,
 	clearForTitle,
@@ -758,20 +759,20 @@ const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // Start in (#2160) and Frame capture (#1993, #2122): the Dev section's controls,
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
+const bootStartWave = loadStartWave(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 /** The Dev section's Keep Protoculture full (#4044), as it is now (`tellFullTank`). */
 let keepFull = loadFullTank(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
 const experimentWords = experimentSearch(location.search, bootExperiments);
-/** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
-const speedrunCheckSearch = perfCaptureSearch(
-	startBiomeSearch(
-		bootGraphicsSearch(location.search, experimentWords, bootGraphics),
-		bootStartBiome
-	),
-	bootPerfCapture
+const placedSearch = startBiomeSearch(
+	bootGraphicsSearch(location.search, experimentWords, bootGraphics),
+	bootStartBiome
 );
+const wavedSearch = startWaveSearch(placedSearch, bootStartWave);
+/** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
+const speedrunCheckSearch = perfCaptureSearch(wavedSearch, bootPerfCapture);
 const speedrunLinkOk = cleanSpeedrunLink(speedrunCheckSearch);
 const linkSearch = withSkipIntro(speedrunCheckSearch, consumeSkipIntroOnce(sessionStore()));
 /** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
@@ -1179,7 +1180,8 @@ const bootedOptions = () => ({
 	registry: EXPERIMENTS,
 	experiments: bootExperiments,
 	graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
-	startBiome: bootStartBiome
+	startBiome: bootStartBiome,
+	startWave: bootStartWave
 });
 // The on-device frame capture (#1993, #2122, Dev section, playbook §5): with the probe,
 // started and stopped from the pause menu. It only reads the frames and the steps.
@@ -2528,7 +2530,8 @@ const nameEntry = createNameEntry(hud, {
 // Earth's ending (#3411, #3750): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores (+ Fastest runs) -> title;
 // or dying / End run on Earth -> Earth scores -> title.
 const earthEnding = createEarthEnding(hud, {
-	scoresUrl,
+	// A run opened on a later wave from the Dev section (#4045) is a test: its score goes on no board.
+	scoresUrl: wavedSearch !== placedSearch && !continued ? null : scoresUrl,
 	speedScoresUrl: scoresUrls.speed,
 	fetch: pageFetch,
 	fetchCredits: async () => {
@@ -4911,6 +4914,8 @@ const menu = createSettingsMenu({
 		search: location.search,
 		booted: bootStartBiome,
 		save: (biome) => saveStartBiome(browserStore(), biome),
+		waveBooted: bootStartWave,
+		saveWave: (wave) => saveStartWave(browserStore(), wave),
 		perfBooted: bootPerfCapture,
 		savePerf: (on) => savePerfCapture(browserStore(), on),
 		timings,

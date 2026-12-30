@@ -23,6 +23,7 @@ import {
 	stepStartBiome,
 	type StartPlace
 } from '../../core/startBiome';
+import { NO_SUCH_WAVE, readStartWave, startWaveRow } from '../../core/startWave';
 import { mountBuild } from './build';
 import { mountCustomMusic, type CustomMusicMenuOptions } from './customMusic';
 import { mountHiscores, type Fetch, type HiscoresSource } from './hiscores';
@@ -108,6 +109,9 @@ export interface DevOptions {
 	/** Start in biome as stored when the page loaded: what is running. */
 	booted: StartPlace;
 	save(biome: StartPlace): void;
+	/** Start on Wave # (#4045) as stored when the page loaded: what is running. */
+	waveBooted: number;
+	saveWave(wave: number): void;
 	/** Frame capture (#1993, #2122) as stored when the page loaded: what is running. */
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
@@ -441,6 +445,9 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const button = section.querySelector<HTMLButtonElement>('#start-biome')!;
 	const lamp = button.querySelector('b')!;
 	const about = section.querySelector<HTMLElement>('#start-biome-about')!;
+	// Start on Wave # (#4045), a number typed.
+	const waveField = section.querySelector<HTMLInputElement>('#start-wave')!;
+	const waveAbout = section.querySelector<HTMLElement>('#start-wave-about')!;
 	const perfButton = section.querySelector<HTMLButtonElement>('#perf-capture')!;
 	const perfLamp = perfButton.querySelector('b')!;
 	const perfAbout = section.querySelector<HTMLElement>('#perf-capture-about')!;
@@ -452,12 +459,29 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const reload = section.querySelector<HTMLButtonElement>('#dev-reload')!;
 	let stored = options.booted;
 	let perfStored = options.perfBooted;
-	let lastButton = button;
+	let waveStored = options.waveBooted;
+	let lastButton: HTMLElement = button;
 	section.hidden = !startBiomeShown(options.unlocked);
 	button.addEventListener('click', () => {
 		stored = stepStartBiome(stored);
 		options.save(stored);
 		lastButton = button;
+		render();
+	});
+	/** The wave picked before this typing: `2.5` is no wave, and must not leave its `2` behind. */
+	let waveBefore = waveStored;
+	waveField.addEventListener('focus', () => (waveBefore = waveStored));
+	// Typing takes the old number's place, wherever the click fell in it.
+	waveField.addEventListener('click', () => waveField.select());
+	waveField.addEventListener('input', () => {
+		waveStored = readStartWave(waveField.value) ?? waveBefore;
+		options.saveWave(waveStored);
+		lastButton = waveField;
+		render();
+	});
+	// Left on something that is no wave, or empty: back to the one that is picked. (Another tab blurs it, still active.)
+	waveField.addEventListener('blur', () => {
+		waveField.value = String(waveStored);
 		render();
 	});
 	perfButton.addEventListener('click', () => {
@@ -487,12 +511,23 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		button.disabled = row.locked;
 		lamp.textContent = row.label;
 		about.textContent = row.about;
+		const wave = startWaveRow(
+			options.search,
+			{ biome: options.booted, wave: options.waveBooted },
+			{ biome: stored, wave: waveStored }
+		);
+		waveField.disabled = wave.locked;
+		// Never under the player's typing: what is there may be half a number.
+		if (document.activeElement !== waveField) waveField.value = wave.value;
+		const refused = !wave.locked && readStartWave(waveField.value) === null;
+		waveField.setAttribute('aria-invalid', String(refused));
+		waveAbout.textContent = refused ? NO_SUCH_WAVE : wave.about;
 		const perf = perfCaptureRow(options.search, options.perfBooted, perfStored);
 		perfButton.setAttribute('aria-checked', String(perf.checked));
 		perfButton.disabled = perf.locked;
 		perfLamp.textContent = perf.checked ? 'On' : 'Off';
 		perfAbout.textContent = perf.about;
-		const pending = row.pending || perf.pending;
+		const pending = row.pending || wave.pending || perf.pending;
 		// Focus stays on the last-used control when the Reload button hides (#290).
 		if (!pending && reload.contains(document.activeElement)) lastButton.focus();
 		reload.hidden = !pending;
