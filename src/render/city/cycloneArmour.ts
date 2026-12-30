@@ -194,6 +194,7 @@ export function createArmourLook() {
 				skid: settle * skid,
 				hover: settle * hover,
 				steps: 1 - settle * (1 - steps),
+				...(a.slash ? { slash: a.slash.ms } : {}),
 				hurt: (settle * a.graceMs) / ARMOUR.grace,
 				time: clock / 1000,
 				settle
