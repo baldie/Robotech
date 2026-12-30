@@ -158,7 +158,7 @@ import {
 	type SlipstreamTuning
 } from './mission/slipstream';
 import type { LineId, MissionText } from './nudge/lines';
-import type { Nudge } from './nudge/space';
+import { createNudge, stepNudge, type Nudge } from './nudge/space';
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { GRAVITY_SCALE } from './gravityScale';
@@ -2360,6 +2360,7 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
+		...(rules.nudge ? { nudge: createNudge() } : {}),
 		...(rules.street ? { street: rules.street.start } : {}),
 		mode: rules.guardian
 			? stood
@@ -2623,7 +2624,34 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		withWeapons = rest;
 	}
 	// ...and whether any is noticing the pilot on foot (#3468).
-	return noticedStep(downed(run, withWeapons, rules));
+	return missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
+}
+
+/** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */
+function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!rules.nudge || !run.nudge || run.others) return step;
+	const { mission, death, autopilot, foot } = run;
+	const nudge = stepNudge(
+		run.nudge,
+		{
+			phase: mission.phase,
+			phaseMs: mission.phaseMs,
+			opened: mission.opened,
+			player: run.craft.position,
+			intruder: mission.intruder?.visible ? mission.intruder.position : null,
+			wait: rules.mission.waitDistance,
+			held: onRails(run) || !!autopilot || !!death.mia || !!foot,
+			ship: mission.ship,
+			clear: (from, to) => !rules.occluders || !ray(rules.occluders, from, to, 'lock')
+		},
+		STEP_MS,
+		rules.nudge
+	);
+	const next = nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
+	// Into the ship: what "Chase the intruder" asks is done.
+	const done = was.mission.phase !== 'ended' && mission.phase === 'ended';
+	return done ? { ...next, learned: 'chase' } : next;
 }
 
 /**

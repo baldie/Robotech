@@ -2044,7 +2044,8 @@ body[data-telemetry='boot'] #lock {
 /* Heard, not seen (#1719): the headline once, as the alert appears. Fixed
    at the corner: left in the flow's place it would sit under the full-height
    canvas and make the page a pixel taller. */
-.barrage-said {
+.barrage-said,
+.mission-said {
 	position: fixed;
 	top: 0;
 	left: 0;
@@ -2061,6 +2062,52 @@ body[data-telemetry='boot'] #lock {
 }
 @media (prefers-reduced-motion: reduce) {
 	#barrage-alert {
+		animation: none;
+	}
+}
+/* Mission text (#3829): the barrage alert's cut-corner frame, amber and still. The
+   breach's line blinks twice as it comes up, the target marker with it, then both
+   are steady; under reduced motion neither blinks. */
+#mission-line {
+	--ui-shape: polygon(
+		0 0,
+		calc(100% - var(--ui-cut)) 0,
+		100% var(--ui-cut),
+		100% 100%,
+		var(--ui-cut) 100%,
+		0 calc(100% - var(--ui-cut))
+	);
+	clip-path: var(--ui-shape);
+	background: var(--ui-amber);
+	isolation: isolate;
+	padding: var(--ui-space-2) var(--ui-space-4);
+	font-family: var(--ui-font);
+	font-weight: var(--ui-weight);
+}
+#mission-line::before {
+	content: '';
+	position: absolute;
+	inset: var(--ui-line);
+	clip-path: var(--ui-shape);
+	background: var(--ui-fill);
+	z-index: -1;
+}
+#mission-line strong {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+}
+body[data-mission-flash] :is(#mission-line, #target) {
+	animation: mission-flash var(--ui-blink) steps(1, end) 2;
+}
+@keyframes mission-flash {
+	50% {
+		opacity: 0.15;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	body[data-mission-flash] :is(#mission-line, #target) {
 		animation: none;
 	}
 }

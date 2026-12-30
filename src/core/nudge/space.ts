@@ -1,6 +1,14 @@
-import type { Vec3 } from '../math';
+/**
+ * Mission text in space (#3829): when each line is due, on the sim clock.
+ *
+ * "Chase the intruder" greets as the controls become the player's, and comes back
+ * once if they hang far behind the intruder without catching up. Once it is in,
+ * whoever stops getting nearer to the hole is told of the breach, until they
+ * head for it. Someone doing fine sees the greeting and nothing else.
+ */
+import { add, length, scale, sub, type Vec3 } from '../math';
 import type { Sdf1Layout } from '../mission/breach';
-import type { Phase } from '../mission/sequencer';
+import { dashRoute, type Phase } from '../mission/sequencer';
 import type { LineId, LineUp, MissionText } from './lines';
 
 /** Every number is Scout's pick (#3829), there to change by playing. */
@@ -85,17 +93,108 @@ export function createNudge(told: readonly LineId[] = []): Nudge {
 	};
 }
 
-/** One fixed step. */
+/** One fixed step: the line that is due, if any. Never two at once: there is one place for one. */
 export function stepNudge(n: Nudge, seen: Seen, dtMs: number, text: MissionText): Nudge {
-	void seen;
-	void dtMs;
-	void text;
-	return n;
+	if (seen.held) return quiet(n);
+	switch (seen.phase) {
+		case 'free-flight':
+			return greet(n, seen, text);
+		case 'contact':
+		case 'chase':
+			return chased(n, seen, dtMs);
+		case 'entry':
+			return breached(n, seen, dtMs);
+		case 'ended':
+			return quiet(n);
+	}
 }
 
-/** The way to the hole from `from`: straight at it when it can be seen, else round the ship. */
+/** No line, and nobody lost: they start afresh from here. */
+const quiet = (n: Nudge): Nudge =>
+	n.line || n.nearest !== null || n.stuckMs ? { ...n, line: null, nearest: null, stuckMs: 0 } : n;
+
+/** "Chase the intruder", as the controls become the player's (mission time starts there). */
+function greet(n: Nudge, { phaseMs }: Seen, text: MissionText): Nudge {
+	const known = text === 'first' && n.told.includes('chase');
+	const due = !known && phaseMs > 0 && phaseMs <= NUDGE.holdMs;
+	return due ? { ...n, line: { id: 'chase', ms: phaseMs } } : quiet(n);
+}
+
+/** Once more, for whoever has been far behind for a while and is not catching up. */
+function chased(n: Nudge, seen: Seen, dtMs: number): Nudge {
+	if (!seen.intruder) return quiet(n);
+	const gap = length(sub(seen.intruder, seen.player));
+	if (n.line) return heading(n, gap, dtMs, NUDGE.holdMs) ?? quiet(n);
+	if (n.again || gap < seen.wait * NUDGE.farShare) return quiet(n);
+	const next = stuck(n, gap, NUDGE.chaseGain, dtMs);
+	return next.stuckMs < NUDGE.chaseLostMs ? next : { ...shown(next, 'chase', gap), again: true };
+}
+
+/** The breach, once the intruder is in at it, for whoever is not on their way there. */
+function breached(n: Nudge, seen: Seen, dtMs: number): Nudge {
+	if (seen.intruder || !seen.opened) return quiet(n);
+	// The goal is the hole from here on: what was near the intruder says nothing of it.
+	if (!n.way) n = quiet(n);
+	const off = (way: Way) => length(sub(way.at, seen.player)) + way.rest;
+	const looks = !n.way || n.wayAgeMs + dtMs >= NUDGE.wayMs;
+	const way = looks ? wayToBreach(seen.ship, seen.player, seen.clear) : n.way!;
+	const left = off(way);
+	// Another way round is longer or shorter at a stroke: only the player's own flying counts.
+	const jump = n.way ? left - off(n.way) : 0;
+	n = {
+		...n,
+		way,
+		wayAgeMs: looks ? 0 : n.wayAgeMs + dtMs,
+		nearest: n.nearest === null ? null : n.nearest + jump,
+		farthest: n.farthest + jump
+	};
+	if (n.line) {
+		// From where they turned to it, so the way back out there does not count against them.
+		return heading(n, left, dtMs) ?? { ...n, line: null, nearest: left, stuckMs: 0, restedMs: 0 };
+	}
+	const next = stuck(n, left, NUDGE.breachGain, dtMs);
+	const restedMs = n.restedMs === null ? null : n.restedMs + dtMs;
+	const due =
+		next.stuckMs >= NUDGE.breachLostMs && (restedMs === null || restedMs >= NUDGE.breachRestMs);
+	return { ...(due ? shown(next, 'breach', left) : next), restedMs };
+}
+
+/** How long since the player last got nearer to what is `off` metres away, by more than `gain`. */
+const stuck = (n: Nudge, off: number, gain: number, dtMs: number): Nudge =>
+	n.nearest === null || off < n.nearest - gain
+		? { ...n, nearest: off, stuckMs: 0 }
+		: { ...n, stuckMs: n.stuckMs + dtMs };
+
+const shown = (n: Nudge, id: LineId, off: number): Nudge => ({
+	...n,
+	line: { id, ms: 0 },
+	farthest: off
+});
+
+/** The line up a step longer; null once they are heading there, or it has been up `holdMs`. */
+function heading(n: Nudge, off: number, dtMs: number, holdMs = Infinity): Nudge | null {
+	const ms = n.line!.ms + dtMs;
+	const farthest = Math.max(n.farthest, off);
+	if (ms > holdMs || off < farthest - NUDGE.headingM) return null;
+	return { ...n, line: { ...n.line!, ms }, farthest };
+}
+
+/** The point looked for in front of the hole: its own middle lies a hand's breadth off the hull. */
+const DOORSTEP = 20;
+
+/**
+ * The way to the hole from `from`: straight at it when it can be seen, else the
+ * intruder's own way round the ship (mission/sequencer `dashRoute`), cut short
+ * to the furthest point along it that is in plain sight.
+ */
 export function wayToBreach(ship: Sdf1Layout, from: Vec3, clear: Seen['clear']): Way {
-	void from;
-	void clear;
-	return { at: ship.breach.center, rest: 0 };
+	const { center, normal } = ship.breach;
+	const door = add(center, scale(normal, DOORSTEP));
+	// Its first point is where it starts, its last two the hole and the far side of it.
+	const points = [...dashRoute(from, ship).slice(1, -2), door];
+	let i = points.length - 1;
+	while (i > 0 && !clear(from, points[i]!)) i--;
+	let rest = 0;
+	for (let k = i + 1; k < points.length; k++) rest += length(sub(points[k]!, points[k - 1]!));
+	return { at: i === points.length - 1 ? center : points[i]!, rest };
 }

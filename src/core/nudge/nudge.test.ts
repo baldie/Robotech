@@ -129,12 +129,12 @@ describe('mission text (#3829)', () => {
 	});
 
 	it('flashes the breach at a player who flies off, until they head for it, and rests before it comes again', () => {
-		const away = play(begin(entry), entry, 30 * S, (_, i) => front(1500 + i));
+		const out = (m: number) => add(wayIn[0]!, { x: m, y: 0, z: 0 });
+		const away = play(begin(entry), entry, 30 * S, (_, i) => out(i));
 		expect(away.said).toEqual([{ id: 'breach', from: expect.any(Number), to: 30 * S }]);
 		expect(away.said[0]!.from / S).toBeCloseTo(NUDGE.breachLostMs / 1000, 0);
 		// In at 200 m/s: it goes within a second. Then they stop dead, and it comes back after its rest.
-		const at = length(sub(away.run.craft.position, breach.center));
-		const back = play(away.run, entry, 30 * S, (_, i) => front(at - (Math.min(i, 60) * 200) / S));
+		const back = play(away.run, entry, 30 * S, (_, i) => out(30 * S - (Math.min(i, 60) * 200) / S));
 		expect(back.said.map((s) => s.id)).toEqual(['breach']);
 		expect(back.said[0]!.from / S).toBeGreaterThan(NUDGE.breachRestMs / 1000);
 		expect(back.said[0]!.from / S).toBeLessThan(NUDGE.breachRestMs / 1000 + 2);

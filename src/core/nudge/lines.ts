@@ -34,6 +34,6 @@ export type MissionText = 'first' | 'every';
  * or `every`. `sim`: core decides when each line is due.
  */
 export function pickMissionText(search: string): MissionText | null {
-	void search;
-	return null;
+	const said = new URLSearchParams(search).get('missiontext')?.trim().toLowerCase();
+	return said === 'first' || said === 'every' ? said : null;
 }

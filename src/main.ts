@@ -275,6 +275,8 @@ import { createJoinCover } from './ui/mp/joinCover';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
+import { createMissionLine } from './ui/hud/missionLine';
+import { loadTold, saveTold } from './core/nudge/told';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
@@ -2009,7 +2011,8 @@ function acted(r: View, act: RunAct): View {
  */
 function begin(start: RunStart): View {
 	suppliesNow.draw = start.draw ?? 0;
-	return netClient.start(start, rules);
+	const told = rules.nudge ? loadTold(browserStore()) : [];
+	return netClient.start(told.length ? { ...start, told } : start, rules);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
@@ -2743,6 +2746,7 @@ const marker = createTargetMarker(hud, {
 	onSnap: () => engineSound.acquireTick()
 });
 const lockReticle = createLockReticle(hud);
+const missionLine = createMissionLine(hud, marker.element);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
@@ -5942,6 +5946,8 @@ engine.runRenderLoop(() => {
 		if (step.alarm) shieldSound.warn();
 		// First contact (#266): the target brackets fly in once the intruder is in view.
 		if (step.acquired) marker.acquire();
+		// What a line of mission text asks is done (#3829): it greets this device no more.
+		if (step.learned) saveTold(browserStore(), step.learned);
 		// The grapple (#2313, #2355): core decided each moment on the tick; this only hears and shakes it.
 		grappleFelt(step);
 		// The car carried and hurled (#2356): the same, for its own moments.
@@ -7824,9 +7830,15 @@ engine.runRenderLoop(() => {
 	}
 	const sensors = telemetry.update(!!run.foot);
 	marker.update(
-		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission),
+		!sensors
+			? null
+			: lead
+				? game.mission.intruderTarget()
+				: game.mission.markerTarget(run.mission, run.nudge?.way?.at),
 		dt
 	);
+	// Mission text (#3829): the line core has up, clear of the marker just placed.
+	missionLine.update(sensors && ended === null ? (run.nudge?.line ?? null) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];
