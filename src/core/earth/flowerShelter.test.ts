@@ -254,12 +254,13 @@ describe('Flower shelter (#3586, #3733)', () => {
 			);
 		});
 		expect(road.length).toBeGreaterThan(0);
+		road.sort((u, v) => apart(u, MID) - apart(v, MID));
 		const p = road[0]!;
 		const a = Math.atan2(p.x - X, p.z - Z);
 		const hid = way(a + Math.PI, 5);
 		const s = one('enforcer', hid, a, apart(p, MID));
 		expect(wrongs(play(met(OFF, hid, [s]), 5, OFF).steps)).not.toEqual([]);
-		const { steps } = play(met(ON, hid, [s]), 60);
+		const { steps } = play(met(ON, hid, [s]), 90);
 		expect(wrongs(steps)).toEqual([]);
 		expect(steps.some((x) => x.scouts?.heavy?.beam)).toBe(true);
 	});

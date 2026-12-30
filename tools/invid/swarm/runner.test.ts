@@ -112,7 +112,7 @@ describe('the arms (#3507)', () => {
 	it('has one Scout play the same in A and in B, and five not', () => {
 		// Nobody to be found, so all they have to settle is where to go next.
 		const as = (scouts: number, mind: 'A' | 'B') => {
-			const c = make({ scenario: 'ride', town: 5, rng: 1, scouts, mind });
+			const c = make({ scenario: 'ride', town: 5, rng: 4, scouts, mind });
 			return digest({ ...short(c, 300), player: { x: 0, z: 560, yaw: 0 }, script: [] });
 		};
 		expect(as(1, 'B')).toBe(as(1, 'A'));

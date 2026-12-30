@@ -127,7 +127,7 @@ describe('the scenes in town 5', () => {
 		};
 		expect(start).toHaveLength(15);
 		const { town } = groundOf(5);
-		const player = { x: -32.93, z: 55.01 };
+		const player = { x: 91.5, z: 39 };
 		const gap = gapsOf(town, CHOKE.least, CHOKE.most).find(
 			(g) => Math.abs(g.z - player.z) < 2 && g.x < player.x && g.x > player.x - 12
 		)!;

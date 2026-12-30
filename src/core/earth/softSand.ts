@@ -21,7 +21,7 @@ import { STORM } from './stormRing';
 
 export const SOFT = {
 	/** Where it begins (m, ./storm `stormOut`): the dust has already closed in a little. It is deepest where nothing is seen. */
-	from: 650,
+	from: 850,
 	/** The Cyclone is held to this in the deepest of it (m/s), and a little over it under full throttle. */
 	slowest: 5,
 	/** What it has over that dies away by this much of itself a second. */

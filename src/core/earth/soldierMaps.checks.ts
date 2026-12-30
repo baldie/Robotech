@@ -9,8 +9,20 @@ import { openTown, sentIn, waysOf } from './soldierIndoors.checks';
 import { stepSoldier, type SoldierSenses } from './soldier';
 
 export const SEED = 5;
-/** Its largest built one, a shop, the smallest home, and one with a stair. */
-export const SAMPLE = [5, 1, 7, 19];
+/** Its largest built one, a multi-storey shop, a home, and a two-storey home with a stair. */
+export const SAMPLE: readonly number[] = (() => {
+	const { buildings } = townOf(SEED).sim.layout;
+	const largest = buildings
+		.map((b, id) => ({ b, id }))
+		.filter(({ b }) => !b.prefab)
+		.sort((a, b) => b.b.parts[0]!.y1 - a.b.parts[0]!.y1)[0]!.id;
+	const shop = buildings.findIndex((b) => !b.prefab && b.parts[0]!.shops && b.parts[0]!.y1 >= 12);
+	const smallHome = buildings.findIndex(
+		(b) => !b.prefab && !b.parts[0]!.shops && b.parts[0]!.y1 >= 12
+	);
+	const stairHome = buildings.findIndex((b) => b.prefab?.id === 'colonial-a');
+	return [largest, shop, smallHome, stairHome];
+})();
 
 /** `seed`'s town with nothing of its houses' insides worked out yet. */
 export function coldTown(seed: number): ScoutWorld {

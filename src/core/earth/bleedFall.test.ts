@@ -104,7 +104,9 @@ describe('an Invid killed in a flight of its own (#3545)', () => {
 		const { world: dry, sim } = townOf(5);
 		const world = { ...dry, bleeds: true as const };
 		const sky = skyOf(sim.layout, sim.world);
-		const id = sim.layout.buildings.findIndex((b, k) => !b.prefab && !!sky.roof(k));
+		const id = sim.layout.buildings.findIndex(
+			(b, k) => !b.prefab && b.parts[0]!.y1 >= 8 && !!sky.roof(k)
+		);
 		const { lot } = sim.layout.buildings[id]!;
 		const mid = { x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 };
 		const stood = scoutAt(dry, mid, 0);

@@ -38,8 +38,8 @@ export const TUNNEL = {
 
 /** Where the town's mouth is in the one by the town, and in the one by the yard. */
 export const MESA_AT = {
-	town: { x: -700, z: 0 },
-	yard: { x: -608, z: -620 }
+	town: { x: -920, z: 0 },
+	yard: { x: -800, z: -810 }
 } as const satisfies Record<string, Spot>;
 export type Side = keyof typeof MESA_AT;
 
@@ -77,7 +77,7 @@ export function tunnelAt(x: number, z: number): Side | null {
 }
 
 /** The corner of the ground the yard and its mesa have, all of it beyond where the storm lets anyone from the town. */
-const CORNER = { x: -556, z: -565, past: 765, spine: 90 } as const;
+const CORNER = { x: -725, z: -735, past: 965, spine: 145 } as const;
 export const atYard = (x: number, z: number): boolean =>
 	x < CORNER.x && z < CORNER.z && Math.hypot(-x - CORNER.spine, z) > CORNER.past;
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { INVID_SCOUT } from '../guide/skill';
 import { PILOT } from '../onfoot/pilot';
-import { clearLine } from '../guide/alert';
+import { clearLine, sightLine } from '../guide/alert';
 import { OPEN_GROUND } from './openGround';
 import { FLY } from './scoutFly';
 import { SCOUT, scoutAt, scoutBody, startScouts, type Scout } from './scout';
@@ -31,8 +31,8 @@ describe('the Invid Scout on its rounds (#2895)', () => {
 			const been = new Set<number>();
 			let still = 0;
 			let furthest = 0;
-			// (Ten minutes: at its slower walk, #3417, round the homes, #2912, eight are too few.)
-			for (let minute = 0; minute < 10; minute++) {
+			// (Fourteen minutes across the expanded 2.5x town, #3815, at its slower walk, #3417.)
+			for (let minute = 0; minute < 14; minute++) {
 				const { scout: after, steps } = hunt(scout!, world, 60, null);
 				for (const { scout: s } of steps) {
 					been.add(s.mind.next);
@@ -195,11 +195,11 @@ describe('the Invid Scout after its quarry (#2895)', () => {
 		expect(looks({ x: -20, z: 0 }), 'in front').toBe(true);
 		expect(looks({ x: -70, z: 0 }), 'behind it').toBe(false);
 		expect(looks({ x: -60 + INVID_SCOUT.sight.foot + 5, z: 0 }), 'too far off').toBe(false);
-		// Behind a house: one that stands between, wherever the town put it.
+		// Behind a house: one that stands between, wherever the town put it (blocked by solid wall, not seen across a shopfront).
 		const eye = at(-60, 0, SCOUT.eye);
 		const behind = townOf(5)
 			.world.places.hiding.filter((p) => apart(p, eye) < 50 && p.x > -50)
-			.filter((p) => !clearLine(world.sight, eye, at(p.x, p.z, 1.4)));
+			.filter((p) => sightLine(world.sight, eye, at(p.x, p.z, 1.4)) === 'blocked');
 		expect(behind.length).toBeGreaterThan(0);
 		for (const p of behind) expect(looks(p), 'behind a house').toBe(false);
 	});
@@ -289,8 +289,9 @@ describe('the Invid Scout that has lost its quarry (#2895)', () => {
 		expect(first(1).z).toBeGreaterThan(first(-1).z);
 	});
 
-	it('never uses where a hidden pilot is: wherever that is, it does the very same', () => {
-		for (const seed of [5, 1, 42]) {
+	it.each([5, 1, 42])(
+		'never uses where a hidden pilot is: wherever that is, it does the very same (seed %i)',
+		(seed) => {
 			const { world, scout } = lost(seed);
 			// Nobody at all, then hidden: behind it, a street away, up on the roofs, in the yards.
 			const blind = hunt(scout, world, 45, null).steps;
@@ -315,7 +316,7 @@ describe('the Invid Scout that has lost its quarry (#2895)', () => {
 			// Mostly it never finds them, so there was plenty to compare.
 			expect(hidden).toBeGreaterThan(blind.length * 3);
 		}
-	});
+	);
 
 	it('is the same hunt every time', () => {
 		const { world } = townOf(42);

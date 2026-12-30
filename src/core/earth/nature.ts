@@ -19,7 +19,8 @@
  * clear of doorways, streets, sidewalks, trucks, garages, barricades, Flowers
  * of Life, the wrecked Alpha Fighter, the office's outside stair, the mesa, and
  * the way out. Only soft walk-through foliage is thinned
- * on `lowPower`.
+ * on `lowPower`. Distances are those of `RINGS`, and the green and the ruins hold
+ * half as much again as before the town grew to 2.5 times its ground (#3815).
  *
  * Engine-free, on its own seeded random stream so nothing else in the town moves.
  */
@@ -37,6 +38,7 @@ import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
 import { isNatureOpen, type NatureId } from './naturePlans';
 import { atOfficeStair } from './officeStair';
+import { MESA_AT } from './passage';
 import { isRuinId, type RuinId } from './ruinPlans';
 import { truckApron, truckPlan } from './trucks';
 
@@ -187,9 +189,10 @@ class SpotGrid {
 
 /** Keep solid desert & ruins placements off the way in from the mesa and off road-end exits. */
 function inWayOut(layout: CityLayout, x: number, z: number, r: number): boolean {
-	// Main street approach from the mesa mouth (x = -700, z = 0) into town, and east exit past main street.
-	if (x < -165 && x > -760 && Math.abs(z) < 18 + r) return true;
-	if (x > 165 && x < 245 && Math.abs(z) < 14 + r) return true;
+	// Main street approach from the mesa mouth into town, and east exit past main street.
+	const main = layout.streets[0]!;
+	if (x < main.from + 25 && x > MESA_AT.town.x - 60 && Math.abs(z) < 18 + r) return true;
+	if (x > main.to - 25 && x < main.to + 55 && Math.abs(z) < 14 + r) return true;
 	// Short clear runway past the ends of every side street so riding straight out hits nothing.
 	for (const s of layout.streets) {
 		if (s.axis !== 'z') continue;
@@ -457,22 +460,22 @@ export function layEarthNature(
 	// =========================================================================
 
 	// 1a. Extra oaks & birches enriching the green yards and softening into the concrete/ruins transition.
-	for (let k = 0, laid = 0; laid < 26 && k < 700; k++) {
-		const x = between(rnd, -245, 245);
-		const z = between(rnd, -190, 190);
+	for (let k = 0, laid = 0; laid < 39 && k < 1400; k++) {
+		const x = between(rnd, -385, 385);
+		const z = between(rnd, -290, 290);
 		const d = outwards(x, z);
 		const g = greenAt(x, z);
 		const id = pick(rnd, ['oak-a', 'oak-b', 'oak-c', 'birch-a', 'birch-b'] as const);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.85, 1.25);
-		if (d < 30 || d > 195 || rnd() > g * 0.95) continue;
+		if (d < 50 || d > 300 || rnd() > g * 0.95) continue;
 		if (trySolid(id, x, z, yaw, scale, 2.8)) laid++;
 	}
 
 	// 1b. Fallen logs & stumps in green yards and clearings, often with a fern or grass tuft tucked beside them.
-	for (let k = 0, laid = 0; laid < 36 && k < 1100; k++) {
-		const x = between(rnd, -225, 225);
-		const z = between(rnd, -165, 165);
+	for (let k = 0, laid = 0; laid < 54 && k < 2200; k++) {
+		const x = between(rnd, -355, 355);
+		const z = between(rnd, -255, 255);
 		const g = greenAt(x, z);
 		const id = pick(rnd, LOGS_STUMPS);
 		const yaw = rnd() * Math.PI * 2;
@@ -592,9 +595,9 @@ export function layEarthNature(
 	}
 
 	// 1f. Green yard undergrowth (bushes, ferns, grass tufts, wildflower patches), thinning out past RINGS.green[0].
-	for (let k = 0; k < 520; k++) {
-		const x = between(rnd, -230, 230);
-		const z = between(rnd, -165, 165);
+	for (let k = 0; k < 780; k++) {
+		const x = between(rnd, -365, 365);
+		const z = between(rnd, -255, 255);
 		const g = greenAt(x, z);
 		const pickRoll = rnd();
 		const yaw = rnd() * Math.PI * 2;
@@ -634,28 +637,28 @@ export function layEarthNature(
 	out.push(...ruinVines(layout, vineRnd, lowPower, (x, z) => !nearCrate(x, z, 0.8)));
 
 	// 2b. Dead trees across the ruins ring, overlapping gently into the green edge and the sand edge.
-	for (let k = 0, laid = 0; laid < 48 && k < 1400; k++) {
-		const x = between(rnd, -365, 365);
-		const z = between(rnd, -295, 295);
+	for (let k = 0, laid = 0; laid < 72 && k < 2800; k++) {
+		const x = between(rnd, -535, 535);
+		const z = between(rnd, -410, 410);
 		const d = outwards(x, z);
 		const w = (1 - greenAt(x, z) * 0.85) * (1 - sandAt(x, z) * 0.85);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.85, 1.25);
-		if (d < 110 || d > 305 || rnd() > w) continue;
+		if (d < 175 || d > 420 || rnd() > w) continue;
 		if (trySolid('dead-tree', x, z, yaw, scale, 3.2)) laid++;
 	}
 
 	// 2c. Rocks and cover boulders around the concrete & ruins ring (plus a few at green's outer edge).
-	for (let k = 0, laid = 0; laid < 76 && k < 1800; k++) {
-		const x = between(rnd, -370, 370);
-		const z = between(rnd, -300, 300);
+	for (let k = 0, laid = 0; laid < 114 && k < 3600; k++) {
+		const x = between(rnd, -540, 540);
+		const z = between(rnd, -415, 415);
 		const d = outwards(x, z);
 		const w = (1 - greenAt(x, z) * 0.75) * (1 - sandAt(x, z) * 0.75);
 		const big = rnd() < 0.36;
 		const id = big ? pick(rnd, BIG_ROCKS) : pick(rnd, SMALL_ROCKS);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = big ? between(rnd, 0.88, 1.18) : between(rnd, 0.9, 1.35);
-		if (d < 105 || d > 310 || rnd() > w) continue;
+		if (d < 165 || d > 430 || rnd() > w) continue;
 		const placed = trySolid(id, x, z, yaw, scale, big ? 3.2 : 2.0);
 		if (!placed) continue;
 		laid++;
@@ -673,15 +676,15 @@ export function layEarthNature(
 	}
 
 	// 2d. Sparse bushes & grass tufts thinning out across concrete & ruins into the edge of sand.
-	for (let k = 0; k < 280; k++) {
-		const x = between(rnd, -365, 365);
-		const z = between(rnd, -295, 295);
+	for (let k = 0; k < 420; k++) {
+		const x = between(rnd, -535, 535);
+		const z = between(rnd, -410, 410);
 		const d = outwards(x, z);
 		const w = (1 - greenAt(x, z) * 0.55) * (1 - sandAt(x, z));
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.95, 1.4);
 		const id = rnd() < 0.38 ? pick(rnd, BUSHES) : pick(rnd, GRASS);
-		if (d < 120 || d > 295 || rnd() > w * 0.85) continue;
+		if (d < 190 || d > 410 || rnd() > w * 0.85) continue;
 		if (canPlaceSoft(x, z)) pushSoft(id, x, z, yaw, scale);
 	}
 
@@ -720,34 +723,34 @@ export function layEarthNature(
 	// 3a. Iconic desert rock arches (7-8 well-spaced arches, passable right through the middle!).
 	const arches: { x: number; z: number }[] = [];
 	for (let k = 0; arches.length < 8 && k < 700; k++) {
-		const [x, z] = desertSpot(300, 520);
+		const [x, z] = desertSpot(415, 690);
 		const d = outwards(x, z);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.95, 1.18);
-		if (d < 295 || d > 535 || sandAt(x, z) < 0.75) continue;
+		if (d < 410 || d > 705 || sandAt(x, z) < 0.75) continue;
 		if (arches.some((a) => Math.hypot(a.x - x, a.z - z) < 125)) continue;
 		if (trySolid('rock-arch', x, z, yaw, scale, 6.0)) arches.push({ x, z });
 	}
 
 	// 3b. Mesa rock formations (tall desert pillars providing dramatic silhouettes and Invid cover).
 	for (let k = 0, laid = 0; laid < 20 && k < 900; k++) {
-		const [x, z] = desertSpot(290, 540);
+		const [x, z] = desertSpot(405, 715);
 		const d = outwards(x, z);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.9, 1.35);
-		if (d < 285 || d > 550 || sandAt(x, z) < 0.65) continue;
+		if (d < 400 || d > 725 || sandAt(x, z) < 0.65) continue;
 		if (trySolid('mesa-rock', x, z, yaw, scale, 7.5)) laid++;
 	}
 
 	// 3c. Sandstone outcrops across the desert, thinning in from the ruins/sand edge.
 	for (let k = 0, laid = 0; laid < 80 && k < 1800; k++) {
-		const [x, z] = desertSpot(220, 545);
+		const [x, z] = desertSpot(330, 720);
 		const d = outwards(x, z);
 		const s = sandAt(x, z);
 		const id = pick(rnd, SANDSTONES);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.9, 1.32);
-		if (d < 215 || d > 555 || rnd() > 0.15 + 0.85 * s) continue;
+		if (d < 320 || d > 735 || rnd() > 0.15 + 0.85 * s) continue;
 		const placed = trySolid(id, x, z, yaw, scale, 4.0);
 		if (!placed) continue;
 		laid++;
@@ -765,55 +768,55 @@ export function layEarthNature(
 
 	// 3d. Saguaros, Joshua trees, dead desert trees, and prickly pear across the sand.
 	for (let k = 0, laid = 0; laid < 84 && k < 1800; k++) {
-		const [x, z] = desertSpot(235, 545);
+		const [x, z] = desertSpot(345, 720);
 		const d = outwards(x, z);
 		const s = sandAt(x, z);
 		const id = pick(rnd, SAGUAROS);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.88, 1.25);
-		if (d < 230 || d > 555 || rnd() > 0.1 + 0.9 * s) continue;
+		if (d < 340 || d > 735 || rnd() > 0.1 + 0.9 * s) continue;
 		if (trySolid(id, x, z, yaw, scale, 3.8)) laid++;
 	}
 
 	for (let k = 0, laid = 0; laid < 42 && k < 1100; k++) {
-		const [x, z] = desertSpot(235, 540);
+		const [x, z] = desertSpot(345, 715);
 		const d = outwards(x, z);
 		const s = sandAt(x, z);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.88, 1.22);
-		if (d < 230 || d > 550 || rnd() > 0.1 + 0.9 * s) continue;
+		if (d < 340 || d > 725 || rnd() > 0.1 + 0.9 * s) continue;
 		if (trySolid('joshua-tree', x, z, yaw, scale, 4.2)) laid++;
 	}
 
 	for (let k = 0, laid = 0; laid < 30 && k < 900; k++) {
-		const [x, z] = desertSpot(215, 510);
+		const [x, z] = desertSpot(320, 675);
 		const d = outwards(x, z);
 		const s = sandAt(x, z);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 0.88, 1.2);
-		if (d < 210 || d > 520 || rnd() > 0.25 + 0.75 * s) continue;
+		if (d < 315 || d > 690 || rnd() > 0.25 + 0.75 * s) continue;
 		if (trySolid('dead-desert-tree', x, z, yaw, scale, 4.2)) laid++;
 	}
 
 	for (let k = 0, laid = 0; laid < 70 && k < 1500; k++) {
-		const [x, z] = desertSpot(220, 540);
+		const [x, z] = desertSpot(330, 715);
 		const d = outwards(x, z);
 		const s = sandAt(x, z);
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 1.05, 1.45);
-		if (d < 215 || d > 550 || rnd() > 0.15 + 0.85 * s) continue;
+		if (d < 320 || d > 725 || rnd() > 0.15 + 0.85 * s) continue;
 		if (trySolid('prickly-pear', x, z, yaw, scale, 2.8)) laid++;
 	}
 
 	// 3e. Desert shrubs & desert grass, blending softly in from the ruins edge out across the sand.
 	for (let k = 0; k < 440; k++) {
-		const [x, z] = desertSpot(200, 550);
+		const [x, z] = desertSpot(305, 725);
 		const d = outwards(x, z);
 		const s = sandAt(x, z);
 		const id = rnd() < 0.5 ? pick(rnd, DESERT_SHRUBS) : 'desert-grass';
 		const yaw = rnd() * Math.PI * 2;
 		const scale = between(rnd, 1.05, 1.55);
-		if (d < 195 || d > 560 || rnd() > 0.2 + 0.8 * s) continue;
+		if (d < 300 || d > 740 || rnd() > 0.2 + 0.8 * s) continue;
 		if (canPlaceSoft(x, z) && solids.clear(x, z, 0.5, 0.3)) pushSoft(id, x, z, yaw, scale);
 	}
 

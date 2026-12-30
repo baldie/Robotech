@@ -200,10 +200,10 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 
 describe('a crowd at a house (#3417)', () => {
 	it('never brings it down, however many claw at it: a pilot indoors has walls round them', () => {
-		// Sixteen round the middle house of the main street, all after somebody inside it.
-		const [id, house] = [...sim.layout.buildings.entries()].sort(
-			([, a], [, b]) => Math.abs(a.lot.x0) - Math.abs(b.lot.x0)
-		)[0]!;
+		// Sixteen round a two-storey house near the middle, all after somebody inside it.
+		const [id, house] = [...sim.layout.buildings.entries()]
+			.filter(([, b]) => !b.prefab && b.parts[0]!.y1 === 8)
+			.sort(([, a], [, b]) => Math.abs(a.lot.x0) - Math.abs(b.lot.x0))[0]!;
 		const { x0, x1, z0, z1 } = house.lot;
 		const middle = { x: (x0 + x1) / 2, y: 0, z: (z0 + z1) / 2 };
 		const reach = Math.max(x1 - x0, z1 - z0) / 2 + 5;

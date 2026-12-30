@@ -16,16 +16,17 @@ import { seeded } from '../breach/random';
 import { cutTop, type Cut } from '../collision/cuts';
 import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
-import type { CityLayout, Prop, Rect } from '../city/layout';
+import { streetPavedAt, type CityLayout, type Prop, type Rect } from '../city/layout';
+import { STORM, stormOut } from './stormRing';
 
-/** How far out each ring runs, by `outwards` (m). */
+/** How far out each ring runs, by `outwards` (m). Expanded to ~2.5x settlement ground area (#3815). */
 export const RINGS = {
 	/** The town's middle is a line this long each way along its main street, not a point. */
-	spine: 90,
+	spine: 145,
 	/** Green up to the first, all gone by the second. */
-	green: [70, 185],
+	green: [115, 285],
 	/** Bare sand from the first on, nothing else from the second. */
-	sand: [225, 335]
+	sand: [335, 455]
 } as const;
 
 /**
@@ -35,11 +36,11 @@ export const RINGS = {
  */
 export const COVER = {
 	/** Spots tried for a full-grown tree in the town: about half have room. */
-	trees: 60,
+	trees: 115,
 	/** Small bushy trees in the yards. */
-	saplings: 34,
+	saplings: 68,
 	/** Fallen lots among the ruins, and the most heaps of rubble on one. */
-	lots: 26,
+	lots: 40,
 	heaps: 2,
 	/** How tall a heap stands (m). */
 	heap: [1.2, 2.5]
@@ -47,17 +48,17 @@ export const COVER = {
 
 export const DUNES = {
 	/** One to about this square of sand (m). */
-	every: 46,
+	every: 56,
 	/** Half its length (m), its breadth's share of that, and its height (m): never tall enough to hide a person. */
 	long: [18, 38],
 	broad: [0.42, 0.75],
 	tall: [0.55, 1.35],
 	/** None nearer the town than this (m, `outwards`), nor over the ground's edge. */
-	from: 268,
-	/** ...nor any part of one further out: the storm's heart (./storm) stands on flat sand. */
-	to: 730,
+	from: 385,
+	/** ...nor any part of one further out: the storm's heart (./storm) and deep soft sand stand on flat sand. */
+	to: 865,
 	/** Past this (m, `outwards`) every other square has none: the sand goes on a long way, and its triangles are counted. */
-	sparse: 440
+	sparse: 600
 } as const;
 
 /** An old foundation's top (m): under the pilot's step-up. */
@@ -281,6 +282,7 @@ export function townLand(
 			const { x: rx, z: rz } = reachOf(dune.box);
 			const [far, half] = [outwards(at.x, at.z), dune.box.half.x];
 			if (far < DUNES.from + half || far > DUNES.to - half) continue;
+			if (stormOut(at.x, at.z) + half > STORM.from) continue;
 			if (far > DUNES.sparse && Math.round((x + z - ground.x0 - ground.z0) / every) % 2) continue;
 			if (at.x - rx < ground.x0 || at.x + rx > ground.x1) continue;
 			if (at.z - rz < ground.z0 || at.z + rz > ground.z1) continue;
@@ -326,10 +328,15 @@ export function landSurface(
 	x: number,
 	z: number
 ): 'grass' | 'concrete' {
+	let onRoad = false;
 	for (const s of layout.streets) {
 		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
-		if (Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to) return 'concrete';
+		if (Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to) {
+			if (streetPavedAt(s, along)) return 'concrete';
+			onRoad = true;
+		}
 	}
+	if (onRoad) return 'grass';
 	if (sandAt(x, z) > 0.5) return 'grass';
 	return greenAt(x, z) > 0.5 && landTop(layout, x, z) === 0 ? 'grass' : 'concrete';
 }

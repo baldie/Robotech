@@ -103,7 +103,7 @@ describe('a mine and the armour’s missiles (#3318)', () => {
 
 	it('leaves alone one that they all burst well away from', () => {
 		const run = aimedAt(armoured(), 12);
-		const mine = { x: run.drive!.x + 12, y: 0, z: 12 };
+		const mine = { x: run.drive!.x + 40, y: 0, z: 0 };
 		const steps = fired(mined(run, mine));
 		expect(burstsOf(steps)).toHaveLength(ARMOUR.missiles.salvo);
 		expect(reached(steps, mine)).toBeUndefined();

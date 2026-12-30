@@ -69,8 +69,9 @@ describe("the Cyclone's armour folded on a car's roof (#3564)", () => {
 		}
 	});
 
-	it('rolls slowly off sedan 4, let go after ten ticks, and is not put aside as it lands (#3582)', () => {
-		const car = cars[4]!;
+	it('rolls slowly off a sedan, let go after ten ticks, and is not put aside as it lands (#3582)', () => {
+		const car = cars.find((c) => c.cls === 'sedan')!;
+		expect(car).toBeDefined();
 		expect(car.cls).toBe('sedan');
 		const on = armoured(rules, car.x, car.z, car.heading + 1.2, car.y + car.h);
 		const up = fold(play(rules, on, 10, STILL).at(-1)!.run).at(-1)!.run;
@@ -111,8 +112,8 @@ describe("the Cyclone's armour folded on a car's roof (#3564)", () => {
 	it('stays up on one that was moved', () => {
 		for (const car of kinds) {
 			// Out on the open ground past the town.
-			const at = { ...car, x: 270, y: 0, z: 0, heading: 0.5 };
-			const moved = { id: car.id, x: 270, y: 0, z: 0, heading: 0.5, health: 3, dead: false };
+			const at = { ...car, x: 380, y: 0, z: 0, heading: 0.5 };
+			const moved = { id: car.id, x: 380, y: 0, z: 0, heading: 0.5, health: 3, dead: false };
 			const on = armoured(rules, at.x, at.z, 0.5 + Math.PI / 2, at.h);
 			const up = play(rules, { ...on, cars: [...on.cars!, moved] }, 10, STILL).at(-1)!.run;
 			checkFold(at, up, `a moved ${car.cls}`);

@@ -79,12 +79,15 @@ describe('the land round the Earth town (#2891)', () => {
 		}
 	});
 
-	it('sounds soft in the grass and on the sand, hard on the street and the bare concrete', () => {
+	it('sounds soft in the grass, on unpaved dirt roads and on the sand, hard on paved streets and bare concrete', () => {
 		const at = (x: number, z: number) =>
 			groundSurface(layout, { x, y: groundTop(layout, x, z), z });
 		expect(at(-24, -26)).toBe('grass');
-		expect(at(0, 430)).toBe('grass');
+		expect(at(0, 500)).toBe('grass');
+		// Paved downtown main street is concrete; unpaved outskirts main & outer cross streets are soft dirt.
 		expect(at(-60, 0)).toBe('concrete');
+		expect(at(-240, 0)).toBe('grass');
+		expect(at(0, 166)).toBe('grass');
 		const heap = of('heap')[0]!.box.center;
 		expect(at(heap.x, heap.z)).toBe('concrete');
 	});

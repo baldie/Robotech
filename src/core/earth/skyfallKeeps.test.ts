@@ -1,7 +1,7 @@
 // What a wave coming out of the sky (#3431) leaves as it was: these hold with it and without it.
 import { describe, expect, it } from 'vitest';
 import { inSky } from './arrivals';
-import { outwards } from './land';
+import { outwards, RINGS } from './land';
 import { scoutUp } from './scout';
 import { play, skyRules, skyRun } from './skyfall.checks';
 import type { Run } from '../run';
@@ -20,7 +20,10 @@ describe('what a wave out of the sky leaves alone (#3431)', () => {
 		// Out of the storm the first of them crossed this line 51 s after it set out.
 		let first = Infinity;
 		play(skyRun(third), 60, third, ({ run }, t) => {
-			if (first === Infinity && up(run).some((s) => outwards(s.position.x, s.position.z) < 225))
+			if (
+				first === Infinity &&
+				up(run).some((s) => outwards(s.position.x, s.position.z) < RINGS.green[1] + 50)
+			)
 				first = t / 60;
 		});
 		expect(first).toBeGreaterThan(43);

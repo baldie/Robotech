@@ -14,7 +14,7 @@
  * (#810, per his #3480 A rule); every other sound is synthesised in code and
  * every level, threshold and filter curve is a guess until he hears it in play.
  */
-import type { CityLayout } from '../city/layout';
+import { streetPavedAt, type CityLayout } from '../city/layout';
 import { CYCLONE_FLAT_OUT, LAND_MIN, type Drive } from '../drive';
 import { atGarage } from '../earth/garage';
 import { greenAt, landTop, sandAt } from '../earth/land';
@@ -107,10 +107,15 @@ export function cycloneSurface(
 ): CycloneSurface {
 	if (!layout?.land) return 'road';
 	if (at.y <= OVER_LAND) {
+		let onDirt = false;
 		for (const s of layout.streets) {
 			const [along, across] = s.axis === 'x' ? [at.x, at.z] : [at.z, at.x];
-			if (Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to) return 'road';
+			if (Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to) {
+				if (streetPavedAt(s, along)) return 'road';
+				onDirt = true;
+			}
 		}
+		if (onDirt) return 'sand';
 	}
 	if (tunnelAt(at.x, at.z) !== null) return 'road';
 	if (atGarage(layout.garages, at.x, at.z, 0)) return 'road';

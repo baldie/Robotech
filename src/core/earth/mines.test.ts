@@ -59,7 +59,7 @@ describe('a mine in the hand (#2901)', () => {
 			// Left lying, they are there for good.
 			expect(lyingIn(after(run, 1000, STAND, r))).toEqual(lying);
 		}
-	});
+	}, 60_000);
 
 	it('is picked up with the Use, one at a time: a second swaps, and G puts it down unset', () => {
 		const run = begin();

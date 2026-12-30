@@ -1,7 +1,9 @@
 // The Cyclone in the Earth town (#2894), ridden as the game rides it: the
 // pilot's hands through `stepRun`, from the spot a run starts on.
 import { describe, expect, it } from 'vitest';
+import { dressCity, footprint } from '../city/dressing';
 import { citySim } from '../city/simCity';
+import { kitSolidity } from '../city/solids';
 import { CYCLONE_FLAT_OUT, DRIVE, forwardSpeed, type Drive } from '../drive';
 import { footStick } from '../input/foot';
 import { cityRulesData } from '../net';
@@ -132,7 +134,7 @@ describe('the Cyclone (#2894)', () => {
 	});
 
 	it('runs flat out at canon’s 200 km/h across the sand, over twice any car', () => {
-		const out = after(riding(-250, 200, Math.PI), 360, FLAT_OUT).drive!;
+		const out = after(riding(-250, 520, Math.PI / 2), 360, FLAT_OUT).drive!;
 		expect(forwardSpeed(out)).toBeCloseTo(CYCLONE_FLAT_OUT, 1);
 		const { car, sedan, van, cyclone } = DRIVE.classes;
 		// At its own top speed too it leaves the quickest car behind.
@@ -141,8 +143,14 @@ describe('the Cyclone (#2894)', () => {
 
 	it('goes anywhere outdoors: over a yard, off the road’s end and out to the edge of the map', () => {
 		// Off the main street between two houses, through the yards and out of town.
-		const { buildings } = townLayout(5);
-		const clear = (x: number) => buildings.every((b) => x < b.lot.x0 - 2 || x > b.lot.x1 + 2);
+		const town = townLayout(5);
+		// ...and past the trees, rocks and cacti (#3407), which stop it.
+		const stops = dressCity(town, { lowPower: false }).filter(
+			(p) => p.item.startsWith('nature/') && kitSolidity(p.item) !== 'open' && p.z > 0
+		);
+		const clear = (x: number) =>
+			town.buildings.every((b) => x < b.lot.x0 - 2 || x > b.lot.x1 + 2) &&
+			stops.every((p) => Math.abs(p.x - x) > footprint(p.item, p.scale) + 2);
 		let lane = -TOWN.mainReach + 20;
 		while (lane < TOWN.mainReach && !clear(lane)) lane++;
 		// The storm (#2899) turns it round before that: here with none.

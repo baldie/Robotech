@@ -37,8 +37,13 @@ interface Spot {
 	readonly z: number;
 	readonly out: readonly [number, number];
 }
-/** House 0's west wall, solid: no door, window or gap in reach. Its outer face. */
-const WALL: Spot = { x: -181, y: 0, z: -26.4, out: [-1, 0] };
+/** House 0's west wall, solid near its corner: no door, window or gap in reach. Its outer face. */
+const WALL: Spot = {
+	x: earth.sim.layout.buildings[0]!.lot.x0,
+	y: 0,
+	z: earth.sim.layout.buildings[0]!.lot.z0 + 0.8,
+	out: [-1, 0]
+};
 /** An outer wall's thickness, m. */
 const THICK = 0.35;
 
@@ -95,8 +100,12 @@ function cityWall({ sim, rules }: Town): Spot {
 	throw new Error('no solid wall in the city');
 }
 const CITY_WALL = cityWall(city);
-const windowOf = ({ rules }: Town): Pane =>
-	rules.windows!.near(-176, -26, 12).find((p) => p.y < 2 && !p.open)!;
+const windowOf = ({ sim, rules }: Town): Pane => {
+	const { lot } = sim.layout.buildings[0]!;
+	return rules
+		.windows!.near((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2, 16)
+		.find((p) => p.y < 2 && !p.open)!;
+};
 
 describe('getting in with a wall between (#3563)', () => {
 	it('has every kind of vehicle to try', () => {

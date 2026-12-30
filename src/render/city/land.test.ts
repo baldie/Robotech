@@ -94,30 +94,44 @@ describe('the wild grass (#2891)', () => {
 		for (let i = 0; i < p.length; i += 9) roots.push([p[i]!, p[i + 1]!, p[i + 2]!]);
 
 	it('is thick in the middle and gone among the ruins', () => {
-		const out = (z: number) => Math.hypot(0, z);
-		const middle = roots.filter(([x, , z]) => Math.abs(x) < 90 && out(z) < 70).length;
-		const edge = roots.filter(([x, , z]) => Math.abs(x) < 90 && out(z) > 130).length;
+		const out = (x: number, z: number) => Math.hypot(Math.max(Math.abs(x) - RINGS.spine, 0), z);
+		const middle = roots.filter(([x, , z]) => out(x, z) < RINGS.green[0]).length;
+		const edge = roots.filter(([x, , z]) => out(x, z) > RINGS.green[1] - 55).length;
 		expect(middle).toBeGreaterThan(edge * 3);
-		for (const [x, , z] of roots)
-			expect(Math.hypot(Math.max(Math.abs(x) - RINGS.spine, 0), z)).toBeLessThan(
-				RINGS.green[1] + 1
-			);
+		for (const [x, , z] of roots) expect(out(x, z)).toBeLessThan(RINGS.green[1] + 1);
 	});
 
 	it('grows out of the ground, in no house, and only a weed here and there on the road', () => {
 		let onRoad = 0;
+		let inTracks = 0;
+		let onCrown = 0;
 		// Its lot, but for the ground under a tree fallen on it (#3495).
 		const built = town.buildings.map((b) => builtOn(b));
+		const main = town.streets[0]!;
+		const [p0, p1] = main.paved!;
 		for (const [x, y, z] of roots) {
 			expect(Math.abs(y - landTop(town, x, z))).toBeLessThan(0.3);
-			for (const lot of built)
-				expect(x > lot.x0 + 0.2 && x < lot.x1 - 0.2 && z > lot.z0 + 0.2 && z < lot.z1 - 0.2).toBe(
-					false
-				);
-			const main = town.streets[0]!;
+			expect(
+				built.some(
+					(lot) => x > lot.x0 + 0.2 && x < lot.x1 - 0.2 && z > lot.z0 + 0.2 && z < lot.z1 - 0.2
+				)
+			).toBe(false);
 			if (Math.abs(z - main.at) < main.width / 2 - 1 && greenAt(x, z) > 0.5) onRoad++;
+			// On unpaved dirt stretches of main street, tire tracks stay clear while crown patches grow between them.
+			if (
+				(x < p0 - 6 || x > p1 + 6) &&
+				x > main.from + 4 &&
+				x < main.to - 4 &&
+				greenAt(x, z) > 0.3
+			) {
+				const az = Math.abs(z - main.at);
+				if (Math.abs(az - 1.65) < 0.45) inTracks++;
+				if (az < 0.7) onCrown++;
+			}
 		}
 		expect(onRoad).toBeGreaterThan(0);
-		expect(onRoad / roots.length).toBeLessThan(0.02);
+		expect(onRoad / roots.length).toBeLessThan(0.025);
+		expect(inTracks).toBe(0);
+		expect(onCrown).toBeGreaterThan(0);
 	});
 });

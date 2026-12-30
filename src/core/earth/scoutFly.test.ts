@@ -47,7 +47,10 @@ function onRoof({ sim, sky }: Town, id: number, off = 3): Vec3[] {
 		{ x, z: lot.z1 - off }
 	];
 	const { prefab, parts } = sim.layout.buildings[id]!;
-	if (!prefab) return sides.map((p) => ({ ...p, y: roof?.surface(p.x, p.z) ?? parts[0]!.y1 }));
+	if (!prefab)
+		return sides
+			.filter((p) => !roof || apart(roof.free(p), p) < 0.05)
+			.map((p) => ({ ...p, y: roof?.surface(p.x, p.z) ?? parts[0]!.y1 }));
 	// A pre-built home's (#2912) is not its whole lot: where a slant of it is under them.
 	const slants = parts.filter((b) => b.slope);
 	return !roof
