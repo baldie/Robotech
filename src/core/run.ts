@@ -1867,6 +1867,11 @@ export interface RunStep {
 	 */
 	readonly cars?: readonly CarStruck[];
 	/**
+	 * What a Cyclone rolling on with nobody on it (#3816, drive/bail) ran into
+	 * this step, as `drive.step` says it of one ridden. Absent: nothing.
+	 */
+	readonly bolted?: DriveEvent;
+	/**
 	 * Cars whose fuse burnt down this step (#1853, drive/fuse): the driven car
 	 * or a moved one, each where it blew, for the fireball, the boom and the
 	 * knock on the street round it. Absent: none.
