@@ -4,6 +4,7 @@
  * order asked for and the same however many workers there were and whoever played what.
  *
  *   npx tsx tools/invid/swarm/v2/batch.ts --jobs jobs.json --dir test-results/swarm-v2/run --workers 4
+ *   npx tsx tools/invid/swarm/v2/batch.ts --jobs jobs.json --only <id>     # one of them again, alone
  *
  * With a `dir` each result is a file, written whole. The same command goes on from there,
  * and refuses if the code, Node or the jobs are not those it was begun with.
@@ -15,7 +16,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { codeNow, outsideGit, writeWhole } from '../optimize.checkpoint';
-import { sha, type Job, type Result } from './encounter';
+import { played, sha, type Job, type Result } from './encounter';
 import type { FromWorker, Settings, ToWorker } from './worker';
 
 export const BOUNDS = {
@@ -190,6 +191,8 @@ interface Hand {
 	readonly child: ChildProcess;
 	town: number | null;
 	job: Job | null;
+	/** Told there is nothing more: it may go. */
+	over: boolean;
 	timer: NodeJS.Timeout | null;
 	rssMb: number;
 	scenes: Stats['scenes'];
@@ -243,6 +246,7 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 				const give = (h: Hand) => {
 					h.job = next(h);
 					if (!h.job) {
+						h.over = true;
 						h.child.disconnect();
 						if (!--open) done();
 						return;
@@ -262,14 +266,14 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 						stdio: ['ignore', 'ignore', 'pipe', 'ipc']
 					});
 					const h: Hand = {
-						...{ child, town: null, job: null, timer: null, rssMb: 0, err: '' },
+						...{ child, town: null, job: null, over: false, timer: null, rssMb: 0, err: '' },
 						scenes: { laid: 0, lent: 0, changed: 0 }
 					};
 					hands.push(h);
 					child.stderr!.on('data', (d) => (h.err = (h.err + String(d)).slice(-2000)));
 					child.on('error', fail);
 					child.on('exit', (code, by) => {
-						if (child.connected || h.job || !h.town)
+						if (!h.over)
 							fail(
 								new Error(
 									`A worker stopped (${by ?? code}) at ${h.job?.id ?? 'its start'}: ${h.err}`
@@ -331,15 +335,23 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 async function main(args: readonly string[]) {
 	const said = new Map<string, string>();
 	for (let k = 0; k < args.length; k += 2) {
-		if (!['--jobs', '--dir', '--workers'].includes(args[k]!) || args[k + 1] === undefined)
+		if (!['--jobs', '--dir', '--workers', '--only'].includes(args[k]!) || args[k + 1] === undefined)
 			throw new Error(`What is ${args[k]}?`);
 		said.set(args[k]!, args[k + 1]!);
 	}
 	const [file, dir] = [said.get('--jobs'), said.get('--dir')];
-	if (!file || !dir) throw new Error('Say --jobs and --dir');
+	if (!file) throw new Error('Say --jobs');
+	const jobs = JSON.parse(readFileSync(file, 'utf8')) as Job[];
+	const only = said.get('--only');
+	if (only !== undefined) {
+		const job = jobs.find((j) => j.id === only);
+		if (!job) throw new Error(`${file} has no job called ${only}`);
+		console.log(JSON.stringify(played(job)));
+		return;
+	}
+	if (!dir) throw new Error('Say --dir, or --only');
 	const cancel = new AbortController();
 	process.once('SIGINT', () => cancel.abort());
-	const jobs = JSON.parse(readFileSync(file, 'utf8')) as Job[];
 	const workers = Number(said.get('--workers') ?? 1);
 	const { results, missing, spentMs, stats } = await runBatch(jobs, {
 		...{ dir, workers, signal: cancel.signal }

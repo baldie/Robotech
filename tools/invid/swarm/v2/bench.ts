@@ -6,6 +6,7 @@
  *   npx tsx tools/invid/swarm/v2/bench.ts --out test-results/swarm-v2/bench.json
  *   npx tsx tools/invid/swarm/v2/bench.ts --quick
  *   npx tsx tools/invid/swarm/v2/bench.ts --profile
+ *   npx tsx tools/invid/swarm/v2/bench.ts --jobs test-results/swarm-v2/jobs.json      # what it plays, for ./batch
  *   npx tsx tools/invid/swarm/v2/bench.ts --estimate test-results/swarm-v2/bench.json --per-town 5:6,16:2 --controls 2
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -128,9 +129,11 @@ function lineOf(how: Line['how'], jobs: readonly Job[], { stats }: Batch): Line 
 	};
 }
 
+const played = (quick: boolean) => fixtures(quick ? 1 : 2, quick ? [1, 5] : [1, 5, 16]);
+
 async function measure(quick: boolean, out: string | undefined) {
 	const from = performance.now();
-	const jobs = fixtures(quick ? 1 : 2, quick ? [1, 5] : [1, 5, 16]);
+	const jobs = played(quick);
 	const stageSeconds = round((performance.now() - from) / 1000);
 	let first: string | null = null;
 	const lines: Line[] = [];
@@ -178,7 +181,7 @@ function budget(file: string, args: ReadonlyMap<string, string>) {
 
 const FLAGS = ['--quick', '--profile'];
 const VALUES =
-	'--out --estimate --workers --per-town --starts --generations --vectors --towns --controls --spare --hours'.split(
+	'--out --jobs --estimate --workers --per-town --starts --generations --vectors --towns --controls --spare --hours'.split(
 		' '
 	);
 async function main(args: readonly string[]) {
@@ -192,6 +195,11 @@ async function main(args: readonly string[]) {
 	const file = said.get('--estimate');
 	if (file !== undefined) return budget(file, said);
 	if (said.has('--profile')) return profile();
+	const jobs = said.get('--jobs');
+	if (jobs !== undefined) {
+		mkdirSync(dirname(jobs), { recursive: true });
+		return writeFileSync(jobs, `${JSON.stringify(played(said.has('--quick')))}\n`);
+	}
 	return measure(said.has('--quick'), said.get('--out'));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) void main(process.argv.slice(2));

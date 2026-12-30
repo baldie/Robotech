@@ -68,6 +68,14 @@ describe('a batch', () => {
 			);
 	});
 
+	it('is over quietly if it is called off before some worker has begun', async () => {
+		const cancel = new AbortController();
+		cancel.abort();
+		const jobs = [quick('one'), quick('two')];
+		const { missing } = await runBatch(jobs, { workers: 2, signal: cancel.signal });
+		expect(missing).toEqual(['one', 'two']);
+	});
+
 	it('says which case is at fault and goes on with the rest', async () => {
 		const bad = quick('bad', { scouts: 2 });
 		const { results } = await runBatch([bad, quick('good')]);
