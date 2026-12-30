@@ -5,10 +5,17 @@ import { NodeIO, type Document, type Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { describe, expect, it } from 'vitest';
-import { Breakables, breakKindOf, CAR_PROOF } from '../../src/core/city/breakables';
+import { Breakables, breakKindOf, CAR_PROOF, writeBroken } from '../../src/core/city/breakables';
 import { legsBody } from '../../src/core/city/breakThrough';
 import type { Placement } from '../../src/core/city/dressing';
-import { ITEM_SIZES, itemSize, PROCEDURAL_ITEMS, type ItemRef } from '../../src/core/city/kits';
+import {
+	ITEM_POSTS,
+	ITEM_SIZES,
+	itemSize,
+	postAt,
+	PROCEDURAL_ITEMS,
+	type ItemRef
+} from '../../src/core/city/kits';
 import { citySim, type CitySim } from '../../src/core/city/simCity';
 import { simFootWorld } from '../../src/core/city/simFoot';
 import { box, type Box } from '../../src/core/collision/proxy';
@@ -109,6 +116,11 @@ function drawnTrisOf(item: ItemRef): Promise<Float32Array> {
 function worldTris(local: Float32Array, p: Placement): Float32Array {
 	const m = new Float32Array(16);
 	placementMatrix(m, 0, p);
+	return posed(local, m);
+}
+
+/** Local drawn triangles through an instance matrix. */
+function posed(local: Float32Array, m: Float32Array): Float32Array {
 	const out = new Float32Array(local.length);
 	for (let i = 0; i < local.length; i += 3) {
 		const x = local[i]!,
@@ -283,6 +295,44 @@ describe('pole-kind collision boxes match their drawn shafts (#3965)', () => {
 					bad.push(
 						`${item} yaw=${yaw.toFixed(2)}: box half=${gotMax.toFixed(3)} > mesh=${wantMax.toFixed(3)}`
 					);
+			}
+		}
+		expect(bad).toEqual([]);
+	});
+
+	it('rests the drawn base of every felled post where it stood, on the street (#4000)', async () => {
+		const bad: string[] = [];
+		for (const item of Object.keys(ITEM_POSTS) as ItemRef[]) {
+			const local = await drawnTrisOf(item);
+			// The base: every drawn corner in the lowest 0.15 m.
+			const corners: number[] = [];
+			for (let i = 0; i < local.length; i += 3)
+				if (local[i + 1]! < 0.15) corners.push(local[i]!, local[i + 1]!, local[i + 2]!);
+			expect(corners.length, item).toBeGreaterThan(0);
+			const base = new Float32Array(corners);
+			for (const yaw of [0, Math.PI / 2, Math.PI]) {
+				const p: Placement = { item, x: 10, y: 0, z: -20, yaw, scale: 1, prop: -1 };
+				const stood = postAt(p);
+				for (let side = 0; side < 8; side++) {
+					const a = (side / 8) * Math.PI * 2;
+					const b = new Breakables([p], { lowPower: false });
+					b.hit('stomp', { x: stood.x + Math.sin(a) * 3, y: 0, z: stood.z + Math.cos(a) * 3 }, 0);
+					const s = b.stateOf(p)!;
+					const m = new Float32Array(16);
+					expect(writeBroken(m, 0, p, s, s.at + s.durMs * 2)).toBe(true);
+					const at = posed(base, m);
+					const mid = [0, 1, 2].map((k) => {
+						const v = at.filter((_, i) => i % 3 === k);
+						return (
+							(v.reduce((lo, x) => Math.min(lo, x)) + v.reduce((hi, x) => Math.max(hi, x))) / 2
+						);
+					});
+					const off = Math.hypot(mid[0]! - stood.x, mid[2]! - stood.z);
+					if (Math.abs(mid[1]!) > 0.2 || off > 0.5)
+						bad.push(
+							`${item} yaw=${yaw.toFixed(2)} side ${side}: ${mid[1]!.toFixed(2)} up, ${off.toFixed(2)} off`
+						);
+				}
 			}
 		}
 		expect(bad).toEqual([]);

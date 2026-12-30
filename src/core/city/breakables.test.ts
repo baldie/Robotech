@@ -15,7 +15,9 @@ import {
 	type BrokenState
 } from './breakables';
 import { seeded } from '../breach/random';
-import { itemSize } from './kits';
+import { dressCity } from './dressing';
+import { ITEM_POSTS, itemSize, postAt } from './kits';
+import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import type { ItemRef } from './kits';
 import { pickBreakables } from './pick';
@@ -208,6 +210,48 @@ describe('the broken pose', () => {
 			if (Math.abs(fallAngle(s.angle, 5) - s.angle) > 1e-9) offenders.push('did not rest');
 		}
 		expect(offenders).toEqual([]);
+	});
+
+	/** Fells `p` from `sides` spots 3 m off its shaft; names each fall whose shaft's foot leaves its place. */
+	const strayFeet = (p: Placement, sides: number): string[] => {
+		const bad: string[] = [];
+		const post = ITEM_POSTS[p.item]!;
+		const stood = postAt(p);
+		for (let i = 0; i < sides; i++) {
+			const a = (i / sides) * Math.PI * 2;
+			const b = new Breakables([p], { lowPower: false });
+			b.hit('stomp', { x: stood.x + Math.sin(a) * 3, y: p.y, z: stood.z + Math.cos(a) * 3 }, 0);
+			const s = b.stateOf(p)!;
+			// Through the fall as well as at rest: the foot never travels.
+			for (const u of [0, 0.4, 0.8, 1, 2]) {
+				const m = mat(p, s, s.at + s.durMs * u);
+				const foot = [12, 13, 14].map((k, j) => post.x * m[j]! + post.z * m[8 + j]! + m[k]!);
+				const up = foot[1]! - p.y;
+				const off = Math.hypot(foot[0]! - stood.x, foot[2]! - stood.z);
+				if (Math.abs(up) > 0.2 || off > 0.5)
+					bad.push(`${p.item} side ${i} at ${u}: ${up.toFixed(2)} up, ${off.toFixed(2)} off`);
+			}
+			// Still leaning at about 45 degrees (#387).
+			const rest = mat(p, s, s.at + s.durMs * 2)[5]! / p.scale;
+			if (rest > 0.8 || rest < 0.6) bad.push(`${p.item} side ${i}: leans ${rest}`);
+		}
+		return bad;
+	};
+
+	it('turns every post about the foot of its drawn shaft, from any side, at any facing (#4000)', () => {
+		const bad: string[] = [];
+		for (const item of Object.keys(ITEM_POSTS) as ItemRef[])
+			for (const yaw of [0, 1.1, Math.PI, -Math.PI / 2])
+				bad.push(...strayFeet(at(item, 5, -8, { yaw, y: 4 }), 8));
+		expect(bad).toEqual([]);
+	});
+
+	it("keeps a downtown lamp's foot on the pavement in the default Macross City run (#4000)", () => {
+		const lamp = dressCity(macrossCity(5), { lowPower: false }).find(
+			(p) => p.item === 'rcprops/lamp' && Math.hypot(p.x + 1164, p.z + 303.8) < 0.1
+		)!;
+		expect(lamp).toBeDefined();
+		expect(strayFeet(lamp, 8)).toEqual([]);
 	});
 
 	it('wrecks a car without flattening it (#1335): its shape kept, sunk onto its belly, no two stomps the same', () => {
