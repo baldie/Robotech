@@ -16,6 +16,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { Plane } from '@babylonjs/core/Maths/math.plane';
 import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -50,6 +51,7 @@ import { GATHER_SLACK, LOW_POWER_CAST_NOTE, type StandIn } from '../../core/city
 import { casting, noShadow, type ShadowOptOut } from '../shadowPolicy';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
+import { anySeen, placeSpheres, sphereOf, type ItemSphere } from './instanceCull';
 import { drawnPositions, placementMatrix } from './kitFrame';
 import type { DayMap } from './daylightView';
 import type { CityLook } from './looks';
@@ -512,6 +514,9 @@ interface Group {
 	/** Burnt trees (#480): one char (0-1) per instance, in the matrices' order; null for items that never burn. */
 	chars: Float32Array | null;
 	count: number;
+	/** The sphere round the item, and round each instance uploaded: a camera none reach skips the draw. */
+	readonly sphere: ItemSphere | null;
+	spheres: Float32Array;
 }
 
 export interface InstanceSetOptions {
@@ -751,7 +756,6 @@ export class InstanceSet {
 			m.material = material;
 			m.renderingGroupId = WORLD_GROUP;
 			m.isPickable = false;
-			m.alwaysSelectAsActiveMesh = true;
 			m.doNotSyncBoundingInfo = true;
 			m.thinInstanceSetBuffer('matrix', buffer, 16, false);
 			if (tints) m.thinInstanceSetBuffer('tint', tints, 4, false);
@@ -760,7 +764,27 @@ export class InstanceSet {
 			m.setEnabled(false);
 			return m;
 		});
-		this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, chars, count: 0 });
+		const group: Group = {
+			item,
+			reach,
+			near,
+			meshes,
+			fixed,
+			buffer,
+			tints,
+			chars,
+			count: 0,
+			sphere: sphereOf(meshes),
+			spheres: new Float32Array(Math.max(1, fixed.length) * 4)
+		};
+		this.groups.push(group);
+		// A mesh's own bounds are one item at the origin: each camera asks the instances instead.
+		for (const m of meshes) {
+			const seen = (planes: Plane[]) =>
+				!group.sphere || anySeen(group.spheres, group.count, planes, m.getWorldMatrix());
+			m.isInFrustum = seen;
+			for (const sub of m.subMeshes) sub.isInFrustum = () => true;
+		}
 		if (options.lazy) noShadow(meshes, options.shadow, options.shadowNote);
 	}
 
@@ -804,6 +828,7 @@ export class InstanceSet {
 			g.fixed = byItem.get(g.item) ?? [];
 			if (g.fixed.length * 16 > g.buffer.length) {
 				g.buffer = new Float32Array(g.fixed.length * 2 * 16);
+				g.spheres = new Float32Array(g.fixed.length * 2 * 4);
 				for (const m of g.meshes) m.thinInstanceSetBuffer('matrix', g.buffer, 16, false);
 				if (g.tints) {
 					g.tints = new Float32Array(g.fixed.length * 2 * 4);
@@ -888,6 +913,7 @@ export class InstanceSet {
 				n++;
 			}
 			g.count = n;
+			if (g.sphere) placeSpheres(g.sphere, g.buffer, n, g.spheres);
 			for (const m of g.meshes) {
 				m.thinInstanceCount = n;
 				// None drawn, nothing to upload (#675): an office's set has a group
