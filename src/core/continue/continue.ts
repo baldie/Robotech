@@ -27,6 +27,12 @@ export interface Carried {
 	readonly worth: number;
 	/** How long it took on the sim clock, ms. */
 	readonly ms: number;
+	/**
+	 * True when the city leg started from the normal single-player start with a
+	 * clean link (#3750): eligible for the Fastest runs board if Earth is also
+	 * finished cleanly.
+	 */
+	readonly speedrun?: true;
 }
 
 const NOTHING: Carried = { kills: 0, worth: 0, ms: 0 };
@@ -70,7 +76,11 @@ const isAmount = (x: unknown): x is number => typeof x === 'number' && Number.is
 export function isCarried(x: unknown): x is Carried {
 	if (typeof x !== 'object' || x === null) return false;
 	const c = x as Record<string, unknown>;
-	return Number.isInteger(c['kills']) && ['kills', 'worth', 'ms'].every((k) => isAmount(c[k]));
+	return (
+		Number.isInteger(c['kills']) &&
+		['kills', 'worth', 'ms'].every((k) => isAmount(c[k])) &&
+		(c['speedrun'] === undefined || c['speedrun'] === true)
+	);
 }
 
 /** Leaves the mark for the next boot. False, never a throw, where storage is blocked. */
