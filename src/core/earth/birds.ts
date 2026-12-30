@@ -192,6 +192,13 @@ export function layPerches(
 export const townTrees = (sim: CitySim): TallTree[] =>
 	streetProps(sim).flatMap(({ item, x, y, z, yaw, scale }, id) => {
 		if (!isTreeItem(item) || scale < TREE.grown) return [];
+		// Dead trees in the outer ruins and desert trees stand past the town's flocks (#3407).
+		if (
+			item === 'nature/dead-tree' ||
+			item === 'nature/dead-desert-tree' ||
+			item === 'nature/joshua-tree'
+		)
+			return [];
 		const [ox, oz] = CROWNS[item] ?? [0, 0];
 		const [s, c] = [Math.sin(yaw) * scale, Math.cos(yaw) * scale];
 		const top = y + itemSize(item)[1] * scale;

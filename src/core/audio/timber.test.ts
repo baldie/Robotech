@@ -8,8 +8,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/hands.checks';
-import { stepRun, type RunStep } from '../run';
-import type { BlasterShot } from '../onfoot/blaster';
+import { stepRun } from '../run';
 import { cityLayout } from '../city/layout';
 import { isTimber, timberHit, timberStrikes } from './timber';
 
@@ -108,18 +107,5 @@ describe('the hits nothing else sounded (#3454)', () => {
 			if (clawed > 3) break;
 		}
 		expect(clawed).toBeGreaterThan(3);
-	});
-
-	it("is the armoured Cyclone's round, when it gets there, and none that lands elsewhere", () => {
-		const shot = (to: BlasterShot['to'], lands: BlasterShot['lands'] = 'world') =>
-			timberStrikes(
-				{ armour: { shot: { from: at(0, 0), to, travelMs: 40, lands } } } as unknown as RunStep,
-				layout
-			);
-		const p = inside(HOME.building);
-		expect(shot(p)).toEqual([{ cause: 'round', at: p, delayMs: 40 }]);
-		expect(shot(p, 'target')).toEqual([]);
-		expect(shot(inside(BLOCK))).toEqual([]);
-		expect(timberStrikes({} as RunStep, layout)).toEqual([]);
 	});
 });

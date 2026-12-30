@@ -409,10 +409,12 @@ export interface Mesa {
 	readonly stores: readonly Placement[];
 }
 
+const TOWN_BOUNDS = boundsOf(OUTLINE.town);
+
 /** Whether a solid reaching `r` round (x, z) would stand in the mesa by the town or before its mouth. */
 export function atMesa(x: number, z: number, r: number): boolean {
 	const p = inMesa('town', x, z);
-	const { x0, x1, z0, z1 } = boundsOf(OUTLINE.town);
+	const { x0, x1, z0, z1 } = TOWN_BOUNDS;
 	const rock = p.x + r > x0 - 4 && p.x - r < x1 + 4 && p.z + r > z0 - 4 && p.z - r < z1 + 4;
 	return rock || (p.x + r > 0 && p.x - r < 46 && Math.abs(p.z) - r < 12);
 }

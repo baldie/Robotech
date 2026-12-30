@@ -51,9 +51,9 @@ describe('streets left for years (#2893)', () => {
 				const known =
 					isCar(p.item) || isLampItem(p.item) || ['tree', 'heap'].includes(breakKindOf(p.item)!);
 				// Whatever else is there has gone over, for good.
-				// (The homes' yards, #2912, are the families' own: ./homes.test.)
+				// (The homes' yards, #2912, are the families' own: ./homes.test. The town's plants and rocks, #3407, stand as laid.)
 				// (What was left for its scrap, #3438, stands solid: ./scrap.checks.)
-				if (!known && !p.solid && !p.item.startsWith('yards/'))
+				if (!known && !p.solid && !p.item.startsWith('yards/') && !p.item.startsWith('nature/'))
 					expect(p.tip, p.item).toBeCloseTo(Math.PI / 2);
 			}
 			for (const p of all.filter((q) => q.still && !q.item.startsWith('yards/'))) {

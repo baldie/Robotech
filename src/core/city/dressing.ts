@@ -64,6 +64,8 @@ import { leftCrates } from '../earth/crates';
 import { leftBarricades } from '../earth/debris';
 import { leftScrap } from '../earth/scrapLeft';
 import { leftCar, leftStreets } from '../earth/leftStreets';
+import { layEarthNature, pickEarthTree } from '../earth/nature';
+import { isNatureOpen } from '../earth/naturePlans';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -117,6 +119,11 @@ export interface Placement {
 	 * roof car (core/city/roofCar) runs 25% faster. 1 if absent.
 	 */
 	readonly topScale?: number;
+	/**
+	 * The building it hangs on, by its index in the layout (#3407: a ruin's
+	 * vines): drawn sinking with it as it falls, and gone once it is rubble.
+	 */
+	readonly hungOn?: number;
 	/**
 	 * Left for years (#2893, core/earth/leftStreets): a car is rusted and never
 	 * starts, a street light has no power. Absent: no.
@@ -383,7 +390,12 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				return;
 			}
 			case 'tree': {
-				const { item, clearAs } = pickTree(rnd);
+				const picked = pickTree(rnd);
+				// Earth town (#3407): pack oaks, birches and dead trees replace the grove; Macross City keeps the grove.
+				const item = localeOf(layout).abandoned
+					? pickEarthTree(GROVE.indexOf(picked.item) / GROVE.length, p.x, p.z)
+					: picked.item;
+				const clearAs = picked.clearAs;
 				// Where it was drawn (#2274): a tree a park's plan moved spends that spot's draws.
 				const [ax, az] = p.drawnAt ?? [p.x, p.z];
 				const inPark = layout.open.some(
@@ -627,10 +639,25 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// The crates by the houses (#2896): last, so nothing above moves.
 	// ...and what stands in the yard before the way in (#2905).
 	const all = [...left, ...leftCrates(layout, left), ...(layout.mesa?.stores ?? [])];
-	// ...and the barricades (#3270), clear of all of it.
-	const barred = [...all, ...leftBarricades(layout, all)];
-	// ...and what is worth salvaging (#3438), clear of those.
-	return [...barred, ...leftScrap(layout, barred)];
+	// ...the town's plants and rocks, ring by ring (#3407), clear of all of it.
+	const withNature = [...all, ...layEarthNature(layout, all, { lowPower })];
+	// ...and the barricades (#3270), so nothing above moves and every bypass clears rocks/trees.
+	const barred = [...withNature, ...leftBarricades(layout, withNature)];
+	// ...and what is worth salvaging (#3438), clear of those. A bush is no reason not to
+	// leave a thing by a wall: the bushes, ferns and flowers in its place go instead.
+	const scrap = leftScrap(
+		layout,
+		barred.filter((p) => !isNatureOpen(p.item))
+	);
+	const inScrap = (p: Placement) =>
+		isNatureOpen(p.item) &&
+		// A vine is outside the wall a shop's printer stands inside of.
+		p.hungOn === undefined &&
+		scrap.some((o) => {
+			const m = bodyMiddle(o, itemSize(o.item)[1]);
+			return Math.hypot(m.x - p.x, m.z - p.z) < 1.5;
+		});
+	return [...barred.filter((p) => !inScrap(p)), ...scrap];
 }
 
 /**
