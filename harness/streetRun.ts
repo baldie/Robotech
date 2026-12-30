@@ -34,7 +34,7 @@ if (extra.includes('biomecard=on')) { const w0 = Date.now(); let n = 0; const li
 const cdp = await ctx.newCDPSession(page); await cdp.send('Performance.enable'); await cdp.send('Profiler.enable');
 await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
 const met = async () => { const m = (await cdp.send('Performance.getMetrics')).metrics; const g = (n: string) => m.find((x) => x.name === n)!.value; return { cpu: g('TaskDuration') * 1000, ts: g('Timestamp') * 1e6, heap: g('JSHeapUsedSize') / 1e6 }; };
-const READ = `(() => { const o = {...window.__gl}, d = {...document.body.dataset}; const p = globalThis.__robotechPerf.sample(); window.__gl.progs = []; window.__gl.wait = 0; window.__gl.link = window.__gl.buf = window.__gl.texN = 0; globalThis.__robotechPerf.reset(); return { gl: o, d, draws: p.drawCalls }; })()`;
+const READ = `(() => { const o = {...window.__gl}, d = {...document.body.dataset}; const p = globalThis.__robotechPerf.sample(); o.tris = p.triangles; o.meshes = p.activeMeshes; window.__gl.progs = []; window.__gl.wait = 0; window.__gl.link = window.__gl.buf = window.__gl.texN = 0; globalThis.__robotechPerf.reset(); return { gl: o, d, draws: p.drawCalls }; })()`;
 const rows: any[] = []; let phase = 'warm', last: any = {}, f = 0;
 const frame = async () => {
   const b = await met(); await page.clock.fastForward(+(process.env.STEP ?? 33)); const a = await met(); const s: any = await page.evaluate(READ);
