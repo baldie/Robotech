@@ -1,11 +1,10 @@
 /**
- * The trucks' part of `stepRun` (#2903; they are ./trucks): the tailgate that
- * drops for the Cyclone stopped at its back, and what is bought there, out of
- * its tank. `stepRun` calls `trucksStep`; the order is its own.
+ * The trucks' part of `stepRun` (#2903, #3847; they are ./trucks): the tailgate
+ * that drops when the player waits at its back — on foot, riding the Cyclone, or
+ * wearing Cyclone armor — and what is bought there, for the pilot's scrap (#3438).
+ * `stepRun` calls `trucksStep`; the order is its own.
  *
- * It is the Cyclone's tank that pays, so the Cyclone has to be there, and
- * getting it there runs the engine, which the Invid feel (./feel). Sold from the
- * saddle or beside it, between waves alone.
+ * Sold between waves alone, without requiring a dismount or transform.
  */
 import type { TailgateKind } from '../audio/earthDoors';
 import type { TruckItem } from '../economy/economy';
@@ -38,15 +37,24 @@ export interface TruckLine {
 	readonly price: number | null;
 }
 
-/** Whether the Cyclone stands at the back of `t`, whole and all but stopped, with the pilot on it or beside it. */
+/** Whether the player waits at the back of `t`, whole and on the ground: on foot, riding the Cyclone, or wearing Cyclone armor (#2903, #3847). */
 function waitsAt(run: Run, rules: RunRules, t: Truck): boolean {
 	const { drive: d, foot: pilot } = run;
-	const { slow, pilot: near } = rules.trucks!.tuning;
-	const there = (c: { readonly id: number; readonly x: number; readonly z: number }) =>
-		isBike(rules, c.id) && behindTruck(t, c.x, c.z);
-	if (d) return !d.dead && there(d) && Math.hypot(d.vx, d.vz) <= slow;
-	if (!pilot || !behindTruck(t, pilot.position.x, pilot.position.z, near)) return false;
-	return !!run.cars?.some((c) => !c.dead && !c.blown && there(c));
+	const { slow, pilot: near, bed } = rules.trucks!.tuning;
+	if (d) {
+		if (d.dead || d.air || d.y > bed || !isBike(rules, d.id)) return false;
+		const reach = rules.drive?.code.inArmour(d) ? near : 0;
+		return behindTruck(t, d.x, d.z, reach) && Math.hypot(d.vx, d.vz) <= slow;
+	}
+	if (
+		!pilot ||
+		run.tramRide ||
+		run.lift ||
+		pilot.position.y > bed ||
+		!behindTruck(t, pilot.position.x, pilot.position.z, near)
+	)
+		return false;
+	return !!run.cars?.some((c) => isBike(rules, c.id) && !c.dead && !c.blown);
 }
 
 /** As the city's stores are: shut while a wave is on. A visit with no waves (#2906) finds them always open. */
@@ -104,26 +112,26 @@ export function truckRefusal(run: Run, rules: RunRules, item: TruckItem): StoreR
 	if (k === null || !run.tank) return 'closed';
 	const price = truckLines(run, rules).find((l) => l.item === item)!.price;
 	if (price === null) return 'maxed';
-	// Never the last of it: enough is left to ride off on.
-	if (run.tank.level < price + rules.trucks!.tuning.left - 1e-9) return 'short';
+	if ((run.scrap?.have ?? 0) < price) return 'short';
 	return item === 'mines' && (!run.hand || !minePlaces(run, rules, k)) ? 'full' : null;
 }
 
 /** `item` paid for and handed over; `truckRefusal` has said it can be. */
 function sold(run: Run, rules: RunRules, item: TruckItem): Run {
 	const line = truckLines(run, rules).find((l) => l.item === item)!;
-	const tank = { ...run.tank!, level: run.tank!.level - line.price! };
+	const scrap = { ...run.scrap!, have: run.scrap!.have - line.price! };
 	if (item === 'tank')
 		return {
 			...run,
-			tank: { ...tank, max: rules.trucks!.tuning.sizes[line.level!.now + 1]! }
+			scrap,
+			tank: { ...run.tank!, max: rules.trucks!.tuning.sizes[line.level!.now + 1]! }
 		};
 	const { yaw } = rules.trucks!.at[truckNow(run, rules)!]!;
 	const hand = minePlaces(run, rules, truckNow(run, rules)!)!.reduce(
 		(h, at) => drop(h, { kind: 'mine' }, at, yaw, run.clock),
 		run.hand!
 	);
-	return { ...run, tank, hand };
+	return { ...run, scrap, hand };
 }
 
 /** The trucks a step on, everybody having moved: their tailgates, then what was `asked` for. */

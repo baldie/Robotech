@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 
 import { bootChunkGuard } from './tools/budget/boot-chunk-plugin.ts';
+import { bootGroups } from './tools/bootGroups.ts';
 import { buildInfoPlugin } from './tools/build-info-plugin.ts';
 import { credits } from './tools/credits-plugin.ts';
 
@@ -23,7 +24,9 @@ export default defineConfig({
 		// manifest.json and to public/assets/ on disk, while bundle URLs are
 		// generated fresh by every build and referenced by nothing we write.
 		assetsDir: 'bundle',
-		sourcemap: true
+		sourcemap: true,
+		// The boot in a few files, not two hundred (#3896): each one costs a slow phone a round trip.
+		rolldownOptions: { output: { codeSplitting: { groups: bootGroups(import.meta.dirname) } } }
 	},
 	// Both ports are pinned, and both are strict. Vite's default on a busy port is
 	// to walk to the next free one, which is why this repo collected six orphaned

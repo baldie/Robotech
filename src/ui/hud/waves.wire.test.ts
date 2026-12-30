@@ -15,13 +15,15 @@ import {
 } from '../../core/run';
 import { citySim } from '../../core/city/simCity';
 import { TIERS } from '../../core/combat/damage';
+import { createArmour } from '../../core/drive/armour';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
+import { TRUCK, truckTail } from '../../core/earth/trucks';
 import { invidCount } from '../../core/earth/waveCounts';
 import { cityRulesData } from '../../core/net';
 import { buildCityRules } from '../../core/net/cityRules';
 import { startRun } from '../../core/net/start';
 import { placePilot } from '../../core/onfoot/placePilot';
-import { code, hands } from '../../core/players/hands.checks';
+import { code, hands, use } from '../../core/players/hands.checks';
 import { createFlightInput } from '../../render/devices/flightInput';
 import { wireWaves } from './waves.wire';
 
@@ -222,6 +224,113 @@ describe('the lull between waves on Earth (#2906)', () => {
 		const beaten = stepRun(down, hands(), chase).run;
 		page.show(beaten, chase);
 		expect(page.clock()).toContain('1:15');
+	});
+
+	it('shows Lunk’s truck shop during the lull on foot, on the bike and in Cyclone armor, restores focus after buying, and reopens (#3847)', () => {
+		const search = '?biome=earth&cityseed=5&at=yard&wave=lull';
+		const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+		const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+		const rules = buildCityRules(data, code, { sim });
+		const truck = rules.trucks!.at[0]!;
+		const opens = Math.ceil((TRUCK.gateMs / 1000) * 60) + 2;
+		const advance = (run: Run, ticks: number) => {
+			let now = run;
+			for (let t = 0; t < ticks; t++) now = stepRun(now, hands(), rules).run;
+			return now;
+		};
+		const base = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		const bike = base.cars![0]!;
+		const mounted = stepRun(
+			placePilot(
+				{ ...base, tank: { level: 10, max: 10 } },
+				rules,
+				{ x: bike.x, y: 0, z: bike.z - 0.9 },
+				0
+			),
+			use,
+			rules
+		).run;
+		expect(mounted.drive?.cls).toBe('cyclone');
+		const tail = truckTail(truck, 1.5);
+		const side = truckTail(truck, 0.4, -1.8);
+		const far = truckTail(truck, 14);
+		const modes: readonly (readonly [string, Run, (r: Run) => Run, (r: Run) => Run])[] = [
+			[
+				'on foot without the Cyclone behind the truck',
+				placePilot(
+					{ ...base, tank: { level: 10, max: 10 } },
+					rules,
+					{ x: tail.x, y: 0, z: tail.z },
+					truck.yaw + Math.PI
+				),
+				(r) => placePilot(r, rules, { x: far.x, y: 0, z: far.z }, truck.yaw),
+				(r) => placePilot(r, rules, { x: tail.x, y: 0, z: tail.z }, truck.yaw + Math.PI)
+			],
+			[
+				'riding the Cyclone',
+				{
+					...mounted,
+					tank: { level: 10, max: 10 },
+					drive: {
+						...mounted.drive!,
+						x: tail.x,
+						y: 0,
+						z: tail.z,
+						heading: truck.yaw + Math.PI,
+						vx: 0,
+						vz: 0
+					},
+					foot: { ...mounted.foot!, position: { x: tail.x, y: 0, z: tail.z } }
+				},
+				(r) => ({ ...r, drive: { ...r.drive!, x: far.x, z: far.z, vx: 0, vz: 0 } }),
+				(r) => ({ ...r, drive: { ...r.drive!, x: tail.x, z: tail.z, vx: 0, vz: 0 } })
+			],
+			[
+				'wearing Cyclone armor',
+				{
+					...mounted,
+					tank: { level: 10, max: 10 },
+					drive: {
+						...mounted.drive!,
+						x: side.x,
+						y: 0,
+						z: side.z,
+						heading: truck.yaw + Math.PI,
+						vx: 0,
+						vz: 0,
+						armour: { ...createArmour(), k: 1, up: true }
+					},
+					foot: { ...mounted.foot!, position: { x: side.x, y: 0, z: side.z } }
+				},
+				(r) => ({
+					...r,
+					drive: { ...r.drive!, x: far.x, z: far.z, vx: 0, vz: 0 },
+					foot: { ...r.foot!, position: { x: far.x, y: 0, z: far.z } }
+				}),
+				(r) => ({
+					...r,
+					drive: { ...r.drive!, x: side.x, z: side.z, vx: 0, vz: 0 },
+					foot: { ...r.foot!, position: { x: side.x, y: 0, z: side.z } }
+				})
+			]
+		];
+		for (const [label, start, leave, returnTo] of modes) {
+			const page = openedInSpace();
+			const opened = advance(start, opens);
+			page.show(opened, rules);
+			expect(page.clock(), label).toMatch(/Next wave \d:\d\d/);
+			const list = page.store();
+			expect(list, `${label}: shop menu visible`).not.toBeNull();
+			list!.all((e) => e.dataset['item'] === 'mines')[0]!.on.get('click')!();
+			expect(page.pressBuy, label).toHaveBeenCalledWith('mines');
+			expect(page.refocus, label).toHaveBeenCalledTimes(1);
+			const closed = advance(leave(opened), opens);
+			page.show(closed, rules);
+			expect(page.store(), `${label}: shop closes after leaving`).toBeNull();
+			const reopened = advance(returnTo(closed), opens);
+			page.show(reopened, rules);
+			expect(page.store(), `${label}: shop reopens during break`).not.toBeNull();
+		}
 	});
 });
 

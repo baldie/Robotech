@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	ACTIVE_MUSIC_MOMENTS,
+	AUDIO_EXTENSIONS,
 	CUSTOM_MUSIC_PUBLIC,
 	MUSIC_MOMENTS,
 	customMusicAbout,
@@ -9,26 +11,57 @@ import {
 	customMusicRows,
 	customMusicShown,
 	isAudioFileName,
+	isSwapTrackFileName,
 	matchMusicFiles,
 	normalizeTrackFileName,
 	normalizeTrackStem,
-	type CustomMusicSnapshot
+	type CustomMusicSnapshot,
+	type MusicMomentId
 } from './customMusic';
 
-describe('customMusic catalog (#3581)', () => {
-	it('holds all six #3471 moments in one list, with only the two wired slots active', () => {
+describe('customMusic catalog (#3581, #3713, #3719)', () => {
+	it('holds all music moments in one list, with the wired slots active', () => {
 		expect(MUSIC_MOMENTS.map((m) => m.id)).toEqual([
 			'start',
 			'disc',
+			'cityIntruders',
+			'waveComplete',
+			'earthCalm',
+			'earthStealth',
+			'earthNewWave',
+			'earthBattle',
+			'earthDanger',
+			'earthTriumph',
 			'earthOpening',
 			'earthRide',
-			'earthFight',
+			'earthHallucination',
 			'credits'
 		]);
-		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.id)).toEqual(['start', 'disc']);
+		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.id)).toEqual([
+			'start',
+			'disc',
+			'cityIntruders',
+			'waveComplete',
+			'earthCalm',
+			'earthStealth',
+			'earthNewWave',
+			'earthBattle',
+			'earthDanger',
+			'earthTriumph',
+			'earthHallucination'
+		]);
 		expect(ACTIVE_MUSIC_MOMENTS.map((m) => m.fileName)).toEqual([
 			'game_music_start_loop',
-			'idol_song'
+			'idol_song',
+			'city_music_intruders',
+			'biome_wave_complete',
+			'earth_music_calm_loop',
+			'earth_music_stealth_loop',
+			'earth_music_new_wave',
+			'earth_music_battle_loop',
+			'earth_music_danger_loop',
+			'earth_music_triumph',
+			'earth_music_invid_hallucination'
 		]);
 	});
 
@@ -40,12 +73,16 @@ describe('customMusic catalog (#3581)', () => {
 });
 
 describe('forgiving file name matching', () => {
-	it('ignores capitals, spaces, dashes, underscores, leading track numbers and extensions', () => {
+	it('ignores capitals, spaces, dashes, underscores, leading track numbers, s_ and _loop', () => {
 		const startVariants = [
 			'game_music_start_loop.mp3',
+			'game_music_start.mp3',
+			's_game_music_start.mp3',
+			'S_GAME_MUSIC_START_LOOP.OGG',
 			'GAME-MUSIC-START-LOOP.OGG',
 			'Game Music Start Loop.flac',
 			'01 - Game Music Start Loop.m4a',
+			'01 - s_game_music_start.m4a',
 			'1. game_music_start_loop.wav',
 			'02_game-music start_loop.opus',
 			'03) GAME MUSIC START LOOP.aac',
@@ -59,6 +96,9 @@ describe('forgiving file name matching', () => {
 
 		const discVariants = [
 			'idol_song.mp3',
+			's_idol_song.mp3',
+			'idol_song_loop.ogg',
+			's_idol_song_loop.flac',
 			'Idol Song.ogg',
 			'01. Idol-Song.flac',
 			'04 - IDOL_SONG.m4a',
@@ -68,6 +108,48 @@ describe('forgiving file name matching', () => {
 		for (const name of discVariants) {
 			expect(normalizeTrackFileName(name), name).toBe(discTarget);
 		}
+	});
+
+	it('matches every #3719 moment with and without s_ and _loop', () => {
+		const cases: readonly (readonly [MusicMomentId, string])[] = [
+			['earthStealth', 'earth_music_stealth'],
+			['earthNewWave', 'earth_music_new_wave'],
+			['earthBattle', 'earth_music_battle'],
+			['earthCalm', 'earth_music_calm'],
+			['earthTriumph', 'earth_music_triumph'],
+			['earthDanger', 'earth_music_danger'],
+			['waveComplete', 'biome_wave_complete'],
+			['cityIntruders', 'city_music_intruders']
+		];
+		for (const [id, bare] of cases) {
+			for (const variant of [
+				`${bare}.mp3`,
+				`${bare}_loop.ogg`,
+				`s_${bare}.wav`,
+				`s_${bare}_loop.flac`,
+				`S_${bare.toUpperCase()}.m4a`,
+				`03 - s_${bare}.opus`
+			]) {
+				const matched = matchMusicFiles([{ name: variant }]);
+				expect(matched[id]?.name, `${id} <- ${variant}`).toBe(variant);
+			}
+		}
+	});
+
+	it('lets the s_ swap-in win whenever both s_ and non-s_ files are present (#3719)', () => {
+		expect(isSwapTrackFileName('s_earth_music_battle.mp3')).toBe(true);
+		expect(isSwapTrackFileName('01 - S_earth_music_battle.ogg')).toBe(true);
+		expect(isSwapTrackFileName('earth_music_battle_loop.mp3')).toBe(false);
+		expect(isSwapTrackFileName('stealth_theme.mp3')).toBe(false);
+
+		const matched = matchMusicFiles([
+			{ name: 'earth_music_battle_loop.mp3', path: 'Music/earth_music_battle_loop.mp3' },
+			{ name: 's_earth_music_battle.ogg', path: 'Music/sub/s_earth_music_battle.ogg' },
+			{ name: 'biome_wave_complete.wav', path: 'Music/biome_wave_complete.wav' },
+			{ name: 's_biome_wave_complete_loop.mp3', path: 'Music/s_biome_wave_complete_loop.mp3' }
+		]);
+		expect(matched.earthBattle?.name).toBe('s_earth_music_battle.ogg');
+		expect(matched.waveComplete?.name).toBe('s_biome_wave_complete_loop.mp3');
 	});
 
 	it('does not erase a purely numeric name or a 4-digit year', () => {
@@ -102,6 +184,14 @@ describe('forgiving file name matching', () => {
 		expect(matched.disc?.name).toBe('01 - Idol Song.ogg');
 		expect(matched.start).toBeUndefined();
 	});
+
+	it('ignores s_* audio files for every supported extension in .gitignore (#3719)', () => {
+		const gitignore = readFileSync(new URL('../../../.gitignore', import.meta.url), 'utf8');
+		const lines = new Set(gitignore.split(/\r?\n/).map((line) => line.trim()));
+		for (const ext of AUDIO_EXTENSIONS) {
+			expect(lines.has(`s_*.${ext}`), `.gitignore missing s_*.${ext}`).toBe(true);
+		}
+	});
 });
 
 describe('Settings menu formatting', () => {
@@ -114,39 +204,56 @@ describe('Settings menu formatting', () => {
 	};
 
 	it('lists the expected file names in the helper line before picking', () => {
-		expect(customMusicAbout(empty)).toContain('game_music_start_loop');
-		expect(customMusicAbout(empty)).toContain('idol_song');
+		const about = customMusicAbout(empty);
+		for (const moment of ACTIVE_MUSIC_MOMENTS) {
+			expect(about, moment.id).toContain(moment.fileName);
+		}
 		expect(customMusicBadge(empty)).toBe('');
 	});
 
-	it('describes custom, default, missing, unplayable and pending permission slots', () => {
+	it('describes custom, default, missing, unplayable and pending permission slots for every active moment', () => {
 		const snapshot: CustomMusicSnapshot = {
 			active: true,
 			needsPermission: false,
 			showPanel: true,
 			slots: {
 				start: { kind: 'custom', fileName: '01 - Game Music Start Loop.mp3' },
-				disc: { kind: 'unplayable', fileName: 'idol_song.mp3' }
+				disc: { kind: 'unplayable', fileName: 'idol_song.mp3' },
+				earthBattle: { kind: 'custom', fileName: 's_earth_music_battle.mp3' }
 			},
 			notice: 'none'
 		};
-		expect(customMusicBadge(snapshot)).toBe('1 of 2');
-		expect(customMusicRows(snapshot)).toEqual([
-			{
-				id: 'start',
-				label: 'Start of the game',
-				fileName: 'game_music_start_loop',
-				status: 'Your file: 01 - Game Music Start Loop.mp3',
-				isCustom: true
-			},
-			{
-				id: 'disc',
-				label: "Idol's disc",
-				fileName: 'idol_song',
-				status: "Couldn't play — game's track",
-				isCustom: false
-			}
-		]);
+		expect(customMusicBadge(snapshot)).toBe(`2 of ${ACTIVE_MUSIC_MOMENTS.length}`);
+		const rows = customMusicRows(snapshot);
+		expect(rows).toHaveLength(ACTIVE_MUSIC_MOMENTS.length);
+		expect(rows[0]).toEqual({
+			id: 'start',
+			label: 'Start of the game',
+			fileName: 'game_music_start_loop',
+			status: 'Your file: 01 - Game Music Start Loop.mp3',
+			isCustom: true
+		});
+		expect(rows[1]).toEqual({
+			id: 'disc',
+			label: "Idol's disc",
+			fileName: 'idol_song',
+			status: "Couldn't play — game's track",
+			isCustom: false
+		});
+		expect(rows.find((r) => r.id === 'earthBattle')).toEqual({
+			id: 'earthBattle',
+			label: 'Transforming to do battle',
+			fileName: 'earth_music_battle_loop',
+			status: 'Your file: s_earth_music_battle.mp3',
+			isCustom: true
+		});
+		expect(rows.find((r) => r.id === 'earthHallucination')).toEqual({
+			id: 'earthHallucination',
+			label: 'Flowers of Life',
+			fileName: 'earth_music_invid_hallucination',
+			status: "Game's track (silent for now)",
+			isCustom: false
+		});
 	});
 
 	it('provides plain messages for every notice', () => {

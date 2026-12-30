@@ -25,7 +25,7 @@ import {
 	type SwarmPlan
 } from './swarm';
 
-const MORE = '&saddlegun=off&death=off&bigger=waves';
+const MORE = '&saddlegun=off&death=off&bigger=waves&swarm=current';
 const { sim, world } = townOf(5, '&saddlegun=off');
 const shipped: RunRules = buildCityRules(dataOf(5, MORE), code, { sim });
 const minded = (plan: SwarmPlan) => withSwarm(shipped, plan).rules;
@@ -79,9 +79,12 @@ const spots = (seen: boolean) =>
 	});
 
 describe('a plan (#3507)', () => {
-	it('that asks for nothing leaves the very rules it was given', () => {
+	it('that asks for nothing leaves the very rules it was given, and clears an existing swarm on shipped', () => {
 		expect(withSwarm(shipped, { mind: 'shipped' })).toEqual({ rules: shipped, why: null });
 		expect(shipped.scouts!.swarm).toBeUndefined();
+		const cleared = withSwarm(B, { mind: 'shipped' });
+		expect(cleared.why).toBeNull();
+		expect(cleared.rules.scouts!.swarm).toBeUndefined();
 	});
 
 	it.each<[string, SwarmPlan, RegExp]>([

@@ -11,7 +11,15 @@ import { fromPress, stepHold, type Hold } from '../hold/hold';
 import { STEP_MS } from '../loop';
 import { clamp, type Vec3 } from '../math';
 import type { FootIntent } from '../onfoot/pilot';
-import { facesPlace, handNow, heldBy, type Run, type RunRules, type RunStep } from '../run';
+import {
+	applyHit,
+	facesPlace,
+	handNow,
+	heldBy,
+	type Run,
+	type RunRules,
+	type RunStep
+} from '../run';
 import { withCells, type Cells } from './cells';
 import type { Pulse } from './feel';
 import {
@@ -25,6 +33,7 @@ import {
 	type Patch,
 	type Shelter
 } from './flowers';
+import { hallucinationMove, stepHallucination } from './hallucination';
 import { mindedBy, NO_PLANTS, type Plants, type Scout } from './scout';
 
 /** The flowers' rules, on Earth alone. */
@@ -34,7 +43,7 @@ export interface FlowerRules {
 	readonly code: typeof FLOWER_CODE;
 	/** The town's patches, in `Flowers.torn`'s order. */
 	readonly at: readonly Patch[];
-	/** They hide whoever is in or behind one from the Invid's guns (#3586, Experimental). Absent: they do not. */
+	/** They hide whoever is in or behind one from Invid attacks (#3586, standard since #3733). Absent with `?flowershelter=off`. */
 	readonly shelter?: true;
 }
 
@@ -188,9 +197,10 @@ function dragged<T extends { readonly vx: number; readonly vz: number }>(
 }
 
 /**
- * The pilot pushing through a patch (#3371), as the step begins: their stick
- * worth less on their feet, what they came in with dragged down, and the
- * steering all theirs. Null for clear of every patch: the step runs as ever.
+ * The pilot pushing through a patch (#3371) or slowed by the Flowers of Life
+ * hallucination spell / recovery (#3713), as the step begins: their stick worth
+ * less on their feet, what they came in with dragged down, and the steering all
+ * theirs. Null when clear and unaffected: the step runs as ever.
  */
 function wade(
 	run: Run,
@@ -198,22 +208,71 @@ function wade(
 	rules: RunRules
 ): { readonly run: Run; readonly intent: FootIntent | null } | null {
 	const kit = rules.flowers;
-	if (!kit || !amongVines(run, kit)) return null;
-	const { wade: share, wadeFoot, wadeWheels, drag } = kit.tuning;
+	if (!kit) return null;
+	const inVines = amongVines(run, kit);
+	const hal = hallucinationMove(run.hallucination, kit.tuning);
+	if (!inVines && !hal) return null;
+	const { wade: baseShare, wadeFoot, wadeWheels, drag: baseDrag } = kit.tuning;
 	const { drive, foot } = run;
 	// Another's to drive (#2490): it is slowed in their step.
 	if (drive?.drivenBy !== undefined) return null;
+	const footCap =
+		inVines && hal ? Math.min(wadeFoot, hal.maxFootSpeed) : hal ? hal.maxFootSpeed : wadeFoot;
+	const wheelCap =
+		inVines && hal ? Math.min(wadeWheels, hal.maxWheelSpeed) : hal ? hal.maxWheelSpeed : wadeWheels;
+	const drag = inVines && hal ? Math.max(baseDrag, hal.drag) : hal ? hal.drag : baseDrag;
 	const slowed = drive
-		? { ...run, drive: dragged(drive, wadeWheels, drag) }
-		: { ...run, foot: foot && dragged(foot, wadeFoot, drag) };
+		? { ...run, drive: dragged(drive, wheelCap, drag) }
+		: { ...run, foot: foot && dragged(foot, footCap, drag) };
 	// On its wheels the stick is the brake and the bars: those it keeps.
 	if (!intent || (drive && !rules.drive?.code.standsArmoured(drive)))
 		return { run: slowed, intent };
+	const share = (inVines ? baseShare : 1) * (hal ? hal.strideShare : 1);
 	const forward = clamp(intent.forward, -1, 1);
 	const right = clamp(intent.right, -1, 1);
 	// A diagonal is no faster than straight on, before the share is taken.
 	const by = share / Math.max(1, Math.hypot(forward, right));
 	return { run: slowed, intent: { ...intent, forward: forward * by, right: right * by } };
+}
+
+/**
+ * Steps the Flowers of Life hallucination spell (#3713) once the pilot has moved:
+ * grace onset, 172 s escalation to lethal peak, or depth-scaled recovery on escape.
+ */
+function hallucinate(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const kit = rules.flowers;
+	if (!kit || run.death.mia || run.opening) return step;
+	const at = run.drive ?? run.foot?.position ?? null;
+	const next = stepHallucination(run.hallucination, kit.at, run.flowers, run.clock, at, kit.tuning);
+	if (next.state === run.hallucination && !next.event && !next.kills) return step;
+	let updated: Run;
+	if (next.state) {
+		updated = { ...run, hallucination: next.state };
+	} else {
+		const out: { -readonly [K in keyof Run]: Run[K] } = { ...run };
+		delete out.hallucination;
+		updated = out;
+	}
+	if (next.kills) {
+		const killed = applyHit(
+			updated,
+			{ victim: { kind: 'pilot' }, damage: 1, through: true },
+			rules
+		).run;
+		const miaNow = !!killed.death.mia && !run.death.mia;
+		return {
+			...step,
+			run: killed,
+			...(next.event ? { hallucination: next.event } : {}),
+			...(miaNow ? { death: { hull: !!step.death?.hull, mia: true } } : {})
+		};
+	}
+	return {
+		...step,
+		run: updated,
+		...(next.event ? { hallucination: next.event } : {})
+	};
 }
 
 /**
@@ -235,7 +294,7 @@ function brushes(step: RunStep, rules: RunRules): RunStep {
 	return { ...step, run: { ...run, brushing: true }, brushed: { x, y, z } };
 }
 
-/** What the plants hide from the Invid's guns this step (#3586): undefined with the switch off, or every one bare. */
+/** What the plants hide from the Invid this step (#3586, #3733): undefined with `?flowershelter=off`, or every one bare. */
 const shelterNow = (run: Run, { flowers: kit }: RunRules): Shelter | undefined =>
 	kit?.shelter && shelterOf(kit.at, run.flowers, run.clock, kit.tuning);
 
@@ -250,5 +309,6 @@ export const FLOWER_CODE = {
 	plantsNow,
 	shelterNow,
 	wade,
-	brushes
+	brushes,
+	hallucinate
 } as const;

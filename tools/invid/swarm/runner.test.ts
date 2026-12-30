@@ -56,14 +56,31 @@ describe('beside the game itself', () => {
 		return { rules, run: startRun(rules, { from: 'deck', speed: 0, stages: [stage] }) };
 	}
 	it.each([
-		['on foot, five Scouts and a Soldier', { kind: 'soldier', off: 60 }, '&bigger=waves'],
-		['on the Cyclone, five Scouts', { kind: 'bunch', count: 5 }, '']
-	] as const)('goes step for step as it does: %s', (_, stage, more) => {
+		[
+			'on foot, five Scouts and a Soldier (default Directed)',
+			{ kind: 'soldier', off: 60 },
+			'&bigger=waves',
+			'B'
+		],
+		['on the Cyclone, five Scouts (default Directed)', { kind: 'bunch', count: 5 }, '', 'B'],
+		[
+			'on foot, five Scouts and a Soldier (pre-swarm current)',
+			{ kind: 'soldier', off: 60 },
+			'&bigger=waves&swarm=current',
+			'shipped'
+		],
+		[
+			'on the Cyclone, five Scouts (pre-swarm current)',
+			{ kind: 'bunch', count: 5 },
+			'&swarm=current',
+			'shipped'
+		]
+	] as const)('goes step for step as it does: %s', (_, stage, more, mind) => {
 		const game = own(stage, more);
 		const { foot, drive, scouts } = game.run;
 		const soldiers = scouts!.filter((s) => s.kind).length;
 		const c: SwarmCase = {
-			...{ id: 'parity', scenario: 'parity', town: 5, words: WORDS, rng: 7, mind: 'shipped' },
+			...{ id: 'parity', scenario: 'parity', town: 5, words: WORDS, rng: 7, mind },
 			...{ death: false, scouts: scouts!.length - soldiers, soldiers, horizon: 1200 },
 			player: {
 				...{ x: foot!.position.x, z: foot!.position.z, yaw: foot!.yaw },

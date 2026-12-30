@@ -100,9 +100,15 @@ describe('a capture', () => {
 		expect(() => capture(linkOf('gap', 'b'), BOUNDS.seconds + 1)).toThrow(/120/);
 	});
 
-	it('takes a link of waves, and none with a word it would not play as the page does', () => {
+	it('takes a link of waves, defaults to Directed with no swarm word, and refuses unknown words', () => {
 		const wave = '?biome=earth&at=chase&intro=0&cityseed=5&bigger=waves&wave=4&swarm=c';
 		expect(capture(wave, 1).start.filter((s) => s.role === 'soldier')).toHaveLength(1);
+		const bare = '?biome=earth&intro=0&cityseed=5&shotswarm=gap:5';
+		expect(capture(bare, 2)).toMatchObject({
+			setting: 'c',
+			inForce: 'c',
+			final: capture(linkOf('gap', 'c'), 2).final
+		});
 		for (const bad of [
 			'?biome=city&cityseed=5&swarm=b',
 			'?biome=earth&swarm=b',

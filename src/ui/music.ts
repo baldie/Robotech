@@ -23,12 +23,15 @@ export interface Music {
 	 */
 	restart(): void;
 	/**
-	 * Every frame: the volume (0-1) the music dips to under a song in the
-	 * world, Minmei's cassette from the stereo (#569). Eased, so it never
-	 * jumps; ignored while the Sound mute silences that song. (iOS fixes an
-	 * element's volume, so there it does not dip.)
+	 * Once a frame, and only once (each call eases it a step, so two that differ
+	 * undo each other, #3713): the volume (0-1) the music dips to under a song in
+	 * the world, Minmei's cassette from the stereo (#569), and under one that is
+	 * music itself, the hallucination's (#3713). The lower of the two wins.
+	 * `world` is ignored while the Sound mute silences that song; `song` has the
+	 * Music mute, as this does. (iOS fixes an element's volume, so there it does
+	 * not dip.)
 	 */
-	duck(volume: number): void;
+	duck(world: number, song?: number): void;
 	/**
 	 * Cuts the soundtrack for a silent screen (Earth's credits roll, #3411, #3791):
 	 * pauses playback, zeroes volume, and holds it silent across per-frame `duck()`
@@ -37,10 +40,24 @@ export interface Music {
 	silence(): void;
 	/**
 	 * Overrides the soundtrack with a local player file (object URL), or clears
-	 * back to the game's track when `url` is null (#3581). Applies at once when
-	 * the run has started; falls back to the game's track if the file fails.
+	 * back to the game's track when `url` is null (#3581, #3719). Applies at once
+	 * when the run has started; falls back to the game's track if the file fails.
 	 */
-	setOverride(url: string | null, onBroken?: () => void): void;
+	setOverride(url: string | null, onBrokenOrOptions?: (() => void) | TrackOverrideOptions): void;
+	/** Whether the player has muted music (#3713). */
+	isMuted(): boolean;
+}
+
+/** Options for `Music.setOverride` (#3719): looping vs one-shot playback and callbacks. */
+export interface TrackOverrideOptions {
+	/** Whether the track loops (`true` by default). `false` plays once and invokes `onEnded`. */
+	readonly loop?: boolean;
+	/** Optional identity key (e.g. one-shot sequence) so re-triggering the same URL plays again. */
+	readonly key?: string | number;
+	/** Called when the local file cannot be decoded or played. */
+	readonly onBroken?: () => void;
+	/** Called when a non-looping (`loop: false`) track finishes playing naturally. */
+	readonly onEnded?: () => void;
 }
 
 /** One recording, in both codecs: OGG Vorbis where it plays, else AAC. */
@@ -106,7 +123,10 @@ export function startMusic(
 	if (defaultSrc) music.src = defaultSrc;
 	music.loop = true;
 	let overrideUrl: string | null = null;
+	let overrideLoop = true;
+	let overrideKey: string | number | undefined = undefined;
 	let onOverrideBroken: (() => void) | null = null;
+	let onOverrideEnded: (() => void) | null = null;
 	let launched = !onLaunch;
 	const hasSource = () => Boolean(overrideUrl || defaultSrc);
 	let unlock = new AbortController();
@@ -155,7 +175,10 @@ export function startMusic(
 		if (overrideUrl === null) return;
 		const report = onOverrideBroken;
 		overrideUrl = null;
+		overrideLoop = true;
+		overrideKey = undefined;
 		onOverrideBroken = null;
+		onOverrideEnded = null;
 		musicBroken = false;
 		button.disabled = false;
 		button.textContent = musicLabel();
@@ -177,6 +200,13 @@ export function startMusic(
 		music.addEventListener('error', () => {
 			if (overrideUrl !== null) fallbackFromOverride();
 		});
+		music.addEventListener('ended', () => {
+			if (overrideUrl !== null && !overrideLoop) {
+				const ended = onOverrideEnded;
+				onOverrideEnded = null;
+				ended?.();
+			}
+		});
 	}
 
 	function play() {
@@ -189,14 +219,15 @@ export function startMusic(
 		armSfx();
 		if (!hasSource()) return;
 		const attempted = overrideUrl;
+		const attemptedKey = overrideKey;
 		void music.play().then(
 			() => {
-				if (attempted !== overrideUrl || silenced) return;
+				if (attempted !== overrideUrl || attemptedKey !== overrideKey || silenced) return;
 				resetUnlock();
 				button.textContent = musicLabel();
 			},
 			(error: unknown) => {
-				if (attempted !== overrideUrl || silenced) return;
+				if (attempted !== overrideUrl || attemptedKey !== overrideKey || silenced) return;
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
 					button.textContent = 'Play music';
 					resumeOnInput();
@@ -246,9 +277,9 @@ export function startMusic(
 			if (launched && hasSource()) play();
 		}
 	}
-	function duck(volume: number) {
+	function duck(world: number, song = 1) {
 		if (silenced) return;
-		const target = mutes.sound ? 1 : Math.min(1, Math.max(0, volume));
+		const target = Math.min(1, Math.max(0, Math.min(mutes.sound ? 1 : world, song)));
 		const now = music.volume;
 		if (now === target) return;
 		music.volume =
@@ -260,13 +291,26 @@ export function startMusic(
 		pauseElement();
 		music.volume = 0;
 	}
-	function setOverride(url: string | null, onBroken?: () => void) {
-		if (url === overrideUrl) {
-			onOverrideBroken = onBroken ?? null;
+	function setOverride(
+		url: string | null,
+		onBrokenOrOptions?: (() => void) | TrackOverrideOptions
+	) {
+		const opts: TrackOverrideOptions =
+			typeof onBrokenOrOptions === 'function'
+				? { onBroken: onBrokenOrOptions }
+				: (onBrokenOrOptions ?? {});
+		const nextLoop = opts.loop ?? true;
+		const nextKey = opts.key;
+		if (url === overrideUrl && nextLoop === overrideLoop && nextKey === overrideKey) {
+			onOverrideBroken = opts.onBroken ?? null;
+			onOverrideEnded = opts.onEnded ?? null;
 			return;
 		}
 		overrideUrl = url;
-		onOverrideBroken = onBroken ?? null;
+		overrideLoop = nextLoop;
+		overrideKey = nextKey;
+		onOverrideBroken = opts.onBroken ?? null;
+		onOverrideEnded = opts.onEnded ?? null;
 		musicBroken = false;
 		button.disabled = false;
 		button.textContent = musicLabel();
@@ -279,9 +323,9 @@ export function startMusic(
 			return;
 		}
 		music.src = nextSrc;
-		music.loop = true;
+		music.loop = overrideUrl !== null ? overrideLoop : true;
 		music.currentTime = 0;
 		if (launched && !silenced) play();
 	}
-	return { play, restart, duck, silence, setOverride };
+	return { play, restart, duck, silence, setOverride, isMuted: () => mutes.music };
 }
