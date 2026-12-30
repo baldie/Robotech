@@ -89,6 +89,8 @@ export interface CycloneModel {
 	readonly rider: readonly AbstractMesh[];
 	/** The machine's joints, and its rider's, by their names in the files. */
 	readonly nodes: Readonly<Record<'bike' | 'rider', ReadonlyMap<string, TransformNode>>>;
+	/** Its arm blade's white arc in armour (#3817): it casts nothing. Absent: it has no blade. */
+	readonly arc?: AbstractMesh;
 	/** Whether its rider is on it. They are, to begin with. */
 	seat(on: boolean): void;
 	/** 0 its own paint .. 1 burnt out: only of a model made `ofItsOwn`. */
