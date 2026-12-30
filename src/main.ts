@@ -4501,9 +4501,12 @@ function reset(again = false, inWorld = false) {
 	syncSoundtrack();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
-	cassetteAudio?.rewind();
-	discInserted = false;
-	discSongEnded = false;
+	// A shared world's song keeps playing for everyone when one player returns (#3759).
+	if (!inWorld && !sharedWorld) {
+		cassetteAudio?.rewind();
+		discInserted = false;
+		discSongEnded = false;
+	}
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
