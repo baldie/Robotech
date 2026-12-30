@@ -5122,7 +5122,11 @@ engine.runRenderLoop(() => {
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
-		if (step.run.gear) gearAudioWanted();
+		// Warmed every step: the bus only exists after the first gesture, so the load at import can miss it (#3793).
+		if (step.run.gear) {
+			gearAudioWanted();
+			gearAudio?.warm();
+		}
 		if (step.landing) gearAudio?.step(step.landing, Math.round(step.run.clock / STEP_MS));
 		// The shop (#2178): distinct cues for a completed purchase and insufficient Protoculture.
 		if ((rules.economy && step.run.wallet) || rules.trucks) shopAudioWanted();
