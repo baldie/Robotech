@@ -87,6 +87,8 @@ const REACH: Readonly<Record<string, number>> = {
 	yards: 90,
 	// Standing ruins further out in the Earth town (#3405): whole near the eye, coarse silhouettes past it.
 	ruins: 180,
+	// Earth town's plants and rocks (#3407): small ground foliage to 90 m (matching yards); trees & desert landmarks farther (ITEM_REACH).
+	nature: 90,
 	// Earth town salvage props (#3444): streets, roofs, ruins and the wrecked Alpha.
 	salvage: 120
 };
@@ -273,7 +275,28 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'checkposts/booth': 80,
 	'checkposts/floodlight': 80,
 	'checkposts/gate': 60,
-	'checkposts/sign': 60
+	'checkposts/sign': 60,
+	// Earth town's trees, boulders and desert landmarks (#3407): hold their silhouettes across rings.
+	'nature/oak-a': 480,
+	'nature/oak-b': 480,
+	'nature/oak-c': 480,
+	'nature/birch-a': 480,
+	'nature/birch-b': 480,
+	'nature/dead-tree': 480,
+	'nature/dead-desert-tree': 420,
+	'nature/joshua-tree': 360,
+	'nature/saguaro-a': 400,
+	'nature/saguaro-b': 420,
+	'nature/saguaro-c': 340,
+	'nature/boulder': 480,
+	'nature/rock-c': 420,
+	'nature/rock-b': 240,
+	'nature/mesa-rock': 650,
+	'nature/rock-arch': 650,
+	'nature/sandstone-c': 480,
+	'nature/sandstone-b': 260,
+	'nature/prickly-pear': 160,
+	'nature/vine': 200
 };
 
 /** Whether a kit item exists, baked or built. */
@@ -315,7 +338,9 @@ const CAST_REACH: Readonly<Record<string, number>> = {
 	// The deployed beacon and the Destroid Monster (#1650: "if a beacon is deployed it should cast a shadow").
 	beacon: 120,
 	// From the roof the beacon is planted on, a few blocks off (core/beacon destroidPost).
-	destroid: 600
+	destroid: 600,
+	// Earth town's trees, rocks and cacti (#3407): crisp cel shadows inside the dissolve span.
+	nature: 55
 };
 
 /** Metres a kit not in CAST_REACH casts over (#1650): the old street kit's. */

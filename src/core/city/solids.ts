@@ -17,6 +17,7 @@
 // their boxes from here; solids.test and solids.sweep.test hold every kind
 // in a sample of cities, and in every city, to what render draws.
 import { box, type Box } from '../collision/proxy';
+import { isNatureCover, isNatureOpen, natureLocalBoxes, type NatureId } from '../earth/naturePlans';
 import { breakKindOf } from './breakables';
 import { itemSize, type ItemRef } from './kits';
 import type { Prop, PropKind } from './layout';
@@ -185,8 +186,12 @@ export type KitSolidity =
 	| 'car'
 	/** A pole or a tree: LAYER.POST (core/world/city postsByBox), its post or trunk, dropped once it is down. */
 	| 'post'
-	/** Street furniture: LAYER.DRESSING, these boxes (`kitBoxes`). */
-	| 'dressing';
+	/** Large rocks and formations (#3407): LAYER.STRUCTURE, stopping movement, all shots and Invid sight. */
+	| 'structure'
+	/** Street furniture, cacti, small rocks, stumps and logs: LAYER.DRESSING, these boxes (`kitBoxes`). */
+	| 'dressing'
+	/** Soft walk-through foliage (#3407): grass, ferns, flowers, shrubs, hanging vines. */
+	| 'open';
 
 /** Kit items whose baked box is mostly air: the boxes of what is really there, in its own frame (x, y up from its foot, z its front). */
 const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => Box[]>> = {
@@ -225,19 +230,21 @@ const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => B
 	'salvage/scooter': () => [box({ x: 0, y: 0.56, z: 0 }, { x: 0.18, y: 0.56, z: 0.76 })]
 };
 
-/** Every kit item, to the pilot: a car or a pole or tree by breakables' kind, anything else street furniture. */
+/** Every kit item, to the pilot: a car, pole/tree, large cover rock, walk-through foliage, or street furniture. */
 export function kitSolidity(item: ItemRef): KitSolidity {
 	const kind = breakKindOf(item);
 	if (kind === 'car') return 'car';
 	if (kind === 'pole' || kind === 'tree') return 'post';
+	if (isNatureCover(item)) return 'structure';
+	if (isNatureOpen(item)) return 'open';
 	return 'dressing';
 }
 
 /**
- * A street-furniture placement's boxes in the world: its baked box (or the
- * pieces `KIT_SHAPES` gives it), scaled, turned to its heading, on its
- * surface. Nothing for one knocked over (#531): it lies where it fell. But for one
- * put there on its face (`Placement.solid`, #3438), which is as solid as it was.
+ * A street-furniture or nature placement's boxes in the world: its baked box (or
+ * the pieces `KIT_SHAPES` / `natureLocalBoxes` give it), scaled, turned to its
+ * heading, on its surface. Nothing for one knocked over (#531): it lies where it fell.
+ * But for one put there on its face (`Placement.solid`, #3438), which is as solid as it was.
  */
 export function kitBoxes(p: Placement): Box[] {
 	const [w, h, d] = itemSize(p.item).map((v) => v * p.scale) as [number, number, number];
@@ -248,9 +255,11 @@ export function kitBoxes(p: Placement): Box[] {
 		const mid = { x: p.x + Math.sin(p.yaw) * on, y: p.y + d / 2, z: p.z + Math.cos(p.yaw) * on };
 		return [box(mid, { x: w / 2, y: d / 2, z: h / 2 }, yawQuat(p.yaw))];
 	}
-	const local = KIT_SHAPES[p.item]?.(w, h, d) ?? [
-		box({ x: 0, y: h / 2, z: 0 }, { x: w / 2, y: h / 2, z: d / 2 })
-	];
+	const local = p.item.startsWith('nature/')
+		? natureLocalBoxes(p.item.slice('nature/'.length) as NatureId, w, h, d)
+		: (KIT_SHAPES[p.item]?.(w, h, d) ?? [
+				box({ x: 0, y: h / 2, z: 0 }, { x: w / 2, y: h / 2, z: d / 2 })
+			]);
 	const c = Math.cos(p.yaw),
 		s = Math.sin(p.yaw);
 	const lift = p.y + (p.rise ?? 0);
@@ -307,5 +316,12 @@ export function furnitureBoxes(placements: readonly Placement[]): Box[] {
 	const out: Box[] = [];
 	for (const p of placements)
 		if (p.solid || kitSolidity(p.item) === 'dressing') out.push(...kitBoxes(p));
+	return out;
+}
+
+/** Large rock cover's boxes among `placements` (#3407), for the world's STRUCTURE layer. */
+export function structureBoxes(placements: readonly Placement[]): Box[] {
+	const out: Box[] = [];
+	for (const p of placements) if (kitSolidity(p.item) === 'structure') out.push(...kitBoxes(p));
 	return out;
 }

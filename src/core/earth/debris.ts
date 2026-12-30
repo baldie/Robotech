@@ -27,6 +27,7 @@ import { atFlowers } from './flowers';
 import { atGarage } from './garage';
 import { outwards, RINGS, type Mound } from './land';
 import { atMesa } from './mesa';
+import { isNatureOpen } from './naturePlans';
 import { atTruck } from './trucks';
 
 export const DEBRIS = {
@@ -108,7 +109,7 @@ function thingsOf(layout: CityLayout, standing: readonly Placement[]): Thing[] {
 		.filter((p) => p.kind === 'lamp' && p.y === 0)
 		.map((p) => turned(p, p.yaw, p.height + 0.5, 2.2));
 	const props = standing
-		.filter((p) => !isLampItem(p.item))
+		.filter((p) => !isLampItem(p.item) && !isNatureOpen(p.item))
 		.map((p) => {
 			const [w, h, d] = itemSize(p.item).map((v) => v * p.scale) as [number, number, number];
 			// Lying down, it reaches its own height some way or other.
