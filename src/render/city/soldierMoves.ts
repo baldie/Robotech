@@ -481,8 +481,8 @@ export interface SoldierRig {
 	readonly heels: readonly { readonly node: TransformNode; readonly point: Vector3 }[];
 }
 
-/** What `strike` needs of a model, read off it as it stands in its file. */
-export function createSoldierRig(model: SoldierModel): SoldierRig {
+/** What `strike` needs of a model, read off it as it stands in its file. `like`: another body's of the same file, whose measures this one shares: looking for the corners again takes most of a frame (#4134). */
+export function createSoldierRig(model: SoldierModel, like?: SoldierRig): SoldierRig {
 	const at = (j: SoldierJoint): Vec3 => {
 		const { x, y, z } = model.stands(j).at;
 		return { x, y, z };
@@ -499,7 +499,15 @@ export function createSoldierRig(model: SoldierModel): SoldierRig {
 			ankle: add(ankle, flip({ x: STANCE.out, y: 0, z: STANCE.fore }, side))
 		};
 	};
-	const nodes = new Map(model.root.getChildTransformNodes(false).map((n) => [n.name, n]));
+	const nodes = new Map<string, TransformNode>(
+		model.root.getChildTransformNodes(false).map((n) => [n.name, n])
+	);
+	if (like)
+		return {
+			legs: like.legs,
+			touch: like.touch.map(({ node, points }) => ({ node: nodes.get(node.name)!, points })),
+			heels: like.heels.map(({ node, point }) => ({ node: nodes.get(node.name)!, point }))
+		};
 	/** The corners of a joint that stick out furthest, as it has them. */
 	const ends = (joint: SoldierJoint) => {
 		const corners = model.corners(joint);
