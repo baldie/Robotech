@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { ARMOUR, createArmour, type Armour } from '../drive/armour';
 import type { Drive } from '../drive/drive';
 import {
+	ARMOUR_BURN_CLIP,
 	ARMOUR_JETS,
 	ARMOUR_JETS_LOOP_CLIP,
 	ARMOUR_JUMP_CLIPS,
 	ARMOUR_JUMP_CLIP_NAMES,
+	armourBurnGain,
 	armourGlideGain,
 	armourJumpCue,
 	pickArmourJetsSound,
@@ -64,6 +66,26 @@ describe("the Cyclone armour's back jets (#3449)", () => {
 			expect(
 				armourGlideGain(drive({ vx: diag, vz: diag, armour: stood({ hover: true }) }))
 			).toBeCloseTo(fullGain, 6);
+		});
+	});
+
+	describe('armourBurnGain', () => {
+		it('is full while the thrusters push, and silent once spent, dead, folding or on the bike', () => {
+			const full = 10 ** ((ARMOUR_JETS.lufs.burn - ARMOUR_BURN_CLIP.lufs) / 20);
+			const burnMs = ARMOUR.jump.burnMs;
+			expect(armourBurnGain(drive({ armour: stood({ burnMs }) }))).toBeCloseTo(full, 6);
+			expect(armourBurnGain(drive({ armour: stood({ burnMs: 1 }) }))).toBeCloseTo(full, 6);
+			expect(armourBurnGain(null)).toBe(0);
+			expect(armourBurnGain(drive())).toBe(0);
+			expect(armourBurnGain(drive({ dead: true, armour: stood({ burnMs }) }))).toBe(0);
+			expect(armourBurnGain(drive({ armour: stood({ burnMs, k: 0.7 }) }))).toBe(0);
+			expect(armourBurnGain(drive({ armour: stood({ burnMs, up: false }) }))).toBe(0);
+		});
+
+		it('sits between the glide and the kick', () => {
+			const { glide, burn, jump } = ARMOUR_JETS.lufs;
+			expect(burn).toBeGreaterThan(glide);
+			expect(burn).toBeLessThan(jump);
 		});
 	});
 

@@ -1,14 +1,18 @@
 // The Cyclone armour's back jets on Earth (#3449): David's glide loop
-// (`earth_armour_jets_loop`) and jump kick (`earth_armour_jump`), played on
-// the engine's bus so the Sound mute, the hidden-tab suspend and the MIA hush
-// cover them. core/audio/armourJets says how loud the glide is and which jump
+// (`earth_armour_jets_loop`), jump kick (`earth_armour_jump`) and, while the
+// jump's thrusters push, his Veritech's `afterburner_loop`, played on the
+// engine's bus so the Sound mute, the hidden-tab suspend and the MIA hush
+// cover them. core/audio/armourJets says how loud each loop is and which jump
 // take plays; this fetches and decodes the files and keeps the voices.
 import jetsOgg from '../../assets/audio/sfx/earth_armour_jets_loop.ogg?url';
 import jetsAac from '../../assets/audio/sfx/earth_armour_jets_loop.m4a?url';
 import jumpOgg from '../../assets/audio/sfx/earth_armour_jump.ogg?url';
 import jumpAac from '../../assets/audio/sfx/earth_armour_jump.m4a?url';
+import burnOgg from '../../assets/audio/sfx/afterburner_loop.ogg?url';
+import burnAac from '../../assets/audio/sfx/afterburner_loop.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
 import {
+	ARMOUR_BURN_CLIP,
 	ARMOUR_JETS,
 	ARMOUR_JETS_LOOP_CLIP,
 	armourJumpCue,
@@ -25,8 +29,13 @@ export const ARMOUR_JETS_URLS = {
 /** Files registered with the audio check (ui/lazySfxFiles, #3721). */
 export const lazySfx = ARMOUR_JETS_URLS;
 
-type Clip = keyof typeof ARMOUR_JETS_URLS;
-const LOOP = loops.earth_armour_jets_loop;
+/**
+ * All it plays. The burn's file is the engine's, which already gives it to the
+ * audio check, so it is not in `lazySfx`.
+ */
+const URLS = { ...ARMOUR_JETS_URLS, afterburner_loop: { ogg: burnOgg, aac: burnAac } } as const;
+
+type Clip = keyof typeof URLS;
 /** Seconds a previous jump's tail fades over if another jump starts before it ends. */
 const JUMP_CUT_S = 0.04;
 
@@ -35,18 +44,28 @@ export interface ArmourJetsAudio {
 	warm(): void;
 	/** Plays the jump kick; `pick` (the sim step count) chooses among takes without repeating. */
 	jump(pick: number): void;
-	/** Every frame: the glide loop's target linear gain (core/audio/armourJets), or 0 for silent. */
-	frame(gain: number): void;
+	/** Every frame: the glide's and the burn's target linear gains (core/audio/armourJets), 0 for silent. */
+	frame(glide: number, burn: number): void;
 	/** Whether the glide loop is sounding now, for the checks. */
 	readonly gliding: boolean;
+	/** Whether the jump's burn is sounding now, for the checks. */
+	readonly burning: boolean;
 }
 
-interface GlideVoice {
+interface LoopVoice {
 	readonly source: AudioBufferSourceNode;
-	/** Follows the glide's speed. */
+	/** Follows the level asked for. */
 	readonly gain: GainNode;
 	/** Fades the loop in and out cleanly at start and stop. */
 	readonly life: GainNode;
+}
+
+/** One of the loops: its file, its fades, and its voice while it sounds. */
+interface Loop {
+	readonly clip: keyof typeof loops & Clip;
+	readonly inS: number;
+	readonly outS: number;
+	voice: LoopVoice | null;
 }
 
 interface JumpVoice {
@@ -57,7 +76,18 @@ interface JumpVoice {
 export function createArmourJetsAudio(engine: Pick<EngineAudio, 'bus'>): ArmourJetsAudio {
 	let made: AudioContext | null = null;
 	const buffers = new Map<Clip, AudioBuffer>();
-	let glide: GlideVoice | null = null;
+	const glide: Loop = {
+		clip: ARMOUR_JETS_LOOP_CLIP.name,
+		inS: ARMOUR_JETS.fadeInS,
+		outS: ARMOUR_JETS.fadeOutS,
+		voice: null
+	};
+	const burn: Loop = {
+		clip: ARMOUR_BURN_CLIP.name,
+		inS: ARMOUR_JETS.burnInS,
+		outS: ARMOUR_JETS.burnOutS,
+		voice: null
+	};
 	let lastJumpVoice: JumpVoice | null = null;
 	let lastJumpClip: ArmourJumpClip | null = null;
 
@@ -65,7 +95,7 @@ export function createArmourJetsAudio(engine: Pick<EngineAudio, 'bus'>): ArmourJ
 		if (made === ctx) return;
 		made = ctx;
 		buffers.clear();
-		glide = null;
+		glide.voice = burn.voice = null;
 		lastJumpVoice = null;
 		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
 		const get = async (url: string) => {
@@ -73,7 +103,7 @@ export function createArmourJetsAudio(engine: Pick<EngineAudio, 'bus'>): ArmourJ
 			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
 			return ctx.decodeAudioData(await response.arrayBuffer());
 		};
-		for (const [name, u] of Object.entries(ARMOUR_JETS_URLS) as [
+		for (const [name, u] of Object.entries(URLS) as [
 			Clip,
 			{ readonly ogg: string; readonly aac: string }
 		][])
@@ -85,15 +115,59 @@ export function createArmourJetsAudio(engine: Pick<EngineAudio, 'bus'>): ArmourJ
 				.catch((error: unknown) => console.warn(`Armour jets sound ${name} unavailable:`, error));
 	}
 
-	function stopGlide(ctx: AudioContext) {
-		if (!glide) return;
-		const { source, life } = glide;
-		glide = null;
+	function stop(loop: Loop, ctx: AudioContext) {
+		if (!loop.voice) return;
+		const { source, life } = loop.voice;
+		loop.voice = null;
 		const t = ctx.currentTime;
 		life.gain.cancelScheduledValues(t);
 		life.gain.setValueAtTime(life.gain.value, t);
-		life.gain.linearRampToValueAtTime(0, t + ARMOUR_JETS.fadeOutS);
-		source.stop(t + ARMOUR_JETS.fadeOutS + 0.01);
+		life.gain.linearRampToValueAtTime(0, t + loop.outS);
+		source.stop(t + loop.outS + 0.01);
+	}
+
+	function follow(loop: Loop, level: number) {
+		if (!(level > 0)) {
+			if (!loop.voice) return;
+			const bus = engine.bus();
+			if (bus) stop(loop, bus.ctx);
+			else loop.voice = null;
+			return;
+		}
+		const bus = engine.bus();
+		if (!bus) return;
+		const { ctx, out } = bus;
+		load(ctx);
+		// A suspended context (a hidden tab) starts nothing; it picks up where it was.
+		if (ctx.state !== 'running') return;
+		const t = ctx.currentTime;
+		if (loop.voice) {
+			loop.voice.gain.gain.setTargetAtTime(level, t, ARMOUR_JETS.followS);
+			return;
+		}
+		const buffer = buffers.get(loop.clip);
+		if (!buffer) return;
+		const { start, end } = loops[loop.clip];
+		const source = ctx.createBufferSource();
+		source.buffer = buffer;
+		source.loop = true;
+		source.loopStart = start;
+		source.loopEnd = end;
+		const gain = ctx.createGain();
+		gain.gain.setValueAtTime(level, t);
+		const life = ctx.createGain();
+		life.gain.setValueAtTime(0, t);
+		life.gain.linearRampToValueAtTime(1, t + loop.inS);
+		source.connect(gain);
+		gain.connect(life);
+		life.connect(out);
+		source.onended = () => {
+			source.disconnect();
+			gain.disconnect();
+			life.disconnect();
+		};
+		source.start(t, start);
+		loop.voice = { source, gain, life };
 	}
 
 	return {
@@ -135,50 +209,15 @@ export function createArmourJetsAudio(engine: Pick<EngineAudio, 'bus'>): ArmourJ
 			};
 			source.start(t);
 		},
-		frame(level) {
-			if (!(level > 0)) {
-				if (!glide) return;
-				const bus = engine.bus();
-				if (bus) stopGlide(bus.ctx);
-				else glide = null;
-				return;
-			}
-			const bus = engine.bus();
-			if (!bus) return;
-			const { ctx, out } = bus;
-			load(ctx);
-			// A suspended context (a hidden tab) starts nothing; it picks up where it was.
-			if (ctx.state !== 'running') return;
-			const t = ctx.currentTime;
-			if (glide) {
-				glide.gain.gain.setTargetAtTime(level, t, ARMOUR_JETS.followS);
-				return;
-			}
-			const buffer = buffers.get(ARMOUR_JETS_LOOP_CLIP.name);
-			if (!buffer) return;
-			const source = ctx.createBufferSource();
-			source.buffer = buffer;
-			source.loop = true;
-			source.loopStart = LOOP.start;
-			source.loopEnd = LOOP.end;
-			const gain = ctx.createGain();
-			gain.gain.setValueAtTime(level, t);
-			const life = ctx.createGain();
-			life.gain.setValueAtTime(0, t);
-			life.gain.linearRampToValueAtTime(1, t + ARMOUR_JETS.fadeInS);
-			source.connect(gain);
-			gain.connect(life);
-			life.connect(out);
-			source.onended = () => {
-				source.disconnect();
-				gain.disconnect();
-				life.disconnect();
-			};
-			source.start(t, LOOP.start);
-			glide = { source, gain, life };
+		frame(glideLevel, burnLevel) {
+			follow(glide, glideLevel);
+			follow(burn, burnLevel);
 		},
 		get gliding() {
-			return glide !== null;
+			return glide.voice !== null;
+		},
+		get burning() {
+			return burn.voice !== null;
 		}
 	};
 }
