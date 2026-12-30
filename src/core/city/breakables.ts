@@ -449,7 +449,7 @@ export function distanceTo(p: Standing, at: Vec3): number {
 }
 
 /** Metres from `at` to `p`'s box as it stands, turned to its heading (0 inside). */
-function offBox(p: Standing, at: Vec3): number {
+export function offBox(p: Standing, at: Vec3): number {
 	const [w, h, d] = itemSize(p.item);
 	const c = Math.cos(p.yaw),
 		s = Math.sin(p.yaw);

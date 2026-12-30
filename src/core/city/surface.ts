@@ -18,10 +18,10 @@ const ROOF_BAND = 0.6;
  * the nearest of `parts` within SURFACE_REACH, the roof if the point is over
  * its footprint at its top, else the wall. Boxes only, as the collision
  * proxies are; a cylinder is its rect, a wedge its rect under its slanted roof
- * (#793), the slant its roof.
+ * (#793), the slant its roof. `reach`: how near (m) counts as on it.
  */
-export function surfaceAt(parts: readonly Part[], at: Vec3): Surface | null {
-	let best = SURFACE_REACH;
+export function surfaceAt(parts: readonly Part[], at: Vec3, reach = SURFACE_REACH): Surface | null {
+	let best = reach;
 	let found: Surface | null = null;
 	for (const p of parts) {
 		const dx = Math.max(p.x0 - at.x, 0, at.x - p.x1);
