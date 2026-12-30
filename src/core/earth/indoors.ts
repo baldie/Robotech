@@ -44,8 +44,8 @@ export const INDOORS = {
 	few: 4,
 	/** A doorway narrower or lower than this it cannot go through square (m), from this far either side. */
 	door: { wide: 1.5, high: 2.4, near: 0.7 },
-	/** Out of doors it goes round what is taller than `climb` (m), its middle this far off (m). */
-	outside: { body: 0.95, climb: 0.55 },
+	/** Out of doors it goes round what is taller than `climb` (m), its middle this far off (m), and walks under what starts over its `head` (m; it stands 2.28). */
+	outside: { body: 0.95, climb: 0.55, head: 2.3 },
 	/** Out of a street door it keeps straight on for no further than this (m). */
 	porch: 7,
 	/** Last seen this near a street door (m), somebody has gone in by it. */

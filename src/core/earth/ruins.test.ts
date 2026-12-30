@@ -11,9 +11,12 @@ import { hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunRules } from '../run';
 import { LAYER } from '../world/layers';
 import { away, begin, rules, sim, world } from './flowers.checks';
+import { INDOORS } from './indoors';
+import { grown, openGround } from './openGround';
 import { isRuinId, RUIN_CHECKS, RUIN_IDS, type RuinId } from './ruinPlans';
 import { checkRuins, ruinPoint } from './ruins.checks';
-import { at } from './scout.checks';
+import { SCOUT, scoutAt } from './scout';
+import { apart, at } from './scout.checks';
 
 const { layout } = sim;
 
@@ -167,5 +170,95 @@ describe('standing ruins in the Earth town (#3405)', () => {
 		// Confirm all standing ruins are tracked by the same ruin system.
 		const ruinCount = layout.buildings.filter((x) => x.prefab && isRuinId(x.prefab.id)).length;
 		expect(ruinCount).toBeGreaterThanOrEqual(RUIN_IDS.length);
+	});
+
+	it.each([
+		['water-tower', 0, 0, 1],
+		['ruin-gas', 0, 0, 1],
+		// Between the pumps and the shop, by either pump, and under the low end of the canopy.
+		['ruin-gas', 0, -3.5, 1],
+		['ruin-gas', 3.4, -2, 1],
+		['ruin-gas', 4.5, 0.2, 1],
+		// Here a canopy pillar can stand between one Scout and the pilot; a few of them get there.
+		['ruin-gas', -3.5, -2, 4]
+	] as const)(
+		'Invid Scouts walk into the open space of %s (%d, %d) and hit a pilot standing there (#3963, %d of them)',
+		(kind, lx, lz, many) => {
+			const { b } = findRuin(kind);
+			const pilotAt = ruinPoint(b, lx, 0, lz);
+			const from = ruinPoint(b, lx, 0, lz + 22);
+			const yaw = Math.atan2(pilotAt.x - from.x, pilotAt.z - from.z);
+			const scouts = Array.from({ length: many }, (_, k) => {
+				const spot = ruinPoint(b, lx + (k - (many - 1) / 2) * 4, 0, lz + (many > 1 ? 14 : 22));
+				return scoutAt(
+					rules.scouts!.world,
+					spot,
+					Math.atan2(pilotAt.x - spot.x, pilotAt.z - spot.z),
+					k + 1
+				);
+			});
+			let run: Run = {
+				...placePilot(begin(), rules, at(pilotAt.x, pilotAt.z), yaw + Math.PI),
+				scouts
+			};
+			const still = hands();
+			let saw = false;
+			let nearest = Infinity;
+			let hit = false;
+			for (let t = 0; t < 20 * 60; t++) {
+				const step = stepRun(run, still, rules);
+				run = step.run;
+				for (const s of run.scouts!) {
+					if (s.alert.state === 'spotted' && s.alert.sees) saw = true;
+					nearest = Math.min(nearest, apart(s.position, pilotAt));
+				}
+				if (step.death?.pilot || step.death?.mia) {
+					hit = true;
+					break;
+				}
+			}
+			expect(saw, `${kind}: Invid Scout spots pilot`).toBe(true);
+			expect(nearest, `${kind}: Invid Scout closes within claw reach`).toBeLessThan(
+				SCOUT.claw.reach
+			);
+			expect(hit, `${kind}: Invid Scout hits pilot`).toBe(true);
+		}
+	);
+
+	it('has the gas station’s shop be one thing to go round, and its forecourt open (#3963)', () => {
+		const { id, b } = findRuin('ruin-gas');
+		const ground = openGround(layout, sim.world.boxes);
+		const parts = ground.standing.filter((s) => s.building === id);
+		const shop = ruinPoint(b, 0, 0, -8);
+		// Its walls apart, each step by them cost tens of times what it does (every pair of their sides tried).
+		const behind = parts.filter((s) => {
+			const r = grown(s, 0.01);
+			const [p, q] = [ruinPoint(b, -3.5, 0, -10.5), ruinPoint(b, 3.5, 0, -5.5)];
+			return (
+				r.x0 < Math.max(p.x, q.x) &&
+				r.x1 > Math.min(p.x, q.x) &&
+				r.z0 < Math.max(p.z, q.z) &&
+				r.z1 > Math.min(p.z, q.z)
+			);
+		});
+		expect(behind).toHaveLength(1);
+		const [walls] = behind;
+		expect(shop.x > walls!.x0 && shop.x < walls!.x1).toBe(true);
+		expect(shop.z > walls!.z0 && shop.z < walls!.z1).toBe(true);
+		// The lane between the pumps is 0.1 m off the middle.
+		for (const z of [-2.5, 0, 2]) {
+			const spot = ruinPoint(b, 0, 0, z);
+			expect(apart(ground.free(spot), spot), `forecourt, ${z}`).toBeLessThan(0.15);
+		}
+	});
+
+	it('has a Soldier walk under a canopy over its head, and round the end that sags below it (#3963)', () => {
+		const { b } = findRuin('ruin-gas');
+		const ground = openGround(layout, sim.world.boxes, [], INDOORS.outside);
+		const high = ruinPoint(b, 0, 0, -3);
+		expect(apart(ground.free(high), high)).toBeLessThan(1e-6);
+		// The low end's underside is 1.9 m up, and a Soldier stands 2.28 m.
+		const low = ruinPoint(b, 5.2, 0, 0);
+		expect(apart(ground.free(low), low)).toBeGreaterThan(INDOORS.outside.body);
 	});
 });
