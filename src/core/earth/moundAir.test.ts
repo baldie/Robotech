@@ -1,5 +1,6 @@
 // The Cyclone over Earth's own ground (#3267): it may leave the ground off a
-// slope, and a heap of rubble or a low dune is none. Its real rules, its real land.
+// slope, and a low dune at an easy speed is none; a heap of rubble is one since #3827
+// (rubbleRamp.test). Its real rules, its real land.
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
 import { simFootWorld } from '../city/simFoot';
@@ -24,8 +25,7 @@ function over(
 	heading: number,
 	speed: number,
 	out: number,
-	w: FootSurroundings = world,
-	air = true
+	w: FootSurroundings = world
 ) {
 	const [s, c] = [Math.sin(heading), Math.cos(heading)];
 	let d: Drive = {
@@ -39,8 +39,8 @@ function over(
 	};
 	const all: Drive[] = [];
 	for (let i = 0; i < 900 && (d.x - at.x) * s + (d.z - at.z) * c < out; i++)
-		all.push((d = stepDrive(d, bike, crawl(d, speed), w, STEP_MS, { ...DRIVE, air }).drive));
-	return { top: Math.max(...all.map((q) => q.y)), air: all.filter((q) => q.air).length };
+		all.push((d = stepDrive(d, bike, crawl(d, speed), w, STEP_MS, DRIVE).drive));
+	return { air: all.filter((q) => q.air).length };
 }
 const WAYS = [0, 1, 2, 3].map((k) => (k * Math.PI) / 2 + 0.3);
 
@@ -54,23 +54,6 @@ function leavesARamp(speed: number) {
 }
 
 describe('the Cyclone over Earth’s ground (#3267)', () => {
-	for (const speed of [12, 24, DRIVE.classes.cyclone.top, 50])
-		it(`no heap of rubble throws it, at ${speed} m/s, where a ramp does`, () => {
-			leavesARamp(speed);
-			const heaps = mounds('heap');
-			expect(heaps.length).toBeGreaterThan(10);
-			for (const m of heaps)
-				for (const way of WAYS) {
-					// It bumps over the heap as it always did, and goes no higher for its speed.
-					const { top } = over(m.box.center, way, speed, 9);
-					const bumped = over(m.box.center, way, speed, 9, world, false).top;
-					expect(
-						top,
-						`heap at ${m.box.center.x.toFixed(0)},${m.box.center.z.toFixed(0)}`
-					).toBeLessThan(bumped + 0.25);
-				}
-		});
-
 	it('at an easy speed it rides a low dune on its wheels', () => {
 		leavesARamp(12);
 		const dunes = mounds('dune').slice(0, 40);

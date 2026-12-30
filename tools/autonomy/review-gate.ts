@@ -194,11 +194,15 @@ export function reviewAllows(gate: ReviewGate): { ok: boolean; reason: string } 
 //     (changed and context lines; only the hunks' line numbers may move, as
 //     with `git patch-id`). A file with no patch (a binary such as a baseline
 //     PNG, or one too large to show) must have the same blob at both heads.
-//     In Taste.md and CutList.md alone (OWN_LINES_ONLY), only the changed lines
-//     are compared, in order (#3857): every PR adds its entry at the same spot,
-//     so another PR's entry landing beside it changed the context lines and
-//     cost a second full review of the same work (#3742, #3751). Both files are
-//     written notes, not game code. Context still counts in every other file.
+//     In Taste.md, CutList.md and CREDITS.md alone (OWN_LINES_ONLY), only the
+//     changed lines are compared, in order (#3857): every PR adds its entry at
+//     the same spot, so another PR's entry landing beside it changed the
+//     context lines and cost a second full review of the same work (#3742,
+//     #3751). CREDITS.md joined them, and changed lines that are empty or only
+//     spaces stopped counting there, in #3880: every new sound or model adds a
+//     credits row, and a clean merge can drop the empty line after an entry
+//     (#3751, #3806). All three are written records, not game code. Context
+//     and empty lines still count in every other file.
 //
 // A re-accepted baseline or any new edit is a commit that is not such a merge,
 // and a hand-resolved conflict is either a merge without the refresh's message
@@ -256,11 +260,11 @@ export interface PrDiff {
 }
 
 /**
- * The files compared by the PR's own lines, context ignored (#3857). Named
- * here on purpose, not `APPEND_ONLY` (refresh.ts): that list also holds
- * `src/core/experiments.ts`, which is code.
+ * The files compared by the PR's own lines, context and empty lines ignored
+ * (#3857, #3880). Named here on purpose, not `APPEND_ONLY` (refresh.ts): that
+ * list also holds `src/core/experiments.ts`, which is code.
  */
-const OWN_LINES_ONLY: readonly string[] = ['Taste.md', 'CutList.md'];
+const OWN_LINES_ONLY: readonly string[] = ['Taste.md', 'CutList.md', 'CREDITS.md'];
 
 /** Why the PR's own diff differs between two heads, or null when it is the same. */
 export function prDiffChange(before: PrDiff, after: PrDiff): string | null {
@@ -302,10 +306,11 @@ export function hunks(patch: string): string {
 
 /**
  * A patch's added and removed lines, in order, each with its "No newline at
- * end of file" marker if it has one.
+ * end of file" marker if it has one. Lines that are empty or only spaces are
+ * left out, marker included (#3880).
  */
 function ownLines(patch: string): string {
-	const own = (line: string | undefined) => line?.startsWith('+') || line?.startsWith('-');
+	const own = (line: string | undefined) => line !== undefined && /^[+-] *[^ ]/.test(line);
 	return patch
 		.split('\n')
 		.filter((line, i, all) => own(line) || (line.startsWith('\\') && own(all[i - 1])))

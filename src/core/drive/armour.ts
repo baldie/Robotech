@@ -22,7 +22,14 @@ import {
 	type Blaster,
 	type BlasterTuning
 } from '../onfoot/blaster';
-import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '../onfoot/pilot';
+import {
+	lookFrom,
+	PILOT,
+	turnBetween,
+	type FootIntent,
+	type Pilot,
+	type PilotTuning
+} from '../onfoot/pilot';
 import type { Slash } from './armBlade';
 import type { Drive } from './drive';
 import type { SkidTuning } from './skid';
@@ -261,10 +268,27 @@ export function stepChange(
  */
 export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a.k >= 0.5);
 
+/** On its way from armour back to a motorcycle. */
+export const foldingAway = (a: Armour | undefined): boolean => !!a && !a.up && a.k > 0;
+
+/** How fast its nose comes round, folding, to the way it runs (radians a second): there before it is more bike than not (#3827). */
+const FOLD_TURN = 9;
+/** Run back from where it looks by more than this (radians), it rolls on backward: its rider's look never swings right round. */
+const BACKWARD = 2;
+
+/** How far its nose turns this step, folding, to lie along the way it goes (#3827): legs run any way, wheels only along it. */
+export function foldTurn(d: Pick<Drive, 'vx' | 'vz' | 'heading'>, dt: number): number {
+	if (Math.hypot(d.vx, d.vz) < 1) return 0;
+	const way = Math.atan2(d.vx, d.vz);
+	const off = turnBetween(d.heading, way);
+	const by = Math.abs(off) > BACKWARD ? turnBetween(d.heading, way + Math.PI) : off;
+	return clamp(by, -FOLD_TURN * dt, FOLD_TURN * dt);
+}
+
 /**
  * What the wheels are told while it changes: standing up, it brakes to a stop;
- * folding, the throttle is its rider's again once it is more bike than not, so
- * running for it starts early.
+ * folding, nothing, and it runs on (#3827, ./drive), till the throttle is its
+ * rider's again once it is more bike than not, so running for it starts early.
  */
 export function changingIntent(
 	a: Armour,
@@ -273,6 +297,7 @@ export function changingIntent(
 	skid?: SkidTuning
 ): FootIntent {
 	if (!holdsWheels(a)) return intent;
+	if (!a.up) return { ...intent, forward: 0, right: 0, sprint: false, gas: false };
 	// Skidding into it (#3372), it coasts.
 	if (a.skid && skid)
 		return { ...intent, forward: 0, right: intent.right * skid.bars, sprint: false, gas: false };
