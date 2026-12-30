@@ -18,7 +18,12 @@ import wireFireAudio from './fireAudio.wire';
 import { wireInvidAudio } from './invidAudio.wire';
 import wireDecoyHumAudio from './decoyHumAudio.wire';
 import { wireRustleAudio } from './rustleAudio.wire';
-import { runSoundEnded, type SoundFrameCtx, type SoundWireDeps } from './soundWire';
+import {
+	runSoundEnded,
+	type SoundFrameCtx,
+	type SoundStepCtx,
+	type SoundWireDeps
+} from './soundWire';
 
 const WON_STAMPED: Waves = {
 	index: 2,
@@ -307,6 +312,49 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 		);
 		expect(fake.loud()).toBe(0);
 		expect(bodyDataset['cycloneHum']).toBe('');
+	});
+
+	it('silences the noticed hum on foot (#3468) on Victory, End run and MIA, and resumes in Endless', async () => {
+		const fake = fakeAudioEngine();
+		const wire = wireCycloneHumAudio({
+			engine: fake.engine,
+			search: '',
+			onEarth: true,
+			lowPower: () => false
+		});
+		// Core still says "spotted" every step: the world froze with an Invid's eyes on you.
+		const play = (waves: Waves, ended: number | null = null) => {
+			fake.ctx.currentTime += 1 / 60;
+			const { run, ...rest } = frameCtx({
+				run: { tank: { level: 1, max: 1 }, drive: null, waves, scouts: [] },
+				ended
+			});
+			wire.step!({ step: { noticed: 1 }, run } as unknown as SoundStepCtx);
+			wire.frame!({ run, ...rest });
+		};
+		const heard = async (waves: Waves) => {
+			await vi.waitFor(() => {
+				play(waves);
+				expect(bodyDataset['cycloneHum']).toBe('noticed');
+			});
+			expect(fake.loud()).toBeGreaterThan(0);
+		};
+		const silent = () => {
+			expect(fake.loud()).toBe(0);
+			expect(bodyDataset['cycloneHum']).toBe('');
+		};
+
+		await heard(FIGHTING);
+		play(WON_PRE_STAMP);
+		expect(fake.loud()).toBeGreaterThan(0);
+		play(WON_STAMPED);
+		silent();
+		await heard(ENDLESS_QUIET);
+		play(QUIT_ENDLESS);
+		silent();
+		await heard(FIGHTING);
+		play(FIGHTING, 0);
+		silent();
 	});
 
 	it('silences Cyclone rolling tyres when wave 3 is won and on End run, and resumes in Endless', async () => {

@@ -62,6 +62,7 @@ import { offDoorways } from './doorways';
 import { roofCar } from './roofCar';
 import { leftCrates } from '../earth/crates';
 import { leftBarricades } from '../earth/debris';
+import { leftScrap } from '../earth/scrapLeft';
 import { leftCar, leftStreets } from '../earth/leftStreets';
 
 export interface Placement {
@@ -95,6 +96,8 @@ export interface Placement {
 	 * but the alleys are `view`: they change nothing the pilot meets.
 	 */
 	readonly still?: true;
+	/** It stands whatever hits it, and is solid as it is drawn, on its side too (#3438, core/earth/scrapLeft). */
+	readonly solid?: true;
 	/** Metres its origin sits over `y` (#531): a piece on its side rests on its depth. */
 	readonly rise?: number;
 	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
@@ -625,7 +628,9 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// ...and what stands in the yard before the way in (#2905).
 	const all = [...left, ...leftCrates(layout, left), ...(layout.mesa?.stores ?? [])];
 	// ...and the barricades (#3270), clear of all of it.
-	return [...all, ...leftBarricades(layout, all)];
+	const barred = [...all, ...leftBarricades(layout, all)];
+	// ...and what is worth salvaging (#3438), clear of those.
+	return [...barred, ...leftScrap(layout, barred)];
 }
 
 /**

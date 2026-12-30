@@ -1090,6 +1090,25 @@ body[data-storm='thick'] #radar {
 	height: 0.8rem;
 	border-radius: 2px;
 }
+/* The pilot's scrap (#3438), under the tank: a hex nut and a number. */
+#meters .scrap {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+#meters .scrap[hidden] {
+	display: none;
+}
+#meters .scrap .label {
+	min-width: 0;
+}
+#meters .scrap .nut {
+	width: 0.85rem;
+	height: 0.85rem;
+	background: currentColor;
+	mask: radial-gradient(circle, transparent 0.18rem, #000 0.2rem);
+	clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%);
+}
 /* The hull's ticks in the shield's row (#1823): hidden with no hull. The
    row's own gap parts them from the shield's. */
 #meters .ticks[hidden] {
@@ -1853,6 +1872,13 @@ body[data-intro='title'] main > h1.visually-hidden {
 	#economy .store .held {
 		display: inline;
 	}
+}
+/* A truck's list has no wallet line of its own (#3438): its title says what there is to spend, on every screen. */
+#economy[data-money='scrap'] .store .title {
+	display: block;
+}
+#economy[data-money='scrap'] .store .held:not([hidden]) {
+	display: inline;
 }
 
 /* The frame capture (#1993, #2122, Dev, `?perf=on`): its result to copy, and the mark while it records. */

@@ -149,6 +149,54 @@ describe('a Shock Trooper in the town (#3425)', () => {
 		for (const s of steps) expect(tremorFelt(s.run, SAND, s.tremors)).toBe(0);
 	});
 
+	it('is told apart from a Scout as it takes off, so a voice for the Scouts never silences it', () => {
+		const run = met(0);
+		const one = run.scouts![0]!;
+		const up: Scout = {
+			...one,
+			alert: { ...one.alert, state: 'heard', at: at(85, SAND.z) },
+			trooper: { ...one.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 }
+		};
+		const { steps } = play({ ...run, scouts: [up] }, 5);
+		const swelled = steps.filter((s) => s.run.scouts![0]!.flight?.phase === 'swell');
+		expect(swelled.length).toBeGreaterThan(0);
+		expect(steps.flatMap((s) => s.scouts?.takeoffs ?? [])).toHaveLength(1);
+		expect(steps.flatMap((s) => s.scouts?.lifts ?? [])).toEqual([]);
+	});
+
+	it('is heard on its feet and as it lands, never in the air or under the ground (#3746)', () => {
+		const run = met(0);
+		const one = run.scouts![0]!;
+		const up: Scout = {
+			...one,
+			alert: { ...one.alert, state: 'heard', at: at(85, SAND.z) },
+			trooper: { ...one.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 }
+		};
+		const { steps } = play({ ...run, scouts: [up] }, 25);
+		let was = up;
+		let [walks, lands] = [0, 0];
+		for (const s of steps) {
+			const now = s.run.scouts![0]!;
+			const heard = s.scouts?.stomps ?? [];
+			const down = was.flight?.phase === 'air' && now.flight?.phase !== 'air';
+			// One a stride while it walks, one as it comes down, and nothing else.
+			const strode =
+				!was.flight &&
+				was.trooper!.phase === 'up' &&
+				Math.floor(now.walked / TROOPER.stride) > Math.floor(was.walked / TROOPER.stride);
+			expect(heard).toHaveLength(down || strode ? 1 : 0);
+			if (down) lands++;
+			if (strode) walks++;
+			was = now;
+		}
+		expect(lands).toBe(1);
+		expect(walks).toBeGreaterThan(3);
+		// Under the ground it is its ridge that is heard, not feet.
+		const under = play(met(48), 1.5, going(1, true)).steps;
+		expect(under.some((s) => s.run.scouts![0]!.speed > 1)).toBe(true);
+		expect(under.flatMap((s) => s.scouts?.stomps ?? [])).toEqual([]);
+	});
+
 	it('is dodged by a step aside as the discs come', () => {
 		const first = play(met(48), 1, going(1, true)).run;
 		let run = first;

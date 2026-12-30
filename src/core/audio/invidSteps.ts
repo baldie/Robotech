@@ -48,19 +48,24 @@ export interface InvidStepSpec {
 	 * keeps quick strides and packs of sixteen crisp instead of stacking into rumble.
 	 */
 	readonly duration?: number;
+	/** Least ms since the last step for one of its own to play, for a stride quicker than `INVID_STEP_PACE.gapMs`. */
+	readonly gapMs?: number;
 }
 
 /**
  * Loudness and carry distance by canon size (Canon.md):
  * - Soldier: 2.28 m high, 0.23 t (armour the size of a person — smallest Invid)
  * - Scout: 2.50 m high, 4.5 t
- * - Shock Trooper: 4.80 m high, 11.5 t (burrows in play; wired for any above-ground step)
+ * - Shock Trooper: 4.80 m high, 11.5 t. On foot most of the time (#3732), and landing
+ *   from a flight; nothing here while it flies or is under the ground. Its strides are 236 ms
+ *   apart as it chases and 155 ms on bare sand, and it comes in threes at most, so its own gap
+ *   lets one walking alone sound every step
  * - Enforcer: 9.70 m high, 28 t (heaviest Invid, full Zentraedi battle pod weight)
  */
 export const INVID_STEP_SPECS: Readonly<Record<InvidStepKind, InvidStepSpec>> = {
 	soldier: { loud: 0.2, near: 5, halfAt: 14, farthest: 65, duration: 0.28 },
 	scout: { loud: 0.3, near: 6, halfAt: 18, farthest: 95, duration: 0.29 },
-	shockTrooper: { loud: 0.55, near: 9, halfAt: 24, farthest: 180, duration: 0.45 },
+	shockTrooper: { loud: 0.55, near: 9, halfAt: 24, farthest: 180, duration: 0.45, gapMs: 140 },
 	enforcer: { loud: 1.0, near: 12, halfAt: 30, farthest: 350 }
 };
 
@@ -164,12 +169,12 @@ export function hearInvidSteps(
 
 	if (!candidates.length) return { state: current, plays: [] };
 
-	const gapMs = INVID_STEP_PACE.gapMs[lowPower ? 'lowPower' : 'desktop'];
+	const crowdMs = INVID_STEP_PACE.gapMs[lowPower ? 'lowPower' : 'desktop'];
 	const plays: FoePlay[] = [];
 	let { lastMs, lastGain } = current;
 	for (const { h, spec, d, gain } of candidates) {
 		if (plays.length >= INVID_STEP_PACE.perFrame) break;
-		const cooling = nowMs - lastMs < gapMs;
+		const cooling = nowMs - lastMs < (spec.gapMs ?? crowdMs);
 		if (cooling && gain < lastGain * INVID_STEP_PACE.escalate) continue;
 		lastMs = nowMs;
 		lastGain = gain;

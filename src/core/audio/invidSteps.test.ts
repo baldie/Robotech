@@ -4,6 +4,7 @@ import { royalAt } from '../earth/royal';
 import { scoutAt } from '../earth/scout';
 import { dataOf, townOf } from '../earth/scout.checks';
 import { soldierAt } from '../earth/soldier';
+import { TROOPER } from '../earth/trooper';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
@@ -180,6 +181,31 @@ describe('Earth Invid footsteps (#3746)', () => {
 		expect(enforcerPlay.plays[0]!.gain).toBeGreaterThan(scoutPlay.plays[0]!.gain * 1.5);
 	});
 
+	it('sounds every step of one Shock Trooper walking alone, at every pace it walks (#3732)', () => {
+		for (const lowPower of [false, true])
+			for (const [pace, speed] of Object.entries(TROOPER.walk)) {
+				let state = INVID_STEPS_IDLE;
+				let steps = 0;
+				let played = 0;
+				for (let f = 1; f <= 600; f++) {
+					const walked = (t: number) => Math.floor((t * speed) / 60 / TROOPER.stride);
+					if (walked(f) === walked(f - 1)) continue;
+					steps++;
+					const out = hearInvidSteps(
+						state,
+						(f * 1000) / 60,
+						[{ kind: 'shockTrooper', at: at(0, 20) }],
+						EAR,
+						{ random: STILL, lowPower }
+					);
+					state = out.state;
+					played += out.plays.length;
+				}
+				expect(steps).toBeGreaterThan(20);
+				expect(played, pace).toBe(steps);
+			}
+	});
+
 	it('picks the loudest step in the same frame, resets on a new run clock, and stays silent without ear/level', () => {
 		// Enforcer at 25 m beats a Scout at 15 m in the same frame.
 		const mixed = hearInvidSteps(
@@ -247,7 +273,7 @@ describe('Earth Invid footsteps (#3746)', () => {
 				if (!step.scouts) continue;
 				for (const p of step.scouts.steps ?? []) heard.push({ kind: 'scout', at: p });
 				for (const p of step.scouts.walks ?? []) heard.push({ kind: 'soldier', at: p });
-				for (const p of step.scouts.trooperSteps ?? []) heard.push({ kind: 'shockTrooper', at: p });
+				for (const p of step.scouts.stomps ?? []) heard.push({ kind: 'shockTrooper', at: p });
 				for (const p of step.scouts.heavy?.steps ?? []) heard.push({ kind: 'enforcer', at: p });
 			}
 			return heard;
