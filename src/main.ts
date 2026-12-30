@@ -282,7 +282,7 @@ import { bindDropButton } from './ui/hud/dropButton';
 import { bindDriveButton, type DriveOffer } from './ui/hud/driveButton';
 import type { InputDevice } from './core/input/intent';
 import { bindExitButton, bindExitPresses, type ExitOffer } from './ui/hud/exitButton';
-import { holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/usePrompt';
+import { cornerOffer, holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/usePrompt';
 import {
 	bindChipPresses,
 	chipRadial,
@@ -4519,6 +4519,7 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const view = useView(offer, device, held, fill, mash);
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
+	repairRadialEl?.classList.toggle('corner', !!view && cornerOffer(offer));
 	if (useShown && !view) usePresses?.release();
 	useShown = !!view;
 }
@@ -4545,6 +4546,11 @@ function chipFrame(
 	});
 	repairRadialEl?.classList.toggle('tap', !!views[0] && touch);
 	useHoldEl?.classList.toggle('tap', !!views[1] && touch);
+	// A canister's Throw (#3820) stands in the bottom right, clear of the reticle; its tap chip with it.
+	const corner = cornerOffer(offer);
+	repairRadialEl?.classList.toggle('corner', !!views[0] && corner);
+	repairRadialEl?.classList.toggle('above', !!views[0] && !!views[1] && corner);
+	useHoldEl?.classList.toggle('corner', !!views[1] && corner);
 	const form = run.mode?.form ?? 'fighter';
 	const transformFill = pressFill(run.presses?.transform);
 	const chips = transformChips(form, !battloidButton.hidden, device, transformFill);
