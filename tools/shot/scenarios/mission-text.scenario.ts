@@ -5,14 +5,14 @@ export const order = 320;
 
 /**
  * Mission text in space (#3829): each line on a computer and on a phone held
- * upright. The lost ones turn right round and fly off: the intruder, or the
+ * upright. The lost ones turn away and fly off: the intruder, or the
  * hole, is behind them, so the marker is the arrow at the screen's edge.
  */
 const chase = 'intro=0&missiontext=every';
 const breach = 'intro=0&mission=entry&missiontext=every';
 const ROUND: Step[] = [
-	{ frame: 4, down: ['ArrowLeft'] },
-	{ frame: 40, up: ['ArrowLeft'] }
+	{ frame: 4, down: ['KeyA'] },
+	{ frame: 14, up: ['KeyA'] }
 ];
 const frameMs = 100;
 
@@ -36,24 +36,24 @@ export default {
 		about:
 			'Mission text (#3829): the breach line, up for a player who flew off, the marker an arrow',
 		query: breach,
-		frameMs,
+		frameMs: 200,
 		steps: ROUND,
-		frame: 125,
+		frame: 76,
 		hud: true
 	},
 	'mission-breach-hover': {
 		about: 'The same, hanging still in Guardian with the hole ahead: the marker is on it',
 		query: breach,
-		frameMs,
+		frameMs: 200,
 		steps: [{ frame: 4, press: ['KeyX'] }],
-		frame: 125,
+		frame: 76,
 		hud: true
 	},
 	'mission-breach-phone': {
 		about: 'The breach line on a phone held upright, on two rows',
 		query: breach,
 		frameMs,
-		frame: 125,
+		frame: 160,
 		steps: [{ frame: 6, tap: '#transform' }],
 		hud: true,
 		device: 'phone'
@@ -62,7 +62,7 @@ export default {
 		about: 'The breach line on a phone on its side',
 		query: breach,
 		frameMs,
-		frame: 125,
+		frame: 160,
 		steps: [{ frame: 6, tap: '#transform' }],
 		hud: true,
 		device: 'phone-landscape'
