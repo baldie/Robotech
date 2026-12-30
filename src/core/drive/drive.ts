@@ -1252,19 +1252,22 @@ function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
 /** A sliding Cyclone's end further into something than this (m) had no room to swing there (#3587). */
 const SNUG = 0.02;
 
-/** How many looks at the ground `climbed` takes from the middle out to a wheel, close enough that a heap of rubble's side and a slab's edge on it (#3827) come up under a kerb a look. */
-const CLIMB_LOOKS = 8;
+/** How many looks at the ground `climbed` takes from the middle out to a wheel, under 0.25 m apart. */
+const CLIMB_LOOKS = 4;
+/** And by a heap of rubble (#3827), whose slabs are steep: near enough that their run-out comes up under a kerb a look. */
+const HEAP_LOOKS = 8;
 
 /** The floor under `to`, reached along the ground from `from`, no step of the way higher than `kerb` (#2894). */
 function climbed(
 	under: (x: number, y: number, z: number) => number,
 	from: Vec3,
 	to: { readonly x: number; readonly z: number },
-	kerb: number
+	kerb: number,
+	looks = CLIMB_LOOKS
 ): number {
 	let y = from.y;
-	for (let i = 1; i <= CLIMB_LOOKS; i++) {
-		const k = i / CLIMB_LOOKS;
+	for (let i = 1; i <= looks; i++) {
+		const k = i / looks;
 		const floor = under(from.x + (to.x - from.x) * k, y + kerb, from.z + (to.z - from.z) * k);
 		if (Number.isFinite(floor)) y = floor;
 	}
@@ -1463,6 +1466,7 @@ function stepOnce(
 		: boxes;
 	// To the Cyclone a heap of rubble is a ramp, over the slabs in it too (#3827).
 	const heaps = k.bike ? heapsIn(walls) : [];
+	const looks = heaps.length ? HEAP_LOOKS : CLIMB_LOOKS;
 	const rideOn = (ux: number, uy: number, uz: number) =>
 		heaps.length ? rideFloor(walls, heaps, ux, uy, uz) : floorBelow(walls, ux, uy, uz);
 	// Streets and sidewalks only (drive/fence): a lawn, a stair, a lobby, kept off as softly as a kerb.
@@ -1490,7 +1494,7 @@ function stepOnce(
 		// read as a wall at every few metres and wrecked it. Never under the middle's.
 		// The Cyclone's is climbed to a step at a time (#2894): up a steep heap of rubble.
 		const own = k.bike
-			? climbed(rideOn, { x, y: d.y, z }, c, t.kerb)
+			? climbed(rideOn, { x, y: d.y, z }, c, t.kerb, looks)
 			: floorBelow(walls, c.x, d.y + t.kerb, c.z);
 		pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
@@ -1570,7 +1574,7 @@ function stepOnce(
 	if (swung && walled) {
 		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
 			const was = { x: c.x, z: c.z };
-			const own = climbed(rideOn, { x, y: d.y, z }, c, t.kerb);
+			const own = climbed(rideOn, { x, y: d.y, z }, c, t.kerb, looks);
 			pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 			return Math.hypot(c.x - was.x, c.z - was.z) > SNUG;
 		});
@@ -1651,7 +1655,7 @@ function stepOnce(
 		: groundTilt(
 				// Up a heap of rubble (#3827) a wheel is more than a kerb over the middle: out to it along the slope.
 				heaps.length
-					? (wx, _, wz) => climbed(rideOn, { x, y, z }, { x: wx, z: wz }, t.kerb)
+					? (wx, _, wz) => climbed(rideOn, { x, y, z }, { x: wx, z: wz }, t.kerb, looks)
 					: rideOn,
 				{ x, y, z, heading },
 				// Two wheels in line (#2894) stand on no slope across them.
