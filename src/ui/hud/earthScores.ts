@@ -8,7 +8,7 @@
  * - inline name entry if the score makes Earth's top 100 (Save or Skip,
  *   keyboard / touch / gamepad, reusing the vulgarity filter and pad letter editor);
  * - Earth's top-10 board from the relay;
- * - "Return to title", always reachable so the player is never stuck even when
+ * - "Try again" (#3844), always reachable so the player is never stuck even when
  *   the relay cannot be reached or the board is off.
  *
  * Render only reads: it never touches `Run`.
@@ -156,7 +156,7 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	footer.className = 'choices scores-footer';
 	const titleBtn = document.createElement('button');
 	titleBtn.type = 'button';
-	titleBtn.textContent = 'Return to title';
+	titleBtn.textContent = 'Try again';
 	titleBtn.dataset['choice'] = 'title';
 	footer.append(titleBtn);
 
