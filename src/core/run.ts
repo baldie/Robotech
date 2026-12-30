@@ -9966,7 +9966,16 @@ function slideMoved(
 	const kit = rules.drive;
 	const foot = rules.foot;
 	if (!kit || !foot || !kit.code.sliding(cars)) return cars;
-	return kit.code.slideCars(cars, kit.cars, foot.world, driving, STEP_MS, kit.tuning);
+	const { ruins } = rules;
+	return kit.code.slideCars(
+		cars,
+		kit.cars,
+		foot.world,
+		driving,
+		STEP_MS,
+		kit.tuning,
+		ruins ? (world, at) => ruins.open(world, at) : undefined
+	);
 }
 
 /**
