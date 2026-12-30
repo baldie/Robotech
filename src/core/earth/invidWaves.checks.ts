@@ -65,8 +65,11 @@ export function hidden(run: Run, spot = { x: 0, y: 0, z: 560 }): Run {
 	return out;
 }
 export const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
-export const kill = (run: Run, id: number): Run =>
-	applyHit(run, { victim: { kind: 'scout', id }, damage: TIERS.grunt }, rules).run;
+export const kill = (run: Run, id: number): Run => {
+	const target = run.scouts?.find((s) => s.id === id);
+	const damage = Math.max(TIERS.grunt, (target?.health.max ?? TIERS.grunt) * 4);
+	return applyHit(run, { victim: { kind: 'scout', id }, damage }, rules).run;
+};
 export const killAll = (run: Run): Run => up(run).reduce((r, s) => kill(r, s.id), run);
 /** `run` with the lull called off: its next wave setting out. */
 export const READY = hands({ ready: () => true });

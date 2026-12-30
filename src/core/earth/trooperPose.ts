@@ -1,7 +1,7 @@
 /**
  * `?shottrooper=<m>` (#3425, capture and test only; `sim`): the pilot on foot on
  * the road before a yard of the Earth town, looking over its grass, and a Shock
- * Trooper that far off under it that has just felt them run. With `?bigger=waves`, or it is nothing.
+ * Trooper that far off under it that has just felt them run. Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { SIDEWALK } from '../city/layout';
 import { placePilot } from '../onfoot/placePilot';
