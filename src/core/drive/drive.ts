@@ -20,6 +20,7 @@
  */
 import { box, raycast, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
+import { isTrampled } from '../city/breakables';
 import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
 import type { InvidKind } from '../earth/tremors';
@@ -115,6 +116,8 @@ export interface CarImpacts {
 	readonly smash: number;
 	/** The share of its speed a car keeps through each prop it breaks. */
 	readonly smashKeep: number;
+	/** ...and the share the Cyclone keeps through each fence panel or mailbox it rides down (#3821). */
+	readonly trampleKeep: number;
 	/** Into a wall at this speed or faster (m/s), the glass at the contact breaks (`ram`). */
 	readonly glass: number;
 	/** The speed over the threshold (m/s) at which a ram is at full strength (still far below a Veritech's slam). */
@@ -234,6 +237,7 @@ export const DRIVE: DriveTuning = {
 	impacts: {
 		smash: 5,
 		smashKeep: 0.85,
+		trampleKeep: 0.98,
 		glass: 8,
 		full: 12,
 		restitution: 0.25,
@@ -1114,6 +1118,18 @@ export function ramStrength(speed: number, from: number, t: DriveTuning = DRIVE)
 	return clamp((speed - from) / t.impacts.full, 0, 1);
 }
 
+/** `prop` broken by what runs into it at (vx, vz): struck from its side, half a metre back along its way, so it falls ahead of it. */
+export function smashOf(
+	prop: StreetProp,
+	vx: number,
+	vz: number,
+	t: DriveTuning = DRIVE
+): CarSmash {
+	const speed = Math.hypot(vx, vz);
+	const at = { x: prop.x - (vx / speed) * 0.5, y: prop.y, z: prop.z - (vz / speed) * 0.5 };
+	return { id: prop.id, at, speed, strength: ramStrength(speed, t.impacts.smash, t) };
+}
+
 /** m/s under the speed the throttle asks for that is holding it, not gaining: no exhaust (#1334). */
 export const CRUISE = 0.25;
 
@@ -1389,6 +1405,7 @@ function stepOnce(
 	const reach = Math.max(car.hd + 2, SLOPE_REACH);
 	const near = world.near(x, z, reach, d.y - SLOPE_DROP, d.y + car.h + 1);
 	const smashed: CarSmash[] = [];
+	let keeps = 1;
 	const boxes = street.props
 		? near.filter((b) => {
 				const prop = street.props!.get(b);
@@ -1397,18 +1414,17 @@ function stepOnce(
 				// Heading into it at all, at the car's speed: clipped going fast, a bin still goes.
 				const into = intoBox(b, circles, vx, vz, d.y + t.kerb, d.y + car.h, radius);
 				const speed = Math.hypot(vx, vz);
-				if (into === null || into <= 0 || speed < t.impacts.smash) return true;
-				// Struck from the car's side, half a metre back along its way: it falls ahead of the car.
-				const at = { x: prop.x - (vx / speed) * 0.5, y: prop.y, z: prop.z - (vz / speed) * 0.5 };
-				smashed.push({ id: prop.id, at, speed, strength: ramStrength(speed, t.impacts.smash, t) });
+				// The Cyclone rides a fence down from its end too (#3821), where nothing pushes back.
+				const light = k.bike && isTrampled(prop.item);
+				if (into === null || (into <= 0 && !light) || speed < t.impacts.smash) return true;
+				smashed.push(smashOf(prop, vx, vz, t));
+				keeps *= light ? t.impacts.trampleKeep : t.impacts.smashKeep;
 				return false;
 			})
 		: near;
-	for (let i = 0; i < smashed.length; i++) {
-		vx *= t.impacts.smashKeep;
-		vz *= t.impacts.smashKeep;
-	}
 	if (smashed.length) {
+		vx *= keeps;
+		vz *= keeps;
 		x = d.x + vx * dt;
 		z = d.z + vz * dt;
 		const again = bodyCircles(x, z, heading, car.hw, car.hd);
