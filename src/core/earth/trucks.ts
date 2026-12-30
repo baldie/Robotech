@@ -25,6 +25,7 @@ import {
 	GARAGE,
 	garageApron,
 	garagePlan,
+	once,
 	moundRect,
 	spotFrom,
 	rectApart,
@@ -168,7 +169,7 @@ export const armourSalvoOf = (
 const HALF = { wide: TRUCK.wide / 2, long: TRUCK.long / 2 };
 
 /** What `t` stands on, its pole with it. */
-export function truckPlan(t: Truck): Rect {
+export const truckPlan = once((t: Truck): Rect => {
 	const r = rectFrom(t, [-HALF.wide, HALF.wide], [-HALF.long, HALF.long]);
 	const { x, z } = t.pole;
 	const { half } = TRUCK.pole;
@@ -178,11 +179,12 @@ export function truckPlan(t: Truck): Rect {
 		z0: Math.min(r.z0, z - half),
 		z1: Math.max(r.z1, z + half)
 	};
-}
+});
 
 /** ...and what is kept clear behind it. */
-export const truckApron = (t: Truck): Rect =>
-	rectFrom(t, [-TRUCK.apronWide / 2, TRUCK.apronWide / 2], [HALF.long, HALF.long + TRUCK.apron]);
+export const truckApron = once((t: Truck) =>
+	rectFrom(t, [-TRUCK.apronWide / 2, TRUCK.apronWide / 2], [HALF.long, HALF.long + TRUCK.apron])
+);
 
 /** The spot `off` m behind its tail, and `right` of its middle. */
 export const truckTail = (t: Truck, off: number, right = 0) => spotFrom(t, right, HALF.long + off);

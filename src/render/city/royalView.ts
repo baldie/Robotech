@@ -20,6 +20,7 @@ import { isSmoking } from '../../core/combat/damage';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
+import { createLatePoses, reachOf } from './latePose';
 import type { Ball } from './discView';
 import { liveAt, type RoyalLiving } from './royalLive';
 import { createRoyalModel, loadRoyal, type RoyalModel, type RoyalPaint } from './royalModel';
@@ -171,6 +172,8 @@ export interface RoyalView {
 interface Drawn {
 	readonly model: RoyalModel;
 	readonly rig: RoyalRig;
+	/** The most any of it is from its root (m). */
+	readonly reach: number;
 	readonly mouth: ReturnType<typeof barrelsOf>;
 	readonly hue: RoyalHue;
 	motion: Motion;
@@ -209,12 +212,14 @@ export function createRoyalView(
 		)
 	).then(() => undefined);
 	const missiles = createMissiles(scene);
+	const poses = createLatePoses(scene);
 	const make = (hue: RoyalHue, container: AssetContainer) => {
 		const model = createRoyalModel(scene, container);
 		return {
 			hue,
 			model,
 			rig: createRoyalRig(model),
+			reach: reachOf(model.meshes),
 			mouth: barrelsOf(model, 'muzzle', ['Fore.R'])
 		};
 	};
@@ -247,7 +252,8 @@ export function createRoyalView(
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
 				follow(d.motion, s, ms);
-				const { root } = d.model;
+				const { model, rig } = d;
+				const { root } = model;
 				const living = livingOf(d.motion, s);
 				if (root.isEnabled(false) !== !!living) root.setEnabled(!!living);
 				if (!living) continue;
@@ -261,16 +267,19 @@ export function createRoyalView(
 					a.z + (b.z - a.z) * alpha
 				);
 				root.rotation.y = h + wrap(s.heading - h) * alpha;
-				strike(d.model, liveAt(living), d.rig);
+				poses.hold(root, d.reach, () => strike(model, liveAt(living), rig));
 				const act = s.royal!.act;
-				if (up && act?.kind === 'gun' && !act.fired)
+				if (up && act?.kind === 'gun' && !act.fired) {
+					poses.settle(root);
 					balls.push(
 						...d.mouth().map((at) => ({ at, swell: Math.min(1, act.ms / ROYAL.gun.warnMs) }))
 					);
+				}
 			}
 		},
 		dispose() {
 			disposed = true;
+			poses.dispose();
 			for (const { model } of [...drawn.values(), ...spare.pink, ...spare.green]) model.dispose();
 			drawn.clear();
 			spare.pink.length = spare.green.length = 0;
