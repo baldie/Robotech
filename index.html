@@ -510,7 +510,7 @@
 						</p>
 						<button id="graphics-reload" type="button" hidden>Reload to apply</button>
 					</section>
-					<!-- Dev (#2024, #2122, #2160): David's tools, not experiments to settle. Only his unlocked
+					<!-- Dev (#2024, #2122, #2160, #4044): David's tools, not experiments to settle. Only his unlocked
 				     devices show it (#1597, src/core/devDevice.ts, src/core/startBiome.ts, src/core/perf.ts). -->
 					<section id="dev-options" aria-labelledby="settings-dev" hidden>
 						<h3 id="settings-dev">Dev</h3>
@@ -538,6 +538,19 @@
 							<span>Send timings to Mach</span> <b aria-hidden="true">Off</b>
 						</button>
 						<p id="send-timings-about" class="settings-about"></p>
+						<button
+							id="full-tank"
+							type="button"
+							role="switch"
+							aria-checked="false"
+							aria-describedby="full-tank-about"
+						>
+							<span>Keep Protoculture full</span> <b aria-hidden="true">Off</b>
+						</button>
+						<p id="full-tank-about" class="settings-about">
+							On Earth, playing alone: the Cyclone's tank fills now and never goes down · no reload
+							· #4044
+						</p>
 						<button id="dev-reload" type="button" hidden>Reload to apply</button>
 					</section>
 					<!-- Experimental (#255): one switch per feature still being tried,

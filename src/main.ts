@@ -147,6 +147,7 @@ import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
+import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
@@ -754,6 +755,8 @@ const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
+/** The Dev section's Keep Protoculture full (#4044), as it is now: each run is told before its next step. */
+let keepFull = loadFullTank(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
 const experimentWords = experimentSearch(location.search, bootExperiments);
@@ -2623,7 +2626,8 @@ const waves = wireWaves({
 			return;
 		}
 		const speedrun = isSpeedrunEligible({
-			fromNormalStart: !!continued?.speedrun,
+			// A run whose tank was kept full (#4044, debug) is no speedrun, though it is off by now.
+			fromNormalStart: !!continued?.speedrun && run.fullTank === undefined,
 			search: speedrunCheckSearch,
 			multiplayer: sharedWorld || !!joinedCity,
 			why: over.why,
@@ -4889,6 +4893,13 @@ const menu = createSettingsMenu({
 		perfBooted: bootPerfCapture,
 		savePerf: (on) => savePerfCapture(browserStore(), on),
 		timings,
+		fullTank: {
+			on: () => keepFull,
+			set: (on) => {
+				keepFull = on;
+				saveFullTank(browserStore(), on);
+			}
+		},
 		reload: () => {
 			markSkipIntroOnce(sessionStore());
 			location.reload();
@@ -5195,6 +5206,9 @@ engine.runRenderLoop(() => {
 		// The cars the other players moved or drive (#2489): this run's from now on.
 		const others = mpTabs?.cars(run, rules.drive?.cars);
 		if (others) run = netClient.act(run, others, rules);
+		// Keep Protoculture full (#4044): a new run hears of it too. A shared world's tank is everyone's.
+		if (run.tank && keepFull !== !!run.fullTank && aloneHere())
+			run = netClient.act(run, { kind: 'fullTank', on: keepFull }, rules);
 		// What this page's player hears of the step (#2428, core/players/events): the world's
 		// events, the foes' and their own, by id. Every kick, chime and word below answers it.
 		const step = netClient.step(run, runInput, rules);

@@ -166,6 +166,8 @@ export function isRunAct(x: unknown): x is RunAct {
 		case 'quit':
 		case 'skipOpening':
 			return true;
+		case 'fullTank':
+			return typeof x['on'] === 'boolean';
 		case 'shieldProbe':
 			return isCount(x['hits']);
 		case 'ramCourse':

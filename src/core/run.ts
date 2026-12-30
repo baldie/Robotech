@@ -342,6 +342,7 @@ import {
 	type CellSpot,
 	type CellTuning
 } from './earth/cells';
+import { keptFull } from './earth/fullTank';
 import { fillHold, fillNow, gather, holdFill, type Filling } from './earth/pickupStep';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
@@ -2624,7 +2625,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		withWeapons = rest;
 	}
 	// ...and whether any is noticing the pilot on foot (#3468).
-	return noticedStep(downed(run, withWeapons, rules));
+	const noticed = noticedStep(downed(run, withWeapons, rules));
+	// ...and last, the tank the Dev section keeps full (#4044, debug).
+	return noticed.run.fullTank ? { ...noticed, run: keptFull(noticed.run) } : noticed;
 }
 
 /**
