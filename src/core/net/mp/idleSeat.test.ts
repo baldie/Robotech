@@ -396,3 +396,94 @@ describe('returning to a full or closed world after idling out (#3802)', () => {
 		expect(mp.refused).toBe('busy');
 	});
 });
+
+describe('a `hello` lost on a pipe that can lose one (#3802)', () => {
+	const ALONE = { seats: 1, silentTicks: 60, idleWarnTicks: 60, idleKickTicks: 120 };
+	const FLY: Hands = { intent: { ...HANDS, yaw: 0.2 } };
+
+	/** One page playing alone; the next `lose(n)` hellos it sends never arrive. */
+	function onePage(lossy: boolean) {
+		const clock = createManualClock();
+		const room = createRoom({ seed: 1, ...ALONE });
+		const host = createRoomHost(room);
+		const pipe = createSimTransport<RoomUp, RoomDown>(clock, { seed: 3, delay: 30, lossy });
+		host.connect(pipe.server);
+		let losing = 0;
+		let hellos = 0;
+		const link = {
+			...pipe.client,
+			get open() {
+				return pipe.client.open;
+			},
+			send(m: RoomUp) {
+				if (m.kind === 'hello') {
+					hellos++;
+					if (losing > 0) return void losing--;
+				}
+				pipe.client.send(m);
+			}
+		};
+		let tick = 0;
+		const pass = (ticks: number, each: () => void = () => {}) => {
+			for (let i = 0; i < ticks; i++, tick++) {
+				each();
+				host.tick();
+				clock.advance(1000 / 60);
+			}
+		};
+		return {
+			names: () => room.roster.map((r) => r.name),
+			lose: (n: number) => void (losing = n),
+			join: () => createMpClient(link, { name: 'Rick' }),
+			pass,
+			play: (mp: ReturnType<typeof createMpClient>, ticks: number, hands: Hands = FLY) =>
+				pass(ticks, () => mp.send(record(tick, hands), line(0, tick))),
+			hellos: () => hellos
+		};
+	}
+
+	it('the first, and the next: the page playing on is seated all the same', () => {
+		const s = onePage(true);
+		s.lose(2);
+		const mp = s.join();
+		s.play(mp, 60);
+		expect(s.names()).toEqual(['Rick']);
+		expect(mp.you).not.toBeNull();
+	});
+
+	it('the one after a long silence: the page playing on is seated again', () => {
+		const s = onePage(true);
+		const mp = s.join();
+		s.play(mp, 30);
+		s.pass(90);
+		expect(s.names()).toEqual([]);
+		s.lose(1);
+		s.play(mp, 60);
+		expect(s.names()).toEqual(['Rick']);
+	});
+
+	it('the one that asks to come back after idling out: a keep-alive says it again', () => {
+		const s = onePage(true);
+		const mp = s.join();
+		s.play(mp, ALONE.idleKickTicks + 60, { intent: lever(0.5) });
+		expect(mp.kicked).toBe('idle');
+		s.lose(1);
+		s.play(mp, 30);
+		expect(s.names()).toEqual([]);
+		mp.keepAlive();
+		s.play(mp, 30);
+		expect(s.names()).toEqual(['Rick']);
+		expect(mp.kicked).toBeNull();
+	});
+
+	it('on a reliable pipe one is enough, however many answers of `gone` were on their way', () => {
+		const s = onePage(false);
+		const mp = s.join();
+		s.play(mp, 30);
+		s.pass(90);
+		const before = s.hellos();
+		s.play(mp, 60);
+		expect(s.names()).toEqual(['Rick']);
+		expect(s.hellos() - before).toBe(1);
+	});
+});
