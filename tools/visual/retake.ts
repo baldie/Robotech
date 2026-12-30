@@ -13,9 +13,9 @@ export type Taken = Pick<Captured, 'errors' | 'unsettled' | 'layout'>;
 
 /** Whether loads that ran out of time are all that is wrong with a shot. */
 export function onlyLate(taken: Taken, pictureFine: boolean): boolean {
-	void taken;
-	void pictureFine;
-	return false;
+	// Each load that ran out is one error of its own: any more is something else.
+	const others = unexpectedErrors(taken.errors).length - taken.unsettled.length;
+	return pictureFine && taken.unsettled.length > 0 && others === 0 && taken.layout.length === 0;
 }
 
 /**
@@ -38,6 +38,7 @@ export async function takeShot<T extends Taken>(
 export function retriedReport(
 	retried: readonly { name: string; loads: string[] }[]
 ): string | null {
-	void retried;
-	return null;
+	if (retried.length === 0) return null;
+	const names = retried.map(({ name, loads }) => `${name} (${loads.join(', ')})`);
+	return `retried after a slow load: ${names.join('; ')}`;
 }
