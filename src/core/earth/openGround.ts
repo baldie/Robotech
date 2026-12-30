@@ -14,16 +14,17 @@
  * Engine-free, nothing random, no clock: the same world gives the same way.
  */
 import { groundTop } from '../city/ground';
-import type { CityLayout, Rect } from '../city/layout';
+import type { Building, CityLayout, Rect } from '../city/layout';
 import { pileLieAt, rubbleShape, type RubbleShape } from '../city/ruin';
 import { isPanel } from '../city/breakables';
+import { placeRect } from '../city/prefabs';
 import { reachOf } from '../collision/reach';
 import type { Vec3 } from '../math';
 import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { isGone, type World, type WorldBox } from '../world/world';
 import { isHomeId } from './homePrefabs';
-import { isRuinId } from './ruinPlans';
+import { isRuinId, openRuin } from './ruinPlans';
 
 /** A spot on plan. */
 export interface Spot {
@@ -32,11 +33,17 @@ export interface Spot {
 }
 
 export const OPEN_GROUND = {
-	/** A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never scrapes along. */
-	body: 2.4,
+	/**
+	 * A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never
+	 * scrapes along. Over half a Scout's 3.75 m width, and as much as lets it between the gas station's
+	 * pumps, 4.49 m apart (#3963).
+	 */
+	body: 2.09,
 	clear: 0.15,
 	/** What is no taller than this it climbs over (m): a car, a van, a lamp post lying down. */
 	climb: 2.1,
+	/** What starts higher than this is over its head (m): it walks under (Scout is 2.5 m tall). */
+	head: 2.6,
 	/** It keeps this far in from the ground's edge (m). */
 	edge: 5,
 	/** Corners tried in one search before it settles for the nearest it got. */
@@ -375,6 +382,15 @@ export function lumpsOf(shapes: readonly Shape[], near?: PlanGrid<Shape>): numbe
 	return shapes.map((_, k) => root(k));
 }
 
+/** Whether `at` is in a part of the standing ruin `prefab` that ground Invid cannot get into: all of it, but for an open one. */
+function enclosed({ id, x, z, yaw }: NonNullable<Building['prefab']>, at: Spot): boolean {
+	const open = openRuin(id);
+	if (!open) return true;
+	if (!open.shut) return false;
+	const r = placeRect(open.shut, x, z, yaw);
+	return at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1;
+}
+
 /**
  * The open ground of `layout` with `boxes` standing on it, less the buildings
  * `fallen`. Made for a world as it stands: `openGroundOf` keeps it.
@@ -383,9 +399,10 @@ export function openGround(
 	layout: CityLayout,
 	boxes: readonly WorldBox[],
 	fallen: readonly number[] = [],
-	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs. A Scout's. */
-	by: { readonly body: number; readonly climb: number } = OPEN_GROUND
+	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs or walks under. A Scout's. */
+	by: { readonly body: number; readonly climb: number; readonly head?: number } = OPEN_GROUND
 ): OpenGround {
+	const head = by.head ?? by.climb + 1;
 	const { ground } = localeOf(layout);
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
@@ -412,13 +429,16 @@ export function openGround(
 		};
 		const prefab = building !== undefined ? layout.buildings[building]?.prefab : undefined;
 		const home = !!prefab && isHomeId(prefab.id);
-		const ruin = !!prefab && isRuinId(prefab.id);
+		// An enclosed ruin is one thing to go round, like a home: its doorways are too narrow for ground Invid.
+		// An open one (water tower, gas station) is its separate parts, so they walk between its legs and
+		// under its canopy, but for the shop at the back of the gas station, which is enclosed too (#3963).
+		const closedRuin = !!prefab && isRuinId(prefab.id) && enclosed(prefab, c);
 		const wall =
-			(ruin || Math.min(r.x, r.z) > 0.5) &&
+			(closedRuin || Math.min(r.x, r.z) > 0.5) &&
 			top > by.climb &&
-			c.y - r.y <= (ruin ? by.climb + 1 : 1);
-		if ((home || ruin) && !wall && top > by.climb) continue;
-		if (building !== undefined && (home || ruin) && wall) {
+			c.y - r.y <= (closedRuin ? head : 1);
+		if ((home || closedRuin) && !wall && top > by.climb) continue;
+		if (building !== undefined && (home || closedRuin) && wall) {
 			const had = homes.get(building) ?? it;
 			homes.set(building, {
 				building,
@@ -431,7 +451,7 @@ export function openGround(
 			continue;
 		}
 		// Over its head: it walks under.
-		if (c.y - r.y > by.climb + 1) continue;
+		if (c.y - r.y > head) continue;
 		if (top - groundTop(layout, c.x, c.z) <= by.climb) low.push(it);
 		else if (!plan) standing.push(it);
 		else if (!plans.has(plan)) {

@@ -6,6 +6,7 @@ import { seeded } from '../breach/random';
 import { localeOf } from '../world/locale';
 import { grown, OPEN_GROUND, openFloor, openGround, type Floor, type Spot } from './openGround';
 import { plainFloor, plainOver } from './openGround.checks';
+import { ruinPoint } from './ruins.checks';
 import { townOf } from './scout.checks';
 import { skyOf } from './scoutFly';
 
@@ -37,6 +38,18 @@ describe('the ways round a town, worked out quickly (#3414)', () => {
 		// Corner to corner too: on the very edge of what stands.
 		const reach = OPEN_GROUND.body + OPEN_GROUND.clear;
 		for (const r of floor.standing.slice(0, 20)) spots.push({ x: r.x0 - reach, z: r.z1 + reach });
+		// In and about a ruined gas station, where many shapes overlap (#3963).
+		const gas = townOf(seed).sim.layout.buildings.find((b) => b.prefab?.id === 'ruin-gas')!;
+		for (const [x, z] of [
+			[0, 0],
+			[0, -3.5],
+			[0, -7.5],
+			[-2, -7],
+			[3.4, -2],
+			[-3.5, -2],
+			[4.5, 0.2]
+		] as const)
+			spots.push(ruinPoint(gas, x, 0, z));
 		let bent = 0;
 		spots.forEach((a, k) => {
 			const b = spots[(k * 7 + 3) % spots.length]!;

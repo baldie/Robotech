@@ -196,8 +196,8 @@
 				}
 			},
 			{
-				"from": 960,
-				"ticks": 60,
+				"from": 930,
+				"ticks": 30,
 				"foot": {
 					"right": 1
 				}
