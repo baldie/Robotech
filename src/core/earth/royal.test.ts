@@ -441,13 +441,17 @@ describe('how it fights (#3432)', () => {
 	});
 
 	it('in a fight would be behind them, and out of one before them', () => {
-		// They look up the street, away from the west.
+		// On the open stretch of main street so the Royal has room both before (+z) and behind (-z) them.
+		const spot = at(240, 0);
+		const atSpot = () => spot;
 		const ends = (more: Partial<RoyalMind>, shots: Vec3[]) => {
-			const { steps } = watch(over(-30, more), world, 25, stays, () => ({ shots }));
-			return steps.slice(60 * 8).filter((x) => x.scout.position.z < HERE.z).length;
+			const s = royalAt(world, { x: spot.x - 30, z: 0 }, EAST, 7, 5);
+			const start: Scout = { ...s, royal: { ...s.royal!, ...more } };
+			const { steps } = watch(start, world, 25, atSpot, () => ({ shots }));
+			return steps.slice(60 * 8).filter((x) => x.scout.position.z < spot.z).length;
 		};
 		// `watch` has them face +z: behind them is -z.
-		const [fights, waits] = [ends(roused, [HERE]), ends({}, [])];
+		const [fights, waits] = [ends(roused, [spot]), ends({}, [])];
 		expect(fights).toBeGreaterThan(waits);
 	});
 });

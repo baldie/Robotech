@@ -5,6 +5,7 @@ import { createInteriors } from '../city/interior';
 import { SIDEWALK, type Building } from '../city/layout';
 import { LAYER } from '../world/layers';
 import { apart as gap } from './town.checks';
+import { homeZonesOf } from './homeBlocks';
 import { homeOpening } from './homeInterior';
 import { HOME_IDS, isHurt, kindOf, type HomeId } from './homePlans';
 import { isHomeId } from './homePrefabs';
@@ -37,19 +38,18 @@ export function checkHomes(seed: number): string[] {
 	const hurt = homes.filter((h) => isHurt(h.id)).length / homes.length;
 	if (hurt < 0.28 || hurt > 0.42) say(`${hurt} badly hurt`);
 
-	// They have the middle to themselves...
+	// They have the west & east suburban residential blocks to themselves...
 	const [main, ...rest] = layout.streets;
 	const sides = rest.filter((s) => s.axis === 'z');
-	const lanes = rest.filter((s) => s.axis === 'x');
-	const [west, east] = [sides[0]!.at, sides.at(-1)!.at];
-	const [low, high] = [lanes[0]!.at, lanes.at(-1)!.at];
+	const zones = homeZonesOf(sides);
+	const east = sides.at(-1)!.at;
 	const inside = ({ lot }: Building) =>
-		lot.x1 > west && lot.x0 < east && lot.z1 > low && lot.z0 < high;
+		zones.some((z) => lot.x1 > z.x0 && lot.x0 < z.x1 && lot.z1 > z.z0 && lot.z0 < z.z1);
 	layout.buildings.forEach((b, i) => {
 		if (inside(b) !== homes.some((h) => h.building === i)) say(`building ${i} in the wrong place`);
 	});
-	// ...in four blocks, some in each, and none has its own kind beside it or over the main road.
-	const blocks = new Set(homes.map(({ b }) => `${b.lot.x0 > sides[1]!.at}${b.lot.z0 > main!.at}`));
+	// ...in four blocks flanking downtown, some in each, and none has its own kind beside it or over the main road.
+	const blocks = new Set(homes.map(({ b }) => `${b.lot.x0 > sides[2]!.at}${b.lot.z0 > main!.at}`));
 	if (blocks.size !== 4) say(`${blocks.size} blocks`);
 	for (const p of homes)
 		for (const q of homes) {

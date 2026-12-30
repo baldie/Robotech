@@ -173,7 +173,8 @@ describe('throwing a cell (#2900)', () => {
 
 	it('stops at a house’s wall, and goes in or out by a window that is broken', () => {
 		const { lot } = sim.layout.buildings[0]!;
-		const z = (lot.z0 + lot.z1) / 2;
+		// Aim at the solid wall near the corner, clear of windows.
+		const z = lot.z0 + 0.8;
 		const [c] = thrownIn(landed(held(holding(lot.x0 - 6, z, EAST))));
 		expect(c, 'thrown').toBeDefined();
 		expect(c!.at.x).toBeLessThan(lot.x0 + 0.5);

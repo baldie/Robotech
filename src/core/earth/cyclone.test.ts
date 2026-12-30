@@ -132,7 +132,7 @@ describe('the Cyclone (#2894)', () => {
 	});
 
 	it('runs flat out at canon’s 200 km/h across the sand, over twice any car', () => {
-		const out = after(riding(-250, 200, Math.PI), 360, FLAT_OUT).drive!;
+		const out = after(riding(-250, 520, Math.PI / 2), 360, FLAT_OUT).drive!;
 		expect(forwardSpeed(out)).toBeCloseTo(CYCLONE_FLAT_OUT, 1);
 		const { car, sedan, van, cyclone } = DRIVE.classes;
 		// At its own top speed too it leaves the quickest car behind.

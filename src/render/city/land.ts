@@ -16,7 +16,7 @@ import { seeded } from '../../core/breach/random';
 import { GLAZED } from '../../core/city/facade';
 import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
-import type { CityLayout } from '../../core/city/layout';
+import { streetPavedAt, type CityLayout } from '../../core/city/layout';
 import { builtOn } from '../../core/city/ruin';
 import { atFlowers } from '../../core/earth/flowers';
 import { atGarage, garagePlan, within } from '../../core/earth/garage';
@@ -58,6 +58,8 @@ export const LAND_SHADE = /* glsl */ `
 #ifdef LAND
 	// How matt the land is (roughness.ts): the grass and the sand, not the concrete.
 	float landMatt = 0.0;
+	float landGreen = 0.0;
+	vec3 landGrass = ${vec3(LAND_COLOURS.grass)};
 	vec3 landDust = vec3(0.76, 0.7, 0.58);
 	{
 		// The rings' own edges wander by tens of metres.
@@ -88,6 +90,8 @@ export const LAND_SHADE = /* glsl */ `
 		sand *= 1.0 + 2.4 * clamp(dot(n.xz, key.xz), -0.12, 0.1);
 		albedo = mix(mix(mix(bare, soil, earth), grass, lawn), sand, dune);
 		landMatt = max(max(lawn, 0.7 * earth), dune);
+		landGreen = green;
+		landGrass = grass;
 		// What has blown into the gutters: earth in the green, sand among the ruins.
 		landDust = mix(landDust, mix(soil, grass, 0.35 + 0.4 * smoothstep(0.45, 0.6, old.b)), smoothstep(0.2, 0.7, green));
 	}
@@ -348,16 +352,18 @@ export function drawLand(
 
 /** What grows wild. Tuning in one place, all guesses. */
 export const WILD = {
-	/** One spot tried to about this square (m). */
-	every: 1.15,
-	everyLow: 2.1,
+	/** One spot tried to about this square (m): spaced for the 2.5x green footprint (#3815) so total blades stay within budget. */
+	every: 1.68,
+	everyLow: 3.05,
 	/** Blades to a tuft. */
 	blades: 6,
 	bladesLow: 5,
 	/** How tall the grass stands, middle of town and where it gives out (m). */
 	tall: [0.75, 0.3],
-	/** Of the spots on the road, how many have a weed through them. */
-	road: 0.05
+	/** Of the spots on a paved road, how many have a weed through pavement cracks. */
+	road: 0.055,
+	/** Of the spots on a dirt road's central crown between tire tracks, how many have grass tufts (#3815). */
+	crown: 0.42
 } as const;
 
 export interface Blades {
@@ -407,14 +413,50 @@ export function wildGrass(layout: CityLayout, lowPower: boolean): Blades[] {
 			const clump = ease(Math.min(Math.max((noise(x, z) - 0.36) / 0.3, 0), 1));
 			let likely = green * (0.05 + 0.9 * clump);
 			let short = 1;
+			let onStreets = 0;
+			let onPaved = false;
+			let inRut = false;
+			let inCrown = false;
+			let inPavedMiddle = false;
+			let onEdge = false;
 			for (const s of layout.streets) {
 				const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
 				if (along < s.from || along > s.to) continue;
-				const inside = s.width / 2 - Math.abs(across - s.at);
-				// Thick along its broken edge, a weed here and there out on it.
-				if (inside > 0.6) {
-					likely = Math.min(likely, WILD.road * green);
-					short = 0.55;
+				const absAcross = Math.abs(across - s.at);
+				const inside = s.width / 2 - absAcross;
+				if (inside <= 0) continue;
+				onStreets++;
+				if (streetPavedAt(s, along)) {
+					onPaved = true;
+					if (inside > 0.75) inPavedMiddle = true;
+					else onEdge = true;
+				} else {
+					const trackOff = Math.min(Math.max((s.width / 2) * 0.33, 0.95), 1.35);
+					if (Math.abs(absAcross - trackOff) < 0.62) inRut = true;
+					else if (absAcross < trackOff - 0.58) inCrown = true;
+					else if (inside < 0.95) onEdge = true;
+				}
+			}
+			if (onStreets > 0) {
+				if (onPaved) {
+					if (inPavedMiddle) {
+						likely = Math.min(likely, WILD.road * green);
+						short = 0.52;
+					} else if (onEdge) {
+						likely *= 0.7;
+						short = 0.68;
+					}
+				} else if (onStreets > 1 || inRut) {
+					// Keep worn tire tracks and dirt intersections clear so routes stay easy to follow (#3815).
+					likely = 0;
+				} else if (inCrown) {
+					likely = Math.min(likely, WILD.crown * green * (0.25 + 0.75 * clump));
+					short = 0.48;
+				} else if (onEdge) {
+					likely *= 0.65;
+					short = 0.65;
+				} else {
+					likely = 0;
 				}
 			}
 			if (keep > likely) continue;
@@ -429,7 +471,6 @@ export function wildGrass(layout: CityLayout, lowPower: boolean): Blades[] {
 			const key = `${Math.floor(x / PATCH)}:${Math.floor(z / PATCH)}`;
 			let patch = patches.get(key);
 			if (!patch) patches.set(key, (patch = { p: [], c: [] }));
-			const y = landTop(layout, x, z);
 			const tall =
 				short * (WILD.tall[1] + (WILD.tall[0] - WILD.tall[1]) * green) * (0.65 + 0.7 * own);
 			const straw = Math.min(1, 0.9 * (1 - green) + 0.45 * own);
@@ -437,16 +478,17 @@ export function wildGrass(layout: CityLayout, lowPower: boolean): Blades[] {
 				const t = ((b + rnd()) / blades) * Math.PI * 2;
 				const [cx, cz] = [Math.cos(t), Math.sin(t)];
 				const root = 0.05 + 0.13 * rnd();
-				const wide2 = (0.03 + 0.025 * rnd()) * (lowPower ? 1.5 : 1);
+				const wide2 = (0.034 + 0.028 * rnd()) * (lowPower ? 1.5 : 1);
 				const lean = tall * (0.15 + 0.4 * rnd());
 				const up = tall * (0.7 + 0.3 * rnd());
 				const [bx, bz] = [x + cx * root, z + cz * root];
+				const by = landTop(layout, bx, bz);
 				const shade = 0.88 + 0.24 * rnd();
 				const colour = [0, 1, 2].map((k) =>
 					Math.min(255, Math.round((fresh[k]! + (dry[k]! - fresh[k]!) * straw) * shade * 255))
 				);
-				patch.p.push(bx - cz * wide2, y, bz + cx * wide2, bx + cz * wide2, y, bz - cx * wide2);
-				patch.p.push(bx + cx * lean, y + up, bz + cz * lean);
+				patch.p.push(bx - cz * wide2, by, bz + cx * wide2, bx + cz * wide2, by, bz - cx * wide2);
+				patch.p.push(bx + cx * lean, by + up, bz + cz * lean);
 				for (const a of [0, 0, 255]) patch.c.push(colour[0]!, colour[1]!, colour[2]!, a);
 			}
 		}

@@ -362,9 +362,9 @@ describe('nothing is wasted (#3436)', () => {
 
 	it('a droplet a wall stops in mid-air falls to the street too (#3546)', () => {
 		const { lot } = sim.layout.buildings[0]!;
-		const mid = (lot.z0 + lot.z1) / 2;
-		const spot = at(lot.x0 - 1.5, mid, 3);
-		const run = standing(lot.x0 + 0.7, mid);
+		const wallZ = lot.z0 + 0.8;
+		const spot = at(lot.x0 - 1.5, wallZ, 3);
+		const run = standing(lot.x0 + 0.7, wallZ);
 		const bead = { from: spot, at: spot, before: spot, ticks: 1 / 9, since: run.clock };
 		const end = after(withCells(run, { flying: [{ ...bead, downAt: run.clock }] }), 500);
 		expect(end.cells!.flying).toBeUndefined();

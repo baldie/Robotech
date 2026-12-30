@@ -60,7 +60,7 @@ export const INVID_WAVES = {
 	 * half what it was, now that it is slower (#3417). The opening's ride (./ride)
 	 * hands over with it as far behind as the ride has it.
 	 */
-	chase: { out: 270, speed: 25, gap: 30 },
+	chase: { out: 385, speed: 25, gap: 30 },
 	/** No wave picks a side to come down on nearer the player than this (m). */
 	clear: 250,
 	/** "Meet one now" (#3424): the first wave's Soldier is here, this many Scouts so far round it (m); one that flies is this high. */

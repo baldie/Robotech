@@ -191,12 +191,12 @@ describe('createCycloneRideAudio (#3450)', () => {
 
 		// Ride out to the desert -> switches to sand loop.
 		ctx.currentTime += 0.5;
-		audio.frame({ cls: 'cyclone', x: 420, y: 0, z: 0, vx: 30, vz: 0 }, layout);
+		audio.frame({ cls: 'cyclone', x: 640, y: 0, z: 0, vx: 30, vz: 0 }, layout);
 		expect(audio.rolling).toBe('sand');
 
 		// Jump into the air -> silences and disconnects every rolling voice.
 		ctx.currentTime += 0.5;
-		audio.frame({ cls: 'cyclone', x: 420, y: 2, z: 0, vx: 30, vz: 0, air: true }, layout);
+		audio.frame({ cls: 'cyclone', x: 640, y: 2, z: 0, vx: 30, vz: 0, air: true }, layout);
 		expect(audio.rolling).toBeNull();
 		expect(nodes.filter((n) => n.kind === 'source' && n.stoppedAt === null)).toHaveLength(0);
 		expect(nodes.filter((n) => n.kind !== 'out').every((n) => n.to.length === 0)).toBe(true);

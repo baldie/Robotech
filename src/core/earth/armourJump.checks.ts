@@ -175,8 +175,10 @@ export function checkRoofs(
 	const seen = new Map<string, number>();
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
-		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height).
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height);
+		// taller downtown blocks (#3815, 4–6 storeys) sit above single-jump reach too.
 		if (b.prefab && isRuinId(b.prefab.id)) continue;
+		if (!b.prefab && storeysOf(b) > 3) continue;
 		// A home (#2912) has porches and holes about its roof: from one side or another it is
 		// up there, and from every side it stands on what is drawn there, in nothing.
 		if (b.prefab) {
@@ -222,8 +224,10 @@ export function checkFolds(
 	const rules = rulesOf(seed);
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
-		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height).
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height);
+		// taller downtown blocks (#3815, 4–6 storeys) sit above single-jump reach too.
 		if (b.prefab && isRuinId(b.prefab.id)) continue;
+		if (!b.prefab && storeysOf(b) > 3) continue;
 		for (const p of besides(seed, b).slice(0, 2))
 			for (const at of ats) {
 				const it = `seed ${seed}, house ${i}, folded ${at} ticks up`;
