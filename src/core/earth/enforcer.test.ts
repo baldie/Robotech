@@ -11,6 +11,8 @@ import { housed, watch, wrongs } from './enforcer.checks';
 import { give, RANK } from './invidOrders';
 import type { Scout } from './scout';
 import { apart, at, townOf } from './scout.checks';
+import { RINGS } from './land';
+import { TOWN } from './town';
 
 const { world } = townOf(5);
 const { layout } = world;
@@ -56,8 +58,13 @@ describe('how it gets about (#3426)', () => {
 	});
 
 	it('goes in off the sand by the end of a street, and hurries only out there', () => {
-		const { s, steps } = watch(enforcerAt(world, { x: 400, z: 60 }, WEST), world, 130, never);
-		expect(Math.abs(s.position.x)).toBeLessThan(195);
+		const { s, steps } = watch(
+			enforcerAt(world, { x: RINGS.spine + RINGS.sand[1] + 50, z: 60 }, WEST),
+			world,
+			220,
+			never
+		);
+		expect(Math.abs(s.position.x)).toBeLessThan(TOWN.mainReach + 5);
 		expect(Math.max(...steps.map((x) => x.scout.speed))).toBeGreaterThan(ENFORCER.walk + 0.5);
 		expect(wrongs(world, steps)).toEqual([]);
 	});

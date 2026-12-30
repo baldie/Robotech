@@ -34,10 +34,10 @@ export const TOWN_LIGHT = {
 	key: TOWN_SUN,
 	// The sky at the horizon, all the way round: the far ground runs into it with no line.
 	haze: [0.95, 0.84, 0.72],
-	// Clear down the length of the main street, and the town barely there from the ground's far edge.
-	hazeRange: [110, 700, 0.92],
+	// Clear down the length of the expanded main street so downtown draws the eye, and the town barely there from the far desert edge (#3815).
+	hazeRange: [130, 920, 0.92],
 	edge: true,
-	inkFade: 600,
+	inkFade: 720,
 	sun: {
 		lit: [1.09, 1, 0.88],
 		shade: [0.8, 0.87, 1.1],

@@ -11,7 +11,7 @@ import { placePilot } from '../onfoot/placePilot';
 import { hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunStep } from '../run';
 import { armoured, play, rulesOf, STILL } from './armourJump.checks';
-import { greenAt, landSurface, sandAt } from './land';
+import { greenAt, landSurface, RINGS, sandAt } from './land';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { at, hunt, townOf } from './scout.checks';
 import { FLY, skyOf } from './scoutFly';
@@ -37,7 +37,7 @@ const HARD: [string, Vec3][] = [
 	['the grass', GRASS],
 	['the ruins', at(0, 200)]
 ];
-const SAND = at(0, 420);
+const SAND = at(0, RINGS.sand[1] + 20);
 const GROUNDS: [string, Vec3][] = [...HARD, ['sand', SAND]];
 const beside = (p: Vec3, by = 5): Vec3 => ({ ...p, x: p.x + by });
 

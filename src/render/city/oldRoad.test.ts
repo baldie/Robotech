@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from '../../core/city/simCity';
 import { buildCity } from './build';
-import { OLD_ROAD_SIZE, oldRoadTexels, oldStreets } from './oldRoad';
+import { OLD_ROAD_SIZE, oldPaved, oldRoadTexels, oldStreets } from './oldRoad';
 import { cityFragment } from './shader';
 
 /** The source as the compiler sees it with none of `names` defined. */
@@ -66,14 +66,15 @@ describe('an old road (#2893)', () => {
 	});
 
 	it('tells the shader each street: its line, its half width by its axis, its ends', () => {
-		expect(
-			oldStreets({
-				streets: [
-					{ axis: 'x', at: 3, width: 8, median: 0, from: -10, to: 20 },
-					{ axis: 'z', at: 5, width: 6, median: 0, from: -7, to: 9 }
-				]
-			})
-		).toEqual([3, 4, -10, 20, 5, -3, -7, 9]);
+		const sample = {
+			streets: [
+				{ axis: 'x', at: 3, width: 8, median: 0, from: -10, to: 20 },
+				{ axis: 'z', at: 5, width: 6, median: 0, from: -7, to: 9, paved: [-4, 6] as const },
+				{ axis: 'x', at: 12, width: 6, median: 0, from: -15, to: 15, paved: null }
+			]
+		} as const;
+		expect(oldStreets(sample)).toEqual([3, 4, -10, 20, 5, -3, -7, 9, 12, 3, -15, 15]);
+		expect(oldPaved(sample)).toEqual([-10, 20, -4, 6, 1, -1]);
 	});
 
 	it('lays no paint over it', () => {

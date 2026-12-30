@@ -676,7 +676,9 @@ describe('its guns (#2915)', () => {
 	});
 
 	it('takes windows and crates as well as Invid: what it fires says where it landed', () => {
-		const steps = play(armoured(0), 60, FIRE);
+		const up = armoured(0);
+		const aimed = { ...up, foot: { ...up.foot!, yaw: 0.4, facing: 0.4 } };
+		const steps = play(aimed, 60, FIRE);
 		const shot = steps.find((s) => s.armour?.shot)?.armour?.shot;
 		expect(shot?.lands).toBe('world');
 	});

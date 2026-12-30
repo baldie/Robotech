@@ -56,7 +56,7 @@ export function searchOf(w: ScoutWorld, house: number, thrown = Infinity): strin
 		if (bad.length < 5)
 			bad.push(`house ${house}: ${what} at ${[x, y, z].map((v) => v.toFixed(1)).join()}`);
 	};
-	for (let t = 0; t < (400 * 1000) / STEP_MS && !over; t++) {
+	for (let t = 0; t < (700 * 1000) / STEP_MS && !over; t++) {
 		const wrecked = t * STEP_MS > thrown * 1000;
 		ways = wrecked ? wreck : whole;
 		s = stepSoldier(s, null, w, STEP_MS, { wrecked: () => wrecked }).scout;

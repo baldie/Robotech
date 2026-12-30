@@ -21,8 +21,9 @@ import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
 import { isNatureOpen, isNatureTree, NATURE_TRUNK_RADIUS, type NatureTreeId } from './naturePlans';
 import { atOfficeStair } from './officeStair';
+import { MESA_AT } from './passage';
 import { isRuinId } from './ruinPlans';
-import { townLayout } from './town';
+import { TOWN, townLayout } from './town';
 import { atTruck } from './trucks';
 
 const GREEN_ONLY = new Set([
@@ -203,7 +204,11 @@ export function checkEarthNature(seed: number): string[] {
 				`seed ${seed}: solid ${p.item} blocks a Flower of Life at (${p.x.toFixed(1)},${p.z.toFixed(1)})`
 			);
 		// The town's own trees keep about 11.7 m off its middle, these plants 18 (`inWayOut`).
-		if (p.x < -170 && p.x > -740 && Math.abs(p.z) < (p.prop >= 0 ? 11 : 12))
+		if (
+			p.x < 20 - TOWN.mainReach &&
+			p.x > MESA_AT.town.x - 40 &&
+			Math.abs(p.z) < (p.prop >= 0 ? 11 : 12)
+		)
 			errors.push(
 				`seed ${seed}: solid ${p.item} in mesa corridor at (${p.x.toFixed(1)},${p.z.toFixed(1)})`
 			);

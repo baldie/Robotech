@@ -1,5 +1,6 @@
 // The soft pink light of raw Protoculture: round a cracked cell (#2900,
-// ./cellView), and at the heart of a Flower of Life (#3227, ./flowerView).
+// ./cellView), and at the heart of a Flower of Life (#3227, ./flowerView); and, in red,
+// round an armed mine's light (#3823, ./mineView).
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Quaternion } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
@@ -19,8 +20,9 @@ const SIDES = 20;
  * A disc a metre from its middle to its edge, strong in the middle and gone at
  * the edge, not shown yet. Added to what is behind it; `over`, laid on it, for
  * one that must show against the low sun's sky, where added light is lost (#3185).
+ * Pink, unless `colour` says.
  */
-export function softLight(scene: Scene, name: string, over = false): Mesh {
+export function softLight(scene: Scene, name: string, over = false, colour?: Color3): Mesh {
 	const positions = [0, 0, 0];
 	const colors = [1, 1, 1, STRENGTH];
 	const indices: number[] = [];
@@ -46,7 +48,7 @@ export function softLight(scene: Scene, name: string, over = false): Mesh {
 	const soft = new StandardMaterial(name, scene);
 	soft.diffuseColor = Color3.Black();
 	soft.specularColor = Color3.Black();
-	soft.emissiveColor = over ? new Color3(1, 0.36, 0.64) : new Color3(1, 0.45, 0.72);
+	soft.emissiveColor = colour ?? (over ? new Color3(1, 0.36, 0.64) : new Color3(1, 0.45, 0.72));
 	soft.disableLighting = true;
 	soft.backFaceCulling = false;
 	soft.disableDepthWrite = true;

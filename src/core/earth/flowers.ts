@@ -28,8 +28,8 @@ import { atTruck } from './trucks';
 export const FLOWERS = {
 	/** What a pod fills, in ticks of the tank's bar: a canister fills 3, and a first tank holds 10. */
 	pod: 8,
-	/** How far off a plant is felt tearing (m): from any patch, the whole town and the ruins round it. */
-	reach: 640,
+	/** How far off a plant is felt tearing (m): from any patch, the whole expanded town and the ruins round it (#3815). */
+	reach: 900,
 	/** ...and for how long (ms): a decoy's time. */
 	callMs: 10_000,
 	/** A pod thrown calls for this many times as long as a canister. */

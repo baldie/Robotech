@@ -38,16 +38,16 @@ export const RUIN_ROSTER: readonly {
 ];
 
 export const RUIN_BOUNDS = {
-	/** Keeps edge pose (x = 195) beyond every lot and outside pose (x = -340) > 100 m west of every lot. */
-	x0: -232,
-	x1: 191,
-	z0: -210,
-	z1: 210,
+	/** Keeps edge pose (x = 305) beyond every lot and outside pose (x = -450) > 100 m west of every lot (#3815). */
+	x0: -345,
+	x1: 296,
+	z0: -310,
+	z1: 310,
 	/** Minimum gap (m) between any standing ruin and any house or other ruin. */
 	gap: 8,
 	/** Outer ring distance bounds (m, `outwards`). */
-	outerMin: 112,
-	outerMax: 210
+	outerMin: 195,
+	outerMax: 310
 } as const;
 
 type Rnd = () => number;
@@ -147,7 +147,7 @@ function fits(
 	if (close(lot, middle, 0.5)) return false;
 	if (roads.some((r) => close(lot, r, 0.2))) return false;
 	// Keep the main street's west and east ends (spawn, chase entry, edge pose) wide open.
-	if ((lot.x0 < -172 || lot.x1 > 172) && lot.z0 < 15 && lot.z1 > -15) return false;
+	if ((lot.x0 < -275 || lot.x1 > 275) && lot.z0 < 15 && lot.z1 > -15) return false;
 	const mx = (lot.x0 + lot.x1) / 2;
 	const mz = (lot.z0 + lot.z1) / 2;
 	const d = outwards(mx, mz);

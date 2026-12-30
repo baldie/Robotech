@@ -9,8 +9,8 @@
  * `concrete_damage`, `roof_damage` and `small_tree_damage`, and his
  * `wood_splinter` takes on a wooden home or fence (#3454).
  *
- * What has its own sound already is left to it: glass, a car, and whatever the
- * shot breaks (a crate, a barricade).
+ * What has its own sound already is left to it: glass, a car, a rock (./nature),
+ * and whatever the shot breaks (a crate, a barricade).
  *
  * Taste call (taste:audio): which sound for what is a guess, not yet heard by David.
  */
@@ -21,6 +21,7 @@ import { buildingParts, groundSurface, surfaceAt } from '../city/surface';
 import type { Vec3 } from '../math';
 import type { RunRules, RunStep } from '../run';
 import { impactEvent, type CityEvent } from './city';
+import { isRock, onRock } from './nature';
 import { timberHit } from './timber';
 
 /** A bolt this near (m) a thing is on it: it lands right on what stopped it. */
@@ -44,9 +45,12 @@ function streetEvent(
 	at: Vec3
 ): CityEvent | 'own' | null {
 	const breaks = run.street?.breaks;
+	if (onRock(placements, at, ON)) return 'own';
 	for (const [id, p] of placements.entries()) {
 		// Nothing the town holds is as wide as this.
 		if (Math.abs(p.x - at.x) > 12 || Math.abs(p.z - at.z) > 12) continue;
+		// Through an arch, or past its edge: not on its stone.
+		if (isRock(p.item)) continue;
 		const kind = breakKindOf(p.item);
 		if (kind === 'tree') {
 			if (breaks?.down[id] || breaks?.gone[id] || at.y < p.y) continue;

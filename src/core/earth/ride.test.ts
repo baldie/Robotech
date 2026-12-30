@@ -41,7 +41,9 @@ describe('the ride out of the yard (#2914)', () => {
 		const jumps: number[] = [];
 		steps.forEach(({ run, storm }, k) => {
 			const was = runs[k]!;
-			const by = storm ? { x: MESA_AT.town.x - MESA_AT.yard.x, z: 620 } : { x: 0, z: 0 };
+			const by = storm
+				? { x: MESA_AT.town.x - MESA_AT.yard.x, z: MESA_AT.town.z - MESA_AT.yard.z }
+				: { x: 0, z: 0 };
 			if (storm) jumps.push(k);
 			const d = run.drive!;
 			const from = { x: was.drive!.x + by.x, z: was.drive!.z + by.z };

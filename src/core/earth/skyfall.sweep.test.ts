@@ -1,16 +1,21 @@
 // A wave out of the sky (#3431) in town after town: every one of them down on open sand, and in.
 import { expect, it } from 'vitest';
-import { outwards } from './land';
+import { outwards, RINGS } from './land';
 import { scoutUp } from './scout';
 import { apart } from './scout.checks';
 import { openSand, SKYFALL } from './skyfall';
+import { SOLDIER } from './soldier';
 import { play, skyRules, skyRun, untilDown } from './skyfall.checks';
 import { invidCount } from './waveCounts';
+
+/** As long as the slowest of them, a Soldier at its walk, could take from where they land to the ruins (s). */
+const WALK = (SKYFALL.out - RINGS.sand[0]) / SOLDIER.walk;
 
 it.each(Array.from({ length: 9 }, (_, k) => k + 1))(
 	'lands the biggest wave on open sand in town %i, and all of it gets in',
 	(seed) => {
-		const rules = skyRules(seed, '&wave=20');
+		const rules = skyRules(seed, '&wave=20&death=off');
+		// (Nobody dies of them: a pilot down early would leave the last of them unwatched.)
 		// In town, at the end of a street, or out on the sand.
 		const spot = [
 			{ x: 0, z: 0 },
@@ -28,13 +33,13 @@ it.each(Array.from({ length: 9 }, (_, k) => k + 1))(
 		});
 		const into = new Set<number>();
 		let on = run;
-		for (let s = 0; s < 60 && into.size < downs.length && !on.death.mia; s++) {
+		for (let s = 0; s < WALK && into.size < downs.length; s++) {
 			on = play(on, 1, rules);
 			for (const s of on.scouts!)
-				if (!scoutUp(s) || outwards(s.position.x, s.position.z) < 225) into.add(s.id);
+				if (!scoutUp(s) || outwards(s.position.x, s.position.z) < RINGS.sand[0]) into.add(s.id);
 		}
 		// One that found the player out there is after them, not on its way in.
-		if (spot.z === 0 && !on.death.mia) expect(into.size).toBe(downs.length);
+		if (spot.z === 0) expect(into.size).toBe(downs.length);
 	},
 	60_000
 );

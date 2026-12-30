@@ -74,10 +74,10 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 
 	it('gap: they come through it to the player', () => {
 		const at = begin('gap', 5, '&swarm=b');
-		expect(at.run.foot!.position.x).toBeCloseTo(-32.93, 1);
-		expect(at.run.scouts!.every((s) => s.position.x < -50)).toBe(true);
+		expect(at.run.foot!.position.x).toBeCloseTo(91.5, 1);
+		expect(at.run.scouts!.every((s) => s.position.x < 72)).toBe(true);
 		const { scouts } = play(at, 600, still).run;
-		expect(scouts!.filter((s) => s.position.x > -39)).not.toHaveLength(0);
+		expect(scouts!.filter((s) => s.position.x > 86)).not.toHaveLength(0);
 	});
 
 	it('escape: starts on the running Cyclone; dismounting cuts the engine and lets the pilot slip away', () => {

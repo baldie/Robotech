@@ -12,6 +12,7 @@ import {
 	type Drive,
 	type DriveTuning
 } from '../drive';
+import { RINGS } from '../earth/land';
 import { townLayout } from '../earth/town';
 import { fromMesa } from '../earth/passage';
 import { STEP_MS } from '../loop';
@@ -51,14 +52,24 @@ describe('cycloneSurface on the Earth town (#3450)', () => {
 	const layout = townLayout(42, true);
 
 	it('distinguishes road, grass and sand along a ride from town to desert', () => {
-		// Main street asphalt right in the green middle of town.
+		// Paved downtown main street asphalt right in the green middle of town.
 		expect(cycloneSurface(layout, { x: 0, y: 0, z: 0 })).toBe('road');
+		// Unpaved dirt road on the outskirts of main street: dirt/sand surface.
+		expect(cycloneSurface(layout, { x: -240, y: 0, z: 0 })).toBe('sand');
 		// Green yard off the main street (away from side streets and houses).
 		expect(cycloneSurface(layout, { x: 40, y: 0, z: 25 })).toBe('grass');
 		// Bare concrete / ruins ring between green and sand.
-		expect(cycloneSurface(layout, { x: 260, y: 0, z: 0 })).toBe('road');
+		expect(
+			cycloneSurface(layout, {
+				x: RINGS.spine + (RINGS.green[1] + RINGS.sand[0]) / 2,
+				y: 0,
+				z: 20
+			})
+		).toBe('road');
 		// Firm sand out past the town.
-		expect(cycloneSurface(layout, { x: 420, y: 0, z: 0 })).toBe('sand');
+		expect(cycloneSurface(layout, { x: RINGS.spine + RINGS.sand[1] + 20, y: 0, z: 0 })).toBe(
+			'sand'
+		);
 		// On a dune in the desert: still sand.
 		const dune = layout.land!.find((m) => m.kind === 'dune')!;
 		expect(

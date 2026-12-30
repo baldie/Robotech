@@ -9,14 +9,14 @@
 export const STORM = {
 	/** Along the main street a metre counts as this much of one (`stormOut`). */
 	squash: 0.9,
-	/** Where the dust begins (m, `stormOut`): the town is barely visible from here. */
-	from: 640,
+	/** Where the dust begins (m, `stormOut`): the expanded town (#3815) is barely visible from here. */
+	from: 840,
 	/** Nothing at all is seen from here on. */
-	blind: 738,
+	blind: 938,
 	/** Nobody gets further than this. */
-	turn: 760,
+	turn: 960,
 	/** The sand runs on at least to here (m, land `outwards`), past anything anyone sees. */
-	wall: 790,
+	wall: 990,
 	/** Facing within this of the town (radians) is facing it. */
 	facing: Math.PI / 3,
 	/** Someone backing out is set this much nearer the town (m). */
@@ -26,7 +26,7 @@ export const STORM = {
 	/** An Invid makes out what is this near however thick it is (m): what its claw can reach. */
 	touch: 6,
 	/** The wind is first heard this far out, and blows its hardest at the other (m). */
-	wind: [380, 740]
+	wind: [540, 940]
 } as const;
 
 /**

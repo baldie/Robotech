@@ -17,7 +17,7 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
-import { outwards } from './land';
+import { outwards, RINGS } from './land';
 import { scoutUp } from './scout';
 import { apart, townOf } from './scout.checks';
 
@@ -99,7 +99,7 @@ export function playWaves(seconds: number): { readonly ended: number[]; readonly
 			const still = stands ? (idle.get(s.id) ?? 0) + 1 : 0;
 			idle.set(s.id, still);
 			expect(still, `${s.id} stands at ${JSON.stringify(s.position)}`).toBeLessThan(60 * 6);
-			if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
+			if (outwards(s.position.x, s.position.z) < RINGS.green[1] + 25) met.add(s.id);
 		}
 		const { phase, phaseMs } = now.waves!;
 		if (phase === 'won') return endlessRun(now);

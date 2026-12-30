@@ -1056,8 +1056,9 @@ export function stepScout(
 	// Raw protoculture (#2900) is what it is out here for: it has eyes for nobody but one right on top of it.
 	const light = peekLight(was, w);
 	const had = was.alert.state === 'spotted' && was.alert.sees ? was.alert.at : null;
+	// ...and so an engine with nobody at it (#3816).
 	const drawn =
-		!!pulse?.loose &&
+		!!(pulse?.loose || pulse?.empty) &&
 		!!quarry &&
 		apart(here, quarry.position) > SCOUT.sure &&
 		!(had && picks?.stays(had, pulse));

@@ -579,3 +579,34 @@ describe('a ceiling stops a rising head (#1137)', () => {
 		expect(top).toBeGreaterThan(0.9);
 	});
 });
+
+describe('running into something (#3466)', () => {
+	const WALL: readonly Box[] = [floor, box({ x: 0, y: 2, z: 5 }, { x: 10, y: 2, z: 0.5 })];
+	const bumps = (yaw: number, steps = 200) => {
+		let pilot = createPilot({ x: 0, y: 0, z: 0 }, yaw);
+		const out: number[] = [];
+		for (let t = 0; t < steps; t++) {
+			const step = stepPilot(
+				pilot,
+				{ ...STAND_STILL, forward: 1, sprint: true },
+				STEP_MS,
+				PILOT,
+				WALL
+			);
+			pilot = step.pilot;
+			if (step.bump) out.push(step.bump);
+		}
+		return out;
+	};
+	it('says how fast it went into a wall as that stops it, and not for pushing on it', () => {
+		const straight = bumps(0);
+		expect(straight[0]).toBeCloseTo(PILOT.sprint, 0);
+		expect(straight.length).toBeLessThanOrEqual(2);
+	});
+	it('is only the part of the run into its face, and nothing in the open', () => {
+		const slant = bumps(1);
+		expect(slant.length).toBeLessThanOrEqual(2);
+		expect(slant[0]).toBeCloseTo(PILOT.sprint * Math.cos(1), 0);
+		expect(bumps(Math.PI, 60)).toEqual([]);
+	});
+});

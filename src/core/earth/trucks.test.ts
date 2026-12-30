@@ -422,9 +422,21 @@ describe('spending scrap (#3438)', () => {
 			expect(apart(at, run.cars![0]!)).toBeGreaterThan(1.2);
 		}
 		expect(apart(lying[0]!.at, lying[1]!.at)).toBeGreaterThan(MINE.across);
-		const [mine] = lying;
-		const beside = placePilot(step.run, rules, { ...mine!.at, z: mine!.at.z - 0.5 }, 0);
-		expect(heldBy(last(play(beside, 1, use)), rules)).toEqual({ kind: 'mine' });
+		// Pick the mine from the side away from the truck's repair kit rack.
+		const picked = lying.find((m) => {
+			const tail = truckTail(trucks[0]!, 0);
+			const dx = m.at.x - tail.x,
+				dz = m.at.z - tail.z;
+			const l = Math.hypot(dx, dz) || 1;
+			const beside = placePilot(
+				step.run,
+				rules,
+				{ ...m.at, x: m.at.x + (dx / l) * 1.0, z: m.at.z + (dz / l) * 1.0 },
+				0
+			);
+			return heldBy(last(play(beside, 1, use)), rules)?.kind === 'mine';
+		});
+		expect(picked, 'a bought mine can be picked up').toBeDefined();
 		// Bought again and again: each pair has its own place, until there is none.
 		let more = step.run;
 		let sold = 1;
