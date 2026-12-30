@@ -54,10 +54,10 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 				(id) =>
 					![
 						'music',
-						// Player-supplied local music (#3581), in the menu too.
+						// Player-supplied local music (#3581, #3744), in the menu too.
 						'own-music-pick',
+						'own-music-folder',
 						'own-music-allow',
-						'own-music-files',
 						'own-music-reset',
 						'sound',
 						'experiments-reload',

@@ -1,8 +1,10 @@
 /**
- * Manages player-supplied local music (#3581): picking a folder or files,
- * persisting across reloads via IndexedDB, streaming via object URLs (never
- * decoding whole songs to memory), live fallback on missing/unplayable files,
- * and one-press return to the game's own score.
+ * Manages player-supplied local music (#3581, #3744): picking a single file for
+ * any moment slot, picking a folder to quick-fill by name (with hand-picked
+ * slots always winning), persisting across reloads via IndexedDB, streaming via
+ * object URLs (never decoding whole songs to memory), live fallback on
+ * missing/unplayable/lost files, and per-slot or one-press return to the game's
+ * own score.
  *
  * Privacy rule: files, file names and lengths never leave the device and never
  * appear in thrown errors, crash reports, frame captures, scores or network
@@ -54,6 +56,10 @@ export interface CustomMusicController {
 	subscribe(listener: () => void): () => void;
 	/** Restores a prior selection in the background without blocking boot. */
 	restore(): Promise<void>;
+	/** Picks a single audio file for one moment slot (#3744); always wins over folder fills. */
+	pickSlotFile(id: MusicMomentId, file: File | PickedFileLike): Promise<void>;
+	/** Returns one slot to the game's own music (#3744), leaving other slots alone. */
+	clearSlot(id: MusicMomentId): Promise<void>;
 	/**
 	 * Picks a folder via `showDirectoryPicker`. Returns:
 	 * - `'picked'` if a folder was chosen and applied
@@ -73,6 +79,32 @@ export interface CustomMusicController {
 	/** One press back to the game's own music; forgets stored files and revokes URLs. */
 	clear(): Promise<void>;
 }
+
+interface ManualEntry {
+	readonly blob: Blob;
+	readonly name: string;
+	url: string | null;
+	unplayable: boolean;
+}
+
+interface FolderTrackEntry {
+	readonly name?: string;
+	url: string | null;
+	status: 'custom' | 'missing' | 'unplayable';
+}
+
+type FolderSource =
+	| { readonly kind: 'none' }
+	| {
+			readonly kind: 'directory';
+			readonly handle: DirectoryHandleLike;
+			expectedSlots: readonly MusicMomentId[];
+			permission: 'granted' | 'prompt' | 'denied';
+	  }
+	| {
+			readonly kind: 'files';
+			readonly files: Map<MusicMomentId, StoredBlobTrack>;
+	  };
 
 function browserDirectoryPicker(): DirectoryPickerFn | null {
 	const win = globalThis as { showDirectoryPicker?: DirectoryPickerFn };
@@ -107,11 +139,16 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 	const revokeObjectURL = deps.revokeObjectURL ?? ((url: string) => URL.revokeObjectURL(url));
 
 	const listeners = new Set<() => void>();
-	const urls = new Map<MusicMomentId, string>();
-	let savedDirectory: DirectoryHandleLike | null = null;
-	let savedExpectedSlots: readonly MusicMomentId[] = [];
+	const activeUrls = new Map<MusicMomentId, string>();
+	const manualTracks = new Map<MusicMomentId, ManualEntry>();
+	const folderTracks = new Map<MusicMomentId, FolderTrackEntry>();
+	const clearedFolderSlots = new Set<MusicMomentId>();
+	const lostSlots = new Set<MusicMomentId>();
+	let folderSource: FolderSource = { kind: 'none' };
+
 	let state: CustomMusicSnapshot = {
 		active: false,
+		hasFolder: false,
 		needsPermission: false,
 		showPanel: false,
 		slots: {},
@@ -124,11 +161,6 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 		for (const listener of listeners) listener();
 	}
 
-	function setState(next: CustomMusicSnapshot) {
-		state = next;
-		emit();
-	}
-
 	function revoke(url: string) {
 		try {
 			revokeObjectURL(url);
@@ -137,36 +169,186 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 		}
 	}
 
+	function collectFolderUrls(): string[] {
+		const out: string[] = [];
+		for (const entry of folderTracks.values()) {
+			if (entry.url) out.push(entry.url);
+		}
+		return out;
+	}
+
+	function collectAllUrls(): string[] {
+		const out = collectFolderUrls();
+		for (const entry of manualTracks.values()) {
+			if (entry.url) out.push(entry.url);
+		}
+		return out;
+	}
+
+	function buildRecord(): StoredCustomMusic | null {
+		const manualObj: Partial<Record<MusicMomentId, StoredBlobTrack>> = {};
+		let hasManual = false;
+		for (const [id, entry] of manualTracks) {
+			manualObj[id] = { blob: entry.blob, name: entry.name };
+			hasManual = true;
+		}
+		const cleared = [...clearedFolderSlots];
+		const extras = {
+			...(hasManual ? { manual: manualObj } : {}),
+			...(cleared.length > 0 ? { cleared } : {})
+		};
+
+		if (folderSource.kind === 'directory' && folderSource.permission !== 'denied') {
+			return {
+				kind: 'directory',
+				handle: folderSource.handle,
+				matchedSlots: folderSource.expectedSlots,
+				...extras
+			};
+		}
+		if (folderSource.kind === 'files' && folderSource.files.size > 0) {
+			const filesObj: Partial<Record<MusicMomentId, StoredBlobTrack>> = {};
+			for (const [id, track] of folderSource.files) filesObj[id] = track;
+			return {
+				kind: 'files',
+				files: filesObj,
+				...extras
+			};
+		}
+		if (hasManual) {
+			return {
+				kind: 'files',
+				files: {},
+				manual: manualObj
+			};
+		}
+		return null;
+	}
+
 	/**
-	 * Swaps the songs and the state together, then revokes the old songs' URLs:
-	 * the listeners move the `<audio>` elements off them first, so none is ever
-	 * playing a URL that is gone.
+	 * Recomputes effective URLs and snapshot from manual picks + folder fills,
+	 * notifies listeners so `<audio>` elements move off replaced URLs first,
+	 * then revokes any `deadUrls`.
 	 */
-	function swapSongs(nextUrls: ReadonlyMap<MusicMomentId, string>, next: CustomMusicSnapshot) {
-		const old = [...urls.values()];
-		urls.clear();
-		for (const [id, url] of nextUrls) urls.set(id, url);
-		setState(next);
-		for (const url of old) revoke(url);
+	function commit(notice: CustomMusicNotice, showPanel: boolean, deadUrls: readonly string[] = []) {
+		const nextUrls = new Map<MusicMomentId, string>();
+		const nextSlots: Partial<Record<MusicMomentId, SlotStatus>> = {};
+
+		const promptSlots =
+			folderSource.kind === 'directory' && folderSource.permission === 'prompt'
+				? folderSource.expectedSlots
+				: null;
+		let waitingFolderSlots = 0;
+
+		for (const moment of ACTIVE_MUSIC_MOMENTS) {
+			const manual = manualTracks.get(moment.id);
+			if (manual) {
+				if (manual.unplayable || !manual.url) {
+					nextSlots[moment.id] = {
+						kind: 'unplayable',
+						fileName: manual.name,
+						source: 'manual'
+					};
+				} else {
+					nextUrls.set(moment.id, manual.url);
+					nextSlots[moment.id] = {
+						kind: 'custom',
+						fileName: manual.name,
+						source: 'manual'
+					};
+				}
+				continue;
+			}
+
+			if (!clearedFolderSlots.has(moment.id)) {
+				if (promptSlots && promptSlots.includes(moment.id)) {
+					nextSlots[moment.id] = { kind: 'needsPermission' };
+					waitingFolderSlots++;
+					continue;
+				}
+				const folder = folderTracks.get(moment.id);
+				if (folder) {
+					if (folder.status === 'custom' && folder.url) {
+						nextUrls.set(moment.id, folder.url);
+						nextSlots[moment.id] = {
+							kind: 'custom',
+							fileName: folder.name ?? '',
+							source: 'folder'
+						};
+					} else if (folder.status === 'missing') {
+						nextSlots[moment.id] = {
+							kind: 'missing',
+							...(folder.name ? { fileName: folder.name } : {})
+						};
+					} else {
+						nextSlots[moment.id] = {
+							kind: 'unplayable',
+							...(folder.name ? { fileName: folder.name } : {}),
+							source: 'folder'
+						};
+					}
+					continue;
+				}
+			}
+
+			if (lostSlots.has(moment.id)) {
+				nextSlots[moment.id] = { kind: 'lost' };
+			}
+		}
+
+		const needsPermission =
+			promptSlots !== null && (waitingFolderSlots > 0 || promptSlots.length === 0);
+		const hasFolder =
+			(folderSource.kind === 'directory' && folderSource.permission !== 'denied') ||
+			(folderSource.kind === 'files' && folderSource.files.size > 0);
+		const active =
+			manualTracks.size > 0 ||
+			folderTracks.size > 0 ||
+			needsPermission ||
+			(folderSource.kind === 'directory' && folderSource.permission === 'granted') ||
+			notice === 'noMatches';
+
+		activeUrls.clear();
+		for (const [id, url] of nextUrls) activeUrls.set(id, url);
+
+		state = {
+			active,
+			hasFolder,
+			needsPermission,
+			showPanel,
+			slots: nextSlots,
+			notice
+		};
+		emit();
+		for (const url of deadUrls) revoke(url);
 	}
 
 	/**
 	 * Keeps the choice for the next visit. One that cannot be kept takes the
 	 * earlier one with it, or that would be back after a reload.
 	 */
-	async function persist(record: StoredCustomMusic, gen: number) {
+	async function persist(record: StoredCustomMusic | null, gen: number) {
+		if (!record) {
+			await storage.clear();
+			return;
+		}
 		const saved = await storage.save(record);
 		if (gen !== generation || saved === 'ok') return;
 		await storage.clear();
 		if (gen !== generation) return;
-		if (saved === 'quota' && urls.size > 0) setState({ ...state, notice: 'quotaExceeded' });
+		if (saved === 'quota' && activeUrls.size > 0) {
+			state = { ...state, notice: 'quotaExceeded' };
+			emit();
+		}
 	}
 
 	async function scanDirectory(
 		handle: DirectoryHandleLike,
 		expectedSlots: readonly MusicMomentId[],
 		gen: number,
-		keep: boolean
+		keep: boolean,
+		preserveCleared: boolean,
+		extraDead: readonly string[] = []
 	): Promise<void> {
 		const entries: (FileCandidate & { handle: FileHandleLike })[] = [];
 		try {
@@ -178,61 +360,76 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 			}
 		} catch (error) {
 			if (gen !== generation) return;
-			savedDirectory = null;
-			savedExpectedSlots = [];
-			swapSongs(new Map(), {
-				active: false,
-				needsPermission: false,
-				showPanel: true,
-				slots: {},
-				notice: isNotFoundError(error) ? 'folderMissing' : 'permissionDenied'
-			});
+			const dead = [...extraDead, ...collectFolderUrls()];
+			folderTracks.clear();
+			folderSource = { kind: 'none' };
+			commit(isNotFoundError(error) ? 'folderMissing' : 'permissionDenied', true, dead);
 			return;
 		}
 		if (gen !== generation) return;
 
+		if (!preserveCleared) clearedFolderSlots.clear();
+
 		const matched = matchMusicFiles(entries, ACTIVE_MUSIC_MOMENTS);
-		const nextSlots: Partial<Record<MusicMomentId, SlotStatus>> = {};
-		const nextUrls = new Map<MusicMomentId, string>();
+		const nextFolderTracks = new Map<MusicMomentId, FolderTrackEntry>();
 		const matchedIds: MusicMomentId[] = [];
+		const createdNow: string[] = [];
 
 		for (const moment of ACTIVE_MUSIC_MOMENTS) {
 			const candidate = matched[moment.id];
 			if (!candidate) {
-				if (expectedSlots.includes(moment.id)) {
-					nextSlots[moment.id] = { kind: 'missing' };
+				if (
+					expectedSlots.includes(moment.id) &&
+					!manualTracks.has(moment.id) &&
+					!clearedFolderSlots.has(moment.id)
+				) {
+					nextFolderTracks.set(moment.id, { url: null, status: 'missing' });
 				}
+				continue;
+			}
+			// Hand-picked or explicitly cleared slots keep their state; still record the match
+			// so expectedSlots accurately reflects what the folder provides.
+			if (manualTracks.has(moment.id) || clearedFolderSlots.has(moment.id)) {
+				matchedIds.push(moment.id);
 				continue;
 			}
 			try {
 				const file = await candidate.handle.getFile();
 				if (gen !== generation) {
-					for (const url of nextUrls.values()) revokeObjectURL(url);
+					for (const url of createdNow) revoke(url);
 					return;
 				}
-				nextUrls.set(moment.id, createObjectURL(file));
-				nextSlots[moment.id] = { kind: 'custom', fileName: candidate.name };
+				const url = createObjectURL(file);
+				createdNow.push(url);
+				nextFolderTracks.set(moment.id, { name: candidate.name, url, status: 'custom' });
 				matchedIds.push(moment.id);
+				lostSlots.delete(moment.id);
 			} catch {
 				// File vanished or became unreadable between listing and opening: fall back that slot only.
-				nextSlots[moment.id] = { kind: 'missing', fileName: candidate.name };
+				nextFolderTracks.set(moment.id, {
+					name: candidate.name,
+					url: null,
+					status: 'missing'
+				});
 			}
 		}
 		if (gen !== generation) {
-			for (const url of nextUrls.values()) revokeObjectURL(url);
+			for (const url of createdNow) revoke(url);
 			return;
 		}
 
-		savedDirectory = handle;
-		savedExpectedSlots = matchedIds;
-		swapSongs(nextUrls, {
-			active: true,
-			needsPermission: false,
-			showPanel: true,
-			slots: nextSlots,
-			notice: matchedIds.length === 0 ? 'noMatches' : 'none'
-		});
-		if (keep) await persist({ kind: 'directory', handle, matchedSlots: matchedIds }, gen);
+		const dead = [...extraDead, ...collectFolderUrls()];
+		folderTracks.clear();
+		for (const [id, entry] of nextFolderTracks) folderTracks.set(id, entry);
+		folderSource = {
+			kind: 'directory',
+			handle,
+			expectedSlots: matchedIds,
+			permission: 'granted'
+		};
+
+		commit(matchedIds.length === 0 ? 'noMatches' : 'none', true, dead);
+		if (keep) await persist(buildRecord(), gen);
 	}
 
 	return {
@@ -240,7 +437,7 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 
 		snapshot: () => state,
 
-		urlFor: (id) => urls.get(id) ?? null,
+		urlFor: (id) => activeUrls.get(id) ?? null,
 
 		subscribe(listener) {
 			listeners.add(listener);
@@ -249,81 +446,185 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 
 		async restore() {
 			const gen = ++generation;
-			const { record, evicted } = await storage.load();
+			const { record, evicted, evictedSlots } = await storage.load();
 			if (gen !== generation) return;
 
 			if (!record) {
 				if (evicted) {
-					setState({
-						active: false,
-						needsPermission: false,
-						showPanel: true,
-						slots: {},
-						notice: 'storageCleared'
-					});
+					for (const id of evictedSlots ?? []) lostSlots.add(id);
+					commit('storageCleared', true);
 				}
 				return;
+			}
+
+			// Query directory permission before mutating state so a concurrent user action
+			// that bumps `generation` during the await never has its URLs or tracks touched.
+			let dirPerm: 'granted' | 'denied' | 'prompt' = 'granted';
+			if (record.kind === 'directory' && typeof record.handle.queryPermission === 'function') {
+				try {
+					dirPerm = await record.handle.queryPermission({ mode: 'read' });
+				} catch {
+					dirPerm = 'denied';
+				}
+				if (gen !== generation) return;
+			}
+
+			const dead = collectAllUrls();
+			manualTracks.clear();
+			folderTracks.clear();
+			clearedFolderSlots.clear();
+			lostSlots.clear();
+			folderSource = { kind: 'none' };
+
+			for (const id of record.cleared ?? []) clearedFolderSlots.add(id);
+
+			// Restore hand-picked slots first: they work immediately with no directory permission.
+			if (record.manual) {
+				for (const moment of ACTIVE_MUSIC_MOMENTS) {
+					const entry = record.manual[moment.id];
+					if (!entry) continue;
+					if (!entry.blob) {
+						lostSlots.add(moment.id);
+						continue;
+					}
+					try {
+						const url = createObjectURL(entry.blob);
+						manualTracks.set(moment.id, {
+							blob: entry.blob,
+							name: entry.name,
+							url,
+							unplayable: false
+						});
+					} catch {
+						manualTracks.set(moment.id, {
+							blob: entry.blob,
+							name: entry.name,
+							url: null,
+							unplayable: true
+						});
+					}
+				}
 			}
 
 			if (record.kind === 'directory') {
-				savedDirectory = record.handle;
-				savedExpectedSlots = record.matchedSlots ?? [];
-				let perm: 'granted' | 'denied' | 'prompt' = 'granted';
-				if (typeof record.handle.queryPermission === 'function') {
-					try {
-						perm = await record.handle.queryPermission({ mode: 'read' });
-					} catch {
-						perm = 'denied';
-					}
-				}
-				if (gen !== generation) return;
-				if (perm === 'granted') {
-					await scanDirectory(record.handle, savedExpectedSlots, gen, false);
+				const expected = record.matchedSlots ?? [];
+				if (dirPerm === 'granted') {
+					await scanDirectory(record.handle, expected, gen, false, true, dead);
 					return;
 				}
-				if (perm === 'prompt') {
-					const slots: Partial<Record<MusicMomentId, SlotStatus>> = {};
-					for (const id of savedExpectedSlots) slots[id] = { kind: 'needsPermission' };
-					setState({
-						active: true,
-						needsPermission: true,
-						showPanel: true,
-						slots,
-						notice: 'needsPermission'
-					});
+				if (dirPerm === 'prompt') {
+					folderSource = {
+						kind: 'directory',
+						handle: record.handle,
+						expectedSlots: expected,
+						permission: 'prompt'
+					};
+					const needsFolder =
+						expected.length === 0 ||
+						expected.some((id) => !manualTracks.has(id) && !clearedFolderSlots.has(id));
+					commit(needsFolder ? 'needsPermission' : 'none', true, dead);
 					return;
 				}
-				// Permission denied: fall back cleanly to the game's tracks.
-				setState({
-					active: false,
-					needsPermission: false,
-					showPanel: true,
-					slots: {},
-					notice: 'permissionDenied'
-				});
+				// Permission denied: folder falls back cleanly while manual picks still play.
+				folderSource = {
+					kind: 'directory',
+					handle: record.handle,
+					expectedSlots: expected,
+					permission: 'denied'
+				};
+				commit('permissionDenied', true, dead);
 				return;
 			}
 
-			// Stored blob files (Firefox / Safari / file picker fallback).
-			const nextSlots: Partial<Record<MusicMomentId, SlotStatus>> = {};
-			const nextUrls = new Map<MusicMomentId, string>();
+			// Stored blob files (Firefox / Safari / file picker fallback / manual-only saves).
+			const restoredFolderFiles = new Map<MusicMomentId, StoredBlobTrack>();
 			for (const moment of ACTIVE_MUSIC_MOMENTS) {
+				if (clearedFolderSlots.has(moment.id)) continue;
 				const entry = record.files[moment.id];
-				if (!entry || !entry.blob) continue;
+				if (!entry) continue;
+				if (!entry.blob) {
+					if (!manualTracks.has(moment.id)) lostSlots.add(moment.id);
+					continue;
+				}
+				restoredFolderFiles.set(moment.id, entry);
+				if (manualTracks.has(moment.id)) continue;
 				try {
-					nextUrls.set(moment.id, createObjectURL(entry.blob));
-					nextSlots[moment.id] = { kind: 'custom', fileName: entry.name };
+					const url = createObjectURL(entry.blob);
+					folderTracks.set(moment.id, { name: entry.name, url, status: 'custom' });
 				} catch {
-					nextSlots[moment.id] = { kind: 'unplayable', fileName: entry.name };
+					folderTracks.set(moment.id, { name: entry.name, url: null, status: 'unplayable' });
 				}
 			}
-			swapSongs(nextUrls, {
-				active: true,
-				needsPermission: false,
-				showPanel: true,
-				slots: nextSlots,
-				notice: nextUrls.size === 0 ? 'noMatches' : 'none'
-			});
+			folderSource =
+				restoredFolderFiles.size > 0
+					? { kind: 'files', files: restoredFolderFiles }
+					: { kind: 'none' };
+
+			const anyLoaded = manualTracks.size > 0 || folderTracks.size > 0;
+			commit(anyLoaded ? 'none' : lostSlots.size > 0 ? 'storageCleared' : 'noMatches', true, dead);
+		},
+
+		async pickSlotFile(id, rawFile) {
+			const gen = ++generation;
+			const blob = rawFile instanceof Blob ? rawFile : (rawFile.blob ?? new Blob());
+			const dead: string[] = [];
+			const prevManual = manualTracks.get(id);
+			if (prevManual?.url) dead.push(prevManual.url);
+			// Hand pick supersedes any folder track for this slot, so its URL is no longer needed.
+			const prevFolder = folderTracks.get(id);
+			if (prevFolder?.url) {
+				dead.push(prevFolder.url);
+				folderTracks.delete(id);
+			}
+			lostSlots.delete(id);
+			clearedFolderSlots.delete(id);
+
+			try {
+				const url = createObjectURL(blob);
+				manualTracks.set(id, { blob, name: rawFile.name, url, unplayable: false });
+			} catch {
+				manualTracks.set(id, { blob, name: rawFile.name, url: null, unplayable: true });
+			}
+
+			const nextNotice: CustomMusicNotice = state.needsPermission ? 'needsPermission' : 'none';
+			commit(nextNotice, true, dead);
+			await persist(buildRecord(), gen);
+		},
+
+		async clearSlot(id) {
+			const gen = ++generation;
+			const dead: string[] = [];
+			const prevManual = manualTracks.get(id);
+			if (prevManual) {
+				if (prevManual.url) dead.push(prevManual.url);
+				manualTracks.delete(id);
+			}
+			const prevFolder = folderTracks.get(id);
+			if (prevFolder) {
+				if (prevFolder.url) dead.push(prevFolder.url);
+				folderTracks.delete(id);
+			}
+			if (folderSource.kind === 'files') {
+				folderSource.files.delete(id);
+				if (folderSource.files.size === 0) folderSource = { kind: 'none' };
+			} else if (folderSource.kind === 'directory') {
+				clearedFolderSlots.add(id);
+			}
+			lostSlots.delete(id);
+
+			const stillWaitingDir =
+				folderSource.kind === 'directory' &&
+				folderSource.permission === 'prompt' &&
+				folderSource.expectedSlots.some(
+					(slotId) => !manualTracks.has(slotId) && !clearedFolderSlots.has(slotId)
+				);
+			const nextNotice: CustomMusicNotice = stillWaitingDir
+				? 'needsPermission'
+				: state.notice === 'storageCleared' && lostSlots.size > 0
+					? 'storageCleared'
+					: 'none';
+			commit(nextNotice, state.showPanel, dead);
+			await persist(buildRecord(), gen);
 		},
 
 		async pickDirectory() {
@@ -337,7 +638,7 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 				return 'fallback';
 			}
 			const gen = ++generation;
-			await scanDirectory(handle, [], gen, true);
+			await scanDirectory(handle, [], gen, true, false);
 			return 'picked';
 		},
 
@@ -353,40 +654,37 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 				};
 			});
 			const matched = matchMusicFiles(candidates, ACTIVE_MUSIC_MOMENTS);
-			const nextSlots: Partial<Record<MusicMomentId, SlotStatus>> = {};
-			const nextUrls = new Map<MusicMomentId, string>();
-			const toStore: Partial<Record<MusicMomentId, StoredBlobTrack>> = {};
+			const dead = collectFolderUrls();
+			folderTracks.clear();
+			clearedFolderSlots.clear();
+			const toStore = new Map<MusicMomentId, StoredBlobTrack>();
 
+			let matchedCount = 0;
 			for (const moment of ACTIVE_MUSIC_MOMENTS) {
 				const picked = matched[moment.id];
 				if (!picked) continue;
+				matchedCount++;
+				// Hand-picked slots always win over folder fills (#3744).
+				if (manualTracks.has(moment.id)) continue;
 				try {
-					nextUrls.set(moment.id, createObjectURL(picked.blob));
-					nextSlots[moment.id] = { kind: 'custom', fileName: picked.name };
-					toStore[moment.id] = { blob: picked.blob, name: picked.name };
+					const url = createObjectURL(picked.blob);
+					folderTracks.set(moment.id, { name: picked.name, url, status: 'custom' });
+					toStore.set(moment.id, { blob: picked.blob, name: picked.name });
+					lostSlots.delete(moment.id);
 				} catch {
-					nextSlots[moment.id] = { kind: 'unplayable', fileName: picked.name };
+					folderTracks.set(moment.id, { name: picked.name, url: null, status: 'unplayable' });
 				}
 			}
 
-			savedDirectory = null;
-			savedExpectedSlots = [];
-			swapSongs(nextUrls, {
-				active: true,
-				needsPermission: false,
-				showPanel: true,
-				slots: nextSlots,
-				notice: nextUrls.size === 0 ? 'noMatches' : 'none'
-			});
-			// Nothing matched: nothing to keep, and the songs picked before are forgotten too.
-			if (nextUrls.size > 0) await persist({ kind: 'files', files: toStore }, gen);
-			else await storage.clear();
+			folderSource = toStore.size > 0 ? { kind: 'files', files: toStore } : { kind: 'none' };
+			commit(matchedCount === 0 ? 'noMatches' : 'none', true, dead);
+			await persist(buildRecord(), gen);
 		},
 
 		async allowAccess() {
-			if (!savedDirectory) return;
-			const handle = savedDirectory;
-			const expected = savedExpectedSlots;
+			if (folderSource.kind !== 'directory') return;
+			const handle = folderSource.handle;
+			const expected = folderSource.expectedSlots;
 			const gen = ++generation;
 			let perm: 'granted' | 'denied' | 'prompt' = 'granted';
 			if (typeof handle.requestPermission === 'function') {
@@ -398,52 +696,54 @@ export function createCustomMusic(deps: CustomMusicDeps = {}): CustomMusicContro
 			}
 			if (gen !== generation) return;
 			if (perm !== 'granted') {
-				setState({
-					active: false,
-					needsPermission: false,
-					showPanel: true,
-					slots: {},
-					notice: 'permissionDenied'
-				});
+				folderSource = {
+					kind: 'directory',
+					handle,
+					expectedSlots: expected,
+					permission: 'denied'
+				};
+				commit('permissionDenied', true);
 				return;
 			}
-			await scanDirectory(handle, expected, gen, true);
+			await scanDirectory(handle, expected, gen, true, true);
 		},
 
 		reportUnplayable(id) {
-			const current = state.slots[id];
-			if (!current || current.kind !== 'custom') return;
-			const broken = urls.get(id);
-			urls.delete(id);
-			setState({
-				...state,
-				slots: {
-					...state.slots,
-					[id]: { kind: 'unplayable', fileName: current.fileName }
-				}
-			});
-			if (broken) revoke(broken);
+			const manual = manualTracks.get(id);
+			if (manual && !manual.unplayable && manual.url) {
+				const broken = manual.url;
+				manual.url = null;
+				manual.unplayable = true;
+				commit(state.notice, state.showPanel, [broken]);
+				return;
+			}
+			const folder = folderTracks.get(id);
+			if (folder && folder.status === 'custom' && folder.url) {
+				const broken = folder.url;
+				folder.url = null;
+				folder.status = 'unplayable';
+				commit(state.notice, state.showPanel, [broken]);
+			}
 		},
 
 		setNotice(notice) {
 			if (state.notice === notice) return;
-			setState({
+			state = {
 				...state,
 				notice
-			});
+			};
+			emit();
 		},
 
 		async clear() {
 			generation++;
-			savedDirectory = null;
-			savedExpectedSlots = [];
-			swapSongs(new Map(), {
-				active: false,
-				needsPermission: false,
-				showPanel: false,
-				slots: {},
-				notice: 'none'
-			});
+			const dead = collectAllUrls();
+			manualTracks.clear();
+			folderTracks.clear();
+			clearedFolderSlots.clear();
+			lostSlots.clear();
+			folderSource = { kind: 'none' };
+			commit('none', false, dead);
 			await storage.clear();
 		}
 	};
