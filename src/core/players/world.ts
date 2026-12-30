@@ -95,6 +95,7 @@ export const OWNER = {
 	street: 'world',
 	ruins: 'world',
 	scouts: 'world',
+	regis: 'world',
 	discs: 'world',
 	swarm: 'world',
 	garages: 'world',

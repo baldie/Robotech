@@ -383,6 +383,7 @@ import {
 } from './earth/scout';
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
+import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
@@ -702,6 +703,8 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
+		/** The Regis, who speaks through one of them at a time (#3916, earth/regis; Experimental `?regis=on`). Absent: she never does. */
+		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
 	} | null;
@@ -1546,6 +1549,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
+	/** The Regis (#3916, earth/regis): the one of them she is in, and what she says through it. Absent without her rules. */
+	readonly regis?: Regis;
 	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
 	readonly discs?: readonly Disc[];
 	/** The missiles a Royal Command Battloid has in the air (#3432, earth/royalSwarm). Absent: none. */
@@ -2124,6 +2129,8 @@ export interface RunStep {
 	readonly minds?: readonly ScoutTold[];
 	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
 	readonly orders?: readonly OrderEvent[];
+	/** A line of the Regis's starting through one of the Invid (#3916, earth/regis), ending, or cut short. Absent: none did. */
+	readonly regis?: readonly RegisSaid[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
 	/** What every armed Invid's weapons did this step (#3747, earth/invidWeaponEvents): charges, cancels and shots. */
