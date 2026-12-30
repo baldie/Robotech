@@ -1401,10 +1401,11 @@ export interface Run {
 	readonly raid?: Raid | null;
 	/**
 	 * A Use press a frozen step dropped (#1564: the press that skipped a
-	 * cutscene, or one under MIA), or the press that got in (#1490), got out or
-	 * picked something up (#3201), has its release still to come, as a tap (#920)
-	 * on a later sample: true until that tap is read and spent with it, or the
-	 * press turns into a hold (no tap then). Absent or false: none owed.
+	 * cutscene, or one under MIA), or the press that got in (#1490), got out,
+	 * picked something up (#3201), or took an item off a rack or shelf (#3938),
+	 * has its release still to come, as a tap (#920) on a later sample: true
+	 * until that tap is read and spent with it, or the press turns into a hold
+	 * (no tap then). Absent or false: none owed.
 	 */
 	readonly tapOwed?: boolean;
 	/**
@@ -3780,6 +3781,22 @@ function freshSong(run: Run): Run {
 }
 
 /**
+ * The playing boombox destroyed by what blew up beside it this step (#450):
+ * the song cuts out, and every held Zentraedi wakes. The same `step` if not.
+ * On its own, as the Destroid's cutscene has it too (#3941).
+ */
+function songBlown(step: RunStep, { sites, tuning }: CassetteRules): RunStep {
+	const { run } = step;
+	const stereo = run.cassette?.phase === 'playing' ? playingStereo(run.cassette, sites) : null;
+	if (!stereo) return step;
+	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
+	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
+	if (!stereoBlown(stereo.at, killed, dumbs, tuning)) return step;
+	const event = step.cassette ?? { taken: false, played: false, silenced: false };
+	return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+}
+
+/**
  * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
  * this step (the song cuts out, and every held Zentraedi wakes), or the song
  * played out in full (#1969, the same); else, while it plays and once it has
@@ -3788,6 +3805,8 @@ function freshSong(run: Run): Run {
  * nearest held is the cutscene's.
  */
 function song(step: RunStep, rules: CassetteRules): RunStep {
+	const blown = songBlown(step, rules);
+	if (blown !== step) return blown;
 	const { run } = step;
 	const c = run.cassette;
 	if (!c || c.phase !== 'playing') return step;
@@ -3797,11 +3816,7 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const stereo = playing.at;
 	const on = c.on ?? 0;
 	const spots = rules.spots?.[on] ?? [];
-	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
-	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
-	if (stereoBlown(stereo, killed, dumbs, tuning))
-		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
 	// The rest of it, once a tick (#2429).
 	if (worldDone(run)) return step;
 	// Played out in full (#1969): it stops, and every Zentraedi it still holds wakes.
@@ -4711,19 +4726,31 @@ function useRepair(
  */
 function sounded(step: RunStep, rules: RunRules): Run {
 	const { worldNoise: before, ...run } = step.run;
-	const t = rules.roam!.worldNoise;
-	const world = t
-		? worldNoises(
-				{ events: step.events, blasts: step.intruderFire?.blasts, strikes: step.beacon?.landed },
-				t
-			)
-		: [];
+	const world = worldRacket(step, rules);
 	const all = worldDone(step.run) && before ? [...before, ...world] : world;
 	return {
 		...run,
 		noise: playerRacket(step, rules),
 		...(all.length ? { worldNoise: all } : {})
 	};
+}
+
+/** What the world made heard this step (#1150): nothing with world noise off. */
+function worldRacket(step: RunStep, rules: RunRules): Noise[] {
+	const t = rules.roam?.alert && rules.roam.worldNoise;
+	if (!t) return [];
+	return worldNoises(
+		{ events: step.events, blasts: step.intruderFire?.blasts, strikes: step.beacon?.landed },
+		t
+	);
+}
+
+/** `step` with its world noise added to what is not yet heard (#3941): the foes held, none has listened. */
+function noiseKept(step: RunStep, rules: RunRules): RunStep {
+	const made = worldRacket(step, rules);
+	if (!made.length) return step;
+	const { run } = step;
+	return { ...step, run: { ...run, worldNoise: [...(run.worldNoise ?? []), ...made] } };
 }
 
 /** A foe's quarry with its own sounds left out (#1150): `foe` is its id (#1540, `idOf`). */
@@ -4967,7 +4994,8 @@ function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead
  * holds them, so nothing can hurt them; the foes held where they stand, guns
  * quiet; the strike plays on, its rounds landing as they would. A press
  * skips it: the volley fired if it has not, every round down at once, the
- * strike over.
+ * strike over. A kill beside the playing boombox takes it as in play, and what
+ * the strike made heard waits for the foes to move again (#3941).
  */
 function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const tapped = input.skip?.() ?? false;
@@ -4984,7 +5012,8 @@ function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules.beacon!
 	);
 	// Each foe the rounds hit or bring down reports it (#1098), as under any weapon: its sparks, its fall.
-	return reported(still, step, rules);
+	const seen = reported(still, step, rules);
+	return noiseKept(rules.cassette ? songBlown(seen, rules.cassette) : seen, rules);
 }
 
 /**
@@ -9071,7 +9100,17 @@ function stepBody(
 			beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
 				? useBeacon(handed2, signal, rules)
 				: handed2;
-		return tankStep(placed, dryPress, filling?.told ?? {}, run, rules);
+		// A kit off a rack, or a disc or beacon off its shelf, is a press that already acted (#3938):
+		// its release tap is spent, while keeping the Use held can still flow into a repair.
+		// Not a Battloid's reach-in, whose hand closes on the disc long after its press.
+		const spent =
+			pressed &&
+			onFoot.pilot &&
+			!tap &&
+			(taped.cassette?.taken || fixed.repair?.taken || placed.beacon?.taken)
+				? { ...placed, run: owing(placed.run, true) }
+				: placed;
+		return tankStep(spent, dryPress, filling?.told ?? {}, run, rules);
 	}
 	let climbing = false;
 	const pilot = rules.autopilot;
@@ -9688,7 +9727,9 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 	// Through to the hull with the shield down: told as any hull hit is, the spark, and the kill.
 	const hull = run.death.hits > before.hits || !!step.death?.hull;
 	const mia = (!!run.death.mia && !before.mia) || !!step.death?.mia;
-	return { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
+	const harmed = { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
+	// Told here (#3940): by the step's own report, the harm is already in its "before".
+	return reported(step.run, harmed, rules);
 }
 
 /** Shoved or falling cars skid on (#1343, #2429, #3777), once a tick, whatever this player flies. */
@@ -9747,14 +9788,16 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 		return null;
 	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
 	if (!pilot.grounded) return null;
-	// The beacon's hint (`roof`) takes no press, and a pull (#3227) or a throw (#2900) alone only
-	// the hold, its tap left over (#3343; `useAtOnce` has no taps, and a Veritech in reach comes
-	// first): the car may have it. A repair's tap is the car's on Earth alone (#3435), as in `stepBody`.
+	// The beacon's hint (`roof`) takes no press, and a pull (#3227), a throw (#2900), a fill (#3436)
+	// or a salvage (#3438, #3942) alone takes only the hold, its tap left over (#3343; `useAtOnce`
+	// has no taps, and a Veritech in reach comes first): the car may have it. A repair's tap is the
+	// car's on Earth alone (#3435), as in `stepBody`.
 	const other = useOffer(run, rules);
 	const spare =
 		(other === 'pull' ||
 			other === 'throw' ||
 			other === 'fill' ||
+			other === 'salvage' ||
 			(other === 'repair' && !!run.noMachine)) &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
