@@ -203,15 +203,20 @@ const listOf =
 		Array.isArray(x) && x.length >= least && x.length <= most && x.every(check);
 const isRecord = (x: unknown): x is Record<string, unknown> =>
 	typeof x === 'object' && x !== null && !Array.isArray(x);
-/** Exactly these fields, each as its check says. */
+/** Exactly these fields, each as its check says; `later` ones came after the first parts were kept, and may be missing. */
 const record =
-	<T>(fields: { readonly [K in keyof T]: Check }): Check =>
+	<T>(
+		fields: { readonly [K in keyof Required<T>]: Check },
+		later: readonly (keyof T)[] = []
+	): Check =>
 	(x) => {
 		if (!isRecord(x)) return false;
 		const names = Object.keys(fields);
 		return (
-			Object.keys(x).length === names.length &&
-			names.every((k) => Object.hasOwn(x, k) && fields[k as keyof T](x[k]))
+			Object.keys(x).every((k) => names.includes(k)) &&
+			names.every((k) =>
+				Object.hasOwn(x, k) ? fields[k as keyof T](x[k]) : later.includes(k as keyof T)
+			)
 		);
 	};
 
@@ -226,60 +231,77 @@ const EVENTS_MOST = 10;
 const ms = number(1e6);
 const measured = or('unknown', ms);
 
+const isSupply = record<SupplyAt>({ seed: whole(2 ** 32 - 1), draw: whole(9999) });
 const look = {
+	supply: or(null, isSupply),
 	place: oneOf(PLACES),
 	wave: or(null, whole(9999)),
 	players: whole(99),
 	near,
 	shown: whole(999)
 };
-const isStretch = record<Stretch>({
-	...look,
-	clock: number(1e6),
-	seconds: number(3600),
-	frames: whole(1e6),
-	p5: ms,
-	p50: ms,
-	p95: ms,
-	p99: ms,
-	worst: ms,
-	missed: whole(1e6),
-	slowRun: whole(1e6),
-	dropped: whole(1e6),
-	cpu: measured,
-	step: measured,
-	render: measured,
-	gpu: measured,
-	bodies: listOf(oneOf(BODIES), BODIES.length),
-	drawn: text(/^\d{1,5}x\d{1,5}$/),
-	fell: or(null, whole(9999))
+const isStretch = record<Stretch>(
+	{
+		...look,
+		clock: number(1e6),
+		seconds: number(3600),
+		frames: whole(1e6),
+		p5: ms,
+		p50: ms,
+		p95: ms,
+		p99: ms,
+		worst: ms,
+		missed: whole(1e6),
+		slowRun: whole(1e6),
+		dropped: whole(1e6),
+		cpu: measured,
+		step: measured,
+		render: measured,
+		gpu: measured,
+		bodies: listOf(oneOf(BODIES), BODIES.length),
+		drawn: text(/^\d{1,5}x\d{1,5}$/),
+		fell: or(null, whole(9999))
+	},
+	['supply']
+);
+const isLoad = record<Load>({
+	from: oneOf(LOADED_FROM),
+	place: oneOf(PLACES),
+	ms: measured
 });
-const isFreeze = record<Freeze>({
-	...look,
-	ms,
-	clock: number(1e6),
-	body: oneOf(BODIES),
-	since: number(1e6),
-	after: listOf(text(/^[a-zA-Z]{1,24}$/), EVENTS_MOST)
-});
-const checkPart = record<TimingsPart>({
-	v: (x) => x === 1,
-	id: text(/^[0-9a-f]{12}$/),
-	part: whole(999),
-	day: (x) => isDay(x),
-	build: text(/^[\w#.-]{1,40}$/),
-	device: oneOf(['phone', 'pc']),
-	browser: text(
-		/^(unknown|(Chrome|Edge|Firefox|Safari|Samsung|Opera) \d{1,4} on (Android|iOS|Windows|macOS|Linux|ChromeOS))$/
-	),
-	chip: text(/^(?!.*\/\/)[\w .,:()/+-]{1,120}$/),
-	screen: text(/^\d{1,5}x\d{1,5} at \d{1,2}(\.\d{1,2})?$/),
-	seed: or(null, whole(2 ** 32)),
-	firstFrame: measured,
-	options: listOf(text(OPTION), OPTIONS_MOST),
-	stretches: listOf(isStretch, TIMINGS.stretches, 1),
-	freezes: listOf(isFreeze, TIMINGS.freezes)
-});
+const isFreeze = record<Freeze>(
+	{
+		...look,
+		ms,
+		clock: number(1e6),
+		body: oneOf(BODIES),
+		since: number(1e6),
+		after: listOf(text(/^[a-zA-Z]{1,24}$/), EVENTS_MOST)
+	},
+	['supply']
+);
+const checkPart = record<TimingsPart>(
+	{
+		v: (x) => x === 1,
+		id: text(/^[0-9a-f]{12}$/),
+		part: whole(999),
+		day: (x) => isDay(x),
+		build: text(/^[\w#.-]{1,40}$/),
+		device: oneOf(['phone', 'pc']),
+		browser: text(
+			/^(unknown|(Chrome|Edge|Firefox|Safari|Samsung|Opera) \d{1,4} on (Android|iOS|Windows|macOS|Linux|ChromeOS))$/
+		),
+		chip: text(/^(?!.*\/\/)[\w .,:()/+-]{1,120}$/),
+		screen: text(/^\d{1,5}x\d{1,5} at \d{1,2}(\.\d{1,2})?$/),
+		seed: or(null, whole(2 ** 32)),
+		firstFrame: measured,
+		loads: listOf(isLoad, TIMINGS.loads),
+		options: listOf(text(OPTION), OPTIONS_MOST),
+		stretches: listOf(isStretch, TIMINGS.stretches, 1),
+		freezes: listOf(isFreeze, TIMINGS.freezes)
+	},
+	['loads']
+);
 
 export const isDay = (x: unknown): x is string =>
 	typeof x === 'string' && DAY.test(x) && !Number.isNaN(Date.parse(x));
@@ -306,9 +328,12 @@ export function optionWords(line: string): string[] {
 	return [...words].slice(0, OPTIONS_MOST);
 }
 
-/** The options a session in a shared world may name. */
+/** Link words that hold a seed: a link's own, but a shared world may have been made from it. */
+export const SEED_WORDS: readonly string[] = ['cityseed', 'supplyseed', 'supplydraw'];
+
+/** The options a session in a shared world may name: no seed, which could say which world it is. */
 export function sharedOptions(options: readonly string[]): readonly string[] {
-	return options;
+	return options.filter((o) => !SEED_WORDS.includes(o.split('=')[0]!));
 }
 
 const BROWSERS: readonly (readonly [string, RegExp])[] = [
@@ -348,7 +373,7 @@ export function chipName(renderer: string): string {
 	return name || 'unknown';
 }
 
-/** The first frame's time, ms: unknown if the page was in the background before it, or it is past belief. */
+/** A wait's length, ms (the first frame's, a place's): unknown if the page was in the background during it, or it is past belief. */
 export function firstFrameOf(ms: number | null, hidden: boolean): Measured {
 	return hidden || !measured(ms) ? 'unknown' : (ms as number);
 }
