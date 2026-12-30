@@ -4,6 +4,7 @@
  */
 import { hallucinationDisarms } from '../earth/hallucination';
 import { discGun } from '../earth/invidDiscs';
+import { armourGunDamageOf, armourSalvoOf } from '../earth/trucks';
 import {
 	SCOUT,
 	buried,
@@ -697,6 +698,10 @@ export function armourFires(
 	const arms = launcherAt(pilot, aim, t);
 	const targets = ready && (launch || missiles.queued > 0) ? targetsOf(run, rules, arms, t) : [];
 	const [target] = targets;
+	const salvo = armourSalvoOf(run.trucks, t.missiles.salvo, rules.trucks?.tuning);
+	const missileTuning = (salvo === t.missiles.salvo
+		? t.missiles
+		: { ...t.missiles, salvo }) as unknown as MissileTuning;
 	const flew = stepMissiles(
 		missiles,
 		launch,
@@ -709,13 +714,14 @@ export function armourFires(
 			share: targets.map((s) => s.id)
 		},
 		STEP_MS,
-		t.missiles as unknown as MissileTuning
+		missileTuning
 	);
 	let next: Run = { ...run, drive: { ...d, armour: { ...d.armour, gun, missiles } } };
 	const struck = fires && shot?.body !== undefined ? bodies.whose[shot.body] : undefined;
 	if (struck) {
 		const victim = { kind: 'scout' as const, id: struck.id };
-		const hit = { victim, damage: t.gun.damage, shooter: pilot.position, at: shot!.to };
+		const damage = armourGunDamageOf(run.trucks, t.gun.damage, rules.trucks?.tuning);
+		const hit = { victim, damage, shooter: pilot.position, at: shot!.to };
 		next = applyHit(next, hit, rules).run;
 	}
 	next = struckBy(next, flew.bursts, t, rules);

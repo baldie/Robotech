@@ -1082,10 +1082,13 @@ body[data-storm='thick'] #radar {
 #meters .label {
 	min-width: 2.8rem;
 }
-/* The tank's name is longer than theirs, and a bigger tank (#2903) longer still:
-   on a phone its ticks take a second line before they run into its name. */
+/* The tank's name is longer than theirs, and a bigger tank (#2903, #3439) longer still:
+   on desktop all 22 ticks fit on one row; on a phone they sit cleanly on two rows of 11. */
 #meters .meter[data-meter='tank'] .label {
 	flex: none;
+}
+#meters .meter[data-meter='tank'] .ticks {
+	max-width: 17rem;
 }
 #meters .ticks {
 	display: flex;
@@ -1730,6 +1733,9 @@ body.ended #carried {
 		gap: 1.5px;
 		max-width: 9rem;
 	}
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		max-width: 6.2rem;
+	}
 	:root:root #meters .tick {
 		width: 0.42rem;
 		height: 0.42rem;
@@ -1764,6 +1770,18 @@ body.ended #carried {
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
+	}
+}
+
+/* Portrait phones (#3439): keep the 22-tick Cyclone tank compact in two clean rows of 11. */
+@media (pointer: coarse) and (max-width: 540px) {
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		gap: 1.5px;
+		max-width: 6.2rem;
+	}
+	:root:root #meters .meter[data-meter='tank'] .tick {
+		width: 0.42rem;
+		height: 0.42rem;
 	}
 }
 
@@ -1894,7 +1912,7 @@ body[data-intro='title'] main > h1.visually-hidden {
 }
 @media (orientation: landscape) and (max-height: 30rem) {
 	#economy .store {
-		grid-template-columns: repeat(3, max-content);
+		grid-template-columns: repeat(3, minmax(0, max-content));
 		gap: 0.25rem 0.4rem;
 		max-width: calc(100vw - 13rem);
 	}

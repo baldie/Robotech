@@ -1231,7 +1231,8 @@ Not from the show, so never presented as canon:
 - **A thrown canister as a decoy.** The baited trap above is the show's;
   cracking a cell open and throwing it is ours.
 - **The blue poles** that mark a shop, carried over from the city's depots.
-- **Lunk's truck as a shop,** and three of them in one town.
+- **Lunk's truck as a shop,** and three of them in one town, taking scrap as money (#3438).
+- **More than four missiles in a Cyclone salvo** (5, 6 and 8 from Lunk's truck upgrades, #3439): canon is four, two on each forearm (The Cyclone, above).
 
 ## Established for this game
 
