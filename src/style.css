@@ -555,6 +555,24 @@ body[data-usekey='old'] #drop {
 	gap: var(--ui-space-4);
 	margin-top: var(--ui-space-3);
 }
+/* Start on Wave # (#4045, Dev section): a row as the buttons are, its number typed. */
+#settings #start-wave-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--ui-space-4);
+	margin-top: var(--ui-space-3);
+}
+#settings #start-wave {
+	width: 5em;
+	min-height: 2.75rem;
+	padding: 0 var(--ui-space-3);
+	/* Under 16 px an iPhone zooms the page in on focus. */
+	font-size: max(1rem, 16px);
+	text-align: right;
+	/* Its line under it in view too, once it is scrolled to. */
+	scroll-margin: 5rem;
+}
 #settings #own-music[hidden],
 #settings #own-music [hidden] {
 	display: none;
