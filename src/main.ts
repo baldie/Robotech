@@ -354,12 +354,10 @@ import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
 import type { NearMissAudio } from './ui/nearMissAudio';
-import type { HitRingAudio } from './ui/hitRingAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
 import { HULL_ECHO_IDLE, pickHullEcho, stepHullEcho, type Bang } from './core/audio/hullEcho';
-import { HIT_RING_IDLE, pickHitRing, stepHitRing } from './core/audio/hitRing';
 import { crackVoice, NEAR_MISS_IDLE, pickNearMiss, stepNearMiss } from './core/audio/nearMiss';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import {
@@ -3198,17 +3196,6 @@ if (nearMissOn)
 			nearMissAudio = createNearMissAudio(engineSound);
 		})
 		.catch((error: unknown) => console.warn('The near-miss sound is unavailable:', error));
-// The player's rounds heard landing on a foe (#3128): `?hitring=on`, its sound fetched with it.
-const hitRingOn = pickHitRing(search);
-let hitRing = HIT_RING_IDLE;
-const hitRings = { shield: 0, hull: 0 };
-let hitRingAudio: HitRingAudio | null = null;
-if (hitRingOn)
-	void import('./ui/hitRingAudio')
-		.then(({ createHitRingAudio }) => {
-			hitRingAudio = createHitRingAudio(engineSound);
-		})
-		.catch((error: unknown) => console.warn('The hit sound is unavailable:', error));
 // The big blasts coming back off the SDF-1's hull (#3129); `?hullecho=off`, the kill switch: `view`. Those since the last tick, and the echoes to come.
 const hullEchoOn = pickHullEcho(search);
 const hullBangs: Bang[] = [];
@@ -4528,7 +4515,6 @@ function reset(again = false, inWorld = false) {
 	blasterView?.reset();
 	intruderGunView.reset();
 	nearMiss = NEAR_MISS_IDLE;
-	hitRing = HIT_RING_IDLE;
 	hullEcho = HULL_ECHO_IDLE;
 	invidAlert = INVID_ALERT_IDLE;
 	hullBangs.length = 0;
@@ -5582,16 +5568,6 @@ engine.runRenderLoop(() => {
 			// The overheat lock (#799): the pod ran out, or a press met it locked.
 			if (step.gun.cue === 'overheat') shieldSound.overheat();
 			else if (step.gun.cue === 'dry') shieldSound.dry();
-		}
-		// Its rounds landing on a foe (#3128, core/audio/hitRing), paced on the tick. Counted for a headless check.
-		if (hitRingOn) {
-			const rang = stepHitRing(hitRing, step.gun?.landed ?? [], heardFrom(), STEP_MS);
-			hitRing = rang.state;
-			if (rang.ring) {
-				hitRingAudio?.ring(rang.ring);
-				hitRings[rang.ring.on]++;
-				document.body.dataset['hitRing'] = `${hitRings.shield}:${hitRings.hull}`;
-			}
 		}
 		// The pilot's hand blaster (#2896).
 		blasterView?.step(step.blaster);
