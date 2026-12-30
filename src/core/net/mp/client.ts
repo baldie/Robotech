@@ -442,7 +442,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				// Not so a world that closed before it ever seated this page (#3023): asking again gets the same.
 				if (m.why === 'gone' && (seated || options.world === undefined)) {
 					// What was on its way when the room freed or refused the seat is no wish to come back (#3216, #3802).
-					if (kicked || refused || asking) return;
+					if (kicked || refused) return;
+					// Already asked. A pipe that can lose a message may have lost that `hello`: `gone` again says so.
+					if (asking && !link.lossy) return;
 					you = null;
 					reseat = true;
 					asking = true;
