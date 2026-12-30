@@ -14,7 +14,7 @@ import type { ChaseView } from '../camera/chase';
 import type { CameraZoom } from '../camera/zoom';
 import type { Partition } from '../city/interior';
 import type { Box } from '../collision/proxy';
-import { approach, rotateVector, type Quat, type Vec3 } from '../math';
+import { approach, rotateVector, type Vec3 } from '../math';
 import { lookFrom, rightOf, type Pilot, type PilotTuning } from './pilot';
 
 export const SHOULDER = {
@@ -55,38 +55,53 @@ export function footReach(tuning: PilotTuning, zoom?: CameraZoom, further = 0) {
 /** Where the boom's line from the shoulder to the eye first meets a box, 0..1; 1 when clear. */
 export function boomClear(from: Vec3, to: Vec3, boxes: readonly Box[], pad: number): number {
 	let t = 1;
-	const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+	const dx = to.x - from.x,
+		dy = to.y - from.y,
+		dz = to.z - from.z;
+	// In plain numbers: every wall near the pilot is asked, every frame (#4032).
 	for (const b of boxes) {
-		const q = b.orientation;
-		const inv: Quat = { x: -q.x, y: -q.y, z: -q.z, w: q.w };
-		const o = rotateVector(inv, {
-			x: from.x - b.center.x,
-			y: from.y - b.center.y,
-			z: from.z - b.center.z
-		});
-		const v = rotateVector(inv, d);
+		const { center, half, orientation: q } = b;
+		const x = from.x - center.x,
+			y = from.y - center.y,
+			z = from.z - center.z;
+		// `from` and the boom in the box's own frame: `rotateVector` by its turn undone.
+		const qx = -q.x,
+			qy = -q.y,
+			qz = -q.z,
+			qw = q.w;
+		const ax = 2 * (qy * z - qz * y),
+			ay = 2 * (qz * x - qx * z),
+			az = 2 * (qx * y - qy * x);
+		const bx = 2 * (qy * dz - qz * dy),
+			by = 2 * (qz * dx - qx * dz),
+			bz = 2 * (qx * dy - qy * dx);
 		// Slab test against the box grown by the pad.
 		let t0 = 0,
 			t1 = t;
 		let hit = true;
-		for (const a of ['x', 'y', 'z'] as const) {
-			const h = b.half[a] + pad;
-			if (Math.abs(v[a]) < 1e-12) {
-				if (Math.abs(o[a]) > h) {
-					hit = false;
-					break;
-				}
+		for (let k = 0; k < 3 && hit; k++) {
+			const h = (k === 0 ? half.x : k === 1 ? half.y : half.z) + pad;
+			const o =
+				k === 0
+					? x + qw * ax + qy * az - qz * ay
+					: k === 1
+						? y + qw * ay + qz * ax - qx * az
+						: z + qw * az + qx * ay - qy * ax;
+			const v =
+				k === 0
+					? dx + qw * bx + qy * bz - qz * by
+					: k === 1
+						? dy + qw * by + qz * bx - qx * bz
+						: dz + qw * bz + qx * by - qy * bx;
+			if (Math.abs(v) < 1e-12) {
+				if (Math.abs(o) > h) hit = false;
 				continue;
 			}
-			let near = (-h - o[a]) / v[a];
-			let far = (h - o[a]) / v[a];
-			if (near > far) [near, far] = [far, near];
-			t0 = Math.max(t0, near);
-			t1 = Math.min(t1, far);
-			if (t0 > t1) {
-				hit = false;
-				break;
-			}
+			const one = (-h - o) / v,
+				two = (h - o) / v;
+			t0 = Math.max(t0, one > two ? two : one);
+			t1 = Math.min(t1, one > two ? one : two);
+			if (t0 > t1) hit = false;
 		}
 		// A box the shoulder is already inside (grown by the pad) does not count.
 		if (hit && t0 > 0) t = Math.min(t, t0);

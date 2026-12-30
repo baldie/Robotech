@@ -309,11 +309,14 @@ function baked(item: ItemRef): boolean {
 	}
 }
 
+/** Each item's on a desktop, looked up once: the counts ask it of every instance (#4032). */
+const reaches = new Map<ItemRef, number>();
+
 export function reachOf(item: ItemRef, lowPower: boolean): number {
-	const own = ITEM_REACH[item];
-	if (own !== undefined) return own * (lowPower ? LOW_POWER_REACH : 1);
-	const kit = item.split('/')[0]!;
-	return (REACH[kit] ?? 200) * (lowPower ? LOW_POWER_REACH : 1);
+	let whole = reaches.get(item);
+	if (whole === undefined)
+		reaches.set(item, (whole = ITEM_REACH[item] ?? REACH[item.split('/')[0]!] ?? 200));
+	return whole * (lowPower ? LOW_POWER_REACH : 1);
 }
 
 /**
