@@ -155,6 +155,7 @@ export function checkBudget(entries: ManifestEntry[], limitBytes: number): Findi
 /** The models only the Earth biome loads (render/city, src/render/gameAssets.ts), and the hero, which every biome does. */
 const EARTH_MODELS = [
 	...['cyclone', 'earth-rider', 'earth-pilot', 'invid-scout', 'lunk-truck', 'gallant', 'canister'],
+	'mine',
 	'vermillion'
 ] as const;
 

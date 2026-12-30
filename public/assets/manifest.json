@@ -432,6 +432,34 @@
 		}
 	},
 	{
+		"id": "mine",
+		"variant": "slice",
+		"source": "assets/source/mine/mine.glb",
+		"sourceHash": "f8d82ab8f276d7c3",
+		"outputs": [
+			"license.txt",
+			"mine.glb"
+		],
+		"bytes": 31944,
+		"sourceTriangles": 1176,
+		"triangles": 1176,
+		"primitives": 1,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 1500,
+			"pivot": "source",
+			"maxTextureSize": 512,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "nupetiet",
 		"variant": "lite",
 		"source": "assets/source/Nupetitet/scene.gltf",

@@ -1236,6 +1236,10 @@ Not from the show, so never presented as canon:
 
 - **A thrown canister as a decoy.** The baited trap above is the show's;
   cracking a cell open and throwing it is ours.
+- **The proximity mine** (`mine`, #2901, #3823): canon has no such mine; the nearest is
+  Lunk's explosives (above). Ours is handmade: four red sticks taped together with a
+  keypad on the side, 30 cm long and 11 cm high, a tape loop to carry it by and a red
+  light on top once armed. David's pick of model.
 - **The blue poles** that mark a shop, carried over from the city's depots.
 - **Lunk's truck as a shop,** and three of them in one town, taking scrap as money (#3438).
 - **More than four missiles in a Cyclone salvo** (5, 6 and 8 from Lunk's truck upgrades, #3439): canon is four, two on each forearm (The Cyclone, above).

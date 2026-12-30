@@ -340,6 +340,19 @@ version** of that 3D-printing file: turned from a print file of a four-canister
 pack into a game model, one canister cut out of the pack, its hidden sides
 rebuilt and closed all the way round, slimmed down, and painted.
 
+### Proximity mine on Earth (#3823)
+
+`assets/source/mine` — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Time Bomb" (https://sketchfab.com/3d-models/time-bomb-9e9ba3bbf1d24cd5a728541f63d8af94) by digitalsocietyschool (https://sketchfab.com/digitalsocietyschool) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Designed by Mariana Pinheiro at Digital Society School, as its page says.
+`raw/time_bomb.glb` is the maker's own file; `mine.glb` and the game's
+(`public/assets/mine/`) are a **modified version**: sized, joined into one mesh, its
+flat colours faded and scuffed on one painted sheet, its display raised a hair, and two
+things added: a loop of tape to carry it by, and a small dark seat for the game's red
+light.
+
 ### Lunk's truck, the shop on Earth (#3151)
 
 `assets/source/lunk-truck` — CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
