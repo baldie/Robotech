@@ -394,14 +394,23 @@ export function armourHit(
 	if (!d || !a || a.k < t.guards) return null;
 	if (a.graceMs > 0) return d;
 	if (d.health <= 1) return null;
-	const [x, z] = source ? [d.x - source.x, d.z - source.z] : [0, 0];
-	const off = Math.hypot(x, z);
-	const knock = off > 1e-3 ? t.knock / off : 0;
+	let vx = d.vx;
+	let vz = d.vz;
+	if (source) {
+		const x = d.x - source.x;
+		const z = d.z - source.z;
+		const off = Math.hypot(x, z);
+		const [nx, nz] = off > 1e-3 ? [x / off, z / off] : [-Math.sin(d.heading), -Math.cos(d.heading)];
+		const along = vx * nx + vz * nz;
+		const push = Math.max(0, along) + t.knock - along;
+		vx += nx * push;
+		vz += nz * push;
+	}
 	return {
 		...d,
 		health: d.health - 1,
-		vx: d.vx + x * knock,
-		vz: d.vz + z * knock,
+		vx,
+		vz,
 		armour: { ...a, graceMs: t.grace }
 	};
 }
