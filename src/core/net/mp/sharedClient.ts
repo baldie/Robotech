@@ -173,9 +173,9 @@ export function createSharedClient(mp: MpClient, options: SharedClientOptions): 
 			// The devices are read with the menu open too: what was pressed in it is spent there.
 			const hands = sampleInput(input, tick, stepReads(predictor.run, by));
 			const wire = toWire(isAway ? handsOff(tick) : hands);
-			// Its seat freed for idling, nobody answers: it stands still rather than log steps for ever,
-			// until the menu closes or, with it closed, somebody is at the controls (#3216).
-			if ((isAway && mp.kicked) || !mp.hands(wire)) return heardBy(me, { run: last!, events: [] });
+			// Its seat freed or turned away, nobody answers: it stands still rather than log steps for ever,
+			// until the room seats this page again (#3216, #3802).
+			if (!mp.hands(wire)) return heardBy(me, { run: last!, events: [] });
 			sent = fromWire(wire);
 			const step = predictor.step(sent, by);
 			const fresh = hearing.stepped(tick, step.events as readonly ToldEvent[]);
