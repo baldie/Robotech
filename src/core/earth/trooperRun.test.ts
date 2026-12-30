@@ -22,7 +22,7 @@ import type { Scout } from './scout';
 import { isRuinId } from './ruinPlans';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { softGround } from './softGround';
-import { TROOPER, trooperAt } from './trooper';
+import { stepTrooper, TROOPER, trooperAt } from './trooper';
 import { blown, SHAKES } from './trooperStep';
 import { tremorFelt } from './tremors';
 import { invidCount, soldierCount, trooperCount } from './waveCounts';
@@ -288,6 +288,86 @@ describe('a Shock Trooper in the town (#3425)', () => {
 			run = step.run;
 		}
 		expect(broke).toBe(true);
+	});
+});
+
+describe('searching for somebody it lost (#3964)', () => {
+	/** On its feet 15 m from its lead, the `k`th hiding place, stepped until it makes for another well off. */
+	function searching(k: number): Run | null {
+		const { x, z } = world.places.hiding[k]!;
+		const from = softSpot({ x, z }, 15);
+		if (!from) return null;
+		const one = trooperAt(world, from, Math.atan2(x - from.x, z - from.z), 50);
+		const up: Scout = {
+			...one,
+			alert: { ...one.alert, state: 'heard', at: at(x, z) },
+			trooper: { ...one.trooper!, phase: 'up', sunk: 0, sunkBefore: 0, restMs: 60_000 }
+		};
+		let run: Run = { ...placePilot(begin(rules), rules, at(0, -900), 0), scouts: [up] };
+		for (let t = 0; t < 60 * 12; t++) {
+			run = stepRun(run, STILL, rules).run;
+			const s = run.scouts![0]!;
+			const place = s.mind.place === null ? null : world.places.hiding[s.mind.place]!;
+			if (place && !s.flight && s.alert.state === 'heard' && apart(place, s.position) > 15)
+				return run;
+		}
+		return null;
+	}
+	const ground = softGround(world.layout, world.world);
+	function softSpot(p: { x: number; z: number }, off: number) {
+		for (let k = 0; k < 16; k++) {
+			const a = (k / 16) * 2 * Math.PI;
+			const q = { x: p.x + Math.sin(a) * off, z: p.z + Math.cos(a) * off };
+			if (ground.at(q, 2.4)) return q;
+		}
+		return null;
+	}
+	const starts = world.places.hiding
+		.map((_, k) => k)
+		.filter((k) => k % 5 === 0)
+		.flatMap((k) => searching(k) ?? [])
+		.slice(0, 5);
+
+	it('shot in the back, turns on the shooter and goes for them, not on to the place it was making for', () => {
+		expect(starts.length).toBeGreaterThan(2);
+		for (const run of starts) {
+			const s = run.scouts![0]!;
+			const place = world.places.hiding[s.mind.place!]!;
+			// Right behind it, the far side of it from the place it is making for.
+			const away = Math.atan2(s.position.x - place.x, s.position.z - place.z);
+			const p = at(s.position.x + Math.sin(away) * 75, s.position.z + Math.cos(away) * 75);
+			const placed = { ...placePilot(run, rules, p, 0), scouts: run.scouts! };
+			const shooter = placed.foot!.position;
+			const hit = { victim: { kind: 'scout' as const, id: 50 }, damage: 1, shooter };
+			const { steps } = play(applyHit(placed, hit, rules).run, 3);
+			const turned = steps.findIndex(({ run: { scouts } }) => {
+				const now = scouts![0]!;
+				const to = Math.atan2(shooter.x - now.position.x, shooter.z - now.position.z);
+				return Math.cos(to - now.heading) > Math.cos(0.6);
+			});
+			const where = `from ${s.position.x.toFixed(0)}, ${s.position.z.toFixed(0)}`;
+			expect(turned, where).toBeGreaterThanOrEqual(0);
+			expect(turned / 60, where).toBeLessThan(1.5);
+			const end = steps.at(-1)!.run.scouts![0]!;
+			expect(end.alert.state, where).not.toBe('unaware');
+			expect(apart(end.position, shooter), where).toBeLessThan(apart(s.position, shooter) - 3);
+		}
+	});
+
+	it('goes after an engine it feels, and keeps to its search for one that has hardly moved', () => {
+		const s = starts[0]!.scouts![0]!;
+		const lead = s.alert.at!;
+		const feels = (p: Vec3) =>
+			stepTrooper(s, null, world, STEP_MS, { pulses: [{ at: p, reach: 300 }] }).scout.mind;
+		expect(feels({ ...lead, x: lead.x + 0.5 }).place).toBe(s.mind.place);
+		expect(feels({ ...lead, x: lead.x + 40 }).place).toBeNull();
+		// Creeping on under a metre a step, it has gone somewhere else all the same.
+		let now = s;
+		for (let k = 1; k <= 10; k++)
+			now = stepTrooper(now, null, world, STEP_MS, {
+				pulses: [{ at: { ...lead, x: lead.x + k * 0.3 }, reach: 300 }]
+			}).scout;
+		expect(now.mind.place).toBeNull();
 	});
 });
 
