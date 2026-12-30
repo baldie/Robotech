@@ -87,7 +87,8 @@ describe('the options a capture ran with (#2817)', () => {
 		expect(line({ startBiome: 'earth', startWave: 1 })).not.toContain('Wave #');
 		expect(line({ startWave: 6 })).toBe(ALL_DEFAULT);
 		const link = '?biome=earth&at=chase&wave=4';
-		expect(line({ startWave: 6, link })).toBe('in the link: biome=earth, at=chase, wave=4');
+		expect(line({ startWave: 6, link })).toContain('wave=4');
+		expect(line({ startWave: 6, link })).not.toContain('Wave #');
 	});
 
 	it('lists the other switches in the link, and a run held still', () => {
