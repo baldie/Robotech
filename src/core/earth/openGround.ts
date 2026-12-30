@@ -14,16 +14,17 @@
  * Engine-free, nothing random, no clock: the same world gives the same way.
  */
 import { groundTop } from '../city/ground';
-import type { CityLayout, Rect } from '../city/layout';
+import type { Building, CityLayout, Rect } from '../city/layout';
 import { pileLieAt, rubbleShape, type RubbleShape } from '../city/ruin';
 import { isPanel } from '../city/breakables';
+import { placeRect } from '../city/prefabs';
 import { reachOf } from '../collision/reach';
 import type { Vec3 } from '../math';
 import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { isGone, type World, type WorldBox } from '../world/world';
 import { isHomeId } from './homePrefabs';
-import { isRuinId } from './ruinPlans';
+import { isRuinId, openRuin } from './ruinPlans';
 
 /** A spot on plan. */
 export interface Spot {
@@ -32,11 +33,17 @@ export interface Spot {
 }
 
 export const OPEN_GROUND = {
-	/** A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never scrapes along. */
-	body: 2.4,
+	/**
+	 * A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never
+	 * scrapes along. Over half a Scout's 3.75 m width, and as much as lets it between the gas station's
+	 * pumps, 4.49 m apart (#3963).
+	 */
+	body: 2.09,
 	clear: 0.15,
 	/** What is no taller than this it climbs over (m): a car, a van, a lamp post lying down. */
 	climb: 2.1,
+	/** What starts higher than this is over its head (m): it walks under (Scout is 2.5 m tall). */
+	head: 2.6,
 	/** It keeps this far in from the ground's edge (m). */
 	edge: 5,
 	/** Corners tried in one search before it settles for the nearest it got. */
@@ -232,18 +239,21 @@ export function planGrid<T>(
 				list.push(idx);
 			}
 	}
+	// Each made when it is first asked for: most cells of a town never are.
 	const byCell = new Map<number, readonly T[]>();
-	for (const [k, list] of cells)
-		byCell.set(
-			k,
-			list.map((i) => items[i]!)
-		);
 	const EMPTY: readonly T[] = [];
 	const seen = new Int32Array(items.length);
 	let stamp = 0;
 	return {
 		at(x, z) {
-			return byCell.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? EMPTY;
+			const k = key(Math.floor(x / cell), Math.floor(z / cell));
+			let found = byCell.get(k);
+			if (!found) {
+				const list = cells.get(k);
+				if (!list) return EMPTY;
+				byCell.set(k, (found = list.map((i) => items[i]!)));
+			}
+			return found;
 		},
 		inRect(x0, x1, z0, z1, fn) {
 			const cx0 = Math.floor(x0 / cell);
@@ -337,29 +347,48 @@ export function stepOn(floor: Pick<OpenGround, 'out'>, from: Spot, to: Spot, mos
 	return { x: from.x + (out.x - from.x) * k, z: from.z + (out.z - from.z) * k };
 }
 
-export const boundsOf = (plan: readonly Spot[]): Rect => ({
-	x0: Math.min(...plan.map((p) => p.x)),
-	x1: Math.max(...plan.map((p) => p.x)),
-	z0: Math.min(...plan.map((p) => p.z)),
-	z1: Math.max(...plan.map((p) => p.z))
-});
+export function boundsOf(plan: readonly Spot[]): Rect {
+	let x0 = Infinity;
+	let x1 = -Infinity;
+	let z0 = Infinity;
+	let z1 = -Infinity;
+	for (const { x, z } of plan) {
+		if (x < x0) x0 = x;
+		if (x > x1) x1 = x;
+		if (z < z0) z0 = z;
+		if (z > z1) z1 = z;
+	}
+	return { x0, x1, z0, z1 };
+}
 
 /** A corner a way may bend at, and the lump it is of. */
 interface Corner extends Spot {
 	readonly lump: number;
 }
 
-/** Which shapes overlap, as one number a lump. Every two are looked at, or those whose rects in `about` (`aboutOf`, one after another) meet. */
-export function lumpsOf(shapes: readonly Shape[], about?: readonly number[]): number[] {
+/** Which shapes overlap, as one number a lump. Every two are looked at, or those `near` (of the same shapes, by `shapeRect`) files together. */
+export function lumpsOf(shapes: readonly Shape[], near?: PlanGrid<Shape>): number[] {
 	const lump = shapes.map((_, k) => k);
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
-	const meet = (r: readonly number[], i: number, j: number) =>
-		r[i]! <= r[j + 1]! && r[i + 1]! >= r[j]! && r[i + 2]! <= r[j + 3]! && r[i + 3]! >= r[j + 2]!;
 	shapes.forEach((a, i) => {
-		for (let j = i + 1; j < shapes.length; j++)
-			if ((!about || meet(about, i * 4, j * 4)) && overlap(a, shapes[j]!)) lump[root(j)] = root(i);
+		const meet = (b: Shape, j: number) => {
+			if (j > i && overlap(a, b)) lump[root(j)] = root(i);
+		};
+		if (near) {
+			const r = shapeRect(a);
+			near.inRect(r.x0, r.x1, r.z0, r.z1, meet);
+		} else for (let j = i + 1; j < shapes.length; j++) meet(shapes[j]!, j);
 	});
 	return shapes.map((_, k) => root(k));
+}
+
+/** Whether `at` is in a part of the standing ruin `prefab` that ground Invid cannot get into: all of it, but for an open one. */
+function enclosed({ id, x, z, yaw }: NonNullable<Building['prefab']>, at: Spot): boolean {
+	const open = openRuin(id);
+	if (!open) return true;
+	if (!open.shut) return false;
+	const r = placeRect(open.shut, x, z, yaw);
+	return at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1;
 }
 
 /**
@@ -370,9 +399,10 @@ export function openGround(
 	layout: CityLayout,
 	boxes: readonly WorldBox[],
 	fallen: readonly number[] = [],
-	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs. A Scout's. */
-	by: { readonly body: number; readonly climb: number } = OPEN_GROUND
+	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs or walks under. A Scout's. */
+	by: { readonly body: number; readonly climb: number; readonly head?: number } = OPEN_GROUND
 ): OpenGround {
+	const head = by.head ?? by.climb + 1;
 	const { ground } = localeOf(layout);
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
@@ -399,13 +429,16 @@ export function openGround(
 		};
 		const prefab = building !== undefined ? layout.buildings[building]?.prefab : undefined;
 		const home = !!prefab && isHomeId(prefab.id);
-		const ruin = !!prefab && isRuinId(prefab.id);
+		// An enclosed ruin is one thing to go round, like a home: its doorways are too narrow for ground Invid.
+		// An open one (water tower, gas station) is its separate parts, so they walk between its legs and
+		// under its canopy, but for the shop at the back of the gas station, which is enclosed too (#3963).
+		const closedRuin = !!prefab && isRuinId(prefab.id) && enclosed(prefab, c);
 		const wall =
-			(ruin || Math.min(r.x, r.z) > 0.5) &&
+			(closedRuin || Math.min(r.x, r.z) > 0.5) &&
 			top > by.climb &&
-			c.y - r.y <= (ruin ? by.climb + 1 : 1);
-		if ((home || ruin) && !wall && top > by.climb) continue;
-		if (building !== undefined && (home || ruin) && wall) {
+			c.y - r.y <= (closedRuin ? head : 1);
+		if ((home || closedRuin) && !wall && top > by.climb) continue;
+		if (building !== undefined && (home || closedRuin) && wall) {
 			const had = homes.get(building) ?? it;
 			homes.set(building, {
 				building,
@@ -418,7 +451,7 @@ export function openGround(
 			continue;
 		}
 		// Over its head: it walks under.
-		if (c.y - r.y > by.climb + 1) continue;
+		if (c.y - r.y > head) continue;
 		if (top - groundTop(layout, c.x, c.z) <= by.climb) low.push(it);
 		else if (!plan) standing.push(it);
 		else if (!plans.has(plan)) {
@@ -462,7 +495,7 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 	const hardGrid = planGrid(hard, shapeRect);
 	const wideGrid = planGrid(wide, shapeRect);
 	const about = wide.flatMap(aboutOf);
-	const lumps = lumpsOf(wide, about);
+	const lumps = lumpsOf(wide, wideGrid);
 	const corners: Corner[] = wide.flatMap((s, k) =>
 		s.corners
 			.filter((c) => inside(boundary, c) && !wideGrid.at(c.x, c.z).some((o) => inside(o, c)))

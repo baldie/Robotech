@@ -358,5 +358,23 @@ export const PROPS_3778: Record<keyof typeof PROPS_1045, Record<'posts' | 'dress
 	'macrossCity(31)': { posts: 'eb281dc7:687977', dressing: '7afcb10d:158170' }
 };
 
+/**
+ * Tall street poles stand by their drawn shaft's footprint rather than their
+ * overhanging head or crossarm (#3965, core/city/kits ITEM_POSTS): street
+ * lamps, signals and crossing poles in `posts`. Nothing else moved.
+ */
+export const AFTER_3965: Record<keyof typeof PROPS_1045, Record<'posts', string>> = {
+	'cityLayout(7)': { posts: '7c31c466:741510' },
+	'macrossCity(7)': { posts: '3409abe1:736608' },
+	'macrossCity(31)': { posts: 'cefd0f5a:728580' }
+};
+
+/** The same (#3965), over PROPS_1045's lists: downtown lamps, utility poles and signals. */
+export const PROPS_3965: Record<keyof typeof PROPS_1045, Record<'posts', string>> = {
+	'cityLayout(7)': { posts: 'fa2d85db:723865' },
+	'macrossCity(7)': { posts: '8c9ed57e:720705' },
+	'macrossCity(31)': { posts: 'cdb33ce2:704808' }
+};
+
 /** The SDF-1's hull as its drawn plates (#2878), over GOLDEN's one box a part. */
 export const AFTER_2878 = { sealed: '9a43bbb8:7223439', open: '82d30522:7241173' } as const;

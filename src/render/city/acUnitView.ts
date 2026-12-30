@@ -70,8 +70,8 @@ export interface AcUnitView {
 	readonly ready: Promise<void>;
 	/** The units placed (empty until `ready`). */
 	units(): readonly AcUnit[];
-	/** Building `id` badly hurt at `now` (s, the ruins' clock), its last hit at `hit`. */
-	wound(id: number, hit: Vec3 | null, now: number): void;
+	/** Building `id` badly hurt at `since` (s, the ruins’ clock), its last hit at `hit`; `now`, where a page only then sees it (#3986). */
+	wound(id: number, hit: Vec3 | null, since: number, now?: number): void;
 	/** Building `id` coming down: its units go with it. */
 	fell(id: number): void;
 	/**
@@ -167,8 +167,10 @@ export function createAcUnitView(
 		root,
 		ready,
 		units: () => core?.units ?? [],
-		wound(id, hit, now) {
-			core?.wound(id, hit, now);
+		wound(id, hit, since, now = since) {
+			core?.wound(id, hit, since);
+			// Hurt before this page saw it (#3986): what has landed since lies there, unheard.
+			if (now > since) core?.landed(now);
 		},
 		shoot(from, shots) {
 			if (!hits) return shots;

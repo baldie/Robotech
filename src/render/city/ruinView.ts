@@ -34,6 +34,7 @@ import type { AcUnitView } from './acUnitView';
 import type { GlassKit } from './glassView';
 import type { CityRuins, SinkingBuilding } from './index';
 import type { CityLook } from './looks';
+import { RuinNews, type Missed } from './ruinNews';
 
 /**
  * Dust and the smoke of a building on fire: the evacuation's pastel smoke,
@@ -48,6 +49,8 @@ export const RUIN_SMOKE_LOOK: Omit<SmokeLook, 'key' | 'haze' | 'hazeRange'> = {
 	dark: [0.36, 0.34, 0.37]
 };
 
+const NO_IDS: readonly number[] = [];
+
 export interface RuinKit {
 	/** The run's buildings as last stepped (`step`), to read. */
 	readonly ruins: Ruins;
@@ -58,9 +61,11 @@ export interface RuinKit {
 	/**
 	 * Every fixed step the screen shows: the run's buildings (`Run.ruins`), what
 	 * the step said of them, and the run's clock (ms). A building that falls
-	 * takes its glass and what stands on it.
+	 * takes its glass and what stands on it. What the run has and no step said, a
+	 * page that joined late or was hidden is shown quietly (#3986): returns the
+	 * buildings it so found down, for the marks on their walls.
 	 */
-	step(ruined: Ruined | undefined, said: RuinStep | undefined, clock: number): void;
+	step(ruined: Ruined | undefined, said: RuinStep | undefined, clock: number): readonly number[];
 	/**
 	 * Every frame: the smoke and dust moved on by the steps' clock. `pilot`,
 	 * the pilot's feet on foot, else null: inside a badly hurt building, smoke
@@ -155,6 +160,7 @@ export function createRuinKit(
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout, options);
+	const news = new RuinNews();
 	/** Each building's ruin seed and height, for the relief's sink (#1291): read once. */
 	const ruinOf = new Map<number, { seed: number; tall: number }>();
 	const reliefState = (id: number): ReliefRuinState | null => {
@@ -222,6 +228,23 @@ export function createRuinKit(
 		}
 		return -1;
 	}
+	/** Its glass, its shadow and all that stands or hangs on it go with it. */
+	function strip(id: number) {
+		shadows?.fell(id);
+		doors?.fell(id);
+		glass?.fell(id);
+		acUnits?.fell(id);
+		relief?.fell(id);
+		stores?.fell(id);
+		prefabs?.fell(id);
+		hung?.fell(id);
+		roofPlant?.fell(id);
+		props?.fell?.(id);
+		if (hazed === id) {
+			hazed = -1;
+			hazeAt = null;
+		}
+	}
 	/**
 	 * It starts to come down (#581): out of the tiles onto its own mesh,
 	 * which shudders and sinks; its glass and its shadow go now.
@@ -230,15 +253,9 @@ export function createRuinKit(
 		const shape = rubbleShape(layout, id);
 		const mesh = city.sink(id);
 		if (!mesh) city.fell(id);
-		shadows?.fell(id);
-		doors?.fell(id);
-		glass?.fell(id);
 		smoke.fall(id, burstSpots(shape, lowPower ? 10 : 24), [], seconds, RUIN.sinkS);
-		if (hazed === id) {
-			hazed = -1;
-			hazeAt = null;
-		}
 		sinking.set(id, { shape, tall: heightOf(layout.buildings[id]!), mesh });
+		strip(id);
 	}
 
 	/** Each sinking building where it is now. */
@@ -253,13 +270,47 @@ export function createRuinKit(
 		}
 	}
 
-	/** Sunk: swapped for its rubble, which burns. */
-	function settle(id: number) {
+	/** Sunk, at `since`: swapped for its rubble, which burns until it is quiet. */
+	function settle(id: number, since: number) {
 		const s = sinking.get(id);
 		sinking.delete(id);
 		const shape = s?.shape ?? rubbleShape(layout, id);
 		city.fell(id);
-		smoke.burn(id, shape.fires, seconds);
+		if (ruins.phase(id, seconds) !== 'quiet') smoke.burn(id, shape.fires, since);
+		prefabs?.settle(id);
+		hung?.settle(id);
+		relief?.settle?.(id, city.debrisRoom?.(id) ?? 0);
+	}
+
+	/** Badly hurt at `since`: smoke from its windows, and what hangs on it chars and hangs loose. */
+	function wound(id: number, where: Vec3 | null, since: number) {
+		smoke.wound(id, wallSpots(layout, id, 14, 0.15, 0.95, 0.6), since);
+		// Its air conditioners come loose off the wall the wounding hit landed on (#1060, #2386).
+		acUnits?.wound(id, where, since, seconds);
+		relief?.wound?.(id);
+	}
+
+	function rumble(id: number, since: number) {
+		smoke.rumble(id, wallSpots(layout, id, 18, 0.45, 1, 1.2, 1), since);
+		relief?.rumble?.(id);
+	}
+
+	/** Shown as the run has it, its events never heard (#3986). True if it was found down. */
+	function catchUp({ id, hurt, was, since }: Missed): boolean {
+		if (hurt.fallAt !== undefined) {
+			if (!was.fall && !hurt.settled) fall(id);
+			else if (!was.fall) {
+				// Down for a while: no burst, and none of what it smoked before.
+				smoke.fall(id, [], [], seconds);
+				strip(id);
+			}
+			if (hurt.settled) settle(id, since);
+			return !was.fall;
+		}
+		// Its last hit kept is the nearest the record has to the one that did it.
+		if (hurt.wound && !was.wound) wound(id, hurt.hits.at(-1) ?? null, hurt.lastLegAt ?? since);
+		if (hurt.rumbleAt !== undefined && !was.rumble) rumble(id, since);
+		return false;
 	}
 
 	return {
@@ -269,33 +320,28 @@ export function createRuinKit(
 		step(ruined, said, clock) {
 			seconds = clock / 1000;
 			ruins.state = ruined?.buildings ?? ALL_STAND;
-			if (said?.torn) relief?.tore?.(said.torn);
+			news.at(seconds);
+			if (said?.torn) relief?.tore?.(news.hearTorn(said.torn));
 			for (const e of said?.events ?? []) {
-				if (e.kind === 'wounded') {
-					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
-					// Its air conditioners come loose off the wall the wounding hit landed on (#1060, #2386).
-					acUnits?.wound(e.building, e.where ?? null, seconds);
-					relief?.wound?.(e.building);
-				} else if (e.kind === 'rumble') {
-					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
-					relief?.rumble?.(e.building);
-				} else if (e.kind === 'fall') {
-					fall(e.building);
-					acUnits?.fell(e.building);
-					relief?.fell(e.building);
-					stores?.fell(e.building);
-					prefabs?.fell(e.building);
-					hung?.fell(e.building);
-					roofPlant?.fell(e.building);
-					props?.fell?.(e.building);
-				} else if (e.kind === 'settle') {
-					settle(e.building);
-					prefabs?.settle(e.building);
-					hung?.settle(e.building);
-					relief?.settle?.(e.building, city.debrisRoom?.(e.building) ?? 0);
+				const id = e.building;
+				const { fall: down } = news.of(id);
+				if (!news.hear(e)) continue;
+				if (e.kind === 'wounded') wound(id, e.where ?? null, seconds);
+				else if (e.kind === 'rumble') rumble(id, seconds);
+				else if (e.kind === 'fall') fall(id);
+				else if (e.kind === 'settle') {
+					if (!down) strip(id);
+					settle(id, seconds);
 				}
 			}
+			const torn = news.missedTorn(ruined?.tears.torn ?? NO_IDS);
+			if (torn.length) relief?.tore?.(torn);
+			const down = news
+				.missed(ruins.state)
+				.filter(catchUp)
+				.map((m) => m.id);
 			if (sinking.size) sink();
+			return down;
 		},
 		frame(pilot) {
 			const dt = seconds - drawn;
@@ -318,6 +364,7 @@ export function createRuinKit(
 		},
 		reset() {
 			ruins.reset();
+			news.reset();
 			city.reset();
 			shadows?.stand();
 			doors?.stand();

@@ -196,6 +196,13 @@ describe('the pool (#788)', () => {
 		expect(dropWreckScorch(pool, (m) => m.x < -80)).toBe(0);
 	});
 
+	it('a dropped mark is not written to be drawn (#3986)', () => {
+		const pool = createWreckScorchPool(4);
+		lay(pool, 0, 0);
+		dropWreckScorch(pool, () => true);
+		expect(writeWreckScorches(pool, 1, new Float32Array(4 * WRECK_SCORCH_STRIDE))).toBe(0);
+	});
+
 	it('writes each showing mark: centre and size, edge axis and fade, normal and birth, its face', () => {
 		const pool = createWreckScorchPool(4);
 		const m = lay(pool, 2, 7)!;

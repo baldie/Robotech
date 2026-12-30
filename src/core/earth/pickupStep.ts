@@ -189,15 +189,28 @@ function strew(
 	amounts: readonly number[],
 	clock: number,
 	/** No nearer it than this (m). */
-	clear = 0
+	clear = 0,
+	/** Extra guard on where a droplet may land. */
+	allow: (x: number, z: number) => boolean = () => true
 ): Droplet[] {
 	const from = lifted(about);
 	const open = (x: number, z: number) => {
+		if (!allow(x, z)) return null;
 		const at = floorAt(world, x, about.y, z);
 		return at && clearWay(world, { ...from, y: from.y + 0.4 }, lifted(at)) ? at : null;
 	};
 	const spots = strewn(about, amounts.length, open, clear);
 	return amounts.map((ticks, k) => ({ at: spots[k]!, from, ticks, downAt: clock }));
+}
+
+/** Building whose lot (or fallen rubble pile) covers `(x, z)` within `pad` m, or -1. */
+function buildingAt(x: number, z: number, rules: RunRules, pad = 0): number {
+	const layout = rules.scouts?.world.layout;
+	if (!layout) return -1;
+	return layout.buildings.findIndex(({ lot }, id) => {
+		const l = rules.ruins?.fallen(id) ? (fallenBox(layout, id) ?? lot) : lot;
+		return x > l.x0 - pad && x < l.x1 + pad && z > l.z0 - pad && z < l.z1 + pad;
+	});
 }
 
 /** Where what a dead Invid leaves comes down: under it, or past the side of the house it is on, in or under. */
@@ -208,10 +221,7 @@ function groundBy(at: Vec3, rules: RunRules): Vec3 | null {
 	const out = 0.9;
 	// Twice over, for two houses side by side.
 	for (let pass = 0; pass < 3; pass++) {
-		const hit = layout.buildings.findIndex(({ lot }, id) => {
-			const l = rules.ruins?.fallen(id) ? (fallenBox(layout, id) ?? lot) : lot;
-			return x > l.x0 - 0.3 && x < l.x1 + 0.3 && z > l.z0 - 0.3 && z < l.z1 + 0.3;
-		});
+		const hit = buildingAt(x, z, rules, 0.3);
 		if (hit < 0) break;
 		const { lot } = layout.buildings[hit]!;
 		const l = rules.ruins?.fallen(hit) ? (fallenBox(layout, hit) ?? lot) : lot;
@@ -229,12 +239,13 @@ function groundBy(at: Vec3, rules: RunRules): Vec3 | null {
 /** What the Scouts that went down this step leave (#3436): always the same, whatever it was that killed them. */
 function left(step: RunStep, rules: RunRules, world: () => FootSurroundings): Droplet[] {
 	const each = Array.from({ length: PICKUP.scoutBeads }, () => PICKUP.scout / PICKUP.scoutBeads);
+	const outside = (x: number, z: number) => buildingAt(x, z, rules) < 0;
 	return (step.scouts?.down ?? []).flatMap((body) => {
 		const about = groundBy(body, rules);
 		if (!about) return [];
 		// Out of the body itself, wherever that is.
 		const from = { ...body, y: body.y + 0.8 };
-		return strew(world(), about, each, step.run.clock, PICKUP.scoutOff).map((d) => ({
+		return strew(world(), about, each, step.run.clock, PICKUP.scoutOff, outside).map((d) => ({
 			...d,
 			from
 		}));

@@ -31,6 +31,18 @@ const IDS: ReadonlySet<string> = new Set(RUIN_IDS);
 /** Whether a pre-built building's `id` is a standing ruin's (#3405). */
 export const isRuinId = (id: string): id is RuinId => IDS.has(id);
 
+/** The gas station's shop, its walls and all (pack frame). */
+const GAS_SHOP: Rect = { x0: -3.5, x1: 3.5, z0: -10.5, z1: -5.5 };
+const OPEN_RUINS: Readonly<Partial<Record<string, { readonly shut?: Rect }>>> = {
+	'water-tower': {},
+	'ruin-gas': { shut: GAS_SHOP }
+} satisfies Partial<Record<RuinId, { readonly shut?: Rect }>>;
+/**
+ * A standing ruin with open ground (between legs, under a canopy) that ground Invid walk
+ * through (#3963), and what of it is `shut` to them (pack frame); undefined for any other.
+ */
+export const openRuin = (id: string): { readonly shut?: Rect } | undefined => OPEN_RUINS[id];
+
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 const box = (
 	x0: number,
