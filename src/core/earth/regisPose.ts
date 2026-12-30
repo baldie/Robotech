@@ -7,7 +7,8 @@
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
 import { enforcerAt } from './enforcer';
-import { LINES, type Regis } from './regis';
+import { QUIET, type Regis } from './regis';
+import { CUES } from './regisLines';
 import { scoutAt, type Scout, type ScoutWorld } from './scout';
 import { soldierAt } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
@@ -47,12 +48,13 @@ export function regisPose(run: Run, rules: RunRules, { who, off }: RegisStage): 
 	if (!kit?.regis || !kit.soldiers) return run;
 	const one = stood(kit.world, who, { x: AT.x - off, z: AT.z });
 	const alert = { ...one.alert, state: 'spotted' as const, at: AT, sees: true };
+	const { ms: lastsMs } = CUES.spotted.lines[0]!;
 	const regis: Regis = {
-		speaks: { who: one.id, moment: 'spotted', line: 0, at: AT, ms: 0, lastsMs: LINES.spotted[0]! },
-		waits: null,
+		...QUIET,
+		speaks: { who: one.id, moment: 'spotted', line: 0, at: AT, ms: 0, lastsMs },
 		quietMs: 0,
-		drawn: 0,
-		last: { spotted: 0 },
+		restMs: 0,
+		used: { spotted: [0] },
 		wave: run.waves?.index ?? -1
 	};
 	return { ...placePilot(run, rules, AT, UP), scouts: [{ ...one, alert }], regis };
