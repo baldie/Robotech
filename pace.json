@@ -1,6 +1,6 @@
 {
-  "changed_at": "2026-12-29T23:23:00Z",
-  "reason": "AGY 2 to 1: 62% of its week is used at 22:52Z, over the 60% line set on 2026-12-29T04:22Z (0 at 85%; week resets 2027-01-02T23:00Z). Running AGY work finishes. Claude stays 4 (26% at 23:18Z, about 1 point behind an even pace to 90%; cooling until 2026-12-30T08:26Z). Reviewers 2. Card #3870 asks David about a plan with 40 test machines. Crew pace unchanged: Mach 1/3, Lark 2/3, bug loop 1/2.",
+  "changed_at": "2026-12-30T08:26:00Z",
+  "reason": "Claude 4 to 5 (H25-cap-5/2): 19 tickets wait for a builder, 20 h at p90 over 24 h, while test machines wait 0.1 min in the middle case since David's upgrade. Used 30% at 08:15Z, about 2 points behind an even pace to 90%. Back to 4 if machine waits pass 5 min median or 15 min p90 two hours running, a merge sweep is refused for quota, or Claude is 5 points ahead of an even pace. AGY stays 1 (81% used at 07:48Z; 0 at 85%; resets 2027-01-02T23:00Z). Reviewers 2. Crew pace unchanged: Mach 1/3, Lark 2/3, bug loop 1/2.",
   "agents": {
     "mach": {
       "day_hours": 1,
@@ -16,7 +16,7 @@
     }
   },
   "workers": {
-    "claude": 4,
+    "claude": 5,
     "agy": 1,
     "review": 2
   }
