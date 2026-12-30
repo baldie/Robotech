@@ -69,13 +69,14 @@ describe('the budget server (#3905)', () => {
 	});
 
 	it('sends the page and its files multiplexed on one connection, text gzipped', async () => {
+		const before = served.state.full;
 		const { out } = await get(['/', '/bundle/a.js', '/bundle/b.ogg', '/missing.js']);
 		expect(out.map((o) => o.status)).toEqual([200, 200, 200, 404]);
 		expect(out[0]!.headers['content-encoding']).toBe('gzip');
 		expect(gunzipSync(out[1]!.body).toString()).toBe('export const a = 1;');
 		expect(out[2]!.headers['content-encoding']).toBeUndefined();
 		expect([...out[2]!.body]).toEqual([1, 2, 3]);
-		expect(served.state.full).toBe(3);
+		expect(served.state.full - before).toBe(3);
 	});
 
 	it('answers a matching etag with a 304, as the return visit counts them', async () => {
