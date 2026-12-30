@@ -14,6 +14,13 @@ vi.mock('./flowerAudio', () => ({
 		return { ...flower, pulling: false };
 	}
 }));
+const pod = vi.hoisted(() => ({ made: vi.fn(), warm: vi.fn(), tear: vi.fn(), stop: vi.fn() }));
+vi.mock('./flowerPodAudio', () => ({
+	createFlowerPodAudio: () => {
+		pod.made();
+		return pod;
+	}
+}));
 vi.mock('./rustleAudio', () => ({
 	createRustleAudio: () => ({ push, frame: vi.fn() }),
 	rustleShare: () => 1
@@ -58,6 +65,7 @@ describe('the Flowers of Life recordings, wired (#3459, #3721)', () => {
 		wire.reset!();
 		await settle();
 		expect(flower.made).not.toHaveBeenCalled();
+		expect(pod.made).not.toHaveBeenCalled();
 	});
 
 	it("plays David's brush in place of the rustle, and the rustle only before it decodes", async () => {
@@ -93,9 +101,21 @@ describe('the Flowers of Life recordings, wired (#3459, #3721)', () => {
 		expect(flower.made).toHaveBeenCalledTimes(1);
 	});
 
+	it('snaps the pod off on the step it is torn, and on no other (#3459)', async () => {
+		const wire = await loaded();
+		await vi.waitFor(() => expect(pod.warm).toHaveBeenCalled());
+		wire.step!(step(false));
+		wire.step!(step(true));
+		expect(pod.tear).not.toHaveBeenCalled();
+		wire.step!({ step: { flowers: { torn: { x: 0, y: 0, z: 0 } } } } as unknown as SoundStepCtx);
+		expect(pod.tear).toHaveBeenCalledTimes(1);
+	});
+
 	it('stops on a restart', async () => {
 		const wire = await loaded();
+		await vi.waitFor(() => expect(pod.warm).toHaveBeenCalled());
 		wire.reset!();
 		expect(flower.stop).toHaveBeenCalledTimes(1);
+		expect(pod.stop).toHaveBeenCalledTimes(1);
 	});
 });

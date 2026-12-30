@@ -31,6 +31,7 @@ export function wireRustleAudio(engine: EngineAudio): RustleWire {
 	const flower = wireFlowerAudio(engine);
 	return {
 		step({ step }) {
+			flower.step({ step });
 			if (step.brushed && !flower.brush())
 				void rustle.load().then((loaded) => loaded?.audio.push());
 		},

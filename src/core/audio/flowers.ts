@@ -7,9 +7,9 @@
  * the engine's bus, so the Sound mute, the hidden-tab suspend and the MIA hush
  * cover it.
  *
- * The remaining sounds of #3459 (`earth_flower_turn_1..3`,
- * `earth_flower_snap_1..2`, `earth_pod_pickup`) are still pending; turning
- * keeps `ui/rustleAudio` and tearing keeps the pickup chime until they arrive.
+ * David brought no file for the other three sounds of #3459, so they are made in
+ * code (#3480 A): turning toward you in `ui/rustleAudio`, the pod coming away and
+ * the pod in the hand in `./flowerPod`.
  *
  * Taste call (taste:audio): the sounds are David's; the target levels, fades
  * and crossfade window are guesses, not yet heard by him.

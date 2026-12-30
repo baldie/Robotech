@@ -5,7 +5,7 @@ import { createRustleAudio, RUSTLE, rustleShare } from './rustleAudio';
 /** A stand-in for the sound card, and all that is asked of it. */
 function bench() {
 	const params: { targets: number[] }[] = [];
-	const sources: { stoppedAt: number | null }[] = [];
+	const sources: { from: number; stoppedAt: number | null }[] = [];
 	const param = () => {
 		const p = {
 			value: 0,
@@ -26,7 +26,8 @@ function bench() {
 	const source = () => {
 		const s = {
 			...node(),
-			start() {},
+			from: 0,
+			start: (_: number, from = 0) => (s.from = from),
 			stoppedAt: null as number | null,
 			stop: (t: number) => (s.stoppedAt = t)
 		};
@@ -62,6 +63,18 @@ it('rustles on one voice while the flowers turn, from their side, and is let go 
 	rustle.frame(0, 0);
 	expect(level.targets.at(-1)).toBe(0);
 	expect(sources.every((s) => s.stoppedAt !== null)).toBe(true);
+});
+
+it('starts on another stretch of the leaves each time they turn (#3459)', () => {
+	const { sources, rustle } = bench();
+	for (let i = 0; i < 4; i++) {
+		rustle.frame(1, 0);
+		rustle.frame(0, 0);
+	}
+	const from = sources.map((s) => s.from);
+	expect(from).toHaveLength(4);
+	for (let i = 1; i < 4; i++) expect(Math.abs(from[i]! - from[i - 1]!)).toBeGreaterThan(0.5);
+	expect(Math.max(...from)).toBeLessThan(RUSTLE.loopS);
 });
 
 it('is close by or not heard at all (#3228)', () => {
