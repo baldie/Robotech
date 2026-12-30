@@ -217,6 +217,12 @@ import {
 	pickPodStep,
 	type FoeHeard
 } from './core/audio/foes';
+import {
+	INVID_STEPS_IDLE,
+	hearInvidSteps,
+	unvoicedScoutSteps,
+	type InvidStepHeard
+} from './core/audio/invidSteps';
 import { chatterClip } from './core/audio/miriyaVoice';
 import { clearTrail, createTrail, layWake } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
@@ -3156,13 +3162,8 @@ function soundAlert(scale = 1, pan = 0): void {
 	else shieldSound.sting(scale);
 }
 let invidAlert = INVID_ALERT_IDLE;
-/** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
-const SCOUT_STEP_LOUD = 0.3;
-/** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
-const SOLDIER_STEP_LOUD = 0.2;
-/** A Shock Trooper (#3425, #3732): its footfalls on foot, taking off, ridge, swell, breaking out, digging in, and discs. Stand-ins, till #3433. Guesses (taste:audio). */
+/** A Shock Trooper (#3425, #3732): taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in, a pair of discs. Its footsteps go through core/audio/invidSteps (#3746). Stand-ins, till #3433. Guesses (taste:audio). */
 const TROOPER_LOUD = {
-	step: 0.55,
 	lift: 0.3,
 	ridge: 0.45,
 	growl: 0.9,
@@ -3170,8 +3171,8 @@ const TROOPER_LOUD = {
 	digs: 0.8,
 	discs: 0.8
 } as const;
-/** An Enforcer (#3426): 28 t a foot, a round coming on in its guns, its beam. Stand-ins, till #3433. Guesses (taste:audio). */
-const ENFORCER_LOUD = { step: 2.2, light: 2.5, beam: 2 } as const;
+/** An Enforcer (#3426): a round coming on in its guns, its beam. Its footsteps go through core/audio/invidSteps (#3746). Stand-ins, till #3433. Guesses (taste:audio). */
+const ENFORCER_LOUD = { light: 2.5, beam: 2 } as const;
 /** A Royal Command Battloid (#3432): its engine, over and over; its pods opening or its gun coming up, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433. Guesses (taste:audio). */
 const ROYAL_LOUD = { hums: 0.35, warns: 2, launches: 0.5 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
@@ -3180,6 +3181,9 @@ const SCOUT_LIFT_LOUD = 0.3;
 const INVID_LANDS_LOUD = 1.5;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
+/** Earth's walking Invid steps (#3746, core/audio/invidSteps): Zentraedi step clips scaled by size, paced for packs. */
+const invidStepHeard: InvidStepHeard[] = [];
+let invidSteps = INVID_STEPS_IDLE;
 /** The other players' guns and feet since the last frame, and their engines (#3034, core/audio/mates). */
 const mateHeard: MateHeard[] = [];
 let mateSound = MATES_IDLE;
@@ -4517,6 +4521,8 @@ function reset(again = false, inWorld = false) {
 	nearMiss = NEAR_MISS_IDLE;
 	hullEcho = HULL_ECHO_IDLE;
 	invidAlert = INVID_ALERT_IDLE;
+	invidSteps = INVID_STEPS_IDLE;
+	invidStepHeard.length = 0;
 	hullBangs.length = 0;
 	missileView.reset();
 	wingtipTrails.reset();
@@ -5346,21 +5352,24 @@ engine.runRenderLoop(() => {
 		// ...or, with a voice picked (#3433), its own for all of that.
 		const voiced = invidVoiceWire.stepVoiced(step);
 		if (step.scouts) {
-			for (const at of (!voiced && step.scouts.steps) || [])
-				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
+			// Every walking Invid on Earth uses the Zentraedi step clips, scaled by size,
+			// whatever Options > Experimental > Invid voice is set to (#3746).
+			for (const at of unvoicedScoutSteps(step.scouts.steps ?? [], voiced, step.scouts.touched))
+				invidStepHeard.push({ kind: 'scout', at });
 			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
-			// A Soldier's feet, its arm going up with its call, and its laser (#3424): stand-ins, till #3433.
-			for (const at of step.scouts.walks ?? [])
-				foeHeard.push({ kind: 'step', at, loud: SOLDIER_STEP_LOUD });
+			// A Soldier's feet (#3746), its arm going up with its call, and its laser (#3424).
+			for (const at of unvoicedScoutSteps(step.scouts.walks ?? [], null, step.scouts.touched))
+				invidStepHeard.push({ kind: 'soldier', at });
 			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
 			for (const beam of step.scouts.beams ?? []) {
 				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
 				soldierView?.fire(beam);
 			}
 			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
-			for (const at of step.scouts.stomps ?? [])
-				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.step });
+			// Its feet on foot, and landing from a flight (#3746).
+			for (const at of unvoicedScoutSteps(step.scouts.stomps ?? [], null, step.scouts.touched))
+				invidStepHeard.push({ kind: 'shockTrooper', at });
 			for (const at of step.scouts.takeoffs ?? [])
 				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
 			for (const at of step.scouts.ridges ?? [])
@@ -5378,10 +5387,9 @@ engine.runRenderLoop(() => {
 			for (const at of step.scouts.fired ?? [])
 				foeHeard.push({ kind: 'gun', at, loud: TROOPER_LOUD.discs });
 			for (const d of step.scouts.discs ?? []) if (!d.hit) graze.spark(d.at, 3);
-			// An Enforcer (#3426): its feet, its three lights, and its beam for as long as it is on.
+			// An Enforcer (#3426): its feet (#3746), its three lights, and its beam for as long as it is on.
 			const { heavy } = step.scouts;
-			for (const at of heavy?.steps ?? [])
-				foeHeard.push({ kind: 'step', at, loud: ENFORCER_LOUD.step });
+			for (const at of heavy?.steps ?? []) invidStepHeard.push({ kind: 'enforcer', at });
 			if (heavy?.lit)
 				foeHeard.push({ kind: 'actuator', at: heavy.lit.at, loud: ENFORCER_LOUD.light });
 			if (heavy?.begins && heavy.beam)
@@ -5415,6 +5423,8 @@ engine.runRenderLoop(() => {
 		// outside `if (step.scouts)` so a coalesced alert flushes even on quiet ticks.
 		if (run.death.mia) {
 			invidAlert = INVID_ALERT_IDLE;
+			invidSteps = INVID_STEPS_IDLE;
+			invidStepHeard.length = 0;
 		} else {
 			const spotted = unvoicedSpotted(step.scouts?.spotted ?? [], voiced);
 			if (spotted.length || invidAlert.pending) {
@@ -6770,6 +6780,37 @@ engine.runRenderLoop(() => {
 		// What the foes did, what was heard of it and the nearest (m), for a headless check.
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
+	}
+	// Earth's walking Invid footsteps (#3746): Zentraedi step clips scaled by size,
+	// paced on the sim clock so packs of sixteen stay clear, through the outside bus.
+	if (invidStepHeard.length) {
+		if (audioEnded || paused) {
+			if (audioEnded) invidSteps = INVID_STEPS_IDLE;
+			invidStepHeard.length = 0;
+		} else {
+			const heard = hearInvidSteps(invidSteps, run.clock, invidStepHeard, hearer, {
+				level: foeSoundLevel ?? 0,
+				random: Math.random,
+				podStep,
+				set: filmSet,
+				afoot: listener.soles !== null,
+				lowPower: isLowPower()
+			});
+			invidSteps = heard.state;
+			foeEvents.heard += invidStepHeard.length;
+			for (const h of invidStepHeard)
+				foeEvents.nearest = Math.min(
+					foeEvents.nearest,
+					Math.round(
+						Math.hypot(h.at.x - hearer.eye.x, h.at.y - hearer.eye.y, h.at.z - hearer.eye.z)
+					)
+				);
+			foeEvents.played += heard.plays.length;
+			invidStepHeard.length = 0;
+			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+			document.body.dataset['foeSound'] =
+				`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
+		}
 	}
 	// The other players' (#3034), each from where they are.
 	if (sharedWorld) {
