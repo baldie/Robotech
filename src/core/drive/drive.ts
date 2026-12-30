@@ -44,6 +44,7 @@ import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
 import type { ArmBladeTuning } from './armBlade';
+import type { BailTuning } from './bail';
 import type { BootDropTuning } from './bootDrop';
 import {
 	slideNow,
@@ -169,6 +170,8 @@ export interface DriveTuning {
 	readonly blade?: ArmBladeTuning;
 	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
+	/** Get off works on the Cyclone at any speed, and it rolls on by itself (#3816, Experimental, `?bail=on`, ./bail). Absent: only once it has nearly stopped. */
+	readonly bail?: BailTuning;
 }
 
 /**
@@ -323,6 +326,12 @@ export interface MovedCar extends CarFire {
 	readonly spin?: number;
 	/** Falling from a ledge or a slope it was shoved off (#2881), m/s, down negative. Absent: on the ground. */
 	readonly vy?: number;
+	/**
+	 * A Cyclone its rider jumped off at speed (#3816, ./bail), rolling on by itself
+	 * on `vx`, `vz`: its engine running, or `off` (its tank was dry). Absent: at
+	 * rest, or only shoved.
+	 */
+	readonly loose?: 'running' | 'off';
 	/** Its driver's door stands open (#1333): never, once somebody got in, which shuts it. Absent reads as shut. */
 	readonly doorOpen?: boolean;
 	/**
@@ -852,7 +861,7 @@ export function carNow(
 		readonly health: number | null;
 		readonly dead: boolean;
 		readonly tilt?: CarTilt;
-	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed' | 'loadedAt'> {
+	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed' | 'loadedAt' | 'loose'> {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -869,6 +878,7 @@ export function carNow(
 		...(m.seatFree ? { seatFree: m.seatFree } : {}),
 		...(m.speed ? { speed: m.speed } : {}),
 		...(m.loadedAt !== undefined ? { loadedAt: m.loadedAt } : {}),
+		...(m.loose ? { loose: m.loose } : {}),
 		...fireOf(m)
 	};
 }
@@ -946,6 +956,8 @@ export function carOffer(
 		const car = carNow(parked, moved);
 		// Another player's (#2489): only the seat they left free (#2490), and only at a stop.
 		if (car.drivenBy !== undefined && (!car.seatFree || (car.speed ?? 0) > GET_OUT_SPEED)) continue;
+		// Rolling on with nobody on it (#3816): once it has stopped.
+		if (car.loose) continue;
 		if (Math.abs(car.x - x) > far || Math.abs(car.z - z) > far) continue;
 		if (y > car.y + car.h || y + 1.75 < car.y) continue;
 		const d = carDistance(car, x, z);

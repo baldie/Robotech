@@ -5,6 +5,7 @@
 export * from './armBlade';
 export * from './armour';
 export * from './armourStep';
+export * from './bail';
 export * from './bootDrop';
 export * from './brakeSlide';
 export * from './saddleGun';

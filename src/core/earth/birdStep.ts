@@ -37,6 +37,11 @@ function scaresOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
 		out.push(...spots.map(({ x, z }) => ({ x, z, reach })));
 	const drive = run.drive;
 	if (drive && rules.drive?.code.engineOn(drive)) add(t.engine, [drive]);
+	// ...and one rolling on with nobody on it (#3816).
+	add(
+		t.engine,
+		run.cars?.filter((c) => rules.drive?.code.runsLoose(c))
+	);
 	add(
 		t.invid,
 		(run.scouts ?? []).filter(scoutUp).map((s) => s.position)
