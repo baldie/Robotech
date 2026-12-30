@@ -818,3 +818,26 @@ describe("shared-world return keeps the disc's song in sync (#3759)", () => {
 		}
 	);
 });
+
+describe('scoreOffer and retryDue wiring (#3939)', () => {
+	it('holds retryDue while a high-score board check or pending entry is out, clears it on reset, and opens on retryReady', () => {
+		expect(source).toContain('const scoreOffer = createScoreOffer({');
+		const retryDueStart = source.indexOf('function retryDue(): boolean {');
+		expect(retryDueStart).toBeGreaterThan(-1);
+		const retryDueBlock = source.slice(retryDueStart, source.indexOf('\n}', retryDueStart));
+		expect(retryDueBlock).toContain('isRetryDue(');
+		expect(retryDueBlock).toContain('scoreHolding: scoreOffer.holding');
+		expect(retryDueBlock).toContain('earthPending: !!earthOverPending');
+
+		expect(source).toContain(
+			'else if (step.over.score > 0 && !sharedWorld) scoreOffer.ask(step.over);'
+		);
+
+		const resetStart = source.indexOf('function reset(');
+		const resetBlock = source.slice(resetStart, source.indexOf('\n}', resetStart));
+		expect(resetBlock).toContain('scoreOffer.clear();');
+
+		expect(source).toContain('const over = scoreOffer.take();');
+		expect(source).toContain('if (earthOverPending && retryReady()) {');
+	});
+});
