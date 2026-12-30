@@ -1304,3 +1304,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E54 update — checks green, 2026-12-30
 
 - PR #4035 at `07f3d902`: every `ci` and `visual` check green, no conflict. Merge not yet confirmed.
+
+### E54 update — merged, 2026-12-30
+
+- PR #4035 merged as `21f88a7e` (17:42:21Z), #4028 closed. Still to do: read lower draws than 328 on the trend at or after that commit, then mark it kept.
