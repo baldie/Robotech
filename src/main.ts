@@ -7345,7 +7345,10 @@ engine.runRenderLoop(() => {
 		);
 		soldierView?.frame(shapes, alpha, fxClock);
 		royalView?.frame(shapes, run.swarm, alpha, fxClock);
-		trooperView?.frame(shapes, run.discs, alpha, fxClock, royalView?.balls());
+		trooperView?.frame(shapes, run.discs, alpha, fxClock, [
+			...(royalView?.balls() ?? []),
+			...(scoutView?.balls() ?? [])
+		]);
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
 		enforcerView?.frame(shapes, alpha, fxClock);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.

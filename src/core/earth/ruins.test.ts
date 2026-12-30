@@ -8,7 +8,7 @@ import { sees } from '../guide/alert';
 import { STAND_STILL } from '../onfoot/pilot';
 import { placePilot } from '../onfoot/placePilot';
 import { hands } from '../players/hands.checks';
-import { stepRun, type Run, type RunRules } from '../run';
+import { pilotInvincible, stepRun, type Run, type RunRules } from '../run';
 import { LAYER } from '../world/layers';
 import { away, begin, rules, sim, world } from './flowers.checks';
 import { INDOORS } from './indoors';
@@ -215,7 +215,8 @@ describe('standing ruins in the Earth town (#3405)', () => {
 					if (s.alert.state === 'spotted' && s.alert.sees) saw = true;
 					nearest = Math.min(nearest, apart(s.position, pilotAt));
 				}
-				if (step.death?.pilot || step.death?.mia) {
+				// With a claw: only that makes them safe for a while, and a disc (#3895) does not.
+				if (pilotInvincible(run)) {
 					hit = true;
 					break;
 				}
