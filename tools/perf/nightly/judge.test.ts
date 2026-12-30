@@ -91,6 +91,25 @@ describe('slower than its recent nights', () => {
 		expect(slowerThan(few(26), [few(20)])).toHaveLength(1);
 	});
 
+	it('wants a longest frame past it in every load, as one build can give two sizes', () => {
+		const armour = (ms: number, lo: number, hi: number): Measured => ({
+			readings: { 'longest, armour on': { ms, lo, hi } },
+			also: {}
+		});
+		// Both were read on the same build on David's PC (#3865).
+		expect(slowerThan(armour(28.2, 19.8, 28.5), [armour(19.1, 18.3, 20.5)])).toEqual([]);
+		expect(slowerThan(armour(30, 27, 31), [armour(19.1, 18.3, 20.5)])).toHaveLength(1);
+	});
+
+	it('never lets a few frames of the old build blame the PC', () => {
+		const few = (ms: number): Measured => ({
+			readings: { 'longest, salvo': { ms, lo: ms, hi: ms } },
+			also: {}
+		});
+		const was = night('2027-01-01', 3, { oldScenes: { scouts: { ...few(10), verdict: 'ok' } } });
+		expect(judge(few(30), [was], 'scouts', 'oldScenes').verdict).toBe('ok');
+	});
+
 	it('is held against the slowest of them, and past its own spread', () => {
 		expect(slowerThan(at(4), [at(3), at(3.8)])).toEqual([]);
 		expect(slowerThan(at(4, 3), [at(3)])).toEqual([]);

@@ -84,7 +84,7 @@ export type SearchState =
 	/** One change left. */
 	| 'found'
 	/** The last good build is as slow tonight, so no change did it. */
-	| 'pc'
+	| 'no change'
 	/** Fast again on a later night. */
 	| 'gone'
 	/** It cannot be told apart any further. */
@@ -141,7 +141,7 @@ export const SLOWER = { share: 0.1, ms: 0.5 } as const;
  * same-build nights slower, and this none.
  */
 export const SLOWER_FEW = { share: 0.25, ms: 3 } as const;
-const marginOf = (name: string) => (/^(work p95|longest)/.test(name) ? SLOWER_FEW : SLOWER);
+const ofFew = (name: string) => /^(work p95|longest)/.test(name);
 export const RECENT_NIGHTS = 7;
 /** So many nights in a row with a slower PC, and that is how fast the PC is now. */
 export const PC_SETTLED = 3;
@@ -199,10 +199,14 @@ export function slowerThan(now: Measured, before: readonly Measured[]): Over[] {
 		if (!past.length) continue;
 		const was = Math.max(...past);
 		const by = r.ms - was;
+		const few = ofFew(name);
+		const margin = few ? SLOWER_FEW : SLOWER;
+		const least = Math.max(margin.ms, was * margin.share);
 		// `hi - lo` holds a lone slow load: a value the middle load made is past it all the same.
-		const margin = marginOf(name);
-		if (by >= Math.max(margin.ms, was * margin.share) && by > (r.hi - r.lo) / 2)
-			over.push({ reading: name, ms: r.ms, was });
+		if (by < least || by <= (r.hi - r.lo) / 2) continue;
+		// The same long frame can come in two sizes on one build: every load must be well past it.
+		if (few && r.lo - was < least / 2) continue;
+		over.push({ reading: name, ms: r.ms, was });
 	}
 	return over.sort((a, b) => b.ms / b.was - a.ms / a.was);
 }
@@ -265,7 +269,8 @@ export function judge(
 	const before = recent.map((n) => n[where]![scene]!);
 	if (!before.length) return { ...now, verdict: 'first' };
 	if (before.at(-1)!.play !== now.play) return { ...now, verdict: 'not comparable' };
-	const over = slowerThan(now, before);
+	// The old build is there to tell the PC's pace, and only the steady numbers can.
+	const over = slowerThan(now, before).filter((o) => where === 'scenes' || !ofFew(o.reading));
 	return over.length ? { ...now, verdict: 'slower', over } : { ...now, verdict: 'ok' };
 }
 
@@ -324,7 +329,8 @@ function searchWords(s: Search): string {
 	const what = (s.slowed ?? s.scenes).join(', ');
 	if (s.state === 'found')
 		return `${what} got slower with ${short(s.left[0]!.sha)} "${s.left[0]!.title}"`;
-	if (s.state === 'pc') return `${what}: the last good build is as slow tonight, so it is the PC`;
+	if (s.state === 'no change')
+		return `${what}: the last good build is as slow tonight, so no change did it`;
 	if (s.state === 'gone') return `${what}: fast again, cause not found`;
 	const left = s.left.map((m) => `${short(m.sha)} "${m.title}"`);
 	const list = left.slice(0, 5).join('; ') + (left.length > 5 ? `; ${left.length - 5} more` : '');

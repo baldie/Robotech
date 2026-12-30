@@ -327,7 +327,7 @@ export async function runNight(d: NightDeps): Promise<Night> {
 			const [was, is] = (await timeAll([{ scene, dirs: [good, bad] }], HUNT_MS))[0]!;
 			if (!was || !is || was.play !== is.play) return { ...s, state: 'gave up' };
 			if (!s.left.length || !slowerThan(is, [was]).some((o) => o.reading === s.reading))
-				return { ...s, state: 'pc' };
+				return { ...s, state: 'no change' };
 			return { ...s, checked: true };
 		}
 		const merge = nextToTry(s);

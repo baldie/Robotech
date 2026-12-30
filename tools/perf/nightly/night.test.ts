@@ -22,6 +22,8 @@ interface World {
 	onLoad?: (n: number, stop: (why: string) => void) => void;
 	/** Added to one load by its number tonight. */
 	chance?: (n: number) => number;
+	/** Added to every load of a scene. */
+	sceneChance?: (scene: string) => number;
 	loadMinutes: number;
 	/** How busy the PC is during a load, by its number tonight. */
 	busy: (n: number) => number;
@@ -90,7 +92,7 @@ function pc(world: Partial<World> = {}) {
 				loads++;
 				w.onLoad?.(loads, stop);
 				const busy = w.busy(loads);
-				const ms = cost(dir, scene) + (w.chance?.(loads) ?? 0);
+				const ms = cost(dir, scene) + (w.chance?.(loads) ?? 0) + (w.sceneChance?.(scene.name) ?? 0);
 				if (!scene.parts) return { renderer: w.renderer, busy, frame: ms, also: {} };
 				return {
 					renderer: w.renderer,
@@ -272,6 +274,17 @@ describe('a night that ran', () => {
 		expect(night.state).toBe('ran');
 		expect(p.nights().at(-1)!.scenes!['street']!.verdict).toBe('slower');
 		expect(openSearch(p.nights())).not.toBeNull();
+	});
+
+	it('blames no change when the last good build turns out as slow that night', async () => {
+		const p = pc();
+		await p.run('2027-01-01');
+		p.w.main.push({}, {});
+		// Slow all night in a scene the old build does not have.
+		p.w.sceneChance = (scene) => (scene === 'canyon' ? 2 : 0);
+		const night = await p.run('2027-01-02');
+		expect(night.searches).toMatchObject([{ state: 'no change', scenes: ['canyon'] }]);
+		expect(nightWords(night)).toContain('no change did it');
 	});
 
 	it('keeps the night when the hunt itself breaks', async () => {
