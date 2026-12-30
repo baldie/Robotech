@@ -8,7 +8,15 @@ import { box, type Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
 import { stepRun, type Run } from '../run';
-import { boardCar, carBox, carsWorld, DRIVE, type MovedCar, type ParkedCar } from './drive';
+import {
+	boardCar,
+	carBox,
+	carsWorld,
+	DRIVE,
+	parkCar,
+	type MovedCar,
+	type ParkedCar
+} from './drive';
 import { slideCars, sliding } from './impact';
 import { kit, rules, seated, sim, still } from './lostWithCar.checks';
 
@@ -159,5 +167,20 @@ describe('a car shoved off a ledge falls (#2881)', () => {
 		const moved = slid({ ...edge, z: 3, vz: 0.1 }, kit.cars, w);
 		expect(moved.car).toMatchObject({ y: 0 });
 		expect(moved.car).not.toHaveProperty('vy');
+	});
+
+	it('parked in mid-air (rising, at apex, or falling), it keeps falling to the street (#3777)', () => {
+		const base = boardCar({ car, runs: true }, undefined);
+		for (const vy of [-10, 0, DRIVE.gravity * (STEP_MS / 1000), 1.5]) {
+			const parked = parkCar({ ...base, x: 0, y: 8, z: 3, air: true, vy });
+			expect(parked.vy, `vy=${vy}`).toBe(vy);
+			const end = slid(parked, kit.cars, w);
+			expect(end.car.y, `vy=${vy}`).toBe(0);
+			expect(end.car, `vy=${vy}`).not.toHaveProperty('vy');
+		}
+		// Grounded cars stay at rest with no vy, and driven cars are never slid.
+		expect(parkCar({ ...base, x: 0, y: 0, z: 3 })).not.toHaveProperty('vy');
+		const driven: MovedCar = { ...edge, z: 3, vy: -5, drivenBy: 'ada' };
+		expect(sliding([driven])).toBe(false);
 	});
 });

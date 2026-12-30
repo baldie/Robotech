@@ -491,6 +491,66 @@ describe('an Invid Scout after somebody up there (#3299)', () => {
 	});
 });
 
+describe('falling Cyclone never parks in mid-air (#3777)', () => {
+	const asBike = (run: Run) => {
+		const d = { ...run.drive! };
+		delete (d as { armour?: unknown }).armour;
+		return d;
+	};
+
+	it('refuses Use in the last moment of a fall and lands on the ground', () => {
+		const b = armoured(rules, -60, 0, 0, 0.34);
+		const d = asBike(b);
+		const falling: Run = { ...b, drive: { ...d, air: true, vy: -18.86 } };
+		expect(driveOffer(falling, rules)).toBe('slow');
+		const off = stepRun(falling, use, rules).run;
+		expect(off.drive).toBeTruthy();
+		const end = play(rules, off, 60, STILL).at(-1)!.run;
+		const at = end.drive ?? end.cars!.find((c) => c.id === d.id)!;
+		expect(at.y).toBe(0);
+	});
+
+	it('running dry in the last moment of a fall lands before putting its rider off', () => {
+		const b = armoured(rules, -60, 0, 0, 0.34);
+		const d = asBike(b);
+		const dryFalling: Run = {
+			...b,
+			tank: { level: 0, max: 10 },
+			drive: { ...d, dry: true, air: true, vy: -18.86 }
+		};
+		const first = stepRun(dryFalling, STILL, rules).run;
+		expect(first.drive).toBeTruthy();
+		const end = play(rules, first, 60, STILL).at(-1)!.run;
+		expect(end.drive).toBeNull();
+		expect(end.cars!.find((c) => c.id === d.id)!.y).toBe(0);
+	});
+
+	it('a full armour jump folded in mid-air never leaves the bike hanging on Use', () => {
+		const start = armoured(rules, -60, 0, 0, 0);
+		// Jump straight up, then fold back to the bike while airborne.
+		let cur = stepRun(start, go({ jump: true, up: true }), rules).run;
+		cur = play(rules, cur, 35, go({ up: true })).at(-1)!.run;
+		cur = stepRun(cur, CHANGE, rules).run;
+		// Wait until folded back to bike and in the last ~0.4 m of the fall.
+		let pressed = false;
+		for (let t = 0; t < 240; t++) {
+			const d = cur.drive!;
+			if (d.air && !inArmour(d) && d.vy < -5 && d.y > 0.05 && d.y < 0.45) {
+				expect(driveOffer(cur, rules)).toBe('slow');
+				cur = stepRun(cur, use, rules).run;
+				expect(cur.drive).toBeTruthy();
+				pressed = true;
+				break;
+			}
+			cur = stepRun(cur, STILL, rules).run;
+		}
+		expect(pressed, 'reached the last moment of the fall').toBe(true);
+		const end = play(rules, cur, 60, STILL).at(-1)!.run;
+		expect(end.drive!.y).toBe(0);
+		expect(end.drive!.air).toBeUndefined();
+	});
+});
+
 describe('in a shared world (#3299)', () => {
 	it('jumps, steers and lands the very same as alone, with a friend about and over the wire', () => {
 		const p = besides(
