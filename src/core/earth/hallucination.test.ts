@@ -173,6 +173,8 @@ describe('Flowers of Life hallucination (#3713)', () => {
 		expect(footSteps.some((s) => s.death?.mia)).toBe(true);
 		expect(last(footSteps).death.mia).not.toBeNull();
 		expect(last(footSteps).hallucination?.visual).toBe(1);
+		// Nothing blew up, so the player hears the pilot-down sound alone (#3461, #3945).
+		expect(footSteps.at(-1)!.pilotDown).toEqual({ blast: false });
 
 		// Riding Cyclone on wheels.
 		const riding = tapped(bikeBeside(pilotAt(at(street.x, street.z - 20)))).run;
@@ -183,6 +185,7 @@ describe('Flowers of Life hallucination (#3713)', () => {
 		};
 		const bikeSteps = play(onBike, 500, STAND);
 		expect(last(bikeSteps).death.mia).not.toBeNull();
+		expect(bikeSteps.at(-1)!.pilotDown).toBeUndefined();
 
 		// Standing in Cyclone armour (hallucination bypasses armour plating).
 		const inSuit: Run = {
@@ -191,6 +194,7 @@ describe('Flowers of Life hallucination (#3713)', () => {
 		};
 		const suitSteps = play(inSuit, 500, STAND);
 		expect(last(suitSteps).death.mia).not.toBeNull();
+		expect(suitSteps.at(-1)!.pilotDown).toBeUndefined();
 	});
 
 	it('cancels the lethal outcome when escaping even one tick before the final beat', () => {

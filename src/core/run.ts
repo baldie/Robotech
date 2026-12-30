@@ -159,6 +159,7 @@ import {
 } from './mission/slipstream';
 import type { LineId, MissionText } from './nudge/lines';
 import { createNudge, stepNudge, type Nudge } from './nudge/space';
+import type { YardNudge } from './nudge/yard';
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { GRAVITY_SCALE } from './gravityScale';
@@ -794,7 +795,7 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
-	/** Mission text (#3829, core/nudge): null or absent is none. Space's; Earth's is #3830. */
+	/** Mission text (#3829, core/nudge): null or absent is none. Space's, and Earth's opening's (#3830). */
 	readonly nudge?: MissionText | null;
 	/**
 	 * The craft and the space intruder hit and bounce off each other (#903,
@@ -1293,7 +1294,7 @@ export interface Run {
 	/** How deep in the intruder's wake the craft rides, 0 to 1 (#267). Absent while Slipstream is off. */
 	readonly wake?: number;
 	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent while it is off. */
-	readonly nudge?: Nudge;
+	readonly nudge?: Nudge | YardNudge;
 	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
 	readonly shield: ShieldState;
 	/** Simulated time since the run began, ms: the shield's clock. Stops when the run is suspended. */
@@ -2378,7 +2379,7 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
-		...(rules.nudge ? { nudge: createNudge() } : {}),
+		...(rules.nudge && !rules.opening ? { nudge: createNudge() } : {}),
 		...(rules.street ? { street: rules.street.start } : {}),
 		mode: rules.guardian
 			? stood
@@ -2651,6 +2652,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || run.others) return step;
+	// Earth's yard (#3830) has its own.
+	if ('bike' in run.nudge) return rules.opening?.code.nudged(was, step, rules) ?? step;
 	const { mission, death, autopilot, foot } = run;
 	const nudge = stepNudge(
 		run.nudge,

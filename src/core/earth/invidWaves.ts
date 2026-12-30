@@ -46,6 +46,7 @@ import {
 	greenCount,
 	invidCount,
 	invidEdge,
+	OPENING_MOST,
 	pinkCount,
 	soldierCount,
 	trooperCount
@@ -103,14 +104,14 @@ const startWord = (search: string) =>
 /** Where a run that opens with the chase starts (#2734 beat 8): on the sand, west of the ruins, the town ahead. */
 export const chaseStart = () => ({ x: -RINGS.spine - INVID_WAVES.chase.out, z: 0 });
 
-/** `?wave=3` (capture and test only; `sim`) opens on that wave, `?wave=lull` in the lull after wave 1, `?wave=won` on Victory after wave 3, `?wave=endless` on wave 4 endless. */
+/** `?wave=3` (capture, test and the Dev section's Start on Wave #, core/startWave; `sim`) opens on that wave, `?wave=lull` in the lull after wave 1, `?wave=won` on Victory after wave 3, `?wave=endless` on wave 4 endless. */
 export function pickOpening(search: string): InvidWaveRules['opening'] {
 	const word = new URLSearchParams(search).get('wave')?.trim().toLowerCase();
 	if (word === 'lull') return { index: 0, lull: true };
 	if (word === 'won') return { index: EARTH_WAVES - 1, lull: false, won: true };
 	if (word === 'endless') return { index: EARTH_WAVES, lull: false, endless: true };
 	const n = Math.floor(Number(word));
-	return { index: n >= 2 && n <= 99 ? n - 1 : 0, lull: false };
+	return { index: n >= 2 && n <= OPENING_MOST ? n - 1 : 0, lull: false };
 }
 
 /** `run` as it starts, its waves begun: with the chase, on the Cyclone and hunted. `chase`: as the opening leaves it (#2913), too. */
