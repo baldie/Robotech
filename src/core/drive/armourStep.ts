@@ -100,6 +100,8 @@ export interface ArmourEvent {
 	readonly jumped?: true;
 	/** It came down from the air this step, this fast (m/s). */
 	readonly landed?: number;
+	/** It ran into something on its feet, this fast (m/s, onfoot/pilot `BUMP`; #3466). A skid's is `DriveEvent.bump`. */
+	readonly bump?: number;
 	/** It took a blow meant for its rider. */
 	readonly hurt?: true;
 	/** ...and the next one gets through to its rider (#3462). */
@@ -478,7 +480,8 @@ export function moveArmour(
 			...event,
 			...(step.footfall && steps ? { footfall: true as const } : {}),
 			...(step.jumped ? { jumped: true as const } : {}),
-			...(step.landed ? { landed: step.landed } : {})
+			...(step.landed ? { landed: step.landed } : {}),
+			...(step.bump && !slide ? { bump: step.bump } : {})
 		}
 	};
 }
