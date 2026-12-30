@@ -39,7 +39,7 @@ import { STORM } from './storm';
 const SEED = 5;
 const rules = rulesOf(SEED);
 /** Bare ground past the town's end. */
-const OPEN = { x: 270, z: 0 };
+const OPEN = { x: 380, z: 0 };
 const out = (heading = Math.PI / 2) => armoured(rules, OPEN.x, OPEN.z, heading);
 const height = (steps: readonly RunStep[]) => Math.max(...steps.map((s) => s.run.drive!.y));
 const jumped = (run: Run) => {
@@ -381,11 +381,28 @@ describe('what stops it (#3299)', () => {
 
 	it('keeps its feet on no tree, lamp post or water tank, where no Invid could reach it', () => {
 		for (const kind of ['tree', 'lamp', 'tank']) {
-			const seed = TOWNS.find((n) => layoutOf(n).props.some((p) => p.kind === kind))!;
-			const p = layoutOf(seed).props.find((q) => q.kind === kind)!;
+			let picked:
+				| {
+						seed: number;
+						p: typeof layoutOf extends (s: number) => { props: readonly (infer Q)[] } ? Q : never;
+						y: number;
+				  }
+				| undefined;
+			for (const seed of TOWNS) {
+				const { near } = rulesOf(seed).foot!.world;
+				for (const q of layoutOf(seed).props) {
+					if (q.kind !== kind) continue;
+					const y = floorBelow(near(q.x, q.z, 1, q.y, q.y + 12), q.x, q.y + 12, q.z);
+					if (y > q.y + 2.6) {
+						picked = { seed, p: q, y };
+						break;
+					}
+				}
+				if (picked) break;
+			}
+			expect(picked, kind).toBeDefined();
+			const { seed, p, y } = picked!;
 			const rules = rulesOf(seed);
-			const { near } = rules.foot!.world;
-			const y = floorBelow(near(p.x, p.z, 1, p.y, p.y + 12), p.x, p.y + 12, p.z);
 			expect(y, p.kind).toBeGreaterThan(p.y + 2.6);
 			const steps = play(rules, armoured(rules, p.x, p.z, 0, y), 150, STILL);
 			expect(steps.at(-1)!.run.drive!.y, p.kind).toBeLessThan(p.y + 2);
@@ -414,11 +431,19 @@ describe('what stops it (#3299)', () => {
 	}, 60_000);
 
 	it('nobody gets off it on a water tank, the widest there is (#3387)', () => {
-		// Seed 7's again; every other town's are the sweep's.
-		const tanks = topsOf(7).filter(({ p }) => p.kind === 'tank');
-		tanks.sort((a, b) => b.p.size - a.p.size);
-		expect(tanks[0]!.p.size).toBeGreaterThan(1.19);
-		checkNoWayOff(7, tanks[0]!);
+		// Pick a town with a wide water tank (>= 1.19); every other town's are the sweep's.
+		let widest: { seed: number; top: ReturnType<typeof topsOf>[number] } | undefined;
+		for (const seed of [7, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12]) {
+			const tanks = topsOf(seed).filter(({ p }) => p.kind === 'tank');
+			tanks.sort((a, b) => b.p.size - a.p.size);
+			if (tanks[0] && tanks[0].p.size > 1.19) {
+				widest = { seed, top: tanks[0] };
+				break;
+			}
+		}
+		expect(widest).toBeDefined();
+		expect(widest!.top.p.size).toBeGreaterThan(1.19);
+		checkNoWayOff(widest!.seed, widest!.top);
 	}, 60_000);
 
 	it('never leaves the world over its edge', () => {

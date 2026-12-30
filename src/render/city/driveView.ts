@@ -59,6 +59,7 @@ import {
 	engineOn,
 	lies,
 	rollShift,
+	runsLoose,
 	type CarTilt,
 	type Drive,
 	type MovedCar,
@@ -378,6 +379,7 @@ export function createDriveView(
 			bike.at = left;
 			if (!left) return;
 			const wreck = 'blown' in left && !!left.blown;
+			const loose = 'loose' in left && left.loose ? left : null;
 			// Left in the storm's soft sand (#3445), it stays as deep as it was ridden.
 			const at = (ridden && pose?.position) || { ...left, y: left.y - sinkAt(left) };
 			const heading = (ridden && pose?.facing) ?? left.heading;
@@ -389,11 +391,12 @@ export function createDriveView(
 					: on
 				: ridden && !ridden.dead
 					? stanceOf(ridden)
-					: { ...on, roll: on.roll + PARKED_LEAN };
+					: // Rolling on by itself (#3816), it is up on its wheels.
+						{ ...on, roll: on.roll + (loose ? 0 : PARKED_LEAN) };
 			// Its feet stand it level: what is left of the bike's lean goes as it changes (#3298).
 			const wheels = 1 - (armour?.k ?? 0);
 			const { pitch, roll, lift, wheelie = 0 } = stance;
-			const running = !!ridden && engineOn(ridden);
+			const running = ridden ? engineOn(ridden) : !!loose && runsLoose(loose);
 			view.frame(
 				{
 					at,
@@ -406,6 +409,7 @@ export function createDriveView(
 						wheelie: wheelie * wheels
 					},
 					ridden: !!ridden,
+					loose: !!loose,
 					running,
 					wreck,
 					armour

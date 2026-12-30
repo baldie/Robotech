@@ -37,11 +37,11 @@ const ALPHA = {
 	/** Minimum clearance radius from buildings, streets, trucks, garages, flowers and land mounds (m). */
 	radius: 5.4,
 	/** Ruins ring distance bounds (`outwards`, m). */
-	ringMin: 94,
-	ringMax: 185,
+	ringMin: 195,
+	ringMax: 305,
 	/** Never in the opening ride's western approach corridor (x < westX and |z| < westZ). */
-	westX: -90,
-	westZ: 85
+	westX: -150,
+	westZ: 90
 } as const;
 
 /** Whether `(x, z)` lies on or beside the opening ride's path from the mesa into town. */
@@ -108,8 +108,8 @@ export function layAlphaWreck(layout: CityLayout): AlphaWreck {
 		if (ok(x, z, yaw)) return { x, y: groundTop(layout, x, z), z, yaw };
 	}
 	// Deterministic fallback in the north-east ruins quadrant if a very unusual seed fills up.
-	const fx = 135,
-		fz = 135;
+	const fx = 240,
+		fz = 210;
 	return { x: fx, y: groundTop(layout, fx, fz), z: fz, yaw: -Math.PI * 0.75 };
 }
 

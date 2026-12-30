@@ -13,8 +13,8 @@ vi.mock('../../../src/core/earth/openGround', async (load) => {
 	const made = new WeakMap<Ground.OpenGround, Ground.OpenGround>();
 	const walled = (g: Ground.OpenGround): Ground.OpenGround => ({
 		...g,
-		out(p) {
-			const at = g.out(p);
+		out(p, reach) {
+			const at = g.out(p, reach);
 			const [dx, dz] = [at.x - ring.x, at.z - ring.z];
 			const d = Math.hypot(dx, dz);
 			if (!ring.up || d >= ring.r) return at;

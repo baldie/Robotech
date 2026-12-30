@@ -3,15 +3,15 @@ import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 import { enforcerAt } from './enforcer';
 import { watch, wrongs } from './enforcer.checks';
+import { RINGS } from './land';
 import { at, townOf } from './scout.checks';
-import { SKYFALL } from './skyfall';
 
 /** One in town `seed`, in from where it landed, feeling somebody's engine now here and now there for `minutes`: how far it went, how often it fired, how long it was ever stuck (s), and what was wrong. */
 export function prowls(seed: number, minutes: number) {
 	const { world } = townOf(seed);
 	const rnd = seeded(seed);
 	const from = rnd() * 2 * Math.PI;
-	const out = SKYFALL.out - 80;
+	const out = RINGS.green[1] + 55;
 	let spot: Vec3 | null = null;
 	let till = 40_000;
 	const { s, steps } = watch(

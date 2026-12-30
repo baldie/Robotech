@@ -124,14 +124,14 @@ export const RIDE = {
 	/** The Cyclone's speed (m/s) by how far along it is (a mesa's own x): evenly from each to the next. */
 	pace: [
 		[-119, 0],
-		[-97, 16],
-		[-70, 15.5],
-		[-58, 13],
-		[-38, 13.5],
-		[-20, 17],
-		[4, 18],
+		[-97, 17.2],
+		[-70, 16.5],
+		[-58, 15.0],
+		[-38, 15.5],
+		[-20, 17.0],
+		[4, 18.0],
 		[60, 19.6],
-		[285, 19.6]
+		[335, 19.6]
 	] as readonly (readonly [x: number, speed: number])[],
 	/** Its speed as the controls come back (m/s): the chase's own (./invidWaves). */
 	end: 25,

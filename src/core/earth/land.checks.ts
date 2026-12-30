@@ -34,9 +34,9 @@ function hides(seed: number, a: number, b: number): number {
 export function checkLand(seed: number): void {
 	const t = townLayout(seed);
 	const land = t.land!;
-	const town = hides(seed, 0, 130),
-		ruins = hides(seed, 160, 260),
-		sand = hides(seed, RINGS.sand[1], 600);
+	const town = hides(seed, 0, RINGS.green[0] + 35),
+		ruins = hides(seed, RINGS.green[1] - 40, RINGS.sand[0] + 40),
+		sand = hides(seed, RINGS.sand[1], 800);
 	expect(town, `seed ${seed}, most in town`).toBeGreaterThan(ruins * 2);
 	expect(ruins, `seed ${seed}, some in the ruins`).toBeGreaterThan(0);
 	expect(sand, `seed ${seed}, none on the sand`).toBe(0);

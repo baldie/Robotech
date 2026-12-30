@@ -12,15 +12,21 @@ import { SCOUT, stepScout, type Scout, type ScoutStep, type ScoutWorld } from '.
 import { at, townOf } from './scout.checks';
 
 export const SEED = 5;
-/** A house of one storey with four windows a side and rooms behind them, and one with wide ones. */
-export const HOUSE = 2;
-export const WIDE = 3;
 /** Its side toward high x. */
 export const EAST_SIDE = 1;
 
 export const { sim, world: plain } = townOf(SEED);
 /** The town with the toggle on. */
 export const world: ScoutWorld = { ...plain, peek: peekInsides(sim.layout) };
+
+/** A house of one storey with regular windows and clear sides, and one with wide windows. */
+const allSides = (id: number) => [0, 1, 2, 3].every((side) => !!scoutPeeking(world, id, side));
+export const HOUSE = sim.layout.buildings.findIndex(
+	(b, id) => !b.prefab && b.parts[0]!.y1 === 4 && b.parts[0]!.facade === 'house' && allSides(id)
+);
+export const WIDE = sim.layout.buildings.findIndex(
+	(b, id) => !b.prefab && b.parts[0]!.facade === 'housewide' && allSides(id)
+);
 
 /** The Scout just come to `side` of `house`, having lost its quarry. */
 export const peeker = (house = HOUSE, side = EAST_SIDE, w = world): Scout =>

@@ -1,0 +1,12 @@
+Model Information:
+* title:	Time Bomb
+* source:	https://sketchfab.com/3d-models/time-bomb-9e9ba3bbf1d24cd5a728541f63d8af94
+* author:	digitalsocietyschool (https://sketchfab.com/digitalsocietyschool); designed by Mariana Pinheiro at Digital Society School
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+raw/time_bomb.glb is the maker's file as downloaded. mine.glb is a modified version (#3823): sized, joined into one mesh, its colours put on one
+painted sheet with scuffs and grime, and a loop of tape to carry it by and a seat for the
+game's red light added, by tools/assets/blender/mine.py.

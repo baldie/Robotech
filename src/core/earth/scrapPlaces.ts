@@ -172,6 +172,8 @@ const WALL = {
 	/** Nothing hangs or stands this near on the wall. */
 	near: 0.75
 } as const;
+/** Old parts left lying on a floor are this far up off it (m). */
+const LYING = 0.05;
 /** No two in a house are nearer each other than this (m). */
 const APART = 2.5;
 
@@ -351,6 +353,8 @@ function* partsIn(ways: HouseWays, seed: number): Generator<void, ScrapPart[], v
 				...shuffled<ScrapKind>(['floorpipes', 'pipes', 'panel'])
 			]
 		: [...shuffled(furnKinds), ...shuffled<ScrapKind>(['floorpipes', 'pipes', 'panel'])];
+	// A shop of one glass-walled room may have no wall to hang any on: then some lie on its floor (#3815).
+	kinds.push('rubble');
 	const out: ScrapPart[] = [];
 	for (const kind of kinds) {
 		if (out.length >= PER_HOUSE) break;
@@ -359,7 +363,9 @@ function* partsIn(ways: HouseWays, seed: number): Generator<void, ScrapPart[], v
 				? walls.map((p) => ({ ...p, kind }))
 				: kind === 'floorpipes'
 					? floorPatches
-					: furniture.filter((p) => p.kind === kind);
+					: kind === 'rubble'
+						? floorPatches.map((p) => ({ ...p, kind, y: p.floor + LYING }))
+						: furniture.filter((p) => p.kind === kind);
 		for (const p of shuffled(all)) {
 			if (out.some((o) => o.floor === p.floor && Math.hypot(o.x - p.x, o.z - p.z) < APART))
 				continue;

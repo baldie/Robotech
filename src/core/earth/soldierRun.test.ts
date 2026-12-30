@@ -114,20 +114,25 @@ describe('a crowd with a Soldier (#3424)', () => {
 
 	it('plays plainly differently from the same crowd without: they come, and from two sides', () => {
 		const reach = (soldier: boolean) => {
-			// Somebody stands where only the Soldier's eyes reach: past the end of a Scout's.
-			const crowd = backs().map((s) => {
-				const spot = { x: s.position.x - 50, z: s.position.z };
-				return scoutAt(world, spot, -EAST, s.id);
-			});
-			const { steps } = play(met(88, crowd, soldier), 20);
+			// Across the east suburban block (+98..+208) so flanking Scouts cut through yards on both sides.
+			const anchor = 200;
+			const run = placePilot(begin(rules), rules, { x: anchor, y: 0, z: 0 }, -EAST);
+			const chief = soldierAt(world, { x: anchor - 88, z: 0 }, EAST, 50);
+			const crowd = [-74, -78, -82].flatMap((dx, k) =>
+				[-3, 3].map((z, i) => scoutAt(world, { x: anchor + dx, z }, -EAST, k * 2 + i + 1))
+			);
+			const { steps } = play({ ...run, scouts: [...crowd, ...(soldier ? [chief] : [])] }, 30);
 			const sides = new Map<number, number>();
 			let near = 0;
-			for (const { run } of steps) {
-				const now = run.scouts!.filter((s) => !isSoldier(s));
+			for (const { run: nowRun } of steps) {
+				const now = nowRun.scouts!.filter((s) => !isSoldier(s));
 				// How wide of the street each is as it comes up to them.
 				for (const { id, position: p } of now)
-					if (p.x > -40 && Math.abs(p.z) > Math.abs(sides.get(id) ?? 0)) sides.set(id, p.z);
-				near = Math.max(near, now.filter((s) => apart(s.position, { x: 0, z: 0 }) < 30).length);
+					if (p.x > anchor - 40 && Math.abs(p.z) > Math.abs(sides.get(id) ?? 0)) sides.set(id, p.z);
+				near = Math.max(
+					near,
+					now.filter((s) => apart(s.position, { x: anchor, z: 0 }) < 30).length
+				);
 			}
 			const wide = [...sides.values()];
 			return {

@@ -36,7 +36,7 @@ import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { CREEPER_DEFINE, LAND_DEFINE } from './land';
-import { OLD_ROAD_SIZE, oldRoadDefine, oldRoadTexels, oldStreets } from './oldRoad';
+import { OLD_ROAD_SIZE, oldPaved, oldRoadDefine, oldRoadTexels, oldStreets } from './oldRoad';
 import { createBeacons } from './beacons';
 import type { Beacon } from './build';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
@@ -281,7 +281,7 @@ export function cityMaterial(
 				...(lowSun ? ['sunTone', 'sunShade'] : []),
 				...(see ? ['seeRect'] : []),
 				...(day?.uniforms ?? []),
-				...(old ? ['oldStreets'] : []),
+				...(old ? ['oldStreets', 'oldPaved'] : []),
 				...(old?.land ? ['stormRise'] : []),
 				...(look.lights ? ['warmth'] : [])
 			],
@@ -321,6 +321,7 @@ export function cityMaterial(
 	day?.bind(m);
 	if (old) {
 		m.setArray4('oldStreets', oldStreets(old));
+		m.setArray2('oldPaved', oldPaved(old));
 		// The place's own, so it goes with the material that draws it.
 		const road = roadTexture(scene, 'Old road', oldRoadTexels(), OLD_ROAD_SIZE);
 		m.setTexture('oldRoad', road);
