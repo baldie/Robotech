@@ -23,7 +23,7 @@ import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { isGone, type World, type WorldBox } from '../world/world';
 import { isHomeId } from './homePrefabs';
-import { isRuinId } from './ruinPlans';
+import { isOpenRuinId, isRuinId } from './ruinPlans';
 
 /** A spot on plan. */
 export interface Spot {
@@ -33,10 +33,12 @@ export interface Spot {
 
 export const OPEN_GROUND = {
 	/** A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never scrapes along. */
-	body: 2.4,
+	body: 2.3,
 	clear: 0.15,
 	/** What is no taller than this it climbs over (m): a car, a van, a lamp post lying down. */
 	climb: 2.1,
+	/** What starts higher than this is over its head (m): it walks under (Scout is 2.5 m tall). */
+	head: 2.6,
 	/** It keeps this far in from the ground's edge (m). */
 	edge: 5,
 	/** Corners tried in one search before it settles for the nearest it got. */
@@ -359,9 +361,10 @@ export function openGround(
 	layout: CityLayout,
 	boxes: readonly WorldBox[],
 	fallen: readonly number[] = [],
-	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs. A Scout's. */
-	by: { readonly body: number; readonly climb: number } = OPEN_GROUND
+	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs or walks under. A Scout's. */
+	by: { readonly body: number; readonly climb: number; readonly head?: number } = OPEN_GROUND
 ): OpenGround {
+	const head = by.head ?? by.climb + 1;
 	const { ground } = localeOf(layout);
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
@@ -388,13 +391,16 @@ export function openGround(
 		};
 		const prefab = building !== undefined ? layout.buildings[building]?.prefab : undefined;
 		const home = !!prefab && isHomeId(prefab.id);
-		const ruin = !!prefab && isRuinId(prefab.id);
+		// Enclosed ruins merge into one footprint like homes (narrow doors keep ground Invid out,
+		// so un-merging them only adds unreachable interior islands); open ruins (water tower,
+		// gas station) stay as separate parts so ground Invid walk between legs and under canopies (#3963).
+		const closedRuin = !!prefab && isRuinId(prefab.id) && !isOpenRuinId(prefab.id);
 		const wall =
-			(ruin || Math.min(r.x, r.z) > 0.5) &&
+			(closedRuin || Math.min(r.x, r.z) > 0.5) &&
 			top > by.climb &&
-			c.y - r.y <= (ruin ? by.climb + 1 : 1);
-		if ((home || ruin) && !wall && top > by.climb) continue;
-		if (building !== undefined && (home || ruin) && wall) {
+			c.y - r.y <= (closedRuin ? head : 1);
+		if ((home || closedRuin) && !wall && top > by.climb) continue;
+		if (building !== undefined && (home || closedRuin) && wall) {
 			const had = homes.get(building) ?? it;
 			homes.set(building, {
 				building,
@@ -407,7 +413,7 @@ export function openGround(
 			continue;
 		}
 		// Over its head: it walks under.
-		if (c.y - r.y > by.climb + 1) continue;
+		if (c.y - r.y > head) continue;
 		if (top - groundTop(layout, c.x, c.z) <= by.climb) low.push(it);
 		else if (!plan) standing.push(it);
 		else if (!plans.has(plan)) {

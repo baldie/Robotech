@@ -31,6 +31,10 @@ const IDS: ReadonlySet<string> = new Set(RUIN_IDS);
 /** Whether a pre-built building's `id` is a standing ruin's (#3405). */
 export const isRuinId = (id: string): id is RuinId => IDS.has(id);
 
+const OPEN_RUIN_IDS: ReadonlySet<string> = new Set<RuinId>(['water-tower', 'ruin-gas']);
+/** Standing ruins with open ground (between legs, under a canopy) that ground Invid walk through (#3963). */
+export const isOpenRuinId = (id: string): id is RuinId => OPEN_RUIN_IDS.has(id);
+
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 const box = (
 	x0: number,

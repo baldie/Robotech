@@ -52,9 +52,10 @@ describe('getting about on open ground (#2895)', () => {
 
 	it('goes round houses and trunks, and climbs over the cars', () => {
 		const { sim, ground } = townOf(5);
-		expect(ground.standing.filter((s) => s.building !== undefined).length).toBe(
-			sim.layout.buildings.length
+		const buildings = new Set(
+			ground.standing.flatMap((s) => (s.building === undefined ? [] : [s.building]))
 		);
+		expect(buildings.size).toBe(sim.layout.buildings.length);
 		const cars = sim.world.boxes.filter((e) => e.layers & LAYER.CAR);
 		expect(cars.length).toBeGreaterThan(0);
 		for (const { box } of cars) {
