@@ -78,11 +78,23 @@ describe('the parking garage comes down with its cars (#3969)', () => {
 		expect(car).toMatchObject({ dead: false, health: kit.tuning.classes[roof.cls].health });
 		// Down with the deck, not sideways off it, and nothing blew.
 		expect(Math.hypot(car!.x - roof.x, car!.z - roof.z)).toBeLessThan(0.5);
-		expect(steps.flatMap((s) => [...(s.carBlasts ?? []), ...(s.street?.blasts ?? [])])).toEqual([]);
+		// (A jam's car across the city burns out by itself meanwhile.)
+		const blew = steps.flatMap((s) => [...(s.carBlasts ?? []), ...(s.street?.blasts ?? [])]);
+		expect(blew.filter((b) => Math.hypot(b.at.x - roof.x, b.at.z - roof.z) < 60)).toEqual([]);
 		// It is the run's own car now: the street has it no more, and no other car was moved.
 		calm.street!.stand(run.street, run.clock);
 		expect(kit.condition(roof.id)).toBe('gone');
 		expect(run.cars!.map((c) => c.id)).toEqual([roof.id]);
+	});
+
+	it('it never leaves the deck on the way: no jump, no hop, no climb', () => {
+		let was = roof.y;
+		for (const { run } of felled(base)) {
+			const y = carIn(run, roof.id)?.y ?? roof.y;
+			expect(y).toBeLessThanOrEqual(was + 1e-6);
+			expect(was - y).toBeLessThan(0.25);
+			was = y;
+		}
 	});
 
 	it('it stays put until the garage starts down', () => {

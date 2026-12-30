@@ -283,7 +283,7 @@ export class RuinSim {
 			for (const id of this.ruins.fellIn(was.clock / 1000, this.now))
 				run = fellOn(run, rules, id, this.shapeOf(id).box, this.ruins.felledBy(id));
 		this.place();
-		run = this.beaconDown(run);
+		run = this.carsDown(this.beaconDown(run), events, rules);
 		const ruined = this.state;
 		if (ruined !== WHOLE && ruined !== was.ruins) run = { ...run, ruins: ruined };
 		const said: RuinStep = {
@@ -312,6 +312,41 @@ export class RuinSim {
 	private beaconDown(run: Run): Run {
 		if (run.others?.worldMoved) return run;
 		return this.lowered(run, this.ruins.state, this.now);
+	}
+
+	/**
+	 * The cars on a building's decks go down with it (#3969): the garage's roof
+	 * car, and any left up there. From here they only start to fall, whenever
+	 * the deck has sunk from under them; they come down as any car does
+	 * (drive/impact `slideCars`). The world's, as the beacon is. On the step it
+	 * settles too: the pile is not the shell that sank.
+	 */
+	private carsDown(run: Run, events: readonly RuinEvent[], rules: RunRules): Run {
+		const { drive, foot } = rules;
+		if (!drive || !foot || run.others?.worldMoved) return run;
+		const plans = this.ruins
+			.fallenIds()
+			.filter(
+				(id) =>
+					!this.ruins.state.hurt[id]!.settled ||
+					events.some((e) => e.kind === 'settle' && e.building === id)
+			)
+			.map((id) => this.shapeOf(id).box);
+		if (!plans.length) return run;
+		const cars = drive.code.floorsGone(
+			run.cars,
+			drive.cars,
+			drive.condition,
+			({ x, z }) => plans.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1),
+			(at) => this.open(foot.world, at),
+			(id) =>
+				id === run.drive?.id ||
+				id === run.mode?.carry?.car ||
+				!!run.hurled?.some((h) => h.car === id),
+			drive.tuning,
+			drive.fuse
+		);
+		return cars === run.cars || !cars ? run : { ...run, cars };
 	}
 
 	/**

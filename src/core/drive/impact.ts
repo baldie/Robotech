@@ -16,6 +16,7 @@ import { pushClear } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
+import type { Vec3 } from '../math';
 import type { Placement } from '../city/dressing';
 import { fireOf, type Fuse } from './fuse';
 import { ramBreaks } from '../city/breakables';
@@ -25,6 +26,7 @@ import {
 	groundTilt,
 	DRIVE,
 	takesHarm,
+	withMoved,
 	type CarCondition,
 	type CarShove,
 	type Drive,
@@ -73,6 +75,65 @@ export interface NearCar {
 }
 
 /**
+ * A parked car nobody has moved, as a moved car holds it from now on: a dented
+ * one dead, and a burning one emptied, on the `fuse` the street lit (#2880).
+ */
+function firstMoved(
+	parked: ParkedCar,
+	was: CarCondition,
+	t: DriveTuning,
+	fuse?: (id: number) => Fuse | undefined
+): MovedCar {
+	const burning = was === 'burning' ? fuse?.(parked.id) : undefined;
+	return {
+		id: parked.id,
+		x: parked.x,
+		y: parked.y,
+		z: parked.z,
+		heading: parked.heading,
+		health: was === 'burning' ? 0 : t.classes[parked.cls].health,
+		dead: was === 'dented' || was === 'burning',
+		...(burning ? { burning } : {}),
+		// Its door as the city left it (#1333): a shove does not shut it.
+		...(parked.doorOpen ? { doorOpen: true } : {})
+	};
+}
+
+/**
+ * The cars at rest `over` picks whose floor has gone from under them (#3969: a
+ * building coming down with cars on its decks) start to fall, and `slideCars`
+ * brings them down: a moved one, or one nobody had touched, the run's own from
+ * then on. None `held` by somebody. `moved` itself when none does.
+ */
+export function floorsGone(
+	moved: readonly MovedCar[] | undefined,
+	cars: readonly ParkedCar[],
+	condition: (id: number) => CarCondition,
+	over: (at: { readonly x: number; readonly z: number }) => boolean,
+	worldAt: (at: Vec3) => FootSurroundings,
+	held: (id: number) => boolean,
+	t: DriveTuning = DRIVE,
+	fuse?: (id: number) => Fuse | undefined
+): readonly MovedCar[] | undefined {
+	let out = moved;
+	for (const parked of cars) {
+		const m = moved?.find((c) => c.id === parked.id);
+		const at = m ?? parked;
+		if (!over(at) || held(parked.id)) continue;
+		if (m && (m.drivenBy !== undefined || m.loose || moving(m))) continue;
+		const boxes = worldAt(at).near(at.x, at.z, 0, at.y - FLOOR_GAP, at.y + t.kerb);
+		if (floorBelow(boxes, at.x, at.y + t.kerb, at.z) >= at.y - FLOOR_GAP) continue;
+		const was = m ? 'whole' : condition(parked.id);
+		if (was === 'gone') continue;
+		out = withMoved(out, { ...(m ?? firstMoved(parked, was, t, fuse)), vy: 0 });
+	}
+	return out;
+}
+
+/** A floor no further than this under a car (m) still holds it: it follows it down. */
+const FLOOR_GAP = 0.05;
+
+/**
  * The cars within `reach` m of the driven car (#1343), but it: every moved
  * car where it was left, and every parked one still on the street (not blown
  * to rubble or cleared), as a moved car would hold it: a dented one dead, and
@@ -105,22 +166,7 @@ export function nearCars(
 		}
 		const was = condition(parked.id);
 		if (was === 'gone') continue;
-		const burning = was === 'burning' ? fuse?.(parked.id) : undefined;
-		out.push({
-			car: parked,
-			at: {
-				id: parked.id,
-				x: parked.x,
-				y: parked.y,
-				z: parked.z,
-				heading: parked.heading,
-				health: was === 'burning' ? 0 : t.classes[parked.cls].health,
-				dead: was === 'dented' || was === 'burning',
-				...(burning ? { burning } : {}),
-				// Its door as the city left it (#1333): a shove does not shut it.
-				...(parked.doorOpen ? { doorOpen: true } : {})
-			}
-		});
+		out.push({ car: parked, at: firstMoved(parked, was, t, fuse) });
 	}
 	return out;
 }
@@ -416,7 +462,8 @@ export function sliding(moved: readonly MovedCar[] | undefined): boolean {
  * and other cars as the driven car is (`world`, the foot world as the player
  * left the cars), and keeping to the ground as it does (#2881): up and down a
  * ramp, and down off a ledge under gravity. A car that has stopped, on the
- * ground, is at rest again.
+ * ground, is at rest again. `open` is the world as one body meets it: no shell
+ * of a sinking building round a car inside it (city/ruinSim `open`).
  */
 export function slideCars(
 	moved: readonly MovedCar[] | undefined,
@@ -424,7 +471,8 @@ export function slideCars(
 	world: FootSurroundings,
 	driving: number | null,
 	dtMs: number,
-	t: DriveTuning = DRIVE
+	t: DriveTuning = DRIVE,
+	open: (world: FootSurroundings, at: Vec3) => FootSurroundings = (w) => w
 ): readonly MovedCar[] | undefined {
 	if (!moved || !sliding(moved)) return moved;
 	const dt = dtMs / 1000;
@@ -448,7 +496,7 @@ export function slideCars(
 		let x = m.x + vx * dt,
 			z = m.z + vz * dt;
 		// Out of whatever stands in its way: its own spot and body left out, as the driven car's.
-		const solid = carsWorld(world, cars, out, driving === null ? [m.id] : [m.id, driving]);
+		const solid = carsWorld(open(world, m), cars, out, driving === null ? [m.id] : [m.id, driving]);
 		// Read down past where a fall takes it this step, so it never steps over a floor.
 		const drop = Math.max(0, -(m.vy ?? 0) * dt);
 		const rise = Math.max(0, (m.vy ?? 0) * dt);
@@ -487,7 +535,7 @@ export function slideCars(
 		const ground = floorBelow(boxes, x, m.y + t.kerb, z);
 		let y = m.y;
 		let vy: number | undefined;
-		if (ground >= y - 0.05 && (m.vy ?? 0) <= 0) y = ground;
+		if (ground >= y - FLOOR_GAP && (m.vy ?? 0) <= 0) y = ground;
 		else {
 			vy = (m.vy ?? 0) - t.gravity * dt;
 			y += vy * dt;
