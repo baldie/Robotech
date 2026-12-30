@@ -505,15 +505,18 @@ function emerge(
 			return { at: { x: p.x, y: soft.ground.height(p.x, p.z), z: p.z }, from: run };
 		}
 	}
-	// Fallback: nearest soft yard in the town that has room and a ridge run-in.
+	// Fallback: nearest soft yard in the town that has room and a ridge run-in, preferring untaken ones.
 	const yards = softRoundsOf(w, soft)
 		.map((k) => w.places.rounds[k]!)
 		.sort((a, b) => apart(here, a) - apart(here, b));
-	for (const p of yards) {
-		if (crowded(p) || !soft.at(p, TROOPER.room)) continue;
-		const run = runIn(soft, p, here);
-		if (!run) continue;
-		return { at: { x: p.x, y: soft.ground.height(p.x, p.z), z: p.z }, from: run };
+	for (const skipTaken of [true, false]) {
+		for (const p of yards) {
+			if (crowded(p) || (skipTaken && taken.some((q) => apart(p, q) < TROOPER.apart))) continue;
+			if (!soft.at(p, TROOPER.room)) continue;
+			const run = runIn(soft, p, here);
+			if (!run) continue;
+			return { at: { x: p.x, y: soft.ground.height(p.x, p.z), z: p.z }, from: run };
+		}
 	}
 	return null;
 }
@@ -845,7 +848,11 @@ function below(
 	// Where it means to come up: ambush spot near lead, or nearest soft emergence once the brief trip cap hits.
 	let { spot } = own;
 	if (timeUp) {
-		const broken = !!spot && (crowded(spot.at) || !soft.at(spot.at, t.room));
+		const broken =
+			!!spot &&
+			(crowded(spot.at) ||
+				!soft.at(spot.at, t.room) ||
+				(mind.thinkMs <= 0 && !soft.along(spot.from, spot.at, 0.6)));
 		if (broken) spot = null;
 		if ((!spot || apart(here, spot.at) > 45) && mind.thinkMs <= 0) {
 			const aim = lead ?? w.places.rounds[mind.next] ?? here;
@@ -865,15 +872,23 @@ function below(
 			: { ...mind, way: soft.ground.way(here, lead), thinkMs: t.thinkMs * 4 };
 	}
 
+	// Whether it was already committed to the straight ridge run-in to `spot.at` on the last step.
+	const runningIn = !!spot && mind.way.length === 1 && apart(mind.way[0]!, spot.at) < 0.05;
+	// Re-check `soft.along` on the think cadence or at the ridge start rather than every 16 ms tick
+	// over long open stretches, while `ridge = soft.at(at, 0.6)` still checks every single step.
+	const checkIn = !!spot && (mind.thinkMs <= 0 || apart(here, spot.from) < 0.5);
+	let clearIn = runningIn;
+	if (spot && checkIn) {
+		const enough = own.run + apart(here, spot.at) > t.ridge + 0.5;
+		clearIn = runningIn || enough ? soft.along(here, spot.at, 0.6) : false;
+	}
+
 	// The way there: to where its ridge starts, and on along that.
 	let goal: Spot | null;
 	// Called (./invidOrders), it stops and waits for the word.
 	if (was.told?.look) goal = null;
 	else if (spot)
-		goal =
-			own.run + apart(here, spot.at) > t.ridge + 0.5 && soft.along(here, spot.at, 0.6)
-				? spot.at
-				: spot.from;
+		goal = own.run + apart(here, spot.at) > t.ridge + 0.5 && clearIn ? spot.at : spot.from;
 	// Nowhere to come up at them: near them all the same, till it surfaces or forgets them.
 	else if (lead) goal = apart(lead, here) > t.spot.far ? lead : null;
 	else {
@@ -894,8 +909,9 @@ function below(
 		goal = place && apart(place, here) >= 1 ? place : null;
 	}
 	if (!goal) mind = { ...mind, way: [] };
-	else if (spot && goal === spot.at) mind = { ...mind, way: [goal] };
-	else if (mind.thinkMs <= 0)
+	else if (spot && goal === spot.at)
+		mind = { ...mind, way: [goal], ...(mind.thinkMs <= 0 ? { thinkMs: t.thinkMs } : {}) };
+	else if (mind.thinkMs <= 0 || runningIn)
 		mind = { ...mind, way: soft.ground.way(here, goal), thinkMs: t.thinkMs };
 
 	// Its body, along that.
@@ -930,9 +946,14 @@ function below(
 		run >= t.ridge &&
 		!crowded(at) &&
 		soft.at(at, t.room);
-	// Its ridge broke too near the spot to push up another, over a sliver of hard ground `along`
-	// stepped across: going back to start it again would break it there again, for ever.
-	const broke = !!spot && goal === spot.at && !ridge && apart(at, spot.at) < t.ridge + 1;
+	// Its ridge broke or met hard ground too near the spot to push up another, over a sliver of
+	// hard ground `along` stepped across (or something that fell): going back to start it again
+	// would break it there again, for ever (#3776).
+	const broke =
+		!!spot &&
+		(((goal === spot.at || runningIn) && !ridge && apart(at, spot.at) < t.ridge + 1) ||
+			(runningIn && !clearIn && apart(here, spot.at) < t.ridge + 1) ||
+			(goal === spot.from && apart(at, spot.from) < 0.05 && !soft.along(at, spot.at, 0.6)));
 	// There, and it will not do, or no way to it: it goes and tries another.
 	const elsewhere = broke || (there && !swells && own.restMs <= 0);
 	const stretch = 4;
@@ -945,7 +966,7 @@ function below(
 			speed,
 			walked,
 			alert,
-			mind: elsewhere ? { ...mind, thinkMs: t.thinkMs * 4 } : mind,
+			mind: elsewhere ? { ...mind, way: [], thinkMs: t.thinkMs * 4 } : mind,
 			trooper: {
 				...own,
 				ridge,
