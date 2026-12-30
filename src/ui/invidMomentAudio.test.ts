@@ -39,7 +39,7 @@ class FakeSource extends FakeNode {
 	offset = 0;
 	stoppedAt: number | null = null;
 	onended: (() => void) | null = null;
-	start(_when = 0, offset = 0) {
+	start(...[, offset = 0]: number[]) {
 		this.offset = offset;
 	}
 	stop(when = 0) {
