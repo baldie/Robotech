@@ -40,7 +40,7 @@ export default {
 		'Jump off at speed on: the Invid on the empty Cyclone down the street, its rider left alone',
 		80,
 		true,
-		'-8:1:0,16,~-35,-14'
+		'4:1:0,24,262,-14'
 	),
 	'cyclone-bail-off': bail(
 		'Jump off at speed off: the same press does nothing, still riding',
