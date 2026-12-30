@@ -187,14 +187,15 @@
     "source": "tools/autonomy/sweep-refresh.ts, tools/ci/fast.mjs (#3805)",
     "changed": "2026-12-29T13:45Z",
     "cooldownUntil": "2026-12-30T01:45Z",
-    "judge": "6 h and ~15 merges after H21 is judged (H23-refresh-light/1)"
+    "judge": "2026-12-30T08:25Z and ~15 merges (H23-refresh-light/1)"
   },
   "FAST_SPLIT": {
     "value": "on: the quick tests run as two CI jobs (PR #3832, merged 25796d1c)",
     "source": ".github/workflows/ci.yml (#3681, #3755 B)",
     "changed": "2026-12-29T16:41Z",
     "cooldownUntil": "2026-12-30T04:41Z",
-    "judge": "6 h and ~15 merges after its turn in the slot (H20-fast-split)"
+    "judge": "6 h and ~15 merges after its turn in the slot (H20-fast-split)",
+    "judged": "2026-12-30T02:25Z keep (H20-fast-split/1: 238 half jobs, median 9.8 min, max 15.5, no timeout)"
   },
   "LOCAL_SLOT_COUNT": {
     "value": "on: a follow-up holds a PC slot only while it runs there (PR #3828, merged 064a9c43)",
