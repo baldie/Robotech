@@ -180,6 +180,14 @@ export function ramBreaks(item: ItemRef): boolean {
 	return kind === 'pole' && !CAR_PROOF.has(item);
 }
 
+/**
+ * What stands light by the road (#3821): a yard's fences and the mailboxes. The
+ * Cyclone's armour walks them down at any speed, and its wheels ride through
+ * them at speed with hardly a check (drive/armourStep, drive/drive).
+ */
+const TRAMPLED: ReadonlySet<string> = new Set([...PANELS, 'yards/mailbox', 'jsprops/mailbox']);
+export const isTrampled = (item: ItemRef): boolean => TRAMPLED.has(item);
+
 /** How an item breaks, or null if it stands whatever hits it. */
 export function breakKindOf(item: ItemRef): BreakKind | null {
 	const kit = item.split('/')[0]!;

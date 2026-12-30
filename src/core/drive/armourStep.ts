@@ -15,6 +15,7 @@ import {
 	type Scout
 } from '../earth/scout';
 import { shotFrom } from '../guide/alert';
+import { isTrampled } from '../city/breakables';
 import type { CameraZoom } from '../camera/zoom';
 import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
@@ -74,12 +75,14 @@ import {
 	carsWorld,
 	forwardSpeed,
 	intoBox,
-	ramStrength,
 	SCRAPE_SLIDE,
+	smashOf,
 	STILL,
 	type CarSmash,
 	type Drive,
-	type DriveEvent
+	type DriveEvent,
+	type DriveTuning,
+	type StreetProp
 } from './drive';
 import { missileWay } from './armourWay';
 import { bootDropTargets, crushableInFall } from './bootDrop';
@@ -285,13 +288,45 @@ function skidsThrough(
 		if (!prop) return true;
 		if (run.smashed?.includes(prop.id)) return false;
 		if ((intoBox(b, way, v.x, v.z, low, high, t.legs.radius) ?? 0) <= 0) return true;
-		// Struck from its side, as from a car's.
-		const at = { x: prop.x - (v.x / speed) * 0.5, y: prop.y, z: prop.z - (v.z / speed) * 0.5 };
-		smashed.push({ id: prop.id, at, speed, strength: ramStrength(speed, smash, tuning) });
+		smashed.push(smashOf(prop, v.x, v.z, tuning));
 		return false;
 	});
 	const keeps = smashKeep ** smashed.length;
 	return { boxes: left, v: { x: v.x * keeps, z: v.z * keeps }, smashed };
+}
+
+/**
+ * The fences and mailboxes (#3821) its legs went through this step, `from` where
+ * it stood `to` where it stands: none of them was in their way, so at any speed,
+ * and down onto one, whatever they touched goes over, away from it.
+ */
+function tramples(
+	light: readonly (readonly [Box, StreetProp])[],
+	from: Vec3,
+	to: Pilot,
+	t: ArmourTuning,
+	tuning: DriveTuning
+): CarSmash[] {
+	if (!light.length) return [];
+	const { position: at, vx, vz } = to;
+	const { radius, height } = t.legs;
+	const looks = Math.max(1, Math.ceil(length(sub(at, from)) / (radius * SUBSTEP_RADII)));
+	const touched = (b: Box) =>
+		Array.from({ length: looks }, (_, i) => (i + 1) / looks).some((k) => {
+			const spot = { x: from.x + (at.x - from.x) * k, z: from.z + (at.z - from.z) * k };
+			const y = from.y + (at.y - from.y) * k;
+			return intoBox(b, [spot], 0, 0, y, y + height, radius) !== null;
+		});
+	return light
+		.filter(([b]) => touched(b))
+		.map(([, prop]) => {
+			if (Math.hypot(vx, vz) > 0.1) return smashOf(prop, vx, vz, tuning);
+			// Stood up into it, or straight down onto it: away from where it stands.
+			const [dx, dz] = [prop.x - at.x, prop.z - at.z];
+			const off = Math.hypot(dx, dz);
+			const [ux, uz] = off > 1e-3 ? [dx / off, dz / off] : [Math.sin(to.yaw), Math.cos(to.yaw)];
+			return { ...smashOf(prop, ux, uz, tuning), speed: 0 };
+		});
 }
 
 /** A skid's step (#3372) as the ear, the eye and the Invid have it: its boots on the ground, and what stopped it. */
@@ -321,7 +356,7 @@ export interface ArmourMove {
 	/** What its wheels are told, where it is still on them. */
 	readonly intent: FootIntent | null;
 	readonly event?: ArmourEvent;
-	/** Skidding on its boots (#3372): the ground under them, and what it met. */
+	/** Skidding on its boots (#3372): the ground under them, and what it met. Or what it trod down (#3821). */
 	readonly step?: DriveEvent;
 }
 
@@ -391,8 +426,17 @@ export function moveArmour(
 	const solidScouts = falling
 		? (run.scouts ?? []).filter((s) => !crushableInFall(s, y, d.vy, t.legs.gravity, drop.hard))
 		: run.scouts;
+	// The fences and mailboxes (#3821) are never in its way: `tramples` has them once it has moved.
+	const props = rules.drive!.props;
+	const light: (readonly [Box, StreetProp])[] = [];
+	const solid = world.near(x, z, reach, low, high).filter((b) => {
+		const prop = props?.get(b);
+		if (!prop || !isTrampled(prop.item)) return true;
+		if (!run.smashed?.includes(prop.id)) light.push([b, prop]);
+		return false;
+	});
 	const met = [
-		...world.near(x, z, reach, low, high),
+		...solid,
 		// Outdoors only, as on its wheels.
 		...(rules.drive?.fence?.near(x, z, reach, low, high) ?? []),
 		...scoutBodiesNear(solidScouts, x, z, reach)
@@ -472,9 +516,16 @@ export function moveArmour(
 	// Skidding or gliding, its feet take no steps.
 	const steps = !slide && !glides;
 	const walked = !steps ? { ...step.pilot, stride: pilot.stride } : step.pilot;
+	const downed = tramples(light, { x, y, z }, step.pilot, t, rules.drive!.tuning);
+	const smashed = [...(slide?.smashed ?? []), ...downed];
+	const underfoot = slide
+		? skidEvent({ v: slide.v, smashed }, step.pilot, skid!.bump)
+		: smashed.length
+			? { slide: 0, smashed }
+			: null;
 	return {
 		...walkedTo({ ...drive, armour: burnt }, walked, STEP_MS, rules.drive!.tuning.air, t),
-		...(slide ? { step: skidEvent(slide, step.pilot, skid!.bump) } : {}),
+		...(underfoot ? { step: underfoot } : {}),
 		intent: null,
 		event: {
 			...event,
