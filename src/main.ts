@@ -198,6 +198,12 @@ import { startMusic } from './ui/music';
 import { createCustomMusic } from './ui/customMusic';
 import { customMusicShown } from './core/audio/customMusic';
 import {
+	hallucinationDisarms,
+	hallucinationVisual,
+	pickHallucinationShow
+} from './core/earth/hallucination';
+import { createHallucinationAudio } from './ui/hallucinationAudio';
+import {
 	finishMusicOneshot,
 	MUSIC_MOMENT_IDLE,
 	resolveMusicPlayback,
@@ -334,6 +340,7 @@ import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
+import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
@@ -982,6 +989,9 @@ const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
 // Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
+// Flowers of Life hallucination music (#3713): silent until a player swaps in `earth_music_invid_hallucination`.
+const hallucinationAudio = createHallucinationAudio();
+const hallucinationShow = pickHallucinationShow(search);
 let musicMoment = MUSIC_MOMENT_IDLE;
 function syncSoundtrack() {
 	const plan = resolveMusicPlayback(musicMoment, (id) => customMusic.urlFor(id));
@@ -1007,6 +1017,9 @@ function syncCustomMusic() {
 	syncSoundtrack();
 	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
 		customMusic.reportUnplayable('disc')
+	);
+	hallucinationAudio.setOverride(customMusic.urlFor('earthHallucination'), () =>
+		customMusic.reportUnplayable('earthHallucination')
 	);
 }
 customMusic.subscribe(syncCustomMusic);
@@ -2429,6 +2442,7 @@ const earthEnding = createEarthEnding(hud, {
 		engineSound.stopDoors();
 		engineSound.film.stop();
 		armourChange.stop();
+		riderLaser.stop();
 		shieldSound.stop();
 	},
 	onTitle: returnToTitle
@@ -2923,6 +2937,7 @@ let stepAudio: StepAudio | null = null;
 const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: isLowPower };
 const armourChange = wireArmourChangeAudio(engineSound);
 const armourJets = wireArmourJetsAudio(earthSoundDeps);
+const riderLaser = wireRiderLaserAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
 const earthCells = wireEarthCellAudio(earthSoundDeps);
@@ -2930,6 +2945,7 @@ const pilotDown = wirePilotDownAudio(earthSoundDeps);
 const earthSounds = wireSounds(earthSoundDeps, [
 	armourChange,
 	armourJets,
+	riderLaser,
 	rustle,
 	invidVoiceWire,
 	earthCells,
@@ -3845,7 +3861,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	// The shared hold's ring (#1764): drawn from core's one hold record.
 	const fill = holdProgress(activeHold(run, rules));
 	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
-	const held = offered && useHeld();
+	const held = offered && useHeld() && !run.cells?.deaf;
 	repairOffered = offered;
 	repairRing.show(offered ? fill : null);
 	// The new scheme's prompt (#920) is drawn with the other Use actions, in useFrame.
@@ -4291,16 +4307,15 @@ const discShow = discForced(search);
 const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
 if ((discEl || kitEl) && instrumentsPanel)
 	trackPanelHeight(instrumentsPanel, document.documentElement);
-/** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
-function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
+/** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. How loud its song is heard. */
+function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 	const c = run.cassette;
 	const kit = cityHere()?.cassette ?? null;
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c : null);
 	if (!c || !kit || !sites) {
 		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
-		soundtrack.duck(1);
-		return;
+		return 0;
 	}
 	cassetteView ??= kit.view();
 	// A shop's building fallen (#531): its fittings and signs go with it.
@@ -4364,8 +4379,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const playingNow = live && songOn(c, run.clock);
 	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)) ?? 0;
 	discSongEnded = false;
-	// The soundtrack dips under the song near the stereo.
-	soundtrack.duck(musicDuck(heard));
+	return heard;
 }
 /** The thumb buttons that show their key (#920 item 7). */
 const keyedButtons = {
@@ -4503,6 +4517,8 @@ function reset(again = false, inWorld = false) {
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	cassetteAudio?.rewind();
+	hallucinationAudio.reset();
+	game.hallucination(0, 0, prefersReducedMotion());
 	discInserted = false;
 	discSongEnded = false;
 	// The doors' slam must not play on into the new run (#234 review).
@@ -6529,6 +6545,7 @@ engine.runRenderLoop(() => {
 	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
 	// In space (#855) the Fighter's gun, while the missiles may fire.
 	// Guardian in space (#905) arms by space's rules, so the deck's first screen stays as it was.
+	const disarmed = hallucinationDisarms(run.hallucination);
 	const armed =
 		((!rules.guardian?.space &&
 			gunReady(run.mode, !!rules.guardian?.fighterAim) &&
@@ -6537,6 +6554,7 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused &&
+		!disarmed &&
 		caps.gun &&
 		// Nothing to fire where the pilot's place says not (#1731, #1763): the hangar.
 		canShootNow(run.places);
@@ -6546,6 +6564,7 @@ engine.runRenderLoop(() => {
 	const live = ended === null && down === null && !paused;
 	const rider = ridesArmour();
 	const armoured = !!rider && live && rules.drive!.code.standsArmoured(rider.drive);
+	const armourArmed = armoured && !disarmed;
 	const transformHidden =
 		(!modeShows(playerMode, 'transform') && !(rider && live)) ||
 		(!!rules.guardian?.space &&
@@ -6602,7 +6621,7 @@ engine.runRenderLoop(() => {
 		chips && (drive === 'in' || drive === 'dead') ? null : drive,
 		!!drive && offersBike(run, rules)
 	);
-	input.setArmed(armed || armoured, caps.input.map === 'flight');
+	input.setArmed(armed || armourArmed, caps.input.map === 'flight');
 	input.setChanges(!!rider);
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
@@ -6611,6 +6630,7 @@ engine.runRenderLoop(() => {
 		!!rules.blaster &&
 		// Put away in the opening (#2913).
 		!run.opening &&
+		!disarmed &&
 		playerMode === 'foot' &&
 		!run.drive &&
 		!run.tramRide &&
@@ -6629,7 +6649,9 @@ engine.runRenderLoop(() => {
 				scene: game.scene,
 				gunFx,
 				sound: {
-					blaster: () => shieldSound.blaster(),
+					blaster: () => {
+						if (!riderLaser.fire()) shieldSound.blaster();
+					},
 					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
 					dry: () => shieldSound.dry()
 				}
@@ -6637,7 +6659,7 @@ engine.runRenderLoop(() => {
 		});
 	}
 	fire.show(
-		armoured ||
+		armourArmed ||
 			(handArmed && thumbs) ||
 			(saddled && (isPhone() || input.device === 'touch')) ||
 			(armed &&
@@ -6680,9 +6702,10 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused &&
+		!disarmed &&
 		canShootNow(run.places);
 	contact = contactMade(contact, run);
-	missileButton.show(armoured || (launchable && contact && modeShows(playerMode, 'missile')));
+	missileButton.show(armourArmed || (launchable && contact && modeShows(playerMode, 'missile')));
 	if (rider) missileButton.name('Missiles');
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
@@ -6839,7 +6862,7 @@ engine.runRenderLoop(() => {
 					: {}
 				: run,
 		rules.blaster,
-		(handArmed || armoured || (saddled && saddleHot(run.drive!.saddle))) && reticleVisible(),
+		(handArmed || armourArmed || (saddled && saddleHot(run.drive!.saddle))) && reticleVisible(),
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
@@ -7138,6 +7161,7 @@ engine.runRenderLoop(() => {
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	let seenEar: Ear | null = null;
+	let cassetteHeard: number;
 	{
 		const seen =
 			city?.interior?.view(0) ??
@@ -7148,7 +7172,7 @@ engine.runRenderLoop(() => {
 			(seat === null ? footView : null) ??
 			camera;
 		seenEar = seen;
-		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused);
+		cassetteHeard = cassetteFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
 		const shapes = shapesOf(run.scouts ?? []);
@@ -7192,6 +7216,18 @@ engine.runRenderLoop(() => {
 		flowerFrame(eyeNow, seen, inCity && !audioEnded && !paused, fxClock);
 		scrap.frame(eyeNow, fxClock);
 	}
+	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape.
+	{
+		const heard = hallucinationAudio.frame({
+			state: run.hallucination,
+			dt,
+			paused: paused || document.hidden,
+			ended: audioEnded || down !== null,
+			muted: soundtrack.isMuted()
+		});
+		// The soundtrack dips under it, and under Minmei's song near the stereo: one call a frame for both.
+		soundtrack.duck(musicDuck(cassetteHeard), musicDuck(heard));
+	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;
 	missileView.frame(
@@ -7212,8 +7248,18 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
-	// The Earth town's garages (#2902), their opening sound played by earthDoorAudio (#3460).
-	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
+	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
+	// and their roadside repair kits (racks, carried in fist, and lying dropped).
+	const garageRepair = run.repair;
+	const garageRacksOut = garageRepair ? racksOut(run) : [];
+	cityHere()?.garages?.frame(
+		run.garages,
+		fxClock,
+		eyeNow,
+		garageRepair ? inFist(garageRepair.toolkit) : null,
+		lyingOf('kit'),
+		(k) => !garageRacksOut.includes(k)
+	);
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
 	// ...and the Invid Scout's (#3119, Experimental).
@@ -7486,6 +7532,18 @@ engine.runRenderLoop(() => {
 						prefersReducedMotion()
 					)
 				: 0;
+		// Flowers of Life hallucination visuals (#3713): pink ripples, afterimages, petals, breathing warp.
+		{
+			const visual = hallucinationShow ?? hallucinationVisual(run.hallucination);
+			game.hallucination(visual, run.clock, prefersReducedMotion());
+			const said = run.hallucination
+				? `${run.hallucination.phase}:${Math.round(visual * 100)}`
+				: hallucinationShow !== null
+					? `show:${Math.round(visual * 100)}`
+					: '';
+			if ((document.body.dataset['hallucination'] ?? '') !== said)
+				document.body.dataset['hallucination'] = said;
+		}
 		if (!holdFrame)
 			game.render(
 				{

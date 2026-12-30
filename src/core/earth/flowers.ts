@@ -188,6 +188,43 @@ export function shelterOf(
 	};
 }
 
+/**
+ * Whether `at` is inside the shelter zone of any untorn Flower of Life at `clock`
+ * (#3586, #3713, #3733): delegates directly to `shelterOf` so any enlargement of
+ * the shelter zone is covered automatically with no ring safe from both.
+ */
+export function inFlowerShelter(
+	patches: readonly Patch[] | undefined,
+	f: Flowers | undefined,
+	clock: number,
+	at: Vec3,
+	t: FlowerTuning = FLOWERS
+): boolean {
+	return !!patches?.length && !!shelterOf(patches, f, clock, t)?.(at, at);
+}
+
+/**
+ * Metres from `at` to the nearest untorn Flower of Life's shelter boundary
+ * (0 when inside `inFlowerShelter`, Infinity when no patch is active).
+ */
+export function flowerShelterDistance(
+	patches: readonly Patch[] | undefined,
+	f: Flowers | undefined,
+	clock: number,
+	at: Vec3,
+	t: FlowerTuning = FLOWERS
+): number {
+	if (!patches?.length) return Infinity;
+	if (inFlowerShelter(patches, f, clock, at, t)) return 0;
+	let best = Infinity;
+	for (let k = 0; k < patches.length; k++) {
+		if (grown(f, k, clock, t) < t.shelters) continue;
+		const d = Math.max(0, gap(patches[k]!, at) - t.shelterRadius);
+		if (d < best) best = d;
+	}
+	return best;
+}
+
 /** The active sheltering patch whose zone covers `at`; null if none (#3733). */
 export function shelteredIn(
 	patches: readonly Patch[] | undefined,
