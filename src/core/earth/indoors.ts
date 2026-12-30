@@ -59,7 +59,7 @@ export const INDOORS = {
 	 * way already, its rooms furnished: enough that nothing is left at the end
 	 * (soldierMaps.sweep.test.ts).
 	 */
-	study: { ticks: 60, base: 30, slices: 0.09, again: 0.8 }
+	study: { ticks: 60, base: 10, slices: 0.12, again: 0.8 }
 } as const;
 
 /** A street door of a house: the spot out in the open it is come at from, and the one just inside it. */

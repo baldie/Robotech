@@ -27,7 +27,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/towerRelief.sweep.test.ts': 125,
 	'src/core/world/barriers.sweep.test.ts': 120,
 	'src/core/world/placement.sweep.test.ts': 92,
-	'src/core/earth/royalQuiet.sweep.test.ts': 90,
+	'src/core/earth/royalQuiet.sweep.test.ts': 88,
 	'src/core/city/alleys.sweep.test.ts': 91,
 	'src/core/onfoot/furniture.sweep.test.ts': 85,
 	'src/core/city/relief.ruin.sweep.test.ts': 84,
@@ -41,7 +41,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/scenarios.sweep.test.ts': 50,
 	'tools/invid/swarm/scenarios.lures.sweep.test.ts': 68,
 	// The same, for #3513.
-	'tools/invid/swarm/final.sweep.test.ts': 40,
+	'tools/invid/swarm/final.sweep.test.ts': 123,
 	// The same, for #3510 and #3514.
 	'tools/invid/swarm/course.shipped.sweep.test.ts': 75,
 	'tools/invid/swarm/course.a.sweep.test.ts': 75,
@@ -50,14 +50,13 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/course.found.sweep.test.ts': 18,
 	'tools/invid/swarm/course.broken.sweep.test.ts': 44,
 	// The same, for #3570.
-	'src/core/earth/armourJump.sweep.test.ts': 185,
-	'src/core/earth/soldierIndoors.sweep.test.ts': 90,
+	'src/core/earth/soldierIndoors.sweep.test.ts': 277,
 	'src/render/city/armouredRider.sweep.test.ts': 129,
 	'src/core/net/mp/menuOpen.sweep.test.ts': 60,
 	'src/render/city/enforcer.sweep.test.ts': 45,
-	'src/core/earth/cycloneRam.sweep.test.ts': 34,
+	'src/core/earth/cycloneRam.sweep.test.ts': 85,
 	'src/render/city/shockTrooper.sweep.test.ts': 32,
-	'src/core/earth/cells.sweep.test.ts': 24,
+	'src/core/earth/cells.sweep.test.ts': 45,
 	'src/core/players/felled.sweep.test.ts': 19,
 	'src/core/net/mp/heldItem.sweep.test.ts': 18,
 	'src/core/earth/invidWaves.sweep.test.ts': 15,
@@ -118,8 +117,25 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/bridgeWalk.sweep.test.ts': 16,
 	'src/render/city/bridgeJoin.sweep.test.ts': 16,
 	'src/core/city/roofPlant.sweep.test.ts': 15,
+	// One CI run, not the median, once the Earth town had grown (#3815); those listed above, too.
+	'src/core/earth/armourJump.folds.sweep.test.ts': 79,
+	'src/core/earth/armourJump.roofs.sweep.test.ts': 51,
+	'src/core/earth/armourJump.tops.sweep.test.ts': 580,
+	'src/core/earth/armourSkid.sweep.test.ts': 20,
+	'src/core/earth/brakeSlide.sweep.test.ts': 23,
+	'src/core/earth/debris.sweep.test.ts': 17,
+	'src/core/earth/enforcerTowns.sweep.test.ts': 15,
+	'src/core/earth/houses.sweep.test.ts': 99,
+	'src/core/earth/land.sweep.test.ts': 59,
+	'src/core/earth/scrap.sweep.test.ts': 67,
+	'src/core/earth/skyfall.sweep.test.ts': 37,
+	'src/core/earth/soldierMaps.sweep.test.ts': 104,
+	'src/core/earth/storm.sweep.test.ts': 60,
+	'src/core/earth/swingDoors.in.sweep.test.ts': 23,
+	'src/core/earth/swingDoors.out.sweep.test.ts': 34,
+	'src/core/earth/town.sweep.test.ts': 33,
 	// One CI run, not the median (#3509).
-	'tools/invid/swarm/directed.sweep.test.ts': 74
+	'tools/invid/swarm/directed.sweep.test.ts': 59
 };
 
 /** The mean of the sweeps not listed. */
