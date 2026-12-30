@@ -3,7 +3,7 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1730;
 
 /**
- * An Invid Enforcer in the Earth town (#3426, Options > Experimental > Bigger Invid), from
+ * An Invid Enforcer in the Earth town (#3426, standard since #3745), from
  * the player's own eye: `?shotenforcer=<m>` is how far down the main street it stands,
  * `,house` puts them behind a house it saw them go behind, `,back` right behind it.
  */
@@ -14,7 +14,7 @@ const enforcer = (
 	more: Partial<Scenario> = {}
 ): Scenario => ({
 	about,
-	query: `${EARTH}&bigger=waves&saddlegun=off&shotenforcer=${stage}`,
+	query: `${EARTH}&saddlegun=off&shotenforcer=${stage}`,
 	frame,
 	...more
 });

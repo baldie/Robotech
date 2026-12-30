@@ -692,6 +692,15 @@ For the Earth biome (#2734, #2746), researched for #2888 on 2026-12-24.
 **Protoculture**, **The New Generation**. Never Mospeada's names for them
 (Inbit, Ride Armor, HBT, Mospeada).
 
+### Living off what is left: scrap (#3438)
+
+- **Scavenging fits the world.** Rand lives as a scavenger, and finds his
+  Cyclone while scavenging in a wrecked Garfish. **(fan)**
+  <https://robotech.fandom.com/wiki/Rand>, as Scout read it for #3438 on
+  2026-12-27; no official page checked says it.
+- **Invented for this game:** scrap as money, and Lunk's trucks taking it. On
+  screen the word is **Scrap**.
+
 ### The Invid Scout (Iigaa)
 
 Official facts are from <https://robotech.com/roboverse/mecha/invid-scout>. Fan
@@ -1033,6 +1042,12 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
 - **In the game** (`alpha-fighter`, #3251) it is only a parked model in "Model
   preview": 10.25 m long, 7.72 across (the print's) and 4.6 high on landing legs. No
   page mentions legs or wheels; the print is 3.1 m high without them.
+- **Wrecked grey Alpha on Earth (#3444) [ours]:** one per Earth town, out in the
+  ruins in a different place each run, back half only poking up out of a dirt and
+  rock mound with the nose and cockpit buried and omitted (no pilot inside, per
+  Decision 0023). Official paints are red, blue and green; no official page mentions
+  an Alpha down in a town — the weathered grey is ours so it reads as old, burnt and
+  faded, and it is a salvage wreck only, never flyable.
 
 ### The Beta Fighter
 
@@ -1222,7 +1237,8 @@ Not from the show, so never presented as canon:
 - **A thrown canister as a decoy.** The baited trap above is the show's;
   cracking a cell open and throwing it is ours.
 - **The blue poles** that mark a shop, carried over from the city's depots.
-- **Lunk's truck as a shop,** and three of them in one town.
+- **Lunk's truck as a shop,** and three of them in one town, taking scrap as money (#3438).
+- **More than four missiles in a Cyclone salvo** (5, 6 and 8 from Lunk's truck upgrades, #3439): canon is four, two on each forearm (The Cyclone, above).
 
 ## Established for this game
 

@@ -42,8 +42,9 @@ describe('`?shottrooper=N`, for a capture (#3425)', () => {
 	});
 });
 
-it('the town’s rules bring the Shock Troopers with the switch on, and not with it off (#3425)', () => {
+it('the town’s rules bring the Shock Troopers by default, and leave them out with ?bigger=off (#3425, #3745)', () => {
+	expect(rulesFor('').scouts!.troopers).toBeDefined();
 	expect(rulesFor('&bigger=waves').scouts!.troopers).toBeDefined();
 	expect(rulesFor('&bigger=trooper').scouts!.troopers).toBeDefined();
-	expect(rulesFor('').scouts!.troopers).toBeUndefined();
+	expect(rulesFor('&bigger=off').scouts!.troopers).toBeUndefined();
 });

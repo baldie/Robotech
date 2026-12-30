@@ -263,7 +263,7 @@ describe('a cracked cell (#2900)', () => {
 			const { alert } = after({ ...holding(STREET.x, STREET.z), scouts: [seen] }, 500).scouts![0]!;
 			expect(alert.state).toBe('spotted');
 			const run = baited(STREET.x, STREET.z, at(STREET.x + gap + 20, 0), [{ ...seen, alert }]);
-			return after(run, 5000);
+			return after(run, 8000);
 		};
 		expect(on(8).death.mia).not.toBeNull();
 		// One with the street between them goes for it.

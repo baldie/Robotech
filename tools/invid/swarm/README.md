@@ -1,9 +1,23 @@
-# Swarm runner
+# Invid swarm experiment & runner
 
 Runs Invid in the real Earth town without a screen (#3501), so a change to the
 swarm can be measured without playing. It is `stepRun` at 60 Hz under the rules
 a server builds, at every size: no AI is copied here, and nothing steps the Invid
 apart from the game.
+
+## Index
+
+| Area | Files | What it holds |
+|---|---|---|
+| **Protocol** | [`protocol.md`](protocol.md), [`protocol.ts`](protocol.ts), [`protocol.manifest.json`](protocol.manifest.json) | Frozen splits (`development`, `validation`, `final`, `reserve`), arms (`shipped`/`A`/`B`/`C`), contrasts, and budgets (#3499) |
+| **Runner** | [`runner.ts`](runner.ts), [`cases.ts`](cases.ts), [`directed.ts`](directed.ts), [`golden.json`](golden.json) | Headless 60 Hz `stepRun` harness, Experiment C directed fixtures (#3509), and pre-swarm golden control (#3501) |
+| **Scorer** | [`protocol.reduce.ts`](protocol.reduce.ts), [`protocol.judge.ts`](protocol.judge.ts), [`scenarios.md`](scenarios.md), [`scenarios.ts`](scenarios.ts), [`scenarios.events.ts`](scenarios.events.ts) | Development/validation/final scenario staging, leak/illegal event adapter, primary outcomes, and paired t-verdicts (#3499, #3504) |
+| **CI** | [`course.md`](course.md), [`course.ts`](course.ts), [`course.test.ts`](course.test.ts), `course.{shipped,a,b,c}.sweep.test.ts`, [`course.found.sweep.test.ts`](course.found.sweep.test.ts), [`directed.sweep.test.ts`](directed.sweep.test.ts), [`verify.test.ts`](verify.test.ts) | Automated obstacle course (shipped, A, B, Directed C, commander loss), jam/wedge regressions (#3618, #3619), and playable-vs-runner parity (#3510, #3514) |
+| **Benchmark** | [`bench.md`](bench.md), [`bench.ts`](bench.ts), [`bench.test.ts`](bench.test.ts) | `npm run swarm:bench`: local-awareness tick budget at 1–50 Scouts and PC/phone baseline (#3508) |
+| **Artifact** | [`frozen.ts`](frozen.ts), [`frozen/first.table.json`](frozen/first.table.json), [`frozen/first.manifest.json`](frozen/first.manifest.json), [`swarmOption.ts`](../../../src/core/earth/swarmOption.ts) | Frozen hand-made `reference` table (`learned: false`, SHA-256 `29544dc3…`), shipped as Earth's Directed default (#3512, #3734) |
+| **Report** | [`first.md`](first.md), [`final.md`](final.md), [`final.results.json`](final.results.json), [`playtest.md`](playtest.md), [`jams.md`](jams.md) | First search (#3512), final evaluation (#3513), development playtest links (`gap`, `escape`, `lure`, `soldier`, #3511, #3514), and jam observer (#3503) |
+
+## Runner commands
 
 ```
 npx tsx tools/invid/swarm/runner.ts --scenario stand --town 5 --rng 1 --scouts 5
@@ -56,9 +70,11 @@ scenarios (`scenarios.md`, #3504) make the scorecard's events (#3499) from these
 
 ## Arms
 
-`src/core/earth/swarm.ts` (#3507) puts another mind in the ordinary Scouts: from these
-tools, or in a solo Earth run from Options > Experimental > Invid swarm (#3511), off
-unless picked. `playtest.md` has its links and what to look for.
+`src/core/earth/swarm.ts` (#3507) sets how ordinary Scouts decide: **Directed** (`C`,
+`mind: 'B'` with live orders) is the default on Earth (#3734), and `?swarm=current|a|b`
+stay as link switches for tests and these tools (`playtest.md`). In these tools, the
+`shipped` arm still means the pre-#3734 Scouts (`?swarm=current`) so earlier runs stay
+repeatable.
 
 ```
 npx tsx tools/invid/swarm/runner.ts --scenario ride --town 5 --rng 1 --scouts 5 --mind A
@@ -106,6 +122,11 @@ hand-made reference was found. `frozen.ts` gives the table the final evaluation 
 (`frozen('first')`: the reference, `learned: false`), checked against its SHA-256, with the ledger
 beside it in `frozen/`. It needs none of the search's own files.
 
+## The final evaluation
+
+`final.md` (#3513) has the one run on the final towns: seeing neighbors gained nothing at any
+size, the verdict is `inconclusive`, and nothing is promoted. `final.results.json` has the figures.
+
 ## The control
 
 `golden.json` has the summaries of what ships (`mind: 'shipped'`), at the revision it
@@ -120,3 +141,26 @@ was, check out that revision. `shipped` stays, whatever minds join it.
 across 1–50 ordinary Scouts in sparse streets and a tightly packed choke, checks that
 the disabled path avoids social queries, and verifies profiling does not alter simulated
 outcomes.
+
+## Handoff and reproduction (#3514)
+
+- **Standard build:** Directed (`C`, `mind: 'B'` with live leader orders and the hand-made
+  `reference` table from `frozen/first.table.json`, `learned: false`) is Earth's default
+  by David's pick (#3734). `?swarm=current|a|b|c` stay as link switches (`playtest.md`).
+  The live wave cap remains 16 (`BUNCH_MOST = 16`).
+- **Recommendation:** **Retain Directed as default and keep this harness for regression
+  and comparison; do not iterate weight search on protocol v1.** The final run (`final.md`)
+  found no neighbor gain (`-0.0003`, `inconclusive`) because pre-swarm Scouts already
+  scored `0.954` on the protocol v1 course. Future learning work should bump the protocol
+  version with harder cases and use the untouched `reserve` split.
+- **Unmeasured device:** Real physical phone hardware (David's phone) is still unmeasured
+  (`bench.md` §3). Emulated 4× CPU misses 16.67 ms on shipped Earth at 1–16 Scouts.
+
+From a clean checkout (`npm ci`):
+
+```
+npx vitest run tools/invid/swarm/verify.test.ts tools/invid/swarm/course.test.ts tools/invid/swarm/playtest.test.ts
+npx vitest run tools/invid/swarm/course.c.sweep.test.ts tools/invid/swarm/course.found.sweep.test.ts tools/invid/swarm/directed.sweep.test.ts
+npm run swarm:bench -- --quick
+npx tsx tools/invid/swarm/playtest.ts --links
+```

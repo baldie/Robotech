@@ -17,6 +17,34 @@ export function createPadReplay(buttons: readonly number[] = PAD.replay) {
 	};
 }
 
+/** What a fresh press of the replay key (Use, #3683) or pad replay button does (#3756). */
+export type ReplayAction = 'replay' | 'retry' | 'next' | null;
+
+export interface ReplayState {
+	/** Fresh press (not a key repeat, not a held pad button). */
+	readonly pressed: boolean;
+	readonly menuUp: boolean;
+	/** The high score's name entry (#1589) or Earth's credits and scores (#3411) are up. */
+	readonly entryOpen: boolean;
+	/** Victory or End run's "Run over" screen is up (or due): its buttons own the input (#3756). */
+	readonly choosing: boolean;
+	/** Space ending's replay prompt is due (`canReplay`). */
+	readonly canReplay: boolean;
+	/** MIA retry is due (`retryDue`). */
+	readonly retryDue: boolean;
+}
+
+/**
+ * Decides what a fresh replay press does, shared by keyboard and gamepad (#3756),
+ * so neither bypasses the Victory / Run over choice screen, the name entry or Earth's ending.
+ */
+export function replayAction(state: ReplayState): ReplayAction {
+	if (!state.pressed || state.menuUp || state.entryOpen || state.choosing) return null;
+	if (state.canReplay) return 'replay';
+	if (state.retryDue) return 'retry';
+	return 'next';
+}
+
 /** The replay prompt; `cityFailed`: the arrival's city could not load, and it says so first (#904). */
 export function replayPrompt(device: InputDevice, cityFailed = false): string {
 	const how = howToReplay(device);

@@ -4,17 +4,16 @@
  * instead of the concrete's crunch. The town's plain blocks and all of Macross
  * City keep the concrete. Engine-free, and only reads: the layout, and what the
  * step says happened. ./city says how each event sounds; src/main.ts places it.
- *
- * Its fall is not here: David's own sound for that is still to come, and the
- * rumble, the shaking and the collapse play as they do in the city.
+ * And how one sounds as it is badly hurt, shakes, and comes down.
  */
 import type { CityLayout } from '../city/layout';
 import { RUIN } from '../city/ruin';
 import { SURFACE_REACH } from '../city/surface';
 import { isHomeId } from '../earth/homePrefabs';
+import { INVID_HARM } from '../earth/houseHarm';
 import type { Vec3 } from '../math';
 import type { RunStep } from '../run';
-import type { StrikeCause } from './city';
+import type { CityEvent, StrikeCause } from './city';
 
 /** Whether building `id` is one of the wooden homes. */
 export function isTimber(layout: CityLayout, id: number): boolean {
@@ -78,17 +77,64 @@ export interface TimberStrike {
 }
 
 /**
- * The step's hits on the homes that nothing in the city sounds: the armoured
- * Cyclone's round, and the Invid's own (a Scout's claws). On anything but a home
- * they stay as they were, unheard.
+ * The step's hits on the homes that nothing in the city sounds: the Invid's own
+ * (a Scout's claws), where they harm one: a swipe that misses in the yard is
+ * no hit. On anything but a home they stay as they were, unheard. The rider's
+ * shots are ./shotLand's.
  */
 export function timberStrikes(
-	{ armour, invidHits }: Pick<RunStep, 'armour' | 'invidHits'>,
+	{ invidHits }: Pick<RunStep, 'invidHits'>,
 	layout: CityLayout
 ): TimberStrike[] {
-	const out: TimberStrike[] = [];
-	const shot = armour?.shot;
-	if (shot?.lands === 'world') out.push({ cause: 'round', at: shot.to, delayMs: shot.travelMs });
-	for (const { at } of invidHits ?? []) out.push({ cause: 'slam', at, delayMs: 0 });
-	return out.filter((s) => timberHit(layout, s.cause, s.at));
+	return (invidHits ?? [])
+		.map(({ at }): TimberStrike => ({ cause: 'slam', at, delayMs: 0 }))
+		.filter((s) => timberHit(layout, s.cause, s.at) && nearest(layout, s.at).d <= INVID_HARM.reach);
+}
+
+/** A sound a building makes as its stage changes: how hard, 0..1, and how long after. */
+export interface RuinSound {
+	readonly event: CityEvent;
+	readonly force: number;
+	readonly delayMs: number;
+}
+
+/**
+ * A home coming down, over the time it sinks (city/ruin `RUIN.sinkS`): one long
+ * crack, the boards going, then the roof's tiles and the last of the timber landing.
+ */
+export const HOME_FALL: readonly RuinSound[] = [
+	{ event: 'homeCrack', force: 1, delayMs: 0 },
+	{ event: 'homeWeight', force: 1, delayMs: 150 },
+	{ event: 'homeBoards', force: 1, delayMs: 500 },
+	{ event: 'homeBoards', force: 1, delayMs: 1100 },
+	{ event: 'homeRoof', force: 1, delayMs: 1700 },
+	{ event: 'homeBoards', force: 1, delayMs: 2300 },
+	{ event: 'homeBoards', force: 0.2, delayMs: 2900 }
+];
+/** How loud the blast of a building's fall (./film `buildingBlast`) is on a home, of a tower's: it is timber that is heard. */
+export const HOME_BLAST = 0.35;
+
+const one = (event: CityEvent, force: number): RuinSound[] => [{ event, force, delayMs: 0 }];
+
+/**
+ * What building `id` sounds like badly hurt (`wounded`: its windows all going),
+ * shaking (`tremor`), about to come down (`rumble`) and coming down (`fall`):
+ * a home as timber, any other as the city's concrete.
+ */
+export function ruinSounds(
+	layout: CityLayout | undefined,
+	id: number,
+	stage: 'wounded' | 'tremor' | 'rumble' | 'fall'
+): readonly RuinSound[] {
+	const home = !!layout && isTimber(layout, id);
+	switch (stage) {
+		case 'wounded':
+			return one(home ? 'timberBurst' : 'heavy', 0.7);
+		case 'tremor':
+			return one(home ? 'homeGroan' : 'heavy', 0.35);
+		case 'rumble':
+			return one(home ? 'homeGroan' : 'heavy', 1);
+		case 'fall':
+			return home ? HOME_FALL : one('collapse', 1);
+	}
 }

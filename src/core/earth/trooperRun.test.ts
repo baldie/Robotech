@@ -4,7 +4,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/hands.checks';
+import { code, hands, use } from '../players/hands.checks';
 import {
 	applyHit,
 	stepRun,
@@ -19,9 +19,10 @@ import type { Vec3 } from '../math';
 import { FELLS } from './houseHarm';
 import { discAt, DISCS, discsFrom, type Disc } from './invidDiscs';
 import type { Scout } from './scout';
+import { isRuinId } from './ruinPlans';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { softGround } from './softGround';
-import { TROOPER, trooperAt } from './trooper';
+import { stepTrooper, TROOPER, trooperAt } from './trooper';
 import { blown, SHAKES } from './trooperStep';
 import { tremorFelt } from './tremors';
 import { invidCount, soldierCount, trooperCount } from './waveCounts';
@@ -31,7 +32,7 @@ const { sim, world } = townOf(5, OPEN);
 const rulesFor = (words: string): RunRules =>
 	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
 const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
-const rules = rulesFor('&bigger=waves');
+const rules = rulesFor('');
 const isTrooper = (s: Scout) => s.kind === 'shockTrooper';
 const STILL = hands();
 const going = (forward: number, sprint = false, crouch = false) =>
@@ -54,19 +55,19 @@ function met(off: number, more: Partial<Run> = {}): Run {
 }
 
 describe('who comes (#3425)', () => {
-	it('has two from wave 7, with no Soldier in that one, and never more than three; none with the switch off', () => {
+	it('has two from wave 7 by default, with no Soldier in that one, and never more than three; none with ?bigger=off', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => trooperCount(k));
 		expect(counts.slice(0, 7)).toEqual([0, 0, 0, 0, 0, 0, 2]);
 		expect(soldierCount(6)).toBe(0);
 		expect(Math.max(...counts)).toBe(3);
 		for (const wave of [6, 7, 8, 11]) {
-			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			const all = run.scouts!;
 			expect(all).toHaveLength(invidCount(wave - 1));
 			expect(all.filter(isTrooper), `wave ${wave}`).toHaveLength(trooperCount(wave - 1));
 			expect(all.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=7')).scouts!.some(isTrooper)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=7&bigger=off')).scouts!.some(isTrooper)).toBe(false);
 	});
 
 	it('Meet one now puts one in the first wave with a few Scouts, under soft ground, and off the score', () => {
@@ -80,7 +81,7 @@ describe('who comes (#3425)', () => {
 	});
 
 	it('comes down out of the sky with its wave, and digs in where it lands', () => {
-		const r = rulesFor('&at=chase&wave=7&bigger=waves');
+		const r = rulesFor('&at=chase&wave=7');
 		const { run, steps } = play(begin(r), 38, STILL, r);
 		const all = run.scouts!.filter(isTrooper);
 		expect(all).toHaveLength(2);
@@ -148,6 +149,54 @@ describe('a Shock Trooper in the town (#3425)', () => {
 		for (const s of steps) expect(tremorFelt(s.run, SAND, s.tremors)).toBe(0);
 	});
 
+	it('is told apart from a Scout as it takes off, so a voice for the Scouts never silences it', () => {
+		const run = met(0);
+		const one = run.scouts![0]!;
+		const up: Scout = {
+			...one,
+			alert: { ...one.alert, state: 'heard', at: at(85, SAND.z) },
+			trooper: { ...one.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 }
+		};
+		const { steps } = play({ ...run, scouts: [up] }, 5);
+		const swelled = steps.filter((s) => s.run.scouts![0]!.flight?.phase === 'swell');
+		expect(swelled.length).toBeGreaterThan(0);
+		expect(steps.flatMap((s) => s.scouts?.takeoffs ?? [])).toHaveLength(1);
+		expect(steps.flatMap((s) => s.scouts?.lifts ?? [])).toEqual([]);
+	});
+
+	it('is heard on its feet and as it lands, never in the air or under the ground (#3746)', () => {
+		const run = met(0);
+		const one = run.scouts![0]!;
+		const up: Scout = {
+			...one,
+			alert: { ...one.alert, state: 'heard', at: at(85, SAND.z) },
+			trooper: { ...one.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 }
+		};
+		const { steps } = play({ ...run, scouts: [up] }, 25);
+		let was = up;
+		let [walks, lands] = [0, 0];
+		for (const s of steps) {
+			const now = s.run.scouts![0]!;
+			const heard = s.scouts?.stomps ?? [];
+			const down = was.flight?.phase === 'air' && now.flight?.phase !== 'air';
+			// One a stride while it walks, one as it comes down, and nothing else.
+			const strode =
+				!was.flight &&
+				was.trooper!.phase === 'up' &&
+				Math.floor(now.walked / TROOPER.stride) > Math.floor(was.walked / TROOPER.stride);
+			expect(heard).toHaveLength(down || strode ? 1 : 0);
+			if (down) lands++;
+			if (strode) walks++;
+			was = now;
+		}
+		expect(lands).toBe(1);
+		expect(walks).toBeGreaterThan(3);
+		// Under the ground it is its ridge that is heard, not feet.
+		const under = play(met(48), 1.5, going(1, true)).steps;
+		expect(under.some((s) => s.run.scouts![0]!.speed > 1)).toBe(true);
+		expect(under.flatMap((s) => s.scouts?.stomps ?? [])).toEqual([]);
+	});
+
 	it('is dodged by a step aside as the discs come', () => {
 		const first = play(met(48), 1, going(1, true)).run;
 		let run = first;
@@ -213,6 +262,113 @@ describe('a Shock Trooper in the town (#3425)', () => {
 			expect(after.death.mia).toBeNull();
 		}
 	});
+
+	it('breaks out at a pilot sitting still on a running Cyclone instead of shuttling until the tank runs dry (#3776)', () => {
+		const { sim: sim8, world: w8 } = townOf(8);
+		const r8 = buildCityRules(dataOf(8, '&bigger=waves'), code, { sim: sim8 });
+		const base = begin(r8);
+		const bike0 = base.cars![0]!;
+		const mounted = stepRun(
+			placePilot(base, r8, { x: bike0.x, y: 0, z: bike0.z - 0.9 }, 0),
+			use,
+			r8
+		).run;
+		expect(mounted.drive?.cls).toBe('cyclone');
+		const q = at(-117.9, 25.8);
+		let run: Run = {
+			...mounted,
+			drive: { ...mounted.drive!, x: q.x, z: q.z, vx: 0, vz: 0 },
+			foot: { ...mounted.foot!, position: q },
+			scouts: [trooperAt(w8, { x: -70.7, z: 45.5 }, 0, 50)]
+		};
+		let broke = false;
+		for (let t = 0; t < 60 * 60 && !run.death.mia && !broke; t++) {
+			const step = stepRun(run, STILL, r8);
+			if (step.scouts?.breaks?.length) broke = true;
+			run = step.run;
+		}
+		expect(broke).toBe(true);
+	});
+});
+
+describe('searching for somebody it lost (#3964)', () => {
+	/** On its feet 15 m from its lead, the `k`th hiding place, stepped until it makes for another well off. */
+	function searching(k: number): Run | null {
+		const { x, z } = world.places.hiding[k]!;
+		const from = softSpot({ x, z }, 15);
+		if (!from) return null;
+		const one = trooperAt(world, from, Math.atan2(x - from.x, z - from.z), 50);
+		const up: Scout = {
+			...one,
+			alert: { ...one.alert, state: 'heard', at: at(x, z) },
+			trooper: { ...one.trooper!, phase: 'up', sunk: 0, sunkBefore: 0, restMs: 60_000 }
+		};
+		let run: Run = { ...placePilot(begin(rules), rules, at(0, -900), 0), scouts: [up] };
+		for (let t = 0; t < 60 * 12; t++) {
+			run = stepRun(run, STILL, rules).run;
+			const s = run.scouts![0]!;
+			const place = s.mind.place === null ? null : world.places.hiding[s.mind.place]!;
+			if (place && !s.flight && s.alert.state === 'heard' && apart(place, s.position) > 15)
+				return run;
+		}
+		return null;
+	}
+	const ground = softGround(world.layout, world.world);
+	function softSpot(p: { x: number; z: number }, off: number) {
+		for (let k = 0; k < 16; k++) {
+			const a = (k / 16) * 2 * Math.PI;
+			const q = { x: p.x + Math.sin(a) * off, z: p.z + Math.cos(a) * off };
+			if (ground.at(q, 2.4)) return q;
+		}
+		return null;
+	}
+	const starts = world.places.hiding
+		.map((_, k) => k)
+		.filter((k) => k % 5 === 0)
+		.flatMap((k) => searching(k) ?? [])
+		.slice(0, 5);
+
+	it('shot in the back, turns on the shooter and goes for them, not on to the place it was making for', () => {
+		expect(starts.length).toBeGreaterThan(2);
+		for (const run of starts) {
+			const s = run.scouts![0]!;
+			const place = world.places.hiding[s.mind.place!]!;
+			// Right behind it, the far side of it from the place it is making for.
+			const away = Math.atan2(s.position.x - place.x, s.position.z - place.z);
+			const p = at(s.position.x + Math.sin(away) * 75, s.position.z + Math.cos(away) * 75);
+			const placed = { ...placePilot(run, rules, p, 0), scouts: run.scouts! };
+			const shooter = placed.foot!.position;
+			const hit = { victim: { kind: 'scout' as const, id: 50 }, damage: 1, shooter };
+			const { steps } = play(applyHit(placed, hit, rules).run, 3);
+			const turned = steps.findIndex(({ run: { scouts } }) => {
+				const now = scouts![0]!;
+				const to = Math.atan2(shooter.x - now.position.x, shooter.z - now.position.z);
+				return Math.cos(to - now.heading) > Math.cos(0.6);
+			});
+			const where = `from ${s.position.x.toFixed(0)}, ${s.position.z.toFixed(0)}`;
+			expect(turned, where).toBeGreaterThanOrEqual(0);
+			expect(turned / 60, where).toBeLessThan(1.5);
+			const end = steps.at(-1)!.run.scouts![0]!;
+			expect(end.alert.state, where).not.toBe('unaware');
+			expect(apart(end.position, shooter), where).toBeLessThan(apart(s.position, shooter) - 3);
+		}
+	});
+
+	it('goes after an engine it feels, and keeps to its search for one that has hardly moved', () => {
+		const s = starts[0]!.scouts![0]!;
+		const lead = s.alert.at!;
+		const feels = (p: Vec3) =>
+			stepTrooper(s, null, world, STEP_MS, { pulses: [{ at: p, reach: 300 }] }).scout.mind;
+		expect(feels({ ...lead, x: lead.x + 0.5 }).place).toBe(s.mind.place);
+		expect(feels({ ...lead, x: lead.x + 40 }).place).toBeNull();
+		// Creeping on under a metre a step, it has gone somewhere else all the same.
+		let now = s;
+		for (let k = 1; k <= 10; k++)
+			now = stepTrooper(now, null, world, STEP_MS, {
+				pulses: [{ at: { ...lead, x: lead.x + k * 0.3 }, reach: 300 }]
+			}).scout;
+		expect(now.mind.place).toBeNull();
+	});
 });
 
 describe('its discs (#3425)', () => {
@@ -221,7 +377,11 @@ describe('its discs (#3425)', () => {
 		scouts: [trooperAt(world, { x: 0, z: 500 }, 0, 50)],
 		discs
 	});
-	const lot = world.layout.buildings.at(-1)!.lot;
+	const houseId = world.layout.buildings
+		.map((b, i) => (b.prefab && isRuinId(b.prefab.id) ? -1 : i))
+		.filter((i) => i >= 0)
+		.at(-1)!;
+	const lot = world.layout.buildings[houseId]!.lot;
 	/** At a house's middle, from well out in front of one of its sides. */
 	const shots = (n: number) =>
 		discsFrom(`a${n}`, [at((lot.x0 + lot.x1) / 2, lot.z0 - 6, 2)], {
@@ -232,7 +392,7 @@ describe('its discs (#3425)', () => {
 
 	it('hurt a house up to its last leg and never bring it down', () => {
 		expect(FELLS.shockTrooper).toBe(false);
-		const id = world.layout.buildings.length - 1;
+		const id = houseId;
 		let run = flying(shots(0), SAND);
 		const first = play(run, 1);
 		expect(first.steps.flatMap((s) => s.scouts?.discs ?? [])).toHaveLength(1);

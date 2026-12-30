@@ -3,7 +3,7 @@ import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../cit
 import { breakKindOf, isPanel, TRUNK } from '../city/breakables';
 import { parkedCars, standingCars, type Placement } from '../city/dressing';
 import { roofCar } from '../city/roofCar';
-import { itemSize } from '../city/kits';
+import { ITEM_POSTS, itemSize, postAt } from '../city/kits';
 import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
@@ -22,6 +22,7 @@ import {
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
 import { garageBoxes } from '../earth/garage';
+import { officeOwners, officeStairBoxes } from '../earth/officeStair';
 import { truckBoxes } from '../earth/trucks';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
@@ -31,7 +32,8 @@ import {
 	passageSolids,
 	type SpacyPassage
 } from '../city/spacyPassage';
-import { furnitureBoxes, standing, streetPropBoxes } from '../city/solids';
+import { furnitureBoxes, standing, streetPropBoxes, structureBoxes } from '../city/solids';
+import { isNatureTree, NATURE_TRUNK_RADIUS, type NatureTreeId } from '../earth/naturePlans';
 import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { depotsOf } from '../depot/depots';
 import { depotMastSolids } from '../depot/mast';
@@ -247,9 +249,19 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		const { body, pole } = truckBoxes(t);
 		for (const b of [...body, pole]) out.push({ box: b, layers: LAYER.STRUCTURE });
 	}
+	// The corporate office's exterior metal stair to its roof (#3444): the office's fitting, as a
+	// depot's mast is its depot's, so it goes when the office falls.
+	if (layout.officeStair) {
+		const { walk, rails, posts } = officeStairBoxes(layout.officeStair);
+		const steel = [...walk, ...rails, ...posts];
+		ownFittings(layout.officeStair.building, steel);
+		for (const b of steel) out.push({ box: b, layers: LAYER.STRUCTURE });
+	}
 	// (Its Flowers of Life are no solid, #3371: whatever comes to one pushes through, core/earth/flowerStep.)
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
+	// Large Earth rocks and formations (#3407): boulders, mesa rocks, sandstone outcrops, rock arches.
+	for (const b of structureBoxes(placements)) out.push({ box: b, layers: LAYER.STRUCTURE });
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
 	// its largest piece stays the floor, so the slabs stay last (core/city/biome colliderOver).
 	const [floor, ...rest] = placeSlabs(layout);
@@ -265,7 +277,14 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// The street dressing the pilot cannot walk through (#1012, core/city/solids): the
 	// layout's planters, and the street furniture among the placements.
 	for (const b of streetPropBoxes(layout.props)) out.push({ box: b, layers: LAYER.DRESSING });
-	out.push(...furnitureEntries(placements));
+	const furniture = furnitureEntries(placements);
+	// The AC cluster on the office's roof (#3444) goes with the office too.
+	const owners = officeOwners(layout, placements);
+	for (const { box: b, placement } of furniture) {
+		const owner = placement && owners.get(placement);
+		if (owner !== undefined) ownFittings(owner, [b]);
+	}
+	out.push(...furniture);
 	for (const s of stores)
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
@@ -515,7 +534,7 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 	const out = new Map<Box, Placement>();
 	for (const p of placements) {
 		const kind = breakKindOf(p.item);
-		if (kind !== 'pole' && kind !== 'tree') continue;
+		if ((kind !== 'pole' && kind !== 'tree') || p.solid) continue;
 		// Down for years (#2893): it lies there, a step high, and stands in nobody's way.
 		if (p.left && (p.still || p.tip)) continue;
 		const [w, h, d] = itemSize(p.item);
@@ -524,7 +543,15 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 			out.set(standing(p.x, p.z, p.yaw, w / 2, d / 2, p.y, p.y + h), p);
 			continue;
 		}
-		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
+		if (ITEM_POSTS[p.item]) {
+			const at = postAt(p);
+			out.set(standing(at.x, at.z, p.yaw, at.hx, at.hz, p.y, p.y + h * p.scale), p);
+			continue;
+		}
+		const trunk = isNatureTree(p.item)
+			? NATURE_TRUNK_RADIUS[p.item.slice('nature/'.length) as NatureTreeId]
+			: TRUNK;
+		const r = kind === 'tree' ? trunk * p.scale : Math.min(w, d) * 0.5 * p.scale;
 		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
 		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
 	}

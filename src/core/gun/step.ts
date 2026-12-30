@@ -6,13 +6,14 @@
  */
 import { capsOf } from '../playerMode';
 import { grounded } from '../guardian/mode';
+import type { CameraZoom } from '../camera/zoom';
 import type { FlightState } from '../flight/model';
 import { STEP_MS } from '../loop';
 import { type Sight } from './aim';
 import { allFoes, idOf, slotOf } from '../body/foes';
 import { foeBody } from '../foes/bodies';
 import { struckAt } from '../foes/mien';
-import { leadAlive, type Lead } from '../guide/lead';
+import type { Lead } from '../guide/lead';
 import {
 	aimAt,
 	clipAim,
@@ -22,8 +23,7 @@ import {
 	stepGun,
 	type Aim,
 	type FiredLine,
-	type GunTuning,
-	type RoundsLanded
+	type GunTuning
 } from './gun';
 import { damageScale, podTicks, refillScale } from '../economy/economy';
 import { DAMAGE, type HitEvent } from '../combat/damage';
@@ -135,7 +135,9 @@ export function fireInSpace(
 	trigger: boolean,
 	aimOf: (craft: FlightState) => Aim,
 	rules: RunRules,
-	sight: Sight | null
+	sight: Sight | null,
+	/** The player's camera (#3396): the walker's line is its. */
+	zoom?: CameraZoom
 ): RunStep {
 	const { run } = step;
 	if (!run.gun) return step;
@@ -149,7 +151,7 @@ export function fireInSpace(
 	const rawLine = !ready
 		? null
 		: walker
-			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
+			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, zoom)
 			: aimOf(run.craft);
 	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	const shot = stepGun(
@@ -171,8 +173,6 @@ export function fireInSpace(
 		gun: {
 			shots: shot.shots,
 			events: worn?.events ?? [],
-			// It wears no shield (#3128).
-			...(worn ? { landed: [{ at: worn.at, on: 'hull' as const }] } : {}),
 			...(cue ? { cue } : {})
 		}
 	};
@@ -192,8 +192,9 @@ export function fire(
 ): RunStep {
 	const trigger = input.fire?.() ?? false;
 	const { run } = step;
+	const zoom = input.zoom?.();
 	const spaceAim = spaceGunOf(rules);
-	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight);
+	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight, zoom);
 	// Space with no gun (`?mousefire=off`): Guardian there holds its fire too (#905).
 	if (rules.guardian?.space) return step;
 	const aim = rules.guardian?.aim;
@@ -210,7 +211,7 @@ export function fire(
 		? null
 		: run.mode!.form === 'fighter'
 			? fighterAim!(run.craft)
-			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
+			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0, zoom);
 	const line = rawLine ? clipAim(rawLine, occluders) : null;
 	// The rate of fire upgrade (#1822): the pod's rate a fifth faster a level.
 	const tuning = gunTuningOf(run, rules);
@@ -241,7 +242,6 @@ export function fire(
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
 	let hull: Vec3 | null = null;
-	const landed: RoundsLanded[] = [];
 	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
 	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
 	const on = new Map<number, number>();
@@ -276,9 +276,6 @@ export function fire(
 		hitRun = struck.run;
 		events = events.length ? [...events, ...struck.events] : struck.events;
 		if (struck.hull) hull ??= struck.at;
-		// A bare foe (`?foeshields=off`) says so only by its health's events. A wreck rings for nobody.
-		if (leadAlive(victim))
-			landed.push({ at: struck.at, on: struck.hull || struck.events.length ? 'hull' : 'shield' });
 	}
 	const { meters, cue } = spendCharge(run, trigger, shot.shots.length, armed, rules);
 	return {
@@ -290,7 +287,6 @@ export function fire(
 			...(shot.shots.length && line?.muzzle ? { muzzle: line.muzzle } : {}),
 			events,
 			...(hull ? { hull: [hull] } : {}),
-			...(landed.length ? { landed } : {}),
 			...(cue ? { cue } : {})
 		}
 	};

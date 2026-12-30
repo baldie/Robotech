@@ -7,11 +7,19 @@
  * builds none of it.
  */
 import type { Scene } from '@babylonjs/core/scene';
+import type { EarthShotWeapon } from '../core/audio/riderLaser';
 import type { Vec3 } from '../core/math';
 import { createBlaster, type BlasterShot, type BlasterTuning } from '../core/onfoot/blaster';
 import type { Run, RunStep } from '../core/run';
 import { createBlasterSight, type BlasterSight } from '../ui/hud/blasterSight';
-import { createGunView, GUN_LOOK, type GunLook, type GunView, type GunViewOptions } from './gun';
+import {
+	createGunView,
+	DAMAGE_TRACERS,
+	GUN_LOOK,
+	type GunLook,
+	type GunView,
+	type GunViewOptions
+} from './gun';
 
 /** The gun pod's fire at a hand's size (taste:colour-lighting, a guess not yet seen by David): the same amber, so it reads as yours. */
 export const HAND_LOOK: GunLook = {
@@ -24,10 +32,20 @@ export const HAND_LOOK: GunLook = {
 	hitRadius: 0.45
 };
 
+/** Which Earth gun fired and its bought upgrade level (0..3, #3469). */
+export interface BlasterShotSound {
+	readonly weapon: EarthShotWeapon;
+	readonly level: number;
+}
+
 export interface BlasterWireDeps {
 	readonly scene: Scene;
 	readonly gunFx: GunViewOptions;
-	readonly sound: { blaster(): void; overheat(): void; dry(): void };
+	readonly sound: {
+		blaster(shot?: BlasterShotSound): void;
+		overheat(): void;
+		dry(): void;
+	};
 }
 
 export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
@@ -36,12 +54,12 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 	const shots: BlasterShot[] = [];
 	return {
 		/** What the step's shot looks and sounds like. */
-		step(blaster: RunStep['blaster']) {
+		step(blaster: RunStep['blaster'], shotSound?: BlasterShotSound) {
 			if (!blaster) return;
 			const { shot, cue } = blaster;
 			if (shot) {
 				shots.push(shot);
-				sound.blaster();
+				sound.blaster(shotSound ?? { weapon: blaster.saddle ? 'saddle' : 'blaster', level: 0 });
 			}
 			if (cue === 'overheat') sound.overheat();
 			else if (cue === 'dry') sound.dry();
@@ -57,7 +75,9 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 			dtMs: number,
 			eye: Vec3,
 			pixel: number,
-			muzzle: Vec3 | null
+			muzzle: Vec3 | null,
+			/** Earth weapon upgrade level (0..3, #3439): changes shot colours like the city's gun (#1822). */
+			level = 0
 		) {
 			if (tuning)
 				made ??= {
@@ -68,6 +88,8 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 					)
 				};
 			if (!made) return;
+			const t = DAMAGE_TRACERS[level] ?? DAMAGE_TRACERS[0]!;
+			made.bolts.tint(t.rim, t.core);
 			const now = run.blaster ?? (tuning ? createBlaster(tuning) : null);
 			made.sight.update(sighted ? now : null);
 			for (const shot of shots.splice(0)) made.bolts.fire([shot], muzzle ?? shot.from);

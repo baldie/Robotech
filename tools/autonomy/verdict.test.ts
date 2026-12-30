@@ -197,3 +197,52 @@ describe('the talk-to-Tower option (#1447)', () => {
 		expect(talkLetter(parseOptions('<!-- options: A=one | B=two -->')!)).toBeNull();
 	});
 });
+
+describe('Lark screenshot request marker (#3871)', () => {
+	const MARKER =
+		'<!-- options: A=Picture is below (no follow-up) | B=Skip it (no follow-up) | C=Something else: talk to Tower -->';
+	const PIC =
+		'![image](https://github.com/user-attachments/assets/12345678-1234-1234-1234-123456789abc)';
+	const david = String(DAVID_ID);
+
+	it('matches optionsMarker and parses all three options', () => {
+		expect(optionsMarker(['Picture is below (no follow-up)', 'Skip it (no follow-up)'])).toBe(
+			MARKER
+		);
+		expect(parseOptions(`Screenshot request.\n${MARKER}`)).toEqual([
+			{ letter: 'A', title: 'Picture is below (no follow-up)' },
+			{ letter: 'B', title: 'Skip it (no follow-up)' },
+			{ letter: 'C', title: TALK_TO_TOWER }
+		]);
+	});
+
+	it.each([
+		['one markdown image', `A\n\n${PIC}`, PIC],
+		['two markdown images', `A\n${PIC}\n${PIC}`, `${PIC}\n${PIC}`],
+		[
+			'a GitHub HTML img tag',
+			'A\n<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/12345678-1234-1234-1234-123456789abc" />',
+			'<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/12345678-1234-1234-1234-123456789abc" />'
+		]
+	])('locks A with %s under it', (_label, body, note) => {
+		const options = parseOptions(MARKER)!;
+		expect(screenComment({ userId: david, body, viaApp: '' })).toEqual({ kind: 'verdict' });
+		expect(parseVerdict(body, options)).toEqual({
+			ok: true,
+			letter: 'A',
+			title: 'Picture is below (no follow-up)',
+			note
+		});
+	});
+
+	it('locks B to skip and does not lock a picture with no letter', () => {
+		const options = parseOptions(MARKER)!;
+		expect(parseVerdict('B', options)).toEqual({
+			ok: true,
+			letter: 'B',
+			title: 'Skip it (no follow-up)',
+			note: ''
+		});
+		expect(parseVerdict(PIC, options)).toMatchObject({ ok: false });
+	});
+});

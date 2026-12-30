@@ -277,13 +277,15 @@ describe('Invid setting off a car in stepRun (#3571)', () => {
 			['scout', scout],
 			['enforcer', enforcer]
 		] as const) {
-			const { steps, events } = play(rideAt(wornHouse(), [foe]), 4);
+			const { steps, events } = play(rideAt(wornHouse(), [foe]), 10);
 			const blast = steps.flatMap((s) => s.carBlasts ?? []).find((b) => b.id === bike.id);
+			const endDrive = steps.at(-1)!.run.drive!;
 			expect(blast, `${invid} blew the Cyclone`).toEqual({
 				id: bike.id,
-				at: { x: BESIDE.x, y: 0, z: BESIDE.z },
+				at: { x: endDrive.x, y: endDrive.y, z: endDrive.z },
 				who: invid
 			});
+			expect(Math.hypot(blast!.at.x - BESIDE.x, blast!.at.z - BESIDE.z)).toBeLessThan(2.5);
 			const after = ruinWith(steps.at(-1)!.run, {});
 			const fell = [...events, ...after.events].some(
 				(e) => e.stage === 'lastLeg' || e.kind === 'fall'

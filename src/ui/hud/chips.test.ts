@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { before, bikeBeside, cellBySeized, rules } from '../../core/earth/flowers.checks';
+import {
+	at as atScrap,
+	placeOf as scrapPlaceOf,
+	rules as scrapRules
+} from '../../core/earth/scrap.checks';
 import { driveOffer, offersBike, useOffer, type Run } from '../../core/run';
 import {
 	chipActions,
@@ -150,6 +155,20 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		}
 	});
 
+	it('a shining part’s chip (#3438) says Salvage, a hold with a ring, on every device, over nothing a tap does', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const salvage = { word: 'Salvage', hold: true, fill: 0.4, held: true, role: 'pressHold' };
+			expect(useChips('salvage', null, device, true, 0.4)).toMatchObject([salvage]);
+			expect(useChips('pickSalvage', null, device, true, 0.4)).toMatchObject([
+				{ word: 'Pick up', role: 'tap' },
+				salvage
+			]);
+			const [ride, ...rest] = useChips('salvage', 'in', device, true, 0.4, null, true);
+			expect([ride!.role, ride!.hold]).toEqual(['tap', false]);
+			expect(rest).toMatchObject([salvage]);
+		}
+	});
+
 	it('beside a ripe Flower of Life and the Cyclone, the run’s own offers draw Get on over Pull (#3343)', () => {
 		const drawn = (run: Run) => {
 			const drive = driveOffer(run, rules);
@@ -166,6 +185,38 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 			'F Pull (hold)'
 		]);
 		expect(drawn(cellBySeized())).toEqual(['F Get in', 'F Throw (hold)']);
+	});
+
+	it('beside a shining part and the Cyclone, or at a wrecked car, the run’s own offers draw Get on / Get in over Salvage (#3942)', () => {
+		const drawn = (run: Run, device: 'mouse' | 'gamepad' | 'touch' = 'mouse') => {
+			const drive = driveOffer(run, scrapRules);
+			return brief(
+				useChips(
+					useOffer(run, scrapRules),
+					drive,
+					device,
+					false,
+					0,
+					null,
+					offersBike(run, scrapRules)
+				)
+			);
+		};
+		const pump = atScrap(scrapPlaceOf('pump'));
+		const { position, yaw } = pump.foot!;
+		const side = { x: position.x + Math.cos(yaw) * 0.95, z: position.z - Math.sin(yaw) * 0.95 };
+		const bike = scrapRules.drive!.standing![0]!.id;
+		const byBike: Run = {
+			...pump,
+			cars: pump.cars!.map((c) => (c.id === bike ? { ...c, ...side } : c))
+		};
+		expect(drawn(pump)).toEqual(['F Salvage (hold)']);
+		expect(drawn(byBike)).toEqual(['F Get on', 'F Salvage (hold)']);
+		expect(drawn(byBike, 'touch')).toEqual(['_ Get on', '_ Salvage (hold)']);
+		expect(drawn({ ...byBike, tank: { ...byBike.tank!, level: 0 } })).toEqual(['F Salvage (hold)']);
+		const wreck = atScrap(scrapPlaceOf('car'));
+		expect(drawn(wreck)).toEqual(['F Get in', 'F Salvage (hold)']);
+		expect(drawn(wreck, 'touch')).toEqual(['_ Get in', '_ Salvage (hold)']);
 	});
 
 	it('a tap chip fires the whole tap on release, never a hold however long it is kept down', () => {

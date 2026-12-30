@@ -1,6 +1,7 @@
 // Fighting with the Cyclone (#2915), as the game plays it: the pilot's hands
 // through `stepRun`, in the saddle, folding it into armour and back.
 import { describe, expect, it } from 'vitest';
+import { driveCues } from '../audio/drive';
 import { citySim } from '../city/simCity';
 import { TIERS, VERITECH } from '../combat/damage';
 import { CAR_FIRE, distanceToCar, DRIVE, forwardSpeed, type Drive, type MovedCar } from '../drive';
@@ -12,8 +13,9 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
+import { heardBy } from '../players/events';
 import { code, hands, rules as macross, start, use } from '../players/stepWorld.checks';
-import { createWorld, seatOf, SOLO, stepWorld } from '../players/world';
+import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL } from './feel';
 import { scoutAt, scoutUp } from './scout';
@@ -22,9 +24,13 @@ import { townOf } from './scout.checks';
 // The main street open from end to end: no barricade (#3270), so no saddle gun (saddleGun.test).
 const SEARCH = '?biome=earth&cityseed=5&saddlegun=off';
 const data = cityRulesData(SEARCH, { seed: 5, lowPower: false, arrival: false });
-const rules = buildCityRules(data, code, {
-	sim: citySim(SEARCH, 5, { lowPower: false, graze: data.graze })
-});
+const sim = citySim(SEARCH, 5, { lowPower: false, graze: data.graze });
+const rules = buildCityRules(data, code, { sim });
+const noSkidRules = buildCityRules(
+	cityRulesData(`${SEARCH}&skid=off`, { seed: 5, lowPower: false, arrival: false }),
+	code,
+	{ sim }
+);
 const { world } = townOf(5, '&saddlegun=off');
 const STILL = hands();
 const change = hands({ transform: () => true });
@@ -33,15 +39,16 @@ const stick = (forward: number, right = 0, more: Partial<RunInput> = {}) =>
 const FIRE = hands({ fire: () => true });
 const MISSILES = hands({ missile: () => true });
 
-function play(run: Run, ticks: number, input: RunInput): RunStep[] {
+function play(run: Run, ticks: number, input: RunInput, r = rules): RunStep[] {
 	const steps: RunStep[] = [];
 	for (let t = 0; t < ticks; t++) {
-		steps.push(stepRun(steps.at(-1)?.run ?? run, input, rules));
+		steps.push(stepRun(steps.at(-1)?.run ?? run, input, r));
 		if (steps.at(-1)!.run.death.mia) break;
 	}
 	return steps;
 }
-const after = (run: Run, ticks: number, input: RunInput) => play(run, ticks, input).at(-1)!.run;
+const after = (run: Run, ticks: number, input: RunInput, r = rules) =>
+	play(run, ticks, input, r).at(-1)!.run;
 const CHANGE = Math.ceil(ARMOUR.changeMs / (1000 / 60)) + 2;
 
 /** In the saddle on the main street, facing `heading`, with nothing else about. */
@@ -171,10 +178,13 @@ describe('the change (#2915)', () => {
 		const back = stepRun(part, change, rules);
 		expect(back.armour?.moves).toBeCloseTo(part.drive!.armour!.k * 750, 5);
 		expect(back.armour?.way).toBe('down');
-		// At speed it brakes first, with nothing moving yet.
-		const fast = play(riding(30, Math.PI / 2, -120), 1, change);
+		// At speed it folds at once by default (#3731); with `?skid=off` it brakes first, with nothing moving yet.
+		const skids = play(riding(30, Math.PI / 2, -120), 1, change);
+		expect(skids[0]!.armour?.moves).toBeCloseTo(750, 5);
+		expect(skids[0]!.armour?.way).toBe('up');
+		const fast = play(riding(30, Math.PI / 2, -120), 1, change, noSkidRules);
 		expect(fast[0]!.armour).toEqual({ change: 'up' });
-		fast.push(...play(fast[0]!.run, 180, STILL));
+		fast.push(...play(fast[0]!.run, 180, STILL, noSkidRules));
 		const off = fast.findIndex((s) => s.armour?.moves);
 		expect(fast[off]!.armour!.moves).toBeCloseTo(750, 5);
 		expect(fast[off]!.armour!.way).toBe('up');
@@ -201,10 +211,10 @@ describe('the change (#2915)', () => {
 	});
 
 	it('at speed, brakes first and then stands up', () => {
-		const run = after(riding(30, Math.PI / 2, -120), 1, change);
-		const early = after(run, 10, stick(1));
+		const run = after(riding(30, Math.PI / 2, -120), 1, change, noSkidRules);
+		const early = after(run, 10, stick(1), noSkidRules);
 		expect(early.drive!.armour!.k).toBe(0);
-		const later = after(early, 180, STILL);
+		const later = after(early, 180, STILL, noSkidRules);
 		expect(standsArmoured(later.drive)).toBe(true);
 	});
 
@@ -379,6 +389,124 @@ describe('its guns (#2915)', () => {
 		expect(steps.at(-1)!.run.scouts![0]!.health.left).toBeLessThan(TIERS.grunt);
 		const again = play(armoured(), 60 * 7, MISSILES);
 		expect(again.filter((s) => s.armour?.salvo).length).toBe(2);
+	});
+
+	describe('pressing for missiles while they reload (#3470)', () => {
+		/** Run `armoured()` through a salvo, then press at the given ticks after launch. */
+		const afterSalvo = () => {
+			const launched = stepRun(armoured(), MISSILES, rules);
+			expect(launched.armour?.salvo).toBe(true);
+			expect(launched.armour?.empty).toBeUndefined();
+			// Step until the last missile of the salvo leaves and the reload starts.
+			let run = launched.run;
+			let rippleTicks = 0;
+			while (run.drive!.armour!.missiles.reloadMs <= 0) {
+				const s = stepRun(run, MISSILES, rules);
+				// Quiet while the current salvo is still rippling out.
+				expect(s.armour?.empty, `ripple tick ${rippleTicks}`).toBeUndefined();
+				expect(s.armour?.salvo).toBeUndefined();
+				run = s.run;
+				rippleTicks++;
+			}
+			expect(rippleTicks).toBeGreaterThan(0);
+			return run;
+		};
+
+		it('says empty once per press while reloading, including the final reload tick, then fires again', () => {
+			let run = afterSalvo();
+			// No press: silent.
+			const idle = stepRun(run, STILL, rules);
+			expect(idle.armour?.empty).toBeUndefined();
+			run = idle.run;
+
+			// Press mid-reload: empty, once per press.
+			const first = stepRun(run, MISSILES, rules);
+			expect(first.armour?.empty).toBe(true);
+			expect(first.armour?.salvo).toBeUndefined();
+			const quiet = stepRun(first.run, STILL, rules);
+			expect(quiet.armour?.empty).toBeUndefined();
+			const second = stepRun(quiet.run, MISSILES, rules);
+			expect(second.armour?.empty).toBe(true);
+
+			// Step down to the very last tick before reload finishes (0 < reloadMs <= STEP_MS).
+			run = second.run;
+			while (run.drive!.armour!.missiles.reloadMs > 1000 / 60 + 1e-6) {
+				run = stepRun(run, STILL, rules).run;
+			}
+			expect(run.drive!.armour!.missiles.reloadMs).toBeGreaterThan(0);
+			// On that last reload tick, the press still cannot fire, so it says empty.
+			const lastReload = stepRun(run, MISSILES, rules);
+			expect(lastReload.armour?.empty).toBe(true);
+			expect(lastReload.armour?.salvo).toBeUndefined();
+			expect(lastReload.run.drive!.armour!.missiles.reloadMs).toBe(0);
+
+			// Next tick: loaded, so a press launches the next salvo and does not say empty.
+			const ready = stepRun(lastReload.run, MISSILES, rules);
+			expect(ready.armour?.salvo).toBe(true);
+			expect(ready.armour?.empty).toBeUndefined();
+		});
+
+		it('stays quiet in the saddle, mid-transform, dry, MIA, or on foot even while reloading', () => {
+			const reloading = afterSalvo();
+			expect(reloading.drive!.armour!.missiles.reloadMs).toBeGreaterThan(3000);
+
+			// Mid-transform folding back to motorcycle.
+			const folding = stepRun(reloading, change, rules).run;
+			expect(inArmour(folding.drive)).toBe(true);
+			expect(standsArmoured(folding.drive)).toBe(false);
+			expect(stepRun(folding, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// Folded back into the saddle while reloadMs is still > 0.
+			const saddle = after(folding, CHANGE, STILL);
+			expect(inArmour(saddle.drive)).toBe(false);
+			expect(saddle.drive!.armour!.missiles.reloadMs).toBeGreaterThan(2000);
+			expect(stepRun(saddle, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// On foot.
+			const onFootRun = after(saddle, 1, use);
+			expect(onFootRun.drive ?? null).toBeNull();
+			expect(stepRun(onFootRun, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// Tank dry while standing in armour.
+			const dry = {
+				...reloading,
+				drive: { ...reloading.drive!, dry: true as const },
+				tank: { level: 0, max: 10 }
+			};
+			expect(stepRun(dry, MISSILES, rules).armour?.empty).toBeUndefined();
+
+			// MIA while standing in armour.
+			const mia = clawed(reloading, { building: 3 });
+			expect(mia.death.mia).not.toBeNull();
+			expect(stepRun(mia, MISSILES, rules).armour?.empty).toBeUndefined();
+		});
+
+		it('still says empty after getting off and back on while the pods are still loading', () => {
+			const reloading = afterSalvo();
+			const folded = after(after(reloading, 1, change), CHANGE, STILL);
+			const off = after(folded, 1, use);
+			expect(off.drive ?? null).toBeNull();
+			const backOn = after(off, 1, use);
+			const upAgain = after(after(backOn, 1, change), CHANGE, STILL);
+			expect(standsArmoured(upAgain.drive)).toBe(true);
+			expect(upAgain.drive!.armour!.missiles.reloadMs).toBeGreaterThan(1000);
+			const pressed = stepRun(upAgain, MISSILES, rules);
+			expect(pressed.armour?.empty).toBe(true);
+			expect(pressed.armour?.salvo).toBeUndefined();
+		});
+
+		it('is heard only by the player who pressed in a shared world', () => {
+			const reloading = afterSalvo();
+			const friend = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+			const world = joinWorld(createWorld(reloading, SOLO), 'ben', friend);
+			const out = stepWorld(world, { [SOLO]: MISSILES, ben: STILL }, rules);
+			expect(
+				heardBy(SOLO, { run: seatOf(out.world, SOLO), events: out.events }).armour?.empty
+			).toBe(true);
+			expect(
+				heardBy('ben', { run: seatOf(out.world, 'ben'), events: out.events }).armour?.empty
+			).toBeUndefined();
+		});
 	});
 
 	/** `run` with Scouts at these spots ahead of it (m) and to its side, all after it. */
@@ -686,6 +814,23 @@ describe('winning and losing (#2915)', () => {
 		expect(lost.death.mia).not.toBeNull();
 	});
 
+	it('a Scout’s blow is told as the armour’s, and never sounds a car crash as well (#3448)', () => {
+		const steps = play(facing(armoured(), 20), 60 * 20, STILL);
+		const blows = steps.filter((s) => s.armour?.hurt);
+		expect(blows.length).toBeGreaterThan(0);
+		for (const { drive } of blows) expect(!!drive && driveCues(drive, 0).crunch).toBe(false);
+	});
+
+	it('says which blow was the last it can take, and only that one (#3462)', () => {
+		// Clawed by one it lets be, till it is lost.
+		const steps = play(facing(armoured(), 5), 60 * 40, STILL);
+		expect(steps.at(-1)!.run.death.mia).not.toBeNull();
+		const blows = steps.filter((s) => s.armour?.hurt);
+		expect(blows).toHaveLength(DRIVE.classes.cyclone.health - 1);
+		expect(blows.map((s) => !!s.armour!.last)).toEqual(blows.map((s) => s.run.drive!.health === 1));
+		expect(steps.filter((s) => s.armour?.last)).toHaveLength(1);
+	});
+
 	it('in the saddle one is still enough', () => {
 		expect(clawed(riding()).death.mia).not.toBeNull();
 	});
@@ -729,7 +874,7 @@ describe('winning and losing (#2915)', () => {
 		expect(gap).toBeGreaterThan(40);
 	});
 
-	it('a canister poured in the tank mends it', () => {
+	it('a canister poured in the tank fills it without mending (#3435)', () => {
 		let run = clawed(armoured());
 		run = after(after(run, 1, change), CHANGE, STILL);
 		run = after(after(run, 1, use), 1, hands({ exitTap: () => true }));
@@ -743,7 +888,8 @@ describe('winning and losing (#2915)', () => {
 		};
 		const steps = play(held, 40, hands({ exitHeld: () => true }));
 		expect(steps.filter((s) => s.cells?.filled)).toHaveLength(1);
-		expect(steps.at(-1)!.run.cars![0]!.health).toBe(DRIVE.classes.cyclone.health);
+		expect(steps.at(-1)!.run.tank!.level).toBeCloseTo(5, 1);
+		expect(steps.at(-1)!.run.cars![0]!.health).toBe(DRIVE.classes.cyclone.health - 1);
 	});
 });
 

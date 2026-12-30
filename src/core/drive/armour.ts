@@ -23,6 +23,7 @@ import {
 	type BlasterTuning
 } from '../onfoot/blaster';
 import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '../onfoot/pilot';
+import type { Slash } from './armBlade';
 import type { Drive } from './drive';
 import type { SkidTuning } from './skid';
 
@@ -163,8 +164,8 @@ export const ARMOUR = {
 
 export type ArmourTuning = typeof ARMOUR;
 
-/** Slots for the missiles in the air: one salvo is gone before the next is loaded. */
-export const ARMOUR_SLOTS = ARMOUR.missiles.salvo * 2;
+/** Slots for the missiles in the air: two full upgraded salvos (8 x 2, #3439; fits inside MISSILE_SLOTS = 24). */
+export const ARMOUR_SLOTS = 16;
 
 /** What the armour of the ridden Cyclone is doing. Absent until first asked for. */
 export interface Armour {
@@ -182,6 +183,8 @@ export interface Armour {
 	readonly skid?: { readonly jump?: true };
 	/** It glides over the ground at a sprint (#3393). Absent: it does not. */
 	readonly hover?: true;
+	/** Its arm blade swinging, or not ready to again (#3817, ./armBlade). Absent: it is ready. */
+	readonly slash?: Slash;
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;
@@ -394,14 +397,23 @@ export function armourHit(
 	if (!d || !a || a.k < t.guards) return null;
 	if (a.graceMs > 0) return d;
 	if (d.health <= 1) return null;
-	const [x, z] = source ? [d.x - source.x, d.z - source.z] : [0, 0];
-	const off = Math.hypot(x, z);
-	const knock = off > 1e-3 ? t.knock / off : 0;
+	let vx = d.vx;
+	let vz = d.vz;
+	if (source) {
+		const x = d.x - source.x;
+		const z = d.z - source.z;
+		const off = Math.hypot(x, z);
+		const [nx, nz] = off > 1e-3 ? [x / off, z / off] : [-Math.sin(d.heading), -Math.cos(d.heading)];
+		const along = vx * nx + vz * nz;
+		const push = Math.max(0, along) + t.knock - along;
+		vx += nx * push;
+		vz += nz * push;
+	}
 	return {
 		...d,
 		health: d.health - 1,
-		vx: d.vx + x * knock,
-		vz: d.vz + z * knock,
+		vx,
+		vz,
 		armour: { ...a, graceMs: t.grace }
 	};
 }

@@ -22,6 +22,7 @@ ground for a case is `ineligible`: listed, never played as something else.
 | `scenarios.ts` | Stages, plays, checks and reports; the command |
 | `scenarios.sites.ts` | Where in a town each kind can be played, and the scripts |
 | `scenarios.validation.ts` | The scripts of the validation split (#3512), written and tried on development towns |
+| `scenarios.final.ts` | The scripts of the final split (#3513), written and tried on development towns |
 | `scenarios.ground.ts` | What is read of a town: ways, sight lines, room to stand |
 | `scenarios.events.ts` | The event adapter: a run's ticks to the scorecard's events |
 
@@ -91,9 +92,9 @@ judge by: it says that the course can tell things apart, and no more.
   counts if the way round is at least 1.15 times the straight line.
 - **What a block is made of** is trunks, posts, barricades and the like: Scouts see
   past those. By air is open to them there as in the game.
-- **The final and reserve scripts are not written.** They are named in `protocol.ts` and
-  are still to be made, before those towns are opened. The command here opens development
-  towns alone; `first.ts` opened validation's, to pick a candidate (#3512).
+- **The reserve scripts are not written.** They are named in `protocol.ts` and are still to
+  be made, before those towns are opened. The command here opens development towns alone;
+  `first.ts` opened validation's, to pick a candidate (#3512), and `final.ts` the final ones.
 - **`sealed` is sealed to claws.** A Soldier can go indoors, and its laser is no contact.
   In there its sight is held to its reach alone: the adapter does not work out the rooms.
 - A site needs room for 16. At 20 or 50 a case with less room is `invalid`, and says so.

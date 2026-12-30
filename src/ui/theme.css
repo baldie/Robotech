@@ -87,6 +87,7 @@ nav button,
 #settings button,
 #victory button,
 #name-entry button,
+#earth-scores button,
 #ai-editor,
 #ai-editor button,
 #instruments,
@@ -112,6 +113,7 @@ nav button::before,
 #settings button::before,
 #victory button::before,
 #name-entry button::before,
+#earth-scores button::before,
 #ai-editor::before,
 #ai-editor button::before,
 #instruments::before,
@@ -139,6 +141,7 @@ nav button,
 #settings button,
 #victory button,
 #name-entry button,
+#earth-scores button,
 #ai-editor button {
 	position: relative;
 	min-height: var(--ui-target);
@@ -156,6 +159,7 @@ nav button:hover::before,
 #settings button:hover::before,
 #victory button:hover::before,
 #name-entry button:hover::before,
+#earth-scores button:hover::before,
 #ai-editor button:hover::before {
 	background: var(--ui-fill-hover);
 }
@@ -177,7 +181,8 @@ nav button:focus-visible,
 #settings a:focus-visible,
 #settings button:focus-visible,
 #victory button:focus-visible,
-#name-entry button:focus-visible {
+#name-entry button:focus-visible,
+#earth-scores button:focus-visible {
 	outline: none;
 	background: var(--ui-focus);
 	color: #000;
@@ -186,7 +191,8 @@ nav button:focus-visible::before,
 #settings a:focus-visible::before,
 #settings button:focus-visible::before,
 #victory button:focus-visible::before,
-#name-entry button:focus-visible::before {
+#name-entry button:focus-visible::before,
+#earth-scores button:focus-visible::before {
 	background: var(--ui-amber);
 }
 #scene:focus-visible {
@@ -755,7 +761,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 #settings #own-music-allow:not(:focus-visible) {
 	color: var(--ui-amber);
 }
-/* Player-supplied local music (#3581): per-moment status list and active lamp. */
+/* Player-supplied local music (#3581, #3744): per-moment slots and active lamp. */
 #own-music-pick b {
 	font-weight: var(--ui-weight);
 	color: var(--ui-amber);
@@ -769,10 +775,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 #own-music-list {
 	border-top: 1px solid var(--ui-frame-dim);
 	border-bottom: 1px solid var(--ui-frame-dim);
-	padding: var(--ui-space-1) 0;
-}
-#own-music-list li + li {
-	border-top: 1px solid var(--ui-ghost);
+	padding: var(--ui-space-2) 0;
 }
 .own-music-moment {
 	font-weight: var(--ui-weight);
@@ -780,17 +783,42 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 }
 .own-music-state {
 	font-size: var(--ui-step--1);
+	font-weight: 400;
 	color: var(--ui-phos-dim);
 	text-transform: none;
+	letter-spacing: normal;
 }
-#own-music-list li.own-music-custom .own-music-state {
+.own-music-slot-sub {
+	font-size: var(--ui-step--1);
+	font-weight: 400;
+	text-transform: none;
+	letter-spacing: normal;
+}
+.own-music-placeholder {
+	color: var(--ui-phos-dim);
+	font-style: italic;
+	opacity: 0.82;
+}
+.own-music-track {
 	color: var(--ui-amber);
 	font-weight: var(--ui-weight);
 }
-.own-music-file {
-	font-size: var(--ui-step--1);
-	color: var(--ui-phos-dim);
-	text-transform: none;
+.own-music-warn {
+	color: var(--ui-amber);
+}
+#own-music-list li.own-music-custom .own-music-state,
+#own-music-list li.own-music-attention .own-music-state {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+#settings .own-music-slot-pick:focus-visible .own-music-moment,
+#settings .own-music-slot-pick:focus-visible .own-music-state,
+#settings .own-music-slot-pick:focus-visible .own-music-slot-sub {
+	color: #000;
+	opacity: 1;
+}
+#settings .own-music-slot-reset:disabled {
+	background: var(--ui-frame-dim);
 }
 #settings .settings-about {
 	font-size: var(--ui-step--1);
@@ -1593,6 +1621,169 @@ body.impact #scene {
 	color: var(--ui-phos);
 	font-size: var(--ui-step-0);
 }
+/* Earth's ending credits roll (#3411): dark stage, amber titles, phosphor credits, fan-project notice. */
+#credits-roll {
+	background: #070a10;
+	color: var(--ui-phos);
+	font-family: var(--ui-font);
+	animation: ui-on 240ms steps(2, end) both;
+}
+#credits-roll .credits-eyebrow {
+	margin: 0 0 var(--ui-space-2);
+	color: var(--ui-amber);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+}
+#credits-roll .credits-title {
+	margin: 0 0 var(--ui-space-4);
+	color: var(--ui-amber);
+	font-size: clamp(1.8rem, 7vmin, 3.6rem);
+	font-weight: 800;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	text-shadow: 2px 2px 0 var(--ui-ink);
+}
+#credits-roll .credits-notice {
+	margin: 0 auto;
+	max-width: 38rem;
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	line-height: 1.5;
+}
+#credits-roll .credits-section h3 {
+	margin: 0 0 var(--ui-space-2);
+	padding-bottom: var(--ui-space-1);
+	border-bottom: var(--ui-line) solid var(--ui-frame);
+	color: var(--ui-amber);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+#credits-roll .credits-row dt {
+	color: var(--ui-phos);
+	font-weight: var(--ui-weight);
+	font-size: var(--ui-step--1);
+}
+#credits-roll .credits-row dd {
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+}
+#credits-roll .credits-end {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+#credits-roll .credits-skip {
+	background: #070a10;
+	border-top: var(--ui-line) solid var(--ui-frame);
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+/* Earth's post-run scores screen (#3411): matches #name-entry and #hiscores-list. */
+#earth-scores {
+	background: rgb(7 10 16 / 0.88);
+	color: var(--ui-amber);
+	font-family: var(--ui-font);
+	animation: ui-on 240ms steps(2, end) both;
+}
+#earth-scores .stamp {
+	padding: 0.05em 0.35em;
+	border: 0.09em solid currentColor;
+	font-size: clamp(1.8rem, 7vmin, 3.8rem);
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		2px 2px 0 var(--ui-ink);
+}
+#earth-scores .score {
+	font-size: clamp(1.6rem, 6vmin, 3rem);
+	font-weight: 800;
+	letter-spacing: 0.08em;
+	font-variant-numeric: tabular-nums;
+	text-shadow: 2px 2px 0 var(--ui-ink);
+}
+#earth-scores .prompt,
+#earth-scores label {
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+}
+#earth-scores input {
+	min-height: var(--ui-target);
+	padding: 0 var(--ui-space-3);
+	font: inherit;
+	font-size: var(--ui-step-1);
+	letter-spacing: 0.1em;
+	text-align: center;
+	color: var(--ui-phos);
+	background: var(--ui-fill);
+	border: var(--ui-line) solid var(--ui-frame);
+	border-radius: 0;
+}
+#earth-scores input:focus-visible {
+	outline: 2px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+#earth-scores .why {
+	min-height: 1.2em;
+	color: var(--ui-phos);
+	font-size: var(--ui-step--1);
+}
+#earth-scores .scores-board {
+	background: var(--ui-fill);
+	border: var(--ui-line) solid var(--ui-frame);
+	color: var(--ui-phos);
+}
+#earth-scores .scores-board h3 {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+}
+#earth-scores .scores-status {
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+}
+#earth-scores .scores-list small {
+	color: var(--ui-phos-dim);
+}
+#earth-scores .scores-list li.mine {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+/* Active board tab & speedrun summary (#3750). */
+#hiscores-tabs button[aria-selected='true'],
+#earth-scores .scores-tabs button[aria-selected='true'] {
+	background: var(--ui-amber);
+	color: var(--ui-amber);
+}
+#hiscores-tabs button[aria-selected='true']:focus-visible,
+#earth-scores .scores-tabs button[aria-selected='true']:focus-visible {
+	background: var(--ui-focus);
+	color: #000;
+}
+#hiscores-best {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+#earth-scores .speed-summary {
+	color: var(--ui-phos);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.08em;
+}
 /* Endless's wave counter (#1590): amber capitals in the pips' place, ink-outlined. */
 #waves .counter {
 	color: var(--ui-amber);
@@ -1940,6 +2131,10 @@ body[data-telemetry='boot'] #lock {
 	font-size: 0.7em;
 	color: var(--ui-phos-dim);
 }
+/* A truck's prices are in scrap (#3438). */
+#economy[data-money='scrap'] .chip .price:not(.word)::after {
+	content: ' scrap';
+}
 #economy .chip:active,
 #economy .chip:hover {
 	background: var(--ui-fill-hover);
@@ -1978,7 +2173,8 @@ body[data-telemetry='boot'] #lock {
 		padding-right: 0.6rem;
 		font-size: clamp(0.7rem, 2.3vmin, 1rem);
 	}
-	#economy .chip .price::after {
+	#economy .chip .price::after,
+	#economy[data-money='scrap'] .chip .price:not(.word)::after {
 		content: none;
 	}
 	#economy .chip .note {

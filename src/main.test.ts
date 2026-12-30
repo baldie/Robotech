@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { LIFT_DECK_GAIN, liftDeckGain, spareBaySample } from './core/audio/liftDeck';
-import { GARAGE, garageFront, shutGarages } from './core/earth/garage';
-import { garageSample } from './core/earth/garageStep';
+import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
+import { spareBaySample } from './core/audio/liftDeck';
+import { CASSETTE, createCassette, playDisc, songOn, takeDisc } from './core/cassette/cassette';
+import type { CassetteSites, Shop } from './core/cassette/sites';
+import { garageFront } from './core/earth/garage';
 import { townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
-import { truckSample } from './core/earth/truckStep';
+import { STEP_MS } from './core/loop';
+import { gunner, SMALL } from './core/net/mp/coop.checks';
+import { record } from './core/net/mp/script.checks';
+import { createSharedRoom } from './core/net/mp/sharedRoom.checks';
+import type { Run, RunRules } from './core/run';
 import { riseOf, SPARE } from './core/spare/spare';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
+import { createCassetteAudio, type SongElement } from './ui/cassetteAudio';
 import source from './main.ts?raw';
 import spaceRulesSource from './core/net/rules.ts?raw';
 
@@ -233,8 +240,13 @@ describe('the settings menu pause (#128)', () => {
 		expect(body).toContain("actOn({ kind: 'suspend' });");
 		expect(body).not.toContain('discardDelta');
 		// The pad is the menu's while it is up, paused or not.
-		expect(source).toContain('padRestart && !menu.up && canReplay(run)) reset();');
-		expect(source).toContain('padRestart && !menu.up && retryDue()) reset(true);');
+		const pad = source.slice(source.indexOf('const padAct = replayAction('));
+		const padBlock = pad.slice(0, pad.indexOf("else if (padAct === 'next')"));
+		expect(padBlock).toContain('menuUp: menu.up,');
+		expect(padBlock).toContain('canReplay: canReplay(run),');
+		expect(padBlock).toContain('retryDue: retryDue()');
+		expect(padBlock).toContain("if (padAct === 'replay') reset();");
+		expect(padBlock).toContain("else if (padAct === 'retry') reset(true);");
 	});
 	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
 		expect(source).toContain(
@@ -318,17 +330,60 @@ describe('MIA slow motion on the screen only (#1604)', () => {
 		expect(source).toContain(
 			'startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);'
 		);
-		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow());');
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
 		expect(source).toContain('const fxClock = fxNow();');
 		expect(source).not.toMatch(/startBoom\([^;]*run\.clock/);
 	});
 });
 
+describe('individual Invid explosions (#3693)', () => {
+	it('passes BOOM_SIZE.invid for step.scouts.down and keeps intruder kills at BOOM_SIZE.kill', () => {
+		expect(source).toContain(
+			'function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill)'
+		);
+		expect(source).toContain('gunView.kill(at, size);');
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
+		expect(source).toMatch(
+			/for \(const at of step\.scouts\.down \?\? \[\]\)\s+intruderDown\([\s\S]*?BOOM_SIZE\.invid\s*\);/
+		);
+		expect(source).toContain('intruderDown(e.at);');
+	});
+});
+
 describe('instant replay', () => {
 	it('waits for the prompt on the keyboard and the pad alike, and leaves a press meant for the menu', () => {
-		// R is also throttle up: a tap while crossing the portal skipped the door flash.
-		expect(source).toContain('!event.repeat && !menu.open && canReplay(run)) reset();');
-		expect(source).toContain('padRestart && !menu.up && canReplay(run)) reset();');
+		// The Use key is also a play key (#3683): repeats and menu presses never restart the run.
+		const keyStart = source.indexOf("window.addEventListener('keydown', (event) => {");
+		const keyBlock = source.slice(keyStart, source.indexOf('\n});', keyStart));
+		expect(keyBlock).toContain(
+			'!event.repeat && (KEYS.replay as readonly string[]).includes(event.code)'
+		);
+		expect(keyBlock).toContain('menuUp: menu.open,');
+		expect(keyBlock).toContain('canReplay: canReplay(run),');
+		expect(keyBlock).toContain("if (action === 'replay') reset();");
+		const padStart = source.indexOf('const padAct = replayAction(');
+		const padBlock = source.slice(
+			padStart,
+			source.indexOf("else if (padAct === 'next')", padStart)
+		);
+		expect(padBlock).toContain('menuUp: menu.up,');
+		expect(padBlock).toContain('canReplay: canReplay(run),');
+		expect(padBlock).toContain("if (padAct === 'replay') reset();");
+	});
+
+	it('does not let the replay key bypass the Victory or Run over choice screen (#3756)', () => {
+		const start = source.indexOf("window.addEventListener('keydown', (event) => {");
+		expect(start).toBeGreaterThan(-1);
+		const block = source.slice(start, source.indexOf('\n});', start));
+		expect(block).toContain('replayAction(');
+		expect(block).toContain('waves.victoryScreen.choosing');
+		expect(block).toContain('canGoAgain(run.waves, rules.waves)');
+	});
+
+	it("leaves a press meant for the name entry or Earth's ending, on the keyboard and the pad (#3411)", () => {
+		expect(source).toContain('entryOpen: nameEntry.open || earthEnding.open,');
+		expect(source).toContain('const padEntryOpen = nameEntry.open || earthEnding.open;');
+		expect(source).toContain('entryOpen: padEntryOpen,');
 	});
 });
 
@@ -469,7 +524,7 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 		return streetView(dummy, pose, 1, 0, 0).eye;
 	}
 
-	it('hears truck tailgates, spare garages and street spare bays from hearer, not watchEye ?? eye', () => {
+	it('hears Earth truck tailgates, spare garages and street spare bays from heardFrom/hearer, not watchEye ?? eye', () => {
 		// On Earth (`noMachine: true`), `run.craft` stays at `rules.spawn.position`, so `eye`
 		// (`streetView`) stays 22 m behind spawn for the whole run: > 60 m from every shop truck
 		// in all entry modes, and > 700 m from every garage after "Continue to next level" (`?at=opening`).
@@ -485,19 +540,28 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 				const tail = truckTail(t, 0);
 				const fromFrozenEye = length(sub({ x: tail.x, y: 1, z: tail.z }, eyeAtSpawn));
 				expect(fromFrozenEye).toBeGreaterThanOrEqual(60);
-				expect(liftDeckGain(fromFrozenEye, 60)).toBe(0);
+				expect(tailgateGain('down', fromFrozenEye)).toBe(0);
 			}
 		}
-		expect(liftDeckGain(3, 60)).toBe(LIFT_DECK_GAIN);
+		expect(tailgateGain('down', 3)).toBeGreaterThan(0);
 
 		const openingEye = frozenEarthEye('?biome=earth&at=opening');
 		for (const g of garages) {
 			const front = garageFront(g, 0);
 			const fromFrozenEye = length(sub({ x: front.x, y: 2, z: front.z }, openingEye));
 			expect(fromFrozenEye).toBeGreaterThanOrEqual(700);
-			expect(liftDeckGain(fromFrozenEye, 700)).toBe(0);
+			expect(garageDoorGain(fromFrozenEye)).toBe(0);
 		}
-		expect(liftDeckGain(5, 700)).toBe(LIFT_DECK_GAIN);
+		expect(garageDoorGain(5)).toBeGreaterThan(0);
+
+		// Earth garage doors and truck tailgates play David's files via earthDoorAudio from heardFrom() / hearer (#3460).
+		// Its wire (ui/earthDoorAudio.wire) gets those ears from the shared sound wires (#3721).
+		const stepCall = source.slice(source.indexOf('earthSounds.step({'));
+		expect(stepCall.slice(0, stepCall.indexOf('});'))).toContain('ear: heardFrom(),');
+		const frameCall = source.slice(source.indexOf('earthSounds.frame({'));
+		expect(frameCall.slice(0, frameCall.indexOf('});'))).toContain('ear: hearer,');
+		expect(source).not.toContain('garageSample');
+		expect(source).not.toContain('truckSample');
 
 		const start = source.indexOf('const activeLift = pickActiveLiftDeck(');
 		expect(start).toBeGreaterThan(-1);
@@ -519,30 +583,8 @@ describe('spatial audio listener on Earth and on foot (#3644)', () => {
 });
 
 describe('liftDeckAudio pause and run-end gate (#3655)', () => {
-	it('silences garage door, truck tailgate and street spare bay groans while paused or ended', () => {
-		// All three moving lift sources freeze in `phase: 'rising'` when pause freezes `fxClock` and sim steps.
-		const layout = townLayout(1);
-		const garages = layout.garages ?? [];
-		const trucks = layout.trucks ?? [];
-		const garageRules = {
-			garages: {
-				tuning: GARAGE,
-				at: garages,
-				spares: [],
-				house: () => null,
-				stand: () => {},
-				code: {}
-			}
-		} as never;
-		const garageRun = {
-			garages: { ...shutGarages(), open: [{ garage: 0, atMs: 1000 }] }
-		} as never;
-		expect(garageSample(garageRun, garageRules, 1000 + GARAGE.doorMs / 2)?.phase).toBe('rising');
-
-		const truckRules = { trucks: { at: trucks } } as never;
-		const truckRun = { trucks: { gates: [0.5, 0, 0] } } as never;
-		expect(truckSample(truckRun, truckRules)?.phase).toBe('rising');
-
+	it('silences Macross City street spare bay groans while paused or ended', () => {
+		// The moving street spare bay freezes in `phase: 'rising'` when pause freezes `fxClock` and sim steps.
 		const bay = { at: { x: 0, y: 0, z: 0 }, atMs: 1000 };
 		expect(spareBaySample(bay, riseOf(bay, 1000 + SPARE.doorsMs + 500, SPARE))?.phase).toBe(
 			'rising'
@@ -552,7 +594,250 @@ describe('liftDeckAudio pause and run-end gate (#3655)', () => {
 		expect(start).toBeGreaterThan(-1);
 		const end = source.indexOf('\n\t}', start);
 		const block = source.slice(start, end);
-		expect(block).toContain('ended === null && !paused');
-		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);');
+		expect(block).toContain('!audioEnded && !paused');
+		expect(block).toContain('liftDeckAudio?.frame(activeLift, hearer, !audioEnded && !paused);');
+	});
+});
+
+describe('releases on-foot pointer lock on end-of-run and chat screens (#3757)', () => {
+	it('wires input.releaseLook() into miaScreen, nameEntry, earthEnding, and mpChat in main.ts', () => {
+		const miaStart = source.indexOf('const miaScreen = createMia(');
+		expect(miaStart).toBeGreaterThan(-1);
+		const miaEnd = source.indexOf('\n// The shared high-score board', miaStart);
+		expect(miaEnd).toBeGreaterThan(miaStart);
+		expect(source.slice(miaStart, miaEnd)).toContain('input.releaseLook()');
+
+		const nameStart = source.indexOf('const nameEntry = createNameEntry(');
+		expect(nameStart).toBeGreaterThan(-1);
+		const nameEnd = source.indexOf('});', nameStart);
+		expect(source.slice(nameStart, nameEnd)).toContain('input.releaseLook()');
+
+		const endingStart = source.indexOf('const earthEnding = createEarthEnding(');
+		expect(endingStart).toBeGreaterThan(-1);
+		const endingEnd = source.indexOf('\n});', endingStart);
+		expect(source.slice(endingStart, endingEnd)).toContain('onOpen: () => input.releaseLook()');
+
+		const chatStart = source.indexOf('mpChat = mountChat({');
+		expect(chatStart).toBeGreaterThan(-1);
+		const chatEnd = source.indexOf('});', chatStart);
+		expect(source.slice(chatStart, chatEnd)).toContain('input.releaseLook()');
+	});
+});
+
+describe('silences Earth loops, town bed, and soundtrack on Victory, credits, and End run (#3791)', () => {
+	it('silences soundtrack in onSilence instead of a single duck(0) undone by cassetteFrame', () => {
+		const start = source.indexOf('onSilence() {');
+		expect(start).toBeGreaterThan(-1);
+		const end = source.indexOf('\t},', start);
+		const body = source.slice(start, end);
+		expect(body).toContain('soundtrack.silence();');
+		expect(body).not.toContain('soundtrack.duck(0);');
+	});
+
+	it('gates town bed, drive audio, earthSounds, and SFX hush on wave ending and earthEnding.open', () => {
+		expect(source).toContain(
+			'const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;'
+		);
+		expect(source).toContain('cityAudio?.frame(cityClock, inCity, audioEnded);');
+		expect(source).toContain('const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;');
+		expect(source).toContain('!paused && !audioEnded && run.drive.cls !==');
+	});
+});
+
+describe("shared-world return keeps the disc's song in sync (#3759)", () => {
+	function resetBody(): string {
+		const start = source.indexOf('function reset(');
+		expect(start).toBeGreaterThan(-1);
+		return source.slice(start, source.indexOf('\n}', start));
+	}
+
+	/** Whether `reset()` in `main.ts` rewinds `cassetteAudio` under `(inWorld, sharedWorld)`. */
+	function mainResetRewindsCassette(body: string, inWorld: boolean, sharedWorld: boolean): boolean {
+		const guarded = /if\s*\(([^)]+)\)\s*\{\s*cassetteAudio\?\.rewind\(\);/.exec(body);
+		if (!guarded) return body.includes('cassetteAudio?.rewind();');
+		const cond = guarded[1]!.replace(/\s+/g, '');
+		if (cond === '!inWorld&&!sharedWorld' || cond === '!sharedWorld&&!inWorld')
+			return !inWorld && !sharedWorld;
+		if (cond === '!inWorld') return !inWorld;
+		if (cond === '!sharedWorld') return !sharedWorld;
+		throw new Error(`unexpected cassette rewind guard in reset(): ${guarded[1]}`);
+	}
+
+	function fakeSongPlayer() {
+		const param = () => ({
+			value: 0,
+			setTargetAtTime() {},
+			cancelScheduledValues() {},
+			setValueAtTime() {},
+			linearRampToValueAtTime() {}
+		});
+		const node = () => ({ connect: (to: unknown) => to, disconnect() {} });
+		const ctx = {
+			state: 'running',
+			currentTime: 0,
+			sampleRate: 8000,
+			createMediaElementSource: () => node(),
+			createGain: () => Object.assign(node(), { gain: param() }),
+			createStereoPanner: () => Object.assign(node(), { pan: param() })
+		};
+		const out = node();
+		const el: SongElement & { paused: boolean; ended: boolean } = {
+			src: '',
+			loop: false,
+			preload: '',
+			currentTime: 0,
+			paused: true,
+			ended: false,
+			canPlayType: (type) => (type.includes('ogg') ? 'probably' : ''),
+			play() {
+				this.paused = false;
+				return Promise.resolve();
+			},
+			pause() {
+				this.paused = true;
+			}
+		};
+		const audio = createCassetteAudio(
+			{ bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode }) },
+			{ element: () => el, verb: false, song: { ogg: 'song.ogg', aac: 'song.m4a' } }
+		);
+		return { audio, el };
+	}
+
+	it('skips rewinding cassetteAudio and clearing disc flags when returning in a shared world', () => {
+		expect(source).toMatch(
+			/if \(downed && prev\.death\.mia && !run\.death\.mia\) \{\s*reset\(true, true\);\s*\}/
+		);
+		const body = resetBody();
+		expect(body).toMatch(
+			/if \(!inWorld && !sharedWorld\) \{\s*cassetteAudio\?\.rewind\(\);\s*discInserted = false;\s*discSongEnded = false;\s*\}/
+		);
+		expect(mainResetRewindsCassette(body, true, true)).toBe(false);
+		expect(mainResetRewindsCassette(body, false, true)).toBe(false);
+		expect(mainResetRewindsCassette(body, false, false)).toBe(true);
+	});
+
+	// The game's own song, and a returning player's own file in the disc slot (#3581, #3744).
+	it.each([
+		["the game's song", null],
+		['their own song in the disc slot', 'blob:own-disc']
+	])(
+		'keeps a returning player level with their teammate on a playing disc in a real shared room: %s',
+		async (_, own) => {
+			const shop: Shop = {
+				building: 0,
+				door: { a: [0, 0], b: [2, 0], out: [0, 1], y0: 0, y1: 3, shop: true, street: true },
+				at: { x: 0, y: 0, z: 5 },
+				out: { x: 0, z: 1 },
+				sign: 'RADIO',
+				top: 0.8,
+				yaw: 0
+			};
+			const sites: CassetteSites = { stores: [shop], stereos: [shop] };
+			const rules: RunRules = {
+				...SMALL,
+				cassette: { sites, tops: () => 0, tuning: CASSETTE }
+			};
+			let seated = 0;
+			const startSeat = (): Run => {
+				const i = seated++;
+				const base = gunner(i, rules);
+				const cassette = playDisc(takeDisc(createCassette(sites), 0), 0, base.clock - 30_000);
+				if (i === 1) {
+					const at = base.craft.position;
+					return {
+						...base,
+						cassette,
+						death: {
+							hits: 3,
+							hitAt: base.clock,
+							mia: { atMs: base.clock, afoot: false, at, from: null, wave: 0 }
+						}
+					};
+				}
+				return { ...base, cassette };
+			};
+
+			const h = createSharedRoom({
+				players: 2,
+				rules,
+				world: { start: startSeat },
+				script: (i, t) => record(t, { fire: i === 0 && t > 20 })
+			});
+			const body = resetBody();
+			const ear = {
+				eye: { x: 0, y: 0, z: 0 },
+				target: { x: 0, y: 0, z: 1 },
+				up: { x: 0, y: 1, z: 0 }
+			};
+			const players = [fakeSongPlayer(), fakeSongPlayer()] as const;
+			if (own) players[1].audio.setOverride(own);
+			// Both players have been listening for 30 s when the wave finishes.
+			for (const p of players) p.el.currentTime = 30;
+
+			let prevMia = true;
+			let returned = false;
+			const frameBoth = async () => {
+				for (let i = 0; i < 2; i++) {
+					const run = h.pages[i]!.run;
+					if (!run) continue;
+					const playing = songOn(run.cassette, run.clock);
+					players[i]!.audio.frame(shop.at, playing, ear, false);
+					await Promise.resolve();
+					if (!players[i]!.el.paused && !players[i]!.el.ended)
+						players[i]!.el.currentTime += STEP_MS / 1000;
+				}
+			};
+
+			for (let t = 0; t < 260 && !returned; t++) {
+				h.run(1);
+				const p1 = h.pages[1]!.run;
+				if (p1 && prevMia && !p1.death.mia) {
+					returned = true;
+					if (mainResetRewindsCassette(body, true, true)) players[1]!.audio.rewind();
+					// Another moment's slot changing hands the disc its same file again (`syncCustomMusic`).
+					if (own) players[1]!.audio.setOverride(own);
+				}
+				if (p1) prevMia = !!p1.death.mia;
+				await frameBoth();
+			}
+
+			expect(returned, 'seat 1 should return after wave 1 clears').toBe(true);
+			if (own) expect(players[1]!.el.src).toBe(own);
+			expect(players[1]!.el.currentTime).toBeGreaterThan(30);
+			expect(Math.abs(players[1]!.el.currentTime - players[0]!.el.currentTime)).toBeLessThan(0.05);
+
+			// Sibling path: retrying after MIA in a shared world without waves (`inWorld = false, sharedWorld = true`).
+			const beforeNoWaves = players[1]!.el.currentTime;
+			if (mainResetRewindsCassette(body, false, true)) players[1]!.audio.rewind();
+			expect(players[1]!.el.currentTime).toBe(beforeNoWaves);
+
+			// Single-player restart (`inWorld = false, sharedWorld = false`) still rewinds to 0:00.
+			if (mainResetRewindsCassette(body, false, false)) players[1]!.audio.rewind();
+			expect(players[1]!.el.currentTime).toBe(0);
+		}
+	);
+});
+
+describe('scoreOffer and retryDue wiring (#3939)', () => {
+	it('holds retryDue while a high-score board check or pending entry is out, clears it on reset, and opens on retryReady', () => {
+		expect(source).toContain('const scoreOffer = createScoreOffer({');
+		const retryDueStart = source.indexOf('function retryDue(): boolean {');
+		expect(retryDueStart).toBeGreaterThan(-1);
+		const retryDueBlock = source.slice(retryDueStart, source.indexOf('\n}', retryDueStart));
+		expect(retryDueBlock).toContain('isRetryDue(');
+		expect(retryDueBlock).toContain('scoreHolding: scoreOffer.holding');
+		expect(retryDueBlock).toContain('earthPending: !!earthOverPending');
+
+		expect(source).toContain(
+			'else if (step.over.score > 0 && !sharedWorld) scoreOffer.ask(step.over);'
+		);
+
+		const resetStart = source.indexOf('function reset(');
+		const resetBlock = source.slice(resetStart, source.indexOf('\n}', resetStart));
+		expect(resetBlock).toContain('scoreOffer.clear();');
+
+		expect(source).toContain('const over = scoreOffer.take();');
+		expect(source).toContain('if (earthOverPending && retryReady()) {');
 	});
 });

@@ -137,9 +137,9 @@ function inked(g: CanvasRenderingContext2D, p: Palette, width: number, colour: s
 /** Kinds that keep their own look with the pickups' colours off: not pickups, and the held marks (#690). */
 const own = (k: Contact) => k.kind === 'foe' || k.kind === 'spare' || k.held;
 
-/** A contact's colour: its kind's, or the scope's amber for all with `kinds` off (`?radarloot=off`). */
+/** A contact's colour: its own override, its kind's, or the scope's amber for all with `kinds` off (`?radarloot=off`). */
 function colourOf(k: Contact, p: Palette, kinds: boolean): string {
-	return kinds || own(k) ? radarLook(k.kind).colour : p.amber;
+	return kinds || own(k) ? (k.colour ?? radarLook(k.kind).colour) : p.amber;
 }
 
 /**
@@ -236,6 +236,42 @@ function mark(
 		g.lineTo(x - a * 0.5, y + a * 0.1);
 		g.lineTo(x - a * 0.5, y + a);
 		g.closePath();
+	} else if (shape === 'cyclone') {
+		// The parked Cyclone (#3730): a side-profile bike — two wheels, angled fairing and dark hubs.
+		const wy = y + 1.8 * s;
+		const wr = 2 * s;
+		const wx = 3.4 * s;
+		const body = () => {
+			g.moveTo(x - wx, wy);
+			g.lineTo(x - 4.4 * s, y - 0.8 * s);
+			g.lineTo(x - 1.4 * s, y - 0.5 * s);
+			g.lineTo(x + 1.4 * s, y - 3.4 * s);
+			g.lineTo(x + 3.8 * s, y - 1.8 * s);
+			g.lineTo(x + wx, wy);
+			g.lineTo(x + 0.4 * s, wy);
+			g.closePath();
+		};
+		const wheels = (r: number) => {
+			for (const sx of [-1, 1]) {
+				g.moveTo(x + sx * wx + r, wy);
+				g.arc(x + sx * wx, wy, r, 0, Math.PI * 2);
+			}
+		};
+		wheels(wr);
+		body();
+		g.lineWidth = 3 * u;
+		g.strokeStyle = p.ink;
+		g.stroke();
+		g.beginPath();
+		wheels(wr);
+		body();
+		g.fillStyle = colour;
+		g.fill();
+		g.beginPath();
+		wheels(0.85 * s);
+		g.fillStyle = p.ink;
+		g.fill();
+		return;
 	} else if (shape === 'fighter') {
 		fighter(g, x, y, s);
 	} else if (shape === 'boombox') {
@@ -641,8 +677,8 @@ export interface RadarHud {
 		dtMs: number,
 		/** The enemies standing (#654); none with `?radarfoes=off`. */
 		foes?: readonly FoeAt[],
-		/** The spare Veritech until the pilot is in it (#676); null with `?spareradar=off`. */
-		spare?: (FoeAt & { readonly shape?: LootShape }) | null,
+		/** The spare Veritech, spare garage or parked Cyclone until the pilot is in it (#676, #2902, #3730); null with `?spareradar=off`. */
+		spare?: (FoeAt & { readonly shape?: LootShape; readonly colour?: string }) | null,
 		/** The other players in multiplayer (#1592): a white ring each, their colour the dot. */
 		players?: readonly PlayerAt[],
 		/** Their names over their dots while the scope is enlarged (#3004): the pilot on foot, not in a car. */
@@ -762,7 +798,7 @@ export function createRadarHud(
 			frame.contacts
 				.map(
 					(k) =>
-						`${k.kind},${k.right.toFixed(2)},${k.ahead.toFixed(2)},${k.level},${k.rim ? 1 : 0},${Math.ceil(k.lit * 3)}`
+						`${k.kind},${k.shape ?? ''},${k.colour ?? ''},${k.right.toFixed(2)},${k.ahead.toFixed(2)},${k.level},${k.rim ? 1 : 0},${Math.ceil(k.lit * 3)}`
 				)
 				.join(';') +
 			'|' +

@@ -256,3 +256,30 @@ it('pickCamClip: on unless ?camclip=off', () => {
 	expect(pickCamClip('?camclip=0')).toBe(false);
 	expect(pickCamClip('?camclip=on')).toBe(true);
 });
+
+describe('Fighter camera distance zoom and first person (#3396)', () => {
+	const pose = {
+		position: { x: 10, y: 20, z: 30 },
+		orientation: { x: 0, y: 0, z: 0, w: 1 },
+		speed: 120
+	};
+
+	it('scales third-person boom distance relative to default', () => {
+		const def = chaseCamera(pose, null, 16, 0.25);
+		const near = chaseCamera(pose, null, 16, 0.25, { scale: 0.5, firstPerson: false });
+		const far = chaseCamera(pose, null, 16, 0.25, { scale: 1.5, firstPerson: false });
+		const dist = (e: { x: number; y: number; z: number }) =>
+			Math.hypot(e.x - pose.position.x, e.y - pose.position.y, e.z - pose.position.z);
+		expect(dist(near.eye)).toBeCloseTo(dist(def.eye) * 0.5, 6);
+		expect(dist(far.eye)).toBeCloseTo(dist(def.eye) * 1.5, 6);
+	});
+
+	it('places the eye in the cockpit looking down the nose in first person', () => {
+		const fp = chaseCamera(pose, null, 16, 0.25, { scale: 0.5, firstPerson: true });
+		expect(fp.eye.z).toBeGreaterThan(pose.position.z);
+		expect(fp.eye.y).toBeGreaterThan(pose.position.y);
+		expect(fp.target.z).toBeGreaterThan(fp.eye.z);
+		expect(fp.target.y).toBeCloseTo(fp.eye.y, 6);
+		expect(fp.pivot).toEqual(pose.position);
+	});
+});

@@ -27,8 +27,10 @@ import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
-import { layGarages } from './garage';
+import { layAlphaWreck } from './alphaWreck';
+import { atOfficeStair, pickOffice } from './officeStair';
 import { lanesOf, layHomes, middleOf } from './homeBlocks';
+import { layRuins } from './ruinBlocks';
 import { layYards } from './yards';
 import { LEFT } from './leftStreets';
 import { layFlowers } from './flowers';
@@ -36,7 +38,7 @@ import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { openingStart } from './opening';
 import { STORM } from './storm';
-import { layTrucks } from './trucks';
+import { layStops } from './trucks';
 import { chaseStart } from './invidWaves';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
@@ -282,39 +284,49 @@ export function townLayout(
 	const plan = streetsOf(rnd);
 	const { streets } = plan;
 	const plots = layHomes(seed, plan.main, plan.sides);
-	const buildings = housesOf(
+	const roads = streets.map(roadOf);
+	const residential = housesOf(
 		rnd,
 		plan,
 		plots.map((p) => p.building)
 	);
+	// One small corporate office among the generated houses, with an exterior metal stair to its roof (#3444).
+	const { buildings: withOffice, officeStair } = pickOffice(seed, residential, roads);
+	// Standing ruins further out (#3405): appended after the houses so house indices stay intact,
+	// and laid before props, land, garages, trucks, flowers and yards so all keep clear of them.
+	const ruins = layRuins(seed, plan.main, plan.sides, roads, withOffice);
+	const buildings = [...withOffice, ...ruins];
 	const memory: RoofMemory = [];
 	const roofs = buildings
 		.flatMap((b, i) =>
-			// A home's roof is its model's own (#2912).
-			b.prefab ? [] : roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length)
+			// A pre-built home or ruin's roof is its model's own (#2912, #3405); the office roof holds AC units (#3444).
+			b.prefab || b.office
+				? []
+				: roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length)
 		)
 		.filter((p) => ROOF_KINDS.has(p.kind));
-	const left = propsOf(seed, rnd, streets, buildings);
-	const roads = streets.map(roadOf);
+	const left = propsOf(seed, rnd, streets, buildings).filter(
+		(p) => !atOfficeStair(officeStair, p.x, p.z, 1.5)
+	);
 	const houses = buildings.map((b) => b.lot);
-	const land = townLand(seed, EARTH_TOWN.ground, roads, houses, left).filter(
+	const occupied = [...houses, officeStair.rect];
+	const land = townLand(seed, EARTH_TOWN.ground, roads, occupied, left).filter(
 		// No dune in the mesa, nor before its mouth (#2905).
 		({ kind, box: { center: c, half } }) => kind !== 'dune' || !atMesa(c.x, c.z, half.x)
 	);
 	const town = {
 		streets,
 		roads,
-		houses,
+		houses: occupied,
 		props: left,
 		land,
 		pavement: SIDEWALK,
 		start: townSpawn().position
 	};
-	// Last of all (#2902), off everything else in it, then the trucks (#2903) off those, and the flowers (#3227) off both.
-	const garages = layGarages(town);
-	const trucks = layTrucks({ ...town, garages });
+	// Last of all (#2902, #2903, #3435), off everything else in it: three shared stops (garage + truck + kit), and the flowers (#3227) off them.
+	const { garages, trucks } = layStops(town);
 	const grown = layFlowers({ ...town, seed, garages, trucks });
-	const layout: CityLayout = {
+	const base: CityLayout = {
 		seed,
 		streets,
 		buildings,
@@ -323,6 +335,7 @@ export function townLayout(
 		land,
 		garages,
 		trucks,
+		officeStair,
 		...(flowers ? { flowers: grown } : {}),
 		...(barricades ? { barricades: true as const } : {}),
 		mesa: layMesa(!!yard, yard === 'opening'),
@@ -335,6 +348,8 @@ export function townLayout(
 		awnings: [],
 		locale: EARTH_TOWN
 	};
+	const alpha = layAlphaWreck(base);
+	const layout: CityLayout = { ...base, alpha };
 	// The yards (#2912) off all of that, and off the flowers' ground whether they grow or not.
 	return { ...layout, yards: layYards({ ...layout, flowers: grown }, plots) };
 }

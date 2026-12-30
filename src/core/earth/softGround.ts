@@ -14,7 +14,7 @@ import { atGarage } from './garage';
 import { landSurface, landTop } from './land';
 import { atMesa } from './mesa';
 import type { OpenGround, Spot } from './openGround';
-import { openGroundOf } from './openGround';
+import { grown, openGroundOf, planGrid } from './openGround';
 import { atYard } from './passage';
 import { atTruck } from './trucks';
 
@@ -35,7 +35,7 @@ export const onPaving = ({ streets }: Pick<CityLayout, 'streets'>, { x, z }: Spo
 
 /** Clear of a house's lot, a drive or a plant by this much (m); how far apart a way is felt out (m). */
 const CLEAR = 0.3;
-const STEP = 1.5;
+const STEP = 0.25;
 /** What it stands on is the land itself to within this (m): not a car, a fallen lamp or a pile. */
 const FLAT = 0.05;
 /** Where round a spot it is felt out. */
@@ -44,19 +44,26 @@ const ROUND = Array.from({ length: 8 }, (_, k) => {
 	return { x: Math.sin(a), z: Math.cos(a) };
 });
 
-/** `world`'s soft ground as it stands now. */
+const made = new WeakMap<OpenGround, SoftGround>();
+
+/** `world`'s soft ground as it stands now: made again only when its open ground is. */
 export function softGround(
 	layout: CityLayout,
 	world: World,
 	fallen?: (building: number) => boolean
 ): SoftGround {
 	const ground = openGroundOf(layout, world, fallen);
+	const cached = made.get(ground);
+	if (cached) return cached;
+	const lots = planGrid(
+		layout.buildings.map((b) => grown(b.lot, CLEAR)),
+		(r) => r,
+		32
+	);
 	const spot = ({ x, z }: Spot) =>
 		landSurface(layout, x, z) === 'grass' &&
 		!onPaving(layout, { x, z }) &&
-		!layout.buildings.some(
-			({ lot: l }) => x > l.x0 - CLEAR && x < l.x1 + CLEAR && z > l.z0 - CLEAR && z < l.z1 + CLEAR
-		) &&
+		!lots.at(x, z).some((l) => x > l.x0 && x < l.x1 && z > l.z0 && z < l.z1) &&
 		!atGarage(layout.garages, x, z, CLEAR) &&
 		!atTruck(layout.trucks, x, z, CLEAR) &&
 		!atFlowers(layout.flowers, x, z, CLEAR) &&
@@ -70,7 +77,7 @@ export function softGround(
 		if (Math.hypot(free.x - p.x, free.z - p.z) > 1e-6) return false;
 		return !by || ROUND.every((o) => spot({ x: p.x + o.x * by, z: p.z + o.z * by }));
 	};
-	return {
+	const soft: SoftGround = {
 		ground,
 		at,
 		along(a, b, by = 0) {
@@ -81,4 +88,6 @@ export function softGround(
 			return true;
 		}
 	};
+	made.set(ground, soft);
+	return soft;
 }

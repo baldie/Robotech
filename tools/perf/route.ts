@@ -56,6 +56,8 @@ export interface RouteOptions {
 	ghosts?: number;
 	/** Also take the on-device frame capture over the timed frames (#1993, ui/perfCapture). */
 	capture?: boolean;
+	/** Flown as David's unlocked device, his session recorded or not (#3864, timingsCost.ts). Absent: a friend's. */
+	timings?: 'dry' | 'off';
 }
 
 /**
@@ -83,6 +85,8 @@ export interface RouteResult {
 	errors: string[];
 	/** The frame capture's snapshot line, as the phone gives it (#1993), when asked for. */
 	capture?: Record<string, unknown>;
+	/** What the session's recorder has, when it ran (#3864). */
+	session?: unknown;
 }
 
 interface Probe {
@@ -140,7 +144,9 @@ export async function flyRoute(
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);
 		const ghosts = o.ghosts ? `&mpghosts=${o.ghosts}` : '';
-		await page.goto(`${baseUrl}?${noCard(ROUTE_QUERY + ghosts)}`, {
+		if (o.timings) await page.addInitScript(`localStorage.setItem('robotech.dev', '1')`);
+		const timings = o.timings ? `&timings=${o.timings}` : '';
+		await page.goto(`${baseUrl}?${noCard(ROUTE_QUERY + ghosts + timings)}`, {
 			waitUntil: 'load',
 			timeout: 180_000
 		});
@@ -156,8 +162,8 @@ export async function flyRoute(
 		const renderer = String(await page.evaluate(RENDERER));
 		const probed = await page.evaluate('!!globalThis.__robotechPerf');
 		if (!probed) throw new Error('no frame probe on the page (?perf=on did not install it)');
-		// Throttle open (the wheel, #123), a held left turn (A in Fighter, #908).
-		for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
+		// Throttle open (↑, #920 / #3396), a held left turn (A in Fighter, #908).
+		await page.keyboard.down('ArrowUp');
 		await page.keyboard.down('KeyA');
 		await page.evaluate('globalThis.__robotechPerf.reset()');
 		if (o.capture) await page.evaluate('globalThis.__robotechCapture.start()');
@@ -165,7 +171,10 @@ export async function flyRoute(
 		const boostAt = Math.round(2000 / o.frameMs);
 		const frameMs: number[] = [];
 		for (let i = 0; i < total; i++) {
-			if (i === boostAt) await page.keyboard.down('ShiftLeft');
+			if (i === boostAt) {
+				await page.keyboard.up('ArrowUp');
+				await page.keyboard.down('ShiftLeft');
+			}
 			frameMs.push(await timedFrame(page, o.frameMs));
 			if ((i + 1) % 100 === 0) log(`  frame ${i + 1}/${total}`);
 		}
@@ -175,8 +184,10 @@ export async function flyRoute(
 		const capture = o.capture
 			? ((await page.evaluate('globalThis.__robotechCapture.stop()')) as Record<string, unknown>)
 			: undefined;
+		const session = await page.evaluate('globalThis.__robotechTimings?.() ?? null');
 		return {
 			...(capture ? { capture } : {}),
+			...(session ? { session } : {}),
 			frameMs,
 			drawCalls: sample.drawCalls,
 			activeMeshes: sample.activeMeshes,

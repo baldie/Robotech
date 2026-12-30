@@ -354,6 +354,7 @@ export function shoveCars(
 					health: hurt,
 					dead: at.dead || died,
 					...(at.doorOpen !== undefined ? { doorOpen: at.doorOpen } : {}),
+					...(at.loadedAt !== undefined ? { loadedAt: at.loadedAt } : {}),
 					...fireOf(at)
 				},
 				moves ? bvx : 0,
@@ -373,8 +374,8 @@ export function shoveCars(
 	};
 }
 
-/** A moved car with its skid and its fall (`vy`, 0 on the ground), or without them when it has stopped. */
-function atRest(m: MovedCar, vx: number, vz: number, spin: number, vy = 0): MovedCar {
+/** A moved car with its skid and its fall (`vy`, undefined on the ground), or without them when it has stopped. */
+function atRest(m: MovedCar, vx: number, vz: number, spin: number, vy?: number): MovedCar {
 	const base: MovedCar = {
 		id: m.id,
 		x: m.x,
@@ -385,20 +386,24 @@ function atRest(m: MovedCar, vx: number, vz: number, spin: number, vy = 0): Move
 		dead: m.dead,
 		...(m.doorOpen !== undefined ? { doorOpen: m.doorOpen } : {}),
 		...(m.tilt ? { tilt: m.tilt } : {}),
+		...(m.loadedAt !== undefined ? { loadedAt: m.loadedAt } : {}),
 		...fireOf(m)
 	};
-	const fall = vy ? { vy } : {};
+	const fall = vy !== undefined ? { vy } : {};
 	if (Math.hypot(vx, vz) < 0.05 && Math.abs(spin) < 0.02) return { ...base, ...fall };
 	return { ...base, vx, vz, spin, ...fall };
 }
 
 /** Whether `m` is still skidding, or falling (#2881), or going over (#3378, ./wipeout). */
 const moving = (m: MovedCar) =>
-	m.vx !== undefined ||
-	m.vz !== undefined ||
-	m.spin !== undefined ||
-	m.vy !== undefined ||
-	goingOver(m.tilt);
+	m.drivenBy === undefined &&
+	// One rolling on by itself (#3816) goes by the ride's own step (./bail).
+	!m.loose &&
+	(m.vx !== undefined ||
+		m.vz !== undefined ||
+		m.spin !== undefined ||
+		m.vy !== undefined ||
+		goingOver(m.tilt));
 
 /** Whether any moved car is still skidding or falling. */
 export function sliding(moved: readonly MovedCar[] | undefined): boolean {
@@ -446,7 +451,8 @@ export function slideCars(
 		const solid = carsWorld(world, cars, out, driving === null ? [m.id] : [m.id, driving]);
 		// Read down past where a fall takes it this step, so it never steps over a floor.
 		const drop = Math.max(0, -(m.vy ?? 0) * dt);
-		const boxes = solid.near(x, z, car.hd + 2, m.y - 1 - drop, m.y + car.h + 1);
+		const rise = Math.max(0, (m.vy ?? 0) * dt);
+		const boxes = solid.near(x, z, car.hd + 2, m.y - 1 - drop, m.y + car.h + 1 + rise);
 		const off = Math.max(car.hd - car.hw, 0);
 		let px = 0,
 			pz = 0;
@@ -479,15 +485,15 @@ export function slideCars(
 		}
 		// The ground under its middle, as stepDrive: up a kerb or a ramp, down off one under gravity (#2881).
 		const ground = floorBelow(boxes, x, m.y + t.kerb, z);
-		let y = m.y,
-			vy = 0;
-		if (ground >= y - 0.05) y = ground;
+		let y = m.y;
+		let vy: number | undefined;
+		if (ground >= y - 0.05 && (m.vy ?? 0) <= 0) y = ground;
 		else {
 			vy = (m.vy ?? 0) - t.gravity * dt;
 			y += vy * dt;
 			if (y <= ground) {
 				y = ground;
-				vy = 0;
+				vy = undefined;
 			}
 		}
 		// Shoved onto a kerb or down a slope, it sits on the ground there (#2331).
@@ -495,13 +501,15 @@ export function slideCars(
 		const tilt =
 			t.classes[car.cls].bike && m.tilt && lies(m.tilt)
 				? fallStep(m.tilt, dt)
-				: groundTilt(
-						(wx, wy, wz) => floorBelow(boxes, wx, wy, wz),
-						{ x, y, z, heading },
-						car,
-						t.kerb
-					);
-		const next = atRest({ ...m, x, y, z, heading, tilt }, vx, vz, spin, vy);
+				: vy !== undefined
+					? m.tilt
+					: groundTilt(
+							(wx, wy, wz) => floorBelow(boxes, wx, wy, wz),
+							{ x, y, z, heading },
+							t.classes[car.cls].bike ? { hw: 0, hd: car.hd } : car,
+							t.kerb
+						);
+		const next = atRest({ ...m, x, y, z, heading, ...(tilt ? { tilt } : {}) }, vx, vz, spin, vy);
 		out = out.map((c) => (c.id === m.id ? next : c));
 	}
 	return out;

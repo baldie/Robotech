@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { streetDoorsOf } from '../city/interior';
 import { streetCharacter as roadCharacter } from '../city/roadMarks';
 import { cityLayout, citySim } from '../city/simCity';
+import { structureBoxes } from '../city/solids';
+import { streetProps } from '../city/street';
 import { streetCharacter } from '../city/streets';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
@@ -25,8 +27,10 @@ import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { view } from '../world/world';
 import { checkTown } from './town.checks';
-import { garagePlan, within } from './garage';
+import { garageBoxes, garagePlan, within } from './garage';
 import { isHomeId } from './homePrefabs';
+import { isRuinId } from './ruinPlans';
+import { officeStairBoxes } from './officeStair';
 import { EARTH_TOWN, TOWN, townLayout, townSpawn } from './town';
 import { truckBoxes } from './trucks';
 import { mesaBoxes } from './mesaWorld';
@@ -82,24 +86,35 @@ describe('the Earth town (#2889)', () => {
 		expect([layout.gantries, layout.bridges, layout.signs]).toEqual([[], [], []]);
 		for (const b of layout.buildings)
 			expect(b.depot ?? b.whiteDragon, 'depot or landmark').toBeUndefined();
-		// Nothing pre-built but the middle's homes (#2912).
+		// Nothing pre-built but the middle's homes (#2912) and standing ruins further out (#3405).
 		for (const b of layout.buildings)
-			if (b.prefab) expect(isHomeId(b.prefab.id), b.prefab.id).toBe(true);
+			if (b.prefab) expect(isHomeId(b.prefab.id) || isRuinId(b.prefab.id), b.prefab.id).toBe(true);
 		// No wall, ceiling or dressing of a hold: one floor, and what rises from it (land.test.ts).
 		expect(world.biome).toBe('earth');
 		expect(view(world, LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);
 		// Nor anything built but its garages (#2902): four walls, a roof and a door each, on their own
-		// plans; then the mesa on the way in, and the rocks that shut it (#2905).
+		// plans; its trucks (#2903); the mesa on the way in, and the rocks that shut it (#2905);
+		// and large cover rocks across the ruins and desert (#3407).
 		const mesa = mesaBoxes(false).map((e) => e.box);
+		const rocks = structureBoxes(streetProps(sim));
 		const built = view(world, LAYER.STRUCTURE);
-		expect(built.slice(-mesa.length)).toEqual(mesa);
-		// ...and between them its trucks, and their poles (#2903). (Its Flowers of Life, #3227, are no solid, #3371.)
+		const beforeRocks = rocks.length ? built.slice(0, -rocks.length) : built;
+		expect(built.slice(beforeRocks.length)).toEqual(rocks);
+		expect(beforeRocks.slice(-mesa.length)).toEqual(mesa);
+		// ...and between them its trucks, their poles (#2903), and the corporate office's exterior stair (#3444).
 		const trucks = (layout.trucks ?? []).flatMap((t) => [
 			...truckBoxes(t).body,
 			truckBoxes(t).pole
 		]);
-		const garages = built.slice(0, 6 * layout.garages!.length);
-		expect(built.slice(garages.length, -mesa.length)).toEqual(trucks);
+		const stair = layout.officeStair
+			? (() => {
+					const s = officeStairBoxes(layout.officeStair);
+					return [...s.walk, ...s.rails, ...s.posts];
+				})()
+			: [];
+		const perGarage = layout.garages!.reduce((n, g) => n + garageBoxes(g).shell.length + 1, 0);
+		const garages = beforeRocks.slice(0, perGarage);
+		expect(beforeRocks.slice(garages.length, -mesa.length)).toEqual([...trucks, ...stair]);
 		for (const { center: c } of garages)
 			expect(layout.garages!.some((g) => within(garagePlan(g), c.x, c.z, 0))).toBe(true);
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);
@@ -123,7 +138,6 @@ describe('the Earth town (#2889)', () => {
 				'pickups',
 				'reach',
 				'cassette',
-				'repair',
 				'beacon',
 				'spacy',
 				'supplies',
@@ -184,9 +198,10 @@ describe('a run with no Veritech (#2889)', () => {
 	});
 
 	it('walks in at the street door of a house of each height', () => {
-		expect(sim.layout.buildings).toHaveLength(TOWN.houses);
+		const houses = sim.layout.buildings.filter((b) => !b.prefab || !isRuinId(b.prefab.id));
+		expect(houses).toHaveLength(TOWN.houses);
 		for (const top of [4, 8, 12]) {
-			const id = sim.layout.buildings.findIndex((b) => b.parts[0]!.y1 === top);
+			const id = sim.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === top);
 			expect(id, `a ${top} m house`).toBeGreaterThanOrEqual(0);
 			const { a, b, out, y0 } = streetDoorsOf(sim.layout, id).find((d) => !d.back)!;
 			const step = {

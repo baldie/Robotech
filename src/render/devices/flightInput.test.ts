@@ -127,38 +127,59 @@ it('?pitch=invert flips W/S', () => {
 	expect(input.sampleStep(16).pitch).toBe(-1);
 });
 
-it('steps the throttle on the wheel, clamped, and keeps the page from scrolling (#123)', () => {
+it('adjusts third-person camera distance and switches to first person on the wheel (#3396)', () => {
 	const wheel = (deltaY: number, fields = {}) =>
 		emit(canvas, 'wheel', { deltaX: 0, deltaY, deltaMode: 0, ...fields });
+	expect(input.cameraZoom).toEqual({ scale: 1, firstPerson: false });
 	const click = wheel(-100);
 	expect(click.defaultPrevented).toBe(true);
-	expect(input.throttle).toBeCloseTo(0.55);
-	// The wheel takes the throttle back from a pad.
+	expect(input.cameraZoom).toEqual({ scale: 0.9, firstPerson: false });
+	// The wheel takes the active device back from a pad, and leaves Fighter throttle untouched.
 	expect(input.device).toBe('mouse');
-	for (let i = 0; i < 20; i++) wheel(-100);
-	expect(input.throttle).toBe(1);
-	for (let i = 0; i < 40; i++) wheel(100);
-	expect(input.throttle).toBe(0);
-	// Retained across steps: no rate, so a step does not move it.
-	expect(input.sampleStep(400).throttle).toBe(0);
+	expect(input.throttle).toBe(0.5);
+	// Four more notches reach closest third person (0.5).
+	for (let i = 0; i < 4; i++) wheel(-100);
+	expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: false });
+	// One more notch switches to first person.
+	wheel(-100);
+	expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: true });
+	// Scrolling further in stays in first person.
+	wheel(-300);
+	expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: true });
+	// One notch back out returns to the closest third-person distance.
+	wheel(100);
+	expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: false });
+	// Continuing outward clamps at max (1.5).
+	for (let i = 0; i < 15; i++) wheel(100);
+	expect(input.cameraZoom).toEqual({ scale: 1.5, firstPerson: false });
 	// Ctrl + wheel stays the browser's page zoom, and moves nothing here.
 	expect(wheel(-100, { ctrlKey: true }).defaultPrevented).toBe(false);
-	expect(input.throttle).toBe(0);
+	expect(input.cameraZoom).toEqual({ scale: 1.5, firstPerson: false });
 	// Focus on a HUD button (Mute) does not deaden the wheel over the game.
 	page.activeElement = new EventTarget();
 	wheel(-100);
-	expect(input.throttle).toBeCloseTo(0.05);
+	expect(input.cameraZoom).toEqual({ scale: 1.4, firstPerson: false });
 	// A hidden tab takes nothing.
 	page.hidden = true;
 	wheel(-100);
-	expect(input.throttle).toBeCloseTo(0.05);
+	expect(input.cameraZoom).toEqual({ scale: 1.4, firstPerson: false });
+	page.hidden = false;
+	// While a menu or overlay is open (canZoom false), wheel does not prevent default or move the camera.
+	let menuOpen = true;
+	input.setCanZoom(() => !menuOpen);
+	const overMenu = wheel(-100);
+	expect(overMenu.defaultPrevented).toBe(false);
+	expect(input.cameraZoom).toEqual({ scale: 1.4, firstPerson: false });
+	menuOpen = false;
+	wheel(-100);
+	expect(input.cameraZoom).toEqual({ scale: 1.3, firstPerson: false });
 });
 
 it('?wheel=invert flips the wheel for natural scrolling', () => {
 	input.dispose();
 	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { invertWheel: true });
 	emit(canvas, 'wheel', { deltaX: 0, deltaY: 100, deltaMode: 0 });
-	expect(input.throttle).toBeCloseTo(0.55);
+	expect(input.cameraZoom).toEqual({ scale: 0.9, firstPerson: false });
 });
 
 it('↑ and ↓ move the throttle while held, for players without a wheel (#920)', () => {
@@ -186,7 +207,8 @@ it('accumulates throttle only on steps, and clears held flight keys when focus l
 	input.pollFrame();
 	expect(input.throttle).toBe(0.5);
 	expect(input.sampleStep(400)).toMatchObject({ throttle: 0.5, pitch: -1, roll: 1, boost: true });
-	emit(canvas, 'wheel', { deltaX: 0, deltaY: -200, deltaMode: 0 });
+	emit(canvas, 'keydown', { code: 'ArrowUp' });
+	expect(input.sampleStep(200).throttle).toBeCloseTo(0.6);
 	emit(canvas, 'blur');
 	page.activeElement = new EventTarget();
 	expect(input.sampleStep(400)).toEqual({
@@ -702,7 +724,7 @@ it('takes the settings menu’s invert toggles at once (#128)', () => {
 	input.setInvert({ invertPitch: true, invertWheel: true });
 	expect(input.sampleStep(16).pitch).toBe(1);
 	emit(canvas, 'wheel', { deltaX: 0, deltaY: 100, deltaMode: 0 });
-	expect(input.throttle).toBeCloseTo(0.55);
+	expect(input.cameraZoom).toEqual({ scale: 0.9, firstPerson: false });
 	input.setInvert({ invertPitch: false, invertWheel: false });
 	expect(input.sampleStep(16).pitch).toBe(-1);
 });
@@ -735,6 +757,56 @@ it('?pitch=invert flips the pad as well as the keys', () => {
 	pads = [pad(0, 0, -1)];
 	input.pollFrame();
 	expect(input.sampleStep(16).pitch).toBe(1);
+});
+
+// Invert pitch is the fighter's nose (#4001): on their legs, forward walks forward.
+describe.each(['guardian', 'battloid'] as const)('invert pitch in %s (#4001)', (mode) => {
+	/** As main.ts says it each frame. */
+	const become = (now: 'fighter' | typeof mode) => {
+		input.setMode(now);
+		input.setArmed(false, now === 'fighter');
+	};
+	const inverted = () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			invertPitch: true
+		});
+		become(mode);
+	};
+
+	it.each([
+		['KeyW', -1],
+		['ArrowUp', -1],
+		['KeyS', 1],
+		['ArrowDown', 1]
+	])('%s walks the way it does without invert', (code, pitch) => {
+		inverted();
+		emit(canvas, 'keydown', { code });
+		expect(input.sampleStep(16).pitch).toBe(pitch);
+	});
+
+	it.each([-1, 1])('the pad stick at %i walks the way it does without invert', (y) => {
+		inverted();
+		pads = [pad(0, 0, y)];
+		input.pollFrame();
+		expect(input.sampleStep(16).pitch).toBe(y);
+	});
+
+	it('the flip comes and goes with the form, keys and pad held through it', () => {
+		inverted();
+		emit(canvas, 'keydown', { code: 'KeyW' });
+		expect(input.sampleStep(16).pitch).toBe(-1);
+		become('fighter');
+		expect(input.sampleStep(16).pitch).toBe(1);
+		emit(canvas, 'keyup', { code: 'KeyW' });
+		pads = [pad(0, 0, -1)];
+		input.pollFrame();
+		expect(input.sampleStep(16).pitch).toBe(1);
+		// No poll between: the step reads the form, not what the last poll saw.
+		become(mode);
+		expect(input.sampleStep(16).pitch).toBe(-1);
+	});
 });
 
 // Tilt by default on phones (#182).
@@ -1298,15 +1370,41 @@ describe('on foot (#222)', () => {
 		expect(input.consumeExit()).toBe(false);
 	});
 
-	it('leaves the parked machine’s throttle be on foot: the wheel does nothing', () => {
+	it('zooms the camera on foot too and leaves parked throttle untouched (#3396)', () => {
 		guardianInput();
 		const before = input.sampleStep(16).throttle;
 		input.setFoot(true);
-		emit(canvas, 'wheel', { deltaY: -500, deltaMode: 0 });
+		for (let i = 0; i < 6; i++) emit(canvas, 'wheel', { deltaY: -100, deltaMode: 0 });
+		expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: true });
+		emit(canvas, 'wheel', { deltaY: 100, deltaMode: 0 });
+		expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: false });
 		input.setFoot(false);
 		expect(input.sampleStep(16).throttle).toBe(before);
-		emit(canvas, 'wheel', { deltaY: -500, deltaMode: 0 });
-		expect(input.sampleStep(16).throttle).not.toBe(before);
+	});
+
+	it('keeps the wheel zoom the same on foot, in armour and on the bike (#3395)', () => {
+		guardianInput();
+		const wheel = (deltaY: number) => emit(canvas, 'wheel', { deltaY, deltaMode: 0 });
+		for (const [foot, changes] of [
+			[true, false],
+			[true, true],
+			[false, false]
+		] as const) {
+			input.setFoot(foot);
+			input.setChanges(changes);
+			input.reset();
+			wheel(-100);
+			expect(input.cameraZoom).toEqual({ scale: 0.9, firstPerson: false });
+			for (let i = 0; i < 5; i++) wheel(-100);
+			expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: true });
+			wheel(100);
+			expect(input.cameraZoom).toEqual({ scale: 0.5, firstPerson: false });
+		}
+		// A change of mode leaves the player's own distance where they set it.
+		wheel(100);
+		input.setFoot(true);
+		input.setChanges(true);
+		expect(input.cameraZoom).toEqual({ scale: 0.6, firstPerson: false });
 	});
 
 	it('runs on W/A/S/D, turns on the arrows, never on the mouse, and sprints on Shift', () => {

@@ -23,7 +23,7 @@ const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages
 const STILL = hands();
 const isSoldier = (s: Scout) => s.kind === 'soldier';
 const EAST = Math.PI / 2;
-const rules = rulesFor('&bigger=waves');
+const rules = rulesFor('');
 
 function play(run: Run, seconds: number, r = rules, each: (s: RunStep) => Run | void = () => {}) {
 	const steps: RunStep[] = [];
@@ -49,19 +49,19 @@ const kill = (run: Run, id: number): Run =>
 	applyHit(run, { victim: { kind: 'scout', id }, damage: TIERS.grunt }, rules).run;
 
 describe('who comes (#3424)', () => {
-	it('has one Soldier from wave 4, in a Scout’s place, never more than two, and none with the switch off', () => {
+	it('has one Soldier from wave 4 by default, in a Scout’s place, never more than two, and none with ?bigger=off', () => {
 		const first = (wave: number, words: string) =>
 			begin(rulesFor(`&at=street&at=chase&wave=${wave}${words}`));
 		const counts = Array.from({ length: 40 }, (_, k) => soldierCount(k));
 		expect(counts.slice(0, 5)).toEqual([0, 0, 0, 1, 1]);
 		expect(Math.max(...counts)).toBe(2);
 		for (const wave of [3, 4, 7]) {
-			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts, `wave ${wave}`).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.filter(isSoldier)).toHaveLength(soldierCount(wave - 1));
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 		}
-		expect(first(4, '').scouts!.some(isSoldier)).toBe(false);
+		expect(first(4, '&bigger=off').scouts!.some(isSoldier)).toBe(false);
 	});
 
 	it('Meet one now puts one in the first wave with Scouts to lead, and none of them counts for the score', () => {
@@ -77,7 +77,7 @@ describe('who comes (#3424)', () => {
 	});
 
 	it('is worth more than a Scout, and goes down to a few shots of the hand blaster', () => {
-		const r = rulesFor('&at=chase&wave=4&bigger=waves');
+		const r = rulesFor('&at=chase&wave=4');
 		let run = begin(r);
 		const chief = run.scouts!.find(isSoldier);
 		expect(chief).toBeDefined();

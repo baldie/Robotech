@@ -23,6 +23,7 @@ import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
+import { createLatePoses, reachOf } from './latePose';
 import { liveAt, type EnforcerLiving } from './enforcerLive';
 import { createEnforcerModel, loadEnforcer, type EnforcerModel } from './enforcerModel';
 import { ACTS, createEnforcerRig, poseAt, strike, type EnforcerRig } from './enforcerMoves';
@@ -64,7 +65,7 @@ const settledOn = (s: Scout): Motion => ({
 	bows: 0,
 	health: s.health.left,
 	fired: Infinity,
-	fallen: scoutUp(s) ? 0 : EASE.gone
+	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone
 });
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -75,7 +76,7 @@ const smooth = (k: number) => k * k * (3 - 2 * k);
 /** `m` `ms` on, after `s`. */
 function follow(m: Motion, s: Scout, ms: number): void {
 	if (!scoutUp(s)) {
-		m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
 		return;
 	}
 	const { phase, ms: into, gun, tread, treadBefore } = s.enforcer!;
@@ -138,6 +139,8 @@ export interface EnforcerView {
 interface Drawn {
 	readonly model: EnforcerModel;
 	readonly rig: EnforcerRig;
+	/** The most any of it is from its root (m). */
+	readonly reach: number;
 	readonly mouths: ReturnType<typeof barrelsOf>;
 	motion: Motion;
 	up: boolean;
@@ -153,6 +156,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 	let last: number | null = null;
 	const drawn = new Map<number, Drawn>();
 	const spare: Drawn[] = [];
+	const poses = createLatePoses(scene);
 	const glowing = (name: string, colour: readonly [number, number, number], alpha: number) => {
 		const paint = new StandardMaterial(name, scene);
 		paint.diffuseColor = Color3.Black();
@@ -248,7 +252,13 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		if (old) return Object.assign(old, fresh);
 		const model = createEnforcerModel(scene, container);
 		const mouths = barrelsOf(model, 'port2', ['Gun.L', 'Gun.R']);
-		return { model, rig: createEnforcerRig(model), mouths, ...fresh };
+		return {
+			model,
+			rig: createEnforcerRig(model),
+			reach: reachOf(model.meshes),
+			mouths,
+			...fresh
+		};
 	};
 	const ready = file.then(
 		(it) => {
@@ -284,7 +294,8 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 				d.up = up;
 				follow(d.motion, s, ms);
 				const { fallen } = d.motion;
-				const { root } = d.model;
+				const { model, rig, motion } = d;
+				const { root } = model;
 				const seen = fallen < EASE.gone;
 				if (root.isEnabled(false) !== seen) root.setEnabled(seen);
 				if (!seen) continue;
@@ -298,17 +309,21 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 				);
 				root.rotation.y = h + wrap(s.heading - h) * alpha;
 				const falls = fallen / 1000 / ACTS.down;
-				const pose = up
-					? liveAt(livingOf(d.motion, s, alpha))
-					: falls < 1
-						? poseAt('down', falls)
-						: poseAt('wreck', 0.5);
-				strike(d.model, pose, d.rig);
+				poses.hold(root, d.reach, () => {
+					const pose = up
+						? liveAt(livingOf(motion, s, alpha))
+						: falls < 1
+							? poseAt('down', falls)
+							: poseAt('wreck', 0.5);
+					strike(model, pose, rig);
+				});
 				// Its beam as core has it; gone, it thins away where it was.
 				const { line, phase, ms: on, gun } = s.enforcer!;
 				if (phase === 'beam' && line) [d.line, d.dying] = [line, LOOK.offMs];
 				else d.dying = Math.max(0, d.dying - ms);
 				if (d.line && d.dying > 0) {
+					// Its beam leaves its own two mouths, wherever it is looked at from.
+					poses.settle(root);
 					const k = phase === 'beam' ? Math.min(1, 0.25 + on / LOOK.onMs) : d.dying / LOOK.offMs;
 					lit = shines(d, d.line, k, clock, lit);
 					beams++;
@@ -327,6 +342,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		},
 		dispose() {
 			disposed = true;
+			poses.dispose();
 			for (const { model } of [...drawn.values(), ...spare]) model.dispose();
 			for (const mesh of [...rods, ...balls]) mesh.dispose();
 			drawn.clear();

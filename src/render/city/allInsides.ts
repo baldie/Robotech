@@ -11,7 +11,9 @@
 // as ever, so a building still being built never shows a hole.
 import type { Scene } from '@babylonjs/core/scene';
 import { drawnAround, type StreamTuning } from '../../core/city/stream';
+import { warmAround } from '../../core/onfoot/warm';
 import type { FootWorld } from '../../core/onfoot/world';
+import { localeOf } from '../../core/world/locale';
 import type { CityView } from './index';
 import { createInsideViews, viewsShare, type InsideViews } from './insideViews';
 import type { CityLook } from './looks';
@@ -93,6 +95,7 @@ export function createAllInsides(
 		// Its windows clear, the panes stand in for the glass (#650).
 		street: true
 	});
+	const onEarth = !localeOf(world.layout).shell;
 	let seen = -1;
 	/** The milliseconds spent here over the last frames, for a headless check. */
 	const spent: number[] = [];
@@ -121,6 +124,15 @@ export function createAllInsides(
 				: reach;
 			views.frame(current, lobbies, viewsShare(budgetMs, now() - t0), now, lobbyTriangles, around);
 			tell();
+			// On Earth the armour's missiles look in at open doorways down the street (#3800):
+			// the houses' furniture planned ahead, every floor (#3810), in what is left of the frame's share.
+			if (onEarth && !busy)
+				warmAround(world.interiors, null, x, y, z, budgetMs - (now() - t0), {
+					offices,
+					reach: Infinity,
+					everyFloor: true,
+					now
+				});
 			spent.push(now() - t0);
 			if (spent.length > 120) spent.shift();
 		},

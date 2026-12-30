@@ -918,12 +918,18 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	// The Earth town's streets (#2893): the city's own placements, most taken away and the rest tipped
 	// over; a light lying down is held clear of everything else there.
 	'earth/crates.ts#leftCrates': 'earth/crates.test.ts',
+	// What was left for its scrap (#3438, #3444): clear of all that stands, before no window, in reach on foot.
+	'earth/scrapLeft.ts#leftScrap': 'earth/scrap.checks.ts',
+	'earth/alphaWreck.ts#alphaPlacement': 'earth/salvageProps.test.ts',
+	'earth/officeStair.ts#officeAcPlacement': 'earth/salvageProps.test.ts',
 	// The barricades (#3270): clear of all that stands, each with a way round.
 	'earth/debris.ts#leftBarricades': 'earth/debris.test.ts',
 	'earth/leftStreets.ts#leftCar': 'earth/leftStreets.test.ts',
 	'earth/leftStreets.ts#leftStreets': 'earth/leftStreets.test.ts',
 	// The yards of the town's homes (#2912): off every house, doorway and street, a fence for each.
 	'earth/yards.ts#layYards': 'earth/homes.test.ts',
+	// The town's plants and rocks, ring by ring (#3407): clear of doors, streets, trucks, garages and ways out.
+	'earth/nature.ts#layEarthNature': 'earth/nature.test.ts',
 	// The town's cells (#2897): against the houses and in the yards, clear of all that stands there.
 	'earth/cells.ts#cellSpots': 'earth/cells.test.ts',
 	// The Cyclone (#2894), beside wherever the pilot starts: held clear of all that stands there.
@@ -1019,6 +1025,10 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'city/treeSpots.ts#unplantedTree': 'says which trees dressCity leaves out; places none',
+	'city/alleys.ts#alleyOwners':
+		'maps each alley piece already placed to its building (#3775): reads, places nothing',
+	'earth/officeStair.ts#officeOwners':
+		'maps the AC cluster already placed to its office (#3444): reads, places nothing',
 	'continue/continue.ts#carriedOf':
 		'the score a won run carries to the next level (#2907): reads, places nothing',
 	'hand/hand.ts#carriedHere':

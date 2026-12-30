@@ -9,7 +9,7 @@ Merging, holds, follow-ups, review, decision cards and the runner. The root
 |---|---|
 | `npm run pr:refresh -- <pr>` | Brings an agent PR up to date without a builder round (#1189): merges `main` (never a rebase or force-push), takes main's baseline PNGs and keeps both sides of the append-only files, runs `ci:fast`, pushes; then, if the only failing shots are ones the PR had already accepted, takes CI's renders of those, pushes, and lists them in one PR comment. Any code conflict, red `ci`, or other failing shot stops it (exit 2) for a follow-up. `--no-wait` stops after the push |
 | `npm run factory -- <verb>` | The silence timer and shutdown (#2794): `check`, `tick`, `remind`, `contact`, `shutdown`; `--dry-run` writes nothing. See "Silence timer and shutdown" |
-| `npm run worktrees:sweep [-- --dry-run]` | Removes stale worktrees safely (#1270). Never the main checkout, `Robotech-refresh`, `Robotech-latest` (#1378), the one it runs in, or anything outside David's Robotech folders; keeps any with uncommitted or unpushed work, an open PR, a live claim, follow-up lease or `in-progress` on its issue (from `issue-<n>…` or the folder's `Robotech-<n>`), a file modified in the last 6 h, or files under `assets/private/` (#1339), and keeps all if it cannot read GitHub. Deletes a local branch only when it is in `origin/main`, prunes, and prints what it removed and kept and why |
+| `npm run worktrees:sweep [-- --dry-run]` | Removes stale worktrees safely (#1270). Never the main checkout, `Robotech-refresh`, `Robotech-latest` (#1378), `Robotech-nightly` (#3865), the one it runs in, or anything outside David's Robotech folders; keeps any with uncommitted or unpushed work, an open PR, a live claim, follow-up lease or `in-progress` on its issue (from `issue-<n>…` or the folder's `Robotech-<n>`), a file modified in the last 6 h, or files under `assets/private/` (#1339), and keeps all if it cannot read GitHub. Deletes a local branch only when it is in `origin/main`, prunes, and prints what it removed and kept and why |
 
 ## Merging
 
@@ -21,8 +21,10 @@ before the merge. The merge sweep (#1415, `tools/autonomy/sweep-refresh.ts`,
 sharing `refresh-merge.ts`) brings an `issue-*` PR that is `behind` or `dirty`
 up to date: it merges main's head, takes main's PNGs, keeps both sides of the
 append-only files (`Taste.md`, `CutList.md`, `CREDITS.md`), runs
-`ci:fast` and pushes with the Robotech Runner app token (so CI runs), at most 2
-PRs a run and once per PR head per main head. It trusts the real merge, not
+typecheck, format and lint (`ci:fast --no-tests`; the PR's CI runs the tests,
+#3805) and pushes with the Robotech Runner app token (so CI runs), at most 2
+PRs a run and once per PR head per main head. It leaves a PR alone while `ci` or
+`visual` still runs on its head, up to 2 h. It trusts the real merge, not
 GitHub's `dirty`, which ignores the `union` driver `.gitattributes` gives
 `Taste.md`, `CutList.md` and `CREDITS.md` (#1412). Shot re-accepts still need
 `npm run pr:refresh -- <pr>` (#1189) by hand. Only a code conflict, a red `ci`
@@ -30,8 +32,9 @@ or a shot the PR never accepted comes back to its author.
 
 **The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
 merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
-`visual` green, under the deploy cap. It skips drafts, so a stray draft never
-merges until marked ready.
+`visual` green, under the deploy cap. It skips drafts and PRs labelled `held`
+(#3672), so a stray draft or a held PR never merges until marked ready and
+unheld.
 
 **What a run costs** (#2975, `github-calls.ts`). The app's 5,000 GitHub calls an
 hour are shared by the whole crew. The sweep, its refresh job and
@@ -40,6 +43,11 @@ of path (reads of a URL already read in brackets), and the last
 `x-ratelimit-used`. A new `fetch` in them goes through the counter's `send`.
 The red-ci pass reads each commit's check runs once for `ci` and `visual` both;
 that memo lives in `runRedCi`, never in `githubDeps`, whose reads decide merges.
+It also lists main's `ci.yml` push runs for the 24 h window (100 to a page) and
+skips the per-commit check-run read for any merge whose latest attempt completed
+`success` (#3752), or completed with any result and last changed over 3 hours ago
+(#3929; a re-run is read again), falling back to per-commit reads if the list
+cannot be read.
 Dispatch keeps ticket comments between runs in the git-ignored
 `.dispatch-cache.json` (#3488, `ticket-cache.ts`) and reads a ticket again when
 its `updated_at` or comment count moved, or when the repo's comment feed shows a
@@ -96,7 +104,7 @@ names a tier other than Opus or an equivalent frontier model (e.g. Claude Opus,
 Gemini Neon / Carbon / Pro, GPT-5 / Codex), an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
 commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
-A new push needs a new review, except a clean main refresh (#2438): when every commit since a trusted Pass is a `pr:refresh` merge of main with no "Resolved without a builder" note and the PR's own diff against main has the same patches, the sweep copies the Pass to the green head, naming the passed SHA. A re-accept, a new edit or a hand-resolved merge needs a fresh review. Every builder PR body states its `Built by:` line.
+A new push needs a new review, except a clean main refresh (#2438): when every commit since a trusted Pass is a `pr:refresh` merge of main with no "Resolved without a builder" note and the PR's own diff against main has the same patches (in `Taste.md` and `CutList.md`, the same added and removed lines: #3857), the sweep copies the Pass to the green head, naming the passed SHA. A re-accept, a new edit or a hand-resolved merge needs a fresh review. Every builder PR body states its `Built by:` line.
 `npm run dispatch` lists green PRs waiting on review under Next, in review slots of their own outside the builder slots (Keel sets both numbers in the pace file, `docs/direction/pace.md`), after
 follow-ups and before new tickets; Tower starts each reviewer on Opus or an equivalent frontier model with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
@@ -133,7 +141,7 @@ comment naming the cause and failing run, and the stuck key recorded in the
 PR's status comment, #1414) every open `issue-*` PR that conflicts with `main`
 or has `ci` / `visual` red and has had no commit or PR comment for 30 minutes.
 The label comes off on a new commit or once green and clean. When the sweep's
-own refresh (#1415) hits a code conflict or a red `ci:fast`, it labels `stuck`
+own refresh (#1415) hits a code conflict or a red typecheck, format or lint, it labels `stuck`
 at once and its comment names the cause; a refresh that could not run gets a
 note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 `stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
@@ -279,9 +287,10 @@ consumers run `tools/autonomy/bug-consumer.md`.
 `agent-proposed` bug writes a test that reproduces it before any fix: the test
 fails on `main` for the reason the issue gives, on a path a player can reach in
 the shipped game (an off-by-default Experimental toggle counts, a URL-only
-debug switch does not). Commit it first, then fix until it passes. If it
-cannot be reproduced that way, add the `repro-failed` label, release the issue
-with one line on why (`npm run status -- <n> release --note "repro-failed: <why>"`),
+debug switch does not). Commit it first, then fix until it passes. For a Lark
+card check about a look no test can show, the shot from `main` that shows it is
+the repro. If it cannot be reproduced that way, add the `repro-failed` label,
+release the issue with one line on why (`npm run status -- <n> release --note "repro-failed: <why>"`),
 and fix nothing. Dispatch skips `repro-failed` issues; taking the label off
 queues the bug again.
 

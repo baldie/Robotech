@@ -16,8 +16,11 @@ describe("the gun's overheat sounds (#799)", () => {
 		}
 	});
 
-	it('puts the overheat above the dry click, both under the engine and never past full scale', () => {
+	it('puts the overheats above the dry click, all under the engine and never past full scale', () => {
 		expect(OVERHEAT_LUFS.gun_barrel_overheat).toBeGreaterThan(
+			OVERHEAT_LUFS.trigger_pulled_but_not_cooled
+		);
+		expect(OVERHEAT_LUFS.earth_gun_overheat).toBeGreaterThan(
 			OVERHEAT_LUFS.trigger_pulled_but_not_cooled
 		);
 		for (const name of OVERHEAT_CLIP_NAMES) {

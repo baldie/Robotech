@@ -264,7 +264,8 @@ export class RuinSim {
 
 	/** One fixed step: this step's hits land in their time, and every building moves on through its stages. */
 	step(was: Run, step: RunStep, rules: RunRules): RunStep {
-		this.stand(was.ruins, was.clock);
+		// As the step has them: a cutscene has put their times back (#3987).
+		this.stand(step.run.ruins, was.clock);
 		if (this.options.shot && was.clock === 0) this.shoot(this.options.shot, step.run);
 		this.takeHits(step, rules);
 		this.now = step.run.clock / 1000;
@@ -289,8 +290,15 @@ export class RuinSim {
 			...(events.length ? { events } : {}),
 			...(torn.length ? { torn } : {})
 		};
+		const killed =
+			!step.run.death.mia && !!run.death.mia && !!run.noMachine && !step.run.drive && !run.drive;
 		if (run === step.run && !events.length && !torn.length) return step;
-		return { ...step, run, ...(events.length || torn.length ? { ruins: said } : {}) };
+		return {
+			...step,
+			run,
+			...(events.length || torn.length ? { ruins: said } : {}),
+			...(killed ? { pilotDown: { blast: true } } : {})
+		};
 	}
 
 	/**

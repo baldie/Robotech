@@ -62,6 +62,8 @@ export interface DustView {
 	): void;
 	/** Whether `at` is a paved street, where a skid's boots (#3372) strike sparks and raise no dust. */
 	paved(at: Vec3): boolean;
+	/** Small puff of dust at Cyclone armour's feet on touchdown (#3695), `strength` 0..1 at `clock` (ms). */
+	land(at: Vec3, strength: number, clock: number): void;
 	/** A new run: none in the air. */
 	reset(): void;
 	dispose(): void;
@@ -178,6 +180,15 @@ export function createDustView(
 			);
 		},
 		paved: (at) => onStreet(layout, at),
+		land(at, strength, clock) {
+			const now = clock / 1000;
+			if (now < last) {
+				trails.reset();
+				tyres?.reset();
+				last = now;
+			}
+			trails.burst(now, at, strength);
+		},
 		reset() {
 			trails.reset();
 			tyres?.reset();

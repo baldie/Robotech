@@ -351,6 +351,33 @@
 		}
 	},
 	{
+		"id": "nature",
+		"title": "Earth town plants and rocks, from Low Poly Nature Biomes (EH98)",
+		"source": "assets/private/eh98/EarthNature/",
+		"sourceHash": "dbbfeb632ea2edff",
+		"file": "model.bin",
+		"bytes": 54984,
+		"hash": "915ab52f6ee816f4",
+		"plainBytes": 54948,
+		"plainHash": "d5a642ab3d43dcdc",
+		"kit": true,
+		"runtime": {
+			"nodes": 38,
+			"meshes": 38,
+			"primitives": 38,
+			"triangles": 8862,
+			"vertices": 6084,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				8.02,
+				8.21,
+				7.26
+			]
+		}
+	},
+	{
 		"id": "openprefabs",
 		"title": "Pre-built buildings to walk into, from Low Poly Tactical City (EH98)",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
@@ -509,6 +536,60 @@
 				3.01,
 				3.76,
 				3
+			]
+		}
+	},
+	{
+		"id": "ruins",
+		"title": "Standing ruins for the Earth town, from Low Poly Post-Apocalyptic City (EH98)",
+		"source": "assets/private/eh98/WornRuins/",
+		"sourceHash": "4704171aa4faf1d2",
+		"file": "model.bin",
+		"bytes": 70200,
+		"hash": "8829a3ce1a691e93",
+		"plainBytes": 70164,
+		"plainHash": "89990a6a13e02d5b",
+		"kit": true,
+		"runtime": {
+			"nodes": 10,
+			"meshes": 10,
+			"primitives": 10,
+			"triangles": 20932,
+			"vertices": 15555,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				20.8,
+				17.3,
+				17.43
+			]
+		}
+	},
+	{
+		"id": "salvage",
+		"title": "Earth salvage props and parts, from EH98 packs and Alpha Fighter (Nico_3D)",
+		"source": "assets/private/eh98/SalvageProps/",
+		"sourceHash": "9240de7202af249d",
+		"file": "model.bin",
+		"bytes": 46316,
+		"hash": "7f2fefe59893aacd",
+		"plainBytes": 46280,
+		"plainHash": "6123a900b0ac6db4",
+		"kit": true,
+		"runtime": {
+			"nodes": 28,
+			"meshes": 28,
+			"primitives": 28,
+			"triangles": 7717,
+			"vertices": 5082,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				7.61,
+				5.49,
+				5.85
 			]
 		}
 	},

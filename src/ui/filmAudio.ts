@@ -60,6 +60,8 @@ import zentradiChatterOgg from '../../assets/audio/sfx/zentradi_chatter_low.ogg?
 import zentradiChatterAac from '../../assets/audio/sfx/zentradi_chatter_low.m4a?url';
 import miriyaVoiceBOgg from '../../assets/audio/sfx/zentradi_chatter_miriya_b.ogg?url';
 import miriyaVoiceBAac from '../../assets/audio/sfx/zentradi_chatter_miriya_b.m4a?url';
+import extraExplosionOgg from '../../assets/audio/sfx/extra_explosion.ogg?url';
+import extraExplosionAac from '../../assets/audio/sfx/extra_explosion.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import { MATES, type MatePlay, type MateSoundKind } from '../core/audio/mates';
 import {
@@ -130,7 +132,8 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		hangar_lift: { ogg: hangarLiftOgg, aac: hangarLiftAac },
 		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac },
 		zentradi_chatter_low: { ogg: zentradiChatterOgg, aac: zentradiChatterAac },
-		zentradi_chatter_miriya_b: { ogg: miriyaVoiceBOgg, aac: miriyaVoiceBAac }
+		zentradi_chatter_miriya_b: { ogg: miriyaVoiceBOgg, aac: miriyaVoiceBAac },
+		extra_explosion: { ogg: extraExplosionOgg, aac: extraExplosionAac }
 	};
 
 /** Every film file by name (`gunfire.ogg`, `gunfire.m4a`, ...), for the audio check to decode. */
@@ -236,11 +239,13 @@ export interface FilmControls {
 	 */
 	hangarLift(scale: number, pan: number): void;
 	/**
-	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, once,
-	 * at the ear. main.ts calls it only where core/audio/film alertSound says
-	 * 'clip'; elsewhere the synthesised sting (ui/shieldAudio) plays.
+	 * A Zentraedi or Invid has heard or spotted you (#449, #1007, #3692): David's
+	 * alert, once. Defaults to full level at the ear; Invid alerts pass `scale`
+	 * (0..1, distance falloff) and `pan`. main.ts calls it only where
+	 * core/audio/film alertSound says 'clip'; elsewhere the synthesised sting
+	 * (ui/shieldAudio) plays.
 	 */
-	alert(): void;
+	alert(scale?: number, pan?: number): void;
 	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
@@ -323,6 +328,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		number
 	>;
 	const turns = new Map<FilmUseName, number>();
+	const lastPlayed = new Map<FilmUseName, FilmClip>();
 	const live = new Set<Voice>();
 	let ctx: AudioContext | null = null;
 	let out: AudioNode | null = null;
@@ -333,6 +339,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	/** The Cyclone's change sounding (#3298): one at a time, for it turns round part way. */
 	let folding: Voice | null = null;
 	let ignition: Voice | null = null;
+	/** The alert clip sounding (#3692): one at a time so an escalation never stacks over a quiet tail. */
+	let alertVoice: Voice | null = null;
 	let battle = BATTLE_IDLE;
 	/**
 	 * An alarm asked for before it could play: when, on `now`'s clock (ms).
@@ -469,6 +477,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		const duration =
 			asked ?? (end < FILM_CLIPS[clip].seconds ? Math.max(0, end - offset) : undefined);
 		turns.set(use, turn + 1);
+		lastPlayed.set(use, clip);
 		const gain = (fixed ?? filmGain(clip, spec.lufs) * scale) * level;
 		if (!(gain > 0)) return null;
 		const t = Math.max(ctx.currentTime, at ?? 0);
@@ -512,6 +521,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			live.delete(voice);
 			if (ignition === voice) ignition = null;
 			if (folding === voice) folding = null;
+			if (alertVoice === voice) alertVoice = null;
 			gunVoices.delete(voice);
 			foeVoices.delete(voice);
 		};
@@ -671,8 +681,16 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			if (!(scale > 0)) return;
 			playUse('hangarLift', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
-		alert() {
-			playUse('alert');
+		alert(scale = 1, pan = 0) {
+			if (!(scale > 0)) return;
+			if (alertVoice) {
+				fade(alertVoice, 0.04);
+				alertVoice = null;
+			}
+			alertVoice = playUse('alert', {
+				scale: Math.min(1, scale),
+				pan: Math.max(-1, Math.min(1, pan))
+			});
 		},
 		gun(firing) {
 			if (!firing) {
@@ -731,16 +749,18 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 		},
 		hullEcho({ of, level: share, pan, cutoffHz, rate }) {
-			const [clip] = set.uses[of].clips;
+			const clip = lastPlayed.get(of) ?? set.uses[of].clips[0];
 			if (clip) playUse('hullEcho', { clip, scale: share, pan, lowpass: cutoffHz, rate });
 		},
 		stop() {
 			pendingAlarm = null;
+			lastPlayed.clear();
 			gunVoices.clear();
 			foeVoices.clear();
 			gunNext = null;
 			for (const voice of live) fade(voice, 0.05);
 			ignition = null;
+			alertVoice = null;
 		},
 		plays: () => ({ ...counts })
 	};

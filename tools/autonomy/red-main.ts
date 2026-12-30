@@ -29,6 +29,9 @@ import { plainFetch, type Send } from './github-calls.ts';
 import type { CheckRun, MainCommit, OpenPr, SweepDeps } from './merge-sweep.ts';
 
 const DAY_MS = 24 * 3_600_000;
+const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
+/** A `ci.yml` run finished longer ago than this has been read by many sweeps (#3929). */
+const SETTLED_MS = 3 * 3_600_000;
 const MAX_TESTS = 5;
 /** Bugs filed per sweep: the first live run must not back-fill a whole day at once. */
 export const MAX_FILINGS = 2;
@@ -92,11 +95,79 @@ export function namesTest(body: string, key: string): boolean {
 	return body.includes(parts[0]!) && body.includes(parts[parts.length - 1]!);
 }
 
+/** One `ci.yml` push run on `main`, as the workflow-runs list returns it (#3752). */
+export interface MainCiRun {
+	id: number;
+	headSha: string;
+	status: string;
+	conclusion: string | null;
+	/** Attempt number if present; ties on `id` go to the higher attempt. */
+	runAttempt?: number;
+	/** Optional filters; when present, only main `push` runs of `ci.yml` count. */
+	event?: string;
+	headBranch?: string | null;
+	path?: string;
+	/** When the run last changed; a re-run moves it (#3929). */
+	updatedAt?: string;
+}
+
+/** Each main merge's latest `ci.yml` push run: the highest id, then the highest attempt. */
+function latestMainRuns(runs: readonly MainCiRun[]): Map<string, MainCiRun> {
+	const latestBySha = new Map<string, MainCiRun>();
+	for (const r of runs) {
+		if (!r.headSha) continue;
+		if (r.event !== undefined && r.event !== 'push') continue;
+		if (r.headBranch !== undefined && r.headBranch !== 'main') continue;
+		if (r.path !== undefined && r.path !== CI_WORKFLOW_PATH) continue;
+		const prev = latestBySha.get(r.headSha);
+		if (
+			!prev ||
+			r.id > prev.id ||
+			(r.id === prev.id && (r.runAttempt ?? 1) > (prev.runAttempt ?? 1))
+		) {
+			latestBySha.set(r.headSha, r);
+		}
+	}
+	return latestBySha;
+}
+
+/**
+ * Main merge SHAs whose latest `ci.yml` push run completed with `success`
+ * (#3752). Both `ci` and `visual` are jobs of `.github/workflows/ci.yml`, so a
+ * successful run means both passed and per-commit check-run reads can be
+ * skipped. Anything else (failed, cancelled, unfinished, or absent) stays out
+ * and is read as before.
+ */
+export function greenMainShas(runs: readonly MainCiRun[]): Set<string> {
+	const green = new Set<string>();
+	for (const [sha, run] of latestMainRuns(runs)) {
+		if (run.status === 'completed' && run.conclusion === 'success') green.add(sha);
+	}
+	return green;
+}
+
+/**
+ * Main merge SHAs whose latest `ci.yml` push run completed, whatever its
+ * result, and last changed over 3 hours ago (#3929). Every sweep since has read
+ * it, and a finished run does not change; a re-run moves `updatedAt`, so it is
+ * read again. A run with no readable time stays out and is read.
+ */
+export function settledMainShas(runs: readonly MainCiRun[], now: Date): Set<string> {
+	const settled = new Set<string>();
+	for (const [sha, run] of latestMainRuns(runs)) {
+		const age = now.getTime() - Date.parse(run.updatedAt ?? '');
+		if (run.status === 'completed' && age > SETTLED_MS) settled.add(sha);
+	}
+	return settled;
+}
+
 export interface RedDeps {
 	repo: string;
 	now(): Date;
 	log(line: string): void;
 	mainCommits: SweepDeps['mainCommits'];
+	/** Main's `ci.yml` push runs for the window, to skip per-commit check-run reads on green (#3752) and settled (#3929) merges. */
+	mainCiRuns?(since: Date): Promise<MainCiRun[]>;
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	listOpenPrs(): Promise<OpenPr[]>;
 	/** Test names a failed job's log reports; [] when it cannot be read. */
@@ -366,9 +437,22 @@ export async function runRedCi(sweepDeps: RedDeps): Promise<RedAction[]> {
 
 	// Main, oldest merge first, so the first failure files the bug.
 	const main = await deps.mainCommits(since);
+	const chain = firstParentChain(main.headSha, main.commits);
+	let skip = new Set<string>();
+	if (chain.length > 0 && deps.mainCiRuns) {
+		try {
+			const runs = await deps.mainCiRuns(since);
+			skip = new Set([...greenMainShas(runs), ...settledMainShas(runs, now)]);
+		} catch (e) {
+			deps.log(
+				`red ci: could not list main ci.yml runs (${(e as Error).message}); reading each commit`
+			);
+		}
+	}
 	let filed = 0;
 	for (const family of FAMILIES)
-		for (const c of firstParentChain(main.headSha, main.commits)) {
+		for (const c of chain) {
+			if (skip.has(c.sha)) continue;
 			try {
 				const red = await redRun(deps, c.sha, family);
 				if (!red || reported.has(reportKey(red))) continue;
@@ -495,6 +579,42 @@ export function redDeps(
 		now: base.now,
 		log: base.log,
 		mainCommits: base.mainCommits,
+		async mainCiRuns(since) {
+			type RawRun = {
+				id: number;
+				head_sha?: string | null;
+				status?: string | null;
+				conclusion?: string | null;
+				run_attempt?: number | null;
+				event?: string | null;
+				head_branch?: string | null;
+				path?: string | null;
+				updated_at?: string | null;
+			};
+			const created = encodeURIComponent(`>=${since.toISOString()}`);
+			const out: MainCiRun[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const body = await api<{ workflow_runs?: RawRun[] }>(
+					`/actions/workflows/ci.yml/runs?branch=main&event=push&created=${created}&per_page=100&page=${page}`
+				);
+				const rows = body.workflow_runs ?? [];
+				for (const r of rows) {
+					out.push({
+						id: r.id,
+						headSha: r.head_sha ?? '',
+						status: r.status ?? '',
+						conclusion: r.conclusion ?? null,
+						...(typeof r.run_attempt === 'number' ? { runAttempt: r.run_attempt } : {}),
+						...(r.event != null ? { event: r.event } : {}),
+						...(r.head_branch !== undefined ? { headBranch: r.head_branch } : {}),
+						...(r.path != null ? { path: r.path } : {}),
+						...(r.updated_at != null ? { updatedAt: r.updated_at } : {})
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
 		checkRuns: base.checkRuns,
 		listOpenPrs: base.listOpenPrs,
 		async failedTests(job) {

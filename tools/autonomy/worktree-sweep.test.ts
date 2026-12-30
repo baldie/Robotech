@@ -47,6 +47,7 @@ describe('decide', () => {
 		expect(keepReason({ scope: 'main' })).toBe('main checkout');
 		expect(keepReason({ scope: 'refresh' })).toBe('Robotech-refresh');
 		expect(keepReason({ scope: 'latest' })).toBe('Robotech-latest (npm run latest)');
+		expect(keepReason({ scope: 'nightly' })).toBe('Robotech-nightly (the nightly perf run)');
 		expect(keepReason({ scope: 'outside' })).toMatch(/outside/);
 		expect(keepReason({ current: true })).toMatch(/runs in it/);
 		expect(keepReason({ locked: true })).toBe('locked');
@@ -116,6 +117,7 @@ describe('scopeOf', () => {
 		expect(scopeOf('/c/Users/David/Robotech-issue-3', win, true)).toBe('ours');
 		expect(scopeOf('C:\\Users\\David\\robotech-refresh', win, true)).toBe('refresh');
 		expect(scopeOf('/c/Users/David/Robotech-latest', win, true)).toBe('latest');
+		expect(scopeOf('/c/Users/David/Robotech-nightly', win, true)).toBe('nightly');
 		expect(scopeOf('C:/Users/David/.codex/w/Robotech', win, true)).toBe('outside');
 		expect(normPath('/c/x/', true)).toBe('c:/x');
 	});

@@ -25,6 +25,7 @@ import { PARAPET } from '../city/roofs';
 import type { CitySim } from '../city/simCity';
 import { streetProps } from '../city/street';
 import type { Vec3 } from '../math';
+import { isRuinId } from './ruinPlans';
 
 export const BIRDS = {
 	/** How many flocks, and how many places there are for them to sit. */
@@ -157,7 +158,11 @@ export function layPerches(
 	t: BirdTuning = BIRDS
 ): Perch[] {
 	const rnd = seeded((town.seed ^ 0x3239_b1d) >>> 0);
-	const roofs = town.buildings.map((b, k) => roofEdge(roofPart(b), b.parapet, k, town.streets));
+	const roofs = town.buildings.flatMap((b, k) => {
+		// Standing ruins (#3405) are open shells, trusses or broken roofs: flocks perch on houses and trees.
+		if (b.prefab && isRuinId(b.prefab.id)) return [];
+		return [roofEdge(roofPart(b), b.parapet, k, town.streets)];
+	});
 	const tops = trees.map(({ x, y, z, id, scale }): Perch => ({
 		x,
 		y,
@@ -187,6 +192,13 @@ export function layPerches(
 export const townTrees = (sim: CitySim): TallTree[] =>
 	streetProps(sim).flatMap(({ item, x, y, z, yaw, scale }, id) => {
 		if (!isTreeItem(item) || scale < TREE.grown) return [];
+		// Dead trees in the outer ruins and desert trees stand past the town's flocks (#3407).
+		if (
+			item === 'nature/dead-tree' ||
+			item === 'nature/dead-desert-tree' ||
+			item === 'nature/joshua-tree'
+		)
+			return [];
 		const [ox, oz] = CROWNS[item] ?? [0, 0];
 		const [s, c] = [Math.sin(yaw) * scale, Math.cos(yaw) * scale];
 		const top = y + itemSize(item)[1] * scale;

@@ -1,6 +1,7 @@
 // Nothing a Soldier does hangs on what was worked out of a house's map before (#3569). These passed before it was sliced too.
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
+import { isRuinId } from './ruinPlans';
 import { SOLDIER, stepSoldier } from './soldier';
 import { goOn, openTown, sentIn, waysOf } from './soldierIndoors.checks';
 import { coldTown, hears, SAMPLE, SEED } from './soldierMaps.checks';
@@ -19,7 +20,8 @@ describe("what a house's map being worked out by the tick leaves as it was (#356
 
 	it('is the same whatever had come down in the run it was first worked out in', () => {
 		// The run before: every other house down.
-		for (const id of layout.buildings.keys()) {
+		for (const [id, b] of layout.buildings.entries()) {
+			if (b.prefab && isRuinId(b.prefab.id)) continue;
 			const w = coldTown(SEED);
 			hears(w, SEED, id, 4, { fallen: (b) => b !== id });
 			const { doors, lookouts } = waysOf(w, id);

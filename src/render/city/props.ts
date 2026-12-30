@@ -11,6 +11,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { dressCity, type Placement } from '../../core/city/dressing';
+import { attachmentsOf } from '../../core/city/attachments';
 import { hungLanterns } from '../../core/city/lanterns';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
@@ -34,6 +35,7 @@ import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
 import {
 	InstanceSet,
 	loadKit,
+	placementMatrix,
 	proceduralSource,
 	type Charrer,
 	type Hazard,
@@ -94,12 +96,27 @@ export interface CityProps {
 	 */
 	rubbleOf(car: Placement): ItemRef | null;
 	refresh(items: ReadonlySet<ItemRef>): void;
+	/** What hangs on a building's walls (`Placement.hungOn`, #3407: a ruin's vines), which goes down with it. */
+	readonly hung: {
+		/** Building `id` starts down: what hangs on it sinks with it, by `move`. */
+		fell(id: number): void;
+		/** Puts what hangs on a sinking building (dx, dy, dz) m from where it hung. */
+		move(id: number, dx: number, dy: number, dz: number): void;
+		/** Building `id` is rubble: what hung on it goes. */
+		settle(id: number): void;
+		/** A new run: every building stands, and what hangs on it with it. */
+		reset(): void;
+	};
 	/**
 	 * A load of the street's own that the capture should wait for with the
 	 * props (#1060: the air conditioners' kit). Call before the props settle:
 	 * as the biome is built.
 	 */
 	holdSettle?(load: Promise<unknown>): void;
+	/** Building `id` coming down (#3775): the props owned by it go with it. */
+	fell?(id: number): void;
+	/** A new run: every building's props back. */
+	stand?(): void;
 	dispose(): void;
 }
 
@@ -114,7 +131,8 @@ export function createCityProps(
 		look,
 		extra = [],
 		dressing = dressCity(layout, { lowPower }),
-		signals = false
+		signals = false,
+		owners
 	}: {
 		lowPower: boolean;
 		look: CityLook;
@@ -130,6 +148,8 @@ export function createCityProps(
 		 * same objects the world's boxes came from, so a prop and its box are one.
 		 */
 		dressing?: readonly Placement[];
+		/** Which building each placed prop belongs to (#3775): a fallen building takes its own. */
+		owners?: ReadonlyMap<Placement, number>;
 	}
 ): CityProps {
 	const root = new Mesh('City props', scene);
@@ -149,21 +169,59 @@ export function createCityProps(
 	for (const p of placements)
 		if (p.item.startsWith('rivercars/') && isCar(p.item))
 			carOf.set({ ...p, item: rubbleFor(p.x, p.z) }, p);
+	// What hangs on a building (#3407, a ruin's vines): the items on each, the
+	// buildings sinking now with how far, and those that are rubble.
+	const hangers = new Map<number, Set<ItemRef>>();
+	for (const p of placements)
+		if (p.hungOn !== undefined)
+			hangers.set(p.hungOn, (hangers.get(p.hungOn) ?? new Set<ItemRef>()).add(p.item));
+	const sinking = new Map<number, { dx: number; dy: number; dz: number }>();
+	const settled = new Set<number>();
+	const sinkPoser: Poser = (p, out, at) => {
+		const by = p.hungOn === undefined ? undefined : sinking.get(p.hungOn);
+		if (!by) return false;
+		placementMatrix(out, at, p);
+		out[at * 16 + 12]! += by.dx;
+		out[at * 16 + 13]! += by.dy;
+		out[at * 16 + 14]! += by.dz;
+		return true;
+	};
 	let gone: ((car: Placement) => boolean) | null = null;
 	let cleared: ((car: Placement) => boolean) | null = null;
+	// Props mounted on or beside a building (#3775): read through the shared attachment record (#1762).
+	const byBuilding = new Map<number, Set<ItemRef>>();
+	const ownedItems = new Set<ItemRef>();
+	if (owners)
+		for (const [p, b] of owners) {
+			ownedItems.add(p.item);
+			let items = byBuilding.get(b);
+			if (!items) byBuilding.set(b, (items = new Set()));
+			items.add(p.item);
+		}
+	const hiddenItems = new Set<ItemRef>();
+	const attachments = attachmentsOf(layout);
+	if (ownedItems.size) attachments.reset();
+	let seenVersion = attachments.version;
 	// A car's rubble shows once it is gone, never once it is cleared (#1129).
 	const hider: Hider = (p) => {
+		if (p.hungOn !== undefined && settled.has(p.hungOn)) return true;
 		const car = carOf.get(p);
 		if (car) return !gone?.(car) || !!cleared?.(car);
+		const owner = owners?.get(p);
+		if (owner !== undefined && attachments.hasFallen(owner)) return true;
 		return !!gone?.(p) || !!cleared?.(p);
 	};
 
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
 	let swing: Poser | null = null;
-	// The breakables' pose first, then the lanterns' swing (#1056): one poser for the set.
-	const posing = (): Poser | null =>
-		poser && swing ? (p, out, at) => poser!(p, out, at) || swing!(p, out, at) : (poser ?? swing);
+	// The breakables' pose first, then the lanterns' swing (#1056), then a falling
+	// building's sink (#3407): one poser for the set.
+	const posing = (): Poser | null => {
+		const all = [poser, swing, hangers.size ? sinkPoser : null].filter((q) => q !== null);
+		if (all.length < 2) return all[0] ?? null;
+		return (p, out, at) => all.some((q) => q(p, out, at));
+	};
 	let charrer: Charrer | null = null;
 	let hazard: Hazard | null = null;
 	let nudge: Nudge | null = null;
@@ -228,7 +286,13 @@ export function createCityProps(
 				set.setEye(eye);
 				if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
 					gathered.copyFrom(eye);
+					seenVersion = attachments.version;
+					if (attachments.hasAnyFallen) for (const item of ownedItems) hiddenItems.add(item);
 					set.updateFixed(eye);
+				} else if (ownedItems.size && attachments.version !== seenVersion) {
+					seenVersion = attachments.version;
+					for (const item of ownedItems) hiddenItems.add(item);
+					set.updateFixed(gathered, ownedItems);
 				}
 			});
 			const stats = () => set?.stats();
@@ -241,6 +305,10 @@ export function createCityProps(
 		.then(() => {
 			(globalThis as SettledTarget)[CITY_PROPS_SETTLED] = true;
 		});
+	const refresh = (items: ReadonlySet<ItemRef>) => {
+		if (pools && [...items].some(isStreetLamp)) pools.update();
+		if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
+	};
 	return {
 		root,
 		placements,
@@ -275,12 +343,53 @@ export function createCityProps(
 			if (brokenOf(car.item)) return brokenOf(car.item);
 			return car.item.startsWith('rivercars/') && isCar(car.item) ? rubbleFor(car.x, car.z) : null;
 		},
-		refresh(items) {
-			if (pools && [...items].some(isStreetLamp)) pools.update();
-			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
+		refresh,
+		hung: {
+			fell(id) {
+				if (hangers.has(id) && !settled.has(id)) sinking.set(id, { dx: 0, dy: 0, dz: 0 });
+			},
+			move(id, dx, dy, dz) {
+				if (!sinking.has(id)) return;
+				sinking.set(id, { dx, dy, dz });
+				refresh(hangers.get(id)!);
+			},
+			settle(id) {
+				const items = hangers.get(id);
+				if (!items || settled.has(id)) return;
+				sinking.delete(id);
+				settled.add(id);
+				refresh(items);
+			},
+			reset() {
+				const items = new Set(
+					[...sinking.keys(), ...settled].flatMap((id) => [...hangers.get(id)!])
+				);
+				if (!items.size) return;
+				sinking.clear();
+				settled.clear();
+				refresh(items);
+			}
 		},
 		holdSettle(load) {
 			holds.push(load);
+		},
+		fell(id) {
+			if (!ownedItems.size) return;
+			attachments.fell(id);
+			seenVersion = attachments.version;
+			const items = byBuilding.get(id);
+			if (!items) return;
+			for (const item of items) hiddenItems.add(item);
+			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
+		},
+		stand() {
+			if (!ownedItems.size) return;
+			attachments.reset();
+			seenVersion = attachments.version;
+			if (!hiddenItems.size) return;
+			const items = new Set(hiddenItems);
+			hiddenItems.clear();
+			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
 		},
 		dispose() {
 			disposed = true;

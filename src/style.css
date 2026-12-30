@@ -565,29 +565,49 @@ body[data-usekey='old'] #drop {
 	list-style: none;
 	margin: 0;
 	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-2);
 }
-#own-music-list li {
-	padding: var(--ui-space-1) 0;
+.own-music-slot {
+	display: flex;
+	align-items: stretch;
+	gap: var(--ui-space-2);
 }
-.own-music-row {
+#settings .own-music-slot-pick {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: stretch;
+	gap: 0.15rem;
+	padding: var(--ui-space-2) var(--ui-space-3);
+	text-align: left;
+}
+.own-music-slot-top {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: baseline;
-	gap: var(--ui-space-1) var(--ui-space-3);
+	gap: 0.15rem var(--ui-space-3);
 }
-.own-music-state {
-	overflow-wrap: anywhere;
-}
-.own-music-file {
+.own-music-slot-sub {
 	display: block;
 	overflow-wrap: anywhere;
+}
+#settings .own-music-slot-reset {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 var(--ui-space-3);
 }
 #own-music-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--ui-space-2);
-	margin-top: var(--ui-space-2);
+	margin-top: var(--ui-space-3);
 }
 #own-music-actions > button {
 	flex: 1 1 10rem;
@@ -620,11 +640,29 @@ body[data-usekey='old'] #drop {
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
-/* The high-score board (#1589): rank, name, score on one line, the run under it; this device's best marked. */
+/* The high-score boards (#1589, #3750): three tabs (City Section 2, Earth, Fastest runs), device best, rank/name/figure. */
 #hiscores-board[hidden],
 #hiscores-list[hidden],
-#hiscores-status[hidden] {
+#hiscores-status[hidden],
+#hiscores-best[hidden] {
 	display: none;
+}
+#hiscores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-2);
+}
+#hiscores-tabs button {
+	flex: 1 1 auto;
+	width: auto;
+	margin: 0;
+	padding: 0 var(--ui-space-3);
+	justify-content: center;
+}
+#hiscores-best {
+	margin: var(--ui-space-2) 0 0;
+	font-variant-numeric: tabular-nums;
 }
 #hiscores-list {
 	margin: var(--ui-space-2) 0 0;
@@ -1064,10 +1102,13 @@ body[data-storm='thick'] #radar {
 #meters .label {
 	min-width: 2.8rem;
 }
-/* The tank's name is longer than theirs, and a bigger tank (#2903) longer still:
-   on a phone its ticks take a second line before they run into its name. */
+/* The tank's name is longer than theirs, and a bigger tank (#2903, #3439) longer still:
+   on desktop all 22 ticks fit on one row; on a phone they sit cleanly on two rows of 11. */
 #meters .meter[data-meter='tank'] .label {
 	flex: none;
+}
+#meters .meter[data-meter='tank'] .ticks {
+	max-width: 17rem;
 }
 #meters .ticks {
 	display: flex;
@@ -1089,6 +1130,25 @@ body[data-storm='thick'] #radar {
 	width: 0.5rem;
 	height: 0.8rem;
 	border-radius: 2px;
+}
+/* The pilot's scrap (#3438), under the tank: a hex nut and a number. */
+#meters .scrap {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+#meters .scrap[hidden] {
+	display: none;
+}
+#meters .scrap .label {
+	min-width: 0;
+}
+#meters .scrap .nut {
+	width: 0.85rem;
+	height: 0.85rem;
+	background: currentColor;
+	mask: radial-gradient(circle, transparent 0.18rem, #000 0.2rem);
+	clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%);
 }
 /* The hull's ticks in the shield's row (#1823): hidden with no hull. The
    row's own gap parts them from the shield's. */
@@ -1432,6 +1492,184 @@ body.ended #carried {
 	display: flex;
 	gap: var(--ui-space-3);
 }
+/* Earth's ending credits roll (#3411): full-screen dark stage with scrolling credits and a skip hint. */
+#credits-roll {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	overflow: hidden;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+#credits-roll[hidden] {
+	display: none;
+}
+#credits-roll .credits-stage {
+	position: relative;
+	flex: 1 1 auto;
+	width: 100%;
+	overflow: hidden;
+	display: flex;
+	justify-content: center;
+}
+#credits-roll .credits-track {
+	width: min(44rem, calc(100% - 2.5rem));
+	padding: 0 0 6rem;
+	will-change: transform;
+}
+#credits-roll .credits-head {
+	text-align: center;
+	margin-bottom: var(--ui-space-6);
+}
+#credits-roll .credits-section {
+	margin: var(--ui-space-5) 0;
+}
+#credits-roll .credits-list {
+	margin: var(--ui-space-2) 0 0;
+}
+#credits-roll .credits-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+	gap: var(--ui-space-1) var(--ui-space-4);
+	padding: var(--ui-space-1) 0;
+}
+#credits-roll .credits-row dt,
+#credits-roll .credits-row dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+#credits-roll .credits-end {
+	text-align: center;
+	margin: var(--ui-space-6) 0 0;
+}
+#credits-roll .credits-skip {
+	flex: 0 0 auto;
+	width: 100%;
+	box-sizing: border-box;
+	text-align: center;
+	margin: 0;
+	padding: var(--ui-space-2) var(--ui-space-3) max(var(--ui-space-3), env(safe-area-inset-bottom));
+	pointer-events: none;
+	white-space: nowrap;
+}
+@media (max-width: 600px) {
+	#credits-roll .credits-row {
+		grid-template-columns: 1fr;
+		gap: 0.15rem;
+	}
+}
+/* Earth's post-run scores screen (#3411): score, optional inline name entry, Earth's top 10, Return to title. */
+#earth-scores {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: max(var(--ui-space-4), env(safe-area-inset-top)) var(--ui-space-4)
+		max(var(--ui-space-4), env(safe-area-inset-bottom));
+	overflow-y: auto;
+	box-sizing: border-box;
+	touch-action: manipulation;
+}
+#earth-scores[hidden] {
+	display: none;
+}
+#earth-scores .earth-scores-card {
+	width: min(34rem, 100%);
+	max-height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-2);
+	margin: auto;
+}
+#earth-scores p {
+	margin: 0;
+	text-align: center;
+}
+#earth-scores .speed-summary[hidden] {
+	display: none;
+}
+#earth-scores .speed-summary {
+	font-variant-numeric: tabular-nums;
+}
+#earth-scores .scores-entry {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-2);
+}
+#earth-scores .scores-entry[hidden] {
+	display: none;
+}
+#earth-scores .scores-entry input {
+	width: min(18ch, 100%);
+	box-sizing: border-box;
+}
+#earth-scores .choices {
+	display: flex;
+	gap: var(--ui-space-3);
+	flex-wrap: wrap;
+	justify-content: center;
+}
+#earth-scores .scores-board {
+	width: 100%;
+	padding: var(--ui-space-3);
+	box-sizing: border-box;
+}
+#earth-scores .scores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	justify-content: center;
+	margin-bottom: var(--ui-space-2);
+}
+#earth-scores .scores-tabs[hidden] {
+	display: none;
+}
+#earth-scores .scores-tabs button {
+	flex: 1 1 auto;
+	padding: 0 var(--ui-space-3);
+}
+#earth-scores .scores-board h3 {
+	margin: 0 0 var(--ui-space-2);
+	text-align: center;
+}
+#earth-scores .scores-board h3[hidden] {
+	display: none;
+}
+#earth-scores .scores-status[hidden],
+#earth-scores .scores-list[hidden] {
+	display: none;
+}
+#earth-scores .scores-list {
+	margin: 0;
+	padding-left: 2.2em;
+	max-height: min(30vh, 15rem);
+	overflow-y: auto;
+}
+#earth-scores .scores-list li {
+	padding: var(--ui-space-1) 0;
+}
+#earth-scores .scores-list b {
+	float: right;
+	font-variant-numeric: tabular-nums;
+}
+#earth-scores .scores-list small {
+	display: block;
+	font-size: var(--ui-step--1);
+	text-transform: none;
+}
+#earth-scores .scores-list .hiscore-name {
+	text-transform: none;
+	overflow-wrap: anywhere;
+}
 #settings .settings-actions > #end-run[hidden],
 #settings .settings-actions > #skip-opening[hidden],
 #settings .settings-actions > #leave-world[hidden] {
@@ -1515,6 +1753,9 @@ body.ended #carried {
 		gap: 1.5px;
 		max-width: 9rem;
 	}
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		max-width: 6.2rem;
+	}
 	:root:root #meters .tick {
 		width: 0.42rem;
 		height: 0.42rem;
@@ -1549,6 +1790,18 @@ body.ended #carried {
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
+	}
+}
+
+/* Portrait phones (#3439): keep the 22-tick Cyclone tank compact in two clean rows of 11. */
+@media (pointer: coarse) and (max-width: 540px) {
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		gap: 1.5px;
+		max-width: 6.2rem;
+	}
+	:root:root #meters .meter[data-meter='tank'] .tick {
+		width: 0.42rem;
+		height: 0.42rem;
 	}
 }
 
@@ -1679,7 +1932,7 @@ body[data-intro='title'] main > h1.visually-hidden {
 }
 @media (orientation: landscape) and (max-height: 30rem) {
 	#economy .store {
-		grid-template-columns: repeat(3, max-content);
+		grid-template-columns: repeat(3, minmax(0, max-content));
 		gap: 0.25rem 0.4rem;
 		max-width: calc(100vw - 13rem);
 	}
@@ -1698,6 +1951,13 @@ body[data-intro='title'] main > h1.visually-hidden {
 	#economy .store .held {
 		display: inline;
 	}
+}
+/* A truck's list has no wallet line of its own (#3438): its title says what there is to spend, on every screen. */
+#economy[data-money='scrap'] .store .title {
+	display: block;
+}
+#economy[data-money='scrap'] .store .held:not([hidden]) {
+	display: inline;
 }
 
 /* The frame capture (#1993, #2122, Dev, `?perf=on`): its result to copy, and the mark while it records. */

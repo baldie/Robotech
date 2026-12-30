@@ -23,6 +23,10 @@
 		"start": 0.1,
 		"end": 3.7906666666666666
 	},
+	"earth_armour_jets_loop": {
+		"start": 0.1,
+		"end": 1.3373333333333333
+	},
 	"car_alarm_1": {
 		"start": 0.1,
 		"end": 1.9986666666666666
@@ -42,5 +46,25 @@
 	"fire_crackle_loop": {
 		"start": 0.1,
 		"end": 14.670666666666667
+	},
+	"earth_pour_loop": {
+		"start": 0.1,
+		"end": 2.788
+	},
+	"earth_storm_loop": {
+		"start": 0.1,
+		"end": 7.097333333333333
+	},
+	"earth_ambiance_loop": {
+		"start": 0.1,
+		"end": 13.092
+	},
+	"earth_salvage_loop_1": {
+		"start": 0.1,
+		"end": 4.793333333333333
+	},
+	"earth_salvage_loop_2": {
+		"start": 0.1,
+		"end": 5.689333333333333
 	}
 }

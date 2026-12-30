@@ -44,6 +44,7 @@ import {
 } from '../core/net/mp/worlds';
 import * as foot from '../core/onfoot';
 import type { Run, RunRules } from '../core/run';
+import { TIMINGS } from '../core/timings/part';
 import { addressOf, createAddressCap, PER_ADDRESS } from './address';
 import { listPath } from '../core/score/board';
 import { answerHttp, type WorldsList } from './http';
@@ -53,9 +54,11 @@ import {
 	createPostGate,
 	createScoreBoard,
 	SCORE_BODY_MOST,
+	type PostGate,
 	type ScoreBoard,
 	type ScoreStore
 } from './scores';
+import { answerTimings, createTimingsBox, memoryFiles, type TimingsFiles } from './timings';
 
 export interface MpServerOptions {
 	/** 0 for a port the OS picks (tests). */
@@ -77,6 +80,10 @@ export interface MpServerOptions {
 	readonly scores?: ScoreStore;
 	/** ...and Earth's, a list of its own at `/scores/earth` (#2906). */
 	readonly earthScores?: ScoreStore;
+	/** ...and Fastest runs, a list of its own at `/scores/speed` (#3750). */
+	readonly speedScores?: ScoreStore;
+	/** Where David's sessions are kept (#3864, src/server/timings); absent, in memory. */
+	readonly timings?: TimingsFiles;
 	/** Maximum number of concurrent rooms before answering `busy` (#2214). */
 	readonly maxRooms?: number;
 	/** Milliseconds an extra empty world stays open before closing (default 60 s, #2214). */
@@ -308,16 +315,26 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		list: 'earth',
 		...(options.earthScores && { store: options.earthScores })
 	});
+	const speedScores = createScoreBoard({
+		list: 'speed',
+		...(options.speedScores && { store: options.speedScores })
+	});
+	// Each board keeps its own post gate so a finished run can submit once to Earth and Fastest runs together (#3750).
 	const boards = new Map(
-		[scores, earthScores].map((board) => [`/scores${listPath(board.list)}`, board])
+		[scores, earthScores, speedScores].map((board) => [
+			`/scores${listPath(board.list)}`,
+			{ board, gate: createPostGate() }
+		])
 	);
-	const gate = createPostGate();
+	const timings = createTimingsBox(options.timings ?? memoryFiles());
+	const timingsGate = createPostGate();
 
 	const http = createServer((req, res) => {
 		const [path = '/', query = ''] = (req.url ?? '/').split('?');
-		const board = boards.get(path);
-		if (board) return void scoresRoute(req, res, board);
+		const route = boards.get(path);
+		if (route) return void scoresRoute(req, res, route.board, route.gate);
 		const asked = new URLSearchParams(query);
+		if (path === '/timings') return void timingsRoute(req, res, asked.get('day'));
 		const answer = answerHttp(
 			{
 				method: req.method ?? 'GET',
@@ -330,21 +347,33 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		res.writeHead(answer.status, answer.headers).end(answer.body);
 	});
 
-	/** `/scores` (#1589), or Earth's: the body read up to its cap (past it, drained and refused), then answered. */
-	function scoresRoute(req: IncomingMessage, res: ServerResponse, board: ScoreBoard) {
+	/** Reads a request's body up to `most` bytes, then hands it on: past it, drained, never kept, and refused by its size alone. */
+	function withBody(
+		req: IncomingMessage,
+		res: ServerResponse,
+		most: number,
+		then: (body: string) => void
+	) {
 		const chunks: Buffer[] = [];
 		let size = 0;
 		req.on('data', (chunk: Buffer) => {
 			size += chunk.length;
-			if (size <= SCORE_BODY_MOST) chunks.push(chunk);
+			if (size <= most) chunks.push(chunk);
 		});
 		req.on('error', () => res.destroy());
-		req.on('end', () => {
-			// Past the cap, a body the answer refuses by its size alone; the rest is never kept.
-			const body =
-				size > SCORE_BODY_MOST
-					? 'x'.repeat(SCORE_BODY_MOST + 1)
-					: Buffer.concat(chunks).toString('utf8');
+		req.on('end', () =>
+			then(size > most ? 'x'.repeat(most + 1) : Buffer.concat(chunks).toString('utf8'))
+		);
+	}
+
+	/** `/scores` (#1589), Earth's (#2906), or Fastest runs (#3750). */
+	function scoresRoute(
+		req: IncomingMessage,
+		res: ServerResponse,
+		board: ScoreBoard,
+		gate: PostGate
+	) {
+		withBody(req, res, SCORE_BODY_MOST, (body) => {
 			const answer = answerScores(
 				{
 					method: req.method ?? 'GET',
@@ -358,6 +387,25 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				gate
 			);
 			res.writeHead(answer.status, answer.headers).end(answer.body);
+		});
+	}
+
+	/** `/timings` (#3864): answered when the files are, while the rooms tick on. */
+	function timingsRoute(req: IncomingMessage, res: ServerResponse, day: string | null) {
+		withBody(req, res, TIMINGS.bytes, (body) => {
+			void answerTimings(
+				{
+					method: req.method ?? 'GET',
+					origin: req.headers.origin,
+					address: addressOf(req.headers),
+					body,
+					day,
+					now: Date.now()
+				},
+				timings,
+				allowed,
+				timingsGate
+			).then((answer) => res.writeHead(answer.status, answer.headers).end(answer.body));
 		});
 	}
 

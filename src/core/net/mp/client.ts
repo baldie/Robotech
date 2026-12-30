@@ -152,8 +152,8 @@ export interface MpClient {
 	reenter(): void;
 	/**
 	 * One tick's hands, in a shared world. Nothing goes up between an `enter`
-	 * and its answer. False while the room has freed this seat for idling and
-	 * nobody has taken the controls again (#3216): the page is out of the world.
+	 * and its answer. False while the room has freed or refused this seat and
+	 * has not seated this page again (#3216, #3802): the page is out of the world.
 	 */
 	hands(record: WireRecord): boolean;
 	/** The page's menu closed (#3029): a player whose seat was freed for idling wants back in. */
@@ -201,6 +201,8 @@ export interface MpClientOptions {
 const RECORDS_A_MESSAGE = 3;
 /** Unacknowledged records kept, oldest let go first: as many as the room remembers (room `SEEN_WINDOW`). */
 const UNACKED_MOST = 600;
+/** Ticks to wait before asking for a seat again after `full` (#3802): stops rapid taps from flooding the room. */
+const RETRY_WAIT_TICKS = 60;
 
 export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOptions): MpClient {
 	let you: SeatId | null = null;
@@ -210,17 +212,39 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let token: string | null = options.token ?? null;
 	let idleWarning: number | null = null;
 	let kicked: 'idle' | 'closed' | null = null;
-	/** Freed by the room and playing again since (#3029, #3216): only then does this page ask for a new seat. */
-	let back = false;
+	/** A `hello` asking for a new seat after being freed or turned away is on its way (#3802). */
+	let asking = false;
+	/** Hands have stayed on the controls since the last seat request (#3802): stops holding a stick from looping on `full`. */
+	let heldHands = false;
+	/** Ticks to wait before asking again after a `full` refusal (#3802). */
+	let retryWait = 0;
 	/** The room's own reading of these records (#3216): both must call the same ones input. */
 	const handsOn = createHandsWatch();
-	/** Hears a record: input ends the idle warning, and a freed page's stay outside. False while it is out. */
+	/** Whether asking for a new seat can still succeed: a closed seat, a lost world or a version mismatch cannot (#3802). */
+	const canRejoin = () => kicked !== 'closed' && (refused === null || refused === 'full');
+	const askSeat = (): boolean => {
+		if (asking || retryWait > 0 || !canRejoin()) return false;
+		asking = true;
+		reseat = true;
+		hello();
+		return true;
+	};
+	/**
+	 * Hears a record: input ends the idle warning, and asks once for a new seat
+	 * when freed or turned away as full (#3216, #3802). False while this page has
+	 * no seat (kicked or refused): nothing goes up and a shared world stands still.
+	 */
 	const heardHands = (record: WireRecord): boolean => {
-		if (handsOn(record)) {
-			idleWarning = null;
-			if (kicked) back = true;
+		const active = handsOn(record);
+		if (active) idleWarning = null;
+		if (retryWait > 0) retryWait--;
+		if (!kicked && !refused) return true;
+		if (!active) {
+			heldHands = false;
+			return false;
 		}
-		return !kicked || back;
+		if (!heldHands && askSeat()) heldHands = true;
+		return false;
 	};
 	let doorsOpen = 0;
 	let arriveDelayMs = 0;
@@ -339,7 +363,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				seated = true;
 				idleWarning = null;
 				kicked = null;
-				back = false;
+				asking = false;
+				heldHands = false;
+				retryWait = 0;
 				if (m.token !== undefined) token = m.token;
 				// A new seat knows nothing parked: the next pose carries it.
 				parkedUp.reset();
@@ -365,6 +391,10 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			case 'bye':
 				kicked = m.why;
 				you = null;
+				asking = false;
+				heldHands = false;
+				retryWait = 0;
+				batch = [];
 				options.onKicked?.(m.why);
 				return;
 			case 'chat': {
@@ -411,12 +441,23 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				// The room let this page go (a long hidden tab): take a new seat.
 				// Not so a world that closed before it ever seated this page (#3023): asking again gets the same.
 				if (m.why === 'gone' && (seated || options.world === undefined)) {
-					// What was on its way when the room freed the seat for idling is no wish to come back.
-					if (kicked && !back) return;
+					// What was on its way when the room freed or refused the seat is no wish to come back (#3216, #3802).
+					if (kicked || refused) return;
+					// Already asked. A pipe that can lose a message may have lost that `hello`: `gone` again says so.
+					if (asking && !link.lossy) return;
 					you = null;
 					reseat = true;
+					asking = true;
 					hello();
-				} else refused = m.why;
+				} else {
+					refused = m.why;
+					you = null;
+					asking = false;
+					heldHands = true;
+					reseat = false;
+					batch = [];
+					if (m.why === 'full') retryWait = RETRY_WAIT_TICKS;
+				}
 				return;
 			case 'snap': {
 				const ack = m.ack;
@@ -492,8 +533,12 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		carsAct: (world) => shared.act(world),
 		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
 		keepAlive() {
-			// An `enter` a lossy pipe may have dropped is said until it is answered: the room takes it once.
-			if (kicked && !back) return;
+			// A `hello` or `enter` a lossy pipe may have dropped is said until it is answered: the room takes it once.
+			if (asking && link.lossy) {
+				hello();
+				return;
+			}
+			if (kicked || refused) return;
 			if (awaiting) sayEnter();
 			else input([]);
 		},
@@ -559,7 +604,7 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			return true;
 		},
 		comeBack() {
-			if (kicked) back = true;
+			if (kicked || refused) askSeat();
 		},
 		letGo() {
 			if (batch.length) input(batch);

@@ -1,6 +1,7 @@
 // Protoculture on Earth (#2897), played as the game plays it: the pilot's hands
 // through `stepRun`, riding, walking, carrying and filling. ./pickups.test has what flies to them.
 import { describe, expect, it } from 'vitest';
+import { warningParts } from '../audio/cycloneWarning';
 import type { RuinSim } from '../city/ruinSim';
 import { reachOf } from '../collision/reach';
 import { itemLoot } from '../hand/itemLoot';
@@ -160,6 +161,14 @@ describe('Protoculture on Earth (#2897)', () => {
 			expect(full - levelOf(after(on, 600, input))!).toBeCloseTo(CELLS.tank / 12, 3);
 		const afoot = beside(begin(), 5);
 		expect(levelOf(after(afoot, 600, STILL))).toBe(5);
+	});
+
+	it('rides down to an empty tank with no warning sound (#3737)', () => {
+		const on = after(beside(begin(), 5), 1, use);
+		const ride = play({ ...on, tank: { ...on.tank!, level: 2 } }, 60 * 25, STILL);
+		// All core says of the tank is that it ran dry.
+		expect(ride.flatMap((s) => Object.keys(s.cells ?? {}))).toEqual(['dry']);
+		expect(ride.flatMap((s) => warningParts(s))).toEqual([]);
 	});
 
 	it('dry, still steers and brakes as it rolls, and never pulls', () => {

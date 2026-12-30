@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { miaPrompt, miaScreenShown, miaWaitLine } from './mia';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFlightInput } from '../../render/devices/flightInput';
+import { createMia, miaPrompt, miaScreenShown, miaWaitLine } from './mia';
 
 describe('the MIA prompt (#441)', () => {
 	it('names the press for the device in hand', () => {
-		expect(miaPrompt('touch')).toBe('Tap to fly again');
-		expect(miaPrompt('mouse')).toBe('Press R to fly again');
-		expect(miaPrompt('gamepad')).toMatch(/^Press \S+ to fly again$/);
+		expect(miaPrompt('touch')).toBe('Tap to try again');
+		expect(miaPrompt('mouse')).toBe('Press F to try again');
+		expect(miaPrompt('gamepad')).toMatch(/^Press \S+ to try again$/);
 	});
 });
 
@@ -20,7 +21,7 @@ describe('the MIA screen of a world of several (#3032)', () => {
 		expect(miaWaitLine(watching, 'touch')).toBe('Watching Ben · back in when the wave is cleared');
 		const many = { ...watching, many: true };
 		expect(miaWaitLine(many, 'touch')).toMatch(/ · tap for the next$/);
-		expect(miaWaitLine(many, 'mouse')).toMatch(/ · R for the next$/);
+		expect(miaWaitLine(many, 'mouse')).toMatch(/ · F for the next$/);
 		expect(miaWaitLine(many, 'gamepad')).toMatch(/ · \S+ for the next$/);
 	});
 
@@ -53,10 +54,10 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 				(id) =>
 					![
 						'music',
-						// Player-supplied local music (#3581), in the menu too.
+						// Player-supplied local music (#3581, #3744), in the menu too.
 						'own-music-pick',
+						'own-music-folder',
 						'own-music-allow',
-						'own-music-files',
 						'own-music-reset',
 						'sound',
 						'experiments-reload',
@@ -92,5 +93,83 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 
 	it('keeps MENU on touch, the one way to the menu without a keyboard', () => {
 		expect(hidden).toContain('body.mia-screen:not(.mia-touch) #menu');
+	});
+});
+
+describe('releases on-foot pointer lock on MIA (#3757)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	class FakeEl {
+		id = '';
+		className = '';
+		textContent = '';
+		innerHTML = '';
+		readonly classList = { toggle: () => {} };
+		readonly listeners = new Map<string, () => void>();
+		setAttribute() {}
+		append() {}
+		addEventListener(type: string, fn: () => void) {
+			this.listeners.set(type, fn);
+		}
+	}
+
+	it('exits pointer lock when dying on foot (single player and multiplayer watching)', () => {
+		const canvas = Object.assign(new EventTarget(), {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+			focus() {
+				page.activeElement = canvas;
+			},
+			requestPointerLock() {
+				page.pointerLockElement = canvas;
+				page.dispatchEvent(new Event('pointerlockchange'));
+				return Promise.resolve();
+			}
+		});
+		const page = Object.assign(new EventTarget(), {
+			activeElement: canvas as unknown,
+			hidden: false,
+			hasFocus: () => true,
+			pointerLockElement: null as unknown,
+			exitPointerLock: vi.fn(() => {
+				page.pointerLockElement = null;
+				page.dispatchEvent(new Event('pointerlockchange'));
+			}),
+			createElement: () => new FakeEl(),
+			createElementNS: () => new FakeEl(),
+			body: new FakeEl()
+		});
+		vi.stubGlobal('document', page);
+		vi.stubGlobal('window', new EventTarget());
+		vi.stubGlobal('navigator', { getGamepads: () => [] });
+
+		const input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		const onRetry = vi.fn();
+		const mia = createMia(new FakeEl() as unknown as HTMLElement, onRetry);
+
+		input.setMode('foot');
+		expect(page.pointerLockElement).toBe(canvas);
+
+		// Dying on foot releases the lock immediately.
+		mia.update(0, 'mouse', false);
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(1);
+
+		// Multiplayer watching after re-locking also releases the lock.
+		mia.update(null, 'mouse', false);
+		canvas.requestPointerLock();
+		expect(page.pointerLockElement).toBe(canvas);
+		mia.update(3000, 'mouse', false, {
+			lostAt: null,
+			watching: 'Ben',
+			many: true,
+			cleared: false
+		});
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(2);
+
+		input.dispose();
 	});
 });
