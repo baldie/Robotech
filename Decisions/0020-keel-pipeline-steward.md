@@ -61,3 +61,14 @@ No critical regression is acceptable. Shipping less, moving work to another acco
 David, in chat with Tower ([#3487](https://github.com/baldie/Robotech/issues/3487)): "Keel should not be in charge of selecting work - that's your jurisdiction. Keel should focus on balancing token spend by turning up or down the number of agents at play." And: "Keel is in charge of the pace file which serves as input into that function. You are in charge of the work queue that goes into that function."
 
 So Keel sets the worker numbers in `pace.json` on `keel-data`, with no PR, inside limits that stay in code ([pace.md](../docs/direction/pace.md)). Tower owns the queue, including which tickets suit AGY. Keel's other changes still go through reviewed PRs.
+
+## Addendum, 2026-12-29: speaking up, and two experiments at once
+
+David, in chat with Scout ([#3860](https://github.com/baldie/Robotech/issues/3860)): "Let's focus on updating the prompts and tooling to make each crew member more effective. Let's take them 1 by 1 starting with Keel." Scout proposed four changes. David: "Yes and crew changes get priority just after bugs".
+
+1. **Speak up.** Keel still does not message David itself. Every Monday it sends him three short lines through Scout: the slowest step, what it costs him, one suggestion. Anything only he can unblock goes to Scout the same day. This replaces the silence in "It never talks to David in chat".
+2. **Look past its limits.** When the best fix needs David's card, Keel files that card with the evidence instead of only logging it. Doing it still waits for his answer.
+3. **Two experiments at once**, only on different steps and judged on different numbers. A risky one runs alone. This replaces "one change at a time". Predeclaring, waiting before judging, the 12 h cooldown and reverting all stay.
+4. **Better measuring.** `npm run flow:metrics` is to measure the wait at each step, so Keel stops counting by hand. This follows in its own PR.
+
+Scout defined "risky" (playbook §5) and wrote the wording; David approved the four changes.

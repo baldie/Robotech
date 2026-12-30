@@ -252,7 +252,8 @@ describe('the Invid Scout and a pilot at a truck (#3151)', () => {
 					stuck.push(`truck ${k}, ${b * 30}°: ${apart(scout.position, pilot).toFixed(2)} m off`);
 			}
 		});
-		expect(seen).toBeGreaterThan(24);
+		// Each truck now shares a stop beside its garage (#3435), so bearings behind the garage wall do not see the truck's side.
+		expect(seen).toBeGreaterThan(12);
 		expect(stuck).toEqual([]);
 	});
 });

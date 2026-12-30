@@ -6,7 +6,7 @@ import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { calm } from '../players/stepWorld.checks';
 import { hands } from '../players/hands.checks';
-import { activeHold, useOffer, type Run } from '../run';
+import { activeHold, repairNow, useOffer, type Run } from '../run';
 import { CELLS } from './cells';
 import * as waves from './invidWaves.checks';
 import { MINE } from './mines';
@@ -245,6 +245,19 @@ describe('taking it (#3438)', () => {
 	});
 });
 
+const BIKE = rules.drive!.standing![0]!.id;
+const healthOf = (run: Run) => run.cars!.find((c) => c.id === BIKE)!.health;
+/** `run` with a repair kit in hand, `heldMs` of it used, and the Cyclone, hurt, at the pilot's right. */
+function besideHurt(run: Run, heldMs = 0): Run {
+	const { position, yaw } = run.foot!;
+	const side = { x: position.x + Math.cos(yaw) * 0.95, z: position.z - Math.sin(yaw) * 0.95 };
+	return {
+		...run,
+		cars: run.cars!.map((c) => (c.id === BIKE ? { ...c, ...side, health: 1 } : c)),
+		repair: { ...run.repair!, toolkit: true, heldMs }
+	};
+}
+
 describe('beside a spot, whatever is in hand (#3438)', () => {
 	it('a hold never throws a canister', () => {
 		const run = at(CAR);
@@ -280,6 +293,43 @@ describe('beside a spot, whatever is in hand (#3438)', () => {
 		const end = last(taken(by));
 		expect(have(end)).toBe(4);
 		expect(end.tank!.level).toBe(1);
+	});
+
+	it('nor mends the hurt Cyclone standing there, nor spends the kit, however long it is held (#3435)', () => {
+		const by = besideHurt(at(CAR));
+		expect(useOffer(by, rules)).toBe('salvage');
+		expect(activeHold(by, rules)).toEqual({ action: 'salvage', heldMs: 0 });
+		// Nothing says or sounds a repair either: the page asks this one.
+		expect(repairNow(by, rules)).toBeNull();
+		const steps = play(by, HOLDS.salvage + HOLDS.repair + 2000, held(Infinity));
+		// The ring is the salvage's own all the way.
+		const going = steps.filter((s) => s.scrap?.working).slice(0, -1);
+		expect(going.length).toBeGreaterThan(60);
+		for (const { run } of going) expect(activeHold(run, rules)?.action).toBe('salvage');
+		const end = last(steps);
+		expect(have(end)).toBe(4);
+		expect(steps.some((s) => s.repair?.repaired)).toBe(false);
+		expect(end.repair).toEqual(by.repair);
+		expect(healthOf(end)).toBe(1);
+		// Let go and held again, with nothing left to salvage, it mends.
+		const let_ = last(play(end, 100));
+		expect(useOffer(let_, rules)).toBe('repair');
+		const mended = play(let_, HOLDS.repair + 500, held(Infinity));
+		expect(mended.filter((s) => s.repair?.repaired)).toHaveLength(1);
+		expect(healthOf(last(mended))).toBeGreaterThan(1);
+		// And a tap, all the while, gets on it.
+		const [pressed] = play(by, 10, held(0));
+		expect(pressed!.run.drive ?? null).toBeNull();
+		expect(last(play(pressed!.run, 10, TAP)).drive).toBeTruthy();
+	});
+
+	it('nor finishes a repair begun before (#3435)', () => {
+		const by = besideHurt(at(CAR), HOLDS.repair - 500);
+		const steps = taken(by);
+		expect(have(last(steps))).toBe(4);
+		expect(steps.some((s) => s.repair?.repaired)).toBe(false);
+		expect(last(steps).repair).toEqual(by.repair);
+		expect(healthOf(last(steps))).toBe(1);
 	});
 });
 

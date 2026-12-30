@@ -81,4 +81,36 @@ describe('a truck’s list on Earth (#2903)', () => {
 		expect(currencyOf({ scrap: 7 })).toEqual({ word: 'scrap', short: 'Not enough scrap' });
 		expect(currencyOf({})).toEqual({ word: 'Protoculture', short: 'Not enough Protoculture' });
 	});
+
+	it('lists all six truck lines with keys 1 to 6, levels, prices, and no extra explanation (#3439)', () => {
+		const six = [
+			{ item: 'tank', level: { now: 0, of: 3 }, price: 6 },
+			{ item: 'blaster', level: { now: 1, of: 3 }, price: 10 },
+			{ item: 'gun', level: { now: 2, of: 3 }, price: 16 },
+			{ item: 'missiles', level: { now: 3, of: 3 }, price: null },
+			{ item: 'canister', level: null, price: 3 },
+			{ item: 'mines', level: null, price: 3 }
+		] as unknown as Parameters<typeof truckChips>[0];
+		const mouse = truckChips(six, () => null, 'mouse');
+		expect(mouse.map((c) => [c.item, c.key, c.level, priceText(c), c.note])).toEqual([
+			['tank', '1', '0/3', 'next 6', null],
+			['blaster', '2', '1/3', 'next 10', null],
+			['gun', '3', '2/3', 'next 16', null],
+			['missiles', '4', '3/3', 'Maxed', null],
+			['canister', '5', null, '3', null],
+			['mines', '6', null, '3', null]
+		]);
+		expect(mouse.every((c) => typeof c.word === 'string' && c.word.length > 0)).toBe(true);
+		expect(new Set(mouse.map((c) => c.word)).size).toBe(6);
+		const pad = truckChips(six, () => null, 'gamepad', 4);
+		expect(pad.map((c) => c.key)).toEqual([null, null, null, null, '▶', null]);
+		expect(truckChips(six, () => null, 'touch').map((c) => c.key)).toEqual([
+			null,
+			null,
+			null,
+			null,
+			null,
+			null
+		]);
+	});
 });

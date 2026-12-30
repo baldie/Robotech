@@ -47,7 +47,8 @@
 //    red-main.ts) names failing tests, an agent PR whose only trouble is a
 //    red `ci` failing just those tests is listed under Skipped as
 //    `red main: waits on #<bug>`: no slot, no follow-up. The red-ci bug goes
-//    first in Next, before follow-ups, in a free slot.
+//    first in Next, before follow-ups. It may take a slot counted for a waiting
+//    follow-up, never one of running work.
 // 3c. A broken live game (#2793): a trusted `bug` titled `Live game broken: …`
 //    goes ahead of everything, the red-ci bug included, as do its fix PR's
 //    follow-up and review. It may take a slot counted for a waiting follow-up.
@@ -1171,15 +1172,15 @@ export function plan(input: {
 	const live = fresh.filter((i) => i.tier === 'live-broken');
 	const fixTaken = take(liveFix, followRoom);
 	const liveTaken = take(live, followRoom - fixTaken);
-	// Then the red-main bug (#1678), in a free slot: nothing merges until it is fixed.
-	const redRoom = Math.max(0, free - liveTaken);
+	// Then the red-main bug (#1678): nothing merges until it is fixed, so it too
+	// may take the slot a waiting follow-up holds.
 	const redTaken = take(
 		fresh.filter((i) => i.tier === 'red-main'),
-		redRoom
+		followRoom - fixTaken - liveTaken
 	);
 	take(
 		followUps.filter((i) => !liveFix.includes(i)),
-		followRoom - fixTaken - liveTaken
+		followRoom - fixTaken - liveTaken - redTaken
 	);
 	take(
 		[...reviews].sort((a, b) => Number(liveBug(b.issue)) - Number(liveBug(a.issue))),
@@ -1198,7 +1199,7 @@ export function plan(input: {
 	localRoom -= forAgy.length;
 	take(
 		tickets.filter((i) => !forAgy.includes(i)),
-		redRoom - redTaken
+		free - liveTaken - redTaken
 	);
 	const queue = queued.map((item, k) => ({
 		...item,

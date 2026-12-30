@@ -94,8 +94,12 @@ export const BUY_PRESS = {
 	capacity: 'buyCapacity',
 	damage: 'buyDamage',
 	armour: 'buyArmour',
-	// The Earth town's trucks' (#2903).
+	// The Earth town's trucks' (#2903, #3439).
 	tank: 'buyTank',
+	blaster: 'buyBlaster',
+	gun: 'buyGun',
+	missiles: 'buyMissiles',
+	canister: 'buyCanister',
 	mines: 'buyMines'
 } as const satisfies Record<Goods, Press>;
 

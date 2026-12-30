@@ -304,13 +304,18 @@ import {
 } from './hand/hand';
 import type { Garages } from './earth/garage';
 import type { GarageDoorEvent, GarageRules } from './earth/garageStep';
-import type { Trucks } from './earth/trucks';
+import { blasterDamageOf, type Trucks } from './earth/trucks';
 import type { TailgateEvent, TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
 import type { Scrap } from './earth/scrap';
 import type { ScrapRules, ScrapTold } from './earth/scrapStep';
 import type { Flowers } from './earth/flowers';
 import type { FlowerRules } from './earth/flowerStep';
+import {
+	hallucinationDisarms,
+	type HallucinationEvent,
+	type HallucinationState
+} from './earth/hallucination';
 import type { Flock } from './earth/birds';
 import type { BirdRules } from './earth/birdStep';
 import type { DoorSwing, SwingDoor } from './earth/swingDoors';
@@ -366,6 +371,7 @@ import {
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import {
+	SCOUT,
 	scoutBodiesNear,
 	scoutTargets,
 	scoutHeld,
@@ -467,7 +473,6 @@ import {
 	type Aim,
 	type GunState,
 	type GunTuning,
-	type RoundsLanded,
 	type Shot
 } from './gun/gun';
 import {
@@ -690,7 +695,7 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
-		/** The swarm experiment (#3507, earth/swarm), put there by the tools or Options > Experimental > Invid swarm (#3511). Absent: the Scouts as shipped. */
+		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
 	} | null;
 	/**
@@ -1373,6 +1378,12 @@ export interface Run {
 	 * is frozen on the killing blow: only its clock moves, for the MIA screen.
 	 */
 	readonly death: DeathState;
+	/**
+	 * Earth pilot harm and post-hit invincibility (#3739): damage accumulated
+	 * toward 1 (MIA) and sim clock ms until which attackers cannot deal damage
+	 * or knockback. Absent at full health with no active invincibility.
+	 */
+	readonly pilotHurt?: PilotHurt;
 	/** Salvos and the gun pod's charge (#442); null with the meters off. */
 	readonly meters: Meters | null;
 	/**
@@ -1513,6 +1524,8 @@ export interface Run {
 	readonly flowers?: Flowers;
 	/** The pilot is in among one's vines (#3371, earth/flowerStep `brushes`). Absent: clear of them. */
 	readonly brushing?: true;
+	/** The Flowers of Life hallucination spell (#3713, earth/hallucination). Absent: clear. */
+	readonly hallucination?: HallucinationState;
 	/** The flocks on the Earth town's roofs (#3239, earth/birds): where each sits, or flies to. Absent without their rules. */
 	readonly birds?: readonly Flock[];
 	/** The Earth town's street doors on the move (#3366, earth/swingDoors). Absent: every one is shut. */
@@ -1753,8 +1766,6 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
-		/** Each foe the rounds that landed this step struck (#3128), for the ear. Absent: none. */
-		readonly landed?: readonly RoundsLanded[];
 		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
 		readonly cue?: 'overheat' | 'dry';
 	};
@@ -1879,8 +1890,8 @@ export interface RunStep {
 	};
 	/** What touched what in the contact step (#971 S3, core/world/contact); absent for nothing. */
 	readonly contacts?: readonly ContactEvent[];
-	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
-	readonly death?: { readonly hull: boolean; readonly mia: boolean };
+	/** Death this step (#441): a hit landed on the bare hull, a surviving pilot hit (#3739), and whether it was the killing blow. */
+	readonly death?: { readonly hull: boolean; readonly mia: boolean; readonly pilot?: true };
 	/**
 	 * Killed on foot on Earth this step (#3461): David's pilot-down sound plays
 	 * instead of the Zentraedi explosion, or under the blast when `blast` is true.
@@ -1954,6 +1965,8 @@ export interface RunStep {
 	readonly flowers?: { readonly torn: Vec3 };
 	/** The pilot came up against a Flower of Life's foliage this step (#3371), on foot or riding: where they were. */
 	readonly brushed?: Vec3;
+	/** Flowers of Life hallucination transitions this step (#3713). */
+	readonly hallucination?: HallucinationEvent;
 	/**
 	 * The targeting beacon this step (#927): taken off its shelf, planted, the
 	 * Destroid's footfall and its volley leaving, the rounds that landed, and
@@ -2734,8 +2747,13 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const crossed = moveWorld ? crossfired(step, rules) : step;
 	// Both hands on a car (#2356): the gun and the missiles are quiet, as is the step that hurled it.
 	// So in a grip (#2418): both hands on the foe, from the grab to the throw.
+	// So under the Flowers of Life hallucination spell or recovery (#3713): combat is temporarily disabled.
 	const armed =
-		was.mode?.carry || step.run.mode?.carry || was.mode?.grip || step.run.mode?.grip
+		was.mode?.carry ||
+		step.run.mode?.carry ||
+		was.mode?.grip ||
+		step.run.mode?.grip ||
+		hallucinationDisarms(step.run.hallucination)
 			? unarmed(input)
 			: input;
 	// The Cyclone's own guns, in armour (#2915).
@@ -2758,8 +2776,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const weathered = (!turned.run.opening && rules.mesa?.code.mesaStep(turned, rules)) || turned;
 	// A cell thrown (#2900) flies, before the Scouts feel it.
 	const thrown = (moveWorld && rules.decoy?.code.cellsFly(weathered, rules)) || weathered;
-	// The pilot has moved: up against a Flower of Life (#3371), or clear of it.
-	const flown = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
+	// The pilot has moved: up against a Flower of Life (#3371), or clear of it,
+	// and lingering in its shelter zone advances the hallucination spell (#3713).
+	const brushed = rules.flowers?.code.brushes(thrown, rules) ?? thrown;
+	const flown = rules.flowers?.code.hallucinate(brushed, rules) ?? brushed;
 	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
 	const blasted = (s: RunStep) => rules.scouts?.soldiers?.blown(s) ?? s;
 	// In the opening (#2913) they walk its rounds.
@@ -3998,7 +4018,8 @@ export type UseOffer =
 
 /**
  * The player's hold on offer now (#1764), the one record the HUD draws its
- * ring from: the repair's beside the damaged Veritech with a kit; else the
+ * ring from: the repair's beside the damaged Veritech with a kit, but at a
+ * shining part (#3438, `repairNow`); else the
  * hangar lift's (#1730), green and stopped with the machine aboard (the Use's
  * `lower` or `raise`); else the beacon's plant (#1868), the Use pressed on a
  * roof and not let go; else a shining part's (#3438); else a mine's (#2901); else the pour's at
@@ -4023,9 +4044,13 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	);
 }
 
-/** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
+/**
+ * What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing.
+ * Nothing at a shining part (#3438), whose hold comes first, as `useOffer` says.
+ */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
-	return ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	const fix = ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	return fix && rules.scrap && rules.scrap.code.salvageNow(run, rules) !== null ? null : fix;
 }
 
 /**
@@ -4050,14 +4075,36 @@ export function mateToMend(run: Run, rules: RunRules): PlayerId | null {
 	return best?.id ?? null;
 }
 
-/** `repairNow` for the pilot's own Veritech, and the racks. */
+/** The standing, hurt Cyclone beside the pilot on foot (#3435); null with none. */
+function hurtBikeBeside(run: Run, rules: RunRules): MovedCar | null {
+	const kit = rules.drive;
+	const { foot: pilot } = run;
+	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.lift || run.death.mia)
+		return null;
+	const bikes = kit.cars.filter((c) => !!kit.tuning.classes[c.cls].bike);
+	const offer = offeredCar(run, rules, pilot, kit.tuning, bikes);
+	if (!offer?.runs) return null;
+	const car = run.cars?.find((c) => c.id === offer.car.id);
+	if (!car || car.dead || car.blown) return null;
+	return car.health < kit.tuning.classes[offer.car.cls].health ? car : null;
+}
+
+/** `repairNow` for the pilot's own Veritech (or Cyclone on Earth, #3435), and the racks. */
 function ownRepair(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
 	if (!r || !run.repair || run.death.mia) return null;
+	const { foot: pilot } = run;
+	if (run.noMachine) {
+		if (!pilot || run.drive || run.tramRide || run.lift) return null;
+		if (run.repair.toolkit) return hurtBikeBeside(run, rules) ? 'repair' : null;
+		return rackAt(r.racks, pilot.position, racksOut(run), r.tuning, facesSpot(run, rules))
+			? 'kit'
+			: null;
+	}
 	const offer = repairOffer(
 		run.repair,
 		r.racks,
-		run.foot?.position ?? null,
+		pilot?.position ?? null,
 		// Its feet, not its pivot (#2359): the hold never reaches through a floor.
 		run.mode && rules.guardian
 			? machineFeet(run.craft, run.mode, rules.guardian.tuning)
@@ -4323,7 +4370,14 @@ function tankStep(
 export function mineNow(run: Run, rules: RunRules): boolean {
 	const { foot: pilot } = run;
 	if (!rules.mines || !run.mines?.held || !pilot?.grounded) return false;
-	if (run.drive || run.tramRide || run.lift || run.death.mia) return false;
+	if (
+		run.drive ||
+		run.tramRide ||
+		run.lift ||
+		run.death.mia ||
+		hallucinationDisarms(run.hallucination)
+	)
+		return false;
 	return !handNow(run, rules) && !besideBike(run, rules);
 }
 
@@ -4606,6 +4660,21 @@ function useRepair(
 			run: { ...run, repair: held.repair },
 			repair: { taken: false, repaired: true, whose: mate }
 		};
+	// Earth's Cyclone (#3435): one kit mends every hit on it.
+	if (run.noMachine) {
+		const bike = hurtBikeBeside(run, rules);
+		if (!bike || !rules.drive) return step;
+		const full = rules.drive.tuning.classes[rules.drive.cars[bike.id]!.cls].health;
+		return {
+			...step,
+			run: {
+				...run,
+				repair: held.repair,
+				cars: run.cars!.map((c) => (c.id === bike.id ? { ...c, health: full } : c))
+			},
+			repair: { taken: false, repaired: true }
+		};
+	}
 	return {
 		...step,
 		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: null } },
@@ -5735,6 +5804,37 @@ export type Victim =
 /** Whose run this is (#2428): what they hit is theirs. */
 export const youOf = (run: Pick<Run, 'you'>): PlayerId => run.you ?? SOLO;
 
+/** Pilot harm and post-hit invincibility on Earth (#3739). */
+export interface PilotHurt {
+	/** Fraction of pilot health lost (0..1); reaching 1 is MIA. */
+	readonly damage: number;
+	/** Sim clock (ms) until which the player is invincible across all attackers; 0 for none. */
+	readonly safeUntil: number;
+}
+
+/** Whether the player is in the brief post-hit invincibility window (#3739). */
+export function pilotInvincible(run: Pick<Run, 'clock' | 'pilotHurt'>): boolean {
+	return !!run.pilotHurt && run.clock < run.pilotHurt.safeUntil - 1e-6;
+}
+
+/** Velocity `(vx, vz)` pushed away from `source` at least `knock` m/s (cancelling any speed toward it). */
+function awayVelocity(
+	vx: number,
+	vz: number,
+	at: { readonly x: number; readonly z: number },
+	source: Vec3,
+	heading: number,
+	knock: number
+): { readonly vx: number; readonly vz: number } {
+	const dx = at.x - source.x;
+	const dz = at.z - source.z;
+	const off = Math.hypot(dx, dz);
+	const [nx, nz] = off > 1e-3 ? [dx / off, dz / off] : [-Math.sin(heading), -Math.cos(heading)];
+	const along = vx * nx + vz * nz;
+	const push = Math.max(0, along) + knock - along;
+	return { vx: vx + nx * push, vz: vz + nz * push };
+}
+
 /** One hit (#971 S2), from any weapon, on any victim: `applyHit` is the only place damage is done. */
 export interface Hit {
 	readonly victim: Victim;
@@ -5961,32 +6061,135 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 		}
 		case 'pilot': {
 			const at = bodyAt(run);
+			if (run.death.mia) return { run, events: [], at, hull: false, shield: null };
+			// Post-hit invincibility (#3739): blocks all attackers without extra damage, knockback, or timer reset.
+			if (!hit.through && pilotInvincible(run))
+				return { run, events: [], at, hull: false, shield: null };
 			// In a car (#810), the car takes it: a few and it dies, and the pilot with it
 			// (#1404, `lostWithCar`). A wreck shields nobody: a hit on one reaches the pilot.
 			// Nor does a bike (#2894): its rider sits in the open, hit as on foot, until it is folded round them (#2915).
-			const plated =
-				hit.through || hit.building !== undefined
-					? null
-					: rules?.drive?.code.armourHit(run.drive, hit.source);
-			if (plated)
-				return { run: { ...run, drive: plated }, events: [], at, hull: false, shield: null };
+			const armourTuning =
+				hit.through || hit.building !== undefined || !run.drive
+					? undefined
+					: rules?.drive?.tuning.classes[run.drive.cls].armour;
+			const guarded =
+				!!armourTuning && !!run.drive?.armour && run.drive.armour.k >= armourTuning.guards;
+			if (guarded) {
+				const plated = rules!.drive!.code.armourHit(run.drive, hit.source);
+				if (plated) {
+					const took = plated !== run.drive;
+					const safe =
+						took && hit.invid === 'scout'
+							? {
+									pilotHurt: {
+										damage: run.pilotHurt?.damage ?? 0,
+										safeUntil: run.clock + SCOUT.claw.invincibleMs
+									}
+								}
+							: {};
+					return {
+						run: { ...run, drive: plated, ...safe },
+						events: [],
+						at,
+						hull: false,
+						shield: null
+					};
+				}
+			}
 			const isBike = !!(run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike);
 			const car = isBike ? null : run.drive;
 			if (car && rules?.drive && !hit.through && !(rules.death && wrecked(car))) {
 				const struck = rules.drive.code.hitCar(car, 1, hit.invid);
-				return { run: { ...run, drive: struck.drive }, events: [], at, hull: false, shield: null };
+				const knocked =
+					hit.invid === 'scout' && !struck.drive.blown && hit.source
+						? {
+								...struck.drive,
+								...awayVelocity(
+									struck.drive.vx,
+									struck.drive.vz,
+									struck.drive,
+									hit.source,
+									struck.drive.heading,
+									SCOUT.claw.knock.car
+								)
+							}
+						: struck.drive;
+				const safe =
+					hit.invid === 'scout' && !struck.drive.blown
+						? {
+								pilotHurt: {
+									damage: run.pilotHurt?.damage ?? 0,
+									safeUntil: run.clock + SCOUT.claw.invincibleMs
+								}
+							}
+						: {};
+				return {
+					run: { ...run, drive: knocked, ...safe },
+					events: [],
+					at,
+					hull: false,
+					shield: null
+				};
+			}
+			if (!rules?.death) return { run, events: [], at, hull: false, shield: null };
+			const prevDamage = run.pilotHurt?.damage ?? 0;
+			const fatal = !!hit.through || guarded || prevDamage + hit.damage >= 1 - 1e-6;
+			if (!fatal) {
+				if (!(hit.damage > 0)) return { run, events: [], at, hull: false, shield: null };
+				const pilotHurt: PilotHurt = {
+					damage: prevDamage + hit.damage,
+					safeUntil:
+						hit.invid === 'scout'
+							? run.clock + SCOUT.claw.invincibleMs
+							: (run.pilotHurt?.safeUntil ?? 0)
+				};
+				let { drive, foot } = run;
+				if (hit.source) {
+					if (drive && isBike) {
+						const v = awayVelocity(
+							drive.vx,
+							drive.vz,
+							drive,
+							hit.source,
+							drive.heading,
+							SCOUT.claw.knock.bike
+						);
+						drive = { ...drive, ...v };
+						if (foot) foot = { ...foot, ...v };
+					} else if (foot && !drive) {
+						const v = awayVelocity(
+							foot.vx,
+							foot.vz,
+							foot.position,
+							hit.source,
+							foot.facing,
+							SCOUT.claw.knock.foot
+						);
+						foot = { ...foot, ...v };
+					}
+				}
+				return {
+					run: {
+						...run,
+						pilotHurt,
+						...(drive !== run.drive ? { drive } : {}),
+						...(foot ? { foot } : {})
+					},
+					events: [],
+					at,
+					hull: false,
+					shield: null
+				};
 			}
 			const lostBike =
-				rules?.death && isBike && hit.invid && run.drive && !run.drive.blown
+				isBike && hit.invid && run.drive && !run.drive.blown
 					? { drive: { ...run.drive, litBy: hit.invid } }
 					: {};
-			const out = rules?.death
-				? {
-						...run,
-						...lostBike,
-						death: pilotKilled(run.death, run.clock, at, hit.source ?? null, hit.building)
-					}
-				: run;
+			const out = {
+				...run,
+				...lostBike,
+				death: pilotKilled(run.death, run.clock, at, hit.source ?? null, hit.building)
+			};
 			return { run: out, events: [], at, hull: false, shield: null };
 		}
 	}
@@ -6362,18 +6565,21 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
 	const orders = relayed.orders;
-	const killer = went.find((w) => w.struck);
-	if (killer)
+	const beforeHarm = next.pilotHurt?.damage ?? 0;
+	for (const w of went) {
+		if (!w.struck || next.death.mia) continue;
 		next = applyHit(
 			next,
 			{
 				victim: { kind: 'pilot' },
-				damage: 1,
-				source: killer.scout.position,
-				invid: killer.scout.kind ?? 'scout'
+				damage: SCOUT.claw.damage,
+				source: w.scout.position,
+				invid: w.scout.kind ?? 'scout'
 			},
 			rules
 		).run;
+	}
+	const pilotHurt = !next.death.mia && (next.pilotHurt?.damage ?? 0) > beforeHarm;
 	const lased = soldiers?.firing(next, went, quarry, rules);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
@@ -6494,7 +6700,15 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 					}
 				}
 			: {}),
-		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+		...(next.death.mia || pilotHurt
+			? {
+					death: {
+						hull: !!step.death?.hull,
+						mia: !!next.death.mia,
+						...(pilotHurt ? { pilot: true as const } : {})
+					}
+				}
+			: {}),
 		...(!run.death.mia && next.death.mia && next.noMachine && !run.drive && !next.drive
 			? { pilotDown: { blast: swarmKilled } }
 			: {})
@@ -8489,9 +8703,7 @@ function stepBody(
 	const carPress =
 		(used && inCar) ||
 		(!inCar &&
-			picks &&
 			!offer &&
-			!fix &&
 			!handPress &&
 			!signalling &&
 			!mining &&
@@ -8499,7 +8711,8 @@ function stepBody(
 			!reaching &&
 			!grappling &&
 			!watching &&
-			!boardable(run, rules));
+			!boardable(run, rules) &&
+			((picks && !fix) || (tapped && fix === 'repair' && !!run.noMachine)));
 	// Nobody gets on the Cyclone with nothing in its tank (#2897).
 	const dryPress = carPress && !inCar && bikeDry(run, rules);
 	const drivePress = carPress && !dryPress;
@@ -8818,7 +9031,8 @@ function stepBody(
 				: handed;
 		const fixed =
 			fix && !watching && onFoot.pilot && !barred
-				? useRepair(taped, fix, mate, pressed, holding, rules)
+				? // The Use still down from something else (./earth/cells `deaf`) mends nothing.
+					useRepair(taped, fix, mate, pressed, holding && !run.cells?.deaf, rules)
 				: taped;
 		const handed2 =
 			onFoot.pilot && !watching && !onFoot.event?.boarded
@@ -9509,10 +9723,13 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (!pilot.grounded) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227) or a throw (#2900) alone only
 	// the hold, its tap left over (#3343; `useAtOnce` has no taps, and a Veritech in reach comes
-	// first): the car may have it.
+	// first): the car may have it. A repair's tap is the car's on Earth alone (#3435), as in `stepBody`.
 	const other = useOffer(run, rules);
 	const spare =
-		(other === 'pull' || other === 'throw' || other === 'fill') &&
+		(other === 'pull' ||
+			other === 'throw' ||
+			other === 'fill' ||
+			(other === 'repair' && !!run.noMachine)) &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
 	if (other && other !== 'roof' && !spare) return null;
@@ -9739,6 +9956,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 		!run.lift &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
+		!hallucinationDisarms(run.hallucination) &&
 		flying(run.mission) &&
 		canShootNow(run.places);
 	const { blaster, fires, cue } = code.stepBlaster(
@@ -9776,7 +9994,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 				next,
 				{
 					victim: { kind: 'scout', id: struck.id },
-					damage: rules.blaster.damage,
+					damage: blasterDamageOf(run.trucks, rules.blaster.damage, rules.trucks?.tuning),
 					shooter: pilot.position,
 					at: shot!.to
 				},

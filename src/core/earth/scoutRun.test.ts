@@ -65,9 +65,10 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 		expect(begin(rulesFor('&scout=off')).scouts).toBeUndefined();
 	});
 
-	it('ends the run with one claw, and the camera has its killer to turn to', () => {
+	it('ends the run after three swipes, and the camera has its killer to turn to', () => {
 		const steps = play(met(), 60 * 15, STAND);
 		const end = steps.at(-1)!;
+		expect(steps.filter((s) => s.death?.pilot)).toHaveLength(2);
 		expect(end.death?.mia).toBe(true);
 		const { mia } = end.run.death;
 		expect(mia?.afoot).toBe(true);
@@ -149,8 +150,12 @@ describe('a run of the Earth town with an Invid Scout in it (#2895)', () => {
 		const heading = Math.atan2(x - from.x, z - from.z);
 		const run: Run = { ...placed, scouts: [scoutAt(world, from, heading)] };
 		const steps = play(run, 1800, STAND);
-		const stood = steps.at(-1)!.run.foot!.position;
-		expect(apart(stood, { x, z }), 'the pilot stood there').toBeLessThan(0.5);
+		const firstHit = steps.findIndex((s) => s.death?.pilot || s.death?.mia);
+		expect(firstHit, 'the Scout reached them').toBeGreaterThan(0);
+		const stood = steps[firstHit - 1]!.run.foot!.position;
+		expect(apart(stood, { x, z }), 'the pilot stood there before the first swipe').toBeLessThan(
+			0.5
+		);
 		const near = Math.min(...steps.map((s) => apart(s.run.scouts![0]!.position, stood)));
 		expect(near, 'how near it came').toBeLessThan(SCOUT.claw.reach);
 		expect(steps.at(-1)!.run.death.mia?.afoot).toBe(true);

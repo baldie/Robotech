@@ -11,6 +11,7 @@ import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
 import { PRESSES } from '../net/messages';
 import { startRun } from '../net/start';
+import { useChips } from '../../ui/hud/chips';
 import { forwardSpeed, GET_OUT_SPEED, type Drive } from './drive';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
@@ -131,6 +132,29 @@ describe('cars on the Use (#1383)', () => {
 		const inside = stepRun(picked.run, use, rules);
 		expect(inside.run.drive).toMatchObject({ id: car.id });
 	});
+
+	it('offers no car beside a repair in Macross City, where a tap does not get in (#3435)', () => {
+		const run = beside();
+		const p = run.foot!.position;
+		// A kit in hand and the hurt Veritech near enough to mend, too far to board.
+		const mending: Run = {
+			...run,
+			repair: { toolkit: true, heldMs: 0 },
+			death: { ...run.death, hits: 1 },
+			craft: { ...run.craft, position: { ...run.craft.position, x: p.x + 9, z: p.z } }
+		};
+		expect(mending.noMachine).toBeFalsy();
+		// The car is there for the taking without the repair.
+		expect(driveOffer({ ...mending, repair: null }, rules)).toBe('in');
+		expect(useOffer(mending, rules)).toBe('repair');
+		const tapped = stepRun(mending, { ...still, exitTap: () => true }, rules).run;
+		expect(tapped.drive ?? null).toBeNull();
+		const offer = driveOffer(mending, rules);
+		expect(offer).toBeNull();
+		const chips = useChips('repair', offer, 'touch', false, 0, null, false);
+		expect(chips.map((c) => c.word)).toEqual(['Repair']);
+	});
+
 	it('floors it on the button held in the step’s foot intent (#1393, #3294), through stepRun', () => {
 		const floor = (gas: boolean): RunInput => ({
 			...still,

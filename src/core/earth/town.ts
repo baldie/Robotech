@@ -27,7 +27,6 @@ import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
-import { layGarages } from './garage';
 import { layAlphaWreck } from './alphaWreck';
 import { atOfficeStair, pickOffice } from './officeStair';
 import { lanesOf, layHomes, middleOf } from './homeBlocks';
@@ -39,7 +38,7 @@ import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { openingStart } from './opening';
 import { STORM } from './storm';
-import { layTrucks } from './trucks';
+import { layStops } from './trucks';
 import { chaseStart } from './invidWaves';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
@@ -324,9 +323,8 @@ export function townLayout(
 		pavement: SIDEWALK,
 		start: townSpawn().position
 	};
-	// Last of all (#2902), off everything else in it, then the trucks (#2903) off those, and the flowers (#3227) off both.
-	const garages = layGarages(town);
-	const trucks = layTrucks({ ...town, garages });
+	// Last of all (#2902, #2903, #3435), off everything else in it: three shared stops (garage + truck + kit), and the flowers (#3227) off them.
+	const { garages, trucks } = layStops(town);
 	const grown = layFlowers({ ...town, seed, garages, trucks });
 	const base: CityLayout = {
 		seed,
