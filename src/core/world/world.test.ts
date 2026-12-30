@@ -49,6 +49,8 @@ import {
 	PROPS_3549,
 	AFTER_3778,
 	PROPS_3778,
+	AFTER_3965,
+	PROPS_3965,
 	RIVER_CARS_1044
 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
@@ -97,7 +99,9 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		// The planters off the road, the doors and the lamps (#3549).
 		...AFTER_3549[name as keyof typeof LAYOUTS],
 		// The planters off street trees and benches too (#3778).
-		...AFTER_3778[name as keyof typeof LAYOUTS]
+		...AFTER_3778[name as keyof typeof LAYOUTS],
+		// Tall poles by their drawn shafts (#3965).
+		...AFTER_3965[name as keyof typeof LAYOUTS]
 	} as (typeof GOLDEN)[keyof typeof LAYOUTS];
 	const layout = make();
 	const placed = dressCity(layout, { lowPower: false });
@@ -252,6 +256,7 @@ describe.each(Object.entries(LAYOUTS))(
 			...PROPS_2840[name as keyof typeof LAYOUTS],
 			...PROPS_3549[name as keyof typeof LAYOUTS],
 			...PROPS_3778[name as keyof typeof LAYOUTS],
+			...PROPS_3965[name as keyof typeof LAYOUTS],
 			// The jam's turned cars (#2545).
 			proxiesJam: AFTER_2545[name as keyof typeof LAYOUTS].proxiesJam
 		};

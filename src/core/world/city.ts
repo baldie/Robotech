@@ -3,7 +3,7 @@ import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../cit
 import { breakKindOf, isPanel, TRUNK } from '../city/breakables';
 import { parkedCars, standingCars, type Placement } from '../city/dressing';
 import { roofCar } from '../city/roofCar';
-import { itemSize } from '../city/kits';
+import { ITEM_POSTS, itemSize, postAt } from '../city/kits';
 import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
@@ -540,8 +540,19 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 			out.set(standing(p.x, p.z, p.yaw, w / 2, d / 2, p.y, p.y + h), p);
 			continue;
 		}
-		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
-		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
+		if (kind === 'tree') {
+			const r = TRUNK * p.scale;
+			const tall = TRUNK_HEIGHT * p.scale;
+			out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
+			continue;
+		}
+		const tall = h * p.scale;
+		if (ITEM_POSTS[p.item]) {
+			const at = postAt(p);
+			out.set(standing(at.x, at.z, p.yaw, at.hx, at.hz, p.y, p.y + tall), p);
+			continue;
+		}
+		const r = Math.min(w, d) * 0.5 * p.scale;
 		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
 	}
 	return out;

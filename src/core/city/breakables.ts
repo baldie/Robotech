@@ -2,7 +2,7 @@ import { drawFrom } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Placement } from './dressing';
-import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, type ItemRef } from './kits';
+import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, postAt, type ItemRef } from './kits';
 
 /**
  * Breakable street props (#224): Macross City's cars are wrecked underfoot (a
@@ -442,8 +442,11 @@ type Standing = Pick<Placement, 'item' | 'x' | 'y' | 'z' | 'yaw' | 'scale'>;
 export function distanceTo(p: Standing, at: Vec3): number {
 	if (isPanel(p.item)) return offBox(p, at);
 	const [w, h, d] = itemSize(p.item);
-	const edge = Math.min(w, d) * 0.5 * p.scale;
-	const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
+	const post = breakKindOf(p.item) === 'pole' ? postAt(p) : null;
+	const cx = post ? post.x : p.x;
+	const cz = post ? post.z : p.z;
+	const edge = post ? Math.max(post.hx, post.hz) : Math.min(w, d) * 0.5 * p.scale;
+	const flat = Math.max(Math.hypot(cx - at.x, cz - at.z) - edge, 0);
 	const dy = Math.max(p.y - at.y, at.y - (p.y + h * p.scale), 0);
 	return Math.hypot(flat, dy);
 }
@@ -471,7 +474,15 @@ export function crossing(p: Standing, from: Vec3, to: Vec3, body: ThroughBody): 
 	const kind = breakKindOf(p.item);
 	const [w, h, d] = itemSize(p.item);
 	const top = p.y + h * p.scale;
-	const r = (kind === 'tree' ? TRUNK : Math.min(w, d) * 0.5) * p.scale + body.reach;
+	const post = kind === 'pole' && !isPanel(p.item) ? postAt(p) : null;
+	const px = post ? post.x : p.x;
+	const pz = post ? post.z : p.z;
+	const r =
+		(kind === 'tree'
+			? TRUNK * p.scale
+			: post
+				? Math.max(post.hx, post.hz)
+				: Math.min(w, d) * 0.5 * p.scale) + body.reach;
 	const c = Math.cos(p.yaw),
 		s = Math.sin(p.yaw);
 	const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
@@ -480,8 +491,8 @@ export function crossing(p: Standing, from: Vec3, to: Vec3, body: ThroughBody): 
 		const t = i / steps;
 		const y = from.y + (to.y - from.y) * t;
 		if (y - body.below > top || y + body.above < p.y) continue;
-		const dx = from.x + (to.x - from.x) * t - p.x,
-			dz = from.z + (to.z - from.z) * t - p.z;
+		const dx = from.x + (to.x - from.x) * t - px,
+			dz = from.z + (to.z - from.z) * t - pz;
 		let inside: boolean;
 		if (kind === 'car' || isPanel(p.item)) {
 			// Into the car's own frame (Babylon's yaw: local x -> (cos, -sin), z -> (sin, cos)).
@@ -970,8 +981,9 @@ export class Breakables {
 		const kind = breakKindOf(p.item)!;
 		const height = itemSize(p.item)[1] * p.scale;
 		// Away from the hit; a hit right on it, any way at all.
-		let dx = p.x - at.x,
-			dz = p.z - at.z;
+		const post = kind === 'pole' && !isPanel(p.item) ? postAt(p) : null;
+		let dx = (post ? post.x : p.x) - at.x,
+			dz = (post ? post.z : p.z) - at.z;
 		const len = Math.hypot(dx, dz);
 		if (len < 0.05) {
 			const a = r() * Math.PI * 2;
