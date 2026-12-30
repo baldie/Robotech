@@ -33,7 +33,6 @@
  *
  * Kept by David, standard on Earth (#3745); `?bigger=off` is the debug kill switch.
  */
-import type { CityLayout } from '../city/layout';
 import {
 	ALERT,
 	clearLine,
@@ -45,13 +44,12 @@ import {
 import { INVID_SOLDIER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
-import { isGone, type World } from '../world/world';
 import { holdsFire, type Shelter } from './flowers';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
 import { heeds, housePosts, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
-import { onGround, openGround, sameFallen, stepOn, type OpenGround, type Spot } from './openGround';
+import { onGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	scoutAt,
@@ -67,6 +65,9 @@ import {
 	type ScoutWorld
 } from './scout';
 import { FLY } from './scoutFly';
+import { soldierGround } from './soldierGround';
+
+export { soldierGround } from './soldierGround';
 
 export const SOLDIER = {
 	size: SOLDIER_SIZE,
@@ -236,42 +237,6 @@ const toward = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
 const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, most);
 const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
-
-interface KeptGround {
-	readonly down: readonly number[];
-	/** What had left the world as it was made (`World.gone`, one set that each run fills afresh). */
-	readonly gone: ReadonlySet<unknown>;
-	readonly ground: OpenGround;
-}
-const grounds = new WeakMap<World, KeptGround>();
-/**
- * The open ground as somebody its size has it: between cars, not over them. Made
- * again when a house comes down, or what has left the street is not what had.
- */
-export function soldierGround(
-	layout: CityLayout,
-	world: World,
-	fallen: (building: number) => boolean = () => false
-): OpenGround {
-	const kept = grounds.get(world);
-	const gone = world.gone;
-	const goneSize = gone?.size ?? 0;
-	let sameGone = kept !== undefined && kept.gone.size === goneSize;
-	if (sameGone && gone)
-		for (const p of gone)
-			if (!kept!.gone.has(p)) {
-				sameGone = false;
-				break;
-			}
-	if (kept && sameGone && sameFallen(layout.buildings.length, fallen, kept.down))
-		return kept.ground;
-	const down: number[] = [];
-	for (let k = 0; k < layout.buildings.length; k++) if (fallen(k)) down.push(k);
-	const boxes = world.boxes.filter((e) => !isGone(world, e));
-	const ground = openGround(layout, boxes, down, SOLDIER.ground);
-	grounds.set(world, { down, gone: new Set(gone), ground });
-	return ground;
-}
 
 const streets = new WeakMap<ScoutWorld['places'], readonly number[]>();
 /** Which of the Scouts' places it goes round: those among the houses, and no Flower of Life. */
