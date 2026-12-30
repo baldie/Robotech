@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
 import { spareBaySample } from './core/audio/liftDeck';
+import { CASSETTE, createCassette, playDisc, songOn, takeDisc } from './core/cassette/cassette';
+import type { CassetteSites, Shop } from './core/cassette/sites';
 import { garageFront } from './core/earth/garage';
 import { townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
+import { STEP_MS } from './core/loop';
+import { gunner, SMALL } from './core/net/mp/coop.checks';
+import { record } from './core/net/mp/script.checks';
+import { createSharedRoom } from './core/net/mp/sharedRoom.checks';
+import type { Run, RunRules } from './core/run';
 import { riseOf, SPARE } from './core/spare/spare';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
+import { createCassetteAudio, type SongElement } from './ui/cassetteAudio';
 import source from './main.ts?raw';
 import spaceRulesSource from './core/net/rules.ts?raw';
 
@@ -634,4 +642,179 @@ describe('silences Earth loops, town bed, and soundtrack on Victory, credits, an
 		expect(source).toContain('const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;');
 		expect(source).toContain('!paused && !audioEnded && run.drive.cls !==');
 	});
+});
+
+describe("shared-world return keeps the disc's song in sync (#3759)", () => {
+	function resetBody(): string {
+		const start = source.indexOf('function reset(');
+		expect(start).toBeGreaterThan(-1);
+		return source.slice(start, source.indexOf('\n}', start));
+	}
+
+	/** Whether `reset()` in `main.ts` rewinds `cassetteAudio` under `(inWorld, sharedWorld)`. */
+	function mainResetRewindsCassette(body: string, inWorld: boolean, sharedWorld: boolean): boolean {
+		const guarded = /if\s*\(([^)]+)\)\s*\{\s*cassetteAudio\?\.rewind\(\);/.exec(body);
+		if (!guarded) return body.includes('cassetteAudio?.rewind();');
+		const cond = guarded[1]!.replace(/\s+/g, '');
+		if (cond === '!inWorld&&!sharedWorld' || cond === '!sharedWorld&&!inWorld')
+			return !inWorld && !sharedWorld;
+		if (cond === '!inWorld') return !inWorld;
+		if (cond === '!sharedWorld') return !sharedWorld;
+		throw new Error(`unexpected cassette rewind guard in reset(): ${guarded[1]}`);
+	}
+
+	function fakeSongPlayer() {
+		const param = () => ({
+			value: 0,
+			setTargetAtTime() {},
+			cancelScheduledValues() {},
+			setValueAtTime() {},
+			linearRampToValueAtTime() {}
+		});
+		const node = () => ({ connect: (to: unknown) => to, disconnect() {} });
+		const ctx = {
+			state: 'running',
+			currentTime: 0,
+			sampleRate: 8000,
+			createMediaElementSource: () => node(),
+			createGain: () => Object.assign(node(), { gain: param() }),
+			createStereoPanner: () => Object.assign(node(), { pan: param() })
+		};
+		const out = node();
+		const el: SongElement & { paused: boolean; ended: boolean } = {
+			src: '',
+			loop: false,
+			preload: '',
+			currentTime: 0,
+			paused: true,
+			ended: false,
+			canPlayType: (type) => (type.includes('ogg') ? 'probably' : ''),
+			play() {
+				this.paused = false;
+				return Promise.resolve();
+			},
+			pause() {
+				this.paused = true;
+			}
+		};
+		const audio = createCassetteAudio(
+			{ bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode }) },
+			{ element: () => el, verb: false, song: { ogg: 'song.ogg', aac: 'song.m4a' } }
+		);
+		return { audio, el };
+	}
+
+	it('skips rewinding cassetteAudio and clearing disc flags when returning in a shared world', () => {
+		expect(source).toMatch(
+			/if \(downed && prev\.death\.mia && !run\.death\.mia\) \{\s*reset\(true, true\);\s*\}/
+		);
+		const body = resetBody();
+		expect(body).toMatch(
+			/if \(!inWorld && !sharedWorld\) \{\s*cassetteAudio\?\.rewind\(\);\s*discInserted = false;\s*discSongEnded = false;\s*\}/
+		);
+		expect(mainResetRewindsCassette(body, true, true)).toBe(false);
+		expect(mainResetRewindsCassette(body, false, true)).toBe(false);
+		expect(mainResetRewindsCassette(body, false, false)).toBe(true);
+	});
+
+	// The game's own song, and a returning player's own file in the disc slot (#3581, #3744).
+	it.each([
+		["the game's song", null],
+		['their own song in the disc slot', 'blob:own-disc']
+	])(
+		'keeps a returning player level with their teammate on a playing disc in a real shared room: %s',
+		async (_, own) => {
+			const shop: Shop = {
+				building: 0,
+				door: { a: [0, 0], b: [2, 0], out: [0, 1], y0: 0, y1: 3, shop: true, street: true },
+				at: { x: 0, y: 0, z: 5 },
+				out: { x: 0, z: 1 },
+				sign: 'RADIO',
+				top: 0.8,
+				yaw: 0
+			};
+			const sites: CassetteSites = { stores: [shop], stereos: [shop] };
+			const rules: RunRules = {
+				...SMALL,
+				cassette: { sites, tops: () => 0, tuning: CASSETTE }
+			};
+			let seated = 0;
+			const startSeat = (): Run => {
+				const i = seated++;
+				const base = gunner(i, rules);
+				const cassette = playDisc(takeDisc(createCassette(sites), 0), 0, base.clock - 30_000);
+				if (i === 1) {
+					const at = base.craft.position;
+					return {
+						...base,
+						cassette,
+						death: {
+							hits: 3,
+							hitAt: base.clock,
+							mia: { atMs: base.clock, afoot: false, at, from: null, wave: 0 }
+						}
+					};
+				}
+				return { ...base, cassette };
+			};
+
+			const h = createSharedRoom({
+				players: 2,
+				rules,
+				world: { start: startSeat },
+				script: (i, t) => record(t, { fire: i === 0 && t > 20 })
+			});
+			const body = resetBody();
+			const ear = {
+				eye: { x: 0, y: 0, z: 0 },
+				target: { x: 0, y: 0, z: 1 },
+				up: { x: 0, y: 1, z: 0 }
+			};
+			const players = [fakeSongPlayer(), fakeSongPlayer()] as const;
+			if (own) players[1].audio.setOverride(own);
+			// Both players have been listening for 30 s when the wave finishes.
+			for (const p of players) p.el.currentTime = 30;
+
+			let prevMia = true;
+			let returned = false;
+			const frameBoth = async () => {
+				for (let i = 0; i < 2; i++) {
+					const run = h.pages[i]!.run;
+					if (!run) continue;
+					const playing = songOn(run.cassette, run.clock);
+					players[i]!.audio.frame(shop.at, playing, ear, false);
+					await Promise.resolve();
+					if (!players[i]!.el.paused && !players[i]!.el.ended)
+						players[i]!.el.currentTime += STEP_MS / 1000;
+				}
+			};
+
+			for (let t = 0; t < 260 && !returned; t++) {
+				h.run(1);
+				const p1 = h.pages[1]!.run;
+				if (p1 && prevMia && !p1.death.mia) {
+					returned = true;
+					if (mainResetRewindsCassette(body, true, true)) players[1]!.audio.rewind();
+					// Another moment's slot changing hands the disc its same file again (`syncCustomMusic`).
+					if (own) players[1]!.audio.setOverride(own);
+				}
+				if (p1) prevMia = !!p1.death.mia;
+				await frameBoth();
+			}
+
+			expect(returned, 'seat 1 should return after wave 1 clears').toBe(true);
+			if (own) expect(players[1]!.el.src).toBe(own);
+			expect(players[1]!.el.currentTime).toBeGreaterThan(30);
+			expect(Math.abs(players[1]!.el.currentTime - players[0]!.el.currentTime)).toBeLessThan(0.05);
+
+			// Sibling path: retrying after MIA in a shared world without waves (`inWorld = false, sharedWorld = true`).
+			const beforeNoWaves = players[1]!.el.currentTime;
+			if (mainResetRewindsCassette(body, false, true)) players[1]!.audio.rewind();
+			expect(players[1]!.el.currentTime).toBe(beforeNoWaves);
+
+			// Single-player restart (`inWorld = false, sharedWorld = false`) still rewinds to 0:00.
+			if (mainResetRewindsCassette(body, false, false)) players[1]!.audio.rewind();
+			expect(players[1]!.el.currentTime).toBe(0);
+		}
+	);
 });
