@@ -5377,8 +5377,7 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
-		// A mine in hand (#2901) and going off: seen, heard and scorched as a car's blast is.
-		if (step.hand?.picked === 'mine') shieldSound.chime();
+		// A mine going off (#2901): seen, heard and scorched as a car's blast is.
 		for (const at of step.mines?.blew ?? []) {
 			cityHit()?.('missile', at);
 			carBlasts.push(at);

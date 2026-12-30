@@ -1,14 +1,14 @@
 /**
  * Proximity mines on Earth, heard (#3458): David's own recordings for planting
  * (`earth_mine_plant`) and arming (`earth_mine_arm`), replacing silence at both
- * moments. Picking up a mine keeps the city's Protoculture chime until
- * `earth_mine_pickup` arrives. Engine-free: the clips' measurements, target
- * levels, distance fall-off and stereo pan from the ear. src/ui/mineAudio plays
- * what this says on the engine's bus, so the Sound mute, hidden-tab suspend and
+ * moments. He made no file for picking one up and said to use the city's sounds
+ * (#3480 A), so that is his `boombox_disc_insert`, slowed. Engine-free: the
+ * clips' measurements, target levels, distance fall-off and stereo pan from the
+ * ear. src/ui/mineAudio plays what this says on the engine's bus, so the Sound mute, hidden-tab suspend and
  * MIA hush cover them.
  *
- * Taste call (taste:audio): the sounds are David's; the levels, fall-off and
- * panning are guesses, not yet heard by him.
+ * Taste call (taste:audio): the sounds are David's; which one stands in for the
+ * pickup, the levels, fall-off and panning are guesses, not yet heard by him.
  */
 import type { Vec3 } from '../math';
 import type { RunStep } from '../run';
@@ -30,6 +30,26 @@ export const MINE_CLIPS = {
 
 export type MineClip = keyof typeof MINE_CLIPS;
 export const MINE_CLIP_NAMES = Object.keys(MINE_CLIPS) as MineClip[];
+
+/**
+ * Taking a mine, from the truck or the ground: David's disc going into the
+ * boombox (Macross City's), a metal disc meeting something twice, 0.04 s and
+ * 0.22 s in. Slowed so it is heavier, and cut before its tail: 0.425 s heard.
+ */
+export const MINE_PICKUP = {
+	clip: 'boombox_disc_insert',
+	rate: 0.8,
+	/** How much of the clip is played (s of the clip). */
+	take: 0.34,
+	/** That stretch, slowed, as shipped (both codecs, ffmpeg's ebur128): loudness and true peak. */
+	measured: -17.4,
+	peakDb: -1.8,
+	/** Where it lands (LUFS): just under the arming click, over the plant's thunk. */
+	lufs: -24
+} as const;
+
+/** Every clip the mines play: their own two, and the city's one. */
+export type MinePlayClip = MineClip | typeof MINE_PICKUP.clip;
 
 export const MINE_SOUND = {
 	/**
@@ -56,9 +76,12 @@ export const MINE_SOUND = {
 
 /** One mine sound to play: which clip, linear gain and stereo pan (-1..1). */
 export interface MinePlay {
-	readonly clip: MineClip;
+	readonly clip: MinePlayClip;
 	readonly gain: number;
 	readonly pan: number;
+	/** Playback speed, and how much of the clip is played (s of the clip). Absent: as it is, whole. */
+	readonly rate?: number;
+	readonly take?: number;
 }
 
 /** Linear gain that lands `clip` at its target loudness. */
@@ -73,6 +96,12 @@ export function mineArmFalloff(d: number, t = MINE_SOUND): number {
 	const law = d <= t.near ? 1 : t.near / d;
 	const k = Math.max(0, (d - t.far / 2) / (t.far / 2));
 	return law * (1 - k * k * (3 - 2 * k));
+}
+
+/** Taking a mine: in the pilot's hands, centred at full level. */
+export function minePickupCue(): MinePlay {
+	const { clip, rate, take, measured, lufs } = MINE_PICKUP;
+	return { clip, gain: 10 ** ((lufs - measured) / 20), pan: 0, rate, take };
 }
 
 /** Planting a mine: right at the pilot's hands, centred at full level. */
@@ -96,12 +125,15 @@ export function mineArmVoice(at: Vec3, ear: Ear | null, t = MINE_SOUND): MinePla
 	};
 }
 
-/** Every mine sound this step's `mines` event asks for, heard from `ear`. */
-export function mineStepCues(mines: RunStep['mines'], ear: Ear | null): MinePlay[] {
-	if (!mines) return [];
+/** Every mine sound this step's `mines` and `hand` events ask for, heard from `ear`. */
+export function mineStepCues(
+	{ mines, hand }: Pick<RunStep, 'mines' | 'hand'>,
+	ear: Ear | null
+): MinePlay[] {
 	const out: MinePlay[] = [];
-	if (mines.planted) out.push(minePlantCue());
-	for (const at of mines.armed ?? []) {
+	if (hand?.picked === 'mine') out.push(minePickupCue());
+	if (mines?.planted) out.push(minePlantCue());
+	for (const at of mines?.armed ?? []) {
 		const voice = mineArmVoice(at, ear);
 		if (voice) out.push(voice);
 	}
