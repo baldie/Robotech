@@ -183,3 +183,17 @@ Add to this each run; do not redo it. Link sources.
 - The blue armour's right forearm has a steel blade that never moves (`render/city/armouredRiderMoves.ts`).
 - Pressing Transform in the air already folds the armour back into the bike, so that is no idea.
 - **Pictures for cards:** `frameMs: 66` with a quarter of the frames, four shots at once, took 80 s.
+
+## Tools and the loop on Earth (2026-12-30)
+- **Source limits this run:** every line below is from search extracts or `Canon.md`; no page was opened. Recheck before building on a detail.
+- **Lunk's explosives:** in "Birthday Blues" (ep. 80) his homemade ones, boosted with fireworks, drive off Shock Troopers. https://robotech.com/roboverse/episode/birthday-blues (#4017)
+- **Bringing the ground down:** in "The Midnight Sun" (ep. 77) the team collapses the ground under Sera and her escort (fan page). https://robotech.fandom.com/wiki/The_Midnight_Sun (#4019; also fits the held-back water tower)
+- **No source found** for a mine dropped from a Cyclone, fuel left in a pump, or a rider finding their own wreck. All invented. (#4017, #4018, #4019)
+- **The bloodstain:** *Dark Souls* leaves what you lost where you died, and a second death before you reach it loses it for good. https://darksouls.fandom.com/wiki/Bloodstain (#4018)
+- **Dropped behind you:** *Mario Kart*'s banana. https://www.mariowiki.com/Banana_Peel (#4017)
+
+## What the code already has (2026-12-30)
+- A mine arms in 1 s and feels an Invid within 4 m (`MINE`, `core/earth/mines.ts`). At the Scout's 64 km/h that catches one about 10 to 15 m behind a mine dropped on the move, by those numbers. `mineNow` refuses while riding.
+- Try again keeps the same town, all of it standing again (`reset`, `main.ts`), unless Earth was reached by Continue, which reloads the page. Scrap goes with the run.
+- Town 5 has two gas stations, both out by the edge. Their pumps are props to salvage (`core/earth/scrapLeft.ts`); nothing makes them burn.
+- **Pictures for cards:** a far model may not have loaded in a short shot. Leave about 35 frames before the moment.
