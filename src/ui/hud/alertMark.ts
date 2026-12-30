@@ -17,11 +17,17 @@ import { leadAlive, tellOf, type Lead } from '../../core/guide/lead';
 import type { Projected } from './targetMarker';
 
 /** How long the ! stays up once it has spotted you, ms: then the charge speaks for itself. */
-export const SPOTTED_SHOW_MS = 2600;
+export const SPOTTED_SHOW_MS = 1300;
 
-/** The mark to show: `?` while it searches, `!` for a while after it spots you, else none. */
+/**
+ * How long the ? stays up once it has heard something, ms (#3848). The foe may
+ * go on searching longer (`heardMs`, 9 s); only the mark clears sooner.
+ */
+export const HEARD_SHOW_MS = 4500;
+
+/** The mark to show: `?` for a while after it hears you, `!` for a while after it spots you, else none. */
 export function alertGlyph(state: Awareness | null, msInState: number): '?' | '!' | null {
-	if (state === 'heard') return '?';
+	if (state === 'heard' && msInState < HEARD_SHOW_MS) return '?';
 	if (state === 'spotted' && msInState < SPOTTED_SHOW_MS) return '!';
 	return null;
 }
