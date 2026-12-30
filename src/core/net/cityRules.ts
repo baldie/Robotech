@@ -30,6 +30,7 @@ import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
+import { ARM_BLADE, pickArmBlade } from '../drive/armBlade';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
 import { BRAKE_SLIDE, pickBrakeSlide } from '../drive/brakeSlide';
 import { pickSkid, SKID } from '../drive/skid';
@@ -791,7 +792,8 @@ function footRules(
 						const skid = !!bike && pickSkid(search);
 						const bootDrop = !!bike && pickBootDrop(search);
 						const slide = !!bike && pickBrakeSlide(search);
-						return air && gasButton && !wheelie && !skid && !bootDrop && !slide
+						const blade = !!bike && pickArmBlade(search);
+						return air && gasButton && !wheelie && !skid && !bootDrop && !slide && !blade
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
@@ -804,7 +806,9 @@ function footRules(
 									// Boot drop (#3585; `?bootdrop=off`): off, a hard landing in armour does nothing to an Invid.
 									...(bootDrop ? { bootDrop: BOOT_DROP } : {}),
 									// The Cyclone's brake slide (#3587; `?brakeslide=off`): off, it only brakes and steers.
-									...(slide ? { slide: BRAKE_SLIDE } : {})
+									...(slide ? { slide: BRAKE_SLIDE } : {}),
+									// The armour's arm blade (#3817, Experimental: `?armblade=on`): off, Fire is always the gun.
+									...(blade ? { blade: ARM_BLADE } : {})
 								};
 					})(),
 					code: driveCode
