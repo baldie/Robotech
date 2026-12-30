@@ -17,7 +17,8 @@
  * All solid placements (trees, boulders, mesa rocks, rock arches, sandstone,
  * cacti, stumps, logs) are identical across `lowPower` modes and stay strictly
  * clear of doorways, streets, sidewalks, trucks, garages, barricades, Flowers
- * of Life, the mesa, and the way out. Only soft walk-through foliage is thinned
+ * of Life, the wrecked Alpha Fighter, the office's outside stair, the mesa, and
+ * the way out. Only soft walk-through foliage is thinned
  * on `lowPower`.
  *
  * Engine-free, on its own seeded random stream so nothing else in the town moves.
@@ -29,11 +30,13 @@ import { footprint, type Placement } from '../city/dressing';
 import { itemSize, type ItemRef } from '../city/kits';
 import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
 import { builtOn } from '../city/ruin';
+import { atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
 import { garageApron, garagePlan, moundRect, toRect, within } from './garage';
 import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
 import { isNatureOpen, type NatureId } from './naturePlans';
+import { atOfficeStair } from './officeStair';
 import { isRuinId, type RuinId } from './ruinPlans';
 import { truckApron, truckPlan } from './trucks';
 
@@ -390,6 +393,9 @@ export function layEarthNature(
 		if (nearRect(mounds, x, z, r + 4.0)) return false;
 		if (atStop(x, z, r + 4.5)) return false;
 		if (atFlowers(layout.flowers, x, z, r + 4.5)) return false;
+		// Room to walk round to the wreck's open bay and up the office's stair (#3444).
+		if (atAlphaWreck(layout.alpha, x, z, r + 1.5)) return false;
+		if (atOfficeStair(layout.officeStair, x, z, r + 1.5)) return false;
 		if (doorwayAt(layout, x, z, r + 3.0)) return false;
 		if (nearCrate(x, z, r + 1.0)) return false;
 		if (nearFallen(x, z, r + 1.2, true)) return false;
@@ -409,6 +415,8 @@ export function layEarthNature(
 		if (nearRect(mounds, x, z, 0.6)) return false;
 		if (atStop(x, z, 2.5)) return false;
 		if (atFlowers(layout.flowers, x, z, isFlower ? 20 : 2.5)) return false;
+		if (atAlphaWreck(layout.alpha, x, z, 0.6)) return false;
+		if (atOfficeStair(layout.officeStair, x, z, 0.6)) return false;
 		if (doorwayAt(layout, x, z, 2.0)) return false;
 		if (nearCrate(x, z, 0.35)) return false;
 		if (nearFallen(x, z, 0.9)) return false;

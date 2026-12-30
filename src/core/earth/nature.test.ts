@@ -25,6 +25,7 @@ import {
 	NATURE_TREE_IDS,
 	type NatureId
 } from './naturePlans';
+import { checkScrap } from './scrap.checks';
 import { townLayout } from './town';
 
 const { layout } = sim;
@@ -42,12 +43,17 @@ function soloWorld(id: NatureId, yaw = 0, scale = 1) {
 
 describe('Earth town plants and rocks, ring by ring (#3407)', () => {
 	// 131: once grew a yellow flower 6.6 m off a Flower of Life. 1118: a town tree 11.7 m off the mesa road's middle.
-	it.each([1, 5, 42, 131, 1118])(
+	// 46 and 53: once stood a rock and a log across the wrecked Alpha Fighter's open bay (#3444).
+	it.each([1, 5, 42, 46, 53, 131, 1118])(
 		'places all three rings cleanly, thinning with no hard line and blocking nothing (seed %i)',
 		(seed) => {
 			expect(checkEarthNature(seed)).toEqual([]);
 		}
 	);
+
+	it.each([46, 53])("leaves the way to the wrecked Alpha Fighter's bay open (seed %i)", (seed) => {
+		expect(checkScrap(seed, 0)).toEqual([]);
+	});
 
 	it('leaves Macross City trees untouched as grove/*', () => {
 		const city = macrossCity(5);

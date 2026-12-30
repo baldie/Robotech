@@ -1,7 +1,8 @@
 /**
  * Shared checks for the Earth town's plants and rocks (#3407): ring-by-ring
  * species, smooth thinning with no hard line, clearances off doorways, streets,
- * trucks, garages, Flowers of Life, barricades and the way out, and parity
+ * trucks, garages, Flowers of Life, barricades, the wrecked Alpha Fighter, the
+ * office's outside stair and the way out, and parity
  * between desktop and low-power solid placements.
  *
  * `nature.test.ts` runs these on a small sample of seeds; `nature.sweep.test.ts`
@@ -13,11 +14,13 @@ import { itemSize } from '../city/kits';
 import { SIDEWALK, type Rect } from '../city/layout';
 import { builtOn } from '../city/ruin';
 import { kitSolidity } from '../city/solids';
+import { atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
 import { atGarage, toRect } from './garage';
 import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
 import { isNatureOpen, isNatureTree, NATURE_TRUNK_RADIUS, type NatureTreeId } from './naturePlans';
+import { atOfficeStair } from './officeStair';
 import { isRuinId } from './ruinPlans';
 import { townLayout } from './town';
 import { atTruck } from './trucks';
@@ -162,12 +165,22 @@ export function checkEarthNature(seed: number): string[] {
 		if (atMesa(p.x, p.z, 1)) errors.push(`seed ${seed}: ${p.item} inside mesa`);
 
 		const solid = !isNatureOpen(p.item);
-		if (!solid) continue;
-
 		const [w, , d] = itemSize(p.item);
 		const solidR = isNatureTree(p.item)
 			? NATURE_TRUNK_RADIUS[p.item.slice('nature/'.length) as NatureTreeId] * p.scale
 			: Math.min(w, d) * 0.4 * p.scale;
+
+		// Nothing grows in the wreck or through the stair (#3444), and nothing solid stands
+		// where the pilot walks round to them. The town's own trees (`prop`) are the layout's.
+		if (p.prop < 0) {
+			const at = `${p.item} at (${p.x.toFixed(1)},${p.z.toFixed(1)})`;
+			const room = solid ? solidR + 1 : 0;
+			if (atAlphaWreck(layout.alpha, p.x, p.z, room))
+				errors.push(`seed ${seed}: ${at} is in the wrecked Alpha Fighter's room`);
+			if (atOfficeStair(layout.officeStair, p.x, p.z, room))
+				errors.push(`seed ${seed}: ${at} is in the office stair's room`);
+		}
+		if (!solid) continue;
 
 		if (doorwayAt(layout, p.x, p.z, isNatureTree(p.item) ? doorRadius(p) : solidR + 0.4))
 			errors.push(
