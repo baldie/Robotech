@@ -1,8 +1,9 @@
 /**
  * The trucks of the Earth town (#2903; the design is #2746): three of them left
- * at the roadside, each beside a blue pole with a blue light on top. Pull up at
- * the back of one on the Cyclone and its tailgate drops, and the scrap the pilot has
- * on them (#3438, ./scrap) buys a bigger tank, or mines.
+ * at the roadside, each beside a blue pole with a blue light on top. Wait at
+ * the back of one, on foot, on the Cyclone or in its armor (#3847), and its tailgate
+ * drops, and the scrap the pilot has on them (#3438, ./scrap) buys a bigger tank, or
+ * mines.
  *
  * David: the poles are blue "so that we carry over that notion from the SDF-1
  * biome that here's where you go to do your purchasing." And no safe room:
