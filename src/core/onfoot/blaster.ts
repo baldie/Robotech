@@ -98,6 +98,8 @@ export interface BlasterShot {
 	readonly pane?: string;
 	/** The foe it struck, by its place in the bodies `traceBlaster` was given. Absent: none. */
 	readonly body?: number;
+	/** A standing tree stopped it, the armour's only (#3988, city/street): `to` is on the tree. Absent: none did. */
+	readonly tree?: true;
 }
 
 export function createBlaster(t: BlasterTuning = BLASTER): Blaster {
