@@ -232,18 +232,21 @@ export function planGrid<T>(
 				list.push(idx);
 			}
 	}
+	// Each made when it is first asked for: most cells of a town never are.
 	const byCell = new Map<number, readonly T[]>();
-	for (const [k, list] of cells)
-		byCell.set(
-			k,
-			list.map((i) => items[i]!)
-		);
 	const EMPTY: readonly T[] = [];
 	const seen = new Int32Array(items.length);
 	let stamp = 0;
 	return {
 		at(x, z) {
-			return byCell.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? EMPTY;
+			const k = key(Math.floor(x / cell), Math.floor(z / cell));
+			let found = byCell.get(k);
+			if (!found) {
+				const list = cells.get(k);
+				if (!list) return EMPTY;
+				byCell.set(k, (found = list.map((i) => items[i]!)));
+			}
+			return found;
 		},
 		inRect(x0, x1, z0, z1, fn) {
 			const cx0 = Math.floor(x0 / cell);
@@ -337,27 +340,37 @@ export function stepOn(floor: Pick<OpenGround, 'out'>, from: Spot, to: Spot, mos
 	return { x: from.x + (out.x - from.x) * k, z: from.z + (out.z - from.z) * k };
 }
 
-export const boundsOf = (plan: readonly Spot[]): Rect => ({
-	x0: Math.min(...plan.map((p) => p.x)),
-	x1: Math.max(...plan.map((p) => p.x)),
-	z0: Math.min(...plan.map((p) => p.z)),
-	z1: Math.max(...plan.map((p) => p.z))
-});
+export function boundsOf(plan: readonly Spot[]): Rect {
+	let x0 = Infinity;
+	let x1 = -Infinity;
+	let z0 = Infinity;
+	let z1 = -Infinity;
+	for (const { x, z } of plan) {
+		if (x < x0) x0 = x;
+		if (x > x1) x1 = x;
+		if (z < z0) z0 = z;
+		if (z > z1) z1 = z;
+	}
+	return { x0, x1, z0, z1 };
+}
 
 /** A corner a way may bend at, and the lump it is of. */
 interface Corner extends Spot {
 	readonly lump: number;
 }
 
-/** Which shapes overlap, as one number a lump. Every two are looked at, or those whose rects in `about` (`aboutOf`, one after another) meet. */
-export function lumpsOf(shapes: readonly Shape[], about?: readonly number[]): number[] {
+/** Which shapes overlap, as one number a lump. Every two are looked at, or those `near` (of the same shapes, by `shapeRect`) files together. */
+export function lumpsOf(shapes: readonly Shape[], near?: PlanGrid<Shape>): number[] {
 	const lump = shapes.map((_, k) => k);
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
-	const meet = (r: readonly number[], i: number, j: number) =>
-		r[i]! <= r[j + 1]! && r[i + 1]! >= r[j]! && r[i + 2]! <= r[j + 3]! && r[i + 3]! >= r[j + 2]!;
 	shapes.forEach((a, i) => {
-		for (let j = i + 1; j < shapes.length; j++)
-			if ((!about || meet(about, i * 4, j * 4)) && overlap(a, shapes[j]!)) lump[root(j)] = root(i);
+		const meet = (b: Shape, j: number) => {
+			if (j > i && overlap(a, b)) lump[root(j)] = root(i);
+		};
+		if (near) {
+			const r = shapeRect(a);
+			near.inRect(r.x0, r.x1, r.z0, r.z1, meet);
+		} else for (let j = i + 1; j < shapes.length; j++) meet(shapes[j]!, j);
 	});
 	return shapes.map((_, k) => root(k));
 }
@@ -462,7 +475,7 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 	const hardGrid = planGrid(hard, shapeRect);
 	const wideGrid = planGrid(wide, shapeRect);
 	const about = wide.flatMap(aboutOf);
-	const lumps = lumpsOf(wide, about);
+	const lumps = lumpsOf(wide, wideGrid);
 	const corners: Corner[] = wide.flatMap((s, k) =>
 		s.corners
 			.filter((c) => inside(boundary, c) && !wideGrid.at(c.x, c.z).some((o) => inside(o, c)))
