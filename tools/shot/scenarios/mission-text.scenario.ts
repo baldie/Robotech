@@ -50,7 +50,7 @@ const YARD: Record<string, Scenario> = {
 		about: 'Mission text on Earth (#3830): "Refuel the Cyclone", the canister on their belt',
 		query: fetched,
 		frame: 40,
-		steps: FETCH
+		steps: [...SKIP, { frame: 14, down: ['KeyW'] }, { frame: 36, up: ['KeyW'] }]
 	},
 	'refuel-again': {
 		about: 'The same come back after a while (#3830), the Cyclone marked',
