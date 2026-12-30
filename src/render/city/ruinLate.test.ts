@@ -72,6 +72,7 @@ function page() {
 		tore: vi.fn()
 	};
 	const prefabs = { ...part(), move: vi.fn(), settle: vi.fn() };
+	const hung = { ...part(), move: vi.fn(), settle: vi.fn() };
 	const acUnits = { ...part(), wound: vi.fn(), frame: vi.fn() };
 	const kit = createRuinKit(scene, layout, CITY_LOOK, {
 		lowPower: false,
@@ -80,6 +81,7 @@ function page() {
 		glass: glass as never,
 		relief,
 		prefabs,
+		hung,
 		acUnits: acUnits as never
 	});
 	const stages = createRuinStageView(scene, layout, CITY_LOOK, { lowPower: false });
@@ -94,7 +96,7 @@ function page() {
 	return {
 		city,
 		sunk,
-		goes: { ...goes, glass, relief, prefabs, acUnits },
+		goes: { ...goes, glass, relief, prefabs, hung, acUnits },
 		relief,
 		acUnits,
 		calls,
@@ -128,6 +130,7 @@ describe('a page that comes in after a building fell (#3986)', () => {
 			expect(part.fell.mock.calls, name).toEqual([[A]]);
 		expect(p.relief.settle).toHaveBeenCalledOnce();
 		expect(p.goes.prefabs.settle.mock.calls).toEqual([[A]]);
+		expect(p.goes.hung.settle.mock.calls).toEqual([[A]]);
 		expect(p.late()).toEqual([A]);
 		// Not brought down again before its eyes: no shell sinks.
 		expect(p.city.sink).not.toHaveBeenCalled();

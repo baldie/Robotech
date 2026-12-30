@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { streetDoorsOf } from '../city/interior';
 import { streetCharacter as roadCharacter } from '../city/roadMarks';
 import { cityLayout, citySim } from '../city/simCity';
+import { structureBoxes } from '../city/solids';
+import { streetProps } from '../city/street';
 import { streetCharacter } from '../city/streets';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
@@ -91,10 +93,14 @@ describe('the Earth town (#2889)', () => {
 		expect(world.biome).toBe('earth');
 		expect(view(world, LAYER.HOLD_DRESS | LAYER.DECK)).toEqual([]);
 		// Nor anything built but its garages (#2902): four walls, a roof and a door each, on their own
-		// plans; then the mesa on the way in, and the rocks that shut it (#2905).
+		// plans; its trucks (#2903); the mesa on the way in, and the rocks that shut it (#2905);
+		// and large cover rocks across the ruins and desert (#3407).
 		const mesa = mesaBoxes(false).map((e) => e.box);
+		const rocks = structureBoxes(streetProps(sim));
 		const built = view(world, LAYER.STRUCTURE);
-		expect(built.slice(-mesa.length)).toEqual(mesa);
+		const beforeRocks = rocks.length ? built.slice(0, -rocks.length) : built;
+		expect(built.slice(beforeRocks.length)).toEqual(rocks);
+		expect(beforeRocks.slice(-mesa.length)).toEqual(mesa);
 		// ...and between them its trucks, their poles (#2903), and the corporate office's exterior stair (#3444).
 		const trucks = (layout.trucks ?? []).flatMap((t) => [
 			...truckBoxes(t).body,
@@ -107,8 +113,8 @@ describe('the Earth town (#2889)', () => {
 				})()
 			: [];
 		const perGarage = layout.garages!.reduce((n, g) => n + garageBoxes(g).shell.length + 1, 0);
-		const garages = built.slice(0, perGarage);
-		expect(built.slice(garages.length, -mesa.length)).toEqual([...trucks, ...stair]);
+		const garages = beforeRocks.slice(0, perGarage);
+		expect(beforeRocks.slice(garages.length, -mesa.length)).toEqual([...trucks, ...stair]);
 		for (const { center: c } of garages)
 			expect(layout.garages!.some((g) => within(garagePlan(g), c.x, c.z, 0))).toBe(true);
 		expect(view(world, LAYER.HOLD).filter((b) => !b.cuts)).toHaveLength(1);

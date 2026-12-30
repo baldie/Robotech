@@ -51,6 +51,7 @@ import {
 	type KitId
 } from '../../src/core/city/kits';
 import { HOME_IDS, YARD_IDS } from '../../src/core/earth/homePlans';
+import { NATURE_IDS } from '../../src/core/earth/naturePlans';
 import { RUIN_IDS } from '../../src/core/earth/ruinPlans';
 import { SALVAGE_ITEMS } from '../../src/core/earth/salvageKit';
 import type { Slot } from '../../src/core/city/slots';
@@ -2409,6 +2410,30 @@ Model License:
 		pastel: 0,
 		saturation: 1,
 		rules: EH98_RULES.wornRuins
+	},
+	// The Earth town's plants and rocks (#3407, core/earth/naturePlans): 38 models from Low Poly
+	// Nature Biomes by EH98 prepared by tools/assets/nature (run it first: it writes the source
+	// here), harmonized to Earth's sunlit cel palette across all three rings (green middle, ruins,
+	// desert). No winter, mushrooms, autumn maples, tumbleweed or red/pink flowers.
+	{
+		id: 'nature',
+		source: EH98_PACKS.earthNature,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Nature Biomes',
+			'trees, bushes, ferns, grass tufts, wildflowers, logs, stumps, rocks, boulders, hanging vines, mesa rock, sandstone rocks, rock arch, cacti and desert scrub, harmonized to Earth colours'
+		),
+		sealed: {
+			title: 'Earth town plants and rocks, from Low Poly Nature Biomes (EH98)'
+		},
+		scale: 1,
+		origin: 'pack',
+		items: NATURE_IDS.map((id): KitItem => ({ id, file: `${id}.glb` })),
+		maxTextureSize: 64,
+		// The script's own colours, as they are.
+		pastel: 0,
+		saturation: 1,
+		rules: EH98_RULES.earthNature
 	},
 	// Earth town salvage props and removable parts (#3444, core/earth/salvageKit): prepared by
 	// tools/assets/salvage (run it first) from David's EH98 packs and the game's Alpha Fighter.

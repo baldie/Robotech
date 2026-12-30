@@ -97,6 +97,7 @@ export function createRuinKit(
 		stores,
 		roofPlant,
 		prefabs,
+		hung,
 		props,
 		options,
 		haze: hazeOn = true
@@ -144,6 +145,13 @@ export function createRuinKit(
 		 * down, its stand-in sinking, or sinks itself where it has none (#3547).
 		 */
 		prefabs?: {
+			fell(id: number): void;
+			move(id: number, dx: number, dy: number, dz: number): void;
+			settle(id: number): void;
+			reset(): void;
+		} | null;
+		/** What hangs on a building's walls among the street's props (#3407, a ruin's vines): it sinks and goes with it. */
+		hung?: {
 			fell(id: number): void;
 			move(id: number, dx: number, dy: number, dz: number): void;
 			settle(id: number): void;
@@ -229,6 +237,7 @@ export function createRuinKit(
 		relief?.fell(id);
 		stores?.fell(id);
 		prefabs?.fell(id);
+		hung?.fell(id);
 		roofPlant?.fell(id);
 		props?.fell?.(id);
 		if (hazed === id) {
@@ -257,6 +266,7 @@ export function createRuinKit(
 			const pose = sinkPose(t, s.tall, s.shape.seed);
 			s.mesh?.move(pose.dx, -pose.drop, pose.dz);
 			prefabs?.move(id, pose.dx, -pose.drop, pose.dz);
+			hung?.move(id, pose.dx, -pose.drop, pose.dz);
 		}
 	}
 
@@ -268,6 +278,7 @@ export function createRuinKit(
 		city.fell(id);
 		if (ruins.phase(id, seconds) !== 'quiet') smoke.burn(id, shape.fires, since);
 		prefabs?.settle(id);
+		hung?.settle(id);
 		relief?.settle?.(id, city.debrisRoom?.(id) ?? 0);
 	}
 
@@ -363,6 +374,7 @@ export function createRuinKit(
 			relief?.reset();
 			stores?.reset();
 			prefabs?.reset();
+			hung?.reset();
 			roofPlant?.reset();
 			props?.stand?.();
 			hazed = -1;
