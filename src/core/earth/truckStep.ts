@@ -15,6 +15,7 @@ import { lyingWorld, type Run, type RunRules, type RunStep, type StoreRefusal } 
 import { CELLS } from './cellTuning';
 import { isBike } from './garageStep';
 import { BELT, fits, PICKUP } from './pickups';
+import { spilled } from './pickupStep';
 import {
 	behindTruck,
 	NO_TRUCK_LEVELS,
@@ -114,8 +115,8 @@ function canisterFits(run: Run): boolean {
 	return fits(CELLS.cell, true, tankRoom) || fits(CELLS.cell, true, beltRoom);
 }
 
-/** Delivers a bought canister (#3439): into the tank if there is room (overflow to belt), else onto the belt. Never repairs (#3435). */
-function deliverCanister(run: Run): Run {
+/** Delivers a bought canister (#3439): into the tank if there is room (overflow to belt), else onto the belt. What neither has room for is loose on the ground, as a found one's is (#3966). Never repairs (#3435). */
+function deliverCanister(run: Run, rules: RunRules): Run {
 	const tank = run.tank!;
 	const tankRoom = Math.max(0, tank.max - tank.level);
 	let level = tank.level;
@@ -127,10 +128,9 @@ function deliverCanister(run: Run): Run {
 	} else {
 		toBelt = CELLS.cell;
 	}
+	const onBelt = run.cells ? Math.min(toBelt, Math.max(0, BELT - run.cells.belt)) : 0;
 	const cells =
-		run.cells && toBelt > 1e-6
-			? { ...run.cells, belt: Math.min(BELT, run.cells.belt + toBelt) }
-			: run.cells;
+		run.cells && onBelt > 1e-6 ? { ...run.cells, belt: run.cells.belt + onBelt } : run.cells;
 	const nextTank = level === tank.level ? tank : { ...tank, level };
 	// Run dry and refuelled in the saddle: clear dry once enough is in the tank (same as pickupStep `caught`).
 	const d = run.drive;
@@ -142,12 +142,13 @@ function deliverCanister(run: Run): Run {
 					return rest;
 				})()
 			: d;
-	return {
+	const filled: Run = {
 		...run,
 		tank: nextTank,
 		...(cells ? { cells } : {}),
 		...(drive !== d ? { drive } : {})
 	};
+	return spilled(filled, rules, toBelt - onBelt);
 }
 
 /** Where a pair of mines goes: on the ground either side of truck `k`'s back, off the Cyclone and all that lies there. */
@@ -195,7 +196,7 @@ function sold(run: Run, rules: RunRules, item: TruckItem): Run {
 		const levels = { ...prev, [item]: prev[item] + 1 };
 		return { ...run, scrap, trucks: { ...run.trucks!, levels } };
 	}
-	if (item === 'canister') return deliverCanister({ ...run, scrap });
+	if (item === 'canister') return deliverCanister({ ...run, scrap }, rules);
 	const { yaw } = rules.trucks!.at[truckNow(run, rules)!]!;
 	const hand = minePlaces(run, rules, truckNow(run, rules)!)!.reduce(
 		(h, at) => drop(h, { kind: 'mine' }, at, yaw, run.clock),
