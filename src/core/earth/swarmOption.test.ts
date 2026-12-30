@@ -29,12 +29,12 @@ const store = (value: string) => ({
 	setItem: () => undefined
 });
 
-describe('the menu entry is gone (#3734)', () => {
-	it('leaves Experimental, keeps Bigger Invid separate, and ignores any stale stored swarm pick', () => {
+describe('the menu entry is gone (#3734, #3745)', () => {
+	it('leaves Experimental with Bigger Invid, and ignores any stale stored pick of either', () => {
 		expect(EXPERIMENTS.find((e) => e.param === 'swarm')).toBeUndefined();
-		expect(EXPERIMENTS.find((e) => e.param === 'bigger')).toBeDefined();
-		const stored = loadExperiments(store('{"swarm":"b","bigger":"waves"}'));
-		expect(stored).toEqual({ bigger: 'waves' });
+		expect(EXPERIMENTS.find((e) => e.param === 'bigger')).toBeUndefined();
+		const stored = loadExperiments(store('{"swarm":"b","bigger":"soldier"}'));
+		expect(stored).toEqual({});
 		expect(pickSwarm(experimentSearch('?biome=earth', stored))).toBe('C');
 	});
 });

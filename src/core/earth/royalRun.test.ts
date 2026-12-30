@@ -22,7 +22,7 @@ const { sim, world } = townOf(5, OPEN);
 const rulesFor = (words: string): RunRules =>
 	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
 const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
-const rules = rulesFor('&bigger=waves');
+const rules = rulesFor('');
 const isRoyal = (s: Scout) => s.kind === 'royalCommand';
 const STILL = hands();
 const EAST = Math.PI / 2;
@@ -68,7 +68,7 @@ describe('when it comes (#3432)', () => {
 		expect(soldierCount(12) + trooperCount(12)).toBe(0);
 		for (const k of counts.keys()) if (counts[k]) expect(soldierCount(k)).toBeLessThan(2);
 		for (const wave of [13, 14, 19]) {
-			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(
 				pinkCount(wave - 1) + greenCount(wave - 1)
@@ -76,11 +76,11 @@ describe('when it comes (#3432)', () => {
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=13')).scouts!.some(isRoyal)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=13&bigger=off')).scouts!.some(isRoyal)).toBe(false);
 	});
 
 	it('comes in over the others, in the air all the way', () => {
-		const r = rulesFor('&at=chase&wave=13&bigger=waves');
+		const r = rulesFor('&at=chase&wave=13');
 		const start = begin(r);
 		const one = start.scouts!.find(isRoyal);
 		expect(one).toBeDefined();
@@ -98,7 +98,7 @@ describe('when it comes (#3432)', () => {
 			[16, ['green']],
 			[19, ['green', 'pink']]
 		] as const) {
-			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.flatMap((s) => s.royal?.hue ?? []).sort()).toEqual(hues);
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);

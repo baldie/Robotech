@@ -7,6 +7,7 @@ import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
 import { applyHit, countdownLeft, endlessRun, quitRun, stepRun, wonOver, type Run } from '../run';
 import { canGoAgain, canGoEndless, victorious, WAVES } from '../waves/waves';
+import { ENFORCER } from './enforcer';
 import { INVID_WAVES } from './invidWaves';
 import {
 	begin,
@@ -21,6 +22,7 @@ import {
 	up,
 	world
 } from './invidWaves.checks';
+import { ROYAL } from './royal';
 import {
 	invidHull,
 	SCOUT_EDGE,
@@ -223,20 +225,27 @@ describe('endless scaling past the cap (#3411, Decision 0021)', () => {
 		expect(tough3).toBeGreaterThan(tough2);
 	});
 
-	it('spawns edged Scouts past the cap and counts their tougher hulls in worth', () => {
+	it('spawns edged Invid past the cap and counts their tougher hulls in worth', () => {
 		const w10 = begin(rulesFor('&at=chase&wave=10'));
 		expect(up(w10).every((s) => s.edge === 1)).toBe(true);
-		expect(up(w10).every((s) => s.health.max === TIERS.grunt)).toBe(true);
+		expect(
+			up(w10).every((s) => s.health.max === (s.kind === 'enforcer' ? ENFORCER.health : TIERS.grunt))
+		).toBe(true);
 
 		const w16 = begin(rulesFor('&at=chase&wave=16'));
 		const expectedEdge = invidEdge(15);
 		const expectedHull = invidHull(TIERS.grunt, expectedEdge);
+		const expectedRoyalHull = invidHull(ROYAL.health, expectedEdge);
 		expect(expectedHull).toBeGreaterThan(TIERS.grunt);
-		expect(up(w16).every((s) => s.edge === expectedEdge && s.health.max === expectedHull)).toBe(
-			true
-		);
+		expect(
+			up(w16).every(
+				(s) =>
+					s.edge === expectedEdge &&
+					s.health.max === (s.kind === 'royalCommand' ? expectedRoyalHull : expectedHull)
+			)
+		).toBe(true);
 		// Killing one tougher Scout adds its full health.max to waves.worth.
-		const target = up(w16)[0]!;
+		const target = up(w16).find((s) => !s.kind)!;
 		const killed = applyHit(
 			w16,
 			{ victim: { kind: 'scout', id: target.id }, damage: expectedHull },

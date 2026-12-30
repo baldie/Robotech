@@ -53,8 +53,9 @@ describe('`?shotenforcer=N`, for a capture (#3426)', () => {
 	});
 });
 
-it('the town’s rules bring the Enforcer with the switch on, and not with it off (#3426)', () => {
+it('the town’s rules bring the Enforcer by default, and leave it out with ?bigger=off (#3426, #3745)', () => {
+	expect(rulesFor('').scouts!.enforcers).toBeDefined();
 	expect(rulesFor('&bigger=waves').scouts!.enforcers).toBeDefined();
 	expect(rulesFor('&bigger=enforcer').scouts!.enforcers).toBeDefined();
-	expect(rulesFor('').scouts!.enforcers).toBeUndefined();
+	expect(rulesFor('&bigger=off').scouts!.enforcers).toBeUndefined();
 });

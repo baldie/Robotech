@@ -553,9 +553,13 @@ describe('a Soldier in a house, in a run (#3424)', () => {
 		).toHaveLength(1);
 	});
 
-	it('is worked out in the houses the run stands in, and only with the switch on', () => {
+	it('is worked out in the houses the run stands in by default, and left out with ?bigger=off', () => {
 		expect(rules.scouts!.world.indoors).toBeDefined();
-		const off = buildCityRules(dataOf(5, '&saddlegun=off'), code, { sim: townOf(5).sim });
+		const def = buildCityRules(dataOf(5, '&saddlegun=off'), code, { sim: townOf(5).sim });
+		expect(def.scouts!.world.indoors).toBeDefined();
+		const off = buildCityRules(dataOf(5, '&saddlegun=off&bigger=off'), code, {
+			sim: townOf(5).sim
+		});
 		expect(off.scouts!.world.indoors).toBeUndefined();
 		expect(INDOORS.body * 2).toBeLessThan(1);
 	});

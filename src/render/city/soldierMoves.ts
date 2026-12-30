@@ -627,8 +627,8 @@ const footAt = (side: Side, { legs }: SoldierRig, place: FootPlace): JointAt => 
 		turn: multiply(facing, turnAbout(X, place.hang ?? 0))
 	};
 };
-const bodyOf = (model: SoldierModel, move: BodyMove): JointAt => {
-	const { x, y, z } = model.stands('Body').at;
+const bodyOf = (origin: Vec3, move: BodyMove): JointAt => {
+	const { x, y, z } = origin;
 	const { side = 0, up = 0, ahead = 0, pitch = 0, yaw = 0, roll = 0 } = move;
 	const turn = Quaternion.RotationYawPitchRoll(yaw, pitch, roll);
 	return {
@@ -637,11 +637,11 @@ const bodyOf = (model: SoldierModel, move: BodyMove): JointAt => {
 	};
 };
 /** `pose`'s body, let down just as far as both legs need to reach their feet: over each planted foot it rises, between two it sinks. */
-function within(model: SoldierModel, { body, feet }: SoldierPose, rig: SoldierRig): BodyMove {
+function within(origin: Vec3, { body, feet }: SoldierPose, rig: SoldierRig): BodyMove {
 	const at = (dip: number): BodyMove => ({ ...body, up: (body.up ?? 0) - dip });
 	const stood = { L: footAt('L', rig, feet.L), R: footAt('R', rig, feet.R) };
 	const both = (dip: number) => {
-		const now = bodyOf(model, at(dip));
+		const now = bodyOf(origin, at(dip));
 		return SIDES.every((side) => reach(side, rig.legs[side], now, stood[side]).stiff <= 1e-6);
 	};
 	if (both(0)) return body;
@@ -661,13 +661,14 @@ const upperArm = (side: Side, swing: number, out: number) =>
 
 /** Puts `model` as `pose` has it, its place on the ground (`ahead`, `turned`) the caller's; says how far short a foot fell of its mark (m), which should be nothing. */
 export function strike(model: SoldierModel, asked: SoldierPose, rig: SoldierRig): number {
-	const pose = { ...asked, body: within(model, asked, rig) };
+	const origin = model.stands('Body').at;
+	const pose = { ...asked, body: within(origin, asked, rig) };
 	const hold = ({ side = 0, up = 0, ahead = 0, pitch = 0, yaw = 0, roll = 0 }: BodyMove) => {
 		model.shift(side, up - STANCE.down, ahead);
 		model.turn('Body', pitch, yaw, roll);
 	};
 	hold(pose.body);
-	const body = bodyOf(model, pose.body);
+	const body = bodyOf(origin, pose.body);
 	model.set('Head', babylon(multiply(turnAbout(Y, pose.head[0]), turnAbout(X, pose.head[1]))));
 	model.set('Eye', babylon(turnAbout(Y, pose.look)));
 	model.glow('eye', pose.eye);
