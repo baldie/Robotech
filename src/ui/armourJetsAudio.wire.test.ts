@@ -9,12 +9,12 @@ const jets = vi.hoisted(() => ({
 vi.mock('./armourJetsAudio', () => ({
 	createArmourJetsAudio: () => {
 		jets.made();
-		return { warm: jets.warm, jump: jets.jump, frame: jets.frame, gliding: false };
+		return { warm: jets.warm, jump: jets.jump, frame: jets.frame, gliding: false, burning: false };
 	}
 }));
 
 import { ARMOUR } from '../core/drive/armour';
-import { armourGlideGain } from '../core/audio/armourJets';
+import { armourBurnGain, armourGlideGain } from '../core/audio/armourJets';
 import { wireArmourJetsAudio } from './armourJetsAudio.wire';
 import type { SoundFrameCtx, SoundWireDeps } from './soundWire';
 
@@ -52,8 +52,33 @@ describe('wireArmourJetsAudio (#3449, #3721)', () => {
 		w.frame!(ctx({ paused: true }));
 		w.frame!(ctx({ ended: 0 }));
 		w.frame!(ctx({ run: { drive: gliding } }));
-		expect(jets.frame.mock.calls).toEqual([[level], [0], [0], [0]]);
+		expect(jets.frame.mock.calls).toEqual([
+			[level, 0],
+			[0, 0],
+			[0, 0],
+			[0, 0]
+		]);
 		expect(jets.made).toHaveBeenCalledTimes(1);
+	});
+
+	it('follows the jump’s burn, and falls silent when paused or reset mid-burn', async () => {
+		const w = wire();
+		w.frame!(ctx());
+		await vi.waitFor(() => expect(jets.warm).toHaveBeenCalled());
+		const jumping = { ...gliding, armour: { ...armour, hover: false, burnMs: 300 } };
+		const burn = armourBurnGain(jumping as never);
+		expect(burn).toBeGreaterThan(0);
+		const up = ctx({ run: { tank: {}, drive: jumping } });
+		w.frame!(up);
+		w.frame!({ ...up, paused: true });
+		w.frame!(up);
+		w.reset!();
+		expect(jets.frame.mock.calls).toEqual([
+			[0, burn],
+			[0, 0],
+			[0, burn],
+			[0, 0]
+		]);
 	});
 
 	it('kicks on a jump in place of the hop', async () => {
