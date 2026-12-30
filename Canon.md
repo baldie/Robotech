@@ -1042,6 +1042,12 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
 - **In the game** (`alpha-fighter`, #3251) it is only a parked model in "Model
   preview": 10.25 m long, 7.72 across (the print's) and 4.6 high on landing legs. No
   page mentions legs or wheels; the print is 3.1 m high without them.
+- **Wrecked grey Alpha on Earth (#3444) [ours]:** one per Earth town, out in the
+  ruins in a different place each run, back half only poking up out of a dirt and
+  rock mound with the nose and cockpit buried and omitted (no pilot inside, per
+  Decision 0023). Official paints are red, blue and green; no official page mentions
+  an Alpha down in a town — the weathered grey is ours so it reads as old, burnt and
+  faded, and it is a salvage wreck only, never flyable.
 
 ### The Beta Fighter
 

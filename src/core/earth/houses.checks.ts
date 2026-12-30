@@ -85,7 +85,10 @@ export function checkHouses(seed: number): string[] {
 			if (!f.perimeter.some((w) => w.glass.length)) bad.push(`${at}: no window`);
 			for (const d of doorsCutOff(inside, k)) bad.push(`${at}: ${d}`);
 			for (const p of [...furnishOfficeFloor(inside, k), ...shopFitOf(inside, k)]) {
-				if (/^(vending|furniture)\//.test(p.item) || /office\/(desk|monitor|chair)/.test(p.item))
+				if (
+					/^(vending|furniture)\//.test(p.item) ||
+					(!b.office && /office\/(desk|monitor|chair)/.test(p.item))
+				)
 					bad.push(`${at}: ${p.item} in a house`);
 				if (isShell(p.item)) continue;
 				// Down, it rests on its depth, and its height lies along the floor.
@@ -106,7 +109,7 @@ export function checkHouses(seed: number): string[] {
 							bad.push(`${at}: a wall across a window`);
 					}
 		});
-		if (!b.parts[0]!.shops)
+		if (!b.parts[0]!.shops && !b.office)
 			for (const u of ['living', 'kitchen'])
 				if (!uses.has(u)) bad.push(`seed ${seed}, house ${id}: no ${u}`);
 	});

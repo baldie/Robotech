@@ -1,9 +1,13 @@
 /**
- * What was left in the Earth town for the scrap in it (#3438): dumpsters over on
- * their sides, generators and transformer cabinets against the houses, and a printer in
- * the back of each ruined shop. Off everything else that stands there, on a random
- * stream of its own, so nothing else in the town moves.
+ * What was left in the Earth town for the scrap in it (#3438, #3444):
+ * - the wrecked grey Alpha Fighter out in the ruins (`salvage/alpha-wreck`)
+ * - the corporate office's rooftop AC cluster (`salvage/ac-group`)
+ * - separate petrol pumps (one with front panel off) and an air station at every ruined gas station
+ * - a forklift and a military field radio table inside every ruined warehouse
+ * - a printer in the back of every ruined shop
+ * - overturned rusty dumpsters with spilled rubbish, lawn mowers, scooters, generators and transformers beside the houses.
  *
+ * Off everything else that stands there, on a random stream of its own so nothing else in the town moves.
  * Engine-free. Every number is a guess (taste:pacing), not yet seen by David.
  */
 import { seeded } from '../breach/random';
@@ -16,10 +20,12 @@ import { SIDEWALK, type Building, type CityLayout } from '../city/layout';
 import { placeRect } from '../city/prefabs';
 import { isLampItem } from '../city/streetProps';
 import { reachOf } from '../collision/reach';
+import { alphaPlacement, atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
-import { atGarage, toRect } from './garage';
+import { atGarage } from './garage';
 import { homeGaps } from './homeInterior';
 import { isHomeId } from './homePrefabs';
+import { atOfficeStair, officeAcPlacement } from './officeStair';
 import { isRuinId, type RuinId } from './ruinPlans';
 import { atTruck } from './trucks';
 
@@ -28,6 +34,8 @@ const LEFT = {
 	dumpster: 4,
 	generator: 3,
 	transformer: 3,
+	mower: 3,
+	scooter: 3,
 	/** Nothing stands before a window lower than `low`, nor within `by` of either side of it (m): it is a way in. */
 	window: { low: 3, by: 0.4 },
 	/** A street light down in the road lies this far from its foot (m). */
@@ -35,7 +43,7 @@ const LEFT = {
 	/** Off the wall (m), clear of everything else that stands by this, and room before it for a pilot. */
 	off: 0.35,
 	clear: 1,
-	room: 1.6
+	room: 1.8
 } as const;
 
 export type Spot = { readonly x: number; readonly z: number };
@@ -67,13 +75,24 @@ export const ruinsOf = (layout: CityLayout, id: RuinId) =>
 	layout.buildings.flatMap((b, building) => (b.prefab?.id === id ? [{ b, building }] : []));
 
 /**
- * What was left for the scrap in it, clear of everything `standing`: dumpsters on
- * their sides, generators and transformer cabinets against the houses, and a printer in
- * the back of each ruined shop.
+ * What was left for the scrap in it, clear of everything `standing`:
+ * the wrecked Alpha, rooftop AC cluster, gas station pumps & air station,
+ * warehouse forklift & field radio table, shop printers, overturned rusty
+ * dumpsters, mowers, scooters, generators and transformers.
  */
 export function leftScrap(layout: CityLayout, standing: readonly Placement[]): Placement[] {
 	const rnd = seeded((layout.seed ^ 0x3438_1e) >>> 0);
 	const out: Placement[] = [];
+
+	// 1. Wrecked grey Alpha Fighter out in the ruins (#3444).
+	const alpha = alphaPlacement(layout.alpha);
+	if (alpha) out.push(alpha);
+
+	// 2. Rooftop AC cluster on the corporate office's flat roof (#3444).
+	const ac = officeAcPlacement(layout);
+	if (ac) out.push(ac);
+
+	// 3. Printer in the back of each ruined shop (#3438).
 	for (const { b } of ruinsOf(layout, 'ruin-shop')) {
 		const { x, z } = onRuin(b, COPIER.x, COPIER.z);
 		out.push({
@@ -87,17 +106,78 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 			solid: true
 		});
 	}
+
+	// 4. Separate petrol pumps (one with front panel off) and an air station at every ruined gas station (#3444).
+	for (const { b } of ruinsOf(layout, 'ruin-gas')) {
+		const putRuin = (
+			item: ItemRef,
+			[rx, rz]: readonly [number, number],
+			to: readonly [number, number],
+			up = 0
+		) => {
+			const { x, z } = onRuin(b, rx, rz);
+			out.push({
+				item,
+				x,
+				y: groundTop(layout, x, z) + up,
+				z,
+				yaw: ruinYaw(b, [rx, rz], to),
+				scale: 1,
+				prop: -1,
+				solid: true
+			});
+		};
+		// Open-panel single pump on the right island kerb facing the central forecourt aisle.
+		putRuin('salvage/fuel-pump-open', [2.6, -1.92], [0, -1.92], 0.18);
+		// Intact dual pump on the left island kerb facing the central forecourt aisle.
+		putRuin('salvage/fuel-pump', [-2.6, -1.95], [0, -1.95], 0.18);
+		// Air/water station on the open apron beside the shop's left front corner.
+		putRuin('salvage/air-station', [-4.8, -5.0], [-4.8, -1.0], 0);
+	}
+
+	// 5. Industrial forklift and field radio table inside every ruined warehouse (#3444).
+	for (const { b } of ruinsOf(layout, 'ruin-warehouse')) {
+		const putRuin = (
+			item: ItemRef,
+			[rx, rz]: readonly [number, number],
+			to: readonly [number, number],
+			up = 0.06
+		) => {
+			const { x, z } = onRuin(b, rx, rz);
+			out.push({
+				item,
+				x,
+				y: groundTop(layout, x, z) + up,
+				z,
+				yaw: ruinYaw(b, [rx, rz], to),
+				scale: 1,
+				prop: -1,
+				solid: true
+			});
+		};
+		// Forklift in the wide middle-right bay, rear battery compartment facing toward the open central aisle.
+		putRuin('salvage/forklift', [2.4, 0.4], [5.4, 0.4]);
+		// Field radio table along the clear back-left wall, facing into the room.
+		putRuin('salvage/radio-table', [-4.6, -4.6], [-4.6, 0]);
+	}
+
 	const free = (p: Spot, r: number) =>
 		layout.streets.every((s) => {
 			const [along, across] = s.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
 			const by = Math.abs(across - s.at) - s.width / 2 - SIDEWALK;
 			return by > r || along < s.from - r || along > s.to + r;
 		}) &&
-		!doorwayAt(layout, p.x, p.z, r) &&
-		layout.buildings.every((b) => toRect(b.lot, p.x, p.z) >= LEFT.off) &&
+		!doorwayAt(layout, p.x, p.z, r + 6) &&
+		layout.buildings.every((b) => {
+			const dx = Math.max(b.lot.x0 - p.x, 0, p.x - b.lot.x1);
+			const dz = Math.max(b.lot.z0 - p.z, 0, p.z - b.lot.z1);
+			return Math.hypot(dx, dz) >= LEFT.off;
+		}) &&
 		!atGarage(layout.garages, p.x, p.z, r) &&
 		!atTruck(layout.trucks, p.x, p.z, r) &&
 		!atFlowers(layout.flowers, p.x, p.z, r + 1) &&
+		!atOfficeStair(layout.officeStair, p.x, p.z, r + 0.8) &&
+		!atAlphaWreck(layout.alpha, p.x, p.z, r + 0.8) &&
 		(layout.land ?? []).every(({ box: b }) => {
 			const e = reachOf(b);
 			return (
@@ -125,23 +205,25 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 					}
 				]
 	);
-	const lay = (item: ItemRef, many: number, tipped: boolean) => {
-		const [wide, tall, deep] = itemSize(item);
-		const long = tipped ? tall : deep;
-		const reach = Math.hypot(wide, long) / 2;
+	const lay = (item: ItemRef, many: number, sideAccess = false) => {
+		const [wide, , deep] = itemSize(item);
+		const reach = Math.hypot(wide, deep) / 2;
 		for (let n = 0, tries = 0; n < many && tries < 600; tries++) {
 			const { lot, windows } = houses[Math.floor(rnd() * houses.length)]!;
 			const side = Math.floor(rnd() * 4);
-			const f = 0.12 + 0.76 * rnd();
-			const askew = (rnd() - 0.5) * (tipped ? 0.5 : 0.12);
-			const by = LEFT.off + long / 2 + 0.1;
+			const f = 0.14 + 0.72 * rnd();
+			const askew = (rnd() - 0.5) * 0.25;
+			const by = LEFT.off + deep / 2 + 0.15;
 			const mid =
 				side < 2
 					? { x: side ? lot.x1 + by : lot.x0 - by, z: lot.z0 + (lot.z1 - lot.z0) * f }
 					: { x: lot.x0 + (lot.x1 - lot.x0) * f, z: side === 3 ? lot.z1 + by : lot.z0 - by };
-			const yaw = [-Math.PI / 2, Math.PI / 2, Math.PI, 0][side]! + askew;
+			// Scooter's open motor bay faces -x in its own frame, so turn it +90° to face outward from the wall.
+			const baseYaw = [-Math.PI / 2, Math.PI / 2, Math.PI, 0][side]! + askew;
+			const yaw = sideAccess ? baseYaw + Math.PI / 2 : baseYaw;
+			const outYaw = baseYaw;
 			// No window has it before it.
-			const [ox, oz] = [Math.round(Math.sin(yaw)), Math.round(Math.cos(yaw))];
+			const [ox, oz] = [Math.round(Math.sin(outYaw)), Math.round(Math.cos(outYaw))];
 			const before = windows.some(
 				(w) =>
 					w.out[0] * ox + w.out[1] * oz > 0.9 &&
@@ -149,29 +231,27 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 						w.width / 2 + wide / 2 + LEFT.window.by
 			);
 			if (before) continue;
-			// Room for it, and for somebody before it.
-			if (!free(mid, reach) || !free(ahead(mid, yaw, long / 2 + LEFT.room / 2), LEFT.room / 2))
+			// Room for it, and for somebody to stand before its open side.
+			if (!free(mid, reach) || !free(ahead(mid, outYaw, deep / 2 + LEFT.room / 2), LEFT.room / 2))
 				continue;
 			// Never two alike side by side.
-			if (out.some((o) => o.item === item && Math.hypot(o.x - mid.x, o.z - mid.z) < 30)) continue;
-			// On its face, its own middle is half its height on from its feet.
-			const at = tipped ? ahead(mid, yaw, -tall / 2) : mid;
+			if (out.some((o) => o.item === item && Math.hypot(o.x - mid.x, o.z - mid.z) < 28)) continue;
 			out.push({
 				item,
-				...at,
+				...mid,
 				y: groundTop(layout, mid.x, mid.z),
 				yaw,
 				scale: 1,
 				prop: -1,
-				// It stands whatever hits it, or its part would be left in the air.
-				solid: true,
-				...(tipped ? { tip: Math.PI / 2, rise: deep / 2 } : {})
+				solid: true
 			});
 			n++;
 		}
 	};
-	lay('alleyprops/dumpster', LEFT.dumpster, true);
-	lay('depotstores/generator', LEFT.generator, false);
-	lay('roofplant/transformer', LEFT.transformer, false);
+	lay('salvage/dumpster-rusty', LEFT.dumpster);
+	lay('depotstores/generator', LEFT.generator);
+	lay('roofplant/transformer', LEFT.transformer);
+	lay('salvage/lawn-mower', LEFT.mower);
+	lay('salvage/scooter', LEFT.scooter, true);
 	return out;
 }
