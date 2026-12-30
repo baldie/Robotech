@@ -708,6 +708,7 @@ export function loadCityBiome(
 					stores,
 					roofPlant: plantView,
 					prefabs,
+					hung: props.hung,
 					props,
 					// As core/city/ruinSim reads them, so a building's toughness reads the same;
 					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).

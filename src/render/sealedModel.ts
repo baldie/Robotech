@@ -47,6 +47,7 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	homes: 454_916,
 	yards: 28_404,
 	ruins: 70_200,
+	nature: 54_984,
 	salvage: 46_316
 };
 
