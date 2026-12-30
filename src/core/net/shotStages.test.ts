@@ -377,3 +377,22 @@ describe('?shotgrab= (#2395): one pod in front of the craft, for the grapple’s
 		expect(ahead(run, 0)).toBeCloseTo(12, 3);
 	});
 });
+
+describe('?shotbunch= with truck upgrade level (#3439)', () => {
+	it('accepts an optional upgrade level 0..3 and rejects invalid levels on the wire', () => {
+		expect(
+			isRunStart({
+				from: 'deck',
+				speed: 0,
+				stages: [{ kind: 'bunch', count: 8, level: 3 } as never]
+			})
+		).toBe(true);
+		expect(
+			isRunStart({
+				from: 'deck',
+				speed: 0,
+				stages: [{ kind: 'bunch', count: 8, level: 9 } as never]
+			})
+		).toBe(false);
+	});
+});

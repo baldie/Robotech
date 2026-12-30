@@ -10,8 +10,8 @@ export default {
 		steps: [
 			{ frame: 70, down: ['Digit1'] },
 			{ frame: 71, up: ['Digit1'] },
-			{ frame: 74, down: ['Digit2'] },
-			{ frame: 75, up: ['Digit2'] },
+			{ frame: 74, down: ['Digit6'] },
+			{ frame: 75, up: ['Digit6'] },
 			{ frame: 76, down: ['KeyS'] },
 			{ frame: 96, up: ['KeyS'] }
 		],
