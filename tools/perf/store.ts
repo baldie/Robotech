@@ -58,16 +58,58 @@ export function appendLine(store: string, line: string): string {
 	return `${body}${line}\n`;
 }
 
+/** The files under `folder` on the branch now, by name. */
+export function listMedia(folder: string): string[] {
+	fetchMedia();
+	try {
+		return git(['ls-tree', '--name-only', `${REF}:${folder}`])
+			.split('\n')
+			.filter(Boolean);
+	} catch {
+		// No such folder yet.
+		return [];
+	} finally {
+		spawnSync('git', ['update-ref', '-d', REF]);
+	}
+}
+
+/** One file on the branch now, '' without it. */
+export function readMedia(path: string): string {
+	fetchMedia();
+	const run = spawnSync('git', ['show', `${REF}:${path}`], {
+		encoding: 'utf8',
+		maxBuffer: 64 * 1024 * 1024
+	});
+	spawnSync('git', ['update-ref', '-d', REF]);
+	return run.status === 0 ? run.stdout : '';
+}
+
+/** Writes files (null deletes one) in one commit on the branch's head; retried if the branch moved. */
+export function putMedia(files: ReadonlyMap<string, string | null>, message: string): void {
+	commitMedia(message, () => files);
+}
+
 /** Appends `line` to the store in one commit on the branch's head; retried if the branch moved. */
 export function appendRun(line: string, message: string): void {
+	commitMedia(message, () => new Map([[STORE_PATH, appendLine(readAt(REF), line)]]));
+}
+
+/** One commit of `files`, worked out on the branch's head as fetched for each try. */
+function commitMedia(message: string, files: () => ReadonlyMap<string, string | null>): void {
 	const dir = mkdtempSync(join(tmpdir(), 'perf-index-'));
 	try {
 		for (let attempt = 1; ; attempt++) {
 			fetchMedia();
 			const env = { GIT_INDEX_FILE: join(dir, `index-${attempt}`) };
 			git(['read-tree', REF], env);
-			const blob = git(['hash-object', '-w', '--stdin'], {}, appendLine(readAt(REF), line)).trim();
-			git(['update-index', '--add', '--cacheinfo', `100644,${blob},${STORE_PATH}`], env);
+			for (const [path, text] of files()) {
+				if (text === null) {
+					git(['update-index', '--force-remove', path], env);
+					continue;
+				}
+				const blob = git(['hash-object', '-w', '--stdin'], {}, text).trim();
+				git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], env);
+			}
 			const tree = git(['write-tree'], env).trim();
 			const commit = git(['commit-tree', tree, '-p', REF, '-m', message]).trim();
 			try {
