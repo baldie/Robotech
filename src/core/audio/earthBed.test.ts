@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_BED, EARTH_BED_CLIP, earthBedGain } from './earthBed';
-import { LOUD } from './invidVoices';
+import { ONFOOT_STEP } from './foes';
+import { INVID_STEP_SPECS } from './invidSteps';
 import { WIND } from './wind';
 
 describe('Earth background loop (#3689)', () => {
@@ -24,8 +25,11 @@ describe('Earth background loop (#3689)', () => {
 		expect(earthBedGain(true, Number.NaN)).toBeCloseTo(inTown, 6);
 	});
 
-	it('sits well under Invid footsteps (#3433) and the sandstorm wind (#3464)', () => {
-		expect(EARTH_BED.lufs).toBeLessThanOrEqual(LOUD.step - 10);
+	it('sits well under the footsteps of every Invid (#3746) and the sandstorm wind (#3464)', () => {
+		for (const [kind, { loud }] of Object.entries(INVID_STEP_SPECS))
+			expect(EARTH_BED.lufs, kind).toBeLessThanOrEqual(
+				ONFOOT_STEP.lufs + 20 * Math.log10(loud) - 10
+			);
 		expect(EARTH_BED.lufs).toBeLessThanOrEqual(WIND.lufs - 15);
 	});
 });
