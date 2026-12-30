@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	CANISTER_FLY,
 	CRACK_TAKES,
 	EARTH_CELL_CLIPS,
 	EARTH_CELL_CLIP_NAMES,
@@ -8,6 +9,8 @@ import {
 	EARTH_CELL_SOUND,
 	EARTH_CELL_TURNS_IDLE,
 	THROW_TAKES,
+	canisterFlyDue,
+	canisterFlyGain,
 	crackFalloff,
 	crackVoice,
 	dropletStreamDue,
@@ -17,6 +20,7 @@ import {
 	pourVoice
 } from './earthCells';
 import type { Ear } from './intruder';
+import { PICKUP } from '../earth/pickups';
 
 const EAR: Ear = {
 	eye: { x: 0, y: 1.7, z: 0 },
@@ -84,6 +88,16 @@ describe('core/audio/earthCells (#3457)', () => {
 		expect(dropletStreamDue(1, 1 + EARTH_CELL_SOUND.dropletGapS)).toBe(true);
 		// A context reset (time jumping backwards) never wedges the cooldown.
 		expect(dropletStreamDue(5, 0.2)).toBe(true);
+	});
+
+	it('fits the whip of air to the flight, under the pickup, and gives canisters lifting off together one', () => {
+		const heardMs = (1000 * CANISTER_FLY.length) / CANISTER_FLY.rate;
+		expect(Math.abs(heardMs - PICKUP.flyMs)).toBeLessThan(20);
+		expect(EARTH_CELL_SOUND.lufs.fly).toBeLessThan(EARTH_CELL_SOUND.lufs.pickup);
+		expect(CANISTER_FLY.peakDb + 20 * Math.log10(canisterFlyGain())).toBeLessThan(-2);
+		expect(canisterFlyDue(null, 1)).toBe(true);
+		expect(canisterFlyDue(1, 1 + 1 / 60)).toBe(false);
+		expect(canisterFlyDue(1, 1 + CANISTER_FLY.gapS)).toBe(true);
 	});
 
 	it('climbs pour pitch smoothly from empty to full tank and silences when not pouring', () => {

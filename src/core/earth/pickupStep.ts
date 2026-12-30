@@ -359,8 +359,12 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 			? {}
 			: { hand: { ...hand, dropped: stays, next } })
 	};
-	const told = got.cans || got.beads ? { cells: { ...step.cells, gathered: got } } : {};
-	return { ...step, run: caught(out), ...told };
+	const told = {
+		...(got.cans || got.beads ? { gathered: got } : {}),
+		...(stays.length < dropped.length ? { lifted: true as const } : {})
+	};
+	const says = told.gathered || told.lifted ? { cells: { ...step.cells, ...told } } : {};
+	return { ...step, run: caught(out), ...says };
 }
 
 /** Run dry and still rolling, the engine catches once there is enough in the tank for it to be worth it. */

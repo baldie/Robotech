@@ -23,7 +23,7 @@ export function isPouring(run: Run, rules: RunRules, active: boolean): boolean {
 /**
  * Whether `step.cells?.filled` should keep today's Protoculture chime: always
  * before `earth_pour_loop` has decoded, and once it has, only when the tank
- * reaches full (holding the place of the not-yet-supplied `earth_tank_full`).
+ * reaches full: that is the full tank's own sound (#3480, A).
  */
 export function tankFullChimeDue(
 	step: {
