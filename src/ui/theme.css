@@ -1741,6 +1741,27 @@ body.impact #scene {
 	color: var(--ui-amber);
 	font-weight: var(--ui-weight);
 }
+/* Active board tab & speedrun summary (#3750). */
+#hiscores-tabs button[aria-selected='true'],
+#earth-scores .scores-tabs button[aria-selected='true'] {
+	background: var(--ui-amber);
+	color: var(--ui-amber);
+}
+#hiscores-tabs button[aria-selected='true']:focus-visible,
+#earth-scores .scores-tabs button[aria-selected='true']:focus-visible {
+	background: var(--ui-focus);
+	color: #000;
+}
+#hiscores-best {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+#earth-scores .speed-summary {
+	color: var(--ui-phos);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.08em;
+}
 /* Endless's wave counter (#1590): amber capitals in the pips' place, ink-outlined. */
 #waves .counter {
 	color: var(--ui-amber);
@@ -2130,7 +2151,8 @@ body[data-telemetry='boot'] #lock {
 		padding-right: 0.6rem;
 		font-size: clamp(0.7rem, 2.3vmin, 1rem);
 	}
-	#economy .chip .price::after {
+	#economy .chip .price::after,
+	#economy[data-money='scrap'] .chip .price:not(.word)::after {
 		content: none;
 	}
 	#economy .chip .note {

@@ -128,9 +128,13 @@ export function storeChips(
 	});
 }
 
-/** A truck's words on its chips (#2903). */
+/** A truck's words on its chips (#2903, #3439). */
 const TRUCK_WORDS: Readonly<Record<TruckItem, string>> = {
 	tank: 'Bigger tank',
+	blaster: 'Hand blaster',
+	gun: 'Armour gun',
+	missiles: 'Missiles',
+	canister: 'Protoculture canister',
 	mines: 'Two mines'
 };
 

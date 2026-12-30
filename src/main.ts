@@ -148,6 +148,7 @@ import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
+import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
 import type { ShopBoard } from './core/cassette/boards';
@@ -217,6 +218,12 @@ import {
 	pickPodStep,
 	type FoeHeard
 } from './core/audio/foes';
+import {
+	INVID_STEPS_IDLE,
+	hearInvidSteps,
+	unvoicedScoutSteps,
+	type InvidStepHeard
+} from './core/audio/invidSteps';
 import { chatterClip } from './core/audio/miriyaVoice';
 import { clearTrail, createTrail, layWake } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
@@ -555,7 +562,13 @@ import {
 } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import { makesBoard } from './core/score/board';
+import {
+	cleanSpeedrunLink,
+	isSpeedrunEligible,
+	makesBoard,
+	type BoardList
+} from './core/score/board';
+import { scoreOf } from './core/score/score';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';
 import {
@@ -744,16 +757,16 @@ const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
 const experimentWords = experimentSearch(location.search, bootExperiments);
-const linkSearch = withSkipIntro(
-	perfCaptureSearch(
-		startBiomeSearch(
-			bootGraphicsSearch(location.search, experimentWords, bootGraphics),
-			bootStartBiome
-		),
-		bootPerfCapture
+/** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
+const speedrunCheckSearch = perfCaptureSearch(
+	startBiomeSearch(
+		bootGraphicsSearch(location.search, experimentWords, bootGraphics),
+		bootStartBiome
 	),
-	consumeSkipIntroOnce(sessionStore())
+	bootPerfCapture
 );
+const speedrunLinkOk = cleanSpeedrunLink(speedrunCheckSearch);
+const linkSearch = withSkipIntro(speedrunCheckSearch, consumeSkipIntroOnce(sessionStore()));
 /** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
 const continued = consumeContinue(sessionStore());
 // A title the page put away is none to launch from (#3304).
@@ -2404,13 +2417,23 @@ const miaScreen = createMia(
 	},
 	() => input.releaseLook()
 );
-// The shared high-score board (#1589): on the multiplayer relay (core/net/host), `?scores=off` none.
-// Earth's runs have a list of their own (#2906).
-const scoresUrl = pickScoresUrl(
-	search,
-	mpServerUrl(import.meta.env.PROD),
-	onEarth ? 'earth' : 'city'
-);
+// The shared high-score boards (#1589, #2906, #3750): City Section 2, Earth, and Fastest runs; `?scores=off` none.
+const scoresRelay = mpServerUrl(import.meta.env.PROD);
+const scoresUrls: Readonly<Record<BoardList, string | null>> = {
+	city: pickScoresUrl(search, scoresRelay, 'city'),
+	earth: pickScoresUrl(search, scoresRelay, 'earth'),
+	speed: pickScoresUrl(search, scoresRelay, 'speed')
+};
+const scoresUrl = onEarth ? scoresUrls.earth : scoresUrls.city;
+// Capture-only speedrun preview (`?shotspeed=<ms>`, `view`): only with `?scores=off` or a local relay,
+// never against the live production relay, and `cleanSpeedrunLink` rejects it.
+const rawShotSpeed = Number(new URLSearchParams(search).get('shotspeed'));
+const localOrOffScores = (url: string | null) =>
+	url === null || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
+const shotSpeedMs =
+	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed)
+		? Math.round(rawShotSpeed)
+		: null;
 const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // The high score's name entry (#1589): at a run's end, when the score makes the board's
 // top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
@@ -2419,10 +2442,11 @@ const nameEntry = createNameEntry(hud, {
 	skipped: () => canvas.focus({ preventScroll: true }),
 	onOpen: () => input.releaseLook()
 });
-// Earth's ending (#3411): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores -> title;
+// Earth's ending (#3411, #3750): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores (+ Fastest runs) -> title;
 // or dying / End run on Earth -> Earth scores -> title.
 const earthEnding = createEarthEnding(hud, {
 	scoresUrl,
+	speedScoresUrl: scoresUrls.speed,
 	fetch: pageFetch,
 	fetchCredits: async () => {
 		try {
@@ -2525,7 +2549,32 @@ const waves = wireWaves({
 	earth: onEarth && !!rules.invid,
 	finish: () => {
 		const over = wonOver(run);
-		if (over) earthEnding.startFinish(over, hudDevice());
+		if (!over) return;
+		if (shotSpeedMs !== null) {
+			const kills = Math.max(over.kills, 20);
+			const scouts = 13;
+			earthEnding.startFinish(
+				{
+					...over,
+					kills,
+					scouts,
+					ms: shotSpeedMs,
+					score: scoreOf({ kills, scouts, worth: over.worth, ms: shotSpeedMs })
+				},
+				hudDevice(),
+				true
+			);
+			return;
+		}
+		const speedrun = isSpeedrunEligible({
+			fromNormalStart: !!continued?.speedrun,
+			search: speedrunCheckSearch,
+			multiplayer: sharedWorld || !!joinedCity,
+			why: over.why,
+			endless: over.endless,
+			wave: over.wave
+		});
+		earthEnding.startFinish(over, hudDevice(), speedrun);
 	},
 	endingActive: () => earthEnding.open,
 	act: actOn,
@@ -2542,7 +2591,10 @@ let leaving = false;
  * while Earth is already loading: a phone may not have room for both.
  */
 function goOnward() {
-	if (leaving || !markContinue(sessionStore(), carriedOf(run))) return;
+	const fullRunEligible =
+		speedrunLinkOk && !sharedWorld && !joinedCity && biome === 'space' && !!rules.arrival;
+	const carried = fullRunEligible ? { ...carriedOf(run), speedrun: true as const } : carriedOf(run);
+	if (leaving || !markContinue(sessionStore(), carried)) return;
 	leaving = true;
 	worldCover.leave();
 	// This frame is the last: none after it takes the card down again.
@@ -3156,21 +3208,14 @@ function soundAlert(scale = 1, pan = 0): void {
 	else shieldSound.sting(scale);
 }
 let invidAlert = INVID_ALERT_IDLE;
-/** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
-const SCOUT_STEP_LOUD = 0.3;
-/** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
-const SOLDIER_STEP_LOUD = 0.2;
-/** A Shock Trooper (#3425, #3732): its footfalls on foot, taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in. Stand-ins, till #3433; its discs play David's shot (#3747). Guesses (taste:audio). */
+/** A Shock Trooper (#3425, #3732): taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in. Its footsteps go through core/audio/invidSteps (#3746); its discs play David's shot (#3747). Stand-ins, till #3433. Guesses (taste:audio). */
 const TROOPER_LOUD = {
-	step: 0.55,
 	lift: 0.3,
 	ridge: 0.45,
 	growl: 0.9,
 	breaks: 1.4,
 	digs: 0.8
 } as const;
-/** An Enforcer (#3426): 28 t a foot. Stand-in, till #3433; its charge and beam play David's sounds (#3747). Guesses (taste:audio). */
-const ENFORCER_LOUD = { step: 2.2 } as const;
 /** A Royal Command Battloid (#3432): its engine, over and over; its missile pods opening, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433; its arm gun plays David's sounds (#3747). Guesses (taste:audio). */
 const ROYAL_LOUD = { hums: 0.35, warns: 2, launches: 0.5 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
@@ -3179,6 +3224,9 @@ const SCOUT_LIFT_LOUD = 0.3;
 const INVID_LANDS_LOUD = 1.5;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
+/** Earth's walking Invid steps (#3746, core/audio/invidSteps): Zentraedi step clips scaled by size, paced for packs. */
+const invidStepHeard: InvidStepHeard[] = [];
+let invidSteps = INVID_STEPS_IDLE;
 /** The other players' guns and feet since the last frame, and their engines (#3034, core/audio/mates). */
 const mateHeard: MateHeard[] = [];
 let mateSound = MATES_IDLE;
@@ -4516,6 +4564,8 @@ function reset(again = false, inWorld = false) {
 	nearMiss = NEAR_MISS_IDLE;
 	hullEcho = HULL_ECHO_IDLE;
 	invidAlert = INVID_ALERT_IDLE;
+	invidSteps = INVID_STEPS_IDLE;
+	invidStepHeard.length = 0;
 	hullBangs.length = 0;
 	missileView.reset();
 	wingtipTrails.reset();
@@ -4694,8 +4744,11 @@ const menu = createSettingsMenu({
 	canOpen: (via) =>
 		!worldCover.on &&
 		menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up()),
-	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
-	hiscores: { url: scoresUrl, fetch: pageFetch },
+	// The shared high-score boards (#1589, #3750): City Section 2, Earth, and Fastest runs, asked of the relay when shown.
+	hiscores: {
+		source: { urls: scoresUrls, initial: onEarth ? 'earth' : 'city' },
+		fetch: pageFetch
+	},
 	// End run (#1590): in an endless run not yet over.
 	endRun: {
 		shown: () =>
@@ -5345,18 +5398,21 @@ engine.runRenderLoop(() => {
 		// ...or, with a voice picked (#3433), its own for all of that.
 		const voiced = invidVoiceWire.stepVoiced(step);
 		if (step.scouts) {
-			for (const at of (!voiced && step.scouts.steps) || [])
-				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
+			// Every walking Invid on Earth uses the Zentraedi step clips, scaled by size,
+			// whatever Options > Experimental > Invid voice is set to (#3746).
+			for (const at of unvoicedScoutSteps(step.scouts.steps ?? [], voiced, step.scouts.touched))
+				invidStepHeard.push({ kind: 'scout', at });
 			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
-			// A Soldier's feet and its arm going up with its call (#3424): stand-ins, till #3433; its laser plays David's sounds (#3747).
-			for (const at of step.scouts.walks ?? [])
-				foeHeard.push({ kind: 'step', at, loud: SOLDIER_STEP_LOUD });
+			// A Soldier's feet (#3746) and its arm going up with its call (#3424); its laser plays David's sounds (#3747).
+			for (const at of unvoicedScoutSteps(step.scouts.walks ?? [], null, step.scouts.touched))
+				invidStepHeard.push({ kind: 'soldier', at });
 			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
 			for (const beam of step.scouts.beams ?? []) soldierView?.fire(beam);
 			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
-			for (const at of step.scouts.stomps ?? [])
-				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.step });
+			// Its feet on foot, and landing from a flight (#3746).
+			for (const at of unvoicedScoutSteps(step.scouts.stomps ?? [], null, step.scouts.touched))
+				invidStepHeard.push({ kind: 'shockTrooper', at });
 			for (const at of step.scouts.takeoffs ?? [])
 				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
 			for (const at of step.scouts.ridges ?? [])
@@ -5372,10 +5428,9 @@ engine.runRenderLoop(() => {
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
 			for (const d of step.scouts.discs ?? []) if (!d.hit) graze.spark(d.at, 3);
-			// An Enforcer (#3426): its feet (charge and beam play David's sounds via invidWeaponAudio, #3747) and beam impact sparks.
+			// An Enforcer (#3426): its feet (#3746) and its beam's impact sparks; charge and beam play David's sounds (#3747).
 			const { heavy } = step.scouts;
-			for (const at of heavy?.steps ?? [])
-				foeHeard.push({ kind: 'step', at, loud: ENFORCER_LOUD.step });
+			for (const at of heavy?.steps ?? []) invidStepHeard.push({ kind: 'enforcer', at });
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
 				const { to, through } = heavy.beam;
 				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);
@@ -5405,6 +5460,8 @@ engine.runRenderLoop(() => {
 		// outside `if (step.scouts)` so a coalesced alert flushes even on quiet ticks.
 		if (run.death.mia) {
 			invidAlert = INVID_ALERT_IDLE;
+			invidSteps = INVID_STEPS_IDLE;
+			invidStepHeard.length = 0;
 		} else {
 			const spotted = unvoicedSpotted(step.scouts?.spotted ?? [], voiced);
 			if (spotted.length || invidAlert.pending) {
@@ -5811,8 +5868,9 @@ engine.runRenderLoop(() => {
 			graze.jolt(shieldTuning.downShake * 0.6 * step.ram.strength);
 			document.body.dataset['rams'] = String(Number(document.body.dataset['rams'] ?? 0) + 1);
 		}
-		// Death (#441): a hull hit throws sparks; the killing blow bursts and stops the world.
+		// Death (#441): a hull hit throws sparks; a surviving Earth swipe jolts (#3739); the killing blow bursts and stops the world.
 		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
+		if (step.death?.pilot) graze.jolt(ARMOUR_FELT.blow);
 		if (step.death?.mia) {
 			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
 			// On foot on Earth (#3461) David's take plays instead, or under the blast that did it.
@@ -6760,6 +6818,37 @@ engine.runRenderLoop(() => {
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 	}
+	// Earth's walking Invid footsteps (#3746): Zentraedi step clips scaled by size,
+	// paced on the sim clock so packs of sixteen stay clear, through the outside bus.
+	if (invidStepHeard.length) {
+		if (audioEnded || paused) {
+			if (audioEnded) invidSteps = INVID_STEPS_IDLE;
+			invidStepHeard.length = 0;
+		} else {
+			const heard = hearInvidSteps(invidSteps, run.clock, invidStepHeard, hearer, {
+				level: foeSoundLevel ?? 0,
+				random: Math.random,
+				podStep,
+				set: filmSet,
+				afoot: listener.soles !== null,
+				lowPower: isLowPower()
+			});
+			invidSteps = heard.state;
+			foeEvents.heard += invidStepHeard.length;
+			for (const h of invidStepHeard)
+				foeEvents.nearest = Math.min(
+					foeEvents.nearest,
+					Math.round(
+						Math.hypot(h.at.x - hearer.eye.x, h.at.y - hearer.eye.y, h.at.z - hearer.eye.z)
+					)
+				);
+			foeEvents.played += heard.plays.length;
+			invidStepHeard.length = 0;
+			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+			document.body.dataset['foeSound'] =
+				`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
+		}
+	}
 	// The other players' (#3034), each from where they are.
 	if (sharedWorld) {
 		const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
@@ -6811,7 +6900,12 @@ engine.runRenderLoop(() => {
 		gunView.tint(t.rim, t.core);
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
-	// In armour (#2915) the same sight reads its gun.
+	// In armour (#2915) the same sight reads its gun; shot colour follows the weapon's bought level (#3439).
+	const shotLevel = armoured
+		? truckLevel(run.trucks, 'gun')
+		: saddled
+			? 0
+			: truckLevel(run.trucks, 'blaster');
 	blasterView?.frame(
 		armoured
 			? { blaster: rider!.drive.armour!.gun }
@@ -6826,7 +6920,8 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		armoured ? (cityHere()?.drive?.muzzle() ?? null) : saddled ? null : (footStage?.muzzle ?? null)
+		armoured ? (cityHere()?.drive?.muzzle() ?? null) : saddled ? null : (footStage?.muzzle ?? null),
+		shotLevel
 	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
@@ -7775,9 +7870,14 @@ engine.runRenderLoop(() => {
 					// The gun's capacity is the pilot's (#1981): the wallet's ticks on the machine's bar.
 					podTicks(run.wallet, rules.economy)
 				)
-			: // The Cyclone's own, in armour (#2915).
+			: // The Cyclone's own, in armour (#2915, #3439).
 				rider && live && rules.drive!.code.inArmour(rider.drive)
-				? armourBars(rider.drive, rider.health, rider.armour)
+				? armourBars(
+						rider.drive,
+						rider.health,
+						rider.armour,
+						armourSalvoOf(run.trucks, rider.armour.missiles.salvo, rules.trucks?.tuning)
+					)
 				: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
 		(ended === null && down === null && run.tank) || null,

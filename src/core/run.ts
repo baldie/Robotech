@@ -304,7 +304,7 @@ import {
 } from './hand/hand';
 import type { Garages } from './earth/garage';
 import type { GarageDoorEvent, GarageRules } from './earth/garageStep';
-import type { Trucks } from './earth/trucks';
+import { blasterDamageOf, type Trucks } from './earth/trucks';
 import type { TailgateEvent, TruckRules } from './earth/truckStep';
 import type { DecoyRules } from './earth/decoyStep';
 import type { Scrap } from './earth/scrap';
@@ -371,6 +371,7 @@ import {
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import {
+	SCOUT,
 	scoutBodiesNear,
 	scoutTargets,
 	scoutHeld,
@@ -1383,6 +1384,12 @@ export interface Run {
 	 * is frozen on the killing blow: only its clock moves, for the MIA screen.
 	 */
 	readonly death: DeathState;
+	/**
+	 * Earth pilot harm and post-hit invincibility (#3739): damage accumulated
+	 * toward 1 (MIA) and sim clock ms until which attackers cannot deal damage
+	 * or knockback. Absent at full health with no active invincibility.
+	 */
+	readonly pilotHurt?: PilotHurt;
 	/** Salvos and the gun pod's charge (#442); null with the meters off. */
 	readonly meters: Meters | null;
 	/**
@@ -1889,8 +1896,8 @@ export interface RunStep {
 	};
 	/** What touched what in the contact step (#971 S3, core/world/contact); absent for nothing. */
 	readonly contacts?: readonly ContactEvent[];
-	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
-	readonly death?: { readonly hull: boolean; readonly mia: boolean };
+	/** Death this step (#441): a hit landed on the bare hull, a surviving pilot hit (#3739), and whether it was the killing blow. */
+	readonly death?: { readonly hull: boolean; readonly mia: boolean; readonly pilot?: true };
 	/**
 	 * Killed on foot on Earth this step (#3461): David's pilot-down sound plays
 	 * instead of the Zentraedi explosion, or under the blast when `blast` is true.
@@ -5818,6 +5825,37 @@ export type Victim =
 /** Whose run this is (#2428): what they hit is theirs. */
 export const youOf = (run: Pick<Run, 'you'>): PlayerId => run.you ?? SOLO;
 
+/** Pilot harm and post-hit invincibility on Earth (#3739). */
+export interface PilotHurt {
+	/** Fraction of pilot health lost (0..1); reaching 1 is MIA. */
+	readonly damage: number;
+	/** Sim clock (ms) until which the player is invincible across all attackers; 0 for none. */
+	readonly safeUntil: number;
+}
+
+/** Whether the player is in the brief post-hit invincibility window (#3739). */
+export function pilotInvincible(run: Pick<Run, 'clock' | 'pilotHurt'>): boolean {
+	return !!run.pilotHurt && run.clock < run.pilotHurt.safeUntil - 1e-6;
+}
+
+/** Velocity `(vx, vz)` pushed away from `source` at least `knock` m/s (cancelling any speed toward it). */
+function awayVelocity(
+	vx: number,
+	vz: number,
+	at: { readonly x: number; readonly z: number },
+	source: Vec3,
+	heading: number,
+	knock: number
+): { readonly vx: number; readonly vz: number } {
+	const dx = at.x - source.x;
+	const dz = at.z - source.z;
+	const off = Math.hypot(dx, dz);
+	const [nx, nz] = off > 1e-3 ? [dx / off, dz / off] : [-Math.sin(heading), -Math.cos(heading)];
+	const along = vx * nx + vz * nz;
+	const push = Math.max(0, along) + knock - along;
+	return { vx: vx + nx * push, vz: vz + nz * push };
+}
+
 /** One hit (#971 S2), from any weapon, on any victim: `applyHit` is the only place damage is done. */
 export interface Hit {
 	readonly victim: Victim;
@@ -6044,32 +6082,135 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 		}
 		case 'pilot': {
 			const at = bodyAt(run);
+			if (run.death.mia) return { run, events: [], at, hull: false, shield: null };
+			// Post-hit invincibility (#3739): blocks all attackers without extra damage, knockback, or timer reset.
+			if (!hit.through && pilotInvincible(run))
+				return { run, events: [], at, hull: false, shield: null };
 			// In a car (#810), the car takes it: a few and it dies, and the pilot with it
 			// (#1404, `lostWithCar`). A wreck shields nobody: a hit on one reaches the pilot.
 			// Nor does a bike (#2894): its rider sits in the open, hit as on foot, until it is folded round them (#2915).
-			const plated =
-				hit.through || hit.building !== undefined
-					? null
-					: rules?.drive?.code.armourHit(run.drive, hit.source);
-			if (plated)
-				return { run: { ...run, drive: plated }, events: [], at, hull: false, shield: null };
+			const armourTuning =
+				hit.through || hit.building !== undefined || !run.drive
+					? undefined
+					: rules?.drive?.tuning.classes[run.drive.cls].armour;
+			const guarded =
+				!!armourTuning && !!run.drive?.armour && run.drive.armour.k >= armourTuning.guards;
+			if (guarded) {
+				const plated = rules!.drive!.code.armourHit(run.drive, hit.source);
+				if (plated) {
+					const took = plated !== run.drive;
+					const safe =
+						took && hit.invid === 'scout'
+							? {
+									pilotHurt: {
+										damage: run.pilotHurt?.damage ?? 0,
+										safeUntil: run.clock + SCOUT.claw.invincibleMs
+									}
+								}
+							: {};
+					return {
+						run: { ...run, drive: plated, ...safe },
+						events: [],
+						at,
+						hull: false,
+						shield: null
+					};
+				}
+			}
 			const isBike = !!(run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike);
 			const car = isBike ? null : run.drive;
 			if (car && rules?.drive && !hit.through && !(rules.death && wrecked(car))) {
 				const struck = rules.drive.code.hitCar(car, 1, hit.invid);
-				return { run: { ...run, drive: struck.drive }, events: [], at, hull: false, shield: null };
+				const knocked =
+					hit.invid === 'scout' && !struck.drive.blown && hit.source
+						? {
+								...struck.drive,
+								...awayVelocity(
+									struck.drive.vx,
+									struck.drive.vz,
+									struck.drive,
+									hit.source,
+									struck.drive.heading,
+									SCOUT.claw.knock.car
+								)
+							}
+						: struck.drive;
+				const safe =
+					hit.invid === 'scout' && !struck.drive.blown
+						? {
+								pilotHurt: {
+									damage: run.pilotHurt?.damage ?? 0,
+									safeUntil: run.clock + SCOUT.claw.invincibleMs
+								}
+							}
+						: {};
+				return {
+					run: { ...run, drive: knocked, ...safe },
+					events: [],
+					at,
+					hull: false,
+					shield: null
+				};
+			}
+			if (!rules?.death) return { run, events: [], at, hull: false, shield: null };
+			const prevDamage = run.pilotHurt?.damage ?? 0;
+			const fatal = !!hit.through || guarded || prevDamage + hit.damage >= 1 - 1e-6;
+			if (!fatal) {
+				if (!(hit.damage > 0)) return { run, events: [], at, hull: false, shield: null };
+				const pilotHurt: PilotHurt = {
+					damage: prevDamage + hit.damage,
+					safeUntil:
+						hit.invid === 'scout'
+							? run.clock + SCOUT.claw.invincibleMs
+							: (run.pilotHurt?.safeUntil ?? 0)
+				};
+				let { drive, foot } = run;
+				if (hit.source) {
+					if (drive && isBike) {
+						const v = awayVelocity(
+							drive.vx,
+							drive.vz,
+							drive,
+							hit.source,
+							drive.heading,
+							SCOUT.claw.knock.bike
+						);
+						drive = { ...drive, ...v };
+						if (foot) foot = { ...foot, ...v };
+					} else if (foot && !drive) {
+						const v = awayVelocity(
+							foot.vx,
+							foot.vz,
+							foot.position,
+							hit.source,
+							foot.facing,
+							SCOUT.claw.knock.foot
+						);
+						foot = { ...foot, ...v };
+					}
+				}
+				return {
+					run: {
+						...run,
+						pilotHurt,
+						...(drive !== run.drive ? { drive } : {}),
+						...(foot ? { foot } : {})
+					},
+					events: [],
+					at,
+					hull: false,
+					shield: null
+				};
 			}
 			const lostBike =
-				rules?.death && isBike && hit.invid && run.drive && !run.drive.blown
+				isBike && hit.invid && run.drive && !run.drive.blown
 					? { drive: { ...run.drive, litBy: hit.invid } }
 					: {};
-			const out = rules?.death
-				? {
-						...run,
-						...lostBike,
-						death: pilotKilled(run.death, run.clock, at, hit.source ?? null, hit.building)
-					}
-				: run;
+			const out = {
+				...run,
+				...lostBike,
+				death: pilotKilled(run.death, run.clock, at, hit.source ?? null, hit.building)
+			};
 			return { run: out, events: [], at, hull: false, shield: null };
 		}
 	}
@@ -6445,18 +6586,21 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
 	const orders = relayed.orders;
-	const killer = went.find((w) => w.struck);
-	if (killer)
+	const beforeHarm = next.pilotHurt?.damage ?? 0;
+	for (const w of went) {
+		if (!w.struck || next.death.mia) continue;
 		next = applyHit(
 			next,
 			{
 				victim: { kind: 'pilot' },
-				damage: 1,
-				source: killer.scout.position,
-				invid: killer.scout.kind ?? 'scout'
+				damage: SCOUT.claw.damage,
+				source: w.scout.position,
+				invid: w.scout.kind ?? 'scout'
 			},
 			rules
 		).run;
+	}
+	const pilotHurt = !next.death.mia && (next.pilotHurt?.damage ?? 0) > beforeHarm;
 	const lased = soldiers?.firing(next, went, quarry, rules);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
@@ -6581,7 +6725,15 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 					}
 				}
 			: {}),
-		...(next.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+		...(next.death.mia || pilotHurt
+			? {
+					death: {
+						hull: !!step.death?.hull,
+						mia: !!next.death.mia,
+						...(pilotHurt ? { pilot: true as const } : {})
+					}
+				}
+			: {}),
 		...(!run.death.mia && next.death.mia && next.noMachine && !run.drive && !next.drive
 			? { pilotDown: { blast: swarmKilled } }
 			: {})
@@ -9867,7 +10019,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 				next,
 				{
 					victim: { kind: 'scout', id: struck.id },
-					damage: rules.blaster.damage,
+					damage: blasterDamageOf(run.trucks, rules.blaster.damage, rules.trucks?.tuning),
 					shooter: pilot.position,
 					at: shot!.to
 				},
