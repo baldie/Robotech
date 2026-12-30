@@ -676,6 +676,19 @@ export function pushClear(
 		for (const b of boxes) {
 			const hy = halfHeight(b);
 			if (b.center.y + hy <= above || b.center.y - hy >= below) continue;
+			const { w, x: tiltX, y: turn, z: tiltZ } = b.orientation;
+			// An upright one plainly out of reach, a hair generous: most of what stands about (#4032).
+			if (tiltX === 0 && tiltZ === 0) {
+				const dx = p.x - b.center.x,
+					dz = p.z - b.center.z;
+				const c = 1 - 2 * turn * turn,
+					s = 2 * w * turn;
+				if (
+					Math.abs(dx * c - dz * s) > b.half.x + radius + 1e-3 ||
+					Math.abs(dx * s + dz * c) > b.half.z + radius + 1e-3
+				)
+					continue;
+			}
 			const inv = conjugate(b.orientation);
 			const local = rotateVector(inv, { x: p.x - b.center.x, y: 0, z: p.z - b.center.z });
 			// A slanted roof (#793): its top where the pilot meets it, not its box's.

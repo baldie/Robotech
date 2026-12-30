@@ -342,12 +342,11 @@ export function topsOf(seed: number): { readonly p: Prop; readonly y: number }[]
 		.filter(({ p, y }) => y > p.y + 0.5);
 }
 
-/** In armour in the air over (x, z), Transform pressed: the steps of it folding and coming down there. */
-export function foldsOver(rules: RunRules, x: number, y: number, z: number, heading = 0) {
+/** In armour in the air over (x, z), the step Transform is pressed in. */
+function foldAt(rules: RunRules, x: number, y: number, z: number, heading = 0): RunStep {
 	const up = armoured(rules, x, z, heading, y + 4);
 	const run = { ...up, drive: { ...up.drive!, air: true as const } };
-	const first = stepRun(run, CHANGE, rules);
-	return [first, ...play(rules, first.run, 90, STILL)];
+	return stepRun(run, CHANGE, rules);
 }
 
 /**
@@ -362,7 +361,7 @@ export function checkLeaves(seed: number, { p, y }: ReturnType<typeof topsOf>[nu
 		expect(feet.death.mia, it).toBeNull();
 		expect(feet.drive!.y, `${it}: on its feet`).toBeLessThan(y - 0.45);
 		checkStands(seed, feet, it);
-		const down = foldsOver(rules, p.x, y, p.z, heading).at(-1)!.run;
+		const down = after(rules, foldAt(rules, p.x, y, p.z, heading).run, 90, STILL);
 		const wheels = after(rules, down, 240, STILL);
 		expect(wheels.death.mia, it).toBeNull();
 		expect(inArmour(wheels.drive), it).toBe(false);
@@ -379,7 +378,7 @@ export function checkNoWayOff(seed: number, { p, y }: ReturnType<typeof topsOf>[
 		[0.8, 0],
 		[-1, 1]
 	] as const) {
-		let { run } = foldsOver(rules, p.x + dx, y, p.z + dz)[0]!;
+		let { run } = foldAt(rules, p.x + dx, y, p.z + dz);
 		for (let t = 0; t < 300 && run.drive; t++) run = stepRun(run, use, rules).run;
 		const at = run.drive ?? run.foot!.position;
 		const it = `seed ${seed}, tank at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
