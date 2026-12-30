@@ -49,17 +49,17 @@ function stick(value = 0) {
 
 /**
  * A standard pad. The stick pitches flight-stick style (#128): forward (axis
- * negative) noses down, matching W, and the invert setting flips both.
+ * negative) noses down, matching W. Read as it stands: the step applies the
+ * invert setting, to the fighter's nose only (#4001).
  */
-function readPad(pad: Gamepad, invertPitch: boolean, armed = false): Commands {
-	const pitch = stick(pad.axes[PAD_AXES.pitch] ?? 0);
+function readPad(pad: Gamepad, armed = false): Commands {
 	const button = (action: 'rollLeft' | 'rollRight' | 'throttleUp' | 'throttleDown') =>
 		Math.max(0, ...PAD[action].map((index) => pad.buttons[index]?.value ?? 0));
 	const yaw = stick(pad.axes[PAD_AXES.yaw]);
 	const roll = button('rollRight') - button('rollLeft');
 	return {
 		yaw,
-		pitch: invertPitch ? -pitch : pitch,
+		pitch: stick(pad.axes[PAD_AXES.pitch] ?? 0),
 		roll,
 		// Guardian and Battloid (#657): the left stick's x strafes, the right's turns.
 		ground: padGround({ leftX: yaw, rightX: stick(pad.axes[PAD_AXES.lookX]), shoulders: roll }),
@@ -121,7 +121,7 @@ function screenAngle() {
 export interface FlightInputOptions {
 	/** Touch scheme (#76): tilt by default on phones and tablets (#182), else drag; `?touch=` or the menu. */
 	scheme?: TouchScheme;
-	/** `?pitch=invert` (#123): W and the stick forward nose up instead of down (#128). */
+	/** `?pitch=invert` (#123): W and the stick forward nose up instead of down (#128). Fighter only: elsewhere they walk (#4001). */
 	invertPitch?: boolean;
 	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
 	invertWheel?: boolean;
@@ -802,7 +802,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		padMachineCrouch = false;
 		for (const pad of pads) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
-			const commands = readPad(pad, invertPitch, armed && !armedFighter);
+			const commands = readPad(pad, armed && !armedFighter);
 			connected.set(pad.index, commands);
 			// On foot (#918) Y drops what the pilot holds: once a press, never a transform.
 			// Held on into the machine, it stays the drop's until let go.
@@ -1156,13 +1156,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const turnRoll = keyYawRoll(held, fighterKeysForm, fighterKeys);
 		// On their legs and on foot (#920) the throttle's arrows walk, as W/S do.
 		const walk = walkArrows();
-		const commands = padCommands ?? {
+		// Invert is about the fighter's nose: on their legs, forward stays forward (#4001).
+		const invert = invertPitch && fighterKeysForm;
+		const fromPad = padCommands && {
+			...padCommands,
+			pitch: invert ? -padCommands.pitch : padCommands.pitch
+		};
+		const commands = fromPad ?? {
 			pitch: clampAxis(
 				(steer?.pitch ?? 0) +
 					keyPitch(
 						down('pitchForward') || (walk && down('throttleUp')),
 						down('pitchBack') || (walk && down('throttleDown')),
-						invertPitch
+						invert
 					)
 			),
 			yaw: clampAxis((steer ? steer.yaw : reticle.x) + turnRoll.yaw),
