@@ -203,6 +203,24 @@ function strew(
 	return amounts.map((ticks, k) => ({ at: spots[k]!, from, ticks, downAt: clock }));
 }
 
+/** `ticks` there was no room for, loose round `feet` or on what is under them (#3546). */
+function looseBy(world: FootSurroundings, feet: Vec3, ticks: number, clock: number): Droplet[] {
+	const from = lifted(feet);
+	return strew(world, landed(feet, world), beadsOf(ticks), clock).map((d) => ({ ...d, from }));
+}
+
+/** `run` with `ticks` it had no room for loose at the pilot's feet, or by the Cyclone they ride (#3966). */
+export function spilled(run: Run, rules: RunRules, ticks: number): Run {
+	const by = run.drive ?? run.foot?.position;
+	if (!run.cells || !by || ticks < 1e-6) return run;
+	const world = windowed(lyingWorld(run, rules, false), run, rules);
+	const loose = looseBy(world, { x: by.x, y: by.y, z: by.z }, ticks, run.clock);
+	return {
+		...run,
+		cells: withCells(run.cells, { droplets: [...(run.cells.droplets ?? []), ...loose] })
+	};
+}
+
 /** Building whose lot (or fallen rubble pile) covers `(x, z)` within `pad` m, or -1. */
 function buildingAt(x: number, z: number, rules: RunRules, pad = 0): number {
 	const layout = rules.scouts?.world.layout;
@@ -307,12 +325,10 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 		}
 		if (can) got.cans++;
 		else got.beads++;
-		// The rest of one that only part fitted is loose at their feet, or falls from there to what is under them (#3546).
+		// The rest of one that only part fitted is loose at their feet.
 		const rest = f.ticks - taken;
 		if (rest > 1e-6) {
-			const from = lifted(taker.feet);
-			const under = landed(taker.feet, world());
-			lay.push(...strew(world(), under, beadsOf(rest), clock).map((d) => ({ ...d, from })));
+			lay.push(...looseBy(world(), taker.feet, rest, clock));
 		}
 	}
 
