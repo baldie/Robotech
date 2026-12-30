@@ -15,8 +15,9 @@ import { apart, at } from './scout.checks';
 import { SOLDIER, soldierAt, soldierGround } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
 
-const RULES = rulesFor('&bigger=waves');
-const SHELTER_ON = rulesFor('&bigger=waves&flowershelter=on');
+// The pilot stands by a plant, which shelters them as standard (#3733): off, so the Invid shoot.
+const RULES = rulesFor('&bigger=waves&flowershelter=off');
+const SHELTER_ON = rulesFor('&bigger=waves');
 const STILL = hands();
 
 const { x: X, z: Z } = patchOf('street');
@@ -40,8 +41,8 @@ function makeInvid(
 	else if (kind === 'enforcer') s = enforcerAt(world, from, yaw, id);
 	else if (kind === 'trooper') {
 		const t = trooperAt(world, from, yaw, id);
-		const { sits } = TROOPER.sunk;
-		s = { ...t, trooper: { ...t.trooper!, phase: 'up', sunk: sits, sunkBefore: sits } };
+		const { up } = TROOPER.sunk;
+		s = { ...t, trooper: { ...t.trooper!, phase: 'up', sunk: up, sunkBefore: up } };
 	} else {
 		const r = royalAt(world, from, yaw, id, 2.2, kind);
 		s = {
