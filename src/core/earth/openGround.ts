@@ -35,10 +35,10 @@ export interface Spot {
 export const OPEN_GROUND = {
 	/**
 	 * A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never
-	 * scrapes along. Over half a Scout's 3.75 m width, and little enough that it gets between the gas
-	 * station's pumps, 4.5 m apart (#3963).
+	 * scrapes along. Over half a Scout's 3.75 m width, and as much as lets it between the gas station's
+	 * pumps, 4.49 m apart (#3963).
 	 */
-	body: 2.05,
+	body: 2.09,
 	clear: 0.15,
 	/** What is no taller than this it climbs over (m): a car, a van, a lamp post lying down. */
 	climb: 2.1,
