@@ -620,11 +620,29 @@ body[data-usekey='old'] #drop {
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
-/* The high-score board (#1589): rank, name, score on one line, the run under it; this device's best marked. */
+/* The high-score boards (#1589, #3750): three tabs (City Section 2, Earth, Fastest runs), device best, rank/name/figure. */
 #hiscores-board[hidden],
 #hiscores-list[hidden],
-#hiscores-status[hidden] {
+#hiscores-status[hidden],
+#hiscores-best[hidden] {
 	display: none;
+}
+#hiscores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-2);
+}
+#hiscores-tabs button {
+	flex: 1 1 auto;
+	width: auto;
+	margin: 0;
+	padding: 0 var(--ui-space-3);
+	justify-content: center;
+}
+#hiscores-best {
+	margin: var(--ui-space-2) 0 0;
+	font-variant-numeric: tabular-nums;
 }
 #hiscores-list {
 	margin: var(--ui-space-2) 0 0;
@@ -1544,12 +1562,18 @@ body.ended #carried {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--ui-space-3);
+	gap: var(--ui-space-2);
 	margin: auto;
 }
 #earth-scores p {
 	margin: 0;
 	text-align: center;
+}
+#earth-scores .speed-summary[hidden] {
+	display: none;
+}
+#earth-scores .speed-summary {
+	font-variant-numeric: tabular-nums;
 }
 #earth-scores .scores-entry {
 	width: 100%;
@@ -1576,9 +1600,26 @@ body.ended #carried {
 	padding: var(--ui-space-3);
 	box-sizing: border-box;
 }
+#earth-scores .scores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	justify-content: center;
+	margin-bottom: var(--ui-space-2);
+}
+#earth-scores .scores-tabs[hidden] {
+	display: none;
+}
+#earth-scores .scores-tabs button {
+	flex: 1 1 auto;
+	padding: 0 var(--ui-space-3);
+}
 #earth-scores .scores-board h3 {
 	margin: 0 0 var(--ui-space-2);
 	text-align: center;
+}
+#earth-scores .scores-board h3[hidden] {
+	display: none;
 }
 #earth-scores .scores-status[hidden],
 #earth-scores .scores-list[hidden] {
@@ -1587,7 +1628,7 @@ body.ended #carried {
 #earth-scores .scores-list {
 	margin: 0;
 	padding-left: 2.2em;
-	max-height: min(36vh, 18rem);
+	max-height: min(30vh, 15rem);
 	overflow-y: auto;
 }
 #earth-scores .scores-list li {
