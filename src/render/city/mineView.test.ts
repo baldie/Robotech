@@ -127,8 +127,11 @@ describe('the proximity mine (#3823)', () => {
 			placed('Mines: lights', 0)
 		);
 		expect(wide).toBeCloseTo((MINE_LIGHT.size * 90) / MINE_LIGHT.holds, 3);
+		expect(mesh('Mines: glow').thinInstanceCount).toBe(1);
+		expect(Vector3.Distance(placed('Mines: glow', 0), seat)).toBeLessThan(1e-4);
 		view.frame([{ x: 0, y: 0, z: 0, yaw }], { x: 0, y: 1, z: 0 });
 		expect(mesh('Mines: lights').isEnabled()).toBe(false);
+		expect(mesh('Mines: glow').isEnabled()).toBe(false);
 	});
 
 	it('leaves the stand-in when the file fails', async () => {
