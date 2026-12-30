@@ -210,6 +210,8 @@ const RANCH: HomePlan = {
 const chimney = slab;
 /** A porch's rail, as wide as its handrail, from its deck to its top: its balusters are too close to pass between. */
 const rail = slab;
+/** Every one's width and height, in the plan's units: how ./shotMarks knows it from a wall. */
+export const RAIL = { wide: 0.14, tall: 0.88 } as const;
 
 const COLONIAL: HomePlan = {
 	body: { x0: -5, x1: 5, z0: -4, z1: 4 },

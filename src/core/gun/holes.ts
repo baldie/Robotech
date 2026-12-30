@@ -155,6 +155,7 @@ export function pushHole(pool: HolePool, hole: Omit<Hole, 'seed'>): Hole {
  * A round from `from` lands at `to`, `delay` seconds after `now`: finds the
  * face it struck, says what it is, and lays its mark there, scattered a
  * little in the face. Nothing if no face is where it landed (a car, the air).
+ * `mark`: a gun's own, not the gun pod's.
  */
 export function layHole(
 	pool: HolePool,
@@ -163,7 +164,8 @@ export function layHole(
 	to: Vec3,
 	now: number,
 	ground: (at: Vec3) => 'grass' | 'concrete',
-	delay = 0
+	delay = 0,
+	mark?: HoleMark
 ): Hole | null {
 	let dx = to.x - from.x,
 		dy = to.y - from.y,
@@ -178,6 +180,9 @@ export function layHole(
 	const hit = castSurface(surfaces, start, { x: dx, y: dy, z: dz }, back + ON_FACE);
 	if (!hit) return null;
 	const n = hit.normal;
+	const { x, y, z } = hit.point;
+	if (mark && Math.abs((to.x - x) * n.x + (to.y - y) * n.y + (to.z - z) * n.z) > mark.on)
+		return null;
 	const surface = holeSurface(n, hit.point, ground);
 	const kind = holeKind(surface);
 	// Scatter in the face, on a fixed sequence.
@@ -187,7 +192,7 @@ export function layHole(
 	const ua = { x: u.x / ul, y: u.y / ul, z: u.z / ul };
 	const v = cross(n, ua);
 	const angle = golden(k * 7 + 3) * Math.PI * 2;
-	const r = SCATTER * Math.sqrt(plastic(k));
+	const r = (mark?.scatter ?? SCATTER) * Math.sqrt(plastic(k));
 	const ox = Math.cos(angle) * r,
 		oy = Math.sin(angle) * r;
 	const point = {
@@ -198,7 +203,7 @@ export function layHole(
 	// Kept on its face: shrunk to fit, slid in from the edge.
 	const fit = fitFace({
 		hit: { ...hit, point },
-		size: HOLE_SIZE[kind],
+		size: mark?.size ?? HOLE_SIZE[kind],
 		strength: 1,
 		along: ua,
 		stretch: 1
@@ -217,11 +222,20 @@ export function layHole(
 	});
 }
 
+/** A gun's own mark (#4099, earth/shotMarks): its half-size, its scatter, and how far (m) off its face a round may have landed. */
+export interface HoleMark {
+	readonly size: number;
+	readonly scatter: number;
+	readonly on: number;
+}
+
 /** A round in flight to the city: from where it was fired, where it lands, and when. */
 export interface HoleShot {
 	readonly from: Vec3;
 	readonly to: Vec3;
 	readonly travelMs: number;
+	/** Absent: the gun pod's. */
+	readonly mark?: HoleMark;
 }
 
 /** Every round of `shots` lays its mark. Returns how many did. */
@@ -234,7 +248,7 @@ export function layHoles(
 ): number {
 	let n = 0;
 	for (const s of shots)
-		if (layHole(pool, surfaces, s.from, s.to, now, ground, s.travelMs / 1000)) n++;
+		if (layHole(pool, surfaces, s.from, s.to, now, ground, s.travelMs / 1000, s.mark)) n++;
 	return n;
 }
 
