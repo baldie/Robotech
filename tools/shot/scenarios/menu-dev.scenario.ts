@@ -26,5 +26,28 @@ export default {
 		],
 		frame: 20,
 		hud: true
+	},
+	'menu-full-tank': {
+		about:
+			"The menu's Dev section on Earth, scrolled to Keep Protoculture full (#4044), switched on",
+		query: 'biome=earth&cityseed=5&at=chase&intro=0',
+		steps: [
+			{ frame: 10, press: ['Escape'] },
+			{ frame: 14, click: '#full-tank' }
+		],
+		frame: 20,
+		hud: true
+	},
+	'earth-full-tank': {
+		about:
+			"...and the menu shut again: the Cyclone's tank full on the HUD, a third full without it (#4044)",
+		query: 'biome=earth&cityseed=5&at=chase&intro=0',
+		steps: [
+			{ frame: 10, press: ['Escape'] },
+			{ frame: 14, click: '#full-tank' },
+			{ frame: 18, click: '#resume' }
+		],
+		frame: 60,
+		hud: true
 	}
 } satisfies Record<string, Scenario>;
