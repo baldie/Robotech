@@ -350,7 +350,10 @@ export async function readFlow(
 	// When each ticket waited for closed.
 	const blockers: FlowInputs['blockers'] = {};
 	const waited = [...new Set(tickets.flatMap((t) => t.waitsOn.map((w) => w.number)))];
+	// A number past the newest one is a typo: asking would be a 404 gap in every run.
+	const newest = Math.max(0, ...rows.keys(), ...src.prs.map((p) => p.number));
 	await each(waited, async (n) => {
+		if (n > newest) return;
 		const row = rows.get(n) ?? src.prs.find((p) => p.number === n);
 		if (row) {
 			blockers[n] = time(row.closed_at);

@@ -93,7 +93,7 @@ describe('gather, step times', () => {
 
 	const SHA = 'c'.repeat(40);
 	/** One open ticket being built, its open PR, a finished run and a pending one. */
-	const github = (refuse: (path: string) => boolean = () => false) => {
+	const github = (refuse: (path: string) => boolean = () => false, body = 'after #3') => {
 		const asked: string[] = [];
 		const http: Http = async (path) => {
 			asked.push(path);
@@ -137,7 +137,7 @@ describe('gather, step times', () => {
 						{
 							number: 7,
 							title: 'A ticket',
-							body: 'after #3',
+							body,
 							user: { login: 'baldie' },
 							created_at: at(200),
 							updated_at: at(60),
@@ -177,6 +177,13 @@ describe('gather, step times', () => {
 		const repeats = /\/jobs|timeline|\/files|^\/issues\/3$/;
 		expect(first.asked.filter((p) => repeats.test(p))).toHaveLength(5);
 		expect(again.asked.filter((p) => repeats.test(p))).toEqual([]);
+	});
+
+	it('a ticket number that does not exist yet is unknown, never a gap in every run', async () => {
+		const typo = github((p) => p === '/issues/99999', 'after #99999');
+		const inputs = await gather(typo.http, CUT, () => CUT, join(dir, 'kept.json'));
+		expect(inputs.gaps).toEqual([]);
+		expect(snapshot(inputs).steps!.windows['h6']!.builderWait).toMatchObject({ n: 0, unknown: 1 });
 	});
 
 	it('a failed read is a gap and unknown, is not kept, and drops nothing kept before', async () => {
