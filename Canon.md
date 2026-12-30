@@ -882,6 +882,18 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
   worn, not driven. And that it comes into houses after people, a shoulder first
   through a doorway: it is the one here near enough a person's size.
 
+### The Regis (#3916)
+
+- **Who she is.** "The Regess, Queen of the Invid" (official, episode 76, as a web
+  search showed it: the page itself was not opened),
+  <https://robotech.com/roboverse/episode/metamorphosis>. She was first spelled
+  **Regis**, David's spelling and the one in the game **(fan)**.
+- **She speaks through her Invid.** David, 2026-12-29: "in the show, the invid Regis
+  is able to control any of her offspring and speak through them". `not verified`: no
+  page found says it.
+- **Invented for this game:** the ring of light over the one she is in, the gestures,
+  and when she speaks. Off by default, Options > Experimental > The Regis takes over.
+
 ### How armed Invid fire
 
 A pink ball of light grows at each gun barrel, then glowing discs pulse out of the

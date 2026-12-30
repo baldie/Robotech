@@ -24,6 +24,8 @@ export interface TrooperLiving {
 	readonly fallen: number;
 	/** Its eye turned to its left, radians. */
 	readonly look: number;
+	/** Each arm's part in what the Regis says through it, 0 to 1 (#3916). */
+	readonly says?: { readonly L: number; readonly R: number };
 }
 
 type Turn = readonly [number, number, number];
@@ -48,6 +50,8 @@ const RESTS: ArmPose = { arm: [-0.12, 0, 0.1], fore: [-0.1, 0, 0.15], claws: 0.0
 const BRACED: ArmPose = { arm: [0.05, 0, -0.08], fore: [-0.15, 0, 0.2], claws: 0.12 };
 /** Swept back slightly in flight (#3732). */
 const FLOWN: ArmPose = { arm: [0.16, 0, 0.14], fore: [-0.15, 0, 0.12], claws: 0.15 };
+/** Held out before it, claws open, as the Regis speaks through it (#3916). */
+const OFFERS: ArmPose = { arm: [-0.75, 0, 0.02], fore: [-0.45, 0.1, 0.1], claws: -0.3 };
 const LIMP: ArmPose = { arm: [-0.18, 0, -0.04], fore: [-0.15, 0, 0.38], claws: 0 };
 /** The guns brought down level, radians (./shockTrooperMoves `fire`). */
 const LEVEL = 0.31;
@@ -93,7 +97,8 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 			claws: held.claws
 		};
 		const carried = arm(arm(striding, FLOWN, air), BRACED, aim * (1 - air));
-		return arm(carried, LIMP, fallen);
+		const said = now.says?.[side === 1 ? 'L' : 'R'] ?? 0;
+		return arm(arm(carried, OFFERS, said), LIMP, fallen);
 	};
 
 	const live = 1 - fallen;

@@ -6,12 +6,14 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
 import { swell, type Disc } from '../../core/earth/invidDiscs';
+import type { RegisLine } from '../../core/earth/regis';
 import { buried, scoutUp, type Scout } from '../../core/earth/scout';
 import { TROOPER } from '../../core/earth/trooper';
 import { STEP_MS } from '../../core/loop';
 import { barrelsOf } from './barrels';
 import { createDiscView, type Ball } from './discView';
 import { createLatePoses, reachOf } from './latePose';
+import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
 import { createTrooperLegs, type TrooperLegs } from './shockTrooperLegs';
 import { liveAt, type TrooperLiving } from './shockTrooperLive';
 import { createTrooperModel, loadShockTrooper, type TrooperModel } from './shockTrooperModel';
@@ -43,6 +45,8 @@ interface Motion {
 	/** Since its last pair went (ms), and how many had. */
 	sincePair: number;
 	pairs: number;
+	/** The Regis speaking through it (#3916). */
+	readonly says: Says;
 }
 const settledOn = (s: Scout): Motion => ({
 	aim: 0,
@@ -51,13 +55,15 @@ const settledOn = (s: Scout): Motion => ({
 	health: s.health.left,
 	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone,
 	sincePair: Infinity,
-	pairs: 0
+	pairs: 0,
+	says: saysNothing()
 });
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
-/** `m` `ms` on, after `s`. */
-function follow(m: Motion, s: Scout, ms: number): void {
+/** `m` `ms` on, after `s`, the Regis speaking `line`. */
+function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void {
+	followSays(m.says, line, s.id, ms);
 	if (!scoutUp(s)) {
 		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
 		m.air += (0 - m.air) * (1 - Math.exp(-ms / EASE.air));
@@ -73,6 +79,8 @@ function follow(m: Motion, s: Scout, ms: number): void {
 	const wantsAim =
 		phase === 'up' &&
 		!s.flight &&
+		// Its guns go up out of the way while she speaks.
+		line?.who !== s.id &&
 		(gun.heldMs !== null || (s.alert.state === 'spotted' && s.alert.sees));
 	m.aim = wantsAim ? Math.min(1, m.aim + by) : Math.max(0, m.aim - by);
 	m.sincePair += ms;
@@ -103,7 +111,8 @@ export function livingOf(m: Motion, s: Scout, sunk: number, alpha = 1): TrooperL
 		look:
 			phase === 'up' && !s.flight && gun.heldMs === null && m.walk < 0.2
 				? 0.4 * Math.sin((ms / 900) * Math.PI)
-				: 0
+				: 0,
+		says: armsOf(m.says)
 	};
 }
 
@@ -118,7 +127,9 @@ export interface ShockTrooperView {
 		alpha: number,
 		clock: number,
 		/** The balls of any other Invid's guns (#3432, ./royalView), drawn with its own. */
-		more?: readonly Ball[]
+		more?: readonly Ball[],
+		/** What the Regis says through one of them (#3916). */
+		line?: RegisLine | null
 	): void;
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
@@ -175,7 +186,7 @@ export function createShockTrooperView(
 		Object.assign(spare.pop() ?? make(container), { motion: settledOn(s), up: scoutUp(s) });
 	return {
 		ready: Promise.all([loaded, shots.ready]).then(() => undefined),
-		frame(invid, discs, alpha, clock, more = []) {
+		frame(invid, discs, alpha, clock, more = [], line) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			const balls: Ball[] = [...more];
@@ -195,7 +206,7 @@ export function createShockTrooperView(
 				if (!had) drawn.set(s.id, d);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms);
+				follow(d.motion, s, ms, line);
 				const { sunk, sunkBefore } = s.trooper!;
 				const { model, legs } = d;
 				const { root } = model;
