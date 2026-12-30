@@ -145,6 +145,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	alarm: theirs(),
 	// The mission is the world's, so whoever's step met the intruder, everybody's brackets fly in (#2429).
 	acquired: worlds(),
+	learned: theirs(),
 	// Theirs, but where the machine stands, never the pilot out of it.
 	parked: (said, run) => [{ whose: 'player', at: said.lost ?? run.craft.position, said }],
 	waves: (said, run) => [

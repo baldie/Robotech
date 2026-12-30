@@ -157,6 +157,8 @@ import {
 	SLIPSTREAM,
 	type SlipstreamTuning
 } from './mission/slipstream';
+import type { LineId, MissionText } from './nudge/lines';
+import type { Nudge } from './nudge/space';
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { GRAVITY_SCALE } from './gravityScale';
@@ -787,6 +789,8 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
+	/** Mission text (#3829, core/nudge): null or absent is none. Space's; Earth's is #3830. */
+	readonly nudge?: MissionText | null;
 	/**
 	 * The craft and the space intruder hit and bounce off each other (#903,
 	 * collision/ram). Absent or null: they pass through, as before.
@@ -1283,6 +1287,8 @@ export interface Run {
 	readonly fall: number;
 	/** How deep in the intruder's wake the craft rides, 0 to 1 (#267). Absent while Slipstream is off. */
 	readonly wake?: number;
+	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent while it is off. */
+	readonly nudge?: Nudge;
 	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
 	readonly shield: ShieldState;
 	/** Simulated time since the run began, ms: the shield's clock. Stops when the run is suspended. */
@@ -1921,6 +1927,8 @@ export interface RunStep {
 	 * the moment the HUD's target brackets fly in to the intruder. Absent: not.
 	 */
 	readonly acquired?: true;
+	/** What a line of mission text asks was done this step (#3829), with it on: the page remembers it. Absent: nothing. */
+	readonly learned?: LineId;
 	readonly parked?: {
 		readonly fired: boolean;
 		readonly hit: boolean;

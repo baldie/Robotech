@@ -49,6 +49,7 @@ import {
 	type Run,
 	type RunRules
 } from '../run';
+import type { LineId } from '../nudge/lines';
 import { furthestHangar } from '../spare/spare';
 import { createLift } from '../spacy/lift';
 
@@ -277,6 +278,8 @@ export interface RunStart {
 	readonly carried?: Carried;
 	/** The opening on Earth has been played this visit (#2913): the run starts where it ends. Absent: it plays, where there is one. */
 	readonly opened?: true;
+	/** The lines of mission text this device has done what they ask of (#3829, core/nudge/told). Absent: none. */
+	readonly told?: readonly LineId[];
 }
 
 /**
