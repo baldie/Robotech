@@ -140,7 +140,14 @@ export const OUTDOORS: readonly ScrapKind[] = [
 	'copier',
 	'dumpster',
 	'generator',
-	'transformer'
+	'transformer',
+	'alpha',
+	'ac',
+	'mower',
+	'radio',
+	'forklift',
+	'airstation',
+	'scooter'
 ];
 
 /** What is wrong with the places of `seed`'s town. `houses`: how many to go into. */
@@ -169,7 +176,15 @@ export function checkScrap(seed: number, houses = Infinity): string[] {
 	// What was left for it is solid, as it is drawn.
 	for (const item of [
 		'roofplant/transformer',
-		'alleyprops/dumpster',
+		'salvage/dumpster-rusty',
+		'salvage/alpha-wreck',
+		'salvage/ac-group',
+		'salvage/fuel-pump-open',
+		'salvage/lawn-mower',
+		'salvage/radio-table',
+		'salvage/forklift',
+		'salvage/air-station',
+		'salvage/scooter',
 		'depotstores/generator',
 		'office/copier'
 	])

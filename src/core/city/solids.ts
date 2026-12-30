@@ -206,7 +206,23 @@ const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => B
 	'street/shelter': (w, h, d) => [
 		box({ x: 0, y: h / 2, z: -d / 2 + 0.15 }, { x: w / 2, y: h / 2, z: 0.15 }),
 		box({ x: 0, y: h - 0.15, z: 0 }, { x: w / 2, y: 0.15, z: d / 2 })
-	]
+	],
+	// Earth salvage props (#3444): bodies match drawn geometry and keep open salvage bays unobstructed.
+	'salvage/alpha-wreck': () => [
+		box({ x: 0, y: 0.55, z: -0.35 }, { x: 2.35, y: 0.55, z: 2.05 }),
+		box({ x: 0, y: 2.75, z: 0.4 }, { x: 2.55, y: 2.05, z: 1.72 })
+	],
+	'salvage/dumpster-rusty': () => [box({ x: 0, y: 0.6, z: -0.45 }, { x: 1.02, y: 0.6, z: 0.65 })],
+	'salvage/ac-group': () => [box({ x: 0, y: 0.52, z: -0.18 }, { x: 2.05, y: 0.52, z: 0.54 })],
+	'salvage/fuel-pump-open': () => [box({ x: 0, y: 1.01, z: -0.04 }, { x: 0.44, y: 1.01, z: 0.25 })],
+	'salvage/air-station': () => [box({ x: 0, y: 0.86, z: -0.04 }, { x: 0.3, y: 0.86, z: 0.19 })],
+	'salvage/forklift': () => [
+		box({ x: 0, y: 1.4, z: -0.1 }, { x: 1.04, y: 1.4, z: 0.98 }),
+		box({ x: 0, y: 0.14, z: 1.4 }, { x: 0.5, y: 0.14, z: 0.55 })
+	],
+	'salvage/radio-table': () => [box({ x: 0, y: 0.4, z: -0.02 }, { x: 0.6, y: 0.4, z: 0.46 })],
+	'salvage/lawn-mower': () => [box({ x: 0, y: 0.2, z: 0 }, { x: 0.31, y: 0.2, z: 0.36 })],
+	'salvage/scooter': () => [box({ x: 0, y: 0.56, z: 0 }, { x: 0.18, y: 0.56, z: 0.76 })]
 };
 
 /** Every kit item, to the pilot: a car or a pole or tree by breakables' kind, anything else street furniture. */

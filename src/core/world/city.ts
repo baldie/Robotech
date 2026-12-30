@@ -22,6 +22,7 @@ import {
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
 import { garageBoxes } from '../earth/garage';
+import { officeStairBoxes } from '../earth/officeStair';
 import { truckBoxes } from '../earth/trucks';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
@@ -246,6 +247,11 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	for (const t of layout.trucks ?? []) {
 		const { body, pole } = truckBoxes(t);
 		for (const b of [...body, pole]) out.push({ box: b, layers: LAYER.STRUCTURE });
+	}
+	// The corporate office's exterior metal stair to its roof (#3444): standalone steel structure.
+	if (layout.officeStair) {
+		const { walk, rails, posts } = officeStairBoxes(layout.officeStair);
+		for (const b of [...walk, ...rails, ...posts]) out.push({ box: b, layers: LAYER.STRUCTURE });
 	}
 	// (Its Flowers of Life are no solid, #3371: whatever comes to one pushes through, core/earth/flowerStep.)
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).

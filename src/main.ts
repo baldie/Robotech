@@ -7207,6 +7207,13 @@ engine.runRenderLoop(() => {
 	}
 	// The Earth town's garages (#2902), their opening sound played by earthDoorAudio (#3460).
 	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
+	// The Earth corporate office's exterior stair (#3444), hidden once the office has fallen.
+	const stairBuilding = cityHere()?.layout.officeStair?.building;
+	if (stairBuilding !== undefined)
+		cityHere()?.officeStair?.frame(
+			eyeNow,
+			cityHere()?.ruins?.health(stairBuilding).stage === 'fallen'
+		);
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
 	// ...and the Invid Scout's (#3119, Experimental).

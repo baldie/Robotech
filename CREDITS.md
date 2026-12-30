@@ -630,6 +630,18 @@ A **modified version**: recoloured toward the city's pastels, stored as Draco,
 sealed, and drawn in the inked cel shader. The pack is kept out of git, as the
 bundle above is.
 
+### The Earth town's salvage props: EH98 packs and wrecked Alpha (#3444)
+
+| Models | Author | Licence | Source |
+|---|---|---|---|
+| Engine parts (`kb_cylinder_cluster`, `kb_radiator`), wall wiring & pipes (cut from `wall_damaged`), `server_rack`, `fuel_pump` / `fuel_pump_single`, rooftop `ac_unit`, `dumpster_rusty` + `trash_bags`, `lawn_mower`, `field_radio_table` (the only piece taken from Checkpoint), `forklift`, `air_station`, `scooter` (`public/assets/sealed/salvage/`) | EH98 | Each pack's own licence: royalty-free in commercial and non-commercial projects, modifiable; the source files never resold or redistributed as an asset pack | Low Poly Hard-Surface Kitbash, Low Poly Sci-Fi Station, Low Poly City Mega Kit, Low Poly Utilities & Grime, Low Poly Post-Apocalyptic City, Low Poly Suburb, Zombies & Military Checkpoint (`field_radio_table` only), and Low Poly Japanese Street by EH98 (downloaded by David) |
+| Wrecked grey Alpha Fighter back half (`salvage/alpha-wreck`, inside `public/assets/sealed/salvage/`) | Nico_3D | MIT (full copyright and licence text in "Alpha Fighter (#3251)" above) | Derived from `assets/source/alpha-fighter` (cut aft fuselage over a dirt/rock mound, weathered grey) |
+
+**Modified versions**: shells and removable salvageable parts are cut, recoloured
+for the Earth town's inked cel shader, stored as Draco, and shipped sealed
+(`public/assets/sealed/salvage/`), never as readable raw files. All EH98 packs stay
+out of git (`assets/private/eh98/`, `assets/private.md`).
+
 - The air conditioners on the low blocks' walls (#1060): Low Poly Japanese
   Street's `ac_unit`, baked at 4/3 scale and shipped sealed
   (`public/assets/sealed/acunit/`), never as a readable model.

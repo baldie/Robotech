@@ -36,7 +36,8 @@ export type Eh98Pack =
 	| 'suburb'
 	| 'ruins'
 	| 'homes'
-	| 'wornRuins';
+	| 'wornRuins'
+	| 'salvage';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -64,7 +65,9 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	// Not a pack: those houses worn down (tools/assets/homes), the `homes` kit's source.
 	homes: `${EH98_ROOT}WornHomes/`,
 	// Not a pack: the standing ruins prepared (tools/assets/ruins), the `ruins` kit's source (#3405).
-	wornRuins: `${EH98_ROOT}WornRuins/`
+	wornRuins: `${EH98_ROOT}WornRuins/`,
+	// Not a pack: the Earth town's salvage props and removable parts (tools/assets/salvage, #3444).
+	salvage: `${EH98_ROOT}SalvageProps/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -140,7 +143,8 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	suburb: [],
 	ruins: [],
 	homes: [],
-	wornRuins: []
+	wornRuins: [],
+	salvage: []
 };
 
 /**
