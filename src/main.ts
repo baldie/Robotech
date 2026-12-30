@@ -3350,7 +3350,8 @@ const armourWire: ArmourWireDeps = {
 		if (!struck) cityHit()?.('missile', at);
 	},
 	blow: (shake) => graze.jolt(shake),
-	gun: (blaster) => blasterView?.step(blaster)
+	gun: (blaster) =>
+		blasterView?.step(blaster, { weapon: 'armour', level: truckLevel(run.trucks, 'gun') })
 };
 /** Whether the saddle gun (#3270) has heat to show. */
 const saddleHot = (gun: NonNullable<Run['drive']>['saddle']): boolean =>
@@ -4594,11 +4595,14 @@ function reset(again = false, inWorld = false) {
 	syncSoundtrack();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
-	cassetteAudio?.rewind();
+	// A shared world's song keeps playing for everyone when one player returns (#3759).
+	if (!inWorld && !sharedWorld) {
+		cassetteAudio?.rewind();
+		discInserted = false;
+		discSongEnded = false;
+	}
 	hallucinationAudio.reset();
 	game.hallucination(0, 0, prefersReducedMotion());
-	discInserted = false;
-	discSongEnded = false;
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
@@ -5667,8 +5671,13 @@ engine.runRenderLoop(() => {
 			if (step.gun.cue === 'overheat') shieldSound.overheat();
 			else if (step.gun.cue === 'dry') shieldSound.dry();
 		}
-		// The pilot's hand blaster (#2896).
-		blasterView?.step(step.blaster);
+		// The pilot's hand blaster (#2896) and Cyclone's saddle gun (#3270); level follows Lunk's truck (#3469).
+		blasterView?.step(
+			step.blaster,
+			step.blaster?.saddle
+				? { weapon: 'saddle', level: 0 }
+				: { weapon: 'blaster', level: truckLevel(step.run.trucks, 'blaster') }
+		);
 		armourSeen(step.armour, armourWire);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
@@ -6712,8 +6721,8 @@ engine.runRenderLoop(() => {
 				scene: game.scene,
 				gunFx,
 				sound: {
-					blaster: () => {
-						if (!riderLaser.fire()) shieldSound.blaster();
+					blaster: (shotSound) => {
+						if (!riderLaser.fire(shotSound?.weapon, shotSound?.level)) shieldSound.blaster();
 					},
 					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
 					dry: () => shieldSound.dry()
