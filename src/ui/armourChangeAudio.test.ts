@@ -61,9 +61,11 @@ class FakeContext {
 		return s;
 	}
 	decodeAudioData(data: { url?: string }) {
-		return Promise.resolve({ url: data.url ?? '', duration: 1.693 });
+		return Promise.resolve({ url: data.url ?? '', duration: 1.1 });
 	}
 }
+
+const OGGS = Object.values(ARMOUR_CHANGE_URLS).map((u) => u.ogg);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -100,41 +102,47 @@ describe('createArmourChangeAudio (#3447)', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('warms earth_armour_off and plays it whole onto out (never outside) with click-free fades', async () => {
-		const audio = createArmourChangeAudio({
-			bus: () => ({
-				ctx: ctx as unknown as AudioContext,
-				out: out as unknown as AudioNode,
-				outside: outside as unknown as AudioNode
-			})
-		});
-		audio.warm();
-		await settle();
-		await settle();
-		expect(fetched).toEqual([ARMOUR_CHANGE_URLS.earth_armour_off.ogg]);
+	it.each([
+		['up', 'earth_armour_on'],
+		['down', 'earth_armour_off']
+	] as const)(
+		'changing %s plays %s whole onto out (never outside) with click-free fades',
+		async (way, clip) => {
+			const audio = createArmourChangeAudio({
+				bus: () => ({
+					ctx: ctx as unknown as AudioContext,
+					out: out as unknown as AudioNode,
+					outside: outside as unknown as AudioNode
+				})
+			});
+			audio.warm();
+			await settle();
+			await settle();
+			expect(fetched).toEqual(OGGS);
 
-		ctx.currentTime = 2;
-		expect(audio.play('down')).toBe(true);
-		expect(ctx.sources).toHaveLength(1);
-		const [source] = ctx.sources;
-		expect(source!.buffer!.url).toBe(ARMOUR_CHANGE_URLS.earth_armour_off.ogg);
-		expect(source!.startedAt).toBe(2);
-		const env = source!.connected[0] as FakeGain;
-		expect(env.connected).toEqual([out]);
-		expect(env.gain.events[0]).toEqual(['set', 0, 2]);
-		expect(env.gain.events[1]).toEqual([
-			'ramp',
-			expect.closeTo(armourChangeGain('earth_armour_off'), 9),
-			expect.closeTo(2 + ARMOUR_CHANGE_SOUND.fadeInS, 9)
-		]);
-		expect(env.gain.events.at(-1)).toEqual(['ramp', 0, expect.closeTo(3.693, 6)]);
+			ctx.currentTime = 2;
+			expect(audio.play(way)).toBe(true);
+			expect(ctx.sources).toHaveLength(1);
+			const [source] = ctx.sources;
+			expect(source!.buffer!.url).toBe(ARMOUR_CHANGE_URLS[clip].ogg);
+			expect(source!.startedAt).toBe(2);
+			const env = source!.connected[0] as FakeGain;
+			expect(env.connected).toEqual([out]);
+			expect(env.gain.events[0]).toEqual(['set', 0, 2]);
+			expect(env.gain.events[1]).toEqual([
+				'ramp',
+				expect.closeTo(armourChangeGain(clip), 9),
+				expect.closeTo(2 + ARMOUR_CHANGE_SOUND.fadeInS, 9)
+			]);
+			expect(env.gain.events.at(-1)).toEqual(['ramp', 0, expect.closeTo(3.1, 6)]);
 
-		source!.onended!();
-		expect(source!.disconnected).toBe(true);
-		expect(env.disconnected).toBe(true);
-	});
+			source!.onended!();
+			expect(source!.disconnected).toBe(true);
+			expect(env.disconnected).toBe(true);
+		}
+	);
 
-	it('returns false for up (pending earth_armour_on) and fades out any active down play', async () => {
+	it('turning back mid-change fades out the first sound and starts the other', async () => {
 		const audio = createArmourChangeAudio({
 			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
 		});
@@ -148,9 +156,11 @@ describe('createArmourChangeAudio (#3447)', () => {
 		expect(down!.stoppedAt).toBeNull();
 
 		ctx.currentTime = 1.3;
-		expect(audio.play('up')).toBe(false);
+		expect(audio.play('up')).toBe(true);
 		expect(down!.stoppedAt).toBeCloseTo(1.3 + ARMOUR_CHANGE_SOUND.fadeOutS * 2, 6);
-		expect(ctx.sources).toHaveLength(1);
+		expect(ctx.sources).toHaveLength(2);
+		expect(ctx.sources[1]!.buffer!.url).toBe(ARMOUR_CHANGE_URLS.earth_armour_on.ogg);
+		expect(ctx.sources[1]!.stoppedAt).toBeNull();
 	});
 
 	it('falls back cleanly before decode, while suspended, or without a bus', () => {
@@ -162,7 +172,7 @@ describe('createArmourChangeAudio (#3447)', () => {
 		});
 		// Buffer not decoded yet.
 		expect(audio.play('down')).toBe(false);
-		expect(fetched).toEqual([ARMOUR_CHANGE_URLS.earth_armour_off.ogg]);
+		expect(fetched).toEqual(OGGS);
 
 		ctx.state = 'suspended';
 		expect(audio.play('down')).toBe(false);
@@ -183,7 +193,7 @@ describe('createArmourChangeAudio (#3447)', () => {
 		audio.warm();
 		await settle();
 		await settle();
-		expect(fetched).toEqual([ARMOUR_CHANGE_URLS.earth_armour_off.aac]);
+		expect(fetched).toEqual(Object.values(ARMOUR_CHANGE_URLS).map((u) => u.aac));
 		expect(audio.play('down')).toBe(true);
 		expect(ctx.sources[0]!.buffer!.url).toBe(ARMOUR_CHANGE_URLS.earth_armour_off.aac);
 	});

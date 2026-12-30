@@ -586,7 +586,7 @@ import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { gunPodArmed, gunPodSoundOn } from './core/audio/playerGun';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
-import { isTimber, timberHit, timberStrikes } from './core/audio/timber';
+import { HOME_BLAST, isTimber, ruinSounds, timberHit, timberStrikes } from './core/audio/timber';
 import { shotLandings } from './core/audio/shotLand';
 import { inTunnel } from './core/audio/tunnel';
 import { tunnelOf } from './core/city/tunnel';
@@ -3630,10 +3630,16 @@ function shipShiver<V extends ChaseView | null>(v: V, s: number | null): V {
 	const reach = Math.hypot(v.target.x - v.eye.x, v.target.y - v.eye.y, v.target.z - v.eye.z);
 	return shakeView({ amplitude: angle * reach, time: s * 1000 }, v) as V;
 }
+/** Building `id` heard at a stage of its ruin, `d` metres off: concrete, or a home's timber (core/audio/timber). */
+function hearRuin(id: number, stage: Parameters<typeof ruinSounds>[2], d: number, pan = 0) {
+	for (const { event, force, delayMs } of ruinSounds(cityHere()?.layout, id, stage))
+		cityAudio?.hear([{ event, distance: d, force, pan }], delayMs);
+}
 /**
  * A building's stage changed (#454): its rumble is heard and felt, and asks
  * for the sound of its collapse; its fall, as it starts to shudder and sink
- * (#581), is David's building_collapse from where it stands, stars over the
+ * (#581), is David's building_collapse from where it stands (a wooden home's
+ * is timber, #3454), stars over the
  * dust, a jolt by how near, every mark on its walls gone with them (bullet
  * holes, scorch: none left in the air). Heard and seen at the frame, after
  * the step that changed it. Its settle, the swap to rubble, is the kit's alone.
@@ -3653,13 +3659,11 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	if (e.kind === 'fall') timings.live?.fell(d);
 	if (e.kind === 'wounded') {
-		const layout = cityHere()?.layout;
-		const event = layout && isTimber(layout, e.building) ? 'timberBurst' : 'heavy';
-		cityAudio?.hear([{ event, distance: d, force: 0.7 }]);
+		hearRuin(e.building, 'wounded', d);
 		return;
 	}
 	if (e.kind === 'rumble') {
-		cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
+		hearRuin(e.building, 'rumble', d);
 		cityAudio?.prime('collapse');
 		// A car feels it too (#1628): the city's big moments reach it.
 		const jolt = worldJolt(run, 'rumble', shieldTuning.downShake * Math.max(0, 0.6 - d / 300));
@@ -3681,9 +3685,12 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 			{ x: f.x0 + (f.x1 - f.x0) * u, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * v },
 			{ size: BOOM_SIZE.collapse * 0.45, dust: 0.85 }
 		);
-	engineSound.film.buildingBlast(blastFalloff(d), 0);
+	engineSound.film.buildingBlast(
+		blastFalloff(d) * (isTimber(layout, e.building) ? HOME_BLAST : 1),
+		0
+	);
 	hullBangs.push({ of: 'buildingBlast', at });
-	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, heardFrom()).pan }]);
+	hearRuin(e.building, 'fall', d, alarmVoice(at, heardFrom()).pan);
 	const jolt = worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	graze.jolt(jolt);
 	siftCeiling(jolt);
@@ -3747,7 +3754,7 @@ function tremor(kit: RuinKit, id: number, ear: Vec3, feet: Vec3 | null) {
 	if (!here?.ruinStages) return;
 	const at = kit.centre(id);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-	cityAudio?.hear([{ event: 'heavy', distance: d, force: 0.35 }]);
+	hearRuin(id, 'tremor', d);
 	if (run.drive) return;
 	// The pilot's feet on foot, else the machine (landed on the roof).
 	if (!feelsTremor(here.layout, id, feet ?? run.craft.position, feet ? 1 : 8)) return;
@@ -5230,6 +5237,7 @@ engine.runRenderLoop(() => {
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
+		perf?.play.step(run, step);
 		timings.live?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).
 		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {

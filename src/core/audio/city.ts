@@ -77,7 +77,14 @@ export type CityEvent =
 	/** A round, or a scrape, on one of the Earth town's wooden homes (#3454, ./timber). */
 	| 'timber'
 	/** A blast, a slam or an Invid's claws on one, or its windows all going. */
-	| 'timberBurst';
+	| 'timberBurst'
+	/** One groaning: hurt and shaking, or about to come down. */
+	| 'homeGroan'
+	/** The parts of one coming down (./timber HOME_FALL): the long crack, boards, the roof's tiles, its weight. */
+	| 'homeCrack'
+	| 'homeBoards'
+	| 'homeRoof'
+	| 'homeWeight';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -164,7 +171,26 @@ export const CITY_USES = {
 		clips: ['wood_splinter_1', 'wood_splinter_2', 'wood_splinter_3'],
 		lufs: -23,
 		turnsWith: 'timber'
-	}
+	},
+	/**
+	 * One groaning, then coming down (#3454), from David's own city sounds, as
+	 * he asked where he brought no file (#3480 A): slowed, a tree's crack and
+	 * the splinters are a frame going, and the roof's crunch its tiles landing.
+	 * His building_collapse stays in, low, as the weight. Together they are as
+	 * loud as `collapse` (-20) and carry as far. Taste call (audio), a guess.
+	 */
+	homeGroan: { clips: ['large_tree_damage'], lufs: -23, rate: 0.6, vary: 0.15 },
+	homeCrack: { clips: ['large_tree_damage'], lufs: -22, rate: 0.75, halfAt: 120, farthest: 900 },
+	homeBoards: {
+		clips: ['wood_splinter_1', 'wood_splinter_2', 'wood_splinter_3'],
+		lufs: -23,
+		rate: 0.8,
+		halfAt: 120,
+		farthest: 900,
+		turnsWith: 'timber'
+	},
+	homeRoof: { clips: ['roof_damage'], lufs: -22, rate: 0.9, halfAt: 120, farthest: 900 },
+	homeWeight: { clips: ['building_collapse'], lufs: -29, halfAt: 120, farthest: 900 }
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**
@@ -186,7 +212,9 @@ export type CityClass =
 	| 'transformer'
 	| 'fizz'
 	| 'goods'
-	| 'timber';
+	| 'timber'
+	| 'homeGroan'
+	| 'homeFall';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -204,7 +232,12 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	lampFizz: 'fizz',
 	goodsFall: 'goods',
 	timber: 'timber',
-	timberBurst: 'timber'
+	timberBurst: 'timber',
+	homeGroan: 'homeGroan',
+	homeCrack: 'homeFall',
+	homeBoards: 'homeFall',
+	homeRoof: 'homeFall',
+	homeWeight: 'homeFall'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -230,7 +263,10 @@ export const CITY_LIMITS: Readonly<
 	// A handful of goods landing at once (#1061): a patter, never a wash.
 	goods: { gapMs: 60, voices: { desktop: 3, lowPower: 1 } },
 	// As a wall's: the armour's gun, or a beam, on one house.
-	timber: { gapMs: 140, voices: { desktop: 3, lowPower: 2 } }
+	timber: { gapMs: 140, voices: { desktop: 3, lowPower: 2 } },
+	homeGroan: { gapMs: 250, voices: { desktop: 2, lowPower: 1 } },
+	// One home's parts come further apart than the gap, up to four sounding at once; two homes' overlap.
+	homeFall: { gapMs: 100, voices: { desktop: 8, lowPower: 4 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
