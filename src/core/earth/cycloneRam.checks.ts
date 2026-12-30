@@ -28,8 +28,8 @@ export const mounted = ((): Run => {
 	return stepRun(beside, use, rules).run;
 })();
 
-/** Out on the bare sand. */
-const SAND = { x: -250, y: 0, z: 150 };
+/** Out on the bare sand, nothing within 40 m of it (moved out with the sand as the town grew, #3815). */
+const SAND = { x: -360, y: 0, z: 260 };
 
 interface Rammed {
 	readonly bump: number;
@@ -84,11 +84,11 @@ function ram(
 
 export const SPEEDS = [20, 34, CYCLONE_FLAT_OUT];
 
-/** The hits at `speed` that did not bump and slow it: into every car, across its tail, nose and side: every `nth` of them, and all at its two edges. */
-export function missedAt(speed: number, nth: number): string[] {
+/** The hits at `speed` that did not bump and slow it: into every car, across its tail, nose and side: every `nth` of them, and all at its two edges. `cars`: which of those `left`. */
+export function missedAt(speed: number, nth: number, cars = left): string[] {
 	const missed: string[] = [];
 	let count = 0;
-	for (const car of left)
+	for (const car of cars)
 		// Its tail, its nose and its side.
 		for (const yaw of [0, Math.PI, Math.PI / 2]) {
 			const wide = Math.abs(Math.cos(yaw)) * car.hw + Math.abs(Math.sin(yaw)) * car.hd + bike.hw;

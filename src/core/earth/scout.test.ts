@@ -289,8 +289,9 @@ describe('the Invid Scout that has lost its quarry (#2895)', () => {
 		expect(first(1).z).toBeGreaterThan(first(-1).z);
 	});
 
-	it('never uses where a hidden pilot is: wherever that is, it does the very same', () => {
-		for (const seed of [5, 1, 42]) {
+	it.each([5, 1, 42])(
+		'never uses where a hidden pilot is: wherever that is, it does the very same (seed %i)',
+		(seed) => {
 			const { world, scout } = lost(seed);
 			// Nobody at all, then hidden: behind it, a street away, up on the roofs, in the yards.
 			const blind = hunt(scout, world, 45, null).steps;
@@ -315,7 +316,7 @@ describe('the Invid Scout that has lost its quarry (#2895)', () => {
 			// Mostly it never finds them, so there was plenty to compare.
 			expect(hidden).toBeGreaterThan(blind.length * 3);
 		}
-	});
+	);
 
 	it('is the same hunt every time', () => {
 		const { world } = townOf(42);
