@@ -11,14 +11,13 @@
  * is in ./earthPour: importing core/run's values here would split it out of the
  * first load's chunks and slow the first flight (#1432).
  *
- * Two files on #3457 have not landed yet (`earth_canister_fly` and
- * `earth_tank_full`): a canister leaving the ground stays silent as today, and
- * filling the tank to full keeps today's Protoculture chime until
- * `earth_tank_full` arrives.
+ * David made no file for two of its moments, so both use the city's sounds
+ * (#3480, A): a canister leaving the ground is a quick slice of the fly-by
+ * whoosh (`CANISTER_FLY`), and a full tank is the Protoculture chime.
  *
- * Taste call (taste:audio): the sounds are David's; the levels, droplet stream
- * cooldown, pour pitch climb and crack falloff are guesses, not yet heard by
- * him.
+ * Taste call (taste:audio): the recordings but the whoosh are David's; the
+ * levels, the whoosh and its slice, droplet stream cooldown, pour pitch climb
+ * and crack falloff are guesses, not yet heard by him.
  */
 import { clamp, type Vec3 } from '../math';
 import type { RunStep } from '../run';
@@ -58,6 +57,25 @@ export type EarthCellLoop = keyof typeof EARTH_CELL_LOOP;
 export type EarthCellClip = keyof typeof EARTH_CELL_CLIPS;
 export const EARTH_CELL_CLIP_NAMES = Object.keys(EARTH_CELL_CLIPS) as EarthCellClip[];
 
+/**
+ * A canister leaving the ground to come to the pilot: the airy middle of the
+ * city's fly-by whoosh (`whoosh`, #228), played faster so it is a small whip of
+ * air that lasts the flight (`PICKUP.flyMs`) and ends as the pickup clunk lands.
+ * `lufs` and `peakDb` are the slice as played, measured as the clips above.
+ */
+export const CANISTER_FLY = {
+	lufs: -17.2,
+	peakDb: -1.3,
+	/** Where in the clip it starts, and how much of the clip it plays (s). */
+	from: 0.12,
+	length: 0.35,
+	rate: 1.35,
+	fadeInS: 0.01,
+	fadeOutS: 0.06,
+	/** Another lifting off within this (s) shares the sound. */
+	gapS: 0.15
+} as const;
+
 export const THROW_TAKES: readonly EarthCellOneShot[] = [
 	'earth_canister_throw_1',
 	'earth_canister_throw_2'
@@ -77,6 +95,7 @@ export const EARTH_CELL_SOUND = {
 	 */
 	lufs: {
 		pickup: -23,
+		fly: -27,
 		droplets: -24,
 		pour: -24,
 		throw: -24,
@@ -134,11 +153,23 @@ export interface EarthCellTurns {
 
 export const EARTH_CELL_TURNS_IDLE: EarthCellTurns = { throwTake: -1, crackTake: -1 };
 
-/** Whether a droplet arriving at `nowS` should start a fresh rising sound. */
-export function dropletStreamDue(lastAtS: number | null, nowS: number): boolean {
+/** Whether a sound asked for at `nowS` is due, `gapS` after the last. */
+function gapDue(lastAtS: number | null, nowS: number, gapS: number): boolean {
 	if (lastAtS === null || nowS < lastAtS) return true;
-	return nowS - lastAtS >= EARTH_CELL_SOUND.dropletGapS - 1e-9;
+	return nowS - lastAtS >= gapS - 1e-9;
 }
+
+/** Whether a droplet arriving at `nowS` should start a fresh rising sound. */
+export const dropletStreamDue = (lastAtS: number | null, nowS: number): boolean =>
+	gapDue(lastAtS, nowS, EARTH_CELL_SOUND.dropletGapS);
+
+/** Whether a canister lifting off at `nowS` should start its own whip of air. */
+export const canisterFlyDue = (lastAtS: number | null, nowS: number): boolean =>
+	gapDue(lastAtS, nowS, CANISTER_FLY.gapS);
+
+/** Linear gain of the whoosh for a canister lifting off. */
+export const canisterFlyGain = (): number =>
+	10 ** ((EARTH_CELL_SOUND.lufs.fly - CANISTER_FLY.lufs) / 20);
 
 /** 0..1: distance share of a canister cracking `d` metres away. */
 export function crackFalloff(d: number): number {

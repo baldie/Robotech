@@ -5304,7 +5304,7 @@ engine.runRenderLoop(() => {
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// Protoculture on Earth (#2897, #3457): David's canister/droplet/pour/throw/crack clips.
-		// A full tank (pending earth_tank_full) keeps today's chime; a Flower's pod has its own snap (#3459).
+		// A full tank keeps the city's chime; a Flower's pod has its own snap (#3459).
 		const cellsLeft = earthCells.stepCells(step, Math.round(step.run.clock / STEP_MS), heardFrom());
 		if (step.hand?.picked === 'cell' || cellsLeft.chime) shieldSound.chime();
 		// ...and what flies to the pilot (#3436): the synth gather until David's clips decode.

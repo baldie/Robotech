@@ -91,6 +91,11 @@ describe('on foot (#3436)', () => {
 		expect(end.cells!.belt).toBeCloseTo(CELLS.cell);
 		expect(near(end, STREET)).toEqual([]);
 		expect(steps.filter((s) => s.cells?.gathered)).toHaveLength(1);
+		// It says so once as it leaves the ground (#3457), the flight before it arrives.
+		const lifts = steps.filter((s) => s.cells?.lifted);
+		expect(lifts).toHaveLength(1);
+		expect(lifts[0]!.run.cells!.flying).toHaveLength(1);
+		expect(steps.indexOf(lifts[0]!)).toBeLessThan(steps.findIndex((s) => s.cells?.gathered));
 		// The hand is as empty as it was.
 		expect(heldBy(end, rules)).toBeNull();
 	});
@@ -98,6 +103,13 @@ describe('on foot (#3436)', () => {
 	it('one further off lies where it is', () => {
 		const run = canister(standing(STREET.x, STREET.z), STREET.x + PICKUP.foot + 1, STREET.z);
 		expect(near(after(run, 1000), STREET)).toHaveLength(1);
+		expect(play(run, 1000).some((s) => s.cells?.lifted)).toBe(false);
+	});
+
+	it('droplets leaving the ground are no canister lifting off (#3457)', () => {
+		const steps = play(beads(standing(STREET.x, STREET.z), STREET.x + 1.5, STREET.z, 2, 0.1), 1000);
+		expect(steps.some((s) => s.cells?.gathered?.beads)).toBe(true);
+		expect(steps.some((s) => s.cells?.lifted)).toBe(false);
 	});
 
 	it('three are the most they carry: the fourth stays put and does not stir', () => {

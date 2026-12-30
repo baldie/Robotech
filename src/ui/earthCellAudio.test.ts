@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import loops from '../../assets/audio/sfx/loops.json';
-import { EARTH_CELL_SOUND, earthCellGain, pourVoice } from '../core/audio/earthCells';
+import {
+	CANISTER_FLY,
+	EARTH_CELL_SOUND,
+	canisterFlyGain,
+	earthCellGain,
+	pourVoice
+} from '../core/audio/earthCells';
 import { isPouring, tankFullChimeDue } from '../core/audio/earthPour';
 import type { Ear } from '../core/audio/intruder';
 import { beads, bike, canister, rules, standing, STREET } from '../core/earth/pickups.checks';
@@ -8,7 +14,7 @@ import { HOLDS } from '../core/hold/hold';
 import { STEP_MS } from '../core/loop';
 import { hands, use } from '../core/players/hands.checks';
 import { stepRun } from '../core/run';
-import { EARTH_CELL_URLS, createEarthCellAudio } from './earthCellAudio';
+import { CANISTER_FLY_URLS, EARTH_CELL_URLS, createEarthCellAudio } from './earthCellAudio';
 
 class FakeParam {
 	value = 0;
@@ -141,9 +147,10 @@ describe('createEarthCellAudio (#3457)', () => {
 		return audio;
 	}
 
-	it('warms all seven clips, plays canister pickup and groups rapid droplets into one voice', async () => {
+	it('warms its seven clips and the whoosh, plays canister pickup and groups rapid droplets into one voice', async () => {
 		const audio = await ready();
-		expect(fetched).toHaveLength(7);
+		expect(fetched).toHaveLength(8);
+		expect(fetched).toContain(CANISTER_FLY_URLS.ogg);
 		expect(audio.pourReady).toBe(true);
 
 		ctx.currentTime = 1;
@@ -165,6 +172,28 @@ describe('createEarthCellAudio (#3457)', () => {
 		expect(fresh).toEqual({ pickup: false, droplet: true });
 		expect(ctx.sources).toHaveLength(3);
 		expect(ctx.sources[2]!.buffer!.url).toBe(EARTH_CELL_URLS.earth_droplets.ogg);
+	});
+
+	it('plays a slice of the whoosh as a canister lifts off, once for several together', async () => {
+		const audio = await ready();
+		ctx.currentTime = 1;
+		audio.step({ lifted: true }, 10, EAR);
+		ctx.currentTime = 1 + 1 / 60;
+		audio.step({ lifted: true }, 11, EAR);
+		expect(ctx.sources).toHaveLength(1);
+		const [fly] = ctx.sources;
+		const { from, length, rate, fadeInS } = CANISTER_FLY;
+		expect(fly!.buffer!.url).toBe(CANISTER_FLY_URLS.ogg);
+		expect(fly!.playbackRate.value).toBe(rate);
+		expect([fly!.startedAt, fly!.startOffset]).toEqual([1, from]);
+		expect(fly!.stoppedAt).toBeCloseTo(1 + length / rate, 9);
+		const env = (fly!.connected[0] as FakeGain).gain.events;
+		expect(env[0]).toEqual(['set', 0, 1]);
+		expect(env[1]).toEqual(['ramp', canisterFlyGain(), 1 + fadeInS]);
+		expect(env.at(-1)).toEqual(['ramp', 0, fly!.stoppedAt]);
+		ctx.currentTime = 1 + CANISTER_FLY.gapS;
+		audio.step({ lifted: true }, 20, EAR);
+		expect(ctx.sources).toHaveLength(2);
 	});
 
 	it('alternates throw and crack takes without repeating back to back and pans cracks', async () => {
@@ -277,7 +306,10 @@ describe('createEarthCellAudio (#3457)', () => {
 			audio.step(step.cells, Math.round(run.clock / STEP_MS), EAR);
 		}
 		const urls = () => ctx.sources.map((s) => s.buffer!.url);
-		expect(urls()).toContain(EARTH_CELL_URLS.earth_canister_pickup.ogg);
+		expect(urls().filter((u) => u === CANISTER_FLY_URLS.ogg)).toHaveLength(1);
+		expect(urls().indexOf(CANISTER_FLY_URLS.ogg)).toBeLessThan(
+			urls().indexOf(EARTH_CELL_URLS.earth_canister_pickup.ogg)
+		);
 		// Three droplets arriving together play earth_droplets once, never three clicks.
 		expect(urls().filter((u) => u === EARTH_CELL_URLS.earth_droplets.ogg)).toHaveLength(1);
 
