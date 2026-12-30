@@ -1401,10 +1401,11 @@ export interface Run {
 	readonly raid?: Raid | null;
 	/**
 	 * A Use press a frozen step dropped (#1564: the press that skipped a
-	 * cutscene, or one under MIA), or the press that got in (#1490), got out or
-	 * picked something up (#3201), has its release still to come, as a tap (#920)
-	 * on a later sample: true until that tap is read and spent with it, or the
-	 * press turns into a hold (no tap then). Absent or false: none owed.
+	 * cutscene, or one under MIA), or the press that got in (#1490), got out,
+	 * picked something up (#3201), or took an item off a rack or shelf (#3938),
+	 * has its release still to come, as a tap (#920) on a later sample: true
+	 * until that tap is read and spent with it, or the press turns into a hold
+	 * (no tap then). Absent or false: none owed.
 	 */
 	readonly tapOwed?: boolean;
 	/**
@@ -9071,7 +9072,13 @@ function stepBody(
 			beaconUse && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
 				? useBeacon(handed2, signal, rules)
 				: handed2;
-		return tankStep(placed, dryPress, filling?.told ?? {}, run, rules);
+		// A kit off a rack, or a disc or beacon off its shelf, is a press that already acted (#3938):
+		// its release tap is spent, while keeping the Use held can still flow into a repair.
+		const spent =
+			!tap && (taped.cassette?.taken || fixed.repair?.taken || placed.beacon?.taken)
+				? { ...placed, run: owing(placed.run, true) }
+				: placed;
+		return tankStep(spent, dryPress, filling?.told ?? {}, run, rules);
 	}
 	let climbing = false;
 	const pilot = rules.autopilot;
