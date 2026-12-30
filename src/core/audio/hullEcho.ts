@@ -98,10 +98,10 @@ function returns(bang: Bang, ear: Ear): Return[] {
 		.sort((a, b) => a.inMs - b.inMs);
 }
 
-/** How long a return of `of` sounds, ms. */
+/** How long a return of `of` sounds, ms: the longest take in that use's turns. */
 function ringMs(of: BangUse): number {
-	const [clip] = FILM_USES[of].clips;
-	return (1000 * (clipEnd(clip) - clipStart(clip))) / HULL_ECHO.rate;
+	const longest = Math.max(...FILM_USES[of].clips.map((c) => clipEnd(c) - clipStart(c)));
+	return (1000 * longest) / HULL_ECHO.rate;
 }
 
 /**
