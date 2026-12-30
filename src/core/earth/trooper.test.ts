@@ -11,8 +11,9 @@ import { buried, scoutAt, scoutBodiesNear, scoutsApart, scoutShapes, type Scout 
 import { apart, at, townOf } from './scout.checks';
 import { RINGS } from './land';
 import { softGround } from './softGround';
-import { pickBigger } from './soldier';
-import { TROOPER, trooperAt } from './trooper';
+import { enforcerAt } from './enforcer';
+import { pickBigger, soldierAt } from './soldier';
+import { stepTrooper, TROOPER, trooperAt } from './trooper';
 import { hardBy, surfacings, watch, type Watched } from './trooper.checks';
 import { SHAKES } from './trooperStep';
 
@@ -177,6 +178,72 @@ describe('the Shock Trooper digs (#3425)', () => {
 		const deep = under(0, 0);
 		const over = scoutAt(world, SAND, 0, 2);
 		expect(scoutsApart([deep, over], world, 16)).toEqual([deep, over]);
+	});
+});
+
+describe('two of the bigger ones in one place (#3967)', () => {
+	/** `all` after `seconds` of being kept apart, and nothing else. */
+	const settled = (all: readonly Scout[], seconds = 2) => {
+		for (let t = 0; t < (seconds * 1000) / STEP_MS; t++) all = scoutsApart(all, world, STEP_MS);
+		return all;
+	};
+	const gap = ([a, b]: readonly Scout[]) => apart(a!.position, b!.position);
+	const soldier = (dx: number, id: number) =>
+		soldierAt(world, { x: SAND.x + dx, z: SAND.z }, 0, id);
+
+	it.each([1, 0])('two Shock Troopers on foot %d m apart come apart', (off) => {
+		expect(gap(settled([surfaced(0, 0, 7), surfaced(off, 0, 8)]))).toBeGreaterThan(3.5);
+	});
+
+	it.each([1, 0])('so do two Soldiers, and a Soldier and a Shock Trooper, %d m apart', (off) => {
+		expect(gap(settled([soldier(0, 7), soldier(off, 8)]))).toBeGreaterThan(3.5);
+		expect(gap(settled([soldier(0, 7), surfaced(off, 0, 8)]))).toBeGreaterThan(3.5);
+	});
+
+	it('never stand in each other on the way to one quarry', () => {
+		const quarry = at(SAND.x, SAND.z + 60);
+		const after = (dx: number, id: number): Scout => {
+			const s = surfaced(dx, 0, id);
+			return { ...s, flyMs: 60_000, alert: { ...s.alert, state: 'heard', at: quarry } };
+		};
+		let pair: readonly Scout[] = [after(-2, 7), after(2, 8)];
+		let least = Infinity;
+		for (let t = 0; t < 10_000 / STEP_MS; t++) {
+			const went = pair.map(
+				(s, k) =>
+					stepTrooper(s, { position: quarry, afoot: true }, world, STEP_MS, {
+						others: [pair[1 - k]!]
+					}).scout
+			);
+			pair = scoutsApart(went, world, STEP_MS);
+			least = Math.min(least, gap(pair));
+		}
+		expect(pair.every((s) => s.walked > 20)).toBe(true);
+		expect(least).toBeGreaterThan(3.4);
+	});
+
+	it('one climbing out or digging in stays over its hole, and the other goes', () => {
+		for (const phase of ['climb', 'dig'] as const) {
+			const up = surfaced(0, 0, 7);
+			const holed = { ...up, trooper: { ...up.trooper!, phase, sunk: 2, sunkBefore: 2 } };
+			for (const other of [surfaced(1, 0, 8), soldier(1, 8)]) {
+				const [a, b] = settled([holed, other]);
+				expect(a!.position, phase).toEqual(holed.position);
+				expect(gap([a!, b!]), phase).toBeGreaterThan(3.5);
+			}
+		}
+	});
+
+	it('a Scout beside one still does all the giving way, and an Enforcer still moves both', () => {
+		const two = [surfaced(0, 0, 7), scoutAt(world, { x: SAND.x + 1, z: SAND.z }, 0, 8)];
+		const [trooper] = settled(two);
+		expect(trooper!.position).toEqual(two[0]!.position);
+		expect(gap(settled(two))).toBeGreaterThan(3.5);
+		const big = enforcerAt(world, SAND, 0, 9);
+		const all = settled([surfaced(-1, 0, 7), big, surfaced(1, 0, 8)], 3);
+		expect(all[1]!.position).toEqual(big.position);
+		expect(gap([all[0]!, big])).toBeGreaterThan(6);
+		expect(gap([all[2]!, big])).toBeGreaterThan(6);
 	});
 });
 
