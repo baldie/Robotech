@@ -1491,6 +1491,113 @@ describe('merge batches (#1776)', () => {
 		expect(await runSweep(w.deps)).toEqual([1, 3]);
 	});
 
+	describe('refilling a batch after a clash (#3888)', () => {
+		/** Records each PR the sweep reads and each file list it asks for. */
+		function reads(w: ReturnType<typeof world>) {
+			const read: number[] = [];
+			const files: number[] = [];
+			const { getPr, prFiles } = w.deps;
+			w.deps.getPr = (n) => (read.push(n), getPr(n));
+			w.deps.prFiles = (n) => (files.push(n), prFiles!(n));
+			return { read, files };
+		}
+
+		it('five ready, the second clashes: the batch opens with the 1st, 3rd, 4th and 5th', async () => {
+			const late = `${OPUS}\nLate test: x: found late`;
+			const w = world({ prs: [p(1), p(2), p(3), p(4), p(5, { body: late })], conflicts: [2] });
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1, 3, 4, 5]);
+			expect(w.branches.get(w.open[0]!.ref)).toEqual(['m0', 'sha1', 'sha3', 'sha4', 'sha5']);
+			expect(w.lines).toContain('#2: conflicts in the combination; waits for the next round');
+			expect(w.lines).toContain('#5: takes a place a clash left in the batch (#3888)');
+			// A refilled member carries its TDD lines like any other (#1912).
+			expect(parseMemberTdd(w.bodies[0]!)).toEqual({ 5: ['Late test: x: found late'] });
+			w.setBatch(GREEN());
+			expect(await runSweep(w.deps)).toEqual([1, 3, 4, 5]);
+		});
+
+		it('a spare that clashes too leaves its place to the next; reading stops once full', async () => {
+			const w = world({ prs: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => p(n)), conflicts: [2, 4, 5] });
+			const { read } = reads(w);
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1, 3, 6, 7]);
+			expect(read).toEqual([1, 2, 3, 4, 5, 6, 7]);
+		});
+
+		it('opens with what fits when the spares run out', async () => {
+			const w = world({ prs: [1, 2, 3, 4, 5].map((n) => p(n)), conflicts: [2, 5] });
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1, 3, 4]);
+		});
+
+		it('a spare passes the same gates: unreviewed, held, stuck, culprit and red ones are not added', async () => {
+			const w = world({
+				prs: [
+					...[1, 2, 3, 4].map((n) => p(n)),
+					p(5, { body: 'Built by: Sonnet 5.5 (Sonnet tier)' }),
+					p(6, { labels: ['held'] }),
+					p(7, { labels: ['stuck'] }),
+					p(8),
+					p(9),
+					p(10)
+				],
+				conflicts: [2]
+			});
+			w.comments[8] = [
+				culpritComment({ pr: { number: 8, sha: 'sha8' }, base: 'm0', batchPr: 9, failed: ['ci'] })
+			];
+			const { checkRuns } = w.deps;
+			w.deps.checkRuns = async (sha) => (sha === 'sha9' ? RED() : checkRuns(sha));
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1, 3, 4, 10]);
+		});
+
+		it('a spare it cannot read costs the batch nothing', async () => {
+			const w = world({ prs: [1, 2, 3, 4, 5].map((n) => p(n)), conflicts: [2] });
+			const { getPr } = w.deps;
+			w.deps.getPr = async (n) => {
+				if (n === 5) throw new Error('502');
+				return getPr(n);
+			};
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1, 3, 4]);
+			expect(w.lines).toContain('#5: could not refill the batch, 502');
+		});
+
+		it('no clash: reads no PR past the cap', async () => {
+			const w = world({ prs: [1, 2, 3, 4, 5, 6].map((n) => p(n)) });
+			const { read, files } = reads(w);
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1, 2, 3, 4]);
+			expect(read).toEqual([1, 2, 3, 4]);
+			// Each PR's files twice for a member (lane, then review gate), once past the cap (lane).
+			expect(files).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 6]);
+		});
+
+		it('a batch testing suspects is not refilled', async () => {
+			const conflicts: number[] = [];
+			const w = world({ prs: [1, 2, 3, 4, 5, 6].map((n) => p(n)), conflicts });
+			await runSweep(w.deps);
+			w.setBatch(RED());
+			conflicts.push(2);
+			await runSweep(w.deps);
+			expect(w.members()).toEqual([1]);
+			expect(w.suspects()).toEqual([1, 2, 3, 4]);
+		});
+
+		it('a pipeline-lane batch is not refilled', async () => {
+			const w = world({
+				prs: [1, 2, 3, 4, 5, 6].map((n) => p(n)),
+				files: { 6: ['tools/autonomy/merge-sweep.ts'] },
+				conflicts: [6],
+				mainRuns: [run('ci', null, 'in_progress')]
+			});
+			expect(await runSweep(w.deps)).toEqual([]);
+			expect(w.bodies).toEqual([]);
+			expect(w.lines).toContain('no batch: 0 PRs merged cleanly into it');
+		});
+	});
+
 	it('combination red: closes it and tests the first half, then the half of what is left', async () => {
 		const w = world({ prs: [p(1), p(2), p(3), p(4)] });
 		await runSweep(w.deps);

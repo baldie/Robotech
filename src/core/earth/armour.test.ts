@@ -877,7 +877,8 @@ describe('winning and losing (#2915)', () => {
 	});
 
 	it('a canister poured in the tank fills it without mending (#3435)', () => {
-		let run = clawed(armoured());
+		// Stood still again after the blow: knocked back, it would roll on as it folds (#3827).
+		let run = after(clawed(armoured()), 60, STILL);
 		run = after(after(run, 1, change), CHANGE, STILL);
 		run = after(after(run, 1, use), 1, hands({ exitTap: () => true }));
 		expect(run.drive ?? null).toBeNull();
