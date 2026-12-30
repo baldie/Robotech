@@ -21,6 +21,7 @@ const NOT_CENTRED: Record<string, 'base' | 'source'> = {
 	'invid-shock-trooper': 'source',
 	'invid-soldier': 'source',
 	'lunk-truck': 'source',
+	mine: 'source',
 	pilot: 'base',
 	'pilot-trellis': 'base',
 	'rand-cyclone': 'source',

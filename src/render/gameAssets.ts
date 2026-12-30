@@ -73,6 +73,8 @@ export const INVID_SOLDIER_MODEL = 'invid-soldier';
 export const GALLANT_MODEL = 'gallant';
 /** The protoculture canister (#3244), loaded by render/city/canisterModel on Earth only. */
 export const CANISTER_MODEL = 'canister';
+/** The proximity mine (#3823), loaded by render/city/mineModel on Earth only. */
+export const MINE_MODEL = 'mine';
 /** Lunk's truck, the shop (#3151), loaded by render/city/truckModel on Earth only. */
 export const LUNK_TRUCK_MODEL = 'lunk-truck';
 /** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */
