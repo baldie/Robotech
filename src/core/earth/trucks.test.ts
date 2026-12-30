@@ -1,6 +1,7 @@
 // The Earth town's trucks (#2903), played as the game plays them: the pilot's
 // hands through `stepRun`, and every buy a press.
 import { describe, expect, it } from 'vitest';
+import { createArmour, inArmour, standsArmoured } from '../drive/armour';
 import { STORE_ITEMS, TRUCK_ITEMS, type Goods } from '../economy/economy';
 import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import { buildCityRules } from '../net/cityRules';
@@ -57,6 +58,8 @@ const tank = (run: Run, level: number, max = run.tank!.max): Run => ({
 	...run,
 	tank: { level, max }
 });
+/** `run` with `have` scrap on the pilot. */
+const scrap = (run: Run, have: number): Run => ({ ...run, scrap: { ...run.scrap!, have } });
 const mines = (run: Run) => run.hand!.dropped.filter((d) => d.item.kind === 'mine');
 
 describe('where the trucks stand (#2903)', () => {
@@ -126,21 +129,30 @@ describe('riding up to one (#2903)', () => {
 		]);
 	});
 
-	it('does not open for one riding past its back, nor for a pilot with no Cyclone there', () => {
+	it('does not open for one riding or running past its back, nor perched on top of it', () => {
 		const run = mounted(behind());
 		const past = { ...run, trucks: { gates: [0, 0, 0] }, drive: { ...run.drive!, vx: 9, vz: 9 } };
 		expect(last(play(past, 1)).trucks!.gates[0]).toBe(0);
-		const parked = behind();
-		const far = {
-			...parked,
-			cars: parked.cars!.map((c) => ({ ...c, ...truckTail(trucks[0]!, 14) }))
+		// Jogging past in Cyclone armour or jumping onto the truck bed opens nothing either (#3847).
+		const suit = {
+			...run,
+			trucks: { gates: [0, 0, 0] },
+			drive: { ...run.drive!, armour: { ...createArmour(), k: 1, up: true }, vx: 9, vz: 9 }
 		};
-		const steps = play(far, OPENS);
-		expect(last(steps).trucks!.gates[0]).toBe(0);
-		expect(truckNow(last(steps), rules)).toBeNull();
-		const asked = play(last(steps), 1, buying('mines'))[0]!;
-		expect(asked.store).toEqual({ refused: { item: 'mines', why: 'closed' } });
-		expect(asked.run.tank).toEqual(last(steps).tank);
+		expect(last(play(suit, 1)).trucks!.gates[0]).toBe(0);
+		const aloft = {
+			...run,
+			trucks: { gates: [0, 0, 0] },
+			drive: {
+				...run.drive!,
+				y: TRUCK.tall,
+				air: true as const,
+				armour: { ...createArmour(), k: 1, up: true }
+			}
+		};
+		expect(last(play(aloft, 1)).trucks!.gates[0]).toBe(0);
+		const onBed = placePilot(behind(), rules, { ...truckTail(trucks[0]!, -0.5), y: TRUCK.tall }, 0);
+		expect(last(play({ ...onBed, trucks: { gates: [0, 0, 0] } }, OPENS)).trucks!.gates[0]).toBe(0);
 	});
 
 	it('shuts once the pilot walks off and leaves the Cyclone there, and one burnt out opens none', () => {
@@ -154,8 +166,197 @@ describe('riding up to one (#2903)', () => {
 	});
 });
 
-/** `run` with `have` scrap on the pilot. */
-const scrap = (run: Run, have: number): Run => ({ ...run, scrap: { ...run.scrap!, have } });
+describe("Lunk's truck shop between waves on foot, on the bike and in Cyclone armor (#3847)", () => {
+	const waving: RunRules = { ...rules, waves: WAVES };
+	const inBreak = (run: Run): Run => ({
+		...run,
+		waves: { index: 0, phase: 'quiet', phaseMs: 0, escorts: [] }
+	});
+	const inWave = (run: Run): Run => ({
+		...run,
+		waves: { index: 0, phase: 'fighting', phaseMs: 0, escorts: [] }
+	});
+	/** Enough for the first bigger tank and a pair of mines, and one over. */
+	const HAVE = TRUCK.prices.tank[0] + TRUCK.prices.mines + 1;
+
+	it('opens on foot even with the Cyclone parked elsewhere, buys once, closes on leaving and reopens', () => {
+		const at = trucks[0]!;
+		const parked = behind(0, waving);
+		// Cyclone left far down the street; pilot approaches the tailgate on foot during the intermission.
+		const onFoot = inBreak(
+			scrap(
+				{
+					...parked,
+					cars: parked.cars!.map((c) => ({ ...c, ...truckTail(at, 30) })),
+					trucks: { gates: trucks.map(() => 0) }
+				},
+				HAVE
+			)
+		);
+		const atGate = placePilot(onFoot, waving, { ...truckTail(at, 1.5), y: 0 }, at.yaw + Math.PI);
+		// Closed during a wave; opens during the break.
+		expect(truckNow(last(play(inWave(atGate), OPENS, STILL, waving)), waving)).toBeNull();
+		const opened = last(play(atGate, OPENS, STILL, waving));
+		expect(opened.drive).toBeFalsy();
+		expect(opened.trucks!.gates[0]).toBe(1);
+		expect(truckNow(opened, waving)).toBe(0);
+
+		// Buy a bigger tank: granted and deducted once, stays on foot.
+		const boughtTank = play(opened, 1, buying('tank'), waving)[0]!;
+		expect(boughtTank.store).toEqual({ bought: 'tank' });
+		expect(boughtTank.run.drive).toBeFalsy();
+		expect(boughtTank.run.tank).toEqual({ level: opened.tank!.level, max: TRUCK.sizes[1] });
+		expect(boughtTank.run.scrap!.have).toBe(HAVE - TRUCK.prices.tank[0]);
+
+		// Buy mines: granted and deducted once.
+		const boughtMines = play(boughtTank.run, 1, buying('mines'), waving)[0]!;
+		expect(boughtMines.store).toEqual({ bought: 'mines' });
+		expect(boughtMines.run.scrap!.have).toBe(1);
+		expect(mines(boughtMines.run)).toHaveLength(TRUCK.pair);
+
+		// Walk away: shop closes and movement controls stay active; walk back: reopens during the break.
+		const walked = last(
+			play(
+				placePilot(boughtMines.run, waving, { ...truckTail(at, 12), y: 0 }, at.yaw),
+				OPENS,
+				STILL,
+				waving
+			)
+		);
+		expect(truckNow(walked, waving)).toBeNull();
+		expect(walked.trucks!.gates[0]).toBe(0);
+		const returned = last(
+			play(
+				placePilot(walked, waving, { ...truckTail(at, 1.5), y: 0 }, at.yaw + Math.PI),
+				OPENS,
+				STILL,
+				waving
+			)
+		);
+		expect(truckNow(returned, waving)).toBe(0);
+	});
+
+	it('opens while riding the Cyclone without dismounting, buys once, closes on riding off and reopens', () => {
+		const at = trucks[0]!;
+		const rider = inBreak(scrap(mounted(behind(0, waving), waving), HAVE));
+		const stopped = {
+			...rider,
+			trucks: { gates: trucks.map(() => 0) },
+			drive: { ...rider.drive!, ...truckTail(at, 3), heading: at.yaw + Math.PI, vx: 0, vz: 0 }
+		};
+		expect(truckNow(last(play(inWave(stopped), OPENS, STILL, waving)), waving)).toBeNull();
+		const opened = last(play(stopped, OPENS, STILL, waving));
+		expect(opened.drive?.cls).toBe('cyclone');
+		expect(inArmour(opened.drive)).toBe(false);
+		expect(truckNow(opened, waving)).toBe(0);
+
+		const bought = play(opened, 1, buying('mines'), waving)[0]!;
+		expect(bought.store).toEqual({ bought: 'mines' });
+		expect(bought.run.drive?.cls).toBe('cyclone');
+		expect(inArmour(bought.run.drive)).toBe(false);
+		expect(mines(bought.run)).toHaveLength(TRUCK.pair);
+		expect(bought.run.scrap!.have).toBe(HAVE - TRUCK.prices.mines);
+
+		// Ride away and come back during the same break.
+		const away = last(
+			play(
+				{ ...bought.run, drive: { ...bought.run.drive!, ...truckTail(at, 14) } },
+				OPENS,
+				STILL,
+				waving
+			)
+		);
+		expect(truckNow(away, waving)).toBeNull();
+		const back = last(
+			play(
+				{ ...away, drive: { ...away.drive!, ...truckTail(at, 3), vx: 0, vz: 0 } },
+				OPENS,
+				STILL,
+				waving
+			)
+		);
+		expect(truckNow(back, waving)).toBe(0);
+	});
+
+	it('opens while wearing Cyclone armor without transforming, buys once, closes on leaving and reopens', () => {
+		const at = trucks[0]!;
+		const rider = inBreak(scrap(mounted(behind(0, waving), waving), HAVE));
+		const spot = truckTail(at, 0.4, -1.8);
+		const armour = { ...createArmour(), k: 1, up: true };
+		const suited: Run = {
+			...rider,
+			trucks: { gates: trucks.map(() => 0) },
+			drive: {
+				...rider.drive!,
+				x: spot.x,
+				y: 0,
+				z: spot.z,
+				heading: at.yaw + Math.PI,
+				vx: 0,
+				vz: 0,
+				armour
+			},
+			foot: {
+				...rider.foot!,
+				position: { x: spot.x, y: 0, z: spot.z },
+				facing: at.yaw + Math.PI,
+				yaw: at.yaw + Math.PI,
+				vx: 0,
+				vz: 0
+			}
+		};
+		expect(standsArmoured(suited.drive)).toBe(true);
+		expect(truckNow(last(play(inWave(suited), OPENS, STILL, waving)), waving)).toBeNull();
+		const opened = last(play(suited, OPENS, STILL, waving));
+		expect(standsArmoured(opened.drive)).toBe(true);
+		expect(truckNow(opened, waving)).toBe(0);
+
+		// Buy a bigger tank without transforming or dismounting.
+		const boughtTank = play(opened, 1, buying('tank'), waving)[0]!;
+		expect(boughtTank.store).toEqual({ bought: 'tank' });
+		expect(standsArmoured(boughtTank.run.drive)).toBe(true);
+		expect(boughtTank.run.tank!.max).toBe(TRUCK.sizes[1]);
+		expect(boughtTank.run.scrap!.have).toBe(HAVE - TRUCK.prices.tank[0]);
+
+		// Buy mines without transforming or dismounting.
+		const boughtMines = play(boughtTank.run, 1, buying('mines'), waving)[0]!;
+		expect(boughtMines.store).toEqual({ bought: 'mines' });
+		expect(standsArmoured(boughtMines.run.drive)).toBe(true);
+		expect(mines(boughtMines.run)).toHaveLength(TRUCK.pair);
+		expect(boughtMines.run.scrap!.have).toBe(1);
+
+		// Leave the tailgate in Cyclone armor, then walk back during the break.
+		const far = truckTail(at, 12);
+		const away = last(
+			play(
+				{
+					...boughtMines.run,
+					drive: { ...boughtMines.run.drive!, x: far.x, z: far.z, vx: 0, vz: 0 },
+					foot: { ...boughtMines.run.foot!, position: { x: far.x, y: 0, z: far.z } }
+				},
+				OPENS,
+				STILL,
+				waving
+			)
+		);
+		expect(truckNow(away, waving)).toBeNull();
+		const backSpot = truckTail(at, 1.5);
+		const back = last(
+			play(
+				{
+					...away,
+					drive: { ...away.drive!, x: backSpot.x, z: backSpot.z, vx: 0, vz: 0 },
+					foot: { ...away.foot!, position: { x: backSpot.x, y: 0, z: backSpot.z } }
+				},
+				OPENS,
+				STILL,
+				waving
+			)
+		);
+		expect(standsArmoured(back.drive)).toBe(true);
+		expect(truckNow(back, waving)).toBe(0);
+	});
+});
 
 describe('spending scrap (#3438)', () => {
 	it('takes the price of a bigger tank out of the pilot’s scrap, twice, and then has none bigger', () => {
