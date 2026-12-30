@@ -15,7 +15,6 @@ import {
 	type BoomCast,
 	type ChaseView
 } from './core/camera/chase';
-import type { CameraZoom } from './core/camera/zoom';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import { craftFades } from './core/camera/bodyFade';
 import { keepCutInHull } from './core/camera/cut';
@@ -40,6 +39,7 @@ import {
 	homeStands,
 	contactMade,
 	intruderWounded,
+	spaceGunReady,
 	missileReady,
 	lockedAt,
 	msSinceEnd,
@@ -52,7 +52,6 @@ import {
 	deathTuningOf,
 	dollShown,
 	gearGround,
-	wonOver,
 	type Run,
 	type RunInput,
 	type RunOver,
@@ -135,7 +134,6 @@ import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder, ROYAL_SIZE } from './core/earth/scout';
 import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
-import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
@@ -147,9 +145,10 @@ import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
 import { CELLS } from './core/earth/cells';
-import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
 import type { StormView } from './render/sky/storm';
+import type { WindAudio } from './ui/windAudio';
+import type { RustleAudio } from './ui/rustleAudio';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertMarks, createAlertMarks, scoutMarks } from './ui/hud/alertMark';
 import {
@@ -196,18 +195,6 @@ import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createCustomMusic } from './ui/customMusic';
 import { customMusicShown } from './core/audio/customMusic';
-import {
-	hallucinationDisarms,
-	hallucinationVisual,
-	pickHallucinationShow
-} from './core/earth/hallucination';
-import { createHallucinationAudio } from './ui/hallucinationAudio';
-import {
-	finishMusicOneshot,
-	MUSIC_MOMENT_IDLE,
-	resolveMusicPlayback,
-	stepMusicMoment
-} from './core/audio/musicMoment';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -217,12 +204,6 @@ import {
 	pickPodStep,
 	type FoeHeard
 } from './core/audio/foes';
-import {
-	INVID_STEPS_IDLE,
-	hearInvidSteps,
-	unvoicedScoutSteps,
-	type InvidStepHeard
-} from './core/audio/invidSteps';
 import { chatterClip } from './core/audio/miriyaVoice';
 import { clearTrail, createTrail, layWake } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
@@ -264,7 +245,6 @@ import {
 	loadingLine,
 	arrivalBlack,
 	cardCover,
-	cardHolds,
 	cardOnEntry,
 	loadingCovers,
 	cardTuningOf,
@@ -307,7 +287,6 @@ import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
-import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
@@ -322,7 +301,10 @@ import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
-import { INVID_ALERT_IDLE, stepInvidAlert, unvoicedSpotted } from './core/audio/invidAlert';
+import type { FireAudio } from './ui/fireAudio';
+import type { InvidAudio } from './ui/invidAudio';
+import { pickInvidVoice } from './core/audio/invidPick';
+import { pickFireSound } from './core/audio/fire';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { hangarLiftFalloff } from './core/audio/hangarLift';
@@ -341,31 +323,29 @@ import {
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
-import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
-import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
-import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
-import { wireInvidAudio } from './ui/invidAudio.wire';
-import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
-import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
-import { wireRustleAudio } from './ui/rustleAudio.wire';
-import { runSoundEnded } from './ui/soundWire';
-import { wireSounds } from './ui/soundWires';
+import type { CycloneHumAudio } from './ui/cycloneHumAudio';
+import type { ArmourChangeAudio } from './ui/armourChangeAudio';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
+import type { DecoyHumAudio } from './ui/decoyHumAudio';
 import type { GearAudio } from './ui/gearAudio';
 import { gearStepWarm } from './ui/gearWarm';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
+import { engineHeard, noticing, pickNoticedHum } from './core/audio/cycloneHum';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
+import type { SwingDoorAudio } from './ui/swingDoorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
 import type { NearMissAudio } from './ui/nearMissAudio';
+import type { HitRingAudio } from './ui/hitRingAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
 import { HULL_ECHO_IDLE, pickHullEcho, stepHullEcho, type Bang } from './core/audio/hullEcho';
+import { HIT_RING_IDLE, pickHitRing, stepHitRing } from './core/audio/hitRing';
 import { crackVoice, NEAR_MISS_IDLE, pickNearMiss, stepNearMiss } from './core/audio/nearMiss';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import {
@@ -484,7 +464,7 @@ import {
 } from './ui/hud/discMark';
 import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, salvoLoaded } from './core/meters/meters';
-import { pickSupplyDraw, supplySeedStart, supplyVisit } from './core/city/supplies';
+import { supplySeedStart, supplyVisit } from './core/city/supplies';
 import { cityRoam } from './core/guide/cityRoam';
 import {
 	pickSpare,
@@ -511,7 +491,7 @@ import { mountFps } from './ui/hud/fps';
 import { driftLine, showDrift } from './ui/hud/drift';
 import { easePilot, easePose } from './core/net/ease';
 import { loadPerfCapture, perfCaptureSearch, pickPerf, savePerfCapture } from './core/perf';
-import { createPadReplay, replayAction } from './ui/hud/replay';
+import { createPadReplay } from './ui/hud/replay';
 import {
 	consumeSkipIntroOnce,
 	introCamera,
@@ -553,7 +533,6 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { createNameEntry } from './ui/hud/nameEntry';
-import { createEarthEnding } from './ui/hud/earthEnding';
 import {
 	fetchBoard,
 	pickScoresUrl,
@@ -563,13 +542,7 @@ import {
 } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import {
-	cleanSpeedrunLink,
-	isSpeedrunEligible,
-	makesBoard,
-	type BoardList
-} from './core/score/board';
-import { scoreOf } from './core/score/score';
+import { makesBoard } from './core/score/board';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';
 import {
@@ -588,7 +561,6 @@ import {
 	shotView as shotCamEye
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
-import { gunPodArmed, gunPodSoundOn } from './core/audio/playerGun';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import { isTimber, timberHit, timberStrikes } from './core/audio/timber';
@@ -715,8 +687,6 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
-import { lookAt } from './core/timings/look';
-import { createTimingsSwitch } from './core/timings/switch';
 import { pickGhostPark, pickGhostStall, pickMpGhosts } from './core/net/mpGhosts';
 import { pickChatDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
@@ -724,13 +694,11 @@ import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 import {
 	carriedOf,
-	clearForTitle,
 	consumeContinue,
 	continueSearch,
 	markContinue,
 	nextBiome,
-	pickContinue,
-	titleReturnUrl
+	pickContinue
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
 import { seatColour, seatLivery, type Livery } from './core/livery/livery';
@@ -761,16 +729,16 @@ const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 // Graphics (#2445): what the player turned off, on any device, over the experiments' looks.
 const bootGraphics = loadGraphics(browserStore());
 const experimentWords = experimentSearch(location.search, bootExperiments);
-/** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
-const speedrunCheckSearch = perfCaptureSearch(
-	startBiomeSearch(
-		bootGraphicsSearch(location.search, experimentWords, bootGraphics),
-		bootStartBiome
+const linkSearch = withSkipIntro(
+	perfCaptureSearch(
+		startBiomeSearch(
+			bootGraphicsSearch(location.search, experimentWords, bootGraphics),
+			bootStartBiome
+		),
+		bootPerfCapture
 	),
-	bootPerfCapture
+	consumeSkipIntroOnce(sessionStore())
 );
-const speedrunLinkOk = cleanSpeedrunLink(speedrunCheckSearch);
-const linkSearch = withSkipIntro(speedrunCheckSearch, consumeSkipIntroOnce(sessionStore()));
 /** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
 const continued = consumeContinue(sessionStore());
 // A title the page put away is none to launch from (#3304).
@@ -805,8 +773,6 @@ const reticleScale = pickReticleScale(search);
 applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, reticleScale);
 /** How many cities the page has built rules for: each later visit's supplies start somewhere new. */
 let cityVisits = 0;
-/** Where this visit's supply seeds start, and how many the runs before this one drew: a session's word on how to play it again (#3864). */
-const suppliesNow = { seed: 0, draw: 0 };
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 /** The hull's ticks in the shield's row (#1823); `?hullrow=off` leaves them out. */
 const hullRow = pickHullRow(search);
@@ -1003,39 +969,12 @@ const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
-// Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
+// Player-supplied local music (#3581): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
-// Flowers of Life hallucination music (#3713): silent until a player swaps in `earth_music_invid_hallucination`.
-const hallucinationAudio = createHallucinationAudio();
-const hallucinationShow = pickHallucinationShow(search);
-let musicMoment = MUSIC_MOMENT_IDLE;
-function syncSoundtrack() {
-	const plan = resolveMusicPlayback(musicMoment, (id) => customMusic.urlFor(id));
-	if (plan.oneshotUnfilled) {
-		musicMoment = finishMusicOneshot(musicMoment);
-	}
-	const activeId = plan.momentId;
-	soundtrack.setOverride(plan.url, {
-		loop: plan.loop,
-		...(!plan.loop ? { key: musicMoment.oneshotSeq } : {}),
-		...(activeId ? { onBroken: () => customMusic.reportUnplayable(activeId) } : {}),
-		...(!plan.loop
-			? {
-					onEnded: () => {
-						musicMoment = finishMusicOneshot(musicMoment);
-						syncSoundtrack();
-					}
-				}
-			: {})
-	});
-}
 function syncCustomMusic() {
-	syncSoundtrack();
+	soundtrack.setOverride(customMusic.urlFor('start'), () => customMusic.reportUnplayable('start'));
 	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
 		customMusic.reportUnplayable('disc')
-	);
-	hallucinationAudio.setOverride(customMusic.urlFor('earthHallucination'), () =>
-		customMusic.reportUnplayable('earthHallucination')
 	);
 }
 customMusic.subscribe(syncCustomMusic);
@@ -1156,8 +1095,6 @@ if (pickMpGhosts(search) > 0)
  * room's in a room (#1753): every window there finds the same supplies.
  */
 const supplyStart = supplySeedStart(search);
-/** The first run in a city draws from here on (#3864, `?supplydraw=`, debug): 0 but for a run played again. */
-const supplyDraw = pickSupplyDraw(search);
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
 const perfMode = pickPerf(search);
 const perf =
@@ -1170,14 +1107,6 @@ const perf =
 					console.warn('The frame probe could not start', error);
 					return null;
 				});
-/** What the page booted with, for a capture's options line and a session's (#2817, #3864). */
-const bootedOptions = () => ({
-	link: location.search,
-	registry: EXPERIMENTS,
-	experiments: bootExperiments,
-	graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
-	startBiome: bootStartBiome
-});
 // The on-device frame capture (#1993, #2122, Dev section, playbook §5): with the probe,
 // started and stopped from the pause menu. It only reads the frames and the steps.
 const frameCapture = perf
@@ -1185,7 +1114,13 @@ const frameCapture = perf
 			.then(({ mountPerfCapture }) =>
 				mountPerfCapture({
 					probe: perf,
-					booted: bootedOptions,
+					booted: () => ({
+						link: location.search,
+						registry: EXPERIMENTS,
+						experiments: bootExperiments,
+						graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
+						startBiome: bootStartBiome
+					}),
 					scenario: () => `play, biome=${biome}`,
 					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
 					renderer: () => engine.getGlInfo().renderer,
@@ -1199,50 +1134,6 @@ const frameCapture = perf
 				return null;
 			})
 	: null;
-/** How many play in this world: a number, never who. */
-let playersHere = () => 1;
-/** Where the player is, for a session (#3864). */
-const placeNow = () =>
-	onEarth && !joinedCity ? 'earth' : cityHere() && rules !== spaceRules ? 'city' : 'space';
-/** Nobody else is, or could be, in this world: only then may a session name its seeds (#3864). */
-const aloneHere = () => !sharedWorld && !joinedCity && !joinCover.up;
-/** The game's first frame, ms after the page was opened. */
-let firstFrameAt: number | null = null;
-// Send timings to Mach (#3864, Dev section): on by itself on David's unlocked devices, on the
-// live game only. Its chunk is fetched only then, and not waited for; `?timings=off`, `view`.
-const timings = createTimingsSwitch(
-	{
-		unlocked: deviceUnlocked,
-		store: browserStore(),
-		origin: location.origin,
-		automated: navigator.webdriver,
-		search
-	},
-	(mode) =>
-		import('./ui/timings').then(({ mountTimings }) =>
-			mountTimings({
-				mode,
-				engine,
-				scene: game.scene,
-				store: browserStore(),
-				renderer: engine.getGlInfo().renderer,
-				relay: mpServerUrl(true),
-				booted: bootedOptions,
-				firstFrame: () => firstFrameAt,
-				place: placeNow,
-				titled: !!overlay,
-				alone: aloneHere,
-				// Alone only: a shared world's seeds could say which it is.
-				seed: () => (aloneHere() ? (cityHere()?.layout.seed ?? null) : null),
-				look: (onScreen) => {
-					const place = placeNow();
-					const supply = place !== 'space' && aloneHere() ? { ...suppliesNow } : null;
-					return { ...lookAt(run, place, playersHere(), onScreen), supply };
-				},
-				probed: !!perf
-			})
-		)
-);
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the wall (#594), to
@@ -1430,8 +1321,6 @@ if (overlay) {
 									netClient.close();
 									netClient = world.client;
 									sharedWorld = true;
-									playersHere = () =>
-										Math.max(1, joined.client.roster.filter((r) => !r.held).length);
 									hullHits = worldHits(seed);
 									if (rules.waves) downed = sharedMod?.createDowned(joined.client) ?? null;
 									sharedMod?.worldMenu(joined.client);
@@ -1472,7 +1361,6 @@ if (overlay) {
 												root: document.body,
 												client: joined.client,
 												refocus: chatRefocus,
-												onOpen: () => input.releaseLook(),
 												touch: () => isPhone() || input.device === 'touch'
 											});
 											// The roster and Mute (#2241), in the pause menu.
@@ -1676,15 +1564,14 @@ function sayMarked(word: string, mark: { shown(): boolean }, el: HTMLElement | n
  * server builds it; the page adds what it still holds on top.
  */
 function cityRules(city: CityBiome, arrival: boolean): RunRules {
-	// The run's supply seeds (#443): this visit's start, the first visit's the page's own.
-	const supplySeed = (suppliesNow.seed = supplyVisit(supplyStart, cityVisits++));
 	const data = cityRulesData(
 		search,
 		{
 			seed: city.seed,
 			lowPower: cityOptions.lowPower,
 			arrival,
-			supplySeed
+			// The run's supply seeds (#443): this visit's start, the first visit's the page's own.
+			supplySeed: supplyVisit(supplyStart, cityVisits++)
 		},
 		{
 			flight: flightTuning,
@@ -1911,7 +1798,6 @@ const arrivalFlow = createArrivalFlow({
 		accumulator = createAccumulator();
 		entrySpeed = from.craft.speed;
 		// With the ammo the chase left (#2611).
-		if (cityVisits === 1 && supplyDraw) return begin({ ...handoffStart(from), draw: supplyDraw });
 		return begin(handoffStart(from));
 	},
 	// A replay after the arrival goes back to space and the deck.
@@ -1956,7 +1842,6 @@ const runInput: RunInput = hushInput(
 		battloid: () => input.consumeBattloid(),
 		fire: () => input.firing,
 		aim: () => sightNow(),
-		zoom: () => liveCameraZoom(),
 		look: () => input.lookTilt,
 		missile: () => input.consumeMissile(),
 		shoot: () => input.consumeShoot(),
@@ -2012,7 +1897,6 @@ function acted(r: View, act: RunAct): View {
  * alike; the page never makes the run itself.
  */
 function begin(start: RunStart): View {
-	suppliesNow.draw = start.draw ?? 0;
 	return netClient.start(start, rules);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
@@ -2125,11 +2009,10 @@ function boom(at: Vec3, kind: BoomKind & { size: number }) {
 let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0);
 /**
  * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
- * with the big boom (#797) the fireball, its smoke and the shake. `size` scales
- * the visible star and fireball (BOOM_SIZE.invid for an Invid, #3693).
+ * with the big boom (#797) the fireball, its smoke and the shake.
  */
-function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill) {
-	gunView.kill(at, size);
+function intruderDown(at: Vec3, voiced = false) {
+	gunView.kill(at);
 	// One with a voice of its own (#3433) goes down in it.
 	if (!voiced) {
 		engineSound.film.kill();
@@ -2138,7 +2021,7 @@ function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill) {
 	// Intruders down so far, for a headless check.
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
-	startBoom(bigBoom.booms, at, fxNow(), { size });
+	startBoom(bigBoom.booms, at, fxNow());
 	const ear = bodyAt(run);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	// Reduced motion quarters it where the jolt meets the view (#1435). Not in a car (#1628).
@@ -2279,9 +2162,6 @@ function chaseStages(): StartStage[] {
 		// `?shotflower=N:ripe|torn|bare|growing` (#3227, capture only; `sim`): before Flower of Life N, as it stands then.
 		const flower = pickShotFlower(search);
 		if (flower) lost.push(flower);
-		// `?shotscrap=<kind>[:<state>]` (#3438, capture only; `sim`): before a part of that kind.
-		const part = pickShotScrap(search);
-		if (part) lost.push(part);
 		// `?shotpeek=<house>:<side>` (#3237, capture only; `sim`): a Scout just come to look in there.
 		const peek = pickShotPeek(search);
 		if (peek) lost.push(peek);
@@ -2309,9 +2189,6 @@ function chaseStages(): StartStage[] {
 		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
 		const swarm = pickShotSwarm(search);
 		if (swarm) lost.push(swarm);
-		// `?shotkills=N` (#1589, #3411, capture only; `sim`): N kills already down, for Earth score shots.
-		const kills = shotKills(search);
-		if (kills) lost.push({ kind: 'tally', kills });
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
 		if (lost.length) return lost;
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
@@ -2456,8 +2333,8 @@ function shotCamView(
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
-	// The high score's name entry (#1589) and Earth's ending (#3411) hold the retry while up.
-	if (menu.open || nameEntry.open || earthEnding.open) return false;
+	// The high score's name entry (#1589) holds the retry until it is saved or skipped.
+	if (menu.open || nameEntry.open) return false;
 	// Where the end of the wave brings them back (#3032), no press does.
 	if (downed) return false;
 	// After the boss (#447): the victory stamp, then one press goes again.
@@ -2467,78 +2344,27 @@ function retryDue(): boolean {
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
 const frameClock = createFrameClock(engine, game.scene);
-const miaScreen = createMia(
-	hud,
-	() => {
-		if (downed) downed.next();
-		else if (retryDue()) reset(true);
-		canvas.focus({ preventScroll: true });
-	},
-	() => input.releaseLook()
+const miaScreen = createMia(hud, () => {
+	if (downed) downed.next();
+	else if (retryDue()) reset(true);
+	canvas.focus({ preventScroll: true });
+});
+// The shared high-score board (#1589): on the multiplayer relay (core/net/host), `?scores=off` none.
+// Earth's runs have a list of their own (#2906).
+const scoresUrl = pickScoresUrl(
+	search,
+	mpServerUrl(import.meta.env.PROD),
+	onEarth ? 'earth' : 'city'
 );
-// The shared high-score boards (#1589, #2906, #3750): City Section 2, Earth, and Fastest runs; `?scores=off` none.
-const scoresRelay = mpServerUrl(import.meta.env.PROD);
-const scoresUrls: Readonly<Record<BoardList, string | null>> = {
-	city: pickScoresUrl(search, scoresRelay, 'city'),
-	earth: pickScoresUrl(search, scoresRelay, 'earth'),
-	speed: pickScoresUrl(search, scoresRelay, 'speed')
-};
-const scoresUrl = onEarth ? scoresUrls.earth : scoresUrls.city;
-// Capture-only speedrun preview (`?shotspeed=<ms>`, `view`): only with `?scores=off` or a local relay,
-// never against the live production relay, and `cleanSpeedrunLink` rejects it.
-const rawShotSpeed = Number(new URLSearchParams(search).get('shotspeed'));
-const localOrOffScores = (url: string | null) =>
-	url === null || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
-const shotSpeedMs =
-	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed)
-		? Math.round(rawShotSpeed)
-		: null;
 const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // The high score's name entry (#1589): at a run's end, when the score makes the board's
 // top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
 const nameEntry = createNameEntry(hud, {
 	saved: (name) => saveScore(name),
-	skipped: () => canvas.focus({ preventScroll: true }),
-	onOpen: () => input.releaseLook()
+	skipped: () => canvas.focus({ preventScroll: true })
 });
-// Earth's ending (#3411, #3750): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores (+ Fastest runs) -> title;
-// or dying / End run on Earth -> Earth scores -> title.
-const earthEnding = createEarthEnding(hud, {
-	scoresUrl,
-	speedScoresUrl: scoresUrls.speed,
-	fetch: pageFetch,
-	fetchCredits: async () => {
-		try {
-			const res = await pageFetch('/credits.txt', { cache: 'no-store' });
-			return res.ok ? await res.text() : null;
-		} catch {
-			return null;
-		}
-	},
-	buildLabel: () => buildLabel(runningBuild()),
-	onOpen: () => input.releaseLook(),
-	onSilence() {
-		soundtrack.silence();
-		engineSound.stopDoors();
-		engineSound.film.stop();
-		armourChange.stop();
-		riderLaser.stop();
-		shieldSound.stop();
-	},
-	onTitle: returnToTitle
-});
-/** The name entry and Earth's ending hold the menu shut, and the frame Start closed them (#3222, #3411). */
-const entryGate = createEntryGate({
-	get open() {
-		return nameEntry.open || earthEnding.open;
-	},
-	pollPads(pads) {
-		nameEntry.pollPads(pads);
-		earthEnding.pollPads(pads);
-	}
-});
-/** An Earth run-over waiting for the MIA / Run over stamp to land before opening Earth's scores (#3411). */
-let earthOverPending: RunOver | null = null;
+/** The name entry holds the menu shut, and the frame its Start closed it (#3222). */
+const entryGate = createEntryGate(nameEntry);
 /** The run over the name entry is for (#1589): what its Save posts. */
 let scoreFor: RunOver | null = null;
 /** Each run over asks the board afresh; a late answer for an earlier one is dropped. */
@@ -2605,37 +2431,6 @@ const waves = wireWaves({
 		return to && biomeName(to).name;
 	},
 	onward: goOnward,
-	earth: onEarth && !!rules.invid,
-	finish: () => {
-		const over = wonOver(run);
-		if (!over) return;
-		if (shotSpeedMs !== null) {
-			const kills = Math.max(over.kills, 20);
-			const scouts = 13;
-			earthEnding.startFinish(
-				{
-					...over,
-					kills,
-					scouts,
-					ms: shotSpeedMs,
-					score: scoreOf({ kills, scouts, worth: over.worth, ms: shotSpeedMs })
-				},
-				hudDevice(),
-				true
-			);
-			return;
-		}
-		const speedrun = isSpeedrunEligible({
-			fromNormalStart: !!continued?.speedrun,
-			search: speedrunCheckSearch,
-			multiplayer: sharedWorld || !!joinedCity,
-			why: over.why,
-			endless: over.endless,
-			wave: over.wave
-		});
-		earthEnding.startFinish(over, hudDevice(), speedrun);
-	},
-	endingActive: () => earthEnding.open,
 	act: actOn,
 	refocus: () => canvas.focus({ preventScroll: true }),
 	input
@@ -2650,10 +2445,7 @@ let leaving = false;
  * while Earth is already loading: a phone may not have room for both.
  */
 function goOnward() {
-	const fullRunEligible =
-		speedrunLinkOk && !sharedWorld && !joinedCity && biome === 'space' && !!rules.arrival;
-	const carried = fullRunEligible ? { ...carriedOf(run), speedrun: true as const } : carriedOf(run);
-	if (leaving || !markContinue(sessionStore(), carried)) return;
+	if (leaving || !markContinue(sessionStore(), carriedOf(run))) return;
 	leaving = true;
 	worldCover.leave();
 	// This frame is the last: none after it takes the card down again.
@@ -2670,24 +2462,6 @@ function goOnward() {
 		);
 	});
 }
-/**
- * Return to the title screen as a fresh visit (#3411): releases GPU memory and
- * clears session marks so the next run starts from the beginning with nothing carried over.
- */
-function returnToTitle() {
-	if (leaving) return;
-	leaving = true;
-	clearForTitle(sessionStore());
-	worldCover.leave();
-	engine.stopRenderLoop();
-	const url = titleReturnUrl(location.pathname, location.search);
-	requestAnimationFrame(() =>
-		requestAnimationFrame(() => {
-			canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
-			location.assign(url);
-		})
-	);
-}
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 /**
@@ -2699,13 +2473,9 @@ function arrivalStart(stages: readonly StartStage[]): RunStart {
 	const pose: StartStage[] = startSong ? [{ kind: 'song' }] : startDoors ? [{ kind: 'doors' }] : [];
 	return { from: startChase ? 'chase' : 'arrival', speed: 150, stages: [...pose, ...stages] };
 }
-const opening: RunStart = {
-	...(startArriving
-		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
-		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }),
-	// From space, the city's run has it as the page gets there.
-	...(supplyDraw && onGround(biome) ? { draw: supplyDraw } : {})
-};
+const opening: RunStart = startArriving
+	? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
+	: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] };
 // With the score of the level before, when this one was continued to (#2907).
 let run = begin(continued ? { ...opening, carried: continued } : opening);
 // With no title the boot itself raises the card (#1756), on the run (#2426).
@@ -3044,25 +2814,35 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
-// Earth and Cyclone sounds (#3721): each registers from its own `*Audio.wire.ts`
-// beside its sound; the ones with extra hooks in this file join the same lifecycle.
-const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: isLowPower };
-const armourChange = wireArmourChangeAudio(engineSound);
-const armourJets = wireArmourJetsAudio(earthSoundDeps);
-const riderLaser = wireRiderLaserAudio(earthSoundDeps);
-const rustle = wireRustleAudio(engineSound);
-const invidVoiceWire = wireInvidAudio(earthSoundDeps);
-const earthCells = wireEarthCellAudio(earthSoundDeps);
-const pilotDown = wirePilotDownAudio(earthSoundDeps);
-const earthSounds = wireSounds(earthSoundDeps, [
-	armourChange,
-	armourJets,
-	riderLaser,
-	rustle,
-	invidVoiceWire,
-	earthCells,
-	pilotDown
-]);
+// The Cyclone's hum (#2904): Glass. `?noticedhum=off` (`view`) is the kill switch of the same
+// hum, very low, on foot while you are being noticed.
+const noticedHumOn = pickNoticedHum(search);
+let cycloneHum: CycloneHumAudio | null = null;
+let cycloneHumAsked = false;
+function cycloneHumWanted(): void {
+	if (cycloneHumAsked) return;
+	cycloneHumAsked = true;
+	void import('./ui/cycloneHumAudio')
+		.then(({ createCycloneHumAudio }) => {
+			cycloneHum = createCycloneHumAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The Cyclone hum is unavailable:', error));
+}
+/** The Cyclone's armour change sound on Earth (#3447, ui/armourChangeAudio): loaded on Earth only. */
+let armourChangeAudio: ArmourChangeAudio | null = null;
+let armourChangeAudioAsked = false;
+function armourChangeAudioWanted(): void {
+	if (armourChangeAudioAsked) return;
+	armourChangeAudioAsked = true;
+	void import('./ui/armourChangeAudio')
+		.then(({ createArmourChangeAudio }) => {
+			armourChangeAudio = createArmourChangeAudio(engineSound);
+			armourChangeAudio.warm();
+		})
+		.catch((error: unknown) =>
+			console.warn('The Cyclone armour change sound is unavailable:', error)
+		);
+}
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;
@@ -3106,6 +2886,8 @@ const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
+/** The Earth town's wooden doors' (#3366), made with the footsteps. */
+let swingDoorAudio: SwingDoorAudio | null = null;
 /** The blast doors' sound (#658), loaded with the first doors. */
 let blastDoorAudio: BlastDoorAudio | null = null;
 let blastDoorAsked = false;
@@ -3119,10 +2901,22 @@ const airRushOn = pickAirRush(search);
 let airRush: AirRush | null = null;
 let airRushAudio: AirRushAudio | null = null;
 let airRushAsked = false;
+/** The storm's wind (#2899, ui/windAudio), fetched the first time it is near enough to hear. */
+let windAudio: WindAudio | null = null;
+let windAudioAsked = false;
+function windFrame(wind: number): void {
+	if (wind > 0 && !windAudioAsked) {
+		windAudioAsked = true;
+		void import('./ui/windAudio')
+			.then(({ createWindAudio }) => (windAudio = createWindAudio(engineSound)))
+			.catch((error: unknown) => console.error('The wind could not load', error));
+	}
+	windAudio?.frame(wind);
+}
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /**
- * A foot of the pilot's came down at `at`: the floor's step, deep sand's (#3463), or glass's; heavier for a landing.
+ * A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing.
  * On metal (#1257) in a lift car or `aboard` a tram car, indoors on a building's floors.
  */
 function pilotStep(
@@ -3132,12 +2926,11 @@ function pilotStep(
 	from?: { gain: number; pan: number }
 ) {
 	const kit = cityHere();
-	if (!kit) return;
+	if (!stepAudio || !kit) return;
 	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
 		? 'glass'
 		: footSurface(kit.layout, at, aboard || (footStage?.inCar ?? -1) >= 0);
-	if (earthSounds.footstep({ at, surface, rules, landed, from })) return;
-	stepAudio?.step(surface, landed, from);
+	stepAudio.step(surface, landed, from);
 }
 /**
  * A landing's speed as the footstep reads it (#1008): scaled so the feel's
@@ -3259,27 +3052,24 @@ const podStep = pickPodStep(search);
 /** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
 const filmSet = pickFilmSet(search);
 /**
- * A Zentraedi or Invid heard or spotted you (#449, #1007, #3692): every alert
- * sounds through here, whatever spotted you, wherever, on foot or flying.
- * David's clip, or the synthesised sting under `?alertsfx=off`, `?newsfx=off`
- * or `?film=off`. Zentraedi alerts play at full level; Invid alerts pass their
- * distance-attenuated `scale` and `pan`.
+ * A Zentraedi heard or spotted you (#449, #1007): every alert sounds through
+ * here, whatever spotted you, wherever, on foot or flying. David's clip, or
+ * the synthesised sting under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
  */
 const alertBy = alertSound(filmSet, pickFilmLevel(search));
-function soundAlert(scale = 1, pan = 0): void {
-	if (alertBy === 'clip') engineSound.film.alert(scale, pan);
-	else shieldSound.sting(scale);
+function soundAlert(): void {
+	if (alertBy === 'clip') engineSound.film.alert();
+	else shieldSound.sting();
 }
-let invidAlert = INVID_ALERT_IDLE;
-/** A Shock Trooper (#3425, #3732): taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in. Its footsteps go through core/audio/invidSteps (#3746); its discs play David's shot (#3747). Stand-ins, till #3433. Guesses (taste:audio). */
-const TROOPER_LOUD = {
-	lift: 0.3,
-	ridge: 0.45,
-	growl: 0.9,
-	breaks: 1.4,
-	digs: 0.8
-} as const;
-/** A Royal Command Battloid (#3432): its engine, over and over; its missile pods opening, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433; its arm gun plays David's sounds (#3747). Guesses (taste:audio). */
+/** A Scout's footfall against a battle pod's (#2895): 4.5 t against 37. A guess (taste:audio). */
+const SCOUT_STEP_LOUD = 0.3;
+/** A Soldier's (#3424), a quarter of a tonne: quiet, but it is what tells you one is near. A guess (taste:audio). */
+const SOLDIER_STEP_LOUD = 0.2;
+/** A Shock Trooper (#3425): its ridge going by, the ground growling as it swells, it breaking out and digging in, a pair of discs. Stand-ins, till #3433. Guesses (taste:audio). */
+const TROOPER_LOUD = { ridge: 0.45, growl: 0.9, breaks: 1.4, digs: 0.8, discs: 0.8 } as const;
+/** An Enforcer (#3426): 28 t a foot, a round coming on in its guns, its beam. Stand-ins, till #3433. Guesses (taste:audio). */
+const ENFORCER_LOUD = { step: 2.2, light: 2.5, beam: 2 } as const;
+/** A Royal Command Battloid (#3432): its engine, over and over; its pods opening or its gun coming up, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433. Guesses (taste:audio). */
 const ROYAL_LOUD = { hums: 0.35, warns: 2, launches: 0.5 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
@@ -3287,9 +3077,6 @@ const SCOUT_LIFT_LOUD = 0.3;
 const INVID_LANDS_LOUD = 1.5;
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
-/** Earth's walking Invid steps (#3746, core/audio/invidSteps): Zentraedi step clips scaled by size, paced for packs. */
-const invidStepHeard: InvidStepHeard[] = [];
-let invidSteps = INVID_STEPS_IDLE;
 /** The other players' guns and feet since the last frame, and their engines (#3034, core/audio/mates). */
 const mateHeard: MateHeard[] = [];
 let mateSound = MATES_IDLE;
@@ -3306,6 +3093,17 @@ if (nearMissOn)
 			nearMissAudio = createNearMissAudio(engineSound);
 		})
 		.catch((error: unknown) => console.warn('The near-miss sound is unavailable:', error));
+// The player's rounds heard landing on a foe (#3128): `?hitring=on`, its sound fetched with it.
+const hitRingOn = pickHitRing(search);
+let hitRing = HIT_RING_IDLE;
+const hitRings = { shield: 0, hull: 0 };
+let hitRingAudio: HitRingAudio | null = null;
+if (hitRingOn)
+	void import('./ui/hitRingAudio')
+		.then(({ createHitRingAudio }) => {
+			hitRingAudio = createHitRingAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The hit sound is unavailable:', error));
 // The big blasts coming back off the SDF-1's hull (#3129); `?hullecho=off`, the kill switch: `view`. Those since the last tick, and the echoes to come.
 const hullEchoOn = pickHullEcho(search);
 const hullBangs: Bang[] = [];
@@ -3317,6 +3115,28 @@ let flybys = 0;
 const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
+/** Fire heard on Earth (#3452): Macross City's burn silent, as they did. Its voices, fetched as the town is entered. */
+const fireSoundOn = onEarth && pickFireSound(search);
+let fireAudio: FireAudio | null = null;
+let fireAudioAsked = false;
+function fireAudioWanted(): void {
+	if (fireAudioAsked) return;
+	fireAudioAsked = true;
+	void import('./ui/fireAudio')
+		.then(({ createFireAudio }) => {
+			fireAudio = createFireAudio(engineSound, { lowPower: isLowPower() });
+		})
+		.catch((error: unknown) => console.warn('The fire sound is unavailable:', error));
+}
+/** The Scouts' own voice (#3433, Experimental): null for today's sounds, and until its own are made. */
+const invidVoice = onEarth ? pickInvidVoice(search) : null;
+let invidAudio: InvidAudio | null = null;
+if (invidVoice)
+	void import('./ui/invidAudio')
+		.then(({ createInvidAudio }) => {
+			invidAudio = createInvidAudio(engineSound, invidVoice, { lowPower: isLowPower() });
+		})
+		.catch((error: unknown) => console.warn('The Invid voice is unavailable:', error));
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -3347,30 +3167,37 @@ function showHits(
 		if (burst.dumb) hit('dumbfire', burst.at);
 		else if (!burst.onTarget) hit('missile', burst.at);
 }
-/** The Cyclone's armour (#2915), as core says it happens: booms, shake and shared sounds; its own are armourAudio.wire's (#3448). */
+/** The Cyclone's armour (#2915), as core says it happens: the sounds, booms and shake there already are. */
 const armourWire: ArmourWireDeps = {
-	change: (ms, way) => armourChange.change(ms, way, rules.drive!.code.ARMOUR.changeMs),
+	change: (ms, way) => {
+		armourChangeAudioWanted();
+		if (armourChangeAudio?.play(way)) {
+			engineSound.film.stopFold();
+			return;
+		}
+		armourChangeAudio?.stop();
+		engineSound.film.fold(ms, rules.drive!.code.ARMOUR.changeMs);
+	},
+	footfall: (strength) => engineSound.film.footfall(strength, false),
 	jump: (strength, shake) => {
-		if (!armourJets.jump(Math.round(run.clock / STEP_MS))) engineSound.film.hop(strength);
+		engineSound.film.hop(strength);
 		graze.jolt(shake);
 	},
-	land: (shake, strength, speed) => {
+	land: (strength, shake) => {
+		engineSound.film.footfall(strength, true);
 		graze.jolt(shake);
-		if (!run.drive || !rules.drive?.code.standsArmoured(run.drive)) return;
-		const { id, x, y, z } = run.drive;
-		cityHere()?.dust?.land({ x, y, z }, strength, fxNow());
-		cityHere()?.drive?.landed(id, speed);
 	},
 	launch: () => engineSound.missileLaunch(),
-	empty: () => shieldSound.emptyMissiles(),
 	burst: (at, size, struck) => {
 		boom(at, { size: BOOM_SIZE.missile * size });
 		engineSound.film.missileBurst();
 		if (!struck) cityHit()?.('missile', at);
 	},
-	blow: (shake) => graze.jolt(shake),
-	gun: (blaster) =>
-		blasterView?.step(blaster, { weapon: 'armour', level: truckLevel(run.trucks, 'gun') })
+	blow: (shake) => {
+		shieldSound.hit(1);
+		graze.jolt(shake);
+	},
+	gun: (blaster) => blasterView?.step(blaster)
 };
 /** Whether the saddle gun (#3270) has heat to show. */
 const saddleHot = (gun: NonNullable<Run['drive']>['saddle']): boolean =>
@@ -3651,7 +3478,6 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	}
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-	if (e.kind === 'fall') timings.live?.fell(d);
 	if (e.kind === 'wounded') {
 		const layout = cityHere()?.layout;
 		const event = layout && isTimber(layout, e.building) ? 'timberBurst' : 'heavy';
@@ -3862,16 +3688,6 @@ const windowGlint = wireWindowGlint({
 	fist: () => game.fist(),
 	pixelAngle
 });
-// Scrap on Earth (#3438): what shines, what flies to the pilot, and the count (render/city/scrap.wire).
-const scrap = wireScrap({
-	scene: game.scene,
-	run: () => run,
-	rules: () => rules,
-	meters: document.querySelector<HTMLElement>('#meters'),
-	say: (word, to) => {
-		if (announce) pickupWord?.show(word, to);
-	}
-});
 let depotView: DepotView | null = null;
 /** The kit hangs from the pilot's right fist (#862); `?carrypose=off`, at the side as #446 had it. */
 const carryPose = pickCarryPose(search);
@@ -3959,7 +3775,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	// The shared hold's ring (#1764): drawn from core's one hold record.
 	const fill = holdProgress(activeHold(run, rules));
 	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
-	const held = offered && useHeld() && !run.cells?.deaf;
+	const held = offered && useHeld();
 	repairOffered = offered;
 	repairRing.show(offered ? fill : null);
 	// The new scheme's prompt (#920) is drawn with the other Use actions, in useFrame.
@@ -4176,6 +3992,33 @@ function cellFrame(eye: Vec3, alpha: number) {
 		document.body.dataset['decoy'] = decoys.join(' ');
 	if (document.body.dataset['tank'] !== said) document.body.dataset['tank'] = said;
 }
+/** A cracked cell's hum (#2900), and a torn Flower of Life's (#3227): the Cyclone's own (#2904), from where it is. */
+let decoyHum: DecoyHumAudio | null = null;
+let decoyHumAsked = false;
+function decoyHumFrame(ear: Ear | null, live: boolean) {
+	const calling = [
+		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
+		...(rules.flowers?.code.tornPulses(run, rules) ?? [])
+	];
+	if (calling.length && !decoyHumAsked) {
+		decoyHumAsked = true;
+		void import('./ui/decoyHumAudio')
+			.then(({ createDecoyHumAudio }) => (decoyHum = createDecoyHumAudio(engineSound)))
+			.catch((error: unknown) => console.warn('The decoy hum is unavailable:', error));
+	}
+	decoyHum?.frame(live ? calling.map((p) => p.at) : null, ear);
+}
+/** The Flowers of Life's rustle as they turn (#3228, ui/rustleAudio), fetched the first time some do; and as the player pushes in (#3371). */
+let rustleAudio: RustleAudio | null = null;
+let rustleShare: (d: number) => number = () => 0;
+let rustleLoad: Promise<void> | null = null;
+const askRustle = () =>
+	(rustleLoad ??= import('./ui/rustleAudio')
+		.then((loaded) => {
+			rustleShare = loaded.rustleShare;
+			rustleAudio = loaded.createRustleAudio(engineSound);
+		})
+		.catch((error: unknown) => console.warn('The rustle is unavailable:', error)));
 /** The Earth town's Flowers of Life (#3227), each leaning to the nearest pilot or Invid by it (#3228), and heard as they turn. */
 function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
 	const flowers = cityHere()?.flowers;
@@ -4183,7 +4026,11 @@ function flowerFrame(eye: Vec3, ear: Ear | null, live: boolean, clock: number) {
 	const invid = (run.scouts ?? []).filter((s) => s.health.left > 0);
 	const warm = [bodyAt(run), ...invid.map((s) => s.position)];
 	flowers.frame(run.flowers, run.cells?.pull, clock, eye, warm);
-	rustle.frameTurning(live && ear ? flowers.turning() : null, ear);
+	const turning = live && ear ? flowers.turning() : null;
+	if (turning) void askRustle();
+	const off = turning && ear ? Math.hypot(turning.at.x - ear.eye.x, turning.at.z - ear.eye.z) : 0;
+	const level = turning ? turning.share * rustleShare(off) : 0;
+	rustleAudio?.frame(level, turning ? tramChimePan(turning.at, ear) : 0);
 }
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
@@ -4405,15 +4252,16 @@ const discShow = discForced(search);
 const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
 if ((discEl || kitEl) && instrumentsPanel)
 	trackPanelHeight(instrumentsPanel, document.documentElement);
-/** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. How loud its song is heard. */
-function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
+/** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
+function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
 	const kit = cityHere()?.cassette ?? null;
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c : null);
 	if (!c || !kit || !sites) {
 		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
-		return 0;
+		soundtrack.duck(1);
+		return;
 	}
 	cassetteView ??= kit.view();
 	// A shop's building fallen (#531): its fittings and signs go with it.
@@ -4477,7 +4325,8 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 	const playingNow = live && songOn(c, run.clock);
 	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)) ?? 0;
 	discSongEnded = false;
-	return heard;
+	// The soundtrack dips under the song near the stereo.
+	soundtrack.duck(musicDuck(heard));
 }
 /** The thumb buttons that show their key (#920 item 7). */
 const keyedButtons = {
@@ -4590,10 +4439,8 @@ function reset(again = false, inWorld = false) {
 	if (!inWorld) netClient.clear();
 	delete document.body.dataset['runOver'];
 	scorePending = null;
-	earthOverPending = null;
 	scoreAsk++;
 	nameEntry.close();
-	earthEnding.close();
 	input.reset();
 	input.setFoot(false);
 	thud = createShake();
@@ -4610,30 +4457,21 @@ function reset(again = false, inWorld = false) {
 	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
-	musicMoment = MUSIC_MOMENT_IDLE;
-	syncSoundtrack();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
-	// A shared world's song keeps playing for everyone when one player returns (#3759).
-	if (!inWorld && !sharedWorld) {
-		cassetteAudio?.rewind();
-		discInserted = false;
-		discSongEnded = false;
-	}
-	hallucinationAudio.reset();
-	game.hallucination(0, 0, prefersReducedMotion());
+	cassetteAudio?.rewind();
+	discInserted = false;
+	discSongEnded = false;
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
-	earthSounds.reset();
+	armourChangeAudio?.stop();
 	gunView.reset();
 	blasterView?.reset();
 	intruderGunView.reset();
 	nearMiss = NEAR_MISS_IDLE;
+	hitRing = HIT_RING_IDLE;
 	hullEcho = HULL_ECHO_IDLE;
-	invidAlert = INVID_ALERT_IDLE;
-	invidSteps = INVID_STEPS_IDLE;
-	invidStepHeard.length = 0;
 	hullBangs.length = 0;
 	missileView.reset();
 	wingtipTrails.reset();
@@ -4812,11 +4650,8 @@ const menu = createSettingsMenu({
 	canOpen: (via) =>
 		!worldCover.on &&
 		menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via, entryGate.up()),
-	// The shared high-score boards (#1589, #3750): City Section 2, Earth, and Fastest runs, asked of the relay when shown.
-	hiscores: {
-		source: { urls: scoresUrls, initial: onEarth ? 'earth' : 'city' },
-		fetch: pageFetch
-	},
+	// The shared high-score board (#1589): the top 10, asked of the relay when shown.
+	hiscores: { url: scoresUrl, fetch: pageFetch },
 	// End run (#1590): in an endless run not yet over.
 	endRun: {
 		shown: () =>
@@ -4848,7 +4683,6 @@ const menu = createSettingsMenu({
 		unlocked: deviceUnlocked,
 		lock: () => {
 			lockDevice(browserStore());
-			timings.forget();
 			markSkipIntroOnce(sessionStore());
 			location.reload();
 		},
@@ -4872,7 +4706,6 @@ const menu = createSettingsMenu({
 		save: (biome) => saveStartBiome(browserStore(), biome),
 		perfBooted: bootPerfCapture,
 		savePerf: (on) => savePerfCapture(browserStore(), on),
-		timings,
 		reload: () => {
 			markSkipIntroOnce(sessionStore());
 			location.reload();
@@ -4901,39 +4734,17 @@ const menu = createSettingsMenu({
 });
 // No browser menu, callout or selection wherever a finger goes in play (#324).
 guardPlaySurface(document, () => !menu.open);
-// Mouse-wheel camera zoom (#3396) runs only in active third-person gameplay, never over menus or overlays.
-input.setCanZoom(
-	() =>
-		!menu.up &&
-		!nameEntry.open &&
-		!earthEnding.open &&
-		!worldCover.on &&
-		!(mpChat?.open ?? false) &&
-		!cutPlaying &&
-		!run.intro &&
-		arrivalOver(run.arrival) &&
-		msSinceEnd(run) === null &&
-		!run.death.mia &&
-		!document.querySelector('dialog[open]')
-);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
-// Instant replay (spec, "Settled after the builder check"): the Use key (#3683) once the prompt shows,
-// never while the Victory or Run over choice screen is up (#3756).
+// Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
 // eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
-	const action = replayAction({
-		pressed: !event.repeat && (KEYS.replay as readonly string[]).includes(event.code),
-		menuUp: menu.open,
-		entryOpen: nameEntry.open || earthEnding.open,
-		choosing: waves.victoryScreen.choosing || canGoAgain(run.waves, rules.waves),
-		canReplay: canReplay(run),
-		retryDue: retryDue()
-	});
-	if (action === 'replay') reset();
-	else if (action === 'retry') reset(true);
-	else if (action === 'next') downed?.next();
+	const replay = (KEYS.replay as readonly string[]).includes(event.code);
+	if (nameEntry.open) return;
+	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
+	else if (replay && !event.repeat && !menu.open && retryDue()) reset(true);
+	else if (replay && !event.repeat && !menu.open) downed?.next();
 });
 canvas.focus({ preventScroll: true });
 /**
@@ -4962,23 +4773,10 @@ let feetSteer = pickFeetSteer(search) ? FEET_LEVEL : null;
  * down the gun's own line from the street seat, whatever eye is drawing. A pad
  * shows no reticle, so there it is the line its rounds take.
  */
-/** Mouse-wheel camera zoom (#3396) during live gameplay; undefined during composed intros, arrivals and door holds. */
-function liveCameraZoom(): CameraZoom | undefined {
-	if (run.intro || !arrivalOver(run.arrival)) return undefined;
-	const ended = msSinceEnd(run);
-	if (run.doors && (run.autopilot || ended !== null)) return undefined;
-	return input.cameraZoom;
-}
 function headTarget(at: { x: number; y: number }): Vec3 | null {
 	if (!guardianCode || !run.mode) return null;
 	const point = input.device === 'gamepad' ? null : screenToAim(at, lens());
-	const line = guardianCode.view.gunAim(
-		run.craft,
-		run.mode.stand,
-		point,
-		run.look ?? 0,
-		liveCameraZoom()
-	);
+	const line = guardianCode.view.gunAim(run.craft, run.mode.stand, point, run.look ?? 0);
 	const world = rules.occluders ?? rules.roam?.world.occluders ?? null;
 	const hit = world
 		? rayDistance(world, line.origin, line.direction, GUN.range, 'playerRound')
@@ -5025,14 +4823,14 @@ function sightNow(): Sight | null {
 	const l = lens();
 	// Inside the play area (#983), then inside the gun's arc (#929), with the
 	// reach that leaves each way, which the edge turn and tilt read (#1025).
-	return heldSight(at, l, playNow(), arcHold(aimLimits(l), liveCameraZoom()), mouseTurn);
+	return heldSight(at, l, playNow(), arcHold(aimLimits(l)), mouseTurn);
 }
 /** The aim held inside the gun's arc (#929), on the seat and tilt the gun fires from. */
-function arcHold(limits: AimPoint, zoom?: CameraZoom): ((p: AimPoint) => AimPoint) | null {
+function arcHold(limits: AimPoint): ((p: AimPoint) => AimPoint) | null {
 	const mode = run.mode;
 	if (!aimArc || !guardianCode || !guardianTuning || !mode) return null;
 	const foot = tuningAt(guardianTuning, mode.stand).footHeight;
-	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot, zoom);
+	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot);
 	return (p) => arcAim(p, limits, g);
 }
 /** The reticle's half size, CSS pixels (#837's size). */
@@ -5120,7 +4918,6 @@ function pixelAngle(): number {
 }
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
-	firstFrameAt ??= Math.round(performance.now());
 	// A hit-stop (#263) holds the player's screen for an instant: the last frame drawn
 	// stays up and the VFX hold, while the sim steps on at 60 Hz under it (#1604).
 	// The bench's hold (#795, `?perf=hold`) freezes the run, and the VFX with it.
@@ -5128,8 +4925,6 @@ engine.runRenderLoop(() => {
 	const held = !!perf?.held;
 	// Paused frames are not play: the capture drops them (#1993).
 	if (frameCapture) frameCapture.paused = paused;
-	if (timings.live)
-		timings.live.idle = paused || held || document.body.dataset['intro'] === 'title';
 	const flags = { paused, held, discard: discardDelta };
 	const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);
 	hitStop = screen.stop;
@@ -5141,28 +4936,17 @@ engine.runRenderLoop(() => {
 	// Polled every frame so a held button never counts as a fresh press.
 	const pads = gamepads();
 	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
-	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips. So does Earth's ending (#3411).
-	const padPressed = padReplay.pressed(pads);
-	const padChoosing = waves.victoryScreen.choosing || canGoAgain(run.waves, rules.waves);
-	const padEntryOpen = nameEntry.open || earthEnding.open;
+	// The name entry (#1589) takes the pad whole while it is up: A saves, B skips.
+	const padRestart = padReplay.pressed(pads) && !waves.victoryScreen.choosing && !nameEntry.open;
 	// The entry polls first, the menu gets the real pads: Start that closed it is not the menu's (#3222).
 	entryGate.frame(pads, menu);
-	waves.victoryScreen.pollPads(nameEntry.open || earthEnding.open ? [] : pads);
-	earthEnding.step(dt, hudDevice());
+	waves.victoryScreen.pollPads(nameEntry.open ? [] : pads);
 	overlay?.pollPads(pads);
 	// A pad can never be stuck in the chat field (#2239): any new press closes it.
 	mpChat?.pollPads(pads);
-	const padAct = replayAction({
-		pressed: padPressed,
-		menuUp: menu.up,
-		entryOpen: padEntryOpen,
-		choosing: padChoosing,
-		canReplay: canReplay(run),
-		retryDue: retryDue()
-	});
-	if (padAct === 'replay') reset();
-	else if (padAct === 'retry') reset(true);
-	else if (padAct === 'next') downed?.next();
+	if (padRestart && !menu.up && canReplay(run)) reset();
+	else if (padRestart && !menu.up && retryDue()) reset(true);
+	else if (padRestart && !menu.up) downed?.next();
 	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
 	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
 	accumulator = advance(accumulator, dt);
@@ -5192,10 +4976,8 @@ engine.runRenderLoop(() => {
 		if (step.over) {
 			document.body.dataset['runOver'] =
 				`${step.over.why}:${step.over.kills}:${step.over.ms}:${step.over.score}`;
-			// On Earth (#3411): dying or ending endless goes to Earth's scores screen (no credits), then the title.
-			if (onEarth && rules.invid && !sharedWorld) earthOverPending = step.over;
 			// A shared world's score is nobody's own: its board comes with phase 6 (#3030).
-			else if (step.over.score > 0 && !sharedWorld) offerScore(step.over);
+			if (step.over.score > 0 && !sharedWorld) offerScore(step.over);
 		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
@@ -5222,12 +5004,13 @@ engine.runRenderLoop(() => {
 			engineSound.film.kill();
 		}
 		if (step.mates) mateHeard.push(...step.mates);
+		// A house's door shoved open, or clapped shut (#3366).
+		if (step.swings) swingDoorAudio?.play(step.swings, heardFrom());
 		if (step.rocks) rocksDown(step.rocks);
 		else if (step.storm && run.mesa?.shutAt === null) cityAudio?.prime('collapse');
 		if (flightLog) flightLog.tick(run.clock, allFoes(run), regultTrial?.generation ?? 'rules');
 		// The frame capture (#1993) notes the step's clock and events, to name what a hitch fell on.
 		frameCapture?.step(run.clock, step);
-		timings.live?.step(run.clock, step);
 		// The launch press left the title: the card goes up before the deck moves (#1756).
 		if (cardArmed && prev.intro?.phase === 'title' && run.intro?.phase !== 'title') {
 			cardArmed = false;
@@ -5292,16 +5075,16 @@ engine.runRenderLoop(() => {
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// Protoculture on Earth (#2897, #3457): David's canister/droplet/pour/throw/crack clips.
-		// A Flower of Life pod and tank full (pending earth_tank_full) keep today's chime.
-		const cellsLeft = earthCells.stepCells(step, Math.round(step.run.clock / STEP_MS), heardFrom());
-		if (step.hand?.picked === 'cell' || step.flowers || cellsLeft.chime) shieldSound.chime();
-		// ...and what flies to the pilot (#3436): the synth gather until David's clips decode.
-		if (cellsLeft.cans) shieldSound.gather(true);
-		if (cellsLeft.beads) shieldSound.gather(false);
+		// Protoculture on Earth (#2897): a cell taken, or poured in the tank; the tank's own no.
+		// So does a pod pulled off a Flower of Life (#3227).
+		if (step.hand?.picked === 'cell' || step.cells?.filled || step.flowers) shieldSound.chime();
+		// ...and what flies to the pilot (#3436): a stream of it is one rising sound.
+		if (step.cells?.gathered) shieldSound.gather(step.cells.gathered.cans > 0);
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
 		if (step.cells?.refused) {
+			// Empty: a starter that never catches.
+			cycloneHum?.fail();
 			meterHud.refuse(step.cells.refused);
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
@@ -5336,8 +5119,7 @@ engine.runRenderLoop(() => {
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
-			const pick = Math.round(step.run.clock / STEP_MS);
-			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
+			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
@@ -5346,7 +5128,6 @@ engine.runRenderLoop(() => {
 		// The shop (#2178): distinct cues for a completed purchase and insufficient Protoculture.
 		if ((rules.economy && step.run.wallet) || rules.trucks) shopAudioWanted();
 		if (step.store) shopAudio?.step(step.store);
-		if (step.scrap) scrap.step(step);
 		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
 		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).
 		for (const struck of step.cars ?? []) {
@@ -5366,7 +5147,7 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
-		// A mine in hand (#2901) and going off: seen, heard and scorched as a car's blast is.
+		// A mine in hand (#2901), and one going off: seen, heard and scorched as a car's blast is.
 		if (step.hand?.picked === 'mine') shieldSound.chime();
 		for (const at of step.mines?.blew ?? []) {
 			cityHit()?.('missile', at);
@@ -5470,25 +5251,22 @@ engine.runRenderLoop(() => {
 		// The Earth town's Scout (#2895): its feet, light and quick, the sting as it finds you,
 		// and the kill's burst where it went down.
 		// ...or, with a voice picked (#3433), its own for all of that.
-		const voiced = invidVoiceWire.stepVoiced(step);
+		const voiced = invidAudio?.ready ? (step.invidActs ?? []) : null;
+		if (voiced) invidAudio?.step(voiced);
 		if (step.scouts) {
-			// Every walking Invid on Earth uses the Zentraedi step clips, scaled by size,
-			// whatever Options > Experimental > Invid voice is set to (#3746).
-			for (const at of unvoicedScoutSteps(step.scouts.steps ?? [], voiced, step.scouts.touched))
-				invidStepHeard.push({ kind: 'scout', at });
+			for (const at of (!voiced && step.scouts.steps) || [])
+				foeHeard.push({ kind: 'step', at, loud: SCOUT_STEP_LOUD });
 			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
-			// A Soldier's feet (#3746) and its arm going up with its call (#3424); its laser plays David's sounds (#3747).
-			for (const at of unvoicedScoutSteps(step.scouts.walks ?? [], null, step.scouts.touched))
-				invidStepHeard.push({ kind: 'soldier', at });
+			// A Soldier's feet, its arm going up with its call, and its laser (#3424): stand-ins, till #3433.
+			for (const at of step.scouts.walks ?? [])
+				foeHeard.push({ kind: 'step', at, loud: SOLDIER_STEP_LOUD });
 			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
-			for (const beam of step.scouts.beams ?? []) soldierView?.fire(beam);
-			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
-			// Its feet on foot, and landing from a flight (#3746).
-			for (const at of unvoicedScoutSteps(step.scouts.stomps ?? [], null, step.scouts.touched))
-				invidStepHeard.push({ kind: 'shockTrooper', at });
-			for (const at of step.scouts.takeoffs ?? [])
-				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
+			for (const beam of step.scouts.beams ?? []) {
+				foeHeard.push({ kind: 'gun', at: beam.from, loud: 0.5 });
+				soldierView?.fire(beam);
+			}
+			// A Shock Trooper (#3425), heard from the side it is on: never a shake of the view.
 			for (const at of step.scouts.ridges ?? [])
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.ridge });
 			for (const at of step.scouts.swells ?? [])
@@ -5501,10 +5279,17 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.digs });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
+			for (const at of step.scouts.fired ?? [])
+				foeHeard.push({ kind: 'gun', at, loud: TROOPER_LOUD.discs });
 			for (const d of step.scouts.discs ?? []) if (!d.hit) graze.spark(d.at, 3);
-			// An Enforcer (#3426): its feet (#3746) and its beam's impact sparks; charge and beam play David's sounds (#3747).
+			// An Enforcer (#3426): its feet, its three lights, and its beam for as long as it is on.
 			const { heavy } = step.scouts;
-			for (const at of heavy?.steps ?? []) invidStepHeard.push({ kind: 'enforcer', at });
+			for (const at of heavy?.steps ?? [])
+				foeHeard.push({ kind: 'step', at, loud: ENFORCER_LOUD.step });
+			if (heavy?.lit)
+				foeHeard.push({ kind: 'actuator', at: heavy.lit.at, loud: ENFORCER_LOUD.light });
+			if (heavy?.begins && heavy.beam)
+				foeHeard.push({ kind: 'gun', at: heavy.beam.from, loud: ENFORCER_LOUD.beam });
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
 				const { to, through } = heavy.beam;
 				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);
@@ -5522,28 +5307,18 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
+			// One of the bigger ones finding you, or going down, sounds as it did.
+			const told = voiced?.filter((a) => a.what === 'notice').length ?? 0;
+			if ((step.scouts.spotted ?? 0) > told) soundAlert();
 			for (const at of step.scouts.down ?? [])
 				intruderDown(
 					{ ...at, y: at.y + 1 },
-					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01),
-					BOOM_SIZE.invid
+					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01)
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
-		// Grouped, distance-attenuated Invid alerts (#3692): paced on the sim clock,
-		// outside `if (step.scouts)` so a coalesced alert flushes even on quiet ticks.
-		if (run.death.mia) {
-			invidAlert = INVID_ALERT_IDLE;
-			invidSteps = INVID_STEPS_IDLE;
-			invidStepHeard.length = 0;
-		} else {
-			const spotted = unvoicedSpotted(step.scouts?.spotted ?? [], voiced);
-			if (spotted.length || invidAlert.pending) {
-				const alerted = stepInvidAlert(invidAlert, run.clock, spotted, ear, heardFrom());
-				invidAlert = alerted.state;
-				if (alerted.play) soundAlert(alerted.play.scale, alerted.play.pan);
-			}
-		}
+		// Up against a Flower of Life (#3371): its leaves, about the player's own ears.
+		if (step.brushed) void askRustle().then(() => rustleAudio?.push());
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
 		if (step.opening?.landed) {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
@@ -5690,13 +5465,18 @@ engine.runRenderLoop(() => {
 			if (step.gun.cue === 'overheat') shieldSound.overheat();
 			else if (step.gun.cue === 'dry') shieldSound.dry();
 		}
-		// The pilot's hand blaster (#2896) and Cyclone's saddle gun (#3270); level follows Lunk's truck (#3469).
-		blasterView?.step(
-			step.blaster,
-			step.blaster?.saddle
-				? { weapon: 'saddle', level: 0 }
-				: { weapon: 'blaster', level: truckLevel(step.run.trucks, 'blaster') }
-		);
+		// Its rounds landing on a foe (#3128, core/audio/hitRing), paced on the tick. Counted for a headless check.
+		if (hitRingOn) {
+			const rang = stepHitRing(hitRing, step.gun?.landed ?? [], heardFrom(), STEP_MS);
+			hitRing = rang.state;
+			if (rang.ring) {
+				hitRingAudio?.ring(rang.ring);
+				hitRings[rang.ring.on]++;
+				document.body.dataset['hitRing'] = `${hitRings.shield}:${hitRings.hull}`;
+			}
+		}
+		// The pilot's hand blaster (#2896).
+		blasterView?.step(step.blaster);
 		armourSeen(step.armour, armourWire);
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
@@ -5900,27 +5680,8 @@ engine.runRenderLoop(() => {
 		// The destructible city moves on with the step (#813), after every hit it took:
 		// the glass due bursts, the cars due blow and the buildings due come down.
 		stepCity(step);
-		// Earth and Cyclone sounds (#3721): each `*Audio.wire.ts` reacts to the step.
-		earthSounds.step({
-			step,
-			run,
-			rules,
-			stepMs: STEP_MS,
-			ear: heardFrom(),
-			layout: cityHere()?.layout ?? null
-		});
-		// Music moments (#3719): picked in core on the 60 Hz tick; render only switches tracks.
-		const nextMoment = stepMusicMoment(musicMoment, {
-			biome,
-			run,
-			step,
-			rules,
-			stepMs: STEP_MS
-		});
-		const momentChanged =
-			nextMoment.active !== musicMoment.active || nextMoment.oneshotSeq !== musicMoment.oneshotSeq;
-		musicMoment = nextMoment;
-		if (momentChanged) syncSoundtrack();
+		// The fires heard (#3452): the cars it blew burn on for a while.
+		fireAudio?.step(step);
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -5947,13 +5708,11 @@ engine.runRenderLoop(() => {
 			graze.jolt(shieldTuning.downShake * 0.6 * step.ram.strength);
 			document.body.dataset['rams'] = String(Number(document.body.dataset['rams'] ?? 0) + 1);
 		}
-		// Death (#441): a hull hit throws sparks; a surviving Earth swipe jolts (#3739); the killing blow bursts and stops the world.
+		// Death (#441): a hull hit throws sparks; the killing blow bursts and stops the world.
 		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
-		if (step.death?.pilot) graze.jolt(ARMOUR_FELT.blow);
 		if (step.death?.mia) {
 			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
-			// On foot on Earth (#3461) David's take plays instead, or under the blast that did it.
-			if (!pilotDown.killed(step) || step.pilotDown?.blast) engineSound.film.kill();
+			engineSound.film.kill();
 			graze.jolt(shieldTuning.downShake * 1.5);
 			hitStop = startHitStop(
 				hitStop,
@@ -5962,10 +5721,6 @@ engine.runRenderLoop(() => {
 				prefersReducedMotion()
 			);
 			continue;
-		}
-		if (step.pilotDown) {
-			pilotDown.killed(step);
-			if (step.pilotDown.blast && !collapseShotPlays()) engineSound.film.kill();
 		}
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
@@ -6011,8 +5766,7 @@ engine.runRenderLoop(() => {
 	/** ...as the picture and the sound hold by it. */
 	const fxDown = miaMs();
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
-	// Earth's credits and post-run scores stay silent too (#3411, #3791).
-	const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;
+	const hushed = miaHushed(miaHushOn, fxDown);
 	engineSound.hush(hushed);
 	shieldSound.hush(hushed);
 	const fxDt = dt * miaFxScale(fxDown);
@@ -6058,25 +5812,13 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['card'] !== cardSaid) document.body.dataset['card'] = cardSaid;
 	}
 	// Everything that covers the world has moved for this frame: the one answer, before the picture (#3304).
-	const covers = {
+	worldCover.frame({
 		title: document.body.dataset['intro'] === 'title',
 		joining: joinCover.up,
 		loading: !!handoff.loading,
 		card: run.card ?? null,
 		black: run.arrival ? arrivalBlack(run.card ?? null, arrivalCover(run.arrival)) : 0
-	};
-	worldCover.frame(covers);
-	// How long the player waits for a place (#3864): over once nothing covers it and the run moves.
-	if (timings.live) {
-		const cardUp = cardHolds(covers.card);
-		timings.live.frame({
-			title: covers.title,
-			joining: covers.joining,
-			loading: covers.loading || cardUp,
-			playable: !worldCover.on && !cardUp,
-			paused
-		});
-	}
+	});
 	// Under the victory stamp (#3204) the clock holds, so its last step is drawn whole:
 	// between steps, whatever is placed by it (the trams) would shake back and forth.
 	const stampDown = clockHeld(run, rules);
@@ -6098,11 +5840,6 @@ engine.runRenderLoop(() => {
 	// Slipstream (#267): the streaks lengthen with the wake.
 	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
 	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
-	const camZoom = liveCameraZoom();
-	{
-		const zoomSaid = camZoom?.firstPerson ? 'fp' : (camZoom?.scale ?? 1).toFixed(2);
-		if (document.body.dataset['camZoom'] !== zoomSaid) document.body.dataset['camZoom'] = zoomSaid;
-	}
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		// Down through the ceiling, then round into the chase seat (#215).
@@ -6114,13 +5851,11 @@ engine.runRenderLoop(() => {
 				pose,
 				chaseCamera(pose, null, fxDt, flightTuning.lag)
 			)) ||
-		chaseCamera(pose, camera, fxDt, flightTuning.lag, camZoom);
+		chaseCamera(pose, camera, fxDt, flightTuning.lag);
 	// The autopilot flies the craft in; the camera eases to a halt in space to
 	// watch it go and the doors close (#200, #343). Before the street seat and
 	// the orbit, which build on it: held after them, it never reached the eye.
 	const ended = msSinceEnd(run);
-	// Continuous world and vehicle loops also fall silent under Victory, End run, and Earth's ending (#3791).
-	const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;
 	if (run.doors && (run.autopilot || ended !== null)) {
 		const now = run.clock - STEP_MS + alpha * STEP_MS;
 		const breach = run.mission.ship.breach;
@@ -6205,49 +5940,7 @@ engine.runRenderLoop(() => {
 	);
 	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
 	footStage?.downed(playerMode === 'foot' && down !== null);
-	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
-	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
-	const inHold = <V extends ChaseView>(shot: V | null): V | null =>
-		shot && camClipOn && cityNow
-			? keepCutInHull(shot, holdOf(cityNow), HOLD_CLEARANCE.craft)
-			: shot;
-	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
-	const tapeShot = inHold(cassetteShot(alpha));
-	// A raid's cutscene (#834): its eye, wherever the player is.
-	const raidEye = inHold(raidShot(alpha));
-	// The Destroid's cutscene (#1030) under the same letterbox.
-	const windowEye = raidEye ? null : inHold(windowShot(alpha));
-	const destroidEye = inHold(destroidShot(alpha));
-	// MIA under a collapsing building (#1518): the eye out on the street, watching it come down,
-	// held there under the MIA screen. Reads only the MIA's building (view).
-	const fallenOn = rules.death && collapseShotPlays() ? (run.death.mia?.building ?? null) : null;
-	const fallenLayout = cityNow?.layout ?? null;
-	if (fallenOn === null || !fallenLayout || !cityNow) collapseEyeMade = null;
-	else if (collapseEyeMade?.[0] !== fallenLayout || collapseEyeMade[1] !== fallenOn)
-		collapseEyeMade = [
-			fallenLayout,
-			fallenOn,
-			inHold(collapseShot(fallenLayout, fallenOn, holdOf(cityNow)))
-		];
-	const collapseEye = collapseEyeMade?.[2] ?? null;
-	// In first person (#3396) the player's own body or car is put away for their own eyes only: any
-	// other eye that draws this frame (a cut, a teammate's fight, a debug camera) sees it.
-	const ownEyes =
-		!!camZoom?.firstPerson &&
-		seat === null &&
-		!(
-			watchEye ??
-			tapeShot ??
-			raidEye ??
-			destroidEye ??
-			windowEye ??
-			collapseEye ??
-			openingWire?.view(run, alpha, null) ??
-			shotCamView(alpha, pilotNow) ??
-			city?.interior ??
-			city?.kitViewer
-		);
-	const footFrame = footStage?.frame(pilotNow, dt, camZoom, ownEyes) ?? null;
+	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
@@ -6284,14 +5977,13 @@ engine.runRenderLoop(() => {
 		fxClock,
 		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
 		mpTabs?.fadedCars,
-		pilotNow,
-		ownEyes && caps.observer === 'shoulder'
+		pilotNow
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
 	if (rules.drive && run.foot) driveAudioWanted();
 	driveAudio?.frame(
-		run.drive && rules.drive && !paused && !audioEnded && run.drive.cls !== 'cyclone'
+		run.drive && rules.drive && !paused && ended === null && run.drive.cls !== 'cyclone'
 			? idleVoice(
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
@@ -6303,6 +5995,31 @@ engine.runRenderLoop(() => {
 				)
 			: null
 	);
+	// The Cyclone's own hum in its place, on Earth (#2904), and the same on foot as an Invid notices you.
+	if (run.tank && rules.drive) {
+		cycloneHumWanted();
+		armourChangeAudioWanted();
+		armourChangeAudio?.warm();
+		const d = ended === null ? run.drive : null;
+		cycloneHum?.frame(
+			paused
+				? null
+				: {
+						engine: engineHeard(
+							d,
+							!!d && rules.drive.code.engineOn(d),
+							rules.drive.tuning.classes.cyclone.top,
+							// Labouring in the soft sand (#3445).
+							d ? (rules.storm?.bogAt(d.x, d.z) ?? 0) : 0
+						),
+						noticed: noticedHumOn && !d && ended === null ? noticing(run.scouts) : 0
+					}
+		);
+		// Which of the two sounds, for a headless check.
+		const now = cycloneHum?.sounding;
+		const said = now?.engine ? 'engine' : now?.noticed ? 'noticed' : '';
+		if (document.body.dataset['cycloneHum'] !== said) document.body.dataset['cycloneHum'] = said;
+	}
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
 		const world = listener.soles && cityNow ? roamWorldOf(cityNow) : null;
@@ -6321,9 +6038,33 @@ engine.runRenderLoop(() => {
 		const said = inside ? '1' : '0';
 		if (document.body.dataset['tunnelAudio'] !== said) document.body.dataset['tunnelAudio'] = said;
 	}
+	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
+	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
+	const inHold = <V extends ChaseView>(shot: V | null): V | null =>
+		shot && camClipOn && cityNow
+			? keepCutInHull(shot, holdOf(cityNow), HOLD_CLEARANCE.craft)
+			: shot;
+	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
+	const tapeShot = inHold(cassetteShot(alpha));
+	// A raid's cutscene (#834): its eye, wherever the player is.
+	const raidEye = inHold(raidShot(alpha));
+	// The Destroid's cutscene (#1030) under the same letterbox.
+	const windowEye = raidEye ? null : inHold(windowShot(alpha));
 	// The opening on Earth (#2913), while it holds the player.
 	const openingEye = openingWire?.view(run, alpha, footView) ?? null;
-	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? null;
+	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye ?? openingEye?.shot ?? null;
+	// MIA under a collapsing building (#1518): the eye out on the street, watching it come down,
+	// held there under the MIA screen. Reads only the MIA's building (view).
+	const fallenOn = rules.death && collapseShotPlays() ? (run.death.mia?.building ?? null) : null;
+	const fallenLayout = cityNow?.layout ?? null;
+	if (fallenOn === null || !fallenLayout || !cityNow) collapseEyeMade = null;
+	else if (collapseEyeMade?.[0] !== fallenLayout || collapseEyeMade[1] !== fallenOn)
+		collapseEyeMade = [
+			fallenLayout,
+			fallenOn,
+			inHold(collapseShot(fallenLayout, fallenOn, holdOf(cityNow)))
+		];
+	const collapseEye = collapseEyeMade?.[2] ?? null;
 	{
 		// For the capture and the checks: the building the shot watches, and from where.
 		const e = collapseEye?.eye;
@@ -6396,8 +6137,7 @@ engine.runRenderLoop(() => {
 			onFoot: !!pilotNow,
 			mia: !!run.death.mia,
 			craft: run.craft.position
-		}) ??
-			(radarSpare && pilotNow ? (rules.garages?.code.earthBikeOnRadar(run, rules) ?? null) : null),
+		}) ?? (radarSpare && pilotNow ? (rules.garages?.code.waitingGarage(run, rules) ?? null) : null),
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
 		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : [],
 		// Their names on the enlarged map (#3004): on foot, never in a car.
@@ -6414,8 +6154,7 @@ engine.runRenderLoop(() => {
 						pose,
 						run.mode.progress,
 						run.mode.stand,
-						lookBefore + ((run.look ?? 0) - lookBefore) * alpha,
-						camZoom
+						lookBefore + ((run.look ?? 0) - lookBefore) * alpha
 					)
 				)
 			: camera;
@@ -6472,8 +6211,7 @@ engine.runRenderLoop(() => {
 					})
 					.catch((error: unknown) => console.error('Air rush sound could not load', error));
 			}
-			const howls =
-				airRush && ear && !frozen && !paused && !audioEnded && airRushing(airRush, fxClock);
+			const howls = airRush && ear && !frozen && !paused && airRushing(airRush, fxClock);
 			const at = howls ? airRush!.hole.hole : null;
 			airRushAudio?.frame(
 				at ? slamFalloff(Math.hypot(at.x - ear!.eye.x, at.y - ear!.eye.y, at.z - ear!.eye.z)) : 0,
@@ -6659,15 +6397,23 @@ engine.runRenderLoop(() => {
 	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
 	// In space (#855) the Fighter's gun, while the missiles may fire.
 	// Guardian in space (#905) arms by space's rules, so the deck's first screen stays as it was.
-	const disarmed = hallucinationDisarms(run.hallucination);
+	const armed =
+		((!rules.guardian?.space &&
+			gunReady(run.mode, !!rules.guardian?.fighterAim) &&
+			!!rules.guardian?.aim) ||
+			spaceGunReady(run, rules)) &&
+		ended === null &&
+		down === null &&
+		!paused &&
+		caps.gun &&
+		// Nothing to fire where the pilot's place says not (#1731, #1763): the hangar.
+		canShootNow(run.places);
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	// On the Cyclone (#2915) it folds it into armour and back.
 	const live = ended === null && down === null && !paused;
-	const armed = gunPodArmed(run, rules, live);
 	const rider = ridesArmour();
 	const armoured = !!rider && live && rules.drive!.code.standsArmoured(rider.drive);
-	const armourArmed = armoured && !disarmed;
 	const transformHidden =
 		(!modeShows(playerMode, 'transform') && !(rider && live)) ||
 		(!!rules.guardian?.space &&
@@ -6724,7 +6470,7 @@ engine.runRenderLoop(() => {
 		chips && (drive === 'in' || drive === 'dead') ? null : drive,
 		!!drive && offersBike(run, rules)
 	);
-	input.setArmed(armed || armourArmed, caps.input.map === 'flight');
+	input.setArmed(armed || armoured, caps.input.map === 'flight');
 	input.setChanges(!!rider);
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
@@ -6733,7 +6479,6 @@ engine.runRenderLoop(() => {
 		!!rules.blaster &&
 		// Put away in the opening (#2913).
 		!run.opening &&
-		!disarmed &&
 		playerMode === 'foot' &&
 		!run.drive &&
 		!run.tramRide &&
@@ -6748,21 +6493,11 @@ engine.runRenderLoop(() => {
 	if (rules.blaster && !blasterAsked) {
 		blasterAsked = true;
 		void import('./render/blaster.wire').then((m) => {
-			blasterView = m.wireBlaster({
-				scene: game.scene,
-				gunFx,
-				sound: {
-					blaster: (shotSound) => {
-						if (!riderLaser.fire(shotSound?.weapon, shotSound?.level)) shieldSound.blaster();
-					},
-					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
-					dry: () => shieldSound.dry()
-				}
-			});
+			blasterView = m.wireBlaster({ scene: game.scene, gunFx, sound: shieldSound });
 		});
 	}
 	fire.show(
-		armourArmed ||
+		armoured ||
 			(handArmed && thumbs) ||
 			(saddled && (isPhone() || input.device === 'touch')) ||
 			(armed &&
@@ -6789,7 +6524,7 @@ engine.runRenderLoop(() => {
 	const reticleShown = reticleHow === 'world' && !watchEye && reticleVisible();
 	if (reticleShown) placeReticle(reticleAt);
 	else worldReticle?.hide();
-	engineSound.film.gun(gunPodSoundOn(run, rules, { armed, firing: input.firing, audioEnded }));
+	engineSound.film.gun(armed && input.firing && !run.meters?.gunLocked);
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
 		const said = `${run.gun.fired}:${run.lead ? run.lead.health.left : '-'}`;
@@ -6805,10 +6540,9 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused &&
-		!disarmed &&
 		canShootNow(run.places);
 	contact = contactMade(contact, run);
-	missileButton.show(armourArmed || (launchable && contact && modeShows(playerMode, 'missile')));
+	missileButton.show(armoured || (launchable && contact && modeShows(playerMode, 'missile')));
 	if (rider) missileButton.name('Missiles');
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
@@ -6827,9 +6561,9 @@ engine.runRenderLoop(() => {
 				: missiles.lock.progress > 0
 					? 'seeking'
 					: 'off';
-	engineSound.lockTone(audioEnded ? 'off' : lockState, dt);
+	engineSound.lockTone(lockState, dt);
 	// The boss's lock on the player (#1395): the seeker's locked pips, from its lock to its salvo.
-	engineSound.warnTone(lockWarned(run) && !audioEnded && down === null, dt);
+	engineSound.warnTone(lockWarned(run) && ended === null && down === null, dt);
 	// Salvos, missiles launched and on target, the lock, and the intruder's hits
 	// left, for a headless check or a bug report.
 	if (missiles) {
@@ -6863,11 +6597,9 @@ engine.runRenderLoop(() => {
 	prevVoicedKey = voicedKey;
 	prevVoicedDist = voicedDist;
 	engineSound.intruder(
-		audioEnded
-			? { gain: 0, pan: 0 }
-			: voiced
-				? podVoice(voiceAt(voiced.at, hearer, intruderRolloff, radial), voiced.foe, voiced.model)
-				: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff, radial)
+		voiced
+			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff, radial), voiced.foe, voiced.model)
+			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff, radial)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
 	// the shoulder camera by the pilot, not the chase seat by the parked machine,
@@ -6897,37 +6629,6 @@ engine.runRenderLoop(() => {
 		// What the foes did, what was heard of it and the nearest (m), for a headless check.
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
-	}
-	// Earth's walking Invid footsteps (#3746): Zentraedi step clips scaled by size,
-	// paced on the sim clock so packs of sixteen stay clear, through the outside bus.
-	if (invidStepHeard.length) {
-		if (audioEnded || paused) {
-			if (audioEnded) invidSteps = INVID_STEPS_IDLE;
-			invidStepHeard.length = 0;
-		} else {
-			const heard = hearInvidSteps(invidSteps, run.clock, invidStepHeard, hearer, {
-				level: foeSoundLevel ?? 0,
-				random: Math.random,
-				podStep,
-				set: filmSet,
-				afoot: listener.soles !== null,
-				lowPower: isLowPower()
-			});
-			invidSteps = heard.state;
-			foeEvents.heard += invidStepHeard.length;
-			for (const h of invidStepHeard)
-				foeEvents.nearest = Math.min(
-					foeEvents.nearest,
-					Math.round(
-						Math.hypot(h.at.x - hearer.eye.x, h.at.y - hearer.eye.y, h.at.z - hearer.eye.z)
-					)
-				);
-			foeEvents.played += heard.plays.length;
-			invidStepHeard.length = 0;
-			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
-			document.body.dataset['foeSound'] =
-				`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
-		}
 	}
 	// The other players' (#3034), each from where they are.
 	if (sharedWorld) {
@@ -6980,12 +6681,7 @@ engine.runRenderLoop(() => {
 		gunView.tint(t.rim, t.core);
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
-	// In armour (#2915) the same sight reads its gun; shot colour follows the weapon's bought level (#3439).
-	const shotLevel = armoured
-		? truckLevel(run.trucks, 'gun')
-		: saddled
-			? 0
-			: truckLevel(run.trucks, 'blaster');
+	// In armour (#2915) the same sight reads its gun.
 	blasterView?.frame(
 		armoured
 			? { blaster: rider!.drive.armour!.gun }
@@ -6996,12 +6692,11 @@ engine.runRenderLoop(() => {
 					: {}
 				: run,
 		rules.blaster,
-		(handArmed || armourArmed || (saddled && saddleHot(run.drive!.saddle))) && reticleVisible(),
+		(handArmed || armoured || (saddled && saddleHot(run.drive!.saddle))) && reticleVisible(),
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		armoured ? (cityHere()?.drive?.muzzle() ?? null) : saddled ? null : (footStage?.muzzle ?? null),
-		shotLevel
+		armoured ? (cityHere()?.drive?.muzzle() ?? null) : saddled ? null : (footStage?.muzzle ?? null)
 	);
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow, airRush);
@@ -7061,8 +6756,7 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				// On Earth (#3689, #3368 A), David's earth_ambiance_loop plays in place of Macross City's bed.
-				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower(), bed: !onEarth });
+				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
 				// Its wooden homes' splinters (#3454): a hit gives no warning, so they come with the rest.
 				if (onEarth) cityAudio.prime('timber');
 			})
@@ -7089,6 +6783,12 @@ engine.runRenderLoop(() => {
 				doorAudio = createDoorAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Door sounds could not load', error));
+		if (rules.swingDoors)
+			void import('./ui/swingDoorAudio')
+				.then(({ createSwingDoorAudio }) => {
+					swingDoorAudio = createSwingDoorAudio(engineSound);
+				})
+				.catch((error: unknown) => console.error('Swing door sounds could not load', error));
 	}
 	if (run.foot) {
 		stepAudio?.warm();
@@ -7275,7 +6975,7 @@ engine.runRenderLoop(() => {
 		};
 	carBlasts.length = 0;
 	ruinEvents.length = 0;
-	cityAudio?.frame(cityClock, inCity, audioEnded);
+	cityAudio?.frame(cityClock, inCity, ended !== null);
 	// Car alarms (#430, standard since #545, `?caralarm=off`): heard from the camera.
 	if (breakables && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
@@ -7290,12 +6990,45 @@ engine.runRenderLoop(() => {
 			breakables?.alarms() ?? [],
 			breakables?.takeChoked() ?? [],
 			hearer,
-			!!breakables && carAlarmsOn && inCity && !audioEnded && !paused
+			!!breakables && carAlarmsOn && inCity && ended === null && !paused
 		);
+	// The fires near the ear (#3452, `?firesound=off`): cars, the Cyclone and rubble, on Earth.
+	if (fireSoundOn && inCity) fireAudioWanted();
+	if (fireAudio) {
+		const town = cityHere();
+		const heard = town && inCity && ended === null && !paused;
+		fireAudio.frame(
+			run,
+			carsDrawn ?? [],
+			heard
+				? {
+						layout: town.layout,
+						placements: town.street?.placements ?? [],
+						ruins: ruinsNow()?.ruins ?? null
+					}
+				: null,
+			hearer
+		);
+		// How many sound, for a headless check.
+		const said = String(fireAudio.playing);
+		if (document.body.dataset['fires'] !== said) document.body.dataset['fires'] = said;
+	}
+	// The Scouts' own voice (#3433).
+	if (invidAudio) {
+		invidAudio.frame(
+			run.clock,
+			inCity && ended === null && !paused ? (run.scouts ?? []) : null,
+			hearer
+		);
+		// What has played of it and how many go on, for a headless check.
+		const { plays, loops } = invidAudio.heard;
+		const said = `${Object.entries(plays)
+			.map(([k, n]) => `${k}:${n}`)
+			.join(' ')} loops:${loops}`;
+		if (document.body.dataset['invidVoice'] !== said) document.body.dataset['invidVoice'] = said;
+	}
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
-	let seenEar: Ear | null = null;
-	let cassetteHeard: number;
 	{
 		const seen =
 			city?.interior?.view(0) ??
@@ -7305,8 +7038,7 @@ engine.runRenderLoop(() => {
 			tapeShot ??
 			(seat === null ? footView : null) ??
 			camera;
-		seenEar = seen;
-		cassetteHeard = cassetteFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused);
+		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
 		const shapes = shapesOf(run.scouts ?? []);
@@ -7344,23 +7076,11 @@ engine.runRenderLoop(() => {
 				.join('|');
 			if (document.body.dataset['scouts'] !== said) document.body.dataset['scouts'] = said;
 		}
-		beaconFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused, alpha);
-		barrage.frame(seen, inCity && !audioEnded && !paused);
-		tramSoundFrame(seen, inCity && !audioEnded && !paused);
-		flowerFrame(eyeNow, seen, inCity && !audioEnded && !paused, fxClock);
-		scrap.frame(eyeNow, fxClock);
-	}
-	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape.
-	{
-		const heard = hallucinationAudio.frame({
-			state: run.hallucination,
-			dt,
-			paused: paused || document.hidden,
-			ended: audioEnded || down !== null,
-			muted: soundtrack.isMuted()
-		});
-		// The soundtrack dips under it, and under Minmei's song near the stereo: one call a frame for both.
-		soundtrack.duck(musicDuck(cassetteHeard), musicDuck(heard));
+		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
+		barrage.frame(seen, inCity && ended === null && !paused);
+		tramSoundFrame(seen, inCity && ended === null && !paused);
+		decoyHumFrame(seen, inCity && ended === null && !paused);
+		flowerFrame(eyeNow, seen, inCity && ended === null && !paused, fxClock);
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;
@@ -7382,37 +7102,22 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
-	// The Earth corporate office's exterior stair (#3444), hidden once the office has fallen.
-	const stairBuilding = cityHere()?.layout.officeStair?.building;
-	if (stairBuilding !== undefined)
-		cityHere()?.officeStair?.frame(
-			eyeNow,
-			cityHere()?.ruins?.health(stairBuilding).stage === 'fallen'
-		);
-	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
-	// and their roadside repair kits (racks, carried in fist, and lying dropped).
-	const garageRepair = run.repair;
-	const garageRacksOut = garageRepair ? racksOut(run) : [];
-	cityHere()?.garages?.frame(
-		run.garages,
-		fxClock,
-		eyeNow,
-		garageRepair ? inFist(garageRepair.toolkit) : null,
-		lyingOf('kit'),
-		(k) => !garageRacksOut.includes(k)
-	);
+	// The Earth town's garages (#2902), and the last to open, heard as the bay is.
+	cityHere()?.garages?.frame(run.garages, fxClock, eyeNow);
 	// The Cyclone's model on show there (#3068, Experimental).
 	cityHere()?.cycloneShow?.frame(fxClock);
 	// ...and the Invid Scout's (#3119, Experimental).
 	cityHere()?.scoutShow?.frame(fxClock);
 	// ...and whichever new model "Model preview" has there (#3246, Experimental).
 	cityHere()?.modelPreview?.frame(fxClock);
+	const garageDoor = rules.garages?.code.garageSample(run, rules, fxClock) ?? null;
 	// ...and the birds on its roofs (#3239, standard since #3598).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
 	// ...and its houses' doors (#3366).
 	cityHere()?.swingDoors?.frame(run.swingDoors, eyeNow);
-	// ...and its trucks (#2903), their tailgates played by earthDoorAudio (#3460).
+	// ...and its trucks (#2903), their tailgates heard the same way, near by.
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
+	const truckGate = rules.trucks?.code.truckSample(run, rules) ?? null;
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
@@ -7425,11 +7130,10 @@ engine.runRenderLoop(() => {
 	const spacyKit = cityHere()?.spacy ?? null;
 	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
 	spacyView?.frame(run.spacy ?? null, eyeNow);
-	// #2228's synthesised groan, now for Macross City's spare street bay alone:
-	// David's recordings cover the U.N. Spacy hangar lift (#2419) and Earth's
-	// garage door and truck tailgates (#3460).
-	// With none, once more: a new run begun while one moves stops its groan.
-	if (liftDeckAudioOn && (bay || liftDeckAudio)) {
+	// #2228's synthesised groan, now for the spare's street bay alone: David's
+	// recording (#2419, FILM_USES.hangarLift) is the U.N. Spacy hangar lift's.
+	// With neither, once more: a new run begun while one moves stops its groan.
+	if (liftDeckAudioOn && (bay || garageDoor || truckGate || liftDeckAudio)) {
 		if (!liftDeckAsked) {
 			liftDeckAsked = true;
 			void import('./ui/liftDeckAudio')
@@ -7438,8 +7142,11 @@ engine.runRenderLoop(() => {
 				})
 				.catch((error: unknown) => console.error('Spare bay lift sound could not load', error));
 		}
-		const activeLift = pickActiveLiftDeck([spareBaySample(bay, bayRise)], hearer.eye);
-		liftDeckAudio?.frame(activeLift, hearer, !audioEnded && !paused);
+		const activeLift = pickActiveLiftDeck(
+			[spareBaySample(bay, bayRise), garageDoor, truckGate],
+			hearer.eye
+		);
+		liftDeckAudio?.frame(activeLift, hearer, ended === null && !paused);
 	}
 	if (run.spacy) {
 		// For the capture and the checks: the lift's door, deck, light and ride.
@@ -7550,24 +7257,9 @@ engine.runRenderLoop(() => {
 			// The radar is lost in the thick of it (style.css).
 			const thick = stormView.thick ? 'thick' : '';
 			if ((document.body.dataset['storm'] ?? '') !== thick) document.body.dataset['storm'] = thick;
+			const quiet = frozen || paused || ended !== null;
+			windFrame(quiet ? 0 : stormView.wind);
 		}
-		// Earth and Cyclone sounds (#3721): each `*Audio.wire.ts` updates from this frame's state.
-		const soundTown = cityHere();
-		earthSounds.frame({
-			run,
-			rules,
-			inCity,
-			paused,
-			ended: audioEnded ? (ended ?? 0) : null,
-			frozen,
-			ear: hearer,
-			seenEar,
-			layout: soundTown?.layout ?? null,
-			placements: soundTown?.street?.placements ?? [],
-			ruins: ruinsNow()?.ruins ?? null,
-			carsDrawn: carsDrawn ?? [],
-			stormWind: stormView ? stormView.wind : null
-		});
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn =
 			seen === cutEye ||
@@ -7673,18 +7365,6 @@ engine.runRenderLoop(() => {
 						prefersReducedMotion()
 					)
 				: 0;
-		// Flowers of Life hallucination visuals (#3713): pink ripples, afterimages, petals, breathing warp.
-		{
-			const visual = hallucinationShow ?? hallucinationVisual(run.hallucination);
-			game.hallucination(visual, run.clock, prefersReducedMotion());
-			const said = run.hallucination
-				? `${run.hallucination.phase}:${Math.round(visual * 100)}`
-				: hallucinationShow !== null
-					? `show:${Math.round(visual * 100)}`
-					: '';
-			if ((document.body.dataset['hallucination'] ?? '') !== said)
-				document.body.dataset['hallucination'] = said;
-		}
 		if (!holdFrame)
 			game.render(
 				{
@@ -7758,9 +7438,7 @@ engine.runRenderLoop(() => {
 					},
 				enginesLit,
 				// Not on the launch's deck move nor the way down into the city: their shots are composed.
-				craftFades(seen === view, run),
-				// The hangar lift's camera (#2419) looks down on it from outside.
-				ownEyes && seen === view && liftWeight === 0
+				craftFades(seen === view, run)
 			);
 		// How much of the pilot and of the machine drew (#1090), for a headless check.
 		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;
@@ -7914,11 +7592,6 @@ engine.runRenderLoop(() => {
 		nameEntry.show(scorePending);
 		scorePending = null;
 	}
-	// Earth's post-run scores (#3411) once the MIA / Run over stamp has landed.
-	if (earthOverPending && retryDue()) {
-		earthEnding.startOver(earthOverPending);
-		earthOverPending = null;
-	}
 	miaScreen.update(down, input.device, retryDue(), downed?.wait(run) ?? null);
 	// Restart pass (#1597): David's devices only, never in a shared world; a locked
 	// device shows it only while the ending prompt says to tap it.
@@ -7957,14 +7630,9 @@ engine.runRenderLoop(() => {
 					// The gun's capacity is the pilot's (#1981): the wallet's ticks on the machine's bar.
 					podTicks(run.wallet, rules.economy)
 				)
-			: // The Cyclone's own, in armour (#2915, #3439).
+			: // The Cyclone's own, in armour (#2915).
 				rider && live && rules.drive!.code.inArmour(rider.drive)
-				? armourBars(
-						rider.drive,
-						rider.health,
-						rider.armour,
-						armourSalvoOf(run.trucks, rider.armour.missiles.salvo, rules.trucks?.tuning)
-					)
+				? armourBars(rider.drive, rider.health, rider.armour)
 				: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
 		(ended === null && down === null && run.tank) || null,
