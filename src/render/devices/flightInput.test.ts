@@ -759,6 +759,56 @@ it('?pitch=invert flips the pad as well as the keys', () => {
 	expect(input.sampleStep(16).pitch).toBe(1);
 });
 
+// Invert pitch is the fighter's nose (#4001): on their legs, forward walks forward.
+describe.each(['guardian', 'battloid'] as const)('invert pitch in %s (#4001)', (mode) => {
+	/** As main.ts says it each frame. */
+	const become = (now: 'fighter' | typeof mode) => {
+		input.setMode(now);
+		input.setArmed(false, now === 'fighter');
+	};
+	const inverted = () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			invertPitch: true
+		});
+		become(mode);
+	};
+
+	it.each([
+		['KeyW', -1],
+		['ArrowUp', -1],
+		['KeyS', 1],
+		['ArrowDown', 1]
+	])('%s walks the way it does without invert', (code, pitch) => {
+		inverted();
+		emit(canvas, 'keydown', { code });
+		expect(input.sampleStep(16).pitch).toBe(pitch);
+	});
+
+	it.each([-1, 1])('the pad stick at %i walks the way it does without invert', (y) => {
+		inverted();
+		pads = [pad(0, 0, y)];
+		input.pollFrame();
+		expect(input.sampleStep(16).pitch).toBe(y);
+	});
+
+	it('the flip comes and goes with the form, keys and pad held through it', () => {
+		inverted();
+		emit(canvas, 'keydown', { code: 'KeyW' });
+		expect(input.sampleStep(16).pitch).toBe(-1);
+		become('fighter');
+		expect(input.sampleStep(16).pitch).toBe(1);
+		emit(canvas, 'keyup', { code: 'KeyW' });
+		pads = [pad(0, 0, -1)];
+		input.pollFrame();
+		expect(input.sampleStep(16).pitch).toBe(1);
+		// No poll between: the step reads the form, not what the last poll saw.
+		become(mode);
+		expect(input.sampleStep(16).pitch).toBe(-1);
+	});
+});
+
 // Tilt by default on phones (#182).
 it('tilt: denied motion falls back to drag and says so', async () => {
 	vi.stubGlobal('DeviceOrientationEvent', { requestPermission: () => Promise.resolve('denied') });
