@@ -1,0 +1,3 @@
+const fs=require('fs');const q=(a,p)=>a[Math.floor(a.length*p)];
+for(const s of ['town','salvos'])for(const b of ['O','N'])for(const i of [1,2,3]){const f=`${__dirname}/r/${b}-${s}-${i}.json`;if(!fs.existsSync(f))continue;const j=JSON.parse(fs.readFileSync(f));const r=j.rows.slice(0,-1).filter(x=>x.f>122);const c=r.map(x=>x.cpu).sort((a,b)=>a-b);
+console.log(b,s,i,'p50',q(c,.5).toFixed(1),'p95',q(c,.95).toFixed(1),'links',r.reduce((a,x)=>a+x.link,0),'draws',Math.round(r.reduce((a,x)=>a+x.draws,0)/r.length),'over16.7',c.filter(x=>x>16.7).length,'heap',r.at(-1).heap.toFixed(0),'long',[...r].sort((a,b)=>b.cpu-a.cpu).slice(0,6).map(x=>x.f+':'+x.cpu.toFixed(0)).join(' '),'err',j.errors.length)}

@@ -72,6 +72,8 @@
 | The armour's first salvo into an open house plans all its furniture in that step (#3800) → plan the held houses ahead in the insides' unused time | 1 | kept (PR #3803, merged 2026-12-29): that frame `30-35 -> 11-16 ms` | E45 |
 | Every broken prop on Earth rebuilds the Scouts' walking map slowly | 0 | closed in Node: about 1 ms once warm | E37 |
 | A house first reached while the armour is high has no ground floor planned, so a salvo from up there could still plan it in one step (#3810) → on Earth plan every floor of the held houses | 1 | kept (PR #3856, merged 2026-12-29): test proves the planning; ride timing shows no regression, no gain seen | E46 |
+| The boot's 205 JS files cost a slow phone 14 s of round trips (#3896) → join them into 4 (a builder's PR #3902) | 0 | open, checked by Mach: `72.4 -> 58.0 s` on `npm run budget` (HTTP/1.1), but `57.4 -> 55.6 s` over HTTP/2 and no measurable change on a phone line | E47 |
+| Ring-by-ring plants and rocks (#3407, PR #3851) slow the Earth town | 0 | closed on cloud CPU: p50 and p95 overlap, 5 to 7 fewer draws; graphics-card cost of +176k triangles unmeasured | E48 |
 
 ## Experiments
 
@@ -1179,3 +1181,25 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E46 update — kept, merged
 
 - PR #3856 merged as `88b87f1d` (2026-12-29T23:13:19Z), #3810 closed. Independent review passed with no findings.
+
+### E47 — PR #3902: the boot's JS in 4 files, not 205 (#3896, red main)
+
+- **Status:** open until merged. Measurement only; a builder's PR.
+- **Commit:** `b480507b` against `88b87f1d` · **PR:** #3902
+- **Scenario:** `npm run budget`, both builds at once; then `budget:return --no-draw --visits 1` (HTTP/2) on its `phone` and `budget` lines. Return visit: a real release, `43f8a2a5` to `88b87f1d`, with and without the grouping (grouping patched onto `43f8a2a5`).
+- **Prior attempts:** E10-era budget work only; joining the boot's chunks never tried.
+- **Result, time to fly:** budget 72.4 -> 58.0 s (323 -> 117 requests, 9.47 -> 9.19 MB), one run each. Same line over HTTP/2 57.4 -> 55.6 s, one load each. Phone line 10.6 10.4 -> 10.8 10.3 s. After a release 9.05 -> 8.9 s, 0.89 -> 0.98 MB; next visit 8.1 -> 7.7 s, one load each.
+- **Lesson:** `npm run budget` serves HTTP/1.1 and overcharges for file count. Asked Keel to serve HTTP/2 there (thread 5bc96134). Once #3902 merges its limit has about 14 s of slack.
+- **Not covered:** the live site, a real phone.
+- **Its red `visual 1/3`:** `city-roofs`, props not settled after 8000 ms, picture matching. Side by side here, main missed the same limit. Tower asked to re-run it (thread 28476ade).
+- **Next action:** once merged, confirm time to fly on main.
+
+### E48 — PR #3851: plants and rocks on Earth (#3407)
+
+- **Status:** closed on cloud CPU. Advice on an open PR.
+- **Commit:** `88579bdb` against `43f8a2a5` · **PR:** #3851
+- **Device / profile:** as E44, pairs side by side. `harness/prPair.sh`, scenes `town` and `salvos` (16 Scouts); `prPairSum.cjs`.
+- **Result (ms), base -> PR:** town p50 8.8 7.9 9.9 -> 9.1 7.6 9.9, p95 15.1 13.0 16.2 -> 16.1 13.4 16.3, draws 172 -> 165. Salvos p50 12.1 11.0 13.0 -> 12.0 10.9 13.1, p95 18.3 18.5 20.9 -> 18.1 17.2 21.2, draws 189 -> 184. Shaders in play 0. One 62 ms frame in one PR ride, 23 ms of it garbage collection.
+- **Not covered:** the graphics card (+176k triangles in town, the PR's desktop count).
+- **Harness lesson:** `perf:city --poses earth-homes` or `--query biome=earth` silently opens Macross City. Identical counts in every row are the sign. It cannot count Earth's triangles as it stands.
+- **Next action:** Salvos' p95 is over 16.67 ms on both sides under a shared machine; time it alone.

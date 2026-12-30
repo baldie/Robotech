@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261229T1851Z",
-  "started": "2026-12-29T18:51:36Z",
-  "ended": "2026-12-29T19:13:42Z",
-  "commit": "8df5acee4",
-  "outcome": "E46: PR #3856 open, every floor of the held houses planned on Earth (#3810). No regression on the ride; the gain rests on the test. Trend draws flat at 328-329, p95 flags are slow runners."
+  "run": "mach-20261230T0051Z",
+  "started": "2026-12-30T00:51:31.491Z",
+  "ended": "2026-12-30T01:07:37Z",
+  "commit": "88b87f1d6",
+  "outcome": "E47: PR #3902 (red main) checked, 72.4 -> 58.0 s to fly on the budget, about 2 s over HTTP/2, no harm to a returning player. E48: PR #3851 no slower on cloud CPU. Trend draws flat at 328, p95 flags are slow runners."
 }
