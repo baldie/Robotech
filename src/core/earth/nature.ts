@@ -30,12 +30,12 @@ import { itemSize, type ItemRef } from '../city/kits';
 import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
 import { builtOn } from '../city/ruin';
 import { atFlowers } from './flowers';
-import { atGarage, moundRect, toRect } from './garage';
+import { garageApron, garagePlan, moundRect, toRect, within } from './garage';
 import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
 import { isNatureOpen, type NatureId } from './naturePlans';
 import { isRuinId, type RuinId } from './ruinPlans';
-import { atTruck } from './trucks';
+import { truckApron, truckPlan } from './trucks';
 
 type Rnd = () => number;
 const between = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
@@ -80,6 +80,19 @@ function distToSegment(
 	const len2 = dx * dx + dz * dz;
 	const t = len2 > 1e-9 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2)) : 0;
 	return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+}
+
+/**
+ * Whether any of `rects` is less than `by` m from (x, z), as `toRect` measures it. Thousands of
+ * spots are tried a town and nearly every rect is far off, so one is measured only if it is
+ * near on both axes.
+ */
+function nearRect(rects: readonly Rect[], x: number, z: number, by: number): boolean {
+	for (const r of rects) {
+		if (r.x0 - x >= by || x - r.x1 >= by || r.z0 - z >= by || z - r.z1 >= by) continue;
+		if (toRect(r, x, z) < by) return true;
+	}
+	return false;
 }
 
 /** Approximate footprint radius (m) for spacing a `nature/` item at `scale`. */
@@ -315,6 +328,14 @@ export function layEarthNature(
 			b
 		}));
 	const felled = layout.buildings.filter((b) => b.parts.some((p) => p.outlying)).map((b) => b.lot);
+	const houses = homes.filter((h) => !h.ruin).map((h) => h.rect);
+	const ruins = homes.filter((h) => h.ruin).map((h) => h.rect);
+	// What `atGarage` and `atTruck` keep clear, worked out once.
+	const stops: Rect[] = [
+		...(layout.garages ?? []).flatMap((g) => [garagePlan(g), garageApron(g)]),
+		...(layout.trucks ?? []).flatMap((t) => [truckPlan(t), truckApron(t)])
+	];
+	const atStop = (x: number, z: number, by: number) => stops.some((q) => within(q, x, z, by));
 	const mounds = (layout.land ?? []).filter((m) => m.kind !== 'dune').map(moundRect);
 	const roads: Rect[] = layout.streets.map((s) => {
 		const half = s.width / 2 + SIDEWALK;
@@ -363,12 +384,11 @@ export function layEarthNature(
 	const canPlaceSolid = (x: number, z: number, r: number, pad = 1.8): boolean => {
 		if (atYard(x, z) || atMesa(x, z, r + 6)) return false;
 		if (inWayOut(layout, x, z, r)) return false;
-		if (roads.some((q) => toRect(q, x, z) < r + 1.6)) return false;
-		if (homes.some((h) => toRect(h.rect, x, z) < r + (h.ruin ? 4.5 : 2.6))) return false;
-		if (felled.some((q) => toRect(q, x, z) < r + 1.5)) return false;
-		if (mounds.some((q) => toRect(q, x, z) < r + 4.0)) return false;
-		if (atGarage(layout.garages, x, z, r + 4.5)) return false;
-		if (atTruck(layout.trucks, x, z, r + 4.5)) return false;
+		if (nearRect(roads, x, z, r + 1.6)) return false;
+		if (nearRect(houses, x, z, r + 2.6) || nearRect(ruins, x, z, r + 4.5)) return false;
+		if (nearRect(felled, x, z, r + 1.5)) return false;
+		if (nearRect(mounds, x, z, r + 4.0)) return false;
+		if (atStop(x, z, r + 4.5)) return false;
 		if (atFlowers(layout.flowers, x, z, r + 4.5)) return false;
 		if (doorwayAt(layout, x, z, r + 3.0)) return false;
 		if (nearCrate(x, z, r + 1.0)) return false;
@@ -384,11 +404,10 @@ export function layEarthNature(
 		{ allowRoad = false, isFlower = false }: { allowRoad?: boolean; isFlower?: boolean } = {}
 	): boolean => {
 		if (atYard(x, z) || atMesa(x, z, 3)) return false;
-		if (!allowRoad && roads.some((q) => toRect(q, x, z) < 0.25)) return false;
-		if (homes.some((h) => toRect(h.rect, x, z) < (h.ruin ? 1.5 : 0.25))) return false;
-		if (mounds.some((q) => toRect(q, x, z) < 0.6)) return false;
-		if (atGarage(layout.garages, x, z, 2.5)) return false;
-		if (atTruck(layout.trucks, x, z, 2.5)) return false;
+		if (!allowRoad && nearRect(roads, x, z, 0.25)) return false;
+		if (nearRect(houses, x, z, 0.25) || nearRect(ruins, x, z, 1.5)) return false;
+		if (nearRect(mounds, x, z, 0.6)) return false;
+		if (atStop(x, z, 2.5)) return false;
 		if (atFlowers(layout.flowers, x, z, isFlower ? 20 : 2.5)) return false;
 		if (doorwayAt(layout, x, z, 2.0)) return false;
 		if (nearCrate(x, z, 0.35)) return false;
