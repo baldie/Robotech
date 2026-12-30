@@ -7,6 +7,7 @@
  * friend's device never records, never sends and never downloads the recorder.
  */
 
+import type { LoadFrame } from './loads';
 import { isDay, LIVE_ORIGINS } from './part';
 
 /** Off when '0'; anything else, or nothing, is on. */
@@ -53,6 +54,8 @@ function storedOn(store: TimingsStore | null): boolean {
 export interface TimingsRecorder {
 	/** True while nothing is being played: paused, or on the title. */
 	idle: boolean;
+	/** Once a frame, what stands between the player and the place: times the waits. */
+	frame(frame: LoadFrame): void;
 	step(clockMs: number, step: object): void;
 	/** A building fell this far off, m. */
 	fell(metres: number): void;

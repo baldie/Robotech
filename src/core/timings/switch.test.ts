@@ -45,7 +45,13 @@ const where = (over: Partial<TimingsWhere> = {}): TimingsWhere => ({
 	...over
 });
 const recorder = () =>
-	({ idle: false, step: vi.fn(), fell: vi.fn(), stop: vi.fn() }) satisfies TimingsRecorder;
+	({
+		idle: false,
+		frame: vi.fn(),
+		step: vi.fn(),
+		fell: vi.fn(),
+		stop: vi.fn()
+	}) satisfies TimingsRecorder;
 const settled = () => new Promise((done) => setTimeout(done, 0));
 
 describe('whose sessions are recorded (#3864)', () => {
