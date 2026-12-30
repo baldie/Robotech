@@ -77,6 +77,13 @@ const past = (steps: RunStep[], pane: Pane, from: 'street' | 'room') => {
 	const d = (p.x - pane.x) * pane.out[0] + (p.z - pane.z) * pane.out[1];
 	return from === 'street' ? -d : d;
 };
+/** Metres from the window's middle, along the wall, where they last came through the wall's line. */
+const crossedAt = (steps: RunStep[], pane: Pane, from: 'street' | 'room') => {
+	let t = steps.length - 1;
+	while (t > 0 && past(steps.slice(0, t), pane, from) > 0) t--;
+	const p = steps[t]!.run.foot!.position;
+	return (p.x - pane.x) * pane.along[0] + (p.z - pane.z) * pane.along[1];
+};
 const said = (steps: RunStep[]) => steps.flatMap((s) => (s.glass?.cleared ?? []).map((p) => p.id));
 
 for (const [name, place] of Object.entries(PLACES))
@@ -89,11 +96,15 @@ for (const [name, place] of Object.entries(PLACES))
 				const tried = windows.map((pane) => {
 					const first = jump(place, brokenAt(pane), pane, from);
 					const after = first.at(-1)!.run;
-					return { pane, first, after, through: past(first, pane, from) > 0.3 };
+					const out = past(first, pane, from) > 0.3;
+					const inside = Math.abs(crossedAt(first, pane, from)) <= pane.width / 2;
+					return { pane, first, after, through: out && inside, around: out && !inside };
 				});
 				const went = tried.filter((t) => t.through);
 				// Something may stand in the way of the odd one: most let them through.
 				expect(went.length).toBeGreaterThanOrEqual(Math.ceil(windows.length * 0.6));
+				// Turned aside by the furniture and out by the door next to it (#3444): the glass stays.
+				expect(tried.filter((t) => t.around).flatMap((t) => said(t.first))).toEqual([]);
 				expect(went.map((t) => said(t.first))).toEqual(went.map((t) => [t.pane.id]));
 				expect(went.map((t) => t.after.clearedPanes)).toEqual(went.map((t) => [t.pane.id]));
 				// Still broken: a way in, and a round's way through, as before.
