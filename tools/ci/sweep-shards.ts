@@ -21,7 +21,6 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node';
  */
 export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/regult/course/course.sweep.test.ts': 25,
-	'src/core/camera/hullEdge.sweep.test.ts': 215,
 	'src/core/net/mp/carLeft.sweep.test.ts': 204,
 	'src/render/city/officeFloors.sweep.test.ts': 132,
 	'src/core/city/towerRelief.sweep.test.ts': 125,
@@ -50,7 +49,6 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/course.found.sweep.test.ts': 18,
 	'tools/invid/swarm/course.broken.sweep.test.ts': 44,
 	// The same, for #3570.
-	'src/core/earth/soldierIndoors.sweep.test.ts': 277,
 	'src/render/city/armouredRider.sweep.test.ts': 129,
 	'src/core/net/mp/menuOpen.sweep.test.ts': 60,
 	'src/render/city/enforcer.sweep.test.ts': 45,
@@ -118,11 +116,9 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/render/city/bridgeJoin.sweep.test.ts': 16,
 	'src/core/city/roofPlant.sweep.test.ts': 15,
 	// The same run: heavy ones nobody had listed, dealt as light ones till then.
-	'src/core/camera/roomClip.sweep.test.ts': 1092,
 	// One CI run, not the median, once the Earth town had grown (#3815); those listed above, too.
 	'src/core/earth/armourJump.folds.sweep.test.ts': 79,
 	'src/core/earth/armourJump.roofs.sweep.test.ts': 51,
-	'src/core/earth/armourJump.tops.sweep.test.ts': 580,
 	'src/core/earth/armourSkid.sweep.test.ts': 20,
 	'src/core/earth/brakeSlide.sweep.test.ts': 23,
 	'src/core/earth/debris.sweep.test.ts': 17,
@@ -136,6 +132,17 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/earth/swingDoors.in.sweep.test.ts': 23,
 	'src/core/earth/swingDoors.out.sweep.test.ts': 34,
 	'src/core/earth/town.sweep.test.ts': 33,
+	// One cloud-session run each, times the 1.2 CI took over it, once made cheaper and split (#4032).
+	'src/core/camera/hullEdge.sweep.test.ts': 185,
+	'src/core/camera/roomClip.doorways.sweep.test.ts': 65,
+	'src/core/camera/roomClip.rooms1.sweep.test.ts': 112,
+	'src/core/camera/roomClip.rooms2.sweep.test.ts': 112,
+	'src/core/earth/armourJump.tops1.sweep.test.ts': 140,
+	'src/core/earth/armourJump.tops2.sweep.test.ts': 125,
+	'src/core/earth/armourJump.tops3.sweep.test.ts': 130,
+	'src/core/earth/soldierIndoors.sweep.test.ts': 85,
+	'src/core/earth/soldierIndoors.porch1.sweep.test.ts': 137,
+	'src/core/earth/soldierIndoors.porch2.sweep.test.ts': 169,
 	// One CI run, not the median (#3509).
 	'tools/invid/swarm/directed.sweep.test.ts': 59
 };

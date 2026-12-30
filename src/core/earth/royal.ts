@@ -278,13 +278,6 @@ export interface RoyalStep extends ScoutStep {
 	readonly order?: Order;
 	/** It has lost interest: nobody need watch a house's doors for it. */
 	readonly over?: true;
-	/** Its big gun fires: from here, at that. */
-	readonly fires?: {
-		readonly shot: string;
-		readonly barrels: readonly Vec3[];
-		readonly at: Vec3;
-		readonly who: 'royalCommand';
-	};
 	/** The `nth` missile of a swarm leaves a pod. */
 	readonly launches?: {
 		readonly id: string;

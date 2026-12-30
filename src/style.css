@@ -332,6 +332,7 @@ body.mia-screen #fps,
 body.mia-screen #radar,
 body.mia-screen #carried,
 body.mia-screen #waves,
+body.mia-screen #mission-line,
 body.mia-screen #pickup-word,
 body.mia-screen #repair-ring,
 body.mia-screen #repair-radial,
@@ -1465,6 +1466,37 @@ body.ended #carried {
 		font-size: var(--ui-step-1);
 	}
 }
+/* Mission text (#3829): one line high in the middle, under the wave pips' row; it
+   steps down (--drop) while the target marker is behind it. Never takes a touch. */
+#mission-line {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.5rem);
+	left: 50%;
+	transform: translate(-50%, var(--drop, 0px));
+	box-sizing: border-box;
+	width: max-content;
+	max-width: calc(100vw - 2rem);
+	text-align: center;
+	text-wrap: balance;
+	pointer-events: none;
+	z-index: 1;
+}
+#mission-line[hidden] {
+	display: none;
+}
+/* A phone upright: under the buttons' row, in two rows at most. */
+@media (max-width: 600px) {
+	#mission-line {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
+	}
+}
+/* ...and on its side: at the top, between the corners. */
+@media (max-height: 540px) {
+	#mission-line {
+		top: max(0.75rem, env(safe-area-inset-top));
+		max-width: 50vw;
+	}
+}
 #victory {
 	position: fixed;
 	inset: 0;
@@ -1596,7 +1628,7 @@ body.ended #carried {
 		gap: 0.15rem;
 	}
 }
-/* Earth's post-run scores screen (#3411): score, optional inline name entry, Earth's top 10, Return to title. */
+/* Earth's post-run scores screen (#3411): score, optional inline name entry, Earth's top 10, Try again. */
 #earth-scores {
 	position: fixed;
 	inset: 0;

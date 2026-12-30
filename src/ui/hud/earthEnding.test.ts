@@ -269,7 +269,7 @@ function setup(
 			armed = null;
 		}
 	};
-	/** A finger down and up where "Return to title" stands: its click goes to what is there by then. */
+	/** A finger down and up where "Try again" stands: its click goes to what is there by then. */
 	const tapTitle = () => {
 		const at = () => {
 			if (!find('credits-roll').hidden) return find('credits-roll');
@@ -353,7 +353,7 @@ describe('Earth ending flow (#3411)', () => {
 		expect(boardText).toContain('Scott');
 		expect(boardText).toContain('Rand');
 
-		// Return to title button triggers onTitle.
+		// Try again button triggers onTitle.
 		scores.all((e) => e.dataset['choice'] === 'title')[0]!.fire('click');
 		expect(onTitle).toHaveBeenCalledTimes(1);
 		expect(ending.open).toBe(false);
@@ -386,7 +386,7 @@ describe('Earth ending flow (#3411)', () => {
 		await flush();
 	});
 
-	// The press that skips the credits is spent: "Return to title" has the focus by then (#3729 review).
+	// The press that skips the credits is spent: "Try again" has the focus by then (#3729 review).
 	describe('the press that skips the credits does nothing on the scores', () => {
 		const offline: Fetch = async () => Promise.reject(new TypeError('offline'));
 		const rolling = async () => {
@@ -477,7 +477,7 @@ describe('Earth ending flow (#3411)', () => {
 		expect(scores.all((e) => e.className === 'scores-status')[0]!.textContent).toContain(
 			"can't be reached"
 		);
-		// Player is never stuck: Return to title still works immediately.
+		// Player is never stuck: Try again still works immediately.
 		scores.all((e) => e.dataset['choice'] === 'title')[0]!.fire('click');
 		expect(onTitle).toHaveBeenCalledTimes(1);
 	});

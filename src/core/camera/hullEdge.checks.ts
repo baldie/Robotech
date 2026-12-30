@@ -59,6 +59,47 @@ export function solve(rig: Rig, volume: HullVolume, target: Vec3, eye: Vec3): Ch
 	return keepInHull(view, volume, clearance);
 }
 
+/**
+ * `volume` keeping the depths it has worked out lately: the rigs march the same boom, and
+ * its two lengths the same way out, so most points are asked for several times over (#4032).
+ * A slot holds the very point it answers for, so what it gives is always the volume's own.
+ */
+export function remembered(volume: HullVolume): HullVolume {
+	const SLOTS = 1 << 14;
+	const kept = new Float64Array(SLOTS * 4).fill(NaN);
+	const point = new Float64Array(3);
+	const bits = new Int32Array(point.buffer);
+	return {
+		depth(p) {
+			point[0] = p.x;
+			point[1] = p.y;
+			point[2] = p.z;
+			let h = 0;
+			for (let i = 0; i < 6; i++) h = Math.imul(h ^ bits[i]!, 0x9e3779b1) ^ (h >>> 15);
+			const at = ((h ^ (h >>> 13)) & (SLOTS - 1)) * 4;
+			if (kept[at] !== p.x || kept[at + 1] !== p.y || kept[at + 2] !== p.z) {
+				kept[at] = p.x;
+				kept[at + 1] = p.y;
+				kept[at + 2] = p.z;
+				kept[at + 3] = volume.depth(p);
+			}
+			return kept[at + 3]!;
+		}
+	};
+}
+
+let built: { readonly seed: number; readonly hull: Hull; readonly volume: HullVolume } | null =
+	null;
+/** City `seed`'s hull and the hold inside it: the last one is kept, for all its checks to share. */
+function holdOf(seed: number) {
+	if (built?.seed !== seed) {
+		const layout = macrossCity(seed);
+		expect(layout.hull, `city ${seed} has its hull (#672)`).toBeTruthy();
+		built = { seed, hull: layout.hull!, volume: remembered(cityVolume(layout)) };
+	}
+	return built;
+}
+
 export interface EdgeSample {
 	/** Every n-th point of each face's polyline. */
 	readonly every: number;
@@ -120,11 +161,8 @@ export function edgeFaults(rig: Rig, volume: HullVolume, hull: Hull, solved: Cha
 
 /** Every rig, every target by city `seed`'s hull faces, every boom: inside the hold. */
 export function checkHullEdges(seed: number, s: EdgeSample, rigs: readonly Rig[] = RIGS): void {
-	const layout = macrossCity(seed);
-	const hull = layout.hull;
-	expect(hull, `city ${seed} has its hull (#672)`).toBeTruthy();
-	const volume = cityVolume(layout);
-	const targets = edgeTargets(hull!, s);
+	const { hull, volume } = holdOf(seed);
+	const targets = edgeTargets(hull, s);
 	expect(targets.length).toBeGreaterThan(0);
 	const dirs = booms(s.yaws, s.pitches);
 	let solves = 0;
@@ -135,7 +173,7 @@ export function checkHullEdges(seed: number, s: EdgeSample, rigs: readonly Rig[]
 			for (const dir of dirs)
 				for (const boom of s.lengths) {
 					const eye = { x: at.x + dir.x * boom, y: at.y + dir.y * boom, z: at.z + dir.z * boom };
-					const why = edgeFaults(rig, volume, hull!, solve(rig, volume, at, eye));
+					const why = edgeFaults(rig, volume, hull, solve(rig, volume, at, eye));
 					solves++;
 					if (why.length) {
 						failures++;
@@ -170,9 +208,7 @@ export function slideAlong(
 		y
 	}: { off: number; swing: number; boom: number; step: number; y: number }
 ): { outward: number; reversals: number; at: string; faults: string[] } {
-	const layout = macrossCity(seed);
-	const hull = layout.hull!;
-	const volume = cityVolume(layout);
+	const { hull, volume } = holdOf(seed);
 	let outward = 0;
 	let reversals = 0;
 	let at = '';

@@ -33,6 +33,7 @@ const ear: Ear = {
 describe('Invid weapon audio tuning (#3747)', () => {
 	const ORDER: readonly InvidWeaponKind[] = [
 		'soldierLaser',
+		'scoutDiscs',
 		'trooperDiscs',
 		'royalGun',
 		'enforcerChin',

@@ -1,0 +1,93 @@
+import { FLASHES, LINES, type LineUp } from '../../core/nudge/lines';
+
+/** A box on screen, px. */
+export interface Rect {
+	readonly left: number;
+	readonly top: number;
+	readonly right: number;
+	readonly bottom: number;
+}
+
+/** How well clear of its place the marker is before the line goes back up, px. */
+const STAY_PX = 24;
+
+export interface LineLook {
+	readonly text: string;
+	/** Blinks twice as it comes, the marker with it (unless motion is reduced). */
+	readonly flash: boolean;
+}
+
+export function lineLook(line: LineUp | null): LineLook | null {
+	return line && { text: LINES[line.id], flash: FLASHES.has(line.id) };
+}
+
+/** Whether the line stands under its place: what is chased is behind it there. `low` is where it stood. */
+export function dodges(place: Rect, target: Rect | null, low: boolean): boolean {
+	if (!target) return false;
+	const by = low ? STAY_PX : 0;
+	return (
+		target.right > place.left - by &&
+		target.left < place.right + by &&
+		target.bottom > place.top - by &&
+		target.top < place.bottom + by
+	);
+}
+
+/** The gap left for the marker (2.4rem) between its place and where it steps down to, px. */
+const MARK_GAP_PX = 66;
+
+/**
+ * Mission text on the HUD (#3829): one line high in the middle, in the
+ * cockpit's own frame (Decisions/0011; the look is in ../theme.css, the place
+ * in src/style.css). Core says which and when (`Run.nudge`); this shows it,
+ * and stands out of the way of `mark`, the target marker. Never takes a touch.
+ * The visible words are hidden from screen readers; a status region hears each
+ * line once, as it comes up. A line that flashes takes the marker with it:
+ * `data-mission-flash` on the body blinks both, in step.
+ */
+export function createMissionLine(parent: HTMLElement, mark: HTMLElement) {
+	const panel = document.createElement('div');
+	panel.id = 'mission-line';
+	panel.hidden = true;
+	panel.setAttribute('aria-hidden', 'true');
+	const words = panel.appendChild(document.createElement('strong'));
+	// Outside the panel so it is never hidden with it: a live region must exist before it speaks.
+	const said = document.createElement('span');
+	said.className = 'mission-said';
+	said.setAttribute('role', 'status');
+	parent.append(panel, said);
+	const body = document.body.dataset;
+	let up: LineUp['id'] | null = null;
+	let drop = 0;
+	return {
+		/** Each frame, once the marker is placed: the line core has up, or null. */
+		update(line: LineUp | null) {
+			const id = line?.id ?? null;
+			if (id !== up) {
+				up = id;
+				const look = lineLook(line);
+				panel.hidden = !look;
+				if (look) words.textContent = look.text;
+				said.textContent = look?.text ?? '';
+				if (look?.flash) body['missionFlash'] = 'on';
+				else delete body['missionFlash'];
+				// For the checks and shots: which line is up.
+				if (id) body['missionLine'] = id;
+				else delete body['missionLine'];
+			}
+			if (!id) return;
+			const at = panel.getBoundingClientRect();
+			const place = {
+				left: at.left,
+				right: at.right,
+				top: at.top - drop,
+				bottom: at.bottom - drop
+			};
+			const low = dodges(place, mark.hidden ? null : mark.getBoundingClientRect(), drop > 0);
+			const next = low ? at.height + MARK_GAP_PX : 0;
+			if (next === drop) return;
+			drop = next;
+			panel.style.setProperty('--drop', `${drop}px`);
+		}
+	};
+}

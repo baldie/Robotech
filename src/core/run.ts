@@ -157,6 +157,8 @@ import {
 	SLIPSTREAM,
 	type SlipstreamTuning
 } from './mission/slipstream';
+import type { LineId, MissionText } from './nudge/lines';
+import { createNudge, stepNudge, type Nudge } from './nudge/space';
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { GRAVITY_SCALE } from './gravityScale';
@@ -787,6 +789,8 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
+	/** Mission text (#3829, core/nudge): null or absent is none. Space's; Earth's is #3830. */
+	readonly nudge?: MissionText | null;
 	/**
 	 * The craft and the space intruder hit and bounce off each other (#903,
 	 * collision/ram). Absent or null: they pass through, as before.
@@ -1283,6 +1287,8 @@ export interface Run {
 	readonly fall: number;
 	/** How deep in the intruder's wake the craft rides, 0 to 1 (#267). Absent while Slipstream is off. */
 	readonly wake?: number;
+	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent while it is off. */
+	readonly nudge?: Nudge;
 	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
 	readonly shield: ShieldState;
 	/** Simulated time since the run began, ms: the shield's clock. Stops when the run is suspended. */
@@ -1928,6 +1934,8 @@ export interface RunStep {
 	 * the moment the HUD's target brackets fly in to the intruder. Absent: not.
 	 */
 	readonly acquired?: true;
+	/** What a line of mission text asks was done this step (#3829), with it on: the page remembers it. Absent: nothing. */
+	readonly learned?: LineId;
 	readonly parked?: {
 		readonly fired: boolean;
 		readonly hit: boolean;
@@ -2359,6 +2367,7 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
+		...(rules.nudge ? { nudge: createNudge() } : {}),
 		...(rules.street ? { street: rules.street.start } : {}),
 		mode: rules.guardian
 			? stood
@@ -2622,7 +2631,34 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		withWeapons = rest;
 	}
 	// ...and whether any is noticing the pilot on foot (#3468).
-	return noticedStep(downed(run, withWeapons, rules));
+	return missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
+}
+
+/** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */
+function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!rules.nudge || !run.nudge || run.others) return step;
+	const { mission, death, autopilot, foot } = run;
+	const nudge = stepNudge(
+		run.nudge,
+		{
+			phase: mission.phase,
+			phaseMs: mission.phaseMs,
+			opened: mission.opened,
+			player: run.craft.position,
+			intruder: mission.intruder?.visible ? mission.intruder.position : null,
+			wait: rules.mission.waitDistance,
+			held: onRails(run) || !!autopilot || !!death.mia || !!foot,
+			ship: mission.ship,
+			clear: (from, to) => !rules.occluders || !ray(rules.occluders, from, to, 'lock')
+		},
+		STEP_MS,
+		rules.nudge
+	);
+	const next = nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
+	// Into the ship: what "Chase the intruder" asks is done.
+	const done = was.mission.phase !== 'ended' && mission.phase === 'ended';
+	return done ? { ...next, learned: 'chase' } : next;
 }
 
 /**
@@ -5932,6 +5968,8 @@ export interface Hit {
 	readonly building?: number;
 	/** On the pilot: which Invid dealt the blow (#3571), carried onto a car it sets off. */
 	readonly invid?: InvidKind;
+	/** On the pilot: a Scout's disc (#3895), too light to knock them back, to make them safe after it, or to mark a car or the Cyclone's armour. */
+	readonly light?: true;
 }
 
 /** What a hit did. */
@@ -6134,6 +6172,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					: rules?.drive?.tuning.classes[run.drive.cls].armour;
 			const guarded =
 				!!armourTuning && !!run.drive?.armour && run.drive.armour.k >= armourTuning.guards;
+			const isBike = !!(run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike);
+			if (hit.light && (guarded || (run.drive && !isBike && !(rules?.death && wrecked(run.drive)))))
+				return { run, events: [], at, hull: false, shield: null };
 			if (guarded) {
 				const plated = rules!.drive!.code.armourHit(run.drive, hit.source);
 				if (plated) {
@@ -6156,7 +6197,6 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					};
 				}
 			}
-			const isBike = !!(run.drive && rules?.drive?.tuning.classes[run.drive.cls].bike);
 			const car = isBike ? null : run.drive;
 			if (car && rules?.drive && !hit.through && !(rules.death && wrecked(car))) {
 				const struck = rules.drive.code.hitCar(car, 1, hit.invid);
@@ -6199,12 +6239,12 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				const pilotHurt: PilotHurt = {
 					damage: prevDamage + hit.damage,
 					safeUntil:
-						hit.invid === 'scout'
+						hit.invid === 'scout' && !hit.light
 							? run.clock + SCOUT.claw.invincibleMs
 							: (run.pilotHurt?.safeUntil ?? 0)
 				};
 				let { drive, foot } = run;
-				if (hit.source) {
+				if (hit.source && !hit.light) {
 					if (drive && isBike) {
 						const v = awayVelocity(
 							drive.vx,
@@ -6631,7 +6671,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									others,
 									rumbles,
 									picks?.[k],
-									shelter
+									shelter,
+									!!troopers
 								));
 		now[k] = out.scout;
 		return out;
@@ -6659,12 +6700,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			rules
 		).run;
 	}
-	const pilotHurt = !next.death.mia && (next.pilotHurt?.damage ?? 0) > beforeHarm;
 	const lased = soldiers?.firing(next, went, quarry, rules);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
 	const flown = troopers?.flying(next, went, quarry, rules);
 	if (flown) next = flown.run;
+	const pilotHurt = !next.death.mia && (next.pilotHurt?.damage ?? 0) > beforeHarm;
 	const beforeSwarm = next.death.mia;
 	const swarm = royals?.swarming(next, went, quarry, rules);
 	if (swarm) next = swarm.run;

@@ -223,6 +223,7 @@ export function createTargetMarker(parent: HTMLElement, options: TargetMarkerOpt
 		if (nextTop !== top) marker.style.top = top = nextTop;
 	};
 	return {
+		element: marker,
 		/** The core's first contact (#266), from the step that made it. */
 		acquire() {
 			acquired = true;

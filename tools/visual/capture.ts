@@ -213,6 +213,25 @@ export async function waitForFlag(
 	return settled;
 }
 
+/**
+ * Steps to the breach's frame and waits for its textures; false on timeout.
+ *
+ * The flag is read before the steps too (#3898). A city has only the old dark
+ * plane, whose flag is up at boot, so there is nothing to wait for; asked only
+ * after the frames, a page too busy drawing them to answer on a slow runner
+ * read as a breach that never loaded.
+ */
+export async function settleBreach(
+	page: { evaluate(expression: string): Promise<unknown> },
+	step: () => Promise<void>,
+	timeoutMs = BACKDROP_WAIT_MS,
+	pollMs = 100
+): Promise<boolean> {
+	const already = (await page.evaluate(`globalThis.${BREACH_SETTLED} === true`)) === true;
+	await step();
+	return already || waitForFlag(page, BREACH_SETTLED, timeoutMs, pollMs);
+}
+
 export interface Captured {
 	png: Buffer;
 	errors: string[];
@@ -307,9 +326,8 @@ export async function capture(
 		await page.locator('#scene').focus();
 		const breachAt = breachWaitFrame(shot);
 		if (breachAt !== null) {
-			await stepTo(page, breachAt, deadline, shot.frameMs);
-			if (!(await waitForFlag(page, BREACH_SETTLED, settleMs)))
-				late('breach', 'catch its placeholder');
+			const step = () => stepTo(page, breachAt, deadline, shot.frameMs);
+			if (!(await settleBreach(page, step, settleMs))) late('breach', 'catch its placeholder');
 		}
 		const strip: Buffer[] = [];
 		const stripAt = [...(opts.strip ?? [])].filter((f) => f < shot.frame && f > (breachAt ?? 0));
