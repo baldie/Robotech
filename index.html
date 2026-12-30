@@ -385,8 +385,8 @@
 						<h3 id="settings-players">Players</h3>
 						<ul id="mp-roster-list"></ul>
 					</section>
-					<!-- The shared high-score board (#1589): the top 10 from the relay, asked each
-				     time it is shown (src/ui/settings/hiscores.ts). -->
+					<!-- The shared high-score boards (#1589, #2906, #3750): City Section 2, Earth, and Fastest runs,
+				     top 10 from the relay, asked each time shown (src/ui/settings/hiscores.ts). -->
 					<section id="hiscores" aria-labelledby="settings-hiscores">
 						<h3 id="settings-hiscores">High scores</h3>
 						<button
@@ -398,6 +398,18 @@
 							Show the top 10
 						</button>
 						<div id="hiscores-board" hidden>
+							<div id="hiscores-tabs" class="hiscore-tabs" role="tablist" aria-label="Leaderboard">
+								<button type="button" role="tab" data-board="city" aria-selected="true">
+									City Section 2
+								</button>
+								<button type="button" role="tab" data-board="earth" aria-selected="false">
+									Earth
+								</button>
+								<button type="button" role="tab" data-board="speed" aria-selected="false">
+									Fastest runs
+								</button>
+							</div>
+							<p id="hiscores-best" class="settings-about hiscore-best" hidden></p>
 							<p id="hiscores-status" class="settings-about" role="status"></p>
 							<ol id="hiscores-list" hidden></ol>
 						</div>

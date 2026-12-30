@@ -17,7 +17,7 @@
 import process from 'node:process';
 import { MP_SERVER_PORT } from '../core/net/host';
 import { startMpServer } from './host';
-import { earthFile, fileStore } from './scores';
+import { earthFile, fileStore, speedFile } from './scores';
 import { folderFiles, timingsFolder } from './timings';
 
 const port = Number(process.env['PORT']) || MP_SERVER_PORT;
@@ -32,6 +32,7 @@ const server = await startMpServer({
 	...(file && {
 		scores: fileStore(file),
 		earthScores: fileStore(earthFile(file)),
+		speedScores: fileStore(speedFile(file)),
 		timings: folderFiles(timingsFolder(file))
 	})
 });

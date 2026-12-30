@@ -25,7 +25,7 @@ import {
 } from '../../core/startBiome';
 import { mountBuild } from './build';
 import { mountCustomMusic, type CustomMusicMenuOptions } from './customMusic';
-import { mountHiscores, type Fetch } from './hiscores';
+import { mountHiscores, type Fetch, type HiscoresSource } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
 import { padLine } from './padLine';
 
@@ -92,8 +92,8 @@ export interface SettingsMenuOptions {
 	endRun?: { shown(): boolean; end(): void };
 	/** Skip opening (#2913), while Earth's plays: straight to the town. */
 	skipOpening?: { shown(): boolean; skip(): void };
-	/** The shared high-score board (#1589, ui/settings/hiscores): its address, null with `?scores=off`. */
-	hiscores?: { url: string | null; fetch: Fetch };
+	/** The shared high-score boards (#1589, #3750, ui/settings/hiscores): City, Earth, Fastest runs. */
+	hiscores?: { source: HiscoresSource; fetch: Fetch } | { url: string | null; fetch: Fetch };
 	/** The Dev section (#2024, #2160): Start in biome picker, on David's unlocked devices only. */
 	dev?: DevOptions;
 	/** Player-supplied local music (#3581): next to Mute music in Settings. */
@@ -173,7 +173,11 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const dev = options.dev && mountDev(dialog, options.dev);
 	const build = mountBuild(dialog);
 	const hiscores = options.hiscores
-		? mountHiscores(dialog, options.hiscores.url, options.hiscores.fetch)
+		? mountHiscores(
+				dialog,
+				'source' in options.hiscores ? options.hiscores.source : options.hiscores.url,
+				options.hiscores.fetch
+			)
 		: null;
 	// Clearing hides the line, so focus moves to Resume rather than into nothing.
 	const crash = mountCrashLine(dialog, () => resume.focus());
