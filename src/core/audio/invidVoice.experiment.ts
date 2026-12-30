@@ -7,7 +7,7 @@ export default choice({
 	param: 'invidvoice',
 	label: 'Invid voice',
 	about:
-		'On Earth, what a Scout sounds like (besides footsteps, which use the Zentraedi step): noticing you, its claw going up, and the rest. The bigger Invid keep their stand-ins until you pick one',
+		'On Earth, what a Scout sounds like (besides footsteps, which use the Zentraedi step): noticing you, its claw going up, and the rest. The bigger Invid sound the same whichever you pick',
 	issue: 3433,
 	options: [
 		{ value: 'today', label: "Today's sounds" },

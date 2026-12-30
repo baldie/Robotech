@@ -66,5 +66,13 @@
 	"earth_salvage_loop_2": {
 		"start": 0.1,
 		"end": 5.689333333333333
+	},
+	"earth_battloid_engine_loop": {
+		"start": 0.1,
+		"end": 2.66
+	},
+	"earth_trooper_dig_loop": {
+		"start": 0.1,
+		"end": 2.7666666666666666
 	}
 }
