@@ -206,6 +206,36 @@ describe('mission text (#3829)', () => {
 		expect(said).toEqual([]);
 	});
 
+	it('brings a player who flies at the marker in without touching the ship, from anywhere behind it', () => {
+		const bad: string[] = [];
+		for (const x of [-900, 0, 900])
+			for (const y of [-300, 200])
+				for (const z of [-900, -1200, -1800, -3000]) {
+					const from = add(breach.center, { x, y, z });
+					let run = begin(entry);
+					run = {
+						...run,
+						craft: { ...run.craft, position: from },
+						craftBefore: { ...run.craft, position: from }
+					};
+					let touched = 0;
+					for (let i = 0; i < 90 * S && run.mission.phase !== 'ended' && !run.death.mia; i++) {
+						const goal = run.nudge?.way?.at;
+						if (goal && !run.autopilot) {
+							const d = sub(goal, run.craft.position);
+							const orientation = lookRotation(scale(d, 1 / Math.max(length(d), 1e-6)));
+							run = { ...run, craft: { ...run.craft, orientation } };
+						}
+						const step = stepRun(run, input, entry);
+						if (step.contact) touched++;
+						run = step.run;
+					}
+					if (touched || run.mission.phase !== 'ended')
+						bad.push(`${x},${y},${z}: touched ${touched}, ${run.mission.phase}`);
+				}
+		expect(bad).toEqual([]);
+	});
+
 	it('remembers what a device has done, and forgets quietly where it cannot', () => {
 		const kept = new Map<string, string>();
 		const store = {

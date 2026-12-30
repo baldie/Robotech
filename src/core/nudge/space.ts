@@ -6,9 +6,9 @@
  * whoever stops getting nearer to the hole is told of the breach, until they
  * head for it. Someone doing fine sees the greeting and nothing else.
  */
-import { add, length, scale, sub, type Vec3 } from '../math';
+import { add, cross, length, scale, sub, type Vec3 } from '../math';
 import type { Sdf1Layout } from '../mission/breach';
-import { dashRoute, type Phase } from '../mission/sequencer';
+import { HULL_PAD, inAtTheMouth, type Phase } from '../mission/sequencer';
 import type { LineId, LineUp, MissionText } from './lines';
 
 /** Every number is Scout's pick (#3829), there to change by playing. */
@@ -30,7 +30,7 @@ export const NUDGE = {
 	/** Gone, the breach line stays away this long. */
 	breachRestMs: 20_000,
 	/** How often the way round to the hole is looked for again. */
-	wayMs: 250
+	wayMs: 500
 };
 
 /** The way to the hole from where the player is. */
@@ -180,21 +180,62 @@ function heading(n: Nudge, off: number, dtMs: number, holdMs = Infinity): Nudge 
 }
 
 /** The point looked for in front of the hole: its own middle lies a hand's breadth off the hull. */
-const DOORSTEP = 20;
+const DOORSTEP = 60;
+/** Room the craft wants on every side of its line, metres: a point just past an edge is not flyable. */
+const ROOM = 60;
+
+/** The ways straight out of the ship's box from `from`, inside it, nearest first; `from` itself outside. */
+function waysOut({ hull }: Sdf1Layout, from: Vec3): Vec3[] {
+	const axes = ['x', 'y', 'z'] as const;
+	const lo = (a: (typeof axes)[number]) => hull.min[a] - HULL_PAD;
+	const hi = (a: (typeof axes)[number]) => hull.max[a] + HULL_PAD;
+	if (axes.some((a) => from[a] <= lo(a) || from[a] >= hi(a))) return [from];
+	return axes
+		.flatMap((a) => [
+			{ ...from, [a]: lo(a) - 1 },
+			{ ...from, [a]: hi(a) + 1 }
+		])
+		.sort((p, q) => length(sub(p, from)) - length(sub(q, from)));
+}
+
+/** Whether there is room to fly from `from` to `to`. */
+function roomy(from: Vec3, to: Vec3, clear: Seen['clear']): boolean {
+	if (!clear(from, to)) return false;
+	const d = sub(to, from);
+	const l = length(d);
+	if (l < ROOM) return true;
+	const f = scale(d, 1 / l);
+	const side = cross(f, Math.abs(f.y) > 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 });
+	const right = scale(side, ROOM / length(side));
+	const up = cross(right, f);
+	// All round it, and halfway out: the bow of a carrier is narrow enough to slip between four lines.
+	for (let k = 0; k < 8; k++) {
+		const a = (k * Math.PI) / 4;
+		const r = k % 2 ? 0.5 : 1;
+		const o = add(scale(right, r * Math.cos(a)), scale(up, r * Math.sin(a)));
+		if (!clear(add(from, o), add(to, o))) return false;
+	}
+	return true;
+}
 
 /**
- * The way to the hole from `from`: straight at it when it can be seen, else the
- * intruder's own way round the ship (mission/sequencer `dashRoute`), cut short
- * to the furthest point along it that is in plain sight.
+ * The way to the hole from `from`: straight at it when there is room to fly
+ * there, else out of the ship's box and round it as the intruder goes
+ * (mission/sequencer `inAtTheMouth`), cut short to the furthest point along
+ * that there is room to fly to. The hole is given only when it is in sight.
  */
 export function wayToBreach(ship: Sdf1Layout, from: Vec3, clear: Seen['clear']): Way {
 	const { center, normal } = ship.breach;
 	const door = add(center, scale(normal, DOORSTEP));
-	// Its first point is where it starts, its last two the hole and the far side of it.
-	const points = [...dashRoute(from, ship).slice(1, -2), door];
-	let i = points.length - 1;
-	while (i > 0 && !clear(from, points[i]!)) i--;
+	const outs = waysOut(ship, from);
+	const out =
+		outs.find((p) => roomy(from, p, clear)) ?? outs.find((p) => clear(from, p)) ?? outs[0]!;
+	// Its last two are the hole and the far side of it.
+	const points = [...(out === from ? [] : [out]), ...inAtTheMouth(ship, out).slice(0, -2), door];
+	const last = points.length - 1;
+	let i = last;
+	while (i > 0 && !roomy(from, points[i]!, clear)) i--;
 	let rest = 0;
-	for (let k = i + 1; k < points.length; k++) rest += length(sub(points[k]!, points[k - 1]!));
-	return { at: i === points.length - 1 ? center : points[i]!, rest };
+	for (let k = i + 1; k <= last; k++) rest += length(sub(points[k]!, points[k - 1]!));
+	return { at: i === last ? center : points[i]!, rest };
 }
