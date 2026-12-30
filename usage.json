@@ -1,6 +1,6 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-30T08:51:21.098Z",
+  "updated_at": "2026-12-30T09:15:11.286Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 30,
@@ -9,13 +9,13 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-30T08:19:14.617Z",
+    "updated_at": "2026-12-30T08:51:27.881Z",
     "five_hour": {
-      "remaining_percentage": 88,
+      "remaining_percentage": 84,
       "resets_at": "2026-12-30T11:58:19Z"
     },
     "seven_day": {
-      "remaining_percentage": 18,
+      "remaining_percentage": 17,
       "resets_at": "2027-01-02T23:00:24Z"
     },
     "note": "Gemini models only, percent REMAINING (not used). Read once per Tower sweep, about every 30 min."
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-29T08:51:27.779Z",
+      "since": "2026-12-29T09:15:21.423Z",
       "by_agent": {
         "tower": {
-          "input": 1884,
-          "output": 802722,
-          "cache_write": 7339117,
-          "cache_read": 117919826,
-          "messages": 854
+          "input": 1860,
+          "output": 788880,
+          "cache_write": 7206185,
+          "cache_read": 116003827,
+          "messages": 842
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 4648,
-          "output": 1979064,
-          "cache_write": 18286729,
-          "cache_read": 312218872,
-          "messages": 2104
+          "input": 4670,
+          "output": 1985894,
+          "cache_write": 18387457,
+          "cache_read": 313399455,
+          "messages": 2114
         }
       }
     }
