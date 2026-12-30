@@ -118,6 +118,14 @@ const EXPECTED: Readonly<
 	// Those houses worn down: every colour is already the worn one, named by its hex.
 	homes: {
 		Home_cfc6ae: null
+	},
+	// Standing ruins prepared for the outer Earth town (#3405): every colour is already set.
+	wornRuins: {
+		Ruin_b67658: null
+	},
+	// Earth salvage props and wrecked Alpha (#3444): every colour is already set.
+	salvage: {
+		Salvage_b56c3b: null
 	}
 };
 
@@ -125,7 +133,9 @@ const EXPECTED: Readonly<
 const LEAST_MATERIALS: Partial<Record<Eh98Pack, number>> = {
 	kitbash: 5,
 	utilities: 45,
-	station: 6
+	station: 6,
+	wornRuins: 10,
+	salvage: 10
 };
 
 const roleOf = (pack: Eh98Pack, name: string) => {

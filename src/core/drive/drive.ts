@@ -158,13 +158,13 @@ export interface DriveTuning {
 	readonly air: boolean;
 	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
 	readonly gasButton: boolean;
-	/** A bike lifts a wheel for its rider's hands (#3235, `?wheelie=on`, ./wheelie). Absent: both stay down. */
+	/** A bike lifts a wheel for its rider's hands (#3235, #3378, standard on Earth since #3731, `?wheelie=off`, ./wheelie). Absent: both stay down. */
 	readonly wheelie?: WheelieTuning;
-	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, `?skid=on`, ./skid). Absent: it brakes first. */
+	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, standard on Earth since #3731, `?skid=off`, ./skid). Absent: it brakes first. */
 	readonly skid?: SkidTuning;
-	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, `?bootdrop=on`, ./bootDrop). Absent: landing does nothing to them. */
+	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, standard on Earth since #3731, `?bootdrop=off`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
-	/** Brake and full steer at speed slides the Cyclone round (#3587, `?brakeslide=on`, ./brakeSlide). Absent: it brakes and steers. */
+	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
 }
 
@@ -612,6 +612,8 @@ export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
 	const vx = (car.x - d.x) * perS,
 		vz = (car.z - d.z) * perS;
 	const carried = Math.hypot(vx, vz) <= RIDE_MOST;
+	// Driver left it in mid-air (#3777): keep its fall so it lands cleanly with its passenger.
+	const falling = car.drivenBy === undefined && car.vy !== undefined;
 	return {
 		...next,
 		x: car.x,
@@ -622,10 +624,11 @@ export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
 		dead: car.dead,
 		vx: carried ? vx : 0,
 		vz: carried ? vz : 0,
-		vy: 0,
+		vy: falling ? car.vy! : 0,
 		// The springs' lean crosses the wire in the tilt (core/net/mp/cars `rideOf`).
 		roll: 0,
 		pitch: 0,
+		...(falling ? { air: true as const } : {}),
 		...(car.tilt ? { tilt: car.tilt } : {}),
 		...(car.drivenBy !== undefined ? { drivenBy: car.drivenBy } : {}),
 		...fireOf(car)
@@ -1030,7 +1033,7 @@ export interface DriveEvent {
 	readonly died?: true;
 	/** Sliding sideways this fast (m/s): the tyres' squeal. */
 	readonly slide: number;
-	/** That is the Cyclone's own slide (#3587, ./brakeSlide), which squeals as a car's tyres do. */
+	/** That is the Cyclone's own slide (#3587, ./brakeSlide), heard as its tyres' own (#3450, ../audio/cycloneRide). */
 	readonly loose?: true;
 	/** Braking this step from this speed (m/s), the stick held against the roll: a hard one squeals. */
 	readonly brake?: number;
@@ -1060,6 +1063,10 @@ export interface DriveEvent {
 	readonly scrape?: DriveScrape;
 	/** It is the Cyclone's armour skidding on its boots (#3372, ./skid): `scrape` is them on the ground. */
 	readonly skid?: true;
+	/** Came down onto the ground from the air or a drop this step, at this downward speed (m/s, #3450). */
+	readonly landed?: number;
+	/** A bike's front wheel set back down on the ground after a wheelie this step (#3450). */
+	readonly wheelieDown?: true;
 }
 
 /** A car's side dragged along something (#2175): see DriveEvent `scrape`. */
@@ -1198,10 +1205,16 @@ export function stepDrive(
 	return out;
 }
 
+/** Downward speed (m/s) a vehicle must land at off a drop to emit `landed` (#3450), filtering tiny kerb/slope ticks. */
+export const LAND_MIN = 2.5;
+/** Front-wheel angle (rad) below which a falling wheelie is heard setting back down on the road (#3450). */
+export const WHEELIE_TOUCHDOWN = 0.03;
+
 /** Two short moves' events as one step's: the hardest of each, and everything either broke or struck. */
 function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
 	const bump = Math.max(a.bump ?? 0, b.bump ?? 0);
 	const brake = Math.max(a.brake ?? 0, b.brake ?? 0);
+	const landed = Math.max(a.landed ?? 0, b.landed ?? 0);
 	const smashed = [...(a.smashed ?? []), ...(b.smashed ?? [])];
 	const ram = (b.ram?.speed ?? 0) > (a.ram?.speed ?? 0) ? b.ram : a.ram;
 	const scrape = b.scrape ?? a.scrape;
@@ -1218,6 +1231,8 @@ function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
 		...(ram ? { ram } : {}),
 		...(struck.length ? { struck } : {}),
 		...(scrape ? { scrape } : {}),
+		...(landed ? { landed } : {}),
+		...(a.wheelieDown || b.wheelieDown ? { wheelieDown: true as const } : {}),
 		...(a.loose || b.loose ? { loose: true } : {})
 	};
 }
@@ -1535,7 +1550,7 @@ function stepOnce(
 		const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
 		if (Math.abs(off) < Math.PI / 2 && !loose) heading += off * Math.min(1, dt * 4);
 	}
-	// No room to swing there (#3587): one end pushed clear puts the other into something. It stays as it stood.
+	// No room to swing there (#3587): one end pushed clear puts the other into something. It stops where it stood (#3703).
 	if (swung && walled) {
 		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
 			const was = { x: c.x, z: c.z };
@@ -1544,7 +1559,12 @@ function stepOnce(
 			return Math.hypot(c.x - was.x, c.z - was.z) > SNUG;
 		});
 		if (into) {
+			const stopped = Math.hypot(vx, vz);
+			if (stopped > 0) bump = Math.max(bump ?? 0, stopped);
 			({ x, z, heading } = d);
+			vx = 0;
+			vz = 0;
+			scrape = undefined;
 			swung = 0;
 		}
 	}
@@ -1559,6 +1579,7 @@ function stepOnce(
 			? takeOff({ x, y: held ? ground : y, z }, vx, vz, ground, walls, t.kerb, t.gravity)
 			: null;
 	let flying = air;
+	let landed = 0;
 	if (thrown) {
 		({ y, vy } = thrown);
 		flying = true;
@@ -1574,23 +1595,29 @@ function stepOnce(
 			vy = 0;
 		}
 		if (Number.isFinite(ground) && y <= ground) {
+			landed = Math.max(-vy, LAND_MIN);
 			y = ground;
 			vy = 0;
 			flying = false;
 		}
 	} else if (held) {
+		if (-vy >= LAND_MIN) landed = -vy;
 		y = ground;
 		vy = 0;
 	} else {
 		vy -= t.gravity * dt;
 		y += vy * dt;
 		if (Number.isFinite(ground) && y <= ground) {
+			if (-vy >= LAND_MIN) landed = -vy;
 			y = ground;
 			vy = 0;
 		}
 		// Off a ledge, the drop more than a kerb at once: in the air till it lands.
 		else if (t.air && d.vy === 0 && y - ground > t.kerb) flying = true;
 	}
+	// Front wheel setting back down from a wheelie (#3450): fires once on the downward crossing.
+	const wheelieDown =
+		!flying && (d.wheelie ?? 0) >= WHEELIE_TOUCHDOWN && wheelie < WHEELIE_TOUCHDOWN;
 	// Its body to the ground under its four wheels (#2331): up the kerb nose first, along a slope.
 	// In the air (#3267) it turns level as it goes, to come down on its wheels.
 	const under = flying
@@ -1633,11 +1660,12 @@ function stepOnce(
 	else delete drive.wheelie;
 	if (slide) drive.slide = swung ? { ...slide, left: slide.left - Math.abs(swung) } : slide;
 	else delete drive.slide;
+	const slip = loose ? Math.hypot(vx, vz) : Math.abs(vr);
 	return {
 		drive,
 		event: {
-			slide: air ? 0 : loose ? going : Math.abs(vr),
-			...(loose && going > 0 ? { loose: true } : {}),
+			slide: air ? 0 : slip,
+			...(loose && slip > 0 ? { loose: true } : {}),
 			...(bump ? { bump } : {}),
 			...(died ? { died: true } : {}),
 			...(brake ? { brake } : {}),
@@ -1645,7 +1673,9 @@ function stepOnce(
 			...(smashed.length ? { smashed } : {}),
 			...(ram ? { ram } : {}),
 			...(struck.length ? { struck } : {}),
-			...(scrape ? { scrape } : {})
+			...(scrape ? { scrape } : {}),
+			...(landed ? { landed } : {}),
+			...(wheelieDown ? { wheelieDown: true as const } : {})
 		}
 	};
 }
@@ -1743,9 +1773,11 @@ export function seatedPilot(
  */
 export const GET_OUT_SPEED = 1.5;
 
-/** Slow enough to get out (#1344): its ground speed at or under `GET_OUT_SPEED`. */
-export function slowEnoughToLeave(d: Pick<Drive, 'vx' | 'vz'>): boolean {
-	return Math.hypot(d.vx, d.vz) <= GET_OUT_SPEED;
+/** Slow enough to get out (#1344, #3777): on the ground, with ground speed at or under `GET_OUT_SPEED`. */
+export function slowEnoughToLeave(
+	d: Pick<Drive, 'vx' | 'vz'> & Partial<Pick<Drive, 'vy' | 'air'>>
+): boolean {
+	return !d.air && !(d.vy ?? 0) && Math.hypot(d.vx, d.vz) <= GET_OUT_SPEED;
 }
 
 /**

@@ -4,8 +4,9 @@
  * tank. Dry, the bike rolls to a stop and its rider is on foot, looking for a
  * cell to bring back.
  *
- * David: "I like the simplicity of keeping it the same thing." It is what the
- * Cyclone runs on now, and what the trucks will take (#2903). It is not the
+ * It is power and nothing else: the trucks take scrap (#3438, ./scrap), David's
+ * change of 2026-12-27 to "I like the simplicity of keeping it the same thing", so
+ * that a pilot can save. It is not the
  * city's Protoculture, which is Minmei's dolls and a wallet (core/economy).
  *
  * A cell near the pilot flies to them (#3436, ./pickups): on to their belt, or
@@ -26,8 +27,10 @@ import { reachOf } from '../collision/reach';
 import { drop, type Hand } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { Bar } from '../meters/meters';
+import { atAlphaWreck } from './alphaWreck';
 import { CELLS } from './cellTuning';
 import type { ThrownCell } from './decoy';
+import { atOfficeStair } from './officeStair';
 import type { Droplet, Flying } from './pickups';
 
 export { CELLS };
@@ -146,7 +149,14 @@ export function cellSpots(
 		});
 	const lay = (x: number, z: number, building: number | null): boolean => {
 		const at = { x, y: groundTop(layout, x, z), z };
-		if (!offRoad(x, z) || !clearOf(solid, at, SPOTS.clear) || taken(x, z)) return false;
+		if (
+			!offRoad(x, z) ||
+			!clearOf(solid, at, SPOTS.clear) ||
+			taken(x, z) ||
+			atOfficeStair(layout.officeStair, x, z, 0.5) ||
+			atAlphaWreck(layout.alpha, x, z, 0.5)
+		)
+			return false;
 		out.push({ ...at, building });
 		return true;
 	};

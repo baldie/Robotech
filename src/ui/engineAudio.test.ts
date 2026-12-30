@@ -680,15 +680,24 @@ describe('the audio probe (#109)', () => {
 		const names = new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')));
 		names.delete('catapult');
 		names.delete('whoosh');
-		// The city's bed (#225) is loaded by ui/cityAudio, the car alarms
-		// (#430) by ui/carAlarmAudio, the trams' run (#1016) by ui/tramAudio, the
-		// driven car's idle (#810) by ui/driveAudio and the fires (#3452) by
-		// ui/fireAudio, not the engine.
+		// The city's bed (#225) is loaded by ui/cityAudio, Earth's bed (#3689)
+		// by ui/earthBedAudio, the car alarms (#430) by ui/carAlarmAudio, the
+		// trams' run (#1016) by ui/tramAudio, the driven car's idle (#810) by
+		// ui/driveAudio, the fires (#3452) by ui/fireAudio and the sandstorm's
+		// wind (#3464) by ui/windAudio, not the engine.
+		// The Cyclone armour's glide (#3449) is loaded by ui/armourJetsAudio,
+		// Earth's pour loop (#3457) by ui/earthCellAudio, and Earth's salvage
+		// loops (#3465) by ui/scrapAudio.
 		const engine = Object.keys(loops).filter(
 			(n) =>
 				n !== 'city_ambiance_loop' &&
+				n !== 'earth_ambiance_loop' &&
 				n !== 'monorail_movement_loop' &&
+				n !== 'earth_armour_jets_loop' &&
 				n !== 'fire_crackle_loop' &&
+				n !== 'earth_pour_loop' &&
+				n !== 'earth_storm_loop' &&
+				!n.startsWith('earth_salvage_loop_') &&
 				!n.startsWith('car_alarm_') &&
 				!n.endsWith('_idling_loop')
 		);
@@ -1159,6 +1168,7 @@ describe('the MIA hush (#637)', () => {
 		const env = shot!.connected[0] as FakeGain;
 		const own = env.connected[0] as FakeGain;
 		expect(own).not.toBe(nodes().master);
+		expect(audio.bus()?.own).toBe(own);
 		expect(own.connected).toEqual([ctx().destination]);
 		expect(own.gain.value).toBe(1);
 		audio.hush(true);
@@ -1225,7 +1235,9 @@ describe('muffled indoors (#719)', () => {
 		audio.resume();
 		await settle();
 		const master = ctx().gains[0]!;
-		expect(audio.bus()).toEqual({ ctx: ctx(), out: master });
+		expect(audio.bus()).toMatchObject({ ctx: ctx(), out: master });
+		expect(audio.bus()?.outside).toBeUndefined();
+		expect(audio.bus()?.thump).toBeUndefined();
 		expect(ctx().filters.some((f) => f.type === 'lowshelf')).toBe(false);
 		audio.muffle(true);
 		expect(ctx().gains.every((g) => g.gain.tau !== MUFFLE_TAU)).toBe(true);
@@ -1397,7 +1409,8 @@ describe('tunnel acoustics (#2225)', () => {
 		expect(delay.delayTime.value).toBeLessThanOrEqual(0.05);
 		const input = ctx().gains.find((g) => g.connected.includes(delay))!;
 		expect(input).toBeDefined();
-		expect(audio.bus()).toEqual({ ctx: ctx(), out: input });
+		expect(audio.bus()).toMatchObject({ ctx: ctx(), out: input });
+		expect(audio.bus()?.outside).toBeUndefined();
 		const dry = input.connected.find((n) => n !== delay) as FakeGain;
 		expect(dry.connected).toEqual([master]);
 		expect(dry.gain.value).toBe(1);

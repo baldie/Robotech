@@ -215,7 +215,10 @@ function roundsOf({ places, layout }: ScoutWorld): readonly number[] {
 	let mine = streets.get(places);
 	if (!mine) {
 		const on = (p: Spot) =>
-			layout.streets.some((r) => Math.abs((r.axis === 'x' ? p.z : p.x) - r.at) < 1e-6);
+			layout.streets.some((r) => {
+				const [along, across] = r.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
+				return Math.abs(across - r.at) < 1e-6 && along >= r.from - 1e-6 && along <= r.to + 1e-6;
+			});
 		mine = places.rounds.flatMap((p, k) =>
 			p.plant === undefined && p.building === undefined && on(p) ? [k] : []
 		);
@@ -240,9 +243,15 @@ function nextRound(w: ScoutWorld, been: ScoutMind['been'], ms: number, here: Spo
 }
 
 /** One stood at `spot`, on its rounds, knowing nothing. */
-export function enforcerAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
-	const s = scoutAt(w, spot, heading, id);
-	const ground = enforcerGround(w.layout, w.world);
+export function enforcerAt(
+	w: ScoutWorld,
+	spot: Spot,
+	heading: number,
+	id = 1,
+	fallen?: (building: number) => boolean
+): Scout {
+	const s = scoutAt(w, spot, heading, id, fallen);
+	const ground = enforcerGround(w.layout, w.world, fallen);
 	const position = onGround(ground, ground.free(spot));
 	return {
 		...s,
@@ -259,8 +268,8 @@ type Fallen = (building: number) => boolean;
 
 /** Whether, stood at `here`, its beam would get as far as `at`: through as many houses as it can, and no further, and never through its own plant (`shelter`). */
 function reaches(w: ScoutWorld, here: Vec3, at: Vec3, fallen?: Fallen, shelter?: Shelter): boolean {
-	if (shelter?.(here, at)) return false;
 	const from = muzzleOf({ position: here, heading: toward(here, at) });
+	if (shelter?.(here, at) || shelter?.(from, at)) return false;
 	const target = over(at, ENFORCER.at);
 	const { to } = beamLine(w, from, target, fallen);
 	return apart(from, to) >= apart(from, target) - 0.5;
@@ -352,10 +361,10 @@ export function stepEnforcer(
 		thinkMs: was.mind.thinkMs - dtMs
 	};
 
-	// Never through its own plant (#3586): the lights in its guns go out, and the ball at its chin.
+	// Never through its own plant (#3586, #3733): the lights in its guns go out, and the ball at its chin.
 	const barred = holdsFire(
 		shelter,
-		[here],
+		[here, muzzleOf(was), ...chinOf(was)],
 		[lead, phase === 'lights' ? aim : null, gun.heldMs === null ? null : target]
 	);
 	if (barred) {

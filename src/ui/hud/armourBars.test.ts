@@ -26,4 +26,15 @@ describe('the Cyclone’s bars in armour (#2915)', () => {
 		expect(level(0, 2)).toBe(0);
 		expect(armourLoaded(at(2500), ARMOUR)).toBe(0.5);
 	});
+	it('grows the missiles bar to an upgraded salvo size (#3439)', () => {
+		const bars = (
+			armourBars as (
+				d: unknown,
+				h: number,
+				t: typeof ARMOUR,
+				salvo?: number
+			) => ReturnType<typeof armourBars>
+		)({ health: 3, armour }, 3, ARMOUR, 8)!;
+		expect(bars.missiles).toEqual({ level: 8, max: 8 });
+	});
 });

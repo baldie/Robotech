@@ -3,7 +3,7 @@
 // Render only reads: the kick is the gun's own wait, the jolt the blow's own grace.
 import { ARMOUR, inArmour, standsArmoured } from '../../core/drive/armour';
 import type { Drive } from '../../core/drive/drive';
-import { approach, smoothstep } from '../../core/math';
+import { approach, clamp, smoothstep } from '../../core/math';
 import { strideLengthAt, type Pilot } from '../../core/onfoot/pilot';
 import { leanOf, type StancePose } from './cycloneStance';
 
@@ -11,10 +11,15 @@ import { leanOf, type StancePose } from './cycloneStance';
 const EASE = {
 	up: 0.05,
 	down: 0.25,
+	// Into and out of the braced firing stance (#3695).
+	braceIn: 0.08,
+	braceOut: 0.22,
 	settle: 0.12,
 	lean: 0.12,
-	air: 0.07,
+	air: 0.08,
+	airLand: 0.08,
 	squat: 0.05,
+	squatUp: 0.09,
 	skid: 0.07,
 	light: 0.03,
 	out: 0.08,
@@ -25,6 +30,8 @@ const EASE = {
 	strafe: 0.09,
 	strafeLand: 0.07
 } as const;
+/** Soft landing knee bend (#3695): squat amplitude and duration (ms) for short hops up to full-height jumps. */
+const LAND = { soft: 0.44, hard: 0.72, ms: 260, extraMs: 100, minSpeed: 3 } as const;
 /** Sideways speed (m/s) deadzone and full-pose threshold for airborne strafing (#3657). */
 const STRAFE = { dead: 0.4, full: 4.5 } as const;
 /** Ms after a round or a salvo with the arms still up. */
@@ -51,15 +58,26 @@ export type Walker = Pick<Pilot, 'pitch' | 'stride' | 'gait'>;
 /** Rising at this (m/s) it is all in its jump's push; falling at it, all reaching for the ground. */
 const RISING = 6;
 
-/** The armour of one Cyclone, eased frame to frame; null for a motorcycle. */
+/**
+ * The armour of one Cyclone, eased frame to frame; null for a motorcycle.
+ * `landed` is core's word that it came down (`RunStep.armour.landed`, m/s): the
+ * next frame's knees bend for it.
+ */
 export function createArmourLook() {
 	let aim = 0;
+	let brace = 0;
 	let launch = 0;
 	let settle = 0;
-	// Off the ground, and on its knees after (#3299).
+	// Off the ground, and on its knees after (#3299, #3694, #3695).
 	let air = 0;
+	let rise = 0;
 	let airStrafe = 0;
 	let squat = 0;
+	// Core's landing (m/s) not yet drawn, and the knee bend it set going (#3695).
+	let touched = 0;
+	let landMs = 0;
+	let landDur = 1;
+	let landPeak = 0;
 	let burn = 0;
 	// Leaning back on its heels (#3372).
 	let skid = 0;
@@ -71,23 +89,27 @@ export function createArmourLook() {
 	// Its lean, which a wall that stops it dead must not take at once (#3303).
 	let lean = { ahead: 0, right: 0 };
 	let last = Number.NaN;
-	return (drive: Drive | null, pilot: Walker | null, clock: number): ArmourLook | null => {
+	const clear = () => {
+		aim = brace = launch = settle = air = rise = airStrafe = squat = burn = skid = hover = ran = 0;
+		touched = landMs = landPeak = 0;
+		landDur = 1;
+		steps = 1;
+		lean = { ahead: 0, right: 0 };
+	};
+	const at = (drive: Drive | null, pilot: Walker | null, clock: number): ArmourLook | null => {
+		if (clock < last) clear();
 		const dt = Math.min(100, Math.max(0, clock - last)) || 0;
 		last = clock;
 		const a = drive?.armour;
 		if (!drive || !a || !inArmour(drive)) {
-			aim = launch = settle = air = airStrafe = squat = burn = skid = hover = ran = 0;
-			steps = 1;
-			lean = { ahead: 0, right: 0 };
+			clear();
 			return null;
 		}
 		const stands = standsArmoured(drive);
 		// Folding, it goes out of its stance as it goes into the change: never at once.
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
-			aim = launch = settle = air = airStrafe = squat = burn = skid = hover = ran = 0;
-			steps = 1;
-			lean = { ahead: 0, right: 0 };
+			clear();
 			return { k: a.k, stance: null };
 		}
 		const { gun, missiles: m } = a;
@@ -96,10 +118,35 @@ export function createArmourLook() {
 		const toward = (from: number, to: number) =>
 			approach(from, to, dt, to > from ? EASE.up : EASE.down);
 		aim = toward(aim, fires ? 1 : 0);
+		brace = approach(brace, fires ? 1 : 0, dt, fires ? EASE.braceIn : EASE.braceOut);
+		if (!fires && brace < 1e-3) brace = 0;
 		launch = toward(launch, launches ? 1 : 0);
 		if (stands) settle = approach(settle, 1, dt, EASE.settle);
-		air = approach(air, drive.air ? 1 : 0, dt, EASE.air);
-		squat = approach(squat, (a.bent?.ms ?? 0) / ARMOUR.jump.bentMs, dt, EASE.squat);
+		if (drive.air) {
+			// Off again already: a jump never waits for the knees.
+			touched = landMs = 0;
+		} else if (touched) {
+			// Brief knee bend & hip drop even on short hops (#3695).
+			const impact = clamp(
+				(touched - LAND.minSpeed) / (ARMOUR.legs.landFull - LAND.minSpeed),
+				0,
+				1
+			);
+			landPeak = LAND.soft + (LAND.hard - LAND.soft) * impact;
+			landDur = LAND.ms + LAND.extraMs * impact;
+			landMs = landDur;
+			touched = 0;
+		} else if (landMs > 0) {
+			landMs = Math.max(0, landMs - dt);
+		}
+		const riseWant = drive.air ? smoothstep(-RISING, RISING, drive.vy) : 0;
+		rise = drive.air && air < 1e-3 ? riseWant : approach(rise, riseWant, dt, EASE.air);
+		air = approach(air, drive.air ? 1 : 0, dt, drive.air ? EASE.air : EASE.airLand);
+		if (!drive.air && air < 1e-3) air = 0;
+		const landSquat = landMs > 0 ? landPeak * (landMs / landDur) : 0;
+		const squatWant = drive.air ? 0 : Math.max((a.bent?.ms ?? 0) / ARMOUR.jump.bentMs, landSquat);
+		squat = approach(squat, squatWant, dt, squatWant > squat ? EASE.squat : EASE.squatUp);
+		if (squatWant === 0 && squat < 1e-3) squat = 0;
 		// Into its glide from a stand, a landing or a skid, its legs never start to run.
 		if (a.hover && ran < 0.2) steps = 0;
 		steps = approach(steps, a.hover ? 0 : 1, dt, a.hover ? EASE.rise : EASE.set);
@@ -137,10 +184,11 @@ export function createArmourLook() {
 				lean: { ahead: settle * lean.ahead, right: settle * lean.right },
 				pitch: settle * pilot.pitch,
 				aim: settle * aim,
+				brace: settle * brace,
 				kick: gun.fired ? settle * Math.min(1, gun.waitMs / ARMOUR.gun.gapMs) : 0,
 				launch: settle * launch,
 				air: settle * air,
-				rise: smoothstep(-RISING, RISING, drive.vy),
+				rise,
 				...(airStrafe !== 0 ? { airStrafe: settle * airStrafe } : {}),
 				squat: settle * squat,
 				skid: settle * skid,
@@ -152,4 +200,9 @@ export function createArmourLook() {
 			}
 		};
 	};
+	return Object.assign(at, {
+		landed(speed: number) {
+			touched = Math.max(touched, speed);
+		}
+	});
 }

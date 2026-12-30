@@ -31,8 +31,7 @@
  * does it too; its own state is on its record (`Scout.soldier`). Its quarry is
  * handed to `stepSoldier`. Engine-free, on the fixed tick, nothing random.
  *
- * Taste call (taste:pacing): every number is a guess, not yet
- * seen by David.
+ * Kept by David, standard on Earth (#3745); `?bigger=off` is the debug kill switch.
  */
 import type { CityLayout } from '../city/layout';
 import {
@@ -52,7 +51,7 @@ import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
 import { heeds, housePosts, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
-import { onGround, openGround, stepOn, type OpenGround, type Spot } from './openGround';
+import { onGround, openGround, sameFallen, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	scoutAt,
@@ -128,12 +127,12 @@ export const SOLDIER = {
 /** Its senses in guide/alert's words. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SOLDIER, lookMs: 0 };
 
-/** Who comes in Earth's waves besides Scouts (`?bigger=`, Experimental): nobody, a Soldier from the fourth, Shock Troopers (#3425) from the seventh and an Enforcer (#3426) from the tenth, or one of any of them, or either Royal Command Battloid (#3432), at once. `sim`. */
+/** Who comes in Earth's waves besides Scouts (`?bigger=`, standard since #3745): in their waves by default (Soldier from wave 4, Shock Troopers #3425 from 7, Enforcer #3426 from 10, pink Royal #3432 in 13, green in 16, both from 19); `?bigger=off` is the debug kill switch, or `soldier|trooper|enforcer|pink|green` for "Meet one now". `sim`. */
 export type Bigger = 'off' | 'waves' | 'soldier' | 'trooper' | 'enforcer' | 'pink' | 'green';
 export function pickBigger(search: string): Bigger {
 	const word = new URLSearchParams(search).get('bigger')?.trim().toLowerCase();
-	const words = ['waves', 'soldier', 'trooper', 'enforcer', 'pink', 'green'] as const;
-	return words.find((w) => w === word) ?? 'off';
+	const words = ['off', 'waves', 'soldier', 'trooper', 'enforcer', 'pink', 'green'] as const;
+	return words.find((w) => w === word) ?? 'waves';
 }
 
 /** Its arm up, or coming down. */
@@ -239,7 +238,7 @@ const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, 
 const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
 
 interface KeptGround {
-	readonly down: string;
+	readonly down: readonly number[];
 	/** What had left the world as it was made (`World.gone`, one set that each run fills afresh). */
 	readonly gone: ReadonlySet<unknown>;
 	readonly ground: OpenGround;
@@ -254,15 +253,23 @@ export function soldierGround(
 	world: World,
 	fallen: (building: number) => boolean = () => false
 ): OpenGround {
-	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
-	const key = down.join();
 	const kept = grounds.get(world);
-	const gone = world.gone ?? new Set();
-	const same = kept?.gone.size === gone.size && [...gone].every((p) => kept.gone.has(p));
-	if (kept && same && kept.down === key) return kept.ground;
+	const gone = world.gone;
+	const goneSize = gone?.size ?? 0;
+	let sameGone = kept !== undefined && kept.gone.size === goneSize;
+	if (sameGone && gone)
+		for (const p of gone)
+			if (!kept!.gone.has(p)) {
+				sameGone = false;
+				break;
+			}
+	if (kept && sameGone && sameFallen(layout.buildings.length, fallen, kept.down))
+		return kept.ground;
+	const down: number[] = [];
+	for (let k = 0; k < layout.buildings.length; k++) if (fallen(k)) down.push(k);
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
 	const ground = openGround(layout, boxes, down, SOLDIER.ground);
-	grounds.set(world, { down: key, gone: new Set(gone), ground });
+	grounds.set(world, { down, gone: new Set(gone), ground });
 	return ground;
 }
 
@@ -308,9 +315,15 @@ function nextRound(
 }
 
 /** A Soldier stood at `spot`, on its rounds, knowing nothing. */
-export function soldierAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
-	const s = scoutAt(w, spot, heading, id);
-	const ground = soldierGround(w.layout, w.world);
+export function soldierAt(
+	w: ScoutWorld,
+	spot: Spot,
+	heading: number,
+	id = 1,
+	fallen?: (building: number) => boolean
+): Scout {
+	const s = scoutAt(w, spot, heading, id, fallen);
+	const ground = soldierGround(w.layout, w.world, fallen);
 	const position = onGround(ground, ground.free(spot));
 	return {
 		...s,

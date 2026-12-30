@@ -99,3 +99,17 @@ it('fans off the side of a Cyclone sliding round, bigger than its tail, and mark
 	expect(slides.meshes).toBe(2);
 	expect(slides.puffs).toBeGreaterThan(rides.puffs);
 });
+
+it('kicks up a small puff of dust at the feet on a jump landing, even on a paved street (#3695)', () => {
+	const street = TOWN.streets.find((s) => s.axis === 'x')!;
+	const feet = { x: (street.from + street.to) / 2, y: 0, z: street.at };
+	const eye = { x: feet.x, y: 2, z: feet.z - 5 };
+	const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: false, trails: false });
+	view.land(feet, 0.35, 1000);
+	view.frame(null, null, [], 1, 1050, eye);
+	expect(view.meshes[0]!.isVisible).toBe(true);
+	expect(view.meshes[0]!.thinInstanceCount).toBeGreaterThanOrEqual(4);
+	// Fades out cleanly.
+	view.frame(null, null, [], 1, 2500, eye);
+	expect(view.meshes[0]!.isVisible).toBe(false);
+});

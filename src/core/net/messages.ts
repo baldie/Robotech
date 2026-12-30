@@ -10,6 +10,7 @@
  */
 import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
+import type { CameraZoom } from '../camera/zoom';
 import type { Sight } from '../gun/aim';
 import type { Told } from '../players/events';
 import type { RunRules } from '../run';
@@ -52,8 +53,12 @@ export const PRESSES = [
 	'ready',
 	// The pilot's hand blaster (#2896), on foot on Earth: one press, one shot.
 	'shoot',
-	// The Earth town's trucks (#2903), in TRUCK_ITEMS order.
+	// The Earth town's trucks (#2903, #3439), in TRUCK_ITEMS order.
 	'buyTank',
+	'buyBlaster',
+	'buyGun',
+	'buyMissiles',
+	'buyCanister',
 	'buyMines'
 ] as const;
 export type Press = (typeof PRESSES)[number];
@@ -80,6 +85,8 @@ export interface InputRecord {
 		readonly exitDown: boolean;
 		readonly look: number;
 		readonly aim: Sight | null;
+		/** The camera's zoom (#3396), which the guns' lines follow. Absent: the default camera. */
+		readonly zoom?: CameraZoom;
 	};
 }
 

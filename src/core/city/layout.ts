@@ -1,4 +1,5 @@
 import type { HomeId } from '../earth/homePlans';
+import type { RuinId } from '../earth/ruinPlans';
 import type { Placement } from './dressing';
 import type { Bunker } from './bunker';
 import type { PrefabId, TowerId } from './kits';
@@ -8,6 +9,8 @@ import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
 import type { Garage } from '../earth/garage';
+import type { AlphaWreck } from '../earth/alphaWreck';
+import type { OfficeStair } from '../earth/officeStair';
 import type { Patch } from '../earth/flowers';
 import type { Truck } from '../earth/trucks';
 import type { Mound } from '../earth/land';
@@ -318,6 +321,12 @@ export interface Building {
 	 * tower picks its lot (`claimable`). Absent on every other building.
 	 */
 	readonly whiteDragon?: true;
+	/**
+	 * The Earth town's small corporate office (#3444): two storeys with a flat
+	 * roof, furnished as an office (with a copier and server rack) and fitted
+	 * with an exterior metal stair (`CityLayout.officeStair`) up to its roof.
+	 */
+	readonly office?: true;
 }
 
 /**
@@ -328,8 +337,8 @@ export const claimable = (b: Building): boolean => !b.depot && !b.prefab && !b.w
 
 /** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
 export interface PrefabPlace {
-	/** Or one of the Earth town's homes (#2912, core/earth/homePrefabs): walked into, its `open` always set. */
-	readonly id: PrefabId | TowerId | HomeId;
+	/** Or one of the Earth town's homes (#2912, core/earth/homePrefabs), or a standing ruin (#3405, core/earth/ruinPlans). */
+	readonly id: PrefabId | TowerId | HomeId | RuinId;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
@@ -605,7 +614,7 @@ export interface CityLayout {
 	readonly spacyHangars?: readonly SpacyHangar[];
 	/** The Earth town's garages (#2902, core/earth/garage), one of which holds a spare Cyclone. Absent elsewhere. */
 	readonly garages?: readonly Garage[];
-	/** The Earth town's trucks (#2903, core/earth/trucks), where Protoculture is spent. Absent elsewhere. */
+	/** The Earth town's trucks (#2903, core/earth/trucks), where scrap is spent (#3438). Absent elsewhere. */
 	readonly trucks?: readonly Truck[];
 	/** The Earth town's Flowers of Life (#3227, core/earth/flowers), each with a pod of Protoculture. Absent elsewhere. */
 	readonly flowers?: readonly Patch[];
@@ -613,8 +622,12 @@ export interface CityLayout {
 	readonly yards?: readonly Placement[];
 	/** Barricades lie across the Earth town's streets (#3270, core/earth/debris). Absent elsewhere. */
 	readonly barricades?: true;
-	/** The mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
+	/** The Earth town's mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
 	readonly mesa?: Mesa;
+	/** The corporate office's exterior metal stair to its roof (#3444, core/earth/officeStair). Absent elsewhere. */
+	readonly officeStair?: OfficeStair;
+	/** The wrecked grey Alpha Fighter out in the ruins (#3444, core/earth/alphaWreck). Absent elsewhere. */
+	readonly alpha?: AlphaWreck;
 	/**
 	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
 	 * no back or side doors. Absent in the standard city.

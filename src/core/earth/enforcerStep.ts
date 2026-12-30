@@ -62,10 +62,10 @@ export function heaving(
 	const tremors: Tremor[] = [];
 	const steps: Vec3[] = [];
 	let heavy: HeavyStep = {};
-	for (const { scout, step, lit, sweeps, begins } of went) {
+	for (const { scout, step, landed, lit, sweeps, begins } of went) {
 		if (!scout.enforcer) continue;
 		// Down out of the sky it lands instead (./skyfall).
-		if (step && !scout.flight) {
+		if (step && !scout.flight && !landed) {
 			steps.push(step);
 			tremors.push({ kind: 'step', who: 'enforcer', at: step });
 		}

@@ -59,7 +59,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pickPull: 'Hold: pull',
 	// The Cyclone's tank (#2897).
 	fill: 'Hold: fill tank',
-	pickFill: 'Hold: fill tank'
+	pickFill: 'Hold: fill tank',
+	// A shining part (#3438).
+	salvage: 'Hold: salvage',
+	pickSalvage: 'Hold: salvage'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire', 'hop', 'crouch'];

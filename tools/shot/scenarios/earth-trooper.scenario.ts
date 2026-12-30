@@ -3,13 +3,13 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1729;
 
 /**
- * An Invid Shock Trooper coming for the player under a yard (#3425, Options > Experimental >
- * Bigger Invid), from their own eye at the edge of the road: `?shottrooper=` is how far off
+ * An Invid Shock Trooper coming for the player under a yard (#3425, standard since #3745),
+ * from their own eye at the edge of the road: `?shottrooper=` is how far off
  * it sets out. The ridge and the swell show the ground alone.
  */
 const trooper = (about: string, frame: number, device?: 'phone'): Scenario => ({
 	about,
-	query: `${EARTH}&bigger=waves&saddlegun=off&shottrooper=40`,
+	query: `${EARTH}&saddlegun=off&shottrooper=40`,
 	frame,
 	...(device ? { device } : {})
 });

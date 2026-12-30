@@ -49,6 +49,8 @@
 		"perf": "tsx tools/perf/perf.ts",
 		"perf:city": "tsx tools/perf/city.ts",
 		"perf:same": "tsx tools/perf/same.ts",
+		"timings": "tsx tools/perf/timings.ts",
+		"timings:cost": "tsx tools/perf/timingsCost.ts",
 		"shot": "tsx tools/shot/shot.ts",
 		"sheet": "tsx tools/shot/sheet.ts",
 		"shadows": "tsx tools/shot/shadows.ts",

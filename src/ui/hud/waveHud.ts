@@ -38,7 +38,7 @@ export function waveCounter(index: number): string {
 	return `Wave ${index + 1}`;
 }
 
-export type VictoryChoiceId = 'endless' | 'next' | 'again';
+export type VictoryChoiceId = 'finish' | 'endless' | 'next' | 'again';
 
 export interface VictoryChoice {
 	readonly id: VictoryChoiceId;
@@ -56,6 +56,18 @@ export function victoryChoices(nextBiome: string | null): VictoryChoice[] {
 		{ id: 'endless', label: 'Go for high score (Endless wave)' },
 		...(nextBiome ? [{ id: 'next' as const, label: 'Continue to next level' }] : []),
 		{ id: 'again', label: 'Fly again' }
+	];
+}
+
+/**
+ * Earth's Victory screen choices (#3411): Earth is the end of the game, so
+ * beating wave 3 offers Finish (credits, scores, title) or Endless waves,
+ * with no Continue to next level and no Fly again.
+ */
+export function earthVictoryChoices(): VictoryChoice[] {
+	return [
+		{ id: 'finish', label: 'Finish' },
+		{ id: 'endless', label: 'Go for high score (Endless wave)' }
 	];
 }
 
@@ -131,7 +143,11 @@ export function createWaveHud(parent: HTMLElement) {
  * The buttons are the menu's controls (UI design language), reached by Tab, a
  * tap, a click, or a pad's up and down and A. Also End run's screen in endless.
  */
-export function createVictory(parent: HTMLElement, onChoose: (id: VictoryChoiceId) => void) {
+export function createVictory(
+	parent: HTMLElement,
+	onChoose: (id: VictoryChoiceId) => void,
+	onOpen?: () => void
+) {
 	const screen = document.createElement('div');
 	screen.id = 'victory';
 	const stamp = document.createElement('p');
@@ -167,6 +183,9 @@ export function createVictory(parent: HTMLElement, onChoose: (id: VictoryChoiceI
 				choices.replaceChildren();
 				return;
 			}
+			// On foot the canvas holds the pointer lock (#3757): release it so the buttons can be clicked.
+			if (onOpen) onOpen();
+			else if (document.pointerLockElement) document.exitPointerLock?.();
 			stamp.textContent = view.stamp;
 			if (detail.textContent !== view.detail) detail.textContent = view.detail;
 			buttons = (view.choices ?? []).map((c) => {

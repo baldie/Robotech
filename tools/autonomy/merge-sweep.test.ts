@@ -1578,6 +1578,59 @@ describe('merge batches (#1776)', () => {
 		expect(w.members()).toEqual([1, 5]);
 	});
 
+	it('skips a held, green, up-to-date PR when it is the only one ready (#3672)', async () => {
+		const w = world({ prs: [p(1, { labels: ['held'] })] });
+		w.deps.containsMain = async () => true;
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.merges).toEqual([]);
+		expect(w.lines).toContain('#1: skip, held');
+	});
+
+	it('skips a held PR on a red main, even when it fixes main (#3672)', async () => {
+		const w = world({
+			prs: [p(1, { labels: ['held'] }), p(2, { headRef: 'fix-main-x', labels: ['held'] })],
+			mainRuns: [run('ci', 'failure')]
+		});
+		w.deps.containsMain = async () => true;
+		expect(await runSweep(w.deps)).toEqual([]);
+		expect(w.merges).toEqual([]);
+		expect(w.lines).toContain('#1: skip, held');
+		expect(w.lines).toContain('#2: skip, held');
+	});
+
+	it('still merges a green, clean PR carrying stuck in the one-at-a-time loop (#3672)', async () => {
+		const w = world({ prs: [p(1, { labels: ['stuck'] })] });
+		w.deps.containsMain = async () => true;
+		expect(await runSweep(w.deps)).toEqual([1]);
+		expect(w.merges).toEqual([[1, 'sha1']]);
+		expect(w.open).toEqual([]);
+	});
+
+	it('skips a PR that becomes held mid-sweep in the one-at-a-time loop and in a green batch (#3672)', async () => {
+		const lone = world({ prs: [p(1)] });
+		lone.deps.containsMain = async () => true;
+		lone.deps.getPr = async (n) => ({
+			headSha: `sha${n}`,
+			mergeableState: 'clean',
+			draft: false,
+			labels: ['held']
+		});
+		expect(await runSweep(lone.deps)).toEqual([]);
+		expect(lone.lines).toContain('#1: skip, held');
+
+		const batch = world({ prs: [p(1), p(2)] });
+		await runSweep(batch.deps);
+		batch.setBatch(GREEN());
+		batch.deps.getPr = async (n) => ({
+			headSha: `sha${n}`,
+			mergeableState: 'clean',
+			draft: false,
+			labels: n === 2 ? ['held'] : []
+		});
+		expect(await runSweep(batch.deps)).toEqual([1]);
+		expect(batch.closed.at(-1)!.why).toContain('#2 is now held');
+	});
+
 	it('red main (#1678): closes the open batch and merges only the fix', async () => {
 		const w = world({ prs: [p(1), p(2), p(3, { headRef: 'fix-main-x' })] });
 		await runSweep(w.deps);
@@ -1911,7 +1964,8 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 		const spec: [string, string[]][] = [
 			['ci', []],
 			['visual', []],
-			['ci fast', ['Run npm run ci:fast']],
+			['ci fast 1/2', ['Run npm run ci:fast -- --shard 1/2']],
+			['ci fast 2/2', ['Run npm run ci:fast -- --shard 2/2']],
 			['ci sweep 1/3', ['Sweeps (every one)']],
 			['ci sweep 2/3', ['Sweeps (every one)']],
 			['ci sweep 3/3', ['Sweeps (every one)']],
@@ -2119,7 +2173,9 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			[
 				'docs-only ci fast',
 				fullJobs({
-					'ci fast': { steps: { 'Run npm run ci:fast': { conclusion: 'skipped' } } }
+					'ci fast 2/2': {
+						steps: { 'Run npm run ci:fast -- --shard 2/2': { conclusion: 'skipped' } }
+					}
 				})
 			],
 			[
@@ -2425,9 +2481,9 @@ describe('same-tree green ci.yml fallback for main (#3647)', () => {
 			const job = after('    name: visual shadows\n', '    name: visual shade\n');
 			expect(job).toContain('job "visual shade"');
 			expect(job).toContain('job "visual shadows"');
-			expect(after('        run: npm run ci:fast\n', '        run: npm run ci:quick\n')).toContain(
-				'"Run npm run ci:fast"'
-			);
+			const fast = after('        run: npm run ci:fast -- ', '        run: npm run ci:quick -- ');
+			expect(fast).toContain('"Run npm run ci:fast -- --shard 1/2"');
+			expect(fast).toContain('"Run npm run ci:fast -- --shard 2/2"');
 			expect(after('- name: Accessibility\n', '- name: A11y\n')).toContain('"Accessibility"');
 		});
 

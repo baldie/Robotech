@@ -6,6 +6,7 @@ import { furnishOfficeFloor, planOfficeFloor, siteOf } from '../city/office';
 import { shopFitOf } from '../city/shopFit';
 import { furnitureBoxes } from '../onfoot/furniture';
 import { walkable } from '../city/walkable.checks';
+import { isRuinId } from './ruinPlans';
 import { TOWN, townLayout } from './town';
 
 /** Half the pilot's width, and the grid a house is walked on (m). */
@@ -73,6 +74,7 @@ export function checkHouses(seed: number): string[] {
 	const interiors = createInteriors(layout, TOWN.houses);
 	const bad: string[] = [];
 	layout.buildings.forEach((b, id) => {
+		if (b.prefab && isRuinId(b.prefab.id)) return;
 		const inside = interiors.interiorFor(id);
 		const uses = new Set<string>();
 		inside.floors.forEach((f, k) => {
@@ -83,7 +85,10 @@ export function checkHouses(seed: number): string[] {
 			if (!f.perimeter.some((w) => w.glass.length)) bad.push(`${at}: no window`);
 			for (const d of doorsCutOff(inside, k)) bad.push(`${at}: ${d}`);
 			for (const p of [...furnishOfficeFloor(inside, k), ...shopFitOf(inside, k)]) {
-				if (/^(vending|furniture)\//.test(p.item) || /office\/(desk|monitor|chair)/.test(p.item))
+				if (
+					/^(vending|furniture)\//.test(p.item) ||
+					(!b.office && /office\/(desk|monitor|chair)/.test(p.item))
+				)
 					bad.push(`${at}: ${p.item} in a house`);
 				if (isShell(p.item)) continue;
 				// Down, it rests on its depth, and its height lies along the floor.
@@ -104,7 +109,7 @@ export function checkHouses(seed: number): string[] {
 							bad.push(`${at}: a wall across a window`);
 					}
 		});
-		if (!b.parts[0]!.shops)
+		if (!b.parts[0]!.shops && !b.office)
 			for (const u of ['living', 'kitchen'])
 				if (!uses.has(u)) bad.push(`seed ${seed}, house ${id}: no ${u}`);
 	});

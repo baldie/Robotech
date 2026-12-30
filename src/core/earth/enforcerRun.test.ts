@@ -31,7 +31,7 @@ const { layout } = world;
 const rulesFor = (words: string): RunRules =>
 	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
 const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
-const rules = rulesFor('&bigger=waves');
+const rules = rulesFor('');
 const isOne = (s: Scout) => s.kind === 'enforcer';
 const STILL = hands();
 const WALKS = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
@@ -64,14 +64,14 @@ const mid = { x: (plan.x0 + plan.x1) / 2, z: (plan.z0 + plan.z1) / 2 };
 const SAND = at(0, 420);
 
 describe('when it comes (#3426)', () => {
-	it('is one, from wave 10, with Scouts alone in that one; none with the switch off', () => {
+	it('is one, from wave 10 by default, with Scouts alone in that one; none with ?bigger=off', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => enforcerCount(k));
 		expect(counts.slice(0, 10)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
 		expect(Math.max(...counts)).toBe(1);
 		expect([soldierCount(9), trooperCount(9)]).toEqual([0, 0]);
 		// None in the thirteenth and sixteenth, each a Royal Command Battloid's own; all three, from the nineteenth.
 		for (const wave of [9, 10, 11, 13, 14, 16, 19]) {
-			const all = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`)).scouts!;
+			const all = begin(rulesFor(`&at=chase&wave=${wave}`)).scouts!;
 			expect(all).toHaveLength(invidCount(wave - 1));
 			expect(all.filter(isOne), `wave ${wave}`).toHaveLength(
 				wave < 10 || wave === 13 || wave === 16 ? 0 : 1
@@ -80,7 +80,7 @@ describe('when it comes (#3426)', () => {
 			expect(all.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 			expect(all.filter((s) => s.trooper)).toHaveLength(trooperCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=10')).scouts!.some(isOne)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=10&bigger=off')).scouts!.some(isOne)).toBe(false);
 	});
 
 	it('Meet one now puts one in the first wave with a few Scouts, off the score', () => {
@@ -90,7 +90,7 @@ describe('when it comes (#3426)', () => {
 	});
 
 	it('comes down out of the sky, shakes the ground as it lands, and walks in', () => {
-		const r = rulesFor('&at=chase&wave=10&bigger=waves');
+		const r = rulesFor('&at=chase&wave=10');
 		const { run, steps } = play({ ...begin(r), drive: undefined } as unknown as Run, 48, r);
 		const lands = steps.flatMap((s) => s.tremors ?? []).filter((t) => t.kind === 'land');
 		expect(lands.some((t) => t.who === 'enforcer')).toBe(true);
@@ -222,7 +222,7 @@ describe('beating it (#3426)', () => {
 	});
 
 	it('is worth ten of a Scout to the score, and counted once', () => {
-		const r = rulesFor('&at=chase&wave=10&bigger=waves');
+		const r = rulesFor('&at=chase&wave=10');
 		const run = begin(r);
 		const one = run.scouts!.find(isOne);
 		expect(one).toBeDefined();

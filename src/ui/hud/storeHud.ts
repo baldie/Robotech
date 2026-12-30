@@ -68,8 +68,10 @@ export interface StoreChip {
 }
 
 export interface StoreHudView {
-	/** The wallet's; null on Earth (#2903), where the Cyclone's tank is the purse and its bar the count. */
+	/** The wallet's; null on Earth (#2903), where a truck is paid in `scrap`. */
 	readonly dolls: number | null;
+	/** What the pilot has to spend at a truck (#3438). Absent at a depot. */
+	readonly scrap?: number;
 	/** Whole seconds to the next wave, or null with no countdown on. */
 	readonly left: number | null;
 	/** The Ready chip's glyph, or null on touch. */
@@ -126,9 +128,13 @@ export function storeChips(
 	});
 }
 
-/** A truck's words on its chips (#2903). */
+/** A truck's words on its chips (#2903, #3439). */
 const TRUCK_WORDS: Readonly<Record<TruckItem, string>> = {
 	tank: 'Bigger tank',
+	blaster: 'Hand blaster',
+	gun: 'Armour gun',
+	missiles: 'Missiles',
+	canister: 'Protoculture canister',
 	mines: 'Two mines'
 };
 
@@ -167,12 +173,17 @@ export function countdownText(left: number): string {
 	return `Next wave ${clockText(left)}`;
 }
 
-const WHY: Record<StoreRefusal, string> = {
-	short: 'Not enough Protoculture',
+const WHY: Record<Exclude<StoreRefusal, 'short'>, string> = {
 	full: 'Nothing to put it in',
 	closed: 'The store is closed',
 	maxed: 'Maxed'
 };
+
+/** What a list's prices are in: the pilot's scrap at a truck (#3438), else Protoculture. */
+export function currencyOf(view: { readonly scrap?: number }): { word: string; short: string } {
+	const word = view.scrap === undefined ? 'Protoculture' : 'scrap';
+	return { word, short: `Not enough ${word}` };
+}
 
 export function createStoreHud(
 	parent: HTMLElement,
@@ -235,7 +246,12 @@ export function createStoreHud(
 			said = next;
 			root.hidden = !view;
 			if (!view) return;
-			wallet.hidden = held.hidden = view.dolls === null;
+			const { word: money, short } = currencyOf(view);
+			wallet.hidden = view.dolls === null;
+			held.hidden = view.dolls === null && view.scrap === undefined;
+			// The words after its numbers, and the count on every screen (theme.css).
+			if (view.scrap === undefined) delete root.dataset['money'];
+			else root.dataset['money'] = 'scrap';
 			walletCount.textContent = String(view.dolls);
 			place.textContent = view.dolls === null ? 'Supplies' : 'U.N. Spacy depot';
 			store.setAttribute('aria-label', view.dolls === null ? 'Truck' : 'Depot store');
@@ -244,7 +260,7 @@ export function createStoreHud(
 			setKey(ready.cap, view.readyKey);
 			store.hidden = !view.store;
 			root.dataset['store'] = view.store ? 'open' : 'shut';
-			held.textContent = ` · ${view.dolls} Protoculture`;
+			held.textContent = ` · ${view.scrap ?? view.dolls} ${money}`;
 			for (const chip of chips) {
 				const c = view.store?.find((line) => line.item === chip.item);
 				chip.button.hidden = !c;
@@ -264,10 +280,12 @@ export function createStoreHud(
 				chip.button.classList.toggle('cursor', c.cursor);
 				chip.button.setAttribute('aria-disabled', String(c.dim));
 				const said = c.level ? `${c.word} ${c.level}` : c.word;
-				const cost = c.price === null ? 'maxed' : `${price} Protoculture`;
+				const cost = c.price === null ? 'maxed' : `${price} ${money}`;
 				const note = c.note ? `. ${c.note}` : '';
 				chip.button.title =
-					c.why && c.why !== 'maxed' ? `${WHY[c.why]}${note}` : `${said}: ${cost}${note}`;
+					c.why && c.why !== 'maxed'
+						? `${c.why === 'short' ? short : WHY[c.why]}${note}`
+						: `${said}: ${cost}${note}`;
 			}
 			document.body.dataset['economy'] =
 				`${view.dolls ?? '-'}:${view.left ?? '-'}:${view.store ? 'store' : '-'}`;

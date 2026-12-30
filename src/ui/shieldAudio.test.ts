@@ -44,9 +44,13 @@ class FakeGain extends FakeNode {
 class FakeSource extends FakeNode {
 	buffer: unknown = null;
 	started: number | null = null;
+	stopped: number | null = null;
 	onended: (() => void) | null = null;
 	start(when: number) {
 		this.started = when;
+	}
+	stop(when?: number) {
+		this.stopped = when ?? 0;
 	}
 }
 class FakeOscillator extends FakeNode {
@@ -233,6 +237,7 @@ describe('the shield hit sound (#190)', () => {
 			expect.stringContaining('shield_hit'),
 			expect.stringContaining('radar_blip'),
 			expect.stringContaining('gun_barrel_overheat'),
+			expect.stringContaining('earth_gun_overheat'),
 			expect.stringContaining('trigger_pulled_but_not_cooled'),
 			expect.stringContaining('empty_missiles'),
 			expect.stringContaining('suit_button'),
@@ -304,6 +309,37 @@ describe('the shield hit sound (#190)', () => {
 		expect(a!.gain.gain.target).toBe(0);
 		// Nothing sounding: a stop before any hit, or a second one, is harmless.
 		expect(() => audio.stop()).not.toThrow();
+	});
+
+	it('cuts a sounding damage warning on restart and clears its cooldown so a new run can warn again (#3792)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.warn();
+		audio.stop();
+		const [first] = voices(ctx());
+		expect(first!.gain.gain.target).toBe(0);
+		expect(first!.source.stopped).not.toBeNull();
+		// Inside the old clip's duration (fake decodes to 1 s), a new run's warning still sounds.
+		ctx().currentTime = 0.5;
+		audio.warn();
+		expect(voices(ctx())).toHaveLength(2);
+		expect(voices(ctx())[1]!.gain.gain.target).toBeNull();
+	});
+
+	it('cuts other sounding one-shots on restart (#3792)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.overheat();
+		audio.blip();
+		audio.stop();
+		const all = voices(ctx());
+		expect(all).toHaveLength(2);
+		for (const v of all) {
+			expect(v.gain.gain.target).toBe(0);
+			expect(v.source.stopped).not.toBeNull();
+		}
 	});
 
 	it('drops a hit that comes before the sound has decoded', () => {
@@ -385,6 +421,8 @@ describe('the shield probe for the audio check (#241)', () => {
 	it('lists both codecs of the hit, for the check to decode', () => {
 		const { probe } = probed();
 		expect(Object.keys(probe().files).sort()).toEqual([
+			'earth_gun_overheat.m4a',
+			'earth_gun_overheat.ogg',
 			'empty_missiles.m4a',
 			'empty_missiles.ogg',
 			'gun_barrel_overheat.m4a',
@@ -518,37 +556,58 @@ describe('the protoculture radar blip (#415)', () => {
 	});
 });
 
-describe("the gun's overheat sounds (#799)", () => {
-	it("plays David's overheat and dry click once each, at their levels, through the master", async () => {
+describe("the gun's overheat sounds (#799, #3451)", () => {
+	it("plays David's overheat, Earth overheat and dry click once each, at their levels, through the master", async () => {
 		const { audio, ctx } = setup();
 		audio.resume();
 		await settle();
 		audio.overheat();
+		audio.earthOverheat();
 		audio.dry();
-		const [hot, dry] = voices(ctx());
+		const [hot, earthHot, dry] = voices(ctx());
 		expect((hot!.source.buffer as { data: { url: string } }).data.url).toMatch(
 			/gun_barrel_overheat/
+		);
+		expect((earthHot!.source.buffer as { data: { url: string } }).data.url).toMatch(
+			/earth_gun_overheat/
 		);
 		expect((dry!.source.buffer as { data: { url: string } }).data.url).toMatch(
 			/trigger_pulled_but_not_cooled/
 		);
 		expect(hot!.gain.gain.value).toBeCloseTo(overheatGain('gun_barrel_overheat'), 9);
+		expect(earthHot!.gain.gain.value).toBeCloseTo(overheatGain('earth_gun_overheat'), 9);
 		expect(dry!.gain.gain.value).toBeCloseTo(overheatGain('trigger_pulled_but_not_cooled'), 9);
 		expect(hot!.gain.connected).toContain(ctx().gains[0]!);
+		expect(earthHot!.gain.connected).toContain(ctx().gains[0]!);
+	});
+
+	it('falls back to the other codec for earth_gun_overheat when the first will not decode', async () => {
+		const { audio, ctx } = setup({}, ['earth_gun_overheat.ogg']);
+		audio.resume();
+		await settle();
+		await settle();
+		audio.earthOverheat();
+		const [voice] = voices(ctx());
+		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(
+			/earth_gun_overheat.*m4a|m4a/
+		);
 	});
 
 	it('makes nothing before the press, while muted, or while hushed', async () => {
 		const { audio, made, ctx } = setup();
 		audio.overheat();
+		audio.earthOverheat();
 		expect(made).toHaveLength(0);
 		audio.resume();
 		await settle();
 		audio.setMuted(true);
 		audio.overheat();
+		audio.earthOverheat();
 		audio.dry();
 		audio.setMuted(false);
 		audio.hush(true);
 		audio.overheat();
+		audio.earthOverheat();
 		audio.dry();
 		expect(ctx().sources).toHaveLength(0);
 	});
@@ -707,5 +766,36 @@ describe('the world covered (#3304)', () => {
 		audio.cover(false);
 		audio.dry();
 		expect(ctx().sources).toHaveLength(1);
+	});
+});
+
+describe('distance-scaled alert sting (#3692)', () => {
+	it('scales sting gain by distance and starts nothing when silent', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		const c = ctx();
+		audio.sting(0);
+		expect(c.oscillators).toHaveLength(0);
+		audio.sting(1);
+		const fullOscs = c.oscillators.length;
+		expect(fullOscs).toBeGreaterThan(0);
+		const fullPeak = Math.max(...c.gains.flatMap((g) => g.gain.events.map((e) => e[0])));
+		const beforeScaled = c.gains.length;
+		audio.sting(0.3);
+		const scaledPeak = Math.max(
+			...c.gains.slice(beforeScaled).flatMap((g) => g.gain.events.map((e) => e[0]))
+		);
+		expect(scaledPeak).toBeCloseTo(fullPeak * 0.3, 4);
+	});
+
+	it('dies away under its peak however faint it starts', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.sting(0.002);
+		const voices = ctx().gains.filter((g) => g.gain.events.length === 3);
+		expect(voices).toHaveLength(5);
+		for (const { gain } of voices) expect(gain.events[2]![0]).toBeLessThan(gain.events[1]![0]);
 	});
 });

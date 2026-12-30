@@ -97,7 +97,8 @@ Read issue `#<N>` and its trusted comments via `app-token.ts`.
    path (an off-by-default Experimental toggle counts; a URL-only debug switch
    does not). Confirm the test **fails** for the exact reason the issue gives,
    and **commit the failing test first** (keep its commit SHA and failing
-   assertion for the PR body).
+   assertion for the PR body). For a Lark card check about a look no test can
+   show, the shot from `main` that shows it is the repro.
    - If the bug cannot be reproduced on a player-reachable path, add the
      `repro-failed` label via `app-token.ts`, release with
      `npm run status -- <N> release --note "repro-failed: <why>"`, clean up the

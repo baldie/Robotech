@@ -159,4 +159,42 @@ describe('the view (#3426)', () => {
 		for (let t = 0; t < 100; t++) view.frame([s], 1, (clock += 100));
 		expect(bodies()).toHaveLength(0);
 	});
+
+	it('holds off collapsing and sinking while falling out of the sky, then collapses on the ground (#3773)', () => {
+		const s = one();
+		let clock = 20_000;
+		view.frame([s], 1, clock);
+		expect(bodies()).toHaveLength(1);
+		// Shot dead high in the sky: still dropping.
+		const high = { ...s.position, y: 80 };
+		const falling: Scout = {
+			...s,
+			position: high,
+			before: { position: { ...high, y: 80.5 }, heading: s.heading },
+			health: { ...s.health, left: 0 },
+			fell: true,
+			drop: 20
+		};
+		for (let t = 0; t < 150; t++) view.frame([falling], 1, (clock += 100));
+		expect(bodies()).toHaveLength(1);
+		expect(bodies()[0]!.position.y).toBeCloseTo(80, 3);
+		// Hits the ground (`drop` cleared): now collapses and eventually sinks away.
+		const landed: Scout = {
+			...s,
+			position: { ...s.position, y: 0 },
+			before: { position: { ...s.position, y: 0 }, heading: s.heading },
+			health: { ...s.health, left: 0 },
+			fell: true
+		};
+		for (let t = 0; t < 30; t++) view.frame([landed], 1, (clock += 100));
+		expect(bodies()).toHaveLength(1);
+		for (let t = 0; t < 100; t++) view.frame([landed], 1, (clock += 100));
+		expect(bodies()).toHaveLength(0);
+		// Even first seen dead while falling (e.g. killed as a sky light), it is drawn falling.
+		const unseen: Scout = { ...falling, id: 99 };
+		view.frame([unseen], 1, (clock += 100));
+		expect(bodies()).toHaveLength(1);
+		view.frame([], 1, clock + 100);
+		expect(bodies()).toHaveLength(0);
+	});
 });

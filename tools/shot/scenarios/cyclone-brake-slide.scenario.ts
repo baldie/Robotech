@@ -7,7 +7,7 @@ const ride = (
 	about: string,
 	frame: number,
 	camera: string | null = 'pilot,6,190,-14',
-	more = '&brakeslide=on'
+	more = ''
 ): Scenario => ({
 	about,
 	query: `${EARTH}&scout=off&shotdrive=whole${more}`,
@@ -19,7 +19,7 @@ const ride = (
 	...(camera ? { camera } : { hud: true })
 });
 /** The same over the sand past the town's edge, a frame twice as long. */
-const sand = (about: string, frame: number, camera: string | null, more = '&brakeslide=on') =>
+const sand = (about: string, frame: number, camera: string | null, more = '') =>
 	({
 		about,
 		query: `${EARTH}&at=edge&scout=off&shotdrive=whole${more}`,
@@ -56,6 +56,6 @@ export default {
 		'The same hands with the slide toggled off: it brakes and curves (#3587)',
 		76,
 		'pilot,6,190,-14',
-		''
+		'&brakeslide=off'
 	)
 } satisfies Record<string, Scenario>;

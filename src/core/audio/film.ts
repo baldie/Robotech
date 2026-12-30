@@ -131,7 +131,18 @@ export const FILM_CLIPS = {
 	 * same 11.79 s and the same call-outs at the same times, so CHATTER_TAKES
 	 * seek into it alike. Measured the same way, the peak the louder codec's.
 	 */
-	zentradi_chatter_miriya_b: { lufs: -13.7, peakDb: -2.9, seconds: 11.79 }
+	zentradi_chatter_miriya_b: { lufs: -13.7, peakDb: -2.9, seconds: 11.79 },
+	/*
+	 * David's extra explosion (#3743), supplied as a 44.1 kHz Ogg Vorbis with
+	 * identical stereo channels, brought in via `npm run audio:add` (WAV master
+	 * assets/audio/sfx/extra_explosion.wav, auto-trimmed from 0.251 s to 2.550 s,
+	 * folded to mono, encoded 3 dB down for codec headroom: tools/audio/sfx/
+	 * extra_explosion.sfx.ts). Measured on the shipped mono Ogg (-15.8 LUFS,
+	 * true peak -2.5 dBFS; AAC -15.7 LUFS, -3.2 dBFS), with `lufs` stored as its
+	 * stereo-equivalent loudness (-12.8 LUFS, +3.01 dB for Web Audio's unity
+	 * mono-to-stereo upmix) so filmGain matches the stereo explosions directly.
+	 */
+	extra_explosion: { lufs: -12.8, peakDb: -2.5, seconds: 2.55 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -185,28 +196,28 @@ export const FILM_USES = {
 	/** Distant guns in the battle ambience, before its gain and low-pass. */
 	battleGun: { clips: ['gunfire', 'machine_gun', 'machine_gun_fire'], lufs: -37 },
 	/** Distant explosions in the battle ambience: a thump over the bed, never over the engine. */
-	battleBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -33 },
+	battleBlast: { clips: ['big_explosion', 'big_explosion2', 'extra_explosion'], lufs: -33 },
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): near, over the engine. */
-	kill: { clips: ['explosion'], lufs: -19 },
+	kill: { clips: ['explosion', 'extra_explosion'], lufs: -19 },
 	/** The SDF-1's breach torn open (#390): the explosion, near and heavy, over the engine. */
-	breachBlast: { clips: ['explosion'], lufs: -18 },
+	breachBlast: { clips: ['explosion', 'extra_explosion'], lufs: -18 },
 	/**
 	 * A missile bursting (#221): the same explosion, small and quick (played
 	 * sped up, core/audio/missile BURST_RATES), under the kill. Many land
 	 * together; ones closer than BURST_GAP_MS share one.
 	 */
-	missileBurst: { clips: ['explosion'], lufs: -25 },
+	missileBurst: { clips: ['explosion', 'extra_explosion'], lufs: -25 },
 	/**
 	 * A car going up (#479): the same explosion, at full speed, as loud at the
 	 * car as a kill, falling off with distance (core/city/carBlast blastFalloff).
 	 */
-	carBlast: { clips: ['explosion'], lufs: -20 },
+	carBlast: { clips: ['explosion', 'extra_explosion'], lufs: -20 },
 	/**
 	 * A building's fall (#581), as it starts to sink: its explosion, at a car's
 	 * level, falling off the same way. David's building_collapse plays with it
 	 * (core/audio/city).
 	 */
-	buildingBlast: { clips: ['building_explosion'], lufs: -20 },
+	buildingBlast: { clips: ['building_explosion', 'extra_explosion'], lufs: -20 },
 	/**
 	 * The player's gun pod (#220), held: sustained fire, over the engine and the
 	 * footsteps, under the music's peaks. Takes in turn (PLAYER_GUN).
@@ -292,7 +303,7 @@ export const FILM_USES = {
 	 * Experimental): the clip that blast played, before the low-pass, which takes
 	 * 3 to 4 LU more. The nearest return so lands about 10 LU under the kill.
 	 */
-	hullEcho: { clips: ['explosion', 'building_explosion'], lufs: -26 }
+	hullEcho: { clips: ['explosion', 'building_explosion', 'extra_explosion'], lufs: -26 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -324,11 +335,11 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	takeoff: { clips: [], lufs: -21 },
 	exit: { clips: [], lufs: -24 },
 	footfall: { clips: ['mech_footstep'], lufs: -21 },
-	kill: { clips: ['big_explosion', 'big_explosion2'], lufs: -19 },
-	breachBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -18 },
-	missileBurst: { clips: ['big_explosion', 'big_explosion2'], lufs: -25 },
-	carBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -20 },
-	buildingBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -20 },
+	kill: { clips: ['big_explosion', 'big_explosion2', 'extra_explosion'], lufs: -19 },
+	breachBlast: { clips: ['big_explosion', 'big_explosion2', 'extra_explosion'], lufs: -18 },
+	missileBurst: { clips: ['big_explosion', 'big_explosion2', 'extra_explosion'], lufs: -25 },
+	carBlast: { clips: ['big_explosion', 'big_explosion2', 'extra_explosion'], lufs: -20 },
+	buildingBlast: { clips: ['big_explosion', 'big_explosion2', 'extra_explosion'], lufs: -20 },
 	playerGun: { clips: ['gunfire', 'machine_gun_fire'], lufs: -19 },
 	foeGun: { clips: ['machine_gun', 'machine_gun_fire'], lufs: -18 },
 	foeCannon: { clips: [], lufs: -18 },
@@ -345,7 +356,7 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	alert: { clips: [], lufs: -18 },
 	// Not one of #728's: the chatter plays with either set.
 	foeChatter: FILM_USES.foeChatter,
-	hullEcho: { clips: ['big_explosion', 'big_explosion2'], lufs: -26 }
+	hullEcho: { clips: ['big_explosion', 'big_explosion2', 'extra_explosion'], lufs: -26 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */

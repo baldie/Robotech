@@ -11,7 +11,11 @@ import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/hands.checks';
 import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } from '../run';
+import { isRuinId } from './ruinPlans';
 import { EARTH_TOWN, TOWN, townLayout } from './town';
+import { earthBikeOnRadar, parkedCyclone } from './garageStep';
+import { CYCLONE_LOOK } from '../onfoot/loot';
+import { createRadar, RADAR } from '../onfoot/radar';
 
 function earth(search: string, seed = 5) {
 	const data = cityRulesData(search, { seed, lowPower: false, arrival: false });
@@ -151,6 +155,8 @@ describe('the Cyclone (#2894)', () => {
 	it('never goes indoors, nor through a wall or a post, however fast, and keeps its rider', () => {
 		const { buildings } = townLayout(5);
 		for (const [i, b] of buildings.entries()) {
+			// Standing ruins (#3405) are meant to be entered through their open gaps, canopies and legs.
+			if (b.prefab && isRuinId(b.prefab.id)) continue;
 			// Under a home's porch roof (#2912) it may: its walls are its last part.
 			const lot = b.prefab ? b.parts.at(-1)! : b.lot;
 			const x = (lot.x0 + lot.x1) / 2;
@@ -257,5 +263,125 @@ describe('the Cyclone (#2894)', () => {
 		expect(first.cars).toHaveLength(1);
 		expect(first.cars![0]).toMatchObject({ id: bikeOf()!.id, x: bikeOf()!.x, z: bikeOf()!.z });
 		expect(begin().cars).toEqual(first.cars);
+	});
+});
+
+describe('parked Cyclone radar marker (#3730)', () => {
+	const layout = townLayout(5);
+	const emptyWorld = { layout, at: () => [] as number[] };
+	const makeRadar = () =>
+		createRadar({ known: () => [], collected: new Set<string>() }, emptyWorld, () => []);
+
+	it('marks the Cyclone on dismount, tracks it while walking and turning, removes it on remount, and marks only the latest parking spot', () => {
+		let run = mounted();
+		// Mounted: no parked Cyclone marker.
+		expect(earthBikeOnRadar(run, rules)).toBeNull();
+		expect(parkedCyclone(run, rules)).toBeNull();
+
+		// Ride to spot A and dismount.
+		run = riding(-TOWN.mainReach - 5, 30, -Math.PI / 2);
+		run = stopped(after(run, 180, FLAT_OUT));
+		const spotA = { x: run.drive!.x, y: run.drive!.y, z: run.drive!.z };
+		run = after(run, 1, use);
+		expect(run.drive ?? null).toBeNull();
+		const markA = earthBikeOnRadar(run, rules);
+		expect(markA).toMatchObject({
+			x: spotA.x,
+			y: spotA.y,
+			z: spotA.z,
+			shape: 'cyclone',
+			colour: CYCLONE_LOOK.colour
+		});
+
+		// Walk away and turn: radar contact stays tied to spot A (on scope, then held on rim).
+		const radar = makeRadar();
+		const walked = after(run, 240, stick(1));
+		expect(
+			Math.hypot(walked.foot!.position.x - spotA.x, walked.foot!.position.z - spotA.z)
+		).toBeGreaterThan(10);
+		const markWalked = earthBikeOnRadar(walked, rules)!;
+		expect(markWalked).toMatchObject({ x: spotA.x, z: spotA.z, shape: 'cyclone' });
+		const facingNorth = radar
+			.foot(walked.foot!.position, 0, 16, [], markWalked)
+			.contacts.filter((k) => k.kind === 'spare');
+		expect(facingNorth).toHaveLength(1);
+		expect(facingNorth[0]).toMatchObject({
+			shape: 'cyclone',
+			colour: CYCLONE_LOOK.colour,
+			held: true
+		});
+		const dx = spotA.x - walked.foot!.position.x;
+		const dz = spotA.z - walked.foot!.position.z;
+		expect(facingNorth[0]!.right).toBeCloseTo(dx / RADAR.range, 5);
+		expect(facingNorth[0]!.ahead).toBeCloseTo(dz / RADAR.range, 5);
+
+		// Turning 90° clockwise (facing +x) rotates the contact 90° counter-clockwise on the heading-up scope.
+		const facingEast = radar
+			.foot(walked.foot!.position, Math.PI / 2, 16, [], markWalked)
+			.contacts.filter((k) => k.kind === 'spare');
+		expect(facingEast[0]!.right).toBeCloseTo(-dz / RADAR.range, 5);
+		expect(facingEast[0]!.ahead).toBeCloseTo(dx / RADAR.range, 5);
+
+		// Walking well past scope range pins the marker on the edge in spot A's direction.
+		const farPilot = placePilot(walked, rules, { x: spotA.x - 140, y: 0, z: spotA.z }, 0);
+		const farContact = radar
+			.foot(farPilot.foot!.position, 0, 16, [], earthBikeOnRadar(farPilot, rules))
+			.contacts.find((k) => k.kind === 'spare')!;
+		expect(farContact).toMatchObject({ rim: true, held: true, shape: 'cyclone', lit: 1 });
+		expect(farContact.right).toBeCloseTo(1, 5);
+		expect(farContact.ahead).toBeCloseTo(0, 5);
+
+		// Return to spot A and remount: marker disappears immediately.
+		run = placePilot(walked, rules, { x: spotA.x, y: 0, z: spotA.z - 0.9 }, 0);
+		run = after(run, 1, use);
+		expect(run.drive?.id).toBe(bikeOf()!.id);
+		expect(earthBikeOnRadar(run, rules)).toBeNull();
+		expect(
+			radar
+				.foot(run.foot!.position, run.foot!.yaw, 16, [], earthBikeOnRadar(run, rules))
+				.contacts.filter((k) => k.kind === 'spare')
+		).toHaveLength(0);
+
+		// Ride to spot B and dismount again: only spot B is marked.
+		run = riding(-TOWN.mainReach - 40, -60, Math.PI);
+		run = stopped(after(run, 120, FLAT_OUT));
+		const spotB = { x: run.drive!.x, y: run.drive!.y, z: run.drive!.z };
+		expect(Math.hypot(spotB.x - spotA.x, spotB.z - spotA.z)).toBeGreaterThan(50);
+		run = after(run, 1, use);
+		expect(run.drive ?? null).toBeNull();
+		const markB = earthBikeOnRadar(run, rules)!;
+		expect(markB).toMatchObject({
+			x: spotB.x,
+			y: spotB.y,
+			z: spotB.z,
+			shape: 'cyclone',
+			colour: CYCLONE_LOOK.colour
+		});
+		const contactsB = radar
+			.foot(run.foot!.position, 0, 16, [], markB)
+			.contacts.filter((k) => k.kind === 'spare');
+		expect(contactsB).toHaveLength(1);
+	});
+
+	it('marks the Cyclone after running dry so the pilot can find it with Protoculture, and hides it when MIA or ridden by another player', () => {
+		let run = riding(-TOWN.mainReach - 20, 20, 0, 0);
+		// Tank runs dry -> forced dismount.
+		run = { ...run, tank: { ...run.tank!, level: 0 }, drive: { ...run.drive!, dry: true } };
+		const off = after(run, 5, STILL);
+		expect(off.drive ?? null).toBeNull();
+		const mark = earthBikeOnRadar(off, rules);
+		expect(mark).toMatchObject({ shape: 'cyclone', colour: CYCLONE_LOOK.colour });
+
+		// Another player riding it in multiplayer is not marked as our parked bike.
+		const theirs: Run = {
+			...off,
+			cars: off.cars!.map((c) => (c.id === bikeOf()!.id ? { ...c, drivenBy: 2 } : c))
+		};
+		expect(earthBikeOnRadar(theirs, rules)).toBeNull();
+
+		// Dead pilot sees no parked bike marker.
+		const dead = applyHit(off, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
+		expect(dead.death.mia).not.toBeNull();
+		expect(earthBikeOnRadar(dead, rules)).toBeNull();
 	});
 });

@@ -360,11 +360,21 @@ describe('the change (#3428)', () => {
 			expect(model.muzzle()).toBeNull();
 		});
 
+		it('keeps its free arm as clear firing in a skid as in one without (#3695)', () => {
+			const hand = (more: Partial<StancePose>) => {
+				model.stand({ ...STANDING, skid: 1, ...more });
+				return at(suit('hand_R'));
+			};
+			expect(Vector3.Distance(hand({ aim: 1, brace: 1 }), hand({}))).toBeLessThan(0.02);
+		});
+
 		it('lifts off in a jump, sits in a skid and glides with its legs still', () => {
 			model.stand(STANDING);
-			const [foot, head] = [at(suit('foot_L')), at(suit('head'))];
+			const [foot, footR, head] = [at(suit('foot_L')), at(suit('foot_R')), at(suit('head'))];
 			goes(4, 0, { air: 1, rise: 1 });
-			expect(at(suit('foot_L')).y).toBeGreaterThan(foot.y + 0.08);
+			expect(at(suit('foot_R')).y).toBeGreaterThan(footR.y + 0.3);
+			expect(at(suit('foot_L')).y).toBeLessThan(at(suit('foot_R')).y - 0.25);
+			expect(at(suit('foot_L')).y).toBeGreaterThan(foot.y);
 			goes(18, 0, { skid: 1 });
 			expect(at(suit('head')).y).toBeLessThan(head.y - 0.1);
 			goes(sprint, 0, { hover: 1, steps: 0, stride: 0.2 });

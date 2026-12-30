@@ -2,7 +2,7 @@
  * `?shotenforcer=<m>` (#3426, capture and test only; `sim`): the pilot on foot in the
  * Earth town's main street, an Enforcer that far down it. `?shotenforcer=<m>,house`: a
  * house between them, which it saw them go behind; `,back`: right behind it; `,crowd`:
- * the rest of its wave round it, for timing (#3418). With `?bigger=waves`, or it is nothing.
+ * the rest of its wave round it, for timing (#3418). Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { footprintOf } from '../city/ruin';
 import type { Vec3 } from '../math';

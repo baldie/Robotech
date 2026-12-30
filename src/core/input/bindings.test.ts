@@ -53,22 +53,24 @@ describe('controlRows (#128)', () => {
 			'Nose down / up',
 			'Roll',
 			'Throttle',
+			'Camera zoom / first person',
 			'Boost',
 			'Swarm Missiles / Heavy Rocket',
 			'Menu'
 		]);
 		const pitch = rows[1]!;
 		expect(pitch.keys).toBe('W / S');
-		expect(rows[3]).toMatchObject({ keys: 'Wheel · ↑ / ↓', pad: 'LT / RT' });
+		expect(rows[3]).toMatchObject({ keys: '↑ / ↓', pad: 'LT / RT' });
+		expect(rows[4]).toMatchObject({ keys: 'Mouse wheel' });
 		// The fighter (#908): A/D turn, the arrows roll.
 		expect(rows[0]).toMatchObject({ keys: 'A / D', pad: 'Left stick' });
 		expect(rows[2]).toMatchObject({ keys: '← / →', pad: 'LB / RB' });
-		expect(rows[5]).toMatchObject({
+		expect(rows[6]).toMatchObject({
 			keys: 'Right click · Z',
 			pad: 'X',
 			touch: 'Swarm Missiles button'
 		});
-		expect(rows[6]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
+		expect(rows[7]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
 		for (const row of rows) for (const cell of Object.values(row)) expect(cell).not.toBe('');
 	});
 	it('names the old fighter keys under ?fighterkeys=old (#908)', () => {
@@ -315,7 +317,8 @@ describe('the Use key is F (#920)', () => {
 	it('F uses, G only drops (#924), and F is no other key’s', () => {
 		expect(KEYS.exit).toEqual(['KeyF']);
 		for (const [action, codes] of Object.entries(KEYS)) {
-			if (action !== 'exit') expect(codes).not.toContain('KeyF');
+			// The retry after MIA is the Use key too (#3683).
+			if (action !== 'exit' && action !== 'replay') expect(codes).not.toContain('KeyF');
 			if (action !== 'drop') expect(codes).not.toContain('KeyG');
 		}
 		// Taken only where Guardian and On foot are (the device layer), like before.
@@ -327,7 +330,17 @@ describe('the Use key is F (#920)', () => {
 		expect(KEYS.pitchForward).toEqual(['KeyW']);
 		expect(KEYS.pitchBack).toEqual(['KeyS']);
 		expect(FLIGHT_KEYS.has('KeyR')).toBe(false);
-		expect(KEYS.replay).toEqual(['KeyR']);
+		expect(KEYS.replay).toEqual(['KeyF']);
+	});
+	it('the retry follows the Use key under either scheme (#3683)', () => {
+		expect(KEYS.replay).toEqual(KEYS.exit);
+		setUseKeyScheme('old');
+		try {
+			expect(KEYS.replay).toEqual(KEYS.exit);
+			expect(KEYS.replay).toEqual(['KeyG']);
+		} finally {
+			setUseKeyScheme('new');
+		}
 	});
 	it('`?usekey=old` is the kill switch, read from the link', () => {
 		expect(pickUseKey('')).toBe('new');
@@ -345,7 +358,7 @@ describe('the Use key is F (#920)', () => {
 			expect(FLIGHT_KEYS.has('ArrowUp')).toBe(true);
 			const rows = controlRows('drag', false, true, true);
 			expect(rows[1]!.keys).toBe('W / S · ↑ ↓');
-			expect(rows.find((r) => r.action === 'Throttle')!.keys).toBe('Wheel · R / F');
+			expect(rows.find((r) => r.action === 'Throttle')!.keys).toBe('R / F');
 			expect(rows.find((r) => r.action === 'Get out / in')).toMatchObject({
 				keys: 'G',
 				touch: 'Get out button'

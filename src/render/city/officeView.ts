@@ -111,8 +111,8 @@ export interface OfficeView {
 	dispose(): void;
 }
 
-/** The kits every house in the Earth town draws from: all homes, some with a shop front, no TVs. */
-export const TOWN_KITS = officeKits({ home: true, shop: '', tvs: false });
+/** The kits every house and the corporate office in the Earth town draw from (#3095, #3444). */
+export const TOWN_KITS = officeKits({ home: true, shop: '', tvs: false, abandoned: true });
 
 /**
  * The furniture in the Earth town's houses, ahead (#3095). They stand a few steps from

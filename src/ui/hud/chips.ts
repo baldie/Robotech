@@ -130,6 +130,11 @@ export function useChips(
 		if (offer === 'pickPull') return [chip('Pick up', 'tap'), pull];
 		return [...ride, pull];
 	}
+	// A shining part (#3438), over all of them: a tap is still for what lies there, or the bike.
+	if (offer === 'salvage' || offer === 'pickSalvage') {
+		const salvage = chip('Salvage', 'pressHold', { fill, held });
+		return offer === 'pickSalvage' ? [chip('Pick up', 'tap'), salvage] : [...ride, salvage];
+	}
 	// Beside the Cyclone with something to pour (#3436): a tap gets on, or picks up what lies there.
 	if (offer === 'fill' || offer === 'pickFill') {
 		const pour = chip('Fill tank', 'hold', { fill, held });
@@ -139,7 +144,8 @@ export function useChips(
 	if (split) {
 		const [tap, hold] = split;
 		const ring = chip(hold, 'hold', { fill, held });
-		return tap ? [chip(tap, 'tap'), ring] : [ring];
+		if (tap) return [chip(tap, 'tap'), ring];
+		return offer === 'repair' ? [...ride, ring] : [ring];
 	}
 	const word = useLabel(offer);
 	return word ? [chip(word, 'press')] : [];

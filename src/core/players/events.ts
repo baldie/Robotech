@@ -141,6 +141,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	ram: theirs((r) => r.at),
 	contacts: worlds(),
 	death: theirs(),
+	pilotDown: theirs(),
 	alarm: theirs(),
 	// The mission is the world's, so whoever's step met the intruder, everybody's brackets fly in (#2429).
 	acquired: worlds(),
@@ -180,6 +181,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	],
 	hand: theirs(),
 	cells: theirs(),
+	scrap: theirs(),
 	// Taking and planting it is the player's; the Destroid and its strike are the world's.
 	beacon: ({ taken, planted, ...strike }, run) => [
 		...(taken || planted
@@ -201,9 +203,10 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 				]
 			: [])
 	],
-	// Planting one is the player's; its going off is the world's.
-	mines: ({ planted, blew }, run) => [
+	// Planting one is the player's; arming (#3458) and going off are the world's.
+	mines: ({ planted, armed, blew }, run) => [
 		...(planted ? [{ whose: 'player' as const, at: bodyAt(run), said: { planted } }] : []),
+		...(armed ? [{ whose: 'world' as const, at: armed[0] ?? null, said: { armed } }] : []),
 		...(blew ? [{ whose: 'world' as const, at: blew[0] ?? null, said: { blew } }] : [])
 	],
 	// Its zone is everybody's, but whether you stand in it is yours. The siren starts
@@ -233,19 +236,27 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	],
 	ruins: worlds(),
 	glass: worlds(),
-	scouts: worlds((s) => s.down?.[0] ?? s.steps?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]),
+	scouts: worlds(
+		(s) => s.down?.[0] ?? s.steps?.[0] ?? s.spotted?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]
+	),
 	invidActs: worlds((a) => a[0]?.at),
+	invidWeapons: worlds((w) => w.find((e) => e.kind !== 'cancel')?.at),
+	noticed: theirs(),
 	storm: theirs(),
 	opening: worlds((o) => o.landed),
 	flowers: worlds((f) => f.torn),
 	brushed: theirs((at) => at),
+	hallucination: theirs(),
 	rocks: worlds((at) => at),
 	tremors: worlds((t) => t[0]?.at),
 	invidHits: worlds((h) => h[0]?.at),
 	// A tool's alone (#3507, #3509): no player is ever told what a Scout was thinking or the experiment's order log.
 	minds: () => [],
 	orders: () => [],
-	swings: worlds((s) => s[0]?.at)
+	swings: worlds((s) => s[0]?.at),
+	birds: worlds((b) => b.startled[0]),
+	garageDoors: worlds((g) => g[0]?.at),
+	tailgates: worlds((t) => t[0]?.at)
 };
 
 const FIELDS = Object.keys(TOLD) as Field[];

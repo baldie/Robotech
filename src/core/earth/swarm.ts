@@ -1,9 +1,9 @@
 /**
- * The Earth swarm experiment in a run (#3507): ordinary Scouts that settle what to do
- * next by one table of instincts (./instincts), with or without what they see of each
- * other (./neighbors). The tools put it in a run's rules (`withSwarm`), and so does
- * Options > Experimental > Invid swarm (#3511, ./swarmOption). With no
- * `RunRules.scouts.swarm`, as in the game unless it is picked, nothing here is run.
+ * The Earth swarm mind in a run (#3507, standard as Directed since #3734): ordinary
+ * Scouts that settle what to do next by one table of instincts (./instincts), with or
+ * without what they see of each other (./neighbors). ./swarmOption puts Directed
+ * (`mind: 'B'`, orders live) in every Earth run by default; `?swarm=current` or the
+ * tools' `shipped` arm leaves `RunRules.scouts.swarm` absent so ./scout runs alone.
  *
  * | Mind | Goes by | Sees the others |
  * |---|---|---|
@@ -510,7 +510,14 @@ export function withSwarm(
 		({ weights } = read.table);
 	} else if (plan.table !== undefined) return refused('the shipped mind has no table');
 	const muted = orders === 'muted';
-	if (!weights && !muted && !tells && !orderLog && !profile) return { rules, why: null };
+	if (!weights && !muted && !tells && !orderLog && !profile) {
+		if (!rules.scouts.swarm) return { rules, why: null };
+		const scouts = { ...rules.scouts } as {
+			-readonly [K in keyof NonNullable<RunRules['scouts']>]: NonNullable<RunRules['scouts']>[K];
+		};
+		delete scouts.swarm;
+		return { rules: { ...rules, scouts }, why: null };
+	}
 	const swarm: Swarm = {
 		mind,
 		weights,

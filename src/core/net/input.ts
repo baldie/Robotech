@@ -7,6 +7,7 @@
  * the step a `RunInput` (`replayInput`) whose presses consume that latch: a
  * press waits there until a step reads it, as it waited on the device before.
  */
+import { isDefaultCameraZoom } from '../camera/zoom';
 import { STAND_STILL } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { RunInput } from '../run';
@@ -50,6 +51,7 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 	press('missile', source.missile);
 	press('shoot', source.shoot);
 	const look = source.look?.() ?? 0;
+	const zoom = source.zoom?.();
 	press('launch', source.launch);
 	if (reads.skip) press('skip', source.skip);
 	// The store's presses (#1616), as `stepRun` reads them after the waves step.
@@ -61,7 +63,14 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 		tick,
 		presses: PRESSES.filter((p) => pressed.has(p)),
 		stick: intent ? { intent, foot } : null,
-		held: { fire, transformDown, exitDown, look, aim }
+		held: {
+			fire,
+			transformDown,
+			exitDown,
+			look,
+			aim,
+			...(zoom && !isDefaultCameraZoom(zoom) ? { zoom } : {})
+		}
 	};
 }
 
@@ -85,8 +94,12 @@ export const BUY_PRESS = {
 	capacity: 'buyCapacity',
 	damage: 'buyDamage',
 	armour: 'buyArmour',
-	// The Earth town's trucks' (#2903).
+	// The Earth town's trucks' (#2903, #3439).
 	tank: 'buyTank',
+	blaster: 'buyBlaster',
+	gun: 'buyGun',
+	missiles: 'buyMissiles',
+	canister: 'buyCanister',
 	mines: 'buyMines'
 } as const satisfies Record<Goods, Press>;
 
@@ -138,6 +151,7 @@ export function replayInput(from: Latch, record: InputRecord): RunInput {
 		fire: () => held.fire,
 		aim: () => held.aim,
 		look: () => held.look,
+		zoom: () => held.zoom,
 		missile: take('missile'),
 		shoot: take('shoot'),
 		exit: take('exit'),

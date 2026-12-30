@@ -11,6 +11,7 @@
  * Engine-free. The numbers are taste guesses (pacing, ship-and-log).
  */
 import type { ChaseView } from '../camera/chase';
+import type { CameraZoom } from '../camera/zoom';
 import type { Partition } from '../city/interior';
 import type { Box } from '../collision/proxy';
 import { approach, rotateVector, type Quat, type Vec3 } from '../math';
@@ -36,6 +37,20 @@ export const SHOULDER = {
 	/** ...and this far over the ground under the feet, looking up (#397). */
 	floorClear: 0.4
 } as const;
+
+/**
+ * How far from the feet `footCamera`'s boom may go (m), its clearance with it:
+ * across the ground, and up. The boxes it is given must be all there are in
+ * that, or the eye goes into one it was not told of (#3396).
+ */
+export function footReach(tuning: PilotTuning, zoom?: CameraZoom, further = 0) {
+	const back = (SHOULDER.back + further) * (zoom?.scale ?? 1);
+	return {
+		reach: Math.hypot(back, SHOULDER.right) + SHOULDER.clear,
+		// The eased floor may stand a step over the feet.
+		up: tuning.height + tuning.stepUp + SHOULDER.up + back + SHOULDER.clear
+	};
+}
 
 /** Where the boom's line from the shoulder to the eye first meets a box, 0..1; 1 when clear. */
 export function boomClear(from: Vec3, to: Vec3, boxes: readonly Box[], pad: number): number {
@@ -115,7 +130,9 @@ export function footCamera(
 	boxes: readonly Box[],
 	doorways: readonly Box[] = [],
 	/** Metres further back than `SHOULDER.back`. */
-	further = 0
+	further = 0,
+	/** Mouse-wheel camera distance scale and first-person flag (#3396). */
+	zoom?: CameraZoom
 ): FootView {
 	const { head, dir } = lookFrom(pilot, tuning);
 	// The feet step at once; the eye's height follows over a moment, never
@@ -124,20 +141,36 @@ export function footCamera(
 	const eased = previous ? approach(previous.floor, feet, dtMs, SHOULDER.stepLag) : feet;
 	const floor = Math.max(feet - tuning.stepUp, Math.min(feet + tuning.stepUp, eased));
 	const y = head.y - feet + floor;
+	const from = { x: head.x, y, z: head.z };
+	if (zoom?.firstPerson) {
+		return {
+			eye: from,
+			target: {
+				x: from.x + dir.x * SHOULDER.aim,
+				y: from.y + dir.y * SHOULDER.aim,
+				z: from.z + dir.z * SHOULDER.aim
+			},
+			up: { x: 0, y: 1, z: 0 },
+			boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+			pivot: from,
+			reach: 0,
+			door: 0,
+			floor
+		};
+	}
 	const r = rightOf(pilot.yaw);
 	const shoulder = {
 		x: head.x + r.x * SHOULDER.right,
 		y: y + SHOULDER.up,
 		z: head.z + r.z * SHOULDER.right
 	};
-	const back = SHOULDER.back + further;
+	const back = (SHOULDER.back + further) * (zoom?.scale ?? 1);
 	const want = {
 		x: shoulder.x - dir.x * back,
 		y: shoulder.y - dir.y * back,
 		z: shoulder.z - dir.z * back
 	};
 	// The boom runs from the head, so a wall at the right shoulder pulls it in too.
-	const from = { x: head.x, y, z: head.z };
 	const wall = boomClear(from, want, boxes, SHOULDER.clear);
 	// The next room is not seen past a doorway's edge (#3288). A boom swung toward one is
 	// already in at the wall beside it, so it never opens; one the pilot has just walked

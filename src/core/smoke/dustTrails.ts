@@ -36,8 +36,8 @@ import {
 	type Sprite
 } from './system';
 
-/** `slide`: thrown off the side of a Cyclone sliding round (#3587), out of the Cyclone's own share of the pool. */
-export type DustKind = 'cyclone' | 'slide' | 'near' | 'far';
+/** `slide`: thrown off the side of a Cyclone sliding round (#3587); `land`: kicked up at Cyclone armour's feet on touchdown (#3695). */
+export type DustKind = 'cyclone' | 'slide' | 'land' | 'near' | 'far';
 
 export const DUST_TRAILS = {
 	/** Live puffs at most, by what raised them: two triangles each, all in one pool and one draw. */
@@ -56,7 +56,9 @@ export const DUST_TRAILS = {
 	/** Further over the ground than this (m), nothing is raised. */
 	low: 0.6,
 	/** An Invid nearer the eye than this (m) is seen through the dust, which keeps this share of itself in the way. */
-	clear: { within: 110, keep: 0.1, feather: 2 }
+	clear: { within: 110, keep: 0.1, feather: 2 },
+	/** Small puff kicked up at Cyclone armour's feet on jump landing (#3695): count [min, max] by impact strength and ring radius (m). */
+	land: { desktop: [4, 6] as const, lowPower: [3, 4] as const, radius: 0.32 }
 } as const;
 
 /** Steps of speed a tail has its own size for. */
@@ -68,28 +70,30 @@ const ramp = (v: number, a: number, b: number) => Math.min(1, Math.max(0, (v - a
 /** A puff raised by `kind`, `k` (0 to 1) of the way to flat out. */
 export function dustSpec(kind: DustKind, k: number): SmokeSpec {
 	const far = kind === 'far';
-	const life = { cyclone: 3.2, slide: 2, near: 2.4, far: 4.6 }[kind];
+	const land = kind === 'land';
+	const life = { cyclone: 3.2, slide: 2, land: mix(0.45, 0.72, k), near: 2.4, far: 4.6 }[kind];
 	const end = {
 		cyclone: mix(2.6, 10, k),
 		slide: mix(3, 6.5, k),
+		land: mix(0.58, 0.98, k),
 		near: mix(1.2, 2.8, k),
 		far: mix(4, 5.4, k)
 	}[kind];
 	return {
 		life: [life * 0.88, life],
-		size: [{ cyclone: 0.4, slide: 1, near: 0.4, far: 2 }[kind], end],
+		size: [{ cyclone: 0.4, slide: 1, land: 0.18, near: 0.4, far: 2 }[kind], end],
 		sizeJitter: [0.8, 1.15],
 		// Its middle climbs slower than it widens, so it stays on the ground; a far
 		// one stands up tall, over the Invid under it.
-		rise: ((far ? 1.1 : 0.35) * end) / life,
-		scatter: far ? 0.3 : (0.45 * end) / life,
-		drag: 6,
-		spread: far ? 0.8 : 0.12,
+		rise: land ? mix(0.32, 0.55, k) : ((far ? 1.1 : 0.35) * end) / life,
+		scatter: land ? mix(0.45, 0.75, k) : far ? 0.3 : (0.45 * end) / life,
+		drag: land ? 0.45 : 6,
+		spread: land ? 0.08 : far ? 0.8 : 0.12,
 		wind: [0.35, 0.14],
 		spin: 0.35,
-		alpha: { cyclone: 0.2, slide: 0.3, near: 0.2, far: 0.4 }[kind],
-		fadeIn: 0.05,
-		fadeOut: far ? 0.45 : 0.2,
+		alpha: { cyclone: 0.2, slide: 0.3, land: mix(0.24, 0.32, k), near: 0.2, far: 0.4 }[kind],
+		fadeIn: land ? 0.04 : 0.05,
+		fadeOut: far ? 0.45 : land ? 0.35 : 0.2,
 		tone: [0.15, 0],
 		flame: false,
 		even: true
@@ -151,6 +155,8 @@ export interface DustTrails {
 	readonly capacity: number;
 	/** `dt` seconds on, to `now`, seen from `eye`. */
 	step(now: number, dt: number, sources: readonly DustSource[], eye: Vec3): void;
+	/** Small puff kicked up at Cyclone armour's feet on touchdown (#3695), `strength` 0..1. */
+	burst(now: number, at: Vec3, strength: number): void;
 	/** Whether any is in the air. */
 	readonly busy: boolean;
 	/** A new run: all of it gone. */
@@ -163,7 +169,7 @@ export function createDustTrails(
 ): DustTrails {
 	const tier = lowPower ? 'lowPower' : 'desktop';
 	const shares = DUST_TRAILS.puffs[tier];
-	const caps: Record<DustKind, number> = { ...shares, slide: shares.cyclone };
+	const caps: Record<DustKind, number> = { ...shares, slide: shares.cyclone, land: shares.cyclone };
 	const capacity = dustTrailPuffs(lowPower);
 	const system = createSmokeSystem(capacity, rnd);
 	const none = { x: 0, y: 0, z: 0 };
@@ -174,6 +180,7 @@ export function createDustTrails(
 	const emitters: Record<DustKind, Emitter[]> = {
 		cyclone: bands('cyclone'),
 		slide: bands('slide'),
+		land: bands('land'),
 		near: bands('near'),
 		far: bands('far')
 	};
@@ -181,8 +188,9 @@ export function createDustTrails(
 	const owed = new Map<DustSource['id'], { carry: number; at: Vec3; met: boolean }>();
 	const live = (kind: DustKind) => emitters[kind].reduce((n, e) => n + e.live, 0);
 	const room = (kind: DustKind) =>
-		(kind === 'cyclone' || kind === 'slide' ? live('cyclone') + live('slide') : live(kind)) <
-			caps[kind] && system.freeCount > 0;
+		(kind === 'cyclone' || kind === 'slide' || kind === 'land'
+			? live('cyclone') + live('slide') + live('land')
+			: live(kind)) < caps[kind] && system.freeCount > 0;
 
 	const raise = (s: DustSource, kind: DustKind, now: number, dt: number) => {
 		const was = owed.get(s.id);
@@ -248,6 +256,22 @@ export function createDustTrails(
 				raise(s, i < DUST_TRAILS.trails[tier] && off(s) < within ? 'near' : 'far', now, dt)
 			);
 			for (const id of owed.keys()) if (!sources.some((s) => s.id === id)) owed.delete(id);
+		},
+		burst(now, at, strength) {
+			const k = Math.min(1, Math.max(0, strength));
+			const [lo, hi] = DUST_TRAILS.land[tier];
+			const count = Math.round(mix(lo, hi, k));
+			const e = emitters.land[Math.round(k * (BANDS - 1))]!;
+			const r = DUST_TRAILS.land.radius * (0.85 + 0.4 * k);
+			const phase = rnd() * Math.PI * 2;
+			for (let i = 0; i < count; i++) {
+				if (!room('land')) break;
+				const a = phase + (i / count) * Math.PI * 2;
+				e.x = at.x + Math.cos(a) * r;
+				e.y = at.y + e.spec.size[0] * 0.7;
+				e.z = at.z + Math.sin(a) * r;
+				spawn(system, e, now);
+			}
 		},
 		get busy() {
 			return system.liveCount > 0;

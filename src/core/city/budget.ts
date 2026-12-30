@@ -84,7 +84,11 @@ const REACH: Readonly<Record<string, number>> = {
 	// The Earth town's homes (#2912): each stands once, see-through, so whole as far as its
 	// inside is drawn; past it a copy with its windows dark.
 	homes: 150,
-	yards: 90
+	yards: 90,
+	// Standing ruins further out in the Earth town (#3405): whole near the eye, coarse silhouettes past it.
+	ruins: 180,
+	// Earth town salvage props (#3444): streets, roofs, ruins and the wrecked Alpha.
+	salvage: 120
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -127,7 +131,8 @@ const STAND_INS: Readonly<Record<string, readonly StandInRule[]>> = {
 	// The walk-in prefabs (#1381): their glass opaque past their insides' reach, as the sealed ones' reach.
 	openprefabs: [{ suffix: '.far', reach: 600 }],
 	// Seen from the ruins, the mesa and the air over them: a town with a hole in its middle would show.
-	homes: [{ suffix: '.far', reach: 1400 }]
+	homes: [{ suffix: '.far', reach: 1400 }],
+	ruins: [{ suffix: '.far', reach: 1400 }]
 };
 
 /**
@@ -255,6 +260,8 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'jsprops/lantern': 100,
 	// River City's bench is 40 triangles, with no lighter copy: drawn whole as far as the others' copies.
 	'rcprops/bench': 180,
+	// The wrecked Alpha Fighter poking out of the ruins (#3444): seen from down the street.
+	'salvage/alpha-wreck': 260,
 	// The towers' relief (#1052, core/city/towerRelief): a tower is seen from farther than a
 	// shop's front, so its fins, bands and canopy reach twice the low rise's 120 m. Its crown,
 	// 12 triangles a wall and its own far copy, is drawn across the city with the skyline.

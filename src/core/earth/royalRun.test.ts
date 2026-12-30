@@ -10,6 +10,7 @@ import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep
 import type { Vec3 } from '../math';
 import { invidCrushed } from '../worldStep';
 import { ROYAL, royalAt, type RoyalMind } from './royal';
+import { isRuinId } from './ruinPlans';
 import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
@@ -21,7 +22,7 @@ const { sim, world } = townOf(5, OPEN);
 const rulesFor = (words: string): RunRules =>
 	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
 const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
-const rules = rulesFor('&bigger=waves');
+const rules = rulesFor('');
 const isRoyal = (s: Scout) => s.kind === 'royalCommand';
 const STILL = hands();
 const EAST = Math.PI / 2;
@@ -67,7 +68,7 @@ describe('when it comes (#3432)', () => {
 		expect(soldierCount(12) + trooperCount(12)).toBe(0);
 		for (const k of counts.keys()) if (counts[k]) expect(soldierCount(k)).toBeLessThan(2);
 		for (const wave of [13, 14, 19]) {
-			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(
 				pinkCount(wave - 1) + greenCount(wave - 1)
@@ -75,11 +76,11 @@ describe('when it comes (#3432)', () => {
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=13')).scouts!.some(isRoyal)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=13&bigger=off')).scouts!.some(isRoyal)).toBe(false);
 	});
 
 	it('comes in over the others, in the air all the way', () => {
-		const r = rulesFor('&at=chase&wave=13&bigger=waves');
+		const r = rulesFor('&at=chase&wave=13');
 		const start = begin(r);
 		const one = start.scouts!.find(isRoyal);
 		expect(one).toBeDefined();
@@ -97,7 +98,7 @@ describe('when it comes (#3432)', () => {
 			[16, ['green']],
 			[19, ['green', 'pink']]
 		] as const) {
-			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.flatMap((s) => s.royal?.hue ?? []).sort()).toEqual(hues);
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
@@ -209,7 +210,9 @@ describe('getting away from it (#3432)', () => {
 	});
 
 	it('its missiles stop at a wall between, and harm the house', () => {
-		const { lot } = world.layout.buildings.at(-1)!;
+		const { lot } = world.layout.buildings
+			.filter((b) => !b.prefab || !isRuinId(b.prefab.id))
+			.at(-1)!;
 		const mid = { x: (lot.x0 + lot.x1) / 2, z: lot.z1 + 2.5 };
 		const start = placePilot(met(28), rules, { ...mid, y: 0 }, 0);
 		const front = royalAt(world, { x: mid.x, z: lot.z0 - 24 }, 0, 50, 1);
@@ -293,6 +296,38 @@ describe('the green one in the town (#3432)', () => {
 		expect((fell! - rumbles!) / 60).toBeGreaterThan(RUIN.rumbleS - 0.1);
 		expect(after).toBe(0);
 		expect(run.scouts![0]!.royal!.razes).toBeUndefined();
+	});
+
+	it('does not hang in lands when landing while besieging a house (#3772)', () => {
+		// Player-reachable shipped town with only the Bigger Invid Experimental toggle (`&bigger=green`).
+		const { sim: shippedSim, world: shippedWorld } = townOf(5);
+		const r = buildCityRules(dataOf(5, '&bigger=green'), code, { sim: shippedSim });
+		const id = shippedWorld.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
+		const { lot } = shippedWorld.layout.buildings[id]!;
+		const z = (lot.z0 + lot.z1) / 2;
+		const s = royalAt(shippedWorld, { x: lot.x0 - 28, z }, EAST, 50, 3, 'green');
+		const alert = { ...s.alert, state: 'spotted' as const, at: at(lot.x0 - 2, z), seeMs: 900 };
+		let run: Run = {
+			...placePilot(begin(r), r, at(-300, -300), 0),
+			scouts: [{ ...s, alert, royal: { ...s.royal!, saw: at(lot.x0 - 2, z) } }]
+		};
+		let cur = 0;
+		let maxLandMs = 0;
+		let landed = 0;
+		for (let t = 0; t < 60 * 40; t++) {
+			const step = stepRun(run, STILL, r);
+			run = step.run;
+			const royal = run.scouts!.find(isRoyal)!;
+			if (royal.royal!.phase === 'lands') {
+				cur += 1000 / 60;
+				maxLandMs = Math.max(maxLandMs, cur);
+			} else {
+				if (cur > 0) landed++;
+				cur = 0;
+			}
+		}
+		expect(landed).toBeGreaterThan(0);
+		expect(maxLandMs).toBeLessThan(4000);
 	});
 });
 

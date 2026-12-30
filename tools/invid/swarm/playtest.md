@@ -1,15 +1,15 @@
 # Playing the swarm settings side by side
 
-**Options > Experimental > Invid swarm** (#3511): Current, A · Independent,
-B · Neighbors, C · Directed. Reload to apply. Current is the shipped game and the
-default. `?swarm=current|a|b|c` in a link wins over the menu; any other word is Current.
+**Directed** (`c`, #3734) is the default on Earth (Options > Experimental > Invid swarm
+is gone). `?swarm=current|a|b|c` still work as links for comparisons and tests; any
+other word is Directed (`c`). `current` is the pre-#3734 Scouts.
 
 | | A Scout goes by | Hears a Soldier or Royal Command Battloid |
 |---|---|---|
-| Current | the shipped order | yes |
-| A | a table of weights, alone | no |
-| B | the same table, and the Scouts it sees | no |
-| C | as B | yes, by the normal rules |
+| Current (`?swarm=current`) | the pre-#3734 order | yes |
+| A (`?swarm=a`) | a table of weights, alone | no |
+| B (`?swarm=b`) | the same table, and the Scouts it sees | no |
+| C (default, `?swarm=c`) | as B | yes, by the normal rules |
 
 A and B are deaf to orders only so they can be compared: leaders still walk, call,
 point and shoot. With no leader about, C plays as B. The weights are `reference`,
@@ -33,14 +33,22 @@ page to start again from exactly the same place.
 - `?biome=earth&intro=0&cityseed=5&shotswarm=gap:5&swarm=b`
 - `?biome=earth&intro=0&cityseed=5&shotswarm=gap:5&swarm=c`
 
-**lure**: three canisters on your belt. Hold Use to throw one, then leave the other way.
+**escape** (engine-off escape): behind a house on the running Cyclone, Scouts converging on the
+engine pulse. Press Use (`E`) to dismount and cut the engine, then jog straight ahead behind the next block.
+
+- `?biome=earth&intro=0&cityseed=5&shotswarm=escape:5&swarm=current`
+- `?biome=earth&intro=0&cityseed=5&shotswarm=escape:5&swarm=a`
+- `?biome=earth&intro=0&cityseed=5&shotswarm=escape:5&swarm=b`
+- `?biome=earth&intro=0&cityseed=5&shotswarm=escape:5&swarm=c`
+
+**lure** (cell diversion): three canisters on your belt. Hold Use to throw one, then leave the other way.
 
 - `?biome=earth&intro=0&cityseed=5&shotswarm=lure:5&swarm=current`
 - `?biome=earth&intro=0&cityseed=5&shotswarm=lure:5&swarm=a`
 - `?biome=earth&intro=0&cityseed=5&shotswarm=lure:5&swarm=b`
 - `?biome=earth&intro=0&cityseed=5&shotswarm=lure:5&swarm=c`
 
-**soldier**: a Soldier 36 m down the street with the Scouts. Four shots of the hand
+**soldier** (Soldier removal): a Soldier 36 m down the street with the Scouts. Four shots of the hand
 blaster bring it down.
 
 - `?biome=earth&intro=0&cityseed=5&bigger=waves&shotswarm=soldier:5&swarm=current`
@@ -58,10 +66,13 @@ A normal run of waves works too, from the fourth here:
    Scout has a choice: what to chase, where to look next, where to walk next. While it
    can simply come at you it does so in all four: stand still in `gap` and they are
    the same, step for step.
-2. In B, do they spread over more places than in A when they have lost you?
-3. In C, take the Soldier down while they are on their way. Do they stop, look about,
-   and go back to their own eyes?
-4. In all of them, does a thrown canister still give you a way out?
+2. **Engine-off escape (`escape`)**: wait a beat so Scouts feel the engine, then dismount to cut it
+   and slip straight ahead behind the next house. Do they converge on where the engine died, spread
+   over nearby hiding places in B/C, and still let you get away?
+3. **Cell diversion (`lure`)**: throw a canister down the street and walk the other way. Does the
+   cracked cell still pull the pack and give you a clean exit in all four settings?
+4. **Soldier removal (`soldier`)**: in C (default), take the Soldier down while Scouts are on their
+   way. Do they stop briefly (`lost` pause), look about, and fall back to their own eyes?
 
 ## A capture
 

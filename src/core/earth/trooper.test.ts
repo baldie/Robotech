@@ -1,5 +1,8 @@
-// The Invid Shock Trooper (#3425): it comes up out of soft ground, warned of twice, where its quarry was last felt or seen.
+// The Invid Shock Trooper (#3425, #3732): mostly walks the town like a Scout, flies longer distances,
+// stays above ground while the player is nearby, and makes brief underground burrows only when far away.
 import { describe, expect, it } from 'vitest';
+import { clearLine } from '../guide/alert';
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { BLEED } from './bleed';
 import { DISCS } from './invidDiscs';
@@ -9,7 +12,8 @@ import { apart, at, townOf } from './scout.checks';
 import { softGround } from './softGround';
 import { pickBigger } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
-import { hardBy, surfacings, watch } from './trooper.checks';
+import { hardBy, surfacings, watch, type Watched } from './trooper.checks';
+import { SHAKES } from './trooperStep';
 
 const { world } = townOf(5, '&saddlegun=off');
 const soft = softGround(world.layout, world.world);
@@ -17,12 +21,57 @@ const soft = softGround(world.layout, world.world);
 const SAND = at(0, 420);
 const under = (dx: number, dz: number, id = 7) =>
 	trooperAt(world, { x: SAND.x + dx, z: SAND.z + dz }, 0, id);
+const surfaced = (dx: number, dz: number, id = 7, restMs = 0): Scout => {
+	const s = under(dx, dz, id);
+	return {
+		...s,
+		trooper: {
+			...s.trooper!,
+			phase: 'up',
+			sunk: 0,
+			sunkBefore: 0,
+			restMs
+		}
+	};
+};
 const there = () => SAND;
 /** Its quarry felt at `p` for the first `ms`, and no more. */
 const felt =
 	(p: Vec3, ms = 200) =>
 	(t: number) => ({ shakes: t < ms ? [{ at: p, reach: 200 }] : [] });
 const far = at(0, -900);
+/** One on its feet that heard somebody by a hiding place, in plain view inside the range it fires from. */
+function clearLead(): { s: Scout; at: Vec3 } {
+	for (const { x, z } of world.places.hiding)
+		for (let k = 0; k < 16; k++) {
+			const a = (k / 16) * 2 * Math.PI;
+			const from = { x: x + Math.sin(a) * 15, z: z + Math.cos(a) * 15 };
+			const eye = at(from.x, from.z, TROOPER.eye);
+			if (!soft.at(from, 2.4) || !clearLine(world.sight, eye, at(x, z, TROOPER.at))) continue;
+			const s = trooperAt(world, from, a + Math.PI, 7);
+			const lead = at(x, z);
+			return {
+				at: lead,
+				s: {
+					...s,
+					alert: { ...s.alert, state: 'heard', at: lead },
+					trooper: { ...s.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 }
+				}
+			};
+		}
+	throw new Error('no hiding place in plain view');
+}
+/** The longest it stood in one place once up on its feet (s). */
+function longestStill(steps: readonly Watched[]): number {
+	let still = 0;
+	let most = 0;
+	for (const { scout: s } of steps) {
+		const stood = s.trooper!.phase === 'up' && apart(s.position, s.before.position) < 1e-6;
+		still = stood ? still + STEP_MS / 1000 : 0;
+		most = Math.max(most, still);
+	}
+	return most;
+}
 const nobody = () => null;
 
 describe('soft ground (#3425)', () => {
@@ -52,6 +101,15 @@ describe('soft ground (#3425)', () => {
 		const down = softGround(world.layout, world.world, (id) => id === 0);
 		expect(down.at(middle)).toBe(false);
 		expect(down.at(SAND)).toBe(true);
+	});
+
+	it('along catches a sliver of hard ground narrower than a coarse stride (#3776)', () => {
+		const { world: w8 } = townOf(8);
+		const soft8 = softGround(w8.layout, w8.world);
+		const from = { x: -86.5, z: 38.9 };
+		const to = { x: -95.8, z: 35.0 };
+		expect(soft8.at({ x: -91.18, z: 36.95 }, 0.6)).toBe(false);
+		expect(soft8.along(from, to, 0.6)).toBe(false);
 	});
 });
 
@@ -84,7 +142,7 @@ describe('the Shock Trooper digs (#3425)', () => {
 		expect(steps.some(({ scout }) => scout.position.z > 14 && scout.trooper!.ridge)).toBe(true);
 	});
 
-	it('is not there to be seen, hit or walked into till it breaks out, and is as it climbs', () => {
+	it('is not there to be seen, hit or walked into till it breaks out, and rises to full height as it climbs', () => {
 		const deep = under(30, 0);
 		expect(buried(deep)).toBe(true);
 		expect(scoutShapes(deep)).toEqual([]);
@@ -98,8 +156,11 @@ describe('the Shock Trooper digs (#3425)', () => {
 		expect(body).toBeDefined();
 		const tall = body!.half.y * 2;
 		expect(tall).toBeGreaterThan(0.8);
-		expect(tall).toBeLessThan(TROOPER.size.y - TROOPER.sunk.sits + 0.01);
+		expect(tall).toBeLessThan(TROOPER.size.y + 0.01);
 		expect(body!.center.y - body!.half.y).toBeCloseTo(half!.scout.position.y);
+		const up = steps.find((s) => s.scout.trooper!.phase === 'up')!;
+		expect(up.scout.trooper!.sunk).toBe(0);
+		expect(scoutShapes(up.scout)[0]!.half.y * 2).toBeCloseTo(TROOPER.size.y);
 	});
 
 	it('drips nothing on the ground over it, however badly hurt', () => {
@@ -118,22 +179,21 @@ describe('the Shock Trooper digs (#3425)', () => {
 	});
 });
 
-describe('where it comes up (#3425)', () => {
-	it('always after a ridge and a second of swelling, then half out in two seconds, and back in after one burst', () => {
+describe('where it comes up (#3425, #3732)', () => {
+	it('always after a ridge and a second of swelling, climbs onto its feet in two seconds, and stays above ground near its quarry', () => {
 		const { steps } = watch(under(60, 0), world, 14, there, felt(SAND));
 		const ms = (is: (s: (typeof steps)[number]) => boolean) => steps.find(is)?.ms ?? NaN;
-		const [swell, out, up, dig] = [
+		const [swell, out, up] = [
 			ms((s) => !!s.swells),
 			ms((s) => !!s.breaks),
-			ms((s) => s.scout.trooper!.phase === 'up'),
-			ms((s) => !!s.digs)
+			ms((s) => s.scout.trooper!.phase === 'up')
 		];
 		expect(out - swell).toBeGreaterThanOrEqual(1000);
 		expect(up - out).toBeGreaterThan(1900);
 		expect(up - out).toBeLessThan(2100);
-		expect(dig).toBeGreaterThan(up);
-		const gone = steps.find((s) => s.ms > dig && s.scout.trooper!.phase === 'under');
-		expect(gone!.ms - dig).toBeGreaterThan(1900);
+		// Once surfaced near the player, it stays above ground rather than diving back in.
+		expect(steps.some((s) => s.digs)).toBe(false);
+		expect(steps.at(-1)!.scout.trooper!.phase).toBe('up');
 		expect(surfacings(world, steps)).toEqual({ came: 1, wrong: [] });
 	});
 
@@ -164,13 +224,13 @@ describe('where it comes up (#3425)', () => {
 	});
 
 	it('goes to where it last felt them: one who stops and walks off is lost to it, and it gives up', () => {
-		// Two seconds' running, then a walk away, which it cannot feel.
-		const walk = (t: number) => at(SAND.x, SAND.z - 5 - Math.max(0, t - 1000) * 0.0022);
+		// Two seconds' running, then a quiet walk far away north, which it cannot feel or see.
+		const walk = (t: number) => at(SAND.x, SAND.z + 180 + Math.max(0, t - 1000) * 0.0022);
 		const { s, steps } = watch(
 			under(70, 0),
 			world,
-			60,
-			(t) => (t < 1000 ? SAND : walk(t + 60_000)),
+			35,
+			(t) => (t < 1000 ? SAND : walk(t)),
 			felt(SAND, 1000)
 		);
 		const ups = steps.filter((x) => x.breaks);
@@ -199,7 +259,7 @@ describe('where it comes up (#3425)', () => {
 		expect(surfacings(world, steps).wrong).toEqual([]);
 	});
 
-	it('nor at all where all round them is hard', () => {
+	it('never breaks out through hard concrete, surfacing on soft ground instead and walking in', () => {
 		// The middle of the bare concrete, off any road.
 		const p = at(-20, 200);
 		expect(hardBy(world, p)).toBe('concrete');
@@ -210,9 +270,51 @@ describe('where it comes up (#3425)', () => {
 			() => p,
 			felt(p, 20_000)
 		);
-		expect(steps.some((s) => s.breaks)).toBe(false);
-		// It did come for them, as far as it could.
+		// Every surfacing is on soft ground, never on concrete.
+		expect(surfacings(world, steps).wrong).toEqual([]);
+		expect(steps.some((s) => s.breaks)).toBe(true);
 		expect(steps.at(-1)!.scout.walked).toBeGreaterThan(40);
+	});
+
+	it('surfaces cleanly at a stationary running engine instead of shuttling underground over a hard sliver (#3776)', () => {
+		const { world: w8 } = townOf(8);
+		const soft8 = softGround(w8.layout, w8.world);
+		const q = at(-117.9, 25.8);
+		const start = { x: -70.7, z: 45.5 };
+		expect(soft8.at(start, TROOPER.room)).toBe(true);
+		const { steps } = watch(
+			trooperAt(w8, start, 0),
+			w8,
+			60,
+			() => q,
+			() => ({ shakes: [{ at: q, reach: SHAKES.engine }] }),
+			(st) => !!st.breaks
+		);
+		expect(steps.some((s) => s.breaks)).toBe(true);
+		expect(surfacings(w8, steps).wrong).toEqual([]);
+	});
+
+	it('drops a committed ambush spot if hard ground blocks its run-in mid-approach (#3776)', () => {
+		const { world: w8 } = townOf(8);
+		const q = at(-117.9, 25.8);
+		const spot = { at: at(-95.8, 35.0), from: { x: -86.5, z: 38.9 } };
+		const base = trooperAt(w8, { x: -91.02, z: 37.02 }, 0);
+		const committed: Scout = {
+			...base,
+			alert: { ...base.alert, state: 'heard', at: q },
+			mind: { ...base.mind, way: [spot.at], thinkMs: 200 },
+			trooper: { ...base.trooper!, ridge: true, run: 6.76, spot }
+		};
+		const { steps } = watch(
+			committed,
+			w8,
+			30,
+			() => q,
+			() => ({ shakes: [{ at: q, reach: SHAKES.engine }] }),
+			(st) => !!st.breaks
+		);
+		expect(steps.some((s) => s.breaks)).toBe(true);
+		expect(surfacings(w8, steps).wrong).toEqual([]);
 	});
 
 	it('to where a Soldier points, or a Royal Command Battloid', () => {
@@ -247,7 +349,7 @@ describe('where it comes up (#3425)', () => {
 	});
 });
 
-describe('its burst (#3425)', () => {
+describe('its burst (#3425, #3732)', () => {
 	const up = (quarry = SAND) =>
 		watch(
 			under(60, 0),
@@ -258,61 +360,94 @@ describe('its burst (#3425)', () => {
 			(s) => s.scout.trooper!.gun.heldMs !== null
 		);
 
-	it('is one, of four pairs, at whoever it sees, from its two barrels, and never without the ball first', () => {
-		const { steps } = watch(under(60, 0), world, 14, there, felt(SAND));
+	it('fires bursts of four pairs from its two standing barrels, never without the ball first', () => {
+		const { steps } = watch(under(60, 0), world, 11, there, felt(SAND));
 		const pulled = steps.find((s) => s.scout.trooper!.gun.heldMs !== null)!;
 		const shots = steps.filter((s) => s.fires);
-		expect(shots).toHaveLength(DISCS.pairs);
+		expect(shots.length).toBeGreaterThanOrEqual(DISCS.pairs);
 		expect(shots[0]!.ms - pulled.ms).toBeGreaterThan(DISCS.warnMs - 40);
-		for (const { fires, scout } of shots) {
+		for (const { fires, scout } of shots.slice(0, DISCS.pairs)) {
 			expect(fires!.barrels).toHaveLength(2);
 			expect(apart(fires!.at, SAND)).toBeLessThan(0.1);
-			expect(fires!.barrels[0]!.y).toBeCloseTo(
-				scout.position.y + TROOPER.barrels.up - TROOPER.sunk.sits
-			);
+			expect(fires!.barrels[0]!.y).toBeCloseTo(scout.position.y + TROOPER.barrels.up);
 		}
-		expect(new Set(shots.map((s) => s.fires!.shot)).size).toBe(DISCS.pairs);
+		expect(new Set(shots.slice(0, DISCS.pairs).map((s) => s.fires!.shot)).size).toBe(DISCS.pairs);
 	});
 
-	it('shuffles round to face them, and goes nowhere, till it is under again', () => {
+	it('plants its feet to face and fire, then stays above ground after the burst', () => {
 		const { s } = up();
 		const facing = Math.atan2(SAND.x - s.position.x, SAND.z - s.position.z);
 		expect(Math.cos(facing - s.heading)).toBeGreaterThan(0.95);
-		const after = watch(s, world, 3, there).steps.filter((x) => x.scout.trooper!.phase !== 'under');
-		expect(after.length).toBeGreaterThan(60);
-		for (const x of after) expect(apart(x.scout.position, s.position)).toBeLessThan(1e-6);
+		const during = watch(
+			s,
+			world,
+			3,
+			there,
+			() => ({}),
+			(step) => step.scout.trooper!.gun.heldMs === null
+		).steps;
+		expect(during.length).toBeGreaterThan(40);
+		for (const x of during.slice(0, -1))
+			expect(apart(x.scout.position, s.position)).toBeLessThan(1e-6);
+		expect(during.at(-1)!.scout.trooper!.phase).toBe('up');
 	});
 
-	it('fires nothing if it is hurt or killed while the ball swells, and digs in', () => {
+	it('cancels the current wind-up if hurt or killed while the ball swells, staying above ground when hurt nearby', () => {
 		for (const left of [TROOPER.health - 0.1, 0]) {
 			const { s } = up();
 			const mid = watch(s, world, 0.5, there).s;
 			expect(mid.trooper!.gun.heldMs ?? 0).toBeGreaterThan(400);
 			const hurt = { ...mid, health: { ...mid.health, left } };
-			const { steps } = watch(hurt, world, 3, there);
+			const { steps } = watch(hurt, world, 1, there);
 			expect(steps.some((x) => x.fires)).toBe(false);
-			if (left) expect(steps.some((x) => x.digs)).toBe(true);
-			else expect(steps[0]!.down).toBeDefined();
+			if (left) {
+				expect(steps.some((x) => x.digs)).toBe(false);
+				expect(steps.at(-1)!.scout.trooper!.phase).toBe('up');
+			} else expect(steps[0]!.down).toBeDefined();
 		}
 	});
 
-	it('is fired at nobody: it looks about, and digs in again', () => {
+	it('fires at nobody when nobody is there, and searches on foot above ground', () => {
 		const { steps } = watch(under(60, 0), world, 16, nobody, felt(SAND));
 		expect(steps.some((s) => s.breaks)).toBe(true);
 		expect(steps.some((s) => s.fires)).toBe(false);
-		expect(steps.some((s) => s.digs)).toBe(true);
+		expect(steps.some((s) => s.digs)).toBe(false);
+		expect(steps.at(-1)!.scout.trooper!.phase).toBe('up');
+		// Nobody where it felt them: it goes and looks, and does not stand there.
+		expect(longestStill(steps)).toBeLessThan(4);
 	});
 
-	it('digs in from half out when a house by it starts to come down', () => {
+	it('goes round the hiding places from a spot it can see is empty', () => {
+		const lead = clearLead();
+		const { steps } = watch(lead.s, world, 14, nobody);
+		expect(steps.at(-1)!.scout.mind.looked.length).toBeGreaterThan(1);
+		expect(longestStill(steps)).toBeLessThan(4);
+	});
+
+	it('walks to a spot it can see is empty when there is nowhere near it to hide', () => {
+		const bare = { ...world, places: { ...world.places, hiding: [] } };
+		const { s, at: lead } = clearLead();
+		const { steps } = watch(s, bare, 14, nobody);
+		expect(Math.min(...steps.map((x) => apart(x.scout.position, lead)))).toBeLessThan(
+			TROOPER.there
+		);
+		expect(longestStill(steps)).toBeLessThan(4);
+	});
+
+	it('walks clear on foot when a house by it starts to come down rather than burrowing nearby', () => {
 		const { s } = up();
 		const { x, z } = s.position;
 		const plan = { x0: x + 2, x1: x + 14, z0: z - 6, z1: z + 6 };
-		const step = watch(s, world, 0.1, there, () => ({ rumbles: [{ building: 0, plan, ms: 700 }] }));
-		expect(step.s.trooper!.phase).toBe('dig');
+		const { s: after, steps } = watch(s, world, 1.5, there, () => ({
+			rumbles: [{ building: 0, plan, ms: 700 }]
+		}));
+		expect(after.trooper!.phase).toBe('up');
+		expect(steps.some((st) => st.digs)).toBe(false);
+		expect(after.position.x).toBeLessThan(x - 1);
 	});
 });
 
-describe('what it goes by (#3425)', () => {
+describe('mostly walking, flying long distances, and far-only burrowing (#3732)', () => {
 	it('feels nothing out of reach, and sees nobody from under the ground', () => {
 		const near = (reach: number) =>
 			watch(under(20, 0), world, 0.5, there, () => ({
@@ -322,11 +457,121 @@ describe('what it goes by (#3425)', () => {
 		expect(near(200)).toBe('heard');
 	});
 
-	it('has yards to go round when it knows of nobody, under the ground all the while', () => {
+	it('surfaces briefly and patrols the town on foot like a Scout when unaware', () => {
 		const s = trooperAt(world, { x: 60, z: 40 }, 0);
-		const { steps } = watch(s, world, 90, nobody);
-		expect(steps.at(-1)!.scout.walked).toBeGreaterThan(150);
+		const { steps } = watch(s, world, 50, nobody);
+		const upSteps = steps.filter((x) => x.scout.trooper!.phase === 'up');
+		expect(steps.some((x) => x.breaks)).toBe(true);
+		expect(upSteps.length / steps.length).toBeGreaterThan(0.75);
+		expect(steps.at(-1)!.scout.walked).toBeGreaterThan(100);
 		expect(new Set(steps.map((x) => x.scout.mind.next)).size).toBeGreaterThan(2);
-		expect(steps.some((x) => x.breaks || x.swells)).toBe(false);
+		expect(steps.some((x) => x.step)).toBe(true);
+	});
+
+	it('stays above ground the entire time while the player remains nearby', () => {
+		const base = surfaced(25, 0);
+		const first = at(SAND.x + 25, SAND.z + 28);
+		const start: Scout = {
+			...base,
+			alert: { ...base.alert, state: 'spotted', sees: true, at: first, seeMs: 500 }
+		};
+		// Player stays nearby (28 m away, circling the Trooper) for 60 seconds.
+		const nearby = (ms: number, s: Scout) => {
+			const a = (ms / 1000) * 0.25;
+			return at(s.position.x + Math.sin(a) * 28, s.position.z + Math.cos(a) * 28);
+		};
+		const { steps } = watch(start, world, 60, nearby);
+		expect(steps.some((x) => x.digs)).toBe(false);
+		expect(steps.every((x) => x.scout.trooper!.phase === 'up')).toBe(true);
+		// Walks on foot to keep pursuing.
+		const walked = steps.at(-1)!.scout.walked;
+		expect(walked).toBeGreaterThan(40);
+		// Does not take flight at short range (< fly.minDist).
+		expect(steps.some((x) => x.scout.flight?.phase === 'air')).toBe(false);
+	});
+
+	it('takes flight to close a long gap, lands cleanly, and resumes walking', () => {
+		// Surfaced Trooper at SAND; player moves 85 m away (above fly.minDist, below burrow.far).
+		const target = at(SAND.x + 85, SAND.z);
+		const start: Scout = {
+			...surfaced(0, 0),
+			alert: { ...surfaced(0, 0).alert, state: 'heard', at: target }
+		};
+		const { steps } = watch(start, world, 18, () => target);
+		const airSteps = steps.filter((x) => x.scout.flight?.phase === 'air');
+		const landed = steps.find((x) => x.landed);
+		expect(airSteps.length).toBeGreaterThan(60);
+		expect(Math.max(...airSteps.map((x) => x.scout.position.y))).toBeGreaterThan(2);
+		expect(landed).toBeDefined();
+		// Never burrowed at 85 m (< burrow.far).
+		expect(steps.some((x) => x.digs)).toBe(false);
+		// After landing, resumes walking on foot.
+		const afterLand = steps.filter((x) => x.ms > landed!.ms + 500);
+		expect(afterLand.some((x) => x.scout.trooper!.phase === 'up' && !x.scout.flight)).toBe(true);
+		expect(apart(steps.at(-1)!.scout.position, target)).toBeLessThan(35);
+	});
+
+	it('only burrows again when the player is far away, and keeps the underground trip brief', () => {
+		// Surfaced Trooper on soft ground with restMs expired and flight cooling down; player is far away (150 m).
+		const farQuarry = at(SAND.x + 150, SAND.z);
+		const start: Scout = { ...surfaced(0, 0, 7, 0), flyMs: TROOPER.fly.restMs };
+		const { steps } = watch(start, world, 35, () => farQuarry);
+		const dig = steps.find((x) => x.digs);
+		expect(dig).toBeDefined();
+		// Waited for sustained far hold time before digging.
+		expect(dig!.ms).toBeGreaterThanOrEqual(TROOPER.burrow.holdMs - 50);
+		// Brief underground trip: surfaces again soon after going under.
+		const underStart = steps.find((x) => x.ms > dig!.ms && x.scout.trooper!.phase === 'under')!;
+		const broke = steps.find((x) => x.ms > underStart.ms && x.breaks)!;
+		expect(broke).toBeDefined();
+		expect(broke.ms - underStart.ms).toBeLessThan(TROOPER.burrow.underMaxMs + 3000);
+		// And stays above ground for at least burrow.upMs afterward.
+		const secondDig = steps.find((x) => x.ms > broke.ms && x.digs);
+		expect(secondDig).toBeUndefined();
+		expect(surfacings(world, steps).wrong).toEqual([]);
+	});
+
+	it('does not repeatedly surface and dive when distance oscillates near the burrow threshold', () => {
+		const start = surfaced(0, 0, 7, 0);
+		// Oscillate player distance around burrow.far (95 m): 88 m <-> 102 m every 2 seconds.
+		const jitter = (ms: number, s: Scout) => {
+			const dist = TROOPER.burrow.far + 7 * Math.sin((ms / 2000) * 2 * Math.PI);
+			return at(s.position.x + dist, s.position.z);
+		};
+		const { steps } = watch(start, world, 60, jitter);
+		// Rapid jitter across the threshold never triggers a single dive.
+		expect(steps.filter((x) => x.digs)).toHaveLength(0);
+
+		// Even slower oscillations (staying > far for 4 s, then dipping to 88 m) never cause repeated dives.
+		const slow = (ms: number, s: Scout) => {
+			const dist = TROOPER.burrow.far + 8 * Math.sin((ms / 10_000) * 2 * Math.PI);
+			return at(s.position.x + dist, s.position.z);
+		};
+		const { steps: slowSteps } = watch(start, world, 45, slow);
+		expect(slowSteps.filter((x) => x.digs).length).toBeLessThanOrEqual(1);
+		expect(slowSteps.filter((x) => x.breaks).length).toBeLessThanOrEqual(1);
+	});
+
+	it('falls cleanly to the ground when killed in mid-flight', () => {
+		const target = at(SAND.x + 85, SAND.z);
+		const start: Scout = {
+			...surfaced(0, 0),
+			alert: { ...surfaced(0, 0).alert, state: 'heard', at: target }
+		};
+		const { s: flying } = watch(
+			start,
+			world,
+			10,
+			() => target,
+			() => ({}),
+			(step) => step.scout.flight?.phase === 'air' && step.scout.position.y > 2
+		);
+		expect(flying.flight?.phase).toBe('air');
+		const shot = { ...flying, health: { ...flying.health, left: 0 } };
+		const { s: end, steps } = watch(shot, world, 4, () => target);
+		expect(steps[0]!.down).toBeDefined();
+		expect(steps.some((x) => x.landed)).toBe(true);
+		expect(end.position.y).toBeCloseTo(soft.ground.height(end.position.x, end.position.z), 2);
+		expect(end.flight ?? end.drop).toBeUndefined();
 	});
 });

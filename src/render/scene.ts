@@ -55,6 +55,7 @@ import { pickBloom } from './bloom/looks';
 import { pickCityAir } from './city/cityAir';
 import { pickFilmPass } from '../core/city/pick';
 import { createFilmPass } from './city/filmPass';
+import { createHallucinationPass } from './city/hallucinationPass';
 import { pickCityLights } from './city/cityLights';
 import { cityLookOf, setCityAir } from './city/haze';
 import { TOWN_LIGHT } from './city/townLight';
@@ -163,12 +164,16 @@ export interface GameScene {
 		} | null,
 		engines?: boolean,
 		/** The eye follows the craft (#1090): it fades as the camera comes in on it. False on foot or in a cutscene. */
-		follows?: boolean
+		follows?: boolean,
+		/** First-person cockpit/head view (#3396): hides the craft at once while keeping shadows and bone poses. */
+		hideCraft?: boolean
 	): void;
 	/** 1 .. 0: how much of the craft drew last frame (#1090), for a headless check. */
 	readonly craftShown: number;
 	/** Compiles the craft's close-camera fade ahead (render/bodyFade `arm`). */
 	armCraftFade(): Promise<void>;
+	/** Updates the Flowers of Life pink hallucination post-process (#3713). */
+	hallucination(intensity: number, clockMs: number, reducedMotion: boolean): void;
 	/** Shows or hides what only space has: the SDF-1's hull and its breach (#215).
 	 * Inside the city they are all around the fighter, never in view; a replay
 	 * brings them back as they were.
@@ -514,6 +519,8 @@ export async function createScene(
 	// Film contrast (#2441), over the bloomed frame, and only while the city is what is drawn.
 	const cityFilm = cityAir.film && pickFilmPass(search) ? createFilmPass(scene, camera) : null;
 	cityFilm?.show(biome !== 'space');
+	// Flowers of Life hallucination overlay (#3713): attached only while active (0 cost otherwise).
+	const flowerHallucination = createHallucinationPass(scene, camera, lowPower);
 	const headLook = pickHeadLook(search);
 	const wingSweep = pickWingSweep(search);
 	const catapultCrouch = pickCatapultCrouch(search);
@@ -735,6 +742,7 @@ export async function createScene(
 		},
 		showSpace(on) {
 			cityFilm?.show(!on);
+			if (on) flowerHallucination.frame(0, 0, false);
 			// The breach's smoke and sparks are not meshes: they stop with it.
 			mission.breachEffects(on);
 			if (!on && !hidden) {
@@ -754,6 +762,9 @@ export async function createScene(
 				hidden = null;
 			}
 		},
+		hallucination(intensity, clockMs, reducedMotion) {
+			flowerHallucination.frame(intensity, clockMs, reducedMotion);
+		},
 		deckStrobes(phase, phaseMs) {
 			deckStrobesView?.update(phase, phaseMs);
 		},
@@ -767,7 +778,7 @@ export async function createScene(
 		get craftShown() {
 			return craftFade.shown;
 		},
-		render(pose, chase, thrust, gear, form, engines = true, follows = true) {
+		render(pose, chase, thrust, gear, form, engines = true, follows = true, hideCraft = false) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			// The gear first: the clip then takes back the parts it holds (the main
 			// gear doors ride on the legs), so its pose wins while it transforms.
@@ -780,14 +791,14 @@ export async function createScene(
 			// The feet's plumes (#398): nothing until it stands on its thrusters.
 			for (const b of footBurners) {
 				b.drive(form?.plume ?? 0, engine.getDeltaTime());
-				const lit = b.thrust > 0.001 || (form?.plume ?? 0) > 0;
+				const lit = !hideCraft && (b.thrust > 0.001 || (form?.plume ?? 0) > 0);
 				if (b.mesh.isEnabled() !== lit) b.mesh.setEnabled(lit);
 			}
 			// The upper nozzles (#2245): only while it thrusts forward in the air.
 			if (upperBurner) {
 				const want = form?.upper ?? 0;
 				upperBurner.drive(want, engine.getDeltaTime());
-				const lit = upperBurner.thrust > 0.001 || want > 0;
+				const lit = !hideCraft && (upperBurner.thrust > 0.001 || want > 0);
 				if (upperBurner.mesh.isEnabled() !== lit) upperBurner.mesh.setEnabled(lit);
 			}
 			// Where it draws this frame, before the pose: a hand out to a point in the world is solved from here.
@@ -827,7 +838,7 @@ export async function createScene(
 			posed = progress;
 			// The main nozzles are the feet in Guardian: the burner catches as the legs fold.
 			if (burner) {
-				const lit = progress < 0.12 && engines;
+				const lit = !hideCraft && progress < 0.12 && engines;
 				if (burner.mesh.isEnabled() !== lit && exhaust.look) burner.mesh.setEnabled(lit);
 			}
 			// Its head toward the aim (#2603): once the body is where it draws this frame.
@@ -843,7 +854,13 @@ export async function createScene(
 					: Camera.FOVMODE_HORIZONTAL_FIXED;
 			camera.getViewMatrix(true);
 			// The camera pulled in on the craft (#1090): it dissolves, its shadow stays.
-			craftFade.frame(follows ? chase.eye : null, camera.minZ, camera.fov, engine.getDeltaTime());
+			craftFade.frame(
+				follows ? chase.eye : null,
+				camera.minZ,
+				camera.fov,
+				engine.getDeltaTime(),
+				hideCraft
+			);
 			scene.render();
 		}
 	};

@@ -532,10 +532,40 @@ describe('the local cap (#1316)', () => {
 		expect(p.skipped).toContainEqual({ number: 30, reason: LOCAL_FULL });
 	});
 
-	it('holds back a follow-up on a machine-only ticket when the local cap is full', () => {
-		const p = run([local(1), local(2), machine(70), issue(40)], [red(101, 70)]);
-		expect(nums(p.next)).toEqual([40]);
-		expect(p.skipped).toContainEqual({ number: 101, reason: LOCAL_FULL });
+	it('a cloud fixer on a machine-only ticket holds no local slot, so AGY keeps its slot', () => {
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-cloud run=fx-101 until=${LATER} -->`
+		};
+		const issues = [
+			issue(1, ['task', 'in-progress'], { comments: [claim(LATER, 'tower-agy')] }),
+			machine(70),
+			issue(40),
+			issue(41)
+		];
+		const p = plan({
+			issues,
+			prs: [pr(101, 70, { labels: ['stuck'], comments: [lease] })],
+			open: new Set([...issues.map((i) => i.number), 101]),
+			now: NOW,
+			workers: { claude: 1, agy: 2, review: 2, from: 'pace.json' }
+		});
+		expect(p.inFlight.map((s) => [s.kind, s.local])).toEqual([
+			['claim', true],
+			['running', false]
+		]);
+		expect(p.next.map((i) => [i.number, i.agy])).toEqual([[40, true]]);
+		expect(render(p)).toContain('(local 1 of 2, AGY 1 of 2)');
+	});
+
+	it('a waiting follow-up on a machine-only ticket needs no local slot and takes none', () => {
+		const full = run([local(1), local(2), machine(70), issue(40)], [red(101, 70)]);
+		expect(nums(full.next)).toEqual([101, 40]);
+		expect(full.skipped.map((s) => s.number)).not.toContain(101);
+
+		const room = run([local(1), machine(70), machine(30)], [red(101, 70)]);
+		expect(nums(room.next)).toEqual([101, 30]);
+		expect(render(room)).not.toContain('#101 [local]');
 	});
 
 	it('leaves machine-only tickets in the queue while a local slot stays free', () => {
@@ -1305,6 +1335,39 @@ describe('a red main parks the follow-ups it causes (#1678)', () => {
 			['critical', 5]
 		]);
 		expect(render(p)).toContain('#1670 [red-main] Red ci on main: bytes');
+	});
+	it('starts the red-main bug even when stuck PRs fill the cap', () => {
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const p = run(
+			[redBug, ...nums.map((k) => issue(70 + k)), issue(90)],
+			nums.map((k) => pr(101 + k, 70 + k, { mergeableState: 'dirty' }))
+		);
+		expect(p.free).toBe(0);
+		expect(p.next).toHaveLength(FIXTURE_CAP);
+		expect(p.next[0]).toMatchObject({ tier: 'red-main', number: 1670 });
+		// The last waiting PR gives up its place, and no new ticket starts.
+		expect(p.queue.map((i) => i.number)).toEqual([100 + FIXTURE_CAP, 90]);
+	});
+	it('starts the live-game bug, then the red-main bug, when stuck PRs fill the cap', () => {
+		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const p = run(
+			[redBug, live, ...nums.map((k) => issue(70 + k))],
+			nums.map((k) => pr(101 + k, 70 + k, { mergeableState: 'dirty' }))
+		);
+		expect(p.next).toHaveLength(FIXTURE_CAP);
+		expect(p.next.slice(0, 2).map((i) => i.number)).toEqual([2000, 1670]);
+	});
+	it('counts running follow-ups against the cap, for the red-main bug too', () => {
+		const nums = Array.from({ length: FIXTURE_CAP }, (_, k) => k);
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-cloud run=fu-1 until=${LATER} -->`
+		};
+		const running = nums.map((k) => ({ ...red(101 + k, 70 + k), comments: [lease] }));
+		const p = run([redBug, ...nums.map((k) => issue(70 + k))], running);
+		expect(p.next).toEqual([]);
+		expect(p.queue.map((i) => i.number)).toContain(1670);
 	});
 	it('puts a broken live game ahead of everything, the red-main bug too (#2793)', () => {
 		const live = issue(2000, ['bug', 'critical'], { title: 'Live game broken: blank title' });

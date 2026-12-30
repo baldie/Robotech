@@ -52,7 +52,9 @@ describe('streets left for years (#2893)', () => {
 					isCar(p.item) || isLampItem(p.item) || ['tree', 'heap'].includes(breakKindOf(p.item)!);
 				// Whatever else is there has gone over, for good.
 				// (The homes' yards, #2912, are the families' own: ./homes.test.)
-				if (!known && !p.item.startsWith('yards/')) expect(p.tip, p.item).toBeCloseTo(Math.PI / 2);
+				// (What was left for its scrap, #3438, stands solid: ./scrap.checks.)
+				if (!known && !p.solid && !p.item.startsWith('yards/'))
+					expect(p.tip, p.item).toBeCloseTo(Math.PI / 2);
 			}
 			for (const p of all.filter((q) => q.still && !q.item.startsWith('yards/'))) {
 				const m = new Float32Array(16);
@@ -172,6 +174,7 @@ describe('a car left for years (#2893)', () => {
 	it("leaves the city's cars starting", () => {
 		const city = cityLayout('?biome=city', 5);
 		expect(drive.drivableCars(parkedCars(city)).some((c) => c.seized)).toBe(false);
-		expect(tuning).toBe(drive.DRIVE);
+		// Earth adds the four standard Cyclone moves (#3731), keeping DRIVE's car rules intact.
+		expect(tuning).toMatchObject(drive.DRIVE);
 	});
 });
