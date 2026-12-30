@@ -554,20 +554,15 @@ import { createMia } from './ui/hud/mia';
 import { createNameEntry } from './ui/hud/nameEntry';
 import { createEarthEnding } from './ui/hud/earthEnding';
 import {
-	fetchBoard,
-	pickScoresUrl,
-	postScore,
-	rememberMine,
-	pageStore
-} from './ui/settings/hiscores';
+	createScoreOffer,
+	isRetryDue,
+	OFFER_BOARD_TIMEOUT_MS,
+	stampReady
+} from './ui/hud/scoreOffer';
+import { pickScoresUrl, postScore, rememberMine, pageStore } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import {
-	cleanSpeedrunLink,
-	isSpeedrunEligible,
-	makesBoard,
-	type BoardList
-} from './core/score/board';
+import { cleanSpeedrunLink, isSpeedrunEligible, type BoardList } from './core/score/board';
 import { scoreOf } from './core/score/score';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';
@@ -2453,15 +2448,27 @@ function shotCamView(
 	}
 	return at && shotCamEye(cam(), at);
 }
-/** MIA (#441): one press goes again once the stamp has landed. */
+/** Post-run stamp has landed and no menu, entry, or co-op wait holds it (#441, #447). */
+function retryReady(): boolean {
+	return stampReady({
+		menuOpen: menu.open,
+		entryOpen: nameEntry.open || earthEnding.open,
+		downed: !!downed,
+		canGoAgain: canGoAgain(run.waves, rules.waves),
+		canRetry: !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays())
+	});
+}
+/** MIA (#441): one press goes again once the stamp has landed and no score offer is pending (#3939). */
 function retryDue(): boolean {
-	// The high score's name entry (#1589) and Earth's ending (#3411) hold the retry while up.
-	if (menu.open || nameEntry.open || earthEnding.open) return false;
-	// Where the end of the wave brings them back (#3032), no press does.
-	if (downed) return false;
-	// After the boss (#447): the victory stamp, then one press goes again.
-	if (canGoAgain(run.waves, rules.waves)) return true;
-	return !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays());
+	return isRetryDue({
+		menuOpen: menu.open,
+		entryOpen: nameEntry.open || earthEnding.open,
+		downed: !!downed,
+		scoreHolding: scoreOffer.holding,
+		earthPending: !!earthOverPending,
+		canGoAgain: canGoAgain(run.waves, rules.waves),
+		canRetry: !!rules.death && canRetry(run.death, run.clock, rules.death, collapseShotPlays())
+	});
 }
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
@@ -2540,8 +2547,6 @@ const entryGate = createEntryGate({
 let earthOverPending: RunOver | null = null;
 /** The run over the name entry is for (#1589): what its Save posts. */
 let scoreFor: RunOver | null = null;
-/** Each run over asks the board afresh; a late answer for an earlier one is dropped. */
-let scoreAsk = 0;
 /** Posts the run over's score to the board under `name` (#1589): null once it is on, else what to say. */
 async function saveScore(name: string): Promise<string | null> {
 	const over = scoreFor;
@@ -2571,21 +2576,12 @@ async function saveScore(name: string): Promise<string | null> {
 	canvas.focus({ preventScroll: true });
 	return null;
 }
-/** How long `offerScore` waits for the relay before opening the name entry anyway (#2088). */
-const OFFER_BOARD_TIMEOUT_MS = 2_000;
-/** A run over with a score (#1589): the name entry waits for it if the score makes the board. */
-function offerScore(over: RunOver) {
-	const ask = ++scoreAsk;
-	const offer = (ok: boolean) => {
-		if (ok && ask === scoreAsk) scorePending = over;
-	};
-	if (!scoresUrl) return offer(true);
-	void fetchBoard(scoresUrl, pageFetch, OFFER_BOARD_TIMEOUT_MS).then((view) =>
-		offer(makesBoard(over.score, view))
-	);
-}
-/** The run over waiting for its name entry (#1589): it opens once the retry is due. */
-let scorePending: RunOver | null = null;
+/** A run over with a score (#1589, #3939): asks the board and holds retry until settled. */
+const scoreOffer = createScoreOffer({
+	scoresUrl,
+	fetch: pageFetch,
+	timeoutMs: OFFER_BOARD_TIMEOUT_MS
+});
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
 // The barrage warning (#1618): its alert, ring and siren (render/city/barrage.wire).
@@ -4588,9 +4584,8 @@ function reset(again = false, inWorld = false) {
 	if (!inWorld) accumulator = createAccumulator();
 	if (!inWorld) netClient.clear();
 	delete document.body.dataset['runOver'];
-	scorePending = null;
+	scoreOffer.clear();
 	earthOverPending = null;
-	scoreAsk++;
 	nameEntry.close();
 	earthEnding.close();
 	input.reset();
@@ -5194,7 +5189,7 @@ engine.runRenderLoop(() => {
 			// On Earth (#3411): dying or ending endless goes to Earth's scores screen (no credits), then the title.
 			if (onEarth && rules.invid && !sharedWorld) earthOverPending = step.over;
 			// A shared world's score is nobody's own: its board comes with phase 6 (#3030).
-			else if (step.over.score > 0 && !sharedWorld) offerScore(step.over);
+			else if (step.over.score > 0 && !sharedWorld) scoreOffer.ask(step.over);
 		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
@@ -7907,14 +7902,16 @@ engine.runRenderLoop(() => {
 		lockAt ? length(sub(lockAt, run.craft.position)) : null,
 		lockOnLead || !run.waves
 	);
-	// The name entry (#1589) once the stamp has landed and the retry is due.
-	if (scorePending && retryDue()) {
-		scoreFor = scorePending;
-		nameEntry.show(scorePending);
-		scorePending = null;
+	// The name entry (#1589) once the stamp has landed and the board check has answered (#3939).
+	if (retryReady()) {
+		const over = scoreOffer.take();
+		if (over) {
+			scoreFor = over;
+			nameEntry.show(over);
+		}
 	}
 	// Earth's post-run scores (#3411) once the MIA / Run over stamp has landed.
-	if (earthOverPending && retryDue()) {
+	if (earthOverPending && retryReady()) {
 		earthEnding.startOver(earthOverPending);
 		earthOverPending = null;
 	}
