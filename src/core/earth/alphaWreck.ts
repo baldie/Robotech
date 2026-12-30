@@ -34,7 +34,7 @@ export interface AlphaWreck {
 }
 
 const ALPHA = {
-	/** Minimum clearance radius from buildings, streets, trucks, garages, flowers and land mounds (m). */
+	/** Minimum clearance radius from buildings, streets, trucks, garages, flowers, land mounds and ground props (m). */
 	radius: 5.4,
 	/** Ruins ring distance bounds (`outwards`, m). */
 	ringMin: 195,
@@ -80,6 +80,9 @@ export function layAlphaWreck(layout: CityLayout): AlphaWreck {
 		if (atTruck(layout.trucks, x, z, ALPHA.radius + 2)) return false;
 		if (atFlowers(layout.flowers, x, z, ALPHA.radius + 2)) return false;
 		if (atOfficeStair(layout.officeStair, x, z, ALPHA.radius + 1.5)) return false;
+		// The town's own trees, lamps and cars, but not what stands on a roof (#3991).
+		if (layout.props.some((p) => p.y <= 0 && Math.hypot(p.x - x, p.z - z) < ALPHA.radius))
+			return false;
 		if (
 			(layout.land ?? []).some(({ box: b }) => {
 				const e = reachOf(b);
