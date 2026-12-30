@@ -93,4 +93,19 @@ describe('getting out of a car only once it has nearly stopped (#1344)', () => {
 		expect(out.drive?.out).toBe(true);
 		expect(out.run.drive ?? null).toBeNull();
 	});
+
+	it('refuses getting out in mid-air or while falling, even at zero ground speed (#3777)', () => {
+		const parked = rolling(0);
+		const apex: Drive = { ...parked.drive!, y: 1.5, vy: 0, air: true };
+		const falling: Drive = { ...parked.drive!, y: 0.34, vy: -18.86, air: true };
+		const steppingOff: Drive = { ...parked.drive!, y: 0.25, vy: -0.33 };
+		expect(slowEnoughToLeave(apex)).toBe(false);
+		expect(slowEnoughToLeave(falling)).toBe(false);
+		expect(slowEnoughToLeave(steppingOff)).toBe(false);
+		const airRun: Run = { ...parked, drive: falling };
+		expect(driveOffer(airRun, rules)).toBe('slow');
+		const step = stepRun(airRun, input(true), rules);
+		expect(step.run.drive).toBeTruthy();
+		expect(step.drive?.out).toBeUndefined();
+	});
 });
