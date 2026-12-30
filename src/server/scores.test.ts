@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TIERS } from '../core/combat/damage';
-import { BOARD, type BoardView, type ScorePost } from '../core/score/board';
+import { BOARD, speedLeastMs, type BoardView, type ScorePost } from '../core/score/board';
 import { scoreOf } from '../core/score/score';
 import { startMpServer, type MpServer } from './host';
 import { originAllowed } from './origins';
@@ -20,6 +20,7 @@ import {
 	memoryStore,
 	POST_GAP_MS,
 	SCORE_BODY_MOST,
+	speedFile,
 	type ScoreAsk
 } from './scores';
 
@@ -365,5 +366,189 @@ describe('/scores on the relay (#1589)', () => {
 		const r = await call(server.port, 'POST', 'x'.repeat(SCORE_BODY_MOST * 64));
 		expect(r.status).toBe(413);
 		expect(JSON.parse((await call(server.port, 'GET')).body)).toEqual({ top: [], floor: null });
+	});
+
+	it('keeps fastest runs on /scores/speed in their own file, ranked fastest first, refusing impossible times, wrong wave/kills, and vulgar names (#3750)', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'speedscores-'));
+		try {
+			expect(speedFile('/data/scores.json')).toBe('/data/scores.speed.json');
+			expect(speedFile('/data/scores')).toBe('/data/scores.speed');
+			const file = speedFile(join(dir, 'scores.json'));
+			const server = await startMpServer({
+				port: 0,
+				scores: memoryStore(),
+				earthScores: memoryStore(),
+				speedScores: fileStore(file)
+			});
+			servers.push(server);
+
+			const speedPost = (over: Partial<ScorePost> = {}): ScorePost => ({
+				name: 'Rick',
+				kills: 20,
+				scouts: 13,
+				worth: 20 * TIERS.grunt,
+				ms: 210_400,
+				wave: 3,
+				build: '#3750',
+				...over
+			});
+
+			// Refuses impossible times, wrong wave, wrong kills, and vulgar names.
+			const tooFast = await call(
+				server.port,
+				'POST',
+				JSON.stringify(speedPost({ ms: Math.max(1000, speedLeastMs() - 1) })),
+				'/scores/speed'
+			);
+			expect(tooFast.status).toBe(400);
+			expect(JSON.parse(tooFast.body)).toEqual({ refused: 'pace' });
+
+			const wrongWave = await call(
+				server.port,
+				'POST',
+				JSON.stringify(speedPost({ wave: 4 })),
+				'/scores/speed'
+			);
+			expect(wrongWave.status).toBe(400);
+			expect(JSON.parse(wrongWave.body)).toEqual({ refused: 'wave' });
+
+			const wrongKills = await call(
+				server.port,
+				'POST',
+				JSON.stringify(speedPost({ kills: 13, scouts: 13 })),
+				'/scores/speed'
+			);
+			expect(wrongKills.status).toBe(400);
+			expect(JSON.parse(wrongKills.body)).toEqual({ refused: 'kills' });
+
+			const vulgar = await call(
+				server.port,
+				'POST',
+				JSON.stringify(speedPost({ name: 'a$$' })),
+				'/scores/speed'
+			);
+			expect(vulgar.status).toBe(400);
+			expect(JSON.parse(vulgar.body)).toEqual({ refused: 'vulgar' });
+
+			// Ranks fastest first and persists to its own file.
+			const slow = await call(
+				server.port,
+				'POST',
+				JSON.stringify(speedPost({ name: 'Lisa', ms: 260_000 })),
+				'/scores/speed'
+			);
+			expect(slow.status).toBe(201);
+			const fast = await call(
+				server.port,
+				'POST',
+				JSON.stringify(speedPost({ name: 'Max', ms: 195_300 })),
+				'/scores/speed'
+			);
+			expect(fast.status).toBe(201);
+			expect((JSON.parse(fast.body) as { rank: number }).rank).toBe(1);
+
+			const view = JSON.parse(
+				(await call(server.port, 'GET', undefined, '/scores/speed')).body
+			) as BoardView;
+			expect(view.top.map((e) => [e.name, e.ms])).toEqual([
+				['Max', 195_300],
+				['Lisa', 260_000]
+			]);
+			// Reloading from the file preserves fastest-first order.
+			const reloaded = createScoreBoard({ list: 'speed', store: fileStore(file) }).view();
+			expect(reloaded.top.map((e) => e.name)).toEqual(['Max', 'Lisa']);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('allows one IP to post a finished run to /scores/earth and /scores/speed back to back while still rate-limiting repeat posts on the same board (#3750)', async () => {
+		const server = await startMpServer({
+			port: 0,
+			scores: memoryStore(),
+			earthScores: memoryStore(),
+			speedScores: memoryStore()
+		});
+		servers.push(server);
+		const body = JSON.stringify({
+			name: 'Scott',
+			kills: 20,
+			scouts: 13,
+			worth: 20 * TIERS.grunt,
+			ms: 215_000,
+			wave: 3,
+			build: '#3750'
+		});
+		const postWithIp = (path: string) =>
+			new Promise<{ status: number }>((done) => {
+				const req = request(
+					{
+						host: '127.0.0.1',
+						port: server.port,
+						path,
+						method: 'POST',
+						headers: {
+							origin: GAME,
+							'content-type': 'application/json',
+							'x-forwarded-for': '203.0.113.7'
+						}
+					},
+					(res) => {
+						res.resume();
+						res.on('end', () => done({ status: res.statusCode ?? 0 }));
+					}
+				);
+				req.end(body);
+			});
+
+		expect((await postWithIp('/scores/earth')).status).toBe(201);
+		expect((await postWithIp('/scores/speed')).status).toBe(201);
+		expect((await postWithIp('/scores/speed')).status).toBe(429);
+	});
+
+	it('keeps city and earth score boards untouched in entries, order, and compatibility with older posts alongside /scores/speed (#3750)', async () => {
+		const server = await startMpServer({
+			port: 0,
+			scores: memoryStore(),
+			earthScores: memoryStore(),
+			speedScores: memoryStore()
+		});
+		servers.push(server);
+		// Older pages post without `scouts` to /scores and /scores/earth.
+		const cityLow = post({ name: 'Roy', kills: 4, worth: 4 * TIERS.grunt, ms: 120_000, wave: 2 });
+		const cityHigh = post({ name: 'Rick', kills: 7, worth: 7 * TIERS.grunt, ms: 150_000, wave: 3 });
+		const earthOld = post({ name: 'Rand', kills: 5, worth: 5 * TIERS.grunt, ms: 180_000, wave: 2 });
+		const speedRun: ScorePost = {
+			name: 'Ace',
+			kills: 20,
+			scouts: 13,
+			worth: 20 * TIERS.grunt,
+			ms: 190_000,
+			wave: 3,
+			build: '#3750'
+		};
+
+		expect((await call(server.port, 'POST', JSON.stringify(cityLow), '/scores')).status).toBe(201);
+		expect((await call(server.port, 'POST', JSON.stringify(cityHigh), '/scores')).status).toBe(201);
+		expect(
+			(await call(server.port, 'POST', JSON.stringify(earthOld), '/scores/earth')).status
+		).toBe(201);
+		expect(
+			(await call(server.port, 'POST', JSON.stringify(speedRun), '/scores/speed')).status
+		).toBe(201);
+
+		const cityView = JSON.parse(
+			(await call(server.port, 'GET', undefined, '/scores')).body
+		) as BoardView;
+		const earthView = JSON.parse(
+			(await call(server.port, 'GET', undefined, '/scores/earth')).body
+		) as BoardView;
+		const speedView = JSON.parse(
+			(await call(server.port, 'GET', undefined, '/scores/speed')).body
+		) as BoardView;
+
+		expect(cityView.top.map((e) => e.name)).toEqual(['Rick', 'Roy']);
+		expect(earthView.top.map((e) => e.name)).toEqual(['Rand']);
+		expect(speedView.top.map((e) => e.name)).toEqual(['Ace']);
 	});
 });
