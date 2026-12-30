@@ -87,7 +87,7 @@ export interface InvidWaveRules {
 		readonly won?: boolean;
 		readonly endless?: boolean;
 	};
-	/** Who comes besides Scouts (#3424, Experimental). Absent: nobody. */
+	/** Who comes besides Scouts (#3424, standard since #3745). Absent or `waves`: in their waves; `off`: Scouts only. */
 	readonly bigger?: Bigger;
 	/** The run's seed for them: its place in the rules' own sequence. */
 	readonly seed: (n: number) => number;
@@ -273,7 +273,7 @@ function arrivals(
 	const other = bunch(Math.floor(n / 2), () => one.way + Math.PI * (0.5 + rnd()));
 	const spots = [...one.spots, ...other.spots];
 	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
-	const some = !!rules.invid!.bigger && rules.invid!.bigger !== 'off';
+	const some = rules.invid!.bigger !== 'off';
 	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
 	const wanted = some ? Math.min(spots.length, soldierCount(index) - up('soldier')) : 0;
 	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Rect } from '../city/layout';
 import { LAYER } from '../world/layers';
+import type { Vec3 } from '../math';
 import { OPEN_GROUND, openGround, openGroundOf, type OpenGround, type Spot } from './openGround';
 import { fromMesa, TUNNEL } from './passage';
 import { apart, townOf } from './scout.checks';
@@ -86,6 +87,24 @@ describe('getting about on open ground (#2895)', () => {
 		expect(openGroundOf(layout, world, (k) => k === 0).standing.length).toBe(
 			openGroundOf(layout, world).standing.length - 1
 		);
+	});
+
+	it('is made again as a garage door opens and as it shuts, and kept in between (#3435)', () => {
+		const { world, layout } = townOf(5).sim;
+		const door = world.boxes.find((e) => e.garage !== undefined)!.box as { center: Vec3 };
+		const shut = door.center;
+		const before = openGroundOf(layout, world);
+		expect(openGroundOf(layout, world)).toBe(before);
+		try {
+			door.center = { ...shut, y: -10 };
+			const open = openGroundOf(layout, world);
+			expect(open).not.toBe(before);
+			expect(openGroundOf(layout, world)).toBe(open);
+			door.center = shut;
+			expect(openGroundOf(layout, world)).not.toBe(open);
+		} finally {
+			door.center = shut;
+		}
 	});
 
 	it('goes close round the mesa’s own outline, cut corners and all, and never into its tunnel (#3120)', () => {

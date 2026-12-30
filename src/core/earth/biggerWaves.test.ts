@@ -59,10 +59,10 @@ function killWave(run: Run, r: RunRules): Run {
 }
 
 describe("Earth's endless waves with all bigger Invid (#3414)", () => {
-	it('introduces Soldier (4), Shock Trooper (7), and Enforcer (10) in order, keeps set waves Scouts-only, and spawns every wave alive past the hull-scaling threshold', () => {
+	it('introduces Soldier (4), Shock Trooper (7), Enforcer (10), pink Royal (13) and green Royal (16) by default without a bigger word, keeps set waves Scouts-only, and spawns every wave alive past the hull-scaling threshold', () => {
 		for (let wave = 1; wave <= 20; wave++) {
 			const idx = wave - 1;
-			const r = rulesFor(`&at=chase&wave=${wave}&bigger=waves`);
+			const r = rulesFor(`&at=chase&wave=${wave}`);
 			const run = begin(r);
 			const all = run.scouts ?? [];
 			expect(all, `wave ${wave} count`).toHaveLength(invidCount(idx));
@@ -142,7 +142,7 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 
 	it('scores every bigger Invid above a Scout, and tougher types above softer ones', () => {
 		const ms = 20_000;
-		const r = rulesFor('&at=chase&wave=11&bigger=waves');
+		const r = rulesFor('&at=chase&wave=11');
 		const base = placePilot(begin(r), r, { x: 0, y: 0, z: 560 }, 0);
 		const scoreOne = (foe: Scout) => {
 			const staged: Run = {
@@ -177,8 +177,8 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 		expect(enforcer.score).toBeGreaterThan(trooper.score);
 	});
 
-	it('plays through wave 11 (heaviest non-Royal wave) and produces a RunOver accepted by the Earth score board', () => {
-		const r = rulesFor('&at=chase&bigger=waves');
+	it('plays through wave 19 (heaviest wave with Soldier, Shock Troopers, Enforcer and both Royal Command Battloids) by default and produces a RunOver accepted by the Earth score board (#3745)', () => {
+		const r = rulesFor('&at=chase');
 		const city = {
 			kills: LINEUP.flat().length,
 			worth: LINEUP.flat().length * TIERS.grunt,
@@ -186,26 +186,34 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 		};
 		let run = startRun(r, { from: 'deck', speed: 0, stages: [], draw: 0, carried: city });
 		run = placePilot(run, r, { x: 0, y: 0, z: 560 }, 0);
-		// Clear waves 1..11 (including Victory -> endless after wave 3, Soldiers from 4, Troopers from 7, Enforcer at 10, all three at 11).
-		for (let wave = 1; wave <= 11; wave++) {
+		// Clear waves 1..19 (Victory -> endless after wave 3, Soldiers from 4, Troopers from 7, Enforcer at 10, pink Royal in 13, green Royal in 16, all kinds together in 19).
+		for (let wave = 1; wave <= 19; wave++) {
 			expect(run.waves!.index, `wave ${wave} index`).toBe(wave - 1);
+			if (wave === 19) {
+				const kinds = new Set((run.scouts ?? []).map((s) => s.kind ?? 'scout'));
+				expect(kinds).toEqual(
+					new Set(['scout', 'soldier', 'shockTrooper', 'enforcer', 'royalCommand'])
+				);
+				expect((run.scouts ?? []).filter((s) => s.royal?.hue === 'pink')).toHaveLength(1);
+				expect((run.scouts ?? []).filter((s) => s.royal?.hue === 'green')).toHaveLength(1);
+			}
 			run = killWave(run, r);
 			if (wave === EARTH_WAVES) {
 				expect(run.waves!.phase).toBe('won');
 				run = endlessRun(run);
 			}
 			expect(run.waves!.phase, `wave ${wave} cleared`).toBe('quiet');
-			if (wave < 11) {
+			if (wave < 19) {
 				run = stepRun(run, READY, r).run;
 				run = stepRun(run, STILL, r).run;
 				expect(run.waves!.phase, `wave ${wave + 1} fighting`).toBe('fighting');
 			}
 		}
 		// Advance clock enough for realistic pace, then end the endless run and submit to the Earth board.
-		const over = stepRun(quitRun({ ...run, clock: Math.max(run.clock, 600_000) }), STILL, r).over!;
+		const over = stepRun(quitRun({ ...run, clock: Math.max(run.clock, 900_000) }), STILL, r).over!;
 		expect(over).toBeDefined();
-		expect(over.wave).toBe(11);
-		expect(over.kills).toBe(killsMost(11, 'earth'));
+		expect(over.wave).toBe(19);
+		expect(over.kills).toBe(killsMost(19, 'earth'));
 		const post: ScorePost = {
 			name: 'Rand',
 			kills: over.kills,
@@ -213,7 +221,7 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 			worth: over.worth,
 			ms: over.ms,
 			wave: over.wave,
-			build: '#3414'
+			build: '#3745'
 		};
 		expect(postRefusal(post, 'earth')).toBeNull();
 		// One extra bigger-Invid kill (fewer Scouts, same total) or one extra total kill is refused.
@@ -222,7 +230,7 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 			postRefusal({ ...post, kills: post.kills + 1, worth: post.worth + TIERS.grunt }, 'earth')
 		).toBe('kills');
 		const ranked = rankOnBoard([], {
-			id: 'w11',
+			id: 'w19',
 			name: post.name,
 			score: scoreOf(post),
 			kills: post.kills,

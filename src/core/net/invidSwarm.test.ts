@@ -80,6 +80,34 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 		expect(scouts!.filter((s) => s.position.x > -39)).not.toHaveLength(0);
 	});
 
+	it('escape: starts on the running Cyclone; dismounting cuts the engine and lets the pilot slip away', () => {
+		const cutAndRun: Steps = (_, t) => {
+			if (t === 45) return hands({ exit: () => true });
+			if (t >= 60 && t < 960) return hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+			return hands();
+		};
+		for (const more of ['', '&swarm=current']) {
+			const at = begin('escape', 5, more);
+			expect(at.run.drive, more).not.toBeNull();
+			expect(
+				at.run.scouts!.every((s) => !s.alert.sees),
+				more
+			).toBe(true);
+			const heard = play(at, 45, still).run;
+			expect(
+				heard.scouts!.some((s) => s.alert.state === 'heard'),
+				more
+			).toBe(true);
+			const after = play(at, 1000, cutAndRun).run;
+			expect(after.drive, more).toBeNull();
+			expect(apart(after.foot!.position, at.run.foot!.position), more).toBeGreaterThan(60);
+			expect(
+				after.scouts!.every((s) => !s.alert.sees),
+				more
+			).toBe(true);
+		}
+	});
+
 	it('lure: three canisters on the belt, and one thrown draws Scouts in every setting', () => {
 		const thrown: Steps = (_, t) => {
 			if (t < 20) return hands({ foot: () => ({ ...onFoot.STAND_STILL, tilt: 0.42 / 20 }) });

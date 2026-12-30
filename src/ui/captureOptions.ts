@@ -46,7 +46,7 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
 export const LINK_SWITCHES = list(`
 	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets arrival at atrium
 	autopilot avenue bakedcollision barragewarn battle battloidpace bay beacon beaconcut beaconfire
-	beaconpose beam beams bigboom billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
+	beaconpose beam beams bigboom bigger billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
 	carblast carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
 	collapseshot contact corners crashtest crouch deadends deadradio death deckdetail depot
@@ -67,7 +67,7 @@ export const LINK_SWITCHES = list(`
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies swarm tactics
-	takeoffhint tapeshow telemetry thing tiltall touch trampose tramride treefire tunnel tvs unhangar
+	takeoffhint tapeshow telemetry thing tiltall timings touch trampose tramride treefire tunnel tvs unhangar
 	unstick usekey wave waves wheel wheelie whoosh windowsight wingsweep worldnoise wounded wreck
 `);
 
@@ -75,12 +75,12 @@ export const LINK_SWITCHES = list(`
 export const LINK_WORDS = list(`
 	a all always arrival b backtohull backtowall bay big black blown box breach building bunker bunkerstair
 	c cars carside ceiling chase checkpoint city classic clean close craft current cut d dead deck deckin
-	depotair destroid doors drag dumbfire dying e endless evening false fighter fire flank flat foe
-	gen gen2 grid guardianstreet hangar high highway hit hold hullbulge hunt inside invert kanada keys
+	depotair destroid doors drag dumbfire dying e endless enforcer evening false fighter fire flank flat foe
+	gen gen2 green grid guardianstreet hangar high highway hit hold hullbulge hunt inside invert kanada keys
 	landing landingroof last lineup low lowrise near new ng no normal off old on open outside pad patient
-	pilot playing rack ram reach rigid roofline roofplant round rules scene sealed shed shotengai side
-	smooth soft song space stereo street strike tape tilt torn touch towers true ultra utility walk
-	whole window windowdoll windowdollfar windowdollfly won worn wound yes
+	pilot pink playing rack ram reach rigid roofline roofplant round rules scene sealed shed shotengai side
+	smooth soft soldier song space stereo street strike tape tilt torn touch towers trooper true ultra utility walk
+	waves whole window windowdoll windowdollfar windowdollfly won worn wound yes
 `);
 
 /** A plain number: an address has more dots, a port's colon, or letters. */

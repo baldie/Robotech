@@ -44,9 +44,15 @@ describe('`?shotroyal=N`, for a capture (#3432)', () => {
 	);
 });
 
-it('the town’s rules bring it with the switch on, and not with it off (#3432)', () => {
-	expect(['?bigger=pink', '?bigger=x'].map(pickBigger)).toEqual(['pink', 'off']);
+it('the town’s rules bring it by default, and leave it out with ?bigger=off (#3432, #3745)', () => {
+	expect(['', '?bigger=pink', '?bigger=x', '?bigger=off'].map(pickBigger)).toEqual([
+		'waves',
+		'pink',
+		'waves',
+		'off'
+	]);
+	expect(rulesFor('').scouts!.royals).toBeDefined();
 	expect(rulesFor('&bigger=waves').scouts!.royals).toBeDefined();
 	expect(rulesFor('&bigger=pink').scouts!.royals).toBeDefined();
-	expect(rulesFor('').scouts!.royals).toBeUndefined();
+	expect(rulesFor('&bigger=off').scouts!.royals).toBeUndefined();
 });

@@ -1,7 +1,7 @@
 /**
  * `?shotsoldier=<m>` (#3424, capture and test only; `sim`): the pilot on foot in the
  * Earth town's main street, a Soldier that far down it that is about to see them, and
- * five Scouts round it that have not. With `?bigger=waves`, or it is no Soldier's.
+ * five Scouts round it that have not. Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
