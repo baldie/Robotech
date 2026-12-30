@@ -9,6 +9,7 @@
  * (taste:silhouettes), not yet seen by David.
  */
 import { seeded } from '../breach/random';
+import { CORNICE } from '../city/cornice';
 import type { Placement } from '../city/dressing';
 import { type Building, type CityLayout, type Rect } from '../city/layout';
 import { box, type Box } from '../collision/proxy';
@@ -121,8 +122,13 @@ function localSpot(b: StairBasis, u: number, v: number): { x: number; z: number 
 /**
  * Every collision & drawn box of the office's exterior metal stair:
  * `walk`: steps and landings; `rails`: safety guardrails; `posts`: steel support columns.
+ * `drawn`: as the eye has it, the top landing ending where the roof's cornice, drawn at the
+ * same height, takes over. The solid one goes on to the wall, as the cornice has no box.
  */
-export function officeStairBoxes(stair: OfficeStair): {
+export function officeStairBoxes(
+	stair: OfficeStair,
+	drawn = false
+): {
 	walk: Box[];
 	rails: Box[];
 	posts: Box[];
@@ -153,13 +159,15 @@ export function officeStairBoxes(stair: OfficeStair): {
 		const y1 = midY + (i + 1) * rise;
 		walk.push(localBox(b, u0, u1, outer[0], outer[1], y1 - slab, y1));
 	}
-	// Top landing: extends 0.35 m inside the wall face so there is zero gap stepping onto the roof.
+	// Top landing: up to the roof, with no gap to step over and no strip of it in the roof's own plane.
+	const roofEdge = drawn ? CORNICE.out : 0;
 	walk.push(
-		localBox(b, -halfRun - landingLong, -halfRun, -0.35, outer[1], stair.top - slab, stair.top)
+		localBox(b, -halfRun - landingLong, -halfRun, roofEdge, outer[1], stair.top - slab, stair.top)
 	);
 
 	// Guardrails: stepped along the flights (4 chunks each for clean cel silhouettes & low box count)
-	// and solid panels around the landings, leaving ground entry and roof entry completely open.
+	// and solid panels around the landings, leaving ground entry and roof entry completely open. The outer rails
+	// are bolted to the outside of the steps and landings, so no face of theirs lies in the steel's.
 	const chunks = 4;
 	const chunkRun = (2 * halfRun) / chunks;
 	const chunkRise = midY / chunks;
@@ -174,7 +182,7 @@ export function officeStairBoxes(stair: OfficeStair): {
 		const f2U0 = f2U1 - chunkRun;
 		const f2Top = midY + (c + 1) * chunkRise;
 		rails.push(
-			localBox(b, f2U0, f2U1, outer[1] - railThick, outer[1], f2Top - 0.1, f2Top + railHeight)
+			localBox(b, f2U0, f2U1, outer[1], outer[1] + railThick, f2Top - 0.1, f2Top + railHeight)
 		);
 	}
 	// Mid landing rails (far end + outer side).
@@ -192,9 +200,9 @@ export function officeStairBoxes(stair: OfficeStair): {
 			b,
 			halfRun,
 			halfRun + landingLong,
-			outer[1] - railThick,
 			outer[1],
-			midY,
+			outer[1] + railThick,
+			midY - slab,
 			midY + railHeight
 		)
 	);
@@ -213,9 +221,9 @@ export function officeStairBoxes(stair: OfficeStair): {
 			b,
 			-halfRun - landingLong,
 			-halfRun,
-			outer[1] - railThick,
 			outer[1],
-			stair.top,
+			outer[1] + railThick,
+			stair.top - slab,
 			stair.top + railHeight
 		),
 		localBox(
@@ -229,7 +237,8 @@ export function officeStairBoxes(stair: OfficeStair): {
 		)
 	);
 
-	// Four outer steel support columns down to the ground (all along the outer edge v = outer[1], clear of entry).
+	// Four outer steel support columns from the ground to the underside of the landings they carry
+	// (all along the outer edge v = outer[1], clear of entry).
 	const vPost0 = outer[1] - post;
 	const vPost1 = outer[1];
 	posts.push(
@@ -240,11 +249,11 @@ export function officeStairBoxes(stair: OfficeStair): {
 			vPost0,
 			vPost1,
 			0,
-			stair.top
+			stair.top - slab
 		),
-		localBox(b, -halfRun - post, -halfRun, vPost0, vPost1, 0, stair.top),
-		localBox(b, halfRun, halfRun + post, vPost0, vPost1, 0, midY),
-		localBox(b, halfRun + landingLong - post, halfRun + landingLong, vPost0, vPost1, 0, midY)
+		localBox(b, -halfRun - post, -halfRun, vPost0, vPost1, 0, stair.top - slab),
+		localBox(b, halfRun, halfRun + post, vPost0, vPost1, 0, midY - slab),
+		localBox(b, halfRun + landingLong - post, halfRun + landingLong, vPost0, vPost1, 0, midY - slab)
 	);
 
 	return { walk, rails, posts };
@@ -409,6 +418,22 @@ export function officeAcPlacement(layout: CityLayout): Placement | null {
 		prop: -1,
 		solid: true
 	};
+}
+
+/**
+ * What among `placements` stands on the corporate office, with its building: the
+ * rooftop AC cluster. It comes down with the office, its box (core/world/city) and
+ * its mesh (render/city/props) alike.
+ */
+export function officeOwners(
+	layout: CityLayout,
+	placements: readonly Placement[]
+): Map<Placement, number> {
+	const out = new Map<Placement, number>();
+	const stair = layout.officeStair;
+	if (stair)
+		for (const p of placements) if (p.item === 'salvage/ac-group') out.set(p, stair.building);
+	return out;
 }
 
 /** Footprint of the office's rooftop AC cluster (for Invid Scout roof obstacle avoidance). */

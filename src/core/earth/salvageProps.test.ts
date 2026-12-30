@@ -2,7 +2,14 @@
 // stair to the rooftop AC, the server rack, open car hoods, floor pipes, separate
 // gas station pumps, overturned rusty dumpster and Scout's five extras.
 import { describe, expect, it } from 'vitest';
+import { NO_TEARS } from '../city/reliefRuin';
+import { RUIN, type Hurt } from '../city/ruin';
+import { RuinSim } from '../city/ruinSim';
+import { furnitureBoxes } from '../city/solids';
+import { officeOwners, officeStairBoxes } from './officeStair';
+import { openGround } from './openGround';
 import { checkSalvageTown, walkUpOfficeStair } from './salvageProps.checks';
+import { townOf } from './scout.checks';
 import { rulesFor } from './scrap.checks';
 import { townLayout } from './town';
 
@@ -15,6 +22,65 @@ describe('Earth salvage props, wrecked Alpha and corporate office (#3444)', () =
 	it.each([1, 5, 42])(
 		'lets a pilot on foot climb the office exterior metal stair straight onto the roof (seed %i)',
 		walkUpOfficeStair
+	);
+
+	it.each([1, 5, 42])(
+		'takes the exterior stair and the rooftop AC down with the office, and stands them again on a new run (seed %i)',
+		(seed) => {
+			const { sim } = townOf(seed);
+			const { layout, world } = sim;
+			const id = layout.officeStair!.building;
+			const { walk, rails, posts } = officeStairBoxes(layout.officeStair!);
+			const [ac] = [...officeOwners(layout, sim.dressing).keys()];
+			expect(ac?.item).toBe('salvage/ac-group');
+			// Each fitting where the world has it: the box objects its sink moves in place.
+			const like = [...walk, ...rails, ...posts, ...furnitureBoxes([ac!])];
+			const fittings = like.map(({ center, half }) => {
+				const e = world.boxes.find(
+					({ box: b }) =>
+						b.center.x === center.x &&
+						b.center.y === center.y &&
+						b.center.z === center.z &&
+						b.half.x === half.x &&
+						b.half.y === half.y &&
+						b.half.z === half.z
+				);
+				expect(e, 'in the world').toBeDefined();
+				return e!.box;
+			});
+			const topOf = (b: { center: { y: number }; half: { y: number } }) => b.center.y + b.half.y;
+			const stood = fittings.map(topOf);
+			const foot = layout.officeStair!.rect;
+			const mid = { x: (foot.x0 + foot.x1) / 2, z: (foot.z0 + foot.z1) / 2 };
+			const pushed = (down: readonly number[]) => {
+				const at = openGround(layout, world.boxes, down).free(mid);
+				return Math.hypot(at.x - mid.x, at.z - mid.z);
+			};
+			expect(pushed([])).toBeGreaterThan(0.5);
+
+			const ruins = new RuinSim(sim);
+			const hurt: Hurt = {
+				hp: 0,
+				level: 4,
+				wound: true,
+				rumbleAt: 0,
+				fallAt: RUIN.rumbleS,
+				settled: true,
+				hits: []
+			};
+			ruins.stand(
+				{ buildings: { hurt: { [id]: hurt }, pending: [] }, tears: NO_TEARS, thrown: [] },
+				(RUIN.rumbleS + RUIN.sinkS + 2) * 1000
+			);
+			try {
+				expect(ruins.fallen(id)).toBe(true);
+				expect(fittings.filter((b) => topOf(b) > 0)).toEqual([]);
+				expect(pushed([id])).toBeLessThan(0.05);
+			} finally {
+				ruins.stand(undefined, 0);
+			}
+			expect(fittings.map(topOf)).toEqual(stood);
+		}
 	);
 
 	it('puts the wrecked Alpha in a different place on different runs', () => {

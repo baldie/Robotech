@@ -1,6 +1,7 @@
 // The corporate office's exterior metal stair (#3444): drawn directly from the
 // exact collision boxes of core/earth/officeStair in weathered galvanized steel,
-// so what stops or supports the pilot is 1:1 with what is drawn.
+// so what stops or supports the pilot is 1:1 with what is drawn (the roof's own cornice
+// stands in for the top landing's last half metre).
 //
 // Render only reads: hides when the office building has collapsed.
 import { Vector3 } from '@babylonjs/core/Maths/math';
@@ -40,7 +41,7 @@ export function createOfficeStairView(
 	const add = (boxes: readonly Box[], color: RGB) => {
 		for (const { center: c, half: h } of boxes) g.box([c.x, c.y, c.z], [h.x, h.y, h.z], color);
 	};
-	const { walk, rails, posts } = officeStairBoxes(stair);
+	const { walk, rails, posts } = officeStairBoxes(stair, true);
 	add(walk, STAIR_LOOK.tread);
 	add(rails, STAIR_LOOK.rail);
 	add(posts, STAIR_LOOK.post);
