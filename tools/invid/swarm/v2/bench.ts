@@ -51,14 +51,14 @@ export function fixtures(towns: number, sizes: readonly number[], kinds = KINDS)
 
 // ---- Where the time goes ----
 
-/** The innermost of these a sample is under says what it was spent on. */
+/**
+ * The innermost of these a sample is under says what it was spent on. V8 folds small functions into
+ * their callers as it likes, so what is told of a run is one part, whoever of these is left to name it.
+ */
+const TOLD = 'facts, digest and events';
 const PARTS: Readonly<Record<string, string>> = {
-	citySim: 'the town',
-	mindedRules: 'the rules',
-	beginRun: 'the start',
-	stepRun: 'stepping',
-	sink: 'events',
-	runCase: 'facts and digest',
+	...{ citySim: 'the town', mindedRules: 'the rules', beginRun: 'the start', stepRun: 'stepping' },
+	...{ sink: TOLD, runCase: TOLD, run: TOLD, playJob: TOLD },
 	'(garbage collector)': 'garbage'
 };
 async function profiled(work: () => void): Promise<Record<string, number>> {
