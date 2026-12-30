@@ -39,6 +39,8 @@ value exits 2. Plain `ci:fast` is unchanged. The slices are dealt by `QUICK_SECO
 `sweep-shards.ts` (files of 4 s or more; the rest count 1 s), and shard 1 starts
 `FIRST_SHARD_EXTRA_SECONDS` loaded for its extra checks. Re-measure when the halves drift apart.
 
+**`ci:fast --changed`** (#4041) is the builder's edit loop: the same checks, but vitest runs only the quick tests whose imports reach a file changed since `origin/main` (`--changed origin/main`). If `origin/main` cannot be compared it runs every quick test and says so. It exits 2 beside `--shard` or `--no-tests`. It misses a test that reads a file from disk instead of importing it (`tools/claude-md.test.ts`, tests of `style.css`); the PR's `ci` still runs every test, and plain `ci:fast` and `--shard` are unchanged.
+
 **`ci:fast --no-tests`** (#3805) runs the typechecks, prettier and eslint only, and exits 2 beside
 `--shard`. The merge sweep's refresh uses it, as its push starts the CI that runs the tests.
 Builders run plain `ci:fast`.
