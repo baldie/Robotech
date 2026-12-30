@@ -98,6 +98,11 @@ export function shotLandings(
 	for (const shot of [step.blaster?.shot, step.armour?.shot]) {
 		if (shot?.lands !== 'world' || shot.pane) continue;
 		const { to: at, travelMs: delayMs } = shot;
+		// Core's word (#3988): among its boughs, or as the tree goes down.
+		if (shot.tree) {
+			out.push({ event: 'treeHit', at, delayMs });
+			continue;
+		}
 		if (onMoved(step, rules, at)) continue;
 		const struck = streetEvent(step, placements, at);
 		if (struck === 'own') continue;

@@ -10,7 +10,7 @@ import { clearLine } from '../guide/alert';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { hands } from '../players/hands.checks';
-import { alphaPart, alphaPlacement, onOpeningApproach } from './alphaWreck';
+import { alphaPart, alphaPlacement, atAlphaWreck, onOpeningApproach } from './alphaWreck';
 import { atFlowers } from './flowers';
 import { atGarage, toRect } from './garage';
 import { officeAcPart, officeAcPlacement, officeStairBoxes } from './officeStair';
@@ -19,8 +19,16 @@ import { apart, hunt, townOf } from './scout.checks';
 import { skyOf } from './scoutFly';
 import { at, begin, places, play, rulesFor } from './scrap.checks';
 import { salvageNow } from './scrapStep';
-import { TOWN } from './town';
+import { TOWN, townLayout } from './town';
 import { atTruck } from './trucks';
+
+/** The wrecked Alpha lies on none of the town's own trees, lamps or cars on `seed` (#3991). */
+export function checkAlphaOffProps(seed: number): void {
+	const { alpha, props } = townLayout(seed);
+	expect(alpha, `seed ${seed}: wrecked Alpha`).toBeDefined();
+	const under = props.filter((p) => p.y <= 0 && atAlphaWreck(alpha, p.x, p.z));
+	expect(under, `seed ${seed}: ground props under the wrecked Alpha`).toEqual([]);
+}
 
 /** Verifies every #3444 invariant on `seed`'s Earth town. */
 export function checkSalvageTown(seed: number): void {

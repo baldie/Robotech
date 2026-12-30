@@ -1,0 +1,289 @@
+// The Regis's 71 lines (#3917): each has a moment that can play it, and none plays where it does not fit.
+import { describe, expect, it } from 'vitest';
+import type { Vec3 } from '../math';
+import { applyHit, type Run } from '../run';
+import { enforcerAt } from './enforcer';
+import { shelterOf } from './flowers';
+import type { Told } from './invidOrders';
+import { QUIET, REGIS, spoken, type Regis, type RegisHears, type RegisQuarry } from './regis';
+import { handRules, play, stageOf, start, talks, world } from './regis.checks';
+import { cueOf, CUES, MOMENTS, REGIS_WORDS, type RegisMoment } from './regisLines';
+import { royalAt, type RoyalMind } from './royal';
+import { scoutAt, type Scout } from './scout';
+import { at } from './scout.checks';
+import { trooperAt } from './trooper';
+
+const scout = (id: number, x: number, z = 0) => scoutAt(world, { x, z }, 0, id);
+const { flowers = [], buildings } = world.layout;
+const plant: Vec3 = { x: flowers[0]!.x, y: 0, z: flowers[0]!.z };
+const { lot } = buildings[0]!;
+const house = at((lot.x0 + lot.x1) / 2, lot.z0 - 4);
+/** Out on the sand, no house near. */
+const SAND = at(900, 0);
+
+const sees = (s: Scout, where: Vec3): Scout => ({
+	...s,
+	alert: { ...s.alert, state: 'spotted', at: where, sees: true }
+});
+const hunts = (s: Scout, where: Vec3): Scout => ({
+	...s,
+	alert: { ...s.alert, state: 'heard', at: where }
+});
+const feels = (s: Scout, where: Vec3): Scout => ({
+	...s,
+	mind: { ...s.mind, felt: { at: where, ms: 0, quietMs: 0 } }
+});
+const claws = (s: Scout): Scout => ({ ...s, claw: { phase: 'raise', ms: 0 } });
+const sent = (s: Scout, leave: readonly Vec3[] = []): Scout => {
+	const told: Told = { by: 9, rank: 1, phase: 'go', ms: 0, at: s.position, leave };
+	return { ...s, told };
+};
+const royal = (hue: 'pink' | 'green', more: Partial<RoyalMind>, near: Vec3): Scout => {
+	const s = royalAt(world, { x: near.x - 20, z: near.z + 6 }, 0, 8, 10, hue);
+	return { ...s, royal: { ...s.royal!, ...more } };
+};
+const quarry = (where: Vec3, more: Partial<RegisQuarry> = {}): RegisQuarry => ({
+	at: where,
+	hurt: [0, 0],
+	fallen: false,
+	alone: true,
+	machine: () => null,
+	...more
+});
+
+/** Two Scouts by `where`, and what `more` makes of them. */
+type Scene = Partial<RegisHears> & { readonly wave?: RegisHears['wave'] };
+const pair = (where: Vec3) => [
+	scout(1, where.x - 12, where.z),
+	scout(2, where.x - 16, where.z + 5)
+];
+function scene(where: Vec3, more: (two: readonly Scout[]) => Scene): RegisHears {
+	const two = pair(where);
+	return {
+		was: two,
+		now: two,
+		down: [],
+		ears: [where],
+		wave: { index: 2, fighting: true, seed: 3 },
+		quarry: quarry(where),
+		layout: world.layout,
+		...more(two)
+	};
+}
+
+const turned = (where: Vec3, one: (s: Scout) => Scout, more: Scene = {}) =>
+	scene(where, ([a, b]) => ({ now: [one(a!), b!], ...more }));
+const joined = (where: Vec3, was: Scout, now: Scout) =>
+	scene(where, (two) => ({ was: [...two, was], now: [...two, now] }));
+const still = (where: Vec3, one: (s: Scout) => Scout, more: Scene = {}) =>
+	scene(where, ([a, b]) => ({ was: [one(a!), b!], now: [one(a!), b!], ...more }));
+
+const enforcer = (where: Vec3) => {
+	const s = enforcerAt(world, { x: where.x - 30, z: where.z }, 0, 7);
+	return joined(where, s, { ...s, enforcer: { ...s.enforcer!, phase: 'lights', aim: where } });
+};
+const trooper = (from: 'swell' | 'dig') => {
+	const s = trooperAt(world, { x: SAND.x - 20, z: 0 }, 0, 7, true);
+	const as = (phase: 'swell' | 'dig' | 'climb') => ({ ...s, trooper: { ...s.trooper!, phase } });
+	return joined(SAND, as(from), as('climb'));
+};
+const act = { kind: 'gun', ms: 0 } as unknown as RoyalMind['act'];
+const cell = { at: at(SAND.x + 5, 0), reach: 260, runs: true, loose: true } as const;
+const shelter = shelterOf(flowers, undefined, 0);
+const eight = Array.from({ length: 3 }, (_, k) => scout(20 + k, SAND.x - 14, 8 * k));
+
+/** What happens for each moment, every way that opens a line of its own. */
+const SCENES: Readonly<Record<RegisMoment, readonly RegisHears[]>> = {
+	idle: [scene(SAND, () => ({}))],
+	control: [scene(SAND, () => ({})), still(SAND, (s) => sees(s, SAND))],
+	tends: [still(SAND, (s) => ({ ...s, mind: { ...s.mind, tends: true } }))],
+	search: [
+		still(SAND, (s) => hunts(s, SAND)),
+		still(SAND, (s) => feels(hunts(s, SAND), SAND)),
+		still(house, (s) => hunts(s, house))
+	],
+	player: [still(SAND, (s) => sees(s, SAND))],
+	wave: [scene(SAND, () => ({}))],
+	attack: [
+		still(SAND, (s) => sees(s, SAND)),
+		still(SAND, (s) => sees(s, SAND), { quarry: quarry(SAND, { machine: () => 'near' }) })
+	].map((h) => ({ ...h, now: [claws(h.now[0]!), h.now[1]!] })),
+	down: [scene(SAND, () => ({ down: [{ at: SAND, kind: 'shockTrooper' }] }))],
+	lost: [scene(SAND, ([a, b]) => ({ was: [sees(a!, SAND), b!] }))],
+	spotted: [turned(SAND, (s) => sees(s, SAND))],
+	scout: [turned(SAND, (s) => sent(s))],
+	flowers: [turned(plant, (s) => sees(s, plant), { shelter })],
+	pink: [royal('pink', {}, SAND)].map((s) => joined(SAND, s, sees(s, SAND))),
+	green: [royal('green', {}, SAND)].map((s) => joined(SAND, s, royal('green', { act }, SAND))),
+	trooper: [trooper('swell')],
+	enforcer: [enforcer(SAND), enforcer(house)],
+	decoy: [turned(SAND, (s) => feels(s, cell.at), { pulses: [cell] })],
+	decoyed: [
+		turned(SAND, (s) => sent(s, [cell.at])),
+		joined(SAND, royal('pink', {}, SAND), royal('pink', { wise: true }, SAND))
+	],
+	torn: [scene(SAND, () => ({ torn: plant }))],
+	losing: [
+		scene(SAND, ([a, b]) => ({
+			was: [a!, b!, eight[0]!],
+			now: [a!, b!, { ...eight[0]!, health: { max: 1, left: 0 }, fell: true }]
+		}))
+	],
+	bigDown: [scene(SAND, () => ({ down: [{ at: SAND, kind: 'enforcer' }] }))],
+	hurt: [scene(SAND, () => ({ quarry: quarry(SAND, { hurt: [0.34, 0.67] }) }))],
+	fallen: [scene(SAND, () => ({ quarry: quarry(SAND, { fallen: true, hurt: [0.67, 1] }) }))]
+};
+
+/** Every line she says over `rounds` of `h`, her quiet over each time. */
+function heard(h: RegisHears, rounds: number, more: Partial<Regis> = {}): Map<string, RegisMoment> {
+	const out = new Map<string, RegisMoment>();
+	let her: Regis = { ...QUIET, wave: h.wave.index, ...more };
+	for (let k = 0; k < rounds; k++) {
+		her = { ...her, speaks: null, waits: [], quietMs: 0, restMs: 0, museMs: 0, ...more };
+		const { regis, said } = spoken(her, h);
+		for (const s of said) out.set(cueOf(s.moment).lines[s.line]!.clip, s.moment);
+		her = regis;
+	}
+	return out;
+}
+const clips = (m: RegisMoment) => cueOf(m).lines.map((l) => l.clip);
+
+describe('the Regis’s lines (#3917)', () => {
+	it('are David’s 71, each for one moment', () => {
+		expect(new Set(REGIS_WORDS.map((w) => w.clip)).size).toBe(71);
+		expect(REGIS_WORDS).toHaveLength(71);
+		for (const gone of ['regis_idle_1', 'regis_idle_7', 'regis_trooper_2'])
+			expect(REGIS_WORDS.map((w) => w.clip)).not.toContain(gone);
+	});
+
+	it.each(MOMENTS)('%s: every line of it can be said, and at that moment', (moment) => {
+		const got = new Map<string, RegisMoment>();
+		for (const h of SCENES[moment])
+			for (const [clip, m] of heard(h, 250, moment === 'wave' ? { wave: -1 } : {}))
+				if (m === moment) got.set(clip, m);
+		expect([...got.keys()].sort()).toEqual(clips(moment).sort());
+	});
+
+	const only = (h: RegisHears, moment: RegisMoment, more?: Partial<Regis>) =>
+		[...heard(h, 250, more)].flatMap(([clip, m]) => (m === moment ? [clip] : [])).sort();
+
+	it('say no more than is so', () => {
+		// Nobody has been found.
+		expect(only(SCENES.control[0]!, 'control')).not.toContain('regis_control_4');
+		const looks = SCENES.search[0]!;
+		expect(only(looks, 'search')).toEqual([
+			'regis_search_1',
+			'regis_search_4',
+			'regis_search_5',
+			'regis_search_6'
+		]);
+		// With nobody else to tell.
+		const alone = still(SAND, (s) => hunts(s, SAND));
+		expect(only({ ...alone, was: [alone.was[0]!], now: [alone.now[0]!] }, 'search')).not.toContain(
+			'regis_search_6'
+		);
+		const [bare, near] = SCENES.attack;
+		const machines = ['regis_attack_4', 'regis_attack_7'];
+		expect(only(bare!, 'attack').filter((c) => machines.includes(c))).toEqual([]);
+		const on = { ...near!, quarry: quarry(SAND, { machine: () => 'on' }) };
+		expect(only(on, 'attack').filter((c) => machines.includes(c))).toEqual(['regis_attack_4']);
+		// The first wave.
+		const first = { ...SCENES.wave[0]!, wave: { index: 0, fighting: true, seed: 3 } };
+		expect(only(first, 'wave', { wave: -1 })).toEqual([
+			'regis_wave_1',
+			'regis_wave_2',
+			'regis_wave_4'
+		]);
+		// Others in the world.
+		const shared = { ...SCENES.player[0]!, quarry: quarry(SAND, { alone: false }) };
+		expect(only(shared, 'player')).toEqual(clips('player').slice(1));
+		// A bare plant spares nobody.
+		expect(only({ ...SCENES.flowers[0]!, shelter: undefined }, 'flowers')).toEqual([
+			'regis_flower_2',
+			'regis_flower_3'
+		]);
+		expect(only(enforcer(SAND), 'enforcer')).toEqual(['regis_enforcer_1']);
+	});
+
+	it('are said to a Battloid, an Enforcer or a rising Trooper through another', () => {
+		for (const m of ['pink', 'green', 'enforcer', 'trooper'] as const)
+			for (const h of SCENES[m]) {
+				const { regis } = spoken({ ...QUIET, wave: 2, quietMs: 1, restMs: 0 }, h);
+				expect(regis.speaks, m).toMatchObject({ moment: m });
+				expect([1, 2]).toContain(regis.speaks!.who);
+				expect([7, 8]).toContain(regis.speaks!.whom);
+			}
+	});
+
+	it('come of nothing that is not so', () => {
+		// A Trooper that thinks better of digging in; a pink one already roused.
+		expect(heard(trooper('dig'), 30)).not.toContain('regis_trooper_1');
+		const roused = royal('pink', { roused: { ms: 0, quietMs: 0 } }, SAND);
+		expect([...heard(joined(SAND, roused, sees(roused, SAND)), 30).values()]).not.toContain('pink');
+		// With nobody noticed she speaks to no player, and with somebody in sight she is not idle.
+		expect([...heard(SCENES.idle[0]!, 300).values()]).not.toContain('player');
+		expect([...heard(SCENES.player[0]!, 300).values()]).not.toContain('idle');
+		// To a player, rarely.
+		let to = 0;
+		for (let k = 0; k < 400; k++) {
+			const her = { ...QUIET, drawn: k, wave: 2, quietMs: 0, restMs: 0, museMs: 0 };
+			if (spoken(her, SCENES.search[0]!).regis.speaks?.moment === 'player') to++;
+		}
+		expect(to).toBeGreaterThan(10);
+		expect(to).toBeLessThan(80);
+	});
+
+	it('are none twice in the table, and all last as long as they are said to', () => {
+		for (const { lines } of Object.values(CUES))
+			for (const { ms } of lines) expect(ms).toBeGreaterThan(900);
+		expect(REGIS.restMs).toBeLessThan(REGIS.quietMs[0]);
+	});
+});
+
+describe('the Regis’s lines in a run (#3917)', () => {
+	const rules = handRules();
+	/** `run` on till she says something of `moment`. */
+	const until = (run: Run, moment: RegisMoment, ticks: number) => {
+		const { said } = play(rules, run, ticks);
+		return said.find((s) => s.kind === 'starts' && s.moment === moment);
+	};
+	const begun = (who: Parameters<typeof stageOf>[0], off: number, more: readonly Scout[] = []) => {
+		const run = talks(start(rules, [stageOf(who, off)]));
+		return { ...run, scouts: [...run.scouts!, ...more] };
+	};
+
+	it('tell of an Enforcer’s beam, through a Scout', () => {
+		const run = begun('enforcer', 35, [scout(40, -30, 9)]);
+		expect(until(run, 'enforcer', 900)).toMatchObject({ who: 40, what: 'scout' });
+	});
+
+	it('tell of a player going down, though the world stops with them', () => {
+		const run = start(handRules(false), [stageOf('scout', 5)]);
+		const near = { ...run, regis: { ...run.regis!, speaks: null } };
+		const { run: end, said } = play(handRules(false), near, 1500);
+		expect(end.death.mia).toBeTruthy();
+		expect(said.at(-1)).toMatchObject({ kind: 'starts', moment: 'fallen' });
+	});
+
+	it('tell of one of hers shot down, by what it was', () => {
+		const run = begun('enforcer', 35, [scout(40, -30, 9)]);
+		const hit = { victim: { kind: 'scout', id: run.scouts![0]!.id }, damage: 999 } as const;
+		expect(until(applyHit(run, hit, rules).run, 'bigDown', 60)).toMatchObject({ who: 40 });
+	});
+
+	it('tell of a plant torn', () => {
+		const kit = rules.flowers!;
+		const run = begun('scout', 20);
+		const step = kit.code.tear({ run, contact: null, hit: null }, 0, rules);
+		const { regis, said } = spoken(run.regis, {
+			was: run.scouts!,
+			now: run.scouts!,
+			down: [],
+			ears: [at(0, 0)],
+			wave: { index: -1, fighting: false, seed: 0 },
+			torn: step.flowers?.torn
+		});
+		expect(said).toMatchObject([{ moment: 'torn' }]);
+		expect(regis.speaks!.at).toEqual(step.flowers!.torn);
+	});
+});

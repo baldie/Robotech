@@ -382,6 +382,7 @@ import {
 	scoutsApart,
 	scoutUp,
 	stepScout,
+	type ScoutStep,
 	type Scout,
 	type ScoutWorld
 } from './earth/scout';
@@ -2101,6 +2102,8 @@ export interface RunStep {
 		readonly steps?: readonly Vec3[];
 		readonly spotted?: readonly Vec3[];
 		readonly down?: readonly Vec3[];
+		/** ...and which of `down` were an Enforcer or a Royal Command Battloid (#3956), for the ear. */
+		readonly bigDown?: readonly Vec3[];
 		/** Where any Scout began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
 		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
@@ -6625,6 +6628,51 @@ function stormed(step: RunStep, storm: StormCode): RunStep {
 	};
 }
 
+/** A machine is near the player on foot within this (m), as the Regis speaks of it (#3917). */
+const NEAR_MACHINE = 10;
+
+/**
+ * What the Regis says (#3916, #3917, earth/regis) of a step that left the Invid as `step`
+ * has them, `was` as it began, `went` what each did: `step` with it told. Without her
+ * rules, `step` as it is.
+ */
+function regisTold(
+	step: RunStep,
+	{ run: was, flowers }: RunStep,
+	rules: RunRules,
+	went: readonly ScoutStep[] = []
+): RunStep {
+	const { run } = step;
+	const kit = rules.scouts;
+	if (!kit?.regis || !was.scouts || !run.scouts) return step;
+	const at = bodyAt(run);
+	const { waves } = run;
+	const { regis, said } = kit.regis.spoken(was.regis, {
+		was: was.scouts,
+		now: run.scouts,
+		down: went.flatMap((w) => (w.down ? [{ at: w.down, kind: w.scout.kind ?? 'scout' }] : [])),
+		ears: [at, ...othersAt(run)],
+		rumbles: rules.ruins?.rumbles(),
+		wave: {
+			index: waves?.index ?? -1,
+			fighting: waves?.phase === 'fighting',
+			seed: waves?.endless?.seed ?? waves?.seed ?? 0
+		},
+		quarry: {
+			at,
+			hurt: [was.pilotHurt?.damage ?? 0, run.pilotHurt?.damage ?? 0],
+			fallen: !!run.death.mia,
+			alone: !run.others,
+			machine: () => (run.drive ? 'on' : besideBike(run, rules, NEAR_MACHINE) ? 'near' : null)
+		},
+		layout: kit.world.layout,
+		pulses: pulsesOf(step, rules),
+		shelter: rules.flowers?.code.shelterNow(run, rules),
+		torn: flowers?.torn
+	});
+	return { ...step, run: { ...run, regis }, ...(said.length ? { regis: said } : {}) };
+}
+
 /**
  * The Invid Scouts' step (#2895, core/earth/scout): each after the
  * player's body in the world, which is handed to it, with the protoculture at work. A claw that lands is a hit on the pilot,
@@ -6632,7 +6680,8 @@ function stormed(step: RunStep, storm: StormCode): RunStep {
  */
 function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
-	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
+	if (!rules.scouts || !run.scouts?.length) return step;
+	if (run.death.mia) return regisTold(step, step, rules);
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
 	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
 	// The one the Regis is in (#3916) stands and gestures.
@@ -6750,24 +6799,16 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
 	const stomps = troopers ? feet('shockTrooper') : [];
-	const said = her?.spoken(run.regis, {
-		was: run.scouts,
-		now: next.scouts!,
-		down: went.flatMap((w) => w.down ?? []),
-		ears: [bodyAt(run), ...(run.others?.around ?? []).map((a) => a.quarry.position)],
-		rumbles,
-		wave: {
-			index: run.waves?.index ?? -1,
-			fighting: run.waves?.phase === 'fighting',
-			seed: run.waves?.endless?.seed ?? run.waves?.seed ?? 0
-		}
-	});
-	if (said) next = { ...next, regis: said.regis };
+	const said = regisTold({ ...step, run: next }, step, rules, went);
+	next = said.run;
 	const calls = went.flatMap((w) => (w.calls ? w.scout.position : []));
 	const fell = went.filter((w) => w.down);
 	const guests = fell.filter((w) => w.scout.guest).length;
 	const chiefs = fell.filter((w) => w.scout.kind && !w.scout.guest).length;
 	const down = went.flatMap((w) => w.down ?? []);
+	const bigDown = went.flatMap((w) =>
+		w.down && (w.scout.kind === 'enforcer' || w.scout.kind === 'royalCommand') ? [w.down] : []
+	);
 	const bled = went.flatMap((w) => w.bled ?? []);
 	const rising = (kind?: 'shockTrooper') =>
 		went.flatMap(({ scout }, k) =>
@@ -6803,7 +6844,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		run: next,
 		...(minds ? { minds } : {}),
 		...(orders ? { orders } : {}),
-		...(said?.said ? { regis: [said.said] } : {}),
+		...(said.regis ? { regis: said.regis } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
@@ -6834,6 +6875,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(steps.length ? { steps } : {}),
 						...(spotted.length ? { spotted } : {}),
 						...(down.length ? { down } : {}),
+						...(bigDown.length ? { bigDown } : {}),
 						...(bled.length ? { bled } : {}),
 						...(lifts.length ? { lifts } : {}),
 						...(touched.length ? { touched } : {}),
@@ -9924,7 +9966,16 @@ function slideMoved(
 	const kit = rules.drive;
 	const foot = rules.foot;
 	if (!kit || !foot || !kit.code.sliding(cars)) return cars;
-	return kit.code.slideCars(cars, kit.cars, foot.world, driving, STEP_MS, kit.tuning);
+	const { ruins } = rules;
+	return kit.code.slideCars(
+		cars,
+		kit.cars,
+		foot.world,
+		driving,
+		STEP_MS,
+		kit.tuning,
+		ruins ? (world, at) => ruins.open(world, at) : undefined
+	);
 }
 
 /**

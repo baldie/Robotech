@@ -129,7 +129,10 @@ export function invidWeaponGain(clip: InvidWeaponClip, targetLufs: number): numb
 }
 
 /** 0..1 distance fall-off: full within `near`, halving every `halfAt`, smooth taper to 0 at `far`. */
-export function weaponFalloff(distance: number, spec: WeaponVoiceSpec): number {
+export function weaponFalloff(
+	distance: number,
+	spec: Pick<WeaponVoiceSpec, 'near' | 'halfAt' | 'far'>
+): number {
 	if (!(distance >= 0) || distance >= spec.far) return 0;
 	const past = Math.max(0, distance - spec.near);
 	const law = spec.halfAt / (spec.halfAt + past);

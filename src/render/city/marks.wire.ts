@@ -9,6 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Run, RunRules, RunStep } from '../../core/run';
 import type { Vec3 } from '../../core/math';
 import { rotateVector } from '../../core/math';
+import { riderShots } from '../../core/earth/shotMarks';
 import type { Bled } from '../../core/earth/bleed';
 import type { Shot } from '../../core/gun/gun';
 import type { CityBiome } from './biome';
@@ -141,9 +142,9 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 				wreckScorch;
 	}
 	/**
-	 * Bullet holes (#483): where the gun pod's rounds and the city intruder's
-	 * pulses strike the city, a hole (or a scuff in grass). Fetched the first time
-	 * the run is in the city; on unless `?bulletholes=off` (debug). Its clock is
+	 * Bullet holes (#483): where the gun pod's rounds, the city intruder's
+	 * pulses and the rider's shots on Earth (#4099) strike the city, a hole (or a
+	 * scuff in grass). Fetched the first time the run is in the city; on unless `?bulletholes=off` (debug). Its clock is
 	 * seconds of play.
 	 */
 	let holes: HoleKit | null = null;
@@ -262,7 +263,9 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 	let mastMarksLaid = false;
 	function holeShots(step: RunStep, landed: readonly Shot[]) {
 		if (!holes || deps.inSpace()) return;
-		const shots: HoleShot[] = [];
+		for (const { garage } of step.garageDoors ?? []) holes.openGarage(garage);
+		// The rider's own on Earth (#4099), where nobody has a gun pod.
+		const shots: HoleShot[] = riderShots(step);
 		const fired = step.gun?.shots ?? [];
 		const muzzle = fired.length ? deps.muzzle(step.run) : null;
 		if (muzzle)
