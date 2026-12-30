@@ -108,6 +108,7 @@ export function clearWreckScorch(pool: WreckScorchPool): void {
 /** How much of a mark still shows at `now`, 0..1: all of it while kept, fading once retired. */
 export function wreckFade(mark: WreckScorch, now: number): number {
 	if (mark.retired === Infinity) return 1;
+	if (mark.retired === -Infinity) return 0;
 	return 1 - smoothstep(mark.retired, mark.retired + RETIRE_SECONDS, now);
 }
 
