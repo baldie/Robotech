@@ -10,7 +10,8 @@ import { calm, code, hands, use } from '../players/stepWorld.checks';
 import { applyHit, stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { GARAGE, garageFront } from './garage';
 import { checkGarages } from './garage.checks';
-import { cycloneLost, garageSample, waitingGarage } from './garageStep';
+import { cycloneLost, earthBikeOnRadar, parkedCyclone, waitingGarage } from './garageStep';
+import { CYCLONE_LOOK } from '../onfoot/loot';
 import type { Spot } from './openGround';
 import { apart, dataOf, townOf } from './scout.checks';
 
@@ -68,7 +69,14 @@ function walked(run: Run, to: Spot, near: number, r = rules, straight = false): 
 		while (way.length > 1 && apart(way[0]!, p) < 0.7) way.shift();
 		const off = Math.atan2(way[0]!.x - p.x, way[0]!.z - p.z) - run.foot!.yaw;
 		const turn = Math.atan2(Math.sin(off), Math.cos(off));
-		const foot = () => ({ ...onFoot.STAND_STILL, forward: 1, right, sprint: true, turn });
+		const foot = () => ({
+			...onFoot.STAND_STILL,
+			forward: 1,
+			right,
+			sprint: true,
+			turn,
+			jump: right > 0
+		});
 		run = last(play(run, 1, hands({ foot }), r));
 	}
 	return null;
@@ -195,22 +203,58 @@ describe('losing the Cyclone while off it (#2902)', () => {
 		expect(last(three).garages!.open).toHaveLength(1);
 	});
 
-	it('opens on a spare all but dry, heard across town and marked until it is ridden', () => {
+	it('opens on a spare all but dry, emitting one doorway event on the sim clock and marked until ridden', () => {
 		const run = placePilot(begin(), rules, { x: 0, y: 0, z: 0 }, 0);
 		expect(waitingGarage(run, rules)).toBeNull();
-		expect(garageSample(run, rules, run.clock)).toBeNull();
-		const lost = last(play(doomed(run), 1));
+		const blast = play(doomed(run), 1);
+		const lost = last(blast);
 		expect(lost.tank).toEqual({ level: GARAGE.tank, max: run.tank!.max });
-		// The bang first, then the door.
+		// The bang first, then the door: no event yet during waitMs, and the hidden spare is not leaked on radar.
+		expect(blast.flatMap((s) => s.garageDoors ?? [])).toEqual([]);
 		expect(waitingGarage(lost, rules)).toBeNull();
-		const opening = last(play(lost, seconds(GARAGE.waitMs / 1000) + 30));
+		expect(parkedCyclone(lost, rules)).toBeNull();
+		expect(earthBikeOnRadar(lost, rules)).toBeNull();
+		const opened = play(lost, seconds(GARAGE.waitMs / 1000) + 30);
+		const opening = last(opened);
 		expect(waitingGarage(opening, rules)).not.toBeNull();
-		expect(garageSample(opening, rules, opening.clock)).toMatchObject({ phase: 'rising' });
-		const open = last(play(opening, seconds(GARAGE.doorMs / 1000)));
-		expect(garageSample(open, rules, open.clock)).toMatchObject({ phase: 'stopped' });
+		expect(earthBikeOnRadar(opening, rules)).toMatchObject({ shape: 'garage' });
+		const cues = opened.flatMap((s) => s.garageDoors ?? []);
+		expect(cues).toHaveLength(1);
+		const openedGarage = lost.garages!.open[0]!.garage;
+		const doorway = garageFront(garages[openedGarage]!, 0);
+		expect(cues[0]).toEqual({
+			garage: openedGarage,
+			at: { x: doorway.x, y: 2, z: doorway.z }
+		});
+		// Never fires again while the door finishes rolling up or stays open.
+		const finish = play(opening, seconds(GARAGE.doorMs / 1000));
+		expect(finish.flatMap((s) => s.garageDoors ?? [])).toEqual([]);
+		const open = last(finish);
 		const on = mounted(open, spare!.id).run;
 		expect(on.drive?.id).toBe(spare!.id);
 		expect(waitingGarage(on, rules)).toBeNull();
+		expect(earthBikeOnRadar(on, rules)).toBeNull();
+		// Once ridden out of the garage and dismounted, the spare becomes the parked Cyclone marker (#3730).
+		const rode = last(play(on, seconds(2), RIDE));
+		const stopped = { ...rode, drive: { ...rode.drive!, vx: 0, vz: 0 } };
+		const parked = last(play(stopped, 1, use));
+		expect(parked.drive ?? null).toBeNull();
+		expect(waitingGarage(parked, rules)).toBeNull();
+		expect(earthBikeOnRadar(parked, rules)).toMatchObject({
+			x: stopped.drive!.x,
+			z: stopped.drive!.z,
+			shape: 'cyclone',
+			colour: CYCLONE_LOOK.colour
+		});
+	});
+
+	it('drops the parked Cyclone marker once the bike is burning or blown (#3730)', () => {
+		const run = placePilot(begin(), rules, { x: 0, y: 0, z: 0 }, 0);
+		expect(earthBikeOnRadar(run, rules)).toMatchObject({ shape: 'cyclone' });
+		const burning = left(run, { health: 0, dead: true, burning: { until: run.clock + 5000 } });
+		expect(earthBikeOnRadar(burning, rules)).toBeNull();
+		const blown = left(run, { health: 0, dead: true, blown: true });
+		expect(earthBikeOnRadar(blown, rules)).toBeNull();
 	});
 
 	it('is plain data, and nobody finds the spare before its door opens', () => {

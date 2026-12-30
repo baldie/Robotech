@@ -27,6 +27,8 @@
  * - `listen(f)` hands each frame's own numbers to `f` at the frame's end (the
  *   on-device capture, #1993, render/frameCapture): one object, reused, so the
  *   listener copies what it keeps.
+ * - `play` writes how a fight went, a line a step (#3865, render/perfPlay): off
+ *   until the nightly run turns it on.
  */
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 // The timer query EngineInstrumentation's GPU time needs (a side-effect import).
@@ -37,6 +39,7 @@ import { EngineInstrumentation } from '@babylonjs/core/Instrumentation/engineIns
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { createPlayLog, type PlayLog } from './perfPlay';
 import { targetTally, type TargetCount } from './perfTargets';
 
 export interface PerfSample {
@@ -105,6 +108,7 @@ export interface PerfProbe {
 	hold(on: boolean): void;
 	readonly held: boolean;
 	listen(f: (frame: Readonly<PerfFrame>) => void): void;
+	readonly play: PlayLog;
 }
 
 /** A render target as the probe hooks it (a face of RenderTargetTexture, kept loose). */
@@ -235,6 +239,7 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 	});
 	const probe: PerfProbe = {
 		held,
+		play: createPlayLog(),
 		reset() {
 			intervals = [];
 			loops = [];

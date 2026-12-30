@@ -273,10 +273,24 @@ export function lineUp(
  */
 // eslint-disable-next-line robotech/no-wall-clock -- draws a fresh run seed when the link names none: the seed itself, not a draw from it
 export function supplySeeds(search: string, fresh: () => number = Math.random): () => number {
-	const pinned = pinnedSupplyStart(search);
+	const pinned = askedSupplyStart(search);
 	if (pinned !== null) return supplyDraws(pinned);
 	return () => Math.floor(fresh() * 2 ** 31);
 }
+
+/** A whole number in the link, up to 32 bits; null with none, or anything else there. */
+function linkWhole(search: string, word: string): number | null {
+	const value = new URLSearchParams(search).get(word)?.trim();
+	return value && /^\d{1,10}$/.test(value) && Number(value) < 2 ** 32 ? Number(value) : null;
+}
+
+/**
+ * Where the link says the supply seeds start, or null. `?supplyseed=<n>` (`sim`, debug, #3864)
+ * plays a run again whose supplies were drawn afresh: a session says which (timings/replay).
+ * Else from the pinned city seed.
+ */
+const askedSupplyStart = (search: string): number | null =>
+	linkWhole(search, 'supplyseed') ?? pinnedSupplyStart(search);
 
 /** The pinned city seed's supply sequence start (#619), or null with no `?cityseed=`. */
 function pinnedSupplyStart(search: string): number | null {
@@ -287,12 +301,20 @@ function pinnedSupplyStart(search: string): number | null {
 
 /**
  * Where a run's supply seeds start (#835 slice 5): one number, so the rules'
- * data carries it and a server draws the same seeds as the page. From the
- * pinned city seed as `supplySeeds` (the same sequence), a fresh draw otherwise.
+ * data carries it and a server draws the same seeds as the page. The link's, or from
+ * the pinned city seed as `supplySeeds` (the same sequence); a fresh draw otherwise.
  */
 // eslint-disable-next-line robotech/no-wall-clock -- draws a fresh run seed when the link names none: the seed itself, not a draw from it
 export function supplySeedStart(search: string, fresh: () => number = Math.random): number {
-	return pinnedSupplyStart(search) ?? Math.floor(fresh() * 2 ** 32) >>> 0;
+	return askedSupplyStart(search) ?? Math.floor(fresh() * 2 ** 32) >>> 0;
+}
+
+/**
+ * How far into the supply seeds the page's first run in a city starts (#3864): `?supplydraw=<n>`
+ * (`sim`, debug), the draws the runs before the one replayed had taken. 0 with none.
+ */
+export function pickSupplyDraw(search: string): number {
+	return linkWhole(search, 'supplydraw') ?? 0;
 }
 
 /** The supply seeds from `start` (#443): the spare's bay pick, each run's supplies, each raid. */

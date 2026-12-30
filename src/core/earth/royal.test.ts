@@ -441,13 +441,17 @@ describe('how it fights (#3432)', () => {
 	});
 
 	it('in a fight would be behind them, and out of one before them', () => {
-		// They look up the street, away from the west.
+		// On the open stretch of main street so the Royal has room both before (+z) and behind (-z) them.
+		const spot = at(240, 0);
+		const atSpot = () => spot;
 		const ends = (more: Partial<RoyalMind>, shots: Vec3[]) => {
-			const { steps } = watch(over(-30, more), world, 25, stays, () => ({ shots }));
-			return steps.slice(60 * 8).filter((x) => x.scout.position.z < HERE.z).length;
+			const s = royalAt(world, { x: spot.x - 30, z: 0 }, EAST, 7, 5);
+			const start: Scout = { ...s, royal: { ...s.royal!, ...more } };
+			const { steps } = watch(start, world, 25, atSpot, () => ({ shots }));
+			return steps.slice(60 * 8).filter((x) => x.scout.position.z < spot.z).length;
 		};
 		// `watch` has them face +z: behind them is -z.
-		const [fights, waits] = [ends(roused, [HERE]), ends({}, [])];
+		const [fights, waits] = [ends(roused, [spot]), ends({}, [])];
 		expect(fights).toBeGreaterThan(waits);
 	});
 });
@@ -469,6 +473,49 @@ describe('up and down (#3432)', () => {
 			expect(scout.flight?.phase === 'air').toBe(
 				scout.royal!.phase !== 'ground' && scout.royal!.phase !== 'lifts'
 			);
+	});
+
+	it('lands from a low hover without hanging over its spot (#3772)', () => {
+		for (const hue of ['pink', 'green'] as const) {
+			for (const up of [ROYAL.high.fights, ROYAL.high.watches]) {
+				const s = royalAt(world, { x: -40, z: 0 }, EAST, 7, up, hue);
+				const { steps } = watch(
+					{ ...s, royal: { ...s.royal!, upMs: ROYAL.land.everyMs } },
+					world,
+					20,
+					() => null,
+					() => ({}),
+					(x) => !!x.touched
+				);
+				const hit = steps.at(-1);
+				expect(hit?.touched, `${hue} at ${up}m`).toBeDefined();
+				expect(steps.length * STEP_MS, `${hue} at ${up}m`).toBeLessThan(3500);
+				expect(hit!.landed!.speed, `${hue} at ${up}m`).toBeGreaterThan(6);
+			}
+		}
+		// Spot 0..3 m off on plan from low fight height: never hangs at 4.5 m, and fights promptly once down.
+		for (const dx of [0, 2, 3]) {
+			const s = royalAt(world, { x: -40, z: 0 }, EAST, 7, ROYAL.high.fights);
+			const { steps } = watch(
+				{
+					...s,
+					royal: {
+						...s.royal!,
+						phase: 'lands',
+						goal: { x: -40 + dx, z: 0, up: 0 },
+						roused: { ms: 5000, quietMs: 0 }
+					}
+				},
+				world,
+				20,
+				() => at(-10, 0),
+				() => ({ shots: [at(-10, 0)] }),
+				(x) => !!x.fires || !!x.launches
+			);
+			const landMs = steps.filter((x) => x.scout.royal?.phase === 'lands').length * STEP_MS;
+			expect(landMs, `spot ${dx}m away`).toBeLessThan(3500);
+			expect(steps.at(-1)!.ms, `first attack, spot ${dx}m away`).toBeLessThan(5000);
+		}
 	});
 
 	it('is off the ground before a house comes down on it', () => {

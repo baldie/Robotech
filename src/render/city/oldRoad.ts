@@ -194,13 +194,22 @@ export function oldStreets(layout: Pick<CityLayout, 'streets'>): number[] {
 	]);
 }
 
+/** Each street's paved `[from, to]` span for the shader (#3815): `from > to` marks a wholly unpaved dirt road. */
+export function oldPaved(layout: Pick<CityLayout, 'streets'>): number[] {
+	return layout.streets.flatMap((s) =>
+		s.paved === null ? [1, -1] : s.paved ? [s.paved[0], s.paved[1]] : [s.from, s.to]
+	);
+}
+
 /** The define a ground with `streets` old streets compiles. */
 export const oldRoadDefine = (streets: number): string => `#define OLD_ROAD ${streets}`;
 
 export const OLD_ROAD_DECL = /* glsl */ `
 #ifdef OLD_ROAD
-// The abandoned place's streets (#2893, oldRoad.ts): x its line, y its half width (negative along z), zw its ends.
+// The abandoned place's streets (#2893, #3815, oldRoad.ts): x its line, y its half width (negative along z), zw its ends.
 uniform vec4 oldStreets[OLD_ROAD];
+// Each street's paved [from, to] span along its axis (x > y: wholly unpaved dirt road with worn tracks).
+uniform vec2 oldPaved[OLD_ROAD];
 uniform sampler2D oldRoad;
 #endif`;
 
@@ -209,41 +218,90 @@ export const OLD_ROAD_READ = /* glsl */ `
 #ifdef OLD_ROAD
 	vec4 old = texture2D(oldRoad, vPos.xz / ${OLD_ROAD_TILE.toFixed(1)});
 	float oldPx = fwidth(vPos.x) + fwidth(vPos.z);
-	// How much sand lies here: it is matt, so the road's sheen leaves it be.
+	// How much sand or dirt lies here: it is matt, so the road's sheen leaves it be.
 	float oldSand = 0.0;
 #endif`;
 
-/** Lays the streets on the ground's \`albedo\` (pattern 9). Needs \`grain\` and \`broad\`. */
+/** Lays the paved and dirt streets on the ground's \`albedo\` (pattern 9). Needs \`grain\` and \`broad\`. */
 export const OLD_ROAD_SHADE = /* glsl */ `
 #ifdef OLD_ROAD
 	{
 		// How far inside the nearest street this is, metres, and inside the next one: a junction where both are.
 		float inside = -1000.0;
 		float other = -1000.0;
+		float pavedIn = -1000.0;
 		vec2 lane = vec2(0.0);
+		vec2 otherLane = vec2(0.0);
+		float halfW = 3.0;
+		float otherHalfW = 3.0;
 		for (int i = 0; i < OLD_ROAD; i++) {
 			vec4 s = oldStreets[i];
+			vec2 pv = oldPaved[i];
 			vec2 q = s.y < 0.0 ? vPos.zx : vPos.xz;
 			float across = q.y - s.x;
-			float g = min(abs(s.y) - abs(across), min(q.x - s.z, s.w - q.x));
+			float hw = abs(s.y);
+			float g = min(hw - abs(across), min(q.x - s.z, s.w - q.x));
+			if (pv.x <= pv.y) {
+				float gp = min(hw - abs(across), min(q.x - pv.x, pv.y - q.x));
+				pavedIn = max(pavedIn, gp);
+			}
 			if (g > inside) {
 				other = inside;
+				otherLane = lane;
+				otherHalfW = halfW;
 				inside = g;
 				lane = vec2(q.x, across);
-			} else other = max(other, g);
+				halfW = hw;
+			} else if (g > other) {
+				other = g;
+				otherLane = vec2(q.x, across);
+				otherHalfW = hw;
+			}
 		}
 		// Its edge crumbles: nowhere a straight line.
 		float edge = inside + (old.a - 0.5) * 1.1 + (old.b - 0.5) * 1.4;
+		float road = smoothstep(-0.25, 0.1, edge);
+		// Organic crumbling transition where paved downtown streets meet unpaved outskirts dirt roads (#3815).
+		float pavedEdge =
+			pavedIn + (old.b - 0.5) * 5.0 + (old.a - 0.5) * 2.4 + (wear - 0.5) * 2.2 - old.r * 1.8;
+		float paved = smoothstep(-1.8, 1.4, pavedEdge);
+
+		// Paved cracked asphalt with weathered patches, faded centre line and weeds in cracks.
 		vec3 tar = vec3(0.47, 0.46, 0.44) * (1.0 + 0.3 * (grain - 0.5) + 0.7 * (wear - 0.5) + 0.5 * (broad - 0.5));
 		tar *= 1.0 - 0.4 * smoothstep(0.25, 0.6, old.g) - 0.22 * smoothstep(0.7, 1.0, old.g);
-		// The centre line: a scrap of it here and there, none across a junction.
+		// The centre line: a scrap of it here and there on paved stretches, none across a junction.
 		float dash = pulse(lane.x, 0.0, 3.0, 9.0, oldPx) * (1.0 - smoothstep(0.07, 0.07 + max(oldPx, 0.02), abs(lane.y)));
-		dash *= smoothstep(0.5, 0.62, old.a) * step(other, -3.0) * 0.6;
+		dash *= smoothstep(0.5, 0.62, old.a) * step(other, -3.0) * paved * 0.6;
 		tar = mix(tar, vec3(0.78, 0.68, 0.4), dash);
 		tar *= 1.0 - 0.62 * old.r;
-		// Sand: deep in the gutters, tongues of it out across the road, thinning to nothing over the ground beyond.
 #ifdef LAND
-		// In its own land's colours (#2891, land.ts): earth in the green, sand further out.
+		// Weeds sprouting in pavement cracks in the green zone (#3815).
+		float crackWeed = smoothstep(0.22, 0.52, old.r) * smoothstep(0.38, 0.68, old.b + 0.35 * (wear - 0.5)) * smoothstep(0.15, 0.65, landGreen);
+		tar = mix(tar, mix(landGrass * 0.85, landGrass * 1.08, old.a), crackWeed * 0.78);
+#endif
+
+		// Unpaved dirt roads: distinct packed-earth roadbed, two worn tire tracks, and grass patches on the crown (#3815).
+		float wander = (wear - 0.5) * 0.32 + (broad - 0.5) * 0.24;
+		float trackOff = clamp(halfW * 0.33, 0.95, 1.35);
+		float otherTrackOff = clamp(otherHalfW * 0.33, 0.95, 1.35);
+		float rut1 = 1.0 - smoothstep(0.30, 0.62, abs(abs(lane.y + wander) - trackOff));
+		float rut2 = smoothstep(-0.5, 0.5, other) * (1.0 - smoothstep(0.30, 0.62, abs(abs(otherLane.y + wander) - otherTrackOff)));
+		float junc = smoothstep(-1.2, 1.0, other);
+		float track = clamp(max(max(rut1, rut2), junc * 0.72), 0.0, 1.0);
+		vec3 dirtBase = vec3(0.68, 0.57, 0.41) * (1.0 + 0.18 * (grain - 0.5) + 0.24 * (wear - 0.5) + 0.16 * (old.b - 0.5));
+		vec3 rutCol = dirtBase * (0.75 + 0.08 * (grain - 0.5));
+		vec3 dirtRoad = mix(dirtBase, rutCol, track);
+#ifdef LAND
+		// Grass patches growing up the central crown between tire tracks and encroaching along shoulders.
+		float crown = (1.0 - smoothstep(0.28, trackOff - 0.28, abs(lane.y + wander))) * (1.0 - junc) * (1.0 - track);
+		float centerPatch = smoothstep(0.34, 0.62, old.b + 0.38 * (wear - 0.5) + 0.28 * (old.a - 0.5)) * smoothstep(0.15, 0.55, landGreen);
+		float shoulder = (1.0 - smoothstep(0.10, 1.15 + 0.85 * (old.b - 0.5), inside)) * (1.0 - track) * smoothstep(0.20, 0.60, landGreen);
+		dirtRoad = mix(dirtRoad, landGrass, clamp(max(crown * centerPatch * 0.9, shoulder * 0.72), 0.0, 0.92));
+#endif
+
+		// Sand & encroaching earth: deep in paved gutters, tongues out across the asphalt, thinning over the ground beyond.
+#ifdef LAND
+		// In its own land's colours (#2891, land.ts): earth & encroaching vegetation in the green, sand further out.
 		vec3 dust = landDust;
 #else
 		vec3 dust = vec3(0.76, 0.7, 0.58);
@@ -252,9 +310,12 @@ export const OLD_ROAD_SHADE = /* glsl */ `
 		float reach = 0.25 + 2.6 * smoothstep(0.42, 0.72, old.b);
 		oldSand = 1.0 - smoothstep(reach - 0.7, reach + 0.15, inside);
 		oldSand = max(oldSand, 0.4 * smoothstep(0.5, 0.66, old.b + 0.6 * (broad - 0.5)));
-		float road = smoothstep(-0.25, 0.1, edge);
 		oldSand = mix(smoothstep(-5.5, -0.8, inside + (old.b - 0.5) * 7.0), oldSand, road);
-		albedo = mix(mix(albedo, tar, road), dust, oldSand);
+		float dustMask = oldSand * mix(0.25 * (1.0 - track), 1.0, paved);
+		vec3 surface = mix(dirtRoad, tar, paved);
+		albedo = mix(mix(albedo, surface, road), dust, dustMask);
+		// Unpaved dirt roads stay matt (no asphalt sheen in roughness.ts).
+		oldSand = max(dustMask, (1.0 - paved) * road);
 #ifdef LAND
 		oldSand = max(oldSand, landMatt * (1.0 - road));
 #endif

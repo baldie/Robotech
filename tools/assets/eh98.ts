@@ -35,7 +35,11 @@ export type Eh98Pack =
 	| 'station'
 	| 'suburb'
 	| 'ruins'
-	| 'homes';
+	| 'homes'
+	| 'wornRuins'
+	| 'nature'
+	| 'earthNature'
+	| 'salvage';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -61,7 +65,15 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	suburb: `${EH98_ROOT}LowPolySuburb_FBX_GLB_OBJ/LowPolySuburb/`,
 	ruins: `${EH98_ROOT}LowPolyPostApocalypticCity_FBX_GLB_OBJ/LowPolyPostApocalypticCity/`,
 	// Not a pack: those houses worn down (tools/assets/homes), the `homes` kit's source.
-	homes: `${EH98_ROOT}WornHomes/`
+	homes: `${EH98_ROOT}WornHomes/`,
+	// Not a pack: the standing ruins prepared (tools/assets/ruins), the `ruins` kit's source (#3405).
+	wornRuins: `${EH98_ROOT}WornRuins/`,
+	// Low Poly Nature Biomes (#3407): the Earth town's trees, bushes, ferns, flowers, rocks and desert plants.
+	nature: `${EH98_ROOT}LowPolyNatureBiomes_FBX_GLB_OBJ/LowPolyNatureBiomes/`,
+	// Not a pack: those nature models harmonized to Earth's palette (tools/assets/nature), the `nature` kit's source (#3407).
+	earthNature: `${EH98_ROOT}EarthNature/`,
+	// Not a pack: the Earth town's salvage props and removable parts (tools/assets/salvage, #3444).
+	salvage: `${EH98_ROOT}SalvageProps/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -136,7 +148,11 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	// The Earth town's homes and yards (#2912): worn by tools/assets/homes, or recoloured by the kit.
 	suburb: [],
 	ruins: [],
-	homes: []
+	homes: [],
+	wornRuins: [],
+	nature: [],
+	earthNature: [],
+	salvage: []
 };
 
 /**

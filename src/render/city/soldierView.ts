@@ -16,11 +16,14 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import type { RegisLine } from '../../core/earth/regis';
 import { scoutUp, type Scout } from '../../core/earth/scout';
 import { SOLDIER } from '../../core/earth/soldier';
 import type { SoldierBeam } from '../../core/run';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
+import { createLatePoses, reachOf } from './latePose';
+import { saidBy } from './regisGesture';
 import { createSoldierModel, loadSoldier, type SoldierModel } from './soldierModel';
 import {
 	createSoldierRig,
@@ -39,6 +42,8 @@ const LOOK = {
 } as const;
 /** How soon it takes up its walk and gets over a blow (ms); an arm's way up and down (ms); down: how long it falls, and lies before it is gone. */
 const EASE = { walk: 140, hit: 180 } as const;
+/** While the Regis speaks through it (#3916): its arm up, then down on whoever it is about, over and over (ms). */
+const SAYS = { everyMs: 2300, upMs: 800 } as const;
 const ARM = { up: 330, down: 200, back: 550, aim: 380, lit: 120, kick: 380 } as const;
 export const SOLDIER_FALL = { dropMs: 1200, goneMs: 8000 } as const;
 
@@ -66,8 +71,8 @@ export const settledOn = (s: Scout): Motion => ({
 const toward = (v: number, to: number, by: number) =>
 	v < to ? Math.min(to, v + by) : Math.max(to, v - by);
 
-/** `m` `ms` on, after `s`. */
-export function follow(m: Motion, s: Scout, ms: number): void {
+/** `m` `ms` on, after `s`, the Regis speaking `line`. */
+export function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void {
 	if (!scoutUp(s)) {
 		m.fallen = Math.min(SOLDIER_FALL.goneMs, m.fallen + Math.max(1, ms));
 		return;
@@ -75,8 +80,10 @@ export function follow(m: Motion, s: Scout, ms: number): void {
 	const { point, laser } = s.soldier ?? {};
 	m.walk += (s.speed / SOLDIER.walk - m.walk) * (1 - Math.exp(-ms / EASE.walk));
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
-	const raised = point?.phase === 'raise';
-	const dropped = point?.phase === 'drop';
+	const says = saidBy(line, s.id);
+	const beat = says ? says.ms % SAYS.everyMs : 0;
+	const raised = says ? beat < SAYS.upMs : point?.phase === 'raise';
+	const dropped = says ? beat >= SAYS.upMs : point?.phase === 'drop';
 	m.up = toward(m.up, raised ? 1 : 0, ms / (raised ? ARM.up : ARM.down));
 	m.down = toward(m.down, dropped ? 1 : 0, ms / (dropped ? ARM.down : ARM.back));
 	const aims = laser?.phase === 'aim' || (laser?.phase === 'rest' && laser.ms < ARM.kick);
@@ -109,8 +116,8 @@ export function livingOf(m: Motion, s: Scout, alpha: number): Living | null {
 }
 
 export interface SoldierView {
-	/** The Soldiers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does. */
-	frame(invid: readonly Scout[], alpha: number, clock: number): void;
+	/** The Soldiers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does; `line`: what the Regis says through one of them (#3916). */
+	frame(invid: readonly Scout[], alpha: number, clock: number, line?: RegisLine | null): void;
 	/** A laser fired. */
 	fire(beam: SoldierBeam): void;
 	/** Settles once there is something to draw them with. */
@@ -121,6 +128,8 @@ export interface SoldierView {
 interface Drawn {
 	readonly model: SoldierModel;
 	readonly rig: SoldierRig;
+	/** The most any of it is from its root (m). */
+	readonly reach: number;
 	readonly light: Mesh;
 	/** Where its right fist's light is, as its forearm has it. */
 	readonly fist: { readonly node: TransformNode; readonly at: Vector3 } | null;
@@ -137,6 +146,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 	let last: number | null = null;
 	const drawn = new Map<number, Drawn>();
 	const spare: Drawn[] = [];
+	const poses = createLatePoses(scene);
 	const glowing = (name: string, colour: readonly [number, number, number]) => {
 		const paint = new StandardMaterial(name, scene);
 		paint.diffuseColor = Color3.Black();
@@ -188,6 +198,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		return {
 			model,
 			rig: createSoldierRig(model),
+			reach: reachOf(model.meshes),
 			light: hidden(light, lightPaint),
 			fist: fistOf(model),
 			muzzle: fistOf(model, 'L'),
@@ -200,6 +211,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		const on = scoutUp(s) && point?.phase === 'raise' && d.motion.up > 0.5 && !!d.fist;
 		if (d.light.isEnabled(false) !== on) d.light.setEnabled(on);
 		if (!on || !d.fist || !point) return;
+		poses.settle(d.model.root);
 		d.model.root.computeWorldMatrix(true);
 		// Its forearm and all that carries it.
 		const chain: TransformNode[] = [];
@@ -224,6 +236,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 			if (gap < near) [best, near] = [d, gap];
 		}
 		if (!best?.muzzle) return null;
+		poses.settle(best.model.root);
 		best.model.root.computeWorldMatrix(true);
 		const chain: TransformNode[] = [];
 		for (let n: TransformNode | null = best.muzzle.node; n; n = n.parent as TransformNode | null)
@@ -258,7 +271,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 			beam.mesh.setEnabled(true);
 			beam.left = LOOK.beam.ms;
 		},
-		frame(invid, alpha, clock) {
+		frame(invid, alpha, clock, line) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			for (const b of beams) {
@@ -283,8 +296,9 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms);
-				const { root } = d.model;
+				follow(d.motion, s, ms, line);
+				const { model, rig } = d;
+				const { root } = model;
 				const { position: a, heading: h } = s.before;
 				const { position: b } = s;
 				root.position.set(
@@ -298,12 +312,14 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 				// A shoulder first through a doorway.
 				if (living && up) root.rotation.y += SIDLE.turn * (living.duck ?? 0);
 				if (root.isEnabled(false) !== !!living) root.setEnabled(!!living);
-				if (living) strike(d.model, liveAt(living, SOLDIER.stride), d.rig);
+				if (living)
+					poses.hold(root, d.reach, () => strike(model, liveAt(living, SOLDIER.stride), rig));
 				lit(d, s);
 			}
 		},
 		dispose() {
 			disposed = true;
+			poses.dispose();
 			for (const { model, light } of [...drawn.values(), ...spare]) {
 				model.dispose();
 				light.dispose();

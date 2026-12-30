@@ -170,3 +170,30 @@ Add to this each run; do not redo it. Link sources.
 - Its engine is felt 260 m off, so hiding a rider from the Invid's eyes (a dust screen, say) gains nothing while it runs. Dropped before filing for that.
 - Nothing an Invid shoots by knows of the Flowers of Life; only a Scout's rounds do.
 - **Pictures for cards:** a frame takes about a second with three shots at once in the cloud. `frameMs: 66` in a throwaway scenario covers the same time in a quarter of the frames.
+
+## Engine and blade (2026-12-29)
+- **Source limits this run:** robotech.com does not resolve from the cloud, so every line below is from search extracts or `Canon.md`. Recheck before building on a detail.
+- **A Cyclone with forearm blades:** the VR-041 Saber Cyclone has ceramic ones on its forearm guards, made to pierce Invid armour and hive walls, and deadly up close (official). https://robotech.com/roboverse/mecha/veritech-cyclone-vr-041 . A fan role-playing page has a sister type use its blades in armour, and to ram with as a motorcycle: https://www.oocities.org/tokyo/spa/6749/vr064.html (#3817)
+- **No source found** for a riderless Cyclone as bait, or for rolling past Invid with the engine cut. Both invented; that they sense a Cyclone switched on is the show's (`Canon.md`). (#3816, #3818)
+- **Push forward combat,** the *Doom* team's name for keeping the player moving at the enemy: https://gdconf.com/news/speaker-qa-kurt-loudy-jake-campbell-break-combat-philosophy-doom (#3817)
+
+## What the code already has (2026-12-29)
+- The Cyclone's engine counts as running while anybody is on it, standing still too (`engineOn`, `core/drive/drive.ts`); let go, it slows at only 4 m/s², so from flat out it rolls about 380 m.
+- Get off is refused at speed (`slowEnoughToLeave`). A bike left with a velocity already rolls on (`slideCars`, `core/drive/impact.ts`), and the Invid feel only a ridden one (`pulsesOf`, `core/run.ts`).
+- The blue armour's right forearm has a steel blade that never moves (`render/city/armouredRiderMoves.ts`).
+- Pressing Transform in the air already folds the armour back into the bike, so that is no idea.
+- **Pictures for cards:** `frameMs: 66` with a quarter of the frames, four shots at once, took 80 s.
+
+## Tools and the loop on Earth (2026-12-30)
+- **Source limits this run:** every line below is from search extracts or `Canon.md`; no page was opened. Recheck before building on a detail.
+- **Lunk's explosives:** in "Birthday Blues" (ep. 80) his homemade ones, boosted with fireworks, drive off Shock Troopers. https://robotech.com/roboverse/episode/birthday-blues (#4017)
+- **Bringing the ground down:** in "The Midnight Sun" (ep. 77) the team collapses the ground under Sera and her escort (fan page). https://robotech.fandom.com/wiki/The_Midnight_Sun (#4019; also fits the held-back water tower)
+- **No source found** for a mine dropped from a Cyclone, fuel left in a pump, or a rider finding their own wreck. All invented. (#4017, #4018, #4019)
+- **The bloodstain:** *Dark Souls* leaves what you lost where you died, and a second death before you reach it loses it for good. https://darksouls.fandom.com/wiki/Bloodstain (#4018)
+- **Dropped behind you:** *Mario Kart*'s banana. https://www.mariowiki.com/Banana_Peel (#4017)
+
+## What the code already has (2026-12-30)
+- A mine arms in 1 s and feels an Invid within 4 m (`MINE`, `core/earth/mines.ts`). At the Scout's 64 km/h that catches one about 10 to 15 m behind a mine dropped on the move, by those numbers. `mineNow` refuses while riding.
+- Try again keeps the same town, all of it standing again (`reset`, `main.ts`), unless Earth was reached by Continue, which reloads the page. Scrap goes with the run.
+- Town 5 has two gas stations, both out by the edge. Their pumps are props to salvage (`core/earth/scrapLeft.ts`); nothing makes them burn.
+- **Pictures for cards:** a far model may not have loaded in a short shot. Leave about 35 frames before the moment.

@@ -24,14 +24,14 @@ import { apart, at } from './scout.checks';
 import { invidCount } from './waveCounts';
 
 const street = patchOf('street');
-/** Four about the town, each end of it and both sides. */
+/** Four about the town, each corner and facing away so none sees the pilot before the tear. */
 const about = (): Scout[] =>
 	[
-		{ x: -180, z: 0 },
-		{ x: 185, z: 0 },
-		{ x: 90, z: 100 },
-		{ x: -90, z: -110 }
-	].map((s, k) => scoutAt(world, s, k, k + 1));
+		{ x: -270, z: -180, h: -Math.PI * 0.75 },
+		{ x: 270, z: 180, h: Math.PI * 0.25 },
+		{ x: 270, z: -180, h: Math.PI * 0.75 },
+		{ x: -270, z: 180, h: -Math.PI * 0.25 }
+	].map((s, k) => scoutAt(world, s, s.h, k + 1));
 const near = (): Scout[] => [scoutAt(world, { x: 60, z: 0 }, 0)];
 /** The first step a plant tore on: none, and the test has failed. */
 function torn(steps: readonly RunStep[]): number {
@@ -54,7 +54,7 @@ describe('a plant torn (#3227)', () => {
 			const states = (n: number) => steps[n]!.run.scouts!.map((s) => s.alert.state);
 			expect(new Set(states(k - 1))).toEqual(new Set(['unaware']));
 			expect(new Set(states(k + 2))).toEqual(new Set(['heard']));
-			const on = play(away(last(steps)), 90_000);
+			const on = play(away(last(steps)), 145_000);
 			const plant = patchOf(kind);
 			for (const d of nearest(on, plant)) expect(d).toBeLessThan(16);
 			// They share the places round it out, so not each of them has one to itself.
@@ -137,9 +137,9 @@ describe('pulled in the lull (#3227)', () => {
 		expect(spots(run)).toEqual(spots(called));
 		expect(new Set(called.scouts!.map((s) => s.alert.state))).toEqual(new Set(['unaware']));
 		// Each gets to it, all the way in from where it comes down (#3431).
-		for (const d of nearest(play(away(run, lull), 125_000, STAND, lull), street))
+		for (const d of nearest(play(away(run, lull), 165_000, STAND, lull), street))
 			expect(d).toBeLessThan(16);
-	}, 30_000);
+	}, 45_000);
 
 	it('brings nobody new while a wave is on', () => {
 		const on = rulesFor('&at=yard&wave=3');

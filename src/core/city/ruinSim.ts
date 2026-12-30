@@ -264,7 +264,8 @@ export class RuinSim {
 
 	/** One fixed step: this step's hits land in their time, and every building moves on through its stages. */
 	step(was: Run, step: RunStep, rules: RunRules): RunStep {
-		this.stand(was.ruins, was.clock);
+		// As the step has them: a cutscene has put their times back (#3987).
+		this.stand(step.run.ruins, was.clock);
 		if (this.options.shot && was.clock === 0) this.shoot(this.options.shot, step.run);
 		this.takeHits(step, rules);
 		this.now = step.run.clock / 1000;
@@ -282,15 +283,22 @@ export class RuinSim {
 			for (const id of this.ruins.fellIn(was.clock / 1000, this.now))
 				run = fellOn(run, rules, id, this.shapeOf(id).box, this.ruins.felledBy(id));
 		this.place();
-		run = this.beaconDown(run);
+		run = this.carsDown(this.beaconDown(run), events, rules);
 		const ruined = this.state;
 		if (ruined !== WHOLE && ruined !== was.ruins) run = { ...run, ruins: ruined };
 		const said: RuinStep = {
 			...(events.length ? { events } : {}),
 			...(torn.length ? { torn } : {})
 		};
+		const killed =
+			!step.run.death.mia && !!run.death.mia && !!run.noMachine && !step.run.drive && !run.drive;
 		if (run === step.run && !events.length && !torn.length) return step;
-		return { ...step, run, ...(events.length || torn.length ? { ruins: said } : {}) };
+		return {
+			...step,
+			run,
+			...(events.length || torn.length ? { ruins: said } : {}),
+			...(killed ? { pilotDown: { blast: true } } : {})
+		};
 	}
 
 	/**
@@ -304,6 +312,41 @@ export class RuinSim {
 	private beaconDown(run: Run): Run {
 		if (run.others?.worldMoved) return run;
 		return this.lowered(run, this.ruins.state, this.now);
+	}
+
+	/**
+	 * The cars on a building's decks go down with it (#3969): the garage's roof
+	 * car, and any left up there. From here they only start to fall, whenever
+	 * the deck has sunk from under them; they come down as any car does
+	 * (drive/impact `slideCars`). The world's, as the beacon is. On the step it
+	 * settles too: the pile is not the shell that sank.
+	 */
+	private carsDown(run: Run, events: readonly RuinEvent[], rules: RunRules): Run {
+		const { drive, foot } = rules;
+		if (!drive || !foot || run.others?.worldMoved) return run;
+		const plans = this.ruins
+			.fallenIds()
+			.filter(
+				(id) =>
+					!this.ruins.state.hurt[id]!.settled ||
+					events.some((e) => e.kind === 'settle' && e.building === id)
+			)
+			.map((id) => this.shapeOf(id).box);
+		if (!plans.length) return run;
+		const cars = drive.code.floorsGone(
+			run.cars,
+			drive.cars,
+			drive.condition,
+			({ x, z }) => plans.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1),
+			(at) => this.open(foot.world, at),
+			(id) =>
+				id === run.drive?.id ||
+				id === run.mode?.carry?.car ||
+				!!run.hurled?.some((h) => h.car === id),
+			drive.tuning,
+			drive.fuse
+		);
+		return cars === run.cars || !cars ? run : { ...run, cars };
 	}
 
 	/**

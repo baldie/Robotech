@@ -44,8 +44,8 @@ export const INDOORS = {
 	few: 4,
 	/** A doorway narrower or lower than this it cannot go through square (m), from this far either side. */
 	door: { wide: 1.5, high: 2.4, near: 0.7 },
-	/** Out of doors it goes round what is taller than `climb` (m), its middle this far off (m). */
-	outside: { body: 0.95, climb: 0.55 },
+	/** Out of doors it goes round what is taller than `climb` (m), its middle this far off (m), and walks under what starts over its `head` (m; it stands 2.28). */
+	outside: { body: 0.95, climb: 0.55, head: 2.3 },
 	/** Out of a street door it keeps straight on for no further than this (m). */
 	porch: 7,
 	/** Last seen this near a street door (m), somebody has gone in by it. */
@@ -53,11 +53,13 @@ export const INDOORS = {
 	/**
 	 * A house nobody has thought about yet takes this many ticks to know, however large it
 	 * is and whether or not it is already worked out: less than an arm is held up for
-	 * (./soldier). This many slices of the work are done in each, for every m² of its
-	 * floors, or that share of them for a house it has been over the other way already, its
-	 * rooms furnished: enough that nothing is left at the end (soldierMaps.sweep.test.ts).
+	 * (./soldier). This many slices of the work are done in each: `base` for any house, and
+	 * `slices` more for every m² of its floors, for a one-room shop is more work a m² than a
+	 * six-storey block (#3815); or that share of them for a house it has been over the other
+	 * way already, its rooms furnished: enough that nothing is left at the end
+	 * (soldierMaps.sweep.test.ts).
 	 */
-	study: { ticks: 60, slices: 0.17, again: 0.8 }
+	study: { ticks: 60, base: 10, slices: 0.12, again: 0.8 }
 } as const;
 
 /** A street door of a house: the spot out in the open it is come at from, and the one just inside it. */
@@ -97,6 +99,8 @@ export interface Indoors {
 	house(id: number, wrecked: boolean): HouseWays;
 	/** A tick's work on that, for somebody `ticks` into it: none where as much is done already, nor in the first, which has a noise to make out. */
 	study(id: number, wrecked: boolean, ticks: number): void;
+	/** A `share` of a tick's work on it, for nobody who is waiting: whether it is all done (#3438). */
+	ponder(id: number, wrecked: boolean, share: number): boolean;
 }
 
 /** Work in slices, each a `next()`. */
@@ -581,6 +585,16 @@ export function houseIndoors(
 	/** All that goes into house `id`'s ways: the town as it was built, whatever has come down or gone since. */
 	const work = function* (id: number, wrecked: boolean): Slices<HouseWays> {
 		const house = inside(id);
+		if (!house.floors.length)
+			return {
+				house: id,
+				inside: house,
+				doors: [],
+				lookouts: [],
+				way: () => null,
+				tight: () => false,
+				solids: []
+			};
 		const furniture: (readonly Box[])[] = [];
 		for (const k of house.floors.keys()) {
 			yield* plan(house, k);
@@ -635,9 +649,9 @@ export function houseIndoors(
 		let it = made.get(key);
 		if (!it) {
 			const floors = inside(id).floors.map((f) => floorArea(f.outline));
-			const { slices, again } = INDOORS.study;
+			const { base, slices, again } = INDOORS.study;
 			const share = made.has(`${id}${!wrecked}`) ? again : 1;
-			const pace = Math.ceil(share * slices * floors.reduce((a, b) => a + b, 0));
+			const pace = Math.ceil(share * (base + slices * floors.reduce((a, b) => a + b, 0)));
 			made.set(key, (it = { work: work(id, wrecked), pace, slices: 0 }));
 		}
 		return it;
@@ -669,6 +683,15 @@ export function houseIndoors(
 				it.slices++;
 				if (done) it.ways = value;
 			}
+		},
+		ponder(id, wrecked, share) {
+			const it = madeOf(id, wrecked);
+			for (let n = 0; n < it.pace * share && !it.ways; n++) {
+				const { done, value } = it.work.next();
+				it.slices++;
+				if (done) it.ways = value;
+			}
+			return !!it.ways;
 		}
 	};
 }

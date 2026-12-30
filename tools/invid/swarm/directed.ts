@@ -180,6 +180,12 @@ function streetZ(world: ScoutWorld): number {
 	return street?.at ?? 0;
 }
 
+/** The street the western homes end at: from there west, there are yards to go round by. Downtown stands wall to wall (#3815). */
+function yardsX(world: ScoutWorld): number {
+	const sides = world.layout.streets.filter((s) => s.axis === 'z').sort((a, b) => a.at - b.at);
+	return sides[1]?.at ?? 0;
+}
+
 function makeCase(opts: {
 	readonly id: string;
 	readonly scenario: string;
@@ -531,22 +537,22 @@ const SPECS: Readonly<Record<DirectedName, DirectedSpec>> = {
 		description:
 			'Two-sided direction (invidOrders via) separating scripted flanking from spontaneous splitting',
 		build(world, town, table) {
-			const z = streetZ(world);
+			const [x, z] = [yardsX(world), streetZ(world)];
 			const invid: Pose[] = [
-				place(world, 'scout', { x: -74, z: z - 3 }, -EAST),
-				place(world, 'scout', { x: -74, z: z + 3 }, -EAST),
-				place(world, 'scout', { x: -78, z: z - 3 }, -EAST),
-				place(world, 'scout', { x: -78, z: z + 3 }, -EAST),
-				place(world, 'scout', { x: -82, z: z - 3 }, -EAST),
-				place(world, 'scout', { x: -82, z: z + 3 }, -EAST),
-				place(world, 'soldier', { x: -88, z }, EAST)
+				place(world, 'scout', { x: x - 74, z: z - 3 }, -EAST),
+				place(world, 'scout', { x: x - 74, z: z + 3 }, -EAST),
+				place(world, 'scout', { x: x - 78, z: z - 3 }, -EAST),
+				place(world, 'scout', { x: x - 78, z: z + 3 }, -EAST),
+				place(world, 'scout', { x: x - 82, z: z - 3 }, -EAST),
+				place(world, 'scout', { x: x - 82, z: z + 3 }, -EAST),
+				place(world, 'soldier', { x: x - 88, z }, EAST)
 			];
 			const base = {
 				scenario: 'directed/flank',
 				town,
 				table,
 				horizon: 1200,
-				player: { x: 0, z, yaw: -EAST },
+				player: { x, z, yaw: -EAST },
 				invid
 			};
 			return [
@@ -952,21 +958,21 @@ const SPECS: Readonly<Record<DirectedName, DirectedSpec>> = {
 		description:
 			'Fixed total enemy count (5): replacing one ordinary Scout with a Soldier, reporting both counts',
 		build(world, town, table) {
-			const z = streetZ(world);
+			const [x, z] = [yardsX(world), streetZ(world)];
 			const four: Pose[] = [
-				place(world, 'scout', { x: -28, z: z - 3 }, -EAST),
-				place(world, 'scout', { x: -32, z: z + 3 }, -EAST),
-				place(world, 'scout', { x: -36, z: z - 3 }, -EAST),
-				place(world, 'scout', { x: -40, z: z + 3 }, -EAST)
+				place(world, 'scout', { x: x - 28, z: z - 3 }, -EAST),
+				place(world, 'scout', { x: x - 32, z: z + 3 }, -EAST),
+				place(world, 'scout', { x: x - 36, z: z - 3 }, -EAST),
+				place(world, 'scout', { x: x - 40, z: z + 3 }, -EAST)
 			];
-			const fifthScout = place(world, 'scout', { x: -48, z }, EAST);
-			const fifthSoldier = place(world, 'soldier', { x: -48, z }, EAST);
+			const fifthScout = place(world, 'scout', { x: x - 48, z }, EAST);
+			const fifthSoldier = place(world, 'soldier', { x: x - 48, z }, EAST);
 			const base = {
 				scenario: 'directed/replacement',
 				town,
 				table,
 				horizon: 900,
-				player: { x: 0, z, yaw: -EAST }
+				player: { x, z, yaw: -EAST }
 			};
 			return [
 				{

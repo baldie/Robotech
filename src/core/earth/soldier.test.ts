@@ -1,5 +1,6 @@
 // The Invid Soldier (#3424): it walks, it goes by its own eyes and ears, and it warns before everything it does.
 import { describe, expect, it } from 'vitest';
+import { EXPERIMENTS } from '../experiments';
 import { STEP_MS } from '../loop';
 import type { Noise } from '../guide/alert';
 import type { Vec3 } from '../math';
@@ -49,9 +50,19 @@ const fastest = (steps: readonly SoldierStep[]) =>
 	Math.max(...steps.map(({ scout: s }) => apart(s.position, s.before.position)));
 
 describe('the Invid Soldier walks (#3424)', () => {
-	it('is behind a switch, off: Off, In their waves, Meet one now', () => {
-		expect(['?bigger=waves', '?bigger=soldier'].map(pickBigger)).toEqual(['waves', 'soldier']);
-		expect(['', '?bigger=off', '?bigger=x'].map(pickBigger)).toEqual(['off', 'off', 'off']);
+	it('is standard on Earth in their waves, off the Experimental menu, with ?bigger=off and Meet one now links (#3745)', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'bigger')).toBeUndefined();
+		expect(['', '?bigger=waves', '?bigger=x'].map(pickBigger)).toEqual(['waves', 'waves', 'waves']);
+		expect(
+			[
+				'?bigger=off',
+				'?bigger=soldier',
+				'?bigger=trooper',
+				'?bigger=enforcer',
+				'?bigger=pink',
+				'?bigger=green'
+			].map(pickBigger)
+		).toEqual(['off', 'soldier', 'trooper', 'enforcer', 'pink', 'green']);
 	});
 
 	it.each([5, 1, 42])('goes the rounds of the streets at a walk, never stuck (seed %i)', (seed) => {
@@ -160,6 +171,28 @@ describe('the Invid Soldier walks (#3424)', () => {
 		const [scout, soldier] = scoutsApart([by, s], world, STEP_MS);
 		expect(soldier!.position).toEqual(s.position);
 		expect(scout!.position.x).toBeGreaterThan(by.position.x);
+	});
+
+	it('is not shoved into a car by another (#3967)', () => {
+		const ground = soldierGround(world.layout, world.world);
+		const free = (p: { x: number; z: number }) => apart(ground.out(p), p) < 1e-6;
+		const cars = world.world.boxes.filter((b) => b.placement?.item.startsWith('rivercars/'));
+		let beside = 0;
+		for (const { box } of cars)
+			for (let k = 0; k < 8; k++) {
+				const a = (k / 8) * 2 * Math.PI;
+				const { x, z } = box.center;
+				const p = ground.free({ x: x + Math.sin(a) * 3, z: z + Math.cos(a) * 3 });
+				const by = { x: p.x + Math.sin(a), z: p.z + Math.cos(a) };
+				if (!free(p) || !free(by)) continue;
+				beside++;
+				let two: readonly Scout[] = [soldierAt(world, p, 0, 7), soldierAt(world, by, 0, 8)];
+				for (let t = 0; t < 60; t++) {
+					two = scoutsApart(two, world, STEP_MS);
+					for (const s of two) expect(free(s.position), `${x}, ${z} from ${k}`).toBe(true);
+				}
+			}
+		expect(beside).toBeGreaterThan(20);
 	});
 
 	it('is a person’s size: what a shot has to hit', () => {

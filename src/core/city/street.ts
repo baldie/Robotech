@@ -45,6 +45,7 @@ import { FOE_LOOKS } from '../foes/pods';
 import { footfallThudAt, landingThud } from '../guardian/view';
 import type { Shot } from '../gun/gun';
 import type { Vec3 } from '../math';
+import type { BlasterShot } from '../onfoot/blaster';
 import type { FootWorld } from '../onfoot/world';
 import { machineBody } from '../playerMode';
 import type { Run, RunRules, RunStep } from '../run';
@@ -360,13 +361,13 @@ export class StreetSim {
 	/**
 	 * Rounds fired from `from` (#480): each that strikes a standing tree on its
 	 * way lands on the tree instead (`tree`), and wears it down; enough, and it
-	 * falls away from the gun, burning. The rest pass unchanged.
+	 * falls away from the gun, burning. The rest pass unchanged. `close`: `Breakables.shoot`.
 	 */
-	shootTrees(from: Vec3, shots: readonly Shot[]): readonly Shot[] {
+	shootTrees(from: Vec3, shots: readonly Shot[], close = false): readonly Shot[] {
 		let out: Shot[] | null = null;
 		shots.forEach((shot, i) => {
 			if (shot.lands === 'target') return;
-			const strike = this.breaks.shoot(from, shot.to, this.now, shot.travelMs);
+			const strike = this.breaks.shoot(from, shot.to, this.now, shot.travelMs, close);
 			if (!strike) return;
 			out ??= [...shots];
 			out[i] = {
@@ -532,6 +533,8 @@ export class StreetSim {
 		const { crush } = this.options;
 		if (crush && was.clock === 0)
 			this.hit('stomp', crushAt(crush, step.run.foot?.position ?? step.run.craft.position));
+		const worn = this.armourShot(step);
+		if (worn) step = { ...step, armour: { ...step.armour, shot: worn } };
 		const shots = this.takeHits(step, rules);
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
 		const crossed = breakThroughStreet(was, step.run, rules, (from, to, body) =>
@@ -562,11 +565,20 @@ export class StreetSim {
 		};
 	}
 
+	/** The Cyclone's round in armour as a tree stopped it (#3988), worn down as by the Veritech's. Undefined: none did. */
+	private armourShot({ armour }: RunStep): BlasterShot | undefined {
+		const shot = armour?.shot;
+		if (!shot) return undefined;
+		const stopped = this.shootTrees(shot.from, [shot], true)[0]!;
+		return stopped === shot ? undefined : { ...stopped, from: shot.from };
+	}
+
 	/** The player's own hits on the street, before anyone runs over it. The rounds as the trees left them. */
 	private takeHits(step: RunStep, rules: RunRules): readonly Shot[] | undefined {
 		const { run } = step;
 		// What a driven car broke running into it (#1343).
-		for (const s of step.drive?.step?.smashed ?? []) this.hit('ram', s.at, s.strength);
+		for (const s of [...(step.drive?.step?.smashed ?? []), ...(step.bolted?.smashed ?? [])])
+			this.hit('ram', s.at, s.strength);
 		// A driven or moved car whose fuse burnt down (#1853) blows as a street car does.
 		for (const { at, who } of step.carBlasts ?? [])
 			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength, 0, 1, who);

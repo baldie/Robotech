@@ -41,7 +41,7 @@ export interface CanisterFile {
 const loads = new WeakMap<Scene, Promise<CanisterFile>>();
 
 /** Extracts a loaded mesh's geometry baked into the scene's handedness and scale. */
-function extractPart(mesh: AbstractMesh): CanisterPart | null {
+export function extractPart(mesh: AbstractMesh): CanisterPart | null {
 	const rawPos = mesh.getVerticesData('position');
 	const rawNrm = mesh.getVerticesData('normal');
 	const rawUv = mesh.getVerticesData('uv');
@@ -98,7 +98,7 @@ export function applyCanisterPart(
 	data.applyToMesh(mesh, false);
 }
 
-/** Cel-shaded metal PBR material for the canister body, hazed with the city. */
+/** Cel-shaded painted PBR material for the canister body and the mine (./mineModel), hazed with the city. */
 export function canisterBodyMaterial(scene: Scene, map: BaseTexture, name: string): PBRMaterial {
 	const mat = cityHaze(new PBRMaterial(name, scene));
 	mat.albedoTexture = map;

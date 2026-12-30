@@ -11,6 +11,7 @@ import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, type Run, type RunStep } from '../run';
 import { HOUSE_FALL } from './houseHarm';
 import { INDOORS, seesFrom } from './indoors';
+import { isRuinId } from './ruinPlans';
 import { call, give, RANK, toldOn, type Order } from './invidOrders';
 import { SCOUT, scoutAt, scoutBody, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
@@ -19,7 +20,9 @@ import { SOLDIER, soldierAt, stepSoldier } from './soldier';
 
 const town = openTown(5);
 const { layout } = town;
-const houses = layout.buildings.map((b, id) => ({ b, id }));
+const houses = layout.buildings
+	.map((b, id) => ({ b, id }))
+	.filter(({ b }) => !b.prefab || !isRuinId(b.prefab.id));
 const kindOf = ({ b }: (typeof houses)[number]) => b.prefab?.id.replace(/-.*/, '') ?? 'built';
 /** One of each kind of the pack's homes, and a built one of each height, the shop among them. */
 const oneOfEach = houses.filter((h, k) => {
@@ -181,7 +184,11 @@ describe('a Soldier in a house (#3424)', () => {
 		const lost = goOn(sentIn(town, colonial, { ...step, y: 0.1 }), town, 20, null).s;
 		expect(town.indoors!.at(lost.position)).toBe(colonial);
 		const free = { ...sentIn(town, colonial, step as Vec3), alert: createAlert() };
-		const boss = { id: 1, rank: RANK.royalCommand, position: at(0, 0) };
+		const boss = {
+			id: 1,
+			rank: RANK.royalCommand,
+			position: at(free.position.x + 10, free.position.z)
+		};
 		const order: Order = { by: 1, rank: boss.rank, at: upstairs(colonial), leave: [] };
 		const [sent] = give([free], boss, order);
 		expect(town.indoors!.at(goOn(sent!, town, 20, null).s.position)).toBe(colonial);
@@ -550,9 +557,13 @@ describe('a Soldier in a house, in a run (#3424)', () => {
 		).toHaveLength(1);
 	});
 
-	it('is worked out in the houses the run stands in, and only with the switch on', () => {
+	it('is worked out in the houses the run stands in by default, and left out with ?bigger=off', () => {
 		expect(rules.scouts!.world.indoors).toBeDefined();
-		const off = buildCityRules(dataOf(5, '&saddlegun=off'), code, { sim: townOf(5).sim });
+		const def = buildCityRules(dataOf(5, '&saddlegun=off'), code, { sim: townOf(5).sim });
+		expect(def.scouts!.world.indoors).toBeDefined();
+		const off = buildCityRules(dataOf(5, '&saddlegun=off&bigger=off'), code, {
+			sim: townOf(5).sim
+		});
 		expect(off.scouts!.world.indoors).toBeUndefined();
 		expect(INDOORS.body * 2).toBeLessThan(1);
 	});

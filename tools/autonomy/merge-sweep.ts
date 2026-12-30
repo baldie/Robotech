@@ -2,8 +2,8 @@
 // (.github/workflows/merge-sweep.yml) so a nightly Windows Update restart no
 // longer stops it. Every 5 minutes it merges each green PR, oldest first:
 //
-//   1. open PRs, not drafts (Tower holds a PR by marking it draft), head in
-//      this repo (a fork's head is never merged unattended);
+//   1. open PRs, not drafts and not labelled `held` (either holds a PR), head
+//      in this repo (a fork's head is never merged unattended);
 //   2. mergeable_state `clean`, and the check runs `ci` and `visual` on the
 //      head SHA both `success`;
 //   3. under Vercel's daily deploy cap: the production builds Vercel actually
@@ -46,6 +46,12 @@
 //      tested tree. Red: it tests the first half, down to one, and names the
 //      culprit on its PR. While a batch runs nothing else merges; on a red
 //      main the batch is closed and 6 applies. One ready PR: 6 as before.
+//      A member that clashes with those already in drops out, and the next
+//      ready game PR in queue order takes its place (#3888), through the same
+//      gates, until the batch is full or none are left. PRs past the cap are
+//      read only then. A batch testing suspects and a pipeline-lane batch (9)
+//      are never refilled. The branch keeps the name it was planned with, so
+//      read the members from the batch body, never from the branch name.
 //   9. the pipeline lane (#1970): a ready PR whose every file is under
 //      tools/autonomy/, tools/ci/, docs/direction/ or .claude/agents/ goes
 //      before any new batch and alone, lowest number first, one a pass: merged
@@ -384,7 +390,8 @@ const MAX_TREE_RUN_CHECKS = 3;
 export const FULL_CI_STEPS: Readonly<Record<string, readonly string[]>> = {
 	ci: [],
 	visual: [],
-	'ci fast': ['Run npm run ci:fast'],
+	'ci fast 1/2': ['Run npm run ci:fast -- --shard 1/2'],
+	'ci fast 2/2': ['Run npm run ci:fast -- --shard 2/2'],
 	'ci sweep 1/3': ['Sweeps (every one)'],
 	'ci sweep 2/3': ['Sweeps (every one)'],
 	'ci sweep 3/3': ['Sweeps (every one)'],
@@ -884,7 +891,9 @@ export interface StuckDeps {
 	now(): Date;
 	log(line: string): void;
 	listOpenPrs(): Promise<OpenPr[]>;
-	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	getPr(
+		n: number
+	): Promise<{ headSha: string; mergeableState: string; draft: boolean; labels?: string[] }>;
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	/** The head commit's committer date and the PR's comments, oldest first. */
 	prActivity(
@@ -1099,7 +1108,9 @@ export interface SweepDeps {
 	sleep(ms: number): Promise<void>;
 	log(line: string): void;
 	listOpenPrs(): Promise<OpenPr[]>;
-	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	getPr(
+		n: number
+	): Promise<{ headSha: string; mergeableState: string; draft: boolean; labels?: string[] }>;
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	mainCommits(since: Date): Promise<{ headSha: string; commits: MainCommit[] }>;
 	/** Production builds Vercel made since then; absent without Vercel credentials. */
@@ -1309,10 +1320,18 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 
 	const merged: number[] = [];
 	for (const pr of list) {
+		if ((pr.labels ?? []).includes(HELD_LABEL)) {
+			deps.log(`#${pr.number}: skip, held`);
+			continue;
+		}
 		// Read it fresh: an earlier merge can make it behind or conflicting.
 		const fresh = await deps.getPr(pr.number);
 		if (fresh.draft) {
 			deps.log(`#${pr.number}: skip, now a draft`);
+			continue;
+		}
+		if ((fresh.labels ?? []).includes(HELD_LABEL)) {
+			deps.log(`#${pr.number}: skip, held`);
 			continue;
 		}
 		const input = {
@@ -1519,7 +1538,7 @@ async function runBatchPass(
 	}
 
 	// The next batch, on main's head now.
-	const ready = await readyForBatch(deps, list, deploys, suspects, b.cap ?? BATCH_CAP);
+	const { ready, spares } = await readyForBatch(deps, list, deploys, suspects, b.cap ?? BATCH_CAP);
 	const plan = planLane(ready, suspects, b.cap ?? BATCH_CAP);
 	let members: number[];
 	if ('pipeline' in plan) {
@@ -1551,8 +1570,10 @@ async function runBatchPass(
 	try {
 		await b.createBranch(ref, main.head);
 		const inBatch: BatchMember[] = [];
-		for (const n of members) {
-			const pr = ready.find((p) => p.number === n)!;
+		/** Places clashes have left open (#3888). */
+		let places = 0;
+		const join = async (pr: OpenPr): Promise<void> => {
+			const n = pr.number;
 			try {
 				const res = await b.mergeInto(
 					ref,
@@ -1561,12 +1582,34 @@ async function runBatchPass(
 				);
 				if (res === 'conflict') {
 					deps.log(`#${n}: conflicts in the combination; waits for the next round`);
-					continue;
+					places++;
+					return;
 				}
 				inBatch.push({ number: n, sha: pr.headSha });
 			} catch (e) {
 				deps.log(`#${n}: could not join the batch, ${(e as Error).message}`);
 			}
+		};
+		for (const n of members) await join(ready.find((p) => p.number === n)!);
+		// Refill (#3888): never a bisect, nor the pipeline lane, which goes alone.
+		const refill = suspects.length === 0 && !('pipeline' in plan) ? spares : [];
+		for (const pr of refill) {
+			if (places === 0) break;
+			try {
+				const verdict = await batchVerdict(deps, pr, deploys);
+				if (!verdict.merge) {
+					if (verdict.stop) break;
+					continue;
+				}
+			} catch (e) {
+				// The batch stands without it.
+				deps.log(`#${pr.number}: could not refill the batch, ${(e as Error).message}`);
+				break;
+			}
+			deps.log(`#${pr.number}: takes a place a clash left in the batch (#3888)`);
+			ready.push({ ...pr, pipeline: false });
+			places--;
+			await join(pr);
 		}
 		const lone =
 			inBatch.length === 1 && !suspects.includes(inBatch[0]!.number) && !('pipeline' in plan);
@@ -1627,10 +1670,39 @@ async function pipelineOnly(deps: SweepDeps, n: number): Promise<boolean> {
 	}
 }
 
+/** Whether a PR may join a batch now: the one-at-a-time gates, less culprits, held and stuck ones. */
+async function batchVerdict(deps: SweepDeps, pr: OpenPr, deploys: number): Promise<Verdict> {
+	const fresh = await deps.getPr(pr.number);
+	if (fresh.draft || (fresh.labels ?? []).some((l) => KEEP_OUT.includes(l))) {
+		return { merge: false, reason: 'now a draft, held or stuck' };
+	}
+	const runs = await deps.checkRuns(pr.headSha);
+	const verdict = await gatedVerdict(deps, pr, {
+		mergeableState: fresh.mergeableState,
+		headSha: fresh.headSha,
+		checkedSha: pr.headSha,
+		runs,
+		deploys
+	});
+	if (!verdict.merge) {
+		deps.log(`#${pr.number}: not batched, ${verdict.reason}`);
+		for (const wait of longWaits(runs, deps.now())) {
+			deps.log(`#${pr.number}: long wait, ${wait} (#1973)`);
+		}
+		return verdict;
+	}
+	if (await culpritNow(deps, pr)) {
+		deps.log(`#${pr.number}: not batched, named culprit of a red merge batch`);
+		return { merge: false, reason: 'named culprit of a red merge batch' };
+	}
+	return verdict;
+}
+
 /**
  * The PRs the one-at-a-time sweep would merge now, less culprits, held and
  * stuck ones, each marked pipeline-only or not (#1970). Past `cap` game PRs it
- * still looks for a pipeline-only one.
+ * still looks for a pipeline-only one; the game PRs it passes over are the
+ * `spares`, in queue order and not yet read (#3888).
  */
 async function readyForBatch(
 	deps: SweepDeps,
@@ -1638,38 +1710,22 @@ async function readyForBatch(
 	deploys: number,
 	suspects: number[],
 	cap: number
-): Promise<(OpenPr & { pipeline: boolean })[]> {
+): Promise<{ ready: (OpenPr & { pipeline: boolean })[]; spares: OpenPr[] }> {
 	const ready: (OpenPr & { pipeline: boolean })[] = [];
+	const spares: OpenPr[] = [];
 	for (const pr of list) {
 		if ((pr.labels ?? []).some((l) => KEEP_OUT.includes(l))) continue;
 		const pipeline = await pipelineOnly(deps, pr.number);
 		const full = suspects.length === 0 && ready.filter((r) => !r.pipeline).length >= cap;
-		if (full && !pipeline) continue;
-		const fresh = await deps.getPr(pr.number);
-		if (fresh.draft) continue;
-		const runs = await deps.checkRuns(pr.headSha);
-		const verdict = await gatedVerdict(deps, pr, {
-			mergeableState: fresh.mergeableState,
-			headSha: fresh.headSha,
-			checkedSha: pr.headSha,
-			runs,
-			deploys
-		});
-		if (!verdict.merge) {
-			deps.log(`#${pr.number}: not batched, ${verdict.reason}`);
-			for (const wait of longWaits(runs, deps.now())) {
-				deps.log(`#${pr.number}: long wait, ${wait} (#1973)`);
-			}
-			if (verdict.stop) break;
+		if (full && !pipeline) {
+			spares.push(pr);
 			continue;
 		}
-		if (await culpritNow(deps, pr)) {
-			deps.log(`#${pr.number}: not batched, named culprit of a red merge batch`);
-			continue;
-		}
-		ready.push({ ...pr, pipeline });
+		const verdict = await batchVerdict(deps, pr, deploys);
+		if (verdict.merge) ready.push({ ...pr, pipeline });
+		else if (verdict.stop) break;
 	}
-	return ready;
+	return { ready, spares };
 }
 
 /**
@@ -1697,6 +1753,10 @@ async function mergeMembers(
 		const fresh = await deps.getPr(m.number);
 		if (fresh.draft) {
 			stopped = `#${m.number} is now a draft`;
+			break;
+		}
+		if ((fresh.labels ?? []).includes(HELD_LABEL)) {
+			stopped = `#${m.number} is now held`;
 			break;
 		}
 		const verdict = await gatedVerdict(deps, pr, {
@@ -1997,7 +2057,8 @@ export function githubDeps(
 			return {
 				headSha: pr.head.sha,
 				mergeableState: pr.mergeable_state ?? 'unknown',
-				draft: pr.draft
+				draft: pr.draft,
+				labels: (pr.labels ?? []).map((l) => l.name)
 			};
 		},
 		async checkRuns(sha) {

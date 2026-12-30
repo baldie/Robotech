@@ -44,6 +44,9 @@ export const KIT_IDS = [
 	'openprefabs',
 	'homes',
 	'yards',
+	'ruins',
+	'nature',
+	'salvage',
 	'parkedvf1',
 	'torrak',
 	'storeconsole',
@@ -131,6 +134,9 @@ export const SEALED_KITS: readonly KitId[] = [
 	'openprefabs',
 	'homes',
 	'yards',
+	'ruins',
+	'nature',
+	'salvage',
 	'storeconsole',
 	'deckgear'
 ];
@@ -405,8 +411,8 @@ export type DeckGearItem = (typeof DECK_GEAR_ITEMS)[number];
 /** Kits the space run draws, never the city: outside the street's fetch and its budget. */
 export const SPACE_KITS: readonly KitId[] = ['deckgear'];
 
-/** Kits only the Earth town draws (#2912, core/earth/homeBlocks): fetched there and nowhere else, on a budget of their own. */
-export const TOWN_KITS: readonly KitId[] = ['homes', 'yards'];
+/** Kits only the Earth town draws (#2912, #3405, #3407, #3444): fetched there and nowhere else, on a budget of their own. */
+export const TOWN_KITS: readonly KitId[] = ['homes', 'yards', 'ruins', 'nature', 'salvage'];
 
 /**
  * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
@@ -545,10 +551,17 @@ export const TREE_KITS: readonly KitId[] = ['trees', 'grove'];
 
 /** The accent trees (#1045), each with its `.mid` and `.far`. */
 const JS_TREE_ITEM = new RegExp(`^jsprops/(${JS_TREES.join('|')})(\\.mid|\\.far)?$`);
+/** The Earth town's trees (#3407, core/earth/naturePlans): oaks, birches, dead trees and Joshua trees. */
+const NATURE_TREE_ITEM = /^nature\/(oak-[abc]|birch-[ab]|dead-tree|dead-desert-tree|joshua-tree)$/;
 
 /** Whether an item is a tree, of any kit: it breaks, falls, burns and sounds as one. */
 export function isTreeItem(item: string): boolean {
-	return item.startsWith('trees/') || item.startsWith('grove/') || JS_TREE_ITEM.test(item);
+	return (
+		item.startsWith('trees/') ||
+		item.startsWith('grove/') ||
+		JS_TREE_ITEM.test(item) ||
+		NATURE_TREE_ITEM.test(item)
+	);
 }
 
 /** Where the game fetches a kit from. */
@@ -1086,6 +1099,83 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'yards/swings': [7.2, 2.713, 2.291],
 	'yards/trampoline': [5.045, 3.07, 5.247],
 	'yards/bike': [1.389, 0.76, 1.781],
+	'ruins/ruin-shop': [13.042, 6.6, 11.061],
+	'ruins/ruin-shop.far': [12.909, 6.6, 10.943],
+	'ruins/ruin-shell': [12.265, 10.047, 9.267],
+	'ruins/ruin-shell.far': [12.12, 9.633, 9.129],
+	'ruins/ruin-warehouse': [20.8, 8.584, 13.705],
+	'ruins/ruin-warehouse.far': [20.8, 8.54, 13.704],
+	'ruins/ruin-gas': [16.341, 6.6, 14.668],
+	'ruins/ruin-gas.far': [16.341, 6.6, 14.588],
+	'ruins/water-tower': [6.7, 17.3, 6.803],
+	'ruins/water-tower.far': [6.7, 17.3, 6.7],
+	// The Earth town's plants and rocks (#3407, core/earth/naturePlans).
+	'nature/oak-a': [5.447, 6.38, 5.426],
+	'nature/oak-b': [4.984, 5.294, 3.675],
+	'nature/oak-c': [6.598, 8.167, 7.256],
+	'nature/birch-a': [3.141, 8.165, 3.043],
+	'nature/birch-b': [2.586, 7.065, 2.441],
+	'nature/dead-tree': [6.025, 7.522, 5.168],
+	'nature/dead-desert-tree': [3.931, 5.278, 3.339],
+	'nature/joshua-tree': [3.356, 4.065, 3.292],
+	'nature/boulder': [5.072, 3.144, 4.862],
+	'nature/rock-c': [4.361, 1.401, 3.593],
+	'nature/mesa-rock': [5.619, 6.054, 5.21],
+	'nature/rock-arch': [8.021, 5.054, 2.436],
+	'nature/sandstone-b': [3.127, 1.493, 2.509],
+	'nature/sandstone-c': [5.302, 2.174, 4.656],
+	'nature/saguaro-a': [2.635, 4.531, 0.884],
+	'nature/saguaro-b': [3.115, 6.031, 2.949],
+	'nature/saguaro-c': [0.93, 2.631, 0.509],
+	'nature/prickly-pear': [0.679, 1.148, 0.335],
+	'nature/rock-a': [1.219, 0.584, 1.096],
+	'nature/rock-b': [1.865, 1.113, 2.066],
+	'nature/rock-flat': [2.683, 0.592, 2.334],
+	'nature/sandstone-a': [1.756, 0.832, 1.465],
+	'nature/stump': [1.21, 0.513, 1.229],
+	'nature/log-a': [3.016, 0.712, 0.65],
+	'nature/log-b': [2.005, 0.521, 0.488],
+	'nature/bush-a': [1.387, 0.786, 1.661],
+	'nature/bush-b': [0.958, 0.544, 1.136],
+	'nature/fern-a': [1.378, 0.213, 1.289],
+	'nature/fern-b': [0.99, 0.146, 0.909],
+	'nature/grass-a': [0.311, 0.463, 0.426],
+	'nature/grass-b': [0.384, 0.343, 0.243],
+	'nature/flower-yellow': [0.388, 0.513, 0.428],
+	'nature/flower-white': [0.377, 0.445, 0.28],
+	'nature/flower-purple': [0.42, 0.496, 0.346],
+	'nature/vine': [1.2, 3.051, 0.335],
+	'nature/desert-shrub-a': [0.873, 0.648, 1.137],
+	'nature/desert-shrub-b': [0.667, 0.378, 0.743],
+	'nature/desert-grass': [0.519, 0.439, 0.276],
+	'salvage/car-hood': [1.32, 0.761, 0.86],
+	'salvage/engine-block': [1.023, 0.41, 0.75],
+	'salvage/alpha-wreck': [7.606, 5.008, 5.847],
+	'salvage/alpha-core': [0.556, 0.472, 0.21],
+	'salvage/wall-hole': [0.967, 0.961, 0.154],
+	'salvage/wall-wires': [0.636, 0.658, 0.215],
+	'salvage/wall-pipes': [0.582, 0.78, 0.121],
+	'salvage/floor-hole': [1.1, 0.84, 0.035],
+	'salvage/floor-pipes': [0.88, 0.42, 0.084],
+	'salvage/server-rack': [0.84, 2.16, 0.95],
+	'salvage/server-blades': [0.6, 0.69, 0.377],
+	'salvage/fuel-pump': [1.24, 2.34, 0.996],
+	'salvage/fuel-pump-open': [1.339, 2.02, 0.808],
+	'salvage/fuel-pump-guts': [0.416, 0.67, 0.242],
+	'salvage/ac-group': [4.1, 1.041, 1.483],
+	'salvage/ac-guts': [0.771, 0.492, 0.234],
+	'salvage/dumpster-rusty': [2.058, 1.198, 2.718],
+	'salvage/dumpster-scrap': [0.447, 0.315, 0.64],
+	'salvage/lawn-mower': [0.62, 0.95, 1.242],
+	'salvage/mower-engine': [0.29, 0.21, 0.3],
+	'salvage/radio-table': [1.2, 0.825, 1.076],
+	'salvage/radio-unit': [0.91, 1.05, 0.435],
+	'salvage/forklift': [2.08, 3, 3.3],
+	'salvage/forklift-battery': [0.64, 0.506, 0.276],
+	'salvage/air-station': [0.802, 1.721, 0.571],
+	'salvage/air-compressor': [0.2, 0.56, 0.19],
+	'salvage/scooter': [0.72, 1.136, 1.564],
+	'salvage/scooter-motor': [0.375, 0.235, 0.205],
 	'towers/twist': [33.236, 155.2, 33.236],
 	'towers/twist.far': [32.952, 155.2, 32.951],
 	'towers/sail': [36.095, 140.8, 23.812],
@@ -1588,6 +1678,83 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'yards/swings': 576,
 	'yards/trampoline': 1176,
 	'yards/bike': 676,
+	'ruins/ruin-shop': 2936,
+	'ruins/ruin-shop.far': 691,
+	'ruins/ruin-shell': 6019,
+	'ruins/ruin-shell.far': 928,
+	'ruins/ruin-warehouse': 4642,
+	'ruins/ruin-warehouse.far': 660,
+	'ruins/ruin-gas': 2677,
+	'ruins/ruin-gas.far': 522,
+	'ruins/water-tower': 1384,
+	'ruins/water-tower.far': 473,
+	// The Earth town's plants and rocks (#3407, core/earth/naturePlans).
+	'nature/oak-a': 264,
+	'nature/oak-b': 218,
+	'nature/oak-c': 310,
+	'nature/birch-a': 204,
+	'nature/birch-b': 204,
+	'nature/dead-tree': 602,
+	'nature/dead-desert-tree': 602,
+	'nature/joshua-tree': 722,
+	'nature/boulder': 120,
+	'nature/rock-c': 140,
+	'nature/mesa-rock': 280,
+	'nature/rock-arch': 356,
+	'nature/sandstone-b': 60,
+	'nature/sandstone-c': 60,
+	'nature/saguaro-a': 406,
+	'nature/saguaro-b': 502,
+	'nature/saguaro-c': 310,
+	'nature/prickly-pear': 200,
+	'nature/rock-a': 40,
+	'nature/rock-b': 60,
+	'nature/rock-flat': 20,
+	'nature/sandstone-a': 60,
+	'nature/stump': 108,
+	'nature/log-a': 76,
+	'nature/log-b': 76,
+	'nature/bush-a': 100,
+	'nature/bush-b': 80,
+	'nature/fern-a': 252,
+	'nature/fern-b': 216,
+	'nature/grass-a': 48,
+	'nature/grass-b': 40,
+	'nature/flower-yellow': 438,
+	'nature/flower-white': 438,
+	'nature/flower-purple': 438,
+	'nature/vine': 604,
+	'nature/desert-shrub-a': 80,
+	'nature/desert-shrub-b': 80,
+	'nature/desert-grass': 48,
+	'salvage/car-hood': 168,
+	'salvage/engine-block': 508,
+	'salvage/alpha-wreck': 1045,
+	'salvage/alpha-core': 336,
+	'salvage/wall-hole': 266,
+	'salvage/wall-wires': 128,
+	'salvage/wall-pipes': 188,
+	'salvage/floor-hole': 132,
+	'salvage/floor-pipes': 152,
+	'salvage/server-rack': 389,
+	'salvage/server-blades': 240,
+	'salvage/fuel-pump': 440,
+	'salvage/fuel-pump-open': 315,
+	'salvage/fuel-pump-guts': 148,
+	'salvage/ac-group': 567,
+	'salvage/ac-guts': 216,
+	'salvage/dumpster-rusty': 418,
+	'salvage/dumpster-scrap': 124,
+	'salvage/lawn-mower': 260,
+	'salvage/mower-engine': 100,
+	'salvage/radio-table': 156,
+	'salvage/radio-unit': 156,
+	'salvage/forklift': 330,
+	'salvage/forklift-battery': 108,
+	'salvage/air-station': 314,
+	'salvage/air-compressor': 112,
+	'salvage/scooter': 301,
+	'salvage/scooter-motor': 100,
 	'towers/twist': 5512,
 	'towers/twist.far': 1132,
 	'towers/sail': 8088,
@@ -1676,6 +1843,63 @@ export const ITEM_FRONTS: Partial<Record<ItemRef, number>> = {
 
 /** The turn from an item's baked +z to its front (#1155): 0 for all but `ITEM_FRONTS`. */
 export const frontYaw = (item: ItemRef): number => ITEM_FRONTS[item] ?? 0;
+
+/**
+ * A pole-kind item's footprint at human height (0.1–1.8 m up: pedestal base
+ * and shaft), in its drawn frame (glTF x negated into Babylon's left-handed
+ * frame, as render/city/kitFrame `drawnPositions` draws it): centre `(x, z)`
+ * and half-extents `(hx, hz)`, metres at scale 1 (#3965). Measured from the
+ * baked models (and the T-lamp's geometry) and held to them by
+ * tools/assets/postBoxes.test.ts, for tall poles whose whole bounds
+ * (`ITEM_SIZES`) carry an overhanging arm, crossarm or head.
+ */
+export interface PostFootprint {
+	readonly x: number;
+	readonly z: number;
+	readonly hx: number;
+	readonly hz: number;
+}
+
+export const ITEM_POSTS: Partial<Record<ItemRef, PostFootprint>> = {
+	'rcprops/lamp': { x: 0, z: 1.093, hx: 0.279, hz: 0.294 },
+	'megaprops/lamp': { x: 0, z: 0, hx: 0.218, hz: 0.229 },
+	'jsprops/light': { x: 0, z: 0, hx: 0.146, hz: 0.146 },
+	'street/lamp': { x: 0, z: 0, hx: 0.15, hz: 0.15 },
+	'jsprops/pole': { x: 0, z: 0, hx: 0.195, hz: 0.205 },
+	'megaprops/signal': { x: 0, z: -0.173, hx: 0.165, hz: 0.173 },
+	'lights/signal': { x: 0, z: -0.117, hx: 0.395, hz: 0.395 },
+	'megaprops/crossing': { x: 0, z: -0.102, hx: 0.097, hz: 0.102 },
+	'lights/crossing': { x: 0, z: -0.102, hx: 0.108, hz: 0.108 }
+};
+
+/**
+ * Where a pole-kind placement's shaft or body stands on plan in the world, and
+ * its scaled local half-extents (#3965). Items in `ITEM_POSTS` turn their
+ * drawn shaft offset by `p.yaw`; others stand on `(p.x, p.z)` by the smaller
+ * side of `itemSize(p.item)`.
+ */
+export function postAt(p: {
+	readonly item: ItemRef;
+	readonly x: number;
+	readonly z: number;
+	readonly yaw: number;
+	readonly scale: number;
+}): PostFootprint {
+	const shaft = ITEM_POSTS[p.item];
+	if (shaft) {
+		const c = Math.cos(p.yaw),
+			s = Math.sin(p.yaw);
+		return {
+			x: p.x + (shaft.x * c + shaft.z * s) * p.scale,
+			z: p.z + (-shaft.x * s + shaft.z * c) * p.scale,
+			hx: shaft.hx * p.scale,
+			hz: shaft.hz * p.scale
+		};
+	}
+	const [w, , d] = itemSize(p.item);
+	const r = Math.min(w, d) * 0.5 * p.scale;
+	return { x: p.x, z: p.z, hx: r, hz: r };
+}
 
 /**
  * An item's size, or a throw for a name no kit has. A car with its door open

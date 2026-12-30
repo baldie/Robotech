@@ -882,6 +882,13 @@ export function alleyPlacements(list: readonly Alley[]): Placement[] {
 	return list.flatMap((a) => a.pieces);
 }
 
+/** Which building each alley piece belongs to (#3775): a fallen building takes its pieces with it. */
+export function alleyOwners(list: readonly Alley[]): Map<Placement, number> {
+	const out = new Map<Placement, number>();
+	for (const a of list) for (const p of a.pieces) out.set(p, a.building);
+	return out;
+}
+
 /** What pieces draw, triangles. */
 export function alleyTriangles(pieces: readonly Placement[]): number {
 	return pieces.reduce((n, p) => n + itemTriangles(p.item), 0);

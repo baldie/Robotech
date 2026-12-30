@@ -21,13 +21,14 @@ import { newSprite, overdraw, sample } from './system';
 
 /** Open sand: no streets, no dunes. */
 const OPEN = { land: [], streets: [] };
-const EYE: Vec3 = { x: 400, y: 2, z: 0 };
+const SAND_X = RINGS.spine + RINGS.sand[1] + 20;
+const EYE: Vec3 = { x: SAND_X, y: 2, z: 0 };
 const DT = 1 / 60;
 
 /** Something run along z at `speed` for `seconds`, and every puff it left as drawn at the end. */
 function ride(
 	speed: number,
-	{ seconds = 5, lowPower = false, x = 400, n = 1, invid = false, eye = EYE, land = OPEN } = {}
+	{ seconds = 5, lowPower = false, x = SAND_X, n = 1, invid = false, eye = EYE, land = OPEN } = {}
 ) {
 	const trails = createDustTrails(land, { lowPower, rnd: seeded(7) });
 	const steps = Math.round(seconds / DT);
@@ -95,7 +96,7 @@ describe('dust trails (#3238)', () => {
 			const trails = createDustTrails(OPEN, { lowPower: false, rnd: seeded(7) });
 			let most = 0;
 			for (let k = 1; k <= 336; k++) {
-				const at = { x: 400, y: 0, z: 40 * k * DT };
+				const at = { x: SAND_X, y: 0, z: 40 * k * DT };
 				const slides = side && k > 300 ? { side } : {};
 				trails.step(k * DT, DT, [{ id: 0, at, speed: 40, cyclone: true, ...slides }], EYE);
 				most = Math.max(most, trails.system.liveCount);
@@ -119,13 +120,13 @@ describe('dust trails (#3238)', () => {
 		const at = (x: number, z: number, y = 0) => dustGround(town, { x, y, z });
 		expect(at(0, 40)).toBe(0);
 		expect(at(100, RINGS.green[0])).toBe(0);
-		expect(at(-RINGS.spine - 270, 0)).toBe(1);
+		expect(at(-RINGS.spine - RINGS.sand[0] - 20, 0)).toBe(1);
 		expect(dustGround(OPEN, { x: 0, y: 0, z: RINGS.sand[0] - 15 })).toBeGreaterThan(0);
-		expect(dustGround(OPEN, { x: 400, y: 4, z: 0 })).toBe(0);
+		expect(dustGround(OPEN, { x: SAND_X, y: 4, z: 0 })).toBe(0);
 		const road = town.streets.find((s) => s.axis === 'x')!;
 		expect(at(road.to - 1, road.at)).toBe(0);
 		// Macross City has no land.
-		expect(dustGround({ streets: [] }, { x: 400, y: 0, z: 0 })).toBe(0);
+		expect(dustGround({ streets: [] }, { x: SAND_X, y: 0, z: 0 })).toBe(0);
 		expect(ride(50, { x: 20, seconds: 2 }).puffs).toHaveLength(0);
 	});
 
@@ -161,7 +162,7 @@ describe('dust trails (#3238)', () => {
 			expect(puffs.length).toBeGreaterThanOrEqual(n);
 			expect(puffs.length).toBeLessThanOrEqual(2 * n);
 			// Each still its own trail to count.
-			const seen = new Set(puffs.map((p) => Math.round((p.x - 400) / 9)));
+			const seen = new Set(puffs.map((p) => Math.round((p.x - SAND_X) / 9)));
 			expect(seen.size).toBeGreaterThanOrEqual(n - 2);
 		}
 	);
@@ -176,7 +177,7 @@ describe('dust trails (#3238)', () => {
 
 	it('covers little of a phone’s screen looking back down the whole tail, before any limit', () => {
 		const { trails, front } = ride(55, { lowPower: true });
-		const eye = { x: 401.9, y: 2.4, z: front + 5.6 };
+		const eye = { x: SAND_X + 1.9, y: 2.4, z: front + 5.6 };
 		const look = { x: -0.1, y: -0.12, z: -0.99 };
 		const view = { at: eye, look, fov: 0.8, aspect: 19.5 / 9 };
 		expect(overdraw(trails.system, 5, view)).toBeLessThan(1.5);
@@ -192,7 +193,7 @@ describe('dust trails (#3238)', () => {
 				let was = 0;
 				for (let k = 1; k <= 6 * hz; k++) {
 					const now = Math.floor((k / hz) * 60 + 1e-6) / 60;
-					const at = { x: 400, y: 0, z: (speed * k) / hz };
+					const at = { x: SAND_X, y: 0, z: (speed * k) / hz };
 					const source = { id: 1, at, speed, ...(cyclone ? { cyclone: true as const } : {}) };
 					trails.step(now, now - was, [source], eye);
 					was = now;
@@ -205,7 +206,7 @@ describe('dust trails (#3238)', () => {
 	it('draws no tail across a leap from one place to another', () => {
 		const trails = createDustTrails(OPEN, { lowPower: false, rnd: seeded(1) });
 		const go = (t: number, z: number) =>
-			trails.step(t, 0.25, [{ id: 1, at: { x: 400, y: 0, z }, speed: 50, cyclone: true }], EYE);
+			trails.step(t, 0.25, [{ id: 1, at: { x: SAND_X, y: 0, z }, speed: 50, cyclone: true }], EYE);
 		go(0.25, 0);
 		trails.reset();
 		go(0.5, 12);
@@ -229,16 +230,51 @@ describe('dust trails (#3238)', () => {
 	});
 
 	it('never raises a flame or a soot-dark puff, and is on unless switched off', () => {
-		for (const kind of ['cyclone', 'near', 'far'] as const) {
+		for (const kind of ['cyclone', 'land', 'near', 'far'] as const) {
 			const s = dustSpec(kind, 1);
 			expect(s.flame).toBe(false);
 			expect(Math.max(...s.tone)).toBeLessThan(0.3);
-			expect(dustDrive(kind === 'cyclone' ? kind : 'near', 5.5)).toBe(0);
+			if (kind !== 'land') expect(dustDrive(kind === 'cyclone' ? kind : 'near', 5.5)).toBe(0);
 		}
 		expect(['', '?dusttrails=off', '?dusttrails=on'].map(pickDustTrails)).toEqual([
 			true,
 			false,
 			true
 		]);
+	});
+
+	it('kicks up a small short-lived landing puff at the feet on any surface (#3695)', () => {
+		const town = townLayout(5, false);
+		const road = town.streets.find((s) => s.axis === 'x')!;
+		const streetSpot = { x: (road.from + road.to) / 2, y: 0, z: road.at };
+		const hop = createDustTrails(town, { lowPower: false, rnd: seeded(3695) });
+		hop.burst(1, streetSpot, 0.25);
+		expect(hop.busy).toBe(true);
+		const hopCount = hop.system.liveCount;
+		expect(hopCount).toBeGreaterThanOrEqual(DUST_TRAILS.land.desktop[0]);
+		const hopSprites = Array.from({ length: hopCount }, (_, i) => ({
+			...sample(hop.system, hop.system.live[i]!, 1.15, newSprite())
+		}));
+		// Stays small and low around the boots (not a Battloid-sized cloud).
+		for (const p of hopSprites) {
+			expect(p.radius).toBeLessThan(1.2);
+			expect(p.y).toBeLessThan(1.2);
+			expect(Math.hypot(p.x - streetSpot.x, p.z - streetSpot.z)).toBeLessThan(1.2);
+		}
+		// Dissipates cleanly within a second.
+		hop.step(2.2, 1.2, [], EYE);
+		expect(hop.busy).toBe(false);
+
+		// A full hard landing raises at least as many, slightly wider puffs.
+		const full = createDustTrails(town, { lowPower: false, rnd: seeded(3695) });
+		full.burst(1, streetSpot, 1);
+		expect(full.system.liveCount).toBeGreaterThanOrEqual(hopCount);
+		const fullRadius = mean(
+			Array.from(
+				{ length: full.system.liveCount },
+				(_, i) => sample(full.system, full.system.live[i]!, 1.2, newSprite()).radius
+			)
+		);
+		expect(fullRadius).toBeGreaterThan(mean(hopSprites.map((p) => p.radius)));
 	});
 });

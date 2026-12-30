@@ -1,4 +1,4 @@
-import { fighterKeyLabels, keyOf, padOf, useKeyScheme } from '../../core/input/bindings';
+import { fighterKeyLabels, keyOf, padOf } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
 
@@ -97,10 +97,8 @@ export function controlsHint(
 			? `Tilt to steer · hold to boost · ${slideRoll ? 'slide to roll · ' : ''}two fingers brake`
 			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} · right thumb steers · left thumb rolls, throttles up/down`;
 	const fighter = fighterKeyLabels(fighterKeys);
-	// The arrows throttle since #920; `?usekey=old` names the wheel alone, as before.
-	const throttle =
-		useKeyScheme() === 'old' ? 'Wheel' : `Wheel or ${keyOf('throttleUp')}/${keyOf('throttleDown')}`;
-	return `${fighter.turn} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${fighter.roll} roll · ${throttle} throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
+	const throttle = `${keyOf('throttleUp')}/${keyOf('throttleDown')}`;
+	return `${fighter.turn} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${fighter.roll} roll · ${throttle} throttle · Wheel zoom · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
 }
 
 /**
@@ -112,5 +110,5 @@ export function takeoffHint(device: InputDevice): string {
 	if (device === 'gamepad')
 		return `${padOf('throttleUp')} throttle up to roll · ${padOf('boost')} boost to launch`;
 	if (device === 'touch') return 'Throttle up to roll · boost to launch';
-	return `Throttle up (Wheel / ${keyOf('throttleUp')}) to roll · ${keyOf('boost')} boost to launch`;
+	return `Throttle up (${keyOf('throttleUp')}) to roll · ${keyOf('boost')} boost to launch`;
 }

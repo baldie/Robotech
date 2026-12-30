@@ -16,9 +16,11 @@ import {
 	standingCity,
 	streetOf
 } from '../../core/net/cityRules';
-import { drivablePlacements, pickBrakeSlide, pickSkid } from '../../core/drive';
+import { drivablePlacements, pickBrakeSlide } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { officeOwners } from '../../core/earth/officeStair';
+import { createOfficeStairView, type OfficeStairView } from './officeStairView';
 import { createBirdView, type BirdView } from './birdView';
 import { createFlowerView, type FlowerView } from './flowerView';
 import { createTruckView, type TruckView } from './truckView';
@@ -83,7 +85,7 @@ import { glassCede } from '../../core/city/glassSim';
 import { streetProps, type StreetSim } from '../../core/city/street';
 import { birdPerches, pickBirds } from '../../core/earth/birds';
 import { townDoors } from '../../core/earth/swingDoorStep';
-import { alleyPlacements, alleysIn } from '../../core/city/alleys';
+import { alleyOwners, alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createGrassView } from './grassView';
 import { createEvacuationView } from './evacuationView';
@@ -299,6 +301,8 @@ export interface CityBiome {
 	readonly drive: DriveView | null;
 	/** The Earth town's garages (#2902); null elsewhere. */
 	readonly garages: GarageView | null;
+	/** The Earth town's corporate office exterior metal stair (#3444); null elsewhere. */
+	readonly officeStair: OfficeStairView | null;
 	/** ...and its trucks (#2903). */
 	readonly trucks: TruckView | null;
 	/** ...and its Flowers of Life (#3227). */
@@ -550,8 +554,10 @@ export function loadCityBiome(
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = sim.evacuation;
 	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
-	// walked through, so the sim holds none of it.
-	const alleyProps = alleyPlacements(alleysIn(sim.world, { lowPower }));
+	// walked through, so the sim holds none of it. Each piece keeps its building (#3775)
+	// so a fallen building takes its pipes, boxes and wall clutter with it.
+	const cityAlleys = alleysIn(sim.world, { lowPower });
+	const alleyProps = alleyPlacements(cityAlleys);
 	// Signals still running (#2406, standard since #2669): drawn by the breakables' clock.
 	const signalsOn = pickSignalsRunning(search);
 	const props = createCityProps(scene, layout, {
@@ -567,7 +573,9 @@ export function loadCityBiome(
 			...alleyProps
 		],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
-		dressing: sim.dressing
+		dressing: sim.dressing,
+		// And the office's rooftop AC cluster (#3444), which goes with the office.
+		owners: new Map([...alleyOwners(cityAlleys), ...officeOwners(layout, sim.dressing)])
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
 	// shots from the same pose show how far it moves.
@@ -700,6 +708,8 @@ export function loadCityBiome(
 					stores,
 					roofPlant: plantView,
 					prefabs,
+					hung: props.hung,
+					props,
 					// As core/city/ruinSim reads them, so a building's toughness reads the same;
 					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
 					options: {
@@ -775,16 +785,17 @@ export function loadCityBiome(
 	// The Cyclone's model (#2910), behind the biome card.
 	if (drive?.ready) props.holdSettle?.(drive.ready);
 	const dust =
-		!aboard &&
-		(pickDustTrails(search) || ((pickSkid(search) || pickBrakeSlide(search)) && cyclones.length))
+		!aboard && (pickDustTrails(search) || !!cyclones.length)
 			? createDustView(scene, layout, look, {
 					lowPower,
 					trails: pickDustTrails(search),
 					marks: pickBrakeSlide(search) && !!cyclones.length
 				})
 			: null;
-	const garages = createGarageView(scene, layout.garages ?? [], look);
+	const garages = createGarageView(scene, layout.garages ?? [], look, pickRepairKit(search));
+	const officeStair = createOfficeStairView(scene, layout.officeStair, look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
+	if (garages) props.holdSettle?.(garages.ready);
 	if (trucks) props.holdSettle?.(trucks.ready);
 	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
 	const birds =
@@ -832,6 +843,7 @@ export function loadCityBiome(
 			...(dust?.meshes ?? []),
 			...(thrust?.meshes ?? []),
 			...(garages?.meshes ?? []),
+			...(officeStair ? [officeStair.mesh] : []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
 			...(birds ? [birds.mesh] : []),
@@ -916,6 +928,7 @@ export function loadCityBiome(
 		acUnits,
 		drive,
 		garages,
+		officeStair,
 		trucks,
 		flowers,
 		birds,

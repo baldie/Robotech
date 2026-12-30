@@ -5,6 +5,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createArmour, type Drive } from '../../core/drive';
 import type { Scout } from '../../core/earth/scout';
+import { RINGS } from '../../core/earth/land';
 import { townLayout } from '../../core/earth/town';
 import { createDustView } from './dustView';
 import { CITY_LOOK } from './looks';
@@ -12,20 +13,21 @@ import { CITY_LOOK } from './looks';
 let engine: NullEngine;
 let scene: Scene;
 const TOWN = townLayout(5);
+const SAND_X = -(RINGS.spine + RINGS.sand[1] + 20);
 beforeEach(() => {
 	engine = new NullEngine();
 	scene = new Scene(engine);
-	new FreeCamera('eye', new Vector3(-400, 3, -40), scene);
+	new FreeCamera('eye', new Vector3(SAND_X, 3, -40), scene);
 });
 afterEach(() => engine.dispose());
 
-const EYE = { x: -400, y: 3, z: -40 };
+const EYE = { x: SAND_X, y: 3, z: -40 };
 /** Ridden along the sand west of the town for a couple of seconds: the puffs drawn at the end. */
 function ridden(over: Partial<Drive>, scouts: readonly Scout[] = [], trails = true) {
 	const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: true, trails });
 	const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 40, ...over } as Drive;
 	for (let ms = 0; ms <= 2000; ms += 20) {
-		const rider = { position: { x: -400, y: 0, z: (40 * ms) / 1000 }, facing: 0 };
+		const rider = { position: { x: SAND_X, y: 0, z: (40 * ms) / 1000 }, facing: 0 };
 		view.frame(drive, rider, scouts, 1, ms, EYE);
 	}
 	return view;
@@ -54,7 +56,7 @@ it('raises none from a car, a Cyclone in the air, a dead one or one in armour (#
 });
 
 it('raises it behind an Invid on the move, and none once it is down', () => {
-	const at = { x: -400, y: 0, z: 0 };
+	const at = { x: SAND_X, y: 0, z: 0 };
 	const invid = (left: number) =>
 		({
 			id: 1,
@@ -90,7 +92,7 @@ it('fans off the side of a Cyclone sliding round, bigger than its tail, and mark
 		});
 		const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 15, ...over } as Drive;
 		for (let ms = 0; ms <= 600; ms += 20) {
-			const rider = { position: { x: -400, y: 0, z: (15 * ms) / 1000 }, facing: Math.PI / 2 };
+			const rider = { position: { x: SAND_X, y: 0, z: (15 * ms) / 1000 }, facing: Math.PI / 2 };
 			view.frame(drive, rider, [], 1, ms, EYE);
 		}
 		return { puffs: view.meshes[0]!.thinInstanceCount, meshes: view.meshes.length };
@@ -98,4 +100,18 @@ it('fans off the side of a Cyclone sliding round, bigger than its tail, and mark
 	const [rides, slides] = [widest({}), widest({ slide: { side: 1, left: 1 } })];
 	expect(slides.meshes).toBe(2);
 	expect(slides.puffs).toBeGreaterThan(rides.puffs);
+});
+
+it('kicks up a small puff of dust at the feet on a jump landing, even on a paved street (#3695)', () => {
+	const street = TOWN.streets.find((s) => s.axis === 'x')!;
+	const feet = { x: (street.from + street.to) / 2, y: 0, z: street.at };
+	const eye = { x: feet.x, y: 2, z: feet.z - 5 };
+	const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: false, trails: false });
+	view.land(feet, 0.35, 1000);
+	view.frame(null, null, [], 1, 1050, eye);
+	expect(view.meshes[0]!.isVisible).toBe(true);
+	expect(view.meshes[0]!.thinInstanceCount).toBeGreaterThanOrEqual(4);
+	// Fades out cleanly.
+	view.frame(null, null, [], 1, 2500, eye);
+	expect(view.meshes[0]!.isVisible).toBe(false);
 });

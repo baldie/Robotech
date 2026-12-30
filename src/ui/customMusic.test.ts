@@ -11,6 +11,8 @@ import {
 	type SaveResult,
 	type StoredCustomMusic
 } from './customMusicStore';
+import { ACTIVE_MUSIC_MOMENTS, type MusicMomentId } from '../core/audio/customMusic';
+import { resolveMusicPlayback } from '../core/audio/musicMoment';
 import { describeCrash } from './crash/crashLog';
 import { captureOptions } from './captureOptions';
 import { EXPERIMENTS } from '../core/experiments';
@@ -74,6 +76,7 @@ function memoryStorage(
 	initial: {
 		record?: StoredCustomMusic | null;
 		evicted?: boolean;
+		evictedSlots?: readonly MusicMomentId[];
 		saveResult?: SaveResult;
 	} = {}
 ): CustomMusicStorage & { record: StoredCustomMusic | null; cleared: number } {
@@ -81,7 +84,11 @@ function memoryStorage(
 		record: initial.record ?? null,
 		cleared: 0,
 		async load(): Promise<LoadedCustomMusic> {
-			return { record: box.record, evicted: initial.evicted ?? false };
+			return {
+				record: box.record,
+				evicted: initial.evicted ?? false,
+				...(initial.evictedSlots ? { evictedSlots: initial.evictedSlots } : {})
+			};
 		},
 		async save(record: StoredCustomMusic): Promise<SaveResult> {
 			if ((initial.saveResult ?? 'ok') === 'ok') box.record = record;
@@ -135,14 +142,55 @@ describe('createCustomMusic (#3581)', () => {
 		expect(music.urlFor('disc')).toBeNull();
 		expect(music.snapshot()).toEqual({
 			active: true,
+			hasFolder: true,
 			needsPermission: false,
 			showPanel: true,
 			slots: {
-				start: { kind: 'custom', fileName: '01 - Game Music Start Loop.mp3' }
+				start: {
+					kind: 'custom',
+					fileName: '01 - Game Music Start Loop.mp3',
+					source: 'folder'
+				}
 			},
 			notice: 'none'
 		});
 		expect(storage.record?.kind).toBe('directory');
+	});
+
+	it('prefers s_ swap-in files over non-s_ files across the new Earth and wave moments (#3719)', async () => {
+		const storage = memoryStorage();
+		const urls = urlStubs();
+		const dir = fakeDirectory('SwapMusic', {
+			'earth_music_battle_loop.mp3': fakeFile('earth_music_battle_loop.mp3'),
+			's_earth_music_battle.ogg': fakeFile('s_earth_music_battle.ogg', 128, 'audio/ogg'),
+			's_biome_wave_complete.wav': fakeFile('s_biome_wave_complete.wav', 128, 'audio/wav'),
+			'city_music_intruders_loop.mp3': fakeFile('city_music_intruders_loop.mp3')
+		});
+		const music = createCustomMusic({
+			storage,
+			showDirectoryPicker: async () => dir,
+			...urls
+		});
+
+		expect(await music.pickDirectory()).toBe('picked');
+		expect(music.urlFor('earthBattle')).not.toBeNull();
+		expect(music.urlFor('waveComplete')).not.toBeNull();
+		expect(music.urlFor('cityIntruders')).not.toBeNull();
+		expect(music.snapshot().slots.earthBattle).toEqual({
+			kind: 'custom',
+			fileName: 's_earth_music_battle.ogg',
+			source: 'folder'
+		});
+		expect(music.snapshot().slots.waveComplete).toEqual({
+			kind: 'custom',
+			fileName: 's_biome_wave_complete.wav',
+			source: 'folder'
+		});
+		expect(music.snapshot().slots.cityIntruders).toEqual({
+			kind: 'custom',
+			fileName: 'city_music_intruders_loop.mp3',
+			source: 'folder'
+		});
 	});
 
 	it('handles picker cancel and falls back when showDirectoryPicker is absent or refused', async () => {
@@ -200,7 +248,8 @@ describe('createCustomMusic (#3581)', () => {
 		expect(reloaded.urlFor('disc')).toBe('blob:custom-1');
 		expect(reloaded.snapshot().slots.disc).toEqual({
 			kind: 'custom',
-			fileName: '02. Idol Song.ogg'
+			fileName: '02. Idol Song.ogg',
+			source: 'folder'
 		});
 	});
 
@@ -225,7 +274,11 @@ describe('createCustomMusic (#3581)', () => {
 		await music.allowAccess();
 		expect(music.snapshot().needsPermission).toBe(false);
 		expect(music.urlFor('disc')).toBe('blob:custom-1');
-		expect(music.snapshot().slots.disc).toEqual({ kind: 'custom', fileName: 'idol_song.m4a' });
+		expect(music.snapshot().slots.disc).toEqual({
+			kind: 'custom',
+			fileName: 'idol_song.m4a',
+			source: 'folder'
+		});
 	});
 
 	it('falls back cleanly on refused permission, deleted file, deleted folder, evicted storage and quota exceeded', async () => {
@@ -309,7 +362,8 @@ describe('createCustomMusic (#3581)', () => {
 		expect(urls.revoked).toContain('blob:custom-2');
 		expect(music.snapshot().slots.disc).toEqual({
 			kind: 'unplayable',
-			fileName: 'idol_song.mp3'
+			fileName: 'idol_song.mp3',
+			source: 'folder'
 		});
 
 		// One press resets everything and revokes remaining object URLs.
@@ -320,6 +374,7 @@ describe('createCustomMusic (#3581)', () => {
 		expect(storage.cleared).toBe(1);
 		expect(music.snapshot()).toEqual({
 			active: false,
+			hasFolder: false,
 			needsPermission: false,
 			showPanel: false,
 			slots: {},
@@ -379,6 +434,116 @@ describe('createCustomMusic (#3581)', () => {
 			await reloaded.restore();
 			expect(reloaded.urlFor('disc')).toBeNull();
 		}
+	});
+
+	it('picks any file for one slot without matching its name, reloads, and plays only that slot (#3744)', async () => {
+		const storage = memoryStorage();
+		const first = createCustomMusic({ storage, showDirectoryPicker: null, ...urlStubs() });
+
+		await first.pickSlotFile('earthDanger', fakeFile('my_favourite_track_07.mp3', 512));
+		expect(first.urlFor('earthDanger')).toBe('blob:custom-1');
+		for (const moment of ACTIVE_MUSIC_MOMENTS) {
+			if (moment.id !== 'earthDanger') expect(first.urlFor(moment.id), moment.id).toBeNull();
+		}
+
+		// Reload against the same device storage: Danger plays from the picked file, others stay unchanged.
+		const reloaded = createCustomMusic({ storage, showDirectoryPicker: null, ...urlStubs() });
+		await reloaded.restore();
+
+		const dangerPlan = resolveMusicPlayback({ loop: 'earthDanger', oneshot: null }, (id) =>
+			reloaded.urlFor(id)
+		);
+		expect(dangerPlan).toEqual({
+			momentId: 'earthDanger',
+			url: 'blob:custom-1',
+			loop: true,
+			oneshotUnfilled: false
+		});
+		expect(reloaded.snapshot().slots.earthDanger).toEqual({
+			kind: 'custom',
+			fileName: 'my_favourite_track_07.mp3',
+			source: 'manual'
+		});
+
+		for (const moment of ACTIVE_MUSIC_MOMENTS) {
+			if (moment.id === 'earthDanger') continue;
+			expect(reloaded.urlFor(moment.id), moment.id).toBeNull();
+		}
+		expect(
+			resolveMusicPlayback({ loop: 'earthCalm', oneshot: null }, (id) => reloaded.urlFor(id))
+		).toEqual({
+			momentId: null,
+			url: null,
+			loop: true,
+			oneshotUnfilled: false
+		});
+	});
+
+	it('lets a hand-picked slot win over a folder in either order, and lets per-slot reset return it to game music (#3744)', async () => {
+		const storage = memoryStorage();
+		const dir = fakeDirectory('SwapMusic', {
+			's_earth_music_danger.ogg': fakeFile('s_earth_music_danger.ogg', 128, 'audio/ogg'),
+			's_earth_music_calm.ogg': fakeFile('s_earth_music_calm.ogg', 128, 'audio/ogg')
+		});
+		const music = createCustomMusic({
+			storage,
+			showDirectoryPicker: async () => dir,
+			...urlStubs()
+		});
+
+		// Pick Danger by hand first, then pick the folder: hand pick still wins over folder's s_ file.
+		await music.pickSlotFile('earthDanger', fakeFile('boss_custom.mp3'));
+		expect(await music.pickDirectory()).toBe('picked');
+		expect(music.snapshot().slots.earthDanger).toEqual({
+			kind: 'custom',
+			fileName: 'boss_custom.mp3',
+			source: 'manual'
+		});
+		expect(music.snapshot().slots.earthCalm).toEqual({
+			kind: 'custom',
+			fileName: 's_earth_music_calm.ogg',
+			source: 'folder'
+		});
+
+		// Resetting Danger returns it to the game's track (even though the folder has s_earth_music_danger),
+		// while Calm stays on the folder's song across reload.
+		await music.clearSlot('earthDanger');
+		expect(music.urlFor('earthDanger')).toBeNull();
+		expect(music.snapshot().slots.earthDanger).toBeUndefined();
+		expect(music.urlFor('earthCalm')).not.toBeNull();
+
+		const reloaded = createCustomMusic({
+			storage,
+			showDirectoryPicker: async () => dir,
+			...urlStubs()
+		});
+		await reloaded.restore();
+		expect(reloaded.urlFor('earthDanger')).toBeNull();
+		expect(reloaded.urlFor('earthCalm')).not.toBeNull();
+	});
+
+	it('marks the lost slot rows and asks again when the browser evicts saved picks (#3744)', async () => {
+		const storage = memoryStorage({
+			record: null,
+			evicted: true,
+			evictedSlots: ['earthDanger', 'earthCalm']
+		});
+		const music = createCustomMusic({ storage, showDirectoryPicker: null, ...urlStubs() });
+		await music.restore();
+
+		expect(music.snapshot().notice).toBe('storageCleared');
+		expect(music.snapshot().slots.earthDanger).toEqual({ kind: 'lost' });
+		expect(music.snapshot().slots.earthCalm).toEqual({ kind: 'lost' });
+		expect(music.snapshot().slots.earthBattle).toBeUndefined();
+
+		// Picking a new file for Danger clears its lost state while Calm still asks.
+		await music.pickSlotFile('earthDanger', fakeFile('restored_danger.mp3'));
+		expect(music.snapshot().slots.earthDanger).toEqual({
+			kind: 'custom',
+			fileName: 'restored_danger.mp3',
+			source: 'manual'
+		});
+		expect(music.snapshot().slots.earthCalm).toEqual({ kind: 'lost' });
 	});
 
 	it('never sends files, file names or lengths in any request, storage flag, crash report, capture or core state', async () => {

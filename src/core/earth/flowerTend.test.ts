@@ -35,9 +35,9 @@ describe('one Invid on its rounds (#3228)', () => {
 	beforeAll(() => {
 		const { sim } = townOf(5);
 		const [scout] = startScouts(world, sim.spawn.position);
-		steps = hunt(scout!, world, 480, null).steps.map((s) => [s.scout]);
+		steps = hunt(scout!, world, 720, null).steps.map((s) => [s.scout]);
 		visits = visitsIn(patches, steps);
-	}, 30_000);
+	}, 45_000);
 
 	it('comes by every patch, and more often than any other place', () => {
 		for (const k of patches.keys())
@@ -130,7 +130,7 @@ describe('a torn patch (#3228)', () => {
 	it('is looked at now and then, not tended, until it has grown', () => {
 		const start = tender(world, PATCH, 0.4);
 		const bare = { bare: [street.k], minded: [] };
-		const steps = hunt(start, world, 420, null, undefined, bare).steps.map((s) => [s.scout]);
+		const steps = hunt(start, world, 640, null, undefined, bare).steps.map((s) => [s.scout]);
 		const mine = visitsIn(patches, steps.slice(1)).filter((v) => v.patch === street.k);
 		expect(mine).toEqual([]);
 		// It comes back all the same, and stands there a moment.

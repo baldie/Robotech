@@ -16,15 +16,17 @@ import { experimentRows, focusAfterHide } from './experiments';
 import { graphicsRows, toggleGraphics, type GraphicsOff } from '../../render/graphics';
 import { experimentsShown } from '../../core/devDevice';
 import { perfCaptureRow } from '../../core/perf';
+import type { TimingsSwitch } from '../../core/timings/switch';
 import {
 	startBiomeRow,
 	startBiomeShown,
 	stepStartBiome,
 	type StartPlace
 } from '../../core/startBiome';
+import { NO_SUCH_WAVE, readStartWave, startWaveRow } from '../../core/startWave';
 import { mountBuild } from './build';
 import { mountCustomMusic, type CustomMusicMenuOptions } from './customMusic';
-import { mountHiscores, type Fetch } from './hiscores';
+import { mountHiscores, type Fetch, type HiscoresSource } from './hiscores';
 import { mountCrashLine } from '../crash/menuLine';
 import { padLine } from './padLine';
 
@@ -91,8 +93,8 @@ export interface SettingsMenuOptions {
 	endRun?: { shown(): boolean; end(): void };
 	/** Skip opening (#2913), while Earth's plays: straight to the town. */
 	skipOpening?: { shown(): boolean; skip(): void };
-	/** The shared high-score board (#1589, ui/settings/hiscores): its address, null with `?scores=off`. */
-	hiscores?: { url: string | null; fetch: Fetch };
+	/** The shared high-score boards (#1589, #3750, ui/settings/hiscores): City, Earth, Fastest runs. */
+	hiscores?: { source: HiscoresSource; fetch: Fetch } | { url: string | null; fetch: Fetch };
 	/** The Dev section (#2024, #2160): Start in biome picker, on David's unlocked devices only. */
 	dev?: DevOptions;
 	/** Player-supplied local music (#3581): next to Mute music in Settings. */
@@ -107,9 +109,16 @@ export interface DevOptions {
 	/** Start in biome as stored when the page loaded: what is running. */
 	booted: StartPlace;
 	save(biome: StartPlace): void;
+	/** Start on Wave # (#4045) as stored when the page loaded: what is running. */
+	waveBooted: number;
+	saveWave(wave: number): void;
 	/** Frame capture (#1993, #2122) as stored when the page loaded: what is running. */
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
+	/** Send timings to Mach (#3864): takes hold at once, no reload. */
+	timings: Pick<TimingsSwitch, 'row' | 'set'>;
+	/** Keep Protoculture full (#4044, core/earth/fullTank): takes hold at once, no reload. */
+	fullTank: { on(): boolean; set(on: boolean): void };
 	/** Applies either control: both are read at boot. */
 	reload(): void;
 }
@@ -144,7 +153,7 @@ export interface ExperimentOptions {
 
 const ABOUT = {
 	invertPitch: ['W noses down, S noses up', 'W noses up, S noses down'],
-	invertWheel: ['Scroll up to open the throttle', 'Natural scrolling: swipe up to open'],
+	invertWheel: ['Scroll up to zoom in', 'Natural scrolling: swipe up to zoom in'],
 	tilt: ['Drag a finger to steer', 'Tilt the device to steer']
 } as const;
 const KEYS: readonly PrefKey[] = ['invertPitch', 'invertWheel', 'tilt'];
@@ -167,10 +176,14 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	mountGraphics(dialog, options.graphics);
 	const experiments = mountExperiments(dialog, options.experiments);
 	const customMusic = options.customMusic ? mountCustomMusic(dialog, options.customMusic) : null;
-	if (options.dev) mountDev(dialog, options.dev);
+	const dev = options.dev && mountDev(dialog, options.dev);
 	const build = mountBuild(dialog);
 	const hiscores = options.hiscores
-		? mountHiscores(dialog, options.hiscores.url, options.hiscores.fetch)
+		? mountHiscores(
+				dialog,
+				'source' in options.hiscores ? options.hiscores.source : options.hiscores.url,
+				options.hiscores.fetch
+			)
 		: null;
 	// Clearing hides the line, so focus moves to Resume rather than into nothing.
 	const crash = mountCrashLine(dialog, () => resume.focus());
@@ -249,6 +262,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 			build.fold();
 			hiscores?.fold();
 			render();
+			dev?.render();
 			opener.setAttribute('aria-expanded', 'true');
 			options.onOpen();
 		},
@@ -422,7 +436,8 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 }
 
 /**
- * The Dev section (#2024, #2122, #2160): Start in biome picker and Frame capture switch.
+ * The Dev section (#2024, #2122, #2160): Start in biome picker, Frame capture
+ * switch, Send timings to Mach (#3864) and Keep Protoculture full (#4044).
  * A tap stores the pick; the Reload button shows while the next boot would differ.
  */
 function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
@@ -430,18 +445,43 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const button = section.querySelector<HTMLButtonElement>('#start-biome')!;
 	const lamp = button.querySelector('b')!;
 	const about = section.querySelector<HTMLElement>('#start-biome-about')!;
+	// Start on Wave # (#4045), a number typed.
+	const waveField = section.querySelector<HTMLInputElement>('#start-wave')!;
+	const waveAbout = section.querySelector<HTMLElement>('#start-wave-about')!;
 	const perfButton = section.querySelector<HTMLButtonElement>('#perf-capture')!;
 	const perfLamp = perfButton.querySelector('b')!;
 	const perfAbout = section.querySelector<HTMLElement>('#perf-capture-about')!;
+	const timingsButton = section.querySelector<HTMLButtonElement>('#send-timings')!;
+	const timingsLamp = timingsButton.querySelector('b')!;
+	const timingsAbout = section.querySelector<HTMLElement>('#send-timings-about')!;
+	const tankButton = section.querySelector<HTMLButtonElement>('#full-tank')!;
+	const tankLamp = tankButton.querySelector('b')!;
 	const reload = section.querySelector<HTMLButtonElement>('#dev-reload')!;
 	let stored = options.booted;
 	let perfStored = options.perfBooted;
-	let lastButton = button;
+	let waveStored = options.waveBooted;
+	let lastButton: HTMLElement = button;
 	section.hidden = !startBiomeShown(options.unlocked);
 	button.addEventListener('click', () => {
 		stored = stepStartBiome(stored);
 		options.save(stored);
 		lastButton = button;
+		render();
+	});
+	/** The wave picked before this typing: `2.5` is no wave, and must not leave its `2` behind. */
+	let waveBefore = waveStored;
+	waveField.addEventListener('focus', () => (waveBefore = waveStored));
+	// Typing takes the old number's place, wherever the click fell in it.
+	waveField.addEventListener('click', () => waveField.select());
+	waveField.addEventListener('input', () => {
+		waveStored = readStartWave(waveField.value) ?? waveBefore;
+		options.saveWave(waveStored);
+		lastButton = waveField;
+		render();
+	});
+	// Left on something that is no wave, or empty: back to the one that is picked. (Another tab blurs it, still active.)
+	waveField.addEventListener('blur', () => {
+		waveField.value = String(waveStored);
 		render();
 	});
 	perfButton.addEventListener('click', () => {
@@ -450,23 +490,50 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		lastButton = perfButton;
 		render();
 	});
+	timingsButton.addEventListener('click', () => {
+		options.timings.set(!options.timings.row().on);
+		render();
+	});
+	tankButton.addEventListener('click', () => {
+		options.fullTank.set(!options.fullTank.on());
+		render();
+	});
 	reload.addEventListener('click', () => options.reload());
 	function render() {
+		const full = options.fullTank.on();
+		tankButton.setAttribute('aria-checked', String(full));
+		tankLamp.textContent = full ? 'On' : 'Off';
+		const timings = options.timings.row();
+		timingsButton.setAttribute('aria-checked', String(timings.on));
+		timingsLamp.textContent = timings.on ? 'On' : 'Off';
+		timingsAbout.textContent = timings.about;
 		const row = startBiomeRow(options.search, options.booted, stored);
 		button.disabled = row.locked;
 		lamp.textContent = row.label;
 		about.textContent = row.about;
+		const wave = startWaveRow(
+			options.search,
+			{ biome: options.booted, wave: options.waveBooted },
+			{ biome: stored, wave: waveStored }
+		);
+		waveField.disabled = wave.locked;
+		// Never under the player's typing: what is there may be half a number.
+		if (document.activeElement !== waveField) waveField.value = wave.value;
+		const refused = !wave.locked && readStartWave(waveField.value) === null;
+		waveField.setAttribute('aria-invalid', String(refused));
+		waveAbout.textContent = refused ? NO_SUCH_WAVE : wave.about;
 		const perf = perfCaptureRow(options.search, options.perfBooted, perfStored);
 		perfButton.setAttribute('aria-checked', String(perf.checked));
 		perfButton.disabled = perf.locked;
 		perfLamp.textContent = perf.checked ? 'On' : 'Off';
 		perfAbout.textContent = perf.about;
-		const pending = row.pending || perf.pending;
+		const pending = row.pending || wave.pending || perf.pending;
 		// Focus stays on the last-used control when the Reload button hides (#290).
 		if (!pending && reload.contains(document.activeElement)) lastButton.focus();
 		reload.hidden = !pending;
 	}
 	render();
+	return { render };
 }
 
 function renderControls(table: HTMLTableElement, rows: ReturnType<typeof controlRows>) {

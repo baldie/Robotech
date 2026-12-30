@@ -55,6 +55,19 @@ describe('an Invid shot out of the sky (#3545)', () => {
 		for (const { id } of two)
 			expect(pools.filter((p) => apart(p.at, still(end, id)) < 0.01)).toHaveLength(1);
 	});
+
+	it('lies in one pool, where it lands: an enforcer (#3773)', () => {
+		const tenth = skyRules(5, '&wave=10&bigger=waves');
+		const aloft = play(skyRun(tenth), 25, tenth);
+		const e = aloft.scouts!.find((o) => o.kind === 'enforcer')!;
+		expect(inSky(e)).toBe(true);
+		expect(e.position.y).toBeGreaterThan(30);
+		const { end, pools, splashes } = bledIn(kill(aloft, tenth, e.id, e.health.max), tenth, 8);
+		expect(still(end, e.id).y).toBeLessThan(2);
+		expect(pools).toHaveLength(1);
+		expect(pools[0]).toMatchObject({ at: still(end, e.id), early: false });
+		expect(splashes).toHaveLength(1);
+	});
 });
 
 describe('an Invid killed in a flight of its own (#3545)', () => {
@@ -91,7 +104,9 @@ describe('an Invid killed in a flight of its own (#3545)', () => {
 		const { world: dry, sim } = townOf(5);
 		const world = { ...dry, bleeds: true as const };
 		const sky = skyOf(sim.layout, sim.world);
-		const id = sim.layout.buildings.findIndex((b, k) => !b.prefab && !!sky.roof(k));
+		const id = sim.layout.buildings.findIndex(
+			(b, k) => !b.prefab && b.parts[0]!.y1 >= 8 && !!sky.roof(k)
+		);
 		const { lot } = sim.layout.buildings[id]!;
 		const mid = { x: (lot.x0 + lot.x1) / 2, z: (lot.z0 + lot.z1) / 2 };
 		const stood = scoutAt(dry, mid, 0);

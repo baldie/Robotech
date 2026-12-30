@@ -15,13 +15,16 @@ import {
 } from '../../core/run';
 import { citySim } from '../../core/city/simCity';
 import { TIERS } from '../../core/combat/damage';
+import { createArmour } from '../../core/drive/armour';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
+import { TRUCK, truckTail } from '../../core/earth/trucks';
 import { invidCount } from '../../core/earth/waveCounts';
 import { cityRulesData } from '../../core/net';
 import { buildCityRules } from '../../core/net/cityRules';
 import { startRun } from '../../core/net/start';
 import { placePilot } from '../../core/onfoot/placePilot';
-import { code, hands } from '../../core/players/hands.checks';
+import { code, hands, use } from '../../core/players/hands.checks';
+import { createFlightInput } from '../../render/devices/flightInput';
 import { wireWaves } from './waves.wire';
 
 /** As much of an element as the waves' HUD uses. */
@@ -222,6 +225,113 @@ describe('the lull between waves on Earth (#2906)', () => {
 		page.show(beaten, chase);
 		expect(page.clock()).toContain('1:15');
 	});
+
+	it('shows Lunk’s truck shop during the lull on foot, on the bike and in Cyclone armor, restores focus after buying, and reopens (#3847)', () => {
+		const search = '?biome=earth&cityseed=5&at=yard&wave=lull';
+		const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+		const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+		const rules = buildCityRules(data, code, { sim });
+		const truck = rules.trucks!.at[0]!;
+		const opens = Math.ceil((TRUCK.gateMs / 1000) * 60) + 2;
+		const advance = (run: Run, ticks: number) => {
+			let now = run;
+			for (let t = 0; t < ticks; t++) now = stepRun(now, hands(), rules).run;
+			return now;
+		};
+		const base = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		const bike = base.cars![0]!;
+		const mounted = stepRun(
+			placePilot(
+				{ ...base, tank: { level: 10, max: 10 } },
+				rules,
+				{ x: bike.x, y: 0, z: bike.z - 0.9 },
+				0
+			),
+			use,
+			rules
+		).run;
+		expect(mounted.drive?.cls).toBe('cyclone');
+		const tail = truckTail(truck, 1.5);
+		const side = truckTail(truck, 0.4, -1.8);
+		const far = truckTail(truck, 14);
+		const modes: readonly (readonly [string, Run, (r: Run) => Run, (r: Run) => Run])[] = [
+			[
+				'on foot without the Cyclone behind the truck',
+				placePilot(
+					{ ...base, tank: { level: 10, max: 10 } },
+					rules,
+					{ x: tail.x, y: 0, z: tail.z },
+					truck.yaw + Math.PI
+				),
+				(r) => placePilot(r, rules, { x: far.x, y: 0, z: far.z }, truck.yaw),
+				(r) => placePilot(r, rules, { x: tail.x, y: 0, z: tail.z }, truck.yaw + Math.PI)
+			],
+			[
+				'riding the Cyclone',
+				{
+					...mounted,
+					tank: { level: 10, max: 10 },
+					drive: {
+						...mounted.drive!,
+						x: tail.x,
+						y: 0,
+						z: tail.z,
+						heading: truck.yaw + Math.PI,
+						vx: 0,
+						vz: 0
+					},
+					foot: { ...mounted.foot!, position: { x: tail.x, y: 0, z: tail.z } }
+				},
+				(r) => ({ ...r, drive: { ...r.drive!, x: far.x, z: far.z, vx: 0, vz: 0 } }),
+				(r) => ({ ...r, drive: { ...r.drive!, x: tail.x, z: tail.z, vx: 0, vz: 0 } })
+			],
+			[
+				'wearing Cyclone armor',
+				{
+					...mounted,
+					tank: { level: 10, max: 10 },
+					drive: {
+						...mounted.drive!,
+						x: side.x,
+						y: 0,
+						z: side.z,
+						heading: truck.yaw + Math.PI,
+						vx: 0,
+						vz: 0,
+						armour: { ...createArmour(), k: 1, up: true }
+					},
+					foot: { ...mounted.foot!, position: { x: side.x, y: 0, z: side.z } }
+				},
+				(r) => ({
+					...r,
+					drive: { ...r.drive!, x: far.x, z: far.z, vx: 0, vz: 0 },
+					foot: { ...r.foot!, position: { x: far.x, y: 0, z: far.z } }
+				}),
+				(r) => ({
+					...r,
+					drive: { ...r.drive!, x: side.x, z: side.z, vx: 0, vz: 0 },
+					foot: { ...r.foot!, position: { x: side.x, y: 0, z: side.z } }
+				})
+			]
+		];
+		for (const [label, start, leave, returnTo] of modes) {
+			const page = openedInSpace();
+			const opened = advance(start, opens);
+			page.show(opened, rules);
+			expect(page.clock(), label).toMatch(/Next wave \d:\d\d/);
+			const list = page.store();
+			expect(list, `${label}: shop menu visible`).not.toBeNull();
+			list!.all((e) => e.dataset['item'] === 'mines')[0]!.on.get('click')!();
+			expect(page.pressBuy, label).toHaveBeenCalledWith('mines');
+			expect(page.refocus, label).toHaveBeenCalledTimes(1);
+			const closed = advance(leave(opened), opens);
+			page.show(closed, rules);
+			expect(page.store(), `${label}: shop closes after leaving`).toBeNull();
+			const reopened = advance(returnTo(closed), opens);
+			page.show(reopened, rules);
+			expect(page.store(), `${label}: shop reopens during break`).not.toBeNull();
+		}
+	});
 });
 
 describe('Continue to next level (#2907)', () => {
@@ -236,5 +346,180 @@ describe('Continue to next level (#2907)', () => {
 		page.choices()[1]!.on.get('click')!();
 		expect(page.onward).toHaveBeenCalledTimes(1);
 		expect(page.again).not.toHaveBeenCalled();
+	});
+});
+
+describe('releases on-foot pointer lock on Victory and Run over (#3757)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	function lockEnv() {
+		const canvas = Object.assign(new EventTarget(), {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+			focus() {
+				page.activeElement = canvas;
+			},
+			requestPointerLock() {
+				page.pointerLockElement = canvas;
+				page.dispatchEvent(new Event('pointerlockchange'));
+				return Promise.resolve();
+			}
+		});
+		const page = Object.assign(new EventTarget(), {
+			activeElement: canvas as unknown,
+			hidden: false,
+			hasFocus: () => true,
+			pointerLockElement: null as unknown,
+			exitPointerLock: vi.fn(() => {
+				page.pointerLockElement = null;
+				page.dispatchEvent(new Event('pointerlockchange'));
+			}),
+			createElement: () => new El(),
+			body: new El()
+		});
+		vi.stubGlobal('document', page);
+		vi.stubGlobal('window', new EventTarget());
+		vi.stubGlobal('navigator', { getGamepads: () => [] });
+		const input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		return { canvas, page, input };
+	}
+
+	it('releases pointer lock and clears pending look when Victory appears on foot', () => {
+		const { canvas, page, input } = lockEnv();
+		const hud = new El();
+		const { rules, run: base } = stood('chase', '&wave=won', () => []);
+		let currentRun: Run = { ...base, waves: { ...base.waves!, phase: 'fighting', phaseMs: 0 } };
+		let retry = false;
+		const again = vi.fn();
+		const waves = wireWaves({
+			hud: hud as unknown as HTMLElement,
+			waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+			run: () => currentRun,
+			rules: () => rules,
+			device: () => 'mouse',
+			retryDue: () => retry,
+			again,
+			nextBiome: () => null,
+			onward: () => {},
+			act() {},
+			refocus: () => canvas.focus(),
+			input
+		});
+
+		input.setMode('foot');
+		expect(page.pointerLockElement).toBe(canvas);
+		canvas.dispatchEvent(
+			Object.assign(new Event('pointermove'), {
+				pointerType: 'mouse',
+				movementX: 40,
+				movementY: -10
+			})
+		);
+		expect(input.pendingLook().turn).toBeGreaterThan(0);
+
+		// Boss falls while still on foot (`run.foot` kept): Victory stamp appears, then choices.
+		currentRun = {
+			...base,
+			waves: { ...base.waves!, phase: 'won', phaseMs: rules.waves!.victoryMs }
+		};
+		waves.frame({ ended: null, down: null });
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(1);
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+
+		// Victory buttons appear and respond to a click.
+		retry = true;
+		currentRun = { ...base, waves: { ...base.waves!, phase: 'won', phaseMs: 60_000 } };
+		waves.frame({ ended: null, down: null });
+		const flyAgain = hud.all((e) => e.dataset['choice'] === 'again')[0]!;
+		flyAgain.on.get('click')!();
+		expect(again).toHaveBeenCalledTimes(1);
+
+		input.dispose();
+	});
+
+	it('releases pointer lock when Run over appears on foot', () => {
+		const { canvas, page, input } = lockEnv();
+		const hud = new El();
+		const { rules, run: base } = stood('chase', '&wave=won', () => []);
+		let currentRun: Run = { ...base, waves: { ...base.waves!, phase: 'fighting', phaseMs: 0 } };
+		const waves = wireWaves({
+			hud: hud as unknown as HTMLElement,
+			waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+			run: () => currentRun,
+			rules: () => rules,
+			device: () => 'mouse',
+			retryDue: () => true,
+			again: () => {},
+			nextBiome: () => null,
+			onward: () => {},
+			act() {},
+			refocus: () => canvas.focus(),
+			input
+		});
+
+		input.setMode('foot');
+		expect(page.pointerLockElement).toBe(canvas);
+
+		currentRun = { ...base, waves: { ...base.waves!, over: 'quit', phaseMs: 60_000 } };
+		waves.frame({ ended: null, down: null });
+		expect(page.pointerLockElement).toBeNull();
+		expect(page.exitPointerLock).toHaveBeenCalledTimes(1);
+
+		input.dispose();
+	});
+});
+
+describe("Earth's Victory choices (#3411)", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('shows Finish and Endless (no Continue or Fly again), calls finish, and hides while ending screens are open', () => {
+		vi.stubGlobal('document', { createElement: () => new El(), body: new El() });
+		const hud = new El();
+		const search = '?biome=earth&cityseed=5&at=chase&wave=won';
+		const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+		const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+		const rules = buildCityRules(data, code, { sim });
+		const run = {
+			...startRun(rules, { from: 'deck', speed: 0, stages: [] }),
+			waves: {
+				index: 2,
+				phase: 'won' as const,
+				phaseMs: 60_000,
+				escorts: []
+			}
+		};
+		const finish = vi.fn();
+		const act = vi.fn();
+		let ending = false;
+		const waves = wireWaves({
+			hud: hud as unknown as HTMLElement,
+			waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+			run: () => run,
+			rules: () => rules,
+			device: () => 'mouse',
+			retryDue: () => !ending,
+			again: vi.fn(),
+			nextBiome: () => 'Earth',
+			onward: vi.fn(),
+			earth: true,
+			finish,
+			endingActive: () => ending,
+			act,
+			refocus: vi.fn(),
+			input: { pressBuy: vi.fn(), pressReady: vi.fn(), storeCursor: () => 0, setStock() {} }
+		});
+		waves.frame({ ended: null, down: null });
+		const buttons = hud.all((e) => !!e.dataset['choice']);
+		expect(buttons.map((b) => b.dataset['choice'])).toEqual(['finish', 'endless']);
+		buttons[0]!.on.get('click')!();
+		expect(finish).toHaveBeenCalledTimes(1);
+		buttons[1]!.on.get('click')!();
+		expect(act).toHaveBeenCalledWith({ kind: 'endless' });
+		ending = true;
+		waves.frame({ ended: null, down: null });
+		expect(hud.all((e) => !!e.dataset['choice'])).toEqual([]);
 	});
 });

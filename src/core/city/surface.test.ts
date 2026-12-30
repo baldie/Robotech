@@ -13,6 +13,9 @@ import { seeded } from '../breach/random';
 import { cityLayout, type CityLayout, type Part } from './layout';
 import { gardenRoof, grassAreas } from './grass';
 import { footSurface } from '../place/underfoot';
+import { townLayout } from '../earth/town';
+import { isHomeId } from '../earth/homePrefabs';
+import { homeInterior } from '../earth/homeInterior';
 
 const part = (over: Partial<Part>): Part =>
 	({ x0: 0, x1: 20, z0: 0, z1: 20, y0: 0, y1: 40, ...over }) as Part;
@@ -133,6 +136,56 @@ describe('what the pilot’s foot comes down on (#1257)', () => {
 		// On its roof, the ground's own.
 		const roof = { ...mid, y: p.y1 + 0.05 };
 		expect(footSurface(city, roof)).toBe(groundSurface(city, roof));
+	});
+
+	it('sounds wooden inside Earth’s homes (#3456), while plain blocks, roofs and Macross City keep theirs', () => {
+		const town = townLayout(7);
+		const homeIndex = town.buildings.findIndex((b) => b.prefab && isHomeId(b.prefab.id));
+		expect(homeIndex).toBeGreaterThanOrEqual(0);
+		const home = town.buildings[homeIndex]!;
+		const inside = homeInterior(home, home.prefab!.id as never, homeIndex, town.seed);
+		const body = home.parts.at(-1)!;
+		const floor0 = {
+			x: (body.x0 + body.x1) / 2,
+			y: inside.floors[0]!.y,
+			z: (body.z0 + body.z1) / 2
+		};
+		expect(footSurface(town, floor0)).toBe('wood');
+		expect(footSurface(town, floor0, true)).toBe('metal');
+		// Upper storey of a two-storey home is wood too.
+		const twoStorey = town.buildings.findIndex((b, idx) => {
+			if (!b.prefab || !isHomeId(b.prefab.id)) return false;
+			return homeInterior(b, b.prefab.id, idx, town.seed).floors.length >= 2;
+		});
+		expect(twoStorey).toBeGreaterThanOrEqual(0);
+		const tallHome = town.buildings[twoStorey]!;
+		const tallInside = homeInterior(tallHome, tallHome.prefab!.id as never, twoStorey, town.seed);
+		const tallBody = tallHome.parts.at(-1)!;
+		expect(
+			footSurface(town, {
+				x: (tallBody.x0 + tallBody.x1) / 2,
+				y: tallInside.floors[1]!.y,
+				z: (tallBody.z0 + tallBody.z1) / 2
+			})
+		).toBe('wood');
+		// On its roof: outdoors, not wood.
+		expect(
+			footSurface(town, {
+				x: (body.x0 + body.x1) / 2,
+				y: body.y1 + 0.5,
+				z: (body.z0 + body.z1) / 2
+			})
+		).not.toBe('wood');
+		// A plain block house on Earth keeps indoor.
+		const plain = town.buildings.find((b) => !b.prefab)!;
+		const pp = plain.parts[0]!;
+		expect(
+			footSurface(town, {
+				x: (pp.x0 + pp.x1) / 2,
+				y: pp.y0 + 0.25,
+				z: (pp.z0 + pp.z1) / 2
+			})
+		).toBe('indoor');
 	});
 });
 

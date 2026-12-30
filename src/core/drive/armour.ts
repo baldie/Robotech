@@ -22,7 +22,15 @@ import {
 	type Blaster,
 	type BlasterTuning
 } from '../onfoot/blaster';
-import { lookFrom, PILOT, type FootIntent, type Pilot, type PilotTuning } from '../onfoot/pilot';
+import {
+	lookFrom,
+	PILOT,
+	turnBetween,
+	type FootIntent,
+	type Pilot,
+	type PilotTuning
+} from '../onfoot/pilot';
+import type { Slash } from './armBlade';
 import type { Drive } from './drive';
 import type { SkidTuning } from './skid';
 
@@ -163,8 +171,8 @@ export const ARMOUR = {
 
 export type ArmourTuning = typeof ARMOUR;
 
-/** Slots for the missiles in the air: one salvo is gone before the next is loaded. */
-export const ARMOUR_SLOTS = ARMOUR.missiles.salvo * 2;
+/** Slots for the missiles in the air: two full upgraded salvos (8 x 2, #3439; fits inside MISSILE_SLOTS = 24). */
+export const ARMOUR_SLOTS = 16;
 
 /** What the armour of the ridden Cyclone is doing. Absent until first asked for. */
 export interface Armour {
@@ -182,6 +190,8 @@ export interface Armour {
 	readonly skid?: { readonly jump?: true };
 	/** It glides over the ground at a sprint (#3393). Absent: it does not. */
 	readonly hover?: true;
+	/** Its arm blade swinging, or not ready to again (#3817, ./armBlade). Absent: it is ready. */
+	readonly slash?: Slash;
 	/** The gun's heat, and its rounds fired. */
 	readonly gun: Blaster;
 	readonly missiles: MissileState;
@@ -258,10 +268,27 @@ export function stepChange(
  */
 export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a.k >= 0.5);
 
+/** On its way from armour back to a motorcycle. */
+export const foldingAway = (a: Armour | undefined): boolean => !!a && !a.up && a.k > 0;
+
+/** How fast its nose comes round, folding, to the way it runs (radians a second): there before it is more bike than not (#3827). */
+const FOLD_TURN = 9;
+/** Run back from where it looks by more than this (radians), it rolls on backward: its rider's look never swings right round. */
+const BACKWARD = 2;
+
+/** How far its nose turns this step, folding, to lie along the way it goes (#3827): legs run any way, wheels only along it. */
+export function foldTurn(d: Pick<Drive, 'vx' | 'vz' | 'heading'>, dt: number): number {
+	if (Math.hypot(d.vx, d.vz) < 1) return 0;
+	const way = Math.atan2(d.vx, d.vz);
+	const off = turnBetween(d.heading, way);
+	const by = Math.abs(off) > BACKWARD ? turnBetween(d.heading, way + Math.PI) : off;
+	return clamp(by, -FOLD_TURN * dt, FOLD_TURN * dt);
+}
+
 /**
  * What the wheels are told while it changes: standing up, it brakes to a stop;
- * folding, the throttle is its rider's again once it is more bike than not, so
- * running for it starts early.
+ * folding, nothing, and it runs on (#3827, ./drive), till the throttle is its
+ * rider's again once it is more bike than not, so running for it starts early.
  */
 export function changingIntent(
 	a: Armour,
@@ -270,6 +297,7 @@ export function changingIntent(
 	skid?: SkidTuning
 ): FootIntent {
 	if (!holdsWheels(a)) return intent;
+	if (!a.up) return { ...intent, forward: 0, right: 0, sprint: false, gas: false };
 	// Skidding into it (#3372), it coasts.
 	if (a.skid && skid)
 		return { ...intent, forward: 0, right: intent.right * skid.bars, sprint: false, gas: false };
@@ -394,14 +422,23 @@ export function armourHit(
 	if (!d || !a || a.k < t.guards) return null;
 	if (a.graceMs > 0) return d;
 	if (d.health <= 1) return null;
-	const [x, z] = source ? [d.x - source.x, d.z - source.z] : [0, 0];
-	const off = Math.hypot(x, z);
-	const knock = off > 1e-3 ? t.knock / off : 0;
+	let vx = d.vx;
+	let vz = d.vz;
+	if (source) {
+		const x = d.x - source.x;
+		const z = d.z - source.z;
+		const off = Math.hypot(x, z);
+		const [nx, nz] = off > 1e-3 ? [x / off, z / off] : [-Math.sin(d.heading), -Math.cos(d.heading)];
+		const along = vx * nx + vz * nz;
+		const push = Math.max(0, along) + t.knock - along;
+		vx += nx * push;
+		vz += nz * push;
+	}
 	return {
 		...d,
 		health: d.health - 1,
-		vx: d.vx + x * knock,
-		vz: d.vz + z * knock,
+		vx,
+		vz,
 		armour: { ...a, graceMs: t.grace }
 	};
 }

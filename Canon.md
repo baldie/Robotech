@@ -692,6 +692,15 @@ For the Earth biome (#2734, #2746), researched for #2888 on 2026-12-24.
 **Protoculture**, **The New Generation**. Never Mospeada's names for them
 (Inbit, Ride Armor, HBT, Mospeada).
 
+### Living off what is left: scrap (#3438)
+
+- **Scavenging fits the world.** Rand lives as a scavenger, and finds his
+  Cyclone while scavenging in a wrecked Garfish. **(fan)**
+  <https://robotech.fandom.com/wiki/Rand>, as Scout read it for #3438 on
+  2026-12-27; no official page checked says it.
+- **Invented for this game:** scrap as money, and Lunk's trucks taking it. On
+  screen the word is **Scrap**.
+
 ### The Invid Scout (Iigaa)
 
 Official facts are from <https://robotech.com/roboverse/mecha/invid-scout>. Fan
@@ -716,6 +725,9 @@ is named.
   not the show's fact.
 - **Weapons: two claws, no guns** (official), "though its claws can be very
   lethal in physical combat".
+  **In this game it also fires small pink discs** from the two upper notches on its
+  shell, at somebody it can see and cannot reach: asked for in #3895, not the show's
+  fact (`src/core/earth/scoutDiscs.ts`).
 - **Do not mix it up with the Fighter Scout** (also "Attack Scout"), which
   shares the name Iigaa: 2.7 m with its cannons, 5 t, **two top-mounted light
   plasma cannons**, the same speeds.
@@ -870,6 +882,18 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
   worn, not driven. And that it comes into houses after people, a shoulder first
   through a doorway: it is the one here near enough a person's size.
 
+### The Regis (#3916)
+
+- **Who she is.** "The Regess, Queen of the Invid" (official, episode 76, as a web
+  search showed it: the page itself was not opened),
+  <https://robotech.com/roboverse/episode/metamorphosis>. She was first spelled
+  **Regis**, David's spelling and the one in the game **(fan)**.
+- **She speaks through her Invid.** David, 2026-12-29: "in the show, the invid Regis
+  is able to control any of her offspring and speak through them". `not verified`: no
+  page found says it.
+- **Invented for this game:** the ring of light over the one she is in, the gestures,
+  when she speaks, and her lines, which are David's own (#3917). Off by default, Options > Experimental > The Regis takes over.
+
 ### How armed Invid fire
 
 A pink ball of light grows at each gun barrel, then glowing discs pulse out of the
@@ -877,7 +901,7 @@ barrels in left and right pairs: flat, white-hot, with a pink halo and no trail 
 frame of the show David supplied, and his words, 2026-12-26; episode not known,
 `invid_discs.jpg` in `Reference/README.md`). It is for the plasma cannons: the Shock
 Trooper's pods and the Enforcer's chin guns. The Enforcer's shoulder guns fire one
-merged beam (official, above), and the Scout has no guns. In the game (#3296): the
+merged beam (official, above), and the show's Scout has no guns. In the game (#3296): the
 Shock Trooper's burst (#3425) and its firing move in the Model preview;
 `src/core/earth/invidDiscs.ts`.
 
@@ -1033,6 +1057,12 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
 - **In the game** (`alpha-fighter`, #3251) it is only a parked model in "Model
   preview": 10.25 m long, 7.72 across (the print's) and 4.6 high on landing legs. No
   page mentions legs or wheels; the print is 3.1 m high without them.
+- **Wrecked grey Alpha on Earth (#3444) [ours]:** one per Earth town, out in the
+  ruins in a different place each run, back half only poking up out of a dirt and
+  rock mound with the nose and cockpit buried and omitted (no pilot inside, per
+  Decision 0023). Official paints are red, blue and green; no official page mentions
+  an Alpha down in a town — the weathered grey is ours so it reads as old, burnt and
+  faded, and it is a salvage wreck only, never flyable.
 
 ### The Beta Fighter
 
@@ -1221,8 +1251,13 @@ Not from the show, so never presented as canon:
 
 - **A thrown canister as a decoy.** The baited trap above is the show's;
   cracking a cell open and throwing it is ours.
+- **The proximity mine** (`mine`, #2901, #3823): canon has no such mine; the nearest is
+  Lunk's explosives (above). Ours is handmade: four red sticks taped together with a
+  keypad on the side, 30 cm long and 11 cm high, a tape loop to carry it by and a red
+  light on top once armed. David's pick of model.
 - **The blue poles** that mark a shop, carried over from the city's depots.
-- **Lunk's truck as a shop,** and three of them in one town.
+- **Lunk's truck as a shop,** and three of them in one town, taking scrap as money (#3438).
+- **More than four missiles in a Cyclone salvo** (5, 6 and 8 from Lunk's truck upgrades, #3439): canon is four, two on each forearm (The Cyclone, above).
 
 ## Established for this game
 

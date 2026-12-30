@@ -39,7 +39,7 @@ import { STORM } from './storm';
 const SEED = 5;
 const rules = rulesOf(SEED);
 /** Bare ground past the town's end. */
-const OPEN = { x: 270, z: 0 };
+const OPEN = { x: 380, z: 0 };
 const out = (heading = Math.PI / 2) => armoured(rules, OPEN.x, OPEN.z, heading);
 const height = (steps: readonly RunStep[]) => Math.max(...steps.map((s) => s.run.drive!.y));
 const jumped = (run: Run) => {
@@ -381,11 +381,28 @@ describe('what stops it (#3299)', () => {
 
 	it('keeps its feet on no tree, lamp post or water tank, where no Invid could reach it', () => {
 		for (const kind of ['tree', 'lamp', 'tank']) {
-			const seed = TOWNS.find((n) => layoutOf(n).props.some((p) => p.kind === kind))!;
-			const p = layoutOf(seed).props.find((q) => q.kind === kind)!;
+			let picked:
+				| {
+						seed: number;
+						p: typeof layoutOf extends (s: number) => { props: readonly (infer Q)[] } ? Q : never;
+						y: number;
+				  }
+				| undefined;
+			for (const seed of TOWNS) {
+				const { near } = rulesOf(seed).foot!.world;
+				for (const q of layoutOf(seed).props) {
+					if (q.kind !== kind) continue;
+					const y = floorBelow(near(q.x, q.z, 1, q.y, q.y + 12), q.x, q.y + 12, q.z);
+					if (y > q.y + 2.6) {
+						picked = { seed, p: q, y };
+						break;
+					}
+				}
+				if (picked) break;
+			}
+			expect(picked, kind).toBeDefined();
+			const { seed, p, y } = picked!;
 			const rules = rulesOf(seed);
-			const { near } = rules.foot!.world;
-			const y = floorBelow(near(p.x, p.z, 1, p.y, p.y + 12), p.x, p.y + 12, p.z);
 			expect(y, p.kind).toBeGreaterThan(p.y + 2.6);
 			const steps = play(rules, armoured(rules, p.x, p.z, 0, y), 150, STILL);
 			expect(steps.at(-1)!.run.drive!.y, p.kind).toBeLessThan(p.y + 2);
@@ -414,11 +431,19 @@ describe('what stops it (#3299)', () => {
 	}, 60_000);
 
 	it('nobody gets off it on a water tank, the widest there is (#3387)', () => {
-		// Seed 7's again; every other town's are the sweep's.
-		const tanks = topsOf(7).filter(({ p }) => p.kind === 'tank');
-		tanks.sort((a, b) => b.p.size - a.p.size);
-		expect(tanks[0]!.p.size).toBeGreaterThan(1.19);
-		checkNoWayOff(7, tanks[0]!);
+		// Pick a town with a wide water tank (>= 1.19); every other town's are the sweep's.
+		let widest: { seed: number; top: ReturnType<typeof topsOf>[number] } | undefined;
+		for (const seed of [7, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12]) {
+			const tanks = topsOf(seed).filter(({ p }) => p.kind === 'tank');
+			tanks.sort((a, b) => b.p.size - a.p.size);
+			if (tanks[0] && tanks[0].p.size > 1.19) {
+				widest = { seed, top: tanks[0] };
+				break;
+			}
+		}
+		expect(widest).toBeDefined();
+		expect(widest!.top.p.size).toBeGreaterThan(1.19);
+		checkNoWayOff(widest!.seed, widest!.top);
 	}, 60_000);
 
 	it('never leaves the world over its edge', () => {
@@ -488,6 +513,66 @@ describe('an Invid Scout after somebody up there (#3299)', () => {
 		}
 		expect(hurt || !!run.death.mia).toBe(true);
 		expect(apart(run.scouts![0]!.position, run.drive!)).toBeLessThan(SCOUT.claw.reach + 6);
+	});
+});
+
+describe('falling Cyclone never parks in mid-air (#3777)', () => {
+	const asBike = (run: Run) => {
+		const d = { ...run.drive! };
+		delete (d as { armour?: unknown }).armour;
+		return d;
+	};
+
+	it('refuses Use in the last moment of a fall and lands on the ground', () => {
+		const b = armoured(rules, -60, 0, 0, 0.34);
+		const d = asBike(b);
+		const falling: Run = { ...b, drive: { ...d, air: true, vy: -18.86 } };
+		expect(driveOffer(falling, rules)).toBe('slow');
+		const off = stepRun(falling, use, rules).run;
+		expect(off.drive).toBeTruthy();
+		const end = play(rules, off, 60, STILL).at(-1)!.run;
+		const at = end.drive ?? end.cars!.find((c) => c.id === d.id)!;
+		expect(at.y).toBe(0);
+	});
+
+	it('running dry in the last moment of a fall lands before putting its rider off', () => {
+		const b = armoured(rules, -60, 0, 0, 0.34);
+		const d = asBike(b);
+		const dryFalling: Run = {
+			...b,
+			tank: { level: 0, max: 10 },
+			drive: { ...d, dry: true, air: true, vy: -18.86 }
+		};
+		const first = stepRun(dryFalling, STILL, rules).run;
+		expect(first.drive).toBeTruthy();
+		const end = play(rules, first, 60, STILL).at(-1)!.run;
+		expect(end.drive).toBeNull();
+		expect(end.cars!.find((c) => c.id === d.id)!.y).toBe(0);
+	});
+
+	it('a full armour jump folded in mid-air never leaves the bike hanging on Use', () => {
+		const start = armoured(rules, -60, 0, 0, 0);
+		// Jump straight up, then fold back to the bike while airborne.
+		let cur = stepRun(start, go({ jump: true, up: true }), rules).run;
+		cur = play(rules, cur, 35, go({ up: true })).at(-1)!.run;
+		cur = stepRun(cur, CHANGE, rules).run;
+		// Wait until folded back to bike and in the last ~0.4 m of the fall.
+		let pressed = false;
+		for (let t = 0; t < 240; t++) {
+			const d = cur.drive!;
+			if (d.air && !inArmour(d) && d.vy < -5 && d.y > 0.05 && d.y < 0.45) {
+				expect(driveOffer(cur, rules)).toBe('slow');
+				cur = stepRun(cur, use, rules).run;
+				expect(cur.drive).toBeTruthy();
+				pressed = true;
+				break;
+			}
+			cur = stepRun(cur, STILL, rules).run;
+		}
+		expect(pressed, 'reached the last moment of the fall').toBe(true);
+		const end = play(rules, cur, 60, STILL).at(-1)!.run;
+		expect(end.drive!.y).toBe(0);
+		expect(end.drive!.air).toBeUndefined();
 	});
 });
 

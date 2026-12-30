@@ -9,7 +9,8 @@ import {
 } from '../../core/input/bindings';
 import { createButton } from '../../core/input/tapHold';
 import { createTiltCentre } from '../../core/input/tiltCentre';
-import { keyPitch, wheelThrottle } from '../../core/input/desktop';
+import { keyPitch, wheelNotches } from '../../core/input/desktop';
+import { defaultCameraZoom, stepCameraZoom, type CameraZoom } from '../../core/camera/zoom';
 import { keyYawRoll } from '../../core/input/fighterKeys';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { STORE_ITEMS, type Goods } from '../../core/economy/economy';
@@ -49,17 +50,17 @@ function stick(value = 0) {
 
 /**
  * A standard pad. The stick pitches flight-stick style (#128): forward (axis
- * negative) noses down, matching W, and the invert setting flips both.
+ * negative) noses down, matching W. Read as it stands: the step applies the
+ * invert setting, to the fighter's nose only (#4001).
  */
-function readPad(pad: Gamepad, invertPitch: boolean, armed = false): Commands {
-	const pitch = stick(pad.axes[PAD_AXES.pitch] ?? 0);
+function readPad(pad: Gamepad, armed = false): Commands {
 	const button = (action: 'rollLeft' | 'rollRight' | 'throttleUp' | 'throttleDown') =>
 		Math.max(0, ...PAD[action].map((index) => pad.buttons[index]?.value ?? 0));
 	const yaw = stick(pad.axes[PAD_AXES.yaw]);
 	const roll = button('rollRight') - button('rollLeft');
 	return {
 		yaw,
-		pitch: invertPitch ? -pitch : pitch,
+		pitch: stick(pad.axes[PAD_AXES.pitch] ?? 0),
 		roll,
 		// Guardian and Battloid (#657): the left stick's x strafes, the right's turns.
 		ground: padGround({ leftX: yaw, rightX: stick(pad.axes[PAD_AXES.lookX]), shoulders: roll }),
@@ -121,10 +122,12 @@ function screenAngle() {
 export interface FlightInputOptions {
 	/** Touch scheme (#76): tilt by default on phones and tablets (#182), else drag; `?touch=` or the menu. */
 	scheme?: TouchScheme;
-	/** `?pitch=invert` (#123): W and the stick forward nose up instead of down (#128). */
+	/** `?pitch=invert` (#123): W and the stick forward nose up instead of down (#128). Fighter only: elsewhere they walk (#4001). */
 	invertPitch?: boolean;
-	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
+	/** `?wheel=invert` (#123, #3396): natural scrolling, flips the mouse wheel. */
 	invertWheel?: boolean;
+	/** Whether the mouse wheel may adjust the gameplay camera right now (#3396): false while a menu or overlay is open. Default: always true. */
+	canZoom?: () => boolean;
 	/** Guardian mode is on (#218): E, X and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
 	/** On foot (#222): F (#920) and the pad's B get out, where Guardian is. */
@@ -169,6 +172,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let scheme = opts.scheme ?? 'drag';
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
+	let canZoom = opts.canZoom ?? (() => true);
+	let cameraZoom = defaultCameraZoom();
 	let guardian = opts.guardian ?? false;
 	const triggerEverywhere = opts.mouseFire ?? true;
 	/** The gun's trigger is taken (#220): where Guardian is, or everywhere (#855). */
@@ -704,21 +709,20 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		options
 	);
-	// The wheel sets the throttle (#123). Only the canvas's own wheel: UI keeps its scroll.
+	// The wheel adjusts third-person camera distance and switches to first person at full zoom (#3396).
+	// Only the canvas's own wheel while gameplay is active: menus and overlays keep their scroll.
 	canvas.addEventListener(
 		'wheel',
 		(event) => {
 			// Ctrl + wheel stays the browser's page zoom.
 			if (event.ctrlKey) return;
-			// No page scroll over the flight surface.
+			// A hidden tab or an open menu/overlay keeps its scroll and leaves the camera be.
+			if (document.hidden || !canZoom()) return;
+			// No page scroll over the gameplay surface.
 			event.preventDefault();
-			// The pointer is over the game, so the wheel is the game's even while
-			// focus sits on a HUD button (Mute, Restart).
-			// On foot (#222) the machine is parked: the wheel leaves its throttle be.
-			if (document.hidden || foot) return;
-			const change = wheelThrottle(event, invertWheel);
-			if (change === 0) return;
-			throttle = Math.max(0, Math.min(1, throttle + change));
+			const notches = wheelNotches(event, invertWheel);
+			if (notches === 0) return;
+			cameraZoom = stepCameraZoom(cameraZoom, notches);
 			useMouse();
 		},
 		{ ...options, passive: false }
@@ -794,6 +798,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		options
 	);
+	document.addEventListener(
+		'pointerlockchange',
+		() => {
+			if (!locked()) mouseX = mouseY = 0;
+		},
+		options
+	);
 
 	function pollFrame() {
 		if (!flightFocused()) return;
@@ -802,7 +813,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		padMachineCrouch = false;
 		for (const pad of pads) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
-			const commands = readPad(pad, invertPitch, armed && !armedFighter);
+			const commands = readPad(pad, armed && !armedFighter);
 			connected.set(pad.index, commands);
 			// On foot (#918) Y drops what the pilot holds: once a press, never a transform.
 			// Held on into the machine, it stays the drop's until let go.
@@ -1156,13 +1167,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const turnRoll = keyYawRoll(held, fighterKeysForm, fighterKeys);
 		// On their legs and on foot (#920) the throttle's arrows walk, as W/S do.
 		const walk = walkArrows();
-		const commands = padCommands ?? {
+		// Invert is about the fighter's nose: on their legs, forward stays forward (#4001).
+		const invert = invertPitch && fighterKeysForm;
+		const fromPad = padCommands && {
+			...padCommands,
+			pitch: invert ? -padCommands.pitch : padCommands.pitch
+		};
+		const commands = fromPad ?? {
 			pitch: clampAxis(
 				(steer?.pitch ?? 0) +
 					keyPitch(
 						down('pitchForward') || (walk && down('throttleUp')),
 						down('pitchBack') || (walk && down('throttleDown')),
-						invertPitch
+						invert
 					)
 			),
 			yaw: clampAxis((steer ? steer.yaw : reticle.x) + turnRoll.yaw),
@@ -1208,7 +1225,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		reset() {
 			clear();
 			throttle = 0.5;
+			cameraZoom = defaultCameraZoom();
 			recentre();
+		},
+		/** Current mouse-wheel camera distance scale and first-person flag (#3396). */
+		get cameraZoom(): CameraZoom {
+			return { scale: cameraZoom.scale, firstPerson: cameraZoom.firstPerson };
+		},
+		/** Updates whether wheel events on the canvas may move the gameplay camera (#3396). */
+		setCanZoom(allowed: () => boolean) {
+			canZoom = allowed;
 		},
 		calibrate,
 		/** A press of the transform that is a tap outright (#218: a keyboard click, or no Guardian), once. */

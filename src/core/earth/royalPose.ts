@@ -2,7 +2,7 @@
  * `?shotroyal=<m>` (#3432, capture and test only; `sim`): the pilot on foot in the Earth
  * town's main street, the pink Royal Command Battloid hanging that far up it, and five
  * Scouts under it that have seen nobody. `?shotroyal=<m>:roused`: they have just fired; `:green`: the green one.
- * With `?bigger=waves`, or it is nothing.
+ * Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';

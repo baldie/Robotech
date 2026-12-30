@@ -13,7 +13,7 @@ import { buildCityRules } from './cityRules';
 import { isRunStart, startRun, type RunStart } from './start';
 
 const from = (stage: unknown) => ({ from: 'deck', speed: 0, stages: [stage] }) as RunStart;
-const MODES = ['', '&swarm=a', '&swarm=b', '&swarm=c'];
+const MODES = ['&swarm=current', '&swarm=a', '&swarm=b', '&swarm=c', ''];
 const { sim } = townOf(5);
 function begin(scene: SwarmScene, count: number, more = ''): { rules: RunRules; run: Run } {
 	const led = scene === 'soldier' ? '&bigger=waves' : '';
@@ -74,10 +74,38 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 
 	it('gap: they come through it to the player', () => {
 		const at = begin('gap', 5, '&swarm=b');
-		expect(at.run.foot!.position.x).toBeCloseTo(-32.93, 1);
-		expect(at.run.scouts!.every((s) => s.position.x < -50)).toBe(true);
+		expect(at.run.foot!.position.x).toBeCloseTo(91.5, 1);
+		expect(at.run.scouts!.every((s) => s.position.x < 72)).toBe(true);
 		const { scouts } = play(at, 600, still).run;
-		expect(scouts!.filter((s) => s.position.x > -39)).not.toHaveLength(0);
+		expect(scouts!.filter((s) => s.position.x > 86)).not.toHaveLength(0);
+	});
+
+	it('escape: starts on the running Cyclone; dismounting cuts the engine and lets the pilot slip away', () => {
+		const cutAndRun: Steps = (_, t) => {
+			if (t === 45) return hands({ exit: () => true });
+			if (t >= 60 && t < 960) return hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+			return hands();
+		};
+		for (const more of ['', '&swarm=current']) {
+			const at = begin('escape', 5, more);
+			expect(at.run.drive, more).not.toBeNull();
+			expect(
+				at.run.scouts!.every((s) => !s.alert.sees),
+				more
+			).toBe(true);
+			const heard = play(at, 45, still).run;
+			expect(
+				heard.scouts!.some((s) => s.alert.state === 'heard'),
+				more
+			).toBe(true);
+			const after = play(at, 1000, cutAndRun).run;
+			expect(after.drive, more).toBeNull();
+			expect(apart(after.foot!.position, at.run.foot!.position), more).toBeGreaterThan(60);
+			expect(
+				after.scouts!.every((s) => !s.alert.sees),
+				more
+			).toBe(true);
+		}
 	});
 
 	it('lure: three canisters on the belt, and one thrown draws Scouts in every setting', () => {
@@ -93,10 +121,10 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 		}
 	});
 
-	it('soldier: it calls in every setting; only Current and C have Scouts that hear', () => {
+	it('soldier: it calls in every setting; Current, C and the default have Scouts that hear', () => {
 		const told = MODES.map((more) => play(begin('soldier', 5, more), 300, still));
 		expect(told.every((t) => t.calls > 0)).toBe(true);
-		expect(told.map((t) => t.told > 0)).toEqual([true, false, false, true]);
+		expect(told.map((t) => t.told > 0)).toEqual([true, false, false, true, true]);
 	});
 
 	it('soldier: the hand blaster brings it down, and in C its word goes with it', () => {
@@ -126,11 +154,12 @@ describe('`?shotswarm=<scene>:<n>`, to compare them from one start (#3511)', () 
 		expect(got.run.scouts!.some((s) => s.told && s.told.phase !== 'lost')).toBe(false);
 	});
 
-	it('C with nobody to give orders goes step for step as B', () => {
-		const [b, c] = ['&swarm=b', '&swarm=c'].map(
+	it('default and C with nobody to give orders go step for step as B', () => {
+		const [b, c, def] = ['&swarm=b', '&swarm=c', ''].map(
 			(more) => play(begin('gap', 8, more), 480, still).run
 		);
 		expect(b!.scouts).toHaveLength(8);
 		expect(JSON.stringify(c)).toBe(JSON.stringify(b));
+		expect(JSON.stringify(def)).toBe(JSON.stringify(b));
 	});
 });

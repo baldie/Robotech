@@ -172,4 +172,25 @@ describe('looking up and down (#546)', () => {
 			expect(pitchOf(high.direction)).toBeGreaterThan(pitchOf(aim.direction));
 		}
 	});
+
+	it('scales Guardian and Battloid camera distance and switches to first person with matching gun aim (#3396)', () => {
+		for (const stand of [0, 1]) {
+			const def = streetView(chase, pose, 1, stand, 0);
+			const near = streetView(chase, pose, 1, stand, 0, { scale: 0.5, firstPerson: false });
+			const far = streetView(chase, pose, 1, stand, 0, { scale: 1.5, firstPerson: false });
+			const dist = (v: typeof def) =>
+				Math.hypot(v.eye.x - pose.position.x, v.eye.z - pose.position.z);
+			expect(dist(near)).toBeLessThan(dist(def));
+			expect(dist(near)).toBeGreaterThanOrEqual(stand === 0 ? 16.4 : 14.4);
+			expect(dist(far)).toBeGreaterThan(dist(def));
+
+			const fp = streetView(chase, pose, 1, stand, 0.25, { scale: 0.5, firstPerson: true });
+			expect(fp.eye.x).toBeCloseTo(pose.position.x, 6);
+			expect(fp.eye.z).toBeCloseTo(pose.position.z, 6);
+			expect(fp.eye.y).toBeGreaterThan(pose.position.y);
+			const aim = gunAim(pose, stand, { x: 0, y: 0 }, 0.25, { scale: 0.5, firstPerson: true });
+			expect(aim.origin).toEqual(fp.eye);
+			expect(pitchOf(aim.direction)).toBeCloseTo(0.25, 6);
+		}
+	});
 });

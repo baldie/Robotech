@@ -1,5 +1,6 @@
 // The trams' running sound (#1016): David's monorail loop, one voice per
-// train, on the engine's bus so the Sound mute, the hidden-tab suspend and the
+// train, on the engine's bus (the outside bus when there is one, so the walls
+// muffle it with the pilot indoors, #3795) so the Sound mute, the hidden-tab suspend and the
 // MIA hush cover it. core/audio/tram says how loud, from which side and at
 // what pitch; this fetches and decodes the file and keeps the voices.
 import tramOgg from '../../assets/audio/sfx/monorail_movement_loop.ogg?url';
@@ -10,6 +11,9 @@ import type { EngineAudio } from './engineAudio';
 
 /** The built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const TRAM_URLS = { monorail_movement_loop: { ogg: tramOgg, aac: tramAac } } as const;
+
+/** Files registered with the audio check (ui/lazySfxFiles, #3721). */
+export const lazySfx = TRAM_URLS;
 
 /** A train as the sound reads it: where its middle is and how fast it goes. */
 export interface TrainHeard {
@@ -112,7 +116,7 @@ export function createTramAudio(engine: Pick<EngineAudio, 'bus'>): TramAudio {
 					stop(ctx, k);
 					return;
 				}
-				if (!voices.has(k)) start(ctx, bus.out, k, heard.rate);
+				if (!voices.has(k)) start(ctx, bus.outside ?? bus.out, k, heard.rate);
 				const voice = voices.get(k);
 				if (!voice) return;
 				const t = ctx.currentTime;

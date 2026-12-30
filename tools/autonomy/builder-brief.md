@@ -70,8 +70,9 @@ test-first. Say so on the PR and leave it for Tower.
   `origin/main` for the stated reason before you commit the fix. It must use a
   path a player can reach: off-by-default Experimental toggles count, URL-only
   debug switches do not. Put the test commit's SHA and the failing assertion in
-  the PR body. If you cannot reproduce it, fix nothing: add the `repro-failed`
-  label, run
+  the PR body. For a Lark card check or a Scout live check about a look no test can show, the shot
+  from `main` that shows it is the repro. If you cannot reproduce it, fix
+  nothing: add the `repro-failed` label, run
   `npm run status -- {{ISSUE}} release --note "repro-failed: <why>"`, and stop.
 - **Sibling paths.** Check whether the same bug exists on the others
   (`lead`/`escorts`/`intruder`, `fighter`/`guardian`/`battloid`/`on-foot`,
@@ -96,6 +97,18 @@ The ticket itself becomes the card and stays open until he answers:
 - Release with a note that does not name the PR, so `in-progress` comes off:
   `npm run status -- {{ISSUE}} release --note "report posted, waits on David's answer"`.
 
+## Check your own diff before you push
+
+1. Read the ticket and its comments again, as they are now. Go through the
+   finish conditions one by one against the whole diff (`git diff origin/main...`).
+   If one is not met, meet it or write `Part of`, not `Closes`.
+2. Look for: the same input or event also firing something else; state, loops
+   or timers not cleared on death, victory or leaving; co-op, the wire format
+   and other players; the neighbouring cases of the same rule.
+3. Fix what you find, then add `Self-check: <what it found and fixed, or
+   nothing found>` to the PR body. No gate reads it and the reviewer is not
+   told of it.
+
 ## Open the PR
 
 Write the body to a file. It needs:
@@ -103,6 +116,7 @@ Write the body to a file. It needs:
 - `Closes #{{ISSUE}}`, or `Part of #{{ISSUE}}` if work on the ticket remains or
   it leaves a question for David (above)
 - `Built by: <model> (<tier> tier)`, naming the model that built it
+- `Self-check: …`, from the section above
 - what you assumed
 - shots, or `No shot: <reason>`
 

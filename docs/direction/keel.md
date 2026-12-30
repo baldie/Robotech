@@ -27,6 +27,8 @@ _(none yet)_
 | 2026-12-26 | 0 vulnerabilities | minor and patch only (same list as 2026-12-25) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-27 | 0 vulnerabilities | minor and patch only (same list as 2026-12-26) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-28 | 0 vulnerabilities | minor and patch only (same list as 2026-12-27) | nothing (no vulnerability, no major-version lag) | none |
+| 2026-12-29 | 0 vulnerabilities | minor and patch only (same list as 2026-12-28) | nothing (no vulnerability, no major-version lag) | none |
+| 2026-12-30 | 1 moderate: `minimatch` 11.0.10 (GHSA-p9q2-3w37-w9wr), development tools only | minor and patch only (same list as 2026-12-29) | #3970 (the vulnerability); no major-version lag | none |
 
 ## Watching
 

@@ -781,6 +781,19 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The proximity mine on Earth (#3823): David's pick, digitalsocietyschool's "Time
+		// Bomb", sized, painted on one sheet and given a carrying loop and a lamp seat by
+		// tools/assets/blender/mine.py. 30 cm long (MINE.across). Its origin is the ground
+		// under it, so its pivot stays.
+		id: 'mine',
+		source: 'assets/source/mine/mine.glb',
+		realWorldLength: 0.3,
+		longestAxis: 'x',
+		variants: {
+			slice: { ...CYCLONE_SETTINGS(1_500), maxTextureSize: 512 }
+		}
+	},
+	{
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
 		realWorldLength: 14.23,

@@ -20,6 +20,7 @@ import { isSmoking } from '../../core/combat/damage';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
+import { createLatePoses, reachOf } from './latePose';
 import type { Ball } from './discView';
 import { liveAt, type RoyalLiving } from './royalLive';
 import { createRoyalModel, loadRoyal, type RoyalModel, type RoyalPaint } from './royalModel';
@@ -171,6 +172,8 @@ export interface RoyalView {
 interface Drawn {
 	readonly model: RoyalModel;
 	readonly rig: RoyalRig;
+	/** The most any of it is from its root (m). */
+	readonly reach: number;
 	readonly mouth: ReturnType<typeof barrelsOf>;
 	readonly hue: RoyalHue;
 	motion: Motion;
@@ -196,26 +199,34 @@ export function createRoyalView(
 			load(PAINT[hue]).then(
 				(it) => {
 					if (disposed) it.dispose();
-					else from.set(hue, it);
+					else {
+						from.set(hue, it);
+						// Copied now, and not in the frame it first flies in (#3716): a wave never has two of a colour.
+						const body = make(hue, it);
+						body.model.root.setEnabled(false);
+						spare[hue].push({ ...body, motion: null!, up: false });
+					}
 				},
 				(error: unknown) => console.error('The Royal Command Battloid could not load', error)
 			)
 		)
 	).then(() => undefined);
 	const missiles = createMissiles(scene);
-	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
-		const { hue } = s.royal!;
-		const old = spare[hue].pop();
-		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
+	const poses = createLatePoses(scene);
+	const make = (hue: RoyalHue, container: AssetContainer) => {
 		const model = createRoyalModel(scene, container);
 		return {
 			hue,
 			model,
 			rig: createRoyalRig(model),
-			mouth: barrelsOf(model, 'muzzle', ['Fore.R']),
-			motion: settledOn(s),
-			up: scoutUp(s)
+			reach: reachOf(model.meshes),
+			mouth: barrelsOf(model, 'muzzle', ['Fore.R'])
 		};
+	};
+	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
+		const { hue } = s.royal!;
+		const body = spare[hue].pop() ?? make(hue, container);
+		return Object.assign(body, { motion: settledOn(s), up: scoutUp(s) });
 	};
 	return {
 		ready,
@@ -241,7 +252,8 @@ export function createRoyalView(
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
 				follow(d.motion, s, ms);
-				const { root } = d.model;
+				const { model, rig } = d;
+				const { root } = model;
 				const living = livingOf(d.motion, s);
 				if (root.isEnabled(false) !== !!living) root.setEnabled(!!living);
 				if (!living) continue;
@@ -255,16 +267,19 @@ export function createRoyalView(
 					a.z + (b.z - a.z) * alpha
 				);
 				root.rotation.y = h + wrap(s.heading - h) * alpha;
-				strike(d.model, liveAt(living), d.rig);
+				poses.hold(root, d.reach, () => strike(model, liveAt(living), rig));
 				const act = s.royal!.act;
-				if (up && act?.kind === 'gun' && !act.fired)
+				if (up && act?.kind === 'gun' && !act.fired) {
+					poses.settle(root);
 					balls.push(
 						...d.mouth().map((at) => ({ at, swell: Math.min(1, act.ms / ROYAL.gun.warnMs) }))
 					);
+				}
 			}
 		},
 		dispose() {
 			disposed = true;
+			poses.dispose();
 			for (const { model } of [...drawn.values(), ...spare.pink, ...spare.green]) model.dispose();
 			drawn.clear();
 			spare.pink.length = spare.green.length = 0;

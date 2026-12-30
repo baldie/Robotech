@@ -31,10 +31,8 @@
  * does it too; its own state is on its record (`Scout.soldier`). Its quarry is
  * handed to `stepSoldier`. Engine-free, on the fixed tick, nothing random.
  *
- * Taste call (taste:pacing): every number is a guess, not yet
- * seen by David.
+ * Kept by David, standard on Earth (#3745); `?bigger=off` is the debug kill switch.
  */
-import type { CityLayout } from '../city/layout';
 import {
 	ALERT,
 	clearLine,
@@ -46,13 +44,12 @@ import {
 import { INVID_SOLDIER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
-import { isGone, type World } from '../world/world';
 import { holdsFire, type Shelter } from './flowers';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
 import { heeds, housePosts, ORDERS, RANK, rankOf, type Caller, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
-import { onGround, openGround, stepOn, type OpenGround, type Spot } from './openGround';
+import { onGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	scoutAt,
@@ -68,6 +65,9 @@ import {
 	type ScoutWorld
 } from './scout';
 import { FLY } from './scoutFly';
+import { soldierGround } from './soldierGround';
+
+export { soldierGround } from './soldierGround';
 
 export const SOLDIER = {
 	size: SOLDIER_SIZE,
@@ -128,12 +128,12 @@ export const SOLDIER = {
 /** Its senses in guide/alert's words. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SOLDIER, lookMs: 0 };
 
-/** Who comes in Earth's waves besides Scouts (`?bigger=`, Experimental): nobody, a Soldier from the fourth, Shock Troopers (#3425) from the seventh and an Enforcer (#3426) from the tenth, or one of any of them, or either Royal Command Battloid (#3432), at once. `sim`. */
+/** Who comes in Earth's waves besides Scouts (`?bigger=`, standard since #3745): in their waves by default (Soldier from wave 4, Shock Troopers #3425 from 7, Enforcer #3426 from 10, pink Royal #3432 in 13, green in 16, both from 19); `?bigger=off` is the debug kill switch, or `soldier|trooper|enforcer|pink|green` for "Meet one now". `sim`. */
 export type Bigger = 'off' | 'waves' | 'soldier' | 'trooper' | 'enforcer' | 'pink' | 'green';
 export function pickBigger(search: string): Bigger {
 	const word = new URLSearchParams(search).get('bigger')?.trim().toLowerCase();
-	const words = ['waves', 'soldier', 'trooper', 'enforcer', 'pink', 'green'] as const;
-	return words.find((w) => w === word) ?? 'off';
+	const words = ['off', 'waves', 'soldier', 'trooper', 'enforcer', 'pink', 'green'] as const;
+	return words.find((w) => w === word) ?? 'waves';
 }
 
 /** Its arm up, or coming down. */
@@ -238,34 +238,6 @@ const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: M
 const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, most);
 const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
 
-interface KeptGround {
-	readonly down: string;
-	/** What had left the world as it was made (`World.gone`, one set that each run fills afresh). */
-	readonly gone: ReadonlySet<unknown>;
-	readonly ground: OpenGround;
-}
-const grounds = new WeakMap<World, KeptGround>();
-/**
- * The open ground as somebody its size has it: between cars, not over them. Made
- * again when a house comes down, or what has left the street is not what had.
- */
-export function soldierGround(
-	layout: CityLayout,
-	world: World,
-	fallen: (building: number) => boolean = () => false
-): OpenGround {
-	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
-	const key = down.join();
-	const kept = grounds.get(world);
-	const gone = world.gone ?? new Set();
-	const same = kept?.gone.size === gone.size && [...gone].every((p) => kept.gone.has(p));
-	if (kept && same && kept.down === key) return kept.ground;
-	const boxes = world.boxes.filter((e) => !isGone(world, e));
-	const ground = openGround(layout, boxes, down, SOLDIER.ground);
-	grounds.set(world, { down: key, gone: new Set(gone), ground });
-	return ground;
-}
-
 const streets = new WeakMap<ScoutWorld['places'], readonly number[]>();
 /** Which of the Scouts' places it goes round: those among the houses, and no Flower of Life. */
 function roundsOf({ places }: ScoutWorld): readonly number[] {
@@ -308,9 +280,15 @@ function nextRound(
 }
 
 /** A Soldier stood at `spot`, on its rounds, knowing nothing. */
-export function soldierAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
-	const s = scoutAt(w, spot, heading, id);
-	const ground = soldierGround(w.layout, w.world);
+export function soldierAt(
+	w: ScoutWorld,
+	spot: Spot,
+	heading: number,
+	id = 1,
+	fallen?: (building: number) => boolean
+): Scout {
+	const s = scoutAt(w, spot, heading, id, fallen);
+	const ground = soldierGround(w.layout, w.world, fallen);
 	const position = onGround(ground, ground.free(spot));
 	return {
 		...s,

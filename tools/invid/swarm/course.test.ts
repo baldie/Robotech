@@ -9,6 +9,7 @@ import {
 	judgeEnd,
 	lineOf,
 	LINGER,
+	lossId,
 	MODES,
 	NEEDS,
 	PLAN,
@@ -30,14 +31,14 @@ const where = { case: id, mode: 'B' as const, town: 1, rng: 2, replay: replayFor
 
 describe('one Scout alone', () => {
 	it('is played three times over, and breaks nothing', () => {
-		expect(judge(alone!, 'shipped')).toMatchObject({
+		expect(judge(alone!, 'C')).toMatchObject({
 			...{ case: id, outcome: 'played', failures: [], plays: 3 },
 			met: ['alone']
 		});
 	});
 
 	it.each(['killed', 'cleared'] as const)('is over once somebody is %s', (end) => {
-		expect(judgeEnd(end, 'shipped')).toMatchObject({ outcome: 'played', failures: [], met: [end] });
+		expect(judgeEnd(end, 'C')).toMatchObject({ outcome: 'played', failures: [], met: [end] });
 	});
 });
 
@@ -147,13 +148,15 @@ describe('the whole', () => {
 		expect(said(all)).toEqual([]);
 		expect(said(all.slice(0, 2))).toEqual([
 			['B', 'never played'],
-			['B', `never met: ${NEEDS.join(', ')}`]
+			['B', `never met: ${NEEDS.join(', ')}`],
+			['C', 'never played'],
+			['C', `never met: ${NEEDS.join(', ')}`]
 		]);
 		expect(said([...all, all[0]!])).toEqual([['shipped', 'counted 2 times']]);
-		expect(said([...all.slice(0, 2), result('B', { inputs: 'other' })])).toEqual([
+		expect(said([...all.slice(0, 2), result('B', { inputs: 'other' }), all[3]!])).toEqual([
 			['B', 'not the case shipped played']
 		]);
-		expect(said([...all.slice(0, 2), result('B', { met: NEEDS.slice(1) })])).toEqual([
+		expect(said([...all.slice(0, 2), result('B', { met: NEEDS.slice(1) }), all[3]!])).toEqual([
 			['B', 'never met: alone']
 		]);
 		expect(said([...all, result('A', { case: 'other', inputs: null })])).toEqual([
@@ -164,16 +167,18 @@ describe('the whole', () => {
 
 describe('the command', () => {
 	it('plays each kind of the plan once, in development towns and no others', () => {
-		const { cases, modes } = askedOf([]);
+		const { cases, modes, loss } = askedOf([]);
 		expect(modes).toEqual(MODES);
 		expect(cases).toHaveLength(PLAN.length);
+		expect(cases.some((c) => c.leaders === 1)).toBe(true);
+		expect(loss).toBe(true);
 		expect(planned(24, [1, 5]).every((c) => c.split === 'development')).toBe(true);
 		for (const args of [
 			['--case', 'final-01/pursuit-weave/n1l0'],
 			['--case', 'validation-01/pursuit-corner/n1l0'],
 			['--case', 'development-01/pursuit-weave/n1l0'],
 			['--case', id, '--towns', '2'],
-			['--arm', 'C'],
+			['--arm', 'D'],
 			['--towns', '25'],
 			['--sizes', '4'],
 			['--split', 'final']
@@ -182,11 +187,15 @@ describe('the command', () => {
 	});
 
 	it('takes the command a failure gives', () => {
-		for (const name of [...planned().map((c) => c.id), 'ends/killed']) {
-			const words = replayFor(name, 'B').split(' ').slice(3);
-			const { cases, ends, modes } = askedOf(words);
-			expect([...cases.map((c) => c.id), ...ends.map((e) => `ends/${e}`)]).toEqual([name]);
-			expect(modes).toEqual(['B']);
+		for (const name of [...planned().map((c) => c.id), lossId(), 'ends/killed']) {
+			const words = replayFor(name, 'C').split(' ').slice(3);
+			const { cases, ends, loss, modes } = askedOf(words);
+			expect([
+				...cases.map((c) => c.id),
+				...(loss ? [lossId()] : []),
+				...ends.map((e) => `ends/${e}`)
+			]).toEqual([name]);
+			expect(modes).toEqual(['C']);
 		}
 	});
 });

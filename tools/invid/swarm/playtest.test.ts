@@ -100,9 +100,15 @@ describe('a capture', () => {
 		expect(() => capture(linkOf('gap', 'b'), BOUNDS.seconds + 1)).toThrow(/120/);
 	});
 
-	it('takes a link of waves, and none with a word it would not play as the page does', () => {
+	it('takes a link of waves, defaults to Directed with no swarm word, and refuses unknown words', () => {
 		const wave = '?biome=earth&at=chase&intro=0&cityseed=5&bigger=waves&wave=4&swarm=c';
 		expect(capture(wave, 1).start.filter((s) => s.role === 'soldier')).toHaveLength(1);
+		const bare = '?biome=earth&intro=0&cityseed=5&shotswarm=gap:5';
+		expect(capture(bare, 2)).toMatchObject({
+			setting: 'c',
+			inForce: 'c',
+			final: capture(linkOf('gap', 'c'), 2).final
+		});
 		for (const bad of [
 			'?biome=city&cityseed=5&swarm=b',
 			'?biome=earth&swarm=b',
@@ -121,7 +127,7 @@ describe('the scenes in town 5', () => {
 		};
 		expect(start).toHaveLength(15);
 		const { town } = groundOf(5);
-		const player = { x: -32.93, z: 55.01 };
+		const player = { x: 91.5, z: 39 };
 		const gap = gapsOf(town, CHOKE.least, CHOKE.most).find(
 			(g) => Math.abs(g.z - player.z) < 2 && g.x < player.x && g.x > player.x - 12
 		)!;
@@ -131,5 +137,12 @@ describe('the scenes in town 5', () => {
 			expect(town.way(s, player).there).toBe(true);
 			expect(town.way(s, player, shut).long).toBeGreaterThan(town.way(s, player).long);
 		}
+	});
+
+	it('escape: Scouts feel the running engine before the dismount cuts it', () => {
+		const got = capture(linkOf('escape', 'c'), 4);
+		expect(got.start).toHaveLength(5);
+		expect(got.events.some((e) => e.direct === 'engine')).toBe(true);
+		expect(got.events.some((e) => e.direct === 'quarry')).toBe(false);
 	});
 });

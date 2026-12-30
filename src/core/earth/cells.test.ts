@@ -1,6 +1,7 @@
 // Protoculture on Earth (#2897), played as the game plays it: the pilot's hands
 // through `stepRun`, riding, walking, carrying and filling. ./pickups.test has what flies to them.
 import { describe, expect, it } from 'vitest';
+import { warningParts } from '../audio/cycloneWarning';
 import type { RuinSim } from '../city/ruinSim';
 import { reachOf } from '../collision/reach';
 import { itemLoot } from '../hand/itemLoot';
@@ -83,7 +84,7 @@ function walked(run: Run, to: Spot, near: number, seconds: number): Run | null {
 
 /** Whether a pilot walking from where a run starts comes within a step of a spot, over the whole town at half a metre. */
 function onFootFrom({ world, spawn }: typeof sim): (s: Spot) => boolean {
-	const [CELL, REACH, BODY] = [0.5, 250, 0.35];
+	const [CELL, REACH, BODY] = [0.5, 380, 0.35];
 	const n = (2 * REACH) / CELL;
 	const at = (v: number) => Math.floor((v + REACH) / CELL);
 	const taken = new Uint8Array(n * n);
@@ -125,7 +126,7 @@ describe('Protoculture on Earth (#2897)', () => {
 		const slow = hands({
 			foot: () => ({ ...onFoot.STAND_STILL, gas: ticks++ % 4 === 0 })
 		});
-		const ride = play(run, 60 * 70, slow);
+		const ride = play(run, 60 * 100, slow);
 		const dry = ride.findIndex((s) => s.cells?.dry);
 		expect(dry).toBeGreaterThan(60 * 30);
 		expect(ride.slice(dry + 1).some((s) => s.cells?.dry)).toBe(false);
@@ -153,13 +154,21 @@ describe('Protoculture on Earth (#2897)', () => {
 		expect(rules.drive!.code.engineOn(run.drive!)).toBe(true);
 	}, 30_000);
 
-	it('burns a full tank in about two minutes, moving or not, and nothing on foot', () => {
+	it('burns a full tank in about three minutes, moving or not, and nothing on foot', () => {
 		const on = after(beside(begin(), CELLS.tank), 1, use);
 		const full = levelOf(on)!;
 		for (const input of [STILL, drive(1)])
-			expect(full - levelOf(after(on, 600, input))!).toBeCloseTo(CELLS.tank / 12, 3);
+			expect(full - levelOf(after(on, 600, input))!).toBeCloseTo((CELLS.tank / 12) * 0.65, 3);
 		const afoot = beside(begin(), 5);
 		expect(levelOf(after(afoot, 600, STILL))).toBe(5);
+	});
+
+	it('rides down to an empty tank with no warning sound (#3737)', () => {
+		const on = after(beside(begin(), 5), 1, use);
+		const ride = play({ ...on, tank: { ...on.tank!, level: 2 } }, 60 * 38, STILL);
+		// All core says of the tank is that it ran dry.
+		expect(ride.flatMap((s) => Object.keys(s.cells ?? {}))).toEqual(['dry']);
+		expect(ride.flatMap((s) => warningParts(s))).toEqual([]);
 	});
 
 	it('dry, still steers and brakes as it rolls, and never pulls', () => {

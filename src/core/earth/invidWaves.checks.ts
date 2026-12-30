@@ -8,8 +8,16 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/hands.checks';
-import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import { outwards } from './land';
+import {
+	applyHit,
+	endlessRun,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
+import { outwards, RINGS } from './land';
 import { scoutUp } from './scout';
 import { apart, townOf } from './scout.checks';
 
@@ -57,13 +65,17 @@ export function hidden(run: Run, spot = { x: 0, y: 0, z: 560 }): Run {
 	return out;
 }
 export const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
-export const kill = (run: Run, id: number): Run =>
-	applyHit(run, { victim: { kind: 'scout', id }, damage: TIERS.grunt }, rules).run;
+export const kill = (run: Run, id: number): Run => {
+	const target = run.scouts?.find((s) => s.id === id);
+	const damage = Math.max(TIERS.grunt, (target?.health.max ?? TIERS.grunt) * 4);
+	return applyHit(run, { victim: { kind: 'scout', id }, damage }, rules).run;
+};
 export const killAll = (run: Run): Run => up(run).reduce((r, s) => kill(r, s.id), run);
 /** `run` with the lull called off: its next wave setting out. */
 export const READY = hands({ ready: () => true });
 export function nextWave(run: Run): Run {
-	const lulled = play(killAll(run), 0.1);
+	const after = play(killAll(run), 0.1);
+	const lulled = after.waves!.phase === 'won' ? endlessRun(after) : after;
 	expect(lulled.waves!.phase).toBe('quiet');
 	const out = play(lulled, 0.1, READY);
 	expect(out.waves!.phase).toBe('fighting');
@@ -87,9 +99,10 @@ export function playWaves(seconds: number): { readonly ended: number[]; readonly
 			const still = stands ? (idle.get(s.id) ?? 0) + 1 : 0;
 			idle.set(s.id, still);
 			expect(still, `${s.id} stands at ${JSON.stringify(s.position)}`).toBeLessThan(60 * 6);
-			if (outwards(s.position.x, s.position.z) < 200) met.add(s.id);
+			if (outwards(s.position.x, s.position.z) < RINGS.green[1] + 25) met.add(s.id);
 		}
 		const { phase, phaseMs } = now.waves!;
+		if (phase === 'won') return endlessRun(now);
 		if (phase !== 'fighting' || phaseMs < 115_000) return undefined;
 		expect(up(now).every((s) => met.has(s.id))).toBe(true);
 		return killAll(now);

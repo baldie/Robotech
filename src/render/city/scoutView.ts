@@ -4,18 +4,25 @@
 // what its claw does is core's (core/earth/scout), drawn between steps.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
+import { swell } from '../../core/earth/invidDiscs';
+import type { RegisLine } from '../../core/earth/regis';
 import { scoutUp, type Scout } from '../../core/earth/scout';
+import { notchesAt } from '../../core/earth/scoutDiscs';
+import type { Ball } from './discView';
+import { createLatePoses, reachOf } from './latePose';
 import { createScoutBlocks, type ScoutBlocks } from './scoutBlocks';
 import { createScoutLegs, type ScoutLegs } from './scoutLegs';
 import { createScoutModel, loadScout, type ScoutModel } from './scoutModel';
-import { followScout, moveScout, settledOn, type Motion } from './scoutMoves';
+import { FALL, followScout, moveScout, settledOn, type Motion } from './scoutMoves';
 
 export interface ScoutView {
 	/**
 	 * The Scouts as they are `alpha` of the way through the step. `clock`: the
-	 * effects' own (ms), which stands still when the game does.
+	 * effects' own (ms), which stands still when the game does. `line`: what the Regis says through one of them (#3916).
 	 */
-	frame(scouts: readonly Scout[], alpha: number, clock: number): void;
+	frame(scouts: readonly Scout[], alpha: number, clock: number, line?: RegisLine | null): void;
+	/** The balls at their notches (#3895), as last drawn: for ./discView, with the other Invid's. */
+	balls(): readonly Ball[];
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
 	dispose(): void;
@@ -24,6 +31,8 @@ export interface ScoutView {
 interface Drawn {
 	readonly model: ScoutModel;
 	readonly legs: ScoutLegs;
+	/** The most any of it is from its root (m). */
+	readonly reach: number;
 	motion: Motion;
 	/** Whether it was up when last drawn: a new run's Scout can have an old one's id. */
 	up: boolean;
@@ -38,6 +47,8 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 	const drawn = new Map<number, Drawn>();
 	/** Bodies with no Scout now, for the next. */
 	const spare: Drawn[] = [];
+	const poses = createLatePoses(scene);
+	let balls: Ball[] = [];
 	const ready = file.then(
 		(loaded) => {
 			if (disposed) loaded.dispose();
@@ -52,13 +63,34 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 		const old = spare.pop();
 		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
 		const model = createScoutModel(scene, container);
-		return { model, legs: createScoutLegs(model), motion: settledOn(s), up: scoutUp(s) };
+		return {
+			model,
+			legs: createScoutLegs(model),
+			reach: reachOf(model.meshes),
+			motion: settledOn(s),
+			up: scoutUp(s)
+		};
 	};
 	return {
 		ready,
-		frame(scouts, alpha, clock) {
+		balls: () => balls,
+		frame(scouts, alpha, clock, line) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
+			balls = scouts.flatMap((s) => {
+				if (!s.discs || !scoutUp(s)) return [];
+				const { position: a, heading: h } = s.before;
+				const { position: b } = s;
+				const turn = s.heading - h;
+				const position = {
+					x: a.x + (b.x - a.x) * alpha,
+					y: a.y + (b.y - a.y) * alpha,
+					z: a.z + (b.z - a.z) * alpha
+				};
+				const heading = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
+				const lit = swell(s.discs.gun);
+				return lit > 0 ? notchesAt({ position, heading }).map((at) => ({ at, swell: lit })) : [];
+			});
 			blocks?.frame(scouts, alpha);
 			if (!from) return;
 			for (const [id, d] of drawn)
@@ -73,8 +105,9 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health)) d.motion = settledOn(s);
 				d.up = up;
-				followScout(d.motion, s, ms);
-				const { root } = d.model;
+				followScout(d.motion, s, ms, line);
+				const { model, legs, motion } = d;
+				const { root } = model;
 				const { position: a, heading: h } = s.before;
 				const { position: b } = s;
 				root.position.set(
@@ -84,12 +117,15 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 				);
 				const turn = s.heading - h;
 				root.rotation.y = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
-				const seen = moveScout(d.model, d.legs, s, d.motion, alpha);
+				// Down and gone, there is nothing of it left to pose.
+				const seen = motion.fallen < FALL.goneMs;
 				if (root.isEnabled(false) !== seen) root.setEnabled(seen);
+				if (seen) poses.hold(root, d.reach, () => moveScout(model, legs, s, motion, alpha));
 			}
 		},
 		dispose() {
 			disposed = true;
+			poses.dispose();
 			for (const { model } of [...drawn.values(), ...spare]) model.dispose();
 			drawn.clear();
 			spare.length = 0;

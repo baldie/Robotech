@@ -20,6 +20,7 @@
  */
 import { box, raycast, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
+import { isTrampled } from '../city/breakables';
 import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
 import type { InvidKind } from '../earth/tremors';
@@ -38,11 +39,22 @@ import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
-import { holdsWheels, inArmour, stillLoading, type Armour, type ArmourTuning } from './armour';
+import {
+	foldingAway,
+	foldTurn,
+	holdsWheels,
+	inArmour,
+	stillLoading,
+	type Armour,
+	type ArmourTuning
+} from './armour';
+import { crestThrow, heapsIn, heldDown, onHeap, rideFloor, RUBBLE_FROM } from './rubbleRamp';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
+import type { ArmBladeTuning } from './armBlade';
+import type { BailTuning } from './bail';
 import type { BootDropTuning } from './bootDrop';
 import {
 	slideNow,
@@ -115,6 +127,8 @@ export interface CarImpacts {
 	readonly smash: number;
 	/** The share of its speed a car keeps through each prop it breaks. */
 	readonly smashKeep: number;
+	/** ...and the share the Cyclone keeps through each fence panel or mailbox it rides down (#3821). */
+	readonly trampleKeep: number;
 	/** Into a wall at this speed or faster (m/s), the glass at the contact breaks (`ram`). */
 	readonly glass: number;
 	/** The speed over the threshold (m/s) at which a ram is at full strength (still far below a Veritech's slam). */
@@ -158,14 +172,18 @@ export interface DriveTuning {
 	readonly air: boolean;
 	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
 	readonly gasButton: boolean;
-	/** A bike lifts a wheel for its rider's hands (#3235, `?wheelie=on`, ./wheelie). Absent: both stay down. */
+	/** A bike lifts a wheel for its rider's hands (#3235, #3378, standard on Earth since #3731, `?wheelie=off`, ./wheelie). Absent: both stay down. */
 	readonly wheelie?: WheelieTuning;
-	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, `?skid=on`, ./skid). Absent: it brakes first. */
+	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, standard on Earth since #3731, `?skid=off`, ./skid). Absent: it brakes first. */
 	readonly skid?: SkidTuning;
-	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, `?bootdrop=on`, ./bootDrop). Absent: landing does nothing to them. */
+	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, standard on Earth since #3731, `?bootdrop=off`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
-	/** Brake and full steer at speed slides the Cyclone round (#3587, `?brakeslide=on`, ./brakeSlide). Absent: it brakes and steers. */
+	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, Experimental, `?armblade=on`, ./armBlade). Absent: Fire is always the gun. */
+	readonly blade?: ArmBladeTuning;
+	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
+	/** Get off works on the Cyclone at any speed, and it rolls on by itself (#3816, Experimental, `?bail=on`, ./bail). Absent: only once it has nearly stopped. */
+	readonly bail?: BailTuning;
 }
 
 /**
@@ -234,6 +252,7 @@ export const DRIVE: DriveTuning = {
 	impacts: {
 		smash: 5,
 		smashKeep: 0.85,
+		trampleKeep: 0.98,
 		glass: 8,
 		full: 12,
 		restitution: 0.25,
@@ -320,6 +339,12 @@ export interface MovedCar extends CarFire {
 	readonly spin?: number;
 	/** Falling from a ledge or a slope it was shoved off (#2881), m/s, down negative. Absent: on the ground. */
 	readonly vy?: number;
+	/**
+	 * A Cyclone its rider jumped off at speed (#3816, ./bail), rolling on by itself
+	 * on `vx`, `vz`: its engine running, or `off` (its tank was dry). Absent: at
+	 * rest, or only shoved.
+	 */
+	readonly loose?: 'running' | 'off';
 	/** Its driver's door stands open (#1333): never, once somebody got in, which shuts it. Absent reads as shut. */
 	readonly doorOpen?: boolean;
 	/**
@@ -612,6 +637,8 @@ export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
 	const vx = (car.x - d.x) * perS,
 		vz = (car.z - d.z) * perS;
 	const carried = Math.hypot(vx, vz) <= RIDE_MOST;
+	// Driver left it in mid-air (#3777): keep its fall so it lands cleanly with its passenger.
+	const falling = car.drivenBy === undefined && car.vy !== undefined;
 	return {
 		...next,
 		x: car.x,
@@ -622,10 +649,11 @@ export function rideNow(d: Drive, car: MovedCar, dtMs: number): Drive | null {
 		dead: car.dead,
 		vx: carried ? vx : 0,
 		vz: carried ? vz : 0,
-		vy: 0,
+		vy: falling ? car.vy! : 0,
 		// The springs' lean crosses the wire in the tilt (core/net/mp/cars `rideOf`).
 		roll: 0,
 		pitch: 0,
+		...(falling ? { air: true as const } : {}),
 		...(car.tilt ? { tilt: car.tilt } : {}),
 		...(car.drivenBy !== undefined ? { drivenBy: car.drivenBy } : {}),
 		...fireOf(car)
@@ -846,7 +874,7 @@ export function carNow(
 		readonly health: number | null;
 		readonly dead: boolean;
 		readonly tilt?: CarTilt;
-	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed' | 'loadedAt'> {
+	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed' | 'loadedAt' | 'loose'> {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -863,6 +891,7 @@ export function carNow(
 		...(m.seatFree ? { seatFree: m.seatFree } : {}),
 		...(m.speed ? { speed: m.speed } : {}),
 		...(m.loadedAt !== undefined ? { loadedAt: m.loadedAt } : {}),
+		...(m.loose ? { loose: m.loose } : {}),
 		...fireOf(m)
 	};
 }
@@ -940,6 +969,8 @@ export function carOffer(
 		const car = carNow(parked, moved);
 		// Another player's (#2489): only the seat they left free (#2490), and only at a stop.
 		if (car.drivenBy !== undefined && (!car.seatFree || (car.speed ?? 0) > GET_OUT_SPEED)) continue;
+		// Rolling on with nobody on it (#3816): once it has stopped.
+		if (car.loose) continue;
 		if (Math.abs(car.x - x) > far || Math.abs(car.z - z) > far) continue;
 		if (y > car.y + car.h || y + 1.75 < car.y) continue;
 		const d = carDistance(car, x, z);
@@ -1030,7 +1061,7 @@ export interface DriveEvent {
 	readonly died?: true;
 	/** Sliding sideways this fast (m/s): the tyres' squeal. */
 	readonly slide: number;
-	/** That is the Cyclone's own slide (#3587, ./brakeSlide), which squeals as a car's tyres do. */
+	/** That is the Cyclone's own slide (#3587, ./brakeSlide), heard as its tyres' own (#3450, ../audio/cycloneRide). */
 	readonly loose?: true;
 	/** Braking this step from this speed (m/s), the stick held against the roll: a hard one squeals. */
 	readonly brake?: number;
@@ -1060,6 +1091,10 @@ export interface DriveEvent {
 	readonly scrape?: DriveScrape;
 	/** It is the Cyclone's armour skidding on its boots (#3372, ./skid): `scrape` is them on the ground. */
 	readonly skid?: true;
+	/** Came down onto the ground from the air or a drop this step, at this downward speed (m/s, #3450). */
+	readonly landed?: number;
+	/** A bike's front wheel set back down on the ground after a wheelie this step (#3450). */
+	readonly wheelieDown?: true;
 }
 
 /** A car's side dragged along something (#2175): see DriveEvent `scrape`. */
@@ -1112,6 +1147,18 @@ export interface CarShove {
 /** A ram's strength (#1343): 0 at the threshold, 1 `full` m/s over it. */
 export function ramStrength(speed: number, from: number, t: DriveTuning = DRIVE): number {
 	return clamp((speed - from) / t.impacts.full, 0, 1);
+}
+
+/** `prop` broken by what runs into it at (vx, vz): struck from its side, half a metre back along its way, so it falls ahead of it. */
+export function smashOf(
+	prop: StreetProp,
+	vx: number,
+	vz: number,
+	t: DriveTuning = DRIVE
+): CarSmash {
+	const speed = Math.hypot(vx, vz);
+	const at = { x: prop.x - (vx / speed) * 0.5, y: prop.y, z: prop.z - (vz / speed) * 0.5 };
+	return { id: prop.id, at, speed, strength: ramStrength(speed, t.impacts.smash, t) };
 }
 
 /** m/s under the speed the throttle asks for that is holding it, not gaining: no exhaust (#1334). */
@@ -1198,10 +1245,16 @@ export function stepDrive(
 	return out;
 }
 
+/** Downward speed (m/s) a vehicle must land at off a drop to emit `landed` (#3450), filtering tiny kerb/slope ticks. */
+export const LAND_MIN = 2.5;
+/** Front-wheel angle (rad) below which a falling wheelie is heard setting back down on the road (#3450). */
+export const WHEELIE_TOUCHDOWN = 0.03;
+
 /** Two short moves' events as one step's: the hardest of each, and everything either broke or struck. */
 function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
 	const bump = Math.max(a.bump ?? 0, b.bump ?? 0);
 	const brake = Math.max(a.brake ?? 0, b.brake ?? 0);
+	const landed = Math.max(a.landed ?? 0, b.landed ?? 0);
 	const smashed = [...(a.smashed ?? []), ...(b.smashed ?? [])];
 	const ram = (b.ram?.speed ?? 0) > (a.ram?.speed ?? 0) ? b.ram : a.ram;
 	const scrape = b.scrape ?? a.scrape;
@@ -1218,6 +1271,8 @@ function bothEvents(a: DriveEvent, b: DriveEvent): DriveEvent {
 		...(ram ? { ram } : {}),
 		...(struck.length ? { struck } : {}),
 		...(scrape ? { scrape } : {}),
+		...(landed ? { landed } : {}),
+		...(a.wheelieDown || b.wheelieDown ? { wheelieDown: true as const } : {}),
 		...(a.loose || b.loose ? { loose: true } : {})
 	};
 }
@@ -1227,23 +1282,21 @@ const SNUG = 0.02;
 
 /** How many looks at the ground `climbed` takes from the middle out to a wheel, under 0.25 m apart. */
 const CLIMB_LOOKS = 4;
+/** And by a heap of rubble (#3827), whose slabs are steep: near enough that their run-out comes up under a kerb a look. */
+const HEAP_LOOKS = 8;
 
 /** The floor under `to`, reached along the ground from `from`, no step of the way higher than `kerb` (#2894). */
 function climbed(
-	boxes: readonly Box[],
+	under: (x: number, y: number, z: number) => number,
 	from: Vec3,
 	to: { readonly x: number; readonly z: number },
-	kerb: number
+	kerb: number,
+	looks = CLIMB_LOOKS
 ): number {
 	let y = from.y;
-	for (let i = 1; i <= CLIMB_LOOKS; i++) {
-		const k = i / CLIMB_LOOKS;
-		const floor = floorBelow(
-			boxes,
-			from.x + (to.x - from.x) * k,
-			y + kerb,
-			from.z + (to.z - from.z) * k
-		);
+	for (let i = 1; i <= looks; i++) {
+		const k = i / looks;
+		const floor = under(from.x + (to.x - from.x) * k, y + kerb, from.z + (to.z - from.z) * k);
 		if (Number.isFinite(floor)) y = floor;
 	}
 	return y;
@@ -1286,12 +1339,17 @@ function stepOnce(
 	const off = !engineOn(d);
 	// In the air (#3267) the wheels touch nothing: no pull, no brake, no steering, no grip, till it lands.
 	const air = !!d.air;
+	// Folding out of its armour (#3827) it runs on as its legs had it: at that speed, the way it went,
+	// its nose coming round to that. More bike than not, its rider has the bars and the pedals again.
+	const folding = !d.dead && foldingAway(d.armour);
+	const carried = folding && !air && holdsWheels(d.armour);
+	const free = air || carried;
 	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
 	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
 	const lifts = k.bike && t.wheelie;
 	const asked = pedals(intent, t, !!lifts);
 	const pedal = off ? (braking ? Math.max(-1, intent.forward) : 0) : asked.pedal;
-	const throttle = air ? 0 : pedal;
+	const throttle = free ? 0 : pedal;
 	// The brake slide (#3587): its back wheel loose, or let go and gripping again. In the air it waits.
 	const able = (!off || !!d.dry) && !inArmour(d) && !((d.wheelie ?? 0) > 0);
 	const slide =
@@ -1332,7 +1390,7 @@ function stepOnce(
 		else if (vf > k.reverse * throttle)
 			vf = Math.max(k.reverse * throttle, vf + k.accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
-	} else if (!air) vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
+	} else if (!air && !folding) vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
 	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
 	const brake =
 		!loose && ((throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5))
@@ -1361,14 +1419,14 @@ function stepOnce(
 	};
 	const wheelie = lifts ? wheelieStep(d.wheelie ?? 0, hands, rolled, dt, lifts) : 0;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
-	if (!air && !loose) vr *= Math.exp(-k.grip * dt);
+	if (!free && !loose) vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
 	const lost = (k.turnLoss ?? TURN_LOSS) * clamp(Math.abs(vf) / k.top, 0, 1);
 	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - lost);
-	const yawRate = air || loose || grips ? 0 : steer * k.turn * roll * Math.sign(vf);
+	const yawRate = free || loose || grips ? 0 : steer * k.turn * roll * Math.sign(vf);
 	const going = Math.hypot(vf, vr);
 	let swung = loose ? slideTurn(slide, steer, going, dt, t.slide!) : 0;
-	let heading = d.heading + yawRate * dt + swung;
+	let heading = d.heading + yawRate * dt + swung + (folding && free ? foldTurn(d, dt) : 0);
 	// The springs (#1342): read from the turn and the throttle, never the walls' shove.
 	// Sliding (#3587), it leans in to the way it turns, off the way it goes, until it has stopped.
 	const lean =
@@ -1378,8 +1436,8 @@ function stepOnce(
 				: leanStep(d, vf * yawRate, (vf - rolled) / dt, k, dt)
 			: d;
 	// The velocity in the old frame: next step reads it against the turned nose, which is the slide.
-	let vx = air ? d.vx : sin * vf + cos * vr;
-	let vz = air ? d.vz : cos * vf - sin * vr;
+	let vx = free ? d.vx : sin * vf + cos * vr;
+	let vz = free ? d.vz : cos * vf - sin * vr;
 	let x = d.x + vx * dt;
 	let z = d.z + vz * dt;
 	// Walls, posts, parked cars: whatever stands taller than a kerb, the body pushed out of it.
@@ -1389,6 +1447,7 @@ function stepOnce(
 	const reach = Math.max(car.hd + 2, SLOPE_REACH);
 	const near = world.near(x, z, reach, d.y - SLOPE_DROP, d.y + car.h + 1);
 	const smashed: CarSmash[] = [];
+	let keeps = 1;
 	const boxes = street.props
 		? near.filter((b) => {
 				const prop = street.props!.get(b);
@@ -1397,18 +1456,17 @@ function stepOnce(
 				// Heading into it at all, at the car's speed: clipped going fast, a bin still goes.
 				const into = intoBox(b, circles, vx, vz, d.y + t.kerb, d.y + car.h, radius);
 				const speed = Math.hypot(vx, vz);
-				if (into === null || into <= 0 || speed < t.impacts.smash) return true;
-				// Struck from the car's side, half a metre back along its way: it falls ahead of the car.
-				const at = { x: prop.x - (vx / speed) * 0.5, y: prop.y, z: prop.z - (vz / speed) * 0.5 };
-				smashed.push({ id: prop.id, at, speed, strength: ramStrength(speed, t.impacts.smash, t) });
+				// The Cyclone rides a fence down from its end too (#3821), where nothing pushes back.
+				const light = k.bike && isTrampled(prop.item);
+				if (into === null || (into <= 0 && !light) || speed < t.impacts.smash) return true;
+				smashed.push(smashOf(prop, vx, vz, t));
+				keeps *= light ? t.impacts.trampleKeep : t.impacts.smashKeep;
 				return false;
 			})
 		: near;
-	for (let i = 0; i < smashed.length; i++) {
-		vx *= t.impacts.smashKeep;
-		vz *= t.impacts.smashKeep;
-	}
 	if (smashed.length) {
+		vx *= keeps;
+		vz *= keeps;
 		x = d.x + vx * dt;
 		z = d.z + vz * dt;
 		const again = bodyCircles(x, z, heading, car.hw, car.hd);
@@ -1434,6 +1492,11 @@ function stepOnce(
 	const walls = street.bodies?.length
 		? [...boxes, ...street.bodies.flatMap((b) => b.boxes)]
 		: boxes;
+	// To the Cyclone a heap of rubble is a ramp, over the slabs in it too (#3827).
+	const heaps = k.bike ? heapsIn(walls) : [];
+	const looks = heaps.length ? HEAP_LOOKS : CLIMB_LOOKS;
+	const rideOn = (ux: number, uy: number, uz: number) =>
+		heaps.length ? rideFloor(walls, heaps, ux, uy, uz) : floorBelow(walls, ux, uy, uz);
 	// Streets and sidewalks only (drive/fence): a lawn, a stair, a lobby, kept off as softly as a kerb.
 	const fenced = fence?.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1) ?? [];
 	// Knocked onto a lawn before it was boarded (#3325), it drives off it.
@@ -1459,7 +1522,7 @@ function stepOnce(
 		// read as a wall at every few metres and wrecked it. Never under the middle's.
 		// The Cyclone's is climbed to a step at a time (#2894): up a steep heap of rubble.
 		const own = k.bike
-			? climbed(walls, { x, y: d.y, z }, c, t.kerb)
+			? climbed(rideOn, { x, y: d.y, z }, c, t.kerb, looks)
 			: floorBelow(walls, c.x, d.y + t.kerb, c.z);
 		pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
@@ -1535,32 +1598,48 @@ function stepOnce(
 		const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
 		if (Math.abs(off) < Math.PI / 2 && !loose) heading += off * Math.min(1, dt * 4);
 	}
-	// No room to swing there (#3587): one end pushed clear puts the other into something. It stays as it stood.
+	// No room to swing there (#3587): one end pushed clear puts the other into something. It stops where it stood (#3703).
 	if (swung && walled) {
 		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
 			const was = { x: c.x, z: c.z };
-			const own = climbed(walls, { x, y: d.y, z }, c, t.kerb);
+			const own = climbed(rideOn, { x, y: d.y, z }, c, t.kerb, looks);
 			pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 			return Math.hypot(c.x - was.x, c.z - was.z) > SNUG;
 		});
 		if (into) {
+			const stopped = Math.hypot(vx, vz);
+			if (stopped > 0) bump = Math.max(bump ?? 0, stopped);
 			({ x, z, heading } = d);
+			vx = 0;
+			vz = 0;
+			scrape = undefined;
 			swung = 0;
 		}
 	}
 	// The ground under the body: up a kerb or a ramp, down off one under gravity.
-	const ground = floorBelow(walls, x, d.y + t.kerb, z);
+	const ground = rideOn(x, d.y + t.kerb, z);
 	let y = d.y;
 	let vy = d.vy;
-	const held = Number.isFinite(ground) && ground >= y - 0.05;
+	// Slowly over a heap of rubble, down its far side too (#3827).
+	const heaped = heaps.length > 0 && !air && vy === 0 && onHeap(heaps, d.x, d.y, d.z);
+	const speed = Math.hypot(vx, vz);
+	const grip = heaped && speed < RUBBLE_FROM ? heldDown(speed * dt) : 0;
+	const held = Number.isFinite(ground) && ground >= y - 0.05 - grip;
+	const thrownUp =
+		t.air && heaped && held ? crestThrow({ x, y: ground, z }, vx, vz, t.gravity, rideOn) : 0;
 	// A slope behind it throws it up where it ends (#3267), if its speed carries it clear of the ground.
 	const thrown =
-		t.air && !air && vy === 0
+		t.air && !air && vy === 0 && !heaped
 			? takeOff({ x, y: held ? ground : y, z }, vx, vz, ground, walls, t.kerb, t.gravity)
 			: null;
 	let flying = air;
+	let landed = 0;
 	if (thrown) {
 		({ y, vy } = thrown);
+		flying = true;
+	} else if (thrownUp) {
+		y = ground;
+		vy = thrownUp;
 		flying = true;
 	} else if (air) {
 		// Its own arc, whole: the step's half of gravity counted, so it rises as high as its speed says.
@@ -1574,29 +1653,38 @@ function stepOnce(
 			vy = 0;
 		}
 		if (Number.isFinite(ground) && y <= ground) {
+			landed = Math.max(-vy, LAND_MIN);
 			y = ground;
 			vy = 0;
 			flying = false;
 		}
 	} else if (held) {
+		if (-vy >= LAND_MIN) landed = -vy;
 		y = ground;
 		vy = 0;
 	} else {
 		vy -= t.gravity * dt;
 		y += vy * dt;
 		if (Number.isFinite(ground) && y <= ground) {
+			if (-vy >= LAND_MIN) landed = -vy;
 			y = ground;
 			vy = 0;
 		}
 		// Off a ledge, the drop more than a kerb at once: in the air till it lands.
 		else if (t.air && d.vy === 0 && y - ground > t.kerb) flying = true;
 	}
+	// Front wheel setting back down from a wheelie (#3450): fires once on the downward crossing.
+	const wheelieDown =
+		!flying && (d.wheelie ?? 0) >= WHEELIE_TOUCHDOWN && wheelie < WHEELIE_TOUCHDOWN;
 	// Its body to the ground under its four wheels (#2331): up the kerb nose first, along a slope.
 	// In the air (#3267) it turns level as it goes, to come down on its wheels.
 	const under = flying
 		? LEVEL
 		: groundTilt(
-				(wx, wy, wz) => floorBelow(walls, wx, wy, wz),
+				// Up a heap of rubble (#3827) a wheel is more than a kerb over the middle: out to it along the slope.
+				heaps.length
+					? (wx, _, wz) => climbed(rideOn, { x, y, z }, { x: wx, z: wz }, t.kerb, looks)
+					: rideOn,
 				{ x, y, z, heading },
 				// Two wheels in line (#2894) stand on no slope across them.
 				k.bike ? { hw: 0, hd: car.hd } : car,
@@ -1633,11 +1721,12 @@ function stepOnce(
 	else delete drive.wheelie;
 	if (slide) drive.slide = swung ? { ...slide, left: slide.left - Math.abs(swung) } : slide;
 	else delete drive.slide;
+	const slip = loose ? Math.hypot(vx, vz) : Math.abs(vr);
 	return {
 		drive,
 		event: {
-			slide: air ? 0 : loose ? going : Math.abs(vr),
-			...(loose && going > 0 ? { loose: true } : {}),
+			slide: air ? 0 : slip,
+			...(loose && slip > 0 ? { loose: true } : {}),
 			...(bump ? { bump } : {}),
 			...(died ? { died: true } : {}),
 			...(brake ? { brake } : {}),
@@ -1645,7 +1734,9 @@ function stepOnce(
 			...(smashed.length ? { smashed } : {}),
 			...(ram ? { ram } : {}),
 			...(struck.length ? { struck } : {}),
-			...(scrape ? { scrape } : {})
+			...(scrape ? { scrape } : {}),
+			...(landed ? { landed } : {}),
+			...(wheelieDown ? { wheelieDown: true as const } : {})
 		}
 	};
 }
@@ -1743,9 +1834,11 @@ export function seatedPilot(
  */
 export const GET_OUT_SPEED = 1.5;
 
-/** Slow enough to get out (#1344): its ground speed at or under `GET_OUT_SPEED`. */
-export function slowEnoughToLeave(d: Pick<Drive, 'vx' | 'vz'>): boolean {
-	return Math.hypot(d.vx, d.vz) <= GET_OUT_SPEED;
+/** Slow enough to get out (#1344, #3777): on the ground, with ground speed at or under `GET_OUT_SPEED`. */
+export function slowEnoughToLeave(
+	d: Pick<Drive, 'vx' | 'vz'> & Partial<Pick<Drive, 'vy' | 'air'>>
+): boolean {
+	return !d.air && !(d.vy ?? 0) && Math.hypot(d.vx, d.vz) <= GET_OUT_SPEED;
 }
 
 /**

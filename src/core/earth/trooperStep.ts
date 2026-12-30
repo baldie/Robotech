@@ -18,11 +18,13 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import type { Pulse } from './feel';
 import type { Shelter } from './flowers';
 import type { InvidHit, Rumble } from './houseHarm';
 import type { InvidKind } from './tremors';
 import { ROYAL } from './royal';
 import { DISCS, discsFrom, stepDiscs, type Disc } from './invidDiscs';
+import { SCOUT_DISCS } from './scoutDiscs';
 import { type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import { shaken, stepTrooper, TROOPER, type Shake, type TrooperStep } from './trooper';
 
@@ -42,6 +44,13 @@ export const SHAKES = {
 
 /** What one of their discs takes off a house, of its 80: a burst on one wall is a claw's work for some seconds. A guess. */
 export const DISC_HARM = 1.5;
+
+/** ...and any other's, by whose it is. */
+const HARM = {
+	shockTrooper: DISC_HARM,
+	royalCommand: ROYAL.harm.disc,
+	scout: SCOUT_DISCS.harm
+} as const;
 
 /** How far behind the face of a wall its glass may be (m). */
 const GLASS = 0.5;
@@ -71,6 +80,9 @@ export function shakesOf(step: RunStep, rules: RunRules): Shake[] {
 			out.push({ at, reach: SHAKES.jog + (SHAKES.sprint - SHAKES.jog) * k });
 		}
 	}
+	// A Cyclone its rider jumped off (#3816), rolling on.
+	for (const { x, y, z } of step.run.cars?.filter((c) => kit?.code.runsLoose(c)) ?? [])
+		out.push({ at: { x, y, z }, reach: SHAKES.engine });
 	for (const { at } of step.armour?.bursts ?? []) out.push({ at, reach: SHAKES.blast });
 	return out;
 }
@@ -101,12 +113,15 @@ export const stepOne = (
 	others: readonly Scout[],
 	fallen?: (building: number) => boolean,
 	rumbles: readonly Rumble[] = [],
-	shelter?: Shelter
+	shelter?: Shelter,
+	pulses: readonly Pulse[] = []
 ): TrooperStep =>
 	stepTrooper(s, quarry, world, STEP_MS, {
 		shakes,
+		pulses,
 		others,
 		rumbles,
+		quarryAt: body,
 		crowded: (p) => Math.hypot(p.x - body.x, p.z - body.z) < TROOPER.spot.near,
 		...(fallen ? { fallen } : {}),
 		...(shelter ? { shelter } : {})
@@ -173,8 +188,12 @@ export function flying(
 					...(hit ? { hit: true as const } : {})
 				});
 				if (hit) from.set(disc.id, { source: disc.from, who: disc.who ?? 'shockTrooper' });
-				else if (disc.who) harm.push({ who: disc.who, at: met.at, damage: ROYAL.harm.disc });
-				else harm.push({ who: 'shockTrooper', at: met.at, damage: DISC_HARM });
+				else
+					harm.push({
+						who: disc.who ?? 'shockTrooper',
+						at: met.at,
+						damage: HARM[disc.who ?? 'shockTrooper']
+					});
 				return met.at;
 			},
 			STEP_MS
@@ -184,7 +203,15 @@ export function flying(
 			if (!run.death.mia)
 				run = applyHit(
 					run,
-					{ victim: { kind: 'pilot' }, damage: 1, source, invid: who },
+					who === 'scout'
+						? {
+								victim: { kind: 'pilot' },
+								damage: SCOUT_DISCS.damage,
+								source,
+								invid: who,
+								light: true
+							}
+						: { victim: { kind: 'pilot' }, damage: 1, source, invid: who },
 					rules
 				).run;
 	}

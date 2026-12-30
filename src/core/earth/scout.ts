@@ -23,7 +23,8 @@
  *   eyes on (#3418, ./houseHarm).
  * - **What it can do.** Walk anywhere on the ground, round what stands there
  *   (./openGround), swipe with a claw at what is in reach, and fly, slowly and
- *   not for long, where that gets it there sooner (#3301, ./scoutFly).
+ *   not for long, where that gets it there sooner (#3301, ./scoutFly). At somebody it
+ *   sees and has no way to reach it fires small discs (#3895, ./scoutDiscs).
  *
  * Hurt, it bleeds (#3236, standard since #3598, ./bleed), and badly hurt it limps, slower.
  *
@@ -41,6 +42,7 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
+import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, isSmoking, type Health } from '../combat/damage';
 import {
@@ -61,7 +63,9 @@ import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
 import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { closeness, feltFrom, type Pulse } from './feel';
+import { FLOWERS, holdsFire, shelterBetween, shelteredIn, type Shelter } from './flowers';
 import type { Indoors } from './indoors';
+import { soldierGround } from './soldierGround';
 import type { Told } from './invidOrders';
 import {
 	dropOn,
@@ -86,6 +90,7 @@ import {
 import type { EnforcerMind } from './enforcer';
 import { enforcerShapes } from './enforcerBody';
 import type { RoyalMind } from './royal';
+import { scoutFiring, stepScoutDiscs, type ScoutFires, type ScoutGun } from './scoutDiscs';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
 
@@ -138,6 +143,11 @@ export const SCOUT = {
 	 * further off, and takes `restMs` to come back. Once it is up it is committed,
 	 * and turns only `turn` as fast: running from it is no use, and a dive to the
 	 * side is.
+	 *
+	 * On a hit (#3739): `damage` is a third of an unarmoured pilot's health so
+	 * full health survives two swipes and falls on the third; a surviving swipe
+	 * knocks them away (`knock`, m/s) and grants `invincibleMs` across all
+	 * attackers.
 	 */
 	claw: {
 		reach: 3.3,
@@ -147,12 +157,17 @@ export const SCOUT = {
 		restMs: 500,
 		slack: 0.5,
 		arc: 0.8,
-		turn: 0.2
+		turn: 0.2,
+		damage: 1 / 3,
+		invincibleMs: 1500,
+		knock: { foot: 12, bike: 10, car: 6 }
 	},
 	/** A quarry in sight nearer than this (m) it is after, whatever it feels; past it, a cracked cell is worth more to it (#2900). */
 	sure: 12,
 	/** It comes no nearer than this to what it is after, middle to middle (m). */
 	stand: 2.35,
+	/** Waiting at the edge of a Flower of Life its quarry shelters in (#3733): this far from the plant's middle (m). */
+	shelter: 4.5,
 	/**
 	 * At a Flower of Life of its own (#3228): one is this many times what another
 	 * place on its rounds is to it, so it comes by more often. It stands this far
@@ -195,12 +210,127 @@ export const HIDING = {
  */
 const ROUNDS = { metresASecond: 5, most: 1200, first: 240 } as const;
 
+/**
+ * Looking for a spot to strike from (#3995): this many places round its quarry, each no
+ * more than `lean` (m) nearer what stands there than its way is laid (./openGround `clear`).
+ */
+const STRIKE = { round: 48, lean: 0.3 } as const;
+
 /** Its eyes: guide/alert's tuning with its senses. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SCOUT, lookMs: 0 };
 /** ...bent over a plant of its own (#3228). */
 const EYES_DOWN: AlertTuning = { ...EYES, cone: SCOUT.tend.cone, near: 0 };
 /** ...peeking in with its searching eye (#3237): only what is in the cone, and quick to know it. */
 const EYES_PEEK: AlertTuning = { ...EYES, cone: PEEK.half, near: 0, spotMs: PEEK.spotMs };
+
+/**
+ * Endless scaling past the phone cap (#3411, Decision 0021): Scouts notice, chase
+ * and strike better first (edges 1..`sharpFull`), purely through sharper senses,
+ * speed and claw timing — never given the player's position. From `hullFrom` on,
+ * every edge level also adds `hullStep` of base health, with no ceiling, as in the
+ * city (core/waves `HULL`). Taste call (taste:pacing): guesses, not yet seen by David.
+ */
+export const SCOUT_EDGE = {
+	/** Edge level at which notice, chase and strike reach their sharpest cap. */
+	sharpFull: 6,
+	/** Sharpest senses (Decision 0021: pure eyes and search persistence, no omniscience). */
+	eyes: {
+		spotMs: 220,
+		sight: { foot: 110, machine: 180 },
+		cone: 75,
+		near: 5.5,
+		lostMs: 3200,
+		heardMs: 60_000
+	},
+	/** Max extra share of ground speed, acceleration and turn speed at `sharpFull`. */
+	speedMost: 0.25,
+	turnMost: 0.3,
+	/** Sharpest claw raise and rest timings (ms): quicker strike, still telegraphed and dodgeable. */
+	claw: { raiseMs: 280, restMs: 260 },
+	/** First edge level where hulls grow, and the extra share per level with no ceiling. */
+	hullFrom: 5,
+	hullStep: 0.1
+} as const;
+
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** Notice tuning for a Scout at endless `edge` (0: base `EYES`). */
+export function scoutEdgeEyes(edge = 0): AlertTuning {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return EYES;
+	const k = Math.min(1, e / SCOUT_EDGE.sharpFull);
+	const top = SCOUT_EDGE.eyes;
+	return {
+		...EYES,
+		spotMs: Math.round(mix(INVID_SCOUT.spotMs, top.spotMs, k)),
+		sight: {
+			foot: Math.round(mix(INVID_SCOUT.sight.foot, top.sight.foot, k)),
+			machine: Math.round(mix(INVID_SCOUT.sight.machine, top.sight.machine, k))
+		},
+		cone: Math.round(mix(INVID_SCOUT.cone, top.cone, k)),
+		near: mix(INVID_SCOUT.near, top.near, k),
+		lostMs: Math.round(mix(INVID_SCOUT.lostMs, top.lostMs, k)),
+		heardMs: Math.round(mix(INVID_SCOUT.heardMs, top.heardMs, k))
+	};
+}
+
+/** Chase and turn speeds for a Scout at endless `edge` (0: base `SCOUT`). */
+export function scoutEdgeSpeed(edge = 0): {
+	readonly rounds: number;
+	readonly search: number;
+	readonly chase: number;
+	readonly turn: number;
+	readonly accel: number;
+} {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return { ...SCOUT.speed, turn: SCOUT.turn, accel: SCOUT.accel };
+	const k = Math.min(1, e / SCOUT_EDGE.sharpFull);
+	const move = 1 + SCOUT_EDGE.speedMost * k;
+	return {
+		rounds: SCOUT.speed.rounds * move,
+		search: SCOUT.speed.search * move,
+		chase: SCOUT.speed.chase * move,
+		turn: SCOUT.turn * (1 + SCOUT_EDGE.turnMost * k),
+		accel: SCOUT.accel * move
+	};
+}
+
+/** Claw wind-up and recovery timings for a Scout at endless `edge` (0: base `SCOUT.claw`). */
+export function scoutEdgeClaw(edge = 0): { readonly raiseMs: number; readonly restMs: number } {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return { raiseMs: SCOUT.claw.raiseMs, restMs: SCOUT.claw.restMs };
+	const k = Math.min(1, e / SCOUT_EDGE.sharpFull);
+	return {
+		raiseMs: Math.round(mix(SCOUT.claw.raiseMs, SCOUT_EDGE.claw.raiseMs, k)),
+		restMs: Math.round(mix(SCOUT.claw.restMs, SCOUT_EDGE.claw.restMs, k))
+	};
+}
+
+/** Hull hits to kill at endless `edge` (#3411): base until `hullFrom`, then climbing with no ceiling. */
+export function invidHull(baseMax: number, edge = 0): number {
+	const past = Math.max(0, Math.floor(edge) - SCOUT_EDGE.hullFrom + 1);
+	if (past <= 0) return baseMax;
+	const scaled = baseMax * (1 + SCOUT_EDGE.hullStep * past);
+	// Sub-1 hulls (Invid Soldier, 0.4) keep two decimal places so early endless waves never round down to 0 (#3414).
+	return baseMax >= 1 ? Math.round(scaled) : Math.round(scaled * 100) / 100;
+}
+
+/** Applies endless `edge` (#3411) to a newly spawned Invid: records `edge` and scales hull from `hullFrom` on. */
+export function withEdge(s: Scout, edge: number): Scout {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0) return s;
+	const max = invidHull(s.health.max, e);
+	return {
+		...s,
+		edge: e,
+		...(max !== s.health.max
+			? {
+					health: { max, left: max },
+					...(s.trooper ? { trooper: { ...s.trooper, health: max } } : {})
+				}
+			: {})
+	};
+}
 
 /** Its claw going up, coming down, or on its way back. */
 export interface Claw {
@@ -231,6 +361,10 @@ export interface ScoutMind {
 	readonly thinkMs: number;
 	/** Where it is going is up on something, or down off it, and it knows no way there (#3301): it makes do with here. */
 	readonly stuck?: true;
+	/** It sees its quarry, and nowhere it can get to is in a claw's reach of them (#3895). */
+	readonly shut?: true;
+	/** Its way ends at a spot off to the side that it could strike its quarry from (#3995). */
+	readonly aside?: true;
 	/** Bent over a Flower of Life (#3228), its eyes on it. */
 	readonly tends?: true;
 	/** The engine it feels, or last felt (#2898); gone once it has given up looking. */
@@ -304,6 +438,8 @@ export interface Scout {
 	readonly roof?: number;
 	/** Ms before it can fly again; absent once it can. */
 	readonly flyMs?: number;
+	/** Its discs (#3895): a burst on its way, or the rest after one. Absent: neither. */
+	readonly discs?: ScoutGun;
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
@@ -320,6 +456,8 @@ export interface Scout {
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
 	readonly guest?: true;
+	/** Endless edge past the phone cap (#3411): sharper senses/chase/strike first, tougher hull later. Absent or 0: base. */
+	readonly edge?: number;
 	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
 	readonly knocked?: Knocked;
 }
@@ -389,8 +527,8 @@ export interface Worth {
 
 /**
  * Who settles what a Scout does next where it has a real choice, in place of the
- * shipped order (#3507, ./swarm: never by default). It is handed what this Scout senses,
- * remembers and may do, and no more. Null, or nobody to ask: as shipped.
+ * pre-swarm order (#3507, ./swarm: Directed by default since #3734). It is handed what
+ * this Scout senses, remembers and may do, and no more. Null, or nobody to ask: as before #3734.
  */
 export interface ScoutPicks {
 	/** Whether it keeps after the quarry it has in its sight, `at` there, with a cell cracked open felt too. */
@@ -414,6 +552,8 @@ export interface ScoutStep {
 	readonly struck?: true;
 	/** ...or on nobody, here (#3418): the wall in the way, if there is one. */
 	readonly clawed?: Vec3;
+	/** A pair of discs is let go, its own (#3895) or another armed Invid's; a Royal Command Battloid's one shot. From here, at that. */
+	readonly fires?: Omit<ScoutFires, 'who'> & { readonly who?: ScoutFires['who'] | 'royalCommand' };
 	/** It went down, here. */
 	readonly down?: Vec3;
 	/** What it bled (#3236). */
@@ -439,9 +579,9 @@ export const scoutUp = (s: Scout): boolean => !isDown(s.health);
 export const limps = (s: Scout): boolean => !!s.bleed && isSmoking(s.health);
 
 /** How far up its claw is, 0 to 1: up over the raise, down in the swipe. */
-export function clawLift(claw: Claw | null): number {
+export function clawLift(claw: Claw | null, edge = 0): number {
 	if (!claw || claw.phase === 'rest') return 0;
-	if (claw.phase === 'raise') return Math.min(1, claw.ms / SCOUT.claw.raiseMs);
+	if (claw.phase === 'raise') return Math.min(1, claw.ms / scoutEdgeClaw(edge).raiseMs);
 	return Math.max(0, 1 - claw.ms / SCOUT.claw.swipeMs);
 }
 
@@ -496,8 +636,9 @@ export function scoutBody(s: Scout): Box {
 export function scoutShapes(s: Scout): Box[] {
 	if (buried(s)) return [];
 	if (s.enforcer) return enforcerShapes(s);
-	const k = s.flight?.legs ?? 0;
 	const body = scoutBody(s);
+	if (s.kind) return [body];
+	const k = s.flight?.legs ?? 0;
 	const { wide, thick, y, to } = FLOWN.legs;
 	const long = to * k - SCOUT.size.z / 2;
 	if (long <= 0) return [body];
@@ -568,23 +709,26 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 		z,
 		look: { x: x + dx, z: z + dz }
 	});
+	const yardSpot = (b: (typeof buildings)[number]) => {
+		const off = (p: Place) =>
+			Math.min(
+				...streets.map((s) => {
+					const [along, across] = s.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
+					return Math.hypot(Math.max(s.from - along, 0, along - s.to), across - s.at);
+				})
+			);
+		const sides = sidesOf(b.lot, PLACES.off).filter(stands);
+		return sides.sort((a, c) => off(c) - off(a)).slice(0, 1);
+	};
+	const houses = buildings.filter((b) => !b.prefab || !isRuinId(b.prefab.id));
+	const standingRuins = buildings.filter((b) => b.prefab && isRuinId(b.prefab.id));
 	const rounds: Place[] = [
 		// Every street's ends, looking back down it, and where they cross.
 		...main.flatMap((s) => [ahead(s.from, s.at, 9, 0), ahead(s.to, s.at, -9, 0)]),
 		...side.flatMap((s) => [ahead(s.at, s.from, 0, 9), ahead(s.at, s.to, 0, -9)]),
 		...main.flatMap((m) => side.map((s) => ahead(s.at, m.at, 9, 0))),
 		// Each house's yard: whichever side of it is furthest from a street.
-		...buildings.flatMap((b) => {
-			const off = (p: Place) =>
-				Math.min(
-					...streets.map((s) => {
-						const [along, across] = s.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
-						return Math.hypot(Math.max(s.from - along, 0, along - s.to), across - s.at);
-					})
-				);
-			const sides = sidesOf(b.lot, PLACES.off).filter(stands);
-			return sides.sort((a, c) => off(c) - off(a)).slice(0, 1);
-		})
+		...houses.flatMap(yardSpot)
 	];
 	// ...and a ring round it all, out on the open ground, looking in.
 	const xs = [...streets.flatMap((s) => (s.axis === 'x' ? [s.from, s.to] : [s.at]))];
@@ -606,6 +750,8 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 	);
 	// Each is a place on its rounds as well (#3228). Last, so the others are left up to as long as they ever were.
 	flowers.forEach(({ x, z }, plant) => rounds.push({ x, z, look: { x, z }, plant }));
+	// Standing ruins further out (#3405): patrolled too, appended last so earlier rounds keep their order.
+	rounds.push(...standingRuins.flatMap(yardSpot));
 	return { rounds: rounds.filter(stands), hiding: [...hiding, ...plants.filter(stands)] };
 }
 
@@ -621,8 +767,14 @@ export function scoutWorld(
 }
 
 /** A Scout stood at `spot`, on its rounds, knowing nothing. */
-export function scoutAt(w: ScoutWorld, spot: Spot, heading: number, id = 1): Scout {
-	const ground = openGroundOf(w.layout, w.world);
+export function scoutAt(
+	w: ScoutWorld,
+	spot: Spot,
+	heading: number,
+	id = 1,
+	fallen?: (building: number) => boolean
+): Scout {
+	const ground = openGroundOf(w.layout, w.world, fallen);
 	const position = onGround(ground, ground.free(spot));
 	// The order of its first round: as if it had last been round them at odd times.
 	const rnd = seeded((w.layout.seed ^ 0x2895_0a ^ (id - 1)) >>> 0);
@@ -721,11 +873,22 @@ function likeliest(
 }
 
 /** Whether its claw, from where it is, would come down on `q`: in reach, in front, and nothing between. */
-function inReach(s: Scout, q: ScoutQuarry, w: ScoutWorld, slack: number): boolean {
+function inReach(
+	s: Scout,
+	q: ScoutQuarry,
+	w: ScoutWorld,
+	slack: number,
+	floorY = s.position.y
+): boolean {
 	const { claw } = SCOUT;
 	const { position: a } = s;
 	const { position: b } = q;
-	if (apart(a, b) > claw.reach + slack || Math.abs(b.y - a.y) > claw.high) return false;
+	if (
+		apart(a, b) > claw.reach + slack ||
+		b.y > a.y + claw.high ||
+		b.y < Math.min(a.y, floorY) - claw.high
+	)
+		return false;
 	if (Math.abs(wrap(toward(a, b) - s.heading)) > claw.arc) return false;
 	// Straight across, or down from as high as it stands, over what is low: a truck, its load
 	// (#3151). All the way to them, so a wall they stand just inside of still keeps it off.
@@ -821,12 +984,13 @@ function eyesOf(
 	w: ScoutWorld,
 	light: PeekLight | null,
 	eye: Vec3,
-	q: ScoutQuarry | null
+	q: ScoutQuarry | null,
+	openEyes: AlertTuning
 ): (() => 'open' | 'glass' | null) | undefined {
 	if (!w.peek || s.alert.state !== 'heard') return undefined;
 	if (!q) return () => null;
 	if (light) return () => peeked(w, light, q);
-	return () => (glimpse(w.sight, eye, upright(s.heading), q, EYES) === 'open' ? 'open' : null);
+	return () => (glimpse(w.sight, eye, upright(s.heading), q, openEyes) === 'open' ? 'open' : null);
 }
 
 /** Nobody to see: out past the end of any look. */
@@ -854,6 +1018,7 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * `others` are the rest of them that are up: it lands clear of those (#3301).
  * `rumbles` are the houses about to come down: it gets away from one it is at (#3418).
  * `picks` settles what it does next in place of the shipped order (#3507, tools only).
+ * `armed`: whether it has its discs (#3895), where there is a run to carry them.
  */
 export function stepScout(
 	was: Scout,
@@ -867,7 +1032,9 @@ export function stepScout(
 	peeked: readonly number[] = [],
 	others: readonly Scout[] = [],
 	rumbles: readonly Rumble[] = [],
-	picks?: ScoutPicks
+	picks?: ScoutPicks,
+	shelter?: Shelter,
+	armed = false
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
@@ -908,12 +1075,19 @@ export function stepScout(
 	// Raw protoculture (#2900) is what it is out here for: it has eyes for nobody but one right on top of it.
 	const light = peekLight(was, w);
 	const had = was.alert.state === 'spotted' && was.alert.sees ? was.alert.at : null;
+	// ...and so an engine with nobody at it (#3816).
 	const drawn =
-		!!pulse?.loose &&
+		!!(pulse?.loose || pulse?.empty) &&
 		!!quarry &&
 		apart(here, quarry.position) > SCOUT.sure &&
 		!(had && picks?.stays(had, pulse));
 	if (drawn) quarry = null;
+	const edge = was.edge ?? 0;
+	const openEyes = scoutEdgeEyes(edge);
+	const downEyes = edge ? { ...openEyes, cone: SCOUT.tend.cone, near: 0 } : EYES_DOWN;
+	const peekEyes = edge
+		? { ...openEyes, cone: PEEK.half, near: 0, spotMs: Math.min(PEEK.spotMs, openEyes.spotMs) }
+		: EYES_PEEK;
 	const looked = stepAlert(
 		plantBound(was) ? { ...was.alert, ms: 0 } : was.alert,
 		w.sight,
@@ -921,9 +1095,9 @@ export function stepScout(
 		upright(was.heading),
 		{ ...(quarry ?? NOBODY), ...(pulse ? { noise: [pulse] } : {}) },
 		dtMs,
-		was.mind.tends ? EYES_DOWN : light ? EYES_PEEK : EYES,
+		was.mind.tends ? downEyes : light ? peekEyes : openEyes,
 		null,
-		eyesOf(was, w, light, eye, quarry)
+		eyesOf(was, w, light, eye, quarry, openEyes)
 	);
 	let { alert } = looked;
 	let mind: ScoutMind = {
@@ -970,12 +1144,48 @@ export function stepScout(
 	// Where it felt an engine there is a Cyclone: it stops short of that, as of its quarry.
 	const atEngine = (p: Spot) => !!felt && apart(p, felt.at) < 0.01;
 	const watchingHouse = !engine && watchesHouse(w, alert, post, fallen);
+	/** The Flower of Life its spotted quarry shelters inside (#3733): it comes up to the edge and waits. */
+	const shelteredAt =
+		!flees && !watchingHouse && alert.state === 'spotted'
+			? shelteredIn(w.layout.flowers, shelter, alert.at)
+			: null;
+	/** Shoved inside the shelter edge by the crowd: step back out to the edge so the plant stays clear. */
+	const edgeOut =
+		shelteredAt && !glimpsed && !detour && apart(here, shelteredAt) < FLOWERS.shelterRadius + 0.6
+			? (() => {
+					const a = apart(shelteredAt, here) > 1e-3 ? toward(shelteredAt, here) : was.id * 2.4;
+					return ground.free({
+						x: shelteredAt.x + Math.sin(a) * SCOUT.shelter,
+						z: shelteredAt.z + Math.cos(a) * SCOUT.shelter
+					});
+				})()
+			: null;
+	/** A Flower of Life standing between it and a quarry outside the zone: it goes round the edge for a clear line. */
+	const blockedBy =
+		!flees && !glimpsed && !detour && !watchingHouse && !shelteredAt && has
+			? shelterBetween(w.layout.flowers, shelter, here, alert.at)
+			: null;
+	const skirtOf = (p: Spot, to: Spot): Spot => {
+		const aHere = apart(p, here) > 1e-3 ? toward(p, here) : wrap(toward(p, to) + Math.PI);
+		const aTarget = toward(p, to);
+		const diff = wrap(aTarget - aHere);
+		const side =
+			Math.abs(Math.abs(diff) - Math.PI) < 0.05 ? (was.id % 2 ? 1 : -1) : Math.sign(diff) || 1;
+		const a = aHere + side * Math.min(Math.abs(diff), 0.75);
+		return ground.free({
+			x: p.x + Math.sin(a) * SCOUT.shelter,
+			z: p.z + Math.cos(a) * SCOUT.shelter
+		});
+	};
 	// What it is after now, and whether it has got there and looked.
 	const goalOf = (m: ScoutMind): { at: Spot | Vec3; look: Spot | null } => {
 		if (flees) return { at: flees, look: null };
 		if (glimpsed) return { at: here, look: glimpsed };
 		if (detour) return { at: detour, look: null };
 		if (watchingHouse) return { at: post!, look: alert.at! };
+		if (edgeOut && alert.at) return { at: edgeOut, look: alert.at };
+		if (shelteredAt && alert.at) return { at: shelteredAt, look: alert.at };
+		if (blockedBy && alert.at) return { at: skirtOf(blockedBy, alert.at), look: alert.at };
 		if (alert.state === 'spotted' && alert.at)
 			return { at: alert.at, look: has || atEngine(alert.at) ? alert.at : null };
 		// Told to watch a door (#3424), it does, but for what it sees or feels itself.
@@ -1075,7 +1285,8 @@ export function stepScout(
 	const atPlant = plantOf(mind) !== undefined;
 	if (atPlant && !bare && mind.dwellMs > 0) mind = { ...mind, tends: true };
 
-	const { rounds, search, chase } = SCOUT.speed;
+	const speedTuning = scoutEdgeSpeed(edge);
+	const { rounds, search, chase } = speedTuning;
 	// Over the bare sand it hurries, on its rounds or to a torn plant (#3227).
 	const hurries =
 		!!w.bare?.(here) && (alert.state === 'unaware' || plantBound({ alert, mind, position: here }));
@@ -1085,7 +1296,7 @@ export function stepScout(
 			: engine
 				? search + (chase - search) * closeness(eye, engine)
 				: hurries
-					? SCOUT.sand
+					? Math.max(SCOUT.sand, chase)
 					: alert.state === 'heard' || post
 						? search
 						: rounds;
@@ -1095,6 +1306,22 @@ export function stepScout(
 	/** Whom it keeps clear of where it lands: the rest of them, and its quarry. */
 	const clearOf: Taken[] = !was.flight && was.flyMs !== undefined ? [] : others.flatMap(landsBy);
 	if (has) clearOf.push({ ...alert.at!, by: SCOUT.stand + 0.8 });
+	if (shelteredAt)
+		clearOf.push({ x: shelteredAt.x, y: 0, z: shelteredAt.z, by: FLOWERS.shelterRadius + 0.8 });
+
+	/** What it is after is its quarry itself, there before its eyes. */
+	const hunts = has && !flees && !glimpsed && !detour && !shelteredAt && !blockedBy;
+	if (!hunts || watchingHouse) mind = shutOut(mind, hunts);
+	/** It goes for where it sees its quarry, or last did. */
+	const afterThem =
+		alert.state === 'spotted' &&
+		!!alert.at &&
+		!flees &&
+		!glimpsed &&
+		!detour &&
+		!watchingHouse &&
+		!shelteredAt &&
+		!blockedBy;
 
 	// The way there.
 	let flies: Landing | null = null;
@@ -1103,9 +1330,18 @@ export function stepScout(
 		const roof = roofOf(sky, goal.at);
 		const to: Landing = roof === undefined ? goal.at : { ...sky.roof(roof)!.free(goal.at), roof };
 		let way = ground.way(here, to);
+		// Where the way ends it could not strike them: it goes where it could, if there is anywhere (#3995).
+		const sideways =
+			afterThem && roof === on
+				? wayAside(was, way.at(-1) ?? here, alert.at!, ground, w)
+				: undefined;
+		if (sideways) way = sideways;
 		const rested = was.flyMs === undefined && !was.claw;
 		const trip = { here, on, goal: to, way, pace: goes, taken: clearOf };
 		const flight = rested ? flightTo(sky, trip) : null;
+		// Not rested, it cannot tell yet whether it could fly up there: as it was.
+		if (hunts && quarry && !watchingHouse && (rested || roof === on))
+			mind = shutOut(mind, !flight && !clawsFrom(was, way.at(-1) ?? here, ground, quarry, w));
 		if (flight) {
 			const k = way.indexOf(flight.from);
 			way = way.slice(0, k + 1);
@@ -1116,7 +1352,13 @@ export function stepScout(
 			}
 		}
 		const stuck = roof !== on && rested && !flight;
-		mind = { ...unstuck(mind), way, thinkMs: SCOUT.thinkMs, ...(stuck ? { stuck } : {}) };
+		mind = {
+			...straightOn(unstuck(mind)),
+			way,
+			thinkMs: SCOUT.thinkMs,
+			...(stuck ? { stuck } : {}),
+			...(sideways && !flight ? { aside: true as const } : {})
+		};
 	}
 	let { way } = mind;
 	while (way.length > 1 && apart(way[0]!, here) < 0.6) way = way.slice(1);
@@ -1125,19 +1367,30 @@ export function stepScout(
 	// Its body: turned the way it goes, or at what it looks at once it is there.
 	const to = way[0] ?? here;
 	const left = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : here), 0);
-	// It never climbs onto its quarry: close enough to reach is close enough.
+	// It never climbs onto its quarry, nor into a sacred Flower of Life it shelters in (#3733).
+	const waitingEdge = !!shelteredAt && !edgeOut && !flees && !glimpsed && !detour && !watchingHouse;
+	/** Stepping to the side to get at its quarry (#3995): it faces the way it goes till it is there. */
+	const aside = !!mind.aside && afterThem;
 	const near =
-		flees || !level(goal.at)
+		flees || aside || !level(goal.at) || !!blockedBy || !!edgeOut
 			? Infinity
-			: has && !watchingHouse
-				? apart(here, alert.at!)
-				: atPlant || (!glimpsed && atEngine(goal.at))
-					? apart(here, goal.at)
-					: Infinity;
+			: waitingEdge
+				? Math.min(apart(here, shelteredAt) - SCOUT.shelter, apart(here, alert.at!) - SCOUT.stand) +
+					SCOUT.stand
+				: has && !watchingHouse
+					? apart(here, alert.at!)
+					: atPlant || (!glimpsed && atEngine(goal.at))
+						? apart(here, goal.at)
+						: Infinity;
 	const short = atPlant ? tend.off : SCOUT.stand;
 	const { fled } = mind;
+	// Hysteresis at the shelter edge so neighbor shoves do not make waiting Scouts twitch.
+	const edgeGap = waitingEdge && was.speed < 0.2 ? 0.3 : 0;
 	const going =
-		!was.flight && near > short && left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
+		!was.flight &&
+		!scoutFiring(was) &&
+		near > short + edgeGap &&
+		left > ((has && !watchingHouse) || aside ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
 		? apart(was.flight.to, here) > 1
 			? toward(here, was.flight.to)
@@ -1156,19 +1409,19 @@ export function stepScout(
 					: was.heading + (sweeping(mind.dwellMs) - sweeping(Math.max(0, mind.dwellMs - dtMs)));
 	const off = wrap(facing - was.heading);
 	const committed = !!was.claw && was.claw.phase !== 'rest';
-	const turn = SCOUT.turn * (committed ? SCOUT.claw.turn : 1) * dt;
+	const turn = speedTuning.turn * (committed ? SCOUT.claw.turn : 1) * dt;
 	const heading = wrap(was.heading + clamp(off, -turn, turn));
 	const room = near < Infinity ? Math.max(0, near - short) : left;
 	// Pulling up behind a quarry on the move, it keeps the quarry's own pace.
 	const pull =
-		has && !watchingHouse && !flees && fled
+		has && !watchingHouse && !flees && !waitingEdge && !blockedBy && fled
 			? Math.max(0, fled.x * Math.sin(heading) + fled.z * Math.cos(heading))
 			: 0;
 	const wish = going
 		? Math.min(goes, pull + Math.sqrt(2 * SCOUT.brake * room)) *
 			Math.max(SCOUT.about, Math.cos(wrap(toward(here, to) - heading)))
 		: 0;
-	const speed = eased(was.speed, wish, (wish > was.speed ? SCOUT.accel : SCOUT.brake) * dt);
+	const speed = eased(was.speed, wish, (wish > was.speed ? speedTuning.accel : SCOUT.brake) * dt);
 	const gone = Math.min(speed * dt, going ? left : 0);
 	const ahead = {
 		x: here.x + Math.sin(heading) * gone,
@@ -1197,7 +1450,7 @@ export function stepScout(
 	const steps = Math.floor(walked / SCOUT.stride) > Math.floor(was.walked / SCOUT.stride);
 
 	// Its claw, at what it sees in reach.
-	const moved: Scout = {
+	let moved: Scout = {
 		...unroofed(was),
 		position,
 		heading,
@@ -1209,34 +1462,119 @@ export function stepScout(
 		...standing(sky, was, position, flies, dtMs),
 		...(on === undefined ? {} : { roof: on })
 	};
+	// Never claw at somebody in or behind its own Flower of Life (#3733): a claw going up is called off.
+	const barred = holdsFire(shelter, [moved.position], [quarry?.position, has ? alert.at : null]);
 	let claw = was.claw && { ...was.claw, ms: was.claw.ms + dtMs };
+	if (barred && claw && claw.phase !== 'rest') claw = null;
 	let struck = false;
 	let clawed: Vec3 | undefined;
 	const tears = () => !going && level(goal.at) && wallInReach(moved, quarry!, w, fallen);
+	const clawTiming = scoutEdgeClaw(edge);
+	const floorY = on === undefined ? position.y : sky.roof(on)!.surface(position.x, position.z);
+	// Its discs (#3895), at one it sees and cannot get to. They come before tearing at the wall in the way.
+	const aims =
+		armed && hunts && mind.shut && quarry && !barred && !moved.flight && scoutUp(moved)
+			? inReach(moved, quarry, w, 0, floorY)
+				? null
+				: quarry.position
+			: null;
+	const shot = stepScoutDiscs(
+		{ ...moved, ...(was.discs ? { discs: was.discs } : {}) },
+		aims,
+		!claw,
+		w.sight,
+		dtMs
+	);
+	if (shot.discs) moved = { ...moved, discs: shot.discs };
 	if (
 		!claw &&
+		!scoutFiring(moved) &&
+		!barred &&
 		!moved.flight &&
 		!flees &&
 		has &&
 		quarry &&
-		(inReach(moved, quarry, w, 0) || tears())
+		(inReach(moved, quarry, w, 0, floorY) || tears())
 	)
 		claw = { phase: 'raise', ms: 0 };
-	else if (claw?.phase === 'raise' && claw.ms >= SCOUT.claw.raiseMs)
+	else if (claw?.phase === 'raise' && claw.ms >= clawTiming.raiseMs)
 		claw = { phase: 'swipe', ms: 0 };
 	else if (claw?.phase === 'swipe' && claw.ms >= SCOUT.claw.swipeMs) {
-		struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack);
+		struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack, floorY);
 		if (!struck) clawed = clawTip(moved);
 		claw = { phase: 'rest', ms: 0 };
-	} else if (claw?.phase === 'rest' && claw.ms >= SCOUT.claw.restMs) claw = null;
+	} else if (claw?.phase === 'rest' && claw.ms >= clawTiming.restMs) claw = null;
 
 	return {
 		...bleeding(was, { ...moved, claw }, w, dtMs),
 		...(steps ? { step: position } : {}),
 		...(looked.raised ? { raised: looked.raised } : {}),
 		...(struck ? { struck: true as const } : {}),
-		...(clawed ? { clawed } : {})
+		...(clawed ? { clawed } : {}),
+		...(shot.fires ? { fires: shot.fires } : {})
 	};
+}
+
+/** Whether its claw would reach `q` from `spot`, turned to them (#3895). */
+function clawsFrom(
+	s: Scout,
+	spot: Spot,
+	ground: OpenGround,
+	q: ScoutQuarry,
+	w: ScoutWorld
+): boolean {
+	const position = onGround(ground, spot);
+	return inReach({ ...s, position, heading: toward(position, q.position) }, q, w, 0);
+}
+
+/**
+ * The way to where its claw would reach `at` with nothing between (#3995), when it would not
+ * from `end`, where its way there comes out: a pillar can be in the way at `end` and not a
+ * step to the side. None at all to go when here will do; undefined when `end` will, or
+ * nowhere will. It goes by `at`, where it believes its quarry is, and what stands there.
+ */
+function wayAside(
+	s: Scout,
+	end: Spot,
+	at: Vec3,
+	ground: OpenGround,
+	w: ScoutWorld
+): Spot[] | undefined {
+	const q: ScoutQuarry = { position: at, afoot: true };
+	const strikes = (p: Spot) => clawsFrom(s, p, ground, q, w);
+	if (strikes(end)) return undefined;
+	if (strikes(s.position)) return [];
+	const spots: Spot[] = [];
+	for (let k = 0; k < STRIKE.round; k++) {
+		const a = (k * 2 * Math.PI) / STRIKE.round;
+		// As near what stands there as its body goes, nearer than its way is laid.
+		const p = ground.out({
+			x: at.x + Math.sin(a) * SCOUT.stand,
+			z: at.z + Math.cos(a) * SCOUT.stand
+		});
+		if (apart(p, at) <= SCOUT.claw.reach && apart(ground.free(p), p) < STRIKE.lean) spots.push(p);
+	}
+	const spot = spots.sort((a, b) => apart(a, end) - apart(b, end)).find(strikes);
+	if (!spot) return undefined;
+	const way = ground.way(s.position, spot);
+	return apart(way.at(-1) ?? s.position, spot) < STRIKE.lean ? [...way, spot] : undefined;
+}
+
+/** `mind` with no step to the side to take (#3995). */
+function straightOn(mind: ScoutMind): ScoutMind {
+	if (!mind.aside) return mind;
+	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = { ...mind };
+	delete out.aside;
+	return out;
+}
+
+/** `mind` with its quarry out of its reach, or not (#3895). */
+function shutOut(mind: ScoutMind, shut: boolean): ScoutMind {
+	if (shut === !!mind.shut) return mind;
+	if (shut) return { ...mind, shut };
+	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = { ...mind };
+	delete out.shut;
+	return out;
 }
 
 /** The building whose roof `p` is on (#3301): a place it knows only on plan is on the ground. */
@@ -1265,12 +1603,13 @@ function landsBy(s: Scout): Taken[] {
 	return [at, { x, y: s.position.y, z, by }];
 }
 
-/** `s` with nothing of its flight or its roof on it, for this step to say again. */
+/** `s` with nothing of its flight, its roof or its discs on it, for this step to say again. */
 function unroofed(s: Scout): Scout {
 	const out: { -readonly [K in keyof Scout]: Scout[K] } = { ...s };
 	delete out.flight;
 	delete out.roof;
 	delete out.flyMs;
+	delete out.discs;
 	return out;
 }
 
@@ -1366,13 +1705,19 @@ function wayLeft(s: Scout): number {
  * each other against its corners (#3618): the one closer along its own way (tie-broken
  * by id) keeps its line and the other yields, forming a strict total order.
  */
-function apartSplit(a: Scout, b: Scout): readonly [number, number] {
-	// A Soldier (#3424) or a Shock Trooper (#3425) is never shoved along, but by an Enforcer (#3426), nor is a Royal Command Battloid (#3432) at all: whoever is by it gives way.
-	if (a.kind || b.kind) {
+function apartSplit(a: Scout, b: Scout, held?: number): readonly [number, number] {
+	// One the Regis is in (#3916) stands where it is, but from under an Enforcer's feet.
+	if ((a.id === held && !b.enforcer) || (b.id === held && !a.enforcer))
+		return a.id === held ? [0, b.royal ? 0 : 1] : [a.royal ? 0 : 1, 0];
+	// A Royal Command Battloid (#3432) is never shoved along, nor is an Enforcer (#3426), which shoves the rest. A Soldier (#3424) or a Shock Trooper (#3425) gives way to neither a Scout nor a Royal.
+	if (a.enforcer || b.enforcer || a.royal || b.royal || !a.kind !== !b.kind) {
 		const yields = (s: Scout, o: Scout) =>
 			s.enforcer || s.royal ? 0 : o.enforcer ? 1 : s.kind ? 0 : 1;
 		return [yields(a, b), yields(b, a)];
 	}
+	// Two of those are as good as two Scouts to each other (#3967), but one half out of the ground stays over its hole.
+	const holed = (s: Scout) => !!s.trooper && s.trooper.phase !== 'up';
+	if (holed(a) || holed(b)) return [holed(a) ? 0 : 1, holed(b) ? 0 : 1];
 	// Stationary or airborne bodies share the shove symmetrically.
 	if (a.speed <= 0.1 || b.speed <= 0.1 || !a.mind.way.length || !b.mind.way.length)
 		return [0.5, 0.5];
@@ -1390,7 +1735,9 @@ export function scoutsApart(
 	scouts: readonly Scout[],
 	w: ScoutWorld,
 	dtMs: number,
-	fallen?: (building: number) => boolean
+	fallen?: (building: number) => boolean,
+	/** The one the Regis is in (#3916), which nobody shoves along. */
+	held?: number
 ): readonly Scout[] {
 	const { least: one, giant, give } = SCOUT.apart;
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
@@ -1413,7 +1760,7 @@ export function scoutsApart(
 				d > 1e-6
 					? [(a.position.x - b.position.x) / d, (a.position.z - b.position.z) / d]
 					: [Math.sin(turn), Math.cos(turn)];
-			const [mine, theirs] = apartSplit(a, b);
+			const [mine, theirs] = apartSplit(a, b, held);
 			const [p, q] = [(least - d) * mine, (least - d) * theirs];
 			by[i] = { x: by[i]!.x + x * p, z: by[i]!.z + z * p };
 			by[j] = { x: by[j]!.x - x * q, z: by[j]!.z - z * q };
@@ -1433,7 +1780,9 @@ export function scoutsApart(
 			return s.flight.drops || sky.over(s.position, to) > s.position.y
 				? s
 				: { ...s, position: { ...to, y: s.position.y } };
-		const floor = (s.roof === undefined ? null : sky.roof(s.roof)) ?? sky.ground;
+		// A Soldier goes between cars, where a Scout goes over them.
+		const street = s.kind === 'soldier' ? soldierGround(w.layout, w.world, fallen) : sky.ground;
+		const floor = (s.roof === undefined ? null : sky.roof(s.roof)) ?? street;
 		const spot = stepOn(floor, s.position, to, (give * dtMs) / 1000);
 		return { ...s, position: { ...spot, y: s.position.y } };
 	});

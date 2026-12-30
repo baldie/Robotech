@@ -71,12 +71,17 @@ export function drawTunnel(t: Tunnel, tile: (x: number, z: number) => Geo, marki
 
 	// The covered stretch, piece by piece.
 	for (let a = w.portal; a < e.portal - 1e-6; a += STRETCH) {
-		const b = Math.min(e.portal, a + STRETCH);
+		const last = a + STRETCH >= e.portal - 1e-6;
+		const b = last ? e.portal : a + STRETCH;
 		const g = tile((a + b) / 2, t.z);
-		// The road between the walkways, and the walkways.
+		// The road between the walkways, and the walkways: skip inner stretch
+		// joints, keep the end faces at the two portals (#3780).
+		const ends: ('x0' | 'x1')[] = [];
+		if (a > w.portal) ends.push('x0');
+		if (!last) ends.push('x1');
 		facing(g, [a, y, t.z0 + ww], [b, y, t.z0 + ww], [b, y, t.z1 - ww], [a, y, t.z1 - ww], UP, road);
-		g.box(a, b, y, y + rise, t.z0, t.z0 + ww, walk, walk, { skip: ['z0', 'x0', 'x1'] });
-		g.box(a, b, y, y + rise, t.z1 - ww, t.z1, walk, walk, { skip: ['z1', 'x0', 'x1'] });
+		g.box(a, b, y, y + rise, t.z0, t.z0 + ww, walk, walk, { skip: ['z0', ...ends] });
+		g.box(a, b, y, y + rise, t.z1 - ww, t.z1, walk, walk, { skip: ['z1', ...ends] });
 		// The walls, facing in, and the ceiling, facing down.
 		facing(g, [a, y, t.z0], [b, y, t.z0], [b, roof, t.z0], [a, roof, t.z0], [0, 0, 1], wall);
 		facing(g, [a, y, t.z1], [b, y, t.z1], [b, roof, t.z1], [a, roof, t.z1], [0, 0, -1], wall);

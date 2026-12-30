@@ -20,9 +20,14 @@ import { HOME_IDS, isHurt, kindOf, type HomeId } from './homePlans';
 import { homePrefab } from './homePrefabs';
 
 export const BLOCKS = {
-	/** How far a back lane runs from the main street, middle to middle (m), and its road's width. */
-	lane: 86,
-	width: 6,
+	/** How far the inner downtown/suburban cross streets run from main (m), and their width. */
+	lane: 88,
+	width: 7,
+	/** How far the outer residential/outskirts dirt lanes run from main (m), and their width. */
+	outerLane: 172,
+	outerWidth: 6,
+	/** Paved apron past the outer downtown cross streets before transitioning to dirt (m). */
+	pavedPad: 10,
 	/** Two homes of a row stand at least this far apart, and the end ones this far off the side street's pavement (m). */
 	gap: 8,
 	end: 2,
@@ -33,23 +38,55 @@ export const BLOCKS = {
 type Rnd = () => number;
 const cm = (v: number) => Math.round(v * 100) / 100;
 
-/** The back lanes between the outer two of `sides` (the side streets, west to east). */
+/** The east-west cross streets between the outer two of `sides` (west to east): two inner streets (paved across downtown, dirt on the flanks) and two outer dirt lanes (#3815). */
 export function lanesOf(sides: readonly Street[]): Street[] {
 	const [west, east] = [sides[0]!, sides.at(-1)!];
-	return [-1, 1].map((s): Street => ({
+	const dtWest = sides[1]!;
+	const dtEast = sides.at(-2)!;
+	const pavedX: readonly [number, number] = [
+		dtWest.at - BLOCKS.pavedPad,
+		dtEast.at + BLOCKS.pavedPad
+	];
+	const inner = [-1, 1].map((s): Street => ({
 		axis: 'x',
 		at: s * BLOCKS.lane,
 		width: BLOCKS.width,
 		median: 0,
 		from: west.at,
-		to: east.at
+		to: east.at,
+		paved: pavedX
 	}));
+	const outer = [-1, 1].map((s): Street => ({
+		axis: 'x',
+		at: s * BLOCKS.outerLane,
+		width: BLOCKS.outerWidth,
+		median: 0,
+		from: west.at,
+		to: east.at,
+		paved: null
+	}));
+	return [...inner, ...outer];
 }
 
-/** The ground the four blocks and their lanes take: nothing else is built on it. */
+/** The ground the sixteen city blocks and their lanes take: standing ruins and the wrecked Alpha stay outside it (#3815). */
 export function middleOf(sides: readonly Street[]): Rect {
-	const z = BLOCKS.lane + BLOCKS.width / 2 + SIDEWALK;
+	const z = BLOCKS.outerLane + BLOCKS.outerWidth / 2 + SIDEWALK;
 	return { x0: sides[0]!.at, x1: sides.at(-1)!.at, z0: -z, z1: z };
+}
+
+/** The four central downtown blocks bounded by the inner paved grid (#3815). */
+export function downtownOf(sides: readonly Street[]): Rect {
+	const z = BLOCKS.lane + BLOCKS.width / 2 + SIDEWALK;
+	return { x0: sides[1]!.at, x1: sides.at(-2)!.at, z0: -z, z1: z };
+}
+
+/** The west and east flanking residential zones holding the four suburban home blocks (#2912, #3815). */
+export function homeZonesOf(sides: readonly Street[]): readonly [Rect, Rect] {
+	const z = BLOCKS.lane + BLOCKS.width / 2 + SIDEWALK;
+	return [
+		{ x0: sides[0]!.at, x1: sides[1]!.at, z0: -z, z1: z },
+		{ x0: sides.at(-2)!.at, x1: sides.at(-1)!.at, z0: -z, z1: z }
+	];
 }
 
 /** One home and the yard that goes with it. */
@@ -70,14 +107,17 @@ interface Row {
 	readonly front: 'z0' | 'z1';
 }
 
-/** The blocks' rows: west to east, each block's main street row then its lane's, the low z half first. */
+/** The blocks' rows: west and east suburban columns flanking downtown, each block's main street row then its lane's, the low z half first. */
 function rowsOf(main: Street, sides: readonly Street[]): Row[] {
 	const near = main.width / 2 + SIDEWALK;
 	const far = BLOCKS.lane - BLOCKS.width / 2 - SIDEWALK;
 	const mid = (near + far) / 2;
+	const pairs: readonly (readonly [Street, Street])[] = [
+		[sides[0]!, sides[1]!],
+		[sides.at(-2)!, sides.at(-1)!]
+	];
 	return [-1, 1].flatMap((s) =>
-		sides.slice(1).flatMap((east, k): Row[] => {
-			const west = sides[k]!;
+		pairs.flatMap(([west, east]): Row[] => {
 			const x0 = west.at + west.width / 2 + SIDEWALK;
 			const x1 = east.at - east.width / 2 - SIDEWALK;
 			const z = (a: number, b: number) => ({

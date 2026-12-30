@@ -16,7 +16,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FOE_LOOKS, PODS, type FoeModelId } from '../core/foes/pods';
+import { FOE_LOOKS, PODS, intruderModel, type FoeModelId } from '../core/foes/pods';
 import { createMissionView } from './mission';
 
 // The power armour's model: a root with one part, as the glTF loader gives it.
@@ -115,4 +115,42 @@ describe('each foe draws one model (#2010)', () => {
 				frame(true);
 				expect(drawn(view.intruder)).toEqual([partOf(lead)]);
 			});
+});
+
+describe('the space chase undoes the city pose (#3944)', () => {
+	it('a pod posed in the city flies rigid again once back in space', async () => {
+		const scene = new Scene(engine);
+		scene.activeCamera = new FreeCamera('eye', new Vector3(0, 20, -100), scene);
+		const view = createMissionView(scene, { pods: PODS, podWalk: true });
+		const model = intruderModel(PODS);
+		const walking = { model, walking: true, lift: 3, roll: 0.4 } as never;
+		const space = {
+			phase: 'chase',
+			travelled: 0,
+			intruder: { position: at(0), orientation: still, visible: true }
+		} as never;
+		const hang = () => {
+			const part = scene.getMeshByName(partOf(model))!;
+			return part.parent as TransformNode;
+		};
+		scene.render();
+		const frame = (look?: unknown) => {
+			if (look) view.lead(at(0), at(0), still, 1, false, look as never);
+			else view.update(space, space, 1);
+			scene.render();
+		};
+		await vi.waitFor(
+			() => {
+				frame();
+				expect(scene.getMeshByName(partOf(model))).toBeTruthy();
+			},
+			{ timeout: 10_000, interval: 5 }
+		);
+		frame();
+		const rest = { y: hang().position.y, roll: hang().rotation.z };
+		frame(walking);
+		frame();
+		expect(hang().position.y).toBe(rest.y);
+		expect(hang().rotation.z).toBe(rest.roll);
+	});
 });

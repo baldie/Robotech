@@ -15,17 +15,26 @@ import { reachOf } from '../collision/reach';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { FootSurroundings } from '../onfoot/exit';
-import { besideBike, lyingWorld, windowed, type Run, type RunRules, type RunStep } from '../run';
+import {
+	besideBike,
+	lyingWorld,
+	repairNow,
+	windowed,
+	type Run,
+	type RunRules,
+	type RunStep
+} from '../run';
 import { fallenBox } from '../worldStep';
 import { CELLS, tankFull, withCells, type Cells } from './cells';
 import { beadsOf, BELT, fits, PICKUP, spent, strewn, type Droplet, type Flying } from './pickups';
 
 // ---- Filling the tank ----
 
-/** Whether the pilot, beside the Cyclone, has something to pour in it and there is room. */
+/** Whether the pilot, beside the Cyclone, has something to pour in it and there is room. With a repair kit in hand beside a hurt Cyclone (#3435), repair goes first. */
 export function fillNow(run: Run, rules: RunRules): boolean {
 	const { cells, tank } = run;
 	if (!cells || !tank || tankFull(tank)) return false;
+	if (repairNow(run, rules) === 'repair') return false;
 	return (cells.belt > 0 || !!cells.pod) && besideBike(run, rules);
 }
 
@@ -53,7 +62,9 @@ export function holdFill(
 		readonly holding: boolean;
 		readonly tapped: boolean;
 		readonly up: boolean;
-	}
+	},
+	/** Something else has the Use (#3438). */
+	taken = false
 ): Filling {
 	const { cells, tank } = run;
 	if (!cells || !tank) return { run, offered: false, taps: false, told: {} };
@@ -62,7 +73,7 @@ export function holdFill(
 	const { deaf: was } = cells;
 	const over = used || up || (was === 'held' && !holding);
 	const deaf = !was || over ? undefined : holding ? 'held' : was;
-	const offered = fillNow(run, rules);
+	const offered = !taken && fillNow(run, rules);
 	const taps = offered && tapped;
 	if (!offered || !holding || deaf) {
 		const still = cells.pourMs === undefined && was === deaf;
@@ -89,13 +100,10 @@ export function holdFill(
 			deaf
 		})
 	};
-	// Till #3435, a canister or a pod poured in mends what the armour took (#2915). Droplets never do.
-	const mends =
-		(!!pod && !left) ||
-		Math.ceil(cells.whole / CELLS.cell) > Math.ceil(poured.cells!.whole / CELLS.cell);
+	// Refuelling never mends the Cyclone (#3435): only fills the tank; a repair kit mends it.
 	const last = !fillNow(poured, rules);
 	return {
-		run: mends ? (rules.drive?.code.mended(poured, rules) ?? poured) : poured,
+		run: poured,
 		offered,
 		taps,
 		told: {
@@ -181,15 +189,46 @@ function strew(
 	amounts: readonly number[],
 	clock: number,
 	/** No nearer it than this (m). */
-	clear = 0
+	clear = 0,
+	/** Extra guard on where a droplet may land. */
+	allow: (x: number, z: number) => boolean = () => true
 ): Droplet[] {
 	const from = lifted(about);
 	const open = (x: number, z: number) => {
+		if (!allow(x, z)) return null;
 		const at = floorAt(world, x, about.y, z);
 		return at && clearWay(world, { ...from, y: from.y + 0.4 }, lifted(at)) ? at : null;
 	};
 	const spots = strewn(about, amounts.length, open, clear);
 	return amounts.map((ticks, k) => ({ at: spots[k]!, from, ticks, downAt: clock }));
+}
+
+/** `ticks` there was no room for, loose round `feet` or on what is under them (#3546). */
+function looseBy(world: FootSurroundings, feet: Vec3, ticks: number, clock: number): Droplet[] {
+	const from = lifted(feet);
+	return strew(world, landed(feet, world), beadsOf(ticks), clock).map((d) => ({ ...d, from }));
+}
+
+/** `run` with `ticks` it had no room for loose at the pilot's feet, or by the Cyclone they ride (#3966). */
+export function spilled(run: Run, rules: RunRules, ticks: number): Run {
+	const by = run.drive ?? run.foot?.position;
+	if (!run.cells || !by || ticks < 1e-6) return run;
+	const world = windowed(lyingWorld(run, rules, false), run, rules);
+	const loose = looseBy(world, { x: by.x, y: by.y, z: by.z }, ticks, run.clock);
+	return {
+		...run,
+		cells: withCells(run.cells, { droplets: [...(run.cells.droplets ?? []), ...loose] })
+	};
+}
+
+/** Building whose lot (or fallen rubble pile) covers `(x, z)` within `pad` m, or -1. */
+function buildingAt(x: number, z: number, rules: RunRules, pad = 0): number {
+	const layout = rules.scouts?.world.layout;
+	if (!layout) return -1;
+	return layout.buildings.findIndex(({ lot }, id) => {
+		const l = rules.ruins?.fallen(id) ? (fallenBox(layout, id) ?? lot) : lot;
+		return x > l.x0 - pad && x < l.x1 + pad && z > l.z0 - pad && z < l.z1 + pad;
+	});
 }
 
 /** Where what a dead Invid leaves comes down: under it, or past the side of the house it is on, in or under. */
@@ -200,10 +239,7 @@ function groundBy(at: Vec3, rules: RunRules): Vec3 | null {
 	const out = 0.9;
 	// Twice over, for two houses side by side.
 	for (let pass = 0; pass < 3; pass++) {
-		const hit = layout.buildings.findIndex(({ lot }, id) => {
-			const l = rules.ruins?.fallen(id) ? (fallenBox(layout, id) ?? lot) : lot;
-			return x > l.x0 - 0.3 && x < l.x1 + 0.3 && z > l.z0 - 0.3 && z < l.z1 + 0.3;
-		});
+		const hit = buildingAt(x, z, rules, 0.3);
 		if (hit < 0) break;
 		const { lot } = layout.buildings[hit]!;
 		const l = rules.ruins?.fallen(hit) ? (fallenBox(layout, hit) ?? lot) : lot;
@@ -221,12 +257,13 @@ function groundBy(at: Vec3, rules: RunRules): Vec3 | null {
 /** What the Scouts that went down this step leave (#3436): always the same, whatever it was that killed them. */
 function left(step: RunStep, rules: RunRules, world: () => FootSurroundings): Droplet[] {
 	const each = Array.from({ length: PICKUP.scoutBeads }, () => PICKUP.scout / PICKUP.scoutBeads);
+	const outside = (x: number, z: number) => buildingAt(x, z, rules) < 0;
 	return (step.scouts?.down ?? []).flatMap((body) => {
 		const about = groundBy(body, rules);
 		if (!about) return [];
 		// Out of the body itself, wherever that is.
 		const from = { ...body, y: body.y + 0.8 };
-		return strew(world(), about, each, step.run.clock, PICKUP.scoutOff).map((d) => ({
+		return strew(world(), about, each, step.run.clock, PICKUP.scoutOff, outside).map((d) => ({
 			...d,
 			from
 		}));
@@ -288,12 +325,10 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 		}
 		if (can) got.cans++;
 		else got.beads++;
-		// The rest of one that only part fitted is loose at their feet, or falls from there to what is under them (#3546).
+		// The rest of one that only part fitted is loose at their feet.
 		const rest = f.ticks - taken;
 		if (rest > 1e-6) {
-			const from = lifted(taker.feet);
-			const under = landed(taker.feet, world());
-			lay.push(...strew(world(), under, beadsOf(rest), clock).map((d) => ({ ...d, from })));
+			lay.push(...looseBy(world(), taker.feet, rest, clock));
 		}
 	}
 
@@ -340,8 +375,12 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 			? {}
 			: { hand: { ...hand, dropped: stays, next } })
 	};
-	const told = got.cans || got.beads ? { cells: { ...step.cells, gathered: got } } : {};
-	return { ...step, run: caught(out), ...told };
+	const told = {
+		...(got.cans || got.beads ? { gathered: got } : {}),
+		...(stays.length < dropped.length ? { lifted: true as const } : {})
+	};
+	const says = told.gathered || told.lifted ? { cells: { ...step.cells, ...told } } : {};
+	return { ...step, run: caught(out), ...says };
 }
 
 /** Run dry and still rolling, the engine catches once there is enough in the tank for it to be worth it. */

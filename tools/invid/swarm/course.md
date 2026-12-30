@@ -1,8 +1,8 @@
 # The swarm course as a gate
 
-Plays shipped, A and B through the same obstacles and fails if any of them breaks
-(#3510), as `tools/regult/course` does for the Regult. It adds no simulation:
-`scenarios.md` stages and plays a case, `jams.md` watches it.
+Plays shipped, A, B and C (Directed, Earth's default) through the same obstacles and
+fails if any of them breaks (#3510, #3514), as `tools/regult/course` does for the Regult.
+It adds no simulation: `scenarios.md` stages and plays a case, `jams.md` watches it.
 
 ```
 npx tsx tools/invid/swarm/course.ts                                  # what CI plays, about 110 s
@@ -26,6 +26,8 @@ times (a fourth if something was seen), the two endings twice.
 | `lost`, 3 | Losing the quarry |
 | `decoy`, 5 | A cracked cell |
 | `choke`, 16 | The live cap. Also the control for jams: they are up against each other and get through |
+| `routes`, 5 (1 Soldier) | Small directed swarm: live Soldier orders in `shipped` and `C`, muted control in `A` and `B` (#3514) |
+| `loss/development-01/routes-stand/n5l1` | Commander loss at tick 210: `cutStrings` clears authority with no stale orders and clean recovery (#3514) |
 | `ends/killed`, `ends/cleared` | A run that has to stop before its horizon |
 
 `NEEDS` is held against what happened in the runs, not against their names: a decoy
@@ -56,10 +58,10 @@ Nothing here is about balance or frame time.
 
 | File | What | Alone, s |
 |---|---|---|
-| `course.test.ts` | ci:fast: one Scout, the endings, the rules on made-up results | 8 of tests |
-| `course.{shipped,a,b}.sweep.test.ts` | The course in one mode each, for CI's shards to share out | 66 each |
+| `course.test.ts` | ci:fast: one Scout in Directed (`C`), the endings, the rules on made-up results | 8 of tests |
+| `course.{shipped,a,b,c}.sweep.test.ts` | The course in one mode each, for CI's shards to share out | ~70 each |
 | `course.broken.sweep.test.ts` | The ground broken under them: a wall no way knows of is a `loop`, being thrown 9 m is `illegal`, and whole ground passes | 44 |
-| `course.found.sweep.test.ts` | The `#3619` house-post cases from `course.found.json` | 9 |
+| `course.found.sweep.test.ts` | The `#3619` house-post cases (shipped & Directed) and `#3618` narrow-opening regression (Directed) | ~18 |
 
 Vitest finds them by name, so the workflow needed no change. The seconds are from a
 cloud session with four at once, on 2026-12-28.
@@ -67,10 +69,7 @@ cloud session with four at once, on 2026-12-28.
 **Holdout towns** cannot be named here: every case comes from `casesOf('development', …)`
 and every seed from the `course` key, which opens nothing else (`protocol.md`).
 
-## Known, and not in CI
+## Known regressions guarded
 
-- **#3618:** two Scouts wedge in an opening for good. `choke` fails at 3 and 5 Scouts in
-  the first town and at 5 in the second, so a wider run exits 1 until it is fixed. CI plays `choke` at 16
-  alone, which passes; add 3 to `PLAN` with the fix.
-
-C and the directed comparisons join in the final integration ticket.
+- **#3618** (narrow-opening wedging): fixed in `#3622`; guarded at 3 Scouts in `course.found.sweep.test.ts` under Directed (`C`) and in `scenarios.sweep.test.ts`.
+- **#3619** (house-post shoving and shuttle): fixed in `#3632`; guarded in `course.found.sweep.test.ts` under both `shipped` and Directed (`C`).

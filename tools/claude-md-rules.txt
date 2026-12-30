@@ -130,3 +130,7 @@
 **Day 7 and day 13.**
 **Restart.**
 **Start.**
+**`ci:fast --shard <n>/<count>`**
+**`ci:fast --no-tests`**
+**One longer look a day.**
+**Slow loads**

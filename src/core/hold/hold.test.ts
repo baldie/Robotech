@@ -17,6 +17,7 @@ describe('the shared hold (#1764)', () => {
 			mine: 350,
 			throw: 350,
 			pull: 2000,
+			salvage: 2500,
 			fill: 500
 		});
 		expect(holdMs('repair')).toBe(5000);

@@ -81,7 +81,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pickPull: 'Pick up · Hold: Pull',
 	// The Cyclone's tank (#3436): a hold pours in what the pilot carries.
 	fill: 'Hold: Fill tank',
-	pickFill: 'Pick up · Hold: Fill tank'
+	pickFill: 'Pick up · Hold: Fill tank',
+	// A shining part (#3438): a hold takes the scrap in it.
+	salvage: 'Hold: Salvage',
+	pickSalvage: 'Pick up · Hold: Salvage'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
@@ -116,7 +119,7 @@ export function pickUse(
 		: { centre: offer, side: null };
 }
 
-/** The offers whose hold does something (the repair, #446; the lift, #1730; the beacon's plant, #1868; a mine's, #2901; a throw's, #2900; a pull's, #3227; the tank's, #3436): the ring is theirs. */
+/** The offers whose hold does something (the repair, #446; the lift, #1730; the beacon's plant, #1868; a mine's, #2901; a throw's, #2900; a pull's, #3227; the tank's, #3436; a part's scrap, #3438): the ring is theirs. */
 export const holdOffer = (offer: ExitOffer) =>
 	offer === 'repair' ||
 	offer === 'inRepair' ||
@@ -129,7 +132,16 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'pull' ||
 	offer === 'pickPull' ||
 	offer === 'fill' ||
-	offer === 'pickFill';
+	offer === 'pickFill' ||
+	offer === 'salvage' ||
+	offer === 'pickSalvage';
+
+/**
+ * The offers that move the prompt out of the screen's centre (#3820): a canister
+ * to throw covered the aiming reticle there. Its cap, ring and word go together
+ * to the bottom right; every other offer stays in the centre.
+ */
+export const cornerOffer = (offer: ExitOffer) => offer === 'throw' || offer === 'pickThrow';
 
 /** The mash's words on touch (#2355), where the prompt itself is tapped. */
 export const TAP_TO_THROW = 'Tap fast to throw';

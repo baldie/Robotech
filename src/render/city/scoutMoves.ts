@@ -3,7 +3,9 @@
 // from across a street. It decides nothing. Every number is a guess (taste:
 // pacing, silhouettes), not yet seen by David.
 import { isSmoking } from '../../core/combat/damage';
-import { clawLift, limps, SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
+import type { RegisLine } from '../../core/earth/regis';
+import { clawLift, limps, SCOUT, scoutEdgeClaw, scoutUp, type Scout } from '../../core/earth/scout';
+import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
 import { between, type BodyMove, type LegTurns, type ScoutLegs } from './scoutLegs';
 import type { ScoutModel } from './scoutModel';
 
@@ -131,6 +133,8 @@ const CARRIAGE: Record<Mood, Carriage> = {
 		dim: 0.6
 	}
 };
+/** How a claw goes out as the Regis speaks through it (#3916), added to how it holds it reared up. */
+const SAID: Arm = { ahead: -0.2, raise: 0.08, over: 0, swing: -0.35, open: -0.1, thumb: -0.2 };
 /** Its claws at work among the vines: how far they open and shut (radians), and how often (ms). */
 const WORK = { by: 0.07, everyMs: 2600 } as const;
 /** The arm that strikes: up where it can be seen coming, then down on what is in front. */
@@ -167,6 +171,8 @@ export interface Motion {
 	air: number;
 	/** Ms since it went down; 0 while it is up. */
 	fallen: number;
+	/** The Regis speaking through it (#3916). */
+	readonly says: Says;
 }
 
 /** How flat out it goes on its rounds, of a chase's 1. */
@@ -188,7 +194,8 @@ export function settledOn(s: Scout): Motion {
 		run: strideOf(s.speed),
 		pivot: 0,
 		air: s.flight?.legs ?? 0,
-		fallen: scoutUp(s) ? 0 : FALL.goneMs
+		fallen: scoutUp(s) ? 0 : FALL.goneMs,
+		says: saysNothing()
 	};
 }
 
@@ -205,8 +212,9 @@ const turned = (s: Scout) => {
 /** Radians in one step that is turning flat out (core's 60 Hz). */
 const FLAT_OUT = SCOUT.turn / 60;
 
-/** `m` `ms` on, after `s`. */
-export function followScout(m: Motion, s: Scout, ms: number): void {
+/** `m` `ms` on, after `s`, the Regis speaking `line`. */
+export function followScout(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void {
+	followSays(m.says, line, s.id, ms);
 	// As core has it; killed up there, its legs go limp.
 	m.air = s.flight?.legs ?? m.air * Math.exp(-ms / EASE.legs);
 	if (!scoutUp(s)) {
@@ -215,7 +223,8 @@ export function followScout(m: Motion, s: Scout, ms: number): void {
 		return;
 	}
 	const by = (tau: number) => 1 - Math.exp(-ms / tau);
-	const now = moodOf(s);
+	// Spoken through (#3916), it rears up as at something it has noticed.
+	const now = line?.who === s.id ? 'notice' : moodOf(s);
 	for (const mood of MOODS)
 		m.mood[mood] +=
 			((mood === now ? 1 : 0) - m.mood[mood]) * by(now === 'tend' ? EASE.tend : EASE.mood);
@@ -268,8 +277,9 @@ export const strikesWith = (s: Scout): 'L' | 'R' => (s.id % 2 ? 'L' : 'R');
 /** How far through its reach a claw is: out as it comes down, then back to its side. */
 export function clawOut(s: Scout): number {
 	const { claw } = s;
-	if (claw?.phase === 'swipe') return 1 - clawLift(claw);
-	if (claw?.phase === 'rest') return 1 - smooth(Math.min(1, claw.ms / SCOUT.claw.restMs));
+	if (claw?.phase === 'swipe') return 1 - clawLift(claw, s.edge);
+	if (claw?.phase === 'rest')
+		return 1 - smooth(Math.min(1, claw.ms / scoutEdgeClaw(s.edge).restMs));
 	return 0;
 }
 
@@ -303,7 +313,7 @@ export function moveScout(
 	const limp = limps(s) ? walks : 0;
 	const sag = limp * sagAt(round + bad / 2);
 	const out = clawOut(s);
-	const lift = clawLift(s.claw);
+	const lift = clawLift(s.claw, s.edge);
 	// Low over its feet it lifts them less: its knees are close under its shell.
 	const low = Math.min(0, c.up) - 0.08 * hurt - 0.12 * (out + lift) - LIMP.sag * sag;
 	const high = Math.max(LEAST, mix(...STEP.high, m.run) + low) * walks;
@@ -369,6 +379,7 @@ export function moveScout(
 	model.turn('Eye', 0, eye * up);
 	model.glow(mix(light, 0, flicker) * (1 - fall));
 
+	const said = armsOf(m.says);
 	for (const [leg, late] of [
 		['L', 0],
 		['R', 1]
@@ -388,7 +399,11 @@ export function moveScout(
 		const work = WORK.by * m.mood.tend * Math.sin((s.mind.ms / WORK.everyMs + late / 2) * TURN);
 		const arm = (key: keyof Arm, add = 0) => {
 			const blow = strikes ? RAISED[key] * lift + STRUCK[key] * out : GUARD[key] * (lift + out);
-			return mix(mix((held(key) + add) * free + blow, TUCKED[key], m.air), FALLEN[key], fall);
+			return mix(
+				mix((held(key) + add + SAID[key] * said[leg]) * free + blow, TUCKED[key], m.air),
+				FALLEN[key],
+				fall
+			);
 		};
 		model.turn(`Arm.${leg}`, arm('over'), arm('ahead', swing), arm('raise'));
 		model.turn(`Claw.${leg}`, 0, arm('open', 0.45 * flinch + work), -arm('swing', 0.6 * flinch));

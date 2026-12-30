@@ -17,14 +17,48 @@ import { leadAlive, tellOf, type Lead } from '../../core/guide/lead';
 import type { Projected } from './targetMarker';
 
 /** How long the ! stays up once it has spotted you, ms: then the charge speaks for itself. */
-export const SPOTTED_SHOW_MS = 2600;
+export const SPOTTED_SHOW_MS = 1300;
 
-/** The mark to show: `?` while it searches, `!` for a while after it spots you, else none. */
+/**
+ * How long the ? stays up once it has come up, ms (#3848). Timed from when the
+ * mark first showed, not from `alert.ms`, which restarts each time the foe
+ * hears you again: a running engine would keep the ? up for good. The foe's own
+ * search runs on (`heardMs`: 9 s by default, up to 60 s for an Invid); only the
+ * mark clears sooner.
+ */
+export const HEARD_SHOW_MS = 4500;
+
+/**
+ * The marks' own clock (#3848): when each foe's ? first came up, on the run's
+ * clock, by key. View only; the foe's alert is never touched.
+ */
+export function createMarkAges() {
+	let since = new Map<string, number>();
+	let seen = new Map<string, number>();
+	return {
+		/** Call once a frame before the glyphs are read. */
+		frame() {
+			since = seen;
+			seen = new Map();
+		},
+		/** The glyph for `key` at run clock `now`. */
+		glyph(key: string, state: Awareness | null, msInState: number, now: number): '?' | '!' | null {
+			if (state !== 'heard') return alertGlyph(state, msInState);
+			const from = since.get(key) ?? seen.get(key) ?? now;
+			seen.set(key, from);
+			return now - from < HEARD_SHOW_MS ? '?' : null;
+		}
+	};
+}
+
+/** The mark to show: `?` while it searches (see `createMarkAges` for how long), `!` for a while after it spots you, else none. */
 export function alertGlyph(state: Awareness | null, msInState: number): '?' | '!' | null {
 	if (state === 'heard') return '?';
 	if (state === 'spotted' && msInState < SPOTTED_SHOW_MS) return '!';
 	return null;
 }
+
+export type MarkAges = ReturnType<typeof createMarkAges>;
 
 /** A foe's mark: which foe, and its glyph. */
 export interface AlertMarkOf {
@@ -38,12 +72,17 @@ export interface AlertMarkOf {
  * for each (#972). A foe the song holds (`held`, songMark) shows its note
  * instead (#761).
  */
-export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[] {
+export function alertMarks(
+	run: FoeHolder,
+	held: readonly Lead[],
+	ages: MarkAges = createMarkAges(),
+	now = 0
+): AlertMarkOf[] {
 	const marks: AlertMarkOf[] = [];
-	for (const foe of allFoes(run)) {
+	for (const [i, foe] of allFoes(run).entries()) {
 		if (!leadAlive(foe) || held.includes(foe)) continue;
 		const alert = tellOf(foe)?.alert;
-		const glyph = alert ? alertGlyph(alert.state, alert.ms) : null;
+		const glyph = alert ? ages.glyph(`f${foe.id ?? i}`, alert.state, alert.ms, now) : null;
 		if (glyph) marks.push({ foe, glyph });
 	}
 	return marks;
@@ -52,12 +91,14 @@ export function alertMarks(run: FoeHolder, held: readonly Lead[]): AlertMarkOf[]
 /** The same over each Invid Scout (#2895) that has its quarry, or is looking for it, less those `hidden`, or under the ground (#3425): that shows in the ground. */
 export function scoutMarks(
 	scouts: readonly Scout[] | undefined,
-	hidden: (scout: Scout) => boolean = () => false
+	hidden: (scout: Scout) => boolean = () => false,
+	ages: MarkAges = createMarkAges(),
+	now = 0
 ): { readonly scout: Scout; readonly glyph: '?' | '!' }[] {
 	return (scouts ?? []).flatMap((scout) => {
 		const glyph =
 			scoutUp(scout) && !buried(scout) && !hidden(scout)
-				? alertGlyph(scout.alert.state, scout.alert.ms)
+				? ages.glyph(`s${scout.id}`, scout.alert.state, scout.alert.ms, now)
 				: null;
 		return glyph ? [{ scout, glyph }] : [];
 	});

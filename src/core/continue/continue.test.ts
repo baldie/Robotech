@@ -10,11 +10,12 @@ import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
 import { isRunStart, startRun, type RunStart } from '../net/start';
 import { code, hands } from '../players/hands.checks';
-import { quitRun, stepRun, type Run, type RunRules } from '../run';
+import { applyHit, stepRun, type Run, type RunRules } from '../run';
 import { scoreOf } from '../score/score';
 import { canGoAgain } from '../waves/waves';
 import {
 	carriedOf,
+	clearForTitle,
 	consumeContinue,
 	CONTINUE_KEY,
 	continueSearch,
@@ -22,6 +23,7 @@ import {
 	markContinue,
 	nextBiome,
 	pickContinue,
+	titleReturnUrl,
 	type Carried
 } from './continue';
 
@@ -116,6 +118,18 @@ describe('the hand-off over the reload (#2907)', () => {
 			if (link.includes('cityseed')) expect(pickCitySeed(search, () => 0)).toBe(7);
 		}
 	});
+
+	it('builds a clean title URL stripping biome and staging words, and clears session marks (#3411)', () => {
+		expect(titleReturnUrl('/', '')).toBe('/');
+		expect(titleReturnUrl('/', '?biome=earth&at=chase&wave=won&intro=0')).toBe('/');
+		expect(titleReturnUrl('/game/', '?biome=earth&at=opening&scores=off&toearth=on')).toBe(
+			'/game/?scores=off&toearth=on'
+		);
+		const s = store({ [CONTINUE_KEY]: '{}', 'robotech.skipIntro': '1' });
+		clearForTitle(s);
+		expect(s.getItem(CONTINUE_KEY)).toBeNull();
+		expect(s.getItem('robotech.skipIntro')).toBeNull();
+	});
 });
 
 describe('the score comes with you (#2907, #1590)', () => {
@@ -146,7 +160,9 @@ describe('the score comes with you (#2907, #1590)', () => {
 			...fresh,
 			waves: { ...fresh.waves, kills: WON.kills, worth: WON.worth, beforeMs: WON.ms }
 		});
-		const end = (r: Run) => stepRun(quitRun(r), hands(), rules).over!;
+		const end = (r: Run) =>
+			stepRun(applyHit(r, { victim: { kind: 'pilot' }, damage: 1 }, rules).run, hands(), rules)
+				.over!;
 		const over = end(run);
 		const ms = end(fresh).ms + WON.ms;
 		expect(over).toMatchObject({ kills: WON.kills, worth: WON.worth, ms, wave: 1 });

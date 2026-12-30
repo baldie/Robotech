@@ -59,6 +59,7 @@ import {
 	engineOn,
 	lies,
 	rollShift,
+	runsLoose,
 	type CarTilt,
 	type Drive,
 	type MovedCar,
@@ -101,7 +102,9 @@ export interface DriveView {
 		/** The cars, by id, drawn faded (#3049): their driver's page has stalled, or dropped. */
 		faded?: ReadonlySet<number>,
 		/** Whoever rides, between steps: how the Cyclone in armour walks and looks (#2915). */
-		walker?: Walker | null
+		walker?: Walker | null,
+		/** First-person view (#3396): hides the player's own driven car or ridden Cyclone so it does not block the eye. */
+		hideOwn?: boolean
 	): void;
 	/**
 	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
@@ -118,6 +121,8 @@ export interface DriveView {
 	 * burn-out, in the fire that burnt on it.
 	 */
 	blew(id: number, at: Vec3): void;
+	/** Cyclone `id`'s armour came down at `speed` (m/s, core's `RunStep.armour.landed`): its knees bend (#3695). */
+	landed(id: number, speed: number): void;
 	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
 	filled(): void;
 	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
@@ -353,13 +358,16 @@ export function createDriveView(
 			if (c.drivenBy !== undefined && !c.dead && c.id !== drive?.id) add(c.id, c, c.heading);
 		return out;
 	};
+	/** Whether the player's own ridden vehicle was hidden on the last frame (#3396). */
+	let ownHidden = false;
 	/** Each Cyclone this frame (#2894): under its rider, leant on its stand where it was left, on its side blown (#2902), or nowhere yet. */
 	const bikeFrame = (
 		drive: Drive | null | undefined,
 		cars: readonly MovedCar[] | undefined,
 		pose: { position: Vec3; facing: number } | null,
 		eyeAt: Vec3,
-		walker: Walker | null
+		walker: Walker | null,
+		hideOwn: boolean
 	) => {
 		bikes.forEach((bike, k) => {
 			const { cyclone, view } = bike;
@@ -367,10 +375,11 @@ export function createDriveView(
 			const armour = bike.armour(ridden, walker, now);
 			// A spare has no spot of its own to be drawn at before it is called up.
 			const left = ridden ?? cars?.find((c) => c.id === cyclone.id) ?? (k ? null : cyclone);
-			view.show(!!left);
+			view.show(!!left && !(ridden && hideOwn));
 			bike.at = left;
 			if (!left) return;
 			const wreck = 'blown' in left && !!left.blown;
+			const loose = 'loose' in left && left.loose ? left : null;
 			// Left in the storm's soft sand (#3445), it stays as deep as it was ridden.
 			const at = (ridden && pose?.position) || { ...left, y: left.y - sinkAt(left) };
 			const heading = (ridden && pose?.facing) ?? left.heading;
@@ -382,11 +391,12 @@ export function createDriveView(
 					: on
 				: ridden && !ridden.dead
 					? stanceOf(ridden)
-					: { ...on, roll: on.roll + PARKED_LEAN };
+					: // Rolling on by itself (#3816), it is up on its wheels.
+						{ ...on, roll: on.roll + (loose ? 0 : PARKED_LEAN) };
 			// Its feet stand it level: what is left of the bike's lean goes as it changes (#3298).
 			const wheels = 1 - (armour?.k ?? 0);
 			const { pitch, roll, lift, wheelie = 0 } = stance;
-			const running = !!ridden && engineOn(ridden);
+			const running = ridden ? engineOn(ridden) : !!loose && runsLoose(loose);
 			view.frame(
 				{
 					at,
@@ -399,6 +409,7 @@ export function createDriveView(
 						wheelie: wheelie * wheels
 					},
 					ridden: !!ridden,
+					loose: !!loose,
 					running,
 					wreck,
 					armour
@@ -413,6 +424,7 @@ export function createDriveView(
 		ready: cycloneFiles ? Promise.allSettled([cycloneFiles, armourFile]) : null,
 		rides: (id) => !!bikes.find((b) => b.cyclone.id === id)?.view.rides,
 		muzzle() {
+			if (ownHidden) return null;
 			for (const { view } of bikes) {
 				const at = view.muzzle();
 				if (at) return at;
@@ -420,6 +432,9 @@ export function createDriveView(
 			return null;
 		},
 		hips: (id) => bikes.find((b) => b.cyclone.id === id)?.view.hips() ?? null,
+		landed(id, speed) {
+			bikes.find((b) => b.cyclone.id === id)?.armour.landed(speed);
+		},
 		filled() {
 			const by = playerFocus(scene);
 			if (!by) return;
@@ -428,11 +443,12 @@ export function createDriveView(
 			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];
 			if (near?.at) near.view.fill(now);
 		},
-		frame(drive, cars, pose, at, clock = 0, faded = NONE, walker = null) {
+		frame(drive, cars, pose, at, clock = 0, faded = NONE, walker = null, hideOwn = false) {
+			ownHidden = hideOwn;
 			setNow(clock);
 			smokeFrame(drive, cars, pose, at, clock);
 			headlights?.frame(lit(drive, cars, pose));
-			bikeFrame(drive, cars, pose, at, walker);
+			bikeFrame(drive, cars, pose, at, walker, hideOwn);
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
 			// A new run: every car back where it was parked (core/city/street puts them back).
@@ -465,7 +481,7 @@ export function createDriveView(
 					faded: faded.has(c.id)
 				});
 			}
-			if (drive) {
+			if (drive && !hideOwn) {
 				const p = drawnAs(drive.id, drive.doorOpen);
 				const pos = pose?.position ?? drive;
 				if (p) {

@@ -5,10 +5,12 @@ import {
 	ENGINE_OFF,
 	GLASS,
 	HUM,
+	NOTICED_HUM,
 	STOPPED,
 	engineHeard,
 	failStart,
 	humMix,
+	noticedMix,
 	noticing,
 	pickNoticedHum,
 	stepSpool,
@@ -96,15 +98,62 @@ describe("the Cyclone's hum (#2904)", () => {
 	});
 
 	it('says how far you are noticed by whichever Invid makes the most of you', () => {
-		const scout = (state: string, sees = false, left = 1) =>
-			({ alert: { state, sees }, health: { max: 1, left } }) as unknown as Scout;
+		const scout = (
+			state: string,
+			sees = false,
+			left = 1,
+			extra: Partial<Scout> & { seeMs?: number } = {}
+		) =>
+			({
+				...extra,
+				alert: { state, sees, ...(extra.seeMs !== undefined ? { seeMs: extra.seeMs } : {}) },
+				health: { max: 1, left }
+			}) as unknown as Scout;
 		expect(noticing(undefined)).toBe(0);
 		expect(noticing([scout('unaware')])).toBe(0);
 		const glimpse = noticing([scout('unaware', true)]);
+		const building = noticing([scout('unaware', true, 1, { seeMs: 250 })]);
 		const looking = noticing([scout('unaware', true), scout('heard')]);
+		const peeking = noticing([
+			scout('heard', false, 1, { mind: { peek: 3 } as unknown as Scout['mind'] })
+		]);
+		const peekSeen = noticing([
+			scout('heard', true, 1, { seeMs: 125, mind: { peek: 3 } as unknown as Scout['mind'] })
+		]);
 		expect(glimpse).toBeGreaterThan(0);
+		expect(building).toBeGreaterThan(glimpse);
+		expect(building).toBeLessThan(1);
 		expect(looking).toBeGreaterThan(glimpse);
+		expect(peeking).toBeGreaterThan(looking);
+		expect(peekSeen).toBeGreaterThan(peeking);
+		expect(peekSeen).toBeLessThan(1);
 		expect(noticing([scout('heard'), scout('spotted')])).toBe(1);
 		expect(noticing([scout('spotted', true, 0)])).toBe(0);
+		// Every Invid kind scales its glimpse against its own spot time: a fast Trooper climbs further in 200 ms than a slow Enforcer.
+		expect(
+			noticing([scout('unaware', true, 1, { kind: 'shockTrooper', seeMs: 200 })])
+		).toBeGreaterThan(noticing([scout('unaware', true, 1, { kind: 'enforcer', seeMs: 200 })]));
+	});
+
+	it('gives the noticed hum its own lower kin of Glass that rises with suspicion (#3468)', () => {
+		expect(noticedMix(0).gain).toBe(0);
+		const low = noticedMix(0.3);
+		const mid = noticedMix(0.6);
+		const full = noticedMix(1);
+		for (const [a, b] of [
+			[low, mid],
+			[mid, full]
+		] as const) {
+			expect(b.hz).toBeGreaterThan(a.hz);
+			expect(b.cutoff).toBeGreaterThan(a.cutoff);
+			expect(b.pulseHz).toBeGreaterThan(a.pulseHz);
+			expect(b.pulseDepth).toBeGreaterThan(a.pulseDepth);
+			expect(b.gain).toBeGreaterThan(a.gain);
+		}
+		// One octave under Glass's idle (294 Hz -> 147 Hz), darker than the engine, with 2x partials for phone speakers.
+		expect(NOTICED_HUM.hz[0]).toBe(GLASS.hz[0] / 2);
+		expect(NOTICED_HUM.hz[1]).toBeLessThan(GLASS.hz[0]);
+		expect(NOTICED_HUM.cutoff[1]).toBeLessThan(GLASS.cutoff[0]);
+		expect(NOTICED_HUM.partials.some((p) => p.ratio === 2)).toBe(true);
 	});
 });

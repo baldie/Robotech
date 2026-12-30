@@ -1,4 +1,4 @@
-// What armourJump.test.ts (one town) and armourJump.sweep.test.ts (many) share (#3299).
+// What armourJump.test.ts (one town) and armourJump.*.sweep.test.ts (many) share (#3299).
 import { expect } from 'vitest';
 import type { Building, Prop, Rect } from '../city/layout';
 import { floorBelow } from '../collision/floor';
@@ -13,6 +13,7 @@ import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { homeOpening } from './homeInterior';
 import { isHomeId } from './homePrefabs';
+import { isRuinId } from './ruinPlans';
 import { dataOf, townOf } from './scout.checks';
 import { TOWN } from './town';
 
@@ -48,6 +49,12 @@ export function play(rules: RunRules, run: Run, ticks: number, input: RunInput):
 		if (steps.at(-1)!.run.death.mia) break;
 	}
 	return steps;
+}
+
+/** `run` after `ticks` of `input`, as `play` ends, its steps let go as they are made (#4032). */
+function after(rules: RunRules, run: Run, ticks: number, input: RunInput): Run {
+	for (let t = 0; t < ticks && !(t && run.death.mia); t++) run = stepRun(run, input, rules).run;
+	return run;
 }
 
 const mounts = new Map<RunRules, Run>();
@@ -174,6 +181,10 @@ export function checkRoofs(
 	const seen = new Map<string, number>();
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height);
+		// taller downtown blocks (#3815, 4–6 storeys) sit above single-jump reach too.
+		if (b.prefab && isRuinId(b.prefab.id)) continue;
+		if (!b.prefab && storeysOf(b) > 3) continue;
 		// A home (#2912) has porches and holes about its roof: from one side or another it is
 		// up there, and from every side it stands on what is drawn there, in nothing.
 		if (b.prefab) {
@@ -186,8 +197,8 @@ export function checkRoofs(
 				expect(end.foot!.grounded, it).toBe(true);
 				checkStands(seed, end, it);
 			}
-			// (The ruin's eaves hang low and wide: a jump from beside its wall meets them.)
-			if (ends.length > 2 && !openingOf(b) && b.prefab.id !== 'ruin')
+			// (The ruin's eaves hang low and wide; standing ruins include roofless shells and the 17 m water tower.)
+			if (ends.length > 2 && !openingOf(b) && b.prefab.id !== 'ruin' && !isRuinId(b.prefab.id))
 				expect(Math.max(...ends.map((e) => e.drive!.y)), it).toBeGreaterThan(3);
 			continue;
 		}
@@ -219,6 +230,10 @@ export function checkFolds(
 	const rules = rulesOf(seed);
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height);
+		// taller downtown blocks (#3815, 4–6 storeys) sit above single-jump reach too.
+		if (b.prefab && isRuinId(b.prefab.id)) continue;
+		if (!b.prefab && storeysOf(b) > 3) continue;
 		for (const p of besides(seed, b).slice(0, 2))
 			for (const at of ats) {
 				const it = `seed ${seed}, house ${i}, folded ${at} ticks up`;
@@ -231,6 +246,9 @@ export function checkFolds(
 				const up = play(rules, first.run, at, ahead).at(-1)!.run;
 				const folds = [stepRun(up, CHANGE, rules)];
 				folds.push(...play(rules, folds[0]!.run, 240, STILL));
+				// Rolling off the end of a roof just then, it is seen down: each step of that held to the same.
+				for (let t = 0; t < 60 && folds.at(-1)!.run.drive!.air; t++)
+					folds.push(stepRun(folds.at(-1)!.run, STILL, rules));
 				let was = up.drive!;
 				for (const { run } of folds) {
 					const d = run.drive!;
@@ -305,6 +323,13 @@ export function checkOpened(seed: number, most = Infinity): number {
 /** What stands alone with a top one could come down on (#3387): the trees, the lamp posts and the water tanks. */
 const TOPS: ReadonlySet<Prop['kind']> = new Set(['tree', 'lamp', 'tank', 'stilt']);
 
+/** The towns gone over for them, a list to each armourJump.tops*.sweep.test.ts, so CI's jobs share them (#4032). */
+export const TOP_TOWNS = [
+	[1, 2, 3],
+	[5, 6, 7],
+	[10, 11, 19]
+] as const;
+
 /** Every one of those in `seed`'s town that is solid, and how high its top is. */
 export function topsOf(seed: number): { readonly p: Prop; readonly y: number }[] {
 	const { world } = rulesOf(seed).foot!;
@@ -333,12 +358,12 @@ export function checkLeaves(seed: number, { p, y }: ReturnType<typeof topsOf>[nu
 	const rules = rulesOf(seed);
 	for (const heading of [0, 1, Math.PI / 2, -2]) {
 		const it = `seed ${seed}, ${p.kind} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}, facing ${heading}`;
-		const feet = play(rules, armoured(rules, p.x, p.z, heading, y), 300, STILL).at(-1)!.run;
+		const feet = after(rules, armoured(rules, p.x, p.z, heading, y), 300, STILL);
 		expect(feet.death.mia, it).toBeNull();
 		expect(feet.drive!.y, `${it}: on its feet`).toBeLessThan(y - 0.45);
 		checkStands(seed, feet, it);
 		const down = foldsOver(rules, p.x, y, p.z, heading).at(-1)!.run;
-		const wheels = play(rules, down, 240, STILL).at(-1)!.run;
+		const wheels = after(rules, down, 240, STILL);
 		expect(wheels.death.mia, it).toBeNull();
 		expect(inArmour(wheels.drive), it).toBe(false);
 		expect(wheels.drive!.y, `${it}: on its wheels`).toBeLessThan(y - 0.45);
@@ -360,5 +385,13 @@ export function checkNoWayOff(seed: number, { p, y }: ReturnType<typeof topsOf>[
 		const it = `seed ${seed}, tank at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`;
 		if (!run.drive) expect(at.y, `${it}: got off up there`).toBeLessThan(1.6);
 		else expect(at.y, `${it}: still up there`).toBeLessThan(y - 0.45);
+	}
+}
+
+/** Every one of them in `seed`'s town, come down on every way. */
+export function checkTops(seed: number): void {
+	for (const top of topsOf(seed)) {
+		checkLeaves(seed, top);
+		if (top.p.kind === 'tank' || top.p.kind === 'stilt') checkNoWayOff(seed, top);
 	}
 }

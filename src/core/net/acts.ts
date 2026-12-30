@@ -16,6 +16,7 @@ import { startCard, type CardEntry } from '../biomeCard/card';
 
 const CARD_ENTRIES: readonly CardEntry[] = ['start', 'arrival'];
 import type { MovedCar } from '../drive';
+import { setFullTank } from '../earth/fullTank';
 import type { Vec3 } from '../math';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
@@ -41,6 +42,8 @@ export type RunAct =
 	| { readonly kind: 'quit' }
 	/** The menu's Skip opening (#2913, earth/openingStep): straight to the Earth town, wherever it had got to. */
 	| { readonly kind: 'skipOpening' }
+	/** The Dev section's Keep Protoculture Full (#4044, earth/fullTank): the Cyclone's tank kept full, or burning again. */
+	| { readonly kind: 'fullTank'; readonly on: boolean }
 	/**
 	 * Cars other players moved or are driving (#2489, core/net/mp/cars), as the
 	 * room has them: the run's own moved cars from now on.
@@ -64,6 +67,7 @@ export const ACTS = [
 	'endless',
 	'quit',
 	'skipOpening',
+	'fullTank',
 	'cars',
 	'shieldProbe',
 	'ramCourse',
@@ -102,6 +106,8 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return rules.waves?.onward ? run : quitRun(run);
 		case 'skipOpening':
 			return rules.opening?.code.skipped(run, rules) ?? run;
+		case 'fullTank':
+			return setFullTank(run, act.on);
 		case 'cars':
 			return sharedCars(run, rules, act.cars);
 		case 'shieldProbe':
@@ -160,6 +166,8 @@ export function isRunAct(x: unknown): x is RunAct {
 		case 'quit':
 		case 'skipOpening':
 			return true;
+		case 'fullTank':
+			return typeof x['on'] === 'boolean';
 		case 'shieldProbe':
 			return isCount(x['hits']);
 		case 'ramCourse':

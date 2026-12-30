@@ -764,6 +764,30 @@ export interface RuinState {
 export const ALL_STAND: RuinState = { hurt: {}, pending: [] };
 
 /**
+ * `state` with every time still to come put back `s` seconds on the clock: a
+ * cutscene holds the buildings as it holds the pilot (#3987), so a rumble, a
+ * last leg, the next tremor and a hit on its way have as much left after it. A
+ * building already sinking goes on down. The same record when nothing waits.
+ */
+export function ruinsDelayed(state: RuinState, s: number): RuinState {
+	let { hurt, pending } = state;
+	for (const [id, h] of Object.entries(state.hurt)) {
+		const { lastLegAt, rumbleAt, tremorAt, fallAt } = h;
+		if (fallAt !== undefined) continue;
+		if (lastLegAt === undefined && rumbleAt === undefined && tremorAt === undefined) continue;
+		const later: Hurt = {
+			...h,
+			...(lastLegAt === undefined ? {} : { lastLegAt: lastLegAt + s }),
+			...(rumbleAt === undefined ? {} : { rumbleAt: rumbleAt + s }),
+			...(tremorAt === undefined ? {} : { tremorAt: tremorAt + s })
+		};
+		hurt = { ...hurt, [id]: later };
+	}
+	if (pending.length) pending = pending.map((p) => ({ ...p, at: p.at + s }));
+	return hurt === state.hurt && pending === state.pending ? state : { hurt, pending };
+}
+
+/**
  * A run's buildings: what each has left, and its stage. Times are seconds on
  * the run's clock.
  *

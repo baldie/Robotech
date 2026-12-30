@@ -49,7 +49,8 @@ export interface MissionView {
 	/** Pose the intruder between two sim steps. */
 	update(previous: MissionState, current: MissionState, alpha: number): void;
 	/** Where the HUD marker should point, projected with the last rendered camera. */
-	markerTarget(state: MissionState): Projected | null;
+	/** `way` (#3829, core/nudge): where to head for the hole while the ship is between; absent, the hole. */
+	markerTarget(state: MissionState, way?: Vec3 | null): Projected | null;
 	/**
 	 * Poses the intruder leading the way into the city (#226, core/guide/lead)
 	 * between two sim steps; null hides it. Instead of `update` while it leads.
@@ -681,10 +682,15 @@ export function createMissionView(
 			);
 			// In space it flies as it always has (#2045 is the city's): rigid, at its fixed pitch.
 			limbs.get(align)?.rest();
+			// The city's pose (#448, `carry`) on the shared pod model is undone too (#3944): legs at rest, no lift or roll.
+			if (posed(spaceModel)) {
+				const dress = dressOf(spaceModel);
+				carry(pivot, dress.node, dress.stand);
+			}
 			stepGlintView(current);
 		},
-		markerTarget(state) {
-			if (state.phase === 'entry') return project(center);
+		markerTarget(state, way) {
+			if (state.phase === 'entry') return project(way ?? center);
 			if (state.phase !== 'contact' && state.phase !== 'chase') return null;
 			return project(pivot.position);
 		}

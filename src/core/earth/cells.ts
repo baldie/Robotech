@@ -4,8 +4,9 @@
  * tank. Dry, the bike rolls to a stop and its rider is on foot, looking for a
  * cell to bring back.
  *
- * David: "I like the simplicity of keeping it the same thing." It is what the
- * Cyclone runs on now, and what the trucks will take (#2903). It is not the
+ * It is power and nothing else: the trucks take scrap (#3438, ./scrap), David's
+ * change of 2026-12-27 to "I like the simplicity of keeping it the same thing", so
+ * that a pilot can save. It is not the
  * city's Protoculture, which is Minmei's dolls and a wallet (core/economy).
  *
  * A cell near the pilot flies to them (#3436, ./pickups): on to their belt, or
@@ -26,8 +27,10 @@ import { reachOf } from '../collision/reach';
 import { drop, type Hand } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { Bar } from '../meters/meters';
+import { atAlphaWreck } from './alphaWreck';
 import { CELLS } from './cellTuning';
 import type { ThrownCell } from './decoy';
+import { atOfficeStair } from './officeStair';
 import type { Droplet, Flying } from './pickups';
 
 export { CELLS };
@@ -114,13 +117,24 @@ const SPOTS = {
 	clear: 0.3
 } as const;
 
-/** Whether nothing of `solid` stands within `r` of a cell at `at`. */
-function clearOf(solid: readonly Box[], at: Vec3, r: number): boolean {
-	return !solid.some((b) => {
-		if (b.center.y - b.half.y > at.y + 0.5 || b.center.y + b.half.y < at.y + 0.05) return false;
+/** Whether nothing of `solid` stands within `r` of a cell at the spot asked. How far each reaches is worked out once: a town has thousands. */
+function clearOf(solid: readonly Box[], r: number): (at: Vec3) => boolean {
+	const kept = solid.map((b) => {
 		const e = reachOf(b);
-		return Math.abs(at.x - b.center.x) < e.x + r && Math.abs(at.z - b.center.z) < e.z + r;
+		const { x, y, z } = b.center;
+		return { x, z, byX: e.x + r, byZ: e.z + r, low: y - b.half.y, top: y + b.half.y };
 	});
+	return (at) => {
+		for (const k of kept)
+			if (
+				Math.abs(at.x - k.x) < k.byX &&
+				Math.abs(at.z - k.z) < k.byZ &&
+				k.low <= at.y + 0.5 &&
+				k.top >= at.y + 0.05
+			)
+				return false;
+		return true;
+	};
 }
 
 /**
@@ -136,6 +150,7 @@ export function cellSpots(
 ): CellSpot[] {
 	const rnd = seeded((layout.seed ^ 0x2897_ce) >>> 0);
 	const lots = layout.buildings.map((b) => b.lot);
+	const clear = clearOf(solid, SPOTS.clear);
 	const out: CellSpot[] = [];
 	const offRoad = (x: number, z: number) =>
 		layout.streets.every((s) => {
@@ -146,7 +161,14 @@ export function cellSpots(
 		});
 	const lay = (x: number, z: number, building: number | null): boolean => {
 		const at = { x, y: groundTop(layout, x, z), z };
-		if (!offRoad(x, z) || !clearOf(solid, at, SPOTS.clear) || taken(x, z)) return false;
+		if (
+			!offRoad(x, z) ||
+			!clear(at) ||
+			taken(x, z) ||
+			atOfficeStair(layout.officeStair, x, z, 0.5) ||
+			atAlphaWreck(layout.alpha, x, z, 0.5)
+		)
+			return false;
 		out.push({ ...at, building });
 		return true;
 	};

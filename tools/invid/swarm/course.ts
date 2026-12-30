@@ -13,26 +13,29 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { STEP_MS } from '../../../src/core/loop';
+import { scoutUp } from '../../../src/core/earth/scout';
 import { SIZES, type SwarmCase } from './cases';
 import { JAMS, type Cause as Loop } from './jams';
 import { watchCase } from './jams.frame';
 import { inspect, type Finding } from './jams.run';
-import { casesOf, seedsOf, townNames, type Case } from './protocol';
+import { ARMS, casesOf, seedsOf, townNames, type Case } from './protocol';
 import { make, runCase, type Summary, type Tick } from './runner';
 import { groundOf, play, siteFor, stage, type Row } from './scenarios';
 
-/** C joins in the final integration ticket. */
-export const MODES = ['shipped', 'A', 'B'] as const;
+export const MODES = ['shipped', 'A', 'B', 'C'] as const;
 export type Mode = (typeof MODES)[number];
 
-/** What CI plays in each mode: each kind at one size, not every kind at every size. */
+/** What CI plays in each mode: each kind at one size, plus a small directed swarm (#3514). */
 export const PLAN = [
-	{ kind: 'pursuit', total: 1 },
-	{ kind: 'routes', total: 3 },
-	{ kind: 'lost', total: 3 },
-	{ kind: 'decoy', total: 5 },
-	{ kind: 'choke', total: 16 }
+	{ kind: 'pursuit', total: 1, leaders: 0 },
+	{ kind: 'routes', total: 3, leaders: 0 },
+	{ kind: 'lost', total: 3, leaders: 0 },
+	{ kind: 'decoy', total: 5, leaders: 0 },
+	{ kind: 'choke', total: 16, leaders: 0 },
+	{ kind: 'routes', total: 5, leaders: 1 }
 ] as const;
+/** Small directed case whose Soldier is taken out once orders have gone out (#3514). */
+export const LOSS = { kind: 'routes', total: 5, leaders: 1, killTick: 210 } as const;
 /** Two runs that have to stop before their horizon. */
 export const ENDS = ['killed', 'cleared'] as const;
 type End = (typeof ENDS)[number];
@@ -68,7 +71,7 @@ export interface Failure {
 /** What the course has to have met, in every mode, or it has shown nothing. */
 export const NEEDS = [
 	...['alone', 'small crowd', 'full wave', 'a way round', 'lost contact', 'decoy'],
-	...['crowd at an opening', 'killed', 'cleared']
+	...['crowd at an opening', 'directed', 'commander loss', 'killed', 'cleared']
 ] as const;
 export type Need = (typeof NEEDS)[number];
 
@@ -216,8 +219,8 @@ export function faultsIn({ row, encounter }: ReturnType<typeof play>, where: Whe
 }
 
 /** What `row` did meet, off what happened in it and not off its name. */
-export function metIn(row: Row): Need[] {
-	const { total, kind, truth, agents } = row;
+export function metIn(row: Row, mode: Mode = row.arm): Need[] {
+	const { total, leaders, kind, truth, agents } = row;
 	if (row.outcome !== 'played' || !truth || !agents) return [];
 	const out: Need[] = [];
 	if (total === 1) out.push('alone');
@@ -228,6 +231,10 @@ export function metIn(row: Row): Need[] {
 	if (truth.cells.some((c) => c.calledMs > 0)) out.push('decoy');
 	// Up against each other, and still no jam: silence of the observer means something here.
 	if (kind === 'choke' && total === 16 && agents.jammedMs) out.push('crowd at an opening');
+	if (leaders === 1) {
+		const live = ARMS[mode].orders;
+		if (live ? agents.orders.received > 0 : agents.orders.received === 0) out.push('directed');
+	}
 	return out;
 }
 
@@ -263,31 +270,120 @@ export function judge(c: Case, mode: Mode): Result {
 	const loops = sorted(findings, summary.ms, where, row.truth?.cells);
 	failures.push(...extra.map((f) => ({ ...where, ...f })), ...loops.failures);
 	return {
-		...{ ...base, met: metIn(row), failures, advice: loops.advice, plays: plays + 2 },
+		...{ ...base, met: metIn(row, mode), failures, advice: loops.advice, plays: plays + 2 },
 		outcome: failures.length ? 'failed' : 'played'
 	};
 }
 
 /** `c` watched for jams, and again if there were any, with its end held to what it was. */
-function watched(c: SwarmCase, replay: string) {
+function watched(
+	c: SwarmCase,
+	replay: string,
+	onTick?: (t: Tick, game: Parameters<NonNullable<Parameters<typeof watchCase>[1]>>[1]) => void
+) {
 	let first: { summary: Summary; extra: ReturnType<ReturnType<typeof watchEnd>['faults']> } | null =
 		null;
 	let plays = 0;
 	const { findings } = inspect(c, replay, (o) => {
 		plays++;
 		const end = watchEnd();
-		const seen = watchCase(o, (t) => end.see(t));
+		const seen = watchCase(o, (t, game) => {
+			end.see(t);
+			if (plays === 1) onTick?.(t, game);
+		});
 		first ??= { summary: seen.summary, extra: end.faults(seen.summary) };
 		return seen;
 	});
 	return { findings, plays, ...first! };
 }
 
+/** The small commander-loss case: the Soldier is taken out once its first orders have gone out. */
+export function lossCase(): Case {
+	return casesOf(
+		'development',
+		['development-01'],
+		[{ total: LOSS.total, leaders: LOSS.leaders }]
+	).find((o) => o.kind === LOSS.kind)!;
+}
+
+export const lossId = () => `loss/${lossCase().id}`;
+
+/** Plays the commander-loss case in `mode`: Soldier falls at `LOSS.killTick`, no stale authority, no loops. */
+export function judgeLoss(mode: Mode): Result {
+	const c = lossCase();
+	const id = `loss/${c.id}`;
+	const town = seedsOf('development', { purpose: 'course' }).get(c.town)!;
+	const where = { case: id, mode, town, rng: c.rng, replay: replayFor(id, mode) };
+	const g = groundOf(town);
+	const kills = [{ id: LOSS.total, tick: LOSS.killTick }] as const;
+	const played = play(c, 'main', g, mode, undefined, undefined, undefined, kills);
+	const { row, encounter } = played;
+	const base = { case: id, mode, inputs: encounter?.inputs ?? null, digest: row.digest };
+	const none = { met: [], failures: [], advice: [] };
+	if (row.outcome === 'ineligible') return { ...base, ...none, outcome: 'ineligible', plays: 0 };
+
+	const failures = faultsIn(played, where);
+	if (!encounter) return { ...base, ...none, failures, outcome: 'failed', plays: 0 };
+	const staged = stage(c, 'main', siteFor(c, 'main', g).site!, town, mode, undefined, kills);
+	let staleTick: number | null = null;
+	const { findings, extra, summary, plays } = watched(staged, where.replay, (t, { step }) => {
+		if (t.tick <= LOSS.killTick || staleTick !== null) return;
+		const stale = step.run.scouts!.some(
+			(s) => scoutUp(s) && s.told?.by === LOSS.total && s.told.phase !== 'lost'
+		);
+		if (stale) staleTick = t.tick;
+	});
+	if (summary.digest !== row.digest && !failures.some((f) => f.cause === 'nondeterminism'))
+		failures.push({
+			...{ ...where, cause: 'nondeterminism', ids: [], ticks: null },
+			evidence: `the third play went another way: ${row.digest}, ${summary.digest}`
+		});
+	if (findings.some((f) => f.status === 'inspect'))
+		failures.push({
+			...{ ...where, cause: 'nondeterminism', ids: [], ticks: null },
+			evidence: 'played again to confirm a loop, it went another way'
+		});
+	if (!summary.down.some((d) => d.id === LOSS.total))
+		failures.push({
+			...{ ...where, cause: 'ending', ids: [LOSS.total], ticks: [LOSS.killTick, summary.ticks] },
+			evidence: 'the Soldier was not taken out'
+		});
+	if (staleTick !== null)
+		failures.push({
+			...{ ...where, cause: 'ending', ids: [LOSS.total], ticks: [staleTick, staleTick] },
+			evidence: 'stale authority remained after the Soldier fell'
+		});
+	const received = row.agents?.orders.received ?? 0;
+	if (ARMS[mode].orders && received === 0)
+		failures.push({
+			...{ ...where, cause: 'invalid', ids: [LOSS.total], ticks: null },
+			evidence: 'no leader order or cut was delivered'
+		});
+	if (!ARMS[mode].orders && received > 0)
+		failures.push({
+			...{ ...where, cause: 'invalid', ids: [LOSS.total], ticks: null },
+			evidence: `muted mode delivered ${received} orders`
+		});
+	const loops = sorted(findings, summary.ms, where, row.truth?.cells);
+	failures.push(...extra.map((f) => ({ ...where, ...f })), ...loops.failures);
+	return {
+		...{ ...base, failures, advice: loops.advice, plays: plays + 2 },
+		met: failures.length ? [] : ['commander loss'],
+		outcome: failures.length ? 'failed' : 'played'
+	};
+}
+
 /** The case that has to end by `end`: a claw that kills, or a blaster that does not stop. */
 function endingCase(end: End, town: number, mode: Mode): SwarmCase {
 	const c = make({
-		...{ scenario: 'stand', town, rng: 1, mind: mode, death: end === 'killed' },
-		...(mode === 'shipped' ? {} : { orders: 'muted' as const }),
+		...{
+			scenario: 'stand',
+			town,
+			rng: 1,
+			mind: mode === 'C' ? 'B' : mode,
+			death: end === 'killed'
+		},
+		...(ARMS[mode].orders ? {} : { orders: 'muted' as const }),
 		scouts: end === 'killed' ? 5 : 1
 	});
 	if (end === 'killed') return c;
@@ -370,22 +466,23 @@ export function gaps(
 /** The cases of `PLAN` in the first `towns` development towns, at its own sizes or at `sizes`. */
 export function planned(towns = 1, sizes?: readonly number[]): Case[] {
 	const names = townNames('development').slice(0, towns);
+	const specs = sizes
+		? [...new Set(PLAN.map((p) => p.kind))].flatMap((kind) =>
+				sizes.map((total) => ({ kind, total, leaders: 0 as const }))
+			)
+		: PLAN;
 	return names.flatMap((town) =>
-		PLAN.flatMap(({ kind, total }) =>
-			casesOf(
-				'development',
-				[town],
-				(sizes ?? [total]).map((n) => ({ total: n, leaders: 0 }))
-			).filter((c) => c.kind === kind)
+		specs.flatMap(({ kind, total, leaders }) =>
+			casesOf('development', [town], [{ total, leaders }]).filter((c) => c.kind === kind)
 		)
 	);
 }
 
-/** Everything `cases` and `ends` come to in `modes`. `told` hears of each as it is done. */
+/** Everything `cases`, `loss` and `ends` come to in `modes`. `told` hears of each as it is done. */
 export function runCourse(
 	cases: readonly Case[],
 	modes: readonly Mode[] = MODES,
-	{ ends = ENDS as readonly End[], needs = NEEDS as readonly Need[] } = {},
+	{ ends = ENDS as readonly End[], loss = true, needs = NEEDS as readonly Need[] } = {},
 	told: (r: Result) => void = () => {}
 ) {
 	const results: Result[] = [];
@@ -395,9 +492,14 @@ export function runCourse(
 	};
 	for (const mode of modes) {
 		for (const c of cases) add(judge(c, mode));
+		if (loss) add(judgeLoss(mode));
 		for (const end of ends) add(judgeEnd(end, mode));
 	}
-	const ids = [...cases.map((c) => c.id), ...ends.map((e) => `ends/${e}`)];
+	const ids = [
+		...cases.map((c) => c.id),
+		...(loss ? [lossId()] : []),
+		...ends.map((e) => `ends/${e}`)
+	];
 	const failures = [...results.flatMap((r) => r.failures), ...gaps(ids, modes, results, needs)];
 	return { results, failures };
 }
@@ -428,8 +530,9 @@ export function askedOf(args: readonly string[]) {
 	if (v.case !== undefined) {
 		if (v.towns !== undefined || v.sizes !== undefined)
 			throw new Error('--case has its own town and size');
+		if (v.case === lossId()) return { modes, cases: [], ends: [], loss: true, needs: [] };
 		const end = ENDS.find((e) => v.case === `ends/${e}`);
-		if (end) return { modes, cases: [], ends: [end], needs: [] };
+		if (end) return { modes, cases: [], ends: [end], loss: false, needs: [] };
 		const m = /^(development-\d\d)\/[\w-]+\/n(\d+)l([01])$/.exec(v.case);
 		const [c] = m
 			? casesOf(
@@ -439,7 +542,7 @@ export function askedOf(args: readonly string[]) {
 				).filter((o) => o.id === v.case)
 			: [];
 		if (!c) throw new Error(`There is no development case ${v.case}`);
-		return { modes, cases: [c], ends: [], needs: [] };
+		return { modes, cases: [c], ends: [], loss: false, needs: [] };
 	}
 	const towns = Number(v.towns ?? 1);
 	const most = townNames('development').length;
@@ -450,14 +553,14 @@ export function askedOf(args: readonly string[]) {
 		throw new Error(`--sizes wants some of ${SIZES.join()}`);
 	// Other sizes are not all the course has to meet.
 	const needs = sizes ? [] : NEEDS;
-	return { modes, cases: planned(towns, sizes), ends: ENDS, needs };
+	return { modes, cases: planned(towns, sizes), ends: ENDS, loss: !sizes, needs };
 }
 
 function main(args: readonly string[]) {
-	const { modes, cases, ends, needs } = askedOf(args);
+	const { modes, cases, ends, loss, needs } = askedOf(args);
 	const began = performance.now();
 	let from = began;
-	const { results, failures } = runCourse(cases, modes, { ends, needs }, (r) => {
+	const { results, failures } = runCourse(cases, modes, { ends, loss, needs }, (r) => {
 		const seconds = Math.round((performance.now() - from) / 100) / 10;
 		from = performance.now();
 		console.log(JSON.stringify({ ...r, inputs: undefined, seconds }));

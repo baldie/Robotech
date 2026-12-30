@@ -21,3 +21,9 @@ PR commits accepted baselines and the PR shows the expected | actual | diff imag
 for the change. Every shot failing at once on HUD text, with no change to the
 UI, usually means the runner image changed its fallback font: accept, and say so
 in the PR.
+
+**Slow loads** (#3898). A shot whose only trouble is a load that did not settle
+in 8 s (`late` in `capture.ts`) is taken once more in a fresh page; a second
+timeout stays red. A picture that differs or any other console error is never
+retried. The log and a warning on the job name every retried shot: one that
+keeps turning up needs a faster scene, not a longer wait.

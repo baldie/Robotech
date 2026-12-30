@@ -43,6 +43,12 @@ export interface Step {
 	/** Clicks the centre of this element with the mouse once that frame is reached: a desktop's press (#2012). */
 	click?: string;
 	/**
+	 * Sets synthetic in-memory files on hidden `<input type="file">` controls once
+	 * that frame is reached (#3744): lets shots show filled music slots with zero
+	 * audio files in the repo.
+	 */
+	files?: { selector: string; name: string; mimeType?: string }[];
+	/**
 	 * One finger on the canvas (#1472): a point (a fraction of the viewport's
 	 * width and height) lands it the first time and drags it after; 'up' lifts it.
 	 * `{ at }` lands it on the centre of that element (#1477: a finger on the radar).
@@ -207,6 +213,25 @@ export async function waitForFlag(
 	return settled;
 }
 
+/**
+ * Steps to the breach's frame and waits for its textures; false on timeout.
+ *
+ * The flag is read before the steps too (#3898). A city has only the old dark
+ * plane, whose flag is up at boot, so there is nothing to wait for; asked only
+ * after the frames, a page too busy drawing them to answer on a slow runner
+ * read as a breach that never loaded.
+ */
+export async function settleBreach(
+	page: { evaluate(expression: string): Promise<unknown> },
+	step: () => Promise<void>,
+	timeoutMs = BACKDROP_WAIT_MS,
+	pollMs = 100
+): Promise<boolean> {
+	const already = (await page.evaluate(`globalThis.${BREACH_SETTLED} === true`)) === true;
+	await step();
+	return already || waitForFlag(page, BREACH_SETTLED, timeoutMs, pollMs);
+}
+
 export interface Captured {
 	png: Buffer;
 	errors: string[];
@@ -301,9 +326,8 @@ export async function capture(
 		await page.locator('#scene').focus();
 		const breachAt = breachWaitFrame(shot);
 		if (breachAt !== null) {
-			await stepTo(page, breachAt, deadline, shot.frameMs);
-			if (!(await waitForFlag(page, BREACH_SETTLED, settleMs)))
-				late('breach', 'catch its placeholder');
+			const step = () => stepTo(page, breachAt, deadline, shot.frameMs);
+			if (!(await settleBreach(page, step, settleMs))) late('breach', 'catch its placeholder');
 		}
 		const strip: Buffer[] = [];
 		const stripAt = [...(opts.strip ?? [])].filter((f) => f < shot.frame && f > (breachAt ?? 0));
@@ -375,6 +399,13 @@ export async function capture(
 				const box = await page.locator(step.click).boundingBox();
 				if (!box) throw new Error(`nothing to click at ${step.click} on frame ${step.frame}`);
 				await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+			}
+			for (const file of step.files ?? []) {
+				await page.locator(file.selector).setInputFiles({
+					name: file.name,
+					mimeType: file.mimeType ?? 'audio/mpeg',
+					buffer: Buffer.alloc(16)
+				});
 			}
 		}
 		await reach(shot.frame);

@@ -332,6 +332,7 @@ body.mia-screen #fps,
 body.mia-screen #radar,
 body.mia-screen #carried,
 body.mia-screen #waves,
+body.mia-screen #mission-line,
 body.mia-screen #pickup-word,
 body.mia-screen #repair-ring,
 body.mia-screen #repair-radial,
@@ -554,6 +555,24 @@ body[data-usekey='old'] #drop {
 	gap: var(--ui-space-4);
 	margin-top: var(--ui-space-3);
 }
+/* Start on Wave # (#4045, Dev section): a row as the buttons are, its number typed. */
+#settings #start-wave-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--ui-space-4);
+	margin-top: var(--ui-space-3);
+}
+#settings #start-wave {
+	width: 5em;
+	min-height: 2.75rem;
+	padding: 0 var(--ui-space-3);
+	/* Under 16 px an iPhone zooms the page in on focus. */
+	font-size: max(1rem, 16px);
+	text-align: right;
+	/* Its line under it in view too, once it is scrolled to. */
+	scroll-margin: 5rem;
+}
 #settings #own-music[hidden],
 #settings #own-music [hidden] {
 	display: none;
@@ -565,29 +584,49 @@ body[data-usekey='old'] #drop {
 	list-style: none;
 	margin: 0;
 	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-2);
 }
-#own-music-list li {
-	padding: var(--ui-space-1) 0;
+.own-music-slot {
+	display: flex;
+	align-items: stretch;
+	gap: var(--ui-space-2);
 }
-.own-music-row {
+#settings .own-music-slot-pick {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: stretch;
+	gap: 0.15rem;
+	padding: var(--ui-space-2) var(--ui-space-3);
+	text-align: left;
+}
+.own-music-slot-top {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: baseline;
-	gap: var(--ui-space-1) var(--ui-space-3);
+	gap: 0.15rem var(--ui-space-3);
 }
-.own-music-state {
-	overflow-wrap: anywhere;
-}
-.own-music-file {
+.own-music-slot-sub {
 	display: block;
 	overflow-wrap: anywhere;
+}
+#settings .own-music-slot-reset {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 var(--ui-space-3);
 }
 #own-music-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--ui-space-2);
-	margin-top: var(--ui-space-2);
+	margin-top: var(--ui-space-3);
 }
 #own-music-actions > button {
 	flex: 1 1 10rem;
@@ -620,11 +659,29 @@ body[data-usekey='old'] #drop {
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
-/* The high-score board (#1589): rank, name, score on one line, the run under it; this device's best marked. */
+/* The high-score boards (#1589, #3750): three tabs (City Section 2, Earth, Fastest runs), device best, rank/name/figure. */
 #hiscores-board[hidden],
 #hiscores-list[hidden],
-#hiscores-status[hidden] {
+#hiscores-status[hidden],
+#hiscores-best[hidden] {
 	display: none;
+}
+#hiscores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-2);
+}
+#hiscores-tabs button {
+	flex: 1 1 auto;
+	width: auto;
+	margin: 0;
+	padding: 0 var(--ui-space-3);
+	justify-content: center;
+}
+#hiscores-best {
+	margin: var(--ui-space-2) 0 0;
+	font-variant-numeric: tabular-nums;
 }
 #hiscores-list {
 	margin: var(--ui-space-2) 0 0;
@@ -1064,10 +1121,13 @@ body[data-storm='thick'] #radar {
 #meters .label {
 	min-width: 2.8rem;
 }
-/* The tank's name is longer than theirs, and a bigger tank (#2903) longer still:
-   on a phone its ticks take a second line before they run into its name. */
+/* The tank's name is longer than theirs, and a bigger tank (#2903, #3439) longer still:
+   on desktop all 22 ticks fit on one row; on a phone they sit cleanly on two rows of 11. */
 #meters .meter[data-meter='tank'] .label {
 	flex: none;
+}
+#meters .meter[data-meter='tank'] .ticks {
+	max-width: 17rem;
 }
 #meters .ticks {
 	display: flex;
@@ -1089,6 +1149,25 @@ body[data-storm='thick'] #radar {
 	width: 0.5rem;
 	height: 0.8rem;
 	border-radius: 2px;
+}
+/* The pilot's scrap (#3438), under the tank: a hex nut and a number. */
+#meters .scrap {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+#meters .scrap[hidden] {
+	display: none;
+}
+#meters .scrap .label {
+	min-width: 0;
+}
+#meters .scrap .nut {
+	width: 0.85rem;
+	height: 0.85rem;
+	background: currentColor;
+	mask: radial-gradient(circle, transparent 0.18rem, #000 0.2rem);
+	clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%);
 }
 /* The hull's ticks in the shield's row (#1823): hidden with no hull. The
    row's own gap parts them from the shield's. */
@@ -1232,6 +1311,40 @@ body:not([data-prompts])
 	-webkit-touch-callout: none;
 	-webkit-tap-highlight-color: transparent;
 }
+/* A canister's Throw (#3820): the Use prompt leaves the centre, where it covered
+   the reticle, for the bottom right, cap, ring and word together. It stands left of
+   the thumb column (its cap and word) so it never covers a button; the word runs to
+   the cap's left, so the whole prompt stays on screen. A tap chip over it (Pick up)
+   stacks above (.above). */
+:is(#repair-radial, #use-hold).corner {
+	--use-cap: clamp(4.75rem, 13vmin, 6.5rem);
+	left: auto;
+	top: auto;
+	right: calc(max(1rem, env(safe-area-inset-right)) + var(--hud-thumb, 56px) + 8.5rem);
+	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	transform: none;
+}
+#repair-radial.corner.above {
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + 0.92 * var(--use-cap));
+}
+:is(#repair-radial, #use-hold).corner .say {
+	left: auto;
+	right: calc(100% + 0.5rem);
+}
+/* Narrow screens: the instruments fill the bottom left, so the prompt rises over them. */
+@media (max-width: 640px) {
+	:is(#repair-radial, #use-hold).corner {
+		bottom: calc(
+			max(1.1rem, env(safe-area-inset-bottom)) + var(--instruments-height, 5.5rem) + 0.5rem
+		);
+	}
+	#repair-radial.corner.above {
+		bottom: calc(
+			max(1.1rem, env(safe-area-inset-bottom)) + var(--instruments-height, 5.5rem) + 0.5rem + 0.92 *
+				var(--use-cap)
+		);
+	}
+}
 /* The column's chips: the cap on the outer edge, the word inside it (mirrored,
    so the word never runs off screen). The button stays the press target, as
    tall as the cap. */
@@ -1371,6 +1484,41 @@ body.ended #carried {
 		font-size: var(--ui-step-1);
 	}
 }
+/* Mission text (#3829): one line high in the middle, under the wave pips' row; it
+   steps down (--drop) while the target marker is behind it. Never takes a touch. */
+#mission-line {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.5rem);
+	left: 50%;
+	transform: translate(-50%, var(--drop, 0px));
+	box-sizing: border-box;
+	width: max-content;
+	max-width: calc(100vw - 2rem);
+	text-align: center;
+	text-wrap: balance;
+	pointer-events: none;
+	z-index: 1;
+}
+#mission-line[hidden] {
+	display: none;
+}
+/* A phone upright: under the buttons' row, in two rows at most. */
+@media (max-width: 600px) {
+	#mission-line {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
+	}
+	/* On foot (#3830): under the radar (#radar's top and size). */
+	body[data-foot]:not([data-foot='in'], [data-foot='']) #mission-line {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
+	}
+}
+/* ...and on its side: at the top, between the corners. */
+@media (max-height: 540px) {
+	#mission-line {
+		top: max(0.75rem, env(safe-area-inset-top));
+		max-width: 50vw;
+	}
+}
 #victory {
 	position: fixed;
 	inset: 0;
@@ -1431,6 +1579,184 @@ body.ended #carried {
 #name-entry .choices {
 	display: flex;
 	gap: var(--ui-space-3);
+}
+/* Earth's ending credits roll (#3411): full-screen dark stage with scrolling credits and a skip hint. */
+#credits-roll {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	overflow: hidden;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+#credits-roll[hidden] {
+	display: none;
+}
+#credits-roll .credits-stage {
+	position: relative;
+	flex: 1 1 auto;
+	width: 100%;
+	overflow: hidden;
+	display: flex;
+	justify-content: center;
+}
+#credits-roll .credits-track {
+	width: min(44rem, calc(100% - 2.5rem));
+	padding: 0 0 6rem;
+	will-change: transform;
+}
+#credits-roll .credits-head {
+	text-align: center;
+	margin-bottom: var(--ui-space-6);
+}
+#credits-roll .credits-section {
+	margin: var(--ui-space-5) 0;
+}
+#credits-roll .credits-list {
+	margin: var(--ui-space-2) 0 0;
+}
+#credits-roll .credits-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+	gap: var(--ui-space-1) var(--ui-space-4);
+	padding: var(--ui-space-1) 0;
+}
+#credits-roll .credits-row dt,
+#credits-roll .credits-row dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+#credits-roll .credits-end {
+	text-align: center;
+	margin: var(--ui-space-6) 0 0;
+}
+#credits-roll .credits-skip {
+	flex: 0 0 auto;
+	width: 100%;
+	box-sizing: border-box;
+	text-align: center;
+	margin: 0;
+	padding: var(--ui-space-2) var(--ui-space-3) max(var(--ui-space-3), env(safe-area-inset-bottom));
+	pointer-events: none;
+	white-space: nowrap;
+}
+@media (max-width: 600px) {
+	#credits-roll .credits-row {
+		grid-template-columns: 1fr;
+		gap: 0.15rem;
+	}
+}
+/* Earth's post-run scores screen (#3411): score, optional inline name entry, Earth's top 10, Try again. */
+#earth-scores {
+	position: fixed;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: max(var(--ui-space-4), env(safe-area-inset-top)) var(--ui-space-4)
+		max(var(--ui-space-4), env(safe-area-inset-bottom));
+	overflow-y: auto;
+	box-sizing: border-box;
+	touch-action: manipulation;
+}
+#earth-scores[hidden] {
+	display: none;
+}
+#earth-scores .earth-scores-card {
+	width: min(34rem, 100%);
+	max-height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-2);
+	margin: auto;
+}
+#earth-scores p {
+	margin: 0;
+	text-align: center;
+}
+#earth-scores .speed-summary[hidden] {
+	display: none;
+}
+#earth-scores .speed-summary {
+	font-variant-numeric: tabular-nums;
+}
+#earth-scores .scores-entry {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-2);
+}
+#earth-scores .scores-entry[hidden] {
+	display: none;
+}
+#earth-scores .scores-entry input {
+	width: min(18ch, 100%);
+	box-sizing: border-box;
+}
+#earth-scores .choices {
+	display: flex;
+	gap: var(--ui-space-3);
+	flex-wrap: wrap;
+	justify-content: center;
+}
+#earth-scores .scores-board {
+	width: 100%;
+	padding: var(--ui-space-3);
+	box-sizing: border-box;
+}
+#earth-scores .scores-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	justify-content: center;
+	margin-bottom: var(--ui-space-2);
+}
+#earth-scores .scores-tabs[hidden] {
+	display: none;
+}
+#earth-scores .scores-tabs button {
+	flex: 1 1 auto;
+	padding: 0 var(--ui-space-3);
+}
+#earth-scores .scores-board h3 {
+	margin: 0 0 var(--ui-space-2);
+	text-align: center;
+}
+#earth-scores .scores-board h3[hidden] {
+	display: none;
+}
+#earth-scores .scores-status[hidden],
+#earth-scores .scores-list[hidden] {
+	display: none;
+}
+#earth-scores .scores-list {
+	margin: 0;
+	padding-left: 2.2em;
+	max-height: min(30vh, 15rem);
+	overflow-y: auto;
+}
+#earth-scores .scores-list li {
+	padding: var(--ui-space-1) 0;
+}
+#earth-scores .scores-list b {
+	float: right;
+	font-variant-numeric: tabular-nums;
+}
+#earth-scores .scores-list small {
+	display: block;
+	font-size: var(--ui-step--1);
+	text-transform: none;
+}
+#earth-scores .scores-list .hiscore-name {
+	text-transform: none;
+	overflow-wrap: anywhere;
 }
 #settings .settings-actions > #end-run[hidden],
 #settings .settings-actions > #skip-opening[hidden],
@@ -1515,6 +1841,9 @@ body.ended #carried {
 		gap: 1.5px;
 		max-width: 9rem;
 	}
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		max-width: 6.2rem;
+	}
 	:root:root #meters .tick {
 		width: 0.42rem;
 		height: 0.42rem;
@@ -1549,6 +1878,18 @@ body.ended #carried {
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
+	}
+}
+
+/* Portrait phones (#3439): keep the 22-tick Cyclone tank compact in two clean rows of 11. */
+@media (pointer: coarse) and (max-width: 540px) {
+	:root:root #meters .meter[data-meter='tank'] .ticks {
+		gap: 1.5px;
+		max-width: 6.2rem;
+	}
+	:root:root #meters .meter[data-meter='tank'] .tick {
+		width: 0.42rem;
+		height: 0.42rem;
 	}
 }
 
@@ -1679,7 +2020,7 @@ body[data-intro='title'] main > h1.visually-hidden {
 }
 @media (orientation: landscape) and (max-height: 30rem) {
 	#economy .store {
-		grid-template-columns: repeat(3, max-content);
+		grid-template-columns: repeat(3, minmax(0, max-content));
 		gap: 0.25rem 0.4rem;
 		max-width: calc(100vw - 13rem);
 	}
@@ -1698,6 +2039,13 @@ body[data-intro='title'] main > h1.visually-hidden {
 	#economy .store .held {
 		display: inline;
 	}
+}
+/* A truck's list has no wallet line of its own (#3438): its title says what there is to spend, on every screen. */
+#economy[data-money='scrap'] .store .title {
+	display: block;
+}
+#economy[data-money='scrap'] .store .held:not([hidden]) {
+	display: inline;
 }
 
 /* The frame capture (#1993, #2122, Dev, `?perf=on`): its result to copy, and the mark while it records. */

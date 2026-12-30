@@ -11,6 +11,8 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { add, multiply, slerp, type Quat } from '../../core/math';
+import { createBladeArc } from './armBladeArc';
+import { swingAt } from './armBladeSwing';
 import { RIDER_JOINTS, type RiderJoint } from './armouredRiderModel';
 import { createRiderRig, RAND } from './armouredRiderMoves';
 import { flashOf, inLockOrder, showParts } from './cycloneFlash';
@@ -125,6 +127,9 @@ export function createCycloneSwapModel(
 			.subtractInPlace(armour.stands('lower_arm_L' as RiderJoint).at);
 	})();
 
+	// Its arm blade's one white arc (#3817), in the frame its joints are in.
+	const arc = createBladeArc(scene, suit.get('hips')!.parent as TransformNode);
+
 	let turned = 0;
 	let rolled = 0;
 	let changed = 0;
@@ -134,9 +139,12 @@ export function createCycloneSwapModel(
 	const stanceOf = (pose: StancePose): Map<string, JointAt> => {
 		const all = new Map(rig.stance.at(pose));
 		for (const side of ['L', 'R'] as const) {
-			// Its arms held clear of what comes up between them, but for the one on the look.
+			// Its arms held clear of what comes up between them, easing off as the braced firing stance places both arms (#3695).
 			const arm = all.get(`upper_arm_${side}`)!;
-			const out = RAND.arms * (side === 'L' ? 1 - pose.aim : -1);
+			// A skid has no brace, so its free arm keeps its clearance.
+			const braced = (pose.brace ?? pose.aim) * (1 - (pose.skid ?? 0));
+			const hold = 1 - (side === 'L' ? pose.aim : Math.max(braced, swingAt(pose.slash).held));
+			const out = RAND.arms * (side === 'L' ? 1 : -1) * hold;
 			all.set(`upper_arm_${side}`, {
 				at: arm.at,
 				turn: multiply(turnAbout({ x: 0, y: 0, z: 1 }, out), arm.turn)
@@ -182,6 +190,7 @@ export function createCycloneSwapModel(
 	};
 	const change = (k: number, stance = stanceOf(RISEN)) => {
 		stood = false;
+		arc.frame(undefined, null);
 		if (k > 0) pose(k, stance);
 		else if (changed > 0) ridden();
 		changed = k;
@@ -192,6 +201,7 @@ export function createCycloneSwapModel(
 		...bare,
 		behind,
 		lock: swap.lock,
+		arc: arc.mesh,
 		meshes: [...bare.meshes, ...armour.meshes],
 		// Lost in armour, it is the armour that lies there (#2902).
 		burn(k) {
@@ -212,6 +222,7 @@ export function createCycloneSwapModel(
 			}
 			if (changed !== 1 || !stood) show(1);
 			armour.glow('flash', to.kick > 0.5 ? 1 : 0);
+			arc.frame(to.slash, off);
 			changed = 1;
 			stood = true;
 		},
@@ -236,6 +247,7 @@ export function createCycloneSwapModel(
 			if (changed === 0) bare.roll(metres);
 		},
 		dispose() {
+			arc.dispose();
 			armour.dispose();
 			bare.dispose();
 		}

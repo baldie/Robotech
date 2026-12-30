@@ -4,13 +4,13 @@ export const order = 1730;
 
 /**
  * A Royal Command Battloid, the pink one or the green, up the main street with a few Scouts under it (#3432,
- * Options > Experimental > Bigger Invid), from the player's own eye: `?shotroyal=` is how
+ * standard since #3745), from the player's own eye: `?shotroyal=` is how
  * far off, and whether they have just fired (`:roused`) or it is the green one (`:green`). An enemy design: look at these yourself, and
  * never `--upload` them.
  */
 const royal = (about: string, stage: string, frame: number, device?: 'phone'): Scenario => ({
 	about,
-	query: `${EARTH}&bigger=waves&saddlegun=off&shotroyal=${stage}`,
+	query: `${EARTH}&saddlegun=off&shotroyal=${stage}`,
 	frame,
 	frameMs: 48,
 	...(device ? { device } : {})

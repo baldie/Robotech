@@ -3,9 +3,9 @@ import { controlRows } from '../../core/input/bindings';
 import { armourHint, controlsHint, driveHint, footHint, takeoffHint } from './controls';
 
 describe('controlsHint', () => {
-	it('keeps the desktop (#123) and pad lines', () => {
+	it('keeps the desktop (#123, #3396) and pad lines', () => {
 		expect(controlsHint('mouse', 'drag')).toBe(
-			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost'
+			'A/D turn · W/S pitch · ←/→ roll · ↑/↓ throttle · Wheel zoom · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'tilt')).toBe(
 			'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
@@ -25,7 +25,7 @@ describe('controlsHint', () => {
 	});
 	it('names the old fighter keys under ?fighterkeys=old (#908)', () => {
 		expect(controlsHint('mouse', 'drag', false, false, false)).toBe(
-			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost'
+			'←/→ turn · W/S pitch · A/D roll · ↑/↓ throttle · Wheel zoom · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'drag', false, false, false)).toBe(
 			controlsHint('gamepad', 'drag')
@@ -36,7 +36,7 @@ describe('controlsHint', () => {
 describe('controlsHint with Guardian mode (#218)', () => {
 	it('adds the transform and its hold, Battloid (#219, #315), where they work', () => {
 		expect(controlsHint('mouse', 'drag', false, true)).toBe(
-			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost · X transform · hold X Battloid'
+			'A/D turn · W/S pitch · ←/→ roll · ↑/↓ throttle · Wheel zoom · Shift boost · X transform · hold X Battloid'
 		);
 		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(
 			/ · Y transform · hold Y Battloid$/
@@ -93,7 +93,7 @@ describe('the on-foot hint with something in hand (#918)', () => {
 
 describe('takeoffHint (#769)', () => {
 	it('names throttle up and boost for each device, from the binding table', () => {
-		expect(takeoffHint('mouse')).toBe('Throttle up (Wheel / ↑) to roll · Shift boost to launch');
+		expect(takeoffHint('mouse')).toBe('Throttle up (↑) to roll · Shift boost to launch');
 		expect(takeoffHint('gamepad')).toBe('RT throttle up to roll · A boost to launch');
 		expect(takeoffHint('touch')).toBe('Throttle up to roll · boost to launch');
 	});

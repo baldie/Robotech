@@ -2,7 +2,9 @@
  * The Cyclone's armour (#2915) in `stepRun`: the change, its walk, its guns and
  * the blows it takes. The rules are ./armour's; the order is `stepRun`'s own.
  */
+import { hallucinationDisarms } from '../earth/hallucination';
 import { discGun } from '../earth/invidDiscs';
+import { armourGunDamageOf, armourSalvoOf } from '../earth/trucks';
 import {
 	SCOUT,
 	buried,
@@ -13,6 +15,8 @@ import {
 	type Scout
 } from '../earth/scout';
 import { shotFrom } from '../guide/alert';
+import { isTrampled } from '../city/breakables';
+import type { CameraZoom } from '../camera/zoom';
 import type { Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { dot, length, scale, sub, type Vec3 } from '../math';
@@ -46,6 +50,7 @@ import {
 import { floorBelow } from '../collision/floor';
 import { reachOf } from '../collision/reach';
 import { bodyTarget, exposure } from '../world/occlusion';
+import { bladeTarget, stepSlash, type ArmBladeTuning, type BladeTarget } from './armBlade';
 import {
 	armourBusy,
 	burning,
@@ -70,12 +75,14 @@ import {
 	carsWorld,
 	forwardSpeed,
 	intoBox,
-	ramStrength,
 	SCRAPE_SLIDE,
+	smashOf,
 	STILL,
 	type CarSmash,
 	type Drive,
-	type DriveEvent
+	type DriveEvent,
+	type DriveTuning,
+	type StreetProp
 } from './drive';
 import { missileWay } from './armourWay';
 import { bootDropTargets, crushableInFall } from './bootDrop';
@@ -96,14 +103,21 @@ export interface ArmourEvent {
 	readonly jumped?: true;
 	/** It came down from the air this step, this fast (m/s). */
 	readonly landed?: number;
+	/** It ran into something on its feet, this fast (m/s, onfoot/pilot `BUMP`; #3466). A skid's is `DriveEvent.bump`. */
+	readonly bump?: number;
 	/** It took a blow meant for its rider. */
 	readonly hurt?: true;
+	/** ...and the next one gets through to its rider (#3462). */
+	readonly last?: true;
+	/** Its arm blade cut an Invid this step (#3817), here. */
+	readonly slash?: Vec3;
 	/** The gun's round, and its heat's sound. */
 	readonly shot?: BlasterShot;
 	readonly cue?: 'overheat' | 'dry';
-	/** Missiles that left the forearms, whether a salvo began, and where each that burst did. */
+	/** Missiles that left the forearms, whether a salvo began, a press while they reload (#3470), and where each that burst did. */
 	readonly launched?: number;
 	readonly salvo?: true;
+	readonly empty?: true;
 	readonly bursts?: readonly Burst[];
 }
 
@@ -274,13 +288,45 @@ function skidsThrough(
 		if (!prop) return true;
 		if (run.smashed?.includes(prop.id)) return false;
 		if ((intoBox(b, way, v.x, v.z, low, high, t.legs.radius) ?? 0) <= 0) return true;
-		// Struck from its side, as from a car's.
-		const at = { x: prop.x - (v.x / speed) * 0.5, y: prop.y, z: prop.z - (v.z / speed) * 0.5 };
-		smashed.push({ id: prop.id, at, speed, strength: ramStrength(speed, smash, tuning) });
+		smashed.push(smashOf(prop, v.x, v.z, tuning));
 		return false;
 	});
 	const keeps = smashKeep ** smashed.length;
 	return { boxes: left, v: { x: v.x * keeps, z: v.z * keeps }, smashed };
+}
+
+/**
+ * The fences and mailboxes (#3821) its legs went through this step, `from` where
+ * it stood `to` where it stands: none of them was in their way, so at any speed,
+ * and down onto one, whatever they touched goes over, away from it.
+ */
+function tramples(
+	light: readonly (readonly [Box, StreetProp])[],
+	from: Vec3,
+	to: Pilot,
+	t: ArmourTuning,
+	tuning: DriveTuning
+): CarSmash[] {
+	if (!light.length) return [];
+	const { position: at, vx, vz } = to;
+	const { radius, height } = t.legs;
+	const looks = Math.max(1, Math.ceil(length(sub(at, from)) / (radius * SUBSTEP_RADII)));
+	const touched = (b: Box) =>
+		Array.from({ length: looks }, (_, i) => (i + 1) / looks).some((k) => {
+			const spot = { x: from.x + (at.x - from.x) * k, z: from.z + (at.z - from.z) * k };
+			const y = from.y + (at.y - from.y) * k;
+			return intoBox(b, [spot], 0, 0, y, y + height, radius) !== null;
+		});
+	return light
+		.filter(([b]) => touched(b))
+		.map(([, prop]) => {
+			if (Math.hypot(vx, vz) > 0.1) return smashOf(prop, vx, vz, tuning);
+			// Stood up into it, or straight down onto it: away from where it stands.
+			const [dx, dz] = [prop.x - at.x, prop.z - at.z];
+			const off = Math.hypot(dx, dz);
+			const [ux, uz] = off > 1e-3 ? [dx / off, dz / off] : [Math.sin(to.yaw), Math.cos(to.yaw)];
+			return { ...smashOf(prop, ux, uz, tuning), speed: 0 };
+		});
 }
 
 /** A skid's step (#3372) as the ear, the eye and the Invid have it: its boots on the ground, and what stopped it. */
@@ -310,7 +356,7 @@ export interface ArmourMove {
 	/** What its wheels are told, where it is still on them. */
 	readonly intent: FootIntent | null;
 	readonly event?: ArmourEvent;
-	/** Skidding on its boots (#3372): the ground under them, and what it met. */
+	/** Skidding on its boots (#3372): the ground under them, and what it met. Or what it trod down (#3821). */
 	readonly step?: DriveEvent;
 }
 
@@ -375,13 +421,22 @@ export function moveArmour(
 	const reach = 2.5 + (Math.hypot(d.vx, d.vz) * STEP_MS) / 1000;
 	const [low, high] = [y - 3, y + t.legs.height + 3];
 	// Boot drop (#3585): falling fast enough to crush, smash straight through grounded Scouts to the floor.
-	const drop = rules.drive?.tuning.bootDrop;
+	const drop = bootDropOf(run, rules);
 	const falling = !!drop && !!d.air && d.vy < 0 && !armour.bent;
 	const solidScouts = falling
 		? (run.scouts ?? []).filter((s) => !crushableInFall(s, y, d.vy, t.legs.gravity, drop.hard))
 		: run.scouts;
+	// The fences and mailboxes (#3821) are never in its way: `tramples` has them once it has moved.
+	const props = rules.drive!.props;
+	const light: (readonly [Box, StreetProp])[] = [];
+	const solid = world.near(x, z, reach, low, high).filter((b) => {
+		const prop = props?.get(b);
+		if (!prop || !isTrampled(prop.item)) return true;
+		if (!run.smashed?.includes(prop.id)) light.push([b, prop]);
+		return false;
+	});
 	const met = [
-		...world.near(x, z, reach, low, high),
+		...solid,
 		// Outdoors only, as on its wheels.
 		...(rules.drive?.fence?.near(x, z, reach, low, high) ?? []),
 		...scoutBodiesNear(solidScouts, x, z, reach)
@@ -461,15 +516,23 @@ export function moveArmour(
 	// Skidding or gliding, its feet take no steps.
 	const steps = !slide && !glides;
 	const walked = !steps ? { ...step.pilot, stride: pilot.stride } : step.pilot;
+	const downed = tramples(light, { x, y, z }, step.pilot, t, rules.drive!.tuning);
+	const smashed = [...(slide?.smashed ?? []), ...downed];
+	const underfoot = slide
+		? skidEvent({ v: slide.v, smashed }, step.pilot, skid!.bump)
+		: smashed.length
+			? { slide: 0, smashed }
+			: null;
 	return {
 		...walkedTo({ ...drive, armour: burnt }, walked, STEP_MS, rules.drive!.tuning.air, t),
-		...(slide ? { step: skidEvent(slide, step.pilot, skid!.bump) } : {}),
+		...(underfoot ? { step: underfoot } : {}),
 		intent: null,
 		event: {
 			...event,
 			...(step.footfall && steps ? { footfall: true as const } : {}),
 			...(step.jumped ? { jumped: true as const } : {}),
-			...(step.landed ? { landed: step.landed } : {})
+			...(step.landed ? { landed: step.landed } : {}),
+			...(step.bump && !slide ? { bump: step.bump } : {})
 		}
 	};
 }
@@ -533,12 +596,16 @@ function missilesMeet(run: Run, rules: RunRules, id: number) {
 	};
 }
 
+/** The boot drop's numbers; none while the Flowers of Life's spell keeps the pilot from fighting (#3713). */
+const bootDropOf = (run: Run, rules: RunRules) =>
+	hallucinationDisarms(run.hallucination) ? undefined : rules.drive?.tuning.bootDrop;
+
 /**
  * Boot drop (#3585, Experimental): a hard landing in armour crushes one Scout
  * under the boots and throws nearby Invid back off their feet to recover.
  */
 function bootDropped(was: Run, run: Run, landed: number | undefined, rules: RunRules): Run {
-	const drop = rules.drive?.tuning.bootDrop;
+	const drop = bootDropOf(run, rules);
 	const d = run.drive;
 	if (!drop || !d || !standsArmoured(d) || run.death.mia || !run.scouts?.length) return run;
 	if ((landed ?? 0) < drop.hard || was.drive?.armour?.bent) return run;
@@ -635,7 +702,14 @@ function fliesOn(step: RunStep, rules: RunRules): RunStep {
  * `was`: the run before this step. Missiles in the air as its rider got off it
  * this step fly on without it (`Run.aloft`).
  */
-export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: RunRules): RunStep {
+export function armourFires(
+	was: Run,
+	stepped: RunStep,
+	input: RunInput,
+	rules: RunRules,
+	/** The player's camera (#3396), whose line its fire goes down. */
+	zoom?: CameraZoom
+): RunStep {
 	const left = leftAloft(was, stepped.run);
 	const step = fliesOn(left === stepped.run ? stepped : { ...stepped, run: left }, rules);
 	const { run } = step;
@@ -646,14 +720,28 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 	if (!d?.armour || !t || !pilot || !kit || !armourBusy(d.armour)) return step;
 	const fire = input.fire?.() ?? false;
 	const launch = input.missile?.() ?? false;
-	const ready = standsArmoured(d) && !d.dry && !run.death.mia && canShootNow(run.places);
+	const ready =
+		standsArmoured(d) &&
+		!d.dry &&
+		!run.death.mia &&
+		!hallucinationDisarms(run.hallucination) &&
+		canShootNow(run.places);
 	const guns = t.gun as BlasterTuning;
+	// The arm blade (#3817): Fire swings it at what is close enough, and the gun is quiet while it does.
+	const blade = rules.drive?.tuning.blade;
+	const { slash: swung, ...unswung } = d.armour;
+	const arm = blade && stepSlash(swung, STEP_MS, blade);
+	const target = blade && fire && ready && !arm ? cutBy(run, d, pilot, rules, blade) : null;
+	const slash = target ? { ms: 0 } : arm;
+	const swings = !!slash && slash.ms < blade!.swingMs;
 	const {
 		blaster: gun,
 		fires,
 		cue
-	} = kit.code.stepBlaster(d.armour.gun, fire, ready, STEP_MS, guns);
+	} = kit.code.stepBlaster(d.armour.gun, fire && !swings, ready, STEP_MS, guns);
 	const missiles = copyMissiles(d.armour.missiles);
+	// Pressed while the next salvo loads (#3470): once per press, never mid-ripple or out of armour.
+	const empty = launch && ready && d.armour.missiles.reloadMs > 0;
 	const bodies = scoutTargets((run.scouts ?? []).filter(scoutUp));
 	const shot =
 		fires || (ready && (launch || missiles.queued > 0))
@@ -666,32 +754,40 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 					bodies.boxes,
 					1,
 					guns,
-					kit.world.doorways?.(pilot.position.x, pilot.position.z)
+					kit.world.doorways?.(pilot.position.x, pilot.position.z),
+					zoom
 				)
 			: null;
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);
 	const arms = launcherAt(pilot, aim, t);
 	const targets = ready && (launch || missiles.queued > 0) ? targetsOf(run, rules, arms, t) : [];
-	const [target] = targets;
+	const [first] = targets;
+	const salvo = armourSalvoOf(run.trucks, t.missiles.salvo, rules.trucks?.tuning);
+	const missileTuning = (salvo === t.missiles.salvo
+		? t.missiles
+		: { ...t.missiles, salvo }) as unknown as MissileTuning;
 	const flew = stepMissiles(
 		missiles,
 		launch,
 		ready,
-		target ? launcherAt(pilot, target.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
+		first ? launcherAt(pilot, first.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
 		{
 			...missilesMeet(run, rules, d.id),
-			target: target?.at ?? null,
-			targetId: target?.id ?? null,
+			target: first?.at ?? null,
+			targetId: first?.id ?? null,
 			share: targets.map((s) => s.id)
 		},
 		STEP_MS,
-		t.missiles as unknown as MissileTuning
+		missileTuning
 	);
-	let next: Run = { ...run, drive: { ...d, armour: { ...d.armour, gun, missiles } } };
+	const armour = { ...unswung, gun, missiles, ...(slash ? { slash } : {}) };
+	let next: Run = { ...run, drive: { ...d, armour } };
+	if (target) next = cut(next, target, pilot.position, rules, blade!);
 	const struck = fires && shot?.body !== undefined ? bodies.whose[shot.body] : undefined;
 	if (struck) {
 		const victim = { kind: 'scout' as const, id: struck.id };
-		const hit = { victim, damage: t.gun.damage, shooter: pilot.position, at: shot!.to };
+		const damage = armourGunDamageOf(run.trucks, t.gun.damage, rules.trucks?.tuning);
+		const hit = { victim, damage, shooter: pilot.position, at: shot!.to };
 		next = applyHit(next, hit, rules).run;
 	}
 	next = struckBy(next, flew.bursts, t, rules);
@@ -699,13 +795,41 @@ export function armourFires(was: Run, stepped: RunStep, input: RunInput, rules: 
 	return told(
 		{ ...step, run: next },
 		{
+			...(target ? { slash: target.at } : {}),
 			...(fires && shot ? { shot } : {}),
 			...(cue ? { cue } : {}),
 			...(flew.launched ? { launched: flew.launched } : {}),
 			...(flew.salvo ? { salvo: true as const } : {}),
+			...(empty ? { empty: true as const } : {}),
 			...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
 		}
 	);
+}
+
+/** What the arm blade (#3817) cuts as Fire is held: gliding flat out, the nearest Invid in front, nothing between. */
+function cutBy(run: Run, d: Drive, pilot: Pilot, rules: RunRules, t: ArmBladeTuning) {
+	if (!d.armour?.hover || Math.hypot(d.vx, d.vz) < t.from || !run.scouts?.length) return null;
+	const way = missileWay(run, rules);
+	const open = (from: Vec3, to: Vec3) => {
+		const off = sub(to, from);
+		const far = length(off);
+		return far <= 0.05 || way(from, scale(off, 1 / far), far - 0.05, 'blast') === null;
+	};
+	return bladeTarget({ x: d.x, y: d.y, z: d.z }, pilot.yaw, run.scouts, t, open);
+}
+
+/** `run` with the blade's cut landed: a Scout or a Soldier dies of it, and nothing bigger does. */
+function cut(run: Run, { scout, at }: BladeTarget, from: Vec3, rules: RunRules, t: ArmBladeTuning) {
+	const { id, kind, health } = scout;
+	const damage = kind ? t.cut : health.max;
+	const hit = { victim: { kind: 'scout' as const, id }, damage, shooter: from, at };
+	const next = applyHit(run, hit, rules).run;
+	if (!kind || kind === 'soldier') return next;
+	const least = Math.min(health.left, t.leaves);
+	const scouts = next.scouts!.map((s) =>
+		s.id === id && s.health.left < least ? { ...s, health: { ...s.health, left: least } } : s
+	);
+	return { ...next, scouts };
 }
 
 /** Says that the armour took a blow this step, whatever dealt it. */
@@ -713,7 +837,8 @@ export function armourHurt(was: Run, step: RunStep): RunStep {
 	const [before, now] = [was.drive, step.run.drive];
 	if (!before || !now || step.run.death.mia || now.health >= before.health || !inArmour(now))
 		return step;
-	return told(step, { hurt: true });
+	// As `armourHit` has it: with one left, it shrugs off no more.
+	return told(step, { hurt: true, ...(now.health <= 1 ? { last: true as const } : {}) });
 }
 
 /** The Cyclone standing whole again, a cell poured in its tank: `run` with its blows mended. */
