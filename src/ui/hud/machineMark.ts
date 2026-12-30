@@ -13,14 +13,17 @@
  */
 import { placeMarker, type Projected } from './targetMarker';
 
-export type MachineMark = 'attack' | 'spare';
+export type MachineMark = 'attack' | 'spare' | 'cyclone';
 
 /** What to mark: the attack wins; on foot only. */
 export function machineMark(
 	afoot: boolean,
 	attacked: boolean,
-	seeking: boolean
+	seeking: boolean,
+	/** Earth's mission text asks for the Cyclone (#3830). */
+	asked = false
 ): MachineMark | null {
+	void asked;
 	if (!afoot) return null;
 	if (attacked) return 'attack';
 	return seeking ? 'spare' : null;

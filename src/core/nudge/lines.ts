@@ -10,7 +10,10 @@
 /** What each line says. "Chase the intruder" is David's; the breach's is Scout's wording of his. */
 export const LINES = {
 	chase: 'Chase the intruder',
-	breach: 'Star Defense Fortress breached. Fly in!'
+	breach: 'Star Defense Fortress breached. Fly in!',
+	fuel: '',
+	refuel: '',
+	board: ''
 } as const;
 export type LineId = keyof typeof LINES;
 
