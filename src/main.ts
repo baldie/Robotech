@@ -353,6 +353,7 @@ import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
 import { armourBars, armourLoaded } from './ui/hud/armourBars';
 import type { GearAudio } from './ui/gearAudio';
+import { gearStepWarm } from './ui/gearWarm';
 import type { ShopAudio } from './ui/shopAudio';
 import { idleVoice } from './core/audio/drive';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
@@ -5335,7 +5336,7 @@ engine.runRenderLoop(() => {
 			carRams(step.drive.step);
 		}
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
-		if (step.run.gear) gearAudioWanted();
+		gearStepWarm(gearAudio, !!step.run.gear, gearAudioWanted);
 		if (step.landing) gearAudio?.step(step.landing, Math.round(step.run.clock / STEP_MS));
 		// The shop (#2178): distinct cues for a completed purchase and insufficient Protoculture.
 		if ((rules.economy && step.run.wallet) || rules.trucks) shopAudioWanted();
