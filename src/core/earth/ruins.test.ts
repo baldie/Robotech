@@ -13,7 +13,8 @@ import { LAYER } from '../world/layers';
 import { away, begin, rules, sim, world } from './flowers.checks';
 import { isRuinId, RUIN_CHECKS, RUIN_IDS, type RuinId } from './ruinPlans';
 import { checkRuins, ruinPoint } from './ruins.checks';
-import { at } from './scout.checks';
+import { SCOUT, scoutAt } from './scout';
+import { apart, at } from './scout.checks';
 
 const { layout } = sim;
 
@@ -168,4 +169,42 @@ describe('standing ruins in the Earth town (#3405)', () => {
 		const ruinCount = layout.buildings.filter((x) => x.prefab && isRuinId(x.prefab.id)).length;
 		expect(ruinCount).toBeGreaterThanOrEqual(RUIN_IDS.length);
 	});
+
+	it.each([
+		['water-tower', 0, 0],
+		['ruin-gas', 0, 0]
+	] as const)(
+		'an Invid Scout walks into the open space of %s (%i, %i) and hits a pilot standing there (#3963)',
+		(kind, lx, lz) => {
+			const { b } = findRuin(kind);
+			const pilotAt = ruinPoint(b, lx, 0, lz);
+			const from = ruinPoint(b, lx, 0, lz + 22);
+			const yaw = Math.atan2(pilotAt.x - from.x, pilotAt.z - from.z);
+			const scout = scoutAt(rules.scouts!.world, from, yaw, 1);
+			let run: Run = {
+				...placePilot(begin(), rules, at(pilotAt.x, pilotAt.z), yaw + Math.PI),
+				scouts: [scout]
+			};
+			const still = hands();
+			let saw = false;
+			let nearest = Infinity;
+			let hit = false;
+			for (let t = 0; t < 20 * 60; t++) {
+				const step = stepRun(run, still, rules);
+				run = step.run;
+				const s = run.scouts![0]!;
+				if (s.alert.state === 'spotted' && s.alert.sees) saw = true;
+				nearest = Math.min(nearest, apart(s.position, pilotAt));
+				if (step.death?.pilot || step.death?.mia) {
+					hit = true;
+					break;
+				}
+			}
+			expect(saw, `${kind}: Invid Scout spots pilot`).toBe(true);
+			expect(nearest, `${kind}: Invid Scout closes within claw reach`).toBeLessThan(
+				SCOUT.claw.reach
+			);
+			expect(hit, `${kind}: Invid Scout hits pilot`).toBe(true);
+		}
+	);
 });
