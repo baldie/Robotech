@@ -11,7 +11,8 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/hands.checks';
 import { stepRun } from '../run';
 import { cityLayout } from '../city/layout';
-import { isTimber, timberHit, timberStrikes } from './timber';
+import { CITY_CLASS, CITY_IDLE, CITY_LIMITS, stepCity, type CityEvent } from './city';
+import { HOME_FALL, isTimber, ruinSounds, timberHit, timberStrikes } from './timber';
 
 const { sim, world } = townOf(5);
 const { layout } = sim;
@@ -128,5 +129,53 @@ describe('the hits nothing else sounded (#3454)', () => {
 		}
 		expect(harmedAt).toBeGreaterThan(0);
 		expect(missedAt).toBeGreaterThan(5);
+	});
+});
+
+describe('a home coming down (#3454)', () => {
+	const macross = cityLayout(5);
+	const events = (l: typeof layout, id: number, stage: Parameters<typeof ruinSounds>[2]) =>
+		ruinSounds(l, id, stage).map((s) => s.event);
+
+	it('is timber from its first groan to its fall, on every home', () => {
+		for (const { building } of homes) {
+			expect(events(layout, building, 'wounded')).toEqual(['timberBurst']);
+			expect(events(layout, building, 'tremor')).toEqual(['homeGroan']);
+			expect(events(layout, building, 'rumble')).toEqual(['homeGroan']);
+			expect(ruinSounds(layout, building, 'fall')).toBe(HOME_FALL);
+		}
+	});
+
+	it("leaves the town's plain blocks and Macross City the concrete they had", () => {
+		const places = [
+			[layout, BLOCK] as const,
+			...macross.buildings.map((_, i) => [macross, i] as const)
+		];
+		for (const [l, id] of places) {
+			expect(ruinSounds(l, id, 'wounded')).toEqual([{ event: 'heavy', force: 0.7, delayMs: 0 }]);
+			expect(ruinSounds(l, id, 'tremor')).toEqual([{ event: 'heavy', force: 0.35, delayMs: 0 }]);
+			expect(ruinSounds(l, id, 'rumble')).toEqual([{ event: 'heavy', force: 1, delayMs: 0 }]);
+			expect(ruinSounds(l, id, 'fall')).toEqual([{ event: 'collapse', force: 1, delayMs: 0 }]);
+		}
+	});
+
+	it('cracks first, lands its tiles later, all while it sinks, and no part is lost to the rate limit', () => {
+		const order: CityEvent[] = HOME_FALL.map((s) => s.event);
+		expect(order[0]).toBe('homeCrack');
+		expect(order.indexOf('homeRoof')).toBeGreaterThan(order.indexOf('homeBoards'));
+		expect(HOME_FALL.at(-1)!.delayMs).toBeLessThan(RUIN.sinkS * 1000);
+		let state = CITY_IDLE;
+		const clips: string[] = [];
+		for (const { event, force, delayMs } of HOME_FALL) {
+			const step = stepCity(state, delayMs, [{ event, force, distance: 20 }], () => 0.5);
+			state = step.state;
+			clips.push(...step.plays.map((p) => p.clip));
+		}
+		expect(clips).toHaveLength(HOME_FALL.length);
+		// Even a frame late, the next part is clear of the gap.
+		for (let i = 1; i < HOME_FALL.length; i++)
+			expect(HOME_FALL[i]!.delayMs - HOME_FALL[i - 1]!.delayMs).toBeGreaterThan(
+				CITY_LIMITS[CITY_CLASS.homeCrack].gapMs + 17
+			);
 	});
 });
