@@ -89,17 +89,17 @@ afterEach(() => vi.unstubAllGlobals());
 describe('createArmourJetsAudio (#3449)', () => {
 	it('fetches nothing while idle until warmed, gliding, or jumping', () => {
 		const w = world();
-		w.audio.frame(0);
+		w.audio.frame(0, 0);
 		expect(asked).not.toHaveBeenCalled();
 		w.audio.warm();
-		expect(asked).toHaveBeenCalledTimes(2);
+		expect(asked).toHaveBeenCalledTimes(3);
 	});
 
 	it('loops David’s glide file inside its guards on the player bus and fades out on stop', async () => {
 		const w = world();
 		w.audio.warm();
 		await settle();
-		w.audio.frame(0.5);
+		w.audio.frame(0.5, 0);
 		expect(w.audio.gliding).toBe(true);
 		expect(w.sources).toHaveLength(1);
 		const [src] = w.sources;
@@ -114,12 +114,12 @@ describe('createArmourJetsAudio (#3449)', () => {
 		expect(lifeNode.gain.target).toBe(1);
 
 		// Subsequent frame updates track speed without starting another source.
-		w.audio.frame(0.25);
+		w.audio.frame(0.25, 0);
 		expect(w.sources).toHaveLength(1);
 		expect(gainNode.gain.target).toBeCloseTo(0.25, 6);
 
 		// Zero gain fades out and stops cleanly.
-		w.audio.frame(0);
+		w.audio.frame(0, 0);
 		expect(w.audio.gliding).toBe(false);
 		expect(lifeNode.gain.target).toBe(0);
 		expect(w.live()).toHaveLength(0);
@@ -148,12 +148,33 @@ describe('createArmourJetsAudio (#3449)', () => {
 		expect(w.live()).toHaveLength(1);
 	});
 
+	it('burns on the afterburner loop while the thrusters push, beside the kick, and dies when they stop', async () => {
+		const w = world();
+		w.audio.warm();
+		await settle();
+		w.audio.jump(10);
+		w.audio.frame(0, 0.4);
+		w.audio.frame(0, 0.4);
+		expect([w.audio.burning, w.audio.gliding]).toEqual([true, false]);
+		expect(w.live()).toHaveLength(2);
+		const src = w.sources[1]!;
+		const { start, end } = loops.afterburner_loop;
+		expect([src.loop, src.loopStart, src.loopEnd]).toEqual([true, start, end]);
+		const life = (src.to as Gain).to as Gain;
+		expect(life.to).toBe(w.out);
+		w.audio.frame(0, 0);
+		expect(w.audio.burning).toBe(false);
+		expect(life.gain.target).toBe(0);
+		// The kick rings on.
+		expect(w.live()).toEqual([w.sources[0]]);
+	});
+
 	it('starts nothing when the audio context is suspended', async () => {
 		const w = world();
 		w.audio.warm();
 		await settle();
 		w.ctx.state = 'suspended';
-		w.audio.frame(0.6);
+		w.audio.frame(0.6, 0.4);
 		w.audio.jump(5);
 		expect(w.sources).toHaveLength(0);
 		expect(w.audio.gliding).toBe(false);

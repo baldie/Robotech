@@ -38,7 +38,8 @@ export type Eh98Pack =
 	| 'homes'
 	| 'wornRuins'
 	| 'nature'
-	| 'earthNature';
+	| 'earthNature'
+	| 'salvage';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -70,7 +71,9 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	// Low Poly Nature Biomes (#3407): the Earth town's trees, bushes, ferns, flowers, rocks and desert plants.
 	nature: `${EH98_ROOT}LowPolyNatureBiomes_FBX_GLB_OBJ/LowPolyNatureBiomes/`,
 	// Not a pack: those nature models harmonized to Earth's palette (tools/assets/nature), the `nature` kit's source (#3407).
-	earthNature: `${EH98_ROOT}EarthNature/`
+	earthNature: `${EH98_ROOT}EarthNature/`,
+	// Not a pack: the Earth town's salvage props and removable parts (tools/assets/salvage, #3444).
+	salvage: `${EH98_ROOT}SalvageProps/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -148,7 +151,8 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	homes: [],
 	wornRuins: [],
 	nature: [],
-	earthNature: []
+	earthNature: [],
+	salvage: []
 };
 
 /**

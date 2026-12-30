@@ -27,6 +27,7 @@
 import { PROP_SOLIDS } from '../city/solids';
 import type { CityLayout, Rect } from '../city/layout';
 import { roofRooms } from '../city/roofRooms';
+import { officeAcRect } from './officeStair';
 import { localTop } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { clamp, type Vec3 } from '../math';
@@ -195,7 +196,7 @@ function makeSky(
 			roofs.set(
 				id,
 				(made = roofFloor(
-					boxes.filter((e) => e.building === id).map((e) => e.box),
+					boxes.filter((e) => e.building === id && !!(e.layers & LAYER.BUILDING)).map((e) => e.box),
 					onRoofs[id] ?? [],
 					!!layout.buildings[id]?.prefab
 				))
@@ -247,6 +248,8 @@ function roofThings(layout: CityLayout): Standing[][] {
 	const out: Standing[][] = layout.buildings.map(() => []);
 	for (const { building, x0, x1, z0, z1, y1 } of roofRooms(layout))
 		out[building]!.push({ x0, x1, z0, z1, top: y1 });
+	const ac = officeAcRect(layout);
+	if (ac) out[ac.building]?.push({ x0: ac.x0, x1: ac.x1, z0: ac.z0, z1: ac.z1, top: ac.top });
 	for (const p of layout.props) {
 		const rule = PROP_SOLIDS[p.kind];
 		if (rule.by !== 'roof') continue;

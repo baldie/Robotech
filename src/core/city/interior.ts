@@ -758,7 +758,8 @@ function planHouse(
 	part: Part,
 	facets: readonly Facet[],
 	doors: readonly DoorPlan[],
-	shop: Facet | null
+	shop: Facet | null,
+	doorWidth?: number
 ) {
 	const { frame } = ctx;
 	const { a0, a1, b0, b1 } = bounds(ctx.room);
@@ -777,13 +778,20 @@ function planHouse(
 		});
 	const at = shop && toLocal(frame, lerp(shop.a, shop.b, 0.5));
 	const selling = (side: -1 | 1) => !!at && (Math.abs(at[0]) > 1 || Math.sign(at[1]) === side);
-	if (!selling(-1)) houseFront(ctx, piers(-1), a0, a1, b0);
-	if (!selling(1)) houseBack(ctx, piers(1), a0, a1, b1);
+	if (!selling(-1)) houseFront(ctx, piers(-1), a0, a1, b0, doorWidth);
+	if (!selling(1)) houseBack(ctx, piers(1), a0, a1, b1, doorWidth);
 	clearWaysIn(ctx, facets, doors);
 }
 
 /** The rooms before the hall. */
-function houseFront(ctx: PlanContext, piers: number[], a0: number, a1: number, b0: number) {
+function houseFront(
+	ctx: PlanContext,
+	piers: number[],
+	a0: number,
+	a1: number,
+	b0: number,
+	doorWidth?: number
+) {
 	const { rnd } = ctx;
 	const front: number[] = [];
 	let last = a0;
@@ -799,23 +807,30 @@ function houseFront(ctx: PlanContext, piers: number[], a0: number, a1: number, b
 	for (let i = 0; i + 1 < edges.length; i++) {
 		const l = edges[i]!,
 			r = edges[i + 1]!;
-		if (i !== open) addWall(ctx, 'spine', [l, SPINE.b0], [r, SPINE.b0], [(r - l) / 2]);
+		if (i !== open) addWall(ctx, 'spine', [l, SPINE.b0], [r, SPINE.b0], [(r - l) / 2], doorWidth);
 	}
 	for (const c of front) addWall(ctx, 'partition', [c, SPINE.b0], [c, b0 - 1], []);
 }
 
 /** The rooms behind the stair: a door either side of it, and one wall between. */
-function houseBack(ctx: PlanContext, piers: number[], a0: number, a1: number, b1: number) {
+function houseBack(
+	ctx: PlanContext,
+	piers: number[],
+	a0: number,
+	a1: number,
+	b1: number,
+	doorWidth?: number
+) {
 	const { rnd } = ctx;
 	const left = (a0 - CORE.a) / 2,
 		right = (CORE.a + a1) / 2;
-	addWall(ctx, 'spine', [a0, SPINE.b1], [a1, SPINE.b1], [left - a0, right - a0]);
+	addWall(ctx, 'spine', [a0, SPINE.b1], [a1, SPINE.b1], [left - a0, right - a0], doorWidth);
 	const behind = piers.filter((a) => Math.abs(a) < CORE.a - 1);
 	if (behind.length) {
 		const c = pick(rnd, behind);
 		const depth = b1 - CORE.b1;
 		const through = rnd() < HOUSE.through ? [depth / 2] : [];
-		addWall(ctx, 'partition', [c, CORE.b1 + 0.01], [c, b1 + 1], through);
+		addWall(ctx, 'partition', [c, CORE.b1 + 0.01], [c, b1 + 1], through, doorWidth);
 	}
 }
 
@@ -1249,12 +1264,19 @@ function backDoors(
 	if (want <= 0) return [];
 	const rnd = seeded((seed ^ BACK_SALT) >>> 0);
 	const front = doors.length ? facets[doors[0]!.facet]!.out : null;
+	const stair = layout.officeStair?.building === id ? layout.officeStair.side : null;
+	const isStairSide = (out: XZ) =>
+		(stair === 'x0' && out[0] < -0.9) ||
+		(stair === 'x1' && out[0] > 0.9) ||
+		(stair === 'z0' && out[1] < -0.9) ||
+		(stair === 'z1' && out[1] > 0.9);
 	const candidates = facets
 		.map((f, i) => ({ f, i, l: len(sub(f.b, f.a)) }))
 		.filter(
 			(x) =>
 				!sides.has(x.i) &&
 				!x.f.street &&
+				!isStairSide(x.f.out) &&
 				(Math.abs(x.f.out[0]) > 0.999 || Math.abs(x.f.out[1]) > 0.999) &&
 				x.l >= STREET_DOOR.width + 2
 		)
@@ -2581,12 +2603,20 @@ function* interiorOf(
 				const p = along(f, (d.span.u0 + d.span.u1) / 2);
 				keepClear.push({ p: toLocal(frame, p), r: 4 });
 			}
-			// A house (#2892): its street storey is rooms as well.
+			// A house (#2892) and the corporate office (#3444) both have partitioned rooms on their street storey;
+			// office doorways are wider (1.4 m) than house bedroom doors.
 			if (abandoned && plan === 'lobby') {
 				const part = b.parts[slot.part]!;
 				// A shop's floor (#2892) stays one: rooms behind it only.
 				if (!part.shops) plan = 'corridor';
-				planHouse(ctx, part, facets, doors, part.shops ? facets[doors[0]?.facet ?? 0]! : null);
+				planHouse(
+					ctx,
+					part,
+					facets,
+					doors,
+					part.shops ? facets[doors[0]?.facet ?? 0]! : null,
+					b.office ? 1.4 : undefined
+				);
 			} else if (plan === 'lobby' || plan === 'shops')
 				columnGrid(ctx, plan === 'lobby' ? 8.4 : 9, (p) => walls.some((w) => near(w, frame, p)));
 		} else {
@@ -2595,7 +2625,8 @@ function* interiorOf(
 			if (!abandoned && (plan === 'corridor' || plan === 'offices') && !fitsBands(room))
 				plan = 'open';
 			if (plan === 'open') planOpen(ctx);
-			else if (abandoned) planHouse(ctx, b.parts[slot.part]!, facets, [], null);
+			else if (abandoned)
+				planHouse(ctx, b.parts[slot.part]!, facets, [], null, b.office ? 1.4 : undefined);
 			else if (plan === 'corridor') planCorridor(ctx);
 			else if (plan === 'offices') planOffices(ctx);
 			else planHall(ctx);

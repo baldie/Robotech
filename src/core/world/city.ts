@@ -22,6 +22,7 @@ import {
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
 import { garageBoxes } from '../earth/garage';
+import { officeOwners, officeStairBoxes } from '../earth/officeStair';
 import { truckBoxes } from '../earth/trucks';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
@@ -248,6 +249,14 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		const { body, pole } = truckBoxes(t);
 		for (const b of [...body, pole]) out.push({ box: b, layers: LAYER.STRUCTURE });
 	}
+	// The corporate office's exterior metal stair to its roof (#3444): the office's fitting, as a
+	// depot's mast is its depot's, so it goes when the office falls.
+	if (layout.officeStair) {
+		const { walk, rails, posts } = officeStairBoxes(layout.officeStair);
+		const steel = [...walk, ...rails, ...posts];
+		ownFittings(layout.officeStair.building, steel);
+		for (const b of steel) out.push({ box: b, layers: LAYER.STRUCTURE });
+	}
 	// (Its Flowers of Life are no solid, #3371: whatever comes to one pushes through, core/earth/flowerStep.)
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
@@ -268,7 +277,14 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// The street dressing the pilot cannot walk through (#1012, core/city/solids): the
 	// layout's planters, and the street furniture among the placements.
 	for (const b of streetPropBoxes(layout.props)) out.push({ box: b, layers: LAYER.DRESSING });
-	out.push(...furnitureEntries(placements));
+	const furniture = furnitureEntries(placements);
+	// The AC cluster on the office's roof (#3444) goes with the office too.
+	const owners = officeOwners(layout, placements);
+	for (const { box: b, placement } of furniture) {
+		const owner = placement && owners.get(placement);
+		if (owner !== undefined) ownFittings(owner, [b]);
+	}
+	out.push(...furniture);
 	for (const s of stores)
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });

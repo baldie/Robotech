@@ -340,5 +340,23 @@ export const PROPS_3549: Record<keyof typeof PROPS_1045, Record<'posts' | 'dress
 	'macrossCity(31)': { posts: 'b92e7686:687977', dressing: '61746f00:158170' }
 };
 
+/**
+ * The planters off street trees and benches too (#3778, core/city/planterSpots):
+ * a few more planters stood a step over with their own trees (the posts). No
+ * draw was added or spared, so nothing else moved.
+ */
+export const AFTER_3778: Record<keyof typeof PROPS_1045, Record<'posts', string>> = {
+	'cityLayout(7)': { posts: '34d593de:719824' },
+	'macrossCity(7)': { posts: '44d59605:715473' },
+	'macrossCity(31)': { posts: '5196c01e:706830' }
+};
+
+/** The same (#3778), over PROPS_1045's lists: the planters' own boxes are in the dressing. */
+export const PROPS_3778: Record<keyof typeof PROPS_1045, Record<'posts' | 'dressing', string>> = {
+	'cityLayout(7)': { posts: 'dceb7c7e:707021', dressing: '0c008f52:181405' },
+	'macrossCity(7)': { posts: 'b9e4bc9f:704336', dressing: '544060d5:179327' },
+	'macrossCity(31)': { posts: 'eb281dc7:687977', dressing: '7afcb10d:158170' }
+};
+
 /** The SDF-1's hull as its drawn plates (#2878), over GOLDEN's one box a part. */
 export const AFTER_2878 = { sealed: '9a43bbb8:7223439', open: '82d30522:7241173' } as const;

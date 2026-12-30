@@ -1,52 +1,155 @@
 /**
- * The rider's gun shot on Earth (#3708, verdict A on #3369): David's own
- * `rider_laser.wav` in place of the synthesised stand-in chirp (#2896) for all
- * three Earth guns — the hand blaster on foot, the Cyclone's saddle gun, and
- * the gun in Cyclone armour. Macross City and space keep their sounds.
+ * The rider's gun shots on Earth (#3708, verdict A on #3369; upgrade levels #3469):
+ * David's own `rider_laser.wav` at level 0 for all three Earth guns (hand blaster
+ * on foot, Cyclone saddle gun, and Cyclone armour gun), stepping up to David's
+ * heavier shots as upgrades are bought from Lunk's truck (#3439):
  *
- * Engine-free: the shipped clip's measurements, codec headroom, target mix
- * level, voice limit and tail-fade timings. `src/ui/riderLaserAudio.ts` plays
+ * - Hand blaster levels 1..3 -> `earth_shot_level_1..3`
+ * - Cyclone armour gun levels 1..3 -> `earth_armour_shot_level_1..3`
+ * - Cyclone saddle gun -> stays on `rider_laser` (not upgraded at Lunk's truck)
+ *
+ * Macross City and space keep their sounds unchanged.
+ *
+ * Engine-free: every shipped clip's measurements, codec headroom, target mix
+ * levels, voice limit and tail-fade timings. `src/ui/riderLaserAudio.ts` plays
  * what this says on the engine's unmuffled bus (`bus.out`), so Sound mute,
  * hidden-tab suspend, MIA hush and world cover all apply while shooting inside
  * a house is never muffled.
  *
- * Taste call (taste:audio): the sound is David's; the mix level, voice limit
+ * Taste call (taste:audio): the sounds are David's; the mix levels, voice limit
  * and tail fade are guesses, not yet heard by him.
  */
 
 /** A mono file copied at unity to both L and R in Web Audio measures +3.01 dB louder in stereo. */
 export const RIDER_LASER_MONO_UPMIX_DB = 10 * Math.log10(2);
 
-/** dB taken off before encoding, against codec overshoot: Vorbis peaked +1.88 dBFS and AAC +0.32 dBFS at 0 dB. */
+/** dB taken off `rider_laser` before encoding, against codec overshoot: Vorbis peaked +1.88 dBFS and AAC +0.32 dBFS at 0 dB. */
 export const RIDER_LASER_HEADROOM_DB = 3;
 
+/** Which Earth gun fired a shot (#3469). */
+export type EarthShotWeapon = 'blaster' | 'saddle' | 'armour';
+
+export interface RiderLaserClipMeta {
+	readonly name: EarthShotClipName;
+	/** Integrated loudness of the shipped OGG (LUFS, ffmpeg ebur128). */
+	readonly lufs: number;
+	/** Worst true peak across shipped OGG and M4A (dBFS). */
+	readonly peakDb: number;
+	/** Shipped OGG length (s). */
+	readonly seconds: number;
+	/** True when shipped mono under ENCODE_DEFAULT (subject to Web Audio +3.01 dB stereo upmix). */
+	readonly mono: boolean;
+	/**
+	 * Target stereo-equivalent integrated loudness at the ear (LUFS).
+	 * Calibrated so each clip's active 400 ms punch (ebur128 momentary max) steps
+	 * gently upward from base `-19.3 LUFS` (`rider_laser`) to `-19.0` (level 1),
+	 * `-18.5` (level 2) and `-18.0 LUFS` (level 3) while keeping single-shot
+	 * peaks at least 7.7 dB under full scale and phone-speaker (>300 Hz) punch
+	 * clear above the Earth bed and Cyclone hum.
+	 */
+	readonly targetLufs: number;
+}
+
 /**
- * The shipped clip as encoded (`assets/audio/sfx/rider_laser.ogg` and `.m4a`,
- * auto-trimmed 0.005-2.000 s of David's 2.000 s 48 kHz stereo master, folded
- * to mono by ENCODE_DEFAULT with 0.9989 L-R correlation, encoded 3 dB down for
- * headroom), measured with ffmpeg's ebur128: mono integrated loudness, worst
- * true peak across Ogg (-0.5 dBFS) and AAC (-1.9 dBFS), and trimmed length.
+ * Every shipped Earth rider gun clip (`assets/audio/sfx/*.ogg` and `.m4a`),
+ * measured with ffmpeg's ebur128: integrated loudness, worst true peak across
+ * OGG and AAC, trimmed length, mono flag, and target stereo-equivalent mix level.
  */
-export const RIDER_LASER_CLIP = {
-	name: 'rider_laser',
-	lufs: -14.8,
-	peakDb: -0.5,
-	seconds: 1.995,
-	mono: true
+export const RIDER_LASER_CLIPS = {
+	rider_laser: {
+		name: 'rider_laser',
+		lufs: -14.8,
+		peakDb: -0.5,
+		seconds: 1.995,
+		mono: true,
+		targetLufs: -23
+	},
+	earth_shot_level_1: {
+		name: 'earth_shot_level_1',
+		lufs: -14.2,
+		peakDb: -1.1,
+		seconds: 0.74,
+		mono: false,
+		targetLufs: -22.3
+	},
+	earth_shot_level_2: {
+		name: 'earth_shot_level_2',
+		lufs: -13.7,
+		peakDb: -3.2,
+		seconds: 0.744,
+		mono: true,
+		targetLufs: -19
+	},
+	earth_shot_level_3: {
+		name: 'earth_shot_level_3',
+		lufs: -13.7,
+		peakDb: -0.7,
+		seconds: 2.225,
+		mono: false,
+		targetLufs: -21.9
+	},
+	earth_armour_shot_level_1: {
+		name: 'earth_armour_shot_level_1',
+		lufs: -13.5,
+		peakDb: -1.4,
+		seconds: 1.56,
+		mono: false,
+		targetLufs: -22.2
+	},
+	earth_armour_shot_level_2: {
+		name: 'earth_armour_shot_level_2',
+		lufs: -19.9,
+		peakDb: -1.1,
+		seconds: 2.025,
+		mono: true,
+		targetLufs: -23.5
+	},
+	earth_armour_shot_level_3: {
+		name: 'earth_armour_shot_level_3',
+		lufs: -16.2,
+		peakDb: -2.1,
+		seconds: 1.782,
+		mono: true,
+		targetLufs: -21.8
+	}
 } as const;
+
+export type EarthShotClipName = keyof typeof RIDER_LASER_CLIPS;
+
+export const RIDER_LASER_CLIP_NAMES = Object.keys(
+	RIDER_LASER_CLIPS
+) as readonly EarthShotClipName[];
+
+/** Hand blaster clips by upgrade level 0..3 (#3708, #3469). */
+export const BLASTER_LEVEL_CLIPS = [
+	'rider_laser',
+	'earth_shot_level_1',
+	'earth_shot_level_2',
+	'earth_shot_level_3'
+] as const satisfies readonly EarthShotClipName[];
+
+/** Cyclone armour gun clips by upgrade level 0..3 (#3708, #3469). */
+export const ARMOUR_LEVEL_CLIPS = [
+	'rider_laser',
+	'earth_armour_shot_level_1',
+	'earth_armour_shot_level_2',
+	'earth_armour_shot_level_3'
+] as const satisfies readonly EarthShotClipName[];
+
+/** The base (level 0) clip, kept exported for `tools/audio/sfx/rider_laser.sfx.ts` and tests. */
+export const RIDER_LASER_CLIP = RIDER_LASER_CLIPS.rider_laser;
 
 export const RIDER_LASER_SOUND = {
 	/**
-	 * Single-shot loudness at the ear (stereo-equivalent integrated LUFS over the
-	 * 1.995 s clip). Because the blast's body is ~0.4 s followed by a ~1.6 s tail,
-	 * -23 LUFS integrated lands the active 0-0.4 s punch at -19.3 LUFS (matching
-	 * the Veritech gun pod at -19 and sitting over `earth_gun_overheat` at -20),
+	 * Base single-shot loudness at the ear (stereo-equivalent integrated LUFS over
+	 * `rider_laser`'s 1.995 s clip). Because the blast's body is ~0.4 s followed by
+	 * a ~1.6 s tail, -23 LUFS integrated lands the active 0-0.4 s punch at -19.3 LUFS
+	 * (matching the Veritech gun pod at -19 and sitting over `earth_gun_overheat` at -20),
 	 * 4.5 Hz tapping on foot or in the saddle at -18.4 LUFS, and a sustained 10 Hz
 	 * burst in Cyclone armour at -17.0 LUFS (-17.7 LUFS above 300 Hz for a phone
-	 * speaker), with true peak around -11.1 dBFS so it stays clear and even with
-	 * ample headroom beside explosions and the Cyclone's hum.
+	 * speaker), with true peak around -11.1 dBFS.
 	 */
-	lufs: -23,
+	lufs: RIDER_LASER_CLIP.targetLufs,
 	/**
 	 * Maximum simultaneous shot voices. At 10 Hz in armour, the oldest voice is
 	 * already ~29 dB down under `tailFadeTauS` before it is stolen, so 3 voices
@@ -56,26 +159,41 @@ export const RIDER_LASER_SOUND = {
 	/**
 	 * Exponential decay time constant (s) started on every earlier still-sounding
 	 * shot the instant a new shot fires. A single shot (or the last shot of a
-	 * burst) plays its full ~2 s tail untouched; held 10 Hz fire keeps every fresh
-	 * attack crisp and within ~0.6 dB RMS of the first shot.
+	 * burst) plays its full tail untouched; held 10 Hz fire keeps every fresh
+	 * attack crisp and even.
 	 */
 	tailFadeTauS: 0.06,
 	/** Fade-out time (s) when stealing the oldest voice past `maxVoices`, or on stop/reset. */
 	stealFadeS: 0.035,
-	/** Short start ramp (s): click-free while keeping the ~20 ms transient sharp. */
+	/** Short start ramp (s): click-free (including `earth_shot_level_1`'s sample-0 attack) while keeping transients sharp. */
 	fadeInS: 0.003,
-	/** End fade-out (s): cleanly silences the trailing -22 dBFS blip at the end of the 2 s master. */
+	/** End fade-out (s): cleanly silences trailing edges and the -22 dBFS blip at the end of `rider_laser`. */
 	fadeOutS: 0.035
 } as const;
 
-/** Stereo-equivalent integrated loudness of `rider_laser` played at unity on Web Audio's stereo bus. */
-export function riderLaserStereoLufs(): number {
-	return RIDER_LASER_CLIP.lufs + (RIDER_LASER_CLIP.mono ? RIDER_LASER_MONO_UPMIX_DB : 0);
+/** Which Earth shot clip plays for `weapon` at Lunk's truck upgrade `level` (0..3, #3469). */
+export function riderLaserClipFor(
+	weapon: EarthShotWeapon = 'blaster',
+	level = 0
+): EarthShotClipName {
+	if (weapon === 'saddle') return RIDER_LASER_CLIP.name;
+	const clamped = Math.max(0, Math.min(3, Math.floor(level)));
+	return weapon === 'armour' ? ARMOUR_LEVEL_CLIPS[clamped]! : BLASTER_LEVEL_CLIPS[clamped]!;
 }
 
-/** Linear gain that lands a single `rider_laser` shot at `RIDER_LASER_SOUND.lufs` stereo-equivalent. */
-export function riderLaserGain(targetLufs: number = RIDER_LASER_SOUND.lufs): number {
-	return 10 ** ((targetLufs - riderLaserStereoLufs()) / 20);
+/** Stereo-equivalent integrated loudness of `clip` played at unity on Web Audio's stereo bus. */
+export function riderLaserStereoLufs(clip: EarthShotClipName = RIDER_LASER_CLIP.name): number {
+	const meta = RIDER_LASER_CLIPS[clip];
+	return meta.lufs + (meta.mono ? RIDER_LASER_MONO_UPMIX_DB : 0);
+}
+
+/** Linear gain that lands `clip` at `targetLufs` (defaults to the clip's own target) stereo-equivalent. */
+export function riderLaserGain(
+	targetLufs?: number,
+	clip: EarthShotClipName = RIDER_LASER_CLIP.name
+): number {
+	const goal = targetLufs ?? RIDER_LASER_CLIPS[clip].targetLufs;
+	return 10 ** ((goal - riderLaserStereoLufs(clip)) / 20);
 }
 
 /**

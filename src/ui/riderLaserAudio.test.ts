@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RIDER_LASER_CLIP, RIDER_LASER_SOUND, riderLaserGain } from '../core/audio/riderLaser';
+import {
+	RIDER_LASER_CLIP,
+	RIDER_LASER_CLIP_NAMES,
+	RIDER_LASER_CLIPS,
+	RIDER_LASER_SOUND,
+	riderLaserGain,
+	type EarthShotClipName
+} from '../core/audio/riderLaser';
 import { createRiderLaserAudio, lazySfx, RIDER_LASER_URLS } from './riderLaserAudio';
 
 class FakeParam {
@@ -61,13 +68,15 @@ class FakeContext {
 	decodeAudioData(data: { url?: string }) {
 		if (this.refuse.some((tag) => data.url?.includes(tag)))
 			return Promise.reject(new Error('cannot decode'));
-		return Promise.resolve({ url: data.url ?? '', duration: RIDER_LASER_CLIP.seconds });
+		const clip = RIDER_LASER_CLIP_NAMES.find((name) => data.url?.includes(name));
+		const duration = clip ? RIDER_LASER_CLIPS[clip].seconds : RIDER_LASER_CLIP.seconds;
+		return Promise.resolve({ url: data.url ?? '', duration });
 	}
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe('createRiderLaserAudio (#3708)', () => {
+describe('createRiderLaserAudio (#3708, #3469)', () => {
 	let ctx: FakeContext;
 	let out: FakeNode;
 	let outside: FakeNode;
@@ -100,10 +109,12 @@ describe('createRiderLaserAudio (#3708)', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('registers both codecs for lazySfxFiles discovery', () => {
+	it('registers both codecs for all seven Earth gun clips in lazySfxFiles discovery', () => {
 		expect(lazySfx).toBe(RIDER_LASER_URLS);
-		expect(RIDER_LASER_URLS.rider_laser.ogg).toMatch(/rider_laser.*\.ogg/);
-		expect(RIDER_LASER_URLS.rider_laser.aac).toMatch(/rider_laser.*\.m4a/);
+		for (const name of RIDER_LASER_CLIP_NAMES) {
+			expect(RIDER_LASER_URLS[name].ogg).toMatch(new RegExp(`${name}.*\\.ogg`));
+			expect(RIDER_LASER_URLS[name].aac).toMatch(new RegExp(`${name}.*\\.m4a`));
+		}
 	});
 
 	it('plays a single shot whole onto unmuffled out with edge fades and cleans up on end', async () => {
@@ -117,6 +128,7 @@ describe('createRiderLaserAudio (#3708)', () => {
 		audio.warm();
 		await settle();
 		await settle();
+		// Warming at level 0 fetches only base rider_laser, not unbought upgrades.
 		expect(fetched).toEqual([RIDER_LASER_URLS.rider_laser.ogg]);
 
 		ctx.currentTime = 1;
@@ -149,7 +161,48 @@ describe('createRiderLaserAudio (#3708)', () => {
 		expect(tail.disconnected).toBe(true);
 	});
 
-	it('fades earlier tails and caps simultaneous voices during held 10 Hz fire in armour', async () => {
+	it('plays David’s heavier upgrade clips for blaster 1..3 and armour gun 1..3, keeping saddle on rider_laser', async () => {
+		const audio = createRiderLaserAudio({
+			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
+		});
+		for (const name of RIDER_LASER_CLIP_NAMES) audio.warm(name);
+		// Repeated warm calls for already-requested clips do not re-fetch.
+		for (const name of RIDER_LASER_CLIP_NAMES) audio.warm(name);
+		await settle();
+		await settle();
+		expect(fetched).toHaveLength(RIDER_LASER_CLIP_NAMES.length);
+
+		const cases: readonly [
+			weapon: 'blaster' | 'armour' | 'saddle',
+			level: number,
+			expected: EarthShotClipName
+		][] = [
+			['blaster', 0, 'rider_laser'],
+			['blaster', 1, 'earth_shot_level_1'],
+			['blaster', 2, 'earth_shot_level_2'],
+			['blaster', 3, 'earth_shot_level_3'],
+			['armour', 0, 'rider_laser'],
+			['armour', 1, 'earth_armour_shot_level_1'],
+			['armour', 2, 'earth_armour_shot_level_2'],
+			['armour', 3, 'earth_armour_shot_level_3'],
+			['saddle', 3, 'rider_laser']
+		];
+		for (let i = 0; i < cases.length; i++) {
+			const [weapon, level, expected] = cases[i]!;
+			ctx.currentTime = i * 3;
+			expect(audio.fire(weapon, level)).toBe(true);
+			const source = ctx.sources[i]!;
+			const env = source.connected[0] as FakeGain;
+			expect(source.buffer!.url).toBe(RIDER_LASER_URLS[expected].ogg);
+			expect(env.gain.events[1]).toEqual([
+				'ramp',
+				expect.closeTo(riderLaserGain(undefined, expected), 9),
+				expect.closeTo(i * 3 + RIDER_LASER_SOUND.fadeInS, 9)
+			]);
+		}
+	});
+
+	it('falls back to decoded rider_laser while a newly bought upgrade clip decodes, then plays the upgrade clip', async () => {
 		const audio = createRiderLaserAudio({
 			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
 		});
@@ -157,10 +210,41 @@ describe('createRiderLaserAudio (#3708)', () => {
 		await settle();
 		await settle();
 
+		// Fire level 2 before warming it: triggers fetch, plays base rider_laser immediately.
+		ctx.currentTime = 1;
+		expect(audio.fire('blaster', 2)).toBe(true);
+		expect(ctx.sources[0]!.buffer!.url).toBe(RIDER_LASER_URLS.rider_laser.ogg);
+		expect(fetched).toEqual([
+			RIDER_LASER_URLS.rider_laser.ogg,
+			RIDER_LASER_URLS.earth_shot_level_2.ogg
+		]);
+
+		// Once decoded, the next shot plays level 2 at level 2's gain.
+		await settle();
+		await settle();
+		ctx.currentTime = 2;
+		expect(audio.fire('blaster', 2)).toBe(true);
+		expect(ctx.sources[1]!.buffer!.url).toBe(RIDER_LASER_URLS.earth_shot_level_2.ogg);
+		const env = ctx.sources[1]!.connected[0] as FakeGain;
+		expect(env.gain.events[1]).toEqual([
+			'ramp',
+			expect.closeTo(riderLaserGain(undefined, 'earth_shot_level_2'), 9),
+			expect.closeTo(2 + RIDER_LASER_SOUND.fadeInS, 9)
+		]);
+	});
+
+	it('fades earlier tails and caps simultaneous voices during held 10 Hz fire in armour', async () => {
+		const audio = createRiderLaserAudio({
+			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
+		});
+		audio.warm('earth_armour_shot_level_3');
+		await settle();
+		await settle();
+
 		// Fire 5 shots 100 ms apart (Cyclone armour's 10 Hz cadence).
 		for (let i = 0; i < 5; i++) {
 			ctx.currentTime = i * 0.1;
-			expect(audio.fire()).toBe(true);
+			expect(audio.fire('armour', 3)).toBe(true);
 		}
 		expect(ctx.sources).toHaveLength(5);
 
@@ -210,13 +294,37 @@ describe('createRiderLaserAudio (#3708)', () => {
 		const audio = createRiderLaserAudio({
 			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
 		});
-		audio.warm();
+		audio.warm('earth_shot_level_1');
 		await settle();
 		await settle();
 		await settle();
-		expect(fetched).toEqual([RIDER_LASER_URLS.rider_laser.ogg, RIDER_LASER_URLS.rider_laser.aac]);
-		expect(audio.fire()).toBe(true);
-		expect(ctx.sources[0]!.buffer!.url).toBe(RIDER_LASER_URLS.rider_laser.aac);
+		expect(fetched).toEqual([
+			RIDER_LASER_URLS.earth_shot_level_1.ogg,
+			RIDER_LASER_URLS.earth_shot_level_1.aac
+		]);
+		expect(audio.fire('blaster', 1)).toBe(true);
+		expect(ctx.sources[0]!.buffer!.url).toBe(RIDER_LASER_URLS.earth_shot_level_1.aac);
+	});
+
+	it('does not spam retries when a clip fetch fails', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		vi.stubGlobal('fetch', (url: string) => {
+			fetched.push(url);
+			return Promise.resolve({ ok: false, status: 500 });
+		});
+		const audio = createRiderLaserAudio({
+			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
+		});
+		audio.warm('earth_shot_level_3');
+		await settle();
+		await settle();
+		await settle();
+		const countAfterFirstFailure = fetched.length;
+		audio.warm('earth_shot_level_3');
+		audio.warm('earth_shot_level_3');
+		await settle();
+		expect(fetched).toHaveLength(countAfterFirstFailure);
+		expect(warn).toHaveBeenCalledTimes(1);
 	});
 
 	it('does not leak synth fallback when silent/suspended, and returns false before decode finishes', () => {

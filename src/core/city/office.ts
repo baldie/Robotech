@@ -28,7 +28,14 @@ import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsIn } from './tvs';
-import { itemSize, itemTriangles, type ItemRef, type KitId, type VenuePiece } from './kits';
+import {
+	isShell,
+	itemSize,
+	itemTriangles,
+	type ItemRef,
+	type KitId,
+	type VenuePiece
+} from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { HOME_USES, isHomeFloor, ownRoomId, planHomeFloorSteps, type HomeUse } from './rooms';
 import { inShopUnits, shopZones } from './shopUnits';
@@ -102,7 +109,7 @@ export const OFFICE_REACH_SMALL = 12;
  * kit would stand solid in the pilot's way and never be drawn (#1251).
  */
 export function officeKits(
-	inside: Pick<Interior, 'shop' | 'home' | 'dragon' | 'tvs'> & {
+	inside: Pick<Interior, 'shop' | 'home' | 'dragon' | 'tvs' | 'abandoned'> & {
 		readonly floors?: readonly unknown[];
 	}
 ): readonly KitId[] {
@@ -116,6 +123,8 @@ export function officeKits(
 		...(inside.home || inside.dragon ? (['rooms'] as const) : []),
 		// The White Dragon's paper lanterns (#1318): the shotengai's (#1056).
 		...(inside.dragon ? (['jsprops'] as const) : []),
+		// The Earth town's corporate office holds a server rack from the `salvage` kit (#3444).
+		...(inside.abandoned ? (['salvage'] as const) : []),
 		// The lobbies' lounges and plants and the shops' table sets (#1313): every
 		// building has a lobby or shop floor somewhere, and the kit is 9 KB.
 		'venue'
@@ -1086,7 +1095,7 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 		return { placements: [...home.placements, ...shell], stamps: [], uses: home.uses };
 	}
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
-	const site = siteOf(inside, floor);
+	const site = siteOf(inside, floor, inside.abandoned ? LOOTED.streetClear : undefined);
 	const out: Placement[] = [];
 	const stamps: Stamp[] = [];
 	const taken: Footprint[] = [];
@@ -1137,6 +1146,20 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 	for (const p of clad.placements) {
 		out.push({ ...p, y });
 		triangles += cost(p.item);
+	}
+	// Earth's abandoned corporate office (#3444): reserve prime clear wall spots for the
+	// server rack (upper floor) and copier (ground floor) before stamping desks and shelves.
+	const pinnedOffice: Placement[] = [];
+	if (inside.abandoned && !forceUse) {
+		const want: ItemRef[] = k === 1 ? ['salvage/server-rack'] : k === 0 ? [O('copier')] : [];
+		for (const item of want) {
+			const placed = placePinnedWallItem(item, inside, k, site, clad.walls, taken, out);
+			if (placed) {
+				pinnedOffice.push(placed.p);
+				taken.push(placed.f, placed.front);
+				triangles += cost(item);
+			}
+		}
 	}
 
 	// Against the walls.
@@ -1324,7 +1347,188 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 		}
 	// TVs left on (#1059, standard since #1139): last, so the rest of the floor is as it was.
 	if (tvsIn(inside)) out.push(...tvUnits(inside, k, site, clad.walls, uses, taken, out));
+	// Earth's abandoned corporate office (#3444): drop vending machines and pick it over
+	// like the houses while keeping the pinned server rack and copier upright.
+	if (inside.abandoned && !forceUse) {
+		const clean = out.filter((p) => !p.item.startsWith('vending/'));
+		return {
+			placements: pickOverOffice(inside, k, site, clean, pinnedOffice),
+			stamps,
+			uses
+		};
+	}
 	return { placements: out, stamps, uses };
+}
+
+/** Places a required wall-backed salvage fixture (`salvage/server-rack` or `office/copier`) with walking room in front. */
+function placePinnedWallItem(
+	item: ItemRef,
+	inside: Interior,
+	k: number,
+	site: FloorSite,
+	clad: ReadonlySet<Wall>,
+	taken: readonly Footprint[],
+	placed: readonly Placement[]
+): { readonly p: Placement; readonly f: Footprint; readonly front: Footprint } | null {
+	const floor = inside.floors[k]!;
+	const y = floor.y;
+	const [iw, ih, id] = itemSize(item);
+	const others: Footprint[] = [
+		...taken,
+		...placed
+			.filter((p) => !isShell(p.item) && p.y - y < 0.4)
+			.map((p): Footprint => {
+				const [w, , d] = itemSize(p.item);
+				return { c: [p.x, p.z], u: [Math.cos(p.yaw), -Math.sin(p.yaw)], hw: w / 2, hd: d / 2 };
+			})
+	];
+	const candidates: {
+		readonly p: Placement;
+		readonly f: Footprint;
+		readonly front: Footprint;
+		readonly open: boolean;
+	}[] = [];
+	const doorDot = dot(inside.stair.door, site.out);
+	for (const w of site.walls) {
+		const d = sub(w.b, w.a);
+		const l = len(d);
+		if (l < iw + 0.8 || w.kind === 'lift') continue;
+		const u: XZ = [d[0] / l, d[1] / l];
+		const left: XZ = [-u[1], u[0]];
+		const half = clad.has(w) ? Math.max(w.thickness, PANEL) / 2 : w.thickness / 2;
+		for (const n of [left, [-left[0], -left[1]] as XZ]) {
+			const mid: XZ = [(w.a[0] + w.b[0]) / 2 + n[0] * 0.6, (w.a[1] + w.b[1]) / 2 + n[1] * 0.6];
+			if (!insideOutline(floor.outline, mid)) continue;
+			for (let s = iw / 2 + 0.4; s <= l - iw / 2 - 0.4; s += 0.45) {
+				// Skip only doorways and ground-floor full-height openings; a wall beside a window pier is fine.
+				if (
+					w.holes.some(
+						(h) =>
+							h.u0 < s + iw / 2 + 0.15 &&
+							h.u1 > s - iw / 2 - 0.15 &&
+							h.y0 < y + ih + 0.05 &&
+							(w.kind !== 'outer' || h.y0 < y + 0.5)
+					)
+				)
+					continue;
+				const off = half + (w.kind === 'outer' ? 0.06 : BACK_GAP) + id / 2;
+				const c: XZ = [w.a[0] + u[0] * s + n[0] * off, w.a[1] + u[1] * s + n[1] * off];
+				const f: Footprint = { c, u, hw: iw / 2, hd: id / 2 };
+				const front: Footprint = {
+					c: [c[0] + n[0] * (id / 2 + 0.72), c[1] + n[1] * (id / 2 + 0.72)],
+					u,
+					hw: Math.max(iw / 2, 0.55),
+					hd: 0.72
+				};
+				if (!site.fits(f, w) || !site.fits(front, null)) continue;
+				if (others.some((o) => overlaps(o, f, 0.15) || overlaps(o, front, 0.12))) continue;
+				const open = dot(front.c, site.out) <= doorDot + 2.4;
+				const hit = {
+					p: { item, x: c[0], y, z: c[1], yaw: Math.atan2(n[0], n[1]), scale: 1, prop: -1 },
+					f,
+					front,
+					open
+				};
+				if (open) return hit;
+				candidates.push(hit);
+			}
+		}
+	}
+	return candidates[0] ?? null;
+}
+
+/** Picks over Earth's corporate office like the houses (#3444): drops loose clutter, tips chairs/bins/cartons where clear, keeps pinned salvage upright. */
+function pickOverOffice(
+	inside: Interior,
+	k: number,
+	site: FloorSite,
+	standing: readonly Placement[],
+	pinned: readonly Placement[]
+): Placement[] {
+	const floor = inside.floors[k]!;
+	const rnd = seeded(((inside.seed * 3444 + 71) ^ Math.imul(k + 3, 0x9e3779b1)) >>> 0);
+	const onFloor = (p: Placement) => p.y - floor.y < 0.25;
+	const keep = (item: ItemRef) =>
+		isShell(item) || item === O('copier') || item === 'salvage/server-rack';
+	const tippable = (item: ItemRef) =>
+		/^office\/(chair|bin|carton|plant|cooler|pedestal|cabinet|bookshelf|armchair)/.test(item);
+	const hung = (item: ItemRef) => /^office\/(board|canvas|frame|clock)$/.test(item);
+	const solid = new Map<Placement, Footprint>();
+	const fpOf = (p: Placement): Footprint => {
+		const [w, h, d] = itemSize(p.item);
+		if (!p.tip)
+			return { c: [p.x, p.z], u: [Math.cos(p.yaw), -Math.sin(p.yaw)], hw: w / 2, hd: d / 2 };
+		const on = (Math.sign(p.tip) * h) / 2;
+		return {
+			c: [p.x + Math.sin(p.yaw) * on, p.z + Math.cos(p.yaw) * on],
+			u: [Math.cos(p.yaw), -Math.sin(p.yaw)],
+			hw: w / 2,
+			hd: h / 2
+		};
+	};
+	const kept = standing.filter(
+		(p) => keep(p.item) || (onFloor(p) && rnd() >= 0.4) || (!onFloor(p) && rnd() >= 0.45)
+	);
+	for (const p of [...kept, ...pinned]) if (!isShell(p.item) && onFloor(p)) solid.set(p, fpOf(p));
+	const out: Placement[] = [];
+	const upright: Placement[] = [];
+	for (const p of kept) {
+		if (!onFloor(p)) continue;
+		if (!tippable(p.item) || rnd() >= 0.78) {
+			out.push(p);
+			if (!isShell(p.item)) upright.push(p);
+			continue;
+		}
+		const [w, h, d] = itemSize(p.item);
+		const tip = Math.PI / 2;
+		const baseYaw = p.yaw + (rnd() * 2 - 1) * 0.4;
+		let tipped: Placement | null = null;
+		for (const turn of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+			const yaw = baseYaw + turn;
+			for (let on = 0; on <= h + 0.4 && !tipped; on += 0.2) {
+				const c: XZ = [p.x + Math.sin(yaw) * on, p.z + Math.cos(yaw) * on];
+				const f: Footprint = { c, u: [Math.cos(yaw), -Math.sin(yaw)], hw: w / 2, hd: h / 2 };
+				const clear =
+					site.fits(f) && [...solid].every(([o, g]) => o === p || !overlaps(g, f, 0.06));
+				if (!clear) continue;
+				const back = h / 2;
+				tipped = {
+					...p,
+					x: c[0] - Math.sin(yaw) * back,
+					z: c[1] - Math.cos(yaw) * back,
+					yaw,
+					tip,
+					rise: d / 2
+				};
+				solid.set(p, f);
+			}
+			if (tipped) break;
+		}
+		out.push(tipped ?? p);
+		if (!tipped && !isShell(p.item)) upright.push(p);
+	}
+	// Keep wall art and raised tabletop clutter only where its supporting furniture is still upright.
+	for (const p of kept) {
+		if (onFloor(p)) continue;
+		if (hung(p.item)) {
+			out.push(p);
+			continue;
+		}
+		const supported = upright.some((b) => {
+			const [bw, , bd] = itemSize(b.item);
+			const c = Math.cos(b.yaw),
+				sn = Math.sin(b.yaw);
+			const dx = p.x - b.x,
+				dz = p.z - b.z;
+			return (
+				Math.abs(dx * c - dz * sn) <= (bw * b.scale) / 2 + 0.08 &&
+				Math.abs(dx * sn + dz * c) <= (bd * b.scale) / 2 + 0.08
+			);
+		});
+		if (supported) out.push(p);
+	}
+	out.push(...pinned);
+	return out;
 }
 
 /** Walking room kept in front of a TV unit (m): somewhere to stand and watch. */

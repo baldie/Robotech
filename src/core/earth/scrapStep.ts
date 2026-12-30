@@ -22,6 +22,7 @@ import {
 	landed,
 	layScrap,
 	piecesOf,
+	SCRAP_WORTH,
 	shining,
 	worthOf,
 	type Scrap,
@@ -190,7 +191,7 @@ function holdSalvage(run: Run, rules: RunRules, holding: boolean, tapped: boolea
 			working: true,
 			told: { working: { x, y, z } }
 		};
-	const worth = worthOf(rules.scrap!.places[place]!);
+	const worth = Math.max(worthOf(rules.scrap!.places[place]!), SCRAP_WORTH[part.kind]);
 	const pieces = piecesOf(part, worth, run.clock);
 	return {
 		...idle,

@@ -53,6 +53,7 @@ import {
 import { HOME_IDS, YARD_IDS } from '../../src/core/earth/homePlans';
 import { NATURE_IDS } from '../../src/core/earth/naturePlans';
 import { RUIN_IDS } from '../../src/core/earth/ruinPlans';
+import { SALVAGE_ITEMS } from '../../src/core/earth/salvageKit';
 import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
 import { CHECKPOST_RULES, EH98_PACKS, EH98_ROOT, EH98_RULES } from './eh98';
@@ -2433,6 +2434,27 @@ Model License:
 		pastel: 0,
 		saturation: 1,
 		rules: EH98_RULES.earthNature
+	},
+	// Earth town salvage props and removable parts (#3444, core/earth/salvageKit): prepared by
+	// tools/assets/salvage (run it first) from David's EH98 packs and the game's Alpha Fighter.
+	{
+		id: 'salvage',
+		source: EH98_PACKS.salvage,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Hard-Surface Kitbash, Low Poly Sci-Fi Station, Low Poly City Mega Kit, Low Poly Utilities & Grime, Low Poly Post-Apocalyptic City, Low Poly Suburb, Low Poly Zombies & Military Checkpoint and Low Poly Japanese Street (plus the Alpha Fighter by Nico_3D, MIT)',
+			'Earth salvage props, open housings and removable parts, recoloured and simplified'
+		),
+		sealed: {
+			title: 'Earth salvage props and parts, from EH98 packs and Alpha Fighter (Nico_3D)'
+		},
+		scale: 1,
+		origin: 'pack',
+		items: SALVAGE_ITEMS.map((id): KitItem => ({ id, file: `${id}.glb` })),
+		maxTextureSize: 64,
+		pastel: 0,
+		saturation: 1,
+		rules: EH98_RULES.salvage
 	},
 	// River City's landmark towers (#1294, core/city/prefabs): the twist, the sail,
 	// the diagrid and the town hall, whole, each on a downtown lot in place of a

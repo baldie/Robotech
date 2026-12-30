@@ -462,7 +462,8 @@ describe('the REST adapter (redDeps), with fetch stubbed', () => {
 			run_attempt: 1,
 			event: 'push',
 			head_branch: 'main',
-			path: '.github/workflows/ci.yml'
+			path: '.github/workflows/ci.yml',
+			updated_at: '2026-12-15T08:00:00Z'
 		}));
 		const page2 = [
 			{
@@ -492,7 +493,8 @@ describe('the REST adapter (redDeps), with fetch stubbed', () => {
 			runAttempt: 1,
 			event: 'push',
 			headBranch: 'main',
-			path: '.github/workflows/ci.yml'
+			path: '.github/workflows/ci.yml',
+			updatedAt: '2026-12-15T08:00:00Z'
 		});
 		expect(got[100]).toMatchObject({
 			id: 2000,
@@ -944,5 +946,102 @@ describe('skipping per-commit check runs for green main merges (#3752)', () => {
 			{ kind: 'filed', bug: 902, runId: 912 }
 		]);
 		expect(w.logs.some((l) => l.includes('502'))).toBe(true);
+	});
+});
+
+describe('skipping merges whose ci run finished hours ago (#3929)', () => {
+	const HOUR = 3_600_000;
+	const hoursAgo = (h: number) => new Date(NOW.getTime() - h * HOUR).toISOString();
+	const run = (
+		id: number,
+		headSha: string,
+		conclusion: string | null,
+		updatedAt?: string,
+		extra: Partial<MainCiRun> = {}
+	): MainCiRun => ({
+		id,
+		headSha,
+		status: conclusion === null ? 'in_progress' : 'completed',
+		conclusion,
+		event: 'push',
+		headBranch: 'main',
+		path: '.github/workflows/ci.yml',
+		...(updatedAt === undefined ? {} : { updatedAt }),
+		...extra
+	});
+	/** Runs the pass over `shas` (oldest first), each with a red `ci fast`; returns the shas read. */
+	async function pass(shas: string[], mainCiRuns: World['mainCiRuns']) {
+		const newest = [...shas].reverse();
+		const w = fake({
+			commits: newest.map((sha, i) => ({ ...commit(sha), parents: [newest[i + 1] ?? 'base'] })),
+			...(mainCiRuns === undefined ? {} : { mainCiRuns }),
+			runs: Object.fromEntries(shas.map((sha, i) => [sha, redMain(700 + i)])),
+			tests: { 'ci fast': [TEST] }
+		});
+		const read: string[] = [];
+		const checkRuns = w.deps.checkRuns;
+		w.deps.checkRuns = async (sha) => {
+			read.push(sha);
+			return checkRuns(sha);
+		};
+		const actions = await runRedCi(w.deps);
+		return { read, actions, logs: w.logs };
+	}
+
+	it('does not read a cancelled or failed run finished 4 hours ago', async () => {
+		const got = await pass(
+			['old_cancel', 'old_red'],
+			[
+				run(700, 'old_cancel', 'cancelled', hoursAgo(4)),
+				run(701, 'old_red', 'failure', hoursAgo(4))
+			]
+		);
+		expect(got.read).toEqual([]);
+		expect(got.actions).toEqual([]);
+	});
+
+	it('reads a cancelled run finished 1 hour ago and files the red job in it', async () => {
+		const got = await pass(['new_cancel'], [run(700, 'new_cancel', 'cancelled', hoursAgo(1))]);
+		expect(got.read).toEqual(['new_cancel']);
+		expect(got.actions).toEqual([{ kind: 'filed', bug: 901, runId: 700 }]);
+	});
+
+	it('reads an old run again once it is re-run, running or finished', async () => {
+		const got = await pass(
+			['rerunning', 'rerun_done'],
+			[
+				run(700, 'rerunning', 'cancelled', hoursAgo(9), { runAttempt: 1 }),
+				run(700, 'rerunning', null, hoursAgo(9), { runAttempt: 2 }),
+				run(701, 'rerun_done', 'failure', hoursAgo(0.5), { runAttempt: 2 })
+			]
+		);
+		expect(got.read).toEqual(['rerunning', 'rerun_done']);
+	});
+
+	it('reads a merge missing from the list, or with no readable time', async () => {
+		const got = await pass(
+			['missing', 'no_time', 'bad_time'],
+			[run(701, 'no_time', 'cancelled'), run(702, 'bad_time', 'cancelled', 'soon')]
+		);
+		expect(got.read).toEqual(['missing', 'no_time', 'bad_time']);
+	});
+
+	it('reads a run finished exactly 3 hours ago, and not one a second older', async () => {
+		const got = await pass(
+			['at_limit', 'past_limit'],
+			[
+				run(700, 'at_limit', 'cancelled', hoursAgo(3)),
+				run(701, 'past_limit', 'cancelled', hoursAgo(3 + 1 / 3600))
+			]
+		);
+		expect(got.read).toEqual(['at_limit']);
+	});
+
+	it('reads every merge when the run list cannot be read', async () => {
+		const got = await pass(['a', 'b'], async () => {
+			throw new Error('502');
+		});
+		expect(got.read).toEqual(['a', 'b']);
+		expect(got.logs.some((l) => l.includes('502'))).toBe(true);
 	});
 });

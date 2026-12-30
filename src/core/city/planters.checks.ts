@@ -1,15 +1,19 @@
 import { expect, it } from 'vitest';
+import { TRUNK } from './breakables';
 import { doorwaysNear } from './doorways';
 import { groundSlabs, type GroundSlab } from './ground';
 import type { CityLayout, Prop } from './layout';
 import { groundAt } from './levels';
 import { cityLayout } from './simCity';
 import { PLANTER } from './solids';
+import { unplantedTree } from './treeSpots';
 
 /** How near a planter's box may come to a door's wall across its doorway: a pilot (0.6 m) and room to turn. */
 const WAY_OUT = 1;
 /** A lamp's foot, from its middle (m). */
 const LAMP = 0.3;
+/** Half the widest bench's span, from its middle (m): no end sticking into a planter. */
+const BENCH = 1.3;
 
 const at = (p: Prop) => `(${p.x.toFixed(1)}, ${p.z.toFixed(1)})`;
 /** How far a planter's box, square to the grid, stands from (x, z): 0 or less inside. */
@@ -31,14 +35,19 @@ function covers(g: GroundSlab, x: number, z: number): boolean {
 	});
 }
 
-/** Every street planter's real box (core/city/solids) that stands in a road, a doorway, a lamp or another planter. */
+/** Every street planter's real box (core/city/solids) that stands in a road, a doorway, a lamp, a tree, a bench or another planter. */
 export function planterFaults(layout: CityLayout) {
 	const planters = layout.props.filter((p) => p.kind === 'planter');
 	const lamps = layout.props.filter((p) => p.kind === 'lamp');
+	const unplanted = unplantedTree(layout);
+	const trees = layout.props.filter((p) => p.kind === 'tree' && !unplanted(p));
+	const benches = layout.props.filter((p) => p.kind === 'bench');
 	const road: string[] = [];
 	const doors: string[] = [];
 	const lamp: string[] = [];
 	const pairs: string[] = [];
+	const tree: string[] = [];
+	const bench: string[] = [];
 	const slabs = groundSlabs(layout);
 	planters.forEach((p, i) => {
 		const h = PLANTER.half * p.size;
@@ -75,19 +84,23 @@ export function planterFaults(layout: CityLayout) {
 				doors.push(`${at(p)} ${Math.min(...o).toFixed(2)} m`);
 		}
 		for (const l of lamps) if (l.y === p.y && from(p, l.x, l.z) < LAMP) lamp.push(at(p));
+		for (const t of trees)
+			if (t.y === p.y && from(p, t.x, t.z) < TRUNK * t.size) tree.push(`${at(p)} ${at(t)}`);
+		for (const b of benches)
+			if (b.y === p.y && from(p, b.x, b.z) < BENCH) bench.push(`${at(p)} ${at(b)}`);
 		for (const q of planters.slice(i + 1))
 			if (Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) < h + PLANTER.half * q.size)
 				pairs.push(`${at(p)} ${at(q)}`);
 	});
-	return { count: planters.length, road, doors, lamp, pairs };
+	return { count: planters.length, road, doors, lamp, pairs, tree, bench };
 }
 
-/** #3549: a planter keeps off the road, the doorways, the lamps and the others. */
+/** #3549, #3778: a planter keeps off the road, the doorways, the lamps, the trees, the benches and the others. */
 export function plantersClear(seeds: readonly number[]) {
 	for (const seed of seeds)
-		it(`stand clear of roads, doorways, lamps and each other, seed ${seed}`, () => {
+		it(`stand clear of roads, doorways, lamps, trees, benches and each other, seed ${seed}`, () => {
 			const { count, ...faults } = planterFaults(cityLayout('', seed));
 			expect(count).toBeGreaterThan(50);
-			expect(faults).toEqual({ road: [], doors: [], lamp: [], pairs: [] });
+			expect(faults).toEqual({ road: [], doors: [], lamp: [], pairs: [], tree: [], bench: [] });
 		}, 60_000);
 }

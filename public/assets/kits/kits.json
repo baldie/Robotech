@@ -4895,6 +4895,275 @@
 		"sealed": true
 	},
 	{
+		"id": "salvage",
+		"source": "assets/private/eh98/SalvageProps/",
+		"private": true,
+		"sourceHash": "9240de7202af249d",
+		"configHash": "2ef2334ae8099e9b",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 697,
+		"sourceTriangles": 7717,
+		"triangles": 7717,
+		"primitives": 28,
+		"items": [
+			{
+				"id": "car-hood",
+				"triangles": 168,
+				"size": [
+					1.32,
+					0.761,
+					0.86
+				]
+			},
+			{
+				"id": "engine-block",
+				"triangles": 508,
+				"size": [
+					1.023,
+					0.41,
+					0.75
+				]
+			},
+			{
+				"id": "alpha-wreck",
+				"triangles": 1045,
+				"size": [
+					7.606,
+					5.008,
+					5.847
+				]
+			},
+			{
+				"id": "alpha-core",
+				"triangles": 336,
+				"size": [
+					0.556,
+					0.472,
+					0.21
+				]
+			},
+			{
+				"id": "wall-hole",
+				"triangles": 266,
+				"size": [
+					0.967,
+					0.961,
+					0.154
+				]
+			},
+			{
+				"id": "wall-wires",
+				"triangles": 128,
+				"size": [
+					0.636,
+					0.658,
+					0.215
+				]
+			},
+			{
+				"id": "wall-pipes",
+				"triangles": 188,
+				"size": [
+					0.582,
+					0.78,
+					0.121
+				]
+			},
+			{
+				"id": "floor-hole",
+				"triangles": 132,
+				"size": [
+					1.1,
+					0.84,
+					0.035
+				]
+			},
+			{
+				"id": "floor-pipes",
+				"triangles": 152,
+				"size": [
+					0.88,
+					0.42,
+					0.084
+				]
+			},
+			{
+				"id": "server-rack",
+				"triangles": 389,
+				"size": [
+					0.84,
+					2.16,
+					0.95
+				]
+			},
+			{
+				"id": "server-blades",
+				"triangles": 240,
+				"size": [
+					0.6,
+					0.69,
+					0.377
+				]
+			},
+			{
+				"id": "fuel-pump",
+				"triangles": 440,
+				"size": [
+					1.24,
+					2.34,
+					0.996
+				]
+			},
+			{
+				"id": "fuel-pump-open",
+				"triangles": 315,
+				"size": [
+					1.339,
+					2.02,
+					0.808
+				]
+			},
+			{
+				"id": "fuel-pump-guts",
+				"triangles": 148,
+				"size": [
+					0.416,
+					0.67,
+					0.242
+				]
+			},
+			{
+				"id": "ac-group",
+				"triangles": 567,
+				"size": [
+					4.1,
+					1.041,
+					1.483
+				]
+			},
+			{
+				"id": "ac-guts",
+				"triangles": 216,
+				"size": [
+					0.771,
+					0.492,
+					0.234
+				]
+			},
+			{
+				"id": "dumpster-rusty",
+				"triangles": 418,
+				"size": [
+					2.058,
+					1.198,
+					2.718
+				]
+			},
+			{
+				"id": "dumpster-scrap",
+				"triangles": 124,
+				"size": [
+					0.447,
+					0.315,
+					0.64
+				]
+			},
+			{
+				"id": "lawn-mower",
+				"triangles": 260,
+				"size": [
+					0.62,
+					0.95,
+					1.242
+				]
+			},
+			{
+				"id": "mower-engine",
+				"triangles": 100,
+				"size": [
+					0.29,
+					0.21,
+					0.3
+				]
+			},
+			{
+				"id": "radio-table",
+				"triangles": 156,
+				"size": [
+					1.2,
+					0.825,
+					1.076
+				]
+			},
+			{
+				"id": "radio-unit",
+				"triangles": 156,
+				"size": [
+					0.91,
+					1.05,
+					0.435
+				]
+			},
+			{
+				"id": "forklift",
+				"triangles": 330,
+				"size": [
+					2.08,
+					3,
+					3.3
+				]
+			},
+			{
+				"id": "forklift-battery",
+				"triangles": 108,
+				"size": [
+					0.64,
+					0.506,
+					0.276
+				]
+			},
+			{
+				"id": "air-station",
+				"triangles": 314,
+				"size": [
+					0.802,
+					1.721,
+					0.571
+				]
+			},
+			{
+				"id": "air-compressor",
+				"triangles": 112,
+				"size": [
+					0.2,
+					0.56,
+					0.19
+				]
+			},
+			{
+				"id": "scooter",
+				"triangles": 301,
+				"size": [
+					0.72,
+					1.136,
+					1.564
+				]
+			},
+			{
+				"id": "scooter-motor",
+				"triangles": 100,
+				"size": [
+					0.375,
+					0.235,
+					0.205
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,

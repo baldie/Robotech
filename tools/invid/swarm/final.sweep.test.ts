@@ -8,7 +8,8 @@ const g = groundOf(seedsOf('development', { purpose: 'course' }).get('developmen
 const theirs = (kind: string) =>
 	casesOf('final', ['final-01'], [{ total: 1, leaders: 0 }]).find((c) => c.kind === kind)!;
 
-describe('the final scripts', () => {
+// `decoy` takes up to 20 s on a normal CI machine and over 30 s on a slow one (#3931).
+describe('the final scripts', { timeout: 120_000 }, () => {
 	it.each(Object.keys(KINDS))('come off for %s', (kind) => {
 		const c = theirs(kind);
 		const { site } = siteFor(c, 'main', g);

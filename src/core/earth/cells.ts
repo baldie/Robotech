@@ -27,8 +27,10 @@ import { reachOf } from '../collision/reach';
 import { drop, type Hand } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { Bar } from '../meters/meters';
+import { atAlphaWreck } from './alphaWreck';
 import { CELLS } from './cellTuning';
 import type { ThrownCell } from './decoy';
+import { atOfficeStair } from './officeStair';
 import type { Droplet, Flying } from './pickups';
 
 export { CELLS };
@@ -159,7 +161,14 @@ export function cellSpots(
 		});
 	const lay = (x: number, z: number, building: number | null): boolean => {
 		const at = { x, y: groundTop(layout, x, z), z };
-		if (!offRoad(x, z) || !clear(at) || taken(x, z)) return false;
+		if (
+			!offRoad(x, z) ||
+			!clear(at) ||
+			taken(x, z) ||
+			atOfficeStair(layout.officeStair, x, z, 0.5) ||
+			atAlphaWreck(layout.alpha, x, z, 0.5)
+		)
+			return false;
 		out.push({ ...at, building });
 		return true;
 	};

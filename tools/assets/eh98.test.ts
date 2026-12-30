@@ -132,6 +132,10 @@ const EXPECTED: Readonly<
 	// Nature Biomes models prepared for the Earth town (#3407): every colour is already set.
 	earthNature: {
 		Nature_6a9942: null
+	},
+	// Earth salvage props and wrecked Alpha (#3444): every colour is already set.
+	salvage: {
+		Salvage_b56c3b: null
 	}
 };
 
@@ -141,7 +145,8 @@ const LEAST_MATERIALS: Partial<Record<Eh98Pack, number>> = {
 	utilities: 45,
 	station: 6,
 	wornRuins: 10,
-	earthNature: 20
+	earthNature: 20,
+	salvage: 10
 };
 
 const roleOf = (pack: Eh98Pack, name: string) => {

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	closingIssues,
 	containsKey,
@@ -6,7 +9,6 @@ import {
 	inWindow,
 	mapLimit,
 	parseCutoff,
-	percentile,
 	reader,
 	releaseJob,
 	releaseOutcome,
@@ -17,6 +19,7 @@ import {
 	type Inputs,
 	type MergedPr
 } from './flow-metrics.ts';
+import { percentile } from './flow-stages.ts';
 
 const H = 3_600_000;
 const CUT = Date.parse('2026-12-17T12:00:00Z');
@@ -373,6 +376,27 @@ describe('reader', () => {
 		]);
 	});
 
+	it('sends nothing more once the hourly limit is spent and far from its reset (#3860)', async () => {
+		let sent = 0;
+		const gaps: string[] = [];
+		const { get } = reader(
+			async () => {
+				sent++;
+				return res(403, 'API rate limit exceeded', {
+					'x-ratelimit-remaining': '0',
+					'x-ratelimit-reset': '3600'
+				});
+			},
+			gaps,
+			async () => undefined,
+			() => 0
+		);
+		expect(await get('/x')).toBeNull();
+		expect(await get('/y')).toBeNull();
+		expect(sent).toBe(1);
+		expect(gaps).toEqual(['failed /x', 'failed /y']);
+	});
+
 	it('re-reads page 1 after paging, so a row updated mid-scan is not lost (#1914)', async () => {
 		// Row 150 sits on page 2 at first, then is updated and jumps to page 1 before page 2 is read.
 		let first = true;
@@ -425,6 +449,13 @@ describe('mapLimit', () => {
 });
 
 describe('gather', () => {
+	// Its own kept file: the default one would carry answers from the last run of the tests.
+	let dir: string;
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'flow-'));
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
 	const at = (h: number): string => new Date(CUT - h * H).toISOString();
 	/** GitHub with one merged PR closing #7 and #8, and three release-gate runs. */
 	const github = (listed: number[]) => {
@@ -472,19 +503,34 @@ describe('gather', () => {
 
 	it('reads no jobs of a release run GitHub skipped (#2856)', async () => {
 		const { http, asked } = github([7, 8]);
-		const inputs = await gather(http, CUT, () => CUT);
+		const inputs = await gather(http, CUT, () => CUT, join(dir, 'kept.json'));
 		expect(asked.filter((p) => p.startsWith('/actions/runs/'))).toEqual(['/actions/runs/2/jobs']);
 		expect(inputs.releases).toEqual([{ sha: 'a', at: CUT - H, ok: false }]);
+		const again = github([7, 8]);
+		const second = await gather(again.http, CUT, () => CUT, join(dir, 'kept.json'));
+		expect(again.asked.filter((p) => p.startsWith('/actions/runs/'))).toEqual([]);
+		expect(second.releases).toEqual(inputs.releases);
 	});
 
 	it('takes ticket facts from the issue list, and reads one the list lacks (#2856)', async () => {
 		const { http, asked } = github([7]);
-		const inputs = await gather(http, CUT, () => CUT);
+		const inputs = await gather(http, CUT, () => CUT, join(dir, 'kept.json'));
 		expect(asked.filter((p) => /^\/issues\/\d+$/.test(p))).toEqual(['/issues/8']);
 		expect(inputs.issues.map((i) => [i.number, i.createdAt])).toEqual([
 			[7, CUT - 7 * H],
 			[8, CUT - 8 * H]
 		]);
 		expect(inputs.gaps).toEqual([]);
+	});
+
+	it('replays inputs saved before the step times, and says they are missing (#3860)', () => {
+		const s = snapshot(world());
+		expect(s.steps).toBeNull();
+		expect(s.notMeasured).toContain('step times (older saved inputs)');
+		const flow = { runsFrom: CUT - 27 * H, runs: [], tickets: [], blockers: {}, prs: [] };
+		const now = snapshot(world({ flow }));
+		expect(now.steps?.now.machineWait).toEqual({ n: 0, oldest: null, unknown: 0 });
+		expect(now.notMeasured).not.toContain('step times (older saved inputs)');
+		expect(now.notMeasured).not.toContain('stage WIP and waits');
 	});
 });
