@@ -333,6 +333,7 @@ import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
+import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
@@ -2428,6 +2429,7 @@ const earthEnding = createEarthEnding(hud, {
 		engineSound.stopDoors();
 		engineSound.film.stop();
 		armourChange.stop();
+		riderLaser.stop();
 		shieldSound.stop();
 	},
 	onTitle: returnToTitle
@@ -2922,6 +2924,7 @@ let stepAudio: StepAudio | null = null;
 const earthSoundDeps = { engine: engineSound, search, onEarth, lowPower: isLowPower };
 const armourChange = wireArmourChangeAudio(engineSound);
 const armourJets = wireArmourJetsAudio(earthSoundDeps);
+const riderLaser = wireRiderLaserAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
 const earthCells = wireEarthCellAudio(earthSoundDeps);
@@ -2929,6 +2932,7 @@ const pilotDown = wirePilotDownAudio(earthSoundDeps);
 const earthSounds = wireSounds(earthSoundDeps, [
 	armourChange,
 	armourJets,
+	riderLaser,
 	rustle,
 	invidVoiceWire,
 	earthCells,
@@ -6628,7 +6632,9 @@ engine.runRenderLoop(() => {
 				scene: game.scene,
 				gunFx,
 				sound: {
-					blaster: () => shieldSound.blaster(),
+					blaster: () => {
+						if (!riderLaser.fire()) shieldSound.blaster();
+					},
 					overheat: () => (onEarth ? shieldSound.earthOverheat() : shieldSound.overheat()),
 					dry: () => shieldSound.dry()
 				}
