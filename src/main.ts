@@ -3564,7 +3564,7 @@ function stepCity({ street: said, ruins: fell, glass: broke }: ReturnType<typeof
 	const events = ruinsHeld.flatMap((r) => r.events ?? []);
 	const torn = ruinsHeld.flatMap((r) => r.torn ?? []);
 	ruinsHeld = [];
-	ruins.step(run.ruins, { events, torn }, run.clock);
+	for (const id of ruins.step(run.ruins, { events, torn }, run.clock)) unmark(id);
 	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
 	cityHere()?.ruinStages?.step(run.clock, events, ruins.ruins);
 	// Inside a hurt building (#1709): render reading the building the pilot's feet are in.
@@ -3687,12 +3687,16 @@ function ruinEvent(kit: RuinKit, e: RuinEvent, ear: Vec3, feet: Vec3 | null) {
 	const jolt = worldJolt(run, 'collapse', shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	graze.jolt(jolt);
 	siftCeiling(jolt);
-	// Every mark on its walls, roof and mast goes with them (#581, #1748, the record #1762): nothing left in the air.
-	const record = attachmentsOf(layout);
-	const on = (m: Vec3) => record.carries(e.building, m);
-	marks.drop(on);
+	unmark(e.building);
 	// The pilot inside killed, and what stood in it gone, was the step's (core/city/ruinSim).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
+}
+/** Every mark on a fallen building's walls, roof and mast goes with them (#581, #1748, the record #1762): nothing left in the air. */
+function unmark(id: number) {
+	const layout = cityHere()?.layout;
+	if (!layout) return;
+	const record = attachmentsOf(layout);
+	marks.drop((m) => record.carries(id, m));
 }
 /** The buildings whose rumble or fall (#1869) still shakes the view: named by their core events. */
 const collapsing = new Set<number>();

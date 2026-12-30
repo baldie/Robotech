@@ -5,8 +5,8 @@
 // wall over its first few burning windows, in the wreck scorch's style, gone
 // when it falls. Its flames come out of real windows (core/city/burnWindows).
 // Render only reads: it reacts to core/city/ruin's
-// `stage`, `fall` and `settle` events and reads the pile's phase, on the fixed
-// steps' clock. One cel smoke pool (core/smoke/stageSmoke), one draw call.
+// `stage`, `fall` and `settle` events, on the fixed steps' clock, and reads the
+// pile's phase and whatever the run's record has that no event told (#3986). One cel smoke pool (core/smoke/stageSmoke), one draw call.
 // `?ruinstages=off` (view) leaves it out: today's look.
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -14,10 +14,12 @@ import { seeded } from '../../core/breach/random';
 import type { CityLayout } from '../../core/city/layout';
 import { burnWindows, fireWindows, smokeWindows } from '../../core/city/burnWindows';
 import {
+	DAMAGE_STAGES,
 	rubbleShape,
 	type DamageStage,
 	type RubblePhase,
-	type RuinEvent
+	type RuinEvent,
+	type RuinState
 } from '../../core/city/ruin';
 import { claimFx } from '../../core/city/fxBudget';
 import {
@@ -39,6 +41,7 @@ import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { createSmokeView } from '../smokeView';
 import { noShadow } from '../shadowPolicy';
 import type { CityLook } from './looks';
+import { RuinNews, type Missed } from './ruinNews';
 import { RUIN_SMOKE_LOOK } from './ruinView';
 import { createWreckScorchView, WRECK_SCORCH_LOOK } from '../wreckScorchView';
 
@@ -57,8 +60,9 @@ const SOOT_LOOK = {
 	stretch: SOOT_STREAKS.stretch
 } as const;
 
-/** What the view reads of the run's buildings: its rubble's phase. */
+/** What the view reads of the run's buildings: their record, and their rubble's phase. */
 export interface StageSource {
+	readonly state: RuinState;
 	phase(id: number, now: number): RubblePhase | null;
 }
 
@@ -108,16 +112,19 @@ export function createRuinStageView(
 	const piles = new Set<number>();
 	const top = (id: number) => smokeWindows(layout, id, STAGE_SMOKE.top);
 
-	function stage(id: number, s: DamageStage) {
-		if (s === 'light') smoke.set('light', id, top(id), seconds);
-		else if (s === 'medium') {
-			smoke.set('light', id, [], seconds);
-			smoke.set('heavy', id, top(id), seconds);
-		} else {
+	const news = new RuinNews();
+
+	/** In stage `s` since `since` (s): of too many for the smoke's few slots, the newest keep them. */
+	function stage(id: number, s: DamageStage, since: number) {
+		// Its light smoke gives way, a page that missed the stage between too (#3986).
+		if (s !== 'light') smoke.set('light', id, [], since);
+		if (s === 'light') smoke.set('light', id, top(id), since);
+		else if (s === 'medium') smoke.set('heavy', id, top(id), since);
+		else {
 			// The heavy stage burns from a few windows, the last leg from every floor.
 			const n = s === 'heavy' ? STAGE_SMOKE.windows.heavy : STAGE_SMOKE.windows.lastLeg;
-			smoke.set('heavy', id, top(id), seconds);
-			smoke.set('fire', id, fireWindows(layout, id, n), seconds);
+			smoke.set('heavy', id, top(id), since);
+			smoke.set('fire', id, fireWindows(layout, id, n), since);
 			if (s === 'lastLeg') smear(id);
 		}
 	}
@@ -131,21 +138,44 @@ export function createRuinStageView(
 		}
 	}
 
+	/** Coming down: its smoke, fire and soot go. */
+	function fall(id: number) {
+		smoke.stop(id);
+		dropWreckScorch(soot, (m) => sootOn.get(m) === id);
+		piles.delete(id);
+	}
+
+	/** Rubble since `since`: its heavy column. */
+	function pile(id: number, since: number) {
+		smoke.set('heavy', id, rubbleShape(layout, id).fires, since);
+		piles.add(id);
+	}
+
+	/** Shown as the run has it, its events never heard (#3986). */
+	function catchUp({ id, hurt, was, since }: Missed, ruins: StageSource) {
+		if (hurt.fallAt !== undefined) {
+			fall(id);
+			if (hurt.settled && ruins.phase(id, seconds) !== 'quiet') pile(id, since);
+		} else if (hurt.level > was.level)
+			stage(id, DAMAGE_STAGES[hurt.level - 1]!, hurt.lastLegAt ?? since);
+	}
+
 	return {
 		meshes: [view.mesh, sootView.mesh],
 		step(clock, events, ruins) {
 			seconds = clock / 1000;
+			news.at(seconds);
 			for (const e of events) {
-				if (e.kind === 'stage' && e.stage) stage(e.building, e.stage);
-				else if (e.kind === 'fall') {
-					smoke.stop(e.building);
-					dropWreckScorch(soot, (m) => sootOn.get(m) === e.building);
-					piles.delete(e.building);
-				} else if (e.kind === 'settle') {
-					smoke.set('heavy', e.building, rubbleShape(layout, e.building).fires, seconds);
-					piles.add(e.building);
+				const id = e.building;
+				if (!news.hear(e)) continue;
+				if (e.kind === 'stage' && e.stage) stage(id, e.stage, seconds);
+				else if (e.kind === 'fall') fall(id);
+				else if (e.kind === 'settle') {
+					fall(id);
+					pile(id, seconds);
 				}
 			}
+			for (const m of news.missed(ruins.state)) catchUp(m, ruins);
 			for (const id of piles) {
 				if (ruins.phase(id, seconds) !== 'quiet') continue;
 				smoke.set('heavy', id, [], seconds);
@@ -162,6 +192,7 @@ export function createRuinStageView(
 			sootView.frame(soot, seconds);
 		},
 		reset() {
+			news.reset();
 			smoke.reset();
 			piles.clear();
 			clearWreckScorch(soot);
