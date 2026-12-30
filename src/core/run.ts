@@ -9074,8 +9074,12 @@ function stepBody(
 				: handed2;
 		// A kit off a rack, or a disc or beacon off its shelf, is a press that already acted (#3938):
 		// its release tap is spent, while keeping the Use held can still flow into a repair.
+		// Not a Battloid's reach-in, whose hand closes on the disc long after its press.
 		const spent =
-			!tap && (taped.cassette?.taken || fixed.repair?.taken || placed.beacon?.taken)
+			pressed &&
+			onFoot.pilot &&
+			!tap &&
+			(taped.cassette?.taken || fixed.repair?.taken || placed.beacon?.taken)
 				? { ...placed, run: owing(placed.run, true) }
 				: placed;
 		return tankStep(spent, dryPress, filling?.told ?? {}, run, rules);
