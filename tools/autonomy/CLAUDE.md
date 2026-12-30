@@ -104,7 +104,7 @@ names a tier other than Opus or an equivalent frontier model (e.g. Claude Opus,
 Gemini Neon / Carbon / Pro, GPT-5 / Codex), an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
 commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
-A new push needs a new review, except a clean main refresh (#2438): when every commit since a trusted Pass is a `pr:refresh` merge of main with no "Resolved without a builder" note and the PR's own diff against main has the same patches (in `Taste.md` and `CutList.md`, the same added and removed lines: #3857), the sweep copies the Pass to the green head, naming the passed SHA. A re-accept, a new edit or a hand-resolved merge needs a fresh review. Every builder PR body states its `Built by:` line.
+A new push needs a new review, except a clean main refresh (#2438): when every commit since a trusted Pass is a `pr:refresh` merge of main with no "Resolved without a builder" note and the PR's own diff against main has the same patches (in `Taste.md`, `CutList.md` and `CREDITS.md`, the same non-empty added and removed lines: #3857, #3880), the sweep copies the Pass to the green head, naming the passed SHA. A re-accept, a new edit or a hand-resolved merge needs a fresh review. Every builder PR body states its `Built by:` line.
 `npm run dispatch` lists green PRs waiting on review under Next, in review slots of their own outside the builder slots (Keel sets both numbers in the pace file, `docs/direction/pace.md`), after
 follow-ups and before new tickets; Tower starts each reviewer on Opus or an equivalent frontier model with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
@@ -288,7 +288,7 @@ consumers run `tools/autonomy/bug-consumer.md`.
 fails on `main` for the reason the issue gives, on a path a player can reach in
 the shipped game (an off-by-default Experimental toggle counts, a URL-only
 debug switch does not). Commit it first, then fix until it passes. For a Lark
-card check about a look no test can show, the shot from `main` that shows it is
+card check or a Scout live check about a look no test can show, the shot from `main` that shows it is
 the repro. If it cannot be reproduced that way, add the `repro-failed` label,
 release the issue with one line on why (`npm run status -- <n> release --note "repro-failed: <why>"`),
 and fix nothing. Dispatch skips `repro-failed` issues; taking the label off
@@ -319,15 +319,22 @@ are `factory.ts`. All of it is recorded on #43.
    comment, a verdict, a ticket, or a playtest. Agents posting as his login do
    not count (#1064). Chat is invisible to GitHub, so the agent he talks to runs
    `npm run factory -- contact "<where>"`.
-3. **Day 7 and day 13.** Scout runs `npm run factory -- remind`
-   (`docs/direction/scout.md`). Keel does it if Scout has not within 12 hours.
-   The daily nudge workflow repeats the warning as a mention GitHub delivers.
+3. **Day 7 and day 13.** Keel asks Scout on Roundtable when a try is due. Within
+   12 hours, or Keel does it, Scout runs `npm run factory -- remind`: it posts the
+   warning on #43, saying when the shutdown happens and how to stop it, and
+   records the try, and refuses when none is due. Scout also tells David in chat
+   when the shutdown happens and how to stop it, since from a cloud session the
+   comment shows as his own and GitHub may not notify him. If he answers in chat,
+   Scout runs `npm run factory -- contact "chat with Scout"`, which starts the 14
+   days over. Never record contact he did not make. The daily nudge workflow
+   repeats the warning as a mention GitHub delivers.
 4. **Day 14.** Keel runs `npm run factory -- shutdown`, which checks everything
    again and refuses unless it is due, or within a day of the last warning.
    Dispatch then prints PAUSED, `coverage:next` skips, new claims are refused,
    and Keel, Mach and Lark exit on `npm run factory -- check`. Work under way
    finishes, and merges and hosting are left alone.
-5. **Restart.** Only David's own `resume` on #43.
+5. **Restart.** Only David's own `resume` on #43. Never post it for him. Any
+   contact counts, on any subject, but after a shutdown contact is not enough.
 
 `npm run factory -- shutdown --dry-run` lists every scheduled run, what stops it
 and what nothing here can reach. A new scheduled run goes in `SCHEDULED_RUNS`

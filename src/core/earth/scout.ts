@@ -23,7 +23,8 @@
  *   eyes on (#3418, ./houseHarm).
  * - **What it can do.** Walk anywhere on the ground, round what stands there
  *   (./openGround), swipe with a claw at what is in reach, and fly, slowly and
- *   not for long, where that gets it there sooner (#3301, ./scoutFly).
+ *   not for long, where that gets it there sooner (#3301, ./scoutFly). At somebody it
+ *   sees and has no way to reach it fires small discs (#3895, ./scoutDiscs).
  *
  * Hurt, it bleeds (#3236, standard since #3598, ./bleed), and badly hurt it limps, slower.
  *
@@ -88,6 +89,7 @@ import {
 import type { EnforcerMind } from './enforcer';
 import { enforcerShapes } from './enforcerBody';
 import type { RoyalMind } from './royal';
+import { scoutFiring, stepScoutDiscs, type ScoutFires, type ScoutGun } from './scoutDiscs';
 import type { SoldierMind } from './soldier';
 import type { TrooperMind } from './trooper';
 
@@ -352,6 +354,8 @@ export interface ScoutMind {
 	readonly thinkMs: number;
 	/** Where it is going is up on something, or down off it, and it knows no way there (#3301): it makes do with here. */
 	readonly stuck?: true;
+	/** It sees its quarry, and nowhere it can get to is in a claw's reach of them (#3895). */
+	readonly shut?: true;
 	/** Bent over a Flower of Life (#3228), its eyes on it. */
 	readonly tends?: true;
 	/** The engine it feels, or last felt (#2898); gone once it has given up looking. */
@@ -425,6 +429,8 @@ export interface Scout {
 	readonly roof?: number;
 	/** Ms before it can fly again; absent once it can. */
 	readonly flyMs?: number;
+	/** Its discs (#3895): a burst on its way, or the rest after one. Absent: neither. */
+	readonly discs?: ScoutGun;
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
@@ -537,6 +543,8 @@ export interface ScoutStep {
 	readonly struck?: true;
 	/** ...or on nobody, here (#3418): the wall in the way, if there is one. */
 	readonly clawed?: Vec3;
+	/** A pair of discs is let go, its own (#3895) or another armed Invid's; a Royal Command Battloid's one shot. From here, at that. */
+	readonly fires?: Omit<ScoutFires, 'who'> & { readonly who?: ScoutFires['who'] | 'royalCommand' };
 	/** It went down, here. */
 	readonly down?: Vec3;
 	/** What it bled (#3236). */
@@ -1001,6 +1009,7 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * `others` are the rest of them that are up: it lands clear of those (#3301).
  * `rumbles` are the houses about to come down: it gets away from one it is at (#3418).
  * `picks` settles what it does next in place of the shipped order (#3507, tools only).
+ * `armed`: whether it has its discs (#3895), where there is a run to carry them.
  */
 export function stepScout(
 	was: Scout,
@@ -1015,7 +1024,8 @@ export function stepScout(
 	others: readonly Scout[] = [],
 	rumbles: readonly Rumble[] = [],
 	picks?: ScoutPicks,
-	shelter?: Shelter
+	shelter?: Shelter,
+	armed = false
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
@@ -1290,6 +1300,10 @@ export function stepScout(
 	if (shelteredAt)
 		clearOf.push({ x: shelteredAt.x, y: 0, z: shelteredAt.z, by: FLOWERS.shelterRadius + 0.8 });
 
+	/** What it is after is its quarry itself, there before its eyes. */
+	const hunts = has && !flees && !glimpsed && !detour && !shelteredAt && !blockedBy;
+	if (!hunts || watchingHouse) mind = shutOut(mind, hunts);
+
 	// The way there.
 	let flies: Landing | null = null;
 	if (glimpsed || was.flight) mind = { ...mind, way: [], thinkMs: 0 };
@@ -1300,6 +1314,9 @@ export function stepScout(
 		const rested = was.flyMs === undefined && !was.claw;
 		const trip = { here, on, goal: to, way, pace: goes, taken: clearOf };
 		const flight = rested ? flightTo(sky, trip) : null;
+		// Not rested, it cannot tell yet whether it could fly up there: as it was.
+		if (hunts && quarry && !watchingHouse && (rested || roof === on))
+			mind = shutOut(mind, !flight && !clawsFrom(was, way.at(-1) ?? here, ground, quarry, w));
 		if (flight) {
 			const k = way.indexOf(flight.from);
 			way = way.slice(0, k + 1);
@@ -1338,6 +1355,7 @@ export function stepScout(
 	const edgeGap = waitingEdge && was.speed < 0.2 ? 0.3 : 0;
 	const going =
 		!was.flight &&
+		!scoutFiring(was) &&
 		near > short + edgeGap &&
 		left > (has && !watchingHouse ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
@@ -1399,7 +1417,7 @@ export function stepScout(
 	const steps = Math.floor(walked / SCOUT.stride) > Math.floor(was.walked / SCOUT.stride);
 
 	// Its claw, at what it sees in reach.
-	const moved: Scout = {
+	let moved: Scout = {
 		...unroofed(was),
 		position,
 		heading,
@@ -1420,8 +1438,24 @@ export function stepScout(
 	const tears = () => !going && level(goal.at) && wallInReach(moved, quarry!, w, fallen);
 	const clawTiming = scoutEdgeClaw(edge);
 	const floorY = on === undefined ? position.y : sky.roof(on)!.surface(position.x, position.z);
+	// Its discs (#3895), at one it sees and cannot get to. They come before tearing at the wall in the way.
+	const aims =
+		armed && hunts && mind.shut && quarry && !barred && !moved.flight && scoutUp(moved)
+			? inReach(moved, quarry, w, 0, floorY)
+				? null
+				: quarry.position
+			: null;
+	const shot = stepScoutDiscs(
+		{ ...moved, ...(was.discs ? { discs: was.discs } : {}) },
+		aims,
+		!claw,
+		w.sight,
+		dtMs
+	);
+	if (shot.discs) moved = { ...moved, discs: shot.discs };
 	if (
 		!claw &&
+		!scoutFiring(moved) &&
 		!barred &&
 		!moved.flight &&
 		!flees &&
@@ -1443,8 +1477,30 @@ export function stepScout(
 		...(steps ? { step: position } : {}),
 		...(looked.raised ? { raised: looked.raised } : {}),
 		...(struck ? { struck: true as const } : {}),
-		...(clawed ? { clawed } : {})
+		...(clawed ? { clawed } : {}),
+		...(shot.fires ? { fires: shot.fires } : {})
 	};
+}
+
+/** Whether its claw would reach `q` from `spot`, turned to them (#3895). */
+function clawsFrom(
+	s: Scout,
+	spot: Spot,
+	ground: OpenGround,
+	q: ScoutQuarry,
+	w: ScoutWorld
+): boolean {
+	const position = onGround(ground, spot);
+	return inReach({ ...s, position, heading: toward(position, q.position) }, q, w, 0);
+}
+
+/** `mind` with its quarry out of its reach, or not (#3895). */
+function shutOut(mind: ScoutMind, shut: boolean): ScoutMind {
+	if (shut === !!mind.shut) return mind;
+	if (shut) return { ...mind, shut };
+	const out: { -readonly [K in keyof ScoutMind]: ScoutMind[K] } = { ...mind };
+	delete out.shut;
+	return out;
 }
 
 /** The building whose roof `p` is on (#3301): a place it knows only on plan is on the ground. */
@@ -1473,12 +1529,13 @@ function landsBy(s: Scout): Taken[] {
 	return [at, { x, y: s.position.y, z, by }];
 }
 
-/** `s` with nothing of its flight or its roof on it, for this step to say again. */
+/** `s` with nothing of its flight, its roof or its discs on it, for this step to say again. */
 function unroofed(s: Scout): Scout {
 	const out: { -readonly [K in keyof Scout]: Scout[K] } = { ...s };
 	delete out.flight;
 	delete out.roof;
 	delete out.flyMs;
+	delete out.discs;
 	return out;
 }
 

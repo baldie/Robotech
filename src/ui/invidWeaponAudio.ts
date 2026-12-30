@@ -391,7 +391,7 @@ export function createInvidWeaponAudio(
 			flushPending(ear);
 			if (!charges.size || !ear) return;
 			const byId = new Map<number, Scout>();
-			for (const s of scouts) if (s.kind) byId.set(s.id, s);
+			for (const s of scouts) if (s.kind || s.discs) byId.set(s.id, s);
 			const t = bus.ctx.currentTime;
 			for (const voice of charges.values()) {
 				const live = byId.get(voice.id);

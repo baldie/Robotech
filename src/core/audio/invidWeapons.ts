@@ -59,7 +59,7 @@ export interface WeaponVoiceSpec {
 
 /**
  * Every armed Earth Invid weapon's shot and warning tuning, ordered strictly by
- * size (Soldier 2.28 m < Shock Trooper 4.8 m < Royal Command 8.75 m < Enforcer
+ * size (Soldier 2.28 m < Scout 2.5 m < Shock Trooper 4.8 m < Royal Command 8.75 m < Enforcer
  * 9.7 m): bigger Invid are louder and lower.
  *
  * Warnings sit 2 to 5.5 LU above the Cyclone's standing hum (-20 LUFS) and keep
@@ -71,6 +71,10 @@ export const INVID_WEAPON_SPECS: Readonly<
 	soldierLaser: {
 		shot: { lufs: -22, rate: 1.18, near: 12, halfAt: 28, far: 160 },
 		charge: { lufs: -18, rate: 1.1, near: 18, halfAt: 38, far: 140 }
+	},
+	scoutDiscs: {
+		shot: { lufs: -21, rate: 1.1, near: 14, halfAt: 32, far: 180 },
+		charge: { lufs: -17.5, rate: 1.04, near: 20, halfAt: 44, far: 160 }
 	},
 	trooperDiscs: {
 		shot: { lufs: -19.5, rate: 0.98, near: 18, halfAt: 45, far: 240 },

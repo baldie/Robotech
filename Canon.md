@@ -725,6 +725,9 @@ is named.
   not the show's fact.
 - **Weapons: two claws, no guns** (official), "though its claws can be very
   lethal in physical combat".
+  **In this game it also fires small pink discs** from the two upper notches on its
+  shell, at somebody it can see and cannot reach: asked for in #3895, not the show's
+  fact (`src/core/earth/scoutDiscs.ts`).
 - **Do not mix it up with the Fighter Scout** (also "Attack Scout"), which
   shares the name Iigaa: 2.7 m with its cannons, 5 t, **two top-mounted light
   plasma cannons**, the same speeds.
@@ -898,7 +901,7 @@ barrels in left and right pairs: flat, white-hot, with a pink halo and no trail 
 frame of the show David supplied, and his words, 2026-12-26; episode not known,
 `invid_discs.jpg` in `Reference/README.md`). It is for the plasma cannons: the Shock
 Trooper's pods and the Enforcer's chin guns. The Enforcer's shoulder guns fire one
-merged beam (official, above), and the Scout has no guns. In the game (#3296): the
+merged beam (official, above), and the show's Scout has no guns. In the game (#3296): the
 Shock Trooper's burst (#3425) and its firing move in the Model preview;
 `src/core/earth/invidDiscs.ts`.
 

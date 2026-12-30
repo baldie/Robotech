@@ -83,7 +83,7 @@ export function createEarthEnding(parent: HTMLElement, options: EarthEndingOptio
 		},
 		pollPads(pads: readonly (Gamepad | null)[]) {
 			// The scores first: still shut, they note the press that skips the credits as held,
-			// so it is not also a fresh A on "Return to title" (#3729).
+			// so it is not also a fresh A on "Try again" (#3729).
 			scores.pollPads(pads);
 			credits.pollPads(pads);
 		},

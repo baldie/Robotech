@@ -11,7 +11,7 @@
 | `CONSTITUTION.md` | Principles, authority, product direction. Binding. |
 | `Canon.md` | Robotech world facts. Check before naming or inventing anything. |
 | `Taste.md` | David's taste verdicts by category, with the rule each implies. Read before any taste guess. |
-| `Decisions/` | Numbered records of decisions already made. |
+| `Decisions/` | Numbered records of decisions already made. Read `0026` before you propose or ticket a feature: David's standing design calls. |
 | `CutList.md` | Everything cut, deferred, or shipped disabled, and why. |
 | GitHub issues | Actionable work, decisions, bugs and playtests with a finish condition. |
 | `docs/superpowers/specs/` | Design docs. |

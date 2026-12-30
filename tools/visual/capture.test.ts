@@ -3,6 +3,7 @@ import {
 	BACKDROP_WAIT_MS,
 	BREACH_WAIT_FRAME,
 	breachWaitFrame,
+	settleBreach,
 	shotDeadlineMs,
 	STALL_MS,
 	stepTo,
@@ -137,5 +138,27 @@ describe('the breach wait (#201 review)', () => {
 		expect(breachWaitFrame({ frame: 3, steps: [] })).toBeNull();
 		// Nor one with input before it: stepping past that input would overshoot.
 		expect(breachWaitFrame({ frame: 30, steps: [{ frame: 2, press: ['Space'] }] })).toBeNull();
+	});
+
+	it('does not wait on a breach that was in before the frames, however busy they leave the page (#3898)', async () => {
+		// A city has no painted breach: its flag is up at boot. On a slow runner
+		// the page then answered nothing for 8 s after its frames.
+		let busy = false;
+		const page = {
+			evaluate: () => (busy ? new Promise<never>(() => {}) : Promise.resolve(true))
+		};
+		const step = async () => {
+			busy = true;
+		};
+		expect(await settleBreach(page, step, 100, 5)).toBe(true);
+		expect(busy).toBe(true);
+	});
+
+	it('still waits, and still times out, on a breach that was not (#3898)', async () => {
+		let polls = 0;
+		const paints = { evaluate: async () => ++polls > 3 };
+		expect(await settleBreach(paints, async () => {}, 2_000, 5)).toBe(true);
+		const stalled = { evaluate: async () => false };
+		expect(await settleBreach(stalled, async () => {}, 100, 5)).toBe(false);
 	});
 });

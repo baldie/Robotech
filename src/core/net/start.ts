@@ -50,6 +50,8 @@ import {
 	type Run,
 	type RunRules
 } from '../run';
+import { isLineId, type LineId } from '../nudge/lines';
+import { createNudge } from '../nudge/space';
 import { furthestHangar } from '../spare/spare';
 import { createLift } from '../spacy/lift';
 
@@ -280,6 +282,8 @@ export interface RunStart {
 	readonly carried?: Carried;
 	/** The opening on Earth has been played this visit (#2913): the run starts where it ends. Absent: it plays, where there is one. */
 	readonly opened?: true;
+	/** The lines of mission text this device has done what they ask of (#3829, core/nudge/told). Absent: none. */
+	readonly told?: readonly LineId[];
 }
 
 /**
@@ -306,6 +310,7 @@ export function startRun(rules: RunRules, start: RunStart): Run {
 	}
 	// The opening (#2913) keeps it for the waves in town.
 	if (carried && run.opening) run = { ...run, opening: { ...run.opening, carried } };
+	if (start.told && run.nudge) run = { ...run, nudge: createNudge(start.told) };
 	if (start.opened) run = rules.opening?.code.skipped(run, rules) ?? run;
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
@@ -755,6 +760,7 @@ export function isRunStart(x: unknown): x is RunStart {
 		(x['meters'] === undefined || isMeters(x['meters'])) &&
 		(x['carried'] === undefined || isCarried(x['carried'])) &&
 		(x['opened'] === undefined || x['opened'] === true) &&
+		(x['told'] === undefined || (Array.isArray(x['told']) && x['told'].every(isLineId))) &&
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);
