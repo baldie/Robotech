@@ -172,8 +172,8 @@ const WALL = {
 	/** Nothing hangs or stands this near on the wall. */
 	near: 0.75
 } as const;
-/** The middle of a heap of old parts, over the floor it is on (m). */
-const HEAP = 0.3;
+/** Old parts left lying on a floor are this far up off it (m). */
+const LYING = 0.05;
 /** No two in a house are nearer each other than this (m). */
 const APART = 2.5;
 
@@ -353,7 +353,7 @@ function* partsIn(ways: HouseWays, seed: number): Generator<void, ScrapPart[], v
 				...shuffled<ScrapKind>(['floorpipes', 'pipes', 'panel'])
 			]
 		: [...shuffled(furnKinds), ...shuffled<ScrapKind>(['floorpipes', 'pipes', 'panel'])];
-	// A shop of one glass-walled room may have no wall to hang any on: then a heap on its floor (#3815).
+	// A shop of one glass-walled room may have no wall to hang any on: then some lie on its floor (#3815).
 	kinds.push('rubble');
 	const out: ScrapPart[] = [];
 	for (const kind of kinds) {
@@ -364,15 +364,7 @@ function* partsIn(ways: HouseWays, seed: number): Generator<void, ScrapPart[], v
 				: kind === 'floorpipes'
 					? floorPatches
 					: kind === 'rubble'
-						? floorPatches.map(({ x, z, yaw, floor, k }) => ({
-								kind,
-								x,
-								y: floor + HEAP,
-								z,
-								yaw,
-								floor,
-								k
-							}))
+						? floorPatches.map((p) => ({ ...p, kind, y: p.floor + LYING }))
 						: furniture.filter((p) => p.kind === kind);
 		for (const p of shuffled(all)) {
 			if (out.some((o) => o.floor === p.floor && Math.hypot(o.x - p.x, o.z - p.z) < APART))
@@ -464,5 +456,5 @@ function edgeOf(layout: CityLayout, id: number, solids: readonly Box[]): ScrapPa
 			[0, 0.95, 1.9].every((by) => room(ahead({ x: a, z: b }, way, by)))
 		) ?? tries[0]!;
 	const floor = groundTop(layout, x, z);
-	return { kind: 'rubble', x, y: floor + HEAP, z, yaw, floor };
+	return { kind: 'rubble', x, y: floor + 0.3, z, yaw, floor };
 }
