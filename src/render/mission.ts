@@ -682,6 +682,11 @@ export function createMissionView(
 			);
 			// In space it flies as it always has (#2045 is the city's): rigid, at its fixed pitch.
 			limbs.get(align)?.rest();
+			// The city's pose (#448, `carry`) on the shared pod model is undone too (#3944): legs at rest, no lift or roll.
+			if (posed(spaceModel)) {
+				const dress = dressOf(spaceModel);
+				carry(pivot, dress.node, dress.stand);
+			}
 			stepGlintView(current);
 		},
 		markerTarget(state, way) {
