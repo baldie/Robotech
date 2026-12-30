@@ -60,6 +60,8 @@ import zentradiChatterOgg from '../../assets/audio/sfx/zentradi_chatter_low.ogg?
 import zentradiChatterAac from '../../assets/audio/sfx/zentradi_chatter_low.m4a?url';
 import miriyaVoiceBOgg from '../../assets/audio/sfx/zentradi_chatter_miriya_b.ogg?url';
 import miriyaVoiceBAac from '../../assets/audio/sfx/zentradi_chatter_miriya_b.m4a?url';
+import extraExplosionOgg from '../../assets/audio/sfx/extra_explosion.ogg?url';
+import extraExplosionAac from '../../assets/audio/sfx/extra_explosion.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import { MATES, type MatePlay, type MateSoundKind } from '../core/audio/mates';
 import {
@@ -130,7 +132,8 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		hangar_lift: { ogg: hangarLiftOgg, aac: hangarLiftAac },
 		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac },
 		zentradi_chatter_low: { ogg: zentradiChatterOgg, aac: zentradiChatterAac },
-		zentradi_chatter_miriya_b: { ogg: miriyaVoiceBOgg, aac: miriyaVoiceBAac }
+		zentradi_chatter_miriya_b: { ogg: miriyaVoiceBOgg, aac: miriyaVoiceBAac },
+		extra_explosion: { ogg: extraExplosionOgg, aac: extraExplosionAac }
 	};
 
 /** Every film file by name (`gunfire.ogg`, `gunfire.m4a`, ...), for the audio check to decode. */
@@ -325,6 +328,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		number
 	>;
 	const turns = new Map<FilmUseName, number>();
+	const lastPlayed = new Map<FilmUseName, FilmClip>();
 	const live = new Set<Voice>();
 	let ctx: AudioContext | null = null;
 	let out: AudioNode | null = null;
@@ -473,6 +477,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		const duration =
 			asked ?? (end < FILM_CLIPS[clip].seconds ? Math.max(0, end - offset) : undefined);
 		turns.set(use, turn + 1);
+		lastPlayed.set(use, clip);
 		const gain = (fixed ?? filmGain(clip, spec.lufs) * scale) * level;
 		if (!(gain > 0)) return null;
 		const t = Math.max(ctx.currentTime, at ?? 0);
@@ -744,11 +749,12 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 		},
 		hullEcho({ of, level: share, pan, cutoffHz, rate }) {
-			const [clip] = set.uses[of].clips;
+			const clip = lastPlayed.get(of) ?? set.uses[of].clips[0];
 			if (clip) playUse('hullEcho', { clip, scale: share, pan, lowpass: cutoffHz, rate });
 		},
 		stop() {
 			pendingAlarm = null;
+			lastPlayed.clear();
 			gunVoices.clear();
 			foeVoices.clear();
 			gunNext = null;

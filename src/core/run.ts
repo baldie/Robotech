@@ -478,7 +478,6 @@ import {
 	type Aim,
 	type GunState,
 	type GunTuning,
-	type RoundsLanded,
 	type Shot
 } from './gun/gun';
 import {
@@ -701,7 +700,7 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
-		/** The swarm experiment (#3507, earth/swarm), put there by the tools or Options > Experimental > Invid swarm (#3511). Absent: the Scouts as shipped. */
+		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
 	} | null;
 	/**
@@ -1766,8 +1765,6 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
-		/** Each foe the rounds that landed this step struck (#3128), for the ear. Absent: none. */
-		readonly landed?: readonly RoundsLanded[];
 		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
 		readonly cue?: 'overheat' | 'dry';
 	};

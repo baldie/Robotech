@@ -66,7 +66,7 @@ const CLEANER = [
 ];
 
 describe("David's film clips (#310)", () => {
-	it('lists the ten files he supplied, his thirteen cleaner ones (#728), his disc insert (#881), his airlock close (#850), his lift chime (#867), his tram chime (#1016), his intruder alert (#1007), his Zentradi chatter (#1257) and his hangar lift (#2419), by name', () => {
+	it('lists the ten files he supplied, his thirteen cleaner ones (#728), his disc insert (#881), his airlock close (#850), his lift chime (#867), his tram chime (#1016), his intruder alert (#1007), his Zentradi chatter (#1257), his hangar lift (#2419) and his extra explosion (#3743), by name', () => {
 		expect(Object.keys(FILM_CLIPS).sort()).toEqual(
 			[
 				'actuator',
@@ -87,7 +87,8 @@ describe("David's film clips (#310)", () => {
 				'intruder_alerted',
 				'zentradi_chatter_low',
 				'zentradi_chatter_miriya_b',
-				'hangar_lift'
+				'hangar_lift',
+				'extra_explosion'
 			].sort()
 		);
 	});
@@ -156,7 +157,11 @@ describe('David’s cleaner effects (#728)', () => {
 		const old = setClips(PREVIOUS_SFX);
 		for (const clip of CLEANER) expect(old, clip).not.toContain(clip);
 		expect(PREVIOUS_SFX.uses.transform.clips).toEqual(['actuator']);
-		expect(PREVIOUS_SFX.uses.kill.clips).toEqual(['big_explosion', 'big_explosion2']);
+		expect(PREVIOUS_SFX.uses.kill.clips).toEqual([
+			'big_explosion',
+			'big_explosion2',
+			'extra_explosion'
+		]);
 		expect(PREVIOUS_SFX.uses.takeoff.clips).toEqual([]);
 		expect(PREVIOUS_SFX.uses.hop.clips).toEqual([]);
 		expect(PREVIOUS_SFX.footstep.clip).toBe('mech_footstep');
@@ -194,6 +199,42 @@ describe('the intruder alert (#1007)', () => {
 		// Only the alert goes back: the rest of David's set stays.
 		expect(pickFilmSet('?alertsfx=off').uses.kill).toBe(NEW_SFX.uses.kill);
 		expect(pickFilmSet('?alertsfx=on')).toBe(NEW_SFX);
+	});
+});
+
+describe('David’s extra explosion (#3743)', () => {
+	const EXPLOSION_USES = [
+		'battleBlast',
+		'kill',
+		'breachBlast',
+		'missileBurst',
+		'carBlast',
+		'buildingBlast',
+		'hullEcho'
+	] as const;
+
+	it('joins the turns across every explosion use while keeping every existing explosion in its turn', () => {
+		expect(FILM_USES.battleBlast.clips).toEqual([
+			'big_explosion',
+			'big_explosion2',
+			'extra_explosion'
+		]);
+		for (const use of ['kill', 'breachBlast', 'missileBurst', 'carBlast'] as const)
+			expect(FILM_USES[use].clips, use).toEqual(['explosion', 'extra_explosion']);
+		expect(FILM_USES.buildingBlast.clips).toEqual(['building_explosion', 'extra_explosion']);
+		expect(FILM_USES.hullEcho.clips).toEqual([
+			'explosion',
+			'building_explosion',
+			'extra_explosion'
+		]);
+		for (const use of EXPLOSION_USES)
+			expect(PREVIOUS_FILM_USES[use].clips, `previous ${use}`).toEqual([
+				'big_explosion',
+				'big_explosion2',
+				'extra_explosion'
+			]);
+		expect(setClips(NEW_SFX)).toContain('extra_explosion');
+		expect(setClips(PREVIOUS_SFX)).toContain('extra_explosion');
 	});
 });
 
@@ -267,7 +308,7 @@ describe('scheduleBattle: the battle ambience fire', () => {
 		}
 	});
 
-	it('plays every gun and both explosions, panned across the field, quieter than the bed’s loudest', () => {
+	it('plays every gun and all three explosions, panned across the field, quieter than the bed’s loudest', () => {
 		const random = seeded(7);
 		let state = BATTLE_IDLE;
 		const seen = new Set<FilmClip>();
@@ -281,7 +322,14 @@ describe('scheduleBattle: the battle ambience fire', () => {
 			expect(step.shot.gain).toBeLessThanOrEqual(1);
 		}
 		expect([...seen].sort()).toEqual(
-			['big_explosion', 'big_explosion2', 'gunfire', 'machine_gun', 'machine_gun_fire'].sort()
+			[
+				'big_explosion',
+				'big_explosion2',
+				'extra_explosion',
+				'gunfire',
+				'machine_gun',
+				'machine_gun_fire'
+			].sort()
 		);
 	});
 });

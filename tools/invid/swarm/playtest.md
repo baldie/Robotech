@@ -1,15 +1,15 @@
 # Playing the swarm settings side by side
 
-**Options > Experimental > Invid swarm** (#3511): Current, A · Independent,
-B · Neighbors, C · Directed. Reload to apply. Current is the shipped game and the
-default. `?swarm=current|a|b|c` in a link wins over the menu; any other word is Current.
+**Directed** (`c`, #3734) is the default on Earth (Options > Experimental > Invid swarm
+is gone). `?swarm=current|a|b|c` still work as links for comparisons and tests; any
+other word is Directed (`c`). `current` is the pre-#3734 Scouts.
 
 | | A Scout goes by | Hears a Soldier or Royal Command Battloid |
 |---|---|---|
-| Current | the shipped order | yes |
-| A | a table of weights, alone | no |
-| B | the same table, and the Scouts it sees | no |
-| C | as B | yes, by the normal rules |
+| Current (`?swarm=current`) | the pre-#3734 order | yes |
+| A (`?swarm=a`) | a table of weights, alone | no |
+| B (`?swarm=b`) | the same table, and the Scouts it sees | no |
+| C (default, `?swarm=c`) | as B | yes, by the normal rules |
 
 A and B are deaf to orders only so they can be compared: leaders still walk, call,
 point and shoot. With no leader about, C plays as B. The weights are `reference`,
