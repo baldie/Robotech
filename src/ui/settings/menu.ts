@@ -434,8 +434,8 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 }
 
 /**
- * The Dev section (#2024, #2122, #2160): Start in biome picker, Start on Wave #
- * (#4045), Frame capture switch and Send timings to Mach (#3864).
+ * The Dev section (#2024, #2122, #2160): Start in biome picker, Frame capture
+ * switch and Send timings to Mach (#3864).
  * A tap stores the pick; the Reload button shows while the next boot would differ.
  */
 function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
@@ -443,6 +443,7 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	const button = section.querySelector<HTMLButtonElement>('#start-biome')!;
 	const lamp = button.querySelector('b')!;
 	const about = section.querySelector<HTMLElement>('#start-biome-about')!;
+	// Start on Wave # (#4045), a number typed.
 	const waveField = section.querySelector<HTMLInputElement>('#start-wave')!;
 	const waveAbout = section.querySelector<HTMLElement>('#start-wave-about')!;
 	const perfButton = section.querySelector<HTMLButtonElement>('#perf-capture')!;
