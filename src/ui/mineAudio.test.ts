@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ear } from '../core/audio/intruder';
-import { MINE_SOUND, mineArmVoice, mineGain } from '../core/audio/mines';
-import { createMineAudio, MINE_URLS } from './mineAudio';
+import { MINE_PICKUP, MINE_SOUND, mineArmVoice, mineGain } from '../core/audio/mines';
+import { createMineAudio, MINE_PLAY_URLS, MINE_URLS } from './mineAudio';
 
 class FakeParam {
 	value = 0;
@@ -42,10 +42,13 @@ class FakePanner extends FakeNode {
 
 class FakeSource extends FakeNode {
 	buffer: { url: string; duration: number } | null = null;
+	playbackRate = new FakeParam();
+	args: number[] = [];
 	startedAt: number | null = null;
 	stoppedAt: number | null = null;
 	onended: (() => void) | null = null;
-	start(when = 0) {
+	start(when = 0, ...args: number[]) {
+		this.args = args;
 		this.startedAt = when;
 	}
 	stop(when = 0) {
@@ -116,7 +119,7 @@ describe('createMineAudio (#3458)', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('warms both clips and plays plant centred and arm panned onto out (never outside)', async () => {
+	it('warms every clip and plays plant centred and arm panned onto out (never outside)', async () => {
 		const audio = createMineAudio({
 			bus: () => ({
 				ctx: ctx as unknown as AudioContext,
@@ -127,10 +130,10 @@ describe('createMineAudio (#3458)', () => {
 		audio.warm();
 		await settle();
 		await settle();
-		expect(fetched).toEqual([MINE_URLS.earth_mine_plant.ogg, MINE_URLS.earth_mine_arm.ogg]);
+		expect(fetched).toEqual(Object.values(MINE_PLAY_URLS).map((u) => u.ogg));
 
 		ctx.currentTime = 2;
-		audio.step({ planted: true }, ear);
+		audio.step({ mines: { planted: true } }, ear);
 		expect(ctx.sources).toHaveLength(1);
 		const plant = ctx.sources[0]!;
 		expect(plant.buffer!.url).toBe(MINE_URLS.earth_mine_plant.ogg);
@@ -147,7 +150,7 @@ describe('createMineAudio (#3458)', () => {
 
 		ctx.currentTime = 3;
 		const at = { x: 8, y: 1.6, z: 0 };
-		audio.step({ armed: [at] }, ear);
+		audio.step({ mines: { armed: [at] } }, ear);
 		expect(ctx.sources).toHaveLength(2);
 		const arm = ctx.sources[1]!;
 		expect(arm.buffer!.url).toBe(MINE_URLS.earth_mine_arm.ogg);
@@ -169,30 +172,49 @@ describe('createMineAudio (#3458)', () => {
 		expect(pan.disconnected).toBe(true);
 	});
 
+	it('plays the slowed stretch of the disc as a mine is taken, faded out by its end', async () => {
+		const audio = createMineAudio({
+			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
+		});
+		audio.warm();
+		await settle();
+		await settle();
+		ctx.currentTime = 4;
+		audio.step({ hand: { picked: 'mine' } }, ear);
+		expect(ctx.sources).toHaveLength(1);
+		const disc = ctx.sources[0]!;
+		expect(disc.buffer!.url).toBe(MINE_PLAY_URLS.boombox_disc_insert.ogg);
+		expect(disc.playbackRate.value).toBe(MINE_PICKUP.rate);
+		expect([disc.startedAt, ...disc.args]).toEqual([4, 0, MINE_PICKUP.take]);
+		const env = disc.connected[0] as FakeGain;
+		expect(env.connected).toEqual([out]);
+		expect(env.gain.events.at(-1)).toEqual(['ramp', 0, expect.closeTo(4.425, 6)]);
+	});
+
 	it('skips out-of-range arming, suspended contexts, missing bus, and stops active voices on reset', async () => {
 		const noBus = createMineAudio({ bus: () => null });
-		noBus.step({ planted: true }, ear);
+		noBus.step({ mines: { planted: true } }, ear);
 		expect(ctx.sources).toHaveLength(0);
 
 		const audio = createMineAudio({
 			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
 		});
 		// Not decoded yet.
-		audio.step({ planted: true }, ear);
+		audio.step({ mines: { planted: true } }, ear);
 		expect(ctx.sources).toHaveLength(0);
 		await settle();
 		await settle();
 
-		audio.step({ armed: [{ x: 200, y: 0, z: 0 }] }, ear);
+		audio.step({ mines: { armed: [{ x: 200, y: 0, z: 0 }] } }, ear);
 		expect(ctx.sources).toHaveLength(0);
 
 		ctx.state = 'suspended';
-		audio.step({ planted: true }, ear);
+		audio.step({ mines: { planted: true } }, ear);
 		expect(ctx.sources).toHaveLength(0);
 
 		ctx.state = 'running';
 		ctx.currentTime = 5;
-		audio.step({ armed: [{ x: 0, y: 0, z: 2 }] }, ear);
+		audio.step({ mines: { armed: [{ x: 0, y: 0, z: 2 }] } }, ear);
 		expect(ctx.sources).toHaveLength(1);
 		ctx.currentTime = 5.1;
 		audio.stop();
@@ -214,8 +236,8 @@ describe('createMineAudio (#3458)', () => {
 		audio.warm();
 		await settle();
 		await settle();
-		expect(fetched).toEqual([MINE_URLS.earth_mine_plant.aac, MINE_URLS.earth_mine_arm.aac]);
-		audio.step({ planted: true }, ear);
+		expect(fetched).toEqual(Object.values(MINE_PLAY_URLS).map((u) => u.aac));
+		audio.step({ mines: { planted: true } }, ear);
 		expect(ctx.sources[0]!.buffer!.url).toBe(MINE_URLS.earth_mine_plant.aac);
 	});
 });

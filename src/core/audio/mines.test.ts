@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { FILM_CLIPS } from './film';
 import type { Ear } from './intruder';
 import {
 	MINE_CLIPS,
 	MINE_CLIP_NAMES,
+	MINE_PICKUP,
 	MINE_SOUND,
 	mineArmFalloff,
 	mineArmVoice,
 	mineGain,
+	minePickupCue,
 	minePlantCue,
 	mineStepCues
 } from './mines';
@@ -62,20 +65,39 @@ describe('Earth mine sounds (#3458)', () => {
 	});
 
 	it('turns step.mines events into cues and ignores blows and empty steps', () => {
-		expect(mineStepCues(undefined, ear)).toEqual([]);
-		expect(mineStepCues({ blew: [{ x: 0, y: 0, z: 2 }] }, ear)).toEqual([]);
-		expect(mineStepCues({ planted: true }, ear)).toEqual([minePlantCue()]);
+		expect(mineStepCues({}, ear)).toEqual([]);
+		expect(mineStepCues({ mines: { blew: [{ x: 0, y: 0, z: 2 }] } }, ear)).toEqual([]);
+		expect(mineStepCues({ mines: { planted: true } }, ear)).toEqual([minePlantCue()]);
 		expect(
 			mineStepCues(
 				{
-					armed: [
-						{ x: 0, y: 0, z: 2 },
-						{ x: 100, y: 0, z: 0 }
-					]
+					mines: {
+						armed: [
+							{ x: 0, y: 0, z: 2 },
+							{ x: 100, y: 0, z: 0 }
+						]
+					}
 				},
 				ear
 			)
 		).toEqual([mineArmVoice({ x: 0, y: 0, z: 2 }, ear)]);
-		expect(mineStepCues({ planted: true, armed: [{ x: 0, y: 0, z: 2 }] }, ear)).toHaveLength(2);
+		expect(
+			mineStepCues({ mines: { planted: true, armed: [{ x: 0, y: 0, z: 2 }] } }, ear)
+		).toHaveLength(2);
+	});
+
+	it("plays David's disc, slowed, for a mine taken and for nothing else taken or put down", () => {
+		const cue = minePickupCue();
+		expect(cue).toMatchObject({ clip: 'boombox_disc_insert', pan: 0, rate: MINE_PICKUP.rate });
+		// About 0.4 s, as the ticket asks, inside the shipped clip, with its peak well clear.
+		expect(cue.take! / cue.rate!).toBeCloseTo(0.425, 3);
+		expect(cue.take!).toBeLessThan(FILM_CLIPS.boombox_disc_insert.seconds);
+		const lift = 20 * Math.log10(cue.gain);
+		expect(MINE_PICKUP.measured + lift).toBeCloseTo(MINE_PICKUP.lufs, 6);
+		expect(MINE_PICKUP.peakDb + lift).toBeLessThan(-3);
+
+		expect(mineStepCues({ hand: { picked: 'mine' } }, null)).toEqual([cue]);
+		expect(mineStepCues({ hand: { picked: 'cell' } }, ear)).toEqual([]);
+		expect(mineStepCues({ hand: { dropped: 'mine' } }, ear)).toEqual([]);
 	});
 });
