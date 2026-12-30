@@ -92,10 +92,10 @@
 			"scans": 2
 		},
 		"input-and-controls": {
-			"at": "2026-12-21T12:08:59.623Z",
-			"sha": "88d225eb93561a8920caaaa9b50620fba8ba4a9f",
-			"result": "1 filed (#2392), 0 dropped by verifier, 0 by gate",
-			"scans": 1
+			"at": "2026-12-30T12:11:42.882Z",
+			"sha": "0edef0a9bbd72b4e8ba7875d297d0ff6b2b96d4b",
+			"result": "3 filed (#4001, #4002, #4003), 0 dropped by verifier, 0 by gate",
+			"scans": 2
 		},
 		"intro-and-space": {
 			"at": "2026-12-22T06:12:35.576Z",
