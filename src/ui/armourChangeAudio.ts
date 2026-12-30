@@ -3,6 +3,8 @@
 // the Sound mute, hidden-tab suspend and MIA hush). core/audio/armourChange
 // decides which clip and gain play each way; this fetches, decodes, plays whole
 // at natural pitch with click-free end fades, and cuts cleanly if reversed.
+import onOgg from '../../assets/audio/sfx/earth_armour_on.ogg?url';
+import onAac from '../../assets/audio/sfx/earth_armour_on.m4a?url';
 import offOgg from '../../assets/audio/sfx/earth_armour_off.ogg?url';
 import offAac from '../../assets/audio/sfx/earth_armour_off.m4a?url';
 import {
@@ -17,6 +19,7 @@ import type { EngineAudio } from './engineAudio';
 export const ARMOUR_CHANGE_URLS: Readonly<
 	Record<ArmourChangeClip, { readonly ogg: string; readonly aac: string }>
 > = {
+	earth_armour_on: { ogg: onOgg, aac: onAac },
 	earth_armour_off: { ogg: offOgg, aac: offAac }
 };
 
@@ -28,8 +31,8 @@ export interface ArmourChangeAudio {
 	warm(): void;
 	/**
 	 * Plays the clip for `way`, fading out any previous play. Returns true when
-	 * David's file started, or false so the caller can fall back (when `way` has
-	 * no clip yet, or before decode finishes).
+	 * David's file started, or false so the caller can fall back (before decode
+	 * finishes, or while the context is suspended).
 	 */
 	play(way: ArmourChangeWay): boolean;
 	/** Fades out any active play (a reversal into a fallback sound, or a run restart). */
@@ -90,7 +93,6 @@ export function createArmourChangeAudio(engine: Pick<EngineAudio, 'bus'>): Armou
 		play(way) {
 			fadeOut();
 			const cue = armourChangeCue(way);
-			if (!cue) return false;
 			const bus = engine.bus();
 			if (!bus) return false;
 			const { ctx, out } = bus;
