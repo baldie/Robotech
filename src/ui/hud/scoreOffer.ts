@@ -33,30 +33,40 @@ export interface ScoreOffer {
 	readonly holding: boolean;
 }
 
-/**
- * Pre-fix behaviour extracted from `main.ts` for repro-first verification (#3939):
- * asks the board and sets `pending` on answer, without holding retry while the
- * question is still out.
- */
 export function createScoreOffer(options: ScoreOfferOptions): ScoreOffer {
 	const timeoutMs = options.timeoutMs ?? OFFER_BOARD_TIMEOUT_MS;
 	let gen = 0;
+	let checking = false;
 	let pending: RunOver | null = null;
 
 	return {
 		ask(over) {
 			const ask = ++gen;
-			const offer = (ok: boolean) => {
-				if (ok && ask === gen) pending = over;
+			pending = null;
+			if (!(over.score > 0) || !Number.isFinite(over.score)) {
+				checking = false;
+				return;
+			}
+			const finish = (ok: boolean) => {
+				if (ask !== gen) return;
+				checking = false;
+				if (ok) pending = over;
 			};
-			if (!options.scoresUrl) return offer(true);
-			void fetchBoard(options.scoresUrl, options.fetch, timeoutMs).then((view) =>
-				offer(makesBoard(over.score, view))
+			if (!options.scoresUrl) {
+				checking = false;
+				pending = over;
+				return;
+			}
+			checking = true;
+			void fetchBoard(options.scoresUrl, options.fetch, timeoutMs).then(
+				(view) => finish(makesBoard(over.score, view)),
+				() => finish(true)
 			);
 		},
 		clear() {
-			pending = null;
 			gen++;
+			checking = false;
+			pending = null;
 		},
 		take() {
 			const next = pending;
@@ -64,13 +74,13 @@ export function createScoreOffer(options: ScoreOfferOptions): ScoreOffer {
 			return next;
 		},
 		get checking() {
-			return false;
+			return checking;
 		},
 		get pending() {
 			return pending;
 		},
 		get holding() {
-			return false;
+			return checking || pending !== null;
 		}
 	};
 }
@@ -98,5 +108,5 @@ export interface RetryDueState extends StampReadyState {
 }
 
 export function isRetryDue(state: RetryDueState): boolean {
-	return stampReady(state);
+	return stampReady(state) && !state.scoreHolding && !state.earthPending;
 }
