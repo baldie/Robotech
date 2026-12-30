@@ -1910,8 +1910,8 @@ const arrivalFlow = createArrivalFlow({
 		accumulator = createAccumulator();
 		entrySpeed = from.craft.speed;
 		// With the ammo the chase left (#2611).
-		const start = handoffStart(from);
-		return begin(cityVisits === 1 && supplyDraw ? { ...start, draw: supplyDraw } : start);
+		if (cityVisits === 1 && supplyDraw) return begin({ ...handoffStart(from), draw: supplyDraw });
+		return begin(handoffStart(from));
 	},
 	// A replay after the arrival goes back to space and the deck.
 	leave(built) {

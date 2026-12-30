@@ -101,10 +101,16 @@ describe('a part of a session (#3864)', () => {
 	});
 
 	it('still takes a part from before those were sent: one waiting on a device, or a copy kept', () => {
-		const { loads: _loads, ...rest } = part();
-		const { supply: _supply, ...older } = stretch();
-		const { supply: _supplied, ...froze } = freeze();
-		expect(isPart({ ...rest, stretches: [older], freezes: [froze] })).toBe(true);
+		// JSON leaves out what is undefined, as an older page never said it.
+		const older = {
+			...part(),
+			loads: undefined,
+			stretches: [{ ...stretch(), supply: undefined }],
+			freezes: [{ ...freeze(), supply: undefined }]
+		};
+		const said = JSON.stringify(older);
+		expect(said).not.toMatch(/loads|supply/);
+		expect(isPart(JSON.parse(said))).toBe(true);
 	});
 
 	it("leaves the link's seeds out of a shared world's options", () => {
