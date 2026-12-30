@@ -344,6 +344,20 @@ describe('Protoculture (#2915)', () => {
 		expect(spent(armoured()) / sip).toBeCloseTo(ARMOUR.burn, 1);
 	});
 
+	// What ten seconds took out of a tank of 10 before #4043: a full one lasted
+	// 120 s riding, 48 s in armour.
+	it.each([
+		['riding', () => riding(), 100 / 120],
+		['in armour', () => armoured(), 100 / 48]
+	])('%s, it takes 65% of what it did for the same ten seconds (#4043)', (_, from, was) => {
+		for (const input of [STILL, stick(1, 0)]) {
+			const run = { ...from(), tank: { level: 10, max: 10 } };
+			const end = after(run, 600, input);
+			expect(end.tank!.max).toBe(10);
+			expect((10 - end.tank!.level) / was).toBeCloseTo(0.65, 3);
+		}
+	});
+
 	it('run dry, the guns stop, it folds away and its rider is off it', () => {
 		const run = { ...facing(armoured(), 60), tank: { level: 0.02, max: 10 } };
 		const calm = { ...run, scouts: [] };
