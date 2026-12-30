@@ -40,7 +40,6 @@ import {
 	homeStands,
 	contactMade,
 	intruderWounded,
-	spaceGunReady,
 	missileReady,
 	lockedAt,
 	msSinceEnd,
@@ -569,6 +568,7 @@ import {
 	shotView as shotCamEye
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
+import { gunPodArmed, gunPodSoundOn } from './core/audio/playerGun';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import { isTimber, timberHit, timberStrikes } from './core/audio/timber';
@@ -6528,21 +6528,11 @@ engine.runRenderLoop(() => {
 	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
 	// In space (#855) the Fighter's gun, while the missiles may fire.
 	// Guardian in space (#905) arms by space's rules, so the deck's first screen stays as it was.
-	const armed =
-		((!rules.guardian?.space &&
-			gunReady(run.mode, !!rules.guardian?.fighterAim) &&
-			!!rules.guardian?.aim) ||
-			spaceGunReady(run, rules)) &&
-		ended === null &&
-		down === null &&
-		!paused &&
-		caps.gun &&
-		// Nothing to fire where the pilot's place says not (#1731, #1763): the hangar.
-		canShootNow(run.places);
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	// On the Cyclone (#2915) it folds it into armour and back.
 	const live = ended === null && down === null && !paused;
+	const armed = gunPodArmed(run, rules, live);
 	const rider = ridesArmour();
 	const armoured = !!rider && live && rules.drive!.code.standsArmoured(rider.drive);
 	const transformHidden =
@@ -6663,7 +6653,7 @@ engine.runRenderLoop(() => {
 	const reticleShown = reticleHow === 'world' && !watchEye && reticleVisible();
 	if (reticleShown) placeReticle(reticleAt);
 	else worldReticle?.hide();
-	engineSound.film.gun(armed && !audioEnded && input.firing && !run.meters?.gunLocked);
+	engineSound.film.gun(gunPodSoundOn(run, rules, { armed, firing: input.firing, audioEnded }));
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
 		const said = `${run.gun.fired}:${run.lead ? run.lead.health.left : '-'}`;

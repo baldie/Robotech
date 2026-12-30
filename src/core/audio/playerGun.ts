@@ -6,10 +6,13 @@
  * against `stepRun` without touching `armed` (which also drives the Fire button
  * and gamepad trigger).
  */
-import { canShootNow } from '../place/place';
+import { cardHolds } from '../biomeCard/card';
+import { windowCutOn } from '../guardian/windowCut';
 import { gunReady } from '../gun/gun';
+import { gunCharged } from '../meters/meters';
+import { canShootNow } from '../place/place';
 import { capsOf } from '../playerMode';
-import { spaceGunReady, type Run, type RunRules } from '../run';
+import { flying, spaceGunReady, worldHeld, type Run, type RunRules } from '../run';
 
 /**
  * Whether the gun pod's controls (Fire button, gamepad trigger, aim reticle)
@@ -28,16 +31,25 @@ export function gunPodArmed(run: Run, rules: RunRules, live: boolean): boolean {
 
 /**
  * Whether the gun pod's continuous fire loop (`engineSound.film.gun`) should
- * sound this frame.
+ * sound this frame (#3758): armed, trigger held, charged, and not held quiet
+ * by a cutscene, biome card, ending, MIA, or both hands full (car/grapple).
+ * Mirrors `stepRun` / `core/gun/step` so the pod never roars without firing.
  */
 export function gunPodSoundOn(
 	run: Run,
-	_rules: RunRules,
+	rules: RunRules,
 	state: {
 		readonly armed: boolean;
 		readonly firing: boolean;
 		readonly audioEnded?: boolean;
 	}
 ): boolean {
-	return state.armed && !state.audioEnded && state.firing && !run.meters?.gunLocked;
+	if (!state.armed || !state.firing || state.audioEnded) return false;
+	if (!flying(run.mission)) return false;
+	if (cardHolds(run.card ?? null)) return false;
+	if (run.death.mia || worldHeld(run, rules) || windowCutOn(run.windowCut, run.clock)) return false;
+	if (rules.opening && run.opening && run.opening.phase !== 'yard') return false;
+	if (run.mode?.carry || run.mode?.grip) return false;
+	if (run.meters && !gunCharged(run.meters, rules.meters ?? undefined)) return false;
+	return true;
 }
