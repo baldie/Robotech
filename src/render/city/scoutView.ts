@@ -4,6 +4,7 @@
 // what its claw does is core's (core/earth/scout), drawn between steps.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
+import type { RegisLine } from '../../core/earth/regis';
 import { scoutUp, type Scout } from '../../core/earth/scout';
 import { createLatePoses, reachOf } from './latePose';
 import { createScoutBlocks, type ScoutBlocks } from './scoutBlocks';
@@ -14,9 +15,9 @@ import { FALL, followScout, moveScout, settledOn, type Motion } from './scoutMov
 export interface ScoutView {
 	/**
 	 * The Scouts as they are `alpha` of the way through the step. `clock`: the
-	 * effects' own (ms), which stands still when the game does.
+	 * effects' own (ms), which stands still when the game does. `line`: what the Regis says through one of them (#3916).
 	 */
-	frame(scouts: readonly Scout[], alpha: number, clock: number): void;
+	frame(scouts: readonly Scout[], alpha: number, clock: number, line?: RegisLine | null): void;
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
 	dispose(): void;
@@ -66,7 +67,7 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 	};
 	return {
 		ready,
-		frame(scouts, alpha, clock) {
+		frame(scouts, alpha, clock, line) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			blocks?.frame(scouts, alpha);
@@ -83,7 +84,7 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health)) d.motion = settledOn(s);
 				d.up = up;
-				followScout(d.motion, s, ms);
+				followScout(d.motion, s, ms, line);
 				const { model, legs, motion } = d;
 				const { root } = model;
 				const { position: a, heading: h } = s.before;

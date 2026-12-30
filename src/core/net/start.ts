@@ -364,7 +364,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'swarm':
 			return swarmPose(r, rules, stage);
 		case 'regis':
-			return regisPose(r);
+			return regisPose(r, rules, stage);
 		case 'lift':
 			return liftPose(r, rules, stage.deck, stage.hangar);
 		case 'wrecks':

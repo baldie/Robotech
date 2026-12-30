@@ -6584,7 +6584,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length || run.death.mia) return step;
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
-	const { world, soldiers, troopers, enforcers, royals, swarm: trial } = rules.scouts;
+	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
+	// The one the Regis is in (#3916) stands and gestures.
+	const speaks = her && run.regis?.speaks;
 	const pulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
@@ -6606,6 +6608,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const out =
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
+			her?.holds(s, speaks, now, world, rumbles) ??
 			(s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
@@ -6647,7 +6650,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		? trial.code.relayOf(trial, now, went, soldiers?.relay)
 		: { scouts: soldiers?.relay(now, went) ?? now };
 	const told = relayed.scouts;
-	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen) };
+	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen, speaks?.who) };
 	const minds = trial?.code.toldOf(trial, run.scouts, next.scouts!, world, {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
@@ -6696,6 +6699,19 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
 	const stomps = troopers ? feet('shockTrooper') : [];
+	const said = her?.spoken(run.regis, {
+		was: run.scouts,
+		now: next.scouts!,
+		down: went.flatMap((w) => w.down ?? []),
+		ears: [bodyAt(run), ...(run.others?.around ?? []).map((a) => a.quarry.position)],
+		rumbles,
+		wave: {
+			index: run.waves?.index ?? -1,
+			fighting: run.waves?.phase === 'fighting',
+			seed: run.waves?.endless?.seed ?? run.waves?.seed ?? 0
+		}
+	});
+	if (said) next = { ...next, regis: said.regis };
 	const calls = went.flatMap((w) => (w.calls ? w.scout.position : []));
 	const fell = went.filter((w) => w.down);
 	const guests = fell.filter((w) => w.scout.guest).length;
@@ -6736,6 +6752,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		run: next,
 		...(minds ? { minds } : {}),
 		...(orders ? { orders } : {}),
+		...(said?.said ? { regis: [said.said] } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),

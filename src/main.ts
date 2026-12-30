@@ -128,6 +128,7 @@ import type { DropletView } from './render/city/dropletView';
 import type { ScoutView } from './render/city/scoutView';
 import type { SoldierView } from './render/city/soldierView';
 import type { ShockTrooperView } from './render/city/shockTrooperView';
+import type { RegisView } from './render/city/regisView';
 import type { RoyalView } from './render/city/royalView';
 import type { RidgeView } from './render/city/ridgeView';
 import type { EnforcerView } from './render/city/enforcerView';
@@ -140,6 +141,7 @@ import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSwarm } from './core/earth/swarmPose';
+import { pickShotRegis } from './core/earth/regisPose';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
@@ -2305,6 +2307,9 @@ function chaseStages(): StartStage[] {
 		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
 		const swarm = pickShotSwarm(search);
 		if (swarm) lost.push(swarm);
+		// `?shotregis=<kind>:<m>` (#3916, capture only; `sim`): on foot, one Invid that far off with the Regis in it.
+		const regis = pickShotRegis(search);
+		if (regis) lost.push(regis);
 		// `?shotkills=N` (#1589, #3411, capture only; `sim`): N kills already down, for Earth score shots.
 		const kills = shotKills(search);
 		if (kills) lost.push({ kind: 'tally', kills });
@@ -4103,6 +4108,12 @@ if (onEarth && rules.scouts?.enforcers)
 	void import('./render/city/enforcerView')
 		.then(({ createEnforcerView }) => (enforcerView = createEnforcerView(game.scene)))
 		.catch((error: unknown) => console.error('The Enforcer could not be drawn', error));
+/** The sign over the one the Regis speaks through (#3916, Experimental). */
+let regisView: RegisView | null = null;
+if (onEarth && rules.scouts?.regis)
+	void import('./render/city/regisView')
+		.then(({ createRegisView }) => (regisView = createRegisView(game.scene)))
+		.catch((error: unknown) => console.error('The Regis’s sign could not be drawn', error));
 /** ...and its Royal Command Battloids (#3432), with their missiles. */
 let royalView: RoyalView | null = null;
 if (onEarth && rules.scouts?.royals)
@@ -7331,16 +7342,20 @@ engine.runRenderLoop(() => {
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
 		const shapes = shapesOf(run.scouts ?? []);
+		// What the Regis says through one of them (#3916).
+		const said = run.regis?.speaks;
 		scoutView?.frame(
 			shapes.filter((s) => !s.kind),
 			alpha,
-			fxClock
+			fxClock,
+			said
 		);
-		soldierView?.frame(shapes, alpha, fxClock);
+		regisView?.frame(shapes, said, alpha, fxClock);
+		soldierView?.frame(shapes, alpha, fxClock, said);
 		royalView?.frame(shapes, run.swarm, alpha, fxClock);
-		trooperView?.frame(shapes, run.discs, alpha, fxClock, royalView?.balls());
+		trooperView?.frame(shapes, run.discs, alpha, fxClock, royalView?.balls(), said);
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
-		enforcerView?.frame(shapes, alpha, fxClock);
+		enforcerView?.frame(shapes, alpha, fxClock, said);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;

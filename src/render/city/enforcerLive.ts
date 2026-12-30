@@ -25,6 +25,8 @@ export interface EnforcerLiving {
 	readonly struck: number;
 	/** Its eye turned to its left, radians. */
 	readonly look: number;
+	/** Each arm's part in what the Regis says through it, 0 to 1 (#3916). */
+	readonly says?: { readonly L: number; readonly R: number };
 }
 
 /** A foot is on the ground for this much of the two footfalls it takes to come round again; how high it goes (m). */
@@ -57,14 +59,15 @@ export function liveAt(now: EnforcerLiving): EnforcerPose {
 	const sway = Math.sin((tread + 0.5 - 0.18) * Math.PI) * goes;
 	const bob = Math.cos((tread - 0.18) * 2 * Math.PI) * goes;
 	const straight = Math.abs(ahead);
+	const said = (side: 1 | -1) => now.says?.[side === 1 ? 'L' : 'R'] ?? 0;
 	const arm = (side: 1 | -1): ArmPose => ({
-		arm: [0, 0, 0.04 * aim],
+		arm: [-0.12 * said(side), 0, 0.04 * aim],
 		fore: [
-			0.06 * goes + 0.08 * side * sway * straight + 0.15 * aim,
+			0.06 * goes + 0.08 * side * sway * straight + 0.15 * aim - 0.45 * said(side),
 			0.1 * goes + 0.2 * Math.max(aim, struck),
 			0
 		],
-		claws: -0.1 * goes - 0.4 * struck
+		claws: -0.1 * goes - 0.4 * struck - 0.4 * said(side)
 	});
 	const far = Math.max(4, point.ahead - GUN.ahead);
 	const down = Math.atan2(GUN.up - point.up, far) - GUN.down;
