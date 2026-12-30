@@ -50,6 +50,8 @@ export interface CyclonePose {
 	readonly stance: CarTilt;
 	/** Somebody rides it. Absent: parked. */
 	readonly ridden?: boolean;
+	/** It rolls on with nobody on it (#3816): its stand is up. */
+	readonly loose?: boolean;
 	/** Its engine runs (core/drive engineOn). */
 	readonly running?: boolean;
 	/** What is left of one that blew (#2902). */
@@ -65,6 +67,7 @@ export interface BodyPose {
 	/** How far the wheels have rolled (m). */
 	readonly rolled: number;
 	readonly ridden: boolean;
+	readonly loose: boolean;
 	readonly running: boolean;
 	readonly wreck: boolean;
 	/** Seconds since a cell was put to its tank; NaN for none. */
@@ -228,7 +231,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const { x, y, z } = waist.absolutePosition;
 			return { at: { x, y, z }, wide: changed };
 		},
-		frame({ at, steer, rolled, ridden, running, wreck: blown, filled, armour }) {
+		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, filled, armour }) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
 			if (k === 0 && changed > 0) {
@@ -259,7 +262,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			jet.frame(armour?.burn ?? 0, armour?.glide ?? 0);
 			if (k > 0) pose++;
 			changed = k;
-			fittings.stand(!ridden && !blown);
+			fittings.stand(!ridden && !loose && !blown);
 			fittings.lights(running && !blown);
 			// Its lamps go with their parts; the light round them stays where a motorcycle's are.
 			fittings.halo(k === 0);
@@ -348,7 +351,17 @@ export function createCycloneView(
 			filledAt = clock;
 		},
 		frame(
-			{ at, heading, steer, stance, ridden = false, running = false, wreck = false, armour = null },
+			{
+				at,
+				heading,
+				steer,
+				stance,
+				ridden = false,
+				loose = false,
+				running = false,
+				wreck = false,
+				armour = null
+			},
 			eye,
 			clock
 		) {
@@ -388,7 +401,7 @@ export function createCycloneView(
 			const filled = (clock - filledAt) / 1000;
 			body?.frame(
 				{
-					...{ at: over, steer, rolled, ridden, running, wreck, filled },
+					...{ at: over, steer, rolled, ridden, loose, running, wreck, filled },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},
 				eye

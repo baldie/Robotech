@@ -29,6 +29,8 @@ export interface Pulse {
 	readonly reach: number;
 	/** It goes on and on: an engine, not a shot. */
 	readonly runs?: true;
+	/** A Cyclone rolling on with nobody on it (#3816): an engine like any, and they go after it, not whoever got off. */
+	readonly empty?: true;
 	/** Raw, out of a cracked cell (#2900): there is no rider to look for at it. */
 	readonly loose?: true;
 	/** One of the Invid's own plants, torn (#3227): they know where it stands, so none gives up on the way there. */

@@ -861,7 +861,7 @@ export function carNow(
 		readonly health: number | null;
 		readonly dead: boolean;
 		readonly tilt?: CarTilt;
-	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed' | 'loadedAt'> {
+	} & Pick<MovedCar, 'drivenBy' | 'seatFree' | 'speed' | 'loadedAt' | 'loose'> {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
 	return {
@@ -878,6 +878,7 @@ export function carNow(
 		...(m.seatFree ? { seatFree: m.seatFree } : {}),
 		...(m.speed ? { speed: m.speed } : {}),
 		...(m.loadedAt !== undefined ? { loadedAt: m.loadedAt } : {}),
+		...(m.loose ? { loose: m.loose } : {}),
 		...fireOf(m)
 	};
 }
@@ -955,6 +956,8 @@ export function carOffer(
 		const car = carNow(parked, moved);
 		// Another player's (#2489): only the seat they left free (#2490), and only at a stop.
 		if (car.drivenBy !== undefined && (!car.seatFree || (car.speed ?? 0) > GET_OUT_SPEED)) continue;
+		// Rolling on with nobody on it (#3816): once it has stopped.
+		if (car.loose) continue;
 		if (Math.abs(car.x - x) > far || Math.abs(car.z - z) > far) continue;
 		if (y > car.y + car.h || y + 1.75 < car.y) continue;
 		const d = carDistance(car, x, z);

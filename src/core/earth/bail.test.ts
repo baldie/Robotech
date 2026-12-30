@@ -1,7 +1,7 @@
 // Jumping off the Cyclone at speed (#3816), played through `stepRun`: the rider
 // on their feet, the bike rolling on, and the Invid that feel its engine.
 import { describe, expect, it } from 'vitest';
-import { CYCLONE_FLAT_OUT, pushedInto, runsLoose } from '../drive/bail.checks';
+import { CYCLONE_FLAT_OUT, pushedInto, rollingShown, runsLoose } from '../drive/bail.checks';
 import { driveOffer, stepRun, type Run, type RunRules } from '../run';
 import { use } from '../players/hands.checks';
 import { bailRules, bikeOf, EAST, handRules, jumped, street } from './bail.checks';
@@ -34,7 +34,7 @@ describe('jumping off the Cyclone at speed (#3816)', () => {
 			const foot = first!.run.foot!;
 			expect([foot.vx, foot.vz, foot.grounded]).toEqual([0, 0, true]);
 			expect([foot.yaw, foot.pitch]).toEqual([EAST + 0.7, -0.2]);
-			expect(apart(foot.position, looking.foot!.position)).toBeLessThan(2);
+			expect(apart(foot.position, looking.drive!)).toBeLessThan(2);
 			const end = rest.at(-1)!.run;
 			expect(end.death.mia).toBeNull();
 			expect(apart(end.foot!.position, foot.position)).toBeLessThan(0.1);
@@ -49,8 +49,12 @@ describe('jumping off the Cyclone at speed (#3816)', () => {
 			const b = bikeOf(run, rules)!;
 			const v = Math.hypot(b.vx ?? 0, b.vz ?? 0);
 			expect(v, `tick ${t}: never faster`).toBeLessThanOrEqual(was.v + 1e-6);
-			expect(was.v - v, `tick ${t}: gently`).toBeLessThan(0.2);
+			// Nearly stopped, it stands.
+			if (v || was.v > 0.4) expect(was.v - v, `tick ${t}: gently`).toBeLessThan(0.2);
 			expect(Math.abs(b.z), `tick ${t}: straight`).toBeLessThan(0.5);
+			// Drawn between steps, it is between where it was and where it is.
+			const [drawn] = rollingShown([b], 0.5, 1000 / 60)!;
+			if (b.loose && t) expect(drawn!.x, `tick ${t}: drawn`).toBeCloseTo((was.x + b.x) / 2, 1);
 			was = { x: b.x, v };
 		}
 		const end = bikeOf(seen.at(-1)!.run, rules)!;

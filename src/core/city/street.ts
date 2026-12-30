@@ -566,7 +566,8 @@ export class StreetSim {
 	private takeHits(step: RunStep, rules: RunRules): readonly Shot[] | undefined {
 		const { run } = step;
 		// What a driven car broke running into it (#1343).
-		for (const s of step.drive?.step?.smashed ?? []) this.hit('ram', s.at, s.strength);
+		for (const s of [...(step.drive?.step?.smashed ?? []), ...(step.bolted?.smashed ?? [])])
+			this.hit('ram', s.at, s.strength);
 		// A driven or moved car whose fuse burnt down (#1853) blows as a street car does.
 		for (const { at, who } of step.carBlasts ?? [])
 			this.hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength, 0, 1, who);

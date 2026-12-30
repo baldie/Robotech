@@ -4,7 +4,7 @@ import type { Run, RunRules } from '../run';
 import { CYCLONE_SIZE } from './cyclone';
 import { carsWorld, type MovedCar } from './drive';
 
-export { runsLoose } from './bail';
+export { rollingShown, runsLoose } from './bail';
 export { CYCLONE_FLAT_OUT } from './cyclone';
 
 /** How far (m) the wheels of `b` are into a wall or a car, on plan. */
