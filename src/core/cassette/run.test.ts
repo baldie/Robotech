@@ -23,6 +23,7 @@ import {
 	silenceStereo,
 	stageSong,
 	stepRun,
+	useOffer,
 	type Run,
 	type RunInput,
 	type RunRules
@@ -193,6 +194,49 @@ describe("Minmei's cassette in a run (#450)", () => {
 		);
 		// Still on foot: the press was the tape's, not Get in.
 		expect(after.foot).not.toBeNull();
+	});
+
+	it('reached in for by a Battloid, long after the tap was let go, owes no tap (#3938)', () => {
+		const at = sites.stores[0]!.at;
+		const craft = {
+			position: { x: at.x, y: defaultGuardianTuning.battloid.footHeight, z: at.z + 9 },
+			orientation: lookRotation({ x: 0, y: 0, z: -1 }),
+			speed: 0
+		};
+		const start = standing(at, 300, {
+			craft,
+			craftBefore: craft,
+			foot: null,
+			mode: {
+				form: 'battloid',
+				progress: 1,
+				stand: 1,
+				vy: 0,
+				grounded: true,
+				stride: 0,
+				gait: 0,
+				park: 0,
+				canopy: 0
+			}
+		});
+		expect(useOffer(start, r)).toBe('reach');
+		// Use down for five ticks, then let go as a tap.
+		let step = -1;
+		const tap: RunInput = {
+			...press([]),
+			intent: () => {
+				step++;
+				return { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+			},
+			exit: () => step === 0,
+			exitTap: () => step === 5
+		};
+		const early = go(start, tap, 10);
+		expect(early.seen.taken, 'the hand is still on its way').toBe(0);
+		const { run: after, seen } = go(early.run, tap, 100);
+		expect(seen.taken).toBe(1);
+		expect(after.cassette!.phase).toBe('carried');
+		expect(after.tapOwed, 'no button is down, so the next tap is the player’s').toBeFalsy();
 	});
 
 	it('is played on the stereo: the tick spent, and the Zentraedi in earshot transfixed, the cutscene on it', () => {
