@@ -1,18 +1,18 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-30T20:19:15.679Z",
+  "updated_at": "2026-12-30T20:44:27.582Z",
   "five_hour": null,
   "seven_day": {
-    "used_percentage": 36,
+    "used_percentage": 37,
     "resets_at": "2027-01-03T21:00:00.000Z"
   },
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-30T19:48:29.712Z",
+    "updated_at": "2026-12-30T20:19:18.897Z",
     "five_hour": {
       "remaining_percentage": 100,
-      "resets_at": "2026-12-31T00:48:32Z"
+      "resets_at": "2026-12-31T01:19:21Z"
     },
     "seven_day": {
       "remaining_percentage": 14,
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-29T20:19:23.179Z",
+      "since": "2026-12-29T20:44:27.803Z",
       "by_agent": {
         "tower": {
-          "input": 1826,
-          "output": 743611,
-          "cache_write": 6578209,
-          "cache_read": 114878839,
-          "messages": 810
+          "input": 1898,
+          "output": 768551,
+          "cache_write": 6731874,
+          "cache_read": 120170155,
+          "messages": 837
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 5413,
-          "output": 2256014,
-          "cache_write": 21065364,
-          "cache_read": 358269793,
-          "messages": 2442
+          "input": 5485,
+          "output": 2280954,
+          "cache_write": 21219029,
+          "cache_read": 363561109,
+          "messages": 2469
         }
       }
     }
