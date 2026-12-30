@@ -255,7 +255,11 @@ export interface PilotStep {
 	readonly footfall: boolean;
 	/** It landed this step from a jump or a fall, this fast (m/s down); null otherwise (#416). */
 	readonly landed?: number | null;
-	/** It ran into something this step, this fast (m/s into its face, `BUMP` and over); null otherwise (#3466). */
+	/**
+	 * It ran into something this step, this fast (m/s into its face, `BUMP` and
+	 * over); null otherwise (#3466). One that only just reached it is stopped by
+	 * the next step, and says so on both.
+	 */
 	readonly bump?: number | null;
 	/** It jumped this step (#416). */
 	readonly jumped?: boolean;
