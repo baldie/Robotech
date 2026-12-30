@@ -1845,6 +1845,63 @@ export const ITEM_FRONTS: Partial<Record<ItemRef, number>> = {
 export const frontYaw = (item: ItemRef): number => ITEM_FRONTS[item] ?? 0;
 
 /**
+ * A pole-kind item's footprint at human height (0.1–1.8 m up: pedestal base
+ * and shaft), in its drawn frame (glTF x negated into Babylon's left-handed
+ * frame, as render/city/kitFrame `drawnPositions` draws it): centre `(x, z)`
+ * and half-extents `(hx, hz)`, metres at scale 1 (#3965). Measured from the
+ * baked models (and the T-lamp's geometry) and held to them by
+ * tools/assets/postBoxes.test.ts, for tall poles whose whole bounds
+ * (`ITEM_SIZES`) carry an overhanging arm, crossarm or head.
+ */
+export interface PostFootprint {
+	readonly x: number;
+	readonly z: number;
+	readonly hx: number;
+	readonly hz: number;
+}
+
+export const ITEM_POSTS: Partial<Record<ItemRef, PostFootprint>> = {
+	'rcprops/lamp': { x: 0, z: 1.093, hx: 0.279, hz: 0.294 },
+	'megaprops/lamp': { x: 0, z: 0, hx: 0.218, hz: 0.229 },
+	'jsprops/light': { x: 0, z: 0, hx: 0.146, hz: 0.146 },
+	'street/lamp': { x: 0, z: 0, hx: 0.15, hz: 0.15 },
+	'jsprops/pole': { x: 0, z: 0, hx: 0.195, hz: 0.205 },
+	'megaprops/signal': { x: 0, z: -0.173, hx: 0.165, hz: 0.173 },
+	'lights/signal': { x: 0, z: -0.117, hx: 0.395, hz: 0.395 },
+	'megaprops/crossing': { x: 0, z: -0.102, hx: 0.097, hz: 0.102 },
+	'lights/crossing': { x: 0, z: -0.102, hx: 0.108, hz: 0.108 }
+};
+
+/**
+ * Where a pole-kind placement's shaft or body stands on plan in the world, and
+ * its scaled local half-extents (#3965). Items in `ITEM_POSTS` turn their
+ * drawn shaft offset by `p.yaw`; others stand on `(p.x, p.z)` by the smaller
+ * side of `itemSize(p.item)`.
+ */
+export function postAt(p: {
+	readonly item: ItemRef;
+	readonly x: number;
+	readonly z: number;
+	readonly yaw: number;
+	readonly scale: number;
+}): PostFootprint {
+	const shaft = ITEM_POSTS[p.item];
+	if (shaft) {
+		const c = Math.cos(p.yaw),
+			s = Math.sin(p.yaw);
+		return {
+			x: p.x + (shaft.x * c + shaft.z * s) * p.scale,
+			z: p.z + (-shaft.x * s + shaft.z * c) * p.scale,
+			hx: shaft.hx * p.scale,
+			hz: shaft.hz * p.scale
+		};
+	}
+	const [w, , d] = itemSize(p.item);
+	const r = Math.min(w, d) * 0.5 * p.scale;
+	return { x: p.x, z: p.z, hx: r, hz: r };
+}
+
+/**
  * An item's size, or a throw for a name no kit has. A car with its door open
  * (#1044) is the car shut: the door is no wall, and the car stands, is
  * spaced and collides as it would shut (ITEM_SIZES keeps its true bounds).
