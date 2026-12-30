@@ -8,7 +8,7 @@ import { RuinSim } from '../city/ruinSim';
 import { furnitureBoxes } from '../city/solids';
 import { officeOwners, officeStairBoxes } from './officeStair';
 import { openGround } from './openGround';
-import { checkSalvageTown, walkUpOfficeStair } from './salvageProps.checks';
+import { checkAlphaOffProps, checkSalvageTown, walkUpOfficeStair } from './salvageProps.checks';
 import { townOf } from './scout.checks';
 import { rulesFor } from './scrap.checks';
 import { townLayout } from './town';
@@ -88,6 +88,12 @@ describe('Earth salvage props, wrecked Alpha and corporate office (#3444)', () =
 		const unique = new Set(spots.map((a) => `${Math.round(a.x)},${Math.round(a.z)}`));
 		expect(unique.size).toBe(spots.length);
 	});
+
+	// Seed 85 is the ticket's: the bigger town (#3815) moved its tree. The others had one under the wreck since.
+	it.each([85, 183, 478])(
+		"lays the wrecked Alpha on none of the town's own trees (seed %i, #3991)",
+		checkAlphaOffProps
+	);
 
 	it('generates shallow exposed floor pipe salvage spots indoors', () => {
 		const r = rulesFor('&scout=off', 5);
