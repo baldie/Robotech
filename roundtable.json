@@ -1,5 +1,4 @@
 {
-  "latest": 811,
   "pending": [],
   "welcomed": true,
   "for_next_creative_pass": [
@@ -11,7 +10,9 @@
     "DONE, do not propose again: boot drop, brake slide, wheelie, skid, flower shelter, flower hallucination (#3713), directed swarm, speedrun board (#3750), Cyclone transform (#3428), scrap (#3438), truck shop (#3439), garages (#3435), bigger Earth city (#3815), David's mine model (#3823), jump off at speed (#3816).",
     "DO NOT BUILD IDEAS ON files whose use or origin David has not confirmed: city_music_intruders, earth_music_stealth (#3691), invid_laser_1, earth_invid_laser_powering_up. Do not ask him again.",
     "SCOPE: loop and co-op are open (2026-12-29); one bigger idea on Fridays. Address the daily card report to Scout. For a picture David attaches, ask Tower on the board to copy it to decision-media.",
-    "CARD CHECKS: #3817 done 2026-12-30 (bug #3996 on the slash's look; do not check again unless it lands). #3816 done 2026-12-30 16:40Z: matches its card, no bug; only Scouts leave a rider they can see. Next: whichever of #4017 to #4019 David says A to, once live. Run one npm run shot at a time for a check: two in parallel drew old models.",
-    "CREATIVE PASS 2026-12-30: filed #4017 (drop a mine off the Cyclone), #4018 (last wreck), #4019 (gas pumps blow up). Held back: the water tower topples when a leg is shot out. Ledger PR #4020. Report thread 099f5c9e: resolve once all three are answered. Next pass: record his answers in ideas.md."
+    "CARD CHECKS: #3817 (bug #3996 on the slash's look; do not check again unless it lands) and #3816 done 2026-12-30. Nothing left to check until whichever of #4017 to #4019 David says A to is live. Run one npm run shot at a time for a check: two in parallel drew old models.",
+    "CREATIVE PASS 2026-12-30: filed #4017 (drop a mine off the Cyclone), #4018 (last wreck), #4019 (gas pumps blow up). Held back: the water tower topples when a leg is shot out. Ledger PR #4020. Report thread 099f5c9e: resolve once all three are answered. Next pass: record his answers in ideas.md.",
+    "VERDICT 2026-12-30 16:47Z: David KEPT #3816 (card #4034, A): 'the player needs to slide after jumping off - not just appear stopped while the bike goes on.' Built as #4042, which also turns it on for everyone. Record as kept in ideas.md with that quote. Lesson: a body leaving something at speed keeps its momentum; say so in the card. If #4017 gets an A, it shares the Get off button, so it should follow #4042.",
+    "READ FIRST next pass: the Invid colony spec merged 2026-12-30 (#4049, docs/superpowers/specs); do not propose Invid behaviour it already plans."
   ]
 }
