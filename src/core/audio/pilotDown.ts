@@ -43,9 +43,9 @@ export interface PilotDownEvent {
 
 export const PILOT_DOWN_SOUND = {
 	/**
-	 * Loudness at the ear (LUFS) when a claw, shot or fall kills you on foot on
-	 * Earth: matches the kill sound it replaces (core/audio/film FILM_USES.kill,
-	 * -19 LUFS), clear and heavy on a phone speaker.
+	 * Loudness at the ear (LUFS) when a claw, shot, fall or the Flowers of Life
+	 * (#3945) kills you on foot on Earth: matches the kill sound it replaces
+	 * (core/audio/film FILM_USES.kill, -19 LUFS), clear and heavy on a phone speaker.
 	 */
 	lufs: -19,
 	/**

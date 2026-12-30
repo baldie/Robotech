@@ -265,7 +265,9 @@ function hallucinate(step: RunStep, rules: RunRules): RunStep {
 			...step,
 			run: killed,
 			...(next.event ? { hallucination: next.event } : {}),
-			...(miaNow ? { death: { hull: !!step.death?.hull, mia: true } } : {})
+			...(miaNow ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+			// Lost on their feet (#3461, #3945): nothing blew up.
+			...(miaNow && killed.noMachine && !run.drive ? { pilotDown: { blast: false } } : {})
 		};
 	}
 	return {
