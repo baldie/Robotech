@@ -184,7 +184,11 @@ describe('a Soldier in a house (#3424)', () => {
 		const lost = goOn(sentIn(town, colonial, { ...step, y: 0.1 }), town, 20, null).s;
 		expect(town.indoors!.at(lost.position)).toBe(colonial);
 		const free = { ...sentIn(town, colonial, step as Vec3), alert: createAlert() };
-		const boss = { id: 1, rank: RANK.royalCommand, position: at(0, 0) };
+		const boss = {
+			id: 1,
+			rank: RANK.royalCommand,
+			position: at(free.position.x + 10, free.position.z)
+		};
 		const order: Order = { by: 1, rank: boss.rank, at: upstairs(colonial), leave: [] };
 		const [sent] = give([free], boss, order);
 		expect(town.indoors!.at(goOn(sent!, town, 20, null).s.position)).toBe(colonial);

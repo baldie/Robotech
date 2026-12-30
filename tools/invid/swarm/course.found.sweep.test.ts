@@ -1,11 +1,10 @@
 // The house-post jam and shuttle cases (#3619) and narrow-opening wedging (#3618):
 // guarded under both pre-swarm (`shipped`) and Directed (`mind: 'B'`, orders live, #3514).
-// Scouts 3 and 8 of the shuttle start 1 m and 5 m from where they were found: a ruin stands there now (#3405).
-// A log lies where the Soldier of both was found (#3407): it starts 2 m off. The pilot of "stuck" starts 1 m
-// off, or the rocks and plants send them past the door they went in by, and nobody has a house to watch.
-// That house is the office now (#3444), its door 3 m along: both pilots sidestep to it on the way over (from tick 960).
-// The shuttle's sidestep is half as long since Scouts come closer to walls (#3963): their blows shove its pilot
-// 2 m further along on the way.
+// Found in the old, smaller town, and laid here at a home as far north of the main street as that house was,
+// 314 m ("stuck") and 314.8 m ("shuttle") east of it (#3815): a few of the Invid start up to 6 m off that, where
+// a house, a tree or a rock stands now. Scouts come closer to walls since #3963, and shoved the shuttle's pilot
+// past the way in: that pilot starts 2 m further west and the one of "stuck" 1 m, in line with it, so both walk
+// straight in. A start up to 0.3 m either side does as well.
 // Without the #3619 fix each case still has suspects going for a post.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

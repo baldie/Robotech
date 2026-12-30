@@ -53,11 +53,13 @@ export const INDOORS = {
 	/**
 	 * A house nobody has thought about yet takes this many ticks to know, however large it
 	 * is and whether or not it is already worked out: less than an arm is held up for
-	 * (./soldier). This many slices of the work are done in each, for every m² of its
-	 * floors, or that share of them for a house it has been over the other way already, its
-	 * rooms furnished: enough that nothing is left at the end (soldierMaps.sweep.test.ts).
+	 * (./soldier). This many slices of the work are done in each: `base` for any house, and
+	 * `slices` more for every m² of its floors, for a one-room shop is more work a m² than a
+	 * six-storey block (#3815); or that share of them for a house it has been over the other
+	 * way already, its rooms furnished: enough that nothing is left at the end
+	 * (soldierMaps.sweep.test.ts).
 	 */
-	study: { ticks: 60, slices: 0.17, again: 0.8 }
+	study: { ticks: 60, base: 10, slices: 0.12, again: 0.8 }
 } as const;
 
 /** A street door of a house: the spot out in the open it is come at from, and the one just inside it. */
@@ -647,9 +649,9 @@ export function houseIndoors(
 		let it = made.get(key);
 		if (!it) {
 			const floors = inside(id).floors.map((f) => floorArea(f.outline));
-			const { slices, again } = INDOORS.study;
+			const { base, slices, again } = INDOORS.study;
 			const share = made.has(`${id}${!wrecked}`) ? again : 1;
-			const pace = Math.ceil(share * slices * floors.reduce((a, b) => a + b, 0));
+			const pace = Math.ceil(share * (base + slices * floors.reduce((a, b) => a + b, 0)));
 			made.set(key, (it = { work: work(id, wrecked), pace, slices: 0 }));
 		}
 		return it;

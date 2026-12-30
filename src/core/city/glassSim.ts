@@ -104,8 +104,9 @@ export class GlassSim {
 		// The fist through a window doll's pane (#1483): that pane or two.
 		if (step.punched) hit('ram', step.punched.at, 0);
 		// A driven car into a shop front (#1343).
-		const ram = step.drive?.step?.ram;
-		if (ram) hit('ram', ram.at, ram.strength);
+		// ...or a Cyclone rolling on with nobody on it (#3816).
+		for (const ram of [step.drive?.step?.ram, step.bolted?.ram])
+			if (ram) hit('ram', ram.at, ram.strength);
 		// A driven or moved car whose fuse burnt down (#1853).
 		for (const { at } of step.carBlasts ?? [])
 			hit('missile', { x: at.x, y: at.y + 1, z: at.z }, CAR_BLAST.knockStrength);

@@ -11,57 +11,57 @@
 		"soldiers": 1,
 		"horizon": 5400,
 		"player": {
-			"x": -85,
+			"x": 228,
 			"z": -1,
 			"yaw": -1.57
 		},
 		"invid": [
 			{
 				"role": "scout",
-				"x": -120,
+				"x": 194,
 				"z": 0,
 				"heading": 1.57
 			},
 			{
 				"role": "scout",
-				"x": -120,
+				"x": 194,
 				"z": 5,
 				"heading": 1.71
 			},
 			{
 				"role": "scout",
-				"x": -50,
+				"x": 264,
 				"z": 25,
 				"heading": -2.19
 			},
 			{
 				"role": "scout",
-				"x": -105,
+				"x": 209,
 				"z": 40,
 				"heading": 2.68
 			},
 			{
 				"role": "scout",
-				"x": -45,
-				"z": 30,
+				"x": 269,
+				"z": 30.89,
 				"heading": -2.21
 			},
 			{
 				"role": "scout",
-				"x": -135,
+				"x": 179,
 				"z": 5,
 				"heading": 1.67
 			},
 			{
 				"role": "scout",
-				"x": -115,
+				"x": 199,
 				"z": 55,
 				"heading": 2.64
 			},
 			{
 				"role": "soldier",
-				"x": -135,
-				"z": 42,
+				"x": 179,
+				"z": 43.03,
 				"heading": 2.27
 			}
 		],
@@ -108,75 +108,75 @@
 		"soldiers": 1,
 		"horizon": 5400,
 		"player": {
-			"x": -85,
+			"x": 227.8,
 			"z": 0,
 			"yaw": -1.57
 		},
 		"invid": [
 			{
 				"role": "scout",
-				"x": -120,
+				"x": 194.8,
 				"z": -15,
 				"heading": 1.17
 			},
 			{
 				"role": "scout",
-				"x": -115,
+				"x": 199.8,
 				"z": 30,
 				"heading": 2.36
 			},
 			{
 				"role": "scout",
-				"x": -124,
+				"x": 190.8,
 				"z": -15,
 				"heading": 1.2
 			},
 			{
 				"role": "scout",
-				"x": -50,
+				"x": 264.8,
 				"z": 25,
 				"heading": -2.19
 			},
 			{
 				"role": "scout",
-				"x": -105,
+				"x": 209.8,
 				"z": 40,
 				"heading": 2.68
 			},
 			{
 				"role": "scout",
-				"x": -45,
-				"z": 30,
+				"x": 269.8,
+				"z": 30.89,
 				"heading": -2.21
 			},
 			{
 				"role": "scout",
-				"x": -135,
+				"x": 179.8,
 				"z": 5,
 				"heading": 1.67
 			},
 			{
 				"role": "scout",
-				"x": -135,
+				"x": 185.69,
 				"z": -25,
 				"heading": 1.11
 			},
 			{
 				"role": "scout",
-				"x": -130,
+				"x": 184.8,
 				"z": 35,
 				"heading": 2.23
 			},
 			{
 				"role": "scout",
-				"x": -115,
+				"x": 199.8,
 				"z": 55,
 				"heading": 2.64
 			},
 			{
 				"role": "soldier",
-				"x": -135,
-				"z": 42,
+				"x": 179.8,
+				"z": 43.03,
 				"heading": 2.27
 			}
 		],

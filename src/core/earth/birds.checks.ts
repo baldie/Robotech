@@ -55,6 +55,6 @@ export function checkPerches(seed: number): void {
 	for (const a of perches)
 		for (const b of perches) {
 			expect(flightMs(a, b)).toBeGreaterThan(5000);
-			expect(flightMs(a, b)).toBeLessThan(45_000);
+			expect(flightMs(a, b)).toBeLessThan(60_000);
 		}
 }

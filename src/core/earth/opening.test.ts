@@ -6,7 +6,7 @@ import * as onFoot from '../onfoot';
 import { hands, use } from '../players/hands.checks';
 import { stepRun, tankNow, type Run } from '../run';
 import { chaseStart } from './invidWaves';
-import { atYard, YARD_PLAN } from './mesa';
+import { atYard, fromMesa, MESA_AT, YARD_PLAN } from './mesa';
 import {
 	OPENING,
 	openingBike,
@@ -140,7 +140,10 @@ describe('the opening on Earth (#2913)', () => {
 		for (let ms = OPENING.landMs; ms < 240_000; ms += 250) {
 			const at = posesAt({ phase: 'yard', ms, walkMs: ms });
 			at.forEach((a, i) => {
-				const out = Math.hypot(a.x - (YARD_PLAN.x0 + YARD_PLAN.x1) / 2, a.z + 660);
+				const out = Math.hypot(
+					a.x - (YARD_PLAN.x0 + YARD_PLAN.x1) / 2,
+					a.z - (MESA_AT.yard.z - 40)
+				);
 				if (out > 110) expect.fail(`${i} is ${out} m out at ${ms}`);
 				for (const b of at.slice(i + 1))
 					if (Math.hypot(a.x - b.x, a.z - b.z) < 4) expect.fail(`two met at ${ms}`);
@@ -246,9 +249,9 @@ describe('the opening on Earth (#2913)', () => {
 		expect(shot.some((s) => s.blaster)).toBe(false);
 		// Into the tunnel, and on: it is a dead end till the Cyclone rides it.
 		const bend = [
-			{ x: -716, z: -658 },
-			{ x: -668, z: -660 },
-			{ x: -645, z: -621 }
+			fromMesa('yard', -108, -38),
+			fromMesa('yard', -60, -40),
+			fromMesa('yard', -37, -1)
 		];
 		const deep = after(
 			walked(lying, bend, rules),

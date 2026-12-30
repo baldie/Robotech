@@ -11,6 +11,7 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL, feltFrom } from './feel';
+import { STORM } from './stormRing';
 import { FLOWER_CODE } from './flowerStep';
 import { SCOUT, scoutAt, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
@@ -201,7 +202,7 @@ describe('the Invid feel a running engine (#2898)', () => {
 
 	it('feel it through the storm’s dust, which hides the pilot from their eyes (#2899)', () => {
 		// Out in the dust, one near enough to see the pilot in clear air, and facing them.
-		const { x, z } = { x: 0, z: 750 };
+		const { x, z } = { x: 0, z: STORM.blind - 15 };
 		const scouts = [scoutAt(world, { x, z: z - 40 }, 0)];
 		expect(rules.storm!.stormHides(scouts[0]!.position, at(x, z))).toBe(true);
 		const onFootThere = { ...placePilot(begin(), rules, at(x, z), 0), scouts };

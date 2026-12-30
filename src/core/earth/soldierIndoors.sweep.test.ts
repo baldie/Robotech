@@ -16,17 +16,26 @@ describe('the Invid Soldier indoors (#3424)', () => {
 		120_000
 	);
 
-	it.each([
-		[1, [20, 70]],
-		[5, [0, 5, 40]],
-		[9, [20, 70]],
-		[12, [20, 70]],
-		[42, [20, 70]]
-	] as const)(
-		'never cuts through a wall from a porch of town %i',
-		(seed, moves) => {
+	const PARTS = 3;
+	it.each(
+		(
+			[
+				[1, [20, 70]],
+				[5, [0, 5, 40]],
+				[9, [20, 70]],
+				[12, [20, 70]],
+				[42, [20, 70]]
+			] as const
+		).flatMap(([seed, moves]) =>
+			Array.from({ length: PARTS }, (_, part) => [seed, part, moves] as const)
+		)
+	)(
+		'never cuts through a wall from a porch of town %i (part %i)',
+		(seed, part, moves) => {
 			const town = openTown(seed);
-			const all = houseIds(town).flatMap((id) =>
+			// Every third house: the town has over twice as many as it had (#3815).
+			const houses = houseIds(town).filter((_, k) => k % PARTS === part);
+			const all = houses.flatMap((id) =>
 				[false, true].flatMap((out) => moves.flatMap((ticks) => porchOf(town, id, out, ticks)))
 			);
 			expect(all).toEqual([]);

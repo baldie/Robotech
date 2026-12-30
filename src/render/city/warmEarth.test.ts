@@ -22,7 +22,7 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 }));
 
 const BUDGET_MS = 2;
-const FRAMES = 6000;
+const FRAMES = 26000;
 
 describe('the houses round a rider on Earth (#3800)', () => {
 	let engine: NullEngine;

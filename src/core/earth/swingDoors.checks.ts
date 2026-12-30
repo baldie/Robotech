@@ -101,10 +101,12 @@ export function throughDoor(k: number, out: number, slant: number, sprint: boole
 	return bad;
 }
 
-/** Every door of the town, run at from `out` m off, square and at a slant, at a jog and a sprint: all that went wrong. */
-export function throughEvery(out: number): string {
+/** The town's doors dealt into this many parts, for its doors grew with it (#3815): one at a time is a long test. */
+export const PARTS = 8;
+/** Every door of `part` of the town's, run at from `out` m off, square and at a slant, at a jog and a sprint: all that went wrong. */
+export function throughEvery(out: number, part: number): string {
 	const bad: string[] = [];
-	for (let k = 0; k < doors.length; k++)
+	for (let k = part; k < doors.length; k += PARTS)
 		for (const slant of [0, 30, -30, 45, -45, 60, -60])
 			for (const sprint of [false, true]) bad.push(...throughDoor(k, out, slant, sprint));
 	return bad.join('\n');

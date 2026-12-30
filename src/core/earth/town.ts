@@ -29,7 +29,7 @@ import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
 import { layAlphaWreck } from './alphaWreck';
 import { atOfficeStair, pickOffice } from './officeStair';
-import { lanesOf, layHomes, middleOf } from './homeBlocks';
+import { BLOCKS, downtownOf, homeZonesOf, lanesOf, layHomes } from './homeBlocks';
 import { layRuins } from './ruinBlocks';
 import { layYards } from './yards';
 import { LEFT } from './leftStreets';
@@ -37,6 +37,7 @@ import { layFlowers } from './flowers';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { openingStart } from './opening';
+import { OPEN_GROUND } from './openGround';
 import { STORM } from './storm';
 import { layStops } from './trucks';
 import { chaseStart } from './invidWaves';
@@ -44,19 +45,19 @@ import { chaseStart } from './invidWaves';
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
 const PAST = 40;
 const REACH = STORM.wall + PAST;
-/** All that is built, felled or planted stands inside this, each way from the middle (m). */
-const BUILT = 600;
+/** All that is built, felled or planted stands inside this (m): x wider along the spine, z matching the ruins ring (#3815). */
+const BUILT = { x: 650, z: 520 } as const;
 
 /** The town's place: flat ground with nothing over it, and a sandstorm round it (./storm). */
 export const EARTH_TOWN: Locale = {
 	ground: { x0: -REACH - RINGS.spine, x1: REACH + RINGS.spine, z0: -REACH, z1: REACH },
-	built: { x0: -BUILT, x1: BUILT, z0: -BUILT, z1: BUILT },
+	built: { x0: -BUILT.x, x1: BUILT.x, z0: -BUILT.z, z1: BUILT.z },
 	wallBands: [],
 	esplanade: 0,
 	windowDepth: 0,
 	sky: 200,
-	// Over a three-storey roof and the tank on it.
-	castTop: 30,
+	// Over a six-storey downtown roof (24 m) and any tank or headhouse on it (#3815).
+	castTop: 36,
 	shell: false,
 	smallTown: true,
 	abandoned: true
@@ -65,15 +66,18 @@ export const EARTH_TOWN: Locale = {
 export const TOWN = {
 	/** Road widths (m), for a bike and a person on foot: the city's 26 to 52 are for robots. */
 	main: 8,
+	downtown: 7,
 	side: 6,
-	/** How far the main street runs each way from the middle, and a side street each way from it. */
-	mainReach: 190,
-	sideReach: 125,
-	/** Where the side streets cross the main one, each moved up to `jitter` along it: a block between each two (#2912, ./homeBlocks). */
-	sides: [-112, 0, 112],
-	jitter: 6,
-	/** Every house in it: the middle's homes (#2912), and the city's own few between them and the ruins. */
-	houses: 26,
+	/** How far the main street runs each way from the middle, and a side street each way from it (~2.5x ground footprint, #3815). */
+	mainReach: 300,
+	sideReach: 200,
+	/** Where the side streets cross the main one (west to east): outer dirt avenues, downtown edge streets, and the central avenue (#3815). */
+	sides: [-208, -98, 0, 98, 208],
+	jitter: 4,
+	/** Every house/building in it (excluding standing ruins): 19 suburban prefab homes, 22 downtown buildings, and 23 transition/outskirts houses (#3815). */
+	houses: 64,
+	/** How many generated buildings fill the four central downtown blocks. */
+	downtownCount: 22,
 	/** No two houses stand closer than this (m). */
 	gap: 8,
 	storey: 4
@@ -97,26 +101,38 @@ const ROOF_KINDS: ReadonlySet<Prop['kind']> = new Set([
 	'vent'
 ]);
 
-/** The main street, the side streets from west to east, then the middle's back lanes (#2912). */
+/** The main street, the five side streets from west to east, then the inner and outer east-west cross streets (#2912, #3815). */
 function streetsOf(rnd: Rnd): { main: Street; sides: Street[]; streets: [Street, ...Street[]] } {
-	const { main, side, mainReach, sideReach, sides, jitter } = TOWN;
-	const arm = () => Math.round(sideReach * range(rnd, 0.8, 1));
+	const { main, downtown, side, mainReach, sideReach, sides, jitter } = TOWN;
+	// Every side street reaches past the outer dirt lanes so every intersection connects.
+	const arm = () => Math.round(sideReach * range(rnd, 0.9, 1));
+	const across = sides.map((x, i): Street => {
+		const isCenter = i === 2;
+		const isDowntown = i >= 1 && i <= 3;
+		const width = isCenter ? main : isDowntown ? downtown : side;
+		const at = Math.round(x + range(rnd, -jitter, jitter));
+		const paved: readonly [number, number] | null = isDowntown
+			? [-(BLOCKS.lane + BLOCKS.pavedPad), BLOCKS.lane + BLOCKS.pavedPad]
+			: null;
+		return {
+			axis: 'z',
+			at,
+			width,
+			median: 0,
+			from: -arm(),
+			to: arm(),
+			paved
+		};
+	});
 	const first: Street = {
 		axis: 'x',
 		at: 0,
 		width: main,
 		median: 0,
 		from: -mainReach,
-		to: mainReach
+		to: mainReach,
+		paved: [across[1]!.at - BLOCKS.pavedPad, across[3]!.at + BLOCKS.pavedPad]
 	};
-	const across = sides.map((x): Street => ({
-		axis: 'z',
-		at: Math.round(x + range(rnd, -jitter, jitter)),
-		width: side,
-		median: 0,
-		from: -arm(),
-		to: arm()
-	}));
 	return { main: first, sides: across, streets: [first, ...across, ...lanesOf(across)] };
 }
 
@@ -132,13 +148,21 @@ function roadOf(s: Street): Rect {
 		: { x0: s.at - half, x1: s.at + half, z0: s.from, z1: s.to };
 }
 
-/** A lot somewhere along `s`, fronting it on one side or the other. */
-function lotOn(rnd: Rnd, s: Street): Rect {
+/** A lot somewhere along `s` (within `[from, to]`), fronting it on `side` (or random if 0). */
+function lotOn(
+	rnd: Rnd,
+	s: Street,
+	span?: readonly [number, number],
+	forcedSide: -1 | 0 | 1 = 0,
+	commercial = false
+): Rect {
 	// Any smaller and the stair in a house's middle (core/city/stairFrame) stands in the way of its doors.
-	const deep = Math.round(range(rnd, 16, 20));
-	const wide = Math.round(range(rnd, deep < 18 ? 17 : 14, 21));
-	const along = Math.round(range(rnd, s.from + 4, s.to - 4 - wide));
-	const side = rnd() < 0.5 ? -1 : 1;
+	const deep = Math.round(range(rnd, commercial ? 17 : 16, commercial ? 21 : 20));
+	const wide = Math.round(range(rnd, deep < 18 ? 17 : 15, commercial ? 22 : 21));
+	const lo = (span ? span[0] : s.from) + 4;
+	const hi = (span ? span[1] : s.to) - 4 - wide;
+	const along = Math.round(hi > lo ? range(rnd, lo, hi) : lo);
+	const side = forcedSide || (rnd() < 0.5 ? -1 : 1);
 	const front = s.at + side * (s.width / 2 + SIDEWALK);
 	const [c0, c1] = side > 0 ? [front, front + deep] : [front - deep, front];
 	return s.axis === 'x'
@@ -146,11 +170,16 @@ function lotOn(rnd: Rnd, s: Street): Rect {
 		: { x0: c0, x1: c1, z0: along, z1: along + wide };
 }
 
-function houseOn(rnd: Rnd, lot: Rect, shops: boolean): Building {
-	const roll = rnd();
-	const storeys = roll < 0.45 ? 1 : roll < 0.85 ? 2 : 3;
-	// A slanted roof on some of the taller ones: under one, a single storey has no room for its doors.
-	const slanted = storeys > 1 && rnd() < 0.4;
+function buildingOn(
+	rnd: Rnd,
+	lot: Rect,
+	storeys: number,
+	shops: boolean,
+	downtown: boolean
+): Building {
+	// Taller downtown blocks stay crisp flat-roofed commercial/apartment buildings with parapets;
+	// 2–3 storey outer houses keep a mix of slanted and flat roofs.
+	const slanted = !downtown && storeys > 1 && storeys <= 3 && rnd() < 0.4;
 	const facade = pick(rnd, FACADES);
 	const part: Part = {
 		...lot,
@@ -170,31 +199,164 @@ function houseOn(rnd: Rnd, lot: Rect, shops: boolean): Building {
 		archetype: slanted ? 'wedge' : 'block',
 		roof: 'bare',
 		parts: [part],
-		parapet: !slanted && rnd() < 0.5
+		parapet: !slanted && (downtown && storeys >= 4 ? rnd() < 0.8 : rnd() < 0.5)
 	};
 }
 
-/** Every house: the city's own, on the main street and the outer side streets, off the middle; then the middle's `homes`. */
+/** Storeys for a downtown building by its distance from the central crossing (0, 0): tallest right at the center. */
+function downtownStoreys(rnd: Rnd, lot: Rect): number {
+	const d = Math.hypot((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2);
+	const roll = rnd();
+	if (d < 62) return roll < 0.3 ? 4 : roll < 0.72 ? 5 : 6;
+	if (d < 92) return roll < 0.45 ? 3 : roll < 0.85 ? 4 : 5;
+	return roll < 0.65 ? 3 : 4;
+}
+
+/** Storeys for a transition/outskirts house by its distance from the center: stepping down to 1-storey outskirts. */
+function outskirtsStoreys(rnd: Rnd, lot: Rect): number {
+	const d = Math.hypot((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2);
+	const roll = rnd();
+	if (d < 165) return roll < 0.25 ? 1 : roll < 0.8 ? 2 : 3;
+	if (d < 215) return roll < 0.6 ? 1 : 2;
+	return roll < 0.85 ? 1 : 2;
+}
+
+/**
+ * Every building in town (excluding standing ruins):
+ * 1. Taller downtown buildings (3–6 storeys) concentrated across the 4 central paved blocks.
+ * 2. Lower transition & outskirts houses (1–3 storeys, mostly 1–2 toward the edge) across the
+ *    north/south blocks, outer corners, and outer street arms.
+ * 3. The 19 worn suburban prefab homes (`homes`) in the west & east blocks flanking downtown.
+ */
 function housesOf(
 	rnd: Rnd,
 	{ main, sides, streets }: ReturnType<typeof streetsOf>,
 	homes: readonly Building[]
 ): Building[] {
 	const roads = streets.map(roadOf);
-	const middle = middleOf(sides);
-	const outer = [sides[0]!, sides.at(-1)!];
-	const out: Building[] = [];
-	// Turn about: the main street, then a side street. Enough tries that every seed fills up.
-	for (let k = 0; out.length < TOWN.houses - homes.length && k < 4000; k++) {
-		const street = k % 2 ? main : outer[(k / 2) % outer.length]!;
-		const lot = lotOn(rnd, street);
-		const shops = street === main && rnd() < 0.35;
-		if (close(lot, middle, 0) || roads.some((r) => close(lot, r, 0))) continue;
-		if (out.some((b) => close(lot, b.lot, TOWN.gap))) continue;
-		out.push(houseOn(rnd, lot, shops));
+	const downtown = downtownOf(sides);
+	const homeZones = homeZonesOf(sides);
+	const [westOut, westDt, center, eastDt, eastOut] = sides as [
+		Street,
+		Street,
+		Street,
+		Street,
+		Street
+	];
+	const innerSouth = streets[6]!;
+	const innerNorth = streets[7]!;
+	const outerSouth = streets[8]!;
+	const outerNorth = streets[9]!;
+	const dtOut: Building[] = [];
+	const outerOut: Building[] = [];
+
+	const insideDowntown = (lot: Rect) =>
+		lot.x0 >= downtown.x0 &&
+		lot.x1 <= downtown.x1 &&
+		lot.z0 >= downtown.z0 &&
+		lot.z1 <= downtown.z1;
+
+	const clearOf = (lot: Rect) =>
+		!roads.some((r) => close(lot, r, 0)) &&
+		!dtOut.some((b) => close(lot, b.lot, TOWN.gap)) &&
+		!outerOut.some((b) => close(lot, b.lot, TOWN.gap));
+
+	// 1a. Four skyline anchor buildings framing the central intersection (0, 0), 5–6 storeys tall.
+	const anchorHeights = rnd() < 0.5 ? [6, 5, 5, 6] : [5, 6, 6, 5];
+	let aIdx = 0;
+	for (const sx of [-1, 1] as const) {
+		for (const sz of [-1, 1] as const) {
+			const storeys = anchorHeights[aIdx++]!;
+			const deep = Math.round(range(rnd, 18, 21));
+			const wide = Math.round(range(rnd, 18, 22));
+			const pad = Math.round(range(rnd, 1, 5));
+			const xEdge = center.at + sx * (center.width / 2 + SIDEWALK + pad);
+			const [x0, x1] = sx > 0 ? [xEdge, xEdge + wide] : [xEdge - wide, xEdge];
+			const zEdge = main.at + sz * (main.width / 2 + SIDEWALK);
+			const [z0, z1] = sz > 0 ? [zEdge, zEdge + deep] : [zEdge - deep, zEdge];
+			const lot: Rect = { x0, x1, z0, z1 };
+			if (insideDowntown(lot) && clearOf(lot)) {
+				dtOut.push(buildingOn(rnd, lot, storeys, true, true));
+			}
+		}
 	}
-	return [...out, ...homes];
+
+	// 1b. Fill the four central downtown blocks along their paved streets.
+	const dtFronts: readonly {
+		readonly s: Street;
+		readonly span: readonly [number, number];
+		readonly side: -1 | 0 | 1;
+		readonly shopRate: number;
+	}[] = [
+		{ s: main, span: [westDt.at, eastDt.at], side: 0, shopRate: 0.65 },
+		{ s: center, span: [innerSouth.at, innerNorth.at], side: 0, shopRate: 0.55 },
+		{ s: innerSouth, span: [westDt.at, eastDt.at], side: 1, shopRate: 0.35 },
+		{ s: innerNorth, span: [westDt.at, eastDt.at], side: -1, shopRate: 0.35 },
+		{ s: westDt, span: [innerSouth.at, innerNorth.at], side: 1, shopRate: 0.35 },
+		{ s: eastDt, span: [innerSouth.at, innerNorth.at], side: -1, shopRate: 0.35 }
+	];
+	for (let k = 0; dtOut.length < TOWN.downtownCount && k < 5000; k++) {
+		const f = dtFronts[k % dtFronts.length]!;
+		const lot = lotOn(rnd, f.s, f.span, f.side, true);
+		const shops = rnd() < f.shopRate;
+		if (!insideDowntown(lot) || !clearOf(lot)) continue;
+		dtOut.push(buildingOn(rnd, lot, downtownStoreys(rnd, lot), shops, true));
+	}
+
+	// 2a. An outskirts house near the west approach so the edge reads inhabited right beside spawn
+	// and the starting Cyclone's engine startles the nearest roof flock (#3239).
+	{
+		const side = rnd() < 0.5 ? -1 : 1;
+		const deep = Math.round(range(rnd, 16, 18));
+		const wide = Math.round(range(rnd, 17, 19));
+		const x0 = Math.round(range(rnd, -TOWN.mainReach + 12, -TOWN.mainReach + 20));
+		const zEdge = main.at + side * (main.width / 2 + SIDEWALK);
+		const [z0, z1] = side > 0 ? [zEdge, zEdge + deep] : [zEdge - deep, zEdge];
+		const lot: Rect = { x0, x1: x0 + wide, z0, z1 };
+		if (clearOf(lot)) outerOut.push(buildingOn(rnd, lot, 1, false, false));
+	}
+
+	// 2b. Transition & outskirts houses across the north/south blocks, outer corners, and outer street arms.
+	const outerFronts: readonly {
+		readonly s: Street;
+		readonly span: readonly [number, number];
+		readonly side: -1 | 0 | 1;
+	}[] = [
+		{ s: innerSouth, span: [westOut.at, eastOut.at], side: -1 },
+		{ s: innerNorth, span: [westOut.at, eastOut.at], side: 1 },
+		{ s: outerSouth, span: [westOut.at, eastOut.at], side: 0 },
+		{ s: outerNorth, span: [westOut.at, eastOut.at], side: 0 },
+		{ s: main, span: [main.from + 24, westOut.at], side: 0 },
+		{ s: main, span: [eastOut.at, main.to - 24], side: 0 },
+		{ s: westOut, span: [westOut.from, westOut.to], side: 0 },
+		{ s: eastOut, span: [eastOut.from, eastOut.to], side: 0 },
+		{ s: center, span: [center.from, innerSouth.at], side: 0 },
+		{ s: center, span: [innerNorth.at, center.to], side: 0 },
+		{ s: westDt, span: [westDt.from, innerSouth.at], side: 0 },
+		{ s: eastDt, span: [innerNorth.at, eastDt.to], side: 0 }
+	];
+	const outerTarget = TOWN.houses - homes.length - dtOut.length;
+	for (let k = 0; outerOut.length < outerTarget && k < 8000; k++) {
+		const f = outerFronts[k % outerFronts.length]!;
+		const lot = lotOn(rnd, f.s, f.span, f.side, false);
+		const shops = f.s === main && rnd() < 0.2;
+		if (
+			close(lot, downtown, 0) ||
+			homeZones.some((z) => close(lot, z, 0)) ||
+			// Keep the west & east main street spawn/edge ends open.
+			((lot.x0 < -TOWN.mainReach + 26 || lot.x1 > TOWN.mainReach - 26) &&
+				lot.z0 < 18 &&
+				lot.z1 > -18) ||
+			!clearOf(lot)
+		)
+			continue;
+		outerOut.push(buildingOn(rnd, lot, outskirtsStoreys(rnd, lot), shops, false));
+	}
+	return [...outerOut, ...dtOut, ...homes];
 }
+
+/** An Invid's own width and a grown trunk's half (m): room to go by between a tree and a wall. */
+const PASSES = 2 * (OPEN_GROUND.body + OPEN_GROUND.clear) + 0.45;
 
 /** What was left in the streets and yards: a dead lamp here and there, a few cars, some trees. */
 function propsOf(
@@ -217,6 +379,9 @@ function propsOf(
 			houses.every((b) => !close(spot, b.lot, by))
 		);
 	};
+	/** Whether a trunk at `p` leaves an Invid no way between it and a home, whose back door may be there (#3815). */
+	const shutsIn = (p: { x: number; z: number }) =>
+		houses.some((b) => b.prefab && close({ x0: p.x, x1: p.x, z0: p.z, z1: p.z }, b.lot, PASSES));
 	const side = () => (rnd() < 0.5 ? -1 : 1);
 	for (const s of streets) {
 		const along = s.axis === 'x' ? Math.PI / 2 : 0;
@@ -238,7 +403,7 @@ function propsOf(
 			const lane = side();
 			const p = on(s, a, lane * (s.width / 4));
 			const roll = rnd();
-			const kind = roll < 0.5 ? 'car' : roll < 0.75 ? 'sedan' : 'van';
+			const kind = roll < 0.4 ? 'car' : roll < 0.7 ? 'sedan' : 'van';
 			// Left askew, facing the way its lane runs.
 			const yaw = along + (lane > 0 ? 0 : Math.PI) + range(rnd, -0.2, 0.2);
 			if (clear(p, s, 3))
@@ -247,6 +412,10 @@ function propsOf(
 		for (let n = s === streets[0] ? LEFT.mainCars : 1; n > 0 && cars.length; n--)
 			out.push(...cars.splice(Math.floor(kept() * cars.length), 1));
 	}
+	if (!out.some((p) => p.kind === 'van')) {
+		const idx = out.findIndex((p) => p.kind === 'car' || p.kind === 'sedan');
+		if (idx >= 0) out[idx] = { ...out[idx]!, kind: 'van' };
+	}
 	for (let k = 0; k < COVER.trees; k++) {
 		const p = {
 			x: range(rnd, -TOWN.mainReach, TOWN.mainReach),
@@ -254,11 +423,14 @@ function propsOf(
 		};
 		const size = range(rnd, 0.8, 1.2);
 		const yaw = rnd() * Math.PI * 2;
-		if (clear(p, null, 4)) out.push({ kind: 'tree', ...p, y: 0, yaw, size, height: 9, color: 10 });
+		if (!clear(p, null, 4) || shutsIn(p)) continue;
+		// Two trunks grown into one are a perch to stand on (#3815).
+		if (out.some((o) => o.kind === 'tree' && Math.hypot(o.x - p.x, o.z - p.z) < 3)) continue;
+		out.push({ kind: 'tree', ...p, y: 0, yaw, size, height: 9, color: 10 });
 	}
 	// Bushy young trees gone wild in the yards (#2891), thinning out from the middle, on a stream of their own.
 	const wild = seeded((seed ^ 0x28910c) >>> 0);
-	for (let k = 0, left = COVER.saplings; left > 0 && k < 600; k++) {
+	for (let k = 0, left = COVER.saplings; left > 0 && k < 1200; k++) {
 		const p = {
 			x: range(wild, -TOWN.mainReach, TOWN.mainReach),
 			z: range(wild, -TOWN.sideReach, TOWN.sideReach)

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
 import type { Box } from '../collision/proxy';
+import { reachOf } from '../collision/reach';
 import type { Drive, MovedCar } from '../drive';
 import { ARMOUR, createArmour, standsArmoured } from '../drive/armour';
 import { cityRulesData } from '../net';
@@ -23,7 +24,7 @@ const rules = buildCityRules(data, code, {
 });
 const STILL = hands();
 /** Bare ground past the town's end. */
-const OPEN = { x: 270, z: 0 };
+const OPEN = { x: 380, z: 0 };
 const legs = (forward: number, sprint: boolean, right = 0, turn = 0) =>
 	hands({ foot: () => ({ ...onFoot.STAND_STILL, forward, right, sprint, turn }) });
 const JOG = legs(1, false);
@@ -205,12 +206,12 @@ describe('what stops it at a sprint (#3303)', () => {
 	/** Whether the ground from `x0` to `x1` at `z` is clear of everything, as wide as it is. */
 	const clear = (x0: number, x1: number, z: number, but?: Box) =>
 		boxesNear((x0 + x1) / 2, z, (x1 - x0) / 2 + 2).every((b) => {
-			const reach = Math.hypot(b.half.x, b.half.z);
+			const r = reachOf(b);
 			return (
 				b === but ||
-				Math.abs(b.center.z - z) > reach + 0.6 ||
-				b.center.x + reach < x0 - 0.6 ||
-				b.center.x - reach > x1 + 0.6
+				Math.abs(b.center.z - z) > r.z + 0.6 ||
+				b.center.x + r.x < x0 - 0.6 ||
+				b.center.x - r.x > x1 + 0.6
 			);
 		});
 
@@ -246,10 +247,10 @@ describe('what stops it at a sprint (#3303)', () => {
 	});
 
 	it('a thin prop: it goes round one, never through', () => {
-		const thin = boxesNear(0, 0, 190).filter(
+		const thin = boxesNear(0, 0, 310).filter(
 			(b) =>
 				upright(b) &&
-				Math.hypot(b.half.x, b.half.z) < 0.35 &&
+				Math.hypot(b.half.x, b.half.z) < 0.45 &&
 				clear(b.center.x - 14, b.center.x + 2, b.center.z, b)
 		);
 		expect(thin.length, 'posts with open ground before them').toBeGreaterThan(0);

@@ -9,6 +9,7 @@ import { DISCS } from './invidDiscs';
 import { call, give, RANK } from './invidOrders';
 import { buried, scoutAt, scoutBodiesNear, scoutsApart, scoutShapes, type Scout } from './scout';
 import { apart, at, townOf } from './scout.checks';
+import { RINGS } from './land';
 import { softGround } from './softGround';
 import { pickBigger } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
@@ -18,7 +19,7 @@ import { SHAKES } from './trooperStep';
 const { world } = townOf(5, '&saddlegun=off');
 const soft = softGround(world.layout, world.world);
 /** Out on the open sand, north of the town. */
-const SAND = at(0, 420);
+const SAND = at(0, RINGS.sand[1] + 50);
 const under = (dx: number, dz: number, id = 7) =>
 	trooperAt(world, { x: SAND.x + dx, z: SAND.z + dz }, 0, id);
 const surfaced = (dx: number, dz: number, id = 7, restMs = 0): Scout => {
@@ -279,8 +280,15 @@ describe('where it comes up (#3425, #3732)', () => {
 	it('surfaces cleanly at a stationary running engine instead of shuttling underground over a hard sliver (#3776)', () => {
 		const { world: w8 } = townOf(8);
 		const soft8 = softGround(w8.layout, w8.world);
-		const q = at(-117.9, 25.8);
-		const start = { x: -70.7, z: 45.5 };
+		// Pick a soft starting spot across a paved downtown street from a stationary engine.
+		let start = { x: -45, z: 32 };
+		for (let z = 14; z < 78; z += 3)
+			for (let x = -80; x < 80; x += 3)
+				if (soft8.at({ x, z }, TROOPER.room)) {
+					start = { x, z };
+					break;
+				}
+		const q = at(start.x - 45, -24);
 		expect(soft8.at(start, TROOPER.room)).toBe(true);
 		const { steps } = watch(
 			trooperAt(w8, start, 0),
@@ -420,7 +428,8 @@ describe('its burst (#3425, #3732)', () => {
 	it('goes round the hiding places from a spot it can see is empty', () => {
 		const lead = clearLead();
 		const { steps } = watch(lead.s, world, 14, nobody);
-		expect(steps.at(-1)!.scout.mind.looked.length).toBeGreaterThan(1);
+		// At its most, not at the end: once it has been round them all it forgets them and goes back to its rounds.
+		expect(Math.max(...steps.map((x) => x.scout.mind.looked.length))).toBeGreaterThan(1);
 		expect(longestStill(steps)).toBeLessThan(4);
 	});
 

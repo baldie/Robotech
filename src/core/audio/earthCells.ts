@@ -91,13 +91,15 @@ export const EARTH_CELL_SOUND = {
 	 * Target loudness at the ear (LUFS): clear on a phone speaker, sitting
 	 * beside the Cyclone's standing hum (-20), the repair loop (-24), footsteps
 	 * (-31) and street hits (-21 to -22). Never louder than the Cyclone or an
-	 * Invid close by.
+	 * Invid close by. Droplets and the pour loop were -24 and sat too loud over
+	 * the Earth cues beside them (#3831): 4 dB down, still audible; every other
+	 * level is as it was.
 	 */
 	lufs: {
 		pickup: -23,
 		fly: -27,
-		droplets: -24,
-		pour: -24,
+		droplets: -28,
+		pour: -28,
 		throw: -24,
 		crack: -21
 	},
