@@ -37,6 +37,7 @@ import { layFlowers } from './flowers';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { openingStart } from './opening';
+import { OPEN_GROUND } from './openGround';
 import { STORM } from './storm';
 import { layStops } from './trucks';
 import { chaseStart } from './invidWaves';
@@ -354,6 +355,9 @@ function housesOf(
 	return [...outerOut, ...dtOut, ...homes];
 }
 
+/** An Invid's own width and a grown trunk's half (m): room to go by between a tree and a wall. */
+const PASSES = 2 * (OPEN_GROUND.body + OPEN_GROUND.clear) + 0.45;
+
 /** What was left in the streets and yards: a dead lamp here and there, a few cars, some trees. */
 function propsOf(
 	seed: number,
@@ -375,6 +379,9 @@ function propsOf(
 			houses.every((b) => !close(spot, b.lot, by))
 		);
 	};
+	/** Whether a trunk at `p` leaves an Invid no way between it and a home, whose back door may be there (#3815). */
+	const shutsIn = (p: { x: number; z: number }) =>
+		houses.some((b) => b.prefab && close({ x0: p.x, x1: p.x, z0: p.z, z1: p.z }, b.lot, PASSES));
 	const side = () => (rnd() < 0.5 ? -1 : 1);
 	for (const s of streets) {
 		const along = s.axis === 'x' ? Math.PI / 2 : 0;
@@ -416,7 +423,10 @@ function propsOf(
 		};
 		const size = range(rnd, 0.8, 1.2);
 		const yaw = rnd() * Math.PI * 2;
-		if (clear(p, null, 4)) out.push({ kind: 'tree', ...p, y: 0, yaw, size, height: 9, color: 10 });
+		if (!clear(p, null, 4) || shutsIn(p)) continue;
+		// Two trunks grown into one are a perch to stand on (#3815).
+		if (out.some((o) => o.kind === 'tree' && Math.hypot(o.x - p.x, o.z - p.z) < 3)) continue;
+		out.push({ kind: 'tree', ...p, y: 0, yaw, size, height: 9, color: 10 });
 	}
 	// Bushy young trees gone wild in the yards (#2891), thinning out from the middle, on a stream of their own.
 	const wild = seeded((seed ^ 0x28910c) >>> 0);

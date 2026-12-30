@@ -436,8 +436,8 @@ const decoy: Builder<Spot & { readonly yaw: number }> = {
 
 // ---- Reported, and the impossible ----
 
-/** A shot from behind cover that the nearest alone is near enough to feel (m); the next is this much further than it is felt. */
-export const PULSE = { near: 16, far: BLASTER.ping - 4, clear: 7, at: 30 } as const;
+/** A shot from behind cover that the nearest alone is near enough to feel (m); the next is this much further than it is felt; `at` is its tick, and the nearest `goes` no further by then (m). */
+export const PULSE = { near: 16, far: BLASTER.ping - 4, clear: 7, at: 30, goes: 2 } as const;
 export const cascade: Builder<Front> = {
 	places: fronts,
 	lay(t, { yaw, deep, ...mid }, hand) {
@@ -445,7 +445,11 @@ export const cascade: Builder<Front> = {
 		// Nothing to hit but the open air away from the house.
 		if (!t.lane(q, from(q, yaw, 3))) return null;
 		const hidden = (o: Spot) => !t.spies(o, q);
-		const [first] = crowd(t, q, { near: PULSE.near, far: PULSE.far, most: 1 }, hidden);
+		// ...and still hidden wherever it has got to by the shot.
+		const stays = (o: Spot) =>
+			hidden(o) &&
+			[0, 1, 2, 3, 4, 5, 6, 7].every((k) => hidden(from(o, (k * Math.PI) / 4, PULSE.goes)));
+		const [first] = crowd(t, q, { near: PULSE.near, far: PULSE.far, most: 1 }, stays);
 		if (!first) return null;
 		const rest = crowd(t, q, { near: BLASTER.ping + PULSE.clear, far: 75, most: 49 }, hidden);
 		if (rest.length < CROWD - 1) return null;
@@ -530,9 +534,14 @@ export function findSites(
 	const all = shuffled(places(t), seeded(rng));
 	const got = new Map<Hand, Found>();
 	for (const [k, p] of all.entries()) {
-		const two = ([1, -1] as const).map((hand) => {
-			const site = lay(t, p, hand);
-			return [hand, site && (!asksRehearsal(site) || rehearsed(site)) ? site : null] as const;
+		const laid = ([1, -1] as const).map((hand) => [hand, lay(t, p, hand)] as const);
+		// A rehearsal builds a town: none for a site that could change nothing, its hand having one already.
+		let both = laid.every(([, site]) => site);
+		const two = laid.map(([hand, site]) => {
+			if (!site || (!both && got.has(hand))) return [hand, null] as const;
+			if (!asksRehearsal(site) || rehearsed(site)) return [hand, site] as const;
+			both = false;
+			return [hand, null] as const;
 		});
 		const found = (site: Site) => ({ site, tried: k + 1, places: all.length });
 		if (two.every(([, site]) => site)) {

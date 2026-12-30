@@ -1,6 +1,7 @@
 // The house-post jam and shuttle cases (#3619) and narrow-opening wedging (#3618):
 // guarded under both pre-swarm (`shipped`) and Directed (`mind: 'B'`, orders live, #3514).
-// Scouts 3 and 8 of the shuttle start 1 m and 5 m from where they were found: a ruin stands there now (#3405).
+// All of it 96 m west of where it was found: the homes' block moved that far as the town grew (#3815).
+// Scouts 3 and 8 of the shuttle start up to 6 m off that: a house and a ruin stand there now (#3405, #3815).
 // Without the #3619 fix the case still has suspects going for a post.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

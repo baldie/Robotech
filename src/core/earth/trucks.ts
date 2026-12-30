@@ -34,6 +34,7 @@ import {
 	type Garage,
 	type GarageTown
 } from './garage';
+import { planGrid, type PlanGrid } from './openGround';
 
 export const TRUCK = {
 	/** How many stand in the town. */
@@ -221,38 +222,55 @@ export function truckBeside(g: Garage): Truck {
  * start; the other two are spread as far apart across town as they can be.
  */
 export function layStops(town: GarageTown): { garages: Garage[]; trucks: Truck[] } {
-	const mounds = town.land.map(moundRect);
+	// Only what is near a spot can be in its way: every metre of every street is tried (#3815).
+	const mounds = planGrid(town.land.map(moundRect), (r) => r);
+	const houses = planGrid(town.houses, (r) => r);
+	const props = planGrid(
+		town.props.filter((p) => p.y <= 0),
+		({ x, z }) => ({ x0: x, x1: x, z0: z, z1: z })
+	);
 	const fit = (g: Garage, t: Truck, planHouse: number, apronHouse: number) => {
 		const plans = [garagePlan(g), truckPlan(t)];
 		const aprons = [garageApron(g), truckApron(t)];
 		const own = [...plans, ...aprons];
+		const things = Math.max(GARAGE.things, TRUCK.things);
+		const lamps = Math.max(GARAGE.lamps, TRUCK.lamps);
 		const offPlan = (x: number, z: number) => Math.min(...plans.map((r) => toRect(r, x, z)));
 		const off = (x: number, z: number) => Math.min(...own.map((r) => toRect(r, x, z)));
+		/** Whether all of `grid` within `by` m of the spot is `ok`; what is further off always is. */
+		const near = <T>(grid: PlanGrid<T>, by: number, ok: (it: T) => boolean): boolean => {
+			let fits = true;
+			grid.inRect(
+				Math.min(...own.map((r) => r.x0)) - by,
+				Math.max(...own.map((r) => r.x1)) + by,
+				Math.min(...own.map((r) => r.z0)) - by,
+				Math.max(...own.map((r) => r.z1)) + by,
+				(it) => (fits &&= ok(it))
+			);
+			return fits;
+		};
 		return (
 			off(town.start.x, town.start.z) >= Math.max(GARAGE.start, TRUCK.start) &&
 			town.roads.every((r) => plans.every((p) => rectApart(r, p) >= 0)) &&
-			town.houses.every(
+			near(
+				houses,
+				Math.max(planHouse, apronHouse),
 				(r) =>
 					plans.every((p) => rectApart(r, p) >= planHouse) &&
 					aprons.every((p) => rectApart(r, p) >= apronHouse)
 			) &&
-			mounds.every((r) =>
-				own.every((mine) => rectApart(r, mine) >= Math.max(GARAGE.things, TRUCK.things))
-			) &&
-			town.props.every(
-				(p) =>
-					p.y > 0 ||
-					(p.kind === 'lamp'
-						? offPlan(p.x, p.z) >= Math.max(GARAGE.lamps, TRUCK.lamps) &&
-							off(p.x, p.z) >= Math.max(GARAGE.things, TRUCK.things) + 1
-						: off(p.x, p.z) >= Math.max(GARAGE.things, TRUCK.things) + 1)
+			near(mounds, things, (r) => own.every((mine) => rectApart(r, mine) >= things)) &&
+			near(
+				props,
+				Math.max(lamps, things + 1),
+				(p) => off(p.x, p.z) >= things + 1 && (p.kind !== 'lamp' || offPlan(p.x, p.z) >= lamps)
 			)
 		);
 	};
 	const reach = (s: { width: number }) =>
 		s.width / 2 + town.pavement + GARAGE.back + GARAGE.deep / 2;
-	const scan = (planHouse: number, apronHouse: number) =>
-		town.streets.map((s) => {
+	const scan = (streets: GarageTown['streets'], planHouse: number, apronHouse: number) =>
+		streets.map((s) => {
 			const out: { g: Garage; t: Truck }[] = [];
 			const r = reach(s);
 			const pad = GARAGE.wide / 2;
@@ -269,7 +287,7 @@ export function layStops(town: GarageTown): { garages: Garage[]; trucks: Truck[]
 			return out;
 		});
 	const strict = Math.max(GARAGE.houses, TRUCK.houses);
-	const along = scan(strict, strict);
+	const along = scan(town.streets, strict, strict);
 	const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 		Math.hypot(a.x - b.x, a.z - b.z);
 	const spots = along.flat();
@@ -282,8 +300,8 @@ export function layStops(town: GarageTown): { garages: Garage[]; trucks: Truck[]
 	// Prefer strict 5 m house clearance; only if the main street has no early stop, allow tighter clearance (still > GARAGE.crush 3 m / truck 2 m).
 	let firstPool = early(along[0] ?? []);
 	if (!firstPool.length) {
-		const relaxed = scan(GARAGE.crush + 0.2, 2.2);
-		firstPool = early(relaxed[0] ?? []);
+		const [relaxed] = scan(town.streets.slice(0, 1), GARAGE.crush + 0.2, 2.2);
+		firstPool = early(relaxed ?? []);
 	}
 	const near = firstPool.length ? firstPool : along[0]?.length ? along[0] : spots;
 	const kept = near.length

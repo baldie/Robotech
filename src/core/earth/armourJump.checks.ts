@@ -1,4 +1,4 @@
-// What armourJump.test.ts (one town) and armourJump.sweep.test.ts (many) share (#3299).
+// What armourJump.test.ts (one town) and armourJump.*.sweep.test.ts (many) share (#3299).
 import { expect } from 'vitest';
 import type { Building, Prop, Rect } from '../city/layout';
 import { floorBelow } from '../collision/floor';
@@ -240,6 +240,9 @@ export function checkFolds(
 				const up = play(rules, first.run, at, ahead).at(-1)!.run;
 				const folds = [stepRun(up, CHANGE, rules)];
 				folds.push(...play(rules, folds[0]!.run, 240, STILL));
+				// Rolling off the end of a roof just then, it is seen down: each step of that held to the same.
+				for (let t = 0; t < 60 && folds.at(-1)!.run.drive!.air; t++)
+					folds.push(stepRun(folds.at(-1)!.run, STILL, rules));
 				let was = up.drive!;
 				for (const { run } of folds) {
 					const d = run.drive!;
