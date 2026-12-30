@@ -4,7 +4,10 @@
 // what its claw does is core's (core/earth/scout), drawn between steps.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
+import { swell } from '../../core/earth/invidDiscs';
 import { scoutUp, type Scout } from '../../core/earth/scout';
+import { notchesAt } from '../../core/earth/scoutDiscs';
+import type { Ball } from './discView';
 import { createLatePoses, reachOf } from './latePose';
 import { createScoutBlocks, type ScoutBlocks } from './scoutBlocks';
 import { createScoutLegs, type ScoutLegs } from './scoutLegs';
@@ -17,6 +20,8 @@ export interface ScoutView {
 	 * effects' own (ms), which stands still when the game does.
 	 */
 	frame(scouts: readonly Scout[], alpha: number, clock: number): void;
+	/** The balls at their notches (#3895), as last drawn: for ./discView, with the other Invid's. */
+	balls(): readonly Ball[];
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
 	dispose(): void;
@@ -42,6 +47,7 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 	/** Bodies with no Scout now, for the next. */
 	const spare: Drawn[] = [];
 	const poses = createLatePoses(scene);
+	let balls: Ball[] = [];
 	const ready = file.then(
 		(loaded) => {
 			if (disposed) loaded.dispose();
@@ -66,9 +72,24 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 	};
 	return {
 		ready,
+		balls: () => balls,
 		frame(scouts, alpha, clock) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
+			balls = scouts.flatMap((s) => {
+				if (!s.discs || !scoutUp(s)) return [];
+				const { position: a, heading: h } = s.before;
+				const { position: b } = s;
+				const turn = s.heading - h;
+				const position = {
+					x: a.x + (b.x - a.x) * alpha,
+					y: a.y + (b.y - a.y) * alpha,
+					z: a.z + (b.z - a.z) * alpha
+				};
+				const heading = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
+				const lit = swell(s.discs.gun);
+				return lit > 0 ? notchesAt({ position, heading }).map((at) => ({ at, swell: lit })) : [];
+			});
 			blocks?.frame(scouts, alpha);
 			if (!from) return;
 			for (const [id, d] of drawn)

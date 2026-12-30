@@ -10,8 +10,9 @@
  * - Shock Trooper: dual-barrel plasma discs (`trooperDiscs`, burst)
  * - Enforcer: chin plasma discs (`enforcerChin`, burst) and shoulder beam (`enforcerBeam`)
  * - Royal Command Battloid (pink & green): big arm gun (`royalGun`)
+ * - Scout: small plasma discs at one it cannot reach (`scoutDiscs`, burst, #3895)
  *
- * Scouts (claws only) and Royal Command back missile pods (mechanical hatch
+ * Scouts' claws and Royal Command back missile pods (mechanical hatch
  * open + missiles, not a laser/charged energy shot) stay on their own paths.
  */
 import type { Vec3 } from '../math';
@@ -19,13 +20,14 @@ import { chinOf, LIGHTS_MS, muzzleOf, type EnforcerStep } from './enforcer';
 import { DISCS } from './invidDiscs';
 import { muzzleAt, ROYAL, type RoyalStep } from './royal';
 import { scoutUp, type Scout } from './scout';
+import { notchesAt } from './scoutDiscs';
 import { SOLDIER, type SoldierStep } from './soldier';
 import { barrelsAt, type TrooperStep } from './trooper';
 
-export type InvidWeaponWho = 'soldier' | 'shockTrooper' | 'royalCommand' | 'enforcer';
+export type InvidWeaponWho = 'scout' | 'soldier' | 'shockTrooper' | 'royalCommand' | 'enforcer';
 
 export type InvidWeaponKind =
-	'soldierLaser' | 'trooperDiscs' | 'enforcerChin' | 'enforcerBeam' | 'royalGun';
+	'soldierLaser' | 'scoutDiscs' | 'trooperDiscs' | 'enforcerChin' | 'enforcerBeam' | 'royalGun';
 
 export interface InvidWeaponFire {
 	readonly kind: 'fire';
@@ -35,7 +37,7 @@ export interface InvidWeaponFire {
 	readonly who: InvidWeaponWho;
 	readonly weapon: InvidWeaponKind;
 	readonly at: Vec3;
-	/** True for disc bursts (Shock Trooper & Enforcer chin): cap overlapping voices and fade tails. */
+	/** True for disc bursts (Scout, Shock Trooper & Enforcer chin): cap overlapping voices and fade tails. */
 	readonly burst: boolean;
 }
 
@@ -82,6 +84,8 @@ export function invidWeaponAt(s: Scout, weapon: InvidWeaponKind): Vec3 {
 	switch (weapon) {
 		case 'soldierLaser':
 			return { x: s.position.x, y: s.position.y + SOLDIER.laser.from, z: s.position.z };
+		case 'scoutDiscs':
+			return midpoint(notchesAt(s));
 		case 'trooperDiscs':
 			return midpoint(barrelsAt(s));
 		case 'enforcerChin':
@@ -100,6 +104,10 @@ function activeCharges(s: Scout): readonly {
 	readonly chargeMs: number;
 }[] {
 	if (!scoutUp(s)) return [];
+	if (!s.kind)
+		return s.discs && s.discs.gun.heldMs !== null && !s.discs.gun.gone
+			? [{ weapon: 'scoutDiscs', who: 'scout', chargeMs: DISCS.warnMs }]
+			: [];
 	if (s.kind === 'soldier' && s.soldier?.laser?.phase === 'aim')
 		return [{ weapon: 'soldierLaser', who: 'soldier', chargeMs: SOLDIER.laser.aimMs }];
 	if (
@@ -152,7 +160,17 @@ export function invidShotsOf(
 			});
 		}
 		if (w.fires) {
-			if (scout.kind === 'shockTrooper') {
+			if (!scout.kind) {
+				out.push({
+					kind: 'fire',
+					key: weaponKey(scout.id, 'scoutDiscs'),
+					id: scout.id,
+					who: 'scout',
+					weapon: 'scoutDiscs',
+					at: midpoint(w.fires.barrels),
+					burst: true
+				});
+			} else if (scout.kind === 'shockTrooper') {
 				out.push({
 					kind: 'fire',
 					key: weaponKey(scout.id, 'trooperDiscs'),
@@ -214,9 +232,9 @@ export function invidWeaponEvents(
 	const events: InvidWeaponEvent[] = [];
 	const firedKeys = new Set(shots.map((s) => s.key));
 	const beforeById = new Map<number, Scout>();
-	for (const s of was ?? []) if (s.kind) beforeById.set(s.id, s);
+	for (const s of was ?? []) if (s.kind || s.discs) beforeById.set(s.id, s);
 	const afterById = new Map<number, Scout>();
-	for (const s of now ?? []) if (s.kind) afterById.set(s.id, s);
+	for (const s of now ?? []) if (s.kind || s.discs) afterById.set(s.id, s);
 
 	// 1. Cancelled charges (and Enforcers killed while their continuous beam is active).
 	for (const [id, before] of beforeById) {

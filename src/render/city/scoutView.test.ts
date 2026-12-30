@@ -2,12 +2,14 @@
 import { readFileSync } from 'node:fs';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadInBabylon } from '../../../tools/assets/babylon';
 import { SCOUT, scoutAt, scoutShapes, stepScout, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
+import { DISCS } from '../../core/earth/invidDiscs';
+import { notchesAt } from '../../core/earth/scoutDiscs';
 import { FLY } from '../../core/earth/scoutFly';
 import { STEP_MS } from '../../core/loop';
 import { auditShadows } from '../shadowPolicy';
@@ -65,6 +67,23 @@ describe('an Invid Scout’s body (#2909)', () => {
 		for (const j of ['Foot.L', 'Foot.R', 'Claw.L', 'Claw.R', 'Thumb.L', 'Body'] as const)
 			rest[j] = at(j);
 		sole = solesOf(model);
+	});
+
+	it('has the two notches its discs leave by on the top of its shell, stood after you (#3895)', () => {
+		pose('chase', 0);
+		at('Body');
+		const body = model.root.getChildTransformNodes(false).find((n) => n.name === 'Body')!;
+		const { at: seat, turned } = model.rest('Body');
+		const right = notchesAt({ position: { x: 0, y: 0, z: 0 }, heading: 0 });
+		// Where the print’s own guns are pegged on, in the file’s own frame (its x the other way).
+		[-0.665, 0.665].forEach((x, k) => {
+			const held = new Vector3(-x, 2.49, -0.45)
+				.subtract(seat)
+				.rotateByQuaternionToRef(Quaternion.Inverse(turned), new Vector3());
+			const p = Vector3.TransformCoordinates(held, body.getWorldMatrix());
+			const { x: nx, y: ny, z: nz } = right[k]!;
+			expect(Vector3.Distance(p, new Vector3(nx, ny, nz))).toBeLessThan(0.15);
+		});
 	});
 
 	it('stands with toe and heel both on the ground (#3186)', () => {
@@ -418,6 +437,21 @@ describe('the Scouts of the town, drawn (#2909)', () => {
 		const root = scene.transformNodes.find((n) => n.name === 'Invid Scout')!;
 		expect([root.position.x, root.position.z]).toEqual([1, 2]);
 		expect(auditShadows(scene)).toEqual([]);
+		view.dispose();
+	});
+
+	it('hands on a growing ball at each notch while it is about to fire (#3895)', async () => {
+		const { view } = await setup();
+		view.frame([stood], 1, 0);
+		expect(view.balls()).toEqual([]);
+		const charging = (heldMs: number): Scout => ({
+			...stood,
+			discs: { gun: { heldMs, gone: 0 }, restMs: 0 }
+		});
+		view.frame([charging(DISCS.warnMs / 2)], 1, 16);
+		expect(view.balls()).toEqual(notchesAt(stood).map((at) => ({ at, swell: 0.5 })));
+		view.frame([dead(charging(DISCS.warnMs / 2))], 1, 32);
+		expect(view.balls()).toEqual([]);
 		view.dispose();
 	});
 
