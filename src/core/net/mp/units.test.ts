@@ -191,6 +191,29 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		}
 	});
 
+	it('carries a slide in the same flag, and refuses one that is also another stance, or no pilot (#4042)', () => {
+		const pose = {
+			...snap.players[0]!.pose,
+			body: 'pilot' as const,
+			stance: 'slide' as const,
+			radar: true as const
+		};
+		const data = encodeSnap({ tick: 62, players: [{ id: 1, pose }] });
+		expect(data.length).toBe(
+			encodeSnap({ tick: 62, players: [{ id: 1, pose: withoutStance(pose) }] }).length
+		);
+		expect(decodeSnap(structuredClone(data))?.players[0]!.pose).toEqual(pose);
+		const flagAt = 2 + 14;
+		for (const more of [2, 4, 8]) {
+			const broken = [...data];
+			broken[flagAt]! += more;
+			expect(decodeSnap(broken), `with ${more} more`).toBeNull();
+		}
+		const craft = [...data];
+		craft[2 + 2] = 0;
+		expect(decodeSnap(craft)).toBeNull();
+	});
+
 	it('carries each form of the Veritech: Fighter, Guardian and Battloid (#1644)', () => {
 		const base = snap.players[0]!.pose;
 		const forms: Snap = {
