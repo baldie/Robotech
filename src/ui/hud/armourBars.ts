@@ -14,14 +14,14 @@ export const armourLoaded = (d: Pick<Drive, 'armour'>, t: ArmourTuning): number 
 	return !m ? 1 : m.queued > 0 ? 0 : 1 - m.reloadMs / t.missiles.reloadMs;
 };
 
-/** The bars of `d` in armour, of `health` hits whole. */
+/** The bars of `d` in armour, of `health` hits whole, with `salvo` missiles per salvo (#3439). */
 export function armourBars(
 	d: Pick<Drive, 'armour' | 'health'>,
 	health: number,
-	t: ArmourTuning
+	t: ArmourTuning,
+	salvo = t.missiles.salvo
 ): MeterBars | null {
 	if (!d.armour) return null;
-	const { salvo } = t.missiles;
 	return {
 		missiles: { level: Math.floor(salvo * armourLoaded(d, t) + 1e-6), max: salvo },
 		bay: 'salvo',

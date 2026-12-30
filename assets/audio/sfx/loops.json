@@ -58,5 +58,13 @@
 	"earth_ambiance_loop": {
 		"start": 0.1,
 		"end": 13.092
+	},
+	"earth_salvage_loop_1": {
+		"start": 0.1,
+		"end": 4.793333333333333
+	},
+	"earth_salvage_loop_2": {
+		"start": 0.1,
+		"end": 5.689333333333333
 	}
 }

@@ -92,6 +92,7 @@ export function createRuinKit(
 		stores,
 		roofPlant,
 		prefabs,
+		props,
 		options,
 		haze: hazeOn = true
 	}: {
@@ -131,6 +132,8 @@ export function createRuinKit(
 		stores?: { fell(id: number): void; reset(): void } | null;
 		/** The rooftop plant (#1215): a fallen building's goes with it. */
 		roofPlant?: { fell(id: number): void; reset(): void } | null;
+		/** Props owned by a building (the alleys' pipes, boxes and clutter, #3775): a fallen building's go with it. */
+		props?: { fell?(id: number): void; stand?(): void } | null;
 		/**
 		 * The pre-built buildings' models (#1295): one goes as its building starts
 		 * down, its stand-in sinking, or sinks itself where it has none (#3547).
@@ -274,6 +277,7 @@ export function createRuinKit(
 					stores?.fell(e.building);
 					prefabs?.fell(e.building);
 					roofPlant?.fell(e.building);
+					props?.fell?.(e.building);
 				} else if (e.kind === 'settle') {
 					settle(e.building);
 					prefabs?.settle(e.building);
@@ -313,6 +317,7 @@ export function createRuinKit(
 			stores?.reset();
 			prefabs?.reset();
 			roofPlant?.reset();
+			props?.stand?.();
 			hazed = -1;
 			hazeAt = null;
 			// A new run's clock starts at 0.

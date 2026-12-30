@@ -4,7 +4,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/hands.checks';
+import { code, hands, use } from '../players/hands.checks';
 import {
 	applyHit,
 	stepRun,
@@ -32,7 +32,7 @@ const { sim, world } = townOf(5, OPEN);
 const rulesFor = (words: string): RunRules =>
 	buildCityRules(dataOf(5, `${OPEN}${words}`), code, { sim });
 const begin = (r: RunRules): Run => startRun(r, { from: 'deck', speed: 0, stages: [], draw: 3 });
-const rules = rulesFor('&bigger=waves');
+const rules = rulesFor('');
 const isTrooper = (s: Scout) => s.kind === 'shockTrooper';
 const STILL = hands();
 const going = (forward: number, sprint = false, crouch = false) =>
@@ -55,19 +55,19 @@ function met(off: number, more: Partial<Run> = {}): Run {
 }
 
 describe('who comes (#3425)', () => {
-	it('has two from wave 7, with no Soldier in that one, and never more than three; none with the switch off', () => {
+	it('has two from wave 7 by default, with no Soldier in that one, and never more than three; none with ?bigger=off', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => trooperCount(k));
 		expect(counts.slice(0, 7)).toEqual([0, 0, 0, 0, 0, 0, 2]);
 		expect(soldierCount(6)).toBe(0);
 		expect(Math.max(...counts)).toBe(3);
 		for (const wave of [6, 7, 8, 11]) {
-			const run = begin(rulesFor(`&at=chase&wave=${wave}&bigger=waves`));
+			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			const all = run.scouts!;
 			expect(all).toHaveLength(invidCount(wave - 1));
 			expect(all.filter(isTrooper), `wave ${wave}`).toHaveLength(trooperCount(wave - 1));
 			expect(all.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=7')).scouts!.some(isTrooper)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=7&bigger=off')).scouts!.some(isTrooper)).toBe(false);
 	});
 
 	it('Meet one now puts one in the first wave with a few Scouts, under soft ground, and off the score', () => {
@@ -81,7 +81,7 @@ describe('who comes (#3425)', () => {
 	});
 
 	it('comes down out of the sky with its wave, and digs in where it lands', () => {
-		const r = rulesFor('&at=chase&wave=7&bigger=waves');
+		const r = rulesFor('&at=chase&wave=7');
 		const { run, steps } = play(begin(r), 38, STILL, r);
 		const all = run.scouts!.filter(isTrooper);
 		expect(all).toHaveLength(2);
@@ -164,6 +164,39 @@ describe('a Shock Trooper in the town (#3425)', () => {
 		expect(steps.flatMap((s) => s.scouts?.lifts ?? [])).toEqual([]);
 	});
 
+	it('is heard on its feet and as it lands, never in the air or under the ground (#3746)', () => {
+		const run = met(0);
+		const one = run.scouts![0]!;
+		const up: Scout = {
+			...one,
+			alert: { ...one.alert, state: 'heard', at: at(85, SAND.z) },
+			trooper: { ...one.trooper!, phase: 'up', sunk: 0, sunkBefore: 0 }
+		};
+		const { steps } = play({ ...run, scouts: [up] }, 25);
+		let was = up;
+		let [walks, lands] = [0, 0];
+		for (const s of steps) {
+			const now = s.run.scouts![0]!;
+			const heard = s.scouts?.stomps ?? [];
+			const down = was.flight?.phase === 'air' && now.flight?.phase !== 'air';
+			// One a stride while it walks, one as it comes down, and nothing else.
+			const strode =
+				!was.flight &&
+				was.trooper!.phase === 'up' &&
+				Math.floor(now.walked / TROOPER.stride) > Math.floor(was.walked / TROOPER.stride);
+			expect(heard).toHaveLength(down || strode ? 1 : 0);
+			if (down) lands++;
+			if (strode) walks++;
+			was = now;
+		}
+		expect(lands).toBe(1);
+		expect(walks).toBeGreaterThan(3);
+		// Under the ground it is its ridge that is heard, not feet.
+		const under = play(met(48), 1.5, going(1, true)).steps;
+		expect(under.some((s) => s.run.scouts![0]!.speed > 1)).toBe(true);
+		expect(under.flatMap((s) => s.scouts?.stomps ?? [])).toEqual([]);
+	});
+
 	it('is dodged by a step aside as the discs come', () => {
 		const first = play(met(48), 1, going(1, true)).run;
 		let run = first;
@@ -228,6 +261,33 @@ describe('a Shock Trooper in the town (#3425)', () => {
 			expect(after.discs ?? []).toEqual([]);
 			expect(after.death.mia).toBeNull();
 		}
+	});
+
+	it('breaks out at a pilot sitting still on a running Cyclone instead of shuttling until the tank runs dry (#3776)', () => {
+		const { sim: sim8, world: w8 } = townOf(8);
+		const r8 = buildCityRules(dataOf(8, '&bigger=waves'), code, { sim: sim8 });
+		const base = begin(r8);
+		const bike0 = base.cars![0]!;
+		const mounted = stepRun(
+			placePilot(base, r8, { x: bike0.x, y: 0, z: bike0.z - 0.9 }, 0),
+			use,
+			r8
+		).run;
+		expect(mounted.drive?.cls).toBe('cyclone');
+		const q = at(-117.9, 25.8);
+		let run: Run = {
+			...mounted,
+			drive: { ...mounted.drive!, x: q.x, z: q.z, vx: 0, vz: 0 },
+			foot: { ...mounted.foot!, position: q },
+			scouts: [trooperAt(w8, { x: -70.7, z: 45.5 }, 0, 50)]
+		};
+		let broke = false;
+		for (let t = 0; t < 60 * 60 && !run.death.mia && !broke; t++) {
+			const step = stepRun(run, STILL, r8);
+			if (step.scouts?.breaks?.length) broke = true;
+			run = step.run;
+		}
+		expect(broke).toBe(true);
 	});
 });
 

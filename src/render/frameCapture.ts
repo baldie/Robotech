@@ -52,7 +52,7 @@ function set(v: unknown): boolean {
  * any of its own fields is set: the gun's `{ shots: [], events: [] }` on a
  * step that fired nothing does not.
  */
-function happened(v: unknown): boolean {
+export function happened(v: unknown): boolean {
 	if (!set(v)) return false;
 	if (typeof v !== 'object' || Array.isArray(v)) return true;
 	const fields = v as Record<string, unknown>;

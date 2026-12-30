@@ -68,7 +68,8 @@ export function rulesFor(
 ): RunRules {
 	const { town: seed } = c;
 	const led = c.soldiers || c.royals ? '&bigger=waves' : '';
-	const search = `?biome=earth&cityseed=${seed}${c.death ? '' : '&death=off'}${led}${c.words}`;
+	// Always start from the pre-swarm Scouts so the runner's `shipped` arm stays repeatable (#3734).
+	const search = `?biome=earth&cityseed=${seed}${c.death ? '' : '&death=off'}${led}${c.words}&swarm=current`;
 	// Without a start of its own the supplies' stream is a fresh one every time.
 	const data = cityRulesData(search, {
 		...{ seed, lowPower: false, arrival: false },

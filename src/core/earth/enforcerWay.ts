@@ -12,7 +12,7 @@ import { box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { LAYER } from '../world/layers';
 import { isGone, type World, type WorldBox } from '../world/world';
-import { openGround, STANDS, type OpenGround, type Spot } from './openGround';
+import { openGround, sameFallen, STANDS, type OpenGround, type Spot } from './openGround';
 
 export const WAY = {
 	/** Its middle keeps this far off what stands (m); what is no taller than `climb` it treads down or steps over. */
@@ -26,6 +26,7 @@ export const WAY = {
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
 interface Kept {
+	readonly down: readonly number[];
 	readonly key: string;
 	/** How much had left the world as it was last looked at (`World.gone`). */
 	readonly gone: number;
@@ -43,10 +44,12 @@ export function enforcerGround(
 	fallen: (building: number) => boolean = () => false
 ): OpenGround {
 	const kept = grounds.get(world);
-	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
 	const gone = world.gone?.size ?? 0;
+	if (kept && kept.gone === gone && sameFallen(layout.buildings.length, fallen, kept.down))
+		return kept.ground;
+	const down: number[] = [];
+	for (let k = 0; k < layout.buildings.length; k++) if (fallen(k)) down.push(k);
 	const houses = down.join();
-	if (kept && kept.gone === gone && kept.key.startsWith(`${houses}:`)) return kept.ground;
 	const tall = world.boxes.filter((e) => {
 		if (!(e.layers & STANDS) || (e.layers & LAYER.POST) !== 0) return false;
 		return !e.placement || e.box.center.y + reachOf(e.box).y > WAY.ground.climb;
@@ -54,7 +57,7 @@ export function enforcerGround(
 	const left = tall.flatMap((e, k) => (isGone(world, e) ? [k] : [])).join();
 	const key = `${houses}:${left}`;
 	if (kept?.key === key) {
-		grounds.set(world, { ...kept, gone });
+		grounds.set(world, { ...kept, down, gone });
 		return kept.ground;
 	}
 	const stands = world.boxes.filter((e) => !(e.layers & LAYER.POST) && !isGone(world, e));
@@ -73,7 +76,7 @@ export function enforcerGround(
 		];
 	});
 	const ground = openGround(layout, [...stands, ...homes], down, WAY.ground);
-	grounds.set(world, { key, gone, ground });
+	grounds.set(world, { down, key, gone, ground });
 	return ground;
 }
 

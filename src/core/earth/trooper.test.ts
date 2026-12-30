@@ -13,6 +13,7 @@ import { softGround } from './softGround';
 import { pickBigger } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
 import { hardBy, surfacings, watch, type Watched } from './trooper.checks';
+import { SHAKES } from './trooperStep';
 
 const { world } = townOf(5, '&saddlegun=off');
 const soft = softGround(world.layout, world.world);
@@ -100,6 +101,15 @@ describe('soft ground (#3425)', () => {
 		const down = softGround(world.layout, world.world, (id) => id === 0);
 		expect(down.at(middle)).toBe(false);
 		expect(down.at(SAND)).toBe(true);
+	});
+
+	it('along catches a sliver of hard ground narrower than a coarse stride (#3776)', () => {
+		const { world: w8 } = townOf(8);
+		const soft8 = softGround(w8.layout, w8.world);
+		const from = { x: -86.5, z: 38.9 };
+		const to = { x: -95.8, z: 35.0 };
+		expect(soft8.at({ x: -91.18, z: 36.95 }, 0.6)).toBe(false);
+		expect(soft8.along(from, to, 0.6)).toBe(false);
 	});
 });
 
@@ -264,6 +274,47 @@ describe('where it comes up (#3425, #3732)', () => {
 		expect(surfacings(world, steps).wrong).toEqual([]);
 		expect(steps.some((s) => s.breaks)).toBe(true);
 		expect(steps.at(-1)!.scout.walked).toBeGreaterThan(40);
+	});
+
+	it('surfaces cleanly at a stationary running engine instead of shuttling underground over a hard sliver (#3776)', () => {
+		const { world: w8 } = townOf(8);
+		const soft8 = softGround(w8.layout, w8.world);
+		const q = at(-117.9, 25.8);
+		const start = { x: -70.7, z: 45.5 };
+		expect(soft8.at(start, TROOPER.room)).toBe(true);
+		const { steps } = watch(
+			trooperAt(w8, start, 0),
+			w8,
+			60,
+			() => q,
+			() => ({ shakes: [{ at: q, reach: SHAKES.engine }] }),
+			(st) => !!st.breaks
+		);
+		expect(steps.some((s) => s.breaks)).toBe(true);
+		expect(surfacings(w8, steps).wrong).toEqual([]);
+	});
+
+	it('drops a committed ambush spot if hard ground blocks its run-in mid-approach (#3776)', () => {
+		const { world: w8 } = townOf(8);
+		const q = at(-117.9, 25.8);
+		const spot = { at: at(-95.8, 35.0), from: { x: -86.5, z: 38.9 } };
+		const base = trooperAt(w8, { x: -91.02, z: 37.02 }, 0);
+		const committed: Scout = {
+			...base,
+			alert: { ...base.alert, state: 'heard', at: q },
+			mind: { ...base.mind, way: [spot.at], thinkMs: 200 },
+			trooper: { ...base.trooper!, ridge: true, run: 6.76, spot }
+		};
+		const { steps } = watch(
+			committed,
+			w8,
+			30,
+			() => q,
+			() => ({ shakes: [{ at: q, reach: SHAKES.engine }] }),
+			(st) => !!st.breaks
+		);
+		expect(steps.some((s) => s.breaks)).toBe(true);
+		expect(surfacings(w8, steps).wrong).toEqual([]);
 	});
 
 	it('to where a Soldier points, or a Royal Command Battloid', () => {

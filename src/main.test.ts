@@ -717,93 +717,104 @@ describe("shared-world return keeps the disc's song in sync (#3759)", () => {
 		expect(mainResetRewindsCassette(body, false, false)).toBe(true);
 	});
 
-	it('keeps a returning player level with their teammate on a playing disc in a real shared room', async () => {
-		const shop: Shop = {
-			building: 0,
-			door: { a: [0, 0], b: [2, 0], out: [0, 1], y0: 0, y1: 3, shop: true, street: true },
-			at: { x: 0, y: 0, z: 5 },
-			out: { x: 0, z: 1 },
-			sign: 'RADIO',
-			top: 0.8,
-			yaw: 0
-		};
-		const sites: CassetteSites = { stores: [shop], stereos: [shop] };
-		const rules: RunRules = {
-			...SMALL,
-			cassette: { sites, tops: () => 0, tuning: CASSETTE }
-		};
-		let seated = 0;
-		const startSeat = (): Run => {
-			const i = seated++;
-			const base = gunner(i, rules);
-			const cassette = playDisc(takeDisc(createCassette(sites), 0), 0, base.clock - 30_000);
-			if (i === 1) {
-				const at = base.craft.position;
-				return {
-					...base,
-					cassette,
-					death: {
-						hits: 3,
-						hitAt: base.clock,
-						mia: { atMs: base.clock, afoot: false, at, from: null, wave: 0 }
-					}
-				};
-			}
-			return { ...base, cassette };
-		};
+	// The game's own song, and a returning player's own file in the disc slot (#3581, #3744).
+	it.each([
+		["the game's song", null],
+		['their own song in the disc slot', 'blob:own-disc']
+	])(
+		'keeps a returning player level with their teammate on a playing disc in a real shared room: %s',
+		async (_, own) => {
+			const shop: Shop = {
+				building: 0,
+				door: { a: [0, 0], b: [2, 0], out: [0, 1], y0: 0, y1: 3, shop: true, street: true },
+				at: { x: 0, y: 0, z: 5 },
+				out: { x: 0, z: 1 },
+				sign: 'RADIO',
+				top: 0.8,
+				yaw: 0
+			};
+			const sites: CassetteSites = { stores: [shop], stereos: [shop] };
+			const rules: RunRules = {
+				...SMALL,
+				cassette: { sites, tops: () => 0, tuning: CASSETTE }
+			};
+			let seated = 0;
+			const startSeat = (): Run => {
+				const i = seated++;
+				const base = gunner(i, rules);
+				const cassette = playDisc(takeDisc(createCassette(sites), 0), 0, base.clock - 30_000);
+				if (i === 1) {
+					const at = base.craft.position;
+					return {
+						...base,
+						cassette,
+						death: {
+							hits: 3,
+							hitAt: base.clock,
+							mia: { atMs: base.clock, afoot: false, at, from: null, wave: 0 }
+						}
+					};
+				}
+				return { ...base, cassette };
+			};
 
-		const h = createSharedRoom({
-			players: 2,
-			rules,
-			world: { start: startSeat },
-			script: (i, t) => record(t, { fire: i === 0 && t > 20 })
-		});
-		const body = resetBody();
-		const ear = {
-			eye: { x: 0, y: 0, z: 0 },
-			target: { x: 0, y: 0, z: 1 },
-			up: { x: 0, y: 1, z: 0 }
-		};
-		const players = [fakeSongPlayer(), fakeSongPlayer()] as const;
-		// Both players have been listening for 30 s when the wave finishes.
-		for (const p of players) p.el.currentTime = 30;
+			const h = createSharedRoom({
+				players: 2,
+				rules,
+				world: { start: startSeat },
+				script: (i, t) => record(t, { fire: i === 0 && t > 20 })
+			});
+			const body = resetBody();
+			const ear = {
+				eye: { x: 0, y: 0, z: 0 },
+				target: { x: 0, y: 0, z: 1 },
+				up: { x: 0, y: 1, z: 0 }
+			};
+			const players = [fakeSongPlayer(), fakeSongPlayer()] as const;
+			if (own) players[1].audio.setOverride(own);
+			// Both players have been listening for 30 s when the wave finishes.
+			for (const p of players) p.el.currentTime = 30;
 
-		let prevMia = true;
-		let returned = false;
-		const frameBoth = async () => {
-			for (let i = 0; i < 2; i++) {
-				const run = h.pages[i]!.run;
-				if (!run) continue;
-				const playing = songOn(run.cassette, run.clock);
-				players[i]!.audio.frame(shop.at, playing, ear, false);
-				await Promise.resolve();
-				if (!players[i]!.el.paused && !players[i]!.el.ended)
-					players[i]!.el.currentTime += STEP_MS / 1000;
-			}
-		};
+			let prevMia = true;
+			let returned = false;
+			const frameBoth = async () => {
+				for (let i = 0; i < 2; i++) {
+					const run = h.pages[i]!.run;
+					if (!run) continue;
+					const playing = songOn(run.cassette, run.clock);
+					players[i]!.audio.frame(shop.at, playing, ear, false);
+					await Promise.resolve();
+					if (!players[i]!.el.paused && !players[i]!.el.ended)
+						players[i]!.el.currentTime += STEP_MS / 1000;
+				}
+			};
 
-		for (let t = 0; t < 260 && !returned; t++) {
-			h.run(1);
-			const p1 = h.pages[1]!.run;
-			if (p1 && prevMia && !p1.death.mia) {
-				returned = true;
-				if (mainResetRewindsCassette(body, true, true)) players[1]!.audio.rewind();
+			for (let t = 0; t < 260 && !returned; t++) {
+				h.run(1);
+				const p1 = h.pages[1]!.run;
+				if (p1 && prevMia && !p1.death.mia) {
+					returned = true;
+					if (mainResetRewindsCassette(body, true, true)) players[1]!.audio.rewind();
+					// Another moment's slot changing hands the disc its same file again (`syncCustomMusic`).
+					if (own) players[1]!.audio.setOverride(own);
+				}
+				if (p1) prevMia = !!p1.death.mia;
+				await frameBoth();
 			}
-			if (p1) prevMia = !!p1.death.mia;
-			await frameBoth();
+
+			expect(returned, 'seat 1 should return after wave 1 clears').toBe(true);
+			if (own) expect(players[1]!.el.src).toBe(own);
+			expect(players[1]!.el.currentTime).toBeGreaterThan(30);
+			expect(Math.abs(players[1]!.el.currentTime - players[0]!.el.currentTime)).toBeLessThan(0.05);
+
+			// Sibling path: retrying after MIA in a shared world without waves (`inWorld = false, sharedWorld = true`).
+			const beforeNoWaves = players[1]!.el.currentTime;
+			if (mainResetRewindsCassette(body, false, true)) players[1]!.audio.rewind();
+			expect(players[1]!.el.currentTime).toBe(beforeNoWaves);
+
+			// Single-player restart (`inWorld = false, sharedWorld = false`) still rewinds to 0:00.
+			if (mainResetRewindsCassette(body, false, false)) players[1]!.audio.rewind();
+			expect(players[1]!.el.currentTime).toBe(0);
 		}
-
-		expect(returned, 'seat 1 should return after wave 1 clears').toBe(true);
-		expect(players[1]!.el.currentTime).toBeGreaterThan(30);
-		expect(Math.abs(players[1]!.el.currentTime - players[0]!.el.currentTime)).toBeLessThan(0.05);
-
-		// Sibling path: retrying after MIA in a shared world without waves (`inWorld = false, sharedWorld = true`).
-		const beforeNoWaves = players[1]!.el.currentTime;
-		if (mainResetRewindsCassette(body, false, true)) players[1]!.audio.rewind();
-		expect(players[1]!.el.currentTime).toBe(beforeNoWaves);
-
-		// Single-player restart (`inWorld = false, sharedWorld = false`) still rewinds to 0:00.
-		if (mainResetRewindsCassette(body, false, false)) players[1]!.audio.rewind();
-		expect(players[1]!.el.currentTime).toBe(0);
-	});
+	);
 });

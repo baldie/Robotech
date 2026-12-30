@@ -13,7 +13,7 @@ import {
 	type PostRefusal,
 	type ScorePost
 } from '../../core/score/board';
-import { runText, scoreText } from '../hud/nameEntry';
+import { runText, scoreText, timeText } from '../hud/nameEntry';
 
 /** The fetch it uses: the page's, or a test's. */
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -29,7 +29,11 @@ export interface BoardRow {
 }
 
 /** The menu's rows: ranked from 1, this device's best line marked. */
-export function boardRows(view: BoardView, mine: ReadonlySet<string>): BoardRow[] {
+export function boardRows(
+	view: BoardView,
+	mine: ReadonlySet<string>,
+	list: BoardList = 'city'
+): BoardRow[] {
 	let marked = false;
 	return view.top.map((e, i) => {
 		const own = !marked && mine.has(e.id);
@@ -37,8 +41,11 @@ export function boardRows(view: BoardView, mine: ReadonlySet<string>): BoardRow[
 		return {
 			rank: i + 1,
 			name: e.name,
-			score: scoreText(e.score),
-			detail: `${runText(e.kills, e.ms)} · wave ${e.wave}`,
+			score: list === 'speed' ? timeText(e.ms) : scoreText(e.score),
+			detail:
+				list === 'speed'
+					? `Score ${scoreText(e.score)}`
+					: `${runText(e.kills, e.ms)} · wave ${e.wave}`,
 			mine: own
 		};
 	});
@@ -125,8 +132,38 @@ export interface MineStore {
 }
 
 const MINE_KEY = 'robotech.hiscore.mine';
+/** Where this device keeps its own best speedrun time, ms (#3750). */
+export const BEST_SPEED_KEY = 'robotech.speed.best';
 /** The board keeps 100, so a device never needs more of its own. */
 const MINE_MOST = 100;
+
+/** This device's own best speedrun time in ms, or null if none stored (#3750). */
+export function bestSpeedMs(store: MineStore | null): number | null {
+	try {
+		const raw = store?.getItem(BEST_SPEED_KEY);
+		if (raw === null || raw === undefined) return null;
+		const n = Number(raw);
+		return Number.isInteger(n) && n > 0 ? n : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Keeps a finished speedrun time if faster than this device's previous best (#3750). */
+export function recordBestSpeed(
+	store: MineStore | null,
+	ms: number
+): { readonly best: number; readonly isNew: boolean } {
+	const rounded = Math.max(1, Math.round(ms));
+	const prev = bestSpeedMs(store);
+	if (prev !== null && rounded >= prev) return { best: prev, isNew: false };
+	try {
+		store?.setItem(BEST_SPEED_KEY, String(rounded));
+	} catch {
+		// Private window: kept for this screen only.
+	}
+	return { best: rounded, isNew: true };
+}
 
 /** This device's own lines' ids; none with no storage. */
 export function mineIds(store: MineStore | null): Set<string> {
@@ -179,21 +216,63 @@ const STATUS = {
 	loading: 'Loading…',
 	down: "The board can't be reached right now. Try again later",
 	off: 'The board is off (?scores=off)',
-	empty: 'No scores yet. End a run with a kill to be the first'
+	empty: 'No scores yet. End a run with a kill to be the first',
+	emptySpeed: 'No fastest runs yet. Finish City Section 2 and Earth to be the first'
 } as const;
 
+export type HiscoresSource =
+	| string
+	| null
+	| { readonly urls: Readonly<Record<BoardList, string | null>>; readonly initial?: BoardList };
+
+const BOARDS: readonly BoardList[] = ['city', 'earth', 'speed'];
+
 /**
- * The ESC menu's High scores (#1589): a button that shows the top 10, asked of
- * the relay each time it opens, this device's best line marked. Folded
- * whenever the menu opens. Never a blank list: it says loading, that the
- * board is empty, or that the relay can't be reached.
+ * The ESC menu's High scores (#1589, #3750): a button that shows the top 10
+ * across City Section 2, Earth, and Fastest runs, asked of the relay each time
+ * it opens, this device's best line marked. Fastest runs also shows this device's
+ * own best time whether or not the relay can be reached. Folded whenever the menu opens.
  */
-export function mountHiscores(dialog: HTMLElement, url: string | null, fetch: Fetch) {
+export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch: Fetch) {
+	const urls: Readonly<Record<BoardList, string | null>> =
+		typeof source === 'object' && source !== null
+			? source.urls
+			: { city: source, earth: source, speed: source };
+	const initial: BoardList =
+		typeof source === 'object' && source !== null ? (source.initial ?? 'city') : 'city';
+
 	const button = dialog.querySelector<HTMLButtonElement>('#hiscores-show')!;
 	const board = dialog.querySelector<HTMLElement>('#hiscores-board')!;
+	const bestEl = board.querySelector<HTMLElement>('#hiscores-best');
 	const status = board.querySelector<HTMLElement>('#hiscores-status')!;
 	const list = board.querySelector<HTMLOListElement>('#hiscores-list')!;
+	const tabs = [...board.querySelectorAll<HTMLButtonElement>('[data-board]')];
+	let active: BoardList = initial;
 	let asked = 0;
+
+	function renderBest() {
+		if (!bestEl) return;
+		if (active !== 'speed') {
+			bestEl.hidden = true;
+			bestEl.textContent = '';
+			return;
+		}
+		const best = bestSpeedMs(pageStore());
+		if (best === null) {
+			bestEl.hidden = true;
+			bestEl.textContent = '';
+			return;
+		}
+		bestEl.textContent = `Your best: ${timeText(best)}`;
+		bestEl.hidden = false;
+	}
+
+	function renderTabs() {
+		for (const tab of tabs) {
+			const selected = tab.dataset['board'] === active;
+			tab.setAttribute('aria-selected', String(selected));
+		}
+	}
 
 	function say(text: string) {
 		status.textContent = text;
@@ -201,9 +280,9 @@ export function mountHiscores(dialog: HTMLElement, url: string | null, fetch: Fe
 		list.replaceChildren();
 		list.hidden = true;
 	}
-	function show(view: BoardView) {
-		const rows = boardRows(view, mineIds(pageStore()));
-		if (!rows.length) return say(STATUS.empty);
+	function show(view: BoardView, which: BoardList) {
+		const rows = boardRows(view, mineIds(pageStore()), which);
+		if (!rows.length) return say(which === 'speed' ? STATUS.emptySpeed : STATUS.empty);
 		status.hidden = true;
 		list.hidden = false;
 		list.replaceChildren(
@@ -223,16 +302,46 @@ export function mountHiscores(dialog: HTMLElement, url: string | null, fetch: Fe
 		);
 	}
 	async function load() {
+		const which = active;
+		renderBest();
+		const url = urls[which];
 		if (!url) return say(STATUS.off);
 		const mine = ++asked;
 		say(STATUS.loading);
 		const view = await fetchBoard(url, fetch);
-		if (mine !== asked || board.hidden) return;
-		if (view) show(view);
+		if (mine !== asked || board.hidden || which !== active) return;
+		if (view) show(view, which);
 		else say(STATUS.down);
+	}
+	function select(next: BoardList) {
+		active = next;
+		renderTabs();
+		if (!board.hidden) void load();
+		else renderBest();
+	}
+	for (const tab of tabs) {
+		const id = tab.dataset['board'] as BoardList | undefined;
+		if (!id || !BOARDS.includes(id)) continue;
+		tab.addEventListener('click', () => select(id));
+		// eslint-disable-next-line robotech/input-through-presses -- menu tablist navigation stays in dialog
+		tab.addEventListener('keydown', (event) => {
+			if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+			event.preventDefault();
+			const at = tabs.indexOf(tab);
+			const nextTab =
+				tabs[(at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+			const nextId = nextTab?.dataset['board'] as BoardList | undefined;
+			if (nextTab && nextId) {
+				nextTab.focus();
+				select(nextId);
+			}
+		});
 	}
 	function fold() {
 		asked++;
+		active = initial;
+		renderTabs();
+		renderBest();
 		board.hidden = true;
 		button.setAttribute('aria-expanded', 'false');
 		button.textContent = 'Show the top 10';
@@ -242,6 +351,7 @@ export function mountHiscores(dialog: HTMLElement, url: string | null, fetch: Fe
 		board.hidden = false;
 		button.setAttribute('aria-expanded', 'true');
 		button.textContent = 'Hide the top 10';
+		renderTabs();
 		void load();
 	});
 	fold();

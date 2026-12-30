@@ -1,6 +1,6 @@
 /**
- * What an Invid Scout can see of the few others nearest it (#3500, the Earth swarm
- * experiment). ./swarm asks it for arm B (#3507), from the tools alone: nothing that ships does.
+ * What an Invid Scout can see of the few others nearest it (#3500). ./swarm asks it
+ * for arm B and Earth's default Directed Scouts (#3507, #3734).
  *
  * By Decision 0021 it is a sense and no more. A Scout gets what its own eyes would
  * show it of the others round it: how far off, which way round, and which way each is

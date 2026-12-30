@@ -22,7 +22,7 @@ Google Cloud Run ([#1547](https://github.com/baldie/Robotech/issues/1547)).
 It ships as **Robocross: City Adrift**, an unofficial fan game
 ([#2161](https://github.com/baldie/Robotech/issues/2161)). It uses the
 **Robotech IP**, so it is permanently **non-commercial**. There is
-no storefront, no monetization, no ads, no analytics funnel, no launch. The
+no storefront, no monetization, no ads, no launch. The
 audience is David and a handful of friends opening a URL.
 
 Why it exists, in order: personal fulfillment and the craft of building it;

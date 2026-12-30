@@ -761,7 +761,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 #settings #own-music-allow:not(:focus-visible) {
 	color: var(--ui-amber);
 }
-/* Player-supplied local music (#3581): per-moment status list and active lamp. */
+/* Player-supplied local music (#3581, #3744): per-moment slots and active lamp. */
 #own-music-pick b {
 	font-weight: var(--ui-weight);
 	color: var(--ui-amber);
@@ -775,10 +775,7 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 #own-music-list {
 	border-top: 1px solid var(--ui-frame-dim);
 	border-bottom: 1px solid var(--ui-frame-dim);
-	padding: var(--ui-space-1) 0;
-}
-#own-music-list li + li {
-	border-top: 1px solid var(--ui-ghost);
+	padding: var(--ui-space-2) 0;
 }
 .own-music-moment {
 	font-weight: var(--ui-weight);
@@ -786,17 +783,42 @@ body[data-prompts] :is(#repair-radial, #use-hold) .say {
 }
 .own-music-state {
 	font-size: var(--ui-step--1);
+	font-weight: 400;
 	color: var(--ui-phos-dim);
 	text-transform: none;
+	letter-spacing: normal;
 }
-#own-music-list li.own-music-custom .own-music-state {
+.own-music-slot-sub {
+	font-size: var(--ui-step--1);
+	font-weight: 400;
+	text-transform: none;
+	letter-spacing: normal;
+}
+.own-music-placeholder {
+	color: var(--ui-phos-dim);
+	font-style: italic;
+	opacity: 0.82;
+}
+.own-music-track {
 	color: var(--ui-amber);
 	font-weight: var(--ui-weight);
 }
-.own-music-file {
-	font-size: var(--ui-step--1);
-	color: var(--ui-phos-dim);
-	text-transform: none;
+.own-music-warn {
+	color: var(--ui-amber);
+}
+#own-music-list li.own-music-custom .own-music-state,
+#own-music-list li.own-music-attention .own-music-state {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+#settings .own-music-slot-pick:focus-visible .own-music-moment,
+#settings .own-music-slot-pick:focus-visible .own-music-state,
+#settings .own-music-slot-pick:focus-visible .own-music-slot-sub {
+	color: #000;
+	opacity: 1;
+}
+#settings .own-music-slot-reset:disabled {
+	background: var(--ui-frame-dim);
 }
 #settings .settings-about {
 	font-size: var(--ui-step--1);
@@ -1741,6 +1763,27 @@ body.impact #scene {
 	color: var(--ui-amber);
 	font-weight: var(--ui-weight);
 }
+/* Active board tab & speedrun summary (#3750). */
+#hiscores-tabs button[aria-selected='true'],
+#earth-scores .scores-tabs button[aria-selected='true'] {
+	background: var(--ui-amber);
+	color: var(--ui-amber);
+}
+#hiscores-tabs button[aria-selected='true']:focus-visible,
+#earth-scores .scores-tabs button[aria-selected='true']:focus-visible {
+	background: var(--ui-focus);
+	color: #000;
+}
+#hiscores-best {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+#earth-scores .speed-summary {
+	color: var(--ui-phos);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.08em;
+}
 /* Endless's wave counter (#1590): amber capitals in the pips' place, ink-outlined. */
 #waves .counter {
 	color: var(--ui-amber);
@@ -2130,7 +2173,8 @@ body[data-telemetry='boot'] #lock {
 		padding-right: 0.6rem;
 		font-size: clamp(0.7rem, 2.3vmin, 1rem);
 	}
-	#economy .chip .price::after {
+	#economy .chip .price::after,
+	#economy[data-money='scrap'] .chip .price:not(.word)::after {
 		content: none;
 	}
 	#economy .chip .note {

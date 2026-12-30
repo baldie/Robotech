@@ -271,12 +271,33 @@ describe('createFilmAudio (#310)', () => {
 		expect(second!.started![0]).toBeCloseTo(end, 6);
 	});
 
-	it('tears the breach with a big explosion and the double alarm (#390)', async () => {
+	it('tears the breach with an explosion (taking turns with extra_explosion) and the double alarm (#390, #3743)', async () => {
 		const { film, attach, played } = setup({ ambience: null });
 		await attach();
 		film.breachTorn();
-		expect(played()[0]).toBe('explosion');
-		expect(played().slice(1)).toEqual(['sdf1_alarm', 'sdf1_alarm']);
+		film.breachTorn();
+		expect(played()).toEqual([
+			'explosion',
+			'sdf1_alarm',
+			'sdf1_alarm',
+			'extra_explosion',
+			'sdf1_alarm',
+			'sdf1_alarm'
+		]);
+	});
+
+	it('alternates carBlast between explosion and extra_explosion, matched to loudness (#479, #3743)', async () => {
+		const { film, ctx, attach, played } = setup({ ambience: null });
+		await attach();
+		film.carBlast(0.8, -0.3);
+		film.carBlast(0.8, 0.3);
+		expect(played()).toEqual(['explosion', 'extra_explosion']);
+		expect(ctx.sources[1]!.started).toEqual([0, 0]);
+		const env = ctx.sources[1]!.connected[0] as Gain;
+		expect(env.gain.events[1]![1]).toBeCloseTo(
+			filmGain('extra_explosion', FILM_USES.carBlast.lufs) * 0.8,
+			9
+		);
 	});
 
 	it('plays a footfall from the foot’s landing, at its strength, and a landing slower', async () => {
@@ -310,21 +331,23 @@ describe('createFilmAudio (#310)', () => {
 		expect(ctx.sources).toHaveLength(0);
 	});
 
-	it('keeps the kill seam playable, and counts each use', async () => {
+	it('keeps the kill seam playable, takes turns with extra_explosion (#3743), and counts each use', async () => {
 		const { film, attach, played } = setup({ ambience: null });
 		await attach();
 		film.kill();
 		film.kill();
-		expect(played()).toEqual(['explosion', 'explosion']);
-		expect(film.plays().kill).toBe(2);
+		film.kill();
+		expect(played()).toEqual(['explosion', 'extra_explosion', 'explosion']);
+		expect(film.plays().kill).toBe(3);
 		const old = setup({ ambience: null, set: PREVIOUS_SFX });
 		await old.attach();
 		old.film.kill();
 		old.film.kill();
-		expect(old.played()).toEqual(['big_explosion', 'big_explosion2']);
+		old.film.kill();
+		expect(old.played()).toEqual(['big_explosion', 'big_explosion2', 'extra_explosion']);
 	});
 
-	it('pops a small quick explosion for a missile burst, one for bursts close together (#221)', async () => {
+	it('pops a small quick explosion for a missile burst, alternating with extra_explosion, one for bursts close together (#221, #3743)', async () => {
 		const { film, ctx, attach, played } = setup({ ambience: null });
 		await attach();
 		film.missileBurst();
@@ -332,11 +355,11 @@ describe('createFilmAudio (#310)', () => {
 		expect(played()).toEqual(['explosion']);
 		ctx.currentTime = 0.2;
 		film.missileBurst();
-		expect(played()).toEqual(['explosion', 'explosion']);
+		expect(played()).toEqual(['explosion', 'extra_explosion']);
 		for (const source of ctx.sources) expect(source.playbackRate.value).toBeGreaterThan(1.3);
 	});
 
-	it('with ?newsfx=off, the film’s two explosions take missile bursts in turn', async () => {
+	it('with ?newsfx=off, the film’s explosions and extra_explosion take missile bursts in turn', async () => {
 		const { film, ctx, attach, played } = setup({ ambience: null, set: PREVIOUS_SFX });
 		await attach();
 		film.missileBurst();
@@ -344,7 +367,9 @@ describe('createFilmAudio (#310)', () => {
 		expect(played()).toEqual(['big_explosion']);
 		ctx.currentTime = 0.2;
 		film.missileBurst();
-		expect(played()).toEqual(['big_explosion', 'big_explosion2']);
+		ctx.currentTime = 0.4;
+		film.missileBurst();
+		expect(played()).toEqual(['big_explosion', 'big_explosion2', 'extra_explosion']);
 		// Sped up: small, quick.
 		for (const source of ctx.sources) expect(source.playbackRate.value).toBeGreaterThan(1.3);
 	});
@@ -509,21 +534,27 @@ describe('createFilmAudio (#310)', () => {
 			expect(film.plays().hop).toBe(3);
 		});
 
-		it('blows a building up with its own explosion, by its distance and side', async () => {
+		it('blows a building up with its own explosion and extra_explosion in turn, by distance and side (#3743)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();
 			film.buildingBlast(0.5, -0.4);
 			film.buildingBlast(0, 0);
-			expect(played()).toEqual(['building_explosion']);
+			film.buildingBlast(0.5, 0.2);
+			expect(played()).toEqual(['building_explosion', 'extra_explosion']);
 			const env = ctx.sources[0]!.connected[0] as Gain;
 			expect(env.gain.events[1]![1]).toBeCloseTo(
 				filmGain('building_explosion', FILM_USES.buildingBlast.lufs) * 0.5,
 				9
 			);
 			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
+			const secondEnv = ctx.sources[1]!.connected[0] as Gain;
+			expect(secondEnv.gain.events[1]![1]).toBeCloseTo(
+				filmGain('extra_explosion', FILM_USES.buildingBlast.lufs) * 0.5,
+				9
+			);
 		});
 
-		it('brings a blast back off the hull as its own clip, dulled, on its side, and the blast itself is as it was (#3129)', async () => {
+		it('brings a blast back off the hull as the take that played, dulled, on its side, and the blast itself is as it was (#3129, #3743)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();
 			class Filter extends Node {
@@ -536,20 +567,35 @@ describe('createFilmAudio (#310)', () => {
 			film.hullEcho({ of: 'kill', level: 0.5, pan: -0.4, cutoffHz: 440, rate: 0.85 });
 			film.hullEcho({ of: 'buildingBlast', level: 1, pan: 0, cutoffHz: 700, rate: 0.85 });
 			film.kill();
-			expect(played()).toEqual(['explosion', 'explosion', 'building_explosion', 'explosion']);
-			expect(film.plays()).toMatchObject({ kill: 2, hullEcho: 2, buildingBlast: 0 });
+			film.hullEcho({ of: 'kill', level: 0.5, pan: 0.3, cutoffHz: 500, rate: 0.85 });
+			expect(played()).toEqual([
+				'explosion',
+				'explosion',
+				'building_explosion',
+				'extra_explosion',
+				'extra_explosion'
+			]);
+			expect(film.plays()).toMatchObject({ kill: 2, hullEcho: 3, buildingBlast: 0 });
 			const filter = ctx.sources[1]!.connected[0] as Filter;
 			expect([filter.type, filter.frequency.value]).toEqual(['lowpass', 440]);
 			const env = filter.connected[0] as Gain;
 			const peak = (g: Gain) => g.gain.events[1]![1];
 			expect(peak(env)).toBeCloseTo(filmGain('explosion', FILM_USES.hullEcho.lufs) * 0.5, 9);
 			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
-			// Neither kill goes through the filter, and both are as loud as ever.
-			for (const i of [0, 3])
-				expect(peak(ctx.sources[i]!.connected[0] as Gain)).toBeCloseTo(
-					filmGain('explosion', FILM_USES.kill.lufs),
-					9
-				);
+			// Neither kill goes through the filter, and both land at kill loudness.
+			expect(peak(ctx.sources[0]!.connected[0] as Gain)).toBeCloseTo(
+				filmGain('explosion', FILM_USES.kill.lufs),
+				9
+			);
+			expect(peak(ctx.sources[3]!.connected[0] as Gain)).toBeCloseTo(
+				filmGain('extra_explosion', FILM_USES.kill.lufs),
+				9
+			);
+			const secondEchoEnv = (ctx.sources[4]!.connected[0] as Filter).connected[0] as Gain;
+			expect(peak(secondEchoEnv)).toBeCloseTo(
+				filmGain('extra_explosion', FILM_USES.hullEcho.lufs) * 0.5,
+				9
+			);
 		});
 
 		it('clicks Minmei’s disc into the boombox once, by its distance and side, and not with ?newsfx=off (#881)', async () => {

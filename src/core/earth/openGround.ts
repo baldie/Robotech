@@ -164,6 +164,12 @@ export function aboutOf(s: Shape): number[] {
 	return [r.x0 - by, r.x1 + by, r.z0 - by, r.z1 + by];
 }
 
+/** `aboutOf`, as a rect: what `planGrid` files a shape under. */
+export const shapeRect = (s: Shape): Rect => {
+	const [x0, x1, z0, z1] = aboutOf(s) as [number, number, number, number];
+	return { x0, x1, z0, z1 };
+};
+
 /** Whether the line a→b keeps right out of the rect at `i` in `about` (`aboutOf`, one after another), so nothing in there is met. */
 export const misses = (about: readonly number[], i: number, a: Spot, b: Spot): boolean =>
 	(a.x <= about[i]! && b.x <= about[i]!) ||
@@ -190,6 +196,87 @@ export interface Reach {
 /** Whether `q` is in `reach`, but for rounding. */
 const within = (q: Spot, reach: Reach | undefined) =>
 	!reach || apart(q, reach.from) <= reach.most + 1e-9;
+
+/** A 2D cell grid over plan-space rects: exact same hits as a linear scan, without scanning the whole town. */
+export interface PlanGrid<T> {
+	/** Every item whose rect covers `(x, z)`, in insertion order. */
+	at(x: number, z: number): readonly T[];
+	/** Calls `fn` once per item whose rect overlaps `[x0, x1] × [z0, z1]`. */
+	inRect(
+		x0: number,
+		x1: number,
+		z0: number,
+		z1: number,
+		fn: (item: T, index: number) => void
+	): void;
+}
+
+export function planGrid<T>(
+	items: readonly T[],
+	rectOf: (item: T) => Rect,
+	cell = 24
+): PlanGrid<T> {
+	const cells = new Map<number, number[]>();
+	const key = (cx: number, cz: number) => (cx + 10_000) * 20_000 + (cz + 10_000);
+	for (let idx = 0; idx < items.length; idx++) {
+		const r = rectOf(items[idx]!);
+		const cx0 = Math.floor(r.x0 / cell);
+		const cx1 = Math.floor(r.x1 / cell);
+		const cz0 = Math.floor(r.z0 / cell);
+		const cz1 = Math.floor(r.z1 / cell);
+		for (let cx = cx0; cx <= cx1; cx++)
+			for (let cz = cz0; cz <= cz1; cz++) {
+				const k = key(cx, cz);
+				let list = cells.get(k);
+				if (!list) cells.set(k, (list = []));
+				list.push(idx);
+			}
+	}
+	const byCell = new Map<number, readonly T[]>();
+	for (const [k, list] of cells)
+		byCell.set(
+			k,
+			list.map((i) => items[i]!)
+		);
+	const EMPTY: readonly T[] = [];
+	const seen = new Int32Array(items.length);
+	let stamp = 0;
+	return {
+		at(x, z) {
+			return byCell.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? EMPTY;
+		},
+		inRect(x0, x1, z0, z1, fn) {
+			const cx0 = Math.floor(x0 / cell);
+			const cx1 = Math.floor(x1 / cell);
+			const cz0 = Math.floor(z0 / cell);
+			const cz1 = Math.floor(z1 / cell);
+			if (cx0 === cx1 && cz0 === cz1) {
+				const list = cells.get(key(cx0, cz0));
+				if (!list) return;
+				for (let i = 0; i < list.length; i++) {
+					const idx = list[i]!;
+					fn(items[idx]!, idx);
+				}
+				return;
+			}
+			if (++stamp === 0x7fffffff) {
+				seen.fill(0);
+				stamp = 1;
+			}
+			for (let cx = cx0; cx <= cx1; cx++)
+				for (let cz = cz0; cz <= cz1; cz++) {
+					const list = cells.get(key(cx, cz));
+					if (!list) continue;
+					for (let i = 0; i < list.length; i++) {
+						const idx = list[i]!;
+						if (seen[idx] === stamp) continue;
+						seen[idx] = stamp;
+						fn(items[idx]!, idx);
+					}
+				}
+		}
+	};
+}
 
 /**
  * The nearest spot to `p` that is in none of `shapes` (`p` itself when it is in none), of
@@ -291,6 +378,8 @@ export function openGround(
 		if (r.x > EDGE_WIDE || r.z > EDGE_WIDE) continue;
 		const { center: c } = box;
 		const top = c.y + r.y;
+		// A garage door sunk underground when open (#3435) is no obstacle at all.
+		if (top <= 0) continue;
 		const it: Standing = {
 			...(plan ? boundsOf(plan) : { x0: c.x - r.x, x1: c.x + r.x, z0: c.z - r.z, z1: c.z + r.z }),
 			top,
@@ -327,6 +416,7 @@ export function openGround(
 		}
 	}
 	standing.push(...homes.values());
+	const lowGrid = planGrid(low, (r) => r);
 	const piles: RubbleShape[] = fallen.map((id) => rubbleShape(layout, id));
 	return openFloor({
 		bounds: grown(ground, -OPEN_GROUND.edge),
@@ -334,7 +424,8 @@ export function openGround(
 		standing,
 		height(x, z) {
 			let y = groundTop(layout, x, z);
-			for (const r of low) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) y = Math.max(y, r.top);
+			for (const r of lowGrid.at(x, z))
+				if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) y = Math.max(y, r.top);
 			for (const p of piles) y = Math.max(y, pileLieAt(p, x, z) ?? y);
 			return y;
 		}
@@ -357,14 +448,15 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		standing.map((r) => (r.plan ? planShape(r.plan, by) : rectShape(grown(r, by))));
 	const hard = shaped(body);
 	const wide = shaped(body + OPEN_GROUND.clear);
+	const hardGrid = planGrid(hard, shapeRect);
+	const wideGrid = planGrid(wide, shapeRect);
 	const lumps = lumpsOf(wide);
 	const corners: Corner[] = wide.flatMap((s, k) =>
 		s.corners
-			.filter((c) => inside(boundary, c) && !wide.some((o) => inside(o, c)))
+			.filter((c) => inside(boundary, c) && !wideGrid.at(c.x, c.z).some((o) => inside(o, c)))
 			.map((c) => ({ ...c, lump: lumps[k]! }))
 	);
 	const about = wide.flatMap(aboutOf);
-	const nigh = hard.flatMap(aboutOf);
 	const seen: (Int32Array | undefined)[] = [];
 	const byLump = new Map<number, number[]>();
 	corners.forEach((c, k) => {
@@ -376,16 +468,22 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 	/** The lump the line a→b first runs into; null when it is clear. */
 	const blocker = (a: Spot, b: Spot): number | null => {
 		let best = Infinity;
+		let bestK = Infinity;
 		let hit: number | null = null;
-		for (let k = 0, i = 0; k < wide.length; k++, i += 4) {
-			// Most are nowhere near it.
-			if (misses(about, i, a, b)) continue;
-			const t = enters(wide[k]!, a, b);
-			if (t !== null && t < best) {
+		const x0 = Math.min(a.x, b.x);
+		const x1 = Math.max(a.x, b.x);
+		const z0 = Math.min(a.z, b.z);
+		const z1 = Math.max(a.z, b.z);
+		wideGrid.inRect(x0, x1, z0, z1, (shape, k) => {
+			// Many that share its cells are still nowhere near it.
+			if (misses(about, k * 4, a, b)) return;
+			const t = enters(shape, a, b);
+			if (t !== null && (t < best || (t === best && k < bestK))) {
 				best = t;
+				bestK = k;
 				hit = lumps[k]!;
 			}
-		}
+		});
 		return hit;
 	};
 	/** `blocker` from one corner to another, each worked out once: what stands here never moves. */
@@ -398,21 +496,18 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		x: Math.min(Math.max(p.x, bounds.x0), bounds.x1),
 		z: Math.min(Math.max(p.z, bounds.z0), bounds.z1)
 	});
-	/** Out of `shapes`, wherever that is; where there is no way out of them at all, where it was. */
+	/** Out of `shapes` (`grid` holds the same), wherever that is; where there is no way out of them at all, where it was. */
 	const clear = (
 		shapes: readonly Shape[],
-		near: readonly number[],
+		grid: PlanGrid<Shape>,
 		p: Spot,
 		pad: number,
 		reach?: Reach
 	) => {
-		let held = false;
-		for (let k = 0, i = 0; !held && k < shapes.length; k++, i += 4)
-			held = !misses(near, i, p, p) && inside(shapes[k]!, p);
-		if (!held) return p;
+		if (!grid.at(p.x, p.z).some((s) => inside(s, p))) return p;
 		return pushed(shapes, p, pad, reach) ?? (reach && pushed(shapes, p, pad)) ?? p;
 	};
-	const free = (p: Spot) => clear(wide, about, bounded(p), 1e-3);
+	const free = (p: Spot) => clear(wide, wideGrid, bounded(p), 1e-3);
 
 	const way = (from: Spot, to: Spot): Spot[] => {
 		const a = free(from);
@@ -488,29 +583,73 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		free,
 		way,
 		straight: (a, b) => blocker(a, b) === null,
-		out: (p, reach) => clear(hard, nigh, bounded(p), 0, reach),
+		out: (p, reach) => clear(hard, hardGrid, bounded(p), 0, reach),
 		height
 	};
 }
 
-const made = new WeakMap<World, { readonly key: string; readonly ground: OpenGround }>();
+/** Whether `fallen` marks the exact same building ids as `down` (no allocations on hit). */
+export function sameFallen(
+	buildings: number,
+	fallen: (building: number) => boolean,
+	down: readonly number[]
+): boolean {
+	let n = 0;
+	for (let k = 0; k < buildings; k++) {
+		if (!fallen(k)) continue;
+		if (down[n] !== k) return false;
+		n++;
+	}
+	return n === down.length;
+}
 
-/** `world`'s open ground as it stands now: made again only when a building comes down or a prop goes. */
+const made = new WeakMap<
+	World,
+	{
+		readonly down: readonly number[];
+		readonly gone: number;
+		/** Which of `doorsOf` stood open. */
+		readonly open: readonly boolean[];
+		readonly ground: OpenGround;
+	}
+>();
+
+const garageDoors = new WeakMap<World, readonly WorldBox[]>();
+
+/** `world`'s garage doors, found once: every foe asks for the ground every step, and a town has thousands of boxes. */
+function doorsOf(world: World): readonly WorldBox[] {
+	let found = garageDoors.get(world);
+	if (!found) garageDoors.set(world, (found = world.boxes.filter((e) => e.garage !== undefined)));
+	return found;
+}
+
+/** An open garage door is parked under the ground. */
+const isOpen = (door: WorldBox) => door.box.center.y < 0;
+
+/** `world`'s open ground as it stands now: made again only when a building comes down, a prop goes or a garage opens. */
 export function openGroundOf(
 	layout: CityLayout,
 	world: World,
 	fallen: (building: number) => boolean = () => false
 ): OpenGround {
-	const down = layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : []));
-	const key = `${down.join()}:${world.gone?.size ?? 0}`;
+	const gone = world.gone?.size ?? 0;
+	const doors = doorsOf(world);
 	const kept = made.get(world);
-	if (kept?.key === key) return kept.ground;
+	if (
+		kept &&
+		kept.gone === gone &&
+		doors.every((d, k) => isOpen(d) === kept.open[k]) &&
+		sameFallen(layout.buildings.length, fallen, kept.down)
+	)
+		return kept.ground;
+	const down: number[] = [];
+	for (let k = 0; k < layout.buildings.length; k++) if (fallen(k)) down.push(k);
 	const ground = openGround(
 		layout,
 		world.boxes.filter((e) => !isGone(world, e)),
 		down
 	);
-	made.set(world, { key, ground });
+	made.set(world, { down, gone, open: doors.map(isOpen), ground });
 	return ground;
 }
 

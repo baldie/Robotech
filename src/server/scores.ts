@@ -79,6 +79,9 @@ export function fileStore(path: string, fs: FileStoreFs = NODE_FS): ScoreStore {
 /** Earth's board's file (#2906), beside the city's. */
 export const earthFile = (path: string): string => path.replace(/(\.json)?$/, '.earth$1');
 
+/** Fastest runs board's file (#3750), beside the city's. */
+export const speedFile = (path: string): string => path.replace(/(\.json)?$/, '.speed$1');
+
 export type PostResult =
 	| { readonly entry: BoardEntry; readonly rank: number | null; readonly view: BoardView }
 	| { readonly refused: PostRefusal };
@@ -99,10 +102,10 @@ export function createScoreBoard(options: {
 	const store = options.store ?? memoryStore();
 	const newId = options.newId ?? randomUUID;
 	const list = options.list ?? 'city';
-	let entries = sortedLoad(store);
+	let entries = sortedLoad(store, list);
 	return {
 		list,
-		view: () => boardView(entries),
+		view: () => boardView(entries, list),
 		post(post, now) {
 			const refused = postRefusal(post, list);
 			if (refused) return { refused };
@@ -116,7 +119,7 @@ export function createScoreBoard(options: {
 				date: now.toISOString(),
 				build: post.build
 			};
-			const placed = rankOnBoard(entries, entry);
+			const placed = rankOnBoard(entries, entry, list);
 			if (placed.rank !== null) {
 				entries = placed.entries;
 				try {
@@ -126,15 +129,15 @@ export function createScoreBoard(options: {
 					console.warn('High scores: could not save the board', e);
 				}
 			}
-			return { entry, rank: placed.rank, view: boardView(entries) };
+			return { entry, rank: placed.rank, view: boardView(entries, list) };
 		}
 	};
 }
 
 /** The stored lines, ranked and cut to the top 100 (a hand-edited file may hold more). */
-function sortedLoad(store: ScoreStore): readonly BoardEntry[] {
+function sortedLoad(store: ScoreStore, list: BoardList): readonly BoardEntry[] {
 	let out: readonly BoardEntry[] = [];
-	for (const e of store.load()) out = rankOnBoard(out, e).entries;
+	for (const e of store.load()) out = rankOnBoard(out, e, list).entries;
 	return out;
 }
 
