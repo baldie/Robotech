@@ -35,7 +35,7 @@ export const onPaving = ({ streets }: Pick<CityLayout, 'streets'>, { x, z }: Spo
 
 /** Clear of a house's lot, a drive or a plant by this much (m); how far apart a way is felt out (m). */
 const CLEAR = 0.3;
-const STEP = 1.5;
+const STEP = 0.25;
 /** What it stands on is the land itself to within this (m): not a car, a fallen lamp or a pile. */
 const FLAT = 0.05;
 /** Where round a spot it is felt out. */
