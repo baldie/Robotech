@@ -14,16 +14,17 @@
  * Engine-free, nothing random, no clock: the same world gives the same way.
  */
 import { groundTop } from '../city/ground';
-import type { CityLayout, Rect } from '../city/layout';
+import type { Building, CityLayout, Rect } from '../city/layout';
 import { pileLieAt, rubbleShape, type RubbleShape } from '../city/ruin';
 import { isPanel } from '../city/breakables';
+import { placeRect } from '../city/prefabs';
 import { reachOf } from '../collision/reach';
 import type { Vec3 } from '../math';
 import { LAYER } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { isGone, type World, type WorldBox } from '../world/world';
 import { isHomeId } from './homePrefabs';
-import { isOpenRuinId, isRuinId } from './ruinPlans';
+import { isRuinId, openRuin } from './ruinPlans';
 
 /** A spot on plan. */
 export interface Spot {
@@ -32,8 +33,12 @@ export interface Spot {
 }
 
 export const OPEN_GROUND = {
-	/** A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never scrapes along. */
-	body: 2.3,
+	/**
+	 * A body's middle keeps this far off what stands (m); its way is laid `clear` further out, so it never
+	 * scrapes along. Over half a Scout's 3.75 m width, and little enough that it gets between the gas
+	 * station's pumps, 4.5 m apart (#3963).
+	 */
+	body: 2.05,
 	clear: 0.15,
 	/** What is no taller than this it climbs over (m): a car, a van, a lamp post lying down. */
 	climb: 2.1,
@@ -284,10 +289,18 @@ export function planGrid<T>(
  * The nearest spot to `p` that is in none of `shapes` (`p` itself when it is in none), of
  * those in `reach`; null when none is. It is off a side of one it is inside, or, in a
  * notch, where two of their sides cross (#3554): a side of one alone could be right
- * through to its far one. A shape met on the way out counts as one it is in.
+ * through to its far one. A shape met on the way out counts as one it is in. `near` gives
+ * those of `shapes` that could hold a spot, in the same order (`PlanGrid.at`): many spots
+ * are tried, and a town has hundreds of shapes (#3963).
  */
-export function pushed(shapes: readonly Shape[], p: Spot, pad: number, reach?: Reach): Spot | null {
-	const holding = (q: Spot) => shapes.filter((o) => inside(o, q));
+export function pushed(
+	shapes: readonly Shape[],
+	p: Spot,
+	pad: number,
+	reach?: Reach,
+	near: (q: Spot) => readonly Shape[] = () => shapes
+): Spot | null {
+	const holding = (q: Spot) => near(q).filter((o) => inside(o, q));
 	const held = holding(p);
 	if (!held.length) return p;
 	for (;;) {
@@ -353,6 +366,15 @@ export function lumpsOf(shapes: readonly Shape[]): number[] {
 	return shapes.map((_, k) => root(k));
 }
 
+/** Whether `at` is in a part of the standing ruin `prefab` that ground Invid cannot get into: all of it, but for an open one. */
+function enclosed({ id, x, z, yaw }: NonNullable<Building['prefab']>, at: Spot): boolean {
+	const open = openRuin(id);
+	if (!open) return true;
+	if (!open.shut) return false;
+	const r = placeRect(open.shut, x, z, yaw);
+	return at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1;
+}
+
 /**
  * The open ground of `layout` with `boxes` standing on it, less the buildings
  * `fallen`. Made for a world as it stands: `openGroundOf` keeps it.
@@ -391,10 +413,10 @@ export function openGround(
 		};
 		const prefab = building !== undefined ? layout.buildings[building]?.prefab : undefined;
 		const home = !!prefab && isHomeId(prefab.id);
-		// Enclosed ruins merge into one footprint like homes (narrow doors keep ground Invid out,
-		// so un-merging them only adds unreachable interior islands); open ruins (water tower,
-		// gas station) stay as separate parts so ground Invid walk between legs and under canopies (#3963).
-		const closedRuin = !!prefab && isRuinId(prefab.id) && !isOpenRuinId(prefab.id);
+		// An enclosed ruin is one thing to go round, like a home: its doorways are too narrow for ground Invid.
+		// An open one (water tower, gas station) is its separate parts, so they walk between its legs and
+		// under its canopy, but for the shop at the back of the gas station, which is enclosed too (#3963).
+		const closedRuin = !!prefab && isRuinId(prefab.id) && enclosed(prefab, c);
 		const wall =
 			(closedRuin || Math.min(r.x, r.z) > 0.5) &&
 			top > by.climb &&
@@ -511,7 +533,10 @@ export function openFloor({ bounds, body, standing, height }: Floor): OpenGround
 		reach?: Reach
 	) => {
 		if (!grid.at(p.x, p.z).some((s) => inside(s, p))) return p;
-		return pushed(shapes, p, pad, reach) ?? (reach && pushed(shapes, p, pad)) ?? p;
+		const near = (q: Spot) => grid.at(q.x, q.z);
+		return (
+			pushed(shapes, p, pad, reach, near) ?? (reach && pushed(shapes, p, pad, undefined, near)) ?? p
+		);
 	};
 	const free = (p: Spot) => clear(wide, wideGrid, bounded(p), 1e-3);
 
