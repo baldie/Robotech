@@ -25,10 +25,10 @@ import type { TownDoor } from './swingDoors';
 
 export const RIDER_MARK: HoleMark = { size: 0.35, scatter: 0.1, on: 0.06 };
 
-/** The rider's rounds of this step that landed on the world: not one a pane, a foe or the sky took. */
+/** The rider's rounds of this step that landed on the world: not one a pane, a tree, a foe or the sky took. */
 export function riderShots(step: Pick<RunStep, 'blaster' | 'armour'>): HoleShot[] {
 	return [step.blaster?.shot, step.armour?.shot].flatMap((shot) =>
-		shot?.lands === 'world' && !shot.pane
+		shot?.lands === 'world' && !shot.pane && !shot.tree
 			? [{ from: shot.from, to: shot.to, travelMs: shot.travelMs, mark: RIDER_MARK }]
 			: []
 	);

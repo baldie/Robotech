@@ -1,7 +1,14 @@
 import { drawFrom } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
-import { NATURE_COVER_IDS, NATURE_OPEN_IDS, NATURE_SOLID_DRESSING_IDS } from '../earth/naturePlans';
+import {
+	isNatureTree,
+	NATURE_COVER_IDS,
+	NATURE_OPEN_IDS,
+	NATURE_SOLID_DRESSING_IDS,
+	NATURE_TRUNK_RADIUS,
+	type NatureTreeId
+} from '../earth/naturePlans';
 import type { Placement } from './dressing';
 import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, postAt, type ItemRef } from './kits';
 
@@ -444,6 +451,12 @@ const CELL = 32;
 /** A tree's trunk radius at scale 1, metres: what a mover runs into (#413). */
 export const TRUNK = 0.35;
 
+/** How far from a tree's middle (m) its trunk's box reaches (world/city), at its corners. */
+const trunkReach = ({ item, scale }: Placement): number =>
+	(isNatureTree(item) ? NATURE_TRUNK_RADIUS[item.slice('nature/'.length) as NatureTreeId] : TRUNK) *
+	scale *
+	Math.SQRT2;
+
 /** The space a mover sweeps (core/city/breakThrough Body). */
 export interface ThroughBody {
 	readonly reach: number;
@@ -864,9 +877,11 @@ export class Breakables {
 	 * A round from `from` that lands at `to` (#480): the first standing tree it
 	 * strikes on the way, if any, takes it. Enough rounds and the tree falls
 	 * away from the shooter, burning, as the round lands (`now + travelMs`).
-	 * Null if it struck no tree, or tree fire is off.
+	 * Null if it struck no tree, or tree fire is off. `close`: a gun that can
+	 * stand among a tree's boughs (the Cyclone's armour, #3988) strikes that
+	 * tree only at its trunk, not with every round fired from there.
 	 */
-	shoot(from: Vec3, to: Vec3, now: number, travelMs = 0): TreeStrike | null {
+	shoot(from: Vec3, to: Vec3, now: number, travelMs = 0, close = false): TreeStrike | null {
 		if (!this.treeFire) return null;
 		const dx = to.x - from.x,
 			dy = to.y - from.y,
@@ -887,10 +902,11 @@ export class Breakables {
 			for (const p of this.grid.get(key) ?? []) {
 				if (this.isBroken(p) || this.goneBy(p) || breakKindOf(p.item) !== 'tree') continue;
 				const [w, h, d] = itemSize(p.item);
-				const r = Math.max(TRUNK, Math.min(w, d) * 0.5 * TREE_HEALTH.girth) * p.scale;
+				let r = Math.max(TRUNK, Math.min(w, d) * 0.5 * TREE_HEALTH.girth) * p.scale;
 				// Where the line (in plan) first comes within r of the trunk's line.
 				const fx = from.x - p.x,
 					fz = from.z - p.z;
+				if (close && fx * fx + fz * fz < r * r) r = trunkReach(p);
 				const a = dx * dx + dz * dz;
 				const b = 2 * (fx * dx + fz * dz);
 				const c = fx * fx + fz * fz - r * r;

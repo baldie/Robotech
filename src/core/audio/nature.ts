@@ -329,7 +329,7 @@ type Step = Pick<RunStep, 'blaster' | 'armour' | 'foot' | 'drive'> & {
 /** The step's shots that landed on a rock. */
 export function rockShots(step: Step, placements: readonly Placement[]): NatureHit[] {
 	return [step.blaster?.shot, step.armour?.shot].flatMap((shot) =>
-		shot?.lands === 'world' && !shot.pane && onRock(placements, shot.to, BOLT)
+		shot?.lands === 'world' && !shot.pane && !shot.tree && onRock(placements, shot.to, BOLT)
 			? [{ kind: 'rock' as const, at: shot.to, force: 1, delayMs: shot.travelMs }]
 			: []
 	);
