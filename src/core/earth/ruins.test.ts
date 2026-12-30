@@ -230,15 +230,22 @@ describe('standing ruins in the Earth town (#3405)', () => {
 		}
 	);
 
-	it.each([1, 5, 7, 9])(
-		'one Invid Scout hits a pilot standing beside the gas station’s left rear pillar (#3995, seed %i)',
-		(seed) => {
+	it.each([
+		// The left rear canopy pillar is between them and the nearest spot to them a Scout can stand on.
+		['ruin-gas', -3.5, -2, 22, 1],
+		['ruin-gas', -3.5, -2, 22, 5],
+		['ruin-gas', -3.5, -2, 22, 7],
+		['ruin-gas', -3.5, -2, 22, 9],
+		// In at a window: it must step along the wall, not push at it, though they are in reach.
+		['ruin-shell', -5.64, -4.15, -22, 5]
+	] as const)(
+		'one Invid Scout steps to where its claw can get at a pilot in %s (%d, %d) (#3995, from %d m, seed %i)',
+		(kind, lx, lz, off, seed) => {
 			const { sim } = townOf(seed);
 			const town = buildCityRules(dataOf(seed), code, { sim });
-			const b = sim.layout.buildings.find((x) => x.prefab?.id === 'ruin-gas')!;
-			// The pillar is between them and the nearest spot to them a Scout can stand on.
-			const pilotAt = ruinPoint(b, -3.5, 0, -2);
-			const from = ruinPoint(b, -3.5, 0, 20);
+			const b = sim.layout.buildings.find((x) => x.prefab?.id === kind)!;
+			const pilotAt = ruinPoint(b, lx, 0, lz);
+			const from = ruinPoint(b, lx, 0, lz + off);
 			const yaw = Math.atan2(pilotAt.x - from.x, pilotAt.z - from.z);
 			const scout = scoutAt(town.scouts!.world, from, yaw);
 			const alert = { ...scout.alert, state: 'heard' as const, at: pilotAt };
@@ -253,7 +260,7 @@ describe('standing ruins in the Earth town (#3405)', () => {
 				// With a claw: a disc (#3895) does not make them safe for a while.
 				hit = pilotInvincible(run);
 			}
-			expect(hit, `seed ${seed}: Invid Scout hits pilot`).toBe(true);
+			expect(hit, `${kind}, seed ${seed}: Invid Scout hits pilot`).toBe(true);
 		}
 	);
 
