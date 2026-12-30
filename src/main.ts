@@ -351,6 +351,7 @@ import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
+import { wireRegisAudio } from './ui/regisAudio.wire';
 import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
@@ -3073,6 +3074,7 @@ const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
 const earthCells = wireEarthCellAudio(earthSoundDeps);
 const pilotDown = wirePilotDownAudio(earthSoundDeps);
+const regisVoice = wireRegisAudio(earthSoundDeps);
 const earthSounds = wireSounds(earthSoundDeps, [
 	armourChange,
 	armourJets,
@@ -3080,7 +3082,8 @@ const earthSounds = wireSounds(earthSoundDeps, [
 	rustle,
 	invidVoiceWire,
 	earthCells,
-	pilotDown
+	pilotDown,
+	regisVoice
 ]);
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
@@ -7433,8 +7436,8 @@ engine.runRenderLoop(() => {
 			ended: audioEnded || down !== null,
 			muted: soundtrack.isMuted()
 		});
-		// The soundtrack dips under it, and under Minmei's song near the stereo: one call a frame for both.
-		soundtrack.duck(musicDuck(cassetteHeard), musicDuck(heard));
+		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#3917): one call a frame for all.
+		soundtrack.duck(Math.min(musicDuck(cassetteHeard), regisVoice.music()), musicDuck(heard));
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;

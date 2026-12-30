@@ -8,6 +8,6 @@ export default toggle({
 	on: 'on',
 	label: 'The Regis takes over',
 	about:
-		'On Earth, now and then the Invid Regis takes over one of the Invid, most often a Soldier: it stops, turns and gestures while she speaks through it, a light over its head, and it does not attack. No voice yet',
+		'On Earth, now and then the Invid Regis takes over one of the Invid, most often a Soldier: it stops, turns and gestures while she speaks through it, a light over its head, and it does not attack. Her 71 lines are heard from it',
 	issue: 3916
 });
