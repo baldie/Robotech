@@ -11,7 +11,8 @@
 //      The sweep makes branch `batch/<main sha7>-<n>-<n>…` at main's head and
 //      merges each PR's head into it server-side (POST /merges), in queue
 //      order, up to BATCH_CAP. A PR that conflicts in the combination (409)
-//      drops out and waits for the next round.
+//      drops out and waits for the next round, and the next ready game PR
+//      takes its place (#3888; merge-sweep.ts header, 8).
 //   2. It opens a PR from that branch with the Robotech Runner app token, so
 //      the ordinary `pull_request` CI runs `ci` and `visual` on it, and that
 //      CI's completion fires the sweep again (workflow_run). While a batch is
@@ -76,6 +77,10 @@ export function isBatchRef(ref: string | undefined): boolean {
 	return (ref ?? '').startsWith(BATCH_PREFIX);
 }
 
+/**
+ * The branch name, from the PRs planned: a clash can drop one and a spare take
+ * its place (#3888), so only the batch body (parseBatchState) says who is in.
+ */
 export function batchRef(base: string, members: number[]): string {
 	return `${BATCH_PREFIX}${base.slice(0, 7)}-${members.join('-')}`;
 }
