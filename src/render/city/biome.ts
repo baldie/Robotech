@@ -782,8 +782,9 @@ export function loadCityBiome(
 					marks: pickBrakeSlide(search) && !!cyclones.length
 				})
 			: null;
-	const garages = createGarageView(scene, layout.garages ?? [], look);
+	const garages = createGarageView(scene, layout.garages ?? [], look, pickRepairKit(search));
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
+	if (garages) props.holdSettle?.(garages.ready);
 	if (trucks) props.holdSettle?.(trucks.ready);
 	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
 	const birds =
