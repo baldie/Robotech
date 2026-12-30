@@ -19,9 +19,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { launchChromium } from '../release/chromium.ts';
-import { serveDir } from '../visual/serve.ts';
+import { launchChromium, CHROMIUM_ARGS } from '../release/chromium.ts';
 import { REFERENCE_MS, slowdownFor, timeCpu } from './cpu.ts';
+import { serveH2 } from './serveH2.ts';
 import {
 	formatReport,
 	judge,
@@ -90,9 +90,12 @@ async function measureSlowdown(): Promise<number> {
 	}
 }
 
-export async function measureFirstPlay(url: string): Promise<Measurement> {
+/** The served page is HTTPS (HTTP/2, #3905) on a certificate of its own: trust that key alone. */
+export async function measureFirstPlay(url: string, spki?: string): Promise<Measurement> {
 	const slowdown = await measureSlowdown();
-	const browser = await launchChromium();
+	const browser = await launchChromium(
+		spki ? { args: [...CHROMIUM_ARGS, `--ignore-certificate-errors-spki-list=${spki}`] } : {}
+	);
 	try {
 		// Phone-sized, but a desktop context otherwise: the phone path itself is
 		// #1430's check, kept separate on purpose.
@@ -184,15 +187,19 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	};
 	const update = argv.includes('--update');
 	const budget = readBudget();
-	const served = await serveDir(arg('dist') ?? 'dist', { gzip: true });
+	const served = await serveH2(arg('dist') ?? 'dist');
 	let m: Measurement;
 	try {
-		m = await measureFirstPlay(served.url);
+		m = await measureFirstPlay(served.url, served.spki);
 		// One reading over the budget may be this run's luck: two more, and the
 		// middle one is judged (#3101). The limit does not move, so growth still fails.
 		if (!update && budget?.profile === PROFILE.name && !judge(m, budget).ok) {
 			console.log(`Over the budget at ${secs(m.flyMs)}, ${mb(m.flyBytes)}: measuring twice more.`);
-			const runs = [m, await measureFirstPlay(served.url), await measureFirstPlay(served.url)];
+			const runs = [
+				m,
+				await measureFirstPlay(served.url, served.spki),
+				await measureFirstPlay(served.url, served.spki)
+			];
 			console.log(
 				`Time to fly: ${runs.map((r) => secs(r.flyMs)).join(', ')}. Judging the middle one.`
 			);

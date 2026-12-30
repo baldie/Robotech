@@ -200,7 +200,7 @@ export function lookRotation(forward: Vec3): Quat {
 }
 
 /** Clearance kept around the hull's box: 60 m at canon size, scaled with the ship. */
-const HULL_PAD = shipLength(60);
+export const HULL_PAD = shipLength(60);
 const AXES = ['x', 'y', 'z'] as const;
 type Hull = Sdf1Layout['hull'];
 const insideHull = (hull: Hull, p: Vec3) =>
@@ -326,7 +326,7 @@ export function intruderRoute(player: PlayerPose, ship: Sdf1Layout = NEW_SDF1_LA
  * is on, then in at the mouth from in front of it, down the way in (mission/
  * breach.ts Sdf1Layout) and square on through the portal.
  */
-function inAtTheMouth(ship: Sdf1Layout, at: Vec3): Vec3[] {
+export function inAtTheMouth(ship: Sdf1Layout, at: Vec3): Vec3[] {
 	const { center: c, normal: n } = ship.breach;
 	const [mouth, ...turn] = ship.wayIn;
 	const route: Vec3[] = [];

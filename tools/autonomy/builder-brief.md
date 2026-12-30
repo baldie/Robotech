@@ -70,7 +70,7 @@ test-first. Say so on the PR and leave it for Tower.
   `origin/main` for the stated reason before you commit the fix. It must use a
   path a player can reach: off-by-default Experimental toggles count, URL-only
   debug switches do not. Put the test commit's SHA and the failing assertion in
-  the PR body. For a Lark card check about a look no test can show, the shot
+  the PR body. For a Lark card check or a Scout live check about a look no test can show, the shot
   from `main` that shows it is the repro. If you cannot reproduce it, fix
   nothing: add the `repro-failed` label, run
   `npm run status -- {{ISSUE}} release --note "repro-failed: <why>"`, and stop.
