@@ -7,6 +7,7 @@
  * builds none of it.
  */
 import type { Scene } from '@babylonjs/core/scene';
+import type { EarthShotWeapon } from '../core/audio/riderLaser';
 import type { Vec3 } from '../core/math';
 import { createBlaster, type BlasterShot, type BlasterTuning } from '../core/onfoot/blaster';
 import type { Run, RunStep } from '../core/run';
@@ -31,10 +32,20 @@ export const HAND_LOOK: GunLook = {
 	hitRadius: 0.45
 };
 
+/** Which Earth gun fired and its bought upgrade level (0..3, #3469). */
+export interface BlasterShotSound {
+	readonly weapon: EarthShotWeapon;
+	readonly level: number;
+}
+
 export interface BlasterWireDeps {
 	readonly scene: Scene;
 	readonly gunFx: GunViewOptions;
-	readonly sound: { blaster(): void; overheat(): void; dry(): void };
+	readonly sound: {
+		blaster(shot?: BlasterShotSound): void;
+		overheat(): void;
+		dry(): void;
+	};
 }
 
 export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
@@ -43,12 +54,12 @@ export function wireBlaster({ scene, gunFx, sound }: BlasterWireDeps) {
 	const shots: BlasterShot[] = [];
 	return {
 		/** What the step's shot looks and sounds like. */
-		step(blaster: RunStep['blaster']) {
+		step(blaster: RunStep['blaster'], shotSound?: BlasterShotSound) {
 			if (!blaster) return;
 			const { shot, cue } = blaster;
 			if (shot) {
 				shots.push(shot);
-				sound.blaster();
+				sound.blaster(shotSound ?? { weapon: blaster.saddle ? 'saddle' : 'blaster', level: 0 });
 			}
 			if (cue === 'overheat') sound.overheat();
 			else if (cue === 'dry') sound.dry();

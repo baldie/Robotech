@@ -58,6 +58,21 @@ describe('the hand blaster’s shots', () => {
 		vi.unstubAllGlobals();
 	});
 
+	it('passes weapon and upgrade level to sound.blaster, defaulting to blaster/saddle at level 0 (#3469)', () => {
+		const sound = { blaster: vi.fn(), overheat: vi.fn(), dry: vi.fn() };
+		const wire = wireBlaster({ scene: {} as Scene, gunFx: {} as never, sound });
+		wire.step({ shot });
+		wire.step({ shot, saddle: true });
+		wire.step({ shot }, { weapon: 'blaster', level: 2 });
+		wire.step({ shot }, { weapon: 'armour', level: 3 });
+		expect(sound.blaster.mock.calls).toEqual([
+			[{ weapon: 'blaster', level: 0 }],
+			[{ weapon: 'saddle', level: 0 }],
+			[{ weapon: 'blaster', level: 2 }],
+			[{ weapon: 'armour', level: 3 }]
+		]);
+	});
+
 	it('tints the shots by weapon upgrade level so each level has its own colour (#3439)', () => {
 		vi.stubGlobal('document', { body: { dataset: {} }, querySelector: () => null });
 		tint.mockClear();
