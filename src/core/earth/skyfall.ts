@@ -40,8 +40,8 @@ import { stormDepth } from './storm';
 import { ARRIVALS, inSky, skyOn } from './arrivals';
 
 export const SKYFALL = {
-	/** A bunch comes down about this far out (m, land `outwards`): bare sand, and well short of the storm. */
-	out: 365,
+	/** A bunch comes down about this far out (m, land `outwards`): bare sand, and well short of the storm (#3815). */
+	out: 478,
 	/** They come down this far from each other (m)... */
 	apart: 9,
 	/** ...this far from anything that stands or is parked there... */

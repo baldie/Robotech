@@ -1,4 +1,4 @@
-// What armourJump.test.ts (one town) and armourJump.sweep.test.ts (many) share (#3299).
+// What armourJump.test.ts (one town) and armourJump.*.sweep.test.ts (many) share (#3299).
 import { expect } from 'vitest';
 import type { Building, Prop, Rect } from '../city/layout';
 import { floorBelow } from '../collision/floor';
@@ -175,8 +175,10 @@ export function checkRoofs(
 	const seen = new Map<string, number>();
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
-		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height).
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height);
+		// taller downtown blocks (#3815, 4–6 storeys) sit above single-jump reach too.
 		if (b.prefab && isRuinId(b.prefab.id)) continue;
+		if (!b.prefab && storeysOf(b) > 3) continue;
 		// A home (#2912) has porches and holes about its roof: from one side or another it is
 		// up there, and from every side it stands on what is drawn there, in nothing.
 		if (b.prefab) {
@@ -222,8 +224,10 @@ export function checkFolds(
 	const rules = rulesOf(seed);
 	for (const [i, b] of layoutOf(seed).buildings.entries()) {
 		if (!which(b, i)) continue;
-		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height).
+		// Standing ruins (#3405) include open shells and the 17.3 m water tower (above jump height);
+		// taller downtown blocks (#3815, 4–6 storeys) sit above single-jump reach too.
 		if (b.prefab && isRuinId(b.prefab.id)) continue;
+		if (!b.prefab && storeysOf(b) > 3) continue;
 		for (const p of besides(seed, b).slice(0, 2))
 			for (const at of ats) {
 				const it = `seed ${seed}, house ${i}, folded ${at} ticks up`;
@@ -236,6 +240,9 @@ export function checkFolds(
 				const up = play(rules, first.run, at, ahead).at(-1)!.run;
 				const folds = [stepRun(up, CHANGE, rules)];
 				folds.push(...play(rules, folds[0]!.run, 240, STILL));
+				// Rolling off the end of a roof just then, it is seen down: each step of that held to the same.
+				for (let t = 0; t < 60 && folds.at(-1)!.run.drive!.air; t++)
+					folds.push(stepRun(folds.at(-1)!.run, STILL, rules));
 				let was = up.drive!;
 				for (const { run } of folds) {
 					const d = run.drive!;

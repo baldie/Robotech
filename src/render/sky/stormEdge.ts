@@ -30,8 +30,8 @@ export const EDGE = {
 	melts: [STORM.from + 10, STORM.blind - 6],
 	/** ...but never this near the eye (m): from the other on, wholly. */
 	near: [25, 140],
-	/** The dust begins to climb the sky for an eye this far out, and has climbed all it does at the other. */
-	rises: [470, 690]
+	/** The dust begins to climb the sky for an eye this far out, and has climbed all it does at the other (#3815). */
+	rises: [670, 890]
 } as const;
 
 const ease = (v: number, [a, b]: readonly [number, number]) => {

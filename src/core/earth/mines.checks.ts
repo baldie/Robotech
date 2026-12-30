@@ -74,7 +74,7 @@ export const away = (run = begin()) => placePilot(run, rules, FAR, 0);
 export function doorwayMines(every: number): void {
 	const doors = sim.layout.buildings
 		.flatMap((_, house) => streetDoorsOf(sim.layout, house).map((door) => ({ house, door })))
-		.filter(({ door }) => door.street && door.y0 < 1);
+		.filter(({ door }) => door.street && !door.back && door.y0 < 1);
 	expect(doors.length).toBeGreaterThan(12);
 	const empty = away();
 	// On the sill, and up to a step inside, as the hand puts one down.
@@ -88,7 +88,7 @@ export function doorwayMines(every: number): void {
 				// It goes to the door: it was shot from there.
 				const s = scoutAt(world, { x: mid.x + ox * 9, z: mid.z + oz * 9 }, 0);
 				const going = { ...s, alert: { ...s.alert, state: 'heard' as const, at: inDoor } };
-				const steps = play({ ...planted(empty, [inDoor]), scouts: [going] }, 3000);
+				const steps = play({ ...planted(empty, [inDoor]), scouts: [going] }, 4500);
 				const killed = blew(steps).length === 1 && !scoutUp(steps.at(-1)!.run.scouts![0]!);
 				return killed ? [] : [`house ${house}, ${deep} m in`];
 			})

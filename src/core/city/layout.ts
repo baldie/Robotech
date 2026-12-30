@@ -103,6 +103,19 @@ export interface Street {
 	readonly median: number;
 	readonly from: number;
 	readonly to: number;
+	/**
+	 * Paved span `[from, to]` along the street (#3815): absent means paved end to end,
+	 * `null` means unpaved dirt end to end, and `[a, b]` is paved between `a` and `b`
+	 * and unpaved dirt beyond.
+	 */
+	readonly paved?: readonly [number, number] | null;
+}
+
+/** Whether street `s` is paved at `along` metres along its axis (#3815). */
+export function streetPavedAt(s: Street, along: number): boolean {
+	if (s.paved === null) return false;
+	if (!s.paved) return true;
+	return along >= s.paved[0] && along <= s.paved[1];
 }
 
 /** A point on plan. */

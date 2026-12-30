@@ -84,7 +84,7 @@ function walked(run: Run, to: Spot, near: number, seconds: number): Run | null {
 
 /** Whether a pilot walking from where a run starts comes within a step of a spot, over the whole town at half a metre. */
 function onFootFrom({ world, spawn }: typeof sim): (s: Spot) => boolean {
-	const [CELL, REACH, BODY] = [0.5, 250, 0.35];
+	const [CELL, REACH, BODY] = [0.5, 380, 0.35];
 	const n = (2 * REACH) / CELL;
 	const at = (v: number) => Math.floor((v + REACH) / CELL);
 	const taken = new Uint8Array(n * n);

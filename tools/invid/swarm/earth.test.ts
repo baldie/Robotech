@@ -47,22 +47,30 @@ describe('a kept run', () => {
 		expect(stands(kept('shipped'), 'shipped', null)).toBe(true);
 	});
 
-	it('is, played, the very run it was proved to be', () => {
+	describe('is, played, the very run it was proved to be', () => {
 		const runs = new Runs();
-		const first = runs.get(c!, 'B', REFERENCE, g, site);
-		expect(first.how).toBe('played');
-		expect(first.run.asked.length).toBeGreaterThan(0);
-		for (const [arm, table] of [
-			['A', REFERENCE],
-			['B', NO_ONE],
-			['B', NOTHING]
-		] as const) {
+		let kept: ReturnType<Runs['get']> | undefined;
+		const played = () => (kept ??= runs.get(c!, 'B', REFERENCE, g, site));
+
+		it('from one that was played', () => {
+			const first = played();
+			expect(first.how).toBe('played');
+			expect(first.run.asked.length).toBeGreaterThan(0);
+		});
+
+		// Each arm a test of its own: played runs are slow.
+		it.each([
+			['A', 'the reference', REFERENCE],
+			['B', 'no one', NO_ONE],
+			['B', 'nothing', NOTHING]
+		] as const)('as %s, going by %s', (arm, _, table) => {
+			played();
 			const now = runs.get(c!, arm, table, g, site);
 			const { encounter } = play(c!, 'main', g, arm, site, table);
 			expect(now.encounter.digest).toBe(encounter!.digest);
 			expect(now.encounter.events).toEqual(encounter!.events);
 			expect(now.encounter).toMatchObject({ arm, inputs: encounter!.inputs });
-		}
+		});
 	});
 
 	it('that was proved wrongly stops everything', () => {

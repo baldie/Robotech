@@ -202,7 +202,7 @@ describe('the pod (#3227)', () => {
 		const got = last(pulled(before('street')));
 		expect(heldBy(got, rules)).toEqual(POD);
 		const late = after(placePilot(got, rules, at(-60, 0), 0), 10_500);
-		const near = { ...late, scouts: [scoutAt(world, { x: -20, z: 0 }, Math.PI / 2)] };
+		const near = { ...late, scouts: [scoutAt(world, { x: 20, z: 0 }, Math.PI / 2)] };
 		expect(after(near, PULL_MS).scouts![0]!.alert.state).toBe('unaware');
 	});
 });

@@ -274,9 +274,13 @@ export function pickOffice(
 ): { readonly buildings: Building[]; readonly officeStair: OfficeStair } {
 	const rnd = seeded((seed ^ 0x3444_0ff) >>> 0);
 	const generated = buildings.map((b, id) => ({ b, id })).filter(({ b }) => !b.prefab);
-	// Prefer generated buildings on the outer ring (between the middle's homes and the ruins),
+	// Prefer generated buildings on the outer/transition ring (low buildings outside the tall downtown core),
 	// shuffled deterministically on our own stream so nothing else moves.
-	const outer = generated.filter(({ id }) => id >= 4);
+	const outer = generated.filter(({ b }) => {
+		const cx = (b.lot.x0 + b.lot.x1) / 2;
+		const cz = (b.lot.z0 + b.lot.z1) / 2;
+		return Math.hypot(cx, cz) > 105 && b.parts[0]!.y1 <= 12;
+	});
 	const pool = outer.length ? outer : generated;
 	const order = pool
 		.map((it) => ({ it, by: rnd() }))

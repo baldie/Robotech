@@ -48,7 +48,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  * a clear of its own, and no dust gets into the mesa's tunnel. Both are as the
  * open sand short of the storm, so nothing changes in the tunnel's bend.
  */
-const CLEAR = 560;
+const CLEAR = 720;
 export const weather = (x: number, z: number): number =>
 	atYard(x, z) || tunnelAt(x, z) ? CLEAR : stormOut(x, z);
 

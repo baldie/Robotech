@@ -259,7 +259,11 @@ const healthOf = (run: Run) => run.cars!.find((c) => c.id === BIKE)!.health;
 /** `run` with the Cyclone standing in reach at the pilot's right. */
 function bikeBy(run: Run, r = rules): Run {
 	const { position, yaw } = run.foot!;
-	const side = { x: position.x + Math.cos(yaw) * 0.95, z: position.z - Math.sin(yaw) * 0.95 };
+	// Alongside, not across their feet.
+	const side = {
+		...{ x: position.x + Math.cos(yaw) * 0.95, z: position.z - Math.sin(yaw) * 0.95 },
+		heading: yaw
+	};
 	const bike = r.drive!.standing![0]!.id;
 	return { ...run, cars: run.cars!.map((c) => (c.id === bike ? { ...c, ...side } : c)) };
 }

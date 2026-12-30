@@ -17,8 +17,8 @@ import { atGarage } from './garage';
 import { atTruck } from './trucks';
 
 export const LEFT = {
-	/** Cars still standing: one to a side street, and on the main street, three times as long, this many. */
-	mainCars: 2,
+	/** Cars still standing: one to a side street, and on the main street, this many (#3815). */
+	mainCars: 3,
 	/** On flat tyres: the car sits this much lower (m), and leans up to this far to one side (radians). */
 	flat: 0.07,
 	list: [0.012, 0.028],

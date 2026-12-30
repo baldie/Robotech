@@ -237,7 +237,7 @@ describe('getting away from it (#3432)', () => {
 	it('brings a house down by damage alone, with the whole warning first', () => {
 		const id = world.layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
 		const { lot } = world.layout.buildings[id]!;
-		const wall = at(lot.x0 + 0.2, (lot.z0 + lot.z1) / 2, 1.5);
+		const wall = at(lot.x0 + 0.2, lot.z0 + 1.0, 1.5);
 		const r = rulesFor('&bigger=waves');
 		let run: Run = {
 			...placePilot(begin(r), r, at(-300, -300), 0),
