@@ -64,18 +64,16 @@ describe('a pose held till it is seen (#3414)', () => {
 	});
 
 	it('is struck out of view when its shadow falls into it', () => {
-		// Down the light from it, the ground its shadow is on.
-		const [sx, sy, sz] = TOWN_SUN;
-		const { look, log, at } = stage();
+		// The eye looks the way the shadows run, the body behind it: high up, its shadow lands ahead.
+		const [sx, , sz] = TOWN_SUN;
 		const flat = Math.hypot(sx, sz);
-		// The eye looks the way the shadows run, the body high up behind it.
-		look((-sx / flat) * 100, (-sz / flat) * 100);
-		const far = 15;
-		at((sx / flat) * far, 0.5, (sz / flat) * far, 'low');
-		const low = log.length;
-		at((sx / flat) * far, 30 * sy + 12, (sz / flat) * far, 'high');
-		expect(low + log.length).toBeGreaterThan(low);
-		expect(log).toContain('high');
+		const [x, z] = [(sx / flat) * 80, (sz / flat) * 80];
+		const { look, log, at } = stage();
+		look(-x, -z);
+		at(x, 0, z, 'low');
+		expect(log).toEqual([]);
+		at(x, 40, z, 'high');
+		expect(log).toEqual(['high']);
 	});
 
 	it('is struck at once when asked for, or with no eye to be seen by', () => {

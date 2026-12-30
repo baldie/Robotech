@@ -94,9 +94,20 @@ export function rectFrom(
 
 const HALF = { wide: GARAGE.wide / 2, deep: GARAGE.deep / 2 };
 
+/** `plan` worked out once for each place that stands: none ever moves, and the Invid ask over and over (#3414). */
+export function once<T extends object>(plan: (of: T) => Rect): (of: T) => Rect {
+	const known = new WeakMap<T, Rect>();
+	return (of) => {
+		let rect = known.get(of);
+		if (!rect) known.set(of, (rect = plan(of)));
+		return rect;
+	};
+}
+
 /** What `g` stands on, including its side workbench and awning (#3435). */
-export const garagePlan = (g: Garage): Rect =>
-	rectFrom(g, [-HALF.wide, HALF.wide + GARAGE.awning.out], [-HALF.deep, HALF.deep]);
+export const garagePlan = once((g: Garage) =>
+	rectFrom(g, [-HALF.wide, HALF.wide + GARAGE.awning.out], [-HALF.deep, HALF.deep])
+);
 
 /** Where `g`'s outdoor repair kit workbench sits, on its +right wall facing the truck (#3435). */
 export const garageRack = (g: Garage): Vec3 => {
@@ -109,8 +120,9 @@ export const garageRacks = (garages: readonly Garage[]) =>
 	garages.map((g, building) => ({ building, at: garageRack(g) }));
 
 /** ...and what is kept clear before its door. */
-export const garageApron = (g: Garage): Rect =>
-	rectFrom(g, [-HALF.wide, HALF.wide], [HALF.deep, HALF.deep + GARAGE.apron]);
+export const garageApron = once((g: Garage) =>
+	rectFrom(g, [-HALF.wide, HALF.wide], [HALF.deep, HALF.deep + GARAGE.apron])
+);
 
 /** Where one walks to, to stand before its door. */
 export const garageFront = (g: Garage, off = 3) => spotFrom(g, 0, HALF.deep + off);

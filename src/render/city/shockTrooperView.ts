@@ -11,6 +11,7 @@ import { TROOPER } from '../../core/earth/trooper';
 import { STEP_MS } from '../../core/loop';
 import { barrelsOf } from './barrels';
 import { createDiscView, type Ball } from './discView';
+import { createLatePoses, reachOf } from './latePose';
 import { createTrooperLegs, type TrooperLegs } from './shockTrooperLegs';
 import { liveAt, type TrooperLiving } from './shockTrooperLive';
 import { createTrooperModel, loadShockTrooper, type TrooperModel } from './shockTrooperModel';
@@ -128,6 +129,8 @@ interface Drawn {
 	readonly model: TrooperModel;
 	readonly legs: TrooperLegs;
 	readonly barrels: ReturnType<typeof barrelsOf>;
+	/** The most any of it is from its root (m). */
+	readonly reach: number;
 	motion: Motion;
 	up: boolean;
 }
@@ -143,6 +146,7 @@ export function createShockTrooperView(
 	let last: number | null = null;
 	const drawn = new Map<number, Drawn>();
 	const spare: Drawn[] = [];
+	const poses = createLatePoses(scene);
 	// Built now, so the first shot builds no shader.
 	const shots = createDiscView(scene, { lowPower });
 	const make = (container: AssetContainer) => {
@@ -150,7 +154,8 @@ export function createShockTrooperView(
 		return {
 			model,
 			legs: createTrooperLegs(model),
-			barrels: barrelsOf(model, 'muzzles', ['Gun.L', 'Gun.R'])
+			barrels: barrelsOf(model, 'muzzles', ['Gun.L', 'Gun.R']),
+			reach: reachOf(model.meshes)
 		};
 	};
 	const loaded = file.then(
@@ -192,7 +197,8 @@ export function createShockTrooperView(
 				d.up = up;
 				follow(d.motion, s, ms);
 				const { sunk, sunkBefore } = s.trooper!;
-				const { root } = d.model;
+				const { model, legs } = d;
+				const { root } = model;
 				const { position: a, heading: h } = s.before;
 				const { position: b } = s;
 				const { fallen } = d.motion;
@@ -211,15 +217,20 @@ export function createShockTrooperView(
 				root.rotation.y = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
 				const living = livingOf(d.motion, s, deep, alpha);
 				// Killed stood on the ground, on its way down out of the sky or from flight, it falls as the model does.
-				const pose = !up && sunk < 1 ? poseAt('down', Math.min(1, fallen / 1700)) : liveAt(living);
-				strike(d.model, pose, d.legs);
-				if (up && living.lit > 0)
+				const falls = !up && sunk < 1;
+				poses.hold(root, d.reach, () =>
+					strike(model, falls ? poseAt('down', Math.min(1, fallen / 1700)) : liveAt(living), legs)
+				);
+				if (up && living.lit > 0) {
+					poses.settle(root);
 					balls.push(...d.barrels().map((at) => ({ at, swell: living.lit })));
+				}
 			}
 			shots.frame(balls, discs ?? [], (1 - alpha) * STEP_MS);
 		},
 		dispose() {
 			disposed = true;
+			poses.dispose();
 			for (const { model } of [...drawn.values(), ...spare]) model.dispose();
 			drawn.clear();
 			spare.length = 0;
