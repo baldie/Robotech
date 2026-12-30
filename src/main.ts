@@ -350,6 +350,7 @@ import { wireArmourChangeAudio } from './ui/armourChangeAudio.wire';
 import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
+import { wireInvidMomentAudio } from './ui/invidMomentAudio.wire';
 import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
 import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
 import { wireRustleAudio } from './ui/rustleAudio.wire';
@@ -2141,7 +2142,7 @@ let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0)
  */
 function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill) {
 	gunView.kill(at, size);
-	// One with a voice of its own (#3433) goes down in it.
+	// One with a sound of its own (#3433, #3956) goes down in it.
 	if (!voiced) {
 		engineSound.film.kill();
 		hullBangs.push({ of: 'kill', at });
@@ -3071,6 +3072,7 @@ const armourJets = wireArmourJetsAudio(earthSoundDeps);
 const riderLaser = wireRiderLaserAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
+const invidMoments = wireInvidMomentAudio(earthSoundDeps);
 const earthCells = wireEarthCellAudio(earthSoundDeps);
 const pilotDown = wirePilotDownAudio(earthSoundDeps);
 const earthSounds = wireSounds(earthSoundDeps, [
@@ -3079,6 +3081,7 @@ const earthSounds = wireSounds(earthSoundDeps, [
 	riderLaser,
 	rustle,
 	invidVoiceWire,
+	invidMoments,
 	earthCells,
 	pilotDown
 ]);
@@ -3293,7 +3296,7 @@ function soundAlert(scale = 1, pan = 0): void {
 	else shieldSound.sting(scale);
 }
 let invidAlert = INVID_ALERT_IDLE;
-/** A Shock Trooper (#3425, #3732): taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in. Its footsteps go through core/audio/invidSteps (#3746); its discs play David's shot (#3747). Stand-ins, till #3433. Guesses (taste:audio). */
+/** A Shock Trooper (#3425, #3732): taking off, its ridge going by, the ground growling as it swells, it breaking out and digging in: the ridge and the breaking out only till David's own load (#3956). Its footsteps go through core/audio/invidSteps (#3746); its discs play David's shot (#3747). Stand-ins, till #3433. Guesses (taste:audio). */
 const TROOPER_LOUD = {
 	lift: 0.3,
 	ridge: 0.45,
@@ -3301,7 +3304,7 @@ const TROOPER_LOUD = {
 	breaks: 1.4,
 	digs: 0.8
 } as const;
-/** A Royal Command Battloid (#3432): its engine, over and over; its missile pods opening, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433; its arm gun plays David's sounds (#3747). Guesses (taste:audio). */
+/** A Royal Command Battloid (#3432): its engine, over and over; its missile pods opening, which may be behind you; a missile leaving it, and going off. Stand-ins, till #3433, the engine and the pods only till David's own load (#3956); its arm gun plays David's sounds (#3747). Guesses (taste:audio). */
 const ROYAL_LOUD = { hums: 0.35, warns: 2, launches: 0.5 } as const;
 /** Its ball of thrust as it swells (#3301): a pod's jump, quiet, till it has a sound of its own. */
 const SCOUT_LIFT_LOUD = 0.3;
@@ -5550,12 +5553,14 @@ engine.runRenderLoop(() => {
 				invidStepHeard.push({ kind: 'shockTrooper', at });
 			for (const at of step.scouts.takeoffs ?? [])
 				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
-			for (const at of step.scouts.ridges ?? [])
+			// Its digging and bursting out are David's own once loaded (#3956), in place of these.
+			for (const at of (!invidMoments.plays('dig') && step.scouts.ridges) || [])
 				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.ridge });
 			for (const at of step.scouts.swells ?? [])
 				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.growl });
 			for (const at of step.scouts.breaks ?? []) {
-				foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.breaks });
+				if (!invidMoments.plays('burst'))
+					foeHeard.push({ kind: 'step', at, loud: TROOPER_LOUD.breaks });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
 			for (const at of step.scouts.digs ?? []) {
@@ -5571,9 +5576,10 @@ engine.runRenderLoop(() => {
 				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);
 			}
 			// A Royal Command Battloid (#3432): heard before it is seen; and its swarm, each one as it goes off.
-			for (const at of step.scouts.hums ?? [])
+			// Its engine and its pods opening are David's own once loaded (#3956), in place of these.
+			for (const at of (!invidMoments.plays('engine') && step.scouts.hums) || [])
 				foeHeard.push({ kind: 'jump', at, loud: ROYAL_LOUD.hums });
-			for (const at of step.scouts.warns ?? [])
+			for (const at of (!invidMoments.plays('pods') && step.scouts.warns) || [])
 				foeHeard.push({ kind: 'actuator', at, loud: ROYAL_LOUD.warns });
 			for (const at of step.scouts.launches ?? [])
 				foeHeard.push({ kind: 'gun', at, loud: ROYAL_LOUD.launches });
@@ -5583,10 +5589,13 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);
 			}
+			// An Enforcer or a Battloid goes down in David's own sound once loaded (#3956).
+			const big = (invidMoments.plays('bigDown') && step.scouts.bigDown) || [];
 			for (const at of step.scouts.down ?? [])
 				intruderDown(
 					{ ...at, y: at.y + 1 },
-					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01),
+					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01) ||
+						big.some((b) => length(sub(b, at)) < 0.01),
 					BOOM_SIZE.invid
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
