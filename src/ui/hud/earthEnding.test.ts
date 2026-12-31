@@ -391,7 +391,7 @@ describe('Earth ending flow (#3411)', () => {
 		const offline: Fetch = async () => Promise.reject(new TypeError('offline'));
 		const rolling = async () => {
 			const page = setup({ fetch: offline });
-			page.ending.startFinish(WON, 'mouse');
+			page.ending.startFinish({ ...WON, score: 0 }, 'mouse');
 			page.ending.pollPads([page.pad([])]);
 			await flush();
 			expect(page.ending.phase).toBe('credits');
@@ -531,6 +531,31 @@ describe('Speedrun on Earth scores screen (#3750)', () => {
 		expect(listText).toContain('Roy');
 		expect(listText).toContain('Rick');
 		expect(listText).toContain('3:34.5');
+	});
+
+	it('still asks for a name when the board reads fail, and Save posts to both boards (#4244)', async () => {
+		const posted: string[] = [];
+		const lateGet: Fetch = async (url, init) => {
+			if (init?.method === 'POST') {
+				posted.push(url);
+				return new Response(JSON.stringify({ id: 'x', rank: 1, view: { top: [], floor: null } }), {
+					status: 201
+				});
+			}
+			throw new TypeError('slow or down');
+		};
+		const { ending, hud } = setup({ fetch: lateGet });
+		ending.startFinish(SPEED_WON, 'mouse', true);
+		ending.step(30_000, 'mouse');
+		await flush();
+
+		const scores = hud.all((e) => e.id === 'earth-scores')[0]!;
+		expect(scores.all((e) => e.className === 'scores-entry')[0]!.hidden).toBe(false);
+		scores.all((e) => e.id === 'earth-name-field')[0]!.value = 'Rand';
+		scores.all((e) => e.dataset['choice'] === 'save')[0]!.fire('click');
+		await flush();
+		expect(posted.some((u) => u.endsWith('/speed'))).toBe(true);
+		expect(posted.some((u) => !u.endsWith('/speed'))).toBe(true);
 	});
 
 	it('keeps showing the player time and device best on a finished speedrun when the relay is unreachable, and never gets stuck (#3750)', async () => {

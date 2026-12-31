@@ -10,6 +10,7 @@ export default choice({
 	label: 'Model preview',
 	about: 'A new model, going through its moves a few steps from the start of an Earth run',
 	issue: 3246,
+	tag: 'view',
 	options: [
 		{ value: 'off', label: 'Off' },
 		...PREVIEWS.map(({ word, label }) => ({ value: word, label }))

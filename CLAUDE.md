@@ -98,7 +98,7 @@ pulling content that I put in." Scout's reading of it, not David's words
 A feature David should try or choose (off by default, or an A/B look for an
 open card) gets a switch in the menu's **Experimental** section, never only a
 URL query string (#255). It is one `<feature>.experiment.ts` file (#1810):
-URL word, label, one line, issue, `order`.
+URL word, label, one line, issue, `tag` (`sim`/`view`), `order`.
 `toggle()` for on/off, `choice()` for A/B/C, the first option being what ships
 today. Delete the file once the feature is decided. Stored picks become their
 URL word at boot (`experimentSearch`); a word in the link still wins.

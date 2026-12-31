@@ -96,6 +96,5 @@ Do two towns or more: the sides change places from one to the next.
   rounds.** One look a blast and nobody goes to see, for by then there is nothing left to see.
 - **None of it spread.** `social` is 0 in all 8, and `social-muted` goes the same way to the last tick.
   That is no evidence of one following another. Whether any does is #4063's to test.
-- **Time** (16 Scouts, `quiet`, a 4-core cloud machine, both arms step about): p95 of a step is 1.14 ms Directed
-  and 1.16 ms with it; with a blast before one of them every second, 1.77 and 2.14 ms. The page's
-  view is 0.03 to 0.05 ms more. No phone was measured, nor drawing.
+- **Time**: with 16 of them it adds well under 1 ms to a step's p95 on a desktop, but not in a made-up
+  flood. [`colony.bench.md`](colony.bench.md) has it part by part. No physical phone was measured.

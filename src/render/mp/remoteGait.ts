@@ -25,8 +25,10 @@ import {
 	type BreathState
 } from '../../core/onfoot/pilotRig';
 import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
+import { createReactionPoser, type Reacting } from '../../core/onfoot/reactions';
 import { SUIT_PRESS } from '../../core/onfoot/suitRadar';
 import type { Landed } from '../../core/onfoot/tossed';
+import { tumbleSeen, type Tumble, type TumbleSeen } from '../../core/onfoot/tumble';
 import type { PilotPose } from '../city/pilotView';
 
 /** Milliseconds a sender tick lasts: the fixed 60 Hz step. */
@@ -61,13 +63,16 @@ const posed = (pose: Pose, facing: number, vx: number, vz: number, stride: numbe
 	look: pose.look ?? 0,
 	vx,
 	vz,
-	grounded: pose.stance !== 'air',
+	grounded: pose.stance !== 'air' && pose.stance !== 'thrown',
 	braking: pose.stance === 'brake',
 	stride
 });
 
-/** `poses`: the small poses of #4080; `?footpose=off` is false. */
-export function createRemoteGait(poses = true): RemoteGait {
+/** `poses`: the small poses of #4080; `?footpose=off` is false. `reactions`: #4082's; `?reactions=off` is false. */
+export function createRemoteGait(poses = true, reactions = true): RemoteGait {
+	const reactor = reactions ? createReactionPoser() : null;
+	/** What the body does for a claw, a window, a big drop or a blast (#4082), as the pose says it. */
+	let reacts: Reacting | undefined;
 	const poser = poses ? createFootPoser() : null;
 	/** The lean the way they go, the look round and the brake (#4080), as the local pilot's stage has them. */
 	let small: FootPoses | undefined;
@@ -87,6 +92,9 @@ export function createRemoteGait(poses = true): RemoteGait {
 	let press = 0;
 	/** 0 .. 1 into the slide off the Cyclone (#4042). */
 	let slide = 0;
+	/** The tuck and roll off it (#4093): as it goes, timed here from the stance, and as it is drawn. */
+	let tumble: Tumble | undefined;
+	let ball: TumbleSeen | undefined;
 	/** 0 .. 1 into lying where a throw left them (#4073), and on which side. */
 	let lie = 0;
 	let side: Landed = 'back';
@@ -94,14 +102,15 @@ export function createRemoteGait(poses = true): RemoteGait {
 	let airTick: number | null = null;
 	return {
 		step(pose) {
-			if (pose.stance === 'air') airTick = pose.tick;
+			const flies = pose.stance === 'air' || pose.stance === 'thrown';
+			if (flies) airTick = pose.tick;
 			// Said to have landed, but still on the way to the ground they landed on.
 			const landing =
 				airTick !== null &&
 				pose.tick - airTick <= LANDING_TICKS &&
 				last !== null &&
 				pose.y !== last.y;
-			const aloft = pose.stance === 'air' || landing;
+			const aloft = flies || landing;
 			const lies = pose.stance === 'back' || pose.stance === 'front';
 			if (pose.stance === 'back' || pose.stance === 'front') side = pose.stance;
 			const facing = 2 * Math.atan2(pose.qy, pose.qw);
@@ -123,12 +132,24 @@ export function createRemoteGait(poses = true): RemoteGait {
 				let vz = (pose.z - last.z) / dt;
 				let rise = (pose.y - last.y) / dt;
 				if (Math.hypot(vx, vz) > CUT_SPEED || Math.abs(rise) > CUT_SPEED) vx = vz = rise = 0;
-				const grounded = pose.stance !== 'air';
+				const grounded = !flies;
+				const rolls = pose.stance === 'roll';
+				if (rolls || pose.stance === 'thrown') {
+					// Which way over is by the way they go when it is first seen.
+					const back = tumble ? tumble.back : vx * Math.sin(facing) + vz * Math.cos(facing) < 0;
+					const was = tumble?.down;
+					const down = rolls ? (was === undefined ? 0 : was + dtMs) : was;
+					tumble = {
+						...(down === undefined ? {} : { down }),
+						...(back ? { back: true as const } : {})
+					};
+				} else tumble = undefined;
+				ball = tumbleSeen(ball, tumble, dtMs);
 				air = approach(air, grounded ? 0 : 1, dtMs, AIR_EASE);
 				const slides = pose.stance === 'slide';
 				slide = approach(slide, slides ? 1 : 0, dtMs, SLIDE_EASE);
 				lie = approach(lie, lies ? 1 : 0, dtMs, SPRAWL_EASE);
-				const low = slides || lies || pose.stance === 'crouch';
+				const low = slides || lies || !!tumble || pose.stance === 'crouch';
 				crouch = approach(crouch, low ? 1 : 0, dtMs, PILOT.crouchTime / 3);
 				carry = approach(carry, pose.held ? 1 : 0, dtMs, CARRY_EASE);
 				const pressRate = pose.radar
@@ -138,8 +159,8 @@ export function createRemoteGait(poses = true): RemoteGait {
 				vy = rise;
 				// As core steps the local pilot's (core/onfoot/pilot): the gait toward the
 				// pace over the jog, the stride by the ground covered at that gait's length.
-				// A slide (#4042) takes no steps.
-				const speed = slides || lies ? 0 : Math.hypot(vx, vz);
+				// A slide (#4042) takes no steps, nor a roll (#4093).
+				const speed = slides || lies || tumble ? 0 : Math.hypot(vx, vz);
 				const gaitTarget = grounded ? Math.min(1, speed / PILOT.jog) : 0.3;
 				gait = approach(gait, gaitTarget, dtMs, GAIT_EASE);
 				if (grounded)
@@ -149,6 +170,8 @@ export function createRemoteGait(poses = true): RemoteGait {
 				pace = easePace(pace, vx, vz, dtMs);
 				breath = stepBreath(breath, isStill(grounded, vx, vz, crouch), dtMs);
 				small = poser?.step(posed(pose, facing, vx, vz, stride), dtMs);
+				const drawn = Math.hypot(vx, vz);
+				reacts = reactor?.step({ how: pose.reacts, shove: pose.shove, facing, speed: drawn }, dtMs);
 			}
 			if (!last) small = poser?.step(posed(pose, facing, 0, 0, stride), 0);
 			last = pose;
@@ -169,6 +192,7 @@ export function createRemoteGait(poses = true): RemoteGait {
 				carry,
 				...(press > 0 ? { press } : {}),
 				...(small ? { poses: small } : {}),
+				...(reacts ? { reacts } : {}),
 				// The gun up in the hand that has nothing in it, level: where they look does not cross the wire.
 				...(slide > 0.01
 					? {
@@ -178,6 +202,7 @@ export function createRemoteGait(poses = true): RemoteGait {
 							aimPitch: 0
 						}
 					: {}),
+				...(ball ? { tumble: ball } : {}),
 				...(lie > 0.01 ? { lying: { k: lie, side } } : {}),
 				...(breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
 				// The soles' height as the floor (#1737), for the contact shadow. In the air

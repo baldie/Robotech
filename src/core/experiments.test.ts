@@ -29,20 +29,23 @@ const city = toggle({
 	on: 'city',
 	label: 'Macross City',
 	about: 'City',
-	issue: 216
+	issue: 216,
+	tag: 'sim'
 });
 const pilot = toggle({
 	param: 'autopilot',
 	on: 'on',
 	label: 'Autopilot',
 	about: 'Breach',
-	issue: 200
+	issue: 200,
+	tag: 'sim'
 });
 const gravity = choice({
 	param: 'gravity',
 	label: 'Gravity',
 	about: 'How it falls',
 	issue: 254,
+	tag: 'sim',
 	options: [
 		{ value: 'a', label: 'A' },
 		{ value: 'b', label: 'B' },
@@ -256,6 +259,13 @@ describe('switches David has decided (#302)', () => {
 		expect(experimentSearch('', stored)).toBe('');
 		expect(experimentSearch('?hitring=on', stored)).toBe('?hitring=on');
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('hitring');
+	});
+	it('drops the Swing onto the Cyclone switch David kept on 2026-12-31 (#4181), harmlessly', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ legswing: 'on' })));
+		expect(stored).toEqual({});
+		// No word reaches the link: everyone swings a leg over now.
+		expect(experimentSearch('', stored)).toBe('');
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('legswing');
 	});
 });
 

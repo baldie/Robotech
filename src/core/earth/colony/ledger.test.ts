@@ -1,5 +1,6 @@
 // The ledger's tick (#4052): order, room, delays and episodes, with no town in it.
 import { describe, expect, it } from 'vitest';
+import { seeded } from '../../breach/random';
 import { LIMITS, SOURCES, type ColonyRun, type Fact } from './evidence';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 
@@ -97,6 +98,23 @@ describe('what a tick writes down (#4052)', () => {
 		);
 		expect(keys(late.waiting)).toEqual(['k064']);
 		expect(keys(late.sealed)).not.toContain('k063');
+	});
+
+	it('keeps those that putting every one in its order by hand would, flood after flood (#4066)', () => {
+		const rnd = seeded(4066);
+		for (const n of [3, LIMITS.pending, LIMITS.pending + 1, 200]) {
+			const facts = many(n, () => ({
+				channels: rnd() < 0.5 ? loud(Math.ceil(rnd() * 4) / 4) : { ...smoke, ...loud(0.2) },
+				...(rnd() < 0.2 ? { danger: true as const } : {})
+			}));
+			const strength = (f: Fact) =>
+				Math.max(...Object.values(f.channels).map((p) => p.strength)) + (f.danger ? 9 : 0);
+			// All of one tick, their ids go by their keys, which `many` counts up.
+			const best = [...facts].sort((a, b) => strength(b) - strength(a) || (a.key < b.key ? -1 : 1));
+			const run = sealTick(NO_COLONY, [...facts].reverse());
+			expect(keys(run.sealed)).toEqual(keys(best.slice(0, LIMITS.pending)).sort());
+			expect(run.dropped.script ?? 0).toBe(Math.max(0, n - LIMITS.pending));
+		}
 	});
 
 	it('holds one yet to happen until it does, once, and goes on the same from JSON', () => {

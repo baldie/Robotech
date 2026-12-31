@@ -14,6 +14,7 @@ import type { ShieldState } from '../../collision/shield';
 import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
+import type { Reacts } from '../../onfoot/reactions';
 import type { Press } from '../messages';
 import type { Snapshot } from '../snapshots';
 
@@ -52,8 +53,10 @@ import type { Snapshot } from '../snapshots';
  * 26 (#4077): a pose's `arms` may say where the gun points (`aim`), which a version 25 room refuses.
  * 27 (#4080): a pilot's `stance` may be `brake`, and a pilot may say where they
  * `look`: a version 26 room refuses both.
+ * 28 (#4093): a pilot's `stance` may be `thrown` or `roll`, off a Cyclone, which a version 27 room refuses.
+ * 29 (#4082): a pilot may say what their body `reacts` to, and which way a claw's `shove` went: a version 28 room refuses both.
  */
-export const MP_VERSION = 27;
+export const MP_VERSION = 29;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -168,7 +171,7 @@ export interface Pose {
 	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
 	 * halfway; `air`, off the ground; `slide`, sliding off a Cyclone (#4042); `back` and
 	 * `front`, lying on it where a throw left them (#4073); `brake`, braking from a sprint
-	 * (#4080). Absent, on its feet. The legs' walk, run
+	 * (#4080); `thrown` and `roll`, off a Cyclone and tucked, in the air and then over the ground (#4093). Absent, on its feet. The legs' walk, run
 	 * and lean come from the drawn motion on the other page
 	 * (render/mp/remoteGait), never from animation frames on the wire.
 	 */
@@ -182,6 +185,10 @@ export interface Pose {
 	 * right positive, core/onfoot/footPoses `lookSeen`), for the head. Absent: straight ahead.
 	 */
 	readonly look?: number;
+	/** On foot only (#4082): what the body does for a claw, a window, a big drop or a blast (core/onfoot/reactions). Absent: nothing. */
+	readonly reacts?: Reacts;
+	/** With `reacts` a claw: the heading (radians) it shoved them along. */
+	readonly shove?: number;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */
@@ -241,8 +248,9 @@ export interface PoseArms {
 	readonly aim?: { readonly x: number; readonly y: number; readonly z: number };
 }
 
-/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), lying on their back or front (#4073), or braking from a sprint (#4080). */
-export type PilotStance = 'crouch' | 'air' | 'slide' | 'back' | 'front' | 'brake';
+/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), lying on their back or front (#4073), braking from a sprint (#4080), or thrown off a Cyclone, in the air and rolling (#4093). */
+export type PilotStance =
+	'crouch' | 'air' | 'slide' | 'back' | 'front' | 'brake' | 'thrown' | 'roll';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived

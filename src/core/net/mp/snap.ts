@@ -9,10 +9,12 @@
  * arms are said (#3006), theirs last. Over those bits, what the pilot holds
  * (#3037): 32 times its place in `HELD`, so it costs no number either; and 128
  * more a Veritech whose damaged hull smokes (#3038), the one they fly or left.
- * Last of a pilot's, where the helmet looks, if off the body (#4080).
+ * Last of a pilot's, where the helmet looks, if off the body (#4080), then what the
+ * body reacts to (#4082), a claw's with the way it shoved them.
  */
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
+import { REACTS, SHOVE_MAX, type Reacts } from '../../onfoot/reactions';
 import { decodeArms, encodeArms } from './arms';
 import type { CarRide, ParkedCraft, PilotStance, SeatBody, Snap } from './messages';
 
@@ -48,7 +50,9 @@ const LYING = SLIDE * 2;
 /** ...or braking (#4080), this alone; and a pilot looking off their body, whose angle comes last. */
 const BRAKE = LYING * 2;
 const LOOK = BRAKE * 2;
-const FLAGS_MAX = LOOK * 2;
+/** ...and one whose body reacts to something (#4082): which, by its place in `REACTS`, comes after that, and a claw's shove after it. */
+const REACTING = LOOK * 2;
+const FLAGS_MAX = REACTING * 2;
 /** A pilot's stance (#2348) as its bits, one stance at a time. */
 const STANCE_BITS: Readonly<Record<PilotStance, number>> = {
 	crouch: 2,
@@ -56,7 +60,10 @@ const STANCE_BITS: Readonly<Record<PilotStance, number>> = {
 	slide: SLIDE,
 	back: LYING,
 	front: LYING + SLIDE,
-	brake: BRAKE
+	brake: BRAKE,
+	// Two of those bits at once are no stance of their own (#4093): thrown off a Cyclone, and rolling.
+	thrown: BRAKE + SLIDE,
+	roll: BRAKE + LYING
 };
 const ALL_STANCES = 2 + 4 + SLIDE + LYING + BRAKE;
 const STANCES = Object.keys(STANCE_BITS) as readonly PilotStance[];
@@ -96,7 +103,8 @@ export function encodeSnap(snap: Snap): number[] {
 				(p.air ? CRAFT_AIR : 0) +
 				(crouch > 0 ? CROUCH : 0) +
 				(p.radar ? RADAR : 0) +
-				(p.look ? LOOK : 0)
+				(p.look ? LOOK : 0) +
+				(p.reacts ? REACTING : 0)
 		);
 		const k = p.parked;
 		if (k)
@@ -127,6 +135,8 @@ export function encodeSnap(snap: Snap): number[] {
 		if (p.arms) out.push(...encodeArms(p.arms));
 		if (crouch > 0) out.push(crouch);
 		if (p.look) out.push(p.look);
+		if (p.reacts) out.push(REACTS.indexOf(p.reacts));
+		if (p.reacts === 'claw') out.push(p.shove ?? 0);
 	}
 	return out;
 }
@@ -151,6 +161,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		if (!Number.isInteger(flags!) || flags! < 0 || flags! >= FLAGS_MAX) return null;
 		const low = (flags! & (SLIDE | LYING | BRAKE)) !== 0;
 		const looks = (flags! & LOOK) !== 0;
+		const reacting = (flags! & REACTING) !== 0;
 		const radar = (flags! & RADAR) !== 0;
 		const hasCrouch = (flags! & CROUCH) !== 0;
 		const air = (flags! & CRAFT_AIR) !== 0;
@@ -158,7 +169,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const smokes = (flags! & SMOKES) !== 0;
 		const flag = flags! % SMOKES;
 		if ((boost || air || hasCrouch) && body !== 'craft') return null;
-		if ((radar || low || looks) && body !== 'pilot') return null;
+		if ((radar || low || looks || reacting) && body !== 'pilot') return null;
 		if (low && flag & (STANCE_BITS.crouch | STANCE_BITS.air | CAR)) return null;
 		// Of the craft they fly, or the one parked: with neither, of nothing.
 		if (smokes && body !== 'craft' && !(flag & PARKED)) return null;
@@ -229,6 +240,16 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 			look = data[at++]!;
 			if (!look || Math.abs(look) > Math.PI) return null;
 		}
+		let reacts: Reacts | undefined;
+		let shove: number | undefined;
+		if (reacting) {
+			reacts = REACTS[data[at++]!];
+			if (!reacts) return null;
+			if (reacts === 'claw') {
+				shove = data[at++];
+				if (shove === undefined || Math.abs(shove) > SHOVE_MAX) return null;
+			}
+		}
 		players.push({
 			id: id!,
 			pose: {
@@ -251,6 +272,8 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				...(held && { held }),
 				...(radar && { radar: true as const }),
 				...(look !== undefined && { look }),
+				...(reacts && { reacts }),
+				...(shove !== undefined && { shove }),
 				...(car && { car }),
 				...(boost && { boost: true as const }),
 				...(air && { air: true as const }),

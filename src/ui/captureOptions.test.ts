@@ -12,7 +12,7 @@ import {
 	type BootedOptions
 } from './captureOptions';
 
-const entry = { about: '', issue: 1 };
+const entry = { about: '', issue: 1, tag: 'sim' as const };
 const registry = [
 	toggle({ ...entry, param: 'hotwire', label: 'Hot-wire cars', on: 'on' }),
 	choice({

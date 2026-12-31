@@ -29,6 +29,7 @@ import {
 	HOME_HOLES,
 	HOME_IDS,
 	CAPE_TREE,
+	FARMHOUSE_TIN,
 	HOME_PLANS,
 	kindOf,
 	windowFate,
@@ -857,8 +858,9 @@ const HURTS: Readonly<Record<HomeKind, Hurt>> = {
 					TIMBER[2]
 				);
 			// Two sheets of its tin that caught on the way down.
-			m.beam([-3.4, 5.5, -4.6], [-3.1, 3.2, -5.1], 1.1, 0.05, coat.roof);
-			m.beam([2.6, 0.2, -5.4], [2.9, 2.6, -4.5], 1.2, 0.05, shade(coat.roof, 0.85));
+			const { hung, leant } = FARMHOUSE_TIN;
+			m.beam([...hung.from], [...hung.to], hung.w, 0.05, coat.roof);
+			m.beam([...leant.from], [...leant.to], leant.w, 0.05, shade(coat.roof, 0.85));
 		}
 	},
 	mobile: {

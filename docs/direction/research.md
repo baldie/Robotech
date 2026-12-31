@@ -197,3 +197,15 @@ Add to this each run; do not redo it. Link sources.
 - Try again keeps the same town, all of it standing again (`reset`, `main.ts`), unless Earth was reached by Continue, which reloads the page. Scrap goes with the run.
 - Town 5 has two gas stations, both out by the edge. Their pumps are props to salvage (`core/earth/scrapLeft.ts`); nothing makes them burn.
 - **Pictures for cards:** a far model may not have loaded in a short shot. Leave about 35 frames before the moment.
+
+## Saddle, sunset and claw (2026-12-31)
+- **Source limits this run:** every line below is from search extracts or `Canon.md`; no page was opened. Recheck before building on a detail.
+- **"Land in the Saddle":** the Western hero's leap from a roof or balcony onto a waiting horse. The page lists *Red Dead Redemption* (from a second storey, if aimed right) and a speeder bike in *Star Wars: Battlefront*. https://tvtropes.org/pmwiki/pmwiki.php/Main/LandInTheSaddle (#4263)
+- **No source found** for anyone dropping onto a Cyclone, for a mine stuck on an Invid, or for a good write-up of a game whose daylight fades as the player gets further. (#4263, #4264, #4265)
+
+## What the code already has (2026-12-31)
+- Get on needs feet on the ground (`pilot.grounded`, `core/run.ts`) and a car within 1.6 m (`DRIVE.reach`).
+- Earth is won after wave 3 (`EARTH_WAVES`, `core/earth/waveCounts.ts`); Soldiers come from wave 4, Shock Troopers from 7, an Enforcer from 10. A friend's first run meets Scouts only.
+- The town's sun never moves: `TOWN_LIGHT` (`render/city/townLight.ts`) and `render/sky/daySky.ts`. Its direction is given to about 20 materials once, as they are made.
+- Held by a Shock Trooper, every press but the Use is thrown away (`gripped`, `core/earth/trooperGrab.ts`); breaking free gives 1.5 s in which nothing hurts the pilot. Setting `goesAt` on a mine makes it go off at that moment.
+- **Pictures for cards:** `?shotpilot=` coordinates in older Earth scenarios are from before the bigger town (#3815), so the parked Cyclone is not where they say. Walking from the run's own start works.

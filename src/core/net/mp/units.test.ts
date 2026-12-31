@@ -236,6 +236,27 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		}
 	);
 
+	it.each(['thrown', 'roll'] as const)(
+		'carries a pilot %s off a Cyclone in the same flag, and never in a car or as another stance (#4093)',
+		(stance) => {
+			const pose = { ...snap.players[0]!.pose, body: 'pilot' as const, stance };
+			const data = encodeSnap({ tick: 62, players: [{ id: 1, pose }] });
+			expect(decodeSnap(structuredClone(data))?.players[0]!.pose).toEqual(pose);
+			expect(data.length).toBe(
+				encodeSnap({ tick: 62, players: [{ id: 1, pose: withoutStance(pose) }] }).length
+			);
+			const flagAt = 2 + 14;
+			for (const more of [2, 4, 8]) {
+				const broken = [...data];
+				broken[flagAt]! += more;
+				expect(decodeSnap(broken), `with ${more} more`).toBeNull();
+			}
+			const craft = [...data];
+			craft[2 + 2] = 0;
+			expect(decodeSnap(craft)).toBeNull();
+		}
+	);
+
 	it('carries a brake in the flag and the look as one number, and refuses a bad one (#4080)', () => {
 		const still = withoutStance({ ...snap.players[0]!.pose, body: 'pilot' as const });
 		const pose = { ...still, stance: 'brake' as const, look: -0.73 };
@@ -256,6 +277,27 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		const craft = [...data];
 		craft[2 + 2] = 0;
 		expect(decodeSnap(craft)).toBeNull();
+	});
+
+	it('carries what a pilot reacts to, a claw with its shove, and refuses a bad one (#4082)', () => {
+		const still = withoutStance({ ...snap.players[0]!.pose, body: 'pilot' as const });
+		const pack = (p: Pose) => encodeSnap({ tick: 62, players: [{ id: 1, pose: p }] });
+		for (const more of [
+			{ reacts: 'glass' as const, stance: 'air' as const },
+			{ reacts: 'land' as const, look: 0.4 },
+			{ reacts: 'flinch' as const, stance: 'crouch' as const },
+			{ reacts: 'claw' as const, shove: -3.14 }
+		]) {
+			const pose = { ...still, ...more };
+			const data = pack(pose);
+			expect(decodeSnap(structuredClone(data))?.players[0]!.pose).toEqual(pose);
+			expect(decodeSnap(data.slice(0, -1))).toBeNull();
+			expect(decodeSnap([...data.slice(0, -1), 40])).toBeNull();
+			const craft = [...data];
+			craft[2 + 2] = 0;
+			expect(decodeSnap(craft)).toBeNull();
+		}
+		expect(pack({ ...still, reacts: 'land' }).length).toBe(pack(still).length + 1);
 	});
 
 	it('carries each form of the Veritech: Fighter, Guardian and Battloid (#1644)', () => {

@@ -35,7 +35,9 @@ import {
 	type WheelSpot
 } from '../../core/onfoot/pilotRig';
 import type { FootPoses } from '../../core/onfoot/footPoses';
+import type { Reacting } from '../../core/onfoot/reactions';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
+import type { TumbleSeen } from '../../core/onfoot/tumble';
 import type { Quat, Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
@@ -102,10 +104,14 @@ export interface PilotPose {
 	readonly press?: number;
 	/** 0 .. 1 into the slide off the Cyclone (#4042, pilotRig SLIDE_POSE): the hand without the gun on the ground. Absent: none. */
 	readonly slide?: number;
+	/** In the tuck and roll off the Cyclone (#4093, core/onfoot/tumble). Absent: not. */
+	readonly tumble?: TumbleSeen;
 	/** 0 .. 1 into lying where a throw left them (#4073, pilotRig SPRAWL), and on which side. Absent: not. */
 	readonly lying?: { readonly k: number; readonly side: 'back' | 'front' };
 	/** The lean the way it goes, the look round and the brake (#4080, core/onfoot/footPoses). Absent: none. */
 	readonly poses?: FootPoses;
+	/** What the body does for a claw, a window, a big drop or a blast (#4082, core/onfoot/reactions). Absent: nothing. */
+	readonly reacts?: Reacting;
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
@@ -737,8 +743,10 @@ export function createPilotView(
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
 			...(pose.slide ? { slide: pose.slide } : {}),
+			...(pose.tumble ? { tumble: pose.tumble } : {}),
 			...(pose.lying ? { lying: pose.lying } : {}),
 			...(pose.poses ? { poses: pose.poses } : {}),
+			...(pose.reacts ? { reacts: pose.reacts } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
 				: {}),

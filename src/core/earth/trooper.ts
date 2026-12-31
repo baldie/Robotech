@@ -71,6 +71,7 @@ import {
 	dropOn,
 	flightMs,
 	flyOn,
+	placed,
 	roomAt,
 	skyOf,
 	skyOpen,
@@ -1037,7 +1038,7 @@ function above(
 						EYES,
 						null
 					);
-		const { alert } = looked;
+		const alert = placed(looked.alert, quarry, skyOf(w.layout, w.world, fallen));
 		let phase: TrooperPhase = own.phase;
 		let { ms, sunk, restMs } = own;
 		let more: Partial<TrooperStep> = {};
@@ -1119,7 +1120,7 @@ function above(
 		EYES,
 		null
 	);
-	let { alert } = looked;
+	let alert = placed(looked.alert, quarry, sky);
 	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
 	const left = (p: Vec3) => !!was.told?.leave.some((l) => apart(l, p) < LEFT_ALONE);
 	const pulse = feltFrom(
