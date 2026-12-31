@@ -445,8 +445,8 @@ function blasterArm(
  * silhouettes guess, not yet seen by him: down on the free side's shin with the
  * gun side's leg out ahead, leant back and over the free hand (`back`, `over`,
  * radians), whose wrist is `wrist` (m) off the ground, `out` and `behind` the
- * hips. The head stays up. The gun arm is
- * the blaster's own (`BLASTER_POSE`), raised to the shoulder.
+ * hips. The head stays up. The gun arm is the blaster's own (`BLASTER_POSE`),
+ * raised to the shoulder.
  */
 export const SLIDE_POSE = {
 	back: 0.3,

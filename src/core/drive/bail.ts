@@ -1,9 +1,10 @@
 /**
- * Jumping off the Cyclone at speed (#3816; standard since #4042, David's word
- * on #4034): Get off works however fast it goes. Its rider comes off with its
- * speed and slides to a stop (`slidOff`, onfoot/pilot `SLIDE`), and the bike rolls on by itself with its engine running, which the Invid feel and
- * go after (`runsLoose`, core/run `pulsesOf`), to a stop or the first wall.
- * Then it is silent, parked as any, and has to be fetched.
+ * Jumping off the Cyclone at speed (#3816; standard since #4042, David's word on
+ * #4034): Get off works however fast it goes. Its rider comes off with its speed
+ * and slides to a stop (`slidOff`, onfoot/pilot `SLIDE`), and the bike rolls on
+ * by itself with its engine running, which the Invid feel and go after
+ * (`runsLoose`, core/run `pulsesOf`), to a stop or the first wall. Then it is
+ * silent, parked as any, and has to be fetched.
  *
  * It rolls by the ride's own step (`stepDrive`) with nobody's hands on it, so
  * it breaks, shoves and stops against what it would with a rider, and is never
