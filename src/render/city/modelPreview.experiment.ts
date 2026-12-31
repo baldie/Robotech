@@ -13,6 +13,6 @@ export default choice({
 	tag: 'view',
 	options: [
 		{ value: 'off', label: 'Off' },
-		...PREVIEWS.map(({ word, label }) => ({ value: word, label }))
+		...PREVIEWS.filter((p) => !p.unlisted).map(({ word, label }) => ({ value: word, label }))
 	]
 });
