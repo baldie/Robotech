@@ -527,3 +527,34 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 		await settle();
 	});
 });
+
+describe('riding the Cyclone across the town (#4285)', () => {
+	it('plays the engine alone on grass, and the tyres again back on the road', async () => {
+		const wires = [wireCycloneHumAudio, wireCycloneRideAudio].map((wire) => {
+			const fake = fakeAudioEngine();
+			const deps = { engine: fake.engine, search: '', onEarth: true, lowPower: () => false };
+			return { fake, wire: wire(deps) };
+		});
+		const [hum, tyres] = wires.map((w) => w.fake);
+		const ride = (at: { x: number; z: number }) => {
+			const run = { ...frameCtx().run, drive: { ...RIDING, y: 0, ...at } };
+			for (const { fake, wire } of wires) {
+				fake.ctx.currentTime += 1 / 60;
+				wire.frame!(frameCtx({ run }));
+			}
+		};
+		const road = { x: 0, z: 0 };
+		await vi.waitFor(() => {
+			ride(road);
+			expect(bodyDataset).toMatchObject({ cycloneHum: 'engine', cycloneRide: 'road' });
+		});
+
+		for (let i = 0; i < 60; i++) ride({ x: 40, z: 25 });
+		expect(bodyDataset).toMatchObject({ cycloneHum: 'engine', cycloneRide: '' });
+		expect(hum!.loud()).toBeGreaterThan(0);
+		expect(tyres!.activeSources()).toHaveLength(0);
+
+		ride(road);
+		expect(bodyDataset).toMatchObject({ cycloneHum: 'engine', cycloneRide: 'road' });
+	});
+});

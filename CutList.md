@@ -68,6 +68,7 @@ appended past that heading stop rendering as a table.
 | 2026-12-28 | A merge-time check for a PR that deletes a file `CREDITS.md` credits to David (#3455, optional there) | `CREDITS.md` is prose and tables, not a file-to-owner list, so the check would need one kept by hand, and it would still miss an emptied slot or a swap. The rule and the reviewer's checklist carry it. | If something of his goes missing again |
 | 2026-12-28 | The Cyclone's low-fuel warning sound on Earth, and core's word for a tank running low (#3462, removed in #3737) | David: "It sounds like a doorbell now which I don't want", then "remove the warning sound." No sound in its place. The tram's chime it borrowed stays in Macross City. | No |
 | 2026-12-28 | Hits ring sound and its Experimental switch (#3128, `?hitring=on`, removed in #3735) | David, in chat with Tower, 2026-12-28: "Remove hits ring". The switch, `hitRing`, `hitRingAudio` and `RunStep.gun.landed` went with it; David's `car_damage_1` and `car_damage_2` sounds stay in the game for car crashes. | No |
+| 2026-12-31 | The Cyclone's rolling tyre sound on grass (#4285, made in #3450) | David: "it doesn't sound correct, and the engine sound over that should suffice". The road and sand loops stay. | No |
 
 ## Back in scope
 
@@ -178,3 +179,4 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-29 | Idea #3818: let go of Accelerate and the Cyclone rolls silently past Invid that are looking away (an Experimental "Cut the engine and roll" toggle) | David dropped it (B) on its idea card, noting "the invid can also see you so it wouldnt work". | No |
 | 2026-12-29 | Scrap in a vending machine, a phone box and a freezer chest in the Earth town (#3438) | Scout's additions, not David's list. The vending machine's shelves are lit, in a town with no power; the other two were left for a first version that has thirteen kinds already. | With #3444's props |
 | 2026-12-31 | Idea #4265: caught in a Shock Trooper's claw, stick your mine on its chest and it throws you clear | David dropped it (B) on its idea card, giving no reason. | No |
+| 2026-12-31 | The Enforcer's beam going through two houses and hurting whoever is behind them (#3426) | #4293 asks for it to stop at the first solid thing in its way. It still wrecks the house it hits, so cover lasts as long as the house does. | If David misses it |

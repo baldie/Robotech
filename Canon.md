@@ -811,7 +811,7 @@ navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep.
 
 In the game's waves (#3426, `src/core/earth/enforcer.ts`, Experimental) it walks the
-streets and fires one beam from both shoulder guns through a house. From the pages above:
+streets and fires one beam from both shoulder guns, which wrecks a house. From the pages above:
 the two guns that merge, the small ones under its chin, a shell that shrugs shots off, the
 eye and the back between its engines as the weak spots, and turning worst of all. The
 length of the beam (2.2 s) leans on the Reference Guide's "up to three seconds".

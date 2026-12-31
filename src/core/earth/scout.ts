@@ -63,7 +63,15 @@ import { INVID_SCOUT } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { World } from '../world/world';
 import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
-import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
+import {
+	inCone,
+	PEEK,
+	peekLit,
+	peekSweep,
+	roomWalls,
+	type PeekInsides,
+	type PeekLight
+} from './peek';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { closeness, feltFrom, type Pulse } from './feel';
 import { FLOWERS, holdsFire, shelterBetween, shelteredIn, type Shelter } from './flowers';
@@ -784,7 +792,9 @@ export function scoutWorld(
 	bare?: ScoutWorld['bare']
 ): ScoutWorld {
 	const places = scoutPlaces(layout, openGroundOf(layout, world));
-	return { layout, world, sight, places, ...(bare ? { bare } : {}) };
+	// No Invid sees through a wall between two rooms (#4293).
+	const eyes = { ...sight, rooms: roomWalls(layout) };
+	return { layout, world, sight: eyes, places, ...(bare ? { bare } : {}) };
 }
 
 /** A Scout stood at `spot`, on its rounds, knowing nothing. */

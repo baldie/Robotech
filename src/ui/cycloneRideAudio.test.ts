@@ -6,7 +6,6 @@ import {
 	ROAD_SKID_URLS,
 	buildSeamlessLoop,
 	createCycloneRideAudio,
-	fillGrassTexture,
 	fillRoadTexture,
 	fillSandTexture
 } from './cycloneRideAudio';
@@ -16,16 +15,19 @@ function bench() {
 	interface FakeParam {
 		value: number;
 		targets: number[];
+		/** Time constant of each `setTargetAtTime`. */
+		glides: number[];
 		setValueAtTime(v: number): void;
 		linearRampToValueAtTime(v: number): void;
 		exponentialRampToValueAtTime(v: number): void;
-		setTargetAtTime(v: number): void;
+		setTargetAtTime(v: number, t: number, tau: number): void;
 		cancelScheduledValues(): void;
 	}
 	const param = (): FakeParam => {
 		const p: FakeParam = {
 			value: 0,
 			targets: [],
+			glides: [],
 			setValueAtTime(v) {
 				p.value = v;
 				p.targets.push(v);
@@ -38,7 +40,8 @@ function bench() {
 				p.value = v;
 				p.targets.push(v);
 			},
-			setTargetAtTime(v) {
+			setTargetAtTime(v, _t, tau) {
+				p.glides.push(tau);
 				p.value = v;
 				p.targets.push(v);
 			},
@@ -134,13 +137,12 @@ describe('the Cyclone ride audio assets and seamless buffers (#3450)', () => {
 		}
 	});
 
-	it('builds >= 5 s loops with no audible seam join and distinct road / grass / sand textures', () => {
+	it('builds >= 5 s loops with no audible seam join and distinct road / sand textures', () => {
 		const sr = 8000;
 		const road = buildSeamlessLoop(sr, CYCLONE_RIDE.roll.loopS, fillRoadTexture);
-		const grass = buildSeamlessLoop(sr, CYCLONE_RIDE.roll.loopS, fillGrassTexture);
 		const sand = buildSeamlessLoop(sr, CYCLONE_RIDE.roll.loopS, fillSandTexture);
 
-		for (const pcm of [road, grass, sand]) {
+		for (const pcm of [road, sand]) {
 			expect(pcm.length / sr).toBeGreaterThanOrEqual(5);
 			// RMS in the last 50 ms matches the first 50 ms closely (no audible dip or swell at the join).
 			const win = Math.round(0.05 * sr);
@@ -162,16 +164,15 @@ describe('the Cyclone ride audio assets and seamless buffers (#3450)', () => {
 			expect(Math.abs(pcm[0]! - pcm[pcm.length - 1]!)).toBeLessThanOrEqual(maxInterior);
 		}
 
-		// Spectral contrast: road (warm asphalt rumble) < grass (mid-high tearing brush) < sand (dry high hiss).
-		expect(brightness(road)).toBeLessThan(brightness(grass));
-		expect(brightness(grass)).toBeLessThan(brightness(sand));
+		// Spectral contrast: road (warm asphalt rumble) < sand (dry high hiss).
+		expect(brightness(road)).toBeLessThan(brightness(sand));
 	});
 });
 
 describe('createCycloneRideAudio (#3450)', () => {
 	const layout = townLayout(42, true);
 
-	it('switches smoothly between road, grass and sand loops and cleans up when stopped or airborne', () => {
+	it('rolls on road and sand, is silent on grass, and cleans up when stopped or airborne', () => {
 		const { ctx, nodes, audio } = bench();
 		// Stopped: creates no rolling voices.
 		audio.frame(null, layout);
@@ -183,11 +184,12 @@ describe('createCycloneRideAudio (#3450)', () => {
 		expect(audio.rolling).toBe('road');
 		expect(nodes.filter((n) => n.kind === 'source' && n.stoppedAt === null)).toHaveLength(1);
 
-		// Veer onto green yard -> switches to grass loop and stops road loop.
+		// Veer onto a green yard -> the road loop stops and no tyre loop starts (#4285).
 		ctx.currentTime += 0.5;
 		audio.frame({ cls: 'cyclone', x: 40, y: 0, z: 25, vx: 20, vz: 0 }, layout);
-		expect(audio.rolling).toBe('grass');
-		expect(nodes.filter((n) => n.kind === 'source' && n.stoppedAt === null)).toHaveLength(1);
+		expect(audio.rolling).toBeNull();
+		expect(nodes.filter((n) => n.kind === 'source')).toHaveLength(1);
+		expect(nodes.filter((n) => n.kind === 'source' && n.stoppedAt === null)).toHaveLength(0);
 
 		// Ride out to the desert -> switches to sand loop.
 		ctx.currentTime += 0.5;
@@ -200,6 +202,41 @@ describe('createCycloneRideAudio (#3450)', () => {
 		expect(audio.rolling).toBeNull();
 		expect(nodes.filter((n) => n.kind === 'source' && n.stoppedAt === null)).toHaveLength(0);
 		expect(nodes.filter((n) => n.kind !== 'out').every((n) => n.to.length === 0)).toBe(true);
+	});
+
+	it('fades the old loop out onto grass and a new one in off it, with no click (#4285)', () => {
+		const { surfaceGlideS } = CYCLONE_RIDE.roll;
+		const onGrass = { cls: 'cyclone', x: 40, y: 0, z: 25, vx: 20, vz: 0 } as const;
+		for (const from of [
+			{ cls: 'cyclone', x: 0, y: 0, z: 0, vx: 20, vz: 0 },
+			{ cls: 'cyclone', x: 640, y: 0, z: 0, vx: 20, vz: 0 }
+		] as const) {
+			const { ctx, out, nodes, audio } = bench();
+			const live = () => nodes.filter((n) => n.kind === 'source' && n.stoppedAt === null);
+			audio.frame(from, layout);
+			const surface = audio.rolling;
+			const source = live()[0]!;
+			const level = nodes.find((n) => n.kind === 'gain' && n.to.includes(out))!.gain!;
+			// It starts from silence and glides up.
+			expect(level.targets[0]).toBe(0);
+			expect(level.value).toBeGreaterThan(0);
+
+			ctx.currentTime += 0.5;
+			audio.frame(onGrass, layout);
+			// The level glides to nothing over the surface glide, and the source outlives the glide.
+			expect(audio.rolling).toBeNull();
+			expect(level.value).toBe(0);
+			expect(level.glides.at(-1)).toBeCloseTo(surfaceGlideS / 3);
+			expect(source.stoppedAt!).toBeGreaterThanOrEqual(ctx.currentTime + surfaceGlideS * 2);
+
+			// Staying on the grass starts nothing; riding off it brings the loop back, once.
+			ctx.currentTime += 0.5;
+			audio.frame(onGrass, layout);
+			expect(live()).toHaveLength(0);
+			audio.frame(from, layout);
+			expect(audio.rolling).toBe(surface);
+			expect(live()).toHaveLength(1);
+		}
 	});
 
 	it('plays mount, dismount, off-road dirt scrub (no squeal) and landing cues, and ignores city cars', () => {

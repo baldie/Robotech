@@ -130,14 +130,13 @@ describe('what its beam does (#3426)', () => {
 	/** Down across the house, from out in front of it, at somebody behind it. */
 	const front = { x: mid.x, z: plan.z0 - 25 };
 	const behind = at(mid.x, plan.z1 + 3);
-	it('goes through a house and puts down whoever is behind it', () => {
-		const { run, steps } = play(met(behind, [firing(front, behind)]), 1);
-		expect(run.death.mia).not.toBeNull();
-		expect(steps.at(-1)!.death?.mia).toBe(true);
-		// Beside it, nothing.
-		const aside = play(met({ ...behind, x: mid.x + 4 }, [firing(front, behind)]), 1).run;
-		expect(aside.death.mia).toBeNull();
-		expect(aside.ruins?.buildings.hurt[HOUSE]?.hp).toBeLessThan(80);
+	it('puts down whoever is in it, and not from behind a house, which takes it for them (#4293)', () => {
+		const open = play(met(at(0, 0), [firing({ x: 40, z: 0 }, at(0, 0))]), 1);
+		expect(open.run.death.mia).not.toBeNull();
+		expect(open.steps.at(-1)!.death?.mia).toBe(true);
+		const { run } = play(met(behind, [firing(front, behind)]), 1);
+		expect(run.death.mia).toBeNull();
+		expect(run.ruins?.buildings.hurt[HOUSE]?.hp).toBeLessThan(80);
 	});
 
 	it('brings the house down by the damage done: one untouched stands a whole one, one burning badly does not, and there is time to get out', () => {
