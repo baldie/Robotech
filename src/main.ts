@@ -150,7 +150,7 @@ import { pickShotEnforcer } from './core/earth/enforcerPose';
 import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
-import { CELLS } from './core/earth/cells';
+import { CELLS, emptyWords } from './core/earth/cells';
 import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
@@ -281,6 +281,7 @@ import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { createMissionLine } from './ui/hud/missionLine';
+import { createTankWords } from './ui/hud/tankWords';
 import { loadTold, saveTold } from './core/nudge/told';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
@@ -2779,6 +2780,7 @@ const marker = createTargetMarker(hud, {
 });
 const lockReticle = createLockReticle(hud);
 const missionLine = createMissionLine(hud, marker.element);
+const tankWords = createTankWords(document, hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
@@ -5404,9 +5406,9 @@ engine.runRenderLoop(() => {
 		if (cellsLeft.beads) shieldSound.gather(false);
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
-		if (step.cells?.refused) {
-			meterHud.refuse(step.cells.refused);
-		}
+		// On it with nothing in the tank (#4095): the bar says so, and each try of the throttle clicks.
+		if (step.drive?.in?.dry) meterHud.refuse('empty');
+		if (step.drive?.clicked) shieldSound.earthOverheat();
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -6807,8 +6809,9 @@ engine.runRenderLoop(() => {
 	const thumbs = touching && !run.drive;
 	// What they have instead (#3294): the button that drives it, not while the opening does.
 	const wheel = rules.drive;
-	const takesGas = !!wheel && !run.opening && wheel.code.takesGas(run.drive, wheel.tuning);
-	gasButton.show(touching && takesGas);
+	// In its yard they have the Cyclone, dry, to try (#4095).
+	const theirs = !run.opening || run.opening.phase === 'yard';
+	gasButton.show(touching && !!wheel && theirs && wheel.code.offersGas(run.drive, wheel.tuning));
 	hopButton.show(
 		// In the Cyclone's armour (#3299) it is its thrusters'.
 		(thumbs || (touching && armoured)) &&
@@ -7971,6 +7974,7 @@ engine.runRenderLoop(() => {
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
 	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
+	tankWords.update(ended === null && !run.death.mia ? emptyWords(run) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];

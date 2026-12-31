@@ -255,12 +255,12 @@ describe('filling the tank (#3436)', () => {
 		expect([end.drive ?? null, end.cells!.thrown]).toEqual([null, undefined]);
 	});
 
-	it('empty, it takes no rider: the press knocks, and the hold is still on offer', () => {
+	it('empty, a tap gets on it as it is (#4095), and the hold still fills it', () => {
 		const run = beside(3, 0);
-		expect([useOffer(run, rules), driveOffer(run, rules)]).toEqual(['fill', null]);
+		expect([useOffer(run, rules), driveOffer(run, rules)]).toEqual(['fill', 'in']);
 		const step = tapped(run);
-		expect([step.cells?.refused, step.run.drive ?? null]).toEqual(['empty', null]);
-		expect(play(run, 1000, held(Infinity)).some((s) => s.cells?.refused)).toBe(false);
+		expect([step.drive?.in?.dry, step.run.drive?.cls]).toEqual([true, 'cyclone']);
+		expect(play(run, 1000, held(Infinity)).some((s) => s.run.drive)).toBe(false);
 	});
 
 	it('put off a dry one, the first tap after it has some gets back on', () => {
