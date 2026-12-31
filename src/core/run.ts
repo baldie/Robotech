@@ -6309,7 +6309,7 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 							hit.invid === 'scout' &&
 							!run.opening &&
 							speed >= (rules.drive?.tuning.thrown?.claw ?? Infinity) &&
-							thrownOff(run, run.cars, drive, { way: { x: v.vx, z: v.vz }, speed }, rules);
+							thrownOff(run, run.cars, drive, { way: { x: v.vx, z: v.vz }, speed }, rules, false);
 						if (off)
 							return {
 								run: {
@@ -9781,7 +9781,7 @@ function drive(
 		// Into something solid, hard and head-on (#4093): its rider is thrown, and it goes down.
 		if (!run.opening && code.canThrow(d, tuning)) {
 			const how = code.crashed(d, now, ran.event, hit?.bump ?? 0, tuning.thrown);
-			const off = how && thrownOff(run, cars, now, how, rules, hit?.struck);
+			const off = how && thrownOff(run, cars, now, how, rules);
 			if (off)
 				return {
 					pilot: off.pilot,
@@ -9862,7 +9862,7 @@ function drive(
 /**
  * `run`'s rider thrown off `d` as `how` says (#4093, drive/thrown), and the bike going
  * down; null where there is no room to come off. `moved`: the cars as this step
- * has left them; `struck`: the ones it hit.
+ * has left them; `slides`: they have their skid still to do in this tick, before the next.
  */
 function thrownOff(
 	run: Run,
@@ -9870,17 +9870,15 @@ function thrownOff(
 	d: Drive,
 	how: Throw,
 	rules: RunRules,
-	struck: readonly MovedCar[] = []
+	slides = true
 ): { readonly pilot: Pilot; readonly car: MovedCar } | null {
 	const kit = rules.drive;
 	const { foot } = rules;
 	const { foot: rider, clock } = run;
 	if (!kit || !foot || !rider || !kit.code.canThrow(d, kit.tuning)) return null;
 	const { code, cars, tuning } = kit;
-	const open = rules.ruins?.open(foot.world, d) ?? foot.world;
-	const worlds = code.throwWorlds(open, cars, moved, d.id, struck, tuning, foot.tuning.gravity);
-	const car = cars[d.id]!;
-	return code.throwOff(d, car, worlds, rider, foot.tuning, clock, how, tuning.thrown);
+	const world = rules.ruins?.open(foot.world, d) ?? foot.world;
+	return code.throwOff(d, { world, cars, moved, slides }, rider, foot.tuning, clock, how, tuning);
 }
 
 /**

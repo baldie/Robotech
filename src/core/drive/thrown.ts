@@ -7,8 +7,8 @@
  * and the bike goes down on its side and skids, whole, engine off (./wipeout).
  *
  * Which way they go is tried before they do: `throwOff` steps the pilot's own step
- * along each way there is, through the street as it stands, and takes the first with
- * room. So a throw goes over a low wall or a car only where there is somewhere to
+ * along each way there is, through the street as it will be with the bike going down
+ * in it, and takes the first with room. So a throw goes over a low wall or a car only where there is somewhere to
  * land, and never off an edge or into a corner while there is another way.
  *
  * David's words are the roll and the two causes; every number is a guess
@@ -23,13 +23,15 @@ import { CYCLONE_FLAT_OUT } from './cyclone';
 import {
 	carsWorld,
 	leaveCar,
+	type CarSeat,
 	type Drive,
 	type DriveEvent,
 	type DriveTuning,
 	type MovedCar,
 	type ParkedCar
 } from './drive';
-import { parkCar } from './left';
+import { slideCars } from './impact';
+import { parkCar, withMoved } from './left';
 import { goesDown } from './wipeout';
 
 export interface ThrownTuning {
@@ -118,17 +120,40 @@ const turned = ({ x, z }: Way, by: number): Way => ({
 	z: z * Math.cos(by) - x * Math.sin(by)
 });
 
-/** `pilot` thrown, hands off, in `world` as it stands: where they are once they are up. Null: not in time, or down on something higher than `most` (m). */
-function comesUp(
-	pilot: Pilot,
+/** The street `i` steps from the throw. */
+type StreetAt = (i: number) => FootSurroundings;
+
+/**
+ * The street from the throw on: what the bike it left (in `moved`, going down) and any
+ * car it shoved do is their own step's (./impact `slideCars`), worked out as it is asked for.
+ * `slides`: they have a step to go before the rider's first.
+ */
+function streetFrom(
 	world: FootSurroundings,
-	foot: PilotTuning,
-	most: number
-): Pilot | null {
+	cars: readonly ParkedCar[],
+	moved: readonly MovedCar[],
+	slides: boolean,
+	t: DriveTuning
+): StreetAt {
+	const at: FootSurroundings[] = [];
+	let now: readonly MovedCar[] = moved;
+	const on = () => (now = slideCars(now, cars, world, null, STEP_MS, t) ?? now);
+	if (slides) on();
+	return (i) => {
+		while (at.length <= i) {
+			at.push(carsWorld(world, cars, now));
+			on();
+		}
+		return at[i]!;
+	};
+}
+
+/** `pilot` thrown, hands off: where they are once they are up. Null: not in time, or down on something higher than `most` (m). */
+function comesUp(pilot: Pilot, street: StreetAt, foot: PilotTuning, most: number): Pilot | null {
 	let p = pilot;
 	for (let i = 0; i < LOOKS; i++) {
 		const { x, y, z } = p.position;
-		const near = world.near(x, z, 2.5, y - 3, y + foot.height + 3);
+		const near = street(i).near(x, z, 2.5, y - 3, y + foot.height + 3);
 		p = stepPilot(p, STAND_STILL, STEP_MS, foot, near).pilot;
 		if (p.grounded && p.position.y > most) return null;
 		if (!p.tumble) return p;
@@ -136,40 +161,68 @@ function comesUp(
 	return null;
 }
 
+/** Where `throwOff` throws them: the street without the bike, and every car as this step has left it. */
+export interface ThrownInto {
+	readonly world: FootSurroundings;
+	readonly cars: readonly ParkedCar[];
+	readonly moved: readonly MovedCar[] | undefined;
+	/** The cars' own step is still to come in this tick (core/run `skidded`), before the rider's next. */
+	readonly slides: boolean;
+}
+
 /**
  * `d`'s rider thrown off it as `how` says, looking where they looked (`was`), and the
- * bike going down. `worlds`: the street without the bike, as it is and as it will be
- * when they come down (a car it shoved has moved): there has to be room in each.
- * Null where there is no room to come off at all.
+ * bike going down. Null where there is no room to come off at all.
  */
 export function throwOff(
 	d: Drive,
-	car: Pick<ParkedCar, 'hw' | 'hd'>,
-	worlds: readonly [FootSurroundings, ...FootSurroundings[]],
+	{ world, cars, moved, slides }: ThrownInto,
 	was: Pilot,
 	foot: PilotTuning,
 	clock: number,
 	{ way, speed, over }: Throw,
-	t: ThrownTuning
+	tuning: DriveTuning & { readonly thrown: ThrownTuning }
 ): { readonly pilot: Pilot; readonly car: MovedCar } | null {
+	const t = tuning.thrown;
+	const car = cars[d.id]!;
 	const aloft = !!d.air || d.vy !== 0;
 	const to = unit(way);
 	const nose = { x: Math.sin(d.heading), z: Math.cos(d.heading) };
-	// Off the side they are thrown to, so they never go across the bike.
-	const right = to.x * nose.z - to.z * nose.x;
-	const seat = Math.abs(right) < 0.1 ? d.seat : right > 0 ? 'passenger' : 'driver';
-	const beside = leaveCar({ ...d, seat }, car, worlds[0], foot, aloft);
-	if (!beside) return null;
-	const ground = beside.position;
+	/** How far to the bike's right `along` goes, of 1. */
+	const right = (along: Way) => along.x * nose.z - along.z * nose.x;
+	const open = carsWorld(world, cars, moved, d.id);
+	const spots = new Map<CarSeat, Pilot | null>();
+	/** Off the side they are thrown to, so they never go across the bike. */
+	const beside = (along: Way): Pilot | null => {
+		const by = right(along);
+		const seat = Math.abs(by) < 0.1 ? d.seat : by > 0 ? 'passenger' : 'driver';
+		if (!spots.has(seat)) spots.set(seat, leaveCar({ ...d, seat }, car, open, foot, aloft));
+		return spots.get(seat)!;
+	};
+	const first = beside(to);
+	if (!first) return null;
+	const gone = Math.hypot(d.vx, d.vz);
+	const keeps = gone > t.bike.skid ? t.bike.skid / gone : 1;
+	const down = goesDown(
+		{
+			...parkCar(d, clock),
+			vx: d.vx * keeps,
+			vz: d.vz * keeps,
+			spin: d.wheelie ? 0 : right(to) < 0 ? -t.bike.spin : t.bike.spin
+		},
+		d
+	);
+	const street = streetFrom(world, cars, withMoved(moved, down), slides, tuning);
 	const fast = clamp((speed - t.claw) / (CYCLONE_FLAT_OUT - t.claw), 0, 1);
 	const pace = t.pace.least + (t.pace.most - t.pace.least) * fast;
 	/** Thrown `along` at `v`, up at `hop`; with none, straight into the roll, which no edge lets by. */
 	const leaving = (along: Way, v: number, hop: number): Pilot => {
+		const from = beside(along) ?? first;
 		const back = along.x * nose.x + along.z * nose.z < -0.3;
 		const facing = Math.atan2(along.x, along.z) + (back ? Math.PI : 0);
 		return {
-			...beside,
-			position: hop ? { ...ground, y: ground.y + TUMBLE.from } : ground,
+			...from,
+			position: hop ? { ...from.position, y: from.position.y + TUMBLE.from } : from.position,
 			facing: Math.atan2(Math.sin(facing), Math.cos(facing)),
 			yaw: was.yaw,
 			pitch: was.pitch,
@@ -180,16 +233,14 @@ export function throwOff(
 			tumble: { ...(hop ? {} : { down: 0 }), ...(back ? { back: true as const } : {}) }
 		};
 	};
-	/** How far that gets them (m), along `on` if it is given: the least of the worlds. Null: off an edge, or up on something. */
+	const ground = first.position.y;
+	const most = aloft ? Infinity : ground + foot.stepUp;
+	/** How far that gets them (m), along `on` if it is given. Null: off an edge, or up on something. */
 	const gets = (p: Pilot, on?: Way): number | null => {
-		let least = Infinity;
-		for (const world of worlds) {
-			const end = comesUp(p, world, foot, aloft ? Infinity : ground.y + 2 * foot.stepUp)?.position;
-			if (!end || (!aloft && end.y < ground.y - foot.ledge)) return null;
-			const [dx, dz] = [end.x - ground.x, end.z - ground.z];
-			least = Math.min(least, on ? dx * on.x + dz * on.z : Math.hypot(dx, dz));
-		}
-		return least;
+		const end = comesUp(p, street, foot, most)?.position;
+		if (!end || (!aloft && end.y < ground - foot.ledge)) return null;
+		const [dx, dz] = [end.x - p.position.x, end.z - p.position.z];
+		return on ? dx * on.x + dz * on.z : Math.hypot(dx, dz);
 	};
 	let pilot: Pilot | undefined;
 	if (over) {
@@ -212,42 +263,5 @@ export function throwOff(
 		}
 	}
 	// A fall longer than it looks ahead: the way they are thrown.
-	pilot ??= leaving(to, off, aloft ? TUMBLE.hop : 0);
-	const gone = Math.hypot(d.vx, d.vz);
-	const slides = gone > t.bike.skid ? t.bike.skid / gone : 1;
-	return {
-		pilot,
-		car: goesDown(
-			{
-				...parkCar(d, clock),
-				vx: d.vx * slides,
-				vz: d.vz * slides,
-				spin: d.wheelie ? 0 : right < 0 ? -t.bike.spin : t.bike.spin
-			},
-			d
-		)
-	};
-}
-
-/** The street as `throwOff` looks at it: now, and with the cars `struck` this step where they will be a hop later. */
-export function throwWorlds(
-	world: FootSurroundings,
-	cars: readonly ParkedCar[],
-	moved: readonly MovedCar[] | undefined,
-	id: number,
-	struck: readonly MovedCar[],
-	t: DriveTuning & { readonly thrown: ThrownTuning },
-	gravity: number
-): readonly [FootSurroundings, ...FootSurroundings[]] {
-	const now = carsWorld(world, cars, moved, id);
-	if (!struck.length) return [now];
-	const s = (2 * t.thrown.over.hop) / gravity;
-	const later = (moved ?? []).map((m) => {
-		const v = Math.hypot(m.vx ?? 0, m.vz ?? 0);
-		if (!v || !struck.some((c) => c.id === m.id)) return m;
-		const stops = v / t.impacts.friction;
-		const far = v * Math.min(s, stops) - (t.impacts.friction * Math.min(s, stops) ** 2) / 2;
-		return { ...m, x: m.x + (m.vx! / v) * far, z: m.z + (m.vz! / v) * far };
-	});
-	return [now, carsWorld(world, cars, later, id)];
+	return { pilot: pilot ?? leaving(to, off, aloft ? TUMBLE.hop : 0), car: down };
 }

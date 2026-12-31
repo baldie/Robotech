@@ -5,7 +5,7 @@ import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
 import { pushClear } from '../onfoot/pilot';
 import { hands } from '../players/hands.checks';
-import { stepRun, streetWorld, windowed, type Run, type RunInput, type RunRules } from '../run';
+import { stepRun, windowed, type Run, type RunInput, type RunRules } from '../run';
 import type { RunStep } from '../run';
 import { riding, rulesOf, STILL } from './armourSkid.checks';
 import { SCOUT, scoutAt, type Scout } from './scout';
@@ -85,11 +85,13 @@ export function play(
 export const bikeOf = (run: Run, rules: RunRules) =>
 	run.cars?.find((c) => c.id === rules.drive!.standing![0]!.id);
 
-/** How far (m) the pilot on foot is into a wall, on plan. */
+/** How far (m) the pilot on foot is into a wall or a car, on plan; not one still skidding, which their next step is clear of. */
 export function sunkIn(run: Run, rules: RunRules): number {
 	const { x, y, z } = run.foot!.position;
 	const { radius, stepUp } = rules.foot!.tuning;
-	const street = streetWorld(run, rules);
+	const skids = (run.cars ?? []).filter((c) => c.vx !== undefined).map((c) => c.id);
+	const { code, cars } = rules.drive!;
+	const street = code.carsWorld(rules.foot!.world, cars, run.cars, skids);
 	const met = windowed(rules.ruins?.open(street, run.foot!.position) ?? street, run, rules);
 	const p = { x, z };
 	pushClear(met.near(x, z, 2, y - 2, y + 3), p, y + stepUp + 0.01, y + 1, radius);

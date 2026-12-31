@@ -202,6 +202,26 @@ describe('riding hard into something solid (#4093)', () => {
 		expect(back.end.foot!.position.x).toBeLessThan(OPEN.x + 6);
 	});
 
+	it('never leaves them up on their own bike, or on what they went over, at any angle', () => {
+		const up: string[] = [];
+		let thrown = 0;
+		for (const high of [0.7, 1.1])
+			for (const speed of [18, 30, 45])
+				for (let deg = -40; deg <= 40; deg += 8) {
+					const low = wall(3, { high, thick: 0.6, half: 40 });
+					const { seen } = into([low], speed, EAST + (deg * Math.PI) / 180, STILL, 110);
+					const t = thrownFrom(seen);
+					if (!t) continue;
+					thrown++;
+					const top = Math.max(
+						...t.after.filter((s) => s.run.foot!.grounded).map((s) => s.run.foot!.position.y)
+					);
+					if (top > 0.5) up.push(`${high} m at ${speed}, ${deg} degrees: ${top.toFixed(2)}`);
+				}
+		expect(thrown).toBeGreaterThan(40);
+		expect(up).toEqual([]);
+	});
+
 	it('is a tree, a barricade and a parked car of the town’s too', () => {
 		const { ground } = townOf(5, '&saddlegun=off');
 		const trees = ground.standing
