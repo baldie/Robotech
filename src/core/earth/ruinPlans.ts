@@ -371,7 +371,8 @@ const RUIN_PARTS: Readonly<Record<RuinId, () => PrefabBox[]>> = {
 const made = new Map<RuinId, Prefab>();
 
 /** Standing ruin `id` as a pre-built building (core/city/prefabs), built lazily on first use. */
-export function ruinPrefab(id: RuinId): Prefab {
+export function ruinPrefab(id: RuinId, whole = false): Prefab {
+	void whole;
 	let p = made.get(id);
 	if (!p) {
 		const { foot, color } = RUIN_FOOT[id];

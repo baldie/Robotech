@@ -111,6 +111,7 @@ export const OWNER = {
 	mesa: 'world',
 	opening: 'world',
 	mines: 'player',
+	pumps: 'world',
 	cars: 'split',
 	intro: 'player',
 	roll: 'player',

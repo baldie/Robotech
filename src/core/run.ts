@@ -323,6 +323,8 @@ import type { BirdRules } from './earth/birdStep';
 import type { DoorSwing, SwingDoor } from './earth/swingDoors';
 import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
+import type { Pumps, PumpsTold } from './earth/gasPumps';
+import type { GasPumpRules } from './earth/gasPumpStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
 	mineHold,
@@ -731,6 +733,8 @@ export interface RunRules {
 		readonly start: readonly Vec3[];
 		readonly house: (building: number) => FallenBox | null;
 	} | null;
+	/** The gas stations' pumps, which blow and bring them down (#4019, earth/gasPumpStep; Experimental `?gaspumps=on`). Absent or null: none do. */
+	readonly pumps?: GasPumpRules | null;
 	/**
 	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
 	 * is, so only a run on Earth loads it. Absent or null: none.
@@ -1567,6 +1571,8 @@ export interface Run {
 	readonly opening?: Opening;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
 	readonly mines?: Mines;
+	/** What the gas stations' pumps have been through (#4019, earth/gasPumps). Absent: nothing. */
+	readonly pumps?: Pumps;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */
@@ -2105,6 +2111,8 @@ export interface RunStep {
 		readonly armed?: readonly Vec3[];
 		readonly blew?: readonly Vec3[];
 	};
+	/** The gas stations' pumps this step (#4019, earth/gasPumps): each blast is among `mines.blew` too. Absent: nothing. */
+	readonly pumps?: PumpsTold;
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, where
 	 * any just found their quarry (#3692), and where any went down. Absent: nothing.

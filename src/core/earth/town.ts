@@ -450,8 +450,10 @@ export function townLayout(
 	seed: number,
 	yard: boolean | 'opening' = false,
 	flowers = true,
-	barricades = true
+	barricades = true,
+	wholeGas = false
 ): CityLayout {
+	void wholeGas;
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const plan = streetsOf(rnd);
 	const { streets } = plan;
