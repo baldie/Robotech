@@ -574,7 +574,8 @@ import {
 import { pickScoresUrl, postScore, rememberMine, pageStore } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import { cleanSpeedrunLink, isSpeedrunEligible, type BoardList } from './core/score/board';
+import type { BoardList } from './core/score/board';
+import { cleanSpeedrunLink, isSpeedrunEligible } from './core/score/speedrun';
 import { scoreOf } from './core/score/score';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';

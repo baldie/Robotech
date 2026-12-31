@@ -29,20 +29,23 @@ const city = toggle({
 	on: 'city',
 	label: 'Macross City',
 	about: 'City',
-	issue: 216
+	issue: 216,
+	tag: 'sim'
 });
 const pilot = toggle({
 	param: 'autopilot',
 	on: 'on',
 	label: 'Autopilot',
 	about: 'Breach',
-	issue: 200
+	issue: 200,
+	tag: 'sim'
 });
 const gravity = choice({
 	param: 'gravity',
 	label: 'Gravity',
 	about: 'How it falls',
 	issue: 254,
+	tag: 'sim',
 	options: [
 		{ value: 'a', label: 'A' },
 		{ value: 'b', label: 'B' },
