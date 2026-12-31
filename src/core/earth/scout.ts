@@ -486,7 +486,7 @@ export interface ScoutQuarry {
 	/** Its soles. */
 	readonly position: Vec3;
 	readonly afoot: boolean;
-	/** Held up, dropped or thrown (#4220): they stand on nothing, whatever they are as high as. */
+	/** Held up, dropped or thrown (#4220), and on nothing, whatever they are as high as. */
 	readonly aloft?: true;
 	/** Which way they face (radians), for one that sees them and would know (#3432). */
 	readonly facing?: number;
