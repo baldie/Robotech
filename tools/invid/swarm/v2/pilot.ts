@@ -20,7 +20,7 @@ import { REFERENCE } from '../../../../src/core/earth/instincts';
 import { codeNow, outsideGit, writeWhole } from '../optimize.checkpoint';
 import v1Manifest from '../protocol.manifest.json';
 import { revision } from '../runner';
-import { BOUNDS, runBatch, type Batch } from './batch';
+import { BOUNDS, keptIn, runBatch, type Batch } from './batch';
 import {
 	capacityGate,
 	capacityOf,
@@ -221,15 +221,11 @@ const json = <T>(file: string): T => {
 	if (!existsSync(file)) throw new Error(`${file} is not there: play that stage first`);
 	return JSON.parse(readFileSync(file, 'utf8')) as T;
 };
-/** Everything of `name`, played already: nothing is begun. Its store refuses what other code made. */
-async function kept(name: StageName, dir: string): Promise<readonly TrialResult[]> {
-	const stop = new AbortController();
-	stop.abort();
-	const jobs = STAGES[name]();
-	const got = await play(jobs, join(dir, name), { signal: stop.signal });
-	if (got.missing.length)
-		throw new Error(`${name}: ${got.missing.length} of ${jobs.length} not played`);
-	return got.results;
+/** Everything of `name`, played already, and the code that played it. */
+function kept(name: StageName, dir: string) {
+	const { begun, results, missing } = keptIn<TrialResult>(join(dir, name), STAGES[name]());
+	if (missing) throw new Error(`${name}: ${missing} runs are not there`);
+	return { name, begun, results };
 }
 const rowsBy = (all: readonly TrialResult[]) => {
 	const by = new Map<string, Map<string, NonNullable<TrialResult['row']>>>();
@@ -282,11 +278,16 @@ const shown = (c: Card) => ({
 });
 
 /** All that was played and read in `dir`, and the gates. */
-export async function reportOn(dir: string) {
-	const vectors = rowsBy(await kept('vectors', dir));
-	const primary = rowsBy(await kept('primary', dir));
-	const chained = await kept('chains', dir);
-	await kept('generation', dir);
+export function reportOn(dir: string) {
+	const stages = (['vectors', 'primary', 'chains', 'generation'] as const).map((n) => kept(n, dir));
+	const [{ begun }] = stages as [(typeof stages)[number]];
+	const other = stages.find((s) => s.begun.code !== begun.code || s.begun.node !== begun.node);
+	if (other) throw new Error(`${other.name} was played by other code than vectors`);
+	const [vectors, primary] = stages.slice(0, 2).map((s) => rowsBy(s.results)) as [
+		ReturnType<typeof rowsBy>,
+		ReturnType<typeof rowsBy>
+	];
+	const chained = stages[2]!.results;
 
 	const few = fitCases(DEV.slice(0, 2));
 	const fewCards = cardsOf(few, staged(few), vectors);
@@ -347,7 +348,7 @@ export async function reportOn(dir: string) {
 		sensitivityGate(effects, Object.keys(EXTREMES), SEARCHED),
 		{ name: room.name, ok: room.ok, why: room.why },
 		learningGate('reference', others),
-		pairsGate(new Map([...cards, ...[...fewCards].map(([v, c]) => [`few ${v}`, c] as const)])),
+		pairsGate({ primary: cards, vectors: fewCards }),
 		restoreGate(clocks.restore.ways ?? {}),
 		guardGate(spread.reference!, withPlayer.choices),
 		capacityGate(capacity),
@@ -371,7 +372,7 @@ export async function reportOn(dir: string) {
 	return {
 		go: gates.every((g) => g.ok),
 		gates,
-		pins: pins(ground),
+		pins: pins(ground, begun),
 		figures: {
 			cards: Object.fromEntries([...cards].map(([v, c]) => [v, shown(c)])),
 			broken: Object.fromEntries(Object.entries(broken).map(([v, c]) => [v, shown(c)])),
@@ -415,8 +416,7 @@ export async function reportOn(dir: string) {
 }
 
 /** Everything a result rests on, each by a hash of its own, so that whatever is changed says which it was. */
-function pins(ground: GroundRead) {
-	const { revision: at, dirty, node } = revision();
+function pins(ground: GroundRead, begun: ReturnType<typeof kept>['begun']) {
 	const here = fileURLToPath(new URL('./', import.meta.url));
 	const files = readdirSync(here).filter((f) => /^(trial|scorecard)\.[a-z.]*ts$/.test(f));
 	const evaluator = files
@@ -424,7 +424,8 @@ function pins(ground: GroundRead) {
 		.sort()
 		.map((f) => [f, sha(readFileSync(join(here, f), 'utf8'))]);
 	return {
-		...{ revision: at, dirty, node, code: codeNow().code },
+		/** Of the code that played the runs. */
+		...{ revision: begun.revision, node: begun.node, code: begun.code },
 		protocol: protocolHash(),
 		manifest: sha(JSON.stringify(reserved())),
 		evaluator: sha(JSON.stringify(evaluator)),
@@ -465,13 +466,14 @@ export function lockOf(
 }
 
 /** The lock, of what `dir` shows. Throws, naming every gate not passed, before any case of a town kept back is staged. */
-export async function freeze(dir: string): Promise<Manifest> {
-	const { go, gates, pins: by } = await reportOn(dir);
+export function freeze(dir: string): Manifest {
+	const { go, gates, pins: by } = reportOn(dir);
 	if (!go)
 		throw new Error(
 			`Not frozen.\n${gates.flatMap((g) => (g.ok ? [] : [`${g.name}: ${g.why.join('; ')}`])).join('\n')}`
 		);
-	if (by.dirty) throw new Error('Not frozen: files are not committed');
+	if (by.code !== codeNow().code) throw new Error('Not frozen: the runs are of other code');
+	if (revision().dirty) throw new Error('Not frozen: files are not committed');
 	const seeds = new Map(SHUT.map((s) => [s as Split, seedsOf(s, { purpose: 'ground' })]));
 	const locked = lockOf(json<GroundRead>(join(dir, 'ground.json')), by, (c) => {
 		const { fixture, faults } = stage(c, groundOf(seeds.get(c.split)!.get(c.town)!));
@@ -508,7 +510,7 @@ async function main(args: readonly string[]) {
 	if (args.includes('--ground'))
 		return writeWhole(join(dir, 'ground.json'), `${JSON.stringify(readGround())}\n`);
 	if (args.includes('--report')) {
-		const report = await reportOn(dir);
+		const report = reportOn(dir);
 		for (const g of report.gates)
 			console.log(`${g.ok ? 'passed' : 'FAILED'} ${g.name}${g.ok ? '' : `: ${g.why.join('; ')}`}`);
 		console.log(report.go ? 'GO' : 'NO GO');
@@ -516,7 +518,7 @@ async function main(args: readonly string[]) {
 		return;
 	}
 	if (args.includes('--freeze')) {
-		const locked = await freeze(dir);
+		const locked = freeze(dir);
 		if (!out) throw new Error('Say --out');
 		writeWhole(out, `${JSON.stringify(locked, null, '\t')}\n`);
 		return console.log(`locked, ${lockHash(locked)}`);

@@ -128,6 +128,8 @@ some smoke, three cells in turn, and a rider who cuts the engine. The rider got 
 
 ## For #4067, before anything is locked
 
+It came to no lock: [`pilot.md`](pilot.md) says why. These were its questions.
+
 - **The collective axis is at 0 whatever the weights.** It asks that a Scout *notice* because of a neighbor.
   A Scout's attention starts from its own senses alone; neighbors only weigh in a choice it has already come to. Either the
   axis has to count movement, as chains do here, or v2 needs a way to notice a neighbor. As it is, `headroomFaults` has to fail.

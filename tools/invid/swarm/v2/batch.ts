@@ -110,6 +110,31 @@ interface Begun {
 const jobsHash = (jobs: readonly Work[]) =>
 	sha(JSON.stringify(jobs.map((j) => sha(JSON.stringify(j))).sort()));
 
+const fileOf = (dir: string, id: string) => join(dir, 'results', `${sha(id).slice(0, 32)}.json`);
+/** What is kept of `id` in `dir`; null for nothing, and for a file that is not whole: that one is played again. */
+function readKept<R extends Made>(dir: string, id: string): R | null {
+	const file = fileOf(dir, id);
+	if (!existsSync(file)) return null;
+	try {
+		const { checksum, result } = JSON.parse(readFileSync(file, 'utf8')) as {
+			checksum: string;
+			result: R;
+		};
+		return checksum === sha(JSON.stringify(result)) && result.id === id ? result : null;
+	} catch {
+		return null;
+	}
+}
+/** `jobs` as they were played in `dir`, by whatever code that was, which `begun` says. Nothing is played or written. */
+export function keptIn<R extends Made>(dir: string, jobs: readonly Work[]) {
+	const file = join(dir, 'begun.json');
+	if (!existsSync(file)) throw new Error(`${dir}: nothing was played there`);
+	const begun = JSON.parse(readFileSync(file, 'utf8')) as Begun;
+	if (begun.jobs !== jobsHash(jobs)) throw new Error(`${dir} has other jobs in it`);
+	const results = jobs.flatMap((j) => readKept<R>(dir, j.id) ?? []);
+	return { begun, results, missing: jobs.length - results.length };
+}
+
 class Store<R extends Made> {
 	private readonly before: number;
 	constructor(
@@ -138,25 +163,12 @@ class Store<R extends Made> {
 	get spentBefore(): number {
 		return this.before;
 	}
-	private file(id: string) {
-		return join(this.dir, 'results', `${sha(id).slice(0, 32)}.json`);
-	}
-	/** What is kept of `id`; null for nothing, and for a file that is not whole: that one is played again. */
 	read(id: string): R | null {
-		if (!existsSync(this.file(id))) return null;
-		try {
-			const { checksum, result } = JSON.parse(readFileSync(this.file(id), 'utf8')) as {
-				checksum: string;
-				result: R;
-			};
-			return checksum === sha(JSON.stringify(result)) && result.id === id ? result : null;
-		} catch {
-			return null;
-		}
+		return readKept<R>(this.dir, id);
 	}
 	keep(result: R) {
 		const body = JSON.stringify(result);
-		writeWhole(this.file(result.id), `{"checksum":"${sha(body)}","result":${body}}\n`);
+		writeWhole(fileOf(this.dir, result.id), `{"checksum":"${sha(body)}","result":${body}}\n`);
 	}
 	spend(ms: number) {
 		writeWhole(join(this.dir, 'spent.json'), `${JSON.stringify({ ms })}\n`);

@@ -133,19 +133,16 @@ it('there is nothing to learn where nothing played is better than the hand', () 
 
 it('pairs that began apart, or a run short, are no pairs', () => {
 	const whole = card('sound');
-	expect(pairsGate(new Map([['a', whole]])).ok).toBe(true);
+	const of = (...cards: (typeof whole)[]) =>
+		pairsGate({ stage: new Map(cards.map((c, k) => [`v${k}`, c])) });
+	expect(of(whole).ok).toBe(true);
 	const off = { ...whole, cells: whole.cells.map((c) => ({ ...c, before: 'elsewhere' })) };
-	expect(
-		pairsGate(
-			new Map([
-				['a', whole],
-				['b', off]
-			])
-		).ok
-	).toBe(false);
-	expect(pairsGate(new Map([['a', { ...whole, missing: ['one'] }]])).why).toEqual([
-		'a: 1 missing, one'
-	]);
+	expect(of(whole, off).ok).toBe(false);
+	expect(of({ ...whole, missing: ['one'] }).why).toEqual(['stage v0: 1 missing, one']);
+	// None of one vector's made twice, and enough of them all; or not.
+	expect(of(whole, { ...whole, audited: 0 }).ok).toBe(true);
+	expect(of({ ...whole, audited: 0.01 }).why).toEqual(['stage: too few runs made twice']);
+	expect(of().ok).toBe(false);
 });
 
 it('a run gone on with has to be the run', () => {

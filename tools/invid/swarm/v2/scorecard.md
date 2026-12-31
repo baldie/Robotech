@@ -164,7 +164,8 @@ From #4143's measured pace at four workers (3 and 10 Invid read off between its 
   Slower v2 senses would not fit, and `fitCases` would have to shrink before the lock.
 - **The bands are narrow for so few towns.** For ±0.05 to hold, the town-to-town spread (standard deviation) of
   a difference has to be under 0.079 in 12 towns, 0.060 in 8. Shares of nine encounters
-  a town may well spread more. #4067 should measure it; if it does, play more encounters, not wider bands.
+  a town may well spread more. #4067 found no spread at all, for no colony choice is ever made in them
+  ([`pilot.md`](pilot.md)): they need other cases before they can guard anything.
 
 ## Assumed
 

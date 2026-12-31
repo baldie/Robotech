@@ -181,19 +181,31 @@ export const topsOf = (played: ReadonlyMap<string, Card>) =>
 		AXES.map((a) => [a, round(Math.max(0, ...[...played.values()].map((c) => c.axes[a] ?? 0)))])
 	);
 
-/** Every run there, begun alike in every arm, and none of them doing what none may. */
-export function pairsGate(cards: ReadonlyMap<string, Card>): Gate {
+/**
+ * Every run of each stage there, begun alike in every arm, and none of them doing what none may.
+ * Enough made twice is asked of a stage and not of each vector: 36 runs of one vector, one in 16
+ * picked by name, may have none, and no verdict rests on them. ./scorecard.judge asks it of each
+ * arm it judges.
+ */
+export function pairsGate(stages: Readonly<Record<string, ReadonlyMap<string, Card>>>): Gate {
 	const why: string[] = [];
-	const begun = new Map<string, string>();
-	for (const [name, card] of cards) {
-		for (const what of ['missing', 'broken', 'hard'] as const)
-			if (card[what].length) why.push(`${name}: ${card[what].length} ${what}, ${card[what][0]}`);
-		if (card.planned && card.audited < BARS.audited) why.push(`${name}: too few runs made twice`);
-		for (const c of card.cells) {
-			const key = `${c.town}/${c.kind}/${c.total}`;
-			if ((begun.get(key) ?? c.before) !== c.before) why.push(`${name}: ${key} began otherwise`);
-			begun.set(key, c.before);
+	for (const [stage, cards] of Object.entries(stages)) {
+		const begun = new Map<string, string>();
+		let [runs, twice] = [0, 0];
+		for (const [name, card] of cards) {
+			for (const what of ['missing', 'broken', 'hard'] as const)
+				if (card[what].length)
+					why.push(`${stage} ${name}: ${card[what].length} ${what}, ${card[what][0]}`);
+			runs += card.planned;
+			twice += card.planned * card.audited;
+			for (const c of card.cells) {
+				const key = `${c.town}/${c.kind}/${c.total}`;
+				if ((begun.get(key) ?? c.before) !== c.before)
+					why.push(`${stage} ${name}: ${key} began otherwise`);
+				begun.set(key, c.before);
+			}
 		}
+		if (twice < runs * BARS.audited || !runs) why.push(`${stage}: too few runs made twice`);
 	}
 	return gate('pairs', why);
 }
