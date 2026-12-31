@@ -22,6 +22,7 @@ import {
 	type Ended,
 	type Focus
 } from './attention';
+import { cuesOf } from './cues';
 import {
 	CURIOUS,
 	CURIOUS_REFERENCE,
@@ -266,7 +267,7 @@ function attending(
 	};
 }
 
-export const CURIOUS_CODE = { attending } as const;
+export const CURIOUS_CODE = { attending, cuesOf } as const;
 
 /** `rules`, which must keep evidence (./index `withColony`), with `plan`; the same `rules`, and why, where it is not right. */
 export function withCuriosity(
