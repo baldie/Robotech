@@ -380,7 +380,7 @@ export const PROOFS: Readonly<Record<string, () => void>> = {
 		const hold = hands({ exitHeld: () => true });
 		const poured = on(run, 1, hold, r);
 		expect(poured.tank!.level).toBeGreaterThan(2);
-		expect(health(poured), 'fuel mends nothing').toBe(1);
+		expect(health(poured), 'a full tank mends nothing').toBe(1);
 		const kit = { ...run, repair: takeToolkit(run.repair!) };
 		expect(health(on(kit, HOLDS.repair / 1000 + 0.2, hold, r)), 'a kit does').toBeGreaterThan(1);
 		const garages = townOf(5).sim.layout.garages!;

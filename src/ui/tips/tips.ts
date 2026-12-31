@@ -42,7 +42,7 @@ export const TIPS: readonly Tip[] = [
 	{ id: 'E1', place: 'earth', issue: 3586, words: 'Hide in a Flower of Life and most Invid won’t attack you. Don’t stay too long.' },
 	{ id: 'E2', place: 'earth', issue: 3438, words: 'Look for parts that shine. Scrap from them is your money here. They show on your radar.' },
 	{ id: 'E3', place: 'earth', issue: 3439, words: 'Spend your scrap at the trucks. They only sell between waves.' },
-	{ id: 'E4', place: 'earth', issue: 3435, words: 'Fuel won’t repair the Cyclone. Look for a repair kit on the bench beside a garage.' },
+	{ id: 'E4', place: 'earth', issue: 3435, words: 'Protoculture won’t repair the Cyclone. Look for a repair kit on the bench beside a garage.' },
 	{ id: 'E5', place: 'earth', issue: 3439, words: 'In the Cyclone’s armour, missiles reload by themselves and never run out.' },
 	{ id: 'E6', place: 'earth', issue: 3585, words: 'In the Cyclone’s armour, jump high and land on an Invid Scout to crush it.' },
 	{ id: 'E7', place: 'earth', issue: 3587, words: 'Riding fast? Let go of Accelerate, then brake and steer hard to spin right round.' },
