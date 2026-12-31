@@ -55,8 +55,9 @@ export const LASTS = 900;
 export const SETTLES = 60;
 /** The flood, from the first tick to the one after its last; and what each of its ticks brings. */
 export const FLOOD = { from: 120, to: 360, facts: 96, stay: 32, life: 30, phases: 8 } as const;
-/** The last of a play: a flood is long over by then, and all that it was is forgotten. */
+/** The last of a play that floods, or as much of it as comes once the flood is all forgotten: this long after its last. */
 export const AFTER = 240;
+const FORGOTTEN = FLOOD.to + 122;
 
 /** One in five of them is a Soldier, from five up. */
 export const soldiersAmong = (units: number) => Math.floor(units / 5);
@@ -263,7 +264,7 @@ export const busy = (scene: BenchScene, t: number): boolean =>
 
 export interface Timing {
 	readonly steps: Readonly<Partial<Record<Course, Quantiles>>>;
-	/** The same once it is long over: `AFTER` ticks at the end. */
+	/** The same once a flood is long over: `AFTER` ticks at the end. */
 	readonly after: Readonly<Partial<Record<Course, Quantiles>>>;
 	readonly parts: Readonly<Record<keyof Parts | 'all', Quantiles>>;
 	/** How each arm's run ended (`printOf`). */
@@ -323,7 +324,7 @@ export function timeScene(
 	const counted = (all: readonly number[]) => quantiles(all.filter((_, t) => busy(scene, t)));
 	return {
 		steps: by((k) => counted(took[k]!)),
-		after: by((k) => quantiles(took[k]!.slice(-AFTER))),
+		after: by((k) => quantiles(took[k]!.slice(Math.max(lasts - AFTER, FORGOTTEN)))),
 		parts: {
 			...{ sense: counted(spent.sense), reports: counted(spent.reports) },
 			...{ act: counted(spent.act), cues: counted(spent.cues), all: counted(spent.all) }

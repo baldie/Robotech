@@ -150,14 +150,16 @@ async function inBrowser({ scenes, sizes, repeats }: Asked) {
 		for (const scene of scenes)
 			for (const units of sizes) {
 				const of = `"${scene}"`;
+				// Shorter than Node's, but for the flood, which has to be got over.
+				const lasts = scene === 'flood' ? 720 : 480;
 				const from = performance.now();
 				await call('timeScene', of, units, 0, 200, course);
 				const timings: Timing[] = [];
 				for (let r = 0; r < repeats; r++)
-					timings.push(await call('timeScene', of, units, r, 480, course));
+					timings.push(await call('timeScene', of, units, r, lasts, course));
 				rows.push({
 					...{ scene, units, timings },
-					page: await call('timePage', files, of, units, 480)
+					page: await call('timePage', files, of, units, lasts)
 				});
 				say(`${scene} n${units}, slowed: ${((performance.now() - from) / 1000).toFixed(0)} s`);
 			}
