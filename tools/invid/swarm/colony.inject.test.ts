@@ -1,7 +1,5 @@
 // World evidence in the real Earth town (#4052): the tick contract of ./colony.md, held to.
 import { describe, expect, it } from 'vitest';
-import { PILOT } from '../../../src/core/onfoot/pilot';
-import { SHOULDER } from '../../../src/core/onfoot/camera';
 import { placePilot } from '../../../src/core/onfoot/placePilot';
 import { Panes } from '../../../src/core/city/glass';
 import { COLONY_CODE, PRODUCERS, withColony } from '../../../src/core/earth/colony';
@@ -25,6 +23,7 @@ import {
 	withoutColony,
 	type Injected
 } from './colony.inject';
+import { aimedAt } from './colony.trace.cases';
 import { beginRun, make, rulesFor } from './runner';
 
 const CASE = make({ scenario: 'stand', town: 5, rng: 1, scouts: 3, soldiers: 1 });
@@ -236,20 +235,6 @@ function target(rules: RunRules, run: Run) {
 	expect(run.broken ?? []).not.toContain(PANE);
 	return pane!;
 }
-/** The pilot at `from`, the window under the reticle, which is over the right shoulder. */
-function aimedAt(run: Run, rules: RunRules, pane: ReturnType<typeof target>, from: Spot): Run {
-	const [x, z] = [pane.x - from.x, pane.z - from.z];
-	const off = Math.hypot(x, z);
-	const placed = placePilot(
-		run,
-		rules,
-		{ ...from, y: 0 },
-		Math.atan2(x, z) - Math.asin(SHOULDER.right / off)
-	);
-	const pitch = Math.atan2(pane.y - (PILOT.height - 0.12 + SHOULDER.up), off);
-	return { ...placed, foot: { ...placed.foot!, pitch } };
-}
-
 describe('a shooter it cannot see (#4052)', () => {
 	/** The Scout alone, and the window shot out from `from`: up to when its glass goes. */
 	function shotFrom(from: Spot) {

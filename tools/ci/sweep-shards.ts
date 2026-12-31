@@ -153,7 +153,9 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/earth/salvageProps.sweep.test.ts': 28,
 	// The same (#4051).
 	'tools/invid/swarm/v2/parity.sweep.test.ts': 62,
-	'tools/invid/swarm/v2/batch.sweep.test.ts': 25
+	'tools/invid/swarm/v2/batch.sweep.test.ts': 25,
+	// The same (#4062).
+	'tools/invid/swarm/colony.trace.sweep.test.ts': 50
 };
 
 /** The mean of the sweeps not listed. */

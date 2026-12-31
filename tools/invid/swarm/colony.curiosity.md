@@ -117,6 +117,7 @@ With `tells`, `RunStep.curious` has one record for each Invid a step: focus, wha
 its options with their cues and worth, what it chose, whether it would have chosen that
 without the others (`direct` or `social`), whether its body did it, how it ended, and how it
 moved. `tallyOf` adds them up. The trace never goes back into a choice.
+[`colony.trace.md`](colony.trace.md) puts it beside what happened and what was sensed.
 
 ## Known gaps
 
