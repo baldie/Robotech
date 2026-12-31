@@ -1,12 +1,14 @@
 /**
  * The rider's gun shots on Earth (#3708, verdict A on #3369; upgrade levels #3469):
- * David's own `rider_laser.wav` at level 0 for all three Earth guns (hand blaster
- * on foot, Cyclone saddle gun, and Cyclone armour gun), stepping up to David's
- * heavier shots as upgrades are bought from Lunk's truck (#3439):
+ * David's own recordings, stepping up to his heavier shots as upgrades are
+ * bought from Lunk's truck (#3439):
  *
- * - Hand blaster levels 1..3 -> `earth_shot_level_1..3`
- * - Cyclone armour gun levels 1..3 -> `earth_armour_shot_level_1..3`
- * - Cyclone saddle gun -> stays on `rider_laser` (not upgraded at Lunk's truck)
+ * - Hand blaster level 0 -> `one_blast` (#4275), levels 1..3 -> `earth_shot_level_1..3`
+ * - Cyclone saddle gun -> stays on `one_blast` (not upgraded at Lunk's truck)
+ * - Cyclone armour gun level 0 -> `rider_laser`, levels 1..3 -> `earth_armour_shot_level_1..3`
+ *
+ * The first two fire one shot a press; the armour's gun fires in bursts, held.
+ * `rider_laser` also stands in while another clip is still decoding.
  *
  * Macross City and space keep their sounds unchanged.
  *
@@ -42,7 +44,7 @@ export interface RiderLaserClipMeta {
 	/**
 	 * Target stereo-equivalent integrated loudness at the ear (LUFS).
 	 * Calibrated so each clip's active 400 ms punch (ebur128 momentary max) steps
-	 * gently upward from base `-19.3 LUFS` (`rider_laser`) to `-19.0` (level 1),
+	 * gently upward from base `-19.3 LUFS` (`rider_laser` and `one_blast`) to `-19.0` (level 1),
 	 * `-18.5` (level 2) and `-18.0 LUFS` (level 3) while keeping single-shot
 	 * peaks at least 7.7 dB under full scale and phone-speaker (>300 Hz) punch
 	 * clear above the Earth bed and Cyclone hum.
@@ -63,6 +65,14 @@ export const RIDER_LASER_CLIPS = {
 		seconds: 1.995,
 		mono: true,
 		targetLufs: -23
+	},
+	one_blast: {
+		name: 'one_blast',
+		lufs: -8.3,
+		peakDb: -0.5,
+		seconds: 0.613,
+		mono: false,
+		targetLufs: -19.6
 	},
 	earth_shot_level_1: {
 		name: 'earth_shot_level_1',
@@ -122,7 +132,7 @@ export const RIDER_LASER_CLIP_NAMES = Object.keys(
 
 /** Hand blaster clips by upgrade level 0..3 (#3708, #3469). */
 export const BLASTER_LEVEL_CLIPS = [
-	'rider_laser',
+	'one_blast',
 	'earth_shot_level_1',
 	'earth_shot_level_2',
 	'earth_shot_level_3'
@@ -136,8 +146,11 @@ export const ARMOUR_LEVEL_CLIPS = [
 	'earth_armour_shot_level_3'
 ] as const satisfies readonly EarthShotClipName[];
 
-/** The base (level 0) clip, kept exported for `tools/audio/sfx/rider_laser.sfx.ts` and tests. */
+/** The armour gun's level 0 clip, and the stand-in while any other decodes. */
 export const RIDER_LASER_CLIP = RIDER_LASER_CLIPS.rider_laser;
+
+/** The rider's default single shot (#4275): the hand blaster at level 0, and the saddle gun. */
+export const ONE_BLAST_CLIP = RIDER_LASER_CLIPS.one_blast;
 
 export const RIDER_LASER_SOUND = {
 	/**
@@ -145,9 +158,8 @@ export const RIDER_LASER_SOUND = {
 	 * `rider_laser`'s 1.995 s clip). Because the blast's body is ~0.4 s followed by
 	 * a ~1.6 s tail, -23 LUFS integrated lands the active 0-0.4 s punch at -19.3 LUFS
 	 * (matching the Veritech gun pod at -19 and sitting over `earth_gun_overheat` at -20),
-	 * 4.5 Hz tapping on foot or in the saddle at -18.4 LUFS, and a sustained 10 Hz
-	 * burst in Cyclone armour at -17.0 LUFS (-17.7 LUFS above 300 Hz for a phone
-	 * speaker), with true peak around -11.1 dBFS.
+	 * and a sustained 10 Hz burst in Cyclone armour at -17.0 LUFS (-17.7 LUFS above
+	 * 300 Hz for a phone speaker), with true peak around -11.1 dBFS.
 	 */
 	lufs: RIDER_LASER_CLIP.targetLufs,
 	/**
@@ -176,7 +188,7 @@ export function riderLaserClipFor(
 	weapon: EarthShotWeapon = 'blaster',
 	level = 0
 ): EarthShotClipName {
-	if (weapon === 'saddle') return RIDER_LASER_CLIP.name;
+	if (weapon === 'saddle') return ONE_BLAST_CLIP.name;
 	const clamped = Math.max(0, Math.min(3, Math.floor(level)));
 	return weapon === 'armour' ? ARMOUR_LEVEL_CLIPS[clamped]! : BLASTER_LEVEL_CLIPS[clamped]!;
 }

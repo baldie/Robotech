@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createBlaster, stepBlaster } from '../core/onfoot/blaster';
 import {
 	RIDER_LASER_CLIP,
 	RIDER_LASER_CLIP_NAMES,
@@ -109,7 +110,7 @@ describe('createRiderLaserAudio (#3708, #3469)', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('registers both codecs for all seven Earth gun clips in lazySfxFiles discovery', () => {
+	it('registers both codecs for all eight Earth gun clips in lazySfxFiles discovery', () => {
 		expect(lazySfx).toBe(RIDER_LASER_URLS);
 		for (const name of RIDER_LASER_CLIP_NAMES) {
 			expect(RIDER_LASER_URLS[name].ogg).toMatch(new RegExp(`${name}.*\\.ogg`));
@@ -128,11 +129,11 @@ describe('createRiderLaserAudio (#3708, #3469)', () => {
 		audio.warm();
 		await settle();
 		await settle();
-		// Warming at level 0 fetches only base rider_laser, not unbought upgrades.
+		// Warming with no name fetches only base rider_laser, not unbought upgrades.
 		expect(fetched).toEqual([RIDER_LASER_URLS.rider_laser.ogg]);
 
 		ctx.currentTime = 1;
-		expect(audio.fire()).toBe(true);
+		expect(audio.fire('armour')).toBe(true);
 		expect(ctx.sources).toHaveLength(1);
 		const [source] = ctx.sources;
 		const env = source!.connected[0] as FakeGain;
@@ -161,7 +162,7 @@ describe('createRiderLaserAudio (#3708, #3469)', () => {
 		expect(tail.disconnected).toBe(true);
 	});
 
-	it('plays David’s heavier upgrade clips for blaster 1..3 and armour gun 1..3, keeping saddle on rider_laser', async () => {
+	it('plays David’s heavier upgrade clips for blaster 1..3 and armour gun 1..3, keeping saddle on one_blast', async () => {
 		const audio = createRiderLaserAudio({
 			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
 		});
@@ -177,7 +178,7 @@ describe('createRiderLaserAudio (#3708, #3469)', () => {
 			level: number,
 			expected: EarthShotClipName
 		][] = [
-			['blaster', 0, 'rider_laser'],
+			['blaster', 0, 'one_blast'],
 			['blaster', 1, 'earth_shot_level_1'],
 			['blaster', 2, 'earth_shot_level_2'],
 			['blaster', 3, 'earth_shot_level_3'],
@@ -185,7 +186,8 @@ describe('createRiderLaserAudio (#3708, #3469)', () => {
 			['armour', 1, 'earth_armour_shot_level_1'],
 			['armour', 2, 'earth_armour_shot_level_2'],
 			['armour', 3, 'earth_armour_shot_level_3'],
-			['saddle', 3, 'rider_laser']
+			['saddle', 0, 'one_blast'],
+			['saddle', 3, 'one_blast']
 		];
 		for (let i = 0; i < cases.length; i++) {
 			const [weapon, level, expected] = cases[i]!;
@@ -200,6 +202,46 @@ describe('createRiderLaserAudio (#3708, #3469)', () => {
 				expect.closeTo(i * 3 + RIDER_LASER_SOUND.fadeInS, 9)
 			]);
 		}
+	});
+
+	it('plays one_blast once for each shot the hand blaster fires, and never for a press too soon (#4275)', async () => {
+		const audio = createRiderLaserAudio({
+			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
+		});
+		audio.warm();
+		audio.warm('one_blast');
+		await settle();
+		await settle();
+
+		// Four presses in a second and a half; the second comes before the gun is ready again.
+		const presses = [0, 6, 30, 60];
+		let blaster = createBlaster();
+		let fired = 0;
+		for (let step = 0; step < 90; step++) {
+			ctx.currentTime = step / 60;
+			const next = stepBlaster(blaster, presses.includes(step), true, 1000 / 60);
+			blaster = next.blaster;
+			if (next.fires) {
+				fired++;
+				expect(audio.fire('blaster', 0)).toBe(true);
+			}
+			expect(ctx.sources).toHaveLength(fired);
+		}
+		expect(fired).toBe(3);
+		for (const source of ctx.sources)
+			expect(source.buffer!.url).toBe(RIDER_LASER_URLS.one_blast.ogg);
+	});
+
+	it('falls back to decoded rider_laser while one_blast decodes', async () => {
+		const audio = createRiderLaserAudio({
+			bus: () => ({ ctx: ctx as unknown as AudioContext, out: out as unknown as AudioNode })
+		});
+		audio.warm();
+		await settle();
+		await settle();
+		expect(audio.fire('blaster', 0)).toBe(true);
+		expect(ctx.sources).toHaveLength(1);
+		expect(ctx.sources[0]!.buffer!.url).toBe(RIDER_LASER_URLS.rider_laser.ogg);
 	});
 
 	it('falls back to decoded rider_laser while a newly bought upgrade clip decodes, then plays the upgrade clip', async () => {
