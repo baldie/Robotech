@@ -1060,7 +1060,9 @@ const soundtrack = startMusic(music, soundMute, {
 // Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
 // Flowers of Life hallucination music (#3713): silent until a player swaps in `earth_music_invid_hallucination`.
-const hallucinationAudio = createHallucinationAudio();
+const hallucinationAudio = createHallucinationAudio({
+	context: () => engineSound.bus()?.ctx ?? null
+});
 const hallucinationShow = pickHallucinationShow(search);
 // Which moment's track plays, and when one may start (#3719, #4101).
 const musicDirector = createMusicDirector(soundtrack, customMusic);
@@ -4648,7 +4650,9 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 		engineSound.film.discInsert(click.scale, click.pan);
 	}
 	const playingNow = live && songOn(c, run.clock);
-	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)) ?? 0;
+	const mia = run.death.mia !== null;
+	const heard =
+		(songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded, mia)) ?? 0;
 	discSongEnded = false;
 	return heard;
 }
@@ -7647,7 +7651,8 @@ engine.runRenderLoop(() => {
 			state: run.hallucination,
 			frameMs: dt,
 			paused: paused || document.hidden,
-			ended: audioEnded || down !== null,
+			ended: audioEnded,
+			mia: run.death.mia !== null,
 			muted: soundtrack.isMuted(),
 			duck: soundtrack.soundMuted() ? 1 : under
 		});

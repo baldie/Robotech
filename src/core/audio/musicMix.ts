@@ -8,6 +8,8 @@
  * - A track that ends is not looped or replaced.
  * - Once silent, a quiet interval: a change asked for during it is dropped, never
  *   kept for later. After it, only a new event starts a track.
+ * - The player going MIA fades out all that sounds, a crossfade's two sides
+ *   alike (#4287). Nothing starts until the next run.
  *
  * Pure: `ui/music.ts` steps it on frame time (the player's ears only, no game
  * state) and gives each voice an <audio> element. Which moment fits the run is
@@ -58,10 +60,18 @@ export const currentVoice = (mix: MusicMix): MusicVoice | null =>
 	mix.voices.find((v) => v.id === mix.current) ?? null;
 
 /** Equal-power curve, so a crossfade does not sag in the middle. */
-export const voiceGain = (v: MusicVoice): number => Math.sin((v.level * Math.PI) / 2);
+export const fadeGain = (level: number): number => Math.sin((level * Math.PI) / 2);
+export const voiceGain = (v: MusicVoice): number => fadeGain(v.level);
 
 const leaving = (v: MusicVoice): MusicVoice =>
 	v.perMs < 0 ? v : { ...v, perMs: -v.level / MUSIC_MIX.fadeMs };
+
+/** All that sounds fades to silence, and nothing takes its place (#4287). */
+export const fadeMusic = (mix: MusicMix): MusicMix => ({
+	...mix,
+	current: null,
+	voices: mix.voices.map(leaving)
+});
 
 function add(mix: MusicMix, others: readonly MusicVoice[], url: string, battle: boolean): MusicMix {
 	const fadeIn = others.length > 0;
@@ -106,7 +116,7 @@ export function requestMusic(mix: MusicMix, { url, battle }: MusicRequest): Musi
 		};
 	}
 	if (current && !current.battle && current.url === url) return mix;
-	return { ...mix, current: null, voices: mix.voices.map(leaving) };
+	return fadeMusic(mix);
 }
 
 /**

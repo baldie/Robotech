@@ -3,6 +3,7 @@ import { loadMute, saveMute } from '../core/audio/mutePrefs';
 import {
 	currentVoice,
 	endVoice,
+	fadeMusic,
 	failVoice,
 	NO_MUSIC,
 	requestMusic,
@@ -60,6 +61,11 @@ export interface Music {
 	 * at once if the run has started, unless it was the one asked for already.
 	 */
 	setOverride(url: string | null, options?: TrackOptions): void;
+	/**
+	 * Whether the player is MIA (#4287): true fades out all that plays and starts
+	 * nothing new; false, or a restart, lets the next event start music again.
+	 */
+	mia(down: boolean): void;
 	/** Once a frame, paused or not: moves the fades and the quiet interval on (#4101). */
 	frame(dtMs: number): void;
 	/** Whether the player has muted music (#3713). */
@@ -106,6 +112,24 @@ export function clearSource(el: {
 	}
 	el.removeAttribute('src');
 	el.load?.();
+}
+
+/** Whether an element's volume cannot be set (iOS), so that only a gain can fade it. */
+export function volumeFixed(el: { volume: number }): boolean {
+	const was = el.volume;
+	el.volume = 0.5;
+	const fixed = el.volume !== 0.5;
+	el.volume = was;
+	return fixed;
+}
+
+/** Puts an element through a gain of its own; null while there is no running context. */
+export function throughGain(el: HTMLMediaElement, ctx: AudioContext | null): GainNode | null {
+	if (ctx?.state !== 'running') return null;
+	const gain = ctx.createGain();
+	ctx.createMediaElementSource(el).connect(gain);
+	gain.connect(ctx.destination);
+	return gain;
 }
 
 /** Most the music's volume moves per `duck` call: about 0.3 s end to end at 60 fps. */
@@ -184,6 +208,8 @@ export function startMusic(
 	let resuming = false;
 	let musicBroken = false;
 	let silenced = false;
+	/** The player is MIA (#4287): what plays fades out, and nothing starts. */
+	let down = false;
 	function resetUnlock() {
 		unlock.abort();
 		unlock = new AbortController();
@@ -204,9 +230,8 @@ export function startMusic(
 		const el = new Audio();
 		el.muted = mutes.music;
 		el.loop = false;
-		el.volume = 0.5;
-		const fixed = el.volume !== 0.5;
 		el.volume = 1;
+		const fixed = volumeFixed(el);
 		const deck: Deck = { el, id: null, blocked: false, fixed, gain: null };
 		if (typeof el.addEventListener === 'function') {
 			el.addEventListener('error', () => fail(deck));
@@ -235,12 +260,8 @@ export function startMusic(
 	/** Puts `deck` through a gain where its volume is fixed; false while it cannot. */
 	function canFade(deck: Deck): boolean {
 		if (!deck.fixed || deck.gain) return true;
-		const ctx = context();
-		if (ctx?.state !== 'running') return false;
-		deck.gain = ctx.createGain();
-		ctx.createMediaElementSource(deck.el).connect(deck.gain);
-		deck.gain.connect(ctx.destination);
-		return true;
+		deck.gain = throughGain(deck.el, context());
+		return deck.gain !== null;
 	}
 
 	/** Makes the elements match the mix. */
@@ -373,6 +394,7 @@ export function startMusic(
 	}
 	if (!onLaunch) play();
 	function restart() {
+		down = false;
 		if (musicBroken || !launched) return;
 		silenced = false;
 		const current = currentVoice(mix);
@@ -387,7 +409,9 @@ export function startMusic(
 	}
 	function duck(world: number, song = 1) {
 		if (silenced) return;
-		const target = Math.min(1, Math.max(0, Math.min(mutes.sound ? 1 : world, song)));
+		const asked = Math.min(1, Math.max(0, Math.min(mutes.sound ? 1 : world, song)));
+		// A song fading beside it must not let it swell on its own way out (#4287).
+		const target = down ? Math.min(duckLevel, asked) : asked;
 		if (duckLevel === target) return;
 		duckLevel =
 			Math.abs(target - duckLevel) <= DUCK_STEP
@@ -403,6 +427,13 @@ export function startMusic(
 		sync();
 		resetUnlock();
 	}
+	function mia(on: boolean) {
+		if (on === down) return;
+		down = on;
+		if (!on) return;
+		mix = fadeMusic(mix);
+		sync();
+	}
 	const live = () => launched && !silenced;
 	function ask(url: string | null, next: TrackOptions) {
 		wanted = url ?? defaultSrc;
@@ -416,6 +447,7 @@ export function startMusic(
 	function request(url: string | null, next: TrackOptions = {}): boolean {
 		ask(url, next);
 		if (!live() || musicBroken) return true;
+		if (down) return false;
 		mix = requestMusic(mix, { url: wanted, battle: next.battle ?? false });
 		sync();
 		return wanted !== null && currentVoice(mix)?.url === wanted;
@@ -423,7 +455,7 @@ export function startMusic(
 	function setOverride(url: string | null, next: TrackOptions = {}) {
 		const same = (url ?? defaultSrc) === wanted;
 		ask(url, next);
-		if (!same && live() && !musicBroken) start();
+		if (!same && live() && !musicBroken && !down) start();
 	}
 	function frame(dtMs: number) {
 		if (!live()) return;
@@ -439,6 +471,7 @@ export function startMusic(
 		silence,
 		request,
 		setOverride,
+		mia,
 		frame,
 		isMuted: () => mutes.music,
 		soundMuted: () => mutes.sound
