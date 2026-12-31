@@ -622,7 +622,7 @@ export async function createScene(
 		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
-		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked);
+		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked, () => warmed);
 		tagWorld(meshes);
 		lighting.shade(meshes);
 		// The craft's pixels carry its stencil bit, for the reticle's depth test (#983).
