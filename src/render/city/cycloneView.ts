@@ -190,7 +190,8 @@ function realBody(
 	from: CycloneModels,
 	root: TransformNode,
 	armour: AssetContainer | null,
-	newPipes: boolean
+	newPipes: boolean,
+	bigBoots: boolean
 ): CycloneBody {
 	const bare = createCycloneModel(scene, from, { ofItsOwn: true });
 	let model: CycloneModel = bare;
@@ -222,7 +223,8 @@ function realBody(
 	let mine = false;
 	let changed = 0;
 	if (armour) {
-		const suited = createCycloneSwapModel(scene, bare, armour, newPipes);
+		const suited = createCycloneSwapModel(scene, bare, armour, newPipes, bigBoots);
+		suited.seat(false);
 		model = suited;
 		behind = suited.behind;
 		model.stand({ ...STANDING, settle: 0 });
@@ -367,7 +369,9 @@ export function createCycloneView(
 	/** The armour it changes into (#3428), one load for every bike; null, or a load that fails, leaves it the form its maker gave it. */
 	armours: Promise<AssetContainer> | null = null,
 	/** Whether it wears that armour's exhaust pipes (#4276), or its own slim ones. */
-	newPipes = true
+	newPipes = true,
+	/** Whether its rider wears that armour's boots on it too (#4277), or their own. */
+	bigBoots = false
 ): CycloneView {
 	const root = new TransformNode('Cyclone', scene);
 	root.rotationQuaternion = new Quaternion();
@@ -387,7 +391,7 @@ export function createCycloneView(
 		root.position.setAll(0);
 		root.rotationQuaternion!.copyFromFloats(0, 0, 0, 1);
 		root.computeWorldMatrix(true);
-		body = realBody(scene, from, root, armour, newPipes);
+		body = realBody(scene, from, root, armour, newPipes, bigBoots);
 		root.position.copyFrom(at);
 		root.rotationQuaternion!.copyFrom(turn);
 	};

@@ -81,7 +81,7 @@ import { instanceMatrix, InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 import { createDrivenCaster } from './drivenCaster';
 import { loadCyclone } from './cycloneModel';
-import { loadRand } from './randModel';
+import { shareRand } from './randModel';
 import { createArmourFall, NOT_FELL, type Fell } from './armourFall';
 import { createArmourLook, type Walker } from './cycloneArmour';
 import type { Pilot } from '../../core/onfoot/pilot';
@@ -192,6 +192,7 @@ export function createDriveView(
 		cyclones = [],
 		newArmour = true,
 		newPipes = true,
+		bigBoots = false,
 		armourMoves = true,
 		armourSalvo = true,
 		armourFall = true,
@@ -212,6 +213,8 @@ export function createDriveView(
 		newArmour?: boolean;
 		/** Whether they wear that armour's exhaust pipes (#4276, ./cyclonePipes `pickNewPipes`), or their own slim ones. */
 		newPipes?: boolean;
+		/** Whether their riders wear that armour's boots on them too (#4277, ./bigBoots `pickBigBoots`), or their own. */
+		bigBoots?: boolean;
 		/** Whether the armour has the four moves of #4087 (./armourMoves `pickArmourMoves`). */
 		armourMoves?: boolean;
 		/** Whether it braces and opens up for its missiles (#4088, ./armourSalvo `pickArmourSalvo`). */
@@ -248,10 +251,11 @@ export function createDriveView(
 		hazeRange: look.hazeRange
 	});
 	const cycloneFiles = cyclones.length ? loadCyclone(scene) : null;
-	const armourFile = cyclones.length && newArmour ? loadRand(scene) : null;
+	const armours = cyclones.length && newArmour ? shareRand(scene) : null;
+	const armourFile = armours?.file ?? null;
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
-		view: createCycloneView(scene, look, cycloneFiles, armourFile, newPipes),
+		view: createCycloneView(scene, look, cycloneFiles, armourFile, newPipes, bigBoots),
 		armour: createArmourLook({ moves: armourMoves, salvo: armourSalvo }),
 		ride: createRideLook({ pushes: pushOff }),
 		/** Its rider getting off it this frame (#4086). */
@@ -679,10 +683,7 @@ export function createDriveView(
 				},
 				() => {}
 			);
-			void armourFile?.then(
-				(file) => file.dispose(),
-				() => {}
-			);
+			armours?.release();
 			caster.dispose();
 			set?.dispose();
 			set = null;

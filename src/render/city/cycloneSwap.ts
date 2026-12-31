@@ -57,6 +57,8 @@ const FIT = [0.28, 0.5] as const;
 export const SHOULDER_WHEEL = { at: { x: 0.28, y: 1.69, z: -0.24 }, size: 0.76 } as const;
 /** Once the chest is on, what still shows of the rider's trunk is drawn in under it by this much. */
 const TUCK = 0.8;
+/** How much shorter the rider's shin is than the armour's, down to its boot (m, #4277). */
+const SHORT = 0.05;
 
 const X = { x: 1, y: 0, z: 0 };
 const NONE: Quat = { x: 0, y: 0, z: 0, w: 1 };
@@ -223,6 +225,8 @@ export interface SwapRigs {
 	readonly armour: readonly StanceJoint[];
 	/** Those that are on the bike's tail to begin with (#4276), and where on it. */
 	readonly pipes?: ReadonlyMap<string, JointAt>;
+	/** Its boots, that the rider has on from the start (#4277, by its joints' names), and where each is on the rider's foot. */
+	readonly boots?: ReadonlyMap<string, JointAt>;
 }
 export interface Swap {
 	/** Every joint `k` through the change: from the bike and rider as they are ridden now, to the armour in `stance` (its joints in one another). */
@@ -272,7 +276,7 @@ const NEXT: Readonly<Record<string, string>> = {
 };
 const upperBody = (joint: string): boolean => /^(shoulder|upper_arm|lower_arm|hand)/.test(joint);
 
-export function createSwap({ bikeEnd, riderEnd, armour, pipes }: SwapRigs): Swap {
+export function createSwap({ bikeEnd, riderEnd, armour, pipes, boots }: SwapRigs): Swap {
 	const under = new Map(bikeEnd.map((j) => [j.name, j.parent]));
 	const pieces = new Map(bikeEnd.map((j) => [j.name, pieceOf(j.name, under)]));
 	const partEnd = placed(bikeEnd);
@@ -357,7 +361,9 @@ export function createSwap({ bikeEnd, riderEnd, armour, pipes }: SwapRigs): Swap
 					`kneecap_${s}`,
 					`foot_${s}`
 				] as const;
-				const to = mix(pegs.get(foot)!.at, add(stands.get(foot)!.at, off), up);
+				const worn = boots?.get(foot);
+				const booted = worn && within(sat.get(foot)!, worn);
+				const to = mix((booted ?? pegs.get(foot)!).at, add(stands.get(foot)!.at, off), up);
 				const [h, n, a] = [suit.get(thigh)!, suit.get(shin)!, suit.get(foot)!];
 				const [la, lb] = [length(sub(n.at, h.at)), length(sub(a.at, n.at))];
 				const span = sub(to, h.at);
@@ -378,7 +384,13 @@ export function createSwap({ bikeEnd, riderEnd, armour, pipes }: SwapRigs): Swap
 				const bent = multiply(back(suit.get(thigh)!.turn), suit.get(shin)!.turn);
 				const held = slerp(NONE, back(bent), 0.4);
 				suit.set(cap, { at: knee, turn: multiply(suit.get(shin)!.turn, held) });
-				suit.set(foot, { at: ankle, turn: a.turn });
+				// The boots are on already: from where they are to where they stand, in one move, with whatever leg.
+				suit.set(
+					foot,
+					booted
+						? { at: to, turn: slerp(booted.turn, stands.get(foot)!.turn, up) }
+						: { at: ankle, turn: a.turn }
+				);
 			}
 
 			// ---- the rider's limbs go to where the armour's will be, each before it is on ----
@@ -390,7 +402,16 @@ export function createSwap({ bikeEnd, riderEnd, armour, pipes }: SwapRigs): Swap
 				const lock = lockOf(j.name, 'rider');
 				const legs = lock === 'thigh' || lock.startsWith('shin');
 				const fit = legs ? ease(0, LOCKS[lock] - 0.02, k) : ease(FIT[0], FIT[1], k);
-				const own = suit.get(j.name);
+				const limb = suit.get(j.name);
+				// The rider's shin is the shorter: down far enough to stay in a boot that is on already.
+				const boot =
+					boots?.size && j.name.startsWith('lower_leg')
+						? suit.get(as.replace('lower_leg', 'foot'))
+						: null;
+				const own =
+					boot && limb
+						? { ...limb, at: add(limb.at, scale(unit(sub(boot.at, limb.at)), SHORT)) }
+						: limb;
 				const on = suit.get(as)!;
 				const turn = multiply(multiply(on.turn, back(file.get(as)!.turn)), like.get(j.name)!);
 				// A joint the armour has not is as far from the one over it as it was.
