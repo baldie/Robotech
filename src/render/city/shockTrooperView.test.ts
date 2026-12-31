@@ -8,6 +8,7 @@ import { discsFrom } from '../../core/earth/invidDiscs';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { barrelsAt, TROOPER, trooperAt, type TrooperMind } from '../../core/earth/trooper';
+import { holdAt } from '../../core/earth/trooperGrab';
 import { trooperCount } from '../../core/earth/waveCounts';
 import { auditShadows } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
@@ -70,6 +71,24 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 			];
 			expect(wrong, `${n}/12`).toEqual([]);
 		}
+	});
+
+	it('holds somebody in its left claw where core has them, no piece through another (#4073)', () => {
+		const meetings = trooperMeetings(true);
+		for (let n = 0; n <= 12; n++) {
+			hold({ grip: n / 12, aim: 1 - n / 12 });
+			expect(clashes(t.model.meshes, meetings, trooperPiece)).toEqual([]);
+			expect(gaps(t.model.meshes, meetings, trooperPiece)).toEqual([]);
+		}
+		// Between its three claws, their chest: what they hang from.
+		const claws = [...t.parts()].filter(([name]) => /^Claw\d\.L$/.test(name)).map(([, p]) => p.box);
+		expect(claws).toHaveLength(3);
+		const mid = (a: number) => claws.reduce((sum, b) => sum + (b[a]! + b[a + 3]!) / 2, 0) / 3;
+		const soles = holdAt({ position: { x: 0, y: 0, z: 0 }, heading: 0 });
+		expect(Math.abs(mid(0) - soles.x)).toBeLessThan(0.2);
+		expect(Math.abs(mid(2) - soles.z)).toBeLessThan(0.3);
+		expect(mid(1) - soles.y).toBeGreaterThan(1.1);
+		expect(mid(1) - soles.y).toBeLessThan(1.5);
 	});
 
 	it('has its barrels where core lets its discs go from', () => {

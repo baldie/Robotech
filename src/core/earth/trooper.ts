@@ -79,6 +79,7 @@ import {
 	type Taken
 } from './scoutFly';
 import { softGround, type SoftGround } from './softGround';
+import type { Grab, Grasp } from './trooperGrab';
 
 export const TROOPER = {
 	size: TROOPER_SIZE,
@@ -229,6 +230,9 @@ export interface TrooperMind {
 	readonly bursts: number;
 	/** What it had left to lose a step ago. */
 	readonly health: number;
+	/** Its grab (#4073, ./trooperGrab), and the ms till it may try another. Absent: none, and at once. */
+	readonly grab?: Grab;
+	readonly grabRestMs?: number;
 }
 
 /** Something that shakes the ground, and how far off that is felt (m). */
@@ -251,6 +255,8 @@ export interface TrooperSenses {
 	readonly rumbles?: readonly Rumble[];
 	/** Its own plants that it will not fire through (#3586, ./flowers). Absent: none. */
 	readonly shelter?: Shelter;
+	/** Its quarry as something to take hold of (#4073). Absent: it cannot. */
+	readonly grasp?: Grasp | null;
 }
 
 /** What one did this step, besides what any of them does. */

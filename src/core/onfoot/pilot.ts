@@ -28,6 +28,7 @@ import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/prox
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
+import type { Tossed } from './tossed';
 
 /**
  * The slide off the Cyclone (#4042, drive/bail): the bike's speed taken off by
@@ -218,6 +219,8 @@ export interface Pilot {
 	 * ground, free to look and shoot and nothing else until it is over. Absent: not.
 	 */
 	readonly slide?: true;
+	/** In something's hands, thrown by it, or down from that (#4073, ./tossed). Absent: none of it. */
+	readonly tossed?: Tossed;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
 	/**

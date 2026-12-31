@@ -4115,6 +4115,8 @@ export type UseOffer =
 	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
 	| 'salvage'
 	| 'pickSalvage'
+	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
+	| 'struggle'
 	| null;
 
 /**

@@ -27,6 +27,7 @@ import { DISCS, discsFrom, stepDiscs, type Disc } from './invidDiscs';
 import { SCOUT_DISCS } from './scoutDiscs';
 import { type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import { shaken, stepTrooper, TROOPER, type Shake, type TrooperStep } from './trooper';
+import { graspOf, gripped, struggleOf } from './trooperGrab';
 
 /** What shakes the ground, and how far off that is felt under it (m). Guesses. */
 export const SHAKES = {
@@ -219,4 +220,12 @@ export function flying(
 }
 
 /** What `RunRules.scouts.troopers` brings with it, where there are any. */
-export const TROOPER_CODE = { shakesOf, stepOne, flying, blown } as const;
+export const TROOPER_CODE = {
+	shakesOf,
+	stepOne,
+	flying,
+	blown,
+	graspOf,
+	gripped,
+	struggleOf
+} as const;

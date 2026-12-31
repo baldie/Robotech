@@ -26,6 +26,8 @@ export interface TrooperLiving {
 	readonly look: number;
 	/** Each arm's part in what the Regis says through it, 0 to 1 (#3916). */
 	readonly says?: { readonly L: number; readonly R: number };
+	/** Its left claw out for somebody, or with them in it, 0 to 1 (#4073). */
+	readonly grip?: number;
 }
 
 type Turn = readonly [number, number, number];

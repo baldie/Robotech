@@ -217,7 +217,7 @@ export interface PoseArms {
 }
 
 /** A pilot on foot's stance on the wire (#2348): crouched, in the air, or sliding (#4042). */
-export type PilotStance = 'crouch' | 'air' | 'slide';
+export type PilotStance = 'crouch' | 'air' | 'slide' | 'back' | 'front';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived

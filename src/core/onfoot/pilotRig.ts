@@ -38,6 +38,7 @@ import {
 	type Quat,
 	type Vec3
 } from '../math';
+import type { Landed } from './tossed';
 
 /** The rig's joints, in the model's skin order. */
 export const PILOT_JOINTS = [
@@ -178,6 +179,8 @@ export interface PilotBodyInput {
 	 * it. Under the guard and the radar button. Absent reads as none.
 	 */
 	readonly slide?: number;
+	/** 0 .. 1 into lying where a throw left them (#4073, `SPRAWL`), eased by the stage, and on which side. Absent: not. */
+	readonly lying?: { readonly k: number; readonly side: Landed };
 	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
 	 * passenger's on the knees. The whole pose, whatever else the input says;

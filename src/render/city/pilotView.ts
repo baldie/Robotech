@@ -100,6 +100,8 @@ export interface PilotPose {
 	readonly press?: number;
 	/** 0 .. 1 into the slide off the Cyclone (#4042, pilotRig SLIDE_POSE): the hand without the gun on the ground. Absent: none. */
 	readonly slide?: number;
+	/** 0 .. 1 into lying where a throw left them (#4073, pilotRig SPRAWL), and on which side. Absent: not. */
+	readonly lying?: { readonly k: number; readonly side: 'back' | 'front' };
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
