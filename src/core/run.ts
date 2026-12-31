@@ -1877,6 +1877,8 @@ export interface RunStep {
 			readonly bike?: true;
 			/** ...with nothing in its tank (#4095). */
 			readonly dry?: true;
+			/** ...out of the air, no Use pressed (#4263, drive/saddleDrop): how fast they came down (m/s). */
+			readonly fell?: number;
 		};
 		/** The throttle tried on a dry bike (#4095): once a press, however long it is held. */
 		readonly clicked?: true;
@@ -4478,9 +4480,11 @@ export function tankNow(run: Run, rules: RunRules): 'fill' | 'empty' | null {
 	return bikeDry(run, rules) ? 'empty' : null;
 }
 
+/** Whether there is nothing in the Cyclone's tank. */
+const tankDry = (run: Run): boolean => !!run.tank && !!run.cells && run.tank.level <= 0;
+
 /** Whether the pilot stands beside a Cyclone with nothing in its tank. */
-const bikeDry = (run: Run, rules: RunRules): boolean =>
-	!!run.tank && !!run.cells && run.tank.level <= 0 && besideBike(run, rules);
+const bikeDry = (run: Run, rules: RunRules): boolean => tankDry(run) && besideBike(run, rules);
 
 /** The tank and the town's first cells, as a run starts with the pilot at `pilot` (#2897). */
 function cellsAtStart(
@@ -4503,6 +4507,14 @@ function cellsTurnUp(run: Run, rules: RunRules): Run {
 	return { ...run, ...stepCells(run.cells, run.hand, town, STEP_MS, tuning) };
 }
 
+/** Where somebody getting off `d` would stand; on it, with no room to. */
+function besideRide(d: Drive, run: Run, rules: RunRules): Dropper {
+	const { cars, code } = rules.drive!;
+	const { world, tuning } = rules.foot!;
+	const spot = code.leaveCar(d, cars[d.id]!, code.carsWorld(world, cars, run.cars, d.id), tuning);
+	return spot ?? { position: { x: d.x, y: d.y, z: d.z }, facing: d.heading, grounded: true };
+}
+
 /**
  * The Cyclone's tank after this step (#2897): `asks`, the throttle is down;
  * `told`, what was poured in (#3436); `stood`, the run before it, with
@@ -4520,8 +4532,12 @@ function tankStep(
 	if (!kit || !step.run.tank || !step.run.cells) return step;
 	if (told.poured || told.filled) return { ...step, cells: told };
 	// Both hands are for the bars: a pod goes down behind the pilot, clear of the wheels. The belt stays on them.
-	if (step.run.cells.pod && step.drive?.in && stood)
-		step = dropHeld(step, { ...stood, facing: stood.facing + Math.PI }, rules);
+	if (step.run.cells.pod && step.drive?.in && stood) {
+		// Down out of the air (#4263), from where they would get off it: what is under them is the bike.
+		const on = step.drive.in.fell === undefined ? null : step.run.drive;
+		const by = on ? besideRide(on, step.run, rules) : stood;
+		step = dropHeld(step, { ...by, facing: by.facing + Math.PI }, rules);
+	}
 	// Filled from elsewhere (#4095, a teammate at a truck), it runs again.
 	const run = caught(step.run);
 	if (run !== step.run) step = { ...step, run };
@@ -9259,7 +9275,11 @@ function stepBody(
 		const ride = rolled ? wheelHeight(rolled.step.craft.orientation) : null;
 		if (!lifted) step = keepOverFloor(craft, step, ride, guardian);
 		mode = step.mode;
-		const driven = drive(run, carPress, footIntent, rules, (press || hold) && !watching);
+		const rode = drive(run, carPress, footIntent, rules, (press || hold) && !watching);
+		const walked = rode
+			? null
+			: foot(run, mode, step.craft, exitPress, footIntent, rules, holds, tramPress, clock);
+		const driven = rode ?? droppedOnto(run, walked!, footIntent, rules);
 		// Shoved or falling cars skid on in `skidded` once a tick, whatever this player flies (#1343, #2429, #3777).
 		const slid = driven?.cars;
 		const onFoot = driven
@@ -9270,7 +9290,7 @@ function stepBody(
 					tram: run.tramRide ?? null,
 					lift: undefined
 				}
-			: foot(run, mode, step.craft, exitPress, footIntent, rules, holds, tramPress, clock);
+			: walked!;
 		// Climbed in (#674): the spare is in their world from now on, and its
 		// brakes hold until the pilot opens the throttle past where they found it.
 		let hangar = run.hangar;
@@ -9888,9 +9908,22 @@ function drive(
 	if (!press || !pilot.grounded) return null;
 	const offer = offeredCar(run, rules, pilot);
 	if (!offer) return null;
+	return gotOnto(run, offer, pilot, intent, rules);
+}
+
+/** `pilot` in the saddle or the seat of `offer` from this step on: with a press, or out of the air at `fell` m/s (#4263). */
+function gotOnto(
+	run: Run,
+	offer: CarOffer,
+	pilot: Pilot,
+	intent: FootIntent | null,
+	rules: RunRules,
+	fell?: number
+): NonNullable<ReturnType<typeof drive>> {
+	const { code, tuning } = rules.drive!;
 	const got = code.boardCar(offer, run.cars, tuning, run.clock);
 	// With nothing in its tank (#4095) they are on it all the same.
-	const dry = got.seat === 'driver' && bikeDry(run, rules);
+	const dry = got.seat === 'driver' && (fell === undefined ? bikeDry(run, rules) : tankDry(run));
 	const boarded = code.gasHeld(
 		dry ? { ...got, dry: 'boarded' as const } : got,
 		!!intent?.gas,
@@ -9901,7 +9934,7 @@ function drive(
 		{ ...pilot, yaw: boarded.heading, facing: boarded.heading },
 		boarded,
 		code.STILL,
-		foot.tuning
+		rules.foot!.tuning
 	);
 	const event = {
 		in: {
@@ -9909,13 +9942,43 @@ function drive(
 			seat: boarded.seat,
 			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {}),
 			...(tuning.classes[boarded.cls].bike ? { bike: true as const } : {}),
-			...(dry ? { dry: true as const } : {})
-		}
+			...(dry ? { dry: true as const } : {}),
+			...(fell === undefined ? {} : { fell })
+		},
+		// The bike takes the landing on its wheels.
+		...(fell === undefined ? {} : { bike: true as const, step: { slide: 0, landed: fell } })
 	};
 	// Theirs to place from here on: no old parked record is left behind it for anyone to get into (#2427).
 	const cars =
 		boarded.drivenBy === undefined ? run.cars?.filter((c) => c.id !== boarded.id) : run.cars;
 	return { pilot: seated, before: seated, drive: boarded, cars, event };
+}
+
+/** The pilot down in the saddle of the Cyclone their fall ends on in this step (#4263, drive/saddleDrop), from `was` in the air to `now`; else null. */
+function droppedOnto(
+	run: Run,
+	{ pilot: now, event }: ReturnType<typeof foot>,
+	intent: FootIntent | null,
+	rules: RunRules
+): ReturnType<typeof drive> {
+	const kit = rules.drive;
+	const { foot: was } = run;
+	if (!kit?.tuning.saddleDrop || !rules.foot || !was || was.grounded || !now) return null;
+	if (event?.fatal || run.death.mia || run.tramRide || !flying(run.mission)) return null;
+	const { code, fall } = rules.foot;
+	// It saves nobody from a fall that kills (#1127).
+	const fell = (was.fallFrom ?? was.position.y) - now.position.y;
+	if (rules.death && code.fatalFall(fell, fall ?? null)) return null;
+	const street = streetWorld(run, rules);
+	const world = windowed(rules.ruins?.open(street, now.position) ?? street, run, rules);
+	const { cars, condition, tuning } = kit;
+	const offer = kit.code.fallsOnto(cars, run.cars, condition, was, now, tuning, world);
+	if (!offer) return null;
+	// Sat down, there is nothing left of the fall.
+	const down = { ...now };
+	delete (down as { fallFrom?: number }).fallFrom;
+	delete (down as { reaction?: unknown }).reaction;
+	return gotOnto(run, offer, down, intent, rules, -was.vy);
 }
 
 /**

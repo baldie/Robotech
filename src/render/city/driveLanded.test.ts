@@ -135,6 +135,27 @@ describe('its rider (#4085)', () => {
 		expect(pose(1, { ridePose: false })).toBeUndefined();
 	});
 
+	it('comes down into the saddle, no leg swung, where core says they fell onto it (#4263)', () => {
+		const pose = (fell?: number) => {
+			drawn.length = 0;
+			const scene = new Scene(new NullEngine());
+			const cyclones = [{ ...parked, ...CYCLONE_SIZE }];
+			const view = createDriveView(scene, CITY_LOOK, [], { cyclones });
+			const still = { ...ridden, vz: 0, steer: 0, roll: 0 } as Drive;
+			const at = { position: { x: 0, y: 0, z: 0 }, facing: 0 };
+			const street = box({ x: 0, y: -1, z: 0 }, { x: 50, y: 1, z: 50 });
+			view.frame(null, [], null, { x: 0, y: 2, z: -5 }, 0);
+			view.gotOn(still, { x: 0.3, y: 1.3, z: 0 }, { near: () => [street] }, PILOT, fell);
+			view.frame(still, [], at, { x: 0, y: 2, z: -5 }, 17);
+			view.dispose();
+			scene.dispose();
+			return drawn[0]!.ride!.pose;
+		};
+		expect(pose(10).drop).toBeGreaterThan(0.8);
+		expect(pose(10).beside).toBe(0);
+		expect([pose().drop, pose().beside > 0.5]).toEqual([0, true]);
+	});
+
 	it('sits as it did with ?ridepose=off', () => {
 		const { ride, stance } = run({ ridePose: false }, 1000, 10);
 		expect(ride).toBeNull();

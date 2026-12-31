@@ -86,7 +86,7 @@ import { createArmourFall, NOT_FELL, type Fell } from './armourFall';
 import { createArmourLook, type Walker } from './cycloneArmour';
 import type { Pilot } from '../../core/onfoot/pilot';
 import type { Run, RunRules } from '../../core/run';
-import { mountSide, standsStill } from './legSwing';
+import { fromBike, mountSide, standsStill } from './legSwing';
 import { createRideLook, type RideLook } from './rideLook';
 import { createCycloneView, PARKED_LEAN, type CycloneView } from './cycloneView';
 
@@ -143,7 +143,9 @@ export interface DriveView {
 		drive: Drive,
 		from: Vec3,
 		world: Parameters<typeof mountSide>[3],
-		pilot: Parameters<typeof mountSide>[4]
+		pilot: Parameters<typeof mountSide>[4],
+		/** They came down onto it out of the air, this fast (m/s, #4263): into the saddle, with no leg swung over. */
+		fell?: number
 	): void;
 	gotOff(id: number): void;
 	/**
@@ -524,9 +526,10 @@ export function createDriveView(
 			bike?.armour.landed(speed);
 			bike?.ride.landed(speed);
 		},
-		gotOn(drive, from, world, pilot) {
+		gotOn(drive, from, world, pilot, fell) {
 			const bike = bikes.find((b) => b.cyclone.id === drive.id);
 			if (!ridePose || !bike) return;
+			if (fell) return bike.ride.dropped(fromBike(from, drive), from.y - drive.y, fell);
 			const side = mountSide(from, drive, bike.cyclone, world, pilot);
 			if (side) bike.ride.gotOn(side);
 		},
