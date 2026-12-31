@@ -44,6 +44,14 @@ import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remo
 import { createRemoteCraftGait, type RemoteCraftGait } from './remoteCraftGait';
 import { createRemoteStrafe, type RemoteStrafe } from './remoteStrafe';
 
+/** Another player's hand on the targeting beacon (#4083). */
+export interface Planting {
+	readonly grip: Vec3;
+	readonly facing: number;
+	/** How long it has been set down for; under 0, it is still in their hand (./remoteHeld draws it). */
+	readonly ms: number;
+}
+
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
 	readonly root: TransformNode;
@@ -79,6 +87,8 @@ export interface CraftCopy {
 	pod?(): Pod;
 	/** The right fist's centre as last posed (#3037), or null; absent on a copy with no hand. */
 	grip?(): Vec3 | null;
+	/** The beacon in their hand, or on its way to the roof (#4083): the fist, the way they face and how long it has been set down for (ms). Null: neither. */
+	planting?(): Planting | null;
 	/**
 	 * Draws this much of it (#3049), 1 all .. 0 none, by a screen door in its own
 	 * materials. Never its meshes' `visibility`: the glTF's paints are said to be
@@ -114,6 +124,8 @@ export interface RemoteCraft {
 	pod(id: number): Pod | null;
 	/** Seat `id`'s right fist as last drawn (#3037); null while no pilot of theirs is. */
 	grip(id: number): Vec3 | null;
+	/** Whoever of them has the targeting beacon in hand, or is setting it down (#4083), as last drawn. */
+	planting(): Planting | null;
 	readonly count: number;
 	dispose(): void;
 }
@@ -358,6 +370,13 @@ export function createRemoteSeats(
 		},
 		pod: (id) => copies.get(id)?.copy.pod?.() ?? null,
 		grip: (id) => copies.get(id)?.copy.grip?.() ?? null,
+		planting() {
+			for (const { copy } of copies.values()) {
+				const by = copy.planting?.();
+				if (by) return by;
+			}
+			return null;
+		},
 		get count() {
 			return copies.size;
 		},

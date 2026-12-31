@@ -62,7 +62,7 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 			...(arms && { arms })
 		};
 	}
-	const { position, facing, stance, radar, look, reacts, shove } = p.foot;
+	const { position, facing, stance, radar, look, reacts, shove, job } = p.foot;
 	const car = rideOf(view, p.car, rules);
 	const half = facing / 2;
 	return {
@@ -85,7 +85,8 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 					...(stance !== 'stand' && { stance }),
 					...(look && { look }),
 					...(reacts && { reacts }),
-					...(shove !== undefined && { shove })
+					...(shove !== undefined && { shove }),
+					...(job && { job })
 				})
 	};
 }

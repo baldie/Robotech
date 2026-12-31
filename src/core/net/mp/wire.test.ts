@@ -288,6 +288,17 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(MP_VERSION).toBeGreaterThan(28);
 	});
 
+	it('takes a pilot with their hands at a job, and never a craft so nor a job there is not (#4083)', () => {
+		const foot = { ...pose, body: 'pilot' };
+		for (const job of ['wind', 'throw', 'pour', 'scrap', 'mine', 'beacon']) {
+			expect(isRoomUp(input([good], { ...foot, job }))).toBe(true);
+			expect(isRoomUp(input([good], { ...pose, job }))).toBe(false);
+		}
+		for (const job of ['juggle', 1, null])
+			expect(isRoomUp(input([good], { ...foot, job })), String(job)).toBe(false);
+		expect(MP_VERSION).toBeGreaterThan(29);
+	});
+
 	it('takes a pilot thrown off a Cyclone and rolling, and never a craft so (#4093)', () => {
 		for (const stance of ['thrown', 'roll']) {
 			expect(isRoomUp(input([good], { ...pose, body: 'pilot', stance }))).toBe(true);

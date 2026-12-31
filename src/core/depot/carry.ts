@@ -137,15 +137,19 @@ const aboutX = (v: V, a: number): V => ({
 });
 
 /** A point of the beacon model (its own frame, x already mirrored) turned as it is held. */
-export function beaconHeld(v: V, yaw: number): V {
-	return aboutY(aboutX(aboutY(v, BEACON_SPIN), BEACON_TIP), yaw);
+export function beaconHeld(v: V, yaw: number, spin = BEACON_SPIN, tip = BEACON_TIP): V {
+	return aboutY(aboutX(aboutY(v, spin), tip), yaw);
 }
 
 /**
  * The beacon's foot (its origin), yaw and turns in the fist: its mast through
- * the fist's centre, pointing the way the pilot faces.
+ * the fist's centre, pointing the way the pilot faces. `up` 0 .. 1 (#4083): turned
+ * upright, as it stands planted (yaw 0), still held by its mast.
  */
-export function carriedBeacon(c: KitCarrier): {
+export function carriedBeacon(
+	c: KitCarrier,
+	up = 0
+): {
 	x: number;
 	y: number;
 	z: number;
@@ -160,13 +164,17 @@ export function carriedBeacon(c: KitCarrier): {
 		y: c.y + CARRY.tapeUp,
 		z: c.z + right.z * CARRY.side
 	};
-	const mast = beaconHeld({ x: -BEACON_GRIP.x, y: BEACON_GRIP.up, z: BEACON_GRIP.z }, yaw);
+	const round = -yaw - BEACON_SPIN;
+	const spin = BEACON_SPIN + up * Math.atan2(Math.sin(round), Math.cos(round));
+	const tip = BEACON_TIP * (1 - up);
+	const held = { x: -BEACON_GRIP.x, y: BEACON_GRIP.up, z: BEACON_GRIP.z };
+	const mast = beaconHeld(held, yaw, spin, tip);
 	return {
 		x: at.x - mast.x,
 		y: at.y - mast.y,
 		z: at.z - mast.z,
 		yaw,
-		spin: BEACON_SPIN,
-		tip: BEACON_TIP
+		spin,
+		tip
 	};
 }

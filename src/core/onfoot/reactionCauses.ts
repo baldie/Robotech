@@ -75,6 +75,8 @@ const idles = (p: Pilot, armed: boolean): boolean =>
 	Math.hypot(p.vx, p.vz) < FLINCH.still &&
 	!armed &&
 	!p.slide &&
+	// Hands at a job (#4083) are doing something.
+	!p.job &&
 	!p.tossed &&
 	!p.tumble &&
 	p.brake === undefined &&
