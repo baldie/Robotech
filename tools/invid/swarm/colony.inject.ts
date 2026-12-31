@@ -10,8 +10,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { PRODUCERS, withColony } from '../../../src/core/earth/colony';
-import { CHANNELS, type Fact } from '../../../src/core/earth/colony/evidence';
+import { CHANNELS, type Channel, type Fact } from '../../../src/core/earth/colony/evidence';
 import { NO_FACTS, type Producer } from '../../../src/core/earth/colony/producers';
+import type { Trials } from '../../../src/core/earth/colony/senses';
 import { stepRun, type Run, type RunRules, type RunStep } from '../../../src/core/run';
 import type { Beat, SwarmCase } from './cases';
 import { evident, playScene, sceneOf, SCENES } from './colony.scenes';
@@ -54,9 +55,13 @@ export function scripted(script: readonly Injected[]): Producer {
 	return ({ tick }) => byTick.get(tick) ?? NO_FACTS;
 }
 
-/** `rules` with the game's own evidence and `script`'s. */
-export const injected = (rules: RunRules, script: readonly Injected[] = []): RunRules =>
-	withColony(rules, script.length ? [...PRODUCERS, scripted(script)] : PRODUCERS);
+/** `rules` with the game's own evidence and `script`'s, and `trials` of their senses (#4058). */
+export const injected = (
+	rules: RunRules,
+	script: readonly Injected[] = [],
+	trials: Trials = {}
+): RunRules =>
+	withColony(rules, script.length ? [...PRODUCERS, scripted(script)] : PRODUCERS, trials);
 
 /** `run` but for what this adds to it: what a run without it must be, to the last field. */
 export function withoutColony(run: Run): Run {
@@ -92,6 +97,18 @@ export function playOn(
 export const shots = (times: number, every = 20): Beat[] =>
 	Array.from({ length: times }, (_, k) => ({ from: k * every + 5, ticks: 1, press: ['shoot'] }));
 
+/** How many times each kind of them had something each way, over `steps`. */
+function waysBy(steps: readonly RunStep[]) {
+	const out: Record<string, Partial<Record<Channel, number>>> = {};
+	for (const { run } of steps)
+		for (const { kind = 'scout', senses = [] } of run.scouts ?? [])
+			for (const c of senses.flatMap((o) => o.by)) {
+				const all = (out[kind] ??= {});
+				all[c] = (all[c] ?? 0) + 1;
+			}
+	return out;
+}
+
 const COMMAND = 'npx tsx tools/invid/swarm/colony.inject.ts';
 
 /** One line of what came of `steps`, and `command`, which plays them again. */
@@ -108,6 +125,8 @@ function report(command: string, steps: readonly RunStep[]) {
 				(n, { run }) => n + run.scouts!.reduce((m, s) => m + (s.senses?.length ?? 0), 0),
 				0
 			),
+			// How many each kind was told of, by the way it came.
+			by: waysBy(steps),
 			dropped: end.colony?.dropped,
 			digest: createHash('sha256').update(JSON.stringify(end)).digest('hex')
 		})
@@ -115,7 +134,7 @@ function report(command: string, steps: readonly RunStep[]) {
 }
 
 function main(args: readonly string[]) {
-	const known = ['town', 'rng', 'scouts', 'ticks', 'script', 'scene'];
+	const known = ['town', 'rng', 'scouts', 'soldiers', 'ticks', 'script', 'shake', 'scene'];
 	const said = new Map<string, string>();
 	for (let k = 0; k < args.length; k += 2) {
 		const name = args[k]!.replace(/^--/, '');
@@ -123,9 +142,10 @@ function main(args: readonly string[]) {
 		if (!known.includes(name) || value === undefined) throw new Error(`What is ${args[k]}?`);
 		said.set(name, value);
 	}
-	const whole = (name: string, or: number) => {
+	const whole = (name: string, or: number, least = 1) => {
 		const n = Number(said.get(name) ?? or);
-		if (!Number.isSafeInteger(n) || n < 1) throw new Error(`--${name} wants a whole number from 1`);
+		if (!Number.isSafeInteger(n) || n < least)
+			throw new Error(`--${name} wants a whole number from ${least}`);
 		return n;
 	};
 	const asked = said.get('scene');
@@ -140,14 +160,22 @@ function main(args: readonly string[]) {
 		return;
 	}
 	const [town, rng, scouts] = [whole('town', 5), whole('rng', 1), whole('scouts', 5)];
+	const soldiers = whole('soldiers', 0, 0);
 	const ticks = whole('ticks', 180);
+	const shake = said.get('shake') ?? 'off';
+	if (shake !== 'on' && shake !== 'off') throw new Error('--shake wants on or off');
 	const file = said.get('script');
 	const script = file ? (JSON.parse(readFileSync(file, 'utf8')) as Injected[]) : [];
-	const c: SwarmCase = make({ scenario: 'stand', town, rng, scouts });
-	const rules = injected(rulesFor(c), script);
+	const c: SwarmCase = make({ scenario: 'stand', town, rng, scouts, soldiers });
+	const rules = injected(rulesFor(c), script, { scoutShake: shake === 'on' });
 	const steps = playOn(beginRun(c, rules), rules, shots(3), ticks);
+	const more = [
+		...(soldiers ? [`--soldiers ${soldiers}`] : []),
+		...(shake === 'on' ? ['--shake on'] : []),
+		...(file ? [`--script ${file}`] : [])
+	];
 	const words = `--town ${town} --rng ${rng} --scouts ${scouts} --ticks ${ticks}`;
-	report(`${words}${file ? ` --script ${file}` : ''}`, steps);
+	report([words, ...more].join(' '), steps);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

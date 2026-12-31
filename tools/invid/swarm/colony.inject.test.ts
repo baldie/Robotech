@@ -7,7 +7,11 @@ import { Panes } from '../../../src/core/city/glass';
 import { COLONY_CODE, PRODUCERS, withColony } from '../../../src/core/earth/colony';
 import { LIMITS } from '../../../src/core/earth/colony/evidence';
 import type { Told } from '../../../src/core/earth/colony/producers';
+import { enforcerAt } from '../../../src/core/earth/enforcer';
+import { royalAt } from '../../../src/core/earth/royal';
 import { scoutAt } from '../../../src/core/earth/scout';
+import { soldierAt } from '../../../src/core/earth/soldier';
+import { trooperAt } from '../../../src/core/earth/trooper';
 import { clearLine } from '../../../src/core/guide/alert';
 import { STEP_MS } from '../../../src/core/loop';
 import type { Run, RunRules, RunStep } from '../../../src/core/run';
@@ -282,7 +286,7 @@ describe('a shooter it cannot see (#4052)', () => {
 				{
 					by: ['sight'],
 					where: { kind: 'patch', x: -264, z: -16, radius: 4 },
-					salience: 0.45,
+					salience: 0.46,
 					age: 0
 				}
 			]);
@@ -290,6 +294,64 @@ describe('a shooter it cannot see (#4052)', () => {
 		}
 		expect(new Set(all.map(({ shot }) => Math.round(shot.from.x))).size).toBe(3);
 		expect(new Set(all.map(({ scout }) => JSON.stringify(scout))).size).toBe(1);
+	});
+});
+
+describe('each kind of them, of one thing that happens (#4058)', () => {
+	/** One of each round a spot on the street, a bang, and the pilot at `pilot`: what each made of it. */
+	function round(pilot: Spot, scoutShake = false) {
+		const { rules: bare, run } = begin(null);
+		const { world } = bare.scouts!;
+		const from = { x: WATCHER.x, z: WATCHER.z };
+		const up = trooperAt(world, from, WATCHER.heading, 4, true);
+		const scouts = [
+			scoutAt(world, from, WATCHER.heading, 1),
+			soldierAt(world, from, WATCHER.heading, 2),
+			trooperAt(world, from, WATCHER.heading, 3),
+			{ ...up, trooper: { ...up.trooper!, phase: 'up' as const } },
+			enforcerAt(world, from, WATCHER.heading, 5),
+			royalAt(world, from, WATCHER.heading, 6, 0, 'pink'),
+			royalAt(world, from, WATCHER.heading, 7, 0, 'green')
+		];
+		const off = (d: number) => ({
+			x: from.x + Math.sin(WATCHER.heading) * d,
+			y: 0.2,
+			z: from.z + Math.cos(WATCHER.heading) * d
+		});
+		const rules = injected(
+			bare,
+			[
+				bang(1, 'blast', {
+					at: off(8),
+					channels: {
+						flash: { strength: 0.8, reach: 60 },
+						sound: { strength: 0.8, reach: 150 },
+						shake: { strength: 1, reach: 150 }
+					}
+				})
+			],
+			{ scoutShake }
+		);
+		const now = { ...placePilot(run, rules, { ...pilot, y: 0 }, 0), scouts };
+		const step: RunStep = { run: now, contact: null, hit: null };
+		return COLONY_CODE.sealed(now, step, rules).run.scouts!.map((s) => s.senses ?? []);
+	}
+
+	it('goes by its own senses, and a Scout feels the ground only in the trial', () => {
+		const by = (all: ReturnType<typeof round>) => all.map((o) => o.flatMap((x) => x.by));
+		const plainly = [['flash'], ['flash', 'sound'], ['shake'], ['flash'], ['flash']];
+		const royals = [['flash'], ['flash']];
+		expect(by(round(SHOOTERS[0]!))).toEqual([...plainly, ...royals]);
+		expect(by(round(SHOOTERS[0]!, true))).toEqual([
+			['flash', 'shake'],
+			...plainly.slice(1),
+			...royals
+		]);
+	});
+
+	it('is the same wherever the pilot nobody can see has got to', () => {
+		const [first, ...rest] = SHOOTERS.map((at) => round(at));
+		for (const other of rest) expect(other).toEqual(first);
 	});
 });
 

@@ -1,0 +1,13 @@
+[
+	{
+		"tick": 20,
+		"key": "blast",
+		"at": { "x": -118, "y": 0, "z": -3 },
+		"danger": true,
+		"channels": {
+			"flash": { "strength": 0.8, "reach": 60 },
+			"sound": { "strength": 0.8, "reach": 150 },
+			"shake": { "strength": 1, "reach": 150 }
+		}
+	}
+]

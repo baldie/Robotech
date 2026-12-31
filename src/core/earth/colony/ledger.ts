@@ -30,15 +30,18 @@ const firstHand = (a: Fact, b: Fact): number =>
 
 /** One occurrence of all the reports of it: the most any of them says, each way it is sensed. */
 function merged(facts: readonly Fact[]): Fact {
-	const [first, ...rest] = [...facts].sort(firstHand);
+	const ranked = [...facts].sort(firstHand);
+	const [first, ...rest] = ranked;
 	if (!rest.length) return first!;
 	const channels: Partial<Record<Channel, Payload>> = {};
 	for (const c of CHANNELS) {
-		const all = facts.flatMap((f) => f.channels[c] ?? []);
+		const all = ranked.flatMap((f) => f.channels[c] ?? []);
 		if (!all.length) continue;
+		const of = all.find((p) => p.of)?.of;
 		channels[c] = {
 			strength: Math.max(...all.map((p) => p.strength)),
-			reach: Math.max(...all.map((p) => p.reach))
+			reach: Math.max(...all.map((p) => p.reach)),
+			...(of ? { of } : {})
 		};
 	}
 	return {

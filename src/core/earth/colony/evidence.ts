@@ -37,10 +37,18 @@ export type Source = (typeof SOURCES)[number];
 export const CHANNELS = ['sight', 'flash', 'pulse', 'sound', 'shake'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
+/**
+ * What a sense of theirs can tell apart in a `pulse` or a `sound` (#4058): a gun going off,
+ * raw Protoculture out of a cell, a torn Flower of Life. A filter's (./senses), and in no `Sensed`.
+ */
+export type Nature = 'shot' | 'cell' | 'plant';
+
 /** How strong it is on top of it (0..1), and how far off it is nothing (m). */
 export interface Payload {
 	readonly strength: number;
 	readonly reach: number;
+	/** Absent: for a pulse an engine running, for a sound any noise but a gun. */
+	readonly of?: Nature;
 }
 
 /** What there is to sense of an occurrence: all that ./project is ever handed of one. */
