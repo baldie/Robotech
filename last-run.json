@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261230T2251Z",
-  "started": "2026-12-30T22:51:51Z",
-  "ended": "2026-12-30T23:37:32Z",
-  "commit": "951bd799",
-  "outcome": "E55: PR #4139 (#4134) makes a wave's Scouts and Soldiers behind the loading card. Wave 11 landing: longest frame 106-124 -> 13-15 ms, frames over 16.67 ms 7 -> 0, 3 of 3 on cloud phone settings. E54 kept: trend draws 328 -> 287."
+  "run": "mach-20261231T0551Z",
+  "started": "2026-12-31T05:51:52Z",
+  "ended": "2026-12-31T06:31:05Z",
+  "commit": "7de32bbf2",
+  "outcome": "E56: PR #4192 (#4186) stops the city compiling the car's shadow shader as you get in: links 1 -> 0 in 8 of 8 loads, that frame's middle 38 -> 27 ms with overlapping ranges. E57: the night's 24 merges cost Earth nothing measurable."
 }

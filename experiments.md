@@ -83,6 +83,9 @@
 | The Earth plants and rocks are the town's cost at wave 11 | 0 | closed on cloud: 30 draws, about 50k triangles, 0.6-1.6 ms of 19 ms in town; not the main part | E53 |
 | Every `InstanceSet` item is drawn with all its instances out of view → a sphere per instance, asked per camera | 1 | kept (PR #4035, merged 2026-12-30): draws -36% in town, -22% at wave 11, pictures the same; trend draws 328 -> 287 at its merge | E54 |
 | Each Scout's and Soldier's body is made in the frame it first lands, and a Soldier's corners are searched again for each (#4134) → make them at load, measure once | 1 | kept (PR #4139, merged 2026-12-31): wave 11's arrival, longest frame `106-124 -> 13-15 ms`, frames over 16.67 `7 -> 0`, 3 of 3 | E55 |
+| Getting into a car in the city compiles its shadow shader again: the caster's copy carries vertex colours, so Babylon adds `VERTEXCOLOR` (#4186) → give the caster its shape alone | 1 | open until merged (PR #4192): links `1 -> 0` in 8 of 8, that frame's middle `38 -> 27 ms`, ranges overlap | E56 |
+| What merged `d70c6c42` to `7de32bbf` (2026-12-31: Scout damage, rider smudges, Trooper's grab, Cyclone poses, Battloid aim) slows Earth or makes a falling house's frame worse | 0 | closed on cloud CPU: p50, p95 and draws as before, 0 shaders in play; the fall frame not reproduced as worse | E57 |
+| `driveView` rebuilds the whole "Driven cars" set each time a car joins or leaves it → keep the groups, make only a new kind's | 0 | open, not tried: 4-13 ms for one car's first draw (E57) | E57 |
 
 ## Experiments
 
@@ -1345,3 +1348,32 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 
 - PR #4139 merged as `d70c6c42` (2026-12-31T00:07:24Z), every `ci` and `visual` check green. Kept. Main itself not re-timed.
 - The full local `ci:fast` failed one test by timeout under load: `saddleGun.test.ts`, brings down no dead car, 35 s against a 30 s limit. Alone it takes 22 s and passes. Watch it for false reds.
+
+### E56 — Getting into a car compiles its shadow shader (#4186)
+
+- **Status:** open until merged
+- **Commit:** `7de32bbf2` · **PR:** #4192
+- **Device / profile:** cloud, headless Chromium, phone profile at DPR 0.5, GL draws skipped, readable build, fake clock 17 ms, two loads side by side.
+- **Scenario:** `harness/cars.sh <dist> getin <rep>`: city 5, the pilot by car 214, F after 120 frames.
+- **Prior attempts:** never tried. Same family as E19, E23, E31, E37, E40.
+- **Hypothesis:** the driven car's caster (#2766) copies the car model whole. Babylon adds `VERTEXCOLOR` to a `ShaderMaterial` for any mesh that carries colours, so the hull's depth shader is built twice. Positions and triangles alone should link nothing.
+- **Rejection criterion (on #4186 first):** any changed load still links; the longest frame of getting in no better; the shadow differs from main by more than main from itself.
+- **Before / after, 8 loads a side, no profiler:** links 1 in 8 of 8 -> 0 in 8 of 8. Longest frame 39 28 38 39 28 38 38 33 -> 42 23 24 25 26 28 30 38 ms, better in 6 of 8 pairs; the ranges overlap. Upload in that frame 1.5 -> 1.1 MB. Four pairs were planned; four more were added because one pair did not improve.
+- **Visual evidence:** `car-ram-burning` from beside the car, in sunlight, 2 loads a side: 0 of 921,600 px differ. Over a 60-frame strip one load a side matched exactly; the other changed build's load differed in one panel, in a building's shadow behind the car, not the car's.
+- **My mistakes on the way:** the ticket first named `useVertexColors`, which this kind of material never reads; the first version of the test could not see the second shader and passed on main. `car-seat-side` stands in a building's shade, so it proves nothing about the car's own shadow.
+- **Not covered:** a real phone's compile time for it; getting into another player's car.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge, then E57's lead below.
+
+### E57 — The night's merges on Earth, and what is in the frame a house falls
+
+- **Status:** closed on cloud CPU. Measurement only.
+- **Commit:** `d70c6c427` against `7de32bbf2` (24 PRs). Same settings as E56.
+- **Scenario:** `harness/oneE56.sh` `w11` (wave 11 lands, into town, a salvo at f2251 that brings a house down at f2275-2276) and `salvo` (16 Scouts).
+- **Whole run, no profiler, 3 loads (middle):** w11 p50 4.9 -> 4.9, p95 10.7 -> 11.2; salvo p50 12.2 -> 12.3, p95 20.1 -> 19.8. 0 shaders in play. In the profiled pair, wave 11 draws were the same in every phase.
+- **The Invid colony's senses (#4052 to #4059) are not in play:** only tools put them on a run.
+- **The fall frame, a suspect not reproduced:** the first 3 unprofiled pairs all read worse (39 35 36 -> 202 43 104 ms). Six fresh pairs: 50 42 46 45 51 34 -> 59 50 44 39 47 59, worse in 3 of 6. The 202 and 104 are unexplained; they were not profiled.
+- **What is in that frame, both builds:** the Invid's map made again (`skyOf`, 8-15 ms), first asked for by `thrustView`'s floor in the same frame; one shoved car's first draw (`InstanceSet` in `driveView`, 4-13 ms); drawing about 17 ms.
+- **Lead:** `driveView` disposes and rebuilds the whole "Driven cars" set, with fresh geometry copies, whenever its list of cars changes. One car cost 4-13 ms, so a street of shoved cars should cost more each time: not measured, no scene here had two loose cars. Try keeping the groups and adding only a new kind's (mind `left`, which changes the material).
+- **Machine note:** this container is faster than the last pass's (w11 p50 about 4.5 against 7.7 ms). Compare only within a run.
+- **Trend:** reviewed to `b7b6fec9`. Draws 287 -> 288 from `01ca507e` (#4153, Battloid takes aim). p95 flags are single slow runners.

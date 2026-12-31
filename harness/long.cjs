@@ -1,0 +1,3 @@
+// node long.cjs <ms> <files..>: per load p50/p95 after f118, frames over 16.67 and every frame over <ms> with phase and page words
+const fs=require('fs');const [,,L,...F]=process.argv;for(const f of F){const j=JSON.parse(fs.readFileSync(f));const r=j.rows.slice(0,-1).filter(x=>x.f>22);const c=r.map(x=>x.cpu).sort((a,b)=>a-b);
+console.log(f.split('/').pop().replace('.json','').padEnd(12),'p50',c[c.length>>1].toFixed(1),'p95',c[Math.floor(c.length*.95)].toFixed(1),'>16.7',c.filter(x=>x>16.67).length,'links',r.reduce((a,x)=>a+(x.link||0),0),'heap',j.rows.at(-1).heap.toFixed(0),'|',r.filter(x=>x.cpu>+L).map(x=>`${x.f}${x.phase[0]}:${x.cpu.toFixed(0)}`).join(' '))}
