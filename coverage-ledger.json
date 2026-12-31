@@ -14,10 +14,10 @@
 			"scans": 3
 		},
 		"menu-settings-and-experiments": {
-			"at": "2026-12-26T12:13:43.566Z",
-			"sha": "ecfd86f0462d959bfcb18a081ce720037ab21ff9",
-			"result": "3 filed (#3222, #3223, #3224), 0 dropped by verifier, 0 by gate",
-			"scans": 2
+			"at": "2026-12-31T10:16:01.666Z",
+			"sha": "7896690979ba71b9ac48de37ac2b2a8d9a4163b9",
+			"result": "2 filed (#4233, #4234), 0 dropped by verifier, 1 by gate",
+			"scans": 3
 		},
 		"asset-pipeline": {
 			"at": "2026-12-28T06:23:49.392Z",
