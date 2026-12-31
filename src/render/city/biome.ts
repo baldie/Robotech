@@ -156,7 +156,7 @@ import {
 	type RadarKind
 } from '../../core/onfoot/loot';
 import { pickFootPoses } from '../../core/onfoot/footPoses';
-import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickBreath, pickGunStance, pickPilotLean } from '../../core/onfoot/pilotRig';
 import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
@@ -1250,6 +1250,7 @@ function footKit(
 				lifts: pickLifts(search),
 				pilotLean: pickPilotLean(search),
 				footPoses: pickFootPoses(search),
+				gunStance: pickGunStance(search),
 				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,

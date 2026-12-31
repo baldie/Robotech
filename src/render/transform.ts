@@ -64,7 +64,9 @@ export interface TransformView {
 	 * puts both a Battloid's hands on the gun, the barrel at a point in the
 	 * world: call it once the craft is placed. A `gait` turned the way the
 	 * machine goes (#4078, ./weight) also steps the legs out, lifts the foot that
-	 * travels and trails a Guardian's.
+	 * travels and trails a Guardian's; one that answers a landing, a slide, a blow
+	 * or its end (#4079, ./battloidMoves) bends its knees over its feet, takes it
+	 * down onto its knee whatever `crouch` says, and drops its head.
 	 */
 	pose(
 		progress: number,
@@ -145,6 +147,50 @@ export function solveReach(
 	Quaternion.FromUnitVectorsToRef(turned.normalize(), fist.subtract(elbow).normalize(), bend);
 	bend.multiplyToRef(upper, fore);
 }
+
+/**
+ * A leg bent at the knee (#4079): the hip at `h` stays, the ankle goes from `a`
+ * to `to` (in the rig's frame, nose -z), and the knee, `k` now, comes forward.
+ * `to` is brought in to the leg's length. Writes the thigh's and the shin's
+ * turns and where the knee goes.
+ */
+export function solveLeg(
+	h: Vector3,
+	k: Vector3,
+	a: Vector3,
+	to: Vector3,
+	thigh: Quaternion,
+	shin: Quaternion,
+	knee: Vector3
+): void {
+	const upper = Vector3.Distance(h, k);
+	const lower = Vector3.Distance(k, a);
+	const line = to.subtract(h);
+	const far = Math.min(line.length(), upper + lower - 1e-3);
+	line.normalize();
+	to.copyFrom(h).addInPlace(line.scale(far));
+	const along = (upper * upper + far * far - lower * lower) / (2 * upper * far);
+	const out = upper * Math.sqrt(Math.max(0, 1 - along * along));
+	// Ahead of the line from hip to ankle, square to it.
+	const fore = new Vector3(0, 0, -1);
+	fore.subtractInPlace(line.scale(Vector3.Dot(fore, line))).normalize();
+	// The clip's own knee is a little behind that line: it comes through straight in the first few centimetres.
+	const was = k.subtract(h);
+	const rest = a.subtract(h).normalize();
+	const behind = was.subtract(rest.scale(Vector3.Dot(was, rest)));
+	const through = Math.min(1, Vector3.Distance(a, to) / KNEE_THROUGH);
+	const ease = through * through * (3 - 2 * through);
+	knee
+		.copyFrom(h)
+		.addInPlace(line.scale(along * upper))
+		.addInPlace(fore.scale(out * ease))
+		.addInPlace(behind.scale(1 - ease));
+	Quaternion.FromUnitVectorsToRef(was.normalize(), knee.subtract(h).normalize(), thigh);
+	Quaternion.FromUnitVectorsToRef(a.subtract(k).normalize(), to.subtract(knee).normalize(), shin);
+}
+
+/** How far (rig units) a foot goes before its knee is all the way forward. */
+const KNEE_THROUGH = 0.5;
 
 interface Track {
 	readonly node: TransformNode;
@@ -304,6 +350,9 @@ const PALM = [-4.24, -1.5, -6.4] as const;
 /** The spine the torso turns and leans about: over the hips, ahead of the backpack. */
 const SPINE = [0, -3.3, -1.9] as const;
 
+/** The ankle each foot turns on: its lower nozzle's pivot. */
+const ANKLES = { R: /Exhaust\.LOWERx?\.R_/, L: /Exhaust\.LOWERx?\.L_/ } as const;
+
 /** No turn: what the feet's levelling eases from (#2573). */
 const LEVEL = Quaternion.Identity();
 
@@ -372,6 +421,49 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const knee = (leg: 'R' | 'L') => tracks.find((t) => KNEES[leg].test(t.node.name));
 	const knees = { R: knee('R'), L: knee('L') };
 	const kneeAt = { R: new Vector3(), L: new Vector3() };
+	const ankle = (leg: 'R' | 'L') => tracks.find((t) => ANKLES[leg].test(t.node.name));
+	const ankles = { R: ankle('R'), L: ankle('L') };
+	/** Each leg bent at the knee (#4079), this pose: its turns, where its knee was, and what its foot moves by. */
+	const bentLegs = [0, 1].map(() => ({
+		on: false,
+		thigh: new Quaternion(),
+		shin: new Quaternion(),
+		from: new Vector3(),
+		foot: new Vector3()
+	}));
+	const legBent = { R: bentLegs[0]!, L: bentLegs[1]! };
+	const ankleTo = new Vector3();
+	/** Works out `leg` bent as `gait` has it, off the clip's hip, knee and ankle; its knee's place is the new one after. */
+	const bendLeg = (leg: 'R' | 'L', gait: CarriedGait, frame: number) => {
+		const b = legBent[leg];
+		const at = ankles[leg]?.position?.evaluate(frame);
+		b.on = !!gait.bend && !!at && !!hips[leg] && !!knees[leg] && !!rigRoot;
+		if (!b.on) return;
+		const { sink } = gait.bend!;
+		const [right, up, ahead] = gait.bend![leg === 'R' ? 'right' : 'left'];
+		b.foot.copyFromFloats(right, up + sink, -ahead).scaleInPlace(1 / rigRoot!.scaling.y);
+		b.on = b.foot.lengthSquared() > 1e-10;
+		if (!b.on) return;
+		at!.addToRef(b.foot, ankleTo);
+		b.from.copyFrom(kneeAt[leg]);
+		solveLeg(centre[leg], b.from, at!, ankleTo, b.thigh, b.shin, kneeAt[leg]);
+		ankleTo.subtractToRef(at!, b.foot);
+	};
+	/** One part of a leg so bent: the foot carried level, the shin and the thigh turned. */
+	const bentPart = ({ node }: Track, leg: 'R' | 'L') => {
+		const b = legBent[leg];
+		if (/Exhaust/.test(node.name)) {
+			node.position.addInPlace(b.foot);
+			return;
+		}
+		const [turn, from, to] = belowKnee(node.name)
+			? [b.shin, b.from, kneeAt[leg]]
+			: [b.thigh, centre[leg], centre[leg]];
+		node.position.subtractToRef(from, offset);
+		offset.rotateByQuaternionToRef(turn, offset);
+		to.addToRef(offset, node.position);
+		turn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+	};
 	const hipTurn = new Quaternion();
 	const rollTurn = new Quaternion();
 	const kneeTurn = new Quaternion();
@@ -870,6 +962,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			aim = null
 		) {
 			fistAt = null;
+			crouch = Math.max(crouch, gait.fall?.knee ?? 0);
 			// The feet wide as it takes aim (#4077), on a Battloid stood on both.
 			const wide =
 				aim && aim.feet > 0 && stand >= 1
@@ -885,6 +978,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				if (h) centre[leg].copyFrom(h);
 				const k = knees[leg]?.position?.evaluate(frame);
 				if (k) kneeAt[leg].copyFrom(k);
+				bendLeg(leg, gait, frame);
 			}
 			// Stood on its feet (#398): eased, and only on the Guardian pose.
 			const eased = stanceAmount(stand, park);
@@ -907,6 +1001,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 					node.position.y -= track.plant.drop * planted;
 				}
+				if (track.leg && legBent[track.leg].on) bentPart(track, track.leg);
 				const apart = wide + (gait.out ?? 0);
 				if (apart !== 0 && track.leg && hips[track.leg]) spread(track, track.leg, apart);
 				if (gait.trail && track.leg && hips[track.leg]) {
@@ -963,6 +1058,10 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				? 1 - Math.max(0, Math.min(1, Math.max(reach.amount, reach.gun ?? 0)))
 				: 1;
 			takeAim(stand > 0 ? aim : null, hands);
+			if (gait.fall?.nod && stand >= 1) {
+				Quaternion.RotationAxisToRef(Vector3.Right(), -gait.fall.nod, headQ);
+				turnHead(headQ);
+			}
 			// Reaching in (#701): only stood up in the Battloid pose.
 			if (reach && reach.amount > 0 && stand >= 1) reachOut(reach);
 			for (const { node, clip } of wings) clip.copyFrom(node.rotationQuaternion!);

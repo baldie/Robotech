@@ -130,6 +130,56 @@ describe("another player's Battloid and Guardian walking gait (#3646)", () => {
 		expect(dash(false)).toEqual({ right: 0, left: 0, bob: 0 });
 	});
 
+	it('lands on its knees, and `?battloidmoves=off` stands it straight through (#4079)', () => {
+		const drop = (answers: boolean) => {
+			const g = createRemoteCraftGait(true, answers);
+			let deep = 0;
+			for (let t = 0; t <= 60; t++) {
+				const y = Math.max(0, 14 - (47 * t) / 60);
+				const out = g.step(mechPose(t, 0, 0, 0, { y: 11.37 + y, ...(y > 0 && { air: true }) }));
+				deep = Math.max(deep, out.bend?.sink ?? 0);
+			}
+			return deep;
+		};
+		expect(drop(true)).toBeGreaterThan(1.2);
+		expect(drop(false)).toBe(0);
+	});
+
+	it('slides in from a change at speed (#4079)', () => {
+		const g = createRemoteCraftGait();
+		let z = 0;
+		let v = 55;
+		let back = 0;
+		for (let t = 0; t <= 150; t++) {
+			if (t > 60) v *= Math.exp(-1 / 60 / 0.6);
+			z += v / 60;
+			const stand = Math.min(1, Math.max(0, (t - 60) / 78));
+			const form = t > 60 ? 'battloid' : 'guardian';
+			const out = g.step(mechPose(t, 0, z, 0, { form, stand }));
+			back = Math.min(back, out.lean?.pitch ?? 0);
+		}
+		expect(back).toBeLessThan(-0.1);
+	});
+
+	it('rocks from each new blow once, away from it, and from none it had before it was seen (#4079)', () => {
+		const blow = (atMs: number) => ({
+			struck: { atMs, strength: 1, down: false, direction: { x: 1, y: 0, z: 0 } }
+		});
+		const g = createRemoteCraftGait();
+		const roll = (from: number, to: number, atMs: number) => {
+			let most = 0;
+			for (let t = from; t < to; t++) {
+				const r = g.step(mechPose(t, 0, 0, 0, blow(atMs))).lean?.roll ?? 0;
+				if (Math.abs(r) > Math.abs(most)) most = r;
+			}
+			return most;
+		};
+		expect(roll(0, 30, 100)).toBe(0);
+		expect(roll(30, 60, 900)).toBeLessThan(-0.1);
+		roll(60, 200, 900);
+		expect(roll(200, 230, 900)).toBe(0);
+	});
+
 	it('Battloid walking forward swings legs at movement pace, bobs, and settles smoothly to idle when stopped', () => {
 		const g = createRemoteCraftGait();
 		const speed = defaultBattloidTuning.walkSpeed;

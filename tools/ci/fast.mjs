@@ -12,10 +12,10 @@
 // nothing goes through a shell. Output is held per task and printed when the
 // task ends, so the logs do not interleave. The caches live in
 // node_modules/.cache, so a second run only re-checks what changed.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import process from 'node:process';
 
-import { parseChanged, parseNoTests, parseShard, planTasks } from './fast-plan.mjs';
+import { parseNoTests, parseShard, planTasks } from './fast-plan.mjs';
 
 // `--shard <n>/<count>` (#3680) runs one slice of the quick tests, so CI can
 // split them over machines; the other checks run on shard 1 only. Without it
@@ -26,31 +26,16 @@ const argv = process.argv.slice(2);
 const tdd = argv.indexOf('--tdd');
 let shard;
 let noTests;
-let changed;
 try {
 	// Whatever follows `--tdd` belongs to the gate.
 	const own = tdd >= 0 ? argv.slice(0, tdd) : argv;
 	shard = parseShard(own);
 	noTests = parseNoTests(own);
-	changed = parseChanged(own);
 } catch (e) {
 	console.error(`ci:fast: ${e.message}`);
 	process.exit(2);
 }
-// `--changed` (#4041) runs only the quick tests related to files changed since
-// origin/main. If that cannot be compared, it runs them all and says so.
-const BASE = 'origin/main';
-if (changed) {
-	const ok =
-		spawnSync('git', ['rev-parse', '--verify', '--quiet', BASE], { stdio: 'ignore' }).status ===
-			0 && spawnSync('git', ['merge-base', BASE, 'HEAD'], { stdio: 'ignore' }).status === 0;
-	if (!ok) {
-		console.log(`ci:fast --changed: cannot compare with ${BASE}; running every quick test`);
-		changed = false;
-	}
-}
 const TASKS = planTasks({
-	changed: changed ? BASE : null,
 	shard,
 	tests: !noTests,
 	tdd: tdd >= 0 ? argv.slice(tdd + 1) : null,
@@ -60,9 +45,7 @@ const NAME = shard
 	? `ci:fast shard ${shard.index}/${shard.count}`
 	: noTests
 		? 'ci:fast --no-tests'
-		: changed
-			? 'ci:fast --changed'
-			: 'ci:fast';
+		: 'ci:fast';
 
 const started = Date.now();
 const seconds = (since) => ((Date.now() - since) / 1000).toFixed(1);
@@ -97,9 +80,7 @@ console.log(
 			? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Only this shard's tests: the others run the rest`
 			: noTests
 				? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). No test ran`
-				: changed
-					? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Only tests whose imports reach a change; CI runs them all`
-					: `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
+				: `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
 );
 // Not process.exit(): on a pipe (CI) stdout is written asynchronously, and exiting
 // at once cut a failing stage's output off before its failure was printed (#1315).
