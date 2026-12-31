@@ -342,7 +342,7 @@ describe('the rest of the game without mines (#2901)', () => {
 describe('a mine that kills its own pilot (#4219)', () => {
 	const waved = rulesFor('&at=chase&wave=2');
 	/** The pilot on foot 4.5 m from an armed mine on the second wave, `scouts` the only Invid about. */
-	const beside = (scouts: Run['scouts'], from = 4.5): Run => {
+	const beside = (scouts: NonNullable<Run['scouts']>, from = 4.5): Run => {
 		const start = startRun(waved, { from: 'deck', speed: 0, stages: [] });
 		expect(start.waves).toMatchObject({ index: 1, phase: 'fighting' });
 		const run = placePilot({ ...start, drive: null }, waved, at(from, 0), 0);
