@@ -274,7 +274,7 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 			expect(isRoomUp(input([good], { ...foot, look })), String(look)).toBe(false);
 		expect(isRoomUp(input([good], { ...pose, stance: 'brake' }))).toBe(false);
 		expect(isRoomUp(input([good], { ...pose, look: 0.7 }))).toBe(false);
-		expect(MP_VERSION).toBeGreaterThan(25);
+		expect(MP_VERSION).toBeGreaterThan(26);
 	});
 
 	it('refuses a room message of the wrong shape, and takes the right ones', () => {

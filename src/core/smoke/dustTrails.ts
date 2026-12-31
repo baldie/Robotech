@@ -157,6 +157,8 @@ export interface DustTrails {
 	step(now: number, dt: number, sources: readonly DustSource[], eye: Vec3): void;
 	/** Small puff kicked up at Cyclone armour's feet on touchdown (#3695), `strength` 0..1. */
 	burst(now: number, at: Vec3, strength: number): void;
+	/** One small puff where a rider's knee drags (#4085). */
+	scuff(now: number, at: Vec3): void;
 	/** Whether any is in the air. */
 	readonly busy: boolean;
 	/** A new run: all of it gone. */
@@ -272,6 +274,14 @@ export function createDustTrails(
 				e.z = at.z + Math.sin(a) * r;
 				spawn(system, e, now);
 			}
+		},
+		scuff(now, at) {
+			if (!room('land')) return;
+			const e = emitters.land[0]!;
+			e.x = at.x;
+			e.y = at.y + e.spec.size[0] * 0.5;
+			e.z = at.z;
+			spawn(system, e, now);
 		},
 		get busy() {
 			return system.liveCount > 0;

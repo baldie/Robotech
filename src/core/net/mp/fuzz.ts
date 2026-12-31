@@ -95,9 +95,18 @@ function pose(random: Random): Pose {
 	};
 }
 
-/** A Battloid's arms (#3006): idle, a car on its way up or pitched, one just thrown, or reaching/grappling (#3646). */
+/** A Battloid's arms (#3006): idle, a car on its way up or pitched, one just thrown, or reaching/grappling (#3646); its gun pointed (#4077) or not. */
 function arms(random: Random): PoseArms {
-	const said = { idle: chance(random, 0.5), fired: int(random, 500) };
+	const aim = {
+		x: between(random, -3000, 3000),
+		y: between(random, 0, 300),
+		z: between(random, -3000, 3000)
+	};
+	const said = {
+		idle: chance(random, 0.5),
+		fired: int(random, 500),
+		...(chance(random, 0.5) && { aim })
+	};
 	const roll = random();
 	if (roll < 0.25) return said;
 	if (roll < 0.45) return { ...said, threw: between(random, 0, 600) };
@@ -307,7 +316,8 @@ const OPTIONAL = [
 	'from',
 	'throwMs',
 	'threw',
-	'reach'
+	'reach',
+	'aim'
 ];
 const optional = (o: Record<string, unknown>): readonly string[] =>
 	o['kind'] === 'hello' ? ['seed'] : OPTIONAL;

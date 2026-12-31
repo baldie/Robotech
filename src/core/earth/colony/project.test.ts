@@ -1,16 +1,22 @@
 // What one Invid makes of a cue (#4052): how little of it, and nothing of who did it.
 import { describe, expect, it } from 'vitest';
 import type { Cue } from './evidence';
-import { project, type Acuity } from './project';
+import { project } from './project';
+import type { Acuity, Place } from './senses';
 
 const ALL: Acuity = {
-	eyes: { up: 2, range: 70, cone: 60, near: 3 },
-	...{ pulse: true, sound: true, shake: true }
+	up: 0,
+	eyes: { range: 70, cone: 60, near: 3 },
+	pulse: { gain: 1, not: [], leave: [] },
+	sound: { shots: null },
+	shake: { range: Infinity, least: 0 },
+	blind: 0
 };
 const BLIND: Acuity = { ...ALL, eyes: null };
 const HERE = { x: 0, y: 0, z: 0 };
-const yes = () => true;
-const no = () => false;
+const placed = (clear: Place['clear']): Place => ({ clear, ground: () => 0 });
+const yes = placed(() => true);
+const no = placed(() => false);
 const cue = (more: Partial<Cue> = {}): Cue => ({
 	at: { x: 1, y: 0, z: 21 },
 	...{ radius: 0, life: 0, echo: [] },
@@ -35,7 +41,7 @@ describe('what one Invid makes of it (#4052)', () => {
 
 	it('asks for no line to what is out of range, behind it, or not to be seen', () => {
 		let asked = 0;
-		const count = () => ++asked > 0;
+		const count = placed(() => ++asked > 0);
 		const far = { at: { x: 0, y: 0, z: 71 }, channels: { sight: { strength: 1, reach: 200 } } };
 		expect(project(cue(far), HERE, 0, ALL, count)).toBeNull();
 		expect(project(cue(), HERE, Math.PI, ALL, count)!.by).toEqual(['sound']);
@@ -65,7 +71,7 @@ describe('what one Invid makes of it (#4052)', () => {
 	it('says when an older path has answered it, only by a way it came', () => {
 		const told = cue({ echo: ['sound'] });
 		expect(project(told, HERE, 0, ALL, yes)!.echo).toBe(true);
-		expect(project(told, HERE, 0, { ...ALL, sound: false }, yes)).not.toHaveProperty('echo');
+		expect(project(told, HERE, 0, { ...ALL, sound: null }, yes)).not.toHaveProperty('echo');
 	});
 
 	it('is plain through JSON, west and south of nothing too', () => {

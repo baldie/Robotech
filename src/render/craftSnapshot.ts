@@ -15,6 +15,10 @@
  * settled bucket bakes a few parts a frame (bakeTurns.ts, #2703), and stands in
  * once the last is in.
  *
+ * A Battloid that takes aim (#4077) has two more buckets, the arms with the gun
+ * and the hips; its arms and its torso each hang on the pivot they turn on and
+ * are watched under it, so both stay merged while they follow the aim.
+ *
  * Wings that can sweep (#3021) go last in each mesh, watched apart: while they
  * turn, the mesh draws only up to them and they draw live, and once they hold
  * still, at either end, only their own vertices are baked again. A wing has one
@@ -34,12 +38,13 @@ import { craftStandIns } from './casters';
 import {
 	applyBounds,
 	isKeptLive,
-	isLegPart,
+	limbOf,
 	placeUnder,
 	POSE_SETTLE_FRAMES,
 	shows,
 	watchPose,
 	wingHinge,
+	type Limb,
 	type PoseWatch
 } from './craftPose';
 import { joinIndices, ownVertices } from './craftVertices';
@@ -107,6 +112,8 @@ interface Section {
 
 interface Bucket {
 	readonly groups: Group[];
+	/** What its merges hang from, and its parts are placed under. */
+	readonly under: TransformNode;
 	readonly body: Section;
 	readonly wings: Section | null;
 	standing: boolean;
@@ -172,11 +179,11 @@ export function createCraftSnapshot(
 ): CraftSnapshot {
 	const place = new Matrix();
 	// Grouped by body/leg bucket, material and vertex layout, in the parts' own order.
-	const byKey = new Map<string, { limb: 'body' | 'leg'; list: Mesh[] }>();
+	const byKey = new Map<string, { limb: Limb; on: TransformNode | null; list: Mesh[] }>();
 	for (const mesh of meshes) {
 		if (isKeptLive(mesh)) continue;
 		if (!mergeable(mesh) || !placeUnder(mesh, root, place) || place.determinant() <= 0) continue;
-		const limb: 'body' | 'leg' = splitLegs && isLegPart(mesh, root) ? 'leg' : 'body';
+		const { limb, on } = splitLegs ? limbOf(mesh, root) : { limb: 'body' as const, on: null };
 		const key = [
 			limb,
 			mesh.material!.uniqueId,
@@ -192,12 +199,14 @@ export function createCraftSnapshot(
 		].join('|');
 		const existing = byKey.get(key);
 		if (existing) existing.list.push(mesh);
-		else byKey.set(key, { limb, list: [mesh] });
+		else byKey.set(key, { limb, on, list: [mesh] });
 	}
-	const byLimb: Record<'body' | 'leg', Group[]> = { body: [], leg: [] };
+	const byLimb: Record<Limb, Group[]> = { body: [], leg: [], arms: [], hips: [] };
+	const hangs = new Map<Limb, TransformNode>();
 	const allGroups: Group[] = [];
-	for (const { limb, list } of byKey.values()) {
+	for (const { limb, on, list } of byKey.values()) {
 		if (list.length < 2) continue;
+		if (on) hangs.set(limb, on);
 		list.sort((a, b) => Number(!!wingHinge(a)) - Number(!!wingHinge(b)));
 		const first = list[0]!;
 		const kinds = first.getVerticesDataKinds();
@@ -210,7 +219,7 @@ export function createCraftSnapshot(
 			parts.push({ mesh, data, offset: vertices, count, layerMask: mesh.layerMask });
 			vertices += count;
 		}
-		const suffix = limb === 'leg' ? ' (legs)' : '';
+		const suffix = { body: '', leg: ' (legs)', arms: ' (arms)', hips: ' (hips)' }[limb];
 		const mesh = new Mesh(`Craft snapshot: ${first.material!.name}${suffix}`, scene);
 		const out = new Map<string, Float32Array>();
 		for (const k of kinds) {
@@ -221,7 +230,7 @@ export function createCraftSnapshot(
 		}
 		mesh.setIndices(joinIndices(parts, vertices), vertices);
 		mesh.material = first.material;
-		mesh.parent = root;
+		mesh.parent = on ?? root;
 		mesh.renderingGroupId = first.renderingGroupId;
 		mesh.receiveShadows = first.receiveShadows;
 		mesh.layerMask = first.layerMask;
@@ -267,7 +276,7 @@ export function createCraftSnapshot(
 				});
 	});
 	const buckets: Bucket[] = [];
-	for (const limb of ['body', 'leg'] as const) {
+	for (const limb of ['body', 'leg', 'arms', 'hips'] as const) {
 		const groups = byLimb[limb];
 		if (!groups.length) continue;
 		const section = (of: Section['of']): Section => {
@@ -275,7 +284,7 @@ export function createCraftSnapshot(
 			return {
 				of,
 				merged,
-				pose: watchPose(scene, pivot, merged),
+				pose: watchPose(scene, hangs.get(limb) ?? pivot, merged),
 				baked: -1,
 				progress: { version: -1, group: 0, part: 0, anchor: [0, 0, 0] }
 			};
@@ -283,6 +292,7 @@ export function createCraftSnapshot(
 		const sweeps = groups.some((g) => g.fixed < g.parts.length);
 		buckets.push({
 			groups,
+			under: hangs.get(limb) ?? root,
 			body: section('body'),
 			wings: sweeps ? section('wings') : null,
 			standing: false,
@@ -295,7 +305,7 @@ export function createCraftSnapshot(
 	const normal = new Matrix();
 
 	/** Clears the group's bounds and finds where its hidden parts collapse to: its first shown vertex. */
-	const startGroup = (g: Group, of: Section['of'], at: Progress) => {
+	const startGroup = (g: Group, of: Section['of'], at: Progress, under: TransformNode) => {
 		at.part = 0;
 		g.box[of].min.fill(Infinity);
 		g.box[of].max.fill(-Infinity);
@@ -304,7 +314,7 @@ export function createCraftSnapshot(
 			if (!shows(p.mesh)) continue;
 			const src = p.data.get(VertexBuffer.PositionKind)!;
 			if (!src.length) continue;
-			placeUnder(p.mesh, root, place);
+			placeUnder(p.mesh, under, place);
 			const m = place.m;
 			const x = src[0]!,
 				y = src[1]!,
@@ -316,8 +326,8 @@ export function createCraftSnapshot(
 		}
 	};
 
-	const bakePart = (g: Group, p: Part, { min, max }: Box, at: Progress) => {
-		placeUnder(p.mesh, root, place);
+	const bakePart = (g: Group, p: Part, { min, max }: Box, at: Progress, under: TransformNode) => {
+		placeUnder(p.mesh, under, place);
 		const m = place.m;
 		const on = shows(p.mesh);
 		for (const k of g.kinds) {
@@ -389,12 +399,12 @@ export function createCraftSnapshot(
 	};
 
 	/** Bakes the parts this frame's turn allows; true once the whole section is in. */
-	const bakeSome = (groups: readonly Group[], section: Section): boolean => {
+	const bakeSome = ({ groups, under }: Bucket, section: Section): boolean => {
 		const { of, pose, progress: at } = section;
 		if (at.version !== pose.version) {
 			at.version = pose.version;
 			at.group = 0;
-			startGroup(groups[0]!, of, at);
+			startGroup(groups[0]!, of, at, under);
 		}
 		while (at.group < groups.length) {
 			const g = groups[at.group]!;
@@ -403,7 +413,7 @@ export function createCraftSnapshot(
 			while (at.part < parts.length) {
 				const p = parts[at.part]!;
 				if (!takeBakeTurn(scene, p.count * g.vertexBytes)) break;
-				bakePart(g, p, g.box[of], at);
+				bakePart(g, p, g.box[of], at, under);
 				at.part++;
 			}
 			if (at.part > first) {
@@ -414,7 +424,7 @@ export function createCraftSnapshot(
 			}
 			if (at.part < parts.length) return false;
 			at.group++;
-			if (at.group < groups.length) startGroup(groups[at.group]!, of, at);
+			if (at.group < groups.length) startGroup(groups[at.group]!, of, at, under);
 		}
 		section.baked = pose.version;
 		return true;
@@ -441,10 +451,10 @@ export function createCraftSnapshot(
 		}
 	};
 	/** Whether a section's parts have settled and are all baked as they are; bakes what this frame allows. */
-	const settled = (groups: readonly Group[], section: Section): boolean => {
+	const settled = (bucket: Bucket, section: Section): boolean => {
 		const { pose, merged } = section;
 		if (pose.held < settleFrames || !pose.placeable || merged.some(fading)) return false;
-		return section.baked === pose.version || bakeSome(groups, section);
+		return section.baked === pose.version || bakeSome(bucket, section);
 	};
 
 	// After each bucket watch's own observer: it has looked at this frame's pose.
@@ -452,8 +462,8 @@ export function createCraftSnapshot(
 		for (const bucket of buckets) {
 			const { groups, body, wings } = bucket;
 			// Not until every snapshot mesh in the bucket can draw: a frame without the craft is wrong.
-			const on = settled(groups, body) && groups.every((g) => g.mesh.isReady(true));
-			showBucket(bucket, on, on && !!wings && settled(groups, wings));
+			const on = settled(bucket, body) && groups.every((g) => g.mesh.isReady(true));
+			showBucket(bucket, on, on && !!wings && settled(bucket, wings));
 		}
 	});
 	let retired = false;

@@ -2,86 +2,88 @@
  * From what happened to what one Invid makes of it (#4052). It is handed a `Cue` and
  * never the `Occurrence` round it, so there is no id, source or cause here to pass on.
  *
- * `acuityOf` is a stand-in: an ordinary Scout's eyes and its sense of Protoculture, and
- * nobody else senses anything. The senses of each caste are #4058's.
+ * What it senses with, and what the place lets through, are ./senses' (#4058). The player
+ * is no argument here, and neither is anybody else.
  */
 import type { Vec3 } from '../../math';
-import { INVID_SCOUT } from '../../guide/skill';
-import { eyesNow } from '../neighbors';
-import { SCOUT, scoutUp, type Scout } from '../scout';
 import { CHANNELS, type Channel, type Cue, type Sensed } from './evidence';
-
-/** What an Invid can sense with now. */
-export interface Acuity {
-	/** Eyes: how high, how far (m), how far either side (degrees), and all round inside `near` (m). Null: none. */
-	readonly eyes: {
-		readonly up: number;
-		readonly range: number;
-		readonly cone: number;
-		readonly near: number;
-	} | null;
-	readonly pulse: boolean;
-	readonly sound: boolean;
-	readonly shake: boolean;
-}
+import { leftAlone, type Acuity, type Place } from './senses';
 
 /** The grid (m) a place is rounded to, by the way it was sensed: finer by eye. */
 const GRID = { sight: 4, flash: 4, pulse: 8 } as const;
 const SECTORS = 16;
 
-/** What `s` senses with; null for one that senses nothing here. */
-export function acuityOf(s: Scout): Acuity | null {
-	if (s.kind || !scoutUp(s) || s.flight?.sky) return null;
-	const { cone, near } = eyesNow(s);
-	return {
-		eyes: { up: SCOUT.eye, range: INVID_SCOUT.sight.foot, cone, near },
-		pulse: true,
-		sound: false,
-		shake: false
-	};
-}
-
 /** `v` on a grid of `step`, never -0, which JSON would not bring back. */
 const onGrid = (v: number, step: number) => Math.round(v / step) * step + 0;
 
+/** The ground shakes only with what is on it: no higher over it than this and its own spread (m). */
+const OFF = 1;
+
 /**
  * What one at `from`, facing `heading`, makes of `cue`, `age` ticks after it happened with
- * `left` (0..1) of it still to see; null for nothing. `clear` says whether its eyes have a line to a spot: it is asked
- * last, once, and only of what is in range and in front of it.
+ * `left` (0..1) of it still to see; null for nothing. The `place` is asked last, once each
+ * way, and only of what is in range and, for its eyes, in front of it.
  */
 export function project(
 	cue: Cue,
 	from: Vec3,
 	heading: number,
-	{ eyes, ...feels }: Acuity,
-	clear: (eye: Vec3, to: Vec3) => boolean,
+	{ up, eyes, pulse, sound, shake, blind }: Acuity,
+	place: Place,
 	age = 0,
 	left = 1
 ): Sensed | null {
 	const { at, radius, channels } = cue;
 	const x = at.x - from.x;
 	const z = at.z - from.z;
-	const d = Math.hypot(x, at.y - from.y, z);
+	const flat = Math.hypot(x, z);
+	if (flat < blind) return null;
+	const eye = { x: from.x, y: from.y + up, z: from.z };
+	const d = Math.hypot(flat, at.y - eye.y);
+	let lit: boolean | undefined;
+	const sees = (): boolean => {
+		if (!eyes || d > eyes.range) return false;
+		// Its eyes sweep level: how far round, not how far down.
+		const turn = flat > 1e-6 ? Math.atan2(x, z) - heading : 0;
+		const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+		if (d > eyes.near && (off * 180) / Math.PI > eyes.cone) return false;
+		return place.clear(eye, at);
+	};
 	const strengthOf = (c: Channel): number => {
 		const p = channels[c];
 		// Once it is over there is only what is left to look at, and that fades.
 		if (!p || (age > 0 && c !== 'sight')) return 0;
-		return p.strength * Math.max(0, 1 - d / p.reach) * left;
-	};
-	let lit: boolean | undefined;
-	const sees = (): boolean => {
-		if (!eyes || d > eyes.range) return false;
-		const turn = Math.atan2(x, z) - heading;
-		const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
-		if (d > eyes.near && (off * 180) / Math.PI > eyes.cone) return false;
-		return clear({ x: from.x, y: from.y + eyes.up, z: from.z }, at);
+		const { of } = p;
+		const over = (reach: number, gap = d) => p.strength * Math.max(0, 1 - gap / reach) * left;
+		switch (c) {
+			case 'sight':
+			case 'flash': {
+				const strength = over(p.reach);
+				return strength > 0 && (lit ??= sees()) ? strength : 0;
+			}
+			case 'pulse': {
+				if (!pulse || (of && pulse.not.includes(of))) return 0;
+				const raw = of === 'cell' || of === 'plant';
+				return raw && leftAlone(at, pulse.leave) ? 0 : over(p.reach * pulse.gain);
+			}
+			case 'sound':
+				if (!sound) return 0;
+				if (sound.shots === null) return over(p.reach);
+				return of === 'shot' ? over(sound.shots) : 0;
+			case 'shake': {
+				const gap = Math.hypot(flat, at.y - from.y);
+				if (!shake || gap > shake.range) return 0;
+				const strength = over(p.reach, gap);
+				if (strength <= 0 || strength < shake.least) return 0;
+				return at.y - place.ground(at.x, at.z) > OFF + radius ? 0 : strength;
+			}
+		}
 	};
 	const by: Channel[] = [];
 	let salience = 0;
 	for (const c of CHANNELS) {
 		const strength = strengthOf(c);
 		if (strength <= 0) continue;
-		if (c === 'sight' || c === 'flash' ? !(lit ??= sees()) : !feels[c]) continue;
 		by.push(c);
 		salience = Math.max(salience, strength);
 	}

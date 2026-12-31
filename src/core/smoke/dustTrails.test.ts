@@ -243,6 +243,17 @@ describe('dust trails (#3238)', () => {
 		]);
 	});
 
+	it('raises one small low puff where a knee drags (#4085), from the same pool', () => {
+		const trails = createDustTrails(OPEN, { lowPower: true, rnd: seeded(4085) });
+		trails.scuff(1, { x: SAND_X, y: 0, z: 0 });
+		expect(trails.system.liveCount).toBe(1);
+		const puff = sample(trails.system, trails.system.live[0]!, 1.2, newSprite());
+		expect(puff.radius).toBeLessThan(0.6);
+		expect(puff.y).toBeLessThan(0.6);
+		for (let i = 0; i < 200; i++) trails.scuff(1, { x: SAND_X, y: 0, z: 0 });
+		expect(trails.system.liveCount).toBe(DUST_TRAILS.puffs.lowPower.cyclone);
+	});
+
 	it('kicks up a small short-lived landing puff at the feet on any surface (#3695)', () => {
 		const town = townLayout(5, false);
 		const road = town.streets.find((s) => s.axis === 'x')!;
