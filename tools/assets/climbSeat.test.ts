@@ -9,11 +9,13 @@ import { pose, readBattloid, vertices, type V } from './parkedPose.checks.ts';
 describe.each([
 	{ form: 'Fighter', seconds: 0, stance: false, seat: SEAT.guardian },
 	{ form: 'Guardian', seconds: BATTLOID_MARKS.guardian, stance: true, seat: SEAT.guardian },
+	// The New Veritech's cockpit (#4282) is a little smaller and further forward.
+	{ form: 'new Fighter', seconds: 0, stance: false, seat: SEAT.guardian, model: 'new-veritech' },
 	{ form: 'Battloid', seconds: BATTLOID_MARKS.battloid, stance: false, seat: SEAT.battloid }
-])('the seat of the $form', ({ seconds, stance, seat }) => {
+] as const)('the seat of the $form', ({ seconds, stance, seat, ...of }) => {
 	let figure: V[] = [];
 	beforeAll(async () => {
-		const doc = await readBattloid();
+		const doc = await readBattloid('model' in of ? of.model : 'vermillion');
 		pose(doc, seconds, stance);
 		const seated: readonly string[] = PILOT_NODES;
 		figure = vertices(doc, 0, (n) => seated.includes(n.getName()));

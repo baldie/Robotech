@@ -7,7 +7,7 @@
  *
  * Read as a step begins (`mired`, as a Flower of Life's vines are, ./flowerStep)
  * and by the page, which draws a rider sunk in it (`sinkAt`) and has their
- * engine labour (core/audio/cycloneHum).
+ * engine labour (core/audio/cycloneEngine).
  *
  * Engine-free, nothing random, no state of its own. Every number is a guess
  * (taste:pacing), not yet seen by David.

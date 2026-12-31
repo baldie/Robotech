@@ -17,6 +17,8 @@ import type { PilotModel } from '../core/onfoot/pilotModel';
  * is sealed (core/sealed.ts, render/sealedModel.ts) and loads beside it.
  */
 export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model];
+/** The New Veritech (#4282, ./newVeritech), loaded instead of it while Options > Experimental has it on. */
+export const NEW_VERITECH_MODEL = 'new-veritech';
 /** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
 export const FLEET_MODEL = 'flagship';
 /** The battle's hero warships (#212): David's download, at the flagship's canon length. */

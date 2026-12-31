@@ -748,6 +748,45 @@ describe('startMusic', () => {
 			expect(sounding()).toEqual([]);
 		});
 
+		describe('MIA (#4287)', () => {
+			it('mid-crossfade fades both out over 5 s; no event, file or duck brings any back', async () => {
+				const music = await playing('blob:calm');
+				music.request('blob:battle', { battle: true });
+				run(music, 2500);
+				await settle();
+				for (let i = 0; i < 40; i++) music.duck(0.5);
+				let last = sounding();
+				expect(last).toHaveLength(2);
+				music.mia(true);
+				expect(music.request('blob:other', { battle: true })).toBe(false);
+				music.setOverride('blob:mine');
+				for (let t = 0; t < 4900; t += 100) {
+					music.mia(true);
+					music.duck(1);
+					run(music, 100);
+					for (const [src, volume] of sounding())
+						expect(volume).toBeLessThan(last.find(([s]) => s === src)![1]);
+					last = sounding();
+				}
+				expect(last.length).toBeGreaterThan(0);
+				run(music, 60_000);
+				music.request('blob:other', { battle: true });
+				await settle();
+				expect(sounding()).toEqual([]);
+			});
+
+			it('a retry plays at once, even mid-fade, and events work again', async () => {
+				const music = await playing('blob:calm');
+				music.mia(true);
+				run(music, 1000);
+				music.restart();
+				await settle();
+				expect(sounding()).toEqual([['blob:calm', 1]]);
+				expect(music.request('blob:battle', { battle: true })).toBe(true);
+				expect(sounding().map(([src]) => src)).toEqual(['blob:calm', 'blob:battle']);
+			});
+		});
+
 		it('a restart mid-fade plays at once, at full volume and alone', async () => {
 			const music = await playing('blob:calm');
 			music.request('blob:battle', { battle: true });

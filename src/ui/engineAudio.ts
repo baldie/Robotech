@@ -103,6 +103,8 @@ export interface EngineAudio extends Sfx {
 	 * with the pilot indoors; `thump` a hit on the pilot's own building. Both
 	 * absent with the muffle off: use `out`. `voice` (#4164) is where the Regis speaks: under
 	 * the mute and the MIA hush, but past the walls and `duck`; `lastWord` is past the hush too.
+	 * `song` (#4287) is `out` for Minmei's disc: the same sound, but the hush leaves it be, for
+	 * music has a slower fade of its own at MIA (ui/cassetteAudio).
 	 */
 	bus(): {
 		readonly ctx: AudioContext;
@@ -112,6 +114,7 @@ export interface EngineAudio extends Sfx {
 		readonly thump?: AudioNode;
 		readonly voice?: AudioNode;
 		readonly lastWord?: AudioNode;
+		readonly song?: AudioNode;
 	} | null;
 	/** Once a frame (#4164): all but the Regis's own voice down to `level` (0 to 1), and back up, smoothly. */
 	duck(level: number): void;
@@ -548,6 +551,9 @@ export function createEngineAudio(
 	let hers: GainNode | null = null;
 	let lastWord: GainNode | null = null;
 	let ducked: Duck | null = null;
+	/** Minmei's disc (#4287): onto the bus, and through `songPast` round the hush for as long as it is on. */
+	let song: GainNode | null = null;
+	let songPast: GainNode | null = null;
 	/** The killing blow's own fader (#637): past the hush, under the mute. */
 	let own: GainNode | null = null;
 	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
@@ -635,6 +641,12 @@ export function createEngineAudio(
 		lastWord = c.createGain();
 		lastWord.gain.value = masterLevel(muted, covered);
 		lastWord.connect(c.destination);
+		song = c.createGain();
+		song.connect(sfxOut);
+		songPast = c.createGain();
+		songPast.gain.value = hushed ? 1 : 0;
+		song.connect(songPast);
+		songPast.connect(own);
 		film?.attach(c, world, ambienceIn, own, sfxOut);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
@@ -949,6 +961,8 @@ export function createEngineAudio(
 						ctx.currentTime,
 						MIA_HUSH_TAU
 					);
+			// Up exactly as the master goes down, so the two always add up to the song.
+			if (ctx) songPast?.gain.setTargetAtTime(hushed ? 1 : 0, ctx.currentTime, MIA_HUSH_TAU);
 		},
 		cover(value) {
 			if (value === covered) return;
@@ -1049,7 +1063,8 @@ export function createEngineAudio(
 				...{ ctx, out },
 				...(own ? { own } : {}),
 				...(hers ? { voice: hers } : {}),
-				...(lastWord ? { lastWord } : {})
+				...(lastWord ? { lastWord } : {}),
+				...(song ? { song } : {})
 			};
 			return walls ? { ...base, outside: walls.input, thump: walls.thump } : base;
 		},

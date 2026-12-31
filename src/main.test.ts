@@ -481,7 +481,7 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 describe("the end of the disc's song (#3581)", () => {
 	it('fades it out on what core said, not on what the last frame looked like', () => {
 		expect(source).toContain('if (step.cassette.ended) discSongEnded = true;');
-		expect(source).toContain('cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)');
+		expect(source).toContain('cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded, mia)');
 		// A restart drops one not yet heard.
 		expect(source).toMatch(/discInserted = false;\s*discSongEnded = false;/);
 	});

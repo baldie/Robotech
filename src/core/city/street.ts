@@ -149,6 +149,9 @@ export interface StreetOptions {
 	readonly crush?: ShotCrush | null;
 }
 
+/** Shots one bolt of the saddle gun is to a barricade's piece (#4291); the hand blaster's is one. */
+const SADDLE_COUNTS = 2;
+
 /** Which run's record each world's `gone` stands at: two streets may share one world. */
 const stoodAt = new WeakMap<Set<Placement>, ByProp<GoneWhy>>();
 
@@ -591,10 +594,14 @@ export class StreetSim {
 		const shots = from && gun?.shots.length ? this.shootTrees(from, gun.shots) : gun?.shots;
 		// The hand blaster (#2896): a crate goes, and nothing heavier.
 		const hand = step.blaster?.shot;
-		if (hand?.lands === 'world') this.hit('blaster', hand.to, 1, hand.travelMs);
-		// The Cyclone's guns, in armour (#2915): as the Veritech's, on what stands in the street.
+		// The saddle gun's bolt is for clearing the way (#3270): concrete goes at one, so a gap opens in time.
+		const counts = step.blaster?.saddle ? SADDLE_COUNTS : 1;
+		if (hand?.lands === 'world')
+			this.breaks.hit('blaster', hand.to, this.now, 1, hand.travelMs, counts);
+		// The Cyclone's guns, in armour (#2915): as the Veritech's, on what stands in the street,
+		// but its round breaks only the crate it lands on (#4291).
 		const { shot: round, bursts } = step.armour ?? {};
-		if (round?.lands === 'world') this.hit('round', round.to, 1, round.travelMs, VERITECH.round);
+		if (round?.lands === 'world') this.hit('armour', round.to, 1, round.travelMs, VERITECH.round);
 		if (round && round.lands !== 'target')
 			this.shoot(round.from, round.to, round.travelMs, VERITECH.round);
 		for (const b of bursts ?? [])

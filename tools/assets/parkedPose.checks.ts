@@ -118,10 +118,12 @@ export function vertices(
 	return out;
 }
 
-/** The hero every form is posed from, fresh each time. */
-export async function readBattloid(): Promise<Document> {
+/** The hero every form is posed from, fresh each time; `new-veritech` (#4282) has the same pivots and clip. */
+export async function readBattloid(
+	model: 'vermillion' | 'new-veritech' = 'vermillion'
+): Promise<Document> {
 	const io = new NodeIO()
 		.registerExtensions(ALL_EXTENSIONS)
 		.registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() });
-	return io.read(join(REPO_ROOT, 'public/assets/vermillion/battloid/scene.gltf'));
+	return io.read(join(REPO_ROOT, 'public/assets', model, 'battloid/scene.gltf'));
 }

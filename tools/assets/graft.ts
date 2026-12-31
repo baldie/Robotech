@@ -1,0 +1,230 @@
+/**
+ * The New Veritech (#4282): two other models' parts hung on the pivots of today's
+ * Veritech, so its clip and everything that moves it (render/transform.ts) move them.
+ *
+ * Runs on the baked hero, at its size and place: today's hull goes, its gear, gun,
+ * missiles, cockpit, pilot and glass stay, and the parts tools/assets/blender/new_veritech.py
+ * cut go in. A part both models have hangs twice, under `New:F:<part>` (the fighter's) and
+ * `New:B:<part>` (the battloid's); render/partSwap.ts shows one of the two. Beside each is an
+ * empty node, `New:F:<part>@<seconds>`: when in the clip the part changes over, and the
+ * stretch and shift that bring it to the other's size there.
+ */
+import type { Document, Node, NodeIO, Primitive } from '@gltf-transform/core';
+import {
+	dedup,
+	joinPrimitives,
+	mergeDocuments,
+	prune,
+	unpartition
+} from '@gltf-transform/functions';
+
+export interface Graft {
+	/** The parts, relative to the repo root. */
+	readonly parts: string;
+	/** What stays of the baked model: a pivot, and the materials kept on it (all of them without). */
+	readonly keep: readonly { readonly pivot: RegExp; readonly only?: readonly string[] }[];
+	/** The cockpit, made to fit the new nose: how it is scaled, about where, and what it takes along. */
+	readonly cockpit: Cockpit;
+}
+
+export interface Cockpit {
+	readonly pivot: RegExp;
+	/** The part its nodes go away with. */
+	readonly part: string;
+	readonly size: number;
+	/** The point (metres, as baked) it is scaled about, and where that point goes. */
+	readonly from: readonly [number, number, number];
+	readonly to: readonly [number, number, number];
+	/** Faces of one of its materials that belong with another's: the pilot's gloves, of the gears' grey. */
+	readonly gather: {
+		readonly material: string;
+		readonly into: string;
+		readonly min: readonly [number, number, number];
+		readonly max: readonly [number, number, number];
+	};
+}
+
+const NEW = 'New:';
+const APART = 'Apart';
+
+/** Keeps only the faces of `prim` whose every corner is in the box. */
+function cutToBox(prim: Primitive, inside: (p: readonly number[]) => boolean): number {
+	const place = prim.getAttribute('POSITION')!;
+	const index = prim.getIndices()!;
+	const faces: number[] = [];
+	const p = [0, 0, 0];
+	for (let i = 0; i < index.getCount(); i += 3) {
+		const corners = [0, 1, 2].map((k) => index.getScalar(i + k));
+		if (corners.every((c) => inside(place.getElement(c, p)))) faces.push(...corners);
+	}
+	prim.setIndices(index.clone().setArray(new Uint32Array(faces)));
+	return faces.length / 3;
+}
+
+/** The hero's own frame, and its pivots. */
+function rigOf(doc: Document, graft: Graft) {
+	const root = doc
+		.getRoot()
+		.listNodes()
+		.find((n) => n.getName() === 'AssetRoot');
+	if (!root) throw new Error('graft: the model is not at its size yet (no AssetRoot)');
+	const pivots = root.listChildren();
+	const cockpit = pivots.find((n) => graft.cockpit.pivot.test(n.getName()));
+	if (!cockpit) throw new Error('graft: the model has no cockpit');
+	return { scale: root.getScale()[0]!, shift: root.getTranslation(), pivots, cockpit };
+}
+
+/**
+ * Takes today's hull off, all but what `graft` keeps. The cockpit's pieces each get a node of
+ * their own over them, so no join makes one of them: the pilot leaves the seat and the glass opens.
+ */
+export function stripHero(doc: Document, graft: Graft): number {
+	const { scale, shift, pivots, cockpit } = rigOf(doc, graft);
+	const materialOf = (node: Node) => {
+		const prims = node.getMesh()?.listPrimitives() ?? [];
+		if (prims.length !== 1) throw new Error(`graft: '${node.getName()}' is not one material`);
+		return prims[0]!.getMaterial()?.getName() ?? '';
+	};
+
+	// The gloves off the gears' grey, before the rest of that goes.
+	const { gather } = graft.cockpit;
+	const pick = (name: string) => cockpit.listChildren().find((n) => materialOf(n) === name);
+	const from = pick(gather.material)?.getMesh()?.listPrimitives()[0];
+	const into = pick(gather.into)?.getMesh();
+	if (!from || !into) throw new Error('graft: the cockpit has not what it gathers');
+	const at = cockpit.getTranslation();
+	const metres = (p: readonly number[], i: number) => (p[i]! + at[i]!) * scale + shift[i]!;
+	const gloves = from.clone();
+	const faces = cutToBox(gloves, (p) =>
+		[0, 1, 2].every((i) => metres(p, i) >= gather.min[i]! && metres(p, i) <= gather.max[i]!)
+	);
+	if (faces === 0) throw new Error('graft: nothing is in the box the cockpit gathers');
+	const old = into.listPrimitives()[0]!;
+	for (const prim of [gloves, old])
+		for (const name of prim.listSemantics())
+			if (name !== 'POSITION' && name !== 'NORMAL') prim.setAttribute(name, null);
+	gloves.setMaterial(old.getMaterial());
+	into.addPrimitive(joinPrimitives([old, gloves])).removePrimitive(old);
+
+	let kept = 0;
+	for (const pivot of pivots) {
+		const rule = graft.keep.find((k) => k.pivot.test(pivot.getName()));
+		for (const node of pivot.listChildren()) {
+			if (rule && (!rule.only || rule.only.includes(materialOf(node)))) kept++;
+			else node.dispose();
+		}
+	}
+	for (const node of cockpit.listChildren()) {
+		const apart = doc.createNode(APART);
+		cockpit.addChild(apart);
+		apart.addChild(node);
+	}
+	return kept;
+}
+
+/** Hangs the parts, and puts the cockpit in the new nose. Returns how many meshes went on. */
+export async function hangParts(
+	doc: Document,
+	io: NodeIO,
+	path: string,
+	graft: Graft
+): Promise<number> {
+	const { scale, shift, pivots, cockpit } = rigOf(doc, graft);
+	const pivotOf = (name: string) => {
+		const pivot = pivots.find((n) => n.getName() === name);
+		if (!pivot) throw new Error(`graft: the model has no pivot '${name}'`);
+		return pivot;
+	};
+
+	// Metres as baked, into a pivot's own frame: `stretch` and `move` as its child has them.
+	const childOf = (
+		pivot: Node,
+		stretch: readonly number[],
+		move: readonly number[],
+		child: Node
+	): Node => {
+		const home = pivot.getTranslation();
+		return child
+			.setScale([stretch[0]!, stretch[1]!, stretch[2]!])
+			.setTranslation(
+				[0, 1, 2].map(
+					(i) =>
+						(stretch[i]! * shift[i]! + move[i]! - shift[i]!) / scale + (stretch[i]! - 1) * home[i]!
+				) as [number, number, number]
+			);
+	};
+	const { size, from: a, to: b, part } = graft.cockpit;
+	const fitted = [0, 1, 2].map((i) => b[i]! - size * a[i]!);
+	const holders = new Map<string, Node>();
+	const holderOf = (pivot: Node, which: string, name: string) => {
+		const id = `${NEW}${which}:${name}`;
+		const holder = holders.get(id) ?? doc.createNode(id);
+		if (!holders.has(id)) pivot.addChild(holder);
+		holders.set(id, holder);
+		return holder;
+	};
+
+	const source = await io.read(path);
+	const map = mergeDocuments(doc, source);
+	let hung = 0;
+	for (const from of source.getRoot().listNodes()) {
+		const node = map.get(from) as Node;
+		const [name, which, swapped, what] = from.getName().split('|') as [
+			string,
+			string,
+			string,
+			string
+		];
+		const pivot = pivotOf(name);
+		if (what === 'at') {
+			const when = (from.getExtras() as { at: number }).at;
+			const move = childOf(pivot, from.getScale(), from.getTranslation(), node);
+			pivot.addChild(move.setName(`${NEW}${which}:${swapped}@${when}`).setExtras({}));
+			continue;
+		}
+		// The vertices are metres as baked; a mesh's own node keeps none of that.
+		const home = pivot.getTranslation();
+		for (const prim of node.getMesh()!.listPrimitives()) {
+			const place = prim.getAttribute('POSITION')!;
+			const p = [0, 0, 0];
+			for (let v = 0; v < place.getCount(); v++) {
+				place.getElement(v, p);
+				place.setElement(
+					v,
+					p.map((x, i) => (x - shift[i]!) / scale - home[i]!)
+				);
+			}
+		}
+		// A part only one of the models has just hangs there.
+		const on = which === 'A' ? pivot : holderOf(pivot, which, swapped);
+		on.addChild(node.setName(`${NEW}${which}:${swapped}.${what}`));
+		hung++;
+	}
+	for (const scene of map.values()) if (scene.propertyType === 'Scene') scene.dispose();
+
+	const seat = holderOf(cockpit, 'F', part);
+	for (const apart of cockpit.listChildren()) {
+		if (apart.getName() !== APART) continue;
+		const node = apart.listChildren()[0]!;
+		const mesh = node.getMesh()!;
+		const box = childOf(cockpit, [size, size, size], fitted, doc.createNode());
+		const [s, t] = [box.getScale(), box.getTranslation()];
+		box.dispose();
+		for (const prim of mesh.listPrimitives()) {
+			const place = prim.getAttribute('POSITION')!.clone();
+			const p = [0, 0, 0];
+			for (let v = 0; v < place.getCount(); v++) {
+				place.getElement(v, p);
+				place.setElement(
+					v,
+					p.map((x, i) => x * s[i]! + t[i]!)
+				);
+			}
+			prim.setAttribute('POSITION', place);
+		}
+		seat.addChild(node);
+		apart.dispose();
+	}
+	await doc.transform(prune({ keepLeaves: true, keepExtras: false }), dedup(), unpartition());
+	return hung;
+}

@@ -688,7 +688,8 @@ describe('the audio probe (#109)', () => {
 		// The Cyclone armour's glide (#3449) is loaded by ui/armourJetsAudio,
 		// Earth's pour loop (#3457) by ui/earthCellAudio, and Earth's salvage
 		// loops (#3465) by ui/scrapAudio. The Battloid's engine and the Shock
-		// Trooper's digging (#3956) are loaded by ui/invidMomentAudio.
+		// Trooper's digging (#3956) are loaded by ui/invidMomentAudio, and the
+		// Cyclone's own engine (#4284) by ui/cycloneEngineAudio.
 		const engine = Object.keys(loops).filter(
 			(n) =>
 				n !== 'city_ambiance_loop' &&
@@ -700,6 +701,7 @@ describe('the audio probe (#109)', () => {
 				n !== 'earth_storm_loop' &&
 				n !== 'earth_battloid_engine_loop' &&
 				n !== 'earth_trooper_dig_loop' &&
+				!n.startsWith('cyclone_') &&
 				!n.startsWith('earth_salvage_loop_') &&
 				!n.startsWith('car_alarm_') &&
 				!n.endsWith('_idling_loop')
@@ -1139,11 +1141,29 @@ describe('the MIA hush (#637)', () => {
 		expect(nodes().master.gain.tau).toBeCloseTo(MIA_HUSH_TAU);
 	});
 
-	it('hands the bus out as the master, so the city, the alarms and the song are hushed with it', async () => {
+	it('hands the bus out as the master, so the city and the alarms are hushed with it', async () => {
 		const { audio, nodes } = setup();
 		audio.resume();
 		await settle();
 		expect(audio.bus()?.out).toBe(nodes().master);
+	});
+
+	it("leaves Minmei's song at its own level, for its slower fade, and still under the mute (#4287)", async () => {
+		const { audio, ctx, nodes } = setup('?muffle=on', {}, true);
+		audio.resume();
+		await settle();
+		const { own, song } = audio.bus()! as unknown as Record<string, FakeGain>;
+		const past = ctx().gains.find((g) => song!.connected.includes(g) && g.connected.includes(own))!;
+		expect(song!.connected).toEqual([audio.bus()!.out, past]);
+		expect(past.gain.value).toBe(0);
+		audio.hush(true);
+		expect([nodes().master, past].map((g) => g.gain.target)).toEqual([0, 1]);
+		expect(past.gain.tau).toBe(nodes().master.gain.tau);
+		audio.hush(false);
+		expect([nodes().master, past].map((g) => g.gain.target)).toEqual([1, 0]);
+		audio.hush(true);
+		audio.setMuted(true);
+		expect(own!.gain.target).toBe(0);
 	});
 
 	it('keeps the mute: unhushed while muted stays silent, and a hush before the graph builds holds', async () => {
@@ -1294,7 +1314,7 @@ describe('muffled indoors (#719)', () => {
 		expect(audio.bus()).toMatchObject({ out: master, outside: input, thump: shelf });
 		// Everything the engine plays that is not a cue goes into it; nothing else of its goes to the master.
 		const intoMaster = ctx().gains.filter((g) => g.connected.includes(master));
-		expect(intoMaster).toHaveLength(2); // the dry and wet paths
+		expect(intoMaster).toHaveLength(3); // the dry and wet paths, and Minmei's song (#4287)
 		expect(ctx().panners[0]!.connected).toEqual([input]);
 		expect(ctx().gains.filter((g) => g.connected.includes(input)).length).toBeGreaterThanOrEqual(5);
 	});

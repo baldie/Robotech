@@ -106,7 +106,7 @@ export interface Placement {
 	readonly char?: number;
 	/**
 	 * One piece of a barricade (#3270, core/earth/debris): which of the town's, and how many
-	 * rounds it stands. All its pieces go together, and nothing that drives breaks one.
+	 * rounds each piece stands, on its own (#4291). Nothing that drives breaks one.
 	 */
 	readonly barricade?: { readonly id: number; readonly shots: number };
 	/**
