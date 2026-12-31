@@ -5760,7 +5760,10 @@ engine.runRenderLoop(() => {
 					{ ...at, y: at.y + 1 },
 					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01) ||
 						big.some((b) => length(sub(b, at)) < 0.01),
-					BOOM_SIZE.invid
+					// The Enforcer's blast keeps its size; every other Invid's is smaller (#4295).
+					step.scouts.enforcerDown?.some((e) => length(sub(e, at)) < 0.01)
+						? BOOM_SIZE.invid
+						: BOOM_SIZE.invidSmall
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
