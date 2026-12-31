@@ -214,6 +214,8 @@ export interface PoseArms {
 		readonly target: { readonly x: number; readonly y: number; readonly z: number };
 		readonly lean: number;
 	};
+	/** Where its last round was going (#4077), to a centimetre: the gun is drawn pointing there while it fires. */
+	readonly aim?: { readonly x: number; readonly y: number; readonly z: number };
 }
 
 /** A pilot on foot's stance on the wire (#2348): crouched, in the air, or sliding (#4042). */

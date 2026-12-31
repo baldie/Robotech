@@ -35,6 +35,8 @@ export interface ArmsSeen {
 	readonly threw?: number;
 	/** Left hand reaching into an opening (#701) or gripping a foe (#2313). */
 	readonly reach?: SeenReach;
+	/** Where its last round was going (#4077): both hands point the gun there while it fires. Absent: none fired yet. */
+	readonly aim?: Vec3;
 }
 
 /** The walk (`ModeState.gait`, 0..1) below which it counts as stood still. A taste guess (silhouettes). */

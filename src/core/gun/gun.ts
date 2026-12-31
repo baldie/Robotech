@@ -138,6 +138,11 @@ export interface GunState {
 	readonly rounds: readonly Round[];
 	/** Rounds fired so far: the tracers' pool turns over on it. */
 	readonly fired: number;
+	/**
+	 * Where the last round fired was going (#4077), kept once it has landed: another
+	 * player's page points the drawn gun there. No rule reads it. Absent: none fired yet.
+	 */
+	readonly last?: Vec3;
 }
 
 /** A round fired this step, for the renderer: where it lands and when. */
