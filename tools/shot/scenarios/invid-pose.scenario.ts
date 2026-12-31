@@ -28,6 +28,18 @@ export default {
 		'scout:limp,scout:flinch',
 		'A limping Scout beside one that is hit: what a curious one must not look like'
 	),
+	'invid-pose-limp-down': show(
+		'scout:limp,scout:down',
+		'A badly hurt Scout beside a dead one, lying flat: each wears its damage (#4097)',
+		'&poseat=2400',
+		{ frame: 8 }
+	),
+	'invid-pose-limp-down-street': show(
+		'scout:limp,scout:down',
+		'The same two from down the street',
+		'&poseat=2400&poseview=street',
+		{ frame: 8 }
+	),
 	'invid-pose-windup-search': show(
 		'scout:windup,scout:search',
 		'A Scout’s claw wind-up beside one searching'
