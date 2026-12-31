@@ -168,6 +168,9 @@ describe('the smoke a blast leaves (#4056)', () => {
 			...[SMOKE.burst.life, SMOKE.car.life, SMOKE.house.life]
 		]);
 		expect(house!.life).toBeGreaterThan(car!.life!);
+		// Over the roof it had, where no wall of its own hides it.
+		const { parts } = rules.scouts!.world.layout.buildings[2]!;
+		expect(house!.at.y).toBeGreaterThan(Math.max(...parts.map((p) => p.y1)));
 	});
 
 	it('is one occurrence with the bang once that is told, by its key', () => {

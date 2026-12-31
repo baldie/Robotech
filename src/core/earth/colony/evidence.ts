@@ -59,7 +59,7 @@ export interface Cue {
 export interface Fact {
 	readonly source: Source;
 	/**
-	 * The physical thing, the same from whoever reports it: `pane:<id>`, `mine:<id>`.
+	 * The physical thing, the same from whoever reports it: `pane:<id>`, `car:<id>` (./blasts).
 	 * Two facts of one key in one tick are one occurrence, and a key whose patch is
 	 * still there renews that patch: it is the same episode.
 	 */
