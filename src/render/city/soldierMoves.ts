@@ -34,6 +34,7 @@ import {
 	type FootPlace,
 	type Gait
 } from './jointedMoves';
+import { NO_REGARD, type Regard } from './regard';
 import { SOLDIER_JOINTS, type SoldierJoint, type SoldierModel } from './soldierModel';
 
 /** core/math's, without `Math.hypot`, which takes far longer: a leg asks for hundreds a frame (#3414). */
@@ -53,6 +54,8 @@ export interface ArmPose {
 	readonly kick: number;
 	/** The forearm turned up from there, out to its side (radians): a hand put up. */
 	readonly lift?: number;
+	/** Level, how far to its left of straight ahead it points (radians). */
+	readonly across?: number;
 }
 export interface SoldierPose {
 	/** Where all of it has gone from where it began: m ahead of it, and radians to its left. */
@@ -138,7 +141,8 @@ const armMix = (a: ArmPose, b: ArmPose, k: number): ArmPose => ({
 	bend: mix(a.bend, b.bend, k),
 	aim: mix(a.aim, b.aim, k),
 	kick: mix(a.kick, b.kick, k),
-	lift: mix(a.lift ?? 0, b.lift ?? 0, k)
+	lift: mix(a.lift ?? 0, b.lift ?? 0, k),
+	across: mix(a.across ?? 0, b.across ?? 0, k)
 });
 
 const POSE: SoldierPose = {
@@ -250,13 +254,13 @@ function fallenAt(fall: number): SoldierPose {
 	};
 }
 
-/** Its right arm put `up` with its fist alight, and brought `down` to point straight ahead: 0 to 1 each. */
-function pointing(up: number, down: number, from: SoldierPose = POSE): SoldierPose {
+/** Its right arm put `up` with its fist alight, and brought `down` to point straight ahead, or `across` from there: 0 to 1 each. */
+function pointing(up: number, down: number, from: SoldierPose = POSE, across = 0): SoldierPose {
 	const raised = armMix(from.arms.R, SIGNAL, up);
 	return {
 		...from,
 		body: { ...from.body, yaw: (from.body.yaw ?? 0) - 0.08 * up + 0.1 * down },
-		arms: { ...from.arms, R: armMix(raised, { ...EASY, aim: 1 }, down) },
+		arms: { ...from.arms, R: armMix(raised, { ...EASY, aim: 1, across }, down) },
 		flash: { ...from.flash, R: up > 0.6 ? 1 : 0 },
 		head: [from.head[0], from.head[1] - 0.06 * up],
 		eye: mix(from.eye, 1, Math.max(up, down))
@@ -279,7 +283,14 @@ export interface Living {
 	readonly fallen: number;
 	/** Its head down and a shoulder first, to get through a narrow place. */
 	readonly duck?: number;
+	/** What its eye and head are on, and how an order takes it (#4060). */
+	readonly regard?: Regard;
 }
+
+/** How far its pointing arm goes out to its own side; to the other its chest goes round, the arm being in its way (radians). Past either its body has to turn. */
+const ACROSS = { out: 0.6, over: 0.3 } as const;
+/** Its chest goes this far round with the arm that points (radians), which the arm makes up for. */
+const CHEST = 0.1;
 
 /**
  * Through a doorway: all of it turned to its left, its right shoulder first (radians;
@@ -301,7 +312,7 @@ const TREAD = { air: 0.8, high: 0.09 } as const;
 /** What its body does as it is in `m`, a footfall every `stride` (m): its feet stay where they come down. */
 export function liveAt(m: Living, stride: number): SoldierPose {
 	if (m.fallen > 0) return fallenAt(m.fallen);
-	const { walk, duck = 0 } = m;
+	const { walk, duck = 0, regard: g = NO_REGARD } = m;
 	const far = ((2 - TREAD.air) / 2) * stride;
 	const turn = SIDLE.turn * duck;
 	const foot = (late: 0 | 1): FootPlace => {
@@ -330,25 +341,38 @@ export function liveAt(m: Living, stride: number): SoldierPose {
 	const arm = (side: 1 | -1): ArmPose => ({
 		...EASY,
 		swing: EASY.swing + side * 0.2 * sway,
-		out: EASY.out + 0.09 * walk + SIDLE.out * duck
+		out: EASY.out + 0.09 * walk + SIDLE.out * duck + 0.16 * g.start,
+		// Called, its arms go straight down its sides; startled, they come up.
+		bend: EASY.bend - 0.1 * g.heed + 0.3 * g.start
 	});
 	const left = armMix(arm(1), { ...EASY, aim: 1, kick: m.kick }, m.aim);
-	return pointing(m.up, m.down, {
+	const aside = g.arm === null ? 0 : g.arm - CHEST;
+	const across = Math.max(-ACROSS.out, Math.min(0, aside));
+	const round = Math.max(0, Math.min(ACROSS.over, aside)) * m.down;
+	const from: SoldierPose = {
 		...POSE,
 		body: {
 			side: -0.02 * sway,
-			up: -0.03 * m.struck - SIDLE.down * duck,
-			ahead: -0.05 * m.struck,
-			pitch: 0.015 * walk - 0.15 * m.struck + SIDLE.lean * duck,
-			yaw: 0.16 * m.struck - 0.08 * m.aim
+			up: -0.03 * m.struck - SIDLE.down * duck - 0.03 * g.lost - 0.02 * g.start,
+			ahead: -0.05 * m.struck - 0.04 * g.start,
+			pitch:
+				0.015 * walk -
+				0.15 * m.struck +
+				SIDLE.lean * duck +
+				0.08 * g.lost -
+				0.09 * g.start -
+				0.03 * g.heed,
+			yaw: 0.16 * m.struck - 0.08 * m.aim + round
 		},
 		feet: { L: foot(0), R: foot(1) },
 		arms: { L: left, R: arm(-1) },
 		flash: { L: m.lit, R: 0 },
 		// It goes on looking where it goes.
-		head: [-SIDLE.head * duck, 0],
-		eye: mix(0.85, 1, m.aim) - 0.5 * m.struck
-	});
+		head: [-SIDLE.head * duck + g.head, 0.14 * g.lost],
+		look: g.eye - g.head,
+		eye: mix(0.85, 1, m.aim) - 0.5 * m.struck - 0.35 * g.lost
+	};
+	return pointing(m.up, m.down, from, across);
 }
 
 /** `act`, `k` (0 to 1) of the way through; every one starts as the last one ends. */
@@ -682,9 +706,10 @@ export function strike(model: SoldierModel, asked: SoldierPose, rig: SoldierRig)
 	model.glow('eye', pose.eye);
 	let short = 0;
 	for (const side of SIDES) {
-		const { swing, out, bend, aim, kick, lift = 0 } = pose.arms[side];
+		const { swing, out, bend, aim, kick, lift = 0, across = 0 } = pose.arms[side];
 		const barrel = flip(BARREL, side);
-		const upper = slerp(upperArm(side, swing, out), upperArm(side, AIMED.swing, AIMED.out), aim);
+		const straight = slerp(upperArm(side, swing, out), upperArm(side, AIMED.swing, AIMED.out), aim);
+		const upper = across ? multiply(turnAbout(Y, across * aim), straight) : straight;
 		const level = multiply(back(upperArm(side, AIMED.swing, AIMED.out)), between(barrel, Z));
 		const raised = multiply(turnAbout(Z, side === 'L' ? lift : -lift), turnAbout(X, -bend));
 		const fore = slerp(raised, level, aim);

@@ -4,6 +4,7 @@
 // (./shockTrooperMoves) stay as they are; this is the game's own, worked out from what core
 // says it is doing. Every number is a guess (taste: pacing, silhouettes), not yet seen by David.
 import { clamp, mix, smooth, step, type FootPlace } from './jointedMoves';
+import { NO_REGARD, type Regard } from './regard';
 import type { ArmPose, TrooperPose } from './shockTrooperMoves';
 
 export interface TrooperLiving {
@@ -28,6 +29,8 @@ export interface TrooperLiving {
 	readonly says?: { readonly L: number; readonly R: number };
 	/** Its left claw out for somebody, or with them in it, 0 to 1 (#4073). */
 	readonly grip?: number;
+	/** What its eye is on, and how an order takes it (#4060). */
+	readonly regard?: Regard;
 }
 
 type Turn = readonly [number, number, number];
@@ -54,6 +57,11 @@ const BRACED: ArmPose = { arm: [0.05, 0, -0.08], fore: [-0.15, 0, 0.2], claws: 0
 const FLOWN: ArmPose = { arm: [0.16, 0, 0.14], fore: [-0.15, 0, 0.12], claws: 0.15 };
 /** Held out before it, claws open, as the Regis speaks through it (#3916). */
 const OFFERS: ArmPose = { arm: [-0.75, 0, 0.02], fore: [-0.45, 0.1, 0.1], claws: -0.3 };
+/** With nobody to lead it its claws hang; startled, they are drawn up and shut. */
+const DROOPS: ArmPose = { arm: [0.06, 0, 0.06], fore: [0.08, 0, 0.1], claws: -0.12 };
+const SHIES: ArmPose = { arm: [-0.3, 0, 0.04], fore: [-0.35, 0, 0.15], claws: 0.2 };
+/** How much of the way its shell goes round after its eye. */
+const TURNS = 0.35;
 const LIMP: ArmPose = { arm: [-0.18, 0, -0.04], fore: [-0.15, 0, 0.38], claws: 0 };
 /** The guns brought down level, radians (./shockTrooperMoves `fire`). */
 const LEVEL = 0.31;
@@ -77,8 +85,10 @@ function walkFoot(steps: number, walk: number, air: number, late: 0 | 1): FootPl
 }
 
 export function liveAt(now: TrooperLiving): TrooperPose {
-	const { out, climbs, aim, kick, lit, struck, fallen, look } = now;
+	const { out, climbs, aim, kick, lit, struck, fallen } = now;
 	const stood = step(out, 0.92, 1);
+	const g = stood === 1 ? (now.regard ?? NO_REGARD) : NO_REGARD;
+	const look = mix(now.look, g.eye - TURNS * g.head, g.on);
 	const air = clamp(now.air ?? 0) * stood;
 	const walk = clamp(now.walk ?? 0) * stood * (1 - air) * (1 - fallen);
 	const steps = now.steps ?? 0;
@@ -102,7 +112,8 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 		const said = now.says?.[side === 1 ? 'L' : 'R'] ?? 0;
 		// Its left claw out for somebody (#4073): the same way.
 		const out = side === 1 ? Math.max(said, now.grip ?? 0) : said;
-		return arm(arm(carried, OFFERS, out), LIMP, fallen);
+		const told = arm(arm(carried, BRACED, 0.8 * g.heed), DROOPS, g.lost);
+		return arm(arm(arm(told, SHIES, g.start), OFFERS, out), LIMP, fallen);
 	};
 
 	const live = 1 - fallen;
@@ -116,7 +127,9 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 					0.04 * air -
 					0.14 * aim * (1 - air) -
 					0.05 * kick -
-					0.06 * struck) *
+					0.06 * struck -
+					0.07 * g.lost -
+					0.06 * g.start) *
 					live -
 				0.25 * fallen,
 			side: 0.1 * sway * live,
@@ -129,10 +142,12 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 					0.16 * heave -
 					0.1 * reach -
 					0.13 * kick -
-					0.12 * struck) *
+					0.12 * struck +
+					0.07 * g.lost -
+					0.08 * g.start) *
 					live +
 				0.36 * fallen,
-			yaw: (-0.05 * sway + 0.08 * struck) * live,
+			yaw: (-0.05 * sway + 0.08 * struck + TURNS * g.head) * live,
 			roll: (0.04 * sway + 0.06 * struck) * live + 0.05 * fallen
 		},
 		feet: {
@@ -142,7 +157,7 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 		arms: { L: armFor(1), R: armFor(-1) },
 		guns: (0.04 * bob + LEVEL * aim * (1 - air) - 0.13 * kick) * live + 0.28 * fallen,
 		look: look * live,
-		eye: clamp((0.75 + 0.25 * Math.max(aim, air) - 0.4 * struck) * live),
+		eye: clamp((0.75 + 0.25 * Math.max(aim, air) - 0.4 * struck - 0.35 * g.lost) * live),
 		muzzles: lit * live
 	};
 }
