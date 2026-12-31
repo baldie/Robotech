@@ -58,13 +58,13 @@ NonCommercial term fits this project, which is permanently non-commercial
 (`CONSTITUTION.md` §1). **If the game ever makes money, this model comes out, or
 its makers clear it first.**
 
-### The New Veritech (#4282)
+### The new jet fighter (#4282)
 
 `assets/source/vf1j-veritech` — CC-BY-NC-SA (Attribution-NonCommercial-ShareAlike)
 
 Parts of the white and red Battloid above (CANDYBARS, Southern Mountain) and of the
 white and red fighter below (Crusty Bread), cut and put on the joints of today's
-Veritech (Vermillion), whose gear, gun, missiles, cockpit and pilot it keeps, by
+jet fighter (Vermillion), whose gear, gun, missiles, cockpit and pilot it keeps, by
 `tools/assets/blender/new_veritech.py` and `tools/assets/graft.ts`. As it holds parts
 of a ShareAlike work, it is shared under that licence, and the note above about money
 holds for it too. The `license.txt` and `license-parts.txt` beside the game's copies
