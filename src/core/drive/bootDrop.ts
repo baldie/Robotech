@@ -65,6 +65,33 @@ function heightOf(s: Scout): number {
 	return SCOUT.size.y;
 }
 
+/**
+ * Whether a fall as it is now comes down hard enough, and near enough to an Invid, to be a boot
+ * drop on it (#4087): for how it is drawn on the way down. What it does as it lands is
+ * `bootDropTargets`' alone.
+ */
+export function dropsOnto(
+	{ position: p, vx, vy, vz }: { position: Vec3; vx: number; vy: number; vz: number },
+	gravity: number,
+	scouts: readonly Scout[],
+	t: BootDropTuning = BOOT_DROP
+): boolean {
+	if (vy >= 0) return false;
+	return scouts.some((s) => {
+		const { y } = s.position;
+		if (p.y < y) return false;
+		const speed = Math.sqrt(vy * vy + 2 * gravity * (p.y - y));
+		if (speed < t.hard) return false;
+		const seconds = (speed + vy) / gravity;
+		const { crush, knock } = bootDropTargets(
+			{ x: p.x + vx * seconds, y, z: p.z + vz * seconds },
+			[s],
+			t
+		);
+		return !!crush || knock.length > 0;
+	});
+}
+
 export interface BootDropResult {
 	/** The one Scout under the boots to crush, if any. */
 	readonly crush: Scout | null;

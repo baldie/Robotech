@@ -154,7 +154,8 @@ export function createDriveView(
 		fires = null,
 		tunnel = null,
 		cyclones = [],
-		newArmour = true
+		newArmour = true,
+		armourMoves = true
 	}: {
 		lowPower?: boolean;
 		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
@@ -167,6 +168,8 @@ export function createDriveView(
 		cyclones?: readonly ParkedCar[];
 		/** Whether they change into the armour of #3428 (./cycloneSwapModel `pickNewArmour`), or the form their maker gave them. */
 		newArmour?: boolean;
+		/** Whether the armour has the four moves of #4087 (./armourMoves `pickArmourMoves`). */
+		armourMoves?: boolean;
 	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
@@ -195,7 +198,7 @@ export function createDriveView(
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
 		view: createCycloneView(scene, look, cycloneFiles, armourFile),
-		armour: createArmourLook(),
+		armour: createArmourLook({ moves: armourMoves }),
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null
 	}));
