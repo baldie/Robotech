@@ -50,6 +50,8 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/course.c.sweep.test.ts': 75,
 	'tools/invid/swarm/course.found.sweep.test.ts': 18,
 	'tools/invid/swarm/course.broken.sweep.test.ts': 44,
+	// The same, for #4053.
+	'tools/invid/swarm/v2/colony.sweep.test.ts': 50,
 	// The same, for #3570.
 	'src/render/city/armouredRider.sweep.test.ts': 129,
 	'src/core/net/mp/menuOpen.sweep.test.ts': 60,
@@ -277,6 +279,7 @@ export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/guide/entry.test.ts': 6,
 	'src/core/net/mp/worldBytes.test.ts': 6,
 	'src/core/spaceStakes.run.test.ts': 6,
+	'tools/invid/swarm/v2/colony.test.ts': 5,
 	'src/core/city/windowDolls.test.ts': 5,
 	'src/render/city/cycloneModel.test.ts': 5,
 	'src/core/net/mp/sharedClient.test.ts': 5,

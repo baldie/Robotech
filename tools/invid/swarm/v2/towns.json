@@ -1,0 +1,198 @@
+{
+	"revision": "b42abb880aefee68086be92052bc8498f5f9c3ea",
+	"dirty": true,
+	"towns": [
+		{
+			"town": "development-01",
+			"seed": "b56b063544b62854",
+			"layout": "51de42a013d6b352",
+			"places": "01120b669b5e0e1a",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-02",
+			"seed": "7934c76d9fc468d0",
+			"layout": "478e76dbb6ec3dcb",
+			"places": "4d57a9c0fc59e771",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-03",
+			"seed": "66ad864cf97b0165",
+			"layout": "1f4355ebe0674e80",
+			"places": "b5cdcbb765bc0979",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-04",
+			"seed": "2c3b3dc7b58bf319",
+			"layout": "364654ab0f99a6a9",
+			"places": "81822defad65bc74",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-05",
+			"seed": "b82301bdc27cefd8",
+			"layout": "7ad7415c7bcc0e84",
+			"places": "91580a4ac28d7a74",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-06",
+			"seed": "08a4891737d28a55",
+			"layout": "755282f66f3fb9f2",
+			"places": "7278fe9ccfb1596e",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-07",
+			"seed": "4baab2ced4ed69db",
+			"layout": "fe0920e631e9dcea",
+			"places": "7c28f9378c21c2df",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-08",
+			"seed": "c48e78bb9e5a724c",
+			"layout": "194f3a67d236006f",
+			"places": "b348748c8a860ba6",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-09",
+			"seed": "9b4cbd876c3dd4ec",
+			"layout": "ca0cf94952333ebf",
+			"places": "f87172afba8796c1",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-10",
+			"seed": "550711423ea222fc",
+			"layout": "aa3e173bdfbf4222",
+			"places": "303137ad951b4987",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-11",
+			"seed": "cde5803282eb16eb",
+			"layout": "394b72d777301374",
+			"places": "7ded1afae5b615df",
+			"rounds": 129,
+			"plants": 3
+		},
+		{
+			"town": "development-12",
+			"seed": "50f1cedae6e0ebd3",
+			"layout": "7d3940205bc605d3",
+			"places": "b6c12427e95c3b83",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-13",
+			"seed": "29d280c6ff481fcb",
+			"layout": "8c819698a70b01ed",
+			"places": "b1ae6fdcacc646d0",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-14",
+			"seed": "b6bfa02a7320e365",
+			"layout": "2dd60b8c6edbeedc",
+			"places": "5c80b1c29f2605bf",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-15",
+			"seed": "aee61718960a44a5",
+			"layout": "740b74f625d463ab",
+			"places": "9d5e1f0b5cfdd1c7",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-16",
+			"seed": "ce532236af27cd36",
+			"layout": "73d5537ff1fad73f",
+			"places": "b68e0f9ff30b08c3",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-17",
+			"seed": "f25d5944e2c14887",
+			"layout": "f9b2fcb405c16d30",
+			"places": "d5e17a853a6f5aad",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-18",
+			"seed": "e2b619962dd5d8b8",
+			"layout": "176bb744210135fc",
+			"places": "ce2db72297e42eb0",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-19",
+			"seed": "1f3d64d6e234f6c3",
+			"layout": "1c1356824a6c8cbe",
+			"places": "c4304df50319227c",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-20",
+			"seed": "6a7e7f8aee988fd0",
+			"layout": "c0bdada9cddab7d4",
+			"places": "fa4970cf30fa80f4",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-21",
+			"seed": "de4e544b1a8acdfb",
+			"layout": "4021cd5c6502f5c6",
+			"places": "dc75b01fbf7d6aa0",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-22",
+			"seed": "550f295a3af7d222",
+			"layout": "660ccf87db343ba8",
+			"places": "39c787093f30a25f",
+			"rounds": 131,
+			"plants": 3
+		},
+		{
+			"town": "development-23",
+			"seed": "5ab91a8653217afe",
+			"layout": "da966d40be36a0d5",
+			"places": "4209330bfba600a9",
+			"rounds": 130,
+			"plants": 3
+		},
+		{
+			"town": "development-24",
+			"seed": "1cb2a7b2b33c9100",
+			"layout": "54c05bfe538e224b",
+			"places": "4ae8a2021c86eb35",
+			"rounds": 131,
+			"plants": 3
+		}
+	]
+}
