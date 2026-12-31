@@ -5,8 +5,8 @@
  *
  * Road braking/sliding reuses David's existing `tire_squeal_1` and
  * `tire_squeal_2` clips (#810, per his #3480 A rule). Rolling tyre loops on
- * road, grass and sand (each >= 5 s, equal-power crossfaded so there is no
- * audible join), off-road scrubbing slides, mount/dismount and landings are
+ * road and sand (each >= 5 s, equal-power crossfaded so there is no audible
+ * join; none on grass, #4285), off-road scrubbing slides, mount/dismount and landings are
  * synthesised in code from seeded noise and oscillators, with energy in
  * 200–4500 Hz so every sound reads clearly on a phone speaker.
  */
@@ -24,6 +24,7 @@ import {
 	type CycloneRoll,
 	type CycloneSurface,
 	type CycloneTakeState,
+	type RollingSurface,
 	type RoadSkidClip
 } from '../core/audio/cycloneRide';
 import type { DriveHeard } from '../core/audio/drive';
@@ -65,8 +66,8 @@ export interface CycloneRideAudio {
 		layout: Pick<CityLayout, 'streets' | 'land' | 'garages'> | null | undefined,
 		flatOut?: number
 	): void;
-	/** Which surface loop is currently active (for headless checks and tests); null when silent. */
-	readonly rolling: CycloneSurface | null;
+	/** Which surface loop is currently active (for headless checks and tests); null when silent, as on grass. */
+	readonly rolling: RollingSurface | null;
 }
 
 /**
@@ -114,33 +115,6 @@ export function fillRoadTexture(raw: Float32Array, sampleRate: number): void {
 	}
 }
 
-/** Grass surface texture: overlapping soft tearing brush swells over a light fibrous bed. */
-export function fillGrassTexture(raw: Float32Array, sampleRate: number): void {
-	const rnd = seeded(345002);
-	const n = raw.length;
-	const env = new Float32Array(n).fill(0.16);
-	const brushes = Math.round((n / sampleRate) * 16);
-	for (let b = 0; b < brushes; b++) {
-		const len = Math.max(4, Math.round((0.045 + rnd() * 0.105) * sampleRate));
-		const from = Math.floor(rnd() * Math.max(1, n - len));
-		const hard = 0.35 + 0.65 * rnd();
-		for (let i = 0; i < len && from + i < n; i++) {
-			const s = Math.sin((Math.PI * i) / len);
-			env[from + i] = Math.min(1, env[from + i]! + hard * s * s);
-		}
-	}
-	let smooth = 0;
-	let prev = 0;
-	for (let i = 0; i < n; i++) {
-		const w = rnd() * 2 - 1;
-		// Band-shaped soft fibrous noise: softer than sand hiss, lighter than road rumble.
-		smooth = 0.48 * smooth + 0.52 * w;
-		const leafy = smooth - 0.25 * prev;
-		prev = smooth;
-		raw[i] = Math.max(-1, Math.min(1, leafy * 1.05 * env[i]!));
-	}
-}
-
 /** Sand surface texture: crisp dry high-passed hiss plus discrete thrown-up grain clicks. */
 export function fillSandTexture(raw: Float32Array, sampleRate: number): void {
 	const rnd = seeded(345003);
@@ -184,7 +158,7 @@ function makeNoiseBuffer(ctx: BaseAudioContext, seed: number, seconds: number): 
 }
 
 interface RollVoice {
-	readonly surface: CycloneSurface;
+	readonly surface: RollingSurface;
 	readonly source: AudioBufferSourceNode;
 	readonly gain: GainNode;
 	readonly filters: readonly {
@@ -199,10 +173,10 @@ interface RollVoice {
 export function createCycloneRideAudio(engine: Pick<EngineAudio, 'bus'>): CycloneRideAudio {
 	let made: BaseAudioContext | null = null;
 	const squeals = new Map<RoadSkidClip, AudioBuffer>();
-	let loopBuffers: Readonly<Record<CycloneSurface, AudioBuffer>> | null = null;
+	let loopBuffers: Readonly<Record<RollingSurface, AudioBuffer>> | null = null;
 	let noiseBuffer: AudioBuffer | null = null;
-	const voices = new Map<CycloneSurface, RollVoice>();
-	let activeSurface: CycloneSurface | null = null;
+	const voices = new Map<RollingSurface, RollVoice>();
+	let activeSurface: RollingSurface | null = null;
 	let takes: CycloneTakeState = CYCLONE_TAKES_IDLE;
 	let skidUntil = 0;
 	let landUntil = 0;
@@ -217,7 +191,6 @@ export function createCycloneRideAudio(engine: Pick<EngineAudio, 'bus'>): Cyclon
 		landUntil = 0;
 		loopBuffers = {
 			road: makeLoopBuffer(ctx, fillRoadTexture),
-			grass: makeLoopBuffer(ctx, fillGrassTexture),
 			sand: makeLoopBuffer(ctx, fillSandTexture)
 		};
 		noiseBuffer = makeNoiseBuffer(ctx, 345099, 1.3);
@@ -244,7 +217,7 @@ export function createCycloneRideAudio(engine: Pick<EngineAudio, 'bus'>): Cyclon
 	function startRollVoice(
 		ctx: BaseAudioContext,
 		out: AudioNode,
-		surface: CycloneSurface
+		surface: RollingSurface
 	): RollVoice {
 		const t = ctx.currentTime;
 		const gain = ctx.createGain();
@@ -282,9 +255,6 @@ export function createCycloneRideAudio(engine: Pick<EngineAudio, 'bus'>): Cyclon
 			addBand('bandpass', 240, 620, 0.85, 1.15);
 			addBand('bandpass', 1050, 2400, 1.2, 0.65);
 			windGain = addBand('bandpass', 650, 1450, 1.7, 0);
-		} else if (surface === 'grass') {
-			addBand('bandpass', 750, 1350, 0.9, 0.9);
-			addBand('bandpass', 1950, 3400, 1.15, 1.05);
 		} else {
 			addBand('highpass', 2400, 3400, 0.7, 0.85);
 			addBand('bandpass', 1900, 3300, 1.4, 0.95);
@@ -637,12 +607,12 @@ export function createCycloneRideAudio(engine: Pick<EngineAudio, 'bus'>): Cyclon
 				voices.clear();
 				activeSurface = null;
 			}
-			const roll =
-				drive && drive.cls === 'cyclone'
-					? cycloneRoll(drive, cycloneSurface(layout, drive), flatOut)
-					: null;
+			const surface = drive?.cls === 'cyclone' ? cycloneSurface(layout, drive) : null;
+			const roll = surface && cycloneRoll(drive, surface, flatOut);
 			if (!roll) {
-				if (voices.size) stopAllRolls(ctx, CYCLONE_RIDE.roll.stopGlideS);
+				// Riding onto grass is a change of surface, so it fades as one (#4285).
+				const { surfaceGlideS, stopGlideS } = CYCLONE_RIDE.roll;
+				if (voices.size) stopAllRolls(ctx, surface === 'grass' ? surfaceGlideS : stopGlideS);
 				return;
 			}
 			initContext(ctx);
