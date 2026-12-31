@@ -49,6 +49,7 @@ import {
 	type ArmourTuning
 } from './armour';
 import { crestThrow, heapsIn, heldDown, onHeap, rideFloor, RUBBLE_FROM } from './rubbleRamp';
+import type { SaddleDropTuning } from './saddleDrop';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
@@ -180,6 +181,8 @@ export interface DriveTuning {
 	readonly bootDrop?: BootDropTuning;
 	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, Experimental, `?armblade=on`, ./armBlade). Absent: Fire is always the gun. */
 	readonly blade?: ArmBladeTuning;
+	/** A fall from a storey up that ends on a parked Cyclone ends in its saddle (#4263, Experimental, `?saddlejump=on`, ./saddleDrop). Absent: they land on their feet. */
+	readonly saddleDrop?: SaddleDropTuning;
 	/** A Scout's claw or a hard crash throws the Cyclone's rider off, and any fall of theirs ends in a tuck and roll (#4093, Earth, `?thrown=off`, ./thrown). Absent: only a wheelie gone over does, onto their feet. */
 	readonly thrown?: ThrownTuning;
 	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */

@@ -3474,7 +3474,7 @@ const cycloneSwung = (did: NonNullable<ReturnType<typeof stepRun>['drive']>, was
 	if (!view || !kit || !foot) return;
 	if (did.in?.bike && run.drive && was.foot) {
 		const world = kit.code.carsWorld(foot.world, kit.cars, run.cars, run.drive.id);
-		view.gotOn(run.drive, was.foot.position, world, foot.tuning);
+		view.gotOn(run.drive, was.foot.position, world, foot.tuning, did.in.fell);
 	} else if (did.out && !did.thrown && was.drive) view.gotOff(was.drive.id);
 };
 /** The Cyclone being ridden, where its class folds into armour (#2915); and its armour's numbers. */

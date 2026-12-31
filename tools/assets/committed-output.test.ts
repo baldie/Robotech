@@ -106,7 +106,9 @@ describe('the committed slice variants', () => {
 			'rand-cyclone/earth',
 			'rook-cyclone/picked',
 			'royal-command-battloid/picked',
-			'vermillion/rig'
+			'vermillion/rig',
+			'vf1j-battloid/picked',
+			'vf1j-fighter/picked'
 		]);
 	});
 
