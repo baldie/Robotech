@@ -510,9 +510,10 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 				if (mine !== askId || screen.hidden) return;
 				earthView = fetchedEarth;
 				speedView = fetchedSpeed;
-				makesEarth =
-					!!fetchedEarth && over.score > 0 && makesBoard(over.score, fetchedEarth, 'earth');
-				makesSpeed = isSpeedrun && !!fetchedSpeed && makesBoard(over.ms, fetchedSpeed, 'speed');
+				// Not knowing a board, the page may try (makesBoard, #4244): a late or failed
+				// answer must not hide the name entry, as on the city's offer (#2088).
+				makesEarth = !!earthUrl && over.score > 0 && makesBoard(over.score, fetchedEarth, 'earth');
+				makesSpeed = isSpeedrun && !!speedUrl && makesBoard(over.ms, fetchedSpeed, 'speed');
 				speedRank = isSpeedrun && fetchedSpeed ? projectedRank(over.ms, fetchedSpeed) : null;
 				renderSpeedSummary();
 				renderActiveBoard();
