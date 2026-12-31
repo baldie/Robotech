@@ -64,6 +64,8 @@ export interface Music {
 	frame(dtMs: number): void;
 	/** Whether the player has muted music (#3713). */
 	isMuted(): boolean;
+	/** Whether the player has muted every other sound (#4164): a voice nobody hears hushes nothing. */
+	soundMuted(): boolean;
 }
 
 export interface TrackOptions {
@@ -430,5 +432,15 @@ export function startMusic(
 		mix = next;
 		sync();
 	}
-	return { play, restart, duck, silence, request, setOverride, frame, isMuted: () => mutes.music };
+	return {
+		play,
+		restart,
+		duck,
+		silence,
+		request,
+		setOverride,
+		frame,
+		isMuted: () => mutes.music,
+		soundMuted: () => mutes.sound
+	};
 }

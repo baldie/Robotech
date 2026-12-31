@@ -144,6 +144,7 @@ import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSwarm } from './core/earth/swarmPose';
 import { pickShotRegis } from './core/earth/regisPose';
+import { shotOn, shotView as regisShotView } from './core/earth/regisShot';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
@@ -6372,6 +6373,7 @@ engine.runRenderLoop(() => {
 			windowEye ??
 			collapseEye ??
 			openingWire?.view(run, alpha, null) ??
+			(shotOn(run.regis?.shot, run.clock) || null) ??
 			shotCamView(alpha, pilotNow) ??
 			city?.interior ??
 			city?.kitViewer
@@ -6459,7 +6461,12 @@ engine.runRenderLoop(() => {
 	}
 	// The opening on Earth (#2913), while it holds the player.
 	const openingEye = openingWire?.view(run, alpha, footView) ?? null;
-	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? null;
+	// The Regis's first line (#4164): on the one she is in and those that hear it, and back to the player's own eye.
+	const regisEye =
+		ended === null && !run.death.mia
+			? regisShotView(run.regis?.shot, run.scouts ?? [], run.clock, alpha, observe(camera))
+			: null;
+	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? regisEye;
 	{
 		// For the capture and the checks: the building the shot watches, and from where.
 		const e = collapseEye?.eye;
@@ -7502,15 +7509,20 @@ engine.runRenderLoop(() => {
 	}
 	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape.
 	{
+		// All of it dips under the Regis (#4164), and Minmei's song and the soundtrack under each other.
+		const under = regisVoice.duck();
+		engineSound.duck(under);
+		shieldSound.duck(under);
 		const heard = hallucinationAudio.frame({
 			state: run.hallucination,
 			dt,
 			paused: paused || document.hidden,
 			ended: audioEnded || down !== null,
-			muted: soundtrack.isMuted()
+			muted: soundtrack.isMuted(),
+			duck: soundtrack.soundMuted() ? 1 : under
 		});
-		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#3917): one call a frame for all.
-		soundtrack.duck(Math.min(musicDuck(cassetteHeard), regisVoice.music()), musicDuck(heard));
+		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#4164): one call a frame for all.
+		soundtrack.duck(Math.min(musicDuck(cassetteHeard), under), musicDuck(heard));
 		// Real time, paused or not: a fade never hangs half done behind the menu (#4101).
 		soundtrack.frame(Math.min(100, engine.getDeltaTime()));
 	}
@@ -7658,7 +7670,8 @@ engine.runRenderLoop(() => {
 			arrivalOver(run.arrival) &&
 			!run.intro &&
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
-			seen !== openingEye?.shot
+			seen !== openingEye?.shot &&
+			seen !== regisEye
 				? keepInHull(
 						miaView(seen, miaSeat),
 						holdOf(cityNow),

@@ -1172,7 +1172,9 @@ describe('the MIA hush (#637)', () => {
 		const own = env.connected[0] as FakeGain;
 		expect(own).not.toBe(nodes().master);
 		expect(audio.bus()?.own).toBe(own);
-		expect(own.connected).toEqual([ctx().destination]);
+		// Beside the master, on the one fader both dip by (#4164).
+		expect(own.connected).toEqual(nodes().master.connected);
+		expect((own.connected[0] as FakeGain).connected).toEqual([ctx().destination]);
 		expect(own.gain.value).toBe(1);
 		audio.hush(true);
 		expect(own.gain.target).toBeNull();
@@ -1232,6 +1234,34 @@ describe('muffled indoors (#719)', () => {
 		expect(shelf.connected).toEqual([master]);
 		return { input, dry, wet, shelf };
 	}
+
+	it('takes all but the Regis’s voice down under her, whatever the mute and MIA do (#4164)', async () => {
+		const { audio, ctx } = setup('?muffle=on', {}, true);
+		audio.duck(0.25);
+		audio.resume();
+		await settle();
+		const { own, voice, lastWord } = audio.bus()! as unknown as Record<string, FakeGain>;
+		const master = ctx().gains[0]!;
+		const under = master.connected[0] as FakeGain;
+		expect(own!.connected).toEqual([under]);
+		expect(under.connected).toEqual([ctx().destination]);
+		for (const hers of [voice!, lastWord!]) expect(hers.connected).toEqual([ctx().destination]);
+		audio.duck(0.25);
+		expect(under.gain.target).toBe(0.25);
+		const quick = under.gain.tau!;
+		// Muted under her, and she with it; and still muted once she is done.
+		audio.setMuted(true);
+		audio.duck(1);
+		expect(under.gain.target).toBe(1);
+		expect(under.gain.tau).toBeGreaterThan(quick);
+		for (const g of [master, own!, voice!, lastWord!]) expect(g.gain.target).toBe(0);
+		audio.setMuted(false);
+		// MIA: a word on the player going down is heard all the same.
+		audio.hush(true);
+		expect([master, own!, voice!, lastWord!].map((g) => g.gain.target)).toEqual([0, 1, 0, 1]);
+		audio.cover(true);
+		expect(lastWord!.gain.target).toBe(0);
+	});
 
 	it('off (`?muffle=off`), builds no outside bus and plays the world into the master', async () => {
 		const { audio, ctx } = setup('?muffle=off', {}, true);
