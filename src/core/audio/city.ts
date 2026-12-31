@@ -84,7 +84,9 @@ export type CityEvent =
 	| 'homeCrack'
 	| 'homeBoards'
 	| 'homeRoof'
-	| 'homeWeight';
+	| 'homeWeight'
+	/** An Enforcer's body hitting the ground on Earth (#4167). */
+	| 'giantFalls';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -96,6 +98,8 @@ export interface CityUse {
 	readonly lufs: number;
 	readonly rate?: number;
 	readonly vary?: number;
+	/** Seconds into its clip it starts, past a quiet lead-in: what is heard as it is seen. Absent: the beginning. */
+	readonly from?: number;
 	/**
 	 * Metres at which it is at half its level, and past which it is not heard:
 	 * CITY_DISTANCE's unless given. A building coming down carries further.
@@ -190,7 +194,20 @@ export const CITY_USES = {
 		turnsWith: 'timber'
 	},
 	homeRoof: { clips: ['roof_damage'], lufs: -22, rate: 0.9, halfAt: 120, farthest: 900 },
-	homeWeight: { clips: ['building_collapse'], lufs: -29, halfAt: 120, farthest: 900 }
+	homeWeight: { clips: ['building_collapse'], lufs: -29, halfAt: 120, farthest: 900 },
+	/**
+	 * An Enforcer's 28 t hitting the ground (#4167): David's heavy concrete, a
+	 * little slowed, as loud as a building coming down is and carrying as far.
+	 * Its first 0.14 s is all but silent. Taste call (audio), a guess.
+	 */
+	giantFalls: {
+		clips: ['heavy_concrete_damage'],
+		lufs: -20,
+		rate: 0.85,
+		from: 0.14,
+		halfAt: 120,
+		farthest: 900
+	}
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**
@@ -214,7 +231,8 @@ export type CityClass =
 	| 'goods'
 	| 'timber'
 	| 'homeGroan'
-	| 'homeFall';
+	| 'homeFall'
+	| 'giant';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -237,7 +255,8 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	homeCrack: 'homeFall',
 	homeBoards: 'homeFall',
 	homeRoof: 'homeFall',
-	homeWeight: 'homeFall'
+	homeWeight: 'homeFall',
+	giantFalls: 'giant'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -266,7 +285,9 @@ export const CITY_LIMITS: Readonly<
 	timber: { gapMs: 140, voices: { desktop: 3, lowPower: 2 } },
 	homeGroan: { gapMs: 250, voices: { desktop: 2, lowPower: 1 } },
 	// One home's parts come further apart than the gap, up to four sounding at once; two homes' overlap.
-	homeFall: { gapMs: 100, voices: { desktop: 8, lowPower: 4 } }
+	homeFall: { gapMs: 100, voices: { desktop: 8, lowPower: 4 } },
+	// Two going down one after the other are both heard.
+	giant: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
@@ -303,6 +324,8 @@ export interface CityPlay {
 	readonly rate: number;
 	/** Left (-1) to right (1). */
 	readonly pan: number;
+	/** Seconds into the clip it starts; absent: its beginning. */
+	readonly from?: number;
 	/** Heard `inside` (#719): present, and true, only then. */
 	readonly inside?: true;
 }
@@ -371,6 +394,7 @@ export function stepCity(
 			gain: cityGain(clip, use.lufs) * near * (0.7 + 0.3 * force) * vary,
 			rate,
 			pan: Math.min(1, Math.max(-1, h.pan ?? 0)),
+			...(use.from ? { from: use.from } : {}),
 			...(h.inside ? { inside: true as const } : {})
 		});
 	}

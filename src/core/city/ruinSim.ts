@@ -49,6 +49,7 @@ import { slamOf } from './breakThrough';
 import { CAR_BLAST } from './carBlast';
 import { isStore } from './depotStores';
 import type { Placement } from './dressing';
+import { GONE_Y } from './fittings';
 import type { Pickup } from './protoculture';
 import { shopfrontsOf } from './relief';
 import { NO_TEARS, ReliefDamage, type TearState } from './reliefRuin';
@@ -56,6 +57,7 @@ import {
 	ALL_STAND,
 	footprintOf,
 	heightOf,
+	ownersOf,
 	partBoxes,
 	pickDepotFall,
 	pickRuinFloor,
@@ -126,6 +128,8 @@ interface Sunk {
 
 /** Which buildings each world's boxes are down for: two sims may share one world. */
 const sunkIn = new WeakMap<CityWorld, Map<number, Sunk>>();
+/** Where each world's footbridges that are down stood, by bridge (#4221): shared as `sunkIn` is. */
+const bridgesDown = new WeakMap<CityWorld, Map<number, ReadonlyMap<Box, Vec3>>>();
 /** What each foot world's insides were last closed and wrecked for: two sims may share one too. */
 const shutIn = new WeakMap<InteriorStream, { closed: Set<number>; wrecked: Set<number> }>();
 
@@ -143,6 +147,8 @@ export class RuinSim {
 	private readonly shells = new Set<Box>();
 	/** The insides that close as their building falls. */
 	private readonly insides = new Set<InteriorStream>();
+	/** Each footbridge's boxes and the buildings it joins (#4221). */
+	private readonly bridges: readonly { boxes: readonly Box[]; joins: readonly number[] }[];
 	private readonly shapes = new Map<number, { shape: RubbleShape; box: FallenBox }>();
 
 	constructor(
@@ -152,6 +158,11 @@ export class RuinSim {
 		this.ruins = new Ruins(sim.layout, options);
 		this.tears = new ReliefDamage(() => shopfrontsOf(sim.layout));
 		this.boxes = sim.world.boxes.map((e) => e.box);
+		const owners = ownersOf(sim.layout);
+		this.bridges = sim.layout.bridges.map((b, i) => ({
+			boxes: sim.world.boxes.filter((e) => e.bridge === i).map((e) => e.box),
+			joins: owners.bridge(b)
+		}));
 	}
 
 	/** Stands the city's boxes, insides and rubble as a run left them at `clock` (ms); undefined: whole. */
@@ -225,6 +236,7 @@ export class RuinSim {
 			sinkBoxes(layout, this.boxes, id, this.shapeOf(id).shape, drop);
 			sunk.set(id, { drop, was });
 		}
+		this.dropBridges(down);
 		// Keep `world.fallen` in step with `down` (#3634) so sight, shelter and tactics drop ghost buildings.
 		const { fallen } = world;
 		if (fallen) {
@@ -233,6 +245,31 @@ export class RuinSim {
 			} else {
 				for (const id of fallen) if (!down.includes(id)) fallen.delete(id);
 				for (const id of down) fallen.add(id);
+			}
+		}
+	}
+
+	/**
+	 * The footbridges (#4221): out of the world from the moment a building at
+	 * either end starts down, as their drawing goes, and back once both stand.
+	 * On their own and not with a building's boxes: with both ends down, one
+	 * standing again must not bring the bridge with it. Straight down, their plan
+	 * kept, so every grid they are on by plan still finds them once they are back.
+	 */
+	private dropBridges(down: readonly number[]): void {
+		const { world } = this.sim;
+		let gone = bridgesDown.get(world);
+		if (!gone) bridgesDown.set(world, (gone = new Map()));
+		if (!down.length && !gone.size) return;
+		for (const [i, { boxes, joins }] of this.bridges.entries()) {
+			const was = gone.get(i);
+			if (joins.some((id) => down.includes(id))) {
+				if (was) continue;
+				gone.set(i, new Map(boxes.map((b) => [b, b.center])));
+				for (const b of boxes) b.center = { ...b.center, y: GONE_Y };
+			} else if (was) {
+				for (const [b, center] of was) b.center = center;
+				gone.delete(i);
 			}
 		}
 	}

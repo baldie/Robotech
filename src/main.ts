@@ -2263,6 +2263,8 @@ const touchdownPuffs = createPuffs(TOUCHDOWN_DUST);
 const touchdownView = createSmokeView(game.scene, touchdownPuffs);
 /** Its ring: this many puffs, this far out from its centre on plan, metres. */
 const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
+/** ...an Enforcer's body, all 9.7 m of it, hitting the ground (#4167)... */
+const ENFORCER_CRASH_DUST = { puffs: 8, radius: 5 } as const;
 /** ...an Invid's (#3431), a twelfth the weight, and a crowd of them one on another's heels. */
 const INVID_LANDS_DUST = { puffs: 2, radius: 1.5 } as const;
 function touchdownDust(
@@ -5671,6 +5673,16 @@ engine.runRenderLoop(() => {
 			// An Enforcer (#3426): its feet (#3746) and its beam's impact sparks; charge and beam play David's sounds (#3747).
 			const { heavy } = step.scouts;
 			for (const at of heavy?.steps ?? []) invidStepHeard.push({ kind: 'enforcer', at });
+			// Killed, its body hits the ground (#4167): the crash and the dust, by the one event whose tremor shakes the view (below).
+			for (const at of heavy?.crash ?? []) {
+				const distance = length(sub(at, ear));
+				const { pan } = alarmVoice(at, heardFrom());
+				cityAudio?.hear([{ event: 'giantFalls', distance, pan }]);
+				touchdownDust(at, ENFORCER_CRASH_DUST);
+				document.body.dataset['enforcerCrash'] = String(
+					Number(document.body.dataset['enforcerCrash'] ?? 0) + 1
+				);
+			}
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
 				const { to, through } = heavy.beam;
 				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);

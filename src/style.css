@@ -2010,6 +2010,24 @@ body[data-intro='title'] main > h1.visually-hidden {
 #economy .clock {
 	margin: 0;
 }
+/* The shut truck's hint (#4165): where the countdown stands, under the wave pips. */
+#economy .shut {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.2rem);
+	left: 50%;
+	transform: translateX(-50%);
+	margin: 0;
+	width: max-content;
+	max-width: calc(100vw - 2rem);
+	text-align: center;
+	text-wrap: balance;
+}
+/* A phone upright: under the buttons and the radar (#radar's top and size), as #mission-line on foot. */
+@media (max-width: 600px) {
+	#economy .shut {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
+	}
+}
 #economy .chip {
 	pointer-events: auto;
 	display: inline-flex;

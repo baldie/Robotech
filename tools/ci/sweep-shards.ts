@@ -155,7 +155,10 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/v2/parity.sweep.test.ts': 62,
 	'tools/invid/swarm/v2/batch.sweep.test.ts': 25,
 	// The same (#4062).
-	'tools/invid/swarm/colony.trace.sweep.test.ts': 50
+	'tools/invid/swarm/colony.trace.sweep.test.ts': 50,
+	// The same (#4063).
+	'tools/invid/swarm/v2/trial.sweep.test.ts': 60,
+	'tools/invid/swarm/v2/trial.cases.sweep.test.ts': 90
 };
 
 /** The mean of the sweeps not listed. */
@@ -174,6 +177,8 @@ export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	// One cloud-session run (#4051), and `scene` below.
 	'tools/invid/swarm/v2/batch.test.ts': 32,
 	'tools/invid/swarm/v2/scene.test.ts': 24,
+	// One cloud-session run (#4063).
+	'tools/invid/swarm/v2/trial.test.ts': 12,
 	'tools/invid/swarm/earth.test.ts': 22,
 	'tools/invid/swarm/runner.test.ts': 21,
 	'src/core/earth/invidWaves.test.ts': 19,

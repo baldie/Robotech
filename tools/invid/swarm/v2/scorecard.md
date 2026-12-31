@@ -6,8 +6,8 @@ insects that notice what is near them. It pays nothing for catching the player, 
 difficulty, for a formation or for a gesture (Decision 0021). v1's protocol and results are
 untouched.
 
-Nothing here has scored a real encounter yet: the tests use made-up ones. #4063 writes the adapter that
-turns game runs into these events, and #4067 tries it on development towns and locks it.
+The tests here use made-up encounters. [`trial.md`](trial.md) (#4063) plays the real ones on development
+towns and turns them into these events; #4067 locks it.
 
 | File | What it is |
 |---|---|
@@ -172,7 +172,7 @@ From #4143's measured pace at four workers (3 and 10 Invid read off between its 
 - `watch` has no list of witnesses, since nobody can say who will be near after a minute. Its chance is the cue's.
 - Plant and place targets sit above #4053's baseline for plants (3% of the time) and just under it for
   places (2.6 a minute), so there is room to better one and none to gain by running about.
-- The handover needs the runner to change minds at 5 s, which it cannot do yet (#4063).
+- The handover is `trial.play.ts`'s: the rules change between two steps, 5 s in (#4063).
 - A replay may be spot checks: at least one run in 32 made twice. #4143 does one in 16.
 
 ## Changing it

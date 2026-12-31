@@ -50,13 +50,13 @@ export interface TruckLine {
 }
 
 /** Whether the player waits at the back of `t`, whole and on the ground: on foot, riding the Cyclone, or wearing Cyclone armor (#2903, #3847). */
-function waitsAt(run: Run, rules: RunRules, t: Truck): boolean {
+function waitsAt(run: Run, rules: RunRules, t: Truck, still = true): boolean {
 	const { drive: d, foot: pilot } = run;
 	const { slow, pilot: near, bed } = rules.trucks!.tuning;
 	if (d) {
 		if (d.dead || d.air || d.y > bed || !isBike(rules, d.id)) return false;
 		const reach = rules.drive?.code.inArmour(d) ? near : 0;
-		return behindTruck(t, d.x, d.z, reach) && Math.hypot(d.vx, d.vz) <= slow;
+		return behindTruck(t, d.x, d.z, reach) && (!still || Math.hypot(d.vx, d.vz) <= slow);
 	}
 	if (
 		!pilot ||
@@ -83,6 +83,13 @@ export function truckNow(run: Run, rules: RunRules): number | null {
 	const { gates } = run.trucks;
 	const k = kit.at.findIndex((t, i) => gates[i]! >= 1 && serves(run, rules, t));
 	return k < 0 ? null : k;
+}
+
+/** Within shopping range of a truck during a wave, which is shut (#4165): the HUD says to come back. Speed does not matter, only the place. */
+export function truckShut(run: Run, rules: RunRules): boolean {
+	const kit = rules.trucks;
+	if (!kit || !run.trucks || run.death.mia || between(run, rules)) return false;
+	return kit.at.some((t) => waitsAt(run, rules, t, false));
 }
 
 /** What they sell, as it stands for this run, in TRUCK_ITEMS order (#3439). */
@@ -264,6 +271,7 @@ export const TRUCK_CODE = {
 	shutTrucks,
 	truckTail,
 	truckNow,
+	truckShut,
 	truckLines,
 	truckRefusal,
 	trucksStep
