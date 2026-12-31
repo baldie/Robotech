@@ -2103,15 +2103,15 @@ body[data-telemetry='boot'] #lock {
 	background: var(--ui-fill);
 	z-index: -1;
 }
-/* The tank is empty under its rider (#4095, a ui guess): amber, as written, no frame. */
+/* The tank is empty under its rider (#4095, a ui guess): amber on the dark plate, as written. */
 #tank-words {
+	background: var(--ui-fill);
+	padding: var(--ui-space-2) var(--ui-space-4);
 	font-family: var(--ui-font);
 	font-weight: var(--ui-weight);
 	font-size: var(--ui-step-1);
 	letter-spacing: var(--ui-track);
 	color: var(--ui-amber);
-	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
-	paint-order: stroke fill;
 }
 #mission-line strong {
 	color: var(--ui-amber);

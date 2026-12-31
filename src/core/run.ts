@@ -4416,7 +4416,8 @@ export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
 
 /**
  * What the Use has to do with the Cyclone's tank now (#2897, #3436): `fill`, a
- * hold pours in what the pilot carries; `empty`, they have nothing to pour. Null: it has nothing to say, or they are not beside it.
+ * hold pours in what the pilot carries; `empty`, they have nothing to pour.
+ * Null: it has nothing to say, or they are not beside it.
  */
 export function tankNow(run: Run, rules: RunRules): 'fill' | 'empty' | null {
 	if (fillNow(run, rules)) return 'fill';
