@@ -1,6 +1,6 @@
 {
-  "changed_at": "2026-12-31T08:27:00Z",
-  "reason": "Crew slowed by day: Mach 1 to 2, Lark 2 to 3; bug loop stays 1/2. Claude's last 24 h used 15 points (30% at 2026-12-30T08:15Z, 45% at 2026-12-31T08:18Z), which lands the week at about 98%, over the 90% ceiling. The crew slows before builders are cut. Claude stays 5 (H25-cap-5/2 kept), about level with an even pace to 90%, and not 6: 4 tickets wait and a slot is free. Claude 4 from 2026-12-31T20:26Z if the 24 h projection is still over 90%, or at once at 5 points ahead. AGY 0: 86% used, resets 2027-01-02T23:00Z. Reviewers 2.",
+  "changed_at": "2026-12-31T20:26:00Z",
+  "reason": "Claude 5 to 4: the last 24 h used 16 points (36% at 2026-12-30T20:19Z, 52% at 2026-12-31T20:14Z), which lands the week at about 100%, over the 90% ceiling, twelve hours after the crew was slowed for the same reason. Crew pace unchanged: Mach 2/3, Lark 3/3, bug loop 1/2. Claude back to 5 when the 24 h projection is under 90%. AGY 0: 86% used, resets 2027-01-02T23:00Z. Reviewers 2.",
   "agents": {
     "mach": {
       "day_hours": 2,
@@ -16,7 +16,7 @@
     }
   },
   "workers": {
-    "claude": 5,
+    "claude": 4,
     "agy": 0,
     "review": 2
   }
